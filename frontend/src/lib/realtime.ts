@@ -20,7 +20,7 @@ import {
   normalizeServerBaseUrl,
 } from "@/lib/serverUrl";
 import { SERVER_ENDPOINT_CHANGED_EVENT } from "@/lib/serverEndpointState";
-import { isAndroidNativeRuntime, isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { isAndroidNativeRuntime, isMobileLocalMode, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 import { isMobileSyncEnabled, MOBILE_SYNC_SETTINGS_CHANGED_EVENT } from "@/lib/mobileSyncStatus";
 
 type Listener = (payload: any) => void;
@@ -144,6 +144,7 @@ class RealtimeClient {
           if (typeof window !== "undefined") {
             // L10: 广播给其他 tab 一起下线（这里避免 import api.ts 产生循环依赖，手动内联 broadcast）
             try {
+              if (isAndroidNativeRuntime()) requestMobileAccountLogin();
               clearAuthTokens();
               localStorage.setItem("nowen-logout-broadcast", `${Date.now()}|force-logout`);
               localStorage.removeItem("nowen-logout-broadcast");

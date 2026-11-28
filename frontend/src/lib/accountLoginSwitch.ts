@@ -5,6 +5,7 @@ import { fetchLoginRequest } from "@/lib/loginRequest";
 import { loadRememberedCredentials } from "@/lib/rememberLogin";
 import type { User } from "@/types";
 import { clearAuthTokens, refreshAccessToken, storeAuthTokens } from "@/lib/authSession";
+import { clearDesktopDirectRemote, rememberDesktopDirectRemote } from "@/lib/desktopLocalSession";
 import { completeMobileAccountLogin, isAndroidNativeRuntime, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 import {
   type AccountLoginHistoryItem,
@@ -47,6 +48,7 @@ async function prepareReauth(account: AccountLoginHistoryItem, message?: string)
   clearAuthTokens();
   if ((window as any).nowenDesktop?.isDesktop) {
     // 防止刷新到登录页时 Electron full 模式重新注入本地账号，覆盖目标服务器。
+    clearDesktopDirectRemote();
     localStorage.setItem("nowen-prefer-cloud", "1");
   }
   try { window.dispatchEvent(new CustomEvent("nowen:token-changed")); } catch { /* ignore */ }
@@ -74,12 +76,13 @@ async function commitSwitch(
   setServerUrl(account.serverUrl);
   if (isAndroidNativeRuntime()) completeMobileAccountLogin();
   if ((window as Window & { nowenDesktop?: { isDesktop?: boolean } }).nowenDesktop?.isDesktop) {
-    // 桌面端切换到远端账号时保留 prefer-cloud，避免重载后被已完成的本地迁移强行切回 @desktop；
+    // 桌面端切换到远端账号时保留 prefer-cloud 与直连远端标记，避免重载或重启后被自动拉回 @desktop；
     // 切回本机 loopback 地址时清除该标记，恢复本地工作区启动。
     if (isLoopbackServerUrl(account.serverUrl)) {
       localStorage.removeItem("nowen-prefer-cloud");
+      clearDesktopDirectRemote();
     } else {
-      localStorage.setItem("nowen-prefer-cloud", "1");
+      rememberDesktopDirectRemote(account.serverUrl);
     }
   }
   storeAuthTokens({ token, refreshToken: refreshToken ?? null });

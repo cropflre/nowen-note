@@ -11,9 +11,43 @@ interface DownloadProgress {
 }
 
 interface DesktopStartupBridge {
-  getAppInfo?: () => Promise<{ runtime?: string; localRuntimeAvailable?: boolean; localMigrationComplete?: boolean; localServerUrl?: string | null } | null>;
+  getAppInfo?: () => Promise<{ runtime?: string; directRemote?: boolean; localRuntimeAvailable?: boolean; localMigrationComplete?: boolean; localServerUrl?: string | null } | null>;
   getLocalAuth: () => Promise<{ token: string; refreshToken?: string; user: User } | null>;
   startLiteMigration?: (serverUrl: string, token: string, refreshToken?: string | null) => Promise<{ok:boolean;error?:string;progress?:DownloadProgress} >;
+}
+
+const DESKTOP_DIRECT_REMOTE_KEY = 'nowen-desktop-direct-remote-url';
+
+function normalizeRemoteUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '').toLowerCase();
+}
+
+/** Remember that the user explicitly chose to stay directly connected to this remote server on desktop. */
+export function rememberDesktopDirectRemote(serverUrl: string): void {
+  const normalized = normalizeRemoteUrl(serverUrl);
+  if (!normalized || !/^https?:\/\//.test(normalized)) return;
+  try {
+    localStorage.setItem(DESKTOP_DIRECT_REMOTE_KEY, normalized);
+    localStorage.setItem('nowen-prefer-cloud', '1');
+  } catch { /* ignore */ }
+}
+
+/** Clear the remembered direct-remote override (e.g. when returning to local mode, retrying download, or logging out). */
+export function clearDesktopDirectRemote(): void {
+  try {
+    localStorage.removeItem(DESKTOP_DIRECT_REMOTE_KEY);
+  } catch { /* ignore */ }
+}
+
+/** Whether the user explicitly chose direct-remote access for this exact server URL. */
+export function isDesktopDirectRemoteRemembered(serverUrl: string): boolean {
+  const normalized = normalizeRemoteUrl(serverUrl);
+  if (!normalized) return false;
+  try {
+    return normalizeRemoteUrl(localStorage.getItem(DESKTOP_DIRECT_REMOTE_KEY) || '') === normalized;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -58,10 +92,11 @@ export function isLocalAccountBootstrapFailure(error: string) {
   return error === 'BACKEND_UNAVAILABLE' || /^HTTP_\d{3}$/.test(error);
 }
 
-/** Every remote desktop login establishes the local copy before opening editors. */
+/** Every remote desktop login establishes the local copy before opening editors, unless direct remote access was explicitly chosen. */
 export async function automaticallyDownloadDesktopCopy(bridge: DesktopDownloadBridge, serverUrl: string, token: string, pendingWrites: () => number, refreshToken?: string | null): Promise<boolean> {
   const info = await bridge.getAppInfo?.();
-  if (!info || info.localRuntimeAvailable === false || !bridge.startLiteMigration || !serverUrl || !token) return false;
+  if (!info || info.localRuntimeAvailable === false || info.directRemote === true || !bridge.startLiteMigration || !serverUrl || !token) return false;
+  if (isDesktopDirectRemoteRemembered(serverUrl)) return false;
   if (info.runtime === 'local' && info.localServerUrl?.replace(/\/$/,'') === serverUrl.replace(/\/$/,'')) return false;
   if (pendingWrites() > 0) throw new Error('请保持连接，正在等待旧版客户端的待同步修改上传。本机修改仍保留。');
   const existing = downloads.get(bridge);
@@ -87,6 +122,7 @@ export async function automaticallyDownloadDesktopCopy(bridge: DesktopDownloadBr
 export async function getDesktopStartupSession(bridge: DesktopStartupBridge, existingToken: string | null, preferCloud: boolean) {
   if (preferCloud) return null;
   const info = await bridge.getAppInfo?.();
+  if (info?.directRemote === true) return null;
   const migrated = info?.runtime === 'local' && info.localMigrationComplete === true;
   if (!migrated && existingToken) return null;
   const auth = await bridge.getLocalAuth();
@@ -107,6 +143,7 @@ export async function initializeDesktopLocalSession(): Promise<void> {
     const { setServerUrl } = await import('./api');
     setServerUrl(auth.serverUrl);
     localStorage.removeItem('nowen-prefer-cloud');
+    clearDesktopDirectRemote();
   }
   storeAuthTokens({token:auth.token,refreshToken:auth.refreshToken ?? null});
 }

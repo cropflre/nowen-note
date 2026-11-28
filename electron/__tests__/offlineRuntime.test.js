@@ -264,3 +264,22 @@ test('DCC-006: a missing backend entry is reported on every attempt instead of a
     assert.equal(children.length, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('DCC-006: explicit Lite directRemote stays remote across restarts until switching back to full mode', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nowen-direct-remote-'));
+  try {
+    settings.setSettingsPath(dir);
+    settings.writeSettings({ mode: 'lite', remoteUrl: 'https://nas.test', directRemote: true, liteMigrationStatus: 'complete' });
+    settings.setSettingsPath(dir);
+    const reopened = settings.readSettings();
+    assert.equal(reopened.mode, 'lite');
+    assert.equal(reopened.directRemote, true);
+    assert.equal(reopened.runtime, 'remote');
+    assert.equal(settings.shouldUseLocalRuntime(reopened), false);
+
+    const switchedFull = settings.writeSettings({ mode: 'full', remoteUrl: '', directRemote: false });
+    assert.equal(switchedFull.mode, 'full');
+    assert.equal(switchedFull.directRemote, false);
+    assert.equal(switchedFull.runtime, 'local');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

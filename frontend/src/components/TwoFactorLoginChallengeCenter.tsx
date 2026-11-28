@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertCircle, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { getDeviceId } from "@/lib/deviceId";
 import { storeAuthTokens } from "@/lib/authSession";
+import { completeMobileAccountLogin, isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import {
   clearTwoFactorLoginChallenge,
   readTwoFactorLoginChallenge,
@@ -167,6 +168,7 @@ export default function TwoFactorLoginChallengeCenter() {
         return;
       }
 
+      if (isAndroidNativeRuntime()) completeMobileAccountLogin();
       storeAuthTokens({ token: data.token, refreshToken: data.refreshToken ?? null });
       clearTwoFactorLoginChallenge();
       finishLoginNavigation();

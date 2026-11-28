@@ -139,7 +139,7 @@ import {
 } from "@/lib/mobileLocalMode";
 import { getDesktopStartupSession } from "@/lib/desktopLocalSession";
 import DesktopOfflineSyncGate from '@/components/DesktopOfflineSyncGate';
-import { isExpiredNativeSession, shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from '@/lib/nativeOfflineSession';
+import { shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from '@/lib/nativeOfflineSession';
 import { hasMobileBoundLocalAccount } from '@/lib/mobileLocalFirstRuntime';
 import { getOfflineQueueStorageKey } from '@/lib/offlineScope';
 
@@ -224,10 +224,12 @@ function loadCachedAuthUser(scope: string, token: string): User | null {
 }
 
 function isVerifyNetworkFailure(err: any): boolean {
+  if (err?.authInvalid) return false;
   return err?.networkLike === true
     || err?.name === "RefreshUnavailableError"
     || err?.name === "AbortError"
-    || err instanceof TypeError;
+    || err instanceof TypeError
+    || (err instanceof Error && typeof err?.status !== "number");
 }
 
 function getTokenExpiresAt(token: string): number | null {
@@ -1488,8 +1490,8 @@ function AuthGate() {
         // 401 / 会话吊销类 403 才是真正的"登录态失效"，需要清 token。
         // 网络抖动、远端 5xx、超时不应把用户踢回登录页，否则云端离线缓存无法使用。
         const code = body?.code as string | undefined;
-        if (res.status === 401 && code === 'TOKEN_INVALID' && cachedUser
-          && hasMobileBoundLocalAccount() && isExpiredNativeSession(token)) {
+        if (res.status === 401 && cachedUser
+          && hasMobileBoundLocalAccount() && shouldRetainNativeOfflineSession(code, token)) {
           window.dispatchEvent(new Event(MOBILE_SYNC_AUTH_REQUIRED_EVENT));
           return cachedUser;
         }

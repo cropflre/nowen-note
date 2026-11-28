@@ -4,6 +4,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { MotionConfig } from "framer-motion";
 import { initializeMobileLocalFirstRuntime } from "./lib/mobileLocalFirstRuntime";
+import { restoreNativeActiveSession } from "./lib/nativeSessionPersistence";
 import { getNativeDatabaseOpenFailure, NativeDatabaseUpgradeRequiredError } from "./lib/nativeDatabase";
 import { bootDatabaseGate, shouldConfirmHotUpdateBundle } from "./lib/hotUpdate/bootGate";
 import { initializeDesktopLocalSession } from './lib/desktopLocalSession';
@@ -248,6 +249,7 @@ Promise.resolve()
     coreRuntimeInstalled = true;
   })
   .then(() => initializeDesktopLocalSession().catch(error => reportBootError('desktop-local-session',error,false)))
+  .then(() => restoreNativeActiveSession().catch(error => reportBootError('native-session-restore',error,false)))
   .then(() => initializeMobileLocalFirstRuntime())
   .then(
     () => renderEntry(),

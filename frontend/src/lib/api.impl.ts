@@ -81,7 +81,14 @@ import {
   getRefreshToken,
   storeAuthTokens,
 } from "@/lib/authSession";
-import { isMobileLocalMode, MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalMode";
+import {
+  isAndroidNativeRuntime,
+  isMobileLocalMode,
+  MobileLocalModeRemoteRequestError,
+  requestMobileAccountLogin,
+} from "@/lib/mobileLocalMode";
+import { MOBILE_SYNC_AUTH_REQUIRED_EVENT, shouldRetainNativeOfflineSession } from "./nativeOfflineSession";
+import { persistNativeActiveSession } from "./nativeSessionPersistence";
 import { createHttpRequestError, safeDiagnosticRequestTarget } from "./httpError";
 import { classifyConnectionFailure, inspectAndroidServerTls, type ServerConnectionDiagnostic } from "./serverConnectionDiagnostics";
 
@@ -208,6 +215,7 @@ export function setServerUrl(url: string) {
   const normalized = _normalizeBase(url);
   if (!normalized) return;
   try { localStorage.setItem(SERVER_URL_KEY, normalized); } catch { /* ignore */ }
+  void persistNativeActiveSession({ serverUrl: normalized });
   try {
     window.dispatchEvent(new CustomEvent(SERVER_URL_CHANGED_EVENT, { detail: { serverUrl: normalized } }));
   } catch { /* ignore */ }
@@ -721,6 +729,9 @@ export function broadcastLogout(reason?: string): Promise<void> {
     /* ignore */
   }
   try {
+    if (isAndroidNativeRuntime() && reason !== "switch_to_local") {
+      requestMobileAccountLogin();
+    }
     clearAuthTokens();
     // 清理所有用户缓存（nowen-auth-user:*），防止切换账号后旧缓存被复用
     const keysToRemove: string[] = [];
@@ -988,6 +999,10 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
       code === "TOKEN_INVALID" ||
       code === "UNAUTHENTICATED";
     if (token && sessionRevoked && !isSharePage) {
+      if (shouldRetainNativeOfflineSession(code, token)) {
+        try { window.dispatchEvent(new Event(MOBILE_SYNC_AUTH_REQUIRED_EVENT)); } catch { /* ignore */ }
+        throw createHttpRequestError(res, errBody, "未授权");
+      }
       // L10: session 被后端吊销 → 广播给其他 tab 一起下线
       // 桌面端必须等主进程清除本地认证缓存后再刷新，避免旧 token 被重新注入形成循环。
       await broadcastLogout("session_revoked");

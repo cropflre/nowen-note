@@ -187,7 +187,8 @@
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003: remote permanent deletion of trashed attachment and its parent note succeeds without ATTACHMENT_TRASH_RETAINED while local guard remains active" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003: DATA_STRUCTURE failure in SyncEngine persists sanitized lastErrorDiagnostic without leaking content" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003 / DCC-006: multi-user local DB binds SyncEngine to actual owner and upgrades broken v1.6.1 DB without NOTEBOOK_ID_COLLISION or replan flip" },
-        { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-003: early pushes keep the offline backoff and do not loop on outbox rows the engine cannot send yet" }
+        { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-003: early pushes keep the offline backoff and do not loop on outbox rows the engine cannot send yet" },
+        { "file": "frontend/src/lib/__tests__/desktopAutomaticDownloadGate.test.tsx", "case": "DCC-003: choosing continue online remembers direct remote access across reopen without repeating the blocked download" }
       ]
     },
     {
@@ -427,7 +428,10 @@
         { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-006: a completed desktop migration replaces NAS auth with local credentials and address" },
         { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-006: providers start only after migrated desktop address and credentials are replaced together" },
         { "file": "frontend/src/components/__tests__/LoginPageLocalDesktopLogin.test.tsx", "case": "DCC-006: failed login to another server keeps the current server and session" },
-        { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003 / DCC-006: multi-user local DB binds SyncEngine to actual owner and upgrades broken v1.6.1 DB without NOTEBOOK_ID_COLLISION or replan flip" }
+        { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003 / DCC-006: multi-user local DB binds SyncEngine to actual owner and upgrades broken v1.6.1 DB without NOTEBOOK_ID_COLLISION or replan flip" },
+        { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-006: explicit Android logout clears mirrored session, prevents local-account fallback, and never resurrects on reopen" },
+        { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-006: native session restore respects explicit local-only mode and refuses cross-account partial merges" },
+        { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-006: explicit desktop direct-remote mode and remembered remote switch survive reopen without local takeover" }
       ]
     },
     {
@@ -610,7 +614,9 @@
           "file": "frontend/src/lib/__tests__/mobileFileScope.test.ts",
           "case": "rejects Native organization and metadata filters before personal SQL or server calls"
         },
-        { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-009: native expiration retains the bound token for offline access, revocation still clears it" }
+        { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-009: native expiration retains the bound token for offline access, revocation still clears it" },
+        { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-009: restores mirrored remote session on Android cold start when WebView loses localStorage" },
+        { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-009: API 401 expiration retains Android remote session offline instead of reloading into local mode, while revocation routes to account login" }
       ]
     },
     {

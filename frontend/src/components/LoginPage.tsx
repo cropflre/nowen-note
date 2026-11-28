@@ -27,6 +27,7 @@ import {
 import type { User as AuthUser } from "@/types";
 import { isUgreenRemoteAccessUrl, openUgreenRemoteWorkspace } from "@/lib/ugreenRemoteAccess";
 import { clearAuthTokens, storeAuthTokens } from "@/lib/authSession";
+import { completeMobileAccountLogin, isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import {
   completeDesktopLocalLoginHint,
   getDesktopLocalLoginHint,
@@ -426,6 +427,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   const completeLogin = async (baseUrl: string, data: { token: string; refreshToken?: string; user: AuthUser }, loginUsername: string) => {
     commitServerUrl(baseUrl);
     await persistRememberedLogin(baseUrl);
+    if (isAndroidNativeRuntime()) completeMobileAccountLogin();
     storeAuthTokens({ token: data.token, refreshToken: data.refreshToken ?? null });
     await completeLocalLoginHintIfMatched(baseUrl, data.user?.username || loginUsername);
     // WebSocket 放到登录后在后台确认；异常由工作台里的实时连接状态提示，不阻塞进入。
@@ -477,6 +479,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
           return;
         }
         commitServerUrl(baseUrl);
+        if (isAndroidNativeRuntime()) completeMobileAccountLogin();
         storeAuthTokens({ token: data.token, refreshToken: data.refreshToken ?? null });
         await completeLocalLoginHintIfMatched(baseUrl || "", data.user?.username || username.trim());
         onLogin(data.token, data.user);

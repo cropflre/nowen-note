@@ -35,6 +35,7 @@ const { normalizeStoredWindowState } = require("./window-state");
 const DEFAULT_SETTINGS = Object.freeze({
   mode: "full",
   remoteUrl: "",
+  directRemote: false,
   hideMenuBar: true,
   localLoginHintDismissed: false,
   offlineCacheDir: "",
@@ -85,7 +86,7 @@ function getSettingsPath() {
  * 已显式写入的 runtime 值优先于派生值，但 Lite + local 这种组合只有在迁移
  * 标记为 complete 时才被接受——否则一律回退到 remote 保护用户数据。
  */
-function deriveRuntimeFields(raw, mode) {
+function deriveRuntimeFields(raw, mode, directRemote) {
   const stored = raw && typeof raw === "object" ? raw : {};
 
   const liteMigrationStatus =
@@ -107,6 +108,11 @@ function deriveRuntimeFields(raw, mode) {
     runtime = "remote";
   }
   if (liteMigrationStatus === "complete") runtime = "local";
+
+  // 用户显式选择「轻量模式」直连远端时，保持远端运行时不被旧迁移强行拉回本地。
+  if (mode === "lite" && directRemote) {
+    runtime = "remote";
+  }
 
   // full 模式的数据库就在本机，不存在"远端权威"的情况。
   if (mode === "full") {
@@ -140,6 +146,9 @@ function normalize(raw) {
       // 去尾部斜杠，避免 loadURL 拼接时双斜杠
       out.remoteUrl = raw.remoteUrl.replace(/\/+$/, "");
     }
+    if (typeof raw.directRemote === "boolean") {
+      out.directRemote = raw.directRemote;
+    }
     if (typeof raw.hideMenuBar === "boolean") {
       out.hideMenuBar = raw.hideMenuBar;
     }
@@ -158,9 +167,12 @@ function normalize(raw) {
   if (out.mode === "lite" && !out.remoteUrl) {
     out.mode = "full";
   }
+  if (out.mode === "full") {
+    out.directRemote = false;
+  }
 
   // Local-first 字段在 mode 归一化之后派生，确保与最终 mode 一致。
-  Object.assign(out, deriveRuntimeFields(raw, out.mode));
+  Object.assign(out, deriveRuntimeFields(raw, out.mode, out.directRemote));
   return out;
 }
 

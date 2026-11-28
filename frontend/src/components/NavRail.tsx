@@ -56,6 +56,7 @@ import {
   switchDesktopToFull,
   type AppInfo,
 } from "@/lib/desktopBridge";
+import { clearDesktopDirectRemote } from "@/lib/desktopLocalSession";
 import { clearLocalIdMap, clearQueue, getQueueLength } from "@/lib/offlineQueue";
 import { AccountLoginHistoryDialog } from "@/components/AccountLoginHistory";
 import { isAccountLoginHistorySupported } from "@/lib/accountLoginHistory";
@@ -260,6 +261,7 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
       await broadcastLogout("switch_to_local");
       try {
         clearServerUrl();
+        clearDesktopDirectRemote();
         localStorage.removeItem("nowen-prefer-cloud");
       localStorage.removeItem("nowen-offline-queue");
       localStorage.removeItem("nowen-offline-id-map");
@@ -271,14 +273,19 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
 
   const handleLogout = useCallback(async () => {
     if (isAndroidNativeRuntime()) requestMobileAccountLogin();
-    if (isDesktopApp() && !canSwitchBackToLocal) {
-      await clearDesktopLocalAuth().catch(() => ({ ok: false }));
+    if (isDesktopApp()) {
+      clearDesktopDirectRemote();
       try {
         localStorage.setItem("nowen-prefer-cloud", "1");
       } catch {
         // ignore storage failures
       }
-      await broadcastLogout("desktop_logout_session");
+      if (!canSwitchBackToLocal) {
+        await clearDesktopLocalAuth().catch(() => ({ ok: false }));
+        await broadcastLogout("desktop_logout_session");
+      } else {
+        await broadcastLogout("user_logout");
+      }
     } else {
       await broadcastLogout("user_logout");
     }

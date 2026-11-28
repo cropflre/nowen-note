@@ -1831,7 +1831,14 @@ async function switchToLite(parentWin) {
     initialUrl: currentRemoteUrl || "",
   });
   if (!r.ok) return; // 用户取消
-  writeSettings({ mode: "lite", remoteUrl: r.url });
+  writeSettings({
+    mode: "lite",
+    remoteUrl: r.url,
+    directRemote: true,
+    liteMigrationStatus: "none",
+    runtime: "remote",
+    activeSyncProfileId: null,
+  });
   await clearWebStorage();
   relaunchApp();
 }
@@ -1860,7 +1867,7 @@ async function switchToFull() {
     detail: "当前的远端登录态会被清除（重新打开时需要登录本地账号）。",
   });
   if (choice.response !== 0) return;
-  writeSettings({ mode: "full", remoteUrl: "" });
+  writeSettings({ mode: "full", remoteUrl: "", directRemote: false });
   await clearWebStorage();
   relaunchApp();
 }
@@ -2206,6 +2213,7 @@ function registerAppIpc() {
       arch: process.arch,
       mode: currentMode,
       runtime: currentRuntime,
+      directRemote: Boolean(readSettings().directRemote),
       localRuntimeAvailable: !isLiteOnlyBuild(),
       localMigrationComplete: readSettings().liteMigrationStatus === "complete",
       localServerUrl: currentRuntime === "local" ? (getDevelopmentBackendUrl() || (backendPort ? `http://127.0.0.1:${backendPort}` : null)) : null,

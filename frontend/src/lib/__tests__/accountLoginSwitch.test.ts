@@ -278,11 +278,13 @@ describe("账号历史切换", () => {
     const remoteResult = await switchAccountLogin(account);
     expect(remoteResult.status).toBe("switched");
     expect(localStorage.getItem("nowen-prefer-cloud")).toBe("1");
+    expect(localStorage.getItem("nowen-desktop-direct-remote-url")).toBe("https://notes.example.com");
     expect(localStorage.getItem("nowen-server-url")).toBe("https://notes.example.com");
 
     const localResult = await switchAccountLogin(localAccount);
     expect(localResult.status).toBe("switched");
     expect(localStorage.getItem("nowen-prefer-cloud")).toBeNull();
+    expect(localStorage.getItem("nowen-desktop-direct-remote-url")).toBeNull();
     expect(localStorage.getItem("nowen-server-url")).toBe("http://127.0.0.1:57892");
   });
 });

@@ -33,7 +33,7 @@ import { setServerUrl, getServerUrl } from "@/lib/api";
 import { hasActiveTwoFactorLoginChallenge } from "@/lib/twoFactorLoginChallenge";
 import { isMobileAccountLoginRequested } from "@/lib/mobileLocalMode";
 import type { User } from "@/types";
-import { fetchWithAuthRefresh, getAccessToken, storeAuthTokens } from "@/lib/authSession";
+import { clearAuthTokens, fetchWithAuthRefresh, getAccessToken, storeAuthTokens } from "@/lib/authSession";
 import { getResolvedApiBaseUrl } from "@/lib/serverUrl";
 
 interface Props {
@@ -149,6 +149,7 @@ export default function QuickLoginGate({ isClientMode, onSettled }: Props) {
         if (!res.ok) {
           // 401 / 403：token 已被吊销 / 改密。secure storage 凭据失效 → 清空
           if (res.status === 401 || res.status === 403) {
+            clearAuthTokens();
             await disableQuickLogin();
           }
           if (cancelled) return;

@@ -18,6 +18,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types";
 import { clearAuthTokens } from "@/lib/authSession";
+import { clearDesktopDirectRemote } from "@/lib/desktopLocalSession";
 import { isAndroidNativeRuntime, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 
 function serverLabel(serverUrl: string): string {
@@ -456,6 +457,7 @@ export function AccountLoginHistoryDialog({ open, onClose }: { open: boolean; on
     try {
       if (isAndroidNativeRuntime()) requestMobileAccountLogin();
       clearAuthTokens();
+      clearDesktopDirectRemote();
       localStorage.setItem("nowen-prefer-cloud", "1");
       window.dispatchEvent(new CustomEvent("nowen:token-changed"));
     } catch { /* ignore */ }
