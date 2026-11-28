@@ -201,7 +201,7 @@ describe("SettingsModal playful & tactile shell", () => {
     expect(document.body.textContent || "").not.toContain("开发者访问令牌");
     expect(document.body.querySelector('[data-testid="token-management"]')).toBeNull();
 
-    const tokensTabBtn = Array.from(document.body.querySelectorAll("nav button")).find(
+    const tokensTabBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>("nav button")).find(
       (btn) => btn.textContent?.includes("访问令牌") || btn.textContent?.includes("settings.tokens"),
     )!;
     expect(tokensTabBtn).toBeTruthy();

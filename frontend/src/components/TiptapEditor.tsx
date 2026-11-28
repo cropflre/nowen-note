@@ -3276,6 +3276,30 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           return insertContentPreservingBlockEmbed(editor, html);
         } catch { return false; }
       },
+      replaceSelectionWithMarkdown: (md: string) => {
+        if (!editor || editor.isDestroyed || !editor.isEditable) return false;
+        try {
+          const html = mdToFullHtml(md);
+          return editor.chain().focus().insertContent(html).run();
+        } catch { return false; }
+      },
+      insertMarkdownAfterSelection: (md: string) => {
+        if (!editor || editor.isDestroyed || !editor.isEditable) return false;
+        try {
+          const html = mdToFullHtml(md);
+          const { to } = editor.state.selection;
+          const resolved = editor.state.doc.resolve(to);
+          const insertPos = resolved.depth >= 1 ? resolved.after(1) : to;
+          return editor.chain().focus().insertContentAt(insertPos, html).run();
+        } catch { return false; }
+      },
+      prependMarkdown: (md: string) => {
+        if (!editor || editor.isDestroyed || !editor.isEditable) return false;
+        try {
+          const html = mdToFullHtml(md);
+          return editor.chain().focus().insertContentAt(0, html).run();
+        } catch { return false; }
+      },
       appendMarkdown: (md: string) => {
         if (!editor || editor.isDestroyed) return false;
         try {
@@ -3284,6 +3308,79 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           editor.chain().insertContentAt(docEnd, html).run();
           return true;
         } catch { return false; }
+      },
+      undoLastEdit: () => {
+        if (!editor || editor.isDestroyed || !editor.isEditable) return false;
+        try {
+          return editor.chain().focus().undo().run();
+        } catch { return false; }
+      },
+      getCurrentSection: () => {
+        if (!editor || editor.isDestroyed) return null;
+        try {
+          const doc = editor.state.doc;
+          const cursorPos = editor.state.selection.from;
+          const blocks: Array<{ pos: number; end: number; isHeading: boolean; level: number; text: string }> = [];
+          let offset = 0;
+          doc.forEach((node) => {
+            const start = offset;
+            const end = offset + node.nodeSize;
+            blocks.push({
+              pos: start,
+              end,
+              isHeading: node.type.name === "heading",
+              level: Number(node.attrs?.level || 1),
+              text: node.textContent || "",
+            });
+            offset = end;
+          });
+          if (blocks.length === 0) return null;
+          let activeIdx = blocks.findIndex((b) => cursorPos >= b.pos && cursorPos <= b.end);
+          if (activeIdx < 0) activeIdx = 0;
+          let startIdx = activeIdx;
+          let heading = "";
+          let headingLevel = 7;
+          for (let i = activeIdx; i >= 0; i -= 1) {
+            if (blocks[i].isHeading) {
+              startIdx = i;
+              heading = blocks[i].text.trim();
+              headingLevel = blocks[i].level;
+              break;
+            }
+          }
+          let endIdx = blocks.length;
+          if (heading) {
+            for (let i = startIdx + 1; i < blocks.length; i += 1) {
+              if (blocks[i].isHeading && blocks[i].level <= headingLevel) {
+                endIdx = i;
+                break;
+              }
+            }
+          } else {
+            startIdx = Math.max(0, activeIdx - 4);
+            endIdx = Math.min(blocks.length, activeIdx + 8);
+          }
+          const text = blocks.slice(startIdx, endIdx).map((b) => b.text).filter(Boolean).join("\n\n").slice(0, 10_000);
+          return text ? { heading: heading || "当前段落", text } : null;
+        } catch { return null; }
+      },
+      scrollToText: (snippet: string) => {
+        if (!editor || editor.isDestroyed || !snippet.trim()) return false;
+        const needle = snippet.trim().slice(0, 120);
+        let found: { from: number; to: number } | null = null;
+        editor.state.doc.descendants((node, pos) => {
+          if (found || !node.isText || !node.text) return false;
+          const idx = node.text.indexOf(needle);
+          if (idx >= 0) {
+            found = { from: pos + idx, to: pos + idx + needle.length };
+            return false;
+          }
+          return true;
+        });
+        if (!found) return false;
+        const target = found as { from: number; to: number };
+        editor.chain().focus().setTextSelection(target).scrollIntoView().run();
+        return true;
       },
     }),
     [editor],
@@ -5857,6 +5954,42 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           style={{ top: bubble.top, left: bubble.left }}
           onMouseDown={(e) => e.preventDefault()} // 阻止点击按钮时 editor blur
         >
+          {!isGuest && !note.isTrashed && (
+            <div className="flex shrink-0 items-center gap-0.5 pr-1 mr-0.5 border-r border-app-border">
+              <button
+                type="button"
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("nowen:open-editor-agent", { detail: { focusInput: true } }));
+                }}
+                title="打开 AI 助手处理选中文本（Cmd/Ctrl + J）"
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-gradient-to-r from-indigo-500/12 to-violet-500/12 px-2 text-xs font-medium text-indigo-600 transition-colors hover:from-indigo-500/20 hover:to-violet-500/20 dark:text-indigo-300"
+              >
+                <Sparkles size={13} />
+                <span>问 AI</span>
+              </button>
+              {[
+                { action: "polish", label: "润色" },
+                { action: "shorten", label: "精简" },
+                { action: "translate_en", label: "译英" },
+              ].map((item) => (
+                <button
+                  key={item.action}
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(
+                      new CustomEvent("nowen:open-editor-agent", {
+                        detail: { quickAction: item.action, focusInput: true },
+                      }),
+                    );
+                  }}
+                  title={`一键${item.label}选中文本`}
+                  className="inline-flex h-7 shrink-0 items-center rounded-md px-1.5 text-[11px] font-medium text-tx-secondary transition-colors hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
                     <ToolbarButton
             onClick={() => void copySelectionText()}
             title={t('tiptap.copySelectionText')}

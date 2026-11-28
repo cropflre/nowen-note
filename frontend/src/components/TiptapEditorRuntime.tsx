@@ -144,7 +144,13 @@ const TiptapEditorRuntime = forwardRef<NoteEditorHandle, RuntimeTiptapEditorProp
       acknowledgeSave: (ack) => baseRef.current?.acknowledgeSave?.(ack),
       isReady: () => baseRef.current?.isReady?.() ?? Boolean(baseRef.current),
       insertMarkdownAtCursor: (markdown) => baseRef.current?.insertMarkdownAtCursor?.(markdown) ?? false,
+      replaceSelectionWithMarkdown: (markdown) => baseRef.current?.replaceSelectionWithMarkdown?.(markdown) ?? false,
+      insertMarkdownAfterSelection: (markdown) => baseRef.current?.insertMarkdownAfterSelection?.(markdown) ?? false,
+      prependMarkdown: (markdown) => baseRef.current?.prependMarkdown?.(markdown) ?? false,
       appendMarkdown: (markdown) => baseRef.current?.appendMarkdown?.(markdown) ?? false,
+      undoLastEdit: () => baseRef.current?.undoLastEdit?.() ?? false,
+      getCurrentSection: () => baseRef.current?.getCurrentSection?.() ?? null,
+      scrollToText: (snippet) => baseRef.current?.scrollToText?.(snippet) ?? false,
       applyCjkTypography: (action) => baseRef.current?.applyCjkTypography?.(action) ?? false,
     }), []);
 

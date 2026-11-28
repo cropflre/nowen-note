@@ -27,6 +27,11 @@ import {
   testEmbeddingModel,
   type EmbeddingProbeInput,
 } from "../services/embedding-model-discovery";
+import {
+  buildEditorCopilotMessages,
+  EditorCopilotError,
+  editorCopilotInputSchema,
+} from "../services/editor-copilot.js";
 
 const ai = new Hono();
 
@@ -436,6 +441,86 @@ ai.post("/chat", async (c) => {
     });
   } catch (err: any) {
     return c.json({ error: err.message || "AI 请求失败" }, 500);
+  }
+});
+
+// ===== ②-b 编辑器写作副驾（多轮流式对话 + 选区/章节上下文 + @引用笔记） =====
+ai.post("/editor-copilot", async (c) => {
+  const userId = c.req.header("X-User-Id") || "";
+  if (c.req.header("X-Auth-Mode") === "api-token") {
+    return c.json({ error: "此操作仅限登录会话使用", code: "AGENT_SESSION_REQUIRED" }, 403);
+  }
+  if (process.env.NOWEN_AGENT_ENABLED === "false" || !isManualAIEnabled(userId)) {
+    return c.json({ error: "AI 助手已关闭", code: "AGENT_DISABLED" }, 403);
+  }
+  const settings = getAISettings(c);
+  if (!settings.ai_api_url || !hasAIAuth(settings)) {
+    return c.json({ error: "未配置 AI 服务或 API Key", code: "AI_NOT_CONFIGURED" }, 400);
+  }
+
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = editorCopilotInputSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: "请求参数格式无效", code: "INVALID_INPUT" }, 400);
+  }
+
+  let built: ReturnType<typeof buildEditorCopilotMessages>;
+  try {
+    built = buildEditorCopilotMessages(userId, parsed.data);
+  } catch (err) {
+    if (err instanceof EditorCopilotError) {
+      return c.json({ error: err.message, code: err.code }, err.status);
+    }
+    throw err;
+  }
+
+  try {
+    if (parsed.data.quickAction === "title_tags") {
+      const text = await callAIChat(settings, built.messages, {
+        temperature: built.temperature,
+        max_tokens: built.maxTokens,
+      });
+      return streamSSE(c, async (stream) => {
+        if (text) {
+          await stream.writeSSE({ data: JSON.stringify({ t: text }), event: "message" });
+        }
+        await stream.writeSSE({ data: "[DONE]", event: "done" });
+      });
+    }
+
+    return streamSSE(c, async (stream) => {
+      let hasContent = false;
+      try {
+        for await (const chunk of callAIChatStream(settings, built.messages, {
+          temperature: built.temperature,
+          max_tokens: built.maxTokens,
+        })) {
+          hasContent = true;
+          await stream.writeSSE({ data: JSON.stringify({ t: chunk }), event: "message" });
+        }
+      } catch (streamErr) {
+        console.error("[AI editor-copilot] stream fallback:", streamErr instanceof Error ? streamErr.message : "unknown");
+      }
+
+      if (!hasContent) {
+        try {
+          const fallback = await callAIChat(settings, built.messages, {
+            temperature: built.temperature,
+            max_tokens: built.maxTokens,
+          });
+          if (fallback) {
+            await stream.writeSSE({ data: JSON.stringify({ t: fallback }), event: "message" });
+          }
+        } catch (nonStreamErr) {
+          console.error("[AI editor-copilot] fallback failed:", nonStreamErr instanceof Error ? nonStreamErr.message : "unknown");
+          await stream.writeSSE({ data: "AI 请求失败，请稍后重试", event: "error" });
+        }
+      }
+
+      await stream.writeSSE({ data: "[DONE]", event: "done" });
+    });
+  } catch (err: any) {
+    return c.json({ error: err?.message || "AI 请求失败" }, 500);
   }
 });
 

@@ -6,8 +6,16 @@ import {
   BrainCircuit, Plus, Edit2,
   ZoomIn, ZoomOut, Maximize2, Minimize2, Scan,
   Loader2, Check, Map as MapIcon, Image, FileImage, FileDown, MoreHorizontal,
-  Undo2, Redo2, PanelLeft, ChevronLeft, ChevronRight, ChevronDown, Link as LinkIcon, StickyNote, ExternalLink, FileText, ArrowDownToLine, Spline, Square, Search as SearchIcon, ChevronUp, AlertTriangle, X, Copy
+  Undo2, Redo2, PanelLeft, ChevronLeft, ChevronRight, ChevronDown, Link as LinkIcon, StickyNote, ExternalLink, FileText, ArrowDownToLine, Spline, Square, Search as SearchIcon, ChevronUp, AlertTriangle, X, Copy, Sparkles
 } from "lucide-react";
+import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
+import type { NoteEditorHandle } from "@/components/editors/types";
+import {
+  appendChildrenToMindMapNode,
+  parseMarkdownOutlineToMindMapChildren,
+  serializeMindMapToOutline,
+} from "@/lib/documentCopilotAdapters";
+import type { Note } from "@/types";
 import { useTranslation } from "react-i18next";
 import { api } from "@/lib/api";
 import MindMapOverview from "@/components/MindMapOverview";
@@ -1813,7 +1821,71 @@ export default function MindMapCenter({
 
   // Outline mode
   const [showOutline, setShowOutline] = useState(false);
+  const [showAiAssistant, setShowAiAssistant] = useState(false);
   const [layoutMode, setLayoutMode] = useState<"right" | "left-right">("right");
+
+  const mindmapAiHandle = useMemo<NoteEditorHandle>(() => {
+    const appendBranches = (markdown: string, targetId: string | null): boolean => {
+      const current = mapDataRef.current;
+      const currentMap = activeMapRef.current;
+      if (!current || !currentMap || currentMap.canEdit === false) return false;
+      const branches = parseMarkdownOutlineToMindMapChildren(markdown);
+      if (branches.length === 0) return false;
+      const nextRoot = appendChildrenToMindMapNode(current.root, targetId, branches);
+      const nextData: MindMapData = { ...current, root: nextRoot };
+      mapDataRef.current = nextData;
+      setMapData(nextData);
+      pushHistory(nextData);
+      triggerSave(nextData, undefined, currentMap.id);
+      return true;
+    };
+    return {
+      flushSave: () => {
+        if (mapDataRef.current && activeMapRef.current) {
+          triggerSave(mapDataRef.current, undefined, activeMapRef.current.id);
+        }
+      },
+      getSnapshot: () => {
+        const current = mapDataRef.current;
+        if (!current) return null;
+        const outline = serializeMindMapToOutline(current.root, selectedNodeId);
+        return { title: activeMapRef.current?.title || current.root.text, content: outline, contentText: outline };
+      },
+      getAgentSelection: () => {
+        const current = mapDataRef.current;
+        if (!current || !selectedNodeId || selectedNodeId === current.root.id) return "";
+        const find = (node: MindMapNode): MindMapNode | null => {
+          if (node.id === selectedNodeId) return node;
+          for (const child of node.children) {
+            const hit = find(child);
+            if (hit) return hit;
+          }
+          return null;
+        };
+        return find(current.root)?.text || "";
+      },
+      insertMarkdownAtCursor: (md: string) => appendBranches(md, selectedNodeId || mapDataRef.current?.root.id || null),
+      appendMarkdown: (md: string) => appendBranches(md, mapDataRef.current?.root.id || null),
+      undoLastEdit: () => {
+        if (!canUndo) return false;
+        handleUndo();
+        return true;
+      },
+    };
+  }, [canUndo, handleUndo, pushHistory, selectedNodeId, triggerSave]);
+
+  const mindmapVirtualNote = useMemo<Note | null>(() => {
+    if (!activeMap) return null;
+    return {
+      id: activeMap.id,
+      title: activeMap.title,
+      workspaceId: activeMap.workspaceId ?? null,
+      noteType: "mindmap",
+      contentFormat: "markdown",
+      content: "",
+      contentText: "",
+    } as Note;
+  }, [activeMap]);
 
 
   // 更新节点树（递归辅助函数）
@@ -3322,6 +3394,22 @@ export default function MindMapCenter({
                 >
                   <SearchIcon size={16} />
                 </button>
+                {activeMap && activeMap.canEdit !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAiAssistant((v) => !v)}
+                    className={cn(
+                      MT.toolbarBtn,
+                      "text-indigo-500 hover:text-indigo-600 dark:text-indigo-300",
+                      showAiAssistant ? MT.toolbarBtnActive : "",
+                    )}
+                    title="打开 AI 助手扩展分支、头脑风暴或整理导图"
+                    aria-label="AI 助手"
+                    aria-expanded={showAiAssistant}
+                  >
+                    <Sparkles size={16} />
+                  </button>
+                )}
                 {(embeddedMode || documentMode) && onRequestClose && (
                   <>
                     <div className="w-px h-4 bg-app-border mx-0.5" />
@@ -3750,6 +3838,14 @@ export default function MindMapCenter({
                 </div>
               )}
             </div>
+            {showAiAssistant && mindmapVirtualNote && mapData && activeMap?.canEdit !== false && (
+              <EditorAgentPanel
+                key={`mindmap-ai-${mindmapVirtualNote.id}`}
+                note={mindmapVirtualNote}
+                editor={() => mindmapAiHandle}
+                onClose={() => setShowAiAssistant(false)}
+              />
+            )}
             </div>
             {!isMobile && (
             <div className="px-4 py-1.5 border-t border-app-border/40 bg-app-surface/20 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-tx-tertiary">

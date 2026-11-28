@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copyText } from "@/lib/clipboard";
 
 const mocks = vi.hoisted(() => ({
-  stabilize: vi.fn<(text: string) => Promise<string>>(),
+  stabilize: vi.fn<[string], Promise<string>>(),
 }));
 
 vi.mock("@/lib/fileShareClipboard", async (importOriginal) => {

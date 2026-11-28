@@ -4,11 +4,19 @@
  * 本组件由 App 以 React.lazy 按需加载；Univer 与 XLSX/CSV 转换模块也只在打开表格 / 导入导出时加载。
  * 保存可靠性由 ExcelSaveController 负责：只有服务端返回新 revision 才显示“已保存”。
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Download, FileSpreadsheet, Loader2, RefreshCw, Save, Upload, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Download, FileSpreadsheet, Loader2, RefreshCw, Save, Sparkles, Upload, X } from "lucide-react";
 
+import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
+import type { NoteEditorHandle } from "@/components/editors/types";
 import { confirm } from "@/components/ui/confirm";
+import {
+  applyMarkdownTableToExcelSnapshot,
+  parseMarkdownTableRows,
+  summarizeExcelSnapshotForAi,
+} from "@/lib/documentCopilotAdapters";
 import { getExcelDocument, saveExcelDocument } from "@/lib/excelApi";
+import type { Note } from "@/types";
 import {
   ExcelSaveController,
   hasPendingExcelSaves,
@@ -98,10 +106,12 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
   const [saveState, setSaveState] = useState<ExcelSaveState>({ status: "saved", revision: 0, attempt: 0 });
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [showAiAssistant, setShowAiAssistant] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<UniverAPI | null>(null);
   const controllerRef = useRef<ExcelSaveController | null>(null);
+  const excelUndoStackRef = useRef<ExcelSnapshot[]>([]);
   const csvInputRef = useRef<HTMLInputElement>(null);
   const xlsxInputRef = useRef<HTMLInputElement>(null);
 
@@ -298,11 +308,53 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
     if (ok) await controllerRef.current?.overwriteServer();
   }, []);
 
+  const excelEditorHandle = useMemo<NoteEditorHandle>(() => {
+    const applyTable = (markdown: string, mode: "append" | "replace" | "new_sheet"): boolean => {
+      if (!canEdit) return false;
+      const current = snapshot();
+      if (!current) return false;
+      const rows = parseMarkdownTableRows(markdown);
+      if (rows.length === 0) return false;
+      excelUndoStackRef.current.push(structuredClone(current));
+      const activeSheetId = apiRef.current?.getActiveWorkbook()?.getActiveSheet()?.getSheetId();
+      const next = applyMarkdownTableToExcelSnapshot(current, rows, mode, activeSheetId);
+      void replaceWorkbook(next);
+      return true;
+    };
+    return {
+      flushSave: () => { void controllerRef.current?.flush(); },
+      getSnapshot: () => {
+        const current = snapshot();
+        const summary = summarizeExcelSnapshotForAi(current);
+        return { title, content: summary, contentText: summary };
+      },
+      appendMarkdown: (md: string) => applyTable(md, "append"),
+      insertMarkdownAtCursor: (md: string) => applyTable(md, "new_sheet"),
+      replaceSelectionWithMarkdown: (md: string) => applyTable(md, "replace"),
+      undoLastEdit: () => {
+        if (!canEdit || excelUndoStackRef.current.length === 0) return false;
+        const prev = excelUndoStackRef.current.pop()!;
+        void replaceWorkbook(prev);
+        return true;
+      },
+    };
+  }, [canEdit, replaceWorkbook, snapshot, title]);
+
+  const excelVirtualNote = useMemo<Note>(() => ({
+    id: noteId,
+    title,
+    noteType: "excel",
+    contentFormat: "tiptap-json",
+    content: "",
+    contentText: "",
+  } as Note), [noteId, title]);
+
   const { status } = saveState;
   const problem = status === "conflict" || status === "failed" || status === "retrying";
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col bg-app-bg" data-excel-editor>
+    <div className="flex min-h-0 flex-1 overflow-hidden bg-app-bg">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-app-bg" data-excel-editor>
       <header className="flex min-h-12 items-center gap-2 border-b border-app-border px-3">
         <FileSpreadsheet size={18} className="shrink-0 text-emerald-600" />
         <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{title}</div>
@@ -352,6 +404,23 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
         <span className="mx-1 h-5 w-px bg-app-border" />
         <button disabled={loading || !!loadError} className="excel-tool" onClick={() => void exportXlsx()}><Download size={14} />导出 XLSX</button>
         <button disabled={loading || !!loadError} className="excel-tool" onClick={() => void exportCsv()}><Download size={14} />导出 CSV</button>
+        {canEdit && !loading && !loadError && (
+          <>
+            <span className="mx-1 h-5 w-px bg-app-border" />
+            <button
+              type="button"
+              className={cn(
+                "excel-tool font-medium text-indigo-600 dark:text-indigo-300",
+                showAiAssistant && "bg-indigo-500/12",
+              )}
+              onClick={() => setShowAiAssistant((v) => !v)}
+              aria-expanded={showAiAssistant}
+              title="打开 AI 助手分析数据、生成公式或写入表格"
+            >
+              <Sparkles size={14} />AI 助手
+            </button>
+          </>
+        )}
       </div>
 
       <div className="relative min-h-0 flex-1">
@@ -375,5 +444,14 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
         .excel-tool:disabled { opacity:.35;cursor:not-allowed; }
       `}</style>
     </section>
+    {showAiAssistant && canEdit && !loading && !loadError && (
+      <EditorAgentPanel
+        key={`excel-ai-${noteId}`}
+        note={excelVirtualNote}
+        editor={() => excelEditorHandle}
+        onClose={() => setShowAiAssistant(false)}
+      />
+    )}
+    </div>
   );
 }

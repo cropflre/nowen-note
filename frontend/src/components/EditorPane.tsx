@@ -1,6 +1,7 @@
 import AiGeneratedNotice from "@/components/aiCollaboration/AiGeneratedNotice";
 import { aiClipboardText, createAiProvenance, markAiMarkdown } from "@/lib/aiContentProvenance";
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
+import type { EditorCopilotAction, ExternalCopilotRequest } from "@/lib/editorCopilot";
 import React, { useCallback, useRef, useState, useEffect, useMemo } from "react";
 import PluginInspector from "./PluginInspector";
 import EncryptedConversionEditorGuard from "./EncryptedConversionEditorGuard";
@@ -471,15 +472,45 @@ function OrdinaryEditorPane({
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showCommentPanel, setShowCommentPanel] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
+  const [pendingAgentRequest, setPendingAgentRequest] = useState<ExternalCopilotRequest | null>(null);
   useEffect(() => {
     if (!aiAvailable) {
       setShowAgent(false);
+      setPendingAgentRequest(null);
       return;
     }
-    const open = () => setShowAgent(true);
+    const open = (event: Event) => {
+      const detail = (event as CustomEvent<{ quickAction?: EditorCopilotAction; prompt?: string; focusInput?: boolean }>)?.detail;
+      setShowAgent(true);
+      if (detail && (detail.quickAction || detail.prompt || detail.focusInput)) {
+        setPendingAgentRequest({
+          id: Date.now() + Math.random(),
+          quickAction: detail.quickAction,
+          prompt: detail.prompt,
+          focusInput: detail.focusInput,
+        });
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "j") {
+        if (!canEditActiveNote || effectiveLocked || isTrashed) return;
+        event.preventDefault();
+        setShowAgent((prev) => {
+          const next = !prev;
+          if (next) {
+            setPendingAgentRequest({ id: Date.now() + Math.random(), focusInput: true });
+          }
+          return next;
+        });
+      }
+    };
     window.addEventListener("nowen:open-editor-agent", open);
-    return () => window.removeEventListener("nowen:open-editor-agent", open);
-  }, [aiAvailable]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("nowen:open-editor-agent", open);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [aiAvailable, canEditActiveNote, effectiveLocked, isTrashed]);
   const [showAttachmentsPanel, setShowAttachmentsPanel] = useState(false);
   const [showBacklinksPanel, setShowBacklinksPanel] = useState(false);
   const [backlinksCount, setBacklinksCount] = useState<number | null>(null);
@@ -3118,7 +3149,7 @@ const moveToTrash = useCallback(async () => {
             </span>
           )}
           {!mobileLiteActive && !effectiveLocked && !isTrashed && <PluginInspector resource={{ type: "note", id: activeNote.id }} workspaceId={activeNote.workspaceId} />}
-          {!mobileLiteActive && aiAvailable && canEditActiveNote && !effectiveLocked && !modeSwitching && ["markdown", "tiptap-json"].includes(activeNote.contentFormat || "") && <Button
+          {!mobileLiteActive && aiAvailable && canEditActiveNote && !effectiveLocked && !modeSwitching && ["markdown", "tiptap-json", "plaintext", "ppt-json"].includes(activeNote.contentFormat || "") && <Button
             data-editor-ai-entry="mobile"
             variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-accent-primary"
             onMouseDown={event => event.preventDefault()}
@@ -3785,7 +3816,7 @@ const moveToTrash = useCallback(async () => {
 
           {aiAvailable && (
             <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-violet-500/5 px-1 py-0.5 dark:bg-violet-500/10">
-              {canEditActiveNote && !effectiveLocked && !modeSwitching && ["markdown", "tiptap-json"].includes(activeNote.contentFormat || "") && <Button
+              {canEditActiveNote && !effectiveLocked && !modeSwitching && ["markdown", "tiptap-json", "plaintext", "ppt-json"].includes(activeNote.contentFormat || "") && <Button
                 data-editor-ai-entry="desktop"
                 variant="ghost" size="sm" className={cn("h-7 gap-1.5 rounded-md px-2 text-accent-primary hover:text-accent-primary max-lg:w-7 max-lg:px-0", showAgent && "bg-accent-primary/10")}
                 onMouseDown={event => event.preventDefault()}
@@ -4252,7 +4283,82 @@ const moveToTrash = useCallback(async () => {
           </AnimatePresence>
         </div>
         {aiAvailable && showAgent && canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching && (
-          <EditorAgentPanel key={`${selfUser?.userId}-${activeNote.id}-${editorMode}`} note={activeNote} editor={() => editorHandleRef.current} onClose={() => setShowAgent(false)} />
+          <EditorAgentPanel
+            key={`${selfUser?.userId}-${activeNote.id}-${editorMode}`}
+            note={activeNote}
+            editor={() => editorHandleRef.current}
+            onClose={() => setShowAgent(false)}
+            pendingRequest={pendingAgentRequest}
+            onConsumePendingRequest={() => setPendingAgentRequest(null)}
+            onSaveAsNote={async (title, markdown) => {
+              if (!activeNote.notebookId) {
+                toast.error("当前笔记未归属笔记本，无法直接另存");
+                return false;
+              }
+              try {
+                const created = await api.createNote({
+                  notebookId: activeNote.notebookId,
+                  title,
+                  content: markdown,
+                  contentText: markdown,
+                  contentFormat: "markdown",
+                });
+                actions.refreshNotes();
+                actions.refreshNotebooks();
+                toast.success(`已存为新笔记「${created.title || title}」`);
+                return true;
+              } catch (err: any) {
+                toast.error(err?.message || "另存为新笔记失败");
+                return false;
+              }
+            }}
+            onApplyTitle={async (nextTitle) => {
+              const cleaned = nextTitle.trim();
+              if (!cleaned) return false;
+              try {
+                try { editorHandleRef.current?.flushSave(); } catch { /* ignore */ }
+                const latest = await api.getNote(activeNote.id);
+                const updated = await api.updateNote(activeNote.id, {
+                  title: cleaned,
+                  contentFormat: activeNote.contentFormat,
+                  version: latest.version,
+                });
+                actions.setActiveNote(updated);
+                actions.updateNoteInList({ id: updated.id, title: updated.title, updatedAt: updated.updatedAt });
+                actions.updateNoteTab({
+                  id: updated.id,
+                  title: updated.title,
+                  updatedAt: updated.updatedAt,
+                  contentFormat: updated.contentFormat,
+                  isLocked: updated.isLocked,
+                  isTrashed: updated.isTrashed,
+                });
+                return true;
+              } catch (err: any) {
+                toast.error(err?.message || "应用标题失败");
+                return false;
+              }
+            }}
+            onApplyTags={async (tagNames) => {
+              if (!tagNames.length) return false;
+              try {
+                for (const name of tagNames) {
+                  const existing = state.tags.find((item) => item.name === name);
+                  const tagId = existing ? existing.id : (await api.createTag({ name })).id;
+                  if (!(activeNote.tags || []).some((item) => item.id === tagId)) {
+                    await api.addTagToNote(activeNote.id, tagId);
+                  }
+                }
+                const updatedNote = await api.getNote(activeNote.id);
+                actions.setActiveNote(updatedNote);
+                api.getTags().then(actions.setTags).catch(console.error);
+                return true;
+              } catch (err: any) {
+                toast.error(err?.message || "应用标签失败");
+                return false;
+              }
+            }}
+          />
         )}
 
       {/* �������� */}

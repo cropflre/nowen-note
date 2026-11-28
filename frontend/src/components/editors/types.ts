@@ -124,10 +124,22 @@ export interface NoteEditorHandle {
    * 未实现时调用方可退回 appendMarkdown。
    */
   insertMarkdownAtCursor?: (markdown: string) => boolean;
+  /** 用 Markdown/富文本结构块替换当前选区（无选区时在光标处插入），单次可撤销。 */
+  replaceSelectionWithMarkdown?: (markdown: string) => boolean;
+  /** 保留当前选区原文，在其下方插入 Markdown 内容，方便对比与二次编辑。 */
+  insertMarkdownAfterSelection?: (markdown: string) => boolean;
+  /** 向文档开头插入 Markdown 内容（适合插入摘要、目录等）。 */
+  prependMarkdown?: (markdown: string) => boolean;
   /**
    * 向编辑器末尾追加 Markdown 文本。
    * 编辑器内部负责将 Markdown 转为自身格式并插入，调用方不直接操作 content JSON。
    * 未实现时返回 false，调用方应 fallback 到复制。
    */
   appendMarkdown?: (markdown: string) => boolean;
+  /** 撤回最近一次编辑（用于 AI 写入后的一键撤回）。 */
+  undoLastEdit?: () => boolean;
+  /** 获取当前光标所在的章节标题与正文（用于长文档局部 AI 上下文）。 */
+  getCurrentSection?: () => { heading: string; text: string } | null;
+  /** 滚动定位并选中文档中匹配的原文片段（用于点击 AI 修改卡片跳转原文）。 */
+  scrollToText?: (snippet: string) => boolean;
 }
