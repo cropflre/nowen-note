@@ -12,6 +12,7 @@ import {
   Sparkles,
   Star,
   Trash2,
+  Wallet,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -131,10 +132,13 @@ export default function MobileLiteMoreSheet({
       ? [{ id: "ai-chat", mode: "ai-chat" as ViewMode, labelKey: "mobileLite.more.aiChat", icon: <Sparkles size={20} className="text-accent-primary" />, navModuleId: "ai-chat" as NavigationModuleId, cloudOnly: true }]
       : []),
     ...(!localDeviceMode
-      ? [{ id: "shares", mode: "shares" as ViewMode, labelKey: "mobileLite.more.shares", icon: <Link2 size={20} className="text-teal-500" />, navModuleId: "shares" as NavigationModuleId, cloudOnly: true }]
+      ? [
+        { id: "shares", mode: "shares" as ViewMode, labelKey: "mobileLite.more.shares", icon: <Link2 size={20} className="text-teal-500" />, navModuleId: "shares" as NavigationModuleId, cloudOnly: true },
+        { id: "finance", mode: "finance" as ViewMode, labelKey: "mobileLite.more.finance", icon: <Wallet size={20} className="text-indigo-500" />, navModuleId: "finance" as NavigationModuleId, cloudOnly: true },
+      ]
       : []),
     ...(!localDeviceMode && workspaceId !== "personal"
-      ? [{ id: "issues", mode: "issues" as ViewMode, labelKey: "mobileLite.more.issues", icon: <CircleDot size={20} className="text-indigo-500" />, cloudOnly: true }]
+      ? [{ id: "issues", mode: "issues" as ViewMode, labelKey: "mobileLite.more.issues", icon: <CircleDot size={20} className="text-indigo-500" />, navModuleId: "issues" as NavigationModuleId, cloudOnly: true }]
       : []),
   ];
 

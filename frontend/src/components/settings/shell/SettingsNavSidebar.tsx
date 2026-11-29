@@ -115,8 +115,8 @@ export function SettingsDesktopSidebar({
             <X size={12} />
           </button>
         ) : (
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">
-            <PlayfulKbdHint>/</PlayfulKbdHint>
+          <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center">
+            <PlayfulKbdHint className="-translate-y-[1px]">/</PlayfulKbdHint>
           </span>
         )}
       </div>

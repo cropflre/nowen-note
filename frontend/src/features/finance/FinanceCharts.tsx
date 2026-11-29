@@ -98,7 +98,7 @@ export function TrendChart({
                 </div>
                 <span className={cn(
                   "rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors",
-                  isHovered ? "bg-app-surface text-tx-primary shadow-xs" : "text-tx-tertiary",
+                  isHovered ? "bg-app-surface text-tx-primary shadow-sm" : "text-tx-tertiary",
                 )}>
                   {item.month.slice(5)}
                 </span>

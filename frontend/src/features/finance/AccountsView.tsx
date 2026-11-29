@@ -262,7 +262,7 @@ function CategoryManager() {
         {list.map((category) => (
           <li
             key={category.id}
-            className="group inline-flex items-center gap-1.5 rounded-full border border-app-border/75 bg-app-hover/45 py-1 pl-3 pr-1.5 text-xs font-medium text-tx-primary transition-all hover:-translate-y-0.5 hover:border-accent-primary/35 hover:bg-app-surface hover:shadow-xs"
+            className="group inline-flex items-center gap-1.5 rounded-full border border-app-border/75 bg-app-hover/45 py-1 pl-3 pr-1.5 text-xs font-medium text-tx-primary transition-all hover:-translate-y-0.5 hover:border-accent-primary/35 hover:bg-app-surface hover:shadow-sm"
           >
             <span
               className="h-2.5 w-2.5 rounded-full ring-2 ring-app-surface"

@@ -325,4 +325,34 @@ describe("MobileLiteMoreSheet", () => {
     expect(host.querySelector('[data-mobile-lite-more-item="trash"]')).not.toBeNull();
     expect(host.querySelector('[data-mobile-lite-more-item="settings"]')).not.toBeNull();
   });
+
+  it("shows finance entry in More sheet and respects hiddenNavigationModules", () => {
+    const onClose = vi.fn();
+    renderNode(
+      <MobileLiteMoreSheet
+        open
+        onClose={onClose}
+        onSwitchToFullMode={vi.fn()}
+      />,
+    );
+    const financeBtn = host.querySelector<HTMLButtonElement>('[data-mobile-lite-more-item="finance"]');
+    expect(financeBtn).not.toBeNull();
+    expect(financeBtn?.textContent).toContain("财务与资产");
+
+    act(() => {
+      financeBtn?.click();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(appMock.setViewMode).toHaveBeenCalledWith("finance");
+
+    prefsMock.hiddenNavigationModules = ["finance"];
+    renderNode(
+      <MobileLiteMoreSheet
+        open
+        onClose={onClose}
+        onSwitchToFullMode={vi.fn()}
+      />,
+    );
+    expect(host.querySelector('[data-mobile-lite-more-item="finance"]')).toBeNull();
+  });
 });

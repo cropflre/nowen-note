@@ -63,7 +63,7 @@ function AssetCard({ item, index, onOpen }: { item: FinanceAsset; index: number;
       whileTap={reduced ? undefined : { scale: 0.99 }}
       className="block w-full text-left"
     >
-      <Card interactive className="group relative flex h-full flex-col justify-between gap-3.5 overflow-hidden p-4.5">
+      <Card interactive className="group relative flex h-full flex-col justify-between gap-3.5 overflow-hidden p-5">
         <div
           aria-hidden
           className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-gradient-to-br from-amber-400/12 via-indigo-400/8 to-transparent blur-2xl transition-transform duration-300 group-hover:scale-125"

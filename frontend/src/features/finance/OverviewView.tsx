@@ -77,7 +77,7 @@ function Kpi({
     >
       <Card
         className={cn(
-          "group relative flex h-full min-w-0 flex-col justify-between overflow-hidden p-4.5",
+          "group relative flex h-full min-w-0 flex-col justify-between overflow-hidden p-5",
           style.ring,
         )}
       >
@@ -237,7 +237,7 @@ export default function OverviewView({
           whileHover={reduced ? undefined : { y: -3 }}
           className="h-full"
         >
-          <Card className="group relative flex h-full min-w-0 flex-col justify-between overflow-hidden p-4.5 hover:border-rose-400/45">
+          <Card className="group relative flex h-full min-w-0 flex-col justify-between overflow-hidden p-5 hover:border-rose-400/45">
             <div
               aria-hidden
               className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-gradient-to-br from-rose-500/14 via-pink-400/6 to-transparent blur-2xl transition-transform duration-300 group-hover:scale-125 dark:from-rose-500/20"

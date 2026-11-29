@@ -38,7 +38,7 @@ export function TransactionRow({ tx, onOpen, onDelete }: { tx: FinanceTransactio
       <button type="button" onClick={onOpen} disabled={!onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span
           aria-hidden
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-app-hover text-xs font-bold text-tx-secondary shadow-xs transition-transform duration-200 group-hover:scale-105"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-app-hover text-xs font-bold text-tx-secondary shadow-sm transition-transform duration-200 group-hover:scale-105"
           style={tx.categoryColor ? { backgroundColor: `${tx.categoryColor}20`, color: tx.categoryColor } : undefined}
         >
           {Icon ? <Icon size={15} /> : title.slice(0, 1)}
