@@ -28,6 +28,7 @@ import type { User as AuthUser } from "@/types";
 import { isUgreenRemoteAccessUrl, openUgreenRemoteWorkspace } from "@/lib/ugreenRemoteAccess";
 import { clearAuthTokens, storeAuthTokens } from "@/lib/authSession";
 import { completeMobileAccountLogin, isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
+import { bindTwoFactorLoginChallengeServer } from "@/lib/twoFactorLoginChallenge";
 import {
   completeDesktopLocalLoginHint,
   getDesktopLocalLoginHint,
@@ -498,6 +499,8 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
           await completeLogin(baseUrl, result, username.trim());
           return;
         case "twoFactor":
+          // 验证码可能在全局挑战层里完成并刷新页面，客户端要让它知道该写入哪台服务器。
+          if (isClientMode) bindTwoFactorLoginChallengeServer(result.ticket, baseUrl);
           setTwoFactorTicket(result.ticket);
           setTwoFactorUsername(result.username || username.trim());
           setTwoFactorBaseUrl(baseUrl);

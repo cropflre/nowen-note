@@ -431,7 +431,9 @@
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003 / DCC-006: multi-user local DB binds SyncEngine to actual owner and upgrades broken v1.6.1 DB without NOTEBOOK_ID_COLLISION or replan flip" },
         { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-006: explicit Android logout clears mirrored session, prevents local-account fallback, and never resurrects on reopen" },
         { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-006: native session restore respects explicit local-only mode and refuses cross-account partial merges" },
-        { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-006: explicit desktop direct-remote mode and remembered remote switch survive reopen without local takeover" }
+        { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-006: explicit desktop direct-remote mode and remembered remote switch survive reopen without local takeover" },
+        { "file": "frontend/src/components/__tests__/TwoFactorLoginChallengeMobile.test.tsx", "case": "DCC-006: 验证码通过后把令牌与签发它的服务器一起落盘，刷新后直接进入账号而不是回到登录页" },
+        { "file": "frontend/src/lib/__tests__/twoFactorLoginChallenge.test.ts", "case": "DCC-006: binds the sign-in server only to the challenge with the same ticket" }
       ]
     },
     {

@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  bindTwoFactorLoginChallengeServer,
   captureTwoFactorAuthResponse,
   classifyTwoFactorAuthEndpoint,
   clearTwoFactorLoginChallenge,
@@ -112,5 +113,30 @@ describe("twoFactorLoginChallenge", () => {
       code: "TFA_TICKET_EXPIRED",
     });
     expect(readTwoFactorLoginChallenge()).toBeNull();
+  });
+
+  it("DCC-006: binds the sign-in server only to the challenge with the same ticket", () => {
+    saveTwoFactorLoginChallenge({
+      ticket: "ticket-lan",
+      username: "alice",
+      verifyUrl: "http://192.168.1.20:5260/api/auth/2fa/verify",
+    });
+
+    bindTwoFactorLoginChallengeServer("ticket-other", "https://other.example.com");
+    bindTwoFactorLoginChallengeServer("ticket-lan", "javascript:alert(1)");
+    expect(readTwoFactorLoginChallenge()?.serverUrl).toBeUndefined();
+
+    bindTwoFactorLoginChallengeServer("ticket-lan", "http://192.168.1.20:5260");
+    expect(readTwoFactorLoginChallenge()?.serverUrl).toBe("http://192.168.1.20:5260");
+    expect(JSON.parse(sessionStorage.getItem("nowen.twoFactorLoginChallenge") || "{}").serverUrl)
+      .toBe("http://192.168.1.20:5260");
+
+    // 新的一次登录换了票据，旧挑战绑定的服务器不能带过去。
+    saveTwoFactorLoginChallenge({
+      ticket: "ticket-https",
+      username: "alice",
+      verifyUrl: "https://notes.example.com/api/auth/2fa/verify",
+    });
+    expect(readTwoFactorLoginChallenge()?.serverUrl).toBeUndefined();
   });
 });
