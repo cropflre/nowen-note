@@ -1,4 +1,8 @@
 export const NAVIGATION_MODULE_IDS = [
+  "issues",
+  "ai-collaboration",
+  "ai-memory",
+  "all",
   "notifications",
   "favorites",
   "files",
@@ -7,6 +11,9 @@ export const NAVIGATION_MODULE_IDS = [
   "mindmaps",
   "ai-chat",
   "shares",
+  "finance",
+  "apps",
+  "trash",
 ] as const;
 
 export type NavigationModuleId = typeof NAVIGATION_MODULE_IDS[number];

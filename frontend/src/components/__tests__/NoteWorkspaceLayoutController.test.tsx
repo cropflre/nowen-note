@@ -244,7 +244,7 @@ describe("NoteWorkspaceLayoutController", () => {
     expect(localStorage.getItem(NOTE_WORKSPACE_LAYOUT_STORAGE_KEY)).toBe("standard");
   });
 
-  it.each(["tasks", "mindmaps", "ai-chat", "diary", "files", "shares", "issues", "trash"])("does not expose note layout controls in %s", (viewMode) => {
+  it.each(["tasks", "mindmaps", "ai-chat", "diary", "files", "shares", "issues", "trash", "finance"])("does not expose note layout controls in %s", (viewMode) => {
     state.viewMode = viewMode;
     act(() => root.render(<NoteWorkspaceLayoutController />));
     expect(document.querySelector('[data-testid="note-workspace-layout-trigger"]')).toBeNull();
@@ -269,5 +269,24 @@ describe("NoteWorkspaceLayoutController", () => {
     expect(document.querySelector('[data-testid="note-workspace-layout-trigger"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="note-workspace-layout-menu"]')).toBeNull();
     expect(actions.toggleNoteListCollapsed).not.toHaveBeenCalled();
+  });
+
+  it("explains that sidebar entries can be reordered and jumps straight to navigation preferences", () => {
+    const opened = vi.fn();
+    window.addEventListener("nowen:open-settings", opened);
+    try {
+      act(() => root.render(<NoteWorkspaceLayoutController />));
+      act(() => click(document.querySelector('[data-testid="note-workspace-layout-trigger"]')));
+      const menu = document.querySelector('[data-testid="note-workspace-layout-menu"]');
+      expect(menu?.textContent).toContain("侧边栏入口支持显示/隐藏与排序");
+
+      act(() => click(document.querySelector('[data-testid="note-workspace-rail-order-link"]')));
+      expect(document.querySelector('[data-testid="note-workspace-layout-menu"]')).toBeNull();
+      expect(opened).toHaveBeenCalledTimes(1);
+      const detail = (opened.mock.calls[0][0] as CustomEvent).detail;
+      expect(detail).toEqual({ tab: "preferences", preferencesPage: "navigation" });
+    } finally {
+      window.removeEventListener("nowen:open-settings", opened);
+    }
   });
 });

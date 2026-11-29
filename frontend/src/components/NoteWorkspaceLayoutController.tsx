@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowUpDown,
   Check,
   Maximize2,
   PanelLeft,
@@ -43,6 +44,7 @@ const NON_NOTE_WORKSPACE_VIEWS = new Set([
   "files",
   "shares",
   "issues",
+  "finance",
 ]);
 
 function findLayoutAnchor(): HTMLElement | null {
@@ -405,6 +407,27 @@ export default function NoteWorkspaceLayoutController() {
                   })}
                 </button>
               ))}
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2 px-0.5 pb-1 text-[11px] text-tx-tertiary">
+              <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                <ArrowUpDown size={11} className="shrink-0 text-tx-tertiary" />
+                <span className="truncate">
+                  {t("workspaceLayout.railOrderHint", { defaultValue: "侧边栏入口支持显示/隐藏与排序" })}
+                </span>
+              </span>
+              <button
+                type="button"
+                data-testid="note-workspace-rail-order-link"
+                onClick={() => {
+                  setOpen(false);
+                  window.dispatchEvent(new CustomEvent("nowen:open-settings", {
+                    detail: { tab: "preferences", preferencesPage: "navigation" },
+                  }));
+                }}
+                className="shrink-0 font-medium text-accent-primary hover:underline"
+              >
+                {t("workspaceLayout.railOrderAction", { defaultValue: "调整顺序" })}
+              </button>
             </div>
           </div>
         </div>,

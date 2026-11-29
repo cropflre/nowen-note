@@ -141,7 +141,7 @@ export function NavigationModulesGroup({ modules, scope }: { modules: readonly N
     );
     // Hiding is a presentation preference, not an access-control rule. Only leave the
     // module that is open right now; later deep links can still open hidden modules.
-    if (!visible && state.viewMode === id) actions.setViewMode("all");
+    if (!visible && id !== "all" && state.viewMode === id) actions.setViewMode("all");
   };
 
   return (

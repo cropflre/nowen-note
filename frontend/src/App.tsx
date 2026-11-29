@@ -663,7 +663,8 @@ function AppLayout() {
    */
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | undefined>(undefined);
+  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | "preferences" | undefined>(undefined);
+  const [settingsPreferencesPage, setSettingsPreferencesPage] = useState<"navigation" | undefined>(undefined);
   useEffect(() => {
     const onOpen = () => setCommandPaletteOpen(true);
     window.addEventListener("nowen:open-command-palette", onOpen);
@@ -672,8 +673,14 @@ function AppLayout() {
 
   useEffect(() => {
     const onOpen = (event: Event) => {
-      const requestedTab = (event as CustomEvent<{ tab?: string } | null>).detail?.tab;
-      setSettingsTab(requestedTab === "extensions" || requestedTab === "sync" ? requestedTab : undefined);
+      const detail = (event as CustomEvent<{ tab?: string; preferencesPage?: string } | null>).detail;
+      const requestedTab = detail?.tab;
+      setSettingsTab(
+        requestedTab === "extensions" || requestedTab === "sync" || requestedTab === "preferences"
+          ? requestedTab
+          : undefined,
+      );
+      setSettingsPreferencesPage(detail?.preferencesPage === "navigation" ? "navigation" : undefined);
       setSettingsOpen(true);
     };
     window.addEventListener("nowen:open-settings", onOpen);
@@ -1343,7 +1350,13 @@ function AppLayout() {
       <NoteCardTouchSelectionGuard />
 
       <AnimatePresence>
-        {settingsOpen && <SettingsModal defaultTab={settingsTab} onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && (
+          <SettingsModal
+            defaultTab={settingsTab}
+            defaultPreferencesPage={settingsPreferencesPage}
+            onClose={() => { setSettingsOpen(false); setSettingsPreferencesPage(undefined); }}
+          />
+        )}
       </AnimatePresence>
 
       {/* 无 UI 的网络探活、离线队列重放与同步后数据刷新 */}

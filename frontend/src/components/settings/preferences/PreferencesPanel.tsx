@@ -169,10 +169,14 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
   const menuBar = useDesktopMenuBarPreference();
   const navigationLabels = useNavigationModuleLabels();
   const aiAvailable = useAIConnectionAvailable();
-  const navigationModules = NAVIGATION_MODULE_IDS.filter((id) => id !== "ai-chat" || aiAvailable);
+  const localMode = isMobileLocalMode();
+  const navigationModules = NAVIGATION_MODULE_IDS.filter((id) => {
+    if ((id === "ai-chat" || id === "ai-collaboration" || id === "ai-memory") && !aiAvailable) return false;
+    if (localMode && (id === "issues" || id === "ai-memory" || id === "notifications" || id === "finance" || id === "apps")) return false;
+    return true;
+  });
   const taskCenterLabels = useTaskCenterModuleLabels();
 
-  const localMode = isMobileLocalMode();
   // Mirrors useUserPreferences: Android uploads account preferences only while sync is on.
   const syncOff = !localMode && isAndroidNativeRuntime() && !isMobileSyncEnabled();
   const accountScope: PreferenceScope = localMode ? "device" : "account";

@@ -138,7 +138,7 @@ describe("使用偏好首页", () => {
     for (const id of ["codeBlockWordWrap", "lockOnOpen", "showTemplateManagement", "desktopKnowledgeTreeMode", "mobileRailHidden"]) {
       expect(row(id), id).toBeNull();
     }
-    expect(row("category-navigation")?.textContent).toContain("已显示 7/8 个导航模块");
+    expect(row("category-navigation")?.textContent).toContain("已显示 14/15 个导航模块");
     expect(row("category-navigation")?.textContent).toContain("管理");
     for (const name of ["editing", "layout", "advanced"]) expect(row(`category-${name}`), name).not.toBeNull();
     expect(query('[data-preference-scope="account"]')?.textContent).toBe("账号同步");
@@ -241,26 +241,31 @@ describe("搜索", () => {
     click(results()[0]);
     expect(onOpenRelatedSetting).toHaveBeenLastCalledWith("users", "web-ui-access");
     search("对话归档");
-    expect(resultTitles()).toEqual(["AI 对话归档"]);
-    click(results()[0]);
+    expect(resultTitles()).toEqual(["对话归档", "AI 对话归档"]);
+    click(results()[1]);
     expect(onOpenRelatedSetting).toHaveBeenLastCalledWith("ai", "ai-memory-archive");
   });
 });
 
 describe("导航与模块", () => {
-  it("hides the AI Chat preference until connected and skips it when moving a visible entry", () => {
+  it("hides AI navigation preferences until connected and skips hidden entries when moving", () => {
     runtime.aiAvailable = false;
     render();
     openCategory("navigation");
     expect(row("navigation-module-ai-chat")).toBeNull();
+    expect(row("navigation-module-ai-collaboration")).toBeNull();
+    expect(row("navigation-module-ai-memory")).toBeNull();
     click(query('[aria-label="下移「思维导图」"]'));
     const order = () => Array.from(host.querySelectorAll("[data-navigation-module-order-item]"))
       .map((element) => element.getAttribute("data-navigation-module-order-item"));
-    expect(order().slice(-2)).toEqual(["shares", "mindmaps"]);
+    const sharesIdx = order().indexOf("shares");
+    expect(order().slice(sharesIdx, sharesIdx + 2)).toEqual(["shares", "mindmaps"]);
 
     runtime.aiAvailable = true;
     render();
     expect(row("navigation-module-ai-chat")).not.toBeNull();
+    expect(row("navigation-module-ai-collaboration")).not.toBeNull();
+    expect(row("navigation-module-ai-memory")).not.toBeNull();
   });
 
   it("keeps hiding, ordering, drag and drop, and leaves a module that was just hidden", () => {
@@ -271,7 +276,23 @@ describe("导航与模块", () => {
     expect(document.activeElement).toBe(query("h3"));
     const order = () => Array.from(host.querySelectorAll("[data-navigation-module-order-item]"))
       .map((element) => element.getAttribute("data-navigation-module-order-item"));
-    expect(order()).toEqual(["notifications", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat", "shares"]);
+    expect(order()).toEqual([
+      "issues",
+      "ai-collaboration",
+      "ai-memory",
+      "all",
+      "notifications",
+      "favorites",
+      "files",
+      "diary",
+      "tasks",
+      "mindmaps",
+      "ai-chat",
+      "shares",
+      "finance",
+      "apps",
+      "trash",
+    ]);
     expect(switchOf("navigation-module-notifications")?.checked).toBe(false);
 
     click(switchOf("navigation-module-favorites"));
@@ -281,14 +302,46 @@ describe("导航与模块", () => {
     expect(app.setViewMode).toHaveBeenCalledWith("all");
 
     click(query('[aria-label="上移「思维导图」"]'));
-    expect(order()).toEqual(["notifications", "favorites", "files", "diary", "mindmaps", "tasks", "ai-chat", "shares"]);
-    expect(query<HTMLButtonElement>('[aria-label="上移「通知」"]')?.disabled).toBe(true);
+    expect(order()).toEqual([
+      "issues",
+      "ai-collaboration",
+      "ai-memory",
+      "all",
+      "notifications",
+      "favorites",
+      "files",
+      "diary",
+      "mindmaps",
+      "tasks",
+      "ai-chat",
+      "shares",
+      "finance",
+      "apps",
+      "trash",
+    ]);
+    expect(query<HTMLButtonElement>('[aria-label="上移「议题」"]')?.disabled).toBe(true);
 
     const dragged = query('[data-navigation-module-order-item="shares"]')!;
     const target = query('[data-navigation-module-order-item="favorites"]')!;
     act(() => { dragged.dispatchEvent(new Event("dragstart", { bubbles: true })); });
     act(() => { target.dispatchEvent(new Event("drop", { bubbles: true, cancelable: true })); });
-    expect(order()).toEqual(["notifications", "shares", "favorites", "files", "diary", "mindmaps", "tasks", "ai-chat"]);
+    expect(order()).toEqual([
+      "issues",
+      "ai-collaboration",
+      "ai-memory",
+      "all",
+      "notifications",
+      "shares",
+      "favorites",
+      "files",
+      "diary",
+      "mindmaps",
+      "tasks",
+      "ai-chat",
+      "finance",
+      "apps",
+      "trash",
+    ]);
     expect(store.setPref).toHaveBeenLastCalledWith("navigationModuleOrder", order());
   });
 

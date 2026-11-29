@@ -198,6 +198,8 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
   const availableItems = features ? NAV_CONFIG.filter((item) => !item.feature || features[item.feature] !== false) : NAV_CONFIG;
   const capabilityItems = localDeviceMode ? NAV_CONFIG : availableItems;
   const configurableItemById = new Map<NavigationModuleId, NavConfigItem>();
+  configurableItemById.set("all", ALL_NOTES_ITEM);
+  if (!localDeviceMode) configurableItemById.set("finance", FINANCE_ITEM);
   for (const item of capabilityItems) {
     if (item.mode === "ai-chat" && !aiAvailable) continue;
     if (NAVIGATION_MODULE_IDS.includes(item.mode as NavigationModuleId)) {
@@ -206,7 +208,6 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
   }
   const orderedNavigationModuleIds = normalizeNavigationModuleOrder(userPrefs.navigationModuleOrder)
     .filter((id) => isNavigationModuleVisible(id, userPrefs.hiddenNavigationModules));
-  const trashItem = capabilityItems.find((item) => item.mode === "trash") || null;
 
   const handleClick = useCallback((mode: ViewMode) => {
     if (localDeviceMode && (mode === "ai-chat" || mode === "shares")) {
@@ -415,23 +416,40 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
 
       <div className="nav-rail-scroll flex min-h-0 flex-1 w-full flex-col items-center">
         <div data-nav-rail-navigation="" className="flex-1 min-h-0 w-full overflow-y-auto no-scrollbar flex flex-col items-center gap-1 px-1">
-          {!localDeviceMode && workspaceId !== "personal" && <button data-mobile-drawer-rail-item="" onClick={() => handleClick("issues")} aria-label={t("sidebar.issues")} title={t("sidebar.issues")} className={cn(itemBaseClass, state.viewMode === "issues" ? "text-accent-primary bg-app-hover" : "text-tx-tertiary hover:bg-app-hover")}><CircleDot size={RAIL_ICON_SIZE} />{showLabel && <span className="mt-0.5 text-[10px]">{t("sidebar.issues")}</span>}</button>}
-          {aiAvailable && <button data-mobile-drawer-rail-item="" onClick={() => { if (isMobile) actions.setMobileSidebar(false); openAICollaboration(); }} aria-label={t("aiCollaboration.entry")} title={t("aiCollaboration.entry")} className={cn(itemBaseClass, "text-accent-primary hover:bg-app-hover")}><Sparkles size={RAIL_ICON_SIZE} />{showLabel && <span className="mt-0.5 max-w-full truncate text-[10px]">{t("aiCollaboration.entry")}</span>}</button>}
-          {aiAvailable && siteConfig.aiMemoryEnabled && !localDeviceMode && <button data-mobile-drawer-rail-item="" onClick={() => { if (isMobile) actions.setMobileSidebar(false); openAIMemory(); }} aria-label={t("aiMemory.navLabel")} title={t("aiMemory.navLabel")} className={cn(itemBaseClass, "text-accent-primary hover:bg-app-hover")}><Archive size={RAIL_ICON_SIZE}/>{showLabel && <span className="mt-0.5 max-w-full truncate text-[10px]">{t("aiMemory.navLabel")}</span>}</button>}
-          {renderItem(ALL_NOTES_ITEM)}
           {orderedNavigationModuleIds.map((id) => {
+            if (id === "issues") {
+              if (localDeviceMode || workspaceId === "personal") return null;
+              return (
+                <button key="issues" data-mobile-drawer-rail-item="" onClick={() => handleClick("issues")} aria-label={t("sidebar.issues")} title={t("sidebar.issues")} className={cn(itemBaseClass, state.viewMode === "issues" ? "text-accent-primary bg-app-hover" : "text-tx-tertiary hover:bg-app-hover")}>
+                  <CircleDot size={RAIL_ICON_SIZE} />
+                  {showLabel && <span className="mt-0.5 text-[10px]">{t("sidebar.issues")}</span>}
+                </button>
+              );
+            }
+            if (id === "ai-collaboration") {
+              if (!aiAvailable) return null;
+              return (
+                <button key="ai-collaboration" data-mobile-drawer-rail-item="" onClick={() => { if (isMobile) actions.setMobileSidebar(false); openAICollaboration(); }} aria-label={t("aiCollaboration.entry")} title={t("aiCollaboration.entry")} className={cn(itemBaseClass, "text-accent-primary hover:bg-app-hover")}>
+                  <Sparkles size={RAIL_ICON_SIZE} />
+                  {showLabel && <span className="mt-0.5 max-w-full truncate text-[10px]">{t("aiCollaboration.entry")}</span>}
+                </button>
+              );
+            }
+            if (id === "ai-memory") {
+              if (!aiAvailable || !siteConfig.aiMemoryEnabled || localDeviceMode) return null;
+              return (
+                <button key="ai-memory" data-mobile-drawer-rail-item="" onClick={() => { if (isMobile) actions.setMobileSidebar(false); openAIMemory(); }} aria-label={t("aiMemory.navLabel")} title={t("aiMemory.navLabel")} className={cn(itemBaseClass, "text-accent-primary hover:bg-app-hover")}>
+                  <Archive size={RAIL_ICON_SIZE} />
+                  {showLabel && <span className="mt-0.5 max-w-full truncate text-[10px]">{t("aiMemory.navLabel")}</span>}
+                </button>
+              );
+            }
             if (id === "notifications") return renderNotificationItem();
+            if (id === "apps") return <PluginAppNavigation key="apps" showLabel={showLabel} mode="center" />;
             const item = configurableItemById.get(id);
             return item ? renderItem(item) : null;
           })}
-          {!localDeviceMode && renderItem(FINANCE_ITEM)}
-          <PluginAppNavigation showLabel={showLabel} />
-          {trashItem && (
-            <>
-              <div className={cn("my-1 border-t border-app-border/60", showLabel ? "w-8" : "w-6")} aria-hidden />
-              {renderItem(trashItem)}
-            </>
-          )}
+          <PluginAppNavigation showLabel={showLabel} mode="pinned" />
         </div>
 
         <div className={cn("my-2 border-t border-app-border/60", showLabel ? "w-8" : "w-6")} aria-hidden />

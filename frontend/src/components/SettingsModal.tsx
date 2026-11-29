@@ -67,6 +67,7 @@ type TabId = SettingsTabId;
 interface SettingsModalProps {
   onClose: () => void;
   defaultTab?: TabId;
+  defaultPreferencesPage?: "navigation";
 }
 
 /**
@@ -1810,7 +1811,7 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
 }
 
 const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
-  function SettingsModal({ onClose, defaultTab = "appearance" }, ref) {
+  function SettingsModal({ onClose, defaultTab = "appearance", defaultPreferencesPage }, ref) {
   const { t, i18n } = useTranslation();
   const reducedMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<TabId>(defaultTab);
@@ -1854,7 +1855,9 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
   // switch to their tab, then bring the section into view once that panel has rendered.
   const contentRef = useRef<HTMLDivElement>(null);
   const [revealRequest, setRevealRequest] = useState<{ section: string } | null>(null);
-  const [preferencesJumpRequest, setPreferencesJumpRequest] = useState<PreferencesPanelNavigationRequest | null>(null);
+  const [preferencesJumpRequest, setPreferencesJumpRequest] = useState<PreferencesPanelNavigationRequest | null>(() => (
+    defaultPreferencesPage ? { page: defaultPreferencesPage, nonce: 1 } : null
+  ));
   const openRelatedSetting = useCallback((tab: RelatedSettingsTab, section: string) => {
     setActiveTab(tab);
     setRevealRequest({ section });
