@@ -1,9 +1,10 @@
 <div align="center">
   <img src="./docs/assets/nowen-note-icon.png" alt="Nowen Note" width="104" />
   <h1>Nowen Note</h1>
-  <p><strong>Self-hosted, offline-first Notion &amp; Obsidian alternative</strong></p>
+  <p><strong>Self-hosted, offline-first all-in-one personal &amp; team workspace</strong></p>
   <p>
-    Notes (Rich Text &amp; Markdown), journals, tasks, real-time collaboration, AI RAG &amp; MCP — running on your own Docker or NAS
+    <strong>Dual-Mode Editing · Native Office (Word / Excel / PPT) · Finance &amp; Asset Tracking · All-Document AI Copilot · Tasks &amp; Journals</strong><br />
+    Run on your own Docker or NAS — replace half a dozen paid apps while keeping 100% ownership of your data
   </p>
   <p>
     <a href="./README.md">简体中文</a> ·
@@ -29,7 +30,7 @@
 
 </div>
 
-> **In short**: Nowen Note is user-controlled knowledge infrastructure for individuals and teams. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, work offline on Web, Desktop (Windows / macOS / Linux), and Android, and connect AI agents directly with built-in **RAG** and an **MCP Server**.
+> **In short**: Nowen Note (v1.6.3) is far more than a note editor — it is a user-owned workspace combining **Rich Text, Markdown, Word / Excel / PPT, and Mind Maps** in one tree, with a built-in **Finance & Physical Asset Center**, an **all-document AI Writing Copilot**, **privacy-aware RAG**, and an **MCP Server**. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, and work offline across Web, Desktop (Windows / macOS / Linux), Android, and HarmonyOS.
 
 <p align="center">
   <img src="./docs/screenshots/desktop-overview.png" alt="Nowen Note workspace overview" width="92%" />
@@ -45,12 +46,12 @@
 
 ## Why Nowen Note
 
-| The friction | How Nowen Note solves it |
+| The friction | How Nowen Note (v1.6.3) solves it |
 | --- | --- |
-| **SaaS lock-in, rising fees & privacy concerns** | **You own the data**: Self-host with Docker or deploy natively on UGREEN UGOS and Feiniu fnOS. Databases, attachments, and indexes stay under your control, with optional S3 / Cloudflare R2 / MinIO storage and email or WebDAV backups. |
-| **Forced to pick Markdown OR Rich Text** | **One tree + dual editors**: Mix folders, rich-text notes (Tiptap 3), and Markdown notes (CodeMirror 6) in one hierarchy — including root-level docs. Convert formats per note, drag-sort, lock folders with passwords, and manage granular ACLs. |
-| **Cloud apps break when you go offline** | **Offline-first & reliable persistence**: Cache workspaces, content, and attachments locally for uninterrupted reading and writing. Yjs persistence receipts, incremental sync, and draft recovery keep changes safe. |
-| **Notes, journals, tasks & AI scattered across 5 apps** | **All-in-one knowledge & action loop**: Knowledge tree, daily records (Moments / Calendar / Journals), hierarchical tasks (list / Kanban / Gantt), mind maps, real-time collab, RAG Q&A, and MCP Server live in one unified platform. |
+| **Markdown, Rich Text & Office docs split across 4–5 apps** | **One tree + dual editors + native Office**: Switch freely between Tiptap 3 Rich Text (with 3-tier virtualized long-doc editing) and CodeMirror 6 Markdown, and manage **Word (DOCX), Excel (XLSX), PowerPoint (PPTX), TXT, and Mind Maps** directly in the same hierarchy — including one-click Markdown-to-PPT generation. |
+| **Expense trackers only show spending, never real asset value** | **Built-in Finance & Asset Center**: Track expenses, income, transfers, multi-account balances, budgets, and CSV exports alongside **My Assets (physical items)** — calculating holding days, depreciation, payback progress, and **daily cost**. Big purchases can auto-create items, and selling an item automatically logs resale income, with one-tap privacy masking. |
+| **AI chatbots feel bolted on and disconnected from your work** | **All-document AI Copilot + private RAG + MCP Server**: Context-aware AI writing across document types with reviewable edits, local-first RAG (Ollama compatible), AI chat archiving, and an **MCP Server extended to multi-doc types, Mind Maps, and Excel** for Claude Code / Cursor / VS Code. |
+| **Subscription fatigue, broken offline mode & rigid UI** | **100% self-hosted + offline-first + fluid frosted Bento UI**: Deploy on Docker, Feiniu fnOS, or UGREEN UGOS with reliable offline sync receipts; enjoy the refreshed Bento UI, **show/hide & drag-reorder all 15 sidebar modules** (synced per account), and switch to Mobile Lite Mode on phones. |
 
 ## Screenshots
 
@@ -188,27 +189,22 @@ docker run -d \
   cropflre/nowen-note:v1.6.2
 ```
 
-## Core capabilities
+## Core capabilities (v1.6.3)
 
 | Module | Current capabilities |
 | --- | --- |
-| **Unified knowledge tree** | Mixed folders, rich-text notes, and Markdown notes; root-level documents, unlimited nesting, drag sorting, drag-to-change hierarchy, a unified create menu, expand/collapse all, Markdown drag-and-drop or file import, filtering, search, note counts, trash, shared tree views, and three-column browsing with child-folder scope. |
-| **Folder security and access control** | Folder passwords, short-lived unlock tokens, directory ACLs, Restricted mode, explicit allow/deny rules, inherited policy evaluation, and protected import/export flows. |
-| **Rich text and Markdown** | Tiptap 3, CodeMirror 6, per-note rich-text/Markdown conversion, plain-text notes, live and split preview, outlines, formatting tools, tables, code blocks, KaTeX, Mermaid, footnotes, Callouts, media embeds, Chinese typography, reading-position restoration, comments, and version history. |
-| **Long documents and editor stability** | Complexity detection, Worker analysis, viewport rendering, windowed editing, incremental saves, large-document safe modes, outline navigation, and recovery logic for hidden Markdown markers and cursor state. |
-| **Performance and delivery** | Lazy-loaded workspace, editor, task, journal, file, AI, and sharing surfaces; cache validators, Gzip/Brotli precompression, and bundle-budget checks reduce startup and repeated transfer cost. |
-| **Image editing** | Crop images and add text, freehand drawing, arrows, shapes, and mosaic effects. Existing remote images can be migrated into local attachments or object storage. |
-| **Knowledge organization and search** | Colored tags, favorites, pinning, full-text search, current-directory note search, improved in-document find and replace, backlinks, block references, reverse links, and a knowledge graph. Permission-aware search hides restricted resources before result limits are applied. |
-| **AI** | OpenAI-compatible APIs, Qwen, Gemini, DeepSeek, Doubao, and Ollama. Features include continuation, rewriting, translation, title and tag generation, summaries, embeddings, and RAG knowledge Q&A. It also supports task progress queries and confirmed creation/completion of personal tasks. |
-| **Tasks and visualization** | Hierarchical tasks, lists, Kanban, calendar, Gantt/timeline, dependencies, recurrence, reminders, templates, My Day, Inbox, offline tasks/habits, Android reminders, and mind maps. v1.5.2 adds confirmed AI task generation, daily completion summaries, task-tree archiving, task details saved as a separate note, Excel/Markdown exports, plus due-date sorting and webhook digests. |
-| **Collaboration, permissions, and sharing** | Yjs + WebSocket collaboration, workspaces and roles, directory ACLs, Restricted access, explicit allow/deny policies, ownership transfer, centralized share management, passwords and expiration, guest comments, public knowledge spaces, and rich-text/Markdown inline comments. |
-| **Sync and edit protection** | Incremental sync, per-note server acknowledgements, persistence receipts, draft recovery, serial saves, revision checks, and offline workspace support. Personal folder-structure sync and recoverable trash flows improve consistency, while invalid cached attachment blobs are quarantined and repaired. |
-| **Import, export, and migration** | Import Markdown, Word/DOCX, web URLs, WeChat articles, SingleFile HTML, SiYuan ZIP archives, Obsidian, Logseq, Xiaomi Notes, and other supported sources. Export Markdown, PDF, Word, images, or full ZIP packages with permission mapping, conflict preview, reports, controlled rollback, image access preparation, and footnote handling. Team single-note ZIP export resolves the note's real workspace scope. |
-| **Daily records** | Moments, calendar, and journals in one place, with short posts, moods, photos, videos, and file attachments in Moments. |
-| **Attachments and storage** | Explorer-style file-center navigation, masonry view, folders, tags, smart folders, upload progress, scoped moves/renames, recoverable trash, personal attachment-folder synchronization, inserting existing files, and progress-tracked external-image migration. [AI-assisted organization and semantic search](./docs/user/file-ai-organization.md) use file metadata, preview-confirmation and access checks rather than file bytes, with platform limitations. Storage backends include local disk, S3, R2, and MinIO. See [organization](./docs/user/file-asset-organization.md), [recycle bin](./docs/user/file-recycle-bin.md), and [folder sync](./docs/user/file-folder-sync.md). |
-| **Accounts and security** | Multiple-account history, remembered accounts, auto-login, remote server connections, session validation and revocation, 2FA, scoped Personal API Tokens, audit logs, protected attachment access, and concealment of restricted-resource existence. |
-| **Backups, automation, and developer APIs** | Full and scheduled local backups, ZIP verification, email and encrypted WebDAV backups, managed Docker update checks, webhooks, signed/scoped plugins, OpenAPI, TypeScript SDK, CLI, and browser clipper. The [MCP Server](./docs/tutorials/mcp.en.md) supports permission-scoped notes, knowledge-tree, personal task/project and file tools plus opt-in local HTTP transport; sensitive changes require explicit preview-confirm flows. |
-| **Cross-platform access** | Web, Electron for Windows/macOS/Linux, Android, iOS project, HarmonyOS project, and Docker/NAS deployment. UGREEN UGOS and Feiniu fnOS are supported, and clients can connect through IPv4, IPv6, or a domain name. Android includes in-app gesture image preview and native task notifications. |
+| **Unified knowledge tree & native Office** | Mix folders, Rich Text, Markdown, **Word (DOCX), Excel (XLSX / spreadsheets), PowerPoint (PPTX), TXT, and Mind Maps** in one unlimited hierarchy with root-level docs, drag-sorting, DOCX/PPTX/XLSX import & export, Markdown-to-PPT generation, and Excel Sync V2 + read-only sharing. |
+| **Dual-mode fast editing** | Tiptap 3 Rich Text & CodeMirror 6 Markdown with per-note conversion, **3-tier virtualized long-document rendering & single-section editing**, live/split preview, outlines, tables, code blocks, KaTeX, Mermaid, footnotes, Callouts, inline comments, image editing, reading-position restore, and version history. |
+| **Finance & Asset Center** | Fast ledger for expenses, income, transfers, and balance adjustments across multiple accounts with monthly budgets and CSV export; **My Assets** tracks purchase/extra cost, depreciation, holding days, payback progress, and daily cost, linking purchases to items and resale income back to accounts with one-tap privacy masking. |
+| **All-document AI & MCP ecosystem** | **Upgraded all-document AI Writing Copilot** (continue, polish, translate, summarize, reviewable diffs) supporting OpenAI-compatible APIs, Qwen, Gemini, DeepSeek, Doubao, and Ollama; local-first RAG Q&A, AI Quick Capture, AI conversation archive, and an **MCP Server covering multi-doc types, Mind Maps, Excel, tasks, files, and automations** (Claude Code / Cursor / VS Code). |
+| **Fluid Bento UI & customization** | Refreshed **frosted Bento UI** across light and dark themes; **all 15 sidebar entries support show/hide and drag-and-drop reordering** synced across devices; Standard / Three-Column / Focus desktop layouts plus one-tap Mobile Lite Mode. |
+| **Tasks & daily records** | Hierarchical tasks with List, Kanban, Calendar, Gantt/timeline, time blocks, dependencies, recurrence, reminders, templates, My Day, Inbox, habits, AI task generation, and Excel/Markdown exports; unified Daily Records for Moments, calendar, encrypted journals, and AI weekly/monthly digests. |
+| **Knowledge organization & search** | Colored tags, favorites, pinning, permission-aware full-text search, scoped directory search, in-document find & replace, bidirectional links, block references, backlinks, and knowledge graph. |
+| **Collaboration, permissions & sharing** | Yjs + WebSocket real-time collaboration, workspace invitations & user-group ACLs, @mentions, folder passwords, Restricted mode, share passwords/expiry, guest comments, and public knowledge spaces. |
+| **File center & object storage** | Explorer-style folders, masonry view, tags, smart folders, multi-select batch actions, recycle bin with reference protection, external image localization, and AI file organization; supports local disk plus S3, Cloudflare R2, and MinIO. |
+| **Offline-first sync & reliability** | Yjs persistence confirmation, per-note sync receipts, incremental desktop/mobile sync, draft recovery, corrupted attachment quarantine/repair, and account-synced timezone preferences. |
+| **Migration, backups & security** | Import from Markdown, Word, URLs, WeChat, SingleFile HTML, Notion, SiYuan, Obsidian, Logseq, and Xiaomi Notes; automated local backups, verified ZIP restore, email & encrypted WebDAV backups, device-aware 2FA, login history, and safe Docker online update/rollback. |
+| **Cross-platform & developer APIs** | Web, Electron (Windows / macOS / Linux), Android, iOS project, HarmonyOS project, Docker, UGREEN UGOS, and Feiniu fnOS with in-app hot updates; OpenAPI 3.0, TypeScript SDK, CLI, Webhooks, Extension Center, Personal App Studio, and browser clipper. |
 
 ## Connect AI clients to Nowen Note (MCP Server)
 
