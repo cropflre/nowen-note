@@ -660,7 +660,7 @@ function TwoFactorSection() {
         (tk) => api.disableTwoFactor(ui.code.trim(), tk),
         () =>
           promptDialog({
-            title: t("securitySettings.twoFactor.disableHint"),
+            title: t("securitySettings.twoFactor.disablePasswordPrompt"),
             type: "password",
             placeholder: t("securitySettings.currentPasswordPlaceholder"),
           }),
