@@ -70,6 +70,7 @@ import { enMcpConnectTranslations, zhCNMcpConnectTranslations } from "./mcpConne
 import { enPreferencesTranslations, zhCNPreferencesTranslations } from "./preferencesTranslations";
 import { enMobileLiteTranslations, zhCNMobileLiteTranslations } from "./mobileLiteTranslations";
 import { enEcosystemTranslations, zhCNEcosystemTranslations } from "./ecosystemTranslations";
+import { enFinanceTranslations, zhCNFinanceTranslations } from "./financeTranslations";
 
 function mergeTranslations(base: any, patch: any): any {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
@@ -120,6 +121,7 @@ const zhCNWithReleaseTranslations = mergeTranslationPatches(
   zhCNPreferencesTranslations,
   zhCNMobileLiteTranslations,
   zhCNEcosystemTranslations,
+  zhCNFinanceTranslations,
 );
 
 const enWithReleaseTranslations = mergeTranslationPatches(
@@ -155,6 +157,7 @@ const enWithReleaseTranslations = mergeTranslationPatches(
   enPreferencesTranslations,
   enMobileLiteTranslations,
   enEcosystemTranslations,
+  enFinanceTranslations,
 );
 
 const zhCNWithRuntimeOverrides = mergeTranslations(

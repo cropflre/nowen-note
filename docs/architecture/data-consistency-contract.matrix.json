@@ -421,6 +421,7 @@
       "title": "删除必须以明确的删除操作或墓碑同步",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-007: account balance follows expense, income, transfer, edit and soft delete" },
         { "file": "backend/tests/sync-v2-personal-entities.test.ts", "case": "diary pushed by sync binds its uploaded media and files so orphan cleanup keeps them (DCC-007)" },
         { "file": "backend/tests/sync-v2-personal-entities.test.ts", "case": "diary upserts without an attachments field keep existing attachments on server and local apply (DCC-007)" },
         { "file": "backend/tests/diary-file-attachments.test.ts", "case": "editing media keeps attachments; only attachments explicitly removed are deleted" },

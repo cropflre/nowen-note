@@ -251,7 +251,7 @@ export function inferBrowserServerBaseUrl(
     || (!locationLike.pathname.endsWith("/") ? pathname.match(/\/apps$/)?.[0] : "")
     || pathname.match(/\/(?:notes|mindmaps|sheets|excel)(?:\/[^/]+)?$/i)?.[0]
     || pathname.match(/\/public(?:\/[^/]+)?$/)?.[0]
-    || pathname.match(/\/(?:login|trash)$/)?.[0]
+    || pathname.match(/\/(?:login|trash|finance)$/)?.[0]
     || "";
   if (routeSuffix) pathname = pathname.slice(0, -routeSuffix.length);
   if (!pathname || pathname === "/") return "";

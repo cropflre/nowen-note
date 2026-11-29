@@ -116,7 +116,7 @@ export type ExtensionUnavailableReason = IncompatibleReason | "NODE_POLICY" | "S
 
 export interface ExtensionSourceRef { sourceId: string; sourceName: string; official: boolean }
 export type BuiltinNavigation =
-  | { type: "view"; view: "tasks" | "diary" | "mindmaps" | "ai-chat" }
+  | { type: "view"; view: "tasks" | "diary" | "mindmaps" | "ai-chat" | "finance" }
   | { type: "path"; path: "/apps/dashboard" | "/apps/studio" };
 
 export interface ExtensionListing {
@@ -168,6 +168,7 @@ export const BUILTIN_FEATURES: readonly BuiltinFeature[] = [
   { id: "diary", category: "productivity", navigation: { type: "view", view: "diary" } },
   { id: "mindmaps", category: "productivity", navigation: { type: "view", view: "mindmaps" } },
   { id: "ai-chat", category: "ai", navigation: { type: "view", view: "ai-chat" } },
+  { id: "finance", category: "productivity", navigation: { type: "view", view: "finance" } },
 ];
 
 /**

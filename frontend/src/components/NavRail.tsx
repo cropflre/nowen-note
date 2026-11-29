@@ -21,6 +21,7 @@ import {
   Star,
   Trash2,
   UsersRound,
+  Wallet,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PluginAppNavigation } from "./PluginApps";
@@ -86,11 +87,17 @@ const NON_NOTE_WORKSPACE_VIEWS = new Set<ViewMode>([
   "files",
   "shares",
   "issues",
+  "finance",
 ]);
 
 // Keep the return to all notes fixed and available independently of optional modules.
 const ALL_NOTES_ITEM: NavConfigItem = {
   icon: <Files size={RAIL_ICON_SIZE} />, labelKey: "sidebar.allNotes", mode: "all", group: "workspace",
+};
+
+// 财务是纯个人数据（不随工作区切换），连接服务器时始终可用。
+const FINANCE_ITEM: NavConfigItem = {
+  icon: <Wallet size={RAIL_ICON_SIZE} />, labelKey: "sidebar.finance", mode: "finance", group: "modules",
 };
 
 const NAV_CONFIG: NavConfigItem[] = [
@@ -410,6 +417,7 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
             const item = configurableItemById.get(id);
             return item ? renderItem(item) : null;
           })}
+          {!localDeviceMode && renderItem(FINANCE_ITEM)}
           <PluginAppNavigation showLabel={showLabel} />
           {trashItem && (
             <>

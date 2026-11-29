@@ -1327,6 +1327,64 @@ export const api = {
       request<import("@/features/trash/trashTypes").TrashBatchResult>(`/trash/batch?workspaceId=${encodeURIComponent(workspaceId)}`, { method: "POST", body: JSON.stringify({ action, ids }) }),
     empty: (workspaceId: string) => request<import("@/features/trash/trashTypes").TrashBatchResult>(`/trash?workspaceId=${encodeURIComponent(workspaceId)}`, { method: "DELETE" }),
   },
+  // 财务与资产中心（仅个人空间，金额为整数分）。写请求不进入离线队列：失败即提示，不假装成功。
+  finance: (() => {
+    const json = (body: unknown) => ({ body: JSON.stringify(body) });
+    const qs = (params: Record<string, string | number | boolean | undefined | null>) => {
+      const search = new URLSearchParams();
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+      }
+      const text = search.toString();
+      return text ? `?${text}` : "";
+    };
+    type T = import("@/features/finance/financeTypes").FinanceTransaction;
+    type A = import("@/features/finance/financeTypes").FinanceAsset;
+    type Acc = import("@/features/finance/financeTypes").FinanceAccount;
+    type Cat = import("@/features/finance/financeTypes").FinanceCategory;
+    return {
+      overview: (month: string, includeAssets: boolean, today: string) =>
+        request<import("@/features/finance/financeTypes").FinanceOverview>(`/finance/overview${qs({ month, includeAssets, today })}`),
+      accounts: () => request<Acc[]>("/finance/accounts"),
+      createAccount: (data: Partial<Acc>) => request<Acc>("/finance/accounts", { method: "POST", ...json(data) }),
+      updateAccount: (id: string, data: Partial<Acc>) => request<Acc>(`/finance/accounts/${encodeURIComponent(id)}`, { method: "PATCH", ...json(data) }),
+      deleteAccount: (id: string) => request<{ success: boolean }>(`/finance/accounts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      adjustAccount: (id: string, data: { actualBalanceCents: number; occurredOn?: string; note?: string }) =>
+        request<{ transaction: T | null; account: Acc }>(`/finance/accounts/${encodeURIComponent(id)}/adjust`, { method: "POST", ...json(data) }),
+      categories: () => request<Cat[]>("/finance/categories"),
+      createCategory: (data: Partial<Cat>) => request<Cat>("/finance/categories", { method: "POST", ...json(data) }),
+      updateCategory: (id: string, data: Partial<Cat>) => request<Cat>(`/finance/categories/${encodeURIComponent(id)}`, { method: "PATCH", ...json(data) }),
+      deleteCategory: (id: string) => request<{ success: boolean }>(`/finance/categories/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      transactions: (filters: import("@/features/finance/financeTypes").FinanceTransactionFilters) =>
+        request<T[]>(`/finance/transactions${qs({ ...filters })}`),
+      createTransaction: (data: import("@/features/finance/financeTypes").FinanceTransactionInput) =>
+        request<{ transaction: T; item: A | null }>("/finance/transactions", { method: "POST", ...json(data) }),
+      updateTransaction: (id: string, data: Partial<import("@/features/finance/financeTypes").FinanceTransactionInput>) =>
+        request<T>(`/finance/transactions/${encodeURIComponent(id)}`, { method: "PATCH", ...json(data) }),
+      deleteTransaction: (id: string) => request<{ success: boolean }>(`/finance/transactions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      assets: (filters: { status?: string; keyword?: string; today: string }) => request<A[]>(`/finance/assets${qs(filters)}`),
+      asset: (id: string, today: string) =>
+        request<import("@/features/finance/financeTypes").FinanceAssetDetail>(`/finance/assets/${encodeURIComponent(id)}${qs({ today })}`),
+      createAsset: (data: import("@/features/finance/financeTypes").FinanceAssetInput & { id?: string }) =>
+        request<A>("/finance/assets", { method: "POST", ...json(data) }),
+      updateAsset: (id: string, data: Partial<import("@/features/finance/financeTypes").FinanceAssetInput>) =>
+        request<A>(`/finance/assets/${encodeURIComponent(id)}`, { method: "PATCH", ...json(data) }),
+      deleteAsset: (id: string) => request<{ success: boolean }>(`/finance/assets/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      sellAsset: (id: string, data: { soldPriceCents: number; soldOn: string; accountId?: string; note?: string }) =>
+        request<{ item: A; transaction: T | null }>(`/finance/assets/${encodeURIComponent(id)}/sell`, { method: "POST", ...json(data) }),
+      exportCsv: async (type: "transactions" | "assets", params: Record<string, string | undefined>) => {
+        const token = getToken();
+        const res = await fetch(`${getBaseUrl()}/finance/export/csv${qs({ type, ...params })}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+        return res.blob();
+      },
+    };
+  })(),
   // Public (no auth required)
   getSiteSettingsPublic: async (): Promise<{
     site_title: string;
