@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { zhCNFinanceTranslations } from "@/i18n/financeTranslations";
+import type { FinanceAccount, FinanceCategory } from "../financeTypes";
+
+const mocks = vi.hoisted(() => ({ createTransaction: vi.fn(), updateTransaction: vi.fn(), notifyChanged: vi.fn() }));
+vi.mock("../financeApi", () => ({
+  financeApi: { createTransaction: mocks.createTransaction, updateTransaction: mocks.updateTransaction },
+}));
+vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    i18n: { language: "zh-CN" },
+    t: (key: string, values: Record<string, unknown> = {}) => {
+      const found = key.split(".").reduce((value: unknown, part) => (value as Record<string, unknown>)?.[part], zhCNFinanceTranslations);
+      let text = typeof found === "string" ? found : String(values.defaultValue ?? key);
+      for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{{${name}}}`, String(value));
+      return text;
+    },
+  }),
+}));
+import TransactionDialog from "../TransactionDialog";
+import { FinanceContext, type FinanceContextValue } from "../financeUi";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const account = (id: string, name: string): FinanceAccount => ({
+  id, name, type: "cash", initialBalanceCents: 0, balanceCents: 0, icon: "", color: "", includeInNetWorth: true,
+  sortOrder: 0, archived: false, createdAt: "", updatedAt: "",
+});
+const category = (id: string, kind: FinanceCategory["kind"], systemKey: string): FinanceCategory => ({
+  id, kind, name: systemKey, systemKey, icon: "", color: "", sortOrder: 0,
+});
+
+function setInput(element: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  setter.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+describe("finance quick entry dialog", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  const context: FinanceContextValue = {
+    masked: false,
+    accounts: [account("wallet", "钱包"), account("bank", "银行卡")],
+    categories: [category("food", "expense", "food"), category("salary", "income", "salary"), category("electronics", "asset", "electronics")],
+    today: "2026-11-29",
+    reloadMeta: async () => {},
+    notifyChanged: mocks.notifyChanged,
+    changeToken: 0,
+  };
+
+  const render = async (onClose = vi.fn()) => {
+    await act(async () => {
+      root.render(<FinanceContext.Provider value={context}><TransactionDialog open onClose={onClose} /></FinanceContext.Provider>);
+    });
+    return onClose;
+  };
+  const button = (label: string) => [...document.body.querySelectorAll("button")].find((el) => el.textContent?.trim() === label)!;
+  const amountInput = () => document.body.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.createTransaction.mockResolvedValue({ transaction: { id: "t" }, item: null });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  it("submits yuan input as integer cents with an idempotency id and the selected category", async () => {
+    const onClose = await render();
+    await act(async () => { setInput(amountInput(), "12.3"); });
+    await act(async () => { button("餐饮").click(); });
+    await act(async () => { button("保存").click(); });
+
+    expect(mocks.createTransaction).toHaveBeenCalledTimes(1);
+    const payload = mocks.createTransaction.mock.calls[0][0];
+    expect(payload).toMatchObject({ type: "expense", amountCents: 1230, accountId: "wallet", categoryId: "food", occurredOn: "2026-11-29" });
+    expect(payload.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(payload.createAssetItem).toBeUndefined();
+    expect(mocks.notifyChanged).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("rejects amounts with more than two decimals without calling the API", async () => {
+    await render();
+    await act(async () => { setInput(amountInput(), "1.005"); });
+    await act(async () => { button("保存").click(); });
+    expect(mocks.createTransaction).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("请输入有效金额（最多两位小数）");
+  });
+
+  it("sends createAssetItem only when the add-to-items switch is on", async () => {
+    await render();
+    await act(async () => { setInput(amountInput(), "6999"); });
+    const toggle = [...document.body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')][0];
+    await act(async () => { toggle.click(); });
+    const nameInput = [...document.body.querySelectorAll<HTMLInputElement>("input")].find((el) => el.maxLength === 100)!;
+    await act(async () => { setInput(nameInput, "笔记本电脑"); });
+    const assetCategory = [...document.body.querySelectorAll<HTMLSelectElement>("select")].at(-1)!;
+    await act(async () => {
+      assetCategory.value = "electronics";
+      assetCategory.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => { button("保存").click(); });
+    expect(mocks.createTransaction.mock.calls[0][0]).toMatchObject({
+      type: "expense",
+      amountCents: 699900,
+      createAssetItem: { name: "笔记本电脑", categoryId: "electronics" },
+    });
+  });
+
+  it("does not offer item creation for income", async () => {
+    await render();
+    await act(async () => { button("收入").click(); });
+    expect(document.body.textContent).not.toContain("同时加入我的物品");
+    expect(button("工资")).toBeDefined();
+  });
+});
