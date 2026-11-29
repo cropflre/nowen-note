@@ -46,6 +46,7 @@ import MindMapCenter from "@/components/MindMapEditor";
 import SheetEditor from "@/components/SheetEditor";
 // Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
 const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
+const FinancePage = React.lazy(() => import("@/features/finance/FinancePage"));
 import AIChatPanel from "@/components/AIChatPanel";
 import DiaryCenter from "@/components/DiaryCenter";
 import FileManager from "@/components/FileManager";
@@ -466,6 +467,10 @@ function AppLayout() {
         actions.setViewMode("trash");
         actions.setEditorFullscreen(false);
         actions.setMobileSidebar(false);
+      } else if (pathname === "/finance") {
+        actions.setViewMode("finance");
+        actions.setEditorFullscreen(false);
+        actions.setMobileSidebar(false);
       } else if (nextIssueRoute.matched) {
         actions.setViewMode("issues");
         actions.setEditorFullscreen(false);
@@ -510,6 +515,11 @@ function AppLayout() {
       return;
     }
     if (resolveCurrentAppPathname() === "/trash") replaceAppPathState("/");
+    if (state.viewMode === "finance") {
+      if (resolveCurrentAppPathname() !== "/finance") replaceAppPathState("/finance");
+      return;
+    }
+    if (resolveCurrentAppPathname() === "/finance") replaceAppPathState("/");
     if (state.viewMode === "issues") {
       if (!currentIssueRoute.matched) replaceAppPathState("/issues");
       return;
@@ -589,6 +599,7 @@ function AppLayout() {
   // 页面级切换淡入：同一视图内切笔记本 / 笔记不触发（见 useViewSwitchFade）。
   const appShellRef = useRef<HTMLDivElement>(null);
   const viewSurfaceKey = state.viewMode === "trash" ? "trash"
+    : state.viewMode === "finance" ? "finance"
     : isSheetView ? "sheet"
     : isExcelView ? "excel"
     : isIssuesView ? "issues"
@@ -1135,6 +1146,13 @@ function AppLayout() {
           <MobileTopBar />
           <TrashPage />
         </div>
+      ) : state.viewMode === "finance" ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <MobileTopBar />
+          <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">{t("finance.common.loading")}</div>}>
+            <FinancePage />
+          </React.Suspense>
+        </div>
       ) : isSheetView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
@@ -1361,6 +1379,7 @@ function MobileTopBar() {
       shares: t("mobileLite.more.shares"),
       issues: t("mobileLite.more.issues"),
       trash: t("mobileLite.more.trash"),
+      finance: t("mobileLite.more.finance"),
     };
     const title = modeTitles[state.viewMode] || siteConfig.title;
     const hasTaskSlot = state.viewMode === "tasks";

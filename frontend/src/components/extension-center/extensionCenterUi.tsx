@@ -1,7 +1,7 @@
 import React, { useCallback } from "react";
 import type { TFunction } from "i18next";
 import {
-  Blocks, BrainCircuit, CalendarDays, CheckSquare, FileInput, LayoutDashboard, ListChecks, Palette, PenLine, Sparkles, WandSparkles, Workflow,
+  Blocks, BrainCircuit, CalendarDays, CheckSquare, FileInput, LayoutDashboard, ListChecks, Palette, PenLine, Sparkles, Wallet, WandSparkles, Workflow,
 } from "lucide-react";
 import { useAppActions } from "@/store/AppContext";
 import { pushAppPathState } from "@/lib/appPathNavigation";
@@ -93,7 +93,7 @@ const CATEGORY_ICON: Record<ExtensionCategory, React.ComponentType<{ size?: numb
   appearance: Palette, automation: Workflow, import: FileInput, other: Blocks,
 };
 const BUILTIN_ICON: Record<string, React.ComponentType<{ size?: number }>> = {
-  dashboard: LayoutDashboard, studio: WandSparkles, tasks: CheckSquare, diary: CalendarDays, mindmaps: BrainCircuit, "ai-chat": Sparkles,
+  dashboard: LayoutDashboard, studio: WandSparkles, tasks: CheckSquare, diary: CalendarDays, mindmaps: BrainCircuit, "ai-chat": Sparkles, finance: Wallet,
 };
 
 export function ExtensionIcon({ listing, size = "md" }: { listing: Pick<ExtensionListing, "kind" | "id" | "category">; size?: "sm" | "md" | "lg" }) {
