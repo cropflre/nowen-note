@@ -1106,7 +1106,7 @@ auth.post("/2fa/disable", async (c) => {
 
 auth.post("/2fa/verify", async (c) => {
   // 登录第二步：凭登录第一步颁发的 ticket + TOTP/恢复码，换取真正的 login token
-  const body = (await c.req.json().catch(() => ({}))) as { ticket?: string; code?: string };
+  const body = (await c.req.json().catch(() => ({}))) as { ticket?: string; code?: string; deviceId?: unknown };
   if (!body.ticket || !body.code) {
     return c.json({ error: "参数缺失" }, 400);
   }
@@ -1148,11 +1148,12 @@ auth.post("/2fa/verify", async (c) => {
     return c.json({ error: "验证码错误", code: "TFA_INVALID_CODE" }, 400);
   }
 
-  // 登录成功：建 session、下发 token
+  // 登录成功：建 session、下发 token。与密码登录一样按 deviceId 复用这台设备的活跃会话。
   const sessionId = createSession({
     userId: user.id,
     ip: extractClientIp(c),
     userAgent: c.req.header("user-agent") || "",
+    deviceId: typeof body.deviceId === "string" ? body.deviceId : undefined,
   });
   const tokens = issueLoginTokens({
     userId: user.id,

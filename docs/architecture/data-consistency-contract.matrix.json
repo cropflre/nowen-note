@@ -433,7 +433,8 @@
         { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-006: native session restore respects explicit local-only mode and refuses cross-account partial merges" },
         { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-006: explicit desktop direct-remote mode and remembered remote switch survive reopen without local takeover" },
         { "file": "frontend/src/components/__tests__/TwoFactorLoginChallengeMobile.test.tsx", "case": "DCC-006: 验证码通过后把令牌与签发它的服务器一起落盘，刷新后直接进入账号而不是回到登录页" },
-        { "file": "frontend/src/lib/__tests__/twoFactorLoginChallenge.test.ts", "case": "DCC-006: binds the sign-in server only to the challenge with the same ticket" }
+        { "file": "frontend/src/lib/__tests__/twoFactorLoginChallenge.test.ts", "case": "DCC-006: binds the sign-in server only to the challenge with the same ticket" },
+        { "file": "backend/tests/auth-2fa-device-session.test.ts", "case": "DCC-006: 2FA sign-ins reuse the active session of the same device, keep other devices separate, and never revive a revoked one" }
       ]
     },
     {
