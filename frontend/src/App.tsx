@@ -230,7 +230,7 @@ function isVerifyNetworkFailure(err: any): boolean {
     || err?.name === "RefreshUnavailableError"
     || err?.name === "AbortError"
     || err instanceof TypeError
-    || (err instanceof Error && typeof err?.status !== "number");
+    || (err instanceof Error && typeof (err as { status?: unknown }).status !== "number");
 }
 
 function getTokenExpiresAt(token: string): number | null {

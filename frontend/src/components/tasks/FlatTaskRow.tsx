@@ -6,7 +6,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { getCurrentWorkspace } from "@/lib/api";
-import { MOTION_SPRING } from "@/lib/motion";
 import type { Task } from "@/types";
 import { TitleView } from "./taskTitleTokens";
 import { DateBadge } from "./DateBadge";
@@ -133,10 +132,10 @@ export const FlatTaskRow = React.forwardRef<HTMLDivElement, {
           )}
         >
           {isCompleted ? (
+            // 打勾的轻微回弹来自 framer 对 scale/rotate 的默认弹簧；MOTION_SPRING 里都是无回弹的弹簧。
             <motion.span
               initial={{ scale: 0.65, rotate: -18 }}
               animate={{ scale: 1, rotate: 0 }}
-              transition={MOTION_SPRING.bouncy}
               className="inline-flex"
             >
               <CheckCircle2 className="h-5 w-5 text-emerald-500 dark:text-emerald-400" />

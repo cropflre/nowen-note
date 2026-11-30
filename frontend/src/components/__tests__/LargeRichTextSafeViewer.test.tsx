@@ -76,7 +76,9 @@ afterEach(() => {
 function createBaseNote(overrides: Partial<Note>): Note {
   return {
     id: "note-large-1",
+    userId: "user-1",
     notebookId: "nb-1",
+    workspaceId: null,
     title: "超长富文本压测笔记",
     content: "",
     contentText: "",
@@ -85,8 +87,10 @@ function createBaseNote(overrides: Partial<Note>): Note {
     isFavorite: 0,
     isLocked: 0,
     isTrashed: 0,
+    trashedAt: null,
     isArchived: 0,
     version: 3,
+    sortOrder: 0,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
     tags: [],
@@ -136,7 +140,7 @@ function buildLargeRichTextNote(blockCount = 2_000): Note {
 describe("LargeRichTextSafeViewer (Tier 2 virtual rich text & Tier 3 virtual plain text)", () => {
   it("renders a 2,000+ block rich-text note with bounded DOM nodes, outline headings, and no monolithic textarea", () => {
     const note = buildLargeRichTextNote(2_000);
-    const headingsSpy = vi.fn<(headings: NoteEditorHeading[]) => void>();
+    const headingsSpy = vi.fn<[NoteEditorHeading[]], void>();
     const ref = React.createRef<NoteEditorHandle>();
 
     act(() => {
@@ -144,6 +148,7 @@ describe("LargeRichTextSafeViewer (Tier 2 virtual rich text & Tier 3 virtual pla
         <LargeRichTextSafeViewer
           ref={ref}
           note={note}
+          onUpdate={vi.fn()}
           onHeadingsChange={headingsSpy}
           editable={true}
         />,
@@ -167,7 +172,7 @@ describe("LargeRichTextSafeViewer (Tier 2 virtual rich text & Tier 3 virtual pla
     expect(published[0]).toMatchObject({ id: "h-top", level: 1, text: "总览章节", pos: 0 });
 
     // Imperative snapshot returns the full untouched tiptap-json
-    expect(ref.current?.getSnapshot()?.content).toBe(note.content);
+    expect(ref.current?.getSnapshot?.()?.content).toBe(note.content);
   });
 
   it("toggles a task checkbox directly in virtual mode and emits valid updated tiptap-json", () => {
@@ -241,7 +246,7 @@ describe("LargeRichTextSafeViewer (Tier 2 virtual rich text & Tier 3 virtual pla
   it("switches to Tier 3 true virtualized plain-text view on toggle without mounting a textarea", () => {
     const note = buildLargeRichTextNote(1_200);
     act(() => {
-      root.render(<LargeRichTextSafeViewer note={note} editable={true} />);
+      root.render(<LargeRichTextSafeViewer note={note} onUpdate={vi.fn()} editable={true} />);
     });
 
     const plainTabBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
@@ -270,7 +275,7 @@ describe("LargeRichTextSafeViewer (Tier 2 virtual rich text & Tier 3 virtual pla
     const ref = React.createRef<NoteEditorHandle>();
 
     act(() => {
-      root.render(<LargeRichTextSafeViewer ref={ref} note={note} editable={true} />);
+      root.render(<LargeRichTextSafeViewer ref={ref} note={note} onUpdate={vi.fn()} editable={true} />);
     });
 
     expect(container.querySelector("[data-virtual-plain-text-viewport='true']")).not.toBeNull();
@@ -281,6 +286,6 @@ describe("LargeRichTextSafeViewer (Tier 2 virtual rich text & Tier 3 virtual pla
     expect(renderedLines.length).toBeLessThan(150);
 
     // Original HTML content is never overwritten by plain text
-    expect(ref.current?.getSnapshot()?.content).toBe(originalHtml);
+    expect(ref.current?.getSnapshot?.()?.content).toBe(originalHtml);
   });
 });
