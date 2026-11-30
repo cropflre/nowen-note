@@ -261,23 +261,44 @@ test("syncs navigation visibility preferences and rejects unknown module ids", a
 
 
 test("syncs navigation module order, appends future/default modules, and rejects unknown ids", async () => {
-  const before = await requestJson("GET");
-  assert.deepEqual(before.json.navigationModuleOrder, [
+  const defaultOrder = [
+    "issues", "ai-collaboration", "ai-memory", "all",
     "notifications", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat", "shares",
-  ]);
+    "finance", "apps", "trash",
+  ];
+  const before = await requestJson("GET");
+  assert.deepEqual(before.json.navigationModuleOrder, defaultOrder);
 
   const saved = await requestJson("PUT", { navigationModuleOrder: ["tasks", "favorites", "notifications"] });
   assert.equal(saved.status, 200);
   assert.deepEqual(saved.json.navigationModuleOrder, [
+    "issues", "ai-collaboration", "ai-memory", "all",
     "tasks", "favorites", "notifications", "files", "diary", "mindmaps", "ai-chat", "shares",
+    "finance", "apps", "trash",
   ]);
-  assert.deepEqual((await requestJson("GET", undefined, OTHER_ID)).json.navigationModuleOrder, [
-    "notifications", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat", "shares",
-  ]);
+  assert.deepEqual((await requestJson("GET", undefined, OTHER_ID)).json.navigationModuleOrder, defaultOrder);
 
   const invalid = await requestJson("PUT", { navigationModuleOrder: ["tasks", "unknown-module"] });
   assert.equal(invalid.status, 400);
   assert.equal(invalid.json.code, "INVALID_USER_PREFERENCE");
+});
+
+test("keeps formerly pinned navigation entries on top for orders saved before 1.6.3", async () => {
+  // 1.6.2 及更早版本首次同步会上传完整偏好，其中的顺序只有这 8 个可排序模块。
+  const legacyOrder = ["shares", "notifications", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat"];
+  const upgradedOrder = ["issues", "ai-collaboration", "ai-memory", "all", ...legacyOrder, "finance", "apps", "trash"];
+  db().prepare(`
+    INSERT INTO user_preferences (userId, preferencesJson, updatedAt)
+    VALUES (?, ?, ?)
+  `).run(USER_ID, JSON.stringify({ navigationModuleOrder: legacyOrder }), "2026-11-01T00:00:00.000Z");
+
+  assert.deepEqual((await requestJson("GET")).json.navigationModuleOrder, upgradedOrder);
+
+  // 还没升级的设备继续写入 8 项顺序时，按同样规则补齐。
+  const written = await requestJson("PUT", { navigationModuleOrder: legacyOrder });
+  assert.equal(written.status, 200);
+  assert.deepEqual(written.json.navigationModuleOrder, upgradedOrder);
+  assert.deepEqual((await requestJson("GET")).json.navigationModuleOrder, upgradedOrder);
 });
 
 
