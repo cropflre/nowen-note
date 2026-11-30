@@ -344,11 +344,32 @@ export default function DataManager() {
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [isExportingNowen, setIsExportingNowen] = useState(false);
+  const [nowenExportProgress, setNowenExportProgress] = useState<{
+    phase: "preparing" | "attachments" | "packing" | "compressing" | "downloading" | "done" | "error";
+    percent: number;
+    current?: number;
+    total?: number;
+    loadedBytes?: number;
+    totalBytes?: number;
+    stats?: { notes: number; attachments: number; warnings: number };
+    message?: string;
+  } | null>(null);
   const [exportFormat, setExportFormat] = useState<"markdown" | "nowen">("markdown");
 
   // Import state
   const [importFiles, setImportFiles] = useState<ImportFileInfo[]>([]);
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
+  const [nowenImportProgress, setNowenImportProgress] = useState<{
+    stage: "dryRun" | "import";
+    phase: "uploading" | "analyzing" | "parsing" | "attachments" | "importing" | "finalizing" | "done" | "error";
+    percent: number;
+    current?: number;
+    total?: number;
+    loadedBytes?: number;
+    totalBytes?: number;
+    counts?: { notes?: number; attachments?: number };
+    message?: string;
+  } | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [serverSiyuanFile, setServerSiyuanFile] = useState<File | null>(null);
   const [siyuanImportContentFormat, setSiyuanImportContentFormat] = useState<ImportTargetContentFormat>(
@@ -433,9 +454,13 @@ export default function DataManager() {
   // Nowen 数据包导出
   const handleExportNowenPackage = async () => {
     setIsExportingNowen(true);
+    setNowenExportProgress({ phase: "preparing", percent: 2 });
     try {
       if (!effectiveWorkspaceId) return;
-      const { blob, filename } = await api.downloadNowenPackage({ workspaceId: effectiveWorkspaceId });
+      const { blob, filename } = await api.downloadNowenPackage({
+        workspaceId: effectiveWorkspaceId,
+        onProgress: (progress) => setNowenExportProgress(progress),
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -444,9 +469,11 @@ export default function DataManager() {
       a.click();
       document.body.removeChild(a);
       scheduleObjectUrlRevocation(url);
+      setNowenExportProgress((prev) => (prev ? { ...prev, phase: "done", percent: 100 } : { phase: "done", percent: 100 }));
       toast.success(t('note.nowenPackageSuccess'));
     } catch (err: any) {
       console.error("[NowenPackageExport] Failed:", err);
+      setNowenExportProgress({ phase: "error", percent: 0, message: err?.message || t('note.nowenPackageFailed') });
       toast.error(t('note.nowenPackageFailed'));
     } finally {
       setIsExportingNowen(false);
@@ -1354,6 +1381,74 @@ export default function DataManager() {
               <p className="mb-3 text-xs text-tx-secondary">
                 {t('note.nowenPackageDesc')}
               </p>
+              {nowenExportProgress && (
+                <div
+                  data-testid="nowen-export-progress"
+                  className="mb-3 rounded-xl border border-app-border/75 bg-app-surface/80 p-3"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-tx-primary">
+                      {nowenExportProgress.phase === "error" ? (
+                        <AlertCircle size={15} className="shrink-0 text-rose-500" />
+                      ) : nowenExportProgress.phase === "done" ? (
+                        <CheckCircle size={15} className="shrink-0 text-emerald-500" />
+                      ) : (
+                        <Loader2 size={15} className="shrink-0 animate-spin text-violet-500" />
+                      )}
+                      <span className="truncate">
+                        {nowenExportProgress.phase === "preparing" && "正在扫描笔记与目录结构…"}
+                        {nowenExportProgress.phase === "attachments" && (
+                          nowenExportProgress.total
+                            ? `正在读取附件 (${nowenExportProgress.current ?? 0}/${nowenExportProgress.total})…`
+                            : "正在读取附件…"
+                        )}
+                        {nowenExportProgress.phase === "packing" && (
+                          nowenExportProgress.total
+                            ? `正在打包笔记 (${nowenExportProgress.current ?? 0}/${nowenExportProgress.total})…`
+                            : "正在打包笔记…"
+                        )}
+                        {nowenExportProgress.phase === "compressing" && "正在压缩 Nowen 数据包…"}
+                        {nowenExportProgress.phase === "downloading" && (
+                          nowenExportProgress.loadedBytes && nowenExportProgress.totalBytes
+                            ? `正在下载数据包 (${formatSize(nowenExportProgress.loadedBytes)} / ${formatSize(nowenExportProgress.totalBytes)})…`
+                            : nowenExportProgress.loadedBytes
+                              ? `正在下载数据包 (${formatSize(nowenExportProgress.loadedBytes)})…`
+                              : "正在下载数据包…"
+                        )}
+                        {nowenExportProgress.phase === "done" && (
+                          nowenExportProgress.stats
+                            ? `导出完成：${nowenExportProgress.stats.notes} 篇笔记，${nowenExportProgress.stats.attachments} 个附件`
+                            : t('note.nowenPackageSuccess')
+                        )}
+                        {nowenExportProgress.phase === "error" && (nowenExportProgress.message || t('note.nowenPackageFailed'))}
+                      </span>
+                    </span>
+                    {nowenExportProgress.phase !== "error" && (
+                      <span className="shrink-0 font-semibold tabular-nums text-violet-600 dark:text-violet-300">
+                        {Math.max(0, Math.min(100, Math.round(nowenExportProgress.percent)))}%
+                      </span>
+                    )}
+                  </div>
+                  {nowenExportProgress.phase !== "error" && (
+                    <div
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.max(0, Math.min(100, Math.round(nowenExportProgress.percent)))}
+                      className="h-2 w-full overflow-hidden rounded-full bg-app-hover"
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          nowenExportProgress.phase === "done"
+                            ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+                            : "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500"
+                        }`}
+                        style={{ width: `${Math.max(2, Math.min(100, nowenExportProgress.percent))}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
               <button
                 onClick={handleExportNowenPackage}
                 disabled={isExportingNowen || workspaceScopeNotReady || personalExportLocked}
@@ -2001,6 +2096,73 @@ export default function DataManager() {
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
                     {t('note.nowenPackageImportDesc')}
                   </p>
+                  {nowenImportProgress && (
+                    <div
+                      data-testid="nowen-import-progress"
+                      className="mb-3 rounded-xl border border-app-border/75 bg-app-surface/80 p-3"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-tx-primary">
+                          {nowenImportProgress.phase === "error" ? (
+                            <AlertCircle size={15} className="shrink-0 text-rose-500" />
+                          ) : nowenImportProgress.phase === "done" ? (
+                            <CheckCircle size={15} className="shrink-0 text-emerald-500" />
+                          ) : (
+                            <Loader2 size={15} className="shrink-0 animate-spin text-violet-500" />
+                          )}
+                          <span className="truncate">
+                            {nowenImportProgress.phase === "uploading" && (
+                              nowenImportProgress.loadedBytes && nowenImportProgress.totalBytes
+                                ? `${nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检" : "正在上传数据包"} (${formatSize(nowenImportProgress.loadedBytes)} / ${formatSize(nowenImportProgress.totalBytes)})…`
+                                : nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检…" : "正在上传数据包…"
+                            )}
+                            {nowenImportProgress.phase === "analyzing" && "正在解析并校验数据包内容…"}
+                            {nowenImportProgress.phase === "parsing" && "正在解压并解析目录结构…"}
+                            {nowenImportProgress.phase === "attachments" && (
+                              nowenImportProgress.total
+                                ? `正在写入附件 (${nowenImportProgress.current ?? 0}/${nowenImportProgress.total})…`
+                                : "正在写入附件…"
+                            )}
+                            {nowenImportProgress.phase === "importing" && (
+                              nowenImportProgress.total
+                                ? `正在导入笔记 (${nowenImportProgress.current ?? 0}/${nowenImportProgress.total})…`
+                                : "正在导入笔记…"
+                            )}
+                            {nowenImportProgress.phase === "finalizing" && "正在建立索引与完成收尾…"}
+                            {nowenImportProgress.phase === "done" && (
+                              nowenImportProgress.counts
+                                ? `导入完成：${nowenImportProgress.counts.notes ?? 0} 篇笔记，${nowenImportProgress.counts.attachments ?? 0} 个附件`
+                                : t('note.nowenPackageImportSuccess')
+                            )}
+                            {nowenImportProgress.phase === "error" && (nowenImportProgress.message || t('note.nowenPackageImportFailed'))}
+                          </span>
+                        </span>
+                        {nowenImportProgress.phase !== "error" && (
+                          <span className="shrink-0 font-semibold tabular-nums text-violet-600 dark:text-violet-300">
+                            {Math.max(0, Math.min(100, Math.round(nowenImportProgress.percent)))}%
+                          </span>
+                        )}
+                      </div>
+                      {nowenImportProgress.phase !== "error" && (
+                        <div
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={Math.max(0, Math.min(100, Math.round(nowenImportProgress.percent)))}
+                          className="h-2 w-full overflow-hidden rounded-full bg-app-hover"
+                        >
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              nowenImportProgress.phase === "done"
+                                ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+                                : "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500"
+                            }`}
+                            style={{ width: `${Math.max(2, Math.min(100, nowenImportProgress.percent))}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <input
                     type="file"
                     accept=".nowen.zip,.zip"
@@ -2011,12 +2173,18 @@ export default function DataManager() {
                       if (!file || workspaceScopeNotReady || personalImportLocked) return;
                       e.target.value = "";
                       setIsImporting(true);
+                      setNowenImportProgress({ stage: "dryRun", phase: "uploading", percent: 5 });
                       try {
                         toast.info(t('note.nowenPackageImportDryRun'));
-                        const dryResult = await api.dryRunNowenPackage(file, { workspaceId: effectiveWorkspaceId });
+                        const dryResult = await api.dryRunNowenPackage(file, {
+                          workspaceId: effectiveWorkspaceId,
+                          onProgress: (p) => setNowenImportProgress({ stage: "dryRun", ...p }),
+                        });
 
                         if (!dryResult.success) {
-                          toast.error(dryResult.errors?.[0] || t('note.nowenPackageImportFailed'));
+                          const msg = dryResult.errors?.[0] || t('note.nowenPackageImportFailed');
+                          setNowenImportProgress({ stage: "dryRun", phase: "error", percent: 0, message: msg });
+                          toast.error(msg);
                           return;
                         }
 
@@ -2029,13 +2197,20 @@ export default function DataManager() {
                           })
                         );
 
-                        if (!confirmed) return;
+                        if (!confirmed) {
+                          setNowenImportProgress(null);
+                          return;
+                        }
 
-                        toast.info(t('note.nowenPackageImportDryRun'));
-                        const result = await api.importNowenPackage(file, { workspaceId: effectiveWorkspaceId });
+                        setNowenImportProgress({ stage: "import", phase: "uploading", percent: 2 });
+                        const result = await api.importNowenPackage(file, {
+                          workspaceId: effectiveWorkspaceId,
+                          onProgress: (p) => setNowenImportProgress({ stage: "import", ...p }),
+                        });
 
                         if (result.success) {
                           const counts = result.counts;
+                          setNowenImportProgress({ stage: "import", phase: "done", percent: 100, counts });
                           toast.success(
                             t('note.nowenPackageImportSuccess') +
                             (counts ? ` (${counts.notes} notes, ${counts.attachments} attachments)` : "")
@@ -2043,11 +2218,15 @@ export default function DataManager() {
                           actions.refreshNotebooks();
                           actions.refreshNotes();
                         } else {
-                          toast.error(result.errors?.[0] || t('note.nowenPackageImportFailed'));
+                          const msg = result.errors?.[0] || t('note.nowenPackageImportFailed');
+                          setNowenImportProgress({ stage: "import", phase: "error", percent: 0, message: msg });
+                          toast.error(msg);
                         }
                       } catch (err: any) {
                         console.error("[NowenPackageImport] Failed:", err);
-                        toast.error(err.message || t('note.nowenPackageImportFailed'));
+                        const msg = err.message || t('note.nowenPackageImportFailed');
+                        setNowenImportProgress({ stage: "import", phase: "error", percent: 0, message: msg });
+                        toast.error(msg);
                       } finally {
                         setIsImporting(false);
                       }

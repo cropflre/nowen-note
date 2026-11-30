@@ -28,6 +28,15 @@ export interface PreparedMarkdownPackageNote {
   inlineAssets?: Array<{ relPath: string; base64: string }>;
 }
 
+export type NowenPackageExportPhase = "preparing" | "attachments" | "packing" | "compressing" | "ready" | "error";
+
+export interface NowenPackageExportProgress {
+  phase: NowenPackageExportPhase;
+  percent: number;
+  current: number;
+  total: number;
+}
+
 interface ExportParams {
   userId: string;
   workspaceId?: string | null;
@@ -43,6 +52,7 @@ interface ExportParams {
   layout?: "notebooks" | "flat";
   filenameBase?: string;
   folderUnlockTokens?: string[];
+  onProgress?: (progress: NowenPackageExportProgress) => void;
 }
 
 interface ExportStats {
@@ -467,9 +477,15 @@ export async function createNowenPackageExport(params: ExportParams): Promise<{
     layout = "notebooks",
     filenameBase,
     folderUnlockTokens = [],
+    onProgress,
   } = params;
 
+  const reportProgress = (phase: NowenPackageExportPhase, percent: number, current = 0, total = 0) => {
+    onProgress?.({ phase, percent: Math.max(0, Math.min(100, Math.round(percent))), current, total });
+  };
+
   assertWorkspaceReadable(userId, workspaceId);
+  reportProgress("preparing", 5);
   const warnings: ExportWarning[] = [];
   const allScopeNotebooks = queryScopeNotebooks(userId, workspaceId);
   const knownScopeNotebookIds = new Set(allScopeNotebooks.map((item) => item.id));
@@ -547,21 +563,27 @@ export async function createNowenPackageExport(params: ExportParams): Promise<{
   const attachmentBufferById = new Map<string, Buffer>();
   const attachmentById = new Map(dbAttachments.map((item) => [item.id, item]));
 
-  for (const attachment of dbAttachments) {
+  const totalAttachments = dbAttachments.length;
+  if (totalAttachments > 0) {
+    reportProgress("attachments", 8, 0, totalAttachments);
+  }
+  for (let i = 0; i < totalAttachments; i += 1) {
+    const attachment = dbAttachments[i];
     if (!attachment.path) {
       warnings.push({ type: "attachment_no_path", attachmentId: attachment.id, noteId: attachment.noteId, message: "Attachment has no storage path" });
-      continue;
-    }
-    try {
-      const buffer = await readAttachmentObject(attachment.path);
-      if (!buffer) {
-        warnings.push({ type: "missing_attachment_file", attachmentId: attachment.id, noteId: attachment.noteId, path: attachment.path, message: "Attachment object not found" });
-        continue;
+    } else {
+      try {
+        const buffer = await readAttachmentObject(attachment.path);
+        if (!buffer) {
+          warnings.push({ type: "missing_attachment_file", attachmentId: attachment.id, noteId: attachment.noteId, path: attachment.path, message: "Attachment object not found" });
+        } else {
+          attachmentBufferById.set(attachment.id, buffer);
+        }
+      } catch (error) {
+        warnings.push({ type: "attachment_read_failed", attachmentId: attachment.id, noteId: attachment.noteId, path: attachment.path, message: error instanceof Error ? error.message : String(error) });
       }
-      attachmentBufferById.set(attachment.id, buffer);
-    } catch (error) {
-      warnings.push({ type: "attachment_read_failed", attachmentId: attachment.id, noteId: attachment.noteId, path: attachment.path, message: error instanceof Error ? error.message : String(error) });
     }
+    reportProgress("attachments", 8 + ((i + 1) / totalAttachments) * 32, i + 1, totalAttachments);
   }
 
   const humanUsedNotePaths = new Set<string>();
@@ -574,7 +596,10 @@ export async function createNowenPackageExport(params: ExportParams): Promise<{
     for (const notebook of notebooks) zip.folder(pathById.get(notebook.id) || sanitizeSegment(notebook.name));
   }
 
-  for (const note of notes) {
+  const totalNotes = notes.length;
+  reportProgress("packing", 40, 0, totalNotes);
+  for (let noteIdx = 0; noteIdx < totalNotes; noteIdx += 1) {
+    const note = notes[noteIdx];
     const prepared = preparedById.get(note.id);
     const effectiveTitle = packageKind === "markdown" && prepared ? prepared.title : note.title;
     const sourceFormat = note.contentFormat || "tiptap-json";
@@ -740,6 +765,9 @@ export async function createNowenPackageExport(params: ExportParams): Promise<{
       ].filter((line, index, rows) => line !== "" || index === rows.length - 1).join("\n");
       zip.file(`${prefix}${fileName}`, frontmatter + humanMarkdown);
     }
+    if (totalNotes > 0 && ((noteIdx + 1) % 5 === 0 || noteIdx + 1 === totalNotes)) {
+      reportProgress("packing", 40 + ((noteIdx + 1) / totalNotes) * 30, noteIdx + 1, totalNotes);
+    }
   }
 
   const tree = notebooks.map((notebook) => ({
@@ -822,11 +850,23 @@ export async function createNowenPackageExport(params: ExportParams): Promise<{
     }, null, 2));
   }
 
-  const buffer = await zip.generateAsync({
-    type: "nodebuffer",
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 },
-  });
+  reportProgress("compressing", 70, 0, 100);
+  let lastCompressPercent = -1;
+  const buffer = await zip.generateAsync(
+    {
+      type: "nodebuffer",
+      compression: "DEFLATE",
+      compressionOptions: { level: 6 },
+    },
+    (metadata) => {
+      const pct = Math.max(0, Math.min(100, Math.round(metadata.percent || 0)));
+      if (pct !== lastCompressPercent) {
+        lastCompressPercent = pct;
+        reportProgress("compressing", 70 + (pct / 100) * 28, pct, 100);
+      }
+    },
+  );
+  reportProgress("ready", 100, totalNotes, totalNotes);
   const date = now.slice(0, 10);
   const filename = filenameBase
     ? `${sanitizeSegment(filenameBase)}.zip`

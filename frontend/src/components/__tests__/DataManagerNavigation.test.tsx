@@ -69,13 +69,22 @@ describe("数据管理首页和迁移范围", () => {
     expect(host.querySelector("select")).toBeNull();
   });
   it("Nowen 数据包导出使用流程中所选工作区，不受全局侧栏空间影响", async () => {
+    mocks.download.mockImplementation(async (opts: any) => {
+      opts?.onProgress?.({ phase: "packing", percent: 55, current: 11, total: 20 });
+      opts?.onProgress?.({ phase: "done", percent: 100, stats: { notes: 20, attachments: 3, warnings: 0 } });
+      return { blob: new Blob(["test"]), filename: "data.nowen.zip" };
+    });
     await mount(); await click("导出数据");
     const scope = host.querySelector<HTMLSelectElement>('select[aria-label="选择数据范围"]')!;
     await act(async () => { scope.value = "workspace"; scope.dispatchEvent(new Event("change", { bubbles: true })); });
     const nowen = host.querySelector<HTMLInputElement>('input[value="nowen"]')!;
     await act(async () => nowen.click());
     await click(zh.note.nowenPackage);
-    expect(mocks.download).toHaveBeenCalledWith({ workspaceId: "chosen-space" });
+    expect(mocks.download).toHaveBeenCalledWith({ workspaceId: "chosen-space", onProgress: expect.any(Function) });
+    const progressEl = host.querySelector('[data-testid="nowen-export-progress"]');
+    expect(progressEl).not.toBeNull();
+    expect(progressEl?.textContent).toContain("100%");
+    expect(progressEl?.textContent).toContain("20 篇笔记");
   });
   it("普通用户没有全库备份/高级维护入口，管理员禁用个人导出仍生效", async () => {
     mocks.me.mockResolvedValue({ id: "user", username: "user", role: "user", personalExportEnabled: false });
@@ -97,6 +106,11 @@ describe("数据管理首页和迁移范围", () => {
   });
   it("Nowen 导入的预览与正式导入使用同一个所选工作区", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
+    mocks.import.mockImplementation(async (_file: File, opts: any) => {
+      opts?.onProgress?.({ phase: "importing", percent: 78, current: 1, total: 1 });
+      opts?.onProgress?.({ phase: "done", percent: 100, counts: { notes: 1, attachments: 1 } });
+      return { success: true, counts: { notes: 1, attachments: 1 } };
+    });
     await mount(); await click("导入笔记"); await click("其他格式（Word、有道云、语雀、微信收藏等）");
     const method = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes(zh.dataManager.importMethodNowenDesc))!;
     await act(async () => method.click());
@@ -106,8 +120,12 @@ describe("数据管理首页和迁移范围", () => {
     const input = host.querySelector<HTMLInputElement>('#nowen-package-import-input')!;
     Object.defineProperty(input, "files", { configurable: true, value: [file] });
     await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
-    expect(mocks.dryRun).toHaveBeenCalledWith(file, { workspaceId: "chosen-space" });
-    expect(mocks.import).toHaveBeenCalledWith(file, { workspaceId: "chosen-space" });
+    expect(mocks.dryRun).toHaveBeenCalledWith(file, { workspaceId: "chosen-space", onProgress: expect.any(Function) });
+    expect(mocks.import).toHaveBeenCalledWith(file, { workspaceId: "chosen-space", onProgress: expect.any(Function) });
+    const progressEl = host.querySelector('[data-testid="nowen-import-progress"]');
+    expect(progressEl).not.toBeNull();
+    expect(progressEl?.textContent).toContain("100%");
+    expect(progressEl?.textContent).toContain("1 篇笔记");
   });
   it("语雀使用所选空间，查看结果切换空间并直接打开移动端编辑页", async () => {
     await mount(); await click("导入笔记"); await click("其他格式（Word、有道云、语雀、微信收藏等）");
