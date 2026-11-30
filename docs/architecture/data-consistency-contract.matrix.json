@@ -190,7 +190,10 @@
         { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-003: early pushes keep the offline backoff and do not loop on outbox rows the engine cannot send yet" },
         { "file": "frontend/src/lib/__tests__/desktopAutomaticDownloadGate.test.tsx", "case": "DCC-003: choosing continue online remembers direct remote access across reopen without repeating the blocked download" },
         { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-003: 知识树基线的全量快照拉不完时，本机修改仍先推送到服务器，只按服务端确认出队" },
-        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-003: 附件目录绑定的全量快照拉不完时，先推送笔记，附件目录修改留在队列等绑定完成" }
+        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-003: 附件目录绑定的全量快照拉不完时，先推送笔记，附件目录修改留在队列等绑定完成" },
+        { "file": "backend/tests/nowen-package-chunked-import.test.ts", "case": "DCC-003: 数据包分片上传一次后，预演、切换策略与正式导入都读同一份暂存，断线重发按服务端偏移续传" },
+        { "file": "frontend/src/lib/__tests__/nowenPackageUpload.test.ts", "case": "DCC-003: 预演、切换策略与正式导入只上传一次数据包，之后都读服务端暂存" },
+        { "file": "frontend/src/lib/__tests__/nowenPackageUpload.test.ts", "case": "DCC-003: 分片响应丢失、进度查询也失败时，按服务端确认的偏移续传，不重复追加" }
       ]
     },
     {
@@ -439,7 +442,8 @@
         { "file": "frontend/src/components/__tests__/TwoFactorLoginChallengeMobile.test.tsx", "case": "DCC-006: 验证码通过后把令牌与签发它的服务器一起落盘，刷新后直接进入账号而不是回到登录页" },
         { "file": "frontend/src/lib/__tests__/twoFactorLoginChallenge.test.ts", "case": "DCC-006: binds the sign-in server only to the challenge with the same ticket" },
         { "file": "backend/tests/auth-2fa-device-session.test.ts", "case": "DCC-006: 2FA sign-ins reuse the active session of the same device, keep other devices separate, and never revive a revoked one" },
-        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-006: 个人空间需要重新规划（远端账号身份可能变了）时，快照拉不完也不提前推送本机修改" }
+        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-006: 个人空间需要重新规划（远端账号身份可能变了）时，快照拉不完也不提前推送本机修改" },
+        { "file": "backend/tests/nowen-package-chunked-import.test.ts", "case": "DCC-006: 暂存的数据包只属于上传者，其他账号看不到、写不进、也不能拿来导入" }
       ]
     },
     {
