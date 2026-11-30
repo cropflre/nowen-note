@@ -18,7 +18,7 @@ run(join(root, "backend"), "node_modules/.bin/esbuild", [
   "src/cloudflare/worker.ts", "--bundle", "--format=esm", "--platform=node",
   "--main-fields=module,main", "--conditions=workerd,worker",
   "--external:cloudflare:workers", "--external:@aws-sdk/*",
-  '--banner:js=import { createRequire as __cr } from "node:module"; const require = __cr("file:///worker.mjs");',
+  '--banner:js=import { createRequire as __cr } from "node:module"; const require = __cr("file:///worker.mjs"); const __dirname = "/bundle"; const __filename = "/bundle/worker.mjs";',
   `--alias:better-sqlite3=${stubs}/better-sqlite3.mjs`,
   `--alias:sqlite-vec=${stubs}/sqlite-vec.mjs`,
   `--outfile=${join(root, "deploy/cloudflare/dist/worker.mjs")}`, "--log-level=warning",

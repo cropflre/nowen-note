@@ -5313,7 +5313,7 @@ export const api = {
     getStorageStatus: () =>
       request<{
         storage: {
-          driver: "local" | "s3";
+          driver: "local" | "s3" | "r2";
           localDir: string;
           bucket?: string;
           endpoint?: string;
@@ -5391,7 +5391,7 @@ export const api = {
         skipped: boolean;
         reason?: string;
         storage: {
-          driver: "local" | "s3";
+          driver: "local" | "s3" | "r2";
           localDir: string;
           bucket?: string;
           endpoint?: string;

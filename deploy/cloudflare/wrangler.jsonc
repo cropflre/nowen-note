@@ -4,6 +4,8 @@
   "main": "dist/worker.mjs",
   "compatibility_date": "2026-07-30",
   "compatibility_flags": ["nodejs_compat"],
+  "build": { "command": "npm run build" },
+  "secrets": { "required": ["ADMIN_PASSWORD"] },
   "assets": {
     "directory": "../../frontend/dist",
     "binding": "ASSETS",
@@ -13,6 +15,7 @@
   "durable_objects": {
     "bindings": [{ "name": "NOWEN", "class_name": "NowenDO" }]
   },
+  "r2_buckets": [{ "binding": "ATTACHMENTS" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NowenDO"] }],
   "observability": { "enabled": true }
 }

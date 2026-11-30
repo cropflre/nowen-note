@@ -447,7 +447,7 @@ export interface FileStats {
   /** 当前附件全局存储模式。只包含非敏感摘要，不包含密钥。 */
   storage?: {
     mode: "local" | "object" | "fallback";
-    driver: "local" | "s3";
+    driver: "local" | "s3" | "r2";
     source: "settings" | "env" | "default";
     bucket?: string;
     endpoint?: string;

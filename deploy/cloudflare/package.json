@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "deploy": "wrangler deploy",
-    "dev": "npm run build && wrangler dev"
+    "dev": "wrangler dev"
   },
   "devDependencies": {
     "wrangler": "^4"

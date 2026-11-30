@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Hono } from "hono";
+import type { MiddlewareHandler } from "hono";
 import authRouter from "../routes/auth";
 import notebooksRouter from "../routes/notebooks";
 import notesRouter from "../routes/notes";
 import searchRouter from "../routes/search";
+import attachmentsRouter, { handleDownloadAttachment, handleNamedImageAttachment, handleShortFileShareAttachment } from "../routes/attachments";
+import filesRouter from "../routes/files";
 import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "../lib/auth-security";
 import { attachRuntimeDatabase, getDb } from "../db/schema";
 import { seedDatabase } from "../db/seed";
@@ -16,9 +19,7 @@ import { drainSearchProjection } from "./searchProjection";
 import { userSessionsRepository } from "../repositories";
 
 /**
- * Workers 上的最小 API 面：登录 + 笔记本 + 笔记 + 搜索。
- * 鉴权只保留登录 JWT 分支（与 index.ts 同一套 tokenVersion / 会话校验）。
- * API Token、同步、附件等路由随后逐个接入。
+ * Workers 复用现有应用路由和登录会话校验。
  */
 function lookupUser(userId: string) {
   const cached = getCachedAuthUser(userId);
@@ -32,6 +33,28 @@ function lookupUser(userId: string) {
   return entry;
 }
 
+// 附件路由解析 multipart 时会缓冲字节，先限制请求体以适配 Workers 内存预算。
+const MAX_ATTACHMENT_REQUEST_BYTES = 8 * 1024 * 1024;
+const limitAttachmentRequest: MiddlewareHandler = async (c, next) => {
+  const request = c.req.raw;
+  if (!request.body) return next();
+  const tooLarge = () => c.json({ error: "Cloudflare 附件上传请求最大为 8 MiB" }, 413);
+  if (Number(request.headers.get("content-length")) > MAX_ATTACHMENT_REQUEST_BYTES) return tooLarge();
+
+  let size = 0;
+  const body = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size > MAX_ATTACHMENT_REQUEST_BYTES) controller.error(new Error("Attachment request too large"));
+      else controller.enqueue(chunk);
+    },
+  }));
+  const init = { body, duplex: "half" as const };
+  c.req.raw = new Request(request, init);
+  await next();
+  if (size > MAX_ATTACHMENT_REQUEST_BYTES) c.res = tooLarge();
+};
+
 export function createWorkerApp(): Hono {
   const app = new Hono();
   app.onError((error, c) => {
@@ -40,6 +63,11 @@ export function createWorkerApp(): Hono {
     return c.json({ error: "服务器内部错误" }, 500);
   });
   app.route("/api/auth", authRouter);
+
+  // 原生图片和媒体请求使用短期签名，下载处理器负责验证签名、会话及附件访问权限。
+  app.get("/api/attachments/:id", handleDownloadAttachment);
+  app.get("/api/attachments/:id/:filename{image\\.[a-z]+}", handleNamedImageAttachment);
+  app.get("/api/f/:key", handleShortFileShareAttachment);
 
   app.use("/api/*", async (c, next) => {
     for (const name of ["X-User-Id", "X-Session-Id", "X-Auth-Mode", "X-Api-Token-Id", "X-Api-Resource-Mode", "X-Api-Scopes", "X-Api-Allowed-Notebook-Ids"]) {
@@ -66,6 +94,10 @@ export function createWorkerApp(): Hono {
   app.route("/api/notebooks", notebooksRouter);
   app.route("/api/notes", notesRouter);
   app.route("/api/search", searchRouter);
+  app.use("/api/attachments/*", limitAttachmentRequest);
+  app.use("/api/files/*", limitAttachmentRequest);
+  app.route("/api/attachments", attachmentsRouter);
+  app.route("/api/files", filesRouter);
   return app;
 }
 

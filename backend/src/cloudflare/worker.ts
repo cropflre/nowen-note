@@ -8,6 +8,7 @@ import { DurableObject } from "cloudflare:workers";
 interface Env {
   NOWEN: DurableObjectNamespace;
   ASSETS: Fetcher;
+  ATTACHMENTS: import("../services/attachment-r2").R2BucketLike;
   ADMIN_PASSWORD?: string;
 }
 
@@ -24,6 +25,10 @@ export class NowenDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
+      if (!env.ATTACHMENTS) throw new Error("Missing ATTACHMENTS R2 binding");
+      if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 8) {
+        throw new Error("ADMIN_PASSWORD secret must contain at least 8 characters");
+      }
       let secret = ctx.storage.kv.get<string>("jwt_secret");
       if (!secret) {
         secret = randomSecret();
@@ -32,8 +37,10 @@ export class NowenDO extends DurableObject<Env> {
       const processEnv = (globalThis as { process: { env: Record<string, string | undefined> } }).process.env;
       processEnv.JWT_SECRET = secret;
       processEnv.NODE_ENV = "production";
-      if (env.ADMIN_PASSWORD) processEnv.ADMIN_PASSWORD = env.ADMIN_PASSWORD;
+      processEnv.ADMIN_PASSWORD = env.ADMIN_PASSWORD;
       await import("./preload");
+      const { setAttachmentR2Bucket } = await import("../services/attachment-r2");
+      setAttachmentR2Bucket(env.ATTACHMENTS);
       const { bootWorkerRuntime, fetchApp } = await import("./app");
       const app = bootWorkerRuntime(ctx.storage);
       this.app = { fetch: request => fetchApp(app, request) };

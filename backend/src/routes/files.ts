@@ -717,7 +717,7 @@ app.get("/stats", requireWorkspaceFeature("files"), (c) => {
   const storageInfo = getAttachmentStorageInfo();
   const storageConfig = readObjectStorageConfigPublic();
   const storageMode =
-    storageInfo.driver === "s3"
+    storageInfo.driver !== "local"
       ? "object"
       : storageConfig.enabled
         ? "fallback"
