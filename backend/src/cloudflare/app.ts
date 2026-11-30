@@ -19,10 +19,21 @@ import userPreferencesRouter from "../routes/user-preferences";
 import versionRouter, { resolveAppVersion } from "../routes/version";
 import { handleCurrentUser, handlePublicSettings } from "../routes/web-bootstrap";
 import { handleAvailableAIProfiles } from "../routes/shared-ai-profiles";
-import { handleNoteComments, handleShareStatusBatch } from "../routes/shares";
+import { handleNoteComments, handleShareList, handleShareStatusBatch } from "../routes/shares";
 import { EXTENSION_V21_TARGET_NOWEN_VERSION } from "../plugins/types";
 import attachmentsRouter, { handleDownloadAttachment, handleNamedImageAttachment, handleShortFileShareAttachment } from "../routes/attachments";
 import filesRouter from "../routes/files";
+import attachmentFoldersRouter from "../routes/attachment-folders";
+import mindmapsRouter from "../routes/mindmaps";
+import mindmapFoldersRouter from "../routes/mindmap-folders";
+import tasksRouter from "../routes/tasks";
+import taskCalendarRouter, { handlePublicTaskCalendarFeed } from "../routes/task-calendar";
+import taskProjectsRouter from "../routes/task-projects";
+import taskDependenciesRouter from "../routes/task-dependencies";
+import taskRemindersRouter from "../routes/task-reminders";
+import taskTemplatesRouter from "../routes/task-templates";
+import habitsRouter from "../routes/habits";
+import diaryRouter from "../routes/diary";
 import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "../lib/auth-security";
 import { attachRuntimeDatabase, getDb } from "../db/schema";
 import { seedDatabase } from "../db/seed";
@@ -74,13 +85,14 @@ export function createWorkerApp(): Hono {
   const app = new Hono();
   app.onError((error, c) => {
     // 只记录栈，不记录请求体或凭据。
-    console.error(`[worker] ${c.req.method} ${c.req.path}: ${error.stack ?? error}`);
+    console.error(`[worker] ${c.req.method} ${c.req.routePath}: ${error.stack ?? error}`);
     return c.json({ error: "服务器内部错误" }, 500);
   });
   app.route("/api/auth", authRouter);
   app.get("/api/health", c => c.json({ status: "ok", service: "nowen-note", version: resolveAppVersion() }));
   app.get("/api/settings", handlePublicSettings);
   app.route("/api/version", versionRouter);
+  app.get("/api/calendar/ics/:token", handlePublicTaskCalendarFeed);
 
   // 原生图片和媒体请求使用短期签名，下载处理器负责验证签名、会话及附件访问权限。
   app.get("/api/attachments/:id", handleDownloadAttachment);
@@ -122,6 +134,7 @@ export function createWorkerApp(): Hono {
   app.route("/api/onboarding", onboardingRouter);
   app.route("/api/user-preferences", userPreferencesRouter);
   app.get("/api/ai/profiles/available", handleAvailableAIProfiles);
+  app.get("/api/shares", handleShareList);
   app.get("/api/shares/status/batch", handleShareStatusBatch);
   app.get("/api/shares/note/:noteId/comments", handleNoteComments);
   // Workers 没有安装插件的运行时，使用现有客户端约定公开不可用状态。
@@ -146,6 +159,18 @@ export function createWorkerApp(): Hono {
   app.use("/api/files/*", limitAttachmentRequest);
   app.route("/api/attachments", attachmentsRouter);
   app.route("/api/files", filesRouter);
+  app.route("/api/attachment-folders", attachmentFoldersRouter);
+  app.route("/api/mindmaps", mindmapsRouter);
+  app.route("/api/mindmap-folders", mindmapFoldersRouter);
+  app.route("/api/tasks", tasksRouter);
+  app.route("/api/task-calendar", taskCalendarRouter);
+  app.route("/api/task-projects", taskProjectsRouter);
+  app.route("/api/task-dependencies", taskDependenciesRouter);
+  app.route("/api/task-reminders", taskRemindersRouter);
+  app.route("/api/task-templates", taskTemplatesRouter);
+  app.route("/api/habits", habitsRouter);
+  app.use("/api/diary/attachments", limitAttachmentRequest);
+  app.route("/api/diary", diaryRouter);
   return app;
 }
 

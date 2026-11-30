@@ -26,7 +26,7 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
   const call = async (stub, path, init) => {
     const r = await stub.fetch("http://x" + path, init);
     const text = await r.text();
-    return { status: r.status, body: text ? JSON.parse(text) : null };
+    return { status: r.status, body: text && r.headers.get("content-type")?.includes("application/json") ? JSON.parse(text) : text || null };
   };
   const json = (headers, body) => ({ method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) });
 
@@ -49,6 +49,13 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
       "/api/workspaces", "/api/notifications?unread=false&offset=0&limit=1", "/api/user-preferences",
       "/api/user-preferences/ai-profiles", "/api/ai/profiles/available?activeOnly=1",
       "/api/shares/status/batch", "/api/plugins/features", "/api/plugins/contributions", "/api/wechat-capture",
+      "/api/shares?management=1&sort=updatedAt&order=desc&page=1&pageSize=20",
+      "/api/mindmaps", "/api/mindmap-folders", "/api/task-calendar/feed", "/api/task-projects",
+      "/api/task-dependencies", "/api/task-templates", "/api/tasks/stats/summary?timezone=America%2FLos_Angeles",
+      "/api/task-reminders/overview?days=7", "/api/tasks?filter=history&timezone=America%2FLos_Angeles",
+      "/api/habits?includeArchived=1&checkinDate=2026-11-30",
+      "/api/habits/stats?includeArchived=1&checkinDate=2026-11-30",
+      "/api/diary/timeline?limit=20", "/api/diary/stats", "/api/attachment-folders",
     ];
     for (const path of privateReads) {
       const denied = await call(s, path, { headers: { "X-User-Id": login.body.user.id } });
@@ -59,6 +66,31 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     const me = await call(s, "/api/me", { headers: { ...auth, "X-User-Id": "other-user" } });
     assert.equal(me.body.id, login.body.user.id);
     assert.equal((await call(s, "/api/tags?workspaceId=other-workspace", { headers: auth })).status, 403);
+    for (const path of ["/api/mindmaps", "/api/tasks", "/api/habits", "/api/diary/timeline"]) {
+      assert.equal((await call(s, path + "?workspaceId=other-workspace", { headers: auth })).status, 403, path);
+    }
+    assert.equal((await call(s, "/api/calendar/ics/invalid-calendar-token")).status, 404);
+    const feed = await call(s, "/api/task-calendar/feed", json(auth, {}));
+    assert.equal(feed.status, 200);
+    const ics = await call(s, "/api/calendar/ics/" + feed.body.feed.token);
+    assert.equal(ics.status, 200);
+    assert.match(ics.body, /^BEGIN:VCALENDAR/);
+    const attachmentFolder = await call(s, "/api/attachment-folders", json(auth, { name: "Cloudflare fixture folder" }));
+    assert.equal(attachmentFolder.status, 201);
+    const otherUser = await call(s, "/api/auth/register", json({}, { username: "cloudflare-reader", password: "synthetic-cloudflare-reader" }));
+    assert.equal(otherUser.status, 201);
+    const other = { headers: { authorization: `Bearer ${otherUser.body.token}`, "X-User-Id": login.body.user.id } };
+    const otherFolders = await call(s, "/api/attachment-folders", other);
+    assert.deepEqual(otherFolders.body.folders, []);
+    const task = await call(s, "/api/tasks", json(auth, { title: "Cloudflare fixture task" }));
+    assert.equal(task.status, 201);
+    const map = await call(s, "/api/mindmaps", json(auth, { title: "Cloudflare fixture map" }));
+    assert.equal(map.status, 201);
+    const diary = await call(s, "/api/diary", json(auth, { contentText: "Cloudflare fixture diary" }));
+    assert.equal(diary.status, 201);
+    assert.equal((await call(s, "/api/tasks/" + task.body.id, other)).status, 404);
+    assert.equal((await call(s, "/api/mindmaps/" + map.body.id, other)).status, 403);
+    assert.deepEqual((await call(s, "/api/diary/timeline", other)).body.items, []);
     const welcomePath = "/api/onboarding/welcome";
     assert.equal((await call(s, welcomePath, json({}, { language: "zh-CN" }))).status, 401);
     const welcome = await call(s, welcomePath, json(auth, { language: "zh-CN" }));
@@ -82,6 +114,8 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     const again = await call(s, "/api/auth/login", json({}, { username: "admin", password: "admin123" }));
     assert.equal(again.status, 200);
     const auth2 = { authorization: `Bearer ${again.body.token}` };
+    const timeline = await call(s, "/api/diary/timeline", { headers: auth2 });
+    assert.ok(timeline.body.items.some(item => item.id === diary.body.id));
     const tags = await call(s, "/api/tags?includeEmpty=true", { headers: auth2 });
     assert.ok(tags.body.some(t => t.id === tag.body.id));
     const read = await call(s, `/api/notes/${created.body.id}`, { headers: auth2 });

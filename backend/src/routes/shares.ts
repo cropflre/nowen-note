@@ -181,7 +181,7 @@ sharesRouter.post("/", async (c) => {
 
 // 获取当前用户的所有分享。management=1 启用分享管理中心的筛选、统计和分页响应；
 // 未携带该参数时继续返回旧数组结构，避免破坏 SDK 与历史客户端。
-sharesRouter.get("/", (c) => {
+export function handleShareList(c: Context) {
   const db = getDb();
   const userId = c.req.header("X-User-Id") || "";
   if (c.req.query("management") === "1") {
@@ -201,7 +201,9 @@ sharesRouter.get("/", (c) => {
     delete s.password;
     return { ...s, hasPassword };
   }));
-});
+}
+
+sharesRouter.get("/", handleShareList);
 
 // 获取某笔记的所有分享
 sharesRouter.get("/note/:noteId", (c) => {
