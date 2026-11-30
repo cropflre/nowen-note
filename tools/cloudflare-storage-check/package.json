@@ -1,0 +1,11 @@
+{
+  "name": "nowen-cloudflare-storage-check",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test storage.test.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}
