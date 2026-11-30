@@ -1,0 +1,121 @@
+name: HarmonyOS AppGallery
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      published_tag:
+        description: '由仓库发布工作流刚刚发布的正式 Git tag'
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'build：只构建候选包；upload：构建并上传正式 tag；submit：手动送审'
+        required: true
+        type: choice
+        options: [build, upload, submit]
+      tag:
+        description: '版本标签，例如 v1.6.3'
+        required: true
+        type: string
+      package_id:
+        description: '送审时填写上传步骤给出的华为包 ID'
+        type: string
+      release_notes:
+        description: '可选的简体中文版本说明，最多 500 字'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harmony-appgallery
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >
+      (github.event_name == 'release' && vars.HARMONY_AUTO_UPLOAD == '1' &&
+       !github.event.release.draft && !github.event.release.prerelease &&
+       startsWith(github.event.release.tag_name, 'v')) ||
+      (inputs.published_tag != '' && vars.HARMONY_AUTO_UPLOAD == '1') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.operation == 'build' || inputs.operation == 'upload'))
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: harmony-store
+    env:
+      HARMONY_TAG: ${{ github.event.release.tag_name || inputs.published_tag || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.sha || ((inputs.published_tag || inputs.operation == 'upload') && format('refs/tags/{0}', env.HARMONY_TAG) || github.sha) }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - name: Validate release version
+        run: node --input-type=module -e 'import { version } from "./scripts/harmony-appgallery.mjs"; version(process.env.HARMONY_TAG);'
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+      - name: Prepare DevEco Studio
+        env:
+          DMG_URL: ${{ secrets.HARMONY_DEVECO_DMG_URL }}
+          DMG_SHA256: ${{ vars.HARMONY_DEVECO_DMG_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ "$DMG_URL" != https://* || ! "$DMG_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "请配置 DevEco ARM64 DMG 的 HTTPS 下载地址及官方 SHA-256。" >&2
+            exit 1
+          fi
+          dmg="$RUNNER_TEMP/deveco.dmg"
+          mount="$RUNNER_TEMP/deveco-mount"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 1200 "$DMG_URL" -o "$dmg"
+          printf '%s  %s\n' "$DMG_SHA256" "$dmg" | shasum -a 256 --check
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          ditto "$mount/DevEco-Studio.app" "$RUNNER_TEMP/DevEco-Studio.app"
+          rm "$dmg"
+          echo "DEVECO_STUDIO_HOME=$RUNNER_TEMP/DevEco-Studio.app/Contents" >> "$GITHUB_ENV"
+      - name: Build, sign and verify App Pack
+        env:
+          HARMONY_SIGNING_FILES_JSON: ${{ secrets.HARMONY_SIGNING_FILES_JSON }}
+          NOWEN_STORE_PASSWORD: ${{ secrets.HARMONY_STORE_PASSWORD }}
+          NOWEN_KEY_PASSWORD: ${{ secrets.HARMONY_KEY_PASSWORD }}
+          NOWEN_KEY_ALIAS: ${{ secrets.HARMONY_KEY_ALIAS }}
+        run: bash scripts/build-harmony-store.sh "$HARMONY_TAG" "$RUNNER_TEMP/harmony/NowenNote-$HARMONY_TAG.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harmony-${{ env.HARMONY_TAG }}
+          path: ${{ runner.temp }}/harmony/NowenNote-${{ env.HARMONY_TAG }}.app
+          if-no-files-found: error
+      - name: Upload to AppGallery Connect
+        if: github.event_name == 'release' || inputs.published_tag != '' || inputs.operation == 'upload'
+        env:
+          HARMONY_APP_ID: ${{ vars.HARMONY_APP_ID }}
+          HARMONY_CHINESE_MAINLAND: ${{ vars.HARMONY_CHINESE_MAINLAND }}
+          HARMONY_SERVICE_ACCOUNT_JSON: ${{ secrets.HARMONY_SERVICE_ACCOUNT_JSON }}
+          HARMONY_RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: node scripts/harmony-appgallery.mjs upload "$HARMONY_TAG" "$RUNNER_TEMP/harmony/NowenNote-$HARMONY_TAG.app"
+
+  submit:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'submit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: harmony-store
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - name: Verify current draft and submit for AppGallery review
+        env:
+          HARMONY_TAG: ${{ inputs.tag }}
+          HARMONY_PACKAGE_ID: ${{ inputs.package_id }}
+          HARMONY_APP_ID: ${{ vars.HARMONY_APP_ID }}
+          HARMONY_SERVICE_ACCOUNT_JSON: ${{ secrets.HARMONY_SERVICE_ACCOUNT_JSON }}
+          HARMONY_RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: node scripts/harmony-appgallery.mjs submit "$HARMONY_TAG" "$HARMONY_PACKAGE_ID"

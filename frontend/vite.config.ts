@@ -18,7 +18,9 @@ export default defineConfig(({ mode }) => ({
   plugins: [react()],
   define: {
     // 编译期常量；使用 JSON.stringify 确保是带引号的字符串字面量
-    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __APP_VERSION__: JSON.stringify(
+      (mode === "harmony" && process.env.NOWEN_HARMONY_VERSION) || APP_VERSION,
+    ),
   },
   resolve: {
     alias: [

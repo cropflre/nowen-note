@@ -83,6 +83,13 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: node scripts/release-cloud-publish.mjs docker
         env: *publish-inputs
+  harmony-appgallery:
+    needs: github
+    if: needs.github.result == 'success' && vars.HARMONY_AUTO_UPLOAD == '1'
+    uses: ./.github/workflows/harmony-store-publish.yml
+    with:
+      published_tag: v${{ inputs.version }}
+
   github:
     needs: [verify, docker]
     if: ${{ !cancelled() && needs.verify.result == 'success' && contains(fromJSON(needs.verify.outputs.channels), 'github') && needs.docker.result == 'success' }}
