@@ -25,6 +25,7 @@ test("DoDatabase 垫片在 workerd 中的 better-sqlite3 语义", async t => {
     const out = JSON.parse(await ns.get(ns.idFromName("x")).run(""));
     console.log(JSON.stringify(out));
     assert.deepEqual(out.run, { changes: 1, rowid: 1 });
+    assert.deepEqual(out.afterWrite, { changes: 1, rowid: 1, indexed: { n: 2 } });
     assert.deepEqual(out.get, { v: "a" });
     assert.equal(out.getMissing, null);
     assert.deepEqual(out.iterate, [{ v: "a" }]);

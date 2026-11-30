@@ -36,12 +36,37 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     const bad = await call(s, "/api/auth/login", json({}, { username: "admin", password: "wrong" }));
     assert.equal(bad.status, 401);
     assert.equal((await call(s, "/api/notebooks")).status, 401);
+    assert.equal((await call(s, "/api/health", { method: "HEAD" })).status, 200);
+    assert.equal((await call(s, "/api/settings")).body.site_title, "nowen-note");
+    assert.equal((await call(s, "/api/version")).status, 200);
 
     const login = await call(s, "/api/auth/login", json({}, { username: "admin", password: "admin123" }));
     assert.equal(login.status, 200);
     const auth = { authorization: `Bearer ${login.body.token}` };
+    const privateReads = [
+      "/api/me", "/api/tags", "/api/knowledge-tree/?workspaceId=personal",
+      "/api/knowledge-tree/shared-with-me?workspaceId=personal", "/api/note-templates?workspaceId=personal",
+      "/api/workspaces", "/api/notifications?unread=false&offset=0&limit=1", "/api/user-preferences",
+      "/api/user-preferences/ai-profiles", "/api/ai/profiles/available?activeOnly=1",
+      "/api/shares/status/batch", "/api/plugins/features", "/api/plugins/contributions", "/api/wechat-capture",
+    ];
+    for (const path of privateReads) {
+      const denied = await call(s, path, { headers: { "X-User-Id": login.body.user.id } });
+      assert.equal(denied.status, 401, path);
+      const result = await call(s, path, { headers: auth });
+      assert.equal(result.status, 200, `${path}: ${JSON.stringify(result.body)}`);
+    }
+    const me = await call(s, "/api/me", { headers: { ...auth, "X-User-Id": "other-user" } });
+    assert.equal(me.body.id, login.body.user.id);
+    assert.equal((await call(s, "/api/tags?workspaceId=other-workspace", { headers: auth })).status, 403);
+    const welcomePath = "/api/onboarding/welcome";
+    assert.equal((await call(s, welcomePath, json({}, { language: "zh-CN" }))).status, 401);
+    const welcome = await call(s, welcomePath, json(auth, { language: "zh-CN" }));
+    assert.equal(welcome.status, 200, JSON.stringify(welcome.body));
     const notebooks = (await call(s, "/api/notebooks", { headers: auth })).body;
     const notebookId = notebooks[0].id;
+    const tag = await call(s, "/api/tags", json(auth, { name: "Cloudflare 标签回归" }));
+    assert.equal(tag.status, 201, JSON.stringify(tag.body));
 
     const created = await call(s, "/api/notes", json(auth, {
       notebookId, title: "云端 Ｎｏｗｅｎ 笔记", content: "{\"type\":\"doc\",\"content\":[]}", contentText: "测试正文",
@@ -57,6 +82,8 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     const again = await call(s, "/api/auth/login", json({}, { username: "admin", password: "admin123" }));
     assert.equal(again.status, 200);
     const auth2 = { authorization: `Bearer ${again.body.token}` };
+    const tags = await call(s, "/api/tags?includeEmpty=true", { headers: auth2 });
+    assert.ok(tags.body.some(t => t.id === tag.body.id));
     const read = await call(s, `/api/notes/${created.body.id}`, { headers: auth2 });
     assert.equal(read.status, 200);
     assert.equal(read.body.title, "云端 Ｎｏｗｅｎ 笔记");

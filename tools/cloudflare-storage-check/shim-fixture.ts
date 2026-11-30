@@ -12,6 +12,16 @@ export class ShimFixture extends DurableObject {
     const ins = db.prepare("INSERT INTO t(v) VALUES (?)");
     const r = ins.run("a");
     out.run = { changes: r.changes, rowid: Number(r.lastInsertRowid) };
+    db.exec("CREATE TABLE notes(id INTEGER PRIMARY KEY, content TEXT); CREATE TABLE projection(id INTEGER PRIMARY KEY)");
+    const projected = new DoDatabase(this.ctx.storage as any, {
+      afterWrite: adapter => adapter.exec("INSERT INTO projection VALUES (100), (101)"),
+    });
+    const noteWrite = projected.prepare("INSERT INTO notes(content) VALUES (?)").run("browser edit");
+    out.afterWrite = {
+      changes: noteWrite.changes,
+      rowid: Number(noteWrite.lastInsertRowid),
+      indexed: db.prepare("SELECT count(*) AS n FROM projection").get(),
+    };
     out.get = db.prepare("SELECT v FROM t WHERE id = ?").get(1);
     out.getMissing = db.prepare("SELECT v FROM t WHERE id = ?").get(99) ?? null;
     out.all = db.prepare("SELECT v FROM t").all();

@@ -135,8 +135,9 @@ export class DoDatabase {
 
   runWithInfo(sql: string, params: Params): RunResult {
     execSql(this.storage, sql, params);
-    this.notifyWrite(sql);
+    // 搜索投影也会写 SQLite，先读取本条语句的结果。
     const info = this.storage.sql.exec("SELECT changes() AS c, last_insert_rowid() AS r").toArray()[0];
+    this.notifyWrite(sql);
     return { changes: Number(info.c), lastInsertRowid: info.r as number | bigint };
   }
 

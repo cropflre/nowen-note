@@ -1,3 +1,5 @@
+import "../runtime/block-patch";
+import "../runtime/note-appearance";
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Hono } from "hono";
@@ -5,7 +7,20 @@ import type { MiddlewareHandler } from "hono";
 import authRouter from "../routes/auth";
 import notebooksRouter from "../routes/notebooks";
 import notesRouter from "../routes/notes";
+import blocksRouter from "../routes/blocks";
 import searchRouter from "../routes/search";
+import tagsRouter from "../routes/tags";
+import knowledgeTreeRouter from "../routes/knowledge-tree";
+import noteTemplatesRouter from "../routes/note-templates";
+import workspacesRouter from "../routes/workspaces";
+import notificationsRouter from "../routes/notifications";
+import onboardingRouter from "../routes/onboarding";
+import userPreferencesRouter from "../routes/user-preferences";
+import versionRouter, { resolveAppVersion } from "../routes/version";
+import { handleCurrentUser, handlePublicSettings } from "../routes/web-bootstrap";
+import { handleAvailableAIProfiles } from "../routes/shared-ai-profiles";
+import { handleNoteComments, handleShareStatusBatch } from "../routes/shares";
+import { EXTENSION_V21_TARGET_NOWEN_VERSION } from "../plugins/types";
 import attachmentsRouter, { handleDownloadAttachment, handleNamedImageAttachment, handleShortFileShareAttachment } from "../routes/attachments";
 import filesRouter from "../routes/files";
 import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "../lib/auth-security";
@@ -63,6 +78,9 @@ export function createWorkerApp(): Hono {
     return c.json({ error: "服务器内部错误" }, 500);
   });
   app.route("/api/auth", authRouter);
+  app.get("/api/health", c => c.json({ status: "ok", service: "nowen-note", version: resolveAppVersion() }));
+  app.get("/api/settings", handlePublicSettings);
+  app.route("/api/version", versionRouter);
 
   // 原生图片和媒体请求使用短期签名，下载处理器负责验证签名、会话及附件访问权限。
   app.get("/api/attachments/:id", handleDownloadAttachment);
@@ -93,7 +111,37 @@ export function createWorkerApp(): Hono {
 
   app.route("/api/notebooks", notebooksRouter);
   app.route("/api/notes", notesRouter);
+  app.route("/api/blocks", blocksRouter);
   app.route("/api/search", searchRouter);
+  app.get("/api/me", handleCurrentUser);
+  app.route("/api/tags", tagsRouter);
+  app.route("/api/knowledge-tree/", knowledgeTreeRouter);
+  app.route("/api/note-templates", noteTemplatesRouter);
+  app.route("/api/workspaces", workspacesRouter);
+  app.route("/api/notifications", notificationsRouter);
+  app.route("/api/onboarding", onboardingRouter);
+  app.route("/api/user-preferences", userPreferencesRouter);
+  app.get("/api/ai/profiles/available", handleAvailableAIProfiles);
+  app.get("/api/shares/status/batch", handleShareStatusBatch);
+  app.get("/api/shares/note/:noteId/comments", handleNoteComments);
+  // Workers 没有安装插件的运行时，使用现有客户端约定公开不可用状态。
+  app.get("/api/plugins/features", c => c.json({
+    extensionsV21: false,
+    pluginStudio: false,
+    uiExtensions: false,
+    uiLayoutEditor: false,
+    sandboxedPluginUi: false,
+    fileProcessingExtensions: false,
+    experimentalDocumentTypes: false,
+    editorActions: false,
+    applicationV3: { core: false, appPages: false, dashboardWidgets: false, pluginData: false, inspectors: false },
+    currentNowenVersion: resolveAppVersion(),
+    targetNowenVersion: EXTENSION_V21_TARGET_NOWEN_VERSION,
+  }));
+  app.get("/api/plugins/contributions", c => c.json([]));
+  app.get("/api/wechat-capture", c => c.json({
+    pluginReady: false, clipboardAvailable: false, clipboardPrompt: false, items: [],
+  }));
   app.use("/api/attachments/*", limitAttachmentRequest);
   app.use("/api/files/*", limitAttachmentRequest);
   app.route("/api/attachments", attachmentsRouter);

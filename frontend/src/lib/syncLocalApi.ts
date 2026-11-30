@@ -193,6 +193,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function fetchSyncSettings(): Promise<SyncSettingsResponse> {
+  if (import.meta.env.VITE_NOWEN_CLOUDFLARE === "1") {
+    return Promise.reject(new SyncV2DisabledError());
+  }
   return request<SyncSettingsResponse>("/settings");
 }
 

@@ -5,6 +5,8 @@ import { DurableObject } from "cloudflare:workers";
  * 注意：不能静态 import 应用代码——JWT_SECRET 在模块加载时读取，
  * 必须先从 DO 存储取得（或首次生成）密钥，再动态加载应用。
  */
+declare const __NOWEN_WORKER_VERSION__: string;
+
 interface Env {
   NOWEN: DurableObjectNamespace;
   ASSETS: Fetcher;
@@ -37,6 +39,7 @@ export class NowenDO extends DurableObject<Env> {
       const processEnv = (globalThis as { process: { env: Record<string, string | undefined> } }).process.env;
       processEnv.JWT_SECRET = secret;
       processEnv.NODE_ENV = "production";
+      processEnv.NOWEN_APP_VERSION = __NOWEN_WORKER_VERSION__;
       processEnv.ADMIN_PASSWORD = env.ADMIN_PASSWORD;
       await import("./preload");
       const { setAttachmentR2Bucket } = await import("../services/attachment-r2");
@@ -55,6 +58,9 @@ export class NowenDO extends DurableObject<Env> {
 export default {
   fetch(request: Request, env: Env): Response | Promise<Response> {
     const { pathname } = new URL(request.url);
+    if (pathname === "/ws") {
+      return Response.json({ code: "REALTIME_UNAVAILABLE" }, { status: 501 });
+    }
     if (pathname.startsWith("/api/")) {
       return env.NOWEN.get(env.NOWEN.idFromName("main")).fetch(request);
     }
