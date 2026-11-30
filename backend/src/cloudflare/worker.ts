@@ -1,0 +1,56 @@
+import { DurableObject } from "cloudflare:workers";
+
+/**
+ * 生产入口：Worker 只负责路由，整个后端运行在唯一的 Durable Object「main」中。
+ * 注意：不能静态 import 应用代码——JWT_SECRET 在模块加载时读取，
+ * 必须先从 DO 存储取得（或首次生成）密钥，再动态加载应用。
+ */
+interface Env {
+  NOWEN: DurableObjectNamespace;
+  ASSETS: Fetcher;
+  ADMIN_PASSWORD?: string;
+}
+
+function randomSecret(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(48));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+export class NowenDO extends DurableObject<Env> {
+  private app?: { fetch(request: Request): Response | Promise<Response> };
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      let secret = ctx.storage.kv.get<string>("jwt_secret");
+      if (!secret) {
+        secret = randomSecret();
+        ctx.storage.kv.put("jwt_secret", secret);
+      }
+      const processEnv = (globalThis as { process: { env: Record<string, string | undefined> } }).process.env;
+      processEnv.JWT_SECRET = secret;
+      processEnv.NODE_ENV = "production";
+      if (env.ADMIN_PASSWORD) processEnv.ADMIN_PASSWORD = env.ADMIN_PASSWORD;
+      await import("./preload");
+      const { bootWorkerRuntime, fetchApp } = await import("./app");
+      const app = bootWorkerRuntime(ctx.storage);
+      this.app = { fetch: request => fetchApp(app, request) };
+    });
+  }
+
+  fetch(request: Request): Response | Promise<Response> {
+    return this.app!.fetch(request);
+  }
+}
+
+export default {
+  fetch(request: Request, env: Env): Response | Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/api/")) {
+      return env.NOWEN.get(env.NOWEN.idFromName("main")).fetch(request);
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

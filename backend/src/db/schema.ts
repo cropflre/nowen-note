@@ -90,7 +90,47 @@ export function closeDb(): void {
   }
 }
 
+const DEFERRED_RUNTIME_DB_KEY = Symbol.for("nowen-note.deferred-runtime-db");
+const runtimeAttachHooks: Array<() => void> = [];
+
+/** Workers 中 DO 存储在模块加载后才可用；此时 getDb() 在 attach 前会抛出该错误。 */
+export class RuntimeDatabaseNotAttachedError extends Error {
+  constructor() {
+    super("运行时数据库尚未挂载（Durable Object 存储在 attachRuntimeDatabase 之后才可用）");
+  }
+}
+
+/**
+ * 模块加载期（如 Repository 创建 adapter）拿到的占位对象：每次访问都转发到已挂载的真实数据库，
+ * 挂载前访问则明确失败。
+ */
+const deferredDatabase = new Proxy({}, {
+  get(_target, prop) {
+    if (!db) throw new RuntimeDatabaseNotAttachedError();
+    const value = (db as unknown as Record<string | symbol, unknown>)[prop];
+    return typeof value === "function" ? value.bind(db) : value;
+  },
+}) as unknown as Database.Database;
+
+/** 模块加载期的数据库初始化：Node 立即执行；Workers 推迟到 attachRuntimeDatabase 之后。 */
+export function runAtBoot(hook: () => void): void {
+  if (isRuntimeDatabaseDeferred()) runtimeAttachHooks.push(hook);
+  else hook();
+}
+
+export function isRuntimeDatabaseDeferred(): boolean {
+  return Boolean((globalThis as Record<symbol, unknown>)[DEFERRED_RUNTIME_DB_KEY]) && !db;
+}
+
+/** 模块加载期无法访问数据库的初始化逻辑，在 attachRuntimeDatabase 完成后补跑。 */
+export function onRuntimeDatabaseAttached(hook: () => void): void {
+  runtimeAttachHooks.push(hook);
+}
+
 export function getDb(): Database.Database {
+  if (!db && (globalThis as Record<symbol, unknown>)[DEFERRED_RUNTIME_DB_KEY]) {
+    return deferredDatabase;
+  }
   if (maintenanceGate.maintenanceDepth > 0 && maintenanceGate.bypassDepth === 0) {
     const error = new Error("数据库正在执行恢复维护，请稍后重试") as Error & { code?: string };
     error.code = "DB_MAINTENANCE_IN_PROGRESS";
@@ -233,6 +273,19 @@ export function getDbSchemaVersion(): number {
 /** 当前程序代码已知的最高 schema 版本号（== max(MIGRATIONS.version)）。 */
 export function getCodeSchemaVersion(): number {
   return CURRENT_SCHEMA_VERSION;
+}
+
+/**
+ * Cloudflare Durable Object 运行时：注入由 ctx.storage.sql 驱动的兼容数据库，
+ * 并执行与 getDb() 相同的基线和迁移。之后 getDb() 直接返回该实例。
+ */
+export function attachRuntimeDatabase(runtimeDb: Database.Database): Database.Database {
+  initSchema(runtimeDb);
+  runMigrations(runtimeDb);
+  ensureNormalizedSearchFts(runtimeDb);
+  db = runtimeDb;
+  for (const hook of runtimeAttachHooks) hook();
+  return runtimeDb;
 }
 
 function initSchema(db: Database.Database) {

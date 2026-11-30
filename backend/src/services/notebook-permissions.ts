@@ -1,3 +1,4 @@
+import { runAtBoot } from "../db/schema";
 import type { Permission } from "../middleware/acl";
 import { memberQueryService } from "../queries";
 import { ensureNotebookTreeIntegrityGuards } from "../runtime/notebook-tree-hardening.js";
@@ -6,7 +7,7 @@ import {
   resolveResourceKnowledgeAccess,
 } from "./knowledgeCapabilities.js";
 
-ensureNotebookTreeIntegrityGuards();
+runAtBoot(() => ensureNotebookTreeIntegrityGuards());
 
 export type NotebookRole =
   | "owner"

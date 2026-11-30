@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "nowen-note",
+  "main": "dist/worker.mjs",
+  "compatibility_date": "2026-07-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../../frontend/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "NOWEN", "class_name": "NowenDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NowenDO"] }],
+  "observability": { "enabled": true }
+}

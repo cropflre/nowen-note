@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test storage.test.mjs"
+    "test": "node --test storage.test.mjs shim.test.mjs app-db.test.mjs api.test.mjs"
   },
   "devDependencies": {
     "miniflare": "4.20260730.0"

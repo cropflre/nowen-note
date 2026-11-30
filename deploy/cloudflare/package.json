@@ -1,0 +1,21 @@
+{
+  "name": "nowen-note-cloudflare",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "deploy": "wrangler deploy",
+    "dev": "npm run build && wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_PASSWORD": {
+        "description": "管理员账号 admin 的初始密码（至少 8 位）。部署后用它登录，登录后可在设置中修改。"
+      }
+    }
+  }
+}
