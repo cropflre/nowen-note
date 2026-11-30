@@ -153,7 +153,7 @@ For an existing instance, retain its Compose project name and data mounts, back 
 
 Create a full backup first and confirm that both the database and attachment directory are persisted.
 
-To pin the image to v1.6.2, set `NOWEN_IMAGE_TAG=v1.6.2` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
+To pin the image to v1.6.3, set `NOWEN_IMAGE_TAG=v1.6.3` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
 
 ```bash
 docker compose pull
@@ -170,7 +170,7 @@ Managed updates only support the official [`docker-compose.yml`](./docker-compos
 ```bash
 cp .env.example .env
 printf '\nNOWEN_UPDATER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-NOWEN_IMAGE_TAG=v1.6.2 docker compose --profile updater up -d
+NOWEN_IMAGE_TAG=v1.6.3 docker compose --profile updater up -d
 ```
 
 Administrators can then run preflight checks, create a full backup, update, verify health, and roll back the image from Settings → About → Version.
@@ -188,7 +188,7 @@ docker run -d \
   -p 3001:3001 \
   -e TZ=Asia/Shanghai \
   -v /opt/nowen-note/data:/app/data \
-  cropflre/nowen-note:v1.6.2
+  cropflre/nowen-note:v1.6.3
 ```
 
 ## Core capabilities (v1.6.3)
@@ -220,21 +220,24 @@ The supported source-build launcher uses Node.js 24.22.1+ (24.x LTS) and `packag
 
 ## Recent releases
 
-### v1.6.2 highlights · 2026-11-26
+### v1.6.3 highlights
 
-- **Word, PowerPoint, and Excel.** Import and export DOCX, PPTX, and XLSX, or drop Office files directly into the notebook tree. Turn a Markdown outline into slides and share Excel workbooks in read-only mode. Workbooks support Sync V2.
-- **Desktop sync, backups, and imports.** NAS sync handles unreliable connections and session renewal better. This release fixes repeated attachment sync, backup restoration errors, and Obsidian imports with relative attachment paths. Desktop users can import local folders directly.
-- **Files and image hosting.** Select across pages to move, tag, or trash files in bulk. Emptying the file trash protects files that are still referenced.
-- **Team workspaces and time zones.** Team workspaces add member invitations, group permissions, mentions, and task assignees. Follow the system time zone or sync your chosen time zone with your account.
+- **Finance and assets.** Track income, expenses, transfers, account adjustments, budgets, and physical assets. Export transactions to CSV and track depreciation and daily ownership cost.
+- **Writing Copilot and MCP.** Copilot works across rich text, Markdown, Word, TXT, PowerPoint, Excel, and mind maps, with edit previews and undo. MCP adds mind-map and spreadsheet management.
+- **Long documents and navigation.** Browse very long rich-text notes with virtualized sections and edit individual chapters. The refreshed sidebar lets you show, hide, and reorder entries.
+- **Sync and data transfer.** Fix missed desktop-to-phone edits, disrupted remote snapshots, and stuck attachment downloads. Nowen package import and export show progress, and large imports can reuse one chunked upload for preview and import.
+- **Sign-in and save fixes.** Fix two-factor sign-in returning to the login screen on Android and HarmonyOS, and prevent edits from being saved into the wrong mind map.
 
-[v1.6.2 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.2) · [Official download center](https://nowen.cn/#/note/download) · [Gitee release and download links](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.2)
+[v1.6.3 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.3) · [Official download center](https://nowen.cn/#/note/download) · [Gitee release and download links](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.3)
 
-The release page includes Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB files, the universal fnOS FPK, UGREEN UPKs for both architectures, and browser clipper ZIPs. Docker images support AMD64 and ARM64. [Docker Hub v1.6.2](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.2)
+The release page includes Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB files, the universal fnOS FPK, UGREEN UPKs for both architectures, and browser clipper ZIPs. Docker images support AMD64 and ARM64. [Docker Hub v1.6.3](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.3)
 
 > [!IMPORTANT]
 > Back up the database, attachments, and deployment configuration before upgrading, and verify that you can restore them. **Rolling back the application or Docker image does not roll back persistent data.** GitHub's macOS packages lack Apple Developer ID signing and notarization. Direct Windows EXE downloads are unsigned.
 
 ### Earlier highlights
+
+- **v1.6.2** (2026-11-26) added Word, PowerPoint, and Excel editing and improved NAS sync, attachments, and team collaboration. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.2)
 
 - **v1.6.1** (2026-11-23) introduced in-app hot updates for Windows, macOS, Linux, and Android and improved editing, sharing, and sign-in. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.1)
 
