@@ -188,7 +188,9 @@
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003: DATA_STRUCTURE failure in SyncEngine persists sanitized lastErrorDiagnostic without leaking content" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003 / DCC-006: multi-user local DB binds SyncEngine to actual owner and upgrades broken v1.6.1 DB without NOTEBOOK_ID_COLLISION or replan flip" },
         { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-003: early pushes keep the offline backoff and do not loop on outbox rows the engine cannot send yet" },
-        { "file": "frontend/src/lib/__tests__/desktopAutomaticDownloadGate.test.tsx", "case": "DCC-003: choosing continue online remembers direct remote access across reopen without repeating the blocked download" }
+        { "file": "frontend/src/lib/__tests__/desktopAutomaticDownloadGate.test.tsx", "case": "DCC-003: choosing continue online remembers direct remote access across reopen without repeating the blocked download" },
+        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-003: 知识树基线的全量快照拉不完时，本机修改仍先推送到服务器，只按服务端确认出队" },
+        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-003: 附件目录绑定的全量快照拉不完时，先推送笔记，附件目录修改留在队列等绑定完成" }
       ]
     },
     {
@@ -308,7 +310,9 @@
         { "file": "backend/tests/sync-v2-snapshot-seek.test.ts", "case": "DCC-005: a phone pull of one desktop edit downloads only that note from a large library" },
         { "file": "frontend/src/lib/__tests__/mobileSnapshotSeek.test.ts", "case": "DCC-005: fetches one changed note with a single one-item request instead of scanning the library" },
         { "file": "frontend/src/lib/__tests__/mobileSnapshotSeek.test.ts", "case": "DCC-005: scans only the entity's own section for tree nodes and asset folders, in server order" },
-        { "file": "frontend/src/lib/__tests__/mobileSnapshotSeek.test.ts", "case": "DCC-005: leaves a deleted entity missing after one pass over its section, never a second full scan" }
+        { "file": "frontend/src/lib/__tests__/mobileSnapshotSeek.test.ts", "case": "DCC-005: leaves a deleted entity missing after one pass over its section, never a second full scan" },
+        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-005: 绑定快照会话允许原样重拉上一页（响应在路上丢失），但不能跳页或回退两页" },
+        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-005: 绑定快照中途丢了一页响应时，客户端原样重拉这一页，当轮完成绑定而不是从第一页重来" }
       ]
     },
     {
@@ -434,7 +438,8 @@
         { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-006: explicit desktop direct-remote mode and remembered remote switch survive reopen without local takeover" },
         { "file": "frontend/src/components/__tests__/TwoFactorLoginChallengeMobile.test.tsx", "case": "DCC-006: 验证码通过后把令牌与签发它的服务器一起落盘，刷新后直接进入账号而不是回到登录页" },
         { "file": "frontend/src/lib/__tests__/twoFactorLoginChallenge.test.ts", "case": "DCC-006: binds the sign-in server only to the challenge with the same ticket" },
-        { "file": "backend/tests/auth-2fa-device-session.test.ts", "case": "DCC-006: 2FA sign-ins reuse the active session of the same device, keep other devices separate, and never revive a revoked one" }
+        { "file": "backend/tests/auth-2fa-device-session.test.ts", "case": "DCC-006: 2FA sign-ins reuse the active session of the same device, keep other devices separate, and never revive a revoked one" },
+        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-006: 个人空间需要重新规划（远端账号身份可能变了）时，快照拉不完也不提前推送本机修改" }
       ]
     },
     {
