@@ -115,6 +115,8 @@ import {
   FolderSearch,
   ClipboardPlus,
   BrainCircuit,
+  Paperclip,
+  Mic,
 } from "lucide-react";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { markdownLivePreviewNoteId } from "@/lib/markdownLivePreview";
@@ -122,7 +124,6 @@ import { markdownFolding } from "@/lib/markdownFolding";
 import EncryptedBlockDialog from "./EncryptedBlockDialog";
 import { markdownEncryptedBlocks } from "@/lib/encryptedNotes/blockDocument";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
-import VoiceInsertMenu from "@/components/VoiceInsertMenu";
 import { requestVoiceMemo, voiceMemoHtml } from "@/lib/voiceMemo";
 import { useUserPreferences, type MarkdownViewMode } from "@/hooks/useUserPreferences";
 import {
@@ -2618,7 +2619,19 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           <ToolbarButton className={mobileLiteActive ? undefined : "max-md:hidden"} onClick={triggerVideoPicker} title={tr("tiptap.uploadLocalVideo") || "插入本地视频"}>
             <Film size={iconSize} />
           </ToolbarButton>
-          <VoiceInsertMenu onUpload={triggerAttachmentPicker} onRecord={openVoiceRecorder} recordDisabled={!editable || isGuest || !!note.isTrashed} iconSize={iconSize} />
+          <ToolbarButton
+            onClick={triggerAttachmentPicker}
+            title={tr("tiptap.uploadAndInsertAttachment", { defaultValue: "上传新附件" })}
+          >
+            <Paperclip size={iconSize} />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={openVoiceRecorder}
+            disabled={!editable || isGuest || !!note.isTrashed}
+            title={tr("voice.record")}
+          >
+            <Mic size={iconSize} />
+          </ToolbarButton>
           <ToolbarButton
             onClick={openAttachmentLibrary}
             title={tr("tiptap.insertExistingAttachment", { defaultValue: "从文件管理插入" })}

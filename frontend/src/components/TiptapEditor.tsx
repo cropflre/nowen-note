@@ -23,7 +23,6 @@ const DocxAttachmentPreview = lazy(() => import("@/office/word/DocxAttachmentPre
 // 复用的附件详情抽屉（与 FileManager 同一份实现）
 import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
-import VoiceInsertMenu from "@/components/VoiceInsertMenu";
 import VoiceMemoBlock from "@/components/VoiceMemoBlock";
 import { VoiceMemo } from "@/components/VoiceMemoExtension";
 import { requestVoiceMemo } from "@/lib/voiceMemo";
@@ -132,6 +131,7 @@ import {
   ExternalLink, Unlink2, Workflow, Sigma, BookOpen, Download, Phone,
   Type, Palette, Eraser, Paintbrush, ChevronDown, Search, Upload, FolderSearch, ClipboardPlus,
   MoreHorizontal,
+  Mic,
   // 表格气泡菜单图标
   Rows3, Columns3, Merge, Split, Heading, BrainCircuit,
 } from "lucide-react";
@@ -4192,6 +4192,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           const linkType = state.schema.marks.link;
           // resolvedPos.marks() 给当前位置的所有 mark；找 link 后用 mark.attrs.href
           const linkMark = $pos.marks().find((m: any) => m.type === linkType);
+          if (!linkMark) {
+            // isActive("link") 也会被待用标记（storedMarks）触发，例如表情扩展替换 📎 后把链接留在待用标记里。
+            // 此时光标处并没有链接：既不弹气泡，也不能拿 undefined 去比较 mark。
+            setLinkBubble(b => (b.open && b.source === "caret") ? { ...b, open: false } : b);
+            return;
+          }
           const href = (linkMark?.attrs as { href?: string } | undefined)?.href ?? "";
           // ProseMirror 没有 getMarkRange 在 Node 上，但 Tiptap 在选区方法里有；
           // 这里用 textBetween 反查 + 从当前位置向左右扩展找 mark 边界，避免引入新依赖
@@ -5709,7 +5715,19 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             <span className="text-[10px] font-semibold leading-none">首2</span>
           </ToolbarButton>
         )}
-        <VoiceInsertMenu onUpload={handleAttachmentUpload} onRecord={openVoiceRecorder} recordDisabled={!editable || isGuest || !!note.isTrashed} iconSize={iconSize} />
+        <ToolbarButton
+          onClick={handleAttachmentUpload}
+          title={t("tiptap.uploadAndInsertAttachment", { defaultValue: "上传新附件" })}
+        >
+          <Paperclip size={iconSize} />
+        </ToolbarButton>
+        <ToolbarButton
+          onClick={openVoiceRecorder}
+          disabled={!editable || isGuest || !!note.isTrashed}
+          title={t("voice.record")}
+        >
+          <Mic size={iconSize} />
+        </ToolbarButton>
         <ToolbarButton
           onClick={openAttachmentLibrary}
           title={t("tiptap.insertExistingAttachment", { defaultValue: "从文件管理插入" })}
