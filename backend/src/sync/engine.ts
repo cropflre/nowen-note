@@ -8,6 +8,7 @@ import {
   SYNC_PUSH_MAX_PAYLOAD_BYTES,
   SYNC_SNAPSHOT_REBUILD_PAGE_SIZE,
   syncRetryDelayMs,
+  syncSnapshotMaxPages,
 } from "./constants";
 import { SyncError, isRetryableSyncError, isSyncErrorCode, type SyncFailureDiagnostic } from "./errors";
 import { classifyApplyFailure, diagnosticLogFields } from "./diagnostics";
@@ -436,9 +437,16 @@ export class SyncEngine {
               descriptor.accessFingerprint,
             );
           }
-          await this.ensureKnowledgeTreeBaseline(descriptor);
-          if (this.stopped) return this.getStatus();
-          await this.ensureAssetSubscription(descriptor);
+          try {
+            await this.ensureKnowledgeTreeBaseline(descriptor);
+            if (this.stopped) return this.getStatus();
+            await this.ensureAssetSubscription(descriptor);
+          } catch (error) {
+            if (!this.stopped && error instanceof SyncError && error.code === "NETWORK_UNAVAILABLE") {
+              await this.pushWhileSnapshotBlocked(descriptor);
+            }
+            throw error;
+          }
           if (this.stopped) return this.getStatus();
           await this.runPush(descriptor);
           if (this.stopped) return this.getStatus();
@@ -700,9 +708,39 @@ export class SyncEngine {
     }
   }
 
-  private async runPush(scope: SyncScopeDescriptor): Promise<void> {
+  /**
+   * 知识树基线或附件目录绑定的全量快照因网络拉不完时，先把本机修改推上去。
+   *
+   * 大库跨外网时这两步可能连续多日拉不完；若一直卡在它们后面，电脑上的修改永远到不了服务器。
+   * 这里只走这两步尚未完成时本来就会用的协议：知识树未就绪时不带订阅，就绪后用不含附件目录的订阅，
+   * 附件目录修改留在队列里等绑定完成。只推送不拉取、不 ACK，不改动服务端的订阅绑定与游标；
+   * 失败只记日志，本轮仍按原来的网络错误收尾。账号身份变化引起的重新规划不走这里（DCC-006）。
+   */
+  private async pushWhileSnapshotBlocked(scope: SyncScopeDescriptor): Promise<void> {
+    const phase = this.phase;
+    try {
+      for (let round = 0; round < 10 && !this.stopped; round += 1) {
+        const before = countPendingMutations(this.db, this.profileId, scope.scopeKey);
+        await this.runPush(scope, { withoutAssets: true });
+        if (countPendingMutations(this.db, this.profileId, scope.scopeKey) >= before) break;
+      }
+    } catch (error) {
+      if (error instanceof SyncError && (error.code === "ACCESS_REVOKED" || error.code === "SCOPE_FORBIDDEN")) throw error;
+      logSyncWarn("engine.push-while-snapshot-blocked-failed", {
+        profileId: this.profileId,
+        errorCode: error instanceof SyncError ? error.code : "SERVER_ERROR",
+      });
+    } finally {
+      this.phase = phase;
+    }
+  }
+
+  private async runPush(scope: SyncScopeDescriptor, options: { withoutAssets?: boolean } = {}): Promise<void> {
     this.phase = "pushing";
-    const subscription = this.treeSubscription(scope.scopeKey);
+    const treeSubscription = this.treeSubscription(scope.scopeKey);
+    const subscription = options.withoutAssets && treeSubscription
+      ? { entityTypes: SYNC_V2_NEGOTIATED_ENTITY_TYPES, deviceId: this.deviceId }
+      : treeSubscription;
 
     const rows = listPendingMutationBatch(
       this.db,
@@ -710,7 +748,7 @@ export class SyncEngine {
       this.profileId,
       scope.scopeKey,
       Boolean(subscription),
-      this.assetSubscribed && scope.workspaceId === null,
+      !options.withoutAssets && this.assetSubscribed && scope.workspaceId === null,
     );
     if (rows.length === 0) return;
 
@@ -1232,6 +1270,9 @@ export class SyncEngine {
         throw error;
       }
       if (this.stopped) return;
+      if (page.nextCursor && page.nextCursor === cursor) {
+        throw new SyncError("SERVER_ERROR","Snapshot 分页游标没有前进");
+      }
       if (snapshotSequence === 0) snapshotSequence = page.snapshotSequence;
       for (const entry of page.items) {
         const ids=seen.get(entry.entityType) || new Set<string>();
@@ -1289,7 +1330,7 @@ export class SyncEngine {
 
       cursor = page.nextCursor;
       guard += 1;
-    } while (cursor && guard < 10_000);
+    } while (cursor && guard < syncSnapshotMaxPages(this.snapshotPageLimit));
 
     if (this.stopped) return;
     if (cursor) throw new SyncError("SERVER_ERROR","Snapshot 分页超过安全上限");

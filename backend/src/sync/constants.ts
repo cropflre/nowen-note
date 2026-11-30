@@ -87,6 +87,15 @@ export const SYNC_SNAPSHOT_REBUILD_PAGE_SIZE = 50;
 /** 服务端单页 Snapshot 响应软字节上限（至少返回 1 条），避免巨型长文撑爆单次 HTTP 响应。 */
 export const SYNC_SNAPSHOT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
+/**
+ * 客户端一次全量 Snapshot 最多翻多少页。
+ * 弱网下页大小会一路缩到 1 条，上限按实体数折算，否则上万个实体的大库永远拉不完；
+ * 真正的死循环（游标不前进）由各分页循环直接识别。
+ */
+export function syncSnapshotMaxPages(pageSize: number): number {
+  return Math.max(10_000, Math.ceil(500_000 / Math.max(1, Math.floor(pageSize))));
+}
+
 /** 单次 Push 的 mutation 上限，防止超大请求打爆服务端事务。 */
 export const SYNC_PUSH_MAX_MUTATIONS = 200;
 /** 单次 Push 的请求体软字节上限（至少发送 1 条），避免批量长文撞弱网超时或反代 413。 */

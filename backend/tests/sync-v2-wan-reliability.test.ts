@@ -299,7 +299,7 @@ test("SyncRemoteClient 保留安全底层网络错误码（如 ECONNRESET），�
 
   const makeClient = (err: unknown) => new SyncRemoteClient(
     { serverUrl: "http://100.111.97.52:34597", token: "secret-token" },
-    { fetchImpl: async () => { throw err; } },
+    { fetchImpl: async () => { throw err; }, snapshotRetryDelaysMs: [0, 0] },
   );
 
   const resetErr = Object.assign(new TypeError("fetch failed"), {
@@ -343,6 +343,7 @@ test("Snapshot 连续网络断流时客户端可逐次缩页到 limit=1 并最�
   const seenLimits: number[] = [];
   let acked = false;
   const client = new SyncRemoteClient({ serverUrl: "http://shrink-nas.test", token: "fixture" }, {
+    snapshotRetryDelaysMs: [0, 0],
     fetchImpl: async (url) => {
       if (url.includes("/scopes")) {
         return new Response(JSON.stringify({

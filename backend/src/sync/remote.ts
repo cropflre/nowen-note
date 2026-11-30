@@ -150,6 +150,14 @@ export type FetchLike = (
 const DEFAULT_TIMEOUT_MS = 30_000;
 const HEAVY_REQUEST_TIMEOUT_MS = 60_000;
 const SAFE_NETWORK_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,48}$/;
+/**
+ * 快照单页断流后原样重拉的等待间隔。
+ * 全量快照要一页接一页拉完，大库跨外网时只要中途断一页就得从头再来；
+ * 连接被重置、复用了已失效的长连接这类断流，换个连接重拉同一页通常马上就好。
+ */
+const DEFAULT_SNAPSHOT_RETRY_DELAYS_MS: readonly number[] = [300, 1_500];
+/** 超时说明这一页对当前链路太重，原样重拉只会再等一轮，交给引擎缩页；引擎停止则不再重拉。 */
+const NON_RETRYABLE_SNAPSHOT_REASONS = new Set(["ENGINE_STOPPED", "REQUEST_TIMEOUT", "HTTP_408_TIMEOUT"]);
 
 /** 仅提取标准系统/undici 错误码（如 ECONNRESET / UND_ERR_SOCKET），绝不把 URL、主机名或原文写入诊断。 */
 function classifyNetworkErrorReason(error: unknown): string {
@@ -177,6 +185,7 @@ export class SyncRemoteClient {
   private readonly hasCustomTimeout: boolean;
   private readonly getToken?: () => string;
   private readonly refreshToken?: () => Promise<string | null>;
+  private readonly snapshotRetryDelaysMs: readonly number[];
   private abortSignal: AbortSignal | null = null;
 
   constructor(
@@ -186,6 +195,7 @@ export class SyncRemoteClient {
       timeoutMs?: number;
       getToken?: () => string;
       refreshToken?: () => Promise<string | null>;
+      snapshotRetryDelaysMs?: readonly number[];
     } = {},
   ) {
     this.fetchImpl = options.fetchImpl
@@ -194,6 +204,7 @@ export class SyncRemoteClient {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.getToken = options.getToken;
     this.refreshToken = options.refreshToken;
+    this.snapshotRetryDelaysMs = options.snapshotRetryDelaysMs ?? DEFAULT_SNAPSHOT_RETRY_DELAYS_MS;
   }
 
   /** 绑定引擎生命周期取消信号，停机/重登时立即中止在途 HTTP 请求，避免新旧实例竞态。 */
@@ -362,7 +373,7 @@ export class SyncRemoteClient {
       });
   }
 
-  snapshot<T extends SyncNegotiatedEntityType = SyncEntityType>(
+  async snapshot<T extends SyncNegotiatedEntityType = SyncEntityType>(
     cursor: string | null,
     snapshotSequence: number,
     limit?: number,
@@ -374,15 +385,34 @@ export class SyncRemoteClient {
       snapshotSequence: snapshotSequence > 0 ? snapshotSequence : undefined,
       limit,
     }, subscription);
-    return this.request<RemoteSnapshotPage<T>>(SYNC_V2_ROUTES.snapshot, {
-      method: "GET",
-      query,
-      timeoutMs: HEAVY_REQUEST_TIMEOUT_MS,
-    })
-      .then((response) => {
-        assertSupportedItems(response.items, "snapshot", subscription);
-        return response;
-      });
+    let dropped: SyncError | null = null;
+    for (let attempt = 0; ; attempt += 1) {
+      let response: RemoteSnapshotPage<T>;
+      try {
+        response = await this.request<RemoteSnapshotPage<T>>(SYNC_V2_ROUTES.snapshot, {
+          method: "GET",
+          query,
+          timeoutMs: HEAVY_REQUEST_TIMEOUT_MS,
+        });
+      } catch (error) {
+        // 旧版服务端发出这一页时已把绑定会话推进到下一页，会拒绝重拉：
+        // 仍按断流处理（下一轮从第一页重来），不能让调用方误判成"服务端不支持该协议"。
+        if (dropped && error instanceof SyncError && error.code === "INVALID_PAYLOAD"
+          && error.diagnostic?.reason === "HTTP_400") {
+          throw dropped;
+        }
+        const retryable = error instanceof SyncError && error.code === "NETWORK_UNAVAILABLE"
+          && !NON_RETRYABLE_SNAPSHOT_REASONS.has(error.diagnostic?.reason ?? "");
+        if (!retryable || attempt >= this.snapshotRetryDelaysMs.length || this.abortSignal?.aborted) {
+          throw error;
+        }
+        dropped ??= error;
+        await new Promise<void>((resolve) => setTimeout(resolve, this.snapshotRetryDelaysMs[attempt]));
+        continue;
+      }
+      assertSupportedItems(response.items, "snapshot", subscription);
+      return response;
+    }
   }
 
   push(
