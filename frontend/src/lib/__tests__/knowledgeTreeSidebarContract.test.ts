@@ -98,7 +98,9 @@ describe("knowledge tree sidebar contract", () => {
     expect(panel).toContain('title={t("auditI18n.newRootFolder")}');
     expect(panel).toContain('aria-label={t("auditI18n.moreTreeActions")}');
     expect(zhAudit).toMatchObject({ newRootFolder: "新建根文件夹", moreTreeActions: "更多目录操作" });
-    expect(rail).toContain("{renderItem(ALL_NOTES_ITEM)}");
+    // 9618598c9 起全部笔记和其它侧栏入口一样按用户顺序渲染：无条件登记，再统一交给 renderItem。
+    expect(rail).toMatch(/^\s*configurableItemById\.set\("all", ALL_NOTES_ITEM\);$/m);
+    expect(rail).toContain("return item ? renderItem(item) : null;");
   });
 
   it("applies an unmistakably compact mobile density with a safe fallback", () => {
