@@ -1,4 +1,10 @@
 import { api, getBaseUrl, getCurrentWorkspace } from "./api";
+import {
+  discardStagedNowenPackage,
+  forgetStagedNowenPackage,
+  runStagedNowenPackageJob,
+  stageNowenPackage,
+} from "./nowenPackageUpload";
 import { announceRoundTripImportCompleted } from "./roundTripImportBatches";
 import { requestRoundTripPermissionReview } from "./roundTripPermissionReview";
 
@@ -140,6 +146,15 @@ export interface RoundTripImportReviewRequest {
   loadPreview?: (strategy: RoundTripImportStrategy) => Promise<RoundTripPackagePreview>;
 }
 
+export interface RoundTripPackageProgress {
+  phase: "uploading" | "parsing" | "attachments" | "importing" | "finalizing";
+  percent: number;
+  loadedBytes?: number;
+  totalBytes?: number;
+  current?: number;
+  total?: number;
+}
+
 export interface SubmitRoundTripPackageOptions {
   dryRun: boolean;
   strategy: RoundTripImportStrategy;
@@ -147,6 +162,7 @@ export interface SubmitRoundTripPackageOptions {
   targetNotebookId?: string;
   applyPermissions?: boolean;
   permissionMappings?: Record<string, string>;
+  onProgress?: (progress: RoundTripPackageProgress) => void;
 }
 
 interface RememberedImportDecision {
@@ -183,25 +199,78 @@ function announceBatch(payload: RoundTripPackagePreview): void {
   if (batchId) announceRoundTripImportCompleted(batchId);
 }
 
+function packageFailure(payload: (RoundTripPackagePreview & { error?: string }) | null | undefined, status?: number): Error {
+  const details = Array.isArray(payload?.errors) && payload.errors.length
+    ? payload.errors.join("；")
+    : payload?.error;
+  return new Error(details || (status ? `HTTP ${status}` : "导入失败"));
+}
+
 export async function submitRoundTripPackage(
   file: File,
   options: SubmitRoundTripPackageOptions,
 ): Promise<RoundTripPackagePreview> {
-  const params = new URLSearchParams();
-  if (options.workspaceId && options.workspaceId !== "personal") {
-    params.set("workspaceId", options.workspaceId);
+  const workspaceId = options.workspaceId && options.workspaceId !== "personal" ? options.workspaceId : undefined;
+  const importMode = options.strategy === "sync"
+    ? "sync"
+    : options.strategy === "merge"
+      ? "merge"
+      : options.targetNotebookId
+        ? "into-target"
+        : "new-root";
+
+  // 先分片暂存（同一个文件只传一次），预演、切换策略与正式导入都读这份暂存；旧服务端返回 null，走下面的整包上传。
+  let uploadedNow = false;
+  const uploadId = await stageNowenPackage(file, {
+    workspaceId,
+    onProgress: (loadedBytes, totalBytes) => {
+      uploadedNow = true;
+      options.onProgress?.({
+        phase: "uploading",
+        percent: Math.round(2 + (loadedBytes / totalBytes) * 68),
+        loadedBytes,
+        totalBytes,
+      });
+    },
+  });
+  if (uploadId) {
+    let payload: RoundTripPackagePreview & { error?: string };
+    try {
+      payload = await runStagedNowenPackageJob(uploadId, {
+        dryRun: options.dryRun,
+        importMode,
+        targetNotebookId: options.targetNotebookId,
+        workspaceId,
+        applyPermissions: !options.dryRun && Boolean(options.applyPermissions),
+        permissionMappings: !options.dryRun && options.applyPermissions ? options.permissionMappings || {} : {},
+      }, {
+        onProgress: (job) => {
+          const base = uploadedNow ? 70 : 5;
+          options.onProgress?.({
+            phase: job.phase,
+            percent: Math.round(base + ((100 - base) * Math.max(0, Math.min(100, job.percent))) / 100),
+            current: job.current,
+            total: job.total,
+          });
+        },
+      });
+      if (!payload || payload.success === false) throw packageFailure(payload);
+    } catch (error) {
+      // 正式导入失败后要重新选择文件，这份暂存用不上了；预演失败交给调用方决定是否保留。
+      if (!options.dryRun) discardStagedNowenPackage(file);
+      throw error;
+    }
+    if (!options.dryRun) {
+      forgetStagedNowenPackage(file);
+      announceBatch(payload);
+    }
+    return payload;
   }
+
+  const params = new URLSearchParams();
+  if (workspaceId) params.set("workspaceId", workspaceId);
   if (options.targetNotebookId) params.set("targetNotebookId", options.targetNotebookId);
-  params.set(
-    "importMode",
-    options.strategy === "sync"
-      ? "sync"
-      : options.strategy === "merge"
-        ? "merge"
-        : options.targetNotebookId
-          ? "into-target"
-          : "new-root",
-  );
+  params.set("importMode", importMode);
   if (options.dryRun) params.set("dryRun", "1");
 
   const form = new FormData();
@@ -218,12 +287,7 @@ export async function submitRoundTripPackage(
     body: form,
   });
   const payload = await response.json().catch(() => ({})) as RoundTripPackagePreview & { error?: string };
-  if (!response.ok || payload?.success === false) {
-    const details = Array.isArray(payload?.errors) && payload.errors.length
-      ? payload.errors.join("；")
-      : payload?.error;
-    throw new Error(details || `HTTP ${response.status}`);
-  }
+  if (!response.ok || payload?.success === false) throw packageFailure(payload, response.status);
   if (!options.dryRun) announceBatch(payload);
   return payload;
 }
@@ -306,13 +370,20 @@ export function installRoundTripImportReviewBridge(): void {
 
   const nativeImport = api.importNowenPackage.bind(api);
 
-  api.dryRunNowenPackage = (async (file: File) => {
+  api.dryRunNowenPackage = (async (file: File, opts?: { onProgress?: (progress: RoundTripPackageProgress) => void }) => {
     const workspaceId = currentWorkspaceId();
-    const preview = await submitRoundTripPackage(file, {
-      dryRun: true,
-      strategy: "copy",
-      workspaceId,
-    });
+    let preview: RoundTripPackagePreview;
+    try {
+      preview = await submitRoundTripPackage(file, {
+        dryRun: true,
+        strategy: "copy",
+        workspaceId,
+        onProgress: opts?.onProgress,
+      });
+    } catch (error) {
+      discardStagedNowenPackage(file);
+      throw error;
+    }
     if (!preview?.success) return preview;
     const decision = await requestRoundTripImportReview(preview, {
       fileName: file.name,
@@ -335,6 +406,7 @@ export function installRoundTripImportReviewBridge(): void {
       });
     } else {
       selectedDecisionByFile.delete(file);
+      discardStagedNowenPackage(file);
     }
     armLegacyConfirmResult(decision.accepted);
     return preview;
@@ -355,6 +427,7 @@ export function installRoundTripImportReviewBridge(): void {
       targetNotebookId: opts?.targetNotebookId,
       applyPermissions: remembered.applyPermissions,
       permissionMappings: remembered.permissionMappings,
+      onProgress: opts?.onProgress,
     });
   }) as typeof api.importNowenPackage;
 }

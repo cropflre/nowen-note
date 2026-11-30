@@ -52,6 +52,8 @@ export function startNowenPackageImportJob(
   zipBuffer: Buffer,
   params: Omit<ImportParams, "onProgress">,
   onComplete?: (result: any) => void,
+  /** 任务结束（成功、失败或抛错）后调用；抛错时 result 为 null。 */
+  onSettled?: (result: any | null) => void,
 ): NowenPackageImportJobView {
   pruneExpiredJobs();
   const jobId = crypto.randomUUID();
@@ -79,8 +81,10 @@ export function startNowenPackageImportJob(
   };
 
   setImmediate(() => {
+    let settledResult: any | null = null;
     void importNowenPackage(zipBuffer, { ...params, onProgress })
       .then((result) => {
+        settledResult = result;
         const currentJob = jobs.get(jobId);
         if (!currentJob) return;
         currentJob.result = result;
@@ -100,7 +104,8 @@ export function startNowenPackageImportJob(
         currentJob.phase = "error";
         currentJob.error = err?.message || "Import failed";
         currentJob.updatedAt = Date.now();
-      });
+      })
+      .finally(() => onSettled?.(settledResult));
   });
 
   return toView(job);
