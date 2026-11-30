@@ -1,26 +1,27 @@
 <div align="center">
   <img src="./docs/assets/nowen-note-icon.png" alt="Nowen Note" width="104" />
   <h1>Nowen Note</h1>
-  <p><strong>An open-source, self-hosted knowledge base, collaborative note app, and task management platform</strong></p>
+  <p><strong>Self-hosted, offline-first all-in-one personal &amp; team workspace</strong></p>
   <p>
-    Unified knowledge tree · Rich text / Markdown editors · AI knowledge Q&A · Real-time collaboration · Tasks and mind maps · Cross-platform clients
+    <strong>Dual-Mode Editing · Native Office (Word / Excel / PPT) · Finance &amp; Asset Tracking · All-Document AI Copilot · Tasks &amp; Journals</strong><br />
+    Run on your own Docker or NAS — replace half a dozen paid apps while keeping 100% ownership of your data
   </p>
   <p>
     <a href="./README.md">简体中文</a> ·
     <a href="https://nowen.cn/">Official Website</a> ·
-    <a href="https://nowen.cn/#/note/download">Download Center</a> ·
-    <a href="https://nowen.cn/#/note/tutorials">Help Center</a> ·
     <a href="http://note.nowen.cn/">Live Demo</a> ·
+    <a href="https://nowen.cn/#/note/download">Download Center</a> ·
     <a href="https://github.com/cropflre/nowen-note/releases/latest">Downloads</a> ·
     <a href="./docs/tutorials/README.md">Tutorials</a> ·
-    <a href="./docs/tutorials/mcp.en.md">MCP Installation</a> ·
-    <a href="./.agents/skills/nowen-note-development/SKILL.md">AI Development Skill</a> ·
+    <a href="./docs/tutorials/mcp.en.md">MCP Setup</a> ·
+    <a href="./.agents/skills/">AI Skills</a> ·
     <a href="./CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
 <div align="center">
 
+[![GitHub Stars](https://img.shields.io/github/stars/cropflre/nowen-note?style=flat&logo=github)](https://github.com/cropflre/nowen-note/stargazers)
 [![GitHub Release](https://img.shields.io/github/v/release/cropflre/nowen-note?display_name=tag&sort=semver)](https://github.com/cropflre/nowen-note/releases/latest)
 [![Docker Pulls](https://img.shields.io/docker/pulls/cropflre/nowen-note?logo=docker&logoColor=white)](https://hub.docker.com/r/cropflre/nowen-note)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
@@ -29,104 +30,56 @@
 
 </div>
 
-> Nowen Note is more than an editor. It is designed as user-controlled knowledge infrastructure that can run long-term on a NAS or server and remain accessible from the web, desktop, and mobile clients.
+> **In short**: Nowen Note (v1.6.3) is far more than a note editor — it is a user-owned workspace combining **Rich Text, Markdown, Word / Excel / PPT, and Mind Maps** in one tree, with a built-in **Finance & Physical Asset Center**, an **all-document AI Writing Copilot**, **privacy-aware RAG**, and an **MCP Server**. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, and work offline across Web, Desktop (Windows / macOS / Linux), Android, and HarmonyOS.
 
-> **Remote NAS connection and sign-in:** Nowen Note supports deployment on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**. After deployment, connect and sign in from the web, desktop, or Android client using a LAN IP address, an IPv6 address, or a public domain secured with HTTPS.
+<p align="center">
+  <img src="./docs/screenshots/v1.6.3/01-桌面端/00-笔记编辑.png" alt="Nowen Note desktop editor and knowledge tree" width="92%" />
+</p>
 
-## v1.6.2 highlights · 2026-11-26
+<div align="center">
+  <p>
+    <strong>Try in 30 seconds</strong>: Open the <a href="http://note.nowen.cn/">Live Demo</a> (<code>demo</code> / <code>demo123456</code>) or run <code>git clone https://github.com/cropflre/nowen-note.git &amp;&amp; cd nowen-note &amp;&amp; docker compose up -d</code>
+  </p>
+</div>
 
-- **Word, PowerPoint, and Excel.** Import and export DOCX, PPTX, and XLSX, or drop Office files directly into the notebook tree. Turn a Markdown outline into slides and share Excel workbooks in read-only mode. Workbooks support Sync V2.
-- **Desktop sync, backups, and imports.** NAS sync handles unreliable connections and session renewal better. This release fixes repeated attachment sync, backup restoration errors, and Obsidian imports with relative attachment paths. Desktop users can import local folders directly.
-- **Files and image hosting.** Select across pages to move, tag, or trash files in bulk. Emptying the file trash protects files that are still referenced.
-- **Team workspaces and time zones.** Team workspaces add member invitations, group permissions, mentions, and task assignees. Follow the system time zone or sync your chosen time zone with your account.
-
-[v1.6.2 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.2) · [Official download center](https://nowen.cn/#/note/download) · [Gitee release and download links](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.2)
-
-The release page includes Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB files, the universal fnOS FPK, UGREEN UPKs for both architectures, and browser clipper ZIPs. Docker images support AMD64 and ARM64. [Docker Hub v1.6.2](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.2)
-
-> [!IMPORTANT]
-> Back up the database, attachments, and deployment configuration before upgrading, and verify that you can restore them. **Rolling back the application or Docker image does not roll back persistent data.** GitHub's macOS packages lack Apple Developer ID signing and notarization. Direct Windows EXE downloads are unsigned.
-
-## Recent releases
-
-- **v1.6.1** (2026-11-23) introduced in-app hot updates for Windows, macOS, Linux, and Android and improved editing, sharing, and sign-in. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.1)
-- **v1.6.0** (2026-11-21) updated the extension center and settings, improved note imports, AI chat archiving, and Moment attachments, and expanded MCP team-space authorization and personal task operations. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.0)
-- **v1.5.5** (2026-11-09) improved two-way sync across web, desktop, and Android, knowledge-tree conflict recovery, and desktop startup. [Release notes](./docs/releases/v1.5.5.md)
-- **v1.5.4** (2026-11-02) introduced reviewable AI edits and Markdown chapter folding and improved attachment recovery and offline use on desktop. [Release notes](./docs/releases/v1.5.4.md)
-- **v1.5.3** (2026-10-23) improved editing, image handling, encryption controls, calendars and reminders, and cross-platform stability. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.5.3)
-
-## Connect AI clients to Nowen Note
-
-The Nowen Note MCP Server connects to Claude Code, Cursor, VS Code, and other compatible clients. It exposes notes, scoped knowledge-tree resources, personal tasks/projects, personal file management, and personal automations **within Personal API Token permissions**. A token can access selected team notebooks within the member’s current team role and folder permissions. Sensitive mutations require explicit authorization, preview/confirmation, and concurrency revision checks; dangerous capabilities are disabled by default.
-
-- [MCP Server installation and team-space authorization](https://github.com/cropflre/nowen-note/blob/v1.6.0/docs/tutorials/mcp.en.md)
-- [中文安装教程](https://github.com/cropflre/nowen-note/blob/v1.6.0/docs/tutorials/mcp.md)
-- [Standalone nowen-mcp package README](./packages/nowen-mcp/README.md)
-
-The supported source-build launcher uses Node.js 24.22.1+ (24.x LTS) and `packages/nowen-mcp/bin/nowen-mcp.mjs`. Do not point clients directly to the internal `dist/scoped-entry.js`. The normal transport is stdio; v1.5.2 also introduces **explicitly enabled, authenticated, loopback-only Streamable HTTP**. Create a separate least-privilege token for each client; never embed administrator passwords in MCP configurations.
+---
 
 ## Why Nowen Note
 
-| | |
+| The friction | How Nowen Note (v1.6.3) solves it |
 | --- | --- |
-| **You own the data** | Self-host with Docker or deploy on NAS platforms such as UGREEN UGOS and Feiniu fnOS. Databases, attachments, and backups stay under your control. Attachments can use S3, Cloudflare R2, or MinIO, while backups can be sent through email or WebDAV. |
-| **One tree for every document** | Mix folders, rich-text notes, and Markdown notes in one hierarchy. Create documents at the root, drag and sort nodes, import files, expand or collapse the tree, inherit permissions, protect folders with passwords, and publish shared content. |
-| **Switch editing formats per note** | Convert notes between rich text and Markdown while preserving major structure, code blocks, and links. Use either format for quick notes, technical documentation, or long-form writing. |
-| **Built for individuals and teams** | Tags, tasks, AI, workspaces, notebook permissions, real-time collaboration, public sharing, and guest comments live in one system. |
-
-## Core capabilities
-
-| Module | Current capabilities |
-| --- | --- |
-| **Unified knowledge tree** | Mixed folders, rich-text notes, and Markdown notes; root-level documents, unlimited nesting, drag sorting, drag-to-change hierarchy, a unified create menu, expand/collapse all, Markdown drag-and-drop or file import, filtering, search, note counts, trash, shared tree views, and three-column browsing with child-folder scope. |
-| **Folder security and access control** | Folder passwords, short-lived unlock tokens, directory ACLs, Restricted mode, explicit allow/deny rules, inherited policy evaluation, and protected import/export flows. |
-| **Rich text and Markdown** | Tiptap 3, CodeMirror 6, per-note rich-text/Markdown conversion, plain-text notes, live and split preview, outlines, formatting tools, tables, code blocks, KaTeX, Mermaid, footnotes, Callouts, media embeds, Chinese typography, reading-position restoration, comments, and version history. |
-| **Long documents and editor stability** | Complexity detection, Worker analysis, viewport rendering, windowed editing, incremental saves, large-document safe modes, outline navigation, and recovery logic for hidden Markdown markers and cursor state. |
-| **Performance and delivery** | Lazy-loaded workspace, editor, task, journal, file, AI, and sharing surfaces; cache validators, Gzip/Brotli precompression, and bundle-budget checks reduce startup and repeated transfer cost. |
-| **Image editing** | Crop images and add text, freehand drawing, arrows, shapes, and mosaic effects. Existing remote images can be migrated into local attachments or object storage. |
-| **Knowledge organization and search** | Colored tags, favorites, pinning, full-text search, current-directory note search, improved in-document find and replace, backlinks, block references, reverse links, and a knowledge graph. Permission-aware search hides restricted resources before result limits are applied. |
-| **AI** | OpenAI-compatible APIs, Qwen, Gemini, DeepSeek, Doubao, and Ollama. Features include continuation, rewriting, translation, title and tag generation, summaries, embeddings, and RAG knowledge Q&A. It also supports task progress queries and confirmed creation/completion of personal tasks. |
-| **Tasks and visualization** | Hierarchical tasks, lists, Kanban, calendar, Gantt/timeline, dependencies, recurrence, reminders, templates, My Day, Inbox, offline tasks/habits, Android reminders, and mind maps. v1.5.2 adds confirmed AI task generation, daily completion summaries, task-tree archiving, task details saved as a separate note, Excel/Markdown exports, plus due-date sorting and webhook digests. |
-| **Collaboration, permissions, and sharing** | Yjs + WebSocket collaboration, workspaces and roles, directory ACLs, Restricted access, explicit allow/deny policies, ownership transfer, centralized share management, passwords and expiration, guest comments, public knowledge spaces, and rich-text/Markdown inline comments. |
-| **Sync and edit protection** | Incremental sync, per-note server acknowledgements, persistence receipts, draft recovery, serial saves, revision checks, and offline workspace support. Personal folder-structure sync and recoverable trash flows improve consistency, while invalid cached attachment blobs are quarantined and repaired. |
-| **Import, export, and migration** | Import Markdown, Word/DOCX, web URLs, WeChat articles, SingleFile HTML, SiYuan ZIP archives, Obsidian, Logseq, Xiaomi Notes, and other supported sources. Export Markdown, PDF, Word, images, or full ZIP packages with permission mapping, conflict preview, reports, controlled rollback, image access preparation, and footnote handling. Team single-note ZIP export resolves the note's real workspace scope. |
-| **Daily records** | Moments, calendar, and journals in one place, with short posts, moods, photos, videos, and file attachments in Moments. |
-| **Attachments and storage** | Explorer-style file-center navigation, masonry view, folders, tags, smart folders, upload progress, scoped moves/renames, recoverable trash, personal attachment-folder synchronization, inserting existing files, and progress-tracked external-image migration. [AI-assisted organization and semantic search](./docs/user/file-ai-organization.md) use file metadata, preview-confirmation and access checks rather than file bytes, with platform limitations. Storage backends include local disk, S3, R2, and MinIO. See [organization](./docs/user/file-asset-organization.md), [recycle bin](./docs/user/file-recycle-bin.md), and [folder sync](./docs/user/file-folder-sync.md). |
-| **Accounts and security** | Multiple-account history, remembered accounts, auto-login, remote server connections, session validation and revocation, 2FA, scoped Personal API Tokens, audit logs, protected attachment access, and concealment of restricted-resource existence. |
-| **Backups, automation, and developer APIs** | Full and scheduled local backups, ZIP verification, email and encrypted WebDAV backups, managed Docker update checks, webhooks, signed/scoped plugins, OpenAPI, TypeScript SDK, CLI, and browser clipper. The [MCP Server](./docs/tutorials/mcp.en.md) supports permission-scoped notes, knowledge-tree, personal task/project and file tools plus opt-in local HTTP transport; sensitive changes require explicit preview-confirm flows. |
-| **Cross-platform access** | Web, Electron for Windows/macOS/Linux, Android, iOS project, HarmonyOS project, and Docker/NAS deployment. UGREEN UGOS and Feiniu fnOS are supported, and clients can connect through IPv4, IPv6, or a domain name. Android includes in-app gesture image preview and native task notifications. |
-
-## Earlier releases
-
-See the [v1.5.1 release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.5.1) for task reminders, AI actions, Android sync, and encrypted-note safeguards, or the [full changelog](./CHANGELOG.md) for historical updates.
+| **Markdown, Rich Text & Office docs split across 4–5 apps** | **One tree + dual editors + native Office**: Switch freely between Tiptap 3 Rich Text (with 3-tier virtualized long-doc editing) and CodeMirror 6 Markdown, and manage **Word (DOCX), Excel (XLSX), PowerPoint (PPTX), TXT, and Mind Maps** directly in the same hierarchy — including one-click Markdown-to-PPT generation. |
+| **Expense trackers only show spending, never real asset value** | **Built-in Finance & Asset Center**: Track expenses, income, transfers, multi-account balances, budgets, and CSV exports alongside **My Assets (physical items)** — calculating holding days, depreciation, payback progress, and **daily cost**. Big purchases can auto-create items, and selling an item automatically logs resale income, with one-tap privacy masking. |
+| **AI chatbots feel bolted on and disconnected from your work** | **All-document AI Copilot + private RAG + MCP Server**: Context-aware AI writing across document types with reviewable edits, local-first RAG (Ollama compatible), AI chat archiving, and an **MCP Server extended to multi-doc types, Mind Maps, and Excel** for Claude Code / Cursor / VS Code. |
+| **Subscription fatigue, broken offline mode & rigid UI** | **100% self-hosted + offline-first + fluid frosted Bento UI**: Deploy on Docker, Feiniu fnOS, or UGREEN UGOS with reliable offline sync receipts; enjoy the refreshed Bento UI, **show/hide & drag-reorder all 15 sidebar modules** (synced per account), and switch to Mobile Lite Mode on phones. |
 
 ## Screenshots
 
-Captured from a real local Nowen Note instance (demo account, light theme, 2× scale).
+These screenshots were taken from the Nowen Note v1.6.3 branch. [Browse all 70 screenshots in English and Chinese](./docs/screenshots/v1.6.3/).
 
 ### Desktop
 
-| Workspace overview | Knowledge tree and documents |
+| Daily records | Finance and assets |
 | :---: | :---: |
-| ![Workspace overview](./docs/screenshots/desktop-overview.png) | ![Knowledge tree](./docs/screenshots/desktop-knowledge-tree.png) |
+| ![Daily records](./docs/screenshots/v1.6.3/01-桌面端/06-日记.png) | ![Finance and assets](./docs/screenshots/v1.6.3/01-桌面端/11-财务.png) |
 
-| Rich-text editor | Markdown split view |
+| Mind maps | AI knowledge Q&A |
 | :---: | :---: |
-| ![Rich-text editor](./docs/screenshots/desktop-editor.png) | ![Markdown split view](./docs/screenshots/desktop-markdown.png) |
-
-| AI writing assistant | Task center |
-| :---: | :---: |
-| ![AI writing assistant](./docs/screenshots/desktop-ai-writing.png) | ![Task center](./docs/screenshots/desktop-tasks.png) |
-
-![AI provider settings](./docs/screenshots/settings-ai.png)
+| ![Mind maps](./docs/screenshots/v1.6.3/01-桌面端/08-思维导图.png) | ![AI knowledge Q&A](./docs/screenshots/v1.6.3/01-桌面端/09-AI知识问答.png) |
 
 ### Mobile
 
-| Sidebar | Note list | Editor |
+| Note list | Reading view | Navigation drawer |
 | :---: | :---: | :---: |
-| ![Mobile sidebar](./docs/screenshots/mobile-sidebar.png) | ![Mobile note list](./docs/screenshots/mobile-list.png) | ![Mobile editor](./docs/screenshots/mobile-editor.png) |
+| ![Note list](./docs/screenshots/v1.6.3/02-移动端/00-笔记列表.png) | ![Reading view](./docs/screenshots/v1.6.3/02-移动端/00b-笔记阅读.png) | ![Navigation drawer](./docs/screenshots/v1.6.3/02-移动端/14-侧栏导航.png) |
 
-> Screenshots are generated by `node scripts/screenshots/capture-readme.mjs`, which seeds demo data when it connects to a local development instance.
+### Mobile Lite Mode
+
+The Lite Mode screenshots use the Chinese interface.
+
+| Note list | Reading view | Contents | More tools |
+| :---: | :---: | :---: | :---: |
+| ![Note list](./docs/screenshots/v1.6.3/05-移动端-精简模式/01-笔记列表.png) | ![Reading view](./docs/screenshots/v1.6.3/05-移动端-精简模式/02-笔记阅读.png) | ![Contents](./docs/screenshots/v1.6.3/05-移动端-精简模式/03-目录.png) | ![More tools](./docs/screenshots/v1.6.3/05-移动端-精简模式/04-更多.png) |
 
 ## Website and demo
 
@@ -135,8 +88,7 @@ Captured from a real local Nowen Note instance (demo account, light theme, 2× s
 - Multi-platform download center: <https://nowen.cn/#/note/download>
 - Documentation and help center: <https://nowen.cn/#/note/tutorials>
 - Demo: <http://note.nowen.cn/>
-- Username: `demo`
-- Password: `demo123456`
+- Username: `demo` / Password: `demo123456`
 
 > The demo is reset periodically. Do not store private or important data in it.
 
@@ -163,21 +115,6 @@ Password: admin123
 
 > Change the default password immediately. Public deployments should also use HTTPS, backups, a correct public origin, and restricted CORS settings.
 
-### HTTPS deployment (optional)
-
-Reuse an existing Nginx, Lucky, or NAS reverse proxy if available. For a new deployment, the companion Caddy template automatically obtains and renews certificates. It requires Docker Compose **2.24.4+**, a correctly resolved public domain, and reachable ports 80/443.
-
-Set `NOWEN_DOMAIN=note.example.com` in `.env`, then run:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.https.yml config --quiet
-docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
-```
-
-Open `https://note.example.com`. The template removes the application's host port 3001 mapping, sets the public share origin, and persists Caddy certificates. Keep specifying both files for subsequent management commands.
-
-For an existing instance, retain its Compose project name and data mounts, back up before switching, and reconnect clients using the domain once HTTPS is ready. See [HTTPS deployment and acceptance](./docs/https-deployment.md) for prerequisites, existing-proxy examples, and verification steps.
-
 ### UGREEN NAS / Feiniu NAS remote connection and sign-in
 
 Nowen Note can be deployed on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**. Use the corresponding `.upk` or `.fpk` package from Releases, or deploy with Docker Compose.
@@ -197,11 +134,26 @@ docker compose ps
 docker compose logs -f --tail=200 nowen-note
 ```
 
+### HTTPS deployment (optional)
+
+Reuse an existing Nginx, Lucky, or NAS reverse proxy if available. For a new deployment, the companion Caddy template automatically obtains and renews certificates. It requires Docker Compose **2.24.4+**, a correctly resolved public domain, and reachable ports 80/443.
+
+Set `NOWEN_DOMAIN=note.example.com` in `.env`, then run:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+```
+
+Open `https://note.example.com`. The template removes the application's host port 3001 mapping, sets the public share origin, and persists Caddy certificates. Keep specifying both files for subsequent management commands.
+
+For an existing instance, retain its Compose project name and data mounts, back up before switching, and reconnect clients using the domain once HTTPS is ready. See [HTTPS deployment and acceptance](./docs/https-deployment.md) for prerequisites, existing-proxy examples, and verification steps.
+
 ### Upgrade from an earlier release
 
 Create a full backup first and confirm that both the database and attachment directory are persisted.
 
-To pin the image to v1.6.2, set `NOWEN_IMAGE_TAG=v1.6.2` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
+To pin the image to v1.6.3, set `NOWEN_IMAGE_TAG=v1.6.3` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
 
 ```bash
 docker compose pull
@@ -218,7 +170,7 @@ Managed updates only support the official [`docker-compose.yml`](./docker-compos
 ```bash
 cp .env.example .env
 printf '\nNOWEN_UPDATER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-NOWEN_IMAGE_TAG=v1.6.2 docker compose --profile updater up -d
+NOWEN_IMAGE_TAG=v1.6.3 docker compose --profile updater up -d
 ```
 
 Administrators can then run preflight checks, create a full backup, update, verify health, and roll back the image from Settings → About → Version.
@@ -236,8 +188,64 @@ docker run -d \
   -p 3001:3001 \
   -e TZ=Asia/Shanghai \
   -v /opt/nowen-note/data:/app/data \
-  cropflre/nowen-note:v1.6.2
+  cropflre/nowen-note:v1.6.3
 ```
+
+## Core capabilities (v1.6.3)
+
+| Module | Current capabilities |
+| --- | --- |
+| **Unified knowledge tree & native Office** | Mix folders, Rich Text, Markdown, **Word (DOCX), Excel (XLSX / spreadsheets), PowerPoint (PPTX), TXT, and Mind Maps** in one unlimited hierarchy with root-level docs, drag-sorting, DOCX/PPTX/XLSX import & export, Markdown-to-PPT generation, and Excel Sync V2 + read-only sharing. |
+| **Dual-mode fast editing** | Tiptap 3 Rich Text & CodeMirror 6 Markdown with per-note conversion, **3-tier virtualized long-document rendering & single-section editing**, live/split preview, outlines, tables, code blocks, KaTeX, Mermaid, footnotes, Callouts, inline comments, image editing, reading-position restore, and version history. |
+| **Finance & Asset Center** | Fast ledger for expenses, income, transfers, and balance adjustments across multiple accounts with monthly budgets and CSV export; **My Assets** tracks purchase/extra cost, depreciation, holding days, payback progress, and daily cost, linking purchases to items and resale income back to accounts with one-tap privacy masking. |
+| **All-document AI & MCP ecosystem** | **Upgraded all-document AI Writing Copilot** (continue, polish, translate, summarize, reviewable diffs) supporting OpenAI-compatible APIs, Qwen, Gemini, DeepSeek, Doubao, and Ollama; local-first RAG Q&A, AI Quick Capture, AI conversation archive, and an **MCP Server covering multi-doc types, Mind Maps, Excel, tasks, files, and automations** (Claude Code / Cursor / VS Code). |
+| **Fluid Bento UI & customization** | Refreshed **frosted Bento UI** across light and dark themes; **all 15 sidebar entries support show/hide and drag-and-drop reordering** synced across devices; Standard / Three-Column / Focus desktop layouts plus one-tap Mobile Lite Mode. |
+| **Tasks & daily records** | Hierarchical tasks with List, Kanban, Calendar, Gantt/timeline, time blocks, dependencies, recurrence, reminders, templates, My Day, Inbox, habits, AI task generation, and Excel/Markdown exports; unified Daily Records for Moments, calendar, encrypted journals, and AI weekly/monthly digests. |
+| **Knowledge organization & search** | Colored tags, favorites, pinning, permission-aware full-text search, scoped directory search, in-document find & replace, bidirectional links, block references, backlinks, and knowledge graph. |
+| **Collaboration, permissions & sharing** | Yjs + WebSocket real-time collaboration, workspace invitations & user-group ACLs, @mentions, folder passwords, Restricted mode, share passwords/expiry, guest comments, and public knowledge spaces. |
+| **File center & object storage** | Explorer-style folders, masonry view, tags, smart folders, multi-select batch actions, recycle bin with reference protection, external image localization, and AI file organization; supports local disk plus S3, Cloudflare R2, and MinIO. |
+| **Offline-first sync & reliability** | Yjs persistence confirmation, per-note sync receipts, incremental desktop/mobile sync, draft recovery, corrupted attachment quarantine/repair, and account-synced timezone preferences. |
+| **Migration, backups & security** | Import from Markdown, Word, URLs, WeChat, SingleFile HTML, Notion, SiYuan, Obsidian, Logseq, and Xiaomi Notes; automated local backups, verified ZIP restore, email & encrypted WebDAV backups, device-aware 2FA, login history, and safe Docker online update/rollback. |
+| **Cross-platform & developer APIs** | Web, Electron (Windows / macOS / Linux), Android, iOS project, HarmonyOS project, Docker, UGREEN UGOS, and Feiniu fnOS with in-app hot updates; OpenAPI 3.0, TypeScript SDK, CLI, Webhooks, Extension Center, Personal App Studio, and browser clipper. |
+
+## Connect AI clients to Nowen Note (MCP Server)
+
+The Nowen Note MCP Server connects to Claude Code, Cursor, VS Code, and other compatible clients. It exposes notes, scoped knowledge-tree resources, personal tasks/projects, personal file management, and personal automations **within Personal API Token permissions**. A token can access selected team notebooks within the member’s current team role and folder permissions. Sensitive mutations require explicit authorization, preview/confirmation, and concurrency revision checks; dangerous capabilities are disabled by default.
+
+- [MCP Server installation and team-space authorization](./docs/tutorials/mcp.en.md)
+- [中文安装教程](./docs/tutorials/mcp.md)
+- [Standalone nowen-mcp package README](./packages/nowen-mcp/README.md)
+
+The supported source-build launcher uses Node.js 24.22.1+ (24.x LTS) and `packages/nowen-mcp/bin/nowen-mcp.mjs`. Do not point clients directly to the internal `dist/scoped-entry.js`. The normal transport is stdio; v1.5.2 also introduces **explicitly enabled, authenticated, loopback-only Streamable HTTP**. Create a separate least-privilege token for each client; never embed administrator passwords in MCP configurations.
+
+## Recent releases
+
+### v1.6.3 highlights
+
+- **Finance and assets.** Track income, expenses, transfers, account adjustments, budgets, and physical assets. Export transactions to CSV and track depreciation and daily ownership cost.
+- **Writing Copilot and MCP.** Copilot works across rich text, Markdown, Word, TXT, PowerPoint, Excel, and mind maps, with edit previews and undo. MCP adds mind-map and spreadsheet management.
+- **Long documents and navigation.** Browse very long rich-text notes with virtualized sections and edit individual chapters. The refreshed sidebar lets you show, hide, and reorder entries.
+- **Sync and data transfer.** Fix missed desktop-to-phone edits, disrupted remote snapshots, and stuck attachment downloads. Nowen package import and export show progress, and large imports can reuse one chunked upload for preview and import.
+- **Sign-in and save fixes.** Fix two-factor sign-in returning to the login screen on Android and HarmonyOS, and prevent edits from being saved into the wrong mind map.
+
+[v1.6.3 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.3) · [Official download center](https://nowen.cn/#/note/download) · [Gitee release and download links](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.3)
+
+The release page includes Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB files, the universal fnOS FPK, UGREEN UPKs for both architectures, and browser clipper ZIPs. Docker images support AMD64 and ARM64. [Docker Hub v1.6.3](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.3)
+
+> [!IMPORTANT]
+> Back up the database, attachments, and deployment configuration before upgrading, and verify that you can restore them. **Rolling back the application or Docker image does not roll back persistent data.** GitHub's macOS packages lack Apple Developer ID signing and notarization. Direct Windows EXE downloads are unsigned.
+
+### Earlier highlights
+
+- **v1.6.2** (2026-11-26) added Word, PowerPoint, and Excel editing and improved NAS sync, attachments, and team collaboration. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.2)
+
+- **v1.6.1** (2026-11-23) introduced in-app hot updates for Windows, macOS, Linux, and Android and improved editing, sharing, and sign-in. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.1)
+
+- **v1.6.0** (2026-11-21) updated the extension center and settings, improved note imports, AI chat archiving, and Moment attachments, and expanded MCP team-space authorization and personal task operations. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.0)
+- **v1.5.5** (2026-11-09) improved two-way sync across web, desktop, and Android, knowledge-tree conflict recovery, and desktop startup. [Release notes](./docs/releases/v1.5.5.md)
+- **v1.5.4** (2026-11-02) introduced reviewable AI edits and Markdown chapter folding and improved attachment recovery and offline use on desktop. [Release notes](./docs/releases/v1.5.4.md)
+- **v1.5.3** (2026-10-23) improved editing, image handling, encryption controls, calendars and reminders, and cross-platform stability. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.5.3)
+- Earlier: See the [v1.5.1 release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.5.1) for task reminders, AI actions, Android sync, and encrypted-note safeguards, or the [full changelog](./CHANGELOG.md) for historical updates.
 
 ## Data, backups, and configuration
 
@@ -378,16 +386,14 @@ nowen-note/
 
 ## AI Skills for users and contributors
 
-This repository provides two distinct [Agent Skills](./.agents/skills/). **A Skill is guidance for an AI assistant, not an authenticated connection to your server; it contains no private notes or API credentials.**
+This repository provides [Agent Skills](./.agents/skills/) for different uses. **A Skill is guidance for an AI assistant, not an authenticated connection to your server; it contains no private notes or API credentials.**
 
-- **[nowen-note-development](./.agents/skills/nowen-note-development/SKILL.md)**: for maintainers and coding agents working on the Nowen Note repository. Covers product decisions, the codebase map, Issue/PR triage, UX principles, sync/security/backups, testing and delivery criteria.
 - **[nowen-note](./.agents/skills/nowen-note/SKILL.md)**: for people who want AI to search, read, create and organize their own notes using authorized MCP tools or an already configured CLI.
 
 Matching copies are available under [`.claude/skills/`](./.claude/skills/) for clients that use that layout. Copy the relevant Skill to the directory supported by your AI client, or ask the agent to read the appropriate `SKILL.md`. **Automatic Skill discovery is client-dependent.**
 
 To **actually access a personal knowledge base**, follow the [MCP setup guide](./docs/tutorials/mcp.en.md) and grant a restricted Personal API Token. Installing a Skill alone does not grant access to your notes.
 
-Example prompt: "Read the nowen-note-development Skill first, inspect the code behind this Issue, implement the smallest safe fix, and report the tests you ran."
 
 ## Documentation
 
@@ -423,6 +429,7 @@ Example prompt: "Read the nowen-note-development Skill first, inspect the code b
 - **Third-party image hosting:** Upload integration is retired; only historical configuration cleanup and image migration remain.
 - **macOS:** Unsigned or unnotarized packages may require removing quarantine attributes; see the desktop tutorial.
 - **Mobile:** Android has the most complete maintenance coverage. iOS and HarmonyOS distribution, signing, and some native bridges remain platform-dependent.
+- **Releases:** Features and packages move quickly; refer to Releases, in-app version info, and [CHANGELOG.md](./CHANGELOG.md).
 
 ## Releases
 

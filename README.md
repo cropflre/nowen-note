@@ -1,26 +1,27 @@
 <div align="center">
   <img src="./docs/assets/nowen-note-icon.png" alt="Nowen Note" width="104" />
   <h1>Nowen Note（弄文笔记）</h1>
-  <p><strong>开源、自托管的知识库、每日记录与任务协作平台</strong></p>
+  <p><strong>开源、自托管、离线优先的全能个人与团队数字工作台</strong></p>
   <p>
-    统一知识树 · 富文本 / Markdown 双编辑器 · 离线工作区 · AI RAG 问答 · 每日记录 · 任务中心 · 多端协作
+    <strong>双引擎编辑 · 原生 Office（Word / Excel / PPT）· 记账与物品资产 · AI 全文档副驾 · 任务与每日记录</strong><br />
+    装进你自己的 Docker 或 NAS，告别五六个付费 App，数据 100% 归你掌控
   </p>
   <p>
     <a href="./README.en.md">English</a> ·
     <a href="https://nowen.cn/">官方网站</a> ·
-    <a href="https://nowen.cn/#/note/download">下载中心</a> ·
-    <a href="https://nowen.cn/#/note/tutorials">帮助中心</a> ·
     <a href="http://note.nowen.cn/">在线体验</a> ·
-    <a href="https://github.com/cropflre/nowen-note/releases/latest">下载客户端</a> ·
+    <a href="https://nowen.cn/#/note/download">下载中心</a> ·
+    <a href="https://github.com/cropflre/nowen-note/releases/latest">客户端 / NAS 包</a> ·
     <a href="./docs/tutorials/README.md">教程中心</a> ·
-    <a href="./docs/tutorials/mcp.md">MCP 安装</a> ·
-    <a href="./.agents/skills/nowen-note-development/SKILL.md">AI 开发 Skill</a> ·
+    <a href="./docs/tutorials/mcp.md">MCP 接入</a> ·
+    <a href="./.agents/skills/">AI Skills</a> ·
     <a href="./CHANGELOG.md">更新日志</a>
   </p>
 </div>
 
 <div align="center">
 
+[![GitHub Stars](https://img.shields.io/github/stars/cropflre/nowen-note?style=flat&logo=github)](https://github.com/cropflre/nowen-note/stargazers)
 [![GitHub Release](https://img.shields.io/github/v/release/cropflre/nowen-note?display_name=tag&sort=semver)](https://github.com/cropflre/nowen-note/releases/latest)
 [![Docker Pulls](https://img.shields.io/docker/pulls/cropflre/nowen-note?logo=docker&logoColor=white)](https://hub.docker.com/r/cropflre/nowen-note)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
@@ -29,112 +30,54 @@
 
 </div>
 
-> Nowen Note 不只是一个编辑器。它希望成为一套由你掌控数据、可长期运行在 NAS / 服务器上，并能通过 Web、桌面端和移动端随时访问的个人与团队知识基础设施。
+> **一句话定位**：Nowen Note（v1.6.3）不只是编辑器，而是一套**数据真正属于你**的全能工作台——一棵知识树装下 **富文本、Markdown、Word / Excel / PPT、思维导图**，内置 **财务记账与实物资产中心**、**全文档 AI 写作副驾**、**RAG 问答** 与 **MCP Server**，支持 Docker 与 **飞牛 NAS（fnOS）/ 绿联 NAS（UGOS / UGOS Pro）** 私有部署，Web、桌面端（Win / macOS / Linux）、Android 与鸿蒙离线可用。
 
-> **NAS 远程连接登录**：支持部署到 **绿联 NAS（UGOS / UGOS Pro）** 和 **飞牛 NAS（fnOS）**。部署完成后，可在 Web、桌面端或 Android 客户端中，通过局域网 IP、IPv6 地址或已配置 HTTPS 的公网域名远程连接并登录。
+<p align="center">
+  <img src="./docs/screenshots/v1.6.3/03-桌面端-中文/00-笔记编辑.png" alt="Nowen Note 桌面笔记编辑器与知识树" width="92%" />
+</p>
 
-## v1.6.2 更新亮点 · 2026-11-26
+<div align="center">
+  <p>
+    <strong>30 秒体验</strong>：访问 <a href="http://note.nowen.cn/">在线演示站</a>（账号 <code>demo</code> / 密码 <code>demo123456</code>）或执行 <code>git clone https://github.com/cropflre/nowen-note.git &amp;&amp; cd nowen-note &amp;&amp; docker compose up -d</code>
+  </p>
+</div>
 
-- **Word、PPT 和 Excel。** 支持 DOCX、PPTX、XLSX 导入导出，Office 文件可直接拖入目录树。PPT 支持从 Markdown 大纲生成幻灯片，Excel 工作簿支持 Sync V2 和只读分享。
-- **桌面同步、备份和导入。** 改善 NAS 弱网同步与自动续期，修复附件重复排队、备份恢复报错和 Obsidian 相对路径附件导入。桌面端支持直接导入本地文件夹。
-- **文件管理与图床。** 支持跨页多选、批量移动、打标签和移入回收站。清空文件回收站时保护仍被引用的文件。
-- **团队协作与应用时区。** 团队空间新增成员邀请、用户组授权、@提及和任务负责人。应用可跟随系统时区，也可将自定义时区随账号同步。
-
-[v1.6.2 发布说明与安装包](https://github.com/cropflre/nowen-note/releases/tag/v1.6.2) · [官网下载中心](https://nowen.cn/#/note/download) · [Gitee 发布页与下载链接](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.2)
-
-发布页提供 Windows 安装版和便携版、macOS Intel 和 Apple Silicon 安装包、Linux AppImage 与 DEB、Android APK 和 AAB、飞牛通用 FPK、绿联双架构 UPK 和剪藏扩展。Docker 镜像支持 AMD64 和 ARM64。[Docker Hub v1.6.2](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.2)
-
-> [!IMPORTANT]
-> 升级前备份数据库、附件和部署配置，并确认可以恢复。**回滚程序或 Docker 镜像不会回滚持久化数据库。** GitHub 发布的 macOS 安装包未做 Apple Developer ID 签名或公证，Windows 直接下载的 EXE 未签名。
-
-## 近期版本
-
-- **v1.6.1**（2026-11-23）为 Windows、macOS、Linux 和 Android 引入应用内热更新，改善编辑器、分享页和登录流程。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.6.1)
-- **v1.6.0**（2026-11-21）更新扩展中心和设置，改进笔记导入、AI 对话归档与说说附件，并扩展 MCP 团队空间授权和个人任务操作。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.6.0)
-- **v1.5.5**（2026-11-09）增强 Web、桌面和 Android 双向同步、知识树冲突处理和桌面启动恢复。[更新说明](./docs/releases/v1.5.5.md)
-- **v1.5.4**（2026-11-02）新增 AI 修改审核和 Markdown 章节折叠，增强附件恢复与桌面 NAS 离线体验。[更新说明](./docs/releases/v1.5.4.md)
-- **v1.5.3**（2026-10-23）改进笔记编辑、图片管理、加密操作、日历提醒和多平台稳定性。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.5.3)
+---
 
 ## 为什么选择 Nowen Note
 
-| | |
+| 你痛恨的现状 | Nowen Note（v1.6.3）的解法 |
 | --- | --- |
-| **数据真正属于你** | 支持 Docker / NAS 自托管，可部署到绿联 UGOS、飞牛 fnOS 等 NAS 平台；数据库、附件、索引和备份均由你管理，附件可接入 S3、Cloudflare R2 与 MinIO，备份可同步到邮件或 WebDAV。 |
-| **一棵树管理全部内容** | 文件夹、富文本和 Markdown 文档统一组织，根目录也能直接创建文档，支持拖拽、排序、导入、权限继承、密码保护和共享展示。 |
-| **在线与离线都能工作** | 可缓存完整工作区、正文和附件，断网继续阅读与编辑，联网后自动恢复增量同步。 |
-| **写作、知识与行动统一** | 笔记、每日记录、任务、AI、思维导图和协作权限在同一套产品中完成，无需在多套工具间反复切换。 |
+| **Markdown、富文本、Office 分散在四五个软件** | **一棵知识树 + 全能编辑器 + 原生 Office**：Tiptap 3 富文本与 CodeMirror 6 Markdown 自由互转（超长文三层虚拟分段秒开），**Word（DOCX）、Excel（XLSX）、PPT（PPTX）、TXT 与思维导图**直接拖入目录树在线编辑、导入导出与分享；PPT 还支持 Markdown 大纲一键生成。 |
+| **记账只看花了多少，算不清物品值不值** | **全新「财务与资产中心」**：现金流记账（收支 / 转账 / 多账户余额校准 / 月预算 / CSV 导出）+ **我的物品（实物资产追踪）**，自动算持有天数、折旧估值、回本进度与**日均使用成本**；大额支出可一键入库物品，闲置卖出自动记入回血收入，支持一键隐私脱敏。 |
+| **AI 助手只会聊天，无法真正融入写作与数据** | **全文档 AI 写作副驾 + 隐私 RAG + MCP Server**：AI 副驾覆盖全文档类型并支持修改审核；本地检索片段再提问（兼容 Ollama）；原生 MCP Server 现已扩展支持**多文档、思维导图与 Excel 增删改查**，直接连 Claude Code / Cursor / VS Code。 |
+| **云端订阅贵、断网不能写、界面千篇一律** | **100% 自托管 + 真·离线优先 + 灵动磨砂 Bento UI**：Docker / 飞牛 fnOS / 绿联 UGOS 一键部署，断网照常读写并带同步回执；v1.6.3 全站焕新灵动磨砂 Bento 风格，**全部 15 个侧边栏入口支持自由显隐与拖拽排序**，手机端支持「精简模式」一键切换。 |
 
-## 核心能力
+## 界面预览
 
-| 模块 | 当前能力 |
-| --- | --- |
-| **统一知识树** | 文件夹、富文本与 Markdown 文档混合组织；支持根目录文档、无限层级、拖拽排序与层级调整、统一创建菜单、全部展开 / 收起、筛选搜索、数量统计、回收站和共享目录；三栏布局可展示子文件夹与层级范围。 |
-| **富文本与 Markdown** | Tiptap 3、CodeMirror 6、富文本 / Markdown 双编辑器与格式互转、纯文本笔记、实时预览与分屏、大纲、表格、代码块、KaTeX、Mermaid、脚注、Callout、媒体嵌入、中文排版、阅读位置恢复、批注与版本历史。 |
-| **可靠保存与离线工作区** | Yjs 持久化确认、按笔记作用域的同步回执、未确认修改补传、IndexedDB 草稿恢复、富文本串行版本保存；支持个人空间、共享目录和离线工作区，包含个人目录结构同步、回收站恢复及误冲突防护；离线附件支持损坏 Blob 校验与恢复。 |
-| **性能与加载** | 工作区、编辑器、任务、日记、文件管理、AI 等功能按需加载；静态资源支持缓存验证、Gzip / Brotli 预压缩，减少首屏依赖和重复传输。 |
-| **知识组织与检索** | 彩色标签、收藏、置顶、全文搜索、当前目录笔记搜索、文内查找替换、双向链接、块引用、反向链接、知识图谱，以及“全部笔记”固定入口。 |
-| **AI 能力** | OpenAI 兼容接口、通义千问、Gemini、DeepSeek、豆包与 Ollama；支持续写、改写、翻译、标题与标签生成、总结、Embedding 索引和 RAG 知识问答，并支持查询今日任务、查看完成进度以及确认后创建或完成个人任务。 |
-| **每日记录** | 统一“瞬间 / 日历 / 日记”入口，支持短内容、心情、图片、视频、说说文件附件、AI 周报 / 月报、自然日期命令、日记实体归档、历史目录整理和工作区共享日记。 |
-| **任务与习惯** | 树形任务、列表、看板、日历、甘特图 / 时间轴、依赖、重复规则、提醒、模板、My Day、Inbox、离线任务 / 习惯和 Android 原生提醒；支持 AI 生成任务后确认创建、今日完成汇总、任务树归档、任务详情另存为笔记（保留原任务）、任务报表及子树导出 Excel / Markdown，并提供到期排序和 Webhook 早晚摘要。 |
-| **协作、权限与分享** | Yjs + WebSocket 实时协作、工作区角色、目录级 ACL、Restricted 受限模式、显式允许 / 拒绝规则、权限继承、所有权转移、分享密码与有效期、访客评论、公开知识空间，以及富文本 / Markdown 划词批注。 |
-| **导入、导出与迁移** | 支持 Markdown、Word / DOCX、网页 URL、微信公众号、SingleFile HTML、思源、Obsidian、Logseq、小米笔记等；支持选择导入为 Markdown 或富文本，并提供后台任务、进度、重试、远程图片本地化和 Markdown 图片 / 脚注导出；团队空间单篇 ZIP 会按笔记真实工作区执行权限校验。 |
-| **附件与存储** | 文件中心提供资源管理器式文件夹导航、瀑布流、标签、智能文件夹、批量上传进度、移动 / 重命名、文件回收站及恢复、个人附件目录同步和已有附件插入；支持远程图片安全转存与逐图进度。AI 文件整理采用元数据建议、人工确认和权限校验，语义检索基于文件名 / 标签 / 描述，不读取文件字节，且受 [平台与作用域限制](./docs/user/file-ai-organization.md)。附件可存储于本地磁盘、S3、R2、MinIO；参见[文件整理](./docs/user/file-asset-organization.md)、[回收站](./docs/user/file-recycle-bin.md)与[目录同步](./docs/user/file-folder-sync.md)。 |
-| **备份与恢复** | 本地自动备份、后台完整 ZIP 任务、流式归档与校验、浏览器原生下载、邮件备份、凭据加密的 WebDAV 远程备份、Docker 在线升级前备份与失败回滚检查。 |
-| **多端访问** | Web、Electron（Windows / macOS / Linux）、Android、iOS 工程、HarmonyOS 工程，以及 Docker / NAS 部署；支持绿联 UGOS、飞牛 fnOS，客户端可通过 IPv4、IPv6 或域名远程连接并登录 NAS 服务；Android 支持应用内图片手势预览。 |
-| **开放能力** | OpenAPI 3.0、TypeScript SDK、CLI、Webhook、插件系统、受限 Personal API Token、[MCP Server](./docs/tutorials/mcp.md) 和浏览器剪藏扩展；MCP 覆盖授权笔记 / 知识树（含选定的团队笔记本）、个人任务 / 项目、文件管理和个人自动化，敏感操作需要显式授权及预览确认；可选本机回环 HTTP 传输。 |
-
-## AI 问答与隐私
-
-Nowen Note 的知识库问答采用 RAG 检索增强方式，**不会在每次提问时把全部笔记内容都发送给大模型**。
-
-- **知识库模式**：先在本地索引中检索相关笔记和附件，再发送匹配到的片段。
-- **当前笔记模式**：只使用当前打开的笔记。
-- **选中文本模式**：只使用当前选择或粘贴的文本。
-- **本地模型**：使用 Ollama 等本地服务时，可让问答内容留在自己的设备或服务器中。
-
-使用在线 Embedding 或在线大模型时，建立索引或回答问题所需的相关文本会发送给你自行配置的服务商。身份证、密码、API Key、助记词等高度敏感信息仍不建议以明文保存。
-
-## 让 AI 客户端连接 Nowen Note
-
-Nowen Note 的 MCP Server 可连接 Claude Code、Cursor、VS Code 等客户端。在 **Personal API Token 授权范围**内使用笔记、知识树、个人任务 / 项目、文件管理及个人自动化能力；已授权的团队笔记本仍受团队角色与目录权限限制。部分写入工具要求先预览、明确确认，并通过并发版本校验。高风险功能默认不开放，不能绕过笔记本范围与用户权限。
-
-- [MCP Server 中文安装与团队空间授权教程](https://github.com/cropflre/nowen-note/blob/v1.6.0/docs/tutorials/mcp.md)
-- [MCP Server English guide](https://github.com/cropflre/nowen-note/blob/v1.6.0/docs/tutorials/mcp.en.md)
-- [nowen-mcp 包说明](./packages/nowen-mcp/README.md)
-
-目前可通过源码构建 `packages/nowen-mcp` 并使用 `bin/nowen-mcp.mjs` 作为客户端入口（Node.js 24.22.1+（24.x LTS））；`dist/scoped-entry.js` 仅供启动器内部加载。标准接入以 stdio 为主；v1.5.2 另提供**需要明确开启、仅限本机回环地址且要求认证**的 Streamable HTTP 接入。请为不同客户端创建独立、最小权限的 Token，勿在配置中写入管理员密码。
-
-## 更早版本
-
-v1.5.1 的任务提醒、AI 任务操作与 Android 同步修复见 [v1.5.1 发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.5.1)；历史内容见 [更新日志](./CHANGELOG.md)。
-
-## 截图
-
-以下截图取自在本地真实运行的 Nowen Note（演示账号，浅色主题，2× 分辨率）。
+以下是 Nowen Note v1.6.3 分支的界面实拍。[查看完整截图集（70 张，中英双版）](./docs/screenshots/v1.6.3/)
 
 ### 桌面端
 
-| 工作区总览 | 知识树与文档管理 |
+| 每日记录 | 财务与资产 |
 | :---: | :---: |
-| ![工作区总览](./docs/screenshots/desktop-overview.png) | ![知识树与文档管理](./docs/screenshots/desktop-knowledge-tree.png) |
+| ![每日记录](./docs/screenshots/v1.6.3/03-桌面端-中文/06-日记.png) | ![财务与资产](./docs/screenshots/v1.6.3/03-桌面端-中文/11-财务.png) |
 
-| 富文本编辑器 | Markdown 分屏预览 |
+| 思维导图 | AI 知识问答 |
 | :---: | :---: |
-| ![富文本编辑器](./docs/screenshots/desktop-editor.png) | ![Markdown 分屏预览](./docs/screenshots/desktop-markdown.png) |
-
-| AI 写作助手 | 任务中心 |
-| :---: | :---: |
-| ![AI 写作助手](./docs/screenshots/desktop-ai-writing.png) | ![任务中心](./docs/screenshots/desktop-tasks.png) |
-
-![AI 服务商配置](./docs/screenshots/settings-ai.png)
+| ![思维导图](./docs/screenshots/v1.6.3/03-桌面端-中文/08-思维导图.png) | ![AI 知识问答](./docs/screenshots/v1.6.3/03-桌面端-中文/09-AI知识问答.png) |
 
 ### 移动端
 
-| 侧边栏 | 笔记列表 | 编辑器 |
+| 笔记列表 | 笔记阅读 | 侧栏导航 |
 | :---: | :---: | :---: |
-| ![移动端侧边栏](./docs/screenshots/mobile-sidebar.png) | ![移动端笔记列表](./docs/screenshots/mobile-list.png) | ![移动端编辑器](./docs/screenshots/mobile-editor.png) |
+| ![笔记列表](./docs/screenshots/v1.6.3/04-移动端-中文/00-笔记列表.png) | ![笔记阅读](./docs/screenshots/v1.6.3/04-移动端-中文/00b-笔记阅读.png) | ![侧栏导航](./docs/screenshots/v1.6.3/04-移动端-中文/14-侧栏导航.png) |
 
-> 截图由 `node scripts/screenshots/capture-readme.mjs` 自动生成，连接本地开发环境时会自动准备演示数据。
+### 移动端精简模式
+
+| 笔记列表 | 笔记阅读 | 目录 | 更多功能 |
+| :---: | :---: | :---: | :---: |
+| ![笔记列表](./docs/screenshots/v1.6.3/05-移动端-精简模式/01-笔记列表.png) | ![笔记阅读](./docs/screenshots/v1.6.3/05-移动端-精简模式/02-笔记阅读.png) | ![目录](./docs/screenshots/v1.6.3/05-移动端-精简模式/03-目录.png) | ![更多功能](./docs/screenshots/v1.6.3/05-移动端-精简模式/04-更多.png) |
 
 ## 官网与在线体验
 
@@ -143,8 +86,7 @@ v1.5.1 的任务提醒、AI 任务操作与 Android 同步修复见 [v1.5.1 发�
 - 多平台下载中心：<https://nowen.cn/#/note/download>
 - 使用教程与帮助中心：<https://nowen.cn/#/note/tutorials>
 - 在线体验：<http://note.nowen.cn/>
-- 账号：`demo`
-- 密码：`demo123456`
+- 账号：`demo` / 密码：`demo123456`
 
 > 演示账号仅用于体验，数据可能被定期重置。请勿存放敏感或重要内容。
 
@@ -171,21 +113,6 @@ docker compose up -d
 
 > 首次登录后请立即修改默认密码。公网部署还应配置 HTTPS、备份、正确的公开访问地址，并按需收紧 CORS。
 
-### HTTPS 部署（可选）
-
-已有 Nginx、Lucky 或 NAS 反代的用户可继续复用现有入口。新部署可使用配套的 Caddy 模板自动申请和续期证书，需要 Docker Compose **2.24.4+**、正确解析的公网域名及可达的 80/443 端口。
-
-在 `.env` 中设置 `NOWEN_DOMAIN=note.example.com`，然后执行：
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.https.yml config --quiet
-docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
-```
-
-访问 `https://note.example.com`。此模板取消主应用的 3001 宿主机映射，自动设置公开分享地址，并持久化 Caddy 证书。后续管理命令也需同时指定这两个文件。
-
-已有实例请保持原 Compose 项目名和数据挂载，先备份再切换；HTTPS 就绪后，客户端改用域名地址。详见 [HTTPS 部署与验收](./docs/https-deployment.md)。
-
 ### 绿联 NAS / 飞牛 NAS 远程连接登录
 
 Nowen Note 支持部署在 **绿联 NAS（UGOS / UGOS Pro）** 与 **飞牛 NAS（fnOS）** 上。可使用 Releases 中对应的 `.upk` / `.fpk` 安装包，也可以直接通过 Docker Compose 部署。
@@ -205,11 +132,26 @@ docker compose ps
 docker compose logs -f --tail=200 nowen-note
 ```
 
+### HTTPS 部署（可选）
+
+已有 Nginx、Lucky 或 NAS 反代的用户可继续复用现有入口。新部署可使用配套的 Caddy 模板自动申请和续期证书，需要 Docker Compose **2.24.4+**、正确解析的公网域名及可达的 80/443 端口。
+
+在 `.env` 中设置 `NOWEN_DOMAIN=note.example.com`，然后执行：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+```
+
+访问 `https://note.example.com`。此模板取消主应用的 3001 宿主机映射，自动设置公开分享地址，并持久化 Caddy 证书。后续管理命令也需同时指定这两个文件。
+
+已有实例请保持原 Compose 项目名和数据挂载，先备份再切换；HTTPS 就绪后，客户端改用域名地址。详见 [HTTPS 部署与验收](./docs/https-deployment.md)。
+
 ### 从旧版本升级
 
 升级前先在管理后台创建完整备份，并确认数据库与附件目录已经持久化。
 
-如需固定到 v1.6.2，请在 Compose 的 `.env` 文件中设置 `NOWEN_IMAGE_TAG=v1.6.2`，再执行以下命令。镜像标签可在 [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags) 查看。
+如需固定到 v1.6.3，请在 Compose 的 `.env` 文件中设置 `NOWEN_IMAGE_TAG=v1.6.3`，再执行以下命令。镜像标签可在 [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags) 查看。
 
 ```bash
 docker compose pull
@@ -226,7 +168,7 @@ docker compose up -d
 ```bash
 cp .env.example .env
 printf '\nNOWEN_UPDATER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-NOWEN_IMAGE_TAG=v1.6.2 docker compose --profile updater up -d
+NOWEN_IMAGE_TAG=v1.6.3 docker compose --profile updater up -d
 ```
 
 启用后，管理员可在「设置 → 关于 → 版本信息」执行升级前检查、完整备份、升级、健康验证和失败回滚。
@@ -242,8 +184,77 @@ docker run -d \
   -p 3001:3001 \
   -e TZ=Asia/Shanghai \
   -v /opt/nowen-note/data:/app/data \
-  cropflre/nowen-note:v1.6.2
+  cropflre/nowen-note:v1.6.3
 ```
+
+## 核心能力全景（v1.6.3）
+
+| 模块 | 核心能力 |
+| --- | --- |
+| **统一知识树与原生 Office** | 文件夹、富文本、Markdown、**Word（DOCX）、Excel（XLSX / 在线工作簿）、PPT（PPTX）、TXT 与思维导图**混合组织；支持根目录直建、无限层级、拖拽排序与导入导出，PPT 支持 Markdown 一键生成，Excel 支持 Sync V2 与只读分享。 |
+| **双引擎极速编辑** | Tiptap 3 富文本 + CodeMirror 6 Markdown 双编辑器随时互转；**超长富文本三层虚拟分段渲染与单章编辑**；实时预览与分屏、大纲、表格、代码块、KaTeX、Mermaid、脚注、Callout、划词批注、图片编辑、阅读位置恢复与版本历史。 |
+| **财务与资产中心** | 支出 / 收入 / 转账 / 余额校准 3 秒记账，多资金账户自动核算净额，支持月度预算与 CSV 导出；**我的物品（实物资产）**自动计算持有天数、折旧估值、回本进度与日均使用成本，打通「大额支出入库物品」与「闲置卖出自动回血入账」闭环，支持一键隐私脱敏。 |
+| **全文档 AI 与 MCP 生态** | **全文档 AI 写作副驾**（续写、润色、翻译、总结、修改审核）；兼容 OpenAI / 通义千问 / Gemini / DeepSeek / 豆包 / Ollama；支持本地隐私 RAG 问答、AI 快记与 AI 对话归档；**MCP Server 覆盖多文档类型、思维导图、Excel、任务、文件与自动化**（直连 Claude Code / Cursor / VS Code）。 |
+| **灵动 UI 与个性定制** | 全站统一升级为**灵动磨砂 Bento 风格**（深浅双主题）；**全部 15 个侧边栏入口支持自由显示/隐藏与拖拽排序**（随账号云端同步）；提供桌面布局切换（标准 / 三栏 / 专注）与移动端「精简模式」。 |
+| **任务中心与每日记录** | 树形任务、列表 / 看板 / 日历 / 甘特图 / 时间块、依赖、循环、提醒、模板、My Day、Inbox、习惯打卡、AI 生成任务与 Excel/Markdown 报表导出；每日记录整合瞬间说说、日历、加密日记与 AI 周月报。 |
+| **知识组织与检索** | 彩色标签、收藏、置顶、权限感知全文搜索、当前目录搜索、文内查找替换、双向链接、块引用、反向链接与知识图谱。 |
+| **协作、权限与分享** | Yjs + WebSocket 多人实时协作、团队空间成员邀请与用户组授权、@提及、目录级 ACL、文件夹密码锁、受限模式、分享密码与有效期、访客评论及公开知识空间。 |
+| **文件中心与图床** | 资源管理器式文件夹导航、瀑布流、标签、智能文件夹、跨页多选与批量操作、文件回收站（保护被引用文件）、远程图片本地化、AI 文件整理；支持本地磁盘与 S3 / Cloudflare R2 / MinIO 对象存储。 |
+| **可靠同步与离线工作区** | Yjs 持久化确认、逐笔记同步回执、未确认修改补传、草稿恢复与离线工作区；支持电脑与手机双向增量同步、损坏附件校验恢复与自定义应用时区同步。 |
+| **导入迁移与安全备份** | 支持 Markdown、Word、网页 URL、微信公众号、SingleFile HTML、Notion / 思源 / Obsidian / Logseq / 小米笔记导入；内置本地自动备份、ZIP 校验恢复、邮件备份、加密 WebDAV 备份、2FA 两步验证（按设备复用会话）、登录历史与 Docker 在线升级回滚。 |
+| **全端访问与开放能力** | Web、Electron（Win / macOS / Linux）、Android、iOS 工程、HarmonyOS 工程，支持 Docker 与绿联 UGOS / 飞牛 fnOS 私有部署及应用内热更新；开放 OpenAPI 3.0、TypeScript SDK、CLI、Webhook、扩展中心、个人应用工坊与浏览器剪藏扩展。 |
+
+## AI 问答隐私与 MCP 接入
+
+### 1. RAG 隐私边界：不把全部笔记发送给大模型
+
+Nowen Note 的知识库问答采用 RAG 检索增强方式，**不会在每次提问时把全部笔记内容都发送给大模型**：
+
+- **知识库模式**：先在本地索引中检索相关笔记和附件，再发送匹配到的片段。
+- **当前笔记模式**：只使用当前打开的笔记。
+- **选中文本模式**：只使用当前选择或粘贴的文本。
+- **本地模型**：使用 Ollama 等本地服务时，可让问答内容留在自己的设备或服务器中。
+
+> 使用在线 Embedding 或在线大模型时，建立索引或回答问题所需的相关文本会发送给你自行配置的服务商。身份证、密码、API Key、助记词等高度敏感信息仍不建议以明文保存。
+
+### 2. 让 Claude Code / Cursor / VS Code 连接 Nowen Note（MCP Server）
+
+Nowen Note 的 MCP Server 可连接 Claude Code、Cursor、VS Code 等客户端。在 **Personal API Token 授权范围**内使用笔记、知识树、个人任务 / 项目、文件管理及个人自动化能力；已授权的团队笔记本仍受团队角色与目录权限限制。部分写入工具要求先预览、明确确认，并通过并发版本校验。高风险功能默认不开放，不能绕过笔记本范围与用户权限。
+
+- [MCP Server 中文安装与团队空间授权教程](./docs/tutorials/mcp.md)
+- [MCP Server English guide](./docs/tutorials/mcp.en.md)
+- [nowen-mcp 包说明](./packages/nowen-mcp/README.md)
+
+目前可通过源码构建 `packages/nowen-mcp` 并使用 `bin/nowen-mcp.mjs` 作为客户端入口（Node.js 24.22.1+（24.x LTS））；`dist/scoped-entry.js` 仅供启动器内部加载。标准接入以 stdio 为主；v1.5.2 另提供**需要明确开启、仅限本机回环地址且要求认证**的 Streamable HTTP 接入。请为不同客户端创建独立、最小权限的 Token，勿在配置中写入管理员密码。
+
+## 近期版本亮点
+
+### v1.6.3
+
+- **财务与资产中心。** 支持收支、转账、账户余额校准、月度预算和 CSV 导出。物品可关联购入和出售流水，并查看折旧、回本进度和日均成本。
+- **AI 写作副驾与 MCP。** AI 副驾覆盖富文本、Markdown、Word、TXT、PPT、Excel 和思维导图，支持选区修改预览和撤回。MCP 新增思维导图和 Excel 管理能力。
+- **长文编辑与界面。** 超长富文本支持分段渲染、大纲跳转和按章编辑。文件、分享、设置等界面更新，侧栏入口可自由显隐和排序。
+- **多端同步和数据迁移。** 修复桌面编辑后手机收不到修改、外网快照断流和附件下载阻塞。Nowen 数据包显示导入导出进度，大文件分片上传后可复用同一份文件执行预演和导入。
+- **登录与保存修复。** 修复 Android、鸿蒙两步验证成功后返回登录页，以及切换思维导图时保存串写的问题。
+
+[v1.6.3 发布说明与安装包](https://github.com/cropflre/nowen-note/releases/tag/v1.6.3) · [官网下载中心](https://nowen.cn/#/note/download) · [Gitee 发布页与下载链接](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.3)
+
+发布页提供 Windows 安装版和便携版、macOS Intel 和 Apple Silicon 安装包、Linux AppImage 与 DEB、Android APK 和 AAB、飞牛通用 FPK、绿联双架构 UPK 和剪藏扩展。Docker 镜像支持 AMD64 和 ARM64。[Docker Hub v1.6.3](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.3)
+
+> [!IMPORTANT]
+> 升级前备份数据库、附件和部署配置，并确认可以恢复。**回滚程序或 Docker 镜像不会回滚持久化数据库。** GitHub 发布的 macOS 安装包未做 Apple Developer ID 签名或公证，Windows 直接下载的 EXE 未签名。
+
+### 近期历史版本
+
+- **v1.6.2**（2026-11-26）新增 Word、PPT 和 Excel 编辑能力，改善 NAS 同步、附件和团队协作。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.6.2)
+
+- **v1.6.1**（2026-11-23）为 Windows、macOS、Linux 和 Android 引入应用内热更新，改善编辑器、分享页和登录流程。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.6.1)
+
+- **v1.6.0**（2026-11-21）更新扩展中心和设置，改进笔记导入、AI 对话归档与说说附件，并扩展 MCP 团队空间授权和个人任务操作。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.6.0)
+- **v1.5.5**（2026-11-09）增强 Web、桌面和 Android 双向同步、知识树冲突处理和桌面启动恢复。[更新说明](./docs/releases/v1.5.5.md)
+- **v1.5.4**（2026-11-02）新增 AI 修改审核和 Markdown 章节折叠，增强附件恢复与桌面 NAS 离线体验。[更新说明](./docs/releases/v1.5.4.md)
+- **v1.5.3**（2026-10-23）改进笔记编辑、图片管理、加密操作、日历提醒和多平台稳定性。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.5.3)
+- 更早版本：v1.5.1 见 [v1.5.1 发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.5.1)；完整历史见 [更新日志](./CHANGELOG.md)。
 
 ## 数据、备份与配置
 
@@ -318,6 +329,7 @@ npm install
 npm run install:all
 npm run dev
 ```
+
 也可以分别启动：
 
 ```bash
@@ -380,16 +392,14 @@ nowen-note/
 
 ## AI Skills：让 AI 理解和操作 Nowen Note
 
-仓库提供两种用途不同的 [Agent Skills](./.agents/skills/)。**Skill 是 AI 助手的工作指引，不是自动连接服务器的插件，也不包含任何私人笔记或 API 密钥。**
+仓库提供不同用途的 [Agent Skills](./.agents/skills/)。**Skill 是 AI 助手的工作指引，不是自动连接服务器的插件，也不包含任何私人笔记或 API 密钥。**
 
-- **[nowen-note-development](./.agents/skills/nowen-note-development/SKILL.md)**：面向项目维护者和 AI 编码助手。包含项目定位、模块导航、Issue/PR 分析、UI 设计原则、同步/权限/备份安全边界、开发测试和交付验收规范。
 - **[nowen-note](./.agents/skills/nowen-note/SKILL.md)**：面向知识库使用者。指导 AI 在授权范围内搜索、读取、创建和整理笔记，通过 MCP（优先）或已配置的 CLI 操作。
 
 仓库同时提供 [`.claude/skills/`](./.claude/skills/) 镜像，便于支持该目录的客户端使用。将对应 Skill 放到 AI 客户端支持的 Skills 目录，或让编码助手先阅读对应 `SKILL.md`；**不同客户端的自动发现规则以其文档为准**。
 
 如需 AI **实际读取或写入你的笔记**，还需按 [MCP 安装教程](./docs/tutorials/mcp.md) 连接 Nowen Note，并创建限制笔记本和操作范围的 Personal API Token；仅安装 Skill 不会赋予数据权限。
 
-示例：让 AI “先阅读 `nowen-note-development` Skill，分析 Issue 对应代码、实现最小修复并列出验证结果”。
 
 ## 文档导航
 
