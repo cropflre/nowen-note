@@ -1410,9 +1410,9 @@ export default function DataManager() {
                         {nowenExportProgress.phase === "compressing" && "正在压缩 Nowen 数据包…"}
                         {nowenExportProgress.phase === "downloading" && (
                           nowenExportProgress.loadedBytes && nowenExportProgress.totalBytes
-                            ? `正在下载数据包 (${formatSize(nowenExportProgress.loadedBytes)} / ${formatSize(nowenExportProgress.totalBytes)})…`
+                            ? `正在下载数据包 (${fmtBytes(nowenExportProgress.loadedBytes)} / ${fmtBytes(nowenExportProgress.totalBytes)})…`
                             : nowenExportProgress.loadedBytes
-                              ? `正在下载数据包 (${formatSize(nowenExportProgress.loadedBytes)})…`
+                              ? `正在下载数据包 (${fmtBytes(nowenExportProgress.loadedBytes)})…`
                               : "正在下载数据包…"
                         )}
                         {nowenExportProgress.phase === "done" && (
@@ -2113,7 +2113,7 @@ export default function DataManager() {
                           <span className="truncate">
                             {nowenImportProgress.phase === "uploading" && (
                               nowenImportProgress.loadedBytes && nowenImportProgress.totalBytes
-                                ? `${nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检" : "正在上传数据包"} (${formatSize(nowenImportProgress.loadedBytes)} / ${formatSize(nowenImportProgress.totalBytes)})…`
+                                ? `${nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检" : "正在上传数据包"} (${fmtBytes(nowenImportProgress.loadedBytes)} / ${fmtBytes(nowenImportProgress.totalBytes)})…`
                                 : nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检…" : "正在上传数据包…"
                             )}
                             {nowenImportProgress.phase === "analyzing" && "正在解析并校验数据包内容…"}
