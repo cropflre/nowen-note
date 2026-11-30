@@ -33,7 +33,7 @@
 > **一句话定位**：Nowen Note（v1.6.3）不只是编辑器，而是一套**数据真正属于你**的全能工作台——一棵知识树装下 **富文本、Markdown、Word / Excel / PPT、思维导图**，内置 **财务记账与实物资产中心**、**全文档 AI 写作副驾**、**RAG 问答** 与 **MCP Server**，支持 Docker 与 **飞牛 NAS（fnOS）/ 绿联 NAS（UGOS / UGOS Pro）** 私有部署，Web、桌面端（Win / macOS / Linux）、Android 与鸿蒙离线可用。
 
 <p align="center">
-  <img src="./docs/screenshots/desktop-overview.png" alt="Nowen Note 工作区总览" width="92%" />
+  <img src="./docs/screenshots/v1.6.3/03-桌面端-中文/00-笔记编辑.png" alt="Nowen Note 桌面笔记编辑器与知识树" width="92%" />
 </p>
 
 <div align="center">
@@ -55,29 +55,29 @@
 
 ## 界面预览
 
-以下截图取自在本地真实运行的 Nowen Note（演示账号，浅色主题，2× 分辨率）。
+以下是 Nowen Note v1.6.3 分支的界面实拍。[查看完整截图集（70 张，中英双版）](./docs/screenshots/v1.6.3/)
 
 ### 桌面端
 
-| 知识树与文档管理 | 富文本编辑器 |
+| 每日记录 | 财务与资产 |
 | :---: | :---: |
-| ![知识树与文档管理](./docs/screenshots/desktop-knowledge-tree.png) | ![富文本编辑器](./docs/screenshots/desktop-editor.png) |
+| ![每日记录](./docs/screenshots/v1.6.3/03-桌面端-中文/06-日记.png) | ![财务与资产](./docs/screenshots/v1.6.3/03-桌面端-中文/11-财务.png) |
 
-| Markdown 分屏预览 | AI 写作助手 |
+| 思维导图 | AI 知识问答 |
 | :---: | :---: |
-| ![Markdown 分屏预览](./docs/screenshots/desktop-markdown.png) | ![AI 写作助手](./docs/screenshots/desktop-ai-writing.png) |
-
-| 任务中心 | AI 服务商配置 |
-| :---: | :---: |
-| ![任务中心](./docs/screenshots/desktop-tasks.png) | ![AI 服务商配置](./docs/screenshots/settings-ai.png) |
+| ![思维导图](./docs/screenshots/v1.6.3/03-桌面端-中文/08-思维导图.png) | ![AI 知识问答](./docs/screenshots/v1.6.3/03-桌面端-中文/09-AI知识问答.png) |
 
 ### 移动端
 
-| 侧边栏 | 笔记列表 | 编辑器 |
+| 笔记列表 | 笔记阅读 | 侧栏导航 |
 | :---: | :---: | :---: |
-| ![移动端侧边栏](./docs/screenshots/mobile-sidebar.png) | ![移动端笔记列表](./docs/screenshots/mobile-list.png) | ![移动端编辑器](./docs/screenshots/mobile-editor.png) |
+| ![笔记列表](./docs/screenshots/v1.6.3/04-移动端-中文/00-笔记列表.png) | ![笔记阅读](./docs/screenshots/v1.6.3/04-移动端-中文/00b-笔记阅读.png) | ![侧栏导航](./docs/screenshots/v1.6.3/04-移动端-中文/14-侧栏导航.png) |
 
-> 截图由 `node scripts/screenshots/capture-readme.mjs` 自动生成，连接本地开发环境时会自动准备演示数据。
+### 移动端精简模式
+
+| 笔记列表 | 笔记阅读 | 目录 | 更多功能 |
+| :---: | :---: | :---: | :---: |
+| ![笔记列表](./docs/screenshots/v1.6.3/05-移动端-精简模式/01-笔记列表.png) | ![笔记阅读](./docs/screenshots/v1.6.3/05-移动端-精简模式/02-笔记阅读.png) | ![目录](./docs/screenshots/v1.6.3/05-移动端-精简模式/03-目录.png) | ![更多功能](./docs/screenshots/v1.6.3/05-移动端-精简模式/04-更多.png) |
 
 ## 官网与在线体验
 
