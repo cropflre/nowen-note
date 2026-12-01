@@ -520,18 +520,19 @@ function OrdinaryEditorPane({
   const editorPaneRootRef = useRef<HTMLDivElement | null>(null);
   const desktopMoreMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // 纯 HTML 预览模式：当
-  // 笔记内容被保存为 HTML 格式（如 clipper 导入）时自动进入只读预览，
-  // 用户需要手动切换到 Tiptap 编辑器（会有格式丢失风险）。
-  // Import HTML must be routed to the preview *during the first render*.
+  // HTML 预览模式：完整 HTML 文档（clipper「完全克隆」的网页）只能用 iframe 只读预览；
+  // 普通剪藏的 HTML 片段默认直接用编辑器打开，需要看原始排版时再手动切到 HTML 预览。
+  // Full documents must be routed to the preview *during the first render*.
   // Waiting for a useEffect causes one Tiptap mount (and unauthorized <img> requests)
   // before the preview takes over.
   const [htmlPreviewMode, setHtmlPreviewMode] = useState(
-    () => !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html",
+    () => !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html"
+      && isFullHtmlDocument(activeNote.content),
   );
   const previewInitializedNoteIdRef = useRef(activeNote?.id);
   const isPendingHtmlNoteSwitch = previewInitializedNoteIdRef.current !== activeNote?.id
-    && !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html";
+    && !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html"
+    && isFullHtmlDocument(activeNote.content);
   const shouldRenderHtmlPreview = activeNote?.contentFormat !== "plaintext" && (htmlPreviewMode || isPendingHtmlNoteSwitch);
   const [showHtmlEditWarning, setShowHtmlEditWarning] = useState(false);
   // 记住当前笔记的原始格式是否为 HTML。
@@ -1796,7 +1797,7 @@ function OrdinaryEditorPane({
     const fmt = detectFormat(activeNote.content);
     const isHtml = activeNote.contentFormat !== "plaintext" && fmt === "html";
     const isFullDoc = isHtml && isFullHtmlDocument(activeNote.content);
-    setHtmlPreviewMode(isHtml);
+    setHtmlPreviewMode(isFullDoc);
     setNoteIsHtml(isHtml);
     setNoteIsFullHtmlDoc(isFullDoc);
   }, [activeNote?.id]); // ֻ���л��ʼ�ʱ��⣬�༭�����в����Զ��л�

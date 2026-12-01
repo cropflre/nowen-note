@@ -266,12 +266,6 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
     return (
       <ScrollArea className="h-full min-w-0">
         <div className="w-full min-w-0 max-w-4xl mx-auto px-3 py-6 sm:px-6 sm:py-8 md:px-10">
-          {/* 提示条 */}
-          <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-700 dark:text-blue-300">
-            <Eye size={14} className="shrink-0" />
-            <span>{t("editor.htmlPreview.banner")}</span>
-          </div>
-
           {/* HTML 内容渲染 */}
           <div
             ref={containerRef}

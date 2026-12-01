@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { detectFormat } from "@/lib/contentFormat";
+import { isFullHtmlDocument } from "@/components/HtmlPreviewPane";
 
 const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
@@ -33,7 +34,7 @@ function previewGate(name: string, context: Record<string, unknown>): unknown {
   const code = name === "htmlPreviewMode" && ts.isCallExpression(expression)
     ? `(${expression.arguments[0].getText(source)})()`
     : expression.getText(source);
-  return runInNewContext(code, { detectFormat, ...context });
+  return runInNewContext(code, { detectFormat, isFullHtmlDocument, ...context });
 }
 
 describe("EditorPane native Markdown collaboration", () => {
@@ -66,6 +67,17 @@ describe("EditorPane native Markdown collaboration", () => {
     expect(previewCondition).toBeGreaterThan(-1);
     expect(previewComponent).toBeGreaterThan(previewCondition);
     expect(fallbackTiptap).toBeGreaterThan(previewComponent);
+  });
+
+  it("opens clipped HTML fragments in the editor; only full-page clones start in the read-only preview", () => {
+    const activeNote = { id: "clip-note", contentFormat: "tiptap-json", content: "<blockquote><p>作者：Nowen开源实验室</p></blockquote><p>你们催的 MCP 来了！</p>" };
+    expect(previewGate("htmlPreviewMode", { activeNote })).toBe(false);
+    const pending = previewGate("isPendingHtmlNoteSwitch", { activeNote, previewInitializedNoteIdRef: { current: "previous-note" } });
+    expect(pending).toBe(false);
+    expect(previewGate("shouldRenderHtmlPreview", { activeNote, htmlPreviewMode: false, isPendingHtmlNoteSwitch: pending })).toBe(false);
+    // Switching notes re-applies the same rule; the HTML preview stays one click away.
+    expect(editorPaneSource).toContain("setHtmlPreviewMode(isFullDoc);");
+    expect(editorPaneSource).toContain("setNoteIsHtml(isHtml);");
   });
 
   it("keeps plaintext containing HTML in its own editor even when the previous note was a preview", () => {
