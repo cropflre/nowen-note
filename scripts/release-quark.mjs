@@ -107,7 +107,14 @@ async function cachedPackages(tag, assets, cache, run) {
   for (const file of missing) await verifyFile(join(cache, file.name), file);
 }
 
-async function uploadPackages({ files, existing, folder, cli, temp, cache, drive }) {
+async function browseFolder(cli, folder, temp, drive) {
+  const listing = drive(cli, ['browse', '--parent-fid', folder, '--all', '--task-dir', temp], temp);
+  if (listing.hasMore !== false || !isAbsolute(listing.file_path)) throw Error('未能完整读取夸克版本目录');
+  return jsonLines(await readFile(listing.file_path, 'utf8'));
+}
+
+async function uploadPackages({ files, folder, cli, temp, cache, drive }) {
+  const existing = await browseFolder(cli, folder, temp, drive);
   const checkpoint = join(cache, 'upload-receipts.json');
   const receipts = await readFile(checkpoint, 'utf8').then(JSON.parse).catch(error => {
     if (error.code === 'ENOENT' || error instanceof SyntaxError) return [];
@@ -150,18 +157,23 @@ async function uploadPackages({ files, existing, folder, cli, temp, cache, drive
       failure = error;
     }
     const results = data?.uploaded ?? failure?.uploaded ?? [];
+    if (!failure && (data.successCount !== pending.length || data.fids?.length !== pending.length)) {
+      failure = Error('夸克上传回执不完整');
+    }
+    const uploaded = await browseFolder(cli, folder, temp, drive);
     for (const file of pending) {
-      const matches = results.filter(row => row?.fileName === file.name && row.fileSize === file.size);
-      if (matches.length === 1) completed.set(file.name, { ...file, fid: assertFid(matches[0].fileId) });
+      // 上传和目录接口返回的 ID 格式不同，分享和重试统一使用目录返回的完整 ID。
+      if (failure && !results.some(row => row?.fileName === file.name && row.fileSize === file.size)) continue;
+      const matches = uploaded.filter(item => item.filename === file.name);
+      if (matches.length !== 1 || matches[0].file_type !== '1' || matches[0].size !== file.size) continue;
+      const fid = assertFid(matches[0].fid);
+      completed.set(file.name, { ...file, fid });
+      fids.push(fid);
     }
-    if (results.length) {
-      const next = join(temp, 'upload-receipts.json');
-      await writeFile(next, JSON.stringify([...completed.values()]), { encoding: 'utf8', mode: 0o600 });
-      await rename(next, checkpoint);
-    }
+    const next = join(temp, 'upload-receipts.json');
+    await writeFile(next, JSON.stringify([...completed.values()]), { encoding: 'utf8', mode: 0o600 });
+    await rename(next, checkpoint);
     if (failure) throw failure;
-    if (data.successCount !== pending.length || data.fids?.length !== pending.length) throw Error('夸克上传回执不完整');
-    fids.push(...data.fids.map(assertFid));
   }
   if (new Set(fids).size !== files.length) throw Error('夸克文件 ID 与发布清单不一致');
   return fids;
@@ -203,10 +215,7 @@ export async function syncRelease(release, { cli, state, plan, run = command, dr
       await writeFile(join(cache, checksum.name), sums, 'utf8');
       const parent = assertFid(drive(cli, ['create-folder', '--dir-path', 'Nowen Note Releases'], temp).fid);
       const folder = assertFid(drive(cli, ['create-folder', '--dir-path', `${tag}-${fingerprint.slice(0, 12)}`, '--parent-fid', parent], temp).fid);
-      const listing = drive(cli, ['browse', '--parent-fid', folder, '--all', '--task-dir', temp], temp);
-      if (listing.hasMore !== false || !isAbsolute(listing.file_path)) throw Error('未能完整读取夸克版本目录');
-      const existing = jsonLines(await readFile(listing.file_path, 'utf8'));
-      const fids = await uploadPackages({ files, existing, folder, cli, temp, cache, drive });
+      const fids = await uploadPackages({ files, folder, cli, temp, cache, drive });
       const shared = drive(cli, ['share', ...fids, '--title', `Nowen Note ${tag}`, '--url-type', '1', '--expired-type', '1'], temp);
       url = shared.share_url;
       if (!quarkUrl.test(url) || shared.passcode) throw Error('夸克未返回公开分享链接');

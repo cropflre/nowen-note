@@ -73,17 +73,20 @@ test('先验包，再上传和分享，公开清单完整才回写 GitHub，重�
     if (action === 'upload') {
       if (partialUpload) {
         assert.ok(arg.endsWith(name));
-        sharedFiles.push({ fid: 'apk', filename: name, file_type: '1', size: asset.size });
+        sharedFiles.push({ fid: 'apk|canonical-fid', filename: name, file_type: '1', size: asset.size });
         const error = Error('夸克 upload 失败（-204）');
-        error.uploaded = [{ fileName: name, fileSize: asset.size, fileId: 'apk' }];
+        error.uploaded = [{ fileName: name, fileSize: asset.size, fileId: 'short-apk' }];
         throw error;
       }
       assert.equal(args.length, 4);
       assert.ok(arg.endsWith('SHA256SUMS'));
-      sharedFiles.push({ fid: 'sums', filename: 'SHA256SUMS', file_type: '1', size: 67 + name.length });
+      sharedFiles.push({ fid: 'sums|canonical-fid', filename: 'SHA256SUMS', file_type: '1', size: 67 + name.length });
       return { successCount: 1, fids: ['sums'] };
     }
-    if (action === 'share') return { share_url: url };
+    if (action === 'share') {
+      assert.deepEqual(args.slice(1, 3), ['apk|canonical-fid', 'sums|canonical-fid']);
+      return { share_url: url };
+    }
     if (action === 'share-detail') return { files: partialShare ? sharedFiles.slice(0, 1) : sharedFiles };
     assert.fail(`意外调用 ${action}`);
   };
@@ -93,11 +96,11 @@ test('先验包，再上传和分享，公开清单完整才回写 GitHub，重�
 
   invalidDownload = false;
   await assert.rejects(syncRelease(release, options), /夸克 upload 失败/);
-  assert.deepEqual(events.splice(0), ['download', 'create-folder', 'create-folder', 'browse', 'upload']);
+  assert.deepEqual(events.splice(0), ['download', 'create-folder', 'create-folder', 'browse', 'upload', 'browse']);
 
   partialUpload = false;
   await assert.rejects(syncRelease(release, options), /分享页文件/);
-  assert.deepEqual(events.splice(0), ['create-folder', 'create-folder', 'browse', 'upload', 'share', 'share-detail']);
+  assert.deepEqual(events.splice(0), ['create-folder', 'create-folder', 'browse', 'upload', 'browse', 'share', 'share-detail']);
 
   partialShare = false;
   await syncRelease(release, options);
