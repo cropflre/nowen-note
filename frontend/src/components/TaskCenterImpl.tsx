@@ -910,6 +910,41 @@ export default function TaskCenter() {
   };
   const contextDescendants = new Set(contextTask ? getDescendantIds(contextTask.id, tasks) : []);
   const canArchiveContextTask = !!contextTask && tasks.every(task => !contextDescendants.has(task.id) || task.isCompleted === 1);
+  const handleCopyToProject = async (task: Task, projectId: string | null) => {
+    type CopyNode = { task: Task; children: CopyNode[] };
+    // 先完整读取子任务树再写入：读取失败时不会留下半份副本。
+    const loadTree = async (source: Task, seen: Set<string>): Promise<CopyNode> => {
+      seen.add(source.id);
+      const { children = [] } = await api.getTask(source.id);
+      const nodes: CopyNode[] = [];
+      for (const child of children) if (!seen.has(child.id)) nodes.push(await loadTree(child, seen));
+      return { task: source, children: nodes };
+    };
+    const createCopy = async (node: CopyNode, parentId?: string) => {
+      const { task: source } = node;
+      const created = await api.createTask({
+        title: source.title,
+        description: source.description,
+        priority: source.priority,
+        startDate: source.startDate ?? null,
+        dueDate: source.dueDate,
+        dueAt: source.dueAt,
+        projectId,
+        ...(parentId ? { parentId } : {}),
+      });
+      for (const child of node.children) await createCopy(child, created.id);
+    };
+    let tree: CopyNode | null = null;
+    try {
+      tree = await loadTree(task, new Set());
+      await createCopy(tree);
+      toast.success(t("tasks.toast.copied"));
+    } catch {
+      toast.error(t("tasks.toast.copyFailed"));
+    }
+    if (tree) { await loadTasks(); refreshCounts(); }
+  };
+
   const handleTaskMenuAction = (action: string) => {
     const task = contextTask;
     closeTaskMenu();
@@ -937,6 +972,9 @@ export default function TaskCenter() {
     } else if (action.startsWith("project:")) {
       const projectId = action.slice(8);
       if (projectId === "none" || projects.some(project => project.id === projectId)) void handleUpdate(task.id, { projectId: projectId === "none" ? null : projectId });
+    } else if (action.startsWith("copy-project:")) {
+      const projectId = action.slice(13);
+      if (projectId === "none" || projects.some(project => project.id === projectId)) void handleCopyToProject(task, projectId === "none" ? null : projectId);
     }
   };
 

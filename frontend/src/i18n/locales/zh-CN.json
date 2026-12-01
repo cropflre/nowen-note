@@ -1185,7 +1185,6 @@
       "regenerateHint": "重新生成会立即作废所有旧的恢复码",
       "disableTitle": "关闭两步验证",
       "disableHint": "请输入当前的 6 位动态码或一次性恢复码以确认",
-      "disablePasswordPrompt": "请输入登录密码以确认关闭两步验证",
       "codeInvalid": "验证码错误",
       "enableSuccess": "两步验证已启用",
       "disableSuccess": "两步验证已关闭"
@@ -1859,6 +1858,7 @@
       "complete": "标记为完成",
       "reopen": "重新打开任务",
       "moveProject": "移动到项目",
+      "copyProject": "复制到项目",
       "confirmDelete": "删除任务“{{title}}”？此操作无法撤销。"
     },
     "lifecycle": {
@@ -2209,7 +2209,9 @@
       "dependencyCreated": "依赖已创建",
       "dependencyCreateFailed": "创建依赖失败",
       "dependencyDeleted": "依赖已删除",
-      "dependencyDeleteFailed": "删除依赖失败"
+      "dependencyDeleteFailed": "删除依赖失败",
+      "copied": "已复制到项目",
+      "copyFailed": "复制任务失败"
     },
     "add": "添加",
     "calendarFeed": {
