@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
+import AccountSelect from "./AccountSelect";
 import { financeApi } from "./financeApi";
 import { parseYuanToCents } from "./financeFormat";
 import type { FinanceAsset } from "./financeTypes";
@@ -67,12 +68,13 @@ export default function SellAssetDialog({ item, onClose }: { item: FinanceAsset 
           <Field label={t("finance.sell.date")}>
             <input type="date" value={soldOn} onChange={(event) => setSoldOn(event.target.value || today)} className={inputClass} />
           </Field>
-          <Field label={t("finance.sell.account")}>
-            <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className={inputClass}>
-              {activeAccounts.length === 0 && <option value="">{t("finance.common.none")}</option>}
-              {activeAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-            </select>
-          </Field>
+          <AccountSelect
+            accounts={activeAccounts}
+            value={accountId}
+            onChange={setAccountId}
+            label={t("finance.sell.account")}
+            emptyLabel={t("finance.common.none")}
+          />
         </div>
         <Field label={t("finance.sell.note")}>
           <input value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} className={inputClass} />

@@ -1,66 +1,28 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import {
   Archive,
-  Banknote,
-  CreditCard,
-  Landmark,
   Pencil,
   Plus,
   Scale,
-  Smartphone,
+  Smile,
   Sparkles,
   Tag,
   Trash2,
-  TrendingUp,
   Wallet,
 } from "lucide-react";
+import EmojiPicker from "@/components/EmojiPicker";
+import { PRESET_TAG_COLORS } from "@/components/TagColorPopover";
 import { Button } from "@/components/ui/button";
 import { confirm, prompt } from "@/components/ui/confirm";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { ACCOUNT_STYLE, AccountIcon, CategoryIcon, FINANCE_ICONS, financeColor } from "./financeAppearance";
 import { financeApi } from "./financeApi";
 import { centsToYuanInput, parseYuanToCents } from "./financeFormat";
 import { ACCOUNT_TYPES, type FinanceAccount, type FinanceAccountType, type FinanceCategory, type FinanceCategoryKind } from "./financeTypes";
 import { Card, EmptyState, Field, Modal, Money, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
-
-const ACCOUNT_STYLE: Record<FinanceAccountType, {
-  icon: ComponentType<{ size?: number; className?: string }>;
-  badge: string;
-  accent: string;
-}> = {
-  cash: {
-    icon: Banknote,
-    badge: "bg-emerald-500/12 text-emerald-600 ring-1 ring-emerald-500/20 dark:text-emerald-300",
-    accent: "from-emerald-400/12 to-transparent",
-  },
-  bank: {
-    icon: Landmark,
-    badge: "bg-sky-500/12 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-300",
-    accent: "from-sky-400/12 to-transparent",
-  },
-  ewallet: {
-    icon: Smartphone,
-    badge: "bg-teal-500/12 text-teal-600 ring-1 ring-teal-500/20 dark:text-teal-300",
-    accent: "from-teal-400/12 to-transparent",
-  },
-  credit: {
-    icon: CreditCard,
-    badge: "bg-rose-500/12 text-rose-600 ring-1 ring-rose-500/20 dark:text-rose-300",
-    accent: "from-rose-400/12 to-transparent",
-  },
-  investment: {
-    icon: TrendingUp,
-    badge: "bg-violet-500/12 text-violet-600 ring-1 ring-violet-500/20 dark:text-violet-300",
-    accent: "from-violet-400/12 to-transparent",
-  },
-  other: {
-    icon: Wallet,
-    badge: "bg-amber-500/12 text-amber-600 ring-1 ring-amber-500/20 dark:text-amber-300",
-    accent: "from-amber-400/12 to-transparent",
-  },
-};
 
 function AccountDialog({ open, editing, onClose }: { open: boolean; editing: FinanceAccount | null; onClose: () => void }) {
   const { t } = useTranslation();
@@ -68,6 +30,10 @@ function AccountDialog({ open, editing, onClose }: { open: boolean; editing: Fin
   const [name, setName] = useState("");
   const [type, setType] = useState<FinanceAccountType>("cash");
   const [initial, setInitial] = useState("");
+  const [icon, setIcon] = useState("");
+  const [color, setColor] = useState("");
+  const [emojiPosition, setEmojiPosition] = useState<{ top: number; left: number } | null>(null);
+  const emojiButton = useRef<HTMLButtonElement>(null);
   const [includeInNetWorth, setIncludeInNetWorth] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -76,6 +42,9 @@ function AccountDialog({ open, editing, onClose }: { open: boolean; editing: Fin
     if (!open) return;
     setName(editing?.name ?? "");
     setType(editing?.type ?? "cash");
+    setIcon(editing?.icon ?? "");
+    setColor(editing?.color ?? "");
+    setEmojiPosition(null);
     setInitial(editing ? centsToYuanInput(editing.initialBalanceCents) : "");
     setIncludeInNetWorth(editing?.includeInNetWorth ?? true);
     setError(null);
@@ -89,6 +58,8 @@ function AccountDialog({ open, editing, onClose }: { open: boolean; editing: Fin
     setError(null);
     try {
       const data: Partial<FinanceAccount> = { name: name.trim(), type, includeInNetWorth };
+      if (!editing || icon !== editing.icon) data.icon = icon;
+      if (!editing || color !== editing.color) data.color = color;
       // 已有账户的期初余额只在改动时提交，避免触发「请使用余额校准」。
       if (!editing || initialBalanceCents !== editing.initialBalanceCents) data.initialBalanceCents = initialBalanceCents;
       if (editing) await financeApi.updateAccount(editing.id, data);
@@ -103,10 +74,17 @@ function AccountDialog({ open, editing, onClose }: { open: boolean; editing: Fin
     }
   };
 
+  const selectedIcon = icon.trim().toLowerCase();
+  const selectedColor = financeColor(color);
+  const closeEmojiPicker = () => {
+    setEmojiPosition(null);
+    emojiButton.current?.focus();
+  };
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={emojiPosition ? closeEmojiPicker : onClose}
       title={editing ? t("finance.accounts.edit") : t("finance.accounts.new")}
       footer={(
         <>
@@ -124,6 +102,69 @@ function AccountDialog({ open, editing, onClose }: { open: boolean; editing: Fin
             {ACCOUNT_TYPES.map((value) => <option key={value} value={value}>{t(`finance.accountType.${value}`)}</option>)}
           </select>
         </Field>
+        <div className="space-y-3 rounded-xl border border-app-border/80 bg-app-surface/55 p-3">
+          <div className="flex items-center gap-2">
+            <AccountIcon account={{ type, icon, color }} className="h-8 w-8 rounded-lg" />
+            <span className="flex-1 text-sm font-medium text-tx-primary">{t("finance.accounts.appearance")}</span>
+            <Button type="button" variant="ghost" size="sm" disabled={!icon && !color}
+              onClick={() => { setIcon(""); setColor(""); }}>
+              {t("finance.accounts.resetAppearance")}
+            </Button>
+          </div>
+          <fieldset className="min-w-0 space-y-1.5">
+            <legend className="text-xs font-medium text-tx-secondary">{t("finance.accounts.icon")}</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(FINANCE_ICONS).map(([name, Icon]) => (
+                <button key={name} type="button"
+                  aria-label={t(`finance.accounts.icons.${name}`)} title={t(`finance.accounts.icons.${name}`)}
+                  aria-pressed={selectedIcon === name}
+                  className={cn("flex h-9 w-9 items-center justify-center rounded-lg border border-app-border text-tx-secondary hover:bg-app-hover focus-visible:outline-accent-primary",
+                    selectedIcon === name && "border-accent-primary bg-accent-primary/12 text-accent-primary")}
+                  onClick={() => setIcon(name)}>
+                  <Icon size={16} aria-hidden="true" />
+                </button>
+              ))}
+              <button
+                ref={emojiButton}
+                type="button"
+                aria-label={t("emojiPicker.title")}
+                title={t("emojiPicker.title")}
+                aria-haspopup="dialog"
+                aria-expanded={!!emojiPosition}
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  setEmojiPosition({ top: rect.bottom + 8, left: rect.left });
+                }}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-app-border text-tx-secondary hover:bg-app-hover focus-visible:outline-accent-primary"
+              >
+                <Smile size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </fieldset>
+          <fieldset className="min-w-0 space-y-1.5">
+            <legend className="text-xs font-medium text-tx-secondary">{t("finance.accounts.color")}</legend>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {PRESET_TAG_COLORS.slice(0, 8).map((swatch) => (
+                <button key={swatch} type="button"
+                  aria-label={swatch} title={swatch} aria-pressed={selectedColor === swatch}
+                  onClick={() => setColor(swatch)}
+                  className={cn("h-8 w-8 rounded-lg border border-app-border p-1 focus-visible:outline-accent-primary",
+                    selectedColor === swatch && "border-accent-primary ring-1 ring-accent-primary")}>
+                  <span aria-hidden="true" className="block h-full rounded-md" style={{ backgroundColor: swatch }} />
+                </button>
+              ))}
+              <input
+                type="color"
+                aria-label={t("finance.accounts.color")}
+                title={t("finance.accounts.color")}
+                value={selectedColor ?? "#6366f1"}
+                onChange={(event) => setColor(event.target.value)}
+                className="h-8 w-8 cursor-pointer rounded-lg border border-app-border bg-app-surface p-0.5 focus-visible:outline-accent-primary"
+              />
+            </div>
+          </fieldset>
+        </div>
+        {emojiPosition && <EmojiPicker currentIcon={icon} onSelect={setIcon} onClose={closeEmojiPicker} position={emojiPosition} />}
         <Field label={t("finance.accounts.initialBalance")} hint={t("finance.accounts.initialBalanceHint")}>
           <input inputMode="decimal" value={initial} onChange={(event) => setInitial(event.target.value)} placeholder="0.00" className={inputClass} />
         </Field>
@@ -264,11 +305,7 @@ function CategoryManager() {
             key={category.id}
             className="group inline-flex items-center gap-1.5 rounded-full border border-app-border/75 bg-app-hover/45 py-1 pl-3 pr-1.5 text-xs font-medium text-tx-primary transition-all hover:-translate-y-0.5 hover:border-accent-primary/35 hover:bg-app-surface hover:shadow-sm"
           >
-            <span
-              className="h-2.5 w-2.5 rounded-full ring-2 ring-app-surface"
-              style={{ backgroundColor: category.color || "var(--color-text-tertiary)" }}
-              aria-hidden
-            />
+            <CategoryIcon category={category} />
             <span>{categoryLabel(t, category.kind, category.systemKey, category.name)}</span>
             <button
               type="button"
@@ -350,7 +387,7 @@ export default function AccountsView() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {accounts.map((account, idx) => {
               const style = ACCOUNT_STYLE[account.type] ?? ACCOUNT_STYLE.other;
-              const Icon = style.icon;
+              const color = financeColor(account.color);
               return (
                 <motion.div
                   key={account.id}
@@ -365,13 +402,12 @@ export default function AccountsView() {
                 >
                   <div
                     aria-hidden
-                    className={cn("pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-gradient-to-br blur-2xl", style.accent)}
+                    className={cn("pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-gradient-to-br blur-2xl", !color && style.accent)}
+                    style={color ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` } : undefined}
                   />
                   <div className="relative flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:-rotate-6", style.badge)}>
-                        <Icon size={16} />
-                      </span>
+                      <AccountIcon account={account} className="h-9 w-9 rounded-xl transition-transform duration-200 group-hover:-rotate-6" />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-semibold text-tx-primary">{account.name}</div>
                         <div className="truncate text-[11px] text-tx-tertiary">

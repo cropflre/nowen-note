@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import AccountSelect from "./AccountSelect";
 import { financeApi } from "./financeApi";
+import { CategoryIcon } from "./financeAppearance";
 import { centsToYuanInput, parseYuanToCents } from "./financeFormat";
 import type { FinanceTransaction, FinanceTransactionInput, FinanceTransactionType } from "./financeTypes";
 import { Field, Modal, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
@@ -198,12 +200,13 @@ export default function TransactionDialog({
                   aria-pressed={categoryId === category.id}
                   onClick={() => setCategoryId(categoryId === category.id ? null : category.id)}
                   className={cn(
-                    "rounded-full border px-3 py-1 text-xs transition-colors",
+                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors",
                     categoryId === category.id
                       ? "border-accent-primary bg-accent-primary/12 text-accent-primary"
                       : "border-app-border text-tx-secondary hover:bg-app-hover",
                   )}
                 >
+                  {category.icon && <CategoryIcon category={category} size={12} className="h-4 w-4 rounded" />}
                   {categoryLabel(t, category.kind, category.systemKey, category.name)}
                 </button>
               ))}
@@ -211,19 +214,23 @@ export default function TransactionDialog({
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label={type === "transfer" ? t("finance.dialog.fromAccount") : t("finance.dialog.account")}>
-            <select value={accountId} disabled={isAdjustment} onChange={(event) => setAccountId(event.target.value)} className={inputClass}>
-              {activeAccounts.length === 0 && <option value="">{t("finance.common.none")}</option>}
-              {activeAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-            </select>
-          </Field>
+          <AccountSelect
+            accounts={activeAccounts}
+            value={accountId}
+            onChange={setAccountId}
+            label={type === "transfer" ? t("finance.dialog.fromAccount") : t("finance.dialog.account")}
+            emptyLabel={t("finance.common.none")}
+            disabled={isAdjustment}
+          />
           {type === "transfer" ? (
-            <Field label={t("finance.dialog.targetAccount")}>
-              <select value={targetAccountId} onChange={(event) => setTargetAccountId(event.target.value)} className={inputClass}>
-                <option value="">{t("finance.common.none")}</option>
-                {activeAccounts.filter((account) => account.id !== accountId).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-              </select>
-            </Field>
+            <AccountSelect
+              accounts={activeAccounts.filter((account) => account.id !== accountId)}
+              value={targetAccountId}
+              onChange={setTargetAccountId}
+              label={t("finance.dialog.targetAccount")}
+              emptyLabel={t("finance.common.none")}
+              allowEmpty
+            />
           ) : (
             <Field label={t("finance.dialog.date")}>
               <input type="date" value={occurredOn} onChange={(event) => setOccurredOn(event.target.value || today)} className={inputClass} />

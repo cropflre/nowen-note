@@ -21,7 +21,9 @@
           "case": "removes successful queued updates only after the server ACK"
         },
         { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-001: incomplete bootstrap push confirmation cannot mark a baseline ready" },
-        { "file": "frontend/src/lib/__tests__/excelSaveController.test.ts", "case": "DCC-001: 导入后立即离开也会真正写入，且只在服务端确认后才算已保存" }
+        { "file": "frontend/src/lib/__tests__/excelSaveController.test.ts", "case": "DCC-001: 导入后立即离开也会真正写入，且只在服务端确认后才算已保存" },
+        { "file": "frontend/src/components/__tests__/FinanceAccountsAppearance.test.tsx", "case": "saves custom icon and color on creation and refreshes the account list" },
+        { "file": "frontend/src/components/__tests__/FinanceAccountsAppearance.test.tsx", "case": "keeps an icon-only edit open when saving fails and omits the existing color from the patch" }
       ]
     },
     {

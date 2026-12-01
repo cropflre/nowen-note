@@ -1,0 +1,111 @@
+import { Banknote, CreditCard, House, Landmark, Smartphone, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { FinanceAccount, FinanceAccountType, FinanceCategory } from "./financeTypes";
+
+export const FINANCE_ICONS = {
+  wallet: Wallet,
+  banknote: Banknote,
+  landmark: Landmark,
+  smartphone: Smartphone,
+  "credit-card": CreditCard,
+  "trending-up": TrendingUp,
+  house: House,
+  tag: Tag,
+} satisfies Record<string, LucideIcon>;
+
+export const ACCOUNT_STYLE: Record<FinanceAccountType, {
+  icon: keyof typeof FINANCE_ICONS;
+  badge: string;
+  accent: string;
+}> = {
+  cash: {
+    icon: "banknote",
+    badge: "bg-emerald-500/12 text-emerald-600 ring-1 ring-emerald-500/20 dark:text-emerald-300",
+    accent: "from-emerald-400/12 to-transparent",
+  },
+  bank: {
+    icon: "landmark",
+    badge: "bg-sky-500/12 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-300",
+    accent: "from-sky-400/12 to-transparent",
+  },
+  ewallet: {
+    icon: "smartphone",
+    badge: "bg-teal-500/12 text-teal-600 ring-1 ring-teal-500/20 dark:text-teal-300",
+    accent: "from-teal-400/12 to-transparent",
+  },
+  credit: {
+    icon: "credit-card",
+    badge: "bg-rose-500/12 text-rose-600 ring-1 ring-rose-500/20 dark:text-rose-300",
+    accent: "from-rose-400/12 to-transparent",
+  },
+  investment: {
+    icon: "trending-up",
+    badge: "bg-violet-500/12 text-violet-600 ring-1 ring-violet-500/20 dark:text-violet-300",
+    accent: "from-violet-400/12 to-transparent",
+  },
+  other: {
+    icon: "wallet",
+    badge: "bg-amber-500/12 text-amber-600 ring-1 ring-amber-500/20 dark:text-amber-300",
+    accent: "from-amber-400/12 to-transparent",
+  },
+};
+
+// 单个 Emoji 可由肤色、连接符、国旗或键帽的多个码点组成。
+const emojiIcon = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}|\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{Emoji_Modifier}?)*)$/u;
+
+function resolveIcon(value: string): LucideIcon | string | undefined {
+  const icon = value.trim();
+  const key = icon.toLowerCase();
+  if (Object.hasOwn(FINANCE_ICONS, key)) return FINANCE_ICONS[key as keyof typeof FINANCE_ICONS];
+  if (emojiIcon.test(icon)) return icon;
+}
+
+export function financeColor(value: string): string | undefined {
+  const color = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(color)) return color;
+  if (/^#[0-9a-f]{3}$/.test(color)) return "#" + [...color.slice(1)].map((digit) => digit.repeat(2)).join("");
+}
+
+function iconColors(color: string) {
+  return {
+    color: `color-mix(in srgb, ${color} 45%, var(--color-text-primary))`,
+    backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`,
+    boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 32%, transparent)`,
+  };
+}
+
+function Glyph({ icon: Icon, size }: { icon: LucideIcon | string; size: number }) {
+  return typeof Icon === "string" ? <span className="leading-none" style={{ fontSize: size }}>{Icon}</span> : <Icon size={size} />;
+}
+
+export function AccountIcon({
+  account, className, size = 16,
+}: { account: Pick<FinanceAccount, "type" | "icon" | "color">; className?: string; size?: number }) {
+  const fallback = ACCOUNT_STYLE[account.type] ?? ACCOUNT_STYLE.other;
+  const color = financeColor(account.color);
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("inline-flex shrink-0 items-center justify-center", color ? "text-tx-primary" : fallback.badge, className)}
+      style={color ? iconColors(color) : undefined}
+    >
+      <Glyph icon={resolveIcon(account.icon) ?? FINANCE_ICONS[fallback.icon]} size={size} />
+    </span>
+  );
+}
+
+export function CategoryIcon({
+  category, className, size = 12,
+}: { category: Pick<FinanceCategory, "icon" | "color">; className?: string; size?: number }) {
+  const icon = resolveIcon(category.icon);
+  const color = financeColor(category.color);
+  return icon ? (
+    <span aria-hidden="true" className={cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-app-hover text-tx-secondary", className)}
+      style={color ? iconColors(color) : undefined}>
+      <Glyph icon={icon} size={size} />
+    </span>
+  ) : (
+    <span aria-hidden="true" className={cn("h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-app-surface", className)}
+      style={{ backgroundColor: color ?? "var(--color-text-tertiary)" }} />
+  );
+}

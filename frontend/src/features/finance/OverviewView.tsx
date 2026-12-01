@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { prompt } from "@/components/ui/confirm";
 import { cn } from "@/lib/utils";
 import { financeApi } from "./financeApi";
+import { AccountIcon } from "./financeAppearance";
 import { budgetProgress, centsToYuanInput, parseYuanToCents } from "./financeFormat";
 import type { FinanceOverview } from "./financeTypes";
 import { Card, EmptyState, Money, categoryLabel, useFinance, useMoneyFormatter } from "./financeUi";
@@ -138,7 +139,7 @@ export default function OverviewView({
   onQuickAdd?: () => void;
 }) {
   const { t } = useTranslation();
-  const { today, changeToken } = useFinance();
+  const { accounts, today, changeToken } = useFinance();
   const format = useMoneyFormatter();
   const reduced = useReducedMotion();
   const [data, setData] = useState<FinanceOverview | null>(null);
@@ -170,6 +171,7 @@ export default function OverviewView({
   if (!data) return <EmptyState text={t("finance.common.loading")} />;
 
   const budget = budgetProgress(data.monthSummary.expenseCents, budgetCents);
+  const activeAccounts = accounts.filter((account) => !account.archived);
 
   return (
     <div className="space-y-4">
@@ -294,6 +296,23 @@ export default function OverviewView({
           </Card>
         </motion.div>
       </div>
+
+      {activeAccounts.length > 0 && (
+        <Card className="p-5">
+          <SectionTitle icon={<Wallet size={15} />} title={t("finance.accounts.title")} />
+          <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {activeAccounts.map((account) => (
+              <li key={account.id} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-app-border/70 bg-app-hover/40 p-2.5">
+                <AccountIcon account={account} className="h-9 w-9 shrink-0 rounded-xl" />
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-tx-secondary" title={account.name}>{account.name}</div>
+                  <Money cents={account.balanceCents} className="block truncate text-sm font-semibold text-tx-primary" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-5">

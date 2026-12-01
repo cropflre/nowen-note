@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { confirm } from "@/components/ui/confirm";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import AccountSelect from "./AccountSelect";
 import { financeApi } from "./financeApi";
+import { AccountIcon, CategoryIcon } from "./financeAppearance";
 import { groupTransactionsByDate, shiftMonthKey, transactionSign } from "./financeFormat";
 import type { FinanceTransaction, FinanceTransactionType } from "./financeTypes";
 import { Card, EmptyState, Money, categoryLabel, financeErrorMessage, inputClass, useFinance, useMoneyFormatter } from "./financeUi";
@@ -25,28 +27,49 @@ export function downloadBlob(blob: Blob, filename: string): void {
 
 export function TransactionRow({ tx, onOpen, onDelete }: { tx: FinanceTransaction; onOpen?: () => void; onDelete?: () => void }) {
   const { t } = useTranslation();
+  const { accounts, categories } = useFinance();
   const sign = transactionSign(tx);
-  const title = tx.type === "transfer"
-    ? `${tx.accountName ?? ""} → ${tx.targetAccountName ?? ""}`
-    : tx.type === "adjustment"
-      ? t("finance.type.adjustment")
-      : categoryLabel(t, tx.type, tx.categorySystemKey, tx.categoryName);
+  const sourceAccount = accounts.find((account) => account.id === tx.accountId);
+  const targetAccount = tx.targetAccountId ? accounts.find((account) => account.id === tx.targetAccountId) : null;
+  const category = tx.categoryId ? categories.find((item) => item.id === tx.categoryId) : null;
+  const title = tx.type === "transfer" ? "" : tx.type === "adjustment"
+    ? t("finance.type.adjustment")
+    : categoryLabel(t, tx.type, tx.categorySystemKey, tx.categoryName);
   const Icon = tx.type === "transfer" ? ArrowRightLeft : tx.type === "adjustment" ? Scale : null;
 
   return (
     <li className="group flex items-center gap-2 rounded-2xl px-2 py-2 transition-colors hover:bg-app-hover/65">
       <button type="button" onClick={onOpen} disabled={!onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <span
-          aria-hidden
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-app-hover text-xs font-bold text-tx-secondary shadow-sm transition-transform duration-200 group-hover:scale-105"
-          style={tx.categoryColor ? { backgroundColor: `${tx.categoryColor}20`, color: tx.categoryColor } : undefined}
-        >
-          {Icon ? <Icon size={15} /> : title.slice(0, 1)}
-        </span>
+        {!Icon && category?.icon ? (
+          <CategoryIcon category={category} size={15} className="h-9 w-9 rounded-2xl" />
+        ) : (
+          <span
+            aria-hidden
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-app-hover text-xs font-bold text-tx-secondary shadow-sm transition-transform duration-200 group-hover:scale-105"
+            style={tx.categoryColor ? { backgroundColor: `${tx.categoryColor}20`, color: tx.categoryColor } : undefined}
+          >
+            {Icon ? <Icon size={15} /> : title.slice(0, 1)}
+          </span>
+        )}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-tx-primary">{title}</span>
+          <span className="flex items-center gap-1 truncate text-sm font-medium text-tx-primary">
+            {tx.type === "transfer" ? (
+              <>
+                {sourceAccount && <AccountIcon account={sourceAccount} size={11} className="h-4 w-4 rounded" />}
+                <span className="min-w-0 truncate">{tx.accountName}</span>
+                <span>→</span>
+                {targetAccount && <AccountIcon account={targetAccount} size={11} className="h-4 w-4 rounded" />}
+                <span className="min-w-0 truncate">{tx.targetAccountName}</span>
+              </>
+            ) : title}
+          </span>
           <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-tx-tertiary">
-            {tx.type !== "transfer" && <span className="truncate">{tx.accountName}</span>}
+            {tx.type !== "transfer" && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                {sourceAccount && <AccountIcon account={sourceAccount} size={10} className="h-4 w-4 rounded" />}
+                <span className="truncate">{tx.accountName}</span>
+              </span>
+            )}
             {tx.note && <span className="truncate">· {tx.note}</span>}
             {tx.linkedItemName && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
@@ -197,10 +220,15 @@ export default function TransactionsView() {
               </option>
             ))}
           </select>
-          <select aria-label={t("finance.transactions.allAccounts")} value={accountId} onChange={(event) => setAccountId(event.target.value)} className={inputClass}>
-            <option value="">{t("finance.transactions.allAccounts")}</option>
-            {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-          </select>
+          <AccountSelect
+            accounts={accounts}
+            value={accountId}
+            onChange={setAccountId}
+            label={t("finance.transactions.allAccounts")}
+            emptyLabel={t("finance.transactions.allAccounts")}
+            allowEmpty
+            showLabel={false}
+          />
           <input type="search" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} placeholder={t("finance.transactions.search")} className={inputClass} />
         </div>
       </Card>
