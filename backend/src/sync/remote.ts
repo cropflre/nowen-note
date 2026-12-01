@@ -150,6 +150,8 @@ export type FetchLike = (
 const DEFAULT_TIMEOUT_MS = 30_000;
 const HEAVY_REQUEST_TIMEOUT_MS = 60_000;
 const SAFE_NETWORK_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,48}$/;
+/** 复用已被服务端关闭的 keep-alive 连接时，fetch 报出的底层错误码。 */
+const STALE_CONNECTION_REASONS = new Set(["ECONNRESET", "EPIPE", "UND_ERR_SOCKET"]);
 /**
  * 快照单页断流后原样重拉的等待间隔。
  * 全量快照要一页接一页拉完，大库跨外网时只要中途断一页就得从头再来；
@@ -421,7 +423,7 @@ export class SyncRemoteClient {
     scopeKey = SYNC_PERSONAL_SCOPE_KEY,
     subscription?: SyncProtocolSubscription,
   ): Promise<RemotePushResult> {
-    return this.request<RemotePushResult>(SYNC_V2_ROUTES.push, {
+    return this.postRetryingStaleConnection<RemotePushResult>(SYNC_V2_ROUTES.push, {
       method: "POST",
       query: this.query(scopeKey, {}, subscription),
       timeoutMs: HEAVY_REQUEST_TIMEOUT_MS,
@@ -440,10 +442,28 @@ export class SyncRemoteClient {
     scopeKey = SYNC_PERSONAL_SCOPE_KEY,
     subscription?: SyncProtocolSubscription,
   ): Promise<{ lastSequence: number; accessFingerprint: string }> {
-    return this.request<{ lastSequence: number; accessFingerprint: string }>(SYNC_V2_ROUTES.ack, {
+    return this.postRetryingStaleConnection<{ lastSequence: number; accessFingerprint: string }>(SYNC_V2_ROUTES.ack, {
       method: "POST",
       query: this.query(scopeKey, {}, subscription),
       body: { scopeKey, deviceId, sequence },
     });
+  }
+
+  /**
+   * 上传与 ACK 常紧跟长时间的同步落库（首次同步对账、全量重建）：事件循环被占住期间服务端已关掉空闲的
+   * keep-alive 连接，fetch 仍复用它，POST 又不像 GET 那样会自动重试，于是以 ECONNRESET 失败、整轮从头再来。
+   * 失败的请求已让连接池丢掉坏连接，连接被重置时立即重发一次；push 按 mutationId 去重、ACK 按序号取最大值，
+   * 重发不会重复写入。其他网络错误照旧交给调用方退避。
+   */
+  private async postRetryingStaleConnection<T>(
+    route: string,
+    init: { method: "POST"; query: string; body: unknown; timeoutMs?: number },
+  ): Promise<T> {
+    try {
+      return await this.request<T>(route, init);
+    } catch (error) {
+      if (!(error instanceof SyncError) || !STALE_CONNECTION_REASONS.has(error.diagnostic?.reason ?? "")) throw error;
+      return this.request<T>(route, init);
+    }
   }
 }

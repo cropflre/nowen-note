@@ -712,8 +712,13 @@ export async function runBootstrap(
     //
     // 直接调 client.push 而不走 Outbox：Bootstrap 期间触发器不写 Outbox
     // （闸门要求 ready），这里上传的是"当前最终状态"而非操作流。
+    // 服务端拒收（缺少依赖、载荷无效、服务端异常）不是内容冲突：就绪时转进待上传队列，由引擎按常规重试并显示原因。
+    const refused: RemoteEntityPayload[] = [];
     if (toPushAll.length > 0) {
-      const mutationIdFor = (item: RemoteEntityPayload) => `bootstrap-${profileId}-${item.entityType}-${item.entityId}-${createHash('sha256').update(JSON.stringify(item.payload ?? null)).digest('hex').slice(0, 24)}`;
+      // 服务端只接受 128 个字符以内的 mutationId。标签关联、收藏的 entityId 由两个 ID 拼成，原样拼进来会超长，
+      // 每条都被拒收。实体和内容一起折进哈希：同一份内容重传仍是同一个 ID，内容变了就换新 ID。
+      const mutationIdFor = (item: RemoteEntityPayload) => `bootstrap-${profileId}-${createHash('sha256')
+        .update(JSON.stringify([item.entityType, item.entityId, item.payload ?? null])).digest('hex').slice(0, 48)}`;
       for (const entityType of BOOTSTRAP_ENTITY_ORDER) {
         const ofType = toPushAll.filter((i) => i.entityType === entityType);
         // 本机目录按 createdAt 读出，但子目录可能早于后来才被移入的父目录创建：
@@ -734,34 +739,38 @@ export async function runBootstrap(
               payload: item.payload,
             })),
           );
-          const expectedIds = new Set(batch.map(mutationIdFor));
-          if (response.results.length !== expectedIds.size || new Set(response.results.map(result => result.mutationId)).size !== expectedIds.size
-            || response.results.some(result => !expectedIds.has(result.mutationId) || !['applied','duplicate','conflict'].includes(result.status))) {
+          const byMutation = new Map(batch.map((item) => [mutationIdFor(item), item] as const));
+          if (response.results.length !== byMutation.size || new Set(response.results.map(result => result.mutationId)).size !== byMutation.size
+            || response.results.some(result => !byMutation.has(result.mutationId) || !['applied','duplicate','conflict'].includes(result.status))) {
             throw new SyncError('SERVER_ERROR', '首次同步尚未获得完整确认，本机内容已保留，请重试');
           }
           for (const r of response.results) {
+            const item = byMutation.get(r.mutationId)!;
             if (r.status === "applied" || r.status === "duplicate") {
               pushed += 1;
-            } else if (r.status === "conflict") {
-              const item = batch.find(
-                (b) => mutationIdFor(b) === r.mutationId,
-              );
-              if (item) {
-                recordConflict(db, {
-                  profileId,
-                  entityType: item.entityType,
-                  entityId: item.entityId,
-                  localVersion: Number(item.payload?.version) || null,
-                  remoteVersion: r.serverVersion ?? null,
-                  localPayload: item.payload ?? null,
-                  // 远端内容留待下一轮 Pull 补齐，此处不猜。
-                  remotePayload: null,
-                  basePayload: null,
-                });
-                conflictCount += 1;
-              }
+            } else if (r.code === "VERSION_CONFLICT") {
+              // 首次同步失败后用户会反复重试，同一实体每轮都会再传一次：已有未处理的冲突就不再重复记账。
+              const alreadyOpen = db.prepare(`
+                SELECT 1 FROM sync_conflicts
+                WHERE profileId = ? AND scopeKey = ? AND entityType = ? AND entityId = ? AND status = 'unresolved'
+                LIMIT 1
+              `).get(profileId, SYNC_PERSONAL_SCOPE_KEY, item.entityType, item.entityId);
+              if (alreadyOpen) continue;
+              recordConflict(db, {
+                profileId,
+                entityType: item.entityType,
+                entityId: item.entityId,
+                localVersion: Number(item.payload?.version) || null,
+                remoteVersion: r.serverVersion ?? null,
+                localPayload: item.payload ?? null,
+                // 远端内容留待下一轮 Pull 补齐，此处不猜。
+                remotePayload: null,
+                basePayload: null,
+              });
+              conflictCount += 1;
+            } else {
+              refused.push(item);
             }
-            // 其他失败保留：下一轮 Bootstrap 重试即可，不丢数据。
           }
         }
       }
@@ -871,6 +880,21 @@ export async function runBootstrap(
 
     // --- ready：基线建立完成，触发器开始写 Outbox，增量引擎可启动 ---
     db.transaction(() => {
+      // 被拒收的条目按 ACK 前的本机内容入队（本机已删除的不再上传），排在 ACK 期间的新修改之前。
+      for (const item of refused) {
+        const current = observedLocal.get(`${item.entityType}:${item.entityId}`);
+        if (current) {
+          enqueueMutation(db, { profileId, deviceId, entityType: current.entityType, entityId: current.entityId,
+            operation: 'upsert', payload: current.payload });
+        }
+      }
+      // 旧版本把被拒收的标签关联、收藏记成了冲突（服务器一侧为空，只有这条路径会这样记）。关联同 ID 即同内容，
+      // 到这里本机的每条关联要么已在服务器上，要么已进待上传队列，这些冲突都不成立了。
+      db.prepare(`
+        UPDATE sync_conflicts SET status = 'resolved', resolvedAt = datetime('now')
+        WHERE profileId = ? AND scopeKey = ? AND status = 'unresolved'
+          AND entityType IN ('note_tag', 'favorite') AND remotePayload IS NULL
+      `).run(profileId, SYNC_PERSONAL_SCOPE_KEY);
       captureLocalEdits();
       setStatus(db, profileId, "ready", { cursor: null, error: null });
     })();

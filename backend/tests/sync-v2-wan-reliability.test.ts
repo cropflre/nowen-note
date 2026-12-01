@@ -392,3 +392,53 @@ test("Snapshot 连续网络断流时客户端可逐次缩页到 limit=1 并最�
   assert.ok(seenLimits.includes(1), `应允许一直缩页到 1，实际序列: ${JSON.stringify(seenLimits)}`);
   engine.stop();
 });
+
+test("DCC-003: SyncRemoteClient 的上传和 ACK 复用到已被服务端关闭的连接时立即重发一次，其他网络错误不重发", async () => {
+  const { SyncRemoteClient } = await import("../src/sync/remote");
+  const reset = () => Object.assign(new TypeError("fetch failed"), {
+    cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+  });
+  const makeClient = (failures: Array<() => unknown>) => {
+    const calls: string[] = [];
+    const client = new SyncRemoteClient({ serverUrl: "http://stale-connection.test", token: "fixture" }, {
+      fetchImpl: async (url, init) => {
+        const route = new URL(url).pathname.split("/").pop();
+        calls.push(`${init?.method} ${route}`);
+        const failure = failures.shift();
+        if (failure) throw failure();
+        const body = route === "push"
+          ? { scopeKey: "personal", accessFingerprint: "fp", serverSequence: 3, results: [{ mutationId: "m-1", status: "duplicate" }] }
+          : { lastSequence: 3, accessFingerprint: "fp" };
+        return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+      },
+    });
+    return { client, calls };
+  };
+  const mutation = { mutationId: "m-1", entityType: "tag" as const, entityId: "t-1", operation: "upsert" as const, payload: { name: "x" } };
+
+  // 首次同步整库对账后的第一批上传、整库落库后的 ACK：事件循环被占住期间服务端关掉了空闲连接。
+  const push = makeClient([reset]);
+  assert.equal((await push.client.push("device", [mutation])).results[0].status, "duplicate");
+  assert.deepEqual(push.calls, ["POST push", "POST push"]);
+  const ack = makeClient([reset]);
+  assert.equal((await ack.client.ack("device", 3)).lastSequence, 3);
+  assert.deepEqual(ack.calls, ["POST ack", "POST ack"]);
+
+  // 只重发一次：持续断流照常报错，交给引擎或首次同步按原有方式退避。
+  const down = makeClient([reset, reset, reset]);
+  await assert.rejects(
+    () => down.client.ack("device", 3),
+    (err: any) => err?.code === "NETWORK_UNAVAILABLE"
+      && err?.diagnostic?.step === "http.post/ack"
+      && err?.diagnostic?.reason === "ECONNRESET",
+  );
+  assert.equal(down.calls.length, 2);
+
+  // 没有底层错误码的普通断网不在这里重发。
+  const offline = makeClient([() => new TypeError("fetch failed")]);
+  await assert.rejects(
+    () => offline.client.push("device", [mutation]),
+    (err: any) => err?.code === "NETWORK_UNAVAILABLE" && err?.diagnostic?.reason === "NETWORK_ERROR",
+  );
+  assert.equal(offline.calls.length, 1);
+});

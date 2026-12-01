@@ -151,7 +151,7 @@ class FakeRemote {
       serverSequence: this.planSequence,
       results: mutations.map((m) => (
         this.conflictEntities.has(`${m.entityType}:${m.entityId}`)
-          ? { mutationId: m.mutationId, status: "conflict" as const, serverVersion: 9 }
+          ? { mutationId: m.mutationId, status: "conflict" as const, code: "VERSION_CONFLICT", serverVersion: 9 }
           : { mutationId: m.mutationId, status: "applied" as const }
       )),
     };
@@ -733,6 +733,21 @@ test("上传时服务端回冲突 → 记入台账，不覆盖也不丢失", asy
   const found = conflicts.find((c) => c.entityId === nb);
   assert.ok(found, "被拒绝的上传必须留下可恢复的记录");
   assert.ok(found.localPayload, "本机版本必须保留");
+});
+
+test("DCC-004: 首次同步失败后重试，同一实体的上传冲突只记一次", async () => {
+  resetAll();
+  const ids = seedProfile();
+  const nb = makeNotebook("本");
+
+  const remote = new FakeRemote();
+  remote.conflictEntities.add(`notebook:${nb}`);
+  // 用户反复点「继续首次同步」：每一轮都在 ACK 断开，冲突那一条每轮都会重新上传。
+  remote.ack = async () => { throw new SyncError("NETWORK_UNAVAILABLE", "ACK 断流"); };
+  await assert.rejects(run(remote, ids));
+  await assert.rejects(run(remote, ids));
+
+  assert.equal(listUnresolvedConflicts(db()).filter((c) => c.entityId === nb).length, 1);
 });
 
 test("resetBootstrap 只清对账进度，不动本地数据与 Outbox", async () => {
