@@ -88,6 +88,10 @@ function assertFid(fid) {
   return fid;
 }
 
+function fidIdentity(fid) {
+  return fid?.match(/\|([^|]+)$/)?.[1] ?? fid;
+}
+
 async function cachedPackages(tag, assets, cache, run) {
   await mkdir(cache, { recursive: true, mode: 0o700 });
   const missing = [];
@@ -135,7 +139,7 @@ async function uploadPackages({ files, folder, cli, temp, cache, drive }) {
     }
     const fid = assertFid(item.fid);
     const receipt = completed.get(file.name);
-    if (receipt?.fid === fid && receipt.size === file.size && receipt.digest === file.digest) {
+    if (receipt && fidIdentity(receipt.fid) === fidIdentity(fid) && receipt.size === file.size && receipt.digest === file.digest) {
       fids.push(fid);
       continue;
     }
@@ -175,7 +179,7 @@ async function uploadPackages({ files, folder, cli, temp, cache, drive }) {
     await rename(next, checkpoint);
     if (failure) throw failure;
   }
-  if (new Set(fids).size !== files.length) throw Error('夸克文件 ID 与发布清单不一致');
+  if (new Set(fids.map(fidIdentity)).size !== files.length) throw Error('夸克文件 ID 与发布清单不一致');
   return fids;
 }
 

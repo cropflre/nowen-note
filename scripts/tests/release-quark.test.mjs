@@ -48,6 +48,7 @@ test('先验包，再上传和分享，公开清单完整才回写 GitHub，重�
   let invalidDownload = true;
   let partialUpload = true;
   let partialShare = true;
+  let browseCount = 0;
   const run = (_program, args, options) => {
     if (args[0] === 'release') {
       events.push('download');
@@ -67,24 +68,25 @@ test('先验包，再上传和分享，公开清单完整才回写 GitHub，重�
     if (action === 'create-folder') return { fid: 'folder' };
     if (action === 'browse') {
       const file_path = join(cwd, 'listing.jsonl');
-      writeFileSync(file_path, sharedFiles.map(file => JSON.stringify(file)).join('\n'));
+      browseCount++;
+      writeFileSync(file_path, sharedFiles.map(file => JSON.stringify({ ...file, fid: `${browseCount}|${file.fid}` })).join('\n'));
       return { hasMore: false, file_path };
     }
     if (action === 'upload') {
       if (partialUpload) {
         assert.ok(arg.endsWith(name));
-        sharedFiles.push({ fid: 'apk|canonical-fid', filename: name, file_type: '1', size: asset.size });
+        sharedFiles.push({ fid: 'canonical-apk', filename: name, file_type: '1', size: asset.size });
         const error = Error('夸克 upload 失败（-204）');
         error.uploaded = [{ fileName: name, fileSize: asset.size, fileId: 'short-apk' }];
         throw error;
       }
       assert.equal(args.length, 4);
       assert.ok(arg.endsWith('SHA256SUMS'));
-      sharedFiles.push({ fid: 'sums|canonical-fid', filename: 'SHA256SUMS', file_type: '1', size: 67 + name.length });
+      sharedFiles.push({ fid: 'canonical-sums', filename: 'SHA256SUMS', file_type: '1', size: 67 + name.length });
       return { successCount: 1, fids: ['sums'] };
     }
     if (action === 'share') {
-      assert.deepEqual(args.slice(1, 3), ['apk|canonical-fid', 'sums|canonical-fid']);
+      assert.deepEqual(args.slice(1, 3), ['3|canonical-apk', '4|canonical-sums']);
       return { share_url: url };
     }
     if (action === 'share-detail') return { files: partialShare ? sharedFiles.slice(0, 1) : sharedFiles };
