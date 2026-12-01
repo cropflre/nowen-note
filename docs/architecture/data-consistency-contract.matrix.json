@@ -327,6 +327,7 @@
       "checks": [
         { "file": "backend/tests/sync-v2-login-route.test.ts", "case": "Lite 首次下载续期后拒绝不同账号，重试时可保存原账号的新凭据" },
         { "file": "backend/tests/journal-trash-routes.test.ts", "case": "DCC-006: journal restoration requires identity and keeps other accounts and workspace journals isolated" },
+        { "file": "backend/tests/finance-routes.test.ts", "case": "users cannot read, modify, delete or reference another user's finance data" },
         { "file": "backend/tests/share-management-route.test.ts", "case": "users without manage access cannot discover another user's shares" },
         { "file": "backend/tests/diary-file-attachments.test.ts", "case": "attachment ids cannot be swapped with media, reused, or taken from another user" },
         { "file": "backend/tests/migration-local-directory.test.ts", "case": "DCC-006: 本地文件夹直导强制校验桌面密钥与权限，拒绝未授权、API Token 与根目录请求" },

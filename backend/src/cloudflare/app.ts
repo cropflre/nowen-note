@@ -35,6 +35,7 @@ import taskRemindersRouter from "../routes/task-reminders";
 import taskTemplatesRouter from "../routes/task-templates";
 import habitsRouter from "../routes/habits";
 import diaryRouter from "../routes/diary";
+import financeRouter from "../routes/finance";
 import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "../lib/auth-security";
 import { attachRuntimeDatabase, getDb } from "../db/schema";
 import { seedDatabase } from "../db/seed";
@@ -186,6 +187,7 @@ export function createWorkerApp(): Hono {
   app.route("/api/habits", habitsRouter);
   app.use("/api/diary/attachments", limitAttachmentRequest);
   app.route("/api/diary", diaryRouter);
+  app.route("/api/finance", financeRouter);
   return app;
 }
 

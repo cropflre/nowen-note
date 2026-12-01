@@ -43,6 +43,7 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     const login = await call(s, "/api/auth/login", json({}, { username: "admin", password: "admin123" }));
     assert.equal(login.status, 200);
     const auth = { authorization: `Bearer ${login.body.token}` };
+    const financeOverview = "/api/finance/overview?month=2026-11&includeAssets=true&today=2026-11-30";
     const privateReads = [
       "/api/me", "/api/tags", "/api/knowledge-tree/?workspaceId=personal",
       "/api/knowledge-tree/shared-with-me?workspaceId=personal", "/api/note-templates?workspaceId=personal",
@@ -56,6 +57,7 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
       "/api/habits?includeArchived=1&checkinDate=2026-11-30",
       "/api/habits/stats?includeArchived=1&checkinDate=2026-11-30",
       "/api/diary/timeline?limit=20", "/api/diary/stats", "/api/attachment-folders",
+      "/api/finance/categories", financeOverview, "/api/finance/accounts",
     ];
     for (const path of privateReads) {
       const denied = await call(s, path, { headers: { "X-User-Id": login.body.user.id } });
@@ -96,6 +98,21 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     const other = { headers: { authorization: `Bearer ${otherUser.body.token}`, "X-User-Id": login.body.user.id } };
     const otherFolders = await call(s, "/api/attachment-folders", other);
     assert.deepEqual(otherFolders.body.folders, []);
+    const categories = await call(s, "/api/finance/categories", { headers: auth });
+    assert.ok(categories.body.some(category => category.kind === "expense"));
+    const account = await call(s, "/api/finance/accounts", json(auth, {
+      name: "测试账户", type: "cash", initialBalanceCents: 5000,
+    }));
+    assert.equal(account.status, 201);
+    const expense = await call(s, "/api/finance/transactions", json(auth, {
+      type: "expense", accountId: account.body.id, amountCents: 125, occurredOn: "2026-11-30",
+    }));
+    assert.equal(expense.status, 201);
+    const expensePath = "/api/finance/transactions/" + expense.body.transaction.id;
+    assert.deepEqual((await call(s, "/api/finance/accounts", other)).body, []);
+    assert.equal((await call(s, financeOverview, other)).body.netWorthCents, 0);
+    assert.equal((await call(s, expensePath, { ...other, method: "DELETE" })).status, 404);
+    assert.equal((await call(s, financeOverview, { headers: auth })).body.netWorthCents, 4875);
     const task = await call(s, "/api/tasks", json(auth, { title: "Cloudflare fixture task" }));
     assert.equal(task.status, 201);
     const map = await call(s, "/api/mindmaps", json(auth, { title: "Cloudflare fixture map" }));
@@ -128,6 +145,11 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     const again = await call(s, "/api/auth/login", json({}, { username: "admin", password: "admin123" }));
     assert.equal(again.status, 200);
     const auth2 = { authorization: `Bearer ${again.body.token}` };
+    const persistedOverview = await call(s, financeOverview, { headers: auth2 });
+    assert.equal(persistedOverview.body.netWorthCents, 4875);
+    assert.equal(persistedOverview.body.monthSummary.expenseCents, 125);
+    assert.equal((await call(s, expensePath, { method: "DELETE", headers: auth2 })).status, 200);
+    assert.equal((await call(s, financeOverview, { headers: auth2 })).body.netWorthCents, 5000);
     const timeline = await call(s, "/api/diary/timeline", { headers: auth2 });
     assert.ok(timeline.body.items.some(item => item.id === diary.body.id));
     const tags = await call(s, "/api/tags?includeEmpty=true", { headers: auth2 });
