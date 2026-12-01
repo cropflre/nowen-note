@@ -99,10 +99,15 @@ describe("round-trip permission transfer UI bridge", () => {
   });
 
   it("submits applyPermissions and source-to-target mappings only on formal import", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
-      success: true,
-      importBatch: { id: "batch-1", undoAvailable: true },
-    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    // 服务端没有分片暂存接口时走整包上传；分片路径的权限字段见 nowenPackageUpload.test.ts。
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => (
+      String(input).includes("/package/uploads")
+        ? new Response(JSON.stringify({ error: "Not Found" }), { status: 404, headers: { "Content-Type": "application/json" } })
+        : new Response(JSON.stringify({
+          success: true,
+          importBatch: { id: "batch-1", undoAvailable: true },
+        }), { status: 200, headers: { "Content-Type": "application/json" } })
+    ));
     const file = new File(["zip"], "team.nowen.zip", { type: "application/zip" });
 
     await submitRoundTripPackage(file, {
@@ -113,8 +118,8 @@ describe("round-trip permission transfer UI bridge", () => {
       permissionMappings: { "source-a": "target-a" },
     });
 
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toContain("/settings/import-batches/package");
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(String(url)).toContain("/settings/import-batches/package?");
     expect(String(url)).toContain("workspaceId=workspace-1");
     const body = init?.body as FormData;
     expect(body.get("applyPermissions")).toBe("true");

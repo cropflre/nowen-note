@@ -344,11 +344,32 @@ export default function DataManager() {
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [isExportingNowen, setIsExportingNowen] = useState(false);
+  const [nowenExportProgress, setNowenExportProgress] = useState<{
+    phase: "preparing" | "attachments" | "packing" | "compressing" | "downloading" | "done" | "error";
+    percent: number;
+    current?: number;
+    total?: number;
+    loadedBytes?: number;
+    totalBytes?: number;
+    stats?: { notes: number; attachments: number; warnings: number };
+    message?: string;
+  } | null>(null);
   const [exportFormat, setExportFormat] = useState<"markdown" | "nowen">("markdown");
 
   // Import state
   const [importFiles, setImportFiles] = useState<ImportFileInfo[]>([]);
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
+  const [nowenImportProgress, setNowenImportProgress] = useState<{
+    stage: "dryRun" | "import";
+    phase: "uploading" | "analyzing" | "parsing" | "attachments" | "importing" | "finalizing" | "done" | "error";
+    percent: number;
+    current?: number;
+    total?: number;
+    loadedBytes?: number;
+    totalBytes?: number;
+    counts?: { notes?: number; attachments?: number };
+    message?: string;
+  } | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [serverSiyuanFile, setServerSiyuanFile] = useState<File | null>(null);
   const [siyuanImportContentFormat, setSiyuanImportContentFormat] = useState<ImportTargetContentFormat>(
@@ -433,9 +454,13 @@ export default function DataManager() {
   // Nowen 数据包导出
   const handleExportNowenPackage = async () => {
     setIsExportingNowen(true);
+    setNowenExportProgress({ phase: "preparing", percent: 2 });
     try {
       if (!effectiveWorkspaceId) return;
-      const { blob, filename } = await api.downloadNowenPackage({ workspaceId: effectiveWorkspaceId });
+      const { blob, filename } = await api.downloadNowenPackage({
+        workspaceId: effectiveWorkspaceId,
+        onProgress: (progress) => setNowenExportProgress(progress),
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -444,9 +469,11 @@ export default function DataManager() {
       a.click();
       document.body.removeChild(a);
       scheduleObjectUrlRevocation(url);
+      setNowenExportProgress((prev) => (prev ? { ...prev, phase: "done", percent: 100 } : { phase: "done", percent: 100 }));
       toast.success(t('note.nowenPackageSuccess'));
     } catch (err: any) {
       console.error("[NowenPackageExport] Failed:", err);
+      setNowenExportProgress({ phase: "error", percent: 0, message: err?.message || t('note.nowenPackageFailed') });
       toast.error(t('note.nowenPackageFailed'));
     } finally {
       setIsExportingNowen(false);
@@ -1000,30 +1027,43 @@ export default function DataManager() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-1">{t('dataManager.title')}</h3>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">
-          {t('dataManager.description')}
-        </p>
-
+    <div className="space-y-5">
+      <div className="relative overflow-hidden rounded-2xl border border-app-border/80 bg-gradient-to-br from-emerald-500/[0.07] via-app-elevated/85 to-teal-500/[0.07] p-5 shadow-xs backdrop-blur-sm">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-teal-400/15 blur-2xl" />
+        <div className="relative flex items-start gap-3.5">
+          <motion.span
+            whileHover={{ rotate: [0, -10, 10, 0], scale: 1.08 }}
+            transition={{ duration: 0.45 }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500/20 via-teal-400/18 to-sky-500/20 text-emerald-600 shadow-xs ring-1 ring-emerald-500/25 dark:text-emerald-300"
+          >
+            <HardDrive size={20} />
+          </motion.span>
+          <div className="min-w-0">
+            <h3 className="text-base font-bold tracking-tight text-tx-primary">{t('dataManager.title')}</h3>
+            <p className="mt-1 text-xs leading-relaxed text-tx-secondary">
+              {t('dataManager.description')}
+            </p>
+          </div>
+        </div>
       </div>
       {activeSubTab === null && !isMobileLocalMode() && <RemoteImageLocalizationPanel />}
       {activeSubTab === null ? (isAdmin && !isMobileLocalMode() ? (
         <BackupCenter
           migration={<DataTransferCenter onImport={() => setActiveSubTab("migration")} onExport={() => setActiveSubTab("export")} />}
-          advanced={<><DesktopDataSafetyCard currentUser={currentUser} /><DataFileSection />        <section className="mt-8 pt-6 border-t-2 border-dashed border-red-300/50 dark:border-red-900/40">
-          <div className="flex items-center gap-2 mb-2">
-            <AlertTriangle size={18} className="text-red-500" />
-            <h4 className="text-base font-bold text-red-600 dark:text-red-500">{t('dataManager.dangerZone')}</h4>
+          advanced={<><DesktopDataSafetyCard currentUser={currentUser} /><DataFileSection />        <section className="mt-6 rounded-2xl border border-dashed border-rose-400/45 bg-rose-500/[0.05] p-5">
+          <div className="mb-2 flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500/15 text-rose-500">
+              <AlertTriangle size={16} />
+            </span>
+            <h4 className="text-sm font-bold text-rose-600 dark:text-rose-400">{t('dataManager.dangerZone')}</h4>
           </div>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">
+          <p className="mb-4 text-xs leading-relaxed text-tx-secondary">
             {t('dataManager.dangerDescription')}
           </p>
 
           <button
             onClick={() => { setShowResetModal(true); setConfirmText(""); setResetError(""); setSudoPwd(""); }}
-            className="px-4 py-2 border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 font-medium rounded-lg transition-colors text-sm"
+            className="rounded-xl border border-rose-400/45 bg-app-elevated px-4 py-2 text-xs font-semibold text-rose-600 transition-all hover:bg-rose-500/10 dark:text-rose-400"
           >
             {t('dataManager.factoryReset')}
           </button>
@@ -1139,27 +1179,29 @@ export default function DataManager() {
         </section></>}
         />
       ) : <DataTransferCenter onImport={() => setActiveSubTab("migration")} onExport={() => setActiveSubTab("export")} />) : (
-        <div className="space-y-3">
-          <button type="button" onClick={() => setActiveSubTab(null)} disabled={isExporting || isExportingNowen || isImporting} className="text-xs text-indigo-600 dark:text-indigo-400">{t("dataManager.overview.back")}</button>
-          {(activeSubTab === "export" || activeSubTab === "migration" || ["siyuan", "generic", "nowen", "yuque"].includes(activeImportMethod)) && <label className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
-            {t("dataManager.overview.scope")}
-            <select aria-label={t("dataManager.overview.scope")} value={scope} onChange={(e) => setScope(e.target.value as Scope)} disabled={isExporting || isExportingNowen || isImporting} className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900">
-              <option value="personal">{t("dataManager.scope.personal")}</option>
-              {isAdmin && <option value="workspace">{t("dataManager.scope.workspace")}</option>}
-            </select>
-            {scope === "workspace" && <select aria-label={t("dataManager.scope.currentWorkspaceLabel")} value={selectedWorkspaceId} onChange={(e) => setSelectedWorkspaceId(e.target.value)} disabled={isExporting || isExportingNowen || isImporting} className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900">
-              <option value="">{t("dataManager.scope.workspaceNeedSwitch")}</option>
-              {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>}
-          </label>}
-                  {activeSubTab !== "migration" && <section className="mb-4 flex flex-col gap-3 rounded-xl border border-zinc-200 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-800/30 sm:flex-row sm:items-center">
+        <div className="space-y-3.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => setActiveSubTab(null)} disabled={isExporting || isExportingNowen || isImporting} className="inline-flex items-center gap-1 rounded-xl border border-app-border/80 bg-app-surface px-3 py-1.5 text-xs font-semibold text-emerald-600 transition-all hover:border-emerald-400/50 hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-300">{t("dataManager.overview.back")}</button>
+            {(activeSubTab === "export" || activeSubTab === "migration" || ["siyuan", "generic", "nowen", "yuque"].includes(activeImportMethod)) && <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-tx-secondary">
+              {t("dataManager.overview.scope")}
+              <select aria-label={t("dataManager.overview.scope")} value={scope} onChange={(e) => setScope(e.target.value as Scope)} disabled={isExporting || isExportingNowen || isImporting} className="rounded-xl border border-app-border/80 bg-app-elevated px-3 py-1.5 text-xs text-tx-primary outline-none focus:border-emerald-400">
+                <option value="personal">{t("dataManager.scope.personal")}</option>
+                {isAdmin && <option value="workspace">{t("dataManager.scope.workspace")}</option>}
+              </select>
+              {scope === "workspace" && <select aria-label={t("dataManager.scope.currentWorkspaceLabel")} value={selectedWorkspaceId} onChange={(e) => setSelectedWorkspaceId(e.target.value)} disabled={isExporting || isExportingNowen || isImporting} className="rounded-xl border border-app-border/80 bg-app-elevated px-3 py-1.5 text-xs text-tx-primary outline-none focus:border-emerald-400">
+                <option value="">{t("dataManager.scope.workspaceNeedSwitch")}</option>
+                {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>}
+            </label>}
+          </div>
+                  {activeSubTab !== "migration" && <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-app-border/80 bg-app-elevated/80 p-4 shadow-xs backdrop-blur-sm sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-              <ListTodo size={19} />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/20 to-violet-500/20 text-indigo-600 ring-1 ring-indigo-500/20 dark:text-indigo-300">
+              <ListTodo size={18} />
             </div>
             <div className="min-w-0">
-              <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t("dataManager.overview.tasks")}</h4>
-              <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+              <h4 className="text-sm font-bold text-tx-primary">{t("dataManager.overview.tasks")}</h4>
+              <p className="mt-0.5 text-xs leading-5 text-tx-secondary">
                 {t("dataManager.overview.taskHint")}
               </p>
             </div>
@@ -1167,7 +1209,7 @@ export default function DataManager() {
           <button
             type="button"
             onClick={openTaskDataTransfer}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 shadow-sm transition-colors hover:border-indigo-300 hover:text-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-700 dark:hover:text-indigo-400"
+            className="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-xl border border-app-border/80 bg-app-surface px-3.5 py-2 text-xs font-semibold text-tx-primary shadow-2xs transition-all hover:-translate-y-0.5 hover:border-indigo-400/50 hover:text-indigo-600 dark:hover:text-indigo-300"
           >
             {t("dataManager.overview.taskAction")}
             <ChevronRight size={14} />
@@ -1184,6 +1226,10 @@ export default function DataManager() {
         localOnly={isMobileLocalMode()}
         canConfigureLimits={isAdmin}
         onLegacyImport={() => setActiveSubTab("import")}
+        onNowenPackageImport={() => {
+          setActiveImportMethod("nowen");
+          setActiveSubTab("import");
+        }}
         onImported={(job) => {
           if ((job.workspaceId || "personal") === (getCurrentWorkspace() || "personal")) {
             void api.getNotebooks().then(actions.setNotebooks).catch(console.error);
@@ -1226,29 +1272,29 @@ export default function DataManager() {
             </div>
           )}
 
-          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30 p-4">
-            <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">
+          <div className="rounded-2xl border border-app-border/80 bg-app-elevated/80 p-5 shadow-xs backdrop-blur-sm">
+            <p className="mb-4 text-xs leading-relaxed text-tx-secondary">
               {t(exportFormat === "markdown" ? "dataManager.exportDescription" : "dataManager.overview.nowenHint")}
             </p>
 
             {exportProgress && (
               <div className="mb-4">
-                <div className="flex items-center gap-2 mb-2">
+                <div className="mb-2 flex items-center gap-2">
                   {exportProgress.phase === "error" ? (
-                    <AlertCircle size={16} className="text-red-500" />
+                    <AlertCircle size={16} className="text-rose-500" />
                   ) : exportProgress.phase === "done" ? (
-                    <CheckCircle size={16} className="text-green-500" />
+                    <CheckCircle size={16} className="text-emerald-500" />
                   ) : (
-                    <Loader2 size={16} className="text-indigo-500 animate-spin" />
+                    <Loader2 size={16} className="animate-spin text-teal-500" />
                   )}
-                  <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                  <span className="text-xs font-medium text-tx-secondary">
                     {exportProgress.message}
                   </span>
                 </div>
                 {exportProgress.phase === "packing" && (
-                  <div className="w-full bg-zinc-200 dark:bg-zinc-700 rounded-full h-1.5">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-app-hover">
                     <motion.div
-                      className="bg-indigo-500 h-1.5 rounded-full"
+                      className="h-2 rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500"
                       initial={{ width: 0 }}
                       animate={{ width: `${exportProgress.current}%` }}
                       transition={{ duration: 0.3 }}
@@ -1258,28 +1304,37 @@ export default function DataManager() {
               </div>
             )}
 
-            <fieldset className="mb-4 space-y-2">
-              <legend className="mb-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">{t("dataManager.overview.exportFormat")}</legend>
-              {(["markdown", "nowen"] as const).map((format) => <label key={format} className="flex items-start gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
-                <input type="radio" name="data-export-format" value={format} checked={exportFormat === format} onChange={() => setExportFormat(format)} disabled={isExporting || isExportingNowen} className="mt-0.5 accent-indigo-600" />
-                <span className="text-sm text-zinc-700 dark:text-zinc-300">{t(`dataManager.overview.${format}`)}<span className="mt-1 block text-xs text-zinc-500">{t(`dataManager.overview.${format}Hint`)}</span></span>
-              </label>)}
+            <fieldset className="mb-4 space-y-2.5">
+              <legend className="mb-2 text-xs font-bold text-tx-secondary">{t("dataManager.overview.exportFormat")}</legend>
+              {(["markdown", "nowen"] as const).map((format) => (
+                <label
+                  key={format}
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3.5 transition-all ${
+                    exportFormat === format
+                      ? "border-emerald-400/60 bg-emerald-500/[0.07] ring-1 ring-emerald-500/15"
+                      : "border-app-border/80 bg-app-surface/70 hover:border-emerald-400/35"
+                  }`}
+                >
+                  <input type="radio" name="data-export-format" value={format} checked={exportFormat === format} onChange={() => setExportFormat(format)} disabled={isExporting || isExportingNowen} className="mt-0.5 accent-emerald-600" />
+                  <span className="text-sm font-semibold text-tx-primary">{t(`dataManager.overview.${format}`)}<span className="mt-1 block text-xs font-normal text-tx-secondary">{t(`dataManager.overview.${format}Hint`)}</span></span>
+                </label>
+              ))}
             </fieldset>
             {exportFormat === "markdown" && <>
             {/* 导出选项：图片处理策略 */}
-            <label className="flex items-start gap-2 mb-3 cursor-pointer select-none">
+            <label className="mb-4 flex cursor-pointer select-none items-start gap-2.5 rounded-xl border border-app-border/70 bg-app-surface/65 p-3">
               <input
                 type="checkbox"
                 checked={exportInlineImages}
                 onChange={(e) => setExportInlineImages(e.target.checked)}
                 disabled={isExporting}
-                className="mt-0.5 w-4 h-4 accent-indigo-600 cursor-pointer"
+                className="mt-0.5 h-4 w-4 cursor-pointer accent-emerald-600"
               />
-              <span className="text-sm">
-                <span className="text-zinc-700 dark:text-zinc-300">
+              <span className="text-xs">
+                <span className="font-semibold text-tx-primary">
                   {t('dataManager.exportInlineImages')}
                 </span>
-                <span className="block text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                <span className="mt-0.5 block text-tx-secondary">
                   {t('dataManager.exportInlineImagesHint')}
                 </span>
               </span>
@@ -1288,26 +1343,26 @@ export default function DataManager() {
             <button
               onClick={handleExportAll}
               disabled={isExporting || workspaceScopeNotReady || personalExportLocked}
-              className={`flex items-center justify-center w-full py-2.5 px-4 rounded-lg font-medium text-sm transition-all ${isExporting || workspaceScopeNotReady || personalExportLocked
-                ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
+              className={`flex w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${isExporting || workspaceScopeNotReady || personalExportLocked
+                ? "cursor-not-allowed bg-app-hover text-tx-tertiary"
                 : exportProgress?.phase === "done"
-                  ? "bg-green-500 hover:bg-green-600 text-white shadow-md"
-                  : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-md hover:shadow-lg"
+                  ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm"
+                  : "bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 text-white shadow-sm shadow-emerald-500/20 hover:-translate-y-0.5 hover:shadow-md"
                 }`}
             >
               {isExporting ? (
                 <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   {t('dataManager.exporting')}
                 </>
               ) : exportProgress?.phase === "done" ? (
                 <>
-                  <CheckCircle className="w-4 h-4 mr-2" />
+                  <CheckCircle className="mr-2 h-4 w-4" />
                   {t('dataManager.exportSuccess')}
                 </>
               ) : (
                 <>
-                  <Download className="w-4 h-4 mr-2" />
+                  <Download className="mr-2 h-4 w-4" />
                   {t('dataManager.exportAsZip')}
                 </>
               )}
@@ -1316,32 +1371,100 @@ export default function DataManager() {
             </>}
             {exportFormat === "nowen" && <>
             {/* Nowen 数据包导出 */}
-            <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-700">
-              <div className="flex items-center gap-2 mb-2">
+            <div className="mt-4 border-t border-app-border/70 pt-4">
+              <div className="mb-2 flex items-center gap-2">
                 <Package size={16} className="text-violet-500" />
-                <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                <span className="text-sm font-bold text-tx-primary">
                   {t('note.nowenPackage')}
                 </span>
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
+              <p className="mb-3 text-xs text-tx-secondary">
                 {t('note.nowenPackageDesc')}
               </p>
+              {nowenExportProgress && (
+                <div
+                  data-testid="nowen-export-progress"
+                  className="mb-3 rounded-xl border border-app-border/75 bg-app-surface/80 p-3"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-tx-primary">
+                      {nowenExportProgress.phase === "error" ? (
+                        <AlertCircle size={15} className="shrink-0 text-rose-500" />
+                      ) : nowenExportProgress.phase === "done" ? (
+                        <CheckCircle size={15} className="shrink-0 text-emerald-500" />
+                      ) : (
+                        <Loader2 size={15} className="shrink-0 animate-spin text-violet-500" />
+                      )}
+                      <span className="truncate">
+                        {nowenExportProgress.phase === "preparing" && "正在扫描笔记与目录结构…"}
+                        {nowenExportProgress.phase === "attachments" && (
+                          nowenExportProgress.total
+                            ? `正在读取附件 (${nowenExportProgress.current ?? 0}/${nowenExportProgress.total})…`
+                            : "正在读取附件…"
+                        )}
+                        {nowenExportProgress.phase === "packing" && (
+                          nowenExportProgress.total
+                            ? `正在打包笔记 (${nowenExportProgress.current ?? 0}/${nowenExportProgress.total})…`
+                            : "正在打包笔记…"
+                        )}
+                        {nowenExportProgress.phase === "compressing" && "正在压缩 Nowen 数据包…"}
+                        {nowenExportProgress.phase === "downloading" && (
+                          nowenExportProgress.loadedBytes && nowenExportProgress.totalBytes
+                            ? `正在下载数据包 (${fmtBytes(nowenExportProgress.loadedBytes)} / ${fmtBytes(nowenExportProgress.totalBytes)})…`
+                            : nowenExportProgress.loadedBytes
+                              ? `正在下载数据包 (${fmtBytes(nowenExportProgress.loadedBytes)})…`
+                              : "正在下载数据包…"
+                        )}
+                        {nowenExportProgress.phase === "done" && (
+                          nowenExportProgress.stats
+                            ? `导出完成：${nowenExportProgress.stats.notes} 篇笔记，${nowenExportProgress.stats.attachments} 个附件`
+                            : t('note.nowenPackageSuccess')
+                        )}
+                        {nowenExportProgress.phase === "error" && (nowenExportProgress.message || t('note.nowenPackageFailed'))}
+                      </span>
+                    </span>
+                    {nowenExportProgress.phase !== "error" && (
+                      <span className="shrink-0 font-semibold tabular-nums text-violet-600 dark:text-violet-300">
+                        {Math.max(0, Math.min(100, Math.round(nowenExportProgress.percent)))}%
+                      </span>
+                    )}
+                  </div>
+                  {nowenExportProgress.phase !== "error" && (
+                    <div
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.max(0, Math.min(100, Math.round(nowenExportProgress.percent)))}
+                      className="h-2 w-full overflow-hidden rounded-full bg-app-hover"
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          nowenExportProgress.phase === "done"
+                            ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+                            : "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500"
+                        }`}
+                        style={{ width: `${Math.max(2, Math.min(100, nowenExportProgress.percent))}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
               <button
                 onClick={handleExportNowenPackage}
                 disabled={isExportingNowen || workspaceScopeNotReady || personalExportLocked}
-                className={`flex items-center justify-center w-full py-2 px-4 rounded-lg font-medium text-sm transition-all ${isExportingNowen || workspaceScopeNotReady || personalExportLocked
-                  ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
-                  : "bg-violet-600 hover:bg-violet-700 text-white shadow-md hover:shadow-lg"
+                className={`flex w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${isExportingNowen || workspaceScopeNotReady || personalExportLocked
+                  ? "cursor-not-allowed bg-app-hover text-tx-tertiary"
+                  : "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500 text-white shadow-sm shadow-indigo-500/20 hover:-translate-y-0.5 hover:shadow-md"
                   }`}
               >
                 {isExportingNowen ? (
                   <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     {t('note.nowenPackageExporting')}
                   </>
                 ) : (
                   <>
-                    <Package className="w-4 h-4 mr-2" />
+                    <Package className="mr-2 h-4 w-4" />
                     {t('note.nowenPackage')}
                   </>
                 )}
@@ -1973,6 +2096,73 @@ export default function DataManager() {
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
                     {t('note.nowenPackageImportDesc')}
                   </p>
+                  {nowenImportProgress && (
+                    <div
+                      data-testid="nowen-import-progress"
+                      className="mb-3 rounded-xl border border-app-border/75 bg-app-surface/80 p-3"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-tx-primary">
+                          {nowenImportProgress.phase === "error" ? (
+                            <AlertCircle size={15} className="shrink-0 text-rose-500" />
+                          ) : nowenImportProgress.phase === "done" ? (
+                            <CheckCircle size={15} className="shrink-0 text-emerald-500" />
+                          ) : (
+                            <Loader2 size={15} className="shrink-0 animate-spin text-violet-500" />
+                          )}
+                          <span className="truncate">
+                            {nowenImportProgress.phase === "uploading" && (
+                              nowenImportProgress.loadedBytes && nowenImportProgress.totalBytes
+                                ? `${nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检" : "正在上传数据包"} (${fmtBytes(nowenImportProgress.loadedBytes)} / ${fmtBytes(nowenImportProgress.totalBytes)})…`
+                                : nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检…" : "正在上传数据包…"
+                            )}
+                            {nowenImportProgress.phase === "analyzing" && "正在解析并校验数据包内容…"}
+                            {nowenImportProgress.phase === "parsing" && "正在解压并解析目录结构…"}
+                            {nowenImportProgress.phase === "attachments" && (
+                              nowenImportProgress.total
+                                ? `正在写入附件 (${nowenImportProgress.current ?? 0}/${nowenImportProgress.total})…`
+                                : "正在写入附件…"
+                            )}
+                            {nowenImportProgress.phase === "importing" && (
+                              nowenImportProgress.total
+                                ? `正在导入笔记 (${nowenImportProgress.current ?? 0}/${nowenImportProgress.total})…`
+                                : "正在导入笔记…"
+                            )}
+                            {nowenImportProgress.phase === "finalizing" && "正在建立索引与完成收尾…"}
+                            {nowenImportProgress.phase === "done" && (
+                              nowenImportProgress.counts
+                                ? `导入完成：${nowenImportProgress.counts.notes ?? 0} 篇笔记，${nowenImportProgress.counts.attachments ?? 0} 个附件`
+                                : t('note.nowenPackageImportSuccess')
+                            )}
+                            {nowenImportProgress.phase === "error" && (nowenImportProgress.message || t('note.nowenPackageImportFailed'))}
+                          </span>
+                        </span>
+                        {nowenImportProgress.phase !== "error" && (
+                          <span className="shrink-0 font-semibold tabular-nums text-violet-600 dark:text-violet-300">
+                            {Math.max(0, Math.min(100, Math.round(nowenImportProgress.percent)))}%
+                          </span>
+                        )}
+                      </div>
+                      {nowenImportProgress.phase !== "error" && (
+                        <div
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={Math.max(0, Math.min(100, Math.round(nowenImportProgress.percent)))}
+                          className="h-2 w-full overflow-hidden rounded-full bg-app-hover"
+                        >
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              nowenImportProgress.phase === "done"
+                                ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+                                : "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500"
+                            }`}
+                            style={{ width: `${Math.max(2, Math.min(100, nowenImportProgress.percent))}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <input
                     type="file"
                     accept=".nowen.zip,.zip"
@@ -1983,12 +2173,18 @@ export default function DataManager() {
                       if (!file || workspaceScopeNotReady || personalImportLocked) return;
                       e.target.value = "";
                       setIsImporting(true);
+                      setNowenImportProgress({ stage: "dryRun", phase: "uploading", percent: 5 });
                       try {
                         toast.info(t('note.nowenPackageImportDryRun'));
-                        const dryResult = await api.dryRunNowenPackage(file, { workspaceId: effectiveWorkspaceId });
+                        const dryResult = await api.dryRunNowenPackage(file, {
+                          workspaceId: effectiveWorkspaceId,
+                          onProgress: (p) => setNowenImportProgress({ stage: "dryRun", ...p }),
+                        });
 
                         if (!dryResult.success) {
-                          toast.error(dryResult.errors?.[0] || t('note.nowenPackageImportFailed'));
+                          const msg = dryResult.errors?.[0] || t('note.nowenPackageImportFailed');
+                          setNowenImportProgress({ stage: "dryRun", phase: "error", percent: 0, message: msg });
+                          toast.error(msg);
                           return;
                         }
 
@@ -2001,13 +2197,20 @@ export default function DataManager() {
                           })
                         );
 
-                        if (!confirmed) return;
+                        if (!confirmed) {
+                          setNowenImportProgress(null);
+                          return;
+                        }
 
-                        toast.info(t('note.nowenPackageImportDryRun'));
-                        const result = await api.importNowenPackage(file, { workspaceId: effectiveWorkspaceId });
+                        setNowenImportProgress({ stage: "import", phase: "uploading", percent: 2 });
+                        const result = await api.importNowenPackage(file, {
+                          workspaceId: effectiveWorkspaceId,
+                          onProgress: (p) => setNowenImportProgress({ stage: "import", ...p }),
+                        });
 
                         if (result.success) {
                           const counts = result.counts;
+                          setNowenImportProgress({ stage: "import", phase: "done", percent: 100, counts });
                           toast.success(
                             t('note.nowenPackageImportSuccess') +
                             (counts ? ` (${counts.notes} notes, ${counts.attachments} attachments)` : "")
@@ -2015,11 +2218,15 @@ export default function DataManager() {
                           actions.refreshNotebooks();
                           actions.refreshNotes();
                         } else {
-                          toast.error(result.errors?.[0] || t('note.nowenPackageImportFailed'));
+                          const msg = result.errors?.[0] || t('note.nowenPackageImportFailed');
+                          setNowenImportProgress({ stage: "import", phase: "error", percent: 0, message: msg });
+                          toast.error(msg);
                         }
                       } catch (err: any) {
                         console.error("[NowenPackageImport] Failed:", err);
-                        toast.error(err.message || t('note.nowenPackageImportFailed'));
+                        const msg = err.message || t('note.nowenPackageImportFailed');
+                        setNowenImportProgress({ stage: "import", phase: "error", percent: 0, message: msg });
+                        toast.error(msg);
                       } finally {
                         setIsImporting(false);
                       }
@@ -2766,7 +2973,9 @@ export function DataFileSection() {
                 <div className="flex justify-between gap-3">
                   <span>当前模式</span>
                   <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                    {storageStatus.storage.driver === "s3" ? "对象存储" : "本地存储"}
+                    {storageStatus.storage.driver === "do-sqlite" ? "Cloudflare SQLite"
+                      : storageStatus.storage.driver === "r2" ? "Cloudflare R2"
+                      : storageStatus.storage.driver === "s3" ? "对象存储" : "本地存储"}
                   </span>
                 </div>
                 {storageStatus.storage.driver === "s3" && (
@@ -2797,7 +3006,7 @@ export function DataFileSection() {
                   <div className="text-zinc-500 dark:text-zinc-400 mb-1">本地目录</div>
                   <div className="font-mono break-all text-zinc-700 dark:text-zinc-300">{storageStatus.local.dir}</div>
                 </div>
-                {storageConfig && (
+                {storageConfig && (storageStatus.storage.driver === "local" || storageStatus.storage.driver === "s3") && (
                   <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -2900,7 +3109,7 @@ export function DataFileSection() {
                     </code>
                   </div>
                 )}
-                {storageStatus.storage.driver === "s3" && (
+                {storageStatus.storage.driver !== "local" && (
                   <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>

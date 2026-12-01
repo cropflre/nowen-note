@@ -149,6 +149,32 @@ export type FetchLike = (
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const HEAVY_REQUEST_TIMEOUT_MS = 60_000;
+const SAFE_NETWORK_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,48}$/;
+/** 复用已被服务端关闭的 keep-alive 连接时，fetch 报出的底层错误码。 */
+const STALE_CONNECTION_REASONS = new Set(["ECONNRESET", "EPIPE", "UND_ERR_SOCKET"]);
+/**
+ * 快照单页断流后原样重拉的等待间隔。
+ * 全量快照要一页接一页拉完，大库跨外网时只要中途断一页就得从头再来；
+ * 连接被重置、复用了已失效的长连接这类断流，换个连接重拉同一页通常马上就好。
+ */
+const DEFAULT_SNAPSHOT_RETRY_DELAYS_MS: readonly number[] = [300, 1_500];
+/** 超时说明这一页对当前链路太重，原样重拉只会再等一轮，交给引擎缩页；引擎停止则不再重拉。 */
+const NON_RETRYABLE_SNAPSHOT_REASONS = new Set(["ENGINE_STOPPED", "REQUEST_TIMEOUT", "HTTP_408_TIMEOUT"]);
+
+/** 仅提取标准系统/undici 错误码（如 ECONNRESET / UND_ERR_SOCKET），绝不把 URL、主机名或原文写入诊断。 */
+function classifyNetworkErrorReason(error: unknown): string {
+  const err = error as { code?: unknown; cause?: { code?: unknown } } | null | undefined;
+  const candidate = typeof err?.cause?.code === "string"
+    ? err.cause.code
+    : typeof err?.code === "string"
+      ? err.code
+      : "";
+  const normalized = candidate.trim().toUpperCase();
+  if (normalized && SAFE_NETWORK_ERROR_CODE.test(normalized)) {
+    return normalized;
+  }
+  return "NETWORK_ERROR";
+}
 
 function joinUrl(serverUrl: string, route: string, query = ""): string {
   const base = serverUrl.replace(/\/+$/, "");
@@ -161,6 +187,7 @@ export class SyncRemoteClient {
   private readonly hasCustomTimeout: boolean;
   private readonly getToken?: () => string;
   private readonly refreshToken?: () => Promise<string | null>;
+  private readonly snapshotRetryDelaysMs: readonly number[];
   private abortSignal: AbortSignal | null = null;
 
   constructor(
@@ -170,6 +197,7 @@ export class SyncRemoteClient {
       timeoutMs?: number;
       getToken?: () => string;
       refreshToken?: () => Promise<string | null>;
+      snapshotRetryDelaysMs?: readonly number[];
     } = {},
   ) {
     this.fetchImpl = options.fetchImpl
@@ -178,6 +206,7 @@ export class SyncRemoteClient {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.getToken = options.getToken;
     this.refreshToken = options.refreshToken;
+    this.snapshotRetryDelaysMs = options.snapshotRetryDelaysMs ?? DEFAULT_SNAPSHOT_RETRY_DELAYS_MS;
   }
 
   /** 绑定引擎生命周期取消信号，停机/重登时立即中止在途 HTTP 请求，避免新旧实例竞态。 */
@@ -244,12 +273,12 @@ export class SyncRemoteClient {
         invalidJson = true;
       }
       controller.signal.throwIfAborted();
-    } catch {
+    } catch (error) {
       const reason = extSignal?.aborted
         ? "ENGINE_STOPPED"
         : timedOut
           ? "REQUEST_TIMEOUT"
-          : "NETWORK_ERROR";
+          : classifyNetworkErrorReason(error);
       throw new SyncError("NETWORK_UNAVAILABLE", "同步网络请求中断", {
         step: `http.${init.method.toLowerCase()}${route}`,
         reason,
@@ -346,7 +375,7 @@ export class SyncRemoteClient {
       });
   }
 
-  snapshot<T extends SyncNegotiatedEntityType = SyncEntityType>(
+  async snapshot<T extends SyncNegotiatedEntityType = SyncEntityType>(
     cursor: string | null,
     snapshotSequence: number,
     limit?: number,
@@ -358,15 +387,34 @@ export class SyncRemoteClient {
       snapshotSequence: snapshotSequence > 0 ? snapshotSequence : undefined,
       limit,
     }, subscription);
-    return this.request<RemoteSnapshotPage<T>>(SYNC_V2_ROUTES.snapshot, {
-      method: "GET",
-      query,
-      timeoutMs: HEAVY_REQUEST_TIMEOUT_MS,
-    })
-      .then((response) => {
-        assertSupportedItems(response.items, "snapshot", subscription);
-        return response;
-      });
+    let dropped: SyncError | null = null;
+    for (let attempt = 0; ; attempt += 1) {
+      let response: RemoteSnapshotPage<T>;
+      try {
+        response = await this.request<RemoteSnapshotPage<T>>(SYNC_V2_ROUTES.snapshot, {
+          method: "GET",
+          query,
+          timeoutMs: HEAVY_REQUEST_TIMEOUT_MS,
+        });
+      } catch (error) {
+        // 旧版服务端发出这一页时已把绑定会话推进到下一页，会拒绝重拉：
+        // 仍按断流处理（下一轮从第一页重来），不能让调用方误判成"服务端不支持该协议"。
+        if (dropped && error instanceof SyncError && error.code === "INVALID_PAYLOAD"
+          && error.diagnostic?.reason === "HTTP_400") {
+          throw dropped;
+        }
+        const retryable = error instanceof SyncError && error.code === "NETWORK_UNAVAILABLE"
+          && !NON_RETRYABLE_SNAPSHOT_REASONS.has(error.diagnostic?.reason ?? "");
+        if (!retryable || attempt >= this.snapshotRetryDelaysMs.length || this.abortSignal?.aborted) {
+          throw error;
+        }
+        dropped ??= error;
+        await new Promise<void>((resolve) => setTimeout(resolve, this.snapshotRetryDelaysMs[attempt]));
+        continue;
+      }
+      assertSupportedItems(response.items, "snapshot", subscription);
+      return response;
+    }
   }
 
   push(
@@ -375,7 +423,7 @@ export class SyncRemoteClient {
     scopeKey = SYNC_PERSONAL_SCOPE_KEY,
     subscription?: SyncProtocolSubscription,
   ): Promise<RemotePushResult> {
-    return this.request<RemotePushResult>(SYNC_V2_ROUTES.push, {
+    return this.postRetryingStaleConnection<RemotePushResult>(SYNC_V2_ROUTES.push, {
       method: "POST",
       query: this.query(scopeKey, {}, subscription),
       timeoutMs: HEAVY_REQUEST_TIMEOUT_MS,
@@ -394,10 +442,28 @@ export class SyncRemoteClient {
     scopeKey = SYNC_PERSONAL_SCOPE_KEY,
     subscription?: SyncProtocolSubscription,
   ): Promise<{ lastSequence: number; accessFingerprint: string }> {
-    return this.request<{ lastSequence: number; accessFingerprint: string }>(SYNC_V2_ROUTES.ack, {
+    return this.postRetryingStaleConnection<{ lastSequence: number; accessFingerprint: string }>(SYNC_V2_ROUTES.ack, {
       method: "POST",
       query: this.query(scopeKey, {}, subscription),
       body: { scopeKey, deviceId, sequence },
     });
+  }
+
+  /**
+   * 上传与 ACK 常紧跟长时间的同步落库（首次同步对账、全量重建）：事件循环被占住期间服务端已关掉空闲的
+   * keep-alive 连接，fetch 仍复用它，POST 又不像 GET 那样会自动重试，于是以 ECONNRESET 失败、整轮从头再来。
+   * 失败的请求已让连接池丢掉坏连接，连接被重置时立即重发一次；push 按 mutationId 去重、ACK 按序号取最大值，
+   * 重发不会重复写入。其他网络错误照旧交给调用方退避。
+   */
+  private async postRetryingStaleConnection<T>(
+    route: string,
+    init: { method: "POST"; query: string; body: unknown; timeoutMs?: number },
+  ): Promise<T> {
+    try {
+      return await this.request<T>(route, init);
+    } catch (error) {
+      if (!(error instanceof SyncError) || !STALE_CONNECTION_REASONS.has(error.diagnostic?.reason ?? "")) throw error;
+      return this.request<T>(route, init);
+    }
   }
 }

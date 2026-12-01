@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { getDeviceId } from "@/lib/deviceId";
+import { setServerUrl } from "@/lib/api";
 import { storeAuthTokens } from "@/lib/authSession";
+import { fetchLoginRequest, LOGIN_ATTEMPT_TIMEOUT_MS } from "@/lib/loginRequest";
+import { isNativeClientRuntime } from "@/lib/serverUrl";
+import { completeMobileAccountLogin, isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import {
   clearTwoFactorLoginChallenge,
   readTwoFactorLoginChallenge,
@@ -133,7 +137,7 @@ export default function TwoFactorLoginChallengeCenter() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(current.verifyUrl, {
+      const init: RequestInit = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
@@ -142,7 +146,11 @@ export default function TwoFactorLoginChallengeCenter() {
           code: normalizedCode,
           deviceId: getDeviceId(),
         }),
-      });
+      };
+      // 与登录页一致：客户端偶发第一次 POST 没有任何响应，自动补发一次；网页端不补发。
+      const response = isNativeClientRuntime()
+        ? await fetchLoginRequest(current.verifyUrl, init, { timeoutMs: LOGIN_ATTEMPT_TIMEOUT_MS })
+        : await fetch(current.verifyUrl, init);
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
@@ -167,6 +175,12 @@ export default function TwoFactorLoginChallengeCenter() {
         return;
       }
 
+      // 刷新后客户端按服务器地址校验令牌：先写入签发令牌的服务器，否则会退回登录页。
+      if (typeof current.serverUrl === "string" && current.serverUrl) {
+        setServerUrl(current.serverUrl);
+        localStorage.setItem("nowen-server-url-last", current.serverUrl);
+      }
+      if (isAndroidNativeRuntime()) completeMobileAccountLogin();
       storeAuthTokens({ token: data.token, refreshToken: data.refreshToken ?? null });
       clearTwoFactorLoginChallenge();
       finishLoginNavigation();

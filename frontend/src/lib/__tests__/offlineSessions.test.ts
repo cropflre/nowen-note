@@ -1,5 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { getDesktopStartupSession, initializeDesktopLocalSession, automaticallyDownloadDesktopCopy } from '../desktopLocalSession';
+import {
+  getDesktopStartupSession,
+  initializeDesktopLocalSession,
+  automaticallyDownloadDesktopCopy,
+  rememberDesktopDirectRemote,
+  clearDesktopDirectRemote,
+} from '../desktopLocalSession';
 import { fetchWithAuthRefresh, storeAuthTokens, getAccessToken } from '../authSession';
 import { refreshAccessToken } from '../authSession';
 import { shouldRetainNativeOfflineSession } from '../nativeOfflineSession';
@@ -109,4 +115,37 @@ it('a proactive native refresh rejection retains local access before the JWT exp
   expect(getAccessToken()).toBe(token);
   expect(shouldRetainNativeOfflineSession((failure as {code:string}).code, token)).toBe(true);
   expect(shouldRetainNativeOfflineSession('SESSION_REVOKED',token)).toBe(false);
+});
+
+it('DCC-006: explicit desktop direct-remote mode and remembered remote switch survive reopen without local takeover', async () => {
+  const migrate = vi.fn(async () => ({ ok: true, progress: { stage: 'complete' } }));
+  const getLocalAuth = vi.fn(async () => ({ token: 'local-token', user: { id: 'local-user' } as never }));
+  const fullBridge = {
+    getAppInfo: async () => ({ runtime: 'local', localRuntimeAvailable: true, localMigrationComplete: true, localServerUrl: 'http://127.0.0.1:12345' }),
+    getLocalAuth,
+    startLiteMigration: migrate,
+  };
+
+  rememberDesktopDirectRemote('https://nas-b.test/');
+  expect(await getDesktopStartupSession(fullBridge, 'nas-b-token', localStorage.getItem('nowen-prefer-cloud') === '1')).toBeNull();
+  expect(await automaticallyDownloadDesktopCopy(fullBridge, 'https://nas-b.test', 'nas-b-token', () => 0)).toBe(false);
+  expect(migrate).not.toHaveBeenCalled();
+
+  // Another server does not inherit nas-b's direct-remote override.
+  expect(await automaticallyDownloadDesktopCopy(fullBridge, 'https://nas-c.test', 'nas-c-token', () => 0)).toBe(true);
+  expect(migrate).toHaveBeenCalledTimes(1);
+
+  clearDesktopDirectRemote();
+  localStorage.removeItem('nowen-prefer-cloud');
+
+  // Explicit Lite directRemote mode skips both startup local takeover and automatic download.
+  const directLiteBridge = {
+    getAppInfo: async () => ({ runtime: 'remote', directRemote: true, localRuntimeAvailable: true, localMigrationComplete: false, localServerUrl: null }),
+    getLocalAuth,
+    startLiteMigration: migrate,
+  };
+  expect(await getDesktopStartupSession(directLiteBridge, 'lite-token', false)).toBeNull();
+  expect(await automaticallyDownloadDesktopCopy(directLiteBridge, 'https://nas-d.test', 'lite-token', () => 0)).toBe(false);
+  expect(migrate).toHaveBeenCalledTimes(1);
+  expect(getLocalAuth).not.toHaveBeenCalled();
 });

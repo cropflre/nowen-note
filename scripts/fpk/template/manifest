@@ -1,7 +1,7 @@
 appname               = nowen-note
 version               = {{VERSION}}
 display_name          = 弄文笔记
-desc                  = `<h2>弄文笔记（Nowen Note）v{{VERSION}}</h2><p><b>把灵感、资料和待办收进自己的飞牛 NAS。</b></p><p>弄文笔记是一款开源、自托管的个人知识库。用富文本或 Markdown 写笔记，用浏览器扩展剪藏好文章，再用知识树归类、全文搜索找回资料。每天记下进展，用任务看板安排下一步。</p><p>笔记和附件由你的 NAS 管理。网页端、桌面端与 Android 在线连接同一服务、登录同一账号即可同步。配置 AI 服务后，还能辅助写作、总结笔记和对知识库提问。</p><p><b>版本更新：</b>{{UPDATE_NOTES}}</p><p><b>升级提示：</b>请先备份数据库、附件及部署配置，确认数据目录挂载正确；回滚镜像不会自动回滚数据库。</p><p><a href="https://nowen.cn/">官方网站</a> · <a href="https://github.com/cropflre/nowen-note/releases/tag/v{{VERSION}}">版本更新说明</a></p>`
+desc                  = `<h2>弄文笔记（Nowen Note）v{{VERSION}}</h2><p><b>装进飞牛 NAS 的全能数字工作台：1 个免费开源应用 = 笔记 + 原生 Office + 记账与物品资产 + 任务看板 + AI 知识库，数据 100% 归你掌控。</b></p><ul><li><b>极速编辑 × 原生 Office：</b>富文本与 Markdown 双引擎自由互转，万字长文虚拟分段不卡顿；Word（DOCX）、Excel（XLSX）、PPT（PPTX）与思维导图直接收入同一棵知识树在线编辑、导入导出，支持 Markdown 一键生成 PPT。</li><li><b>财务与我的物品资产：</b>3 秒完成收支/转账记账、多资金账户核算与月度预算；独创「我的物品」自动计算数码与好物的持有天数、折旧估值与日均成本，大额支出可一键入库，闲置卖出自动记入回血收入，支持一键隐私脱敏。</li><li><b>全文档 AI 副驾 × 私有 RAG × MCP：</b>覆盖全文档类型的 AI 写作副驾，支持本地隐私 RAG 问答（兼容 Ollama）、AI 快记与外部对话归档；原生 MCP Server 支持多文档、导图与 Excel，直连 Claude Code / Cursor。</li><li><b>任务、日记、文件与全端离线：</b>内置树形任务（列表/看板/甘特图）、每日记录与习惯、文件中心与图床、多人实时协作及 2FA 安全保护；全站灵动磨砂 UI，侧栏 15 个入口自由显隐排序，Web、桌面端、Android 与鸿蒙全端离线同步。</li></ul><p><b>版本更新：</b>{{UPDATE_NOTES}}</p><p><b>升级提示：</b>请先备份数据库、附件及部署配置，确认数据目录挂载正确；回滚镜像不会自动回滚数据库。</p><p><a href="https://nowen.cn/">官方网站</a> · <a href="https://github.com/cropflre/nowen-note/releases/tag/v{{VERSION}}">版本更新说明</a></p>`
 platform              = all
 source                = thirdparty
 maintainer            = Nowen

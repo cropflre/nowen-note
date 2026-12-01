@@ -39,6 +39,37 @@ env NODE_HOME=/Applications/DevEco-Studio.app/Contents/tools/node \
 `agconnect-services.json` 是服务配置，不能替代签名证书和 Provision Profile。
 真机安装和发布需要单独配置签名；模拟器安装成功不代表真机或发布验收通过。
 
+## 华为应用市场发布
+
+[HarmonyOS AppGallery 工作流](../.github/workflows/harmony-store-publish.yml)提供三种操作：
+
+| 操作 | 行为 |
+| --- | --- |
+| `build` | 从所选分支生成已验签的 `.app`，保存在 Actions 产物。可用尚未创建的版本标签构建候选包。 |
+| `upload` | 从同名 Git tag 构建，上传至华为，等待解析并核对版本。在运行摘要中查看包 ID 和 SHA-256。 |
+| `submit` | 输入版本标签和华为包 ID。只有当前全网发布草稿关联该包且解析通过时，才提交华为审核。通过后按华为发布设置上架。 |
+
+在 GitHub Actions 的 `harmony-store` Environment 配置以下项目。DevEco 下载应无需交互登录，SHA-256 应来自官方发布页。签名使用该应用已有的发布密钥及其匹配的证书和 Profile。
+
+| 类型 | 名称 | 值 |
+| --- | --- | --- |
+| Secret | `HARMONY_DEVECO_DMG_URL` | 包含 SDK 6.1.1 / API 24 的 DevEco Studio ARM64 DMG 下载地址 |
+| Variable | `HARMONY_DEVECO_DMG_SHA256` | 对应 DMG 的 SHA-256 |
+| Secret | `HARMONY_SIGNING_FILES_JSON` | JSON 对象，`p12`、`cer`、`p7b` 分别为文件内容的 Base64 |
+| Secret | `HARMONY_STORE_PASSWORD`、`HARMONY_KEY_PASSWORD`、`HARMONY_KEY_ALIAS` | 密钥库密码、私钥密码、私钥别名 |
+| Secret | `HARMONY_SERVICE_ACCOUNT_JSON` | 华为开发者中心下载的服务账号 JSON，账号对该应用具备 APP 管理员权限 |
+| Variable | `HARMONY_APP_ID`、`HARMONY_CHINESE_MAINLAND` | 鸿蒙应用 ID（数字）、是否分发中国大陆（`1` 或 `0`） |
+
+将工作流合入默认分支后可在 Actions 手动运行。首轮先用 `build` 验证云端构建，再用 `upload` 验证华为草稿。核对草稿的更新说明、截图、审核资料和测试账号后，使用 `submit`。如需更新简体中文版本说明，可在手动上传或送审时输入，留空时使用华为草稿已有文案。
+
+验证通过后，将仓库级 Variable `HARMONY_AUTO_UPLOAD` 设置为 `1`，正式 GitHub Release 发布后即可自动构建、签名和上传。仓库的 `Publish Verified Release` 在 GitHub 发布成功后直接调用此工作流，覆盖使用 Actions 自带 `GITHUB_TOKEN` 时 GitHub 不会再触发 Release 工作流的情况。
+
+本机已有 DevEco 和前端依赖时，可运行 `bash scripts/build-harmony-store.sh v1.6.3 /tmp/NowenNote-v1.6.3.app`。为该命令提供 `HARMONY_SIGNING_DIR`（含 `nowen-release.p12`、`nowen-release.cer` 和 `nowen-release.p7b`）以及 `NOWEN_STORE_PASSWORD`、`NOWEN_KEY_PASSWORD`、`NOWEN_KEY_ALIAS` 三个环境变量。
+
+- [华为 HarmonyOS Publishing API](https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-guide-0000002271134665/)
+- [华为服务账号授权](https://developer.huawei.com/consumer/cn/doc/App/agc-help-connect-api-obtain-server-auth-0000002271134661/)
+- [GitHub 工作流触发规则](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
+
 ## 模拟器
 
 已使用 DevEco Studio 26.0.0.851、HarmonyOS 6.1.1 / API 24 ARM64 手机镜像构建调试。

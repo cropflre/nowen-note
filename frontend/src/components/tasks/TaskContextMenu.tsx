@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Archive, ArchiveRestore, CheckCircle2, Circle, FileText, FileSpreadsheet, Flag, FolderInput, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, CheckCircle2, Circle, Copy, FileText, FileSpreadsheet, Flag, FolderInput, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import ContextMenu, { type ContextMenuItem } from "@/components/ContextMenu";
 import type { ContextMenuState } from "@/hooks/useContextMenu";
@@ -35,6 +35,10 @@ export default function TaskContextMenu({ menu, menuRef, task, projects, canArch
       { id: "project", label: t("tasks.contextMenu.moveProject"), icon: <FolderInput size={14} />, children: [
         { id: "project:none", label: t("tasks.noProject"), disabled: !task.projectId },
         ...projects.map(project => ({ id: `project:${project.id}`, label: project.name, disabled: task.projectId === project.id })),
+      ] },
+      { id: "copy-project", label: t("tasks.contextMenu.copyProject"), icon: <Copy size={14} />, children: [
+        { id: "copy-project:none", label: t("tasks.noProject") },
+        ...projects.map(project => ({ id: `copy-project:${project.id}`, label: project.name })),
       ] },
     );
   }

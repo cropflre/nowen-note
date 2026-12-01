@@ -8,7 +8,22 @@ type EditorFontSize = 0 | 14 | 16 | 18 | 20 | 22 | 24;
 type EditorMode = "md" | "tiptap";
 type CodeBlockCollapseMode = "expanded" | "long" | "collapsed";
 type FolderAutoLockMinutes = 0 | 5 | 15 | 30 | 60;
-type NavigationModuleId = "notifications" | "favorites" | "files" | "diary" | "tasks" | "mindmaps" | "ai-chat" | "shares";
+type NavigationModuleId =
+  | "issues"
+  | "ai-collaboration"
+  | "ai-memory"
+  | "all"
+  | "notifications"
+  | "favorites"
+  | "files"
+  | "diary"
+  | "tasks"
+  | "mindmaps"
+  | "ai-chat"
+  | "shares"
+  | "finance"
+  | "apps"
+  | "trash";
 type TaskCenterOptionalModuleId = "inbox" | "my-day" | "planner" | "habits" | "stats";
 type NoteTheme = "default" | "paper" | "minimal" | "eye-care";
 type CodeBlockTheme =
@@ -90,7 +105,23 @@ export const DEFAULT_SYNCED_USER_PREFERENCES: SyncedUserPreferences = {
   noteTheme: "default",
   noteListTitleOnly: false,
   hiddenNavigationModules: ["notifications"],
-  navigationModuleOrder: ["notifications", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat", "shares"],
+  navigationModuleOrder: [
+    "issues",
+    "ai-collaboration",
+    "ai-memory",
+    "all",
+    "notifications",
+    "favorites",
+    "files",
+    "diary",
+    "tasks",
+    "mindmaps",
+    "ai-chat",
+    "shares",
+    "finance",
+    "apps",
+    "trash",
+  ],
   hiddenTaskCenterModules: [],
   journalLockOnEntry: false,
   showNoteListDividers: false,
@@ -100,8 +131,27 @@ export const DEFAULT_SYNCED_USER_PREFERENCES: SyncedUserPreferences = {
 
 const PREFERENCE_KEYS = Object.keys(DEFAULT_SYNCED_USER_PREFERENCES) as PreferenceKey[];
 const PREFERENCE_KEY_SET = new Set<string>(PREFERENCE_KEYS);
-const NAVIGATION_MODULE_ORDER: NavigationModuleId[] = ["notifications", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat", "shares"];
+const NAVIGATION_MODULE_ORDER: NavigationModuleId[] = [
+  "issues",
+  "ai-collaboration",
+  "ai-memory",
+  "all",
+  "notifications",
+  "favorites",
+  "files",
+  "diary",
+  "tasks",
+  "mindmaps",
+  "ai-chat",
+  "shares",
+  "finance",
+  "apps",
+  "trash",
+];
 const NAVIGATION_MODULE_IDS = new Set<string>(NAVIGATION_MODULE_ORDER);
+// Before 1.6.3 these entries were pinned above the customizable modules, so orders saved by
+// older clients never contain them. Restore them to the top instead of appending them.
+const LEADING_NAVIGATION_MODULE_IDS = new Set<string>(["issues", "ai-collaboration", "ai-memory", "all"]);
 const TASK_CENTER_OPTIONAL_MODULE_IDS = new Set<string>(["inbox", "my-day", "planner", "habits", "stats"]);
 const CODE_BLOCK_THEMES = new Set<CodeBlockTheme>([
   "github-dark",
@@ -123,7 +173,12 @@ function normalizeNavigationModuleOrder(value: unknown, fallback: NavigationModu
     typeof item === "string" && NAVIGATION_MODULE_IDS.has(item)
   )));
   const seen = new Set(saved);
-  return [...saved, ...NAVIGATION_MODULE_ORDER.filter((id) => !seen.has(id))];
+  const missing = NAVIGATION_MODULE_ORDER.filter((id) => !seen.has(id));
+  return [
+    ...missing.filter((id) => LEADING_NAVIGATION_MODULE_IDS.has(id)),
+    ...saved,
+    ...missing.filter((id) => !LEADING_NAVIGATION_MODULE_IDS.has(id)),
+  ];
 }
 
 function normalizeTimeZonePreference(value: unknown, fallback = "auto"): string {

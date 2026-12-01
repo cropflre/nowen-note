@@ -5,7 +5,7 @@
  */
 import { Hono } from "hono";
 import { v4 as uuid } from "uuid";
-import { getDb } from "../db/schema";
+import { getDb, runAtBoot } from "../db/schema";
 import {
   API_TOKEN_SCOPES,
   generateApiTokenRaw,
@@ -21,7 +21,7 @@ import { logAudit } from "../services/audit";
 import { resolveTokenNotebookAccess } from "../services/apiTokenNotebookAccess";
 
 const app = new Hono();
-initApiTokensTable(getDb());
+runAtBoot(() => initApiTokensTable(getDb()));
 pruneTokenUsage(getDb());
 
 type ResourcePermission = "read" | "write";

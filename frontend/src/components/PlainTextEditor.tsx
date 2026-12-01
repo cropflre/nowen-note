@@ -14,6 +14,8 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
   const [content, setContent] = useState(note.content);
   const [title, setTitle] = useState(note.title);
   const snapshot = useRef({ content: note.content, contentText: note.content, title: note.title });
+  const undoStack = useRef<string[]>([]);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const latest = useRef({ onUpdate, editable });
   latest.current = { onUpdate, editable };
   const generation = useRef(0);
@@ -36,6 +38,71 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
     flushSave, discardPending, getSnapshot: () => snapshot.current, isReady: () => true,
     acknowledgeSave: (ack) => {
       if (ack.noteId === note.id && ack.saveGeneration === generation.current && !ack.preserveLocalEditor) dirty.current = false;
+    },
+    getAgentSelection: () => {
+      const el = textareaRef.current;
+      if (!el) return "";
+      const start = el.selectionStart ?? 0;
+      const end = el.selectionEnd ?? 0;
+      return end > start ? el.value.slice(start, end) : "";
+    },
+    insertMarkdownAtCursor: (text: string) => {
+      if (!latest.current.editable) return false;
+      const el = textareaRef.current;
+      const cur = snapshot.current.content;
+      const start = el?.selectionStart ?? cur.length;
+      const end = el?.selectionEnd ?? cur.length;
+      undoStack.current.push(cur);
+      update(`${cur.slice(0, start)}${text}${cur.slice(end)}`, snapshot.current.title);
+      return true;
+    },
+    replaceSelectionWithMarkdown: (text: string) => {
+      if (!latest.current.editable) return false;
+      const el = textareaRef.current;
+      const cur = snapshot.current.content;
+      const start = el?.selectionStart ?? cur.length;
+      const end = el?.selectionEnd ?? cur.length;
+      undoStack.current.push(cur);
+      update(`${cur.slice(0, start)}${text}${cur.slice(end)}`, snapshot.current.title);
+      return true;
+    },
+    insertMarkdownAfterSelection: (text: string) => {
+      if (!latest.current.editable) return false;
+      const el = textareaRef.current;
+      const cur = snapshot.current.content;
+      const end = el?.selectionEnd ?? cur.length;
+      undoStack.current.push(cur);
+      update(`${cur.slice(0, end)}\n\n${text}${cur.slice(end)}`, snapshot.current.title);
+      return true;
+    },
+    prependMarkdown: (text: string) => {
+      if (!latest.current.editable) return false;
+      const cur = snapshot.current.content;
+      undoStack.current.push(cur);
+      update(cur ? `${text}\n\n${cur}` : text, snapshot.current.title);
+      return true;
+    },
+    appendMarkdown: (text: string) => {
+      if (!latest.current.editable) return false;
+      const cur = snapshot.current.content;
+      undoStack.current.push(cur);
+      update(cur ? `${cur}\n\n${text}` : text, snapshot.current.title);
+      return true;
+    },
+    undoLastEdit: () => {
+      if (!latest.current.editable || undoStack.current.length === 0) return false;
+      const prev = undoStack.current.pop()!;
+      update(prev, snapshot.current.title);
+      return true;
+    },
+    scrollToText: (snippet: string) => {
+      const el = textareaRef.current;
+      if (!el || !snippet.trim()) return false;
+      const idx = el.value.indexOf(snippet.trim().slice(0, 120));
+      if (idx < 0) return false;
+      el.focus();
+      el.setSelectionRange(idx, idx + snippet.trim().slice(0, 120).length);
+      return true;
     },
   }));
 
@@ -91,7 +158,7 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
         <button type="button" className="shrink-0 rounded px-2 py-1 text-xs text-tx-secondary hover:bg-app-hover"
           onClick={() => { void exportTxt(); }}>{t("note.format.exportTxt")}</button>
       </div>
-      <textarea className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 text-tx-primary outline-none"
+      <textarea ref={textareaRef} className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 text-tx-primary outline-none"
         style={{ fontFamily: "var(--note-theme-font-family, var(--editor-font-family, inherit))", fontSize: "var(--note-theme-font-size, var(--editor-font-size, 16px))", lineHeight: 1.7, tabSize: 4 }}
         value={content} readOnly={!editable} aria-label={t("note.format.plainText")}
         spellCheck={false} onChange={(event) => update(event.target.value, title)} onBlur={flushSave} />

@@ -55,6 +55,9 @@ function reference(binding: RemoteBinding, id: string): string {
 }
 
 async function remoteRequest(binding: RemoteBinding, path: string, init: RequestInit = {}): Promise<Response> {
+  if (process.env.NOWEN_CLOUDFLARE_FREE === "1") {
+    throw new AppError("AI_DISABLED", "Cloudflare 免费部署已停用外部 AI 请求", { status: 503 });
+  }
   if (!sameBinding(bindingForUser(binding.localUserId), binding)) unavailable();
   const credential = getRemoteCredential(binding.syncProfileId)!;
   let result: Response;

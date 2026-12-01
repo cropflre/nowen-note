@@ -6,6 +6,7 @@ import attachmentsCoreRouter, {
 import remoteImageImportRouter from "./remote-image-import";
 import { handleAttachmentMediaRange } from "./attachment-media-range";
 import { getDb } from "../db/schema";
+import { extractAttachmentIdsFromContent } from "../lib/attachmentRefs";
 import { inferVideoMime } from "../lib/media-mime";
 import { imageAttachmentPath, imageAttachmentUrl } from "../lib/attachment-image-url";
 import { resolvePublicOrigin } from "../lib/shareUrlRewrite";
@@ -24,10 +25,16 @@ import {
 } from "../services/file-shares";
 import {
   createAttachmentSignedUrl,
+  createFileAttachmentScope,
   createShareAttachmentScope,
   createUserAttachmentScope,
   verifyAttachmentSignature,
 } from "../lib/attachment-signed-url";
+import {
+  isManualFileManagerUpload,
+  resolveFileAttachmentAccess,
+  type FileAttachmentAccessRow,
+} from "../services/fileAttachmentAccess";
 
 export * from "./attachments-core";
 export { inferVideoMime } from "../lib/media-mime";
@@ -71,6 +78,40 @@ function buildSignedAttachmentUrls(noteId: string, scope: string, origin: string
     const path = `/api/attachments/${row.id}`;
     const baseUrl = normalizedOrigin ? `${normalizedOrigin}${path}` : path;
     urls[row.id] = createAttachmentSignedUrl(baseUrl, row.id, scope);
+  }
+  return urls;
+}
+
+/**
+ * A note may reuse an attachment kept elsewhere: files inserted from the file manager and images
+ * brought in by the Obsidian importer keep their canonical ID (see files.ts prepare-insert).
+ * Reading the note grants nothing for them, so each one is signed on its own terms: file-manager
+ * uploads for whoever may view the file, other notes' attachments for readers of the owning note.
+ * The download route re-checks that grant on every request.
+ */
+function buildReusedAttachmentUrls(noteId: string, userId: string, origin: string): Record<string, string> {
+  const db = getDb();
+  const note = db.prepare("SELECT content FROM notes WHERE id = ?").get(noteId) as { content: string | null } | undefined;
+  const ids = [...extractAttachmentIdsFromContent(note?.content)];
+  if (ids.length === 0) return {};
+  const rows = db
+    .prepare(`SELECT id, noteId, userId, workspaceId, uploadSource FROM attachments WHERE id IN (${ids.map(() => "?").join(",")}) AND noteId <> ?`)
+    .all(...ids, noteId) as Array<FileAttachmentAccessRow & { id: string }>;
+  const normalizedOrigin = origin.replace(/\/+$/, "");
+  const urls: Record<string, string> = {};
+  for (const row of rows) {
+    let scope: string;
+    if (isManualFileManagerUpload(row)) {
+      const access = resolveFileAttachmentAccess(row, userId);
+      if (!access.canView) continue;
+      scope = createFileAttachmentScope(userId, row.id, access.canDownload);
+    } else {
+      const capabilities = resolveEffectiveNoteCapabilities(row.noteId, userId);
+      if (!capabilities.read) continue;
+      scope = createUserAttachmentScope(userId, row.noteId, capabilities.download);
+    }
+    const path = `/api/attachments/${row.id}`;
+    urls[row.id] = createAttachmentSignedUrl(normalizedOrigin ? `${normalizedOrigin}${path}` : path, row.id, scope);
   }
   return urls;
 }
@@ -223,9 +264,13 @@ attachmentsRouter.get("/access/urls", (c) => {
   }
 
   const scope = createUserAttachmentScope(userId, noteId, capabilities.download);
+  const origin = requestPublicOrigin(c);
   return noStoreJson(c, {
     noteId,
-    urls: buildSignedAttachmentUrls(noteId, scope, requestPublicOrigin(c)),
+    urls: {
+      ...buildReusedAttachmentUrls(noteId, userId, origin),
+      ...buildSignedAttachmentUrls(noteId, scope, origin),
+    },
   });
 });
 

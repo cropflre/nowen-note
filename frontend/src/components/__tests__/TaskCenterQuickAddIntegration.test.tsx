@@ -8,6 +8,7 @@ import type { ContextMenuItem } from "../ContextMenu";
 
 const apiMocks = vi.hoisted(() => ({
     getTasks: vi.fn(),
+    getTask: vi.fn(),
     getTaskStats: vi.fn(),
     getTaskDependencies: vi.fn(),
     getReminderOverview: vi.fn(),
@@ -59,6 +60,7 @@ vi.mock("@/lib/api", () => ({
     getCurrentWorkspace: () => "personal",
     api: {
         getTasks: apiMocks.getTasks,
+        getTask: apiMocks.getTask,
         getTaskStats: apiMocks.getTaskStats,
         getTaskDependencies: apiMocks.getTaskDependencies,
         getReminderOverview: apiMocks.getReminderOverview,
@@ -735,6 +737,54 @@ describe("TaskCenter quick-add integration", () => {
         await chooseTaskAction(format === "xlsx" ? "tasks.report.exportExcel" : "tasks.report.exportMarkdown");
         expect(reportExport).toHaveBeenLastCalledWith(format, expect.any(Function), "child");
         expect(host.querySelector("[role=menu]")).toBeNull();
+    });
+
+    async function chooseCopyToNoProject() {
+        const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("[role=menu] button"));
+        const copyTarget = buttons[buttons.findIndex(button => button.textContent === "tasks.contextMenu.copyProject") + 1];
+        expect(copyTarget.textContent).toBe("tasks.noProject");
+        expect(copyTarget.disabled).toBe(false);
+        await act(async () => { copyTarget.click(); await flush(); });
+    }
+
+    it("copies a task and its whole subtree into a project as new todo tasks without changing the originals", async () => {
+        const original = makeTask({ title: "reuse me", description: "details", priority: 3, startDate: "2026-02-01", dueDate: "2026-02-03", dueAt: "2026-02-03T18:00", projectId: "p1", status: "doing", isCompleted: 0 });
+        const child = makeTask({ id: "child", parentId: "task-1", title: "child", priority: 1, projectId: "p1", status: "done", isCompleted: 1 });
+        const child2 = makeTask({ id: "child-2", parentId: "task-1", title: "child 2", projectId: "p1" });
+        const grandchild = makeTask({ id: "grandchild", parentId: "child", title: "grandchild", dueDate: "2026-02-02", projectId: "p1" });
+        apiMocks.getTasks.mockResolvedValue([original]);
+        apiMocks.getTask.mockImplementation(async (id: string) => ({
+            "task-1": { ...original, children: [child, child2] },
+            child: { ...child, children: [grandchild] },
+            "child-2": { ...child2, children: [] },
+            grandchild: { ...grandchild, children: [] },
+        } as Record<string, unknown>)[id]);
+        let seq = 0;
+        apiMocks.createTask.mockImplementation(async (data: any) => makeTask({ ...data, id: `copy-${++seq}` }));
+        await renderTaskCenter(root);
+        await openTaskMenu("task-1");
+        await chooseCopyToNoProject();
+        const plain = { description: "", priority: 2, startDate: null, dueDate: null, dueAt: null, projectId: null };
+        expect(apiMocks.createTask.mock.calls.map(([data]) => data)).toEqual([
+            { title: "reuse me", description: "details", priority: 3, startDate: "2026-02-01", dueDate: "2026-02-03", dueAt: "2026-02-03T18:00", projectId: null },
+            { ...plain, title: "child", priority: 1, parentId: "copy-1" },
+            { ...plain, title: "grandchild", dueDate: "2026-02-02", parentId: "copy-2" },
+            { ...plain, title: "child 2", parentId: "copy-1" },
+        ]);
+        expect(apiMocks.updateTask).not.toHaveBeenCalled();
+        expect(apiMocks.deleteTask).not.toHaveBeenCalled();
+    });
+
+    it("creates nothing when the subtree cannot be read", async () => {
+        apiMocks.getTasks.mockResolvedValue([makeTask()]);
+        apiMocks.getTask.mockImplementation(async (id: string) => {
+            if (id === "task-1") return { ...makeTask(), children: [makeTask({ id: "child", parentId: "task-1" })] };
+            throw new Error("offline");
+        });
+        await renderTaskCenter(root);
+        await openTaskMenu("task-1");
+        await chooseCopyToNoProject();
+        expect(apiMocks.createTask).not.toHaveBeenCalled();
     });
 
     it("archived task menu restores the task tree and omits editing actions", async () => {

@@ -8,6 +8,8 @@ export interface TwoFactorLoginChallenge {
   ticket: string;
   username: string;
   verifyUrl: string;
+  /** 客户端登录页填写的服务器入口；挑战层完成登录时要和令牌一起写入。 */
+  serverUrl?: string;
   createdAt: number;
   expiresAt: number;
 }
@@ -122,6 +124,22 @@ export function saveTwoFactorLoginChallenge(params: {
   }
   emitChallengeChanged();
   return challenge;
+}
+
+/**
+ * 记录这张票据来自哪个服务器入口。只在票据一致时写入，不把别的挑战绑到当前填写的服务器上。
+ * 挑战层完成登录后会刷新页面，客户端必须据此写入服务器地址，否则刷新后仍停在登录页。
+ */
+export function bindTwoFactorLoginChallengeServer(ticket: string, serverUrl: string): void {
+  const current = readTwoFactorLoginChallenge();
+  const url = String(serverUrl || "").trim();
+  if (!current || current.ticket !== ticket || !/^https?:\/\//i.test(url)) return;
+  memoryChallenge = { ...current, serverUrl: url };
+  try {
+    getSessionStorage()?.setItem(STORAGE_KEY, JSON.stringify(memoryChallenge));
+  } catch {
+    /* memory fallback remains available for this mount */
+  }
 }
 
 export function clearTwoFactorLoginChallenge(): void {

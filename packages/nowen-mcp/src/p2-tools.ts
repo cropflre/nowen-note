@@ -143,9 +143,10 @@ export function registerP2Tools(server: McpServer, api: NowenApiClient): void {
         notebookScopeConfigured: scopeConfigured,
         includeDescendants: api.runtime.includeDescendants,
         dangerousToolsEnabled: api.runtime.dangerousToolsEnabled,
-        supportedCapabilities: ["notes", "knowledge-tree", "personal-files", "tasks", "personal-automations"],
+        supportedCapabilities: ["notes", "knowledge-tree", "personal-files", "tasks", "personal-automations", "personal-finance"],
         warnings: [
           "个人自动化 Token 必须配置 automations:read 或 automations:write",
+          "个人财务工具只读，Token 必须配置 finance:read",
           "Docker 内置 HTTP 使用个人 API Token；独立 HTTP 网关使用单独的网关密钥",
           "删除、激活及编辑工作流必须先预览并确认",
         ],

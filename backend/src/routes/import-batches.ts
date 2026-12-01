@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { getDb } from "../db/schema";
 import { parseFolderUnlockTokens } from "../lib/knowledgeTreePasswordAccess";
 import { getUserWorkspaceRole, hasRole, isSystemAdmin } from "../middleware/acl";
@@ -10,6 +12,16 @@ import {
 import { undoRoundTripImportBatchWithLinksAndPermissions } from "../services/roundTripImportPermissionUndo";
 import { canManageRoundTripPermissions } from "../services/roundTripPermissionTransfer";
 import { broadcastToUser } from "../services/realtime";
+import {
+  NOWEN_PACKAGE_CHUNK_BYTES,
+  NowenPackageUploadError,
+  appendNowenPackageChunk,
+  claimNowenPackageUpload,
+  createNowenPackageUpload,
+  deleteNowenPackageUpload,
+  discardNowenPackageUpload,
+  getNowenPackageUpload,
+} from "../services/nowenPackageUploads";
 
 const app = new Hono();
 
@@ -34,6 +46,66 @@ function personalFeatureDisabled(
     | undefined;
   return row?.enabled === 0;
 }
+
+type PackagePermissionOptions =
+  | { applyPermissions: boolean; permissionMappings: Record<string, string> }
+  | { error: string; code: string; status: 400 | 403 };
+
+/** 恢复成员与权限的校验：整包上传与分片暂存两条导入路径共用，保证检查完全一致。 */
+function packagePermissionOptions(
+  userId: string,
+  workspaceId: string | null,
+  applyRaw: unknown,
+  mappingsRaw: unknown,
+): PackagePermissionOptions {
+  const applyPermissions = applyRaw === true || String(applyRaw || "") === "true";
+  if (applyPermissions && !workspaceId) {
+    return { error: "成员与权限只能恢复到工作区", code: "PERMISSION_IMPORT_REQUIRES_WORKSPACE", status: 400 };
+  }
+  if (applyPermissions && !canManageRoundTripPermissions(userId, workspaceId)) {
+    return { error: "只有目标工作区 owner/admin 可以恢复成员与权限", code: "PERMISSION_IMPORT_FORBIDDEN", status: 403 };
+  }
+
+  let parsed: unknown = mappingsRaw;
+  if (typeof mappingsRaw === "string") {
+    if (!mappingsRaw.trim()) {
+      parsed = {};
+    } else {
+      try {
+        parsed = JSON.parse(mappingsRaw);
+      } catch {
+        return { error: "permissionMappings 必须是有效 JSON", code: "INVALID_PERMISSION_MAPPINGS", status: 400 };
+      }
+    }
+  }
+  const permissionMappings = parsed && typeof parsed === "object"
+    ? Object.fromEntries(Object.entries(parsed as Record<string, unknown>)
+      .map(([source, target]) => [String(source || "").trim(), String(target || "").trim()])
+      .filter(([source, target]) => source && target))
+    : {};
+  return { applyPermissions, permissionMappings };
+}
+
+function uploadErrorResponse(c: Context, error: unknown): Response {
+  if (!(error instanceof NowenPackageUploadError)) throw error;
+  return c.json({
+    code: error.code,
+    error: error.message,
+    ...(error.offset === undefined ? {} : { offset: error.offset }),
+  }, error.status);
+}
+
+function announcePackageImported(userId: string, result: { rootNotebookId?: unknown; counts?: unknown }): void {
+  try {
+    broadcastToUser(userId, {
+      type: "notes:imported",
+      payload: { rootNotebookId: result.rootNotebookId, counts: result.counts },
+    } as any);
+    broadcastToUser(userId, { type: "notebooks:changed", payload: {} } as any);
+  } catch { /* best effort */ }
+}
+
+const PACKAGE_IMPORT_MODES = ["new-root", "into-target", "merge", "sync"] as const;
 
 function errorStatus(error: unknown): number {
   const value = Number((error as { status?: unknown })?.status);
@@ -96,25 +168,16 @@ app.post("/package", async (c) => {
     const body = await c.req.parseBody();
     const file = body.file;
     if (!file || !(file instanceof File)) return c.json({ error: "No file uploaded", code: "NO_FILE" }, 400);
-    const applyPermissions = String(body.applyPermissions || "") === "true";
-    if (applyPermissions && !workspaceId) {
-      return c.json({ error: "成员与权限只能恢复到工作区", code: "PERMISSION_IMPORT_REQUIRES_WORKSPACE" }, 400);
+    const permissions = packagePermissionOptions(
+      userId,
+      workspaceId,
+      body.applyPermissions,
+      typeof body.permissionMappings === "string" ? body.permissionMappings : "",
+    );
+    if ("error" in permissions) {
+      return c.json({ error: permissions.error, code: permissions.code }, permissions.status);
     }
-    if (applyPermissions && !canManageRoundTripPermissions(userId, workspaceId)) {
-      return c.json({ error: "只有目标工作区 owner/admin 可以恢复成员与权限", code: "PERMISSION_IMPORT_FORBIDDEN" }, 403);
-    }
-
-    let permissionMappings: Record<string, string> = {};
-    if (typeof body.permissionMappings === "string" && body.permissionMappings.trim()) {
-      try {
-        const parsed = JSON.parse(body.permissionMappings) as Record<string, unknown>;
-        permissionMappings = Object.fromEntries(Object.entries(parsed)
-          .map(([source, target]) => [String(source || "").trim(), String(target || "").trim()])
-          .filter(([source, target]) => source && target));
-      } catch {
-        return c.json({ error: "permissionMappings 必须是有效 JSON", code: "INVALID_PERMISSION_MAPPINGS" }, 400);
-      }
-    }
+    const { applyPermissions, permissionMappings } = permissions;
 
     const zipBuffer = Buffer.from(await file.arrayBuffer());
     const { importNowenPackage } = await import("../services/nowenPackageImport");
@@ -129,20 +192,128 @@ app.post("/package", async (c) => {
     });
     if (!result.success) return c.json(result, 400);
 
-    if (!dryRun) {
-      try {
-        broadcastToUser(userId, {
-          type: "notes:imported",
-          payload: { rootNotebookId: result.rootNotebookId, counts: result.counts },
-        } as any);
-        broadcastToUser(userId, { type: "notebooks:changed", payload: {} } as any);
-      } catch { /* best effort */ }
-    }
+    if (!dryRun) announcePackageImported(userId, result);
     return c.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return c.json({ error: message, code: "ROUNDTRIP_IMPORT_FAILED" }, errorStatus(error) as any);
   }
+});
+
+// ---------------------------------------------------------------------------
+// 分片暂存：大包只上传一次，预演、切换策略与正式导入都以异步任务读取这份暂存
+// ---------------------------------------------------------------------------
+
+app.post("/package/uploads", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+  const userId = c.req.header("X-User-Id") || "";
+  const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+  const workspaceId = parsePackageWorkspace(typeof body?.workspaceId === "string" ? body.workspaceId : undefined);
+  if (personalFeatureDisabled(userId, workspaceId, "personalImportEnabled")) {
+    return c.json({ error: "管理员已禁用你的个人空间导入功能", code: "FEATURE_DISABLED" }, 403);
+  }
+  try {
+    return c.json(createNowenPackageUpload(userId, body), 201);
+  } catch (error) {
+    return uploadErrorResponse(c, error);
+  }
+});
+
+app.get("/package/uploads/:uploadId", (c) => {
+  try {
+    return c.json(getNowenPackageUpload(c.req.header("X-User-Id") || "", c.req.param("uploadId")));
+  } catch (error) {
+    return uploadErrorResponse(c, error);
+  }
+});
+
+app.put(
+  "/package/uploads/:uploadId/chunks",
+  bodyLimit({
+    maxSize: NOWEN_PACKAGE_CHUNK_BYTES,
+    onError: (c) => c.json({ code: "NOWEN_PACKAGE_CHUNK_TOO_LARGE", error: "上传分片不能超过 4MiB" }, 413),
+  }),
+  async (c) => {
+    const rawOffset = c.req.query("offset") || "";
+    if (!/^\d+$/.test(rawOffset)) {
+      return c.json({ code: "NOWEN_PACKAGE_UPLOAD_OFFSET", error: "请提供上传偏移" }, 400);
+    }
+    try {
+      const chunk = new Uint8Array(await c.req.arrayBuffer());
+      return c.json(await appendNowenPackageChunk(
+        c.req.header("X-User-Id") || "",
+        c.req.param("uploadId"),
+        Number(rawOffset),
+        chunk,
+      ));
+    } catch (error) {
+      return uploadErrorResponse(c, error);
+    }
+  },
+);
+
+app.delete("/package/uploads/:uploadId", (c) => {
+  try {
+    deleteNowenPackageUpload(c.req.header("X-User-Id") || "", c.req.param("uploadId"));
+    return c.json({ ok: true });
+  } catch (error) {
+    return uploadErrorResponse(c, error);
+  }
+});
+
+app.post("/package/jobs", bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+  const userId = c.req.header("X-User-Id") || "";
+  const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return c.json({ error: "导入参数无效", code: "INVALID_INPUT" }, 400);
+  }
+  const workspaceId = parsePackageWorkspace(typeof body.workspaceId === "string" ? body.workspaceId : undefined);
+  if (personalFeatureDisabled(userId, workspaceId, "personalImportEnabled")) {
+    return c.json({ error: "管理员已禁用你的个人空间导入功能", code: "FEATURE_DISABLED" }, 403);
+  }
+  const permissions = packagePermissionOptions(userId, workspaceId, body.applyPermissions, body.permissionMappings);
+  if ("error" in permissions) {
+    return c.json({ error: permissions.error, code: permissions.code }, permissions.status);
+  }
+  const dryRun = body.dryRun === true;
+  const importMode = PACKAGE_IMPORT_MODES.find((mode) => mode === body.importMode) ?? "new-root";
+  const targetNotebookId = typeof body.targetNotebookId === "string" && body.targetNotebookId
+    ? body.targetNotebookId
+    : undefined;
+  const uploadId = typeof body.uploadId === "string" ? body.uploadId : "";
+
+  let claimed: Awaited<ReturnType<typeof claimNowenPackageUpload>>;
+  try {
+    claimed = await claimNowenPackageUpload(userId, uploadId);
+  } catch (error) {
+    return uploadErrorResponse(c, error);
+  }
+  try {
+    const { startNowenPackageImportJob } = await import("../services/nowenPackageImportJobs");
+    const job = startNowenPackageImportJob(
+      claimed.buffer,
+      { userId, workspaceId, targetNotebookId, importMode, dryRun, ...permissions },
+      (result) => {
+        if (!dryRun) announcePackageImported(userId, result);
+      },
+      (result) => {
+        claimed.release();
+        // 正式导入成功后不再需要暂存；失败时保留，重试不必重新上传。
+        if (!dryRun && result?.success) discardNowenPackageUpload(uploadId);
+      },
+    );
+    return c.json(job, 202);
+  } catch (error) {
+    claimed.release();
+    const message = error instanceof Error ? error.message : String(error);
+    return c.json({ error: message, code: "ROUNDTRIP_IMPORT_FAILED" }, errorStatus(error) as any);
+  }
+});
+
+app.get("/package/jobs/:jobId", async (c) => {
+  const { getNowenPackageImportJob } = await import("../services/nowenPackageImportJobs");
+  const job = getNowenPackageImportJob(c.req.param("jobId"), c.req.header("X-User-Id") || "");
+  if (!job) return c.json({ error: "导入任务不存在或已过期", code: "IMPORT_JOB_NOT_FOUND" }, 404);
+  return c.json(job);
 });
 
 app.get("/", (c) => {

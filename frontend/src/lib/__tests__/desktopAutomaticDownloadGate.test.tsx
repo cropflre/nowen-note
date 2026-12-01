@@ -363,3 +363,33 @@ it('shows a one-time local sync handoff toast after redirecting from a remote NA
     expect(sessionStorage.getItem('nowen-desktop-local-sync-handoff')).toBeNull();
   } finally {act(()=>root.unmount());host.remove();delete desktopWindow.nowenDesktop;}
 });
+
+it('DCC-003: choosing continue online remembers direct remote access across reopen without repeating the blocked download', async () => {
+  const migrate = vi.fn().mockResolvedValue(structuralFailure);
+  const desktopWindow = window as unknown as { nowenDesktop?: object };
+  desktopWindow.nowenDesktop = {
+    isDesktop: true,
+    getAppInfo: async () => ({ runtime: 'local', localRuntimeAvailable: true, localMigrationComplete: true, localServerUrl: 'http://127.0.0.1:57892' }),
+    startLiteMigration: migrate,
+  };
+  localStorage.setItem('nowen-server-url', 'https://nas.test');
+  localStorage.setItem('nowen-token', 'remote-token');
+  const host = document.createElement('div'); document.body.appendChild(host);
+  let root = createRoot(host);
+  try {
+    await act(async () => { root.render(<DesktopOfflineSyncGate><span>editor</span></DesktopOfflineSyncGate>); });
+    expect(migrate).toHaveBeenCalledOnce();
+    const online = [...host.querySelectorAll('button')].find((button) => button.textContent === 'offlineAvailability.continueOnline')!;
+    await act(async () => online.click());
+    expect(host.textContent).toBe('editor');
+    expect(localStorage.getItem('nowen-prefer-cloud')).toBe('1');
+    expect(localStorage.getItem('nowen-desktop-direct-remote-url')).toBe('https://nas.test');
+
+    // Simulate closing and reopening the desktop client on the same remote session.
+    act(() => root.unmount());
+    root = createRoot(host);
+    await act(async () => { root.render(<DesktopOfflineSyncGate><span>editor</span></DesktopOfflineSyncGate>); });
+    expect(host.textContent).toBe('editor');
+    expect(migrate).toHaveBeenCalledOnce();
+  } finally { act(() => root.unmount()); host.remove(); delete desktopWindow.nowenDesktop; }
+});

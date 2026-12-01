@@ -538,6 +538,8 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
   const titleRef = useRef(title);
   const deckRef = useRef(deck);
+  const activeIndexRef = useRef(activeIndex);
+  const undoStackRef = useRef<PptDeckIR[]>([]);
   const noteIdRef = useRef(note.id);
   const composingRef = useRef(false);
   const pendingTimerRef = useRef<number | null>(null);
@@ -546,6 +548,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
   titleRef.current = title;
   deckRef.current = deck;
+  activeIndexRef.current = activeIndex;
 
   // 同步外部 note 切换或刷新
   useEffect(() => {
@@ -642,8 +645,76 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         content: serializePptDeckJson(deckRef.current),
         contentText: extractPptPlainText(deckRef.current),
       }),
+      getCurrentSection: () => {
+        const slides = deckRef.current.slides;
+        const idx = Math.min(activeIndexRef.current, Math.max(0, slides.length - 1));
+        const s = slides[idx];
+        if (!s) return null;
+        const lines = [
+          `第 ${idx + 1} 页：${s.title || layoutLabel(s.layout)}`,
+          ...(s.subtitle ? [`副标题：${s.subtitle}`] : []),
+          ...(s.bullets || []).filter(Boolean).map((b) => `- ${b}`),
+          ...(s.rightBullets || []).filter(Boolean).map((b) => `- ${b}`),
+          ...(s.notes ? [`演讲备注：${s.notes}`] : []),
+        ];
+        return { heading: `第 ${idx + 1} 页：${s.title || layoutLabel(s.layout)}`, text: lines.join("\n") };
+      },
+      appendMarkdown: (markdown: string) => {
+        if (!editable) return false;
+        const parsed = outlineTextToPptDeck(markdown, { title: titleRef.current, theme: deckRef.current.theme });
+        if (!parsed.slides.length) return false;
+        undoStackRef.current.push(structuredClone(deckRef.current));
+        const next: PptDeckIR = {
+          ...deckRef.current,
+          slides: [...deckRef.current.slides, ...parsed.slides],
+        };
+        deckRef.current = next;
+        setDeck(next);
+        setActiveIndex(next.slides.length - parsed.slides.length);
+        scheduleSave(next, titleRef.current);
+        return true;
+      },
+      insertMarkdownAtCursor: (markdown: string) => {
+        if (!editable) return false;
+        const parsed = outlineTextToPptDeck(markdown, { title: titleRef.current, theme: deckRef.current.theme });
+        if (!parsed.slides.length) return false;
+        undoStackRef.current.push(structuredClone(deckRef.current));
+        const insertAt = Math.min(activeIndexRef.current + 1, deckRef.current.slides.length);
+        const slides = [...deckRef.current.slides];
+        slides.splice(insertAt, 0, ...parsed.slides);
+        const next: PptDeckIR = { ...deckRef.current, slides };
+        deckRef.current = next;
+        setDeck(next);
+        setActiveIndex(insertAt);
+        scheduleSave(next, titleRef.current);
+        return true;
+      },
+      replaceSelectionWithMarkdown: (markdown: string) => {
+        if (!editable) return false;
+        const parsed = outlineTextToPptDeck(markdown, { title: titleRef.current, theme: deckRef.current.theme });
+        if (!parsed.slides.length) return false;
+        undoStackRef.current.push(structuredClone(deckRef.current));
+        const next: PptDeckIR = {
+          ...deckRef.current,
+          slides: parsed.slides,
+        };
+        deckRef.current = next;
+        setDeck(next);
+        setActiveIndex(0);
+        scheduleSave(next, titleRef.current);
+        return true;
+      },
+      undoLastEdit: () => {
+        if (!editable || undoStackRef.current.length === 0) return false;
+        const prev = undoStackRef.current.pop()!;
+        deckRef.current = prev;
+        setDeck(prev);
+        setActiveIndex((idx) => Math.min(idx, Math.max(0, prev.slides.length - 1)));
+        scheduleSave(prev, titleRef.current);
+        return true;
+      },
     }),
-    [emitSave],
+    [editable, emitSave, scheduleSave],
   );
 
   // 将每页幻灯片同步到右侧“大纲”面板，支持点击跳转

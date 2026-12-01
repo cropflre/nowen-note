@@ -1,6 +1,7 @@
 import AiGeneratedNotice from "@/components/aiCollaboration/AiGeneratedNotice";
 import { aiClipboardText, createAiProvenance, markAiMarkdown } from "@/lib/aiContentProvenance";
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
+import type { EditorCopilotAction, ExternalCopilotRequest } from "@/lib/editorCopilot";
 import React, { useCallback, useRef, useState, useEffect, useMemo } from "react";
 import PluginInspector from "./PluginInspector";
 import EncryptedConversionEditorGuard from "./EncryptedConversionEditorGuard";
@@ -86,6 +87,7 @@ import {
   nextEditorMode,
   type EditorMode,
 } from "@/lib/editorMode";
+import { getLargeDocumentOriginalFormat, isLargeRichTextSafeNote } from "@/lib/largeRichTextSafeMode";
 import {
   putWithReconcile,
   makeFetchLatestNoteVersion,
@@ -114,6 +116,7 @@ import {
   captureEditorCleanBaseline,
   hasUnsavedEditorChanges,
   isFetchedRemoteNoteNewer,
+  isNoteVersionRebase,
   isRemoteVersionNewer,
   resolveConfirmedTiptapContent,
   shouldSkipUnchangedTitleOnlyUpdate,
@@ -469,15 +472,45 @@ function OrdinaryEditorPane({
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showCommentPanel, setShowCommentPanel] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
+  const [pendingAgentRequest, setPendingAgentRequest] = useState<ExternalCopilotRequest | null>(null);
   useEffect(() => {
     if (!aiAvailable) {
       setShowAgent(false);
+      setPendingAgentRequest(null);
       return;
     }
-    const open = () => setShowAgent(true);
+    const open = (event: Event) => {
+      const detail = (event as CustomEvent<{ quickAction?: EditorCopilotAction; prompt?: string; focusInput?: boolean }>)?.detail;
+      setShowAgent(true);
+      if (detail && (detail.quickAction || detail.prompt || detail.focusInput)) {
+        setPendingAgentRequest({
+          id: Date.now() + Math.random(),
+          quickAction: detail.quickAction,
+          prompt: detail.prompt,
+          focusInput: detail.focusInput,
+        });
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "j") {
+        if (!canEditActiveNote || effectiveLocked || isTrashed) return;
+        event.preventDefault();
+        setShowAgent((prev) => {
+          const next = !prev;
+          if (next) {
+            setPendingAgentRequest({ id: Date.now() + Math.random(), focusInput: true });
+          }
+          return next;
+        });
+      }
+    };
     window.addEventListener("nowen:open-editor-agent", open);
-    return () => window.removeEventListener("nowen:open-editor-agent", open);
-  }, [aiAvailable]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("nowen:open-editor-agent", open);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [aiAvailable, canEditActiveNote, effectiveLocked, isTrashed]);
   const [showAttachmentsPanel, setShowAttachmentsPanel] = useState(false);
   const [showBacklinksPanel, setShowBacklinksPanel] = useState(false);
   const [backlinksCount, setBacklinksCount] = useState<number | null>(null);
@@ -487,18 +520,19 @@ function OrdinaryEditorPane({
   const editorPaneRootRef = useRef<HTMLDivElement | null>(null);
   const desktopMoreMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // 纯 HTML 预览模式：当
-  // 笔记内容被保存为 HTML 格式（如 clipper 导入）时自动进入只读预览，
-  // 用户需要手动切换到 Tiptap 编辑器（会有格式丢失风险）。
-  // Import HTML must be routed to the preview *during the first render*.
+  // HTML 预览模式：完整 HTML 文档（clipper「完全克隆」的网页）只能用 iframe 只读预览；
+  // 普通剪藏的 HTML 片段默认直接用编辑器打开，需要看原始排版时再手动切到 HTML 预览。
+  // Full documents must be routed to the preview *during the first render*.
   // Waiting for a useEffect causes one Tiptap mount (and unauthorized <img> requests)
   // before the preview takes over.
   const [htmlPreviewMode, setHtmlPreviewMode] = useState(
-    () => !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html",
+    () => !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html"
+      && isFullHtmlDocument(activeNote.content),
   );
   const previewInitializedNoteIdRef = useRef(activeNote?.id);
   const isPendingHtmlNoteSwitch = previewInitializedNoteIdRef.current !== activeNote?.id
-    && !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html";
+    && !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html"
+    && isFullHtmlDocument(activeNote.content);
   const shouldRenderHtmlPreview = activeNote?.contentFormat !== "plaintext" && (htmlPreviewMode || isPendingHtmlNoteSwitch);
   const [showHtmlEditWarning, setShowHtmlEditWarning] = useState(false);
   // 记住当前笔记的原始格式是否为 HTML。
@@ -1461,8 +1495,17 @@ function OrdinaryEditorPane({
     title?: string;
     contentText?: string;
     actorUserId?: string;
+    rebasedFromVersion?: number;
   }, prefetched?: Note) {
     const cur = activeNoteRef.current;
+    // Desktop sync confirmed our own push and only renumbered the version; keep the body.
+    if (!prefetched && cur && isNoteVersionRebase(cur, msg)) {
+      const rebased = { ...cur, version: msg.version };
+      activeNoteRef.current = rebased;
+      actions.setActiveNote(rebased);
+      actions.updateNoteInList({ id: msg.noteId, version: msg.version });
+      return;
+    }
     // A prefetched persisted note may carry a same-version body (live Yjs persistence).
     if (!prefetched && !isRemoteVersionNewer(cur, msg)) return;
 
@@ -1692,7 +1735,8 @@ function OrdinaryEditorPane({
    * ע�����˳�����Ҳ���á�������ֻһ�� client��y-collab �൱�ڿղ������������
    * ����������־û��������������Զ��ϲ���
    */
-  const collabReady = !!(activeNote && !activeNote.isLocked && selfUser && editorMode === "md"
+  const collabReady = !!(activeNote
+    && import.meta.env.VITE_NOWEN_CLOUDFLARE !== "1" && !activeNote.isLocked && selfUser && editorMode === "md"
     && activeNote.contentFormat !== "plaintext"
     && !isAndroidNativeRuntime()
     && !/nowen-encrypted/i.test(activeNote.content || ""));
@@ -1754,7 +1798,7 @@ function OrdinaryEditorPane({
     const fmt = detectFormat(activeNote.content);
     const isHtml = activeNote.contentFormat !== "plaintext" && fmt === "html";
     const isFullDoc = isHtml && isFullHtmlDocument(activeNote.content);
-    setHtmlPreviewMode(isHtml);
+    setHtmlPreviewMode(isFullDoc);
     setNoteIsHtml(isHtml);
     setNoteIsFullHtmlDoc(isFullDoc);
   }, [activeNote?.id]); // ֻ���л��ʼ�ʱ��⣬�༭�����в����Զ��л�
@@ -1950,9 +1994,11 @@ function OrdinaryEditorPane({
     const currentNote = activeNoteRef.current;
     if (!currentNote || currentNote.isLocked || viewLockedIdsRef.current.has(currentNote.id)) return;
 
+    const persistContentFormat = getLargeDocumentOriginalFormat(currentNote) || currentNote.contentFormat;
+
     if (typeof data.content === "string") {
       try {
-        const content = stabilizeNoteContentForPersistence(data.content, currentNote.contentFormat);
+        const content = stabilizeNoteContentForPersistence(data.content, persistContentFormat);
         if (content !== data.content) data = { ...data, content };
       } catch (error) {
         reportTransientNoteImageSource(error, {
@@ -2053,7 +2099,7 @@ function OrdinaryEditorPane({
       // ���� REST PUT ������ yjs ��д notes.content ������̬����
       const payload: any = { title: effectiveData.title, version };
       payload.writeSource = "live-autosave";
-      payload.contentFormat = currentNote.contentFormat;
+      payload.contentFormat = persistContentFormat;
       if (effectiveData.content !== undefined) payload.content = effectiveData.content;
       if (effectiveData.contentText !== undefined) payload.contentText = effectiveData.contentText;
       return api.updateNote(currentNote.id, payload);
@@ -2205,7 +2251,7 @@ function OrdinaryEditorPane({
           id: updated.id,
           title: updated.title,
           updatedAt: updated.updatedAt,
-          contentFormat: currentNote.contentFormat,
+          contentFormat: persistContentFormat,
           isLocked: currentNote.isLocked,
           isTrashed: currentNote.isTrashed,
         });
@@ -3105,7 +3151,7 @@ const moveToTrash = useCallback(async () => {
             </span>
           )}
           {!mobileLiteActive && !effectiveLocked && !isTrashed && <PluginInspector resource={{ type: "note", id: activeNote.id }} workspaceId={activeNote.workspaceId} />}
-          {!mobileLiteActive && aiAvailable && canEditActiveNote && !effectiveLocked && !modeSwitching && ["markdown", "tiptap-json"].includes(activeNote.contentFormat || "") && <Button
+          {!mobileLiteActive && aiAvailable && canEditActiveNote && !effectiveLocked && !modeSwitching && ["markdown", "tiptap-json", "plaintext", "ppt-json"].includes(activeNote.contentFormat || "") && <Button
             data-editor-ai-entry="mobile"
             variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-accent-primary"
             onMouseDown={event => event.preventDefault()}
@@ -3660,12 +3706,16 @@ const moveToTrash = useCallback(async () => {
             disabled={effectiveLocked || activeNote.isTrashed === 1 || !canWriteNote(activeNote)}
             onChange={setNoteColorMark}
           />
-          {activeNote.contentFormat === "plaintext" ? <span className="text-xs text-tx-secondary">TXT</span> : <button
+          {activeNote.contentFormat === "plaintext" ? <span className="text-xs text-tx-secondary">TXT</span> : (() => {
+            const isLargeRichTextSafe = isLargeRichTextSafeNote(activeNote);
+            const displayFormat = getLargeDocumentOriginalFormat(activeNote) || activeNote.contentFormat;
+            const isDisplayMarkdown = displayFormat === "markdown";
+            return <button
             type="button"
             data-note-format-switch=""
-            disabled={modeSwitching || effectiveLocked || noteIsHtml || !canWriteNote(activeNote)}
+            disabled={modeSwitching || effectiveLocked || noteIsHtml || isLargeRichTextSafe || !canWriteNote(activeNote)}
             onClick={async () => {
-              const targetFormat = activeNote.contentFormat === "markdown" ? "tiptap-json" : "markdown";
+              const targetFormat = isDisplayMarkdown ? "tiptap-json" : "markdown";
               const targetLabel = targetFormat === "markdown" ? t("note.format.markdown") : t("note.format.richText");
               const ok = await confirm({
                 title: t("note.format.convertTitle", { target: targetLabel }),
@@ -3678,16 +3728,17 @@ const moveToTrash = useCallback(async () => {
             }}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-mono font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-              activeNote.contentFormat === "markdown"
+              isDisplayMarkdown
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/15"
                 : "border-app-border bg-app-hover text-tx-tertiary hover:bg-app-active hover:text-tx-secondary",
             )}
-            title={activeNote.contentFormat === "markdown" ? t("note.format.convertToRichText") : t("note.format.convertToMarkdown")}
-            aria-label={activeNote.contentFormat === "markdown" ? t("note.format.convertToRichText") : t("note.format.convertToMarkdown")}
+            title={isDisplayMarkdown ? t("note.format.convertToRichText") : t("note.format.convertToMarkdown")}
+            aria-label={isDisplayMarkdown ? t("note.format.convertToRichText") : t("note.format.convertToMarkdown")}
           >
-            {activeNote.contentFormat === "markdown" ? <FileCode size={11} /> : <FileText size={11} />}
-            {activeNote.contentFormat === "markdown" ? t("note.format.markdownShort") : t("note.format.richTextShort")}
-          </button>}
+            {isDisplayMarkdown ? <FileCode size={11} /> : <FileText size={11} />}
+            {isDisplayMarkdown ? t("note.format.markdownShort") : t("note.format.richTextShort")}
+          </button>;
+          })()}
         </div>
 
         {/* Sync Indicator + Grouped Actions */}
@@ -3767,7 +3818,7 @@ const moveToTrash = useCallback(async () => {
 
           {aiAvailable && (
             <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-violet-500/5 px-1 py-0.5 dark:bg-violet-500/10">
-              {canEditActiveNote && !effectiveLocked && !modeSwitching && ["markdown", "tiptap-json"].includes(activeNote.contentFormat || "") && <Button
+              {canEditActiveNote && !effectiveLocked && !modeSwitching && ["markdown", "tiptap-json", "plaintext", "ppt-json"].includes(activeNote.contentFormat || "") && <Button
                 data-editor-ai-entry="desktop"
                 variant="ghost" size="sm" className={cn("h-7 gap-1.5 rounded-md px-2 text-accent-primary hover:text-accent-primary max-lg:w-7 max-lg:px-0", showAgent && "bg-accent-primary/10")}
                 onMouseDown={event => event.preventDefault()}
@@ -3896,7 +3947,7 @@ const moveToTrash = useCallback(async () => {
                 >
                   <div className="px-3 py-2 border-b border-app-border">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-tx-tertiary">
-                      <span>{activeNote.contentFormat === "plaintext" ? t("note.format.plainText") : activeNote.contentFormat === "markdown" ? t('note.format.markdown') : t('note.format.richText')}</span>
+                      <span>{(getLargeDocumentOriginalFormat(activeNote) || activeNote.contentFormat) === "plaintext" ? t("note.format.plainText") : (getLargeDocumentOriginalFormat(activeNote) || activeNote.contentFormat) === "markdown" ? t('note.format.markdown') : t('note.format.richText')}</span>
                       {noteIsHtml && <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-blue-500">HTML</span>}
                     </div>
                     <div className="mt-1">
@@ -4098,6 +4149,8 @@ const moveToTrash = useCallback(async () => {
               editable={canEditActiveNote && !effectiveLocked && !modeSwitching}
               yDoc={collabYDoc}
               awareness={collabProvider?.awareness ?? null}
+              canSplitDocument={canSplitDocument}
+              onSplitDocument={onSplitDocument}
             />
           ) : shouldRenderHtmlPreview ? (
             <HtmlPreviewPane
@@ -4181,6 +4234,8 @@ const moveToTrash = useCallback(async () => {
               editable={canEditActiveNote && !effectiveLocked && !modeSwitching}
               yDoc={collabYDoc}
               awareness={collabProvider?.awareness ?? null}
+              canSplitDocument={canSplitDocument}
+              onSplitDocument={onSplitDocument}
             />
           ) : (
             <PhaseAPerfProfiler>
@@ -4230,7 +4285,82 @@ const moveToTrash = useCallback(async () => {
           </AnimatePresence>
         </div>
         {aiAvailable && showAgent && canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching && (
-          <EditorAgentPanel key={`${selfUser?.userId}-${activeNote.id}-${editorMode}`} note={activeNote} editor={() => editorHandleRef.current} onClose={() => setShowAgent(false)} />
+          <EditorAgentPanel
+            key={`${selfUser?.userId}-${activeNote.id}-${editorMode}`}
+            note={activeNote}
+            editor={() => editorHandleRef.current}
+            onClose={() => setShowAgent(false)}
+            pendingRequest={pendingAgentRequest}
+            onConsumePendingRequest={() => setPendingAgentRequest(null)}
+            onSaveAsNote={async (title, markdown) => {
+              if (!activeNote.notebookId) {
+                toast.error("当前笔记未归属笔记本，无法直接另存");
+                return false;
+              }
+              try {
+                const created = await api.createNote({
+                  notebookId: activeNote.notebookId,
+                  title,
+                  content: markdown,
+                  contentText: markdown,
+                  contentFormat: "markdown",
+                });
+                actions.refreshNotes();
+                actions.refreshNotebooks();
+                toast.success(`已存为新笔记「${created.title || title}」`);
+                return true;
+              } catch (err: any) {
+                toast.error(err?.message || "另存为新笔记失败");
+                return false;
+              }
+            }}
+            onApplyTitle={async (nextTitle) => {
+              const cleaned = nextTitle.trim();
+              if (!cleaned) return false;
+              try {
+                try { editorHandleRef.current?.flushSave(); } catch { /* ignore */ }
+                const latest = await api.getNote(activeNote.id);
+                const updated = await api.updateNote(activeNote.id, {
+                  title: cleaned,
+                  contentFormat: activeNote.contentFormat,
+                  version: latest.version,
+                });
+                actions.setActiveNote(updated);
+                actions.updateNoteInList({ id: updated.id, title: updated.title, updatedAt: updated.updatedAt });
+                actions.updateNoteTab({
+                  id: updated.id,
+                  title: updated.title,
+                  updatedAt: updated.updatedAt,
+                  contentFormat: updated.contentFormat,
+                  isLocked: updated.isLocked,
+                  isTrashed: updated.isTrashed,
+                });
+                return true;
+              } catch (err: any) {
+                toast.error(err?.message || "应用标题失败");
+                return false;
+              }
+            }}
+            onApplyTags={async (tagNames) => {
+              if (!tagNames.length) return false;
+              try {
+                for (const name of tagNames) {
+                  const existing = state.tags.find((item) => item.name === name);
+                  const tagId = existing ? existing.id : (await api.createTag({ name })).id;
+                  if (!(activeNote.tags || []).some((item) => item.id === tagId)) {
+                    await api.addTagToNote(activeNote.id, tagId);
+                  }
+                }
+                const updatedNote = await api.getNote(activeNote.id);
+                actions.setActiveNote(updatedNote);
+                api.getTags().then(actions.setTags).catch(console.error);
+                return true;
+              } catch (err: any) {
+                toast.error(err?.message || "应用标签失败");
+                return false;
+              }
+            }}
+          />
         )}
 
       {/* �������� */}

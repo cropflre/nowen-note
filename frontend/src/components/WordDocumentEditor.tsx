@@ -523,12 +523,42 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         }
       },
       isReady: () => Boolean(editor && !editor.isDestroyed),
+      getAgentSelection: () => editor && !editor.isDestroyed
+        ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n")
+        : "",
       insertMarkdownAtCursor: (markdown: string) => {
         if (!editor || editor.isDestroyed || !editable) return false;
         const parsed: JSONContent = markdownToTiptapJSON(markdown);
         const nodes = Array.isArray(parsed?.content) ? parsed.content : [];
         if (nodes.length === 0) return false;
         return editor.chain().focus().insertContent(nodes).run();
+      },
+      replaceSelectionWithMarkdown: (markdown: string) => {
+        if (!editor || editor.isDestroyed || !editable) return false;
+        const parsed: JSONContent = markdownToTiptapJSON(markdown);
+        const nodes = Array.isArray(parsed?.content) ? parsed.content : [];
+        if (nodes.length === 0) return false;
+        return editor.chain().focus().insertContent(nodes).run();
+      },
+      insertMarkdownAfterSelection: (markdown: string) => {
+        if (!editor || editor.isDestroyed || !editable) return false;
+        const parsed: JSONContent = markdownToTiptapJSON(markdown);
+        const nodes = Array.isArray(parsed?.content) ? parsed.content : [];
+        if (nodes.length === 0) return false;
+        const { to } = editor.state.selection;
+        const resolved = editor.state.doc.resolve(to);
+        const insertPos = resolved.depth >= 1 ? resolved.after(1) : to;
+        return editor.chain().focus().insertContentAt(insertPos, nodes).run();
+      },
+      prependMarkdown: (markdown: string) => {
+        if (!editor || editor.isDestroyed || !editable) return false;
+        const parsed: JSONContent = markdownToTiptapJSON(markdown);
+        const nodes = Array.isArray(parsed?.content) ? parsed.content : [];
+        if (nodes.length === 0) return false;
+        // 避开首部的 wordPageSetup 节点
+        const firstChild = editor.state.doc.firstChild;
+        const insertPos = firstChild?.type.name === "wordPageSetup" ? firstChild.nodeSize : 0;
+        return editor.chain().focus().insertContentAt(insertPos, nodes).run();
       },
       appendMarkdown: (markdown: string) => {
         if (!editor || editor.isDestroyed || !editable) return false;
@@ -537,6 +567,27 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         if (nodes.length === 0) return false;
         const endPos = editor.state.doc.content.size;
         return editor.chain().focus().insertContentAt(endPos, nodes).run();
+      },
+      undoLastEdit: () => {
+        if (!editor || editor.isDestroyed || !editable) return false;
+        return editor.chain().focus().undo().run();
+      },
+      scrollToText: (snippet: string) => {
+        if (!editor || editor.isDestroyed || !snippet.trim()) return false;
+        const needle = snippet.trim().slice(0, 120);
+        let found: { from: number; to: number } | null = null;
+        editor.state.doc.descendants((node, pos) => {
+          if (found || !node.isText || !node.text) return false;
+          const idx = node.text.indexOf(needle);
+          if (idx >= 0) {
+            found = { from: pos + idx, to: pos + idx + needle.length };
+            return false;
+          }
+          return true;
+        });
+        if (!found) return false;
+        editor.chain().focus().setTextSelection(found as { from: number; to: number }).scrollIntoView().run();
+        return true;
       },
     }),
     [buildSnapshot, editable, editor, flushSaveNow],

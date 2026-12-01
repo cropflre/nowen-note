@@ -1,4 +1,8 @@
 export const NAVIGATION_MODULE_IDS = [
+  "issues",
+  "ai-collaboration",
+  "ai-memory",
+  "all",
   "notifications",
   "favorites",
   "files",
@@ -7,6 +11,9 @@ export const NAVIGATION_MODULE_IDS = [
   "mindmaps",
   "ai-chat",
   "shares",
+  "finance",
+  "apps",
+  "trash",
 ] as const;
 
 export type NavigationModuleId = typeof NAVIGATION_MODULE_IDS[number];
@@ -44,16 +51,23 @@ export function normalizeHiddenTaskCenterModules(value: unknown): TaskCenterOpti
   return normalizeStringIds<TaskCenterOptionalModuleId>(value, TASK_CENTER_OPTIONAL_MODULE_SET);
 }
 
+// Before 1.6.3 these entries were pinned above the customizable modules, so orders saved by
+// older clients never contain them. Restore them to the top instead of appending them.
+const LEADING_NAVIGATION_MODULE_SET = new Set<string>(["issues", "ai-collaboration", "ai-memory", "all"]);
+
 /**
  * Ordering is intentionally independent from visibility. Saved partial orders from older
- * clients are accepted and any newly introduced module is appended in canonical order.
+ * clients are accepted and any newly introduced module is appended in canonical order,
+ * except the formerly pinned leading entries, which go back to the top.
  */
 export function normalizeNavigationModuleOrder(value: unknown): NavigationModuleId[] {
   const saved = normalizeStringIds<NavigationModuleId>(value, NAVIGATION_MODULE_SET);
   const seen = new Set(saved);
+  const missing = NAVIGATION_MODULE_IDS.filter((id) => !seen.has(id));
   return [
+    ...missing.filter((id) => LEADING_NAVIGATION_MODULE_SET.has(id)),
     ...saved,
-    ...NAVIGATION_MODULE_IDS.filter((id) => !seen.has(id)),
+    ...missing.filter((id) => !LEADING_NAVIGATION_MODULE_SET.has(id)),
   ];
 }
 

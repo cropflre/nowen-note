@@ -98,7 +98,9 @@ describe("knowledge tree sidebar contract", () => {
     expect(panel).toContain('title={t("auditI18n.newRootFolder")}');
     expect(panel).toContain('aria-label={t("auditI18n.moreTreeActions")}');
     expect(zhAudit).toMatchObject({ newRootFolder: "新建根文件夹", moreTreeActions: "更多目录操作" });
-    expect(rail).toContain("{renderItem(ALL_NOTES_ITEM)}");
+    // 9618598c9 起全部笔记和其它侧栏入口一样按用户顺序渲染：无条件登记，再统一交给 renderItem。
+    expect(rail).toMatch(/^\s*configurableItemById\.set\("all", ALL_NOTES_ITEM\);$/m);
+    expect(rail).toContain("return item ? renderItem(item) : null;");
   });
 
   it("applies an unmistakably compact mobile density with a safe fallback", () => {
@@ -141,5 +143,19 @@ describe("knowledge tree sidebar contract", () => {
     expect(panel).toContain('aria-label={t("auditI18n.pinned")}');
     expect(panel).toContain('aria-label={t("auditI18n.favorited")}');
     expect(zhAudit.more).toBe("更多");
+  });
+
+  it("keeps WorkspaceSwitcher dropdown above embedded tree move panels without trapping ContextMenu", () => {
+    const sidebar = source("../../components/Sidebar.tsx");
+    const switcher = source("../../components/WorkspaceSwitcher.tsx");
+    const desktopTree = source("../../components/KnowledgeTreePanel.tsx");
+    const mobileTree = source("../../components/MobileKnowledgeTreePanel.tsx");
+    const batchActions = source("../../components/KnowledgeTreeBatchActions.tsx");
+
+    expect(sidebar).not.toContain("z-0 isolate");
+    expect(switcher).toContain("z-50");
+    expect(desktopTree).toContain('data-knowledge-tree-move-panel="" className="absolute inset-0 z-30');
+    expect(mobileTree).toContain('className="absolute inset-0 z-30 flex flex-col bg-app-sidebar"');
+    expect(batchActions).toContain('data-knowledge-tree-batch-move-panel="" className="absolute inset-0 z-30');
   });
 });

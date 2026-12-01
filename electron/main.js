@@ -388,7 +388,21 @@ function getFreePort() {
 }
 
 // ---------- 健康探测（轮询 /api/health） ----------
-function waitForBackendReady(port, timeoutMs = 30000) {
+// 大库（如 >=100MB / >=500MB）冷启动、WAL 恢复或 Windows Defender 扫描可能超过 30s，
+// 按数据库体积弹性放宽启动超时；若后端进程异常退出，stoppedBeforeReady 会立即失败而不会白等。
+function resolveBackendStartupTimeoutMs(dbPath) {
+  const baseMs = 90000;
+  try {
+    if (dbPath && fs.existsSync(dbPath)) {
+      const sizeBytes = fs.statSync(dbPath).size;
+      if (sizeBytes >= 500 * 1024 * 1024) return 180000;
+      if (sizeBytes >= 100 * 1024 * 1024) return 120000;
+    }
+  } catch { /* ignore */ }
+  return baseMs;
+}
+
+function waitForBackendReady(port, timeoutMs = 90000) {
   const start = Date.now();
   return new Promise((resolve, reject) => {
     const tick = () => {
@@ -723,7 +737,7 @@ async function launchBackend() {
     child.once("error", () => reject(new Error("后端进程未能启动")));
   });
   try {
-    await Promise.race([waitForBackendReady(backendPort, 30000), stoppedBeforeReady]);
+    await Promise.race([waitForBackendReady(backendPort, resolveBackendStartupTimeoutMs(dbPath)), stoppedBeforeReady]);
   } catch (e) {
     // 附带 spawn 错误信息一起抛给 UI 弹窗
     if (spawnErr) {
@@ -1114,12 +1128,12 @@ function createWindow() {
   //   - hiddenInset 把 Traffic Light 嵌入工具栏，不占独立标题栏；
   //   - vibrancy: 'sidebar' 启用系统级毛玻璃（配合前端 macOS 皮肤效果最佳）；
   //   - visualEffectState: 'active' 避免窗口失焦后毛玻璃褪色导致"发灰"。
-  //   - trafficLightPosition: { x: 12, y: 14 } 保持在窗口左上角的标准位置。
+  //   - trafficLightPosition: { x: 14, y: 16 } 让红黄绿三灯垂直居中于 44px 顶栏区域。
   // 注：仅 macOS 生效；Windows/Linux 保持原有无边框策略（默认），避免踩 Mica/Acrylic 的坑。
   const macWindowOpts = isMac
     ? {
         titleBarStyle: "hiddenInset",
-        trafficLightPosition: { x: 12, y: 22 },
+        trafficLightPosition: { x: 14, y: 16 },
         vibrancy: "sidebar",
         visualEffectState: "active",
         transparent: false, // 开启 vibrancy 时 backgroundColor 可设半透明或不设
@@ -1817,7 +1831,14 @@ async function switchToLite(parentWin) {
     initialUrl: currentRemoteUrl || "",
   });
   if (!r.ok) return; // 用户取消
-  writeSettings({ mode: "lite", remoteUrl: r.url });
+  writeSettings({
+    mode: "lite",
+    remoteUrl: r.url,
+    directRemote: true,
+    liteMigrationStatus: "none",
+    runtime: "remote",
+    activeSyncProfileId: null,
+  });
   await clearWebStorage();
   relaunchApp();
 }
@@ -1846,7 +1867,7 @@ async function switchToFull() {
     detail: "当前的远端登录态会被清除（重新打开时需要登录本地账号）。",
   });
   if (choice.response !== 0) return;
-  writeSettings({ mode: "full", remoteUrl: "" });
+  writeSettings({ mode: "full", remoteUrl: "", directRemote: false });
   await clearWebStorage();
   relaunchApp();
 }
@@ -2192,6 +2213,7 @@ function registerAppIpc() {
       arch: process.arch,
       mode: currentMode,
       runtime: currentRuntime,
+      directRemote: Boolean(readSettings().directRemote),
       localRuntimeAvailable: !isLiteOnlyBuild(),
       localMigrationComplete: readSettings().liteMigrationStatus === "complete",
       localServerUrl: currentRuntime === "local" ? (getDevelopmentBackendUrl() || (backendPort ? `http://127.0.0.1:${backendPort}` : null)) : null,

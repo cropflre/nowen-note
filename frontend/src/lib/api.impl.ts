@@ -1,6 +1,6 @@
 import { getEffectiveTimeZone, getEffectiveTzOffsetForApi } from "./dateTime";
 import { readAiProvenance } from "./aiContentProvenance";
-import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, SimilarImageResult, FileRenameItem } from "@/types";
+import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, AttachmentStorageDriver, SimilarImageResult, FileRenameItem } from "@/types";
 import { getOfflineQueueStorageKey } from "./offlineScope";
 import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
@@ -81,7 +81,14 @@ import {
   getRefreshToken,
   storeAuthTokens,
 } from "@/lib/authSession";
-import { isMobileLocalMode, MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalMode";
+import {
+  isAndroidNativeRuntime,
+  isMobileLocalMode,
+  MobileLocalModeRemoteRequestError,
+  requestMobileAccountLogin,
+} from "@/lib/mobileLocalMode";
+import { MOBILE_SYNC_AUTH_REQUIRED_EVENT, shouldRetainNativeOfflineSession } from "./nativeOfflineSession";
+import { persistNativeActiveSession } from "./nativeSessionPersistence";
 import { createHttpRequestError, safeDiagnosticRequestTarget } from "./httpError";
 import { classifyConnectionFailure, inspectAndroidServerTls, type ServerConnectionDiagnostic } from "./serverConnectionDiagnostics";
 
@@ -208,6 +215,7 @@ export function setServerUrl(url: string) {
   const normalized = _normalizeBase(url);
   if (!normalized) return;
   try { localStorage.setItem(SERVER_URL_KEY, normalized); } catch { /* ignore */ }
+  void persistNativeActiveSession({ serverUrl: normalized });
   try {
     window.dispatchEvent(new CustomEvent(SERVER_URL_CHANGED_EVENT, { detail: { serverUrl: normalized } }));
   } catch { /* ignore */ }
@@ -721,6 +729,9 @@ export function broadcastLogout(reason?: string): Promise<void> {
     /* ignore */
   }
   try {
+    if (isAndroidNativeRuntime() && reason !== "switch_to_local") {
+      requestMobileAccountLogin();
+    }
     clearAuthTokens();
     // 清理所有用户缓存（nowen-auth-user:*），防止切换账号后旧缓存被复用
     const keysToRemove: string[] = [];
@@ -988,6 +999,10 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
       code === "TOKEN_INVALID" ||
       code === "UNAUTHENTICATED";
     if (token && sessionRevoked && !isSharePage) {
+      if (shouldRetainNativeOfflineSession(code, token)) {
+        try { window.dispatchEvent(new Event(MOBILE_SYNC_AUTH_REQUIRED_EVENT)); } catch { /* ignore */ }
+        throw createHttpRequestError(res, errBody, "未授权");
+      }
       // L10: session 被后端吊销 → 广播给其他 tab 一起下线
       // 桌面端必须等主进程清除本地认证缓存后再刷新，避免旧 token 被重新注入形成循环。
       await broadcastLogout("session_revoked");
@@ -2550,30 +2565,172 @@ export const api = {
     }
     return res.json() as Promise<{ downloadToken: string; filename: string; size: number }>;
   },
-  /** 导出 Nowen 数据包（.nowen.zip） */
-  downloadNowenPackage: async (opts?: { workspaceId?: string; notebookId?: string; includeSubNotebooks?: boolean; includeTrashed?: boolean }) => {
+  /** 导出 Nowen 数据包（.nowen.zip），支持真实打包、压缩与下载进度回调 */
+  downloadNowenPackage: async (opts?: {
+    workspaceId?: string;
+    notebookId?: string;
+    includeSubNotebooks?: boolean;
+    includeTrashed?: boolean;
+    onProgress?: (progress: {
+      phase: "preparing" | "attachments" | "packing" | "compressing" | "downloading" | "done" | "error";
+      percent: number;
+      current?: number;
+      total?: number;
+      loadedBytes?: number;
+      totalBytes?: number;
+      stats?: { notes: number; attachments: number; warnings: number };
+      message?: string;
+    }) => void;
+  }) => {
     const ws = opts?.workspaceId ?? getCurrentWorkspace();
-    const params = new URLSearchParams();
-    if (ws && ws !== "personal") params.set("workspaceId", ws);
-    if (opts?.notebookId) params.set("notebookId", opts.notebookId);
-    if (opts?.includeSubNotebooks !== undefined) params.set("includeSubNotebooks", String(opts.includeSubNotebooks));
-    if (opts?.includeTrashed) params.set("includeTrashed", "true");
-    const qs = params.toString() ? `?${params.toString()}` : "";
+    const onProgress = opts?.onProgress;
     const token = getToken();
-    const res = await fetch(`${getBaseUrl()}/export/nowen-package${qs}`, {
-      credentials: "include",
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...folderUnlockRequestHeaders() },
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: "Export failed", code: "" }));
-      if (err.code === "FOLDER_UNLOCK_REQUIRED") clearFolderUnlockTokens();
-      throw new Error(err.error || `HTTP ${res.status}`);
+    const authHeaders = { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...folderUnlockRequestHeaders() };
+
+    const readResponseWithProgress = async (res: Response, basePercent: number, spanPercent: number) => {
+      const contentDisp = res.headers.get("Content-Disposition") || "";
+      const filenameMatch = /filename\*?=(?:UTF-8'')?([^;\n]*)/i.exec(contentDisp);
+      const filename = filenameMatch ? decodeURIComponent(filenameMatch[1].replace(/"/g, "")) : "nowen-package.nowen.zip";
+      const totalBytesHeader = Number(res.headers.get("Content-Length") || 0);
+      const totalBytes = Number.isFinite(totalBytesHeader) && totalBytesHeader > 0 ? totalBytesHeader : undefined;
+
+      if (!onProgress || !res.body || typeof res.body.getReader !== "function") {
+        const blob = await res.blob();
+        return { blob, filename };
+      }
+
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let loadedBytes = 0;
+      onProgress({ phase: "downloading", percent: basePercent, loadedBytes: 0, totalBytes });
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          loadedBytes += value.byteLength;
+          const dlRatio = totalBytes ? Math.min(1, loadedBytes / totalBytes) : 0.5;
+          onProgress({
+            phase: "downloading",
+            percent: Math.min(99, Math.round(basePercent + dlRatio * spanPercent)),
+            loadedBytes,
+            totalBytes,
+          });
+        }
+      }
+      const blob = new Blob(chunks as BlobPart[], { type: res.headers.get("Content-Type") || "application/zip" });
+      return { blob, filename };
+    };
+
+    const fallbackDirectDownload = async () => {
+      const params = new URLSearchParams();
+      if (ws && ws !== "personal") params.set("workspaceId", ws);
+      if (opts?.notebookId) params.set("notebookId", opts.notebookId);
+      if (opts?.includeSubNotebooks !== undefined) params.set("includeSubNotebooks", String(opts.includeSubNotebooks));
+      if (opts?.includeTrashed) params.set("includeTrashed", "true");
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      onProgress?.({ phase: "preparing", percent: 15 });
+      const res = await fetch(`${getBaseUrl()}/export/nowen-package${qs}`, {
+        credentials: "include",
+        headers: authHeaders,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Export failed", code: "" }));
+        if (err.code === "FOLDER_UNLOCK_REQUIRED") clearFolderUnlockTokens();
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+      const result = await readResponseWithProgress(res, 50, 49);
+      const stats = {
+        notes: Number(res.headers.get("X-Export-Notes") || 0),
+        attachments: Number(res.headers.get("X-Export-Attachments") || 0),
+        warnings: Number(res.headers.get("X-Export-Warnings") || 0),
+      };
+      onProgress?.({ phase: "done", percent: 100, stats });
+      return { ...result, stats };
+    };
+
+    if (!onProgress) {
+      return fallbackDirectDownload();
     }
-    const blob = await res.blob();
-    const contentDisp = res.headers.get("Content-Disposition") || "";
-    const filenameMatch = /filename\*?=(?:UTF-8'')?([^;\n]*)/i.exec(contentDisp);
-    const filename = filenameMatch ? decodeURIComponent(filenameMatch[1].replace(/"/g, "")) : "nowen-package.nowen.zip";
-    return { blob, filename };
+
+    onProgress({ phase: "preparing", percent: 2 });
+    const startRes = await fetch(`${getBaseUrl()}/export/nowen-package/jobs`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...authHeaders },
+      body: JSON.stringify({
+        workspaceId: ws && ws !== "personal" ? ws : undefined,
+        notebookId: opts?.notebookId,
+        includeSubNotebooks: opts?.includeSubNotebooks,
+        includeTrashed: opts?.includeTrashed,
+      }),
+    });
+
+    if (startRes.status === 404) {
+      return fallbackDirectDownload();
+    }
+    if (!startRes.ok) {
+      const err = await startRes.json().catch(() => ({ error: "Export failed", code: "" }));
+      if (err.code === "FOLDER_UNLOCK_REQUIRED") clearFolderUnlockTokens();
+      throw new Error(err.error || `HTTP ${startRes.status}`);
+    }
+
+    const started = await startRes.json() as { jobId: string };
+    let finalStats: { notes: number; attachments: number; warnings: number } | undefined;
+
+    while (true) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const statusRes = await fetch(`${getBaseUrl()}/export/nowen-package/jobs/${encodeURIComponent(started.jobId)}`, {
+        credentials: "include",
+        headers: authHeaders,
+      });
+      if (!statusRes.ok) {
+        const err = await statusRes.json().catch(() => ({ error: "Export failed", code: "" }));
+        throw new Error(err.error || `HTTP ${statusRes.status}`);
+      }
+      const status = await statusRes.json() as {
+        phase: "preparing" | "attachments" | "packing" | "compressing" | "ready" | "error";
+        percent: number;
+        current: number;
+        total: number;
+        stats?: { notes: number; attachments: number; warnings: number };
+        error?: string;
+        errorCode?: string;
+      };
+      if (status.phase === "error") {
+        if (status.errorCode === "FOLDER_UNLOCK_REQUIRED") clearFolderUnlockTokens();
+        throw new Error(status.error || "Export failed");
+      }
+      if (status.phase === "ready") {
+        finalStats = status.stats;
+        onProgress({ phase: "downloading", percent: 88, stats: finalStats });
+        break;
+      }
+      const mappedPercent = Math.max(2, Math.min(86, Math.round((status.percent / 100) * 86)));
+      onProgress({
+        phase: status.phase,
+        percent: mappedPercent,
+        current: status.current,
+        total: status.total,
+      });
+    }
+
+    const dlRes = await fetch(`${getBaseUrl()}/export/nowen-package/jobs/${encodeURIComponent(started.jobId)}/download`, {
+      credentials: "include",
+      headers: authHeaders,
+    });
+    if (!dlRes.ok) {
+      const err = await dlRes.json().catch(() => ({ error: "Download failed", code: "" }));
+      throw new Error(err.error || `HTTP ${dlRes.status}`);
+    }
+    const result = await readResponseWithProgress(dlRes, 88, 12);
+    const stats = finalStats ?? {
+      notes: Number(dlRes.headers.get("X-Export-Notes") || 0),
+      attachments: Number(dlRes.headers.get("X-Export-Attachments") || 0),
+      warnings: Number(dlRes.headers.get("X-Export-Warnings") || 0),
+    };
+    onProgress({ phase: "done", percent: 100, stats });
+    return { ...result, stats };
   },
   resolveImportOrigins: (
     sourceType: string,
@@ -2841,42 +2998,206 @@ export const api = {
       }
     }
   },
-  /** Nowen 数据包 dry-run 预检 */
-  dryRunNowenPackage: async (file: File, opts?: { workspaceId?: string }) => {
+  /** Nowen 数据包 dry-run 预检（支持上传与预检进度回调） */
+  dryRunNowenPackage: async (
+    file: File,
+    opts?: {
+      workspaceId?: string;
+      onProgress?: (progress: {
+        phase: "uploading" | "analyzing" | "parsing" | "attachments" | "importing" | "finalizing" | "done" | "error";
+        percent: number;
+        current?: number;
+        total?: number;
+        loadedBytes?: number;
+        totalBytes?: number;
+        counts?: { notes?: number; attachments?: number };
+        message?: string;
+      }) => void;
+    },
+  ) => {
     const token = getToken();
     const form = new FormData();
     form.append("file", file);
     const params = new URLSearchParams({ dryRun: "1" });
     if (opts?.workspaceId) params.set("workspaceId", opts.workspaceId);
-    const res = await fetch(`${getBaseUrl()}/export/import/nowen-package?${params}`, {
-      method: "POST",
-      credentials: "include",
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: form,
+    const url = `${getBaseUrl()}/export/import/nowen-package?${params}`;
+    const onProgress = opts?.onProgress;
+
+    if (!onProgress || typeof XMLHttpRequest === "undefined") {
+      const res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    onProgress({ phase: "uploading", percent: 5, loadedBytes: 0, totalBytes: file.size });
+    return await new Promise<any>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url, true);
+      xhr.withCredentials = true;
+      if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          const pct = Math.max(5, Math.min(70, Math.round((ev.loaded / ev.total) * 70)));
+          onProgress({ phase: "uploading", percent: pct, loadedBytes: ev.loaded, totalBytes: ev.total });
+        }
+      };
+      xhr.upload.onload = () => {
+        onProgress({ phase: "analyzing", percent: 75, loadedBytes: file.size, totalBytes: file.size });
+      };
+      xhr.onerror = () => reject(new Error("网络请求失败"));
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText || "{}");
+          if (xhr.status < 200 || xhr.status >= 300) {
+            reject(new Error(data.error || `HTTP ${xhr.status}`));
+            return;
+          }
+          onProgress({ phase: "analyzing", percent: 100 });
+          resolve(data);
+        } catch {
+          reject(new Error(`HTTP ${xhr.status}`));
+        }
+      };
+      xhr.send(form);
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    return data;
   },
-  /** Nowen 数据包正式导入 */
-  importNowenPackage: async (file: File, opts?: { workspaceId?: string; importMode?: "new-root" | "into-target"; targetNotebookId?: string }) => {
+  /** Nowen 数据包正式导入（支持上传 + 服务端解析/附件/笔记真实进度回调） */
+  importNowenPackage: async (
+    file: File,
+    opts?: {
+      workspaceId?: string;
+      importMode?: "new-root" | "into-target";
+      targetNotebookId?: string;
+      onProgress?: (progress: {
+        phase: "uploading" | "analyzing" | "parsing" | "attachments" | "importing" | "finalizing" | "done" | "error";
+        percent: number;
+        current?: number;
+        total?: number;
+        loadedBytes?: number;
+        totalBytes?: number;
+        counts?: { notes?: number; attachments?: number };
+        message?: string;
+      }) => void;
+    },
+  ) => {
     const token = getToken();
-    const form = new FormData();
-    form.append("file", file);
     const params = new URLSearchParams();
     if (opts?.workspaceId) params.set("workspaceId", opts.workspaceId);
     if (opts?.importMode) params.set("importMode", opts.importMode);
     if (opts?.targetNotebookId) params.set("targetNotebookId", opts.targetNotebookId);
     const qs = params.toString() ? `?${params.toString()}` : "";
-    const res = await fetch(`${getBaseUrl()}/export/import/nowen-package${qs}`, {
-      method: "POST",
-      credentials: "include",
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: form,
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    return data;
+    const onProgress = opts?.onProgress;
+
+    const directImport = async () => {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`${getBaseUrl()}/export/import/nowen-package${qs}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (data?.success) onProgress?.({ phase: "done", percent: 100, counts: data.counts });
+      return data;
+    };
+
+    if (!onProgress) {
+      return directImport();
+    }
+
+    onProgress({ phase: "uploading", percent: 2, loadedBytes: 0, totalBytes: file.size });
+    const uploadJob = async (): Promise<{ status: number; data: any }> => {
+      const form = new FormData();
+      form.append("file", file);
+      const url = `${getBaseUrl()}/export/import/nowen-package/jobs${qs}`;
+      if (typeof XMLHttpRequest === "undefined") {
+        const res = await fetch(url, {
+          method: "POST",
+          credentials: "include",
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: form,
+        });
+        const data = await res.json().catch(() => ({}));
+        return { status: res.status, data };
+      }
+      return await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.withCredentials = true;
+        if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            const pct = Math.max(2, Math.min(30, Math.round((ev.loaded / ev.total) * 30)));
+            onProgress({ phase: "uploading", percent: pct, loadedBytes: ev.loaded, totalBytes: ev.total });
+          }
+        };
+        xhr.upload.onload = () => {
+          onProgress({ phase: "parsing", percent: 32, loadedBytes: file.size, totalBytes: file.size });
+        };
+        xhr.onerror = () => reject(new Error("网络请求失败"));
+        xhr.onload = () => {
+          try {
+            resolve({ status: xhr.status, data: JSON.parse(xhr.responseText || "{}") });
+          } catch {
+            resolve({ status: xhr.status, data: {} });
+          }
+        };
+        xhr.send(form);
+      });
+    };
+
+    const started = await uploadJob();
+    if (started.status === 404) {
+      onProgress({ phase: "importing", percent: 50 });
+      return directImport();
+    }
+    if (started.status < 200 || started.status >= 300 || !started.data?.jobId) {
+      throw new Error(started.data?.error || `HTTP ${started.status}`);
+    }
+
+    const jobId = String(started.data.jobId);
+    const authHeaders = { ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+    while (true) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const statusRes = await fetch(`${getBaseUrl()}/export/import/nowen-package/jobs/${encodeURIComponent(jobId)}`, {
+        credentials: "include",
+        headers: authHeaders,
+      });
+      const status = await statusRes.json().catch(() => ({})) as {
+        phase?: "parsing" | "attachments" | "importing" | "finalizing" | "done" | "error";
+        percent?: number;
+        current?: number;
+        total?: number;
+        result?: any;
+        error?: string;
+      };
+      if (!statusRes.ok) {
+        throw new Error(status.error || `HTTP ${statusRes.status}`);
+      }
+      if (status.phase === "error") {
+        if (status.result) return status.result;
+        throw new Error(status.error || "Import failed");
+      }
+      if (status.phase === "done") {
+        onProgress({ phase: "done", percent: 100, counts: status.result?.counts });
+        return status.result;
+      }
+      const mappedPercent = Math.max(32, Math.min(98, Math.round(30 + ((status.percent ?? 0) / 100) * 68)));
+      onProgress({
+        phase: status.phase || "importing",
+        percent: mappedPercent,
+        current: status.current,
+        total: status.total,
+      });
+    }
   },
 
   // Site Settings
@@ -4992,7 +5313,7 @@ export const api = {
     getStorageStatus: () =>
       request<{
         storage: {
-          driver: "local" | "s3";
+          driver: AttachmentStorageDriver;
           localDir: string;
           bucket?: string;
           endpoint?: string;
@@ -5070,7 +5391,7 @@ export const api = {
         skipped: boolean;
         reason?: string;
         storage: {
-          driver: "local" | "s3";
+          driver: AttachmentStorageDriver;
           localDir: string;
           bucket?: string;
           endpoint?: string;

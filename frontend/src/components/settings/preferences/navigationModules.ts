@@ -9,6 +9,10 @@ import {
 export function useNavigationModuleLabels(): Record<NavigationModuleId, string> {
   const { t } = useTranslation();
   return {
+    issues: t("sidebar.issues"),
+    "ai-collaboration": t("aiCollaboration.entry"),
+    "ai-memory": t("aiMemory.navLabel"),
+    all: t("sidebar.allNotes"),
     notifications: t("sidebar.notifications"),
     favorites: t("sidebar.favorites"),
     files: t("sidebar.fileManager"),
@@ -17,6 +21,9 @@ export function useNavigationModuleLabels(): Record<NavigationModuleId, string> 
     mindmaps: t("sidebar.mindMaps"),
     "ai-chat": t("sidebar.aiChat"),
     shares: t("sidebar.shareManagement"),
+    finance: t("sidebar.finance"),
+    apps: t("pluginApps.title"),
+    trash: t("sidebar.trash"),
   };
 }
 

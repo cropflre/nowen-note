@@ -67,6 +67,7 @@ type TabId = SettingsTabId;
 interface SettingsModalProps {
   onClose: () => void;
   defaultTab?: TabId;
+  defaultPreferencesPage?: "navigation";
 }
 
 /**
@@ -1810,7 +1811,7 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
 }
 
 const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
-  function SettingsModal({ onClose, defaultTab = "appearance" }, ref) {
+  function SettingsModal({ onClose, defaultTab = "appearance", defaultPreferencesPage }, ref) {
   const { t, i18n } = useTranslation();
   const reducedMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<TabId>(defaultTab);
@@ -1854,7 +1855,9 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
   // switch to their tab, then bring the section into view once that panel has rendered.
   const contentRef = useRef<HTMLDivElement>(null);
   const [revealRequest, setRevealRequest] = useState<{ section: string } | null>(null);
-  const [preferencesJumpRequest, setPreferencesJumpRequest] = useState<PreferencesPanelNavigationRequest | null>(null);
+  const [preferencesJumpRequest, setPreferencesJumpRequest] = useState<PreferencesPanelNavigationRequest | null>(() => (
+    defaultPreferencesPage ? { page: defaultPreferencesPage, nonce: 1 } : null
+  ));
   const openRelatedSetting = useCallback((tab: RelatedSettingsTab, section: string) => {
     setActiveTab(tab);
     setRevealRequest({ section });
@@ -2095,6 +2098,9 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
             {activeTab === "security" && <div className="space-y-6">
               {isAndroidNativeRuntime() && <MobileAccountSettings accountLabel={currentUser?.displayName || currentUser?.username} />}
               {!isMobileLocalMode() && <SecuritySettings />}
+            </div>}
+            {activeTab === "tokens" && <div className="space-y-6">
+              <McpConnectionPanel />
               {!isMobileLocalMode() && <SettingsBentoCard as="div" spotlight={false} className="!overflow-visible">
                 <details>
                   <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--color-text-secondary)]">开发者访问令牌</summary>
@@ -2102,7 +2108,6 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
                 </details>
               </SettingsBentoCard>}
             </div>}
-            {activeTab === "tokens" && <McpConnectionPanel />}
                   {activeTab === "users" && isAdmin && <UserManagement currentUserId={currentUser?.id ?? null} />}
                   {activeTab === "workspaces" && isAdmin && <WorkspaceManagement />}
                   {activeTab === "extensions" && isAdmin && <PluginManagementPanel />}

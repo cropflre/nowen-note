@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { recordConflict } from "./conflict.js";
+import { syncSnapshotMaxPages } from "./constants.js";
 import { SyncError } from "./errors.js";
 import { applyKnowledgeTreeSnapshotLocal } from "./knowledgeTreeApplyLocal.js";
 import {
@@ -123,6 +124,9 @@ async function readRemoteTreeSnapshot(
       options.scopeKey,
       subscription,
     );
+    if (page.nextCursor && page.nextCursor === cursor) {
+      throw new SyncError("SERVER_ERROR", "知识树基线 Snapshot 分页游标没有前进");
+    }
     if (sequence === 0) sequence = page.snapshotSequence;
     for (const item of page.items) {
       if (item.entityType === "knowledge_tree_node") {
@@ -131,7 +135,7 @@ async function readRemoteTreeSnapshot(
     }
     cursor = page.nextCursor;
     pages += 1;
-    if (pages > 2000) {
+    if (pages > syncSnapshotMaxPages(options.pageSize ?? 200)) {
       throw new SyncError("SERVER_ERROR", "知识树基线 Snapshot 分页超过安全上限");
     }
   } while (cursor);

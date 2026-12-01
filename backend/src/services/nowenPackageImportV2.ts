@@ -15,12 +15,22 @@ import { synchronizeRecoveredBlockAuthority } from "./blockAuthorityRecovery";
 export type RoundTripImportMode = "new-root" | "into-target" | "merge";
 export type RoundTripConflictStrategy = "copy" | "merge";
 
+export type NowenPackageImportPhase = "parsing" | "attachments" | "importing" | "finalizing" | "done" | "error";
+
+export interface NowenPackageImportProgress {
+  phase: NowenPackageImportPhase;
+  percent: number;
+  current: number;
+  total: number;
+}
+
 export interface ImportParams {
   userId: string;
   workspaceId?: string | null;
   targetNotebookId?: string;
   importMode?: RoundTripImportMode;
   dryRun?: boolean;
+  onProgress?: (progress: NowenPackageImportProgress) => void;
 }
 
 interface ImportWarning {
@@ -508,18 +518,24 @@ export async function importNowenPackageV2(zipBuffer: Buffer, params: ImportPara
     targetNotebookId,
     importMode = "new-root",
     dryRun = false,
+    onProgress,
   } = params;
+  const reportProgress = (phase: NowenPackageImportPhase, percent: number, current = 0, total = 0) => {
+    onProgress?.({ phase, percent: Math.max(0, Math.min(100, Math.round(percent))), current, total });
+  };
   const strategy: RoundTripConflictStrategy = importMode === "merge" ? "merge" : "copy";
   const warnings: ImportWarning[] = [];
   const errors: string[] = [];
   const conflicts: ImportConflict[] = [];
 
+  reportProgress("parsing", 10);
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(zipBuffer);
   } catch (error) {
     return { success: false, dryRun, strategy, warnings, errors: [`Failed to parse ZIP: ${error instanceof Error ? error.message : String(error)}`] };
   }
+  reportProgress("parsing", 20);
 
   const forbiddenFiles = [
     "db.sqlite", ".jwt_secret", "users.json", "passwordHash",
@@ -713,11 +729,23 @@ export async function importNowenPackageV2(zipBuffer: Buffer, params: ImportPara
 
   const validAttachments: ValidAttachment[] = [];
   const writtenStoragePaths: string[] = [];
+  const totalAttachments = attachmentData.size;
+  if (totalAttachments > 0) {
+    reportProgress("attachments", 25, 0, totalAttachments);
+  }
+  let attachmentIndex = 0;
   try {
     for (const [oldId, { meta, buffer }] of attachmentData) {
-      if (!buffer) continue;
+      attachmentIndex += 1;
+      if (!buffer) {
+        reportProgress("attachments", 25 + (attachmentIndex / totalAttachments) * 40, attachmentIndex, totalAttachments);
+        continue;
+      }
       const newNoteId = noteIdMap.get(meta.noteId);
-      if (!newNoteId) continue;
+      if (!newNoteId) {
+        reportProgress("attachments", 25 + (attachmentIndex / totalAttachments) * 40, attachmentIndex, totalAttachments);
+        continue;
+      }
       const newId = uuid();
       const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
       const storagePath = `${getUploadMonthPath()}/${newId}${safeExtension(meta.filename)}`;
@@ -734,6 +762,7 @@ export async function importNowenPackageV2(zipBuffer: Buffer, params: ImportPara
         storagePath,
         sha256,
       });
+      reportProgress("attachments", 25 + (attachmentIndex / totalAttachments) * 40, attachmentIndex, totalAttachments);
     }
   } catch (error) {
     await Promise.all(writtenStoragePaths.map((storagePath) => deleteAttachmentObject(storagePath).catch(() => undefined)));
@@ -791,7 +820,11 @@ export async function importNowenPackageV2(zipBuffer: Buffer, params: ImportPara
     }
 
     const rewrittenByNewNoteId = new Map<string, string>();
+    const totalNotes = noteContents.size;
+    reportProgress("importing", 65, 0, totalNotes);
+    let noteIndex = 0;
     for (const [oldId, { content, meta }] of noteContents) {
+      noteIndex += 1;
       const newId = noteIdMap.get(oldId)!;
       const notebookId = notebookPlan.idMap.get(meta.notebookId) || fallbackRootId;
       if (!notebookId) throw new Error(`No target notebook for note ${oldId}`);
@@ -815,7 +848,11 @@ export async function importNowenPackageV2(zipBuffer: Buffer, params: ImportPara
         meta.version || 1, meta.sortOrder || 0, meta.createdAt, meta.updatedAt,
       );
       rewrittenByNewNoteId.set(newId, rewritten.content);
+      if (totalNotes > 0 && (noteIndex % 5 === 0 || noteIndex === totalNotes)) {
+        reportProgress("importing", 65 + (noteIndex / totalNotes) * 27, noteIndex, totalNotes);
+      }
     }
+    reportProgress("finalizing", 95, totalNotes, totalNotes);
 
     for (const attachment of validAttachments) {
       db.prepare(`

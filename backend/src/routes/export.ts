@@ -923,6 +923,69 @@ app.get("/nowen-package", async (c) => {
   }
 });
 
+// Nowen 数据包异步导出任务（支持真实打包与压缩进度）
+app.post("/nowen-package/jobs", async (c) => {
+  const userId = c.req.header("X-User-Id")!;
+  const body = await c.req.json().catch(() => ({})) as {
+    workspaceId?: string;
+    notebookId?: string;
+    includeSubNotebooks?: boolean;
+    includeTrashed?: boolean;
+  };
+  const wsRaw = body.workspaceId ?? c.req.query("workspaceId") ?? undefined;
+  const notebookId = body.notebookId ?? c.req.query("notebookId") ?? undefined;
+  const includeSubNotebooks = body.includeSubNotebooks !== false && c.req.query("includeSubNotebooks") !== "false";
+  const includeTrashed = body.includeTrashed === true || c.req.query("includeTrashed") === "true";
+
+  const { param: wsParam } = workspaceFilter(wsRaw);
+  const denied = denyIfPersonalFeatureDisabled(userId, wsParam === null, "personalExportEnabled");
+  if (denied) return c.json(denied, 403);
+
+  const { startNowenPackageExportJob } = await import("../services/nowenPackageExportJobs");
+  const job = startNowenPackageExportJob({
+    userId,
+    workspaceId: wsParam,
+    notebookId,
+    includeSubNotebooks,
+    includeTrashed,
+    folderUnlockTokens: parseFolderUnlockTokens(c.req.header("X-Folder-Unlock-Tokens")),
+  });
+  return c.json(job, 202);
+});
+
+app.get("/nowen-package/jobs/:jobId", async (c) => {
+  const userId = c.req.header("X-User-Id")!;
+  const jobId = c.req.param("jobId");
+  const { getNowenPackageExportJob } = await import("../services/nowenPackageExportJobs");
+  const job = getNowenPackageExportJob(jobId, userId);
+  if (!job) return c.json({ error: "导出任务不存在或已过期", code: "EXPORT_JOB_NOT_FOUND" }, 404);
+  return c.json(job);
+});
+
+app.get("/nowen-package/jobs/:jobId/download", async (c) => {
+  const userId = c.req.header("X-User-Id")!;
+  const jobId = c.req.param("jobId");
+  const { getNowenPackageExportDownload } = await import("../services/nowenPackageExportJobs");
+  const result = getNowenPackageExportDownload(jobId, userId);
+  if (result.status === "not_found") {
+    return c.json({ error: "导出任务不存在或已过期", code: "EXPORT_JOB_NOT_FOUND" }, 404);
+  }
+  if (result.status === "not_ready") {
+    return c.json({ error: result.error || "导出任务尚未完成", code: result.errorCode || "EXPORT_JOB_NOT_READY", phase: result.phase }, 409);
+  }
+  return new Response(new Uint8Array(result.buffer), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/zip",
+      "Content-Length": String(result.buffer.length),
+      "Content-Disposition": `attachment; filename="${encodeURIComponent(result.filename)}"`,
+      "X-Export-Notes": String(result.stats.notes),
+      "X-Export-Attachments": String(result.stats.attachments),
+      "X-Export-Warnings": String(result.stats.warnings),
+    },
+  });
+});
+
 // ====== Nowen 数据包导入 ======
 
 app.post("/import/nowen-package", async (c) => {
@@ -986,6 +1049,66 @@ app.post("/import/nowen-package", async (c) => {
     console.error("[import/nowen-package] Error:", err);
     return c.json({ error: err.message || "Import failed", code: "IMPORT_FAILED" }, 500);
   }
+});
+
+// Nowen 数据包异步导入任务（支持上传 + 解析 + 写入附件 + 导入笔记真实进度）
+app.post("/import/nowen-package/jobs", async (c) => {
+  const userId = c.req.header("X-User-Id")!;
+  const dryRun = c.req.query("dryRun") === "1" || c.req.query("dryRun") === "true";
+  const importMode = (c.req.query("importMode") as "new-root" | "into-target" | "merge" | "sync") || "new-root";
+  const targetNotebookId = c.req.query("targetNotebookId") || undefined;
+
+  const wsRaw = c.req.query("workspaceId") ?? undefined;
+  const { param: wsParam } = workspaceFilter(wsRaw);
+  const denied = denyIfPersonalFeatureDisabled(userId, wsParam === null, "personalImportEnabled");
+  if (denied) return c.json(denied, 403);
+
+  try {
+    const body = await c.req.parseBody();
+    const file = body["file"];
+    if (!file || !(file instanceof File)) {
+      return c.json({ error: "No file uploaded", code: "NO_FILE" }, 400);
+    }
+    const zipBuffer = Buffer.from(await file.arrayBuffer());
+    const { startNowenPackageImportJob } = await import("../services/nowenPackageImportJobs");
+    const job = startNowenPackageImportJob(
+      zipBuffer,
+      {
+        userId,
+        workspaceId: wsParam,
+        targetNotebookId,
+        importMode,
+        dryRun,
+      },
+      (result) => {
+        if (!dryRun && result?.success) {
+          try {
+            broadcastToUser(userId, {
+              type: "notes:imported",
+              payload: {
+                rootNotebookId: result.rootNotebookId,
+                counts: result.counts,
+              },
+            } as any);
+            broadcastToUser(userId, { type: "notebooks:changed", payload: {} } as any);
+          } catch { }
+        }
+      },
+    );
+    return c.json(job, 202);
+  } catch (err: any) {
+    console.error("[import/nowen-package/jobs] Error:", err);
+    return c.json({ error: err.message || "Import failed", code: "IMPORT_FAILED" }, 500);
+  }
+});
+
+app.get("/import/nowen-package/jobs/:jobId", async (c) => {
+  const userId = c.req.header("X-User-Id")!;
+  const jobId = c.req.param("jobId");
+  const { getNowenPackageImportJob } = await import("../services/nowenPackageImportJobs");
+  const job = getNowenPackageImportJob(jobId, userId);
+  if (!job) return c.json({ error: "导入任务不存在或已过期", code: "IMPORT_JOB_NOT_FOUND" }, 404);
+  return c.json(job);
 });
 
 export default app;

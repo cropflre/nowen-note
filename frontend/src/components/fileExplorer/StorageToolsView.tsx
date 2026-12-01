@@ -101,7 +101,8 @@ export default function StorageToolsView({ refreshKey, isCurrent, onCleaned, onG
   const preview = scan.status === "ready" || scan.status === "cleaning" ? scan.preview : null;
   const adminScope = isAdmin || preview?.disk.skipped === false;
   const storage = stats?.storage;
-  const storageLabel = !stats ? "—" : storage?.mode === "object" ? t("files.storage.objectEnabled")
+  const storageLabel = !stats ? "—" : storage?.driver === "do-sqlite" ? "Cloudflare SQLite"
+    : storage?.mode === "object" ? t("files.storage.objectEnabled")
     : storage?.mode === "fallback" ? t("files.storage.objectFallback") : t("files.storage.local");
   const storageDetail = [storage?.bucket, storage?.prefix ? `/${storage.prefix}` : ""].filter(Boolean).join(" · ");
   const busy = scan.status === "scanning" || scan.status === "cleaning";

@@ -45,7 +45,11 @@ describe("finance quick entry dialog", () => {
   let root: Root;
   const context: FinanceContextValue = {
     masked: false,
-    accounts: [account("wallet", "钱包"), account("bank", "银行卡")],
+    accounts: [
+      { ...account("wallet", "钱包"), icon: "👛", color: "#1677ff" },
+      { ...account("bank", "银行卡"), icon: "💳", color: "#22c55e" },
+      { ...account("archived", "归档账户"), archived: true },
+    ],
     categories: [category("food", "expense", "food"), category("salary", "income", "salary"), category("electronics", "asset", "electronics")],
     today: "2026-11-29",
     reloadMeta: async () => {},
@@ -95,6 +99,35 @@ describe("finance quick entry dialog", () => {
     await act(async () => { button("保存").click(); });
     expect(mocks.createTransaction).not.toHaveBeenCalled();
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("请输入有效金额（最多两位小数）");
+  });
+
+  it("shows account icons in the picker and commits selection without closing the transaction dialog", async () => {
+    const onClose = await render();
+    const picker = document.body.querySelector("details")!;
+    const trigger = picker.querySelector("summary")!;
+    const key = (element: HTMLElement, name: string) => {
+      element.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+    };
+    expect(trigger.textContent).toContain("👛");
+    await act(async () => { key(trigger, "ArrowDown"); });
+    const options = [...picker.querySelectorAll("button")];
+    expect(picker.open).toBe(true);
+    expect(options.map((option) => option.textContent)).toEqual(["👛钱包", "💳银行卡"]);
+    expect(document.activeElement).toBe(options[0]);
+    await act(async () => { key(options[0], "ArrowDown"); });
+    expect(document.activeElement).toBe(options[1]);
+    await act(async () => { key(options[1], "Escape"); });
+    expect(picker.open).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(trigger.textContent).toContain("钱包");
+
+    await act(async () => { key(trigger, "End"); });
+    await act(async () => { options[1].click(); });
+    expect(trigger.textContent).toContain("💳");
+    await act(async () => { setInput(amountInput(), "12.3"); });
+    await act(async () => { button("保存").click(); });
+    expect(mocks.createTransaction.mock.calls[0][0]).toMatchObject({ accountId: "bank" });
   });
 
   it("sends createAssetItem only when the add-to-items switch is on", async () => {

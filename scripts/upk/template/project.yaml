@@ -31,7 +31,7 @@ parameters:
 i18n:
   en-US:
     name: Nowen Note
-    description: Self-hosted, privacy-first markdown notes with AI assistance, attachments, full-text search and one-click backup.
+    description: "All-in-one self-hosted workspace for UGREEN NAS: dual Rich Text & Markdown editing, native Office (Word/Excel/PPT), finance & physical asset tracking, mind maps, tasks, daily journals, all-document AI copilot, private RAG & MCP, with offline-first multi-device sync and automated backups."
     author: Nowen Note
     official: https://github.com/nowen-note/nowen-note
     help: https://github.com/nowen-note/nowen-note/blob/main/README.en.md
@@ -39,7 +39,7 @@ i18n:
     publisher_link: https://github.com/nowen-note/nowen-note
   zh-CN:
     name: 弄文笔记
-    description: 自托管、注重隐私的 Markdown 笔记应用，支持 AI 助手、附件、全文检索与一键备份。
+    description: "装进绿联 NAS 的开源全能数字工作台：集富文本/Markdown 双引擎编辑、原生 Office（Word/Excel/PPT）、财务记账与物品资产、思维导图、任务看板、每日记录、全文档 AI 副驾、隐私 RAG 与 MCP 于一体，支持多端离线同步与一键备份，数据 100% 归你掌控。"
     author: 弄文笔记
     official: https://github.com/nowen-note/nowen-note
     help: https://github.com/nowen-note/nowen-note/blob/main/README.md

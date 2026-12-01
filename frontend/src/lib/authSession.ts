@@ -1,5 +1,6 @@
 import { getOfflineQueueStorageKey } from "./offlineScope";
 import { shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from './nativeOfflineSession';
+import { clearNativeActiveSession, persistNativeActiveSession } from "./nativeSessionPersistence";
 
 const ACCESS_TOKEN_KEY = "nowen-token";
 const REFRESH_TOKEN_KEY = "nowen-refresh-token";
@@ -19,6 +20,10 @@ export function storeAuthTokens(tokens: { token: string; refreshToken?: string |
     localStorage.setItem(ACCESS_TOKEN_KEY, tokens.token);
     if (tokens.refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken);
     else if (tokens.refreshToken === null) localStorage.removeItem(REFRESH_TOKEN_KEY);
+    void persistNativeActiveSession({
+      token: tokens.token,
+      ...(tokens.refreshToken !== undefined ? { refreshToken: tokens.refreshToken } : {}),
+    });
     window.dispatchEvent(new CustomEvent("nowen:token-changed", {
       detail: { authenticated: true },
     }));
@@ -34,6 +39,7 @@ export function clearAuthTokens(): void {
   } catch {
     // ignore
   }
+  void clearNativeActiveSession();
   try {
     window.dispatchEvent(new CustomEvent("nowen:token-changed", {
       detail: { authenticated: false },

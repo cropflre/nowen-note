@@ -115,6 +115,8 @@ import {
   FolderSearch,
   ClipboardPlus,
   BrainCircuit,
+  Paperclip,
+  Mic,
 } from "lucide-react";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { markdownLivePreviewNoteId } from "@/lib/markdownLivePreview";
@@ -122,7 +124,6 @@ import { markdownFolding } from "@/lib/markdownFolding";
 import EncryptedBlockDialog from "./EncryptedBlockDialog";
 import { markdownEncryptedBlocks } from "@/lib/encryptedNotes/blockDocument";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
-import VoiceInsertMenu from "@/components/VoiceInsertMenu";
 import { requestVoiceMemo, voiceMemoHtml } from "@/lib/voiceMemo";
 import { useUserPreferences, type MarkdownViewMode } from "@/hooks/useUserPreferences";
 import {
@@ -1370,13 +1371,118 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           return true;
         } catch { return false; }
       },
+      replaceSelectionWithMarkdown: (md: string) => {
+        const view = viewRef.current;
+        if (!view || !editable) return false;
+        try {
+          const { from, to } = view.state.selection.main;
+          view.dispatch({
+            changes: { from, to, insert: md },
+            selection: { anchor: from, head: from + md.length },
+            scrollIntoView: true,
+          });
+          view.focus();
+          return true;
+        } catch { return false; }
+      },
+      insertMarkdownAfterSelection: (md: string) => {
+        const view = viewRef.current;
+        if (!view || !editable) return false;
+        try {
+          const { to } = view.state.selection.main;
+          const line = view.state.doc.lineAt(to);
+          const insertText = `\n\n${md}`;
+          view.dispatch({
+            changes: { from: line.to, to: line.to, insert: insertText },
+            selection: { anchor: line.to + 2, head: line.to + insertText.length },
+            scrollIntoView: true,
+          });
+          view.focus();
+          return true;
+        } catch { return false; }
+      },
+      prependMarkdown: (md: string) => {
+        const view = viewRef.current;
+        if (!view || !editable) return false;
+        try {
+          const insertText = view.state.doc.length > 0 ? `${md}\n\n` : md;
+          view.dispatch({
+            changes: { from: 0, to: 0, insert: insertText },
+            selection: { anchor: 0, head: md.length },
+            scrollIntoView: true,
+          });
+          view.focus();
+          return true;
+        } catch { return false; }
+      },
       appendMarkdown: (md: string) => {
         const view = viewRef.current;
         if (!view) return false;
         try {
-          view.dispatch({ changes: { from: view.state.doc.length, insert: md } });
+          const sep = view.state.doc.length > 0 ? "\n\n" : "";
+          view.dispatch({ changes: { from: view.state.doc.length, insert: `${sep}${md}` } });
           return true;
         } catch { return false; }
+      },
+      undoLastEdit: () => {
+        const view = viewRef.current;
+        if (!view || !editable) return false;
+        try {
+          return undo(view);
+        } catch { return false; }
+      },
+      getCurrentSection: () => {
+        const view = viewRef.current;
+        if (!view) return null;
+        try {
+          const doc = view.state.doc;
+          const totalLines = doc.lines;
+          if (totalLines === 0) return null;
+          const activeLine = doc.lineAt(view.state.selection.main.from).number;
+          let startLine = activeLine;
+          let heading = "";
+          let headingLevel = 7;
+          for (let l = activeLine; l >= 1; l -= 1) {
+            const m = /^(#{1,6})\s+(.+)$/.exec(doc.line(l).text.trim());
+            if (m) {
+              startLine = l;
+              heading = m[2].trim();
+              headingLevel = m[1].length;
+              break;
+            }
+          }
+          let endLine = totalLines;
+          if (heading) {
+            for (let l = startLine + 1; l <= totalLines; l += 1) {
+              const m = /^(#{1,6})\s+/.exec(doc.line(l).text.trim());
+              if (m && m[1].length <= headingLevel) {
+                endLine = l - 1;
+                break;
+              }
+            }
+          } else {
+            startLine = Math.max(1, activeLine - 15);
+            endLine = Math.min(totalLines, activeLine + 25);
+          }
+          const from = doc.line(startLine).from;
+          const to = doc.line(endLine).to;
+          const text = view.state.sliceDoc(from, to).slice(0, 10_000);
+          return text.trim() ? { heading: heading || "当前段落", text } : null;
+        } catch { return null; }
+      },
+      scrollToText: (snippet: string) => {
+        const view = viewRef.current;
+        if (!view || !snippet.trim()) return false;
+        const needle = snippet.trim().slice(0, 120);
+        const full = view.state.doc.toString();
+        const idx = full.indexOf(needle);
+        if (idx < 0) return false;
+        view.dispatch({
+          selection: { anchor: idx, head: idx + needle.length },
+          scrollIntoView: true,
+        });
+        view.focus();
+        return true;
       },
     }),
     [emitSave],
@@ -2513,7 +2619,19 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           <ToolbarButton className={mobileLiteActive ? undefined : "max-md:hidden"} onClick={triggerVideoPicker} title={tr("tiptap.uploadLocalVideo") || "插入本地视频"}>
             <Film size={iconSize} />
           </ToolbarButton>
-          <VoiceInsertMenu onUpload={triggerAttachmentPicker} onRecord={openVoiceRecorder} recordDisabled={!editable || isGuest || !!note.isTrashed} iconSize={iconSize} />
+          <ToolbarButton
+            onClick={triggerAttachmentPicker}
+            title={tr("tiptap.uploadAndInsertAttachment", { defaultValue: "上传新附件" })}
+          >
+            <Paperclip size={iconSize} />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={openVoiceRecorder}
+            disabled={!editable || isGuest || !!note.isTrashed}
+            title={tr("voice.record")}
+          >
+            <Mic size={iconSize} />
+          </ToolbarButton>
           <ToolbarButton
             onClick={openAttachmentLibrary}
             title={tr("tiptap.insertExistingAttachment", { defaultValue: "从文件管理插入" })}

@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "nowen-note",
+  "main": "dist/worker.mjs",
+  "compatibility_date": "2026-07-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "build": { "command": "npm run build" },
+  "secrets": { "required": ["ADMIN_PASSWORD"] },
+  "assets": {
+    "directory": "../../frontend/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "NOWEN", "class_name": "NowenDO" },
+      { "name": "ATTACHMENTS", "class_name": "AttachmentDO" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["NowenDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["AttachmentDO"] }
+  ],
+  "observability": { "enabled": true }
+}

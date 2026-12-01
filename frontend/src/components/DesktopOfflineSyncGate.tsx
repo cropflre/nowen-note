@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DesktopDownloadError, automaticallyDownloadDesktopCopy, isLocalAccountBootstrapFailure, needsLocalAccountRecovery } from '@/lib/desktopLocalSession';
+import {
+  DesktopDownloadError,
+  automaticallyDownloadDesktopCopy,
+  clearDesktopDirectRemote,
+  isLocalAccountBootstrapFailure,
+  needsLocalAccountRecovery,
+  rememberDesktopDirectRemote,
+} from '@/lib/desktopLocalSession';
 import type { LiteMigrationProgress, NowenDesktopAPI } from '@/lib/desktopBridge';
 import { getAccessToken, getRefreshToken } from '@/lib/authSession';
 import { getServerUrl } from '@/lib/api';
@@ -69,6 +76,7 @@ export default function DesktopOfflineSyncGate({children}: {children:ReactNode})
           if (!info?.localServerUrl) throw new Error('本地服务暂不可用，将自动重试。');
           try { sessionStorage.setItem(DESKTOP_LOCAL_SYNC_HANDOFF_KEY, serverUrl); } catch { /* ignore */ }
           localStorage.removeItem('nowen-prefer-cloud');
+          clearDesktopDirectRemote();
           const url = new URL(window.location.href);
           url.searchParams.set('serverUrl',info.localServerUrl);
           window.location.replace(url.href);
@@ -100,6 +108,7 @@ export default function DesktopOfflineSyncGate({children}: {children:ReactNode})
     const online = () => { if (permanent) return; clearTimeout(timer); void run(); };
     retry.current = () => {
       if (running || cancelled) return;
+      clearDesktopDirectRemote();
       retryFailedQueueItems();
       // 手动重试永远允许：用户可能已经在服务器上修复了数据。
       permanent = false;
@@ -110,6 +119,7 @@ export default function DesktopOfflineSyncGate({children}: {children:ReactNode})
       if (running || cancelled) return;
       cancelled = true;
       clearTimeout(timer);
+      rememberDesktopDirectRemote(getServerUrl());
       setReady(true);
     };
     window.addEventListener('online',online);

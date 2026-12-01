@@ -12,6 +12,8 @@ export const zhCNWorkspaceLayoutTranslations = {
     focusRequiresNote: "选择一篇笔记后可进入专注模式",
     focusHint: "已进入专注模式，按 Esc 退出",
     railTitle: "快捷栏显示",
+    railOrderHint: "侧边栏入口支持显示/隐藏与排序",
+    railOrderAction: "调整顺序",
     rail: {
       icon: "仅图标",
       label: "图标与文字",
@@ -37,6 +39,8 @@ export const enWorkspaceLayoutTranslations = {
     focusRequiresNote: "Select a note before entering Focus mode",
     focusHint: "Focus mode is on. Press Esc to exit.",
     railTitle: "Shortcut rail",
+    railOrderHint: "Show, hide, and reorder sidebar entries",
+    railOrderAction: "Reorder",
     rail: {
       icon: "Icons only",
       label: "Icons and labels",

@@ -582,7 +582,12 @@ function authorizedSnapshotPage(
   const rows:Array<{id:string;payload:Record<string,unknown>}> = [];
   let scannedThrough = afterId;
   let bytesUsed = 0;
-  const scanSize = Math.max(50,Math.min(200,limit * 2));
+  // note 实体可能包含大正文/内嵌表格，按小批次扫描，避免大库在客户端缩页后服务端仍一次性读 50 篇大文造成内存峰值或连接重置。
+  const scanSize = type === "note"
+    ? Math.max(1, Math.min(limit, 10))
+    : workspaceId === null
+      ? Math.max(1, Math.min(200, limit))
+      : Math.max(limit, Math.min(200, limit * 2));
   while (rows.length < limit) {
     const batch = snapshotPage(db,userId,workspaceId,type,scannedThrough,scanSize);
     if (batch.length === 0) return {rows,scannedThrough,exhausted:true,bytesUsed,byteLimitHit:false};
@@ -628,12 +633,15 @@ app.get("/snapshot", (c) => {
   let resumedSequence: number | null = null;
   if (needsBinding && (rawCursor || requested !== 0)) {
     const session = db.prepare(`
-      SELECT accessFingerprint, snapshotSequence, nextCursor, completed FROM sync_v2_snapshot_sessions
+      SELECT accessFingerprint, snapshotSequence, nextCursor, previousCursor, completed FROM sync_v2_snapshot_sessions
       WHERE deviceId = ? AND userId = ? AND scopeKey = ? AND entitySet = ?
     `).get(deviceId, userId, scope.scopeKey, subscription.entitySet) as
-      | { accessFingerprint: string; snapshotSequence: number; nextCursor: string | null; completed: number }
+      | { accessFingerprint: string; snapshotSequence: number; nextCursor: string | null; previousCursor: string | null; completed: number }
       | undefined;
-    if (!session || session.completed || session.nextCursor !== rawCursor
+    const continues = !!session && !session.completed && session.nextCursor === rawCursor;
+    // 上一页的响应在路上丢了（外网断流常见）：允许原样重拉最近一页，但不能跳页，也不能回退更多。
+    const repeatsLastPage = !!session && session.previousCursor !== null && session.previousCursor === rawCursor;
+    if (!session || (!continues && !repeatsLastPage)
       || session.snapshotSequence !== requested
       || session.accessFingerprint !== scope.accessFingerprint) {
       return scopeError(c, new SyncError("INVALID_PAYLOAD", "Snapshot 分页游标与实体订阅不匹配"));
@@ -701,16 +709,17 @@ app.get("/snapshot", (c) => {
   if (needsBinding) {
     db.prepare(`
       INSERT INTO sync_v2_snapshot_sessions
-        (deviceId, userId, scopeKey, entitySet, accessFingerprint, snapshotSequence, nextCursor, completed)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        (deviceId, userId, scopeKey, entitySet, accessFingerprint, snapshotSequence, nextCursor, previousCursor, completed)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(deviceId, userId, scopeKey) DO UPDATE SET
         entitySet = excluded.entitySet,
         accessFingerprint = excluded.accessFingerprint,
         snapshotSequence = excluded.snapshotSequence,
         nextCursor = excluded.nextCursor,
+        previousCursor = excluded.previousCursor,
         completed = excluded.completed
     `).run(deviceId, userId, scope.scopeKey, subscription.entitySet, scope.accessFingerprint,
-      snapshotSequence, nextCursor, nextCursor === null ? 1 : 0);
+      snapshotSequence, nextCursor, rawCursor || null, nextCursor === null ? 1 : 0);
   }
 
   return c.json({

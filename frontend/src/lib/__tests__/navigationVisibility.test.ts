@@ -27,11 +27,24 @@ describe("navigation visibility", () => {
 
   it("normalizes custom navigation order and appends missing modules safely", () => {
     expect(normalizeNavigationModuleOrder(["tasks", "favorites", "tasks", "unknown"])).toEqual([
+      "issues", "ai-collaboration", "ai-memory", "all",
       "tasks", "favorites", "notifications", "files", "diary", "mindmaps", "ai-chat", "shares",
+      "finance", "apps", "trash",
     ]);
-    expect(moveNavigationModule([], "tasks", "notifications").slice(0, 2)).toEqual(["tasks", "notifications"]);
-    expect(moveNavigationModuleByOffset([], "favorites", 1).slice(0, 3)).toEqual([
+    expect(moveNavigationModule([], "tasks", "notifications").slice(4, 6)).toEqual(["tasks", "notifications"]);
+    expect(moveNavigationModuleByOffset([], "favorites", 1).slice(4, 7)).toEqual([
       "notifications", "files", "favorites",
+    ]);
+  });
+
+  it("keeps formerly pinned entries on top when reading an order saved before 1.6.3", () => {
+    // 1.6.2 及更早版本只保存这 8 个可排序模块：议题、AI 协作、AI 记忆和全部笔记固定在它们上方，
+    // 财务、应用和回收站固定在下方。
+    const legacyOrder = ["shares", "notifications", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat"];
+    expect(normalizeNavigationModuleOrder(legacyOrder)).toEqual([
+      "issues", "ai-collaboration", "ai-memory", "all",
+      ...legacyOrder,
+      "finance", "apps", "trash",
     ]);
   });
 

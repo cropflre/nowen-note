@@ -61,6 +61,8 @@ describe("mobile navigation rail contract", () => {
     expect(sidebarSource).toContain('data-mobile-sidebar-settings=""');
     expect(sidebarSource).toContain('window.dispatchEvent(new CustomEvent("nowen:open-settings"))');
     expect(appSource).toContain('window.addEventListener("nowen:open-settings", onOpen)');
-    expect(appSource).toContain('<SettingsModal defaultTab={settingsTab} onClose={() => setSettingsOpen(false)} />');
+    // 9618598c9 给设置弹窗加了直达「导航与模块」的参数，JSX 拆成多行；这里只守住打开与关闭。
+    expect(appSource).toMatch(/\{settingsOpen && \(?\s*<SettingsModal\s+defaultTab=\{settingsTab\}/);
+    expect(appSource).toMatch(/onClose=\{\(\) => \{?\s*setSettingsOpen\(false\)/);
   });
 });

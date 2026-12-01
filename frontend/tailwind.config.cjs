@@ -1,4 +1,25 @@
 /** @type {import('tailwindcss').Config} */
+/**
+ * 将十六进制 CSS 变量映射为支持 Tailwind `/opacity` 修饰符的颜色函数：
+ * - 无透明度修饰符（如 `bg-app-surface`）时保持原样输出 `var(--color-surface)`，
+ *   确保不支持 `color-mix()` 的旧版 WebView 零退化；
+ * - 带透明度修饰符（如 `bg-app-surface/95`、`border-app-border/80`）时输出
+ *   `color-mix(in srgb, var(--color-surface) 95%, transparent)`，兼容所有浅色/深色与自定义皮肤。
+ */
+function varColor(variable) {
+  return ({ opacityValue }) => {
+    if (opacityValue === undefined || String(opacityValue).startsWith("var(")) {
+      return `var(${variable})`;
+    }
+    const num = Number(opacityValue);
+    if (Number.isFinite(num)) {
+      const pct = Math.round(num * 10000) / 100;
+      return `color-mix(in srgb, var(${variable}) ${pct}%, transparent)`;
+    }
+    return `var(${variable})`;
+  };
+}
+
 module.exports = {
   darkMode: "class",
   content: [
@@ -7,70 +28,89 @@ module.exports = {
   ],
   theme: {
     extend: {
+      opacity: {
+        6: "0.06",
+        8: "0.08",
+        12: "0.12",
+        14: "0.14",
+        16: "0.16",
+        18: "0.18",
+        22: "0.22",
+        24: "0.24",
+        72: "0.72",
+        76: "0.76",
+        78: "0.78",
+        82: "0.82",
+        84: "0.84",
+        88: "0.88",
+        92: "0.92",
+        96: "0.96",
+        98: "0.98",
+      },
       colors: {
-        // 语义化颜色 - 通过 CSS 变量切换 Light/Dark
+        // 语义化颜色 - 通过 CSS 变量切换 Light/Dark，同时支持 /opacity 透明度修饰符
         app: {
-          bg: "var(--color-bg)",
-          surface: "var(--color-surface)",
-          sidebar: "var(--color-sidebar)",
-          elevated: "var(--color-elevated)",
-          border: "var(--color-border)",
-          hover: "var(--color-hover)",
-          active: "var(--color-active)",
+          bg: varColor("--color-bg"),
+          surface: varColor("--color-surface"),
+          sidebar: varColor("--color-sidebar"),
+          elevated: varColor("--color-elevated"),
+          border: varColor("--color-border"),
+          hover: varColor("--color-hover"),
+          active: varColor("--color-active"),
         },
         tx: {
-          primary: "var(--color-text-primary)",
-          secondary: "var(--color-text-secondary)",
-          tertiary: "var(--color-text-tertiary)",
+          primary: varColor("--color-text-primary"),
+          secondary: varColor("--color-text-secondary"),
+          tertiary: varColor("--color-text-tertiary"),
           // 第四级文字色：禁用态 / 极弱提示（HIG quaternaryLabelColor 对齐）。
           // 默认皮肤也有回退定义，保证所有皮肤下都能用 text-tx-quaternary。
-          quaternary: "var(--color-text-quaternary)",
-          inverse: "var(--color-text-inverse)",
+          quaternary: varColor("--color-text-quaternary"),
+          inverse: varColor("--color-text-inverse"),
         },
         // NOTE: "accent" 原本是 DEFAULT 对象，扩展后同时支持 bg-accent / bg-accent-primary 等
         accent: {
-          DEFAULT: "var(--color-hover)", // shadcn 风格的 bg-accent（悬停态浅灰）
-          foreground: "var(--color-text-primary)",
-          primary: "var(--color-accent-primary)",
-          secondary: "var(--color-accent-secondary)",
-          warning: "var(--color-accent-warning)",
-          danger: "var(--color-accent-danger)",
-          muted: "var(--color-accent-muted)",
+          DEFAULT: varColor("--color-hover"), // shadcn 风格的 bg-accent（悬停态浅灰）
+          foreground: varColor("--color-text-primary"),
+          primary: varColor("--color-accent-primary"),
+          secondary: varColor("--color-accent-secondary"),
+          warning: varColor("--color-accent-warning"),
+          danger: varColor("--color-accent-danger"),
+          muted: varColor("--color-accent-muted"),
         },
         // shadcn 语义色别名，映射到已有 CSS 变量。
         // 之所以加这些：项目里有大量组件（WorkspaceSwitcher、MembersPanel、TagInput、
         // SlashCommands 等）直接使用 bg-popover / bg-card / bg-background / border-border
         // / text-muted-foreground 等 shadcn 习惯类。若不定义，它们会变成透明色，
         // 导致下拉/浮层背景穿透，出现视觉错位。
-        background: "var(--color-bg)",
-        foreground: "var(--color-text-primary)",
+        background: varColor("--color-bg"),
+        foreground: varColor("--color-text-primary"),
         card: {
-          DEFAULT: "var(--color-elevated)",
-          foreground: "var(--color-text-primary)",
+          DEFAULT: varColor("--color-elevated"),
+          foreground: varColor("--color-text-primary"),
         },
         popover: {
-          DEFAULT: "var(--color-elevated)",
-          foreground: "var(--color-text-primary)",
+          DEFAULT: varColor("--color-elevated"),
+          foreground: varColor("--color-text-primary"),
         },
         primary: {
-          DEFAULT: "var(--color-accent-primary)",
-          foreground: "var(--color-text-inverse)",
+          DEFAULT: varColor("--color-accent-primary"),
+          foreground: varColor("--color-text-inverse"),
         },
         secondary: {
-          DEFAULT: "var(--color-surface)",
-          foreground: "var(--color-text-primary)",
+          DEFAULT: varColor("--color-surface"),
+          foreground: varColor("--color-text-primary"),
         },
         muted: {
-          DEFAULT: "var(--color-surface)",
-          foreground: "var(--color-text-secondary)",
+          DEFAULT: varColor("--color-surface"),
+          foreground: varColor("--color-text-secondary"),
         },
         destructive: {
-          DEFAULT: "var(--color-accent-danger)",
-          foreground: "var(--color-text-inverse)",
+          DEFAULT: varColor("--color-accent-danger"),
+          foreground: varColor("--color-text-inverse"),
         },
-        border: "var(--color-border)",
-        input: "var(--color-border)",
-        ring: "var(--color-accent-primary)",
+        border: varColor("--color-border"),
+        input: varColor("--color-border"),
+        ring: varColor("--color-accent-primary"),
       },
       fontFamily: {
         sans: ['Inter', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', 'system-ui', '-apple-system', 'sans-serif'],

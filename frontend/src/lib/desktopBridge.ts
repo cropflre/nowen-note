@@ -88,6 +88,7 @@ export interface AppInfo {
   arch: string;
   mode?: "full" | "lite";
   runtime?: "local" | "remote";
+  directRemote?: boolean;
   localRuntimeAvailable?: boolean;
   localMigrationComplete?: boolean;
   localServerUrl?: string | null;

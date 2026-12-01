@@ -144,7 +144,13 @@ const TiptapEditorRuntime = forwardRef<NoteEditorHandle, RuntimeTiptapEditorProp
       acknowledgeSave: (ack) => baseRef.current?.acknowledgeSave?.(ack),
       isReady: () => baseRef.current?.isReady?.() ?? Boolean(baseRef.current),
       insertMarkdownAtCursor: (markdown) => baseRef.current?.insertMarkdownAtCursor?.(markdown) ?? false,
+      replaceSelectionWithMarkdown: (markdown) => baseRef.current?.replaceSelectionWithMarkdown?.(markdown) ?? false,
+      insertMarkdownAfterSelection: (markdown) => baseRef.current?.insertMarkdownAfterSelection?.(markdown) ?? false,
+      prependMarkdown: (markdown) => baseRef.current?.prependMarkdown?.(markdown) ?? false,
       appendMarkdown: (markdown) => baseRef.current?.appendMarkdown?.(markdown) ?? false,
+      undoLastEdit: () => baseRef.current?.undoLastEdit?.() ?? false,
+      getCurrentSection: () => baseRef.current?.getCurrentSection?.() ?? null,
+      scrollToText: (snippet) => baseRef.current?.scrollToText?.(snippet) ?? false,
       applyCjkTypography: (action) => baseRef.current?.applyCjkTypography?.(action) ?? false,
     }), []);
 
@@ -397,6 +403,9 @@ const TiptapEditorRuntime = forwardRef<NoteEditorHandle, RuntimeTiptapEditorProp
       processPayloadRef.current(payload);
     }, []);
 
+    const viewportCssOptimized = runtimeBelongsToNote
+      && (decision.mode === "viewport-optimized" || decision.mode === "lightweight-edit");
+
     return (
       <>
         {(blockPatchEnabled || windowingEnabled) && <BlockPatchAppActionsBridge target={appActionsRef} />}
@@ -413,19 +422,21 @@ const TiptapEditorRuntime = forwardRef<NoteEditorHandle, RuntimeTiptapEditorProp
             onHeadingsChange={publishRealtimeOutline ? props.onHeadingsChange : undefined}
           />
         ) : (
-          <BaseTiptapEditor
-            {...props}
-            note={windowingFallback?.noteId === props.note.id && windowingFallback.snapshot
-              ? {
-                  ...props.note,
-                  content: windowingFallback.snapshot.content,
-                  contentText: windowingFallback.snapshot.contentText,
-                }
-              : props.note}
-            ref={baseRef}
-            onUpdate={handleUpdate}
-            onHeadingsChange={publishRealtimeOutline ? props.onHeadingsChange : undefined}
-          />
+          <div className={viewportCssOptimized ? "contents nowen-tiptap-viewport-opt" : "contents"}>
+            <BaseTiptapEditor
+              {...props}
+              note={windowingFallback?.noteId === props.note.id && windowingFallback.snapshot
+                ? {
+                    ...props.note,
+                    content: windowingFallback.snapshot.content,
+                    contentText: windowingFallback.snapshot.contentText,
+                  }
+                : props.note}
+              ref={baseRef}
+              onUpdate={handleUpdate}
+              onHeadingsChange={publishRealtimeOutline ? props.onHeadingsChange : undefined}
+            />
+          </div>
         )}
       </>
     );

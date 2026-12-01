@@ -25,7 +25,7 @@
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { getDb } from "../db/schema";
+import { getDb, isRuntimeDatabaseDeferred } from "../db/schema";
 import crypto from "crypto";
 import {
   encodeContentDispositionFilename,
@@ -1245,9 +1245,12 @@ async function sweepOrphanDiaryImages(): Promise<number> {
 // 启动后延后 30 秒跑第一次（避开服务刚起来时的拥塞），之后每 6 小时一次。
 // 后台清理任务不是进程存活条件：不阻止测试/CLI 在业务结束后正常退出。
 // 正常运行的服务仍由 HTTP/WebSocket 等活动句柄保持存活，定时清理照常执行。
-const initialOrphanSweepTimer = setTimeout(() => void sweepOrphanDiaryImages(), 30_000);
-initialOrphanSweepTimer.unref();
-const periodicOrphanSweepTimer = setInterval(() => void sweepOrphanDiaryImages(), 6 * 60 * 60 * 1000);
-periodicOrphanSweepTimer.unref();
+// 这个进程级定时器只适用于常驻的 Node 后端。
+if (!isRuntimeDatabaseDeferred()) {
+  const initialOrphanSweepTimer = setTimeout(() => void sweepOrphanDiaryImages(), 30_000);
+  initialOrphanSweepTimer.unref();
+  const periodicOrphanSweepTimer = setInterval(() => void sweepOrphanDiaryImages(), 6 * 60 * 60 * 1000);
+  periodicOrphanSweepTimer.unref();
+}
 
 export default diary;

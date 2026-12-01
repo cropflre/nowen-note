@@ -78,6 +78,8 @@ describe("HtmlPreviewPane responsive clipped article (#789)", () => {
     expect(article?.querySelector("pre code")?.textContent).toContain("veryLongLine");
     expect(editorRef.current?.getSnapshot?.()?.content).toBe(fragment);
     expect(onUpdate).not.toHaveBeenCalled();
+    // Clipped fragments open in the editor by default; the preview is chosen on purpose, without a read-only banner.
+    expect(host.textContent).not.toContain("editor.htmlPreview.banner");
   });
 
 
@@ -136,5 +138,7 @@ describe("HtmlPreviewPane responsive clipped article (#789)", () => {
     expect(iframe?.getAttribute("sandbox")).not.toContain("allow-scripts");
     expect(iframe?.getAttribute("srcdoc")).toContain("完整网页");
     expect(host.querySelector(".html-preview-content")).toBeNull();
+    // Full-page clones cannot be edited, so they still explain why they are read-only.
+    expect(host.textContent).toContain("editor.htmlPreview.fullPageBanner");
   });
 });

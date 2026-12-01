@@ -197,7 +197,60 @@ export function repairLegacyMarkdownBlockMetadata(db: Database.Database): number
   return repairedCount;
 }
 
+/** Durable Object 等不能注册 SQLite 自定义函数的运行时。 */
+export function usesQueuedSearchProjection(db: Database.Database): boolean {
+  return (db as unknown as { supportsCustomFunctions?: boolean }).supportsCustomFunctions === false;
+}
+
+/**
+ * 无自定义函数时，触发器只把变更写入 notes_search_pending；
+ * 运行时在同一事务内用 JS 规范化后写入 FTS（见 cloudflare/searchProjection.ts）。
+ */
+function createQueuedSearchFts(db: Database.Database): void {
+  db.exec(`
+    CREATE VIRTUAL TABLE IF NOT EXISTS notes_search_fts USING fts5(
+      title,
+      contentText,
+      content='',
+      tokenize='trigram'
+    );
+    CREATE TABLE IF NOT EXISTS notes_search_pending (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      op TEXT NOT NULL,
+      noteRowid INTEGER NOT NULL,
+      title TEXT,
+      contentText TEXT
+    );
+
+    DROP TRIGGER IF EXISTS notes_search_ai;
+    CREATE TRIGGER notes_search_ai AFTER INSERT ON notes BEGIN
+      INSERT INTO notes_search_pending(op, noteRowid, title, contentText)
+      VALUES ('insert', new.rowid, new.title, new.contentText);
+    END;
+
+    DROP TRIGGER IF EXISTS notes_search_ad;
+    CREATE TRIGGER notes_search_ad AFTER DELETE ON notes BEGIN
+      INSERT INTO notes_search_pending(op, noteRowid, title, contentText)
+      VALUES ('delete', old.rowid, old.title, old.contentText);
+    END;
+
+    DROP TRIGGER IF EXISTS notes_search_au;
+    CREATE TRIGGER notes_search_au AFTER UPDATE ON notes
+    WHEN old.title IS NOT new.title OR old.contentText IS NOT new.contentText
+    BEGIN
+      INSERT INTO notes_search_pending(op, noteRowid, title, contentText)
+      VALUES ('delete', old.rowid, old.title, old.contentText);
+      INSERT INTO notes_search_pending(op, noteRowid, title, contentText)
+      VALUES ('insert', new.rowid, new.title, new.contentText);
+    END;
+  `);
+}
+
 function createNormalizedSearchFts(db: Database.Database): void {
+  if (usesQueuedSearchProjection(db)) {
+    createQueuedSearchFts(db);
+    return;
+  }
   if (!normalizedSearchFunctionDatabases.has(db as object)) {
     db.function(
       "nowen_search_normalize",
@@ -264,6 +317,17 @@ export function rebuildNormalizedSearchFts(db: Database.Database): void {
     DROP TABLE IF EXISTS notes_search_fts;
   `);
   createNormalizedSearchFts(db);
+  if (usesQueuedSearchProjection(db)) {
+    db.exec("DELETE FROM notes_search_pending");
+    const insert = db.prepare("INSERT INTO notes_search_fts(rowid, title, contentText) VALUES (?, ?, ?)");
+    const rows = db.prepare("SELECT rowid AS noteRowid, title, contentText FROM notes").all() as Array<{
+      noteRowid: number; title: string | null; contentText: string | null;
+    }>;
+    for (const row of rows) {
+      insert.run(row.noteRowid, normalizeSearchText(row.title ?? ""), normalizeSearchText(row.contentText ?? ""));
+    }
+    return;
+  }
   db.prepare(`
     INSERT INTO notes_search_fts(rowid, title, contentText)
     SELECT rowid,

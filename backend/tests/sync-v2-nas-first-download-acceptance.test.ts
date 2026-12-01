@@ -13,9 +13,10 @@ import { ensureNormalizedSearchFts } from "../src/lib/searchIndex";
 import { installNotebookTreeIntegrityGuards } from "../src/runtime/notebook-tree-hardening";
 import syncV2Routes from "../src/routes/sync-v2";
 import { runBootstrap } from "../src/sync/bootstrap";
-import { listUnresolvedConflicts } from "../src/sync/conflict";
+import { listUnresolvedConflicts, recordConflict } from "../src/sync/conflict";
 import { ensureDevice } from "../src/sync/device";
 import { SyncEngine } from "../src/sync/engine";
+import { SyncError } from "../src/sync/errors";
 import { runLiteMigration, type LiteMigrationProgress } from "../src/sync/liteMigration";
 import { countPendingMutations } from "../src/sync/outbox";
 import { createProfile, getSyncState, switchActiveProfile } from "../src/sync/profile";
@@ -496,6 +497,113 @@ test("DCC-007: connecting a Windows database that already has notes merges both 
   assert.ok(seeded.live.length > 0);
   assert.equal(countPendingMutations(win), 0);
   assert.equal(listUnresolvedConflicts(win, profileId).length, 0);
+});
+
+/** 一直在本机使用的库：带标签的笔记和收藏，ID 都是真实的 UUID（标签关联的 entityId 是两个 UUID 拼起来的）。 */
+function localRelations(db: Database.Database, userId: string): { noteIds: string[]; links: string[] } {
+  const book = localNotebook(db, userId, randomUUID(), null, "带标签的目录");
+  const noteIds = [localNote(db, userId, book, "带标签的笔记一"), localNote(db, userId, book, "带标签的笔记二")];
+  const tagIds = [randomUUID(), randomUUID()];
+  tagIds.forEach((id, index) => {
+    db.prepare("INSERT INTO tags (id, userId, name, createdAt) VALUES (?, ?, ?, datetime('now'))").run(id, userId, `标签${index}`);
+  });
+  const links = [[noteIds[0], tagIds[0]], [noteIds[0], tagIds[1]], [noteIds[1], tagIds[0]]];
+  for (const [noteId, tagId] of links) db.prepare("INSERT INTO note_tags (noteId, tagId) VALUES (?, ?)").run(noteId, tagId);
+  db.prepare("INSERT INTO favorites (userId, noteId, createdAt) VALUES (?, ?, datetime('now'))").run(userId, noteIds[1]);
+  return { noteIds, links: links.map(([noteId, tagId]) => `${noteId}:${tagId}`).sort() };
+}
+
+function nasRelations(noteIds: string[]): { links: string[]; favorites: string[] } {
+  const marks = noteIds.map(() => "?").join(",");
+  return {
+    links: (nas.prepare(`SELECT noteId || ':' || tagId AS id FROM note_tags WHERE noteId IN (${marks}) ORDER BY id`)
+      .all(...noteIds) as Array<{ id: string }>).map((row) => row.id),
+    favorites: (nas.prepare(`SELECT noteId FROM favorites WHERE userId = ? AND noteId IN (${marks})`)
+      .all(NAS_USER, ...noteIds) as Array<{ noteId: string }>).map((row) => row.noteId),
+  };
+}
+
+test("DCC-003: tag links and favorites already on the desktop reach the NAS on first sync instead of being refused as conflicts", async () => {
+  const win = openLocalDb("windows-relations", WIN_USER);
+  const { noteIds, links } = localRelations(win, WIN_USER);
+
+  const { profileId, progress } = await bootstrapInto(win, WIN_USER);
+
+  assert.equal(progress.status, "ready", `首次对账失败: ${progress.error}`);
+  assert.equal(progress.conflicts, 0, "标签关联和收藏没有版本，不可能是内容冲突");
+  assert.deepEqual(listUnresolvedConflicts(win, profileId), []);
+  assert.deepEqual(nasRelations(noteIds), { links, favorites: [noteIds[1]] }, "标签关联和收藏要随首次同步到达 NAS");
+  assert.equal(countPendingMutations(win), 0);
+});
+
+test("DCC-004: relation conflicts left by an earlier first sync with oversized ids are cleared once the links are on the NAS", async () => {
+  const win = openLocalDb("windows-stale-relation-conflicts", WIN_USER);
+  const { noteIds, links } = localRelations(win, WIN_USER);
+  const profile = createProfile(win, { name: "NAS", serverUrl: SERVER_URL, remoteUserId: NAS_USER });
+  switchActiveProfile(win, profile.id);
+  const device = ensureDevice(win, { profileId: profile.id, platform: "win32" });
+  // 1.6.3 每点一次「继续首次同步」，同一批被拒收的关联就再记一遍冲突，服务器一侧为空。
+  const stale = [
+    ...links.map((id) => {
+      const [noteId, tagId] = id.split(":");
+      return { entityType: "note_tag" as const, entityId: id, localPayload: { noteId, tagId } };
+    }),
+    { entityType: "favorite" as const, entityId: `${WIN_USER}:${noteIds[1]}`, localPayload: { noteId: noteIds[1] } },
+  ];
+  for (let round = 0; round < 2; round += 1) {
+    for (const item of stale) recordConflict(win, { profileId: profile.id, ...item, remotePayload: null });
+  }
+  // 有内容的实体留下的冲突不属于这次清理，仍交给用户处理。
+  const unrelated = recordConflict(win, {
+    profileId: profile.id, entityType: "note", entityId: noteIds[0], localPayload: { title: "本机版本" }, remotePayload: null,
+  });
+  win.prepare("UPDATE sync_profiles SET bootstrapStatus = 'failed' WHERE id = ?").run(profile.id);
+  const client = remoteClient();
+  const ack = client.ack.bind(client);
+  let ackDown = true;
+  client.ack = async (...args: Parameters<typeof ack>) => {
+    if (ackDown) throw new SyncError("NETWORK_UNAVAILABLE", "模拟 ACK 时断网");
+    return ack(...args);
+  };
+  const run = () => runBootstrap({ db: win, profileId: profile.id, deviceId: device.id, userId: WIN_USER, client });
+
+  // 升级后的第一轮：关联都传上去了，但在 ACK 时断网，首次同步没有完成。
+  await assert.rejects(run());
+  assert.deepEqual(nasRelations(noteIds), { links, favorites: [noteIds[1]] });
+
+  // 下一轮这些关联已在服务器上、不会再上传，完成时照样清掉旧冲突。
+  ackDown = false;
+  const progress = await run();
+
+  assert.equal(progress.status, "ready", `首次对账失败: ${progress.error}`);
+  assert.deepEqual(listUnresolvedConflicts(win, profile.id).map((row) => row.id), [unrelated]);
+});
+
+test("DCC-003: an item the NAS refuses during first sync stays queued for the engine instead of being filed as a conflict", async () => {
+  const win = openLocalDb("windows-refused", WIN_USER);
+  const book = localNotebook(win, WIN_USER, randomUUID(), null, "本机目录");
+  const refused = localNote(win, WIN_USER, book, "这一篇被服务端拒收");
+  pushInterceptor = (mutations) => {
+    if (!mutations.some((mutation) => (mutation as { entityId?: string }).entityId === refused)) return null;
+    pushInterceptor = null;
+    return mutations.map((mutation) => ({ mutationId: mutation.mutationId, status: "conflict", code: "SERVER_ERROR", error: "模拟服务端异常" }));
+  };
+
+  const { profileId, deviceId, progress } = await bootstrapInto(win, WIN_USER);
+
+  assert.equal(progress.status, "ready", `首次对账失败: ${progress.error}`);
+  assert.equal(progress.conflicts, 0, "服务端拒收不是内容冲突");
+  assert.deepEqual(listUnresolvedConflicts(win, profileId), []);
+  assert.equal(countPendingMutations(win, profileId), 1, "被拒收的笔记要留在待上传队列");
+  assert.ok(!nas.prepare("SELECT 1 FROM notes WHERE id = ?").get(refused));
+
+  const engine = new SyncEngine({
+    db: win, profileId, deviceId, userId: WIN_USER, client: remoteClient(),
+    intervalMs: 0, scheduler: { setTimeout: () => 0, clearTimeout: () => undefined },
+  });
+  await engine.syncOnce();
+  assert.ok(nas.prepare("SELECT 1 FROM notes WHERE id = ?").get(refused), "引擎重试后笔记到达 NAS");
+  assert.equal(countPendingMutations(win, profileId), 0);
 });
 
 // ===========================================================================

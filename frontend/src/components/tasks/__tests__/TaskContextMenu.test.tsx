@@ -66,7 +66,7 @@ it("uses the reopen action for a completed task and permits root-tree archiving"
 
 it("keeps archived tasks read-only while allowing details, note snapshots, restoration and deletion", async () => {
   await open({ ...baseTask, isCompleted: 1, archivedAt: "archived" });
-  for (const label of ["tasks.contextMenu.reopen", "tasks.addChild", "tasks.priority", "tasks.contextMenu.moveProject"]) expect(button(label)).toBeUndefined();
+  for (const label of ["tasks.contextMenu.reopen", "tasks.addChild", "tasks.priority", "tasks.contextMenu.moveProject", "tasks.contextMenu.copyProject"]) expect(button(label)).toBeUndefined();
   expect(button("tasks.lifecycle.saveNote")).toBeDefined();
   expect(button("tasks.deleteTask")).toBeDefined();
   await choose("tasks.lifecycle.restore"); expect(action).toHaveBeenCalledWith("restore");
@@ -100,6 +100,14 @@ it("routes project changes through the task menu rather than note movement", asy
   const submenu = document.querySelector<HTMLElement>("[data-context-menu-submenu]")!;
   expect(button("Current project", submenu).disabled).toBe(true);
   await choose("Other project", submenu); expect(action).toHaveBeenCalledWith("project:other");
+});
+
+it("offers copying to any project, including the current one and no project", async () => {
+  await open();
+  await act(async () => button("tasks.contextMenu.copyProject").click());
+  const submenu = document.querySelector<HTMLElement>("[data-context-menu-submenu]")!;
+  for (const label of ["tasks.noProject", "Current project", "Other project"]) expect(button(label, submenu).disabled).toBe(false);
+  await choose("Other project", submenu); expect(action).toHaveBeenCalledWith("copy-project:other");
 });
 
 it.each(["Enter", " "])("supports keyboard activation with %s", async key => {

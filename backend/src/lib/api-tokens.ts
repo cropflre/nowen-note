@@ -16,6 +16,8 @@ export const API_TOKEN_SCOPES = [
   "tasks:write",
   "automations:read",
   "automations:write",
+  "finance:read",
+  "finance:write",
   "notes:read",
   "notes:write",
   "notebooks:read",

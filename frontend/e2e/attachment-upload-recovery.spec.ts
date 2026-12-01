@@ -42,9 +42,8 @@ for (const format of ["tiptap-json", "markdown"] as const) {
         if (failure === "network") await route.abort("failed");
         else await route.fulfill({ status: 201, contentType: "application/json", body: "truncated-json" });
       });
-      await page.getByRole("button", { name: "上传新附件", exact: true }).click();
       const chooser = page.waitForEvent("filechooser");
-      await page.getByRole("menuitem", { name: "上传新附件", exact: true }).click();
+      await page.getByRole("button", { name: "上传新附件", exact: true }).click();
       const bytes = Buffer.concat([Buffer.from(`%PDF-1.4\n${format} ${failure}\n`), Buffer.alloc(3_400_000, 65)]);
       await (await chooser).setFiles({ name: "菲斯曼A1JE宣传册.pdf", mimeType: "application/pdf", buffer: bytes });
       await expect(page.getByText("附件上传成功", { exact: true })).toBeVisible();

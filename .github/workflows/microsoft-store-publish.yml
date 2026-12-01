@@ -1,0 +1,90 @@
+name: Microsoft Store Auto Publish
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      published_tag:
+        description: '由仓库发布工作流刚刚发布的正式 Git tag'
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要构建并发布到微软商城的 Git tag、分支或提交 SHA（留空则使用当前分支）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: microsoft-store-publish
+  cancel-in-progress: false
+
+jobs:
+  build-appx:
+    if: >
+      inputs.published_tag != '' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease)
+    uses: ./.github/workflows/microsoft-store-appx.yml
+    with:
+      commit_sha: ${{ inputs.published_tag || (github.event_name == 'workflow_dispatch' && (inputs.ref || github.sha) || github.event.release.tag_name) }}
+      artifact_name: release-store-publish-appx
+    secrets: inherit
+
+  publish-store:
+    needs: build-appx
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download verified Store AppX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-store-publish-appx
+          path: store-artifacts
+
+      - name: Verify downloaded AppX package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem -Path store-artifacts -Recurse -File -Filter '*.appx')
+          if ($files.Count -ne 1) {
+            throw "Expected exactly one .appx package, found $($files.Count)."
+          }
+          Write-Host "Ready to publish Store package: $($files[0].Name) ($([Math]::Round($files[0].Length / 1MB, 2)) MB)"
+
+      - name: Setup Microsoft Store CLI
+        uses: microsoft/setup-msstore-cli@v1
+
+      - name: Configure and publish package to Microsoft Store
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+          MSSTORE_PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($key in @('MSSTORE_TENANT_ID', 'MSSTORE_SELLER_ID', 'MSSTORE_CLIENT_ID', 'MSSTORE_CLIENT_SECRET', 'MSSTORE_PRODUCT_ID')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) {
+              throw "Missing required Microsoft Store credential/variable: $key"
+            }
+          }
+          $files = @(Get-ChildItem -Path store-artifacts -Recurse -File -Filter '*.appx')
+          if ($files.Count -ne 1) {
+            throw "Expected exactly one .appx package, found $($files.Count)."
+          }
+          $appxPath = $files[0].FullName
+
+          msstore reconfigure `
+            -t "$env:MSSTORE_TENANT_ID" `
+            -s "$env:MSSTORE_SELLER_ID" `
+            -c "$env:MSSTORE_CLIENT_ID" `
+            -cs "$env:MSSTORE_CLIENT_SECRET"
+
+          msstore publish "$appxPath" -id "$env:MSSTORE_PRODUCT_ID"

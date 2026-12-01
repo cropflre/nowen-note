@@ -69,6 +69,7 @@ export function useReminderNotifier(onOpenTask?: (taskId: string) => void) {
   onOpenTaskRef.current = onOpenTask;
 
   useEffect(() => {
+    if (import.meta.env.VITE_NOWEN_CLOUDFLARE === "1") return;
     let disposed = false;
     let removeActionListener: (() => void) | null = null;
     let appStateHandle: { remove: () => Promise<void> } | null = null;
