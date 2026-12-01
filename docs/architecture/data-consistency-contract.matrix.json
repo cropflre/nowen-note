@@ -193,7 +193,10 @@
         { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-003: 附件目录绑定的全量快照拉不完时，先推送笔记，附件目录修改留在队列等绑定完成" },
         { "file": "backend/tests/nowen-package-chunked-import.test.ts", "case": "DCC-003: 数据包分片上传一次后，预演、切换策略与正式导入都读同一份暂存，断线重发按服务端偏移续传" },
         { "file": "frontend/src/lib/__tests__/nowenPackageUpload.test.ts", "case": "DCC-003: 预演、切换策略与正式导入只上传一次数据包，之后都读服务端暂存" },
-        { "file": "frontend/src/lib/__tests__/nowenPackageUpload.test.ts", "case": "DCC-003: 分片响应丢失、进度查询也失败时，按服务端确认的偏移续传，不重复追加" }
+        { "file": "frontend/src/lib/__tests__/nowenPackageUpload.test.ts", "case": "DCC-003: 分片响应丢失、进度查询也失败时，按服务端确认的偏移续传，不重复追加" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-003: tag links and favorites already on the desktop reach the NAS on first sync instead of being refused as conflicts" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-003: an item the NAS refuses during first sync stays queued for the engine instead of being filed as a conflict" },
+        { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "DCC-003: SyncRemoteClient 的上传和 ACK 复用到已被服务端关闭的连接时立即重发一次，其他网络错误不重发" }
       ]
     },
     {
@@ -255,7 +258,9 @@
         { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-004: a coalesced push ACK keeps the open editor's version usable while a stale editor still gets 409" },
         { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-004: pulling another device's edit flushes unsaved desktop Yjs typing first and keeps both versions" },
         { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-004: another device's edit replaces the open desktop Markdown room so typing continues without conflicts" },
-        { "file": "frontend/src/lib/__tests__/editorSyncGuards.test.ts", "case": "DCC-004: adopts a desktop push-confirmation version rebase only for the exact pre-rebase version" }
+        { "file": "frontend/src/lib/__tests__/editorSyncGuards.test.ts", "case": "DCC-004: adopts a desktop push-confirmation version rebase only for the exact pre-rebase version" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-004: relation conflicts left by an earlier first sync with oversized ids are cleared once the links are on the NAS" },
+        { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-004: 首次同步失败后重试，同一实体的上传冲突只记一次" }
       ]
     },
     {
