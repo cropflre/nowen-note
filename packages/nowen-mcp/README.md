@@ -373,6 +373,22 @@ New sources follow the versioned [Source Adapter contract](../../docs/architectu
 
 `nowen_delete_task` permanently deletes a personal task with all of its subtasks; tasks have no recycle bin. It previews by default, listing the tasks to be removed with `affected` and a `revision`, and changes nothing; `mode=series` covers the whole recurring series. After the person agrees, call it again with the same `taskId` and `mode`, `dryRun=false`, `expectedRevision` and `confirmation=DELETE_TASK`. If the task tree or series changed after the preview, the server re-checks the revision inside the deletion transaction and returns 409 `TASK_DELETION_CONFLICT` without deleting anything. Deletion uses `tasks:write` (previews need `tasks:read`) and no extra scope; notebook-restricted tokens can delete their owner's personal tasks too. Team tasks, other users' tasks and batch deletion stay unavailable to tokens. Completed top-level tasks can be archived with `nowen_archive_task` instead and restored later.
 
+## v1.6.4：财务与资产中心（只读）
+
+新增 5 个只读工具，需要 Token scope `finance:read`：
+
+- `nowen_finance_overview`：月度收支、结余、近 6 个月趋势与净资产，可选是否计入物品现值
+- `nowen_list_finance_accounts`：账户及当前余额
+- `nowen_list_finance_transactions`：按单个月份（`month=YYYY-MM`，必填）查询流水，可按类型、账户、分类、物品或关键词筛选
+- `nowen_list_finance_assets`：物品资产及现值、折旧与回本进度
+- `nowen_get_finance_asset`：单个物品的折旧、回本进度、日均成本及关联流水
+
+两个列表工具都分页返回 `total`、`hasMore` 和 `items`，`limit` 默认 50、最多 200。MCP 暂不提供记账、编辑或删除财务数据的工具。
+
+财务数据只属于本人个人空间。`/api/finance/*` 读接口需要 `finance:read`，写接口需要 `finance:write`，两者互不包含。**升级提示**：此前 unrestricted Token 不需要任何财务 scope 即可访问 `/api/finance/*`；从本版本起，restricted 与 unrestricted Token 都必须在令牌管理页勾选对应的财务 scope，否则返回 403 `API_TOKEN_SCOPE_REQUIRED`。MCP 层不记录金额、备注或物品名称，Token 审计只记录请求路径与状态。
+
+Five read-only tools require the `finance:read` token scope. Transactions are queried one month at a time, list tools are paginated (default 50, max 200), and MCP offers no finance write or delete tools yet. `/api/finance/*` reads need `finance:read` and writes need `finance:write`. **Upgrade note:** unrestricted tokens previously reached `/api/finance/*` without any finance scope; both restricted and unrestricted tokens now need the finance scopes, otherwise the API returns 403 `API_TOKEN_SCOPE_REQUIRED`.
+
 ## 发行说明
 
 当前仓库保证的是源码构建方式。除非 Nowen Note 的 Release 或官方文档明确宣布 npm / DXT 包，避免假设 `npx nowen-mcp` 或一键 DXT 已经可用。

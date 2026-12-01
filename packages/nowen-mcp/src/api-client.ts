@@ -1019,6 +1019,28 @@ export class NowenApiClient {
     return this.request(`/api/automations/runs/${encodeURIComponent(runId)}`);
   }
 
+  // ==================== 财务与资产（只读） ====================
+
+  async getFinanceOverview(query: { month?: string; includeAssets?: boolean }): Promise<any> {
+    return this.request("/api/finance/overview", { query });
+  }
+
+  async listFinanceAccounts(query: { includeArchived?: boolean }): Promise<any[]> {
+    return this.request("/api/finance/accounts", { query });
+  }
+
+  async listFinanceTransactions(query: Record<string, string | undefined>): Promise<any[]> {
+    return this.request("/api/finance/transactions", { query });
+  }
+
+  async listFinanceAssets(query: Record<string, string | undefined>): Promise<any[]> {
+    return this.request("/api/finance/assets", { query });
+  }
+
+  async getFinanceAsset(assetId: string): Promise<any> {
+    return this.request(`/api/finance/assets/${encodeURIComponent(assetId)}`);
+  }
+
   // ==================== Webhook ====================
 
   /** 获取 Webhook 列表 */

@@ -18,6 +18,7 @@ import { NowenApiClient } from "./api-client.js";
 import { stringifyTimedResult } from "./result-time.js";
 import { registerP1Tools } from "./p1-tools.js";
 import { registerP2Tools } from "./p2-tools.js";
+import { registerFinanceTools } from "./finance-tools.js";
 import { registerMigrationTools } from "./migration-tools.js";
 import { registerAIArchiveTools } from "./ai-archive-tools.js";
 import { registerDocumentTypeTools } from "./document-types-tools.js";
@@ -1450,6 +1451,7 @@ server.resource(
 // 注册 P1 安全网盘和任务成果转存工具。
 registerP1Tools(server, api);
 registerP2Tools(server, api);
+registerFinanceTools(server, api);
 registerMigrationTools(server, api, { allowLocalFiles });
 registerAIArchiveTools(server, api);
 registerDocumentTypeTools(server, api);

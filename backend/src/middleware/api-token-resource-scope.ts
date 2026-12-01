@@ -338,6 +338,8 @@ function requiredScope(pathname: string, method: string, restricted: boolean): s
   if (pathname.startsWith("/api/tokens")) return "__login_only__";
   if (pathname.startsWith("/api/task-digest")) return "__login_only__";
   if (pathname === "/api/automations" || pathname.startsWith("/api/automations/")) return write ? "automations:write" : "automations:read";
+  // 财务数据仅个人空间、按 userId 隔离；restricted 与 unrestricted Token 都必须显式授权。
+  if (pathname === "/api/finance" || pathname.startsWith("/api/finance/")) return write ? "finance:write" : "finance:read";
   if (pathname.startsWith("/api/ai/task-plan")) return "__login_only__";
   if (pathname === "/api/task-reminders" || pathname.startsWith("/api/task-reminders/")) return write ? "tasks:write" : "tasks:read";
   if (pathname === "/api/tasks" || pathname.startsWith("/api/tasks/") || pathname === "/api/task-projects" || pathname.startsWith("/api/task-projects/")) return write ? "tasks:write" : "tasks:read";

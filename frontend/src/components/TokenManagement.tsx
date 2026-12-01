@@ -98,6 +98,8 @@ function scopeLabel(scope: string): string {
     "diary:publish": "发布个人说说及上传媒体",
     "automations:read": "读取个人自动化工作流",
     "automations:write": "管理个人自动化工作流",
+    "finance:read": "读取个人财务与资产",
+    "finance:write": "记账及管理个人财务与资产",
     "notes:read": "读取笔记",
     "notes:write": "写入笔记",
     "notebooks:read": "读取笔记本",
