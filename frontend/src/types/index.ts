@@ -429,6 +429,8 @@ export interface SimilarImageResult {
 }
 export interface FileRenameItem { id: string; filename: string; expectedFilename: string }
 
+export type AttachmentStorageDriver = "local" | "s3" | "r2" | "do-sqlite";
+
 export interface FileStats {
   total: number;
   totalBytes: number;
@@ -447,7 +449,7 @@ export interface FileStats {
   /** 当前附件全局存储模式。只包含非敏感摘要，不包含密钥。 */
   storage?: {
     mode: "local" | "object" | "fallback";
-    driver: "local" | "s3";
+    driver: AttachmentStorageDriver;
     source: "settings" | "env" | "default";
     bucket?: string;
     endpoint?: string;

@@ -2973,7 +2973,9 @@ export function DataFileSection() {
                 <div className="flex justify-between gap-3">
                   <span>当前模式</span>
                   <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                    {storageStatus.storage.driver === "s3" ? "对象存储" : "本地存储"}
+                    {storageStatus.storage.driver === "do-sqlite" ? "Cloudflare SQLite"
+                      : storageStatus.storage.driver === "r2" ? "Cloudflare R2"
+                      : storageStatus.storage.driver === "s3" ? "对象存储" : "本地存储"}
                   </span>
                 </div>
                 {storageStatus.storage.driver === "s3" && (
@@ -3004,7 +3006,7 @@ export function DataFileSection() {
                   <div className="text-zinc-500 dark:text-zinc-400 mb-1">本地目录</div>
                   <div className="font-mono break-all text-zinc-700 dark:text-zinc-300">{storageStatus.local.dir}</div>
                 </div>
-                {storageConfig && (
+                {storageConfig && (storageStatus.storage.driver === "local" || storageStatus.storage.driver === "s3") && (
                   <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -3107,7 +3109,7 @@ export function DataFileSection() {
                     </code>
                   </div>
                 )}
-                {storageStatus.storage.driver === "s3" && (
+                {storageStatus.storage.driver !== "local" && (
                   <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>

@@ -470,3 +470,40 @@ export function buildIcsForToken(token: string): { body: string; feedId: string 
 }
 
 export default taskCalendar;
+
+const icsRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+export function handlePublicTaskCalendarFeed(c: Context) {
+  // 基础限流：每 IP 每分钟 30 次
+  const ip = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const now = Date.now();
+  const entry = icsRateLimitMap.get(ip);
+  if (entry && entry.resetAt > now) {
+    if (entry.count >= 30) return c.text("Rate limited", 429);
+    entry.count++;
+  } else {
+    icsRateLimitMap.set(ip, { count: 1, resetAt: now + 60_000 });
+  }
+  // 清理过期条目
+  if (icsRateLimitMap.size > 5000) {
+    for (const [k, v] of icsRateLimitMap.entries()) {
+      if (v.resetAt < now) icsRateLimitMap.delete(k);
+    }
+  }
+
+  const rawToken = c.req.param("token") || "";
+  // 支持 /api/calendar/ics/:token 和 /api/calendar/ics/:token.ics
+  const token = rawToken.replace(/\.ics$/, "");
+  if (!token || token.length < 16) return c.text("Not found", 404);
+
+  const result = buildIcsForToken(token);
+  if (!result) return c.text("Not found", 404);
+
+  return new Response(result.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/calendar; charset=utf-8",
+      "Content-Disposition": 'inline; filename="nowen-tasks.ics"',
+      "Cache-Control": "private, max-age=3600",
+    },
+  });
+}

@@ -1,4 +1,4 @@
-import { Hono, type MiddlewareHandler } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { getDb } from "../db/schema.js";
@@ -33,13 +33,14 @@ app.onError((error, c) => {
   return c.json({ code: "AI_SHARED_REQUEST_FAILED", error: "共享配置操作失败，请稍后重试" }, 500);
 });
 
-app.get("/profiles/available", async (c) => {
+export async function handleAvailableAIProfiles(c: Context) {
   const userId = c.req.header("X-User-Id")!;
   const activeOnly = c.req.query("activeOnly") === "1";
+  const isFreeCloudflare = process.env.NOWEN_CLOUDFLARE_FREE === "1";
   const personal = ensureAIProfiles(userId, !activeOnly);
   const sharedProfiles = listSharedAIProfiles(userId);
   const activeSharedId = () => userAISettingsRepository.get(userId, ACTIVE_SHARED_AI_KEY)?.value || "";
-  const localOnly = c.req.header("X-Nowen-Shared-Directory") === "local"
+  const localOnly = isFreeCloudflare || c.req.header("X-Nowen-Shared-Directory") === "local"
     || (activeOnly && !getRemoteSharedSelectionId(activeSharedId()));
   const remote = localOnly
     ? { profiles: [] }
@@ -52,10 +53,12 @@ app.get("/profiles/available", async (c) => {
     active: sharedId ? { scope: "shared", id: sharedId } : { scope: "personal", id: personal.activeProfileId },
     unavailable: !!sharedId && !shared.some((profile) => profile.id === sharedId),
     sharedSupported: true, capabilities: { sharedProfiles: 1 }, isAdmin: isSystemAdmin(userId),
-    aiEnabled: userAISettingsRepository.get(userId, "ai_manual_enabled")?.value !== "false",
+    aiEnabled: !isFreeCloudflare && userAISettingsRepository.get(userId, "ai_manual_enabled")?.value !== "false",
     ...(remote.error ? { remoteError: remote.error } : {}),
   });
-});
+}
+
+app.get("/profiles/available", handleAvailableAIProfiles);
 
 app.put("/profiles/active", async (c) => {
   const userId = c.req.header("X-User-Id")!;

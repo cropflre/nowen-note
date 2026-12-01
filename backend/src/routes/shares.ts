@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { getDb } from "../db/schema";
 import { v4 as uuid } from "uuid";
 import bcrypt from "bcryptjs";
@@ -181,7 +181,7 @@ sharesRouter.post("/", async (c) => {
 
 // 获取当前用户的所有分享。management=1 启用分享管理中心的筛选、统计和分页响应；
 // 未携带该参数时继续返回旧数组结构，避免破坏 SDK 与历史客户端。
-sharesRouter.get("/", (c) => {
+export function handleShareList(c: Context) {
   const db = getDb();
   const userId = c.req.header("X-User-Id") || "";
   if (c.req.query("management") === "1") {
@@ -201,7 +201,9 @@ sharesRouter.get("/", (c) => {
     delete s.password;
     return { ...s, hasPassword };
   }));
-});
+}
+
+sharesRouter.get("/", handleShareList);
 
 // 获取某笔记的所有分享
 sharesRouter.get("/note/:noteId", (c) => {
@@ -833,15 +835,17 @@ sharesRouter.delete("/note/:noteId/versions", (c) => {
 
 // ===== Phase 3: 评论批注 API =====
 
-sharesRouter.get("/note/:noteId/comments", (c) => {
+export function handleNoteComments(c: Context) {
   const userId = c.req.header("X-User-Id") || "";
-  const noteId = c.req.param("noteId");
+  const noteId = c.req.param("noteId") || "";
   const capabilities = resolveEffectiveNoteCapabilities(noteId, userId);
   if (!capabilities.read) return c.json({ error: "无权读取评论", code: "FORBIDDEN" }, 403);
   const locked = requireUnlockedNoteForShare(c, noteId, userId);
   if (locked) return locked;
   return c.json(shareCommentsRepository.listByNoteIdWithUser(noteId));
-});
+}
+
+sharesRouter.get("/note/:noteId/comments", handleNoteComments);
 
 sharesRouter.post("/note/:noteId/comments", async (c) => {
   const userId = c.req.header("X-User-Id") || "";
@@ -902,7 +906,7 @@ sharesRouter.patch("/note/:noteId/comments/:commentId/resolve", (c) => {
 });
 
 // ===== Phase 2: 批量检查笔记分享状态 =====
-sharesRouter.get("/status/batch", (c) => {
+export function handleShareStatusBatch(c: Context) {
   const db = getDb();
   const userId = c.req.header("X-User-Id") || "";
 
@@ -912,7 +916,9 @@ sharesRouter.get("/status/batch", (c) => {
   `).all(userId) as { noteId: string }[];
 
   return c.json(sharedNotes.map((s) => s.noteId));
-});
+}
+
+sharesRouter.get("/status/batch", handleShareStatusBatch);
 
 // ===== Phase 4: 公开路由 - 同步轮询 =====
 

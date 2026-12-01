@@ -18,7 +18,7 @@ import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "./lib/au
 import knowledgeTreeRouter from "./routes/knowledge-tree";
 import notebooksRouter from "./routes/notebooks";
 import notesRouter from "./routes/notes";
-import { DEFAULT_MIGRATION_UPLOAD_MB } from "./lib/migration-limits";
+import { handleCurrentUser, handlePublicSettings } from "./routes/web-bootstrap";
 import migrationsRouter from "./routes/migrations";
 import aiMemoryRouter from "./routes/ai-memory";
 import migrationUploadsRouter from "./routes/migration-uploads";
@@ -46,7 +46,7 @@ import taskRemindersRouter from "./routes/task-reminders";
 import taskProjectsRouter from "./routes/task-projects";
 import taskTemplatesRouter from "./routes/task-templates";
 import taskDependenciesRouter from "./routes/task-dependencies";
-import taskCalendarRouter from "./routes/task-calendar";
+import taskCalendarRouter, { handlePublicTaskCalendarFeed } from "./routes/task-calendar";
 import habitsRouter from "./routes/habits";
 import financeRouter from "./routes/finance";
 import folderSyncRouter from "./routes/folder-sync";
@@ -241,44 +241,7 @@ app.route("/api/auth", authRouter);
 
 // TASK-CALENDAR-SUBSCRIBE-01-RV1: 公开 ICS 订阅端点（无需 JWT）
 // 注册在 auth middleware 之前，让手机系统日历可以直接订阅。
-import { buildIcsForToken } from "./routes/task-calendar";
-
-const icsRateLimitMap = new Map<string, { count: number; resetAt: number }>();
-app.get("/api/calendar/ics/:token", (c) => {
-  // 基础限流：每 IP 每分钟 30 次
-  const ip = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const now = Date.now();
-  const entry = icsRateLimitMap.get(ip);
-  if (entry && entry.resetAt > now) {
-    if (entry.count >= 30) return c.text("Rate limited", 429);
-    entry.count++;
-  } else {
-    icsRateLimitMap.set(ip, { count: 1, resetAt: now + 60_000 });
-  }
-  // 清理过期条目
-  if (icsRateLimitMap.size > 5000) {
-    for (const [k, v] of icsRateLimitMap.entries()) {
-      if (v.resetAt < now) icsRateLimitMap.delete(k);
-    }
-  }
-
-  const rawToken = c.req.param("token");
-  // 支持 /api/calendar/ics/:token 和 /api/calendar/ics/:token.ics
-  const token = rawToken.replace(/\.ics$/, "");
-  if (!token || token.length < 16) return c.text("Not found", 404);
-
-  const result = buildIcsForToken(token);
-  if (!result) return c.text("Not found", 404);
-
-  return new Response(result.body, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": 'inline; filename="nowen-tasks.ics"',
-      "Cache-Control": "private, max-age=3600",
-    },
-  });
-});
+app.get("/api/calendar/ics/:token", handlePublicTaskCalendarFeed);
 
 // 分享公开访问路由（无需 JWT）
 // Phase 5: 速率限制 — 防止暴力破解密码和恶意轮询
@@ -380,34 +343,7 @@ app.route("/api/releases", releasesRouter);
 app.get("/api/openapi.json", (c) => c.json(generateOpenAPISpec()));
 
 // 站点设置（GET 无需 JWT，允许未登录时加载品牌信息）
-app.get("/api/settings", (c) => {
-  const db = getDb();
-  const rows = db.prepare("SELECT key, value FROM system_settings WHERE key LIKE 'site_%' OR key LIKE 'editor_%' OR key LIKE 'debug_%' OR key IN ('web_ui_enabled', 'feature_ai_memory_enabled', 'migration_max_upload_mb')").all() as { key: string; value: string }[];
-  const result: Record<string, string> = {
-    site_title: "nowen-note",
-    site_favicon: "",
-    site_share_footer_text: "",
-    site_share_page_width: "standard",
-    site_share_banner_enabled: "false",
-    site_share_banner_image: "",
-    site_icp_beian: "",
-    site_public_web_origin: "",
-    site_public_web_origin_source: "current",
-    site_file_public_origin: "",
-    site_file_public_origin_source: "inherit",
-    editor_font_family: "",
-    debug_files_query: "false",
-    web_ui_enabled: "true",
-    // 客户端据此决定是否显示 AI 对话归档入口；默认开启，管理员关闭后才隐藏。
-    feature_ai_memory_enabled: "true",
-    migration_max_upload_mb: String(DEFAULT_MIGRATION_UPLOAD_MB),
-  };
-  for (const row of rows) {
-    result[row.key] = row.value;
-  }
-  c.header("Cache-Control", "no-store");
-  return c.json(result);
-});
+app.get("/api/settings", handlePublicSettings);
 
 // 字体文件下载 & 字体列表（无需 JWT，@font-face 浏览器请求不带 Authorization）
 app.get("/api/fonts", (c) => {
@@ -783,32 +719,7 @@ setInterval(() => {
 }, 30000);
 
 // 获取当前登录用户信息
-app.get("/api/me", (c) => {
-  const db = getDb();
-  const userId = c.req.header("X-User-Id");
-  const user = db
-    .prepare(
-      `SELECT id, username, email, avatarUrl, displayName, role, isDemo,
-              personalExportEnabled, personalImportEnabled,
-              createdAt
-       FROM users WHERE id = ?`,
-    )
-    .get(userId) as any;
-  if (user) {
-    if (!user.role) user.role = "user";
-    user.isDemo = user.isDemo === 1;
-    // v6：把 users.personalExport/ImportEnabled 以 boolean 形式下发，
-    // 前端 Sidebar / DataManager 直接按布尔判定 UI 可见性。
-    // 即使列缺失（例如旧库迁移失败），也兜底为 true，保持与 DEFAULT 1 一致。
-    user.personalExportEnabled = user.personalExportEnabled === undefined
-      ? true
-      : user.personalExportEnabled !== 0;
-    user.personalImportEnabled = user.personalImportEnabled === undefined
-      ? true
-      : user.personalImportEnabled !== 0;
-  }
-  return c.json(user);
-});
+app.get("/api/me", handleCurrentUser);
 
 // Phase 2: 实时协作调试端点（仅开发期使用，不暴露敏感信息）
 app.get("/api/realtime/stats", (c) => {

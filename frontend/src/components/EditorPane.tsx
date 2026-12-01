@@ -1735,7 +1735,8 @@ function OrdinaryEditorPane({
    * ע�����˳�����Ҳ���á�������ֻһ�� client��y-collab �൱�ڿղ������������
    * ����������־û��������������Զ��ϲ���
    */
-  const collabReady = !!(activeNote && !activeNote.isLocked && selfUser && editorMode === "md"
+  const collabReady = !!(activeNote
+    && import.meta.env.VITE_NOWEN_CLOUDFLARE !== "1" && !activeNote.isLocked && selfUser && editorMode === "md"
     && activeNote.contentFormat !== "plaintext"
     && !isAndroidNativeRuntime()
     && !/nowen-encrypted/i.test(activeNote.content || ""));

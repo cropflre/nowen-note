@@ -2,12 +2,13 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { getDb } from "../db/schema";
+import { CLOUDFLARE_ATTACHMENT_MAX_BYTES, getRuntimeAttachmentStorage, type RuntimeAttachmentStorage } from "./attachment-runtime-storage";
 
 const SETTING_KEY = "attachmentStorage:config";
 const DATA_DIR = process.env.ELECTRON_USER_DATA || path.join(process.cwd(), "data");
 const ATTACHMENTS_DIR = path.join(DATA_DIR, "attachments");
 
-type StorageDriver = "local" | "s3";
+type StorageDriver = "local" | "s3" | "do-sqlite";
 
 export type AttachmentStorageErrorCode =
   | "ATTACHMENT_STORAGE_NOT_WRITABLE"
@@ -166,6 +167,7 @@ function getS3Config(): S3Config | null {
 }
 
 function getAttachmentStorageConfigurationIssue(): string | null {
+  if (getRuntimeAttachmentStorage()) return null;
   const saved = readPersistedObjectStorageConfig();
   if (saved) {
     if (!saved.enabled) return null;
@@ -337,6 +339,7 @@ export function getAttachmentsDir(): string {
 }
 
 export function getAttachmentStorageInfo(): AttachmentStorageInfo {
+  if (getRuntimeAttachmentStorage()) return { driver: "do-sqlite", localDir: ATTACHMENTS_DIR };
   const cfg = getS3Config();
   if (!cfg) return { driver: "local", localDir: ATTACHMENTS_DIR };
   return {
@@ -424,6 +427,24 @@ export function deleteObjectStorageConfig(): ObjectStorageConfigPublic {
 }
 
 export async function probeAttachmentStorage(): Promise<AttachmentStorageHealth> {
+  const runtimeStorage = getRuntimeAttachmentStorage();
+  if (runtimeStorage) {
+    const key = `.nowen-note-probe/${Date.now()}-${crypto.randomBytes(4).toString("hex")}.txt`;
+    const payload = Buffer.from("nowen-note SQLite attachment storage probe");
+    try {
+      await putRuntimeAttachment(runtimeStorage, key, payload);
+      const back = await runtimeStorage.get(key);
+      if (!back || !Buffer.from(back).equals(payload)) {
+        throw new AttachmentStorageError("ATTACHMENT_STORAGE_NOT_WRITABLE", "SQLite 附件写入后读回校验不一致");
+      }
+      return { ok: true, driver: "do-sqlite" };
+    } catch (error) {
+      const classified = classifyAttachmentStorageError(error);
+      return { ok: false, driver: "do-sqlite", code: classified.code, error: classified.message };
+    } finally {
+      await runtimeStorage.delete(key).catch(() => undefined);
+    }
+  }
   const configIssue = getAttachmentStorageConfigurationIssue();
   if (configIssue) {
     return {
@@ -527,14 +548,25 @@ export async function probeAttachmentStorage(): Promise<AttachmentStorageHealth>
 
 export async function testObjectStorageConfig(): Promise<{ ok: boolean; error?: string }> {
   const health = await probeAttachmentStorage();
-  if (health.driver !== "s3") {
+  if (health.driver === "local") {
     return { ok: false, error: "object storage is not enabled or config is incomplete" };
   }
   return health.ok ? { ok: true } : { ok: false, error: health.error };
 }
 
 export function isObjectAttachmentStorageEnabled(): boolean {
-  return !!getS3Config();
+  return !!getRuntimeAttachmentStorage() || !!getS3Config();
+}
+
+async function putRuntimeAttachment(storage: RuntimeAttachmentStorage, key: string, bytes: Buffer): Promise<void> {
+  try {
+    await storage.put(key, bytes);
+  } catch (error) {
+    if (classifyAttachmentStorageError(error).code === "ATTACHMENT_STORAGE_NO_SPACE") {
+      throw new AttachmentStorageError("ATTACHMENT_STORAGE_NO_SPACE", "Cloudflare 附件存储已达容量上限");
+    }
+    throw new AttachmentStorageError("ATTACHMENT_STORAGE_NOT_WRITABLE", "Cloudflare 附件存储暂不可写");
+  }
 }
 
 export function getLocalAttachmentPath(relPath: string): string {
@@ -560,6 +592,11 @@ export async function writeAttachmentObject(
   buffer: Buffer,
   contentType?: string,
 ): Promise<void> {
+  const runtimeStorage = getRuntimeAttachmentStorage();
+  if (runtimeStorage) {
+    await putRuntimeAttachment(runtimeStorage, relPath, buffer);
+    return;
+  }
   const configIssue = getAttachmentStorageConfigurationIssue();
   if (configIssue) {
     throw new AttachmentStorageError(
@@ -590,6 +627,16 @@ export async function writeAttachmentObjectFromFile(
   if (!relPath || path.isAbsolute(relPath) || relPath.split(/[\\/]/).some((part) => !part || part === "." || part === "..")) {
     throw new Error("Invalid attachment storage key");
   }
+  const runtimeStorage = getRuntimeAttachmentStorage();
+  if (runtimeStorage) {
+    const stat = await fs.promises.lstat(filePath);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Attachment source must be a regular file");
+    if (stat.size > CLOUDFLARE_ATTACHMENT_MAX_BYTES) {
+      throw new AttachmentStorageError("ATTACHMENT_STORAGE_NOT_WRITABLE", "Cloudflare 附件最多 8 MiB");
+    }
+    await putRuntimeAttachment(runtimeStorage, relPath, await fs.promises.readFile(filePath));
+    return;
+  }
   const issue = getAttachmentStorageConfigurationIssue();
   if (issue) throw new AttachmentStorageError("ATTACHMENT_STORAGE_CONFIG_INVALID", issue);
   const stat = await fs.promises.lstat(filePath);
@@ -615,6 +662,11 @@ export async function writeAttachmentObjectFromFile(
 export async function readAttachmentObject(relPath: string): Promise<Buffer | null> {
   // 空 key 在对象存储上指向桶根，不是附件对象。
   if (!relPath) return null;
+  const runtimeStorage = getRuntimeAttachmentStorage();
+  if (runtimeStorage) {
+    const bytes = await runtimeStorage.get(relPath);
+    return bytes ? Buffer.from(bytes) : null;
+  }
   const cfg = getS3Config();
   if (!cfg) {
     const abs = localAttachmentFile(relPath);
@@ -634,6 +686,14 @@ export async function readAttachmentObject(relPath: string): Promise<Buffer | nu
 export async function checkAttachmentObjectExists(relPath: string): Promise<{ exists: boolean; status?: number; error?: string }> {
   // 空 key 既不是本地文件（指向 ATTACHMENTS_DIR 目录），在对象存储上也会落到桶根。
   if (!relPath || !relPath.trim()) return { exists: false };
+  const runtimeStorage = getRuntimeAttachmentStorage();
+  if (runtimeStorage) {
+    try {
+      return { exists: (await runtimeStorage.size(relPath)) !== null };
+    } catch (err: any) {
+      return { exists: false, error: err?.message || String(err) };
+    }
+  }
   const configurationIssue = getAttachmentStorageConfigurationIssue();
   if (configurationIssue) return { exists: false, error: configurationIssue };
   const cfg = getS3Config();
@@ -657,6 +717,11 @@ export async function checkAttachmentObjectExists(relPath: string): Promise<{ ex
 }
 
 export async function deleteAttachmentObject(relPath: string): Promise<void> {
+  const runtimeStorage = getRuntimeAttachmentStorage();
+  if (runtimeStorage) {
+    await runtimeStorage.delete(relPath);
+    return;
+  }
   const cfg = getS3Config();
   if (cfg) {
     const res = await signedFetch("DELETE", relPath, cfg);
@@ -684,6 +749,8 @@ export function readLocalAttachmentIfExists(relPath: string): Buffer | null {
  */
 export async function getAttachmentSize(relPath: string): Promise<number | null> {
   if (!relPath) return null;
+  const runtimeStorage = getRuntimeAttachmentStorage();
+  if (runtimeStorage) return runtimeStorage.size(relPath);
   const cfg = getS3Config();
   if (!cfg) {
     const abs = localAttachmentFile(relPath);
@@ -711,6 +778,11 @@ export async function readAttachmentRange(
   end: number,
 ): Promise<Buffer | null> {
   if (!relPath) return null;
+  const runtimeStorage = getRuntimeAttachmentStorage();
+  if (runtimeStorage) {
+    const bytes = await runtimeStorage.get(relPath, { start, end });
+    return bytes ? Buffer.from(bytes) : null;
+  }
   const cfg = getS3Config();
   if (!cfg) {
     const abs = localAttachmentFile(relPath);

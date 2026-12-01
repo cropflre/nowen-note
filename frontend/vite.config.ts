@@ -13,7 +13,7 @@ const APP_VERSION = rootPkg.version || "0.0.0"
 export default defineConfig(({ mode }) => ({
   // Electron 远端/API-only 模式会直接加载打包后的 frontend/dist/index.html。
   // 使用相对 base，确保 file:// 下 /assets 不会解析到磁盘根目录。
-  base: "./",
+  base: process.env.VITE_NOWEN_CLOUDFLARE === "1" ? "/" : "./",
   root: path.resolve(__dirname),
   plugins: [react()],
   define: {

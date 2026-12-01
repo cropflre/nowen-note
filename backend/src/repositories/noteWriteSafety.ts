@@ -1,4 +1,4 @@
-import { getDb } from "../db/schema";
+import { getDb, isRuntimeDatabaseDeferred, onRuntimeDatabaseAttached } from "../db/schema";
 
 let installedFor: object | null = null;
 
@@ -71,4 +71,8 @@ export function ensureNoteWriteSafetyTrigger(): void {
   installedFor = db;
 }
 
-ensureNoteWriteSafetyTrigger();
+if (isRuntimeDatabaseDeferred()) {
+  onRuntimeDatabaseAttached(ensureNoteWriteSafetyTrigger);
+} else {
+  ensureNoteWriteSafetyTrigger();
+}

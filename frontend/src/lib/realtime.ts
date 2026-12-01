@@ -62,6 +62,7 @@ class RealtimeClient {
    *   - 否则根据当前页面 origin 推断
    */
   private resolveWsUrl(): string | null {
+    if (import.meta.env.VITE_NOWEN_CLOUDFLARE === "1") return null;
     if (isMobileLocalMode()) return null;
     if (isAndroidNativeRuntime() && !isMobileSyncEnabled()) return null;
     const token = localStorage.getItem("nowen-token");

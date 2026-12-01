@@ -190,6 +190,11 @@ function buildPlainSnippet(source: string, terms: string[], label?: string): str
 
 function ensureSearchSqlFunctions(db: Database.Database): void {
   if (registeredSearchDatabases.has(db as object)) return;
+  // Durable Object 运行时无法注册函数；DoDatabase 会把它改写为 lower() 的降级实现。
+  if ((db as unknown as { supportsCustomFunctions?: boolean }).supportsCustomFunctions === false) {
+    registeredSearchDatabases.add(db as object);
+    return;
+  }
   db.function(
     "nowen_search_normalize",
     { deterministic: true },

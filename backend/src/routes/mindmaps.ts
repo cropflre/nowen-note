@@ -15,7 +15,7 @@
  *     避免权限与附件归属的连带错位。
  */
 import { Hono } from "hono";
-import { getDb } from "../db/schema";
+import { getDb, runAtBoot } from "../db/schema";
 import { v4 as uuidv4 } from "uuid";
 import {
   canManageResource,
@@ -34,7 +34,7 @@ import { permanentlyDeleteMindmap } from "../services/trash/mindmapTrashAdapter.
 const app = new Hono();
 
 // 初始化表（统一兜底：mindmaps + starred + folderId + mindmap_folders）
-ensureMindmapSchema();
+runAtBoot(() => ensureMindmapSchema());
 
 interface MindmapRow {
   id: string;

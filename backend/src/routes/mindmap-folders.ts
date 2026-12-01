@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { getDb } from "../db/schema";
+import { getDb, runAtBoot } from "../db/schema";
 import { v4 as uuidv4 } from "uuid";
 import {
   canManageResource,
@@ -13,7 +13,7 @@ import { MINDMAP_LEGACY_NOTEBOOK_PREFIX } from "../db/knowledgeTreeMindmapFolder
 const app = new Hono();
 
 // 初始化表（统一兜底：mindmaps + starred + folderId + mindmap_folders）
-ensureMindmapSchema();
+runAtBoot(() => ensureMindmapSchema());
 
 interface FolderRow {
   id: string;
