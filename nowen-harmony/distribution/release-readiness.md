@@ -4,6 +4,14 @@
 
 > 2026-11-18 更新：首次提交已被驳回，共 4 个错误问题。下方 2026-11-02 的记录仅作历史追溯，最新状态以「2026-11-18 审核驳回结果」一节为准。
 
+## 2026-11-30 1.6.3 候选包
+
+- 基于 tag `v1.6.3`（`release/v1.6.3`）用 `scripts/build-harmony-store.sh` 构建，包内 `com.nowen.note`、版本 `1.6.3`（`1006003`）、`entry/Release`，HAP 与 App Pack 均通过 `hap-sign-tool verify-app` 验签。
+- 产物 `NowenNote-v1.6.3.app`，13 MB，SHA-256 `53f115d02e60b7205d714d09e405308ac02473e330606f1a18811efefeecd291`。
+- 新增首启隐私政策弹窗：`utils/PrivacyPolicy.ets` 提供条款文本与版本号（`2026-11-30`），`WebViewPage` 在用户同意前不创建 WebView，不同意调用 `terminateSelf()`。此前前端与鸿蒙原生代码均无隐私弹窗，属 2026-11-18 驳回后补的合规缺口。
+- `npm run test:harmony`：7 项通过。
+- 本轮未上传、未送审；上传需要华为服务账号 JSON（`HARMONY_SERVICE_ACCOUNT_JSON`）与应用 ID。
+
 ## 2026-11-18 审核驳回结果
 
 版本 1.0.0（1000000），审核环境 HarmonyOS 7.0.0（HUAWEI Mate 70）/ API 26，中文。结论：**审核未通过，4 个错误**（应用信息 1 + 应用功能 3）。AI 内容标识、APP 备案号本轮均未被挑出。

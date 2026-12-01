@@ -5,6 +5,7 @@
 /** Preferences 存储 key */
 export const PREF_KEY_SERVER_URL = 'nowen_server_url';
 export const PREF_KEY_LAST_SERVER_URL = 'nowen_last_server_url';
+export const PREF_KEY_PRIVACY_CONSENT = 'nowen_privacy_consent';
 
 /** 健康检查超时（ms） */
 export const HEALTH_CHECK_TIMEOUT_MS = 8000;
