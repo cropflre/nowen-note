@@ -70,16 +70,13 @@ test('先验包，再上传和分享，公开清单完整才回写 GitHub，重�
       writeFileSync(file_path, sharedFiles.map(file => JSON.stringify(file)).join('\n'));
       return { hasMore: false, file_path };
     }
-    if (action === 'download') {
-      assert.deepEqual(args.slice(1, 4), ['--fid', 'apk', '--output-dir']);
-      writeFileSync(join(args[4], name), bytes);
-      return {};
-    }
     if (action === 'upload') {
       if (partialUpload) {
         assert.ok(arg.endsWith(name));
         sharedFiles.push({ fid: 'apk', filename: name, file_type: '1', size: asset.size });
-        return { successCount: 1, fids: ['apk'] };
+        const error = Error('夸克 upload 失败（-204）');
+        error.uploaded = [{ fileName: name, fileSize: asset.size, fileId: 'apk' }];
+        throw error;
       }
       assert.equal(args.length, 4);
       assert.ok(arg.endsWith('SHA256SUMS'));
@@ -95,12 +92,12 @@ test('先验包，再上传和分享，公开清单完整才回写 GitHub，重�
   assert.deepEqual(events.splice(0), ['download']);
 
   invalidDownload = false;
-  await assert.rejects(syncRelease(release, options), /上传回执不完整/);
+  await assert.rejects(syncRelease(release, options), /夸克 upload 失败/);
   assert.deepEqual(events.splice(0), ['download', 'create-folder', 'create-folder', 'browse', 'upload']);
 
   partialUpload = false;
   await assert.rejects(syncRelease(release, options), /分享页文件/);
-  assert.deepEqual(events.splice(0), ['create-folder', 'create-folder', 'browse', 'download', 'upload', 'share', 'share-detail']);
+  assert.deepEqual(events.splice(0), ['create-folder', 'create-folder', 'browse', 'upload', 'share', 'share-detail']);
 
   partialShare = false;
   await syncRelease(release, options);

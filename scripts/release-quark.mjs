@@ -52,8 +52,11 @@ function jsonLines(output) {
 }
 
 function quark(cli, args, cwd, timeout) {
-  const result = jsonLines(command(process.execPath, [cli, ...args], { cwd, timeout: timeout ?? 120_000 }))
-    .findLast(row => row.type === 'result');
+  const rows = jsonLines(command(process.execPath, [cli, ...args], { cwd, timeout: timeout ?? 120_000 }));
+  const result = rows.findLast(row => row.type === 'result');
+  const uploaded = args[0] === 'upload'
+    ? rows.filter(row => row.type === 'list' && row.action === 'upload' && row.code === 0).map(row => row.data)
+    : [];
   if (result?.code !== 0 || !result.data) {
     if (result?.action === 'not_authenticated' || result?.code === -1408) {
       throw Error('夸克授权不可用，请在运行机器上重新执行官方 CLI 的 login');
@@ -61,9 +64,11 @@ function quark(cli, args, cwd, timeout) {
     if (result?.action === 'runtime' && result?.code === -104) {
       throw Error('夸克 CLI 需要在受支持的 Agent 环境中运行');
     }
-    throw Error(`夸克 ${args[0]} 失败（${Number.isInteger(result?.code) ? result.code : '无有效回执'}）`);
+    const error = Error(`夸克 ${args[0]} 失败（${Number.isInteger(result?.code) ? result.code : '无有效回执'}）`);
+    error.uploaded = uploaded;
+    throw error;
   }
-  return result.data;
+  return args[0] === 'upload' ? { ...result.data, uploaded } : result.data;
 }
 
 async function hashFile(path) {
@@ -103,12 +108,18 @@ async function cachedPackages(tag, assets, cache, run) {
 }
 
 async function uploadPackages({ files, existing, folder, cli, temp, cache, drive }) {
+  const checkpoint = join(cache, 'upload-receipts.json');
+  const receipts = await readFile(checkpoint, 'utf8').then(JSON.parse).catch(error => {
+    if (error.code === 'ENOENT' || error instanceof SyntaxError) return [];
+    throw error;
+  });
+  const completed = new Map(Array.isArray(receipts) ? receipts.filter(Boolean).map(entry => [entry.name, entry]) : []);
   const fids = [];
   const pending = [];
   for (const file of files) {
     const matches = existing.filter(item => item.filename === file.name);
     if (!matches.length) {
-      pending.push(join(cache, file.name));
+      pending.push(file);
       continue;
     }
     const [item] = matches;
@@ -116,6 +127,11 @@ async function uploadPackages({ files, existing, folder, cli, temp, cache, drive
       throw Error(`夸克同名文件与清单不符：${file.name}`);
     }
     const fid = assertFid(item.fid);
+    const receipt = completed.get(file.name);
+    if (receipt?.fid === fid && receipt.size === file.size && receipt.digest === file.digest) {
+      fids.push(fid);
+      continue;
+    }
     const recovery = await mkdtemp(join(temp, 'verify-'));
     try {
       drive(cli, ['download', '--fid', fid, '--output-dir', recovery], temp, 30 * 60_000);
@@ -126,7 +142,24 @@ async function uploadPackages({ files, existing, folder, cli, temp, cache, drive
     fids.push(fid);
   }
   if (pending.length) {
-    const data = drive(cli, ['upload', ...pending, '--parent-fid', folder], temp, 60 * 60_000);
+    let data;
+    let failure;
+    try {
+      data = drive(cli, ['upload', ...pending.map(file => join(cache, file.name)), '--parent-fid', folder], temp, 60 * 60_000);
+    } catch (error) {
+      failure = error;
+    }
+    const results = data?.uploaded ?? failure?.uploaded ?? [];
+    for (const file of pending) {
+      const matches = results.filter(row => row?.fileName === file.name && row.fileSize === file.size);
+      if (matches.length === 1) completed.set(file.name, { ...file, fid: assertFid(matches[0].fileId) });
+    }
+    if (results.length) {
+      const next = join(temp, 'upload-receipts.json');
+      await writeFile(next, JSON.stringify([...completed.values()]), { encoding: 'utf8', mode: 0o600 });
+      await rename(next, checkpoint);
+    }
+    if (failure) throw failure;
     if (data.successCount !== pending.length || data.fids?.length !== pending.length) throw Error('夸克上传回执不完整');
     fids.push(...data.fids.map(assertFid));
   }
