@@ -1,3 +1,4 @@
+import { CLOUDFLARE_ATTACHMENT_MAX_BYTES } from "../services/attachment-runtime-storage";
 import "../runtime/block-patch";
 import "../runtime/note-appearance";
 import { createHash } from "node:crypto";
@@ -60,25 +61,24 @@ function lookupUser(userId: string) {
 }
 
 // 附件路由解析 multipart 时会缓冲字节，先限制请求体以适配 Workers 内存预算。
-const MAX_ATTACHMENT_REQUEST_BYTES = 8 * 1024 * 1024;
 const limitAttachmentRequest: MiddlewareHandler = async (c, next) => {
   const request = c.req.raw;
   if (!request.body) return next();
   const tooLarge = () => c.json({ error: "Cloudflare 附件上传请求最大为 8 MiB" }, 413);
-  if (Number(request.headers.get("content-length")) > MAX_ATTACHMENT_REQUEST_BYTES) return tooLarge();
+  if (Number(request.headers.get("content-length")) > CLOUDFLARE_ATTACHMENT_MAX_BYTES) return tooLarge();
 
   let size = 0;
   const body = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       size += chunk.byteLength;
-      if (size > MAX_ATTACHMENT_REQUEST_BYTES) controller.error(new Error("Attachment request too large"));
+      if (size > CLOUDFLARE_ATTACHMENT_MAX_BYTES) controller.error(new Error("Attachment request too large"));
       else controller.enqueue(chunk);
     },
   }));
   const init = { body, duplex: "half" as const };
   c.req.raw = new Request(request, init);
   await next();
-  if (size > MAX_ATTACHMENT_REQUEST_BYTES) c.res = tooLarge();
+  if (size > CLOUDFLARE_ATTACHMENT_MAX_BYTES) c.res = tooLarge();
 };
 
 export function createWorkerApp(): Hono {
@@ -120,6 +120,21 @@ export function createWorkerApp(): Hono {
     c.req.raw.headers.set("X-User-Id", payload.userId);
     await next();
   });
+
+  app.on("POST", [
+    "/api/tasks/:id/ai-breakdown",
+    "/api/files/ai/preview",
+    "/api/files/ai/search",
+    "/api/user-preferences/ai-reliable/ask",
+    "/api/user-preferences/ai-reliable/collaboration/compose",
+    "/api/user-preferences/ai-profiles/discover-models",
+    "/api/user-preferences/ai-profiles/test-draft",
+    "/api/user-preferences/ai-profiles/:profileId/test",
+  ], c => c.json({ code: "AI_DISABLED", error: "Cloudflare 免费部署已停用外部 AI 请求" }, 503));
+  app.on("POST", [
+    "/api/task-calendar/export-targets/:id/test",
+    "/api/task-calendar/export-targets/:id/export-now",
+  ], c => c.json({ code: "STORAGE_EXTERNAL_EXPORT_DISABLED", error: "Cloudflare 免费部署已停用外部对象存储导出" }, 503));
 
   app.route("/api/notebooks", notebooksRouter);
   app.route("/api/notes", notesRouter);

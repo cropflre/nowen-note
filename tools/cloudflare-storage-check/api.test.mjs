@@ -65,6 +65,20 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     }
     const me = await call(s, "/api/me", { headers: { ...auth, "X-User-Id": "other-user" } });
     assert.equal(me.body.id, login.body.user.id);
+    const profiles = await call(s, "/api/ai/profiles/available", { headers: auth });
+    assert.equal(profiles.body.aiEnabled, false);
+    for (const [path, code] of [
+      ["/api/user-preferences/ai-reliable/ask", "AI_DISABLED"],
+      ["/api/user-preferences/ai-profiles/synthetic/test", "AI_DISABLED"],
+      ["/api/files/ai/search", "AI_DISABLED"],
+      ["/api/tasks/synthetic/ai-breakdown", "AI_DISABLED"],
+      ["/api/task-calendar/export-targets/synthetic/export-now", "STORAGE_EXTERNAL_EXPORT_DISABLED"],
+    ]) {
+      assert.equal((await call(s, path, json({}, {}))).status, 401);
+      const disabled = await call(s, path, json(auth, {}));
+      assert.equal(disabled.status, 503, path);
+      assert.equal(disabled.body.code, code);
+    }
     assert.equal((await call(s, "/api/tags?workspaceId=other-workspace", { headers: auth })).status, 403);
     for (const path of ["/api/mindmaps", "/api/tasks", "/api/habits", "/api/diary/timeline"]) {
       assert.equal((await call(s, path + "?workspaceId=other-workspace", { headers: auth })).status, 403, path);

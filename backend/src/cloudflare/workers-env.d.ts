@@ -9,7 +9,10 @@ declare module "cloudflare:workers" {
 interface DurableObjectState {
   storage: {
     kv: { get<T>(key: string): T | undefined; put(key: string, value: unknown): void };
-    sql: { exec(query: string, ...bindings: unknown[]): { toArray(): Array<Record<string, unknown>> } };
+    sql: {
+      readonly databaseSize: number;
+      exec(query: string, ...bindings: unknown[]): { toArray(): Array<Record<string, unknown>> };
+    };
     transactionSync<T>(fn: () => T): T;
   };
   blockConcurrencyWhile<T>(fn: () => Promise<T>): Promise<T>;

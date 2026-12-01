@@ -36,10 +36,11 @@ app.onError((error, c) => {
 export async function handleAvailableAIProfiles(c: Context) {
   const userId = c.req.header("X-User-Id")!;
   const activeOnly = c.req.query("activeOnly") === "1";
+  const isFreeCloudflare = process.env.NOWEN_CLOUDFLARE_FREE === "1";
   const personal = ensureAIProfiles(userId, !activeOnly);
   const sharedProfiles = listSharedAIProfiles(userId);
   const activeSharedId = () => userAISettingsRepository.get(userId, ACTIVE_SHARED_AI_KEY)?.value || "";
-  const localOnly = c.req.header("X-Nowen-Shared-Directory") === "local"
+  const localOnly = isFreeCloudflare || c.req.header("X-Nowen-Shared-Directory") === "local"
     || (activeOnly && !getRemoteSharedSelectionId(activeSharedId()));
   const remote = localOnly
     ? { profiles: [] }
@@ -52,7 +53,7 @@ export async function handleAvailableAIProfiles(c: Context) {
     active: sharedId ? { scope: "shared", id: sharedId } : { scope: "personal", id: personal.activeProfileId },
     unavailable: !!sharedId && !shared.some((profile) => profile.id === sharedId),
     sharedSupported: true, capabilities: { sharedProfiles: 1 }, isAdmin: isSystemAdmin(userId),
-    aiEnabled: userAISettingsRepository.get(userId, "ai_manual_enabled")?.value !== "false",
+    aiEnabled: !isFreeCloudflare && userAISettingsRepository.get(userId, "ai_manual_enabled")?.value !== "false",
     ...(remote.error ? { remoteError: remote.error } : {}),
   });
 }

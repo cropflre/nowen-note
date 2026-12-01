@@ -73,6 +73,7 @@ const LONG_REQUEST_TIMEOUT_MS = 600_000;
 
 /** Mirrors fetch/Response semantics, including SSE streaming and AbortSignal. */
 export async function aiOutboundFetch(input: string | URL, init?: RequestInit, timeoutMs?: number): Promise<Response> {
+  if (process.env.NOWEN_CLOUDFLARE_FREE === "1") throw new Error("Cloudflare 免费部署已停用外部 AI 请求");
   const target = new URL(String(input));
   const proxy = parseProxyURL(process.env);
   // Undici's default header/body deadlines are 300s. Longer indexing requests

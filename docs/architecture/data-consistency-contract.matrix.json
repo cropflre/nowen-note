@@ -126,7 +126,7 @@
         { "file": "backend/tests/application-v3-dashboard-data.test.ts", "case": "V3 collections isolate scopes, reject stale writes and restore migrations and retained uninstall data" },
         { "file": "frontend/src/lib/__tests__/mobileNativeTreeRepair.test.ts", "case": "repairs directory positions while retaining a failed cloud attachment download" },
         { "file": "backend/tests/attachment-upload-recovery.test.ts", "case": "DCC-003: lost upload responses recover the exact persisted PDF identity, including deduplicated uploads" },
-        { "file": "backend/tests/attachment-r2.test.ts", "case": "DCC-003: an R2 write must complete before the attachment can be acknowledged" },
+        { "file": "backend/tests/attachment-runtime-storage.test.ts", "case": "DCC-003: a runtime storage write must complete before the attachment can be acknowledged" },
         { "file": "backend/tests/block-patch-route.test.ts", "case": "rolls back every operation and version snapshot when a later block is missing" },
         { "file": "frontend/src/lib/__tests__/rtfImageUploader.test.ts", "case": "keeps a failed image available while uploading the remaining photos (DCC-003)" },
         { "file": "frontend/src/lib/__tests__/desktopAutomaticDownloadGate.test.tsx", "case": "DCC-003: blocked legacy edits remain exportable and retry preserves unresolved conflicts" },

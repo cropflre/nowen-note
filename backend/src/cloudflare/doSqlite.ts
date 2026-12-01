@@ -197,7 +197,7 @@ export class DoDatabase {
   }
 
   backup(): never {
-    throw new Error("DoDatabase 不支持 backup()，请使用 DO 的 PITR 或导出到 R2");
+    throw new Error("DoDatabase 不支持 backup()，请使用 DO 的 PITR 或导出到本地");
   }
 
   close(): void {}

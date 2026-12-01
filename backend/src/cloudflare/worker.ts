@@ -1,4 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
+import { createDurableAttachmentStorage } from "./attachment-do";
+import { setRuntimeAttachmentStorage } from "../services/attachment-runtime-storage";
+export { AttachmentDO } from "./attachment-do";
 
 /**
  * 生产入口：Worker 只负责路由，整个后端运行在唯一的 Durable Object「main」中。
@@ -10,7 +13,7 @@ declare const __NOWEN_WORKER_VERSION__: string;
 interface Env {
   NOWEN: DurableObjectNamespace;
   ASSETS: Fetcher;
-  ATTACHMENTS: import("../services/attachment-r2").R2BucketLike;
+  ATTACHMENTS: DurableObjectNamespace;
   ADMIN_PASSWORD?: string;
 }
 
@@ -27,7 +30,7 @@ export class NowenDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      if (!env.ATTACHMENTS) throw new Error("Missing ATTACHMENTS R2 binding");
+      if (!env.ATTACHMENTS) throw new Error("Missing ATTACHMENTS SQLite Durable Object binding");
       if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 8) {
         throw new Error("ADMIN_PASSWORD secret must contain at least 8 characters");
       }
@@ -42,8 +45,7 @@ export class NowenDO extends DurableObject<Env> {
       processEnv.NOWEN_APP_VERSION = __NOWEN_WORKER_VERSION__;
       processEnv.ADMIN_PASSWORD = env.ADMIN_PASSWORD;
       await import("./preload");
-      const { setAttachmentR2Bucket } = await import("../services/attachment-r2");
-      setAttachmentR2Bucket(env.ATTACHMENTS);
+      setRuntimeAttachmentStorage(createDurableAttachmentStorage(env.ATTACHMENTS));
       const { bootWorkerRuntime, fetchApp } = await import("./app");
       const app = bootWorkerRuntime(ctx.storage);
       this.app = { fetch: request => fetchApp(app, request) };

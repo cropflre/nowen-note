@@ -1708,8 +1708,8 @@ app.get("/_storage/config", (c) => {
 app.put("/_storage/config", async (c) => {
   const denied = requireAdminSudoOrDeny(c);
   if (denied) return denied;
-  if (getAttachmentStorageInfo().driver === "r2") {
-    return c.json({ error: "R2 存储由 Cloudflare 绑定管理", code: "STORAGE_MANAGED_BY_PLATFORM" }, 409);
+  if (getAttachmentStorageInfo().driver === "do-sqlite") {
+    return c.json({ error: "SQLite 附件存储由 Cloudflare 绑定管理", code: "STORAGE_MANAGED_BY_PLATFORM" }, 409);
   }
 
   const body = (await c.req.json().catch(() => ({}))) as {
@@ -1744,8 +1744,8 @@ app.put("/_storage/config", async (c) => {
 app.delete("/_storage/config", async (c) => {
   const denied = requireAdminSudoOrDeny(c);
   if (denied) return denied;
-  if (getAttachmentStorageInfo().driver === "r2") {
-    return c.json({ error: "R2 存储由 Cloudflare 绑定管理", code: "STORAGE_MANAGED_BY_PLATFORM" }, 409);
+  if (getAttachmentStorageInfo().driver === "do-sqlite") {
+    return c.json({ error: "SQLite 附件存储由 Cloudflare 绑定管理", code: "STORAGE_MANAGED_BY_PLATFORM" }, 409);
   }
   return c.json(deleteObjectStorageConfig());
 });

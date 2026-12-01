@@ -1,6 +1,6 @@
 import { getEffectiveTimeZone, getEffectiveTzOffsetForApi } from "./dateTime";
 import { readAiProvenance } from "./aiContentProvenance";
-import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, SimilarImageResult, FileRenameItem } from "@/types";
+import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, AttachmentStorageDriver, SimilarImageResult, FileRenameItem } from "@/types";
 import { getOfflineQueueStorageKey } from "./offlineScope";
 import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
@@ -5313,7 +5313,7 @@ export const api = {
     getStorageStatus: () =>
       request<{
         storage: {
-          driver: "local" | "s3" | "r2";
+          driver: AttachmentStorageDriver;
           localDir: string;
           bucket?: string;
           endpoint?: string;
@@ -5391,7 +5391,7 @@ export const api = {
         skipped: boolean;
         reason?: string;
         storage: {
-          driver: "local" | "s3" | "r2";
+          driver: AttachmentStorageDriver;
           localDir: string;
           bucket?: string;
           endpoint?: string;
