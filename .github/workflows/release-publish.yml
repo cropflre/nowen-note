@@ -89,6 +89,13 @@ jobs:
     uses: ./.github/workflows/harmony-store-publish.yml
     with:
       published_tag: v${{ inputs.version }}
+  microsoft-store:
+    needs: [verify, github]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && contains(fromJSON(needs.verify.outputs.channels), 'github') && needs.github.result == 'success' }}
+    uses: ./.github/workflows/microsoft-store-publish.yml
+    with:
+      published_tag: v${{ inputs.version }}
+    secrets: inherit
 
   github:
     needs: [verify, docker]

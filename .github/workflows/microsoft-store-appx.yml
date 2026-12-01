@@ -53,8 +53,8 @@ jobs:
         run: npx tsc -b --pretty false
 
   store-package:
-    # Partner Center identity is verified and public: build on PR, manual dispatch, or Release publish.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'release'
+    # Partner Center identity is verified and public: build on PR, manual dispatch, Release publish, or workflow_call.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'release' || inputs.commit_sha != ''
     needs: contracts
     runs-on: windows-latest
     timeout-minutes: 120

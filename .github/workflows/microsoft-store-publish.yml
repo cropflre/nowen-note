@@ -3,6 +3,12 @@ name: Microsoft Store Auto Publish
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      published_tag:
+        description: '由仓库发布工作流刚刚发布的正式 Git tag'
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       ref:
@@ -20,10 +26,13 @@ concurrency:
 
 jobs:
   build-appx:
-    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    if: >
+      inputs.published_tag != '' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease)
     uses: ./.github/workflows/microsoft-store-appx.yml
     with:
-      commit_sha: ${{ github.event_name == 'workflow_dispatch' && (inputs.ref || github.sha) || github.event.release.tag_name }}
+      commit_sha: ${{ inputs.published_tag || (github.event_name == 'workflow_dispatch' && (inputs.ref || github.sha) || github.event.release.tag_name) }}
       artifact_name: release-store-publish-appx
     secrets: inherit
 

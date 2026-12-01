@@ -458,6 +458,10 @@ npm run build:all
 - [GitHub Issues](https://github.com/cropflre/nowen-note/issues)
 - QQ 群：`1093473044`
 
+## 友情链接
+
+- [LINUX DO](https://linux.do/) — 新的理想型社区，真诚、友善、团结、专业
+
 ## 支持作者
 
 如果 Nowen Note 对你有帮助，欢迎扫码请作者喝杯咖啡。感谢每一份支持，它会帮助项目持续维护和迭代。

@@ -456,6 +456,10 @@ Feedback channels:
 - [GitHub Issues](https://github.com/cropflre/nowen-note/issues)
 - QQ group: `1093473044`
 
+## Friends & Community
+
+- [LINUX DO](https://linux.do/) — Sincere, friendly, united, and professional tech community
+
 ## Support the project
 
 If Nowen Note helps you, sponsorship supports continued maintenance and development.
