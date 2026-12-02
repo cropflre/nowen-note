@@ -271,7 +271,10 @@
         { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-004: another device's edit replaces the open desktop Markdown room so typing continues without conflicts" },
         { "file": "frontend/src/lib/__tests__/editorSyncGuards.test.ts", "case": "DCC-004: adopts a desktop push-confirmation version rebase only for the exact pre-rebase version" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-004: relation conflicts left by an earlier first sync with oversized ids are cleared once the links are on the NAS" },
-        { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-004: 首次同步失败后重试，同一实体的上传冲突只记一次" }
+        { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-004: 首次同步失败后重试，同一实体的上传冲突只记一次" },
+        { "file": "backend/tests/sync-v2-conflict-dedupe.test.ts", "case": "DCC-004: 本机修改卡在待上传队列时，云端反复改同一目录，冲突台账只保留一条并显示最新云端内容" },
+        { "file": "backend/tests/sync-v2-conflict-dedupe.test.ts", "case": "DCC-004: recordConflict 对同一实体复用待处理记录，只替换带来内容的一侧；已解决后再冲突另起一条" },
+        { "file": "backend/tests/sync-v2-conflict-dedupe.test.ts", "case": "DCC-004: v155 迁移把同一实体堆积的待处理冲突合并成一条，不同内容的旧记录留在已解决历史" }
       ]
     },
     {
