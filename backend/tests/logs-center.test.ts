@@ -1,0 +1,229 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Hono } from "hono";
+import { getDb } from "../src/db/schema";
+import { redactLogDetails, redactLogText } from "../src/lib/log-redaction";
+import { initAuditTables, logAudit } from "../src/services/audit";
+import {
+  _resetErrorLogsTableCacheForTests,
+  initErrorLogTables,
+  recordErrorLog,
+} from "../src/services/error-logs";
+import logsRouter from "../src/routes/logs";
+import auditRouter from "../src/routes/audit";
+import { handleUnhandledRequestError, requestErrorTracing } from "../src/middleware/request-error";
+import { requestLogMiddleware } from "../src/middleware/request-logging";
+import { AppError } from "../src/lib/app-error";
+
+function seedUsers() {
+  const db = getDb();
+  initAuditTables();
+  initErrorLogTables();
+
+  db.prepare(`
+    INSERT OR REPLACE INTO users (id, username, passwordHash, role, isDisabled, tokenVersion, createdAt, updatedAt)
+    VALUES (?, ?, ?, ?, 0, 0, datetime('now'), datetime('now'))
+  `).run("admin-1", "admin_tester", "hash", "admin");
+
+  db.prepare(`
+    INSERT OR REPLACE INTO users (id, username, passwordHash, role, isDisabled, tokenVersion, createdAt, updatedAt)
+    VALUES (?, ?, ?, ?, 0, 0, datetime('now'), datetime('now'))
+  `).run("user-a", "alice_tester", "hash", "user");
+
+  db.prepare(`
+    INSERT OR REPLACE INTO users (id, username, passwordHash, role, isDisabled, tokenVersion, createdAt, updatedAt)
+    VALUES (?, ?, ?, ?, 0, 0, datetime('now'), datetime('now'))
+  `).run("user-b", "bob_tester", "hash", "user");
+}
+
+function createTestApp() {
+  const app = new Hono();
+  app.onError(handleUnhandledRequestError);
+  app.use("*", requestErrorTracing);
+  app.use("*", requestLogMiddleware);
+  app.route("/api/logs", logsRouter);
+  app.route("/api/audit", auditRouter);
+  app.get("/api/test/bad", (c) => c.json({ error: "参数无效 token=secret_xyz", code: "BAD_INPUT" }, 400));
+  app.get("/api/test/crash", () => {
+    throw new Error("DB error password=super_secret_123 /Users/alice/private.db");
+  });
+  app.get("/api/test/known", () => {
+    throw new AppError("STORAGE_FULL", "磁盘空间不足", { status: 507 });
+  });
+  return app;
+}
+
+test("log redaction strips tokens, passwords, signed URLs, and protected content", () => {
+  const raw =
+    "Bearer eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiIxMjMifQ.signature123456 nkn_abcdef1234567890 password=mySecret! https://example.com/a?sig=topsecret&x=1 /Users/alice/docs/note.md";
+  const cleaned = redactLogText(raw);
+  assert.doesNotMatch(cleaned, /eyJhbGci|signature123456|abcdef1234567890|mySecret|topsecret|\/Users\/alice/);
+  assert.match(cleaned, /\[REDACTED\]|\[REDACTED_JWT\]/);
+
+  const details = redactLogDetails({
+    noteId: "n1",
+    content: "这是不能写入日志的私人笔记正文",
+    markdown: "# Secret Body",
+    encryptedPayload: "ciphertext-abc",
+    currentPassword: "old-password",
+    nested: { apiKey: "sk-123456789", safeFlag: true },
+  });
+  assert.doesNotMatch(details, /私人笔记正文|Secret Body|ciphertext-abc|old-password|sk-123456789/);
+  assert.match(details, /"noteId":"n1"/);
+  assert.match(details, /"safeFlag":true/);
+});
+
+test("logs API enforces strict permission isolation and rejection cases", async () => {
+  _resetErrorLogsTableCacheForTests();
+  seedUsers();
+  const db = getDb();
+  db.prepare("DELETE FROM error_logs").run();
+  db.prepare("DELETE FROM audit_logs").run();
+
+  logAudit("user-a", "auth", "login_success", { method: "password", password: "leaked" });
+  logAudit("user-b", "note", "create", { noteId: "b-note", content: "bob secret body" });
+  recordErrorLog({ userId: "user-a", level: "error", source: "http", route: "/api/notes", httpStatus: 500, message: "Alice failure" });
+  recordErrorLog({ userId: "user-b", level: "error", source: "http", route: "/api/notes", httpStatus: 500, message: "Bob failure" });
+  recordErrorLog({ userId: "", level: "warn", source: "server_console", module: "sync", message: "[sync] background retry" });
+
+  const app = createTestApp();
+
+  // Regular user A sees only own operation logs, with redacted details
+  const userAOpsRes = await app.request("/api/logs/operations", { headers: { "X-User-Id": "user-a" } });
+  assert.equal(userAOpsRes.status, 200);
+  const userAOps = await userAOpsRes.json() as { logs: Array<{ userId: string; details: string }>; total: number; canViewAll: boolean };
+  assert.equal(userAOps.total, 1);
+  assert.equal(userAOps.canViewAll, false);
+  assert.equal(userAOps.logs[0].userId, "user-a");
+  assert.doesNotMatch(userAOps.logs[0].details, /leaked/);
+
+  // Regular user A sees only own error logs (no user-b, no server_console)
+  const userAErrRes = await app.request("/api/logs/errors", { headers: { "X-User-Id": "user-a" } });
+  assert.equal(userAErrRes.status, 200);
+  const userAErr = await userAErrRes.json() as { logs: Array<{ userId: string; message: string; source: string }>; total: number };
+  assert.equal(userAErr.total, 1);
+  assert.equal(userAErr.logs[0].message, "Alice failure");
+  assert.ok(userAErr.logs.every((row) => row.userId === "user-a" && row.source !== "server_console"));
+
+  // Admin can view all errors and system-only errors (including server_console)
+  const adminAllErrRes = await app.request("/api/logs/errors?scope=all", { headers: { "X-User-Id": "admin-1" } });
+  assert.equal(adminAllErrRes.status, 200);
+  const adminAllErr = await adminAllErrRes.json() as { total: number; canViewAll: boolean };
+  assert.equal(adminAllErr.canViewAll, true);
+  assert.equal(adminAllErr.total, 3);
+
+  const adminSysErrRes = await app.request("/api/logs/errors?scope=system", { headers: { "X-User-Id": "admin-1" } });
+  assert.equal(adminSysErrRes.status, 200);
+  const adminSysErr = await adminSysErrRes.json() as { logs: Array<{ source: string }>; total: number };
+  assert.equal(adminSysErr.total, 1);
+  assert.equal(adminSysErr.logs[0].source, "server_console");
+
+  // Unauthenticated requests -> 401
+  assert.equal((await app.request("/api/logs/errors")).status, 401);
+  assert.equal((await app.request("/api/logs/operations")).status, 401);
+
+  // Regular user A rejected on elevated operation/error/stats/export/cleanup requests
+  assert.equal((await app.request("/api/logs/operations?scope=all", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal((await app.request("/api/logs/operations?userId=user-b", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal((await app.request("/api/logs/errors?scope=all", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal((await app.request("/api/logs/errors?scope=system", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal((await app.request("/api/logs/errors?source=server_console", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal((await app.request("/api/logs/stats?scope=all", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal((await app.request("/api/logs/export?scope=all", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal(
+    (await app.request("/api/logs/cleanup", {
+      method: "POST",
+      headers: { "X-User-Id": "user-a", "Content-Type": "application/json" },
+      body: JSON.stringify({ target: "all", retentionDays: 0 }),
+    })).status,
+    403,
+  );
+
+  // Legacy /api/audit routes also enforce permission isolation
+  assert.equal((await app.request("/api/audit?userId=user-b", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal((await app.request("/api/audit/stats?scope=all", { headers: { "X-User-Id": "user-a" } })).status, 403);
+  assert.equal(
+    (await app.request("/api/audit/cleanup", {
+      method: "POST",
+      headers: { "X-User-Id": "user-a", "Content-Type": "application/json" },
+      body: JSON.stringify({ retentionDays: 0 }),
+    })).status,
+    403,
+  );
+
+  // Admin can clean up all error logs and the cleanup itself is audited
+  const cleanupRes = await app.request("/api/logs/cleanup", {
+    method: "POST",
+    headers: { "X-User-Id": "admin-1", "Content-Type": "application/json" },
+    body: JSON.stringify({ target: "errors", retentionDays: 0 }),
+  });
+  assert.equal(cleanupRes.status, 200);
+  const cleanupBody = await cleanupRes.json() as { deletedErrors: number };
+  assert.ok(cleanupBody.deletedErrors >= 3);
+
+  // Cleanup action itself is recorded in audit_logs
+  const adminOpsRes = await app.request("/api/logs/operations?scope=all&search=logs_cleanup", {
+    headers: { "X-User-Id": "admin-1" },
+  });
+  assert.equal(adminOpsRes.status, 200);
+  const adminOps = await adminOpsRes.json() as { total: number };
+  assert.equal(adminOps.total, 1);
+});
+
+test("HTTP errors, unhandled exceptions, and client error reports are persisted once with redaction", async () => {
+  _resetErrorLogsTableCacheForTests();
+  seedUsers();
+  const db = getDb();
+  db.prepare("DELETE FROM error_logs").run();
+
+  const app = createTestApp();
+
+  const badRes = await app.request("/api/test/bad", {
+    headers: { "X-User-Id": "user-a", "X-Request-Id": "req_bad_12345678" },
+  });
+  assert.equal(badRes.status, 400);
+
+  const crashRes = await app.request("/api/test/crash", {
+    headers: { "X-User-Id": "user-a", "X-Request-Id": "req_crash_123456" },
+  });
+  assert.equal(crashRes.status, 500);
+
+  const knownRes = await app.request("/api/test/known", {
+    headers: { "X-User-Id": "user-a", "X-Request-Id": "req_known_123456" },
+  });
+  assert.equal(knownRes.status, 507);
+
+  const reportRes = await app.request("/api/logs/client-error", {
+    method: "POST",
+    headers: { "X-User-Id": "user-a", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      level: "error",
+      module: "editor",
+      message: "TypeError: Cannot read token=secret_client_tok",
+      details: { apiKey: "sk-secret", view: "editor" },
+    }),
+  });
+  assert.equal(reportRes.status, 201);
+
+  const listRes = await app.request("/api/logs/errors", { headers: { "X-User-Id": "user-a" } });
+  assert.equal(listRes.status, 200);
+  const body = await listRes.json() as {
+    total: number;
+    logs: Array<{ requestId: string; httpStatus: number; message: string; details: string; source: string }>;
+  };
+  assert.equal(body.total, 4);
+
+  const byReq = new Map(body.logs.map((row) => [row.requestId, row]));
+  assert.equal(byReq.get("req_bad_12345678")?.httpStatus, 400);
+  assert.doesNotMatch(byReq.get("req_bad_12345678")?.message || "", /secret_xyz/);
+
+  assert.equal(byReq.get("req_crash_123456")?.httpStatus, 500);
+  assert.doesNotMatch(byReq.get("req_crash_123456")?.message || "", /super_secret_123|\/Users\/alice/);
+
+  assert.equal(byReq.get("req_known_123456")?.httpStatus, 507);
+
+  const clientEntry = body.logs.find((row) => row.source === "client");
+  assert.ok(clientEntry);
+  assert.doesNotMatch(clientEntry.message, /secret_client_tok/);
+  assert.doesNotMatch(clientEntry.details, /sk-secret/);
+});

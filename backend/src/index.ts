@@ -76,6 +76,7 @@ import automationWebhookRouter from "./automation/webhookTrigger";
 import webhooksRouter from "./routes/webhooks";
 import taskDigestRouter, { dispatchScheduledTaskDigests } from "./routes/task-digest";
 import auditRouter from "./routes/audit";
+import logsRouter from "./routes/logs";
 import backupsRouter, { handleFullBackupJobDownload } from "./routes/backups";
 import emailRouter from "./routes/email";
 import { sharesRouter, sharedRouter } from "./routes/shares";
@@ -109,6 +110,7 @@ import { reconcileSyncEngine, stopSyncEngine } from "./sync/runtime";
 import { getYjsStats } from "./services/yjs";
 import { initWebhookTables } from "./services/webhook";
 import { initAuditTables } from "./services/audit";
+import { initErrorLogTables, installServerConsoleLogCapture } from "./services/error-logs";
 import { publishMdns, stopMdns } from "./services/discovery";
 import { startEmbeddingWorker, stopEmbeddingWorker } from "./services/embedding-worker";
 import { initVecStore, reindexAllVectors, isVecAvailable } from "./services/vec-store";
@@ -231,6 +233,10 @@ try {
 // 在启动时强制建表即可消除这些噪音日志。CREATE TABLE IF NOT EXISTS 幂等，重复调用无害。
 try { initWebhookTables(); } catch (e) { console.warn("[init] initWebhookTables failed:", e); }
 try { initAuditTables(); } catch (e) { console.warn("[init] initAuditTables failed:", e); }
+try { initErrorLogTables(); } catch (e) { console.warn("[init] initErrorLogTables failed:", e); }
+if (process.env.NODE_ENV !== "test") {
+  installServerConsoleLogCapture();
+}
 try { initApiTokensTable(getDb()); } catch (e) { console.warn("[init] initApiTokensTable failed:", e); }
 
 // Same port, no child process or second externally exposed listener.
@@ -617,6 +623,7 @@ app.route("/api/automations", automationsRouter);
 app.route("/api/webhooks", webhooksRouter);
 app.route("/api/task-digest", taskDigestRouter);
 app.route("/api/audit", auditRouter);
+app.route("/api/logs", logsRouter);
 app.route("/api/backups", backupsRouter);
 app.route("/api/email", emailRouter);
 app.route("/api/shares", sharesRouter);

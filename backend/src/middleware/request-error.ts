@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Context, MiddlewareHandler } from "hono";
 import { safeErrorLog, toPublicApiError } from "../lib/app-error";
+import { safeRequestRoute } from "./request-logging";
+import { recordErrorLog } from "../services/error-logs";
+import { redactLogStack, redactLogText } from "../lib/log-redaction";
 
 declare module "hono" {
   interface ContextVariableMap {
@@ -33,6 +36,25 @@ export function handleUnhandledRequestError(error: Error, c: Context): Response 
   // This exception already has a structured error log; avoid logging it twice.
   c.set("requestExceptionLogged", true);
   console.error(safeErrorLog(error, requestId, status, payload.code));
+  const userId = c.req.header("X-User-Id") || "";
+  recordErrorLog({
+    userId,
+    level: status >= 500 ? "error" : "warn",
+    source: "http",
+    module: "http",
+    requestId,
+    method: c.req.method,
+    route: safeRequestRoute(c.req.routePath || c.req.path),
+    httpStatus: status,
+    errorCode: payload.code,
+    message: `${error.name || "Error"}: ${redactLogText(error.message || payload.error, 500)}`,
+    details: {
+      errorName: error.name || "Error",
+      publicError: payload.error,
+      retryable: payload.retryable,
+      ...(error.stack ? { stack: redactLogStack(error.stack) } : {}),
+    },
+  });
   return new Response(JSON.stringify(payload), {
     status,
     headers: {

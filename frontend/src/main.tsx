@@ -34,8 +34,10 @@ import "./loading-experience.css";
 import "./note-appearance.css";
 import { resolveCurrentAppPathname } from "./lib/appPathNavigation";
 import { observeBootSplashReadiness, reportBootStage, whenBootSplashDismissed } from "./lib/bootSplash";
+import { installGlobalClientErrorCapture, recordClientError } from "./lib/clientErrorLog";
 
 reportBootStage("runtime");
+installGlobalClientErrorCapture();
 
 // The image transform schema patch must run before either private or public note
 // surfaces evaluate their editor/import schemas, but it must not inflate the login entry.
@@ -81,6 +83,13 @@ class ApplicationBootErrorBoundary extends React.Component<
 
   componentDidCatch(error: unknown) {
     reportBootError("react-render", error, true);
+    recordClientError({
+      level: "error",
+      source: "react_boundary",
+      module: "app-root",
+      message: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      details: error instanceof Error && error.stack ? { stack: error.stack.split(/\r?\n/).slice(0, 8).join("\n") } : undefined,
+    });
   }
 
   render() {

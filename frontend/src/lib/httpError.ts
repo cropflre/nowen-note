@@ -1,3 +1,5 @@
+import { recordClientError } from "./clientErrorLog";
+
 /**
  * Backwards-compatible interpretation of error responses from the backend.
  * Never discard the server's stable code or cross-platform request ID.
@@ -31,6 +33,21 @@ export function createHttpRequestError(response: Response, payload: unknown, fal
   if (record?.manifest && typeof record.manifest === "object" && !Array.isArray(record.manifest)) {
     error.manifest = record.manifest as Record<string, unknown>;
   }
+  const route = response.url ? safeDiagnosticRequestTarget(response.url) : "";
+  recordClientError({
+    level: response.status >= 500 ? "error" : "warn",
+    source: "api_error",
+    module: "api",
+    message: error.message,
+    requestId: error.requestId,
+    httpStatus: response.status,
+    route,
+    errorCode: error.code,
+    details: {
+      retryable: error.retryable,
+      ...(record?.details && typeof record.details === "object" ? { details: record.details } : {}),
+    },
+  });
   return error;
 }
 

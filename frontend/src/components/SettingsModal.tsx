@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, Upload, Type, Check, ChevronDown, Globe, Bot, Users, Info, ExternalLink, Heart, Sparkles, RefreshCw, ZoomIn, Key, Keyboard, Building2, BookOpen, SlidersHorizontal, Download, FolderSync, Mail, Workflow, Blocks, Star, Share2, Copy, Server, WifiOff, Layers, Compass, ArrowUpRight, FileText, Rocket, Clock } from "lucide-react";
+import { Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, Upload, Type, Check, ChevronDown, Globe, Bot, Users, Info, ExternalLink, Heart, Sparkles, RefreshCw, ZoomIn, Key, Keyboard, Building2, BookOpen, SlidersHorizontal, Download, FolderSync, Mail, Workflow, Blocks, Star, Share2, Copy, Server, WifiOff, Layers, Compass, ArrowUpRight, FileText, Rocket, Clock, ScrollText } from "lucide-react";
 import PluginManagementPanel from "@/components/PluginManagementPanel";
 import { useTranslation } from "react-i18next";
 import { Browser } from "@capacitor/browser";
@@ -47,6 +47,8 @@ import { cn } from "@/lib/utils";
 import { detectShortcutSurface } from "@/lib/shortcutRegistry";
 import HotUpdateStatusCard from "./settings/HotUpdateStatusCard";
 import NowenEcosystemPanel from "./settings/NowenEcosystemPanel";
+import LogsSettingsPanel from "./settings/LogsSettingsPanel";
+import { recordClientError } from "@/lib/clientErrorLog";
 import {
   PlayfulSegmentedControl,
   SettingsBentoCard,
@@ -96,6 +98,16 @@ class PanelErrorBoundary extends React.Component<
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     // 故意保留 console.error：移动端连 USB 调试时，这是唯一能拿到原始 stack 的途径。
     console.error("[SettingsModal] panel render failed:", error, info.componentStack);
+    recordClientError({
+      level: "error",
+      source: "react_boundary",
+      module: "settings-modal",
+      message: `${error.name || "Error"}: ${error.message || "Settings panel render failed"}`,
+      details: {
+        stack: error.stack ? error.stack.split(/\r?\n/).slice(0, 8).join("\n") : undefined,
+        componentStack: info.componentStack ? info.componentStack.slice(0, 600) : undefined,
+      },
+    });
   }
   render() {
     if (this.state.hasError) return this.props.fallback;
@@ -1925,6 +1937,8 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
     ...(isAdmin ? [{ id: "workspaces" as const, label: t('settings.workspaces'), icon: Building2 }] : []),
     // 扩展的管理员工具（来源、运行时策略、调试与恢复）；日常使用入口在扩展中心。
     ...(isAdmin ? [{ id: "extensions" as const, label: t("extensionCenter.advanced.tab"), icon: Blocks }] : []),
+    // 运行日志与排查中心：普通用户看自己的操作/报错与客户端异常，管理员可切换查看全站与系统运行日志。
+    { id: "logs" as const, label: t("logs.tab", { defaultValue: "运行日志" }), icon: ScrollText },
     // 三端共用数据管理：先呈现备份/恢复/导入/导出目标，再按权限展示范围及高级操作。
     { id: "data" as const, label: t('settings.dataManagement'), icon: Database },
     // 「同步」：Local-first 多设备同步（Sync V2）。产品层只呈现
@@ -2111,6 +2125,7 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
                   {activeTab === "users" && isAdmin && <UserManagement currentUserId={currentUser?.id ?? null} />}
                   {activeTab === "workspaces" && isAdmin && <WorkspaceManagement />}
                   {activeTab === "extensions" && isAdmin && <PluginManagementPanel />}
+                  {activeTab === "logs" && <LogsSettingsPanel isAdmin={isAdmin} />}
                   {/* DataManager 内部保留管理员与个人导入/导出的权限限制。 */}
                   {activeTab === "data" && <DataManager />}
                   {activeTab === "sync" && <SyncSettingsTab />}
