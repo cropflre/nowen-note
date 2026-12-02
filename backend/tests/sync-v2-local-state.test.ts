@@ -658,5 +658,8 @@ test("同一实体可反复冲突，不会因唯一约束丢失后续冲突", ()
       remotePayload: { round: i },
     });
   }
-  assert.equal(countUnresolvedConflicts(db), 3);
+  // 同一实体只保留一条待处理冲突，后续冲突的内容写进这条记录，不会丢。
+  assert.equal(countUnresolvedConflicts(db), 1);
+  const [row] = listUnresolvedConflicts(db, profile.id);
+  assert.deepEqual([JSON.parse(row.localPayload!), JSON.parse(row.remotePayload!)], [{ round: 2 }, { round: 2 }]);
 });

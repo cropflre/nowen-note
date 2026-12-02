@@ -32,6 +32,7 @@ import { encryptedContentV2Migration } from "./encryptedContentV2Migration.js";
 import { taskComposerMigration } from "./taskComposerMigration.js";
 import { financeMigration } from "./financeMigration.js";
 import { syncV2SnapshotRepeatPageMigration } from "./syncV2SnapshotRepeatPageMigration.js";
+import { syncConflictOneOpenPerEntityMigration } from "./syncConflictOneOpenPerEntityMigration.js";
 /**
  * Compatibility wrapper around the historical migration list.
  *
@@ -478,6 +479,7 @@ export const MIGRATIONS: Migration[] = [
   syncAttachmentUpdateTriggerMigration,
   financeMigration,
   syncV2SnapshotRepeatPageMigration,
+  syncConflictOneOpenPerEntityMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(
