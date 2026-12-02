@@ -11,7 +11,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
-import Placeholder from "@tiptap/extension-placeholder";
+import { EmptyEditorPlaceholder } from "./extensions/EmptyEditorPlaceholder";
 import Image from "@tiptap/extension-image";
 import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
@@ -274,7 +274,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
           },
         },
       }),
-      Placeholder.configure({
+      EmptyEditorPlaceholder.configure({
         placeholder: "在这里开始输入 Word 文档内容…（支持 Ctrl+Enter 插入分页符）",
       }),
       Image.configure({ inline: true, allowBase64: true }),

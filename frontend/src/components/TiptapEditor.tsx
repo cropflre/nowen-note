@@ -28,7 +28,7 @@ import { VoiceMemo } from "@/components/VoiceMemoExtension";
 import { requestVoiceMemo } from "@/lib/voiceMemo";
 import { posToDOMRect, type Content } from "@tiptap/core";
 import { AnimatePresence, motion } from "framer-motion";import StarterKit from "@tiptap/starter-kit";
-import Placeholder from "@tiptap/extension-placeholder";
+import { EmptyEditorPlaceholder } from "./extensions/EmptyEditorPlaceholder";
 import Image from "@tiptap/extension-image";
 import { createResizableImageNodeView } from "./ResizableImageView";
 import { AttachmentNoteContext } from "@/hooks/useAttachmentImageRenderSource";
@@ -70,6 +70,7 @@ import {
 } from "@/lib/codeBlockHighlightPlugin";
 import { DOMParser as ProseMirrorDOMParser, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection, NodeSelection } from "@tiptap/pm/state";
+import { canSplit } from "@tiptap/pm/transform";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import { markdownToSimpleHtml } from "@/lib/importService";
 import { repairTiptapJson } from "@/lib/tiptapSchemaRepair";
@@ -591,6 +592,17 @@ function toggleHeadingSmart(editor: any, level: 1 | 2 | 3 | 4 | 5 | 6) {
  *   - 处理 heading / paragraph / listItem / taskItem / blockquote / codeBlock / table
  *   - 顶层 video / blockEmbed / mathBlock 使用独立块身份；inline image 归属父段落
  */
+const BLOCK_ID_FLUSH_META = "blockIdFlush";
+
+function isEditorComposing(editor: Editor | null | undefined): boolean {
+  if (!editor || editor.isDestroyed) return false;
+  try {
+    return Boolean(editor.view?.composing);
+  } catch {
+    return false;
+  }
+}
+
 const BlockIdExtension = Extension.create({
   name: "blockId",
 
@@ -601,6 +613,7 @@ const BlockIdExtension = Extension.create({
         attributes: {
           blockId: {
             default: null,
+            keepOnSplit: false,
             parseHTML: (element) => element.getAttribute("data-block-id") || null,
             renderHTML: (attributes) => {
               if (!attributes.blockId) return {};
@@ -613,13 +626,61 @@ const BlockIdExtension = Extension.create({
   },
 
   addProseMirrorPlugins() {
+    const editor = this.editor;
+    let pendingAfterComposition = false;
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearFlushTimer = () => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+    };
+
     return [
       new Plugin({
         key: new PluginKey("blockId"),
-        appendTransaction: (transactions, oldState, newState) => {
-          // 只在有文档变更时处理
+        props: {
+          handleDOMEvents: {
+            compositionend: (view) => {
+              clearFlushTimer();
+              flushTimer = setTimeout(() => {
+                flushTimer = null;
+                if (view.isDestroyed || view.composing || !pendingAfterComposition) return;
+                pendingAfterComposition = false;
+                view.dispatch(
+                  view.state.tr
+                    .setMeta("addToHistory", false)
+                    .setMeta(BLOCK_ID_FLUSH_META, true),
+                );
+              }, 0);
+              return false;
+            },
+          },
+        },
+        view() {
+          return {
+            destroy() {
+              clearFlushTimer();
+            },
+          };
+        },
+        appendTransaction: (transactions, _oldState, newState) => {
+          const flushRequested = transactions.some((tr) => tr.getMeta(BLOCK_ID_FLUSH_META) === true);
+          // 只在有文档变更或 compositionend 补齐请求时处理
           const docChanged = transactions.some((tr) => tr.docChanged);
-          if (!docChanged) return null;
+          if (!docChanged && !flushRequested) return null;
+
+          // 绝不在 IME composition 中途调用 setNodeMarkup：
+          // blockId 变化会让 NodeViewDesc.sameMarkup() 返回 false，导致 ProseMirror
+          // 在组字中途销毁并重建正在输入的 <p> DOM 节点，打断中文输入法导致首字符重复或丢失。
+          const isComposing = isEditorComposing(editor)
+            || transactions.some((tr) => tr.getMeta("composition") != null);
+          if (isComposing) {
+            pendingAfterComposition = true;
+            return null;
+          }
+          pendingAfterComposition = false;
+          clearFlushTimer();
 
           const tr = newState.tr;
           // BLOCK-ID-01-RV1: 不加入 undo 栈，避免用户撤销时撤销 blockId 赋值
@@ -672,6 +733,39 @@ const BlockIdExtension = Extension.create({
   },
 });
 
+function handleEnterOnSelectedImage(editor: Editor, shift: boolean): boolean {
+  const { state, view } = editor;
+  const { selection, schema } = state;
+  if (!(selection instanceof NodeSelection)) return false;
+  if (selection.node.type.name !== "image") return false;
+
+  const inListItem = editor.isActive("bulletList")
+    || editor.isActive("orderedList")
+    || editor.isActive("listItem")
+    || editor.isActive("taskList")
+    || editor.isActive("taskItem");
+
+  // 普通段落内选中图片按 Enter：在图片后拆出独立新段落，避免多张内联图片与 <br>
+  // 挤在同一 <p> 内导致光标紧贴下一个 contenteditable="false" 图片并在 Windows Chromium
+  // 下触发 selectionBeforeUneditable 干扰中文 IME 组合输入。
+  if (!shift && !inListItem && selection.$to.parent.type.name === "paragraph" && canSplit(state.doc, selection.to)) {
+    const tr = state.tr.split(selection.to);
+    const nextPos = Math.min(tr.doc.content.size, selection.to + 2);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(nextPos)));
+    view.dispatch(tr.scrollIntoView());
+    return true;
+  }
+
+  // Shift-Enter 或列表项内图片：插入 hardBreak（不拆断有序列表序号）
+  const hardBreak = schema.nodes.hardBreak;
+  if (!hardBreak) return false;
+
+  const tr = state.tr.insert(selection.to, hardBreak.create());
+  tr.setSelection(TextSelection.create(tr.doc, selection.to + 1));
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
 /**
  * 键盘扩展：
  *   - Tab / Shift-Tab：智能缩进 —— 代码块内插空格；列表内 sink/lift；表格内由 tiptap-table 处理；
@@ -689,23 +783,6 @@ function createKeyboardExtension(flushSaveRef: React.MutableRefObject<() => void
       const isInTaskList = () => editor.isActive("taskList") || editor.isActive("taskItem");
       const isInBulletOrOrdered = () =>
         editor.isActive("bulletList") || editor.isActive("orderedList") || editor.isActive("listItem");
-
-      // 图片 NodeSelection 选中时 Enter / Shift-Enter 插入 hardBreak 或新段落
-      const handleEnterOnImage = (shift: boolean) => {
-        const { state, view } = editor;
-        const { selection, schema } = state;
-        if (!(selection instanceof NodeSelection)) return false;
-        if (selection.node.type.name !== "image") return false;
-
-        const hardBreak = schema.nodes.hardBreak;
-        if (!hardBreak) return false;
-
-        // 在图片后面插入 hardBreak，光标移到 hardBreak 后
-        const tr = state.tr.insert(selection.to, hardBreak.create());
-        tr.setSelection(TextSelection.create(tr.doc, selection.to + 1));
-        view.dispatch(tr.scrollIntoView());
-        return true;
-      };
 
       const handleEnterInCodeBlock = () => {
         if (!isInCodeBlock()) return false;
@@ -818,8 +895,8 @@ function createKeyboardExtension(flushSaveRef: React.MutableRefObject<() => void
         },
         Tab: () => handleTab(1),
         "Shift-Tab": () => handleTab(-1),
-        "Shift-Enter": () => handleEnterOnImage(true) || handleEnterInCodeBlock(),
-        Enter: () => handleEnterOnImage(false) || handleEnterInCodeBlock() || handleEnterInListItem(),
+        "Shift-Enter": () => handleEnterInCodeBlock(),
+        Enter: () => handleEnterInCodeBlock() || handleEnterInListItem(),
         "Mod-s": () => {
           flushSaveRef.current?.();
           return true; // 返回 true 阻止浏览器默认的"保存网页"对话框
@@ -1806,7 +1883,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           },
         },
       }),
-      Placeholder.configure({
+      EmptyEditorPlaceholder.configure({
         placeholder: t('tiptap.placeholder'),
         emptyEditorClass: "is-editor-empty",
       }),
@@ -1844,6 +1921,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 return { height: attrs.height };
               },
             },
+          };
+        },
+        addKeyboardShortcuts() {
+          return {
+            Enter: () => handleEnterOnSelectedImage(this.editor, false),
+            "Shift-Enter": () => handleEnterOnSelectedImage(this.editor, true),
           };
         },
         addNodeView() {
