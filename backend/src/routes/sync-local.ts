@@ -130,6 +130,11 @@ app.get("/settings", (c) => {
   if (denied) return denied;
 
   const db = getDb();
+  const userId = c.req.header("X-User-Id") as string;
+  const localNoteCount = Number((db.prepare(`
+    SELECT COUNT(*) AS count FROM notes
+    WHERE userId = ? AND workspaceId IS NULL AND COALESCE(isTrashed, 0) = 0
+  `).get(userId) as { count: number } | undefined)?.count ?? 0);
   const profiles = listProfiles(db).reverse().sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).map((profile) => ({
     id: profile.id,
     name: profile.name,
@@ -152,6 +157,7 @@ app.get("/settings", (c) => {
     mode: active ? "server" : "device-only",
     activeProfile: active,
     profiles,
+    localNoteCount,
     // 区分"已配置服务器"与"真在同步"：用户可能填了地址但还没登录，
     // 或 token 已过期。UI 需要据此显示不同引导。
     authorized: authorizationState === "ready",
@@ -689,7 +695,14 @@ app.post("/lite-migration", async (c) => {
   const userId = c.req.header("X-User-Id") as string;
   const normalized = serverUrl.replace(/\/+$/, "");
 
-  if (migrationsInFlight.has(db)) return c.json({ error: '正在下载到本机，请等待当前操作完成', code: 'MIGRATION_BUSY' }, 409);
+  if (migrationsInFlight.has(db)) {
+    return c.json({
+      ...getLiteMigrationProgress(db),
+      error: "正在下载到本机，请等待当前操作完成",
+      code: "MIGRATION_BUSY",
+      errorCode: "MIGRATION_BUSY",
+    }, 409);
+  }
   migrationsInFlight.add(db);
   try {
     const requestIdentity = (accessToken: string) => fetch(`${normalized}/api/me`, {

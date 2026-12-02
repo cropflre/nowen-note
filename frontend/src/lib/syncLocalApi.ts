@@ -41,6 +41,8 @@ export interface SyncSettingsResponse {
   mode: SyncMode;
   activeProfile: SyncProfileSummary | null;
   profiles: SyncProfileSummary[];
+  /** 当前本机个人空间未删除的笔记数量，用于切换服务器时提醒可能发生双库合并。 */
+  localNoteCount?: number;
   authorized: boolean;
   authorizationState: "missing" | "ready" | "expired";
   engineRunning: boolean;

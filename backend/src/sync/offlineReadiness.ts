@@ -91,7 +91,14 @@ export async function readOfflineReadiness(
     LEFT JOIN attachment_sync_state s ON s.attachmentId=a.id
     LEFT JOIN offline_attachment_verifications v ON v.attachmentId=a.id
     WHERE a.userId=? AND n.userId=? AND n.workspaceId IS NULL AND COALESCE(n.isTrashed,0)=0
-      AND (s.profileId IS NULL OR s.profileId=?) ORDER BY a.id`).all(userId, userId, profileId) as AttachmentReadinessRow[];
+      AND (
+        s.profileId IS NULL
+        OR s.profileId=?
+        OR EXISTS (
+          SELECT 1 FROM sync_profiles sp
+          WHERE sp.id = s.profileId AND sp.localUserId = ? AND sp.enabled = 0
+        )
+      ) ORDER BY a.id`).all(userId, userId, profileId, userId) as AttachmentReadinessRow[];
   const local = rows.filter(row => row.remoteOnly !== 1);
   const now = Date.now();
   const checkedThisCall = new Map<string, boolean>();

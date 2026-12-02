@@ -326,7 +326,7 @@ export async function pushAttachmentBlobs(
 export async function pullAttachmentBlobs(
   db: Database.Database,
   client: SyncBlobClient,
-  options: { batchSize?: number; concurrency?: number; scopeKey?: string } = {},
+  options: { batchSize?: number; concurrency?: number; scopeKey?: string; profileId?: string | null } = {},
 ): Promise<BlobTransferResult> {
   const expectedWorkspace = parseSyncScopeKey(options.scopeKey || "personal").workspaceId;
   const rows = listPendingDownloads(db,options.batchSize ?? DEFAULT_BATCH,expectedWorkspace);
@@ -404,7 +404,7 @@ export async function pullAttachmentBlobs(
             crypto.createHash("sha256").update(buffer).digest("hex"),
             row.attachmentId,
           );
-          markAttachmentDownloaded(db, row.attachmentId);
+          markAttachmentDownloaded(db, row.attachmentId, options.profileId);
         });
       })();
       result.downloaded += 1;

@@ -452,7 +452,7 @@ export async function runLiteMigration(
                 localPayload: local.payload ?? null, remotePayload: remote.payload ?? null, basePayload: null,
                 localVersion: Number(local.payload?.version) || null, remoteVersion: Number(remote.payload?.version) || null });
             }
-            const result = applyRemoteChanges(db, comparison.toApply, { userId });
+            const result = applyRemoteChanges(db, comparison.toApply, { userId, profileId: profile.id });
             applied += result.applied;
           }
         });
@@ -544,6 +544,7 @@ export async function runLiteMigration(
         const result = await pullAttachmentBlobs(db, blobClient, {
           batchSize: 8,
           concurrency: 2,
+          profileId: profile.id,
         });
         // 一轮什么都没下载且已没有未尝试过的待下载条目，说明剩下的都拿不到，停止空转。
         if (result.downloaded === 0 && !hasUntouchedPendingDownloads(db)) break;

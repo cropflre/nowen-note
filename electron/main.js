@@ -2417,8 +2417,12 @@ function registerAppIpc() {
       } else if (previousSettings.liteMigrationStatus !== "complete") {
         // 记录中间状态供 UI 显示；非 complete 时 deriveRuntimeFields
         // 会继续强制 runtime=remote，用户照旧用 Lite。
+        // 409 MIGRATION_BUSY 说明后台正在正常下载，绝不能写成 failed 导致界面误判闪烁。
+        const isBusy = res.status === 409 && (data?.code === "MIGRATION_BUSY" || data?.errorCode === "MIGRATION_BUSY");
         writeSettings({
-          liteMigrationStatus: !res.ok || ["failed", "complete"].includes(data?.stage) ? "failed" : "running",
+          liteMigrationStatus: isBusy
+            ? "running"
+            : (!res.ok || ["failed", "complete"].includes(data?.stage) ? "failed" : "running"),
         });
       }
       return { ok: res.ok && (data?.stage !== "complete" || completed), status: res.status, progress: data,

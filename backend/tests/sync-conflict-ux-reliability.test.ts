@@ -8,6 +8,11 @@ import { ensureDevice } from "../src/sync/device";
 import { recordConflict, getConflict, countUnresolvedConflicts } from "../src/sync/conflict";
 import { forkConflictVersion } from "../src/sync/resolve";
 import { listPendingMutations } from "../src/sync/outbox";
+import { markAttachmentDownloaded, rebindAttachmentProfile, registerRemoteAttachment } from "../src/sync/attachments";
+import { readOfflineReadiness } from "../src/sync/offlineReadiness";
+import { markBootstrapReady } from "../src/sync/bootstrap";
+import { markKnowledgeTreeSyncReady } from "../src/sync/knowledgeTreeReadiness";
+import { writeAttachmentObject } from "../src/services/attachment-storage";
 import { resetLiteMigration, runLiteMigration } from "../src/sync/liteMigration";
 import { SYNC_PERSONAL_SCOPE_KEY } from "../src/sync/constants";
 import syncLocalRouter from "../src/routes/sync-local";
@@ -221,4 +226,57 @@ test("requestLogMiddleware mounted after compress records JSON error message ins
   assert.equal(row.httpStatus, 500);
   assert.equal(row.errorCode, "INVALID_PAYLOAD");
   assert.match(row.message, /迁移来源已改变/);
+});
+
+test("switching sync server rebinds attachment profileId so offline readiness does not report 0/0", async () => {
+  const { db, userId, profile: oldProfile } = setupDesktopSyncFixture();
+  const newProfile = createProfile(db, {
+    name: "New Server",
+    serverUrl: "http://note.nowen.cn",
+    remoteUserId: "remote-u2",
+    localUserId: userId,
+  });
+  markBootstrapReady(db, newProfile.id, 10);
+  markKnowledgeTreeSyncReady(db, newProfile.id);
+
+  const attA = "att-rebind-a";
+  const attB = "att-rebind-b";
+  const pathA = "sync-ux-test/att-a.bin";
+  const pathB = "sync-ux-test/att-b.bin";
+  await writeAttachmentObject(pathA, Buffer.from("hello"));
+  await writeAttachmentObject(pathB, Buffer.from("world"));
+
+  db.prepare(`
+    INSERT OR REPLACE INTO attachments (id, userId, noteId, filename, mimeType, path, size, createdAt)
+    VALUES (?, ?, 'note-c1', 'a.bin', 'application/octet-stream', ?, 5, datetime('now'))
+  `).run(attA, userId, pathA);
+  db.prepare(`
+    INSERT OR REPLACE INTO attachments (id, userId, noteId, filename, mimeType, path, size, createdAt)
+    VALUES (?, ?, 'note-c1', 'b.bin', 'application/octet-stream', ?, 5, datetime('now'))
+  `).run(attB, userId, pathB);
+
+  // 先在旧 Profile 下登记并完成下载
+  registerRemoteAttachment(db, attA, oldProfile.id);
+  markAttachmentDownloaded(db, attA, oldProfile.id);
+  registerRemoteAttachment(db, attB, oldProfile.id);
+  markAttachmentDownloaded(db, attB, oldProfile.id);
+
+  // 切换到新服务器：attA 通过 registerRemoteAttachment + markAttachmentDownloaded 接管，
+  // attB 保留在旧已停用 Profile（或通过 rebindAttachmentProfile 接管），两者都不应让新服务器显示 0 / 0。
+  switchActiveProfile(db, newProfile.id);
+  registerRemoteAttachment(db, attA, newProfile.id);
+  markAttachmentDownloaded(db, attA, newProfile.id);
+  rebindAttachmentProfile(db, attB, newProfile.id);
+
+  const stateA = db.prepare("SELECT profileId, remoteOnly FROM attachment_sync_state WHERE attachmentId = ?").get(attA) as { profileId: string; remoteOnly: number };
+  const stateB = db.prepare("SELECT profileId, remoteOnly FROM attachment_sync_state WHERE attachmentId = ?").get(attB) as { profileId: string; remoteOnly: number };
+  assert.equal(stateA.profileId, newProfile.id);
+  assert.equal(stateA.remoteOnly, 0);
+  assert.equal(stateB.profileId, newProfile.id);
+  assert.equal(stateB.remoteOnly, 0);
+
+  const readiness = await readOfflineReadiness(db, newProfile.id, userId);
+  assert.equal(readiness.attachments.total, 2);
+  assert.equal(readiness.attachments.available, 2);
+  assert.equal(readiness.fullyAvailable, true);
 });

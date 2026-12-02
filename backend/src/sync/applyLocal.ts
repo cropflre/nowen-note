@@ -12,7 +12,7 @@ import { classifyApplyFailure, redactEntityId, structureFailureMessage } from ".
 import { applyNotebookUpserts, withNotebookLive } from "./notebookApply";
 import { normalizeNoteThemeId } from "../lib/noteThemeId";
 import { normalizeDiaryFileAttachments } from "../lib/diary-file-attachments";
-import { registerRemoteAttachment } from './attachments';
+import { rebindAttachmentProfile, registerRemoteAttachment } from './attachments';
 import { getActiveProfile } from './profile';
 import { EncryptedNotePayloadError, guardEncryptedNoteMutation, guardEncryptedBlockWriter } from "../lib/encryptedNotes.js";
 import { normalizeNoteType, upsertExcelDocumentFromSync } from "../services/excelData.js";
@@ -46,6 +46,8 @@ export interface ApplyLocalOptions {
   userId: string;
   scopeKey?: string;
   workspaceId?: string | null;
+  /** 显式归属的同步 Profile（例如 Lite 迁移尚未切换 activeProfile 前，用于正确绑定附件状态）。 */
+  profileId?: string | null;
 }
 
 export interface ApplyLocalResult {
@@ -360,10 +362,14 @@ function applyAttachmentLocal(db: Database.Database, item: RemoteEntityPayload, 
     typeof p.hash === "string" ? p.hash : null,
   );
   // Metadata can arrive before bytes, including during the initial automatic
-  // download. Preserve a completed local file when replaying unchanged metadata.
+  // download. Preserve a completed local file when replaying unchanged metadata,
+  // while still rebinding its sync profile when switching servers.
+  const targetProfileId = options.profileId ?? getActiveProfile(db)?.id ?? null;
   if (!previous || !previous.path || previous.path.startsWith('pending-sync:')
     || previous.size !== num(p.size) || (typeof p.hash === 'string' && p.hash !== previous.hash)) {
-    registerRemoteAttachment(db,item.entityId,getActiveProfile(db)?.id ?? null);
+    registerRemoteAttachment(db, item.entityId, targetProfileId);
+  } else if (targetProfileId) {
+    rebindAttachmentProfile(db, item.entityId, targetProfileId);
   }
 }
 

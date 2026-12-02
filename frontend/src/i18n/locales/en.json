@@ -157,6 +157,24 @@
       "auth_required": "Sign in again to continue",
       "failed": "Download incomplete. Waiting to retry."
     },
+    "playfulQuips": {
+      "pending": "Warming up to move your cloud desk onto this computer…",
+      "preparing": "Knocking on your cloud library and counting everything to bring over…",
+      "downloading": "Little paper planes are carrying your notes home page by page…",
+      "applying": "Neatly shelving every note right onto your local drive…",
+      "attachments": "Packing up your images and files at full speed — everything is moving smoothly!",
+      "verifying": "Doing a quick final roll call so not a single page gets left behind…",
+      "switching": "All packed and ready! Opening your local workspace now ✨",
+      "auth_required": "Looks like your key card expired — sign in again to pick up right where we left off.",
+      "failed": "Hit a small bump along the way — everything already saved is safe and sound."
+    },
+    "stepLabels": {
+      "connect": "Connect",
+      "notes": "Notes",
+      "attachments": "Files",
+      "verify": "Verify"
+    },
+    "backgroundSyncBadge": "Downloading smoothly in the background",
     "legacyEditsRetained": "The previous client has {{count}} failed or conflicting edits. Their contents are retained. Export pending edits before retrying; retrying does not clear conflicts.",
     "exportLegacyEdits": "Export pending edits",
     "retryLegacyEdits": "Try again",

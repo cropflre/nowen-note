@@ -84,12 +84,122 @@
   50% { opacity: 1; }
 }
 
+/* ===== Desktop offline first-download gate (playful & liquid motion) ===== */
+@keyframes nowen-gate-orb-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.52; }
+  50% { transform: translate3d(18px, -14px, 0) scale(1.08); opacity: 0.78; }
+}
+
+@keyframes nowen-gate-cloud-bob {
+  0%, 100% { transform: translateY(0px) rotate(-1deg); }
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+
+@keyframes nowen-gate-desk-hop {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  45% { transform: translateY(0px) scale(1); }
+  62% { transform: translateY(-4px) scale(1.03); }
+  78% { transform: translateY(0px) scale(0.99); }
+}
+
+@keyframes nowen-gate-packet-arc {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: scale(0.65) rotate(-12deg);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(0.96) rotate(8deg);
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: scale(0.6) rotate(16deg);
+  }
+}
+
+@keyframes nowen-gate-packet-fallback {
+  0% { transform: translate3d(0, 0, 0) scale(0.75); opacity: 0; }
+  20% { opacity: 1; }
+  50% { transform: translate3d(52px, -22px, 0) scale(1); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate3d(104px, 2px, 0) scale(0.7); opacity: 0; }
+}
+
+@keyframes nowen-gate-sparkle {
+  0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.35; }
+  50% { transform: scale(1.18) rotate(18deg); opacity: 1; }
+}
+
+@keyframes nowen-gate-sheen {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(260%); }
+}
+
+@keyframes nowen-gate-pulse-ring {
+  0% { transform: scale(0.85); opacity: 0.55; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+
+.nowen-gate-orb {
+  animation: nowen-gate-orb-drift 10s ease-in-out infinite;
+}
+
+.nowen-gate-orb-delayed {
+  animation: nowen-gate-orb-drift 13s ease-in-out -4s infinite reverse;
+}
+
+.nowen-gate-cloud {
+  animation: nowen-gate-cloud-bob 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.nowen-gate-desk {
+  animation: nowen-gate-desk-hop 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.nowen-gate-packet {
+  offset-path: path("M 20 46 Q 94 4 168 46");
+  offset-rotate: auto;
+  animation: nowen-gate-packet-arc 2.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+@supports not (offset-path: path("M 0 0 L 10 10")) {
+  .nowen-gate-packet {
+    animation: nowen-gate-packet-fallback 2.1s ease-in-out infinite;
+  }
+}
+
+.nowen-gate-sparkle {
+  animation: nowen-gate-sparkle 2.6s ease-in-out infinite;
+}
+
+.nowen-gate-sheen {
+  animation: nowen-gate-sheen 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.nowen-gate-ring {
+  animation: nowen-gate-pulse-ring 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-nowen-knowledge-tree="embedded"]
   [data-swipe-blocker="knowledge-tree-scroll"]
   > .flex.justify-center.py-14,
   [data-note-loading-state="loading"]::after,
-  [data-note-loading-state="slow"]::after {
+  [data-note-loading-state="slow"]::after,
+  .nowen-gate-orb,
+  .nowen-gate-orb-delayed,
+  .nowen-gate-cloud,
+  .nowen-gate-desk,
+  .nowen-gate-packet,
+  .nowen-gate-sparkle,
+  .nowen-gate-sheen,
+  .nowen-gate-ring {
     animation: none;
   }
 

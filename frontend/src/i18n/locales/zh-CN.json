@@ -157,6 +157,24 @@
       "auth_required": "需要重新登录",
       "failed": "下载未完成，等待重试"
     },
+    "playfulQuips": {
+      "pending": "正在热身，马上把云端书桌搬到你的电脑里…",
+      "preparing": "正在敲云端书房的门，清点今天的搬家清单…",
+      "downloading": "小纸飞机正把笔记一页页运回本地书桌，请稍等片刻～",
+      "applying": "笔记正在整齐上架，每一行都会乖乖落盘在本机～",
+      "attachments": "正在给图片和附件打包行李，后台全速搬运中，不用担心卡住！",
+      "verifying": "最后清点一遍书架，确保一页笔记都不会落下…",
+      "switching": "搬家完成！正在为你推开本地离线书房的门 ✨",
+      "auth_required": "门卡好像过期啦，重新登录一下就继续搬～",
+      "failed": "路上遇到一点小颠簸，已保存的内容都完好无损。"
+    },
+    "stepLabels": {
+      "connect": "连线准备",
+      "notes": "搬运笔记",
+      "attachments": "打包附件",
+      "verify": "核对入库"
+    },
+    "backgroundSyncBadge": "后台持续下载中 · 请勿关闭应用",
     "legacyEditsRetained": "旧版客户端仍有 {{count}} 条失败或冲突修改，原内容已保留。可先导出待同步修改，再重试；冲突不会被重试操作清除。",
     "exportLegacyEdits": "导出待同步修改",
     "retryLegacyEdits": "重新尝试",

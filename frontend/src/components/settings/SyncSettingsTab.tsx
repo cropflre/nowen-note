@@ -52,6 +52,7 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
   const [legacyLite, setLegacyLite] = useState(false);
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [migration, setMigration] = useState<LiteMigrationProgress | null>(null);
+  const [previousMigratedServer, setPreviousMigratedServer] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,6 +79,7 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
             const completedOtherServer = progress.stage === "complete"
               && Boolean(progress.remoteUrl && normalizedConnected && progress.remoteUrl.replace(/\/+$/, "") !== normalizedConnected);
             setLegacyLite(true);
+            setPreviousMigratedServer(completedOtherServer ? (progress.remoteUrl || null) : null);
             setMigration(completedOtherServer ? { stage: "pending" } : progress);
           }
           return;
@@ -100,7 +102,13 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
   </p>;
 
   if (legacyLite) {
-    return <LiteMigrationWizard progress={migration} onProgress={setMigration} />;
+    return (
+      <LiteMigrationWizard
+        progress={migration}
+        previousRemoteUrl={previousMigratedServer}
+        onProgress={setMigration}
+      />
+    );
   }
   if (remoteOnly) return <section className="space-y-3 text-sm">
     <h3 className="font-medium">{t('offlineAvailability.downloadTitle', {defaultValue:'下载到本机，支持离线使用'})}</h3>
@@ -137,8 +145,9 @@ const MIGRATION_LABEL: Record<LiteMigrationProgress["stage"], string> = {
   verifying:"核对数据完整性",switching:"切换到本地运行时",complete:"迁移完成",failed:"迁移失败",
 };
 
-function LiteMigrationWizard({progress,onProgress}:{
+function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
   progress: LiteMigrationProgress | null;
+  previousRemoteUrl?: string | null;
   onProgress: (value:LiteMigrationProgress) => void;
 }) {
   const { t } = useTranslation();
@@ -189,6 +198,14 @@ function LiteMigrationWizard({progress,onProgress}:{
         {t('offlineAvailability.migrationHint', {defaultValue:'当前正在直接访问服务器。下载会复制远端笔记与附件并核对完整性，完成前仍保持原有访问方式，且不会删除远端数据。本机已有笔记也将同步到该账号。'})}
       </p>
     </div>
+    {previousRemoteUrl && stage !== "complete" ? (
+      <div
+        role="alert"
+        className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200"
+      >
+        注意：本机已有此前从旧服务器（{previousRemoteUrl}）迁移下来的本地笔记。开始迁移前系统会自动先创建完整备份，迁移完成后两边笔记会合并并同步到当前服务器；若不想混库，可保持在线使用而不执行迁移。
+      </div>
+    ) : null}
     <div className="rounded-md bg-muted/50 p-3 text-sm">
       <div className="flex items-center gap-2">
         {stage === "complete" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" />

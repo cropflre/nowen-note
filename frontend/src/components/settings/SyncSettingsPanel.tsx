@@ -76,6 +76,7 @@ export function SyncSettingsPanel() {
   const [password, setPassword] = useState("");
   const [twoFactorTicket, setTwoFactorTicket] = useState("");
   const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [confirmServerSwitch, setConfirmServerSwitch] = useState(false);
   const [copiedDiagnostic, setCopiedDiagnostic] = useState(false);
   const [bootstrapStage, setBootstrapStage] = useState<SyncBootstrapProgress["status"] | null>(null);
 
@@ -163,6 +164,18 @@ export function SyncSettingsPanel() {
     }
   };
 
+  const normalizedTargetUrl = normalizeSyncServerInput(serverUrl).replace(/\/+$/, "").toLowerCase();
+  const switchedFromProfile = (() => {
+    const localNotes = settings?.localNoteCount ?? 0;
+    if (!localNotes || !/^https?:\/\//i.test(normalizedTargetUrl)) return null;
+    const syncedProfiles = (settings?.profiles || []).filter((p) => Boolean(p.remoteUserId || p.enabled));
+    if (syncedProfiles.length === 0) return null;
+    const sameServer = syncedProfiles.some(
+      (p) => p.serverUrl.trim().replace(/\/+$/, "").toLowerCase() === normalizedTargetUrl,
+    );
+    return sameServer ? null : syncedProfiles[0];
+  })();
+
   const handleConnect = async () => {
     if (busy) return;
     const trimmed = normalizeSyncServerInput(serverUrl);
@@ -171,6 +184,10 @@ export function SyncSettingsPanel() {
       return;
     }
     if (trimmed !== serverUrl) setServerUrl(trimmed);
+    if (switchedFromProfile && !confirmServerSwitch && !twoFactorTicket) {
+      setError("切换同步服务器会将本机已有笔记合并并上传到新服务器，请先勾选下方确认后再继续。");
+      return;
+    }
     if (!twoFactorTicket && (!username.trim() || !password)) {
       setError("请输入同步服务器的账号和密码");
       return;
@@ -578,7 +595,10 @@ export function SyncSettingsPanel() {
               <input
                 type="url"
                 value={serverUrl}
-                onChange={(event) => setServerUrl(event.target.value)}
+                onChange={(event) => {
+                  setServerUrl(event.target.value);
+                  setConfirmServerSwitch(false);
+                }}
                 onBlur={() => {
                   const normalized = normalizeSyncServerInput(serverUrl);
                   if (normalized && normalized !== serverUrl) setServerUrl(normalized);
@@ -589,6 +609,32 @@ export function SyncSettingsPanel() {
                 required
               />
             </label>
+            {switchedFromProfile ? (
+              <div
+                role="alert"
+                className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <p className="flex items-start gap-1.5 font-medium">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    注意：本机已有 {settings?.localNoteCount} 篇笔记，且曾同步过旧服务器（{switchedFromProfile.serverUrl}）。
+                  </span>
+                </p>
+                <p className="leading-relaxed opacity-90">
+                  连接到新服务器不会清空本地笔记，而是会把两边数据合并并上传到新服务器；若两边目录不同，可能产生大量目录冲突。如果你只是测试新服务器、不想把旧库混传上去，请先停止切换或使用独立测试账号。
+                </p>
+                <label className="flex cursor-pointer items-center gap-2 pt-0.5 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={confirmServerSwitch}
+                    onChange={(event) => setConfirmServerSwitch(event.target.checked)}
+                    disabled={busy}
+                    className="h-3.5 w-3.5 rounded border-amber-500/60"
+                  />
+                  <span>我已了解，确认将本机已有笔记合并同步到新服务器</span>
+                </label>
+              </div>
+            ) : null}
             {twoFactorTicket ? (
               <label className="block space-y-1.5 text-xs">
                 <span>双重验证代码或恢复码</span>

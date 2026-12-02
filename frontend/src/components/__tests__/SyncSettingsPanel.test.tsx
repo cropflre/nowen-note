@@ -244,4 +244,43 @@ describe("desktop sync settings actions", () => {
     });
     expect(host.textContent).toContain("无冲突");
   });
+
+  it("warns and requires confirmation before switching to a different server when local notes already exist", async () => {
+    mocks.settings.mockResolvedValue({
+      mode: "device-only",
+      activeProfile: null,
+      profiles: [{
+        id: "old-p",
+        name: "192.168.1.192:3001",
+        serverUrl: "http://192.168.1.192:3001",
+        remoteUserId: "u-old",
+        enabled: false,
+      }],
+      localNoteCount: 250,
+      authorized: false,
+      authorizationState: "missing",
+      engineRunning: false,
+    });
+    await mount();
+    await fill("服务器地址", "http://note.nowen.cn");
+    await fill("账号", "cropflre");
+    await fill("密码", "secret");
+
+    expect(host.textContent).toContain("本机已有 250 篇笔记");
+    expect(host.textContent).toContain("http://192.168.1.192:3001");
+
+    // 未勾选确认前提交会被拦截，不会误把旧库上传到新服务器
+    await submit();
+    expect(mocks.login).not.toHaveBeenCalled();
+
+    // 勾选确认后才允许提交连接
+    const checkbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => { checkbox.click(); });
+    await submit();
+    expect(mocks.login).toHaveBeenCalledWith({
+      serverUrl: "http://note.nowen.cn",
+      username: "cropflre",
+      password: "secret",
+    });
+  });
 });
