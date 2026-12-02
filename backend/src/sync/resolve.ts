@@ -350,8 +350,10 @@ export function forkConflictVersion(
     side: "local" | "remote";
     userId: string;
     deviceId: string;
+    /** 为 true 时，在另存为新笔记的同时把原冲突按另一侧版本标为已解决（保留两份）。 */
+    resolveOriginal?: boolean;
   },
-): { noteId: string } {
+): { noteId: string; resolvedOriginal: boolean } {
   const row = getConflict(db, input.conflictId);
   if (!row) throw new SyncError("INVALID_PAYLOAD", "冲突不存在");
   if (row.entityType !== "note") {
@@ -364,7 +366,9 @@ export function forkConflictVersion(
   const newId = randomUUID();
   const title = typeof payload.title === "string" ? payload.title : "无标题笔记";
   const suffix = input.side === "local" ? "本机版本" : "服务器版本";
-  const workspaceId=workspaceIdFromScope(row.scopeKey);
+  const workspaceId = workspaceIdFromScope(row.scopeKey);
+  const keepOtherResolution: ConflictResolution = input.side === "remote" ? "keep-local" : "keep-remote";
+  const shouldResolveOriginal = Boolean(input.resolveOriginal && row.status !== "resolved");
 
   const run = db.transaction(() => {
     db.prepare(`
@@ -390,11 +394,20 @@ export function forkConflictVersion(
       operation: "upsert",
       deviceId: input.deviceId,
       profileId: row.profileId,
-      scopeKey:row.scopeKey,
-      payload: { ...payload,id:newId,workspaceId,title:`${title}（${suffix}）`,version:1 },
+      scopeKey: row.scopeKey,
+      payload: { ...payload, id: newId, workspaceId, title: `${title}（${suffix}）`, version: 1 },
     });
+
+    if (shouldResolveOriginal) {
+      applyConflictResolution(db, {
+        conflictId: row.id,
+        resolution: keepOtherResolution,
+        deviceId: input.deviceId,
+        userId: input.userId,
+      });
+    }
   });
 
   run();
-  return { noteId: newId };
+  return { noteId: newId, resolvedOriginal: shouldResolveOriginal };
 }

@@ -219,4 +219,29 @@ describe("desktop sync settings actions", () => {
     expect(mocks.syncNow).toHaveBeenCalledOnce();
     expect(host.textContent).toContain("已触发一轮同步检查");
   });
+
+  it("reports real sync failure from triggerSyncNow instead of showing a misleading success notice", async () => {
+    enable();
+    mocks.syncNow.mockResolvedValueOnce({
+      engineRunning: true,
+      status: { running: true, state: "error", lastError: "AUTH_EXPIRED", localAuthoritative: true },
+    });
+    await mount();
+    await click("立即同步");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("登录授权已失效");
+  });
+
+  it("reloads diagnostics immediately when desktop sync changed event fires", async () => {
+    enable();
+    mocks.diagnostics
+      .mockResolvedValueOnce({ pendingMutations: 0, conflictCount: 2, localCursor: 10, pendingSample: [] })
+      .mockResolvedValueOnce({ pendingMutations: 0, conflictCount: 0, localCursor: 11, pendingSample: [] });
+    await mount();
+    expect(host.textContent).toContain("2 项待处理");
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("nowen:desktop-sync-changed"));
+    });
+    expect(host.textContent).toContain("无冲突");
+  });
 });

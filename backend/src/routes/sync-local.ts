@@ -54,6 +54,7 @@ import {
 import {
   getActiveEngine,
   getActiveEngineInfo,
+  notifyNetworkOnline,
   reconcileSyncEngine,
   stopSyncEngine,
   triggerSyncNow,
@@ -321,9 +322,15 @@ app.post("/settings/server/login", async (c) => {
     });
     payload = await response.json().catch(() => ({}));
   } catch (error) {
-    const message = (error as Error)?.name === "AbortError"
+    const err = error as Error & { cause?: { code?: string; message?: string } };
+    const causeText = `${err?.message || ""} ${err?.cause?.code || ""} ${err?.cause?.message || ""}`;
+    const isTlsError = /^https:\/\//i.test(serverUrl)
+      && /tls|ssl|cert|EPROTO|ERR_SSL|unrecognized name|wrong version number/i.test(causeText);
+    const message = err?.name === "AbortError"
       ? "连接远端服务器超时"
-      : "无法连接远端服务器";
+      : isTlsError
+        ? "无法建立 HTTPS 连接，如果服务器仅开启了 HTTP，请改用 http:// 地址重试"
+        : "无法连接远端服务器";
     return c.json({ error: message, code: "NETWORK_UNAVAILABLE" }, 502);
   } finally {
     clearTimeout(timer);
@@ -458,19 +465,50 @@ app.post("/settings/disable", (c) => {
  * 引擎未运行时返回 200 + engineRunning=false，而不是错误状态码：
  * "没有开启同步"不是失败，用户的本地保存早已成功（RULE 2）。
  */
+const SYNC_NOW_WAIT_TIMEOUT_MS = 8_000;
+
 app.post("/sync-now", async (c) => {
   const denied = guard(c);
   if (denied) return denied;
 
   try {
-    const status = await triggerSyncNow();
-    if (!status) {
+    const engine = getActiveEngine();
+    if (!engine) {
       return c.json({
         engineRunning: false,
         message: "当前未开启同步，笔记已保存在此设备。",
       });
     }
-    return c.json({ engineRunning: true, status });
+
+    const syncPromise = triggerSyncNow();
+    // 防止后台未捕获 rejection（即使超过响应等待窗口仍继续在后台跑完）。
+    syncPromise.catch(() => {});
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const outcome = await Promise.race([
+      syncPromise.then((status) => ({ timedOut: false as const, status })),
+      new Promise<{ timedOut: true }>((resolve) => {
+        timer = setTimeout(() => resolve({ timedOut: true }), SYNC_NOW_WAIT_TIMEOUT_MS);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+
+    if (outcome.timedOut) {
+      return c.json({
+        engineRunning: true,
+        inProgress: true,
+        status: engine.getStatus(),
+        message: "同步已在后台持续进行（数据或附件较多时耗时稍长），页面会自动更新最新状态。",
+      });
+    }
+
+    if (!outcome.status) {
+      return c.json({
+        engineRunning: false,
+        message: "当前未开启同步，笔记已保存在此设备。",
+      });
+    }
+    return c.json({ engineRunning: true, status: outcome.status });
   } catch (error) {
     return errorResponse(c, error);
   }
@@ -662,7 +700,10 @@ app.post("/lite-migration", async (c) => {
       identityResponse.status === 401 ? '请先重新登录原服务器账号' : `服务器身份核验失败（HTTP ${identityResponse.status}），原数据已保留`);
     const identity = await identityResponse.json() as {id?: string};
     if (typeof identity.id !== 'string' || !identity.id) throw new SyncError('INVALID_PAYLOAD', '无法核验迁移账号');
-    if (getLiteMigrationProgress(db).stage !== "complete") {
+    const previousProgress = getLiteMigrationProgress(db);
+    const switchingCompletedSource = previousProgress.stage === "complete"
+      && Boolean(previousProgress.remoteUrl && previousProgress.remoteUrl !== normalized);
+    if (previousProgress.stage !== "complete" || switchingCompletedSource) {
       await getBackupManager().createBackup({ type: "full", description: "下载 NAS 数据到本机前的自动备份" });
     }
 
@@ -1107,8 +1148,14 @@ app.post("/conflicts/:id/resolve", async (c) => {
       deviceId,
       userId,
     });
+    const syncTriggered = Boolean(getActiveEngine());
+    if (syncTriggered) {
+      // 冲突解决后立即唤醒引擎推送刚入队的版本，避免用户看到“已处理”却要干等下一轮周期。
+      try { notifyNetworkOnline(); } catch { /* 引擎未就绪不影响本地已提交的解决结果 */ }
+    }
     return c.json({
       ...result,
+      syncTriggered,
       remainingConflicts: countUnresolvedConflicts(db,active.id),
     });
   } catch (error) {
@@ -1156,7 +1203,7 @@ app.post("/conflicts/:id/fork", async (c) => {
     return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
   }
 
-  let body: { side?: unknown; deviceId?: unknown };
+  let body: { side?: unknown; deviceId?: unknown; resolveOriginal?: unknown };
   try {
     body = await c.req.json();
   } catch {
@@ -1164,6 +1211,7 @@ app.post("/conflicts/:id/fork", async (c) => {
   }
 
   const side = body.side === "remote" ? "remote" : "local";
+  const resolveOriginal = body.resolveOriginal === true;
   const deviceId = typeof body.deviceId === "string" && body.deviceId.trim()
     ? body.deviceId.trim()
     : getInstallationDeviceId(db) ?? undefined;
@@ -1177,8 +1225,17 @@ app.post("/conflicts/:id/fork", async (c) => {
       side,
       userId,
       deviceId,
+      resolveOriginal,
     });
-    return c.json(result);
+    const syncTriggered = Boolean(getActiveEngine());
+    if (syncTriggered) {
+      try { notifyNetworkOnline(); } catch { /* 忽略唤醒异常 */ }
+    }
+    return c.json({
+      ...result,
+      syncTriggered,
+      remainingConflicts: countUnresolvedConflicts(db, active.id),
+    });
   } catch (error) {
     return errorResponse(c, error);
   }

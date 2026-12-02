@@ -73,8 +73,12 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
           }
           const result = await getLiteMigrationProgress();
           if (!cancelled) {
+            const normalizedConnected = connectedUrl.trim().replace(/\/+$/, "");
+            const progress = result.progress || { stage: "pending" as const };
+            const completedOtherServer = progress.stage === "complete"
+              && Boolean(progress.remoteUrl && normalizedConnected && progress.remoteUrl.replace(/\/+$/, "") !== normalizedConnected);
             setLegacyLite(true);
-            setMigration(result.progress || { stage:"pending" });
+            setMigration(completedOtherServer ? { stage: "pending" } : progress);
           }
           return;
         }

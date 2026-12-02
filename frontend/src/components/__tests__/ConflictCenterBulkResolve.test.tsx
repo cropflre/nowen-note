@@ -681,4 +681,78 @@ describe("冲突中心批量处理", () => {
     expect(resolveConflictMock).not.toHaveBeenCalled();expect(host.textContent).toContain("附件整理冲突需逐项核对");
   });
 
+  it("免勾选即可一键全部解决普通冲突，并广播工作区与同步面板刷新事件", async () => {
+    fetchConflictsMock
+      .mockResolvedValueOnce({ total: conflicts.length, items: conflicts })
+      .mockResolvedValueOnce({ total: 0, items: [] });
+    const desktopSyncEvents: Event[] = [];
+    const onDesktopSync = (event: Event) => desktopSyncEvents.push(event);
+    window.addEventListener("nowen:desktop-sync-changed", onDesktopSync);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+
+    try {
+      await act(async () => { root?.render(<ConflictCenter deviceId="device-easy" />); });
+      await waitFor(() => expect(host.textContent).toContain("冲突（2）"));
+
+      // 未勾选任何项时，直接提供一键全部采用本机
+      const bulkAllLocal = Array.from(host.querySelectorAll("button"))
+        .find((button) => button.textContent === "全部保留本机");
+      expect(bulkAllLocal?.disabled).toBe(false);
+      await act(async () => bulkAllLocal?.click());
+
+      await waitFor(() => {
+        expect(resolveConflictMock).toHaveBeenCalledTimes(2);
+        expect(host.textContent).toContain("没有需要处理的冲突");
+      });
+      expect(desktopSyncEvents.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      window.removeEventListener("nowen:desktop-sync-changed", onDesktopSync);
+    }
+  });
+
+  it("点击保留两份（另存副本）时一步另存并解决冲突，且支持单条知识树免展开直接预检", async () => {
+    const treeItem = {
+      id: "tree-direct",
+      entityType: "knowledge_tree_node",
+      entityId: "note:note-direct",
+      localVersion: null,
+      remoteVersion: null,
+      localTitle: "目录冲突项",
+      remoteTitle: null,
+      diffFields: ["parentId"],
+      createdAt: "2026-10-10T03:00:00.000Z",
+    };
+    fetchConflictsMock
+      .mockResolvedValueOnce({ total: 2, items: [conflicts[0], treeItem] })
+      .mockResolvedValueOnce({ total: 1, items: [treeItem] });
+    forkConflictMock.mockResolvedValueOnce({ noteId: "forked-1", resolvedOriginal: true, remainingConflicts: 1 });
+    previewKnowledgeTreeRepairMock.mockResolvedValueOnce({ token: "direct-token", changes: [] });
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => { root?.render(<ConflictCenter deviceId="device-easy" />); });
+    await waitFor(() => expect(host.textContent).toContain("冲突（2）"));
+
+    const keepBothBtn = Array.from(host.querySelectorAll("button"))
+      .find((button) => button.textContent === "保留两份（另存副本）");
+    expect(keepBothBtn).toBeDefined();
+    await act(async () => keepBothBtn?.click());
+
+    await waitFor(() => {
+      expect(forkConflictMock).toHaveBeenCalledWith("conflict-1", "remote", "device-easy", true);
+      expect(host.textContent).toContain("已保留两份");
+    });
+
+    // 不必先点「查看」，单条知识树卡片的「保留云端版本」可直接点击触发预检
+    const treeCard = host.querySelector("li")!;
+    const treeRemoteBtn = [...treeCard.querySelectorAll("button")]
+      .find((button) => button.textContent === "保留云端版本");
+    expect(treeRemoteBtn?.disabled).toBe(false);
+    await act(async () => treeRemoteBtn?.click());
+    expect(previewKnowledgeTreeRepairMock).toHaveBeenCalledWith("keep-remote", ["tree-direct"]);
+  });
+
 });

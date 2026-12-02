@@ -177,10 +177,6 @@ app.use("*", async (c, next) => {
   });
 });
 
-// Log unsuccessful HTTP requests only by default. Do not print signed URLs.
-// Capability callbacks are excluded even when logging is temporarily verbose.
-app.use("*", (c, next) => (c.req.path.startsWith("/api/plugin-inbound/") || c.req.path === "/api/wechat-assistant/callback") ? next() : requestLogMiddleware(c, next));
-
 const isProd = process.env.NODE_ENV === "production";
 const corsOrigins = resolveCorsOrigins();
 
@@ -210,6 +206,11 @@ if (isProd) {
 //   - threshold 默认 1KB，小响应不压缩，图片等不可压缩类型会由中间件自动跳过；
 //   - 静态资源同时设置长期缓存和条件请求，刷新时优先命中浏览器缓存或返回 304。
 app.use("*", compress());
+
+// Log unsuccessful HTTP requests only by default. Do not print signed URLs.
+// Registered after compress() so error_logs can read uncompressed JSON error messages.
+// Capability callbacks are excluded even when logging is temporarily verbose.
+app.use("*", (c, next) => (c.req.path.startsWith("/api/plugin-inbound/") || c.req.path === "/api/wechat-assistant/callback") ? next() : requestLogMiddleware(c, next));
 
 // 初始化数据库
 getDb();

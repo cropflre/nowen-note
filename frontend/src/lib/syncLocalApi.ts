@@ -276,6 +276,10 @@ export function startSyncBootstrap(): Promise<SyncBootstrapProgress> {
   return request("/bootstrap", { method: "POST" });
 }
 
+export function fetchSyncBootstrapProgress(): Promise<SyncBootstrapProgress> {
+  return request("/bootstrap");
+}
+
 /** 同步引擎实时状态，供状态指示器轮询（比 diagnostics 轻量得多）。 */
 export interface SyncEngineSnapshot {
   running: boolean;
@@ -302,6 +306,7 @@ export function fetchSyncEngineStatus(): Promise<SyncEngineSnapshot> {
  */
 export function triggerSyncNow(): Promise<{
   engineRunning: boolean;
+  inProgress?: boolean;
   status?: SyncEngineSnapshot;
   message?: string;
 }> {
@@ -466,9 +471,14 @@ export function forkConflict(
   id: string,
   side: "local" | "remote",
   deviceId?: string,
-): Promise<{ noteId: string }> {
+  resolveOriginal?: boolean,
+): Promise<{ noteId: string; resolvedOriginal?: boolean; remainingConflicts?: number }> {
   return request(`/conflicts/${encodeURIComponent(id)}/fork`, {
     method: "POST",
-    body: JSON.stringify({ side, deviceId }),
+    body: JSON.stringify({
+      side,
+      deviceId,
+      ...(resolveOriginal !== undefined ? { resolveOriginal } : {}),
+    }),
   });
 }

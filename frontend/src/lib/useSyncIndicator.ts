@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { isAndroidNativeRuntime } from "./mobileLocalMode";
 import { MOBILE_SYNC_STATUS_CHANGED_EVENT } from "./mobileSyncStatus";
+import { DESKTOP_SYNC_CHANGED_EVENT } from "./desktopSyncEvents";
 import {
   fetchSyncDiagnostics,
   fetchSyncSettings,
@@ -147,11 +148,12 @@ export function useSyncIndicator(refreshKey?: unknown): SyncIndicatorSnapshot {
     void tick();
     const timer = setInterval(tick, isAndroidNativeRuntime() ? 5000 : POLL_INTERVAL_MS);
 
-    // 网络恢复时立即刷新一次，让指示灯不必等下个周期。
+    // 网络恢复或桌面/移动端完成同步、解决冲突时立即刷新，让指示灯不必等下个周期。
     const onOnline = () => { void tick(); };
     if (typeof window !== "undefined") window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOnline);
     window.addEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, onOnline);
+    window.addEventListener(DESKTOP_SYNC_CHANGED_EVENT, onOnline);
 
     return () => {
       cancelled = true;
@@ -159,6 +161,7 @@ export function useSyncIndicator(refreshKey?: unknown): SyncIndicatorSnapshot {
       if (typeof window !== "undefined") window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOnline);
       window.removeEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, onOnline);
+      window.removeEventListener(DESKTOP_SYNC_CHANGED_EVENT, onOnline);
     };
   }, [refreshKey]);
 

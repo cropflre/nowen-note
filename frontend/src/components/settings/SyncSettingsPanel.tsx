@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import { OfflineAvailability } from "./OfflineAvailability";
 import { formatAppDateTime } from "@/lib/dateTime";
-import { SYNC_SNAPSHOT_APPLIED_EVENT } from "@/lib/syncEngine";
+import { DESKTOP_SYNC_CHANGED_EVENT, notifyDesktopSyncChanged } from "@/lib/desktopSyncEvents";
+import * as syncLocalApi from "@/lib/syncLocalApi";
 import {
   connectSyncServer,
   disableSync,
@@ -26,15 +27,32 @@ import {
   startSyncBootstrap,
   SyncV2DisabledError,
   triggerSyncNow,
+  type SyncBootstrapProgress,
   type SyncDiagnostics,
   type SyncSettingsResponse,
 } from "@/lib/syncLocalApi";
 
-function notifyWorkspaceSyncRefresh(): void {
-  try {
-    window.dispatchEvent(new Event(SYNC_SNAPSHOT_APPLIED_EVENT));
-    window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason: "sync-v2" } }));
-  } catch { /* ignore in non-browser tests */ }
+const BOOTSTRAP_STAGE_LABELS: Record<SyncBootstrapProgress["status"], string> = {
+  pending: "准备开始首次同步…",
+  preparing: "正在连接服务器并准备同步基线…",
+  pulling: "正在从云端拉取笔记与目录数据（大库可能需要 1~2 分钟，请勿关闭）…",
+  reconciling: "正在比对本机与云端内容…",
+  pushing: "正在上传本机独有的笔记…",
+  verifying: "正在核对数据完整性与知识树结构…",
+  ready: "首次同步初始化已完成",
+  failed: "首次同步初始化未完成",
+};
+
+function normalizeSyncServerInput(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return trimmed;
+  return `http://${trimmed}`;
+}
+
+function notifyWorkspaceSyncRefresh(reason = "sync-v2"): void {
+  notifyDesktopSyncChanged({ refreshWorkspace: true, reason });
 }
 
 /**
@@ -59,6 +77,7 @@ export function SyncSettingsPanel() {
   const [twoFactorTicket, setTwoFactorTicket] = useState("");
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [copiedDiagnostic, setCopiedDiagnostic] = useState(false);
+  const [bootstrapStage, setBootstrapStage] = useState<SyncBootstrapProgress["status"] | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -100,28 +119,58 @@ export function SyncSettingsPanel() {
   useEffect(() => {
     void reload();
     const timer = window.setInterval(() => { void reload(); }, pollMs);
-    return () => window.clearInterval(timer);
+    const onSyncChanged = () => { void reload(); };
+    window.addEventListener(DESKTOP_SYNC_CHANGED_EVENT, onSyncChanged);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(DESKTOP_SYNC_CHANGED_EVENT, onSyncChanged);
+    };
   }, [reload, pollMs]);
 
   const bootstrap = async () => {
     setAction("bootstrap");
-    const progress = await startSyncBootstrap();
-    if (progress.status === "failed") {
-      throw new Error(progress.error || "首次同步初始化失败，请重试。");
+    setBootstrapStage("preparing");
+    let fetchBootstrapProgress: (() => Promise<SyncBootstrapProgress>) | undefined;
+    try {
+      const candidate = (syncLocalApi as Record<string, unknown>).fetchSyncBootstrapProgress;
+      if (typeof candidate === "function") {
+        fetchBootstrapProgress = candidate as () => Promise<SyncBootstrapProgress>;
+      }
+    } catch {
+      /* partial test mocks may omit optional exports */
     }
-    notifyWorkspaceSyncRefresh();
-    setNotice(progress.status === "ready" && progress.engineRunning
-      ? "同步初始化已完成，笔记已同步到本机，后续修改将在后台自动同步。"
-      : "后台同步尚未启动，请继续首次同步。未同步修改仍保留在本机。");
+    const pollTimer = fetchBootstrapProgress
+      ? window.setInterval(() => {
+        void fetchBootstrapProgress!()
+          .then((progress) => {
+            if (progress?.status) setBootstrapStage(progress.status);
+          })
+          .catch(() => { /* 忽略轮询抖动 */ });
+      }, 1500)
+      : null;
+    try {
+      const progress = await startSyncBootstrap();
+      setBootstrapStage(progress.status);
+      if (progress.status === "failed") {
+        throw new Error(progress.error || "首次同步初始化失败，请重试。");
+      }
+      notifyWorkspaceSyncRefresh();
+      setNotice(progress.status === "ready" && progress.engineRunning
+        ? "同步初始化已完成，笔记已同步到本机，后续修改将在后台自动同步。"
+        : "后台同步尚未启动，请继续首次同步。未同步修改仍保留在本机。");
+    } finally {
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+    }
   };
 
   const handleConnect = async () => {
     if (busy) return;
-    const trimmed = serverUrl.trim();
+    const trimmed = normalizeSyncServerInput(serverUrl);
     if (!/^https?:\/\//i.test(trimmed)) {
       setError("服务器地址需要以 http:// 或 https:// 开头");
       return;
     }
+    if (trimmed !== serverUrl) setServerUrl(trimmed);
     if (!twoFactorTicket && (!username.trim() || !password)) {
       setError("请输入同步服务器的账号和密码");
       return;
@@ -204,9 +253,20 @@ export function SyncSettingsPanel() {
     setNotice(null);
     try {
       const result = await triggerSyncNow();
-      notifyWorkspaceSyncRefresh();
+      notifyWorkspaceSyncRefresh("sync-now");
       if (!result.engineRunning && result.message) {
         setNotice(result.message);
+      } else if (result.inProgress) {
+        setNotice(result.message || "同步已在后台持续进行（大库或附件同步耗时较长），页面会自动更新最新状态。");
+      } else if (result.status?.state === "error") {
+        const code = result.status.lastError || "SERVER_ERROR";
+        setError(SYNC_ERROR_LABELS[code] || `同步遇到错误（${code}）`);
+      } else if (result.status?.state === "offline") {
+        setNotice("当前处于离线状态，修改已安全保存在本机，联网后将自动同步。");
+      } else if ((result.status?.conflictCount ?? 0) > 0) {
+        setNotice(`已触发一轮同步检查，发现 ${result.status?.conflictCount} 项冲突待处理，可在下方一键解决。`);
+      } else if ((result.status?.pendingCount ?? 0) > 0) {
+        setNotice(`已触发一轮同步检查，仍有 ${result.status?.pendingCount} 条修改等待上传。`);
       } else {
         setNotice("已触发一轮同步检查。");
       }
@@ -226,6 +286,7 @@ export function SyncSettingsPanel() {
     setNotice(null);
     try {
       const result = await disableSync();
+      notifyDesktopSyncChanged({ reason: "sync-disabled" });
       setNotice(result.message);
       await reload();
     } catch (err) {
@@ -234,6 +295,15 @@ export function SyncSettingsPanel() {
     } finally {
       setAction(null);
     }
+  };
+
+  const scrollToConflicts = () => {
+    try {
+      document.querySelector<HTMLElement>("[data-sync-conflict-center]")?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "start",
+      });
+    } catch { /* ignore */ }
   };
 
   const handleCopyDiagnostic = async () => {
@@ -390,6 +460,13 @@ export function SyncSettingsPanel() {
                     : "账号已登录，请点击下方按钮完成首次同步。未同步修改仍保留在本机。"}
           </p>
 
+          {action === "bootstrap" && bootstrapStage ? (
+            <div role="status" className="flex items-center gap-2 rounded-lg border border-indigo-500/25 bg-indigo-500/8 px-3 py-2 text-xs text-indigo-700 dark:text-indigo-300">
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              <span>{BOOTSTRAP_STAGE_LABELS[bootstrapStage] || "正在初始化同步…"}</span>
+            </div>
+          ) : null}
+
           {settings.authorized && mode === "server" && !settings.engineRunning ? (
             <button
               type="button"
@@ -432,12 +509,23 @@ export function SyncSettingsPanel() {
                   {diagnostics.pendingMutations > 0 ? `${diagnostics.pendingMutations} 条等待上传` : "已全部上传"}
                 </p>
               </div>
-              <div className="rounded-lg bg-muted/40 px-3 py-2">
-                <p className="text-[11px] text-muted-foreground">冲突检查</p>
-                <p className={`mt-0.5 text-xs font-medium ${diagnostics.conflictCount > 0 ? "text-amber-600 dark:text-amber-400" : ""}`}>
-                  {diagnostics.conflictCount > 0 ? `${diagnostics.conflictCount} 项待处理` : "无冲突"}
-                </p>
-              </div>
+              {diagnostics.conflictCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={scrollToConflicts}
+                  className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-left transition-colors hover:bg-amber-500/15"
+                >
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300">冲突检查 · 点击去处理 ↓</p>
+                  <p className="mt-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    {diagnostics.conflictCount} 项待处理
+                  </p>
+                </button>
+              ) : (
+                <div className="rounded-lg bg-muted/40 px-3 py-2">
+                  <p className="text-[11px] text-muted-foreground">冲突检查</p>
+                  <p className="mt-0.5 text-xs font-medium">无冲突</p>
+                </div>
+              )}
             </div>
           ) : null}
 
@@ -475,7 +563,7 @@ export function SyncSettingsPanel() {
 
         {/* 一步登录表单（仅未授权时显示） */}
         {showLogin ? (
-          <form className="space-y-3 rounded-xl border border-app-border bg-app-surface p-4" onSubmit={(event) => { event.preventDefault(); void handleConnect(); }}>
+          <form noValidate className="space-y-3 rounded-xl border border-app-border bg-app-surface p-4" onSubmit={(event) => { event.preventDefault(); void handleConnect(); }}>
             <div className="space-y-1">
               <h4 className="flex items-center gap-2 text-sm font-medium">
                 <Server className="h-4 w-4" />
@@ -491,7 +579,11 @@ export function SyncSettingsPanel() {
                 type="url"
                 value={serverUrl}
                 onChange={(event) => setServerUrl(event.target.value)}
-                placeholder="http://192.168.1.10:3000"
+                onBlur={() => {
+                  const normalized = normalizeSyncServerInput(serverUrl);
+                  if (normalized && normalized !== serverUrl) setServerUrl(normalized);
+                }}
+                placeholder="http://note.nowen.cn 或 192.168.1.10:3000"
                 className="w-full rounded-lg border bg-transparent px-3 py-2 text-sm"
                 disabled={busy || !!twoFactorTicket}
                 required
