@@ -113,6 +113,19 @@ docker compose up -d
 
 > 首次登录后请立即修改默认密码。公网部署还应配置 HTTPS、备份、正确的公开访问地址，并按需收紧 CORS。
 
+### Cloudflare Workers 免费一键部署（无需服务器，实验性）
+
+没有服务器或 NAS？可直接免费部署到 **Cloudflare Workers Free + 免费 SQLite Durable Objects**（无需绑卡、无需独立域名）：
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cropflre/nowen-note/tree/main/deploy/cloudflare)
+
+1. 点击上方按钮并登录免费的 Cloudflare 账号（按提示授权 GitHub）。
+2. 在 `ADMIN_PASSWORD` 中填写管理员 `admin` 的初始密码（至少 8 位）。
+3. 点击部署，等待 1～3 分钟后打开生成的 `*.workers.dev` 地址，使用 `admin` 和刚才设置的密码登录。
+
+- **完整傻瓜式教程 & AI Agent 一键安装提示词**：[docs/tutorials/cloudflare-deploy.md](./docs/tutorials/cloudflare-deploy.md)
+- **部署配置与限制详情**：[deploy/cloudflare/README.md](./deploy/cloudflare/README.md)（支持笔记、笔记本、标签、知识树、搜索与 900 MB 上限保护的 SQLite 附件；实时协作、插件、任务提醒、完整跨设备同步、备份恢复与 AI 请使用上方 Docker 完整版）
+
 ### 绿联 NAS / 飞牛 NAS 远程连接登录
 
 Nowen Note 支持部署在 **绿联 NAS（UGOS / UGOS Pro）** 与 **飞牛 NAS（fnOS）** 上。可使用 Releases 中对应的 `.upk` / `.fpk` 安装包，也可以直接通过 Docker Compose 部署。

@@ -4,11 +4,13 @@
 
 ## 部署
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cropflre/nowen-note/tree/codex/cloudflare-nowen-note/deploy/cloudflare)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cropflre/nowen-note/tree/main/deploy/cloudflare)
 
 1. 点击上面的按钮，登录（或注册）使用 Workers Free 套餐的 Cloudflare 账号。
 2. 填写 `ADMIN_PASSWORD`，这是管理员账号 `admin` 的初始密码，至少 8 个字符。
 3. 点击部署，等待构建完成，打开分配的 `*.workers.dev` 地址，用 `admin` 和刚才的密码登录。
+
+完整傻瓜式图文步骤与 **AI Agent 一键安装提示词**，请参阅 [Cloudflare Workers 免费一键部署教程](../../docs/tutorials/cloudflare-deploy.md)。
 
 该部署使用 Workers Free 和两个 SQLite Durable Object。`NOWEN` 存放笔记、附件元数据和首次启动时生成的登录签名密钥。独立的 `ATTACHMENTS` 存放附件字节，每个文件分块写入，所有分块成功后才确认写入。
 

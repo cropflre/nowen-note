@@ -31,6 +31,7 @@
 | 你的目标 | 建议顺序 |
 |---|---|
 | **第一次使用** | [5 分钟快速上手](./quick-start.md) → [界面概览](./ui-overview.md) → [创建第一篇笔记](./first-note.md) |
+| **免服务器免费试用** | [Cloudflare Workers 一键部署](./cloudflare-deploy.md)（含网页按钮与 AI Agent 提示词） |
 | **部署到 NAS / 服务器** | [Docker 部署](./docker-deploy.md) → [NAS 部署](./nas-deploy.md) → [备份与迁移](./backup-migrate.md) |
 | **高效写作和整理知识** | [富文本编辑器](./editor-rich-text.md) → [Markdown 编辑器](./editor-markdown.md) → [标签与收藏](./tags-favorites.md) → [搜索](./search.md) |
 | **团队协作与公开发布** | [工作区](./workspace.md) → [实时协作](./realtime-collab.md) → [分享与权限](./sharing.md) |
@@ -122,6 +123,7 @@ Nowen Note 还支持把笔记本发布为公开知识空间，并按目录继承
 | 教程 | 内容 |
 |---|---|
 | [Docker 一键部署](./docker-deploy.md) | Docker Compose v2、端口、数据卷和日志 |
+| [Cloudflare Workers 免费一键部署](./cloudflare-deploy.md) | 无需服务器，网页一键部署与 AI Agent 自动安装提示词（实验性） |
 | [NAS 部署](./nas-deploy.md) | 群晖、绿联、飞牛、威联通和极空间 |
 | [Windows 本地部署](./windows-deploy.md) | Node.js 本地运行和开发环境 |
 | [完整部署指南](../deployment.md) | 桌面端、移动端、NAS 和 ARM64 汇总 |
