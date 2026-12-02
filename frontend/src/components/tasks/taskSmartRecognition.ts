@@ -286,13 +286,14 @@ export function parseTaskQuickAdd(input: string, now = new Date()): TaskQuickAdd
         reminderOffsets.push(0);
     }
 
-    const cleanTitle = cleanupTitle(removeRanges(raw, consumedRanges));
+    const recognizedRanges = mergeRanges(consumedRanges);
+    const cleanTitle = cleanupTitle(raw, recognizedRanges, protectedRanges);
 
     return {
         cleanTitle,
         taskPatch,
         reminderOffsets: sortUniqueOffsets(reminderOffsets),
-        recognizedRanges: mergeRanges(consumedRanges),
+        recognizedRanges,
     };
 }
 
@@ -853,24 +854,39 @@ function rangesOverlap(a: MatchRange, b: MatchRange): boolean {
     return a.start < b.end && b.start < a.end;
 }
 
-function cleanupTitle(title: string): string {
-    return title
-        .replace(/[，,。；;]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-}
+function cleanupTitle(text: string, ranges: MatchRange[], protectedRanges: MatchRange[]): string {
+    if (ranges.length === 0) return text.replace(/\s+/g, " ").trim();
 
-function removeRanges(text: string, ranges: MatchRange[]): string {
-    if (ranges.length === 0) return text;
-    const merged = mergeRanges(ranges);
-    let out = "";
+    const parts: MatchRange[] = [];
     let cursor = 0;
-    for (const range of merged) {
-        if (range.start > cursor) out += text.slice(cursor, range.start);
-        cursor = Math.max(cursor, range.end);
+    for (const range of ranges) {
+        parts.push({ start: cursor, end: range.start });
+        cursor = range.end;
     }
-    if (cursor < text.length) out += text.slice(cursor);
-    return out;
+    parts.push({ start: cursor, end: text.length });
+
+    // 只清理标题首尾因移除识别词留下的分隔符，正文中的标点保留。
+    const hasTitleText = (part: MatchRange) => /[^\s，,。；;]/.test(text.slice(part.start, part.end));
+    const first = parts.findIndex(hasTitleText);
+    if (first === -1) return "";
+    let last = parts.length - 1;
+    while (!hasTitleText(parts[last])) last--;
+
+    if (first > 0) {
+        const part = parts[first];
+        part.start += text.slice(part.start, part.end).search(/[^\s，,。；;]/);
+    }
+    if (last < parts.length - 1) {
+        const part = parts[last];
+        const separators = part.start + text.slice(part.start, part.end).search(/[\s，,。；;]*$/);
+        // 链接尾部的逗号可能属于 URL。本段的识别范围与链接没有重叠。
+        const protectedEnd = protectedRanges.reduce((end, range) =>
+            range.end <= part.end ? Math.max(end, range.end) : end, separators);
+        part.end = protectedEnd;
+    }
+    return parts.slice(first, last + 1)
+        .map((part) => text.slice(part.start, part.end)).join("")
+        .replace(/\s+/g, " ").trim();
 }
 
 function mergeRanges(ranges: MatchRange[]): MatchRange[] {

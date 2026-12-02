@@ -41,6 +41,7 @@
         { "file": "frontend/src/lib/__tests__/nativeTreeSchemaMigration.test.ts", "case": "DCC-002: native diary posts keep file attachments locally and in the Outbox; edits without the field keep them" },
         { "file": "backend/tests/journal-trash-routes.test.ts", "case": "DCC-002: restored journals capture durable Outbox intent and failed restoration rolls back all writes" },
         { "file": "frontend/src/components/__tests__/KnowledgeTreeInlineRename.test.tsx", "case": "DCC-002: failed template rename preserves the typed name for retry and the created document" },
+        { "file": "frontend/src/components/__tests__/TaskCenterQuickAddIntegration.test.tsx", "case": "DCC-002: quick add preserves title commas in the create payload while parsing a reminder" },
         {"file": "backend/tests/ai-memory.test.ts", "case": "DCC-002 archive note projection enters existing Sync V2 outbox in the same transaction"},
         { "file": "backend/tests/migration-restart.test.ts", "case": "DCC-002: a killed migration worker resumes after reopening without duplicate notes or lost Outbox" },
         { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-002: Migration Hub final bodies converge across push batches without self-conflicts" },

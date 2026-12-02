@@ -338,6 +338,27 @@ describe("TaskCenter quick-add integration", () => {
         expect(input!.value).toBe("");
     });
 
+    it("DCC-002: quick add preserves title commas in the create payload while parsing a reminder", async () => {
+        await renderTaskCenter(root);
+        const input = host.querySelector<HTMLInputElement>("[aria-label='tasks.newTask']")!;
+        const submit = host.querySelector<HTMLButtonElement>("[aria-label='tasks.add']")!;
+        await act(async () => {
+            setInputValue(input, "今天下午3点，确认报价，联系客户, 发邮件，提前3小时");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            await flush();
+        });
+        await act(async () => {
+            submit.click();
+            await flush();
+        });
+        expect(apiMocks.createTask).toHaveBeenCalledOnce();
+        expect(apiMocks.createTask).toHaveBeenCalledWith(expect.objectContaining({
+            title: "确认报价，联系客户, 发邮件",
+            dueAt: "2026-07-08T15:00",
+        }));
+        expect(apiMocks.createTaskReminder).toHaveBeenCalledWith("new-task", 180);
+    });
+
     it("creates a task using manual date, time and reminders over recognized fields", async () => {
         await renderTaskCenter(root);
         const title = host.querySelector<HTMLInputElement>("[aria-label='tasks.newTask']")!;
