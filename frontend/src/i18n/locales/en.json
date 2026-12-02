@@ -2072,7 +2072,8 @@
       "gregorian": "Gregorian",
       "lunar": "Lunar",
       "lunarYears": "lunar year(s)",
-      "lunarDate": "Lunar"
+      "lunarDate": "Lunar",
+      "lunarLeapMonth": "Leap month"
     },
     "templates": {
       "title": "Task Templates",

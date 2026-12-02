@@ -19,17 +19,19 @@ function nextDateFromCustomRule(base: Date, rule: any): Date | null {
   const freq = rule.frequency;
   const interval = Math.max(1, Number(rule.interval) || 1);
   if (!Number.isSafeInteger(Number(rule.interval)) || Number(rule.interval) < 1) return null;
-  if (freq === "week" && rule.weekdays !== undefined && (!Array.isArray(rule.weekdays) || rule.weekdays.some((day: unknown) => !Number.isInteger(day) || Number(day) < 0 || Number(day) > 6))) return null;
 
   // TASK-RECURRENCE-LUNAR-01: 农历年循环
   if (rule.calendar === "lunar") {
+    if (freq !== "year" || (rule.leap !== undefined && typeof rule.leap !== "boolean")) return null;
     return getNextLunarYearDate(base, {
       interval,
       lunarMonth: Number(rule.lunarMonth),
       lunarDay: Number(rule.lunarDay),
+      leap: rule.leap,
     });
   }
 
+  if (freq === "week" && rule.weekdays !== undefined && (!Array.isArray(rule.weekdays) || rule.weekdays.some((day: unknown) => !Number.isInteger(day) || Number(day) < 0 || Number(day) > 6))) return null;
   if (freq === "day") {
     const next = new Date(base);
     next.setDate(next.getDate() + interval);

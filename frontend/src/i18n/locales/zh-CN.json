@@ -2072,7 +2072,8 @@
       "gregorian": "公历",
       "lunar": "农历",
       "lunarYears": "个农历年",
-      "lunarDate": "农历"
+      "lunarDate": "农历",
+      "lunarLeapMonth": "闰月"
     },
     "templates": {
       "title": "任务模板",

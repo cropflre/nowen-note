@@ -2,7 +2,7 @@ import { isTaskCompletedToday } from "@/components/tasks/taskLifecycle";
 import { getTaskComposerContext, isTaskComposerContextCurrent, registerTaskComposerCache, TaskComposerApiError, updateRepeatingTaskOnline } from "./taskComposerApi";
 import i18n from "@/i18n";
 import { cacheConfirmedNativeTasks } from "./nativeTaskComposerCache";
-import { NATIVE_TASK_REPEAT_FIELDS, nativeTaskRepeatValues } from "./nativeTaskFields";
+import { NATIVE_TASK_REPEAT_FIELDS, nativeTaskRepeatRuleJson, nativeTaskRepeatValues } from "./nativeTaskFields";
 import type {
   Diary,
   DiaryStats,
@@ -211,7 +211,10 @@ export function installMobileLocalModuleBridge(
       return { ...result, task: visibleTask };
     }
     const updatedAt = now();
-    const task = { ...current,...patch,id,userId,workspaceId:null,updatedAt };
+    const task = {
+      ...current, ...patch, id, userId, workspaceId: null, updatedAt,
+      repeatRuleJson: nativeTaskRepeatRuleJson(patch.repeatRuleJson === undefined ? current.repeatRuleJson : patch.repeatRuleJson),
+    };
     if (patch.isCompleted !== undefined && patch.status === undefined) task.status = patch.isCompleted ? "done" : "todo";
     if (patch.status !== undefined && patch.isCompleted === undefined) task.isCompleted = patch.status === "done" ? 1 : 0;
     if (patch.isCompleted !== undefined || patch.status !== undefined) task.completedAt = task.isCompleted ? (current.isCompleted ? current.completedAt || now() : now()) : null;

@@ -14,7 +14,7 @@ export const APP_BRIDGE_V3_METHODS = [
   "storage.set",
   "storage.delete",
   "data.query", "data.get", "data.put", "data.delete", "data.migrate", "data.restore",
-  "notes.list", "tasks.list",
+  "notes.list", "tasks.list", "tasks.create", "tasks.update",
   "action.execute",
   "navigation.open",
   "notification.show",

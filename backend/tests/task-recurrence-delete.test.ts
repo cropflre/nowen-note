@@ -44,6 +44,90 @@ test("monthly completion accepts SQLite wall times without generating NaN dates"
   assert.equal(response.body.generatedTask.dueDate,"2026-10-20");
   assert.equal(response.body.generatedTask.dueAt,"2026-10-20T16:30:00");
 });
+const lunarRule = { calendar: "lunar", frequency: "year", interval: 1, lunarMonth: 10, lunarDay: 24 };
+
+test("lunar yearly completion follows the original lunar birthday and preserves timing and reminders", async () => {
+  const created = await request("/tasks", "POST", {
+    title: "Birthday", dueAt: "2026-12-02T09:30", repeatRule: "custom", repeatEndCount: 3, repeatRuleJson: lunarRule,
+  });
+  assert.equal(created.status, 201);
+  const first = created.body;
+  db.prepare("INSERT INTO task_reminders (id, taskId, userId, offsetMinutes, timezoneOffsetMinutes, enabled) VALUES (?, ?, 'owner', 60, -480, 1)").run(randomUUID(), first.id);
+
+  const next = (await request(`/tasks/${first.id}/toggle`, "PATCH")).body.generatedTask;
+  assert.equal(next.dueAt, "2027-11-21T09:30");
+  assert.equal(next.repeatGroupId, first.id);
+  assert.equal(next.repeatGeneratedFromId, first.id);
+  assert.deepEqual(JSON.parse(next.repeatRuleJson), lunarRule);
+  assert.deepEqual(db.prepare("SELECT userId, offsetMinutes, timezoneOffsetMinutes FROM task_reminders WHERE taskId=?").all(next.id), [{ userId: "owner", offsetMinutes: 60, timezoneOffsetMinutes: -480 }]);
+
+  const third = (await request(`/tasks/${next.id}`, "PUT", { isCompleted: 1 })).body.generatedTask;
+  assert.equal(third.dueAt, "2028-12-09T09:30");
+  assert.equal(third.repeatSequenceIndex, 3);
+  assert.equal((await request(`/tasks/${third.id}/toggle`, "PATCH")).body.generatedTask, null);
+});
+
+test("lunar recurrence reminder failure rolls completion and successor creation back so the request can retry", async () => {
+  for (const method of ["PATCH", "PUT", "POST"] as const) {
+    const { body: first } = await request("/tasks", "POST", {
+      title: "Birthday", dueDate: "2026-12-02", repeatRule: "custom", repeatRuleJson: lunarRule,
+    });
+    db.prepare("INSERT INTO task_reminders (id, taskId, userId) VALUES (?, ?, 'owner')").run(randomUUID(), first.id);
+    const complete = () => method === "POST"
+      ? request("/tasks/batch", method, { action: "complete", ids: [first.id] })
+      : request(method === "PATCH" ? `/tasks/${first.id}/toggle` : `/tasks/${first.id}`, method, method === "PUT" ? { isCompleted: 1 } : undefined);
+
+    db.exec("CREATE TRIGGER disable_reminder_copy BEFORE INSERT ON task_reminders BEGIN SELECT RAISE(ABORT, 'Reminder insert interrupted'); END");
+    try {
+      assert.equal((await complete()).status, 500);
+      assert.deepEqual(db.prepare("SELECT isCompleted, repeatNextGeneratedId FROM tasks WHERE id=?").get(first.id), { isCompleted: 0, repeatNextGeneratedId: null });
+      assert.equal(db.prepare("SELECT 1 FROM tasks WHERE repeatGeneratedFromId=?").get(first.id), undefined);
+    } finally {
+      db.exec("DROP TRIGGER disable_reminder_copy");
+    }
+    assert.equal((await complete()).status, 200);
+    assert.deepEqual(db.prepare("SELECT dueDate FROM tasks WHERE repeatGeneratedFromId=?").all(first.id), [{ dueDate: "2027-11-21" }]);
+  }
+});
+
+test("lunar yearly fallback preserves the 30th day and returns to the original leap month", async () => {
+  const repeatRuleJson = { ...lunarRule, lunarMonth: 6, lunarDay: 30, leap: true };
+  const first = (await request("/tasks", "POST", {
+    title: "Leap month anniversary", dueDate: "2025-08-22", repeatRule: "custom", repeatRuleJson,
+  })).body;
+  let current = first;
+  for (let year = 2026; year <= 2036; year++) {
+    current = (await request(`/tasks/${current.id}/toggle`, "PATCH")).body.generatedTask;
+    assert.deepEqual(JSON.parse(current.repeatRuleJson), repeatRuleJson);
+    if (year === 2026) assert.equal(current.dueDate, "2026-08-12");
+    if (year === 2027) assert.equal(current.dueDate, "2027-08-01");
+    if (year === 2036) assert.equal(current.dueDate, "2036-08-21");
+  }
+});
+
+test("invalid and unauthorized lunar recurrence writes leave the original task intact", async () => {
+  const payload = { title: "Birthday", dueDate: "2026-12-02", repeatRule: "custom", repeatRuleJson: lunarRule };
+  const first = (await request("/tasks", "POST", payload)).body;
+  const readFirst = () => db.prepare("SELECT * FROM tasks WHERE id=?").get(first.id);
+  const original = readFirst();
+  const invalid = [{ frequency: "month" }, { lunarMonth: 0 }, { lunarMonth: 13 }, { lunarDay: 31 }, { leap: "true" }];
+  for (const patch of invalid) {
+    const repeatRuleJson = { ...lunarRule, ...patch };
+    assert.equal((await request("/tasks", "POST", { ...payload, repeatRuleJson })).status, 400);
+    assert.equal((await request(`/tasks/${first.id}`, "PUT", { repeatRuleJson })).status, 400);
+  }
+  assert.equal((await request(`/tasks/${first.id}`, "PUT", { repeatRuleJson: { ...lunarRule, lunarDay: 25 } }, "other")).status, 403);
+  assert.equal((await request(`/tasks/${first.id}/toggle`, "PATCH", undefined, "other")).status, 403);
+  assert.deepEqual(readFirst(), original);
+});
+
+test("existing lunar rules with numeric strings continue to generate successors", async () => {
+  const { body: first } = await request("/tasks", "POST", {
+    title: "Existing birthday", dueDate: "2026-12-02", repeatRule: "custom", repeatRuleJson: lunarRule,
+  });
+  db.prepare("UPDATE tasks SET repeatRuleJson=? WHERE id=?").run(JSON.stringify({ ...lunarRule, lunarMonth: "10", lunarDay: "24" }), first.id);
+  assert.equal((await request(`/tasks/${first.id}/toggle`, "PATCH")).body.generatedTask.dueDate, "2027-11-21");
+});
 test("legacy corrupt dates can be completed, stopped or deleted without generating corrupt successors",async()=>{
   for(const action of ["toggle","single","stop","series"]){
     const task=(await request("/tasks","POST",{title:"Corrupt legacy",dueDate:"2026-09-20",repeatRule:"monthly"})).body;

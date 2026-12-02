@@ -1,5 +1,7 @@
 # Community Registry V1
 
+官方公开目录的投稿、Publisher 注册和管理员本地安装流程见[社区插件贡献指南](./community.md)。
+
 Registry 是可镜像的开放 JSON 协议，不绑定 GitHub Raw。管理员可在插件中心配置 HTTPS 镜像或自建来源。
 
 ```json

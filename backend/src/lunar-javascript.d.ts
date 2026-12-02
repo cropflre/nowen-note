@@ -5,12 +5,16 @@ declare module "lunar-javascript" {
     toYmd(): string;
   }
   export class Lunar {
-    static fromYmd(year: number, month: number, day: number, leapMonth?: boolean): Lunar;
+    static fromYmd(year: number, month: number, day: number): Lunar;
     getYear(): number;
     getMonth(): number;
     getDay(): number;
     getMonthInChinese(): string;
     getDayInChinese(): string;
     getSolar(): Solar;
+  }
+  export class LunarYear {
+    static fromYear(year: number): LunarYear;
+    getMonth(month: number): { getDayCount(): number } | null;
   }
 }

@@ -46,6 +46,7 @@
         { "file": "backend/tests/migration-restart.test.ts", "case": "DCC-002: a killed migration worker resumes after reopening without duplicate notes or lost Outbox" },
         { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-002: Migration Hub final bodies converge across push batches without self-conflicts" },
         { "file": "backend/tests/application-v3-dashboard-data.test.ts", "case": "V3 collections isolate scopes, reject stale writes and restore migrations and retained uninstall data" },
+        { "file": "backend/tests/task-recurrence-delete.test.ts", "case": "lunar recurrence reminder failure rolls completion and successor creation back so the request can retry" },
         {"file": "backend/tests/agent-workflow.test.ts", "case": "DCC-002: Outbox failure preserves the completed note, retries only tasks and survives reopening"},
         {"file": "backend/tests/agent-workflow.test.ts", "case": "reviewed task edits rotate approval, exclude drafts and persist only the selected fields once (DCC-002)"},
         { "file": "backend/tests/agent.test.ts", "case": "approved editor save captures Outbox intent and keeps it after reopening (DCC-002)" },
@@ -65,10 +66,14 @@
           "file": "backend/tests/sync-v2-personal-entities.test.ts",
           "case": "task schedule and recurrence survive Outbox, server apply and local apply, including older peers"
         },
+        { "file": "backend/tests/sync-v2-personal-entities.test.ts", "case": "lunar recurrence retains the original leap month through Outbox and on both receiving devices" },
+        { "file": "backend/tests/task-recurrence-delete.test.ts", "case": "lunar yearly completion follows the original lunar birthday and preserves timing and reminders" },
+        { "file": "backend/tests/application-v3-runtime.test.ts", "case": "DCC-002: V3 task writes persist and enter the task Outbox" },
         {
           "file": "frontend/src/lib/__tests__/nativeTreeSchemaMigration.test.ts",
           "case": "upgrades schema 7 task recurrence and caches confirmed batches without overwriting edits or Outbox"
         },
+        { "file": "frontend/src/lib/__tests__/nativeTreeSchemaMigration.test.ts", "case": "native lunar recurrence edits keep the leap anchor in SQLite and the pending Outbox after reopening" },
         {
           "file": "backend/tests/sync-v2-mobile-multidevice.test.ts",
           "case": "native task archive rolls back data and Outbox together on a child enqueue failure"
@@ -366,6 +371,8 @@
         { "file": "backend/tests/mcp-team-space.test.ts", "case": "DCC-006: revoked, expired and deleted team tokens stop immediately" },
         { "file": "backend/tests/mcp-team-space.test.ts", "case": "DCC-006: token audit logs record space and result without credentials or note bodies" },
         { "file": "backend/tests/mcp-task-delete.test.ts", "case": "DCC-006: MCP task update rejects extra fields before changing the task" },
+        { "file": "backend/tests/task-recurrence-delete.test.ts", "case": "invalid and unauthorized lunar recurrence writes leave the original task intact" },
+        { "file": "backend/tests/application-v3-runtime.test.ts", "case": "DCC-006: V3 task writes reject missing grants and stay inside account and workspace ACLs" },
         { "file": "backend/tests/mcp-task-delete.test.ts", "case": "DCC-006: task deletion stays inside the token owner's personal tasks, write scope and write-enabled connections" },
         { "file": "backend/tests/mcp-task-delete.test.ts", "case": "DCC-006: standalone stdio MCP with a notebook whitelist deletes only confirmed personal tasks" },
         { "file": "frontend/src/lib/__tests__/mcpConnections.test.ts", "case": "DCC-006: groups personal, shared and team notebooks without mixing same-name notebooks" },

@@ -16,6 +16,7 @@ import { runChangeFeedSuppressed } from "../src/sync/suppression";
 import { runWithOutboxSuppressed } from "../src/sync/context";
 import { readLocalState } from "../src/sync/bootstrap";
 import { diaryAttachmentsRepository } from "../src/repositories";
+import { generateNextRepeatedTask } from "../src/lib/taskRecurrence";
 
 /**
  * 阶段 J：task / task_reminder / diary / mindmap 完整 Local-first 链路
@@ -392,6 +393,31 @@ test("task schedule and recurrence survive Outbox, server apply and local apply,
   applyRemoteChanges(d, [{ entityType: "task", entityId: localId, operation: "upsert", payload: { title: "Legacy pull", dueDate: "2026-12-31" } }], { userId: USER_ID });
   const local = d.prepare("SELECT * FROM tasks WHERE id=?").get(localId) as any;
   assert.equal(local.description, "Practice"); assert.equal(local.repeatRule, "daily"); assert.equal(local.dueAt, payload.dueAt);
+});
+
+test("lunar recurrence retains the original leap month through Outbox and on both receiving devices", () => {
+  resetAll(); enableSync();
+  const d = db();
+  const id = createTask("Lunar birthday");
+  const repeatRuleJson = JSON.stringify({ calendar: "lunar", frequency: "year", interval: 1, lunarMonth: 6, lunarDay: 30, leap: true });
+  d.prepare("UPDATE tasks SET dueDate='2025-08-22', repeatRule='custom', repeatRuleJson=?, repeatSequenceIndex=1 WHERE id=?").run(repeatRuleJson, id);
+  const generated = generateNextRepeatedTask(d, d.prepare("SELECT * FROM tasks WHERE id=?").get(id));
+  const pending = outboxFor("task").find(item => item.entityId === generated.id);
+  assert.ok(pending?.payload);
+  const payload = JSON.parse(pending.payload);
+  assert.equal(payload.dueDate, "2026-08-12");
+  assert.equal(payload.repeatRuleJson, repeatRuleJson);
+
+  const remoteId = randomUUID();
+  applyMutation(d, { mutationId: randomUUID(), entityType: "task", entityId: remoteId, operation: "upsert", userId: USER_ID, deviceId: "lunar-peer", payload });
+  applyMutation(d, { mutationId: randomUUID(), entityType: "task", entityId: remoteId, operation: "upsert", userId: USER_ID, deviceId: "legacy-peer", payload: { title: "Older peer", dueDate: payload.dueDate } });
+  const localId = randomUUID();
+  applyRemoteChanges(d, [{ entityType: "task", entityId: localId, operation: "upsert", payload }], { userId: USER_ID });
+  for (const receivedId of [remoteId, localId]) {
+    const received = d.prepare("SELECT * FROM tasks WHERE id=?").get(receivedId) as { dueDate: string; repeatRuleJson: string };
+    assert.equal(received.dueDate, "2026-08-12");
+    assert.equal(received.repeatRuleJson, repeatRuleJson);
+  }
 });
 
 test("task 下行时孤儿引用置空而非拒绝写入", () => {

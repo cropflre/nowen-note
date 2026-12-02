@@ -5,6 +5,10 @@ import os from "node:os";
 import net from "node:net";
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import JSZip from "jszip";
+import type { PluginAppClient } from "../../packages/nowen-plugin-sdk/src/appUi";
+
+type AppFrameWindow = Window & { NowenApp: PluginAppClient };
 
 // Extension Center acceptance through production routes. The disposable backend serves a
 // signed Registry in-process (only the byte transport is replaced) and seeds one member.
@@ -44,7 +48,13 @@ test("Extension Center installs Registry and local plugin packages for admins an
     const pluginStatus = async (id: string) => (await page.request.get(`${url}/api/plugins/${id}`, { headers: adminHeaders })).json().then(body => body.status as string | undefined);
     const localPluginId = "nowenlab.hello-app";
     const artifact = path.join(root, "examples/plugins/hello-nowen-app/dist", `${localPluginId}-0.1.0.nowen-plugin`);
-    const packageFile = { name: path.basename(artifact), mimeType: "application/zip", buffer: fs.readFileSync(artifact) };
+    const packageZip = await JSZip.loadAsync(fs.readFileSync(artifact));
+    const manifest = JSON.parse(await packageZip.file("manifest.json")!.async("string"));
+    manifest.contributes.appPages[0].platforms.push("android", "ios");
+    manifest.permissions.push("tasks:write");
+    packageZip.file("manifest.json", JSON.stringify(manifest));
+    const packageFile = { name: path.basename(artifact), mimeType: "application/zip", buffer: await packageZip.generateAsync({ type: "nodebuffer" }) };
+    const platformWarning = "This package declares Android or iOS, but native apps do not run V3 pages.";
     const packageTransfer = (target: Page) => target.evaluateHandle(({ bytes, name, mimeType }) => {
       const transfer = new DataTransfer();
       transfer.items.add(new File([new Uint8Array(bytes)], name, { type: mimeType }));
@@ -64,6 +74,7 @@ test("Extension Center installs Registry and local plugin packages for admins an
     await chooser.setFiles(artifact);
     const packageDialog = (target: Page) => target.getByRole("dialog").filter({ has: target.getByRole("heading", { name: "Install “Hello Nowen App”?", exact: true }) });
     await expect(packageDialog(page)).toBeVisible();
+    await expect(packageDialog(page)).not.toContainText(platformWarning);
     await page.keyboard.press("Escape");
     await expect(packageDialog(page)).toHaveCount(0);
     expect((await page.request.get(`${url}/api/plugins/${localPluginId}`, { headers: adminHeaders })).status()).toBe(404);
@@ -118,6 +129,7 @@ test("Extension Center installs Registry and local plugin packages for admins an
       await nav.dispatchEvent("drop", { dataTransfer });
     } finally { await dataTransfer.dispose(); }
     await expect(packageDialog(page)).toBeVisible();
+    await expect(packageDialog(page)).toContainText(platformWarning);
     expect((await page.request.get(`${url}/api/plugins/${localPluginId}`, { headers: adminHeaders })).status()).toBe(404);
     await packageDialog(page).getByRole("button", { name: "Continue install", exact: true }).click();
     await expect(page.getByText("Installed “Hello Nowen App”. Approve its permissions to enable it.", { exact: true })).toBeVisible();
@@ -168,9 +180,40 @@ test("Extension Center installs Registry and local plugin packages for admins an
     expect(box && box.width <= 390 && Math.round(box.y) === 0 && Math.round(box.height) === 844).toBe(true);
     await page.screenshot({ path: test.info().outputPath("extension-center-narrow-drawer.png") });
     await page.keyboard.press("Escape");
+    // A phone browser uses the web declaration and opens the installed V3 page from its drawer.
+    await page.locator("button:visible").filter({ has: page.locator("svg.lucide-menu") }).first().click();
+    await page.getByRole("button", { name: "Apps", exact: true }).filter({ visible: true }).click();
+    const mobileApp = page.locator(`[data-extension-card="plugin:${localPluginId}"]`);
+    await mobileApp.getByRole("button", { name: "Review and enable", exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText("Create and edit tasks");
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm permissions and enable", exact: true }).click();
+    await mobileApp.getByRole("button", { name: "Open", exact: true }).click();
+    const sampleApp = page.frameLocator('iframe[title="Hello Nowen App"]');
+    await expect(sampleApp.locator("#status")).toHaveText("Saved data loaded");
+    const frame = page.frames().find(frame => frame.url().includes("/api/plugin-ui-v3/"))!;
+    const { id: taskId } = await frame.evaluate(() =>
+      (window as AppFrameWindow).NowenApp.call("tasks.create", {
+        title: "Lunar birthday", dueAt: "2026-12-02T09:00:00", repeatRule: "custom",
+        repeatRuleJson: { calendar: "lunar", frequency: "year", interval: 1, lunarMonth: 10, lunarDay: 24 },
+      }));
+    const reminder = await page.request.post(`${url}/api/task-reminders/${taskId}`, {
+      headers: adminHeaders, data: { offsetMinutes: 60, timezoneOffsetMinutes: -480 },
+    });
+    expect(reminder.status()).toBe(201);
+    await frame.evaluate(taskId => (window as AppFrameWindow).NowenApp.call("tasks.update", { taskId, status: "done" }), taskId);
+    const completed = await page.request.get(`${url}/api/tasks/${taskId}`, { headers: adminHeaders });
+    expect(completed.ok()).toBe(true);
+    const completedTask = await completed.json();
+    expect(completedTask.status).toBe("done");
+    const successor = await page.request.get(`${url}/api/tasks/${completedTask.repeatNextGeneratedId}`, { headers: adminHeaders });
+    expect(successor.ok()).toBe(true);
+    expect(await successor.json()).toMatchObject({ title: "Lunar birthday", dueAt: "2027-11-21T09:00:00", status: "todo" });
+    const nextReminders = await page.request.get(`${url}/api/task-reminders/${completedTask.repeatNextGeneratedId}`, { headers: adminHeaders });
+    expect(nextReminders.ok()).toBe(true);
+    expect(await nextReminders.json()).toMatchObject([{ offsetMinutes: 60, timezoneOffsetMinutes: -480 }]);
     await page.evaluate(() => { localStorage.setItem("nowen-note-theme", "light"); localStorage.setItem("i18nextLng", "zh-CN"); });
     await page.setViewportSize({ width: 1440, height: 960 });
-    await page.reload();
+    await page.goto(`${url}/apps/discover`);
     await expect(page.getByRole("heading", { name: "扩展中心", level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: "上传插件包", exact: true })).toBeVisible();
     await expect(writer).toContainText("已启用");

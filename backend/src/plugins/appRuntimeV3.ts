@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { z } from "zod";
 import { getUserWorkspaceRole } from "../middleware/acl.js";
 import { AppBridgeSessionGuardV3, APP_BRIDGE_V3_MAX_BYTES, type AppBridgeResponseV3 } from "./appBridgeV3.js";
 import { buildAppRegistryV3, getApplicationV3FeatureFlags, type AppPlatformV3 } from "./applicationV3.js";
@@ -14,6 +15,24 @@ import { inspectorContextV3Schema, INSPECTOR_METHODS, type InspectorResourceV3 }
 
 const TTL = 20 * 60 * 1000;
 const NAVIGATION = new Set(["all", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat", "shares"]);
+const taskWriteFields = z.object({
+  title: z.string().trim().min(1).optional(),
+  description: z.string().optional(),
+  priority: z.number().int().min(1).max(3).optional(),
+  status: z.enum(["todo", "doing", "blocked", "done"]).optional(),
+  dueDate: z.string().nullable().optional(),
+  dueAt: z.string().nullable().optional(),
+  startDate: z.string().nullable().optional(),
+  projectId: z.string().min(1).max(128).nullable().optional(),
+  repeatRule: z.string().optional(),
+  repeatInterval: z.number().int().positive().optional(),
+  repeatEndDate: z.string().nullable().optional(),
+  repeatEndCount: z.number().int().positive().nullable().optional(),
+  repeatRuleJson: z.record(z.unknown()).nullable().optional(),
+}).strict();
+const taskCreateParams = taskWriteFields.required({ title: true });
+const taskUpdateParams = taskWriteFields.extend({ taskId: z.string().min(1).max(128) })
+  .refine(input => Object.keys(input).length > 1);
 export interface AppActorV3 { userId: string; credential: string }
 interface AppSessionV3 {
   guard: AppBridgeSessionGuardV3; actor: AppActorV3; workspaceId: string | null;
@@ -106,11 +125,19 @@ export class AppRuntimeV3 {
       if (session.resource && !["context.get", "inspector.getResource"].includes(request.method)) deny("HOST_METHOD_UNSUPPORTED");
       if (request.method === "context.get") {
         if (Object.keys(request.params).length) deny("PLUGIN_UI_INVALID_PAYLOAD");
-        data = { protocol: "nowen.plugin-ui.v3", methods: session.resource ? ["context.get", "inspector.getResource"] : ["context.get", "storage.get", "storage.set", "storage.delete", "navigation.open", "data.query", "data.get", "data.put", "data.delete", "data.migrate", "data.restore", "notes.list", "tasks.list"], workspaceId: session.workspaceId, theme: session.theme, platform: session.platform, ...(session.resource ? { selection: { ...session.resource } } : {}) };
+        data = { protocol: "nowen.plugin-ui.v3", methods: session.resource ? ["context.get", "inspector.getResource"] : ["context.get", "storage.get", "storage.set", "storage.delete", "navigation.open", "data.query", "data.get", "data.put", "data.delete", "data.migrate", "data.restore", "notes.list", "tasks.list", "tasks.create", "tasks.update"], workspaceId: session.workspaceId, theme: session.theme, platform: session.platform, ...(session.resource ? { selection: { ...session.resource } } : {}) };
       }
       else if (request.method === "inspector.getResource") {
         if (!session.resource || Object.keys(request.params).length) deny("PLUGIN_UI_INVALID_PAYLOAD");
         data = await this.broker.call({ executionId: id, pluginId: session.guard.session.pluginId, actionId: "inspector", userId: actor.userId, workspaceId: session.workspaceId }, { method: INSPECTOR_METHODS[session.resource.type], args: { id: session.resource.id } });
+      }
+      else if (request.method === "tasks.create" || request.method === "tasks.update") {
+        const schema = request.method === "tasks.create" ? taskCreateParams : taskUpdateParams;
+        const parsed = schema.safeParse(request.params);
+        if (!parsed.success) deny("PLUGIN_UI_INVALID_PAYLOAD");
+        data = await this.broker.call({ executionId: id, pluginId: session.guard.session.pluginId, actionId: "ui", userId: actor.userId, workspaceId: session.workspaceId }, {
+          method: request.method, args: parsed.data,
+        });
       }
       else if (request.method.startsWith("data.") || ["notes.list", "tasks.list"].includes(request.method)) {
         const context = { executionId: id, pluginId: session.guard.session.pluginId, actionId: "ui", userId: actor.userId, workspaceId: session.workspaceId };

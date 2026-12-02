@@ -254,6 +254,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
   const [customCalendar, setCustomCalendar] = useState<CustomRepeatCalendar>(existingRuleJson.calendar);
   const [customLunarMonth, setCustomLunarMonth] = useState<number>(existingRuleJson.lunarMonth);
   const [customLunarDay, setCustomLunarDay] = useState<number>(existingRuleJson.lunarDay);
+  const [customLunarLeap, setCustomLunarLeap] = useState(existingRuleJson.leap);
   const [uploadingTitleAttachment, setUploadingTitleAttachment] = useState(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
 
@@ -295,6 +296,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
     setCustomCalendar(rj.calendar);
     setCustomLunarMonth(rj.lunarMonth);
     setCustomLunarDay(rj.lunarDay);
+    setCustomLunarLeap(rj.leap);
   }, [
     task.id,
     task.repeatRule,
@@ -453,6 +455,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
     yearDay: customYearDay,
     lunarMonth: customLunarMonth,
     lunarDay: customLunarDay,
+    leap: customLunarLeap,
   });
 
   // Always pass the value from the current event as an override. React state updates are async;
@@ -1020,18 +1023,21 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
               {/* 日历类型切换 */}
               <div className="flex items-center gap-2">
                 <span className="text-xs text-tx-secondary">{t("tasks.repeat.calendar", { defaultValue: "日历" })}</span>
-                <select value={customCalendar}
+                <select aria-label={t("tasks.repeat.calendar")} value={customCalendar}
                   onChange={(e) => {
                     const calendar = e.target.value as CustomRepeatCalendar;
                     setCustomCalendar(calendar);
                     const overrides: Partial<CustomRepeatRuleDraft> = { calendar };
-                    if (calendar === "lunar" && task.dueDate) {
+                    const due = getDateValue(task.dueAt || task.dueDate);
+                    if (calendar === "lunar" && due) {
                       try {
-                        const lunar = solarToLunar(task.dueDate);
+                        const lunar = solarToLunar(due);
                         setCustomLunarMonth(lunar.lunarMonth);
                         setCustomLunarDay(lunar.lunarDay);
+                        setCustomLunarLeap(lunar.leap);
                         overrides.lunarMonth = lunar.lunarMonth;
                         overrides.lunarDay = lunar.lunarDay;
+                        overrides.leap = lunar.leap;
                       } catch { /* ignore */ }
                     }
                     pushRepeatJson(overrides);
@@ -1125,7 +1131,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
               )}
               {/* === 农历子选项 === */}
               {customCalendar === "lunar" && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-tx-secondary">{t("tasks.repeat.lunarDate", { defaultValue: "农历" })}</span>
                   <select value={customLunarMonth}
                     onChange={(e) => {
@@ -1149,6 +1155,15 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
                       <option key={i + 1} value={i + 1}>{name}</option>
                     ))}
                   </select>
+                  <label className="flex items-center gap-1.5 text-xs text-tx-secondary">
+                    <input type="checkbox" className="accent-accent-primary" checked={customLunarLeap}
+                      onChange={(event) => {
+                        const leap = event.target.checked;
+                        setCustomLunarLeap(leap);
+                        pushRepeatJson({ leap });
+                      }} />
+                    {t("tasks.repeat.lunarLeapMonth")}
+                  </label>
                 </div>
               )}
             </div>

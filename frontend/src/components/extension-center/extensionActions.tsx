@@ -25,12 +25,16 @@ function RuntimeNotice({ info, t }: { info: RuntimeInfo; t: TFunction }) {
   </p>;
 }
 
-function ConfirmBody({ info, intro, permissions, hosts, granted, highlight, t }: {
+function ConfirmBody({ info, intro, permissions, hosts, granted, highlight, nativeAppWarning, t }: {
   info: RuntimeInfo; intro: string; permissions: readonly string[]; hosts?: readonly string[];
-  granted?: ReadonlySet<string>; highlight?: ReadonlySet<string>; t: TFunction;
+  granted?: ReadonlySet<string>; highlight?: ReadonlySet<string>; nativeAppWarning?: boolean; t: TFunction;
 }) {
   return <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1 text-sm">
     <RuntimeNotice info={info} t={t} />
+    {nativeAppWarning && <p className="flex gap-2 rounded-lg bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-200">
+      <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+      {t("extensionCenter.upload.nativeAppWarning")}
+    </p>}
     <p className="text-tx-secondary">{intro}</p>
     <PermissionList permissions={sortPermissionsByRisk(permissions)} granted={granted} highlight={highlight} t={t} />
     {!!hosts?.length && <p className="text-xs text-tx-secondary">{t("extensionCenter.detail.hosts", { hosts: hosts.join(", ") })}</p>}
@@ -163,7 +167,16 @@ export async function uninstallExtension(listing: ExtensionListing, mode: Uninst
   return true;
 }
 
-interface PackageManifestPreview { id?: string; name?: string; version?: string; apiVersion?: number; runtime?: string; permissions?: string[]; permissionConfig?: { externalFetchHosts?: string[] } }
+interface PackageManifestPreview {
+  id?: string;
+  name?: string;
+  version?: string;
+  apiVersion?: number;
+  runtime?: string;
+  permissions?: string[];
+  permissionConfig?: { externalFetchHosts?: string[] };
+  contributes?: { appPages?: Array<{ platforms?: string[] }> };
+}
 
 /** Administrator package upload: preview the bundled manifest, then let the server validate and quarantine it. */
 export async function installPackageFile(file: File, t: TFunction): Promise<boolean> {
@@ -186,9 +199,12 @@ export async function installPackageFile(file: File, t: TFunction): Promise<bool
   }
   checkTarget();
   const name = manifest.name || manifest.id || file.name;
+  const pages = manifest.contributes?.appPages;
+  const nativeAppWarning = manifest.apiVersion === 3 && Array.isArray(pages) && pages.some(page =>
+    Array.isArray(page?.platforms) && (page.platforms.includes("android") || page.platforms.includes("ios")));
   const accepted = await confirm({
     title: t("extensionCenter.confirm.installTitle", { name }),
-    description: <ConfirmBody t={t} info={manifest} intro={t("extensionCenter.confirm.installBody")}
+    description: <ConfirmBody t={t} info={manifest} intro={t("extensionCenter.confirm.installBody")} nativeAppWarning={nativeAppWarning}
       permissions={Array.isArray(manifest.permissions) ? manifest.permissions : []} hosts={manifest.permissionConfig?.externalFetchHosts} />,
     confirmText: t("extensionCenter.confirm.installConfirm"),
     cancelText: t("extensionCenter.confirm.cancel"),
