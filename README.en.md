@@ -115,6 +115,19 @@ Password: admin123
 
 > Change the default password immediately. Public deployments should also use HTTPS, backups, a correct public origin, and restricted CORS settings.
 
+### Cloudflare Workers free one-click deploy (no server required, experimental)
+
+No server or NAS? Deploy directly to **Cloudflare Workers Free + SQLite Durable Objects** (no credit card or custom domain required):
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cropflre/nowen-note/tree/main/deploy/cloudflare)
+
+1. Click the button above and sign in to a free Cloudflare account (authorize GitHub when prompted).
+2. Set `ADMIN_PASSWORD` (at least 8 characters) as the initial password for `admin`.
+3. Deploy and open the generated `*.workers.dev` URL, then sign in with `admin` and your password.
+
+- **Step-by-step guide & AI Agent one-click install prompt**: [docs/tutorials/cloudflare-deploy.md](./docs/tutorials/cloudflare-deploy.md)
+- **Deployment details & limits**: [deploy/cloudflare/README.md](./deploy/cloudflare/README.md) (supports sign-in, notebooks, notes, tags, knowledge tree, search, and SQLite attachments capped at 900 MB; for realtime collaboration, plugins, reminders, full cross-device sync, backup/restore, and AI, use the full Docker deployment above)
+
 ### UGREEN NAS / Feiniu NAS remote connection and sign-in
 
 Nowen Note can be deployed on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**. Use the corresponding `.upk` or `.fpk` package from Releases, or deploy with Docker Compose.
