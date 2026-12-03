@@ -43,6 +43,7 @@
     "depth": "Depth",
     "refreshTree": "Refresh tree",
     "refreshContent": "Refresh content",
+    "refreshDirectory": "Refresh directory",
     "treeActions": "Tree actions",
     "contentUnavailable": "Content is temporarily unavailable",
     "connectionNotReady": "The connection may not be ready yet. Your note data is unaffected.",

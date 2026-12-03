@@ -153,6 +153,7 @@ import { useApp, useAppActions } from "@/store/AppContext";
 
 export const FOCUS_KNOWLEDGE_TREE_EVENT = "nowen:focus-knowledge-tree";
 export const KNOWLEDGE_TREE_CHANGED_EVENT = "nowen:knowledge-tree-changed";
+const KNOWLEDGE_TREE_LOADING_EVENT = "nowen:knowledge-tree-loading";
 const DESKTOP_COMPACT_TOOLBAR_WIDTH = 280;
 
 function buildChildren(nodes: KnowledgeTreeNode[]) {
@@ -522,6 +523,7 @@ export function KnowledgeTreePanel({
   const reload = useCallback(async (onEntry = false) => {
     const requestExpansionScope = getKnowledgeTreeExpansionScope();
     setLoading(true);
+    window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: true, variant } }));
     setError(null);
     try {
       const load = async () => {
@@ -561,8 +563,9 @@ export function KnowledgeTreePanel({
       setError(requestError?.message || "加载内容树失败");
     } finally {
       setLoading(false);
+      window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: false, variant } }));
     }
-  }, []);
+  }, [variant]);
 
   useEffect(() => {
     if (surfaceActive) void reload(true);
@@ -2036,15 +2039,6 @@ export function KnowledgeTreePanel({
             >
               <Plus size={14} />
             </button>
-            <button
-              type="button"
-              onClick={() => void reload()}
-              disabled={loading}
-              className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-50"
-              title={t("auditI18n.refreshTree")}
-            >
-              <RefreshCw size={13} className={loading ? "animate-spin" : undefined} />
-            </button>
           </div>
         )}
       </div>
@@ -2077,8 +2071,12 @@ export function KnowledgeTreePanel({
               disabled: Boolean(query.trim()) || expandableFolderIds.length === 0,
               separatorBefore: true,
             },
-            { value: "refresh", label: "刷新目录" },
-            ...(variant === "mobile" ? [{ value: "multi-select", label: "多选", separatorBefore: true }] : []),
+            ...(variant === "mobile"
+              ? [
+                { value: "refresh", label: t("auditI18n.refreshDirectory") },
+                { value: "multi-select", label: "多选", separatorBefore: true },
+              ]
+              : []),
           ]}
           onSelect={runMobileTreeAction}
           onClose={() => setMobileActionsOpen(false)}

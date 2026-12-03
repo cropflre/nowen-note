@@ -139,6 +139,7 @@ import { useApp, useAppActions } from "@/store/AppContext";
 
 const FOCUS_KNOWLEDGE_TREE_EVENT = "nowen:focus-knowledge-tree";
 const KNOWLEDGE_TREE_CHANGED_EVENT = "nowen:knowledge-tree-changed";
+const KNOWLEDGE_TREE_LOADING_EVENT = "nowen:knowledge-tree-loading";
 
 type MobileView = "recent" | "browse";
 type QuickTreeVisibleDepth = 1 | 2 | 3 | "all";
@@ -451,6 +452,7 @@ export default function MobileKnowledgeTreePanel({
 
   const reload = useCallback(async (onEntry = false) => {
     setLoading(true);
+    window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: true, variant } }));
     setError(null);
     try {
       const load = async () => {
@@ -484,8 +486,9 @@ export default function MobileKnowledgeTreePanel({
       setError(requestError?.message || "加载内容失败");
     } finally {
       setLoading(false);
+      window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: false, variant } }));
     }
-  }, []);
+  }, [variant]);
 
   useEffect(() => { void reload(true); }, [reload]);
 
@@ -1652,15 +1655,6 @@ export default function MobileKnowledgeTreePanel({
           >
             <Plus size={14} />
           </button>
-          <button
-            type="button"
-            onClick={() => void reload()}
-            disabled={loading}
-            className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-50"
-            title={t("auditI18n.refreshContent")}
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : undefined} />
-          </button>
           </div>
         )}
       </div>
@@ -1700,12 +1694,16 @@ export default function MobileKnowledgeTreePanel({
                 },
               ]
               : []),
-            {
-              value: "refresh",
-              label: "刷新目录",
-              separatorBefore: view === "browse" && variant !== "desktop",
-            },
-            ...(variant === "mobile" ? [{ value: "multi-select", label: "多选", separatorBefore: true }] : []),
+            ...(variant === "mobile"
+              ? [
+                {
+                  value: "refresh",
+                  label: t("auditI18n.refreshDirectory"),
+                  separatorBefore: view === "browse",
+                },
+                { value: "multi-select", label: "多选", separatorBefore: true },
+              ]
+              : []),
           ]}
           onSelect={runMobileQuickAction}
           onClose={() => setMobileActionsOpen(false)}

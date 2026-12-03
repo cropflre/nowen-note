@@ -43,6 +43,7 @@
     "depth": "层级",
     "refreshTree": "刷新内容树",
     "refreshContent": "刷新内容",
+    "refreshDirectory": "刷新目录",
     "treeActions": "目录操作",
     "contentUnavailable": "内容暂时未加载",
     "connectionNotReady": "连接可能还没准备好，不会影响你的笔记数据。",
