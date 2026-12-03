@@ -4,12 +4,17 @@ import { workbookFixture, dataWorksheet } from "@/lib/__tests__/xlsxFixture";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
+  excelEnabled: vi.fn(),
 }));
 
 vi.mock("@/lib/knowledgeTreeApi", () => ({
   knowledgeTreeApi: {
     create: mocks.create,
   },
+}));
+
+vi.mock("@/lib/excelApi", () => ({
+  isExcelCreationEnabled: mocks.excelEnabled,
 }));
 
 import {
@@ -21,11 +26,13 @@ import {
 describe("sheetNoteService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.excelEnabled.mockResolvedValue(true);
     mocks.create.mockResolvedValue({
-      id: "sheet:s1",
+      id: "note:s1",
       resourceId: "s1",
-      resourceType: "sheet",
-      nodeType: "sheet",
+      resourceType: "note",
+      nodeType: "note",
+      noteType: "excel",
       title: "季度预算",
     });
   });
@@ -35,7 +42,7 @@ describe("sheetNoteService", () => {
     vi.restoreAllMocks();
   });
 
-  it("imports an .xlsx file into a sheet node under the target parent", async () => {
+  it("imports an .xlsx file into a Univer excel node by default under the target parent", async () => {
     const buffer = await workbookFixture([{ name: "预算", xml: dataWorksheet }]);
     const file = new File([buffer], "季度预算.xlsx", {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -49,16 +56,17 @@ describe("sheetNoteService", () => {
     expect(node.resourceId).toBe("s1");
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
       parentId: "notebook:n1",
-      nodeType: "sheet",
+      nodeType: "excel",
       title: "季度预算",
-      sheetData: expect.objectContaining({
-        version: 1,
-        cells: expect.objectContaining({ "r1:c1": "房租", "r1:c2": "3000" }),
+      excelData: expect.objectContaining({
+        name: "季度预算",
+        sheetOrder: expect.any(Array),
+        sheets: expect.any(Object),
       }),
     }));
   });
 
-  it("imports a .csv file into a sheet node at root when parentId is null", async () => {
+  it("imports a .csv file into a Univer excel node at root when parentId is null", async () => {
     const csv = "项目,负责人\n需求评审,张三\n上线检查,李四";
     const file = new File([csv], "发布清单.csv", { type: "text/csv" });
     Object.defineProperty(file, "text", {
@@ -69,8 +77,29 @@ describe("sheetNoteService", () => {
 
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
       parentId: null,
-      nodeType: "sheet",
+      nodeType: "excel",
       title: "发布清单",
+      excelData: expect.objectContaining({
+        name: "发布清单",
+        sheetOrder: ["sheet-01"],
+      }),
+    }));
+  });
+
+  it("falls back to lightweight sheet when server explicitly disables excel creation", async () => {
+    mocks.excelEnabled.mockResolvedValue(false);
+    const csv = "项目,负责人\n需求评审,张三";
+    const file = new File([csv], "旧服表格.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", {
+      value: async () => csv,
+    });
+
+    await importSheetFileAsNode({ parentId: null, file });
+
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+      parentId: null,
+      nodeType: "sheet",
+      title: "旧服表格",
       sheetData: expect.objectContaining({
         columns: expect.arrayContaining([
           expect.objectContaining({ title: "项目" }),

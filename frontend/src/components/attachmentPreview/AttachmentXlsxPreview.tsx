@@ -3,12 +3,48 @@ import { Download, Loader2, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import SheetGrid from "@/components/SheetGrid";
 import { loadAttachmentWorkbook } from "@/lib/attachmentXlsx";
+import { isExcelCreationEnabled } from "@/lib/excelApi";
+import { sheetCellKey, type SheetDataModel } from "@/lib/sheetModel";
 import { workbookSheetToImport, XlsxError, type WorkbookPreviewModel } from "@/lib/sheetXlsx";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { getCurrentWorkspace } from "@/lib/api";
 import { downloadAttachment } from "@/lib/downloadFile";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+function previewSheetToExcelWorkbook(data: SheetDataModel, title: string, sheetName: string) {
+  const cellData: Record<string, Record<string, { v: string | number; t: number }>> = {};
+  data.rows.forEach((row, rowIndex) => {
+    const rowCells: Record<string, { v: string | number; t: number }> = {};
+    data.columns.forEach((column, colIndex) => {
+      const raw = data.cells[sheetCellKey(row.id, column.id)];
+      if (raw === undefined || raw === "") return;
+      const numeric = Number(raw);
+      if (raw.trim() !== "" && Number.isFinite(numeric) && String(numeric) === raw.trim()) {
+        rowCells[String(colIndex)] = { v: numeric, t: 2 };
+      } else {
+        rowCells[String(colIndex)] = { v: raw, t: 1 };
+      }
+    });
+    if (Object.keys(rowCells).length > 0) cellData[String(rowIndex)] = rowCells;
+  });
+  return {
+    id: `wb-${Date.now().toString(36)}`,
+    name: title,
+    styles: {},
+    sheetOrder: ["sheet-01"],
+    sheets: {
+      "sheet-01": {
+        id: "sheet-01",
+        name: sheetName || "Sheet1",
+        rowCount: Math.max(data.rows.length + 20, 50),
+        columnCount: Math.max(data.columns.length + 5, 20),
+        cellData,
+        mergeData: [],
+      },
+    },
+  };
+}
 
 interface Props { url: string; filename: string; size: number; heightClass?: string }
 
@@ -71,11 +107,21 @@ export default function AttachmentXlsxPreview({ url, filename, size, heightClass
         setDestinations(null);
         throw new Error(t("xlsxPreview.workspaceChanged"));
       }
-      await knowledgeTreeApi.create({
-        parentId: parentId || null, nodeType: "sheet",
-        title: `${filename.replace(/\.xlsx$/i, "")} · ${sheet.name}`,
-        sheetData: importData,
-      });
+      const importTitle = `${filename.replace(/\.xlsx$/i, "")} · ${sheet.name}`;
+      if (await isExcelCreationEnabled()) {
+        await knowledgeTreeApi.create({
+          parentId: parentId || null,
+          nodeType: "excel",
+          title: importTitle,
+          excelData: previewSheetToExcelWorkbook(sheet.data, importTitle, sheet.name),
+        });
+      } else {
+        await knowledgeTreeApi.create({
+          parentId: parentId || null, nodeType: "sheet",
+          title: importTitle,
+          sheetData: importData,
+        });
+      }
       window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason: "xlsx-import" } }));
       toast.success(t("xlsxPreview.imported"));
       if (requestGeneration === generation.current) setDestinations(null);

@@ -2,14 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowDownAZ,
   ArrowUpAZ,
+  ChevronDown,
+  ChevronUp,
   Columns3,
   Download,
-  Filter,
   Loader2,
   Minus,
   Plus,
   Rows3,
   Save,
+  Search,
   Table2,
   Trash2,
   Upload,
@@ -25,6 +27,7 @@ import {
   deleteSheetColumn,
   deleteSheetRow,
   filterSheetRows,
+  findSheetMatchingCells,
   resizeSheetColumn,
   resizeSheetRow,
   setSheetColumnAlignment,
@@ -53,6 +56,8 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
   const [updatedAt, setUpdatedAt] = useState("");
   const [selection, setSelection] = useState<Selection>(null);
   const [filterQuery, setFilterQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<"all" | "column">("all");
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving" | "conflict" | "error">("saved");
   const revisionRef = useRef(0);
@@ -60,6 +65,7 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
   const dataRef = useRef<SheetDataModel | null>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
   const xlsxInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { dataRef.current = data; }, [data]);
   useEffect(() => { updatedAtRef.current = updatedAt; }, [updatedAt]);
@@ -135,10 +141,40 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
     () => selection && data?.columns.find((column) => column.id === selection.columnId),
     [data?.columns, selection],
   );
+  const activeFilterColumnId = searchScope === "column" ? (selectedColumn?.id || null) : null;
   const visibleRows = useMemo(
-    () => data ? filterSheetRows(data, selectedColumn?.id || null, filterQuery) : [],
-    [data, filterQuery, selectedColumn?.id],
+    () => data ? filterSheetRows(data, activeFilterColumnId, filterQuery) : [],
+    [activeFilterColumnId, data, filterQuery],
   );
+  const matchedCells = useMemo(
+    () => data ? findSheetMatchingCells(data, visibleRows, activeFilterColumnId, filterQuery) : [],
+    [activeFilterColumnId, data, filterQuery, visibleRows],
+  );
+
+  useEffect(() => {
+    setActiveMatchIndex(0);
+  }, [activeFilterColumnId, filterQuery]);
+
+  const jumpToMatch = useCallback((delta: number) => {
+    if (matchedCells.length === 0) return;
+    const nextIndex = (activeMatchIndex + delta + matchedCells.length) % matchedCells.length;
+    setActiveMatchIndex(nextIndex);
+    setSelection(matchedCells[nextIndex]);
+  }, [activeMatchIndex, matchedCells]);
+
+  useEffect(() => {
+    // 单元格渲染在 <input> 与虚拟列表内，浏览器原生 Ctrl/Cmd+F 无法命中，
+    // 在表格编辑页内接管 Ctrl/Cmd+F 直接聚焦表内查找框。
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const addRow = () => mutate((current) => {
     const next = addSheetRow(current);
@@ -285,16 +321,48 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
           <option value="right">右对齐</option>
         </select>
 
+        <select
+          className="sheet-select"
+          value={searchScope}
+          aria-label="查找范围"
+          onChange={(event) => setSearchScope(event.target.value as "all" | "column")}
+        >
+          <option value="all">查找全表</option>
+          <option value="column" disabled={!selectedColumn}>
+            {selectedColumn ? `仅 ${selectedColumn.title} 列` : "仅当前列"}
+          </option>
+        </select>
+
         <label className="sheet-filter">
-          <Filter size={13} />
+          <Search size={13} />
           <input
+            ref={searchInputRef}
             value={filterQuery}
             onChange={(event) => setFilterQuery(event.target.value)}
-            disabled={!selectedColumn}
-            placeholder={selectedColumn ? `筛选 ${selectedColumn.title}` : "选择列后筛选"}
-            aria-label="筛选当前列"
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && matchedCells.length > 0) {
+                event.preventDefault();
+                jumpToMatch(event.shiftKey ? -1 : 1);
+              } else if (event.key === "Escape" && filterQuery) {
+                event.preventDefault();
+                setFilterQuery("");
+              }
+            }}
+            placeholder={searchScope === "all" ? "查找全表内容 (⌘F / Ctrl+F)" : `查找 ${selectedColumn?.title || "当前列"}`}
+            aria-label="查找表格内容"
           />
-          {filterQuery && <button type="button" onClick={() => setFilterQuery("")} aria-label="清除筛选"><X size={12} /></button>}
+          {filterQuery && (
+            <span className="shrink-0 text-[11px] tabular-nums text-tx-tertiary">
+              {matchedCells.length > 0 ? `${Math.min(activeMatchIndex + 1, matchedCells.length)}/${matchedCells.length}` : "0"}
+            </span>
+          )}
+          {filterQuery && matchedCells.length > 0 && (
+            <>
+              <button type="button" onClick={() => jumpToMatch(-1)} aria-label="上一个匹配" title="上一个匹配 (Shift+Enter)"><ChevronUp size={12} /></button>
+              <button type="button" onClick={() => jumpToMatch(1)} aria-label="下一个匹配" title="下一个匹配 (Enter)"><ChevronDown size={12} /></button>
+            </>
+          )}
+          {filterQuery && <button type="button" onClick={() => setFilterQuery("")} aria-label="清除查找"><X size={12} /></button>}
         </label>
 
         <span className="ml-auto flex items-center gap-1">
@@ -321,7 +389,9 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
 
       {filterQuery && (
         <div className="border-b border-app-border bg-app-surface/60 px-3 py-1 text-[11px] text-tx-tertiary">
-          已筛选：{visibleRows.length} / {data.rows.length} 行
+          {matchedCells.length > 0
+            ? `已匹配 ${matchedCells.length} 个单元格（${visibleRows.length} / ${data.rows.length} 行）`
+            : `未找到包含「${filterQuery.trim()}」的单元格（0 / ${data.rows.length} 行）`}
         </div>
       )}
 
@@ -333,6 +403,7 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
         onSelect={setSelection}
         onChange={mutate}
         filterQuery={filterQuery}
+        filterColumnId={activeFilterColumnId}
       />
       <style>{`
         .sheet-tool { display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:5px 8px;font-size:12px;color:var(--text-secondary); }

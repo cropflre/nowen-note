@@ -1114,7 +1114,8 @@ export function KnowledgeTreePanel({
           const importedSheet = await importSheetIntoKnowledgeTree(options);
           if (!importedSheet) return;
           revealCreatedKnowledgeTreeNote(parent?.id || null, importedSheet.id);
-          pushSheetAppPath(importedSheet.resourceId);
+          if (importedSheet.noteType === "excel") pushExcelAppPath(importedSheet.resourceId);
+          else pushSheetAppPath(importedSheet.resourceId);
           emitTreeChanged("node-imported-plus-menu");
           actions.refreshNotes();
           actions.refreshNotebooks();

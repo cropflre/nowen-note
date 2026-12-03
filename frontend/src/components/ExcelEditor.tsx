@@ -5,7 +5,7 @@
  * 保存可靠性由 ExcelSaveController 负责：只有服务端返回新 revision 才显示“已保存”。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Download, FileSpreadsheet, Loader2, RefreshCw, Save, Sparkles, Upload, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, Loader2, RefreshCw, Save, Search, Sparkles, Upload, X } from "lucide-react";
 
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
 import type { NoteEditorHandle } from "@/components/editors/types";
@@ -107,6 +107,9 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [showAiAssistant, setShowAiAssistant] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findMatches, setFindMatches] = useState<Array<{ sheetId: string; sheetName: string; row: number; col: number }>>([]);
+  const [findIndex, setFindIndex] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<UniverAPI | null>(null);
@@ -114,10 +117,104 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
   const excelUndoStackRef = useRef<ExcelSnapshot[]>([]);
   const csvInputRef = useRef<HTMLInputElement>(null);
   const xlsxInputRef = useRef<HTMLInputElement>(null);
+  const findInputRef = useRef<HTMLInputElement>(null);
 
   const snapshot = useCallback((): ExcelSnapshot | null => {
     const workbook = apiRef.current?.getActiveWorkbook();
     return workbook ? (workbook.save() as unknown as ExcelSnapshot) : null;
+  }, []);
+
+  const focusExcelMatch = useCallback((match: { sheetId: string; row: number; col: number }) => {
+    const workbook = apiRef.current?.getActiveWorkbook() as {
+      setActiveSheet?: (sheetId: string) => unknown;
+      getSheetBySheetId?: (sheetId: string) => { getRange?: (r: number, c: number, rn?: number, cn?: number) => { activate?: () => void } } | null;
+      getActiveSheet?: () => { getRange?: (r: number, c: number, rn?: number, cn?: number) => { activate?: () => void } } | null;
+    } | null | undefined;
+    if (!workbook) return;
+    try {
+      workbook.setActiveSheet?.(match.sheetId);
+      const sheet = workbook.getSheetBySheetId?.(match.sheetId) || workbook.getActiveSheet?.();
+      sheet?.getRange?.(match.row, match.col, 1, 1)?.activate?.();
+    } catch { /* ignore Univer focus race while switching sheets */ }
+  }, []);
+
+  const runExcelFind = useCallback((rawQuery: string, jumpToFirst = true) => {
+    const normalized = rawQuery.trim().toLocaleLowerCase();
+    if (!normalized) {
+      setFindMatches([]);
+      setFindIndex(0);
+      return;
+    }
+    const data = snapshot() as {
+      sheetOrder?: string[];
+      sheets?: Record<string, {
+        id?: string;
+        name?: string;
+        cellData?: Record<string, Record<string, { v?: unknown; f?: unknown; p?: { body?: { dataStream?: string } } }>>;
+      }>;
+    } | null;
+    if (!data?.sheets) {
+      setFindMatches([]);
+      setFindIndex(0);
+      return;
+    }
+    const order = Array.isArray(data.sheetOrder) && data.sheetOrder.length > 0
+      ? data.sheetOrder.filter((id) => Boolean(data.sheets?.[id]))
+      : Object.keys(data.sheets);
+    const matches: Array<{ sheetId: string; sheetName: string; row: number; col: number }> = [];
+    for (const sheetId of order) {
+      const sheet = data.sheets[sheetId];
+      if (!sheet?.cellData) continue;
+      const sheetName = sheet.name || sheetId;
+      const rowKeys = Object.keys(sheet.cellData).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+      for (const row of rowKeys) {
+        const rowCells = sheet.cellData[String(row)];
+        if (!rowCells) continue;
+        const colKeys = Object.keys(rowCells).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+        for (const col of colKeys) {
+          const cell = rowCells[String(col)];
+          if (!cell) continue;
+          const text = typeof cell.p?.body?.dataStream === "string"
+            ? cell.p.body.dataStream.replace(/\r|\n/g, "")
+            : cell.v !== undefined && cell.v !== null
+              ? String(cell.v)
+              : typeof cell.f === "string"
+                ? cell.f
+                : "";
+          if (text && text.toLocaleLowerCase().includes(normalized)) {
+            matches.push({ sheetId, sheetName, row, col });
+            if (matches.length >= 2000) break;
+          }
+        }
+        if (matches.length >= 2000) break;
+      }
+      if (matches.length >= 2000) break;
+    }
+    setFindMatches(matches);
+    setFindIndex(0);
+    if (jumpToFirst && matches.length > 0) {
+      focusExcelMatch(matches[0]);
+    }
+  }, [focusExcelMatch, snapshot]);
+
+  const stepExcelFind = useCallback((delta: number) => {
+    if (findMatches.length === 0) return;
+    const nextIndex = (findIndex + delta + findMatches.length) % findMatches.length;
+    setFindIndex(nextIndex);
+    focusExcelMatch(findMatches[nextIndex]);
+  }, [findIndex, findMatches, focusExcelMatch]);
+
+  useEffect(() => {
+    // Univer 渲染在 Canvas 上，浏览器原生 Ctrl/Cmd+F 无法搜索单元格，接管快捷键聚焦表内查找。
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        findInputRef.current?.focus();
+        findInputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -404,6 +501,54 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
         <span className="mx-1 h-5 w-px bg-app-border" />
         <button disabled={loading || !!loadError} className="excel-tool" onClick={() => void exportXlsx()}><Download size={14} />导出 XLSX</button>
         <button disabled={loading || !!loadError} className="excel-tool" onClick={() => void exportCsv()}><Download size={14} />导出 CSV</button>
+        <span className="mx-1 h-5 w-px bg-app-border" />
+        <label className="excel-find">
+          <Search size={13} />
+          <input
+            ref={findInputRef}
+            value={findQuery}
+            disabled={loading || !!loadError}
+            onChange={(event) => {
+              const next = event.target.value;
+              setFindQuery(next);
+              runExcelFind(next, true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                if (findMatches.length > 0) stepExcelFind(event.shiftKey ? -1 : 1);
+                else runExcelFind(findQuery, true);
+              } else if (event.key === "Escape" && findQuery) {
+                event.preventDefault();
+                setFindQuery("");
+                setFindMatches([]);
+                setFindIndex(0);
+              }
+            }}
+            placeholder="查找单元格 (⌘F / Ctrl+F)"
+            aria-label="查找 Excel 单元格内容"
+          />
+          {findQuery && (
+            <span className="shrink-0 text-[11px] tabular-nums text-tx-tertiary">
+              {findMatches.length > 0 ? `${Math.min(findIndex + 1, findMatches.length)}/${findMatches.length}` : "0"}
+            </span>
+          )}
+          {findQuery && findMatches.length > 0 && (
+            <>
+              <button type="button" onClick={() => stepExcelFind(-1)} aria-label="上一个匹配" title="上一个匹配 (Shift+Enter)"><ChevronUp size={12} /></button>
+              <button type="button" onClick={() => stepExcelFind(1)} aria-label="下一个匹配" title="下一个匹配 (Enter)"><ChevronDown size={12} /></button>
+            </>
+          )}
+          {findQuery && (
+            <button
+              type="button"
+              onClick={() => { setFindQuery(""); setFindMatches([]); setFindIndex(0); }}
+              aria-label="清除查找"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </label>
         {canEdit && !loading && !loadError && (
           <>
             <span className="mx-1 h-5 w-px bg-app-border" />
@@ -442,6 +587,10 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
         .excel-tool { display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:5px 8px;font-size:12px;color:var(--text-secondary); }
         .excel-tool:hover:not(:disabled) { background:var(--app-hover);color:var(--text-primary); }
         .excel-tool:disabled { opacity:.35;cursor:not-allowed; }
+        .excel-find { display:flex;min-height:28px;min-width:190px;align-items:center;gap:5px;border:1px solid var(--app-border);border-radius:6px;background:var(--app-bg);padding:0 7px;color:var(--text-tertiary); }
+        .excel-find input { min-width:0;flex:1;background:transparent;font-size:12px;color:var(--text-primary);outline:none; }
+        .excel-find button { display:flex;align-items:center;justify-content:center;border-radius:4px;padding:2px; }
+        .excel-find button:hover { background:var(--app-hover);color:var(--text-primary); }
       `}</style>
     </section>
     {showAiAssistant && canEdit && !loading && !loadError && (

@@ -381,3 +381,89 @@ test("personal-space search does not expose another user's notes", async () => {
   assert.equal(response.status, 200);
   assert.deepEqual(response.json, []);
 });
+
+test("root-level imported sheets and Excel workbooks remain searchable before and after index rebuild", async () => {
+  const { createKnowledgeChild } = await import("../src/services/knowledgeTreeRootDocuments");
+  const { serializeExcelText } = await import("../src/services/excelData");
+
+  // 1) 在知识树根目录导入一张轻量表格（挂在隐藏根容器 __nowen_root_documents__:* 下，其 notebooks.isDeleted = 1）
+  const rootSheet = createKnowledgeChild({
+    actorUserId: OWNER_ID,
+    workspaceId: null,
+    parentId: null,
+    nodeType: "sheet",
+    title: "根目录导入的客户台账",
+    sheetData: {
+      version: 1,
+      rows: [{ id: "r1", height: 32 }],
+      columns: [
+        { id: "c1", title: "编号", width: 120, type: "text", align: "left" },
+        { id: "c2", title: "联系人", width: 120, type: "text", align: "left" },
+      ],
+      cells: { "r1:c1": "CUST-9001", "r1:c2": "杭州华东研发中心" },
+    },
+    db: db(),
+  });
+
+  const sheetHit = await search(OWNER_ID, "杭州华东研发中心");
+  assert.equal(sheetHit.status, 200);
+  const foundSheet = sheetHit.json.find((item) => item.id === rootSheet.resourceId);
+  assert.ok(foundSheet, "根目录导入的轻量表格单元格内容必须可被全局搜索命中");
+  assert.equal(foundSheet.resourceType, "sheet");
+  assert.equal(foundSheet.notebookName, null, "隐藏根容器名称不应暴露在搜索结果里");
+
+  // 权限隔离：其他用户不可检索到根目录表格
+  const otherSheetHit = await search(OTHER_ID, "杭州华东研发中心");
+  assert.equal(otherSheetHit.status, 200);
+  assert.equal(otherSheetHit.json.some((item) => item.id === rootSheet.resourceId), false);
+
+  // 2) 在知识树根目录创建一个 Excel 工作簿，并在重建索引后确认 contentText 不会被清零
+  const rootExcel = createKnowledgeChild({
+    actorUserId: OWNER_ID,
+    workspaceId: null,
+    parentId: null,
+    nodeType: "excel",
+    title: "根目录年度预算表",
+    db: db(),
+  });
+  const excelWorkbook = {
+    id: "wb-root-search",
+    name: "根目录年度预算表",
+    sheetOrder: ["s1"],
+    sheets: {
+      s1: {
+        id: "s1",
+        name: "预算明细",
+        cellData: {
+          "0": { "0": { v: "项目" }, "1": { v: "成都数据中心扩容预算" } },
+        },
+      },
+    },
+  };
+  db().prepare("UPDATE excel_documents SET data = ? WHERE noteId = ?")
+    .run(JSON.stringify(excelWorkbook), rootExcel.resourceId);
+  db().prepare("UPDATE notes SET contentText = ? WHERE id = ?")
+    .run(serializeExcelText(excelWorkbook), rootExcel.resourceId);
+
+  const excelHitBefore = await search(OWNER_ID, "成都数据中心扩容预算");
+  assert.equal(excelHitBefore.status, 200);
+  assert.ok(
+    excelHitBefore.json.some((item) => item.id === rootExcel.resourceId && item.resourceType === "excel"),
+    "根目录 Excel 工作簿内容必须可被全局搜索命中",
+  );
+
+  // 管理员重建全文搜索索引后，Excel 检索文本不得被 repairSearchContentText 误清零
+  const rebuildResponse = await app.request("/search/rebuild", {
+    method: "POST",
+    headers: { "X-User-Id": OWNER_ID },
+  });
+  assert.equal(rebuildResponse.status, 200);
+  const excelHitAfter = await search(OWNER_ID, "成都数据中心扩容预算");
+  assert.equal(excelHitAfter.status, 200);
+  assert.ok(
+    excelHitAfter.json.some((item) => item.id === rootExcel.resourceId && item.resourceType === "excel"),
+    "重建全文搜索索引后 Excel 工作簿内容仍必须可搜索",
+  );
+  const otherExcelHit = await search(OTHER_ID, "成都数据中心扩容预算");
+  assert.equal(otherExcelHit.json.some((item) => item.id === rootExcel.resourceId), false);
+});

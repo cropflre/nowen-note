@@ -5,6 +5,7 @@ import {
   deleteSheetColumn,
   deleteSheetRow,
   filterSheetRows,
+  findSheetMatchingCells,
   moveSheetColumn,
   moveSheetRow,
   normalizeSheetData,
@@ -74,6 +75,14 @@ describe("sheetModel", () => {
     const data = base();
     expect(filterSheetRows(data, "c2", "alp").map(row => row.id)).toEqual(["r2"]);
     expect(data.rows.map(row => row.id)).toEqual(["r1", "r2"]);
+  });
+
+  it("filters across all columns when columnId is null and locates matching cells", () => {
+    const data = base();
+    expect(filterSheetRows(data, null, "alp").map(row => row.id)).toEqual(["r2"]);
+    expect(filterSheetRows(data, null, "20").map(row => row.id)).toEqual(["r1"]);
+    expect(findSheetMatchingCells(data, data.rows, null, "beta")).toEqual([{ rowId: "r1", columnId: "c2" }]);
+    expect(findSheetMatchingCells(data, data.rows, "c1", "beta")).toEqual([]);
   });
 
   it("reorders rows and columns while keeping sparse cells keyed by ids", () => {

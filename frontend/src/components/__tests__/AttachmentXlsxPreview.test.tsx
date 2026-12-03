@@ -6,9 +6,10 @@ import { workbookFixture, dataWorksheet } from "@/lib/__tests__/xlsxFixture";
 import { XLSX_PREVIEW_LIMITS } from "@/lib/sheetXlsx";
 import zh from "@/i18n/locales/zh-CN.json";
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), list: vi.fn(), download: vi.fn(), success: vi.fn(), error: vi.fn(), workspace: "personal" }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), list: vi.fn(), download: vi.fn(), success: vi.fn(), error: vi.fn(), excelEnabled: vi.fn(), workspace: "personal" }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, args?: { name?: string }) => ((zh.xlsxPreview as Record<string, string>)[key.split(".").pop()!] || key).replace("{{name}}", args?.name || "") }) }));
 vi.mock("@/lib/api", () => ({ getCurrentWorkspace: () => mocks.workspace }));
+vi.mock("@/lib/excelApi", () => ({ isExcelCreationEnabled: mocks.excelEnabled }));
 vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { create: mocks.create, list: mocks.list } }));
 vi.mock("@/lib/downloadFile", () => ({ downloadAttachment: mocks.download }));
 vi.mock("@/lib/toast", () => ({ toast: { success: mocks.success, error: mocks.error } }));
@@ -21,6 +22,7 @@ describe("Excel attachment preview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.workspace = "personal";
+    mocks.excelEnabled.mockResolvedValue(true);
     mocks.list.mockResolvedValue({ nodes: [{ id: "folder", title: "数据", resourceType: "notebook", access: { capabilities: { canCreate: true } } }, { id: "forbidden", title: "只读目录", resourceType: "notebook", access: { capabilities: { canCreate: false } } }] });
     mocks.create.mockResolvedValue({ resourceId: "new-sheet" });
     host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
@@ -47,14 +49,22 @@ describe("Excel attachment preview", () => {
     expect(mocks.create).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
-  it("imports only after destination selection and creates an independent sheet with header semantics", async () => {
+  it("imports only after destination selection and creates an independent Excel sheet by default", async () => {
     await open();
-    await act(async () => button("导入为轻量表格").click());
+    await act(async () => button("导入为 Excel 表格").click());
     expect(mocks.create).not.toHaveBeenCalled();
     expect(host.querySelectorAll("option")).toHaveLength(2);
     await act(async () => { const select = host.querySelector("select")!; select.value = "folder"; select.dispatchEvent(new Event("change", { bubbles: true })); });
     await act(async () => button("导入工作表").click());
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ parentId: "folder", nodeType: "sheet", title: "预算 · 预算", sheetData: expect.objectContaining({ cells: { "r1:c1": "房租", "r1:c2": "3000" } }) }));
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+      parentId: "folder",
+      nodeType: "excel",
+      title: "预算 · 预算",
+      excelData: expect.objectContaining({
+        name: "预算 · 预算",
+        sheetOrder: ["sheet-01"],
+      }),
+    }));
     expect(mocks.success).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -71,7 +81,7 @@ describe("Excel attachment preview", () => {
     expect(host.textContent).toContain("损坏、加密"); expect(button("下载原文件")).toBeDefined();
   });
   it("prevents import into a workspace that changed while the destination chooser was open", async () => {
-    await open(); await act(async () => button("导入为轻量表格").click());
+    await open(); await act(async () => button("导入为 Excel 表格").click());
     mocks.workspace = "other";
     await act(async () => button("导入工作表").click());
     expect(mocks.create).not.toHaveBeenCalled(); expect(mocks.error).toHaveBeenCalledWith(expect.stringContaining("工作区已切换"));

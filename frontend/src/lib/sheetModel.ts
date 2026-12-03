@@ -195,10 +195,40 @@ export function sortSheetRows(data: SheetDataModel, columnId: string, direction:
 
 export function filterSheetRows(data: SheetDataModel, columnId: string | null, query: string): SheetRowModel[] {
   const normalized = query.trim().toLocaleLowerCase();
-  if (!columnId || !normalized) return data.rows;
+  if (!normalized) return data.rows;
+  if (columnId) {
+    return data.rows.filter((row) =>
+      (data.cells[sheetCellKey(row.id, columnId)] || "").toLocaleLowerCase().includes(normalized),
+    );
+  }
+  // columnId 为空时按全表所有列匹配，避免导入多列表格后默认只搜第一列找不到内容。
   return data.rows.filter((row) =>
-    (data.cells[sheetCellKey(row.id, columnId)] || "").toLocaleLowerCase().includes(normalized),
+    data.columns.some((column) =>
+      (data.cells[sheetCellKey(row.id, column.id)] || "").toLocaleLowerCase().includes(normalized),
+    ),
   );
+}
+
+export function findSheetMatchingCells(
+  data: SheetDataModel,
+  rows: SheetRowModel[],
+  columnId: string | null,
+  query: string,
+): Array<{ rowId: string; columnId: string }> {
+  const normalized = query.trim().toLocaleLowerCase();
+  if (!normalized) return [];
+  const columns = columnId
+    ? data.columns.filter((column) => column.id === columnId)
+    : data.columns;
+  const matches: Array<{ rowId: string; columnId: string }> = [];
+  for (const row of rows) {
+    for (const column of columns) {
+      if ((data.cells[sheetCellKey(row.id, column.id)] || "").toLocaleLowerCase().includes(normalized)) {
+        matches.push({ rowId: row.id, columnId: column.id });
+      }
+    }
+  }
+  return matches;
 }
 
 function escapeCsvCell(value: string): string {

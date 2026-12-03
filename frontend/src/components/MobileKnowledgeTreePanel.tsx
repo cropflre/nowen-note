@@ -954,7 +954,8 @@ export default function MobileKnowledgeTreePanel({
         const importedSheet = await importSheetIntoKnowledgeTree(options);
         if (!importedSheet) return;
         revealCreatedKnowledgeTreeNote(parent?.id || null, importedSheet.id);
-        pushSheetAppPath(importedSheet.resourceId);
+        if (importedSheet.noteType === "excel") pushExcelAppPath(importedSheet.resourceId);
+        else pushSheetAppPath(importedSheet.resourceId);
         if (variant === "mobile") actions.setMobileSidebar(false);
         emitTreeChanged("node-imported-quick-browse");
         actions.refreshNotes();
