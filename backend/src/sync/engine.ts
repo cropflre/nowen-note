@@ -148,6 +148,14 @@ type TreeRemotePayload = {
 type AssetRemotePayload = {entityType:"attachment_organization";entityId:string;operation:"upsert"|"delete";payload?:Record<string,unknown>};
 type EngineRemotePayload = AssetRemotePayload | RemoteEntityPayload | TreeRemotePayload;
 
+const TREE_STRUCTURE_COMPARE_FIELDS = [
+  "resourceType", "resourceId", "nodeType", "parentId", "sortOrder", "isDeleted", "deletedAt",
+] as const;
+
+function isSameTreeStructure(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  return TREE_STRUCTURE_COMPARE_FIELDS.every((key) => (a[key] ?? null) === (b[key] ?? null));
+}
+
 export class SyncEngine {
   private state: SyncEngineState = "idle";
   private phase: SyncEnginePhase | null = null;
@@ -773,7 +781,17 @@ export class SyncEngine {
     if (rows.length === 0) return;
 
     const allBatched = coalesceMutations(rows);
-    allBatched.sort((a,b)=>Number(a.entityType==="attachment_organization")-Number(b.entityType==="attachment_organization"));
+    // SQLite 触发器执行顺序可能让 knowledge_tree_node 比对应的 note/notebook/mindmap 更早入队；
+    // 服务端应用知识树结构变更时要求业务实体已存在，因此必须按依赖阶段稳定排序：
+    // 0: 业务实体（note/notebook/mindmap/attachment 等） -> 1: knowledge_tree_node -> 2: attachment_organization。
+    const pushPhase = (entityType: string): number => (
+      entityType === "attachment_organization"
+        ? 2
+        : entityType === "knowledge_tree_node"
+          ? 1
+          : 0
+    );
+    allBatched.sort((a, b) => pushPhase(a.entityType) - pushPhase(b.entityType));
 
     // 按请求体字节预算截断前缀（保持父先子后顺序且至少推 1 条），避免多篇长文合并成超大 POST 触发弱网超时或反代 413。
     const batch: typeof allBatched = [];
@@ -1187,6 +1205,11 @@ export class SyncEngine {
             "VERSION_CONFLICT",
             "知识树删除与本机待同步删除发生竞争，禁止推进同步游标",
           );
+        }
+        // 本机与远端结构字段完全一致（如刚推上去的业务实体触发了服务端树投影回声，仅 userId / updatedAt 不同）
+        // 不是目录冲突，跳过误报；保留待推队列由后续 push 幂等收敛。
+        if (localPayload && remotePayload && isSameTreeStructure(localPayload, remotePayload)) {
+          continue;
         }
         recordConflict(this.db, {
           profileId: this.profileId,

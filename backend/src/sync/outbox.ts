@@ -187,7 +187,15 @@ export function listPendingMutationBatch(
             AND c.entityId=sync_outbox.entityId AND c.status='unresolved'))
         ${treeFilter}
       GROUP BY entityType, entityId
-      ORDER BY MIN(createdAt), MIN(rowid) LIMIT ?
+      ORDER BY
+        CASE
+          WHEN entityType = 'attachment_organization' THEN 2
+          WHEN entityType = 'knowledge_tree_node' THEN 1
+          ELSE 0
+        END ASC,
+        MIN(createdAt),
+        MIN(rowid)
+      LIMIT ?
     )
     SELECT * FROM sync_outbox
     WHERE profileId = ? AND scopeKey = ? AND status IN ('pending', 'failed')

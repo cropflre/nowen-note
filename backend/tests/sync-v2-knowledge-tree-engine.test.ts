@@ -186,4 +186,105 @@ test("engine upgrades one scope to negotiated tree push and pull only after base
     0,
     "Pull/Apply 不得回声写入 Outbox",
   );
+
+  // 回归：新建富文本笔记时 SQLite 触发器会先写 knowledge_tree_node 再写 note 到 Outbox；
+  // 推送必须先推 note 再推 knowledge_tree_node，避免远端因 MISSING_DEPENDENCY 拒收后被拉回误判冲突。
+  pushCalls.length = 0;
+  const newNoteId = "11111111-1111-4111-8111-111111111111";
+  db.prepare(`
+    INSERT INTO notes (id, userId, notebookId, title, content, contentFormat, note_type, sortOrder)
+    VALUES (?, 'owner', 'folder', '新建富文本', '{}', 'tiptap-json', 'normal', 10002)
+  `).run(newNoteId);
+  const newTreeId = `note:${newNoteId}`;
+  const localTreeRow = db.prepare(`
+    SELECT id, userId, workspaceId, parentId, nodeType, resourceType, resourceId,
+           sortOrder, isDeleted, deletedAt, createdAt, updatedAt
+    FROM knowledge_tree_nodes WHERE id = ?
+  `).get(newTreeId) as Record<string, unknown>;
+  remoteTree.push({
+    entityType: "knowledge_tree_node",
+    entityId: newTreeId,
+    payload: { ...localTreeRow, userId: "remote-owner-id", updatedAt: "2026-12-03 00:50:38" },
+  });
+
+  await engine.syncOnce();
+  assert.equal(pushCalls.length, 1);
+  const pushedTypes = pushCalls[0].mutations.map((m) => m.entityType);
+  assert.ok(
+    pushedTypes.indexOf("note") >= 0 && pushedTypes.indexOf("note") < pushedTypes.indexOf("knowledge_tree_node"),
+    `业务实体 note 必须排在 knowledge_tree_node 之前推送，实际顺序：${pushedTypes.join(",")}`,
+  );
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS count FROM sync_conflicts WHERE status = 'unresolved'").get() as { count: number }).count,
+    0,
+    "新建富文本笔记同步后不应产生目录冲突",
+  );
+
+  // 回归：即使本机 Outbox 仍有同一节点的待推送条目，只要远端回声与本机树结构完全一致（仅 userId/updatedAt 不同），
+  // 也不应误记冲突；但若远端结构确实不同，仍必须如实记录冲突。
+  db.prepare(`
+    INSERT INTO sync_outbox (id, mutationId, profileId, scopeKey, deviceId, entityType, entityId, operation, payload, status, retryCount, createdAt)
+    VALUES ('m-same-1', 'mut-same-1', ?, 'personal', ?, 'knowledge_tree_node', ?, 'upsert', ?, 'failed', 1, datetime('now'))
+  `).run(profile.id, device.id, newTreeId, JSON.stringify(localTreeRow));
+
+  // 在本次 syncOnce 中让 push 暂时返回 SERVER_ERROR（使 pending 留在 Outbox），模拟拉取回声撞上未出队条目
+  const origPush = fakeRemote.push;
+  fakeRemote.push = async (_deviceId: string, mutations: any[], scopeKey: string) => ({
+    scopeKey,
+    accessFingerprint: "personal:owner",
+    serverSequence,
+    results: mutations.map((mutation) => ({
+      mutationId: mutation.mutationId,
+      status: "rejected",
+      code: "MISSING_DEPENDENCY",
+    })),
+  });
+  serverSequence += 1;
+  changesQueue.push({
+    scopeKey: "personal",
+    accessFingerprint: "personal:owner",
+    serverSequence,
+    nextSequence: serverSequence,
+    hasMore: false,
+    resetRequired: false,
+    items: [{
+      sequence: serverSequence,
+      entityType: "knowledge_tree_node",
+      entityId: newTreeId,
+      operation: "upsert",
+    }],
+  });
+  await engine.syncOnce();
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS count FROM sync_conflicts WHERE status = 'unresolved' AND entityId = ?").get(newTreeId) as { count: number }).count,
+    0,
+    "结构完全一致的远端回声不应误报知识树冲突",
+  );
+
+  // 若远端结构确实发生差异（如 sortOrder 变为 99），仍应如实记录冲突
+  remoteTree = remoteTree.map((item) => item.entityId === newTreeId
+    ? { ...item, payload: { ...item.payload, sortOrder: 99 } }
+    : item);
+  serverSequence += 1;
+  changesQueue.push({
+    scopeKey: "personal",
+    accessFingerprint: "personal:owner",
+    serverSequence,
+    nextSequence: serverSequence,
+    hasMore: false,
+    resetRequired: false,
+    items: [{
+      sequence: serverSequence,
+      entityType: "knowledge_tree_node",
+      entityId: newTreeId,
+      operation: "upsert",
+    }],
+  });
+  await engine.syncOnce();
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS count FROM sync_conflicts WHERE status = 'unresolved' AND entityId = ?").get(newTreeId) as { count: number }).count,
+    1,
+    "远端与本机存在真实结构差异时必须记录冲突",
+  );
+  fakeRemote.push = origPush;
 });
