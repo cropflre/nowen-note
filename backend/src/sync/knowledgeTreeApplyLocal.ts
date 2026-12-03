@@ -106,16 +106,29 @@ export function applyKnowledgeTreeSnapshotLocal(
         .run(item.id);
     }
 
+    const tempRestoredDeletedParents: Array<{ id: string; deletedAt: string | null }> = [];
+    const tempRestoredIds = new Set<string>();
+    for (const item of parsed) {
+      if (item.isDeleted === 1 && item.parentId && !seen.has(item.parentId) && !tempRestoredIds.has(item.parentId)) {
+        const parent = db.prepare(`SELECT id, scopeKey, isDeleted, deletedAt FROM knowledge_tree_nodes WHERE id = ?`)
+          .get(item.parentId) as { id: string; scopeKey: string; isDeleted: number; deletedAt: string | null } | undefined;
+        if (parent && parent.scopeKey === treeScopeKey && parent.isDeleted === 1) {
+          tempRestoredIds.add(parent.id);
+          tempRestoredDeletedParents.push({ id: parent.id, deletedAt: parent.deletedAt });
+          db.prepare("UPDATE knowledge_tree_nodes SET isDeleted = 0, deletedAt = NULL WHERE id = ?")
+            .run(parent.id);
+        }
+      }
+    }
+
     const placed = new Set<string>();
     for (const item of parsed) {
       if (item.parentId) {
         const parent = db.prepare(`SELECT scopeKey, isDeleted FROM knowledge_tree_nodes WHERE id = ?`)
           .get(item.parentId) as { scopeKey: string; isDeleted: number } | undefined;
-        const current = db.prepare("SELECT parentId FROM knowledge_tree_nodes WHERE id = ?")
-          .get(item.id) as { parentId: string | null } | undefined;
-        const unchangedDeletedParent = item.isDeleted === 1 && current?.parentId === item.parentId;
+        const allowsDeletedParent = item.isDeleted === 1;
         if (!parent || parent.scopeKey !== treeScopeKey
-          || (parent.isDeleted && !unchangedDeletedParent)
+          || ((parent.isDeleted || tempRestoredIds.has(item.parentId)) && !allowsDeletedParent)
           || (seen.has(item.parentId) && !placed.has(item.parentId))) {
           throw new SyncError("MISSING_DEPENDENCY", "知识树快照父节点未就绪或顺序错误");
         }
@@ -130,6 +143,10 @@ export function applyKnowledgeTreeSnapshotLocal(
         db.prepare("UPDATE knowledge_tree_nodes SET isDeleted = 1, deletedAt = ? WHERE id = ?")
           .run(item.deletedAt, item.id);
       }
+    }
+    for (const parent of tempRestoredDeletedParents) {
+      db.prepare("UPDATE knowledge_tree_nodes SET isDeleted = 1, deletedAt = ? WHERE id = ?")
+        .run(parent.deletedAt, parent.id);
     }
   }))());
 }

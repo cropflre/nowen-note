@@ -2030,7 +2030,8 @@ function registerAppIpc() {
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30_000);
+    const isLongRunningApi = /(?:^|\/)api\/(?:sync\/local\/(?:bootstrap|lite-migration|sync-now|knowledge-tree\/repair(?:\/|$))|backups(?:\/|$)|migration(?:\/|$))/.test(target.pathname);
+    const timeoutId = setTimeout(() => controller.abort(), isLongRunningApi ? 300_000 : 30_000);
     try {
       const response = await (currentRendererSession || session.defaultSession).fetch(target.toString(), {
         method,

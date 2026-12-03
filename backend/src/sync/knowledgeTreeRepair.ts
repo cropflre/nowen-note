@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { getConflict, listUnresolvedConflicts, resolveConflict } from "./conflict.js";
 import { toConflictDetail } from "./resolve.js";
@@ -87,11 +87,23 @@ export async function fetchTreeRepairSnapshot(
   db: Database.Database, client: SyncRemoteClient, request: RepairRequest,
 ) {
   const { profile, sequence } = assertSafeLocalState(db, request);
+  // 真实 Sync V2 服务端（含 v1.6.3 / v1.6.4）在声明 entityTypes 时要求提供有效的 deviceId，
+  // 且未绑定订阅的会话必须从 cursor=null、snapshotSequence=0 顺序翻页；
+  // 使用只读临时 deviceId（且绝不调用 ack）既兼容旧版服务端，又不会污染本机真实设备的订阅状态。
+  const repairSubscription = {
+    ...subscription,
+    deviceId: `tree-repair:${randomUUID()}`,
+  };
   const expectedFingerprint = profile.remoteUserId
     ? createHash("sha256").update(`personal:${profile.remoteUserId}`).digest("hex") : null;
   const checkPlan = async () => {
-    const plan = await client.plan(sequence, scopeKey, subscription);
-    if (plan.scopeKey !== scopeKey || !plan.accessFingerprint || plan.resetRequired
+    const plan = await client.plan(sequence, scopeKey, repairSubscription);
+    // 真实服务端对尚未绑定知识树订阅的临时 deviceId 会固定返回 resetRequired=true；
+    // 只有当服务端实际压缩过日志导致本地游标落到 minAvailableSequence 之前时，才算真正的游标失效。
+    const cursorCompacted = typeof plan.minAvailableSequence === "number" && Number.isFinite(plan.minAvailableSequence)
+      ? sequence > 0 && plan.minAvailableSequence > 0 && sequence < plan.minAvailableSequence - 1
+      : Boolean(plan.resetRequired);
+    if (plan.scopeKey !== scopeKey || !plan.accessFingerprint || cursorCompacted
       || plan.serverSequence !== sequence
       || (expectedFingerprint && plan.accessFingerprint !== expectedFingerprint)) {
       blocked("云端或同步游标已变化，请先同步再重新预览");
@@ -100,27 +112,36 @@ export async function fetchTreeRepairSnapshot(
   };
   const fingerprint = await checkPlan();
   const items = new Map<string, Record<string, unknown>>();
-  // A read-only tree phase. Omitting deviceId avoids modifying the current
-  // subscription or ACKing a snapshot whose business rows we did not apply.
-  let cursor: string | null = "knowledge_tree_node:";
+  let cursor: string | null = null;
+  let requestedSequence = 0;
   const seen = new Set<string>();
-  while (cursor) {
-    if (seen.has(cursor) || seen.size >= 2000) blocked("云端知识树快照分页无效");
-    seen.add(cursor);
-    const page: RemoteSnapshotPage<SyncNegotiatedEntityType> = await client.snapshot(cursor, sequence, 500, scopeKey, subscription);
+  let pages = 0;
+  do {
+    if (cursor !== null && (seen.has(cursor) || pages >= 2000)) blocked("云端知识树快照分页无效");
+    if (cursor !== null) seen.add(cursor);
+    pages += 1;
+    const page: RemoteSnapshotPage<SyncNegotiatedEntityType> = await client.snapshot(
+      cursor,
+      requestedSequence,
+      500,
+      scopeKey,
+      repairSubscription,
+    );
     if (page.scopeKey !== scopeKey || page.accessFingerprint !== fingerprint
       || page.snapshotSequence !== sequence || page.hasMore !== Boolean(page.nextCursor)) {
       blocked("云端知识树快照已变化，请重新预览");
     }
+    requestedSequence = page.snapshotSequence;
     for (const item of page.items) {
-      if (item.entityType !== "knowledge_tree_node" || item.payload.__delete) blocked("云端目录快照无效");
+      if (item.entityType !== "knowledge_tree_node") continue;
+      if (item.payload.__delete) blocked("云端目录快照无效");
       if (items.has(item.entityId) || item.payload.id !== item.entityId || item.payload.workspaceId !== null) {
         blocked("云端知识树包含重复或跨空间节点");
       }
       items.set(item.entityId, Object.fromEntries(snapshotFields.map((key) => [key, item.payload[key]])));
     }
     cursor = page.nextCursor;
-  }
+  } while (cursor);
   if (await checkPlan() !== fingerprint) blocked("云端访问范围已变化，请重新预览");
   return { sequence, fingerprint, items, checkPlan };
 }
@@ -212,7 +233,11 @@ function prepareRepair(
     const remote = snapshot.items.get(row.entityId);
     if (!remote) blocked("云端缺少所选节点。请在云端恢复对应资源或检查同步诊断");
     if (!local && request.strategy === "keep-local") blocked("本机缺少所选节点，请先同步并检查对应资源");
-    if (remote.isDeleted !== 0 || (local && (local.isDeleted !== remote.isDeleted || local.deletedAt !== remote.deletedAt))) {
+    const bothDeleted = Boolean(local && local.isDeleted === 1 && remote.isDeleted === 1);
+    const lifecycleMismatch = (!local && remote.isDeleted !== 0)
+      || (local && local.isDeleted !== remote.isDeleted)
+      || (!bothDeleted && local && local.deletedAt !== remote.deletedAt);
+    if (lifecycleMismatch) {
       blocked("所选节点涉及删除或恢复，请先核对并处理回收站状态");
     }
     if (!Number.isSafeInteger(remote.sortOrder) || (remote.isDeleted !== 0 && remote.isDeleted !== 1)) {

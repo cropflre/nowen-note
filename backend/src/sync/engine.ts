@@ -181,6 +181,8 @@ export class SyncEngine {
   private rerunRequested = false;
   /** 老服务器不支持 negotiated entityTypes 时，本次进程不重复探测。 */
   private readonly unsupportedTreeScopes = new Set<string>();
+  /** Outbox 清空后，针对“本机笔记尚在上传时记下的单侧知识树幽灵冲突”各 scope 最多补跑一次基线收敛。 */
+  private readonly reconciledOneSidedTreeScopes = new Set<string>();
   /** 弱网超时或断流后逐次减半快照页大小，最低降到 1 条，完整重建后恢复默认值。 */
   private snapshotPageLimit = SYNC_SNAPSHOT_REBUILD_PAGE_SIZE;
   /** 请求超限或超时后缩小各批次，待当前积压发完再恢复默认预算。 */
@@ -567,12 +569,30 @@ export class SyncEngine {
     return Boolean(row);
   }
 
+  private hasUnresolvedOneSidedTreeConflict(scopeKey: string): boolean {
+    const row = this.db.prepare(`
+      SELECT 1 FROM sync_conflicts
+      WHERE profileId = ? AND scopeKey = ?
+        AND entityType = 'knowledge_tree_node' AND status = 'unresolved'
+        AND (localPayload IS NULL OR remotePayload IS NULL)
+      LIMIT 1
+    `).get(this.profileId, scopeKey);
+    return Boolean(row);
+  }
+
   private async ensureKnowledgeTreeBaseline(scope: SyncScopeDescriptor): Promise<void> {
+    const needsOneSidedReconcile =
+      !this.reconciledOneSidedTreeScopes.has(scope.scopeKey)
+      && countPendingMutations(this.db, this.profileId, scope.scopeKey) === 0
+      && this.hasUnresolvedOneSidedTreeConflict(scope.scopeKey);
     if (this.treeSubscription(scope.scopeKey)
       || this.unsupportedTreeScopes.has(scope.scopeKey)
       || !this.businessBootstrapReady()
-      || this.hasUnresolvedRealTreeConflict(scope.scopeKey)) {
+      || (this.hasUnresolvedRealTreeConflict(scope.scopeKey) && !needsOneSidedReconcile)) {
       return;
+    }
+    if (needsOneSidedReconcile) {
+      this.reconciledOneSidedTreeScopes.add(scope.scopeKey);
     }
 
     let result;

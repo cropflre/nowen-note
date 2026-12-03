@@ -120,7 +120,11 @@ export function SyncSettingsPanel() {
   useEffect(() => {
     void reload();
     const timer = window.setInterval(() => { void reload(); }, pollMs);
-    const onSyncChanged = () => { void reload(); };
+    const onSyncChanged = (event: Event) => {
+      const reason = (event as CustomEvent<{ reason?: string }>).detail?.reason;
+      if (reason && reason.startsWith("sync-conflict")) setNotice(null);
+      void reload();
+    };
     window.addEventListener(DESKTOP_SYNC_CHANGED_EVENT, onSyncChanged);
     return () => {
       window.clearInterval(timer);

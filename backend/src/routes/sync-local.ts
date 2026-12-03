@@ -88,6 +88,61 @@ import {
 const app = new Hono();
 const migrationsInFlight = new WeakSet<object>();
 const treeRepairsInFlight = new WeakSet<object>();
+type TreeRepairSnapshotResult = Awaited<ReturnType<typeof fetchTreeRepairSnapshot>>;
+const TREE_REPAIR_SNAPSHOT_CACHE_TTL_MS = 5 * 60_000;
+const treeRepairSnapshotCache = new WeakMap<
+  object,
+  Map<string, { expiresAt: number; snapshot: TreeRepairSnapshotResult }>
+>();
+const treeRepairSnapshotInFlight = new WeakMap<
+  object,
+  Map<string, Promise<TreeRepairSnapshotResult>>
+>();
+
+async function loadTreeRepairSnapshotCached(
+  db: ReturnType<typeof getDb>,
+  client: NonNullable<ReturnType<typeof createRemoteClientForProfile>>,
+  input: { userId: string; profileId: string; strategy: "keep-local" | "keep-remote"; conflictIds: string[] },
+): Promise<TreeRepairSnapshotResult> {
+  const state = getSyncState(db, input.profileId, SYNC_PERSONAL_SCOPE_KEY);
+  const cacheKey = `${input.profileId}:${state?.lastSequence ?? 0}`;
+  let dbCache = treeRepairSnapshotCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    treeRepairSnapshotCache.set(db, dbCache);
+  }
+  const hit = dbCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    try {
+      if (await hit.snapshot.checkPlan() === hit.snapshot.fingerprint) {
+        return hit.snapshot;
+      }
+    } catch {
+      // 游标或远端已变化：清除缓存并重新拉取
+    }
+    dbCache.delete(cacheKey);
+  }
+  let inFlightMap = treeRepairSnapshotInFlight.get(db);
+  if (!inFlightMap) {
+    inFlightMap = new Map();
+    treeRepairSnapshotInFlight.set(db, inFlightMap);
+  }
+  const existing = inFlightMap.get(cacheKey);
+  if (existing) return existing;
+  const work = fetchTreeRepairSnapshot(db, client, input)
+    .then((snapshot) => {
+      dbCache!.set(cacheKey, {
+        expiresAt: Date.now() + TREE_REPAIR_SNAPSHOT_CACHE_TTL_MS,
+        snapshot,
+      });
+      return snapshot;
+    })
+    .finally(() => {
+      if (inFlightMap!.get(cacheKey) === work) inFlightMap!.delete(cacheKey);
+    });
+  inFlightMap.set(cacheKey, work);
+  return work;
+}
 
 function guard(c: any): Response | null {
   if (!isLocalFirstSyncV2Enabled()) {
@@ -968,31 +1023,32 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
   if (action !== "preview" && action !== "apply") return c.notFound();
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
+  const profile = getActiveProfile(db);
   const owner = db.prepare("SELECT id FROM users ORDER BY createdAt ASC LIMIT 1").get() as { id: string } | undefined;
-  if (owner?.id !== userId) return c.json({ error: "仅本机账号可以修复个人知识树", code: "SCOPE_FORBIDDEN" }, 403);
+  const expectedOwnerId = profile?.localUserId || owner?.id;
+  if (expectedOwnerId !== userId) return c.json({ error: "仅本机账号可以修复个人知识树", code: "SCOPE_FORBIDDEN" }, 403);
 
   const body = await c.req.json().catch(() => null);
   if (!body || (body.strategy !== "keep-local" && body.strategy !== "keep-remote")
-    || !Array.isArray(body.conflictIds) || !body.conflictIds.length || body.conflictIds.length > 500
+    || !Array.isArray(body.conflictIds) || !body.conflictIds.length || body.conflictIds.length > 20_000
     || body.conflictIds.some((id: unknown) => typeof id !== "string" || !id || id.length > 128)
     || new Set(body.conflictIds).size !== body.conflictIds.length
     || (action === "apply" && (typeof body.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token)))) {
     return c.json({ error: "目录修复请求无效", code: "INVALID_PAYLOAD" }, 400);
   }
-  const profile = getActiveProfile(db);
   const client = profile && createRemoteClientForProfile(profile.id, profile.serverUrl);
   const deviceId = getInstallationDeviceId(db);
   if (!profile || !client || !deviceId) {
     return c.json({ error: "请先连接云端并完成同步初始化", code: "INVALID_PAYLOAD" }, 400);
   }
-  if (treeRepairsInFlight.has(db)) {
+  if (action === "apply" && treeRepairsInFlight.has(db)) {
     return c.json({ error: "另一项目录修复正在进行，请稍后重试", code: "VERSION_CONFLICT" }, 409);
   }
 
-  treeRepairsInFlight.add(db);
+  if (action === "apply") treeRepairsInFlight.add(db);
   try {
     const input = { userId, profileId: profile.id, strategy: body.strategy, conflictIds: body.conflictIds };
-    const snapshot = await fetchTreeRepairSnapshot(db, client, input);
+    const snapshot = await loadTreeRepairSnapshotCached(db, client, input);
     const preview = previewTreeRepair(db, input, snapshot);
     if (action === "preview") return c.json(preview);
     if (body.token !== preview.token) throw new SyncError("VERSION_CONFLICT", "预览后目录已变化，请重新预览");
@@ -1009,14 +1065,17 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
       throw new SyncError("VERSION_CONFLICT", "同步账号已变化，请重新预览");
     }
     const result = applyTreeRepair(db, input, snapshot, body.token, deviceId);
+    treeRepairSnapshotCache.get(db)?.clear();
     return c.json({ ...result, backupId: backup.id, backupFilename: backup.filename });
   } catch (error) {
     if (error instanceof SyncError) {
       return c.json({ error: error.message, code: error.code }, 409);
     }
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    console.error("[sync-v2] knowledge-tree.repair.unexpected-error", detail);
     return c.json({ error: "目录修复未完成，本机结构已保留。请检查备份和同步诊断", code: "SERVER_ERROR" }, 500);
   } finally {
-    treeRepairsInFlight.delete(db);
+    if (action === "apply") treeRepairsInFlight.delete(db);
   }
 });
 
