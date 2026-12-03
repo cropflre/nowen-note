@@ -13,7 +13,8 @@
     "rebuild:electron": "node ../scripts/rebuild-native.mjs --prebuild=true",
     "migrate:inline-images": "node ../scripts/migrate-inline-images-to-attachments.mjs",
     "migrate:inline-images:apply": "node ../scripts/migrate-inline-images-to-attachments.mjs --apply",
-    "inspect:note-formats": "node --import tsx scripts/inspect-note-formats.ts"
+    "inspect:note-formats": "node --import tsx scripts/inspect-note-formats.ts",
+    "reset-admin-password": "node --import tsx src/cli/reset-admin-password.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",

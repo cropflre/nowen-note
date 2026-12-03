@@ -470,7 +470,8 @@
         { "file": "frontend/src/lib/__tests__/twoFactorLoginChallenge.test.ts", "case": "DCC-006: binds the sign-in server only to the challenge with the same ticket" },
         { "file": "backend/tests/auth-2fa-device-session.test.ts", "case": "DCC-006: 2FA sign-ins reuse the active session of the same device, keep other devices separate, and never revive a revoked one" },
         { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-006: 个人空间需要重新规划（远端账号身份可能变了）时，快照拉不完也不提前推送本机修改" },
-        { "file": "backend/tests/nowen-package-chunked-import.test.ts", "case": "DCC-006: 暂存的数据包只属于上传者，其他账号看不到、写不进、也不能拿来导入" }
+        { "file": "backend/tests/nowen-package-chunked-import.test.ts", "case": "DCC-006: 暂存的数据包只属于上传者，其他账号看不到、写不进、也不能拿来导入" },
+        { "file": "backend/tests/cli-reset-admin-password.test.ts", "case": "DCC-006: refuses non-admin targets, ambiguous multiple admins, disabled admins without --enable, and managed desktop account without writing" }
       ]
     },
     {
@@ -854,7 +855,8 @@
         { "file": "frontend/src/components/__tests__/HotUpdateDatabaseGuard.test.tsx", "case": "DCC-013: the guard page only offers safe recovery and may retry a blocked newer bundle" },
         { "file": "frontend/src/components/__tests__/HotUpdateDatabaseGuard.test.tsx", "case": "DCC-013: without a usable newer bundle the guard keeps the data untouched and does not restart" },
         { "file": "backend/tests/database-startup-compatibility.test.ts", "case": "DCC-008: a newer database is rejected before baseline DDL or vacuum can modify it" },
-        { "file": "frontend/src/components/__tests__/DesktopHotUpdate.test.tsx", "case": "DCC-013: restarting into a desktop hot update first saves editors and waits like the full installer" }
+        { "file": "frontend/src/components/__tests__/DesktopHotUpdate.test.tsx", "case": "DCC-013: restarting into a desktop hot update first saves editors and waits like the full installer" },
+        { "file": "backend/tests/cli-reset-admin-password.test.ts", "case": "DCC-013: reset-admin-password refuses a database with a newer schema version without writes" }
       ]
     }
   ]
