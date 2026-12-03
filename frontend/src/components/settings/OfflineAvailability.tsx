@@ -8,18 +8,26 @@ export function OfflineAvailability({ offline }: { offline?: OfflineReadiness })
   const total = offline?.attachments.total ?? 0;
   const available = offline?.attachments.available ?? 0;
   const pendingDownloads = offline?.attachments.pendingDownloads ?? 0;
+  const deferredDownloads = offline?.attachments.deferredDownloads ?? 0;
+  const deferredFailedDownloads = offline?.attachments.deferredFailedDownloads ?? 0;
+  const activePendingDownloads = Math.max(0, pendingDownloads - deferredDownloads);
+  const deferredUnavailable = deferredDownloads + deferredFailedDownloads;
   const failedCount = (offline?.attachments.failedDownloads ?? 0) + (offline?.attachments.missingFiles ?? 0);
+  const activeFailedCount = Math.max(0, (offline?.attachments.failedDownloads ?? 0) - deferredFailedDownloads)
+    + (offline?.attachments.missingFiles ?? 0);
 
-  // 下载中的状态优先于少量历史失败：避免 300+ 附件正在正常下载时，因 1 个异常附件把整张卡片误报成“失败”。
+  // 下载中的状态优先于少量历史失败；已多次重试仍无法从云端获取的文件归为“云端暂未提供”，
+  // 不再永久转圈或卡在 97% 进度条误导用户，但仍如实展示未核验数量（DCC-005）。
   const label = !offline || !offline.supported ? 'unverified'
     : offline.contentState !== 'ready' ? 'downloading'
       : offline.fullyAvailable ? 'ready'
-        : pendingDownloads > 0 ? 'attachments'
+        : activePendingDownloads > 0 ? 'attachments'
           : offline.verificationPending ? 'verifying'
-            : failedCount > 0 ? 'failed' : 'ready';
+            : activeFailedCount > 0 ? 'failed'
+              : deferredUnavailable > 0 ? 'partialReady' : 'ready';
 
   const activeTransfer = label === 'downloading' || label === 'attachments' || label === 'verifying';
-  const showProgress = Boolean(offline?.supported && total > 0 && (pendingDownloads > 0 || offline.verificationPending));
+  const showProgress = Boolean(offline?.supported && total > 0 && (activePendingDownloads > 0 || offline.verificationPending));
   const doneCount = Math.min(total, Math.max(0, available));
   const progressPercent = total > 0 ? Math.min(100, Math.round((doneCount / total) * 100)) : 0;
 
@@ -27,7 +35,7 @@ export function OfflineAvailability({ offline }: { offline?: OfflineReadiness })
     <section className="space-y-2.5 rounded-xl border border-app-border bg-app-surface/60 p-4 text-xs" aria-label={t('offlineAvailability.title')}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="flex items-center gap-1.5 font-medium text-tx-primary">
-          {label === 'ready' ? (
+          {label === 'ready' || label === 'partialReady' ? (
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           ) : activeTransfer ? (
             <Loader2 className="h-4 w-4 animate-spin text-accent-primary" aria-hidden="true" />
@@ -53,18 +61,30 @@ export function OfflineAvailability({ offline }: { offline?: OfflineReadiness })
 
       {offline ? (
         <p className="text-muted-foreground">
-          {t('offlineAvailability.counts', {
-            available: offline.attachments.available ?? '—',
-            total: offline.attachments.total ?? '—',
-            pending: offline.attachments.pendingDownloads ?? '—',
-            failed: failedCount,
-          })}
+          {label === 'partialReady'
+            ? t('offlineAvailability.countsUnavailable', {
+              available: offline.attachments.available ?? '—',
+              total: offline.attachments.total ?? '—',
+              unavailable: deferredUnavailable,
+            })
+            : t('offlineAvailability.counts', {
+              available: offline.attachments.available ?? '—',
+              total: offline.attachments.total ?? '—',
+              pending: activePendingDownloads,
+              failed: failedCount,
+            })}
         </p>
       ) : null}
 
-      {label === 'attachments' && failedCount > 0 ? (
+      {label === 'attachments' && activeFailedCount > 0 ? (
         <p className="text-amber-700 dark:text-amber-400">
-          另有 {failedCount} 个附件暂未下载成功，后台会在剩余附件完成后自动重试。
+          另有 {activeFailedCount} 个附件暂未下载成功，后台会在剩余附件完成后自动重试。
+        </p>
+      ) : null}
+
+      {label === 'partialReady' && deferredUnavailable > 0 ? (
+        <p className="text-muted-foreground">
+          {t('offlineAvailability.skippedRemoteHint', { count: deferredUnavailable })}
         </p>
       ) : null}
 

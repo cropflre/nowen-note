@@ -54,7 +54,15 @@ export interface OfflineReadiness {
   contentState: "not_started" | "downloading" | "ready" | "error" | "unknown";
   verifiedSequence: number | null;
   verifiedAt: string | null;
-  attachments: { total: number | null; available: number | null; pendingDownloads: number | null; failedDownloads: number | null; missingFiles: number | null };
+  attachments: {
+    total: number | null;
+    available: number | null;
+    pendingDownloads: number | null;
+    deferredDownloads?: number | null;
+    failedDownloads: number | null;
+    deferredFailedDownloads?: number | null;
+    missingFiles: number | null;
+  };
   fullyAvailable: boolean;
   verificationPending: boolean;
 }

@@ -924,9 +924,11 @@ app.get("/diagnostics", async (c) => {
       }
     } catch { /* ignore malformed diagnostic */ }
   }
+  const activePendingDownloads = Math.max(0, offline.attachments.pendingDownloads - offline.attachments.deferredDownloads);
+  const activeFailedDownloads = Math.max(0, offline.attachments.failedDownloads - offline.attachments.deferredFailedDownloads);
   return c.json({
     offline,
-    pendingAttachments: pendingUploads + offline.attachments.pendingDownloads + offline.attachments.failedDownloads + offline.attachments.missingFiles,
+    pendingAttachments: pendingUploads + activePendingDownloads + activeFailedDownloads + offline.attachments.missingFiles,
     profileId: active?.id ?? null,
     serverUrl: active?.serverUrl ?? null,
     deviceId: device?.id ?? null,

@@ -111,9 +111,14 @@ export function SyncSettingsPanel() {
     }
   }, []);
 
+  const activePendingDownloads = Math.max(
+    0,
+    (diagnostics?.offline?.attachments.pendingDownloads ?? 0)
+      - (diagnostics?.offline?.attachments.deferredDownloads ?? 0),
+  );
   const activeAttachmentTransfer = Boolean(
     diagnostics?.offline
-    && ((diagnostics.offline.attachments.pendingDownloads ?? 0) > 0 || diagnostics.offline.verificationPending),
+    && (activePendingDownloads > 0 || diagnostics.offline.verificationPending),
   );
   const pollMs = activeAttachmentTransfer ? 2500 : 5000;
 

@@ -283,4 +283,46 @@ describe("desktop sync settings actions", () => {
       password: "secret",
     });
   });
+
+  it("stops spinning and hides the stuck progress bar when remaining attachments are deferred on server (DCC-005)", async () => {
+    enable();
+    mocks.diagnostics.mockResolvedValue({
+      profileId: profile.id,
+      serverUrl: profile.serverUrl,
+      deviceId: "dev-1",
+      localCursor: 42,
+      pendingMutations: 0,
+      conflictCount: 0,
+      lastSyncAt: "2026-12-02 16:39:46",
+      lastSeenAt: "2026-12-02 16:39:46",
+      lastError: null,
+      pendingSample: [],
+      offline: {
+        supported: true,
+        scopeKey: "personal",
+        contentState: "ready",
+        verifiedSequence: 42,
+        verifiedAt: "2026-12-02 16:39:46",
+        attachments: {
+          total: 485,
+          available: 472,
+          pendingDownloads: 12,
+          deferredDownloads: 12,
+          failedDownloads: 1,
+          deferredFailedDownloads: 1,
+          missingFiles: 0,
+        },
+        fullyAvailable: false,
+        verificationPending: false,
+      },
+    });
+    await mount();
+    expect(host.querySelector('[role="progressbar"]')).toBeNull();
+    expect(host.querySelector('.animate-spin')).toBeNull();
+    expect(host.textContent).toContain("offlineAvailability.partialReady");
+    expect(host.textContent).toContain("offlineAvailability.countsUnavailable");
+    expect(host.textContent).toContain("offlineAvailability.skippedRemoteHint");
+    expect(host.textContent).not.toContain("offlineAvailability.attachments");
+    expect(host.textContent).not.toContain("另有 1 个附件暂未下载成功");
+  });
 });

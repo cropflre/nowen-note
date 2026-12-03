@@ -12,6 +12,9 @@ const DEFAULT_BATCH_SIZE = 32;
 const STALE_BATCH_SIZE = 32;
 const STAT_CONCURRENCY = 16;
 const REVERIFY_TTL_MS = 5 * 60_000;
+// 连续多次重试后仍无法从远端获取二进制（如 409 BLOB_NOT_READY 或历史非法路径）的附件
+// 视为“云端暂未提供”，避免 UI 永久转圈或卡在 97% 误导用户；后台仍保留重试记录。
+const DEFERRED_DOWNLOAD_RETRY_THRESHOLD = 3;
 
 export interface OfflineReadinessOptions {
   batchSize?: number;
@@ -23,6 +26,7 @@ interface AttachmentReadinessRow {
   size: number;
   remoteOnly: number | null;
   status: string | null;
+  retryCount: number | null;
   lastError: string | null;
   verifiedPath: string | null;
   verifiedSize: number | null;
@@ -84,7 +88,7 @@ export async function readOfflineReadiness(
   const state = profileId ? getSyncState(db, profileId, 'personal') : null;
   const supported = getAttachmentStorageInfo().driver === 'local'
     && !!profileId && isKnowledgeTreeSyncReady(db, profileId);
-  const rows = db.prepare(`SELECT a.id,a.path,a.size,s.remoteOnly,s.status,s.lastError,
+  const rows = db.prepare(`SELECT a.id,a.path,a.size,s.remoteOnly,s.status,s.retryCount,s.lastError,
       v.path AS verifiedPath,v.size AS verifiedSize,v.valid AS verifiedValid,v.checkedAt AS verifiedAt
     FROM attachments a
     JOIN notes n ON n.id=a.noteId
@@ -155,7 +159,16 @@ export async function readOfflineReadiness(
   }
 
   const pendingDownloads = rows.filter(row => row.remoteOnly === 1 && row.status !== 'failed').length;
+  const deferredDownloads = rows.filter(
+    row => row.remoteOnly === 1 && row.status !== 'failed' && (row.retryCount ?? 0) >= DEFERRED_DOWNLOAD_RETRY_THRESHOLD,
+  ).length;
   const failedDownloads = rows.filter(row => row.remoteOnly === 1 && row.status === 'failed').length;
+  const deferredFailedDownloads = rows.filter(
+    row => row.remoteOnly === 1
+      && row.status === 'failed'
+      && row.lastError !== 'LOCAL_FILE_MISSING'
+      && (row.retryCount ?? 0) >= DEFERRED_DOWNLOAD_RETRY_THRESHOLD,
+  ).length;
   const verificationPending = getAttachmentStorageInfo().driver === 'local' && unchecked > 0;
   const contentState = !profile ? 'not_started' : bootstrap?.status === 'ready' ? 'ready'
     : bootstrap?.status === 'failed' ? 'error' : 'downloading';
@@ -163,7 +176,15 @@ export async function readOfflineReadiness(
     supported, scopeKey: 'personal', contentState,
     verifiedSequence: contentState === 'ready' ? state?.lastSequence ?? bootstrap?.sequence ?? null : null,
     verifiedAt: state?.lastSyncAt ?? null,
-    attachments: { total: rows.length, available, pendingDownloads, failedDownloads, missingFiles: missing },
+    attachments: {
+      total: rows.length,
+      available,
+      pendingDownloads,
+      deferredDownloads,
+      failedDownloads,
+      deferredFailedDownloads,
+      missingFiles: missing,
+    },
     verificationPending,
     fullyAvailable: supported && contentState === 'ready' && !verificationPending
       && pendingDownloads === 0 && failedDownloads === 0 && missing === 0,
