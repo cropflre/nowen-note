@@ -369,3 +369,95 @@ test("default categories are seeded once and renamed defaults lose their system 
     assert.equal(renamed.json.systemKey, null);
     assert.equal(renamed.json.name, "Dining");
 });
+
+test("transactions pagination supports limit, offset, page, response headers and isolates users (#948)", async () => {
+    const aliceWallet = await createAccount(ALICE);
+    const bobWallet = await createAccount(BOB);
+
+    const createdIds: string[] = [];
+    for (let i = 1; i <= 5; i += 1) {
+        const res = await alice("POST", "/finance/transactions", {
+            type: i % 2 === 0 ? "income" : "expense",
+            amountCents: i * 100,
+            accountId: aliceWallet.id,
+            occurredOn: `2026-11-0${i}`,
+            note: `tx-${i}`,
+        });
+        assert.equal(res.status, 201);
+        createdIds.push(res.json.transaction.id);
+    }
+    // Bob 的流水不得混入 Alice 的分页结果或 X-Total-Count
+    await bob("POST", "/finance/transactions", {
+        type: "expense",
+        amountCents: 999,
+        accountId: bobWallet.id,
+        occurredOn: "2026-11-09",
+        note: "bob-tx",
+    });
+
+    // 默认未传分页参数：保持向后兼容裸数组并返回总数头
+    const allRes = await alice("GET", "/finance/transactions");
+    assert.equal(allRes.status, 200);
+    assert.equal(allRes.json.length, 5);
+    assert.equal(allRes.headers.get("X-Total-Count"), "5");
+    assert.equal(allRes.headers.get("X-Limit"), "5000");
+    assert.equal(allRes.headers.get("X-Offset"), "0");
+    assert.equal(allRes.headers.get("X-Has-More"), "false");
+
+    // limit=1 生效
+    const single = await alice("GET", "/finance/transactions?limit=1");
+    assert.equal(single.status, 200);
+    assert.equal(single.json.length, 1);
+    assert.equal(single.json[0].note, "tx-5");
+    assert.equal(single.headers.get("X-Total-Count"), "5");
+    assert.equal(single.headers.get("X-Limit"), "1");
+    assert.equal(single.headers.get("X-Offset"), "0");
+    assert.equal(single.headers.get("X-Has-More"), "true");
+
+    // limit + offset 完整翻页不重不漏
+    const p1 = await alice("GET", "/finance/transactions?limit=2&offset=0");
+    const p2 = await alice("GET", "/finance/transactions?limit=2&offset=2");
+    const p3 = await alice("GET", "/finance/transactions?limit=2&offset=4");
+    assert.deepEqual(
+        [...p1.json, ...p2.json, ...p3.json].map((row: { note: string }) => row.note),
+        ["tx-5", "tx-4", "tx-3", "tx-2", "tx-1"],
+    );
+    assert.equal(p1.headers.get("X-Has-More"), "true");
+    assert.equal(p2.headers.get("X-Has-More"), "true");
+    assert.equal(p3.headers.get("X-Has-More"), "false");
+    assert.equal(p3.headers.get("X-Offset"), "4");
+
+    // page 参数兼容（未传 offset 时按 (page - 1) * limit）
+    const byPage = await alice("GET", "/finance/transactions?limit=2&page=2");
+    assert.equal(byPage.status, 200);
+    assert.deepEqual(byPage.json.map((row: { note: string }) => row.note), ["tx-3", "tx-2"]);
+    assert.equal(byPage.headers.get("X-Offset"), "2");
+    assert.equal(byPage.headers.get("X-Has-More"), "true");
+
+    // 搭配筛选条件时 X-Total-Count 为筛选后的总数
+    const filtered = await alice("GET", "/finance/transactions?type=income&limit=1&offset=0");
+    assert.equal(filtered.status, 200);
+    assert.equal(filtered.json.length, 1);
+    assert.equal(filtered.headers.get("X-Total-Count"), "2");
+    assert.equal(filtered.headers.get("X-Has-More"), "true");
+
+    // 非法分页参数拒绝
+    for (const badUrl of [
+        "/finance/transactions?limit=0",
+        "/finance/transactions?limit=5001",
+        "/finance/transactions?limit=-1",
+        "/finance/transactions?limit=abc",
+        "/finance/transactions?offset=-1",
+        "/finance/transactions?offset=1.5",
+        "/finance/transactions?page=0",
+        "/finance/transactions?page=abc",
+    ]) {
+        const res = await alice("GET", badUrl);
+        assert.equal(res.status, 400, badUrl);
+        assert.equal(res.json.code, "INVALID_PAGINATION", badUrl);
+    }
+
+    // 未登录访问分页端点拒绝 401
+    const unauth = await call(null, "GET", "/finance/transactions?limit=2&offset=0");
+    assert.equal(unauth.status, 401);
+});

@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { getDb } from "../db/schema";
 import { isDateKey, localDateKey } from "../lib/financeMath";
 import { FinanceError, FinanceService } from "../services/financeService";
+import { FinanceSubscriptionService } from "../services/financeSubscriptionService";
 
 /**
  * 财务与资产中心：/api/finance/*
@@ -19,6 +20,10 @@ finance.use("*", async (c, next) => {
 
 function service(c: Context): FinanceService {
     return new FinanceService(getDb(), c.req.header("X-User-Id")!);
+}
+
+function subscriptionService(c: Context): FinanceSubscriptionService {
+    return new FinanceSubscriptionService(getDb(), c.req.header("X-User-Id")!);
 }
 
 async function readBody(c: Context): Promise<Record<string, unknown>> {
@@ -69,13 +74,43 @@ finance.patch("/categories/:id", run(async (c) => service(c).updateCategory(c.re
 finance.delete("/categories/:id", run((c) => service(c).deleteCategory(c.req.param("id"))));
 
 // ----- Transactions -----
-finance.get("/transactions", run((c) => service(c).listTransactions(c.req.query())));
+finance.get("/transactions", run((c) => {
+    const page = service(c).listTransactionsPage(c.req.query());
+    return c.json(page.items, 200, {
+        "X-Total-Count": String(page.total),
+        "X-Limit": String(page.limit),
+        "X-Offset": String(page.offset),
+        "X-Has-More": page.hasMore ? "true" : "false",
+    });
+}));
 finance.post("/transactions", run(async (c) => {
     const result = service(c).createTransaction(await readBody(c));
     return c.json({ transaction: result.transaction, item: result.item ?? null }, result.created ? 201 : 200);
 }));
 finance.patch("/transactions/:id", run(async (c) => service(c).updateTransaction(c.req.param("id"), await readBody(c))));
 finance.delete("/transactions/:id", run((c) => service(c).deleteTransaction(c.req.param("id"))));
+
+// ----- Subscriptions -----
+finance.get("/subscriptions", run((c) => subscriptionService(c).listSubscriptions(c.req.query(), today(c))));
+finance.post("/subscriptions", run(async (c) => subscriptionService(c).createSubscription(await readBody(c), today(c)), 201));
+finance.get("/subscriptions/:id", run((c) => subscriptionService(c).getSubscriptionDetail(c.req.param("id"), today(c))));
+finance.patch("/subscriptions/:id", run(async (c) => subscriptionService(c).updateSubscription(c.req.param("id"), await readBody(c), today(c))));
+finance.delete("/subscriptions/:id", run((c) => subscriptionService(c).deleteSubscription(c.req.param("id"))));
+finance.post("/subscriptions/:id/renew", run(async (c) => {
+    const raw = await c.req.text();
+    let body: unknown = {};
+    if (raw.trim()) {
+        try { body = JSON.parse(raw); } catch {
+            throw new FinanceError(400, "BAD_REQUEST", "JSON object body is required");
+        }
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new FinanceError(400, "BAD_REQUEST", "JSON object body is required");
+    }
+    return subscriptionService(c).renewSubscription(c.req.param("id"), body as Record<string, unknown>, today(c));
+}));
+finance.get("/subscriptions/:id/payments", run((c) => subscriptionService(c).listPayments(c.req.param("id"))));
+finance.get("/subscriptions/:id/matches", run((c) => subscriptionService(c).listMatches(c.req.param("id"))));
 
 // ----- Assets -----
 finance.get("/assets", run((c) => service(c).listAssets(c.req.query(), today(c))));

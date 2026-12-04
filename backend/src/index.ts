@@ -186,7 +186,14 @@ const corsMiddleware = cors({
   },
   allowMethods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
   allowHeaders: ["Content-Type", "X-User-Id", "Authorization", "X-Sudo-Token", "X-Folder-Unlock-Tokens", "X-Connection-Id", "X-Share-Session", "X-Requested-With", "X-Request-Id", "X-Export-Filename"],
-  exposeHeaders: ["X-Nowen-Proxy-Compatibility-Path", "X-Request-Id"],
+  exposeHeaders: [
+    "X-Nowen-Proxy-Compatibility-Path",
+    "X-Request-Id",
+    "X-Total-Count",
+    "X-Limit",
+    "X-Offset",
+    "X-Has-More",
+  ],
   credentials: true,
 });
 app.use("*", (c, next) => c.req.path === "/mcp" || c.req.path.startsWith("/mcp/") ? next() : corsMiddleware(c, next));

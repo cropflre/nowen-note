@@ -31,6 +31,7 @@ import { encryptedJsonEvaluationMigration } from "./encryptedJsonEvaluationMigra
 import { encryptedContentV2Migration } from "./encryptedContentV2Migration.js";
 import { taskComposerMigration } from "./taskComposerMigration.js";
 import { financeMigration } from "./financeMigration.js";
+import { financeSubscriptionsMigration } from "./financeSubscriptionsMigration.js";
 import { syncV2SnapshotRepeatPageMigration } from "./syncV2SnapshotRepeatPageMigration.js";
 import { syncConflictOneOpenPerEntityMigration } from "./syncConflictOneOpenPerEntityMigration.js";
 /**
@@ -480,6 +481,7 @@ export const MIGRATIONS: Migration[] = [
   financeMigration,
   syncV2SnapshotRepeatPageMigration,
   syncConflictOneOpenPerEntityMigration,
+  financeSubscriptionsMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

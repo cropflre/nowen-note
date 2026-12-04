@@ -455,7 +455,7 @@ export class FinanceService {
     return publicTransaction(row);
   }
 
-  listTransactions(query: Record<string, string | undefined>) {
+  private buildTransactionFilter(query: Record<string, string | undefined>): { whereSql: string; params: unknown[] } {
     const where = ["t.userId = ?", "t.deletedAt IS NULL"];
     const params: unknown[] = [this.userId];
     if (query.month) {
@@ -486,8 +486,90 @@ export class FinanceService {
       const like = `%${keyword.slice(0, 100).replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
       params.push(like, like);
     }
+    return { whereSql: where.join(" AND "), params };
+  }
+
+  private parseTransactionPagination(query: Record<string, string | undefined>): { limit: number; offset: number } {
+    const DEFAULT_LIMIT = 5000;
+    const MAX_LIMIT = 5000;
+
+    let limit = DEFAULT_LIMIT;
+    const rawLimit = query.limit?.trim();
+    if (rawLimit !== undefined && rawLimit !== "") {
+      if (!/^\d+$/.test(rawLimit)) throw bad("INVALID_PAGINATION", "limit must be an integer between 1 and 5000");
+      const parsed = Number(rawLimit);
+      if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
+        throw bad("INVALID_PAGINATION", "limit must be an integer between 1 and 5000");
+      }
+      limit = parsed;
+    }
+
+    const rawOffset = query.offset?.trim();
+    const rawPage = query.page?.trim();
+    let parsedPage: number | null = null;
+    if (rawPage !== undefined && rawPage !== "") {
+      if (!/^\d+$/.test(rawPage)) throw bad("INVALID_PAGINATION", "page must be an integer >= 1");
+      const parsed = Number(rawPage);
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        throw bad("INVALID_PAGINATION", "page must be an integer >= 1");
+      }
+      parsedPage = parsed;
+    }
+
+    let offset = 0;
+    if (rawOffset !== undefined && rawOffset !== "") {
+      if (!/^\d+$/.test(rawOffset)) throw bad("INVALID_PAGINATION", "offset must be a non-negative integer");
+      const parsed = Number(rawOffset);
+      if (!Number.isSafeInteger(parsed) || parsed < 0) {
+        throw bad("INVALID_PAGINATION", "offset must be a non-negative integer");
+      }
+      offset = parsed;
+    } else if (parsedPage !== null) {
+      offset = (parsedPage - 1) * limit;
+    }
+
+    return { limit, offset };
+  }
+
+  listTransactionsPage(query: Record<string, string | undefined>): {
+    items: ReturnType<typeof publicTransaction>[];
+    total: number;
+    limit: number;
+    offset: number;
+    hasMore: boolean;
+  } {
+    const { whereSql, params } = this.buildTransactionFilter(query);
+    const { limit, offset } = this.parseTransactionPagination(query);
+    const totalRow = this.db.prepare(
+      `SELECT COUNT(*) AS total FROM finance_transactions t WHERE ${whereSql}`,
+    ).get(...params) as { total: number } | undefined;
+    const total = Number(totalRow?.total ?? 0);
     const rows = this.db.prepare(
-      `${this.transactionSelect(where.join(" AND "))} ORDER BY t.occurredOn DESC, t.createdAt DESC LIMIT 5000`,
+      `${this.transactionSelect(whereSql)} ORDER BY t.occurredOn DESC, t.createdAt DESC, t.id DESC LIMIT ? OFFSET ?`,
+    ).all(...params, limit, offset) as Array<TransactionRow & Record<string, unknown>>;
+    const items = rows.map(publicTransaction);
+    return {
+      items,
+      total,
+      limit,
+      offset,
+      hasMore: offset + items.length < total,
+    };
+  }
+
+  listTransactions(query: Record<string, string | undefined>) {
+    return this.listTransactionsPage(query).items;
+  }
+
+  private listAllTransactionsForExport(query: Record<string, string | undefined>) {
+    const hasExplicitPagination =
+      (query.limit !== undefined && query.limit.trim() !== "")
+      || (query.offset !== undefined && query.offset.trim() !== "")
+      || (query.page !== undefined && query.page.trim() !== "");
+    if (hasExplicitPagination) return this.listTransactions(query);
+    const { whereSql, params } = this.buildTransactionFilter(query);
+    const rows = this.db.prepare(
+      `${this.transactionSelect(whereSql)} ORDER BY t.occurredOn DESC, t.createdAt DESC, t.id DESC`,
     ).all(...params) as Array<TransactionRow & Record<string, unknown>>;
     return rows.map(publicTransaction);
   }
@@ -927,7 +1009,7 @@ export class FinanceService {
     const lines: string[] = [];
     if (type === "transactions") {
       lines.push(labels.transactionHeader.join(","));
-      for (const tx of this.listTransactions(query)) {
+      for (const tx of this.listAllTransactionsForExport(query)) {
         lines.push([
           csvCell(tx.occurredOn),
           csvCell(labels.type[tx.type]),

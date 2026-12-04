@@ -165,3 +165,158 @@ export function csvCell(value: string | number | null | undefined, options: { te
   if (options.text && /^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
   return /[",\r\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
 }
+
+// ----- 订阅服务周期推算与强弱匹配 -----
+
+export type SubscriptionKind = "membership" | "utility";
+export type SubscriptionCycle = "weekly" | "monthly" | "quarterly" | "yearly" | "custom";
+export type SubscriptionStatus = "active" | "paused" | "cancelled" | "ended";
+export type SubscriptionMatchStrength = "strong" | "weak";
+
+export function addDaysToDateKey(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(year, month - 1, day + days));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+/** 按自然月推算，月末/闰日一律封顶在目标月最后一天（避免 1/31 + 1 月溢出到 3/3）。 */
+export function addMonthsClamped(dateKey: string, months: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const totalMonths = year * 12 + (month - 1) + months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = (totalMonths % 12) + 1;
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
+  const clampedDay = Math.min(day, lastDay);
+  return `${targetYear}-${String(targetMonth).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
+}
+
+/** 将订阅到期日向后推进一个计费周期（月末/闰日封顶）。 */
+export function advanceSubscriptionDate(
+  dateKey: string,
+  cycle: SubscriptionCycle,
+  cycleDays?: number | null,
+): string {
+  switch (cycle) {
+    case "weekly":
+      return addDaysToDateKey(dateKey, 7);
+    case "monthly":
+      return addMonthsClamped(dateKey, 1);
+    case "quarterly":
+      return addMonthsClamped(dateKey, 3);
+    case "yearly":
+      return addMonthsClamped(dateKey, 12);
+    case "custom": {
+      const days = cycleDays && Number.isInteger(cycleDays) && cycleDays > 0 ? cycleDays : 30;
+      return addDaysToDateKey(dateKey, days);
+    }
+  }
+}
+
+/** 折合每月金额（整数分）。 */
+export function monthlyEquivalentCents(
+  amountCents: number,
+  cycle: SubscriptionCycle,
+  cycleDays?: number | null,
+): number {
+  if (amountCents <= 0) return 0;
+  switch (cycle) {
+    case "monthly":
+      return amountCents;
+    case "quarterly":
+      return Math.round(amountCents / 3);
+    case "yearly":
+      return Math.round(amountCents / 12);
+    case "weekly":
+      return Math.round((amountCents * 365) / (7 * 12));
+    case "custom": {
+      const days = cycleDays && cycleDays > 0 ? cycleDays : 30;
+      return Math.round((amountCents * 365) / (days * 12));
+    }
+  }
+}
+
+/** 折合每年金额（整数分）。 */
+export function yearlyEquivalentCents(
+  amountCents: number,
+  cycle: SubscriptionCycle,
+  cycleDays?: number | null,
+): number {
+  if (amountCents <= 0) return 0;
+  switch (cycle) {
+    case "monthly":
+      return amountCents * 12;
+    case "quarterly":
+      return amountCents * 4;
+    case "yearly":
+      return amountCents;
+    case "weekly":
+      return Math.round((amountCents * 365) / 7);
+    case "custom": {
+      const days = cycleDays && cycleDays > 0 ? cycleDays : 30;
+      return Math.round((amountCents * 365) / days);
+    }
+  }
+}
+
+/** 拆分匹配关键词（支持中英文逗号与顿号），去重去空。 */
+export function parseMatchKeywords(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(/[,，、;\n]/)) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+const LEADING_DECORATION_RE = /^[\s\-—–·•:：/\\|]+/;
+const COUNTERPARTY_SEGMENT_RE = /[（(【\[]([^）)】\]]+)[）)】\]]/g;
+
+/**
+ * 按「位置」而非关键词长度判定订阅流水匹配强弱：
+ * - 强匹配（strong）：备注以关键词开头、或括号内对手方段包含关键词、或标签精确匹配；
+ * - 弱匹配（weak）：仅在备注中间作为子串出现（例如「充电费用」命中「电费」）。
+ */
+export function matchSubscriptionTransaction(
+  note: string,
+  keywords: readonly string[],
+  tags: readonly string[] = [],
+): { strength: SubscriptionMatchStrength; keyword: string } | null {
+  if (keywords.length === 0) return null;
+  const rawNote = (note || "").trim();
+  const normalizedNote = rawNote.replace(LEADING_DECORATION_RE, "").toLowerCase();
+  const normalizedTags = tags.map((tag) => tag.trim().toLowerCase()).filter(Boolean);
+
+  const counterpartySegments: string[] = [];
+  COUNTERPARTY_SEGMENT_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = COUNTERPARTY_SEGMENT_RE.exec(rawNote)) !== null) {
+    const seg = match[1]?.trim().toLowerCase();
+    if (seg) counterpartySegments.push(seg);
+  }
+
+  let weakHit: { strength: "weak"; keyword: string } | null = null;
+  for (const keyword of keywords) {
+    const needle = keyword.trim().toLowerCase();
+    if (!needle) continue;
+
+    if (normalizedNote.startsWith(needle)) {
+      return { strength: "strong", keyword };
+    }
+    if (counterpartySegments.some((seg) => seg.includes(needle))) {
+      return { strength: "strong", keyword };
+    }
+    if (normalizedTags.includes(needle)) {
+      return { strength: "strong", keyword };
+    }
+    if (!weakHit && normalizedNote.includes(needle)) {
+      weakHit = { strength: "weak", keyword };
+    }
+  }
+  return weakHit;
+}

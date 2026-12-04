@@ -1387,6 +1387,54 @@ export const api = {
       deleteAsset: (id: string) => request<{ success: boolean }>(`/finance/assets/${encodeURIComponent(id)}`, { method: "DELETE" }),
       sellAsset: (id: string, data: { soldPriceCents: number; soldOn: string; accountId?: string; note?: string }) =>
         request<{ item: A; transaction: T | null }>(`/finance/assets/${encodeURIComponent(id)}/sell`, { method: "POST", ...json(data) }),
+      subscriptions: (filters: { kind?: string; status?: string; keyword?: string; withStats?: boolean; today?: string }) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscription[]>(
+          `/finance/subscriptions${qs({
+            kind: filters.kind,
+            status: filters.status,
+            keyword: filters.keyword,
+            withStats: filters.withStats ? "1" : undefined,
+            today: filters.today,
+          })}`,
+        ),
+      subscription: (id: string, today?: string) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionDetail>(
+          `/finance/subscriptions/${encodeURIComponent(id)}${qs({ today })}`,
+        ),
+      createSubscription: (data: import("@/features/finance/financeTypes").FinanceSubscriptionInput, today?: string) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionDetail>(
+          `/finance/subscriptions${qs({ today })}`,
+          { method: "POST", ...json(data) },
+        ),
+      updateSubscription: (
+        id: string,
+        data: Partial<import("@/features/finance/financeTypes").FinanceSubscriptionInput>,
+        today?: string,
+      ) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionDetail>(
+          `/finance/subscriptions/${encodeURIComponent(id)}${qs({ today })}`,
+          { method: "PATCH", ...json(data) },
+        ),
+      deleteSubscription: (id: string) =>
+        request<{ success: boolean }>(`/finance/subscriptions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      renewSubscription: (
+        id: string,
+        data: import("@/features/finance/financeTypes").FinanceSubscriptionRenewInput,
+        today?: string,
+      ) =>
+        request<{
+          subscription: import("@/features/finance/financeTypes").FinanceSubscriptionDetail;
+          payment: import("@/features/finance/financeTypes").FinanceSubscriptionPayment;
+          transaction: T | null;
+        }>(`/finance/subscriptions/${encodeURIComponent(id)}/renew${qs({ today })}`, { method: "POST", ...json(data) }),
+      subscriptionPayments: (id: string) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionPayment[]>(
+          `/finance/subscriptions/${encodeURIComponent(id)}/payments`,
+        ),
+      subscriptionMatches: (id: string) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionMatch[]>(
+          `/finance/subscriptions/${encodeURIComponent(id)}/matches`,
+        ),
       exportCsv: async (type: "transactions" | "assets", params: Record<string, string | undefined>) => {
         const token = getToken();
         const res = await fetch(`${getBaseUrl()}/finance/export/csv${qs({ type, ...params })}`, {

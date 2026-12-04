@@ -155,3 +155,108 @@ export interface FinanceTransactionInput {
   linkedItemId?: string | null;
   createAssetItem?: Partial<FinanceAssetInput> & { name: string };
 }
+
+export type FinanceSubscriptionKind = "membership" | "utility";
+export type FinanceSubscriptionCycle = "weekly" | "monthly" | "quarterly" | "yearly" | "custom";
+export type FinanceSubscriptionStatus = "active" | "paused" | "cancelled" | "ended";
+export type FinanceSubscriptionMatchStrength = "strong" | "weak";
+
+export interface FinanceSubscriptionStats {
+  totalCents: number;
+  count: number;
+  since: string | null;
+  thisMonthCents: number;
+  lastMonthCents: number;
+  lastOn: string | null;
+  lastAmountCents: number | null;
+}
+
+export interface FinanceSubscription {
+  id: string;
+  name: string;
+  kind: FinanceSubscriptionKind;
+  amountCents: number;
+  monthlyEquivalentCents: number;
+  yearlyEquivalentCents: number;
+  cycle: FinanceSubscriptionCycle;
+  cycleDays: number | null;
+  startedOn: string | null;
+  nextDueOn: string | null;
+  daysUntilDue: number | null;
+  autoRenew: boolean;
+  accountId: string | null;
+  accountName: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categorySystemKey: string | null;
+  categoryColor: string | null;
+  matchKeywords: string;
+  keywords: string[];
+  remindDaysBefore: number | null;
+  status: FinanceSubscriptionStatus;
+  note: string;
+  tags: string[];
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  stats?: FinanceSubscriptionStats;
+}
+
+export interface FinanceSubscriptionPayment {
+  id: string;
+  subscriptionId: string;
+  transactionId: string | null;
+  paidOn: string;
+  amountCents: number;
+  note: string;
+  createdAt: string;
+}
+
+export interface FinanceSubscriptionMatch {
+  transactionId: string;
+  occurredOn: string;
+  amountCents: number;
+  note: string;
+  accountId: string;
+  accountName: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  strength: FinanceSubscriptionMatchStrength;
+  keyword: string;
+  linked: boolean;
+}
+
+export interface FinanceSubscriptionDetail extends FinanceSubscription {
+  stats: FinanceSubscriptionStats;
+  monthlySeries: Array<{ month: string; amountCents: number }>;
+  payments: FinanceSubscriptionPayment[];
+  matches: FinanceSubscriptionMatch[];
+}
+
+export interface FinanceSubscriptionInput {
+  name: string;
+  kind?: FinanceSubscriptionKind;
+  amountCents?: number;
+  cycle?: FinanceSubscriptionCycle;
+  cycleDays?: number | null;
+  startedOn?: string | null;
+  nextDueOn?: string | null;
+  autoRenew?: boolean;
+  accountId?: string | null;
+  categoryId?: string | null;
+  matchKeywords?: string;
+  remindDaysBefore?: number | null;
+  status?: FinanceSubscriptionStatus;
+  note?: string;
+  tags?: string[];
+}
+
+export interface FinanceSubscriptionRenewInput {
+  paidOn?: string;
+  amountCents?: number;
+  nextDueOn?: string | null;
+  note?: string;
+  createTransaction?: boolean;
+  accountId?: string | null;
+  transactionId?: string | null;
+}
