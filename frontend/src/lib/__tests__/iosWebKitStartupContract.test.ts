@@ -10,8 +10,13 @@ describe("iOS WebKit startup contract", () => {
     const html = source("../../../index.html");
 
     expect(html).toContain("var nativeFeatures = {");
+    expect(html).toContain('defineBootMethod(Object, "hasOwn"');
+    expect(html).toContain('defineBootMethod(Array.prototype, "at"');
     expect(html).toContain('defineBootMethod(Array.prototype, "findLast"');
     expect(html).toContain('defineBootMethod(Promise.prototype, "finally"');
+    expect(html).toContain('defineBootMethod(Promise, "withResolvers"');
+    expect(html).toContain('defineBootMethod(window.crypto, "randomUUID"');
+    expect(html).toContain('defineBootMethod(window, "structuredClone"');
     expect(html).toContain("window.queueMicrotask = function");
     expect(html).toContain("nativeFeatures: nativeFeatures");
   });

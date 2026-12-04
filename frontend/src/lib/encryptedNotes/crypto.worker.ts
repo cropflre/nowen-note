@@ -1,3 +1,4 @@
+import "../runtimePrelude";
 import { createEncryptedContent, decryptEncryptedContent, updateEncryptedContent, changeEncryptedContentPassphrase } from "./crypto";
 import { EncryptedContentError } from "./envelope";
 import type { CryptoRequest, CryptoResponse } from "./protocol";
