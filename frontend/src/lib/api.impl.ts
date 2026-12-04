@@ -4521,6 +4521,16 @@ export const api = {
     if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || `请求失败: ${res.status}`); }
     return res.json();
   },
+  fixMermaid: async (source: string, error: string): Promise<{ source: string }> => {
+    const token = getToken();
+    const res = await fetch(`${getBaseUrl()}/ai/fix-mermaid`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ source, error }),
+    });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || `请求失败: ${res.status}`); }
+    return res.json();
+  },
 
   // 这些方法失败时抛错由调用方决定如何容错（通常面板加载失败就退回空列表即可）。
   getAiChatHistory: async (

@@ -2557,5 +2557,62 @@ ai.post("/notebook-mermaid", async (c) => {
     return c.json({ error: err.message || "AI 请求失败" }, 500);
   }
 });
+
+/**
+ * Mermaid 语法错误 AI 自动修复（Issue #630）：
+ * 接收原始 Mermaid 源码 + 渲染器报错描述，返回修正后的干净 Mermaid 源码。
+ */
+ai.post("/fix-mermaid", async (c) => {
+  const settings = getAISettings(c);
+  if (!settings.ai_api_url) {
+    return c.json({ error: "未配置 AI 服务" }, 400);
+  }
+  if (!hasAIAuth(settings)) {
+    return c.json({ error: "未配置 API Key" }, 400);
+  }
+
+  const body = await c.req.json().catch(() => null) as { source?: string; error?: string } | null;
+  const source = typeof body?.source === "string" ? body.source.trim() : "";
+  const syntaxError = typeof body?.error === "string" ? body.error.trim().slice(0, 2000) : "";
+
+  if (!source) {
+    return c.json({ error: "请提供需要修复的 Mermaid 源码" }, 400);
+  }
+  if (source.length > 20_000) {
+    return c.json({ error: "Mermaid 源码过长，超过 20000 字符上限" }, 400);
+  }
+
+  const userPrompt = [
+    "以下 Mermaid 图表源码在渲染时发生了语法错误，请根据报错信息修复为合法且可正常渲染的 Mermaid 源码。",
+    "要求：",
+    "1. 只输出修复后的纯 Mermaid 源码，不要输出 Markdown 代码围栏（不要 ```mermaid 或 ```），不要附带任何解释文字；",
+    "2. 尽量保留原有的图表类型、节点文字和结构关系；",
+    "3. 节点文本若包含括号、冒号、引号、竖线等特殊符号，请使用双引号规范包裹节点标签。",
+    "",
+    syntaxError ? `语法错误描述：\n${syntaxError}\n` : "",
+    `原始 Mermaid 源码：\n${source}`,
+  ].filter(Boolean).join("\n");
+
+  try {
+    let fixed = await callAIChat(settings, [
+      { role: "system", content: "你是 Mermaid 图表语法修复专家。只输出合法的 Mermaid 源码，不输出任何多余说明或代码围栏。" },
+      { role: "user", content: userPrompt },
+    ], { temperature: 0.1, max_tokens: 3000 });
+
+    fixed = fixed
+      .replace(/^```(?:mermaid|mmd)?\s*/i, "")
+      .replace(/\s*```\s*$/, "")
+      .trim();
+
+    if (!fixed) {
+      return c.json({ error: "AI 未返回修复后的 Mermaid 源码" }, 502);
+    }
+
+    return c.json({ source: fixed });
+  } catch (err: any) {
+    return c.json({ error: err?.message || "AI 修复请求失败" }, 500);
+  }
+});
+
 export default ai;
 

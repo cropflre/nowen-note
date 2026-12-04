@@ -121,7 +121,7 @@ function OrdinaryCodeBlockView(props: NodeViewProps) {
       listener();
     })
   ), [editor, perfBlockId]);
-  useSyncExternalStore(
+  const isEditable = useSyncExternalStore(
     subscribeToEditable,
     () => getEditorEditableSnapshot(editor),
     () => getEditorEditableSnapshot(editor),
@@ -641,7 +641,20 @@ function OrdinaryCodeBlockView(props: NodeViewProps) {
                   <Minimize2 size={12} />
                   {t("codeToolbar.collapse")}
                 </button>
-                <MermaidView source={node.textContent} debounceMs={250} />
+                <MermaidView
+                  source={node.textContent}
+                  debounceMs={250}
+                  onFixSource={isEditable ? (fixedSource) => {
+                    const pos = getPos();
+                    if (typeof pos !== "number" || !editor.isEditable) return;
+                    const current = editor.state.doc.nodeAt(pos);
+                    if (!current || current.type.name !== "codeBlock") return;
+                    const from = pos + 1;
+                    const to = pos + current.nodeSize - 1;
+                    const tr = editor.state.tr.replaceWith(from, to, editor.state.schema.text(fixedSource));
+                    editor.view.dispatch(tr.scrollIntoView());
+                  } : undefined}
+                />
               </>
             )}
           </div>
