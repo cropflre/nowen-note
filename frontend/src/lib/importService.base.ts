@@ -1349,8 +1349,12 @@ export function convertToTiptapJson(fileInfo: ImportFileInfo): string {
       break;
   }
 
-  // 将 HTML 转为 TipTap JSON 格式（与编辑器保存格式一致）
-  //
+  return htmlToTiptapJsonString(html);
+}
+
+// 将 HTML 转为 TipTap JSON 格式（与编辑器保存格式一致）；彻底失败时回退为 HTML 字符串。
+// 导出给「HTML 附件转笔记」复用，调用方负责事先清洗 HTML。
+export function htmlToTiptapJsonString(html: string): string {
   // 两层防御：
   //   Layer 1（已在 markdownToSimpleHtml 末尾做）：normalizeTableHtml 把
   //     marked 产出的 <thead>/<tbody> 剥成 Tiptap 接受的形态；

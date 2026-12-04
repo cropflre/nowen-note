@@ -26,6 +26,7 @@ import { Plugin, PluginKey } from "prosemirror-state";
 const DocxAttachmentPreview = lazy(() => import("@/office/word/DocxAttachmentPreview"));
 // 复用的附件详情抽屉（与 FileManager 同一份实现）
 import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
 import VoiceMemoBlock from "@/components/VoiceMemoBlock";
 import { VoiceMemo } from "@/components/VoiceMemoExtension";
@@ -7548,6 +7549,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         <AttachmentDetailDrawer
           attachmentId={attachmentPreview.id}
           onClose={() => setAttachmentPreview(null)}
+          onConvertToNote={(detail) => {
+            const sourceNoteId = noteRef.current?.id;
+            if (!sourceNoteId) return;
+            setAttachmentPreview(null);
+            requestHtmlAttachmentConvert({ noteId: sourceNoteId, attachmentId: detail.id, filename: detail.filename });
+          }}
           renderPreview={
             attachmentPreview.isDocx
               ? (detail, expanded) => (

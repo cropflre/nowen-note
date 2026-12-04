@@ -24,6 +24,7 @@ import { Video as VideoExtension } from "@/components/VideoExtension";
 import { VoiceMemo } from "@/components/VoiceMemoExtension";
 import { detectFormat, markdownToHtml } from "@/lib/contentFormat";
 import { hydrateMindMapEmbedsForExport } from "@/lib/documentMindMapExport";
+import { hydrateNoteCardEmbedsForExport } from "@/lib/noteCardExport";
 import { assertExportCanvasHasContent, assertExportHtmlHasContent, EXPORT_CANVAS_CONTENT_ERROR } from "@/lib/exportCanvasGuard";
 
 // 导出只需要 blockEmbed 的 schema/HTML 序列化，不挂 React NodeView。
@@ -1535,6 +1536,8 @@ export async function buildPrintableHtml(note: {
   // 原生思维导图引用在打印/PDF/图片中必须冻结为静态 SVG 快照；
   // 不能把 mindmap:<uuid> 或需要登录的 /api/mindmaps/:id 暴露到导出产物。
   html = await hydrateMindMapEmbedsForExport(html);
+  // 笔记摘要卡片同理冻结为标题 + 摘要，不把 note:<uuid> 写进导出产物。
+  html = await hydrateNoteCardEmbedsForExport(html);
   // 把 /api/attachments/<id> 全部 inline 成 data URI（避免新窗口加载失败、canvas tainted）
   const stats: ImgStats = { ok: 0, failed: 0, failures: [] };
   html = await inlineRemoteImages(html, stats);

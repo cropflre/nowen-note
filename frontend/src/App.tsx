@@ -96,6 +96,7 @@ import { PhaseAPerfProfiler } from "@/components/PhaseAPerfProfiler";
 import { isAccountLoginHistorySupported, saveAccountLoginHistory } from "@/lib/accountLoginHistory";
 import SidebarSearchExperienceBridge from "@/components/SidebarSearchExperienceBridge";
 import FloatingLayerHost from "@/components/FloatingLayerHost";
+import HtmlAttachmentConvertHost from "@/components/HtmlAttachmentConvertHost";
 import PluginApps from "@/components/PluginApps";
 import { parsePluginAppPath } from "@/lib/pluginApps";
 import { isNativeClientRuntime, stripServerBasePath } from "@/lib/serverUrl";
@@ -1345,6 +1346,8 @@ function AppLayout() {
       {/* 快捷键运行时与帮助中心要常驻：构建里 CommandPalette 是关闭时不渲染的懒加载壳，
           挂在它里面会让自定义键位、帮助和工具栏快捷键提示全部失效。 */}
       <ShortcutRuntimeBridge />
+      {/* HTML 附件转笔记向导：抽屉、编辑器菜单与知识树菜单派发事件后统一在这里打开。 */}
+      <HtmlAttachmentConvertHost />
       <ShortcutHelpCenter />
       {/* 同理：手机长按笔记卡片的选字守卫原本也挂在命令面板里，构建中从未生效。 */}
       <NoteCardTouchSelectionGuard />

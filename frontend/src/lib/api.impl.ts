@@ -5,6 +5,7 @@ import { getOfflineQueueStorageKey } from "./offlineScope";
 import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
 import type { EncryptionConversionPreflight } from "./encryptedNotes/conversionPreflight";
+import type { HtmlAttachmentConvertRequest, HtmlAttachmentConvertResponse } from "./htmlAttachmentNotesApi";
 import { withEncryptedBlocksSupport } from "./encryptedNotes/blockDocument";
 import type { WorkspaceIssue, WorkspaceIssueDetail, IssueActivity, IssueListResponse, NotificationListResponse } from "@/types/workspaceIssues";
 import { Notebook, NotebookMember, NotebookShareLink, Note, NoteListItem, Tag, SearchResult, User, UserPublicInfo, Task, TaskStats, TaskFilter, CustomFont, MindMap, MindMapListItem, Diary, DiaryAttachmentItem, DiaryMediaItem, DiaryTimeline, DiaryStats, Share, ShareInfo, SharedNoteContent, NoteVersion, ShareComment, NoteCommentListResponse, Workspace, WorkspaceAdminItem, WorkspaceMember, WorkspaceInvite, WorkspaceGroup, WorkspaceActivityCategory, WorkspaceActivityResponse, WorkspaceRole, WorkspaceFeatures, FileItem, FileDetail, FileListResponse, FileStats, FileSortKey, FileCategory, FileFilter, FileMyUploadsRef } from "@/types";
@@ -607,6 +608,13 @@ interface AttachmentAccessResponse {
 
 function registerAttachmentAccessResponse(payload: AttachmentAccessResponse | null | undefined): void {
   registerAttachmentAccessUrls(payload?.accessUrls);
+}
+
+/** 登记响应里附带的附件签名地址后原样返回响应。 */
+async function withAttachmentAccess<T extends AttachmentAccessResponse | null | undefined>(pending: Promise<T>): Promise<T> {
+  const payload = await pending;
+  registerAttachmentAccessResponse(payload);
+  return payload;
 }
 
 /**
@@ -1947,8 +1955,15 @@ export const api = {
     }> }>(`/blocks/note/${id}?limit=${limit}`),
   getBlock: (noteId: string, blockId: string) =>
     request<any>(`/blocks/${noteId}/${encodeURIComponent(blockId)}`),
-  resolveNoteLink: (link: string) =>
+  resolveNoteLink: (link: string) => withAttachmentAccess(
     request<any>(`/blocks/resolve?link=${encodeURIComponent(link)}`),
+  ),
+  /** HTML 附件转为独立笔记，并按需把源笔记里的附件链接换成摘要卡片或笔记链接。 */
+  convertHtmlAttachmentsToNotes: (body: HtmlAttachmentConvertRequest) =>
+    request<HtmlAttachmentConvertResponse>("/html-attachment-notes/convert", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   getBlockBacklinks: (noteId: string, blockId: string) =>
     request<{ backlinks: any[] }>(`/blocks/${noteId}/${encodeURIComponent(blockId)}/backlinks`),
   getKnowledgeGraph: (noteId?: string) =>

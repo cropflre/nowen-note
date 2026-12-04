@@ -58,6 +58,7 @@ import { haptic } from "@/hooks/useCapacitor";
 import { toast } from "@/lib/toast";
 import { exportNoteAsImage, printNote } from "@/lib/exportService";
 import { subscribeOpenInternalNoteLink } from "@/lib/blockNavigation";
+import { mightContainHtmlAttachmentLinks, requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 
 import { extractFinalAnswer, parseAiTags } from "@/lib/aiOutput";
 
@@ -3475,6 +3476,18 @@ const moveToTrash = useCallback(async () => {
                       <span>{t("auditI18n.splitDocument")}</span>
                     </button>
                   )}
+                  {mightContainHtmlAttachmentLinks(activeNote.content) && (
+                    <button
+                      onClick={() => {
+                        requestHtmlAttachmentConvert({ noteId: activeNote.id });
+                        setShowMobileMenu(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors"
+                    >
+                      <FileCode size={15} className="text-amber-500" />
+                      <span>{t("htmlAttachmentNotes.splitMenu")}</span>
+                    </button>
+                  )}
                   {/* HTML Ԥ�� / �༭�л����� HTML Ƭ�αʼ���ʾ����ȫ��¡��֧�ֱ༭�� */}
                   {noteIsHtml && !noteIsFullHtmlDoc && (
                     <>
@@ -4019,6 +4032,15 @@ const moveToTrash = useCallback(async () => {
                     >
                       <Scissors size={15} className="text-accent-primary" />
                       <span>{t("auditI18n.splitDocument")}</span>
+                    </button>
+                  )}
+                  {mightContainHtmlAttachmentLinks(activeNote.content) && (
+                    <button
+                      onClick={() => { requestHtmlAttachmentConvert({ noteId: activeNote.id }); setShowDesktopMoreMenu(false); }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover transition-colors"
+                    >
+                      <FileCode size={15} className="text-amber-500" />
+                      <span>{t("htmlAttachmentNotes.splitMenu")}</span>
                     </button>
                   )}
 

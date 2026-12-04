@@ -109,6 +109,13 @@ export interface AttachmentDetailDrawerProps {
   isImageHostMode?: boolean;
   extraHeaderActions?: React.ReactNode;
   renderPreview?: (detail: FileDetail, expanded: boolean) => React.ReactNode;
+  /** 传入时，HTML 附件显示「转为可编辑笔记」。 */
+  onConvertToNote?: (detail: FileDetail) => void;
+}
+
+function isHtmlAttachment(detail: FileDetail): boolean {
+  return /\.html?$/i.test(detail.filename || "")
+    || /^(?:text\/html|application\/xhtml\+xml)\b/i.test(detail.mimeType || "");
 }
 
 export default function AttachmentDetailDrawer({
@@ -126,6 +133,7 @@ export default function AttachmentDetailDrawer({
   isImageHostMode = false,
   extraHeaderActions,
   renderPreview,
+  onConvertToNote,
   embedded = false,
 }: AttachmentDetailDrawerProps) {
   const { t } = useTranslation();
@@ -539,6 +547,18 @@ export default function AttachmentDetailDrawer({
                   />
                 )}
               </div>
+
+              {onConvertToNote && isHtmlAttachment(detail) && (
+                <button
+                  type="button"
+                  data-testid="attachment-convert-to-note"
+                  onClick={() => onConvertToNote(detail)}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-accent-primary/30 bg-accent-primary/5 px-3 py-2 text-sm font-medium text-accent-primary hover:bg-accent-primary/10"
+                >
+                  <FileText size={15} />
+                  {t("htmlAttachmentNotes.convertOne")}
+                </button>
+              )}
 
               <AssetTagEditor key={detail.id} ids={[detail.id]} onChanged={onAfterOrganize} onOpen={onOpenAttachment} />
               <AssetDescription key={`description:${detail.id}`} id={detail.id} />

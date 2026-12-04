@@ -65,6 +65,7 @@ import {
 } from "@/lib/exportService";
 import type { KnowledgeTreeInlineCreateKind } from "@/lib/knowledgeTreeInlineCreate";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
+import { mightContainHtmlAttachmentLinks, requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 import { pushExcelAppPath } from "@/lib/excelDeepLink";
 import { pushSheetAppPath } from "@/lib/sheetDeepLink";
 import {
@@ -226,6 +227,13 @@ export function buildKnowledgeTreeNodeMenuItems(
     }
     if (isOwned || capabilities.canReshare) {
       management.push({ id: "share_note", label: t("note.contextMenu.share"), icon: <Share2 size={14} /> });
+    }
+    if (note && mightContainHtmlAttachmentLinks(note.content)) {
+      management.push({
+        id: "convert_html_attachments",
+        label: t("htmlAttachmentNotes.splitMenu"),
+        icon: <FileCode size={14} className="text-amber-500" />,
+      });
     }
 
     if (capabilities.canEdit) {
@@ -835,6 +843,7 @@ export default function KnowledgeTreeNodeMenu({
         case "delete": await onDelete(node); break;
         case "share": setShareNotebook(await getNotebook()); break;
         case "share_note": setShareNote({ id: node.resourceId, title: node.title }); break;
+        case "convert_html_attachments": requestHtmlAttachmentConvert({ noteId: node.resourceId }); break;
         case "search_exclude":
           if (node.resourceType === "notebook") {
             await excludeNotebookFromSearch(node.resourceId);
