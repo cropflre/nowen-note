@@ -18,6 +18,7 @@ import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "./lib/au
 import knowledgeTreeRouter from "./routes/knowledge-tree";
 import notebooksRouter from "./routes/notebooks";
 import notesRouter from "./routes/notes";
+import htmlAttachmentNotesRouter from "./routes/htmlAttachmentNotes";
 import { handleCurrentUser, handlePublicSettings } from "./routes/web-bootstrap";
 import migrationsRouter from "./routes/migrations";
 import aiMemoryRouter from "./routes/ai-memory";
@@ -584,6 +585,7 @@ app.route("/api/knowledge-tree/", knowledgeTreeRouter);
 app.route("/api/mcp", createMcpSettingsRouter());
 app.route("/api/notebooks", notebooksRouter);
 app.route("/api/notes", notesRouter);
+app.route("/api/html-attachment-notes", htmlAttachmentNotesRouter);
 app.route("/api/migrations", migrationUploadsRouter);
 app.route("/api/migrations", migrationsRouter);
 app.route("/api/ai-memory", aiMemoryRouter);

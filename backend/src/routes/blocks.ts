@@ -24,6 +24,9 @@ import {
   type NoteBlockType,
 } from "../lib/noteBlocks";
 import { isRebasedNoteVersion } from "../sync/localNoteBridge";
+import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url";
+import { findNoteCoverImage } from "../lib/noteCoverImage";
+import { resolveFileAttachmentAccess, type FileAttachmentAccessRow } from "../services/fileAttachmentAccess";
 
 const app = new Hono();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -339,6 +342,24 @@ app.get("/search", (c) => {
   return c.json(rows.filter((row) => hasPermission(resolveNotePermission(row.noteId, userId).permission, "read")));
 });
 
+/** 摘要卡片封面：附件图片要能被当前用户查看才返回，并附带一次性签名地址。 */
+function resolveCoverImage(noteId: string, note: NoteRecord, userId: string): {
+  coverImage: string | null;
+  accessUrls?: Record<string, string>;
+} {
+  const cover = findNoteCoverImage(note.content, note.contentFormat);
+  const attachmentId = cover?.match(/^\/api\/attachments\/([0-9a-f-]{36})$/i)?.[1];
+  if (!cover || !attachmentId) return { coverImage: cover };
+  const row = getDb().prepare(
+    "SELECT id, noteId, userId, workspaceId, uploadSource FROM attachments WHERE id = ?",
+  ).get(attachmentId) as (FileAttachmentAccessRow & { id: string }) | undefined;
+  if (!row || (row.noteId !== noteId && !resolveFileAttachmentAccess(row, userId).canView)) {
+    return { coverImage: null };
+  }
+  const urls = createUserAttachmentAccessUrls(userId, [{ id: row.id, noteId: row.noteId }]);
+  return urls[row.id] ? { coverImage: cover, accessUrls: { [row.id]: urls[row.id] } } : { coverImage: null };
+}
+
 app.get("/resolve", (c) => {
   const raw = c.req.query("link") || "";
   const match = raw.match(/note:([0-9a-f-]{36})(?:#blk:([A-Za-z0-9_-]+))?/i);
@@ -352,6 +373,7 @@ app.get("/resolve", (c) => {
   const notebook = getDb().prepare("SELECT name FROM notebooks WHERE id = ?").get(required.note.notebookId) as
     | { name: string }
     | undefined;
+  const cover = resolveCoverImage(noteId, required.note, required.userId);
   return c.json({
     note: {
       id: required.note.id,
@@ -362,8 +384,10 @@ app.get("/resolve", (c) => {
       updatedAt: required.note.updatedAt,
       excerpt: (required.note.contentText || "").replace(/\s+/g, " ").trim().slice(0, 240),
       contentFormat: required.note.contentFormat,
+      coverImage: cover.coverImage,
     },
     block,
+    ...(cover.accessUrls ? { accessUrls: cover.accessUrls } : {}),
   });
 });
 
