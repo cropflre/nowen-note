@@ -728,6 +728,10 @@
     "fontColor": "文字颜色",
     "backgroundColor": "背景色",
     "clearFormat": "清除格式 (Ctrl+Shift+X)",
+    "forwardToDiary": "转发到说说",
+    "forwardToDiaryEmpty": "请先选中要转发的文字",
+    "forwardToDiarySuccess": "已转发到说说",
+    "forwardToDiaryFailed": "转发到说说失败",
     "link": "链接",
     "linkOpen": "打开链接",
     "linkDownload": "下载",
@@ -3993,6 +3997,14 @@
       "inline-code": {
         "label": "行内代码",
         "description": "切换行内代码样式"
+      },
+      "text-color": {
+        "label": "文字颜色",
+        "description": "为选中文本切换最近使用的文字颜色"
+      },
+      "highlight": {
+        "label": "文字背景色（高亮）",
+        "description": "为选中文本切换最近使用的背景高亮色"
       },
       "link": {
         "label": "插入链接",

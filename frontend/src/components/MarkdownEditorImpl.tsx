@@ -117,6 +117,7 @@ import {
   Film,
   FolderSearch,
   ClipboardPlus,
+  MessageSquareQuote,
   BrainCircuit,
   Paperclip,
   Mic,
@@ -142,6 +143,7 @@ import AIWritingAssistant from "@/components/AIWritingAssistant";
 import { toast } from "@/lib/toast";
 import { copyText } from "@/lib/clipboard";
 import { openTaskQuickCapture } from "@/lib/taskInboxApi";
+import { forwardSelectionToDiary } from "@/lib/forwardToDiary";
 import { findTextAction, type TextAction } from "@/lib/textActions";
 import { resolveAttachmentAccessUrl } from "@/lib/noteAttachmentAccessBridge";
 import { resolveEditorBubblePosition } from "@/lib/editorBubbleSelection";
@@ -713,6 +715,17 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     });
     setBubble((current) => ({ ...current, open: false }));
   }, [note.id, note.title]);
+
+  const handleForwardToDiary = useCallback(() => {
+    const view = viewRef.current;
+    const selection = view?.state.selection.main;
+    if (!view || !selection || selection.empty) return;
+    const text = sanitizeMarkdownClipboardText(
+      view.state.doc.sliceString(selection.from, selection.to),
+    ).trim();
+    setBubble((current) => ({ ...current, open: false }));
+    void forwardSelectionToDiary(text, note.title);
+  }, [note.title]);
 
   const copySelectionText = useCallback(async () => {
     const view = viewRef.current;
@@ -2761,6 +2774,14 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
               >
                 <ClipboardPlus size={14} className="text-blue-500" />
               </ToolbarButton>
+              {!note.isTrashed && (
+                <ToolbarButton
+                  onClick={handleForwardToDiary}
+                  title={tr("tiptap.forwardToDiary", { defaultValue: "转发到说说" })}
+                >
+                  <MessageSquareQuote size={14} className="text-emerald-500" />
+                </ToolbarButton>
+              )}
               {aiAvailable && (
                 <ToolbarButton
                   onClick={openAIAssistant}

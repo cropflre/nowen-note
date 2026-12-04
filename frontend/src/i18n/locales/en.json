@@ -728,6 +728,10 @@
     "fontColor": "Text Color",
     "backgroundColor": "Background Color",
     "clearFormat": "Clear Formatting (Ctrl+Shift+X)",
+    "forwardToDiary": "Forward to Moments",
+    "forwardToDiaryEmpty": "Select text to forward first",
+    "forwardToDiarySuccess": "Forwarded to Moments",
+    "forwardToDiaryFailed": "Failed to forward to Moments",
     "link": "Link",
     "linkOpen": "Open link",
     "linkDownload": "Download",
@@ -3993,6 +3997,14 @@
       "inline-code": {
         "label": "Inline code",
         "description": "Toggle inline code formatting"
+      },
+      "text-color": {
+        "label": "Text color",
+        "description": "Toggle the most recently used text color on selected text"
+      },
+      "highlight": {
+        "label": "Background highlight",
+        "description": "Toggle the most recently used highlight color on selected text"
       },
       "link": {
         "label": "Insert link",

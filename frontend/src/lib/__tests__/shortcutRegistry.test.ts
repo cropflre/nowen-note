@@ -105,6 +105,19 @@ describe("shortcutRegistry", () => {
     expect(shortcutMatchesEvent("inline-code", { ...ctrlE, key: "E", shiftKey: true }, "windows", "desktop")).toBe(true);
   });
 
+  it("registers text-color and highlight shortcuts with conflict-free defaults", () => {
+    expect(formatShortcutForCommand("text-color", "windows", "web")).toBe("Ctrl+Shift+K");
+    expect(formatShortcutForCommand("text-color", "macos", "desktop")).toBe("⌘⇧K");
+    expect(formatShortcutForCommand("highlight", "windows", "web")).toBe("Ctrl+Shift+H");
+    expect(formatShortcutForCommand("highlight", "macos", "desktop")).toBe("⌘⇧H");
+    expect(getShortcutCommand("text-color")?.customizable).toBe(true);
+    expect(getShortcutCommand("highlight")?.customizable).toBe(true);
+    expect(resolveShortcutCommandIdByTooltipLabel("文字颜色")).toBe("text-color");
+    expect(resolveShortcutCommandIdByTooltipLabel("文字背景色")).toBe("highlight");
+    expect(appendShortcutToTooltip("文字颜色", "windows", "web")).toBe("文字颜色 (Ctrl+Shift+K)");
+    expect(appendShortcutToTooltip("高亮", "windows", "web")).toBe("高亮 (Ctrl+Shift+H)");
+  });
+
   it("exposes shared Markdown categories without duplicating command IDs", () => {
     expect(getShortcutCommand("bold")?.secondaryCategories).toContain("markdown");
     expect(new Set(SHORTCUT_COMMANDS.map((command) => command.id)).size).toBe(SHORTCUT_COMMANDS.length);

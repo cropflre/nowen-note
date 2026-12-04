@@ -136,6 +136,7 @@ import {
   ExternalLink, Unlink2, Workflow, Sigma, BookOpen, Download, Phone,
   Type, Palette, Eraser, Paintbrush, ChevronDown, Search, Upload, FolderSearch, ClipboardPlus,
   MoreHorizontal,
+  MessageSquareQuote,
   Mic,
   LayoutPanelTop,
   // 表格气泡菜单图标
@@ -158,6 +159,8 @@ import { formatServerTime } from "@/lib/dateTime";
 import { decideAttachmentPrimaryAction, detectAttachmentPreviewKind } from "@/lib/attachmentOpenStrategy";
 import { copyText } from "@/lib/clipboard";
 import { openTaskQuickCapture } from "@/lib/taskInboxApi";
+import { forwardSelectionToDiary } from "@/lib/forwardToDiary";
+import { formatShortcutForCommand } from "@/lib/shortcutRegistry";
 import { saveAs } from "file-saver";
 import { findTextAction, type TextAction } from "@/lib/textActions";
 import { choose, prompt as promptDialog } from "@/components/ui/confirm";
@@ -1497,6 +1500,31 @@ function LineHeightPopover({ editor, iconSize = 15, compact = false }: LineHeigh
  * - 背景色：基于 Highlight multicolor 扩展（setHighlight {color} / unsetHighlight）
  * - 12 色 swatch + <input type="color"> 自定义
  */
+const LAST_TEXT_COLOR_STORAGE_KEY = "nowen_last_text_color_v1";
+const LAST_HIGHLIGHT_COLOR_STORAGE_KEY = "nowen_last_highlight_color_v1";
+const DEFAULT_SHORTCUT_TEXT_COLOR = "#ef4444";
+const DEFAULT_SHORTCUT_HIGHLIGHT_COLOR = "#fef9c3";
+
+function getLastShortcutColor(kind: "text" | "highlight"): string {
+  const key = kind === "text" ? LAST_TEXT_COLOR_STORAGE_KEY : LAST_HIGHLIGHT_COLOR_STORAGE_KEY;
+  const fallback = kind === "text" ? DEFAULT_SHORTCUT_TEXT_COLOR : DEFAULT_SHORTCUT_HIGHLIGHT_COLOR;
+  try {
+    const saved = localStorage.getItem(key)?.trim();
+    return saved || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function rememberShortcutColor(kind: "text" | "highlight", color: string): void {
+  const key = kind === "text" ? LAST_TEXT_COLOR_STORAGE_KEY : LAST_HIGHLIGHT_COLOR_STORAGE_KEY;
+  try {
+    localStorage.setItem(key, color);
+  } catch {
+    // localStorage 不可用时静默降级
+  }
+}
+
 interface ColorPopoverProps {
   editor: any;
   iconSize?: number;
@@ -1548,8 +1576,13 @@ function ColorPopover({ editor, iconSize = 15, compact = false }: ColorPopoverPr
   }, [open]);
 
   const applyColor = (c: string) => {
-    if (tab === "fg") editor.chain().focus().setColor(c).run();
-    else editor.chain().focus().setHighlight({ color: c }).run();
+    if (tab === "fg") {
+      rememberShortcutColor("text", c);
+      editor.chain().focus().setColor(c).run();
+    } else {
+      rememberShortcutColor("highlight", c);
+      editor.chain().focus().setHighlight({ color: c }).run();
+    }
   };
   const clearColor = () => {
     if (tab === "fg") editor.chain().focus().unsetColor().run();
@@ -1597,6 +1630,7 @@ function ColorPopover({ editor, iconSize = 15, compact = false }: ColorPopoverPr
             <button
               type="button"
               onClick={() => setTab("fg")}
+              title={formatShortcutForCommand("text-color") ? `${t("editorToolbar.textColor")} (${formatShortcutForCommand("text-color")})` : t("editorToolbar.textColor")}
               className={cn(
                 "flex-1 px-2 py-1 text-xs rounded transition-colors",
                 tab === "fg" ? "bg-app-elevated shadow-sm" : "text-tx-tertiary hover:text-tx-primary",
@@ -1607,6 +1641,7 @@ function ColorPopover({ editor, iconSize = 15, compact = false }: ColorPopoverPr
             <button
               type="button"
               onClick={() => setTab("bg")}
+              title={formatShortcutForCommand("highlight") ? `${t("editorToolbar.background")} (${formatShortcutForCommand("highlight")})` : t("editorToolbar.background")}
               className={cn(
                 "flex-1 px-2 py-1 text-xs rounded transition-colors",
                 tab === "bg" ? "bg-app-elevated shadow-sm" : "text-tx-tertiary hover:text-tx-primary",
@@ -4867,6 +4902,24 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         chain.setTextAlign(detail.align).run();
         return;
       }
+      if (detail.color === "text") {
+        const currentColor = editor.getAttributes("textStyle")?.color;
+        if (currentColor) {
+          chain.unsetColor().run();
+        } else {
+          chain.setColor(getLastShortcutColor("text")).run();
+        }
+        return;
+      }
+      if (detail.color === "highlight") {
+        const hasHighlight = editor.isActive("highlight") || Boolean(editor.getAttributes("highlight")?.color);
+        if (hasHighlight) {
+          chain.unsetHighlight().run();
+        } else {
+          chain.setHighlight({ color: getLastShortcutColor("highlight") }).run();
+        }
+        return;
+      }
       if (detail.mark) {
         switch (detail.mark) {
           case "bold":      chain.toggleBold().run();      break;
@@ -5492,6 +5545,15 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     });
     setBubble((current) => ({ ...current, open: false }));
   }, [editor, note.id, note.title]);
+
+  const handleForwardToDiary = useCallback(() => {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    if (from >= to) return;
+    const text = editor.state.doc.textBetween(from, to, "\n").trim();
+    setBubble((current) => ({ ...current, open: false }));
+    void forwardSelectionToDiary(text, note.title);
+  }, [editor, note.title]);
 
   /**
    * 把一段可能是 Markdown 的文本注入到编辑器的 [from, to] 范围。
@@ -6769,6 +6831,14 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               >
                 <ClipboardPlus size={14} className="text-blue-500" />
               </ToolbarButton>
+              {!note.isTrashed && (
+                <ToolbarButton
+                  onClick={handleForwardToDiary}
+                  title={t("tiptap.forwardToDiary", { defaultValue: "转发到说说" })}
+                >
+                  <MessageSquareQuote size={14} className="text-emerald-500" />
+                </ToolbarButton>
+              )}
               {aiAvailable && !isMenuGroupHidden("ai") && (
                 <ToolbarButton onClick={openAIAssistant} title={t('agent.quickRewrite')}>
                   <Sparkles size={14} className="text-violet-500" />
@@ -7462,6 +7532,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           onOpenLinkEditor={() => void openLinkEditor()}
           onInsertImage={handleImageUpload}
           onInsertTextBox={insertTextBox}
+          onForwardToDiary={handleForwardToDiary}
         />
       <NoteLinkHoverPreview root={editor.view.dom} />
       </div>

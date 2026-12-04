@@ -14,6 +14,7 @@ import {
   Italic,
   LayoutPanelTop,
   Link as LinkIcon,
+  MessageSquareQuote,
   Plus,
   Scissors,
   Sparkles,
@@ -56,6 +57,7 @@ interface RichTextContextMenuProps {
   onOpenLinkEditor: () => void;
   onInsertImage: () => void;
   onInsertTextBox: () => void;
+  onForwardToDiary?: () => void;
 }
 
 const BLOCK_TARGETS: { key: string; target: BlockTarget; insert: AddBelowType }[] = [
@@ -92,6 +94,7 @@ export default function RichTextContextMenu({
   onOpenLinkEditor,
   onInsertImage,
   onInsertTextBox,
+  onForwardToDiary,
 }: RichTextContextMenuProps) {
   const { t } = useTranslation();
   const { prefs, updatePrefs } = useEditorExperiencePrefs();
@@ -342,6 +345,24 @@ export default function RichTextContextMenu({
               <button type="button" role="menuitem" className={cn(itemClass, "text-red-500 hover:bg-red-500/10")} onClick={() => void runBlockAction("delete")}>
                 <Trash2 size={14} />
                 <span>{t("slash.actionDelete")}</span>
+              </button>
+              <div className={dividerClass} />
+            </>
+          )}
+
+          {hasSelection && !isGuest && !isTrashed && !hidden.has("capture") && onForwardToDiary && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                className={itemClass}
+                onClick={() => {
+                  onClose();
+                  onForwardToDiary();
+                }}
+              >
+                <MessageSquareQuote size={14} className="text-emerald-500" />
+                <span>{t("tiptap.forwardToDiary", { defaultValue: "转发到说说" })}</span>
               </button>
               <div className={dividerClass} />
             </>

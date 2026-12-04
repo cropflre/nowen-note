@@ -43,6 +43,7 @@ import { deleteNote as deleteLocalNote, getNote as getLocalNote, putNote as putL
 import { confirm, prompt } from "@/components/ui/confirm";
 import { highlightTextNode, sanitizeSearchHtml, stripSearchMarks } from "@/lib/searchHighlight";
 import { requestSearchLocate } from "@/lib/searchLocate";
+import { rememberLastMoveNotebook, resolveDefaultMoveNotebook } from "@/lib/moveNoteMemory";
 import { getNoteListDragHint, reorderNotesWithinNotebook, shouldUseHtmlNoteDragging } from "@/lib/noteManualSort";
 import { sortNotesPinnedFirst } from "@/lib/notePinnedOrder";
 import { resolveExternalDropNotebookId } from "@/lib/notebookExternalDropTarget";
@@ -500,9 +501,16 @@ function MoveNoteModal({
   const tree = buildNotebookTree(filteredNotebooks);
   const isBulk = (count || 1) > 1;
 
+  const filteredNotebooksRef = useRef(filteredNotebooks);
+  filteredNotebooksRef.current = filteredNotebooks;
+
   useEffect(() => {
-    if (isOpen) setSelectedId(null);
-  }, [isOpen]);
+    if (isOpen) {
+      setSelectedId(
+        resolveDefaultMoveNotebook(normalizedSrc, filteredNotebooksRef.current, currentNotebookId),
+      );
+    }
+  }, [isOpen, normalizedSrc, currentNotebookId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -3432,6 +3440,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     );
     const failed = results.filter((r) => r.status === "rejected").length;
     const success = ids.length - failed;
+    if (success > 0) {
+      rememberLastMoveNotebook(moveModal.sourceWorkspaceId, targetNotebookId);
+    }
 
     // 识别"跨工作区被后端拒绝"的专属错误码，给出显式提示——否则会落到
     // bulkMoveFailed 的通用"移动失败"文案，让用户不知道问题是什么。

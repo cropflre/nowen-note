@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { Notebook } from "@/types";
 import { useTranslation } from "react-i18next";
 import RenameContextNoteModal from "@/components/RenameContextNoteModal";
+import { rememberLastMoveNotebook, resolveDefaultMoveNotebook } from "@/lib/moveNoteMemory";
 
 export interface ContextMenuItem {
   id: string;
@@ -329,6 +330,9 @@ function MoveContextNoteModal({
   const [loading, setLoading] = useState(false);
   const [moving, setMoving] = useState(false);
 
+  const notebooksRef = useRef(state.notebooks);
+  notebooksRef.current = state.notebooks;
+
   useEffect(() => {
     if (!noteId) {
       setNote(null);
@@ -340,7 +344,16 @@ function MoveContextNoteModal({
     setSelectedId(null);
     api.getNote(noteId)
       .then((fresh) => {
-        if (!cancelled) setNote(fresh);
+        if (!cancelled) {
+          setNote(fresh);
+          const freshWs = fresh?.workspaceId || null;
+          const candidates = notebooksRef.current.filter(
+            (nb) => (nb.workspaceId || null) === freshWs,
+          );
+          setSelectedId(
+            resolveDefaultMoveNotebook(freshWs, candidates, fresh?.notebookId),
+          );
+        }
       })
       .catch((err: any) => {
         if (!cancelled) {
@@ -384,6 +397,7 @@ function MoveContextNoteModal({
     setMoving(true);
     try {
       await api.updateNote(note.id, { notebookId: selectedId } as any);
+      rememberLastMoveNotebook(sourceWorkspaceId, selectedId);
       actions.updateNoteInList({ id: note.id, notebookId: selectedId });
       if (state.activeNote?.id === note.id) {
         actions.setActiveNote({ ...state.activeNote, notebookId: selectedId } as any);
