@@ -9,6 +9,10 @@ import {
   type ImportTargetContentFormat,
   PDF_NO_TEXT_LAYER_FLAG, PDF_TOO_LARGE_FLAG, MAX_PDF_SIZE,
 } from "@/lib/importService";
+import {
+  collectDroppedFiles,
+  summarizeUnresolvedLocalImages,
+} from "@/lib/markdownImportImages";
 import { useApp, useAppActions } from "@/store/AppContext";
 import { api, withSudo, getCurrentWorkspace, setCurrentWorkspace } from "@/lib/api";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
@@ -438,6 +442,11 @@ export default function DataManager() {
   // 导出时是否把图片内嵌为 base64（默认 false：外置到 assets/ 目录，体积小、可读性好）
   const [exportInlineImages, setExportInlineImages] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const unresolvedLocalImages = useMemo(
+    () => summarizeUnresolvedLocalImages(importFiles),
+    [importFiles],
+  );
 
   // 全量导出 —— 按当前 scope（个人空间 / 工作区）
   const handleExportAll = async () => {
@@ -497,13 +506,14 @@ export default function DataManager() {
     e.preventDefault();
     e.stopPropagation();
     setIsDragOver(false);
-    const files = e.dataTransfer.files;
+    const files = await collectDroppedFiles(e.dataTransfer);
     await processFiles(files);
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       await processFiles(e.target.files);
+      e.target.value = "";
     }
   };
 
@@ -571,7 +581,7 @@ export default function DataManager() {
     return remaining > 0 ? `${summary} (+${remaining})` : summary;
   };
 
-  const processFiles = async (files: FileList) => {
+  const processFiles = async (files: FileList | File[]) => {
     setNotesImportError("");
     setNotesImportNotice(null);
     setServerSiyuanFile(null);
@@ -635,15 +645,16 @@ export default function DataManager() {
           setZipMetaHint(null);
         }
       } else {
-        result = await readMarkdownFiles(files);
+        result = await readMarkdownFiles(fileArray);
         if (activeImportMethod === "siyuan") {
           recommendSiyuanImportContentFormat("markdown");
         }
-        setHasZip(false);
+        const fromFolder = result.some((item) => item.notebookPath && item.notebookPath.length > 0);
+        setHasZip(fromFolder);
         setZipMetaHint(null);
         setNotesImportNotice(null);
-        // 散文件默认开启 per-file：以文件名作为笔记本名，而非统一落到「导入的笔记」
-        setPerFileNotebook(true);
+        // 文件夹导入保留目录层级；散文件默认开启 per-file（以文件名作为笔记本名）
+        setPerFileNotebook(!fromFolder);
       }
       if (result.length === 0) {
         throw new Error(
@@ -678,6 +689,7 @@ export default function DataManager() {
       setNotesImportNotice(null);
       // 重置文件选择器，以便重选同名文件能触发 onChange
       if (fileInputRef.current) fileInputRef.current.value = "";
+      if (folderInputRef.current) folderInputRef.current.value = "";
       return;
     }
 
@@ -1695,7 +1707,16 @@ export default function DataManager() {
                         ref={fileInputRef}
                         type="file"
                         multiple
-                        accept=".md,.txt,.markdown,.html,.htm,.pdf,.zip,.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp"
+                        accept=".md,.txt,.markdown,.html,.htm,.pdf,.zip,.png,.jpg,.jpeg,.gif,.webp,.avif,.svg,.bmp,.heic,.heif"
+                        onChange={handleFileSelect}
+                        disabled={personalImportLocked}
+                        className="hidden"
+                      />
+                      <input
+                        ref={folderInputRef}
+                        type="file"
+                        multiple
+                        {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
                         onChange={handleFileSelect}
                         disabled={personalImportLocked}
                         className="hidden"
@@ -1716,9 +1737,25 @@ export default function DataManager() {
                           : t('dataManager.supportedFiles')}
                       </p>
                       {activeImportMethod === "generic" && (
-                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1">
-                          {t('dataManager.siyuanImportSupportedHint')}
-                        </p>
+                        <>
+                          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1">
+                            {t('dataManager.siyuanImportSupportedHint')}
+                          </p>
+                          <div className="mt-3 flex justify-center">
+                            <button
+                              type="button"
+                              disabled={personalImportLocked}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                if (!personalImportLocked) folderInputRef.current?.click();
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300/80 dark:border-zinc-700 bg-white/90 dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors disabled:opacity-50"
+                            >
+                              <FolderOpen size={13} />
+                              {t("dataManager.selectFolderWithImages", { defaultValue: "选择文件夹（含图片目录）" })}
+                            </button>
+                          </div>
+                        </>
                       )}
                     </div>
                   )}
@@ -1769,6 +1806,20 @@ export default function DataManager() {
 
                   {importFiles.length > 0 && (
                     <div>
+                      {unresolvedLocalImages.unresolvedCount > 0 && (
+                        <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                          <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
+                          <div className="flex-1 min-w-0 leading-relaxed">
+                            {t("dataManager.unresolvedLocalImagesWarning", {
+                              notes: unresolvedLocalImages.affectedNotes,
+                              count: unresolvedLocalImages.unresolvedCount,
+                              samples: unresolvedLocalImages.samplePaths.join("、"),
+                              defaultValue:
+                                "检测到 {{notes}} 篇 Markdown 引用了 {{count}} 张本地图片（如 {{samples}}），未在本次选择的文件中找到。建议改用「选择文件夹（含图片目录）」或将 Markdown 与图片目录打包为 ZIP 后导入，否则这些本地图片将无法显示。",
+                            })}
+                          </div>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2">
                           <button

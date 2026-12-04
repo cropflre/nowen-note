@@ -101,7 +101,7 @@ function detectContentKind(content: string, contentFormat: string): "markdown" |
 export function scanRemoteImages(content: string, contentFormat: string): RemoteImageScanResult {
   const kind = detectContentKind(content || "", contentFormat);
   const parsed = kind === "markdown"
-    ? { references: markdownReferences(content || "") }
+    ? { references: [...markdownReferences(content || ""), ...htmlReferences(content || "")] }
     : kind === "html"
       ? { references: htmlReferences(content || "") }
       : tiptapReferences(content || "");
@@ -169,7 +169,15 @@ function replaceTiptap(content: string, replacements: ReadonlyMap<string, string
 export function replaceRemoteImages(content: string, contentFormat: string, replacements: ReadonlyMap<string, string>): RemoteImageReplacementResult {
   if (!replacements.size) return { content, replacedCount: 0, changed: false };
   const kind = detectContentKind(content || "", contentFormat);
-  return kind === "markdown" ? replaceMarkdown(content || "", replacements)
-    : kind === "html" ? replaceHtml(content || "", replacements)
-      : replaceTiptap(content || "", replacements);
+  if (kind === "markdown") {
+    const mdStep = replaceMarkdown(content || "", replacements);
+    const htmlStep = replaceHtml(mdStep.content, replacements);
+    const replacedCount = mdStep.replacedCount + htmlStep.replacedCount;
+    return {
+      content: htmlStep.content,
+      replacedCount,
+      changed: replacedCount > 0,
+    };
+  }
+  return kind === "html" ? replaceHtml(content || "", replacements) : replaceTiptap(content || "", replacements);
 }

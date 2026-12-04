@@ -23,6 +23,10 @@ import { VoiceMemo } from "@/components/VoiceMemoExtension";
 import { MathInline, MathBlock } from "@/components/MathExtensions";
 import { FootnoteReference, FootnoteDefinition } from "@/components/FootnoteExtensions";
 import { BlockEmbedExtension } from "@/components/BlockEmbedExtension";
+import {
+  replaceMarkdownLocalAssetsSafe,
+  resolveLocalAssetFromMap,
+} from "./markdownImportImages";
 
 // BLOCK-ID-01-RV1: heading blockId 扩展（与 TiptapEditor / contentFormat 对齐）
 // 只声明 attrs，不带 appendTransaction plugin
@@ -494,17 +498,22 @@ export async function readMarkdownFiles(
       const dataUri = `data:${mime};base64,${base64}`;
 
       // 键：文件名（不含路径），以及 webkitRelativePath 提供的相对路径
-      const relPath = (file as any).webkitRelativePath as string | undefined;
+      const rawRelPath = (file as any).webkitRelativePath as string | undefined;
+      const relPath = rawRelPath
+        ? rawRelPath.normalize("NFC").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "")
+        : undefined;
       if (relPath) {
         imageMap[relPath] = dataUri;
         // 去掉顶层目录后的路径（与 md 里 `./images/a.png` 这种更接近）
         const parts = relPath.split("/");
         if (parts.length > 1) {
-          imageMap[parts.slice(1).join("/")] = dataUri;
+          const withoutTop = parts.slice(1).join("/");
+          if (!imageMap[withoutTop]) imageMap[withoutTop] = dataUri;
         }
       }
-      if (!imageMap[file.name]) {
-        imageMap[file.name] = dataUri;
+      const normalizedFileName = file.name.normalize("NFC");
+      if (!imageMap[normalizedFileName]) {
+        imageMap[normalizedFileName] = dataUri;
       }
     } catch (err) {
       console.warn("读取本地图片失败:", file.name, err);
@@ -516,6 +525,16 @@ export async function readMarkdownFiles(
   for (const file of fileArray) {
     if (!isSupportedFile(file.name)) continue;
 
+    const rawRelPath = (file as any).webkitRelativePath as string | undefined;
+    const normalizedRelPath = rawRelPath
+      ? rawRelPath.normalize("NFC").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "")
+      : "";
+    if (normalizedRelPath && (normalizedRelPath.includes("__MACOSX") || normalizedRelPath.split("/").some((seg) => seg.startsWith(".")))) {
+      continue;
+    }
+    const entryName = normalizedRelPath || file.name;
+    const notebookPath = normalizedRelPath ? deriveNotebookPath(normalizedRelPath) : undefined;
+    const notebookName = notebookPath && notebookPath.length > 0 ? notebookPath[notebookPath.length - 1] : undefined;
     const fileNameTitle = file.name.replace(/\.(md|txt|markdown|html|htm|pdf)$/i, "");
 
     // PDF：单独走 pdfjs 抽取文本层
@@ -536,12 +555,14 @@ export async function readMarkdownFiles(
           throw err;
         }
         result.push({
-          name: file.name,
+          name: entryName,
           title: fileNameTitle,
           content: html,
           size: file.size,
           selected: true,
           source: "pdf",
+          notebookName,
+          notebookPath: notebookPath && notebookPath.length > 0 ? notebookPath : undefined,
           imageMap: hasImages ? imageMap : undefined,
         });
       } catch (err: any) {
@@ -562,22 +583,26 @@ export async function readMarkdownFiles(
       const source = detectHtmlSource(text, file.name);
       const title = extractTitleFromHtml(text, fileNameTitle);
       result.push({
-        name: file.name,
+        name: entryName,
         title,
         content: text,
         size: file.size,
         selected: true,
         source,
+        notebookName,
+        notebookPath: notebookPath && notebookPath.length > 0 ? notebookPath : undefined,
         imageMap: hasImages ? imageMap : undefined,
       });
     } else {
       result.push({
-        name: file.name,
+        name: entryName,
         title: fileNameTitle,
         content: text,
         size: file.size,
         selected: true,
         source: file.name.endsWith(".txt") ? "txt" : "md",
+        notebookName,
+        notebookPath: notebookPath && notebookPath.length > 0 ? notebookPath : undefined,
         imageMap: hasImages ? imageMap : undefined,
       });
     }
@@ -605,9 +630,12 @@ const IMAGE_MIME_MAP: Record<string, string> = {
   jpeg: "image/jpeg",
   gif: "image/gif",
   webp: "image/webp",
+  avif: "image/avif",
   svg: "image/svg+xml",
   bmp: "image/bmp",
   ico: "image/x-icon",
+  heic: "image/heic",
+  heif: "image/heif",
 };
 
 const AUDIO_MIME_MAP: Record<string, string> = { m4a: "audio/mp4", mp4: "audio/mp4", webm: "audio/webm", ogg: "audio/ogg", oga: "audio/ogg", mp3: "audio/mpeg", wav: "audio/wav" };
@@ -769,9 +797,13 @@ export async function readMarkdownFromZipWithMeta(
       const base64 = await zipEntry.async("base64");
       const mime = audioMime || getImageMime(path);
       const dataUri = `data:${mime};base64,${base64}`;
-      // 同时用完整路径和文件名做 key，提升相对路径匹配命中率
-      imageMap[path] = dataUri;
-      const fileName = path.split("/").pop();
+      // 同时用规范化完整路径、原路径和文件名做 key，提升相对路径与 macOS NFD 中文名匹配命中率
+      const normalizedZipPath = path.normalize("NFC").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+      imageMap[normalizedZipPath] = dataUri;
+      if (normalizedZipPath !== path) {
+        imageMap[path] = dataUri;
+      }
+      const fileName = normalizedZipPath.split("/").pop();
       if (fileName && !imageMap[fileName]) {
         imageMap[fileName] = dataUri;
       }
@@ -931,7 +963,11 @@ function unwrapOuterMarkdownFence(content: string): string {
 }
 
 // 将 Markdown 转为 HTML（用于存储到 Tiptap 格式）
-export function markdownToSimpleHtml(md: string, imageMap?: Record<string, string>): string {
+export function markdownToSimpleHtml(
+  md: string,
+  imageMap?: Record<string, string>,
+  notePath?: string,
+): string {
   // 去除 YAML frontmatter
   // 注意：必须锁定"字符串最开头"且 --- 独占整行，否则会把文档中任意两个水平线
   // `---` 之间的内容整段吃掉（曾导致粘贴含有多个 --- 分隔线的 MD 时大量内容丢失）。
@@ -940,15 +976,22 @@ export function markdownToSimpleHtml(md: string, imageMap?: Record<string, strin
   // 脱壳：整段被 ```markdown ... ``` 包裹时，剥掉外层
   content = unwrapOuterMarkdownFence(content);
 
+  // 先做一轮本地图片预处理：覆盖含空格路径、括号文件名、尖括号、![[...]] 与 HTML <img>，
+  // 避免 CommonMark/marked 因路径未编码空格而放弃解析图片。
+  if (imageMap && Object.keys(imageMap).length > 0) {
+    content = replaceMarkdownLocalAssetsSafe(content, imageMap, notePath);
+  }
+
   // 使用 marked 解析 Markdown → HTML
   // marked 是业界成熟的 CommonMark 兼容解析器，正确处理嵌套围栏代码块、表格、任务列表等
   const renderer = new Renderer();
 
   // 图片：替换 imageMap 中的本地路径为 data URI
   renderer.image = ({ href, title, text }: { href: string; title?: string | null; text: string }) => {
-    const resolvedSrc = resolveLocalAssetSrc(href, imageMap);
-    const titleAttr = title ? ` title="${title}"` : "";
-    return `<img src="${resolvedSrc}" alt="${text}"${titleAttr} />`;
+    const resolvedSrc = resolveLocalAssetSrc(href, imageMap, notePath);
+    const escapedAlt = String(text || "").replace(/"/g, "&quot;");
+    const titleAttr = title ? ` title="${String(title).replace(/"/g, "&quot;")}"` : "";
+    return `<img src="${resolvedSrc}" alt="${escapedAlt}"${titleAttr} />`;
   };
 
   // 代码块：输出 Tiptap 期望的 <pre><code class="language-xxx"> 格式
@@ -963,7 +1006,7 @@ export function markdownToSimpleHtml(md: string, imageMap?: Record<string, strin
 
   marked.use({ renderer, gfm: true, breaks: false });
 
-  const html = replaceLocalAssetSources(marked.parse(content) as string, imageMap);
+  const html = replaceLocalAssetSources(marked.parse(content) as string, imageMap, notePath);
   // 规范化 marked 输出的 GFM 表格 HTML，使其符合 Tiptap table schema
   // （否则带表格的 md 在下游 generateJSON 时会产出非法 content，触发
   //  ProseMirror 的 "Called contentMatchAt on a node with invalid content"）
@@ -972,7 +1015,11 @@ export function markdownToSimpleHtml(md: string, imageMap?: Record<string, strin
   return normalizeTaskListHtml(normalizeTableHtml(html));
 }
 
-function replaceLocalAssetSources(html: string, assetMap?: Record<string, string>): string {
+function replaceLocalAssetSources(
+  html: string,
+  assetMap?: Record<string, string>,
+  notePath?: string,
+): string {
   if (!assetMap || !html || !/\s(?:src)=["']/i.test(html)) return html;
 
   if (typeof DOMParser !== "undefined") {
@@ -984,7 +1031,7 @@ function replaceLocalAssetSources(html: string, assetMap?: Record<string, string
       elements.forEach((el) => {
         const src = el.getAttribute("src");
         if (!src) return;
-        const resolved = resolveLocalAssetSrc(src, assetMap);
+        const resolved = resolveLocalAssetSrc(src, assetMap, notePath);
         // 同扩展的 MP4/WebM 视频不能被音频草稿的 MIME 映射替换。
         if (resolved.startsWith("data:audio/") && !el.closest("audio")) return;
         el.setAttribute("src", resolved);
@@ -998,7 +1045,7 @@ function replaceLocalAssetSources(html: string, assetMap?: Record<string, string
   return html.replace(
     /(<(?:img|video|audio|source)\b[^>]*\ssrc=)(["'])([^"']+)(\2)/gi,
     (_match, prefix: string, quote: string, src: string, suffix: string) =>
-      `${prefix}${quote}${resolveLocalAssetSrc(src, assetMap)}${suffix}`,
+      `${prefix}${quote}${resolveLocalAssetSrc(src, assetMap, notePath)}${suffix}`,
   );
 }
 
@@ -1171,51 +1218,24 @@ function repairHtmlViaHeadlessEditor(html: string): unknown | null {
 }
 
 // 在 imageMap 中查找本地资源路径对应的 data URI
-function resolveLocalAssetSrc(src: string, imageMap?: Record<string, string>): string {
-  if (!imageMap) return src;
-  // 外链 / 绝对 URL / 已是 data URI，不处理
-  if (/^(https?:|data:|\/\/)/i.test(src)) return src;
-
-  // 去除查询参数和 hash
-  const clean = src.split(/[?#]/)[0];
-  // 直接命中
-  if (imageMap[clean]) return imageMap[clean];
-  // 规范化开头的 ./ 或 /
-  const normalized = clean.replace(/^\.\//, "").replace(/^\//, "");
-  if (imageMap[normalized]) return imageMap[normalized];
-  // 仅用文件名匹配
-  const base = normalized.split("/").pop();
-  if (base && imageMap[base]) return imageMap[base];
-  // 解码 URI（中文文件名在 md 中可能被 encode）
-  try {
-    const decoded = decodeURIComponent(normalized);
-    if (imageMap[decoded]) return imageMap[decoded];
-    const decodedBase = decoded.split("/").pop();
-    if (decodedBase && imageMap[decodedBase]) return imageMap[decodedBase];
-  } catch {
-    /* ignore */
-  }
-  return src;
+function resolveLocalAssetSrc(
+  src: string,
+  imageMap?: Record<string, string>,
+  notePath?: string,
+): string {
+  return resolveLocalAssetFromMap(src, imageMap, notePath);
 }
 
 function isSiyuanSource(source?: string): boolean {
   return source === "siyuan" || source === "siyuan-sy";
 }
 
-function replaceMarkdownLocalAssets(md: string, imageMap?: Record<string, string>): string {
-  if (!imageMap || !md) return md;
-
-  const withMarkdownImages = md.replace(
-    /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
-    (match, alt: string, rawSrc: string) => {
-      const src = String(rawSrc || "").trim();
-      if (/^(https?:|data:|\/\/)/i.test(src)) return match;
-      const resolved = resolveLocalAssetSrc(src, imageMap);
-      return `![${alt}](${resolved})`;
-    },
-  );
-
-  return replaceLocalAssetSources(withMarkdownImages, imageMap);
+function replaceMarkdownLocalAssets(
+  md: string,
+  imageMap?: Record<string, string>,
+  notePath?: string,
+): string {
+  return replaceMarkdownLocalAssetsSafe(md, imageMap, notePath);
 }
 
 function convertImportToMarkdown(fileInfo: ImportFileInfo): string {
@@ -1225,7 +1245,7 @@ function convertImportToMarkdown(fileInfo: ImportFileInfo): string {
   if (isSiyuanSource(fileInfo.source)) {
     md = md.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
   }
-  md = replaceMarkdownLocalAssets(md, fileInfo.imageMap);
+  md = replaceMarkdownLocalAssets(md, fileInfo.imageMap, fileInfo.name);
   return md.trim();
 }
 
@@ -1296,7 +1316,7 @@ export function convertToTiptapJson(fileInfo: ImportFileInfo): string {
       break;
     case "md":
     default:
-      html = markdownToSimpleHtml(content, imageMap);
+      html = markdownToSimpleHtml(content, imageMap, fileInfo.name);
       break;
   }
 
@@ -1534,6 +1554,14 @@ export async function importMarkdownAsNote(params: {
     ...(dates.createdAt ? { createdAt: dates.createdAt } : {}),
     ...(dates.updatedAt ? { updatedAt: dates.updatedAt } : {}),
   } as Partial<import("@/types").Note>)) as import("@/types").Note;
+
+  if (isMd && updated?.id && /https?:\/\//i.test(content)) {
+    import("./remoteImageLocalizationApi")
+      .then(({ remoteImageLocalizationApi }) => remoteImageLocalizationApi.createJob({ noteIds: [updated.id] }))
+      .catch(() => {
+        // 后台本地化冲突、离线或本地模式时静默降级
+      });
+  }
 
   return { note: updated, previewText };
 }

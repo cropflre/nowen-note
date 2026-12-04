@@ -18,6 +18,8 @@ import {
 } from "@/lib/knowledgeTreeExpansion";
 import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { safeDecode } from "@/lib/obsidianPath";
+import { computeMarkdownCodeMask } from "@/lib/markdownImportImages";
+import { remoteImageLocalizationApi } from "@/lib/remoteImageLocalizationApi";
 import { toast } from "@/lib/toast";
 
 const TREE_SELECTOR = '[data-nowen-knowledge-tree="embedded"]';
@@ -385,11 +387,25 @@ function markdownDestinationCandidates(inner: string): Array<{ start: number; en
   return candidates;
 }
 
+function findCommonZipTopDir(entries: ReadonlyMap<string, MarkdownZipEntry>): string | null {
+  let topDir: string | null = null;
+  for (const key of entries.keys()) {
+    const slash = key.indexOf("/");
+    if (slash <= 0) return null;
+    const prefix = key.slice(0, slash);
+    if (topDir === null) topDir = prefix;
+    else if (topDir !== prefix) return null;
+  }
+  return topDir;
+}
+
 function locateMarkdownDestination(
   inner: string,
   markdownPath: string,
   entries: ReadonlyMap<string, MarkdownZipEntry>,
   lowerIndex: ReadonlyMap<string, string | null>,
+  commonTopDir: string | null,
+  isImage: boolean,
 ): MarkdownLinkDestination | null {
   let fallback: MarkdownLinkDestination | null = null;
   for (const candidate of markdownDestinationCandidates(inner)) {
@@ -401,9 +417,120 @@ function locateMarkdownDestination(
     // 回退按压缩包根目录匹配（适配 Obsidian 相对仓库根路径，如子目录文章引用 assets/1.png）。
     const rootHit = paths.fromRoot ? findZipEntryKey(paths.fromRoot, entries, lowerIndex) : null;
     if (rootHit) return { ...candidate, zipPath: rootHit };
+    // 若压缩包整体包了一层外层目录（如 export/sub/note.md 引用 assets/1.png 实际在 export/assets/1.png）
+    if (commonTopDir && paths.fromRoot && !paths.fromRoot.startsWith(`${commonTopDir}/`)) {
+      const topHit = findZipEntryKey(`${commonTopDir}/${paths.fromRoot}`, entries, lowerIndex);
+      if (topHit) return { ...candidate, zipPath: topHit };
+    }
+    // 图片兜底：压缩包内仅存在唯一同名文件时自动匹配
+    if (isImage && paths.fromRoot) {
+      const base = paths.fromRoot.split("/").pop()?.toLowerCase();
+      if (base) {
+        const suffix = `/${base}`;
+        const matches = Array.from(entries.keys()).filter((key) => {
+          const lower = key.toLowerCase();
+          return lower === base || lower.endsWith(suffix);
+        });
+        if (matches.length === 1) return { ...candidate, zipPath: matches[0] };
+      }
+    }
     fallback ||= { ...candidate, zipPath: paths.relative };
   }
   return fallback;
+}
+
+function scanMarkdownLinksAndImages(
+  markdown: string,
+  codeMask: Uint8Array,
+): Array<{ start: number; end: number; prefix: string; inner: string; isImage: boolean }> {
+  const results: Array<{ start: number; end: number; prefix: string; inner: string; isImage: boolean }> = [];
+  const len = markdown.length;
+  let i = 0;
+
+  while (i < len) {
+    const bracket = markdown.indexOf("[", i);
+    if (bracket < 0) break;
+    const isImage = bracket > 0 && markdown[bracket - 1] === "!" && !(bracket > 1 && markdown[bracket - 2] === "\\");
+    const start = isImage ? bracket - 1 : bracket;
+    if (codeMask[start] || (!isImage && bracket > 0 && markdown[bracket - 1] === "\\")) {
+      i = bracket + 1;
+      continue;
+    }
+    // 跳过 [[...]] / ![[...]]
+    if (markdown[bracket + 1] === "[") {
+      i = bracket + 2;
+      continue;
+    }
+
+    let j = bracket + 1;
+    let labelEnd = -1;
+    while (j < len && markdown[j] !== "\n" && markdown[j] !== "\r") {
+      if (markdown[j] === "\\" && j + 1 < len) {
+        j += 2;
+        continue;
+      }
+      if (markdown[j] === "]") {
+        labelEnd = j;
+        break;
+      }
+      j += 1;
+    }
+    if (labelEnd < 0 || markdown[labelEnd + 1] !== "(") {
+      i = bracket + 1;
+      continue;
+    }
+
+    const innerStart = labelEnd + 2;
+    let k = innerStart;
+    let parenDepth = 1;
+    let inAngle = false;
+    let quote: string | null = null;
+    let closeParen = -1;
+
+    while (k < len && markdown[k] !== "\n" && markdown[k] !== "\r") {
+      const ch = markdown[k];
+      if (ch === "\\" && k + 1 < len) {
+        k += 2;
+        continue;
+      }
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (inAngle) {
+        if (ch === ">") inAngle = false;
+      } else {
+        if (ch === "<" && k === innerStart) {
+          inAngle = true;
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === "(") {
+          parenDepth += 1;
+        } else if (ch === ")") {
+          parenDepth -= 1;
+          if (parenDepth === 0) {
+            closeParen = k;
+            break;
+          }
+        }
+      }
+      k += 1;
+    }
+
+    if (closeParen < 0) {
+      i = bracket + 1;
+      continue;
+    }
+
+    results.push({
+      start,
+      end: closeParen + 1,
+      prefix: markdown.slice(start, labelEnd + 1),
+      inner: markdown.slice(innerStart, closeParen),
+      isImage,
+    });
+    i = closeParen + 1;
+  }
+
+  return results;
 }
 
 function isRequiredPackagedAsset(zipPath: string, isImage: boolean): boolean {
@@ -444,32 +571,91 @@ function transformMarkdownZipReferences(
     const lower = key.toLowerCase();
     lowerIndex.set(lower, lowerIndex.has(lower) ? null : key);
   }
+  const commonTopDir = findCommonZipTopDir(entries);
 
-  const linkPattern = /(!?\[[^\]\r\n]*\])\(([^)\r\n]+)\)/g;
-  const withLinks = markdown.replace(linkPattern, (fullMatch, prefix: string, inner: string) => {
-    const destination = locateMarkdownDestination(inner, markdownPath, entries, lowerIndex);
-    if (!destination) return fullMatch;
-    const entry = entries.get(destination.zipPath);
-    const isImage = prefix.startsWith("!");
-    if (!entry || entry.dir) {
-      if (isRequiredPackagedAsset(destination.zipPath, isImage)) {
-        throw new Error(`缺少附件：${destination.zipPath}`);
+  const codeMask = computeMarkdownCodeMask(markdown);
+  const links = scanMarkdownLinksAndImages(markdown, codeMask);
+  let withLinks = markdown;
+  if (links.length > 0) {
+    const parts: string[] = [];
+    let cursor = 0;
+    for (const item of links) {
+      parts.push(markdown.slice(cursor, item.start));
+      const destination = locateMarkdownDestination(
+        item.inner,
+        markdownPath,
+        entries,
+        lowerIndex,
+        commonTopDir,
+        item.isImage,
+      );
+      if (!destination) {
+        parts.push(markdown.slice(item.start, item.end));
+        cursor = item.end;
+        continue;
       }
-      return fullMatch;
+      const entry = entries.get(destination.zipPath);
+      if (!entry || entry.dir) {
+        if (isRequiredPackagedAsset(destination.zipPath, item.isImage)) {
+          throw new Error(`缺少附件：${destination.zipPath}`);
+        }
+        parts.push(markdown.slice(item.start, item.end));
+        cursor = item.end;
+        continue;
+      }
+      if (/\.(?:md|markdown)$/i.test(destination.zipPath)) {
+        parts.push(markdown.slice(item.start, item.end));
+        cursor = item.end;
+        continue;
+      }
+
+      assetPaths.add(destination.zipPath);
+      const replacement = replacements?.get(destination.zipPath);
+      if (!replacement) {
+        parts.push(markdown.slice(item.start, item.end));
+      } else {
+        const nextInner = `${item.inner.slice(0, destination.start)}${replacement}${item.inner.slice(destination.end)}`;
+        parts.push(`${item.prefix}(${nextInner})`);
+      }
+      cursor = item.end;
     }
-    if (/\.(?:md|markdown)$/i.test(destination.zipPath)) return fullMatch;
+    parts.push(markdown.slice(cursor));
+    withLinks = parts.join("");
+  }
 
-    assetPaths.add(destination.zipPath);
-    const replacement = replacements?.get(destination.zipPath);
-    if (!replacement) return fullMatch;
-    const nextInner = `${inner.slice(0, destination.start)}${replacement}${inner.slice(destination.end)}`;
-    return `${prefix}(${nextInner})`;
-  });
+  // 扫描并替换 Markdown 中内嵌的 HTML <img src="...">（常见于 Typora / 语雀 / 思源导出的定宽图片）
+  let withHtmlImages = withLinks;
+  if (/<img\b/i.test(withHtmlImages)) {
+    const htmlCodeMask = computeMarkdownCodeMask(withHtmlImages);
+    withHtmlImages = withHtmlImages.replace(/<img\b[^>]*>/gi, (tag: string, offset: number) => {
+      if (htmlCodeMask[offset]) return tag;
+      return tag.replace(
+        /(\ssrc\s*=\s*)(["'])([^"']+)(\2)/i,
+        (attrMatch, prefix: string, quote: string, rawSrc: string, suffix: string) => {
+          const destination = locateMarkdownDestination(
+            rawSrc,
+            markdownPath,
+            entries,
+            lowerIndex,
+            commonTopDir,
+            true,
+          );
+          if (!destination) return attrMatch;
+          const entry = entries.get(destination.zipPath);
+          if (!entry || entry.dir) return attrMatch;
+          assetPaths.add(destination.zipPath);
+          const replacement = replacements?.get(destination.zipPath);
+          if (!replacement) return attrMatch;
+          return `${prefix}${quote}${replacement}${suffix}`;
+        },
+      );
+    });
+  }
 
-  if (!withLinks.includes("![[")) return { content: withLinks, assetPaths: Array.from(assetPaths) };
+  if (!withHtmlImages.includes("![[")) return { content: withHtmlImages, assetPaths: Array.from(assetPaths) };
   // 保留代码示例里的字面写法；嵌入改写放在普通链接扫描之后。
-  const syntax = markdownParser.parse(withLinks);
-  const content = withLinks.replace(/!\[\[([^[\]\r\n]+?)\]\]/g, (fullMatch, inner: string, offset: number) => {
+  const syntax = markdownParser.parse(withHtmlImages);
+  const content = withHtmlImages.replace(/!\[\[([^[\]\r\n]+?)\]\]/g, (fullMatch, inner: string, offset: number) => {
     for (let node: SyntaxNode | null = syntax.resolve(offset, 1); node; node = node.parent) {
       if (["FencedCode", "CodeBlock", "InlineCode"].includes(node.name)) return fullMatch;
     }
@@ -694,7 +880,23 @@ export async function importMarkdownZipFileIntoKnowledgeTree(
       failures.push({ name: document.path, reason: errorMessage(error) });
     }
   }
+  scheduleRemoteImageLocalizationForImportedNotes(imported);
   return { imported, failures, importedCount: imported.length };
+}
+
+function hasRemoteImageSyntax(content: string | null | undefined): boolean {
+  if (!content) return false;
+  return /!\[[^\]]*\]\(\s*<?https?:\/\/|<img\b[^>]*\ssrc\s*=\s*["']https?:\/\/|"src"\s*:\s*"https?:\/\//i.test(content);
+}
+
+function scheduleRemoteImageLocalizationForImportedNotes(notes: readonly ImportedMarkdownNote[]): void {
+  const noteIds = notes
+    .filter((note) => note?.id && hasRemoteImageSyntax(note.content))
+    .map((note) => note.id);
+  if (noteIds.length === 0) return;
+  void remoteImageLocalizationApi.createJob({ noteIds }).catch(() => {
+    // 后台任务冲突、离线或客户端本地模式下静默降级，不阻断导入结果
+  });
 }
 
 export async function importMarkdownZipFilesIntoKnowledgeTree(
@@ -797,6 +999,7 @@ export async function importMarkdownFilesIntoKnowledgeTree(
     }
   }
 
+  scheduleRemoteImageLocalizationForImportedNotes(imported);
   return { imported, failures };
 }
 

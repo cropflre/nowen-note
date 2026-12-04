@@ -1416,6 +1416,8 @@
     "genericImportTitle": "Generic file import",
     "genericImportDesc": "Import Markdown, HTML, PDF, ZIP and other supported files",
     "chooseFiles": "Choose files",
+    "selectFolderWithImages": "Select folder (with images)",
+    "unresolvedLocalImagesWarning": "Detected {{count}} local image reference(s) across {{notes}} Markdown note(s) (e.g. {{samples}}) that were not included in the selected files. Use \"Select folder (with images)\" or pack the Markdown and image folder into a ZIP to import images properly.",
     "importHubTitle": "Choose an import source",
     "importMethodSiyuan": "Siyuan Notes",
     "importMethodSiyuanDesc": "Markdown zip / native .sy package",

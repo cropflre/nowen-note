@@ -1416,6 +1416,8 @@
     "genericImportTitle": "通用文件导入",
     "genericImportDesc": "支持 Markdown、HTML、PDF、ZIP 等格式",
     "chooseFiles": "选择文件",
+    "selectFolderWithImages": "选择文件夹（含图片目录）",
+    "unresolvedLocalImagesWarning": "检测到 {{notes}} 篇 Markdown 引用了 {{count}} 张本地图片（如 {{samples}}），未在本次选择的文件中找到。建议改用「选择文件夹（含图片目录）」或将 Markdown 与图片目录打包为 ZIP 后导入，否则这些本地图片将无法显示。",
     "importHubTitle": "选择导入来源",
     "importMethodSiyuan": "思源笔记",
     "importMethodSiyuanDesc": "Markdown zip / .sy 原生包",

@@ -208,4 +208,55 @@ describe("knowledgeTreeMarkdownDrop", () => {
     const escapeFile = new File([escapeBytes], "escape.zip", { type: "application/zip" });
     await expect(importMarkdownZipFileIntoKnowledgeTree(escapeFile, null)).rejects.toThrow(/超出压缩包根目录/);
   });
+
+  it("imports Markdown ZIP with HTML <img> tags, parenthesized filenames, and wrapper root directories", async () => {
+    const JSZip = (await import("jszip")).default;
+    const { api } = await import("@/lib/api");
+    const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
+    const { importMarkdownZipFileIntoKnowledgeTree } = await import("@/lib/knowledgeTreeMarkdownDrop");
+
+    let nextAttachment = 1;
+    const uploadedFiles: string[] = [];
+    let savedContent = "";
+
+    vi.spyOn(knowledgeTreeApi, "create").mockResolvedValue({
+      id: "node-2",
+      resourceId: "note-2",
+      nodeType: "markdown",
+    } as never);
+    vi.spyOn(knowledgeTreeApi, "remove").mockResolvedValue({} as never);
+    vi.spyOn(api.attachments, "upload").mockImplementation(async (_noteId, file) => {
+      uploadedFiles.push(file.name);
+      const id = `att-html-${nextAttachment++}`;
+      return { id, url: `/api/attachments/${id}` } as never;
+    });
+    vi.spyOn(api.attachments, "remove").mockResolvedValue({} as never);
+    vi.spyOn(api, "getNote").mockResolvedValue({ id: "note-2", version: 1 } as never);
+    vi.spyOn(api, "updateNoteConfirmed").mockImplementation(async (_id, patch) => {
+      savedContent = String(patch.content || "");
+      return { id: "note-2", title: patch.title, content: savedContent } as never;
+    });
+
+    const zip = new JSZip();
+    zip.file("export/sub/doc.md", [
+      "# Typora 导出",
+      "![截图](assets/Screenshot (1).png)",
+      '<img src="../assets/inline-width.png" width="480" />',
+      "```html",
+      '<img src="../assets/inline-width.png" />',
+      "```",
+    ].join("\n"));
+    zip.file("export/assets/Screenshot (1).png", new Uint8Array([137, 80, 78, 71]));
+    zip.file("export/assets/inline-width.png", new Uint8Array([137, 80, 78, 71]));
+    const zipBytes = await zip.generateAsync({ type: "uint8array" });
+    const zipFile = new File([zipBytes], "typora.zip", { type: "application/zip" });
+
+    const result = await importMarkdownZipFileIntoKnowledgeTree(zipFile, null);
+    expect(result.failures).toEqual([]);
+    expect(result.imported).toHaveLength(1);
+    expect(uploadedFiles.sort()).toEqual(["Screenshot (1).png", "inline-width.png"]);
+    expect(savedContent).toContain("![截图](/api/attachments/att-html-1)");
+    expect(savedContent).toContain('<img src="/api/attachments/att-html-2" width="480" />');
+    expect(savedContent).toContain('```html\n<img src="../assets/inline-width.png" />');
+  });
 });

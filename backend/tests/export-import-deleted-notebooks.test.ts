@@ -281,3 +281,38 @@ test("import extracts Markdown image data URIs into attachments", async () => {
   assert.equal(attachment.mimeType, "image/png");
   assert.ok(attachment.size > 0);
 });
+
+test("import extracts avif, titled and angle-bracket Markdown data URIs into attachments", async () => {
+  const res = await app.request("/export/import?workspaceId=personal", {
+    method: "POST",
+    headers: {
+      "X-User-Id": USER_ID,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      notes: [{
+        title: "Markdown Advanced Images",
+        content: [
+          '![titled](data:image/avif;base64,AAAAIGZ0eXBhdmlm "caption")',
+          "![angled](<data:image/webp;base64,UklGRh4AAABXRUJQ>)",
+        ].join("\n\n"),
+        contentText: "titled angled",
+        contentFormat: "markdown",
+        notebookPath: ["SiYuan User Guide"],
+      }],
+    }),
+  });
+  assert.equal(res.status, 201);
+  const body = await res.json() as { notes: { id: string }[] };
+
+  const row = db()
+    .prepare("SELECT content FROM notes WHERE id = ?")
+    .get(body.notes[0].id) as { content: string };
+  assert.match(row.content, /!\[titled\]\(\/api\/attachments\/[a-f0-9-]+ "caption"\)/);
+  assert.match(row.content, /!\[angled\]\(\/api\/attachments\/[a-f0-9-]+\)/);
+
+  const attachments = db()
+    .prepare("SELECT mimeType FROM attachments WHERE noteId = ? ORDER BY mimeType ASC")
+    .all(body.notes[0].id) as { mimeType: string }[];
+  assert.deepEqual(attachments.map((item) => item.mimeType), ["image/avif", "image/webp"]);
+});

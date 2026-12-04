@@ -3,6 +3,8 @@ import type { Context } from "hono";
 import { getDb } from "../db/schema";
 import { extractInlineBase64Images } from "./attachments";
 import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
+import { scanRemoteImages } from "../lib/remote-image-localization";
+import { createLocalizationJob } from "../services/remote-image-localization";
 import { projectMarkdownNoteForUser } from "../lib/markdownUserContent";
 import { parseFolderUnlockTokens } from "../lib/knowledgeTreePasswordAccess";
 import { broadcastToUser } from "../services/realtime";
@@ -683,6 +685,7 @@ app.post("/import", async (c) => {
 
   const imported: any[] = [];
   const usedNotebookIds = new Set<string>();
+  const noteIdsWithRemoteImages: string[] = [];
 
   const tx = db.transaction(() => {
     for (const note of notes) {
@@ -755,10 +758,30 @@ app.post("/import", async (c) => {
       //   title/content/contentText 必须带 version），避免有道云导入等链路在
       //   "占位笔记 → 上传附件 → 回填正文"第三步因漏 version 被 400。
       //   新建笔记 notes.version DEFAULT 1，这里直接写死 1。
+      if (finalContent && /https?:\/\//i.test(finalContent)) {
+        const remoteScan = scanRemoteImages(finalContent, contentFormat);
+        if (remoteScan.remoteReferenceCount > 0) {
+          noteIdsWithRemoteImages.push(id);
+        }
+      }
       imported.push({ id, title: note.title, notebookId: targetId, version: 1 });
     }
   });
   tx();
+
+  // 若本次导入的笔记包含远程 HTTP(S) 图片，异步排队自动本地化为附件（不阻塞或中断导入）
+  let remoteImageLocalizationJobId: string | undefined;
+  if (noteIdsWithRemoteImages.length > 0 && process.env.DISABLE_IMPORT_REMOTE_IMAGE_LOCALIZATION !== "1") {
+    try {
+      const job = createLocalizationJob(userId, { noteIds: noteIdsWithRemoteImages });
+      remoteImageLocalizationJobId = job.id;
+    } catch (e) {
+      console.warn(
+        "[export.import] auto remote image localization skipped:",
+        e instanceof Error ? e.message : e,
+      );
+    }
+  }
 
   // 通知当前用户的所有 WebSocket 连接：有新笔记被导入，前端应刷新列表
   broadcastToUser(userId, {
@@ -776,6 +799,7 @@ app.post("/import", async (c) => {
     notebookId: explicitFallbackId || imported[0]?.notebookId,
     notebookIds: Array.from(usedNotebookIds),
     notes: imported,
+    ...(remoteImageLocalizationJobId ? { remoteImageLocalizationJobId } : {}),
   }, 201);
 });
 
