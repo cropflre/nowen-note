@@ -279,17 +279,19 @@ const COUNTERPARTY_SEGMENT_RE = /[（(【\[]([^）)】\]]+)[）)】\]]/g;
 
 /**
  * 按「位置」而非关键词长度判定订阅流水匹配强弱：
- * - 强匹配（strong）：备注以关键词开头、或括号内对手方段包含关键词、或标签精确匹配；
+ * - 强匹配（strong）：交易对方（payee）包含关键词、备注以关键词开头、括号内对手方段包含关键词、或标签精确匹配；
  * - 弱匹配（weak）：仅在备注中间作为子串出现（例如「充电费用」命中「电费」）。
  */
 export function matchSubscriptionTransaction(
   note: string,
   keywords: readonly string[],
   tags: readonly string[] = [],
+  payee?: string | null,
 ): { strength: SubscriptionMatchStrength; keyword: string } | null {
   if (keywords.length === 0) return null;
   const rawNote = (note || "").trim();
   const normalizedNote = rawNote.replace(LEADING_DECORATION_RE, "").toLowerCase();
+  const normalizedPayee = (payee || "").trim().toLowerCase();
   const normalizedTags = tags.map((tag) => tag.trim().toLowerCase()).filter(Boolean);
 
   const counterpartySegments: string[] = [];
@@ -305,6 +307,9 @@ export function matchSubscriptionTransaction(
     const needle = keyword.trim().toLowerCase();
     if (!needle) continue;
 
+    if (normalizedPayee && normalizedPayee.includes(needle)) {
+      return { strength: "strong", keyword };
+    }
     if (normalizedNote.startsWith(needle)) {
       return { strength: "strong", keyword };
     }

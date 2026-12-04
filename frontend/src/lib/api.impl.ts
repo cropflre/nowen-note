@@ -1435,6 +1435,78 @@ export const api = {
         request<import("@/features/finance/financeTypes").FinanceSubscriptionMatch[]>(
           `/finance/subscriptions/${encodeURIComponent(id)}/matches`,
         ),
+      previewImport: async (
+        file: File,
+        options: { source?: string; accountId?: string; accountRef?: string } = {},
+      ) => {
+        const token = getToken();
+        const form = new FormData();
+        form.append("file", file);
+        if (options.source) form.append("source", options.source);
+        if (options.accountId) form.append("accountId", options.accountId);
+        if (options.accountRef) form.append("accountRef", options.accountRef);
+        const res = await fetch(`${getBaseUrl()}/finance/import/preview`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: form,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || `HTTP ${res.status}`) as Error & { code?: string };
+          if (data.code) err.code = data.code;
+          throw err;
+        }
+        return data as import("@/features/finance/financeTypes").FinanceImportPreview;
+      },
+      commitImport: async (
+        file: File,
+        options: {
+          source?: string;
+          accountId?: string;
+          accountRef?: string;
+          autoCreateAccount?: boolean;
+          accountName?: string;
+        } = {},
+      ) => {
+        const token = getToken();
+        const form = new FormData();
+        form.append("file", file);
+        if (options.source) form.append("source", options.source);
+        if (options.accountId) form.append("accountId", options.accountId);
+        if (options.accountRef) form.append("accountRef", options.accountRef);
+        if (options.autoCreateAccount) form.append("autoCreateAccount", "true");
+        if (options.accountName) form.append("accountName", options.accountName);
+        const res = await fetch(`${getBaseUrl()}/finance/import/commit`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: form,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || `HTTP ${res.status}`) as Error & { code?: string };
+          if (data.code) err.code = data.code;
+          throw err;
+        }
+        return data as import("@/features/finance/financeTypes").FinanceImportCommitResult;
+      },
+      importBatches: () =>
+        request<import("@/features/finance/financeTypes").FinanceImportBatch[]>("/finance/imports"),
+      downloadImportRaw: async (id: string) => {
+        const token = getToken();
+        const res = await fetch(`${getBaseUrl()}/finance/imports/${encodeURIComponent(id)}/raw`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+        return res.blob();
+      },
+      revertImportBatch: (id: string) =>
+        request<{ batch: import("@/features/finance/financeTypes").FinanceImportBatch; revertedTransactionCount: number }>(
+          `/finance/imports/${encodeURIComponent(id)}/revert`,
+          { method: "POST" },
+        ),
       exportCsv: async (type: "transactions" | "assets", params: Record<string, string | undefined>) => {
         const token = getToken();
         const res = await fetch(`${getBaseUrl()}/finance/export/csv${qs({ type, ...params })}`, {

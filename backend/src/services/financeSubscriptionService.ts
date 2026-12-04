@@ -68,6 +68,7 @@ interface ExpenseTxLite {
   amountCents: number;
   occurredOn: string;
   note: string;
+  payee: string;
   tagsJson: string;
   accountId: string;
   accountName: string | null;
@@ -299,7 +300,7 @@ export class FinanceSubscriptionService {
 
   private listExpenseTransactions(): ExpenseTxLite[] {
     return this.db.prepare(`
-      SELECT t.id, t.amountCents, t.occurredOn, t.note, t.tagsJson,
+      SELECT t.id, t.amountCents, t.occurredOn, t.note, t.payee, t.tagsJson,
              t.accountId, a.name AS accountName,
              t.categoryId, c.name AS categoryName
       FROM finance_transactions t
@@ -341,7 +342,7 @@ export class FinanceSubscriptionService {
     if (keywords.length === 0) return [];
     const matches: SubscriptionMatchItem[] = [];
     for (const tx of expenses) {
-      const hit = matchSubscriptionTransaction(tx.note, keywords, safeParseTagsJson(tx.tagsJson));
+      const hit = matchSubscriptionTransaction(tx.note, keywords, safeParseTagsJson(tx.tagsJson), tx.payee);
       if (!hit) continue;
       matches.push({
         transactionId: tx.id,

@@ -52,6 +52,12 @@ export interface FinanceTransaction {
   linkedItemId: string | null;
   linkedItemName: string | null;
   linkedNoteId: string | null;
+  externalId?: string | null;
+  payee?: string;
+  source?: string;
+  importBatchId?: string | null;
+  amountGrossCents?: number | null;
+  refundCents?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -122,6 +128,8 @@ export interface FinanceTransactionFilters {
   categoryId?: string;
   accountId?: string;
   keyword?: string;
+  importBatchId?: string;
+  source?: string;
 }
 
 export interface FinanceAssetInput {
@@ -153,6 +161,9 @@ export interface FinanceTransactionInput {
   note?: string;
   tags?: string[];
   linkedItemId?: string | null;
+  externalId?: string | null;
+  payee?: string;
+  source?: string;
   createAssetItem?: Partial<FinanceAssetInput> & { name: string };
 }
 
@@ -259,4 +270,78 @@ export interface FinanceSubscriptionRenewInput {
   createTransaction?: boolean;
   accountId?: string | null;
   transactionId?: string | null;
+}
+
+export type FinanceBillSource = "alipay" | "wechat" | "jd" | "cmb" | "bank" | "generic";
+
+export interface FinanceImportPreviewRow {
+  rowIndex: number;
+  action: "import" | "duplicate" | "neutral" | "invalid";
+  duplicateLayer: "externalId" | "timeAmountHash" | "importHash" | null;
+  reason: string | null;
+  type: "expense" | "income" | null;
+  amountCents: number;
+  amountGrossCents: number | null;
+  refundCents: number;
+  occurredOn: string | null;
+  paidAt: string | null;
+  payee: string;
+  note: string;
+  externalId: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categoryHint: string;
+}
+
+export interface FinanceImportPreview {
+  filename: string;
+  fileSha256: string;
+  fileSize: number;
+  source: FinanceBillSource;
+  encoding: string;
+  accountRef: string;
+  accountLabel: string;
+  suggestedAccountId: string | null;
+  suggestedAccountName: string | null;
+  duplicateFileBatchId: string | null;
+  headers: string[];
+  mapping: Record<string, number | undefined>;
+  summary: {
+    totalRows: number;
+    importCount: number;
+    duplicateCount: number;
+    neutralCount: number;
+    invalidCount: number;
+    expenseCents: number;
+    incomeCents: number;
+  };
+  previewTruncated: boolean;
+  rows: FinanceImportPreviewRow[];
+}
+
+export interface FinanceImportBatch {
+  id: string;
+  source: string;
+  filename: string;
+  encoding: string;
+  fileSha256: string;
+  rawFileSize: number;
+  hasRawFile: boolean;
+  accountId: string | null;
+  accountName: string | null;
+  accountRef: string;
+  totalRows: number;
+  importedCount: number;
+  skippedDuplicateCount: number;
+  skippedNeutralCount: number;
+  skippedInvalidCount: number;
+  status: "committed" | "reverted";
+  createdAt: string;
+  revertedAt: string | null;
+}
+
+export interface FinanceImportCommitResult {
+  batch: FinanceImportBatch;
+  account: { id: string; name: string; created: boolean };
+  summary: FinanceImportPreview["summary"];
 }
