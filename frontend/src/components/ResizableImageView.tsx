@@ -5,7 +5,9 @@ import {
   getPersistentImageTransform,
   normalizeImageFlipX,
   normalizeImageRotation,
+  resolveImageBorderVisible,
 } from "@/lib/imageNodeTransformBootstrap";
+import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { useAttachmentImageRenderSource } from "@/hooks/useAttachmentImageRenderSource";
 import { useLazyNodeView } from "@/hooks/useLazyNodeView";
 import { MotionPhotoOverlay } from "./MotionPhotoOverlay";
@@ -39,8 +41,10 @@ export function ResizableImageView(props: NodeViewProps) {
   const { node, updateAttributes, selected, editor } = props;
   const { src, alt, title } = node.attrs as { src?: string; alt?: string; title?: string };
   const initialWidth = (node.attrs as { width?: number | string | null }).width ?? null;
+  const { prefs: editorExperience } = useEditorExperiencePrefs();
   const rotation = normalizeImageRotation(node.attrs.rotation);
   const flipX = normalizeImageFlipX(node.attrs.flipX);
+  const showBorder = resolveImageBorderVisible(node.attrs.border, editorExperience.showImageBorder);
   const persistentTransform = getPersistentImageTransform(rotation, flipX);
 
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -268,6 +272,7 @@ export function ResizableImageView(props: NodeViewProps) {
       data-drag-handle
       data-image-rotation={rotation}
       data-image-flip-x={flipX ? "true" : "false"}
+      data-image-border={showBorder ? "show" : "none"}
       data-heavy-node-state={shouldRenderHeavyContent ? "mounted" : "deferred"}
       className="resizable-image-wrapper"
       style={{
@@ -294,16 +299,17 @@ export function ResizableImageView(props: NodeViewProps) {
           src={finalSrc || undefined}
           alt={alt ?? ""}
           title={title ?? undefined}
+          data-image-border={showBorder ? "show" : "none"}
           loading="lazy"
           decoding="async"
-          className="rounded-lg max-w-full shadow-md"
+          className={showBorder ? "rounded-lg max-w-full shadow-md" : "rounded-lg max-w-full"}
           width={displayWidth ?? undefined}
           style={{
             display: "block",
             width: displayWidth != null ? `${displayWidth}px` : undefined,
             height: "auto",
             maxWidth: "100%",
-            outline: "1px solid rgba(0, 0, 0, 0.18)",
+            outline: showBorder ? "1px solid rgba(0, 0, 0, 0.18)" : "none",
             outlineOffset: 0,
           }}
           draggable={false}

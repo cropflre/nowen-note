@@ -2,13 +2,15 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { useTranslation } from "react-i18next";
 import { NodeSelection } from "@tiptap/pm/state";
-import { FlipHorizontal, RotateCcw, RotateCw, Scan } from "lucide-react";
+import { FlipHorizontal, Frame, RotateCcw, RotateCw, Scan } from "lucide-react";
 import {
   getPersistentImageTransform,
   normalizeImageFlipX,
   normalizeImageRotation,
+  resolveImageBorderVisible,
   type ImageRotation,
 } from "@/lib/imageNodeTransformBootstrap";
+import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { computeEditorImageTransformLayout } from "@/lib/editorImageTransformLayout";
 
 interface TiptapEditorLike {
@@ -365,6 +367,7 @@ export default function EditorImageTransformBridge() {
 /** Render beside the image actions, using the owning editor rather than global DOM discovery. */
 export function EditorImageTransformControls({ editor, mobile = false }: { editor: Editor; mobile?: boolean }) {
   const { i18n } = useTranslation();
+  const { prefs: editorExperience } = useEditorExperiencePrefs();
   const english = !(i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("zh");
   const [, refresh] = useState(0);
   useEffect(() => {
@@ -375,9 +378,24 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
 
   const selection = editor.state.selection;
   if (!editor.isEditable || !(selection instanceof NodeSelection) || selection.node.type.name !== "image") return null;
+  const borderVisible = resolveImageBorderVisible(selection.node.attrs.border, editorExperience.showImageBorder);
   const labels = english
-    ? { left: "Rotate left 90°", right: "Rotate right 90°", flip: "Flip horizontally", reset: "Reset transform", group: "Rotate and flip" }
-    : { left: "向左旋转 90°", right: "向右旋转 90°", flip: "水平翻转", reset: "复原变换", group: "旋转与翻转" };
+    ? {
+      left: "Rotate left 90°",
+      right: "Rotate right 90°",
+      flip: "Flip horizontally",
+      border: borderVisible ? "Hide image border" : "Show image border",
+      reset: "Reset transform",
+      group: "Rotate and flip",
+    }
+    : {
+      left: "向左旋转 90°",
+      right: "向右旋转 90°",
+      flip: "水平翻转",
+      border: borderVisible ? "隐藏图片边框" : "显示图片边框",
+      reset: "复原变换",
+      group: "旋转与翻转",
+    };
   const flipX = normalizeImageFlipX(selection.node.attrs.flipX);
   const update = (transform: (attrs: Record<string, unknown>) => Record<string, unknown>) => {
     const current = editor.state.selection;
@@ -394,11 +412,21 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
     <TransformButton mobile={mobile} label={labels.flip} active={flipX} onClick={() => update((attrs) => ({ flipX: !normalizeImageFlipX(attrs.flipX) }))}>
       <FlipHorizontal size={14} />{mobile && (english ? "Flip" : "翻转")}
     </TransformButton>
+    <TransformButton
+      mobile={mobile}
+      label={labels.border}
+      active={borderVisible}
+      onClick={() => update((attrs) => ({
+        border: resolveImageBorderVisible(attrs.border, editorExperience.showImageBorder) ? "none" : "show",
+      }))}
+    >
+      <Frame size={14} />{mobile && (english ? "Border" : "边框")}
+    </TransformButton>
     <TransformButton mobile={mobile} label={labels.reset} onClick={() => update(() => ({ rotation: 0, flipX: false }))}>
       <Scan size={14} />{mobile && (english ? "Reset" : "复原")}
     </TransformButton>
   </>;
   return mobile ? (
-    <div className="mt-2 grid grid-cols-4 gap-1.5" data-nowen-editor-image-transforms="true" role="group" aria-label={labels.group}>{buttons}</div>
+    <div className="mt-2 grid grid-cols-5 gap-1.5" data-nowen-editor-image-transforms="true" role="group" aria-label={labels.group}>{buttons}</div>
   ) : <><div className="mx-0.5 h-4 w-px shrink-0 bg-app-border" aria-hidden="true" />{buttons}</>;
 }

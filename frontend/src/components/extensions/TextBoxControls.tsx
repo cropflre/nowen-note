@@ -6,9 +6,10 @@
 import React, { useEffect, useRef } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { GripHorizontal, PanelLeft, PanelRight } from "lucide-react";
+import { AlignCenter, GripHorizontal, ImagePlus, PanelLeft, PanelRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { getSlashEditorId } from "./SlashCommandExtension";
 import {
   TEXT_BOX_MAX_WIDTH,
   TEXT_BOX_MIN_WIDTH,
@@ -62,7 +63,12 @@ export function TextBoxControls({ editor, node, getPos, updateAttributes }: Text
     let next = width;
     const onMove = (move: PointerEvent) => {
       const delta = move.clientX - startX;
-      next = normalizeTextBoxWidth(((float === "right" ? startWidth - delta : startWidth + delta) / available) * 100);
+      const nextPx = float === "right"
+        ? startWidth - delta
+        : float === "center"
+          ? startWidth + delta * 2
+          : startWidth + delta;
+      next = normalizeTextBoxWidth((nextPx / available) * 100);
       outer.style.setProperty(WIDTH_VARIABLE, `${next}%`);
     };
     const stop = () => {
@@ -103,6 +109,21 @@ export function TextBoxControls({ editor, node, getPos, updateAttributes }: Text
     event.stopPropagation();
   };
 
+  const insertImageInside = () => {
+    if (!editor.isEditable) return;
+    const pos = getPos();
+    if (typeof pos === "number") {
+      // 把光标定位到文本框内部末尾，使上传的图片直接嵌入当前文本框内
+      const insideEnd = Math.max(pos + 1, pos + node.nodeSize - 2);
+      editor.chain().focus().setTextSelection(insideEnd).run();
+    }
+    window.dispatchEvent(
+      new CustomEvent("nowen:textbox-insert-image", {
+        detail: { editorId: getSlashEditorId(editor) },
+      }),
+    );
+  };
+
   return (
     <>
       <div className="text-box-toolbar" contentEditable={false} data-side={float}>
@@ -121,20 +142,42 @@ export function TextBoxControls({ editor, node, getPos, updateAttributes }: Text
         >
           <GripHorizontal size={12} />
         </span>
-        {(["left", "right"] as const).map((side) => (
+        {(["left", "center", "right"] as const).map((side) => (
           <button
             key={side}
             type="button"
             className={cn("text-box-float-button", float === side && "is-active")}
             aria-pressed={float === side}
-            title={t(side === "left" ? "richText.textBoxFloatLeft" : "richText.textBoxFloatRight")}
-            aria-label={t(side === "left" ? "richText.textBoxFloatLeft" : "richText.textBoxFloatRight")}
+            title={t(
+              side === "left"
+                ? "richText.textBoxFloatLeft"
+                : side === "center"
+                  ? "richText.textBoxFloatCenter"
+                  : "richText.textBoxFloatRight",
+            )}
+            aria-label={t(
+              side === "left"
+                ? "richText.textBoxFloatLeft"
+                : side === "center"
+                  ? "richText.textBoxFloatCenter"
+                  : "richText.textBoxFloatRight",
+            )}
             onMouseDown={keepSelection}
             onClick={() => setFloat(side)}
           >
-            {side === "left" ? <PanelLeft size={12} /> : <PanelRight size={12} />}
+            {side === "left" ? <PanelLeft size={12} /> : side === "center" ? <AlignCenter size={12} /> : <PanelRight size={12} />}
           </button>
         ))}
+        <button
+          type="button"
+          className="text-box-float-button"
+          title={t("richText.textBoxInsertImage")}
+          aria-label={t("richText.textBoxInsertImage")}
+          onMouseDown={keepSelection}
+          onClick={insertImageInside}
+        >
+          <ImagePlus size={12} />
+        </button>
       </div>
       <button
         type="button"

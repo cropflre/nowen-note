@@ -289,7 +289,9 @@
     "selectNotebook": "Select Notebook",
     "selectNotebookHint": "Please choose which notebook this note belongs to",
     "createdBy": "by {{name}}",
-    "unknownUser": "Unknown user"
+    "unknownUser": "Unknown user",
+    "cut": "Cut",
+    "paste": "Paste"
   },
   "auth": {
     "verifying": "Verifying identity...",
@@ -886,7 +888,13 @@
     "copySelectionText": "Copied selected text",
     "copySelectionFail": "Copy failed, please use system copy",
     "selectAllText": "Select all",
-    "dialConfirm": "Call {{phone}}?"
+    "dialConfirm": "Call {{phone}}?",
+    "askAi": "Ask AI",
+    "askAiTitle": "Open AI assistant for selected text (Ctrl/Cmd + J)",
+    "aiPolish": "Polish",
+    "aiShorten": "Shorten",
+    "aiTranslateEn": "Translate",
+    "viewAttachmentDetails": "View attachment details"
   },
   "searchReplace": {
     "toolbarTitle": "Find & Replace (Ctrl+F)",
@@ -3543,7 +3551,10 @@
     "cutFailed": "Cut failed. The original block has been kept.",
     "pasteFailed": "Paste failed. Check clipboard permissions or retry.",
     "codeBlockTitle": "Code block title",
-    "convertUnsupported": "This block cannot be converted without losing content."
+    "convertUnsupported": "This block cannot be converted without losing content.",
+    "textBoxFloatCenter": "Centered card",
+    "textBoxInsertImage": "Insert image inside text box",
+    "insertTextBox": "Insert text box (supports embedded images)"
   },
   "holidayCalendar": {
     "settings": "Calendar display settings",
@@ -3889,40 +3900,192 @@
       "windowSystemReserved": "System shortcuts for refresh, close tab, or quit cannot be overridden."
     },
     "commands": {
-      "new-note": { "label": "New note", "description": "Create a new note" },
-      "open-settings": { "label": "Open settings", "description": "Open application settings" },
-      "global-search": { "label": "Search notes", "description": "Open global note search on desktop" },
-      "command-palette": { "label": "Command palette", "description": "Open search & workspace command palette; Ctrl/Cmd+K inside editor is reserved for links" },
-      "shortcut-help": { "label": "Keyboard shortcuts", "description": "Open keyboard shortcuts cheat sheet" },
-      "toggle-editor-fullscreen": { "label": "Toggle editor fullscreen", "description": "Temporarily hide or restore outer navigation" },
-      "split-right": { "label": "Split right", "description": "Open a reference editor pane on the right" },
-      "split-down": { "label": "Split down", "description": "Open a reference editor pane below" },
-      "close-split": { "label": "Close split pane", "description": "Close the secondary editor pane" },
-      "undo": { "label": "Undo", "description": "Undo the last edit" },
-      "redo": { "label": "Redo", "description": "Redo the last undone edit" },
-      "heading-1": { "label": "Heading 1", "description": "Toggle level 1 heading" },
-      "heading-2": { "label": "Heading 2", "description": "Toggle level 2 heading" },
-      "heading-3": { "label": "Heading 3", "description": "Toggle level 3 heading" },
-      "heading-4": { "label": "Heading 4", "description": "Toggle level 4 heading" },
-      "heading-5": { "label": "Heading 5", "description": "Toggle level 5 heading" },
-      "heading-6": { "label": "Heading 6", "description": "Toggle level 6 heading" },
-      "paragraph": { "label": "Paragraph", "description": "Switch to normal paragraph text" },
-      "bold": { "label": "Bold", "description": "Toggle bold formatting" },
-      "italic": { "label": "Italic", "description": "Toggle italic formatting" },
-      "underline": { "label": "Underline", "description": "Toggle underline formatting" },
-      "strikethrough": { "label": "Strikethrough", "description": "Toggle strikethrough formatting" },
-      "inline-code": { "label": "Inline code", "description": "Toggle inline code formatting" },
-      "link": { "label": "Insert link", "description": "Insert or edit a link for selected text" },
-      "clear-format": { "label": "Clear formatting", "description": "Remove inline formatting from selected text" },
-      "align-left": { "label": "Align left", "description": "Align selected paragraph or heading to the left" },
-      "align-center": { "label": "Align center", "description": "Center-align selected paragraph or heading" },
-      "tab-spaces": { "label": "Insert 4 spaces", "description": "Press Tab to insert 4 spaces, Shift+Tab to outdent; indents selected text" },
-      "editor-search": { "label": "Find & replace in note", "description": "Find or replace text within the current note" },
-      "bullet-list": { "label": "Bullet list", "description": "Toggle bulleted list" },
-      "ordered-list": { "label": "Numbered list", "description": "Toggle numbered list" },
-      "task-list": { "label": "Task list", "description": "Toggle task checklist" },
-      "blockquote": { "label": "Blockquote", "description": "Toggle blockquote" },
-      "code-block": { "label": "Code block", "description": "Toggle code block" }
+      "new-note": {
+        "label": "New note",
+        "description": "Create a new note"
+      },
+      "open-settings": {
+        "label": "Open settings",
+        "description": "Open application settings"
+      },
+      "global-search": {
+        "label": "Search notes",
+        "description": "Open global note search on desktop"
+      },
+      "command-palette": {
+        "label": "Command palette",
+        "description": "Open search & workspace command palette; Ctrl/Cmd+K inside editor is reserved for links"
+      },
+      "shortcut-help": {
+        "label": "Keyboard shortcuts",
+        "description": "Open keyboard shortcuts cheat sheet"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "Toggle editor fullscreen",
+        "description": "Temporarily hide or restore outer navigation"
+      },
+      "split-right": {
+        "label": "Split right",
+        "description": "Open a reference editor pane on the right"
+      },
+      "split-down": {
+        "label": "Split down",
+        "description": "Open a reference editor pane below"
+      },
+      "close-split": {
+        "label": "Close split pane",
+        "description": "Close the secondary editor pane"
+      },
+      "undo": {
+        "label": "Undo",
+        "description": "Undo the last edit"
+      },
+      "redo": {
+        "label": "Redo",
+        "description": "Redo the last undone edit"
+      },
+      "heading-1": {
+        "label": "Heading 1",
+        "description": "Toggle level 1 heading"
+      },
+      "heading-2": {
+        "label": "Heading 2",
+        "description": "Toggle level 2 heading"
+      },
+      "heading-3": {
+        "label": "Heading 3",
+        "description": "Toggle level 3 heading"
+      },
+      "heading-4": {
+        "label": "Heading 4",
+        "description": "Toggle level 4 heading"
+      },
+      "heading-5": {
+        "label": "Heading 5",
+        "description": "Toggle level 5 heading"
+      },
+      "heading-6": {
+        "label": "Heading 6",
+        "description": "Toggle level 6 heading"
+      },
+      "paragraph": {
+        "label": "Paragraph",
+        "description": "Switch to normal paragraph text"
+      },
+      "bold": {
+        "label": "Bold",
+        "description": "Toggle bold formatting"
+      },
+      "italic": {
+        "label": "Italic",
+        "description": "Toggle italic formatting"
+      },
+      "underline": {
+        "label": "Underline",
+        "description": "Toggle underline formatting"
+      },
+      "strikethrough": {
+        "label": "Strikethrough",
+        "description": "Toggle strikethrough formatting"
+      },
+      "inline-code": {
+        "label": "Inline code",
+        "description": "Toggle inline code formatting"
+      },
+      "link": {
+        "label": "Insert link",
+        "description": "Insert or edit a link for selected text"
+      },
+      "clear-format": {
+        "label": "Clear formatting",
+        "description": "Remove inline formatting from selected text"
+      },
+      "align-left": {
+        "label": "Align left",
+        "description": "Align selected paragraph or heading to the left"
+      },
+      "align-center": {
+        "label": "Align center",
+        "description": "Center-align selected paragraph or heading"
+      },
+      "tab-spaces": {
+        "label": "Insert 4 spaces",
+        "description": "Press Tab to insert 4 spaces, Shift+Tab to outdent; indents selected text"
+      },
+      "editor-search": {
+        "label": "Find & replace in note",
+        "description": "Find or replace text within the current note"
+      },
+      "bullet-list": {
+        "label": "Bullet list",
+        "description": "Toggle bulleted list"
+      },
+      "ordered-list": {
+        "label": "Numbered list",
+        "description": "Toggle numbered list"
+      },
+      "task-list": {
+        "label": "Task list",
+        "description": "Toggle task checklist"
+      },
+      "blockquote": {
+        "label": "Blockquote",
+        "description": "Toggle blockquote"
+      },
+      "code-block": {
+        "label": "Code block",
+        "description": "Toggle code block"
+      }
     }
+  },
+  "editorExperience": {
+    "sectionTitle": "Toolbar, Menus & Block Controls",
+    "customizeToolbar": "Customize toolbar & menus",
+    "resetDefaults": "Reset defaults",
+    "toolbarGroupsTitle": "Top toolbar groups",
+    "toolbarPresetDesc": "Compact mode keeps only the most used controls; click the settings icon on the toolbar to pick individual groups.",
+    "presetCompact": "Compact",
+    "presetFull": "Full",
+    "toolbarGroups": {
+      "blockMenu": "Block menu button",
+      "history": "Undo / Redo",
+      "headings": "Headings (H1–H6)",
+      "textStyle": "Bold / Italic / Underline",
+      "typography": "Font / Size / Color / Painter",
+      "linkCode": "Link / Inline code",
+      "lists": "Lists / Checklist",
+      "quoteCodeBlock": "Quote / Code block / Divider",
+      "media": "Image / Video / File / Voice",
+      "advancedBlocks": "Text box / Table / Mind map / Math",
+      "indentAlign": "Indent / Alignment",
+      "searchCapture": "Find & Replace / Capture"
+    },
+    "selectionMenuStyleTitle": "Selection menu layout",
+    "selectionMenuStyleDesc": "Choose between a compact horizontal bar or a Windows 10-style vertical labeled menu.",
+    "menuStyle": {
+      "horizontal": "Horizontal bar",
+      "vertical": "Vertical menu (Win10)"
+    },
+    "menuGroups": {
+      "ai": "AI quick actions",
+      "clipboard": "Clipboard (Copy / Select all)",
+      "format": "Text formatting / Painter",
+      "typography": "Font / Size / Color",
+      "codeLink": "Link / Code / Text box",
+      "block": "Block actions (Convert / Delete)",
+      "capture": "Task capture / Extensions"
+    },
+    "showBlockHandle": "Show block drag handle (6-dot icon)",
+    "showBlockHandleDesc": "Hide the 6-dot handle beside lines to avoid accidental clicks when selecting the start of a line. All block actions stay available in the right-click menu.",
+    "enableEditorContextMenu": "Enable enhanced editor right-click menu",
+    "enableEditorContextMenuDesc": "Show a vertical context menu with clipboard, formatting, text box, and block actions. Hold Shift + right-click anytime for the native menu.",
+    "contextMenuTitle": "Editor context menu",
+    "pasteShortcutHint": "Use Ctrl+V to paste, or Shift + right-click for the native menu",
+    "hideBlockHandleQuick": "Hide 6-dot block handle",
+    "showBlockHandleQuick": "Show 6-dot block handle",
+    "aiSettingsLinkTitle": "AI master switch & settings",
+    "aiSettingsLinkDesc": "Centrally enable or completely disable AI features and hide all AI UI entries.",
+    "showImageBorder": "Show default image border",
+    "showImageBorderDesc": "Hide the default outline and shadow around images; individual images can still toggle borders from their selection toolbar."
   }
 }

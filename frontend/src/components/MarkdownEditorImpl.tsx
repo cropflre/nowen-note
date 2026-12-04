@@ -1465,6 +1465,28 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         // ��ݼ�������Ĭ�� keymap ע�ᣬ��֤ Mod-s ���� chrome �̣�
         saveKeymap,
         keymap.of([
+          {
+            key: "Backspace",
+            run: (view) => {
+              const sel = view.state.selection.main;
+              if (!sel.empty) return false;
+              const line = view.state.doc.lineAt(sel.from);
+              const before = line.text.slice(0, sel.from - line.from);
+              if (before.length >= 2 && /^ +$/.test(before)) {
+                const rem = before.length % 4;
+                const strip = rem === 0 ? 4 : rem;
+                if (strip >= 2) {
+                  view.dispatch({
+                    changes: { from: sel.from - strip, to: sel.from, insert: "" },
+                    selection: { anchor: sel.from - strip },
+                    scrollIntoView: true,
+                  });
+                  return true;
+                }
+              }
+              return false;
+            },
+          },
           ...closeBracketsKeymap,
           ...defaultKeymap,
           ...searchKeymap,

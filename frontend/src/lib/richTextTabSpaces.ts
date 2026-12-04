@@ -59,3 +59,46 @@ export function removeTabSpaces(state: EditorState, dispatch?: Dispatch): boolea
   }
   return false;
 }
+
+/**
+ * Backspace 整体删除 Tab 缩进（Issue #953，参考 Vim softtabstop=4）：
+ * - 光标前紧邻 4 个不间断空格（一次 Tab 插入）→ 一次删除整组 4 格；
+ * - 光标前连续 2~3 个不间断空格（且更前面不是不间断空格）→ 作为一次残余 Tab 整体删除；
+ * - 从段首到光标处全由空格（普通空格或不间断空格）组成且长度 >= 2 → 按 4 格制表位对齐回退；
+ * - 普通正文中的单个空格返回 false，仍按常规单字符删除。
+ */
+export function backspaceTabSpaces(state: EditorState, dispatch?: Dispatch): boolean {
+  const $from = editableTextblock(state);
+  if (!$from) return false;
+  const offset = $from.parentOffset;
+  if (offset === 0) return false;
+
+  const parent = $from.parent;
+  const before = parent.textBetween(Math.max(0, offset - TAB_SPACE_COUNT), offset, undefined, LEAF_PLACEHOLDER);
+
+  // 1) 光标前正好是一个完整的 4 格 Tab（不间断空格）
+  if (before === TAB_SPACES) {
+    dispatch?.(state.tr.delete($from.pos - TAB_SPACE_COUNT, $from.pos).scrollIntoView());
+    return true;
+  }
+
+  // 2) 段首纯空白缩进区：按 4 格制表位对齐回删（参考 Vim softtabstop=4）
+  const lineHead = parent.textBetween(0, offset, undefined, LEAF_PLACEHOLDER);
+  if (lineHead.length >= 2 && /^[\u00a0 ]+$/.test(lineHead)) {
+    const rem = lineHead.length % TAB_SPACE_COUNT;
+    const strip = rem === 0 ? TAB_SPACE_COUNT : rem;
+    if (strip >= 2 || lineHead.endsWith("\u00a0")) {
+      dispatch?.(state.tr.delete($from.pos - strip, $from.pos).scrollIntoView());
+      return true;
+    }
+  }
+
+  // 3) 行中紧邻 2~3 个不间断空格：整体删除这组残余 Tab 空格
+  const trailingNbsp = /\u00a0+$/.exec(before)?.[0].length ?? 0;
+  if (trailingNbsp >= 2) {
+    dispatch?.(state.tr.delete($from.pos - trailingNbsp, $from.pos).scrollIntoView());
+    return true;
+  }
+
+  return false;
+}

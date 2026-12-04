@@ -44,6 +44,9 @@ export const textBoxAttributes = {
     renderHTML: (attributes: Record<string, unknown>) => {
       const float = normalizeTextBoxFloat(attributes.float);
       if (!float) return {};
+      if (float === "center") {
+        return { "data-float": float, style: `margin:${textBoxMargin(float)};box-sizing:border-box` };
+      }
       return { "data-float": float, style: `float:${float};margin:${textBoxMargin(float)};box-sizing:border-box` };
     },
   },

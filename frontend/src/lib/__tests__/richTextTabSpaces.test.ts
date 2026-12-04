@@ -5,7 +5,7 @@ import { Editor, type JSONContent } from "@tiptap/core";
 import { markdownToTiptapJSON, tiptapJsonToMarkdown } from "@/lib/contentFormat";
 import { tiptapExtensions } from "@/lib/importService";
 import { noteContentToExportHtml } from "@/lib/exportServiceCore";
-import { insertTabSpaces, removeTabSpaces, TAB_SPACES } from "@/lib/richTextTabSpaces";
+import { backspaceTabSpaces, insertTabSpaces, removeTabSpaces, TAB_SPACES } from "@/lib/richTextTabSpaces";
 import { repairTiptapJson } from "@/lib/tiptapSchemaRepair";
 
 const NBSP = "\u00a0";
@@ -97,5 +97,34 @@ describe("Tab inserts four spaces in rich-text body (Issue #915)", () => {
   it("documents why plain spaces are not used: schema repair collapses them", () => {
     const repaired = repairTiptapJson(doc(paragraph("    Lead and    middle"))) as JSONContent;
     expect(firstText(repaired)).toBe("Lead and middle");
+  });
+
+  it("Backspace deletes a 4-space Tab as a single unit like Vim softtabstop (Issue #953)", () => {
+    // 1) 光标紧跟一次 Tab 插入的 4 个不间断空格后，按一次 Backspace 整体删除
+    const afterOneTab = createEditor(doc(paragraph(`${TAB_SPACES}Hello`)), 5);
+    expect(run(afterOneTab, backspaceTabSpaces)).toBe(true);
+    expect(afterOneTab.state.doc.textContent).toBe("Hello");
+    expect(afterOneTab.state.selection.from).toBe(1);
+
+    // 2) 行中两次 Tab 后按一次 Backspace 仅删除最近一组 4 格
+    const afterTwoTabs = createEditor(doc(paragraph(`A${TAB_SPACES}${TAB_SPACES}B`)), 10);
+    expect(run(afterTwoTabs, backspaceTabSpaces)).toBe(true);
+    expect(afterTwoTabs.state.doc.textContent).toBe(`A${TAB_SPACES}B`);
+
+    // 3) 段首 6 个空格按 4 格制表位对齐回退 2 格到 4 格，再按一次删光剩余 4 格
+    const misaligned = createEditor(doc(paragraph(`${" ".repeat(6)}Text`)), 7);
+    expect(run(misaligned, backspaceTabSpaces)).toBe(true);
+    expect(misaligned.state.doc.textContent).toBe(`${" ".repeat(4)}Text`);
+    expect(run(misaligned, backspaceTabSpaces)).toBe(true);
+    expect(misaligned.state.doc.textContent).toBe("Text");
+
+    // 4) 正文单词间的单个普通空格返回 false，走常规单字符删除
+    const singleSpace = createEditor(doc(paragraph("Hello world")), 7);
+    expect(run(singleSpace, backspaceTabSpaces)).toBe(false);
+    expect(singleSpace.state.doc.textContent).toBe("Hello world");
+
+    // 5) 代码块内不接管
+    const code = createEditor(doc({ type: "codeBlock", content: [{ type: "text", text: "    code" }] }), 5);
+    expect(run(code, backspaceTabSpaces)).toBe(false);
   });
 });

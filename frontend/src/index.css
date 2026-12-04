@@ -1026,6 +1026,18 @@ body.density-compact {
   outline-color: rgba(255, 255, 255, 0.4) !important;
 }
 
+.ProseMirror img[data-image-border="none"],
+.ProseMirror img[data-image-border="none"]:hover,
+.dark .ProseMirror img[data-image-border="none"],
+.dark .ProseMirror img[data-image-border="none"]:hover,
+.ProseMirror .resizable-image-wrapper[data-image-border="none"] img,
+.ProseMirror .resizable-image-wrapper[data-image-border="none"] img:hover,
+.dark .ProseMirror .resizable-image-wrapper[data-image-border="none"] img,
+.dark .ProseMirror .resizable-image-wrapper[data-image-border="none"] img:hover {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 /*
  * ResizableImageView 鐨勫灞?wrapper锛?
  *   - 杩欓噷鍐嶈ˉ涓€灞?box-shadow 褰㈠紡鐨?杈规"锛屼綔涓?wrapper 绾у埆鐨勫厹搴曘€?

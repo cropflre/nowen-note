@@ -289,7 +289,9 @@
     "selectNotebook": "选择笔记本",
     "selectNotebookHint": "请选择这篇笔记所属的笔记本",
     "createdBy": "由 {{name}} 创建",
-    "unknownUser": "未知用户"
+    "unknownUser": "未知用户",
+    "cut": "剪切",
+    "paste": "粘贴"
   },
   "auth": {
     "verifying": "正在验证身份...",
@@ -886,7 +888,13 @@
     "copySelectionText": "已复制选中文本",
     "copySelectionFail": "复制失败，请使用系统复制",
     "selectAllText": "全选",
-    "dialConfirm": "拨打电话？ {{phone}}"
+    "dialConfirm": "拨打电话？ {{phone}}",
+    "askAi": "问 AI",
+    "askAiTitle": "打开 AI 助手处理选中文本 (Ctrl/Cmd + J)",
+    "aiPolish": "润色",
+    "aiShorten": "精简",
+    "aiTranslateEn": "译英",
+    "viewAttachmentDetails": "查看附件详情"
   },
   "searchReplace": {
     "toolbarTitle": "查找替换 (Ctrl+F)",
@@ -3543,7 +3551,10 @@
     "cutFailed": "剪切失败，原内容已保留",
     "pasteFailed": "粘贴失败，请检查剪贴板权限或重试",
     "codeBlockTitle": "代码块标题",
-    "convertUnsupported": "此块暂不支持该转换，原内容已保留"
+    "convertUnsupported": "此块暂不支持该转换，原内容已保留",
+    "textBoxFloatCenter": "居中自由卡片",
+    "textBoxInsertImage": "在文本框内插入图片",
+    "insertTextBox": "插入文本框（支持嵌图排版）"
   },
   "holidayCalendar": {
     "settings": "日历显示设置",
@@ -3889,40 +3900,192 @@
       "windowSystemReserved": "刷新、关闭标签页或退出应用的系统快捷键不可覆盖"
     },
     "commands": {
-      "new-note": { "label": "新建笔记", "description": "创建一篇新笔记" },
-      "open-settings": { "label": "打开设置", "description": "打开应用设置" },
-      "global-search": { "label": "搜索笔记", "description": "在桌面端打开全局搜索入口" },
-      "command-palette": { "label": "命令面板", "description": "打开搜索与工作台命令面板；编辑器内 Ctrl/Cmd+K 保留给链接" },
-      "shortcut-help": { "label": "键盘快捷键", "description": "打开快捷键帮助中心" },
-      "toggle-editor-fullscreen": { "label": "进入/退出编辑器全屏", "description": "临时隐藏或恢复外侧导航" },
-      "split-right": { "label": "在右侧分屏", "description": "在右侧打开参考编辑区" },
-      "split-down": { "label": "在下方分屏", "description": "在下方打开参考编辑区" },
-      "close-split": { "label": "关闭分屏", "description": "关闭当前副编辑区" },
-      "undo": { "label": "撤销", "description": "撤销上一步编辑" },
-      "redo": { "label": "重做", "description": "恢复上一步撤销" },
-      "heading-1": { "label": "标题 1", "description": "切换为 1 级标题" },
-      "heading-2": { "label": "标题 2", "description": "切换为 2 级标题" },
-      "heading-3": { "label": "标题 3", "description": "切换为 3 级标题" },
-      "heading-4": { "label": "标题 4", "description": "切换为 4 级标题" },
-      "heading-5": { "label": "标题 5", "description": "切换为 5 级标题" },
-      "heading-6": { "label": "标题 6", "description": "切换为 6 级标题" },
-      "paragraph": { "label": "正文", "description": "切换为普通正文段落" },
-      "bold": { "label": "加粗", "description": "切换粗体" },
-      "italic": { "label": "斜体", "description": "切换斜体" },
-      "underline": { "label": "下划线", "description": "切换下划线" },
-      "strikethrough": { "label": "删除线", "description": "切换删除线" },
-      "inline-code": { "label": "行内代码", "description": "切换行内代码样式" },
-      "link": { "label": "插入链接", "description": "为选中文本插入或编辑链接" },
-      "clear-format": { "label": "清除格式", "description": "移除选中文本的行内样式" },
-      "align-left": { "label": "左对齐", "description": "所选段落或标题靠左对齐" },
-      "align-center": { "label": "居中对齐", "description": "所选段落或标题居中对齐" },
-      "tab-spaces": { "label": "插入 4 个空格", "description": "正文按 Tab 插入 4 个空格，Shift+Tab 删除；选中文字时缩进段落" },
-      "editor-search": { "label": "当前笔记搜索与替换", "description": "在当前笔记中搜索或替换" },
-      "bullet-list": { "label": "无序列表", "description": "切换无序列表" },
-      "ordered-list": { "label": "有序列表", "description": "切换有序列表" },
-      "task-list": { "label": "任务列表", "description": "切换任务列表" },
-      "blockquote": { "label": "引用", "description": "切换引用块" },
-      "code-block": { "label": "代码块", "description": "切换代码块" }
+      "new-note": {
+        "label": "新建笔记",
+        "description": "创建一篇新笔记"
+      },
+      "open-settings": {
+        "label": "打开设置",
+        "description": "打开应用设置"
+      },
+      "global-search": {
+        "label": "搜索笔记",
+        "description": "在桌面端打开全局搜索入口"
+      },
+      "command-palette": {
+        "label": "命令面板",
+        "description": "打开搜索与工作台命令面板；编辑器内 Ctrl/Cmd+K 保留给链接"
+      },
+      "shortcut-help": {
+        "label": "键盘快捷键",
+        "description": "打开快捷键帮助中心"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "进入/退出编辑器全屏",
+        "description": "临时隐藏或恢复外侧导航"
+      },
+      "split-right": {
+        "label": "在右侧分屏",
+        "description": "在右侧打开参考编辑区"
+      },
+      "split-down": {
+        "label": "在下方分屏",
+        "description": "在下方打开参考编辑区"
+      },
+      "close-split": {
+        "label": "关闭分屏",
+        "description": "关闭当前副编辑区"
+      },
+      "undo": {
+        "label": "撤销",
+        "description": "撤销上一步编辑"
+      },
+      "redo": {
+        "label": "重做",
+        "description": "恢复上一步撤销"
+      },
+      "heading-1": {
+        "label": "标题 1",
+        "description": "切换为 1 级标题"
+      },
+      "heading-2": {
+        "label": "标题 2",
+        "description": "切换为 2 级标题"
+      },
+      "heading-3": {
+        "label": "标题 3",
+        "description": "切换为 3 级标题"
+      },
+      "heading-4": {
+        "label": "标题 4",
+        "description": "切换为 4 级标题"
+      },
+      "heading-5": {
+        "label": "标题 5",
+        "description": "切换为 5 级标题"
+      },
+      "heading-6": {
+        "label": "标题 6",
+        "description": "切换为 6 级标题"
+      },
+      "paragraph": {
+        "label": "正文",
+        "description": "切换为普通正文段落"
+      },
+      "bold": {
+        "label": "加粗",
+        "description": "切换粗体"
+      },
+      "italic": {
+        "label": "斜体",
+        "description": "切换斜体"
+      },
+      "underline": {
+        "label": "下划线",
+        "description": "切换下划线"
+      },
+      "strikethrough": {
+        "label": "删除线",
+        "description": "切换删除线"
+      },
+      "inline-code": {
+        "label": "行内代码",
+        "description": "切换行内代码样式"
+      },
+      "link": {
+        "label": "插入链接",
+        "description": "为选中文本插入或编辑链接"
+      },
+      "clear-format": {
+        "label": "清除格式",
+        "description": "移除选中文本的行内样式"
+      },
+      "align-left": {
+        "label": "左对齐",
+        "description": "所选段落或标题靠左对齐"
+      },
+      "align-center": {
+        "label": "居中对齐",
+        "description": "所选段落或标题居中对齐"
+      },
+      "tab-spaces": {
+        "label": "插入 4 个空格",
+        "description": "正文按 Tab 插入 4 个空格，Shift+Tab 删除；选中文字时缩进段落"
+      },
+      "editor-search": {
+        "label": "当前笔记搜索与替换",
+        "description": "在当前笔记中搜索或替换"
+      },
+      "bullet-list": {
+        "label": "无序列表",
+        "description": "切换无序列表"
+      },
+      "ordered-list": {
+        "label": "有序列表",
+        "description": "切换有序列表"
+      },
+      "task-list": {
+        "label": "任务列表",
+        "description": "切换任务列表"
+      },
+      "blockquote": {
+        "label": "引用",
+        "description": "切换引用块"
+      },
+      "code-block": {
+        "label": "代码块",
+        "description": "切换代码块"
+      }
     }
+  },
+  "editorExperience": {
+    "sectionTitle": "工具栏、菜单与块操作",
+    "customizeToolbar": "自定义工具栏与菜单",
+    "resetDefaults": "恢复默认",
+    "toolbarGroupsTitle": "顶部工具栏功能组",
+    "toolbarPresetDesc": "精简模式仅保留最常用格式按钮；也可点击工具栏右侧配置图标逐项勾选。",
+    "presetCompact": "精简模式",
+    "presetFull": "完整模式",
+    "toolbarGroups": {
+      "blockMenu": "块菜单按钮",
+      "history": "撤销 / 重做",
+      "headings": "标题 (H1–H6)",
+      "textStyle": "加粗 / 斜体 / 下划线",
+      "typography": "字体 / 字号 / 颜色 / 格式刷",
+      "linkCode": "链接 / 行内代码",
+      "lists": "列表 / 待办",
+      "quoteCodeBlock": "引用 / 代码块 / 分隔线",
+      "media": "图片 / 视频 / 附件 / 语音",
+      "advancedBlocks": "文本框 / 表格 / 脑图 / 公式",
+      "indentAlign": "缩进 / 对齐",
+      "searchCapture": "查找替换 / 捕获"
+    },
+    "selectionMenuStyleTitle": "选区悬浮菜单样式",
+    "selectionMenuStyleDesc": "支持经典横向精简条或类似 Windows 10 的竖向带文字菜单。",
+    "menuStyle": {
+      "horizontal": "横向精简条",
+      "vertical": "竖向菜单 (Win10 风格)"
+    },
+    "menuGroups": {
+      "ai": "AI 快捷操作",
+      "clipboard": "剪贴板 (复制/全选)",
+      "format": "文字格式 / 格式刷",
+      "typography": "字体 / 字号 / 颜色",
+      "codeLink": "链接 / 代码 / 文本框",
+      "block": "块操作 (转换/复制/删除)",
+      "capture": "任务捕获 / 插件动作"
+    },
+    "showBlockHandle": "显示行首块操作手柄（六点图标）",
+    "showBlockHandleDesc": "关闭后不再在行首显示 6 个点，彻底避免选中开头时误触；所有块操作仍可在右键菜单中使用。",
+    "enableEditorContextMenu": "启用编辑器增强右键菜单",
+    "enableEditorContextMenuDesc": "在编辑区右键显示竖向菜单（整合剪贴板、格式、插入文本框与块操作）；按住 Shift + 右键可随时打开系统原生菜单。",
+    "contextMenuTitle": "编辑器右键菜单",
+    "pasteShortcutHint": "请使用 Ctrl+V 粘贴或按住 Shift + 右键调用系统粘贴",
+    "hideBlockHandleQuick": "隐藏行首六点手柄",
+    "showBlockHandleQuick": "显示行首六点手柄",
+    "aiSettingsLinkTitle": "AI 功能总开关与配置",
+    "aiSettingsLinkDesc": "可在此集中开启或彻底关闭 AI 功能并隐藏所有界面 AI 入口。",
+    "showImageBorder": "显示图片默认边框",
+    "showImageBorderDesc": "关闭后隐藏正文图片的默认边框与投影；点击单张图片仍可在浮动操作栏中单独切换该图片的边框。"
   }
 }

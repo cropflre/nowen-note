@@ -1175,7 +1175,9 @@ function createWindow() {
   // SEC-ELECTRON-01-B-RV1: 注册主窗口 webContents.id 用于 IPC sender 校验
   setTrustedMainWindowId(mainWindow.webContents.id);
   attachEncryptedAutoLock(mainWindow);
-  registerTextContextMenu(mainWindow, Menu);
+  registerTextContextMenu(mainWindow, Menu, {
+    getLocale: () => (typeof app.getLocale === "function" ? app.getLocale() : "zh-CN"),
+  });
   if (restoredWindowState.maximized) mainWindow.maximize();
   attachWindowStatePersistence(mainWindow, (windowState) => {
     try {
