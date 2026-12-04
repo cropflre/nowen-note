@@ -341,7 +341,10 @@ function resolveZipReferencePath(
     return null;
   }
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/i.test(target)) return null;
-  const decoded = safeDecode(target.split(/[?#]/, 1)[0]).normalize("NFC").replace(/\\/g, "/");
+  const decoded = safeDecode(target.split(/[?#]/, 1)[0])
+    .normalize("NFC")
+    .replace(/\\([ ()[\]#%_+*!'"])/g, "$1")
+    .replace(/\\/g, "/");
   if (decoded.startsWith("/") || /^[A-Za-z]:\//.test(decoded)) {
     throw new Error(`ZIP 中包含绝对附件路径：${target}`);
   }
@@ -682,6 +685,8 @@ function mimeTypeForZipAsset(fileName: string): string {
     png: "image/png",
     jpg: "image/jpeg",
     jpeg: "image/jpeg",
+    jpe: "image/jpeg",
+    jfif: "image/jpeg",
     gif: "image/gif",
     webp: "image/webp",
     svg: "image/svg+xml",

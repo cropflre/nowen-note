@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   replaceMarkdownLocalAssetsSafe,
   resolveLocalAssetFromMap,
+  sniffImageMimeFromBytes,
   summarizeUnresolvedLocalImages,
 } from "../markdownImportImages";
-import { markdownToSimpleHtml } from "../importService";
+import {
+  convertToTiptapJson,
+  markdownToSimpleHtml,
+  readMarkdownFromZipWithMeta,
+} from "../importService";
 
 describe("markdownImportImages", () => {
   it("resolves spaces, angle brackets, parentheses, backslashes, relative ../, NFD Chinese, wiki embeds and HTML img without corrupting Markdown", () => {
@@ -107,5 +112,66 @@ describe("markdownImportImages", () => {
       "missing-3.webp",
       "./images/missing-2.jpg",
     ]);
+  });
+
+  it("imports Trilium Notes Markdown ZIP with <figure><img>, escaped spaces/parens, jfif, extensionless images, sibling-folder disambiguation, and api/attachments fallback", async () => {
+    const JSZip = (await import("jszip")).default;
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const jpgBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 5, 6, 7, 8]);
+    const otherPngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9, 9, 9]);
+
+    expect(sniffImageMimeFromBytes(pngBytes)).toBe("image/png");
+    expect(sniffImageMimeFromBytes(jpgBytes)).toBe("image/jpeg");
+
+    const zip = new JSZip();
+    zip.file("!!!meta.json", JSON.stringify({ formatVersion: 2, appVersion: "0.90.0" }));
+    zip.file("Root/My Note.md", [
+      "# My Note",
+      "![图 [1]](My\\ Note/image\\ \\(1\\).jfif)",
+      '<figure class="image"><img style="aspect-ratio:800/600;" src="My%20Note/image.png" width="500"></figure>',
+      '<img src="My &amp; Note/raw_img">',
+      "![internal](api/attachments/z50RceuHXe9J/image/1_image)",
+    ].join("\n\n"));
+    zip.file("Root/My Note/image (1).jfif", jpgBytes);
+    zip.file("Root/My Note/image.png", pngBytes);
+    zip.file("Root/My Note/1_image", pngBytes);
+    zip.file("Root/My & Note/raw_img", jpgBytes);
+    zip.file("Root/Other Note.md", "# Other\n\n![](Other Note/image.png)");
+    zip.file("Root/Other Note/image.png", otherPngBytes);
+
+    const zipBytes = await zip.generateAsync({ type: "uint8array" });
+    const zipFile = new File([zipBytes], "trilium-export.zip", { type: "application/zip" });
+
+    const { files } = await readMarkdownFromZipWithMeta(zipFile);
+    expect(files).toHaveLength(2);
+
+    const myNote = files.find((f) => f.title === "My Note")!;
+    expect(myNote).toBeDefined();
+
+    // 验证未解析计数为 0（全部 4 张图都被识别）
+    const unresolved = summarizeUnresolvedLocalImages([myNote]);
+    expect(unresolved.unresolvedCount).toBe(0);
+
+    // 验证 Markdown 模式替换正确
+    const mdOut = replaceMarkdownLocalAssetsSafe(myNote.content, myNote.imageMap, myNote.name);
+    expect(mdOut).not.toContain("image (1).jfif");
+    expect(mdOut).not.toContain("My%20Note/image.png");
+    expect(mdOut).not.toContain("raw_img");
+    expect(mdOut).not.toContain("api/attachments/z50RceuHXe9J");
+    expect(mdOut).toContain("data:image/jpeg;base64,");
+    expect(mdOut).toContain("data:image/png;base64,");
+
+    // 验证富文本 TipTap JSON 模式下 <figure><img> 等全部 4 张图片都能保留（不被 schema 吞掉）
+    const tiptapJsonStr = convertToTiptapJson(myNote);
+    const parsed = JSON.parse(tiptapJsonStr);
+    const imgSrcs: string[] = [];
+    const walk = (node: any) => {
+      if (!node || typeof node !== "object") return;
+      if (node.type === "image" && typeof node.attrs?.src === "string") imgSrcs.push(node.attrs.src);
+      if (Array.isArray(node.content)) node.content.forEach(walk);
+    };
+    walk(parsed);
+    expect(imgSrcs).toHaveLength(4);
+    expect(imgSrcs.every((src) => src.startsWith("data:image/"))).toBe(true);
   });
 });

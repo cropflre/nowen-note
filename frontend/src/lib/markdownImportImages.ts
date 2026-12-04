@@ -19,7 +19,69 @@ interface NormalizedImageIndex {
 const indexCache = new WeakMap<Record<string, string>, NormalizedImageIndex>();
 
 function normalizePathSlashes(raw: string): string {
-  return String(raw || "").normalize("NFC").replace(/\\/g, "/");
+  // 先还原 Turndown / Pandoc / Trilium 常见的 Markdown 路径转义（如 `\ `, `\(`, `\)`），
+  // 再把剩余 Windows 反斜杠转换为 `/`，避免 `image\(1\).png` 被错改成 `image/(1/).png`。
+  return String(raw || "")
+    .normalize("NFC")
+    .replace(/\\([ ()[\]#%_+*!'"])/g, "$1")
+    .replace(/\\/g, "/");
+}
+
+function decodeHtmlAttrEntities(raw: string): string {
+  if (!raw || !raw.includes("&")) return raw;
+  return raw
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#x27;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">");
+}
+
+/**
+ * 通过文件头魔数嗅探无扩展名文件是否为常见图片（Trilium Notes 导出附件常见无扩展名，如 `1_image`）。
+ */
+export function sniffImageMimeFromBytes(bytes: Uint8Array): string | null {
+  if (!bytes || bytes.length < 4) return null;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return "image/png";
+  }
+  // JPEG / JFIF: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // GIF: GIF87a / GIF89a
+  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return "image/gif";
+  }
+  // WebP: RIFF....WEBP
+  if (
+    bytes.length >= 12
+    && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  // BMP: BM
+  if (bytes[0] === 0x42 && bytes[1] === 0x4d) {
+    return "image/bmp";
+  }
+  // AVIF / HEIC: ....ftypavif / ....ftypheic
+  if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).toLowerCase();
+    if (brand === "avif" || brand === "avis") return "image/avif";
+    if (brand === "heic" || brand === "heix" || brand === "mif1") return "image/heic";
+  }
+  // SVG: 以 <svg 或 <?xml 开头（跳过空白与 BOM）
+  const headText = new TextDecoder("utf-8", { fatal: false })
+    .decode(bytes.subarray(0, Math.min(bytes.length, 256)))
+    .replace(/^\uFEFF/, "")
+    .trimStart()
+    .toLowerCase();
+  if (headText.startsWith("<svg") || (headText.startsWith("<?xml") && headText.includes("<svg"))) {
+    return "image/svg+xml";
+  }
+  return null;
 }
 
 function normalizeRelativeSegments(baseSegments: string[], targetSegments: string[]): string | null {
@@ -81,10 +143,10 @@ function getNormalizedImageIndex(imageMap: Record<string, string>): NormalizedIm
 
 export function isRemoteOrInlineAssetUrl(raw: string): boolean {
   const value = String(raw || "").trim();
-  return (
-    /^(?:https?:|data:|blob:|\/\/)/i.test(value)
-    || /^\/?api\/(?:attachments|files)\//i.test(value)
-  );
+  // 注意：Trilium 内部未改写的图片引用形如 `api/attachments/<id>/image/<name>`（带 `/image/` 段），
+  // 不能误判为 Nowen 已入库附件 `/api/attachments/<id>`，需交给本地匹配或缺失提醒处理。
+  const isNowenAttachment = /^\/api\/(?:attachments|files)\/[^/?#]+(?:[?#].*)?$/i.test(value);
+  return /^(?:https?:|data:|blob:|\/\/)/i.test(value) || isNowenAttachment;
 }
 
 export function isUnsupportedDiskImagePath(raw: string): boolean {
@@ -193,17 +255,23 @@ export function scanMarkdownImageSyntax(
       continue;
     }
 
-    // 匹配 alt 的闭合 ]（允许转义 \]，不跨行）
+    // 匹配 alt 的闭合 ]（允许转义 \] 与嵌套 [...]，不跨行）
     let j = bang + 2;
+    let bracketDepth = 1;
     let altEnd = -1;
     while (j < len && content[j] !== "\n" && content[j] !== "\r") {
       if (content[j] === "\\" && j + 1 < len) {
         j += 2;
         continue;
       }
-      if (content[j] === "]") {
-        altEnd = j;
-        break;
+      if (content[j] === "[") {
+        bracketDepth += 1;
+      } else if (content[j] === "]") {
+        bracketDepth -= 1;
+        if (bracketDepth === 0) {
+          altEnd = j;
+          break;
+        }
       }
       j += 1;
     }
@@ -274,26 +342,33 @@ export function resolveLocalAssetFromMap(
   notePath?: string,
 ): string {
   if (!imageMap || !rawSrc) return rawSrc;
-  let trimmed = rawSrc.trim();
+  let trimmed = decodeHtmlAttrEntities(rawSrc).trim();
   if (trimmed.startsWith("<") && trimmed.endsWith(">")) {
     trimmed = trimmed.slice(1, -1).trim();
   }
   if (!trimmed || isRemoteOrInlineAssetUrl(trimmed)) return rawSrc;
 
+  // Trilium Notes 内部附件/图片引用兜底（如 `api/attachments/<id>/image/foo.png` 或 `api/images/<id>/foo.png`）
+  const triliumInternalMatch = trimmed.match(/^\/?api\/(?:attachments|images)\/[^/]+\/(?:image\/)?(.+)$/i);
+  const lookupSource = triliumInternalMatch ? triliumInternalMatch[1] : trimmed;
+
   // 去掉 query / hash（保留原始值以防无命中时回退）
-  const cleanRaw = trimmed.split(/[?#]/, 1)[0];
+  const cleanRaw = lookupSource.split(/[?#]/, 1)[0];
   const decodedClean = normalizePathSlashes(safeDecode(cleanRaw));
   const rawSlash = normalizePathSlashes(cleanRaw);
   const index = getNormalizedImageIndex(imageMap);
 
-  const noteDirSegments = notePath
-    ? normalizePathSlashes(notePath)
-      .replace(/^\.\//, "")
-      .replace(/^\/+/, "")
-      .split("/")
-      .slice(0, -1)
-      .filter(Boolean)
+  const normalizedNotePath = notePath
+    ? normalizePathSlashes(notePath).replace(/^\.\//, "").replace(/^\/+/, "")
+    : "";
+  const noteDirSegments = normalizedNotePath
+    ? normalizedNotePath.split("/").slice(0, -1).filter(Boolean)
     : [];
+  // Trilium 常见把笔记的附件放在与 `.md` 同名的同级子目录中（如 `Root/笔记A.md` → `Root/笔记A/1_image.png`）
+  const noteStemPath = normalizedNotePath
+    ? normalizedNotePath.replace(/\.(?:md|markdown)$/i, "")
+    : "";
+  const noteStemSegments = noteStemPath ? noteStemPath.split("/").filter(Boolean) : [];
 
   const candidates: string[] = [];
   const pushCandidate = (candidate: string | null | undefined) => {
@@ -308,6 +383,9 @@ export function resolveLocalAssetFromMap(
     const segs = variant.split("/").filter(Boolean);
     if (noteDirSegments.length > 0 && !variant.startsWith("/")) {
       pushCandidate(normalizeRelativeSegments(noteDirSegments, segs));
+    }
+    if (noteStemSegments.length > 0 && !variant.startsWith("/")) {
+      pushCandidate(normalizeRelativeSegments(noteStemSegments, segs));
     }
     pushCandidate(normalizeRelativeSegments([], segs));
     pushCandidate(variant);
@@ -333,6 +411,11 @@ export function resolveLocalAssetFromMap(
     for (const suffix of suffixTargets) {
       const hits = allEntries.filter(([k]) => k.toLowerCase().endsWith(suffix));
       if (hits.length === 1) return hits[0][1];
+      if (hits.length > 1 && noteStemPath) {
+        const stemPrefix = `${noteStemPath}/`.toLowerCase();
+        const inOwnFolder = hits.filter(([k]) => k.toLowerCase().startsWith(stemPrefix));
+        if (inOwnFolder.length === 1) return inOwnFolder[0][1];
+      }
       if (hits.length > 1 && noteDirSegments.length > 0) {
         const prefix = `${noteDirSegments.join("/")}/`.toLowerCase();
         const sameBranch = hits.filter(([k]) => k.toLowerCase().startsWith(prefix));
@@ -341,12 +424,17 @@ export function resolveLocalAssetFromMap(
     }
   }
 
-  // 文件名回退（同目录优先）
+  // 文件名回退（优先笔记同名子目录，再优先同目录）
   const base = decodedClean.split("/").pop()?.toLowerCase();
   if (base) {
     const matches = index.byBasename.get(base);
     if (matches && matches.length > 0) {
       if (matches.length === 1) return matches[0].value;
+      if (noteStemPath) {
+        const stemPrefix = `${noteStemPath}/`.toLowerCase();
+        const inOwnFolder = matches.find((m) => m.path.toLowerCase().startsWith(stemPrefix));
+        if (inOwnFolder) return inOwnFolder.value;
+      }
       if (noteDirSegments.length > 0) {
         const notePrefix = `${noteDirSegments.join("/")}/`.toLowerCase();
         const inSameTree = matches.find((m) => m.path.toLowerCase().startsWith(notePrefix));
@@ -434,15 +522,17 @@ export function replaceMarkdownLocalAssetsSafe(
       (tag: string, tagName: string, offset: number) => {
         if (maskForHtml[offset]) return tag;
         return tag.replace(
-          /(\ssrc\s*=\s*)(["'])([^"']+)(\2)/i,
-          (attrMatch, prefix: string, quote: string, src: string, suffix: string) => {
-            if (isRemoteOrInlineAssetUrl(src)) return attrMatch;
-            const resolved = resolveLocalAssetFromMap(src, imageMap, notePath);
-            if (resolved === src) return attrMatch;
+          /(\ssrc\s*=\s*)(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+))/i,
+          (attrMatch, prefix: string, dq?: string, sq?: string, bare?: string) => {
+            const rawAttrSrc = dq ?? sq ?? bare ?? "";
+            const quote = dq !== undefined ? '"' : sq !== undefined ? "'" : '"';
+            if (isRemoteOrInlineAssetUrl(rawAttrSrc)) return attrMatch;
+            const resolved = resolveLocalAssetFromMap(rawAttrSrc, imageMap, notePath);
+            if (resolved === rawAttrSrc) return attrMatch;
             if (resolved.startsWith("data:audio/") && tagName.toLowerCase() !== "audio" && tagName.toLowerCase() !== "source") {
               return attrMatch;
             }
-            return `${prefix}${quote}${resolved}${suffix}`;
+            return `${prefix}${quote}${resolved}${quote}`;
           },
         );
       },
@@ -514,10 +604,10 @@ export function summarizeUnresolvedLocalImages(
     }
 
     if (/<img\b/i.test(content)) {
-      const imgRe = /<img\b[^>]*\ssrc\s*=\s*(?:"([^"]+)"|'([^']+)')/gi;
+      const imgRe = /<img\b[^>]*\ssrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+))/gi;
       for (let m = imgRe.exec(content); m; m = imgRe.exec(content)) {
         if (mask[m.index]) continue;
-        const imgSrc = (m[1] ?? m[2] ?? "").trim();
+        const imgSrc = (m[1] ?? m[2] ?? m[3] ?? "").trim();
         if (!imgSrc || isRemoteOrInlineAssetUrl(imgSrc)) continue;
         const resolved = resolveLocalAssetFromMap(imgSrc, file.imageMap, file.name);
         if (resolved === imgSrc) {

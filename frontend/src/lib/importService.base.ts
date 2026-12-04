@@ -26,6 +26,7 @@ import { BlockEmbedExtension } from "@/components/BlockEmbedExtension";
 import {
   replaceMarkdownLocalAssetsSafe,
   resolveLocalAssetFromMap,
+  sniffImageMimeFromBytes,
 } from "./markdownImportImages";
 
 // BLOCK-ID-01-RV1: heading blockId 扩展（与 TiptapEditor / contentFormat 对齐）
@@ -486,15 +487,27 @@ export async function readMarkdownFiles(
   const result: ImportFileInfo[] = [];
   const fileArray = Array.from(files);
 
-  // —— 第一轮：扫描所有图片文件，构建 imageMap ——
+  // —— 第一轮：扫描所有图片文件（含无扩展名的图片魔数嗅探），构建 imageMap ——
   const imageMap: Record<string, string> = {};
   for (const file of fileArray) {
-    if (!isImageFile(file.name)) continue;
+    const extImage = isImageFile(file.name);
+    if (!extImage && (isSupportedFile(file.name) || /\.(?:json|xml|css|js|ts|yaml|yml|csv|zip)$/i.test(file.name))) {
+      continue;
+    }
     try {
-      // 读成 ArrayBuffer 再转 base64，避免 FileReader 的异步嵌套
-      const buf = await file.arrayBuffer();
+      let mime = extImage ? getImageMime(file.name) : "";
+      let buf: ArrayBuffer;
+      if (!extImage) {
+        if (file.size < 4 || file.size > 50 * 1024 * 1024) continue;
+        const head = new Uint8Array(await file.slice(0, 256).arrayBuffer());
+        const sniffed = sniffImageMimeFromBytes(head);
+        if (!sniffed) continue;
+        mime = sniffed;
+        buf = await file.arrayBuffer();
+      } else {
+        buf = await file.arrayBuffer();
+      }
       const base64 = arrayBufferToBase64(buf);
-      const mime = getImageMime(file.name);
       const dataUri = `data:${mime};base64,${base64}`;
 
       // 键：文件名（不含路径），以及 webkitRelativePath 提供的相对路径
@@ -628,6 +641,8 @@ const IMAGE_MIME_MAP: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
+  jpe: "image/jpeg",
+  jfif: "image/jpeg",
   gif: "image/gif",
   webp: "image/webp",
   avif: "image/avif",
@@ -786,16 +801,30 @@ export async function readMarkdownFromZipWithMeta(
   const rawZipBase = (file.name || "archive.zip").replace(/\.zip$/i, "");
   const outerFolderName = sanitizeSegment(rawZipBase) || "导入的笔记";
 
-  // 第一轮：扫描图片与音频文件，构建路径 → base64 的映射
+  // 第一轮：扫描图片与音频文件（含 Trilium 等导出的无扩展名图片），构建路径 → base64 的映射
   const imageMap: Record<string, string> = {};
   for (const [path, zipEntry] of Object.entries(zip.files)) {
     if (zipEntry.dir) continue;
     if (path.includes("__MACOSX") || path.startsWith(".")) continue;
     const audioMime = AUDIO_MIME_MAP[path.toLowerCase().split(".").pop() || ""];
-    if (!isImageFile(path) && !audioMime) continue;
+    const isExtImage = isImageFile(path);
+    const shouldSniff = !isExtImage
+      && !audioMime
+      && !isSupportedFile(path)
+      && !/\.(?:json|xml|css|js|ts|yaml|yml|csv|zip)$/i.test(path);
+    if (!isExtImage && !audioMime && !shouldSniff) continue;
     try {
-      const base64 = await zipEntry.async("base64");
-      const mime = audioMime || getImageMime(path);
+      let mime = audioMime || (isExtImage ? getImageMime(path) : "");
+      let base64: string;
+      if (shouldSniff) {
+        const bytes = await zipEntry.async("uint8array");
+        const sniffed = sniffImageMimeFromBytes(bytes);
+        if (!sniffed) continue;
+        mime = sniffed;
+        base64 = arrayBufferToBase64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      } else {
+        base64 = await zipEntry.async("base64");
+      }
       const dataUri = `data:${mime};base64,${base64}`;
       // 同时用规范化完整路径、原路径和文件名做 key，提升相对路径与 macOS NFD 中文名匹配命中率
       const normalizedZipPath = path.normalize("NFC").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
