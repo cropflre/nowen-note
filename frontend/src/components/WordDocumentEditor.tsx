@@ -70,8 +70,10 @@ import {
   HIGHLIGHT_PRESETS,
   TextStyleKit,
 } from "@/components/FontSizeExtension";
+import { SearchReplacePanel, createSearchReplaceExtension } from "@/components/SearchReplacePanel";
 import { confirm } from "@/components/ui/confirm";
 import { api } from "@/lib/api";
+import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import { IndentExtension } from "@/lib/codeBlockIndent";
 import { detectFormat, markdownToTiptapJSON } from "@/lib/contentFormat";
 import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
@@ -236,6 +238,11 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
   const [announcement, setAnnouncement] = useState("");
   const [stats, setStats] = useState({ chars: 0, paragraphs: 0, pages: 1 });
   const [, setSelectionTick] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [externalSearchLocate, setExternalSearchLocate] = useState<{ query: string; requestId: number }>({
+    query: "",
+    requestId: 0,
+  });
 
   const noteIdRef = useRef(note.id);
   const titleRef = useRef(note.title || "");
@@ -289,6 +296,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       IndentExtension,
       ...TextStyleKit,
+      createSearchReplaceExtension(),
     ],
     [],
   );
@@ -752,9 +760,22 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     [announce, editable, editor],
   );
 
-  // 全局无障碍快捷键（Alt+P 页面设置，Alt+I 导入，Alt+E 导出，Esc 关闭面板并回正文）
+  // 全局无障碍快捷键（Ctrl/Cmd+F 查找，Alt+P 页面设置，Alt+I 导入，Alt+E 导出，Esc 关闭面板并回正文）
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
+        const active = document.activeElement;
+        const inOtherEditable =
+          active instanceof HTMLElement
+          && !active.closest('[data-word-editor="true"]')
+          && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
+        const hasOpenDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+        if (!inOtherEditable && !hasOpenDialog) {
+          event.preventDefault();
+          setSearchOpen(true);
+          return;
+        }
+      }
       if (event.key === "Escape" && (showPageSetup || showColorPicker || showHighlightPicker)) {
         event.preventDefault();
         setShowPageSetup(false);
@@ -781,6 +802,32 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [announce, editable, editor, handleExportDocx, handleImportDocx, showColorPicker, showHighlightPicker, showPageSetup]);
+
+  useEffect(() => {
+    const onOpen = () => setSearchOpen(true);
+    const onClose = () => setSearchOpen(false);
+    window.addEventListener("nowen:open-search", onOpen);
+    window.addEventListener("nowen:close-search", onClose);
+    return () => {
+      window.removeEventListener("nowen:open-search", onOpen);
+      window.removeEventListener("nowen:close-search", onClose);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const pending = consumeSearchLocate(note.id);
+    if (pending) {
+      setExternalSearchLocate({ query: pending.query, requestId: pending.requestId });
+      setSearchOpen(true);
+    }
+    return subscribeSearchLocate((request) => {
+      if (request.targetId !== note.id) return;
+      consumeSearchLocate(note.id);
+      setExternalSearchLocate({ query: request.query, requestId: request.requestId });
+      setSearchOpen(true);
+    });
+  }, [editor, note.id, note.content]);
 
   const effectiveZoom = highContrast ? Math.max(zoom, 1.2) : zoom;
   const paperDims = resolvePaperDimensionsPt(pageSetup.paperSize, pageSetup.orientation);
@@ -826,6 +873,17 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
+
+      {editor && (
+        <SearchReplacePanel
+          editor={editor}
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          editable={editable}
+          initialQuery={externalSearchLocate.query}
+          locateRequestId={externalSearchLocate.requestId}
+        />
+      )}
 
       {/* Word 顶部双行紧凑工具栏 */}
       <div

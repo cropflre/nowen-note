@@ -30,6 +30,7 @@ import { buildXmindContent, buildZip, downloadBlob } from "@/lib/mindmapExport";
 import { markdownToMindMapData, mindMapDataToMarkdown } from "@/lib/mindmapTransform";
 import { computeLayoutBounds, fitMindMapToViewport, isValidViewport } from "@/lib/mindmapViewport";
 import { dispatchDocumentMindMapChanged } from "@/lib/documentMindMapRuntime";
+import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import {
   buildMindMapDeepLinkUrl,
   pushMindMapAppPath,
@@ -1241,6 +1242,27 @@ export default function MindMapCenter({
   // 每次选择导图或切换目录都递增，用于丢弃已经失效的异步加载结果。
   const mapLoadRequestRef = useRef(0);
 
+
+  // 节点搜索
+  useEffect(() => {
+    if (!activeMap?.id || !mapData) return;
+    const pending = consumeSearchLocate(activeMap.id);
+    if (pending) {
+      setShowSearch(true);
+      setSearchQuery(pending.query);
+    }
+  }, [activeMap?.id, mapData]);
+
+  useEffect(() => {
+    const mapId = activeMap?.id;
+    if (!mapId) return;
+    return subscribeSearchLocate((request) => {
+      if (request.targetId !== mapId) return;
+      consumeSearchLocate(mapId);
+      setShowSearch(true);
+      setSearchQuery(request.query);
+    });
+  }, [activeMap?.id]);
 
   // 节点搜索
   useEffect(() => {

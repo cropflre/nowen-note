@@ -506,6 +506,10 @@ export const zhCNCoverageTranslations = {
     "moveFailed": "移动失败",
   },
   editorToolbar: {
+    "fontFamily": "字体",
+    "fontFamilyValue": "字体: {{value}}",
+    "defaultFont": "默认字体",
+    "customFonts": "已上传字体",
     "fontSize": "字号",
     "fontSizeValue": "字号: {{value}}",
     "presets": "预设",
@@ -1136,6 +1140,10 @@ export const enCoverageTranslations = {
     "moveFailed": "Move failed",
   },
   editorToolbar: {
+    "fontFamily": "Font",
+    "fontFamilyValue": "Font: {{value}}",
+    "defaultFont": "Default font",
+    "customFonts": "Uploaded fonts",
     "fontSize": "Font size",
     "fontSizeValue": "Font size: {{value}}",
     "presets": "Presets",

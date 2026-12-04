@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import SheetGrid from "@/components/SheetGrid";
+import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import { getSheet, saveSheet } from "@/lib/sheetApi";
 import { createSheetXlsx, parseSheetXlsx, XLSX_MIME } from "@/lib/sheetXlsx";
 import {
@@ -81,10 +82,25 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
       setUpdatedAt(sheet.updatedAt);
       updatedAtRef.current = sheet.updatedAt;
       setSaveState("saved");
-      setFilterQuery("");
-      setSelection(sheet.data.rows[0] && sheet.data.columns[0]
-        ? { rowId: sheet.data.rows[0].id, columnId: sheet.data.columns[0].id }
-        : null);
+      const pendingLocate = consumeSearchLocate(noteId);
+      if (pendingLocate) {
+        setSearchScope("all");
+        setFilterQuery(pendingLocate.query);
+        const rows = filterSheetRows(sheet.data, null, pendingLocate.query);
+        const matches = findSheetMatchingCells(sheet.data, rows, null, pendingLocate.query);
+        setActiveMatchIndex(0);
+        setSelection(
+          matches[0]
+          || (sheet.data.rows[0] && sheet.data.columns[0]
+            ? { rowId: sheet.data.rows[0].id, columnId: sheet.data.columns[0].id }
+            : null),
+        );
+      } else {
+        setFilterQuery("");
+        setSelection(sheet.data.rows[0] && sheet.data.columns[0]
+          ? { rowId: sheet.data.rows[0].id, columnId: sheet.data.columns[0].id }
+          : null);
+      }
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
       toast.error(error?.message || "表格加载失败");
@@ -150,10 +166,24 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
     () => data ? findSheetMatchingCells(data, visibleRows, activeFilterColumnId, filterQuery) : [],
     [activeFilterColumnId, data, filterQuery, visibleRows],
   );
+  const matchedCellsRef = useRef(matchedCells);
+  matchedCellsRef.current = matchedCells;
 
   useEffect(() => {
     setActiveMatchIndex(0);
+    if (filterQuery.trim() && matchedCellsRef.current.length > 0) {
+      setSelection(matchedCellsRef.current[0]);
+    }
   }, [activeFilterColumnId, filterQuery]);
+
+  useEffect(() => {
+    return subscribeSearchLocate((request) => {
+      if (request.targetId !== noteId) return;
+      consumeSearchLocate(noteId);
+      setSearchScope("all");
+      setFilterQuery(request.query);
+    });
+  }, [noteId]);
 
   const jumpToMatch = useCallback((delta: number) => {
     if (matchedCells.length === 0) return;

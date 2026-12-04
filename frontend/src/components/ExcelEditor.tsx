@@ -16,6 +16,7 @@ import {
   summarizeExcelSnapshotForAi,
 } from "@/lib/documentCopilotAdapters";
 import { getExcelDocument, saveExcelDocument } from "@/lib/excelApi";
+import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import type { Note } from "@/types";
 import {
   ExcelSaveController,
@@ -127,13 +128,20 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
   const focusExcelMatch = useCallback((match: { sheetId: string; row: number; col: number }) => {
     const workbook = apiRef.current?.getActiveWorkbook() as {
       setActiveSheet?: (sheetId: string) => unknown;
-      getSheetBySheetId?: (sheetId: string) => { getRange?: (r: number, c: number, rn?: number, cn?: number) => { activate?: () => void } } | null;
-      getActiveSheet?: () => { getRange?: (r: number, c: number, rn?: number, cn?: number) => { activate?: () => void } } | null;
+      getSheetBySheetId?: (sheetId: string) => {
+        scrollToCell?: (row: number, col: number, duration?: number) => unknown;
+        getRange?: (r: number, c: number, rn?: number, cn?: number) => { activate?: () => void };
+      } | null;
+      getActiveSheet?: () => {
+        scrollToCell?: (row: number, col: number, duration?: number) => unknown;
+        getRange?: (r: number, c: number, rn?: number, cn?: number) => { activate?: () => void };
+      } | null;
     } | null | undefined;
     if (!workbook) return;
     try {
       workbook.setActiveSheet?.(match.sheetId);
       const sheet = workbook.getSheetBySheetId?.(match.sheetId) || workbook.getActiveSheet?.();
+      sheet?.scrollToCell?.(match.row, match.col);
       sheet?.getRange?.(match.row, match.col, 1, 1)?.activate?.();
     } catch { /* ignore Univer focus race while switching sheets */ }
   }, []);
@@ -248,6 +256,14 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
         apiRef.current = univerAPI;
         if (!document.canEdit) await workbook.getWorkbookPermission().setReadOnly();
 
+        const pendingLocate = consumeSearchLocate(noteId);
+        if (pendingLocate && !cancelled) {
+          setFindQuery(pendingLocate.query);
+          requestAnimationFrame(() => {
+            if (!cancelled) runExcelFind(pendingLocate.query, true);
+          });
+        }
+
         let controller: ExcelSaveController;
         if (pending && pending.hasUnsavedChanges) {
           controller = pending;
@@ -298,7 +314,16 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
       cancelled = true;
       dispose?.();
     };
-  }, [noteId, reloadKey, snapshot]);
+  }, [noteId, reloadKey, runExcelFind, snapshot]);
+
+  useEffect(() => {
+    return subscribeSearchLocate((request) => {
+      if (request.targetId !== noteId || !apiRef.current) return;
+      consumeSearchLocate(noteId);
+      setFindQuery(request.query);
+      runExcelFind(request.query, true);
+    });
+  }, [noteId, runExcelFind]);
 
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {

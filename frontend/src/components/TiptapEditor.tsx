@@ -180,9 +180,12 @@ import { MathExtensions } from "@/components/MathExtensions";
 import { FootnoteExtensions, nextFootnoteIdentifier } from "@/components/FootnoteExtensions";
 import {
   TextStyleKit,
+  FONT_FAMILY_PRESETS,
   FONT_SIZE_PRESETS,
   COLOR_PRESETS,
   HIGHLIGHT_PRESETS,
+  buildCustomFontFamilyValue,
+  formatFontFamilyDisplayName,
 } from "@/components/FontSizeExtension";
 import { LineHeightExtension, LINE_HEIGHT_PRESETS } from "@/components/LineHeightExtension";
 import { createCodeBlockNodeView } from "@/components/CodeBlockView";
@@ -192,6 +195,8 @@ import { prepareTiptapSelectionEncryption } from "@/lib/encryptedNotes/tiptapBlo
 import { IndentExtension } from "@/lib/codeBlockIndent";
 import { insertTabSpaces, removeTabSpaces } from "@/lib/richTextTabSpaces";
 import { SearchReplacePanel, createSearchReplaceExtension, searchReplacePluginKey } from "@/components/SearchReplacePanel";
+import { scrollSearchMatchIntoView } from "@/lib/searchMatchScroll";
+import { consumeSearchLocate, markSearchLocateApplied, subscribeSearchLocate } from "@/lib/searchLocate";
 import { Video as VideoExtension, createVideoFileAttrs } from "@/components/VideoExtension";
 import { serializeProseMirrorPlainText } from "@/lib/proseMirrorPlainText";
 import { createTiptapAnalysisController, type TiptapAnalysisController } from "@/lib/tiptapAnalysisClient";
@@ -942,6 +947,252 @@ function ToolbarButton({ onClick, isActive, disabled, children, title, compact, 
 
 function ToolbarDivider({ className }: { className?: string }) {
   return <div className={cn("h-5 w-px shrink-0 bg-app-border mx-1", className)} />;
+}
+
+interface EditorCustomFontItem {
+  id: string;
+  name: string;
+}
+
+let cachedEditorCustomFonts: EditorCustomFontItem[] = [];
+let cachedEditorCustomFontsFetchedAt = 0;
+let inflightEditorCustomFontsPromise: Promise<EditorCustomFontItem[]> | null = null;
+const CUSTOM_FONTS_CACHE_TTL_MS = 60_000;
+
+function ensureCustomFontFaceInjected(fontId: string): void {
+  if (typeof document === "undefined" || !fontId) return;
+  const styleId = `font-face-${fontId}`;
+  if (document.getElementById(styleId)) return;
+  const fontFaceName = `CustomFont-${fontId.slice(0, 8)}`;
+  const style = document.createElement("style");
+  style.id = styleId;
+  style.textContent = `@font-face { font-family: '${fontFaceName}'; src: url('${api.getFontFileUrl(fontId)}'); font-display: swap; }`;
+  document.head.appendChild(style);
+}
+
+async function loadEditorCustomFonts(force = false): Promise<EditorCustomFontItem[]> {
+  const now = Date.now();
+  if (!force && cachedEditorCustomFontsFetchedAt > 0 && now - cachedEditorCustomFontsFetchedAt < CUSTOM_FONTS_CACHE_TTL_MS) {
+    cachedEditorCustomFonts.forEach((font) => ensureCustomFontFaceInjected(font.id));
+    return cachedEditorCustomFonts;
+  }
+  if (!inflightEditorCustomFontsPromise) {
+    inflightEditorCustomFontsPromise = api.getFontsPublic()
+      .then((fonts) => {
+        const normalized = Array.isArray(fonts)
+          ? fonts.map((font) => ({ id: font.id, name: font.name }))
+          : [];
+        cachedEditorCustomFonts = normalized;
+        cachedEditorCustomFontsFetchedAt = Date.now();
+        normalized.forEach((font) => ensureCustomFontFaceInjected(font.id));
+        return normalized;
+      })
+      .catch(() => cachedEditorCustomFonts)
+      .finally(() => {
+        inflightEditorCustomFontsPromise = null;
+      });
+  }
+  return inflightEditorCustomFontsPromise;
+}
+
+/**
+ * 字体选择器（轻量 Popover）
+ * - 支持常用中英文/衬线/等宽预设 + 站点已上传的自定义字体
+ * - "默认字体"：清除当前选区的 fontFamily 属性
+ * - 通过 onMouseDown preventDefault 防止编辑器 blur，保证设置字体后选区不丢失
+ */
+interface FontFamilyPopoverProps {
+  editor: any;
+  /** 仅用于气泡菜单，UI 更紧凑 */
+  compact?: boolean;
+}
+function FontFamilyPopover({ editor, compact = false }: FontFamilyPopoverProps) {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [customFonts, setCustomFonts] = useState<EditorCustomFontItem[]>(() => cachedEditorCustomFonts);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const isEnglish = !(i18n.resolvedLanguage || i18n.language || "zh").toLowerCase().startsWith("zh");
+  const currentFamily: string | null = editor.getAttributes("textStyle")?.fontFamily || null;
+  const displayName = formatFontFamilyDisplayName(currentFamily, { isEnglish, customFonts });
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void loadEditorCustomFonts().then((fonts) => {
+      if (active) setCustomFonts(fonts);
+    });
+    return () => { active = false; };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !btnRef.current) return;
+    const update = () => {
+      const r = btnRef.current!.getBoundingClientRect();
+      const POP_W = 224;
+      const POP_EST_H = 300;
+      let left = r.left;
+      if (left + POP_W > window.innerWidth - 8) left = window.innerWidth - POP_W - 8;
+      if (left < 8) left = 8;
+      let top = r.bottom + 4;
+      if (top + POP_EST_H > window.innerHeight - 8 && r.top > POP_EST_H + 12) {
+        top = Math.max(8, r.top - POP_EST_H - 4);
+      }
+      setPos({ top, left });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onInteract = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (ref.current?.contains(target)) return;
+      if (popRef.current?.contains(target)) return;
+      if ((target as Element)?.closest?.("[data-popover]")) return;
+      setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onInteract, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onInteract, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  const apply = (fontFamily: string) => {
+    if (!fontFamily) return;
+    editor.chain().focus().setFontFamily(fontFamily).run();
+    setOpen(false);
+  };
+
+  const clear = () => {
+    editor.chain().focus().unsetFontFamily().run();
+    setOpen(false);
+  };
+
+  const defaultLabel = t("editorToolbar.defaultFont", { defaultValue: isEnglish ? "Default font" : "默认字体" });
+  const fontLabel = t("editorToolbar.fontFamily", { defaultValue: isEnglish ? "Font" : "字体" });
+  const normalizedCurrent = (currentFamily || "").trim().toLowerCase();
+
+  return (
+    <div ref={ref} className="relative" onMouseDown={(e) => e.preventDefault()}>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        data-testid={compact ? "bubble-font-family-btn" : "toolbar-font-family-btn"}
+        title={displayName
+          ? t("editorToolbar.fontFamilyValue", { value: displayName, defaultValue: `${fontLabel}: ${displayName}` })
+          : fontLabel}
+        className={cn(
+          "rounded-md transition-colors flex items-center gap-0.5 text-xs font-medium",
+          compact ? "px-1.5 py-1" : "px-2 py-1",
+          currentFamily
+            ? "bg-accent-primary/20 text-accent-primary"
+            : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary",
+        )}
+      >
+        <span
+          className={cn("truncate", compact ? "max-w-[58px]" : "max-w-[78px]")}
+          style={currentFamily ? { fontFamily: currentFamily } : undefined}
+        >
+          {displayName || fontLabel}
+        </span>
+        <ChevronDown size={10} className="opacity-60 shrink-0" />
+      </button>
+      {open && createPortal(
+        <div
+          ref={popRef}
+          style={{ position: "fixed", top: pos.top, left: pos.left }}
+          className="z-[100] w-56 max-h-72 overflow-y-auto p-1.5 rounded-lg shadow-lg bg-app-elevated border border-app-border"
+          data-popover=""
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <button
+            type="button"
+            onClick={clear}
+            className={cn(
+              "w-full px-2 py-1.5 rounded text-xs text-left flex items-center justify-between hover:bg-app-hover transition-colors",
+              !currentFamily ? "bg-accent-primary/15 text-accent-primary font-medium" : "text-tx-secondary",
+            )}
+          >
+            <span>{defaultLabel}</span>
+            {!currentFamily && <Check size={13} className="shrink-0" />}
+          </button>
+
+          <div className="my-1 border-t border-app-border" />
+          <div className="text-[11px] text-tx-tertiary px-2 pb-1">
+            {t("editorToolbar.presets", { defaultValue: isEnglish ? "Presets" : "预设" })}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {FONT_FAMILY_PRESETS.map((preset) => {
+              const label = isEnglish ? preset.labelEn : preset.label;
+              const isSelected = normalizedCurrent === preset.value.toLowerCase();
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => apply(preset.value)}
+                  className={cn(
+                    "w-full px-2 py-1.5 rounded text-left text-[13px] flex items-center justify-between gap-2 hover:bg-app-hover transition-colors",
+                    isSelected ? "bg-accent-primary/15 text-accent-primary font-medium" : "text-tx-primary",
+                  )}
+                >
+                  <span className="truncate" style={{ fontFamily: preset.value }}>{label}</span>
+                  {isSelected && <Check size={13} className="shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+
+          {customFonts.length > 0 && (
+            <>
+              <div className="my-1 border-t border-app-border" />
+              <div className="text-[11px] text-tx-tertiary px-2 pb-1">
+                {t("editorToolbar.customFonts", { defaultValue: isEnglish ? "Uploaded fonts" : "已上传字体" })}
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {customFonts.map((font) => {
+                  const familyValue = buildCustomFontFamilyValue(font.id);
+                  const isSelected = normalizedCurrent === familyValue.toLowerCase();
+                  return (
+                    <button
+                      key={font.id}
+                      type="button"
+                      onClick={() => {
+                        ensureCustomFontFaceInjected(font.id);
+                        apply(familyValue);
+                      }}
+                      className={cn(
+                        "w-full px-2 py-1.5 rounded text-left text-[13px] flex items-center justify-between gap-2 hover:bg-app-hover transition-colors",
+                        isSelected ? "bg-accent-primary/15 text-accent-primary font-medium" : "text-tx-primary",
+                      )}
+                    >
+                      <span className="truncate" style={{ fontFamily: familyValue }}>{font.name}</span>
+                      {isSelected && <Check size={13} className="shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
 }
 
 /**
@@ -3164,9 +3415,14 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   }, [cancelFormatPainter, editable, editor, isGuest, note.id, t]);
 
   useEffect(() => {
-    if (!editor || !editable || isGuest || editor.isDestroyed || !editor.isInitialized) return;
+    if (!formatPainterArmed || !editor || !editable || isGuest || editor.isDestroyed) return;
 
-    const editorDom = editor.view.dom;
+    let editorDom: HTMLElement;
+    try {
+      editorDom = editor.view.dom;
+    } catch {
+      return;
+    }
 
     const attemptApply = () => {
       const format = formatPainterRef.current;
@@ -3222,7 +3478,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     };
     const handleBlur = () => {
       window.setTimeout(() => {
-        if (formatPainterRef.current && !editor.isFocused) cancelFormatPainter();
+        if (formatPainterRef.current && !editor.isDestroyed && !editor.isFocused) {
+          cancelFormatPainter();
+        }
       }, 0);
     };
     const handlePointerDown = () => {
@@ -3236,7 +3494,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     const handlePointerUp = () => {
       if (!formatPainterPointerSelectingRef.current) return;
       formatPainterPointerSelectingRef.current = false;
-      scheduleApply(0);
+      // 留出短暂窗口等待 ProseMirror 将鼠标松手后的 DOM 选区同步进 editor.state.selection
+      scheduleApply(40);
     };
 
     editor.on("selectionUpdate", handleSelectionUpdate);
@@ -3255,7 +3514,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       window.removeEventListener("pointercancel", handlePointerUp);
       if (formatPainterApplyTimerRef.current) clearTimeout(formatPainterApplyTimerRef.current);
     };
-  }, [cancelFormatPainter, editable, editor, isGuest, t]);
+  }, [cancelFormatPainter, editable, editor, formatPainterArmed, isGuest, t]);
 
   useEffect(() => {
     cancelFormatPainter();
@@ -4360,7 +4619,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         });
         setImageBubble({ open: true, top, left });
       } else {
-        // 文本选区 → 显示格式化气泡
+        // 文本选区 → 格式刷待应用期间不弹格式化气泡，避免遮挡目标选区
+        if (formatPainterRef.current) {
+          setBubble(b => b.open ? { ...b, open: false } : b);
+          return;
+        }
         setImageBubble(b => b.open ? { ...b, open: false } : b);
         // 若文本长度为 0（全是不可见字符）也跳过
         const text = selectedText;
@@ -4552,35 +4815,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     };
   }, [editor, onEditorReady]);
 
-  // SEARCH-NOTE-BODY-HIGHLIGHT-01: 外部搜索关键词 → 高亮 + 定位
-  useEffect(() => {
-    if (!editor) return;
-    const view = editor.view;
-    const query = (searchQuery ?? "").trim();
-    try {
-      const tr = view.state.tr.setMeta(searchReplacePluginKey, {
-        query,
-        caseSensitive: false,
-        wholeWord: false,
-        useRegex: false,
-        activeIndex: 0,
-      });
-      view.dispatch(tr);
-      // 有命中时滚动到第一个
-      if (query) {
-        requestAnimationFrame(() => {
-          const st = searchReplacePluginKey.getState(view.state);
-          const matches = st?.matches;
-          if (matches && matches.length > 0) {
-            const m = matches[0];
-            const dom = view.domAtPos(m.from);
-            const el = dom?.node instanceof HTMLElement ? dom.node : dom.node?.parentElement;
-            el?.scrollIntoView({ behavior: "smooth", block: "center" });
-          }
-        });
-      }
-    } catch { /* 编辑器 doc 未就绪时静默 */ }
-  }, [editor, searchQuery]);
+  // 外部搜索关键词高亮与定位逻辑见 searchOpen 声明之后（与 SearchReplacePanel 联动，避免挂载时清空高亮）。
 
   /**
    * 桌面端格式菜单桥（macOS 原生菜单 / 快捷键 → Tiptap）
@@ -5327,6 +5562,90 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const [toolbarShadow, setToolbarShadow] = useState(false);
   // 查找替换面板开关；Ctrl/Cmd+F 切换。
   const [searchOpen, setSearchOpen] = useState(false);
+  const [externalSearchLocate, setExternalSearchLocate] = useState<{ query: string; requestId: number }>({
+    query: "",
+    requestId: 0,
+  });
+  const searchOpenRef = useRef(false);
+  searchOpenRef.current = searchOpen;
+
+  // SEARCH-NOTE-BODY-HIGHLIGHT-01: 全局搜索跳转（SearchCenter / CommandPalette / NoteList）→ 高亮 + 精确定位
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const pendingLocate = consumeSearchLocate(note.id);
+    if (pendingLocate) {
+      setExternalSearchLocate({ query: pendingLocate.query, requestId: pendingLocate.requestId });
+      setSearchOpen(true);
+      return;
+    }
+
+    const query = (searchQuery ?? "").trim();
+    if (!query) {
+      if (!searchOpenRef.current) {
+        try {
+          const view = editor.view;
+          const current = searchReplacePluginKey.getState(view.state);
+          if (current?.query) {
+            view.dispatch(view.state.tr.setMeta(searchReplacePluginKey, {
+              query: "",
+              caseSensitive: false,
+              wholeWord: false,
+              useRegex: false,
+              activeIndex: 0,
+            }));
+          }
+        } catch { /* 编辑器 doc 未就绪时静默 */ }
+      }
+      return;
+    }
+
+    try {
+      const view = editor.view;
+      view.dispatch(view.state.tr.setMeta(searchReplacePluginKey, {
+        query,
+        caseSensitive: false,
+        wholeWord: false,
+        useRegex: false,
+        activeIndex: 0,
+      }));
+      markSearchLocateApplied(note.id);
+      requestAnimationFrame(() => {
+        if (editor.isDestroyed) return;
+        const st = searchReplacePluginKey.getState(view.state);
+        const m = st?.matches?.[0];
+        if (!m) return;
+        const top = scrollSearchMatchIntoView({
+          view,
+          match: m,
+          container: scrollContainerRef.current ?? undefined,
+          behavior: "auto",
+        });
+        if (top === null) {
+          view.dom
+            .querySelector<HTMLElement>(".search-match-active")
+            ?.scrollIntoView({ block: "center", inline: "nearest" });
+        }
+      });
+    } catch { /* 编辑器 doc 未就绪时静默 */ }
+  }, [editor, note.id, note.content, searchQuery]);
+
+  // 笔记正文包含已上传自定义字体标记时，自动确保对应 @font-face 已注入
+  useEffect(() => {
+    if (typeof note.content === "string" && note.content.includes("CustomFont-")) {
+      void loadEditorCustomFonts();
+    }
+  }, [note.id, note.content]);
+
+  // 当前笔记已打开时再次通过全局搜索/命令面板触发定位
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    return subscribeSearchLocate((request) => {
+      if (request.targetId !== note.id) return;
+      consumeSearchLocate(note.id);
+      setExternalSearchLocate({ query: request.query, requestId: request.requestId });
+      setSearchOpen(true);
+    });
+  }, [editor, note.id]);
   const perfRenderSnapshot = isPhaseAPerfEnabled() ? {
     note,
     onUpdate,
@@ -5414,8 +5733,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         const root = scrollContainerRef.current?.parentElement;
         const active = document.activeElement;
         const inEditor = root && active instanceof Node && root.contains(active);
-        // 编辑器内 / 已打开搜索面板 时才接管，避免影响全局浏览器查找
-        if (inEditor || searchOpen) {
+        const inOtherEditable =
+          active instanceof HTMLElement
+          && !inEditor
+          && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
+        const hasOpenDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+        // 编辑器内、已打开搜索面板、或未聚焦其他输入框/弹窗时接管，避免误唤起浏览器原生查找
+        if (inEditor || searchOpen || (!inOtherEditable && !hasOpenDialog)) {
           e.preventDefault();
           setSearchOpen(true);
         }
@@ -5685,6 +6009,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         >
           <Strikethrough size={iconSize} />
         </ToolbarButton>
+        {/* 字号 / 行距 / 颜色 / 格式刷 */}
+        <FontFamilyPopover editor={editor} />
         <FontSizePopover editor={editor} iconSize={iconSize} />
         <LineHeightPopover editor={editor} iconSize={iconSize} />
         <ColorPopover editor={editor} iconSize={iconSize} />
@@ -5987,6 +6313,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           open={searchOpen}
           onClose={() => setSearchOpen(false)}
           editable={editable}
+          initialQuery={externalSearchLocate.query}
+          locateRequestId={externalSearchLocate.requestId}
         />
       )}
 
@@ -6162,7 +6490,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           >
             <Strikethrough size={14} />
           </ToolbarButton>
-          {/* 字号 + 颜色 / 背景色：选区气泡同步暴露，移动端常用 */}
+          {/* 字体 + 字号 + 行距 + 颜色 / 背景色：选区气泡同步暴露，移动端常用 */}
+          <FontFamilyPopover editor={editor} compact />
           <FontSizePopover editor={editor} iconSize={14} compact />
           <LineHeightPopover editor={editor} iconSize={14} compact />
           <ColorPopover editor={editor} iconSize={14} compact />

@@ -42,6 +42,7 @@ import { syncNow } from "@/lib/syncEngine"
 import { deleteNote as deleteLocalNote, getNote as getLocalNote, putNote as putLocalNote } from "@/lib/localStore"
 import { confirm, prompt } from "@/components/ui/confirm";
 import { highlightTextNode, sanitizeSearchHtml, stripSearchMarks } from "@/lib/searchHighlight";
+import { requestSearchLocate } from "@/lib/searchLocate";
 import { getNoteListDragHint, reorderNotesWithinNotebook, shouldUseHtmlNoteDragging } from "@/lib/noteManualSort";
 import { sortNotesPinnedFirst } from "@/lib/notePinnedOrder";
 import { resolveExternalDropNotebookId } from "@/lib/notebookExternalDropTarget";
@@ -2324,6 +2325,11 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       // 这里选择"先退出多选、再正常打开"：更直观
     }
 
+    const activeSearchQuery = state.viewMode === "search" ? state.searchQuery.trim() : "";
+    if (activeSearchQuery) {
+      requestSearchLocate(noteId, activeSearchQuery);
+    }
+
     const pending = sortedNotes.find((note) => note.id === noteId);
     if (pending?.noteType === "sheet" || pending?.noteType === "excel") {
       haptic.selection();
@@ -2371,6 +2377,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       },
       request: () => api.getNote(noteId),
       onSuccess: (note) => {
+        if (activeSearchQuery) {
+          requestSearchLocate(note.id, activeSearchQuery);
+        }
         if (note.noteType === "sheet") {
           pushSheetAppPath(note.id);
           return;
