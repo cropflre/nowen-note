@@ -1,6 +1,8 @@
 import AiGeneratedNotice from "@/components/aiCollaboration/AiGeneratedNotice";
 import { aiClipboardText, createAiProvenance, markAiMarkdown } from "@/lib/aiContentProvenance";
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
+import ReadAloudBar from "@/components/ReadAloudBar";
+import { isReadAloudSupported } from "@/lib/readAloud";
 import type { EditorCopilotAction, ExternalCopilotRequest } from "@/lib/editorCopilot";
 import React, { useCallback, useRef, useState, useEffect, useMemo } from "react";
 import PluginInspector from "./PluginInspector";
@@ -13,7 +15,7 @@ import { Capacitor } from "@capacitor/core";
 import { isEncryptedNoteFormat, sameConversionContent } from "@/lib/encryptedNotes/noteDocument";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
-import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ChevronLeft, FolderInput, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate } from "lucide-react";
+import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ChevronLeft, FolderInput, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirm, prompt } from "@/components/ui/confirm";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -472,6 +474,11 @@ function OrdinaryEditorPane({
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showCommentPanel, setShowCommentPanel] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
+  const [readAloudOpen, setReadAloudOpen] = useState(false);
+  const readAloudSupported = useMemo(() => isReadAloudSupported(), []);
+  useEffect(() => {
+    setReadAloudOpen(false);
+  }, [activeNote?.id]);
   const [pendingAgentRequest, setPendingAgentRequest] = useState<ExternalCopilotRequest | null>(null);
   useEffect(() => {
     if (!aiAvailable) {
@@ -3337,6 +3344,19 @@ const moveToTrash = useCallback(async () => {
                     <ListTree size={15} className="text-tx-tertiary" />
                     <span>{t('editor.showOutline')}</span>
                   </button>
+                  {readAloudSupported && !isEncryptedNoteFormat(activeNote.contentFormat) && (
+                    <button
+                      onClick={() => {
+                        setReadAloudOpen((v) => !v);
+                        setShowMobileMenu(false);
+                      }}
+                      disabled={!activeNote.contentText && !activeNote.title}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors disabled:opacity-40"
+                    >
+                      <Volume2 size={15} className={readAloudOpen ? "text-accent-primary" : "text-tx-tertiary"} />
+                      <span>{readAloudOpen ? t("editor.stopReadAloud", { defaultValue: "停止语音朗读" }) : t("editor.readAloud", { defaultValue: "语音朗读正文" })}</span>
+                    </button>
+                  )}
                   <NoteThemeMenuSelect noteId={activeNote.id} disabled={!canWriteNote(activeNote)} />
                   <CjkTypographyMenuActions
                     mobile
@@ -3974,6 +3994,19 @@ const moveToTrash = useCallback(async () => {
                     <Paperclip size={15} className="text-amber-500" />
                     <span>{t('editor.attachments')}</span>
                   </button>
+                  {readAloudSupported && !isEncryptedNoteFormat(activeNote.contentFormat) && (
+                    <button
+                      onClick={() => {
+                        setReadAloudOpen((v) => !v);
+                        setShowDesktopMoreMenu(false);
+                      }}
+                      disabled={!activeNote.contentText && !activeNote.title}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover transition-colors disabled:opacity-40"
+                    >
+                      <Volume2 size={15} className={readAloudOpen ? "text-accent-primary" : "text-sky-500"} />
+                      <span>{readAloudOpen ? t("editor.stopReadAloud", { defaultValue: "停止语音朗读" }) : t("editor.readAloud", { defaultValue: "语音朗读正文" })}</span>
+                    </button>
+                  )}
                   <NoteThemeMenuSelect noteId={activeNote.id} disabled={!canWriteNote(activeNote)} />
                   <CjkTypographyMenuActions
                     disabled={!canEditActiveNote || effectiveLocked || isTrashed || modeSwitching || noteIsFullHtmlDoc}
@@ -4284,6 +4317,15 @@ const moveToTrash = useCallback(async () => {
             )}
           </AnimatePresence>
         </div>
+        {readAloudSupported && !isEncryptedNoteFormat(activeNote.contentFormat) && (
+          <ReadAloudBar
+            open={readAloudOpen}
+            noteId={activeNote.id}
+            title={activeNote.title || ""}
+            contentText={activeNote.contentText || ""}
+            onClose={() => setReadAloudOpen(false)}
+          />
+        )}
         {aiAvailable && showAgent && canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching && (
           <EditorAgentPanel
             key={`${selfUser?.userId}-${activeNote.id}-${editorMode}`}

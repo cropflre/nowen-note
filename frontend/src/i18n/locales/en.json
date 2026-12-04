@@ -695,7 +695,9 @@
       "editWarningConfirm": "Continue Editing",
       "editWarningCancel": "Stay in Preview"
     },
-    "lastSaved": "Last saved"
+    "lastSaved": "Last saved",
+    "readAloud": "Read aloud",
+    "stopReadAloud": "Stop reading aloud"
   },
   "tiptap": {
     "addColumn": "Add column",

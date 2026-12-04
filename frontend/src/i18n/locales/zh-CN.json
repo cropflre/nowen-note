@@ -695,7 +695,9 @@
       "editWarningConfirm": "继续编辑",
       "editWarningCancel": "留在预览"
     },
-    "lastSaved": "上次保存"
+    "lastSaved": "上次保存",
+    "readAloud": "语音朗读正文",
+    "stopReadAloud": "停止语音朗读"
   },
   "tiptap": {
     "addColumn": "添加栏",
