@@ -39,7 +39,8 @@ import { TaskBoardView } from "./tasks/TaskBoardView";
 import { TaskCalendarView } from "./tasks/TaskCalendarView";
 import TaskGanttView from "./tasks/TaskGanttView";
 import { compareTasksByDueTime, moveTaskToDate } from "./tasks/taskDateUtils";
-import { haveSameTaskCompletionState, orderTasksCompletedLast } from "./tasks/taskCompletionOrder";
+import { orderTasksCompletedLast } from "./tasks/taskCompletionOrder";
+import { isTaskDescendant, planTaskDrop, resolveTaskDropPosition, type TaskDropPosition } from "@/lib/taskDragHierarchy";
 import { TaskTemplatePicker } from "./tasks/TaskTemplatePicker";
 import { ReminderCenter } from "./tasks/ReminderCenter";
 import { TaskCalendarFeedSettings } from "./tasks/TaskCalendarFeedSettings";
@@ -250,7 +251,7 @@ export default function TaskCenter() {
 
   // Phase 4: drag state
   const [dragId, setDragId] = useState<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<{ id: string; position: TaskDropPosition } | null>(null);
 
   const treeSourceTasks = useMemo(() => {
     const roots = tasks.filter((task) => !task.parentId);
@@ -816,48 +817,82 @@ export default function TaskCenter() {
 
   const handleDragOver = useCallback((id: string, e: React.DragEvent) => {
     e.preventDefault();
+    if (!dragId || dragId === id || sortByDueTime) {
+      e.dataTransfer.dropEffect = "none";
+      if (dragOver) setDragOver(null);
+      return;
+    }
+    const targetTask = tasks.find((t) => t.id === id);
+    if (!targetTask || targetTask.archivedAt || isTaskDescendant(tasks, dragId, id)) {
+      e.dataTransfer.dropEffect = "none";
+      if (dragOver) setDragOver(null);
+      return;
+    }
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const position = resolveTaskDropPosition(e.clientY, rect.top, rect.height, !targetTask.archivedAt);
     e.dataTransfer.dropEffect = "move";
-    if (id !== dragOverId) setDragOverId(id);
-  }, [dragOverId]);
+    if (!dragOver || dragOver.id !== id || dragOver.position !== position) {
+      setDragOver({ id, position });
+    }
+  }, [dragId, dragOver, sortByDueTime, tasks]);
 
   const handleDrop = useCallback(async (targetId: string) => {
-    if (!dragId || dragId === targetId) { setDragId(null); setDragOverId(null); return; }
-    if (sortByDueTime) { setDragId(null); setDragOverId(null); return; }
+    const activeDrop = dragOver;
+    setDragId(null);
+    setDragOver(null);
+    if (!dragId || dragId === targetId || sortByDueTime) return;
 
-    const dragTask = tasks.find((t) => t.id === dragId);
-    const targetTask = tasks.find((t) => t.id === targetId);
-    if (!dragTask || !targetTask) { setDragId(null); setDragOverId(null); return; }
-    if ((dragTask.parentId ?? null) !== (targetTask.parentId ?? null)) {
-      setDragId(null);
-      setDragOverId(null);
+    const position: TaskDropPosition = activeDrop?.id === targetId ? activeDrop.position : "before";
+    const plan = planTaskDrop(tasks, dragId, targetId, position);
+    if (!plan) return;
+
+    const orderMap = new Map(plan.reorderItems.map((item) => [item.id, item.sortOrder]));
+
+    if (plan.kind === "reparent") {
+      setTasks((prev) => prev.map((task) => {
+        if (task.id === plan.taskId) {
+          return {
+            ...task,
+            parentId: plan.newParentId,
+            ...(plan.inheritProjectId !== undefined ? { projectId: plan.inheritProjectId } : {}),
+            sortOrder: orderMap.get(task.id) ?? task.sortOrder,
+          };
+        }
+        return orderMap.has(task.id) ? { ...task, sortOrder: orderMap.get(task.id)! } : task;
+      }));
+      if (plan.newParentId && !expandedTaskIds.has(plan.newParentId)) {
+        toggleExpand(plan.newParentId);
+      }
+      try {
+        await api.updateTask(plan.taskId, {
+          parentId: plan.newParentId,
+          ...(plan.inheritProjectId !== undefined ? { projectId: plan.inheritProjectId } : {}),
+        });
+        if (plan.reorderItems.length > 1) {
+          await api.reorderTasks(plan.reorderItems);
+        }
+        toast.success(
+          plan.newParentId
+            ? `已设为「${plan.targetTitle}」的子任务`
+            : "已移出为独立任务",
+        );
+      } catch (err: any) {
+        const detail = err?.message || err?.error || "";
+        toast.error(detail || "移动任务失败");
+        loadTasks();
+      }
       return;
     }
-    if (!haveSameTaskCompletionState(dragTask, targetTask)) {
-      setDragId(null);
-      setDragOverId(null);
-      return;
-    }
-
-    const siblings = tasks
-      .filter((t) => (t.parentId ?? null) === (dragTask.parentId ?? null))
-      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (b.createdAt || "").localeCompare(a.createdAt || ""));
-    const without = siblings.filter((t) => t.id !== dragId);
-    const targetIdx = without.findIndex((t) => t.id === targetId);
-    if (targetIdx < 0) { setDragId(null); setDragOverId(null); return; }
-    const reordered = [...without];
-    reordered.splice(targetIdx, 0, dragTask);
-    const items = reordered.map((task, index) => ({ id: task.id, sortOrder: index }));
-    const orderMap = new Map(items.map((item) => [item.id, item.sortOrder]));
 
     setTasks((prev) => {
       const updated = prev.map((task) =>
         orderMap.has(task.id) ? { ...task, sortOrder: orderMap.get(task.id)! } : task
       );
-      const siblingIds = new Set(items.map((item) => item.id));
+      const siblingIds = new Set(plan.reorderItems.map((item) => item.id));
       const firstSiblingIndex = updated.findIndex((task) => siblingIds.has(task.id));
       if (firstSiblingIndex < 0) return updated;
       const nonSiblings = updated.filter((task) => !siblingIds.has(task.id));
-      const reorderedSiblings = items
+      const reorderedSiblings = plan.reorderItems
         .map((item) => updated.find((task) => task.id === item.id))
         .filter((task): task is Task => !!task);
       const result = [...nonSiblings];
@@ -866,16 +901,13 @@ export default function TaskCenter() {
     });
 
     try {
-      await api.reorderTasks(items);
+      await api.reorderTasks(plan.reorderItems);
     } catch { loadTasks(); }
-
-    setDragId(null);
-    setDragOverId(null);
-  }, [dragId, tasks, sortByDueTime, loadTasks]);
+  }, [dragId, dragOver, tasks, sortByDueTime, loadTasks]);
 
   const handleDragEnd = useCallback(() => {
     setDragId(null);
-    setDragOverId(null);
+    setDragOver(null);
   }, []);
 
   // filter count helper
@@ -1786,8 +1818,13 @@ export default function TaskCenter() {
                         data-task-context-id={item.node.id}
                         tabIndex={0}
                         className={cn(
-                          "relative",
-                          dragOverId === item.node.id && dragId !== item.node.id && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent-primary before:rounded-full before:-translate-y-1"
+                          "relative rounded-xl transition-shadow",
+                          dragOver?.id === item.node.id && dragId !== item.node.id && dragOver.position === "before"
+                            && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent-primary before:rounded-full before:-translate-y-1",
+                          dragOver?.id === item.node.id && dragId !== item.node.id && dragOver.position === "after"
+                            && "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-primary after:rounded-full after:translate-y-1",
+                          dragOver?.id === item.node.id && dragId !== item.node.id && dragOver.position === "inside"
+                            && "ring-2 ring-accent-primary bg-accent-primary/8",
                         )}
                         draggable={filter !== "archived" && filter !== "completed-today" && !selectMode && !sortByDueTime && !isMobile}
                         onDragStart={(e) => handleDragStart(item.node.id, e)}
@@ -1795,6 +1832,11 @@ export default function TaskCenter() {
                         onDrop={() => handleDrop(item.node.id)}
                         onDragEnd={handleDragEnd}
                       >
+                        {dragOver?.id === item.node.id && dragId !== item.node.id && dragOver.position === "inside" && (
+                          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 z-20 rounded-md bg-accent-primary px-2 py-0.5 text-[11px] font-medium text-white shadow-sm">
+                            松手成为子任务
+                          </span>
+                        )}
                         {selectMode && (
                           <button
                             onClick={(e) => { e.stopPropagation(); toggleSelectId(item.node.id); }}
@@ -1826,8 +1868,13 @@ export default function TaskCenter() {
                         data-task-context-id={task.id}
                         tabIndex={0}
                         className={cn(
-                          "relative",
-                          dragOverId === task.id && dragId !== task.id && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent-primary before:rounded-full before:-translate-y-1"
+                          "relative rounded-xl transition-shadow",
+                          dragOver?.id === task.id && dragId !== task.id && dragOver.position === "before"
+                            && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent-primary before:rounded-full before:-translate-y-1",
+                          dragOver?.id === task.id && dragId !== task.id && dragOver.position === "after"
+                            && "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-primary after:rounded-full after:translate-y-1",
+                          dragOver?.id === task.id && dragId !== task.id && dragOver.position === "inside"
+                            && "ring-2 ring-accent-primary bg-accent-primary/8",
                         )}
                         draggable={filter !== "archived" && filter !== "completed-today" && !selectMode && !sortByDueTime && !isMobile}
                         onDragStart={(e) => handleDragStart(task.id, e)}
@@ -1835,6 +1882,11 @@ export default function TaskCenter() {
                         onDrop={() => handleDrop(task.id)}
                         onDragEnd={handleDragEnd}
                       >
+                        {dragOver?.id === task.id && dragId !== task.id && dragOver.position === "inside" && (
+                          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 z-20 rounded-md bg-accent-primary px-2 py-0.5 text-[11px] font-medium text-white shadow-sm">
+                            松手成为子任务
+                          </span>
+                        )}
                         {selectMode && (
                           <button
                             onClick={(e) => { e.stopPropagation(); toggleSelectId(task.id); }}

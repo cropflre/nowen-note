@@ -462,6 +462,9 @@ export class SyncEngine {
           if (this.stopped) return this.getStatus();
           await this.runPull(descriptor);
           if (this.stopped) return this.getStatus();
+          // 拉取远端待办项目（task_projects），避免 PC 端任务带着 projectId 却看不到所属项目。
+          await this.syncTaskProjects(descriptor);
+          if (this.stopped) return this.getStatus();
           // 附件二进制放在最后：它耗时最长且不影响正文一致性。
           await this.runBlobs(descriptor);
         } catch (error: any) {
@@ -1080,6 +1083,54 @@ export class SyncEngine {
 
     // 服务端还有更多变更时立即续拉，不必等下个周期。
     if (changes.hasMore) this.rerunRequested = true;
+  }
+
+  /**
+   * 轻量拉取远端待办项目（GET /api/task-projects）并幂等写入本地 task_projects。
+   * - 兼容尚未升级协议的旧版 NAS；
+   * - 仅 upsert 远端存在的项目，绝不删除本机自建项目，也不阻断主同步循环。
+   */
+  private async syncTaskProjects(scope: SyncScopeDescriptor): Promise<void> {
+    if (typeof this.client.listTaskProjects !== "function") return;
+    const hasTable = Boolean(
+      this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_projects'").get(),
+    );
+    if (!hasTable) return;
+    try {
+      const projects = await this.client.listTaskProjects(scope.workspaceId);
+      if (this.stopped || !Array.isArray(projects) || projects.length === 0) return;
+      const upsert = this.db.prepare(`
+        INSERT INTO task_projects (id, userId, workspaceId, name, icon, color, sortOrder, createdAt, updatedAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))
+        ON CONFLICT(id) DO UPDATE SET
+          userId = excluded.userId,
+          workspaceId = excluded.workspaceId,
+          name = excluded.name,
+          icon = excluded.icon,
+          color = excluded.color,
+          sortOrder = excluded.sortOrder,
+          updatedAt = excluded.updatedAt
+      `);
+      runWithOutboxSuppressed(() => this.db.transaction(() => runChangeFeedSuppressed(this.db, () => {
+        for (const project of projects) {
+          if (!project || typeof project.id !== "string" || !project.id || typeof project.name !== "string") continue;
+          const sortOrder = Number.isFinite(Number(project.sortOrder)) ? Math.trunc(Number(project.sortOrder)) : 0;
+          upsert.run(
+            project.id,
+            this.userId,
+            scope.workspaceId,
+            project.name,
+            typeof project.icon === "string" && project.icon ? project.icon : "folder",
+            typeof project.color === "string" && project.color ? project.color : "#6366f1",
+            sortOrder,
+            typeof project.createdAt === "string" && project.createdAt ? project.createdAt : null,
+            typeof project.updatedAt === "string" && project.updatedAt ? project.updatedAt : null,
+          );
+        }
+      }))());
+    } catch {
+      /* 远端项目拉取失败不阻断核心笔记与任务同步，下一轮自动重试 */
+    }
   }
 
   /**

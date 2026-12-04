@@ -287,4 +287,36 @@ test("engine upgrades one scope to negotiated tree push and pull only after base
     "远端与本机存在真实结构差异时必须记录冲突",
   );
   fakeRemote.push = origPush;
+
+  // 回归：PC 桌面端同步周期会自动拉取远端待办项目（task_projects）并写入本机，同时不删除本机自建项目
+  db.prepare(`
+    INSERT INTO task_projects (id, userId, workspaceId, name, icon, color, sortOrder)
+    VALUES ('local-only-proj', 'owner', NULL, '本机自建项目', 'folder', '#22c55e', 0)
+  `).run();
+  (fakeRemote as any).listTaskProjects = async (workspaceId: string | null) => {
+    assert.equal(workspaceId, null);
+    return [{
+      id: "nas-proj-1",
+      name: "NAS 工作项目",
+      icon: "briefcase",
+      color: "#3b82f6",
+      sortOrder: 2,
+      workspaceId: null,
+      createdAt: "2026-12-01 08:00:00",
+      updatedAt: "2026-12-02 09:00:00",
+    }];
+  };
+  await engine.syncOnce();
+  const syncedProj = db.prepare("SELECT id, userId, workspaceId, name, icon, color, sortOrder FROM task_projects WHERE id = 'nas-proj-1'").get() as any;
+  assert.deepEqual(syncedProj, {
+    id: "nas-proj-1",
+    userId: "owner",
+    workspaceId: null,
+    name: "NAS 工作项目",
+    icon: "briefcase",
+    color: "#3b82f6",
+    sortOrder: 2,
+  });
+  const keptLocalProj = db.prepare("SELECT name FROM task_projects WHERE id = 'local-only-proj'").get() as any;
+  assert.equal(keptLocalProj?.name, "本机自建项目", "拉取远端项目不得删除本机自建项目");
 });
