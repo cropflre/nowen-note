@@ -14,6 +14,7 @@ const { isMicrosoftStorePackage } = require("./storeChannel");
 const { initLogger, getLogDir } = require("./logger");
 const { createRendererRecoveryGate } = require("./renderer-recovery");
 const { allowVoicePermissionRequest, allowVoicePermissionCheck } = require("./voice-permissions");
+const { allowClipboardPermissionRequest, allowClipboardPermissionCheck } = require("./clipboard-permissions");
 const { handleArgv, setupMacOpenFile, flushPending } = require("./fileAssoc");
 const { setSettingsPath, readSettings, writeSettings, shouldUseLocalRuntime } = require("./settings");
 const { openSetupWindow } = require("./setupWindow");
@@ -193,11 +194,19 @@ function prepareRendererSession(settings) {
 
 function configureRendererSession(rendererSession) {
   rendererSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    callback(permission === "notifications" || permission === "fullscreen" || (permission === "media" && allowVoicePermissionRequest(webContents, details)));
+    callback(
+      permission === "notifications"
+      || permission === "fullscreen"
+      || allowClipboardPermissionRequest(webContents, permission, details)
+      || (permission === "media" && allowVoicePermissionRequest(webContents, details)),
+    );
   });
   if (typeof rendererSession.setPermissionCheckHandler === "function") {
-    rendererSession.setPermissionCheckHandler((webContents, permission, _origin, details) => (
-      permission === "notifications" || permission === "fullscreen" || (permission === "media" && allowVoicePermissionCheck(webContents, details))
+    rendererSession.setPermissionCheckHandler((webContents, permission, origin, details) => (
+      permission === "notifications"
+      || permission === "fullscreen"
+      || allowClipboardPermissionCheck(webContents, permission, origin, details)
+      || (permission === "media" && allowVoicePermissionCheck(webContents, details))
     ));
   }
 
