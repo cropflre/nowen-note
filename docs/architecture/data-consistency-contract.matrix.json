@@ -119,7 +119,14 @@
         { "file": "backend/tests/sync-v2-desktop-phone-convergence.test.ts", "case": "DCC-002: Markdown typed after a push confirmation keeps saving and syncing through the desktop Yjs room" },
         { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件批量转笔记：目录笔记保留，独占链接换成摘要卡片，混排链接改为笔记链接 (DCC-002)" },
         { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记：link 模式改为行内笔记链接，keep 模式不改源笔记也不迁移附件 (DCC-002)" },
-        { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记：Markdown 源笔记独占行换成 ![[note:id]]，行内换成 [[note:id]] (DCC-002)" }
+        { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记：Markdown 源笔记独占行换成 ![[note:id]]，行内换成 [[note:id]] (DCC-002)" },
+        { "file": "backend/tests/html-note-format.test.ts", "case": "富文本 ↔ HTML 格式转换：html 原样存取不被旧块快照顶替，转回富文本重建块权威并各留转换前版本 (DCC-002)" },
+        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "round-trips rich text → HTML → rich text without losing the core structure" },
+        { "file": "frontend/src/components/__tests__/EditorPaneNativeMarkdownCollab.test.ts", "case": "always previews contentFormat=html notes, fragments included, until they are converted to rich text" },
+        { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "imports an HTML file as a display-only html note that keeps its styles" },
+        { "file": "frontend/src/lib/__tests__/htmlNoteExport.test.ts", "case": "re-imports an exported file as an equivalent html note, and exporting it again gives the same file" },
+        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "converts a full HTML page to Markdown without its title, styles or scripts" },
+        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "keeps the text of HTML table cells that are not wrapped in paragraphs" }
       ]
     },
     {
@@ -278,7 +285,10 @@
         { "file": "backend/tests/sync-v2-conflict-dedupe.test.ts", "case": "DCC-004: 本机修改卡在待上传队列时，云端反复改同一目录，冲突台账只保留一条并显示最新云端内容" },
         { "file": "backend/tests/sync-v2-conflict-dedupe.test.ts", "case": "DCC-004: recordConflict 对同一实体复用待处理记录，只替换带来内容的一侧；已解决后再冲突另起一条" },
         { "file": "backend/tests/sync-v2-conflict-dedupe.test.ts", "case": "DCC-004: v155 迁移把同一实体堆积的待处理冲突合并成一条，不同内容的旧记录留在已解决历史" },
-        { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记版本冲突：源笔记已更新时 409 并返回服务端版本，不创建笔记 (DCC-004)" }
+        { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记版本冲突：源笔记已更新时 409 并返回服务端版本，不创建笔记 (DCC-004)" },
+        { "file": "backend/tests/html-note-format.test.ts", "case": "富文本 ↔ HTML 转换遇到旧版本返回 409，正文与格式都不被覆盖 (DCC-004)" },
+        { "file": "backend/tests/html-note-format.test.ts", "case": "锁定笔记与含加密块的笔记不能转为 HTML，正文与格式保持原样 (DCC-004)" },
+        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "refuses notes that contain encrypted blocks, in rich text and in Markdown" }
       ]
     },
     {
@@ -476,7 +486,8 @@
         { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-006: 个人空间需要重新规划（远端账号身份可能变了）时，快照拉不完也不提前推送本机修改" },
         { "file": "backend/tests/nowen-package-chunked-import.test.ts", "case": "DCC-006: 暂存的数据包只属于上传者，其他账号看不到、写不进、也不能拿来导入" },
         { "file": "backend/tests/cli-reset-admin-password.test.ts", "case": "DCC-006: refuses non-admin targets, ambiguous multiple admins, disabled admins without --enable, and managed desktop account without writing" },
-        { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记权限拒绝：无权源笔记、只读源笔记、无权目录与他人附件均不写入 (DCC-006)" }
+        { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记权限拒绝：无权源笔记、只读源笔记、无权目录与他人附件均不写入 (DCC-006)" },
+        { "file": "backend/tests/html-note-format.test.ts", "case": "富文本 ↔ HTML 转换权限：只读成员与无权用户 403 且正文不变，可编辑成员能转换 (DCC-006)" }
       ]
     },
     {
@@ -624,7 +635,8 @@
           "case": "migration is idempotent, relation constraints reject cross-scope rows and snapshots retain metadata"
         },
         { "file": "backend/tests/user-delete-transfer.test.ts", "case": "a failed transfer rolls back every change and keeps the guards (DCC-008)" },
-        { "file": "backend/tests/excel-workbook-backup-upgrade.test.ts", "case": "DCC-008: 全量备份在全新实例恢复后工作簿快照逐字节一致" }
+        { "file": "backend/tests/excel-workbook-backup-upgrade.test.ts", "case": "DCC-008: 全量备份在全新实例恢复后工作簿快照逐字节一致" },
+        { "file": "backend/tests/html-note-format.test.ts", "case": "HTML 笔记往返：再导入的内联图片落成附件，备份包导出再导入后仍是 html 完整文档且附件改指新副本 (DCC-008)" }
       ]
     },
     {
