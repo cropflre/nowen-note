@@ -192,6 +192,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
   const dueDateForDisplay = parseTaskDate(task.dueDate);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
+  const lastSavedText = useRef({ id: task.id, title: task.title, description: task.description ?? "" });
   const [descriptionMode, setDescriptionMode] = useState<"edit" | "preview">(task.archivedAt || readAiProvenance(task.description || "") ? "preview" : "edit");
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [snapshotDraft, setSnapshotDraft] = useState<{ title: string; description: string } | null>(null);
@@ -274,8 +275,14 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
   };
 
   useEffect(() => {
-    setTitle(task.title);
-    setDescription(task.description ?? "");
+    const previous = lastSavedText.current;
+    const next = { id: task.id, title: task.title, description: task.description ?? "" };
+    lastSavedText.current = next;
+    setTitle((draft) => previous.id !== next.id || draft === previous.title ? next.title : draft);
+    setDescription((draft) => previous.id !== next.id || draft === previous.description ? next.description : draft);
+  }, [task.id, task.title, task.description]);
+
+  useEffect(() => {
     setPriority(task.priority);
     setDueDate(getDateValue(task.dueDate || task.dueAt));
     setDueAt(getDueTimeValue(task.dueAt || task.dueDate));

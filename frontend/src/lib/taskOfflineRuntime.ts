@@ -564,15 +564,24 @@ export function installTaskOfflineApi(api: any, options: Options) {
     return flushing;
   };
 
+  const assertReadScope = (scope: string) => {
+    if (scope !== suffix()) throw new Error("账号、服务器或工作区已切换，请重新打开任务");
+  };
+  let taskReadGeneration = 0;
   api.getTasks = async (filter?: TaskFilter, noteId?: string, projectId?: string) => {
+    const scope = suffix();
+    const generation = ++taskReadGeneration;
     if (online()) await flush();
+    assertReadScope(scope);
     try {
       const remote = await native.getTasks("history");
+      assertReadScope(scope);
       const state = read();
       const tasks = applyTaskLifecycle(overlayTasks(remote, state.tasks, state.queue, options),state);
-      write({ ...state, tasks });
+      if (generation === taskReadGeneration) write({ ...state, tasks });
       return filterOfflineTasks(tasks, filter, noteId, projectId);
     } catch (error) {
+      if (scope !== suffix()) throw error;
       const state = read();
       if (!state.updatedAt && !state.tasks.length && !state.queue.length) throw error;
       return filterOfflineTasks(applyTaskLifecycle(overlayTasks(state.tasks, state.tasks, state.queue, options),state), filter, noteId, projectId);
@@ -604,13 +613,20 @@ export function installTaskOfflineApi(api: any, options: Options) {
     return {success:true,affected:ids.size};
   };
 
+  let statsReadGeneration = 0;
   api.getTaskStats = async () => {
+    const scope = suffix();
+    const generation = ++statsReadGeneration;
     if (online()) await flush();
+    assertReadScope(scope);
     try {
       const remote = await native.getTaskStats();
-      const state = write({ ...read(), taskStats: remote });
+      assertReadScope(scope);
+      const state = read();
+      if (generation === statsReadGeneration) write({ ...state, taskStats: remote });
       return state.queue.some((item) => item.kind.startsWith("task.")) ? deriveOfflineTaskStats(state.tasks) : remote;
     } catch (error) {
+      if (scope !== suffix()) throw error;
       const state = read();
       if (!state.updatedAt && !state.tasks.length && !state.queue.length) throw error;
       return deriveOfflineTaskStats(state.tasks);

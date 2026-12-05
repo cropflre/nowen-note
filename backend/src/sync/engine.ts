@@ -68,6 +68,7 @@ import {
 import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
 import { announceAppliedLocalNotes, flushLocalNote, recordNoteVersionRebase } from "./localNoteBridge";
+import { notifyLocalTasksChanged } from "./notify";
 import { fetchSnapshotEntities } from "./snapshotSeek";
 
 /**
@@ -1041,6 +1042,7 @@ export class SyncEngine {
     });
     const notesAfter = this.readNoteFingerprints(noteIds, scope);
     this.restoreParentLinks(businessPayloads,scope);
+    if (result.tasksApplied) notifyLocalTasksChanged(this.userId, scope.workspaceId);
     const treeResult = this.applyKnowledgeTreePayloads(treePayloads, scope);
     const remoteUserId = getProfile(this.db, this.profileId)?.remoteUserId ?? null;
     receiveAssetMetadata(this.db,payloads.filter(item=>item.entityType==="attachment_organization").map(item=>{
@@ -1101,33 +1103,43 @@ export class SyncEngine {
       if (this.stopped || !Array.isArray(projects) || projects.length === 0) return;
       const upsert = this.db.prepare(`
         INSERT INTO task_projects (id, userId, workspaceId, name, icon, color, sortOrder, createdAt, updatedAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))
+        VALUES (@id, @userId, @workspaceId, @name, @icon, @color, @sortOrder,
+                COALESCE(@createdAt, datetime('now')), COALESCE(@updatedAt, datetime('now')))
         ON CONFLICT(id) DO UPDATE SET
-          userId = excluded.userId,
-          workspaceId = excluded.workspaceId,
           name = excluded.name,
           icon = excluded.icon,
           color = excluded.color,
           sortOrder = excluded.sortOrder,
-          updatedAt = excluded.updatedAt
+          updatedAt = COALESCE(@updatedAt, task_projects.updatedAt)
+        WHERE task_projects.workspaceId IS excluded.workspaceId
+          AND (excluded.workspaceId IS NOT NULL OR task_projects.userId = excluded.userId)
+          AND (task_projects.name IS NOT excluded.name
+            OR task_projects.icon IS NOT excluded.icon
+            OR task_projects.color IS NOT excluded.color
+            OR task_projects.sortOrder IS NOT excluded.sortOrder
+            OR task_projects.updatedAt IS NOT COALESCE(@updatedAt, task_projects.updatedAt))
       `);
-      runWithOutboxSuppressed(() => this.db.transaction(() => runChangeFeedSuppressed(this.db, () => {
+      const changed = runWithOutboxSuppressed(() => this.db.transaction(() => runChangeFeedSuppressed(this.db, () => {
+        let changed = false;
         for (const project of projects) {
           if (!project || typeof project.id !== "string" || !project.id || typeof project.name !== "string") continue;
           const sortOrder = Number.isFinite(Number(project.sortOrder)) ? Math.trunc(Number(project.sortOrder)) : 0;
-          upsert.run(
-            project.id,
-            this.userId,
-            scope.workspaceId,
-            project.name,
-            typeof project.icon === "string" && project.icon ? project.icon : "folder",
-            typeof project.color === "string" && project.color ? project.color : "#6366f1",
+          const result = upsert.run({
+            id: project.id,
+            userId: this.userId,
+            workspaceId: scope.workspaceId,
+            name: project.name,
+            icon: typeof project.icon === "string" && project.icon ? project.icon : "folder",
+            color: typeof project.color === "string" && project.color ? project.color : "#6366f1",
             sortOrder,
-            typeof project.createdAt === "string" && project.createdAt ? project.createdAt : null,
-            typeof project.updatedAt === "string" && project.updatedAt ? project.updatedAt : null,
-          );
+            createdAt: typeof project.createdAt === "string" && project.createdAt ? project.createdAt : null,
+            updatedAt: typeof project.updatedAt === "string" && project.updatedAt ? project.updatedAt : null,
+          });
+          if (result.changes > 0) changed = true;
         }
+        return changed;
       }))());
+      if (changed) notifyLocalTasksChanged(this.userId, scope.workspaceId);
     } catch {
       /* 远端项目拉取失败不阻断核心笔记与任务同步，下一轮自动重试 */
     }
@@ -1339,6 +1351,7 @@ export class SyncEngine {
     let snapshotSequence = 0;
     let guard = 0;
     let applied = 0;
+    let tasksApplied = false;
     const seen = new Map<string,Set<string>>();
     const parentLinks:RemoteEntityPayload[] = [];
     const assetEntries:Record<string,unknown>[] = [];
@@ -1420,6 +1433,7 @@ export class SyncEngine {
           { userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId },
         );
         applied += result.applied;
+        tasksApplied ||= result.tasksApplied;
       }
 
       cursor = page.nextCursor;
@@ -1446,7 +1460,8 @@ export class SyncEngine {
       receiveAssetMetadata(this.db,assetEntries,this.profileId,this.userId);
       this.db.prepare("INSERT INTO asset_sync_bindings(profileId,userId,ready) VALUES (?,?,0) ON CONFLICT(profileId) DO NOTHING").run(this.profileId,this.userId);
     })();
-    if (scope.workspaceId) this.pruneWorkspaceSnapshot(scope,seen);
+    const tasksRemoved = scope.workspaceId ? this.pruneWorkspaceSnapshot(scope, seen) : false;
+    if (tasksApplied || tasksRemoved) notifyLocalTasksChanged(this.userId, scope.workspaceId);
 
     // 重建完成后游标落在 snapshot 时间点，之后继续增量。
     advanceSyncState(this.db, this.profileId, snapshotSequence, scope.scopeKey);
@@ -1496,11 +1511,11 @@ export class SyncEngine {
     }
   }
 
-  private pruneWorkspaceSnapshot(scope:SyncScopeDescriptor,seen:Map<string,Set<string>>):void {
+  private pruneWorkspaceSnapshot(scope:SyncScopeDescriptor,seen:Map<string,Set<string>>):boolean {
     const removeMissing=(table:string,entityType:string,extra="")=>{
       const ids=[...(seen.get(entityType) || [])];
       const placeholders=ids.map(()=>"?").join(",");
-      this.db.prepare(`DELETE FROM ${table} WHERE workspaceId=?
+      return this.db.prepare(`DELETE FROM ${table} WHERE workspaceId=?
         ${ids.length ? `AND id NOT IN (${placeholders})` : ""}
         AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.profileId=? AND o.scopeKey=?
           AND o.entityType=? AND o.entityId=${table}.id AND o.status IN ('pending','inflight','failed'))
@@ -1519,12 +1534,12 @@ export class SyncEngine {
           AND c.entityType=? AND c.entityId=(${idSql}) AND c.status='unresolved')`)
         .run(scope.workspaceId,...ids,this.profileId,scope.scopeKey,entityType,this.profileId,scope.scopeKey,entityType);
     };
-    runWithOutboxSuppressed(()=>runChangeFeedSuppressed(this.db,()=>this.db.transaction(()=>{
+    return runWithOutboxSuppressed(()=>runChangeFeedSuppressed(this.db,()=>this.db.transaction(()=>{
       removeMissing("attachments","attachment");
       removeComposite("favorites","favorite","favorites.userId || ':' || favorites.noteId","favorites.workspaceId=?");
       removeComposite("note_tags","note_tag","note_tags.noteId || ':' || note_tags.tagId","note_tags.noteId IN (SELECT id FROM notes WHERE workspaceId=?)");
       removeComposite("task_reminders","task_reminder","task_reminders.id","task_reminders.taskId IN (SELECT id FROM tasks WHERE workspaceId=?)");
-      removeMissing("tasks","task","AND NOT EXISTS (SELECT 1 FROM task_reminders r WHERE r.taskId=tasks.id)");
+      const tasksRemoved = removeMissing("tasks","task","AND NOT EXISTS (SELECT 1 FROM task_reminders r WHERE r.taskId=tasks.id)").changes > 0;
       removeMissing("diaries","diary");
       removeMissing("mindmaps","mindmap");
       removeMissing("notes","note",`AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.noteId=notes.id)
@@ -1533,6 +1548,7 @@ export class SyncEngine {
       removeMissing("notebooks","notebook",`AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.notebookId=notebooks.id)
         AND NOT EXISTS (SELECT 1 FROM notebooks child WHERE child.parentId=notebooks.id)`);
       removeMissing("tags","tag","AND NOT EXISTS (SELECT 1 FROM note_tags nt WHERE nt.tagId=tags.id)");
+      return tasksRemoved;
     })()));
   }
 }

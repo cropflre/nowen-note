@@ -43,6 +43,15 @@ export function hasSyncBroadcaster(): boolean {
   return broadcaster !== null;
 }
 
+/** 桌面端待办落库后，通知同一账号已打开的待办页面刷新。 */
+export function notifyLocalTasksChanged(userId: string, workspaceId: string | null): void {
+  try {
+    broadcaster?.(userId, { type: "tasks:changed", workspaceId });
+  } catch {
+    // 通知失败不影响已提交的数据。
+  }
+}
+
 /**
  * 通知某用户的其他设备："有新变更，来拉。"
  *

@@ -13,7 +13,10 @@ import { Portal as TooltipPortal } from "@radix-ui/react-tooltip";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
+import { isDesktop } from "@/lib/desktopBridge";
 import { MOTION_SPRING } from "@/lib/motion";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { realtime } from "@/lib/realtime";
 import { toast } from "@/lib/toast";
 import { Task, TaskFilter, TaskStats, TaskStatus, TaskProject, TaskDependency, Habit, HabitStats, HabitCheckinStatus, HabitCheckinListItem } from "@/types";
 import { cn } from "@/lib/utils";
@@ -152,6 +155,7 @@ export default function TaskCenter() {
   const contextTask = tasks.find(task => task.id === taskMenu.targetId);
   const [newTitle, setNewTitle] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const taskLoadGeneration = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingOrphansRef = useRef<string[]>([]);
@@ -336,20 +340,39 @@ export default function TaskCenter() {
   }, [workspaceVersion]);
 
   const loadTasks = useCallback(async () => {
+    const generation = ++taskLoadGeneration.current;
+    const workspaceId = getCurrentWorkspace();
+    const accountScope = getOfflineQueueStorageKey();
+    const isCurrent = () => generation === taskLoadGeneration.current
+      && workspaceId === getCurrentWorkspace() && accountScope === getOfflineQueueStorageKey();
     try {
-      const assigneeFilter = assignedToMeOnly && getCurrentWorkspace() !== "personal" ? "me" : undefined;
+      const assigneeFilter = assignedToMeOnly && workspaceId !== "personal" ? "me" : undefined;
       const [data, statsData] = await Promise.all([
         api.getTasks(filter, undefined, selectedProjectId || undefined, assigneeFilter),
         api.getTaskStats(),
       ]);
+      if (!isCurrent()) return;
       setTasks(data);
       setStats(statsData);
     } catch (err) {
-      console.error("Failed to load tasks:", err);
+      if (isCurrent()) console.error("Failed to load tasks:", err);
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
   }, [filter, selectedProjectId, workspaceVersion, assignedToMeOnly]);
+
+  useEffect(() => {
+    if (!isDesktop()) return;
+    const refresh = () => { void loadTasks(); void refreshCounts(); };
+    const offChange = realtime.on("tasks:changed", (message) => {
+      const workspaceId = getCurrentWorkspace();
+      if (message?.workspaceId === (workspaceId === "personal" ? null : workspaceId)) refresh();
+    });
+    const offOpen = realtime.on("open", refresh);
+    return () => { offChange(); offOpen(); };
+  }, [loadTasks, refreshCounts]);
+
+  useEffect(() => () => { taskLoadGeneration.current += 1; }, [loadTasks]);
 
   useEffect(() => {
     let day = formatLocalDateKey();
@@ -426,6 +449,7 @@ export default function TaskCenter() {
 
   useEffect(() => {
     const onWs = () => {
+      taskLoadGeneration.current += 1;
       closeTaskMenu(); setContextChildTask(null); setContextNoteTask(null);
       setRecurrenceDeleteTask(null);
       setSelectedTaskId(null);

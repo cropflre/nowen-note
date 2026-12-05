@@ -52,6 +52,7 @@ export interface ApplyLocalOptions {
 
 export interface ApplyLocalResult {
   applied: number;
+  tasksApplied: boolean;
   skipped: number;
   /** 因本地有未同步修改而需要走冲突流程的实体。 */
   pendingConflicts: RemoteEntityPayload[];
@@ -590,7 +591,7 @@ export function applyRemoteChanges(
       throw new SyncError("SERVER_ERROR", "收到当前客户端不支持的同步实体或操作");
     }
   }
-  const result: ApplyLocalResult = { applied: 0, skipped: 0, pendingConflicts: [], structureRepairs: 0 };
+  const result: ApplyLocalResult = { applied: 0, tasksApplied: false, skipped: 0, pendingConflicts: [], structureRepairs: 0 };
   const scopeKey = options.scopeKey || (options.workspaceId ? `workspace:${options.workspaceId}` : "personal");
   const applyOptions = { ...options, scopeKey, workspaceId: options.workspaceId ?? null };
   // 失败现场：随处理进度更新，出错时据此生成诊断（只含阶段、脱敏 ID，不含任何内容）。
@@ -633,6 +634,7 @@ export function applyRemoteChanges(
       }
       applier(db,item,applyOptions);
       result.applied += 1;
+      if (item.entityType === "task") result.tasksApplied = true;
     }
   });
 

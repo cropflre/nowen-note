@@ -127,6 +127,34 @@ beforeEach(() => {
 });
 
 describe("taskOfflineApi", () => {
+  it("DCC-006: task refresh rejects delayed data after switching workspace and preserves the new workspace cache", async () => {
+    const { api, native } = createApi();
+    let workspaceId = "personal";
+    installTaskOfflineApi(api, { getServerUrl: () => "https://todo.test", getWorkspaceId: () => workspaceId });
+    let finishTasks!: (tasks: Task[]) => void;
+    let finishStats!: (stats: TaskStats) => void;
+    native.getTasks.mockImplementationOnce(() => new Promise((resolve) => { finishTasks = resolve; }));
+    native.getTaskStats.mockImplementationOnce(() => new Promise((resolve) => { finishStats = resolve; }));
+    const staleReads = Promise.allSettled([api.getTasks("history"), api.getTaskStats()]);
+    await vi.waitFor(() => {
+      expect(native.getTasks).toHaveBeenCalledOnce();
+      expect(native.getTaskStats).toHaveBeenCalledOnce();
+    });
+
+    workspaceId = "team";
+    native.getTasks.mockResolvedValue([task({ id: "team-task", workspaceId })]);
+    expect((await api.getTasks("history")).map(({ id }) => id)).toEqual(["team-task"]);
+
+    finishTasks([task({ id: "private-task" })]);
+    finishStats({ total: 100, completed: 0, pending: 100, today: 0, overdue: 0, week: 0 });
+    expect((await staleReads).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+    setOnline(false);
+    native.getTasks.mockRejectedValue(new TypeError("Failed to fetch"));
+    native.getTaskStats.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect((await api.getTasks("history")).map(({ id }) => id)).toEqual(["team-task"]);
+    expect(await api.getTaskStats()).toMatchObject({ total: 1 });
+  });
+
   it("persists an offline series delete through restart, failed replay and stale server refresh", async () => {
     const fixture = createApi();
     const rows = [task({id:"root",repeatRule:"daily"}),task({id:"next",repeatGroupId:"root",repeatRule:"daily"}),task({id:"child",parentId:"next"}),task({id:"other"})];

@@ -54,6 +54,36 @@ describe("TaskDetailPanel", () => {
     expect(html).toContain(localCreatedAt);
   });
 
+  it("updates open task text after sync while preserving a local draft", async () => {
+    const reminders = vi.spyOn(api, "getTaskReminders").mockResolvedValue([]);
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const render = (title: string, description: string) => act(async () => {
+      root.render(<TaskDetailPanel task={{ ...task, title, description }} onClose={() => {}} onUpdate={() => {}} onDelete={() => {}} />);
+    });
+    document.body.append(host);
+    try {
+      await render("Initial title", "Initial description");
+      await render("Synced title", "Synced description");
+      const title = host.querySelector<HTMLTextAreaElement>("textarea")!;
+      const description = host.querySelector<HTMLTextAreaElement>('textarea[placeholder="tasks.fields.descriptionPlaceholder"]')!;
+      expect(title.value).toBe("Synced title");
+      expect(description.value).toBe("Synced description");
+
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(description, "Unsubmitted draft");
+        description.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await render("Newer title", "Newer description");
+      expect(title.value).toBe("Newer title");
+      expect(description.value).toBe("Unsubmitted draft");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      reminders.mockRestore();
+    }
+  });
+
   it("switching to lunar recurrence prefills the leap month from a timed due date", async () => {
     const onUpdate = vi.fn();
     const reminders = vi.spyOn(api, "getTaskReminders").mockResolvedValue([]);
