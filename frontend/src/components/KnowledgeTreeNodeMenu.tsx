@@ -48,6 +48,7 @@ import NotebookShareDialog from "@/components/NotebookShareDialog";
 import ShareModal from "@/components/ShareModal";
 import { confirm, prompt } from "@/components/ui/confirm";
 import {
+  importHtmlIntoKnowledgeTree,
   importMarkdownIntoKnowledgeTree,
   importMarkdownZipIntoKnowledgeTree,
   importPptIntoKnowledgeTree,
@@ -61,6 +62,7 @@ import {
   exportNotebook,
   exportSingleNote,
   exportSingleNoteAsPDF,
+  exportSingleNoteAsHtml,
   exportNoteAsImage,
 } from "@/lib/exportService";
 import type { KnowledgeTreeInlineCreateKind } from "@/lib/knowledgeTreeInlineCreate";
@@ -72,7 +74,9 @@ import {
   convertNoteContent,
   getNoteFormatConversionTarget,
   requestActiveNoteFormatConversion,
+  type NoteFormatConversionTarget,
 } from "@/lib/noteFormatConversion";
+import { isProtectedNotePayload } from "@/lib/encryptedNotes/blockDocument";
 import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
 import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import {
@@ -126,6 +130,7 @@ function exportChildren(t: TFunction, isPpt = false): ContextMenuItem[] {
     { id: "export_note_png", label: "PNG", icon: <ImageIcon size={14} /> },
     { id: "export_note_jpg", label: "JPG", icon: <ImageIcon size={14} /> },
     { id: "export_note_word", label: "Word", icon: <FileType2 size={14} /> },
+    { id: "export_note_html", label: "HTML", icon: <FileCode size={14} /> },
   ];
 }
 
@@ -141,11 +146,12 @@ function createChildren(t: TFunction): ContextMenuItem[] {
   ];
 }
 
-function importChildren(): ContextMenuItem[] {
+function importChildren(t: TFunction): ContextMenuItem[] {
   return [
     { id: "import_markdown", label: "Markdown", icon: <FileCode size={14} className="text-emerald-500" /> },
     { id: "import_markdown_zip", label: "Markdown + 附件（ZIP）", icon: <FileArchive size={14} className="text-amber-500" /> },
     { id: "import_word", label: "Word 文档", icon: <FileType2 size={14} className="text-violet-500" /> },
+    { id: "import_html", label: t("htmlNoteFormat.import.submenu"), icon: <FileCode size={14} className="text-rose-500" /> },
     { id: "import_ppt", label: "PPTX 演示文稿", icon: <Presentation size={14} className="text-orange-500" /> },
     { id: "import_sheet", label: "表格（XLSX / CSV）", icon: <FileSpreadsheet size={14} className="text-emerald-600" /> },
     { id: "import_url", label: "公众号文章", icon: <Link2 size={14} className="text-sky-500" /> },
@@ -217,6 +223,16 @@ export function buildKnowledgeTreeNodeMenuItems(
             || note.noteType === "ppt",
         },
       );
+      // 纯展示 HTML 只从富文本 / Markdown 转出；加密、Office 类与纯文本笔记不提供。
+      if (note && (note.contentFormat === "tiptap-json" || note.contentFormat === "markdown")
+        && ![node.noteType, note.noteType].some((type) => type === "word" || type === "ppt" || type === "sheet" || type === "excel")) {
+        more.push({
+          id: "convert_to_html",
+          label: t("htmlNoteFormat.convertToHtml"),
+          icon: <FileCode size={14} className="text-rose-500" />,
+          disabled: note.isLocked === 1,
+        });
+      }
     }
 
     if (capabilities.canEdit) {
@@ -294,7 +310,7 @@ export function buildKnowledgeTreeNodeMenuItems(
   if (capabilities.canCreate) {
     items.push(
       { id: "create", label: "新建", icon: <Plus size={14} />, children: createChildren(t) },
-      { id: "import", label: "导入", icon: <Upload size={14} />, children: importChildren() },
+      { id: "import", label: "导入", icon: <Upload size={14} />, children: importChildren(t) },
     );
   }
 
@@ -534,6 +550,21 @@ export default function KnowledgeTreeNodeMenu({
     actions.refreshNotebooks();
   };
 
+  const importHtml = async () => {
+    if (!node) return;
+    const imported = await importHtmlIntoKnowledgeTree({
+      parent: node,
+      nodes,
+      fallbackNotebookId: state.activeNote?.notebookId || state.selectedNotebookId,
+    });
+    if (!imported) return;
+    revealCreatedKnowledgeTreeNote(node.id);
+    openLoadedNote(imported);
+    await onReload();
+    actions.refreshNotes();
+    actions.refreshNotebooks();
+  };
+
   const importPpt = async () => {
     if (!node) return;
     const imported = await importPptIntoKnowledgeTree({
@@ -645,12 +676,25 @@ export default function KnowledgeTreeNodeMenu({
     toast.success("副本已创建");
   };
 
-  const convertFormat = async () => {
+  const convertFormat = async (requestedTarget?: NoteFormatConversionTarget) => {
     if (!node || node.resourceType !== "note") return;
     const current = note || await api.getNote(node.resourceId);
-    const targetFormat = getNoteFormatConversionTarget(current.contentFormat);
+    const targetFormat = requestedTarget ?? getNoteFormatConversionTarget(current.contentFormat);
+    const toHtml = targetFormat === "html";
+    if (toHtml && current.isLocked === 1) {
+      toast.warning(t("editorOps.convertLocked"));
+      return;
+    }
+    if (toHtml && isProtectedNotePayload(current)) {
+      toast.warning(t("htmlNoteFormat.encryptedBlocks"));
+      return;
+    }
     const targetLabel = targetFormat === "markdown" ? "Markdown" : "富文本";
-    const accepted = await confirm({
+    const accepted = await confirm(toHtml ? {
+      title: t("htmlNoteFormat.convertToHtmlTitle"),
+      description: t("htmlNoteFormat.convertToHtmlDesc"),
+      confirmText: t("htmlNoteFormat.convertToHtmlConfirm"),
+    } : {
       title: `转换为${targetLabel}？`,
       description: "笔记会在原位置切换编辑器。复杂排版在两种格式之间转换时可能略有差异。",
       confirmText: "转换",
@@ -662,13 +706,13 @@ export default function KnowledgeTreeNodeMenu({
       return;
     }
 
-    const converted = convertNoteContent(current.content, current.contentText, targetFormat);
+    const converted = convertNoteContent(current.content, current.contentText, targetFormat, current.title);
     const updated = await api.updateNoteConfirmed(current.id, {
       ...converted,
       version: current.version,
       ...(targetFormat === "markdown" ? { syncToYjs: true } : {}),
     } as any);
-    if (targetFormat === "tiptap-json") {
+    if (targetFormat !== "markdown") {
       try { await api.releaseYjsRoom(current.id); } catch { /* 下次打开时会重新建立房间 */ }
     }
     setNote(updated);
@@ -689,7 +733,7 @@ export default function KnowledgeTreeNodeMenu({
     window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
       detail: { reason: "note-format-converted", noteId: current.id },
     }));
-    toast.success(`已转换为${targetLabel}`);
+    toast.success(toHtml ? t("htmlNoteFormat.convertedToHtml") : `已转换为${targetLabel}`);
   };
 
   const saveAsTemplate = async () => {
@@ -759,6 +803,11 @@ export default function KnowledgeTreeNodeMenu({
         const { exportNoteAsDocx, downloadDocxBlob } = await import("@/lib/wordNoteService");
         const blob = await exportNoteAsDocx(fresh.content || "", fresh.title || "未命名笔记", undefined, fresh.id);
         await downloadDocxBlob(blob, fresh.title || "未命名笔记");
+      } else if (actionId === "export_note_html") {
+        if (!(await exportSingleNoteAsHtml(noteId))) {
+          toast.dismiss(toastId);
+          return;
+        }
       } else if (actionId === "export_note_ppt") {
         const fresh = await api.getNote(noteId);
         const [{ parsePptDeckJson }, { exportPptDeckToFile }] = await Promise.all([
@@ -803,6 +852,7 @@ export default function KnowledgeTreeNodeMenu({
       "import_markdown",
       "import_markdown_zip",
       "import_word",
+      "import_html",
       "import_ppt",
       "import_sheet",
       "import_url",
@@ -828,6 +878,7 @@ export default function KnowledgeTreeNodeMenu({
         case "import_markdown": await importMarkdown(); break;
         case "import_markdown_zip": await importMarkdownZip(); break;
         case "import_word": await importWord(); break;
+        case "import_html": await importHtml(); break;
         case "import_ppt": await importPpt(); break;
         case "import_sheet": await importSheet(); break;
         case "import_url": await importUrl(); break;
@@ -835,6 +886,7 @@ export default function KnowledgeTreeNodeMenu({
         case "toggle_favorite": await patchNote({ isFavorite: note?.isFavorite === 1 ? 0 : 1 }); break;
         case "toggle_lock": await patchNote({ isLocked: note?.isLocked === 1 ? 0 : 1 }); break;
         case "convert_format": await convertFormat(); break;
+        case "convert_to_html": await convertFormat("html"); break;
         case "save_as_template": await saveAsTemplate(); break;
         case "rename": await onRename(node); break;
         case "move": onMove(node); break;

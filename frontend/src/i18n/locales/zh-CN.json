@@ -691,13 +691,13 @@
     "htmlPreview": {
       "banner": "此笔记为剪藏 HTML 内容，以只读模式预览完整原始排版",
       "fullPageBanner": "此笔记为完全克隆的网页，以 iframe 模式 1:1 还原原始页面",
-      "switchToEdit": "切换到编辑模式",
-      "switchToEditTooltip": "切换到富文本编辑（部分 HTML 标签可能丢失）",
+      "switchToEdit": "转为富文本编辑",
+      "switchToEditTooltip": "转为富文本后编辑（部分 HTML 排版可能丢失）",
       "switchToPreview": "HTML 预览",
       "switchToPreviewTooltip": "切换到 HTML 原始预览（保留完整排版）",
-      "editWarningTitle": "切换到编辑模式？",
-      "editWarningMessage": "富文本编辑器不支持所有 HTML 标签，切换后部分排版和样式可能丢失。确定要继续吗？",
-      "editWarningConfirm": "继续编辑",
+      "editWarningTitle": "转为富文本编辑？",
+      "editWarningMessage": "这篇 HTML 会转换成富文本并保存，之后用富文本编辑器打开。富文本不支持的排版和样式会丢失，转换前的原 HTML 会存进版本历史。",
+      "editWarningConfirm": "转换并编辑",
       "editWarningCancel": "留在预览"
     },
     "lastSaved": "上次保存",

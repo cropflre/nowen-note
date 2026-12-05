@@ -1,5 +1,6 @@
 import { parser as markdownParser } from "@lezer/markdown";
 import type { SyntaxNode } from "@lezer/common";
+import i18n from "i18next";
 import { api } from "@/lib/api";
 import {
   createRoundTripPackageImportFile,
@@ -76,6 +77,10 @@ export function isMarkdownZipDropFile(file: Pick<File, "name">): boolean {
   return /\.zip$/i.test(String(file.name || "").trim());
 }
 
+export function isHtmlDropFile(file: Pick<File, "name">): boolean {
+  return /\.html?$/i.test(String(file.name || "").trim());
+}
+
 export function markdownDropTitle(fileName: string): string {
   const normalized = String(fileName || "")
     .replace(/\\/g, "/")
@@ -102,6 +107,7 @@ export function knowledgeTreeFilesFromDataTransfer(dataTransfer: Pick<DataTransf
     || isWordDropFile(file)
     || isPptDropFile(file)
     || isSheetDropFile(file)
+    || isHtmlDropFile(file)
   ));
 }
 
@@ -126,6 +132,32 @@ export function pickMarkdownFiles(): Promise<File[]> {
     input.oncancel = () => {
       if (settled) return;
       cleanup();
+      resolve([]);
+    };
+    input.click();
+  });
+}
+
+/** 打开系统文件选择器，支持一次选择多个 HTML 文件。 */
+export function pickHtmlFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".html,.htm,text/html";
+    input.multiple = true;
+    input.style.display = "none";
+    document.body.appendChild(input);
+
+    let settled = false;
+    input.onchange = () => {
+      settled = true;
+      const files = Array.from(input.files || []).filter(isHtmlDropFile);
+      input.remove();
+      resolve(files);
+    };
+    input.oncancel = () => {
+      if (settled) return;
+      input.remove();
       resolve([]);
     };
     input.click();
@@ -1008,6 +1040,64 @@ export async function importMarkdownFilesIntoKnowledgeTree(
   return { imported, failures };
 }
 
+/** 导入单个 HTML 文件为纯展示的 HTML 笔记；写入失败时删除刚建的节点。 */
+export async function importHtmlFileIntoKnowledgeTree(
+  file: File,
+  parentId: string | null,
+): Promise<ImportedMarkdownNote> {
+  const { prepareHtmlNoteImport } = await import("@/lib/htmlNoteFormat");
+  const prepared = prepareHtmlNoteImport(await file.arrayBuffer(), file.name);
+  let createdNode: KnowledgeTreeNode | null = null;
+
+  try {
+    createdNode = await knowledgeTreeApi.create({ parentId, nodeType: "note", title: prepared.title });
+    const createdNote = await api.getNote(createdNode.resourceId);
+    return await api.updateNoteConfirmed(createdNode.resourceId, {
+      title: prepared.title,
+      content: prepared.content,
+      contentText: prepared.contentText,
+      contentFormat: "html",
+      version: createdNote.version,
+    });
+  } catch (error) {
+    if (createdNode) {
+      await knowledgeTreeApi.remove(createdNode.id, "subtree").catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+export async function importHtmlFilesIntoKnowledgeTree(
+  files: Iterable<File>,
+  parentId: string | null,
+): Promise<MarkdownBatchImportResult> {
+  const imported: ImportedMarkdownNote[] = [];
+  const failures: MarkdownBatchImportFailure[] = [];
+  let acceptedBytes = 0;
+
+  for (const [index, file] of Array.from(files).filter(isHtmlDropFile).entries()) {
+    const reason = index >= MAX_MARKDOWN_DROP_FILES
+      ? i18n.t("htmlNoteFormat.import.tooManyFiles", { count: MAX_MARKDOWN_DROP_FILES })
+      : file.size > MAX_MARKDOWN_DROP_FILE_SIZE
+        ? i18n.t("htmlNoteFormat.import.fileTooLarge", { size: formatBytes(MAX_MARKDOWN_DROP_FILE_SIZE) })
+        : acceptedBytes + file.size > MAX_MARKDOWN_DROP_TOTAL_SIZE
+          ? i18n.t("htmlNoteFormat.import.totalTooLarge", { size: formatBytes(MAX_MARKDOWN_DROP_TOTAL_SIZE) })
+          : "";
+    if (reason) {
+      failures.push({ name: file.name, reason });
+      continue;
+    }
+    acceptedBytes += file.size;
+    try {
+      imported.push(await importHtmlFileIntoKnowledgeTree(file, parentId));
+    } catch (error) {
+      failures.push({ name: file.name, reason: errorMessage(error) });
+    }
+  }
+
+  return { imported, failures };
+}
+
 export function formatMarkdownImportFailures(
   failures: readonly MarkdownBatchImportFailure[],
   limit = 3,
@@ -1102,7 +1192,7 @@ async function handleKnowledgeTreeFileDrop(row: HTMLElement, dataTransfer: DataT
 
   if (!nodeId) return;
   if (supportedFiles.length === 0) {
-    toast.warning("这里只支持拖入 .md、.markdown、Markdown 附件 ZIP、.docx、.pptx、.xlsx 或 .csv 文件");
+    toast.warning("这里只支持拖入 .md、.markdown、Markdown 附件 ZIP、.docx、.pptx、.xlsx、.csv、.html 或 .htm 文件");
     return;
   }
   if (importing) {
@@ -1178,6 +1268,10 @@ async function handleKnowledgeTreeFileDrop(row: HTMLElement, dataTransfer: DataT
         failures.push({ name: file.name, reason: errorMessage(error) });
       }
     }
+
+    const htmlResult = await importHtmlFilesIntoKnowledgeTree(filesToImport, target.id);
+    successCount += htmlResult.imported.length;
+    failures.push(...htmlResult.failures);
 
     if (successCount > 0) {
       expandImportedTarget(target);

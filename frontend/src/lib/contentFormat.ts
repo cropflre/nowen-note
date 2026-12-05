@@ -217,6 +217,8 @@ function getTurndown(): TurndownService {
     br: "  ",
   });
   addRichTextMarkdownRules(td);
+  // HTML 笔记（含导入的完整网页）转 Markdown 时，<title>、样式表与脚本的文字不是正文，整段丢弃。
+  td.remove(["script", "style", "title"]);
 
   // 任务列表
   td.addRule("taskListItem", {
@@ -393,10 +395,16 @@ function getTurndown(): TurndownService {
     markPipes(clone);
     return td.turndown(clone).split(PIPE_PLACEHOLDER).join("\\|").replace(/[ \t]*\n[ \t]*/g, "<br>");
   };
+  // 富文本单元格的内容都包在 <p> 里；HTML 笔记的单元格常直接放文字，整格当作一段。
+  const cellParagraphs = (cell: Element): Element[] => (cell.children.length ? Array.from(cell.children) : [cell]);
+  const hasLooseText = (cell: Element): boolean =>
+    Array.from(cell.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && (child.nodeValue || "").trim() !== "");
   const fitsGfmCell = (cell: Element): boolean =>
     Number(cell.getAttribute("colspan") || 1) <= 1 &&
     Number(cell.getAttribute("rowspan") || 1) <= 1 &&
     Array.from(cell.children).every((child) => child.nodeName === "P") &&
+    // 文字与段落混排时，段落外的文字放不进 GFM 单元格，整表保留为 HTML。
+    !(cell.children.length > 0 && hasLooseText(cell)) &&
     !Array.from(cell.querySelectorAll("code")).some((code) => (code.textContent || "").includes("\\|"));
   const delimiterOf = (align: string | null): string =>
     align === "left" ? ":---" : align === "center" ? ":---:" : align === "right" ? "---:" : "---";
@@ -426,7 +434,7 @@ function getTurndown(): TurndownService {
         const aligns = new Set(grid.map((cells) => cells[column]?.getAttribute("data-nowen-cell-align") ?? null));
         return delimiterOf(aligns.size === 1 ? [...aligns][0] : null);
       });
-      const lines = grid.map((cells) => line(cells.map((cell) => Array.from(cell.children).map(cellParagraphToMarkdown).join("<br>"))));
+      const lines = grid.map((cells) => line(cells.map((cell) => cellParagraphs(cell).map(cellParagraphToMarkdown).join("<br>"))));
       lines.splice(1, 0, line(delimiter));
       return `\n\n${lines.join("\n")}${grid.length > 1 ? marker : ""}\n\n`;
     },

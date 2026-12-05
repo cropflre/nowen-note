@@ -45,6 +45,7 @@ import KnowledgeTreeNodeMenu from "@/components/KnowledgeTreeNodeMenu";
 import KnowledgeTreeInlineRename from "@/components/KnowledgeTreeInlineRename";
 import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog";
 import {
+  importHtmlIntoKnowledgeTree,
   importMarkdownIntoKnowledgeTree,
   importMarkdownZipIntoKnowledgeTree,
   importSheetIntoKnowledgeTree,
@@ -1129,7 +1130,9 @@ export function KnowledgeTreePanel({
               ? await importWordIntoKnowledgeTree(options)
               : importRequest.kind === "ppt"
                 ? await importPptIntoKnowledgeTree(options)
-                : await importWeChatArticleIntoKnowledgeTree(options);
+                : importRequest.kind === "html"
+                  ? await importHtmlIntoKnowledgeTree(options)
+                  : await importWeChatArticleIntoKnowledgeTree(options);
         if (!imported) return;
         revealCreatedKnowledgeTreeNote(parent?.id || null);
         activateNote(imported, parent?.id || null);

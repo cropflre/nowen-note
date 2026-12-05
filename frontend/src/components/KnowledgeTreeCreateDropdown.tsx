@@ -10,6 +10,7 @@ import {
   FileText,
   FileType2,
   Folder,
+  Globe,
   LayoutTemplate,
   Link2,
   Lock,
@@ -54,6 +55,7 @@ const IMPORT_ITEMS = [
   { kind: "word", label: "导入 Word 文档", icon: FileType2 },
   { kind: "ppt", label: "导入 PPTX 演示文稿", icon: Presentation },
   { kind: "sheet", label: "导入表格（XLSX / CSV）", icon: FileSpreadsheet },
+  { kind: "html", label: "htmlNoteFormat.import.menu", icon: Globe },
   { kind: "wechat", label: "导入公众号文章", icon: Link2 },
 ] as const;
 
@@ -365,14 +367,16 @@ export function KnowledgeTreeCreateDropdown({
                           ? "text-orange-500"
                           : item.kind === "sheet"
                             ? "text-emerald-600"
-                            : "text-sky-500"}
+                            : item.kind === "html"
+                              ? "text-rose-500"
+                              : "text-sky-500"}
                 />
-                <span>{item.label}</span>
+                <span>{item.kind === "html" ? t(item.label) : item.label}</span>
               </button>
             );
           })}
           <p className="px-2 pb-0.5 pt-1 text-[10px] leading-snug text-tx-tertiary">
-            也可将 .md 文件拖拽到目录树导入（也支持 Word / PPTX / 表格 / Markdown 附件 ZIP）
+            也可将 .md 文件拖拽到目录树导入（也支持 Word / PPTX / 表格 / HTML / Markdown 附件 ZIP）
           </p>
         </div>
       )}

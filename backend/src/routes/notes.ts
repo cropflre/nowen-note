@@ -1121,9 +1121,11 @@ app.put("/:id", async (c) => {
         || (body.contentFormat !== undefined && body.contentFormat !== currentNote.contentFormat);
       if (hasContentChange) {
         const lastEdit = noteVersionsRepository.getLastEditByNoteId(id);
+        // 格式转换是有损改写（如 HTML → 富文本会丢样式），不受合并窗口限制，始终先存一份转换前的快照。
+        const formatChanged = body.contentFormat !== undefined && body.contentFormat !== currentNote.contentFormat;
 
         let shouldInsert = true;
-        if (lastEdit) {
+        if (lastEdit && !formatChanged) {
           const normalized = /Z$|[+-]\d{2}:?\d{2}$/.test(lastEdit.createdAt)
             ? lastEdit.createdAt
             : lastEdit.createdAt.replace(" ", "T") + "Z";

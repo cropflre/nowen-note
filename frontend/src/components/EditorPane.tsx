@@ -27,7 +27,7 @@ import { PhaseAPerfProfiler } from "@/components/PhaseAPerfProfiler";
 import type { NoteEditorHeading, NoteEditorUpdatePayload } from "@/components/editors/types";
 import PlainTextEditor from "@/components/PlainTextEditor";
 import MarkdownEditor from "@/components/MarkdownEditor";
-import HtmlPreviewPane, { isFullHtmlDocument } from "@/components/HtmlPreviewPane";
+import HtmlPreviewPane, { opensInHtmlPreview } from "@/components/HtmlPreviewPane";
 import type { NoteEditorHandle } from "@/components/editors/types";
 import { useApp, useAppActions, SyncStatus } from "@/store/AppContext";
 import { api, getCurrentWorkspace } from "@/lib/api";
@@ -143,6 +143,7 @@ import {
   REQUEST_NOTE_FORMAT_CONVERSION_EVENT,
   type NoteFormatConversionRequest,
 } from "@/lib/noteFormatConversion";
+import { isProtectedNotePayload } from "@/lib/encryptedNotes/blockDocument";
 import NoteThemeMenuSelect from "@/components/NoteThemeMenuSelect";
 import CjkTypographyMenuActions from "@/components/CjkTypographyMenuActions";
 import type { CjkTypographyAction } from "@/lib/cjkTypography";
@@ -534,22 +535,26 @@ function OrdinaryEditorPane({
   // Waiting for a useEffect causes one Tiptap mount (and unauthorized <img> requests)
   // before the preview takes over.
   const [htmlPreviewMode, setHtmlPreviewMode] = useState(
-    () => !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html"
-      && isFullHtmlDocument(activeNote.content),
+    () => !!activeNote && opensInHtmlPreview(activeNote),
   );
   const previewInitializedNoteIdRef = useRef(activeNote?.id);
   const isPendingHtmlNoteSwitch = previewInitializedNoteIdRef.current !== activeNote?.id
-    && !!activeNote && activeNote.contentFormat !== "plaintext" && detectFormat(activeNote.content) === "html"
-    && isFullHtmlDocument(activeNote.content);
-  const shouldRenderHtmlPreview = activeNote?.contentFormat !== "plaintext" && (htmlPreviewMode || isPendingHtmlNoteSwitch);
+    && !!activeNote && opensInHtmlPreview(activeNote);
+  // contentFormat=html 只能预览：编辑前须整篇转为 tiptap-json，富文本编辑器不能把 JSON 存进 html 格式的笔记。
+  const shouldRenderHtmlPreview = activeNote?.contentFormat === "html"
+    || (activeNote?.contentFormat !== "plaintext" && (htmlPreviewMode || isPendingHtmlNoteSwitch));
   const [showHtmlEditWarning, setShowHtmlEditWarning] = useState(false);
   // 记住当前笔记的原始格式是否为 HTML。
   // 切换到编辑模式后，内容会被 normalize 为 Markdown，此时 detectFormat 返回 "md"。
   // 如果仅靠 detectFormat 判断，切换按钮会消失，用户无法切回预览模式。
   // 所以需要单独记录，让按钮始终可见。
   const [noteIsHtml, setNoteIsHtml] = useState(false);
-  // 全新只读模式：当笔记是完整 HTML 文档（含 <!DOCTYPE ...>）时，不支持编辑，只显示预览按钮。
+  // 只读 HTML 笔记（contentFormat=html 或整页网页）：默认预览，编辑前须先转为富文本。
   const [noteIsFullHtmlDoc, setNoteIsFullHtmlDoc] = useState(false);
+  // 「转为 HTML（纯展示）」只对富文本 / Markdown 笔记开放；加密、Office 类与纯文本笔记不提供。
+  const canConvertToHtml = !!activeNote && !noteIsHtml
+    && (activeNote.contentFormat === "tiptap-json" || activeNote.contentFormat === "markdown")
+    && !["word", "ppt", "sheet", "excel"].includes(activeNote.noteType || "");
 
   // 编辑器模式（MD / Tiptap）：初始值来自 URL / localStorage，可随时切换。
   const [editorMode, setEditorMode] = useState<EditorMode>(() => resolveEditorMode());
@@ -996,6 +1001,10 @@ function OrdinaryEditorPane({
         content: initialNote.content,
         contentText: initialNote.contentText,
       };
+      if (targetFormat === "html" && isProtectedNotePayload({ content: snapshot.content, contentFormat: initialNote.contentFormat })) {
+        toast.warning(t("htmlNoteFormat.encryptedBlocks"));
+        return;
+      }
       editorHandleRef.current?.discardPending?.();
 
       if (saveInflightRef.current) {
@@ -1008,6 +1017,7 @@ function OrdinaryEditorPane({
         snapshot.content,
         snapshot.contentText,
         targetFormat,
+        initialNote.title,
       );
       actions.setSyncStatus("saving");
       const updated = await api.updateNoteConfirmed(noteId, {
@@ -1039,7 +1049,7 @@ function OrdinaryEditorPane({
       editorModeRef.current = nextMode;
       try { clearDraft(noteId); } catch { /* ignore */ }
 
-      if (targetFormat === "tiptap-json") {
+      if (targetFormat !== "markdown") {
         try { await api.releaseYjsRoom(noteId); } catch { /* 下次打开时会重新建立房间 */ }
       }
 
@@ -1049,7 +1059,9 @@ function OrdinaryEditorPane({
       window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
         detail: { reason: "note-format-converted", noteId },
       }));
-      toast.success(targetFormat === "markdown" ? t("editorOps.convertedMarkdown") : t("editorOps.convertedRichText"));
+      toast.success(targetFormat === "html"
+        ? t("htmlNoteFormat.convertedToHtml")
+        : targetFormat === "markdown" ? t("editorOps.convertedMarkdown") : t("editorOps.convertedRichText"));
     } catch (error) {
       console.error("[EditorPane] convert note format failed:", error);
       const current = activeNoteRef.current;
@@ -1090,6 +1102,82 @@ function OrdinaryEditorPane({
     window.addEventListener(REQUEST_NOTE_FORMAT_CONVERSION_EVENT, handleRequest);
     return () => window.removeEventListener(REQUEST_NOTE_FORMAT_CONVERSION_EVENT, handleRequest);
   }, [convertActiveNoteFormat]);
+
+  const requestConvertToHtml = async () => {
+    const note = activeNoteRef.current;
+    if (!note) return;
+    const ok = await confirm({
+      title: t("htmlNoteFormat.convertToHtmlTitle"),
+      description: t("htmlNoteFormat.convertToHtmlDesc"),
+      confirmText: t("htmlNoteFormat.convertToHtmlConfirm"),
+    });
+    if (ok) await convertActiveNoteFormat({ noteId: note.id, targetFormat: "html" });
+  };
+
+  // HTML 笔记（含历史剪藏的整页网页）转为富文本：按服务端当前正文与版本整篇转换并保存，成功后才交给富文本编辑器。
+  const convertHtmlNoteToRichText = useCallback(async () => {
+    const initialNote = activeNoteRef.current;
+    if (!initialNote || modeSwitchInflightRef.current) return;
+    const noteId = initialNote.id;
+    if (initialNote.isLocked || viewLockedIdsRef.current.has(noteId)) {
+      toast.warning(t("editorOps.convertLocked"));
+      return;
+    }
+
+    modeSwitchInflightRef.current = true;
+    setModeSwitching(true);
+    try {
+      if (saveInflightRef.current) {
+        try { await saveInflightRef.current; } catch { /* 以服务端当前版本为准 */ }
+      }
+      const persisted = await api.getNote(noteId);
+      if (activeNoteRef.current?.id !== noteId) return;
+      const { htmlNoteRichTextPayload } = await import("@/lib/htmlNoteFormat");
+      const payload = htmlNoteRichTextPayload(persisted);
+      if (!payload) {
+        // 正文已是富文本（旧剪藏在编辑器里保存过，或别处已转换）：按服务端版本回到编辑器，不再转换。
+        activeNoteRef.current = persisted;
+        setHtmlPreviewMode(false);
+        actions.setActiveNote(persisted);
+        return;
+      }
+      actions.setSyncStatus("saving");
+      const updated = await api.updateNoteConfirmed(noteId, payload);
+
+      activeNoteRef.current = updated;
+      setNoteIsHtml(false);
+      setNoteIsFullHtmlDoc(false);
+      setHtmlPreviewMode(false);
+      actions.setActiveNote(updated);
+      actions.updateNoteInList({
+        id: updated.id,
+        contentText: updated.contentText,
+        contentFormat: updated.contentFormat,
+        updatedAt: updated.updatedAt,
+        version: updated.version,
+      });
+      actions.updateNoteTab({
+        id: updated.id,
+        contentFormat: updated.contentFormat,
+        updatedAt: updated.updatedAt,
+      });
+      try { clearDraft(noteId); } catch { /* ignore */ }
+      actions.setSyncStatus("saved");
+      actions.setLastSynced(new Date().toISOString());
+      actions.refreshNotes();
+      window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
+        detail: { reason: "note-format-converted", noteId },
+      }));
+      toast.success(t("htmlNoteFormat.convertedToRichText"));
+    } catch (error) {
+      console.error("[EditorPane] convert HTML note to rich text failed:", error);
+      actions.setSyncStatus("error");
+      toast.error(t("editorOps.convertFailed"));
+    } finally {
+      modeSwitchInflightRef.current = false;
+      setModeSwitching(false);
+    }
+  }, [actions, t]);
 
 
 
@@ -1804,8 +1892,8 @@ function OrdinaryEditorPane({
     if (!activeNote) return;
     previewInitializedNoteIdRef.current = activeNote.id;
     const fmt = detectFormat(activeNote.content);
-    const isHtml = activeNote.contentFormat !== "plaintext" && fmt === "html";
-    const isFullDoc = isHtml && isFullHtmlDocument(activeNote.content);
+    const isHtml = activeNote.contentFormat === "html" || (activeNote.contentFormat !== "plaintext" && fmt === "html");
+    const isFullDoc = isHtml && opensInHtmlPreview(activeNote);
     setHtmlPreviewMode(isFullDoc);
     setNoteIsHtml(isHtml);
     setNoteIsFullHtmlDoc(isFullDoc);
@@ -3489,7 +3577,7 @@ const moveToTrash = useCallback(async () => {
                     </button>
                   )}
                   {/* HTML Ԥ�� / �༭�л����� HTML Ƭ�αʼ���ʾ����ȫ��¡��֧�ֱ༭�� */}
-                  {noteIsHtml && !noteIsFullHtmlDoc && (
+                  {noteIsHtml && (!htmlPreviewMode || (canEditActiveNote && !effectiveLocked)) && (
                     <>
                       <div className="h-px bg-app-border mx-2 my-0.5" />
                       <button
@@ -3503,6 +3591,16 @@ const moveToTrash = useCallback(async () => {
                         <span>{htmlPreviewMode ? t("editor.htmlPreview.switchToEdit") : t("editor.htmlPreview.switchToPreview")}</span>
                       </button>
                     </>
+                  )}
+                  {canConvertToHtml && (
+                    <button
+                      onClick={() => { setShowMobileMenu(false); void requestConvertToHtml(); }}
+                      disabled={!canEditActiveNote || effectiveLocked || modeSwitching || isLargeRichTextSafeNote(activeNote)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors disabled:opacity-40"
+                    >
+                      <FileCode size={15} className="text-rose-500" />
+                      <span>{t("htmlNoteFormat.convertToHtml")}</span>
+                    </button>
                   )}
                   <div className="h-px bg-app-border mx-2 my-0.5" />
                   <button
@@ -3834,7 +3932,7 @@ const moveToTrash = useCallback(async () => {
             )}
           </Button>
 
-          {noteIsHtml && (
+          {noteIsHtml && (!htmlPreviewMode || (canEditActiveNote && !effectiveLocked)) && (
             <Button
               variant="ghost"
               size="icon"
@@ -4083,7 +4181,7 @@ const moveToTrash = useCallback(async () => {
                     <span>{t("note.exportAsJpg")}</span>
                   </button>
 
-                  {noteIsHtml && (
+                  {noteIsHtml && (!htmlPreviewMode || (canEditActiveNote && !effectiveLocked)) && (
                     <>
                       <div className="h-px bg-app-border mx-2 my-0.5" />
                       <button
@@ -4097,6 +4195,16 @@ const moveToTrash = useCallback(async () => {
                         <span>{htmlPreviewMode ? t("editor.htmlPreview.switchToEdit") : t("editor.htmlPreview.switchToPreview")}</span>
                       </button>
                     </>
+                  )}
+                  {canConvertToHtml && (
+                    <button
+                      onClick={() => { setShowDesktopMoreMenu(false); void requestConvertToHtml(); }}
+                      disabled={!canEditActiveNote || effectiveLocked || modeSwitching || isLargeRichTextSafeNote(activeNote)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover transition-colors disabled:opacity-40"
+                    >
+                      <FileCode size={15} className="text-rose-500" />
+                      <span>{t("htmlNoteFormat.convertToHtml")}</span>
+                    </button>
                   )}
 
                   {aiAvailable && (
@@ -4757,7 +4865,7 @@ const moveToTrash = useCallback(async () => {
                 <button
                   onClick={() => {
                     setShowHtmlEditWarning(false);
-                    setHtmlPreviewMode(false);
+                    void convertHtmlNoteToRichText();
                   }}
                   className="px-4 py-2 text-sm rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors"
                 >

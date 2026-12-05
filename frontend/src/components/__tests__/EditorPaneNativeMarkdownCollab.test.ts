@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { detectFormat } from "@/lib/contentFormat";
-import { isFullHtmlDocument } from "@/components/HtmlPreviewPane";
+import { isFullHtmlDocument, opensInHtmlPreview } from "@/components/HtmlPreviewPane";
 
 const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
@@ -34,7 +34,7 @@ function previewGate(name: string, context: Record<string, unknown>): unknown {
   const code = name === "htmlPreviewMode" && ts.isCallExpression(expression)
     ? `(${expression.arguments[0].getText(source)})()`
     : expression.getText(source);
-  return runInNewContext(code, { detectFormat, isFullHtmlDocument, ...context });
+  return runInNewContext(code, { detectFormat, isFullHtmlDocument, opensInHtmlPreview, ...context });
 }
 
 describe("EditorPane native Markdown collaboration", () => {
@@ -86,6 +86,26 @@ describe("EditorPane native Markdown collaboration", () => {
     expect(previewGate("htmlPreviewMode", { activeNote: null })).toBe(false);
     expect(previewGate("isPendingHtmlNoteSwitch", { activeNote, previewInitializedNoteIdRef: { current: "previous-note" } })).toBe(false);
     expect(previewGate("shouldRenderHtmlPreview", { activeNote, htmlPreviewMode: true, isPendingHtmlNoteSwitch: false })).toBe(false);
+  });
+
+  it("always previews contentFormat=html notes, fragments included, until they are converted to rich text", () => {
+    const activeNote = { id: "imported-html", contentFormat: "html", content: "<p>导入的 <b>片段</b></p>" };
+    expect(previewGate("htmlPreviewMode", { activeNote })).toBe(true);
+    expect(previewGate("isPendingHtmlNoteSwitch", { activeNote, previewInitializedNoteIdRef: { current: "previous-note" } })).toBe(true);
+    // A stale "edit" flag must not hand an html note to the rich-text editor: its autosave would store JSON as HTML.
+    expect(previewGate("shouldRenderHtmlPreview", { activeNote, htmlPreviewMode: false, isPendingHtmlNoteSwitch: false })).toBe(true);
+
+    const converted = { ...activeNote, contentFormat: "tiptap-json", content: JSON.stringify({ type: "doc", content: [] }) };
+    expect(previewGate("htmlPreviewMode", { activeNote: converted })).toBe(false);
+    expect(previewGate("shouldRenderHtmlPreview", { activeNote: converted, htmlPreviewMode: false, isPendingHtmlNoteSwitch: false })).toBe(false);
+
+    // Leaving the preview converts and saves on the server; it no longer just flips a local flag.
+    const confirm = editorPaneSource.indexOf("setShowHtmlEditWarning(false);\n                    void convertHtmlNoteToRichText();");
+    expect(confirm).toBeGreaterThan(-1);
+    const convert = editorPaneSource.slice(editorPaneSource.indexOf("const convertHtmlNoteToRichText = useCallback"));
+    expect(convert.indexOf("await api.getNote(noteId)")).toBeLessThan(convert.indexOf("htmlNoteRichTextPayload(persisted)"));
+    expect(convert.indexOf("htmlNoteRichTextPayload(persisted)")).toBeLessThan(convert.indexOf("await api.updateNoteConfirmed(noteId, payload)"));
+    expect(editorPaneSource).not.toContain("noteIsHtml && !noteIsFullHtmlDoc");
   });
 
 });
