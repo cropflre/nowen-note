@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   t: (key: string) => key,
   i18n: { language: "zh-CN", on: () => {}, off: () => {} },
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mocks.t, i18n: mocks.i18n }) }));
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init() {} }, useTranslation: () => ({ t: mocks.t, i18n: mocks.i18n }) }));
 vi.mock("@/lib/api", () => ({ api: { attachments: { upload: mocks.upload } }, getServerUrl: () => "", getCurrentWorkspace: () => null }));
 vi.mock("@/lib/toast", () => ({ toast: { error: mocks.error, info: mocks.info, success: mocks.success } }));
 vi.mock("@/hooks/useUserPreferences", () => ({ useUserPreferences: () => ({ prefs: { markdownDefaultViewMode: "source", remoteImagePasteMode: "keep-remote" } }) }));
