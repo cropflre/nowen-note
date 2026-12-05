@@ -487,7 +487,13 @@
         { "file": "backend/tests/nowen-package-chunked-import.test.ts", "case": "DCC-006: 暂存的数据包只属于上传者，其他账号看不到、写不进、也不能拿来导入" },
         { "file": "backend/tests/cli-reset-admin-password.test.ts", "case": "DCC-006: refuses non-admin targets, ambiguous multiple admins, disabled admins without --enable, and managed desktop account without writing" },
         { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记权限拒绝：无权源笔记、只读源笔记、无权目录与他人附件均不写入 (DCC-006)" },
-        { "file": "backend/tests/html-note-format.test.ts", "case": "富文本 ↔ HTML 转换权限：只读成员与无权用户 403 且正文不变，可编辑成员能转换 (DCC-006)" }
+        { "file": "backend/tests/html-note-format.test.ts", "case": "富文本 ↔ HTML 转换权限：只读成员与无权用户 403 且正文不变，可编辑成员能转换 (DCC-006)" },
+        { "file": "frontend/src/lib/__tests__/mobileLocalMode.test.ts", "case": "DCC-006: 进入独立本机空间保留账号会话，一键回到账号空间且不动任何本机数据" },
+        { "file": "frontend/src/components/__tests__/AndroidAccountRail.test.tsx", "case": "DCC-006: tapping switch-to-local reads sync state and asks first instead of silently changing data space" },
+        { "file": "frontend/src/components/__tests__/AndroidAccountRail.test.tsx", "case": "DCC-006: the separate device space needs an explicit confirmation that shows pending account changes" },
+        { "file": "frontend/src/components/__tests__/AndroidAccountRail.test.tsx", "case": "DCC-006: the device space offers a one-tap return to the saved account, separate from signing into another one" },
+        { "file": "frontend/src/components/__tests__/MobileSyncSettings.test.tsx", "case": "DCC-006: the device-only space offers a one-tap return to the saved account, separate from signing into another one" },
+        { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-009: device-only space sends nothing to the server; returning to the saved account keeps its notes and queued edits" }
       ]
     },
     {
@@ -675,7 +681,9 @@
         },
         { "file": "frontend/src/lib/__tests__/offlineSessions.test.ts", "case": "DCC-009: native expiration retains the bound token for offline access, revocation still clears it" },
         { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-009: restores mirrored remote session on Android cold start when WebView loses localStorage" },
-        { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-009: API 401 expiration retains Android remote session offline instead of reloading into local mode, while revocation routes to account login" }
+        { "file": "frontend/src/lib/__tests__/androidSessionPersistence.test.ts", "case": "DCC-009: API 401 expiration retains Android remote session offline instead of reloading into local mode, while revocation routes to account login" },
+        { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-009: device-only space sends nothing to the server; returning to the saved account keeps its notes and queued edits" },
+        { "file": "frontend/src/components/__tests__/AndroidAccountRail.test.tsx", "case": "DCC-009: pausing sync stays in the current account database and points to Data & Sync to resume" }
       ]
     },
     {
