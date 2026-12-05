@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  canNotesBeReorderedTogether,
+  findTouchDropTarget,
   getNoteListDragHint,
   reorderNotesWithinNotebook,
+  shouldShowTouchReorderAction,
   shouldUseHtmlNoteDragging,
+  shouldUseTouchDragHandle,
 } from "@/lib/noteManualSort";
 
 const note = (id: string, notebookId = "nb", isLocked = 0) => ({
@@ -107,5 +111,40 @@ describe("shouldUseHtmlNoteDragging", () => {
     expect(shouldUseHtmlNoteDragging(true, true)).toBe(false);
     expect(shouldUseHtmlNoteDragging(true, false)).toBe(true);
     expect(shouldUseHtmlNoteDragging(false, false)).toBe(false);
+  });
+});
+
+describe("mobile touch reorder gating", () => {
+  it("仅在支持手动排序的视图和移动端/粗指针设备上展示调整排序入口", () => {
+    expect(shouldShowTouchReorderAction(true, true)).toBe(true);
+    expect(shouldShowTouchReorderAction(true, false)).toBe(false);
+    expect(shouldShowTouchReorderAction(false, true)).toBe(false);
+  });
+
+  it("仅在手动排序且主动进入排序模式时显示触摸拖动手柄", () => {
+    expect(shouldUseTouchDragHandle(true, false)).toBe(false);
+    expect(shouldUseTouchDragHandle(false, true)).toBe(false);
+    expect(shouldUseTouchDragHandle(true, true)).toBe(true);
+  });
+
+  it("校验两条笔记是否允许在同一分组内手动重排", () => {
+    expect(canNotesBeReorderedTogether(note("a"), note("b"))).toBe(true);
+    expect(canNotesBeReorderedTogether(note("a"), note("a"))).toBe(false);
+    expect(canNotesBeReorderedTogether(note("a"), note("b", "other"))).toBe(false);
+    expect(canNotesBeReorderedTogether(note("a", "nb", 1), note("b"))).toBe(false);
+    expect(canNotesBeReorderedTogether({ ...note("a"), isPinned: 1 }, { ...note("b"), isPinned: 0 })).toBe(false);
+  });
+
+  it("按触摸纵坐标计算目标卡片及上下插入位置", () => {
+    const rects: [string, Pick<DOMRect, "top" | "bottom" | "height">][] = [
+      ["a", { top: 0, bottom: 80, height: 80 }],
+      ["b", { top: 84, bottom: 164, height: 80 }],
+      ["c", { top: 168, bottom: 248, height: 80 }],
+    ];
+    expect(findTouchDropTarget(20, "a", rects)).toBeNull();
+    expect(findTouchDropTarget(100, "a", rects)).toEqual({ noteId: "b", zone: "before" });
+    expect(findTouchDropTarget(150, "a", rects)).toEqual({ noteId: "b", zone: "after" });
+    expect(findTouchDropTarget(230, "a", rects)).toEqual({ noteId: "c", zone: "after" });
+    expect(findTouchDropTarget(300, "a", rects)).toBeNull();
   });
 });

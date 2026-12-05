@@ -16,8 +16,37 @@ export function shouldUseHtmlNoteDragging(canDragSort: boolean, coarsePointer: b
   return canDragSort && !coarsePointer;
 }
 
+export function shouldShowTouchReorderAction(canManualSortView: boolean, isTouchOrMobile: boolean): boolean {
+  return canManualSortView && isTouchOrMobile;
+}
+
+export function shouldUseTouchDragHandle(canDragSort: boolean, touchReorderMode: boolean): boolean {
+  return canDragSort && touchReorderMode;
+}
+
+export function canNotesBeReorderedTogether(source: SortableNoteLike, target: SortableNoteLike): boolean {
+  if (!source || !target || source.id === target.id) return false;
+  if (source.isLocked === 1 || target.isLocked === 1) return false;
+  if (source.notebookId !== target.notebookId) return false;
+  return (source.isPinned === 1 ? 1 : 0) === (target.isPinned === 1 ? 1 : 0);
+}
+
 export function getDropZoneFromClientY(clientY: number, rect: Pick<DOMRect, "top" | "height">): NoteDropZone {
   return clientY < rect.top + rect.height / 2 ? "before" : "after";
+}
+
+export function findTouchDropTarget(
+  clientY: number,
+  sourceId: string,
+  cardRects: Iterable<[string, Pick<DOMRect, "top" | "bottom" | "height">]>,
+): { noteId: string; zone: NoteDropZone } | null {
+  for (const [id, rect] of cardRects) {
+    if (id === sourceId) continue;
+    if (clientY >= rect.top && clientY <= rect.bottom) {
+      return { noteId: id, zone: getDropZoneFromClientY(clientY, rect) };
+    }
+  }
+  return null;
 }
 
 export function reorderNotesWithinNotebook<T extends SortableNoteLike>(

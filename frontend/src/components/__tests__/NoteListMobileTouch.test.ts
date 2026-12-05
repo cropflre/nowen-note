@@ -14,4 +14,13 @@ describe("NoteList Android touch interaction", () => {
     );
     expect(noteListSource.match(/draggable=\{useHtmlNoteDragging\}/g)).toHaveLength(2);
   });
+
+  it("移动端触摸排序必须先进入排序模式，且仅通过固定拖动手柄触发", () => {
+    expect(noteListSource).toContain("shouldUseTouchDragHandle(canDragSort, touchReorderMode)");
+    expect(noteListSource).toContain("data-note-touch-drag-handle=");
+    expect(noteListSource).toContain("data-note-list-reorder-banner=");
+    expect(noteListSource).toContain("onDragHandleTouchStart");
+    expect(noteListSource).toContain("onDragHandleTouchCancel");
+    expect(noteListSource).not.toContain("deltaY > 10 && deltaY > deltaX");
+  });
 });
