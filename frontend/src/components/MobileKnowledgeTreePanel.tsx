@@ -50,6 +50,7 @@ import {
   type KnowledgeTreeCreateMenuState,
 } from "@/components/KnowledgeTreeCreateMenuRuntime";
 import {
+  importHtmlIntoKnowledgeTree,
   importMarkdownIntoKnowledgeTree,
   importMarkdownZipIntoKnowledgeTree,
   importSheetIntoKnowledgeTree,
@@ -970,7 +971,9 @@ export default function MobileKnowledgeTreePanel({
             ? await importWordIntoKnowledgeTree(options)
             : kind === "ppt"
               ? await importPptIntoKnowledgeTree(options)
-              : await importWeChatArticleIntoKnowledgeTree(options);
+              : kind === "html"
+                ? await importHtmlIntoKnowledgeTree(options)
+                : await importWeChatArticleIntoKnowledgeTree(options);
       if (!imported) return;
       activateNote(imported, parent?.id || null);
       emitTreeChanged("node-imported-quick-browse");

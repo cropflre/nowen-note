@@ -4,6 +4,9 @@ import { AiProvenanceMark, addAiProvenanceMarkdownRule } from "@/components/exte
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { isAndroidNative, saveImageToGallery } from "./nativeImageSave";
+import { isHarmonyNative, saveBlobToSystemFile } from "./nativeImageSave";
+import { stripActiveHtmlContent } from "./attachmentHtmlPreview";
+import { wrapNoteHtmlDocument } from "./noteFormatConversion";
 import TurndownService from "turndown";
 import { getRichTextExtensions, addRichTextMarkdownRules } from "./richTextExtensions";
 import i18n from "i18next";
@@ -86,10 +89,21 @@ const tiptapExtensions = [
 ];
 
 /**
+ * HTML 正文（含导入的完整网页）只导出 body 里的可见内容：剥除脚本类元素与内联事件，
+ * 并去掉 <style>、<link>、<title> 等不显示的元素，避免 CSS 与标题文字漏进 Markdown、PDF 和图片。
+ */
+function htmlBodyForExport(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  stripActiveHtmlContent(doc);
+  doc.body.querySelectorAll("style,link,meta,title,template").forEach((element) => element.remove());
+  return doc.body.innerHTML;
+}
+
+/**
  * 把 note.content 规范化为 HTML。
  * - Tiptap JSON：用 generateHTML 渲染，确保 <pre><code class="language-xxx"> 结构被 turndown
  *   识别为 fenced code block（否则代码块内的 # 注释再次导入会被当成 Markdown 标题）。
- * - 已经是 HTML：原样返回。
+ * - 已经是 HTML：只取 body 里的可见内容（见 htmlBodyForExport）。
  * - 纯文本或解析失败：回退到 contentText / content。
  */
 function noteContentToHtml(rawContent: string, contentText: string): string {
@@ -109,7 +123,7 @@ function noteContentToHtml(rawContent: string, contentText: string): string {
     }
     return contentText || "";
   }
-  return src;
+  return detectFormat(src) === "html" ? htmlBodyForExport(src) : src;
 }
 
 /**
@@ -1843,6 +1857,67 @@ export async function exportSingleNoteAsPDF(noteId: string): Promise<ExportPdfRe
     console.error("导出 PDF 失败:", error);
     return { ok: false, mode: "error", error: String(error) };
   }
+}
+
+/**
+ * 把笔记生成可离线打开的独立 HTML 文档：附件图片内联为 data URI，剥除脚本、内嵌框架与内联事件，
+ * 统一声明 UTF-8，`<title>` 取笔记标题（重新导入时按它还原同名笔记）。
+ * - 完整网页或自带 `<style>` 的 HTML 笔记原样导出，保留原有样式与排版；
+ * - 富文本 / Markdown / 纯文本 / 无样式的 HTML 片段，套用与「转为 HTML」相同的文档外壳。
+ */
+export async function buildStandaloneNoteHtml(note: {
+  id?: string;
+  title: string;
+  content: string;
+  contentText: string;
+  contentFormat?: string;
+}): Promise<{ html: string; failedImages: number }> {
+  const title = note.title || i18n.t("common.untitledNote");
+  const source = note.content || "";
+  const keepDocument = note.contentFormat !== "markdown"
+    && note.contentFormat !== "plaintext"
+    && detectFormat(source) === "html"
+    && /<(?:!doctype|html|head|body|style)\b/i.test(source);
+  let html = keepDocument
+    ? source
+    : wrapNoteHtmlDocument(noteContentToExportHtml(source, note.contentText, note.contentFormat), title);
+  // 脑图引用与笔记摘要卡片冻结为静态内容，不把 mindmap:/note: 引用留在文件里。
+  html = await hydrateMindMapEmbedsForExport(html);
+  html = await hydrateNoteCardEmbedsForExport(html);
+  const stats: ImgStats = { ok: 0, failed: 0, failures: [] };
+  html = await inlineRemoteImages(html, stats, { noteId: note.id, noteTitle: note.title });
+
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  stripActiveHtmlContent(doc);
+  // 文件按 UTF-8 写出；导入的旧网页可能声明了 GBK 等编码，统一换成 UTF-8，免得浏览器打开时乱码。
+  for (const meta of Array.from(doc.querySelectorAll("meta"))) {
+    const equiv = (meta.getAttribute("http-equiv") || "").trim().toLowerCase();
+    if (meta.hasAttribute("charset") || equiv === "content-type") meta.remove();
+  }
+  const charset = doc.createElement("meta");
+  charset.setAttribute("charset", "utf-8");
+  doc.head.prepend(charset);
+  doc.title = title;
+  const doctype = doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) : "<!DOCTYPE html>";
+  return { html: `${doctype}\n${doc.documentElement.outerHTML}`, failedImages: stats.failed };
+}
+
+/**
+ * 单篇导出为 .html：安卓 / 鸿蒙走系统「保存到文件」，其余平台按浏览器下载保存。
+ * 用户在系统保存面板里取消时返回 false；失败直接抛错，由调用方提示。
+ */
+export async function exportSingleNoteAsHtml(noteId: string): Promise<boolean> {
+  const note = await api.getNote(noteId);
+  const { html, failedImages } = await buildStandaloneNoteHtml(note);
+  if (failedImages > 0) console.warn(`[exportSingleNoteAsHtml] ${failedImages} image(s) failed to inline.`);
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const fileName = `${sanitizeFilename(note.title)}.html`;
+  if (isAndroidNative() || isHarmonyNative()) {
+    const saved = await saveBlobToSystemFile({ blob, fileName, mimeType: "text/html" });
+    return !saved.canceled;
+  }
+  saveAs(blob, fileName);
+  return true;
 }
 
 /**

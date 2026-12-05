@@ -107,7 +107,7 @@ export function findHtmlAttachmentLinks(content: string, contentFormat: string):
   return Array.from(found.values()).filter((link) => isHtmlAttachmentName(link.filename));
 }
 
-function pickTitle(doc: Document, filename: string): string {
+export function pickTitle(doc: Document, filename: string): string {
   const candidates = [
     doc.querySelector("head > title")?.textContent,
     doc.querySelector('meta[property="og:title"]')?.getAttribute("content"),
@@ -188,13 +188,24 @@ export function tiptapPlainText(doc: unknown): string {
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** 把一份 HTML 文档转换为与编辑器 schema 对齐的 tiptap-json 笔记。 */
-export function convertHtmlToTiptapNote(rawHtml: string, options: { filename?: string } = {}): ConvertedHtmlAttachment {
+/**
+ * 把一份 HTML 文档转换为与编辑器 schema 对齐的 tiptap-json 笔记。
+ *
+ * `wholeDocument`：转换整个 `<body>`，不裁剪到 article/main，也不剥掉任务列表、对齐、代码语言等
+ * 结构属性。用户把 HTML 笔记转回富文本时用它，避免页眉页脚被裁掉、往返转换丢结构。
+ */
+export function convertHtmlToTiptapNote(
+  rawHtml: string,
+  options: { filename?: string; wholeDocument?: boolean } = {},
+): ConvertedHtmlAttachment {
   const filename = options.filename || "";
   const doc = new DOMParser().parseFromString(rawHtml || "", "text/html");
   const title = pickTitle(doc, filename);
   prepareDocument(doc);
-  const articleHtml = normalizeImportedHtmlContent(doc.documentElement.outerHTML, { preferRemoteImages: false });
+  if (options.wholeDocument) doc.body.querySelectorAll("style,link,meta").forEach((element) => element.remove());
+  const articleHtml = options.wholeDocument
+    ? doc.body.innerHTML
+    : normalizeImportedHtmlContent(doc.documentElement.outerHTML, { preferRemoteImages: false });
   const json = htmlToTiptapJsonString(articleHtml);
   let parsed: JSONContent | null;
   try {

@@ -222,4 +222,56 @@ describe("knowledge tree node menu", () => {
     }), { id: "locked", isLocked: 1 } as any);
     expect(items.find((item) => item.id === "delete")?.disabled).toBe(true);
   });
+
+  it("offers display-only HTML conversion only for owned rich-text and Markdown documents", () => {
+    const documentNode = node({ id: "note:n1", nodeType: "note", resourceType: "note", resourceId: "n1" });
+    const convertToHtml = (note: Partial<import("@/types").Note>, target = documentNode, language = "zh-CN") => {
+      const items = buildKnowledgeTreeNodeMenuItems(target, { id: "n1", isLocked: 0, ...note } as import("@/types").Note, null, i18n.getFixedT(language));
+      const flatten = (entries: typeof items): typeof items => entries.flatMap((item) => [item, ...flatten(item.children || [])]);
+      return flatten(items).find((item) => item.id === "convert_to_html");
+    };
+
+    expect(convertToHtml({ contentFormat: "tiptap-json" })).toMatchObject({ label: "转为 HTML（纯展示）", disabled: false });
+    expect(convertToHtml({ contentFormat: "markdown" }, documentNode, "en")).toMatchObject({ label: "Convert to HTML (display only)", disabled: false });
+    expect(convertToHtml({ contentFormat: "tiptap-json", isLocked: 1 })?.disabled).toBe(true);
+    for (const excluded of [
+      { contentFormat: "html" },
+      { contentFormat: "plaintext" },
+      { contentFormat: "tiptap-json", noteType: "word" },
+      { contentFormat: "tiptap-json", noteType: "excel" },
+    ]) {
+      expect(convertToHtml(excluded)).toBeUndefined();
+    }
+    expect(convertToHtml({ contentFormat: "tiptap-json" }, node({ ...documentNode, noteType: "ppt" }))).toBeUndefined();
+    const readonlyShared = node({
+      ...documentNode,
+      sharedRootId: "notebook:shared-root",
+      access: { ...documentNode.access, rolePreset: "readonly", source: "inherited", capabilities: { ...documentNode.access.capabilities, canEdit: false } },
+    });
+    expect(convertToHtml({ contentFormat: "tiptap-json" }, readonlyShared)).toBeUndefined();
+    expect(menuSource).toContain('case "convert_to_html": await convertFormat("html"); break;');
+  });
+
+  it("offers HTML export for documents and HTML file import for folders", () => {
+    const flatten = (entries: ReturnType<typeof buildKnowledgeTreeNodeMenuItems>): ReturnType<typeof buildKnowledgeTreeNodeMenuItems> => (
+      entries.flatMap((item) => [item, ...flatten(item.children || [])])
+    );
+    const documentNode = node({ id: "note:n1", nodeType: "note", resourceType: "note", resourceId: "n1" });
+    const exportFormats = (target: KnowledgeTreeNode, note: Partial<import("@/types").Note>) => flatten(
+      buildKnowledgeTreeNodeMenuItems(target, { id: "n1", isLocked: 0, ...note } as import("@/types").Note, null, i18n.getFixedT("zh-CN")),
+    ).find((item) => item.id === "export_note")?.children?.map((item) => item.id);
+
+    expect(exportFormats(documentNode, { contentFormat: "html" })).toContain("export_note_html");
+    expect(exportFormats(documentNode, { contentFormat: "tiptap-json" })).toContain("export_note_html");
+    expect(exportFormats(node({ ...documentNode, noteType: "ppt" }), { contentFormat: "tiptap-json" })).toEqual(["export_note_ppt"]);
+
+    for (const [language, label] of [["zh-CN", "HTML 文件"], ["en", "HTML file"]] as const) {
+      const folderItems = flatten(buildKnowledgeTreeNodeMenuItems(node(), null, null, i18n.getFixedT(language)));
+      expect(folderItems.find((item) => item.id === "import")?.children?.find((item) => item.id === "import_html")).toMatchObject({ label });
+    }
+    expect(menuSource).toContain('case "import_html": await importHtml(); break;');
+    // 加密文件夹与其他导入一样先解锁再导入。
+    expect(menuSource).toMatch(/"import_word",\s*"import_html",/);
+    expect(menuSource).toContain('} else if (actionId === "export_note_html") {');
+  });
 });

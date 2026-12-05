@@ -37,6 +37,7 @@ import { haptic } from "@/hooks/useCapacitor";
 import CreateNoteMenu from "@/components/CreateNoteMenu";
 import { toast } from "@/lib/toast";
 import { exportSingleNote, exportSingleNoteAsPDF, exportSingleNoteAsImage, exportNoteAsImage } from "@/lib/exportService";
+import { exportSingleNoteAsHtml } from "@/lib/exportService";
 import { realtime } from "@/lib/realtime"
 import { syncNow } from "@/lib/syncEngine"
 import { deleteNote as deleteLocalNote, getNote as getLocalNote, putNote as putLocalNote } from "@/lib/localStore"
@@ -2937,6 +2938,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             { id: "export_png", label: t("note.exportAsPng") || "图片 PNG", icon: <ImageIcon size={14} /> },
             { id: "export_jpg", label: t("note.exportAsJpg") || "图片 JPG", icon: <ImageIcon size={14} /> },
             { id: "export_word", label: t("noteList.exportAsWord") || "Word", icon: <FileType2 size={14} /> },
+            { id: "export_html", label: t("htmlNoteFormat.exportAsHtml"), icon: <FileCode size={14} /> },
           ],
         },
       ],
@@ -3315,6 +3317,20 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         } catch (err: any) {
           toast.dismiss(toastId);
           toast.error(err?.message || t('export.exportFailed', { error: String(err) }));
+        }
+        break;
+      }
+      case "export_html": {
+        // 单笔记导出独立 .html：图片内联、脚本剥除；用户在系统保存面板取消时不提示。
+        haptic.light();
+        const toastId = toast.info(t('export.exportingNote', { name: targetNote.title }), 0);
+        try {
+          const saved = await exportSingleNoteAsHtml(targetId);
+          toast.dismiss(toastId);
+          if (saved) toast.success(t('export.exportComplete'));
+        } catch (err) {
+          toast.dismiss(toastId);
+          toast.error(err instanceof Error && err.message ? err.message : t('export.exportFailed', { error: String(err) }));
         }
         break;
       }

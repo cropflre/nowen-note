@@ -686,13 +686,13 @@
     "htmlPreview": {
       "banner": "This note contains clipped HTML content — shown in read-only preview to preserve full formatting",
       "fullPageBanner": "This note is a full-page clone — rendered in iframe mode for 1:1 fidelity",
-      "switchToEdit": "Switch to Edit Mode",
-      "switchToEditTooltip": "Switch to rich-text editor (some HTML tags may be lost)",
+      "switchToEdit": "Convert to rich text",
+      "switchToEditTooltip": "Convert to rich text to edit (some HTML formatting may be lost)",
       "switchToPreview": "HTML Preview",
       "switchToPreviewTooltip": "Switch to HTML preview (preserves full formatting)",
-      "editWarningTitle": "Switch to Edit Mode?",
-      "editWarningMessage": "The rich-text editor does not support all HTML tags. Some formatting and styles may be lost after switching. Continue?",
-      "editWarningConfirm": "Continue Editing",
+      "editWarningTitle": "Convert to rich text?",
+      "editWarningMessage": "This HTML will be converted to rich text, saved, and opened in the rich-text editor. Layout and styles that rich text can't represent will be lost; the original HTML is kept in version history.",
+      "editWarningConfirm": "Convert and edit",
       "editWarningCancel": "Stay in Preview"
     },
     "lastSaved": "Last saved",

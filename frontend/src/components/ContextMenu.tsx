@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FileCode,
   FileType2,
   FolderInput,
   Image as ImageIcon,
@@ -531,6 +532,7 @@ export default function ContextMenu({
             { id: "export_png", label: t("note.exportAsPng") || "PNG", icon: <ImageIcon size={14} /> },
             { id: "export_jpg", label: t("note.exportAsJpg") || "JPG", icon: <ImageIcon size={14} /> },
             { id: "export_word", label: t("noteList.exportAsWord") || "Word", icon: <FileType2 size={14} /> },
+            { id: "export_html", label: t("htmlNoteFormat.exportAsHtml"), icon: <FileCode size={14} /> },
           ],
         },
         { id: "sep_context_note_exports", label: "", separator: true },
@@ -710,6 +712,20 @@ export default function ContextMenu({
       } catch (err: any) {
         toast.dismiss(toastId);
         toast.error(err?.message || t("export.exportFailed", { error: String(err) }));
+      }
+      return;
+    }
+
+    if (actionId === "export_html") {
+      const toastId = toast.info(t("export.exportingNote", { name: header || t("common.untitledNote") }), 0);
+      try {
+        const { exportSingleNoteAsHtml } = await import("@/lib/exportService");
+        const saved = await exportSingleNoteAsHtml(currentTargetId);
+        toast.dismiss(toastId);
+        if (saved) toast.success(t("export.exportComplete"));
+      } catch (err) {
+        toast.dismiss(toastId);
+        toast.error(err instanceof Error && err.message ? err.message : t("export.exportFailed", { error: String(err) }));
       }
       return;
     }

@@ -165,7 +165,11 @@ export async function exportNoteAsDocx(
 ): Promise<Blob> {
   let parsed: any = null;
   try {
-    parsed = detectFormat(noteContent) === "md" ? markdownToTiptapJSON(noteContent) : JSON.parse(noteContent);
+    const format = detectFormat(noteContent);
+    // HTML 笔记按「转为富文本」同一套规则整篇转成文档结构，不把 HTML 源码当成一段文字写进 Word。
+    parsed = format === "html"
+      ? JSON.parse((await import("./htmlAttachmentNote")).convertHtmlToTiptapNote(noteContent, { filename: title, wholeDocument: true }).content)
+      : format === "md" ? markdownToTiptapJSON(noteContent) : JSON.parse(noteContent);
   } catch {
     parsed = {
       type: "doc",

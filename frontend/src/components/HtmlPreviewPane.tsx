@@ -5,6 +5,8 @@
  *   1. **完整 HTML 文档**（以 `<!DOCTYPE` 或 `<html` 开头）：
  *      使用 `<iframe srcdoc>` 渲染，完全隔离样式，1:1 还原原始页面。
  *      这通常是 nowen-clipper 的「完全克隆」模式产出的内容。
+ *      带 `<style>` 或 html/head/body 结构的内容（即使没有 DOCTYPE）同样走 iframe，
+ *      避免样式泄漏到应用页面。
  *
  *   2. **HTML 片段**（普通 clipper 剪藏）：
  *      使用 DOMPurify + `dangerouslySetInnerHTML` 渲染，
@@ -33,6 +35,7 @@ import { getAccessToken } from "@/lib/authSession";
 import { getAttachmentAccessSnapshot, subscribeAttachmentAccess } from "@/lib/noteAttachmentAccessBridge";
 import { hasPersistentNoteAttachmentReference, primeNoteAttachmentAccess } from "@/lib/noteAttachmentAccessPriming";
 import { resolveHtmlPreviewAssetUrls } from "@/lib/htmlPreviewAssets";
+import { detectFormat } from "@/lib/detectContentFormat";
 import {
   scrollToHtmlPreviewHeading,
   syncHtmlPreviewOutline,
@@ -87,6 +90,22 @@ export function isFullHtmlDocument(content: string): boolean {
   const stripped = content.trimStart().replace(/^(\s*<!--[\s\S]*?-->\s*)+/, "");
   const lower = stripped.slice(0, 30).toLowerCase();
   return lower.startsWith("<!doctype") || lower.startsWith("<html");
+}
+
+/** 带 `<style>` 或 html/head/body 页面结构的 HTML 必须放进沙箱 iframe，样式不能漏到应用页面。 */
+export function needsIsolatedHtmlFrame(content: string): boolean {
+  return isFullHtmlDocument(content) || /<(?:html|head|body|style)[\s>/]/i.test(content);
+}
+
+/**
+ * 打开笔记时是否默认只读预览：`contentFormat: "html"` 的笔记一律预览（编辑前须整篇转为富文本）；
+ * 历史剪藏按富文本格式存下的整页网页同样预览；纯文本笔记里的 HTML 源码不算。
+ */
+export function opensInHtmlPreview(note: { contentFormat?: string | null; content?: string | null }): boolean {
+  if (note.contentFormat === "plaintext") return false;
+  if (note.contentFormat === "html") return true;
+  const content = note.content || "";
+  return detectFormat(content) === "html" && isFullHtmlDocument(content);
 }
 
 /**
@@ -171,7 +190,7 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
       });
     }, [note.id, note.content]);
 
-    const isFullDoc = isFullHtmlDocument(note.content);
+    const isFullDoc = needsIsolatedHtmlFrame(note.content);
     const getOutlineRoot = useCallback(
       () => (isFullDoc ? iframeRef.current?.contentDocument?.body ?? null : containerRef.current),
       [isFullDoc],
@@ -244,7 +263,7 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
           {/* 提示条 */}
           <div className="shrink-0 mx-2 mt-2 mb-1 md:mx-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-700 dark:text-blue-300">
             <Eye size={14} className="shrink-0" />
-            <span>{t("editor.htmlPreview.fullPageBanner", t("editor.htmlPreview.banner"))}</span>
+            <span>{note.contentFormat === "html" ? t("htmlNoteFormat.previewBanner") : t("editor.htmlPreview.fullPageBanner", t("editor.htmlPreview.banner"))}</span>
           </div>
 
           {/* iframe 渲染完整页面 — 占满剩余空间，内部自行滚动 */}
@@ -266,6 +285,12 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
     return (
       <ScrollArea className="h-full min-w-0">
         <div className="w-full min-w-0 max-w-4xl mx-auto px-3 py-6 sm:px-6 sm:py-8 md:px-10">
+          {note.contentFormat === "html" && (
+            <div className="mb-4 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+              <Eye size={14} className="shrink-0" />
+              <span>{t("htmlNoteFormat.previewBanner")}</span>
+            </div>
+          )}
           {/* HTML 内容渲染 */}
           <div
             ref={containerRef}

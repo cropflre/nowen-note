@@ -73,6 +73,7 @@ import { enEcosystemTranslations, zhCNEcosystemTranslations } from "./ecosystemT
 import { enFinanceTranslations, zhCNFinanceTranslations } from "./financeTranslations";
 import { enLogsTranslations, zhCNLogsTranslations } from "./logsTranslations";
 import { enHtmlAttachmentNoteTranslations, zhCNHtmlAttachmentNoteTranslations } from "./htmlAttachmentNoteTranslations";
+import { enHtmlNoteFormatTranslations, zhCNHtmlNoteFormatTranslations } from "./htmlNoteFormatTranslations";
 
 function mergeTranslations(base: any, patch: any): any {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
@@ -126,6 +127,7 @@ const zhCNWithReleaseTranslations = mergeTranslationPatches(
   zhCNFinanceTranslations,
   zhCNLogsTranslations,
   zhCNHtmlAttachmentNoteTranslations,
+  zhCNHtmlNoteFormatTranslations,
 );
 
 const enWithReleaseTranslations = mergeTranslationPatches(
@@ -164,6 +166,7 @@ const enWithReleaseTranslations = mergeTranslationPatches(
   enFinanceTranslations,
   enLogsTranslations,
   enHtmlAttachmentNoteTranslations,
+  enHtmlNoteFormatTranslations,
 );
 
 const zhCNWithRuntimeOverrides = mergeTranslations(

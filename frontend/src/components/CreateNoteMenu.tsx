@@ -3,6 +3,7 @@ import { KnowledgeTreeCreateDropdown } from "@/components/KnowledgeTreeCreateDro
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
 import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
 import {
+  importHtmlIntoKnowledgeTree,
   importMarkdownIntoKnowledgeTree,
   importMarkdownZipIntoKnowledgeTree,
   importWordIntoKnowledgeTree,
@@ -132,7 +133,8 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
       const importer = kind === "markdown" ? importMarkdownIntoKnowledgeTree
         : kind === "markdown-zip" ? importMarkdownZipIntoKnowledgeTree
           : kind === "word" ? importWordIntoKnowledgeTree
-            : kind === "ppt" ? importPptIntoKnowledgeTree : importWeChatArticleIntoKnowledgeTree;
+            : kind === "ppt" ? importPptIntoKnowledgeTree
+              : kind === "html" ? importHtmlIntoKnowledgeTree : importWeChatArticleIntoKnowledgeTree;
       const note = await importer(target);
       if (!note) return;
       refresh(target.parent?.id ?? null);

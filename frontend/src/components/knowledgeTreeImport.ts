@@ -1,11 +1,14 @@
+import i18n from "i18next";
 import { prompt as appPrompt } from "@/components/ui/confirm";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import {
   formatMarkdownImportFailures,
+  importHtmlFilesIntoKnowledgeTree,
   importMarkdownFilesIntoKnowledgeTree,
   importMarkdownZipFilesIntoKnowledgeTree,
   markdownBatchImportedCount,
+  pickHtmlFiles,
   pickMarkdownFiles,
   pickMarkdownZipFiles,
 } from "@/lib/knowledgeTreeMarkdownDrop";
@@ -19,7 +22,8 @@ export type KnowledgeTreeImportKind =
   | "word"
   | "ppt"
   | "sheet"
-  | "wechat";
+  | "wechat"
+  | "html";
 
 interface KnowledgeTreeImportOptions {
   parent: KnowledgeTreeNode | null;
@@ -151,6 +155,43 @@ export async function importMarkdownIntoKnowledgeTree(
     );
   } else {
     toast.success(`已导入 ${result.imported.length} 个 Markdown 文件`);
+  }
+  return result.imported[0];
+}
+
+/** 导入 .html/.htm 文件为纯展示的 HTML 笔记（contentFormat: "html"），默认以预览打开。 */
+export async function importHtmlIntoKnowledgeTree(
+  options: KnowledgeTreeImportOptions,
+): Promise<LoadedNote | null> {
+  const files = await pickHtmlFiles();
+  if (files.length === 0) return null;
+
+  const toastId = toast.info(i18n.t("htmlNoteFormat.import.progress", { count: files.length }), 0);
+  let result: Awaited<ReturnType<typeof importHtmlFilesIntoKnowledgeTree>>;
+  try {
+    result = await importHtmlFilesIntoKnowledgeTree(files, options.parent?.id ?? null);
+  } finally {
+    toast.dismiss(toastId);
+  }
+
+  if (result.imported.length === 0) {
+    throw new Error(
+      result.failures.length > 0
+        ? formatMarkdownImportFailures(result.failures)
+        : i18n.t("htmlNoteFormat.import.failed"),
+    );
+  }
+  if (result.failures.length > 0) {
+    toast.warning(
+      i18n.t("htmlNoteFormat.import.partial", {
+        imported: result.imported.length,
+        failed: result.failures.length,
+        details: formatMarkdownImportFailures(result.failures),
+      }),
+      8000,
+    );
+  } else {
+    toast.success(i18n.t("htmlNoteFormat.import.success", { count: result.imported.length }));
   }
   return result.imported[0];
 }

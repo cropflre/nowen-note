@@ -142,16 +142,10 @@ export interface AttachmentHtmlPreview {
 }
 
 /**
- * 为附件 HTML 预览生成隔离的 `srcDoc` 文档。
- *
- * 与 `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox">` 配合使用：
- * 保留 `<style>` 与完整排版，同时剥离脚本、内联事件与危险协议作为纵深防御；
- * 并撤销「靠脚本才显示」的隐藏样式、补全懒加载图片，避免禁用脚本后整页空白。
+ * 剥离脚本、内嵌框架、内联事件与危险协议，保留 `<style>` 与原排版 DOM。
+ * 附件预览与 HTML 笔记导入共用；显示时仍须放进禁用脚本的沙箱 iframe。
  */
-export function prepareAttachmentHtmlPreview(rawHtml: string): AttachmentHtmlPreview {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(rawHtml, "text/html");
-
+export function stripActiveHtmlContent(doc: Document): void {
   for (const el of Array.from(doc.querySelectorAll(REMOVED_TAGS))) {
     el.remove();
   }
@@ -183,6 +177,19 @@ export function prepareAttachmentHtmlPreview(rawHtml: string): AttachmentHtmlPre
       }
     }
   }
+}
+
+/**
+ * 为附件 HTML 预览生成隔离的 `srcDoc` 文档。
+ *
+ * 与 `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox">` 配合使用：
+ * 保留 `<style>` 与完整排版，同时剥离脚本、内联事件与危险协议作为纵深防御；
+ * 并撤销「靠脚本才显示」的隐藏样式、补全懒加载图片，避免禁用脚本后整页空白。
+ */
+export function prepareAttachmentHtmlPreview(rawHtml: string): AttachmentHtmlPreview {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawHtml, "text/html");
+  stripActiveHtmlContent(doc);
 
   resolveLazyImages(doc);
   unhideRootElements(doc);
