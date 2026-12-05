@@ -137,6 +137,12 @@ async function executeActiveTask(): Promise<void> {
     const normalized = normalizeError(error);
     task.lastError = normalized;
     task.controller = null;
+    if (listeners.size === 0) {
+      activeTask = null;
+      setState(null);
+      task.reject(normalized);
+      return;
+    }
     const cancelled = isAbortError(error) || controller.signal.aborted;
     setState({
       ...(state || {

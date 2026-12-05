@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import JSZip from "jszip";
+import { api } from "@/lib/api";
+import { runManagedDocxImport } from "@/lib/docxImportProgress";
 import {
   DOCX_IMPORT_LIMITS,
   getDocxArchiveViolation,
@@ -12,6 +15,7 @@ import {
   convertDocxHtmlToTiptap,
   docxHtmlToPlainText,
   extractTitleFromDocxHtml,
+  importDocxAsNoteSafe,
   replaceDocxImagePlaceholders,
 } from "@/lib/docxImportService";
 
@@ -194,5 +198,105 @@ describe("DOCX import persistence verification", () => {
         version: 2,
       },
     })).toContain("刷新后正文");
+  });
+});
+
+async function makeMinimalDocxFile(text: string): Promise<File> {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`,
+  );
+  zip.file(
+    "_rels/.rels",
+    `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`,
+  );
+  zip.file(
+    "word/document.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>${text}</w:t></w:r></w:p>
+  </w:body>
+</w:document>`,
+  );
+  const bytes = await zip.generateAsync({ type: "uint8array" });
+  const file = new File([bytes], "sample.docx", {
+    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  });
+  Object.defineProperty(file, "arrayBuffer", {
+    value: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  });
+  return file;
+}
+
+describe("DOCX import mobile/Harmony local-only resilience", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    delete (window as Window & { Capacitor?: unknown }).Capacitor;
+    localStorage.clear();
+  });
+
+  it("rejects immediately when no DocxImportCenter listener is mounted instead of hanging", async () => {
+    const file = new File([new Uint8Array([1, 2, 3])], "broken.docx");
+    await expect(
+      runManagedDocxImport(file, async () => {
+        throw new Error("模拟失败");
+      }),
+    ).rejects.toThrow("模拟失败");
+  });
+
+  it("imports DOCX via local bridge without hitting HTTP fetch in HarmonyOS device-only mode", async () => {
+    (window as Window & { Capacitor?: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => "harmony",
+      platform: "harmony",
+    };
+    const fetchSpy = vi.fn(() => Promise.reject(new Error("local mode must not call fetch")));
+    vi.stubGlobal("fetch", fetchSpy);
+    vi.stubGlobal("Worker", undefined);
+
+    const stored = new Map<string, any>();
+    vi.spyOn(api, "createNoteConfirmed").mockImplementation(async (data: any) => {
+      const note = {
+        ...data,
+        userId: "android-local-user",
+        workspaceId: null,
+        isPinned: 0,
+        isFavorite: 0,
+        isLocked: 0,
+        isArchived: 0,
+        isTrashed: 0,
+        version: 1,
+        createdAt: "2026-12-04T00:00:00.000Z",
+        updatedAt: "2026-12-04T00:00:00.000Z",
+      };
+      stored.set(note.id, note);
+      return note;
+    });
+    vi.spyOn(api, "updateNoteConfirmed").mockImplementation(async (id: string, patch: any) => {
+      const current = stored.get(id);
+      const next = { ...current, ...patch, version: current.version + 1 };
+      stored.set(id, next);
+      return next;
+    });
+    vi.spyOn(api, "getNote").mockImplementation(async (id: string) => stored.get(id));
+
+    const file = await makeMinimalDocxFile("鸿蒙本地模式导入测试正文");
+    const result = await importDocxAsNoteSafe({ notebookId: "nb-local", file });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result.note.notebookId).toBe("nb-local");
+    expect(result.note.contentText).toContain("鸿蒙本地模式导入测试正文");
+    expect(result.note.version).toBe(2);
   });
 });

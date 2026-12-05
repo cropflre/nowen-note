@@ -1033,7 +1033,7 @@ export default function TaskCenter() {
         openTaskMenuAt(rect.right, rect.bottom, target.dataset.taskContextId!, "task");
       }}>
       {/* Left: Sidebar Filters + Projects (desktop) */}
-      <div className="hidden md:flex w-60 shrink-0 flex-col border-r border-app-border/75 bg-app-surface/85 backdrop-blur-md overflow-y-auto" style={{ paddingTop: "var(--safe-area-top)" }}>
+      <div className="hidden md:flex w-60 shrink-0 flex-col border-r border-app-border/75 bg-app-surface/85 backdrop-blur-md overflow-y-auto">
         <nav className="flex-1 px-2.5 py-2.5 space-y-0.5">
           <div className="flex items-center gap-2.5 px-2 pb-3 pt-1">
             <motion.span

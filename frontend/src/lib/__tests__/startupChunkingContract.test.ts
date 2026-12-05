@@ -102,6 +102,7 @@ describe("startup chunking contract", () => {
     }
     expect(deferredMount).toContain('import("./DeferredGlobalFeatureCenters")');
     expect(deferredMount).toContain("nowen:token-changed");
+    expect(deferredMount).toContain("isMobileLocalMode()");
     for (const deferredImport of [
       'import AIProfileSwitcherBridge from "./AIProfileSwitcherBridge"',
       'import MarkdownExperienceBridge from "./MarkdownExperienceBridge"',
@@ -111,5 +112,13 @@ describe("startup chunking contract", () => {
     ]) {
       expect(deferredCenters).toContain(deferredImport);
     }
+  });
+
+  it("reserves top safe-area inset for tablet md+ main views and global toasts", () => {
+    const app = source("../../App.tsx");
+    const toaster = source("../../components/Toaster.tsx");
+    expect(app).toContain('data-app-main-content=""');
+    expect(app).toContain("md:pt-[var(--safe-area-top)]");
+    expect(toaster).toContain("calc(var(--safe-area-top, 0px) + 1rem)");
   });
 });

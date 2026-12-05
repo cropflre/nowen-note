@@ -5,17 +5,14 @@ import { picker } from '@kit.CoreFileKit';
 import { connection } from '@kit.NetworkKit';
 import { NativeHost } from '../bridge/NativeHost';
 import { WebAssets } from '../bridge/WebAssets';
-import { getString, setString } from '../services/PreferenceStore';
-import { PREF_KEY_PRIVACY_CONSENT, PREF_KEY_SERVER_URL } from '../utils/Constants';
-import { PRIVACY_POLICY_SECTIONS, PRIVACY_POLICY_VERSION } from '../utils/PrivacyPolicy';
+import { getString } from '../services/PreferenceStore';
+import { PREF_KEY_SERVER_URL } from '../utils/Constants';
 import { getNetworkType } from '../services/NetworkMonitor';
 
 @Entry
 @Component
 struct WebViewPage {
   @State hasError: boolean = false;
-  @State consented: boolean = false;
-  @State consentLoaded: boolean = false;
   private controller: webview.WebviewController = new webview.WebviewController();
   private host: NativeHost = new NativeHost(getContext(this) as common.UIAbilityContext, this.controller);
   private assets: WebAssets = new WebAssets(getContext(this) as common.UIAbilityContext, this.host.files);
@@ -24,10 +21,6 @@ struct WebViewPage {
   private ready: boolean = false;
 
   aboutToAppear(): void {
-    getString(PREF_KEY_PRIVACY_CONSENT, '').then((value: string) => {
-      this.consented = value === PRIVACY_POLICY_VERSION;
-      this.consentLoaded = true;
-    });
     window.getLastWindow(getContext(this)).then((win: window.Window) => {
       this.mainWindow = win;
       win.on('keyboardHeightChange', (height: number) => {
@@ -35,6 +28,7 @@ struct WebViewPage {
           { keyboardHeight: px2vp(height) });
       });
       win.on('avoidAreaChange', () => this.updateInsets());
+      this.updateInsets();
     });
     this.net.on('netAvailable', () => this.updateNetwork());
     this.net.on('netLost', () => this.updateNetwork());
@@ -55,11 +49,17 @@ struct WebViewPage {
 
   private updateInsets(): void {
     if (!this.ready || !this.mainWindow) return;
-    const area = this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-    const top = px2vp(area.topRect.height);
-    const bottom = px2vp(area.bottomRect.height);
-    this.controller.runJavaScript("document.documentElement.style.setProperty('--safe-area-top','" + top
-      + "px');document.documentElement.style.setProperty('--safe-area-bottom','" + bottom + "px');true;");
+    const systemArea = this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+    const cutoutArea = this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+    const navArea = this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+    const top = Math.max(px2vp(systemArea.topRect.height), px2vp(cutoutArea.topRect.height));
+    const bottom = Math.max(px2vp(systemArea.bottomRect.height), px2vp(navArea.bottomRect.height));
+    this.controller.runJavaScript(
+      "document.documentElement.style.setProperty('--harmony-status-bar-height','" + top + "px');"
+      + "document.documentElement.style.setProperty('--harmony-nav-bar-height','" + bottom + "px');"
+      + "document.documentElement.style.setProperty('--safe-area-top','" + top + "px');"
+      + "document.documentElement.style.setProperty('--safe-area-bottom','" + bottom + "px');true;"
+    );
   }
 
   private async openExternal(url: string): Promise<void> {
@@ -79,42 +79,9 @@ struct WebViewPage {
     } catch { event.result.handleFileList([]); }
   }
 
-  private acceptPrivacy(): void {
-    setString(PREF_KEY_PRIVACY_CONSENT, PRIVACY_POLICY_VERSION).then(() => { this.consented = true; });
-  }
-
-  private declinePrivacy(): void {
-    (getContext(this) as common.UIAbilityContext).terminateSelf();
-  }
-
   onBackPress(): boolean {
-    if (!this.consented) return false;
     if (this.ready) this.controller.runJavaScript('window.__harmonyBridge__?.back();true;');
     return true;
-  }
-
-  @Builder
-  PrivacyConsentGate() {
-    Column() {
-      Text('弄文笔记隐私政策').fontSize(22).fontWeight(FontWeight.Bold).fontColor('#111827')
-        .width('100%').margin({ top: 56 })
-      Text('使用前请阅读并同意以下条款').fontSize(14).fontColor('#6B7280').width('100%').margin({ top: 8, bottom: 16 })
-      Scroll() {
-        Column({ space: 14 }) {
-          ForEach(PRIVACY_POLICY_SECTIONS, (section: string) => {
-            Text(section).fontSize(14).lineHeight(22).fontColor('#374151').width('100%')
-          }, (section: string) => section)
-        }.width('100%').alignItems(HorizontalAlign.Start)
-      }
-      .layoutWeight(1).width('100%').scrollBar(BarState.Auto).edgeEffect(EdgeEffect.Spring)
-      Row({ space: 12 }) {
-        Button('不同意').layoutWeight(1).height(44).backgroundColor('#F3F4F6').fontColor('#374151')
-          .onClick(() => this.declinePrivacy())
-        Button('同意并继续').layoutWeight(1).height(44).backgroundColor('#111827').fontColor('#FFFFFF')
-          .onClick(() => this.acceptPrivacy())
-      }.width('100%').margin({ top: 16 })
-    }
-    .width('100%').height('100%').padding({ left: 24, right: 24, bottom: 24 }).backgroundColor('#FFFFFF')
   }
 
   @Builder
@@ -172,12 +139,8 @@ struct WebViewPage {
 
   build() {
     Stack() {
-      // 未同意隐私政策前不创建 WebView，避免任何页面加载先于用户同意。
-      if (this.consented) {
-        this.AppContent()
-      } else if (this.consentLoaded) {
-        this.PrivacyConsentGate()
-      }
+      // 应用已接入华为应用市场标准化隐私声明托管服务，不再重复弹出自建首启隐私弹窗。
+      this.AppContent()
     }.width('100%').height('100%')
   }
 }

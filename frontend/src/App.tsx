@@ -1147,6 +1147,10 @@ function AppLayout() {
       {showSidebar && !mediumNoteWorkspace && !isFilesView && state.viewMode !== "plugin-apps" && <SidebarResizeHandle />}
 
       {/* ===== 主内容区 ===== */}
+      <div
+        data-app-main-content=""
+        className="flex min-h-0 min-w-0 flex-1 overflow-hidden md:pt-[var(--safe-area-top)]"
+      >
       {state.viewMode === "plugin-apps" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} /></div>
       ) : state.viewMode === "trash" ? (
@@ -1283,6 +1287,7 @@ function AppLayout() {
           </div>
         </div>
       )}
+      </div>
 
       {/* 手机端精简模式：底部操作栏与弹出底抽屉（桌面端与完整模式零渲染） */}
       {mobileLiteActive && (

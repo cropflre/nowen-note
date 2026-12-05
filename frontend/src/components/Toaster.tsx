@@ -73,7 +73,8 @@ export default function Toaster() {
   return createPortal(
     <div
       // 固定宽度容器：退出中的 toast 被移出文档流时，容器不会因最宽项消失而重新居中。
-      className="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[9999] flex w-[min(480px,calc(100vw-2rem))] flex-col items-center gap-2"
+      className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-[9999] flex w-[min(480px,calc(100vw-2rem))] flex-col items-center gap-2"
+      style={{ top: "calc(var(--safe-area-top, 0px) + 1rem)" }}
       role="status"
       aria-live="polite"
     >
