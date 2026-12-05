@@ -193,7 +193,9 @@ function RenewSubscriptionDialog({
               accounts={activeAccounts}
               value={accountId}
               onChange={setAccountId}
-              ariaLabel={t("finance.subscriptions.fields.account")}
+              label={t("finance.subscriptions.fields.account")}
+              emptyLabel={t("finance.common.none")}
+              showLabel={false}
             />
           </Field>
         )}
@@ -802,7 +804,7 @@ export default function SubscriptionsView() {
       ) : visibleItems.length === 0 ? (
         <EmptyState
           icon={<Repeat size={26} className="text-accent-primary" />}
-          title={t("finance.subscriptions.empty")}
+          text={t("finance.subscriptions.empty")}
           action={
             <Button size="sm" onClick={() => { setEditing(null); setDialogOpen(true); }}>
               <Plus size={14} className="mr-1" />

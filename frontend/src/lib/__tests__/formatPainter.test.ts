@@ -276,6 +276,7 @@ describe("safe format painter", () => {
         italic: false,
         underline: false,
         strike: false,
+        fontFamily: null,
         fontSize: null,
         color: null,
         highlight: null,

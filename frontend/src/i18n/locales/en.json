@@ -1230,6 +1230,7 @@
       "regenerateHint": "Regenerating immediately invalidates all old codes",
       "disableTitle": "Disable 2FA",
       "disableHint": "Enter your current 6-digit code or a one-time recovery code to confirm",
+      "disablePasswordPrompt": "Enter your account password to confirm disabling 2FA",
       "codeInvalid": "Invalid code",
       "enableSuccess": "2FA enabled",
       "disableSuccess": "2FA disabled"

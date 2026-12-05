@@ -298,6 +298,7 @@ export default function BillImportDialog({ open, onClose }: { open: boolean; onC
                       value={accountId}
                       onChange={setAccountId}
                       label={t("finance.imports.account")}
+                      emptyLabel={t("finance.common.none")}
                       showLabel={false}
                     />
                   )}

@@ -6617,7 +6617,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                   <Code size={13} />
                   <span>{t("tiptap.inlineCode")}</span>
                 </button>
-                <button type="button" onClick={openLinkEditor} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
+                <button type="button" onClick={() => void openLinkEditor()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
                   <LinkIcon size={13} className="text-tx-secondary" />
                   <span>{t("tiptap.link")}</span>
                 </button>

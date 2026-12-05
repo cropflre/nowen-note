@@ -262,7 +262,8 @@ export default function SubscriptionDialog({ open, editing, onClose }: Subscript
               value={accountId}
               onChange={setAccountId}
               emptyLabel={t("finance.common.optional")}
-              ariaLabel={t("finance.subscriptions.fields.account")}
+              label={t("finance.subscriptions.fields.account")}
+              showLabel={false}
             />
           </Field>
           <Field label={t("finance.subscriptions.fields.category")}>

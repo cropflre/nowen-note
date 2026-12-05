@@ -1230,6 +1230,7 @@
       "regenerateHint": "重新生成会立即作废所有旧的恢复码",
       "disableTitle": "关闭两步验证",
       "disableHint": "请输入当前的 6 位动态码或一次性恢复码以确认",
+      "disablePasswordPrompt": "请输入登录密码以确认关闭两步验证",
       "codeInvalid": "验证码错误",
       "enableSuccess": "两步验证已启用",
       "disableSuccess": "两步验证已关闭"

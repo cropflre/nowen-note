@@ -139,7 +139,7 @@ describe("installRuntimeCompatibility", () => {
       expect(Object.hasOwn({ a: 1 }, "a")).toBe(true);
       expect(Object.hasOwn(Object.create({ a: 1 }), "a")).toBe(false);
       expect([10, 20, 30].at(-1)).toBe(30);
-      expect(typeof Promise.withResolvers).toBe("function");
+      expect(typeof (Promise as unknown as { withResolvers?: unknown }).withResolvers).toBe("function");
     } finally {
       if (originalHasOwn) Object.defineProperty(Object, "hasOwn", originalHasOwn);
       if (originalAt) Object.defineProperty(Array.prototype, "at", originalAt);
