@@ -9,6 +9,13 @@ import { openNativeDatabase } from "../nativeDatabase";
 import { isMobileSyncEnabled } from "../mobileSyncStatus";
 import { installMobileLocalModuleBridge } from "../mobileLocalModuleBridge";
 import { api } from "../api";
+import {
+  enterMobileLocalMode,
+  hasSavedMobileAccountSession,
+  MOBILE_LOCAL_ACCOUNT_ID,
+  MobileLocalModeRemoteRequestError,
+  resumeMobileAccountMode,
+} from "../mobileLocalMode";
 
 let DatabaseSync: typeof import("node:sqlite").DatabaseSync | undefined;
 try { ({ DatabaseSync } = createRequire(import.meta.url)("node:sqlite")); } catch { /* Run on Node >=22.13. */ }
@@ -159,6 +166,50 @@ describe.skipIf(!DatabaseSync)("Android sync switch with real SQLite, repository
     const push = mocks.fetch.mock.calls.find(([url]) => String(url).includes("/push?"));
     expect(JSON.parse(push![1].body).mutations.map((item: any) => item.payload.content)).toContain("edited while disabled");
     expect(await (await openNativeDatabase(accountId)).query("SELECT * FROM sync_outbox")).toHaveLength(0);
+  });
+  it("DCC-009: device-only space sends nothing to the server; returning to the saved account keeps its notes and queued edits", async () => {
+    localStorage.setItem("nowen-server-url", serverUrl);
+    const accountOutbox = async () => (await openNativeDatabase(accountId))
+      .query<{ mutationId: string }>("SELECT mutationId FROM sync_outbox ORDER BY createdAt, mutationId");
+    await disableSync();
+    const accountRepo = getLocalRepository()!;
+    const book = await accountRepo.notebooks.create({ id: randomUUID(), name: "Book" });
+    const note = await accountRepo.notes.create({ id: randomUUID(), notebookId: book.id, title: "Synced", content: "first" });
+    await accountRepo.notes.update(note.id, { content: "edited while paused" });
+    const queued = await accountOutbox();
+    expect(queued).toHaveLength(3);
+
+    enterMobileLocalMode();
+    await initializeMobileLocalFirstRuntime();
+    const deviceRepo = getLocalRepository()!;
+    expect(deviceRepo).not.toBe(accountRepo);
+    expect(await deviceRepo.notes.get(note.id)).toBeNull();
+    const deviceBook = await deviceRepo.notebooks.create({ id: randomUUID(), name: "Device" });
+    await deviceRepo.notes.create({ id: randomUUID(), notebookId: deviceBook.id, title: "Device only" });
+    await deviceRepo.sync.requestSync();
+    await expect(connectSyncServer({ serverUrl })).rejects.toBeInstanceOf(MobileLocalModeRemoteRequestError);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    // Account rows are never written into the guest database, and the account queue is untouched.
+    const deviceDb = await openNativeDatabase(MOBILE_LOCAL_ACCOUNT_ID);
+    expect(await deviceDb.query("SELECT id FROM notes WHERE id=?", [note.id])).toHaveLength(0);
+    expect(await deviceDb.query("SELECT id FROM notebooks WHERE id=?", [book.id])).toHaveLength(0);
+    expect(await accountOutbox()).toEqual(queued);
+
+    expect(hasSavedMobileAccountSession()).toBe(true);
+    expect(resumeMobileAccountMode()).toBe(true);
+    await initializeMobileLocalFirstRuntime();
+    expect((await getLocalRepository()!.notes.get(note.id))?.content).toBe("edited while paused");
+    expect((await fetchSyncSettings()).mode).toBe("device-only");
+    expect(await accountOutbox()).toEqual(queued);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+
+    await connectSyncServer({ serverUrl });
+    await vi.advanceTimersByTimeAsync(1000);
+    const push = mocks.fetch.mock.calls.find(([url]) => String(url).includes("/push?"));
+    expect(JSON.parse(push![1].body).mutations.map((item: { payload: { content?: string } }) => item.payload.content)).toContain("edited while paused");
+    expect(await accountOutbox()).toHaveLength(0);
   });
   it("drains more than one batch after re-enabling sync", async () => {
     await disableSync();

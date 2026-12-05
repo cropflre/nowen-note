@@ -1,11 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   completeMobileAccountLogin,
   continueMobileLocalMode,
   enterMobileLocalMode,
   getMobileLocalUser,
+  hasSavedMobileAccountSession,
   isMobileLocalMode,
+  MOBILE_LOCAL_MODE_CHANGED_EVENT,
   requestMobileAccountLogin,
+  resumeMobileAccountMode,
 } from "@/lib/mobileLocalMode";
 
 function installCapacitor(platform: string, native = true): void {
@@ -53,6 +56,50 @@ describe("Android 未登录本地模式", () => {
 
     requestMobileAccountLogin();
     expect(isMobileLocalMode()).toBe(false);
+  });
+
+  it("DCC-006: 进入独立本机空间保留账号会话，一键回到账号空间且不动任何本机数据", () => {
+    localStorage.setItem("nowen-token", "signed-in-token");
+    localStorage.setItem("nowen-refresh-token", "refresh-token");
+    localStorage.setItem("nowen-server-url", "https://notes.example.com");
+    const snapshot = () => Object.fromEntries(Array.from({ length: localStorage.length }, (_, index) => {
+      const key = localStorage.key(index)!;
+      return [key, localStorage.getItem(key)];
+    }));
+    const before = snapshot();
+    const changed = vi.fn();
+    window.addEventListener(MOBILE_LOCAL_MODE_CHANGED_EVENT, changed);
+    try {
+      enterMobileLocalMode();
+      expect(isMobileLocalMode()).toBe(true);
+      expect(hasSavedMobileAccountSession()).toBe(true);
+      expect(localStorage.getItem("nowen-token")).toBe("signed-in-token");
+
+      expect(resumeMobileAccountMode()).toBe(true);
+      expect(isMobileLocalMode()).toBe(false);
+      expect(changed).toHaveBeenCalledTimes(2);
+      // 只撤掉本机空间标记：令牌、刷新令牌和服务器地址与进入前完全一致。
+      expect(snapshot()).toEqual(before);
+    } finally {
+      window.removeEventListener(MOBILE_LOCAL_MODE_CHANGED_EVENT, changed);
+    }
+  });
+
+  it("没有完整的已保存会话时，回到账号不会离开本机空间", () => {
+    enterMobileLocalMode();
+    expect(hasSavedMobileAccountSession()).toBe(false);
+    expect(resumeMobileAccountMode()).toBe(false);
+    expect(isMobileLocalMode()).toBe(true);
+
+    localStorage.setItem("nowen-token", "signed-in-token");
+    expect(hasSavedMobileAccountSession()).toBe(false);
+    expect(resumeMobileAccountMode()).toBe(false);
+    expect(isMobileLocalMode()).toBe(true);
+
+    localStorage.setItem("nowen-server-url", "https://notes.example.com");
+    installCapacitor("web", false);
+    expect(hasSavedMobileAccountSession()).toBe(false);
+    expect(resumeMobileAccountMode()).toBe(false);
   });
 
   it("不会改变 Web 和 iOS 的既有登录流程", () => {

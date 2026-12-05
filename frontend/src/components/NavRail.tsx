@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./NavRail.css";
 import { motion } from "framer-motion";
+import type { TFunction } from "i18next";
 import {
   BrainCircuit,
   Archive,
   CircleDot,
   Bell,
+  Cloud,
   CloudOff,
   FolderOpen,
   Files,
@@ -60,13 +62,18 @@ import {
 import { clearDesktopDirectRemote } from "@/lib/desktopLocalSession";
 import { clearLocalIdMap, clearQueue, getQueueLength } from "@/lib/offlineQueue";
 import { AccountLoginHistoryDialog } from "@/components/AccountLoginHistory";
+import { choose, confirm } from "@/components/ui/confirm";
 import { isAccountLoginHistorySupported } from "@/lib/accountLoginHistory";
 import {
   enterMobileLocalMode,
+  hasSavedMobileAccountSession,
   isAndroidNativeRuntime,
   isMobileLocalMode,
   requestMobileAccountLogin,
+  resumeMobileAccountMode,
 } from "@/lib/mobileLocalMode";
+import { connectSyncServer, disableSync, fetchSyncDiagnostics, fetchSyncSettings } from "@/lib/syncLocalApi";
+import { toast } from "@/lib/toast";
 
 type NavGroup = "workspace" | "modules" | "tools";
 
@@ -112,6 +119,68 @@ const NAV_CONFIG: NavConfigItem[] = [
   { icon: <Link2 size={RAIL_ICON_SIZE} />, labelKey: "sidebar.shareManagement", mode: "shares", group: "tools" },
 ];
 
+/**
+ * 安卓/鸿蒙的「切回本地」：优先在当前账号库里暂停同步，已同步的笔记照常离线可用；
+ * 切到独立的「仅此设备」空间要再确认一次。两种做法都不改动账号库、Outbox 和登录会话
+ * （DCC-006 / DCC-009）。
+ */
+async function chooseMobileOfflineMode(t: TFunction): Promise<void> {
+  const [settings, diagnostics] = await Promise.all([
+    fetchSyncSettings().catch(() => null),
+    fetchSyncDiagnostics().catch(() => null),
+  ]);
+  const paused = settings?.mode === "device-only";
+  const pending = diagnostics?.pendingMutations ?? 0;
+  const pendingNotice = pending > 0 ? t("mobileSync.offline.pendingNotice", { count: pending }) : "";
+  const paragraphs = (...items: string[]) => items.filter(Boolean).join("\n\n");
+
+  const choice = await choose({
+    title: paused ? t("mobileSync.offline.pausedTitle") : t("mobileSync.offline.chooseTitle"),
+    description: paragraphs(paused ? t("mobileSync.offline.pausedBody") : t("mobileSync.offline.chooseBody"), pendingNotice),
+    cancelText: t("common.cancel"),
+    choices: [
+      paused
+        ? { value: "resume", label: t("mobileSync.offline.resumeSync") }
+        : { value: "pause", label: t("mobileSync.offline.pauseSync") },
+      { value: "local-space", label: t("mobileSync.offline.switchToLocalSpace"), variant: "outline" },
+    ],
+  });
+
+  if (choice === "local-space") {
+    const confirmed = await confirm({
+      title: t("mobileSync.offline.confirmLocalSpaceTitle"),
+      description: paragraphs(
+        t("mobileSync.offline.confirmLocalSpaceBody"),
+        pendingNotice,
+        t("mobileSync.offline.localSpaceImportNotice"),
+      ),
+      confirmText: t("mobileSync.offline.confirmLocalSpace"),
+      cancelText: t("common.cancel"),
+    });
+    if (!confirmed) return;
+    enterMobileLocalMode();
+    window.location.reload();
+    return;
+  }
+
+  try {
+    if (choice === "pause") {
+      await disableSync();
+      toast.success(t("mobileSync.offline.paused"), 6000);
+    } else if (choice === "resume") {
+      if (!settings?.authorized) {
+        requestMobileAccountLogin();
+        window.location.reload();
+        return;
+      }
+      await connectSyncServer({ serverUrl: settings.profiles[0]?.serverUrl || getServerUrl() });
+      toast.success(t("mobileSync.offline.resumed"));
+    }
+  } catch {
+    toast.error(t("mobileSync.settingsChangeFailed"));
+  }
+}
+
 export default function NavRail({ variant = "desktop", notificationCount = 0 }: { variant?: "desktop" | "mobile"; notificationCount?: number } = {}) {
   const { t } = useTranslation();
   const { state } = useApp();
@@ -128,6 +197,8 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
   const showLabel = effectiveMode === "label";
   const isMobile = variant === "mobile";
   const localDeviceMode = isMobileLocalMode();
+  const savedAccountSession = localDeviceMode && hasSavedMobileAccountSession();
+  const offlineChoiceOpenRef = useRef(false);
   const noteWorkspaceActive = !NON_NOTE_WORKSPACE_VIEWS.has(state.viewMode);
 
   const [workspaceId, setWorkspaceId] = useState(getCurrentWorkspace);
@@ -244,8 +315,13 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
 
   const handleSwitchToLocal = useCallback(async () => {
     if (isAndroidNativeRuntime()) {
-      enterMobileLocalMode();
-      window.location.reload();
+      if (offlineChoiceOpenRef.current) return;
+      offlineChoiceOpenRef.current = true;
+      try {
+        await chooseMobileOfflineMode(t);
+      } finally {
+        offlineChoiceOpenRef.current = false;
+      }
       return;
     }
     if (!canSwitchBackToLocal) return;
@@ -304,6 +380,15 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
     requestMobileAccountLogin();
     window.location.reload();
   }, []);
+
+  const handleResumeAccount = useCallback(() => {
+    if (!resumeMobileAccountMode()) requestMobileAccountLogin();
+    window.location.reload();
+  }, []);
+
+  // 本机保留着账号会话时，「登录」只用于换成其他账号；回到原账号走单独的按钮。
+  const accountLoginLabel = savedAccountSession ? t("sidebar.loginOtherAccount") : t("sidebar.loginAndSync");
+  const accountLoginShortLabel = savedAccountSession ? t("sidebar.loginOtherAccountShort") : t("sidebar.loginAndSync");
 
   const railWidthClass = showLabel ? "w-16" : "w-12";
   // nowen-press：颜色过渡 + 按下轻微缩放（motion.css，减少动态效果时不缩放）。
@@ -491,16 +576,29 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
           </button>
         )}
 
+        {savedAccountSession && (
+          <button
+            data-mobile-drawer-rail-item=""
+            onClick={handleResumeAccount}
+            title={showLabel ? undefined : t("sidebar.resumeAccount")}
+            aria-label={t("sidebar.resumeAccount")}
+            className={cn(itemBaseClass, "text-tx-tertiary hover:bg-app-hover hover:text-accent-primary")}
+          >
+            <Cloud size={16} />
+            {showLabel && <span className="text-[10px] leading-none mt-0.5 max-w-full truncate px-1">{t("sidebar.resumeAccountShort")}</span>}
+          </button>
+        )}
+
         {localDeviceMode ? (
           <button
             data-mobile-drawer-rail-item=""
             onClick={handleAccountLogin}
-            title={showLabel ? undefined : t("sidebar.loginAndSync")}
-            aria-label={t("sidebar.loginAndSync")}
+            title={showLabel ? undefined : accountLoginLabel}
+            aria-label={accountLoginLabel}
             className={cn(itemBaseClass, "text-tx-tertiary hover:bg-app-hover hover:text-accent-primary")}
           >
             <LogIn size={16} />
-            {showLabel && <span className="text-[10px] leading-none mt-0.5 max-w-full truncate px-1">{t("sidebar.loginAndSync")}</span>}
+            {showLabel && <span className="text-[10px] leading-none mt-0.5 max-w-full truncate px-1">{accountLoginShortLabel}</span>}
           </button>
         ) : (
           <button

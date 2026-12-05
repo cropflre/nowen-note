@@ -2,6 +2,7 @@ import type { User } from "@/types";
 
 const LOGIN_REQUESTED_KEY = "nowen-mobile-account-login-requested";
 const FORCE_LOCAL_KEY = "nowen-mobile-force-local-mode";
+const SERVER_URL_KEY = "nowen-server-url";
 
 export const MOBILE_LOCAL_ACCOUNT_ID = "android-device-local";
 export const MOBILE_LOCAL_USER_ID = "android-local-user";
@@ -65,6 +66,33 @@ export function enterMobileLocalMode(): void {
     localStorage.removeItem(LOGIN_REQUESTED_KEY);
   } catch { /* ignore */ }
   notifyModeChanged();
+}
+
+/** 本机仍保存着已登录账号的会话（令牌和服务器地址），可以不重新登录直接回到该账号空间。 */
+export function hasSavedMobileAccountSession(): boolean {
+  if (!isAndroidNativeRuntime()) return false;
+  try {
+    const serverUrl = localStorage.getItem(SERVER_URL_KEY)?.trim() || "";
+    return hasAccessToken() && /^https?:\/\/.+/i.test(serverUrl);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 从独立本机空间回到已保存会话的账号空间，两边的本机数据都不改动。
+ * 令牌已过期时由登录守卫引导重新登录；没有已保存会话时返回 false 且不改变状态。
+ */
+export function resumeMobileAccountMode(): boolean {
+  if (!hasSavedMobileAccountSession()) return false;
+  try {
+    localStorage.removeItem(FORCE_LOCAL_KEY);
+    localStorage.removeItem(LOGIN_REQUESTED_KEY);
+  } catch {
+    return false;
+  }
+  notifyModeChanged();
+  return true;
 }
 
 export function continueMobileLocalMode(): void {
