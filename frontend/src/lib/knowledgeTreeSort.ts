@@ -69,6 +69,18 @@ export function compareKnowledgeTreePinnedPriority(
   return 0;
 }
 
+export function compareKnowledgeTreeManualOrder(
+  a: KnowledgeTreeNode,
+  b: KnowledgeTreeNode,
+): number {
+  return (
+    compareKnowledgeTreePinnedPriority(a, b)
+    || a.sortOrder - b.sortOrder
+    || a.title.localeCompare(b.title)
+    || a.id.localeCompare(b.id)
+  );
+}
+
 export function compareKnowledgeTreeNodes(
   a: KnowledgeTreeNode,
   b: KnowledgeTreeNode,
@@ -254,7 +266,7 @@ export function planKnowledgeTreeSiblingReorder(
 
   const siblings = nodes
     .filter((node) => (node.parentId ?? null) === (source.parentId ?? null))
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+    .sort(compareKnowledgeTreeManualOrder);
   const withoutSource = siblings.filter((node) => node.id !== sourceId);
   const targetIndex = withoutSource.findIndex((node) => node.id === targetId);
   if (targetIndex < 0) return null;

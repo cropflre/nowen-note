@@ -14,6 +14,7 @@ export interface PublicKnowledgeResourceSummary {
   contentText: string;
   contentFormat: string | null;
   updatedAt: string;
+  isPinned: number;
   sortOrder: number;
   depth: number;
 }
@@ -37,6 +38,7 @@ type ResourceRow = {
   noteContentText: string | null;
   noteContentFormat: string | null;
   noteType: string | null;
+  notePinned: number | null;
   noteUpdatedAt: string | null;
   noteLocked: number | null;
   noteTrashed: number | null;
@@ -147,6 +149,7 @@ function listRows(db: Database.Database, rootNotebookId: string): ResourceRow[] 
       note.contentText AS noteContentText,
       note.contentFormat AS noteContentFormat,
       note.note_type AS noteType,
+      note.isPinned AS notePinned,
       note.updatedAt AS noteUpdatedAt,
       note.isLocked AS noteLocked,
       note.isTrashed AS noteTrashed,
@@ -170,7 +173,13 @@ function listRows(db: Database.Database, rootNotebookId: string): ResourceRow[] 
       AND (node.resourceType <> 'notebook' OR nb.id IS NOT NULL AND nb.isDeleted = 0)
       AND (node.resourceType <> 'note' OR note.id IS NOT NULL AND note.isTrashed = 0 AND note.isLocked = 0)
       AND (node.resourceType <> 'mindmap' OR mm.id IS NOT NULL)
-    ORDER BY subtree.depth ASC, node.sortOrder ASC, lower(COALESCE(note.title, mm.title, nb.name, node.resourceId)), node.id
+    ORDER BY
+      subtree.depth ASC,
+      CASE WHEN node.resourceType = 'note' THEN COALESCE(note.isPinned, 0) ELSE 0 END DESC,
+      node.sortOrder ASC,
+      COALESCE(note.updatedAt, mm.updatedAt, nb.updatedAt, node.updatedAt) DESC,
+      lower(COALESCE(note.title, mm.title, nb.name, node.resourceId)) ASC,
+      node.id ASC
   `).all(rootNotebookId) as ResourceRow[];
 }
 
@@ -216,6 +225,7 @@ export function listPublishedKnowledgeResources(
             ? "excel"
             : row.noteContentFormat,
       updatedAt: updatedAtOf(row),
+      isPinned: row.rawResourceType === "note" && row.notePinned === 1 ? 1 : 0,
       sortOrder: row.sortOrder,
       depth: row.depth,
     };

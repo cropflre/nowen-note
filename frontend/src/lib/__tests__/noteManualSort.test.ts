@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canNotesBeReorderedTogether,
   findTouchDropTarget,
+  getDropZoneFromClientY,
   getNoteListDragHint,
   reorderNotesWithinNotebook,
   shouldShowTouchReorderAction,
@@ -133,6 +134,14 @@ describe("mobile touch reorder gating", () => {
     expect(canNotesBeReorderedTogether(note("a"), note("b", "other"))).toBe(false);
     expect(canNotesBeReorderedTogether(note("a", "nb", 1), note("b"))).toBe(false);
     expect(canNotesBeReorderedTogether({ ...note("a"), isPinned: 1 }, { ...note("b"), isPinned: 0 })).toBe(false);
+  });
+
+  it("根据指针纵坐标判断落到卡片上半区或下半区，支持拖到最后一条之后", () => {
+    const rect = { top: 100, height: 80 };
+    expect(getDropZoneFromClientY(120, rect)).toBe("before");
+    expect(getDropZoneFromClientY(139, rect)).toBe("before");
+    expect(getDropZoneFromClientY(140, rect)).toBe("after");
+    expect(getDropZoneFromClientY(175, rect)).toBe("after");
   });
 
   it("按触摸纵坐标计算目标卡片及上下插入位置", () => {
