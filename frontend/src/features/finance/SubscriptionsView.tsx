@@ -14,6 +14,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Wand2,
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ import type {
 } from "./financeTypes";
 import { Card, EmptyState, Field, Modal, Money, Segmented, financeErrorMessage, inputClass, useFinance, useMoneyFormatter } from "./financeUi";
 import AccountSelect from "./AccountSelect";
+import SubscriptionCandidatesDialog from "./SubscriptionCandidatesDialog";
 import SubscriptionDialog from "./SubscriptionDialog";
 
 type SubscriptionFilterGroup = "all" | "active" | "ended";
@@ -635,6 +637,7 @@ export default function SubscriptionsView() {
   const [items, setItems] = useState<FinanceSubscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [candidatesOpen, setCandidatesOpen] = useState(false);
   const [editing, setEditing] = useState<FinanceSubscription | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [renewing, setRenewing] = useState<FinanceSubscription | null>(null);
@@ -790,6 +793,16 @@ export default function SubscriptionsView() {
 
         <Button
           size="sm"
+          variant="outline"
+          onClick={() => setCandidatesOpen(true)}
+          className="h-9 gap-1.5 rounded-full px-3.5"
+        >
+          <Wand2 size={14} />
+          <span>{t("finance.subscriptions.candidates.trigger")}</span>
+        </Button>
+
+        <Button
+          size="sm"
           onClick={() => { setEditing(null); setDialogOpen(true); }}
           className="h-9 gap-1.5 rounded-full px-4"
         >
@@ -806,10 +819,16 @@ export default function SubscriptionsView() {
           icon={<Repeat size={26} className="text-accent-primary" />}
           text={t("finance.subscriptions.empty")}
           action={
-            <Button size="sm" onClick={() => { setEditing(null); setDialogOpen(true); }}>
-              <Plus size={14} className="mr-1" />
-              {t("finance.subscriptions.new")}
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setCandidatesOpen(true)}>
+                <Wand2 size={14} className="mr-1" />
+                {t("finance.subscriptions.candidates.trigger")}
+              </Button>
+              <Button size="sm" onClick={() => { setEditing(null); setDialogOpen(true); }}>
+                <Plus size={14} className="mr-1" />
+                {t("finance.subscriptions.new")}
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -843,6 +862,11 @@ export default function SubscriptionsView() {
       <RenewSubscriptionDialog
         sub={renewing}
         onClose={() => setRenewing(null)}
+      />
+
+      <SubscriptionCandidatesDialog
+        open={candidatesOpen}
+        onClose={() => setCandidatesOpen(false)}
       />
     </div>
   );

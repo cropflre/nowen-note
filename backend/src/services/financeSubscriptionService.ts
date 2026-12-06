@@ -17,6 +17,10 @@ import {
   type SubscriptionStatus,
 } from "../lib/financeMath.js";
 import { FinanceError, FinanceService } from "./financeService.js";
+import {
+  discoverSubscriptionCandidates,
+  type DiscoverCandidatesResult,
+} from "../lib/financeSubscriptionCandidates.js";
 
 const SUBSCRIPTION_KINDS = new Set<SubscriptionKind>(["membership", "utility"]);
 const SUBSCRIPTION_CYCLES = new Set<SubscriptionCycle>(["weekly", "monthly", "quarterly", "yearly", "custom"]);
@@ -720,5 +724,204 @@ export class FinanceSubscriptionService {
       payment: publicPayment(paymentRow),
       transaction: createdTx,
     };
+  }
+
+  /**
+   * 从历史支出流水自动识别周期性订阅候选，并反向发现已有订阅可补全的匹配关键词（Issue #957）。
+   */
+  discoverCandidates(
+    query: Record<string, string | undefined> = {},
+    today = localDateKey(),
+  ): DiscoverCandidatesResult {
+    const rawMinCount = query.minCount !== undefined ? Number.parseInt(query.minCount, 10) : 2;
+    const minCount = Number.isFinite(rawMinCount) && rawMinCount >= 2 ? Math.min(rawMinCount, 20) : 2;
+    const includeStopped = query.includeStopped !== "0" && query.includeStopped !== "false";
+
+    const expenses = this.listExpenseTransactions().map((tx) => ({
+      id: tx.id,
+      amountCents: tx.amountCents,
+      occurredOn: tx.occurredOn,
+      note: tx.note ?? "",
+      payee: tx.payee ?? "",
+      tags: safeParseTagsJson(tx.tagsJson),
+      accountId: tx.accountId,
+      accountName: tx.accountName ?? null,
+      categoryId: tx.categoryId ?? null,
+      categoryName: tx.categoryName ?? null,
+    }));
+
+    const existingRows = this.db.prepare(`
+      SELECT id, name, kind, status, matchKeywords
+      FROM finance_subscriptions
+      WHERE userId = ? AND deletedAt IS NULL
+    `).all(this.userId) as Array<{
+      id: string;
+      name: string;
+      kind: SubscriptionKind;
+      status: SubscriptionStatus;
+      matchKeywords: string;
+    }>;
+
+    const existingSubs = existingRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      kind: row.kind,
+      status: row.status,
+      matchKeywords: row.matchKeywords ?? "",
+      keywords: parseMatchKeywords(row.matchKeywords),
+    }));
+
+    return discoverSubscriptionCandidates(expenses, existingSubs, {
+      today,
+      minCount,
+      includeStopped,
+    });
+  }
+
+  /**
+   * 批量从确认后的候选项创建订阅（整批原子事务写入，全部校验通过后才入库）。
+   */
+  importCandidates(
+    body: Record<string, unknown>,
+    today = localDateKey(),
+  ): { created: SubscriptionPublic[]; createdCount: number } {
+    const rawItems = body.items;
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      throw bad("BAD_REQUEST", "items must be a non-empty array");
+    }
+    if (rawItems.length > 100) {
+      throw bad("BAD_REQUEST", "at most 100 subscription candidates can be imported at once");
+    }
+
+    const prepared: Array<{
+      name: string;
+      kind: SubscriptionKind;
+      amountCents: number;
+      cycle: SubscriptionCycle;
+      cycleDays: number | null;
+      startedOn: string | null;
+      nextDueOn: string | null;
+      autoRenew: number;
+      accountId: string | null;
+      categoryId: string | null;
+      matchKeywords: string;
+      remindDaysBefore: number | null;
+      status: SubscriptionStatus;
+      note: string;
+      tagsJson: string;
+      sortOrder: number;
+    }> = [];
+
+    for (const raw of rawItems) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        throw bad("BAD_REQUEST", "each item must be an object");
+      }
+      const item = raw as Record<string, unknown>;
+      const name = text(item.name, "name", 80, true);
+      const kind = (item.kind ?? "membership") as SubscriptionKind;
+      if (!SUBSCRIPTION_KINDS.has(kind)) throw bad("BAD_REQUEST", "kind must be membership or utility");
+
+      const amountCents = item.amountCents ?? 0;
+      if (!isAmountCents(amountCents, { allowZero: true })) {
+        throw bad("INVALID_AMOUNT", "amountCents must be a non-negative integer");
+      }
+
+      const cycle = (item.cycle ?? "monthly") as SubscriptionCycle;
+      if (!SUBSCRIPTION_CYCLES.has(cycle)) {
+        throw bad("BAD_REQUEST", "cycle must be weekly, monthly, quarterly, yearly, or custom");
+      }
+      const cycleDays = parseCycleDays(cycle, item.cycleDays);
+      const startedOn = optionalDate(item.startedOn, "startedOn");
+      const nextDueOn = optionalDate(item.nextDueOn, "nextDueOn");
+      const autoRenew = item.autoRenew === false ? 0 : 1;
+      const accountId = this.assertOwnedAccount(
+        typeof item.accountId === "string" && item.accountId.trim() ? item.accountId.trim() : null,
+      );
+      const categoryId = this.assertOwnedExpenseCategory(
+        typeof item.categoryId === "string" && item.categoryId.trim() ? item.categoryId.trim() : null,
+      );
+
+      let matchKeywordsStr = "";
+      if (Array.isArray(item.matchKeywords)) {
+        matchKeywordsStr = item.matchKeywords
+          .filter((v): v is string => typeof v === "string")
+          .map((v) => v.trim())
+          .filter(Boolean)
+          .join(", ");
+      } else if (item.matchKeywords !== undefined && item.matchKeywords !== null) {
+        matchKeywordsStr = text(item.matchKeywords, "matchKeywords", 400);
+      }
+      if (matchKeywordsStr.length > 400) {
+        matchKeywordsStr = matchKeywordsStr.slice(0, 400);
+      }
+
+      const remindDaysBefore = parseRemindDays(item.remindDaysBefore);
+      const status = (item.status ?? "active") as SubscriptionStatus;
+      if (!SUBSCRIPTION_STATUSES.has(status)) {
+        throw bad("BAD_REQUEST", "status must be active, paused, cancelled, or ended");
+      }
+      const note = text(item.note, "note", 500);
+      const tags = parseTags(item.tags);
+      const sortOrder = typeof item.sortOrder === "number" && Number.isSafeInteger(item.sortOrder) ? item.sortOrder : 0;
+
+      prepared.push({
+        name,
+        kind,
+        amountCents,
+        cycle,
+        cycleDays,
+        startedOn,
+        nextDueOn,
+        autoRenew,
+        accountId,
+        categoryId,
+        matchKeywords: matchKeywordsStr,
+        remindDaysBefore,
+        status,
+        note,
+        tagsJson: JSON.stringify(tags),
+        sortOrder,
+      });
+    }
+
+    const insertStmt = this.db.prepare(`
+      INSERT INTO finance_subscriptions (
+        id, userId, name, kind, amountCents, cycle, cycleDays,
+        startedOn, nextDueOn, autoRenew, accountId, categoryId,
+        matchKeywords, remindDaysBefore, status, note, tagsJson, sortOrder
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const createdIds: string[] = [];
+    const runTx = this.db.transaction(() => {
+      for (const item of prepared) {
+        const id = crypto.randomUUID();
+        insertStmt.run(
+          id,
+          this.userId,
+          item.name,
+          item.kind,
+          item.amountCents,
+          item.cycle,
+          item.cycleDays,
+          item.startedOn,
+          item.nextDueOn,
+          item.autoRenew,
+          item.accountId,
+          item.categoryId,
+          item.matchKeywords,
+          item.remindDaysBefore,
+          item.status,
+          item.note,
+          item.tagsJson,
+          item.sortOrder,
+        );
+        createdIds.push(id);
+      }
+    });
+    runTx();
+
+    const created = createdIds.map((id) => this.getSubscriptionDetail(id, today));
+    return { created, createdCount: created.length };
   }
 }

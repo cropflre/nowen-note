@@ -88,6 +88,10 @@ export default function BillImportDialog({ open, onClose }: { open: boolean; onC
       setError(t("finance.errors.code.ACCOUNT_REQUIRED"));
       return;
     }
+    if (preview.statementReconciliation && !preview.statementReconciliation.passed) {
+      setError(t("finance.errors.code.RECONCILIATION_FAILED"));
+      return;
+    }
     setCommitting(true);
     setError(null);
     try {
@@ -149,8 +153,13 @@ export default function BillImportDialog({ open, onClose }: { open: boolean; onC
   const filteredRows: FinanceImportPreviewRow[] = useMemo(() => {
     if (!preview) return [];
     if (rowFilter === "all") return preview.rows;
+    if (rowFilter === "import") {
+      return preview.rows.filter((r) => r.action === "import" || r.action === "refund_offset");
+    }
     return preview.rows.filter((r) => r.action === rowFilter);
   }, [preview, rowFilter]);
+
+  const reconcileFailed = Boolean(preview?.statementReconciliation && !preview.statementReconciliation.passed);
 
   const sourceLabel = (src: string) =>
     t(`finance.imports.source.${src}`, { defaultValue: src || t("finance.imports.source.generic") });
@@ -169,14 +178,16 @@ export default function BillImportDialog({ open, onClose }: { open: boolean; onC
           {tab === "import" && preview && (
             <Button
               size="sm"
-              disabled={committing || preview.summary.importCount === 0}
+              disabled={committing || reconcileFailed || preview.summary.importCount === 0}
               onClick={() => void handleCommit()}
             >
               {committing
                 ? t("finance.imports.committing")
-                : preview.summary.importCount === 0
-                  ? t("finance.imports.nothingToImport")
-                  : t("finance.imports.commit", { count: preview.summary.importCount })}
+                : reconcileFailed
+                  ? t("finance.imports.reconcile.blockedButton")
+                  : preview.summary.importCount === 0
+                    ? t("finance.imports.nothingToImport")
+                    : t("finance.imports.commit", { count: preview.summary.importCount })}
             </Button>
           )}
         </>
@@ -198,7 +209,7 @@ export default function BillImportDialog({ open, onClose }: { open: boolean; onC
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.xlsx,.txt"
+              accept=".csv,.xlsx,.txt,.pdf,.zip"
               className="hidden"
               onChange={(event) => {
                 const chosen = event.target.files?.[0] ?? null;
@@ -265,6 +276,78 @@ export default function BillImportDialog({ open, onClose }: { open: boolean; onC
                   <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
                     <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                     <span>{t("finance.imports.duplicateFileWarn")}</span>
+                  </div>
+                )}
+
+                {preview.statementReconciliation && (
+                  <div
+                    className={cn(
+                      "space-y-2 rounded-2xl border px-3.5 py-2.5 text-xs",
+                      preview.statementReconciliation.passed
+                        ? "border-emerald-500/30 bg-emerald-500/8 text-emerald-800 dark:text-emerald-200"
+                        : "border-accent-danger/40 bg-accent-danger/10 text-accent-danger",
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                        {preview.statementReconciliation.passed ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
+                        {t("finance.imports.reconcile.title")} ·{" "}
+                        {preview.statementReconciliation.passed
+                          ? t("finance.imports.reconcile.passed")
+                          : t("finance.imports.reconcile.failed")}
+                      </span>
+                      <span className="text-[11px] opacity-80">
+                        {preview.statementReconciliation.cardAccountType} ·{" "}
+                        {t("finance.imports.reconcile.months", { count: preview.statementReconciliation.statementCount })}
+                      </span>
+                    </div>
+                    <p className="text-[11px] opacity-90">
+                      {t("finance.imports.reconcile.matchedRefunds", {
+                        matched: preview.statementReconciliation.matchedRefundCount,
+                        unmatched: preview.statementReconciliation.unmatchedRefundCount,
+                        repayments: preview.statementReconciliation.repaymentCount,
+                      })}
+                    </p>
+                    {preview.statementReconciliation.suggestedInitialBalanceCents !== null &&
+                      preview.statementReconciliation.suggestedInitialBalanceCents !== 0 && (
+                        <p className="text-[11px] opacity-90">
+                          {t("finance.imports.reconcile.initBalanceHint", {
+                            amount: format(preview.statementReconciliation.suggestedInitialBalanceCents, true),
+                          })}
+                        </p>
+                      )}
+                    <div className="space-y-1 text-[11px] font-mono opacity-90">
+                      {preview.statementReconciliation.statements.slice(0, 6).map((st) => {
+                        const diff = st.recursiveDiffCents ?? st.intraDiffCents;
+                        return (
+                          <div key={st.stmtMonth} className="flex flex-wrap items-center justify-between gap-2">
+                            <span>
+                              {t("finance.imports.reconcile.formulaSummary", {
+                                month: st.stmtMonth,
+                                bf: format(st.balanceBfCents),
+                                pay: format(st.parsedPaymentsCents),
+                                charges: format(st.parsedChargesCents),
+                                refunds: format(st.parsedRefundsCents),
+                                computed: format(st.recursiveExpectedNewBalanceCents ?? st.computedNewBalanceCents),
+                                actual: format(st.newBalanceCents),
+                              })}
+                            </span>
+                            {diff !== 0 && (
+                              <span className="font-semibold">
+                                {t("finance.imports.reconcile.diffLabel", { diff: format(diff, true) })}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {preview.statementReconciliation.errors.length > 0 && (
+                      <ul className="list-disc space-y-0.5 pl-4 text-[11px]">
+                        {preview.statementReconciliation.errors.map((err, idx) => (
+                          <li key={idx}>{err}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )}
 
@@ -378,11 +461,18 @@ export default function BillImportDialog({ open, onClose }: { open: boolean; onC
                             <td
                               className={cn(
                                 "whitespace-nowrap px-2.5 py-1.5 text-right font-medium tabular-nums",
-                                row.type === "income" ? "text-emerald-600 dark:text-emerald-400" : "text-tx-primary",
+                                row.type === "income" || row.type === "adjustment"
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-tx-primary",
                               )}
                             >
                               {row.amountCents > 0
-                                ? format(row.type === "income" ? row.amountCents : -row.amountCents, true)
+                                ? format(
+                                    row.type === "income" || row.type === "adjustment"
+                                      ? row.amountCents
+                                      : -row.amountCents,
+                                    true,
+                                  )
                                 : "-"}
                             </td>
                             <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
@@ -390,6 +480,7 @@ export default function BillImportDialog({ open, onClose }: { open: boolean; onC
                                 className={cn(
                                   "inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium",
                                   row.action === "import" && "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+                                  row.action === "refund_offset" && "bg-sky-500/12 text-sky-700 dark:text-sky-300",
                                   row.action === "duplicate" && "bg-amber-500/12 text-amber-700 dark:text-amber-300",
                                   row.action === "neutral" && "bg-app-hover text-tx-tertiary",
                                   row.action === "invalid" && "bg-accent-danger/12 text-accent-danger",

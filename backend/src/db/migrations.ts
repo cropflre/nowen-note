@@ -33,6 +33,7 @@ import { taskComposerMigration } from "./taskComposerMigration.js";
 import { financeMigration } from "./financeMigration.js";
 import { financeSubscriptionsMigration } from "./financeSubscriptionsMigration.js";
 import { financeBillImportsMigration } from "./financeBillImportsMigration.js";
+import { financeStatementImportsMigration } from "./financeStatementImportsMigration.js";
 import { syncV2SnapshotRepeatPageMigration } from "./syncV2SnapshotRepeatPageMigration.js";
 import { syncConflictOneOpenPerEntityMigration } from "./syncConflictOneOpenPerEntityMigration.js";
 /**
@@ -484,6 +485,7 @@ export const MIGRATIONS: Migration[] = [
   syncConflictOneOpenPerEntityMigration,
   financeSubscriptionsMigration,
   financeBillImportsMigration,
+  financeStatementImportsMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

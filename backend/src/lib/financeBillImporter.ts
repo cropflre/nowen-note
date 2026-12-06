@@ -14,9 +14,17 @@
  */
 import crypto from "node:crypto";
 import JSZip from "jszip";
+import {
+  isPdfBuffer,
+  isZipArchiveFilename,
+  parsePdfStatementBundle,
+  type ParsedBankStatement,
+  type StatementSection,
+  type StatementTransactionKind,
+} from "./financePdfStatementImporter.js";
 
 export type BillSource = "alipay" | "wechat" | "jd" | "cmb" | "bank" | "generic";
-export type BillEncoding = "utf-8" | "utf-8-bom" | "gbk" | "xlsx";
+export type BillEncoding = "utf-8" | "utf-8-bom" | "gbk" | "xlsx" | "pdf" | "zip-pdf";
 
 export type MappingField =
   | "orderNo"
@@ -38,7 +46,7 @@ export interface ParsedBillRow {
   rowIndex: number;
   status: "import" | "neutral" | "invalid";
   reason: string | null;
-  type: "expense" | "income" | null;
+  type: "expense" | "income" | "adjustment" | null;
   amountCents: number;
   amountGrossCents: number | null;
   refundCents: number;
@@ -55,6 +63,9 @@ export interface ParsedBillRow {
   tradeType: string;
   paymentMethod: string;
   categoryHint: string;
+  statementKind?: StatementTransactionKind;
+  statementSection?: StatementSection;
+  statementMonth?: string;
 }
 
 export interface ParsedBillDocument {
@@ -67,6 +78,9 @@ export interface ParsedBillDocument {
   mapping: ColumnMapping;
   totalDataRows: number;
   rows: ParsedBillRow[];
+  isCreditCardStatement?: boolean;
+  pdfStatements?: ParsedBankStatement[];
+  parseWarnings?: string[];
 }
 
 export interface ParseBillOptions {
@@ -147,7 +161,9 @@ const SEPARATOR_ROW_RE = /^[-=*_—─━·\s]+$/;
 // ---------------------------------------------------------------------------
 
 export function isXlsxBuffer(buffer: Buffer, filename: string): boolean {
-  if (filename.toLowerCase().endsWith(".xlsx")) return true;
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".xlsx")) return true;
+  if (lower.endsWith(".zip") || lower.endsWith(".pdf")) return false;
   return buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b && buffer[2] === 0x03 && buffer[3] === 0x04;
 }
 
@@ -685,6 +701,80 @@ function buildNote(name: string, remark: string, payee: string, paymentMethod: s
 // ---------------------------------------------------------------------------
 
 export async function parseBillBuffer(buffer: Buffer, options: ParseBillOptions): Promise<ParsedBillDocument> {
+  // 银行 PDF 对账单与 ZIP 批量 PDF 对账单（Issue #956）
+  if (isPdfBuffer(buffer, options.filename) || isZipArchiveFilename(options.filename)) {
+    const bundle = await parsePdfStatementBundle(buffer, {
+      filename: options.filename,
+      accountRefOverride: options.accountRefOverride,
+    });
+    const source: BillSource =
+      options.sourceHint && options.sourceHint !== "auto" ? options.sourceHint : bundle.source;
+
+    const rows: ParsedBillRow[] = [];
+    let seq = 0;
+    for (const stmt of bundle.statements) {
+      for (const row of stmt.rows) {
+        seq += 1;
+        const type: "expense" | "adjustment" =
+          row.kind === "repayment" || row.kind === "refund" ? "adjustment" : "expense";
+        const suffix =
+          row.currency && row.currency !== "CN" && row.originalAmountRaw
+            ? ` [${row.originalAmountRaw} ${row.currency}]`
+            : "";
+        const kindTag =
+          row.kind === "repayment"
+            ? "[信用卡还款] "
+            : row.kind === "refund"
+              ? "[账单退款] "
+              : row.kind === "installment"
+                ? "[分期] "
+                : row.kind === "fee"
+                  ? "[费用/利息] "
+                  : "";
+        rows.push({
+          rowIndex: seq,
+          status: "import",
+          reason: null,
+          type,
+          amountCents: row.amountCents,
+          amountGrossCents: null,
+          refundCents: 0,
+          occurredOn: row.occurredOn,
+          paidAt: row.occurredOn,
+          payee: row.payee,
+          note: `${kindTag}${row.description}${suffix}`.slice(0, 2000),
+          orderNo: null,
+          externalId: row.externalId,
+          timeAmountHash: row.timeAmountHash,
+          importHash: row.importHash,
+          rawDirection: row.section,
+          rawStatus: row.kind,
+          tradeType: row.section,
+          paymentMethod: stmt.accountLabel,
+          categoryHint: "",
+          statementKind: row.kind,
+          statementSection: row.section,
+          statementMonth: row.statementMonth,
+        });
+      }
+    }
+
+    return {
+      source,
+      encoding: bundle.encoding,
+      accountRef: bundle.accountRef,
+      accountLabel: bundle.accountLabel,
+      headerRowIndex: 0,
+      headers: ["交易日", "记账日", "交易摘要", "人民币金额", "卡号末四位", "交易地金额"],
+      mapping: { date: 0, dateAlt: 1, name: 2, amount: 3 },
+      totalDataRows: rows.length,
+      rows,
+      isCreditCardStatement: true,
+      pdfStatements: bundle.statements,
+      parseWarnings: bundle.warnings,
+    };
+  }
+
   let matrix: string[][];
   let encoding: BillEncoding;
 

@@ -46,6 +46,7 @@ async function readImportInput(c: Context): Promise<ImportRequestInput> {
             return typeof v === "string" && v.trim() ? v.trim() : undefined;
         };
         const autoCreateRaw = str("autoCreateAccount");
+        const applyInitRaw = str("applyInitialBalance");
         return {
             filename: str("filename") ?? file.name ?? "bill.csv",
             buffer: Buffer.from(ab),
@@ -54,6 +55,7 @@ async function readImportInput(c: Context): Promise<ImportRequestInput> {
             accountRef: str("accountRef"),
             autoCreateAccount: autoCreateRaw === "true" || autoCreateRaw === "1",
             accountName: str("accountName"),
+            applyInitialBalance: applyInitRaw === undefined ? undefined : applyInitRaw === "true" || applyInitRaw === "1",
         };
     }
 
@@ -75,6 +77,7 @@ async function readImportInput(c: Context): Promise<ImportRequestInput> {
         accountRef: typeof body.accountRef === "string" ? body.accountRef : undefined,
         autoCreateAccount: body.autoCreateAccount === true,
         accountName: typeof body.accountName === "string" ? body.accountName : undefined,
+        applyInitialBalance: typeof body.applyInitialBalance === "boolean" ? body.applyInitialBalance : undefined,
     };
 }
 
@@ -145,6 +148,8 @@ finance.delete("/transactions/:id", run((c) => service(c).deleteTransaction(c.re
 // ----- Subscriptions -----
 finance.get("/subscriptions", run((c) => subscriptionService(c).listSubscriptions(c.req.query(), today(c))));
 finance.post("/subscriptions", run(async (c) => subscriptionService(c).createSubscription(await readBody(c), today(c)), 201));
+finance.get("/subscriptions/candidates", run((c) => subscriptionService(c).discoverCandidates(c.req.query(), today(c))));
+finance.post("/subscriptions/candidates/import", run(async (c) => subscriptionService(c).importCandidates(await readBody(c), today(c)), 201));
 finance.get("/subscriptions/:id", run((c) => subscriptionService(c).getSubscriptionDetail(c.req.param("id"), today(c))));
 finance.patch("/subscriptions/:id", run(async (c) => subscriptionService(c).updateSubscription(c.req.param("id"), await readBody(c), today(c))));
 finance.delete("/subscriptions/:id", run((c) => subscriptionService(c).deleteSubscription(c.req.param("id"))));
@@ -179,6 +184,7 @@ finance.post("/assets/:id/sell", run(async (c) => service(c).sellAsset(c.req.par
 finance.post("/import/preview", run(async (c) => importService(c).previewImport(await readImportInput(c))));
 finance.post("/import/commit", run(async (c) => importService(c).commitImport(await readImportInput(c)), 201));
 finance.get("/imports", run((c) => importService(c).listBatches()));
+finance.get("/imports/statements", run((c) => importService(c).listStatementSummaries(c.req.query("accountId"))));
 finance.get("/imports/:id/raw", run((c) => {
     const raw = importService(c).getBatchRawFile(c.req.param("id"));
     const encodedName = encodeURIComponent(raw.filename);

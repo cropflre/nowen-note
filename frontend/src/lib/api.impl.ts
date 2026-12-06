@@ -1425,6 +1425,25 @@ export const api = {
         ),
       deleteSubscription: (id: string) =>
         request<{ success: boolean }>(`/finance/subscriptions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      subscriptionCandidates: (options?: { today?: string; includeStopped?: boolean; minCount?: number }) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionCandidatesResponse>(
+          `/finance/subscriptions/candidates${qs({
+            today: options?.today,
+            includeStopped: options?.includeStopped === false ? "0" : undefined,
+            minCount: options?.minCount,
+          })}`,
+        ),
+      importSubscriptionCandidates: (
+        items: import("@/features/finance/financeTypes").FinanceSubscriptionInput[],
+        today?: string,
+      ) =>
+        request<{
+          created: import("@/features/finance/financeTypes").FinanceSubscriptionDetail[];
+          createdCount: number;
+        }>(`/finance/subscriptions/candidates/import${qs({ today })}`, {
+          method: "POST",
+          ...json({ items }),
+        }),
       renewSubscription: (
         id: string,
         data: import("@/features/finance/financeTypes").FinanceSubscriptionRenewInput,
@@ -1474,6 +1493,7 @@ export const api = {
           accountRef?: string;
           autoCreateAccount?: boolean;
           accountName?: string;
+          applyInitialBalance?: boolean;
         } = {},
       ) => {
         const token = getToken();
@@ -1484,6 +1504,9 @@ export const api = {
         if (options.accountRef) form.append("accountRef", options.accountRef);
         if (options.autoCreateAccount) form.append("autoCreateAccount", "true");
         if (options.accountName) form.append("accountName", options.accountName);
+        if (options.applyInitialBalance !== undefined) {
+          form.append("applyInitialBalance", options.applyInitialBalance ? "true" : "false");
+        }
         const res = await fetch(`${getBaseUrl()}/finance/import/commit`, {
           method: "POST",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -1499,6 +1522,10 @@ export const api = {
       },
       importBatches: () =>
         request<import("@/features/finance/financeTypes").FinanceImportBatch[]>("/finance/imports"),
+      importStatementSummaries: (accountId?: string) =>
+        request<import("@/features/finance/financeTypes").FinanceImportStatementSummary[]>(
+          `/finance/imports/statements${qs({ accountId })}`,
+        ),
       downloadImportRaw: async (id: string) => {
         const token = getToken();
         const res = await fetch(`${getBaseUrl()}/finance/imports/${encodeURIComponent(id)}/raw`, {

@@ -272,14 +272,132 @@ export interface FinanceSubscriptionRenewInput {
   transactionId?: string | null;
 }
 
+export interface FinanceSubscriptionCandidateSample {
+  transactionId: string;
+  occurredOn: string;
+  amountCents: number;
+  payee: string;
+  note: string;
+  accountId: string;
+  accountName: string | null;
+}
+
+export interface FinanceSubscriptionCandidate {
+  groupKey: string;
+  name: string;
+  kind: FinanceSubscriptionKind;
+  cycle: FinanceSubscriptionCycle;
+  cycleDays: number | null;
+  cycleUncertain: boolean;
+  medianIntervalDays: number | null;
+  cycleConfidence: number;
+  amountCents: number;
+  matchKeywords: string[];
+  count: number;
+  totalCents: number;
+  firstOn: string;
+  lastOn: string;
+  nextDueOn: string | null;
+  possiblyStopped: boolean;
+  daysSinceLast: number;
+  suggestedAccountId: string | null;
+  suggestedCategoryId: string | null;
+  samples: FinanceSubscriptionCandidateSample[];
+}
+
+export interface FinanceSubscriptionKeywordSuggestion {
+  subscriptionId: string;
+  subscriptionName: string;
+  groupKey: string;
+  existingKeywords: string[];
+  suggestedKeywords: string[];
+  mergedMatchKeywords: string;
+  currentMatchedCount: number;
+  additionalCount: number;
+  additionalAmountCents: number;
+  samples: FinanceSubscriptionCandidateSample[];
+}
+
+export interface FinanceSubscriptionCandidatesResponse {
+  analyzedTransactionCount: number;
+  candidates: FinanceSubscriptionCandidate[];
+  keywordSuggestions: FinanceSubscriptionKeywordSuggestion[];
+}
+
 export type FinanceBillSource = "alipay" | "wechat" | "jd" | "cmb" | "bank" | "generic";
+
+export type FinanceStatementTransactionKind = "expense" | "installment" | "fee" | "repayment" | "refund";
+
+export interface FinanceStatementReconcileEntry {
+  stmtMonth: string;
+  sourceFilename: string;
+  card: string;
+  cardAccountType: string;
+  balanceBfCents: number;
+  paymentCents: number;
+  newChargesCents: number;
+  adjustmentCents: number;
+  interestCents: number;
+  newBalanceCents: number;
+  parsedChargesCents: number;
+  parsedPaymentsCents: number;
+  parsedRefundsCents: number;
+  computedNewBalanceCents: number;
+  intraDiffCents: number;
+  recursiveExpectedNewBalanceCents: number | null;
+  recursiveDiffCents: number | null;
+  prevAnchorMonth: string | null;
+  prevAnchorNewBalanceCents: number | null;
+  passed: boolean;
+  reasons: string[];
+}
+
+export interface FinanceStatementReconciliationReport {
+  passed: boolean;
+  toleranceCents: number;
+  cardAccountType: string;
+  card: string;
+  statementCount: number;
+  suggestedInitialBalanceCents: number | null;
+  matchedRefundCount: number;
+  unmatchedRefundCount: number;
+  repaymentCount: number;
+  statements: FinanceStatementReconcileEntry[];
+  errors: string[];
+  warnings: string[];
+}
+
+export interface FinanceImportStatementSummary {
+  id: string;
+  batchId: string;
+  accountId: string;
+  accountName: string | null;
+  source: string;
+  card: string;
+  cardAccountType: string;
+  stmtMonth: string;
+  stmtDate: string | null;
+  dueDate: string | null;
+  creditLimitCents: number | null;
+  minPaymentCents: number | null;
+  newBalanceCents: number;
+  balanceBfCents: number;
+  paymentCents: number;
+  newChargesCents: number;
+  adjustmentCents: number;
+  interestCents: number;
+  reconciledDiffCents: number;
+  reconcileStatus: "passed" | "warn" | "failed";
+  fileSha256: string;
+  createdAt: string;
+}
 
 export interface FinanceImportPreviewRow {
   rowIndex: number;
-  action: "import" | "duplicate" | "neutral" | "invalid";
+  action: "import" | "refund_offset" | "duplicate" | "neutral" | "invalid";
   duplicateLayer: "externalId" | "timeAmountHash" | "importHash" | null;
   reason: string | null;
-  type: "expense" | "income" | null;
+  type: "expense" | "income" | "adjustment" | null;
   amountCents: number;
   amountGrossCents: number | null;
   refundCents: number;
@@ -291,6 +409,9 @@ export interface FinanceImportPreviewRow {
   categoryId: string | null;
   categoryName: string | null;
   categoryHint: string;
+  statementKind?: FinanceStatementTransactionKind;
+  matchedExpenseDate?: string | null;
+  matchedExpensePayee?: string | null;
 }
 
 export interface FinanceImportPreview {
@@ -314,7 +435,11 @@ export interface FinanceImportPreview {
     invalidCount: number;
     expenseCents: number;
     incomeCents: number;
+    adjustmentCents?: number;
+    refundOffsetCount?: number;
+    repaymentCount?: number;
   };
+  statementReconciliation?: FinanceStatementReconciliationReport | null;
   previewTruncated: boolean;
   rows: FinanceImportPreviewRow[];
 }
@@ -344,4 +469,5 @@ export interface FinanceImportCommitResult {
   batch: FinanceImportBatch;
   account: { id: string; name: string; created: boolean };
   summary: FinanceImportPreview["summary"];
+  statementReconciliation?: FinanceStatementReconciliationReport | null;
 }

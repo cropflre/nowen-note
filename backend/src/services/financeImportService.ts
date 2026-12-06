@@ -17,6 +17,12 @@ import {
   type ParsedBillDocument,
   type ParsedBillRow,
 } from "../lib/financeBillImporter.js";
+import {
+  reconcileStatements,
+  type PreviousStatementAnchor,
+  type StatementReconciliationReport,
+  type StatementTransactionKind,
+} from "../lib/financePdfStatementImporter.js";
 import { FinanceError, FinanceService } from "./financeService.js";
 
 export const MAX_IMPORT_FILE_BYTES = 15 * 1024 * 1024;
@@ -26,10 +32,10 @@ export type DuplicateLayer = "externalId" | "timeAmountHash" | "importHash" | nu
 
 export interface ImportPreviewRow {
   rowIndex: number;
-  action: "import" | "duplicate" | "neutral" | "invalid";
+  action: "import" | "refund_offset" | "duplicate" | "neutral" | "invalid";
   duplicateLayer: DuplicateLayer;
   reason: string | null;
-  type: "expense" | "income" | null;
+  type: "expense" | "income" | "adjustment" | null;
   amountCents: number;
   amountGrossCents: number | null;
   refundCents: number;
@@ -41,6 +47,9 @@ export interface ImportPreviewRow {
   categoryId: string | null;
   categoryName: string | null;
   categoryHint: string;
+  statementKind?: StatementTransactionKind;
+  matchedExpenseDate?: string | null;
+  matchedExpensePayee?: string | null;
 }
 
 export interface ImportPreviewResult {
@@ -64,9 +73,38 @@ export interface ImportPreviewResult {
     invalidCount: number;
     expenseCents: number;
     incomeCents: number;
+    adjustmentCents: number;
+    refundOffsetCount: number;
+    repaymentCount: number;
   };
+  statementReconciliation: StatementReconciliationReport | null;
   previewTruncated: boolean;
   rows: ImportPreviewRow[];
+}
+
+export interface StatementSummaryPublic {
+  id: string;
+  batchId: string;
+  accountId: string;
+  accountName: string | null;
+  source: string;
+  card: string;
+  cardAccountType: string;
+  stmtMonth: string;
+  stmtDate: string | null;
+  dueDate: string | null;
+  creditLimitCents: number | null;
+  minPaymentCents: number | null;
+  newBalanceCents: number;
+  balanceBfCents: number;
+  paymentCents: number;
+  newChargesCents: number;
+  adjustmentCents: number;
+  interestCents: number;
+  reconciledDiffCents: number;
+  reconcileStatus: "passed" | "warn" | "failed";
+  fileSha256: string;
+  createdAt: string;
 }
 
 export interface ImportBatchPublic {
@@ -98,6 +136,7 @@ export interface ImportRequestInput {
   accountRef?: string;
   autoCreateAccount?: boolean;
   accountName?: string;
+  applyInitialBalance?: boolean;
 }
 
 interface BatchDbRow {
@@ -164,7 +203,11 @@ function normalizeSourceHint(raw: string | undefined): BillSource | "auto" {
   return lowered as BillSource | "auto";
 }
 
-function defaultAccountTypeForSource(source: BillSource): "ewallet" | "bank" | "other" {
+function defaultAccountTypeForSource(
+  source: BillSource,
+  isCreditCardStatement = false,
+): "ewallet" | "bank" | "credit" | "other" {
+  if (isCreditCardStatement) return "credit";
   if (source === "alipay" || source === "wechat" || source === "jd") return "ewallet";
   if (source === "cmb" || source === "bank") return "bank";
   return "other";
@@ -189,7 +232,7 @@ export class FinanceImportService {
     row: ParsedBillRow,
     categories: CategoryLite[],
   ): { categoryId: string | null; categoryName: string | null } {
-    if (!row.type) return { categoryId: null, categoryName: null };
+    if (!row.type || row.type === "adjustment") return { categoryId: null, categoryName: null };
     const candidates = categories.filter((c) => c.kind === row.type);
     if (candidates.length === 0) return { categoryId: null, categoryName: null };
 
@@ -245,17 +288,68 @@ export class FinanceImportService {
       if (r.timeAmountHash) timeAmountHashes.add(r.timeAmountHash);
       if (r.importHash) importHashes.add(r.importHash);
     }
+
+    // 已被有效退款冲减的原消费与退款自身也视为已导入，防止重复上传同份 PDF 账单时重复写入或重复冲减
+    const matchedRows = this.db.prepare(`
+      SELECT m.refundExternalId, t.externalId AS targetExternalId
+      FROM finance_import_refund_matches m
+      LEFT JOIN finance_transactions t ON t.id = m.targetTransactionId AND t.userId = m.userId
+      WHERE m.userId = ? AND m.revertedAt IS NULL
+    `).all(this.userId) as Array<{ refundExternalId: string | null; targetExternalId: string | null }>;
+    for (const r of matchedRows) {
+      if (r.refundExternalId) externalIds.add(r.refundExternalId);
+      if (r.targetExternalId) externalIds.add(r.targetExternalId);
+    }
+
     return { externalIds, timeAmountHashes, importHashes };
+  }
+
+  private loadPreviousStatementAnchors(accountId: string | null): PreviousStatementAnchor[] {
+    if (!accountId) return [];
+    return this.db.prepare(`
+      SELECT stmtMonth, newBalanceCents
+      FROM finance_import_statement_summaries
+      WHERE userId = ? AND accountId = ? AND deletedAt IS NULL
+      ORDER BY stmtMonth ASC, createdAt ASC
+    `).all(this.userId, accountId) as PreviousStatementAnchor[];
+  }
+
+  private loadOpenExpensesForAccount(accountId: string | null): Array<{
+    id: string;
+    occurredOn: string;
+    amountCents: number;
+    payee: string;
+    note: string;
+  }> {
+    if (!accountId) return [];
+    return this.db.prepare(`
+      SELECT id, occurredOn, amountCents, payee, note
+      FROM finance_transactions
+      WHERE userId = ? AND accountId = ? AND type = 'expense' AND deletedAt IS NULL AND refundCents = 0
+      ORDER BY occurredOn DESC, createdAt DESC
+    `).all(this.userId, accountId) as Array<{
+      id: string;
+      occurredOn: string;
+      amountCents: number;
+      payee: string;
+      note: string;
+    }>;
   }
 
   private async parseAndEvaluate(input: ImportRequestInput): Promise<{
     filename: string;
     fileSha256: string;
     parsed: ParsedBillDocument;
-    evaluated: Array<{ parsed: ParsedBillRow; preview: ImportPreviewRow }>;
+    evaluated: Array<{
+      parsed: ParsedBillRow;
+      preview: ImportPreviewRow;
+      /** 退款配对目标：正数表示批内 Pass 1 的 rowIndex，字符串表示已存在数据库流水 ID */
+      matchedTarget?: { kind: "batch"; rowIndex: number } | { kind: "db"; txId: string };
+    }>;
     summary: ImportPreviewResult["summary"];
     suggestedAccount: { id: string; name: string } | null;
     duplicateFileBatchId: string | null;
+    statementReconciliation: StatementReconciliationReport | null;
   }> {
     if (!input.buffer || input.buffer.length === 0) {
       throw new FinanceError(400, "EMPTY_FILE", "Uploaded bill file is empty");
@@ -284,7 +378,14 @@ export class FinanceImportService {
     const existing = this.loadExistingHashes();
     const batchExternalIds = new Set<string>();
 
-    const evaluated: Array<{ parsed: ParsedBillRow; preview: ImportPreviewRow }> = [];
+    const suggestedAccount = this.lookupBoundAccount(parsed.source, parsed.accountRef);
+    const effectiveAccountId = input.accountId?.trim() || suggestedAccount?.id || null;
+
+    const evaluated: Array<{
+      parsed: ParsedBillRow;
+      preview: ImportPreviewRow;
+      matchedTarget?: { kind: "batch"; rowIndex: number } | { kind: "db"; txId: string };
+    }> = [];
     const summary: ImportPreviewResult["summary"] = {
       totalRows: parsed.rows.length,
       importCount: 0,
@@ -293,7 +394,300 @@ export class FinanceImportService {
       invalidCount: 0,
       expenseCents: 0,
       incomeCents: 0,
+      adjustmentCents: 0,
+      refundOffsetCount: 0,
+      repaymentCount: 0,
     };
+
+    if (parsed.isCreditCardStatement) {
+      // 两遍处理（Issue #956 坑 4）：
+      // 第一遍：先登记全部正数（消费 / 分期本金与利息 / 费用），建立本批可被退款冲减的候选池；
+      // 第二遍：再处理负数（还款记 adjustment；退款优先按同金额+消费日<=退款日冲减原消费，未配对则记 adjustment）。
+      interface RefundMatchCandidate {
+        kind: "batch" | "db";
+        refId: number | string;
+        occurredOn: string;
+        amountCents: number;
+        payee: string;
+        note: string;
+        used: boolean;
+      }
+
+      const candidates: RefundMatchCandidate[] = this.loadOpenExpensesForAccount(effectiveAccountId).map((tx) => ({
+        kind: "db",
+        refId: tx.id,
+        occurredOn: tx.occurredOn,
+        amountCents: tx.amountCents,
+        payee: tx.payee,
+        note: tx.note,
+        used: false,
+      }));
+
+      const evaluatedByRowIndex = new Map<
+        number,
+        {
+          parsed: ParsedBillRow;
+          preview: ImportPreviewRow;
+          matchedTarget?: { kind: "batch"; rowIndex: number } | { kind: "db"; txId: string };
+        }
+      >();
+
+      const positiveRows = parsed.rows.filter(
+        (r) => r.statementKind !== "repayment" && r.statementKind !== "refund",
+      );
+      const negativeRows = parsed.rows.filter(
+        (r) => r.statementKind === "repayment" || r.statementKind === "refund",
+      );
+
+      // Pass 1: 正数消费 / 分期 / 费用
+      for (const row of positiveRows) {
+        let duplicateLayer: DuplicateLayer = null;
+        if (row.externalId) {
+          if (existing.externalIds.has(row.externalId) || batchExternalIds.has(row.externalId)) {
+            duplicateLayer = "externalId";
+          }
+        } else if (row.importHash && existing.importHashes.has(row.importHash)) {
+          duplicateLayer = "importHash";
+        }
+
+        const cat = this.matchCategory(row, categories);
+        if (duplicateLayer) {
+          summary.duplicateCount += 1;
+          evaluatedByRowIndex.set(row.rowIndex, {
+            parsed: row,
+            preview: {
+              rowIndex: row.rowIndex,
+              action: "duplicate",
+              duplicateLayer,
+              reason: `duplicate:${duplicateLayer}`,
+              type: row.type,
+              amountCents: row.amountCents,
+              amountGrossCents: row.amountGrossCents,
+              refundCents: row.refundCents,
+              occurredOn: row.occurredOn,
+              paidAt: row.paidAt,
+              payee: row.payee,
+              note: row.note,
+              externalId: row.externalId,
+              categoryId: cat.categoryId,
+              categoryName: cat.categoryName,
+              categoryHint: row.categoryHint,
+              statementKind: row.statementKind,
+            },
+          });
+          continue;
+        }
+
+        if (row.externalId) batchExternalIds.add(row.externalId);
+        summary.importCount += 1;
+        summary.expenseCents += row.amountCents;
+
+        if (row.occurredOn) {
+          candidates.push({
+            kind: "batch",
+            refId: row.rowIndex,
+            occurredOn: row.occurredOn,
+            amountCents: row.amountCents,
+            payee: row.payee,
+            note: row.note,
+            used: false,
+          });
+        }
+
+        evaluatedByRowIndex.set(row.rowIndex, {
+          parsed: row,
+          preview: {
+            rowIndex: row.rowIndex,
+            action: "import",
+            duplicateLayer: null,
+            reason: null,
+            type: "expense",
+            amountCents: row.amountCents,
+            amountGrossCents: row.amountGrossCents,
+            refundCents: row.refundCents,
+            occurredOn: row.occurredOn,
+            paidAt: row.paidAt,
+            payee: row.payee,
+            note: row.note,
+            externalId: row.externalId,
+            categoryId: cat.categoryId,
+            categoryName: cat.categoryName,
+            categoryHint: row.categoryHint,
+            statementKind: row.statementKind,
+          },
+        });
+      }
+
+      // Pass 2: 负数还款与退款
+      let matchedRefundCount = 0;
+      let unmatchedRefundCount = 0;
+
+      const pickRefundCandidate = (refundRow: ParsedBillRow): RefundMatchCandidate | null => {
+        if (!refundRow.occurredOn) return null;
+        const refundPayee = refundRow.payee.trim().toLowerCase();
+        const eligible = candidates.filter(
+          (c) => !c.used && c.amountCents === refundRow.amountCents && c.occurredOn <= refundRow.occurredOn!,
+        );
+        if (eligible.length === 0) return null;
+
+        // 优先商户名吻合，其次距离退款日最近的消费
+        eligible.sort((a, b) => {
+          const aPayee = a.payee.trim().toLowerCase();
+          const bPayee = b.payee.trim().toLowerCase();
+          const aMatch =
+            refundPayee && aPayee && (aPayee === refundPayee || aPayee.includes(refundPayee) || refundPayee.includes(aPayee))
+              ? 1
+              : 0;
+          const bMatch =
+            refundPayee && bPayee && (bPayee === refundPayee || bPayee.includes(refundPayee) || refundPayee.includes(bPayee))
+              ? 1
+              : 0;
+          if (bMatch !== aMatch) return bMatch - aMatch;
+          return b.occurredOn.localeCompare(a.occurredOn);
+        });
+        return eligible[0];
+      };
+
+      for (const row of negativeRows) {
+        let duplicateLayer: DuplicateLayer = null;
+        if (row.externalId) {
+          if (existing.externalIds.has(row.externalId) || batchExternalIds.has(row.externalId)) {
+            duplicateLayer = "externalId";
+          }
+        } else if (row.importHash && existing.importHashes.has(row.importHash)) {
+          duplicateLayer = "importHash";
+        }
+
+        if (duplicateLayer) {
+          summary.duplicateCount += 1;
+          evaluatedByRowIndex.set(row.rowIndex, {
+            parsed: row,
+            preview: {
+              rowIndex: row.rowIndex,
+              action: "duplicate",
+              duplicateLayer,
+              reason: `duplicate:${duplicateLayer}`,
+              type: "adjustment",
+              amountCents: row.amountCents,
+              amountGrossCents: null,
+              refundCents: 0,
+              occurredOn: row.occurredOn,
+              paidAt: row.paidAt,
+              payee: row.payee,
+              note: row.note,
+              externalId: row.externalId,
+              categoryId: null,
+              categoryName: null,
+              categoryHint: row.categoryHint,
+              statementKind: row.statementKind,
+            },
+          });
+          continue;
+        }
+
+        if (row.externalId) batchExternalIds.add(row.externalId);
+
+        if (row.statementKind === "refund") {
+          const matched = pickRefundCandidate(row);
+          if (matched) {
+            matched.used = true;
+            matchedRefundCount += 1;
+            summary.refundOffsetCount += 1;
+            summary.importCount += 1;
+            if (matched.kind === "batch") {
+              summary.expenseCents = Math.max(0, summary.expenseCents - row.amountCents);
+            }
+            evaluatedByRowIndex.set(row.rowIndex, {
+              parsed: row,
+              matchedTarget:
+                matched.kind === "batch"
+                  ? { kind: "batch", rowIndex: matched.refId as number }
+                  : { kind: "db", txId: matched.refId as string },
+              preview: {
+                rowIndex: row.rowIndex,
+                action: "refund_offset",
+                duplicateLayer: null,
+                reason: "matched_refund",
+                type: "adjustment",
+                amountCents: row.amountCents,
+                amountGrossCents: null,
+                refundCents: row.amountCents,
+                occurredOn: row.occurredOn,
+                paidAt: row.paidAt,
+                payee: row.payee,
+                note: row.note,
+                externalId: row.externalId,
+                categoryId: null,
+                categoryName: null,
+                categoryHint: row.categoryHint,
+                statementKind: "refund",
+                matchedExpenseDate: matched.occurredOn,
+                matchedExpensePayee: matched.payee || matched.note,
+              },
+            });
+            continue;
+          }
+          unmatchedRefundCount += 1;
+        } else {
+          summary.repaymentCount += 1;
+        }
+
+        // 还款与未配对退款均记为 adjustment（正数，冲减信用卡欠款且绝不计入收支统计）
+        summary.importCount += 1;
+        summary.adjustmentCents += row.amountCents;
+        evaluatedByRowIndex.set(row.rowIndex, {
+          parsed: row,
+          preview: {
+            rowIndex: row.rowIndex,
+            action: "import",
+            duplicateLayer: null,
+            reason: row.statementKind === "repayment" ? "credit_repayment_adjustment" : "unmatched_refund_adjustment",
+            type: "adjustment",
+            amountCents: row.amountCents,
+            amountGrossCents: null,
+            refundCents: 0,
+            occurredOn: row.occurredOn,
+            paidAt: row.paidAt,
+            payee: row.payee,
+            note: row.note,
+            externalId: row.externalId,
+            categoryId: null,
+            categoryName: null,
+            categoryHint: row.categoryHint,
+            statementKind: row.statementKind,
+          },
+        });
+      }
+
+      // 按原始行顺序输出预览
+      for (const row of parsed.rows) {
+        const entry = evaluatedByRowIndex.get(row.rowIndex);
+        if (entry) evaluated.push(entry);
+      }
+
+      const prevAnchors = this.loadPreviousStatementAnchors(effectiveAccountId);
+      const reconciliation = reconcileStatements(parsed.pdfStatements ?? [], prevAnchors);
+      reconciliation.matchedRefundCount = matchedRefundCount;
+      reconciliation.unmatchedRefundCount = unmatchedRefundCount;
+      if (parsed.parseWarnings && parsed.parseWarnings.length > 0) {
+        reconciliation.warnings.push(...parsed.parseWarnings);
+      }
+
+      const dupFile = this.db.prepare(
+        "SELECT id FROM finance_import_batches WHERE userId = ? AND fileSha256 = ? AND status = 'committed' ORDER BY createdAt DESC LIMIT 1",
+      ).get(this.userId, fileSha256) as { id: string } | undefined;
+
+      return {
+        filename,
+        fileSha256,
+        parsed,
+        evaluated,
+        summary,
+        suggestedAccount,
+        duplicateFileBatchId: dupFile?.id ?? null,
+        statementReconciliation: reconciliation,
+      };
+    }
 
     for (const row of parsed.rows) {
       if (row.status === "invalid") {
@@ -395,6 +789,7 @@ export class FinanceImportService {
       summary.importCount += 1;
       if (row.type === "expense") summary.expenseCents += row.amountCents;
       if (row.type === "income") summary.incomeCents += row.amountCents;
+      if (row.type === "adjustment") summary.adjustmentCents += row.amountCents;
 
       evaluated.push({
         parsed: row,
@@ -419,7 +814,6 @@ export class FinanceImportService {
       });
     }
 
-    const suggestedAccount = this.lookupBoundAccount(parsed.source, parsed.accountRef);
     const dupFile = this.db.prepare(
       "SELECT id FROM finance_import_batches WHERE userId = ? AND fileSha256 = ? AND status = 'committed' ORDER BY createdAt DESC LIMIT 1",
     ).get(this.userId, fileSha256) as { id: string } | undefined;
@@ -432,6 +826,7 @@ export class FinanceImportService {
       summary,
       suggestedAccount,
       duplicateFileBatchId: dupFile?.id ?? null,
+      statementReconciliation: null,
     };
   }
 
@@ -451,6 +846,7 @@ export class FinanceImportService {
       headers: result.parsed.headers,
       mapping: result.parsed.mapping,
       summary: result.summary,
+      statementReconciliation: result.statementReconciliation,
       previewTruncated: result.evaluated.length > PREVIEW_ROW_LIMIT,
       rows: result.evaluated.slice(0, PREVIEW_ROW_LIMIT).map((e) => e.preview),
     };
@@ -460,8 +856,19 @@ export class FinanceImportService {
     batch: ImportBatchPublic;
     account: { id: string; name: string; created: boolean };
     summary: ImportPreviewResult["summary"];
+    statementReconciliation: StatementReconciliationReport | null;
   }> {
     const result = await this.parseAndEvaluate(input);
+
+    // 导入前对账闸门（Issue #956）：银行 PDF/ZIP 对账单校验不通过则整份拒绝入库
+    if (result.statementReconciliation && !result.statementReconciliation.passed) {
+      throw new FinanceError(
+        422,
+        "RECONCILIATION_FAILED",
+        `Statement reconciliation gate failed: ${result.statementReconciliation.errors.join("; ")}`,
+      );
+    }
+
     const rawFileGzip = zlib.gzipSync(input.buffer, { level: 6 });
 
     return this.db.transaction(() => {
@@ -470,26 +877,75 @@ export class FinanceImportService {
       let accountName = result.suggestedAccount?.name ?? "";
       let accountCreated = false;
 
+      const firstStmt = result.parsed.pdfStatements?.[0] ?? null;
+      const desiredInitCents =
+        result.parsed.isCreditCardStatement && firstStmt ? -firstStmt.summary.balanceBfCents : 0;
+
       if (accountId) {
         const owned = this.db.prepare(
-          "SELECT id, name FROM finance_accounts WHERE id = ? AND userId = ? AND deletedAt IS NULL",
-        ).get(accountId, this.userId) as { id: string; name: string } | undefined;
+          "SELECT id, name, type, initialBalanceCents FROM finance_accounts WHERE id = ? AND userId = ? AND deletedAt IS NULL",
+        ).get(accountId, this.userId) as
+          | { id: string; name: string; type: string; initialBalanceCents: number }
+          | undefined;
         if (!owned) {
           throw new FinanceError(404, "NOT_FOUND", "Account not found");
         }
         accountName = owned.name;
+
+        // 首次导入信用卡对账单到全新的空白信用卡账户时，自动按首期 Balance B/F 初始化期初余额
+        if (
+          result.parsed.isCreditCardStatement &&
+          firstStmt &&
+          input.applyInitialBalance !== false &&
+          owned.type === "credit" &&
+          owned.initialBalanceCents === 0 &&
+          desiredInitCents !== 0
+        ) {
+          const txCount = (
+            this.db.prepare(
+              "SELECT COUNT(*) AS cnt FROM finance_transactions WHERE userId = ? AND accountId = ? AND deletedAt IS NULL",
+            ).get(this.userId, accountId) as { cnt: number }
+          ).cnt;
+          const stmtCount = (
+            this.db.prepare(
+              "SELECT COUNT(*) AS cnt FROM finance_import_statement_summaries WHERE userId = ? AND accountId = ? AND deletedAt IS NULL",
+            ).get(this.userId, accountId) as { cnt: number }
+          ).cnt;
+          if (txCount === 0 && stmtCount === 0) {
+            this.db.prepare(
+              "UPDATE finance_accounts SET initialBalanceCents = ?, updatedAt = datetime('now') WHERE id = ? AND userId = ?",
+            ).run(desiredInitCents, accountId, this.userId);
+          }
+        }
       } else if (input.autoCreateAccount) {
         const name = (input.accountName?.trim() || result.parsed.accountLabel).slice(0, 60);
         const created = finance.createAccount({
           name,
-          type: defaultAccountTypeForSource(result.parsed.source),
-          initialBalanceCents: 0,
+          type: defaultAccountTypeForSource(result.parsed.source, Boolean(result.parsed.isCreditCardStatement)),
+          initialBalanceCents: input.applyInitialBalance === false ? 0 : desiredInitCents,
         });
         accountId = created.id;
         accountName = created.name;
         accountCreated = true;
       } else {
         throw new FinanceError(400, "ACCOUNT_REQUIRED", "accountId is required or set autoCreateAccount=true");
+      }
+
+      // 若用户指定了与 suggestedAccount 不同的已有账户，在入库前再跑一次该目标账户的对账闸门
+      let finalReconciliation = result.statementReconciliation;
+      if (result.parsed.isCreditCardStatement && result.parsed.pdfStatements && accountId !== result.suggestedAccount?.id) {
+        const anchors = this.loadPreviousStatementAnchors(accountId);
+        const rechecked = reconcileStatements(result.parsed.pdfStatements, anchors);
+        rechecked.matchedRefundCount = result.statementReconciliation?.matchedRefundCount ?? 0;
+        rechecked.unmatchedRefundCount = result.statementReconciliation?.unmatchedRefundCount ?? 0;
+        if (!rechecked.passed) {
+          throw new FinanceError(
+            422,
+            "RECONCILIATION_FAILED",
+            `Statement reconciliation gate failed: ${rechecked.errors.join("; ")}`,
+          );
+        }
+        finalReconciliation = rechecked;
       }
 
       if (result.parsed.accountRef) {
@@ -535,26 +991,190 @@ export class FinanceImportService {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
-      for (const item of result.evaluated) {
-        if (item.preview.action !== "import" || !item.parsed.type || !item.parsed.occurredOn) continue;
-        insertTx.run(
-          crypto.randomUUID(),
-          this.userId,
-          item.parsed.type,
-          item.parsed.amountCents,
-          item.preview.categoryId,
-          accountId,
-          item.parsed.occurredOn,
-          item.parsed.note,
-          item.parsed.externalId,
-          item.parsed.payee,
-          result.parsed.source,
-          batchId,
-          item.parsed.importHash,
-          item.parsed.timeAmountHash,
-          item.parsed.amountGrossCents,
-          item.parsed.refundCents,
+      if (result.parsed.isCreditCardStatement) {
+        // 两遍原子写入：Pass 1 先落库全部正数消费/分期/费用，Pass 2 再写入还款/未配对退款并冲减已配对原消费
+        const insertedByRowIndex = new Map<number, string>();
+        const pass1Items = result.evaluated.filter(
+          (item) => item.preview.action === "import" && item.parsed.type === "expense",
         );
+        const pass2Items = result.evaluated.filter(
+          (item) =>
+            (item.preview.action === "import" && item.parsed.type === "adjustment") ||
+            item.preview.action === "refund_offset",
+        );
+
+        for (const item of pass1Items) {
+          if (!item.parsed.occurredOn) continue;
+          const txId = crypto.randomUUID();
+          insertTx.run(
+            txId,
+            this.userId,
+            "expense",
+            item.parsed.amountCents,
+            item.preview.categoryId,
+            accountId,
+            item.parsed.occurredOn,
+            item.parsed.note,
+            item.parsed.externalId,
+            item.parsed.payee,
+            result.parsed.source,
+            batchId,
+            item.parsed.importHash,
+            item.parsed.timeAmountHash,
+            item.parsed.amountGrossCents,
+            item.parsed.refundCents,
+          );
+          insertedByRowIndex.set(item.parsed.rowIndex, txId);
+        }
+
+        const insertRefundMatch = this.db.prepare(`
+          INSERT INTO finance_import_refund_matches (
+            id, userId, batchId, targetTransactionId, refundExternalId, refundAmountCents,
+            refundOccurredOn, refundPayee, refundNote,
+            prevAmountCents, prevAmountGrossCents, prevRefundCents, prevNote, prevDeletedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const ts = nowIso();
+        for (const item of pass2Items) {
+          if (!item.parsed.occurredOn) continue;
+
+          if (item.preview.action === "refund_offset" && item.matchedTarget) {
+            const targetId =
+              item.matchedTarget.kind === "batch"
+                ? insertedByRowIndex.get(item.matchedTarget.rowIndex)
+                : item.matchedTarget.txId;
+            const targetRow = targetId
+              ? (this.db.prepare(`
+                  SELECT id, amountCents, amountGrossCents, refundCents, note, deletedAt
+                  FROM finance_transactions
+                  WHERE id = ? AND userId = ? AND accountId = ? AND deletedAt IS NULL
+                `).get(targetId, this.userId, accountId) as
+                  | {
+                      id: string;
+                      amountCents: number;
+                      amountGrossCents: number | null;
+                      refundCents: number;
+                      note: string;
+                      deletedAt: string | null;
+                    }
+                  | undefined)
+              : undefined;
+
+            if (targetRow) {
+              insertRefundMatch.run(
+                crypto.randomUUID(),
+                this.userId,
+                batchId,
+                targetRow.id,
+                item.parsed.externalId,
+                item.parsed.amountCents,
+                item.parsed.occurredOn,
+                item.parsed.payee,
+                item.parsed.note,
+                targetRow.amountCents,
+                targetRow.amountGrossCents,
+                targetRow.refundCents,
+                targetRow.note,
+                targetRow.deletedAt,
+              );
+              const nextGross = targetRow.amountGrossCents ?? targetRow.amountCents;
+              const nextRefund = targetRow.refundCents + item.parsed.amountCents;
+              const nextNote = targetRow.note
+                ? `${targetRow.note} (已退¥${(item.parsed.amountCents / 100).toFixed(2)})`
+                : `(已退¥${(item.parsed.amountCents / 100).toFixed(2)})`;
+              // 精确同额全额冲减：软删原消费，余额与月度支出同步精确回抵，且支持一键撤销无损恢复
+              this.db.prepare(`
+                UPDATE finance_transactions
+                SET amountGrossCents = ?, refundCents = ?, note = ?, deletedAt = ?, updatedAt = datetime('now')
+                WHERE id = ? AND userId = ?
+              `).run(nextGross, nextRefund, nextNote.slice(0, 2000), ts, targetRow.id, this.userId);
+              continue;
+            }
+          }
+
+          // 还款 或 未配对退款：记为正数 adjustment（减少信用卡欠款，绝不计入收入统计）
+          insertTx.run(
+            crypto.randomUUID(),
+            this.userId,
+            "adjustment",
+            item.parsed.amountCents,
+            null,
+            accountId,
+            item.parsed.occurredOn,
+            item.parsed.note,
+            item.parsed.externalId,
+            item.parsed.payee,
+            result.parsed.source,
+            batchId,
+            item.parsed.importHash,
+            item.parsed.timeAmountHash,
+            null,
+            0,
+          );
+        }
+
+        // 留存每期结构化账单汇总，供后续月份递推对账与账单反查
+        const insertSummary = this.db.prepare(`
+          INSERT INTO finance_import_statement_summaries (
+            id, userId, batchId, accountId, source, card, cardAccountType, stmtMonth, stmtDate, dueDate,
+            creditLimitCents, minPaymentCents, newBalanceCents, balanceBfCents, paymentCents,
+            newChargesCents, adjustmentCents, interestCents, reconciledDiffCents, reconcileStatus, fileSha256
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        const reconByMonth = new Map(
+          (finalReconciliation?.statements ?? []).map((e) => [e.stmtMonth, e]),
+        );
+        for (const stmt of result.parsed.pdfStatements ?? []) {
+          const s = stmt.summary;
+          const rec = reconByMonth.get(s.stmtMonth);
+          const diff = rec?.recursiveDiffCents ?? rec?.intraDiffCents ?? 0;
+          insertSummary.run(
+            crypto.randomUUID(),
+            this.userId,
+            batchId,
+            accountId,
+            stmt.source,
+            s.card,
+            s.cardAccountType,
+            s.stmtMonth,
+            s.stmtDate,
+            s.dueDate,
+            s.creditLimitCents,
+            s.minPaymentCents,
+            s.newBalanceCents,
+            s.balanceBfCents,
+            s.paymentCents,
+            s.newChargesCents,
+            s.adjustmentCents,
+            s.interestCents,
+            diff,
+            rec && !rec.passed ? "failed" : "passed",
+            s.fileSha256,
+          );
+        }
+      } else {
+        for (const item of result.evaluated) {
+          if (item.preview.action !== "import" || !item.parsed.type || !item.parsed.occurredOn) continue;
+          insertTx.run(
+            crypto.randomUUID(),
+            this.userId,
+            item.parsed.type,
+            item.parsed.amountCents,
+            item.preview.categoryId,
+            accountId,
+            item.parsed.occurredOn,
+            item.parsed.note,
+            item.parsed.externalId,
+            item.parsed.payee,
+            result.parsed.source,
+            batchId,
+            item.parsed.importHash,
+            item.parsed.timeAmountHash,
+            item.parsed.amountGrossCents,
+            item.parsed.refundCents,
+          );
+        }
       }
 
       const batch = this.getBatch(batchId);
@@ -562,6 +1182,7 @@ export class FinanceImportService {
         batch,
         account: { id: accountId, name: accountName, created: accountCreated },
         summary: result.summary,
+        statementReconciliation: finalReconciliation,
       };
     })();
   }
@@ -623,14 +1244,43 @@ export class FinanceImportService {
       throw new FinanceError(404, "RAW_FILE_NOT_FOUND", "Original file is not stored for this batch");
     }
     const buffer = zlib.gunzipSync(row.rawFileGzip);
-    const isXlsx = row.filename.toLowerCase().endsWith(".xlsx") || row.encoding === "xlsx";
+    const lower = row.filename.toLowerCase();
+    const isPdf = lower.endsWith(".pdf") || row.encoding === "pdf";
+    const isZip = lower.endsWith(".zip") || row.encoding === "zip-pdf";
+    const isXlsx = lower.endsWith(".xlsx") || row.encoding === "xlsx";
     return {
       filename: row.filename,
       buffer,
-      contentType: isXlsx
-        ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        : "text/csv; charset=utf-8",
+      contentType: isPdf
+        ? "application/pdf"
+        : isZip
+          ? "application/zip"
+          : isXlsx
+            ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            : "text/csv; charset=utf-8",
     };
+  }
+
+  listStatementSummaries(accountId?: string): StatementSummaryPublic[] {
+    const trimmedAccount = accountId?.trim();
+    const rows = trimmedAccount
+      ? (this.db.prepare(`
+          SELECT s.*, a.name AS accountName
+          FROM finance_import_statement_summaries s
+          LEFT JOIN finance_accounts a ON a.id = s.accountId AND a.userId = s.userId
+          WHERE s.userId = ? AND s.accountId = ? AND s.deletedAt IS NULL
+          ORDER BY s.stmtMonth DESC, s.createdAt DESC
+          LIMIT 200
+        `).all(this.userId, trimmedAccount) as StatementSummaryPublic[])
+      : (this.db.prepare(`
+          SELECT s.*, a.name AS accountName
+          FROM finance_import_statement_summaries s
+          LEFT JOIN finance_accounts a ON a.id = s.accountId AND a.userId = s.userId
+          WHERE s.userId = ? AND s.deletedAt IS NULL
+          ORDER BY s.stmtMonth DESC, s.createdAt DESC
+          LIMIT 200
+        `).all(this.userId) as StatementSummaryPublic[]);
+    return rows.map((r) => ({ ...r, accountName: r.accountName ?? null }));
   }
 
   revertBatch(id: string): { batch: ImportBatchPublic; revertedTransactionCount: number } {
@@ -646,6 +1296,53 @@ export class FinanceImportService {
         WHERE userId = ? AND importBatchId = ? AND deletedAt IS NULL
       `).run(ts, this.userId, id);
 
+      // 无损恢复跨期被本批退款冲减的原消费流水（同批消费已由上方按 importBatchId 软删，不复活）
+      const refundMatches = this.db.prepare(`
+        SELECT m.id, m.targetTransactionId, m.prevAmountCents, m.prevAmountGrossCents,
+               m.prevRefundCents, m.prevNote, m.prevDeletedAt, t.importBatchId AS targetBatchId
+        FROM finance_import_refund_matches m
+        LEFT JOIN finance_transactions t ON t.id = m.targetTransactionId AND t.userId = m.userId
+        WHERE m.userId = ? AND m.batchId = ? AND m.revertedAt IS NULL
+      `).all(this.userId, id) as Array<{
+        id: string;
+        targetTransactionId: string;
+        prevAmountCents: number;
+        prevAmountGrossCents: number | null;
+        prevRefundCents: number;
+        prevNote: string;
+        prevDeletedAt: string | null;
+        targetBatchId: string | null;
+      }>;
+
+      let restoredCrossBatchCount = 0;
+      for (const m of refundMatches) {
+        if (m.targetBatchId !== id) {
+          this.db.prepare(`
+            UPDATE finance_transactions
+            SET amountCents = ?, amountGrossCents = ?, refundCents = ?, note = ?, deletedAt = ?, updatedAt = datetime('now')
+            WHERE id = ? AND userId = ?
+          `).run(
+            m.prevAmountCents,
+            m.prevAmountGrossCents,
+            m.prevRefundCents,
+            m.prevNote,
+            m.prevDeletedAt,
+            m.targetTransactionId,
+            this.userId,
+          );
+          restoredCrossBatchCount += 1;
+        }
+        this.db.prepare(
+          "UPDATE finance_import_refund_matches SET revertedAt = ? WHERE id = ? AND userId = ?",
+        ).run(ts, m.id, this.userId);
+      }
+
+      this.db.prepare(`
+        UPDATE finance_import_statement_summaries
+        SET deletedAt = ?
+        WHERE userId = ? AND batchId = ? AND deletedAt IS NULL
+      `).run(ts, this.userId, id);
+
       this.db.prepare(`
         UPDATE finance_import_batches
         SET status = 'reverted', revertedAt = ?
@@ -654,7 +1351,7 @@ export class FinanceImportService {
 
       return {
         batch: this.getBatch(id),
-        revertedTransactionCount: info.changes,
+        revertedTransactionCount: info.changes + restoredCrossBatchCount,
       };
     })();
   }
