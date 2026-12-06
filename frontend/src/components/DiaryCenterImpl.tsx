@@ -22,7 +22,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { MOTION_EASE, MOTION_SPRING } from "@/lib/motion";
-import { api, getCurrentWorkspace } from "@/lib/api";
+import { api, getBaseUrl, getCurrentWorkspace, type DiaryMediaLimits } from "@/lib/api";
 import { Diary, DiaryAttachmentItem, DiaryMediaItem, DiaryStats } from "@/types";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -74,12 +74,93 @@ function getMoodEmoji(mood: string): string {
 // ---------------------------------------------------------------------------
 // 图片相关常量与工具
 // ---------------------------------------------------------------------------
-// 单条说说图片数量上限。前端硬限制 + 后端 diary.ts 也限制，双保险。
-const MAX_IMAGES_PER_DIARY = 9;
-const MAX_VIDEOS_PER_DIARY = 1;
-// 单张图大小上限，与后端 MAX_DIARY_IMAGE_SIZE 保持一致 → 不一致会出现"前端选过、后端拒"的尴尬
-const MAX_DIARY_IMAGE_SIZE = 10 * 1024 * 1024;
-const MAX_DIARY_VIDEO_SIZE = 100 * 1024 * 1024;
+// 默认单条说说媒体上限（与后端默认配置对齐）；组件挂载后会从 GET /api/diary/limits 读取服务端真实上限。
+const DEFAULT_DIARY_LIMITS: DiaryMediaLimits = {
+  maxImages: 18,
+  maxVideos: 1,
+  maxImageBytes: 10 * 1024 * 1024,
+  maxVideoBytes: 100 * 1024 * 1024,
+  allowMixedImageVideo: false,
+};
+
+let cachedDiaryLimitsBaseUrl: string | null = null;
+let cachedDiaryLimitsValue: DiaryMediaLimits | null = null;
+let cachedDiaryLimitsPromise: Promise<DiaryMediaLimits> | null = null;
+
+function sanitizeDiaryLimits(raw: Partial<DiaryMediaLimits> | null | undefined): DiaryMediaLimits {
+  const maxImages =
+    typeof raw?.maxImages === "number" && Number.isFinite(raw.maxImages) && raw.maxImages >= 1
+      ? Math.floor(raw.maxImages)
+      : DEFAULT_DIARY_LIMITS.maxImages;
+  const maxVideos =
+    typeof raw?.maxVideos === "number" && Number.isFinite(raw.maxVideos) && raw.maxVideos >= 1
+      ? Math.floor(raw.maxVideos)
+      : DEFAULT_DIARY_LIMITS.maxVideos;
+  const maxImageBytes =
+    typeof raw?.maxImageBytes === "number" && Number.isFinite(raw.maxImageBytes) && raw.maxImageBytes > 0
+      ? Math.floor(raw.maxImageBytes)
+      : DEFAULT_DIARY_LIMITS.maxImageBytes;
+  const maxVideoBytes =
+    typeof raw?.maxVideoBytes === "number" && Number.isFinite(raw.maxVideoBytes) && raw.maxVideoBytes > 0
+      ? Math.floor(raw.maxVideoBytes)
+      : DEFAULT_DIARY_LIMITS.maxVideoBytes;
+  return {
+    maxImages,
+    maxVideos,
+    maxImageBytes,
+    maxVideoBytes,
+    allowMixedImageVideo: raw?.allowMixedImageVideo === true,
+  };
+}
+
+function loadDiaryLimits(): Promise<DiaryMediaLimits> {
+  const baseUrl = getBaseUrl();
+  if (cachedDiaryLimitsBaseUrl !== baseUrl) {
+    cachedDiaryLimitsBaseUrl = baseUrl;
+    cachedDiaryLimitsValue = null;
+    cachedDiaryLimitsPromise = null;
+  }
+  if (cachedDiaryLimitsValue) {
+    return Promise.resolve(cachedDiaryLimitsValue);
+  }
+  if (!cachedDiaryLimitsPromise) {
+    cachedDiaryLimitsPromise = api.diaryImages
+      .limits()
+      .then((res) => {
+        const normalized = sanitizeDiaryLimits(res);
+        if (cachedDiaryLimitsBaseUrl === baseUrl) {
+          cachedDiaryLimitsValue = normalized;
+        }
+        return normalized;
+      })
+      .catch(() => {
+        if (cachedDiaryLimitsBaseUrl === baseUrl) {
+          cachedDiaryLimitsPromise = null;
+        }
+        return DEFAULT_DIARY_LIMITS;
+      });
+  }
+  return cachedDiaryLimitsPromise;
+}
+
+function useDiaryLimits(): DiaryMediaLimits {
+  const baseUrl = getBaseUrl();
+  const [limits, setLimits] = useState<DiaryMediaLimits>(() =>
+    cachedDiaryLimitsBaseUrl === baseUrl && cachedDiaryLimitsValue
+      ? cachedDiaryLimitsValue
+      : DEFAULT_DIARY_LIMITS,
+  );
+  useEffect(() => {
+    let active = true;
+    void loadDiaryLimits().then((resolved) => {
+      if (active) setLimits(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [baseUrl]);
+  return limits;
+}
 // 与后端 ALLOWED_DIARY_IMAGE_MIMES 对齐（不收 svg 防 XSS）
 const ALLOWED_IMAGE_MIMES = new Set([
   "image/png",
@@ -444,6 +525,7 @@ function MoreMediaMenu({
 // ============================================================
 function ComposeBox({ onPost }: { onPost: () => void }) {
   const { t } = useTranslation();
+  const diaryLimits = useDiaryLimits();
   const [text, setText] = useState("");
   const [mood, setMood] = useState("");
   const [showMoods, setShowMoods] = useState(false);
@@ -589,31 +671,39 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
   // 添加文件到上传队列（共用入口：input change / 粘贴 / 拖拽 都走这里）
   //   - 校验 MIME 与大小，把不合规的剔掉并告知用户（这里用 alert 简单兜底；
   //     如果项目有全局 toast 可以替换）
-  //   - 受 MAX_IMAGES_PER_DIARY 卡上限，超出部分静默丢弃
+  //   - 受服务端 diaryLimits（GET /api/diary/limits）卡上限，并与后端保持图/视频互斥一致
   // -------------------------------------------------------------------------
   const addFiles = useCallback(
     async (files: File[]) => {
       if (!files.length) return;
       const current = pendingMediaRef.current;
-      const currentType = current[0]?.type;
+      const currentHasImages = current.some((x) => x.type === "image");
+      const currentHasVideo = current.some((x) => x.type === "video");
       const accepted: Array<{ file: File; type: "image" | "video" }> = [];
       const rejected: { name: string; reason: string }[] = [];
       for (const f of files) {
-        const mime = (f.type || "").toLowerCase();
         const type = mediaTypeForFile(f);
         if (!type) {
           rejected.push({ name: f.name || "image", reason: "type" });
           continue;
         }
-        if (currentType && currentType !== type) {
-          rejected.push({ name: f.name || "media", reason: "mix" });
-          continue;
+        const acceptedHasImages = accepted.some((x) => x.type === "image");
+        const acceptedHasVideo = accepted.some((x) => x.type === "video");
+        if (!diaryLimits.allowMixedImageVideo) {
+          if (type === "video" && (currentHasImages || acceptedHasImages)) {
+            rejected.push({ name: f.name || "video", reason: "mix" });
+            continue;
+          }
+          if (type === "image" && (currentHasVideo || acceptedHasVideo)) {
+            rejected.push({ name: f.name || "image", reason: "mix" });
+            continue;
+          }
         }
-        if (type === "image" && f.size > MAX_DIARY_IMAGE_SIZE) {
+        if (type === "image" && f.size > diaryLimits.maxImageBytes) {
           rejected.push({ name: f.name || "image", reason: "size" });
           continue;
         }
-        if (type === "video" && f.size > MAX_DIARY_VIDEO_SIZE) {
+        if (type === "video" && f.size > diaryLimits.maxVideoBytes) {
           rejected.push({ name: f.name || "video", reason: "video-size" });
           continue;
         }
@@ -621,25 +711,29 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
         const acceptedImageCount = accepted.filter((x) => x.type === "image").length;
         const currentVideoCount = current.filter((x) => x.type === "video").length;
         const acceptedVideoCount = accepted.filter((x) => x.type === "video").length;
-        if (type === "image" && currentImageCount + acceptedImageCount >= MAX_IMAGES_PER_DIARY) {
+        if (type === "image" && currentImageCount + acceptedImageCount >= diaryLimits.maxImages) {
           rejected.push({ name: f.name || "image", reason: "max-images" });
           continue;
         }
-        if (type === "video" && currentVideoCount + acceptedVideoCount >= MAX_VIDEOS_PER_DIARY) {
+        if (type === "video" && currentVideoCount + acceptedVideoCount >= diaryLimits.maxVideos) {
           rejected.push({ name: f.name || "video", reason: "max-videos" });
           continue;
         }
         accepted.push({ file: f, type });
       }
       if (rejected.length) {
-        const lines = rejected.map((r) => {
-          if (r.reason === "size") return t("diary.imageTooLarge").replace("{{name}}", r.name);
-          if (r.reason === "video-size") return t("diary.media.videoTooLarge").replace("{{name}}", r.name);
-          if (r.reason === "mix") return t("diary.media.noMixImageVideo");
-          if (r.reason === "max-images") return t("diary.media.maxImages").replace("{{n}}", String(MAX_IMAGES_PER_DIARY));
-          if (r.reason === "max-videos") return t("diary.media.maxVideos").replace("{{n}}", String(MAX_VIDEOS_PER_DIARY));
-          return t("diary.media.unsupportedType").replace("{{name}}", r.name);
-        });
+        const lines = Array.from(
+          new Set(
+            rejected.map((r) => {
+              if (r.reason === "size") return t("diary.imageTooLarge").replace("{{name}}", r.name);
+              if (r.reason === "video-size") return t("diary.media.videoTooLarge").replace("{{name}}", r.name);
+              if (r.reason === "mix") return t("diary.media.noMixImageVideo");
+              if (r.reason === "max-images") return t("diary.media.maxImages").replace("{{n}}", String(diaryLimits.maxImages));
+              if (r.reason === "max-videos") return t("diary.media.maxVideos").replace("{{n}}", String(diaryLimits.maxVideos));
+              return t("diary.media.unsupportedType").replace("{{name}}", r.name);
+            }),
+          ),
+        );
         for (const line of lines) toast.error(line);
       }
       if (!accepted.length) return;
@@ -663,7 +757,7 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
         (error) => toast.error(error instanceof Error ? error.message : t("diary.media.uploadFailed")),
       ));
     },
-    [t],
+    [diaryLimits, t],
   );
 
   const retryMedia = useCallback((localKey: string) => {
@@ -864,8 +958,14 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
   const selectedMoodEmoji = getMoodEmoji(mood);
   const hasVideo = pendingMedia.some((p) => p.type === "video");
   const hasImages = pendingMedia.some((p) => p.type === "image");
-  const remainingImageSlots = hasVideo ? 0 : MAX_IMAGES_PER_DIARY - pendingMedia.filter((p) => p.type === "image").length;
-  const remainingVideoSlots = hasImages ? 0 : MAX_VIDEOS_PER_DIARY - pendingMedia.filter((p) => p.type === "video").length;
+  const remainingImageSlots =
+    !diaryLimits.allowMixedImageVideo && hasVideo
+      ? 0
+      : Math.max(0, diaryLimits.maxImages - pendingMedia.filter((p) => p.type === "image").length);
+  const remainingVideoSlots =
+    !diaryLimits.allowMixedImageVideo && hasImages
+      ? 0
+      : Math.max(0, diaryLimits.maxVideos - pendingMedia.filter((p) => p.type === "video").length);
 
   return (
     <div
@@ -1098,10 +1198,9 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
             )}
             title={
               remainingImageSlots <= 0
-                ? t("diary.imageLimitReached").replace(
-                    "{{n}}",
-                    String(MAX_IMAGES_PER_DIARY),
-                  )
+                ? (!diaryLimits.allowMixedImageVideo && hasVideo
+                    ? t("diary.media.noMixImageVideo")
+                    : t("diary.imageLimitReached").replace("{{n}}", String(diaryLimits.maxImages)))
                 : t("diary.addImage")
             }
           >
@@ -1109,7 +1208,7 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
             <span className="hidden sm:inline">{t("diary.media.image")}</span>
             {hasImages && (
               <span className="text-[10px] tabular-nums text-tx-tertiary">
-                {pendingMedia.filter((p) => p.type === "image").length}/{MAX_IMAGES_PER_DIARY}
+                {pendingMedia.filter((p) => p.type === "image").length}/{diaryLimits.maxImages}
               </span>
             )}
           </button>
@@ -1557,6 +1656,7 @@ function DiaryEditor({
   const [showMoods, setShowMoods] = useState(false);
   const [saving, setSaving] = useState(false);
   // 编辑发布日期
+  const diaryLimits = useDiaryLimits();
   const [createdAt, setCreatedAt] = useState(() =>
     utcSqlToLocalDateTimeInput(item.createdAt),
   );
@@ -1637,36 +1737,38 @@ function DiaryEditor({
           rejected.push({ name: f.name || "file", reason: "type" });
           continue;
         }
-        if (mediaType === "image" && f.size > MAX_DIARY_IMAGE_SIZE) {
+        if (mediaType === "image" && f.size > diaryLimits.maxImageBytes) {
           rejected.push({ name: f.name || "image", reason: "image-size" });
           continue;
         }
-        if (mediaType === "video" && f.size > MAX_DIARY_VIDEO_SIZE) {
+        if (mediaType === "video" && f.size > diaryLimits.maxVideoBytes) {
           rejected.push({ name: f.name || "video", reason: "video-size" });
           continue;
         }
         // 混发校验（当前已有的 + 本次已接受的）
         const acceptedHasImages = accepted.some((x) => x.type === "image");
         const acceptedHasVideo = accepted.some((x) => x.type === "video");
-        if (mediaType === "video" && (currentHasImages || acceptedHasImages)) {
-          rejected.push({ name: f.name || "video", reason: "mix" });
-          continue;
-        }
-        if (mediaType === "image" && (currentHasVideo || acceptedHasVideo)) {
-          rejected.push({ name: f.name || "image", reason: "mix" });
-          continue;
+        if (!diaryLimits.allowMixedImageVideo) {
+          if (mediaType === "video" && (currentHasImages || acceptedHasImages)) {
+            rejected.push({ name: f.name || "video", reason: "mix" });
+            continue;
+          }
+          if (mediaType === "image" && (currentHasVideo || acceptedHasVideo)) {
+            rejected.push({ name: f.name || "image", reason: "mix" });
+            continue;
+          }
         }
         // 数量校验
         if (mediaType === "video") {
           const videoCount = current.filter((x) => x.type === "video").length + accepted.filter((x) => x.type === "video").length;
-          if (videoCount >= MAX_VIDEOS_PER_DIARY) {
+          if (videoCount >= diaryLimits.maxVideos) {
             rejected.push({ name: f.name || "video", reason: "max-videos" });
             continue;
           }
         }
         if (mediaType === "image") {
           const imageCount = current.filter((x) => x.type === "image").length + accepted.filter((x) => x.type === "image").length;
-          if (imageCount >= MAX_IMAGES_PER_DIARY) {
+          if (imageCount >= diaryLimits.maxImages) {
             rejected.push({ name: f.name || "image", reason: "max-images" });
             continue;
           }
@@ -1674,14 +1776,19 @@ function DiaryEditor({
         accepted.push({ file: f, type: mediaType });
       }
       if (rejected.length) {
-        for (const r of rejected) {
-          const msg =
-            r.reason === "image-size" ? t("diary.media.imageTooLarge").replace("{{name}}", r.name) :
-            r.reason === "video-size" ? t("diary.media.videoTooLarge").replace("{{name}}", r.name) :
-            r.reason === "mix" ? t("diary.media.noMixImageVideo") :
-            r.reason === "max-images" ? t("diary.media.maxImages").replace("{{n}}", String(MAX_IMAGES_PER_DIARY)) :
-            r.reason === "max-videos" ? t("diary.media.maxVideos").replace("{{n}}", String(MAX_VIDEOS_PER_DIARY)) :
-            t("diary.media.unsupportedType").replace("{{name}}", r.name);
+        const msgs = Array.from(
+          new Set(
+            rejected.map((r) =>
+              r.reason === "image-size" ? t("diary.media.imageTooLarge").replace("{{name}}", r.name) :
+              r.reason === "video-size" ? t("diary.media.videoTooLarge").replace("{{name}}", r.name) :
+              r.reason === "mix" ? t("diary.media.noMixImageVideo") :
+              r.reason === "max-images" ? t("diary.media.maxImages").replace("{{n}}", String(diaryLimits.maxImages)) :
+              r.reason === "max-videos" ? t("diary.media.maxVideos").replace("{{n}}", String(diaryLimits.maxVideos)) :
+              t("diary.media.unsupportedType").replace("{{name}}", r.name),
+            ),
+          ),
+        );
+        for (const msg of msgs) {
           toast.error(msg);
         }
       }
@@ -1704,7 +1811,7 @@ function DiaryEditor({
         (error) => toast.error(error instanceof Error ? error.message : t("diary.media.uploadFailed")),
       ));
     },
-    [t],
+    [diaryLimits, t],
   );
 
   const retryMedia = useCallback((localKey: string) => {
@@ -1845,9 +1952,15 @@ function DiaryEditor({
 
   const selectedMoodEmoji = getMoodEmoji(mood);
   const editorHasVideo = images.some((p) => p.type === "video");
-  const remainingSlots = editorHasVideo ? 0 : MAX_IMAGES_PER_DIARY - images.filter((p) => p.type === "image").length;
+  const remainingSlots =
+    !diaryLimits.allowMixedImageVideo && editorHasVideo
+      ? 0
+      : Math.max(0, diaryLimits.maxImages - images.filter((p) => p.type === "image").length);
   const editorHasImages = images.some((p) => p.type === "image");
-  const remainingVideoSlots = editorHasImages ? 0 : MAX_VIDEOS_PER_DIARY - images.filter((p) => p.type === "video").length;
+  const remainingVideoSlots =
+    !diaryLimits.allowMixedImageVideo && editorHasImages
+      ? 0
+      : Math.max(0, diaryLimits.maxVideos - images.filter((p) => p.type === "video").length);
 
   return (
     <motion.div
@@ -2052,15 +2165,17 @@ function DiaryEditor({
             )}
             title={
               remainingSlots <= 0
-                ? t("diary.media.maxImages").replace("{{n}}", String(MAX_IMAGES_PER_DIARY))
+                ? (!diaryLimits.allowMixedImageVideo && editorHasVideo
+                    ? t("diary.media.noMixImageVideo")
+                    : t("diary.media.maxImages").replace("{{n}}", String(diaryLimits.maxImages)))
                 : t("diary.media.image")
             }
           >
             <ImagePlus size={15} className="shrink-0 text-emerald-500 dark:text-emerald-400" />
             <span className="hidden sm:inline">{t("diary.media.image")}</span>
-            {images.length > 0 && (
+            {editorHasImages && (
               <span className="text-[10px] tabular-nums text-tx-tertiary">
-                {images.filter((p) => p.type === "image").length}/{MAX_IMAGES_PER_DIARY}
+                {images.filter((p) => p.type === "image").length}/{diaryLimits.maxImages}
               </span>
             )}
           </button>

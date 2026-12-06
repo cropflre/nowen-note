@@ -1312,6 +1312,14 @@ async function requireTaskSeriesSupport(): Promise<void> {
   if (capabilities.taskRecurrenceLifecycle !== "v1") throw Object.assign(new Error("TASK_RECURRENCE_UNSUPPORTED"),{code:"TASK_RECURRENCE_UNSUPPORTED"});
 }
 
+export interface DiaryMediaLimits {
+  maxImages: number;
+  maxVideos: number;
+  maxImageBytes: number;
+  maxVideoBytes: number;
+  allowMixedImageVideo: boolean;
+}
+
 export interface EmbeddedMcpStatus {
   available: boolean;
   canManage: boolean;
@@ -3961,6 +3969,8 @@ export const api = {
   // 失败也能立即提示。返回的 id 在用户点"发布"时一并提交给 postDiary({ images })。
   // kind: "file" 上传任意文件附件（Issue #928），发布时走 postDiary({ attachments })。
   diaryImages: {
+    /** 查询服务端说说媒体上限配置（Issue #958），供多端动态对齐上限与互斥口径。 */
+    limits: () => request<DiaryMediaLimits>("/diary/limits", { _skipOfflineQueue: true }),
     upload: async (
       file: File,
       options: { kind?: "file" } = {},

@@ -92,13 +92,60 @@ function resolveDiaryScope(
   return { scope: "workspace", workspaceId: raw };
 }
 
-// 单条说说最多 9 张图（朋友圈风格；前端也应该卡同样的上限做"快速失败"）
-const MAX_IMAGES_PER_DIARY = 9;
-const MAX_VIDEOS_PER_DIARY = 1;
+// 单条说说媒体上限（Issue #958）：支持通过环境变量配置，默认对齐微博/小红书 18 图 + 1 视频（图/视频互斥）。
+const DEFAULT_MAX_IMAGES_PER_DIARY = 18;
+const MIN_IMAGES_PER_DIARY = 1;
+const MAX_IMAGES_PER_DIARY_UPPER_BOUND = 30;
+
+const DEFAULT_MAX_VIDEOS_PER_DIARY = 1;
+const MIN_VIDEOS_PER_DIARY = 1;
+const MAX_VIDEOS_PER_DIARY_UPPER_BOUND = 10;
 
 // 单张图片大小上限（字节）。比 notes 的 50MB 更保守，因为说说量大、不应被截图怼爆磁盘
 const MAX_DIARY_IMAGE_SIZE = 10 * 1024 * 1024;
 const MAX_DIARY_VIDEO_SIZE = 100 * 1024 * 1024;
+
+function parseBoundedIntEnv(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const parsed = Number.parseInt(raw.trim(), 10);
+  if (!Number.isFinite(parsed) || Number.isNaN(parsed)) return fallback;
+  if (parsed < min) return min;
+  if (parsed > max) return max;
+  return parsed;
+}
+
+export interface DiaryMediaLimits {
+  maxImages: number;
+  maxVideos: number;
+  maxImageBytes: number;
+  maxVideoBytes: number;
+  allowMixedImageVideo: boolean;
+}
+
+export function getDiaryLimits(): DiaryMediaLimits {
+  return {
+    maxImages: parseBoundedIntEnv(
+      process.env.NOWEN_DIARY_MAX_IMAGES,
+      DEFAULT_MAX_IMAGES_PER_DIARY,
+      MIN_IMAGES_PER_DIARY,
+      MAX_IMAGES_PER_DIARY_UPPER_BOUND,
+    ),
+    maxVideos: parseBoundedIntEnv(
+      process.env.NOWEN_DIARY_MAX_VIDEOS,
+      DEFAULT_MAX_VIDEOS_PER_DIARY,
+      MIN_VIDEOS_PER_DIARY,
+      MAX_VIDEOS_PER_DIARY_UPPER_BOUND,
+    ),
+    maxImageBytes: MAX_DIARY_IMAGE_SIZE,
+    maxVideoBytes: MAX_DIARY_VIDEO_SIZE,
+    allowMixedImageVideo: false,
+  };
+}
 
 // 允许的图片 MIME（与 attachments 路由对齐，但不收 svg —— 防止 XSS 飘到时间线）
 const ALLOWED_DIARY_IMAGE_MIMES = new Set([
@@ -226,7 +273,13 @@ function requestedAttachmentIds(raw: unknown[]): string[] {
   return ids;
 }
 
-function normalizeRequestedMedia(body: any): { media: DiaryMediaItem[]; usedMedia: boolean; error?: string; status?: 400 } {
+function normalizeRequestedMedia(body: any): {
+  media: DiaryMediaItem[];
+  usedMedia: boolean;
+  error?: string;
+  code?: string;
+  status?: 400;
+} {
   if (Array.isArray(body?.media)) {
     const media = body.media
       .map((x: unknown): DiaryMediaItem | null => {
@@ -245,7 +298,11 @@ function normalizeRequestedMedia(body: any): { media: DiaryMediaItem[]; usedMedi
   return validateDiaryMedia(images.map((id: string) => ({ id, type: "image" as const })), false);
 }
 
-function validateDiaryMedia(media: DiaryMediaItem[], usedMedia: boolean): { media: DiaryMediaItem[]; usedMedia: boolean; error?: string; status?: 400 } {
+function validateDiaryMedia(
+  media: DiaryMediaItem[],
+  usedMedia: boolean,
+): { media: DiaryMediaItem[]; usedMedia: boolean; error?: string; code?: string; status?: 400 } {
+  const limits = getDiaryLimits();
   const deduped: DiaryMediaItem[] = [];
   const seen = new Set<string>();
   for (const item of media) {
@@ -255,14 +312,32 @@ function validateDiaryMedia(media: DiaryMediaItem[], usedMedia: boolean): { medi
   }
   const imageCount = deduped.filter((x) => x.type === "image").length;
   const videoCount = deduped.filter((x) => x.type === "video").length;
-  if (imageCount > 0 && videoCount > 0) {
-    return { media: [], usedMedia, error: "暂不支持图片和视频混发", status: 400 };
+  if (!limits.allowMixedImageVideo && imageCount > 0 && videoCount > 0) {
+    return {
+      media: [],
+      usedMedia,
+      error: "暂不支持图片和视频混发",
+      code: "DIARY_MEDIA_MIXED",
+      status: 400,
+    };
   }
-  if (imageCount > MAX_IMAGES_PER_DIARY) {
-    return { media: [], usedMedia, error: `最多上传 ${MAX_IMAGES_PER_DIARY} 张图片`, status: 400 };
+  if (imageCount > limits.maxImages) {
+    return {
+      media: [],
+      usedMedia,
+      error: `最多上传 ${limits.maxImages} 张图片`,
+      code: "DIARY_MAX_IMAGES_EXCEEDED",
+      status: 400,
+    };
   }
-  if (videoCount > MAX_VIDEOS_PER_DIARY) {
-    return { media: [], usedMedia, error: `最多上传 ${MAX_VIDEOS_PER_DIARY} 个视频`, status: 400 };
+  if (videoCount > limits.maxVideos) {
+    return {
+      media: [],
+      usedMedia,
+      error: `最多上传 ${limits.maxVideos} 个视频`,
+      code: "DIARY_MAX_VIDEOS_EXCEEDED",
+      status: 400,
+    };
   }
   return { media: deduped, usedMedia };
 }
@@ -393,6 +468,11 @@ async function deleteDiaryMediaFilesByIds(ids: string[]): Promise<number> {
  *   - 工作区 scope：必须是该工作区成员 + diaries 功能开关未被关闭（由
  *     requireWorkspaceFeature 中间件校验）。
  */
+// 查询说说媒体上限配置（供 Web / Electron / Android 及第三方 API 客户端动态对齐上限，Issue #958）
+diary.get("/limits", (c) => {
+  return c.json(getDiaryLimits());
+});
+
 diary.post("/", requireWorkspaceFeature("diaries"), async (c) => {
   const db = getDb();
   const userId = c.req.header("X-User-Id")!;
@@ -408,7 +488,12 @@ diary.post("/", requireWorkspaceFeature("diaries"), async (c) => {
   }
   const { contentText, mood } = body;
   const requested = normalizeRequestedMedia(body);
-  if (requested.error) return c.json({ error: requested.error }, requested.status || 400);
+  if (requested.error) {
+    return c.json(
+      { error: requested.error, ...(requested.code ? { code: requested.code } : {}) },
+      requested.status || 400,
+    );
+  }
   const requestedMedia = requested.media;
   const requestedFileIds = Array.isArray(body?.attachments) ? requestedAttachmentIds(body.attachments) : [];
 
@@ -438,7 +523,12 @@ diary.post("/", requireWorkspaceFeature("diaries"), async (c) => {
     return c.json({ error: "媒体附件不存在或已被使用" }, 400);
   }
   const checked = validateDiaryMedia(orderedValidMedia, requested.usedMedia);
-  if (checked.error) return c.json({ error: checked.error }, checked.status || 400);
+  if (checked.error) {
+    return c.json(
+      { error: checked.error, ...(checked.code ? { code: checked.code } : {}) },
+      checked.status || 400,
+    );
+  }
   const media = checked.media;
   const images = mediaImages(media);
   const attachments = getValidDiaryFiles(requestedFileIds, userId, null, personalOnly);
@@ -700,7 +790,12 @@ diary.put("/:id", (c) => {
       body.createdAt !== undefined ? normalizeUtcInputToSql(body.createdAt) : undefined;
     const mediaProvided = Array.isArray(body.media) || Array.isArray(body.images);
     const requested = mediaProvided ? normalizeRequestedMedia(body) : null;
-    if (requested?.error) return c.json({ error: requested.error }, requested.status || 400);
+    if (requested?.error) {
+      return c.json(
+        { error: requested.error, ...(requested.code ? { code: requested.code } : {}) },
+        requested.status || 400,
+      );
+    }
     const requestedFileIds = Array.isArray(body.attachments) ? requestedAttachmentIds(body.attachments) : null;
 
     const currentMedia = (() => {
@@ -739,7 +834,12 @@ diary.put("/:id", (c) => {
         return c.json({ error: "媒体附件不存在或已被使用" }, 400);
       }
       const checked = validateDiaryMedia(finalMediaOrder, requested.usedMedia);
-      if (checked.error) return c.json({ error: checked.error }, checked.status || 400);
+      if (checked.error) {
+        return c.json(
+          { error: checked.error, ...(checked.code ? { code: checked.code } : {}) },
+          checked.status || 400,
+        );
+      }
       finalMediaOrder = checked.media;
 
       const currentRows = db

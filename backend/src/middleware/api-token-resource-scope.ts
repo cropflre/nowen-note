@@ -326,7 +326,11 @@ function annotateUnrestrictedNotebookCatalog(ctx: TokenAccessContext, body: unkn
 
 function requiredScope(pathname: string, method: string, restricted: boolean): string | null {
   // Preserve legacy unrestricted PAT access to diary routes.
-  if (restricted && method === "POST" && ["/api/diary", "/api/diary/attachments"].includes(pathname)) {
+  if (
+    restricted &&
+    ((method === "POST" && ["/api/diary", "/api/diary/attachments"].includes(pathname)) ||
+      (method === "GET" && pathname === "/api/diary/limits"))
+  ) {
     return "diary:publish";
   }
   const write = !["GET", "HEAD", "OPTIONS"].includes(method);
