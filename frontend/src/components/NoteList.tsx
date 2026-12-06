@@ -48,6 +48,7 @@ import { rememberLastMoveNotebook, resolveDefaultMoveNotebook } from "@/lib/move
 import {
   canNotesBeReorderedTogether,
   findTouchDropTarget,
+  getDropZoneFromClientY,
   getNoteListDragHint,
   reorderNotesWithinNotebook,
   shouldShowTouchReorderAction,
@@ -1774,6 +1775,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   const [notesLoadError, setNotesLoadError] = useState<string | null>(null);
   const [loadedNotesQueryKey, setLoadedNotesQueryKey] = useState<string | null>(null);
   const [pendingRevealNoteId, setPendingRevealNoteId] = useState<string | null>(null);
+  const explicitRevealNoteIdRef = useRef<string | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
   const notesFetchSeqRef = useRef(0);
   const notesQueryKeyRef = useRef("");
@@ -1863,6 +1865,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   const [dragOverNoteId, setDragOverNoteId] = useState<string | null>(null);
   const [touchReorderMode, setTouchReorderMode] = useState(false);
   const [touchDropZone, setTouchDropZone] = useState<NoteDropZone | null>(null);
+  const desktopDropZoneRef = useRef<NoteDropZone | null>(null);
   // 外部文件拖拽状态：用于渲染列表上的拖拽接收 overlay。
   // 与内部排序拖拽（dragNoteId / dragOverNoteId）互斥，允许同时存在但不同时激活。
   const [isFileDragging, setIsFileDragging] = useState(false);
@@ -2340,22 +2343,29 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   }, [notesQueryKey]);
 
   useEffect(() => {
-    setPendingRevealNoteId(directNotebookScope ? state.activeNote?.id || null : null);
+    if (!directNotebookScope) {
+      if (!explicitRevealNoteIdRef.current) setPendingRevealNoteId(null);
+      return;
+    }
+    setPendingRevealNoteId(explicitRevealNoteIdRef.current || state.activeNote?.id || null);
   }, [directNotebookScope, state.activeNote?.id]);
 
   useEffect(() => {
-    if (!directNotebookScope) return;
     const reveal = (event: Event) => {
       const noteId = (event as CustomEvent<{ noteId?: string }>).detail?.noteId;
       if (!noteId) return;
+      explicitRevealNoteIdRef.current = noteId;
       setDateFilter(null);
       setPendingRevealNoteId(noteId);
     };
     window.addEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, reveal);
     return () => window.removeEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, reveal);
-  }, [directNotebookScope]);
+  }, []);
 
   const finishNoteReveal = useCallback((noteId: string) => {
+    if (explicitRevealNoteIdRef.current === noteId) {
+      explicitRevealNoteIdRef.current = null;
+    }
     setPendingRevealNoteId((current) => current === noteId ? null : current);
   }, []);
   const readyRevealNoteId = directNotebookScope && loadedNotesQueryKey === notesQueryKey && !state.isLoading
@@ -3773,6 +3783,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   // 拖拽排序处理（桌面端 HTML5 Drag API）
   const handleDragStart = useCallback((e: React.DragEvent, noteId: string) => {
     setDragNoteId(noteId);
+    desktopDropZoneRef.current = null;
+    setTouchDropZone(null);
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("application/x-nowen-note", noteId);
     e.dataTransfer.setData("text/plain", noteId);
@@ -3784,24 +3796,39 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     if (hasExternalFiles(e)) {
       e.dataTransfer.dropEffect = "copy";
       if (dragOverNoteId) setDragOverNoteId(null);
+      if (desktopDropZoneRef.current !== null) {
+        desktopDropZoneRef.current = null;
+        setTouchDropZone(null);
+      }
       return;
     }
     const source = sortedNotes.find((note) => note.id === dragNoteId);
     const target = sortedNotes.find((note) => note.id === noteId);
-    if (!source || !target || (source.isPinned === 1) !== (target.isPinned === 1)) {
+    if (!source || !target || !canNotesBeReorderedTogether(source, target)) {
       e.dataTransfer.dropEffect = "none";
       if (dragOverNoteId) setDragOverNoteId(null);
+      if (desktopDropZoneRef.current !== null) {
+        desktopDropZoneRef.current = null;
+        setTouchDropZone(null);
+      }
       return;
     }
+    const zone = getDropZoneFromClientY(e.clientY, e.currentTarget.getBoundingClientRect());
     e.dataTransfer.dropEffect = "move";
-    if (noteId !== dragNoteId) {
+    if (noteId !== dragOverNoteId) {
       setDragOverNoteId(noteId);
+    }
+    if (desktopDropZoneRef.current !== zone) {
+      desktopDropZoneRef.current = zone;
+      setTouchDropZone(zone);
     }
   }, [dragNoteId, dragOverNoteId, sortedNotes]);
 
   const handleDragEnd = useCallback(() => {
     setDragNoteId(null);
     setDragOverNoteId(null);
+    desktopDropZoneRef.current = null;
+    setTouchDropZone(null);
   }, []);
 
   // 列表空白区域兜底：用户拖文件到没有笔记的位置也能识别（方案 B：全列表都收）
@@ -3828,11 +3855,15 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       return;
     }
     const sourceId = dragNoteId;
+    const dropZone = desktopDropZoneRef.current
+      ?? getDropZoneFromClientY(e.clientY, e.currentTarget.getBoundingClientRect());
     setDragNoteId(null);
     setDragOverNoteId(null);
+    desktopDropZoneRef.current = null;
+    setTouchDropZone(null);
     if (!sourceId || sourceId === targetNoteId) return;
 
-    const result = reorderNotesWithinNotebook(sortedNotes, sourceId, targetNoteId, "before");
+    const result = reorderNotesWithinNotebook(sortedNotes, sourceId, targetNoteId, dropZone);
     if (!result) {
       const source = sortedNotes.find((n) => n.id === sourceId);
       const target = sortedNotes.find((n) => n.id === targetNoteId);
@@ -3846,6 +3877,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     actions.setNotes(result.notes);
     try {
       await api.reorderNotes(result.items);
+      emitKnowledgeTreeRefresh("notes-reordered-from-note-list");
       toast.success("排序已保存");
     } catch (err) {
       console.error("Failed to reorder notes:", err);
@@ -3959,6 +3991,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
     try {
       await api.reorderNotes(result.items);
+      emitKnowledgeTreeRefresh("notes-reordered-from-note-list");
       toast.success("排序已保存");
     } catch (err) {
       console.error("Failed to reorder notes:", err);

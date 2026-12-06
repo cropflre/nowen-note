@@ -1163,6 +1163,7 @@
     "closeAllSplits": "取消全部分屏",
     "splitLoadFailed": "分屏加载失败",
     "openInNewTab": "在新标签页打开",
+    "locateInTree": "在目录中定位",
     "copyInternalLink": "复制内部链接",
     "copyWikiLink": "复制双链引用",
     "copyMarkdownLink": "复制 Markdown 链接",

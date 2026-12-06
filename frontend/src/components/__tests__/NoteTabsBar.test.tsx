@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
         workspaceId: null,
         contentFormat: "tiptap-json",
         updatedAt: "2026-07-14T08:00:00.000Z",
+        isTrashed: 0,
       },
       {
         id: "note-2",
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
         workspaceId: null,
         contentFormat: "markdown",
         updatedAt: "2026-07-14T09:00:00.000Z",
+        isTrashed: 0,
       },
     ],
     activeNote: {
@@ -296,5 +298,71 @@ describe("NoteTabsBar 全部标签列表", () => {
       "_blank",
       "noopener,noreferrer",
     );
+  });
+
+  it("右键标签可以通过菜单项在目录中定位，并支持定位非当前激活标签", async () => {
+    const tab = document.querySelector<HTMLButtonElement>('button[title^="笔记二"][draggable="true"]');
+    expect(tab).not.toBeNull();
+
+    await act(async () => {
+      tab!.dispatchEvent(new MouseEvent("contextmenu", {
+        bubbles: true,
+        clientX: 140,
+        clientY: 80,
+      }));
+    });
+
+    const locateButton = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      .find((button) => button.textContent?.includes("editorTabs.locateInTree"));
+    expect(locateButton).toBeDefined();
+    expect(locateButton!.disabled).toBe(false);
+
+    await act(async () => {
+      locateButton!.click();
+    });
+
+    expect(mocks.reveal).toHaveBeenCalledWith("note-2", true, "notebook-1");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("回收站笔记标签的右键“在目录中定位”菜单项处于禁用状态", async () => {
+    const previousTabs = mocks.state.openNoteTabs;
+    const previousActive = mocks.state.activeNote;
+    mocks.state.openNoteTabs = [
+      {
+        id: "trashed-note",
+        title: "已删除笔记",
+        notebookId: "notebook-1",
+        workspaceId: null,
+        contentFormat: "tiptap-json",
+        updatedAt: "2026-07-14T10:00:00.000Z",
+        isTrashed: 1,
+      },
+    ];
+    mocks.state.activeNote = { id: "trashed-note", title: "已删除笔记", notebookId: "notebook-1" };
+    try {
+      await act(async () => {
+        root.render(<NoteTabsBar />);
+      });
+
+      const tab = document.querySelector<HTMLButtonElement>('button[title^="已删除笔记"][draggable="true"]');
+      expect(tab).not.toBeNull();
+
+      await act(async () => {
+        tab!.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true,
+          clientX: 120,
+          clientY: 80,
+        }));
+      });
+
+      const locateButton = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+        .find((button) => button.textContent?.includes("editorTabs.locateInTree"));
+      expect(locateButton).toBeDefined();
+      expect(locateButton!.disabled).toBe(true);
+    } finally {
+      mocks.state.openNoteTabs = previousTabs;
+      mocks.state.activeNote = previousActive;
+    }
   });
 });

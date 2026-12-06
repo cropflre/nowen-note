@@ -115,6 +115,7 @@ import {
 } from "@/lib/knowledgeTreeStats";
 import { toast } from "@/lib/toast";
 import {
+  compareKnowledgeTreeManualOrder,
   compareKnowledgeTreePinnedPriority,
   KNOWLEDGE_TREE_SORT_CHANGED_EVENT,
   KNOWLEDGE_TREE_SORT_OPTIONS,
@@ -143,8 +144,10 @@ import {
   isSharedRoot,
 } from "@/lib/sharedKnowledgeTree";
 import {
+  consumePendingKnowledgeTreeReveal,
   KNOWLEDGE_TREE_CLEAR_SEARCH_EVENT,
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
+  peekPendingKnowledgeTreeReveal,
   revealCreatedKnowledgeTreeNote,
   revealKnowledgeTreeNote,
   type KnowledgeTreeClearSearchDetail,
@@ -165,12 +168,7 @@ function buildChildren(nodes: KnowledgeTreeNode[]) {
     result.set(node.parentId, siblings);
   }
   for (const siblings of result.values()) {
-    siblings.sort((a, b) => (
-      compareKnowledgeTreePinnedPriority(a, b)
-      || a.sortOrder - b.sortOrder
-      || a.title.localeCompare(b.title)
-      || a.id.localeCompare(b.id)
-    ));
+    siblings.sort(compareKnowledgeTreeManualOrder);
   }
   return result;
 }
@@ -695,25 +693,40 @@ export function KnowledgeTreePanel({
     () => hideLockedFolderDescendants(nodes, unlockedFolderIds),
     [nodes, unlockedFolderIds],
   );
+  const applyRevealNote = useCallback((detail: KnowledgeTreeRevealNoteDetail | null | undefined) => {
+    if (!detail?.noteId || detail.revealTree === false) return;
+    const target = visibleNodes.find((node) => node.resourceType === "note" && node.resourceId === detail.noteId);
+    if (!target) {
+      if (nodes.some((node) => node.resourceType === "note" && node.resourceId === detail.noteId)) {
+        consumePendingKnowledgeTreeReveal(detail.noteId);
+      }
+      return;
+    }
+    consumePendingKnowledgeTreeReveal(detail.noteId);
+    setQuery("");
+    actions.setSearchQuery("");
+    actions.clearSelectedTags();
+    const notebookId = detail.notebookId || (state.activeNote?.id === detail.noteId ? state.activeNote.notebookId : null);
+    if (notebookId) actions.setSelectedNotebook(notebookId);
+    actions.setSelectedKnowledgeTreeParent(target.parentId);
+    actions.setViewMode("notebook");
+    setPendingCreatedNodeId(target.id);
+  }, [actions, nodes, state.activeNote?.id, state.activeNote?.notebookId, visibleNodes]);
+
   useEffect(() => {
     if (!surfaceActive) return;
     const revealNote = (event: Event) => {
-      const detail = (event as CustomEvent<KnowledgeTreeRevealNoteDetail>).detail;
-      if (!detail?.noteId || detail.revealTree === false) return;
-      const target = visibleNodes.find((node) => node.resourceType === "note" && node.resourceId === detail.noteId);
-      if (!target) return;
-      setQuery("");
-      actions.setSearchQuery("");
-      actions.clearSelectedTags();
-      const notebookId = detail.notebookId || (state.activeNote?.id === detail.noteId ? state.activeNote.notebookId : null);
-      if (notebookId) actions.setSelectedNotebook(notebookId);
-      actions.setSelectedKnowledgeTreeParent(target.parentId);
-      actions.setViewMode("notebook");
-      setPendingCreatedNodeId(target.id);
+      applyRevealNote((event as CustomEvent<KnowledgeTreeRevealNoteDetail>).detail);
     };
     window.addEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, revealNote);
     return () => window.removeEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, revealNote);
-  }, [actions, state.activeNote?.id, state.activeNote?.notebookId, surfaceActive, visibleNodes]);
+  }, [applyRevealNote, surfaceActive]);
+
+  useEffect(() => {
+    if (!surfaceActive || visibleNodes.length === 0) return;
+    const pending = peekPendingKnowledgeTreeReveal();
+    if (pending) applyRevealNote(pending);
+  }, [applyRevealNote, surfaceActive, visibleNodes]);
   useEffect(() => {
     if (!pendingCreatedNodeId || !visibleNodes.some((node) => node.id === pendingCreatedNodeId)) return;
     let parentId = visibleNodes.find((node) => node.id === pendingCreatedNodeId)?.parentId;

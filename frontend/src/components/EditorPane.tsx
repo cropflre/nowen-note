@@ -15,7 +15,7 @@ import { Capacitor } from "@capacitor/core";
 import { isEncryptedNoteFormat, sameConversionContent } from "@/lib/encryptedNotes/noteDocument";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
-import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ChevronLeft, FolderInput, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate, Volume2 } from "lucide-react";
+import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ChevronLeft, FolderInput, Crosshair, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirm, prompt } from "@/components/ui/confirm";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -33,7 +33,7 @@ import { useApp, useAppActions, SyncStatus } from "@/store/AppContext";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { isFolderUnlocked, loadUnlockedFolderIds } from "@/lib/knowledgeTreePassword";
-import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
+import { revealCreatedKnowledgeTreeNote, revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
 import { pluginApi } from "@/lib/pluginApi";
@@ -3386,6 +3386,17 @@ const moveToTrash = useCallback(async () => {
                   <div className="h-px bg-app-border mx-2 my-0.5" />
                   {/* �ƶ��ʼǱ� */}
                   <button
+                    onClick={() => {
+                      revealKnowledgeTreeNote(activeNote.id, true, activeNote.notebookId);
+                      setShowMobileMenu(false);
+                    }}
+                    disabled={isTrashed}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors disabled:opacity-40"
+                  >
+                    <Crosshair size={15} className="text-tx-tertiary" />
+                    <span className="flex-1 text-left">{t("editorTabs.locateInTree")}</span>
+                  </button>
+                  <button
                     onClick={() => setShowMobileMoveMenu(!showMobileMoveMenu)}
                     disabled={isTrashed}
                     className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors disabled:opacity-40"
@@ -3823,6 +3834,18 @@ const moveToTrash = useCallback(async () => {
             </>
           )}
           </div>
+          {!isTrashed && (
+            <button
+              type="button"
+              data-editor-locate-in-tree=""
+              onClick={() => revealKnowledgeTreeNote(activeNote.id, true, activeNote.notebookId)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
+              title={t("editorTabs.locateInTree")}
+              aria-label={t("editorTabs.locateInTree")}
+            >
+              <Crosshair size={13} />
+            </button>
+          )}
           {collabYDoc && (
             <span
               className="inline-flex shrink-0 items-center gap-1 rounded border border-accent-primary/20 bg-accent-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-accent-primary"
@@ -4086,6 +4109,17 @@ const moveToTrash = useCallback(async () => {
                     </div>
                   </div>
 
+                  <button
+                    onClick={() => {
+                      revealKnowledgeTreeNote(activeNote.id, true, activeNote.notebookId);
+                      setShowDesktopMoreMenu(false);
+                    }}
+                    disabled={isTrashed}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover transition-colors disabled:opacity-40"
+                  >
+                    <Crosshair size={15} className="text-tx-tertiary" />
+                    <span>{t("editorTabs.locateInTree")}</span>
+                  </button>
                   <button
                     onClick={() => { setShowMoveDropdown(true); setShowDesktopMoreMenu(false); }}
                     disabled={isTrashed}

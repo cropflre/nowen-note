@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TreePanel from "../KnowledgeTreePanel";
 import QuickPanel from "../MobileKnowledgeTreePanel";
 import { saveKnowledgeTreeDisplaySize } from "@/hooks/useKnowledgeTreeDisplaySize";
-import { KNOWLEDGE_TREE_CLEAR_SEARCH_EVENT, revealCreatedKnowledgeTreeNote, revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
+import { clearPendingKnowledgeTreeReveal, KNOWLEDGE_TREE_CLEAR_SEARCH_EVENT, revealCreatedKnowledgeTreeNote, revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { getKnowledgeTreeExpansionScope, getKnowledgeTreeExpansionSnapshot, saveKnowledgeTreeExpansion } from "@/lib/knowledgeTreeExpansion";
 
@@ -67,6 +67,7 @@ describe("created knowledge tree note selection", () => {
   });
 
   afterEach(async () => {
+    clearPendingKnowledgeTreeReveal();
     await act(async () => root.unmount());
     host.remove();
     vi.restoreAllMocks();
@@ -263,5 +264,24 @@ describe("created knowledge tree note selection", () => {
     expect(field.selectionEnd).toBe(created.title.length);
     expect(host.querySelector('button[aria-label="确认重命名"]')).not.toBeNull();
     expect(scrolledIds).toContain(created.id);
+  });
+
+  it("consumes a pending reveal request when the tree mounts after a collapsed sidebar expands", async () => {
+    const ancestor = node("deferred-ancestor", null, "加工资料");
+    const source = node("deferred-source", ancestor.id, "3342 产品资料");
+    const child = node("deferred-child", source.id, "261111-011");
+    mock.list.mockResolvedValue({ nodes: [ancestor, source, child] });
+
+    // Trigger reveal BEFORE TreePanel mounts (simulates desktop sidebar being collapsed).
+    revealKnowledgeTreeNote(child.resourceId, true, "nb-deferred");
+
+    await act(async () => root.render(<TreePanel />));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 25)); });
+
+    expect(host.querySelector('[data-knowledge-tree-select-id="deferred-child"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(scrolledIds).toContain(child.id);
+    expect(mock.actions.setSelectedNotebook).toHaveBeenCalledWith("nb-deferred");
+    expect(mock.actions.setSelectedKnowledgeTreeParent).toHaveBeenCalledWith(source.id);
+    expect(mock.actions.setViewMode).toHaveBeenCalledWith("notebook");
   });
 });

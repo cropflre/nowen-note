@@ -66,6 +66,10 @@ import Toaster from "@/components/Toaster";
 import { User } from "@/types";
 import { getBaseUrl, getServerUrl, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
+import {
+  KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
+  type KnowledgeTreeRevealNoteDetail,
+} from "@/lib/knowledgeTreeCreateVisibility";
 import { TASK_VIEW_SHELL_CLASS } from "@/lib/taskLayout";
 import { useReminderNotifier } from "@/components/tasks/useReminderNotifier";
 import { resolveEditorFocusLayout } from "@/lib/editorFocusLayout";
@@ -630,6 +634,24 @@ function AppLayout() {
   const noteListWidth = mediumNoteWorkspace
     ? resolveMediumNoteListWidth(adaptiveWindow.width)
     : state.noteListWidth;
+
+  // 显式在目录中定位文档时，若左侧栏处于折叠、全屏专注或移动端抽屉未打开状态，自动展开目录容器
+  useEffect(() => {
+    const onRevealNote = (event: Event) => {
+      const detail = (event as CustomEvent<KnowledgeTreeRevealNoteDetail>).detail;
+      if (!detail?.noteId || detail.revealTree === false) return;
+      if (state.editorFullscreen) actions.setEditorFullscreen(false);
+      if (mobileLiteActive) {
+        setLiteDirectoryOpen(true);
+      } else if (mediumNoteWorkspace || window.innerWidth < 768) {
+        actions.setMobileSidebar(true);
+      } else if (state.sidebarCollapsed) {
+        actions.toggleSidebar();
+      }
+    };
+    window.addEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, onRevealNote);
+    return () => window.removeEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, onRevealNote);
+  }, [actions, mediumNoteWorkspace, mobileLiteActive, state.editorFullscreen, state.sidebarCollapsed]);
   const sidebarBackdropPointerStart = useRef<{ x: number; y: number } | null>(null);
 
   const handleSidebarBackdropPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
