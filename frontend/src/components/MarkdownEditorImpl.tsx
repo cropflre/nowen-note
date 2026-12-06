@@ -131,10 +131,25 @@ import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
 import { requestVoiceMemo, voiceMemoHtml } from "@/lib/voiceMemo";
 import { useUserPreferences, type MarkdownViewMode } from "@/hooks/useUserPreferences";
 import {
+  extractRemoteImageUrls,
   extractRemoteImageUrlsFromMarkdown,
   localizeRemoteImages,
+  replaceRemoteUrlsInHtml,
   replaceRemoteUrlsInMarkdown,
 } from "@/lib/remoteImageLocalizer";
+import { hasRichRtfContent } from "@/lib/pasteRouting";
+import { mergeRtfImagesIntoHtml } from "@/lib/rtfPastedImages";
+import { extractRtfImagesAsync } from "@/lib/rtfImageWorkerClient";
+import {
+  buildRtfFallbackHtml,
+  clipboardHtmlToMarkdown,
+  extractDataImageUrlsFromHtml,
+  prepareClipboardHtmlForMarkdown,
+  shouldConvertClipboardHtmlToMarkdown,
+  shouldPreferRichHtmlOverClipboardImages,
+  stripUnavailableImagesFromHtml,
+  uploadDataImagesInHtml,
+} from "@/lib/markdownClipboardPaste";
 import { choose } from "@/components/ui/confirm";
 
 import { Note, Tag, type FileItem } from "@/types";
@@ -1536,10 +1551,22 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             setPreviewMarkdown(applyMarkdownTaskCheckboxChange(currentMarkdown, change));
             return true;
           },
-          paste(event) {
-            if (!editable) return false;
+          paste(event, view) {
+            if (!editable || !view.state.facet(EditorView.editable)) return false;
+            const cd = event.clipboardData;
+            if (!cd) return false;
+
+            const pastedText = cd.getData("text/plain") || "";
+            const rawHtml = cd.getData("text/html") || "";
+            const rawRtf = cd.getData("text/rtf") || "";
+            const preferRichHtml = shouldPreferRichHtmlOverClipboardImages({
+              html: rawHtml,
+              text: pastedText,
+              rtf: rawRtf,
+            });
+
             // 1) 视频文件优先走 Markdown 视频语法
-            const items = event.clipboardData?.items;
+            const items = cd.items;
             if (items) {
               for (const item of items) {
                 if (item.type.startsWith("video/")) {
@@ -1552,8 +1579,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
                 }
               }
             }
-            // 2) ����ͼƬ����ͼճ����
-            if (items) {
+            // 2) 纯图片粘贴（截图、右键“复制图片”等）；若剪贴板同时含图文 HTML/RTF 则交由富文本转 Markdown 分支
+            if (items && !preferRichHtml) {
               for (const item of items) {
                 if (item.type.startsWith("image/")) {
                   const file = item.getAsFile();
@@ -1565,9 +1592,9 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
                 }
               }
             }
-            // 3) ��ͼƬ�ļ�����Դ���������Ƶ��ļ����� ����
-            const files = Array.from(event.clipboardData?.files || []);
-            if (files.length > 0) {
+            // 3) 文件粘贴（资源管理器复制文件等）；伴随图文 HTML/RTF 的预览图文件不拦截正文
+            const files = Array.from(cd.files || []);
+            if (files.length > 0 && !(preferRichHtml && files.every((f) => f.type.startsWith("image/")))) {
               event.preventDefault();
               for (const f of files) {
                 if (isVideoFile(f)) {
@@ -1580,12 +1607,174 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
               }
               return true;
             }
-            const pastedText = event.clipboardData?.getData("text/plain") || "";
+
+            // 4) 网页 / 富文本 / Word(RTF) 剪贴板：转为 Markdown，保留图片并按用户设置本地化远程图片
+            const isInsideCode = (() => {
+              const sel = view.state.selection.main;
+              const tree = syntaxTree(view.state);
+              for (const side of [-1, 1] as const) {
+                let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(sel.from, side);
+                while (node) {
+                  if (node.name === "InlineCode") {
+                    if (sel.from > node.from && sel.to < node.to) return true;
+                  } else if (node.name === "FencedCode" || node.name === "CodeBlock") {
+                    if (sel.from > node.from && sel.to < node.to) return true;
+                    if (node.name === "FencedCode" && sel.from > node.from && sel.to === node.to) {
+                      const firstLine = view.state.doc.lineAt(node.from);
+                      const curLine = view.state.doc.lineAt(sel.from);
+                      if (curLine.number > firstLine.number && !/^\s*(?:`{3,}|~{3,})\s*$/.test(curLine.text)) {
+                        return true;
+                      }
+                    }
+                  }
+                  node = node.parent;
+                }
+              }
+              return false;
+            })();
+
+            if (
+              shouldConvertClipboardHtmlToMarkdown({
+                html: rawHtml,
+                text: pastedText,
+                rtf: rawRtf,
+                types: cd.types ? Array.from(cd.types) : undefined,
+                inCodeContext: isInsideCode,
+              })
+            ) {
+              event.preventDefault();
+              const prepared = prepareClipboardHtmlForMarkdown(rawHtml);
+              const hasRtfImages = hasRichRtfContent(rawRtf);
+              const immediateCleaned = hasRtfImages ? null : stripUnavailableImagesFromHtml(prepared.html);
+              const immediateHtml = immediateCleaned ? immediateCleaned.html : prepared.html;
+              const immediateDataImages = hasRtfImages ? [] : extractDataImageUrlsFromHtml(immediateHtml);
+              const immediateRemoteImages = hasRtfImages ? [] : extractRemoteImageUrls(immediateHtml);
+              const mode = remoteImagePasteModeRef.current;
+              const needsAsyncWork =
+                hasRtfImages ||
+                (immediateDataImages.length > 0 && Boolean(pasteNoteScopeRef.current.id)) ||
+                (immediateRemoteImages.length > 0 && mode !== "keep-remote");
+
+              if (!needsAsyncWork) {
+                const markdown = clipboardHtmlToMarkdown(immediateHtml) || pastedText;
+                const sel = view.state.selection.main;
+                view.dispatch({
+                  changes: { from: sel.from, to: sel.to, insert: markdown },
+                  selection: { anchor: sel.from + markdown.length },
+                  scrollIntoView: true,
+                });
+                const failedCount = immediateCleaned?.removedCount || 0;
+                if (failedCount > 0) {
+                  toast.warning?.(tr(prepared.isWordSource ? "tiptap.wordImagesNotPastable" : "tiptap.imagesNotLoaded", { count: failedCount }));
+                }
+                return true;
+              }
+
+              const scope = pasteNoteScopeRef.current;
+              const anchor = { from: view.state.selection.main.from, to: view.state.selection.main.to };
+              asyncPasteAnchorsRef.current.add(anchor);
+              const isStillActive = () =>
+                viewRef.current === view &&
+                pasteNoteScopeRef.current === scope &&
+                view.state.facet(EditorView.editable);
+              const dispatchAtAnchor = (textToInsert: string) => {
+                asyncPasteAnchorsRef.current.delete(anchor);
+                view.dispatch({
+                  changes: { from: anchor.from, to: anchor.to, insert: textToInsert },
+                  selection: { anchor: anchor.from + textToInsert.length },
+                  scrollIntoView: true,
+                });
+              };
+
+              void (async () => {
+                let workingHtml = prepared.html;
+                try {
+                  if (hasRtfImages) {
+                    const blipCount = (rawRtf.match(/\\(?:pngblip|jpegblip)/g) || []).length;
+                    const rtfToastId = blipCount > 0 ? toast.info(tr("tiptap.rtfRescueProcessing", { count: blipCount }), 0) : null;
+                    const rtfImages = await extractRtfImagesAsync(rawRtf).finally(() => {
+                      if (rtfToastId !== null) toast.dismiss?.(rtfToastId);
+                    });
+                    if (!isStillActive()) return;
+                    if (rtfImages.length > 0) {
+                      workingHtml = workingHtml.trim().length > 0
+                        ? mergeRtfImagesIntoHtml(workingHtml, rtfImages)
+                        : buildRtfFallbackHtml(pastedText, rtfImages);
+                    }
+                  }
+
+                  const cleaned = stripUnavailableImagesFromHtml(workingHtml);
+                  workingHtml = cleaned.html;
+                  const failedUnavailableCount = cleaned.removedCount;
+
+                  if (scope.id && extractDataImageUrlsFromHtml(workingHtml).length > 0) {
+                    const uploadResult = await uploadDataImagesInHtml(
+                      workingHtml,
+                      scope.id,
+                      (noteId, file) => api.attachments.upload(noteId, file),
+                      { isCurrent: isStillActive },
+                    );
+                    if (!isStillActive()) return;
+                    workingHtml = uploadResult.html;
+                  }
+
+                  const remoteImages = extractRemoteImageUrls(workingHtml);
+                  if (remoteImages.length > 0 && remoteImagePasteModeRef.current !== "keep-remote") {
+                    let shouldLocalize = true;
+                    if (remoteImagePasteModeRef.current === "ask") {
+                      const choice = await choose({
+                        title: tr("settings.remoteImagePasteAskTitle", { count: remoteImages.length }),
+                        description: tr("settings.remoteImagePasteAskDesc"),
+                        choices: [
+                          { value: "localize", label: tr("settings.remoteImagePasteSave") },
+                          { value: "keep-remote", label: tr("settings.remoteImagePasteKeep"), variant: "outline" },
+                        ],
+                      });
+                      if (choice === null) return;
+                      shouldLocalize = choice === "localize";
+                    }
+                    if (!isStillActive()) return;
+                    if (shouldLocalize) {
+                      const progressToastId = toast.info(tr("settings.remoteImagePasteProgress", { done: 0, total: remoteImages.length }), 0);
+                      const results = await localizeRemoteImages(
+                        remoteImages.map((image) => image.originalUrl),
+                        scope.id,
+                        "paste",
+                      ).finally(() => toast.dismiss?.(progressToastId));
+                      if (!isStillActive()) return;
+                      const saved = results.filter((result) => result.success).length;
+                      const replacements = new Map(
+                        results.filter((result) => result.success).map((result) => [result.originalUrl, result.localUrl]),
+                      );
+                      workingHtml = replaceRemoteUrlsInHtml(workingHtml, replacements);
+                      const message = tr("settings.remoteImagePasteResult", { saved, failed: results.length - saved });
+                      if (saved === results.length) toast.success(message); else toast.warning?.(message);
+                    }
+                  }
+
+                  if (!isStillActive()) return;
+                  const markdown = clipboardHtmlToMarkdown(workingHtml) || pastedText;
+                  dispatchAtAnchor(markdown);
+                  if (failedUnavailableCount > 0) {
+                    toast.warning?.(tr(prepared.isWordSource ? "tiptap.wordImagesNotPastable" : "tiptap.imagesNotLoaded", { count: failedUnavailableCount }));
+                  }
+                } catch {
+                  if (isStillActive()) {
+                    const fallbackCleaned = stripUnavailableImagesFromHtml(workingHtml).html;
+                    const fallbackMarkdown = clipboardHtmlToMarkdown(fallbackCleaned) || pastedText;
+                    dispatchAtAnchor(fallbackMarkdown);
+                  }
+                } finally {
+                  asyncPasteAnchorsRef.current.delete(anchor);
+                }
+              })();
+              return true;
+            }
+
+            // 5) 纯 Markdown 文本中包含远端图片链接时的本地化处理
             const remoteImages = extractRemoteImageUrlsFromMarkdown(pastedText);
             if (remoteImages.length === 0 || remoteImagePasteModeRef.current === "keep-remote") return false;
             event.preventDefault();
-            const view = viewRef.current;
-            if (!view) return true;
             const scope = pasteNoteScopeRef.current;
             const anchor = { from: view.state.selection.main.from, to: view.state.selection.main.to };
             asyncPasteAnchorsRef.current.add(anchor);
@@ -1613,7 +1802,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
                 const progressToastId = toast.info(tr("settings.remoteImagePasteProgress", { done: 0, total: remoteImages.length }), 0);
                 const results = await localizeRemoteImages(
                   remoteImages.map((image) => image.originalUrl), scope.id, "paste",
-                ).finally(() => toast.dismiss(progressToastId));
+                ).finally(() => toast.dismiss?.(progressToastId));
                 if (viewRef.current !== view || pasteNoteScopeRef.current !== scope) return;
                 const saved = results.filter((result) => result.success).length;
                 const replacements = new Map(results.filter((result) => result.success).map((result) => [result.originalUrl, result.localUrl]));
@@ -1621,12 +1810,12 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
                 asyncPasteAnchorsRef.current.delete(anchor);
                 view.dispatch({ changes: { from: anchor.from, to: anchor.to, insert: preparedText }, selection: { anchor: anchor.from + preparedText.length } });
                 const message = tr("settings.remoteImagePasteResult", { saved, failed: results.length - saved });
-                if (saved === results.length) toast.success(message); else toast.warning(message);
+                if (saved === results.length) toast.success(message); else toast.warning?.(message);
               } catch {
                 if (viewRef.current === view && pasteNoteScopeRef.current === scope) {
                   asyncPasteAnchorsRef.current.delete(anchor);
                   view.dispatch({ changes: { from: anchor.from, to: anchor.to, insert: pastedText }, selection: { anchor: anchor.from + pastedText.length } });
-                  toast.warning(tr("settings.remoteImagePasteResult", { saved: 0, failed: remoteImages.length }));
+                  toast.warning?.(tr("settings.remoteImagePasteResult", { saved: 0, failed: remoteImages.length }));
                 }
               } finally {
                 asyncPasteAnchorsRef.current.delete(anchor);

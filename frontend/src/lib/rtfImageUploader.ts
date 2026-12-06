@@ -25,7 +25,7 @@ import { api } from "./api";
 const DEFAULT_CONCURRENCY = 3;
 
 /** 把 data:image/png;base64,xxx 这种 URL 转成 File 对象。不抛异常，失败返回 null。 */
-function dataUrlToFile(dataUrl: string, indexHint: number): File | null {
+export function dataUrlToFile(dataUrl: string, indexHint: number): File | null {
   try {
     const m = /^data:([^;,]+)(?:;base64)?,/.exec(dataUrl);
     if (!m) return null;
