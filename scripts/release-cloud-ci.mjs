@@ -98,6 +98,18 @@ async function androidStage() {
       !badging.includes(`versionName='${e.RC_VERSION}'`) || !badging.includes(`versionCode='${expectedCode}'`)) {
     throw Error('Android APK application ID / versionName / versionCode 不匹配');
   }
+  const badgingLines = new Set(badging.split(/\r?\n/));
+  for (const label of [
+    "application-label:'NowenNote'",
+    "application-label-en:'NowenNote'",
+    "application-label-zh:'弄文笔记'",
+    "application-label-zh-CN:'弄文笔记'",
+    "application-label-zh-Hant:'弄文笔记'",
+  ]) {
+    if (!badgingLines.has(label)) {
+      throw Error(`Android APK 中英文应用名称配置不完整：缺少 ${label}`);
+    }
+  }
   // 热更新信任锚点：APK 写入的壳指纹和公钥必须与本次提交一致，否则装上后永远收不到热更新。
   const nativeConfig = JSON.parse(run('unzip', ['-p', apk, 'assets/capacitor.config.json']));
   const { computeRuntimeVersions, gitTreeReader } = await import('./hot-update/lib/fingerprint.mjs');

@@ -15,7 +15,7 @@ import { Capacitor } from "@capacitor/core";
 import { isEncryptedNoteFormat, sameConversionContent } from "@/lib/encryptedNotes/noteDocument";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
-import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ChevronLeft, FolderInput, Crosshair, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate, Volume2 } from "lucide-react";
+import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ChevronLeft, FolderInput, Crosshair, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Maximize2, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirm, prompt } from "@/components/ui/confirm";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -69,6 +69,9 @@ import CommentPanel from "@/components/CommentPanel";
 import NoteAttachmentsPanel from "@/components/NoteAttachmentsPanel";
 import FolderSyncAttachmentPreviewPane, { isFolderSyncAttachmentNote } from "@/components/FolderSyncAttachmentPreviewPane";
 import BacklinksPanel from "@/components/BacklinksPanel";
+import { flushSync } from "react-dom";
+import { BookOpenText } from "lucide-react";
+import { NovelStudioSlot, useNovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
 import MermaidView from "@/components/MermaidView";
 import {
   EditingLockBanner,
@@ -113,6 +116,8 @@ import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
 import { useMobileReadingMode } from "@/hooks/useMobileReadingMode";
+import { useAdaptiveWindowLayout } from "@/hooks/useAdaptiveWindowLayout";
+import { shouldShowMobileFocusToggle } from "@/lib/adaptiveWindowLayout";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { useVisibleViewport } from "@/hooks/useVisibleViewport";
@@ -382,9 +387,30 @@ function OrdinaryEditorPane({
     }
   }, [mobileAutoReadEnabled]);
 
+  const adaptiveWindow = useAdaptiveWindowLayout();
+  const showMobileFocusToggle = shouldShowMobileFocusToggle(
+    adaptiveWindow.windowClass,
+    state.editorFullscreen,
+  );
+
   const exitEditorFullscreen = useCallback(() => {
     actions.setEditorFullscreen(false);
   }, [actions]);
+
+  const toggleMobileEditorFullscreen = useCallback(() => {
+    const next = !state.editorFullscreen;
+    if (next) {
+      actions.setMobileView("editor");
+    }
+    actions.setEditorFullscreen(next);
+  }, [actions, state.editorFullscreen]);
+
+  const handleMobileBackToList = useCallback(() => {
+    if (state.editorFullscreen) {
+      actions.setEditorFullscreen(false);
+    }
+    actions.setMobileView("list");
+  }, [actions, state.editorFullscreen]);
 
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [mobileTitlePinned, setMobileTitlePinned] = useState(false);
@@ -527,6 +553,31 @@ function OrdinaryEditorPane({
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showCommentPanel, setShowCommentPanel] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
+  // 网文工坊与 AI 助手共用右侧位置，只开一个
+  const novelStudio = useNovelStudioHost();
+  const showNovelStudio = !!novelStudio?.open;
+  const setNovelStudioOpen = novelStudio?.setOpen;
+  const changeNovelStudio = (open: boolean) => {
+    setNovelStudioOpen?.(open);
+    if (open) setShowAgent(false);
+  };
+  useEffect(() => {
+    if (showAgent) setNovelStudioOpen?.(false);
+  }, [setNovelStudioOpen, showAgent]);
+  const getEditorHandle = useCallback(() => editorHandleRef.current, []);
+  // 手机上笔记默认以阅读模式打开，编辑器是只读的：从工坊写入时临时放开，写完恢复
+  const runEditorWrite = useCallback((write: () => boolean) => {
+    flushSync(() => setMobileReadingNoteId(null));
+    try {
+      return write();
+    } finally {
+      setMobileReadingNoteId(mobileReadingNoteId);
+    }
+  }, [mobileReadingNoteId]);
+  const supportsNovelStudio = !!novelStudio && !!activeNote
+    && ["markdown", "tiptap-json", "plaintext", "html"].includes(activeNote.contentFormat || "tiptap-json")
+    && !["sheet", "excel", "ppt", "mindmap"].includes(activeNote.noteType || "")
+    && !isFolderSyncAttachmentNote(activeNote.content);
   const [readAloudOpen, setReadAloudOpen] = useState(false);
   const readAloudSupported = useMemo(() => isReadAloudSupported(), []);
   useEffect(() => {
@@ -3198,7 +3249,7 @@ const moveToTrash = useCallback(async () => {
         {compactMobileEditing ? (
           <button
             data-adaptive-editor-back
-            onClick={() => actions.setMobileView("list")}
+            onClick={handleMobileBackToList}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-accent-primary active:bg-app-hover"
             aria-label={t('editor.back')}
           >
@@ -3225,6 +3276,26 @@ const moveToTrash = useCallback(async () => {
             )}
             <SyncStatusBadge noteId={activeNote.id} saving={syncStatus === "saving"} remotePending={remotePendingNoteId === activeNote.id} />
             {!mobileLiteActive && !effectiveLocked && !isTrashed && <PluginInspector resource={{ type: "note", id: activeNote.id }} workspaceId={activeNote.workspaceId} />}
+            {showMobileFocusToggle && (
+              <Button
+                type="button"
+                data-note-workspace-focus-toggle={state.editorFullscreen ? "exit" : "enter"}
+                data-note-workspace-focus-exit={state.editorFullscreen ? "" : undefined}
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  "h-8 w-8 shrink-0",
+                  state.editorFullscreen && "bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 hover:text-accent-primary",
+                )}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={toggleMobileEditorFullscreen}
+                title={state.editorFullscreen ? t("workspaceLayout.exitFocus") : t("workspaceLayout.focus")}
+                aria-label={state.editorFullscreen ? t("workspaceLayout.exitFocus") : t("workspaceLayout.focus")}
+                aria-pressed={state.editorFullscreen}
+              >
+                {state.editorFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </Button>
+            )}
             <Button
               data-mobile-note-menu-trigger
               variant="ghost"
@@ -3293,7 +3364,7 @@ const moveToTrash = useCallback(async () => {
         <div className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
           <button
             data-adaptive-editor-back
-            onClick={() => actions.setMobileView("list")}
+            onClick={handleMobileBackToList}
             className={cn(
               "flex items-center justify-center text-accent-primary rounded-lg active:bg-app-hover shrink-0",
               mobileLiteActive ? "h-11 w-11 -ml-1" : "py-1 px-1 -ml-1",
@@ -3375,6 +3446,27 @@ const moveToTrash = useCallback(async () => {
               {isMobileReadingMode ? <Pencil size={14} /> : <Check size={15} />}
               <span>{isMobileReadingMode ? t("editor.mobileReadingMode.edit") : t("editor.mobileReadingMode.done")}</span>
             </button>
+          )}
+          {showMobileFocusToggle && (
+            <Button
+              type="button"
+              data-note-workspace-focus-toggle={state.editorFullscreen ? "exit" : "enter"}
+              data-note-workspace-focus-exit={state.editorFullscreen ? "" : undefined}
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "shrink-0",
+                mobileLiteActive ? "h-11 w-11" : "h-8 w-8",
+                state.editorFullscreen && "bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 hover:text-accent-primary",
+              )}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleMobileEditorFullscreen}
+              title={state.editorFullscreen ? t("workspaceLayout.exitFocus") : t("workspaceLayout.focus")}
+              aria-label={state.editorFullscreen ? t("workspaceLayout.exitFocus") : t("workspaceLayout.focus")}
+              aria-pressed={state.editorFullscreen}
+            >
+              {state.editorFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </Button>
           )}
           <Button
             data-mobile-note-menu-trigger
@@ -3659,6 +3751,18 @@ const moveToTrash = useCallback(async () => {
                     <MessageCircle size={15} className="text-blue-500" />
                     <span>{t('editor.noteComments')}</span>
                   </button>
+                  {supportsNovelStudio && (
+                    <button
+                      onClick={() => {
+                        changeNovelStudio(true);
+                        setShowMobileMenu(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors"
+                    >
+                      <BookOpenText size={15} className="text-accent-primary" />
+                      <span>{t("novelStudio.title")}</span>
+                    </button>
+                  )}
                   {/* 反向链接 BACKLINKS-02 */}
                   <button
                     onClick={() => {
@@ -4062,6 +4166,18 @@ const moveToTrash = useCallback(async () => {
           >
             <Share2 size={14} className="text-emerald-500" />
           </Button>
+
+          {supportsNovelStudio && (
+            <Button
+              variant="ghost" size="icon" className={cn("h-7 w-7 shrink-0", showNovelStudio && "bg-accent-primary/10")}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => changeNovelStudio(!showNovelStudio)}
+              title={t("novelStudio.title")}
+              aria-label={t("novelStudio.title")} aria-expanded={showNovelStudio} aria-controls="novel-studio-panel"
+            >
+              <BookOpenText size={14} className="text-accent-primary" />
+            </Button>
+          )}
 
           <Button
             variant="ghost" size="icon" className="relative h-7 w-7 shrink-0"
@@ -4609,6 +4725,14 @@ const moveToTrash = useCallback(async () => {
             title={activeNote.title || ""}
             contentText={activeNote.contentText || ""}
             onClose={() => setReadAloudOpen(false)}
+          />
+        )}
+        {supportsNovelStudio && (
+          <NovelStudioSlot
+            note={activeNote}
+            editor={getEditorHandle}
+            runWrite={runEditorWrite}
+            canWrite={canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching}
           />
         )}
         {aiAvailable && showAgent && canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching && (

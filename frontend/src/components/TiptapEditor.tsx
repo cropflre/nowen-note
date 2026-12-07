@@ -205,6 +205,7 @@ import { IndentExtension } from "@/lib/codeBlockIndent";
 import { backspaceTabSpaces, insertTabSpaces, removeTabSpaces } from "@/lib/richTextTabSpaces";
 import { SearchReplacePanel, createSearchReplaceExtension, searchReplacePluginKey } from "@/components/SearchReplacePanel";
 import { scrollSearchMatchIntoView } from "@/lib/searchMatchScroll";
+import { applyTiptapLineEdits, readTiptapLines, revealTiptapLines, watchTiptapContent } from "@/lib/tiptapLineEdits";
 import { consumeSearchLocate, markSearchLocateApplied, subscribeSearchLocate } from "@/lib/searchLocate";
 import { Video as VideoExtension, createVideoFileAttrs } from "@/components/VideoExtension";
 import { serializeProseMirrorPlainText } from "@/lib/proseMirrorPlainText";
@@ -219,12 +220,18 @@ import {
   toggleOrderedListSmart,
 } from "@/lib/tiptapEditorCommands";
 import {
+  advanceAsyncInsertAnchor,
   captureAsyncInsertAnchor,
   mapAsyncInsertAnchors,
   releaseAsyncInsertAnchor,
   restoreAsyncInsertAnchor,
   type AsyncInsertAnchor,
 } from "@/lib/asyncEditorInsert";
+import {
+  isPreserveSelectionMediaDrop,
+  MEDIA_PICKER_ANCHOR_EVENT,
+  type MediaPickerAnchorEventDetail,
+} from "@/lib/mediaExperience";
 import {
   clearOutlineScrollReserve,
   scrollOutlineTargetIntoView,
@@ -2116,6 +2123,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   // Native file/image pickers blur the editor. Keep insertion anchors outside the DOM
   // selection and map them through every document transaction until upload completes.
   const asyncInsertAnchorsRef = useRef(new Set<AsyncInsertAnchor>());
+  const mediaPickerAnchorRef = useRef<AsyncInsertAnchor | null>(null);
+  const mediaInsertQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueueMediaInsert = useCallback((task: () => Promise<void>) => {
+    const next = mediaInsertQueueRef.current.then(task, task);
+    mediaInsertQueueRef.current = next.catch(() => {});
+    return next;
+  }, []);
 
   const computeStats = useCallback((text: string) => {
     const chars = text.length;
@@ -2510,45 +2524,57 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 const file = items[i].getAsFile();
                 if (file) {
                   const currentNote = noteRef.current;
+                  const targetNoteId = currentNote?.id;
+                  const pasteImageAnchor = captureAsyncInsertAnchor(view);
+                  asyncInsertAnchorsRef.current.add(pasteImageAnchor);
                   const insertAtSrc = (src: string) => {
+                    if (view.isDestroyed || (targetNoteId && noteRef.current?.id !== targetNoteId)) return;
+                    if (!restoreAsyncInsertAnchor(view, pasteImageAnchor)) return;
                     const { state: editorState, dispatch } = view;
                     const node = editorState.schema.nodes.image?.create({ src });
                     if (node) {
                       const tr = editorState.tr.replaceSelectionWith(node);
                       dispatch(tr);
+                      advanceAsyncInsertAnchor(view, pasteImageAnchor);
                     }
                   };
-                  if (currentNote?.id) {
-                    showPasteToast("converting", t("tiptap.imageUploading"));
-                    uploadAndInsertImage(
-                      file,
-                      file.name || "image.png",
-                      currentNote.id,
-                      (url) => {
-                        insertAtSrc(url);
-                        showPasteToast("success", t("tiptap.imageUploadSuccess"));
-                      },
-                      "paste",
-                    ).catch((err) => {
-                      console.error("Image upload failed, falling back to base64:", err);
-                      showPasteToast("error", t("tiptap.imageUploadFailed"));
-                      // 上传失败兜底：仍用 base64 插入，保证用户不丢失截图
-                      const reader = new FileReader();
-                      reader.onload = (e) => {
-                        const src = e.target?.result as string;
-                        if (src) insertAtSrc(src);
-                      };
-                      reader.readAsDataURL(file);
-                    });
-                  } else {
-                    // 没有 note 上下文（理论上不应发生）：退回 base64
+                  const insertFallbackBase64 = () => new Promise<void>((resolve) => {
                     const reader = new FileReader();
                     reader.onload = (e) => {
                       const src = e.target?.result as string;
                       if (src) insertAtSrc(src);
+                      resolve();
                     };
+                    reader.onerror = () => resolve();
                     reader.readAsDataURL(file);
-                  }
+                  });
+                  void enqueueMediaInsert(async () => {
+                    try {
+                      if (targetNoteId) {
+                        showPasteToast("converting", t("tiptap.imageUploading"));
+                        try {
+                          await uploadAndInsertImage(
+                            file,
+                            file.name || "image.png",
+                            targetNoteId,
+                            (url) => {
+                              insertAtSrc(url);
+                              showPasteToast("success", t("tiptap.imageUploadSuccess"));
+                            },
+                            "paste",
+                          );
+                        } catch (err) {
+                          console.error("Image upload failed, falling back to base64:", err);
+                          showPasteToast("error", t("tiptap.imageUploadFailed"));
+                          await insertFallbackBase64();
+                        }
+                      } else {
+                        await insertFallbackBase64();
+                      }
+                    } finally {
+                      releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, pasteImageAnchor);
+                    }
+                  });
                 }
                 return true;
               }
@@ -2562,8 +2588,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             console.log("[paste-diag] PATH=files (attachments upload)");
             const currentNote = noteRef.current;
             if (currentNote?.id) {
+              const targetNoteId = currentNote.id;
+              const pasteFilesAnchor = captureAsyncInsertAnchor(view);
+              asyncInsertAnchorsRef.current.add(pasteFilesAnchor);
               showPasteToast("converting", t("tiptap.attachmentUploading"));
               const insertAttachmentToView = (filename: string, url: string, size: number) => {
+                if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
+                if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
                 const html = buildAttachmentLinkHtml(filename, url, size);
                 const dom = document.createElement("div");
                 dom.innerHTML = html;
@@ -2571,12 +2602,20 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                   .fromSchema(view.state.schema)
                   .parseSlice(dom);
                 view.dispatch(view.state.tr.replaceSelection(slice));
+                advanceAsyncInsertAnchor(view, pasteFilesAnchor);
               };
               const insertImageToView = (src: string) => {
+                if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
+                if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
                 const node = view.state.schema.nodes.image?.create({ src });
-                if (node) view.dispatch(view.state.tr.replaceSelectionWith(node));
+                if (node) {
+                  view.dispatch(view.state.tr.replaceSelectionWith(node));
+                  advanceAsyncInsertAnchor(view, pasteFilesAnchor);
+                }
               };
               const insertVideoToView = (result: MediaUploadResult) => {
+                if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
+                if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
                 const node = view.state.schema.nodes.video?.create(
                   createVideoFileAttrs({
                     previewUrl: result.previewUrl,
@@ -2587,32 +2626,39 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                     size: result.size,
                   }),
                 );
-                if (node) view.dispatch(view.state.tr.replaceSelectionWith(node));
-              };
-              const uploadAll = async () => {
-                let failed = false;
-                for (const file of pastedFiles) {
-                  try {
-                    if (isVideoFile(file)) {
-                      const res = await uploadMediaAttachment({ noteId: currentNote.id, file, source: "paste" });
-                      insertVideoToView(res);
-                    } else {
-                      const res = await api.attachments.upload(currentNote.id, file);
-                      if (res.category === "image") {
-                        insertImageToView(res.url);
-                      } else {
-                        insertAttachmentToView(res.filename, res.url, res.size);
-                      }
-                    }
-                  } catch (err) {
-                    failed = true;
-                    console.error("Paste attachment upload failed:", err);
-                  }
+                if (node) {
+                  view.dispatch(view.state.tr.replaceSelectionWith(node));
+                  advanceAsyncInsertAnchor(view, pasteFilesAnchor);
                 }
-                if (failed) showPasteToast("error", t("tiptap.attachmentUploadFailed"));
-                else if (pastedFiles.every((file) => !isVideoFile(file))) showPasteToast("success", t("tiptap.attachmentUploaded"));
               };
-              uploadAll();
+              void enqueueMediaInsert(async () => {
+                try {
+                  let failed = false;
+                  for (const file of pastedFiles) {
+                    if (view.isDestroyed || noteRef.current?.id !== targetNoteId) break;
+                    try {
+                      if (isVideoFile(file)) {
+                        const res = await uploadMediaAttachment({ noteId: targetNoteId, file, source: "paste" });
+                        insertVideoToView(res);
+                      } else {
+                        const res = await api.attachments.upload(targetNoteId, file);
+                        if (res.category === "image") {
+                          insertImageToView(res.url);
+                        } else {
+                          insertAttachmentToView(res.filename, res.url, res.size);
+                        }
+                      }
+                    } catch (err) {
+                      failed = true;
+                      console.error("Paste attachment upload failed:", err);
+                    }
+                  }
+                  if (failed) showPasteToast("error", t("tiptap.attachmentUploadFailed"));
+                  else if (pastedFiles.every((file) => !isVideoFile(file))) showPasteToast("success", t("tiptap.attachmentUploaded"));
+                } finally {
+                  releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, pasteFilesAnchor);
+                }
+              });
               return true;
             }
           }
@@ -3058,22 +3104,35 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
         const currentNote = noteRef.current;
         if (!currentNote?.id) return true;
+        const targetNoteId = currentNote.id;
 
-        // 把落点换算到 PM 坐标，并把光标移过去，这样 replaceSelection 插在拖放位置。
-        try {
-          const coords = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY });
-          if (coords) {
-            const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, coords.pos));
-            view.dispatch(tr);
+        const preserveSelection = isPreserveSelectionMediaDrop(event);
+        if (!preserveSelection) {
+          // 真实拖放文件：把落点换算到 PM 坐标，用 TextSelection.near 兼容块边界位置。
+          try {
+            const coords = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY });
+            if (coords) {
+              const clamped = Math.max(0, Math.min(view.state.doc.content.size, coords.pos));
+              const selection = TextSelection.near(view.state.doc.resolve(clamped));
+              const tr = view.state.tr.setSelection(selection);
+              view.dispatch(tr);
+            }
+          } catch {
+            /* ignore */
           }
-        } catch {
-          /* ignore */
         }
 
-        const dropInsertAnchor = captureAsyncInsertAnchor(view);
-        asyncInsertAnchorsRef.current.add(dropInsertAnchor);
+        let dropInsertAnchor: AsyncInsertAnchor;
+        if (preserveSelection && mediaPickerAnchorRef.current?.active) {
+          dropInsertAnchor = mediaPickerAnchorRef.current;
+          mediaPickerAnchorRef.current = null;
+        } else {
+          dropInsertAnchor = captureAsyncInsertAnchor(view);
+          asyncInsertAnchorsRef.current.add(dropInsertAnchor);
+        }
 
         const insertAttachmentToView = (filename: string, url: string, size: number) => {
+          if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
           if (!restoreAsyncInsertAnchor(view, dropInsertAnchor)) return;
           const html = buildAttachmentLinkHtml(filename, url, size);
           const dom = document.createElement("div");
@@ -3082,13 +3141,19 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             .fromSchema(view.state.schema)
             .parseSlice(dom);
           view.dispatch(view.state.tr.replaceSelection(slice));
+          advanceAsyncInsertAnchor(view, dropInsertAnchor);
         };
         const insertImageToView = (src: string) => {
+          if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
           if (!restoreAsyncInsertAnchor(view, dropInsertAnchor)) return;
           const node = view.state.schema.nodes.image?.create({ src });
-          if (node) view.dispatch(view.state.tr.replaceSelectionWith(node));
+          if (node) {
+            view.dispatch(view.state.tr.replaceSelectionWith(node));
+            advanceAsyncInsertAnchor(view, dropInsertAnchor);
+          }
         };
         const insertVideoToView = (result: MediaUploadResult) => {
+          if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
           if (!restoreAsyncInsertAnchor(view, dropInsertAnchor)) return;
           const node = view.state.schema.nodes.video?.create(
             createVideoFileAttrs({
@@ -3100,14 +3165,18 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               size: result.size,
             }),
           );
-          if (node) view.dispatch(view.state.tr.replaceSelectionWith(node));
+          if (node) {
+            view.dispatch(view.state.tr.replaceSelectionWith(node));
+            advanceAsyncInsertAnchor(view, dropInsertAnchor);
+          }
         };
 
         showPasteToast("converting", t("tiptap.attachmentUploading"));
-        (async () => {
+        void enqueueMediaInsert(async () => {
           try {
             let failed = false;
             for (const file of files) {
+              if (view.isDestroyed || noteRef.current?.id !== targetNoteId) break;
               try {
                 const isImage = (await resolvePhotoUploadMime(file)).startsWith("image/");
                 if (isImage) {
@@ -3115,16 +3184,16 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                   await uploadAndInsertImage(
                     file,
                     file.name,
-                    currentNote.id,
+                    targetNoteId,
                     (url) => insertImageToView(url),
                     "drag-drop",
                   );
                 } else if (isVideoFile(file)) {
-                  const res = await uploadMediaAttachment({ noteId: currentNote.id, file, source: "drag-drop" });
+                  const res = await uploadMediaAttachment({ noteId: targetNoteId, file, source: "drag-drop" });
                   insertVideoToView(res);
                 } else {
                   // 非图片文件：走本地附件
-                  const res = await api.attachments.upload(currentNote.id, file);
+                  const res = await api.attachments.upload(targetNoteId, file);
                   insertAttachmentToView(res.filename, res.url, res.size);
                 }
               } catch (err) {
@@ -3137,7 +3206,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           } finally {
             releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, dropInsertAnchor);
           }
-        })();
+        });
         return true;
       },
     },
@@ -3777,9 +3846,14 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         editor.chain().focus().setTextSelection(target).scrollIntoView().run();
         return true;
       },
+      getDocumentLines: () => editor && !editor.isDestroyed ? readTiptapLines(editor) : null,
+      revealLineRange: (range) => Boolean(editor) && revealTiptapLines(editor!, range, scrollContainerRef.current),
+      applyLineEdits: (edits) => Boolean(editor) && applyTiptapLineEdits(editor!, edits),
     }),
     [editor],
   );
+
+  useEffect(() => (editor ? watchTiptapContent(editor, () => noteRef.current.id) : undefined), [editor]);
 
   // 切换笔记时同步编辑器内容
   const lastSyncedNoteIdRef = useRef<string | null>(null);
@@ -5104,7 +5178,33 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     });
   }, [editor, isGuest, captureEditorInsertAnchor, restoreEditorInsertAnchor, releaseEditorInsertAnchor]);
 
-  useEffect(() => { closeAttachmentLibrary(); }, [note.id, closeAttachmentLibrary]);
+  useEffect(() => {
+    closeAttachmentLibrary();
+    releaseEditorInsertAnchor(mediaPickerAnchorRef.current);
+    mediaPickerAnchorRef.current = null;
+  }, [note.id, closeAttachmentLibrary, releaseEditorInsertAnchor]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const dom = editor.view.dom;
+    const handlePickerAnchor = (event: Event) => {
+      const detail = (event as CustomEvent<MediaPickerAnchorEventDetail>).detail;
+      if (!detail) return;
+      if (detail.action === "capture") {
+        releaseEditorInsertAnchor(mediaPickerAnchorRef.current);
+        mediaPickerAnchorRef.current = captureEditorInsertAnchor();
+      } else if (detail.action === "release") {
+        releaseEditorInsertAnchor(mediaPickerAnchorRef.current);
+        mediaPickerAnchorRef.current = null;
+      }
+    };
+    dom.addEventListener(MEDIA_PICKER_ANCHOR_EVENT, handlePickerAnchor);
+    return () => {
+      dom.removeEventListener(MEDIA_PICKER_ANCHOR_EVENT, handlePickerAnchor);
+      releaseEditorInsertAnchor(mediaPickerAnchorRef.current);
+      mediaPickerAnchorRef.current = null;
+    };
+  }, [captureEditorInsertAnchor, editor, releaseEditorInsertAnchor]);
 
   const insertExistingAttachment = useCallback((item: FileItem) => {
     if (!editor?.isEditable || noteRef.current.isTrashed) return;
@@ -5151,6 +5251,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
   const handleImageUpload = useCallback(() => {
     if (!editor) return;
+    const targetNoteId = noteRef.current?.id;
     const insertAnchor = captureEditorInsertAnchor();
     const releaseAnchor = () => releaseEditorInsertAnchor(insertAnchor);
     const input = document.createElement("input");
@@ -5161,18 +5262,25 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     input.onchange = () => {
       const files = Array.from(input.files || []);
       if (files.length > 1 || files.some((item) => /\.mov$/i.test(item.name))) {
-        const noteId = noteRef.current?.id;
+        const noteId = targetNoteId;
         if (!noteId) { toast.error("请先创建笔记，再上传动态照片"); releaseAnchor(); return; }
         toast.info(t("tiptap.imageUploading"));
-        void uploadPhotoSelection(noteId, files)
-          .then((photos) => {
+        void enqueueMediaInsert(async () => {
+          try {
+            const photos = await uploadPhotoSelection(noteId, files);
+            if (editor.isDestroyed || noteRef.current?.id !== noteId) return;
             if (restoreEditorInsertAnchor(insertAnchor)) {
-              editor.chain().focus().insertContent(photos.map((photo) => ({ type: "image", attrs: { src: photo.url, alt: photo.filename } }))).run();
+              editor.chain().insertContent(photos.map((photo) => ({ type: "image", attrs: { src: photo.url, alt: photo.filename } }))).run();
+              if (insertAnchor) advanceAsyncInsertAnchor(editor.view, insertAnchor);
+              editor.commands.focus();
             }
             toast.success(t("tiptap.imageUploadSuccess"));
-          })
-          .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "照片上传失败"))
-          .finally(releaseAnchor);
+          } catch (error: unknown) {
+            toast.error(error instanceof Error ? error.message : "照片上传失败");
+          } finally {
+            releaseAnchor();
+          }
+        });
         return;
       }
       const file = input.files?.[0];
@@ -5180,42 +5288,47 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         releaseAnchor();
         return;
       }
-      const currentNote = noteRef.current;
       const insertAtSrc = (src: string) => {
+        if (editor.isDestroyed || (targetNoteId && noteRef.current?.id !== targetNoteId)) return;
         if (restoreEditorInsertAnchor(insertAnchor)) {
-          editor.chain().focus().setImage({ src }).run();
+          editor.chain().setImage({ src }).run();
+          if (insertAnchor) advanceAsyncInsertAnchor(editor.view, insertAnchor);
+          editor.commands.focus();
         }
-        releaseAnchor();
       };
-      const insertBase64Fallback = () => {
+      const insertBase64Fallback = () => new Promise<void>((resolve) => {
         const reader = new FileReader();
         reader.onload = (event) => {
           const src = event.target?.result as string;
           if (src) insertAtSrc(src);
-          else releaseAnchor();
+          resolve();
         };
-        reader.onerror = releaseAnchor;
+        reader.onerror = () => resolve();
         reader.readAsDataURL(file);
-      };
-      if (currentNote?.id) {
-        toast.info(t("tiptap.imageUploading") || "Uploading image...");
-        api.attachments
-          .upload(currentNote.id, file)
-          .then(({ url }) => {
-            insertAtSrc(url);
-            toast.success(t("tiptap.imageUploadSuccess") || "Image uploaded");
-          })
-          .catch((err) => {
-            console.error("Attachment upload failed, falling back to base64:", err);
-            toast.error(t("tiptap.imageUploadFailed") || "Image upload failed");
-            insertBase64Fallback();
-          });
-      } else {
-        insertBase64Fallback();
-      }
+      });
+      void enqueueMediaInsert(async () => {
+        try {
+          if (targetNoteId) {
+            toast.info(t("tiptap.imageUploading") || "Uploading image...");
+            try {
+              const { url } = await api.attachments.upload(targetNoteId, file);
+              insertAtSrc(url);
+              toast.success(t("tiptap.imageUploadSuccess") || "Image uploaded");
+            } catch (err) {
+              console.error("Attachment upload failed, falling back to base64:", err);
+              toast.error(t("tiptap.imageUploadFailed") || "Image upload failed");
+              await insertBase64Fallback();
+            }
+          } else {
+            await insertBase64Fallback();
+          }
+        } finally {
+          releaseAnchor();
+        }
+      });
     };
     input.click();
-  }, [captureEditorInsertAnchor, editor, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
+  }, [captureEditorInsertAnchor, editor, enqueueMediaInsert, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
 
   const insertTextBox = useCallback(() => {
     if (!editor || !editor.isEditable) return;

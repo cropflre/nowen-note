@@ -2,6 +2,7 @@ import React, { act } from "react";
 import { EditorView } from "@codemirror/view";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NoteEditorHandle } from "@/components/editors/types";
 import type { Note } from "@/types";
 
 vi.mock("react-i18next", async (importOriginal) => ({
@@ -213,5 +214,27 @@ describe("LargeMarkdownSafeEditor 大文档预览", () => {
     expect(scrolledElement).not.toBeNull();
     expect((scrolledElement as Element | null)?.tagName).toBe("H2");
     expect((scrolledElement as Element | null)?.textContent).toBe("第二章");
+  });
+
+  it("接在文末时另起一段并能一步撤回；预览中定位会先切回源代码", async () => {
+    const handle = React.createRef<NoteEditorHandle>();
+    await act(async () => {
+      root.render(<LargeMarkdownSafeEditor ref={handle} note={note("note-a", "第一段。")} onUpdate={vi.fn()} />);
+    });
+    const view = editorView(host);
+    await act(async () => { expect(handle.current?.appendMarkdown?.("第二段，他不禁愣住。")).toBe(true); });
+    expect(view.state.doc.toString()).toBe("第一段。\n\n第二段，他不禁愣住。");
+    await act(async () => { expect(handle.current?.undoLastEdit?.()).toBe(true); });
+    expect(view.state.doc.toString()).toBe("第一段。");
+
+    await act(async () => { handle.current?.appendMarkdown?.("第二段，他不禁愣住。"); });
+    await act(async () => button(host, "预览").click());
+    await act(async () => {
+      expect(handle.current?.revealLineRange?.({ startLine: 3, column: 6, length: 2 })).toBe(true);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(host.querySelector("[data-large-markdown-preview]")).toBeNull();
+    const { from, to } = view.state.selection.main;
+    expect(view.state.sliceDoc(from, to)).toBe("不禁");
   });
 });

@@ -41,6 +41,13 @@ on:
       - "backend/src/routes/search.ts"
       - "backend/tests/mcp-team-space.test.ts"
       - "backend/tests/mcp-task-delete.test.ts"
+      - "backend/src/db/novelStudioMigration.ts"
+      - "backend/src/novel-studio/**"
+      - "backend/src/routes/novel-studio.ts"
+      - "backend/tests/novel-studio.test.ts"
+      - "backend/tests/novel-studio-token.test.ts"
+      - "backend/tests/mcp-novel-studio.test.ts"
+      - "scripts/sync-novel-engine.mjs"
       - "frontend/src/i18n/mcpConnectTranslations.ts"
       - ".github/workflows/mcp-scope-and-tools-ci.yml"
   pull_request:
@@ -80,6 +87,13 @@ on:
       - "backend/src/routes/search.ts"
       - "backend/tests/mcp-team-space.test.ts"
       - "backend/tests/mcp-task-delete.test.ts"
+      - "backend/src/db/novelStudioMigration.ts"
+      - "backend/src/novel-studio/**"
+      - "backend/src/routes/novel-studio.ts"
+      - "backend/tests/novel-studio.test.ts"
+      - "backend/tests/novel-studio-token.test.ts"
+      - "backend/tests/mcp-novel-studio.test.ts"
+      - "scripts/sync-novel-engine.mjs"
       - "frontend/src/i18n/mcpConnectTranslations.ts"
       - ".github/workflows/mcp-scope-and-tools-ci.yml"
   workflow_dispatch:
@@ -157,6 +171,11 @@ jobs:
           NODE_ENV: test
       - name: Test confirmed personal task deletion through embedded HTTP and standalone stdio MCP
         run: node --import tsx --test tests/mcp-task-delete.test.ts tests/openapi-tasks.test.ts
+        working-directory: backend
+        env:
+          NODE_ENV: test
+      - name: Test Novel Studio permissions and its MCP tools through embedded HTTP and standalone stdio MCP
+        run: node --import tsx --test tests/novel-studio.test.ts tests/novel-studio-token.test.ts tests/mcp-novel-studio.test.ts
         working-directory: backend
         env:
           NODE_ENV: test

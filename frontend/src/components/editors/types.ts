@@ -13,6 +13,7 @@
 import type { Note, Tag } from "@/types";
 import type * as Y from "yjs";
 import type { CjkTypographyAction } from "@/lib/cjkTypography";
+import type { EditorLine, EditorLineEdit, EditorLineRange } from "@/lib/editorLineModel";
 import type { Awareness } from "y-protocols/awareness";
 
 /** 标题项（大纲/跳转用） */
@@ -142,4 +143,10 @@ export interface NoteEditorHandle {
   getCurrentSection?: () => { heading: string; text: string } | null;
   /** 滚动定位并选中文档中匹配的原文片段（用于点击 AI 修改卡片跳转原文）。 */
   scrollToText?: (snippet: string) => boolean;
+  /** 按行读取当前正文（含未保存的输入）；行的定义见 editorLineModel。未就绪时返回 null。 */
+  getDocumentLines?: () => EditorLine[] | null;
+  /** 按行号滚动定位，并选中命中片段或整段行。 */
+  revealLineRange?: (range: EditorLineRange) => boolean;
+  /** 逐处核对原文后以单次可撤销事务写入；任何一处对不上都不写入并返回 false。 */
+  applyLineEdits?: (edits: readonly EditorLineEdit[]) => boolean;
 }

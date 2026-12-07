@@ -12,6 +12,10 @@ import { useAttachmentImageRenderSource } from "@/hooks/useAttachmentImageRender
 import { useLazyNodeView } from "@/hooks/useLazyNodeView";
 import { MotionPhotoOverlay } from "./MotionPhotoOverlay";
 import { downloadAttachment } from "@/lib/downloadFile";
+import {
+  startMobileImageTouchDrag,
+  type MobileImageTouchDragHandle,
+} from "@/lib/mobileImageTouchDrag";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -38,7 +42,7 @@ export function createResizableImageNodeView() {
 export function ResizableImageView(props: NodeViewProps) {
   const { i18n } = useTranslation();
   const english = i18n.language?.toLowerCase().startsWith("en");
-  const { node, updateAttributes, selected, editor } = props;
+  const { node, updateAttributes, selected, editor, getPos } = props;
   const { src, alt, title } = node.attrs as { src?: string; alt?: string; title?: string };
   const initialWidth = (node.attrs as { width?: number | string | null }).width ?? null;
   const { prefs: editorExperience } = useEditorExperiencePrefs();
@@ -61,12 +65,15 @@ export function ResizableImageView(props: NodeViewProps) {
 
   // 拖拽过程中的临时宽度。未在拖拽时为 null，渲染走 attribute 的 width。
   const [draftWidth, setDraftWidth] = useState<number | null>(null);
+  const [isTouchDragging, setIsTouchDragging] = useState(false);
   const dragStateRef = useRef<{
     startX: number;
     startWidth: number;
     corner: Corner;
     symmetric: boolean;
   } | null>(null);
+  const touchDragSessionRef = useRef<MobileImageTouchDragHandle | null>(null);
+  const lastPointerTypeRef = useRef<string>("");
 
   const editable = editor?.isEditable ?? true;
 
@@ -182,7 +189,41 @@ export function ResizableImageView(props: NodeViewProps) {
     [editable, initialWidth, handleTouchMove, handleTouchEnd],
   );
 
+  const handleImageTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLSpanElement>) => {
+      lastPointerTypeRef.current = "touch";
+      if (!editable || !editor || editor.isDestroyed || e.touches.length !== 1) return;
+      if (dragStateRef.current) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("[data-image-resize-handle], button, a")) return;
+      const wrapperEl = wrapperRef.current;
+      const touch = e.touches[0];
+      if (!wrapperEl || !touch) return;
+
+      touchDragSessionRef.current?.cancel();
+      touchDragSessionRef.current = startMobileImageTouchDrag({
+        view: editor.view,
+        getPos: () => (typeof getPos === "function" ? getPos() : undefined),
+        wrapperEl,
+        imgEl: imgRef.current,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        onActiveChange: setIsTouchDragging,
+      });
+    },
+    [editable, editor, getPos],
+  );
+
+  useEffect(() => {
+    if (!editable) {
+      touchDragSessionRef.current?.cancel();
+      touchDragSessionRef.current = null;
+    }
+  }, [editable]);
+
   useEffect(() => () => {
+    touchDragSessionRef.current?.cancel();
+    touchDragSessionRef.current = null;
     if (!dragStateRef.current) return;
     window.removeEventListener("mousemove", handleMouseMove);
     window.removeEventListener("mouseup", handleMouseUp);
@@ -251,6 +292,51 @@ export function ResizableImageView(props: NodeViewProps) {
 
   const isCoarsePointer =
     typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches;
+
+  // Android WebView / 移动浏览器上，长按 draggable="true" 会触发原生 HTML5 dragstart，
+  // 但因为缺少 mousedown，Tiptap NodeView.stopEvent 不会把 isDragging 置 true，导致
+  // 拖影飘起却无法真正移动。在触屏交互下禁用外层原生 draggable 并拦截触摸 dragstart，
+  // 由 startMobileImageTouchDrag 接管；桌面鼠标拖拽保持原样不受影响。
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const host = wrapper.closest<HTMLElement>(".react-renderer.node-image") ?? wrapper.parentElement;
+    if (!host) return;
+
+    const syncNativeDraggable = (allowNativeDrag: boolean) => {
+      if (host.draggable !== allowNativeDrag) {
+        host.draggable = allowNativeDrag;
+      }
+    };
+
+    if (isCoarsePointer) {
+      syncNativeDraggable(false);
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      lastPointerTypeRef.current = event.pointerType || "";
+      if (event.pointerType === "mouse") {
+        syncNativeDraggable(editable);
+      } else if (event.pointerType === "touch") {
+        syncNativeDraggable(false);
+      }
+    };
+
+    const handleDragStartCapture = (event: DragEvent) => {
+      if (lastPointerTypeRef.current === "touch" || (isCoarsePointer && lastPointerTypeRef.current !== "mouse")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
+    host.addEventListener("pointerdown", handlePointerDown, true);
+    host.addEventListener("dragstart", handleDragStartCapture, true);
+    return () => {
+      host.removeEventListener("pointerdown", handlePointerDown, true);
+      host.removeEventListener("dragstart", handleDragStartCapture, true);
+    };
+  }, [editable, isCoarsePointer]);
+
   const handleSize = isCoarsePointer ? 16 : 10;
   const handleOffset = -Math.floor(handleSize / 2);
   const handleBase: React.CSSProperties = {
@@ -270,11 +356,14 @@ export function ResizableImageView(props: NodeViewProps) {
     <NodeViewWrapper
       as="span"
       data-drag-handle
+      data-swipe-blocker={editable ? "true" : undefined}
+      data-touch-dragging={isTouchDragging ? "true" : undefined}
       data-image-rotation={rotation}
       data-image-flip-x={flipX ? "true" : "false"}
       data-image-border={showBorder ? "show" : "none"}
       data-heavy-node-state={shouldRenderHeavyContent ? "mounted" : "deferred"}
       className="resizable-image-wrapper"
+      onTouchStart={handleImageTouchStart}
       style={{
         display: "inline-block",
         position: "relative",
@@ -284,9 +373,11 @@ export function ResizableImageView(props: NodeViewProps) {
         outline: selected ? "2px solid #3b82f6" : "none",
         outlineOffset: 2,
         borderRadius: 8,
+        opacity: isTouchDragging ? 0.35 : undefined,
+        WebkitTouchCallout: editable ? "none" : undefined,
         transform: persistentTransform || undefined,
         transformOrigin: "center center",
-        transition: "transform 160ms ease",
+        transition: "transform 160ms ease, opacity 120ms ease",
         contentVisibility: lazyEnabled ? "auto" : undefined,
         containIntrinsicSize: lazyEnabled ? `auto ${placeholderHeight}px` : undefined,
       }}
@@ -372,21 +463,25 @@ export function ResizableImageView(props: NodeViewProps) {
             </span>
           )}
           <span
+            data-image-resize-handle="true"
             onMouseDown={(e) => handleMouseDown(e, "nw")}
             onTouchStart={(e) => handleTouchStart(e, "nw")}
             style={{ ...handleBase, top: handleOffset, left: handleOffset, cursor: "nwse-resize", pointerEvents: "auto" }}
           />
           <span
+            data-image-resize-handle="true"
             onMouseDown={(e) => handleMouseDown(e, "ne")}
             onTouchStart={(e) => handleTouchStart(e, "ne")}
             style={{ ...handleBase, top: handleOffset, right: handleOffset, cursor: "nesw-resize", pointerEvents: "auto" }}
           />
           <span
+            data-image-resize-handle="true"
             onMouseDown={(e) => handleMouseDown(e, "sw")}
             onTouchStart={(e) => handleTouchStart(e, "sw")}
             style={{ ...handleBase, bottom: handleOffset, left: handleOffset, cursor: "nesw-resize", pointerEvents: "auto" }}
           />
           <span
+            data-image-resize-handle="true"
             onMouseDown={(e) => handleMouseDown(e, "se")}
             onTouchStart={(e) => handleTouchStart(e, "se")}
             style={{ ...handleBase, bottom: handleOffset, right: handleOffset, cursor: "nwse-resize", pointerEvents: "auto" }}
