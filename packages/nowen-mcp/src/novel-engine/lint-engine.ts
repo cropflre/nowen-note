@@ -202,6 +202,9 @@ function describeLines(first: NarrationSentence, last: NarrationSentence): strin
   return first.line === last.line ? `第 ${first.line} 行` : `第 ${first.line}–${last.line} 行`;
 }
 
+/** 整章都平的时候会有几十句，提示里列前几句的字数就够了 */
+const MAX_LISTED_LENGTHS = 8;
+
 /** 滑动窗口找节拍器：窗口内句长极差够小、均长够长即命中，重叠的窗口合并成一段。 */
 function findMetronomes(runs: readonly NarrationRun[], rules: CompiledRules): LintIssue[] {
   const { windowSize, windowMaxRange, windowMinMean } = rules.ruleSet.thresholds;
@@ -212,10 +215,11 @@ function findMetronomes(runs: readonly NarrationRun[], rules: CompiledRules): Li
     const flush = () => {
       if (from < 0) return;
       const sentences = run.slice(from, to + 1);
+      const lengths = sentences.slice(0, MAX_LISTED_LENGTHS).map((item) => item.words).join("/");
       issues.push(sentenceRangeIssue(sentences, {
         ruleId: "metronome",
         severity: "MEDIUM",
-        advice: `${describeLines(sentences[0], sentences[sentences.length - 1])}连续 ${sentences.length} 句长度几乎一样（${sentences.map((item) => item.words).join("/")} 字）。合并两句，或插一个三五字的短句打断。`,
+        advice: `${describeLines(sentences[0], sentences[sentences.length - 1])}连续 ${sentences.length} 句长度几乎一样（${lengths}${sentences.length > MAX_LISTED_LENGTHS ? "…" : ""} 字）。合并两句，或插一个三五字的短句打断。`,
       }));
       from = -1;
     };

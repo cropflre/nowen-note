@@ -9,7 +9,7 @@ import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
 import { applyLineEditsToText, type EditorLineEdit, type EditorLineRange } from "@/lib/editorLineModel";
 import { consumeMobileBack } from "@/lib/mobileBackNavigation";
 import { parseMarkdownLines, type ForeshadowingStatus, type NovelCharacter, type NovelForeshadowing } from "@/lib/novelEngine";
-import type { NovelProjectDetail } from "@/lib/novelStudioApi";
+import type { NovelActionInput, NovelProjectDetail } from "@/lib/novelStudioApi";
 import type { Note } from "@/types";
 
 const mocks = vi.hoisted(() => ({
@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   aiAvailable: true,
   confirm: vi.fn(async () => true),
   choose: vi.fn(async () => "merge"),
-  copyText: vi.fn(async (_text: string) => true),
+  copyText: vi.fn<[string], Promise<boolean>>(async () => true),
   saveAs: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
@@ -70,7 +70,7 @@ function createEditor(initial: string) {
       flushSave: vi.fn(),
       getSnapshot: () => ({ content: text, contentText: text }),
       getDocumentLines: () => parseMarkdownLines(text),
-      revealLineRange: vi.fn((_range: EditorLineRange) => true),
+      revealLineRange: vi.fn<[EditorLineRange], boolean>(() => true),
       applyLineEdits: vi.fn((edits: readonly EditorLineEdit[]) => {
         const next = applyLineEditsToText(text, edits);
         if (next === null || readOnly) return false;
@@ -115,14 +115,15 @@ const book = (): NovelProjectDetail => ({
   styleAnchors: [{ id: "s1", title: "雨夜", notes: "短句", content: "雨下了一夜，瓦上全是响。" }],
 });
 
-interface SentRequest { method: string; path: string; body: any }
+interface SentRequest { method: string; path: string; body: unknown }
 let detail: NovelProjectDetail | null;
 let requests: SentRequest[];
 let offline: boolean;
 /** AI 的一次输出；可换成自己控制节奏的流 */
-let reply: (body: any) => Response | Promise<Response>;
+let reply: () => Response | Promise<Response>;
 
 const sent = (method: string, path: string) => requests.filter((item) => item.method === method && item.path === path);
+const aiRequest = (index: number) => sent("POST", "/ai/stream")[index].body as NovelActionInput;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const sse = (text: string) => new Response(`data: ${JSON.stringify({ t: text })}\n\nevent: done\ndata: [DONE]\n\n`, { headers: { "Content-Type": "text/event-stream" } });
 
@@ -133,7 +134,7 @@ async function server(url: string, init: RequestInit): Promise<Response> {
   requests.push({ method, path, body });
   if (offline) throw new TypeError("Failed to fetch");
   if (path === "/ai/stream") {
-    const response = await reply(body);
+    const response = await reply();
     if (init.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     return response;
   }
@@ -551,7 +552,7 @@ describe("作品设定库", () => {
     reply = () => sse("## 节拍一\n沈砚翻墙。");
     await click(button("拆节拍"));
     await until(() => expect(buttons("带入起稿")).toHaveLength(1));
-    const { body } = sent("POST", "/ai/stream")[0];
+    const body = aiRequest(0);
     expect(body).toMatchObject({ action: "beat_sheet", projectId: "p1", context: { chapterNumber: 12, intent: "夜探当铺，拿到账本", characters: ["c1"] } });
     expect(Object.keys(body)).not.toContain("messages");
   });
@@ -573,9 +574,9 @@ describe("AI 写作", () => {
     reply = () => sse("墙头的瓦是松的。\n\n沈砚没敢踩第二脚。");
     await click(button("开始起稿"));
     await until(() => expect(buttons("接在文末")).toHaveLength(1));
-    const { body } = sent("POST", "/ai/stream")[1];
+    const body = aiRequest(1);
     expect(body).toMatchObject({ action: "draft", beats: "1. 沈砚翻墙进当铺\n2. 掌柜点灯", targetWords: 3000, continueFromText: true });
-    expect(body.lines[2], "带的是编辑器里未保存的正文，且只有文本与类型").toEqual({ text: "沈砚嘴角勾起一抹冷笑，不禁握紧了刀。", kind: "prose" });
+    expect(body.lines?.[2], "带的是编辑器里未保存的正文，且只有文本与类型").toEqual({ text: "沈砚嘴角勾起一抹冷笑，不禁握紧了刀。", kind: "prose" });
     expect(document.querySelector("ins")?.textContent).toBe("墙头的瓦是松的。\n\n沈砚没敢踩第二脚。");
     expect(editor.text, "确认之前不动正文").toBe(CHAPTER);
 
@@ -603,7 +604,7 @@ describe("AI 写作", () => {
 
   it("清洗结果逐处红绿对比，只写入勾选的改动，并预估写入后的评分", async () => {
     await polish();
-    const { body } = sent("POST", "/ai/stream")[0];
+    const body = aiRequest(0);
     expect(body).toMatchObject({ action: "deai_polish", noteId: "note", projectId: "p1", range: { startLine: 3, endLine: 11 } });
     const review = document.querySelector("section[aria-label=清洗改动]") as HTMLElement;
     expect(Array.from(review.querySelectorAll("li")).map((item) => [
@@ -655,7 +656,7 @@ describe("AI 写作", () => {
     reply = () => sse("柳七退到门边。");
     await click(button("AI 改写", issues().filter((item) => item.textContent?.indexOf("情绪播报") === 0)[0]));
     await until(() => expect(buttons("写入选中的 1 处")).toHaveLength(1));
-    const { body } = sent("POST", "/ai/stream")[0];
+    const body = aiRequest(0);
     expect(body).toMatchObject({ action: "deai_polish", range: { startLine: 7, endLine: 7 }, rules: {} });
     expect(body.projectId, "没有作品时带本机规则").toBeUndefined();
     await click(button("写入选中的 1 处"));
@@ -749,6 +750,8 @@ describe("AI 写作", () => {
     mocks.aiAvailable = false;
     detail = book();
     await openPanel();
+    expect(buttons("AI 改写")).toHaveLength(0);
+    expect(buttons("删除虚词"), "本地能做的照常").toHaveLength(2);
     await tab("AI 写作");
     expect(panelText()).toContain("还没有可用的 AI 模型");
     expect(button("拆节拍").disabled).toBe(true);

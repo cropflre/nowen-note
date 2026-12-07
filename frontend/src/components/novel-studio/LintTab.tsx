@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Eraser, FileSearch, RefreshCw, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import type { EditorTextEdit } from "@/lib/editorLineModel";
 import { issueLabel, type LintCategory, type LintIssue, type LintSeverity } from "@/lib/novelEngine";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ function Metric({ label, value, warn, title }: { label: string; value: React.Rea
 export default function LintTab() {
   const { t } = useTranslation();
   const { scan, scanning, scanNow, strictMode, setStrictMode, canWrite, locate, applyEdits, requestPolish } = useNovelStudio();
+  const canRewrite = useAIConnectionAvailable() && canWrite;
   const [severity, setSeverity] = useState<LintSeverity | null>(null);
   const [category, setCategory] = useState<LintCategory | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -63,7 +65,8 @@ export default function LintTab() {
     issues.filter((issue) => issue.category === value && (!severity || issue.severity === severity)).length;
 
   return (
-    <div role="tabpanel" aria-label={t("novelStudio.tabs.lint")} className="flex min-h-0 flex-1 flex-col">
+    // 窄屏高度有限，指标和筛选跟着问题列表一起滚；宽屏固定在上方
+    <div role="tabpanel" aria-label={t("novelStudio.tabs.lint")} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:overflow-hidden">
       <div className="shrink-0 space-y-2 px-3 pb-2">
         <div className="flex items-center gap-2.5">
           <span
@@ -101,14 +104,14 @@ export default function LintTab() {
             ))}
           </p>
         )}
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             role="switch"
             aria-checked={strictMode}
             onClick={() => setStrictMode(!strictMode)}
             title={t("novelStudio.lint.strictHint")}
-            className="mr-auto inline-flex h-7 items-center gap-2 rounded-lg px-1 text-xs text-tx-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 max-md:h-11"
+            className="mr-auto inline-flex h-7 items-center gap-2 whitespace-nowrap rounded-lg px-1 text-xs text-tx-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 max-md:h-11"
           >
             <span className={cn("flex h-4 w-7 items-center rounded-full p-0.5 transition-colors", strictMode ? "bg-accent-primary" : "bg-tx-tertiary/40")}>
               <span className={cn("h-3 w-3 rounded-full bg-white shadow-sm transition-transform", strictMode && "translate-x-3")} />
@@ -150,7 +153,7 @@ export default function LintTab() {
           </MiniButton>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+      <div className="px-2 pb-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain">
         {visible.length > 0 ? (
           <ul className="space-y-0.5">
             {visible.map((issue) => (
@@ -159,7 +162,7 @@ export default function LintTab() {
                 issue={issue}
                 label={issueLabel(issue)}
                 onLocate={() => locate(issue)}
-                actions={canWrite && (
+                actions={canWrite && (canRewrite || issue.quickFix) && (
                   <>
                     {issue.quickFix && (
                       <MiniButton
@@ -169,10 +172,12 @@ export default function LintTab() {
                         {issue.quickFix.label}
                       </MiniButton>
                     )}
-                    <MiniButton onClick={() => requestPolish(rewriteRange(issue))}>
-                      <Sparkles size={12} />
-                      {t("novelStudio.lint.rewrite")}
-                    </MiniButton>
+                    {canRewrite && (
+                      <MiniButton onClick={() => requestPolish(rewriteRange(issue))}>
+                        <Sparkles size={12} />
+                        {t("novelStudio.lint.rewrite")}
+                      </MiniButton>
+                    )}
                   </>
                 )}
               />

@@ -121,7 +121,7 @@ export function Tabs<T extends string>({
           tabIndex={value === item.value ? 0 : -1}
           onClick={() => onChange(item.value)}
           className={cn(
-            "flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-[10px] px-1.5 text-xs font-medium transition-colors max-md:h-10",
+            "flex h-7 min-w-0 flex-auto items-center justify-center gap-1 rounded-[10px] px-1.5 text-xs font-medium transition-colors max-md:h-10",
             focusRing,
             value === item.value ? "bg-app-surface text-tx-primary shadow-sm" : "text-tx-secondary hover:text-tx-primary",
           )}
@@ -371,7 +371,7 @@ export function IssueRow({
         <span className="mt-1 line-clamp-2 break-words text-[13px] leading-5 text-tx-primary">
           <Snippet text={issue.snippet} match={issue.match} />
         </span>
-        <span className="mt-0.5 block text-xs leading-5 text-tx-tertiary">{issue.advice}</span>
+        <span className="mt-0.5 block break-words text-xs leading-5 text-tx-tertiary">{issue.advice}</span>
       </button>
       {actions && <div className="flex flex-wrap justify-end gap-1 px-1.5 pb-1.5">{actions}</div>}
     </li>

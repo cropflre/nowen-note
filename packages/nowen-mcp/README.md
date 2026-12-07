@@ -389,6 +389,74 @@ New sources follow the versioned [Source Adapter contract](../../docs/architectu
 
 Five read-only tools require the `finance:read` token scope. Transactions are queried one month at a time, list tools are paginated (default 50, max 200), and MCP offers no finance write or delete tools yet. `/api/finance/*` reads need `finance:read` and writes need `finance:write`. **Upgrade note:** unrestricted tokens previously reached `/api/finance/*` without any finance scope; both restricted and unrestricted tokens now need the finance scopes, otherwise the API returns 403 `API_TOKEN_SCOPE_REQUIRED`.
 
+## v1.6.5：网文写作工坊
+
+与应用内编辑器右侧的「网文工坊」读写同一套作品设定库：面板里改的角色和伏笔，AI 客户端立刻能读到，反过来也一样。章节正文仍是普通笔记，继续用 `nowen_read_note`、`nowen_create_note`、`nowen_update_note` 读写。
+
+### 工具
+
+| 工具 | 作用 | Token scope |
+|---|---|---|
+| `nowen_novel_list_projects` | 列出作品与超期伏笔数；传 `noteId` 识别章节所属作品 | `notes:read` |
+| `nowen_novel_get_project` | 读取设定全集；`format: "export"` 导出整书设定 JSON | `notes:read` |
+| `nowen_novel_pack_context` | 按出场角色与涉及伏笔拼装写作上下文包，附 Token 估算 | `notes:read` |
+| `nowen_novel_lint_chapter` | 五维去 AI 味报告、0–100 评分、行号问题列表、角色对话指纹对比表 | `notes:read` |
+| `nowen_novel_create_project`、`nowen_novel_update_project` | 新建与修改作品、自定义规则和提示词、导入 JSON | `notes:write` |
+| `nowen_novel_upsert_character`、`nowen_novel_delete_character` | 角色卡 | `notes:write` |
+| `nowen_novel_upsert_foreshadowing`、`nowen_novel_update_foreshadowing_status` | 伏笔：`open`、`advanced`、`delayed`、`resolved` | `notes:write` |
+| `nowen_novel_upsert_style_anchor` | 文风锚点，每部作品最多 2 段 | `notes:write` |
+| `nowen_novel_apply_state_diff` | 章末回写角色状态与伏笔 | 预览 `notes:read`，写入 `notes:write` |
+
+`projectId` 可以填作品 ID 或书名。装包、质检、对话指纹和回写预览都在 MCP 进程内计算，不调用任何 AI，同样的输入得到同样的结果。评分越低越好，30 起为黄，60 起为红。
+
+- **Resources**：`nowen://novel/projects`（作品列表）、`nowen://novel/{projectId}/bible`（设定全集）、`nowen://novel/{projectId}/foreshadowing-alerts`（未回收与超期伏笔）
+- **Prompts**：`novel_beat_sheet`（节拍表）、`novel_draft_chapter`（起稿）、`novel_deai_polish`（毒舌清洗）、`novel_extract_state_diff`（章末状态提取）、`novel_write_chapter_pipeline`（一次走完整章）
+
+### 权限
+
+- 作品按绑定的笔记本授权。restricted Token 与 `ALLOWED_NOTEBOOK_IDS` 白名单只能看到、修改绑定在授权笔记本上的作品，新建时必须传 `notebookId`。unrestricted Token 不能修改团队作品。
+- `MCP_ACCESS_MODE=read-only`、内置 `/mcp` 的只读状态或只有 `notes:read` 的 Token，仍可列作品、读设定、装包、质检和预览回写，写入会被拒绝。
+- 锁定、加密或密码目录中的笔记不能质检。
+- 删除整部作品、调用应用内置 AI（`/api/novel-studio/ai/stream`）只允许登录会话，任何 Token 都不行。
+- 删除角色卡与回写状态默认只预览，用户同意后传 `confirmed: true` 才写入。正文与设定不写日志。
+
+### 写一章
+
+1. 按上文接好 MCP。独立 stdio 见「最小客户端配置」或「Claude Code」；Docker 内置服务在「设置 → 连接 AI 助手」里连接，也可以手动添加：
+
+   ```bash
+   claude mcp add --transport http nowen-note https://你的域名/mcp --header "Authorization: Bearer nkn_xxx"
+   ```
+
+2. 建作品。在应用里打开章节笔记 → 「网文工坊」→ 新建作品，或直接对 AI 说：
+
+   ```text
+   用 nowen-note 新建网文作品《长夜行》，绑定「长夜行」笔记本，写到第 12 章。
+   角色沈砚：翻案优先、其次保命，左臂刀伤，单句不超过 12 字，绝不说“换言之”。
+   伏笔「半枚铜钱」：第 3 章埋下，预计第 15 章回收，关联沈砚。
+   ```
+
+3. 写整章。支持 MCP Prompts 的客户端直接选 `novel_write_chapter_pipeline`；在 Claude Code 里参数按顺序填（作品、意图、章节号、标题、出场角色）：
+
+   ```text
+   /mcp__nowen-note__novel_write_chapter_pipeline 长夜行 "沈砚夜探当铺找账本，被柳七堵在后院，最后灯灭了" 13 灯灭 沈砚,柳七
+   ```
+
+   没有填 `noteId` 或 `notebookId` 时，定稿直接发给你，再说一句「存到长夜行笔记本」即可保存。
+
+   不支持 Prompts 的客户端把要求说清楚即可：
+
+   ```text
+   用 nowen-note 的网文工具写《长夜行》第 13 章「灯灭」，约 3000 字，视角沈砚，出场沈砚、柳七，推进伏笔「半枚铜钱」。
+   本章意图：沈砚夜探当铺找账本，被柳七堵在后院，最后灯灭了。
+   顺序：装上下文包 → 拆节拍 → 起稿 → nowen_novel_lint_chapter 质检 → 只删改不加戏地清洗 → 复检到评分低于 30 且没有 HIGH 问题。
+   定稿存到「长夜行」笔记本。最后预览章末状态变化，我同意后再回写设定库。
+   ```
+
+4. 只给已有章节去 AI 味时用 `novel_deai_polish`，参数填章节笔记 ID。改动会按「行号｜原句 → 新句」列出，同意后才保存。
+
+In short: twelve `nowen_novel_*` tools, three resources and five prompts share one story bible with the in-app Novel Studio panel. Packing, linting, dialogue fingerprints and state-diff previews run locally without any AI call and only need `notes:read`; writes need `notes:write`. Projects are authorized through the notebook they are bound to, so restricted tokens and local allowlists must pass `notebookId` when creating one. Deleting a whole project and calling the built-in AI require a signed-in session. Deleting a character and writing a state diff preview first and only run with `confirmed: true`.
+
 ## 发行说明
 
 当前仓库保证的是源码构建方式。除非 Nowen Note 的 Release 或官方文档明确宣布 npm / DXT 包，避免假设 `npx nowen-mcp` 或一键 DXT 已经可用。

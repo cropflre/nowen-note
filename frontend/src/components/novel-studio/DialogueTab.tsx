@@ -1,5 +1,6 @@
 import { MessagesSquare, Sparkles, UserRoundPlus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { issueLabel, type DialogueSpeakerStats } from "@/lib/novelEngine";
 import { cn } from "@/lib/utils";
 import { useNovelStudio } from "./novelStudioContext";
@@ -15,6 +16,7 @@ const COLUMNS = ["turns", "average", "question", "exclamation", "ellipsis", "ban
 export default function DialogueTab() {
   const { t } = useTranslation();
   const { scan, project, canWrite, locate, requestPolish, openBible } = useNovelStudio();
+  const canRewrite = useAIConnectionAvailable() && canWrite;
   if (!scan) return null;
   const { totalTurns, attributedTurns, speakers, convergence, issues } = scan.analysis.dialogue;
   const hasCast = Boolean(project.detail && project.detail.characters.length > 0);
@@ -44,7 +46,7 @@ export default function DialogueTab() {
         </div>
       )}
       <div className="overflow-x-auto rounded-xl bg-app-hover/45">
-        <table className="w-full min-w-[372px] border-collapse text-right text-xs tabular-nums text-tx-secondary">
+        <table className="w-full min-w-[360px] border-collapse text-right text-xs tabular-nums text-tx-secondary">
           <caption className="px-3 pb-1 pt-2 text-left text-[11px] text-tx-tertiary">
             {t("novelStudio.dialogue.summary", { total: totalTurns, attributed: attributedTurns })}
           </caption>
@@ -97,7 +99,7 @@ export default function DialogueTab() {
               issue={issue}
               label={`${issueLabel(issue)} · ${issue.characterName}`}
               onLocate={() => locate(issue)}
-              actions={canWrite && issue.type !== "convergence" && (
+              actions={canRewrite && issue.type !== "convergence" && (
                 <MiniButton onClick={() => requestPolish({ startLine: issue.line, endLine: issue.endLine ?? issue.line })}>
                   <Sparkles size={12} />
                   {t("novelStudio.lint.rewrite")}
