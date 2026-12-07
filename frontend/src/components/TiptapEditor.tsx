@@ -1922,7 +1922,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const [mobileToolbarExpanded, setMobileToolbarExpanded] = useState(false);
   useEffect(() => {
     setMobileToolbarExpanded(false);
-  }, [keyboardVisible, isMobile, note.id]);
+  }, [keyboardVisible, isMobile, note.id, editable]);
   useEffect(() => {
     if (!imageBubble.open) setImageSizeMenuOpen(false);
   }, [imageBubble.open]);
@@ -5948,7 +5948,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             - 键盘弹起时不再隐藏，避免移动端找不到格式按钮；
             - sticky top-0 让长内容滚动时也能随时点到工具栏；
             - z 索引压在选区/链接气泡之下（z-50），保留气泡的覆盖能力。 */}
-      {!presentationMode && (
+      {!presentationMode && (editable || !isMobile) && (
       <>
         <div
           data-mobile-editor-toolbar="compact"
@@ -6466,64 +6466,6 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           initialQuery={externalSearchLocate.query}
           locateRequestId={externalSearchLocate.requestId}
         />
-      )}
-
-      {/* Title */}
-      {!presentationMode && (
-      <div
-        data-mobile-editor-title=""
-        className={cn("px-4 md:px-8 pb-0", compactMobileEditing ? "pt-2" : "pt-3")}
-      >
-        <textarea
-          ref={titleRef}
-          rows={1}
-          defaultValue={note.title}
-          onBlur={handleTitleBlur}
-          onCompositionStart={handleTitleCompositionStart}
-          onCompositionEnd={handleTitleCompositionEnd}
-          onInput={(event) => {
-            const el = event.currentTarget;
-            el.style.height = "auto";
-            el.style.height = `${el.scrollHeight}px`;
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !isTitleComposingRef.current) event.preventDefault();
-          }}
-          placeholder={t('tiptap.titlePlaceholder')}
-          spellCheck={false}
-          readOnly={!editable}
-          className={cn(
-            "block w-full resize-none overflow-hidden break-words bg-transparent p-0 text-lg leading-7 md:text-xl font-semibold text-tx-primary placeholder:text-tx-tertiary focus:outline-none no-focus-ring",
-            !editable && "cursor-default"
-          )}
-        />
-        <div
-          data-mobile-editor-metadata=""
-          className={cn("flex items-center flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[10px] text-tx-tertiary", compactMobileEditing && "hidden")}
-        >
-          <span>{t('tiptap.version')}{note.version}</span>
-          <span className="max-md:hidden">·</span>
-          <span>{t('tiptap.updatedAt')}{formatServerTime(note.updatedAt)}</span>
-          <span className="max-md:hidden">·</span>
-          <WordStatsDisplay
-            ref={wordStatsDisplayRef}
-            wordsLabel={t('tiptap.words')}
-            charsLabel={t('tiptap.chars')}
-          />
-        </div>
-      </div>
-      )}
-
-      {/* Tag Bar：访客模式下隐藏（TagInput 依赖 AppProvider + 登录态 API） */}
-      {!isGuest && !windowedSection && (
-        <div className={cn("px-4 md:px-8 pb-1", compactMobileEditing && "hidden focus-within:block")}>
-          <TagInput
-            noteId={note.id}
-            noteTags={note.tags || []}
-            onTagsChange={onTagsChange}
-            mobileCompact
-          />
-        </div>
       )}
 
       {/* 选区气泡菜单：文本格式化（手动实现，fixed 定位，避免被 overflow-auto 裁剪） */}
@@ -7497,13 +7439,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       <div
         ref={setScrollContainerRef}
         data-note-reading-scroll="richtext"
-        className={cn(scrollLayout.content, "px-4 md:pl-11 md:pr-8 pb-12")}
+        className={cn(scrollLayout.content, "pb-12")}
         style={{ paddingBottom: "calc(3rem + var(--keyboard-height, 0px) + var(--outline-scroll-reserve, 0px))" }}
         onContextMenu={(event) => {
           if (!editable || isMobile || !editorExperience.enableEditorContextMenu || event.shiftKey) return;
           const targetEl = event.target as HTMLElement | null;
-          // 保留图片、链接与非编辑态元素自身的菜单，不抢占
-          if (targetEl?.closest("img, a, [data-popover], [role='menu']")) return;
+          // 保留图片、链接、标题输入框与非编辑态元素自身的菜单，不抢占
+          if (targetEl?.closest("img, a, [data-popover], [role='menu'], [data-mobile-editor-title], input, textarea")) return;
           event.preventDefault();
           const coords = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
           const blockPos = coords?.pos ?? editor.state.selection.from;
@@ -7516,26 +7458,86 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           });
         }}
       >
-        <AttachmentNoteContext.Provider value={isGuest ? null : note.id}>
-          <EditorContent editor={editor} />
-        </AttachmentNoteContext.Provider>
-        <RichTextBlockControls editor={editor} editable={editable} isMobile={isMobile} />
-        <RichTextContextMenu
-          editor={editor}
-          state={contextMenu}
-          editable={editable}
-          isGuest={isGuest}
-          isTrashed={Boolean(note.isTrashed)}
-          aiAvailable={aiAvailable}
-          onClose={() => setContextMenu((prev) => (prev.open ? { ...prev, open: false } : prev))}
-          onCopySelection={copySelectionText}
-          onSelectAll={selectAllText}
-          onOpenLinkEditor={() => void openLinkEditor()}
-          onInsertImage={handleImageUpload}
-          onInsertTextBox={insertTextBox}
-          onForwardToDiary={handleForwardToDiary}
-        />
-      <NoteLinkHoverPreview root={editor.view.dom} />
+        {/* Title — 纳入正文滚动容器，浏览长笔记时标题自然随正文滚动不固定占位 */}
+        {!presentationMode && (
+          <div
+            data-mobile-editor-title=""
+            className={cn("px-4 md:px-8 pb-0", compactMobileEditing ? "pt-2" : "pt-3")}
+          >
+            <textarea
+              ref={titleRef}
+              rows={1}
+              defaultValue={note.title}
+              onBlur={handleTitleBlur}
+              onCompositionStart={handleTitleCompositionStart}
+              onCompositionEnd={handleTitleCompositionEnd}
+              onInput={(event) => {
+                const el = event.currentTarget;
+                el.style.height = "auto";
+                el.style.height = `${el.scrollHeight}px`;
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !isTitleComposingRef.current) event.preventDefault();
+              }}
+              placeholder={t('tiptap.titlePlaceholder')}
+              spellCheck={false}
+              readOnly={!editable}
+              className={cn(
+                "block w-full resize-none overflow-hidden break-words bg-transparent p-0 text-lg leading-7 md:text-xl font-semibold text-tx-primary placeholder:text-tx-tertiary focus:outline-none no-focus-ring",
+                !editable && "cursor-default"
+              )}
+            />
+            <div
+              data-mobile-editor-metadata=""
+              className={cn("flex items-center flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[10px] text-tx-tertiary", compactMobileEditing && "hidden")}
+            >
+              <span>{t('tiptap.version')}{note.version}</span>
+              <span className="max-md:hidden">·</span>
+              <span>{t('tiptap.updatedAt')}{formatServerTime(note.updatedAt)}</span>
+              <span className="max-md:hidden">·</span>
+              <WordStatsDisplay
+                ref={wordStatsDisplayRef}
+                wordsLabel={t('tiptap.words')}
+                charsLabel={t('tiptap.chars')}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Tag Bar：访客模式下隐藏（TagInput 依赖 AppProvider + 登录态 API） */}
+        {!isGuest && !windowedSection && (
+          <div className={cn("px-4 md:px-8 pb-1", compactMobileEditing && "hidden focus-within:block")}>
+            <TagInput
+              noteId={note.id}
+              noteTags={note.tags || []}
+              onTagsChange={onTagsChange}
+              mobileCompact
+            />
+          </div>
+        )}
+
+        <div className="px-4 md:pl-11 md:pr-8">
+          <AttachmentNoteContext.Provider value={isGuest ? null : note.id}>
+            <EditorContent editor={editor} />
+          </AttachmentNoteContext.Provider>
+          <RichTextBlockControls editor={editor} editable={editable} isMobile={isMobile} />
+          <RichTextContextMenu
+            editor={editor}
+            state={contextMenu}
+            editable={editable}
+            isGuest={isGuest}
+            isTrashed={Boolean(note.isTrashed)}
+            aiAvailable={aiAvailable}
+            onClose={() => setContextMenu((prev) => (prev.open ? { ...prev, open: false } : prev))}
+            onCopySelection={copySelectionText}
+            onSelectAll={selectAllText}
+            onOpenLinkEditor={() => void openLinkEditor()}
+            onInsertImage={handleImageUpload}
+            onInsertTextBox={insertTextBox}
+            onForwardToDiary={handleForwardToDiary}
+          />
+          <NoteLinkHoverPreview root={editor.view.dom} />
+        </div>
       </div>
 
       {/* 附件内嵌预览：复用 AttachmentDetailDrawer

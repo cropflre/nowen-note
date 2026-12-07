@@ -486,14 +486,30 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   remoteImagePasteModeRef.current = userPrefs.remoteImagePasteMode;
   const { visible: keyboardVisible } = useKeyboardVisible();
   const { active: mobileLiteActive } = useMobileLiteMode();
-  const compactMobileEditing = editable
-    && keyboardVisible
-    && typeof window !== "undefined"
-    && window.matchMedia("(max-width: 767px)").matches;
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : typeof window !== "undefined"
+        ? window.innerWidth < 768
+        : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const handler = () => setIsMobile(mq.matches);
+    handler();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", handler);
+      return () => mq.removeEventListener("change", handler);
+    }
+    mq.addListener(handler);
+    return () => mq.removeListener(handler);
+  }, []);
+  const compactMobileEditing = editable && keyboardVisible && isMobile;
   const [mobileToolbarExpanded, setMobileToolbarExpanded] = useState(false);
   useEffect(() => {
     setMobileToolbarExpanded(false);
-  }, [keyboardVisible, note.id]);
+  }, [keyboardVisible, note.id, editable]);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const previewRootRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -570,16 +586,22 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const [viewMode, setViewMode] = useState<MarkdownViewMode>(() =>
     normalizeMarkdownViewModeForMobile(defaultViewMode, isMobileMarkdownViewport()),
   );
+  // 移动端处于只读/阅读模式时自动呈现渲染后的预览视图；切回编辑态时无缝恢复用户视图模式。
+  const effectiveViewMode: MarkdownViewMode = !editable && isMobile ? "preview" : viewMode;
   const [previewMarkdown, setPreviewMarkdown] = useState(() =>
     normalizeToMarkdown(note.content, note.contentText)
   );
   const [sourcePaneWidthPercent, setSourcePaneWidthPercent] = useState(50);
   const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const viewModeRef = useRef<MarkdownViewMode>(viewMode);
+  const viewModeRef = useRef<MarkdownViewMode>(effectiveViewMode);
 
   useEffect(() => {
-    viewModeRef.current = viewMode;
-  }, [viewMode]);
+    viewModeRef.current = effectiveViewMode;
+    if (effectiveViewMode !== "source") {
+      const view = viewRef.current;
+      if (view) setPreviewMarkdown(view.state.doc.toString());
+    }
+  }, [effectiveViewMode]);
 
   const setMarkdownViewMode = useCallback((nextViewMode: MarkdownViewMode) => {
     if (previewDebounceRef.current) clearTimeout(previewDebounceRef.current);
@@ -1899,7 +1921,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (collabEnabledRef.current) {
       if (isSwitchingNote) {
         lastSyncedNoteIdRef.current = note.id;
-        setViewMode(defaultViewMode);
+        setViewMode(normalizeMarkdownViewModeForMobile(defaultViewMode, isMobileMarkdownViewport()));
       }
       const currentDoc = view.state.doc.toString();
       setPreviewMarkdown(currentDoc);
@@ -1919,7 +1941,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (isSwitchingNote) {
       lastEmittedContentRef.current = null;
       lastSyncedNoteIdRef.current = note.id;
-      setViewMode(defaultViewMode);
+      setViewMode(normalizeMarkdownViewModeForMobile(defaultViewMode, isMobileMarkdownViewport()));
     }
 
     // ��д�Զ����������� EditorPane ����ɹ���� content ��� activeNote��
@@ -2411,9 +2433,49 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
   // ---------- ��Ⱦ ----------
 
+  const titleBlock = (
+    <div
+      data-markdown-mobile-title=""
+      className={cn("shrink-0 px-4 md:px-8 pb-1", compactMobileEditing ? "pt-2" : "pt-3")}
+    >
+      <textarea
+        ref={titleRef}
+        rows={1}
+        defaultValue={note.title}
+        placeholder={tr("tiptap.titlePlaceholder") || "无标题"}
+        onBlur={handleTitleBlur}
+        onCompositionStart={handleTitleCompositionStart}
+        onCompositionEnd={handleTitleCompositionEnd}
+        onInput={(event) => {
+          const el = event.currentTarget;
+          el.style.height = "auto";
+          el.style.height = `${el.scrollHeight}px`;
+        }}
+        onKeyDown={handleTitleKeyDown}
+        spellCheck={false}
+        readOnly={!editable}
+        className={cn(
+          "block w-full resize-none overflow-hidden break-words bg-transparent p-0 outline-none text-lg leading-7 md:text-xl font-semibold text-tx-primary placeholder:text-tx-tertiary/60",
+          !editable && "cursor-default",
+        )}
+      />
+      {!isGuest && (
+        <div className={cn("mt-1", compactMobileEditing && "hidden focus-within:block")}>
+          <TagInput
+            noteId={note.id}
+            noteTags={noteTags}
+            onTagsChange={onTagsChange}
+            mobileCompact
+          />
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div
       data-markdown-mobile-editing-compact={compactMobileEditing ? "true" : "false"}
+      data-markdown-effective-view={effectiveViewMode}
       className="relative flex flex-col h-full overflow-hidden"
     >
       {encryptedRegion && <EncryptedBlockDialog source={encryptedRegion.source} initialContent={encryptedRegion.initialContent} onCommit={encryptedRegion.commit} onClose={() => setEncryptedRegion(null)} />}
@@ -2764,59 +2826,34 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         </>
       )}
 
-      {/* ������ */}
-      <div
-        data-markdown-mobile-title=""
-        className={cn("px-4 md:px-8 pb-1", compactMobileEditing ? "pt-2" : "pt-3")}
-      >
-        <textarea
-          ref={titleRef}
-          rows={1}
-          defaultValue={note.title}
-          placeholder={tr("tiptap.titlePlaceholder") || "�ޱ���"}
-          onBlur={handleTitleBlur}
-          onCompositionStart={handleTitleCompositionStart}
-          onCompositionEnd={handleTitleCompositionEnd}
-          onInput={(event) => {
-            const el = event.currentTarget;
-            el.style.height = "auto";
-            el.style.height = `${el.scrollHeight}px`;
-          }}
-          onKeyDown={handleTitleKeyDown}
-          spellCheck={false}
-          readOnly={!editable}
-          className="block w-full resize-none overflow-hidden break-words bg-transparent p-0 outline-none text-lg leading-7 md:text-xl font-semibold text-tx-primary placeholder:text-tx-tertiary/60"
-        />
-        {!isGuest && (
-          <div className={cn("mt-1", compactMobileEditing && "hidden focus-within:block")}>
-            <TagInput
-              noteId={note.id}
-              noteTags={noteTags}
-              onTagsChange={onTagsChange}
-              mobileCompact
-            />
-          </div>
-        )}
-      </div>
+      {/* 分屏模式下标题固定于双栏顶部；非分屏（含移动端阅读/编辑）标题纳入滚动区随正文自然滚动 */}
+      {effectiveViewMode === "split" && titleBlock}
 
-      {/* �༭������
-          paddingBottom ֻ�Լ��̸߶ȣ������걻���뷨��ס��
-          v2026-05-18 ���Ƴ��ƶ��������������ɶ��� sticky ��������ͳһ
-          �е���ʽ����� */}
       {/* editor content area - source/preview/split */}
-      <div className={cn(
-        "flex-1 min-h-0",
-        viewMode === "split" ? "flex overflow-hidden" : "overflow-auto px-4 md:px-8"
-      )} ref={splitContainerRef} style={{ paddingBottom: viewMode !== "split" ? "var(--keyboard-height, 0px)" : undefined }}>
-        {/* CodeMirror host - always mounted, hidden in preview mode */}
-        <div className={cn(
-          viewMode === "split" ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0" : "h-full",
-          viewMode === "preview" && "hidden"
-        )} style={viewMode === "split" ? { width: `${sourcePaneWidthPercent}%` } : undefined}>
+      <div
+        data-markdown-scroll-container={effectiveViewMode !== "split" ? "true" : undefined}
+        className={cn(
+          "flex-1 min-h-0",
+          effectiveViewMode === "split" ? "flex overflow-hidden" : "flex flex-col overflow-auto",
+        )}
+        ref={splitContainerRef}
+        style={{ paddingBottom: effectiveViewMode !== "split" ? "var(--keyboard-height, 0px)" : undefined }}
+      >
+        {effectiveViewMode !== "split" && titleBlock}
+        {/* CodeMirror host - always mounted in the same tree slot, hidden in preview mode */}
+        <div
+          className={cn(
+            effectiveViewMode === "split"
+              ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0"
+              : "flex-1 min-h-0 px-4 md:px-8",
+            effectiveViewMode === "preview" && "hidden",
+          )}
+          style={effectiveViewMode === "split" ? { width: `${sourcePaneWidthPercent}%` } : undefined}
+        >
           <div ref={hostRef} className="nowen-md-editor h-full" style={{ minHeight: "100%" }} />
         </div>
         {/* Split divider */}
-        {viewMode === "split" && (
+        {effectiveViewMode === "split" && (
           <button
             type="button"
             role="separator"
@@ -2832,18 +2869,22 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             <span className="absolute left-1/2 top-1/2 h-10 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-app-border bg-app-surface shadow-sm transition-colors group-hover:border-accent-primary/70 group-hover:bg-accent-primary/10" />
           </button>
         )}
-        {/* Preview area */}
-        {(viewMode === "preview" || viewMode === "split") && (
-          // Preview fades in when entering preview / split; returning to editing stays instant.
-          <div className={cn(
-            "animate-nowen-fade-in",
-            viewMode === "split" ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0" : "h-full"
-          )} style={viewMode === "split" ? { width: `${100 - sourcePaneWidthPercent}%` } : undefined}>
+        {/* Preview area — 非分屏模式与标题共用外层滚动容器，避免移动端标题固定 */}
+        {(effectiveViewMode === "preview" || effectiveViewMode === "split") && (
+          <div
+            className={cn(
+              "animate-nowen-fade-in",
+              effectiveViewMode === "split"
+                ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0"
+                : "flex-1 px-4 md:px-8 pb-12",
+            )}
+            style={effectiveViewMode === "split" ? { width: `${100 - sourcePaneWidthPercent}%` } : undefined}
+          >
             <MarkdownPreview
               markdown={previewMarkdown}
               noteId={isGuest ? undefined : note.id}
-              className="h-full"
-              compact={viewMode === "split"}
+              className={effectiveViewMode === "split" ? "h-full" : "overflow-visible"}
+              compact={effectiveViewMode === "split"}
               containerRef={previewRootRef}
               onTaskCheckboxChange={editable ? handlePreviewTaskCheckboxChange : undefined}
               onFormatCodeBlock={editable ? handlePreviewCodeBlockFormat : undefined}
@@ -2854,12 +2895,11 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         )}
       </div>
 
-      {/* ״̬��������ͳ�ƣ��� TiptapEditor ���룩 */}
       <div
         data-markdown-mobile-status=""
         className={cn(
           "px-4 md:px-8 py-1.5 border-t border-app-border/60 text-[11px] text-tx-tertiary items-center gap-3 select-none",
-          compactMobileEditing ? "hidden" : "flex",
+          compactMobileEditing || (!editable && isMobile) ? "hidden" : "flex",
         )}
       >
         <span>{wordStats.chars}{tr('tiptap.chars')}</span>

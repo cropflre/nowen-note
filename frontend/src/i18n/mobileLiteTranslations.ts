@@ -7,6 +7,19 @@ export const zhCNMobileLiteTranslations = {
         description: "使用底部操作栏与极简界面，减少高频操作层级，仅对当前手机生效。",
         keywords: "精简 简洁 极简 底部 导航 菜单 手机 移动 lite simple bottom bar",
       },
+      mobileAutoReadMode: {
+        title: "查看笔记自动进入阅读模式",
+        description: "手机端打开已有笔记时默认隐藏编辑器工具栏并防止误触弹出键盘，点击「编辑」即可修改。",
+        keywords: "阅读 阅读模式 只读 隐藏 编辑器 工具栏 手机 安卓 防误触 reading mode mobile android",
+      },
+    },
+  },
+  editor: {
+    mobileReadingMode: {
+      edit: "编辑",
+      done: "完成",
+      enterEditTooltip: "进入编辑模式",
+      enterReadTooltip: "退出编辑并返回阅读模式",
     },
   },
   mobileLite: {
@@ -107,6 +120,19 @@ export const enMobileLiteTranslations = {
         description: "Use a bottom action bar and simplified layout on phones. Saved on this device only.",
         keywords: "lite simple minimal mobile bottom bar navigation",
       },
+      mobileAutoReadMode: {
+        title: "Auto-open notes in reading mode",
+        description: "Open existing notes in read-only view with the editor toolbar hidden on phones. Tap Edit anytime to modify.",
+        keywords: "read reading mode readonly hide editor toolbar mobile android",
+      },
+    },
+  },
+  editor: {
+    mobileReadingMode: {
+      edit: "Edit",
+      done: "Done",
+      enterEditTooltip: "Enter edit mode",
+      enterReadTooltip: "Finish editing and return to reading mode",
     },
   },
   mobileLite: {
