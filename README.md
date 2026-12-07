@@ -14,7 +14,7 @@
     <a href="https://github.com/cropflre/nowen-note/releases/latest">客户端 / NAS 包</a> ·
     <a href="./docs/tutorials/README.md">教程中心</a> ·
     <a href="./docs/tutorials/mcp.md">MCP 接入</a> ·
-    <a href="./.agents/skills/nowen-note-development/SKILL.md">AI 开发 Skill</a> ·
+    <a href="./.agents/skills/">AI Skills</a> ·
     <a href="./CHANGELOG.md">更新日志</a>
   </p>
 </div>
@@ -234,8 +234,8 @@ Nowen Note 的知识库问答采用 RAG 检索增强方式，**不会在每次�
 
 Nowen Note 的 MCP Server 可连接 Claude Code、Cursor、VS Code 等客户端。在 **Personal API Token 授权范围**内使用笔记、知识树、个人任务 / 项目、文件管理及个人自动化能力；已授权的团队笔记本仍受团队角色与目录权限限制。部分写入工具要求先预览、明确确认，并通过并发版本校验。高风险功能默认不开放，不能绕过笔记本范围与用户权限。
 
-- [MCP Server 中文安装与团队空间授权教程](https://github.com/cropflre/nowen-note/blob/v1.6.0/docs/tutorials/mcp.md)
-- [MCP Server English guide](https://github.com/cropflre/nowen-note/blob/v1.6.0/docs/tutorials/mcp.en.md)
+- [MCP Server 中文安装与团队空间授权教程](./docs/tutorials/mcp.md)
+- [MCP Server English guide](./docs/tutorials/mcp.en.md)
 - [nowen-mcp 包说明](./packages/nowen-mcp/README.md)
 
 目前可通过源码构建 `packages/nowen-mcp` 并使用 `bin/nowen-mcp.mjs` 作为客户端入口（Node.js 24.22.1+（24.x LTS））；`dist/scoped-entry.js` 仅供启动器内部加载。标准接入以 stdio 为主；v1.5.2 另提供**需要明确开启、仅限本机回环地址且要求认证**的 Streamable HTTP 接入。请为不同客户端创建独立、最小权限的 Token，勿在配置中写入管理员密码。
@@ -405,16 +405,14 @@ nowen-note/
 
 ## AI Skills：让 AI 理解和操作 Nowen Note
 
-仓库提供两种用途不同的 [Agent Skills](./.agents/skills/)。**Skill 是 AI 助手的工作指引，不是自动连接服务器的插件，也不包含任何私人笔记或 API 密钥。**
+仓库提供不同用途的 [Agent Skills](./.agents/skills/)。**Skill 是 AI 助手的工作指引，不是自动连接服务器的插件，也不包含任何私人笔记或 API 密钥。**
 
-- **[nowen-note-development](./.agents/skills/nowen-note-development/SKILL.md)**：面向项目维护者和 AI 编码助手。包含项目定位、模块导航、Issue/PR 分析、UI 设计原则、同步/权限/备份安全边界、开发测试和交付验收规范。
 - **[nowen-note](./.agents/skills/nowen-note/SKILL.md)**：面向知识库使用者。指导 AI 在授权范围内搜索、读取、创建和整理笔记，通过 MCP（优先）或已配置的 CLI 操作。
 
 仓库同时提供 [`.claude/skills/`](./.claude/skills/) 镜像，便于支持该目录的客户端使用。将对应 Skill 放到 AI 客户端支持的 Skills 目录，或让编码助手先阅读对应 `SKILL.md`；**不同客户端的自动发现规则以其文档为准**。
 
 如需 AI **实际读取或写入你的笔记**，还需按 [MCP 安装教程](./docs/tutorials/mcp.md) 连接 Nowen Note，并创建限制笔记本和操作范围的 Personal API Token；仅安装 Skill 不会赋予数据权限。
 
-示例：让 AI “先阅读 `nowen-note-development` Skill，分析 Issue 对应代码、实现最小修复并列出验证结果”。
 
 ## 文档导航
 
