@@ -15,7 +15,9 @@
 
 ## 一、通过 GitHub Actions 构建
 
-`Unified Release Build` 默认包含 `fpk`，也可用 `--target fpk` 单独构建飞牛包及依赖的两种架构镜像。产物为 `release-fpk` 中的 `nowen-note-<version>.fpk`。
+`Unified Release Build` 默认包含 `fpk`，也可用 `--target fpk` 单独构建飞牛包及依赖的两种架构镜像。产物为 `release-fpk` 中的 `nowen-note-<version>.fpk`，由固定版本的官方 fnpack 构建并签名。
+
+维护者在 [飞牛开发者中心](https://developer.fnnas.com/console/certificate) 上传 CSR 并下载开发者证书，然后将同一对 PEM 私钥和证书配置到 GitHub Actions 的 `release-fpk-signing` 环境 Secrets，分别命名为 `FNOS_DEVELOPER_KEY` 和 `FNOS_DEVELOPER_CERT`。签名步骤在临时目录中使用这对文件，结束后删除。
 
 `Publish Verified Release` 先发布同版本的 Docker 多架构镜像，再将已校验的 FPK 上传到 GitHub Releases。
 

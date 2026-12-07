@@ -1,5 +1,5 @@
 // Runner-only build helpers. Local entrypoints dispatch workflows; they never call this file.
-import { createHash } from 'node:crypto';
+import { createHash, X509Certificate } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readdir, readFile, writeFile, mkdir, lstat, copyFile, chmod, appendFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -48,7 +48,7 @@ async function plan() {
   }
   if (input.targets.includes('ios') && e.RC_IOS_SIGNING_READY !== 'true') throw Error('iOS 签名 Secrets 不完整');
   if (input.targets.includes('macos') && e.RC_MAC_SIGNING_ENABLED === 'true' && e.RC_MAC_SIGNING_READY !== 'true') throw Error('macOS 签名/公证 Secrets 不完整');
-  if (input.targets.includes('fpk') && (!/^https:\/\//.test(e.FNPACK_URL || '') || !/^[a-f0-9]{64}$/.test(e.FNPACK_SHA256 || ''))) throw Error('FPK 构建需要 FNPACK_URL 与 FNPACK_SHA256 仓库变量');
+  if (input.targets.includes('fpk') && (!/^https:\/\//.test(e.FNPACK_URL || '') || !/^[a-f0-9]{64}$/.test(e.FNPACK_SHA256 || ''))) throw Error('FPK 构建需要 FNPACK_URL 与 FNPACK_SHA256 构建配置');
   if (input.targets.includes('hot')) {
     if (e.RC_HOT_UPDATE_SIGNING_READY !== 'true') throw Error('热更新构建需要 Secret NOWEN_HOT_UPDATE_PRIVATE_KEY（见 docs/architecture/hot-update.md）');
     if (!((await json('hot-update/public-keys.json')).keys?.length > 0)) throw Error('热更新构建需要先提交 hot-update/public-keys.json 里的公钥');
@@ -177,12 +177,26 @@ async function nas() {
     const binary = join(e.RUNNER_TEMP, 'fnpack');
     await writeFile(binary, bytes, { mode: 0o700 });
     run('node', ['scripts/fpk/build-fpk.mjs'], { env: { ...e, DOCKERHUB_REPO: CLOUD_REPO, FPK_IMAGE_TAG: `v${e.RC_VERSION}`, FNPACK_BIN: binary } });
+    if (e.FPK_SIGNING_CERT_FILE) {
+      const expected = new X509Certificate(await readFile(e.FPK_SIGNING_CERT_FILE));
+      verifyFpkSigner(join('dist-fpk', `nowen-note-${e.RC_VERSION}.fpk`), expected);
+    }
     await stageFiles('dist-fpk', 'release-fpk', /\.fpk$/);
   }
   if (targets.includes('upk')) {
     await chmod('ugcli', 0o700);
     run('node', ['scripts/upk/build-upk.mjs', '--version', e.RC_VERSION, '--arch', 'all', '--image', `${CLOUD_REPO}:v${e.RC_VERSION}`], { env: { ...e, DOCKERHUB_REPO: CLOUD_REPO } });
     await stageFiles('dist-upk', 'release-upk', /\.upk$/);
+  }
+}
+function verifyFpkSigner(archive, expectedCertificate) {
+  const embedded = new X509Certificate(run('tar', ['-xOf', archive, 'META-INF/developer.crt']));
+  const signature = JSON.parse(run('tar', ['-xOf', archive, 'META-INF/signature.json']));
+  const checksums = JSON.parse(run('tar', ['-xOf', archive, 'META-INF/checksums.json']));
+  if (!embedded.raw.equals(expectedCertificate.raw) || signature.algorithm !== 'RSA-SHA256' ||
+      signature.certificate_sha256 !== createHash('sha256').update(embedded.raw).digest('hex') ||
+      !signature.signature || !checksums.files?.length) {
+    throw Error('FPK 开发者签名或证书不匹配');
   }
 }
 async function artifactInventory(directory) {

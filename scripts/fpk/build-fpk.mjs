@@ -16,7 +16,7 @@
  *   FNPACK_BIN       可选，fnpack 可执行文件路径，默认自动探测
  *   FPK_OUT_DIR      可选，输出目录，默认 dist-fpk
  */
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
     cpSync,
     existsSync,
@@ -187,12 +187,19 @@ const beforeOut = listFpks(OUT_DIR);
 const beforeWork = listFpks(WORK_DIR);
 const beforeRoot = listFpks(PROJECT_ROOT);
 
+const signingKey = process.env.FPK_SIGNING_KEY_FILE;
+const signingCert = process.env.FPK_SIGNING_CERT_FILE;
+if (Boolean(signingKey) !== Boolean(signingCert)) {
+    console.error('[fpk] 错误：签名需要同时提供私钥文件和开发者证书文件');
+    process.exit(1);
+}
+const buildArgs = ['build', '-d', WORK_DIR];
+if (signingKey && signingCert) {
+    buildArgs.push('--key', resolve(signingKey), '--cert', resolve(signingCert));
+}
 try {
-    execSync(`"${FNPACK}" build -d "${WORK_DIR}"`, {
-        stdio: 'inherit',
-        cwd: OUT_DIR,
-    });
-} catch (e) {
+    execFileSync(FNPACK, buildArgs, { stdio: 'inherit', cwd: OUT_DIR });
+} catch {
     console.error('[fpk] fnpack 执行失败');
     process.exit(1);
 }

@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  FNPACK_URL: https://static2.fnnas.com/fnpack/fnpack-1.3.3-linux-amd64
+  FNPACK_SHA256: 1464d6aa9b995ebecb263c5ec60f0f4a7cbf45e0ce887836755fd65abd647d1e
 concurrency:
   group: release-build-${{ inputs.request_id }}
   cancel-in-progress: false
@@ -41,8 +44,6 @@ jobs:
           # Official GitHub macOS distribution is always unsigned/unnotarized.
           RC_MAC_SIGNING_ENABLED: 'false'
           RC_MAC_SIGNING_READY: 'false'
-          FNPACK_URL: ${{ vars.FNPACK_URL }}
-          FNPACK_SHA256: ${{ vars.FNPACK_SHA256 }}
           NOWEN_OFFICIAL_REGISTRY_TRUST_ROOTS_JSON: ${{ vars.NOWEN_OFFICIAL_REGISTRY_TRUST_ROOTS_JSON }}
         run: node scripts/release-cloud-ci.mjs plan
       - run: npm ci
@@ -168,6 +169,7 @@ jobs:
     needs: [plan, docker]
     if: contains(fromJSON(needs.plan.outputs.targets), 'fpk') || contains(fromJSON(needs.plan.outputs.targets), 'upk')
     runs-on: ubuntu-latest
+    environment: release-fpk-signing
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -183,9 +185,25 @@ jobs:
         env:
           RC_VERSION: ${{ inputs.version }}
           RC_TARGETS: ${{ needs.plan.outputs.targets }}
-          FNPACK_URL: ${{ vars.FNPACK_URL }}
-          FNPACK_SHA256: ${{ vars.FNPACK_SHA256 }}
-        run: node scripts/release-cloud-ci.mjs nas
+          FPK_SIGNING_REQUESTED: ${{ contains(fromJSON(needs.plan.outputs.targets), 'fpk') }}
+          FNOS_DEVELOPER_KEY: ${{ secrets.FNOS_DEVELOPER_KEY }}
+          FNOS_DEVELOPER_CERT: ${{ secrets.FNOS_DEVELOPER_CERT }}
+        run: |
+          if [[ "$FPK_SIGNING_REQUESTED" == "true" ]]; then
+            if [[ -z "$FNOS_DEVELOPER_KEY" || -z "$FNOS_DEVELOPER_CERT" ]]; then
+              echo "::error::缺少飞牛开发者签名证书或私钥"
+              exit 1
+            fi
+            umask 077
+            signing_dir=$(mktemp -d "$RUNNER_TEMP/fnos-signing.XXXXXX")
+            trap 'rm -f -- "$signing_dir/developer.key" "$signing_dir/developer.crt"; rmdir -- "$signing_dir"' EXIT
+            export FPK_SIGNING_KEY_FILE="$signing_dir/developer.key"
+            export FPK_SIGNING_CERT_FILE="$signing_dir/developer.crt"
+            printf '%s' "$FNOS_DEVELOPER_KEY" > "$FPK_SIGNING_KEY_FILE"
+            printf '%s' "$FNOS_DEVELOPER_CERT" > "$FPK_SIGNING_CERT_FILE"
+          fi
+          unset FNOS_DEVELOPER_KEY FNOS_DEVELOPER_CERT
+          node scripts/release-cloud-ci.mjs nas
       - uses: actions/upload-artifact@v4
         if: contains(fromJSON(needs.plan.outputs.targets), 'fpk')
         with: { name: release-fpk, path: 'release-fpk/*', if-no-files-found: error, retention-days: 7 }
