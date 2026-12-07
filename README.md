@@ -30,7 +30,7 @@
 
 </div>
 
-> **一句话定位**：Nowen Note（v1.6.3）不只是编辑器，而是一套**数据真正属于你**的全能工作台——一棵知识树装下 **富文本、Markdown、Word / Excel / PPT、思维导图**，内置 **财务记账与实物资产中心**、**全文档 AI 写作副驾**、**RAG 问答** 与 **MCP Server**，支持 Docker 与 **飞牛 NAS（fnOS）/ 绿联 NAS（UGOS / UGOS Pro）** 私有部署，Web、桌面端（Win / macOS / Linux）、Android 与鸿蒙离线可用。
+> **一句话定位**：Nowen Note（v1.6.4）不只是编辑器，而是一套**数据真正属于你**的全能工作台——一棵知识树装下 **富文本、Markdown、Word / Excel / PPT、思维导图**，内置 **财务记账与实物资产中心**、**全文档 AI 写作副驾**、**RAG 问答** 与 **MCP Server**，支持 Docker 与 **飞牛 NAS（fnOS）/ 绿联 NAS（UGOS / UGOS Pro）** 私有部署，Web、桌面端（Win / macOS / Linux）、Android 与鸿蒙离线可用。
 
 <p align="center">
   <img src="./docs/screenshots/v1.6.3/03-桌面端-中文/00-笔记编辑.png" alt="Nowen Note 桌面笔记编辑器与知识树" width="92%" />
@@ -46,7 +46,7 @@
 
 ## 为什么选择 Nowen Note
 
-| 你痛恨的现状 | Nowen Note（v1.6.3）的解法 |
+| 你痛恨的现状 | Nowen Note（v1.6.4）的解法 |
 | --- | --- |
 | **Markdown、富文本、Office 分散在四五个软件** | **一棵知识树 + 全能编辑器 + 原生 Office**：Tiptap 3 富文本与 CodeMirror 6 Markdown 自由互转（超长文三层虚拟分段秒开），**Word（DOCX）、Excel（XLSX）、PPT（PPTX）、TXT 与思维导图**直接拖入目录树在线编辑、导入导出与分享；PPT 还支持 Markdown 大纲一键生成。 |
 | **记账只看花了多少，算不清物品值不值** | **全新「财务与资产中心」**：现金流记账（收支 / 转账 / 多账户余额校准 / 月预算 / CSV 导出）+ **我的物品（实物资产追踪）**，自动算持有天数、折旧估值、回本进度与**日均使用成本**；大额支出可一键入库物品，闲置卖出自动记入回血收入，支持一键隐私脱敏。 |
@@ -164,7 +164,7 @@ docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 
 升级前先在管理后台创建完整备份，并确认数据库与附件目录已经持久化。
 
-如需固定到 v1.6.3，请在 Compose 的 `.env` 文件中设置 `NOWEN_IMAGE_TAG=v1.6.3`，再执行以下命令。镜像标签可在 [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags) 查看。
+如需固定到 v1.6.4，请在 Compose 的 `.env` 文件中设置 `NOWEN_IMAGE_TAG=v1.6.4`，再执行以下命令。镜像标签可在 [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags) 查看。
 
 ```bash
 docker compose pull
@@ -181,7 +181,7 @@ docker compose up -d
 ```bash
 cp .env.example .env
 printf '\nNOWEN_UPDATER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-NOWEN_IMAGE_TAG=v1.6.3 docker compose --profile updater up -d
+NOWEN_IMAGE_TAG=v1.6.4 docker compose --profile updater up -d
 ```
 
 启用后，管理员可在「设置 → 关于 → 版本信息」执行升级前检查、完整备份、升级、健康验证和失败回滚。
@@ -197,10 +197,10 @@ docker run -d \
   -p 3001:3001 \
   -e TZ=Asia/Shanghai \
   -v /opt/nowen-note/data:/app/data \
-  cropflre/nowen-note:v1.6.3
+  cropflre/nowen-note:v1.6.4
 ```
 
-## 核心能力全景（v1.6.3）
+## 核心能力全景（v1.6.4）
 
 | 模块 | 核心能力 |
 | --- | --- |
@@ -242,17 +242,17 @@ Nowen Note 的 MCP Server 可连接 Claude Code、Cursor、VS Code 等客户端�
 
 ## 近期版本亮点
 
-### v1.6.3
+### v1.6.4
 
-- **财务与资产中心。** 支持收支、转账、账户余额校准、月度预算和 CSV 导出。物品可关联购入和出售流水，并查看折旧、回本进度和日均成本。
-- **AI 写作副驾与 MCP。** AI 副驾覆盖富文本、Markdown、Word、TXT、PPT、Excel 和思维导图，支持选区修改预览和撤回。MCP 新增思维导图和 Excel 管理能力。
-- **长文编辑与界面。** 超长富文本支持分段渲染、大纲跳转和按章编辑。文件、分享、设置等界面更新，侧栏入口可自由显隐和排序。
-- **多端同步和数据迁移。** 修复桌面编辑后手机收不到修改、外网快照断流和附件下载阻塞。Nowen 数据包显示导入导出进度，大文件分片上传后可复用同一份文件执行预演和导入。
-- **登录与保存修复。** 修复 Android、鸿蒙两步验证成功后返回登录页，以及切换思维导图时保存串写的问题。
+- **银行对账单与订阅。** 导入银行 PDF／ZIP 对账单，核对余额和交易合计后再写入。支持平台账单去重、撤销，以及从历史流水识别订阅候选。
+- **编辑与导入。** HTML 附件可批量转为可编辑笔记，HTML 笔记可与富文本、Markdown 互转。Markdown 支持粘贴网页图文和 Word RTF 图片。
+- **知识树与说说。** 从笔记标签页或编辑器定位到知识树，置顶与手动排序规则在多处统一。说说默认支持 18 张图片，上限可配置。
+- **同步与移动端。** 修复大库首次同步断流和标签、收藏误报冲突，升级时合并重复冲突记录。Android／鸿蒙可暂停同步或切换到独立本机空间。
+- **MCP。** 新增财务、说说、习惯、剪藏、日记、待办增强、版本与回收站工具，以及资源和提示模板。
 
-[v1.6.3 发布说明与安装包](https://github.com/cropflre/nowen-note/releases/tag/v1.6.3) · [官网下载中心](https://nowen.cn/#/note/download) · [Gitee 发布页与下载链接](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.3)
+[v1.6.4 发布说明与安装包](https://github.com/cropflre/nowen-note/releases/tag/v1.6.4) · [官网下载中心](https://nowen.cn/#/note/download) · [Gitee 发布页与下载链接](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.4)
 
-发布页提供 Windows 安装版和便携版、macOS Intel 和 Apple Silicon 安装包、Linux AppImage 与 DEB、Android APK 和 AAB、飞牛通用 FPK、绿联双架构 UPK 和剪藏扩展。Docker 镜像支持 AMD64 和 ARM64。[Docker Hub v1.6.3](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.3)
+发布页提供 Windows 安装版和便携版、macOS Intel 和 Apple Silicon 安装包、Linux AppImage 与 DEB、Android APK 和 AAB、飞牛通用 FPK、绿联双架构 UPK 和剪藏扩展。Docker 镜像支持 AMD64 和 ARM64。[Docker Hub v1.6.4](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.4)
 
 > [!IMPORTANT]
 > 升级前备份数据库、附件和部署配置，并确认可以恢复。**回滚程序或 Docker 镜像不会回滚持久化数据库。** GitHub 发布的 macOS 安装包未做 Apple Developer ID 签名或公证，Windows 直接下载的 EXE 未签名。

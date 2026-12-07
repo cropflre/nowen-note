@@ -30,7 +30,7 @@
 
 </div>
 
-> **In short**: Nowen Note (v1.6.3) is far more than a note editor — it is a user-owned workspace combining **Rich Text, Markdown, Word / Excel / PPT, and Mind Maps** in one tree, with a built-in **Finance & Physical Asset Center**, an **all-document AI Writing Copilot**, **privacy-aware RAG**, and an **MCP Server**. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, and work offline across Web, Desktop (Windows / macOS / Linux), Android, and HarmonyOS.
+> **In short**: Nowen Note (v1.6.4) is far more than a note editor — it is a user-owned workspace combining **Rich Text, Markdown, Word / Excel / PPT, and Mind Maps** in one tree, with a built-in **Finance & Physical Asset Center**, an **all-document AI Writing Copilot**, **privacy-aware RAG**, and an **MCP Server**. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, and work offline across Web, Desktop (Windows / macOS / Linux), Android, and HarmonyOS.
 
 <p align="center">
   <img src="./docs/screenshots/v1.6.3/01-桌面端/00-笔记编辑.png" alt="Nowen Note desktop editor and knowledge tree" width="92%" />
@@ -46,7 +46,7 @@
 
 ## Why Nowen Note
 
-| The friction | How Nowen Note (v1.6.3) solves it |
+| The friction | How Nowen Note (v1.6.4) solves it |
 | --- | --- |
 | **Markdown, Rich Text & Office docs split across 4–5 apps** | **One tree + dual editors + native Office**: Switch freely between Tiptap 3 Rich Text (with 3-tier virtualized long-doc editing) and CodeMirror 6 Markdown, and manage **Word (DOCX), Excel (XLSX), PowerPoint (PPTX), TXT, and Mind Maps** directly in the same hierarchy — including one-click Markdown-to-PPT generation. |
 | **Expense trackers only show spending, never real asset value** | **Built-in Finance & Asset Center**: Track expenses, income, transfers, multi-account balances, budgets, and CSV exports alongside **My Assets (physical items)** — calculating holding days, depreciation, payback progress, and **daily cost**. Big purchases can auto-create items, and selling an item automatically logs resale income, with one-tap privacy masking. |
@@ -166,7 +166,7 @@ For an existing instance, retain its Compose project name and data mounts, back 
 
 Create a full backup first and confirm that both the database and attachment directory are persisted.
 
-To pin the image to v1.6.3, set `NOWEN_IMAGE_TAG=v1.6.3` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
+To pin the image to v1.6.4, set `NOWEN_IMAGE_TAG=v1.6.4` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
 
 ```bash
 docker compose pull
@@ -183,7 +183,7 @@ Managed updates only support the official [`docker-compose.yml`](./docker-compos
 ```bash
 cp .env.example .env
 printf '\nNOWEN_UPDATER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-NOWEN_IMAGE_TAG=v1.6.3 docker compose --profile updater up -d
+NOWEN_IMAGE_TAG=v1.6.4 docker compose --profile updater up -d
 ```
 
 Administrators can then run preflight checks, create a full backup, update, verify health, and roll back the image from Settings → About → Version.
@@ -201,10 +201,10 @@ docker run -d \
   -p 3001:3001 \
   -e TZ=Asia/Shanghai \
   -v /opt/nowen-note/data:/app/data \
-  cropflre/nowen-note:v1.6.3
+  cropflre/nowen-note:v1.6.4
 ```
 
-## Core capabilities (v1.6.3)
+## Core capabilities (v1.6.4)
 
 | Module | Current capabilities |
 | --- | --- |
@@ -233,17 +233,17 @@ The supported source-build launcher uses Node.js 24.22.1+ (24.x LTS) and `packag
 
 ## Recent releases
 
-### v1.6.3 highlights
+### v1.6.4 highlights
 
-- **Finance and assets.** Track income, expenses, transfers, account adjustments, budgets, and physical assets. Export transactions to CSV and track depreciation and daily ownership cost.
-- **Writing Copilot and MCP.** Copilot works across rich text, Markdown, Word, TXT, PowerPoint, Excel, and mind maps, with edit previews and undo. MCP adds mind-map and spreadsheet management.
-- **Long documents and navigation.** Browse very long rich-text notes with virtualized sections and edit individual chapters. The refreshed sidebar lets you show, hide, and reorder entries.
-- **Sync and data transfer.** Fix missed desktop-to-phone edits, disrupted remote snapshots, and stuck attachment downloads. Nowen package import and export show progress, and large imports can reuse one chunked upload for preview and import.
-- **Sign-in and save fixes.** Fix two-factor sign-in returning to the login screen on Android and HarmonyOS, and prevent edits from being saved into the wrong mind map.
+- **Bank statements and subscriptions.** Import bank statements from PDF or ZIP, with balance and transaction-total reconciliation before importing. Deduplicate or undo payment-platform imports and detect subscription candidates from past transactions.
+- **Editing and imports.** Convert HTML attachments into editable notes in bulk and convert HTML notes to or from rich text and Markdown. Paste web content and Word RTF images into Markdown.
+- **Knowledge tree and Moments.** Reveal an open note in the knowledge tree from its tab or editor. Pinning and manual sorting are consistent across views. Moments supports 18 images by default, with a configurable limit.
+- **Sync and mobile.** Retry interrupted first syncs and fix false conflicts for tags and favorites. Upgrades consolidate duplicate conflict records. Android and HarmonyOS can pause sync or switch to a separate local workspace.
+- **MCP.** Adds finance, Moments, habit, clipping, journal, task, version history, and trash tools, together with resources and prompts.
 
-[v1.6.3 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.3) · [Official download center](https://nowen.cn/#/note/download) · [Gitee release and download links](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.3)
+[v1.6.4 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.4) · [Official download center](https://nowen.cn/#/note/download) · [Gitee release and download links](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.4)
 
-The release page includes Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB files, the universal fnOS FPK, UGREEN UPKs for both architectures, and browser clipper ZIPs. Docker images support AMD64 and ARM64. [Docker Hub v1.6.3](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.3)
+The release page includes Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB files, the universal fnOS FPK, UGREEN UPKs for both architectures, and browser clipper ZIPs. Docker images support AMD64 and ARM64. [Docker Hub v1.6.4](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.4)
 
 > [!IMPORTANT]
 > Back up the database, attachments, and deployment configuration before upgrading, and verify that you can restore them. **Rolling back the application or Docker image does not roll back persistent data.** GitHub's macOS packages lack Apple Developer ID signing and notarization. Direct Windows EXE downloads are unsigned.
