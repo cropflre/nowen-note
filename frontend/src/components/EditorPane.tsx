@@ -1261,6 +1261,12 @@ function OrdinaryEditorPane({
         // 正文已是富文本（旧剪藏在编辑器里保存过，或别处已转换）：按服务端版本回到编辑器，不再转换。
         activeNoteRef.current = persisted;
         setHtmlPreviewMode(false);
+        if (persisted.contentFormat !== "markdown") {
+          persistEditorMode("tiptap");
+          clearForcedModeFromUrl();
+          setEditorMode("tiptap");
+          editorModeRef.current = "tiptap";
+        }
         actions.setActiveNote(persisted);
         return;
       }
@@ -1271,6 +1277,11 @@ function OrdinaryEditorPane({
       setNoteIsHtml(false);
       setNoteIsFullHtmlDoc(false);
       setHtmlPreviewMode(false);
+      // 转为 tiptap-json 后必须切到富文本编辑器，避免沿用全局 md 模式把内联样式与合并表格吐成原始 HTML 标签。
+      persistEditorMode("tiptap");
+      clearForcedModeFromUrl();
+      setEditorMode("tiptap");
+      editorModeRef.current = "tiptap";
       actions.setActiveNote(updated);
       actions.updateNoteInList({
         id: updated.id,

@@ -276,7 +276,7 @@ async function rewriteImages(
     if (!isLocal && !/\breferrerpolicy=/i.test(newTag)) {
       newTag = newTag.replace(/^<img\b/i, `<img referrerpolicy="no-referrer"`);
     }
-    out = out.replace(tag, newTag);
+    out = out.replace(tag, () => newTag);
   }
 
   return { html: out, downloaded, failed };

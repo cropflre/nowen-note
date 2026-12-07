@@ -16,7 +16,89 @@ const ATTACHMENT_HREF_RE =
 const MARKDOWN_LINK_RE = /(!?)\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
 const RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp);base64,/i;
 const LAZY_IMAGE_ATTRIBUTES = ["data-src", "data-original", "data-lazy-src", "data-actualsrc"];
-const REMOVED_ELEMENTS = "script,noscript,iframe,frame,frameset,object,embed,applet,base,template,svg";
+const REMOVED_ELEMENTS =
+  "script,noscript,iframe,frame,frameset,object,embed,applet,base,template,svg," +
+  "mp-common-profile,mp-common-product,mp-common-cps,mp-common-ad,mpcpc,mp-style-type," +
+  ".mp_profile_iframe_wrp,.wx_profile_card,.js_ad_area,.ad_area,.rich_media_ad,.wx_ad_area,.mp_ad_area," +
+  '[data-pluginname="mpprofile"],[data-pluginname="mpcpc"],[data-pluginname="mpproduct"],' +
+  '[data-pluginname="mpcps"],[data-pluginname="mpad"]';
+
+const INLINE_WATERMARK_TAGS = new Set([
+  "SPAN", "FONT", "B", "STRONG", "I", "EM", "U", "S", "SMALL", "SUB", "SUP", "MARK",
+]);
+
+// 零宽空格 / 零宽非连接符 / 双向控制字符（常见文本盲水印），保留 \u200D 以免破坏复合 emoji。
+const INVISIBLE_WATERMARK_CHARS_RE = /[\u200B\u200C\u200E\u200F\u2060\uFEFF\u202A-\u202E\u2066-\u2069]+/g;
+
+function parseInlineStyle(style: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const decl of style.split(";")) {
+    const colon = decl.indexOf(":");
+    if (colon <= 0) continue;
+    const prop = decl.slice(0, colon).trim().toLowerCase();
+    const val = decl.slice(colon + 1).replace(/!important\s*$/i, "").trim().toLowerCase();
+    if (prop) map.set(prop, val);
+  }
+  return map;
+}
+
+function isZeroDimension(val: string | undefined): boolean {
+  return !!val && /^0(?:\.0+)?(?:px|em|rem|pt|%|vh|vw)?$/.test(val);
+}
+
+function isTransparentColor(val: string | undefined): boolean {
+  if (!val) return false;
+  if (val === "transparent") return true;
+  const alphaMatch = /^(?:rgba|hsla)\([^,]+,[^,]+,[^,]+,\s*([0-9.]+%?)\s*\)$/.exec(val);
+  return !!alphaMatch && Number.parseFloat(alphaMatch[1]) === 0;
+}
+
+function isHiddenWatermarkElement(element: Element): boolean {
+  // 公众号离线保存页的外层容器自带 visibility:hidden，绝不能误删。
+  if (element.id === "js_content" || element.classList.contains("rich_media_content")) return false;
+  const styleAttr = element.getAttribute("style");
+  if (!styleAttr) return false;
+  const styles = parseInlineStyle(styleAttr);
+  if (styles.size === 0) return false;
+
+  if (styles.get("display") === "none") return true;
+  const opacity = styles.get("opacity");
+  if (opacity !== undefined && Number.parseFloat(opacity) === 0) return true;
+
+  const hasMediaOrTable = Boolean(element.querySelector("img,table,video,audio"));
+  const overflow = styles.get("overflow");
+  if (
+    !hasMediaOrTable &&
+    overflow === "hidden" &&
+    (isZeroDimension(styles.get("height")) ||
+      isZeroDimension(styles.get("max-height")) ||
+      isZeroDimension(styles.get("width")) ||
+      isZeroDimension(styles.get("max-width")))
+  ) {
+    return true;
+  }
+
+  if (!hasMediaOrTable && INLINE_WATERMARK_TAGS.has(element.tagName)) {
+    if (isZeroDimension(styles.get("font-size"))) return true;
+    if (isTransparentColor(styles.get("color"))) return true;
+  }
+
+  return false;
+}
+
+function stripInvisibleWatermarkChars(root: Node | null): void {
+  if (!root) return;
+  const walker = root.ownerDocument?.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  if (!walker) return;
+  let current = walker.nextNode();
+  while (current) {
+    if (current.nodeValue) {
+      const next = current.nodeValue.replace(INVISIBLE_WATERMARK_CHARS_RE, "");
+      if (next !== current.nodeValue) current.nodeValue = next;
+    }
+    current = walker.nextNode();
+  }
+}
 
 export interface HtmlAttachmentLinkRef {
   attachmentId: string;
@@ -151,6 +233,12 @@ function normalizeCodeBlock(pre: HTMLElement): void {
 
 function prepareDocument(doc: Document): void {
   doc.querySelectorAll(REMOVED_ELEMENTS).forEach((element) => element.remove());
+  // 清理已导入历史 HTML 中残留的隐藏盲水印/防抄袭节点，避免转为富文本后隐藏字符显露成乱码。
+  for (const element of Array.from(doc.querySelectorAll("[style]"))) {
+    if (!element.isConnected) continue;
+    if (isHiddenWatermarkElement(element)) element.remove();
+  }
+  stripInvisibleWatermarkChars(doc.body);
   // 公众号代码片段左侧的行号列表，保留会变成代码块前的一串空列表项。
   doc.querySelectorAll(".code-snippet__line-index").forEach((element) => element.remove());
   doc.querySelectorAll("img").forEach((image) => {

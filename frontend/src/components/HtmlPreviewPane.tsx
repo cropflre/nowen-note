@@ -58,6 +58,8 @@ const PURIFY_CONFIG: DOMPurify.Config = {
     "blockquote", "pre", "address",
     // 列表
     "ul", "ol", "li", "dl", "dt", "dd",
+    // 表格（公众号文章 / 剪藏常含 colspan/rowspan 表格，ALLOWED_ATTR 已放行对应属性）
+    "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
     // 媒体
     "img", "picture", "source", "video", "audio",
     // 链接
@@ -68,7 +70,7 @@ const PURIFY_CONFIG: DOMPurify.Config = {
   ALLOWED_ATTR: [
     "href", "src", "alt", "title", "width", "height",
     "class", "id", "style", "target", "rel",
-    "colspan", "rowspan", "scope", "headers",
+    "colspan", "rowspan", "scope", "headers", "span", "align", "valign",
     "controls", "autoplay", "loop", "muted", "poster", "preload",
     "datetime", "open", "loading", "decoding",
     "data-*",

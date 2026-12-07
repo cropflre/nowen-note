@@ -171,4 +171,30 @@ describe("HtmlPreviewPane responsive clipped article (#789)", () => {
     expect(host.textContent).toContain("htmlNoteFormat.previewBanner");
     expect(host.textContent).not.toContain("editor.htmlPreview.fullPageBanner");
   });
+
+  it("preserves WeChat HTML tables with colspan/rowspan and grid borders in fragment preview", async () => {
+    const tableHtml = [
+      `<blockquote><p>来源：<a href="https://mp.weixin.qq.com/s/test">https://mp.weixin.qq.com/s/test</a></p></blockquote>`,
+      `<table style="width:569px"><tbody>`,
+      `<tr><td colspan="4" style="border-color:#888888"><section style="text-align:center"><span>各学段知识点重要程度表</span></section></td></tr>`,
+      `<tr><th>知识点</th><th>小学</th><th>初中</th><th>高中</th></tr>`,
+      `<tr><td rowspan="2" style="border-color:#888888">数与代数</td><td>⭐⭐⭐⭐⭐</td><td>⭐⭐⭐⭐</td><td>⭐</td></tr>`,
+      `<tr><td>4种</td><td>6种</td><td>7种</td></tr>`,
+      `</tbody></table>`,
+    ].join("");
+    await act(async () => {
+      root.render(<HtmlPreviewPane note={{ id: "wechat-table", content: tableHtml, contentFormat: "html" } as Note} onUpdate={vi.fn()} />);
+    });
+
+    const table = host.querySelector(".html-preview-content table");
+    expect(table).not.toBeNull();
+    expect(table?.querySelectorAll("tr")).toHaveLength(4);
+    expect(table?.querySelector('td[colspan="4"]')?.textContent).toContain("各学段知识点重要程度表");
+    expect(table?.querySelector('td[rowspan="2"]')?.textContent).toContain("数与代数");
+    expect(table?.querySelectorAll("th")).toHaveLength(4);
+
+    const responsiveStyles = readFileSync(resolve(process.cwd(), "src/components/HtmlPreviewPane.css"), "utf8");
+    expect(responsiveStyles).toMatch(/:where\(table\)[\s\S]*?border-collapse:\s*collapse/);
+    expect(responsiveStyles).toMatch(/:where\(th, td\)[\s\S]*?border:\s*1px solid/);
+  });
 });

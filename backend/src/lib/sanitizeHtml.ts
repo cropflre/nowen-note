@@ -90,7 +90,7 @@ const IMPORT_SANITIZE_OPTIONS: sanitize.IOptions = {
     "ul", "ol", "li", "hr",
     "div", "span", "section", "article",
     // 表格
-    "table", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col",
+    "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
     // 内联
     "a", "strong", "em", "b", "i", "u", "s", "sub", "sup",
     "mark", "small", "abbr", "del", "ins", "kbd", "var", "samp",
@@ -100,6 +100,13 @@ const IMPORT_SANITIZE_OPTIONS: sanitize.IOptions = {
     "details", "summary", "figure", "figcaption",
     "time", "address", "dl", "dt", "dd",
   ],
+  // 剥离危险/非正文标签时同时丢弃其内部文字，避免 <svg><text>水印</text></svg>
+  // 或微信广告/名片自定义标签内的文字在去标签后泄漏进正文。
+  nonTextTags: [
+    "style", "script", "textarea", "option", "noscript", "svg",
+    "mp-common-profile", "mp-common-product", "mp-common-cps",
+    "mp-common-ad", "mpcpc", "mp-style-type",
+  ],
   allowedAttributes: {
     "*": ["class", "id", "dir", "lang", "title", "style", "data-*"],
     "a": ["href", "target", "rel", "title", "name"],
@@ -107,8 +114,11 @@ const IMPORT_SANITIZE_OPTIONS: sanitize.IOptions = {
     "video": ["src", "controls", "width", "height", "preload", "poster"],
     "source": ["src", "type"],
     "audio": ["src", "controls", "preload"],
-    "td": ["colspan", "rowspan", "style"],
-    "th": ["colspan", "rowspan", "style", "scope"],
+    "table": ["width", "align", "style"],
+    "colgroup": ["span", "width", "style"],
+    "col": ["span", "width", "style"],
+    "td": ["colspan", "rowspan", "style", "align", "valign", "width"],
+    "th": ["colspan", "rowspan", "style", "scope", "align", "valign", "width"],
     "blockquote": ["cite"],
     "code": ["class"],
     "time": ["datetime"],
