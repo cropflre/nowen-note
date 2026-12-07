@@ -158,4 +158,18 @@ describe("knowledge tree sidebar contract", () => {
     expect(mobileTree).toContain('className="absolute inset-0 z-30 flex flex-col bg-app-sidebar"');
     expect(batchActions).toContain('data-knowledge-tree-batch-move-panel="" className="absolute inset-0 z-30');
   });
+
+  it("places desktop directory refresh in the Content header and keeps mobile refresh in the overflow menu", () => {
+    const sidebar = source("../../components/Sidebar.tsx");
+    const desktopTree = source("../../components/KnowledgeTreePanel.tsx");
+    const mobileTree = source("../../components/MobileKnowledgeTreePanel.tsx");
+
+    expect(sidebar).toContain('data-sidebar-refresh-tree=""');
+    expect(sidebar).toContain('title={t("auditI18n.refreshDirectory")}');
+    expect(zhAudit.refreshDirectory).toBe("刷新目录");
+    expect(desktopTree).not.toContain('title={t("auditI18n.refreshTree")}');
+    expect(mobileTree).not.toContain('title={t("auditI18n.refreshContent")}');
+    expect(desktopTree).toContain('variant === "mobile"\n              ? [\n                { value: "refresh", label: t("auditI18n.refreshDirectory") }');
+    expect(mobileTree).toContain('value: "refresh",\n                  label: t("auditI18n.refreshDirectory")');
+  });
 });

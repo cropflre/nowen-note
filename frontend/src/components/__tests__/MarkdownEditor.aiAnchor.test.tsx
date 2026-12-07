@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "@/types";
 
 const mocks = vi.hoisted(() => ({ aiChat: vi.fn() }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init() {} }, useTranslation: () => ({
   t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue || key,
   i18n: { language: "zh-CN", on() {}, off() {} },
 }) }));

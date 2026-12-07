@@ -43,6 +43,7 @@
     "depth": "Depth",
     "refreshTree": "Refresh tree",
     "refreshContent": "Refresh content",
+    "refreshDirectory": "Refresh directory",
     "treeActions": "Tree actions",
     "contentUnavailable": "Content is temporarily unavailable",
     "connectionNotReady": "The connection may not be ready yet. Your note data is unaffected.",
@@ -157,6 +158,24 @@
       "auth_required": "Sign in again to continue",
       "failed": "Download incomplete. Waiting to retry."
     },
+    "playfulQuips": {
+      "pending": "Warming up to move your cloud desk onto this computer…",
+      "preparing": "Knocking on your cloud library and counting everything to bring over…",
+      "downloading": "Little paper planes are carrying your notes home page by page…",
+      "applying": "Neatly shelving every note right onto your local drive…",
+      "attachments": "Packing up your images and files at full speed — everything is moving smoothly!",
+      "verifying": "Doing a quick final roll call so not a single page gets left behind…",
+      "switching": "All packed and ready! Opening your local workspace now ✨",
+      "auth_required": "Looks like your key card expired — sign in again to pick up right where we left off.",
+      "failed": "Hit a small bump along the way — everything already saved is safe and sound."
+    },
+    "stepLabels": {
+      "connect": "Connect",
+      "notes": "Notes",
+      "attachments": "Files",
+      "verify": "Verify"
+    },
+    "backgroundSyncBadge": "Downloading smoothly in the background",
     "legacyEditsRetained": "The previous client has {{count}} failed or conflicting edits. Their contents are retained. Export pending edits before retrying; retrying does not clear conflicts.",
     "exportLegacyEdits": "Export pending edits",
     "retryLegacyEdits": "Try again",
@@ -177,10 +196,13 @@
     "unverified": "Full offline availability has not been verified. Downloaded content remains accessible.",
     "downloading": "Downloading notes and folders. Keep the connection available.",
     "ready": "Current personal notes and managed attachments are available offline.",
+    "partialReady": "Notes and available attachments are saved on this device for offline use.",
     "verifying": "Checking local attachment files (local disk check, not remote sync).",
     "failed": "Some attachments could not be downloaded or local files are missing. Retry sync.",
     "attachments": "Notes are stored locally. Attachments are still downloading.",
     "counts": "Verified local attachments {{available}} / {{total}} · Downloads pending {{pending}} · Errors {{failed}}",
+    "countsUnavailable": "Saved available attachments {{available}} / {{total}} · Unavailable on server {{unavailable}}",
+    "skippedRemoteHint": "{{count}} attachment(s) have no file available on the server and were skipped automatically. Normal use and sync are unaffected.",
     "verifiedAt": "Last content sync: {{time}}",
     "hint": "Offline availability and server confirmation are tracked separately. External images, AI and online services require a connection.",
     "authExpired": "Sign in again to resume sync. Local notes and pending changes are retained."
@@ -267,7 +289,9 @@
     "selectNotebook": "Select Notebook",
     "selectNotebookHint": "Please choose which notebook this note belongs to",
     "createdBy": "by {{name}}",
-    "unknownUser": "Unknown user"
+    "unknownUser": "Unknown user",
+    "cut": "Cut",
+    "paste": "Paste"
   },
   "auth": {
     "verifying": "Verifying identity...",
@@ -451,6 +475,10 @@
     "switchToLocalShort": "Local",
     "switchToLocalConfirm": "Switch back to local offline mode? Cloud data will not be deleted, and local data will remain available.",
     "switchToLocalConfirmWithQueue": "Switch back to local offline mode? This cloud account still has pending offline changes; switching will discard those pending changes. Cloud data will not be deleted.",
+    "resumeAccount": "Back to your signed-in account",
+    "resumeAccountShort": "Account",
+    "loginOtherAccount": "Sign in to another account",
+    "loginOtherAccountShort": "Sign in",
     "deleteNotebookTitle": "Delete Notebook",
     "deleteNotebookConfirm": "Are you sure you want to delete \"{{name}}\"? All notes in this notebook and its sub-notebooks will be moved to Trash. You can restore them or delete permanently from there.",
     "deleteNoteConfirm": "Are you sure you want to delete this note? It will be moved to trash.",
@@ -517,6 +545,11 @@
     "showUpdatedTime": "Show updated time",
     "showDividers": "Show note dividers",
     "sortManual": "Manual",
+    "reorderNotes": "Reorder notes",
+    "doneReordering": "Done reordering",
+    "reorderModeHint": "Drag handle to reorder",
+    "dragHandleAria": "Drag to reorder",
+    "reorderDone": "Done",
     "sortUpdatedAt": "Updated",
     "sortCreatedAt": "Created",
     "sortTitle": "Title",
@@ -662,16 +695,18 @@
     "htmlPreview": {
       "banner": "This note contains clipped HTML content — shown in read-only preview to preserve full formatting",
       "fullPageBanner": "This note is a full-page clone — rendered in iframe mode for 1:1 fidelity",
-      "switchToEdit": "Switch to Edit Mode",
-      "switchToEditTooltip": "Switch to rich-text editor (some HTML tags may be lost)",
+      "switchToEdit": "Convert to rich text",
+      "switchToEditTooltip": "Convert to rich text to edit (some HTML formatting may be lost)",
       "switchToPreview": "HTML Preview",
       "switchToPreviewTooltip": "Switch to HTML preview (preserves full formatting)",
-      "editWarningTitle": "Switch to Edit Mode?",
-      "editWarningMessage": "The rich-text editor does not support all HTML tags. Some formatting and styles may be lost after switching. Continue?",
-      "editWarningConfirm": "Continue Editing",
+      "editWarningTitle": "Convert to rich text?",
+      "editWarningMessage": "This HTML will be converted to rich text, saved, and opened in the rich-text editor. Layout and styles that rich text can't represent will be lost; the original HTML is kept in version history.",
+      "editWarningConfirm": "Convert and edit",
       "editWarningCancel": "Stay in Preview"
     },
-    "lastSaved": "Last saved"
+    "lastSaved": "Last saved",
+    "readAloud": "Read aloud",
+    "stopReadAloud": "Stop reading aloud"
   },
   "tiptap": {
     "addColumn": "Add column",
@@ -702,6 +737,10 @@
     "fontColor": "Text Color",
     "backgroundColor": "Background Color",
     "clearFormat": "Clear Formatting (Ctrl+Shift+X)",
+    "forwardToDiary": "Forward to Moments",
+    "forwardToDiaryEmpty": "Select text to forward first",
+    "forwardToDiarySuccess": "Forwarded to Moments",
+    "forwardToDiaryFailed": "Failed to forward to Moments",
     "link": "Link",
     "linkOpen": "Open link",
     "linkDownload": "Download",
@@ -864,7 +903,13 @@
     "copySelectionText": "Copied selected text",
     "copySelectionFail": "Copy failed, please use system copy",
     "selectAllText": "Select all",
-    "dialConfirm": "Call {{phone}}?"
+    "dialConfirm": "Call {{phone}}?",
+    "askAi": "Ask AI",
+    "askAiTitle": "Open AI assistant for selected text (Ctrl/Cmd + J)",
+    "aiPolish": "Polish",
+    "aiShorten": "Shorten",
+    "aiTranslateEn": "Translate",
+    "viewAttachmentDetails": "View attachment details"
   },
   "searchReplace": {
     "toolbarTitle": "Find & Replace (Ctrl+F)",
@@ -1118,6 +1163,7 @@
     "closeAllSplits": "Close all splits",
     "splitLoadFailed": "Failed to load split pane",
     "openInNewTab": "Open in new tab",
+    "locateInTree": "Locate in tree",
     "copyInternalLink": "Copy internal link",
     "copyWikiLink": "Copy wiki link",
     "copyMarkdownLink": "Copy Markdown link",
@@ -1185,6 +1231,7 @@
       "regenerateHint": "Regenerating immediately invalidates all old codes",
       "disableTitle": "Disable 2FA",
       "disableHint": "Enter your current 6-digit code or a one-time recovery code to confirm",
+      "disablePasswordPrompt": "Enter your account password to confirm disabling 2FA",
       "codeInvalid": "Invalid code",
       "enableSuccess": "2FA enabled",
       "disableSuccess": "2FA disabled"
@@ -1380,6 +1427,8 @@
     "genericImportTitle": "Generic file import",
     "genericImportDesc": "Import Markdown, HTML, PDF, ZIP and other supported files",
     "chooseFiles": "Choose files",
+    "selectFolderWithImages": "Select folder (with images)",
+    "unresolvedLocalImagesWarning": "Detected {{count}} local image reference(s) across {{notes}} Markdown note(s) (e.g. {{samples}}) that were not included in the selected files. Use \"Select folder (with images)\" or pack the Markdown and image folder into a ZIP to import images properly.",
     "importHubTitle": "Choose an import source",
     "importMethodSiyuan": "Siyuan Notes",
     "importMethodSiyuanDesc": "Markdown zip / native .sy package",
@@ -2072,7 +2121,8 @@
       "gregorian": "Gregorian",
       "lunar": "Lunar",
       "lunarYears": "lunar year(s)",
-      "lunarDate": "Lunar"
+      "lunarDate": "Lunar",
+      "lunarLeapMonth": "Leap month"
     },
     "templates": {
       "title": "Task Templates",
@@ -3403,13 +3453,13 @@
     "readOnly": "Excel data preview · Read only",
     "download": "Download original",
     "downloadFailed": "Failed to download original file",
-    "import": "Import as lightweight sheet",
+    "import": "Import as Excel sheet",
     "destination": "Destination",
     "workspaceRoot": "Current workspace root",
     "confirmImport": "Import worksheet: {{name}}",
     "cancel": "Cancel",
-    "importHint": "Import the current worksheet using the first row as column names. Creates a separate sheet and keeps the attachment unchanged.",
-    "imported": "Created a separate lightweight sheet. Open it in the navigation tree.",
+    "importHint": "Import the current worksheet as an independent Excel sheet while keeping the attachment unchanged.",
+    "imported": "Created an independent Excel sheet. Open it in the navigation tree.",
     "importFailed": "Failed to import worksheet",
     "workspaceChanged": "Workspace changed. Please select the import destination again.",
     "worksheets": "Worksheets",
@@ -3520,7 +3570,10 @@
     "cutFailed": "Cut failed. The original block has been kept.",
     "pasteFailed": "Paste failed. Check clipboard permissions or retry.",
     "codeBlockTitle": "Code block title",
-    "convertUnsupported": "This block cannot be converted without losing content."
+    "convertUnsupported": "This block cannot be converted without losing content.",
+    "textBoxFloatCenter": "Centered card",
+    "textBoxInsertImage": "Insert image inside text box",
+    "insertTextBox": "Insert text box (supports embedded images)"
   },
   "holidayCalendar": {
     "settings": "Calendar display settings",
@@ -3866,40 +3919,200 @@
       "windowSystemReserved": "System shortcuts for refresh, close tab, or quit cannot be overridden."
     },
     "commands": {
-      "new-note": { "label": "New note", "description": "Create a new note" },
-      "open-settings": { "label": "Open settings", "description": "Open application settings" },
-      "global-search": { "label": "Search notes", "description": "Open global note search on desktop" },
-      "command-palette": { "label": "Command palette", "description": "Open search & workspace command palette; Ctrl/Cmd+K inside editor is reserved for links" },
-      "shortcut-help": { "label": "Keyboard shortcuts", "description": "Open keyboard shortcuts cheat sheet" },
-      "toggle-editor-fullscreen": { "label": "Toggle editor fullscreen", "description": "Temporarily hide or restore outer navigation" },
-      "split-right": { "label": "Split right", "description": "Open a reference editor pane on the right" },
-      "split-down": { "label": "Split down", "description": "Open a reference editor pane below" },
-      "close-split": { "label": "Close split pane", "description": "Close the secondary editor pane" },
-      "undo": { "label": "Undo", "description": "Undo the last edit" },
-      "redo": { "label": "Redo", "description": "Redo the last undone edit" },
-      "heading-1": { "label": "Heading 1", "description": "Toggle level 1 heading" },
-      "heading-2": { "label": "Heading 2", "description": "Toggle level 2 heading" },
-      "heading-3": { "label": "Heading 3", "description": "Toggle level 3 heading" },
-      "heading-4": { "label": "Heading 4", "description": "Toggle level 4 heading" },
-      "heading-5": { "label": "Heading 5", "description": "Toggle level 5 heading" },
-      "heading-6": { "label": "Heading 6", "description": "Toggle level 6 heading" },
-      "paragraph": { "label": "Paragraph", "description": "Switch to normal paragraph text" },
-      "bold": { "label": "Bold", "description": "Toggle bold formatting" },
-      "italic": { "label": "Italic", "description": "Toggle italic formatting" },
-      "underline": { "label": "Underline", "description": "Toggle underline formatting" },
-      "strikethrough": { "label": "Strikethrough", "description": "Toggle strikethrough formatting" },
-      "inline-code": { "label": "Inline code", "description": "Toggle inline code formatting" },
-      "link": { "label": "Insert link", "description": "Insert or edit a link for selected text" },
-      "clear-format": { "label": "Clear formatting", "description": "Remove inline formatting from selected text" },
-      "align-left": { "label": "Align left", "description": "Align selected paragraph or heading to the left" },
-      "align-center": { "label": "Align center", "description": "Center-align selected paragraph or heading" },
-      "tab-spaces": { "label": "Insert 4 spaces", "description": "Press Tab to insert 4 spaces, Shift+Tab to outdent; indents selected text" },
-      "editor-search": { "label": "Find & replace in note", "description": "Find or replace text within the current note" },
-      "bullet-list": { "label": "Bullet list", "description": "Toggle bulleted list" },
-      "ordered-list": { "label": "Numbered list", "description": "Toggle numbered list" },
-      "task-list": { "label": "Task list", "description": "Toggle task checklist" },
-      "blockquote": { "label": "Blockquote", "description": "Toggle blockquote" },
-      "code-block": { "label": "Code block", "description": "Toggle code block" }
+      "new-note": {
+        "label": "New note",
+        "description": "Create a new note"
+      },
+      "open-settings": {
+        "label": "Open settings",
+        "description": "Open application settings"
+      },
+      "global-search": {
+        "label": "Search notes",
+        "description": "Open global note search on desktop"
+      },
+      "command-palette": {
+        "label": "Command palette",
+        "description": "Open search & workspace command palette; Ctrl/Cmd+K inside editor is reserved for links"
+      },
+      "shortcut-help": {
+        "label": "Keyboard shortcuts",
+        "description": "Open keyboard shortcuts cheat sheet"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "Toggle editor fullscreen",
+        "description": "Temporarily hide or restore outer navigation"
+      },
+      "split-right": {
+        "label": "Split right",
+        "description": "Open a reference editor pane on the right"
+      },
+      "split-down": {
+        "label": "Split down",
+        "description": "Open a reference editor pane below"
+      },
+      "close-split": {
+        "label": "Close split pane",
+        "description": "Close the secondary editor pane"
+      },
+      "undo": {
+        "label": "Undo",
+        "description": "Undo the last edit"
+      },
+      "redo": {
+        "label": "Redo",
+        "description": "Redo the last undone edit"
+      },
+      "heading-1": {
+        "label": "Heading 1",
+        "description": "Toggle level 1 heading"
+      },
+      "heading-2": {
+        "label": "Heading 2",
+        "description": "Toggle level 2 heading"
+      },
+      "heading-3": {
+        "label": "Heading 3",
+        "description": "Toggle level 3 heading"
+      },
+      "heading-4": {
+        "label": "Heading 4",
+        "description": "Toggle level 4 heading"
+      },
+      "heading-5": {
+        "label": "Heading 5",
+        "description": "Toggle level 5 heading"
+      },
+      "heading-6": {
+        "label": "Heading 6",
+        "description": "Toggle level 6 heading"
+      },
+      "paragraph": {
+        "label": "Paragraph",
+        "description": "Switch to normal paragraph text"
+      },
+      "bold": {
+        "label": "Bold",
+        "description": "Toggle bold formatting"
+      },
+      "italic": {
+        "label": "Italic",
+        "description": "Toggle italic formatting"
+      },
+      "underline": {
+        "label": "Underline",
+        "description": "Toggle underline formatting"
+      },
+      "strikethrough": {
+        "label": "Strikethrough",
+        "description": "Toggle strikethrough formatting"
+      },
+      "inline-code": {
+        "label": "Inline code",
+        "description": "Toggle inline code formatting"
+      },
+      "text-color": {
+        "label": "Text color",
+        "description": "Toggle the most recently used text color on selected text"
+      },
+      "highlight": {
+        "label": "Background highlight",
+        "description": "Toggle the most recently used highlight color on selected text"
+      },
+      "link": {
+        "label": "Insert link",
+        "description": "Insert or edit a link for selected text"
+      },
+      "clear-format": {
+        "label": "Clear formatting",
+        "description": "Remove inline formatting from selected text"
+      },
+      "align-left": {
+        "label": "Align left",
+        "description": "Align selected paragraph or heading to the left"
+      },
+      "align-center": {
+        "label": "Align center",
+        "description": "Center-align selected paragraph or heading"
+      },
+      "tab-spaces": {
+        "label": "Insert 4 spaces",
+        "description": "Press Tab to insert 4 spaces, Shift+Tab to outdent; indents selected text"
+      },
+      "editor-search": {
+        "label": "Find & replace in note",
+        "description": "Find or replace text within the current note"
+      },
+      "bullet-list": {
+        "label": "Bullet list",
+        "description": "Toggle bulleted list"
+      },
+      "ordered-list": {
+        "label": "Numbered list",
+        "description": "Toggle numbered list"
+      },
+      "task-list": {
+        "label": "Task list",
+        "description": "Toggle task checklist"
+      },
+      "blockquote": {
+        "label": "Blockquote",
+        "description": "Toggle blockquote"
+      },
+      "code-block": {
+        "label": "Code block",
+        "description": "Toggle code block"
+      }
     }
+  },
+  "editorExperience": {
+    "sectionTitle": "Toolbar, Menus & Block Controls",
+    "customizeToolbar": "Customize toolbar & menus",
+    "resetDefaults": "Reset defaults",
+    "toolbarGroupsTitle": "Top toolbar groups",
+    "toolbarPresetDesc": "Compact mode keeps only the most used controls; click the settings icon on the toolbar to pick individual groups.",
+    "presetCompact": "Compact",
+    "presetFull": "Full",
+    "toolbarGroups": {
+      "blockMenu": "Block menu button",
+      "history": "Undo / Redo",
+      "headings": "Headings (H1–H6)",
+      "textStyle": "Bold / Italic / Underline",
+      "typography": "Font / Size / Color / Painter",
+      "linkCode": "Link / Inline code",
+      "lists": "Lists / Checklist",
+      "quoteCodeBlock": "Quote / Code block / Divider",
+      "media": "Image / Video / File / Voice",
+      "advancedBlocks": "Text box / Table / Mind map / Math",
+      "indentAlign": "Indent / Alignment",
+      "searchCapture": "Find & Replace / Capture"
+    },
+    "selectionMenuStyleTitle": "Selection menu layout",
+    "selectionMenuStyleDesc": "Choose between a compact horizontal bar or a Windows 10-style vertical labeled menu.",
+    "menuStyle": {
+      "horizontal": "Horizontal bar",
+      "vertical": "Vertical menu (Win10)"
+    },
+    "menuGroups": {
+      "ai": "AI quick actions",
+      "clipboard": "Clipboard (Copy / Select all)",
+      "format": "Text formatting / Painter",
+      "typography": "Font / Size / Color",
+      "codeLink": "Link / Code / Text box",
+      "block": "Block actions (Convert / Delete)",
+      "capture": "Task capture / Extensions"
+    },
+    "showBlockHandle": "Show block drag handle (6-dot icon)",
+    "showBlockHandleDesc": "Hide the 6-dot handle beside lines to avoid accidental clicks when selecting the start of a line. All block actions stay available in the right-click menu.",
+    "enableEditorContextMenu": "Enable enhanced editor right-click menu",
+    "enableEditorContextMenuDesc": "Show a vertical context menu with clipboard, formatting, text box, and block actions. Hold Shift + right-click anytime for the native menu.",
+    "contextMenuTitle": "Editor context menu",
+    "pasteShortcutHint": "Use Ctrl+V to paste, or Shift + right-click for the native menu",
+    "hideBlockHandleQuick": "Hide 6-dot block handle",
+    "showBlockHandleQuick": "Show 6-dot block handle",
+    "aiSettingsLinkTitle": "AI master switch & settings",
+    "aiSettingsLinkDesc": "Centrally enable or completely disable AI features and hide all AI UI entries.",
+    "showImageBorder": "Show default image border",
+    "showImageBorderDesc": "Hide the default outline and shadow around images; individual images can still toggle borders from their selection toolbar."
   }
 }

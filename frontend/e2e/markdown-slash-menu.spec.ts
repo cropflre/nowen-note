@@ -117,6 +117,9 @@ for (const { width, platform } of [
       await page.locator("button[type=submit]").click();
       await expect(page.getByPlaceholder("admin", { exact: true })).not.toBeVisible({ timeout: 20000 });
       await page.goto(`${server}/notes/${note.id}`);
+      // 协同文档同步完成后，EditorPane 会换 key（md-native-y-*）重建编辑器；等「Live」标记出现再操作，
+      // 否则折叠、搜索可能落在马上被替换的旧编辑器上（CI 机器较慢时会偶发失败）。
+      await expect(page.getByTitle("Live 协同编辑")).toBeAttached();
       const editor = page.locator(".cm-editor").filter({ visible: true });
       const source = editor.locator(".cm-content");
       await expect(source).toContainText("hidden target");

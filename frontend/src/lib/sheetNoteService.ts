@@ -1,4 +1,5 @@
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
+import { isExcelCreationEnabled } from "@/lib/excelApi";
 import type { SheetDataModel } from "@/lib/sheetModel";
 
 const MAX_IMPORT_ROWS = 1000;
@@ -68,8 +69,32 @@ export async function importSheetFileAsNode(params: {
   parentId: string | null;
   file: File;
 }): Promise<KnowledgeTreeNode> {
-  const sheetData = await parseSheetImportFile(params.file);
   const title = deriveSheetTitle(params.file.name);
+  const name = String(params.file.name || "").trim().toLowerCase();
+  const mime = String(params.file.type || "").toLowerCase().split(";", 1)[0].trim();
+  const isXlsx = name.endsWith(".xlsx") || mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const isCsv = name.endsWith(".csv") || mime === "text/csv";
+  if (!isXlsx && !isCsv) {
+    throw new Error("暂只支持导入 .xlsx 或 .csv 表格文件");
+  }
+
+  // 默认导入为新版 Univer Excel 表格（保留多工作表、合并单元格、列宽与公式）；
+  // 仅当服务器显式关闭 Excel 新建开关（NOWEN_EXCEL_WORKBOOK=0）时回退为旧轻量表格。
+  if (await isExcelCreationEnabled()) {
+    const { assertSnapshotSize, readCsvWorkbook, readXlsxWorkbook } = await import("@/lib/excelWorkbookFile");
+    const result = isXlsx
+      ? await readXlsxWorkbook(await params.file.arrayBuffer(), title)
+      : readCsvWorkbook(await params.file.text(), title);
+    assertSnapshotSize(result.workbook);
+    return knowledgeTreeApi.create({
+      parentId: params.parentId,
+      nodeType: "excel",
+      title,
+      excelData: result.workbook,
+    });
+  }
+
+  const sheetData = await parseSheetImportFile(params.file);
   return knowledgeTreeApi.create({
     parentId: params.parentId,
     nodeType: "sheet",

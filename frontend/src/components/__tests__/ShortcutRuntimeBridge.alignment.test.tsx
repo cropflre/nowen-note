@@ -61,4 +61,12 @@ describe("ShortcutRuntimeBridge alignment shortcuts (Issue #915)", () => {
     expect(received).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
   });
+
+  it("routes Ctrl+Shift+K and Ctrl+Shift+H for text color and highlight inside the editor", () => {
+    const editor = editorTarget("ProseMirror");
+    const textColor = press(editor, "K", { shiftKey: true });
+    const highlight = press(editor, "H", { shiftKey: true });
+    expect(received).toEqual([{ color: "text" }, { color: "highlight" }]);
+    expect([textColor.defaultPrevented, highlight.defaultPrevented]).toEqual([true, true]);
+  });
 });

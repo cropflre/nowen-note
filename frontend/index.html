@@ -197,8 +197,13 @@
         // chunk. Keep it ES5-syntax-friendly so older Safari/WKWebView can reach the app at all.
         var nativeFeatures = {
           promiseFinally: typeof Promise !== "undefined" && typeof Promise.prototype.finally === "function",
+          promiseWithResolvers: typeof Promise !== "undefined" && typeof Promise.withResolvers === "function",
+          objectHasOwn: typeof Object !== "undefined" && typeof Object.hasOwn === "function",
+          arrayAt: typeof Array !== "undefined" && typeof Array.prototype.at === "function",
           arrayFindLast: typeof Array !== "undefined" && typeof Array.prototype.findLast === "function",
           arrayFindLastIndex: typeof Array !== "undefined" && typeof Array.prototype.findLastIndex === "function",
+          cryptoRandomUUID: typeof window.crypto !== "undefined" && typeof window.crypto.randomUUID === "function",
+          structuredClone: typeof window.structuredClone === "function",
           queueMicrotask: typeof window.queueMicrotask === "function"
         };
 
@@ -222,7 +227,31 @@
           return Math.min(Math.floor(numeric), 9007199254740991);
         }
 
+        function bootInteger(value) {
+          var numeric = Number(value);
+          if (isNaN(numeric) || numeric === 0) return 0;
+          if (!isFinite(numeric)) return numeric;
+          return numeric < 0 ? Math.ceil(numeric) : Math.floor(numeric);
+        }
+
+        if (typeof Object !== "undefined") {
+          defineBootMethod(Object, "hasOwn", function (target, propertyKey) {
+            if (target === null || target === undefined) {
+              throw new TypeError("Cannot convert undefined or null to object");
+            }
+            return Object.prototype.hasOwnProperty.call(Object(target), propertyKey);
+          });
+        }
+
         if (typeof Array !== "undefined") {
+          defineBootMethod(Array.prototype, "at", function (index) {
+            if (this == null) throw new TypeError("Array.prototype.at called on null or undefined");
+            var target = Object(this);
+            var len = bootLength(target.length);
+            var relative = bootInteger(index);
+            var k = relative >= 0 ? relative : len + relative;
+            return k < 0 || k >= len ? undefined : target[k];
+          });
           defineBootMethod(Array.prototype, "findLast", function (predicate, thisArg) {
             if (this == null) throw new TypeError("Array.prototype.findLast called on null or undefined");
             if (typeof predicate !== "function") throw new TypeError("predicate must be a function");
@@ -250,18 +279,138 @@
             if (this == null) throw new TypeError("Array.prototype.toReversed called on null or undefined");
             return Array.prototype.slice.call(this).reverse();
           });
+          defineBootMethod(Array.prototype, "toSpliced", function () {
+            if (this == null) throw new TypeError("Array.prototype.toSpliced called on null or undefined");
+            var copy = Array.prototype.slice.call(this);
+            if (arguments.length > 0) copy.splice.apply(copy, arguments);
+            return copy;
+          });
+          defineBootMethod(Array.prototype, "with", function (index, value) {
+            if (this == null) throw new TypeError("Array.prototype.with called on null or undefined");
+            var copy = Array.prototype.slice.call(this);
+            var relative = bootInteger(index);
+            var actual = relative < 0 ? copy.length + relative : relative;
+            if (actual < 0 || actual >= copy.length) throw new RangeError("Invalid index");
+            copy[actual] = value;
+            return copy;
+          });
         }
 
-        if (typeof Promise !== "undefined" && typeof Promise.prototype.finally !== "function") {
-          defineBootMethod(Promise.prototype, "finally", function (onFinally) {
-            var promise = this;
-            var handler = typeof onFinally === "function" ? onFinally : function () {};
-            return promise.then(
-              function (value) { return Promise.resolve(handler()).then(function () { return value; }); },
-              function (reason) {
-                return Promise.resolve(handler()).then(function () { throw reason; });
+        if (typeof String !== "undefined") {
+          defineBootMethod(String.prototype, "at", function (index) {
+            if (this == null) throw new TypeError("String.prototype.at called on null or undefined");
+            var str = String(this);
+            var relative = bootInteger(index);
+            var k = relative >= 0 ? relative : str.length + relative;
+            return k < 0 || k >= str.length ? undefined : str.charAt(k);
+          });
+          defineBootMethod(String.prototype, "replaceAll", function (searchValue, replaceValue) {
+            if (this == null) throw new TypeError("String.prototype.replaceAll called on null or undefined");
+            var str = String(this);
+            if (searchValue instanceof RegExp) {
+              if (!searchValue.global) {
+                throw new TypeError("String.prototype.replaceAll called with a non-global RegExp argument");
               }
-            );
+              return str.replace(searchValue, replaceValue);
+            }
+            var needle = String(searchValue);
+            if (needle === "") {
+              if (typeof replaceValue === "function") {
+                var out = replaceValue("", 0, str);
+                for (var i = 0; i < str.length; i += 1) {
+                  out += str.charAt(i) + replaceValue("", i + 1, str);
+                }
+                return out;
+              }
+              var rep = String(replaceValue);
+              return rep + str.split("").join(rep) + rep;
+            }
+            var escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            return str.replace(new RegExp(escaped, "g"), replaceValue);
+          });
+        }
+
+        if (typeof Promise !== "undefined") {
+          if (typeof Promise.prototype.finally !== "function") {
+            defineBootMethod(Promise.prototype, "finally", function (onFinally) {
+              var promise = this;
+              var handler = typeof onFinally === "function" ? onFinally : function () {};
+              return promise.then(
+                function (value) { return Promise.resolve(handler()).then(function () { return value; }); },
+                function (reason) {
+                  return Promise.resolve(handler()).then(function () { throw reason; });
+                }
+              );
+            });
+          }
+          defineBootMethod(Promise, "withResolvers", function () {
+            var resolve, reject;
+            var promise = new Promise(function (res, rej) {
+              resolve = res;
+              reject = rej;
+            });
+            return { promise: promise, resolve: resolve, reject: reject };
+          });
+        }
+
+        if (typeof window.crypto !== "undefined" && typeof window.crypto.randomUUID !== "function") {
+          defineBootMethod(window.crypto, "randomUUID", function () {
+            var bytes = new Uint8Array(16);
+            if (typeof window.crypto.getRandomValues === "function") {
+              window.crypto.getRandomValues(bytes);
+            } else {
+              for (var i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+            }
+            bytes[6] = (bytes[6] & 15) | 64;
+            bytes[8] = (bytes[8] & 63) | 128;
+            var hex = [];
+            for (var j = 0; j < 16; j += 1) hex.push((bytes[j] + 256).toString(16).slice(1));
+            return hex[0] + hex[1] + hex[2] + hex[3] + "-" + hex[4] + hex[5] + "-" + hex[6] + hex[7] + "-" + hex[8] + hex[9] + "-" + hex[10] + hex[11] + hex[12] + hex[13] + hex[14] + hex[15];
+          });
+        }
+
+        if (typeof window.structuredClone !== "function") {
+          defineBootMethod(window, "structuredClone", function (value) {
+            var seen = typeof WeakMap === "function" ? new WeakMap() : null;
+            function clone(input) {
+              if (input === null || typeof input !== "object") return input;
+              if (seen && seen.has(input)) return seen.get(input);
+              if (input instanceof Date) return new Date(input.getTime());
+              if (input instanceof RegExp) return new RegExp(input.source, input.flags);
+              if (typeof ArrayBuffer !== "undefined" && input instanceof ArrayBuffer) return input.slice(0);
+              if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(input)) {
+                var clonedBuffer = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength);
+                return input instanceof DataView ? new DataView(clonedBuffer) : new input.constructor(clonedBuffer);
+              }
+              if (Array.isArray(input)) {
+                var arr = [];
+                if (seen) seen.set(input, arr);
+                for (var i = 0; i < input.length; i += 1) {
+                  if (i in input) arr[i] = clone(input[i]);
+                }
+                return arr;
+              }
+              if (typeof Map === "function" && input instanceof Map) {
+                var map = new Map();
+                if (seen) seen.set(input, map);
+                input.forEach(function (v, k) { map.set(clone(k), clone(v)); });
+                return map;
+              }
+              if (typeof Set === "function" && input instanceof Set) {
+                var set = new Set();
+                if (seen) seen.set(input, set);
+                input.forEach(function (v) { set.add(clone(v)); });
+                return set;
+              }
+              var obj = {};
+              if (seen) seen.set(input, obj);
+              var keys = Object.keys(input);
+              for (var k = 0; k < keys.length; k += 1) {
+                obj[keys[k]] = clone(input[keys[k]]);
+              }
+              return obj;
+            }
+            return clone(value);
           });
         }
 
@@ -308,7 +457,12 @@
           nativeFeatures: nativeFeatures,
           features: {
             promiseFinally: typeof Promise !== "undefined" && typeof Promise.prototype.finally === "function",
+            promiseWithResolvers: typeof Promise !== "undefined" && typeof Promise.withResolvers === "function",
+            objectHasOwn: typeof Object !== "undefined" && typeof Object.hasOwn === "function",
+            arrayAt: typeof Array.prototype.at === "function",
             arrayFindLast: typeof Array.prototype.findLast === "function",
+            cryptoRandomUUID: typeof window.crypto !== "undefined" && typeof window.crypto.randomUUID === "function",
+            structuredClone: typeof window.structuredClone === "function",
             queueMicrotask: typeof window.queueMicrotask === "function",
             fetch: typeof window.fetch === "function",
             mutationObserver: typeof window.MutationObserver === "function"

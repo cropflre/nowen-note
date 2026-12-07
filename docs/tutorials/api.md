@@ -144,6 +144,25 @@ curl -X PUT http://localhost:3001/api/notes/$NOTE_ID \
 | GET / POST | `/api/tasks` | 获取或创建任务 |
 | PUT | `/api/tasks/:id` | 更新任务 |
 
+创建或更新农历循环的待办时，发送 `repeatRule: "custom"` 和 `repeatRuleJson` 对象。`dueDate` 或 `dueAt` 指定第一次的公历截止日期或时间。以下示例每年重复农历十月廿四。
+
+```json
+{
+  "title": "生日",
+  "dueDate": "2026-12-02",
+  "repeatRule": "custom",
+  "repeatRuleJson": {
+    "calendar": "lunar",
+    "frequency": "year",
+    "interval": 1,
+    "lunarMonth": 10,
+    "lunarDay": 24
+  }
+}
+```
+
+`lunarMonth` 为 1–12，`lunarDay` 为 1–30，`interval` 为正整数。设置 `leap: true` 优先按对应闰月计算，没有该闰月时使用平月。目标月没有指定日时使用月末，原始月日继续用于后续年份。读取任务时返回的 `repeatRuleJson` 为序列化后的 JSON 字符串。
+
 ### 附件和文件
 
 | 方法 | 路径 | 说明 |

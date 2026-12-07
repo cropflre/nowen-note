@@ -5,6 +5,7 @@ import { getOfflineQueueStorageKey } from "./offlineScope";
 import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
 import type { EncryptionConversionPreflight } from "./encryptedNotes/conversionPreflight";
+import type { HtmlAttachmentConvertRequest, HtmlAttachmentConvertResponse } from "./htmlAttachmentNotesApi";
 import { withEncryptedBlocksSupport } from "./encryptedNotes/blockDocument";
 import type { WorkspaceIssue, WorkspaceIssueDetail, IssueActivity, IssueListResponse, NotificationListResponse } from "@/types/workspaceIssues";
 import { Notebook, NotebookMember, NotebookShareLink, Note, NoteListItem, Tag, SearchResult, User, UserPublicInfo, Task, TaskStats, TaskFilter, CustomFont, MindMap, MindMapListItem, Diary, DiaryAttachmentItem, DiaryMediaItem, DiaryTimeline, DiaryStats, Share, ShareInfo, SharedNoteContent, NoteVersion, ShareComment, NoteCommentListResponse, Workspace, WorkspaceAdminItem, WorkspaceMember, WorkspaceInvite, WorkspaceGroup, WorkspaceActivityCategory, WorkspaceActivityResponse, WorkspaceRole, WorkspaceFeatures, FileItem, FileDetail, FileListResponse, FileStats, FileSortKey, FileCategory, FileFilter, FileMyUploadsRef } from "@/types";
@@ -607,6 +608,13 @@ interface AttachmentAccessResponse {
 
 function registerAttachmentAccessResponse(payload: AttachmentAccessResponse | null | undefined): void {
   registerAttachmentAccessUrls(payload?.accessUrls);
+}
+
+/** 登记响应里附带的附件签名地址后原样返回响应。 */
+async function withAttachmentAccess<T extends AttachmentAccessResponse | null | undefined>(pending: Promise<T>): Promise<T> {
+  const payload = await pending;
+  registerAttachmentAccessResponse(payload);
+  return payload;
 }
 
 /**
@@ -1304,6 +1312,14 @@ async function requireTaskSeriesSupport(): Promise<void> {
   if (capabilities.taskRecurrenceLifecycle !== "v1") throw Object.assign(new Error("TASK_RECURRENCE_UNSUPPORTED"),{code:"TASK_RECURRENCE_UNSUPPORTED"});
 }
 
+export interface DiaryMediaLimits {
+  maxImages: number;
+  maxVideos: number;
+  maxImageBytes: number;
+  maxVideoBytes: number;
+  allowMixedImageVideo: boolean;
+}
+
 export interface EmbeddedMcpStatus {
   available: boolean;
   canManage: boolean;
@@ -1387,6 +1403,153 @@ export const api = {
       deleteAsset: (id: string) => request<{ success: boolean }>(`/finance/assets/${encodeURIComponent(id)}`, { method: "DELETE" }),
       sellAsset: (id: string, data: { soldPriceCents: number; soldOn: string; accountId?: string; note?: string }) =>
         request<{ item: A; transaction: T | null }>(`/finance/assets/${encodeURIComponent(id)}/sell`, { method: "POST", ...json(data) }),
+      subscriptions: (filters: { kind?: string; status?: string; keyword?: string; withStats?: boolean; today?: string }) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscription[]>(
+          `/finance/subscriptions${qs({
+            kind: filters.kind,
+            status: filters.status,
+            keyword: filters.keyword,
+            withStats: filters.withStats ? "1" : undefined,
+            today: filters.today,
+          })}`,
+        ),
+      subscription: (id: string, today?: string) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionDetail>(
+          `/finance/subscriptions/${encodeURIComponent(id)}${qs({ today })}`,
+        ),
+      createSubscription: (data: import("@/features/finance/financeTypes").FinanceSubscriptionInput, today?: string) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionDetail>(
+          `/finance/subscriptions${qs({ today })}`,
+          { method: "POST", ...json(data) },
+        ),
+      updateSubscription: (
+        id: string,
+        data: Partial<import("@/features/finance/financeTypes").FinanceSubscriptionInput>,
+        today?: string,
+      ) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionDetail>(
+          `/finance/subscriptions/${encodeURIComponent(id)}${qs({ today })}`,
+          { method: "PATCH", ...json(data) },
+        ),
+      deleteSubscription: (id: string) =>
+        request<{ success: boolean }>(`/finance/subscriptions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      subscriptionCandidates: (options?: { today?: string; includeStopped?: boolean; minCount?: number }) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionCandidatesResponse>(
+          `/finance/subscriptions/candidates${qs({
+            today: options?.today,
+            includeStopped: options?.includeStopped === false ? "0" : undefined,
+            minCount: options?.minCount,
+          })}`,
+        ),
+      importSubscriptionCandidates: (
+        items: import("@/features/finance/financeTypes").FinanceSubscriptionInput[],
+        today?: string,
+      ) =>
+        request<{
+          created: import("@/features/finance/financeTypes").FinanceSubscriptionDetail[];
+          createdCount: number;
+        }>(`/finance/subscriptions/candidates/import${qs({ today })}`, {
+          method: "POST",
+          ...json({ items }),
+        }),
+      renewSubscription: (
+        id: string,
+        data: import("@/features/finance/financeTypes").FinanceSubscriptionRenewInput,
+        today?: string,
+      ) =>
+        request<{
+          subscription: import("@/features/finance/financeTypes").FinanceSubscriptionDetail;
+          payment: import("@/features/finance/financeTypes").FinanceSubscriptionPayment;
+          transaction: T | null;
+        }>(`/finance/subscriptions/${encodeURIComponent(id)}/renew${qs({ today })}`, { method: "POST", ...json(data) }),
+      subscriptionPayments: (id: string) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionPayment[]>(
+          `/finance/subscriptions/${encodeURIComponent(id)}/payments`,
+        ),
+      subscriptionMatches: (id: string) =>
+        request<import("@/features/finance/financeTypes").FinanceSubscriptionMatch[]>(
+          `/finance/subscriptions/${encodeURIComponent(id)}/matches`,
+        ),
+      previewImport: async (
+        file: File,
+        options: { source?: string; accountId?: string; accountRef?: string } = {},
+      ) => {
+        const token = getToken();
+        const form = new FormData();
+        form.append("file", file);
+        if (options.source) form.append("source", options.source);
+        if (options.accountId) form.append("accountId", options.accountId);
+        if (options.accountRef) form.append("accountRef", options.accountRef);
+        const res = await fetch(`${getBaseUrl()}/finance/import/preview`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: form,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || `HTTP ${res.status}`) as Error & { code?: string };
+          if (data.code) err.code = data.code;
+          throw err;
+        }
+        return data as import("@/features/finance/financeTypes").FinanceImportPreview;
+      },
+      commitImport: async (
+        file: File,
+        options: {
+          source?: string;
+          accountId?: string;
+          accountRef?: string;
+          autoCreateAccount?: boolean;
+          accountName?: string;
+          applyInitialBalance?: boolean;
+        } = {},
+      ) => {
+        const token = getToken();
+        const form = new FormData();
+        form.append("file", file);
+        if (options.source) form.append("source", options.source);
+        if (options.accountId) form.append("accountId", options.accountId);
+        if (options.accountRef) form.append("accountRef", options.accountRef);
+        if (options.autoCreateAccount) form.append("autoCreateAccount", "true");
+        if (options.accountName) form.append("accountName", options.accountName);
+        if (options.applyInitialBalance !== undefined) {
+          form.append("applyInitialBalance", options.applyInitialBalance ? "true" : "false");
+        }
+        const res = await fetch(`${getBaseUrl()}/finance/import/commit`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: form,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || `HTTP ${res.status}`) as Error & { code?: string };
+          if (data.code) err.code = data.code;
+          throw err;
+        }
+        return data as import("@/features/finance/financeTypes").FinanceImportCommitResult;
+      },
+      importBatches: () =>
+        request<import("@/features/finance/financeTypes").FinanceImportBatch[]>("/finance/imports"),
+      importStatementSummaries: (accountId?: string) =>
+        request<import("@/features/finance/financeTypes").FinanceImportStatementSummary[]>(
+          `/finance/imports/statements${qs({ accountId })}`,
+        ),
+      downloadImportRaw: async (id: string) => {
+        const token = getToken();
+        const res = await fetch(`${getBaseUrl()}/finance/imports/${encodeURIComponent(id)}/raw`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+        return res.blob();
+      },
+      revertImportBatch: (id: string) =>
+        request<{ batch: import("@/features/finance/financeTypes").FinanceImportBatch; revertedTransactionCount: number }>(
+          `/finance/imports/${encodeURIComponent(id)}/revert`,
+          { method: "POST" },
+        ),
       exportCsv: async (type: "transactions" | "assets", params: Record<string, string | undefined>) => {
         const token = getToken();
         const res = await fetch(`${getBaseUrl()}/finance/export/csv${qs({ type, ...params })}`, {
@@ -1827,8 +1990,15 @@ export const api = {
     }> }>(`/blocks/note/${id}?limit=${limit}`),
   getBlock: (noteId: string, blockId: string) =>
     request<any>(`/blocks/${noteId}/${encodeURIComponent(blockId)}`),
-  resolveNoteLink: (link: string) =>
+  resolveNoteLink: (link: string) => withAttachmentAccess(
     request<any>(`/blocks/resolve?link=${encodeURIComponent(link)}`),
+  ),
+  /** HTML 附件转为独立笔记，并按需把源笔记里的附件链接换成摘要卡片或笔记链接。 */
+  convertHtmlAttachmentsToNotes: (body: HtmlAttachmentConvertRequest) =>
+    request<HtmlAttachmentConvertResponse>("/html-attachment-notes/convert", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   getBlockBacklinks: (noteId: string, blockId: string) =>
     request<{ backlinks: any[] }>(`/blocks/${noteId}/${encodeURIComponent(blockId)}/backlinks`),
   getKnowledgeGraph: (noteId?: string) =>
@@ -3799,6 +3969,8 @@ export const api = {
   // 失败也能立即提示。返回的 id 在用户点"发布"时一并提交给 postDiary({ images })。
   // kind: "file" 上传任意文件附件（Issue #928），发布时走 postDiary({ attachments })。
   diaryImages: {
+    /** 查询服务端说说媒体上限配置（Issue #958），供多端动态对齐上限与互斥口径。 */
+    limits: () => request<DiaryMediaLimits>("/diary/limits", { _skipOfflineQueue: true }),
     upload: async (
       file: File,
       options: { kind?: "file" } = {},
@@ -4397,6 +4569,16 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ notebookId, includeChildren, diagramType }),
+    });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || `请求失败: ${res.status}`); }
+    return res.json();
+  },
+  fixMermaid: async (source: string, error: string): Promise<{ source: string }> => {
+    const token = getToken();
+    const res = await fetch(`${getBaseUrl()}/ai/fix-mermaid`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ source, error }),
     });
     if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || `请求失败: ${res.status}`); }
     return res.json();

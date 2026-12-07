@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
-import { api } from "@/lib/api";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { api, getCurrentWorkspace } from "@/lib/api";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { toast } from "@/lib/toast";
 import type { TaskProject } from "@/types";
 
@@ -7,20 +8,34 @@ export function useTaskProjects() {
   const [projects, setProjects] = useState<TaskProject[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const loadGeneration = useRef(0);
 
-  const loadProjects = useCallback(async () => {
+  const readProjects = useCallback(async (showError: boolean) => {
+    const generation = ++loadGeneration.current;
+    const workspaceId = getCurrentWorkspace();
+    const accountScope = getOfflineQueueStorageKey();
+    const isCurrent = () => generation === loadGeneration.current
+      && workspaceId === getCurrentWorkspace() && accountScope === getOfflineQueueStorageKey();
     try {
       const data = await api.getTaskProjects();
-      setProjects(data);
+      if (isCurrent()) setProjects(data);
     } catch (err) {
-      console.error("Failed to load projects:", err);
-      toast.error("Failed to load projects");
+      if (showError && isCurrent()) {
+        console.error("Failed to load projects:", err);
+        toast.error("Failed to load projects");
+      }
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => { loadProjects(); }, [loadProjects]);
+  const loadProjects = useCallback(() => readProjects(true), [readProjects]);
+  const refreshCounts = useCallback(() => readProjects(false), [readProjects]);
+
+  useEffect(() => {
+    void loadProjects();
+    return () => { loadGeneration.current += 1; };
+  }, [loadProjects]);
 
   const createProject = useCallback(async (name: string, icon?: string, color?: string) => {
     try {
@@ -56,16 +71,6 @@ export function useTaskProjects() {
       toast.error("Failed to delete project");
     }
   }, [selectedProjectId]);
-
-  // Refresh task counts (call after task CRUD)
-  const refreshCounts = useCallback(async () => {
-    try {
-      const data = await api.getTaskProjects();
-      setProjects(data);
-    } catch {
-      // ignore
-    }
-  }, []);
 
   return {
     projects,

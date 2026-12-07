@@ -3,6 +3,7 @@ import { KnowledgeTreeCreateDropdown } from "@/components/KnowledgeTreeCreateDro
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
 import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
 import {
+  importHtmlIntoKnowledgeTree,
   importMarkdownIntoKnowledgeTree,
   importMarkdownZipIntoKnowledgeTree,
   importWordIntoKnowledgeTree,
@@ -125,13 +126,15 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
         const sheetNode = await importSheetIntoKnowledgeTree(target);
         if (!sheetNode) return;
         refresh(target.parent?.id ?? null, sheetNode.id);
-        pushSheetAppPath(sheetNode.resourceId);
+        if (sheetNode.noteType === "excel") pushExcelAppPath(sheetNode.resourceId);
+        else pushSheetAppPath(sheetNode.resourceId);
         return;
       }
       const importer = kind === "markdown" ? importMarkdownIntoKnowledgeTree
         : kind === "markdown-zip" ? importMarkdownZipIntoKnowledgeTree
           : kind === "word" ? importWordIntoKnowledgeTree
-            : kind === "ppt" ? importPptIntoKnowledgeTree : importWeChatArticleIntoKnowledgeTree;
+            : kind === "ppt" ? importPptIntoKnowledgeTree
+              : kind === "html" ? importHtmlIntoKnowledgeTree : importWeChatArticleIntoKnowledgeTree;
       const note = await importer(target);
       if (!note) return;
       refresh(target.parent?.id ?? null);

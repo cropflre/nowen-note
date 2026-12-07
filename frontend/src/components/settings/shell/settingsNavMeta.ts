@@ -14,6 +14,7 @@ export type SettingsTabId =
   | "users"
   | "workspaces"
   | "extensions"
+  | "logs"
   | "download"
   | "ecosystem"
   | "about";
@@ -216,6 +217,17 @@ export const SETTINGS_TAB_META: Record<SettingsTabId, SettingsTabMeta> = {
     activeBar: "bg-purple-500",
     heroGlow: "from-purple-500/12 via-pink-500/6 to-transparent",
     keywords: ["扩展", "插件", "运行时", "策略", "extensions", "plugins", "runtime"],
+  },
+  logs: {
+    group: "system",
+    motion: "tilt",
+    taglineZh: "一站查看脱敏报错日志、操作审计与客户端异常，排查问题无需再翻 Docker 日志",
+    taglineEn: "Inspect redacted error logs, operation history, and client diagnostics in one place",
+    badgeTone: "from-rose-500/20 to-amber-500/20 text-rose-600 ring-rose-500/25 dark:text-rose-300",
+    activeText: "text-rose-600 dark:text-rose-300",
+    activeBar: "bg-rose-500",
+    heroGlow: "from-rose-500/12 via-amber-500/6 to-transparent",
+    keywords: ["日志", "报错", "错误", "排查", "调试", "诊断", "审计", "操作记录", "docker", "logs", "error", "audit", "debug", "diagnostics"],
   },
   download: {
     group: "system",

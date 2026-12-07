@@ -3,6 +3,7 @@ import { isEncryptedNoteFormat, isEncryptedBlockLanguage } from "./encryptedNote
 import { plainTextFromNoteContent, syncNoteBlocks } from "./noteBlocks";
 import { stripLegacyInternalMarkdownMarkers } from "./markdownUserContent";
 import { normalizeSearchText } from "./searchQuery";
+import { serializeExcelText } from "../services/excelData";
 
 const SEARCH_REBUILT_AT_KEY = "search_index_last_rebuilt_at";
 const SEARCH_CONTENT_EXTRACTOR_VERSION_KEY = "search_content_extractor_version";
@@ -18,6 +19,8 @@ type SearchSourceRow = {
   content: string | null;
   contentText: string | null;
   contentFormat: string | null;
+  noteType?: string | null;
+  excelData?: string | null;
 };
 
 export type SearchContentDiagnostics = {
@@ -112,12 +115,44 @@ export function extractSearchableText(
 }
 
 function listSearchSourceRows(db: Database.Database): SearchSourceRow[] {
+  const hasExcelTable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'excel_documents'").get(),
+  );
+  if (hasExcelTable) {
+    return db.prepare(`
+      SELECT n.id, COALESCE(n.content, '') AS content,
+             COALESCE(n.contentText, '') AS contentText,
+             COALESCE(n.contentFormat, 'tiptap-json') AS contentFormat,
+             n.note_type AS noteType,
+             ed.data AS excelData
+      FROM notes n
+      LEFT JOIN excel_documents ed ON ed.noteId = n.id
+    `).all() as SearchSourceRow[];
+  }
   return db.prepare(`
     SELECT id, COALESCE(content, '') AS content,
            COALESCE(contentText, '') AS contentText,
-           COALESCE(contentFormat, 'tiptap-json') AS contentFormat
+           COALESCE(contentFormat, 'tiptap-json') AS contentFormat,
+           note_type AS noteType
     FROM notes
   `).all() as SearchSourceRow[];
+}
+
+function extractSourceRowText(row: SearchSourceRow): string {
+  if (row.noteType === "excel") {
+    if (typeof row.excelData === "string" && row.excelData.trim()) {
+      try {
+        return serializeExcelText(JSON.parse(row.excelData));
+      } catch {
+        return row.contentText || "";
+      }
+    }
+    return row.contentText || "";
+  }
+  if (row.noteType === "sheet") {
+    return row.contentText || "";
+  }
+  return extractSearchableText(row.content || "", row.contentFormat || "tiptap-json");
 }
 
 function isSearchTextStale(row: SearchSourceRow, extracted: string): boolean {
@@ -132,7 +167,7 @@ export function inspectSearchContentText(db: Database.Database): SearchContentDi
 
   for (const row of rows) {
     const stored = normalizeSearchText(row.contentText || "");
-    const extracted = extractSearchableText(row.content || "", row.contentFormat || "tiptap-json");
+    const extracted = extractSourceRowText(row);
     const expected = normalizeSearchText(extracted);
     if (stored) indexedNoteCount += 1;
     if (!stored && expected) emptyContentTextCount += 1;
@@ -158,7 +193,7 @@ export function repairSearchContentText(db: Database.Database): SearchContentRep
   let indexedNoteCount = 0;
 
   for (const row of rows) {
-    const extracted = extractSearchableText(row.content || "", row.contentFormat || "tiptap-json");
+    const extracted = extractSourceRowText(row);
     if (isSearchTextStale(row, extracted)) {
       update.run(extracted, row.id);
       repairedCount += 1;

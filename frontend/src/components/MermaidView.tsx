@@ -20,7 +20,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { renderMermaid, resetMermaidTheme } from "@/lib/mermaidRenderer";
 import { sanitizeSvg } from "@/lib/sanitizeHtml";
-import { AlertTriangle, Loader2, Maximize2, Minus, Plus, RotateCcw, X, Copy, Download, Code } from "lucide-react";
+import { api } from "@/lib/api";
+import { useAIConnectionAvailable } from "@/lib/aiConnection";
+import { AlertTriangle, Loader2, Maximize2, Minus, Plus, RotateCcw, Sparkles, X, Copy, Download, Code } from "lucide-react";
 
 import { toast } from "@/lib/toast";
 interface MermaidViewProps {
@@ -30,6 +32,8 @@ interface MermaidViewProps {
   debounceMs?: number;
   /** 渲染失败时是否显示折叠的源码（默认 true） */
   showSourceOnError?: boolean;
+  /** 可编辑场景下，AI 修复成功后的源码回写回调（Issue #630） */
+  onFixSource?: (fixedSource: string) => void;
   className?: string;
 }
 
@@ -205,15 +209,37 @@ export const MermaidView: React.FC<MermaidViewProps> = ({
   source,
   debounceMs = 250,
   showSourceOnError = true,
+  onFixSource,
   className,
 }) => {
+  const aiAvailable = useAIConnectionAvailable();
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
+  const [fixing, setFixing] = useState<boolean>(false);
   // 用计数器代替 timestamp，主题变更时 +1 触发重渲染
   const [themeTick, setThemeTick] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
   const cancelledRef = useRef(false);
+
+  const handleAiFix = useCallback(async () => {
+    if (!onFixSource || fixing || !source.trim()) return;
+    setFixing(true);
+    try {
+      const res = await api.fixMermaid(source, error);
+      const next = (res?.source || "").trim();
+      if (!next) {
+        toast.error("AI 未返回有效的 Mermaid 源码");
+        return;
+      }
+      onFixSource(next);
+      toast.success("已由 AI 自动修复 Mermaid 语法");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "AI 修复失败");
+    } finally {
+      setFixing(false);
+    }
+  }, [error, fixing, onFixSource, source]);
 
   // 监听 <html> 上 dark/light class 变化（next-themes 切换主题时会改这里）
   // 主题变了就重置 mermaid 配置并触发本组件重渲染。比抛自定义事件更通用：
@@ -286,16 +312,35 @@ export const MermaidView: React.FC<MermaidViewProps> = ({
                 {source}
               </pre>
             </details>
-            <button
-              type="button"
-              className="mt-2 flex items-center gap-1 px-2 py-1 rounded text-[11px] text-tx-tertiary hover:text-tx-secondary hover:bg-app-hover transition-colors"
-              onClick={() => {
-                navigator.clipboard.writeText(source).then(() => toast.success("已复制源码")).catch(() => {});
-              }}
-            >
-              <Copy size={11} />
-              复制源码
-            </button>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {aiAvailable && onFixSource && (
+                <button
+                  type="button"
+                  disabled={fixing}
+                  onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleAiFix();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-violet-400/40 bg-violet-500/10 px-2.5 py-1 text-[11px] font-medium text-violet-700 transition-colors hover:bg-violet-500/20 disabled:opacity-50 dark:text-violet-300"
+                >
+                  {fixing ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                  {fixing ? "AI 修复中…" : "AI 自动修复"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="flex items-center gap-1 px-2 py-1 rounded text-[11px] text-tx-tertiary hover:text-tx-secondary hover:bg-app-hover transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigator.clipboard.writeText(source).then(() => toast.success("已复制源码")).catch(() => {});
+                }}
+              >
+                <Copy size={11} />
+                复制源码
+              </button>
+            </div>
           </>
         )}
       </div>

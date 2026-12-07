@@ -393,3 +393,75 @@ it('DCC-003: choosing continue online remembers direct remote access across reop
     expect(migrate).toHaveBeenCalledOnce();
   } finally { act(() => root.unmount()); host.remove(); delete desktopWindow.nowenDesktop; }
 });
+
+it('409 MIGRATION_BUSY smoothly observes live progress without flashing failure or spamming retries', async () => {
+  vi.useFakeTimers();
+  const migrate = vi.fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      progress: {
+        stage: 'attachments',
+        code: 'MIGRATION_BUSY',
+        error: '正在下载到本机，请等待当前操作完成',
+      },
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      progress: { stage: 'complete', profileId: 'p1', remoteUrl: 'https://nas.test' },
+    });
+  const getProgress = vi.fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      progress: { stage: 'attachments', downloaded: 1291, applied: 1291, attachmentsDone: 124, attachmentsPending: 381 },
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      progress: { stage: 'attachments', downloaded: 1291, applied: 1291, attachmentsDone: 159, attachmentsPending: 346 },
+    })
+    .mockResolvedValue({
+      ok: true,
+      progress: { stage: 'complete', downloaded: 1291, applied: 1291, attachmentsDone: 505, attachmentsPending: 0 },
+    });
+  const replace = vi.fn();
+  const originalLocation = window.location;
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { href: 'http://localhost:5173/', replace },
+  });
+  const desktopWindow = window as unknown as { nowenDesktop?: object };
+  desktopWindow.nowenDesktop = {
+    isDesktop: true,
+    getAppInfo: async () => ({ runtime: 'remote', localRuntimeAvailable: true, localServerUrl: 'http://127.0.0.1:57892' }),
+    startLiteMigration: migrate,
+    getLiteMigrationProgress: getProgress,
+  };
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => { root.render(<DesktopOfflineSyncGate><span>editor</span></DesktopOfflineSyncGate>); });
+    // 不得显示失败文案或重试按钮
+    expect(host.textContent).not.toContain('offlineAvailability.downloadStages.failed');
+    expect(host.textContent).not.toContain('正在下载到本机，请等待当前操作完成');
+    expect(host.textContent).not.toContain('offlineAvailability.retryLegacyEdits');
+    expect(host.textContent).toContain('"done":124,"total":505');
+    expect(migrate).toHaveBeenCalledTimes(1);
+
+    // 1 秒后平滑更新到 159 / 505，仍不会重复触发 POST /lite-migration
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(host.textContent).toContain('"done":159,"total":505');
+    expect(host.textContent).not.toContain('offlineAvailability.downloadStages.failed');
+    expect(migrate).toHaveBeenCalledTimes(1);
+
+    // 后台完成后自动触发一次交接并切换到本地副本
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(migrate).toHaveBeenCalledTimes(2);
+    expect(replace).toHaveBeenCalledWith('http://localhost:5173/?serverUrl=http%3A%2F%2F127.0.0.1%3A57892');
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    delete desktopWindow.nowenDesktop;
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+  }
+});

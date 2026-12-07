@@ -777,11 +777,16 @@ tasks.put("/:id", (c) => {
       }
     }
 
-    db.prepare(`
-      UPDATE tasks SET title = ?, assigneeId = ?, isCompleted = ?, priority = ?, dueDate = ?, dueAt = ?, startDate = ?,
-        description = ?, noteId = ?, parentId = ?, sortOrder = ?, projectId = ?, status = ?, completedAt = ?, repeatRule = ?, repeatInterval = ?, repeatEndDate = ?, repeatEndCount = ?, repeatSequenceIndex = ?, repeatRuleJson = ?, updatedAt = datetime('now')
-      WHERE id = ?
-    `).run(title, assigneeId, isCompleted, priority, dueDate, dueAt, startDate, description, noteId, parentId, sortOrder, projectId, status, completedAt, repeatRule, repeatInterval, effectiveRepeatEndDate, repeatEndCount, repeatSequenceIndex, repeatRuleJson, id);
+    const generatedTask = db.transaction(() => {
+      db.prepare(`
+        UPDATE tasks SET title = ?, assigneeId = ?, isCompleted = ?, priority = ?, dueDate = ?, dueAt = ?, startDate = ?,
+          description = ?, noteId = ?, parentId = ?, sortOrder = ?, projectId = ?, status = ?, completedAt = ?, repeatRule = ?, repeatInterval = ?, repeatEndDate = ?, repeatEndCount = ?, repeatSequenceIndex = ?, repeatRuleJson = ?, updatedAt = datetime('now')
+        WHERE id = ?
+      `).run(title, assigneeId, isCompleted, priority, dueDate, dueAt, startDate, description, noteId, parentId, sortOrder, projectId, status, completedAt, repeatRule, repeatInterval, effectiveRepeatEndDate, repeatEndCount, repeatSequenceIndex, repeatRuleJson, id);
+      if (isCompleted !== 1 || existing.isCompleted !== 0) return null;
+      const updated = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+      return generateNextRepeatedTask(db, updated);
+    })();
 
     if (assigneeId && assigneeId !== existing.assigneeId) {
       notifyTaskAssigned(db, {
@@ -791,13 +796,6 @@ tasks.put("/:id", (c) => {
         assigneeId,
         actorUserId: userId,
       });
-    }
-
-    let generatedTask = null;
-    // Generate next repeated task when marking as done via PUT
-    if (isCompleted === 1 && existing.isCompleted === 0) {
-      const updatedForGeneration = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
-      generatedTask = generateNextRepeatedTask(db, updatedForGeneration);
     }
 
     const updated = selectTaskWithAssignee(db, id);
@@ -823,6 +821,12 @@ function validateRepeatRuleJson(rj: any): string | null {
   if (!rj || typeof rj !== "object") return "repeatRuleJson must be an object";
   if (!VALID_FREQS.includes(rj.frequency)) return "frequency must be day/week/month/year";
   if (!Number.isSafeInteger(Number(rj.interval)) || Number(rj.interval) < 1) return "interval must be an integer >= 1";
+  if (rj.calendar === "lunar") {
+    if (rj.frequency !== "year") return "lunar recurrence frequency must be year";
+    if (!Number.isInteger(rj.lunarMonth) || rj.lunarMonth < 1 || rj.lunarMonth > 12) return "lunarMonth must be 1-12";
+    if (!Number.isInteger(rj.lunarDay) || rj.lunarDay < 1 || rj.lunarDay > 30) return "lunarDay must be 1-30";
+    if (rj.leap !== undefined && typeof rj.leap !== "boolean") return "leap must be a boolean";
+  }
   if (rj.weekdays !== undefined) {
     if (!Array.isArray(rj.weekdays)) return "weekdays must be an array";
     for (const w of rj.weekdays) {
@@ -860,12 +864,12 @@ tasks.patch("/:id/toggle", (c) => {
   const newStatus = task.isCompleted ? 0 : 1;
   const newTaskStatus = newStatus === 1 ? "done" : "todo";
   const completedAt = newStatus === 1 ? new Date().toISOString() : null;
-  db.prepare("UPDATE tasks SET isCompleted = ?, status = ?, completedAt = ?, updatedAt = datetime('now') WHERE id = ?").run(newStatus, newTaskStatus, completedAt, id);
-
-  const generatedTask = newStatus === 1 ? generateNextRepeatedTask(db, task) : null;
-
+  return db.transaction(() => {
+    db.prepare("UPDATE tasks SET isCompleted = ?, status = ?, completedAt = ?, updatedAt = datetime('now') WHERE id = ?").run(newStatus, newTaskStatus, completedAt, id);
+    const generatedTask = newStatus === 1 ? generateNextRepeatedTask(db, task) : null;
     const updated = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
-  return c.json({ task: updated, generatedTask });
+    return c.json({ task: updated, generatedTask });
+  })();
 });
 
 // 删除任务
@@ -971,17 +975,15 @@ tasks.post("/batch", async (c) => {
       const completeIds = toComplete.map((t) => t.id);
       const cph = completeIds.map(() => "?").join(",");
       const completedAt = new Date().toISOString();
-      db.prepare("UPDATE tasks SET isCompleted = 1, status = 'done', completedAt = ?, updatedAt = datetime('now') WHERE id IN (" + cph + ")")
-        .run(completedAt, ...completeIds);
-
-      let generatedCount = 0;
-      for (const task of toComplete) {
-        try {
-          if (generateNextRepeatedTask(db, task)) generatedCount++;
-        } catch (err) {
-          console.error(`${logPrefix} failed to generate next repeated task for ${task.id}:`, err);
+      const generatedCount = db.transaction(() => {
+        db.prepare("UPDATE tasks SET isCompleted = 1, status = 'done', completedAt = ?, updatedAt = datetime('now') WHERE id IN (" + cph + ")")
+          .run(completedAt, ...completeIds);
+        let count = 0;
+        for (const task of toComplete) {
+          if (generateNextRepeatedTask(db, task)) count++;
         }
-      }
+        return count;
+      })();
 
       console.log(`${logPrefix} complete success: affected=${toComplete.length}, generated=${generatedCount}`);
       return c.json({ success: true, affected: toComplete.length, generatedCount });

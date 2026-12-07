@@ -18,6 +18,7 @@ import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "./lib/au
 import knowledgeTreeRouter from "./routes/knowledge-tree";
 import notebooksRouter from "./routes/notebooks";
 import notesRouter from "./routes/notes";
+import htmlAttachmentNotesRouter from "./routes/htmlAttachmentNotes";
 import { handleCurrentUser, handlePublicSettings } from "./routes/web-bootstrap";
 import migrationsRouter from "./routes/migrations";
 import aiMemoryRouter from "./routes/ai-memory";
@@ -76,6 +77,7 @@ import automationWebhookRouter from "./automation/webhookTrigger";
 import webhooksRouter from "./routes/webhooks";
 import taskDigestRouter, { dispatchScheduledTaskDigests } from "./routes/task-digest";
 import auditRouter from "./routes/audit";
+import logsRouter from "./routes/logs";
 import backupsRouter, { handleFullBackupJobDownload } from "./routes/backups";
 import emailRouter from "./routes/email";
 import { sharesRouter, sharedRouter } from "./routes/shares";
@@ -109,6 +111,7 @@ import { reconcileSyncEngine, stopSyncEngine } from "./sync/runtime";
 import { getYjsStats } from "./services/yjs";
 import { initWebhookTables } from "./services/webhook";
 import { initAuditTables } from "./services/audit";
+import { initErrorLogTables, installServerConsoleLogCapture } from "./services/error-logs";
 import { publishMdns, stopMdns } from "./services/discovery";
 import { startEmbeddingWorker, stopEmbeddingWorker } from "./services/embedding-worker";
 import { initVecStore, reindexAllVectors, isVecAvailable } from "./services/vec-store";
@@ -175,10 +178,6 @@ app.use("*", async (c, next) => {
   });
 });
 
-// Log unsuccessful HTTP requests only by default. Do not print signed URLs.
-// Capability callbacks are excluded even when logging is temporarily verbose.
-app.use("*", (c, next) => (c.req.path.startsWith("/api/plugin-inbound/") || c.req.path === "/api/wechat-assistant/callback") ? next() : requestLogMiddleware(c, next));
-
 const isProd = process.env.NODE_ENV === "production";
 const corsOrigins = resolveCorsOrigins();
 
@@ -188,7 +187,14 @@ const corsMiddleware = cors({
   },
   allowMethods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
   allowHeaders: ["Content-Type", "X-User-Id", "Authorization", "X-Sudo-Token", "X-Folder-Unlock-Tokens", "X-Connection-Id", "X-Share-Session", "X-Requested-With", "X-Request-Id", "X-Export-Filename"],
-  exposeHeaders: ["X-Nowen-Proxy-Compatibility-Path", "X-Request-Id"],
+  exposeHeaders: [
+    "X-Nowen-Proxy-Compatibility-Path",
+    "X-Request-Id",
+    "X-Total-Count",
+    "X-Limit",
+    "X-Offset",
+    "X-Has-More",
+  ],
   credentials: true,
 });
 app.use("*", (c, next) => c.req.path === "/mcp" || c.req.path.startsWith("/mcp/") ? next() : corsMiddleware(c, next));
@@ -208,6 +214,11 @@ if (isProd) {
 //   - threshold 默认 1KB，小响应不压缩，图片等不可压缩类型会由中间件自动跳过；
 //   - 静态资源同时设置长期缓存和条件请求，刷新时优先命中浏览器缓存或返回 304。
 app.use("*", compress());
+
+// Log unsuccessful HTTP requests only by default. Do not print signed URLs.
+// Registered after compress() so error_logs can read uncompressed JSON error messages.
+// Capability callbacks are excluded even when logging is temporarily verbose.
+app.use("*", (c, next) => (c.req.path.startsWith("/api/plugin-inbound/") || c.req.path === "/api/wechat-assistant/callback") ? next() : requestLogMiddleware(c, next));
 
 // 初始化数据库
 getDb();
@@ -231,6 +242,10 @@ try {
 // 在启动时强制建表即可消除这些噪音日志。CREATE TABLE IF NOT EXISTS 幂等，重复调用无害。
 try { initWebhookTables(); } catch (e) { console.warn("[init] initWebhookTables failed:", e); }
 try { initAuditTables(); } catch (e) { console.warn("[init] initAuditTables failed:", e); }
+try { initErrorLogTables(); } catch (e) { console.warn("[init] initErrorLogTables failed:", e); }
+if (process.env.NODE_ENV !== "test") {
+  installServerConsoleLogCapture();
+}
 try { initApiTokensTable(getDb()); } catch (e) { console.warn("[init] initApiTokensTable failed:", e); }
 
 // Same port, no child process or second externally exposed listener.
@@ -570,6 +585,7 @@ app.route("/api/knowledge-tree/", knowledgeTreeRouter);
 app.route("/api/mcp", createMcpSettingsRouter());
 app.route("/api/notebooks", notebooksRouter);
 app.route("/api/notes", notesRouter);
+app.route("/api/html-attachment-notes", htmlAttachmentNotesRouter);
 app.route("/api/migrations", migrationUploadsRouter);
 app.route("/api/migrations", migrationsRouter);
 app.route("/api/ai-memory", aiMemoryRouter);
@@ -617,6 +633,7 @@ app.route("/api/automations", automationsRouter);
 app.route("/api/webhooks", webhooksRouter);
 app.route("/api/task-digest", taskDigestRouter);
 app.route("/api/audit", auditRouter);
+app.route("/api/logs", logsRouter);
 app.route("/api/backups", backupsRouter);
 app.route("/api/email", emailRouter);
 app.route("/api/shares", sharesRouter);

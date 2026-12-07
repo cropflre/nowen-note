@@ -230,6 +230,7 @@ const ALLOWED_IMAGE_MIMES = new Set([
   "image/jpeg",
   "image/gif",
   "image/webp",
+  "image/avif",
   "image/bmp",
   "image/svg+xml",
   "image/x-icon",
@@ -245,6 +246,7 @@ export const MIME_TO_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/gif": "gif",
   "image/webp": "webp",
+  "image/avif": "avif",
   "image/bmp": "bmp",
   "image/svg+xml": "svg",
   "image/x-icon": "ico",
@@ -1043,7 +1045,7 @@ app.delete("/:id", async (c) => {
 //     同一份字符串同时承载 HTML 形式和 JSON 形式里的 src 属性值；
 //   - 用正则替换只操作 src 的值部分，对 JSON / HTML 都安全。
 const INLINE_IMG_BASE64_RE = /(["'])data:((?:image|audio)\/[a-z0-9.+\-]+);base64,([A-Za-z0-9+/=]+)\1/gi;
-const MARKDOWN_IMG_BASE64_RE = /!\[([^\]]*)\]\(data:(image\/[a-z0-9.+\-]+);base64,([A-Za-z0-9+/=]+)\)/gi;
+const MARKDOWN_IMG_BASE64_RE = /!\[([^\]]*)\]\(\s*<?data:(image\/[a-z0-9.+\-]+);base64,([A-Za-z0-9+/=\s]+)>?(\s+(?:"[^"]*"|'[^']*'))?\s*\)/gi;
 
 export interface InlineImageExtractResult {
   /** 替换后的 content（data URI 已被换成 /api/attachments/<id>） */
@@ -1183,10 +1185,10 @@ export function extractInlineBase64Images(
 
   const newContent = htmlRewritten.replace(
     MARKDOWN_IMG_BASE64_RE,
-    (_match, alt: string, mime: string, base64: string) => {
-      const url = createAttachmentUrl(mime, base64);
+    (_match, alt: string, mime: string, base64: string, titlePart?: string) => {
+      const url = createAttachmentUrl(mime, base64.replace(/\s+/g, ""));
       if (!url) return _match;
-      return `![${alt}](${url})`;
+      return `![${alt}](${url}${titlePart || ""})`;
     },
   );
 

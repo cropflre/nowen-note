@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "@/types";
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init() {} }, useTranslation: () => ({
   t: (key: string) => key,
   i18n: { language: "zh-CN", on() {}, off() {} },
 }) }));

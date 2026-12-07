@@ -28,6 +28,7 @@ import { pushSheetAppPath } from "@/lib/sheetDeepLink";
 import { pushExcelAppPath } from "@/lib/excelDeepLink";
 import { searchIncludingExcludedNotebooks } from "@/lib/searchNotebookExclusions";
 import { highlightTextNode, sanitizeSearchHtml } from "@/lib/searchHighlight";
+import { requestSearchLocate } from "@/lib/searchLocate";
 import { cn } from "@/lib/utils";
 import { staggerDelay } from "@/lib/motion";
 import type { SearchResult } from "@/types";
@@ -296,6 +297,10 @@ export default function SearchCenter() {
 
   const openResult = useCallback(async (result: EnhancedSearchResult) => {
     setOpeningId(result.id);
+    const locateQuery = (query || state.searchQuery || "").trim();
+    if (locateQuery) {
+      requestSearchLocate(result.id, locateQuery);
+    }
     if (result.resourceType === "sheet" || result.resourceType === "excel") {
       actions.clearSelectedTags();
       actions.setSearchQuery("");
@@ -332,6 +337,7 @@ export default function SearchCenter() {
       },
       request: () => api.getNote(result.id),
       onSuccess: (note) => {
+        if (locateQuery) requestSearchLocate(note.id, locateQuery);
         actions.setActiveNote(note);
         actions.setSelectedNotebook(note.notebookId);
       },
@@ -340,7 +346,7 @@ export default function SearchCenter() {
       },
     });
     setOpeningId((current) => current === result.id ? null : current);
-  }, [actions, copy.emptyTitle, loadNote]);
+  }, [actions, copy.emptyTitle, loadNote, query, state.searchQuery]);
 
   const onInputKeyDown = useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {

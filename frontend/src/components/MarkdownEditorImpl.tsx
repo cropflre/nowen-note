@@ -50,8 +50,11 @@ import {
 } from "@codemirror/commands";
 import {
   closeSearchPanel,
+  findNext,
   search,
   searchKeymap,
+  SearchQuery,
+  setSearchQuery,
   openSearchPanel,
   highlightSelectionMatches,
 } from "@codemirror/search";
@@ -114,6 +117,7 @@ import {
   Film,
   FolderSearch,
   ClipboardPlus,
+  MessageSquareQuote,
   BrainCircuit,
   Paperclip,
   Mic,
@@ -127,10 +131,25 @@ import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
 import { requestVoiceMemo, voiceMemoHtml } from "@/lib/voiceMemo";
 import { useUserPreferences, type MarkdownViewMode } from "@/hooks/useUserPreferences";
 import {
+  extractRemoteImageUrls,
   extractRemoteImageUrlsFromMarkdown,
   localizeRemoteImages,
+  replaceRemoteUrlsInHtml,
   replaceRemoteUrlsInMarkdown,
 } from "@/lib/remoteImageLocalizer";
+import { hasRichRtfContent } from "@/lib/pasteRouting";
+import { mergeRtfImagesIntoHtml } from "@/lib/rtfPastedImages";
+import { extractRtfImagesAsync } from "@/lib/rtfImageWorkerClient";
+import {
+  buildRtfFallbackHtml,
+  clipboardHtmlToMarkdown,
+  extractDataImageUrlsFromHtml,
+  prepareClipboardHtmlForMarkdown,
+  shouldConvertClipboardHtmlToMarkdown,
+  shouldPreferRichHtmlOverClipboardImages,
+  stripUnavailableImagesFromHtml,
+  uploadDataImagesInHtml,
+} from "@/lib/markdownClipboardPaste";
 import { choose } from "@/components/ui/confirm";
 
 import { Note, Tag, type FileItem } from "@/types";
@@ -139,6 +158,7 @@ import AIWritingAssistant from "@/components/AIWritingAssistant";
 import { toast } from "@/lib/toast";
 import { copyText } from "@/lib/clipboard";
 import { openTaskQuickCapture } from "@/lib/taskInboxApi";
+import { forwardSelectionToDiary } from "@/lib/forwardToDiary";
 import { findTextAction, type TextAction } from "@/lib/textActions";
 import { resolveAttachmentAccessUrl } from "@/lib/noteAttachmentAccessBridge";
 import { resolveEditorBubblePosition } from "@/lib/editorBubbleSelection";
@@ -170,6 +190,8 @@ import { NoteLinkMenu, type NoteSearchResult, type NoteLinkBlockItem, type NoteL
 import { buildWikiNoteLink, detectActiveWikiNoteQuery } from "@/lib/noteLinkSyntax";
 import { getMarkdownDailyRecordSlashCommands } from "@/components/daily-records/markdownDailyRecordSlashCommands";
 import { consumeBlockNavigation, subscribeBlockNavigation } from "@/lib/blockNavigation";
+import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
+import { createMarkdownSearchPanel, markdownSearchPanelTheme } from "@/lib/markdownSearchPanel";
 import {
   toggleWrap,
   toggleHeading,
@@ -319,233 +341,7 @@ const nowenMdHighlight = HighlightStyle.define([
 ]);
 
 /** �༭�� DOM �������⣨���� / �ߴ� / ��ɫ�� */
-const searchPanelTheme = EditorView.theme({
-  ".cm-panels": {
-    color: "var(--color-text-primary, #111827)",
-    backgroundColor: "transparent",
-  },
-  ".cm-panels-top": {
-    borderBottom: "1px solid var(--color-border, #e5e7eb)",
-  },
-  ".cm-panel.cm-search": {
-    position: "relative",
-    display: "flex",
-    alignItems: "center",
-    flexWrap: "wrap",
-    columnGap: "8px",
-    rowGap: "10px",
-    padding: "12px 54px 12px 16px",
-    backgroundColor: "var(--color-elevated, #ffffff)",
-    boxShadow: "0 8px 24px rgba(15, 23, 42, 0.06)",
-    fontSize: "13px",
-    lineHeight: "1",
-  },
-  ".cm-panel.cm-search label": {
-    position: "relative",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: "34px",
-    margin: "0",
-    padding: "0 11px",
-    border: "1px solid var(--color-border, #e5e7eb)",
-    borderRadius: "999px",
-    color: "var(--color-text-secondary, #6b7280)",
-    backgroundColor: "var(--color-bg, #ffffff)",
-    whiteSpace: "nowrap",
-    cursor: "pointer",
-    userSelect: "none",
-    transition: "border-color 140ms ease, background-color 140ms ease, color 140ms ease, box-shadow 140ms ease",
-  },
-  ".cm-panel.cm-search label:hover": {
-    color: "var(--color-text-primary, #111827)",
-    borderColor: "var(--color-accent-primary, #3b82f6)",
-    backgroundColor: "var(--color-hover, #f3f4f6)",
-  },
-  ".cm-panel.cm-search label:has(input:checked)": {
-    color: "var(--color-accent-primary, #3b82f6)",
-    borderColor: "var(--color-accent-primary, #3b82f6)",
-    backgroundColor: "var(--color-active, #e0e7ff)",
-    boxShadow: "inset 0 0 0 1px rgba(59, 130, 246, 0.08)",
-  },
-  ".cm-panel.cm-search label:has(input:focus-visible)": {
-    boxShadow: "0 0 0 3px rgba(59, 130, 246, 0.18)",
-  },
-  ".cm-panel.cm-search input[type=text]": {
-    boxSizing: "border-box",
-    flex: "0 1 260px",
-    width: "clamp(190px, 24vw, 260px)",
-    height: "36px",
-    margin: "0",
-    padding: "0 12px",
-    border: "1px solid var(--color-border, #e5e7eb)",
-    borderRadius: "10px",
-    outline: "none",
-    appearance: "none",
-    color: "var(--color-text-primary, #111827)",
-    backgroundColor: "var(--color-bg, #ffffff)",
-    font: "inherit",
-    lineHeight: "normal",
-    transition: "border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease",
-  },
-  ".cm-panel.cm-search input[type=text]::placeholder": {
-    color: "var(--color-text-tertiary, #9ca3af)",
-  },
-  ".cm-panel.cm-search input[type=text]:focus": {
-    borderColor: "var(--color-accent-primary, #3b82f6)",
-    backgroundColor: "var(--color-elevated, #ffffff)",
-    boxShadow: "0 0 0 3px rgba(59, 130, 246, 0.16)",
-  },
-  ".cm-panel.cm-search button": {
-    boxSizing: "border-box",
-    minHeight: "34px",
-    margin: "0",
-    padding: "0 12px",
-    border: "1px solid var(--color-border, #e5e7eb)",
-    borderRadius: "9px",
-    appearance: "none",
-    color: "var(--color-text-secondary, #6b7280)",
-    backgroundColor: "var(--color-bg, #ffffff)",
-    backgroundImage: "none",
-    font: "inherit",
-    fontWeight: "500",
-    lineHeight: "1",
-    cursor: "pointer",
-    boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
-    transition: "transform 120ms ease, background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease",
-  },
-  ".cm-panel.cm-search button:hover": {
-    color: "var(--color-text-primary, #111827)",
-    borderColor: "var(--color-accent-primary, #3b82f6)",
-    backgroundColor: "var(--color-hover, #f3f4f6)",
-    boxShadow: "0 3px 8px rgba(15, 23, 42, 0.08)",
-  },
-  ".cm-panel.cm-search button:active": {
-    transform: "translateY(1px)",
-    boxShadow: "none",
-  },
-  ".cm-panel.cm-search button:focus-visible": {
-    outline: "none",
-    borderColor: "var(--color-accent-primary, #3b82f6)",
-    boxShadow: "0 0 0 3px rgba(59, 130, 246, 0.16)",
-  },
-  ".cm-panel.cm-search input[name=search]": {
-    order: "1",
-  },
-  ".cm-panel.cm-search button[name=prev]": {
-    order: "2",
-  },
-  ".cm-panel.cm-search button[name=next]": {
-    order: "3",
-  },
-  ".cm-panel.cm-search button[name=select]": {
-    order: "4",
-    color: "var(--color-accent-primary, #3b82f6)",
-    backgroundColor: "var(--color-active, #e0e7ff)",
-    borderColor: "transparent",
-  },
-  ".cm-panel.cm-search label:has(input[name=case])": {
-    order: "5",
-  },
-  ".cm-panel.cm-search label:has(input[name=re])": {
-    order: "6",
-  },
-  ".cm-panel.cm-search label:has(input[name=word])": {
-    order: "7",
-  },
-  ".cm-panel.cm-search input[name=replace]": {
-    order: "9",
-  },
-  ".cm-panel.cm-search button[name=replace]": {
-    order: "10",
-    color: "var(--color-accent-primary, #3b82f6)",
-  },
-  ".cm-panel.cm-search button[name=replaceAll]": {
-    order: "11",
-    color: "#ffffff",
-    borderColor: "var(--color-accent-primary, #3b82f6)",
-    backgroundColor: "var(--color-accent-primary, #3b82f6)",
-    boxShadow: "0 3px 8px rgba(59, 130, 246, 0.2)",
-  },
-  ".cm-panel.cm-search button[name=replaceAll]:hover": {
-    color: "#ffffff",
-    backgroundColor: "var(--color-accent-primary, #3b82f6)",
-    boxShadow: "0 5px 12px rgba(59, 130, 246, 0.28)",
-  },
-  ".cm-panel.cm-search button[name=close]": {
-    position: "absolute",
-    top: "12px",
-    right: "14px",
-    width: "34px",
-    minWidth: "34px",
-    height: "34px",
-    padding: "0",
-    borderColor: "transparent",
-    borderRadius: "50%",
-    color: "var(--color-text-tertiary, #9ca3af)",
-    backgroundColor: "transparent",
-    boxShadow: "none",
-    fontSize: "20px",
-    fontWeight: "400",
-    lineHeight: "1",
-  },
-  ".cm-panel.cm-search button[name=close]:hover": {
-    color: "var(--color-text-primary, #111827)",
-    borderColor: "transparent",
-    backgroundColor: "var(--color-hover, #f3f4f6)",
-    boxShadow: "none",
-  },
-  ".cm-panel.cm-search input[type=checkbox]": {
-    position: "absolute",
-    width: "1px",
-    height: "1px",
-    margin: "0",
-    opacity: "0",
-    pointerEvents: "none",
-  },
-  ".cm-panel.cm-search br": {
-    order: "8",
-    display: "flex",
-    flexBasis: "100%",
-    width: "100%",
-    height: "1px",
-    margin: "0",
-    border: "0",
-    backgroundColor: "var(--color-border, #e5e7eb)",
-  },
-  ".cm-searchMatch": {
-    borderRadius: "3px",
-    backgroundColor: "rgba(59, 130, 246, 0.16)",
-    boxShadow: "inset 0 -1px 0 rgba(59, 130, 246, 0.55)",
-  },
-  ".cm-searchMatch.cm-searchMatch-selected": {
-    backgroundColor: "rgba(245, 158, 11, 0.26)",
-    boxShadow: "inset 0 -2px 0 rgba(245, 158, 11, 0.78)",
-  },
-  "@media (max-width: 760px)": {
-    ".cm-panel.cm-search": {
-      columnGap: "6px",
-      rowGap: "8px",
-      padding: "10px 46px 10px 10px",
-    },
-    ".cm-panel.cm-search input[type=text]": {
-      flexBasis: "100%",
-      width: "100%",
-      maxWidth: "none",
-    },
-    ".cm-panel.cm-search button[name=prev], .cm-panel.cm-search button[name=next], .cm-panel.cm-search button[name=select]": {
-      flex: "1 1 auto",
-    },
-    ".cm-panel.cm-search label": {
-      flex: "1 1 auto",
-      padding: "0 9px",
-    },
-    ".cm-panel.cm-search button[name=close]": {
-      top: "11px",
-      right: "8px",
-    },
-  },
-});
+const searchPanelTheme = markdownSearchPanelTheme;
 
 const baseTheme = EditorView.theme({
   "&": {
@@ -934,6 +730,17 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     });
     setBubble((current) => ({ ...current, open: false }));
   }, [note.id, note.title]);
+
+  const handleForwardToDiary = useCallback(() => {
+    const view = viewRef.current;
+    const selection = view?.state.selection.main;
+    if (!view || !selection || selection.empty) return;
+    const text = sanitizeMarkdownClipboardText(
+      view.state.doc.sliceString(selection.from, selection.to),
+    ).trim();
+    setBubble((current) => ({ ...current, open: false }));
+    void forwardSelectionToDiary(text, note.title);
+  }, [note.title]);
 
   const copySelectionText = useCallback(async () => {
     const view = viewRef.current;
@@ -1654,7 +1461,11 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         rectangularSelection(),
         crosshairCursor(),
         highlightActiveLine(),
-        search({ top: true }),
+        search({
+          top: true,
+          createPanel: createMarkdownSearchPanel,
+          scrollToMatch: (range) => EditorView.scrollIntoView(range, { y: "center" }),
+        }),
         highlightSelectionMatches(),
         EditorView.lineWrapping,
         ...internalMarkdownMarkerExtensions,
@@ -1682,6 +1493,28 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         // ��ݼ�������Ĭ�� keymap ע�ᣬ��֤ Mod-s ���� chrome �̣�
         saveKeymap,
         keymap.of([
+          {
+            key: "Backspace",
+            run: (view) => {
+              const sel = view.state.selection.main;
+              if (!sel.empty) return false;
+              const line = view.state.doc.lineAt(sel.from);
+              const before = line.text.slice(0, sel.from - line.from);
+              if (before.length >= 2 && /^ +$/.test(before)) {
+                const rem = before.length % 4;
+                const strip = rem === 0 ? 4 : rem;
+                if (strip >= 2) {
+                  view.dispatch({
+                    changes: { from: sel.from - strip, to: sel.from, insert: "" },
+                    selection: { anchor: sel.from - strip },
+                    scrollIntoView: true,
+                  });
+                  return true;
+                }
+              }
+              return false;
+            },
+          },
           ...closeBracketsKeymap,
           ...defaultKeymap,
           ...searchKeymap,
@@ -1718,10 +1551,22 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             setPreviewMarkdown(applyMarkdownTaskCheckboxChange(currentMarkdown, change));
             return true;
           },
-          paste(event) {
-            if (!editable) return false;
+          paste(event, view) {
+            if (!editable || !view.state.facet(EditorView.editable)) return false;
+            const cd = event.clipboardData;
+            if (!cd) return false;
+
+            const pastedText = cd.getData("text/plain") || "";
+            const rawHtml = cd.getData("text/html") || "";
+            const rawRtf = cd.getData("text/rtf") || "";
+            const preferRichHtml = shouldPreferRichHtmlOverClipboardImages({
+              html: rawHtml,
+              text: pastedText,
+              rtf: rawRtf,
+            });
+
             // 1) 视频文件优先走 Markdown 视频语法
-            const items = event.clipboardData?.items;
+            const items = cd.items;
             if (items) {
               for (const item of items) {
                 if (item.type.startsWith("video/")) {
@@ -1734,8 +1579,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
                 }
               }
             }
-            // 2) ����ͼƬ����ͼճ����
-            if (items) {
+            // 2) 纯图片粘贴（截图、右键“复制图片”等）；若剪贴板同时含图文 HTML/RTF 则交由富文本转 Markdown 分支
+            if (items && !preferRichHtml) {
               for (const item of items) {
                 if (item.type.startsWith("image/")) {
                   const file = item.getAsFile();
@@ -1747,9 +1592,9 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
                 }
               }
             }
-            // 3) ��ͼƬ�ļ�����Դ���������Ƶ��ļ����� ����
-            const files = Array.from(event.clipboardData?.files || []);
-            if (files.length > 0) {
+            // 3) 文件粘贴（资源管理器复制文件等）；伴随图文 HTML/RTF 的预览图文件不拦截正文
+            const files = Array.from(cd.files || []);
+            if (files.length > 0 && !(preferRichHtml && files.every((f) => f.type.startsWith("image/")))) {
               event.preventDefault();
               for (const f of files) {
                 if (isVideoFile(f)) {
@@ -1762,12 +1607,174 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
               }
               return true;
             }
-            const pastedText = event.clipboardData?.getData("text/plain") || "";
+
+            // 4) 网页 / 富文本 / Word(RTF) 剪贴板：转为 Markdown，保留图片并按用户设置本地化远程图片
+            const isInsideCode = (() => {
+              const sel = view.state.selection.main;
+              const tree = syntaxTree(view.state);
+              for (const side of [-1, 1] as const) {
+                let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(sel.from, side);
+                while (node) {
+                  if (node.name === "InlineCode") {
+                    if (sel.from > node.from && sel.to < node.to) return true;
+                  } else if (node.name === "FencedCode" || node.name === "CodeBlock") {
+                    if (sel.from > node.from && sel.to < node.to) return true;
+                    if (node.name === "FencedCode" && sel.from > node.from && sel.to === node.to) {
+                      const firstLine = view.state.doc.lineAt(node.from);
+                      const curLine = view.state.doc.lineAt(sel.from);
+                      if (curLine.number > firstLine.number && !/^\s*(?:`{3,}|~{3,})\s*$/.test(curLine.text)) {
+                        return true;
+                      }
+                    }
+                  }
+                  node = node.parent;
+                }
+              }
+              return false;
+            })();
+
+            if (
+              shouldConvertClipboardHtmlToMarkdown({
+                html: rawHtml,
+                text: pastedText,
+                rtf: rawRtf,
+                types: cd.types ? Array.from(cd.types) : undefined,
+                inCodeContext: isInsideCode,
+              })
+            ) {
+              event.preventDefault();
+              const prepared = prepareClipboardHtmlForMarkdown(rawHtml);
+              const hasRtfImages = hasRichRtfContent(rawRtf);
+              const immediateCleaned = hasRtfImages ? null : stripUnavailableImagesFromHtml(prepared.html);
+              const immediateHtml = immediateCleaned ? immediateCleaned.html : prepared.html;
+              const immediateDataImages = hasRtfImages ? [] : extractDataImageUrlsFromHtml(immediateHtml);
+              const immediateRemoteImages = hasRtfImages ? [] : extractRemoteImageUrls(immediateHtml);
+              const mode = remoteImagePasteModeRef.current;
+              const needsAsyncWork =
+                hasRtfImages ||
+                (immediateDataImages.length > 0 && Boolean(pasteNoteScopeRef.current.id)) ||
+                (immediateRemoteImages.length > 0 && mode !== "keep-remote");
+
+              if (!needsAsyncWork) {
+                const markdown = clipboardHtmlToMarkdown(immediateHtml) || pastedText;
+                const sel = view.state.selection.main;
+                view.dispatch({
+                  changes: { from: sel.from, to: sel.to, insert: markdown },
+                  selection: { anchor: sel.from + markdown.length },
+                  scrollIntoView: true,
+                });
+                const failedCount = immediateCleaned?.removedCount || 0;
+                if (failedCount > 0) {
+                  toast.warning?.(tr(prepared.isWordSource ? "tiptap.wordImagesNotPastable" : "tiptap.imagesNotLoaded", { count: failedCount }));
+                }
+                return true;
+              }
+
+              const scope = pasteNoteScopeRef.current;
+              const anchor = { from: view.state.selection.main.from, to: view.state.selection.main.to };
+              asyncPasteAnchorsRef.current.add(anchor);
+              const isStillActive = () =>
+                viewRef.current === view &&
+                pasteNoteScopeRef.current === scope &&
+                view.state.facet(EditorView.editable);
+              const dispatchAtAnchor = (textToInsert: string) => {
+                asyncPasteAnchorsRef.current.delete(anchor);
+                view.dispatch({
+                  changes: { from: anchor.from, to: anchor.to, insert: textToInsert },
+                  selection: { anchor: anchor.from + textToInsert.length },
+                  scrollIntoView: true,
+                });
+              };
+
+              void (async () => {
+                let workingHtml = prepared.html;
+                try {
+                  if (hasRtfImages) {
+                    const blipCount = (rawRtf.match(/\\(?:pngblip|jpegblip)/g) || []).length;
+                    const rtfToastId = blipCount > 0 ? toast.info(tr("tiptap.rtfRescueProcessing", { count: blipCount }), 0) : null;
+                    const rtfImages = await extractRtfImagesAsync(rawRtf).finally(() => {
+                      if (rtfToastId !== null) toast.dismiss?.(rtfToastId);
+                    });
+                    if (!isStillActive()) return;
+                    if (rtfImages.length > 0) {
+                      workingHtml = workingHtml.trim().length > 0
+                        ? mergeRtfImagesIntoHtml(workingHtml, rtfImages)
+                        : buildRtfFallbackHtml(pastedText, rtfImages);
+                    }
+                  }
+
+                  const cleaned = stripUnavailableImagesFromHtml(workingHtml);
+                  workingHtml = cleaned.html;
+                  const failedUnavailableCount = cleaned.removedCount;
+
+                  if (scope.id && extractDataImageUrlsFromHtml(workingHtml).length > 0) {
+                    const uploadResult = await uploadDataImagesInHtml(
+                      workingHtml,
+                      scope.id,
+                      (noteId, file) => api.attachments.upload(noteId, file),
+                      { isCurrent: isStillActive },
+                    );
+                    if (!isStillActive()) return;
+                    workingHtml = uploadResult.html;
+                  }
+
+                  const remoteImages = extractRemoteImageUrls(workingHtml);
+                  if (remoteImages.length > 0 && remoteImagePasteModeRef.current !== "keep-remote") {
+                    let shouldLocalize = true;
+                    if (remoteImagePasteModeRef.current === "ask") {
+                      const choice = await choose({
+                        title: tr("settings.remoteImagePasteAskTitle", { count: remoteImages.length }),
+                        description: tr("settings.remoteImagePasteAskDesc"),
+                        choices: [
+                          { value: "localize", label: tr("settings.remoteImagePasteSave") },
+                          { value: "keep-remote", label: tr("settings.remoteImagePasteKeep"), variant: "outline" },
+                        ],
+                      });
+                      if (choice === null) return;
+                      shouldLocalize = choice === "localize";
+                    }
+                    if (!isStillActive()) return;
+                    if (shouldLocalize) {
+                      const progressToastId = toast.info(tr("settings.remoteImagePasteProgress", { done: 0, total: remoteImages.length }), 0);
+                      const results = await localizeRemoteImages(
+                        remoteImages.map((image) => image.originalUrl),
+                        scope.id,
+                        "paste",
+                      ).finally(() => toast.dismiss?.(progressToastId));
+                      if (!isStillActive()) return;
+                      const saved = results.filter((result) => result.success).length;
+                      const replacements = new Map(
+                        results.filter((result) => result.success).map((result) => [result.originalUrl, result.localUrl]),
+                      );
+                      workingHtml = replaceRemoteUrlsInHtml(workingHtml, replacements);
+                      const message = tr("settings.remoteImagePasteResult", { saved, failed: results.length - saved });
+                      if (saved === results.length) toast.success(message); else toast.warning?.(message);
+                    }
+                  }
+
+                  if (!isStillActive()) return;
+                  const markdown = clipboardHtmlToMarkdown(workingHtml) || pastedText;
+                  dispatchAtAnchor(markdown);
+                  if (failedUnavailableCount > 0) {
+                    toast.warning?.(tr(prepared.isWordSource ? "tiptap.wordImagesNotPastable" : "tiptap.imagesNotLoaded", { count: failedUnavailableCount }));
+                  }
+                } catch {
+                  if (isStillActive()) {
+                    const fallbackCleaned = stripUnavailableImagesFromHtml(workingHtml).html;
+                    const fallbackMarkdown = clipboardHtmlToMarkdown(fallbackCleaned) || pastedText;
+                    dispatchAtAnchor(fallbackMarkdown);
+                  }
+                } finally {
+                  asyncPasteAnchorsRef.current.delete(anchor);
+                }
+              })();
+              return true;
+            }
+
+            // 5) 纯 Markdown 文本中包含远端图片链接时的本地化处理
             const remoteImages = extractRemoteImageUrlsFromMarkdown(pastedText);
             if (remoteImages.length === 0 || remoteImagePasteModeRef.current === "keep-remote") return false;
             event.preventDefault();
-            const view = viewRef.current;
-            if (!view) return true;
             const scope = pasteNoteScopeRef.current;
             const anchor = { from: view.state.selection.main.from, to: view.state.selection.main.to };
             asyncPasteAnchorsRef.current.add(anchor);
@@ -1795,7 +1802,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
                 const progressToastId = toast.info(tr("settings.remoteImagePasteProgress", { done: 0, total: remoteImages.length }), 0);
                 const results = await localizeRemoteImages(
                   remoteImages.map((image) => image.originalUrl), scope.id, "paste",
-                ).finally(() => toast.dismiss(progressToastId));
+                ).finally(() => toast.dismiss?.(progressToastId));
                 if (viewRef.current !== view || pasteNoteScopeRef.current !== scope) return;
                 const saved = results.filter((result) => result.success).length;
                 const replacements = new Map(results.filter((result) => result.success).map((result) => [result.originalUrl, result.localUrl]));
@@ -1803,12 +1810,12 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
                 asyncPasteAnchorsRef.current.delete(anchor);
                 view.dispatch({ changes: { from: anchor.from, to: anchor.to, insert: preparedText }, selection: { anchor: anchor.from + preparedText.length } });
                 const message = tr("settings.remoteImagePasteResult", { saved, failed: results.length - saved });
-                if (saved === results.length) toast.success(message); else toast.warning(message);
+                if (saved === results.length) toast.success(message); else toast.warning?.(message);
               } catch {
                 if (viewRef.current === view && pasteNoteScopeRef.current === scope) {
                   asyncPasteAnchorsRef.current.delete(anchor);
                   view.dispatch({ changes: { from: anchor.from, to: anchor.to, insert: pastedText }, selection: { anchor: anchor.from + pastedText.length } });
-                  toast.warning(tr("settings.remoteImagePasteResult", { saved: 0, failed: remoteImages.length }));
+                  toast.warning?.(tr("settings.remoteImagePasteResult", { saved: 0, failed: remoteImages.length }));
                 }
               } finally {
                 asyncPasteAnchorsRef.current.delete(anchor);
@@ -2302,6 +2309,49 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (!view) return;
     closeSearchPanel(view);
   }, []);
+
+  const applyMarkdownSearchLocate = useCallback((rawQuery: string) => {
+    const query = rawQuery.trim();
+    if (!query) return;
+    setMobileToolbarExpanded(false);
+    const locate = () => {
+      const view = viewRef.current;
+      if (!view) return;
+      openSearchPanel(view);
+      view.dispatch({
+        selection: { anchor: 0 },
+        effects: setSearchQuery.of(new SearchQuery({ search: query, caseSensitive: false })),
+      });
+      findNext(view);
+      const sel = view.state.selection.main;
+      if (sel.to > sel.from) {
+        view.dispatch({
+          effects: EditorView.scrollIntoView(sel.from, { y: "center" }),
+        });
+      }
+    };
+    if (viewModeRef.current === "preview") {
+      setMarkdownViewMode("source");
+      requestAnimationFrame(locate);
+      return;
+    }
+    requestAnimationFrame(locate);
+  }, [setMarkdownViewMode]);
+
+  useEffect(() => {
+    const pending = consumeSearchLocate(note.id);
+    if (pending) {
+      applyMarkdownSearchLocate(pending.query);
+    }
+  }, [note.id, note.content, applyMarkdownSearchLocate]);
+
+  useEffect(() => {
+    return subscribeSearchLocate((request) => {
+      if (request.targetId !== note.id) return;
+      consumeSearchLocate(note.id);
+      applyMarkdownSearchLocate(request.query);
+    });
+  }, [note.id, applyMarkdownSearchLocate]);
 
   useEffect(() => {
     window.addEventListener("nowen:open-search", openMarkdownSearch);
@@ -2913,6 +2963,14 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
               >
                 <ClipboardPlus size={14} className="text-blue-500" />
               </ToolbarButton>
+              {!note.isTrashed && (
+                <ToolbarButton
+                  onClick={handleForwardToDiary}
+                  title={tr("tiptap.forwardToDiary", { defaultValue: "转发到说说" })}
+                >
+                  <MessageSquareQuote size={14} className="text-emerald-500" />
+                </ToolbarButton>
+              )}
               {aiAvailable && (
                 <ToolbarButton
                   onClick={openAIAssistant}

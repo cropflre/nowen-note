@@ -52,6 +52,12 @@ export interface FinanceTransaction {
   linkedItemId: string | null;
   linkedItemName: string | null;
   linkedNoteId: string | null;
+  externalId?: string | null;
+  payee?: string;
+  source?: string;
+  importBatchId?: string | null;
+  amountGrossCents?: number | null;
+  refundCents?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -122,6 +128,8 @@ export interface FinanceTransactionFilters {
   categoryId?: string;
   accountId?: string;
   keyword?: string;
+  importBatchId?: string;
+  source?: string;
 }
 
 export interface FinanceAssetInput {
@@ -153,5 +161,313 @@ export interface FinanceTransactionInput {
   note?: string;
   tags?: string[];
   linkedItemId?: string | null;
+  externalId?: string | null;
+  payee?: string;
+  source?: string;
   createAssetItem?: Partial<FinanceAssetInput> & { name: string };
+}
+
+export type FinanceSubscriptionKind = "membership" | "utility";
+export type FinanceSubscriptionCycle = "weekly" | "monthly" | "quarterly" | "yearly" | "custom";
+export type FinanceSubscriptionStatus = "active" | "paused" | "cancelled" | "ended";
+export type FinanceSubscriptionMatchStrength = "strong" | "weak";
+
+export interface FinanceSubscriptionStats {
+  totalCents: number;
+  count: number;
+  since: string | null;
+  thisMonthCents: number;
+  lastMonthCents: number;
+  lastOn: string | null;
+  lastAmountCents: number | null;
+}
+
+export interface FinanceSubscription {
+  id: string;
+  name: string;
+  kind: FinanceSubscriptionKind;
+  amountCents: number;
+  monthlyEquivalentCents: number;
+  yearlyEquivalentCents: number;
+  cycle: FinanceSubscriptionCycle;
+  cycleDays: number | null;
+  startedOn: string | null;
+  nextDueOn: string | null;
+  daysUntilDue: number | null;
+  autoRenew: boolean;
+  accountId: string | null;
+  accountName: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categorySystemKey: string | null;
+  categoryColor: string | null;
+  matchKeywords: string;
+  keywords: string[];
+  remindDaysBefore: number | null;
+  status: FinanceSubscriptionStatus;
+  note: string;
+  tags: string[];
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  stats?: FinanceSubscriptionStats;
+}
+
+export interface FinanceSubscriptionPayment {
+  id: string;
+  subscriptionId: string;
+  transactionId: string | null;
+  paidOn: string;
+  amountCents: number;
+  note: string;
+  createdAt: string;
+}
+
+export interface FinanceSubscriptionMatch {
+  transactionId: string;
+  occurredOn: string;
+  amountCents: number;
+  note: string;
+  accountId: string;
+  accountName: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  strength: FinanceSubscriptionMatchStrength;
+  keyword: string;
+  linked: boolean;
+}
+
+export interface FinanceSubscriptionDetail extends FinanceSubscription {
+  stats: FinanceSubscriptionStats;
+  monthlySeries: Array<{ month: string; amountCents: number }>;
+  payments: FinanceSubscriptionPayment[];
+  matches: FinanceSubscriptionMatch[];
+}
+
+export interface FinanceSubscriptionInput {
+  name: string;
+  kind?: FinanceSubscriptionKind;
+  amountCents?: number;
+  cycle?: FinanceSubscriptionCycle;
+  cycleDays?: number | null;
+  startedOn?: string | null;
+  nextDueOn?: string | null;
+  autoRenew?: boolean;
+  accountId?: string | null;
+  categoryId?: string | null;
+  matchKeywords?: string;
+  remindDaysBefore?: number | null;
+  status?: FinanceSubscriptionStatus;
+  note?: string;
+  tags?: string[];
+}
+
+export interface FinanceSubscriptionRenewInput {
+  paidOn?: string;
+  amountCents?: number;
+  nextDueOn?: string | null;
+  note?: string;
+  createTransaction?: boolean;
+  accountId?: string | null;
+  transactionId?: string | null;
+}
+
+export interface FinanceSubscriptionCandidateSample {
+  transactionId: string;
+  occurredOn: string;
+  amountCents: number;
+  payee: string;
+  note: string;
+  accountId: string;
+  accountName: string | null;
+}
+
+export interface FinanceSubscriptionCandidate {
+  groupKey: string;
+  name: string;
+  kind: FinanceSubscriptionKind;
+  cycle: FinanceSubscriptionCycle;
+  cycleDays: number | null;
+  cycleUncertain: boolean;
+  medianIntervalDays: number | null;
+  cycleConfidence: number;
+  amountCents: number;
+  matchKeywords: string[];
+  count: number;
+  totalCents: number;
+  firstOn: string;
+  lastOn: string;
+  nextDueOn: string | null;
+  possiblyStopped: boolean;
+  daysSinceLast: number;
+  suggestedAccountId: string | null;
+  suggestedCategoryId: string | null;
+  samples: FinanceSubscriptionCandidateSample[];
+}
+
+export interface FinanceSubscriptionKeywordSuggestion {
+  subscriptionId: string;
+  subscriptionName: string;
+  groupKey: string;
+  existingKeywords: string[];
+  suggestedKeywords: string[];
+  mergedMatchKeywords: string;
+  currentMatchedCount: number;
+  additionalCount: number;
+  additionalAmountCents: number;
+  samples: FinanceSubscriptionCandidateSample[];
+}
+
+export interface FinanceSubscriptionCandidatesResponse {
+  analyzedTransactionCount: number;
+  candidates: FinanceSubscriptionCandidate[];
+  keywordSuggestions: FinanceSubscriptionKeywordSuggestion[];
+}
+
+export type FinanceBillSource = "alipay" | "wechat" | "jd" | "cmb" | "bank" | "generic";
+
+export type FinanceStatementTransactionKind = "expense" | "installment" | "fee" | "repayment" | "refund";
+
+export interface FinanceStatementReconcileEntry {
+  stmtMonth: string;
+  sourceFilename: string;
+  card: string;
+  cardAccountType: string;
+  balanceBfCents: number;
+  paymentCents: number;
+  newChargesCents: number;
+  adjustmentCents: number;
+  interestCents: number;
+  newBalanceCents: number;
+  parsedChargesCents: number;
+  parsedPaymentsCents: number;
+  parsedRefundsCents: number;
+  computedNewBalanceCents: number;
+  intraDiffCents: number;
+  recursiveExpectedNewBalanceCents: number | null;
+  recursiveDiffCents: number | null;
+  prevAnchorMonth: string | null;
+  prevAnchorNewBalanceCents: number | null;
+  passed: boolean;
+  reasons: string[];
+}
+
+export interface FinanceStatementReconciliationReport {
+  passed: boolean;
+  toleranceCents: number;
+  cardAccountType: string;
+  card: string;
+  statementCount: number;
+  suggestedInitialBalanceCents: number | null;
+  matchedRefundCount: number;
+  unmatchedRefundCount: number;
+  repaymentCount: number;
+  statements: FinanceStatementReconcileEntry[];
+  errors: string[];
+  warnings: string[];
+}
+
+export interface FinanceImportStatementSummary {
+  id: string;
+  batchId: string;
+  accountId: string;
+  accountName: string | null;
+  source: string;
+  card: string;
+  cardAccountType: string;
+  stmtMonth: string;
+  stmtDate: string | null;
+  dueDate: string | null;
+  creditLimitCents: number | null;
+  minPaymentCents: number | null;
+  newBalanceCents: number;
+  balanceBfCents: number;
+  paymentCents: number;
+  newChargesCents: number;
+  adjustmentCents: number;
+  interestCents: number;
+  reconciledDiffCents: number;
+  reconcileStatus: "passed" | "warn" | "failed";
+  fileSha256: string;
+  createdAt: string;
+}
+
+export interface FinanceImportPreviewRow {
+  rowIndex: number;
+  action: "import" | "refund_offset" | "duplicate" | "neutral" | "invalid";
+  duplicateLayer: "externalId" | "timeAmountHash" | "importHash" | null;
+  reason: string | null;
+  type: "expense" | "income" | "adjustment" | null;
+  amountCents: number;
+  amountGrossCents: number | null;
+  refundCents: number;
+  occurredOn: string | null;
+  paidAt: string | null;
+  payee: string;
+  note: string;
+  externalId: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categoryHint: string;
+  statementKind?: FinanceStatementTransactionKind;
+  matchedExpenseDate?: string | null;
+  matchedExpensePayee?: string | null;
+}
+
+export interface FinanceImportPreview {
+  filename: string;
+  fileSha256: string;
+  fileSize: number;
+  source: FinanceBillSource;
+  encoding: string;
+  accountRef: string;
+  accountLabel: string;
+  suggestedAccountId: string | null;
+  suggestedAccountName: string | null;
+  duplicateFileBatchId: string | null;
+  headers: string[];
+  mapping: Record<string, number | undefined>;
+  summary: {
+    totalRows: number;
+    importCount: number;
+    duplicateCount: number;
+    neutralCount: number;
+    invalidCount: number;
+    expenseCents: number;
+    incomeCents: number;
+    adjustmentCents?: number;
+    refundOffsetCount?: number;
+    repaymentCount?: number;
+  };
+  statementReconciliation?: FinanceStatementReconciliationReport | null;
+  previewTruncated: boolean;
+  rows: FinanceImportPreviewRow[];
+}
+
+export interface FinanceImportBatch {
+  id: string;
+  source: string;
+  filename: string;
+  encoding: string;
+  fileSha256: string;
+  rawFileSize: number;
+  hasRawFile: boolean;
+  accountId: string | null;
+  accountName: string | null;
+  accountRef: string;
+  totalRows: number;
+  importedCount: number;
+  skippedDuplicateCount: number;
+  skippedNeutralCount: number;
+  skippedInvalidCount: number;
+  status: "committed" | "reverted";
+  createdAt: string;
+  revertedAt: string | null;
+}
+
+export interface FinanceImportCommitResult {
+  batch: FinanceImportBatch;
+  account: { id: string; name: string; created: boolean };
+  summary: FinanceImportPreview["summary"];
+  statementReconciliation?: FinanceStatementReconciliationReport | null;
 }

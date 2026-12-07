@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, ChevronRight, LayoutTemplate, PanelLeft, PanelTopClose, PanelTopOpen, Settings, Smartphone, Tags, Trash2, X, CircleDot, Bell, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, LayoutTemplate, PanelLeft, PanelTopClose, PanelTopOpen, RefreshCw, Settings, Smartphone, Tags, Trash2, X, CircleDot, Bell, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import KnowledgeTreePanel, {
@@ -35,6 +35,10 @@ import {
 } from "@/lib/mobileKnowledgeTreeViewMode";
 import { cn } from "@/lib/utils";
 import { useApp, useAppActions } from "@/store/AppContext";
+
+const KNOWLEDGE_TREE_LOADING_EVENT = "nowen:knowledge-tree-loading";
+const MIN_MANUAL_REFRESH_SPIN_MS = 320;
+const MANUAL_REFRESH_FALLBACK_TIMEOUT_MS = 15_000;
 
 interface DeleteTagTarget {
   id: string;
@@ -190,6 +194,79 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
       window.removeEventListener(KNOWLEDGE_TREE_CHANGED_EVENT, refresh);
     };
   }, [refreshSidebarData]);
+
+  const [treeRefreshing, setTreeRefreshing] = useState(false);
+  const treeRefreshCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    treeRefreshCleanupRef.current?.();
+  }, []);
+
+  const handleRefreshKnowledgeTree = useCallback(() => {
+    if (treeRefreshing) return;
+    treeRefreshCleanupRef.current?.();
+    setTreeRefreshing(true);
+
+    const startedAt = Date.now();
+    let treeLoadStarted = false;
+    let settled = false;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      window.removeEventListener(KNOWLEDGE_TREE_LOADING_EVENT, onLoading);
+      if (settleTimer !== null) {
+        clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (treeRefreshCleanupRef.current === cleanup) {
+        treeRefreshCleanupRef.current = null;
+      }
+    };
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      const remaining = Math.max(0, MIN_MANUAL_REFRESH_SPIN_MS - (Date.now() - startedAt));
+      window.removeEventListener(KNOWLEDGE_TREE_LOADING_EVENT, onLoading);
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (remaining === 0) {
+        cleanup();
+        setTreeRefreshing(false);
+        return;
+      }
+      settleTimer = setTimeout(() => {
+        cleanup();
+        setTreeRefreshing(false);
+      }, remaining);
+    };
+
+    const onLoading = (event: Event) => {
+      const detail = (event as CustomEvent<{ loading?: boolean; variant?: string }>).detail;
+      if (detail?.variant && detail.variant !== variant) return;
+      if (detail?.loading) {
+        treeLoadStarted = true;
+      } else if (treeLoadStarted) {
+        finish();
+      }
+    };
+
+    treeRefreshCleanupRef.current = cleanup;
+    window.addEventListener(KNOWLEDGE_TREE_LOADING_EVENT, onLoading);
+    fallbackTimer = setTimeout(finish, MANUAL_REFRESH_FALLBACK_TIMEOUT_MS);
+    window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_CHANGED_EVENT, { detail: { reason: "manual-refresh" } }));
+
+    if (!treeLoadStarted) {
+      finish();
+    }
+  }, [treeRefreshing, variant]);
 
   useEffect(() => {
     if (variant !== "desktop") return;
@@ -382,10 +459,27 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
         </div>
       )}
 
-      <section className="flex min-h-0 flex-1 flex-col border-t border-app-border/60">
+      <section className="group/content flex min-h-0 flex-1 flex-col border-t border-app-border/60">
         {variant === "desktop" && (
-          <div className={cn("shrink-0 px-4 pb-1 pt-2 font-medium", classicText ? "text-[11px] text-tx-tertiary" : "text-xs text-tx-secondary")}>
-            {t("auditI18n.content")}
+          <div className={cn("flex shrink-0 items-center justify-between pl-4 pr-2 pb-1 pt-2 font-medium", classicText ? "text-[11px] text-tx-tertiary" : "text-xs text-tx-secondary")}>
+            <span>{t("auditI18n.content")}</span>
+            <button
+              type="button"
+              onClick={handleRefreshKnowledgeTree}
+              disabled={treeRefreshing}
+              data-sidebar-refresh-tree=""
+              className={cn(
+                "flex h-6 w-6 items-center justify-center rounded-md text-tx-tertiary transition-[opacity,color,background-color] hover:bg-app-hover hover:text-tx-primary focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-60",
+                treeRefreshing
+                  ? "opacity-100 text-tx-secondary"
+                  : "opacity-60 [@media(hover:hover)]:opacity-50 [@media(hover:hover)]:group-hover/content:opacity-100",
+              )}
+              title={t("auditI18n.refreshDirectory")}
+              aria-label={t("auditI18n.refreshDirectory")}
+              aria-busy={treeRefreshing ? "true" : undefined}
+            >
+              <RefreshCw size={13} className={treeRefreshing ? "animate-spin" : undefined} aria-hidden="true" />
+            </button>
           </div>
         )}
         <div className="flex min-h-0 flex-1 overflow-hidden">

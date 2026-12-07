@@ -5,6 +5,7 @@ import type { LiteMigrationDiagnostic } from './desktopBridge';
 interface DownloadProgress {
   stage: string;
   error?: string | null;
+  code?: string | null;
   errorCode?: string | null;
   retryable?: boolean | null;
   diagnostic?: LiteMigrationDiagnostic | null;
@@ -87,6 +88,15 @@ export function needsLocalAccountRecovery(error: string) {
   ].includes(error);
 }
 
+/** 后端已有同一轮首次下载正在执行中（409 MIGRATION_BUSY），不是失败，前端应平滑续接进度观察。 */
+export function isMigrationBusyError(reason: unknown): boolean {
+  if (reason instanceof DesktopDownloadError) {
+    return reason.code === 'MIGRATION_BUSY' || /正在下载到本机，请等待当前操作完成/.test(reason.message);
+  }
+  const message = reason instanceof Error ? reason.message : String(reason || '');
+  return /MIGRATION_BUSY|正在下载到本机，请等待当前操作完成/.test(message);
+}
+
 /** The local backend or its desktop secret failed. A reset needs the same secret and backend, so it cannot help. */
 export function isLocalAccountBootstrapFailure(error: string) {
   return error === 'BACKEND_UNAVAILABLE' || /^HTTP_\d{3}$/.test(error);
@@ -108,7 +118,7 @@ export async function automaticallyDownloadDesktopCopy(bridge: DesktopDownloadBr
     if (!result.ok || result.progress?.stage !== 'complete') {
       throw new DesktopDownloadError(result.progress?.error || result.error || '首次自动下载尚未完成，恢复连接后将自动重试。', {
         retryable: result.progress?.retryable !== false,
-        code: result.progress?.errorCode,
+        code: result.progress?.errorCode || result.progress?.code,
         diagnostic: formatDiagnostic(result.progress),
       });
     }

@@ -151,19 +151,25 @@ jobs:
           # Gitee's Pull mirror may update a few minutes after GitHub creates the tag.
           # Never create a Gitee Release against main as a fallback before the exact tag arrives.
           for attempt in $(seq 1 12); do
-            resp=$(curl -sS -w "\\n%{http_code}" \
-              "https://gitee.com/api/v5/repos/$GITEE_OWNER/$GITEE_REPO/tags?access_token=$GITEE_TOKEN&per_page=100&page=1")
-            body=$(echo "$resp" | sed '$d')
-            code=$(echo "$resp" | tail -n 1)
-            if [ "$code" != "200" ]; then
-              echo "[gitee] list tags failed: HTTP $code"
-              echo "$body"
-              exit 1
-            fi
-            if printf '%s' "$body" | jq -e --arg tag "$TAG" 'any(.[]?; .name == $tag)' >/dev/null; then
-              echo "[gitee] tag $TAG is mirrored"
-              exit 0
-            fi
+            page=1
+            while true; do
+              resp=$(curl -sS -w "\\n%{http_code}" \
+                "https://gitee.com/api/v5/repos/$GITEE_OWNER/$GITEE_REPO/tags?access_token=$GITEE_TOKEN&per_page=100&page=$page")
+              body=$(echo "$resp" | sed '$d')
+              code=$(echo "$resp" | tail -n 1)
+              if [ "$code" != "200" ]; then
+                echo "[gitee] list tags failed: HTTP $code"
+                echo "$body"
+                exit 1
+              fi
+              if jq -e --arg tag "$TAG" 'any(.[]; .name == $tag)' <<< "$body" >/dev/null; then
+                echo "[gitee] tag $TAG is mirrored"
+                exit 0
+              fi
+              tag_count=$(jq -er 'if type == "array" then length else error("expected tags array") end' <<< "$body")
+              if (( tag_count < 100 )); then break; fi
+              ((page += 1))
+            done
             echo "[gitee] waiting for mirror tag $TAG ($attempt/12)"
             sleep 30
           done

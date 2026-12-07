@@ -367,5 +367,20 @@ docker run -d \
 - **自动备份**：服务启动后自动开启每 24 小时数据库备份，保留最近 10 个自动备份
 - **端口冲突**：如 3001 端口被占用，可修改主机端口映射（如 `8080:3001`）
 - **安全建议**：首次登录后请立即修改默认密码；如需外网访问，建议搭配反向代理（Nginx / Caddy）并启用 HTTPS
+- **忘记管理员密码**：请直接在宿主机 / 容器本地执行官方重置命令，**不要把数据库文件、服务器凭据或真实新密码交给外部 AI 修改**：
+  ```bash
+  # Docker / NAS 容器内交互式设置新密码（输入时不回显，不进入 shell 历史）
+  docker exec -it nowen-note node backend/dist/cli/reset-admin-password.js
+
+  # 如使用 NAS 网页终端不方便隐藏输入，可生成一次性随机临时密码（下次登录强制修改）
+  docker exec -it nowen-note node backend/dist/cli/reset-admin-password.js --generate
+
+  # 多管理员环境指定账号，或同时清除 2FA 绑定
+  docker exec -it nowen-note node backend/dist/cli/reset-admin-password.js --username admin --reset-2fa
+
+  # 源码部署目录运行
+  npm --prefix backend run reset-admin-password
+  ```
+  该命令会自动使用 `bcryptjs` 写入密码哈希、默认开启下次登录强制改密、清除登录失败锁定、递增 `tokenVersion` 并撤销该管理员的旧会话。
 - **HTTPS 配置**：Docker 新部署可使用配套 Caddy 覆盖文件；已有 NAS / Lucky / Nginx 反代可复用现有入口，详见 [HTTPS 部署与验收](./https-deployment.md)
 - **Ollama**：如需本地 AI 推理，请自行部署 Ollama 服务并配置 `OLLAMA_URL` 环境变量

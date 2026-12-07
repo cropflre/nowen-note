@@ -93,7 +93,7 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">手动 AI 配置</h3>
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">启用 AI 功能（总开关）</h3>
               {status && (
                 <span className={cn(
                   "rounded-full px-2 py-0.5 text-[11px] font-medium",
@@ -106,7 +106,7 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
               )}
             </div>
             <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-              关闭后停止个人和共享 AI 调用；已保存的配置与选择仍保留，重新开启时会重新检查共享授权。
+              关闭后将停止所有 AI 调用，并隐藏编辑器工具栏、选区菜单、侧边栏与命令面板中的 AI 选项；已保存配置仍会保留，随时可重新开启。
             </p>
           </div>
           <button

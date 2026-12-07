@@ -80,6 +80,7 @@ export interface PublicKnowledgeResourceSummary {
   contentText: string;
   contentFormat: string | null;
   updatedAt: string;
+  isPinned?: number;
   sortOrder: number;
   depth: number;
 }
@@ -101,6 +102,8 @@ export interface PublicNoteSummary {
   title: string;
   contentText?: string | null;
   contentFormat?: string | null;
+  isPinned?: number;
+  sortOrder?: number;
   updatedAt: string;
 }
 

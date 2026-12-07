@@ -98,12 +98,26 @@ describe("NoteList compact cards and controls", () => {
     expect(document.querySelector(".note-card-metadata")?.className).toContain("text-[10px]");
     expect(document.querySelector(`[title="${note.updatedAt}"]`)).toBeNull();
   });
-  it("only renders a hover grip when HTML manual dragging is available, preserving touch callbacks", () => {
-    const touch = vi.fn();
-    renderCard({ draggable: false, onTouchStart: touch });
+  it("only renders desktop hover grip or explicit touch drag handle when enabled, never triggering drag from card body touch", () => {
+    const handleTouch = vi.fn();
+    renderCard({ draggable: false, showTouchDragHandle: false, onDragHandleTouchStart: handleTouch });
     expect(document.querySelector(".lucide-grip-vertical")).toBeNull();
+    expect(document.querySelector("[data-note-touch-drag-handle]")).toBeNull();
     act(() => document.querySelector("[data-note-list-card]")!.dispatchEvent(new Event("touchstart", { bubbles: true })));
-    expect(touch).toHaveBeenCalledOnce();
+    expect(handleTouch).not.toHaveBeenCalled();
+
+    renderCard({ draggable: false, showTouchDragHandle: true, onDragHandleTouchStart: handleTouch });
+    const handle = document.querySelector<HTMLButtonElement>("[data-note-touch-drag-handle]")!;
+    expect(handle).not.toBeNull();
+    expect(handle.className).toContain("touch-none");
+    act(() => document.querySelector(".note-card-title")!.dispatchEvent(new Event("touchstart", { bubbles: true })));
+    expect(handleTouch).not.toHaveBeenCalled();
+    act(() => handle.dispatchEvent(new Event("touchstart", { bubbles: true })));
+    expect(handleTouch).toHaveBeenCalledOnce();
+
+    renderCard({ draggable: false, showTouchDragHandle: true, note: { ...note, isLocked: 1 }, onDragHandleTouchStart: handleTouch });
+    expect(document.querySelector("[data-note-touch-drag-handle]")).toBeNull();
+
     renderCard({ draggable: true });
     expect(document.querySelector(".lucide-grip-vertical")?.parentElement?.className).toContain("group-hover:opacity-70");
   });
@@ -189,6 +203,20 @@ describe("NoteList compact cards and controls", () => {
     expect(header).toContain('onClick={() => setDateFilter(null)}');
     expect(document.querySelector('[role="menu"]')?.textContent).toContain("noteList.displaySettings");
     expect(document.querySelector('[role="menu"]')?.textContent).toContain("noteList.filters");
+    expect(document.querySelector("[data-sort-menu-reorder-toggle]")).toBeNull();
+
+    const toggleReorder = vi.fn();
+    onClose.mockClear();
+    act(() => root.render(<SortMenu value={{ by: "manual", dir: "desc" }} onChange={onChange} onClose={onClose}
+      anchorRef={{ current: anchor }} showNoteTime onToggleShowTime={toggleTime} titleOnly={false} onToggleTitleOnly={toggleTitle}
+      showDividers={false} onToggleDividers={toggleDividers} onToggleCalendar={calendar}
+      touchReorderMode={false} onToggleTouchReorderMode={toggleReorder} />));
+    const reorderBtn = document.querySelector<HTMLButtonElement>("[data-sort-menu-reorder-toggle]")!;
+    expect(reorderBtn).not.toBeNull();
+    expect(reorderBtn.textContent).toContain("noteList.reorderNotes");
+    act(() => reorderBtn.click());
+    expect(toggleReorder).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
   });
   it("updates virtual geometry when rendered text grows and shrinks", () => {
     const notes = Array.from({ length: 200 }, (_, i) => ({ ...note, id: `note-${i}` }));

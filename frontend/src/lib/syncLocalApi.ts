@@ -41,6 +41,8 @@ export interface SyncSettingsResponse {
   mode: SyncMode;
   activeProfile: SyncProfileSummary | null;
   profiles: SyncProfileSummary[];
+  /** 当前本机个人空间未删除的笔记数量，用于切换服务器时提醒可能发生双库合并。 */
+  localNoteCount?: number;
   authorized: boolean;
   authorizationState: "missing" | "ready" | "expired";
   engineRunning: boolean;
@@ -52,7 +54,15 @@ export interface OfflineReadiness {
   contentState: "not_started" | "downloading" | "ready" | "error" | "unknown";
   verifiedSequence: number | null;
   verifiedAt: string | null;
-  attachments: { total: number | null; available: number | null; pendingDownloads: number | null; failedDownloads: number | null; missingFiles: number | null };
+  attachments: {
+    total: number | null;
+    available: number | null;
+    pendingDownloads: number | null;
+    deferredDownloads?: number | null;
+    failedDownloads: number | null;
+    deferredFailedDownloads?: number | null;
+    missingFiles: number | null;
+  };
   fullyAvailable: boolean;
   verificationPending: boolean;
 }
@@ -276,6 +286,10 @@ export function startSyncBootstrap(): Promise<SyncBootstrapProgress> {
   return request("/bootstrap", { method: "POST" });
 }
 
+export function fetchSyncBootstrapProgress(): Promise<SyncBootstrapProgress> {
+  return request("/bootstrap");
+}
+
 /** 同步引擎实时状态，供状态指示器轮询（比 diagnostics 轻量得多）。 */
 export interface SyncEngineSnapshot {
   running: boolean;
@@ -302,6 +316,7 @@ export function fetchSyncEngineStatus(): Promise<SyncEngineSnapshot> {
  */
 export function triggerSyncNow(): Promise<{
   engineRunning: boolean;
+  inProgress?: boolean;
   status?: SyncEngineSnapshot;
   message?: string;
 }> {
@@ -466,9 +481,14 @@ export function forkConflict(
   id: string,
   side: "local" | "remote",
   deviceId?: string,
-): Promise<{ noteId: string }> {
+  resolveOriginal?: boolean,
+): Promise<{ noteId: string; resolvedOriginal?: boolean; remainingConflicts?: number }> {
   return request(`/conflicts/${encodeURIComponent(id)}/fork`, {
     method: "POST",
-    body: JSON.stringify({ side, deviceId }),
+    body: JSON.stringify({
+      side,
+      deviceId,
+      ...(resolveOriginal !== undefined ? { resolveOriginal } : {}),
+    }),
   });
 }

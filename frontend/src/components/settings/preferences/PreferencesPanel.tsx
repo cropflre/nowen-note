@@ -3,6 +3,7 @@ import { AppWindow, Bot, Globe, PanelLeft, PenLine, Search, Settings2, ShieldChe
 import { useTranslation } from "react-i18next";
 
 import { useUserPreferences, type UserPreferences } from "@/hooks/useUserPreferences";
+import { useEditorExperiencePrefs, type SelectionMenuStyle } from "@/lib/editorExperiencePreferences";
 import { isAndroidNativeRuntime, isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { isMobileSyncEnabled } from "@/lib/mobileSyncStatus";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
@@ -163,6 +164,7 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
   const { t, i18n } = useTranslation();
   const activeLocale = i18n?.resolvedLanguage || i18n?.language || "zh-CN";
   const { prefs, setPref } = useUserPreferences();
+  const { prefs: editorExp, updatePrefs: updateEditorExp, applyToolbarPreset } = useEditorExperiencePrefs();
   const copy = useItemCopy();
   const surface = useLayoutSurface();
   const device = useDeviceLayoutPreferences();
@@ -619,6 +621,56 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
             description={copy.lockOnOpen.description}
             checked={prefs.lockOnOpen}
             onChange={(checked) => setPref("lockOnOpen", checked)}
+          />
+          <SwitchRow
+            anchorId="showBlockHandle"
+            title={t("editorExperience.showBlockHandle")}
+            description={t("editorExperience.showBlockHandleDesc")}
+            checked={editorExp.showBlockHandle}
+            onChange={(checked) => updateEditorExp({ showBlockHandle: checked })}
+          />
+          <SwitchRow
+            anchorId="enableEditorContextMenu"
+            title={t("editorExperience.enableEditorContextMenu")}
+            description={t("editorExperience.enableEditorContextMenuDesc")}
+            checked={editorExp.enableEditorContextMenu}
+            onChange={(checked) => updateEditorExp({ enableEditorContextMenu: checked })}
+          />
+          <SwitchRow
+            anchorId="showImageBorder"
+            title={t("editorExperience.showImageBorder")}
+            description={t("editorExperience.showImageBorderDesc")}
+            checked={editorExp.showImageBorder}
+            onChange={(checked) => updateEditorExp({ showImageBorder: checked })}
+          />
+          <SegmentedRow<SelectionMenuStyle>
+            anchorId="selectionMenuStyle"
+            title={t("editorExperience.selectionMenuStyleTitle")}
+            description={t("editorExperience.selectionMenuStyleDesc")}
+            value={editorExp.selectionMenuStyle}
+            options={[
+              { value: "horizontal", label: t("editorExperience.menuStyle.horizontal") },
+              { value: "vertical", label: t("editorExperience.menuStyle.vertical") },
+            ]}
+            onChange={(value) => updateEditorExp({ selectionMenuStyle: value })}
+          />
+          <SegmentedRow<"full" | "compact">
+            anchorId="toolbarPreset"
+            title={t("editorExperience.toolbarGroupsTitle")}
+            description={t("editorExperience.toolbarPresetDesc")}
+            value={editorExp.hiddenToolbarGroups.length > 0 ? "compact" : "full"}
+            options={[
+              { value: "full", label: t("editorExperience.presetFull") },
+              { value: "compact", label: t("editorExperience.presetCompact") },
+            ]}
+            onChange={(value) => applyToolbarPreset(value)}
+          />
+          <LinkRow
+            anchorId="ai-master-switch-link"
+            icon={Bot}
+            title={t("editorExperience.aiSettingsLinkTitle")}
+            description={t("editorExperience.aiSettingsLinkDesc")}
+            onClick={() => onOpenRelatedSetting("ai", "ai-reliable")}
           />
         </DisclosureRow>
       </PreferenceGroup>

@@ -37,12 +37,25 @@ import { haptic } from "@/hooks/useCapacitor";
 import CreateNoteMenu from "@/components/CreateNoteMenu";
 import { toast } from "@/lib/toast";
 import { exportSingleNote, exportSingleNoteAsPDF, exportSingleNoteAsImage, exportNoteAsImage } from "@/lib/exportService";
+import { exportSingleNoteAsHtml } from "@/lib/exportService";
 import { realtime } from "@/lib/realtime"
 import { syncNow } from "@/lib/syncEngine"
 import { deleteNote as deleteLocalNote, getNote as getLocalNote, putNote as putLocalNote } from "@/lib/localStore"
 import { confirm, prompt } from "@/components/ui/confirm";
 import { highlightTextNode, sanitizeSearchHtml, stripSearchMarks } from "@/lib/searchHighlight";
-import { getNoteListDragHint, reorderNotesWithinNotebook, shouldUseHtmlNoteDragging } from "@/lib/noteManualSort";
+import { requestSearchLocate } from "@/lib/searchLocate";
+import { rememberLastMoveNotebook, resolveDefaultMoveNotebook } from "@/lib/moveNoteMemory";
+import {
+  canNotesBeReorderedTogether,
+  findTouchDropTarget,
+  getDropZoneFromClientY,
+  getNoteListDragHint,
+  reorderNotesWithinNotebook,
+  shouldShowTouchReorderAction,
+  shouldUseHtmlNoteDragging,
+  shouldUseTouchDragHandle,
+  type NoteDropZone,
+} from "@/lib/noteManualSort";
 import { sortNotesPinnedFirst } from "@/lib/notePinnedOrder";
 import { resolveExternalDropNotebookId } from "@/lib/notebookExternalDropTarget";
 import {
@@ -118,6 +131,13 @@ function isCoarsePointer(): boolean {
     && window.matchMedia("(pointer: coarse)").matches;
 }
 
+function isMobileTouchViewport(): boolean {
+  if (isCoarsePointer()) return true;
+  return typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 767px)").matches;
+}
+
 const TIME_VISIBILITY_STORAGE_KEY = "nowen.noteList.showTime";
 
 function loadShowTimePref(): boolean {
@@ -155,6 +175,8 @@ export function SortMenu({
   titleOnly,
   onToggleTitleOnly,
   onToggleCalendar,
+  touchReorderMode,
+  onToggleTouchReorderMode,
 }: {
   value: { by: SortBy; dir: SortDir };
   onChange: (next: { by: SortBy; dir: SortDir }) => void;
@@ -167,6 +189,8 @@ export function SortMenu({
   titleOnly?: boolean;
   onToggleTitleOnly?: () => void;
   onToggleCalendar?: () => void;
+  touchReorderMode?: boolean;
+  onToggleTouchReorderMode?: () => void;
 }) {
   const { t } = useTranslation();
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -297,6 +321,29 @@ export function SortMenu({
               </button>
             );
           })}
+
+          {onToggleTouchReorderMode && (
+            <button
+              type="button"
+              role="menuitem"
+              data-sort-menu-reorder-toggle=""
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleTouchReorderMode();
+                onClose();
+              }}
+              className={cn(
+                "w-full flex items-center gap-2 px-3 py-1.5 text-xs transition-colors text-left",
+                touchReorderMode
+                  ? "text-accent-primary bg-accent-primary/10 font-medium"
+                  : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary",
+              )}
+            >
+              <GripVertical size={12} className="shrink-0" />
+              <span>{touchReorderMode ? t("noteList.doneReordering") : t("noteList.reorderNotes")}</span>
+            </button>
+          )}
 
           {/* 分割线 */}
           <div className="my-1 border-t border-app-border" />
@@ -499,9 +546,16 @@ function MoveNoteModal({
   const tree = buildNotebookTree(filteredNotebooks);
   const isBulk = (count || 1) > 1;
 
+  const filteredNotebooksRef = useRef(filteredNotebooks);
+  filteredNotebooksRef.current = filteredNotebooks;
+
   useEffect(() => {
-    if (isOpen) setSelectedId(null);
-  }, [isOpen]);
+    if (isOpen) {
+      setSelectedId(
+        resolveDefaultMoveNotebook(normalizedSrc, filteredNotebooksRef.current, currentNotebookId),
+      );
+    }
+  }, [isOpen, normalizedSrc, currentNotebookId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -975,9 +1029,11 @@ function findPullRefreshScrollViewport(container: HTMLElement | null): HTMLEleme
 
 export function PullToRefresh({
   onRefresh,
+  disabled = false,
   children,
 }: {
   onRefresh: () => Promise<void>;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -992,16 +1048,16 @@ export function PullToRefresh({
   const MAX_PULL = 120; // 最大下拉距离
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    if (refreshing) return;
+    if (disabled || refreshing) return;
     const scrollContainer = findPullRefreshScrollViewport(containerRef.current);
     isAtTop.current = !scrollContainer || scrollContainer.scrollTop <= 0;
     if (isAtTop.current) {
       touchStartY.current = e.touches[0].clientY;
     }
-  }, [refreshing]);
+  }, [disabled, refreshing]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!isAtTop.current || refreshing) return;
+    if (disabled || !isAtTop.current || refreshing) return;
     const deltaY = e.touches[0].clientY - touchStartY.current;
     if (deltaY > 0) {
       // 应用阻尼效果：越往下拉越难拉
@@ -1012,7 +1068,7 @@ export function PullToRefresh({
       setPulling(false);
       setPullDistance(0);
     }
-  }, [refreshing]);
+  }, [disabled, refreshing]);
 
   const handleTouchEnd = useCallback(async () => {
     if (!pulling) return;
@@ -1096,8 +1152,10 @@ export function PullToRefresh({
 // PopChild 检测到 child 没有 ref 属性时就跳过转发路径，警告也就消失了。
 export const NoteCard = React.memo(function NoteCard({
   note, isActive, onClick, onContextMenu, isContextTarget, isShared, isSelected,
-  draggable, onDragStart, onDragOver, onDragEnd, onDrop, isDragOver,
-  onTouchStart, onTouchMove, onTouchEnd, cardRef, searchQuery,
+  draggable, onDragStart, onDragOver, onDragEnd, onDrop, isDragOver, dropZone,
+  showTouchDragHandle = false, isTouchDragging = false,
+  onDragHandleTouchStart, onDragHandleTouchMove, onDragHandleTouchEnd, onDragHandleTouchCancel,
+  cardRef, searchQuery,
   showNoteTime, showDivider = false, notebookLabel, notebookPath, parentIsDocument = false, dragHint, titleOnly = false,
   sidebarTextStyle, rowHeight,
   animateEnter = true, layoutDependency,
@@ -1121,9 +1179,13 @@ export const NoteCard = React.memo(function NoteCard({
   onDragEnd?: (e: React.DragEvent) => void;
   onDrop?: (e: React.DragEvent) => void;
   isDragOver?: boolean;
-  onTouchStart?: (e: React.TouchEvent) => void;
-  onTouchMove?: (e: React.TouchEvent) => void;
-  onTouchEnd?: () => void;
+  dropZone?: NoteDropZone | null;
+  showTouchDragHandle?: boolean;
+  isTouchDragging?: boolean;
+  onDragHandleTouchStart?: (e: React.TouchEvent) => void;
+  onDragHandleTouchMove?: (e: React.TouchEvent) => void;
+  onDragHandleTouchEnd?: (e: React.TouchEvent) => void;
+  onDragHandleTouchCancel?: (e: React.TouchEvent) => void;
   cardRef?: (el: HTMLDivElement | null) => void;
   searchQuery?: string;
   showNoteTime?: boolean;
@@ -1165,12 +1227,9 @@ export const NoteCard = React.memo(function NoteCard({
       onContextMenu={onContextMenu}
       // motion.div consumes onDragStart/onDragEnd as Framer Motion gesture
       // props, so native HTML5 drag events must live on a plain DOM element.
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
       className={cn(
         // 只过渡颜色与阴影：transition-all 会把 framer 写入的 transform / opacity 再平滑一遍，布局动画会拖影。
-        "relative flex flex-col w-full min-w-0 max-w-full rounded-lg cursor-pointer border transition-[color,background-color,border-color,box-shadow] duration-fast ease-standard group overflow-hidden",
+        "relative flex flex-row items-stretch w-full min-w-0 max-w-full rounded-lg cursor-pointer border transition-[color,background-color,border-color,box-shadow] duration-fast ease-standard group overflow-hidden",
         isSelected
           ? "bg-accent-primary/10 border-accent-primary/40 shadow-sm"
           : isActive
@@ -1180,9 +1239,14 @@ export const NoteCard = React.memo(function NoteCard({
           : showDivider
           ? "bg-transparent border-x-transparent border-t-transparent border-b-app-border/70 hover:bg-app-hover"
           : "bg-transparent border-transparent hover:bg-app-hover",
-        isDragOver && "border-accent-primary/50 bg-accent-primary/5"
+        isTouchDragging && "opacity-60 ring-1 ring-inset ring-accent-primary/40 bg-accent-primary/5",
+        isDragOver && !dropZone && "border-accent-primary/50 bg-accent-primary/5",
+        isDragOver && dropZone === "before" && "before:absolute before:inset-x-0 before:top-0 before:z-10 before:h-0.5 before:bg-accent-primary",
+        isDragOver && dropZone === "after" && "after:absolute after:inset-x-0 after:bottom-0 after:z-10 after:h-0.5 after:bg-accent-primary",
       )}
       data-note-list-divider={showDivider ? "on" : "off"}
+      data-note-touch-dragging={isTouchDragging ? "true" : undefined}
+      data-note-drop-zone={isDragOver && dropZone ? dropZone : undefined}
     >
       {/* 左侧彩色指示条 */}
       <div className={cn(
@@ -1310,6 +1374,27 @@ export const NoteCard = React.memo(function NoteCard({
           </div>
         )}
       </div>
+
+      {showTouchDragHandle && note.isLocked !== 1 && (
+        <button
+          type="button"
+          data-note-touch-drag-handle=""
+          aria-label={t("noteList.dragHandleAria")}
+          title={t("noteList.dragHandleAria")}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          onTouchStart={onDragHandleTouchStart}
+          onTouchMove={onDragHandleTouchMove}
+          onTouchEnd={onDragHandleTouchEnd}
+          onTouchCancel={onDragHandleTouchCancel}
+          className={cn(
+            "flex w-10 shrink-0 items-center justify-center border-l border-app-border/50 text-tx-tertiary touch-none select-none transition-colors active:bg-accent-primary/15 active:text-accent-primary",
+            isTouchDragging && "bg-accent-primary/15 text-accent-primary",
+          )}
+        >
+          <GripVertical size={16} aria-hidden="true" />
+        </button>
+      )}
     </motion.div>
   );
 });
@@ -1328,14 +1413,18 @@ export function VirtualNoteList({
   onSelectNote,
   onContextMenu,
   useHtmlNoteDragging,
+  showTouchDragHandle,
+  dragNoteId,
   dragOverNoteId,
+  dragDropZone,
   onDragStart,
   onDragOver,
   onDragEnd,
   onDrop,
-  onTouchStart,
-  onTouchMove,
-  onTouchEnd,
+  onDragHandleTouchStart,
+  onDragHandleTouchMove,
+  onDragHandleTouchEnd,
+  onDragHandleTouchCancel,
   noteCardRefs,
   searchQuery,
   showNoteTime,
@@ -1359,14 +1448,18 @@ export function VirtualNoteList({
   onSelectNote: (noteId: string, e: React.MouseEvent) => void;
   onContextMenu: (e: React.MouseEvent, noteId: string) => void;
   useHtmlNoteDragging?: boolean;
+  showTouchDragHandle?: boolean;
+  dragNoteId?: string | null;
   dragOverNoteId?: string | null;
+  dragDropZone?: NoteDropZone | null;
   onDragStart?: (e: React.DragEvent, noteId: string) => void;
   onDragOver?: (e: React.DragEvent, noteId: string) => void;
   onDragEnd?: () => void;
   onDrop?: (e: React.DragEvent, noteId: string) => void;
-  onTouchStart?: (noteId: string, e: React.TouchEvent) => void;
-  onTouchMove?: (e: React.TouchEvent) => void;
-  onTouchEnd?: () => void;
+  onDragHandleTouchStart?: (noteId: string, e: React.TouchEvent) => void;
+  onDragHandleTouchMove?: (e: React.TouchEvent) => void;
+  onDragHandleTouchEnd?: (e: React.TouchEvent) => void;
+  onDragHandleTouchCancel?: (e: React.TouchEvent) => void;
   noteCardRefs?: React.MutableRefObject<Map<string, HTMLDivElement>>;
   searchQuery?: string;
   showNoteTime?: boolean;
@@ -1496,9 +1589,13 @@ export function VirtualNoteList({
               onDragEnd={() => onDragEnd?.()}
               onDrop={(e) => onDrop?.(e, note.id)}
               isDragOver={dragOverNoteId === note.id}
-              onTouchStart={(e) => onTouchStart?.(note.id, e)}
-              onTouchMove={onTouchMove}
-              onTouchEnd={onTouchEnd}
+              dropZone={dragOverNoteId === note.id ? dragDropZone : null}
+              showTouchDragHandle={showTouchDragHandle}
+              isTouchDragging={showTouchDragHandle && dragNoteId === note.id}
+              onDragHandleTouchStart={(e) => onDragHandleTouchStart?.(note.id, e)}
+              onDragHandleTouchMove={onDragHandleTouchMove}
+              onDragHandleTouchEnd={onDragHandleTouchEnd}
+              onDragHandleTouchCancel={onDragHandleTouchCancel}
               searchQuery={searchQuery}
               showNoteTime={showNoteTime}
               showDivider={!!showDividers && startIndex + visibleIndex < notes.length - 1}
@@ -1678,6 +1775,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   const [notesLoadError, setNotesLoadError] = useState<string | null>(null);
   const [loadedNotesQueryKey, setLoadedNotesQueryKey] = useState<string | null>(null);
   const [pendingRevealNoteId, setPendingRevealNoteId] = useState<string | null>(null);
+  const explicitRevealNoteIdRef = useRef<string | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
   const notesFetchSeqRef = useRef(0);
   const notesQueryKeyRef = useRef("");
@@ -1765,6 +1863,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   const [sharedNoteIds, setSharedNoteIds] = useState<Set<string>>(new Set());
   const [dragNoteId, setDragNoteId] = useState<string | null>(null);
   const [dragOverNoteId, setDragOverNoteId] = useState<string | null>(null);
+  const [touchReorderMode, setTouchReorderMode] = useState(false);
+  const [touchDropZone, setTouchDropZone] = useState<NoteDropZone | null>(null);
+  const desktopDropZoneRef = useRef<NoteDropZone | null>(null);
   // 外部文件拖拽状态：用于渲染列表上的拖拽接收 overlay。
   // 与内部排序拖拽（dragNoteId / dragOverNoteId）互斥，允许同时存在但不同时激活。
   const [isFileDragging, setIsFileDragging] = useState(false);
@@ -1782,14 +1883,16 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     done: number;
     total: number;
   } | null>(null);
-  // 移动端触摸拖拽状态
+  // 移动端触摸拖拽状态（仅在排序模式下通过固定拖动手柄触发）
   const touchDragRef = useRef<{
     noteId: string;
     startY: number;
     startX: number;
     currentY: number;
     isDragging: boolean;
-    ghostEl: HTMLDivElement | null;
+    targetId: string | null;
+    zone: NoteDropZone | null;
+    rawTargetId: string | null;
   } | null>(null);
   const noteCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   // 非虚拟列表分支用 Radix ScrollArea 包裹，需要在切换筛选条件时把内部 viewport
@@ -2240,22 +2343,29 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   }, [notesQueryKey]);
 
   useEffect(() => {
-    setPendingRevealNoteId(directNotebookScope ? state.activeNote?.id || null : null);
+    if (!directNotebookScope) {
+      if (!explicitRevealNoteIdRef.current) setPendingRevealNoteId(null);
+      return;
+    }
+    setPendingRevealNoteId(explicitRevealNoteIdRef.current || state.activeNote?.id || null);
   }, [directNotebookScope, state.activeNote?.id]);
 
   useEffect(() => {
-    if (!directNotebookScope) return;
     const reveal = (event: Event) => {
       const noteId = (event as CustomEvent<{ noteId?: string }>).detail?.noteId;
       if (!noteId) return;
+      explicitRevealNoteIdRef.current = noteId;
       setDateFilter(null);
       setPendingRevealNoteId(noteId);
     };
     window.addEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, reveal);
     return () => window.removeEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, reveal);
-  }, [directNotebookScope]);
+  }, []);
 
   const finishNoteReveal = useCallback((noteId: string) => {
+    if (explicitRevealNoteIdRef.current === noteId) {
+      explicitRevealNoteIdRef.current = null;
+    }
     setPendingRevealNoteId((current) => current === noteId ? null : current);
   }, []);
   const readyRevealNoteId = directNotebookScope && loadedNotesQueryKey === notesQueryKey && !state.isLoading
@@ -2284,6 +2394,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
 
   const handleSelectNote = async (noteId: string, e?: React.MouseEvent) => {
+    if (touchReorderMode && e) return;
     const isCtrl = !!e && (e.ctrlKey || e.metaKey);
     const isShift = !!e && e.shiftKey;
 
@@ -2322,6 +2433,11 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       setLastClickedId(noteId);
       // 若用户点击的是已选中的唯一一项以外的项目，继续打开
       // 这里选择"先退出多选、再正常打开"：更直观
+    }
+
+    const activeSearchQuery = state.viewMode === "search" ? state.searchQuery.trim() : "";
+    if (activeSearchQuery) {
+      requestSearchLocate(noteId, activeSearchQuery);
     }
 
     const pending = sortedNotes.find((note) => note.id === noteId);
@@ -2371,6 +2487,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       },
       request: () => api.getNote(noteId),
       onSuccess: (note) => {
+        if (activeSearchQuery) {
+          requestSearchLocate(note.id, activeSearchQuery);
+        }
         if (note.noteType === "sheet") {
           pushSheetAppPath(note.id);
           return;
@@ -2920,6 +3039,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             { id: "export_png", label: t("note.exportAsPng") || "图片 PNG", icon: <ImageIcon size={14} /> },
             { id: "export_jpg", label: t("note.exportAsJpg") || "图片 JPG", icon: <ImageIcon size={14} /> },
             { id: "export_word", label: t("noteList.exportAsWord") || "Word", icon: <FileType2 size={14} /> },
+            { id: "export_html", label: t("htmlNoteFormat.exportAsHtml"), icon: <FileCode size={14} /> },
           ],
         },
       ],
@@ -3301,6 +3421,20 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         }
         break;
       }
+      case "export_html": {
+        // 单笔记导出独立 .html：图片内联、脚本剥除；用户在系统保存面板取消时不提示。
+        haptic.light();
+        const toastId = toast.info(t('export.exportingNote', { name: targetNote.title }), 0);
+        try {
+          const saved = await exportSingleNoteAsHtml(targetId);
+          toast.dismiss(toastId);
+          if (saved) toast.success(t('export.exportComplete'));
+        } catch (err) {
+          toast.dismiss(toastId);
+          toast.error(err instanceof Error && err.message ? err.message : t('export.exportFailed', { error: String(err) }));
+        }
+        break;
+      }
       case "trash": {
         haptic.heavy();
         // 若右键目标在多选中且多选 >1，批量移入回收站
@@ -3423,6 +3557,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     );
     const failed = results.filter((r) => r.status === "rejected").length;
     const success = ids.length - failed;
+    if (success > 0) {
+      rememberLastMoveNotebook(moveModal.sourceWorkspaceId, targetNotebookId);
+    }
 
     // 识别"跨工作区被后端拒绝"的专属错误码，给出显式提示——否则会落到
     // bulkMoveFailed 的通用"移动失败"文案，让用户不知道问题是什么。
@@ -3468,11 +3605,63 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
   // 是否允许拖拽排序：仅在 manual 排序模式 + 笔记本/全部/收藏/标签 视图下生效。
   // 非 manual 模式下，列表顺序由后端 ORDER BY 决定，拖拽完一刷新就被覆盖，没意义。
-  const canDragSort = sortPref.by === "manual" && (
+  const canManualSortView = (
     state.viewMode === "notebook" || state.viewMode === "all" || state.viewMode === "favorites" || state.viewMode === "tag"
   );
+  const canDragSort = sortPref.by === "manual" && canManualSortView;
   const useHtmlNoteDragging = shouldUseHtmlNoteDragging(canDragSort, isCoarsePointer());
+  const showTouchReorderAction = shouldShowTouchReorderAction(canManualSortView, isMobileTouchViewport());
+  const showTouchDragHandle = shouldUseTouchDragHandle(canDragSort, touchReorderMode);
   const noteDragHint = getNoteListDragHint(canDragSort);
+
+  const exitTouchReorderMode = useCallback(() => {
+    touchDragRef.current = null;
+    setDragNoteId(null);
+    setDragOverNoteId(null);
+    setTouchDropZone(null);
+    setTouchReorderMode(false);
+  }, []);
+
+  const handleToggleTouchReorderMode = useCallback(() => {
+    if (touchReorderMode) {
+      exitTouchReorderMode();
+      return;
+    }
+    if (!canManualSortView) return;
+    if (sortPref.by !== "manual") {
+      const nextPref = { by: "manual" as const, dir: "desc" as const };
+      setSortPref(nextPref);
+      saveSortPref(nextPref);
+    }
+    setSelectedIds(new Set());
+    setTouchReorderMode(true);
+  }, [canManualSortView, exitTouchReorderMode, sortPref.by, touchReorderMode]);
+
+  useEffect(() => {
+    if (!canDragSort && touchReorderMode) {
+      exitTouchReorderMode();
+    }
+  }, [canDragSort, exitTouchReorderMode, touchReorderMode]);
+
+  useEffect(() => {
+    exitTouchReorderMode();
+  }, [state.viewMode, state.selectedNotebookId, exitTouchReorderMode]);
+
+  useEffect(() => {
+    if (!touchReorderMode) return;
+    const unregisterBack = registerMobileBackHandler("sheet", () => {
+      exitTouchReorderMode();
+      return true;
+    });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") exitTouchReorderMode();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      unregisterBack();
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [exitTouchReorderMode, touchReorderMode]);
 
   // 判别 DataTransfer 是否带"操作系统外部文件"——
   // 这是区分"内部笔记排序拖拽 vs 用户从桌面/资源管理器拖入文件"的唯一可靠依据。
@@ -3594,6 +3783,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   // 拖拽排序处理（桌面端 HTML5 Drag API）
   const handleDragStart = useCallback((e: React.DragEvent, noteId: string) => {
     setDragNoteId(noteId);
+    desktopDropZoneRef.current = null;
+    setTouchDropZone(null);
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("application/x-nowen-note", noteId);
     e.dataTransfer.setData("text/plain", noteId);
@@ -3605,24 +3796,39 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     if (hasExternalFiles(e)) {
       e.dataTransfer.dropEffect = "copy";
       if (dragOverNoteId) setDragOverNoteId(null);
+      if (desktopDropZoneRef.current !== null) {
+        desktopDropZoneRef.current = null;
+        setTouchDropZone(null);
+      }
       return;
     }
     const source = sortedNotes.find((note) => note.id === dragNoteId);
     const target = sortedNotes.find((note) => note.id === noteId);
-    if (!source || !target || (source.isPinned === 1) !== (target.isPinned === 1)) {
+    if (!source || !target || !canNotesBeReorderedTogether(source, target)) {
       e.dataTransfer.dropEffect = "none";
       if (dragOverNoteId) setDragOverNoteId(null);
+      if (desktopDropZoneRef.current !== null) {
+        desktopDropZoneRef.current = null;
+        setTouchDropZone(null);
+      }
       return;
     }
+    const zone = getDropZoneFromClientY(e.clientY, e.currentTarget.getBoundingClientRect());
     e.dataTransfer.dropEffect = "move";
-    if (noteId !== dragNoteId) {
+    if (noteId !== dragOverNoteId) {
       setDragOverNoteId(noteId);
+    }
+    if (desktopDropZoneRef.current !== zone) {
+      desktopDropZoneRef.current = zone;
+      setTouchDropZone(zone);
     }
   }, [dragNoteId, dragOverNoteId, sortedNotes]);
 
   const handleDragEnd = useCallback(() => {
     setDragNoteId(null);
     setDragOverNoteId(null);
+    desktopDropZoneRef.current = null;
+    setTouchDropZone(null);
   }, []);
 
   // 列表空白区域兜底：用户拖文件到没有笔记的位置也能识别（方案 B：全列表都收）
@@ -3649,11 +3855,15 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       return;
     }
     const sourceId = dragNoteId;
+    const dropZone = desktopDropZoneRef.current
+      ?? getDropZoneFromClientY(e.clientY, e.currentTarget.getBoundingClientRect());
     setDragNoteId(null);
     setDragOverNoteId(null);
+    desktopDropZoneRef.current = null;
+    setTouchDropZone(null);
     if (!sourceId || sourceId === targetNoteId) return;
 
-    const result = reorderNotesWithinNotebook(sortedNotes, sourceId, targetNoteId, "before");
+    const result = reorderNotesWithinNotebook(sortedNotes, sourceId, targetNoteId, dropZone);
     if (!result) {
       const source = sortedNotes.find((n) => n.id === sourceId);
       const target = sortedNotes.find((n) => n.id === targetNoteId);
@@ -3667,6 +3877,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     actions.setNotes(result.notes);
     try {
       await api.reorderNotes(result.items);
+      emitKnowledgeTreeRefresh("notes-reordered-from-note-list");
       toast.success("排序已保存");
     } catch (err) {
       console.error("Failed to reorder notes:", err);
@@ -3675,67 +3886,104 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     }
   }, [dragNoteId, sortedNotes, actions, fetchNotes]);
 
-  // 移动端触摸拖拽处理
-  const handleTouchStart = useCallback((noteId: string, e: React.TouchEvent) => {
-    if (!canDragSort) return;
+  // 移动端触摸拖拽处理（仅在排序模式下通过固定拖动手柄触发，避免滑动列表误触改排序）
+  const handleDragHandleTouchStart = useCallback((noteId: string, e: React.TouchEvent) => {
+    if (!showTouchDragHandle) return;
     const touch = e.touches[0];
+    if (!touch) return;
+    const source = sortedNotes.find((note) => note.id === noteId);
+    if (!source || source.isLocked === 1) return;
+    e.stopPropagation();
     touchDragRef.current = {
       noteId,
       startY: touch.clientY,
       startX: touch.clientX,
       currentY: touch.clientY,
-      isDragging: false,
-      ghostEl: null,
+      isDragging: true,
+      targetId: null,
+      zone: null,
+      rawTargetId: null,
     };
-  }, [canDragSort]);
+    setDragNoteId(noteId);
+    setDragOverNoteId(null);
+    setTouchDropZone(null);
+    haptic.light();
+  }, [showTouchDragHandle, sortedNotes]);
 
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+  const handleDragHandleTouchMove = useCallback((e: React.TouchEvent) => {
     const td = touchDragRef.current;
-    if (!td) return;
+    if (!td || !td.isDragging) return;
     const touch = e.touches[0];
-    const deltaY = Math.abs(touch.clientY - td.startY);
-    const deltaX = Math.abs(touch.clientX - td.startX);
-
-    // 判断是否开始拖拽（纵向移动超过 10px 且大于横向）
-    if (!td.isDragging && deltaY > 10 && deltaY > deltaX) {
-      td.isDragging = true;
-      setDragNoteId(td.noteId);
-      haptic.light();
-    }
-
-    if (!td.isDragging) return;
+    if (!touch) return;
+    e.stopPropagation();
     td.currentY = touch.clientY;
 
-    // 检测当前触摸位置下的笔记卡片
-    let foundTarget: string | null = null;
+    const cardRects: [string, DOMRect][] = [];
     noteCardRefs.current.forEach((el, id) => {
-      if (id === td.noteId) return;
-      const rect = el.getBoundingClientRect();
-      if (touch.clientY >= rect.top && touch.clientY <= rect.bottom) {
-        foundTarget = id;
-      }
+      cardRects.push([id, el.getBoundingClientRect()]);
     });
-    setDragOverNoteId(foundTarget);
-  }, []);
+    const hit = findTouchDropTarget(touch.clientY, td.noteId, cardRects);
+    td.rawTargetId = hit?.noteId ?? null;
 
-  const handleTouchEnd = useCallback(async () => {
-    const td = touchDragRef.current;
-    touchDragRef.current = null;
-
-    if (!td || !td.isDragging) {
-      setDragNoteId(null);
+    if (!hit) {
+      td.targetId = null;
+      td.zone = null;
       setDragOverNoteId(null);
+      setTouchDropZone(null);
       return;
     }
 
-    const sourceId = td.noteId;
-    const targetId = dragOverNoteId;
+    const source = sortedNotes.find((note) => note.id === td.noteId);
+    const target = sortedNotes.find((note) => note.id === hit.noteId);
+    if (!source || !target || !canNotesBeReorderedTogether(source, target)) {
+      td.targetId = null;
+      td.zone = null;
+      setDragOverNoteId(null);
+      setTouchDropZone(null);
+      return;
+    }
+
+    td.targetId = hit.noteId;
+    td.zone = hit.zone;
+    setDragOverNoteId(hit.noteId);
+    setTouchDropZone(hit.zone);
+  }, [sortedNotes]);
+
+  const handleDragHandleTouchCancel = useCallback((e?: React.TouchEvent) => {
+    e?.stopPropagation();
+    touchDragRef.current = null;
     setDragNoteId(null);
     setDragOverNoteId(null);
+    setTouchDropZone(null);
+  }, []);
 
-    if (!targetId || sourceId === targetId) return;
+  const handleDragHandleTouchEnd = useCallback(async (e?: React.TouchEvent) => {
+    e?.stopPropagation();
+    const td = touchDragRef.current;
+    touchDragRef.current = null;
 
-    const result = reorderNotesWithinNotebook(sortedNotes, sourceId, targetId, "before");
+    setDragNoteId(null);
+    setDragOverNoteId(null);
+    setTouchDropZone(null);
+
+    if (!td || !td.isDragging) return;
+
+    const sourceId = td.noteId;
+    const targetId = td.targetId;
+    const zone = td.zone;
+
+    if (!targetId || !zone || sourceId === targetId) {
+      if (td.rawTargetId) {
+        const source = sortedNotes.find((n) => n.id === sourceId);
+        const rawTarget = sortedNotes.find((n) => n.id === td.rawTargetId);
+        if (source && rawTarget && source.notebookId !== rawTarget.notebookId) {
+          toast.warning("不同笔记本内的笔记不能直接排序");
+        }
+      }
+      return;
+    }
+
+    const result = reorderNotesWithinNotebook(sortedNotes, sourceId, targetId, zone);
     if (!result) return;
 
     actions.setNotes(result.notes);
@@ -3743,13 +3991,14 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
     try {
       await api.reorderNotes(result.items);
+      emitKnowledgeTreeRefresh("notes-reordered-from-note-list");
       toast.success("排序已保存");
     } catch (err) {
       console.error("Failed to reorder notes:", err);
       toast.error("排序保存失败");
       await fetchNotes();
     }
-  }, [dragOverNoteId, sortedNotes, actions, fetchNotes]);
+  }, [sortedNotes, actions, fetchNotes]);
 
   const viewTitles: Record<string, string> = {
     all: t('noteList.allNotes'),
@@ -4023,6 +4272,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
           titleOnly={titleOnly}
           onToggleTitleOnly={() => userPrefs.setPref("noteListTitleOnly", !titleOnly)}
           onToggleCalendar={() => setShowCalendar((v) => !v)}
+          touchReorderMode={touchReorderMode}
+          onToggleTouchReorderMode={showTouchReorderAction ? handleToggleTouchReorderMode : undefined}
         />
       )}
 
@@ -4042,6 +4293,26 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             onClear={() => setDateFilter(null)}
             dateCounts={dateCounts}
           />
+        </div>
+      )}
+
+      {showTouchDragHandle && (
+        <div
+          data-note-list-reorder-banner=""
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-accent-primary/25 bg-accent-primary/10 px-3 py-1.5"
+        >
+          <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-accent-primary">
+            <GripVertical size={14} className="shrink-0" aria-hidden="true" />
+            <span className="truncate">{t("noteList.reorderModeHint")}</span>
+          </span>
+          <button
+            type="button"
+            data-note-list-reorder-done=""
+            onClick={exitTouchReorderMode}
+            className="shrink-0 rounded-md bg-accent-primary px-2.5 py-1 text-xs font-medium text-white transition-opacity active:opacity-80"
+          >
+            {t("noteList.reorderDone")}
+          </button>
         </div>
       )}
 
@@ -4406,7 +4677,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
               </p>
             </div>
           </div>
-        )}      <PullToRefresh onRefresh={handlePullRefresh}>
+        )}      <PullToRefresh onRefresh={handlePullRefresh} disabled={touchReorderMode}>
         {/* 笔记数量较少时使用普通渲染，较多时使用虚拟滚动 */}
         {sortedNotes.length > 100 ? (
           <VirtualNoteList
@@ -4420,16 +4691,26 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             sharedNoteIds={sharedNoteIds}
             selectedIds={selectedIds}
             onSelectNote={handleSelectNote}
-            onContextMenu={(e, noteId) => openMenu(e, noteId, "note")}
+            onContextMenu={(e, noteId) => {
+              if (touchReorderMode) {
+                e.preventDefault();
+                return;
+              }
+              openMenu(e, noteId, "note");
+            }}
             useHtmlNoteDragging={useHtmlNoteDragging}
+            showTouchDragHandle={showTouchDragHandle}
+            dragNoteId={dragNoteId}
             dragOverNoteId={dragOverNoteId}
+            dragDropZone={touchDropZone}
             onDragStart={handleDragStart}
             onDragOver={handleDragOver}
             onDragEnd={handleDragEnd}
             onDrop={handleDrop}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
+            onDragHandleTouchStart={handleDragHandleTouchStart}
+            onDragHandleTouchMove={handleDragHandleTouchMove}
+            onDragHandleTouchEnd={handleDragHandleTouchEnd}
+            onDragHandleTouchCancel={handleDragHandleTouchCancel}
             noteCardRefs={noteCardRefs}
             searchQuery={state.searchQuery || undefined}
             showNoteTime={showNoteTime}
@@ -4468,16 +4749,26 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
                 isShared={sharedNoteIds.has(note.id)}
                 isSelected={selectedIds.has(note.id)}
                 onClick={(e) => handleSelectNote(note.id, e)}
-                onContextMenu={(e) => openMenu(e, note.id, "note")}
+                onContextMenu={(e) => {
+                  if (touchReorderMode) {
+                    e.preventDefault();
+                    return;
+                  }
+                  openMenu(e, note.id, "note");
+                }}
                 draggable={useHtmlNoteDragging}
                 onDragStart={(e) => handleDragStart(e, note.id)}
                 onDragOver={(e) => handleDragOver(e, note.id)}
                 onDragEnd={handleDragEnd}
                 onDrop={(e) => handleDrop(e, note.id)}
                 isDragOver={dragOverNoteId === note.id}
-                onTouchStart={(e) => handleTouchStart(note.id, e)}
-                onTouchMove={handleTouchMove}
-                onTouchEnd={handleTouchEnd}
+                dropZone={dragOverNoteId === note.id ? touchDropZone : null}
+                showTouchDragHandle={showTouchDragHandle}
+                isTouchDragging={showTouchDragHandle && dragNoteId === note.id}
+                onDragHandleTouchStart={(e) => handleDragHandleTouchStart(note.id, e)}
+                onDragHandleTouchMove={handleDragHandleTouchMove}
+                onDragHandleTouchEnd={handleDragHandleTouchEnd}
+                onDragHandleTouchCancel={handleDragHandleTouchCancel}
                 searchQuery={state.searchQuery || undefined}
                 showNoteTime={showNoteTime}
                 showDivider={showDividers && noteIndex < sortedNotes.length - 1}

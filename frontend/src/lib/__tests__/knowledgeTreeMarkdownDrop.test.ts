@@ -4,6 +4,7 @@ import {
   findKnowledgeTreeDropRow,
   formatMarkdownImportFailures,
   hasExternalFilePayload,
+  isHtmlDropFile,
   isMarkdownDropFile,
   isPptDropFile,
   isSheetDropFile,
@@ -207,5 +208,141 @@ describe("knowledgeTreeMarkdownDrop", () => {
     const escapeBytes = await escapeZip.generateAsync({ type: "uint8array" });
     const escapeFile = new File([escapeBytes], "escape.zip", { type: "application/zip" });
     await expect(importMarkdownZipFileIntoKnowledgeTree(escapeFile, null)).rejects.toThrow(/超出压缩包根目录/);
+  });
+
+  it("imports Markdown ZIP with HTML <img> tags, parenthesized filenames, and wrapper root directories", async () => {
+    const JSZip = (await import("jszip")).default;
+    const { api } = await import("@/lib/api");
+    const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
+    const { importMarkdownZipFileIntoKnowledgeTree } = await import("@/lib/knowledgeTreeMarkdownDrop");
+
+    let nextAttachment = 1;
+    const uploadedFiles: string[] = [];
+    let savedContent = "";
+
+    vi.spyOn(knowledgeTreeApi, "create").mockResolvedValue({
+      id: "node-2",
+      resourceId: "note-2",
+      nodeType: "markdown",
+    } as never);
+    vi.spyOn(knowledgeTreeApi, "remove").mockResolvedValue({} as never);
+    vi.spyOn(api.attachments, "upload").mockImplementation(async (_noteId, file) => {
+      uploadedFiles.push(file.name);
+      const id = `att-html-${nextAttachment++}`;
+      return { id, url: `/api/attachments/${id}` } as never;
+    });
+    vi.spyOn(api.attachments, "remove").mockResolvedValue({} as never);
+    vi.spyOn(api, "getNote").mockResolvedValue({ id: "note-2", version: 1 } as never);
+    vi.spyOn(api, "updateNoteConfirmed").mockImplementation(async (_id, patch) => {
+      savedContent = String(patch.content || "");
+      return { id: "note-2", title: patch.title, content: savedContent } as never;
+    });
+
+    const zip = new JSZip();
+    zip.file("export/sub/doc.md", [
+      "# Typora 导出",
+      "![截图](assets/Screenshot (1).png)",
+      '<img src="../assets/inline-width.png" width="480" />',
+      "```html",
+      '<img src="../assets/inline-width.png" />',
+      "```",
+    ].join("\n"));
+    zip.file("export/assets/Screenshot (1).png", new Uint8Array([137, 80, 78, 71]));
+    zip.file("export/assets/inline-width.png", new Uint8Array([137, 80, 78, 71]));
+    const zipBytes = await zip.generateAsync({ type: "uint8array" });
+    const zipFile = new File([zipBytes], "typora.zip", { type: "application/zip" });
+
+    const result = await importMarkdownZipFileIntoKnowledgeTree(zipFile, null);
+    expect(result.failures).toEqual([]);
+    expect(result.imported).toHaveLength(1);
+    expect(uploadedFiles.sort()).toEqual(["Screenshot (1).png", "inline-width.png"]);
+    expect(savedContent).toContain("![截图](/api/attachments/att-html-1)");
+    expect(savedContent).toContain('<img src="/api/attachments/att-html-2" width="480" />');
+    expect(savedContent).toContain('```html\n<img src="../assets/inline-width.png" />');
+  });
+
+  describe("HTML files", () => {
+    // jsdom 的 File 没有 arrayBuffer()（浏览器、Electron 与 WebView 都有），按 sheetNoteService 测试的做法补上。
+    const htmlFile = (html: string, name: string) => {
+      const file = new File([html], name, { type: "text/html" });
+      Object.defineProperty(file, "arrayBuffer", { value: async () => new TextEncoder().encode(html).buffer });
+      return file;
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("accepts .html and .htm files case-insensitively for knowledge-tree drops", () => {
+      expect(isHtmlDropFile({ name: "页面.html" })).toBe(true);
+      expect(isHtmlDropFile({ name: "SAVED.HTM" })).toBe(true);
+      expect(isHtmlDropFile({ name: "page.xhtml" })).toBe(false);
+      expect(isHtmlDropFile({ name: "page.html.txt" })).toBe(false);
+
+      const files = [
+        new File(["# A"], "a.md", { type: "text/markdown" }),
+        new File(["<p>x</p>"], "页面.html", { type: "text/html" }),
+        new File(["<p>y</p>"], "OLD.HTM", { type: "text/html" }),
+        new File(["hello"], "b.txt", { type: "text/plain" }),
+      ];
+      expect(knowledgeTreeFilesFromDataTransfer({
+        files: files as unknown as FileList,
+      }).map((file) => file.name)).toEqual(["a.md", "页面.html", "OLD.HTM"]);
+    });
+
+    it("imports an HTML file as a display-only html note that keeps its styles", async () => {
+      const { api } = await import("@/lib/api");
+      const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
+      const { importHtmlFilesIntoKnowledgeTree } = await import("@/lib/knowledgeTreeMarkdownDrop");
+
+      const create = vi.spyOn(knowledgeTreeApi, "create").mockResolvedValue({
+        id: "node-html", resourceId: "note-html", nodeType: "note",
+      } as never);
+      const remove = vi.spyOn(knowledgeTreeApi, "remove").mockResolvedValue({} as never);
+      vi.spyOn(api, "getNote").mockResolvedValue({ id: "note-html", version: 3 } as never);
+      const update = vi.spyOn(api, "updateNoteConfirmed").mockImplementation(async (id, patch) => ({ id, ...patch }) as never);
+
+      const page = [
+        "<!DOCTYPE html><html><head><title>季度报告</title>",
+        "<style>.card{color:#c00}</style><script>alert(1)</script></head>",
+        '<body><div class="card" onclick="steal()">正文 <a href="javascript:alert(2)">链接</a></div></body></html>',
+      ].join("");
+      const result = await importHtmlFilesIntoKnowledgeTree([
+        htmlFile(page, "report.html"),
+        new File(["# skip"], "skip.md", { type: "text/markdown" }),
+      ], "folder-1");
+
+      expect(result.failures).toEqual([]);
+      expect(result.imported).toHaveLength(1);
+      expect(create).toHaveBeenCalledWith({ parentId: "folder-1", nodeType: "note", title: "季度报告" });
+      expect(update).toHaveBeenCalledTimes(1);
+      const [noteId, patch] = update.mock.calls[0];
+      expect(noteId).toBe("note-html");
+      expect(patch).toMatchObject({ title: "季度报告", contentFormat: "html", version: 3, contentText: "正文 链接" });
+      expect(patch.content).toMatch(/^<!DOCTYPE html>/);
+      expect(patch.content).toContain("<style>.card{color:#c00}</style>");
+      expect(patch.content).toContain('class="card"');
+      expect(patch.content).not.toMatch(/<script|onclick|javascript:/i);
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("removes the created tree node when saving the HTML note fails", async () => {
+      const { api } = await import("@/lib/api");
+      const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
+      const { importHtmlFileIntoKnowledgeTree } = await import("@/lib/knowledgeTreeMarkdownDrop");
+
+      vi.spyOn(knowledgeTreeApi, "create").mockResolvedValue({
+        id: "node-failed", resourceId: "note-failed", nodeType: "note",
+      } as never);
+      const remove = vi.spyOn(knowledgeTreeApi, "remove").mockResolvedValue({} as never);
+      vi.spyOn(api, "getNote").mockResolvedValue({ id: "note-failed", version: 1 } as never);
+      vi.spyOn(api, "updateNoteConfirmed").mockRejectedValue(new Error("VERSION_CONFLICT"));
+
+      await expect(importHtmlFileIntoKnowledgeTree(
+        htmlFile("<p>片段</p>", "fragment.htm"),
+        null,
+      )).rejects.toThrow("VERSION_CONFLICT");
+      expect(remove).toHaveBeenCalledWith("node-failed", "subtree");
+    });
   });
 });

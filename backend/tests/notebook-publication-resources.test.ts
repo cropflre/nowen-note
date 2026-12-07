@@ -90,6 +90,47 @@ test("published knowledge resources include notes, sheets and mindmaps inside th
   assert.equal(denied, null);
 });
 
+test("published knowledge resources keep pinned notes first and preserve manual sortOrder within each group", async () => {
+  const [{ getDb }, { ensureKnowledgeTreeTables }, resourceModule] = await Promise.all([
+    import("../src/db/schema"),
+    import("../src/db/knowledgeTreeMigration"),
+    import("../src/services/notebookPublicationResources"),
+  ]);
+  const db = getDb();
+  ensureKnowledgeTreeTables(db);
+
+  db.prepare("INSERT INTO notebooks (id, userId, name, icon) VALUES (?, ?, ?, ?)").run("nb-sort", "owner", "排序目录", "📚");
+
+  // 模拟 NoteList 分组手动重排结果：置顶组与普通组各自从 0 开始编号 sortOrder
+  const insertNote = db.prepare(`
+    INSERT INTO notes (id, userId, notebookId, title, content, contentText, contentFormat, note_type, isPinned, sortOrder, updatedAt)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  insertNote.run("n-regular-0", "owner", "nb-sort", "A 普通第一", "", "", "markdown", "normal", 0, 0, "2026-01-05 10:00:00");
+  insertNote.run("n-regular-1", "owner", "nb-sort", "B 普通第二", "", "", "markdown", "normal", 0, 1, "2026-01-06 10:00:00");
+  insertNote.run("n-pinned-1", "owner", "nb-sort", "Z 置顶第二", "", "", "markdown", "normal", 1, 1, "2026-01-01 10:00:00");
+  insertNote.run("n-pinned-0", "owner", "nb-sort", "M 置顶第一", "", "", "markdown", "normal", 1, 0, "2026-01-02 10:00:00");
+  // 未手动排序（同为 sortOrder=5）的两条普通笔记应按 updatedAt DESC 兜底
+  insertNote.run("n-tie-old", "owner", "nb-sort", "A 较旧", "", "", "markdown", "normal", 0, 5, "2026-01-01 08:00:00");
+  insertNote.run("n-tie-new", "owner", "nb-sort", "Z 较新", "", "", "markdown", "normal", 0, 5, "2026-01-09 08:00:00");
+
+  const resources = resourceModule
+    .listPublishedKnowledgeResources(db, "nb-sort")
+    .filter((resource) => resource.resourceType !== "notebook");
+
+  assert.deepEqual(
+    resources.map((resource) => ({ id: resource.resourceId, isPinned: resource.isPinned, sortOrder: resource.sortOrder })),
+    [
+      { id: "n-pinned-0", isPinned: 1, sortOrder: 0 },
+      { id: "n-pinned-1", isPinned: 1, sortOrder: 1 },
+      { id: "n-regular-0", isPinned: 0, sortOrder: 0 },
+      { id: "n-regular-1", isPinned: 0, sortOrder: 1 },
+      { id: "n-tie-new", isPinned: 0, sortOrder: 5 },
+      { id: "n-tie-old", isPinned: 0, sortOrder: 5 },
+    ],
+  );
+});
+
 test.after(() => {
   closeDb?.();
   fs.rmSync(tmpDir, { recursive: true, force: true });

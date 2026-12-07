@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ColumnToolbar } from "./ColumnToolbar";
 import { getSlashEditorId } from "./extensions/SlashCommandExtension";
 import { addBlockBelow, convertBlock, copyBlock, cutBlock, deleteBlock, pasteBlock, type AddBelowType, type BlockTarget } from "./blockMenuActions";
+import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { toast } from "@/lib/toast";
 
 const dragHandlePosition = { placement: "left-start" as const };
@@ -19,6 +20,7 @@ const targets: { key: string; target: BlockTarget; insert: AddBelowType }[] = [
 
 export default function RichTextBlockControls({ editor, editable, isMobile }: { editor: Editor; editable: boolean; isMobile: boolean }) {
   const { t } = useTranslation();
+  const { prefs } = useEditorExperiencePrefs();
   const hovered = useRef<{ pos: number; leaf: boolean } | null>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ from: number; top: number; left: number; doc: typeof editor.state.doc } | null>(null);
@@ -82,15 +84,17 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
   return <>
     {!isMobile && <>
       <ColumnToolbar editor={editor} editable={editable} />
-      <DragHandle editor={editor} className="tiptap-drag-handle" computePositionConfig={dragHandlePosition} nested={{ edgeDetection: "none" }} onNodeChange={({ node, pos }) => {
-        hovered.current = node && pos >= 0 ? { pos, leaf: node.isLeaf } : null;
-      }}>
-        <button type="button" className="tiptap-drag-handle__grip" aria-label={t("slash.blockMenu")} onClick={(event) => {
-          event.preventDefault();
-          const target = hovered.current;
-          if (target) open(target.pos + (target.leaf ? 0 : 1), event.currentTarget.getBoundingClientRect());
-        }}><GripVertical size={16} /></button>
-      </DragHandle>
+      {prefs.showBlockHandle && (
+        <DragHandle editor={editor} className="tiptap-drag-handle" computePositionConfig={dragHandlePosition} nested={{ edgeDetection: "none" }} onNodeChange={({ node, pos }) => {
+          hovered.current = node && pos >= 0 ? { pos, leaf: node.isLeaf } : null;
+        }}>
+          <button type="button" className="tiptap-drag-handle__grip" aria-label={t("slash.blockMenu")} onClick={(event) => {
+            event.preventDefault();
+            const target = hovered.current;
+            if (target) open(target.pos + (target.leaf ? 0 : 1), event.currentTarget.getBoundingClientRect());
+          }}><GripVertical size={16} /></button>
+        </DragHandle>
+      )}
     </>}
     {menu && createPortal(<div ref={popup} role="menu" aria-label={t("slash.blockMenu")} className="fixed z-[80] w-56 overflow-y-auto rounded-lg border border-app-border bg-app-elevated p-1 shadow-xl" style={{ top: menu.top, left: menu.left, maxHeight: `min(360px, calc(100dvh - ${menu.top + 8}px))` }} onMouseDown={(event) => event.preventDefault()}>
       {panel === "main" ? <>

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { connectSyncServer, disableSync, fetchSyncDiagnostics, fetchSyncSettings, triggerSyncNow, type SyncDiagnostics, type SyncSettingsResponse } from "@/lib/syncLocalApi";
 import { getServerUrl } from "@/lib/api";
 import { formatAppDateTime } from "@/lib/dateTime";
-import { isMobileLocalMode, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
+import { hasSavedMobileAccountSession, isMobileLocalMode, requestMobileAccountLogin, resumeMobileAccountMode } from "@/lib/mobileLocalMode";
 import { OfflineAvailability } from "./OfflineAvailability";
 
 export default function MobileSyncSettings() {
@@ -28,8 +28,23 @@ export default function MobileSyncSettings() {
     const timer = window.setInterval(() => { void reload(); }, 5000);
     return () => window.clearInterval(timer);
   }, [reload]);
+  // 独立的「仅此设备」空间与账号库是两份数据；在账号库里关掉同步只是暂停，笔记都还在。
+  const localSpace = isMobileLocalMode();
+  const savedAccount = localSpace && hasSavedMobileAccountSession();
+  const resumeAccount = () => {
+    if (!resumeMobileAccountMode()) requestMobileAccountLogin();
+    window.location.reload();
+  };
+  const loginOtherAccount = () => {
+    requestMobileAccountLogin();
+    window.location.reload();
+  };
   const changeMode = async (enabled: boolean) => {
-    if (enabled && (isMobileLocalMode() || !settings?.authorized)) {
+    if (enabled && savedAccount) {
+      resumeAccount();
+      return;
+    }
+    if (enabled && (localSpace || !settings?.authorized)) {
       requestMobileAccountLogin();
       window.location.reload();
       return;
@@ -46,13 +61,21 @@ export default function MobileSyncSettings() {
   return <div className="space-y-4">
     <section className="space-y-3">
       <h3 className="text-sm font-semibold tracking-tight">{t("mobileSync.title")}</h3>
+      {savedAccount && <div className="space-y-2.5 rounded-2xl border border-indigo-400/40 bg-indigo-500/[0.06] p-4 backdrop-blur-sm">
+        <p className="text-sm font-semibold">{t("mobileSync.localSpaceTitle")}</p>
+        <p className="text-xs leading-relaxed text-tx-tertiary">{t("mobileSync.localSpaceHint")}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]" onClick={resumeAccount}>{t("mobileSync.resumeAccount")}</button>
+          <button type="button" className="rounded-xl border border-app-border/90 bg-app-bg/80 px-3.5 py-2 text-sm font-medium shadow-xs transition-all hover:border-indigo-400/50 hover:bg-indigo-500/[0.06] active:scale-[0.98]" onClick={loginOtherAccount}>{t("mobileSync.loginOtherAccount")}</button>
+        </div>
+      </div>}
       {settings ? <>
         <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 shadow-sm backdrop-blur-md transition-all ${!syncEnabled ? "border-indigo-500/50 bg-indigo-500/[0.06] ring-1 ring-indigo-500/20" : "border-app-border/80 bg-app-surface/80 hover:border-app-border"}`}>
           <input type="radio" name="mobile-sync-mode" className="mt-1 accent-indigo-500" checked={!syncEnabled} disabled={busy}
             onChange={() => { void changeMode(false); }} />
           <span className="space-y-1">
-            <span className="block text-sm font-semibold">{t("mobileSync.deviceOnly")}</span>
-            <span className="block text-xs text-tx-tertiary">{t("mobileSync.deviceOnlyHint")}</span>
+            <span className="block text-sm font-semibold">{localSpace ? t("mobileSync.deviceOnly") : t("mobileSync.pauseAccountSync")}</span>
+            <span className="block text-xs text-tx-tertiary">{localSpace ? t("mobileSync.deviceOnlyHint") : t("mobileSync.pauseAccountSyncHint")}</span>
           </span>
         </label>
         <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 shadow-sm backdrop-blur-md transition-all ${syncEnabled ? "border-indigo-500/50 bg-indigo-500/[0.06] ring-1 ring-indigo-500/20" : "border-app-border/80 bg-app-surface/80 hover:border-app-border"}`}>

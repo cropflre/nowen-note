@@ -324,10 +324,23 @@ function annotateUnrestrictedNotebookCatalog(ctx: TokenAccessContext, body: unkn
   });
 }
 
-function requiredScope(pathname: string, method: string, restricted: boolean): string | null {
+function requiredScope(pathname: string, method: string, restricted: boolean, scopes?: Set<string>): string | null {
   // Preserve legacy unrestricted PAT access to diary routes.
-  if (restricted && method === "POST" && ["/api/diary", "/api/diary/attachments"].includes(pathname)) {
-    return "diary:publish";
+  if (restricted) {
+    if (method === "POST" && ["/api/diary", "/api/diary/attachments"].includes(pathname)) {
+      return "diary:publish";
+    }
+    if (method === "GET" && pathname === "/api/diary/limits") {
+      if (scopes?.has("diary:read")) return "diary:read";
+      if (scopes?.has("diary:write")) return "diary:write";
+      return "diary:publish";
+    }
+    if (method === "GET" && ["/api/diary/timeline", "/api/diary/stats"].includes(pathname)) {
+      return "diary:read";
+    }
+    if (["PUT", "DELETE"].includes(method) && /^\/api\/diary\/[^/]+$/.test(pathname)) {
+      return "diary:write";
+    }
   }
   const write = !["GET", "HEAD", "OPTIONS"].includes(method);
   if (pathname === "/api/me") return null;
@@ -341,11 +354,27 @@ function requiredScope(pathname: string, method: string, restricted: boolean): s
   // 财务数据仅个人空间、按 userId 隔离；restricted 与 unrestricted Token 都必须显式授权。
   if (pathname === "/api/finance" || pathname.startsWith("/api/finance/")) return write ? "finance:write" : "finance:read";
   if (pathname.startsWith("/api/ai/task-plan")) return "__login_only__";
+  if (pathname === "/api/habits" || pathname.startsWith("/api/habits/")) return write ? "tasks:write" : "tasks:read";
+  if (
+    pathname === "/api/user-preferences/task-day-plans" ||
+    pathname.startsWith("/api/user-preferences/task-day-plans/") ||
+    pathname === "/api/user-preferences/task-time-blocks" ||
+    pathname.startsWith("/api/user-preferences/task-time-blocks/") ||
+    pathname === "/api/user-preferences/task-metadata" ||
+    pathname.startsWith("/api/user-preferences/task-metadata/")
+  ) {
+    return write ? "tasks:write" : "tasks:read";
+  }
   if (pathname === "/api/task-reminders" || pathname.startsWith("/api/task-reminders/")) return write ? "tasks:write" : "tasks:read";
   if (pathname === "/api/tasks" || pathname.startsWith("/api/tasks/") || pathname === "/api/task-projects" || pathname.startsWith("/api/task-projects/")) return write ? "tasks:write" : "tasks:read";
   if (pathname === "/api/knowledge-tree" || pathname.startsWith("/api/knowledge-tree/")) return write ? "notebooks:write" : "notebooks:read";
   if (pathname.startsWith("/api/notebooks")) return write ? "notebooks:write" : "notebooks:read";
   if (pathname.startsWith("/api/note-templates")) return write ? "notes:write" : "notes:read";
+  if (pathname === "/api/journals" || pathname.startsWith("/api/journals/")) return write ? "notes:write" : "notes:read";
+  if (pathname === "/api/url-import" && method === "POST") return "notes:write";
+  if (/^\/api\/shares\/note\/[^/]+\/versions(?:\/[^/]+(?:\/restore)?)?$/.test(pathname) && ["GET", "POST"].includes(method)) {
+    return write ? "notes:write" : "notes:read";
+  }
   if (pathname.startsWith("/api/notes")) return write ? "notes:write" : "notes:read";
   if (pathname === "/api/excels" || pathname.startsWith("/api/excels/")) return write ? "notes:write" : "notes:read";
   if (pathname === "/api/mindmaps" || pathname.startsWith("/api/mindmaps/")) return write ? "notes:write" : "notes:read";
@@ -1121,15 +1150,80 @@ async function assertTokenPersonalTaskLinks(ctx: TokenAccessContext, body: Recor
 async function handleTokenTaskReminders(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
   const match = /^\/api\/task-reminders\/([^/]+)$/.exec(c.req.path);
   const method = c.req.method.toUpperCase();
-  // Keep global schedules, delivery ACK and test-now outside PAT access.
-  if (!match || !["GET", "POST"].includes(method)
+  // Keep global schedules, delivery ACK, DELETE and test-now outside PAT access.
+  if (!match || !["GET", "POST", "PUT"].includes(method)
     || ["overview", "schedule", "recent", "test-now"].includes(match[1])) {
-    throw new ApiTokenAccessError("API Token 仅支持读取或创建个人任务提醒");
+    throw new ApiTokenAccessError("API Token 仅支持读取、创建或更新个人任务提醒");
+  }
+  const id = decodeURIComponent(match[1]);
+  if (method === "PUT") {
+    const reminder = getDb().prepare(
+      `SELECT r.userId AS reminderUserId, t.userId AS taskUserId, t.workspaceId AS taskWorkspaceId
+         FROM task_reminders r
+         JOIN tasks t ON t.id = r.taskId
+        WHERE r.id = ?`,
+    ).get(id) as { reminderUserId: string; taskUserId: string; taskWorkspaceId: string | null } | undefined;
+    if (!reminder || reminder.reminderUserId !== ctx.userId || reminder.taskUserId !== ctx.userId || reminder.taskWorkspaceId !== null) {
+      throw new ApiTokenAccessError("只能更新本人个人任务的提醒");
+    }
+    await next();
+    return;
   }
   const task = getDb().prepare("SELECT userId, workspaceId FROM tasks WHERE id = ?")
-    .get(decodeURIComponent(match[1])) as { userId: string; workspaceId: string | null } | undefined;
+    .get(id) as { userId: string; workspaceId: string | null } | undefined;
   if (!task || task.userId !== ctx.userId || task.workspaceId !== null) {
     throw new ApiTokenAccessError("只能访问本人个人任务的提醒");
+  }
+  await next();
+}
+
+async function handleTokenPersonalHabits(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
+  const scope = c.req.query("workspaceId");
+  if (scope && scope !== "personal") {
+    throw new ApiTokenAccessError("习惯 Token 暂只支持个人空间", "API_TOKEN_RESOURCE_DENIED");
+  }
+  const idMatch = /^\/api\/habits\/([^/]+)(?:\/(?:checkins|archive))?$/.exec(c.req.path);
+  if (idMatch && !["stats", "checkins"].includes(idMatch[1])) {
+    const habit = getDb().prepare("SELECT userId, workspaceId FROM habits WHERE id = ?")
+      .get(decodeURIComponent(idMatch[1])) as { userId: string; workspaceId: string | null } | undefined;
+    if (!habit || habit.userId !== ctx.userId || habit.workspaceId !== null) {
+      throw new ApiTokenAccessError("只能访问本人个人空间的习惯", "API_TOKEN_RESOURCE_DENIED");
+    }
+  }
+  await next();
+}
+
+async function handleTokenPersonalTaskExtras(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
+  const scope = c.req.query("workspaceId");
+  if (scope && scope !== "personal") {
+    throw new ApiTokenAccessError("任务 Token 暂只支持个人任务", "API_TOKEN_RESOURCE_DENIED");
+  }
+  const method = c.req.method.toUpperCase();
+  if (method === "POST" || method === "PUT") {
+    const body = await c.req.raw.clone().json().catch(() => ({})) as Record<string, unknown>;
+    if (typeof body.workspaceId === "string" && body.workspaceId && body.workspaceId !== "personal") {
+      throw new ApiTokenAccessError("任务 Token 暂只支持个人任务", "API_TOKEN_RESOURCE_DENIED");
+    }
+  }
+  await next();
+}
+
+async function handleTokenNoteVersions(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
+  const match = /^\/api\/shares\/note\/([^/]+)\/versions(?:\/[^/]+(?:\/restore)?)?$/.exec(c.req.path);
+  if (!match) {
+    throw new ApiTokenAccessError("API Token 无权访问该分享端点", "API_TOKEN_ENDPOINT_DENIED");
+  }
+  const noteId = decodeURIComponent(match[1]);
+  const write = c.req.method.toUpperCase() !== "GET";
+  const note = getDb().prepare("SELECT userId, notebookId, workspaceId FROM notes WHERE id = ?")
+    .get(noteId) as { userId: string; notebookId: string | null; workspaceId: string | null } | undefined;
+  if (!note) {
+    throw new ApiTokenAccessError("笔记不存在或无权访问", "API_TOKEN_RESOURCE_DENIED", 404);
+  }
+  if (ctx.resourceMode === "restricted") {
+    assertNotebook(ctx, note.notebookId, write);
+  } else if (write && note.workspaceId) {
+    throw new ApiTokenAccessError("unrestricted Token 不允许恢复团队笔记版本", "API_TOKEN_RESOURCE_DENIED");
   }
   await next();
 }
@@ -1439,7 +1533,7 @@ async function handleTokenMindmaps(c: Context, next: Next, ctx: TokenAccessConte
 }
 
 async function dispatchTokenRequest(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
-  const required = requiredScope(c.req.path, c.req.method.toUpperCase(), ctx.resourceMode === "restricted");
+  const required = requiredScope(c.req.path, c.req.method.toUpperCase(), ctx.resourceMode === "restricted", ctx.scopes);
   if (required === "__login_only__") {
     throw new ApiTokenAccessError("此操作需要用户登录，API Token 无权访问", "API_TOKEN_SELF_MANAGEMENT_DENIED");
   }
@@ -1458,6 +1552,25 @@ async function dispatchTokenRequest(c: Context, next: Next, ctx: TokenAccessCont
   }
   if (c.req.path === "/api/tasks" || c.req.path.startsWith("/api/tasks/")) {
     await handleTokenTasks(c, next, ctx);
+    return;
+  }
+  if (c.req.path === "/api/habits" || c.req.path.startsWith("/api/habits/")) {
+    await handleTokenPersonalHabits(c, next, ctx);
+    return;
+  }
+  if (
+    c.req.path === "/api/user-preferences/task-day-plans" ||
+    c.req.path.startsWith("/api/user-preferences/task-day-plans/") ||
+    c.req.path === "/api/user-preferences/task-time-blocks" ||
+    c.req.path.startsWith("/api/user-preferences/task-time-blocks/") ||
+    c.req.path === "/api/user-preferences/task-metadata" ||
+    c.req.path.startsWith("/api/user-preferences/task-metadata/")
+  ) {
+    await handleTokenPersonalTaskExtras(c, next, ctx);
+    return;
+  }
+  if (/^\/api\/shares\/note\/[^/]+\/versions(?:\/[^/]+(?:\/restore)?)?$/.test(c.req.path)) {
+    await handleTokenNoteVersions(c, next, ctx);
     return;
   }
   if (c.req.path === "/api/task-reminders" || c.req.path.startsWith("/api/task-reminders/")) {
@@ -1506,6 +1619,28 @@ async function dispatchTokenRequest(c: Context, next: Next, ctx: TokenAccessCont
   }
   if (c.req.path.startsWith("/api/note-templates")) {
     throw new ApiTokenAccessError("restricted Token 不允许访问工作区级笔记模板");
+  }
+  if (c.req.path === "/api/journals" || c.req.path.startsWith("/api/journals/")) {
+    throw new ApiTokenAccessError("restricted Token 不允许访问跨目录自动归档日记");
+  }
+  if (c.req.path === "/api/url-import") {
+    const body = await c.req.raw.clone().json().catch(() => ({})) as Record<string, unknown>;
+    if (typeof body.notebookId !== "string" || !body.notebookId.trim()) {
+      throw new ApiTokenAccessError("restricted Token 导入网页文章必须指定授权的 notebookId");
+    }
+    assertNotebook(ctx, body.notebookId.trim(), true);
+    await next();
+    return;
+  }
+  if (ctx.resourceMode === "restricted" && /^\/api\/diary\/[^/]+$/.test(c.req.path) && ["PUT", "DELETE"].includes(c.req.method.toUpperCase())) {
+    const diaryId = decodeURIComponent(c.req.path.slice("/api/diary/".length));
+    const row = getDb().prepare("SELECT userId, workspaceId FROM diaries WHERE id = ?")
+      .get(diaryId) as { userId: string; workspaceId: string | null } | undefined;
+    if (!row || row.userId !== ctx.userId || row.workspaceId !== null) {
+      throw new ApiTokenAccessError("只能修改或删除本人个人空间的说说", "API_TOKEN_RESOURCE_DENIED");
+    }
+    await next();
+    return;
   }
   if (c.req.path.startsWith("/api/notebooks")) await handleNotebooks(c, next, ctx);
   else if (c.req.path.startsWith("/api/notes")) await handleNotes(c, next, ctx);

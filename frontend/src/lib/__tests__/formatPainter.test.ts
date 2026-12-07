@@ -2,7 +2,7 @@ import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
 import TextAlign from "@tiptap/extension-text-align";
-import { Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
+import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { afterEach, describe, expect, it } from "vitest";
 import { LineHeightExtension } from "@/components/LineHeightExtension";
 import {
@@ -26,6 +26,7 @@ function createEditor(content: object): Editor {
       Highlight.configure({ multicolor: true }),
       TextStyle,
       Color,
+      FontFamily,
       FontSize,
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       LineHeightExtension,
@@ -84,7 +85,7 @@ describe("safe format painter", () => {
                 { type: "italic" },
                 { type: "underline" },
                 { type: "strike" },
-                { type: "textStyle", attrs: { fontSize: "20px", color: "#ef4444" } },
+                { type: "textStyle", attrs: { fontFamily: "'KaiTi', serif", fontSize: "20px", color: "#ef4444" } },
                 { type: "highlight", attrs: { color: "#fef9c3" } },
                 { type: "link", attrs: { href: "https://source.example", target: "_blank", rel: "noopener noreferrer nofollow" } },
               ],
@@ -119,6 +120,7 @@ describe("safe format painter", () => {
         italic: true,
         underline: true,
         strike: true,
+        fontFamily: "'KaiTi', serif",
         fontSize: "20px",
         color: "#ef4444",
         highlight: "#fef9c3",
@@ -141,6 +143,7 @@ describe("safe format painter", () => {
     expect(marks.strike).toBeDefined();
     expect(marks.highlight).toMatchObject({ color: "#fef9c3" });
     expect(marks.textStyle).toMatchObject({
+      fontFamily: "'KaiTi', serif",
       fontSize: "20px",
       color: "#ef4444",
     });
@@ -273,6 +276,7 @@ describe("safe format painter", () => {
         italic: false,
         underline: false,
         strike: false,
+        fontFamily: null,
         fontSize: null,
         color: null,
         highlight: null,

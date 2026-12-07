@@ -3,12 +3,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CreateNoteMenu from "../CreateNoteMenu";
 import { KnowledgeTreeCreateDropdown } from "../KnowledgeTreeCreateMenuRuntime";
+import i18n from "@/i18n";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const mock = vi.hoisted(() => ({
   list: vi.fn(), listShared: vi.fn(), create: vi.fn(), getNote: vi.fn(), prompt: vi.fn(),
   pushSheetAppPath: vi.fn(),
-  imports: { markdown: vi.fn(), "markdown-zip": vi.fn(), word: vi.fn(), ppt: vi.fn(), sheet: vi.fn(), wechat: vi.fn() },
+  imports: { markdown: vi.fn(), "markdown-zip": vi.fn(), word: vi.fn(), ppt: vi.fn(), sheet: vi.fn(), html: vi.fn(), wechat: vi.fn() },
   template: vi.fn(), pluginTemplate: vi.fn(), error: vi.fn(),
   state: { selectedNotebookId: "book", viewMode: "notebook", notebooks: [{ id: "book" }] },
   actions: { setActiveNote: vi.fn(), addNoteToList: vi.fn(), setMobileView: vi.fn(), refreshNotes: vi.fn(), refreshNotebooks: vi.fn() },
@@ -26,6 +27,7 @@ vi.mock("@/components/knowledgeTreeImport", () => ({
   importWordIntoKnowledgeTree: mock.imports.word,
   importPptIntoKnowledgeTree: mock.imports.ppt,
   importSheetIntoKnowledgeTree: mock.imports.sheet,
+  importHtmlIntoKnowledgeTree: mock.imports.html,
   importWeChatArticleIntoKnowledgeTree: mock.imports.wechat,
 }));
 vi.mock("@/lib/noteTemplatesApi", () => ({ noteTemplatesApi: { createNote: mock.template } }));
@@ -40,8 +42,8 @@ describe("note list create menu", () => {
   let root: Root;
   let host: HTMLDivElement;
   let anchor: HTMLButtonElement;
-  beforeEach(() => {
-    vi.clearAllMocks(); localStorage.clear();
+  beforeEach(async () => {
+    vi.clearAllMocks(); localStorage.clear(); await i18n.changeLanguage("zh-CN");
     mock.list.mockResolvedValue({ nodes: [folder] }); mock.listShared.mockResolvedValue({ nodes: [] });
     mock.create.mockResolvedValue({ id: "new-node", resourceId: note.id }); mock.getNote.mockResolvedValue(note);
     mock.prompt.mockResolvedValue("新文档"); mock.template.mockResolvedValue({ node: { id: "new-node" }, noteId: note.id });
@@ -109,7 +111,7 @@ describe("note list create menu", () => {
     await renderMenu(null); await pick("富文本文档");
     expect(mock.create).toHaveBeenCalledWith(expect.objectContaining({ parentId: null }));
   });
-  it.each([["导入 Markdown 文件", "markdown"], ["导入 Markdown + 附件（ZIP）", "markdown-zip"], ["导入 Word 文档", "word"], ["导入 PPTX 演示文稿", "ppt"], ["导入公众号文章", "wechat"]] as const)("imports %s into the same directory", async (label, kind) => {
+  it.each([["导入 Markdown 文件", "markdown"], ["导入 Markdown + 附件（ZIP）", "markdown-zip"], ["导入 Word 文档", "word"], ["导入 PPTX 演示文稿", "ppt"], ["导入 HTML 文件", "html"], ["导入公众号文章", "wechat"]] as const)("imports %s into the same directory", async (label, kind) => {
     await renderMenu(); await pick(label);
     expect(mock.imports[kind]).toHaveBeenCalledWith(expect.objectContaining({ parent: folder }));
     expect(mock.actions.setActiveNote).toHaveBeenCalledWith(note);

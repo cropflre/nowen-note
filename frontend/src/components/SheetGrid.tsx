@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { GripVertical } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { moveSheetColumn, moveSheetRow, setSheetCell, sheetCellKey, type SheetDataModel, type SheetRowModel } from "@/lib/sheetModel";
@@ -13,12 +13,20 @@ interface Props {
   onSelect?: (selection: SheetSelection) => void;
   onChange?: (recipe: (data: SheetDataModel) => SheetDataModel) => void;
   filterQuery?: string;
+  filterColumnId?: string | null;
 }
 
-export default function SheetGrid({ data, visibleRows = data.rows, canEdit = false, selection, onSelect, onChange, filterQuery = "" }: Props) {
+export default function SheetGrid({ data, visibleRows = data.rows, canEdit = false, selection, onSelect, onChange, filterQuery = "", filterColumnId = null }: Props) {
   const [dragRowId, setDragRowId] = useState<string | null>(null);
   const [dragColumnId, setDragColumnId] = useState<string | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
+  const selectedCellRef = useRef<HTMLTableCellElement | null>(null);
+  const normalizedFilter = filterQuery.trim().toLocaleLowerCase();
+
+  useEffect(() => {
+    if (!selection || !normalizedFilter) return;
+    selectedCellRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [normalizedFilter, selection]);
   const rowIndexes = useMemo(() => new Map(data.rows.map((row, index) => [row.id, index])), [data.rows]);
   // Read-only workbooks can contain 200,000 cells. Keep only the rows near the viewport mounted.
   const offsets = useMemo(() => {
@@ -125,12 +133,27 @@ export default function SheetGrid({ data, visibleRows = data.rows, canEdit = fal
                   </th>
                   {data.columns.map((column) => {
                     const selected = selection?.rowId === row.id && selection.columnId === column.id;
+                    const cellValue = data.cells[sheetCellKey(row.id, column.id)] || "";
+                    const matched = Boolean(
+                      normalizedFilter
+                      && (!filterColumnId || filterColumnId === column.id)
+                      && cellValue.toLocaleLowerCase().includes(normalizedFilter),
+                    );
                     return (
-                      <td key={column.id} style={{ width: column.width, minWidth: column.width, maxWidth: column.width }} className={cn("border-b border-r border-app-border bg-app-bg p-0", selected && "ring-2 ring-inset ring-accent-primary")}>
+                      <td
+                        key={column.id}
+                        ref={selected ? selectedCellRef : undefined}
+                        style={{ width: column.width, minWidth: column.width, maxWidth: column.width }}
+                        className={cn(
+                          "border-b border-r border-app-border bg-app-bg p-0",
+                          matched && "bg-amber-100/80 dark:bg-amber-500/20",
+                          selected && "ring-2 ring-inset ring-accent-primary",
+                        )}
+                      >
                         {canEdit ? <input
                           type={column.type === "date" ? "date" : "text"}
                           inputMode={column.type === "number" ? "decimal" : undefined}
-                          value={data.cells[sheetCellKey(row.id, column.id)] || ""}
+                          value={cellValue}
                           readOnly={!canEdit}
                           onFocus={() => onSelect?.({ rowId: row.id, columnId: column.id })}
                           onChange={(event) => {
@@ -140,7 +163,7 @@ export default function SheetGrid({ data, visibleRows = data.rows, canEdit = fal
                           className="h-full w-full bg-transparent px-2 outline-none text-tx-primary"
                           style={{ textAlign: column.align }}
                           aria-label={`第 ${sourceIndex + 1} 行 ${column.title} 列`}
-                        /> : <div className="px-2 text-tx-primary whitespace-pre-wrap break-words" style={{ textAlign: column.align, maxHeight: row.height, overflow: "hidden" }} title={data.cells[sheetCellKey(row.id, column.id)] || ""}>{data.cells[sheetCellKey(row.id, column.id)] || ""}</div>}
+                        /> : <div className="px-2 text-tx-primary whitespace-pre-wrap break-words" style={{ textAlign: column.align, maxHeight: row.height, overflow: "hidden" }} title={cellValue}>{cellValue}</div>}
                       </td>
                     );
                   })}

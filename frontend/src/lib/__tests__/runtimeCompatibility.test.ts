@@ -122,4 +122,28 @@ describe("installRuntimeCompatibility", () => {
 
     expect(editor.getText()).toContain("兼容测试通过");
   });
+
+  it("restores Chrome 91 missing APIs (Object.hasOwn, Array.prototype.at, Promise.withResolvers)", () => {
+    const originalHasOwn = Object.getOwnPropertyDescriptor(Object, "hasOwn");
+    const originalAt = Object.getOwnPropertyDescriptor(Array.prototype, "at");
+    const originalWithResolvers = Object.getOwnPropertyDescriptor(Promise, "withResolvers");
+
+    try {
+      delete (Object as unknown as { hasOwn?: unknown }).hasOwn;
+      delete (Array.prototype as unknown as { at?: unknown }).at;
+      delete (Promise as unknown as { withResolvers?: unknown }).withResolvers;
+
+      installRuntimeCompatibility();
+
+      expect(typeof Object.hasOwn).toBe("function");
+      expect(Object.hasOwn({ a: 1 }, "a")).toBe(true);
+      expect(Object.hasOwn(Object.create({ a: 1 }), "a")).toBe(false);
+      expect([10, 20, 30].at(-1)).toBe(30);
+      expect(typeof (Promise as unknown as { withResolvers?: unknown }).withResolvers).toBe("function");
+    } finally {
+      if (originalHasOwn) Object.defineProperty(Object, "hasOwn", originalHasOwn);
+      if (originalAt) Object.defineProperty(Array.prototype, "at", originalAt);
+      if (originalWithResolvers) Object.defineProperty(Promise, "withResolvers", originalWithResolvers);
+    }
+  });
 });

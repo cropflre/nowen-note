@@ -347,12 +347,12 @@ sharedRouter.get("/notebook-public/:token/tree", (c) => {
       UNION ALL
       SELECT child.id FROM notebooks child JOIN tree ON child.parentId = tree.id WHERE child.isDeleted = 0
     )
-    SELECT id, notebookId, title, contentText, contentFormat, updatedAt
+    SELECT id, notebookId, title, contentText, contentFormat, isPinned, sortOrder, updatedAt
     FROM notes
     WHERE notebookId IN (SELECT id FROM tree)
       AND isTrashed = 0
       AND isLocked = 0
-    ORDER BY isPinned DESC, sortOrder ASC, updatedAt DESC
+    ORDER BY isPinned DESC, sortOrder ASC, updatedAt DESC, id ASC
   `).all(p.notebookId);
 
   const resources = listPublishedKnowledgeResources(getDb(), p.notebookId);

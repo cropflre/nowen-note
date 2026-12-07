@@ -547,6 +547,13 @@ auth.post("/login", async (c) => {
 
   if (!isValid) {
     const fail = recordLoginFailure(db, user.id);
+    logAudit(user.id, "auth", "login_failed", {
+      reason: fail.lockedUntil ? "account_locked" : "invalid_password",
+    }, {
+      level: "warn",
+      ip,
+      userAgent: c.req.header("user-agent") || "",
+    });
     if (fail.lockedUntil) {
       return c.json(
         {
@@ -601,6 +608,15 @@ auth.post("/login", async (c) => {
     username: user.username,
     tokenVersion: user.tokenVersion ?? 0,
     sessionId,
+  });
+
+  logAudit(user.id, "auth", "login_success", {
+    method: "password",
+  }, {
+    targetType: "session",
+    targetId: sessionId,
+    ip,
+    userAgent: c.req.header("user-agent") || "",
   });
 
   return c.json({
@@ -755,6 +771,20 @@ auth.post("/change-password", async (c) => {
       username: updated.username,
       tokenVersion: updated.tokenVersion,
       sessionId,
+    });
+  }
+
+  const changedFields: string[] = [];
+  if (newUsername && newUsername !== user.username) changedFields.push("username");
+  if (normalizedEmail !== undefined && normalizedEmail !== (user.email ?? null)) changedFields.push("email");
+  if (normalizedDisplayName !== undefined && normalizedDisplayName !== (user.displayName ?? null)) changedFields.push("displayName");
+  if (newPassword) changedFields.push("password");
+  if (changedFields.length > 0) {
+    logAudit(userId, "auth", newPassword ? "password_changed" : "profile_updated", {
+      fields: changedFields,
+    }, {
+      ip: extractClientIp(c),
+      userAgent: c.req.header("user-agent") || "",
     });
   }
 
@@ -1385,6 +1415,15 @@ auth.post("/logout", async (c) => {
   const sessionId = loginPayload?.jti || refreshPayload?.jti;
   if (sessionId) {
     revokeSession(sessionId, "user_logout");
+  }
+  const logoutUserId = loginPayload?.userId || refreshPayload?.userId || "";
+  if (logoutUserId) {
+    logAudit(logoutUserId, "auth", "logout", {}, {
+      targetType: "session",
+      targetId: sessionId || "",
+      ip: extractClientIp(c),
+      userAgent: c.req.header("user-agent") || "",
+    });
   }
   return c.json({ success: true });
 });

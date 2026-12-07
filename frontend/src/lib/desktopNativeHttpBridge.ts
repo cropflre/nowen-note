@@ -1,5 +1,16 @@
 const BRIDGE_FLAG = "__nowenDesktopNativeHttpBridgeInstalled";
 const DEFAULT_NATIVE_TIMEOUT_MS = 30_000;
+const LONG_RUNNING_NATIVE_TIMEOUT_MS = 300_000;
+
+function resolveNativeTimeoutMs(input: FetchInput): number {
+  try {
+    const url = new URL(getRequestUrl(input), window.location.href);
+    if (/(?:^|\/)(?:api|publicapi)\/(?:sync\/local\/(?:bootstrap|lite-migration|sync-now|knowledge-tree\/repair(?:\/|$))|backups(?:\/|$)|migration(?:\/|$))/.test(url.pathname)) {
+      return LONG_RUNNING_NATIVE_TIMEOUT_MS;
+    }
+  } catch { /* fall back to default timeout */ }
+  return DEFAULT_NATIVE_TIMEOUT_MS;
+}
 
 type FetchInput = Parameters<typeof fetch>[0];
 type FetchInit = Parameters<typeof fetch>[1];
@@ -166,7 +177,7 @@ export function installDesktopNativeHttpBridge(): (() => void) | null {
   const bridgedFetch: FetchFn = async (input, init) => {
     if (!isJsonApiRequest(input, init)) return originalFetch(input, init);
     try {
-      return await desktopNativeFetch(bridge, input, init, DEFAULT_NATIVE_TIMEOUT_MS);
+      return await desktopNativeFetch(bridge, input, init, resolveNativeTimeoutMs(input));
     } catch (nativeError) {
       const signal = getRequestSignal(input, init);
       if (signal?.aborted) throw nativeError;

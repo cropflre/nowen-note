@@ -144,7 +144,7 @@ test("tree repair previews and atomically converges 18 structural conflicts with
       void client.plan(41).then((plan) => res.end(JSON.stringify(plan)));
     } else if (url.pathname.endsWith("/snapshot")) {
       void client.snapshot(url.searchParams.get("cursor"), Number(url.searchParams.get("snapshotSequence")),
-        500, "personal", { entityTypes: [] }).then((page) => res.end(JSON.stringify(page)));
+        500, "personal", { entityTypes: [], deviceId: url.searchParams.get("deviceId") || undefined }).then((page) => res.end(JSON.stringify(page)));
     } else {
       res.writeHead(404).end("{}");
     }

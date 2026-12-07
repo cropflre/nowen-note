@@ -68,6 +68,10 @@ function readManifest() {
 
 function validate(requireMain = true) {
   const manifest = readManifest();
+  if (isApp(manifest) && manifest.contributes.appPages.some(({ platforms }) =>
+    Array.isArray(platforms) && (platforms.includes("android") || platforms.includes("ios")))) {
+    process.stderr.write('warning: V3 app pages declare android or ios, but native apps do not run V3 pages. Declare "web" for phone browsers.\n');
+  }
   if (requireMain && isApp(manifest)) {
     for (const [file, digest] of Object.entries(manifest.contributes.uiAssets)) {
       const target = path.resolve(cwd, file), relative = path.relative(fs.realpathSync(cwd), fs.realpathSync(target));

@@ -19,6 +19,7 @@ import {
 } from "./nativeTreeConflictRepair";
 import { applyNativeTreeLifecycleProjection, nativeTreeLifecycleKey, nativeTreeLifecycleOverrides, readNativeTreeLifecycleIntents, writeNativePersonalTreeLifecycle } from "./nativePersonalTreeTrash";
 import { fetchSnapshotEntities } from "./mobileSnapshotSeek";
+import { ensureMobileLocalTaskSchema } from "./mobileLocalAdvancedTaskBridge";
 
 type ScopeStatus = "active" | "replan_required" | "access_revoked";
 type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment"
@@ -227,6 +228,8 @@ export class MobileSyncEngine {
           }
           if (this.stopped) return;
           await this.pull(scope);
+          if (this.stopped) return;
+          if (scope.scopeKey === "personal") await this.syncTaskProjects();
           if (this.stopped) return;
           await this.transferAttachments(scope);
         } catch (error) {
@@ -563,7 +566,7 @@ export class MobileSyncEngine {
     this.requestSync(0);return id;
   }
 
-  private async fetchResponse(path: string, init: RequestInit = {}, probe = false): Promise<Response> {
+  private async fetchResponse(path: string, init: RequestInit = {}, probe = false, basePrefix = "/sync/v2"): Promise<Response> {
     const syncSignal = this.syncAbort?.signal;
     syncSignal?.throwIfAborted();
     // Never send this native profile's queued writes under another login.
@@ -593,7 +596,7 @@ export class MobileSyncEngine {
       // Sync V2 and regular notes must share the same authenticated refresh
       // and NodeBao reverse-proxy path resolution.
       const apiBaseUrl = getResolvedApiBaseUrl(this.options.serverUrl);
-      return await Promise.race([aborted, fetchWithAuthRefresh(`${apiBaseUrl}/sync/v2${path}`, {
+      return await Promise.race([aborted, fetchWithAuthRefresh(`${apiBaseUrl}${basePrefix}${path}`, {
         ...init,
         signal: controller.signal,
         headers: {
@@ -655,6 +658,61 @@ export class MobileSyncEngine {
       throw syncFailure("SYNC_PROXY_INVALID_RESPONSE", "同步空间列表格式无效，请检查节点小宝 API 代理路径");
     }
     return payload.items;
+  }
+
+  /**
+   * 轻量拉取 NAS 个人空间待办项目（GET /api/task-projects），幂等写入安卓本地项目表。
+   * 兼容旧版服务端，仅做 upsert 不删除本地自建项目，且失败时绝不阻断核心同步循环。
+   */
+  private async syncTaskProjects(): Promise<void> {
+    try {
+      const response = await this.fetchResponse("/task-projects", { method: "GET" }, true, "");
+      if (!response.ok) return;
+      const projects = await response.json().catch(() => null) as Array<{
+        id?: unknown;
+        name?: unknown;
+        icon?: unknown;
+        color?: unknown;
+        sortOrder?: unknown;
+        workspaceId?: unknown;
+        createdAt?: unknown;
+        updatedAt?: unknown;
+      }> | null;
+      if (this.stopped || !Array.isArray(projects) || projects.length === 0) return;
+      const personalProjects = projects.filter(
+        (item) => item && !item.workspaceId && typeof item.id === "string" && item.id && typeof item.name === "string",
+      );
+      if (personalProjects.length === 0) return;
+      await ensureMobileLocalTaskSchema(this.options.db);
+      const fallbackTime = now();
+      await this.options.db.transaction(async (tx) => {
+        for (const project of personalProjects) {
+          const sortOrder = Number.isFinite(Number(project.sortOrder)) ? Math.trunc(Number(project.sortOrder)) : 0;
+          await tx.run(
+            `INSERT INTO mobile_local_task_projects (id,userId,name,icon,color,sortOrder,createdAt,updatedAt)
+             VALUES (?,?,?,?,?,?,?,?)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               icon = excluded.icon,
+               color = excluded.color,
+               sortOrder = excluded.sortOrder,
+               updatedAt = excluded.updatedAt`,
+            [
+              project.id as string,
+              this.options.userId,
+              project.name as string,
+              typeof project.icon === "string" && project.icon ? project.icon : "📋",
+              typeof project.color === "string" && project.color ? project.color : "#6366f1",
+              sortOrder,
+              typeof project.createdAt === "string" && project.createdAt ? project.createdAt : fallbackTime,
+              typeof project.updatedAt === "string" && project.updatedAt ? project.updatedAt : fallbackTime,
+            ],
+          );
+        }
+      });
+    } catch {
+      /* 远端项目拉取失败不阻断核心笔记与任务同步 */
+    }
   }
 
   private async refreshScopes(scopes: ScopeDescriptor[]): Promise<void> {

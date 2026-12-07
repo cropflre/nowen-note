@@ -68,6 +68,7 @@ import {
 import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
 import { announceAppliedLocalNotes, flushLocalNote, recordNoteVersionRebase } from "./localNoteBridge";
+import { notifyLocalTasksChanged } from "./notify";
 import { fetchSnapshotEntities } from "./snapshotSeek";
 
 /**
@@ -148,6 +149,14 @@ type TreeRemotePayload = {
 type AssetRemotePayload = {entityType:"attachment_organization";entityId:string;operation:"upsert"|"delete";payload?:Record<string,unknown>};
 type EngineRemotePayload = AssetRemotePayload | RemoteEntityPayload | TreeRemotePayload;
 
+const TREE_STRUCTURE_COMPARE_FIELDS = [
+  "resourceType", "resourceId", "nodeType", "parentId", "sortOrder", "isDeleted", "deletedAt",
+] as const;
+
+function isSameTreeStructure(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  return TREE_STRUCTURE_COMPARE_FIELDS.every((key) => (a[key] ?? null) === (b[key] ?? null));
+}
+
 export class SyncEngine {
   private state: SyncEngineState = "idle";
   private phase: SyncEnginePhase | null = null;
@@ -181,6 +190,8 @@ export class SyncEngine {
   private rerunRequested = false;
   /** 老服务器不支持 negotiated entityTypes 时，本次进程不重复探测。 */
   private readonly unsupportedTreeScopes = new Set<string>();
+  /** Outbox 清空后，针对“本机笔记尚在上传时记下的单侧知识树幽灵冲突”各 scope 最多补跑一次基线收敛。 */
+  private readonly reconciledOneSidedTreeScopes = new Set<string>();
   /** 弱网超时或断流后逐次减半快照页大小，最低降到 1 条，完整重建后恢复默认值。 */
   private snapshotPageLimit = SYNC_SNAPSHOT_REBUILD_PAGE_SIZE;
   /** 请求超限或超时后缩小各批次，待当前积压发完再恢复默认预算。 */
@@ -452,6 +463,9 @@ export class SyncEngine {
           if (this.stopped) return this.getStatus();
           await this.runPull(descriptor);
           if (this.stopped) return this.getStatus();
+          // 拉取远端待办项目（task_projects），避免 PC 端任务带着 projectId 却看不到所属项目。
+          await this.syncTaskProjects(descriptor);
+          if (this.stopped) return this.getStatus();
           // 附件二进制放在最后：它耗时最长且不影响正文一致性。
           await this.runBlobs(descriptor);
         } catch (error: any) {
@@ -567,12 +581,30 @@ export class SyncEngine {
     return Boolean(row);
   }
 
+  private hasUnresolvedOneSidedTreeConflict(scopeKey: string): boolean {
+    const row = this.db.prepare(`
+      SELECT 1 FROM sync_conflicts
+      WHERE profileId = ? AND scopeKey = ?
+        AND entityType = 'knowledge_tree_node' AND status = 'unresolved'
+        AND (localPayload IS NULL OR remotePayload IS NULL)
+      LIMIT 1
+    `).get(this.profileId, scopeKey);
+    return Boolean(row);
+  }
+
   private async ensureKnowledgeTreeBaseline(scope: SyncScopeDescriptor): Promise<void> {
+    const needsOneSidedReconcile =
+      !this.reconciledOneSidedTreeScopes.has(scope.scopeKey)
+      && countPendingMutations(this.db, this.profileId, scope.scopeKey) === 0
+      && this.hasUnresolvedOneSidedTreeConflict(scope.scopeKey);
     if (this.treeSubscription(scope.scopeKey)
       || this.unsupportedTreeScopes.has(scope.scopeKey)
       || !this.businessBootstrapReady()
-      || this.hasUnresolvedRealTreeConflict(scope.scopeKey)) {
+      || (this.hasUnresolvedRealTreeConflict(scope.scopeKey) && !needsOneSidedReconcile)) {
       return;
+    }
+    if (needsOneSidedReconcile) {
+      this.reconciledOneSidedTreeScopes.add(scope.scopeKey);
     }
 
     let result;
@@ -753,7 +785,17 @@ export class SyncEngine {
     if (rows.length === 0) return;
 
     const allBatched = coalesceMutations(rows);
-    allBatched.sort((a,b)=>Number(a.entityType==="attachment_organization")-Number(b.entityType==="attachment_organization"));
+    // SQLite 触发器执行顺序可能让 knowledge_tree_node 比对应的 note/notebook/mindmap 更早入队；
+    // 服务端应用知识树结构变更时要求业务实体已存在，因此必须按依赖阶段稳定排序：
+    // 0: 业务实体（note/notebook/mindmap/attachment 等） -> 1: knowledge_tree_node -> 2: attachment_organization。
+    const pushPhase = (entityType: string): number => (
+      entityType === "attachment_organization"
+        ? 2
+        : entityType === "knowledge_tree_node"
+          ? 1
+          : 0
+    );
+    allBatched.sort((a, b) => pushPhase(a.entityType) - pushPhase(b.entityType));
 
     // 按请求体字节预算截断前缀（保持父先子后顺序且至少推 1 条），避免多篇长文合并成超大 POST 触发弱网超时或反代 413。
     const batch: typeof allBatched = [];
@@ -1000,6 +1042,7 @@ export class SyncEngine {
     });
     const notesAfter = this.readNoteFingerprints(noteIds, scope);
     this.restoreParentLinks(businessPayloads,scope);
+    if (result.tasksApplied) notifyLocalTasksChanged(this.userId, scope.workspaceId);
     const treeResult = this.applyKnowledgeTreePayloads(treePayloads, scope);
     const remoteUserId = getProfile(this.db, this.profileId)?.remoteUserId ?? null;
     receiveAssetMetadata(this.db,payloads.filter(item=>item.entityType==="attachment_organization").map(item=>{
@@ -1042,6 +1085,64 @@ export class SyncEngine {
 
     // 服务端还有更多变更时立即续拉，不必等下个周期。
     if (changes.hasMore) this.rerunRequested = true;
+  }
+
+  /**
+   * 轻量拉取远端待办项目（GET /api/task-projects）并幂等写入本地 task_projects。
+   * - 兼容尚未升级协议的旧版 NAS；
+   * - 仅 upsert 远端存在的项目，绝不删除本机自建项目，也不阻断主同步循环。
+   */
+  private async syncTaskProjects(scope: SyncScopeDescriptor): Promise<void> {
+    if (typeof this.client.listTaskProjects !== "function") return;
+    const hasTable = Boolean(
+      this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_projects'").get(),
+    );
+    if (!hasTable) return;
+    try {
+      const projects = await this.client.listTaskProjects(scope.workspaceId);
+      if (this.stopped || !Array.isArray(projects) || projects.length === 0) return;
+      const upsert = this.db.prepare(`
+        INSERT INTO task_projects (id, userId, workspaceId, name, icon, color, sortOrder, createdAt, updatedAt)
+        VALUES (@id, @userId, @workspaceId, @name, @icon, @color, @sortOrder,
+                COALESCE(@createdAt, datetime('now')), COALESCE(@updatedAt, datetime('now')))
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          icon = excluded.icon,
+          color = excluded.color,
+          sortOrder = excluded.sortOrder,
+          updatedAt = COALESCE(@updatedAt, task_projects.updatedAt)
+        WHERE task_projects.workspaceId IS excluded.workspaceId
+          AND (excluded.workspaceId IS NOT NULL OR task_projects.userId = excluded.userId)
+          AND (task_projects.name IS NOT excluded.name
+            OR task_projects.icon IS NOT excluded.icon
+            OR task_projects.color IS NOT excluded.color
+            OR task_projects.sortOrder IS NOT excluded.sortOrder
+            OR task_projects.updatedAt IS NOT COALESCE(@updatedAt, task_projects.updatedAt))
+      `);
+      const changed = runWithOutboxSuppressed(() => this.db.transaction(() => runChangeFeedSuppressed(this.db, () => {
+        let changed = false;
+        for (const project of projects) {
+          if (!project || typeof project.id !== "string" || !project.id || typeof project.name !== "string") continue;
+          const sortOrder = Number.isFinite(Number(project.sortOrder)) ? Math.trunc(Number(project.sortOrder)) : 0;
+          const result = upsert.run({
+            id: project.id,
+            userId: this.userId,
+            workspaceId: scope.workspaceId,
+            name: project.name,
+            icon: typeof project.icon === "string" && project.icon ? project.icon : "folder",
+            color: typeof project.color === "string" && project.color ? project.color : "#6366f1",
+            sortOrder,
+            createdAt: typeof project.createdAt === "string" && project.createdAt ? project.createdAt : null,
+            updatedAt: typeof project.updatedAt === "string" && project.updatedAt ? project.updatedAt : null,
+          });
+          if (result.changes > 0) changed = true;
+        }
+        return changed;
+      }))());
+      if (changed) notifyLocalTasksChanged(this.userId, scope.workspaceId);
+    } catch {
+      /* 远端项目拉取失败不阻断核心笔记与任务同步，下一轮自动重试 */
+    }
   }
 
   /**
@@ -1168,6 +1269,11 @@ export class SyncEngine {
             "知识树删除与本机待同步删除发生竞争，禁止推进同步游标",
           );
         }
+        // 本机与远端结构字段完全一致（如刚推上去的业务实体触发了服务端树投影回声，仅 userId / updatedAt 不同）
+        // 不是目录冲突，跳过误报；保留待推队列由后续 push 幂等收敛。
+        if (localPayload && remotePayload && isSameTreeStructure(localPayload, remotePayload)) {
+          continue;
+        }
         recordConflict(this.db, {
           profileId: this.profileId,
           scopeKey: scope.scopeKey,
@@ -1245,6 +1351,7 @@ export class SyncEngine {
     let snapshotSequence = 0;
     let guard = 0;
     let applied = 0;
+    let tasksApplied = false;
     const seen = new Map<string,Set<string>>();
     const parentLinks:RemoteEntityPayload[] = [];
     const assetEntries:Record<string,unknown>[] = [];
@@ -1326,6 +1433,7 @@ export class SyncEngine {
           { userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId },
         );
         applied += result.applied;
+        tasksApplied ||= result.tasksApplied;
       }
 
       cursor = page.nextCursor;
@@ -1352,7 +1460,8 @@ export class SyncEngine {
       receiveAssetMetadata(this.db,assetEntries,this.profileId,this.userId);
       this.db.prepare("INSERT INTO asset_sync_bindings(profileId,userId,ready) VALUES (?,?,0) ON CONFLICT(profileId) DO NOTHING").run(this.profileId,this.userId);
     })();
-    if (scope.workspaceId) this.pruneWorkspaceSnapshot(scope,seen);
+    const tasksRemoved = scope.workspaceId ? this.pruneWorkspaceSnapshot(scope, seen) : false;
+    if (tasksApplied || tasksRemoved) notifyLocalTasksChanged(this.userId, scope.workspaceId);
 
     // 重建完成后游标落在 snapshot 时间点，之后继续增量。
     advanceSyncState(this.db, this.profileId, snapshotSequence, scope.scopeKey);
@@ -1402,11 +1511,11 @@ export class SyncEngine {
     }
   }
 
-  private pruneWorkspaceSnapshot(scope:SyncScopeDescriptor,seen:Map<string,Set<string>>):void {
+  private pruneWorkspaceSnapshot(scope:SyncScopeDescriptor,seen:Map<string,Set<string>>):boolean {
     const removeMissing=(table:string,entityType:string,extra="")=>{
       const ids=[...(seen.get(entityType) || [])];
       const placeholders=ids.map(()=>"?").join(",");
-      this.db.prepare(`DELETE FROM ${table} WHERE workspaceId=?
+      return this.db.prepare(`DELETE FROM ${table} WHERE workspaceId=?
         ${ids.length ? `AND id NOT IN (${placeholders})` : ""}
         AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.profileId=? AND o.scopeKey=?
           AND o.entityType=? AND o.entityId=${table}.id AND o.status IN ('pending','inflight','failed'))
@@ -1425,12 +1534,12 @@ export class SyncEngine {
           AND c.entityType=? AND c.entityId=(${idSql}) AND c.status='unresolved')`)
         .run(scope.workspaceId,...ids,this.profileId,scope.scopeKey,entityType,this.profileId,scope.scopeKey,entityType);
     };
-    runWithOutboxSuppressed(()=>runChangeFeedSuppressed(this.db,()=>this.db.transaction(()=>{
+    return runWithOutboxSuppressed(()=>runChangeFeedSuppressed(this.db,()=>this.db.transaction(()=>{
       removeMissing("attachments","attachment");
       removeComposite("favorites","favorite","favorites.userId || ':' || favorites.noteId","favorites.workspaceId=?");
       removeComposite("note_tags","note_tag","note_tags.noteId || ':' || note_tags.tagId","note_tags.noteId IN (SELECT id FROM notes WHERE workspaceId=?)");
       removeComposite("task_reminders","task_reminder","task_reminders.id","task_reminders.taskId IN (SELECT id FROM tasks WHERE workspaceId=?)");
-      removeMissing("tasks","task","AND NOT EXISTS (SELECT 1 FROM task_reminders r WHERE r.taskId=tasks.id)");
+      const tasksRemoved = removeMissing("tasks","task","AND NOT EXISTS (SELECT 1 FROM task_reminders r WHERE r.taskId=tasks.id)").changes > 0;
       removeMissing("diaries","diary");
       removeMissing("mindmaps","mindmap");
       removeMissing("notes","note",`AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.noteId=notes.id)
@@ -1439,6 +1548,7 @@ export class SyncEngine {
       removeMissing("notebooks","notebook",`AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.notebookId=notebooks.id)
         AND NOT EXISTS (SELECT 1 FROM notebooks child WHERE child.parentId=notebooks.id)`);
       removeMissing("tags","tag","AND NOT EXISTS (SELECT 1 FROM note_tags nt WHERE nt.tagId=tags.id)");
+      return tasksRemoved;
     })()));
   }
 }

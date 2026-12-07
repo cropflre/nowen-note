@@ -6,6 +6,26 @@ function dt(value: string): Date {
 }
 
 describe("taskSmartRecognition - date/time", () => {
+    it.each([
+        "确认报价，联系客户, 发送邮件。",
+        "清单：A,B；C;D",
+        "检查邮件，",
+        "阅读 [报价,说明](https://example.org/a,b)",
+    ])("保留没有识别元数据时的标题标点：%s", (title) => {
+        expect(parseTaskQuickAdd(title).cleanTitle).toBe(title);
+    });
+
+    it("只清理标题边缘的日期和提醒分隔符，保留正文与链接里的逗号", () => {
+        const now = dt("2026-07-08T10:00:00");
+        const parsed = parseTaskQuickAdd("今天下午3点，核对报价，联系客户, 发邮件，提前3小时。", now);
+        expect(parsed.cleanTitle).toBe("核对报价，联系客户, 发邮件");
+        expect(parsed.taskPatch.dueAt).toBe("2026-07-08T15:00");
+        expect(parsed.reminderOffsets).toEqual([0, 180]);
+        expect(parseTaskQuickAdd("明天 9点，检查邮件，", now).cleanTitle).toBe("检查邮件，");
+        expect(parseTaskQuickAdd("检查邮件。 明天", now).cleanTitle).toBe("检查邮件");
+        expect(parseTaskQuickAdd("查看 https://example.org/a, 明天。", now).cleanTitle).toBe("查看 https://example.org/a,");
+    });
+
     it("parses 今天 明天 后天", () => {
         const now = dt("2026-07-08T10:00:00");
         expect(parseTaskQuickAdd("今天 开会", now).taskPatch.dueDate).toBe("2026-07-08");

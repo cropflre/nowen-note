@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import type { Mark, MarkType, Node as ProseMirrorNode, NodeType } from "@tiptap/pm/model";
 import { CellSelection } from "@tiptap/pm/tables";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
-import { isValidFontSize } from "@/components/FontSizeExtension";
+import { isValidFontSize, normalizeSafeFontFamily } from "@/components/FontSizeExtension";
 import { isValidLineHeight } from "@/components/LineHeightExtension";
 
 const BOOLEAN_MARK_NAMES = ["bold", "italic", "underline", "strike"] as const;
@@ -13,6 +13,7 @@ type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type CapturedTextFormat = {
   marks: Record<BooleanMarkName, boolean> & {
+    fontFamily: string | null;
     fontSize: string | null;
     color: string | null;
     highlight: string | null;
@@ -183,6 +184,7 @@ export function captureTextFormat(editor: Editor): FormatPainterResult {
       italic: Boolean(findMark(representative.marks, "italic")),
       underline: Boolean(findMark(representative.marks, "underline")),
       strike: Boolean(findMark(representative.marks, "strike")),
+      fontFamily: normalizeSafeFontFamily(textStyle?.attrs?.fontFamily),
       fontSize: typeof textStyle?.attrs?.fontSize === "string" && isValidFontSize(textStyle.attrs.fontSize)
         ? textStyle.attrs.fontSize
         : null,
@@ -232,8 +234,10 @@ export function applyCapturedTextFormat(editor: Editor, format: CapturedTextForm
     if (textStyleType) {
       const existing = findMark(segment.node.marks, "textStyle");
       const nextAttrs: Record<string, unknown> = { ...(existing?.attrs ?? {}) };
+      delete nextAttrs.fontFamily;
       delete nextAttrs.fontSize;
       delete nextAttrs.color;
+      if (format.marks.fontFamily) nextAttrs.fontFamily = format.marks.fontFamily;
       if (format.marks.fontSize) nextAttrs.fontSize = format.marks.fontSize;
       if (format.marks.color) nextAttrs.color = format.marks.color;
       for (const [key, value] of Object.entries(nextAttrs)) {

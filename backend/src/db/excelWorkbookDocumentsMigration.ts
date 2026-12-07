@@ -26,6 +26,12 @@ export const excelWorkbookDocumentsMigration: Migration = {
       CREATE INDEX IF NOT EXISTS idx_excel_documents_user ON excel_documents(userId, updatedAt DESC);
       CREATE INDEX IF NOT EXISTS idx_excel_documents_workspace ON excel_documents(workspaceId, updatedAt DESC);
     `);
+    // 兼容早期试用 PR #802 建出的旧 excel_documents 表（不含 revision 乐观锁列）：
+    // CREATE TABLE IF NOT EXISTS 不会补列，这里幂等补齐，避免迁移到官方版后读写报错。
+    const columns = db.prepare("PRAGMA table_info(excel_documents)").all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === "revision")) {
+      db.exec("ALTER TABLE excel_documents ADD COLUMN revision INTEGER NOT NULL DEFAULT 1");
+    }
   },
 };
 

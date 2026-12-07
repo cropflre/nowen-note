@@ -166,6 +166,27 @@ it("native recurring completion uses the canonical online route, caches its succ
     expect(await db.query("SELECT id FROM sync_outbox WHERE id='concurrent'")).toHaveLength(1);
   } finally { restore(); await db.close(); }
 });
+
+it("native lunar recurrence edits keep the leap anchor in SQLite and the pending Outbox after reopening", async () => {
+  const db = await openNativeDatabase("task-lunar-fixture");
+  const rule = { calendar: "lunar", frequency: "year", interval: 1, lunarMonth: 6, lunarDay: 29, leap: true };
+  const ruleJson = JSON.stringify(rule);
+  const restore = installMobileLocalModuleBridge({ sync: { requestSync: vi.fn() } } as never, db, "u");
+  let taskId: string;
+  try {
+    const task = await api.createTask({ title: "Birthday", dueDate: "2025-08-22", repeatRule: "custom", repeatRuleJson: rule as unknown as string });
+    taskId = task.id;
+    expect(task.repeatRuleJson).toBe(ruleJson);
+    await api.updateTask(task.id, { repeatRuleJson: rule as unknown as string, title: "Birthday reminder" });
+  } finally { restore(); await db.close(); }
+
+  const reopened = await openNativeDatabase("task-lunar-fixture");
+  try {
+    expect(await reopened.query("SELECT title, repeatRuleJson FROM tasks WHERE id=?", [taskId])).toEqual([{ title: "Birthday reminder", repeatRuleJson: ruleJson }]);
+    const queued = await reopened.query<{ payload: string }>("SELECT payload FROM sync_outbox WHERE entityType='task' AND entityId=? ORDER BY rowid", [taskId]);
+    expect(queued.map(row => JSON.parse(row.payload).repeatRuleJson)).toEqual([ruleJson, ruleJson]);
+  } finally { await reopened.close(); }
+});
 it("upgrades schema 7 task rows without inventing archives or losing pending mutations",async () => {
   fixture.raw.exec("ALTER TABLE tasks DROP COLUMN archivedAt; PRAGMA user_version=7");
   fixture.raw.exec(`INSERT INTO tasks (id,userId,title,isCompleted,completedAt,status,createdAt,updatedAt)

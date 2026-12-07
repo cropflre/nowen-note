@@ -17,6 +17,8 @@ const FORMAT_PAYLOADS: Readonly<Record<string, Record<string, unknown>>> = {
   underline: { mark: "underline" },
   strikethrough: { mark: "strike" },
   "inline-code": { mark: "code" },
+  "text-color": { color: "text" },
+  highlight: { color: "highlight" },
   "align-left": { align: "left" },
   "align-center": { align: "center" },
   paragraph: { node: "paragraph" },

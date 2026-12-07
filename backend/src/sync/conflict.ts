@@ -62,6 +62,10 @@ export function validateEncryptedConflictPayload(
  * 必须至少保留 local 与 remote 两侧内容，否则"两个版本都能恢复"无法成立。
  * base 允许缺失（例如本地没有留存共同祖先），此时冲突中心只提供二选一，
  * 不提供三方合并。
+ *
+ * 同一实体只保留一条待处理冲突：重试、重复拉取会反复报告同一个实体，逐次新增会把台账
+ * 撑到上万条（1.6.3 首次同步每重试一轮就把被拒收的实体全部再记一遍）。已有待处理冲突时，
+ * 带来内容的一侧换成这次看到的内容和版本，没带的一侧与 base 沿用原记录。
  */
 export function recordConflict(
   db: Database.Database,
@@ -78,6 +82,34 @@ export function recordConflict(
   }
   validateEncryptedConflictPayload(db, input.entityType, input.entityId, input.remotePayload);
 
+  const scopeKey = input.scopeKey ?? SYNC_PERSONAL_SCOPE_KEY;
+  const open = db.prepare(`
+    SELECT id FROM ${SYNC_TABLES.conflicts}
+    WHERE profileId = ? AND scopeKey = ? AND entityType = ? AND entityId = ? AND status = 'unresolved'
+    ORDER BY createdAt ASC, rowid ASC LIMIT 1
+  `).get(input.profileId, scopeKey, input.entityType, input.entityId) as { id: string } | undefined;
+  if (open) {
+    const hasLocal = input.localPayload != null;
+    const hasRemote = input.remotePayload != null;
+    db.prepare(`
+      UPDATE ${SYNC_TABLES.conflicts}
+      SET localPayload = CASE WHEN ? THEN ? ELSE localPayload END,
+          localVersion = CASE WHEN ? THEN ? ELSE localVersion END,
+          remotePayload = CASE WHEN ? THEN ? ELSE remotePayload END,
+          remoteVersion = CASE WHEN ? THEN ? ELSE remoteVersion END,
+          basePayload = COALESCE(basePayload, ?)
+      WHERE id = ?
+    `).run(
+      Number(hasLocal), serialize(input.localPayload),
+      Number(hasLocal), input.localVersion ?? null,
+      Number(hasRemote), serialize(input.remotePayload),
+      Number(hasRemote), input.remoteVersion ?? null,
+      serialize(input.basePayload),
+      open.id,
+    );
+    return open.id;
+  }
+
   const id = randomUUID();
   db.prepare(`
     INSERT INTO ${SYNC_TABLES.conflicts} (
@@ -89,7 +121,7 @@ export function recordConflict(
   `).run(
     id,
     input.profileId,
-    input.scopeKey ?? SYNC_PERSONAL_SCOPE_KEY,
+    scopeKey,
     input.entityType,
     input.entityId,
     input.localVersion ?? null,

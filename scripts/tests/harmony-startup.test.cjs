@@ -59,3 +59,16 @@ test('HarmonyOS loads its registered entry page after preferences are ready', as
     'nowen-harmony/entry/src/main/resources/base/profile/main_pages.json'), 'utf8'));
   assert.ok(pages.src.includes(loaded[0]), 'Entry page must be registered');
 });
+
+test('HarmonyOS WebViewPage relies on platform privacy hosting without duplicate self-built consent gate and injects full avoid areas', () => {
+  const pageSource = fs.readFileSync(path.join(root,
+    'nowen-harmony/entry/src/main/ets/pages/WebViewPage.ets'), 'utf8');
+  assert.doesNotMatch(pageSource, /PrivacyConsentGate/, 'Do not render a second self-built privacy dialog when platform privacy hosting is enabled');
+  assert.doesNotMatch(pageSource, /弄文笔记隐私政策/);
+  assert.doesNotMatch(pageSource, /PREF_KEY_PRIVACY_CONSENT/);
+  assert.match(pageSource, /AvoidAreaType\.TYPE_SYSTEM/);
+  assert.match(pageSource, /AvoidAreaType\.TYPE_CUTOUT/);
+  assert.match(pageSource, /AvoidAreaType\.TYPE_NAVIGATION_INDICATOR/);
+  assert.match(pageSource, /--safe-area-top/);
+  assert.match(pageSource, /--safe-area-bottom/);
+});

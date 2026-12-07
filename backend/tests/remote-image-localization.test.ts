@@ -45,6 +45,26 @@ test("Markdown scan only counts image destinations and preserves ordinary links"
   assert.equal(second.replacedCount, 0);
 });
 
+test("Markdown scan and replacement also cover inline HTML <img> tags", () => {
+  const content = [
+    "![md](https://cdn.example.com/md.png)",
+    '<img src="https://cdn.example.com/html.webp" width="500" />',
+  ].join("\n\n");
+  const scan = scanRemoteImages(content, "markdown");
+  assert.equal(scan.remoteReferenceCount, 2);
+  assert.deepEqual(scan.remoteUrls, [
+    "https://cdn.example.com/md.png",
+    "https://cdn.example.com/html.webp",
+  ]);
+  const replacement = replaceRemoteImages(content, "markdown", new Map([
+    ["https://cdn.example.com/md.png", "/api/attachments/md-1"],
+    ["https://cdn.example.com/html.webp", "/api/attachments/html-1"],
+  ]));
+  assert.equal(replacement.replacedCount, 2);
+  assert.match(replacement.content, /!\[md\]\(\/api\/attachments\/md-1\)/);
+  assert.match(replacement.content, /<img src="\/api\/attachments\/html-1" width="500" \/>/);
+});
+
 test("HTML replacement changes img src only and preserves attributes", () => {
   const content = [
     '<p><img src="https://cdn.example.com/a.webp" alt="A" width="320" data-align="center"></p>',

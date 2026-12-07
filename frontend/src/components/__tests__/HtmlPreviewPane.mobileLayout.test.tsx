@@ -141,4 +141,34 @@ describe("HtmlPreviewPane responsive clipped article (#789)", () => {
     // Full-page clones cannot be edited, so they still explain why they are read-only.
     expect(host.textContent).toContain("editor.htmlPreview.fullPageBanner");
   });
+
+  it("isolates a styled fragment without a DOCTYPE in the sandboxed iframe so its CSS cannot leak into the app", async () => {
+    const styled = '<style>p.lead{color:#c00}</style><p class="lead">带样式的片段</p><script>alert("unsafe")</script>';
+    await act(async () => {
+      root.render(<HtmlPreviewPane note={mockNote(styled)} onUpdate={vi.fn()} />);
+    });
+    const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute("sandbox")).not.toContain("allow-scripts");
+    expect(iframe?.getAttribute("srcdoc")).toContain("p.lead{color:#c00}");
+    expect(iframe?.getAttribute("srcdoc")).toContain("带样式的片段");
+    expect(iframe?.getAttribute("srcdoc")).not.toContain("unsafe");
+    expect(host.querySelector(".html-preview-content")).toBeNull();
+  });
+
+  it("tells readers an html-format note must be converted to rich text before editing, in both render modes", async () => {
+    await act(async () => {
+      root.render(<HtmlPreviewPane note={{ id: "html-fragment", content: "<p>导入的片段</p>", contentFormat: "html" } as Note} onUpdate={vi.fn()} />);
+    });
+    expect(host.querySelector("iframe")).toBeNull();
+    expect(host.querySelector(".html-preview-content")?.textContent).toContain("导入的片段");
+    expect(host.textContent).toContain("htmlNoteFormat.previewBanner");
+
+    await act(async () => {
+      root.render(<HtmlPreviewPane note={{ id: "html-page", content: "<!DOCTYPE html><html><body><p>导入的网页</p></body></html>", contentFormat: "html" } as Note} onUpdate={vi.fn()} />);
+    });
+    expect(host.querySelector("iframe")).not.toBeNull();
+    expect(host.textContent).toContain("htmlNoteFormat.previewBanner");
+    expect(host.textContent).not.toContain("editor.htmlPreview.fullPageBanner");
+  });
 });

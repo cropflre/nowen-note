@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { ArrowRightLeft, CalendarDays, ChevronLeft, ChevronRight, Download, Package, ReceiptText, Scale, Trash2 } from "lucide-react";
+import { ArrowRightLeft, CalendarDays, ChevronLeft, ChevronRight, Download, Package, ReceiptText, Scale, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirm } from "@/components/ui/confirm";
 import { toast } from "@/lib/toast";
@@ -12,6 +12,7 @@ import { AccountIcon, CategoryIcon } from "./financeAppearance";
 import { groupTransactionsByDate, shiftMonthKey, transactionSign } from "./financeFormat";
 import type { FinanceTransaction, FinanceTransactionType } from "./financeTypes";
 import { Card, EmptyState, Money, categoryLabel, financeErrorMessage, inputClass, useFinance, useMoneyFormatter } from "./financeUi";
+import BillImportDialog from "./BillImportDialog";
 import TransactionDialog from "./TransactionDialog";
 
 export function downloadBlob(blob: Blob, filename: string): void {
@@ -70,7 +71,13 @@ export function TransactionRow({ tx, onOpen, onDelete }: { tx: FinanceTransactio
                 <span className="truncate">{tx.accountName}</span>
               </span>
             )}
+            {tx.payee && <span className="max-w-[160px] truncate font-medium text-tx-secondary">· {tx.payee}</span>}
             {tx.note && <span className="truncate">· {tx.note}</span>}
+            {tx.source && (
+              <span className="rounded-full bg-app-hover px-1.5 py-0.5 text-[10px] font-medium text-tx-tertiary">
+                {t(`finance.imports.source.${tx.source}`, { defaultValue: tx.source })}
+              </span>
+            )}
             {tx.linkedItemName && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                 <Package size={10} />
@@ -120,6 +127,7 @@ export default function TransactionsView() {
   const [rows, setRows] = useState<FinanceTransaction[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<FinanceTransaction | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setKeyword(keywordInput.trim()), 250);
@@ -201,6 +209,10 @@ export default function TransactionsView() {
             </button>
           </div>
           <div className="flex-1" />
+          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="gap-1.5 rounded-full">
+            <Upload size={14} />
+            {t("finance.transactions.importBill")}
+          </Button>
           <Button variant="outline" size="sm" onClick={() => void exportCsv()} className="gap-1.5 rounded-full">
             <Download size={14} />
             {t("finance.transactions.exportCsv")}
@@ -273,6 +285,7 @@ export default function TransactionsView() {
       ))}
 
       <TransactionDialog open={!!editing} editing={editing} onClose={() => setEditing(null)} />
+      <BillImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
     </div>
   );
 }

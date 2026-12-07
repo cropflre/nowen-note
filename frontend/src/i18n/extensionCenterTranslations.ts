@@ -8,6 +8,7 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
     drop: "松开鼠标，上传插件包",
     singlePackage: "请选择一个 .nowen-plugin 文件。",
     accountChanged: "账号或服务器已切换，请重新选择插件包。",
+    nativeAppWarning: "此插件声明了 Android 或 iOS，但原生客户端暂不运行 V3 应用页面。请为需要在手机浏览器打开的页面声明 web。",
   },
   devGuide: {
     button: "开发指南",
@@ -314,6 +315,7 @@ export const enExtensionCenterTranslations = { extensionCenter: {
     drop: "Release to upload the plugin package",
     singlePackage: "Choose one .nowen-plugin file.",
     accountChanged: "Your account or server changed. Select the plugin package again.",
+    nativeAppWarning: "This package declares Android or iOS, but native apps do not run V3 pages. Declare web for pages that should open in phone browsers.",
   },
   devGuide: {
     button: "Dev guide",

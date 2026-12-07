@@ -168,5 +168,19 @@ test("main window installs the shared native text context menu", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
 
   assert.match(source, /require\("\.\/text-context-menu"\)/);
-  assert.match(source, /registerTextContextMenu\(mainWindow, Menu\)/);
+  assert.match(source, /registerTextContextMenu\(mainWindow, Menu/);
+});
+
+test("provides localized Chinese labels by default and English labels for en locales (Issue #953)", () => {
+  const zh = buildTextContextMenuTemplate(contextParams(), { locale: "zh-CN" });
+  assert.equal(zh.find((item) => item.role === "undo").label, "撤销");
+  assert.equal(zh.find((item) => item.role === "copy").label, "复制");
+  assert.equal(zh.find((item) => item.role === "paste").label, "粘贴");
+  assert.equal(zh.find((item) => item.role === "selectAll").label, "全选");
+
+  const en = buildTextContextMenuTemplate(contextParams(), { locale: "en-US" });
+  assert.equal(en.find((item) => item.role === "undo").label, "Undo");
+  assert.equal(en.find((item) => item.role === "copy").label, "Copy");
+  assert.equal(en.find((item) => item.role === "paste").label, "Paste");
+  assert.equal(en.find((item) => item.role === "selectAll").label, "Select All");
 });

@@ -18,6 +18,7 @@ const draft: CustomRepeatRuleDraft = {
   yearDay: 15,
   lunarMonth: 7,
   lunarDay: 14,
+  leap: false,
 };
 
 describe("custom repeat rule request construction", () => {
@@ -76,6 +77,14 @@ describe("custom repeat rule request construction", () => {
     } as const;
     expect(parseStoredCustomRepeatRule(JSON.stringify(expected)).interval).toBe(3);
     expect(parseStoredCustomRepeatRule(expected).interval).toBe(3);
+  });
+
+  it("preserves the lunar leap month on reload and removes it when unchecked", () => {
+    const leapRule = buildCustomRepeatRule(draft, { calendar: "lunar", leap: true });
+    const reloaded = parseStoredCustomRepeatRule(serializeCustomRepeatRule(leapRule));
+    expect(reloaded.leap).toBe(true);
+    expect(buildCustomRepeatRule(reloaded)).toEqual(leapRule);
+    expect(buildCustomRepeatRule(reloaded, { leap: false })).not.toHaveProperty("leap");
   });
 
   it("normalizes the optimistic string into an object at the HTTP request boundary", () => {

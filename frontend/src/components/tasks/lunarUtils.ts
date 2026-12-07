@@ -1,9 +1,10 @@
-import { Solar, Lunar } from "lunar-javascript";
+import { Solar, Lunar, LunarYear } from "lunar-javascript";
 
 export interface LunarInfo {
   lunarYear: number;
   lunarMonth: number;
   lunarDay: number;
+  leap: boolean;
   monthChinese: string;
   dayChinese: string;
 }
@@ -16,38 +17,40 @@ export function solarToLunar(dateStr: string): LunarInfo {
     lunarYear: lunar.getYear(),
     lunarMonth: Math.abs(lunar.getMonth()),
     lunarDay: lunar.getDay(),
+    leap: lunar.getMonth() < 0,
     monthChinese: lunar.getMonthInChinese(),
     dayChinese: lunar.getDayInChinese(),
   };
 }
 
-export function lunarToSolar(lunarYear: number, lunarMonth: number, lunarDay: number): string | null {
-  for (let day = lunarDay; day >= 1; day--) {
-    try {
-      const lunar = Lunar.fromYmd(lunarYear, lunarMonth, day, false);
-      const solar = lunar.getSolar();
-      return solar.toYmd();
-    } catch {
-      continue;
-    }
-  }
-  return null;
+export function lunarToSolar(lunarYear: number, lunarMonth: number, lunarDay: number, leap = false): string | null {
+  if (!Number.isInteger(lunarYear) || lunarYear < 1 || lunarYear > 9999
+    || !Number.isInteger(lunarMonth) || lunarMonth < 1 || lunarMonth > 12
+    || !Number.isInteger(lunarDay) || lunarDay < 1 || lunarDay > 30) return null;
+  const year = LunarYear.fromYear(lunarYear);
+  const month = leap && year.getMonth(-lunarMonth) ? -lunarMonth : lunarMonth;
+  const target = year.getMonth(month);
+  if (!target) return null;
+  return Lunar.fromYmd(lunarYear, month, Math.min(lunarDay, target.getDayCount())).getSolar().toYmd();
 }
 
 export interface LunarRepeatRule {
   interval: number;
   lunarMonth: number;
   lunarDay: number;
+  leap?: boolean;
 }
 
 export function getNextLunarYearDate(baseDate: Date, rule: LunarRepeatRule): Date | null {
   const baseStr = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, "0")}-${String(baseDate.getDate()).padStart(2, "0")}`;
-  const lunarInfo = solarToLunar(baseStr);
-  const nextLunarYear = lunarInfo.lunarYear + rule.interval;
-  const solarStr = lunarToSolar(nextLunarYear, rule.lunarMonth, rule.lunarDay);
-  if (!solarStr) return null;
-  const [y, m, d] = solarStr.split("-").map(Number);
-  return new Date(y, m - 1, d);
+  try {
+    const { lunarYear } = solarToLunar(baseStr);
+    const solarStr = lunarToSolar(lunarYear + rule.interval, rule.lunarMonth, rule.lunarDay, rule.leap);
+    return solarStr ? new Date(`${solarStr}T00:00:00`) : null;
+  } catch {
+    // 公历改历时跳过的历史日期无法转换为农历。
+    return null;
+  }
 }
 
 export const LUNAR_MONTH_NAMES = [

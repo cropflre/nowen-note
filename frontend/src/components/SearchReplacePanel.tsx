@@ -201,6 +201,10 @@ interface SearchReplacePanelProps {
   onClose: () => void;
   /** 是否允许替换（只读模式可隐藏替换输入框） */
   editable?: boolean;
+  /** 外部搜索跳转传入的定位关键词 */
+  initialQuery?: string;
+  /** 递增序号，确保同一关键词重复触发也能重新定位到首处命中 */
+  locateRequestId?: number;
 }
 
 export function SearchReplacePanel({
@@ -208,6 +212,8 @@ export function SearchReplacePanel({
   open,
   onClose,
   editable = true,
+  initialQuery,
+  locateRequestId = 0,
 }: SearchReplacePanelProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -220,6 +226,8 @@ export function SearchReplacePanel({
   const [activeIndex, setActiveIndex] = useState(-1);
   const queryInputRef = useRef<HTMLInputElement>(null);
   const scrollFrameRef = useRef<number | null>(null);
+  const wasOpenRef = useRef(open);
+  const lastHandledLocateIdRef = useRef(0);
 
   // 派发查询到 PM 插件
   const dispatchQuery = useCallback(
@@ -277,28 +285,38 @@ export function SearchReplacePanel({
     if (scrollFrameRef.current !== null) cancelAnimationFrame(scrollFrameRef.current);
   }, []);
 
-  // query / 选项变化时自动重新搜索
+  // query / 选项变化时自动重新搜索并定位到首处命中
   useEffect(() => {
     if (!open) return;
     dispatchQuery({ query, caseSensitive, wholeWord, useRegex });
-  }, [query, caseSensitive, wholeWord, useRegex, open, dispatchQuery]);
+    if (query.trim()) {
+      scheduleActiveScroll();
+    }
+  }, [query, caseSensitive, wholeWord, useRegex, open, dispatchQuery, scheduleActiveScroll]);
 
-  // 打开时聚焦 + 把当前选区文本带进去
+  // 打开时聚焦 + 把当前选区文本（或已有搜索词）带进去；仅在从 open -> close 时清空装饰，
+  // 避免初始挂载 open=false 时误清空外部搜索高亮。
   useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
     if (open) {
-      if (editor) {
+      const externalTriggered = Boolean(locateRequestId && locateRequestId !== lastHandledLocateIdRef.current);
+      if (editor && !externalTriggered) {
         const { from, to } = editor.state.selection;
         if (from < to) {
           const selected = editor.state.doc.textBetween(from, to, " ");
           if (selected && selected.length < 100) setQuery(selected);
+        } else {
+          const existingQuery = searchReplacePluginKey.getState(editor.state)?.query;
+          if (existingQuery && !query) setQuery(existingQuery);
         }
       }
       requestAnimationFrame(() => {
         queryInputRef.current?.focus();
         queryInputRef.current?.select();
       });
-    } else {
-      // 关闭时清空装饰
+    } else if (wasOpen) {
+      // 仅用户从打开态关闭面板时清空装饰
       if (editor) {
         const view = editor.view;
         try {
@@ -311,6 +329,17 @@ export function SearchReplacePanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // 外部搜索跳转（全文搜索 / 命令面板）：同步关键词并强制重新定位到第一处命中
+  useEffect(() => {
+    if (!open || !locateRequestId || locateRequestId === lastHandledLocateIdRef.current) return;
+    lastHandledLocateIdRef.current = locateRequestId;
+    const nextQuery = (initialQuery ?? "").trim();
+    if (!nextQuery) return;
+    setQuery(nextQuery);
+    dispatchQuery({ query: nextQuery, caseSensitive, wholeWord, useRegex, activeIndex: 0 });
+    scheduleActiveScroll();
+  }, [open, locateRequestId, initialQuery, caseSensitive, wholeWord, useRegex, dispatchQuery, scheduleActiveScroll]);
 
   const goNext = useCallback(() => {
     if (!editor) return;

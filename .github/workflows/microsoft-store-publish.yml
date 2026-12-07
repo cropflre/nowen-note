@@ -41,6 +41,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.published_tag || (github.event_name == 'workflow_dispatch' && (inputs.ref || github.sha) || github.event.release.tag_name) }}
+          persist-credentials: false
       - name: Download verified Store AppX artifact
         uses: actions/download-artifact@v4
         with:
@@ -79,7 +83,7 @@ jobs:
           if ($files.Count -ne 1) {
             throw "Expected exactly one .appx package, found $($files.Count)."
           }
-          $appxPath = $files[0].FullName
+          $appxDirectory = $files[0].Directory.FullName
 
           msstore reconfigure `
             -t "$env:MSSTORE_TENANT_ID" `
@@ -87,4 +91,4 @@ jobs:
             -c "$env:MSSTORE_CLIENT_ID" `
             -cs "$env:MSSTORE_CLIENT_SECRET"
 
-          msstore publish "$appxPath" -id "$env:MSSTORE_PRODUCT_ID"
+          msstore publish "$env:GITHUB_WORKSPACE" --inputDirectory "$appxDirectory" --appId "$env:MSSTORE_PRODUCT_ID"

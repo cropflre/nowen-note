@@ -327,11 +327,13 @@ function readObjectStorageEnabled(db: Database.Database): boolean {
 
 function readAttachmentRows(db: Database.Database): { rows: number; paths: string[] } {
   try {
+    // Sync V2 远端待下载附件使用 `pending-sync:<id>` 占位路径（本地磁盘上尚无物理文件，恢复后仍由同步继续补下），
+    // 不应作为“物理文件缺失”阻断完整备份或目录修复前自动备份。
     const rows = (db.prepare(
-      "SELECT COUNT(*) AS count FROM attachments WHERE path IS NOT NULL AND path <> ''",
+      "SELECT COUNT(*) AS count FROM attachments WHERE path IS NOT NULL AND path <> '' AND path NOT LIKE 'pending-sync:%'",
     ).get() as { count: number }).count;
     const paths = (db.prepare(
-      "SELECT DISTINCT path FROM attachments WHERE path IS NOT NULL AND path <> ''",
+      "SELECT DISTINCT path FROM attachments WHERE path IS NOT NULL AND path <> '' AND path NOT LIKE 'pending-sync:%'",
     ).all() as Array<{ path: string }>).map((row) => normalizeRelativePath(row.path));
     return { rows, paths };
   } catch {

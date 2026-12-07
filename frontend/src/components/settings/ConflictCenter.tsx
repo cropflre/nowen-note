@@ -35,6 +35,7 @@ import { isProtectedNotePayload } from "@/lib/encryptedNotes/blockDocument";
 import { getKnowledgeTreeExpansionScope } from "@/lib/knowledgeTreeExpansion";
 import { knowledgeTreeApi } from "@/lib/knowledgeTreeApi";
 import { MOBILE_SYNC_STATUS_CHANGED_EVENT } from "@/lib/mobileSyncStatus";
+import { DESKTOP_SYNC_CHANGED_EVENT, notifyDesktopSyncChanged } from "@/lib/desktopSyncEvents";
 import { downloadBlob } from "@/lib/mindmapExport";
 import { isAndroidNative, saveBlobToSystemFile } from "@/lib/nativeImageSave";
 import { TREE_CONFLICT_FIELDS, canSafelyChooseTreeSide, isTreeConflict, isTreeLifecycleConflict, treeConflictAvailability, treeConflictExplanation } from "@/lib/syncTreeConflictPresentation";
@@ -42,8 +43,8 @@ import { TREE_CONFLICT_FIELDS, canSafelyChooseTreeSide, isTreeConflict, isTreeLi
 type TreeRepairStrategy = "keep-local" | "keep-remote";
 type TreeRepairPreview = Awaited<ReturnType<typeof previewKnowledgeTreeRepair>> & { blocked?: string };
 
-function canResolveNativeTreeLifecycle(detail: ConflictDetail, strategy: TreeRepairStrategy): boolean {
-  return hasNativeSyncLocalAdminAdapter() && canSafelyChooseTreeSide(detail) &&
+function canResolveTreeLifecycle(detail: ConflictDetail, strategy: TreeRepairStrategy): boolean {
+  return canSafelyChooseTreeSide(detail) &&
     Boolean(detail.local?.lifecycle || (strategy === "keep-remote" && detail.remote?.__delete)) &&
     !(strategy === "keep-local" && detail.remote?.__delete);
 }
@@ -74,6 +75,10 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
  * 另外提供"另存为新笔记"作为出口——只有用户主动点击才会产生新条目。
  * 解决后三方内容仍然保留，选错了还能回来取。
  */
+const INITIAL_VISIBLE_CONFLICTS = 30;
+const CONFLICT_LOAD_MORE_STEP = 50;
+const TREE_PREVIEW_INITIAL_ROWS = 30;
+
 export function ConflictCenter({
   deviceId,
   onResolved,
@@ -83,6 +88,10 @@ export function ConflictCenter({
 }) {
   const {t}=useTranslation();
   const [items, setItems] = useState<ConflictSummary[]>([]);
+  const [visibleCounts, setVisibleCounts] = useState<{ other: number; tree: number }>({
+    other: INITIAL_VISIBLE_CONFLICTS,
+    tree: INITIAL_VISIBLE_CONFLICTS,
+  });
   const [historyItems, setHistoryItems] = useState<ResolvedConflictSummary[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
   const [historyEntityType, setHistoryEntityType] = useState("");
@@ -104,6 +113,7 @@ export function ConflictCenter({
   const treeNameScope = getKnowledgeTreeExpansionScope();
   const [treeNameSnapshot, setTreeNameSnapshot] = useState<{ scope: string; names: Map<string, string> } | null>(null);
   const treeNames = treeNameSnapshot?.scope === treeNameScope ? treeNameSnapshot.names : new Map<string, string>();
+  const [treePreviewLoading, setTreePreviewLoading] = useState(false);
   const [treePreview, setTreePreview] = useState<{
     strategy: TreeRepairStrategy;
     ids: string[];
@@ -112,9 +122,14 @@ export function ConflictCenter({
   } | null>(null);
   const treeItems = items.filter((item) => isTreeConflict(item.entityType));
   const otherItems = items.filter((item) => !isTreeConflict(item.entityType));
-  const bulkTargets = otherItems.filter((item) => selectedIds.has(item.id) && item.entityType !== "attachment_organization");
+  const ordinaryResolvableItems = otherItems.filter((item) => item.entityType !== "attachment_organization");
+  const hasExplicitSelection = selectedIds.size > 0;
+  const bulkTargets = hasExplicitSelection
+    ? ordinaryResolvableItems.filter((item) => selectedIds.has(item.id))
+    : ordinaryResolvableItems;
   const selectedTreeIds = treeItems.filter((item) => selectedIds.has(item.id)).map((item) => item.id);
-  const attachmentCount = selectedIds.size - bulkTargets.length - selectedTreeIds.length;
+  const treeActionIds = selectedTreeIds.length > 0 ? selectedTreeIds : treeItems.map((item) => item.id);
+  const attachmentCount = selectedIds.size - ordinaryResolvableItems.filter((item) => selectedIds.has(item.id)).length - selectedTreeIds.length;
 
   useEffect(() => {
     if (![...items, ...historyItems].some((item) => isTreeConflict(item.entityType))) return;
@@ -170,16 +185,23 @@ export function ConflictCenter({
   useEffect(() => {
     void reload();
     const scope = getOfflineQueueStorageKey();
-    const onSyncStatus = () => {
+    const onMobileSyncStatus = () => {
       if (hasNativeSyncLocalAdminAdapter() && scope === getOfflineQueueStorageKey()) {
         setNotice(null);
         void reload(true);
       }
     };
-    window.addEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, onSyncStatus);
+    const onDesktopSyncChanged = () => {
+      if (scope === getOfflineQueueStorageKey()) {
+        void reload(true);
+      }
+    };
+    window.addEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, onMobileSyncStatus);
+    window.addEventListener(DESKTOP_SYNC_CHANGED_EVENT, onDesktopSyncChanged);
     return () => {
       ++reloadRequestRef.current;
-      window.removeEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, onSyncStatus);
+      window.removeEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, onMobileSyncStatus);
+      window.removeEventListener(DESKTOP_SYNC_CHANGED_EVENT, onDesktopSyncChanged);
     };
   }, [reload]);
 
@@ -205,6 +227,7 @@ export function ConflictCenter({
   const handleTreePreview = async (strategy: TreeRepairStrategy, ids: string[]) => {
     const scope = getOfflineQueueStorageKey();
     setBusy(true);
+    setTreePreviewLoading(true);
     setError(null);
     setNotice(null);
     setWarning(null);
@@ -225,6 +248,7 @@ export function ConflictCenter({
         });
       }
     } finally {
+      setTreePreviewLoading(false);
       setBusy(false);
     }
   };
@@ -261,9 +285,7 @@ export function ConflictCenter({
         count: result.resolved,
       });
       setNotice(repairNotice + backupNotice);
-      window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
-        detail: { reason: "sync-conflict-repair" },
-      }));
+      notifyDesktopSyncChanged({ refreshWorkspace: true, reason: "sync-conflict-repair" });
       try {
         await requestTreeSync();
         setWarning(t("treeConflict.verifyRequested"));
@@ -332,12 +354,25 @@ export function ConflictCenter({
   const handleResolve = async (id: string, resolution: TreeRepairStrategy) => {
     const isTree = items.some((item) => item.id === id && isTreeConflict(item.entityType));
     if (isTree) {
-      if (selected?.id !== id) return;
-      if (!isTreeLifecycleConflict(selected)) {
+      let treeDetail = selected?.id === id ? selected : null;
+      if (!treeDetail) {
+        // 无需先手动点「查看」，直接点击「保留本机/保留云端」时自动判断是普通结构冲突还是生命周期冲突
         await handleTreePreview(resolution, [id]);
         return;
       }
-      if (!canResolveNativeTreeLifecycle(selected, resolution)) return;
+      if (!isTreeLifecycleConflict(treeDetail)) {
+        await handleTreePreview(resolution, [id]);
+        return;
+      }
+      if (!canResolveTreeLifecycle(treeDetail, resolution)) {
+        setDetailError({
+          id,
+          message: resolution === "keep-local" && treeDetail.remote?.__delete
+            ? "云端已永久删除该目录，暂不支持直接用本机覆盖，请选择保留云端版本或先导出备份。"
+            : "当前目录结构信息尚不完整，请先点击「立即同步」后再试。",
+        });
+        return;
+      }
       if (getQueueLength() > 0) {
         setDetailError({ id, message: t("treeConflict.pendingOfflineWrites") });
         return;
@@ -354,6 +389,12 @@ export function ConflictCenter({
       await resolveConflict(id, { resolution, deviceId: deviceId ?? undefined });
       setSelected(null);
       await reload();
+      notifyDesktopSyncChanged({ refreshWorkspace: true, reason: "sync-conflict-resolved" });
+      setNotice(
+        resolution === "keep-local"
+          ? "已保留本机版本，正在自动同步到云端。"
+          : "已采用云端版本，本机内容已同步更新。",
+      );
       onResolved?.();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -373,6 +414,8 @@ export function ConflictCenter({
       await resolveConflict(id,{resolution:"manual",mergedPayload,deviceId:deviceId ?? undefined});
       setSelected(null);
       await reload();
+      notifyDesktopSyncChanged({ refreshWorkspace: true, reason: "sync-conflict-manual" });
+      setNotice("已保存合并结果，正在自动同步到云端。");
       onResolved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -385,8 +428,11 @@ export function ConflictCenter({
     setNotice(null);
     setWarning(null);
     try {
-      await forkConflict(id, side, deviceId ?? undefined);
+      await forkConflict(id, side, deviceId ?? undefined, true);
+      setSelected(null);
       await reload();
+      notifyDesktopSyncChanged({ refreshWorkspace: true, reason: "sync-conflict-fork" });
+      setNotice("已保留两份：云端版本已另存为新笔记，原笔记保留本机版本，该冲突已处理。");
       onResolved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -396,9 +442,9 @@ export function ConflictCenter({
   };
 
   const disableTreeSide = (id: string, strategy: TreeRepairStrategy) => {
-    if (selected?.id !== id) return true;
+    if (selected?.id !== id) return false;
     if (!isTreeLifecycleConflict(selected)) return false;
-    return !canResolveNativeTreeLifecycle(selected, strategy);
+    return !canResolveTreeLifecycle(selected, strategy);
   };
 
   const allSelected = items.length > 0 && items.every((item) => selectedIds.has(item.id));
@@ -452,11 +498,14 @@ export function ConflictCenter({
 
       setSelected(null);
       await reload();
-      if (resolvedCount > 0) onResolved?.();
+      if (resolvedCount > 0) {
+        notifyDesktopSyncChanged({ refreshWorkspace: true, reason: "sync-conflict-bulk" });
+        onResolved?.();
+      }
       if (failed.length > 0) {
         setError(`已处理 ${resolvedCount} 条，${failed.length} 条失败：${failed.join("；")}`);
       } else {
-        setNotice(`已将 ${resolvedCount} 条冲突批量采用${sourceLabel}版本。`);
+        setNotice(`已将 ${resolvedCount} 条冲突批量采用${sourceLabel}版本，正在同步更新。`);
       }
     } finally {
       setBusy(false);
@@ -512,7 +561,10 @@ export function ConflictCenter({
 
       setSelected(null);
       await reload();
-      if (mergedCount > 0) onResolved?.();
+      if (mergedCount > 0) {
+        notifyDesktopSyncChanged({ refreshWorkspace: true, reason: "sync-conflict-automerge" });
+        onResolved?.();
+      }
 
       if (blocked.length > 0) {
         const sample = blocked.slice(0, 3).join("；");
@@ -545,6 +597,7 @@ export function ConflictCenter({
       const result = await reopenConflict(item.id);
       setSelected(null);
       await reload();
+      notifyDesktopSyncChanged({ refreshWorkspace: false, reason: "sync-conflict-reopen" });
       setNotice(result.message);
       onResolved?.();
     } catch (reason) {
@@ -590,7 +643,7 @@ export function ConflictCenter({
   }
 
   return (
-    <section className="space-y-3.5">
+    <section className="space-y-3.5" data-sync-conflict-center>
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-500 ring-1 ring-indigo-500/20">
           <GitCompare className="h-3.5 w-3.5" />
@@ -611,37 +664,73 @@ export function ConflictCenter({
             className="h-3.5 w-3.5 accent-primary"
             aria-label="全选冲突"
           />
-          <span className="font-medium">{allSelected ? "取消全选" : "全选"} · 已选 {selectedIds.size} 项</span>
+          <span className="font-medium">
+            {hasExplicitSelection
+              ? `${allSelected ? "取消全选" : "全选"} · 已选 ${selectedIds.size} 项`
+              : ordinaryResolvableItems.length > 0
+                ? `一键处理全部（${ordinaryResolvableItems.length} 项可直接一键处理）`
+                : `共 ${items.length} 项待处理（可直接点击下方按钮一键修复，无需逐条勾选）`}
+          </span>
         </label>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={busy || bulkTargets.length === 0}
-            onClick={() => { void handleAutomaticMerge(); }}
-            className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50"
-            title="只自动合并双方修改字段不重叠的冲突"
-          >
-            <Merge className="h-3.5 w-3.5" />
-            {busy ? "处理中…" : "智能合并选中项"}
-          </button>
-          <button
-            type="button"
-            disabled={busy || bulkTargets.length === 0}
-            onClick={() => { void handleBulkResolve("keep-local"); }}
-            className="rounded-xl border border-app-border/90 bg-app-bg/70 px-3 py-1.5 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50"
-          >
-            {busy ? "处理中…" : "一键采用本机"}
-          </button>
-          <button
-            type="button"
-            disabled={busy || bulkTargets.length === 0}
-            onClick={() => { void handleBulkResolve("keep-remote"); }}
-            className="rounded-xl border border-app-border/90 bg-app-bg/70 px-3 py-1.5 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50"
-          >
-            {busy ? "处理中…" : "一键采用云端"}
-          </button>
-        </div>
+        {ordinaryResolvableItems.length > 0 || hasExplicitSelection ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy || bulkTargets.length === 0}
+              onClick={() => { void handleAutomaticMerge(); }}
+              className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50"
+              title="自动合并双方修改不重叠的内容，同字段冲突会安全保留"
+            >
+              <Merge className="h-3.5 w-3.5" />
+              {busy ? "处理中…" : hasExplicitSelection ? "智能合并选中项" : "全部智能合并"}
+            </button>
+            <button
+              type="button"
+              disabled={busy || bulkTargets.length === 0}
+              onClick={() => { void handleBulkResolve("keep-local"); }}
+              className="rounded-xl border border-app-border/90 bg-app-bg/70 px-3 py-1.5 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50"
+            >
+              {busy ? "处理中…" : hasExplicitSelection ? "一键采用本机" : "全部保留本机"}
+            </button>
+            <button
+              type="button"
+              disabled={busy || bulkTargets.length === 0}
+              onClick={() => { void handleBulkResolve("keep-remote"); }}
+              className="rounded-xl border border-app-border/90 bg-app-bg/70 px-3 py-1.5 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50"
+            >
+              {busy ? "处理中…" : hasExplicitSelection ? "一键采用云端" : "全部保留云端"}
+            </button>
+          </div>
+        ) : null}
       </div>
+
+      {warning ? (
+        <p role="status" className="flex items-start gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/8 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {warning}
+        </p>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="flex items-start gap-2 rounded-2xl border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-xs text-destructive">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {error}
+        </p>
+      ) : null}
+
+      {notice ? (
+        <p role="status" className="flex items-start gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/8 px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {notice}
+        </p>
+      ) : null}
+
+      {repairBackup?.scope === getOfflineQueueStorageKey() ? (
+        <button type="button" disabled={busy} onClick={() => { void exportRepairBackup(); }}
+          className="rounded-xl border border-app-border/90 bg-app-surface/80 px-3 py-1.5 text-xs font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50">
+          {t("treeConflict.exportSavedStructure")}
+        </button>
+      ) : null}
 
       {selectedIds.size > 0 ? (
         <div className="space-y-1 text-xs text-muted-foreground">
@@ -649,24 +738,31 @@ export function ConflictCenter({
         </div>
       ) : null}
 
-      {[otherItems, treeItems].map((group) => group.length > 0 ? (
-        <section key={group === treeItems ? "tree" : "other"} className="space-y-2.5">
+      {[otherItems, treeItems].map((group) => {
+        if (group.length === 0) return null;
+        const isTreeGroup = group === treeItems;
+        const groupKey: "tree" | "other" = isTreeGroup ? "tree" : "other";
+        const visibleLimit = visibleCounts[groupKey];
+        const visibleGroup = group.slice(0, visibleLimit);
+        const hiddenCount = group.length - visibleGroup.length;
+        return (
+        <section key={groupKey} className="space-y-2.5">
           <h4 className="text-xs font-semibold tracking-tight">
-            {group === treeItems
+            {isTreeGroup
               ? t("treeConflict.heading", { count: group.length })
               : t("treeConflict.otherHeading", { count: group.length })}
           </h4>
-          {group === treeItems ? (
+          {isTreeGroup ? (
             <>
               <p className="text-xs text-muted-foreground">{t("treeConflict.structureOnly")}</p>
               <div className="flex flex-wrap gap-2 text-xs">
-                <button type="button" disabled={busy || selectedTreeIds.length === 0}
-                  onClick={() => { void handleTreePreview("keep-remote", selectedTreeIds); }}
-                  className="rounded-xl border border-app-border/90 bg-app-surface/80 px-3 py-1.5 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50">
+                <button type="button" disabled={busy || treeActionIds.length === 0}
+                  onClick={() => { void handleTreePreview("keep-remote", treeActionIds); }}
+                  className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50">
                   {t("treeConflict.previewRemote")}
                 </button>
-                <button type="button" disabled={busy || selectedTreeIds.length === 0}
-                  onClick={() => { void handleTreePreview("keep-local", selectedTreeIds); }}
+                <button type="button" disabled={busy || treeActionIds.length === 0}
+                  onClick={() => { void handleTreePreview("keep-local", treeActionIds); }}
                   className="rounded-xl border border-app-border/90 bg-app-surface/80 px-3 py-1.5 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50">
                   {t("treeConflict.previewLocal")}
                 </button>
@@ -676,6 +772,12 @@ export function ConflictCenter({
                   {t("treeConflict.syncAndCheck")}
                 </button>
               </div>
+              {treePreviewLoading ? (
+                <p role="status" className="flex items-center gap-2 rounded-2xl border border-indigo-500/25 bg-indigo-500/8 px-3.5 py-2.5 text-xs text-indigo-700 dark:text-indigo-300">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  正在从云端拉取目录结构进行安全预检（大库首次预检可能需要 30–60 秒），请耐心等待…
+                </p>
+              ) : null}
               {treePreview ? (
                 <TreeRepairReview
                   strategy={treePreview.strategy}
@@ -689,9 +791,9 @@ export function ConflictCenter({
               ) : null}
             </>
           ) : null}
-      <ul className="space-y-2.5">
-        {group.map((item) => (
-          <li key={item.id} className="rounded-2xl border border-app-border/80 bg-app-surface/85 p-3.5 text-xs shadow-sm backdrop-blur-md transition-all hover:border-indigo-500/30 hover:shadow-md">
+      <ul className={`space-y-2 ${group.length > 5 ? "max-h-[420px] overflow-y-auto pr-1" : ""}`}>
+        {visibleGroup.map((item) => (
+          <li key={item.id} className="rounded-2xl border border-app-border/80 bg-app-surface/85 p-3 text-xs shadow-sm backdrop-blur-md transition-all hover:border-indigo-500/30 hover:shadow-md">
             <div className="flex items-start justify-between gap-2.5">
               <div className="flex min-w-0 items-start gap-2.5">
                 <input
@@ -724,11 +826,10 @@ export function ConflictCenter({
               </button>
             </div>
 
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={busy || (isTreeConflict(item.entityType) && disableTreeSide(item.id, "keep-local"))}
-                title={isTreeConflict(item.entityType) ? t("treeConflict.openDetails") : undefined}
                 onClick={() => { void handleResolve(item.id, "keep-local"); }}
                 className="rounded-xl border border-app-border/90 bg-app-bg/70 px-2.5 py-1 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50"
               >
@@ -737,28 +838,20 @@ export function ConflictCenter({
               <button
                 type="button"
                 disabled={busy || (isTreeConflict(item.entityType) && disableTreeSide(item.id, "keep-remote"))}
-                title={isTreeConflict(item.entityType) ? t("treeConflict.openDetails") : undefined}
                 onClick={() => { void handleResolve(item.id, "keep-remote"); }}
                 className="rounded-xl border border-app-border/90 bg-app-bg/70 px-2.5 py-1 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50"
               >
                 保留云端版本
               </button>
-              {!isTreeConflict(item.entityType) && item.entityType!=="attachment_organization" ? (
-                <button type="button" disabled={busy}
-                  onClick={() => { void openDetail(item.id); }}
-                  className="inline-flex items-center gap-1 rounded-xl border border-app-border/90 bg-app-bg/70 px-2.5 py-1 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50">
-                  <Merge className="h-3.5 w-3.5" />手动合并
-                </button>
-              ) : null}
               {item.entityType === "note" ? (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => { void handleFork(item.id, "remote"); }}
                   className="rounded-xl border border-app-border/80 bg-app-bg/50 px-2.5 py-1 text-muted-foreground transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50"
-                  title="把云端版本另存为一条新笔记，两个版本都保留"
+                  title="把云端版本另存为一条新笔记，原笔记保留本机版本并直接解决此冲突"
                 >
-                  另存云端版本
+                  保留两份（另存副本）
                 </button>
               ) : null}
             </div>
@@ -777,37 +870,72 @@ export function ConflictCenter({
           </li>
         ))}
       </ul>
+      {hiddenCount > 0 || visibleLimit > INITIAL_VISIBLE_CONFLICTS ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-app-border/80 bg-app-surface/50 px-3 py-2 text-xs text-muted-foreground">
+          <span className="tabular-nums">已展示 {visibleGroup.length} / {group.length} 条</span>
+          <div className="flex flex-wrap gap-2">
+            {hiddenCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => setVisibleCounts((prev) => ({
+                  ...prev,
+                  [groupKey]: prev[groupKey] + CONFLICT_LOAD_MORE_STEP,
+                }))}
+                className="rounded-lg border border-app-border/90 bg-app-bg/70 px-2.5 py-1 font-medium text-foreground transition hover:bg-accent"
+              >
+                展开更多（+{Math.min(CONFLICT_LOAD_MORE_STEP, hiddenCount)} 条）
+              </button>
+            ) : null}
+            {visibleLimit > INITIAL_VISIBLE_CONFLICTS ? (
+              <button
+                type="button"
+                onClick={() => setVisibleCounts((prev) => ({
+                  ...prev,
+                  [groupKey]: INITIAL_VISIBLE_CONFLICTS,
+                }))}
+                className="rounded-lg border border-app-border/80 px-2.5 py-1 transition hover:bg-accent"
+              >
+                收起
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
         </section>
-      ) : null)}
+      ); })}
         </>
       )}
 
-      {warning ? (
-        <p role="status" className="flex items-start gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/8 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          {warning}
-        </p>
-      ) : null}
+      {items.length === 0 ? (
+        <>
+          {warning ? (
+            <p role="status" className="flex items-start gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/8 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {warning}
+            </p>
+          ) : null}
 
-      {error ? (
-        <p role="alert" className="flex items-start gap-2 rounded-2xl border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-xs text-destructive">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          {error}
-        </p>
-      ) : null}
+          {error ? (
+            <p role="alert" className="flex items-start gap-2 rounded-2xl border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-xs text-destructive">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {error}
+            </p>
+          ) : null}
 
-      {notice ? (
-        <p role="status" className="flex items-start gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/8 px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
-          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          {notice}
-        </p>
-      ) : null}
+          {notice ? (
+            <p role="status" className="flex items-start gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/8 px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {notice}
+            </p>
+          ) : null}
 
-      {repairBackup?.scope === getOfflineQueueStorageKey() ? (
-        <button type="button" disabled={busy} onClick={() => { void exportRepairBackup(); }}
-          className="rounded-xl border border-app-border/90 bg-app-surface/80 px-3 py-1.5 text-xs font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50">
-          {t("treeConflict.exportSavedStructure")}
-        </button>
+          {repairBackup?.scope === getOfflineQueueStorageKey() ? (
+            <button type="button" disabled={busy} onClick={() => { void exportRepairBackup(); }}
+              className="rounded-xl border border-app-border/90 bg-app-surface/80 px-3 py-1.5 text-xs font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50">
+              {t("treeConflict.exportSavedStructure")}
+            </button>
+          ) : null}
+        </>
       ) : null}
 
       {historyTotal > 0 || historyEntityType !== "" || historyOpen ? (
@@ -862,7 +990,14 @@ function TreeRepairReview({
   const region = useRef<HTMLElement>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-  useEffect(() => { region.current?.focus(); }, []);
+  const [showAllChanges, setShowAllChanges] = useState(false);
+  useEffect(() => {
+    setShowAllChanges(false);
+    try {
+      region.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      region.current?.focus();
+    } catch { /* ignore in jsdom */ }
+  }, [preview, strategy, requestedCount]);
 
   type Snapshot = TreeRepairPreview["changes"][number]["local"];
   const describe = (snapshot: Snapshot): string => {
@@ -924,7 +1059,7 @@ function TreeRepairReview({
               <th scope="col" className="pb-1.5">{t("treeConflict.remote")}</th>
             </tr></thead>
             <tbody>
-              {preview.changes.map((change) => (
+              {(showAllChanges ? preview.changes : preview.changes.slice(0, TREE_PREVIEW_INITIAL_ROWS)).map((change) => (
                 <tr key={change.id} className="border-t border-app-border/60 align-top">
                   <th scope="row" className="break-words py-1.5 pr-2 font-medium">{change.title || names.get(change.local?.id ?? change.remote?.id ?? "") || t("treeConflict.untitled")}</th>
                   <td className="break-words py-1.5 pr-2">{describe(change.local)}</td>
@@ -933,6 +1068,18 @@ function TreeRepairReview({
               ))}
             </tbody>
           </table>
+          {!showAllChanges && preview.changes.length > TREE_PREVIEW_INITIAL_ROWS ? (
+            <div className="mt-2 flex items-center justify-between border-t border-app-border/60 pt-2 text-muted-foreground">
+              <span>当前展示前 {TREE_PREVIEW_INITIAL_ROWS} 项，共 {preview.changes.length} 项变更</span>
+              <button
+                type="button"
+                onClick={() => setShowAllChanges(true)}
+                className="rounded-lg border border-app-border/80 px-2 py-0.5 font-medium text-foreground hover:bg-accent"
+              >
+                展开全部
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {exportError ? <p role="alert" className="text-destructive">{exportError}</p> : null}
@@ -1025,7 +1172,7 @@ function ResolvedConflictHistory({
               没有符合当前筛选条件的已解决冲突。
             </p>
           ) : null}
-          <ul className="space-y-2">
+          <ul className={`space-y-2 ${items.length > 5 ? "max-h-[420px] overflow-y-auto pr-1" : ""}`}>
             {items.map((item) => (
               <li key={item.id} className="rounded-xl border border-dashed border-app-border/80 bg-app-bg/50 p-3 text-xs">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1225,7 +1372,7 @@ function ConflictDiff({
       ) : isTreeConflict(detail.entityType) ? (
         <p className="mt-3 border-t pt-3 text-muted-foreground">
           {isTreeLifecycleConflict(detail)
-            ? t(canResolveNativeTreeLifecycle(detail, "keep-remote") || canResolveNativeTreeLifecycle(detail, "keep-local")
+            ? t(canResolveTreeLifecycle(detail, "keep-remote") || canResolveTreeLifecycle(detail, "keep-local")
               ? "treeConflict.nativeLifecycleHint" : "treeConflict.lifecycleHint")
             : t("treeConflict.previewHint")}
         </p>
@@ -1235,26 +1382,33 @@ function ConflictDiff({
         <p className="mt-3 border-t pt-3 text-muted-foreground">
           请选择保留本机版本或云端版本。另一个版本会保留在历史记录中。
         </p>
-      ) : editing ? (
-        <div className="mt-3 space-y-2.5 border-t border-app-border/70 pt-3">
-          <p className="font-semibold">编辑最终合并结果</p>
-          <p className="text-muted-foreground">已用本机字段覆盖服务器字段作为初稿。可直接修改任意字段，保存后会作为一个新版本同步。</p>
-          <textarea value={draft} onChange={(event) => setDraft(event.target.value)} spellCheck={false}
-            className="min-h-56 w-full resize-y rounded-xl border border-app-border/80 bg-background p-2.5 font-mono text-xs outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20" />
-          {draftError ? <p className="text-destructive">{draftError}</p> : null}
-          <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => { void submitManual(); }}
-              className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50">
-              {busy ? "正在保存…" : "保存合并结果"}
-            </button>
-            <button type="button" disabled={busy} onClick={() => setEditing(false)} className="rounded-xl border border-app-border/90 px-3 py-1.5 font-medium transition-colors hover:bg-accent">取消</button>
-          </div>
-        </div>
       ) : (
-        <button type="button" onClick={beginManual}
-          className="mt-3 inline-flex items-center gap-1 rounded-xl border border-app-border/90 bg-app-surface/80 px-3 py-1.5 font-medium transition-all hover:bg-accent active:scale-[0.98]">
-          <Merge className="h-3.5 w-3.5" />手动编辑并合并
-        </button>
+        <details className="mt-3 border-t border-app-border/70 pt-3">
+          <summary className="cursor-pointer select-none text-xs text-muted-foreground hover:text-foreground">
+            高级：手动编辑原始合并数据
+          </summary>
+          {editing ? (
+            <div className="mt-2.5 space-y-2.5">
+              <p className="font-semibold">编辑最终合并结果</p>
+              <p className="text-muted-foreground">已用本机字段覆盖服务器字段作为初稿。可直接修改任意字段，保存后会作为一个新版本同步。</p>
+              <textarea value={draft} onChange={(event) => setDraft(event.target.value)} spellCheck={false}
+                className="min-h-56 w-full resize-y rounded-xl border border-app-border/80 bg-background p-2.5 font-mono text-xs outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20" />
+              {draftError ? <p className="text-destructive">{draftError}</p> : null}
+              <div className="flex gap-2">
+                <button type="button" disabled={busy} onClick={() => { void submitManual(); }}
+                  className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50">
+                  {busy ? "正在保存…" : "保存合并结果"}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setEditing(false)} className="rounded-xl border border-app-border/90 px-3 py-1.5 font-medium transition-colors hover:bg-accent">取消</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={beginManual}
+              className="mt-2.5 inline-flex items-center gap-1 rounded-xl border border-app-border/90 bg-app-surface/80 px-3 py-1.5 font-medium transition-all hover:bg-accent active:scale-[0.98]">
+              <Merge className="h-3.5 w-3.5" />手动编辑并合并
+            </button>
+          )}
+        </details>
       )}
     </div>
   );

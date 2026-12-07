@@ -2,7 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import QuickPanel from "../MobileKnowledgeTreePanel";
-import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
+import { clearPendingKnowledgeTreeReveal, revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -63,6 +63,7 @@ describe("quick browse document reveal", () => {
   });
 
   afterEach(async () => {
+    clearPendingKnowledgeTreeReveal();
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
@@ -129,5 +130,19 @@ describe("quick browse document reveal", () => {
     expect([input?.selectionStart, input?.selectionEnd]).toEqual([0, created.title.length]);
     expect(mock.createTemplate).toHaveBeenCalledWith("template-1", "parent");
     if (variant === "mobile") expect(mock.actions.setMobileSidebar).toHaveBeenLastCalledWith(true);
+  });
+
+  it("consumes a pending reveal request when mounting after the sidebar drawer opens", async () => {
+    const nodes = [node("parent", null, "编码3342"), node("child", "parent", "261111-011")];
+    mock.list.mockResolvedValue({ nodes });
+
+    revealKnowledgeTreeNote("child", true, "tab-notebook");
+    await act(async () => root.render(<QuickPanel variant="desktop" />));
+    await settle();
+
+    expect(host.querySelector('[data-knowledge-tree-select-id="child"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(mock.actions.setSelectedNotebook).toHaveBeenCalledWith("tab-notebook");
+    expect(mock.actions.setSelectedKnowledgeTreeParent).toHaveBeenCalledWith("parent");
+    expect(mock.actions.setViewMode).toHaveBeenCalledWith("notebook");
   });
 });

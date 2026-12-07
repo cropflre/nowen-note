@@ -66,6 +66,10 @@ import Toaster from "@/components/Toaster";
 import { User } from "@/types";
 import { getBaseUrl, getServerUrl, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
+import {
+  KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
+  type KnowledgeTreeRevealNoteDetail,
+} from "@/lib/knowledgeTreeCreateVisibility";
 import { TASK_VIEW_SHELL_CLASS } from "@/lib/taskLayout";
 import { useReminderNotifier } from "@/components/tasks/useReminderNotifier";
 import { resolveEditorFocusLayout } from "@/lib/editorFocusLayout";
@@ -96,6 +100,7 @@ import { PhaseAPerfProfiler } from "@/components/PhaseAPerfProfiler";
 import { isAccountLoginHistorySupported, saveAccountLoginHistory } from "@/lib/accountLoginHistory";
 import SidebarSearchExperienceBridge from "@/components/SidebarSearchExperienceBridge";
 import FloatingLayerHost from "@/components/FloatingLayerHost";
+import HtmlAttachmentConvertHost from "@/components/HtmlAttachmentConvertHost";
 import PluginApps from "@/components/PluginApps";
 import { parsePluginAppPath } from "@/lib/pluginApps";
 import { isNativeClientRuntime, stripServerBasePath } from "@/lib/serverUrl";
@@ -629,6 +634,24 @@ function AppLayout() {
   const noteListWidth = mediumNoteWorkspace
     ? resolveMediumNoteListWidth(adaptiveWindow.width)
     : state.noteListWidth;
+
+  // 显式在目录中定位文档时，若左侧栏处于折叠、全屏专注或移动端抽屉未打开状态，自动展开目录容器
+  useEffect(() => {
+    const onRevealNote = (event: Event) => {
+      const detail = (event as CustomEvent<KnowledgeTreeRevealNoteDetail>).detail;
+      if (!detail?.noteId || detail.revealTree === false) return;
+      if (state.editorFullscreen) actions.setEditorFullscreen(false);
+      if (mobileLiteActive) {
+        setLiteDirectoryOpen(true);
+      } else if (mediumNoteWorkspace || window.innerWidth < 768) {
+        actions.setMobileSidebar(true);
+      } else if (state.sidebarCollapsed) {
+        actions.toggleSidebar();
+      }
+    };
+    window.addEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, onRevealNote);
+    return () => window.removeEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, onRevealNote);
+  }, [actions, mediumNoteWorkspace, mobileLiteActive, state.editorFullscreen, state.sidebarCollapsed]);
   const sidebarBackdropPointerStart = useRef<{ x: number; y: number } | null>(null);
 
   const handleSidebarBackdropPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -1146,6 +1169,10 @@ function AppLayout() {
       {showSidebar && !mediumNoteWorkspace && !isFilesView && state.viewMode !== "plugin-apps" && <SidebarResizeHandle />}
 
       {/* ===== 主内容区 ===== */}
+      <div
+        data-app-main-content=""
+        className="flex min-h-0 min-w-0 flex-1 overflow-hidden md:pt-[var(--safe-area-top)]"
+      >
       {state.viewMode === "plugin-apps" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} /></div>
       ) : state.viewMode === "trash" ? (
@@ -1282,6 +1309,7 @@ function AppLayout() {
           </div>
         </div>
       )}
+      </div>
 
       {/* 手机端精简模式：底部操作栏与弹出底抽屉（桌面端与完整模式零渲染） */}
       {mobileLiteActive && (
@@ -1345,6 +1373,8 @@ function AppLayout() {
       {/* 快捷键运行时与帮助中心要常驻：构建里 CommandPalette 是关闭时不渲染的懒加载壳，
           挂在它里面会让自定义键位、帮助和工具栏快捷键提示全部失效。 */}
       <ShortcutRuntimeBridge />
+      {/* HTML 附件转笔记向导：抽屉、编辑器菜单与知识树菜单派发事件后统一在这里打开。 */}
+      <HtmlAttachmentConvertHost />
       <ShortcutHelpCenter />
       {/* 同理：手机长按笔记卡片的选字守卫原本也挂在命令面板里，构建中从未生效。 */}
       <NoteCardTouchSelectionGuard />

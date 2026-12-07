@@ -34,7 +34,7 @@ export interface EditorErrorPresentation {
   hint: ReactNode;
 }
 
-const RUNTIME_COMPATIBILITY_ERROR_RE = /(?:\.findLast(?:Index)?\s+is not a function|\.(?:toSorted|toReversed)\s+is not a function)/i;
+const RUNTIME_COMPATIBILITY_ERROR_RE = /(?:\.(?:findLast(?:Index)?|toSorted|toReversed|toSpliced|at|replaceAll)\s+is not a function|Object\.hasOwn\s+is not a function|Promise\.withResolvers\s+is not a function|structuredClone\s+is not defined|randomUUID\s+is not a function)/i;
 
 /**
  * 保留这个纯函数的既有中文输出，避免改变诊断测试和非 React 调用方的契约。

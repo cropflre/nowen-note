@@ -373,3 +373,62 @@ test("Sync V2 同步 Excel 保留 note_type 与工作簿快照，且拒绝损坏
   assert.equal(localExcel.revision, 3);
   assert.equal(JSON.parse(localExcel.data).sheets["sheet-01"].cellData["0"]["0"].v, "第二设备完整可见");
 });
+
+test("v148 迁移兼容早期不含 revision 列的 excel_documents 旧表并幂等补齐", async () => {
+  const { default: Database } = await import("better-sqlite3");
+  const { excelWorkbookDocumentsMigration } = await import("../src/db/excelWorkbookDocumentsMigration.js");
+  const legacyDb = new Database(":memory:");
+  try {
+    legacyDb.exec(`
+      CREATE TABLE users (id TEXT PRIMARY KEY);
+      CREATE TABLE notes (id TEXT PRIMARY KEY);
+      CREATE TABLE excel_documents (
+        noteId TEXT PRIMARY KEY,
+        userId TEXT NOT NULL,
+        workspaceId TEXT,
+        data TEXT NOT NULL DEFAULT '{}',
+        createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+        updatedAt TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now'))
+      );
+      INSERT INTO excel_documents (noteId, userId, data) VALUES ('legacy-note', 'u1', '{}');
+    `);
+    excelWorkbookDocumentsMigration.up(legacyDb);
+    // 二次运行仍保持幂等，不重复加列报错
+    assert.doesNotThrow(() => excelWorkbookDocumentsMigration.up(legacyDb));
+    const row = legacyDb.prepare("SELECT revision FROM excel_documents WHERE noteId = 'legacy-note'").get() as { revision: number };
+    assert.equal(row.revision, 1);
+  } finally {
+    legacyDb.close();
+  }
+});
+
+test("知识树创建 Excel 节点支持携带初始 excelData 并同事务写入检索文本", async () => {
+  const { app: excelApp, db, createKnowledgeChild } = await setup();
+  const initial = workbook({ "0": { "0": { v: "部门" }, "1": { v: "客服管理组外包" } } });
+  const node = createKnowledgeChild({
+    actorUserId: owner,
+    workspaceId: null,
+    parentId: null,
+    nodeType: "excel",
+    title: "导入打卡日报",
+    excelData: initial,
+    db,
+  });
+  const opened = await excelApp.request(`/api/excels/${node.resourceId}`, { headers: json(owner) });
+  assert.equal(opened.status, 200);
+  const body = await opened.json() as any;
+  assert.equal(body.data.sheets["sheet-01"].cellData["0"]["1"].v, "客服管理组外包");
+
+  const noteRow = db.prepare("SELECT contentText FROM notes WHERE id = ?").get(node.resourceId) as { contentText: string };
+  assert.ok(noteRow.contentText.includes("客服管理组外包"), "导入创建时必须同事务写入 contentText 以立即可搜");
+
+  assert.throws(() => createKnowledgeChild({
+    actorUserId: owner,
+    workspaceId: null,
+    parentId: null,
+    nodeType: "excel",
+    title: "损坏导入",
+    excelData: { invalid: true },
+    db,
+  }), /Excel 表格数据格式无效/);
+});

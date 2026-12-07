@@ -343,11 +343,23 @@ export async function runLiteMigration(
 
   ensureStateTable(db);
   let state = readState(db);
+  const previousProfile = state.profileId ? getProfile(db, state.profileId) : null;
+  const switchingServerAfterComplete = state.stage === "complete"
+    && Boolean(state.remoteUrl)
+    && state.remoteUrl !== remoteUrl;
+  if (switchingServerAfterComplete) {
+    // 上一次迁移早已完成，现在用户显式连接了新的服务器并请求下载到本机：
+    // 重置迁移进度并解绑历史 remoteUrl / profileId（旧 Profile 与本地数据均完整保留），
+    // 不拿历史完成状态卡死新服务器；同服务器切换其他远端账号仍严格拦截，防止跨账号混库（DCC-006）。
+    resetLiteMigration(db);
+    writeState(db, { remoteUrl: null, profileId: null });
+    state = readState(db);
+  }
+  const activePreviousProfile = switchingServerAfterComplete ? null : previousProfile;
   if (state.remoteUrl && state.remoteUrl !== remoteUrl) {
     throw new SyncError('INVALID_PAYLOAD', '迁移来源已改变，请继续使用原服务器完成迁移');
   }
-  const previousProfile = state.profileId ? getProfile(db, state.profileId) : null;
-  if (previousProfile?.remoteUserId && options.remoteUserId && previousProfile.remoteUserId !== options.remoteUserId) {
+  if (activePreviousProfile?.remoteUserId && options.remoteUserId && activePreviousProfile.remoteUserId !== options.remoteUserId) {
     throw new SyncError('INVALID_PAYLOAD', '迁移账号已改变，已保留原账号数据和迁移进度');
   }
 
@@ -374,7 +386,7 @@ export async function runLiteMigration(
 
     // after=0：Lite 用户本地无任何同步游标，从最开始算。
     const plan = await client.plan(0);
-    const profile = previousProfile || findProfileByServer(db, remoteUrl, options.remoteUserId ?? null) || createProfile(db, {
+    const profile = activePreviousProfile || findProfileByServer(db, remoteUrl, options.remoteUserId ?? null) || createProfile(db, {
       name: new URL(remoteUrl).host, serverUrl: remoteUrl, remoteUserId: options.remoteUserId, localUserId: userId,
     });
     setProfileLocalUser(db, profile.id, userId);
@@ -440,7 +452,7 @@ export async function runLiteMigration(
                 localPayload: local.payload ?? null, remotePayload: remote.payload ?? null, basePayload: null,
                 localVersion: Number(local.payload?.version) || null, remoteVersion: Number(remote.payload?.version) || null });
             }
-            const result = applyRemoteChanges(db, comparison.toApply, { userId });
+            const result = applyRemoteChanges(db, comparison.toApply, { userId, profileId: profile.id });
             applied += result.applied;
           }
         });
@@ -532,6 +544,7 @@ export async function runLiteMigration(
         const result = await pullAttachmentBlobs(db, blobClient, {
           batchSize: 8,
           concurrency: 2,
+          profileId: profile.id,
         });
         // 一轮什么都没下载且已没有未尝试过的待下载条目，说明剩下的都拿不到，停止空转。
         if (result.downloaded === 0 && !hasUntouchedPendingDownloads(db)) break;

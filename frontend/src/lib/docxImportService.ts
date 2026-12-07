@@ -2,6 +2,7 @@ import { generateJSON } from "@tiptap/core";
 import type { Note } from "@/types";
 import { api, getBaseUrl, getCurrentWorkspace } from "@/lib/api";
 import { getTiptapExtensions } from "@/lib/contentFormat";
+import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import {
   DOCX_IMPORT_LIMITS,
   getDocxFileViolation,
@@ -206,6 +207,45 @@ function readWorkerImages(value: unknown): WorkerImage[] {
   });
 }
 
+const WORKER_STARTUP_TIMEOUT_MS = 8_000;
+
+async function parseDocxOnMainThread(
+  file: File,
+  signal: AbortSignal | undefined,
+  onProgress: ImportDocxAsNoteParams["onProgress"],
+): Promise<WorkerParseResult> {
+  throwIfAborted(signal);
+  const buffer = await file.arrayBuffer();
+  throwIfAborted(signal);
+  const { parseDocxArrayBuffer } = await import("@/lib/docxImportParser");
+  try {
+    return await parseDocxArrayBuffer(buffer, file.size, (update) => {
+      report(onProgress, {
+        stage: update.stage,
+        percent: update.percent,
+        message: update.message,
+        metrics: {
+          archiveStats: update.archiveStats,
+          imageCount: update.imageCount,
+        },
+      });
+    });
+  } catch (error: unknown) {
+    const value = error as { code?: string; message?: string; archiveStats?: DocxArchiveStats };
+    throw new DocxImportError(
+      workerErrorCode(typeof value?.code === "string" ? value.code : undefined),
+      String(value?.message || "Word 文档解析失败"),
+      {
+        cause: error,
+        details: {
+          workerCode: value?.code,
+          archiveStats: value?.archiveStats,
+        },
+      },
+    );
+  }
+}
+
 async function parseDocxInWorker(
   file: File,
   signal: AbortSignal | undefined,
@@ -218,94 +258,127 @@ async function parseDocxInWorker(
     message: "正在异步读取 DOCX 文件…",
     metrics: { originalBytes: file.size },
   });
+  if (typeof Worker === "undefined") {
+    return parseDocxOnMainThread(file, signal, onProgress);
+  }
   const buffer = await file.arrayBuffer();
   throwIfAborted(signal);
 
-  return new Promise<WorkerParseResult>((resolve, reject) => {
-    const worker = new Worker(new URL("../workers/docxImport.worker.ts", import.meta.url), {
-      type: "module",
-      name: "nowen-docx-import",
-    });
-    const requestId = crypto.randomUUID();
-    let settled = false;
-
-    const cleanup = () => {
-      signal?.removeEventListener("abort", onAbort);
-      worker.terminate();
-    };
-    const finishResolve = (value: WorkerParseResult) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve(value);
-    };
-    const finishReject = (error: unknown) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(error);
-    };
-    const onAbort = () => finishReject(createAbortError());
-    signal?.addEventListener("abort", onAbort, { once: true });
-
-    worker.onerror = (event) => {
-      finishReject(new DocxImportError(
-        "DOCX_PARSE_FAILED",
-        event.message || "Word 解析 Worker 异常退出",
-      ));
-    };
-    worker.onmessage = (event: MessageEvent<Record<string, unknown>>) => {
-      const message = event.data;
-      if (message.requestId !== requestId) return;
-      if (message.type === "progress") {
-        report(onProgress, {
-          stage: String(message.stage || "parse") as DocxImportProgressUpdate["stage"],
-          percent: Number(message.percent || 0),
-          message: String(message.message || "正在解析 Word 文档…"),
-          metrics: {
-            archiveStats: message.archiveStats as DocxArchiveStats | undefined,
-            imageCount: typeof message.imageCount === "number" ? message.imageCount : undefined,
-          },
+  try {
+    return await new Promise<WorkerParseResult>((resolve, reject) => {
+      let worker: Worker;
+      try {
+        worker = new Worker(new URL("../workers/docxImport.worker.ts", import.meta.url), {
+          type: "module",
+          name: "nowen-docx-import",
         });
+      } catch (error) {
+        reject(Object.assign(new Error("WORKER_UNAVAILABLE"), { cause: error, fallbackToMainThread: true }));
         return;
       }
-      if (message.type === "error") {
-        finishReject(new DocxImportError(
-          workerErrorCode(typeof message.code === "string" ? message.code : undefined),
-          String(message.message || "Word 文档解析失败"),
-          {
-            details: {
-              workerCode: message.code,
-              archiveStats: message.archiveStats,
-            },
-          },
-        ));
-        return;
-      }
-      if (message.type === "result") {
-        const archiveStats = message.archiveStats as DocxArchiveStats | undefined;
-        if (!archiveStats) {
-          finishReject(new DocxImportError("DOCX_PARSE_FAILED", "Worker 未返回 DOCX 预检结果"));
+      const requestId = crypto.randomUUID();
+      let settled = false;
+      let receivedAnyMessage = false;
+
+      const startupTimer = window.setTimeout(() => {
+        if (!receivedAnyMessage) {
+          finishReject(Object.assign(new Error("WORKER_UNAVAILABLE"), { fallbackToMainThread: true }));
+        }
+      }, WORKER_STARTUP_TIMEOUT_MS);
+
+      const cleanup = () => {
+        window.clearTimeout(startupTimer);
+        signal?.removeEventListener("abort", onAbort);
+        worker.terminate();
+      };
+      const finishResolve = (value: WorkerParseResult) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      };
+      const finishReject = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+      const onAbort = () => finishReject(createAbortError());
+      signal?.addEventListener("abort", onAbort, { once: true });
+
+      worker.onerror = (event) => {
+        if (!receivedAnyMessage) {
+          finishReject(Object.assign(
+            new Error(event.message || "WORKER_UNAVAILABLE"),
+            { fallbackToMainThread: true },
+          ));
           return;
         }
-        finishResolve({
-          html: String(message.html || ""),
-          images: readWorkerImages(message.images),
-          archiveStats,
-          mammothWarnings: readStringArray(message.mammothWarnings),
-          parseDurationMs: Number(message.parseDurationMs || 0),
-        });
-      }
-    };
+        finishReject(new DocxImportError(
+          "DOCX_PARSE_FAILED",
+          event.message || "Word 解析 Worker 异常退出",
+        ));
+      };
+      worker.onmessage = (event: MessageEvent<Record<string, unknown>>) => {
+        const message = event.data;
+        if (message.requestId !== requestId) return;
+        receivedAnyMessage = true;
+        window.clearTimeout(startupTimer);
+        if (message.type === "progress") {
+          report(onProgress, {
+            stage: String(message.stage || "parse") as DocxImportProgressUpdate["stage"],
+            percent: Number(message.percent || 0),
+            message: String(message.message || "正在解析 Word 文档…"),
+            metrics: {
+              archiveStats: message.archiveStats as DocxArchiveStats | undefined,
+              imageCount: typeof message.imageCount === "number" ? message.imageCount : undefined,
+            },
+          });
+          return;
+        }
+        if (message.type === "error") {
+          finishReject(new DocxImportError(
+            workerErrorCode(typeof message.code === "string" ? message.code : undefined),
+            String(message.message || "Word 文档解析失败"),
+            {
+              details: {
+                workerCode: message.code,
+                archiveStats: message.archiveStats,
+              },
+            },
+          ));
+          return;
+        }
+        if (message.type === "result") {
+          const archiveStats = message.archiveStats as DocxArchiveStats | undefined;
+          if (!archiveStats) {
+            finishReject(new DocxImportError("DOCX_PARSE_FAILED", "Worker 未返回 DOCX 预检结果"));
+            return;
+          }
+          finishResolve({
+            html: String(message.html || ""),
+            images: readWorkerImages(message.images),
+            archiveStats,
+            mammothWarnings: readStringArray(message.mammothWarnings),
+            parseDurationMs: Number(message.parseDurationMs || 0),
+          });
+        }
+      };
 
-    worker.postMessage({
-      type: "parse",
-      requestId,
-      fileName: file.name,
-      originalBytes: file.size,
-      buffer,
-    }, [buffer]);
-  });
+      worker.postMessage({
+        type: "parse",
+        requestId,
+        fileName: file.name,
+        originalBytes: file.size,
+        buffer,
+      }, [buffer]);
+    });
+  } catch (error) {
+    if ((error as { fallbackToMainThread?: boolean } | null)?.fallbackToMainThread) {
+      return parseDocxOnMainThread(file, signal, onProgress);
+    }
+    throw error;
+  }
 }
 
 export function extractTitleFromDocxHtml(html: string, fallback: string): string {
@@ -452,8 +525,24 @@ async function uploadImages(
   return urls;
 }
 
-async function rollbackImport(noteId: string | null, attachmentIds: string[]): Promise<void> {
+async function rollbackImport(noteId: string | null, attachmentIds: string[], localOnly = isMobileLocalMode()): Promise<void> {
   if (!noteId) return;
+  if (localOnly) {
+    try {
+      await api.deleteNote(noteId);
+      await Promise.allSettled(attachmentIds.map((id) => api.attachments.remove(id)));
+      return;
+    } catch {
+      // Fall through to trash fallback.
+    }
+    await Promise.allSettled(attachmentIds.map((id) => api.attachments.remove(id)));
+    try {
+      await api.updateNote(noteId, { isTrashed: 1 });
+    } catch {
+      // Best-effort rollback; diagnostics deliberately exclude note content.
+    }
+    return;
+  }
   try {
     await confirmedJson(`/notes/${encodeURIComponent(noteId)}`, {
       method: "DELETE",
@@ -515,6 +604,7 @@ export async function importDocxAsNoteSafe(
 
   const metrics: DocxImportMetrics = { originalBytes: params.file.size };
   const warnings: string[] = [];
+  const localOnly = isMobileLocalMode();
   let noteId: string | null = null;
   const uploadedAttachmentIds: string[] = [];
 
@@ -560,20 +650,23 @@ export async function importDocxAsNoteSafe(
     const workspaceId = getCurrentWorkspace();
     let baseNote: Note;
     try {
-      baseNote = await confirmedJson<Note>("/notes", {
-        method: "POST",
-        signal: params.signal,
-        timeoutMs: 120_000,
-        body: {
-          id: noteId,
-          notebookId: params.notebookId,
-          title,
-          content: emptyContent,
-          contentText: "",
-          contentFormat: "tiptap-json",
-          ...(workspaceId && workspaceId !== "personal" ? { workspaceId } : {}),
-        },
-      });
+      const createPayload = {
+        id: noteId,
+        notebookId: params.notebookId,
+        title,
+        content: emptyContent,
+        contentText: "",
+        contentFormat: "tiptap-json" as const,
+        ...(workspaceId && workspaceId !== "personal" ? { workspaceId } : {}),
+      };
+      baseNote = localOnly
+        ? await api.createNoteConfirmed(createPayload)
+        : await confirmedJson<Note>("/notes", {
+          method: "POST",
+          signal: params.signal,
+          timeoutMs: 120_000,
+          body: createPayload,
+        });
     } catch (error) {
       if (error instanceof DocxImportError) throw error;
       throw new DocxImportError("NOTE_CREATE_FAILED", "无法创建导入目标笔记", { cause: error });
@@ -621,22 +714,25 @@ export async function importDocxAsNoteSafe(
     report(params.onProgress, {
       stage: "save",
       percent: 88,
-      message: "正在等待服务器确认完整正文写入…",
+      message: localOnly ? "正在保存完整正文到本机…" : "正在等待服务器确认完整正文写入…",
       metrics,
     });
     throwIfAborted(params.signal);
-    const updated = await confirmedJson<Note>(`/notes/${encodeURIComponent(noteId)}`, {
-      method: "PUT",
-      signal: params.signal,
-      timeoutMs: 180_000,
-      body: {
-        title,
-        content,
-        contentText,
-        contentFormat: "tiptap-json",
-        version: baseNote.version,
-      },
-    });
+    const updatePayload = {
+      title,
+      content,
+      contentText,
+      contentFormat: "tiptap-json" as const,
+      version: baseNote.version,
+    };
+    const updated = localOnly
+      ? await api.updateNoteConfirmed(noteId, updatePayload)
+      : await confirmedJson<Note>(`/notes/${encodeURIComponent(noteId)}`, {
+        method: "PUT",
+        signal: params.signal,
+        timeoutMs: 180_000,
+        body: updatePayload,
+      });
     const responseIntegrityError = getImportedNoteSemanticError({
       expectedId: noteId,
       expectedContentText: contentText,
@@ -652,13 +748,15 @@ export async function importDocxAsNoteSafe(
     report(params.onProgress, {
       stage: "verify",
       percent: 96,
-      message: "正在重新读取服务器数据并校验刷新后完整性…",
+      message: localOnly ? "正在重新读取本机数据并校验完整性…" : "正在重新读取服务器数据并校验刷新后完整性…",
       metrics,
     });
-    const persisted = await confirmedJson<Note>(`/notes/${encodeURIComponent(noteId)}`, {
-      signal: params.signal,
-      timeoutMs: 180_000,
-    });
+    const persisted = localOnly
+      ? await api.getNote(noteId)
+      : await confirmedJson<Note>(`/notes/${encodeURIComponent(noteId)}`, {
+        signal: params.signal,
+        timeoutMs: 180_000,
+      });
     const persistedIntegrityError = getImportedNoteIntegrityError({
       expectedId: noteId,
       expectedContent: updated.content,
@@ -685,7 +783,7 @@ export async function importDocxAsNoteSafe(
       warnings,
     };
   } catch (error) {
-    await rollbackImport(noteId, uploadedAttachmentIds);
+    await rollbackImport(noteId, uploadedAttachmentIds, localOnly);
     throw enrichError(error, metrics);
   }
 }

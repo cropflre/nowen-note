@@ -41,6 +41,8 @@ export interface FormatMenuPayload {
   level?: number;
   /** 段落对齐（富文本快捷键 Ctrl/Cmd+L、Ctrl/Cmd+E）；Markdown 编辑器没有对齐，忽略此项。 */
   align?: "left" | "center";
+  /** 文字颜色 / 背景高亮快捷键（富文本编辑器专属）。 */
+  color?: "text" | "highlight";
 }
 
 /**

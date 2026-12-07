@@ -1,4 +1,8 @@
 import React, { Suspense, useEffect, useState } from "react";
+import {
+  isMobileLocalMode,
+  MOBILE_LOCAL_MODE_CHANGED_EVENT,
+} from "@/lib/mobileLocalMode";
 
 const LazyDeferredGlobalFeatureCenters = React.lazy(
   () => import("./DeferredGlobalFeatureCenters"),
@@ -24,10 +28,15 @@ function hasLoginToken(): boolean {
   }
 }
 
+function shouldMountFeatureCenters(): boolean {
+  return hasLoginToken() || isMobileLocalMode();
+}
+
 /**
  * Keep low-frequency global tools completely out of the unauthenticated login path. Existing
- * sessions load them at the first idle opportunity; a successful same-tab login emits the shared
- * token-changed event and schedules the same work without requiring a reload.
+ * sessions (including mobile/HarmonyOS local-only sessions) load them at the first idle
+ * opportunity; a successful same-tab login or local-mode switch emits the shared event and
+ * schedules the same work without requiring a reload.
  */
 export default function DeferredGlobalFeatureCentersMount() {
   const [mounted, setMounted] = useState(false);
@@ -48,14 +57,14 @@ export default function DeferredGlobalFeatureCentersMount() {
     };
 
     const scheduleMount = () => {
-      if (disposed || mounted || !hasLoginToken() || idleHandle !== null || timeoutHandle !== null) {
+      if (disposed || mounted || !shouldMountFeatureCenters() || idleHandle !== null || timeoutHandle !== null) {
         return;
       }
 
       const commit = () => {
         idleHandle = null;
         timeoutHandle = null;
-        if (!disposed && hasLoginToken()) setMounted(true);
+        if (!disposed && shouldMountFeatureCenters()) setMounted(true);
       };
       const idleWindow = window as IdleWindow;
       if (idleWindow.requestIdleCallback) {
@@ -66,7 +75,7 @@ export default function DeferredGlobalFeatureCentersMount() {
     };
 
     const syncToken = () => {
-      if (hasLoginToken()) scheduleMount();
+      if (shouldMountFeatureCenters()) scheduleMount();
       else {
         cancelScheduledMount();
         setMounted(false);
@@ -78,11 +87,13 @@ export default function DeferredGlobalFeatureCentersMount() {
 
     scheduleMount();
     window.addEventListener(TOKEN_CHANGED_EVENT, syncToken);
+    window.addEventListener(MOBILE_LOCAL_MODE_CHANGED_EVENT, syncToken);
     window.addEventListener("storage", handleStorage);
     return () => {
       disposed = true;
       cancelScheduledMount();
       window.removeEventListener(TOKEN_CHANGED_EVENT, syncToken);
+      window.removeEventListener(MOBILE_LOCAL_MODE_CHANGED_EVENT, syncToken);
       window.removeEventListener("storage", handleStorage);
     };
   }, [mounted]);

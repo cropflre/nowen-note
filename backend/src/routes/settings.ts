@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { normalizeShareBannerImage } from "../lib/share-banner";
 import { isSystemAdmin } from "../middleware/acl";
+import { logAudit } from "../services/audit";
 import { invalidateFilesQueryDebugCache } from "./files";
 import { systemSettingsRepository } from "../repositories";
 import { AI_MEMORY_FEATURE_KEY } from "../lib/ai-memory-feature";
@@ -227,7 +228,12 @@ settings.put("/", async (c) => {
     entries.push({ key: MIGRATION_MAX_UPLOAD_MB_KEY, value: String(parsed) });
   }
 
-  if (entries.length > 0) systemSettingsRepository.setMany(entries);
+  if (entries.length > 0) {
+    systemSettingsRepository.setMany(entries);
+    logAudit(userId, "system", "settings_updated", {
+      keys: entries.map((entry) => entry.key),
+    });
+  }
   return c.json(readSettings());
 });
 

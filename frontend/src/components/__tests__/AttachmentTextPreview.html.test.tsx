@@ -34,6 +34,15 @@ function mockResponse(text: string, status = 200) {
   return { ok: true, status, arrayBuffer: async () => new TextEncoder().encode(text).buffer };
 }
 
+function mockBytesResponse(bytes: Uint8Array, contentType = "text/html") {
+  return {
+    ok: true,
+    status: 200,
+    headers: new Headers({ "Content-Type": contentType }),
+    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  };
+}
+
 describe("HTML attachment preview", () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -149,14 +158,80 @@ describe("HTML attachment preview", () => {
     expect(parsed.querySelector("style")?.textContent).toContain("font-family: sans-serif");
   });
 
-  it("preserves the 2MB Range guard and truncated notice for large HTML attachments", async () => {
+  it("fetches HTML archives up to 20MB in full and only range-limits larger ones to the first 2MB", async () => {
+    await renderAttachment("archive.html", "text/html", 3 * 1024 * 1024);
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/attachments/html-file", expect.objectContaining({ headers: {} }));
+    expect(host.textContent).not.toContain("已截断");
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
     fetchMock.mockResolvedValue(mockResponse("<!doctype html><html><body><h1>大文件</h1></body></html>", 206));
-    await renderAttachment("large.html", "text/html", 2 * 1024 * 1024 + 1);
+    await renderAttachment("large.html", "text/html", 20 * 1024 * 1024 + 1);
+
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/attachments/html-file", expect.objectContaining({
+      headers: { Range: "bytes=0-2097151" },
+    }));
+    expect(host.textContent).toContain("已截断");
+    expect(host.querySelector("iframe")).not.toBeNull();
+  });
+
+  it("keeps the 2MB Range guard for non-HTML text attachments", async () => {
+    fetchMock.mockResolvedValue(mockResponse("line 1\nline 2", 206));
+    await renderAttachment("server.log", "text/plain", 2 * 1024 * 1024 + 1);
 
     expect(fetchMock).toHaveBeenCalledWith("/api/attachments/html-file", expect.objectContaining({
       headers: { Range: "bytes=0-204799" },
     }));
     expect(host.textContent).toContain("已截断");
-    expect(host.querySelector("iframe")).not.toBeNull();
+  });
+
+  it("decodes GBK HTML via its meta charset instead of rendering mojibake", async () => {
+    const ascii = (value: string) => Array.from(value, (char) => char.charCodeAt(0));
+    // 「国际法」的 GBK 编码
+    const bytes = new Uint8Array([
+      ...ascii('<html><head><meta charset="gbk"><title>t</title></head><body><h1>'),
+      0xb9, 0xfa, 0xbc, 0xca, 0xb7, 0xa8,
+      ...ascii("</h1></body></html>"),
+    ]);
+    fetchMock.mockResolvedValue(mockBytesResponse(bytes));
+    await renderAttachment("gbk.html", "text/html", bytes.length);
+
+    const srcDoc = host.querySelector("iframe")?.getAttribute("srcdoc") || "";
+    expect(srcDoc).toContain("国际法");
+    expect(srcDoc).not.toContain("\ufffd");
+  });
+
+  it("reveals WeChat-style script-hidden content, resolves lazy images and gives the frame a viewport height", async () => {
+    const wechat = `<!doctype html><html><head><meta charset="utf-8"></head>
+      <body style="display: none;">
+        <div class="rich_media_content" id="js_content" style="visibility: hidden;">
+          <p>正文段落</p>
+          <img data-src="https://mmbiz.qpic.cn/a.png" src="data:image/gif;base64,R0lGOD">
+        </div>
+      </body></html>`;
+    fetchMock.mockResolvedValue(mockResponse(wechat));
+    await renderAttachment("wechat.html", "text/html", wechat.length);
+
+    const iframe = host.querySelector("[data-testid='attachment-html-preview-frame']");
+    expect(iframe?.className).toContain("h-[60vh]");
+    expect(iframe?.className).toContain("min-h-[400px]");
+    const parsed = new DOMParser().parseFromString(iframe?.getAttribute("srcdoc") || "", "text/html");
+    expect(parsed.body.getAttribute("style") || "").not.toContain("display");
+    expect(parsed.querySelector("style[data-nowen-preview-reveal]")?.textContent).toContain("#js_content");
+    expect(parsed.querySelector("img")?.getAttribute("src")).toBe("https://mmbiz.qpic.cn/a.png");
+    expect(parsed.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe("no-referrer");
+    expect(host.querySelector("[role='status']")).toBeNull();
+  });
+
+  it("explains script-only pages instead of showing a silent blank frame", async () => {
+    const spa = `<!doctype html><html><head><title>App</title></head><body><div id="root"></div><script src="/app.js"></script></body></html>`;
+    fetchMock.mockResolvedValue(mockResponse(spa));
+    await renderAttachment("app.html", "text/html", spa.length);
+
+    const notice = host.querySelector("[role='status']");
+    expect(notice?.textContent).toContain("htmlAttachmentPreview.noStaticContent");
+    await act(async () => notice?.querySelector("button")?.click());
+    expect(host.querySelector("iframe")).toBeNull();
+    expect(host.querySelector("pre")?.textContent).toBe(spa);
   });
 });

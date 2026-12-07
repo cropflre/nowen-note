@@ -601,7 +601,7 @@ export default function NoteTabsBar() {
   if (openNoteTabs.length === 0) return null;
 
   const menuX = contextMenu ? Math.max(8, Math.min(contextMenu.x, window.innerWidth - 236)) : 0;
-  const menuY = contextMenu ? Math.max(8, Math.min(contextMenu.y, window.innerHeight - 500)) : 0;
+  const menuY = contextMenu ? Math.max(8, Math.min(contextMenu.y, window.innerHeight - 536)) : 0;
   const createMenuX = createMenu ? Math.max(8, Math.min(createMenu.x, window.innerWidth - 252)) : 0;
   const createMenuY = createMenu ? Math.max(8, Math.min(createMenu.y, window.innerHeight - 180)) : 0;
   const createNotebookMenuX = createNotebookMenu ? Math.max(8, Math.min(createNotebookMenu.x, window.innerWidth - 300)) : 0;
@@ -940,6 +940,11 @@ export default function NoteTabsBar() {
           <TabMenuItem label={t("editorTabs.closeAllSplits")} onClick={() => runMenuAction(actions.clearEditorSplits)} />
           <MenuSeparator />
           <TabMenuItem label={t("editorTabs.openInNewTab")} onClick={() => runMenuAction(() => openInNewTab(targetTab))} />
+          <TabMenuItem
+            label={t("editorTabs.locateInTree")}
+            disabled={Boolean(targetTab.isTrashed)}
+            onClick={() => runMenuAction(() => revealKnowledgeTreeNote(targetTab.id, true, targetTab.notebookId))}
+          />
           <TabMenuItem label={t("editorTabs.copyInternalLink")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "internal"))} />
           <TabMenuItem label={t("editorTabs.copyWikiLink")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "wiki"))} />
           <TabMenuItem label={t("editorTabs.copyMarkdownLink")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "markdown"))} />
@@ -992,16 +997,19 @@ function CreateMenuItem({
 function TabMenuItem({
   label,
   shortcut,
+  disabled = false,
   onClick,
 }: {
   label: string;
   shortcut?: string;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      className="flex h-8 w-full items-center justify-between gap-3 px-3 text-left text-sm text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary"
+      disabled={disabled}
+      className="flex h-8 w-full items-center justify-between gap-3 px-3 text-left text-sm text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-tx-secondary"
       onClick={onClick}
       role="menuitem"
     >

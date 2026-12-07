@@ -113,6 +113,21 @@ describe("knowledgeTreeSort", () => {
     expect(planKnowledgeTreeSiblingReorder(nodes, "child", "root", "before")).toBeNull();
   });
 
+  it("matches rendered manual order when initial sortOrders are all zero", () => {
+    // 输入数组顺序与渲染顺序（文件夹 → 置顶 → 普通，同组按标题）不同
+    const nodes = [
+      node("n-c", "C 笔记", 0, { nodeType: "note", resourceType: "note", isPinned: 0 }),
+      node("n-p", "Z 置顶", 0, { nodeType: "note", resourceType: "note", isPinned: 1 }),
+      node("n-a", "A 笔记", 0, { nodeType: "note", resourceType: "note", isPinned: 0 }),
+      node("n-b", "B 笔记", 0, { nodeType: "note", resourceType: "note", isPinned: 0 }),
+    ];
+
+    // 界面上看到的是 [Z 置顶, A 笔记, B 笔记, C 笔记]，把 C 拖到 A 之前
+    const plan = planKnowledgeTreeSiblingReorder(nodes, "n-c", "n-a", "before");
+    expect(plan).not.toBeNull();
+    expect(orderedTitles(plan!.nodes, null)).toEqual(["Z 置顶", "C 笔记", "A 笔记", "B 笔记"]);
+  });
+
   it("splits a tree row into before, inside, and after drop zones", () => {
     expect(resolveKnowledgeTreeDropPlacement(104, 100, 40)).toBe("before");
     expect(resolveKnowledgeTreeDropPlacement(120, 100, 40)).toBe("inside");

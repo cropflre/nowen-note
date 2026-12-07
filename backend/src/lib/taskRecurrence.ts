@@ -3,11 +3,16 @@ import type { TaskScope } from "./taskRecurrenceDeletion.js";
 import type Database from "better-sqlite3";
 import { SyncError } from "../sync/errors.js";
 import { isValidTaskDate } from "./taskDates.js";
+import { getNextLunarYearDate } from "./lunar.js";
 
 function nextDateFromCustomRule(baseDate: Date, rule: any): Date | null {
   const freq = rule.frequency;
   const interval = Math.max(1, Number(rule.interval) || 1);
   if (!Number.isSafeInteger(Number(rule.interval)) || Number(rule.interval) < 1) return null;
+  if (rule.calendar === "lunar") {
+    if (freq !== "year" || (rule.leap !== undefined && typeof rule.leap !== "boolean")) return null;
+    return getNextLunarYearDate(baseDate, { interval, lunarMonth: Number(rule.lunarMonth), lunarDay: Number(rule.lunarDay), leap: rule.leap });
+  }
   if (freq === "week" && rule.weekdays !== undefined && (!Array.isArray(rule.weekdays) || rule.weekdays.some((day: unknown) => !Number.isInteger(day) || Number(day) < 0 || Number(day) > 6))) return null;
 
   if (freq === "day") {
@@ -153,7 +158,8 @@ export function generateNextRepeatedTask(db: any, task: any): any {
   const reminders = db.prepare("SELECT * FROM task_reminders WHERE taskId = ?").all(task.id) as any[];
   for (const r of reminders) {
     const rId = crypto.randomUUID();
-    db.prepare("INSERT INTO task_reminders (id, taskId, userId, offsetMinutes, enabled, lastNotifiedAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, NULL, datetime('now'), datetime('now'))").run(rId, newId, r.userId, r.offsetMinutes, r.enabled);
+    db.prepare("INSERT INTO task_reminders (id, taskId, userId, offsetMinutes, timezoneOffsetMinutes, enabled) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(rId, newId, r.userId, r.offsetMinutes, r.timezoneOffsetMinutes, r.enabled);
   }
 
   return db.prepare("SELECT * FROM tasks WHERE id = ?").get(newId);

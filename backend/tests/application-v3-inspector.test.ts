@@ -14,7 +14,7 @@ import { requireHostMethod } from "../src/plugins/hostApiContract.js";
 
 function manifest() {
   const value = JSON.parse(fs.readFileSync(path.join(exampleDirectory, "manifest.json"), "utf8"));
-  value.permissions.push("notes:read", "tasks:read", "attachments:read");
+  value.permissions.push("notes:read", "tasks:read", "tasks:write", "attachments:read");
   value.contributes.inspectors = [{ id: "resource", title: "Resource inspector", pageId: "home", resourceTypes: ["note", "task", "attachment"] }];
   return value;
 }
@@ -69,6 +69,8 @@ test("V3 inspector sessions bind one ACL-checked resource and revoke on resource
       assert.ok(!JSON.stringify(result).includes("secret body")); assert.ok(!JSON.stringify(result).includes("private"));
       for (const key of ["content", "contentText", "description", "path", "userId"]) assert.equal(key in result.data, false);
       assert.notEqual((await call(session, "notes.list")).status, 200);
+      const write = await call(session, "tasks.create", { title: "Denied" });
+      assert.equal((await write.json() as { code: string }).code, "HOST_METHOD_UNSUPPORTED");
       assert.notEqual((await call(session, "storage.set", { key: "x", value: 1 })).status, 200);
       assert.notEqual((await call(session, "inspector.getResource", { id: "other" })).status, 200);
       const context: any = await (await call(session, "context.get")).json();

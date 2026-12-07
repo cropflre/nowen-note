@@ -90,6 +90,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Prepare embedded runtime
+        shell: bash
         run: npm run fetch:node
       - name: Build backend and frontend
         run: npm run build:all

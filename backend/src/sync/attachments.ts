@@ -94,7 +94,24 @@ export function registerRemoteAttachment(
     INSERT INTO attachment_sync_state (attachmentId, profileId, status, remoteOnly, updatedAt)
     VALUES (?, ?, 'synced', 1, datetime('now'))
     ON CONFLICT(attachmentId) DO UPDATE SET
+      profileId = COALESCE(excluded.profileId, attachment_sync_state.profileId),
       remoteOnly = 1,
+      updatedAt = datetime('now')
+  `).run(attachmentId, profileId);
+}
+
+/** 切换同步服务器时，若本地已存在同哈希/同大小的附件文件，直接接管 profileId 而不重置 remoteOnly。 */
+export function rebindAttachmentProfile(
+  db: Database.Database,
+  attachmentId: string,
+  profileId: string | null,
+): void {
+  if (!profileId) return;
+  db.prepare(`
+    INSERT INTO attachment_sync_state (attachmentId, profileId, status, remoteOnly, updatedAt)
+    VALUES (?, ?, 'synced', 0, datetime('now'))
+    ON CONFLICT(attachmentId) DO UPDATE SET
+      profileId = excluded.profileId,
       updatedAt = datetime('now')
   `).run(attachmentId, profileId);
 }
@@ -103,12 +120,18 @@ export function registerRemoteAttachment(
 export function markAttachmentDownloaded(
   db: Database.Database,
   attachmentId: string,
+  profileId?: string | null,
 ): void {
   db.prepare(`
     UPDATE attachment_sync_state
-    SET remoteOnly = 0, status = 'synced', retryCount = 0, lastError = NULL, updatedAt = datetime('now')
+    SET remoteOnly = 0,
+        status = 'synced',
+        profileId = COALESCE(?, profileId),
+        retryCount = 0,
+        lastError = NULL,
+        updatedAt = datetime('now')
     WHERE attachmentId = ?
-  `).run(attachmentId);
+  `).run(profileId ?? null, attachmentId);
 }
 
 /**

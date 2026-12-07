@@ -4,6 +4,7 @@ import { saveAs } from "file-saver";
 import type { NoteEditorHandle, NoteEditorProps, NoteEditorUpdatePayload } from "./editors/types";
 import { saveDraft } from "@/lib/draftStorage";
 import { isAndroidNative, saveBlobToSystemFile } from "@/lib/nativeImageSave";
+import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import { toast } from "@/lib/toast";
 
 /** TXT never passes through Markdown, HTML or JSON parsing. */
@@ -105,6 +106,33 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
       return true;
     },
   }));
+
+  useEffect(() => {
+    const locateInTextarea = (rawQuery: string) => {
+      const el = textareaRef.current;
+      const needle = rawQuery.trim();
+      if (!el || !needle) return;
+      const idx = el.value.toLocaleLowerCase().indexOf(needle.toLocaleLowerCase());
+      if (idx < 0) return;
+      el.focus();
+      el.setSelectionRange(idx, idx + needle.length);
+      const before = el.value.slice(0, idx);
+      const lineIndex = before.split("\n").length - 1;
+      const totalLines = Math.max(1, el.value.split("\n").length);
+      const targetTop = Math.max(0, (lineIndex / totalLines) * el.scrollHeight - el.clientHeight / 2);
+      el.scrollTop = targetTop;
+    };
+
+    const pending = consumeSearchLocate(note.id);
+    if (pending) {
+      requestAnimationFrame(() => locateInTextarea(pending.query));
+    }
+    return subscribeSearchLocate((request) => {
+      if (request.targetId !== note.id) return;
+      consumeSearchLocate(note.id);
+      requestAnimationFrame(() => locateInTextarea(request.query));
+    });
+  }, [note.id, note.content]);
 
   useEffect(() => {
     onHeadingsChange?.([]);

@@ -1,5 +1,5 @@
 import { validateSheetData } from "./sheetData.js";
-import { createDefaultExcelWorkbook } from "./excelData.js";
+import { createDefaultExcelWorkbook, serializeExcelText, validateExcelData } from "./excelData.js";
 import type Database from "better-sqlite3";
 import { v4 as uuid } from "uuid";
 
@@ -262,6 +262,7 @@ export function createKnowledgeChild(input: {
   noteId?: string;
   contentFormat?: "plaintext";
   sheetData?: unknown;
+  excelData?: unknown;
   db?: Database.Database;
 }): KnowledgeTreeNode {
   const db = input.db || getDb();
@@ -279,6 +280,10 @@ export function createKnowledgeChild(input: {
   const sheetData = input.sheetData === undefined ? undefined : validateSheetData(input.sheetData);
   if (input.sheetData !== undefined && (input.nodeType !== "sheet" || input.encryptedContent || !sheetData)) {
     throw new KnowledgeTreeError("INVALID_PAYLOAD", 400, "表格数据格式无效");
+  }
+  const excelData = input.excelData === undefined ? undefined : validateExcelData(input.excelData);
+  if (input.excelData !== undefined && (input.nodeType !== "excel" || input.encryptedContent || !excelData)) {
+    throw new KnowledgeTreeError("INVALID_PAYLOAD", 400, "Excel 表格数据格式无效或超过大小上限");
   }
   // Excel 工作簿正文存在 excel_documents，不能走加密正文通道，否则会留下明文快照。
   if (input.nodeType === "excel" && input.encryptedContent) {
@@ -382,12 +387,16 @@ export function createKnowledgeChild(input: {
         );
       }
       if (input.nodeType === "excel") {
+        const workbookJson = excelData ? excelData.json : JSON.stringify(createDefaultExcelWorkbook(title));
+        const excelContentText = excelData ? serializeExcelText(excelData.data) : "";
         db.prepare(`
           INSERT INTO excel_documents (noteId, userId, workspaceId, data)
           VALUES (?, ?, ?, ?)
-        `).run(noteId, resourceOwnerUserId, normalizedWorkspaceId, JSON.stringify(createDefaultExcelWorkbook(title)));
-        // 在 excel_documents 写入后同事务触达 notes，确保 Sync V2 Outbox 捕获到完整初始工作簿快照。
-        db.prepare("UPDATE notes SET updatedAt = datetime('now') WHERE id = ?").run(noteId);
+        `).run(noteId, resourceOwnerUserId, normalizedWorkspaceId, workbookJson);
+        // 在 excel_documents 写入后同事务更新 contentText 并触达 notes，
+        // 确保导入表格立即可被全文搜索，且 Sync V2 Outbox 捕获完整初始工作簿快照。
+        db.prepare("UPDATE notes SET contentText = ?, updatedAt = datetime('now') WHERE id = ?")
+          .run(excelContentText, noteId);
       }
       createdNode = nodeForResource(db, "note", noteId);
     }

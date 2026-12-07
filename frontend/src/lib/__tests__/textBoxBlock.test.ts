@@ -215,4 +215,31 @@ describe("dragging a text box to the other side", () => {
     // Only text boxes start this drag.
     expect(startTextBoxDrag(editor.view, editor.state.doc.child(0).nodeSize, event)).toBe(false);
   });
+
+  it("supports centered OneNote-style text boxes with embedded images through round-trip and export (Issue #953)", () => {
+    const centeredDoc: JSONContent = {
+      type: "doc",
+      content: [
+        textBox(
+          { float: "center", width: 65 },
+          paragraph("Caption above image"),
+          { type: "paragraph", content: [{ type: "image", attrs: { src: "/api/attachments/demo.png", alt: "demo" } }] },
+        ),
+        paragraph("Following paragraph"),
+      ],
+    };
+
+    const repaired = repairTiptapJson(centeredDoc) as JSONContent;
+    expect(repaired.content?.[0]?.attrs).toMatchObject({ float: "center", width: 65 });
+    expect(JSON.stringify(repaired.content?.[0])).toContain("/api/attachments/demo.png");
+
+    const html = generateHTML(centeredDoc, getTiptapExtensions());
+    expect(html).toContain('data-float="center"');
+    expect(html).toContain('data-width="65"');
+    expect(html).toContain("/api/attachments/demo.png");
+
+    const restored = generateJSON(html, getTiptapExtensions()) as JSONContent;
+    expect(restored.content?.[0]?.attrs).toMatchObject({ float: "center", width: 65 });
+    expect(JSON.stringify(restored.content?.[0])).toContain("/api/attachments/demo.png");
+  });
 });

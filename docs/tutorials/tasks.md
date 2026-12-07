@@ -55,6 +55,12 @@ Right-click a task in list, tree, board, calendar or Gantt views for its existin
 
 In Task Center, choose **AI tasks**, describe a plan, and generate drafts using your existing AI settings. Edit, add/remove and select candidates before confirming. The default limit is 12 candidates, with a server limit of 30. Possible duplicates start unselected and need an explicit override. Confirmation saves the entire batch atomically; uncertain responses retry the same request ID. Offline and device-only mobile modes preserve the session draft without submitting tasks. Date-only tasks and local wall times follow the existing task calendar contract. Daily priority suggestions do not automatically change My Day.
 
+## 农历按年重复 / Lunar yearly recurrence
+
+先为任务设置第一次的公历截止日期，再在任务详情选择「重复设置 → 自定义 → 日历 → 农历」。系统会按截止日期填入农历月日，可调整间隔、月日和「闰月」。完成当前任务后，下一条按原始农历月日计算，沿用截止时间和已设提醒。遇到没有对应闰月的年份时按平月计算，遇到只有廿九天的月份时改用月末，后续年份仍按原规则计算。
+
+Set the first due date, then select **Repeat → Custom → Calendar → Lunar** in task details. The due date fills in the lunar month and day. You can change the interval or select a leap month. Completing the task schedules the next lunar occurrence with the same due time and reminders. A missing leap month uses the regular month for that year, and a short month uses its last day. The original rule still applies in later years.
+
 ## 记住任务视图
 
 列表、看板、日历、时间线的选择会保存在当前设备的浏览器本地。刷新页面或重新进入待办后会恢复上次选择；手机端点击视图切换按钮可依次切换这四种视图。不同设备的视图选择独立保存。

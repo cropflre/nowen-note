@@ -43,6 +43,7 @@
     "depth": "层级",
     "refreshTree": "刷新内容树",
     "refreshContent": "刷新内容",
+    "refreshDirectory": "刷新目录",
     "treeActions": "目录操作",
     "contentUnavailable": "内容暂时未加载",
     "connectionNotReady": "连接可能还没准备好，不会影响你的笔记数据。",
@@ -157,6 +158,24 @@
       "auth_required": "需要重新登录",
       "failed": "下载未完成，等待重试"
     },
+    "playfulQuips": {
+      "pending": "正在热身，马上把云端书桌搬到你的电脑里…",
+      "preparing": "正在敲云端书房的门，清点今天的搬家清单…",
+      "downloading": "小纸飞机正把笔记一页页运回本地书桌，请稍等片刻～",
+      "applying": "笔记正在整齐上架，每一行都会乖乖落盘在本机～",
+      "attachments": "正在给图片和附件打包行李，后台全速搬运中，不用担心卡住！",
+      "verifying": "最后清点一遍书架，确保一页笔记都不会落下…",
+      "switching": "搬家完成！正在为你推开本地离线书房的门 ✨",
+      "auth_required": "门卡好像过期啦，重新登录一下就继续搬～",
+      "failed": "路上遇到一点小颠簸，已保存的内容都完好无损。"
+    },
+    "stepLabels": {
+      "connect": "连线准备",
+      "notes": "搬运笔记",
+      "attachments": "打包附件",
+      "verify": "核对入库"
+    },
+    "backgroundSyncBadge": "后台持续下载中 · 请勿关闭应用",
     "legacyEditsRetained": "旧版客户端仍有 {{count}} 条失败或冲突修改，原内容已保留。可先导出待同步修改，再重试；冲突不会被重试操作清除。",
     "exportLegacyEdits": "导出待同步修改",
     "retryLegacyEdits": "重新尝试",
@@ -177,10 +196,13 @@
     "unverified": "完整离线状态尚未核验，已下载内容仍可访问。",
     "downloading": "正在下载笔记与目录，请保持网络连接。",
     "ready": "当前个人笔记及受管附件可离线使用。",
+    "partialReady": "笔记与可用附件已保存在本机，可正常离线使用。",
     "verifying": "正在核验本机附件文件（仅本地磁盘自检，非远端同步）。",
     "failed": "部分附件无法下载或本机文件缺失，请重试同步。",
     "attachments": "笔记已保存到本机，附件仍在下载。",
     "counts": "本机已核验附件 {{available}} / {{total}} · 待下载 {{pending}} · 异常 {{failed}}",
+    "countsUnavailable": "本机已保存可用附件 {{available}} / {{total}} · 云端暂未提供 {{unavailable}}",
+    "skippedRemoteHint": "有 {{count}} 个附件在云端暂无可用文件，已自动跳过，不影响正常使用和同步。",
     "verifiedAt": "上次内容同步时间：{{time}}",
     "hint": "离线可用与服务器已确认分别记录；外链图片、AI 及在线服务需要网络。",
     "authExpired": "请重新登录以恢复同步。本机笔记和待同步修改仍保留。"
@@ -267,7 +289,9 @@
     "selectNotebook": "选择笔记本",
     "selectNotebookHint": "请选择这篇笔记所属的笔记本",
     "createdBy": "由 {{name}} 创建",
-    "unknownUser": "未知用户"
+    "unknownUser": "未知用户",
+    "cut": "剪切",
+    "paste": "粘贴"
   },
   "auth": {
     "verifying": "正在验证身份...",
@@ -451,6 +475,10 @@
     "switchToLocalShort": "本地",
     "switchToLocalConfirm": "切回本地离线模式？云端数据不会被删除，本地数据会继续保留。",
     "switchToLocalConfirmWithQueue": "切回本地离线模式？当前云端账号还有未同步操作，切换后这些待同步操作会被丢弃，云端数据不会被删除。",
+    "resumeAccount": "回到已登录账号的数据",
+    "resumeAccountShort": "回到账号",
+    "loginOtherAccount": "登录其他账号",
+    "loginOtherAccountShort": "其他账号",
     "deleteNotebookTitle": "删除笔记本",
     "deleteNotebookConfirm": "确定要删除「{{name}}」吗？该笔记本及其子笔记本下的所有笔记将被移入回收站，你可以从回收站恢复或永久删除。",
     "deleteNoteConfirm": "确定要删除这篇笔记吗？此操作将把笔记移入回收站。",
@@ -517,6 +545,11 @@
     "showUpdatedTime": "显示更新时间",
     "showDividers": "显示笔记分割线",
     "sortManual": "手动排序",
+    "reorderNotes": "调整排序",
+    "doneReordering": "完成排序",
+    "reorderModeHint": "拖动右侧手柄调整顺序",
+    "dragHandleAria": "拖动调整顺序",
+    "reorderDone": "完成",
     "sortUpdatedAt": "按修改时间",
     "sortCreatedAt": "按创建时间",
     "sortTitle": "按名称",
@@ -662,16 +695,18 @@
     "htmlPreview": {
       "banner": "此笔记为剪藏 HTML 内容，以只读模式预览完整原始排版",
       "fullPageBanner": "此笔记为完全克隆的网页，以 iframe 模式 1:1 还原原始页面",
-      "switchToEdit": "切换到编辑模式",
-      "switchToEditTooltip": "切换到富文本编辑（部分 HTML 标签可能丢失）",
+      "switchToEdit": "转为富文本编辑",
+      "switchToEditTooltip": "转为富文本后编辑（部分 HTML 排版可能丢失）",
       "switchToPreview": "HTML 预览",
       "switchToPreviewTooltip": "切换到 HTML 原始预览（保留完整排版）",
-      "editWarningTitle": "切换到编辑模式？",
-      "editWarningMessage": "富文本编辑器不支持所有 HTML 标签，切换后部分排版和样式可能丢失。确定要继续吗？",
-      "editWarningConfirm": "继续编辑",
+      "editWarningTitle": "转为富文本编辑？",
+      "editWarningMessage": "这篇 HTML 会转换成富文本并保存，之后用富文本编辑器打开。富文本不支持的排版和样式会丢失，转换前的原 HTML 会存进版本历史。",
+      "editWarningConfirm": "转换并编辑",
       "editWarningCancel": "留在预览"
     },
-    "lastSaved": "上次保存"
+    "lastSaved": "上次保存",
+    "readAloud": "语音朗读正文",
+    "stopReadAloud": "停止语音朗读"
   },
   "tiptap": {
     "addColumn": "添加栏",
@@ -702,6 +737,10 @@
     "fontColor": "文字颜色",
     "backgroundColor": "背景色",
     "clearFormat": "清除格式 (Ctrl+Shift+X)",
+    "forwardToDiary": "转发到说说",
+    "forwardToDiaryEmpty": "请先选中要转发的文字",
+    "forwardToDiarySuccess": "已转发到说说",
+    "forwardToDiaryFailed": "转发到说说失败",
     "link": "链接",
     "linkOpen": "打开链接",
     "linkDownload": "下载",
@@ -864,7 +903,13 @@
     "copySelectionText": "已复制选中文本",
     "copySelectionFail": "复制失败，请使用系统复制",
     "selectAllText": "全选",
-    "dialConfirm": "拨打电话？ {{phone}}"
+    "dialConfirm": "拨打电话？ {{phone}}",
+    "askAi": "问 AI",
+    "askAiTitle": "打开 AI 助手处理选中文本 (Ctrl/Cmd + J)",
+    "aiPolish": "润色",
+    "aiShorten": "精简",
+    "aiTranslateEn": "译英",
+    "viewAttachmentDetails": "查看附件详情"
   },
   "searchReplace": {
     "toolbarTitle": "查找替换 (Ctrl+F)",
@@ -1118,6 +1163,7 @@
     "closeAllSplits": "取消全部分屏",
     "splitLoadFailed": "分屏加载失败",
     "openInNewTab": "在新标签页打开",
+    "locateInTree": "在目录中定位",
     "copyInternalLink": "复制内部链接",
     "copyWikiLink": "复制双链引用",
     "copyMarkdownLink": "复制 Markdown 链接",
@@ -1185,6 +1231,7 @@
       "regenerateHint": "重新生成会立即作废所有旧的恢复码",
       "disableTitle": "关闭两步验证",
       "disableHint": "请输入当前的 6 位动态码或一次性恢复码以确认",
+      "disablePasswordPrompt": "请输入登录密码以确认关闭两步验证",
       "codeInvalid": "验证码错误",
       "enableSuccess": "两步验证已启用",
       "disableSuccess": "两步验证已关闭"
@@ -1380,6 +1427,8 @@
     "genericImportTitle": "通用文件导入",
     "genericImportDesc": "支持 Markdown、HTML、PDF、ZIP 等格式",
     "chooseFiles": "选择文件",
+    "selectFolderWithImages": "选择文件夹（含图片目录）",
+    "unresolvedLocalImagesWarning": "检测到 {{notes}} 篇 Markdown 引用了 {{count}} 张本地图片（如 {{samples}}），未在本次选择的文件中找到。建议改用「选择文件夹（含图片目录）」或将 Markdown 与图片目录打包为 ZIP 后导入，否则这些本地图片将无法显示。",
     "importHubTitle": "选择导入来源",
     "importMethodSiyuan": "思源笔记",
     "importMethodSiyuanDesc": "Markdown zip / .sy 原生包",
@@ -2072,7 +2121,8 @@
       "gregorian": "公历",
       "lunar": "农历",
       "lunarYears": "个农历年",
-      "lunarDate": "农历"
+      "lunarDate": "农历",
+      "lunarLeapMonth": "闰月"
     },
     "templates": {
       "title": "任务模板",
@@ -3403,14 +3453,14 @@
     "readOnly": "Excel 数据预览 · 只读",
     "download": "下载原文件",
     "downloadFailed": "原文件下载失败",
-    "import": "导入为轻量表格",
+    "import": "导入为 Excel 表格",
     "destination": "目标目录",
     "workspaceRoot": "当前工作区根目录",
     "confirmImport": "导入工作表：{{name}}",
     "cancel": "取消",
-    "importHint": "仅导入当前工作表，首行作为列名；创建独立表格，原附件保持不变。",
-    "imported": "已创建独立轻量表格，请在目录树中打开",
-    "importFailed": "轻量表格导入失败",
+    "importHint": "导入当前工作表为独立 Excel 表格，原附件保持不变。",
+    "imported": "已创建独立 Excel 表格，请在目录树中打开",
+    "importFailed": "表格导入失败",
     "workspaceChanged": "工作区已切换，请重新选择导入目录",
     "worksheets": "工作表",
     "empty": "空工作表",
@@ -3520,7 +3570,10 @@
     "cutFailed": "剪切失败，原内容已保留",
     "pasteFailed": "粘贴失败，请检查剪贴板权限或重试",
     "codeBlockTitle": "代码块标题",
-    "convertUnsupported": "此块暂不支持该转换，原内容已保留"
+    "convertUnsupported": "此块暂不支持该转换，原内容已保留",
+    "textBoxFloatCenter": "居中自由卡片",
+    "textBoxInsertImage": "在文本框内插入图片",
+    "insertTextBox": "插入文本框（支持嵌图排版）"
   },
   "holidayCalendar": {
     "settings": "日历显示设置",
@@ -3866,40 +3919,200 @@
       "windowSystemReserved": "刷新、关闭标签页或退出应用的系统快捷键不可覆盖"
     },
     "commands": {
-      "new-note": { "label": "新建笔记", "description": "创建一篇新笔记" },
-      "open-settings": { "label": "打开设置", "description": "打开应用设置" },
-      "global-search": { "label": "搜索笔记", "description": "在桌面端打开全局搜索入口" },
-      "command-palette": { "label": "命令面板", "description": "打开搜索与工作台命令面板；编辑器内 Ctrl/Cmd+K 保留给链接" },
-      "shortcut-help": { "label": "键盘快捷键", "description": "打开快捷键帮助中心" },
-      "toggle-editor-fullscreen": { "label": "进入/退出编辑器全屏", "description": "临时隐藏或恢复外侧导航" },
-      "split-right": { "label": "在右侧分屏", "description": "在右侧打开参考编辑区" },
-      "split-down": { "label": "在下方分屏", "description": "在下方打开参考编辑区" },
-      "close-split": { "label": "关闭分屏", "description": "关闭当前副编辑区" },
-      "undo": { "label": "撤销", "description": "撤销上一步编辑" },
-      "redo": { "label": "重做", "description": "恢复上一步撤销" },
-      "heading-1": { "label": "标题 1", "description": "切换为 1 级标题" },
-      "heading-2": { "label": "标题 2", "description": "切换为 2 级标题" },
-      "heading-3": { "label": "标题 3", "description": "切换为 3 级标题" },
-      "heading-4": { "label": "标题 4", "description": "切换为 4 级标题" },
-      "heading-5": { "label": "标题 5", "description": "切换为 5 级标题" },
-      "heading-6": { "label": "标题 6", "description": "切换为 6 级标题" },
-      "paragraph": { "label": "正文", "description": "切换为普通正文段落" },
-      "bold": { "label": "加粗", "description": "切换粗体" },
-      "italic": { "label": "斜体", "description": "切换斜体" },
-      "underline": { "label": "下划线", "description": "切换下划线" },
-      "strikethrough": { "label": "删除线", "description": "切换删除线" },
-      "inline-code": { "label": "行内代码", "description": "切换行内代码样式" },
-      "link": { "label": "插入链接", "description": "为选中文本插入或编辑链接" },
-      "clear-format": { "label": "清除格式", "description": "移除选中文本的行内样式" },
-      "align-left": { "label": "左对齐", "description": "所选段落或标题靠左对齐" },
-      "align-center": { "label": "居中对齐", "description": "所选段落或标题居中对齐" },
-      "tab-spaces": { "label": "插入 4 个空格", "description": "正文按 Tab 插入 4 个空格，Shift+Tab 删除；选中文字时缩进段落" },
-      "editor-search": { "label": "当前笔记搜索与替换", "description": "在当前笔记中搜索或替换" },
-      "bullet-list": { "label": "无序列表", "description": "切换无序列表" },
-      "ordered-list": { "label": "有序列表", "description": "切换有序列表" },
-      "task-list": { "label": "任务列表", "description": "切换任务列表" },
-      "blockquote": { "label": "引用", "description": "切换引用块" },
-      "code-block": { "label": "代码块", "description": "切换代码块" }
+      "new-note": {
+        "label": "新建笔记",
+        "description": "创建一篇新笔记"
+      },
+      "open-settings": {
+        "label": "打开设置",
+        "description": "打开应用设置"
+      },
+      "global-search": {
+        "label": "搜索笔记",
+        "description": "在桌面端打开全局搜索入口"
+      },
+      "command-palette": {
+        "label": "命令面板",
+        "description": "打开搜索与工作台命令面板；编辑器内 Ctrl/Cmd+K 保留给链接"
+      },
+      "shortcut-help": {
+        "label": "键盘快捷键",
+        "description": "打开快捷键帮助中心"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "进入/退出编辑器全屏",
+        "description": "临时隐藏或恢复外侧导航"
+      },
+      "split-right": {
+        "label": "在右侧分屏",
+        "description": "在右侧打开参考编辑区"
+      },
+      "split-down": {
+        "label": "在下方分屏",
+        "description": "在下方打开参考编辑区"
+      },
+      "close-split": {
+        "label": "关闭分屏",
+        "description": "关闭当前副编辑区"
+      },
+      "undo": {
+        "label": "撤销",
+        "description": "撤销上一步编辑"
+      },
+      "redo": {
+        "label": "重做",
+        "description": "恢复上一步撤销"
+      },
+      "heading-1": {
+        "label": "标题 1",
+        "description": "切换为 1 级标题"
+      },
+      "heading-2": {
+        "label": "标题 2",
+        "description": "切换为 2 级标题"
+      },
+      "heading-3": {
+        "label": "标题 3",
+        "description": "切换为 3 级标题"
+      },
+      "heading-4": {
+        "label": "标题 4",
+        "description": "切换为 4 级标题"
+      },
+      "heading-5": {
+        "label": "标题 5",
+        "description": "切换为 5 级标题"
+      },
+      "heading-6": {
+        "label": "标题 6",
+        "description": "切换为 6 级标题"
+      },
+      "paragraph": {
+        "label": "正文",
+        "description": "切换为普通正文段落"
+      },
+      "bold": {
+        "label": "加粗",
+        "description": "切换粗体"
+      },
+      "italic": {
+        "label": "斜体",
+        "description": "切换斜体"
+      },
+      "underline": {
+        "label": "下划线",
+        "description": "切换下划线"
+      },
+      "strikethrough": {
+        "label": "删除线",
+        "description": "切换删除线"
+      },
+      "inline-code": {
+        "label": "行内代码",
+        "description": "切换行内代码样式"
+      },
+      "text-color": {
+        "label": "文字颜色",
+        "description": "为选中文本切换最近使用的文字颜色"
+      },
+      "highlight": {
+        "label": "文字背景色（高亮）",
+        "description": "为选中文本切换最近使用的背景高亮色"
+      },
+      "link": {
+        "label": "插入链接",
+        "description": "为选中文本插入或编辑链接"
+      },
+      "clear-format": {
+        "label": "清除格式",
+        "description": "移除选中文本的行内样式"
+      },
+      "align-left": {
+        "label": "左对齐",
+        "description": "所选段落或标题靠左对齐"
+      },
+      "align-center": {
+        "label": "居中对齐",
+        "description": "所选段落或标题居中对齐"
+      },
+      "tab-spaces": {
+        "label": "插入 4 个空格",
+        "description": "正文按 Tab 插入 4 个空格，Shift+Tab 删除；选中文字时缩进段落"
+      },
+      "editor-search": {
+        "label": "当前笔记搜索与替换",
+        "description": "在当前笔记中搜索或替换"
+      },
+      "bullet-list": {
+        "label": "无序列表",
+        "description": "切换无序列表"
+      },
+      "ordered-list": {
+        "label": "有序列表",
+        "description": "切换有序列表"
+      },
+      "task-list": {
+        "label": "任务列表",
+        "description": "切换任务列表"
+      },
+      "blockquote": {
+        "label": "引用",
+        "description": "切换引用块"
+      },
+      "code-block": {
+        "label": "代码块",
+        "description": "切换代码块"
+      }
     }
+  },
+  "editorExperience": {
+    "sectionTitle": "工具栏、菜单与块操作",
+    "customizeToolbar": "自定义工具栏与菜单",
+    "resetDefaults": "恢复默认",
+    "toolbarGroupsTitle": "顶部工具栏功能组",
+    "toolbarPresetDesc": "精简模式仅保留最常用格式按钮；也可点击工具栏右侧配置图标逐项勾选。",
+    "presetCompact": "精简模式",
+    "presetFull": "完整模式",
+    "toolbarGroups": {
+      "blockMenu": "块菜单按钮",
+      "history": "撤销 / 重做",
+      "headings": "标题 (H1–H6)",
+      "textStyle": "加粗 / 斜体 / 下划线",
+      "typography": "字体 / 字号 / 颜色 / 格式刷",
+      "linkCode": "链接 / 行内代码",
+      "lists": "列表 / 待办",
+      "quoteCodeBlock": "引用 / 代码块 / 分隔线",
+      "media": "图片 / 视频 / 附件 / 语音",
+      "advancedBlocks": "文本框 / 表格 / 脑图 / 公式",
+      "indentAlign": "缩进 / 对齐",
+      "searchCapture": "查找替换 / 捕获"
+    },
+    "selectionMenuStyleTitle": "选区悬浮菜单样式",
+    "selectionMenuStyleDesc": "支持经典横向精简条或类似 Windows 10 的竖向带文字菜单。",
+    "menuStyle": {
+      "horizontal": "横向精简条",
+      "vertical": "竖向菜单 (Win10 风格)"
+    },
+    "menuGroups": {
+      "ai": "AI 快捷操作",
+      "clipboard": "剪贴板 (复制/全选)",
+      "format": "文字格式 / 格式刷",
+      "typography": "字体 / 字号 / 颜色",
+      "codeLink": "链接 / 代码 / 文本框",
+      "block": "块操作 (转换/复制/删除)",
+      "capture": "任务捕获 / 插件动作"
+    },
+    "showBlockHandle": "显示行首块操作手柄（六点图标）",
+    "showBlockHandleDesc": "关闭后不再在行首显示 6 个点，彻底避免选中开头时误触；所有块操作仍可在右键菜单中使用。",
+    "enableEditorContextMenu": "启用编辑器增强右键菜单",
+    "enableEditorContextMenuDesc": "在编辑区右键显示竖向菜单（整合剪贴板、格式、插入文本框与块操作）；按住 Shift + 右键可随时打开系统原生菜单。",
+    "contextMenuTitle": "编辑器右键菜单",
+    "pasteShortcutHint": "请使用 Ctrl+V 粘贴或按住 Shift + 右键调用系统粘贴",
+    "hideBlockHandleQuick": "隐藏行首六点手柄",
+    "showBlockHandleQuick": "显示行首六点手柄",
+    "aiSettingsLinkTitle": "AI 功能总开关与配置",
+    "aiSettingsLinkDesc": "可在此集中开启或彻底关闭 AI 功能并隐藏所有界面 AI 入口。",
+    "showImageBorder": "显示图片默认边框",
+    "showImageBorderDesc": "关闭后隐藏正文图片的默认边框与投影；点击单张图片仍可在浮动操作栏中单独切换该图片的边框。"
   }
 }

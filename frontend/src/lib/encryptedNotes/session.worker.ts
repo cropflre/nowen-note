@@ -1,3 +1,4 @@
+import "../runtimePrelude";
 import { changeEncryptedContentPassphrase, readEncryptedContentWithKey, unlockEncryptedContentKey, updateEncryptedContentWithKey } from "./crypto";
 import { EncryptedContentError, type EncryptedContentIdentity } from "./envelope";
 import type { SessionRequest, SessionResponse } from "./sessionProtocol";

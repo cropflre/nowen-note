@@ -133,6 +133,47 @@ test('DCC-005: offline readiness persists verified attachments across restarts a
   }
   const fast = await readOfflineReadiness(large.db, large.profile.id, large.userId, { batchSize: 64 });
   assert.equal(fast.attachments.available, 45);
+  assert.equal(fast.attachments.deferredDownloads, 0);
+  assert.equal(fast.attachments.deferredFailedDownloads, 0);
   assert.equal(fast.verificationPending, false);
   assert.equal(fast.fullyAvailable, true);
+});
+
+test('DCC-005: offline readiness separates repeatedly deferred remote-unavailable attachments from active downloads without falsely claiming full availability', async () => {
+  const { db, userId, note, profile } = seed();
+  const readyId = randomUUID();
+  const readyFile = `offline-deferred/${readyId}.txt`;
+  db.prepare("INSERT INTO attachments(id,userId,noteId,filename,mimeType,path,size,createdAt) VALUES (?,?,?,'ok.txt','text/plain',?,3,datetime('now'))").run(readyId, userId, note, readyFile);
+  await writeAttachmentObject(readyFile, Buffer.from('abc'));
+
+  // 1 个刚入队、仍在活跃下载中的远端附件（retryCount=1 < 3）
+  const activeRemoteId = randomUUID();
+  db.prepare("INSERT INTO attachments(id,userId,noteId,filename,mimeType,path,size,createdAt) VALUES (?,?,?,'active.txt','text/plain',?,3,datetime('now'))").run(activeRemoteId, userId, note, `offline-deferred/${activeRemoteId}.txt`);
+  db.prepare("INSERT OR REPLACE INTO attachment_sync_state(attachmentId,profileId,status,remoteOnly,retryCount,updatedAt) VALUES (?,?,'pending',1,1,datetime('now'))").run(activeRemoteId, profile.id);
+
+  // 2 个云端持续 409 BLOB_NOT_READY 延后的附件（retryCount >= 3）
+  for (let i = 0; i < 2; i++) {
+    const id = randomUUID();
+    db.prepare("INSERT INTO attachments(id,userId,noteId,filename,mimeType,path,size,createdAt) VALUES (?,?,?,'deferred.txt','text/plain',?,3,datetime('now'))").run(id, userId, note, `offline-deferred/${id}.txt`);
+    db.prepare("INSERT OR REPLACE INTO attachment_sync_state(attachmentId,profileId,status,remoteOnly,retryCount,updatedAt) VALUES (?,?,'pending',1,5,datetime('now'))").run(id, profile.id);
+  }
+
+  // 1 个云端反复校验失败的远端附件（retryCount >= 3，非 LOCAL_FILE_MISSING）
+  const deferredFailedId = randomUUID();
+  db.prepare("INSERT INTO attachments(id,userId,noteId,filename,mimeType,path,size,createdAt) VALUES (?,?,?,'bad.txt','text/plain',?,3,datetime('now'))").run(deferredFailedId, userId, note, `offline-deferred/${deferredFailedId}.txt`);
+  db.prepare("INSERT OR REPLACE INTO attachment_sync_state(attachmentId,profileId,status,remoteOnly,retryCount,lastError,updatedAt) VALUES (?,?,'failed',1,10,'CHECKSUM_MISMATCH',datetime('now'))").run(deferredFailedId, profile.id);
+
+  // 1 个本机磁盘文件丢失的附件（LOCAL_FILE_MISSING 即使 retryCount >= 3 也不算云端暂缺）
+  const localMissingId = randomUUID();
+  db.prepare("INSERT INTO attachments(id,userId,noteId,filename,mimeType,path,size,createdAt) VALUES (?,?,?,'gone.txt','text/plain',?,3,datetime('now'))").run(localMissingId, userId, note, `offline-deferred/${localMissingId}.txt`);
+  db.prepare("INSERT OR REPLACE INTO attachment_sync_state(attachmentId,profileId,status,remoteOnly,retryCount,lastError,updatedAt) VALUES (?,?,'failed',1,10,'LOCAL_FILE_MISSING',datetime('now'))").run(localMissingId, profile.id);
+
+  const result = await readOfflineReadiness(db, profile.id, userId);
+  assert.equal(result.attachments.total, 6);
+  assert.equal(result.attachments.available, 1);
+  assert.equal(result.attachments.pendingDownloads, 3);
+  assert.equal(result.attachments.deferredDownloads, 2);
+  assert.equal(result.attachments.failedDownloads, 2);
+  assert.equal(result.attachments.deferredFailedDownloads, 1);
+  assert.equal(result.fullyAvailable, false);
 });

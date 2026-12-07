@@ -50,6 +50,7 @@ import {
   type KnowledgeTreeCreateMenuState,
 } from "@/components/KnowledgeTreeCreateMenuRuntime";
 import {
+  importHtmlIntoKnowledgeTree,
   importMarkdownIntoKnowledgeTree,
   importMarkdownZipIntoKnowledgeTree,
   importSheetIntoKnowledgeTree,
@@ -93,8 +94,10 @@ import {
 } from "@/lib/knowledgeTreeApi";
 import { loadKnowledgeTreeOnEntry } from "@/lib/knowledgeTreeInitialLoad";
 import {
+  consumePendingKnowledgeTreeReveal,
   KNOWLEDGE_TREE_CLEAR_SEARCH_EVENT,
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
+  peekPendingKnowledgeTreeReveal,
   revealCreatedKnowledgeTreeNote,
   type KnowledgeTreeClearSearchDetail,
   type KnowledgeTreeRevealNoteDetail,
@@ -139,6 +142,7 @@ import { useApp, useAppActions } from "@/store/AppContext";
 
 const FOCUS_KNOWLEDGE_TREE_EVENT = "nowen:focus-knowledge-tree";
 const KNOWLEDGE_TREE_CHANGED_EVENT = "nowen:knowledge-tree-changed";
+const KNOWLEDGE_TREE_LOADING_EVENT = "nowen:knowledge-tree-loading";
 
 type MobileView = "recent" | "browse";
 type QuickTreeVisibleDepth = 1 | 2 | 3 | "all";
@@ -451,6 +455,7 @@ export default function MobileKnowledgeTreePanel({
 
   const reload = useCallback(async (onEntry = false) => {
     setLoading(true);
+    window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: true, variant } }));
     setError(null);
     try {
       const load = async () => {
@@ -484,8 +489,9 @@ export default function MobileKnowledgeTreePanel({
       setError(requestError?.message || "加载内容失败");
     } finally {
       setLoading(false);
+      window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: false, variant } }));
     }
-  }, []);
+  }, [variant]);
 
   useEffect(() => { void reload(true); }, [reload]);
 
@@ -585,29 +591,44 @@ export default function MobileKnowledgeTreePanel({
     () => hideLockedFolderDescendants(nodes, unlockedFolderIds),
     [nodes, unlockedFolderIds],
   );
+  const applyRevealNote = useCallback((detail: KnowledgeTreeRevealNoteDetail | null | undefined) => {
+    if (!detail?.noteId || detail.revealTree === false) return;
+    const mediaQuery = variant === "desktop" ? "(min-width: 768px)" : "(max-width: 767px)";
+    if (!window.matchMedia(mediaQuery).matches) return;
+    const node = visibleNodes.find((candidate) => candidate.resourceType === "note" && candidate.resourceId === detail.noteId);
+    if (!node) {
+      if (nodes.some((candidate) => candidate.resourceType === "note" && candidate.resourceId === detail.noteId)) {
+        consumePendingKnowledgeTreeReveal(detail.noteId);
+      }
+      return;
+    }
+    consumePendingKnowledgeTreeReveal(detail.noteId);
+    setQuery("");
+    setView("browse");
+    setParentId(node.parentId);
+    setPendingCreatedNodeId(node.id);
+    const notebookId = detail.notebookId
+      ?? (state.activeNote?.id === detail.noteId ? state.activeNote.notebookId : undefined);
+    if (notebookId) actions.setSelectedNotebook(notebookId);
+    actions.setSelectedKnowledgeTreeParent(node.parentId);
+    actions.clearSelectedTags();
+    actions.setSearchQuery("");
+    actions.setViewMode("notebook");
+  }, [actions, nodes, state.activeNote, variant, visibleNodes]);
+
   useEffect(() => {
     const revealNote = (event: Event) => {
-      const detail = (event as CustomEvent<KnowledgeTreeRevealNoteDetail>).detail;
-      if (!detail?.noteId || detail.revealTree === false) return;
-      const mediaQuery = variant === "desktop" ? "(min-width: 768px)" : "(max-width: 767px)";
-      if (!window.matchMedia(mediaQuery).matches) return;
-      const node = visibleNodes.find((candidate) => candidate.resourceType === "note" && candidate.resourceId === detail.noteId);
-      if (!node) return;
-      setQuery("");
-      setView("browse");
-      setParentId(node.parentId);
-      setPendingCreatedNodeId(node.id);
-      const notebookId = detail.notebookId
-        ?? (state.activeNote?.id === detail.noteId ? state.activeNote.notebookId : undefined);
-      if (notebookId) actions.setSelectedNotebook(notebookId);
-      actions.setSelectedKnowledgeTreeParent(node.parentId);
-      actions.clearSelectedTags();
-      actions.setSearchQuery("");
-      actions.setViewMode("notebook");
+      applyRevealNote((event as CustomEvent<KnowledgeTreeRevealNoteDetail>).detail);
     };
     window.addEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, revealNote);
     return () => window.removeEventListener(KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, revealNote);
-  }, [actions, state.activeNote, variant, visibleNodes]);
+  }, [applyRevealNote]);
+
+  useEffect(() => {
+    if (visibleNodes.length === 0) return;
+    const pending = peekPendingKnowledgeTreeReveal();
+    if (pending) applyRevealNote(pending);
+  }, [applyRevealNote, visibleNodes]);
   useEffect(() => {
     if (!pendingCreatedNodeId || !visibleNodes.some((node) => node.id === pendingCreatedNodeId)) return;
     setSelectedNodeIds(new Set([pendingCreatedNodeId]));
@@ -951,7 +972,8 @@ export default function MobileKnowledgeTreePanel({
         const importedSheet = await importSheetIntoKnowledgeTree(options);
         if (!importedSheet) return;
         revealCreatedKnowledgeTreeNote(parent?.id || null, importedSheet.id);
-        pushSheetAppPath(importedSheet.resourceId);
+        if (importedSheet.noteType === "excel") pushExcelAppPath(importedSheet.resourceId);
+        else pushSheetAppPath(importedSheet.resourceId);
         if (variant === "mobile") actions.setMobileSidebar(false);
         emitTreeChanged("node-imported-quick-browse");
         actions.refreshNotes();
@@ -966,7 +988,9 @@ export default function MobileKnowledgeTreePanel({
             ? await importWordIntoKnowledgeTree(options)
             : kind === "ppt"
               ? await importPptIntoKnowledgeTree(options)
-              : await importWeChatArticleIntoKnowledgeTree(options);
+              : kind === "html"
+                ? await importHtmlIntoKnowledgeTree(options)
+                : await importWeChatArticleIntoKnowledgeTree(options);
       if (!imported) return;
       activateNote(imported, parent?.id || null);
       emitTreeChanged("node-imported-quick-browse");
@@ -1652,15 +1676,6 @@ export default function MobileKnowledgeTreePanel({
           >
             <Plus size={14} />
           </button>
-          <button
-            type="button"
-            onClick={() => void reload()}
-            disabled={loading}
-            className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-50"
-            title={t("auditI18n.refreshContent")}
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : undefined} />
-          </button>
           </div>
         )}
       </div>
@@ -1700,12 +1715,16 @@ export default function MobileKnowledgeTreePanel({
                 },
               ]
               : []),
-            {
-              value: "refresh",
-              label: "刷新目录",
-              separatorBefore: view === "browse" && variant !== "desktop",
-            },
-            ...(variant === "mobile" ? [{ value: "multi-select", label: "多选", separatorBefore: true }] : []),
+            ...(variant === "mobile"
+              ? [
+                {
+                  value: "refresh",
+                  label: t("auditI18n.refreshDirectory"),
+                  separatorBefore: view === "browse",
+                },
+                { value: "multi-select", label: "多选", separatorBefore: true },
+              ]
+              : []),
           ]}
           onSelect={runMobileQuickAction}
           onClose={() => setMobileActionsOpen(false)}

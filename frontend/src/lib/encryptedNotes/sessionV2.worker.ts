@@ -1,3 +1,4 @@
+import "../runtimePrelude";
 import { EncryptedContentError } from "./envelope";
 import { identityV2, type ContentIdentityV2 } from "./envelopeV2";
 import { changeContentV2Passphrase, createContentV2Session, decryptHistoryV2, encryptHistoryV2, readContentV2, unlockContentV2, updateContentV2, validateDocumentV2, type EncryptedDocumentV2 } from "./cryptoV2";

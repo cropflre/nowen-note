@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { Eye, EyeOff, Package, PiggyBank, Plus, ReceiptText, Sparkles, WalletCards } from "lucide-react";
+import { Eye, EyeOff, Package, PiggyBank, Plus, ReceiptText, Repeat, Sparkles, WalletCards } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { FinanceContext, type FinanceContextValue } from "./financeUi";
 import { useFinancePrefs } from "./useFinancePrefs";
 import OverviewView from "./OverviewView";
 import TransactionsView from "./TransactionsView";
+import SubscriptionsView from "./SubscriptionsView";
 import AssetsView from "./AssetsView";
 import AccountsView from "./AccountsView";
 import TransactionDialog from "./TransactionDialog";
@@ -19,10 +20,11 @@ import TransactionDialog from "./TransactionDialog";
 const TABS: ReadonlyArray<{ id: FinanceTab; icon: ComponentType<{ size?: number; className?: string }> }> = [
   { id: "overview", icon: Sparkles },
   { id: "transactions", icon: ReceiptText },
+  { id: "subscriptions", icon: Repeat },
   { id: "assets", icon: Package },
   { id: "accounts", icon: WalletCards },
 ];
-type FinanceTab = "overview" | "transactions" | "assets" | "accounts";
+type FinanceTab = "overview" | "transactions" | "subscriptions" | "assets" | "accounts";
 
 export default function FinancePage() {
   const { t } = useTranslation();
@@ -191,6 +193,7 @@ export default function FinancePage() {
                   />
                 )}
                 {tab === "transactions" && <TransactionsView />}
+                {tab === "subscriptions" && <SubscriptionsView />}
                 {tab === "assets" && <AssetsView />}
                 {tab === "accounts" && <AccountsView />}
               </motion.div>

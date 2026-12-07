@@ -19,6 +19,7 @@ import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
 import { pushSheetAppPath } from "@/lib/sheetDeepLink";
 import { pushExcelAppPath } from "@/lib/excelDeepLink";
 import { highlightTextNode, sanitizeSearchHtml } from "@/lib/searchHighlight";
+import { requestSearchLocate } from "@/lib/searchLocate";
 import {
   detectShortcutPlatform,
   detectShortcutSurface,
@@ -220,7 +221,11 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   }, [onClose, open, shortcutPlatform, shortcutSurface]);
 
   const jumpTo = useCallback(async (result: SearchResult) => {
+    const locateQuery = commandOnly ? "" : normalizedQuery;
     try {
+      if (locateQuery) {
+        requestSearchLocate(result.id, locateQuery);
+      }
       if (result.resourceType === "sheet") {
         actions.setSearchQuery("");
         actions.setMobileSidebar(false);
@@ -241,6 +246,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
       }
       const note = await api.getNote(result.id);
       if (note) {
+        if (locateQuery) requestSearchLocate(note.id, locateQuery);
         actions.setActiveNote(note);
         actions.setSelectedNotebook(note.notebookId || null);
         actions.setViewMode("all");
@@ -252,7 +258,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     } finally {
       onClose();
     }
-  }, [actions, onClose]);
+  }, [actions, commandOnly, normalizedQuery, onClose]);
 
   const runCommand = useCallback((command: WorkspaceCommand) => {
     command.run();

@@ -59,9 +59,31 @@ V3 的默认值不打开旧 V2.1 声明式 UI/布局编辑、Plugin Studio、文
 | --- | --- |
 | `context.get` | 返回协议、方法列表、初始主题、平台及工作区，不返回凭据 |
 | `storage.get/set/delete` | 插件专属 KV；读写声明权限分别检查，工作区 viewer 不能写 |
+| `data.query/get/put/delete/migrate/restore` | 操作插件声明的集合，校验插件存储权限和工作区权限 |
+| `notes.list`、`tasks.list` | 返回当前空间最多 20 项可读资源的元数据，分别需要 `notes:read`、`tasks:read` |
+| `tasks.create`、`tasks.update` | 在当前空间创建或更新宿主任务，需声明并获管理员授予 `tasks:write` |
 | `navigation.open` | 仅接受 all/favorites/files/diary/tasks/mindmaps/ai-chat/shares 视图键 |
 
-拒绝 action、通知、笔记/任务/附件业务访问、密钥和任意网络调用；不透传完整 Broker。主题、可见性和销毁作为 `theme.changed`、`visibility.changed`、`destroy` 事件发送。SDK 导出 `getPluginAppClient()`，框架内提供 `window.NowenApp`。
+Bridge 拒绝 `action.execute`、`notification.show`、密钥和任意网络调用。资源检查器会话仅提供上下文和单个资源的元数据。主题、可见性和销毁作为 `theme.changed`、`visibility.changed`、`destroy` 事件发送。SDK 导出 `getPluginAppClient()`，框架内提供 `window.NowenApp`。
+
+### 从应用页面写入任务
+
+需要 Nowen Note 1.6.4 或更新版本。将 `tasks:write` 加入 manifest 的 `permissions` 并由管理员授权。应用可通过 `context.get` 检测宿主是否支持这两个方法，实际调用时仍会校验授权和任务权限。
+
+```js
+await window.NowenApp.ready;
+const { id } = await window.NowenApp.call("tasks.create", {
+  title: "家人生日",
+  dueDate: "2026-12-02",
+  repeatRule: "custom",
+  repeatRuleJson: { calendar: "lunar", frequency: "year", interval: 1, lunarMonth: 10, lunarDay: 24 }
+});
+await window.NowenApp.call("tasks.update", { taskId: id, description: "提前准备礼物" });
+```
+
+创建需要 `title`，更新需要 `taskId` 和至少一个待修改字段。也可传入 `description`、`priority`、`status`、`dueDate`、`dueAt`、`startDate`、`projectId` 和示例中的循环设置。`dueDate` 使用 YYYY-MM-DD，`dueAt` 接受本地日期时间（如 `2026-12-02T09:00`）。个人会话只可写自己的个人任务，工作区会话遵循该工作区的任务角色、项目归属和归档状态。目标空间由宿主确定，参数不接受 `workspaceId` 等身份或权限字段。
+
+写入返回宿主任务 ID，可在待办事项中查看，并按需为任务添加提醒。截止日期和任务提醒分别设置。
 
 限制沿用 V3 Guard：消息/响应 64 KiB、16 个并发、每分钟 120 次、会话内最多 4096 个已接受请求 ID，完整会话去重。会话 20 分钟，最多全局 128、每用户 8，待消费文档合计 16 MiB。SDK 调用超时 10 秒；写入响应丢失可能已经保存，用户应重新读取核对，不自动重试。
 
@@ -69,7 +91,7 @@ V3 的默认值不打开旧 V2.1 声明式 UI/布局编辑、Plugin Studio、文
 
 ## 数据生命周期
 
-KV 复用 `plugin_storage`，不修改核心笔记、任务、Outbox 或 Sync V2。服务重启后数据保留；禁用/重新启用也保留。侧栏 pin 仅保存于当前设备，按服务器与账号隔离，不是跨设备同步功能。
+KV 复用 `plugin_storage`，服务重启后数据保留，禁用/重新启用也保留。应用页面写入任务走正式任务接口，继承任务的持久化和同步规则。侧栏 pin 仅保存于当前设备，按服务器与账号隔离，不是跨设备同步功能。
 
 卸载包含 KV 数据的 V3 应用，服务器要求显式 `deleteAppData: true`；管理界面告知管理员这将删除所有用户和工作区的该插件数据。取消卸载并禁用可保留数据。后续 Phase 2 已提供保留卸载、当前 scope 导出/恢复、集合查询、声明式迁移和 Dashboard，详见 Phase 2 文档。
 

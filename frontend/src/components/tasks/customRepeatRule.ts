@@ -11,6 +11,7 @@ export interface CustomRepeatRule {
   yearDay?: number;
   lunarMonth?: number;
   lunarDay?: number;
+  leap?: boolean;
 }
 
 export interface CustomRepeatRuleDraft {
@@ -23,6 +24,7 @@ export interface CustomRepeatRuleDraft {
   yearDay: number;
   lunarMonth: number;
   lunarDay: number;
+  leap: boolean;
 }
 
 function clampInteger(value: unknown, min: number, max: number, fallback: number): number {
@@ -77,6 +79,7 @@ export function parseStoredCustomRepeatRule(
     yearDay: clampInteger(raw.yearDay, 1, 31, now.getDate()),
     lunarMonth: clampInteger(raw.lunarMonth, 1, 12, 1),
     lunarDay: clampInteger(raw.lunarDay, 1, 30, 1),
+    leap: raw.leap === true,
   };
 }
 
@@ -105,6 +108,7 @@ export function buildCustomRepeatRule(
       interval,
       lunarMonth: clampInteger(next.lunarMonth, 1, 12, 1),
       lunarDay: clampInteger(next.lunarDay, 1, 30, 1),
+      ...(next.leap ? { leap: true } : {}),
     };
   }
 

@@ -146,4 +146,19 @@ describe("three-column note list reveal", () => {
     expect(host.querySelector('[data-note-list-note-id="note-0"]')).not.toBeNull();
     expect(scrolled).toEqual(["note-0"]);
   });
+
+  it("scrolls to the explicitly located note when switching from all-notes view into notebook scope", async () => {
+    mock.state.viewMode = "all";
+    mock.state.activeNote = note(0) as Note;
+    mock.getNotes.mockResolvedValue([note(0), note(40)]);
+    await act(async () => root.render(<NoteList />));
+    scrolled = [];
+
+    await act(async () => {
+      revealKnowledgeTreeNote("note-40", true, "folder");
+      update({ viewMode: "notebook", selectedNotebookId: "folder", selectedKnowledgeTreeParentId: "parent" });
+    });
+
+    expect(scrolled).toEqual(["note-40"]);
+  });
 });

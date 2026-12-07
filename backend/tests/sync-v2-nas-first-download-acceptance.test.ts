@@ -12,12 +12,15 @@ import { getDb, getDbPath } from "../src/db/schema";
 import { ensureNormalizedSearchFts } from "../src/lib/searchIndex";
 import { installNotebookTreeIntegrityGuards } from "../src/runtime/notebook-tree-hardening";
 import syncV2Routes from "../src/routes/sync-v2";
+import taskProjectsRoutes from "../src/routes/task-projects";
+import tasksRoutes from "../src/routes/tasks";
 import { runBootstrap } from "../src/sync/bootstrap";
 import { listUnresolvedConflicts, recordConflict } from "../src/sync/conflict";
 import { ensureDevice } from "../src/sync/device";
 import { SyncEngine } from "../src/sync/engine";
 import { SyncError } from "../src/sync/errors";
 import { runLiteMigration, type LiteMigrationProgress } from "../src/sync/liteMigration";
+import { setSyncBroadcaster } from "../src/sync/notify";
 import { countPendingMutations } from "../src/sync/outbox";
 import { createProfile, getSyncState, switchActiveProfile } from "../src/sync/profile";
 import { SyncRemoteClient, type FetchLike } from "../src/sync/remote";
@@ -33,6 +36,7 @@ import { SyncRemoteClient, type FetchLike } from "../src/sync/remote";
  */
 
 const NAS_USER = "nas-user";
+const OTHER_NAS_USER = "other-nas-user";
 const WIN_USER = "windows-local-user";
 const PHONE_USER = "second-device-local-user";
 const SERVER_URL = "http://nas.test";
@@ -61,10 +65,13 @@ before(() => {
 
   nasApp = new Hono();
   nasApp.use("*", async (c, next) => {
-    c.req.raw.headers.set("X-User-Id", NAS_USER);
+    const user = c.req.header("Authorization") === `Bearer ${OTHER_NAS_USER}` ? OTHER_NAS_USER : NAS_USER;
+    c.req.raw.headers.set("X-User-Id", user);
     await next();
   });
   nasApp.route("/api/sync/v2", syncV2Routes);
+  nasApp.route("/api/task-projects", taskProjectsRoutes);
+  nasApp.route("/api/tasks", tasksRoutes);
 });
 
 let networkUp = true;
@@ -949,4 +956,71 @@ test("DCC-003: notes that existed only on the Windows side before a download upl
   assert.equal((win.prepare("SELECT COUNT(*) AS c FROM sync_conflicts WHERE entityType = 'note' AND status = 'unresolved'").get() as { c: number }).c, 0,
     "新建不应被服务端当成『远端笔记已删除』的版本冲突");
   assert.equal((win.prepare("SELECT COUNT(*) AS c FROM sync_outbox WHERE entityId = ? AND status != 'synced'").get(mineNote) as { c: number }).c, 0);
+});
+
+test("Web projects and tasks reach the desktop before refresh, with account isolation and local projects preserved (#955)", async (t) => {
+  const win = openLocalDb("windows-tasks", WIN_USER);
+  const engine = engineFor(win, await downloadToWindows(win), WIN_USER);
+  t.after(() => { setSyncBroadcaster(null); engine.stop(); });
+  assert.equal((await engine.syncOnce()).state, "idle");
+
+  const localId = randomUUID();
+  win.prepare("INSERT INTO task_projects (id, userId, name) VALUES (?, ?, '本机项目')").run(localId, WIN_USER);
+  nas.prepare("INSERT INTO users (id, username, passwordHash) VALUES (?, ?, 'x')").run(OTHER_NAS_USER, OTHER_NAS_USER);
+  const workspaceId = randomUUID();
+  nas.prepare("INSERT INTO workspaces (id, name, ownerId) VALUES (?, '私有工作区', ?)").run(workspaceId, OTHER_NAS_USER);
+  nas.prepare("INSERT INTO workspace_members (workspaceId, userId, role) VALUES (?, ?, 'owner')").run(workspaceId, OTHER_NAS_USER);
+
+  const post = async (route: string, body: Record<string, string>, token = "test-token") => {
+    const response = await nasApp.request(route, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 201);
+    return await response.json() as { id: string };
+  };
+  const other = await post("/api/task-projects", { name: "其他账号项目" }, OTHER_NAS_USER);
+  const privateRoute = `/api/task-projects?workspaceId=${workspaceId}`;
+  const hidden = await post(privateRoute, { name: "未授权工作区项目" }, OTHER_NAS_USER);
+  assert.equal((await nasApp.request(privateRoute)).status, 403);
+
+  const colliding = await post("/api/task-projects", { name: "同 ID 的远端项目" });
+  win.prepare("INSERT INTO users (id, username, passwordHash) VALUES (?, ?, 'x')").run(OTHER_NAS_USER, OTHER_NAS_USER);
+  win.prepare("INSERT INTO task_projects (id, userId, name) VALUES (?, ?, '其他本地账号项目')").run(colliding.id, OTHER_NAS_USER);
+
+  const project = await post("/api/task-projects", { name: "Web 项目" });
+  const getProject = win.prepare("SELECT userId, workspaceId, name FROM task_projects WHERE id = ?");
+  const getTask = win.prepare("SELECT userId, projectId, title, description FROM tasks WHERE id = ?");
+  let taskId: string | null = null;
+  const notices: unknown[] = [];
+  setSyncBroadcaster((recipient, message) => {
+    if ((message as { type?: string }).type === "tasks:changed") {
+      notices.push({
+        recipient, message, inTransaction: win.inTransaction,
+        project: getProject.get(project.id),
+        task: taskId ? getTask.get(taskId) : undefined,
+      });
+    }
+  });
+
+  assert.equal((await engine.syncOnce()).state, "idle");
+  const expectedNotice = {
+    recipient: WIN_USER, message: { type: "tasks:changed", workspaceId: null }, inTransaction: false,
+    project: { userId: WIN_USER, workspaceId: null, name: "Web 项目" },
+  };
+  assert.deepEqual(notices.splice(0), [{ ...expectedNotice, task: undefined }]);
+  assert.equal(getProject.get(other.id), undefined);
+  assert.equal(getProject.get(hidden.id), undefined);
+  assert.deepEqual(getProject.get(colliding.id), { userId: OTHER_NAS_USER, workspaceId: null, name: "其他本地账号项目" });
+
+  const task = await post("/api/tasks", { projectId: project.id, title: "Web 任务", description: "任务说明" });
+  taskId = task.id;
+  assert.equal((await engine.syncOnce()).state, "idle");
+  assert.deepEqual(notices.splice(0), [{
+    ...expectedNotice, task: { userId: WIN_USER, projectId: project.id, title: "Web 任务", description: "任务说明" },
+  }]);
+  assert.deepEqual(getProject.get(localId), { userId: WIN_USER, workspaceId: null, name: "本机项目" });
+  assert.equal((await engine.syncOnce()).state, "idle");
+  assert.deepEqual(notices, []);
 });

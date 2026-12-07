@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FileCode,
   FileType2,
   FolderInput,
   Image as ImageIcon,
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { Notebook } from "@/types";
 import { useTranslation } from "react-i18next";
 import RenameContextNoteModal from "@/components/RenameContextNoteModal";
+import { rememberLastMoveNotebook, resolveDefaultMoveNotebook } from "@/lib/moveNoteMemory";
 
 export interface ContextMenuItem {
   id: string;
@@ -329,6 +331,9 @@ function MoveContextNoteModal({
   const [loading, setLoading] = useState(false);
   const [moving, setMoving] = useState(false);
 
+  const notebooksRef = useRef(state.notebooks);
+  notebooksRef.current = state.notebooks;
+
   useEffect(() => {
     if (!noteId) {
       setNote(null);
@@ -340,7 +345,16 @@ function MoveContextNoteModal({
     setSelectedId(null);
     api.getNote(noteId)
       .then((fresh) => {
-        if (!cancelled) setNote(fresh);
+        if (!cancelled) {
+          setNote(fresh);
+          const freshWs = fresh?.workspaceId || null;
+          const candidates = notebooksRef.current.filter(
+            (nb) => (nb.workspaceId || null) === freshWs,
+          );
+          setSelectedId(
+            resolveDefaultMoveNotebook(freshWs, candidates, fresh?.notebookId),
+          );
+        }
       })
       .catch((err: any) => {
         if (!cancelled) {
@@ -384,6 +398,7 @@ function MoveContextNoteModal({
     setMoving(true);
     try {
       await api.updateNote(note.id, { notebookId: selectedId } as any);
+      rememberLastMoveNotebook(sourceWorkspaceId, selectedId);
       actions.updateNoteInList({ id: note.id, notebookId: selectedId });
       if (state.activeNote?.id === note.id) {
         actions.setActiveNote({ ...state.activeNote, notebookId: selectedId } as any);
@@ -517,6 +532,7 @@ export default function ContextMenu({
             { id: "export_png", label: t("note.exportAsPng") || "PNG", icon: <ImageIcon size={14} /> },
             { id: "export_jpg", label: t("note.exportAsJpg") || "JPG", icon: <ImageIcon size={14} /> },
             { id: "export_word", label: t("noteList.exportAsWord") || "Word", icon: <FileType2 size={14} /> },
+            { id: "export_html", label: t("htmlNoteFormat.exportAsHtml"), icon: <FileCode size={14} /> },
           ],
         },
         { id: "sep_context_note_exports", label: "", separator: true },
@@ -696,6 +712,20 @@ export default function ContextMenu({
       } catch (err: any) {
         toast.dismiss(toastId);
         toast.error(err?.message || t("export.exportFailed", { error: String(err) }));
+      }
+      return;
+    }
+
+    if (actionId === "export_html") {
+      const toastId = toast.info(t("export.exportingNote", { name: header || t("common.untitledNote") }), 0);
+      try {
+        const { exportSingleNoteAsHtml } = await import("@/lib/exportService");
+        const saved = await exportSingleNoteAsHtml(currentTargetId);
+        toast.dismiss(toastId);
+        if (saved) toast.success(t("export.exportComplete"));
+      } catch (err) {
+        toast.dismiss(toastId);
+        toast.error(err instanceof Error && err.message ? err.message : t("export.exportFailed", { error: String(err) }));
       }
       return;
     }

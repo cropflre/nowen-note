@@ -315,10 +315,20 @@ describe("getNextRepeatDate (custom)", () => {
       const t = makeTask({
         repeatRule: "custom",
         repeatRuleJson: JSON.stringify({ calendar: "lunar", frequency: "year", interval: 1, lunarMonth: 2, lunarDay: 30 }),
-        dueDate: "2025-03-29",
+        dueDate: "2024-04-08",
       });
-      const result = getNextRepeatDate(t);
-      expect(result).not.toBeNull();
+      expect(getNextRepeatDate(t)).toBe("2025-03-28");
+      expect(getNextRepeatDate({ ...t, dueDate: "2026-04-16" })).toBe("2027-04-06");
+    });
+
+    it("有闰月时优先使用闰月，缺少闰月时按平月", () => {
+      const t = makeTask({
+        repeatRule: "custom",
+        repeatRuleJson: JSON.stringify({ calendar: "lunar", frequency: "year", interval: 1, lunarMonth: 6, lunarDay: 30, leap: true }),
+        dueDate: "2025-08-22",
+      });
+      expect(getNextRepeatDate(t)).toBe("2026-08-12");
+      expect(getNextRepeatDate({ ...t, dueDate: "2035-08-03" })).toBe("2036-08-21");
     });
 
     it("calendar 缺省时按 gregorian 处理", () => {

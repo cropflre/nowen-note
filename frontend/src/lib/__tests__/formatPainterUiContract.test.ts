@@ -18,4 +18,10 @@ describe("format painter UI contract", () => {
     expect(source).toContain("toggleFormatPainter");
     expect(source).toContain("data-format-painter-active");
   });
+
+  it("binds target-selection listeners when armed instead of skipping on uninitialized mount", () => {
+    expect(source).not.toContain("!editor.isInitialized");
+    expect(source).toContain("if (!formatPainterArmed || !editor || !editable || isGuest || editor.isDestroyed) return;");
+    expect(source).toContain("[cancelFormatPainter, editable, editor, formatPainterArmed, isGuest, t]");
+  });
 });

@@ -11,6 +11,7 @@ import {
   Loader2,
   LockKeyhole,
   MessageCircle,
+  Pin,
   Search,
   Send,
   ShieldCheck,
@@ -201,15 +202,22 @@ function PublicNotebookReader({ token }: { token: string }) {
             contentText: note.contentText || "",
             contentFormat: note.contentFormat || null,
             updatedAt: note.updatedAt,
-            sortOrder: 0,
+            isPinned: note.isPinned || 0,
+            sortOrder: note.sortOrder || 0,
             depth: 1,
           }));
+      const notebookOrder = new Map(tree.notebooks.map((notebook, index) => [notebook.id, index]));
+      const orderedUnified = [...unified].sort((a, b) => {
+        const notebookRankA = a.notebookId ? (notebookOrder.get(a.notebookId) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+        const notebookRankB = b.notebookId ? (notebookOrder.get(b.notebookId) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+        return notebookRankA - notebookRankB || Number(b.isPinned || 0) - Number(a.isPinned || 0);
+      });
       setNotebooks(tree.notebooks);
-      setResources(unified);
+      setResources(orderedUnified);
       setNeedsSecret(false);
-      setActiveNodeId((current) => current && unified.some((resource) => resource.nodeId === current)
+      setActiveNodeId((current) => current && orderedUnified.some((resource) => resource.nodeId === current)
         ? current
-        : unified[0]?.nodeId || "");
+        : orderedUnified[0]?.nodeId || "");
     } catch (err: any) {
       if (err?.status === 401 && nextInfo.needSecret) {
         setNeedsSecret(true);
@@ -440,7 +448,17 @@ function PublicNotebookReader({ token }: { token: string }) {
                     title={resourceLabel(resource.resourceType)}
                   >
                     <ResourceIcon type={resource.resourceType} />
-                    <span className="truncate">{resource.title || "无标题内容"}</span>
+                    <span className="min-w-0 flex-1 truncate">{resource.title || "无标题内容"}</span>
+                    {resource.isPinned === 1 && (
+                      <span
+                        className="flex shrink-0 items-center text-accent-primary"
+                        title="已置顶"
+                        aria-label="已置顶"
+                        data-public-resource-pinned=""
+                      >
+                        <Pin size={11} className="fill-current" aria-hidden="true" />
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -462,7 +480,7 @@ function PublicNotebookReader({ token }: { token: string }) {
             <Button size="sm" variant="outline" className="rounded-xl" onClick={join}><UserPlus size={13} className="mr-1" />加入</Button>
           </div>
           <select className="mt-3 h-9 w-full rounded-xl border border-app-border/80 bg-app-bg/90 px-3 text-xs" value={activeNodeId} onChange={(event) => setActiveNodeId(event.target.value)}>
-            {filteredResources.map((resource) => <option key={resource.nodeId} value={resource.nodeId}>[{resourceLabel(resource.resourceType)}] {resource.title || "无标题内容"}</option>)}
+            {filteredResources.map((resource) => <option key={resource.nodeId} value={resource.nodeId}>{resource.isPinned === 1 ? "📌 " : ""}[{resourceLabel(resource.resourceType)}] {resource.title || "无标题内容"}</option>)}
           </select>
         </header>
 

@@ -131,6 +131,17 @@ function assertSupportedItems(
   }
 }
 
+export interface RemoteTaskProject {
+  id: string;
+  name: string;
+  icon?: string | null;
+  color?: string | null;
+  sortOrder?: number | null;
+  workspaceId?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
 /** 允许测试注入，避免真实网络。 */
 export type FetchLike = (
   url: string,
@@ -176,9 +187,9 @@ function classifyNetworkErrorReason(error: unknown): string {
   return "NETWORK_ERROR";
 }
 
-function joinUrl(serverUrl: string, route: string, query = ""): string {
+function joinUrl(serverUrl: string, route: string, query = "", basePath = SYNC_V2_BASE_PATH): string {
   const base = serverUrl.replace(/\/+$/, "");
-  return `${base}${SYNC_V2_BASE_PATH}${route}${query}`;
+  return `${base}${basePath}${route}${query}`;
 }
 
 export class SyncRemoteClient {
@@ -226,7 +237,7 @@ export class SyncRemoteClient {
    */
   private async request<T>(
     route: string,
-    init: { method: string; query?: string; body?: unknown; timeoutMs?: number },
+    init: { method: string; query?: string; body?: unknown; timeoutMs?: number; basePath?: string },
     retriedAuth = false,
     extSignal = this.abortSignal,
   ): Promise<T> {
@@ -253,7 +264,7 @@ export class SyncRemoteClient {
       controller.signal.throwIfAborted();
       activeRequestToken = this.getToken ? this.getToken() : this.credentials.token;
       response = await this.fetchImpl(
-        joinUrl(this.credentials.serverUrl, route, init.query || ""),
+        joinUrl(this.credentials.serverUrl, route, init.query || "", init.basePath),
         {
           method: init.method,
           headers: {
@@ -447,6 +458,17 @@ export class SyncRemoteClient {
       query: this.query(scopeKey, {}, subscription),
       body: { scopeKey, deviceId, sequence },
     });
+  }
+
+  /** 拉取远端待办项目列表（兼容旧版 NAS，不依赖新增 Sync V2 实体协议）。 */
+  async listTaskProjects(workspaceId: string | null = null): Promise<RemoteTaskProject[]> {
+    const query = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : "";
+    const result = await this.request<RemoteTaskProject[]>("/task-projects", {
+      method: "GET",
+      query,
+      basePath: "/api",
+    });
+    return Array.isArray(result) ? result : [];
   }
 
   /**

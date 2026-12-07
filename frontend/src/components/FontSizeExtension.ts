@@ -38,7 +38,7 @@ import { Extension } from "@tiptap/core";
 import {
   TextStyle,
   Color,
-  FontFamily,
+  FontFamily as FontFamilyBase,
   FontSize as FontSizeBase,
 } from "@tiptap/extension-text-style";
 import { TableFidelityExtension } from "@/components/extensions/TableFidelityExtensions";
@@ -55,6 +55,39 @@ declare module "@tiptap/core" {
     };
   }
 }
+
+/** 字体族值合法性校验：阻止 CSS 注入与超长属性，仅允许标准字体名与逗号分隔回退栈 */
+const FORBIDDEN_FONT_FAMILY_RE = /[;{}<>\\]|url\s*\(|expression\s*\(|import\b|[\r\n\t]/i;
+const SAFE_FONT_FAMILY_RE = /^[\p{L}\p{N}\s,'"\-_]+$/u;
+
+export function isValidFontFamily(raw: string): boolean {
+  const value = raw.trim();
+  if (!value || value.length > 160) return false;
+  if (FORBIDDEN_FONT_FAMILY_RE.test(value)) return false;
+  return SAFE_FONT_FAMILY_RE.test(value);
+}
+
+export function normalizeSafeFontFamily(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const value = raw.trim();
+  return isValidFontFamily(value) ? value : null;
+}
+
+const FontFamily = FontFamilyBase.extend({
+  addCommands() {
+    const parentCommands = (this as any).parent?.() ?? {};
+    return {
+      ...parentCommands,
+      setFontFamily:
+        (fontFamily: string) =>
+        ({ chain }: any) => {
+          const safe = normalizeSafeFontFamily(fontFamily);
+          if (!safe) return false;
+          return chain().setMark("textStyle", { fontFamily: safe }).run();
+        },
+    } as any;
+  },
+});
 
 /** 字号值合法性校验：允许 8–96 px、0.5–6 em/rem、50–600%，避免 XSS / 排版灾难 */
 export function isValidFontSize(raw: string): boolean {
@@ -141,6 +174,116 @@ export const TextStyleKit = [
   TableFidelityExtension,
   ...RichTextLayoutExtensions,
 ];
+
+export interface FontFamilyPreset {
+  key: string;
+  label: string;
+  labelEn: string;
+  value: string;
+}
+
+/** 富文本选区字体预设（含常用中文、英文、衬线、等宽字体） */
+export const FONT_FAMILY_PRESETS: FontFamilyPreset[] = [
+  {
+    key: "sans",
+    label: "思源黑体 / 苹方",
+    labelEn: "Sans-serif",
+    value: "'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif",
+  },
+  {
+    key: "yahei",
+    label: "微软雅黑",
+    labelEn: "Microsoft YaHei",
+    value: "'Microsoft YaHei', 'PingFang SC', sans-serif",
+  },
+  {
+    key: "heiti",
+    label: "黑体",
+    labelEn: "SimHei",
+    value: "'SimHei', 'Heiti SC', 'PingFang SC', sans-serif",
+  },
+  {
+    key: "songti",
+    label: "宋体",
+    labelEn: "SimSun",
+    value: "'SimSun', 'Songti SC', 'Noto Serif SC', serif",
+  },
+  {
+    key: "kaiti",
+    label: "楷体",
+    labelEn: "KaiTi",
+    value: "'KaiTi', 'Kaiti SC', 'STKaiti', serif",
+  },
+  {
+    key: "fangsong",
+    label: "仿宋",
+    labelEn: "FangSong",
+    value: "'FangSong', 'STFangsong', serif",
+  },
+  {
+    key: "serif",
+    label: "衬线体",
+    labelEn: "Serif",
+    value: "Georgia, 'Noto Serif SC', 'Source Han Serif SC', serif",
+  },
+  {
+    key: "arial",
+    label: "Arial",
+    labelEn: "Arial",
+    value: "Arial, 'Helvetica Neue', Helvetica, sans-serif",
+  },
+  {
+    key: "times",
+    label: "Times New Roman",
+    labelEn: "Times New Roman",
+    value: "'Times New Roman', Times, serif",
+  },
+  {
+    key: "mono",
+    label: "等宽代码",
+    labelEn: "Monospace",
+    value: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace",
+  },
+];
+
+export function buildCustomFontFamilyValue(fontId: string): string {
+  return `'CustomFont-${fontId.slice(0, 8)}', system-ui, sans-serif`;
+}
+
+/** 将 CSS font-family 属性格式化为简洁的展示名称（兼容预设、自定义上传字体与外部导入字体） */
+export function formatFontFamilyDisplayName(
+  raw: string | null | undefined,
+  options?: {
+    isEnglish?: boolean;
+    customFonts?: Array<{ id: string; name: string }>;
+  },
+): string | null {
+  if (!raw || !raw.trim()) return null;
+  const trimmed = raw.trim();
+  const normalized = trimmed.toLowerCase();
+  const isEn = Boolean(options?.isEnglish);
+
+  const exactPreset = FONT_FAMILY_PRESETS.find((preset) => preset.value.toLowerCase() === normalized);
+  if (exactPreset) return isEn ? exactPreset.labelEn : exactPreset.label;
+
+  const customMatch = trimmed.match(/CustomFont-([a-zA-Z0-9_-]{4,16})/);
+  if (customMatch && options?.customFonts?.length) {
+    const prefix = customMatch[1];
+    const matched = options.customFonts.find((font) => font.id.startsWith(prefix));
+    if (matched) return matched.name;
+  }
+
+  const primary = trimmed.split(",")[0]?.trim().replace(/^['"]|['"]$/g, "") || "";
+  if (!primary) return null;
+
+  const aliasPreset = FONT_FAMILY_PRESETS.find((preset) => {
+    const firstFamily = preset.value.split(",")[0]?.trim().replace(/^['"]|['"]$/g, "").toLowerCase();
+    return firstFamily === primary.toLowerCase();
+  });
+  if (aliasPreset) return isEn ? aliasPreset.labelEn : aliasPreset.label;
+
+  return primary;
+}
 
 /** 预设字号档位（px） */
 export const FONT_SIZE_PRESETS: { label: string; value: string; key: string }[] = [

@@ -387,6 +387,7 @@ app.post("/nodes", async (c) => {
       nodeType,
       title: typeof body.title === "string" ? body.title : "",
       sheetData: body.sheetData,
+      excelData: body.excelData,
       contentFormat: body.contentFormat === "plaintext" ? "plaintext" : undefined,
     });
     return c.json(node, 201);

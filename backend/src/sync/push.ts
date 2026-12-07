@@ -70,10 +70,29 @@ export function coalesceMutations(rows: SyncOutboxRow[]): CoalescedMutation[] {
 
     // 被合并的一方要记账：推送成功后这些条目也必须出队，
     // 否则它们会永远留在 Outbox 里反复重试。
+    const previousPayload = existing.payload;
+    const nextPayload = parsePayload(row.payload);
     existing.supersededIds.push(existing.mutationId);
     existing.mutationId = row.mutationId;
     existing.operation = row.operation;
-    existing.payload = parsePayload(row.payload);
+    if (
+      row.entityType === "knowledge_tree_node"
+      && row.operation === "upsert"
+      && previousPayload
+      && nextPayload
+      && ("baseParentId" in previousPayload || "baseSortOrder" in previousPayload || "baseIsDeleted" in previousPayload)
+    ) {
+      // 与 baseVersion 同理：连续多次本地移动/排序合并时，保留最早一次变更前的远端基线字段。
+      existing.payload = {
+        ...nextPayload,
+        baseParentId: previousPayload.baseParentId,
+        baseSortOrder: previousPayload.baseSortOrder,
+        baseIsDeleted: previousPayload.baseIsDeleted,
+        baseDeletedAt: previousPayload.baseDeletedAt,
+      };
+    } else {
+      existing.payload = nextPayload;
+    }
     // baseVersion 保持最早那条：它才代表"这串修改的共同祖先"。
     // An absent first base means creation. Later local revisions must not turn
     // that creation into an update of a server entity that does not exist yet.

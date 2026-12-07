@@ -6,6 +6,7 @@ import {
   resolveNoteReadingScrollTop,
   saveNoteReadingPosition,
 } from "@/lib/noteReadingPosition";
+import { hasActiveSearchLocate } from "@/lib/searchLocate";
 
 type ReadingMode = "richtext" | "markdown" | "html";
 
@@ -92,6 +93,10 @@ export default function NoteReadingPositionBridge({
         if (!userInteracted && saved) restored = false;
       }
       if (current && !restored && saved) {
+        if (hasActiveSearchLocate(noteId)) {
+          restored = true;
+          return;
+        }
         const max = Math.max(0, current.scrollHeight - current.clientHeight);
         // Wait for editor content to mount, instead of saving the skeleton's
         // initial scrollTop=0 as a genuine reading position.

@@ -1,9 +1,10 @@
 // 附件文本预览：所有附件只读，Markdown 视图复用笔记的 MarkdownPreview / KaTeX，HTML 视图使用隔离沙箱 iframe 渲染。
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Loader2, AlertTriangle, Download, Copy, Check, Eye, Code2 } from "lucide-react";
 import DOMPurify from "dompurify";
 import { common, createLowlight } from "lowlight";
-import { sanitizeAttachmentHtmlForPreview } from "@/lib/attachmentHtmlPreview";
+import { decodeHtmlAttachmentBytes, prepareAttachmentHtmlPreview } from "@/lib/attachmentHtmlPreview";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,9 @@ interface Props {
 // 兼容既有附件预览保护：超过 2MB 的文本仅显示前 200KB。
 const MAX_PREVIEW_BYTES = 2 * 1024 * 1024;
 const PREVIEW_HEAD_BYTES = 200 * 1024;
+// 网页存档常带内联 base64 图片和大段 <head> 脚本样式，只取前 200KB 时根本到不了正文，渲染为空白。
+const MAX_HTML_PREVIEW_BYTES = 20 * 1024 * 1024;
+const HTML_PREVIEW_HEAD_BYTES = 2 * 1024 * 1024;
 
 const EXT_TO_LANG: Record<string, string> = {
   js: "javascript", mjs: "javascript", cjs: "javascript",
@@ -117,6 +121,8 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
   const lang = useMemo(() => detectLanguage(filename, mimeType), [filename, mimeType]);
   const langBadge = mode === "html" ? "html" : lang;
   const hasRichView = mode === "markdown" || mode === "html";
+  const maxPreviewBytes = mode === "html" ? MAX_HTML_PREVIEW_BYTES : MAX_PREVIEW_BYTES;
+  const headBytes = mode === "html" ? HTML_PREVIEW_HEAD_BYTES : PREVIEW_HEAD_BYTES;
 
   useEffect(() => {
     // 使用本次请求独立的 cancelled 标记；不能复用 ref，否则新 URL 会让旧请求重新获得写入资格。
@@ -130,16 +136,19 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
 
     (async () => {
       try {
-        const tooLarge = size > MAX_PREVIEW_BYTES;
-        const headers: HeadersInit = tooLarge ? { Range: `bytes=0-${PREVIEW_HEAD_BYTES - 1}` } : {};
+        const tooLarge = size > maxPreviewBytes;
+        const headers: HeadersInit = tooLarge ? { Range: `bytes=0-${headBytes - 1}` } : {};
         const res = await fetch(url, { headers, signal: controller.signal });
         if (!res.ok && res.status !== 206) throw new Error(`HTTP ${res.status}`);
         let buf = await res.arrayBuffer();
-        if (tooLarge && res.status === 200 && buf.byteLength > PREVIEW_HEAD_BYTES) {
-          buf = buf.slice(0, PREVIEW_HEAD_BYTES);
+        if (tooLarge && res.status === 200 && buf.byteLength > headBytes) {
+          buf = buf.slice(0, headBytes);
         }
         if (cancelled) return;
-        setText(new TextDecoder("utf-8", { fatal: false }).decode(buf));
+        // HTML 按 BOM / <meta charset> / GBK 兜底解码，避免 GBK 网页乱码。
+        setText(mode === "html"
+          ? decodeHtmlAttachmentBytes(buf, res.headers?.get("Content-Type") || mimeType).text
+          : new TextDecoder("utf-8", { fatal: false }).decode(buf));
         setTruncated(tooLarge);
       } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
@@ -149,7 +158,7 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [url, size]);
+  }, [url, size, mode, mimeType, maxPreviewBytes, headBytes]);
 
   const onCopy = useCallback(async () => {
     const ok = await copyText(text);
@@ -184,8 +193,8 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
     <div className="flex items-center justify-between px-3 py-1.5 border-b border-app-border bg-app-surface text-[11px]">
       <div className="flex items-center gap-2 text-tx-tertiary min-w-0">
         {langBadge && <span className="px-1.5 py-0.5 rounded bg-app-hover text-tx-secondary uppercase text-[10px] font-mono">{langBadge}</span>}
-        {truncated && <span className="text-amber-500" title={`原文件 ${(size / 1024 / 1024).toFixed(1)} MB，仅预览前 ${PREVIEW_HEAD_BYTES / 1024} KB`}>
-          已截断（仅显示前 {PREVIEW_HEAD_BYTES / 1024}KB）
+        {truncated && <span className="text-amber-500" title={`原文件 ${(size / 1024 / 1024).toFixed(1)} MB，仅预览前 ${headBytes / 1024} KB`}>
+          已截断（仅显示前 {headBytes / 1024}KB）
         </span>}
       </div>
       <div className="flex items-center gap-1 shrink-0">
@@ -210,7 +219,7 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
     </div>
     <div className={cn("relative w-full min-w-0", mode === "html" && richView === "rendered" ? "flex flex-col overflow-hidden bg-white" : "overflow-auto bg-app-bg", minH)}>
       {mode === "svg" ? <SvgPane text={text} />
-        : mode === "html" ? (richView === "rendered" ? <HtmlPane text={text} filename={filename} minHeightClass={minH} /> : <CodePane text={text} lang="xml" wrap={wrap} />)
+        : mode === "html" ? (richView === "rendered" ? <HtmlPane text={text} filename={filename} minHeightClass={minH} onShowSource={() => setRichView("source")} /> : <CodePane text={text} lang="xml" wrap={wrap} />)
         : mode === "markdown" ? (richView === "rendered" ? <MarkdownPane text={text} /> : <CodePane text={text} lang="markdown" wrap={wrap} />)
         : mode === "json" ? <CodePane text={prettifyJson(text)} lang="json" wrap={wrap} />
         : mode === "csv" ? <CsvPane text={text} delim={getExt(filename) === "tsv" || normalizeMime(mimeType) === "text/tab-separated-values" ? "\t" : ","} />
@@ -253,17 +262,38 @@ function SvgPane({ text }: { text: string }) {
   return <div className="flex items-center justify-center p-4 [&>svg]:max-w-full [&>svg]:h-auto" dangerouslySetInnerHTML={{ __html: safe }} />;
 }
 
-/** 使用无脚本、不同源的沙箱 iframe 隔离渲染完整 HTML 页面样式与排版。 */
-function HtmlPane({ text, filename, minHeightClass }: { text: string; filename: string; minHeightClass: string }) {
-  const srcDoc = useMemo(() => sanitizeAttachmentHtmlForPreview(text), [text]);
+/**
+ * 使用无脚本、不同源的沙箱 iframe 隔离渲染完整 HTML 页面样式与排版。
+ * iframe 用视口高度给出确定高度：父容器只有 min-height 时 flex-1 撑不开，手机抽屉里只剩一小条。
+ */
+function HtmlPane({ text, filename, minHeightClass, onShowSource }: {
+  text: string;
+  filename: string;
+  minHeightClass: string;
+  onShowSource: () => void;
+}) {
+  const { t } = useTranslation();
+  const preview = useMemo(() => prepareAttachmentHtmlPreview(text), [text]);
   return (
-    <iframe
-      title={filename || "HTML 预览"}
-      srcDoc={srcDoc}
-      sandbox="allow-popups allow-popups-to-escape-sandbox"
-      referrerPolicy="no-referrer"
-      className={cn("block w-full flex-1 border-0 bg-white", minHeightClass)}
-    />
+    <>
+      {!preview.hasVisibleContent && (
+        <div role="status" className="flex items-center gap-2 border-b border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+          <AlertTriangle size={12} className="shrink-0" />
+          <span className="min-w-0 flex-1">{t("htmlAttachmentPreview.noStaticContent")}</span>
+          <button type="button" onClick={onShowSource} className="shrink-0 underline underline-offset-2">
+            {t("htmlAttachmentPreview.viewSource")}
+          </button>
+        </div>
+      )}
+      <iframe
+        title={filename || "HTML 预览"}
+        srcDoc={preview.srcDoc}
+        sandbox="allow-popups allow-popups-to-escape-sandbox"
+        referrerPolicy="no-referrer"
+        data-testid="attachment-html-preview-frame"
+        className={cn("block h-[60vh] w-full shrink-0 border-0 bg-white sm:h-[70vh]", minHeightClass)}
+      />
+    </>
   );
 }
 

@@ -3,8 +3,10 @@ import {
   getUserWorkspaceRole,
   hasPermission,
   hasRole,
+  isFeatureEnabled,
   resolveNotePermission,
   resolveNotebookPermission,
+  resolveWorkspaceFeatures,
 } from "../middleware/acl.js";
 import { ensureMindmapSchema } from "../lib/mindmap-schema.js";
 import { ApplicationCommandGateway } from "../services/applicationCommandGateway.js";
@@ -107,7 +109,7 @@ export class HostApiBroker {
       case "notes": result = await this.notes(context, operation, args); break;
       case "notebooks": result = await this.notebooks(context, operation, args); break;
       case "tags": result = await this.tags(context, operation, args); break;
-      case "tasks": result = await this.tasks(context, operation, args); break;
+      case "tasks": result = await this.tasks(context, operation, args, apiVersion === 3 && context.actionId === "ui"); break;
       case "attachments": result = this.attachments(context, operation, args); break;
       case "diary": result = await this.diary(context, operation, args); break;
       case "mindmaps": result = await this.mindmaps(context, operation, args); break;
@@ -293,7 +295,7 @@ export class HostApiBroker {
     throw createHostMethodNotFound(`tags.${operation}`);
   }
 
-  private async tasks(context: PluginExecutionContext, operation: string, args: JsonObject): Promise<unknown> {
+  private async tasks(context: PluginExecutionContext, operation: string, args: JsonObject, appSessionScoped: boolean): Promise<unknown> {
     if (operation === "inspect") return this.inspectResource(context, { type: "task", id: requireString(args.id, "id") });
     const db = getDb();
     if (operation === "get") {
@@ -317,7 +319,9 @@ export class HostApiBroker {
       return rows.filter((row) => canReadPluginTask(row as { userId: string; workspaceId: string | null }, context.userId)).slice(0, limit);
     }
     if (operation === "create") {
-      const workspaceId = typeof args.workspaceId === "string" && args.workspaceId ? args.workspaceId : null;
+      const workspaceId = appSessionScoped
+        ? context.workspaceId
+        : typeof args.workspaceId === "string" && args.workspaceId ? args.workspaceId : null;
       if (!allowedWorkspace(workspaceId, context.userId, true)) forbidden("无权在该工作区创建任务");
       const created = await this.commands.createTask(context.userId, workspaceId, {
         ...args,
@@ -328,8 +332,14 @@ export class HostApiBroker {
     if (operation === "update") {
       const id = requireString(args.id ?? args.taskId, "taskId");
       const current = db.prepare("SELECT * FROM tasks WHERE id=?").get(id) as JsonObject | undefined;
-      if (!current || !canWritePluginTask(current as { userId: string; workspaceId: string | null }, context.userId)) forbidden("无权修改该任务");
-      const updated = await this.commands.updateTask(context.userId, id, args, context);
+      if (!current || (appSessionScoped && current.workspaceId !== context.workspaceId)
+        || !canWritePluginTask(current as { userId: string; workspaceId: string | null }, context.userId)) forbidden("无权修改该任务");
+      if (appSessionScoped && context.workspaceId && !isFeatureEnabled(resolveWorkspaceFeatures(context.workspaceId), "tasks")) {
+        forbidden("该功能在当前工作区已被管理员关闭", "FEATURE_DISABLED");
+      }
+      const { taskId: _taskId, ...changes } = args;
+      const input = appSessionScoped ? { ...changes, workspaceId: context.workspaceId } : args;
+      const updated = await this.commands.updateTask(context.userId, id, input, context);
       return { id: updated.task?.id || id };
     }
     throw createHostMethodNotFound(`tasks.${operation}`);

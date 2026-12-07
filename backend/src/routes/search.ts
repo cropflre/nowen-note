@@ -22,12 +22,17 @@ import {
 } from "../lib/searchIndex";
 import { ensureSearchNotebookExclusionsTable } from "../services/searchNotebookExclusions";
 import { TOKEN_NOTEBOOK_SCOPE_HEADER, tokenNotebookScopeFromHeader } from "../services/apiTokenNotebookAccess";
+import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "../services/knowledgeTreeRootDocuments";
 import searchExclusionsRouter from "./search-exclusions";
 
 const app = new Hono();
 const registeredSearchDatabases = new WeakSet<object>();
 const MAX_TERM_CANDIDATES = 1000;
 const MAX_FETCH_CANDIDATES = 500;
+// 根级文档（含根目录导入的表格与笔记）挂在隐藏兼容容器 __nowen_root_documents__:* 下，
+// 该容器常年 isDeleted = 1，必须显式放行，否则根目录文档全部无法被全局搜索检索。
+const LIVE_NOTEBOOK_SQL = `(nb.isDeleted = 0 OR nb.id LIKE '${ROOT_DOCUMENT_NOTEBOOK_PREFIX}%')`;
+const VISIBLE_NOTEBOOK_NAME_SQL = `CASE WHEN nb.id LIKE '${ROOT_DOCUMENT_NOTEBOOK_PREFIX}%' THEN NULL ELSE nb.name END`;
 
 type MatchField = "title" | "content" | "tag" | "attachment";
 
@@ -343,7 +348,7 @@ function fetchFtsTermCandidates(
         WHERE notes_search_fts MATCH ?
 AND ${scope.sql}
 AND n.isTrashed = 0
-AND nb.isDeleted = 0
+AND ${LIVE_NOTEBOOK_SQL}
         ORDER BY bm25(notes_search_fts, 8.0, 1.0), n.id ASC
         LIMIT ? OFFSET ?
       `).all(
@@ -384,7 +389,7 @@ function fetchMetadataTermCandidates(
         JOIN notebooks nb ON nb.id = n.notebookId
         WHERE ${scope.sql}
 AND n.isTrashed = 0
-AND nb.isDeleted = 0
+AND ${LIVE_NOTEBOOK_SQL}
 AND instr(nowen_search_normalize(COALESCE(t.name, '')), ?) > 0
 
         UNION
@@ -396,7 +401,7 @@ AND instr(nowen_search_normalize(COALESCE(t.name, '')), ?) > 0
         JOIN notebooks nb ON nb.id = n.notebookId
         WHERE ${scope.sql}
 AND n.isTrashed = 0
-AND nb.isDeleted = 0
+AND ${LIVE_NOTEBOOK_SQL}
 AND (
   instr(nowen_search_normalize(COALESCE(a.filename, '')), ?) > 0
   OR instr(nowen_search_normalize(COALESCE(ac.chunkText, '')), ?) > 0
@@ -438,7 +443,7 @@ function fetchLiteralTermCandidates(
       JOIN notebooks nb ON nb.id = n.notebookId
       WHERE ${scope.sql}
         AND n.isTrashed = 0
-        AND nb.isDeleted = 0
+        AND ${LIVE_NOTEBOOK_SQL}
         AND (
 instr(nowen_search_normalize(COALESCE(n.title, '')), ?) > 0
 OR instr(nowen_search_normalize(COALESCE(n.contentText, '')), ?) > 0
@@ -562,7 +567,7 @@ function fetchFtsScores(
         AND ${scope.sql}
         AND n.id IN (${placeholders})
         AND n.isTrashed = 0
-        AND nb.isDeleted = 0
+        AND ${LIVE_NOTEBOOK_SQL}
       ORDER BY score
     `).all(searchTerm, ...scope.params, ...ids) as Array<{ id: string; score: number }>;
     for (const row of rows) scores.set(row.id, Number(row.score) || 0);
@@ -598,7 +603,7 @@ function fetchCandidateRows(
       n.isPinned,
       n.contentFormat,
       n.note_type AS noteType,
-      nb.name AS notebookName,
+      ${VISIBLE_NOTEBOOK_NAME_SQL} AS notebookName,
       COALESCE((
         SELECT group_concat(t.name, char(10))
         FROM note_tags nt
@@ -621,7 +626,7 @@ function fetchCandidateRows(
     WHERE n.id IN (${placeholders})
       AND ${scope.sql}
       AND n.isTrashed = 0
-      AND nb.isDeleted = 0
+      AND ${LIVE_NOTEBOOK_SQL}
     ORDER BY n.updatedAt DESC
   `).all(userId, ...ids, ...scope.params) as SearchRow[];
 }
@@ -946,7 +951,7 @@ function fetchSheetResults(
         SELECT 1 FROM favorites f WHERE f.noteId = n.id AND f.userId = ?
       ) THEN 1 ELSE 0 END AS isFavorite,
       n.isPinned,
-      nb.name AS notebookName,
+      ${VISIBLE_NOTEBOOK_NAME_SQL} AS notebookName,
       sheet.data
     FROM sheets sheet
     JOIN notes n ON n.id = sheet.noteId
@@ -954,7 +959,7 @@ function fetchSheetResults(
     WHERE ${scope.sql}
       AND n.note_type = 'sheet'
       AND n.isTrashed = 0
-      AND nb.isDeleted = 0
+      AND ${LIVE_NOTEBOOK_SQL}
       AND ${termSql}
     ORDER BY n.updatedAt DESC, n.id ASC
     LIMIT 200

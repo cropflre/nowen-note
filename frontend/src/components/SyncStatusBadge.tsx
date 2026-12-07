@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { useSyncIndicator } from "@/lib/useSyncIndicator";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { useNoteSyncReceipt } from "@/lib/useNoteSyncReceipt";
+import { openSyncSettings } from "@/lib/desktopSyncEvents";
 
 export default function SyncStatusBadge({ className, saving = false, noteId, remotePending = false }: {
   className?: string;
@@ -48,14 +49,23 @@ export default function SyncStatusBadge({ className, saving = false, noteId, rem
       : remotePending && receipt !== "conflict" && receipt !== "error" ? "remotePending" : receipt;
     const warning = phase === "conflict" || phase === "error";
     return (
-      <span role="status" aria-live="polite" title={t("syncBadge.receiptHint")}
-        className={cn("flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-1 rounded-md text-[11px]",
-          warning ? "text-amber-600 dark:text-amber-400" : "text-tx-tertiary", className)}>
+      <button
+        type="button"
+        onClick={openSyncSettings}
+        role="status"
+        aria-live="polite"
+        title={t("syncBadge.receiptHint")}
+        className={cn(
+          "flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-1 rounded-md text-[11px] transition-colors hover:bg-app-hover cursor-pointer",
+          warning ? "text-amber-600 dark:text-amber-400" : "text-tx-tertiary",
+          className,
+        )}
+      >
         <AnimatedSwap swapKey={warning ? "warning" : phase === "confirmed" ? "confirmed" : "pending"}>
           {warning ? <AlertTriangle size={12} /> : phase === "confirmed" ? <Check size={12} /> : <RefreshCw size={12} />}
         </AnimatedSwap>
         <span>{t(`syncBadge.receipt.${phase}`)}</span>
-      </span>
+      </button>
     );
   }
   if (saving) return null;
@@ -88,14 +98,16 @@ export default function SyncStatusBadge({ className, saving = false, noteId, rem
         : stateLabel;
 
   return (
-    <span
+    <button
+      type="button"
+      onClick={openSyncSettings}
       title={
         isConflict
           ? t("syncBadge.conflictHint")
           : t("syncBadge.savedHint", { status: stateLabel })
       }
       className={cn(
-        "flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-1 rounded-md text-[11px]",
+        "flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-1 rounded-md text-[11px] transition-colors hover:bg-app-hover cursor-pointer",
         isConflict || sync.state === "problem"
           ? "text-amber-600 dark:text-amber-400"
           : "text-tx-tertiary",
@@ -104,6 +116,6 @@ export default function SyncStatusBadge({ className, saving = false, noteId, rem
     >
       <AnimatedSwap swapKey={iconKey}>{icon}</AnimatedSwap>
       <span className={android ? undefined : "hidden sm:inline"}>{label}</span>
-    </span>
+    </button>
   );
 }

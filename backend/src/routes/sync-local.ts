@@ -54,6 +54,7 @@ import {
 import {
   getActiveEngine,
   getActiveEngineInfo,
+  notifyNetworkOnline,
   reconcileSyncEngine,
   stopSyncEngine,
   triggerSyncNow,
@@ -87,6 +88,61 @@ import {
 const app = new Hono();
 const migrationsInFlight = new WeakSet<object>();
 const treeRepairsInFlight = new WeakSet<object>();
+type TreeRepairSnapshotResult = Awaited<ReturnType<typeof fetchTreeRepairSnapshot>>;
+const TREE_REPAIR_SNAPSHOT_CACHE_TTL_MS = 5 * 60_000;
+const treeRepairSnapshotCache = new WeakMap<
+  object,
+  Map<string, { expiresAt: number; snapshot: TreeRepairSnapshotResult }>
+>();
+const treeRepairSnapshotInFlight = new WeakMap<
+  object,
+  Map<string, Promise<TreeRepairSnapshotResult>>
+>();
+
+async function loadTreeRepairSnapshotCached(
+  db: ReturnType<typeof getDb>,
+  client: NonNullable<ReturnType<typeof createRemoteClientForProfile>>,
+  input: { userId: string; profileId: string; strategy: "keep-local" | "keep-remote"; conflictIds: string[] },
+): Promise<TreeRepairSnapshotResult> {
+  const state = getSyncState(db, input.profileId, SYNC_PERSONAL_SCOPE_KEY);
+  const cacheKey = `${input.profileId}:${state?.lastSequence ?? 0}`;
+  let dbCache = treeRepairSnapshotCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    treeRepairSnapshotCache.set(db, dbCache);
+  }
+  const hit = dbCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    try {
+      if (await hit.snapshot.checkPlan() === hit.snapshot.fingerprint) {
+        return hit.snapshot;
+      }
+    } catch {
+      // 游标或远端已变化：清除缓存并重新拉取
+    }
+    dbCache.delete(cacheKey);
+  }
+  let inFlightMap = treeRepairSnapshotInFlight.get(db);
+  if (!inFlightMap) {
+    inFlightMap = new Map();
+    treeRepairSnapshotInFlight.set(db, inFlightMap);
+  }
+  const existing = inFlightMap.get(cacheKey);
+  if (existing) return existing;
+  const work = fetchTreeRepairSnapshot(db, client, input)
+    .then((snapshot) => {
+      dbCache!.set(cacheKey, {
+        expiresAt: Date.now() + TREE_REPAIR_SNAPSHOT_CACHE_TTL_MS,
+        snapshot,
+      });
+      return snapshot;
+    })
+    .finally(() => {
+      if (inFlightMap!.get(cacheKey) === work) inFlightMap!.delete(cacheKey);
+    });
+  inFlightMap.set(cacheKey, work);
+  return work;
+}
 
 function guard(c: any): Response | null {
   if (!isLocalFirstSyncV2Enabled()) {
@@ -129,6 +185,11 @@ app.get("/settings", (c) => {
   if (denied) return denied;
 
   const db = getDb();
+  const userId = c.req.header("X-User-Id") as string;
+  const localNoteCount = Number((db.prepare(`
+    SELECT COUNT(*) AS count FROM notes
+    WHERE userId = ? AND workspaceId IS NULL AND COALESCE(isTrashed, 0) = 0
+  `).get(userId) as { count: number } | undefined)?.count ?? 0);
   const profiles = listProfiles(db).reverse().sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).map((profile) => ({
     id: profile.id,
     name: profile.name,
@@ -151,6 +212,7 @@ app.get("/settings", (c) => {
     mode: active ? "server" : "device-only",
     activeProfile: active,
     profiles,
+    localNoteCount,
     // 区分"已配置服务器"与"真在同步"：用户可能填了地址但还没登录，
     // 或 token 已过期。UI 需要据此显示不同引导。
     authorized: authorizationState === "ready",
@@ -321,9 +383,15 @@ app.post("/settings/server/login", async (c) => {
     });
     payload = await response.json().catch(() => ({}));
   } catch (error) {
-    const message = (error as Error)?.name === "AbortError"
+    const err = error as Error & { cause?: { code?: string; message?: string } };
+    const causeText = `${err?.message || ""} ${err?.cause?.code || ""} ${err?.cause?.message || ""}`;
+    const isTlsError = /^https:\/\//i.test(serverUrl)
+      && /tls|ssl|cert|EPROTO|ERR_SSL|unrecognized name|wrong version number/i.test(causeText);
+    const message = err?.name === "AbortError"
       ? "连接远端服务器超时"
-      : "无法连接远端服务器";
+      : isTlsError
+        ? "无法建立 HTTPS 连接，如果服务器仅开启了 HTTP，请改用 http:// 地址重试"
+        : "无法连接远端服务器";
     return c.json({ error: message, code: "NETWORK_UNAVAILABLE" }, 502);
   } finally {
     clearTimeout(timer);
@@ -458,19 +526,50 @@ app.post("/settings/disable", (c) => {
  * 引擎未运行时返回 200 + engineRunning=false，而不是错误状态码：
  * "没有开启同步"不是失败，用户的本地保存早已成功（RULE 2）。
  */
+const SYNC_NOW_WAIT_TIMEOUT_MS = 8_000;
+
 app.post("/sync-now", async (c) => {
   const denied = guard(c);
   if (denied) return denied;
 
   try {
-    const status = await triggerSyncNow();
-    if (!status) {
+    const engine = getActiveEngine();
+    if (!engine) {
       return c.json({
         engineRunning: false,
         message: "当前未开启同步，笔记已保存在此设备。",
       });
     }
-    return c.json({ engineRunning: true, status });
+
+    const syncPromise = triggerSyncNow();
+    // 防止后台未捕获 rejection（即使超过响应等待窗口仍继续在后台跑完）。
+    syncPromise.catch(() => {});
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const outcome = await Promise.race([
+      syncPromise.then((status) => ({ timedOut: false as const, status })),
+      new Promise<{ timedOut: true }>((resolve) => {
+        timer = setTimeout(() => resolve({ timedOut: true }), SYNC_NOW_WAIT_TIMEOUT_MS);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+
+    if (outcome.timedOut) {
+      return c.json({
+        engineRunning: true,
+        inProgress: true,
+        status: engine.getStatus(),
+        message: "同步已在后台持续进行（数据或附件较多时耗时稍长），页面会自动更新最新状态。",
+      });
+    }
+
+    if (!outcome.status) {
+      return c.json({
+        engineRunning: false,
+        message: "当前未开启同步，笔记已保存在此设备。",
+      });
+    }
+    return c.json({ engineRunning: true, status: outcome.status });
   } catch (error) {
     return errorResponse(c, error);
   }
@@ -651,7 +750,14 @@ app.post("/lite-migration", async (c) => {
   const userId = c.req.header("X-User-Id") as string;
   const normalized = serverUrl.replace(/\/+$/, "");
 
-  if (migrationsInFlight.has(db)) return c.json({ error: '正在下载到本机，请等待当前操作完成', code: 'MIGRATION_BUSY' }, 409);
+  if (migrationsInFlight.has(db)) {
+    return c.json({
+      ...getLiteMigrationProgress(db),
+      error: "正在下载到本机，请等待当前操作完成",
+      code: "MIGRATION_BUSY",
+      errorCode: "MIGRATION_BUSY",
+    }, 409);
+  }
   migrationsInFlight.add(db);
   try {
     const requestIdentity = (accessToken: string) => fetch(`${normalized}/api/me`, {
@@ -662,7 +768,10 @@ app.post("/lite-migration", async (c) => {
       identityResponse.status === 401 ? '请先重新登录原服务器账号' : `服务器身份核验失败（HTTP ${identityResponse.status}），原数据已保留`);
     const identity = await identityResponse.json() as {id?: string};
     if (typeof identity.id !== 'string' || !identity.id) throw new SyncError('INVALID_PAYLOAD', '无法核验迁移账号');
-    if (getLiteMigrationProgress(db).stage !== "complete") {
+    const previousProgress = getLiteMigrationProgress(db);
+    const switchingCompletedSource = previousProgress.stage === "complete"
+      && Boolean(previousProgress.remoteUrl && previousProgress.remoteUrl !== normalized);
+    if (previousProgress.stage !== "complete" || switchingCompletedSource) {
       await getBackupManager().createBackup({ type: "full", description: "下载 NAS 数据到本机前的自动备份" });
     }
 
@@ -815,9 +924,11 @@ app.get("/diagnostics", async (c) => {
       }
     } catch { /* ignore malformed diagnostic */ }
   }
+  const activePendingDownloads = Math.max(0, offline.attachments.pendingDownloads - offline.attachments.deferredDownloads);
+  const activeFailedDownloads = Math.max(0, offline.attachments.failedDownloads - offline.attachments.deferredFailedDownloads);
   return c.json({
     offline,
-    pendingAttachments: pendingUploads + offline.attachments.pendingDownloads + offline.attachments.failedDownloads + offline.attachments.missingFiles,
+    pendingAttachments: pendingUploads + activePendingDownloads + activeFailedDownloads + offline.attachments.missingFiles,
     profileId: active?.id ?? null,
     serverUrl: active?.serverUrl ?? null,
     deviceId: device?.id ?? null,
@@ -914,31 +1025,32 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
   if (action !== "preview" && action !== "apply") return c.notFound();
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
+  const profile = getActiveProfile(db);
   const owner = db.prepare("SELECT id FROM users ORDER BY createdAt ASC LIMIT 1").get() as { id: string } | undefined;
-  if (owner?.id !== userId) return c.json({ error: "仅本机账号可以修复个人知识树", code: "SCOPE_FORBIDDEN" }, 403);
+  const expectedOwnerId = profile?.localUserId || owner?.id;
+  if (expectedOwnerId !== userId) return c.json({ error: "仅本机账号可以修复个人知识树", code: "SCOPE_FORBIDDEN" }, 403);
 
   const body = await c.req.json().catch(() => null);
   if (!body || (body.strategy !== "keep-local" && body.strategy !== "keep-remote")
-    || !Array.isArray(body.conflictIds) || !body.conflictIds.length || body.conflictIds.length > 500
+    || !Array.isArray(body.conflictIds) || !body.conflictIds.length || body.conflictIds.length > 20_000
     || body.conflictIds.some((id: unknown) => typeof id !== "string" || !id || id.length > 128)
     || new Set(body.conflictIds).size !== body.conflictIds.length
     || (action === "apply" && (typeof body.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token)))) {
     return c.json({ error: "目录修复请求无效", code: "INVALID_PAYLOAD" }, 400);
   }
-  const profile = getActiveProfile(db);
   const client = profile && createRemoteClientForProfile(profile.id, profile.serverUrl);
   const deviceId = getInstallationDeviceId(db);
   if (!profile || !client || !deviceId) {
     return c.json({ error: "请先连接云端并完成同步初始化", code: "INVALID_PAYLOAD" }, 400);
   }
-  if (treeRepairsInFlight.has(db)) {
+  if (action === "apply" && treeRepairsInFlight.has(db)) {
     return c.json({ error: "另一项目录修复正在进行，请稍后重试", code: "VERSION_CONFLICT" }, 409);
   }
 
-  treeRepairsInFlight.add(db);
+  if (action === "apply") treeRepairsInFlight.add(db);
   try {
     const input = { userId, profileId: profile.id, strategy: body.strategy, conflictIds: body.conflictIds };
-    const snapshot = await fetchTreeRepairSnapshot(db, client, input);
+    const snapshot = await loadTreeRepairSnapshotCached(db, client, input);
     const preview = previewTreeRepair(db, input, snapshot);
     if (action === "preview") return c.json(preview);
     if (body.token !== preview.token) throw new SyncError("VERSION_CONFLICT", "预览后目录已变化，请重新预览");
@@ -955,14 +1067,17 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
       throw new SyncError("VERSION_CONFLICT", "同步账号已变化，请重新预览");
     }
     const result = applyTreeRepair(db, input, snapshot, body.token, deviceId);
+    treeRepairSnapshotCache.get(db)?.clear();
     return c.json({ ...result, backupId: backup.id, backupFilename: backup.filename });
   } catch (error) {
     if (error instanceof SyncError) {
       return c.json({ error: error.message, code: error.code }, 409);
     }
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    console.error("[sync-v2] knowledge-tree.repair.unexpected-error", detail);
     return c.json({ error: "目录修复未完成，本机结构已保留。请检查备份和同步诊断", code: "SERVER_ERROR" }, 500);
   } finally {
-    treeRepairsInFlight.delete(db);
+    if (action === "apply") treeRepairsInFlight.delete(db);
   }
 });
 
@@ -1107,8 +1222,14 @@ app.post("/conflicts/:id/resolve", async (c) => {
       deviceId,
       userId,
     });
+    const syncTriggered = Boolean(getActiveEngine());
+    if (syncTriggered) {
+      // 冲突解决后立即唤醒引擎推送刚入队的版本，避免用户看到“已处理”却要干等下一轮周期。
+      try { notifyNetworkOnline(); } catch { /* 引擎未就绪不影响本地已提交的解决结果 */ }
+    }
     return c.json({
       ...result,
+      syncTriggered,
       remainingConflicts: countUnresolvedConflicts(db,active.id),
     });
   } catch (error) {
@@ -1156,7 +1277,7 @@ app.post("/conflicts/:id/fork", async (c) => {
     return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
   }
 
-  let body: { side?: unknown; deviceId?: unknown };
+  let body: { side?: unknown; deviceId?: unknown; resolveOriginal?: unknown };
   try {
     body = await c.req.json();
   } catch {
@@ -1164,6 +1285,7 @@ app.post("/conflicts/:id/fork", async (c) => {
   }
 
   const side = body.side === "remote" ? "remote" : "local";
+  const resolveOriginal = body.resolveOriginal === true;
   const deviceId = typeof body.deviceId === "string" && body.deviceId.trim()
     ? body.deviceId.trim()
     : getInstallationDeviceId(db) ?? undefined;
@@ -1177,8 +1299,17 @@ app.post("/conflicts/:id/fork", async (c) => {
       side,
       userId,
       deviceId,
+      resolveOriginal,
     });
-    return c.json(result);
+    const syncTriggered = Boolean(getActiveEngine());
+    if (syncTriggered) {
+      try { notifyNetworkOnline(); } catch { /* 忽略唤醒异常 */ }
+    }
+    return c.json({
+      ...result,
+      syncTriggered,
+      remainingConflicts: countUnresolvedConflicts(db, active.id),
+    });
   } catch (error) {
     return errorResponse(c, error);
   }

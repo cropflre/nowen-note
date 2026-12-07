@@ -1019,7 +1019,7 @@ export class NowenApiClient {
     return this.request(`/api/automations/runs/${encodeURIComponent(runId)}`);
   }
 
-  // ==================== 财务与资产（只读） ====================
+  // ==================== 财务与资产 ====================
 
   async getFinanceOverview(query: { month?: string; includeAssets?: boolean }): Promise<any> {
     return this.request("/api/finance/overview", { query });
@@ -1029,8 +1029,32 @@ export class NowenApiClient {
     return this.request("/api/finance/accounts", { query });
   }
 
+  async createFinanceAccount(body: Record<string, unknown>): Promise<any> {
+    return this.request("/api/finance/accounts", { method: "POST", body });
+  }
+
+  async adjustFinanceAccount(accountId: string, body: Record<string, unknown>): Promise<any> {
+    return this.request(`/api/finance/accounts/${encodeURIComponent(accountId)}/adjust`, { method: "POST", body });
+  }
+
+  async listFinanceCategories(query?: { kind?: string }): Promise<any[]> {
+    return this.request("/api/finance/categories", { query });
+  }
+
   async listFinanceTransactions(query: Record<string, string | undefined>): Promise<any[]> {
     return this.request("/api/finance/transactions", { query });
+  }
+
+  async createFinanceTransaction(body: Record<string, unknown>): Promise<any> {
+    return this.request("/api/finance/transactions", { method: "POST", body });
+  }
+
+  async updateFinanceTransaction(transactionId: string, body: Record<string, unknown>): Promise<any> {
+    return this.request(`/api/finance/transactions/${encodeURIComponent(transactionId)}`, { method: "PATCH", body });
+  }
+
+  async deleteFinanceTransaction(transactionId: string): Promise<any> {
+    return this.request(`/api/finance/transactions/${encodeURIComponent(transactionId)}`, { method: "DELETE" });
   }
 
   async listFinanceAssets(query: Record<string, string | undefined>): Promise<any[]> {
@@ -1039,6 +1063,264 @@ export class NowenApiClient {
 
   async getFinanceAsset(assetId: string): Promise<any> {
     return this.request(`/api/finance/assets/${encodeURIComponent(assetId)}`);
+  }
+
+  async sellFinanceAsset(assetId: string, body: Record<string, unknown>): Promise<any> {
+    return this.request(`/api/finance/assets/${encodeURIComponent(assetId)}/sell`, { method: "POST", body });
+  }
+
+  async listFinanceSubscriptions(query: Record<string, string | boolean | undefined>): Promise<any[]> {
+    return this.request("/api/finance/subscriptions", { query });
+  }
+
+  async getFinanceSubscription(subscriptionId: string, query?: { today?: string }): Promise<any> {
+    return this.request(`/api/finance/subscriptions/${encodeURIComponent(subscriptionId)}`, { query });
+  }
+
+  async createFinanceSubscription(body: Record<string, unknown>, query?: { today?: string }): Promise<any> {
+    return this.request("/api/finance/subscriptions", { method: "POST", query, body });
+  }
+
+  async updateFinanceSubscription(
+    subscriptionId: string,
+    body: Record<string, unknown>,
+    query?: { today?: string },
+  ): Promise<any> {
+    return this.request(`/api/finance/subscriptions/${encodeURIComponent(subscriptionId)}`, { method: "PATCH", query, body });
+  }
+
+  async renewFinanceSubscription(
+    subscriptionId: string,
+    body: Record<string, unknown>,
+    query?: { today?: string },
+  ): Promise<any> {
+    return this.request(`/api/finance/subscriptions/${encodeURIComponent(subscriptionId)}/renew`, { method: "POST", query, body });
+  }
+
+  async discoverFinanceSubscriptionCandidates(query?: {
+    today?: string;
+    includeStopped?: boolean;
+    minCount?: number;
+  }): Promise<any> {
+    return this.request("/api/finance/subscriptions/candidates", {
+      query: {
+        today: query?.today,
+        includeStopped: query?.includeStopped === false ? "0" : undefined,
+        minCount: query?.minCount,
+      },
+    });
+  }
+
+  async importFinanceSubscriptionCandidates(
+    items: Array<Record<string, unknown>>,
+    query?: { today?: string },
+  ): Promise<any> {
+    return this.request("/api/finance/subscriptions/candidates/import", {
+      method: "POST",
+      query,
+      body: { items },
+    });
+  }
+
+  async listFinanceImportBatches(): Promise<any[]> {
+    return this.request("/api/finance/imports");
+  }
+
+  async listFinanceStatementSummaries(query?: { accountId?: string }): Promise<any[]> {
+    return this.request("/api/finance/imports/statements", { query });
+  }
+
+  async revertFinanceImportBatch(batchId: string): Promise<any> {
+    return this.request(`/api/finance/imports/${encodeURIComponent(batchId)}/revert`, { method: "POST" });
+  }
+
+  // ==================== 说说（Diary） ====================
+
+  async getDiaryLimits(): Promise<any> {
+    return this.request("/api/diary/limits");
+  }
+
+  async publishDiary(body: Record<string, unknown>): Promise<any> {
+    return this.request("/api/diary", { method: "POST", body });
+  }
+
+  async listDiaryTimeline(query?: Record<string, string | number | undefined>): Promise<any> {
+    return this.request("/api/diary/timeline", { query });
+  }
+
+  async getDiaryStats(query?: { from?: string; to?: string }): Promise<any> {
+    return this.request("/api/diary/stats", { query });
+  }
+
+  async updateDiary(diaryId: string, body: Record<string, unknown>): Promise<any> {
+    return this.request(`/api/diary/${encodeURIComponent(diaryId)}`, { method: "PUT", body });
+  }
+
+  async deleteDiary(diaryId: string): Promise<any> {
+    return this.request(`/api/diary/${encodeURIComponent(diaryId)}`, { method: "DELETE" });
+  }
+
+  // ==================== 习惯打卡（Habits） ====================
+
+  async listHabits(query?: { date?: string; includeArchived?: boolean }): Promise<any[]> {
+    return this.request("/api/habits", {
+      query: {
+        date: query?.date,
+        includeArchived: query?.includeArchived ? "1" : undefined,
+      },
+    });
+  }
+
+  async getHabitStats(query?: { from?: string; to?: string; date?: string }): Promise<any> {
+    return this.request("/api/habits/stats", { query });
+  }
+
+  async createHabit(body: Record<string, unknown>): Promise<any> {
+    return this.request("/api/habits", { method: "POST", body });
+  }
+
+  async checkinHabit(habitId: string, body: Record<string, unknown>): Promise<any> {
+    return this.request(`/api/habits/${encodeURIComponent(habitId)}/checkins`, { method: "POST", body });
+  }
+
+  async listHabitCheckins(habitId: string, query?: { from?: string; to?: string }): Promise<any[]> {
+    return this.request(`/api/habits/${encodeURIComponent(habitId)}/checkins`, { query });
+  }
+
+  // ==================== 网页剪藏（URL Import） ====================
+
+  async importUrlArticle(body: { url: string; notebookId?: string }): Promise<any> {
+    return this.request("/api/url-import", { method: "POST", body });
+  }
+
+  // ==================== 日记（Journals） ====================
+
+  async openTodayJournal(localDate?: string): Promise<any> {
+    return this.request("/api/journals/today", {
+      method: "POST",
+      body: localDate ? { localDate } : {},
+    });
+  }
+
+  async listJournals(query?: { year?: string; month?: string; limit?: number; offset?: number }): Promise<any> {
+    return this.request("/api/journals/list", { query });
+  }
+
+  async getJournalArchive(): Promise<any> {
+    return this.request("/api/journals/archive");
+  }
+
+  // ==================== 任务日计划 / 时间块 / 标签 / 提醒更新 ====================
+
+  async getTaskDayPlan(date: string): Promise<any> {
+    return this.request("/api/user-preferences/task-day-plans", { query: { date, workspaceId: "personal" } });
+  }
+
+  async setTaskDayPlan(body: { date: string; taskIds: string[]; focusTaskIds: string[] }): Promise<any> {
+    return this.request("/api/user-preferences/task-day-plans", {
+      method: "PUT",
+      body: { ...body, workspaceId: "personal" },
+    });
+  }
+
+  async listTaskTimeBlocks(query?: { from?: string; to?: string }): Promise<any> {
+    return this.request("/api/user-preferences/task-time-blocks", {
+      query: { ...query, workspaceId: "personal" },
+    });
+  }
+
+  async createTaskTimeBlock(body: { taskId: string; startAt: string; endAt: string; timeZone?: string }): Promise<any> {
+    return this.request("/api/user-preferences/task-time-blocks", { method: "POST", body });
+  }
+
+  async updateTaskTimeBlock(blockId: string, body: { startAt?: string; endAt?: string; timeZone?: string }): Promise<any> {
+    return this.request(`/api/user-preferences/task-time-blocks/${encodeURIComponent(blockId)}`, { method: "PUT", body });
+  }
+
+  async deleteTaskTimeBlock(blockId: string): Promise<any> {
+    return this.request(`/api/user-preferences/task-time-blocks/${encodeURIComponent(blockId)}`, { method: "DELETE" });
+  }
+
+  async setTaskEstimate(taskId: string, estimatedMinutes: number | null): Promise<any> {
+    return this.request(`/api/user-preferences/task-time-blocks/tasks/${encodeURIComponent(taskId)}/estimate`, {
+      method: "PUT",
+      body: { estimatedMinutes },
+    });
+  }
+
+  async getTaskMetadata(): Promise<any> {
+    return this.request("/api/user-preferences/task-metadata", { query: { workspaceId: "personal" } });
+  }
+
+  async createTaskLabel(body: { name: string; color?: string }): Promise<any> {
+    return this.request("/api/user-preferences/task-metadata/labels", {
+      method: "POST",
+      body: { ...body, workspaceId: "personal" },
+    });
+  }
+
+  async setTaskLabels(taskId: string, labelIds: string[]): Promise<any> {
+    return this.request(`/api/user-preferences/task-metadata/tasks/${encodeURIComponent(taskId)}/labels`, {
+      method: "PUT",
+      body: { labelIds },
+    });
+  }
+
+  async updateTaskReminder(
+    reminderId: string,
+    body: { offsetMinutes?: number; enabled?: boolean; snoozedUntil?: string | null },
+  ): Promise<any> {
+    return this.request(`/api/task-reminders/${encodeURIComponent(reminderId)}`, { method: "PUT", body });
+  }
+
+  // ==================== 笔记回收站 / 模板 / 版本历史 ====================
+
+  async listTrashedNotes(): Promise<any[]> {
+    return this.request("/api/notes", { query: { isTrashed: "1" } });
+  }
+
+  async getNoteTrashSummary(): Promise<any> {
+    return this.request("/api/notes/trash/summary");
+  }
+
+  async restoreTrashedNote(noteId: string): Promise<any> {
+    return this.request(`/api/notes/${encodeURIComponent(noteId)}`, {
+      method: "PUT",
+      body: { isTrashed: false },
+    });
+  }
+
+  async listNoteTemplates(query?: { parentId?: string }): Promise<any> {
+    return this.request("/api/note-templates", { query });
+  }
+
+  async createNoteFromTemplate(templateId: string, parentId?: string | null): Promise<any> {
+    return this.request(`/api/note-templates/${encodeURIComponent(templateId)}/create-note`, {
+      method: "POST",
+      body: { parentId: parentId ?? null },
+    });
+  }
+
+  async createTemplateFromNote(noteId: string, name: string): Promise<any> {
+    return this.request(`/api/note-templates/from-note/${encodeURIComponent(noteId)}`, {
+      method: "POST",
+      body: { name },
+    });
+  }
+
+  async listNoteVersions(noteId: string, query?: { limit?: number; offset?: number }): Promise<any> {
+    return this.request(`/api/shares/note/${encodeURIComponent(noteId)}/versions`, { query });
+  }
+
+  async readNoteVersion(noteId: string, versionId: string): Promise<any> {
+    return this.request(`/api/shares/note/${encodeURIComponent(noteId)}/versions/${encodeURIComponent(versionId)}`);
+  }
+
+  async restoreNoteVersion(noteId: string, versionId: string): Promise<any> {
+    return this.request(
+      `/api/shares/note/${encodeURIComponent(noteId)}/versions/${encodeURIComponent(versionId)}/restore`,
+      { method: "POST" },
+    );
   }
 
   // ==================== Webhook ====================

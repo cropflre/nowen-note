@@ -2,9 +2,23 @@ import Image from "@tiptap/extension-image";
 import TurndownService from "turndown";
 
 export type ImageRotation = 0 | 90 | 180 | 270;
+export type ImageBorderMode = "show" | "none" | null;
 
 const INSTALL_KEY = "__NOWEN_IMAGE_TRANSFORM_ATTRS_V1__";
 const TURNDOWN_INSTALL_KEY = "__NOWEN_IMAGE_TRANSFORM_TURNDOWN_V1__";
+
+export function normalizeImageBorder(value: unknown): ImageBorderMode {
+  if (value === "none" || value === false || value === "false" || value === "0") return "none";
+  if (value === "show" || value === "solid" || value === true || value === "true" || value === "1") return "show";
+  return null;
+}
+
+export function resolveImageBorderVisible(borderAttr: unknown, defaultShowBorder = true): boolean {
+  const mode = normalizeImageBorder(borderAttr);
+  if (mode === "none") return false;
+  if (mode === "show") return true;
+  return defaultShowBorder;
+}
 
 export function normalizeImageRotation(value: unknown): ImageRotation {
   const numeric = Number(value);
@@ -37,6 +51,10 @@ function parseFlipX(element: HTMLElement): boolean {
   const dataValue = element.getAttribute("data-image-flip-x");
   if (dataValue != null) return normalizeImageFlipX(dataValue);
   return /scaleX\(\s*-1\s*\)/i.test(element.style.transform || "");
+}
+
+function parseImageBorder(element: HTMLElement): ImageBorderMode {
+  return normalizeImageBorder(element.getAttribute("data-image-border"));
 }
 
 /**
@@ -77,23 +95,31 @@ export function installPersistentImageTransformAttributes(): void {
             ? { "data-image-flip-x": "true" }
             : {},
       },
+      border: {
+        default: null,
+        parseHTML: parseImageBorder,
+        renderHTML: (attributes: Record<string, unknown>) => {
+          const mode = normalizeImageBorder(attributes.border);
+          return mode ? { "data-image-border": mode } : {};
+        },
+      },
     };
   };
   extension[INSTALL_KEY] = true;
 }
 
-/** Preserve transformed images as CommonMark-compatible raw HTML islands. */
+/** Preserve transformed or border-customized images as CommonMark-compatible raw HTML islands. */
 export function installImageTransformTurndownGuard(): void {
   const prototype = TurndownService.prototype as any;
   if (prototype[TURNDOWN_INSTALL_KEY]) return;
   const originalTurndown = prototype.turndown;
   prototype.turndown = function guardedTurndown(input: unknown): string {
-    if (typeof input !== "string" || !/data-image-(?:rotation|flip-x)\s*=/i.test(input)) {
+    if (typeof input !== "string" || !/data-image-(?:rotation|flip-x|border)\s*=/i.test(input)) {
       return originalTurndown.call(this, input);
     }
     const preserved: string[] = [];
     const prepared = input.replace(/<img\b[^>]*>/gi, (tag) => {
-      if (!/data-image-(?:rotation|flip-x)\s*=/i.test(tag)) return tag;
+      if (!/data-image-(?:rotation|flip-x|border)\s*=/i.test(tag)) return tag;
       const token = `NOWENIMAGETRANSFORM${preserved.length}TOKEN`;
       preserved.push(tag);
       return token;

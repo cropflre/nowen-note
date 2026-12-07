@@ -189,14 +189,14 @@ export async function runKnowledgeTreeBaseline(
       continue;
     }
     if (sameStructure(localPayload, remotePayload)) {
-      // 升级自 v1.6.1 多账号错绑的库可能残留“localPayload IS NULL”的幽灵知识树冲突：
-      // 切回正确本地账号后若两端结构已完全一致（零数据改写），自动销账让树同步恢复。
+      // 两端结构已完全一致（零数据改写）时，自动销账因升级错绑（localPayload IS NULL）
+      // 或本机笔记尚在上传队列中（remotePayload IS NULL）产生的单侧幽灵知识树冲突，让树同步自然收敛。
       options.db.prepare(`
         UPDATE sync_conflicts
         SET status = 'resolved', resolvedAt = datetime('now')
         WHERE profileId = ? AND scopeKey = ?
           AND entityType = 'knowledge_tree_node' AND entityId = ?
-          AND status = 'unresolved' AND localPayload IS NULL
+          AND status = 'unresolved' AND (localPayload IS NULL OR remotePayload IS NULL)
       `).run(options.profileId, options.scopeKey, entityId);
       continue;
     }

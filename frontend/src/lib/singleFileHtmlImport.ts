@@ -105,8 +105,13 @@ function hasMeaningfulContent(root: ParentNode): boolean {
  * data-src. Feeding that whole document into the generic importer inflates the JSON request and can
  * hit the normal write timeout. DOMParser gives us a standards-compliant body even when the source
  * omitted one, and the content-root preference keeps navigation/toolbar/sidebar markup out.
+ *
+ * `preferRemoteImages: false` keeps embedded data URIs so the caller can store them as attachments.
  */
-export function normalizeImportedHtmlContent(html: string): string {
+export function normalizeImportedHtmlContent(
+  html: string,
+  options: { preferRemoteImages?: boolean } = {},
+): string {
   if (!html || typeof DOMParser === "undefined") return html;
 
   try {
@@ -119,7 +124,7 @@ export function normalizeImportedHtmlContent(html: string): string {
     const container = document.createElement("div");
     container.append(...Array.from(sourceRoot.childNodes).map((node) => node.cloneNode(true)));
     container.querySelectorAll(REMOVABLE_ELEMENTS).forEach((element) => element.remove());
-    preferRemoteSingleFileImages(container);
+    if (options.preferRemoteImages !== false) preferRemoteSingleFileImages(container);
     stripUnsafeAndLayoutAttributes(container);
 
     return hasMeaningfulContent(container) ? container.innerHTML.trim() : html;

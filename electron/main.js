@@ -14,6 +14,7 @@ const { isMicrosoftStorePackage } = require("./storeChannel");
 const { initLogger, getLogDir } = require("./logger");
 const { createRendererRecoveryGate } = require("./renderer-recovery");
 const { allowVoicePermissionRequest, allowVoicePermissionCheck } = require("./voice-permissions");
+const { allowClipboardPermissionRequest, allowClipboardPermissionCheck } = require("./clipboard-permissions");
 const { handleArgv, setupMacOpenFile, flushPending } = require("./fileAssoc");
 const { setSettingsPath, readSettings, writeSettings, shouldUseLocalRuntime } = require("./settings");
 const { openSetupWindow } = require("./setupWindow");
@@ -193,11 +194,19 @@ function prepareRendererSession(settings) {
 
 function configureRendererSession(rendererSession) {
   rendererSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    callback(permission === "notifications" || permission === "fullscreen" || (permission === "media" && allowVoicePermissionRequest(webContents, details)));
+    callback(
+      permission === "notifications"
+      || permission === "fullscreen"
+      || allowClipboardPermissionRequest(webContents, permission, details)
+      || (permission === "media" && allowVoicePermissionRequest(webContents, details)),
+    );
   });
   if (typeof rendererSession.setPermissionCheckHandler === "function") {
-    rendererSession.setPermissionCheckHandler((webContents, permission, _origin, details) => (
-      permission === "notifications" || permission === "fullscreen" || (permission === "media" && allowVoicePermissionCheck(webContents, details))
+    rendererSession.setPermissionCheckHandler((webContents, permission, origin, details) => (
+      permission === "notifications"
+      || permission === "fullscreen"
+      || allowClipboardPermissionCheck(webContents, permission, origin, details)
+      || (permission === "media" && allowVoicePermissionCheck(webContents, details))
     ));
   }
 
@@ -1166,7 +1175,9 @@ function createWindow() {
   // SEC-ELECTRON-01-B-RV1: 注册主窗口 webContents.id 用于 IPC sender 校验
   setTrustedMainWindowId(mainWindow.webContents.id);
   attachEncryptedAutoLock(mainWindow);
-  registerTextContextMenu(mainWindow, Menu);
+  registerTextContextMenu(mainWindow, Menu, {
+    getLocale: () => (typeof app.getLocale === "function" ? app.getLocale() : "zh-CN"),
+  });
   if (restoredWindowState.maximized) mainWindow.maximize();
   attachWindowStatePersistence(mainWindow, (windowState) => {
     try {
@@ -2030,7 +2041,8 @@ function registerAppIpc() {
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30_000);
+    const isLongRunningApi = /(?:^|\/)api\/(?:sync\/local\/(?:bootstrap|lite-migration|sync-now|knowledge-tree\/repair(?:\/|$))|backups(?:\/|$)|migration(?:\/|$))/.test(target.pathname);
+    const timeoutId = setTimeout(() => controller.abort(), isLongRunningApi ? 300_000 : 30_000);
     try {
       const response = await (currentRendererSession || session.defaultSession).fetch(target.toString(), {
         method,
@@ -2417,8 +2429,12 @@ function registerAppIpc() {
       } else if (previousSettings.liteMigrationStatus !== "complete") {
         // 记录中间状态供 UI 显示；非 complete 时 deriveRuntimeFields
         // 会继续强制 runtime=remote，用户照旧用 Lite。
+        // 409 MIGRATION_BUSY 说明后台正在正常下载，绝不能写成 failed 导致界面误判闪烁。
+        const isBusy = res.status === 409 && (data?.code === "MIGRATION_BUSY" || data?.errorCode === "MIGRATION_BUSY");
         writeSettings({
-          liteMigrationStatus: !res.ok || ["failed", "complete"].includes(data?.stage) ? "failed" : "running",
+          liteMigrationStatus: isBusy
+            ? "running"
+            : (!res.ok || ["failed", "complete"].includes(data?.stage) ? "failed" : "running"),
         });
       }
       return { ok: res.ok && (data?.stage !== "complete" || completed), status: res.status, progress: data,

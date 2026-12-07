@@ -6,6 +6,10 @@ import { getRichTextExtensions } from "@/lib/richTextExtensions";
 import { applyTiptapCjkTypography } from "@/lib/tiptapCjkTypography";
 import { EmojiSuggestionList } from "./EmojiSuggestionList";
 import RichTextBlockControls from "./RichTextBlockControls";
+import RichTextContextMenu, { type RichTextContextMenuState } from "./RichTextContextMenu";
+import RichTextToolbarCustomizer from "./RichTextToolbarCustomizer";
+import { addBlockBelow } from "./blockMenuActions";
+import { useEditorExperiencePrefs, type SelectionMenuGroupId, type ToolbarGroupId } from "@/lib/editorExperiencePreferences";
 import { getSlashEditorId } from "./extensions/SlashCommandExtension";
 import "./dragHandle.css";
 import React, { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
@@ -22,13 +26,14 @@ import { Plugin, PluginKey } from "prosemirror-state";
 const DocxAttachmentPreview = lazy(() => import("@/office/word/DocxAttachmentPreview"));
 // 复用的附件详情抽屉（与 FileManager 同一份实现）
 import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
 import VoiceMemoBlock from "@/components/VoiceMemoBlock";
 import { VoiceMemo } from "@/components/VoiceMemoExtension";
 import { requestVoiceMemo } from "@/lib/voiceMemo";
 import { posToDOMRect, type Content } from "@tiptap/core";
 import { AnimatePresence, motion } from "framer-motion";import StarterKit from "@tiptap/starter-kit";
-import Placeholder from "@tiptap/extension-placeholder";
+import { EmptyEditorPlaceholder } from "./extensions/EmptyEditorPlaceholder";
 import Image from "@tiptap/extension-image";
 import { createResizableImageNodeView } from "./ResizableImageView";
 import { AttachmentNoteContext } from "@/hooks/useAttachmentImageRenderSource";
@@ -70,6 +75,7 @@ import {
 } from "@/lib/codeBlockHighlightPlugin";
 import { DOMParser as ProseMirrorDOMParser, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection, NodeSelection } from "@tiptap/pm/state";
+import { canSplit } from "@tiptap/pm/transform";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import { markdownToSimpleHtml } from "@/lib/importService";
 import { repairTiptapJson } from "@/lib/tiptapSchemaRepair";
@@ -131,7 +137,9 @@ import {
   ExternalLink, Unlink2, Workflow, Sigma, BookOpen, Download, Phone,
   Type, Palette, Eraser, Paintbrush, ChevronDown, Search, Upload, FolderSearch, ClipboardPlus,
   MoreHorizontal,
+  MessageSquareQuote,
   Mic,
+  LayoutPanelTop,
   // 表格气泡菜单图标
   Rows3, Columns3, Merge, Split, Heading, BrainCircuit,
 } from "lucide-react";
@@ -152,6 +160,8 @@ import { formatServerTime } from "@/lib/dateTime";
 import { decideAttachmentPrimaryAction, detectAttachmentPreviewKind } from "@/lib/attachmentOpenStrategy";
 import { copyText } from "@/lib/clipboard";
 import { openTaskQuickCapture } from "@/lib/taskInboxApi";
+import { forwardSelectionToDiary } from "@/lib/forwardToDiary";
+import { formatShortcutForCommand } from "@/lib/shortcutRegistry";
 import { saveAs } from "file-saver";
 import { findTextAction, type TextAction } from "@/lib/textActions";
 import { choose, prompt as promptDialog } from "@/components/ui/confirm";
@@ -179,9 +189,12 @@ import { MathExtensions } from "@/components/MathExtensions";
 import { FootnoteExtensions, nextFootnoteIdentifier } from "@/components/FootnoteExtensions";
 import {
   TextStyleKit,
+  FONT_FAMILY_PRESETS,
   FONT_SIZE_PRESETS,
   COLOR_PRESETS,
   HIGHLIGHT_PRESETS,
+  buildCustomFontFamilyValue,
+  formatFontFamilyDisplayName,
 } from "@/components/FontSizeExtension";
 import { LineHeightExtension, LINE_HEIGHT_PRESETS } from "@/components/LineHeightExtension";
 import { createCodeBlockNodeView } from "@/components/CodeBlockView";
@@ -189,8 +202,10 @@ import EncryptedBlockDialog from "./EncryptedBlockDialog";
 import { ENCRYPTED_BLOCK_LANGUAGE } from "@/lib/encryptedNotes/blockDocument";
 import { prepareTiptapSelectionEncryption } from "@/lib/encryptedNotes/tiptapBlockAuthoring";
 import { IndentExtension } from "@/lib/codeBlockIndent";
-import { insertTabSpaces, removeTabSpaces } from "@/lib/richTextTabSpaces";
+import { backspaceTabSpaces, insertTabSpaces, removeTabSpaces } from "@/lib/richTextTabSpaces";
 import { SearchReplacePanel, createSearchReplaceExtension, searchReplacePluginKey } from "@/components/SearchReplacePanel";
+import { scrollSearchMatchIntoView } from "@/lib/searchMatchScroll";
+import { consumeSearchLocate, markSearchLocateApplied, subscribeSearchLocate } from "@/lib/searchLocate";
 import { Video as VideoExtension, createVideoFileAttrs } from "@/components/VideoExtension";
 import { serializeProseMirrorPlainText } from "@/lib/proseMirrorPlainText";
 import { createTiptapAnalysisController, type TiptapAnalysisController } from "@/lib/tiptapAnalysisClient";
@@ -591,6 +606,17 @@ function toggleHeadingSmart(editor: any, level: 1 | 2 | 3 | 4 | 5 | 6) {
  *   - 处理 heading / paragraph / listItem / taskItem / blockquote / codeBlock / table
  *   - 顶层 video / blockEmbed / mathBlock 使用独立块身份；inline image 归属父段落
  */
+const BLOCK_ID_FLUSH_META = "blockIdFlush";
+
+function isEditorComposing(editor: Editor | null | undefined): boolean {
+  if (!editor || editor.isDestroyed) return false;
+  try {
+    return Boolean(editor.view?.composing);
+  } catch {
+    return false;
+  }
+}
+
 const BlockIdExtension = Extension.create({
   name: "blockId",
 
@@ -601,6 +627,7 @@ const BlockIdExtension = Extension.create({
         attributes: {
           blockId: {
             default: null,
+            keepOnSplit: false,
             parseHTML: (element) => element.getAttribute("data-block-id") || null,
             renderHTML: (attributes) => {
               if (!attributes.blockId) return {};
@@ -613,13 +640,61 @@ const BlockIdExtension = Extension.create({
   },
 
   addProseMirrorPlugins() {
+    const editor = this.editor;
+    let pendingAfterComposition = false;
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearFlushTimer = () => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+    };
+
     return [
       new Plugin({
         key: new PluginKey("blockId"),
-        appendTransaction: (transactions, oldState, newState) => {
-          // 只在有文档变更时处理
+        props: {
+          handleDOMEvents: {
+            compositionend: (view) => {
+              clearFlushTimer();
+              flushTimer = setTimeout(() => {
+                flushTimer = null;
+                if (view.isDestroyed || view.composing || !pendingAfterComposition) return;
+                pendingAfterComposition = false;
+                view.dispatch(
+                  view.state.tr
+                    .setMeta("addToHistory", false)
+                    .setMeta(BLOCK_ID_FLUSH_META, true),
+                );
+              }, 0);
+              return false;
+            },
+          },
+        },
+        view() {
+          return {
+            destroy() {
+              clearFlushTimer();
+            },
+          };
+        },
+        appendTransaction: (transactions, _oldState, newState) => {
+          const flushRequested = transactions.some((tr) => tr.getMeta(BLOCK_ID_FLUSH_META) === true);
+          // 只在有文档变更或 compositionend 补齐请求时处理
           const docChanged = transactions.some((tr) => tr.docChanged);
-          if (!docChanged) return null;
+          if (!docChanged && !flushRequested) return null;
+
+          // 绝不在 IME composition 中途调用 setNodeMarkup：
+          // blockId 变化会让 NodeViewDesc.sameMarkup() 返回 false，导致 ProseMirror
+          // 在组字中途销毁并重建正在输入的 <p> DOM 节点，打断中文输入法导致首字符重复或丢失。
+          const isComposing = isEditorComposing(editor)
+            || transactions.some((tr) => tr.getMeta("composition") != null);
+          if (isComposing) {
+            pendingAfterComposition = true;
+            return null;
+          }
+          pendingAfterComposition = false;
+          clearFlushTimer();
 
           const tr = newState.tr;
           // BLOCK-ID-01-RV1: 不加入 undo 栈，避免用户撤销时撤销 blockId 赋值
@@ -672,6 +747,39 @@ const BlockIdExtension = Extension.create({
   },
 });
 
+function handleEnterOnSelectedImage(editor: Editor, shift: boolean): boolean {
+  const { state, view } = editor;
+  const { selection, schema } = state;
+  if (!(selection instanceof NodeSelection)) return false;
+  if (selection.node.type.name !== "image") return false;
+
+  const inListItem = editor.isActive("bulletList")
+    || editor.isActive("orderedList")
+    || editor.isActive("listItem")
+    || editor.isActive("taskList")
+    || editor.isActive("taskItem");
+
+  // 普通段落内选中图片按 Enter：在图片后拆出独立新段落，避免多张内联图片与 <br>
+  // 挤在同一 <p> 内导致光标紧贴下一个 contenteditable="false" 图片并在 Windows Chromium
+  // 下触发 selectionBeforeUneditable 干扰中文 IME 组合输入。
+  if (!shift && !inListItem && selection.$to.parent.type.name === "paragraph" && canSplit(state.doc, selection.to)) {
+    const tr = state.tr.split(selection.to);
+    const nextPos = Math.min(tr.doc.content.size, selection.to + 2);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(nextPos)));
+    view.dispatch(tr.scrollIntoView());
+    return true;
+  }
+
+  // Shift-Enter 或列表项内图片：插入 hardBreak（不拆断有序列表序号）
+  const hardBreak = schema.nodes.hardBreak;
+  if (!hardBreak) return false;
+
+  const tr = state.tr.insert(selection.to, hardBreak.create());
+  tr.setSelection(TextSelection.create(tr.doc, selection.to + 1));
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
 /**
  * 键盘扩展：
  *   - Tab / Shift-Tab：智能缩进 —— 代码块内插空格；列表内 sink/lift；表格内由 tiptap-table 处理；
@@ -689,23 +797,6 @@ function createKeyboardExtension(flushSaveRef: React.MutableRefObject<() => void
       const isInTaskList = () => editor.isActive("taskList") || editor.isActive("taskItem");
       const isInBulletOrOrdered = () =>
         editor.isActive("bulletList") || editor.isActive("orderedList") || editor.isActive("listItem");
-
-      // 图片 NodeSelection 选中时 Enter / Shift-Enter 插入 hardBreak 或新段落
-      const handleEnterOnImage = (shift: boolean) => {
-        const { state, view } = editor;
-        const { selection, schema } = state;
-        if (!(selection instanceof NodeSelection)) return false;
-        if (selection.node.type.name !== "image") return false;
-
-        const hardBreak = schema.nodes.hardBreak;
-        if (!hardBreak) return false;
-
-        // 在图片后面插入 hardBreak，光标移到 hardBreak 后
-        const tr = state.tr.insert(selection.to, hardBreak.create());
-        tr.setSelection(TextSelection.create(tr.doc, selection.to + 1));
-        view.dispatch(tr.scrollIntoView());
-        return true;
-      };
 
       const handleEnterInCodeBlock = () => {
         if (!isInCodeBlock()) return false;
@@ -796,6 +887,9 @@ function createKeyboardExtension(flushSaveRef: React.MutableRefObject<() => void
           const { state } = editor;
           const { selection } = state;
           if (!selection.empty) return false;
+          if (editor.isEditable && backspaceTabSpaces(state, editor.view.dispatch)) {
+            return true;
+          }
           const { $from } = selection;
           if ($from.parentOffset !== 0) return false;
           const parent = $from.parent;
@@ -818,8 +912,8 @@ function createKeyboardExtension(flushSaveRef: React.MutableRefObject<() => void
         },
         Tab: () => handleTab(1),
         "Shift-Tab": () => handleTab(-1),
-        "Shift-Enter": () => handleEnterOnImage(true) || handleEnterInCodeBlock(),
-        Enter: () => handleEnterOnImage(false) || handleEnterInCodeBlock() || handleEnterInListItem(),
+        "Shift-Enter": () => handleEnterInCodeBlock(),
+        Enter: () => handleEnterInCodeBlock() || handleEnterInListItem(),
         "Mod-s": () => {
           flushSaveRef.current?.();
           return true; // 返回 true 阻止浏览器默认的"保存网页"对话框
@@ -865,6 +959,252 @@ function ToolbarButton({ onClick, isActive, disabled, children, title, compact, 
 
 function ToolbarDivider({ className }: { className?: string }) {
   return <div className={cn("h-5 w-px shrink-0 bg-app-border mx-1", className)} />;
+}
+
+interface EditorCustomFontItem {
+  id: string;
+  name: string;
+}
+
+let cachedEditorCustomFonts: EditorCustomFontItem[] = [];
+let cachedEditorCustomFontsFetchedAt = 0;
+let inflightEditorCustomFontsPromise: Promise<EditorCustomFontItem[]> | null = null;
+const CUSTOM_FONTS_CACHE_TTL_MS = 60_000;
+
+function ensureCustomFontFaceInjected(fontId: string): void {
+  if (typeof document === "undefined" || !fontId) return;
+  const styleId = `font-face-${fontId}`;
+  if (document.getElementById(styleId)) return;
+  const fontFaceName = `CustomFont-${fontId.slice(0, 8)}`;
+  const style = document.createElement("style");
+  style.id = styleId;
+  style.textContent = `@font-face { font-family: '${fontFaceName}'; src: url('${api.getFontFileUrl(fontId)}'); font-display: swap; }`;
+  document.head.appendChild(style);
+}
+
+async function loadEditorCustomFonts(force = false): Promise<EditorCustomFontItem[]> {
+  const now = Date.now();
+  if (!force && cachedEditorCustomFontsFetchedAt > 0 && now - cachedEditorCustomFontsFetchedAt < CUSTOM_FONTS_CACHE_TTL_MS) {
+    cachedEditorCustomFonts.forEach((font) => ensureCustomFontFaceInjected(font.id));
+    return cachedEditorCustomFonts;
+  }
+  if (!inflightEditorCustomFontsPromise) {
+    inflightEditorCustomFontsPromise = api.getFontsPublic()
+      .then((fonts) => {
+        const normalized = Array.isArray(fonts)
+          ? fonts.map((font) => ({ id: font.id, name: font.name }))
+          : [];
+        cachedEditorCustomFonts = normalized;
+        cachedEditorCustomFontsFetchedAt = Date.now();
+        normalized.forEach((font) => ensureCustomFontFaceInjected(font.id));
+        return normalized;
+      })
+      .catch(() => cachedEditorCustomFonts)
+      .finally(() => {
+        inflightEditorCustomFontsPromise = null;
+      });
+  }
+  return inflightEditorCustomFontsPromise;
+}
+
+/**
+ * 字体选择器（轻量 Popover）
+ * - 支持常用中英文/衬线/等宽预设 + 站点已上传的自定义字体
+ * - "默认字体"：清除当前选区的 fontFamily 属性
+ * - 通过 onMouseDown preventDefault 防止编辑器 blur，保证设置字体后选区不丢失
+ */
+interface FontFamilyPopoverProps {
+  editor: any;
+  /** 仅用于气泡菜单，UI 更紧凑 */
+  compact?: boolean;
+}
+function FontFamilyPopover({ editor, compact = false }: FontFamilyPopoverProps) {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [customFonts, setCustomFonts] = useState<EditorCustomFontItem[]>(() => cachedEditorCustomFonts);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const isEnglish = !(i18n.resolvedLanguage || i18n.language || "zh").toLowerCase().startsWith("zh");
+  const currentFamily: string | null = editor.getAttributes("textStyle")?.fontFamily || null;
+  const displayName = formatFontFamilyDisplayName(currentFamily, { isEnglish, customFonts });
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void loadEditorCustomFonts().then((fonts) => {
+      if (active) setCustomFonts(fonts);
+    });
+    return () => { active = false; };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !btnRef.current) return;
+    const update = () => {
+      const r = btnRef.current!.getBoundingClientRect();
+      const POP_W = 224;
+      const POP_EST_H = 300;
+      let left = r.left;
+      if (left + POP_W > window.innerWidth - 8) left = window.innerWidth - POP_W - 8;
+      if (left < 8) left = 8;
+      let top = r.bottom + 4;
+      if (top + POP_EST_H > window.innerHeight - 8 && r.top > POP_EST_H + 12) {
+        top = Math.max(8, r.top - POP_EST_H - 4);
+      }
+      setPos({ top, left });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onInteract = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (ref.current?.contains(target)) return;
+      if (popRef.current?.contains(target)) return;
+      if ((target as Element)?.closest?.("[data-popover]")) return;
+      setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onInteract, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onInteract, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  const apply = (fontFamily: string) => {
+    if (!fontFamily) return;
+    editor.chain().focus().setFontFamily(fontFamily).run();
+    setOpen(false);
+  };
+
+  const clear = () => {
+    editor.chain().focus().unsetFontFamily().run();
+    setOpen(false);
+  };
+
+  const defaultLabel = t("editorToolbar.defaultFont", { defaultValue: isEnglish ? "Default font" : "默认字体" });
+  const fontLabel = t("editorToolbar.fontFamily", { defaultValue: isEnglish ? "Font" : "字体" });
+  const normalizedCurrent = (currentFamily || "").trim().toLowerCase();
+
+  return (
+    <div ref={ref} className="relative" onMouseDown={(e) => e.preventDefault()}>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        data-testid={compact ? "bubble-font-family-btn" : "toolbar-font-family-btn"}
+        title={displayName
+          ? t("editorToolbar.fontFamilyValue", { value: displayName, defaultValue: `${fontLabel}: ${displayName}` })
+          : fontLabel}
+        className={cn(
+          "rounded-md transition-colors flex items-center gap-0.5 text-xs font-medium",
+          compact ? "px-1.5 py-1" : "px-2 py-1",
+          currentFamily
+            ? "bg-accent-primary/20 text-accent-primary"
+            : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary",
+        )}
+      >
+        <span
+          className={cn("truncate", compact ? "max-w-[58px]" : "max-w-[78px]")}
+          style={currentFamily ? { fontFamily: currentFamily } : undefined}
+        >
+          {displayName || fontLabel}
+        </span>
+        <ChevronDown size={10} className="opacity-60 shrink-0" />
+      </button>
+      {open && createPortal(
+        <div
+          ref={popRef}
+          style={{ position: "fixed", top: pos.top, left: pos.left }}
+          className="z-[100] w-56 max-h-72 overflow-y-auto p-1.5 rounded-lg shadow-lg bg-app-elevated border border-app-border"
+          data-popover=""
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <button
+            type="button"
+            onClick={clear}
+            className={cn(
+              "w-full px-2 py-1.5 rounded text-xs text-left flex items-center justify-between hover:bg-app-hover transition-colors",
+              !currentFamily ? "bg-accent-primary/15 text-accent-primary font-medium" : "text-tx-secondary",
+            )}
+          >
+            <span>{defaultLabel}</span>
+            {!currentFamily && <Check size={13} className="shrink-0" />}
+          </button>
+
+          <div className="my-1 border-t border-app-border" />
+          <div className="text-[11px] text-tx-tertiary px-2 pb-1">
+            {t("editorToolbar.presets", { defaultValue: isEnglish ? "Presets" : "预设" })}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {FONT_FAMILY_PRESETS.map((preset) => {
+              const label = isEnglish ? preset.labelEn : preset.label;
+              const isSelected = normalizedCurrent === preset.value.toLowerCase();
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => apply(preset.value)}
+                  className={cn(
+                    "w-full px-2 py-1.5 rounded text-left text-[13px] flex items-center justify-between gap-2 hover:bg-app-hover transition-colors",
+                    isSelected ? "bg-accent-primary/15 text-accent-primary font-medium" : "text-tx-primary",
+                  )}
+                >
+                  <span className="truncate" style={{ fontFamily: preset.value }}>{label}</span>
+                  {isSelected && <Check size={13} className="shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+
+          {customFonts.length > 0 && (
+            <>
+              <div className="my-1 border-t border-app-border" />
+              <div className="text-[11px] text-tx-tertiary px-2 pb-1">
+                {t("editorToolbar.customFonts", { defaultValue: isEnglish ? "Uploaded fonts" : "已上传字体" })}
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {customFonts.map((font) => {
+                  const familyValue = buildCustomFontFamilyValue(font.id);
+                  const isSelected = normalizedCurrent === familyValue.toLowerCase();
+                  return (
+                    <button
+                      key={font.id}
+                      type="button"
+                      onClick={() => {
+                        ensureCustomFontFaceInjected(font.id);
+                        apply(familyValue);
+                      }}
+                      className={cn(
+                        "w-full px-2 py-1.5 rounded text-left text-[13px] flex items-center justify-between gap-2 hover:bg-app-hover transition-colors",
+                        isSelected ? "bg-accent-primary/15 text-accent-primary font-medium" : "text-tx-primary",
+                      )}
+                    >
+                      <span className="truncate" style={{ fontFamily: familyValue }}>{font.name}</span>
+                      {isSelected && <Check size={13} className="shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
 }
 
 /**
@@ -1161,6 +1501,31 @@ function LineHeightPopover({ editor, iconSize = 15, compact = false }: LineHeigh
  * - 背景色：基于 Highlight multicolor 扩展（setHighlight {color} / unsetHighlight）
  * - 12 色 swatch + <input type="color"> 自定义
  */
+const LAST_TEXT_COLOR_STORAGE_KEY = "nowen_last_text_color_v1";
+const LAST_HIGHLIGHT_COLOR_STORAGE_KEY = "nowen_last_highlight_color_v1";
+const DEFAULT_SHORTCUT_TEXT_COLOR = "#ef4444";
+const DEFAULT_SHORTCUT_HIGHLIGHT_COLOR = "#fef9c3";
+
+function getLastShortcutColor(kind: "text" | "highlight"): string {
+  const key = kind === "text" ? LAST_TEXT_COLOR_STORAGE_KEY : LAST_HIGHLIGHT_COLOR_STORAGE_KEY;
+  const fallback = kind === "text" ? DEFAULT_SHORTCUT_TEXT_COLOR : DEFAULT_SHORTCUT_HIGHLIGHT_COLOR;
+  try {
+    const saved = localStorage.getItem(key)?.trim();
+    return saved || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function rememberShortcutColor(kind: "text" | "highlight", color: string): void {
+  const key = kind === "text" ? LAST_TEXT_COLOR_STORAGE_KEY : LAST_HIGHLIGHT_COLOR_STORAGE_KEY;
+  try {
+    localStorage.setItem(key, color);
+  } catch {
+    // localStorage 不可用时静默降级
+  }
+}
+
 interface ColorPopoverProps {
   editor: any;
   iconSize?: number;
@@ -1212,8 +1577,13 @@ function ColorPopover({ editor, iconSize = 15, compact = false }: ColorPopoverPr
   }, [open]);
 
   const applyColor = (c: string) => {
-    if (tab === "fg") editor.chain().focus().setColor(c).run();
-    else editor.chain().focus().setHighlight({ color: c }).run();
+    if (tab === "fg") {
+      rememberShortcutColor("text", c);
+      editor.chain().focus().setColor(c).run();
+    } else {
+      rememberShortcutColor("highlight", c);
+      editor.chain().focus().setHighlight({ color: c }).run();
+    }
   };
   const clearColor = () => {
     if (tab === "fg") editor.chain().focus().unsetColor().run();
@@ -1261,6 +1631,7 @@ function ColorPopover({ editor, iconSize = 15, compact = false }: ColorPopoverPr
             <button
               type="button"
               onClick={() => setTab("fg")}
+              title={formatShortcutForCommand("text-color") ? `${t("editorToolbar.textColor")} (${formatShortcutForCommand("text-color")})` : t("editorToolbar.textColor")}
               className={cn(
                 "flex-1 px-2 py-1 text-xs rounded transition-colors",
                 tab === "fg" ? "bg-app-elevated shadow-sm" : "text-tx-tertiary hover:text-tx-primary",
@@ -1271,6 +1642,7 @@ function ColorPopover({ editor, iconSize = 15, compact = false }: ColorPopoverPr
             <button
               type="button"
               onClick={() => setTab("bg")}
+              title={formatShortcutForCommand("highlight") ? `${t("editorToolbar.background")} (${formatShortcutForCommand("highlight")})` : t("editorToolbar.background")}
               className={cn(
                 "flex-1 px-2 py-1 text-xs rounded transition-colors",
                 tab === "bg" ? "bg-app-elevated shadow-sm" : "text-tx-tertiary hover:text-tx-primary",
@@ -1493,6 +1865,15 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
   const { t, i18n } = useTranslation();
   const { prefs: userPrefs } = useUserPreferences();
+  const { prefs: editorExperience } = useEditorExperiencePrefs();
+  const showToolbarGroup = (group: ToolbarGroupId) => !editorExperience.hiddenToolbarGroups.includes(group);
+  const isMenuGroupHidden = (group: SelectionMenuGroupId) => editorExperience.hiddenSelectionMenuGroups.includes(group);
+  const [contextMenu, setContextMenu] = useState<RichTextContextMenuState>({
+    open: false,
+    top: 0,
+    left: 0,
+    blockPos: 0,
+  });
   const remoteImagePasteModeRef = useRef(userPrefs.remoteImagePasteMode);
   remoteImagePasteModeRef.current = userPrefs.remoteImagePasteMode;
 
@@ -1806,7 +2187,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           },
         },
       }),
-      Placeholder.configure({
+      EmptyEditorPlaceholder.configure({
         placeholder: t('tiptap.placeholder'),
         emptyEditorClass: "is-editor-empty",
       }),
@@ -1844,6 +2225,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 return { height: attrs.height };
               },
             },
+          };
+        },
+        addKeyboardShortcuts() {
+          return {
+            Enter: () => handleEnterOnSelectedImage(this.editor, false),
+            "Shift-Enter": () => handleEnterOnSelectedImage(this.editor, true),
           };
         },
         addNodeView() {
@@ -3081,9 +3468,14 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   }, [cancelFormatPainter, editable, editor, isGuest, note.id, t]);
 
   useEffect(() => {
-    if (!editor || !editable || isGuest || editor.isDestroyed || !editor.isInitialized) return;
+    if (!formatPainterArmed || !editor || !editable || isGuest || editor.isDestroyed) return;
 
-    const editorDom = editor.view.dom;
+    let editorDom: HTMLElement;
+    try {
+      editorDom = editor.view.dom;
+    } catch {
+      return;
+    }
 
     const attemptApply = () => {
       const format = formatPainterRef.current;
@@ -3139,7 +3531,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     };
     const handleBlur = () => {
       window.setTimeout(() => {
-        if (formatPainterRef.current && !editor.isFocused) cancelFormatPainter();
+        if (formatPainterRef.current && !editor.isDestroyed && !editor.isFocused) {
+          cancelFormatPainter();
+        }
       }, 0);
     };
     const handlePointerDown = () => {
@@ -3153,7 +3547,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     const handlePointerUp = () => {
       if (!formatPainterPointerSelectingRef.current) return;
       formatPainterPointerSelectingRef.current = false;
-      scheduleApply(0);
+      // 留出短暂窗口等待 ProseMirror 将鼠标松手后的 DOM 选区同步进 editor.state.selection
+      scheduleApply(40);
     };
 
     editor.on("selectionUpdate", handleSelectionUpdate);
@@ -3172,7 +3567,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       window.removeEventListener("pointercancel", handlePointerUp);
       if (formatPainterApplyTimerRef.current) clearTimeout(formatPainterApplyTimerRef.current);
     };
-  }, [cancelFormatPainter, editable, editor, isGuest, t]);
+  }, [cancelFormatPainter, editable, editor, formatPainterArmed, isGuest, t]);
 
   useEffect(() => {
     cancelFormatPainter();
@@ -4277,7 +4672,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         });
         setImageBubble({ open: true, top, left });
       } else {
-        // 文本选区 → 显示格式化气泡
+        // 文本选区 → 格式刷待应用期间不弹格式化气泡，避免遮挡目标选区
+        if (formatPainterRef.current) {
+          setBubble(b => b.open ? { ...b, open: false } : b);
+          return;
+        }
         setImageBubble(b => b.open ? { ...b, open: false } : b);
         // 若文本长度为 0（全是不可见字符）也跳过
         const text = selectedText;
@@ -4469,35 +4868,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     };
   }, [editor, onEditorReady]);
 
-  // SEARCH-NOTE-BODY-HIGHLIGHT-01: 外部搜索关键词 → 高亮 + 定位
-  useEffect(() => {
-    if (!editor) return;
-    const view = editor.view;
-    const query = (searchQuery ?? "").trim();
-    try {
-      const tr = view.state.tr.setMeta(searchReplacePluginKey, {
-        query,
-        caseSensitive: false,
-        wholeWord: false,
-        useRegex: false,
-        activeIndex: 0,
-      });
-      view.dispatch(tr);
-      // 有命中时滚动到第一个
-      if (query) {
-        requestAnimationFrame(() => {
-          const st = searchReplacePluginKey.getState(view.state);
-          const matches = st?.matches;
-          if (matches && matches.length > 0) {
-            const m = matches[0];
-            const dom = view.domAtPos(m.from);
-            const el = dom?.node instanceof HTMLElement ? dom.node : dom.node?.parentElement;
-            el?.scrollIntoView({ behavior: "smooth", block: "center" });
-          }
-        });
-      }
-    } catch { /* 编辑器 doc 未就绪时静默 */ }
-  }, [editor, searchQuery]);
+  // 外部搜索关键词高亮与定位逻辑见 searchOpen 声明之后（与 SearchReplacePanel 联动，避免挂载时清空高亮）。
 
   /**
    * 桌面端格式菜单桥（macOS 原生菜单 / 快捷键 → Tiptap）
@@ -4530,6 +4901,24 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       const chain = editor.chain().focus();
       if (detail.align === "left" || detail.align === "center") {
         chain.setTextAlign(detail.align).run();
+        return;
+      }
+      if (detail.color === "text") {
+        const currentColor = editor.getAttributes("textStyle")?.color;
+        if (currentColor) {
+          chain.unsetColor().run();
+        } else {
+          chain.setColor(getLastShortcutColor("text")).run();
+        }
+        return;
+      }
+      if (detail.color === "highlight") {
+        const hasHighlight = editor.isActive("highlight") || Boolean(editor.getAttributes("highlight")?.color);
+        if (hasHighlight) {
+          chain.unsetHighlight().run();
+        } else {
+          chain.setHighlight({ color: getLastShortcutColor("highlight") }).run();
+        }
         return;
       }
       if (detail.mark) {
@@ -4827,6 +5216,24 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     };
     input.click();
   }, [captureEditorInsertAnchor, editor, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
+
+  const insertTextBox = useCallback(() => {
+    if (!editor || !editor.isEditable) return;
+    addBlockBelow(editor, "textBox", editor.state.selection.from);
+    editor.commands.focus();
+  }, [editor]);
+
+  // 响应文本框内部“插入图片”按钮（Issue #953）
+  useEffect(() => {
+    if (!editor) return;
+    const onTextBoxInsertImage = (event: Event) => {
+      if ((event as CustomEvent).detail?.editorId !== getSlashEditorId(editor)) return;
+      if (!editor.isEditable) return;
+      handleImageUpload();
+    };
+    window.addEventListener("nowen:textbox-insert-image", onTextBoxInsertImage);
+    return () => window.removeEventListener("nowen:textbox-insert-image", onTextBoxInsertImage);
+  }, [editor, handleImageUpload]);
 
   const handleImageUrlInsert = useCallback(async () => {
     if (!editor) return;
@@ -5140,6 +5547,15 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     setBubble((current) => ({ ...current, open: false }));
   }, [editor, note.id, note.title]);
 
+  const handleForwardToDiary = useCallback(() => {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    if (from >= to) return;
+    const text = editor.state.doc.textBetween(from, to, "\n").trim();
+    setBubble((current) => ({ ...current, open: false }));
+    void forwardSelectionToDiary(text, note.title);
+  }, [editor, note.title]);
+
   /**
    * 把一段可能是 Markdown 的文本注入到编辑器的 [from, to] 范围。
    * - 若检测到 Markdown 语法：直接转换为富文本 HTML 后插入，并弹 success toast 告知用户。
@@ -5244,6 +5660,90 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const [toolbarShadow, setToolbarShadow] = useState(false);
   // 查找替换面板开关；Ctrl/Cmd+F 切换。
   const [searchOpen, setSearchOpen] = useState(false);
+  const [externalSearchLocate, setExternalSearchLocate] = useState<{ query: string; requestId: number }>({
+    query: "",
+    requestId: 0,
+  });
+  const searchOpenRef = useRef(false);
+  searchOpenRef.current = searchOpen;
+
+  // SEARCH-NOTE-BODY-HIGHLIGHT-01: 全局搜索跳转（SearchCenter / CommandPalette / NoteList）→ 高亮 + 精确定位
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const pendingLocate = consumeSearchLocate(note.id);
+    if (pendingLocate) {
+      setExternalSearchLocate({ query: pendingLocate.query, requestId: pendingLocate.requestId });
+      setSearchOpen(true);
+      return;
+    }
+
+    const query = (searchQuery ?? "").trim();
+    if (!query) {
+      if (!searchOpenRef.current) {
+        try {
+          const view = editor.view;
+          const current = searchReplacePluginKey.getState(view.state);
+          if (current?.query) {
+            view.dispatch(view.state.tr.setMeta(searchReplacePluginKey, {
+              query: "",
+              caseSensitive: false,
+              wholeWord: false,
+              useRegex: false,
+              activeIndex: 0,
+            }));
+          }
+        } catch { /* 编辑器 doc 未就绪时静默 */ }
+      }
+      return;
+    }
+
+    try {
+      const view = editor.view;
+      view.dispatch(view.state.tr.setMeta(searchReplacePluginKey, {
+        query,
+        caseSensitive: false,
+        wholeWord: false,
+        useRegex: false,
+        activeIndex: 0,
+      }));
+      markSearchLocateApplied(note.id);
+      requestAnimationFrame(() => {
+        if (editor.isDestroyed) return;
+        const st = searchReplacePluginKey.getState(view.state);
+        const m = st?.matches?.[0];
+        if (!m) return;
+        const top = scrollSearchMatchIntoView({
+          view,
+          match: m,
+          container: scrollContainerRef.current ?? undefined,
+          behavior: "auto",
+        });
+        if (top === null) {
+          view.dom
+            .querySelector<HTMLElement>(".search-match-active")
+            ?.scrollIntoView({ block: "center", inline: "nearest" });
+        }
+      });
+    } catch { /* 编辑器 doc 未就绪时静默 */ }
+  }, [editor, note.id, note.content, searchQuery]);
+
+  // 笔记正文包含已上传自定义字体标记时，自动确保对应 @font-face 已注入
+  useEffect(() => {
+    if (typeof note.content === "string" && note.content.includes("CustomFont-")) {
+      void loadEditorCustomFonts();
+    }
+  }, [note.id, note.content]);
+
+  // 当前笔记已打开时再次通过全局搜索/命令面板触发定位
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    return subscribeSearchLocate((request) => {
+      if (request.targetId !== note.id) return;
+      consumeSearchLocate(note.id);
+      setExternalSearchLocate({ query: request.query, requestId: request.requestId });
+      setSearchOpen(true);
+    });
+  }, [editor, note.id]);
   const perfRenderSnapshot = isPhaseAPerfEnabled() ? {
     note,
     onUpdate,
@@ -5331,8 +5831,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         const root = scrollContainerRef.current?.parentElement;
         const active = document.activeElement;
         const inEditor = root && active instanceof Node && root.contains(active);
-        // 编辑器内 / 已打开搜索面板 时才接管，避免影响全局浏览器查找
-        if (inEditor || searchOpen) {
+        const inOtherEditable =
+          active instanceof HTMLElement
+          && !inEditor
+          && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
+        const hasOpenDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+        // 编辑器内、已打开搜索面板、或未聚焦其他输入框/弹窗时接管，避免误唤起浏览器原生查找
+        if (inEditor || searchOpen || (!inOtherEditable && !hasOpenDialog)) {
           e.preventDefault();
           setSearchOpen(true);
         }
@@ -5516,194 +6021,240 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             toolbarShadow && "shadow-[0_2px_8px_-2px_rgba(0,0,0,0.08)] dark:shadow-[0_2px_8px_-2px_rgba(0,0,0,0.4)]",
           )}
         >
-        <ToolbarButton onClick={() => window.dispatchEvent(new CustomEvent("nowen:open-block-menu", { detail: { editorId: getSlashEditorId(editor) } }))} title={t("slash.blockMenu")}><MoreHorizontal size={iconSize} /></ToolbarButton>
-        <ToolbarButton className="max-md:hidden" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title={t('tiptap.undo')}>
-          <Undo size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton className="max-md:hidden" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title={t('tiptap.redo')}>
-          <Redo size={iconSize} />
-        </ToolbarButton>
-
-        <ToolbarDivider className="max-md:hidden" />
-
-        <ToolbarButton
-          className="max-md:hidden"
-          onClick={() => toggleHeadingSmart(editor, 1)}
-          isActive={editor.isActive("heading", { level: 1 })}
-          title={t('tiptap.heading1')}
-        >
-          <Heading1 size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          className={mobileLiteActive ? undefined : "max-md:hidden"}
-          onClick={() => toggleHeadingSmart(editor, 2)}
-          isActive={editor.isActive("heading", { level: 2 })}
-          title={t('tiptap.heading2')}
-        >
-          <Heading2 size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => toggleHeadingSmart(editor, 3)}
-          isActive={editor.isActive("heading", { level: 3 })}
-          title={t('tiptap.heading3')}
-        >
-          <Heading3 size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => toggleHeadingSmart(editor, 4)}
-          isActive={editor.isActive("heading", { level: 4 })}
-          title={t('tiptap.heading4')}
-        >
-          <Heading4 size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => toggleHeadingSmart(editor, 5)}
-          isActive={editor.isActive("heading", { level: 5 })}
-          title={t('tiptap.heading5')}
-        >
-          <Heading5 size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => toggleHeadingSmart(editor, 6)}
-          isActive={editor.isActive("heading", { level: 6 })}
-          title={t('tiptap.heading6')}
-        >
-          <Heading6 size={iconSize} />
-        </ToolbarButton>
-
-        <ToolbarDivider />
-
-        <ToolbarButton
-          className="max-md:hidden"
-          onClick={() => editor.chain().focus().toggleBold().run()}
-          isActive={editor.isActive("bold")}
-          title={t('tiptap.bold')}
-        >
-          <Bold size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-          isActive={editor.isActive("italic")}
-          title={t('tiptap.italic')}
-        >
-          <Italic size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleUnderline().run()}
-          isActive={editor.isActive("underline")}
-          title={t('tiptap.underline')}
-        >
-          <UnderlineIcon size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleStrike().run()}
-          isActive={editor.isActive("strike")}
-          title={t('tiptap.strikethrough')}
-        >
-          <Strikethrough size={iconSize} />
-        </ToolbarButton>
-        <FontSizePopover editor={editor} iconSize={iconSize} />
-        <LineHeightPopover editor={editor} iconSize={iconSize} />
-        <ColorPopover editor={editor} iconSize={iconSize} />
-        <ToolbarButton
-          onClick={toggleFormatPainter}
-          isActive={formatPainterArmed}
-          disabled={!editable || isGuest}
-          title={formatPainterArmed
-            ? t("tiptap.formatPainterCancel", { defaultValue: "取消格式刷 (Esc)" })
-            : t("tiptap.formatPainter", { defaultValue: "格式刷" })}
-        >
-          <Paintbrush size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={openLinkEditor}
-          isActive={editor.isActive("link")}
-          title={t('tiptap.link')}
-        >
-          <LinkIcon size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleCode().run()}
-          isActive={editor.isActive("code")}
-          title={t('tiptap.inlineCode')}
-        >
-          <Code size={iconSize} />
-        </ToolbarButton>
-
-        <ToolbarDivider />
-
-        <ToolbarButton
-          className="max-md:hidden"
-          onClick={() => toggleBulletListSmart(editor)}
-          isActive={activeListType === "bulletList"}
-          title={t('tiptap.bulletList')}
-        >
-          <List size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => toggleOrderedListSmart(editor)}
-          isActive={activeListType === "orderedList"}
-          title={t('tiptap.orderedList')}
-        >
-          <ListOrdered size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleTaskList().run()}
-          isActive={activeListType === "taskList"}
-          title={t('tiptap.taskList')}
-        >
-          <CheckSquare size={iconSize} />
-        </ToolbarButton>
-
-        <ToolbarDivider />
-
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-          isActive={editor.isActive("blockquote")}
-          title={t('tiptap.blockquote')}
-        >
-          <Quote size={iconSize} />
-        </ToolbarButton>
-
-        <ToolbarDivider />
-
-        <ToolbarButton
-          onClick={toggleCodeBlockStrict}
-          isActive={editor.isActive("codeBlock")}
-          title={t('tiptap.codeBlock')}
-        >
-          <FileCode size={iconSize} />
-        </ToolbarButton>
-        {!isGuest && !note.isTrashed && (
-          <ToolbarButton onClick={insertEncryptedRegion} disabled={!editable} title={t("encryptedBlock.insertTooltip")}>
-            <FileLock2 size={iconSize} />
-          </ToolbarButton>
+        {showToolbarGroup("blockMenu") && (
+          <ToolbarButton onClick={() => window.dispatchEvent(new CustomEvent("nowen:open-block-menu", { detail: { editorId: getSlashEditorId(editor) } }))} title={t("slash.blockMenu")}><MoreHorizontal size={iconSize} /></ToolbarButton>
         )}
-        <ToolbarButton
-          onClick={handleForceMarkdownConversion}
-          disabled={!editable || isGuest}
-          title={t("tiptap.markdownForceConvert")}
-        >
-          <FileType size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().setHorizontalRule().run()}
-          title={t('tiptap.horizontalRule')}
-        >
-          <Minus size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton className="max-md:hidden" onClick={handleImageUpload} title={t('tiptap.insertImage')}>
-          <ImagePlus size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton onClick={handleImageUrlInsert} title={t('tiptap.insertImageUrl')}>
-          <ExternalLink size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton onClick={handleVideoUrlInsert} title={t('tiptap.insertVideoLink')}>
-          <Film size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton className={mobileLiteActive ? undefined : "max-md:hidden"} onClick={handleVideoUpload} title={t('tiptap.uploadLocalVideo')}>
-          <Upload size={iconSize} />
-        </ToolbarButton>
+        {showToolbarGroup("history") && (
+          <>
+            <ToolbarButton className="max-md:hidden" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title={t('tiptap.undo')}>
+              <Undo size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton className="max-md:hidden" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title={t('tiptap.redo')}>
+              <Redo size={iconSize} />
+            </ToolbarButton>
+            <ToolbarDivider className="max-md:hidden" />
+          </>
+        )}
+
+        {showToolbarGroup("headings") && (
+          <>
+            <ToolbarButton
+              className="max-md:hidden"
+              onClick={() => toggleHeadingSmart(editor, 1)}
+              isActive={editor.isActive("heading", { level: 1 })}
+              title={t('tiptap.heading1')}
+            >
+              <Heading1 size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              className={mobileLiteActive ? undefined : "max-md:hidden"}
+              onClick={() => toggleHeadingSmart(editor, 2)}
+              isActive={editor.isActive("heading", { level: 2 })}
+              title={t('tiptap.heading2')}
+            >
+              <Heading2 size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => toggleHeadingSmart(editor, 3)}
+              isActive={editor.isActive("heading", { level: 3 })}
+              title={t('tiptap.heading3')}
+            >
+              <Heading3 size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => toggleHeadingSmart(editor, 4)}
+              isActive={editor.isActive("heading", { level: 4 })}
+              title={t('tiptap.heading4')}
+            >
+              <Heading4 size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => toggleHeadingSmart(editor, 5)}
+              isActive={editor.isActive("heading", { level: 5 })}
+              title={t('tiptap.heading5')}
+            >
+              <Heading5 size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => toggleHeadingSmart(editor, 6)}
+              isActive={editor.isActive("heading", { level: 6 })}
+              title={t('tiptap.heading6')}
+            >
+              <Heading6 size={iconSize} />
+            </ToolbarButton>
+            <ToolbarDivider />
+          </>
+        )}
+
+        {showToolbarGroup("textStyle") && (
+          <>
+            <ToolbarButton
+              className="max-md:hidden"
+              onClick={() => editor.chain().focus().toggleBold().run()}
+              isActive={editor.isActive("bold")}
+              title={t('tiptap.bold')}
+            >
+              <Bold size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleItalic().run()}
+              isActive={editor.isActive("italic")}
+              title={t('tiptap.italic')}
+            >
+              <Italic size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleUnderline().run()}
+              isActive={editor.isActive("underline")}
+              title={t('tiptap.underline')}
+            >
+              <UnderlineIcon size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleStrike().run()}
+              isActive={editor.isActive("strike")}
+              title={t('tiptap.strikethrough')}
+            >
+              <Strikethrough size={iconSize} />
+            </ToolbarButton>
+          </>
+        )}
+        {showToolbarGroup("typography") && (
+          <>
+            {/* 字号 / 行距 / 颜色 / 格式刷 */}
+            <FontFamilyPopover editor={editor} />
+            <FontSizePopover editor={editor} iconSize={iconSize} />
+            <LineHeightPopover editor={editor} iconSize={iconSize} />
+            <ColorPopover editor={editor} iconSize={iconSize} />
+            <ToolbarButton
+              onClick={toggleFormatPainter}
+              isActive={formatPainterArmed}
+              disabled={!editable || isGuest}
+              title={formatPainterArmed
+                ? t("tiptap.formatPainterCancel", { defaultValue: "取消格式刷 (Esc)" })
+                : t("tiptap.formatPainter", { defaultValue: "格式刷" })}
+            >
+              <Paintbrush size={iconSize} />
+            </ToolbarButton>
+          </>
+        )}
+        {showToolbarGroup("linkCode") && (
+          <>
+            <ToolbarButton
+              onClick={openLinkEditor}
+              isActive={editor.isActive("link")}
+              title={t('tiptap.link')}
+            >
+              <LinkIcon size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleCode().run()}
+              isActive={editor.isActive("code")}
+              title={t('tiptap.inlineCode')}
+            >
+              <Code size={iconSize} />
+            </ToolbarButton>
+            <ToolbarDivider />
+          </>
+        )}
+
+        {showToolbarGroup("lists") && (
+          <>
+            <ToolbarButton
+              className="max-md:hidden"
+              onClick={() => toggleBulletListSmart(editor)}
+              isActive={activeListType === "bulletList"}
+              title={t('tiptap.bulletList')}
+            >
+              <List size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => toggleOrderedListSmart(editor)}
+              isActive={activeListType === "orderedList"}
+              title={t('tiptap.orderedList')}
+            >
+              <ListOrdered size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleTaskList().run()}
+              isActive={activeListType === "taskList"}
+              title={t('tiptap.taskList')}
+            >
+              <CheckSquare size={iconSize} />
+            </ToolbarButton>
+            <ToolbarDivider />
+          </>
+        )}
+
+        {showToolbarGroup("quoteCodeBlock") && (
+          <>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleBlockquote().run()}
+              isActive={editor.isActive("blockquote")}
+              title={t('tiptap.blockquote')}
+            >
+              <Quote size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={toggleCodeBlockStrict}
+              isActive={editor.isActive("codeBlock")}
+              title={t('tiptap.codeBlock')}
+            >
+              <FileCode size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={handleForceMarkdownConversion}
+              disabled={!editable || isGuest}
+              title={t("tiptap.markdownForceConvert")}
+            >
+              <FileType size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().setHorizontalRule().run()}
+              title={t('tiptap.horizontalRule')}
+            >
+              <Minus size={iconSize} />
+            </ToolbarButton>
+            <ToolbarDivider />
+          </>
+        )}
+
+        {showToolbarGroup("media") && (
+          <>
+            <ToolbarButton className="max-md:hidden" onClick={handleImageUpload} title={t('tiptap.insertImage')}>
+              <ImagePlus size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton onClick={handleImageUrlInsert} title={t('tiptap.insertImageUrl')}>
+              <ExternalLink size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton onClick={handleVideoUrlInsert} title={t('tiptap.insertVideoLink')}>
+              <Film size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton className={mobileLiteActive ? undefined : "max-md:hidden"} onClick={handleVideoUpload} title={t('tiptap.uploadLocalVideo')}>
+              <Upload size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={handleAttachmentUpload}
+              title={t("tiptap.uploadAndInsertAttachment", { defaultValue: "上传新附件" })}
+            >
+              <Paperclip size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={openVoiceRecorder}
+              disabled={!editable || isGuest || !!note.isTrashed}
+              title={t("voice.record")}
+            >
+              <Mic size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={openAttachmentLibrary}
+              title={t("tiptap.insertExistingAttachment", { defaultValue: "从文件管理插入" })}
+            >
+              <FolderSearch size={iconSize} />
+            </ToolbarButton>
+          </>
+        )}
+
         {mobileLiteActive && (
           <ToolbarButton
             className="md:hidden"
@@ -5715,132 +6266,135 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             <span className="text-[10px] font-semibold leading-none">首2</span>
           </ToolbarButton>
         )}
-        <ToolbarButton
-          onClick={handleAttachmentUpload}
-          title={t("tiptap.uploadAndInsertAttachment", { defaultValue: "上传新附件" })}
-        >
-          <Paperclip size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={openVoiceRecorder}
-          disabled={!editable || isGuest || !!note.isTrashed}
-          title={t("voice.record")}
-        >
-          <Mic size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={openAttachmentLibrary}
-          title={t("tiptap.insertExistingAttachment", { defaultValue: "从文件管理插入" })}
-        >
-          <FolderSearch size={iconSize} />
-        </ToolbarButton>
-        <TableGridPicker iconSize={iconSize} onPick={insertTable} />
-        <ToolbarButton onClick={insertMermaid} title={t('tiptap.insertMermaid')}>
-          <Workflow size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => window.dispatchEvent(new CustomEvent("nowen:open-mindmap-insert"))}
-          disabled={!editable || isGuest}
-          title={t('tiptap.insertMindMap')}
-        >
-          <BrainCircuit size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton onClick={insertMath} title={t('tiptap.insertMath')}>
-          <Sigma size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton onClick={insertFootnote} title={t('tiptap.insertFootnote')}>
-          <BookOpen size={iconSize} />
-        </ToolbarButton>
 
-        <ToolbarDivider />
+        {showToolbarGroup("advancedBlocks") && (
+          <>
+            <ToolbarButton
+              onClick={insertTextBox}
+              disabled={!editable}
+              title={t("richText.insertTextBox")}
+            >
+              <LayoutPanelTop size={iconSize} />
+            </ToolbarButton>
+            {!isGuest && !note.isTrashed && (
+              <ToolbarButton onClick={insertEncryptedRegion} disabled={!editable} title={t("encryptedBlock.insertTooltip")}>
+                <FileLock2 size={iconSize} />
+              </ToolbarButton>
+            )}
+            <TableGridPicker iconSize={iconSize} onPick={insertTable} />
+            <ToolbarButton onClick={insertMermaid} title={t('tiptap.insertMermaid')}>
+              <Workflow size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => window.dispatchEvent(new CustomEvent("nowen:open-mindmap-insert"))}
+              disabled={!editable || isGuest}
+              title={t('tiptap.insertMindMap')}
+            >
+              <BrainCircuit size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton onClick={insertMath} title={t('tiptap.insertMath')}>
+              <Sigma size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton onClick={insertFootnote} title={t('tiptap.insertFootnote')}>
+              <BookOpen size={iconSize} />
+            </ToolbarButton>
+            <ToolbarDivider />
+          </>
+        )}
 
-        <ToolbarButton
-          onClick={() => {
-            // Code blocks own their indentation even when nested in a list item.
-            // Route them through changeIndent before list commands can move the surrounding item.
-            if (editor.isActive("codeBlock")) {
-              (editor.chain().focus() as any).changeIndent(1).run();
-              return;
-            }
-            if (editor.isActive("taskList")) {
-              if (editor.chain().focus().sinkListItem("taskItem").run()) return;
-            } else if (editor.isActive("bulletList") || editor.isActive("orderedList")) {
-              if (editor.chain().focus().sinkListItem("listItem").run()) {
-                normalizeAdjacentLists(editor);
-                return;
-              }
-            }
-            (editor.chain().focus() as any).changeIndent(1).run();
-          }}
-          title={t('tiptap.indent')}
-        >
-          <Indent size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => {
-            // Code blocks own their indentation even when nested in a list item.
-            // Route them through changeIndent before list commands can move the surrounding item.
-            if (editor.isActive("codeBlock")) {
-              (editor.chain().focus() as any).changeIndent(-1).run();
-              return;
-            }
-            if (editor.isActive("taskList")) {
-              if (editor.chain().focus().liftListItem("taskItem").run()) return;
-            } else if (editor.isActive("bulletList") || editor.isActive("orderedList")) {
-              if (editor.chain().focus().liftListItem("listItem").run()) {
-                normalizeAdjacentLists(editor);
-                return;
-              }
-            }
-            (editor.chain().focus() as any).changeIndent(-1).run();
-          }}
-          title={t('tiptap.outdent')}
-        >
-          <Outdent size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          className="max-md:hidden"
-          onClick={() => editor.chain().focus().toggleFirstLineIndent().run()}
-          isActive={editor.isActive("paragraph", { firstLineIndent: 2 })}
-          disabled={!editor.isActive("paragraph")}
-          title={t("tiptap.firstLineIndent2", { defaultValue: "首行缩进 2 字符" })}
-        >
-          <span className="text-[10px] font-semibold leading-none">首2</span>
-        </ToolbarButton>
+        {showToolbarGroup("indentAlign") && (
+          <>
+            <ToolbarButton
+              onClick={() => {
+                // Code blocks own their indentation even when nested in a list item.
+                // Route them through changeIndent before list commands can move the surrounding item.
+                if (editor.isActive("codeBlock")) {
+                  (editor.chain().focus() as any).changeIndent(1).run();
+                  return;
+                }
+                if (editor.isActive("taskList")) {
+                  if (editor.chain().focus().sinkListItem("taskItem").run()) return;
+                } else if (editor.isActive("bulletList") || editor.isActive("orderedList")) {
+                  if (editor.chain().focus().sinkListItem("listItem").run()) {
+                    normalizeAdjacentLists(editor);
+                    return;
+                  }
+                }
+                (editor.chain().focus() as any).changeIndent(1).run();
+              }}
+              title={t('tiptap.indent')}
+            >
+              <Indent size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => {
+                // Code blocks own their indentation even when nested in a list item.
+                // Route them through changeIndent before list commands can move the surrounding item.
+                if (editor.isActive("codeBlock")) {
+                  (editor.chain().focus() as any).changeIndent(-1).run();
+                  return;
+                }
+                if (editor.isActive("taskList")) {
+                  if (editor.chain().focus().liftListItem("taskItem").run()) return;
+                } else if (editor.isActive("bulletList") || editor.isActive("orderedList")) {
+                  if (editor.chain().focus().liftListItem("listItem").run()) {
+                    normalizeAdjacentLists(editor);
+                    return;
+                  }
+                }
+                (editor.chain().focus() as any).changeIndent(-1).run();
+              }}
+              title={t('tiptap.outdent')}
+            >
+              <Outdent size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              className="max-md:hidden"
+              onClick={() => editor.chain().focus().toggleFirstLineIndent().run()}
+              isActive={editor.isActive("paragraph", { firstLineIndent: 2 })}
+              disabled={!editor.isActive("paragraph")}
+              title={t("tiptap.firstLineIndent2", { defaultValue: "首行缩进 2 字符" })}
+            >
+              <span className="text-[10px] font-semibold leading-none">首2</span>
+            </ToolbarButton>
 
-        <ToolbarDivider />
+            <ToolbarDivider />
 
-        <ToolbarButton
-          onClick={() => editor.chain().focus().setTextAlign('left').run()}
-          isActive={editor.isActive({ textAlign: 'left' })}
-          title={t('tiptap.alignLeft')}
-        >
-          <AlignLeft size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().setTextAlign('center').run()}
-          isActive={editor.isActive({ textAlign: 'center' })}
-          title={t('tiptap.alignCenter')}
-        >
-          <AlignCenter size={iconSize} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().setTextAlign('right').run()}
-          isActive={editor.isActive({ textAlign: 'right' })}
-          title={t('tiptap.alignRight')}
-        >
-          <AlignRight size={iconSize} />
-        </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().setTextAlign('left').run()}
+              isActive={editor.isActive({ textAlign: 'left' })}
+              title={t('tiptap.alignLeft')}
+            >
+              <AlignLeft size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().setTextAlign('center').run()}
+              isActive={editor.isActive({ textAlign: 'center' })}
+              title={t('tiptap.alignCenter')}
+            >
+              <AlignCenter size={iconSize} />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().setTextAlign('right').run()}
+              isActive={editor.isActive({ textAlign: 'right' })}
+              title={t('tiptap.alignRight')}
+            >
+              <AlignRight size={iconSize} />
+            </ToolbarButton>
+          </>
+        )}
 
-        <span className="hidden md:inline-flex">
-          <ToolbarButton
-            onClick={() => setSearchOpen((v) => !v)}
-            isActive={searchOpen}
-            title={t('searchReplace.toolbarTitle') || '查找替换 (Ctrl+F)'}
-          >
-            <Search size={iconSize} />
-          </ToolbarButton>
-        </span>
+        {showToolbarGroup("searchCapture") && (
+          <span className="hidden md:inline-flex">
+            <ToolbarButton
+              onClick={() => setSearchOpen((v) => !v)}
+              isActive={searchOpen}
+              title={t('searchReplace.toolbarTitle') || '查找替换 (Ctrl+F)'}
+            >
+              <Search size={iconSize} />
+            </ToolbarButton>
+          </span>
+        )}
 
         {/* 表格操作按钮（仅在光标在表格内时显示） */}
         {editor.isActive('table') && (
@@ -5879,7 +6433,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           </>
         )}
 
-        {!isGuest && (
+        {!isGuest && showToolbarGroup("searchCapture") && (
           <>
             <ToolbarDivider />
             <ToolbarButton
@@ -5891,6 +6445,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             {editorActions.menu("editor.toolbar.actions", { iconSize })}
           </>
         )}
+
+        <ToolbarDivider className="max-md:hidden" />
+        <span className="hidden md:inline-flex">
+          <RichTextToolbarCustomizer iconSize={iconSize} aiAvailable={aiAvailable} />
+        </span>
       </div>
       </CollapsibleEditorToolbar>
       </>
@@ -5904,6 +6463,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           open={searchOpen}
           onClose={() => setSearchOpen(false)}
           editable={editable}
+          initialQuery={externalSearchLocate.query}
+          locateRequestId={externalSearchLocate.requestId}
         />
       )}
 
@@ -5967,28 +6528,138 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
       {/* 选区气泡菜单：文本格式化（手动实现，fixed 定位，避免被 overflow-auto 裁剪） */}
       {editor && editable && bubble.open && (
+        editorExperience.selectionMenuStyle === "vertical" && !isMobile ? (
+          <div
+            role="menu"
+            aria-label={t("editorExperience.selectionMenuStyleTitle")}
+            className="fixed z-50 w-52 max-h-[380px] overflow-y-auto rounded-xl border border-app-border bg-app-elevated/98 p-1.5 shadow-2xl backdrop-blur-md space-y-0.5"
+            style={{
+              top: Math.max(8, Math.min(bubble.top, window.innerHeight - 340)),
+              left: Math.max(8, Math.min(bubble.left, window.innerWidth - 216)),
+            }}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {aiAvailable && !isGuest && !note.isTrashed && !isMenuGroupHidden("ai") && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(new CustomEvent("nowen:open-editor-agent", { detail: { focusInput: true } }));
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-300"
+                >
+                  <Sparkles size={13} />
+                  <span>{t("tiptap.askAi")}</span>
+                </button>
+                <div className="my-1 h-px bg-app-border/70" />
+              </>
+            )}
+            {!isMenuGroupHidden("clipboard") && (
+              <>
+                <button type="button" onClick={() => void copySelectionText()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
+                  <Copy size={13} className="text-tx-secondary" />
+                  <span>{t("common.copy", { defaultValue: "复制" })}</span>
+                </button>
+                <button type="button" onClick={() => void selectAllText()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
+                  <ArrowUp size={13} className="text-tx-secondary" />
+                  <span>{t("tiptap.selectAllText")}</span>
+                </button>
+                <div className="my-1 h-px bg-app-border/70" />
+              </>
+            )}
+            {!isMenuGroupHidden("format") && (
+              <>
+                <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-app-hover", editor.isActive("bold") ? "text-accent-primary font-medium" : "text-tx-primary")}>
+                  <Bold size={13} />
+                  <span>{t("tiptap.bold")}</span>
+                </button>
+                <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-app-hover", editor.isActive("italic") ? "text-accent-primary font-medium" : "text-tx-primary")}>
+                  <Italic size={13} />
+                  <span>{t("tiptap.italic")}</span>
+                </button>
+                <button type="button" onClick={() => editor.chain().focus().toggleUnderline().run()} className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-app-hover", editor.isActive("underline") ? "text-accent-primary font-medium" : "text-tx-primary")}>
+                  <UnderlineIcon size={13} />
+                  <span>{t("tiptap.underline")}</span>
+                </button>
+                <button type="button" onClick={() => editor.chain().focus().toggleStrike().run()} className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-app-hover", editor.isActive("strike") ? "text-accent-primary font-medium" : "text-tx-primary")}>
+                  <Strikethrough size={13} />
+                  <span>{t("tiptap.strikethrough")}</span>
+                </button>
+                <button type="button" onClick={toggleFormatPainter} disabled={!editable || isGuest} className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-app-hover disabled:opacity-40", formatPainterArmed ? "text-accent-primary font-medium" : "text-tx-primary")}>
+                  <Paintbrush size={13} />
+                  <span>{t("tiptap.formatPainter", { defaultValue: "格式刷" })}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => editor.chain().focus().unsetMark("textStyle").unsetMark("highlight").unsetMark("bold").unsetMark("italic").unsetMark("underline").unsetMark("strike").unsetMark("code").run()}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover"
+                >
+                  <Eraser size={13} className="text-tx-secondary" />
+                  <span>{t("tiptap.clearFormat")}</span>
+                </button>
+                <div className="my-1 h-px bg-app-border/70" />
+              </>
+            )}
+            {!isMenuGroupHidden("typography") && (
+              <>
+                <div className="flex items-center gap-1 px-1.5 py-1">
+                  <FontFamilyPopover editor={editor} compact />
+                  <FontSizePopover editor={editor} iconSize={14} compact />
+                  <LineHeightPopover editor={editor} iconSize={14} compact />
+                  <ColorPopover editor={editor} iconSize={14} compact />
+                </div>
+                <div className="my-1 h-px bg-app-border/70" />
+              </>
+            )}
+            {!isMenuGroupHidden("codeLink") && (
+              <>
+                <button type="button" onClick={() => editor.chain().focus().toggleCode().run()} className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-app-hover", editor.isActive("code") ? "text-accent-primary font-medium" : "text-tx-primary")}>
+                  <Code size={13} />
+                  <span>{t("tiptap.inlineCode")}</span>
+                </button>
+                <button type="button" onClick={() => void openLinkEditor()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
+                  <LinkIcon size={13} className="text-tx-secondary" />
+                  <span>{t("tiptap.link")}</span>
+                </button>
+                <button type="button" onClick={toggleCodeBlockStrict} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
+                  <FileCode size={13} className="text-tx-secondary" />
+                  <span>{t("tiptap.codeBlock")}</span>
+                </button>
+              </>
+            )}
+            {!isGuest && !isMenuGroupHidden("capture") && (
+              <>
+                <div className="my-1 h-px bg-app-border/70" />
+                <button type="button" onClick={openTaskCapture} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
+                  <ClipboardPlus size={13} className="text-blue-500" />
+                  <span>{t("tasks.quickCaptureToInbox", { defaultValue: "快速捕获到收集箱" })}</span>
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
         <div
           className="fixed z-50 flex items-center gap-0.5 bg-app-elevated border border-app-border rounded-lg shadow-lg p-1 overflow-x-auto max-w-[calc(100vw-16px)]"
           style={{ top: bubble.top, left: bubble.left }}
           onMouseDown={(e) => e.preventDefault()} // 阻止点击按钮时 editor blur
         >
-          {!isGuest && !note.isTrashed && (
+          {aiAvailable && !isGuest && !note.isTrashed && !isMenuGroupHidden("ai") && (
             <div className="flex shrink-0 items-center gap-0.5 pr-1 mr-0.5 border-r border-app-border">
               <button
                 type="button"
                 onClick={() => {
                   window.dispatchEvent(new CustomEvent("nowen:open-editor-agent", { detail: { focusInput: true } }));
                 }}
-                title="打开 AI 助手处理选中文本（Cmd/Ctrl + J）"
+                title={t("tiptap.askAiTitle")}
                 className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-gradient-to-r from-indigo-500/12 to-violet-500/12 px-2 text-xs font-medium text-indigo-600 transition-colors hover:from-indigo-500/20 hover:to-violet-500/20 dark:text-indigo-300"
               >
                 <Sparkles size={13} />
-                <span>问 AI</span>
+                <span>{t("tiptap.askAi")}</span>
               </button>
               {[
-                { action: "polish", label: "润色" },
-                { action: "shorten", label: "精简" },
-                { action: "translate_en", label: "译英" },
+                { action: "polish", labelKey: "tiptap.aiPolish" },
+                { action: "shorten", labelKey: "tiptap.aiShorten" },
+                { action: "translate_en", labelKey: "tiptap.aiTranslateEn" },
               ].map((item) => (
                 <button
                   key={item.action}
@@ -6000,37 +6671,43 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                       }),
                     );
                   }}
-                  title={`一键${item.label}选中文本`}
+                  title={t(item.labelKey)}
                   className="inline-flex h-7 shrink-0 items-center rounded-md px-1.5 text-[11px] font-medium text-tx-secondary transition-colors hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300"
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </button>
               ))}
             </div>
           )}
-                    <ToolbarButton
-            onClick={() => void copySelectionText()}
-            title={t('tiptap.copySelectionText')}
-          >
-            <Copy size={14} />
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={() => void selectAllText()}
-            title={t('tiptap.selectAllText')}
-          >
-            <ArrowUp size={14} />
-          </ToolbarButton>
-          {!isGuest && !note.isTrashed && <ToolbarButton onClick={insertEncryptedRegion} title={t("encryptedBlock.selectedText")}>{t("encryptedBlock.encrypt")}</ToolbarButton>}
-          <ToolbarButton
-            onClick={toggleFormatPainter}
-            isActive={formatPainterArmed}
-            disabled={!editable || isGuest}
-            title={formatPainterArmed
-              ? t("tiptap.formatPainterCancel", { defaultValue: "取消格式刷 (Esc)" })
-              : t("tiptap.formatPainter", { defaultValue: "格式刷" })}
-          >
-            <Paintbrush size={14} />
-          </ToolbarButton>
+          {!isMenuGroupHidden("clipboard") && (
+            <>
+              <ToolbarButton
+                onClick={() => void copySelectionText()}
+                title={t('tiptap.copySelectionText')}
+              >
+                <Copy size={14} />
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={() => void selectAllText()}
+                title={t('tiptap.selectAllText')}
+              >
+                <ArrowUp size={14} />
+              </ToolbarButton>
+            </>
+          )}
+          {!isGuest && !note.isTrashed && !isMenuGroupHidden("block") && <ToolbarButton onClick={insertEncryptedRegion} title={t("encryptedBlock.selectedText")}>{t("encryptedBlock.encrypt")}</ToolbarButton>}
+          {!isMenuGroupHidden("format") && (
+            <ToolbarButton
+              onClick={toggleFormatPainter}
+              isActive={formatPainterArmed}
+              disabled={!editable || isGuest}
+              title={formatPainterArmed
+                ? t("tiptap.formatPainterCancel", { defaultValue: "取消格式刷 (Esc)" })
+                : t("tiptap.formatPainter", { defaultValue: "格式刷" })}
+            >
+              <Paintbrush size={14} />
+            </ToolbarButton>
+          )}
           {selectedTextAction?.type === "phone" && (
             <ToolbarButton
               onClick={() => {
@@ -6051,87 +6728,102 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               <ExternalLink size={14} />
             </ToolbarButton>
           )}
-<ToolbarButton
-            onClick={() => editor.chain().focus().toggleBold().run()}
-            isActive={editor.isActive("bold")}
-            title={t('tiptap.bold')}
-          >
-            <Bold size={14} />
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-            isActive={editor.isActive("italic")}
-            title={t('tiptap.italic')}
-          >
-            <Italic size={14} />
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleUnderline().run()}
-            isActive={editor.isActive("underline")}
-            title={t('tiptap.underline')}
-          >
-            <UnderlineIcon size={14} />
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleStrike().run()}
-            isActive={editor.isActive("strike")}
-            title={t('tiptap.strikethrough')}
-          >
-            <Strikethrough size={14} />
-          </ToolbarButton>
-          {/* 字号 + 颜色 / 背景色：选区气泡同步暴露，移动端常用 */}
-          <FontSizePopover editor={editor} iconSize={14} compact />
-          <LineHeightPopover editor={editor} iconSize={14} compact />
-          <ColorPopover editor={editor} iconSize={14} compact />
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleCode().run()}
-            isActive={editor.isActive("code")}
-            title={t('tiptap.inlineCode')}
-          >
-            <Code size={14} />
-          </ToolbarButton>
-          {/* 链接：选区有内容时一键转链接（或编辑已有链接），省得跑顶部工具栏 */}
-          <ToolbarButton
-            onClick={openLinkEditor}
-            isActive={editor.isActive("link")}
-            title={t('tiptap.link')}
-          >
-            <LinkIcon size={14} />
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={toggleCodeBlockStrict}
-            isActive={editor.isActive("codeBlock")}
-            title={t('tiptap.codeBlock')}
-          >
-            <FileCode size={14} />
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={handleForceMarkdownConversion}
-            disabled={!editable || isGuest}
-            title={t("tiptap.markdownForceConvert")}
-          >
-            <FileType size={14} />
-          </ToolbarButton>
-          {/* 清除全部 inline 文本格式（Mod-Shift-X 同等效果） */}
-          <ToolbarButton
-            onClick={() =>
-              editor
-                .chain()
-                .focus()
-                .unsetMark("textStyle")
-                .unsetMark("highlight")
-                .unsetMark("bold")
-                .unsetMark("italic")
-                .unsetMark("underline")
-                .unsetMark("strike")
-                .unsetMark("code")
-                .run()
-            }
-            title={t('tiptap.clearFormat') || "清除格式 (Ctrl+Shift+X)"}
-          >
-            <Eraser size={14} />
-          </ToolbarButton>
-          {!isGuest && (
+          {!isMenuGroupHidden("format") && (
+            <>
+              <ToolbarButton
+                onClick={() => editor.chain().focus().toggleBold().run()}
+                isActive={editor.isActive("bold")}
+                title={t('tiptap.bold')}
+              >
+                <Bold size={14} />
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+                isActive={editor.isActive("italic")}
+                title={t('tiptap.italic')}
+              >
+                <Italic size={14} />
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={() => editor.chain().focus().toggleUnderline().run()}
+                isActive={editor.isActive("underline")}
+                title={t('tiptap.underline')}
+              >
+                <UnderlineIcon size={14} />
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+                isActive={editor.isActive("strike")}
+                title={t('tiptap.strikethrough')}
+              >
+                <Strikethrough size={14} />
+              </ToolbarButton>
+            </>
+          )}
+          {!isMenuGroupHidden("typography") && (
+            <>
+              {/* 字体 + 字号 + 行距 + 颜色 / 背景色：选区气泡同步暴露，移动端常用 */}
+              <FontFamilyPopover editor={editor} compact />
+              <FontSizePopover editor={editor} iconSize={14} compact />
+              <LineHeightPopover editor={editor} iconSize={14} compact />
+              <ColorPopover editor={editor} iconSize={14} compact />
+            </>
+          )}
+          {!isMenuGroupHidden("codeLink") && (
+            <>
+              <ToolbarButton
+                onClick={() => editor.chain().focus().toggleCode().run()}
+                isActive={editor.isActive("code")}
+                title={t('tiptap.inlineCode')}
+              >
+                <Code size={14} />
+              </ToolbarButton>
+              {/* 链接：选区有内容时一键转链接（或编辑已有链接），省得跑顶部工具栏 */}
+              <ToolbarButton
+                onClick={openLinkEditor}
+                isActive={editor.isActive("link")}
+                title={t('tiptap.link')}
+              >
+                <LinkIcon size={14} />
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={toggleCodeBlockStrict}
+                isActive={editor.isActive("codeBlock")}
+                title={t('tiptap.codeBlock')}
+              >
+                <FileCode size={14} />
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={handleForceMarkdownConversion}
+                disabled={!editable || isGuest}
+                title={t("tiptap.markdownForceConvert")}
+              >
+                <FileType size={14} />
+              </ToolbarButton>
+            </>
+          )}
+          {!isMenuGroupHidden("format") && (
+            /* 清除全部 inline 文本格式（Mod-Shift-X 同等效果） */
+            <ToolbarButton
+              onClick={() =>
+                editor
+                  .chain()
+                  .focus()
+                  .unsetMark("textStyle")
+                  .unsetMark("highlight")
+                  .unsetMark("bold")
+                  .unsetMark("italic")
+                  .unsetMark("underline")
+                  .unsetMark("strike")
+                  .unsetMark("code")
+                  .run()
+              }
+              title={t('tiptap.clearFormat') || "清除格式 (Ctrl+Shift+X)"}
+            >
+              <Eraser size={14} />
+            </ToolbarButton>
+          )}
+          {!isGuest && !isMenuGroupHidden("capture") && (
             <>
               <div className="w-px h-4 bg-app-border mx-0.5" />
               <ToolbarButton
@@ -6140,7 +6832,15 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               >
                 <ClipboardPlus size={14} className="text-blue-500" />
               </ToolbarButton>
-              {aiAvailable && (
+              {!note.isTrashed && (
+                <ToolbarButton
+                  onClick={handleForwardToDiary}
+                  title={t("tiptap.forwardToDiary", { defaultValue: "转发到说说" })}
+                >
+                  <MessageSquareQuote size={14} className="text-emerald-500" />
+                </ToolbarButton>
+              )}
+              {aiAvailable && !isMenuGroupHidden("ai") && (
                 <ToolbarButton onClick={openAIAssistant} title={t('agent.quickRewrite')}>
                   <Sparkles size={14} className="text-violet-500" />
                 </ToolbarButton>
@@ -6149,6 +6849,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             </>
           )}
         </div>
+        )
       )}
 
       {/* 链接气泡菜单：光标停在链接内（无选区）或鼠标 hover 链接时浮出 — 打开 / 编辑 / 取消链接 */}
@@ -6194,7 +6895,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                   const id = linkBubble.href.match(/\/api\/attachments\/([0-9a-fA-F-]{36})/)?.[1];
                   if (id) void loadAndShowAttachmentDetail(id);
                 }}
-                title="查看附件详情"
+                title={t("tiptap.viewAttachmentDetails", { defaultValue: "查看附件详情" })}
               >
                 <Info size={14} />
               </ToolbarButton>
@@ -6796,13 +7497,44 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       <div
         ref={setScrollContainerRef}
         data-note-reading-scroll="richtext"
-        className={cn(scrollLayout.content, "px-4 md:px-8 pb-12")}
+        className={cn(scrollLayout.content, "px-4 md:pl-11 md:pr-8 pb-12")}
         style={{ paddingBottom: "calc(3rem + var(--keyboard-height, 0px) + var(--outline-scroll-reserve, 0px))" }}
+        onContextMenu={(event) => {
+          if (!editable || isMobile || !editorExperience.enableEditorContextMenu || event.shiftKey) return;
+          const targetEl = event.target as HTMLElement | null;
+          // 保留图片、链接与非编辑态元素自身的菜单，不抢占
+          if (targetEl?.closest("img, a, [data-popover], [role='menu']")) return;
+          event.preventDefault();
+          const coords = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
+          const blockPos = coords?.pos ?? editor.state.selection.from;
+          setBubble((b) => (b.open ? { ...b, open: false } : b));
+          setContextMenu({
+            open: true,
+            top: event.clientY,
+            left: event.clientX,
+            blockPos,
+          });
+        }}
       >
         <AttachmentNoteContext.Provider value={isGuest ? null : note.id}>
           <EditorContent editor={editor} />
         </AttachmentNoteContext.Provider>
         <RichTextBlockControls editor={editor} editable={editable} isMobile={isMobile} />
+        <RichTextContextMenu
+          editor={editor}
+          state={contextMenu}
+          editable={editable}
+          isGuest={isGuest}
+          isTrashed={Boolean(note.isTrashed)}
+          aiAvailable={aiAvailable}
+          onClose={() => setContextMenu((prev) => (prev.open ? { ...prev, open: false } : prev))}
+          onCopySelection={copySelectionText}
+          onSelectAll={selectAllText}
+          onOpenLinkEditor={() => void openLinkEditor()}
+          onInsertImage={handleImageUpload}
+          onInsertTextBox={insertTextBox}
+          onForwardToDiary={handleForwardToDiary}
+        />
       <NoteLinkHoverPreview root={editor.view.dom} />
       </div>
 
@@ -6817,6 +7549,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         <AttachmentDetailDrawer
           attachmentId={attachmentPreview.id}
           onClose={() => setAttachmentPreview(null)}
+          onConvertToNote={(detail) => {
+            const sourceNoteId = noteRef.current?.id;
+            if (!sourceNoteId) return;
+            setAttachmentPreview(null);
+            requestHtmlAttachmentConvert({ noteId: sourceNoteId, attachmentId: detail.id, filename: detail.filename });
+          }}
           renderPreview={
             attachmentPreview.isDocx
               ? (detail, expanded) => (

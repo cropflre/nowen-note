@@ -7,6 +7,7 @@ import type { ContextMenuItem } from "../ContextMenu";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const apiMocks = vi.hoisted(() => ({
+    currentWorkspace: "personal",
     getTasks: vi.fn(),
     getTask: vi.fn(),
     getTaskStats: vi.fn(),
@@ -45,6 +46,17 @@ const i18nMocks = vi.hoisted(() => ({
 const reportExport = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@/lib/taskReportExport", () => ({ exportTaskReport: reportExport }));
 
+const realtimeEvents = vi.hoisted(() => new EventTarget());
+vi.mock("@/lib/realtime", () => ({
+    realtime: {
+        on: (name: string, handler: (payload: unknown) => void) => {
+            const listener = (event: Event) => handler((event as CustomEvent).detail);
+            realtimeEvents.addEventListener(name, listener);
+            return () => realtimeEvents.removeEventListener(name, listener);
+        },
+    },
+}));
+
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: i18nMocks.t, i18n: { language: "zh-CN" } }),
 }));
@@ -57,7 +69,7 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
-    getCurrentWorkspace: () => "personal",
+    getCurrentWorkspace: () => apiMocks.currentWorkspace,
     api: {
         getTasks: apiMocks.getTasks,
         getTask: apiMocks.getTask,
@@ -111,19 +123,6 @@ vi.mock("../tasks/useTaskTree", () => ({
         expandedTaskIds: new Set<string>(),
         toggleExpand: vi.fn(),
         isTreeMode: false,
-    }),
-}));
-
-vi.mock("../tasks/useTaskProjects", () => ({
-    useTaskProjects: () => ({
-        projects: [],
-        selectedProjectId: null,
-        setSelectedProjectId: vi.fn(),
-        createProject: vi.fn(),
-        updateProject: vi.fn(),
-        deleteProject: vi.fn(),
-        refreshCounts: vi.fn(),
-        reload: vi.fn(),
     }),
 }));
 
@@ -273,10 +272,12 @@ describe("TaskCenter quick-add integration", () => {
 
     beforeEach(async () => {
         localStorage.clear();
+        apiMocks.currentWorkspace = "personal";
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2026-07-08T10:00:00"));
 
         apiMocks.getTasks.mockResolvedValue([]);
+        apiMocks.getTaskProjects.mockResolvedValue([]);
         apiMocks.getTaskStats.mockResolvedValue(makeStats());
         apiMocks.getTaskDependencies.mockResolvedValue([]);
         apiMocks.getReminderOverview.mockResolvedValue({ missed: [], today: [], upcoming: [], disabled: [] });
@@ -302,7 +303,70 @@ describe("TaskCenter quick-add integration", () => {
         host.remove();
         document.body.innerHTML = "";
         vi.useRealTimers();
+        vi.unstubAllGlobals();
         vi.clearAllMocks();
+    });
+
+    it("refreshes open desktop projects, counts and filtered tasks after local sync", async () => {
+        vi.stubGlobal("nowenDesktop", { isDesktop: true });
+        const project = { id: "project", name: "Current project", taskCount: 0, completedCount: 0 };
+        apiMocks.getTaskProjects.mockResolvedValue([project]);
+        await renderTaskCenter(root);
+        const projectButton = Array.from(host.querySelectorAll("button"))
+            .find((button) => button.textContent?.includes("Current project"))!;
+        await act(async () => { projectButton.click(); });
+        expect(apiMocks.getTasks).toHaveBeenLastCalledWith("all", undefined, project.id, undefined);
+
+        apiMocks.getTasks.mockResolvedValue([makeTask({ id: "remote-task", projectId: project.id })]);
+        apiMocks.getTaskProjects.mockResolvedValue([
+            { ...project, taskCount: 1, completedCount: 1 },
+            { id: "empty", name: "New empty project" },
+        ]);
+        apiMocks.getTasks.mockClear();
+        apiMocks.getTaskProjects.mockClear();
+        await act(async () => {
+            realtimeEvents.dispatchEvent(new CustomEvent("tasks:changed", { detail: { workspaceId: "other-workspace" } }));
+        });
+        expect(apiMocks.getTasks).not.toHaveBeenCalled();
+        expect(apiMocks.getTaskProjects).not.toHaveBeenCalled();
+
+        await act(async () => {
+            realtimeEvents.dispatchEvent(new CustomEvent("tasks:changed", { detail: { workspaceId: null } }));
+        });
+        expect(apiMocks.getTasks).toHaveBeenCalledWith("all", undefined, project.id, undefined);
+        expect(host.querySelector('[data-task-context-id="remote-task"]')).not.toBeNull();
+        expect(projectButton.textContent).toContain("1/1");
+        expect(host.textContent).toContain("New empty project");
+    });
+
+    it("keeps the current desktop workspace when earlier task and project reads finish late", async () => {
+        vi.stubGlobal("nowenDesktop", { isDesktop: true });
+        await renderTaskCenter(root);
+        let finishTasks!: (rows: ReturnType<typeof makeTask>[]) => void;
+        let finishProjects!: (rows: { id: string; name: string }[]) => void;
+        apiMocks.getTasks.mockImplementationOnce(() => new Promise((resolve) => { finishTasks = resolve; }));
+        apiMocks.getTaskProjects.mockImplementationOnce(() => new Promise((resolve) => { finishProjects = resolve; }));
+        await act(async () => {
+            realtimeEvents.dispatchEvent(new CustomEvent("tasks:changed", { detail: { workspaceId: null } }));
+        });
+
+        apiMocks.currentWorkspace = "team";
+        apiMocks.getTasks.mockResolvedValue([makeTask({ id: "team-task", workspaceId: "team" })]);
+        apiMocks.getTaskProjects.mockResolvedValue([{ id: "team-project", name: "Team project" }]);
+        await act(async () => { window.dispatchEvent(new Event("nowen:workspace-changed")); });
+        expect(host.querySelector('[data-task-context-id="team-task"]')).not.toBeNull();
+        expect(host.textContent).toContain("Team project");
+
+        apiMocks.getTaskProjects.mockResolvedValue([{ id: "reconnected-project", name: "Reconnected project" }]);
+        await act(async () => { realtimeEvents.dispatchEvent(new Event("open")); });
+        await act(async () => {
+            finishTasks([makeTask({ id: "stale-task" })]);
+            finishProjects([{ id: "stale-project", name: "Stale project" }]);
+        });
+        expect(host.querySelector('[data-task-context-id="team-task"]')).not.toBeNull();
+        expect(host.querySelector('[data-task-context-id="stale-task"]')).toBeNull();
+        expect(host.textContent).toContain("Reconnected project");
+        expect(host.textContent).not.toContain("Stale project");
     });
 
     it("creates task with parsed fields and creates reminders", async () => {
@@ -336,6 +400,27 @@ describe("TaskCenter quick-add integration", () => {
         expect(apiMocks.createTaskReminder).toHaveBeenNthCalledWith(2, "new-task", 180);
 
         expect(input!.value).toBe("");
+    });
+
+    it("DCC-002: quick add preserves title commas in the create payload while parsing a reminder", async () => {
+        await renderTaskCenter(root);
+        const input = host.querySelector<HTMLInputElement>("[aria-label='tasks.newTask']")!;
+        const submit = host.querySelector<HTMLButtonElement>("[aria-label='tasks.add']")!;
+        await act(async () => {
+            setInputValue(input, "今天下午3点，确认报价，联系客户, 发邮件，提前3小时");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            await flush();
+        });
+        await act(async () => {
+            submit.click();
+            await flush();
+        });
+        expect(apiMocks.createTask).toHaveBeenCalledOnce();
+        expect(apiMocks.createTask).toHaveBeenCalledWith(expect.objectContaining({
+            title: "确认报价，联系客户, 发邮件",
+            dueAt: "2026-07-08T15:00",
+        }));
+        expect(apiMocks.createTaskReminder).toHaveBeenCalledWith("new-task", 180);
     });
 
     it("creates a task using manual date, time and reminders over recognized fields", async () => {

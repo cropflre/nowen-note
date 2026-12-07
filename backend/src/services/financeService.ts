@@ -26,7 +26,7 @@ import {
 } from "../lib/financeMath";
 
 export class FinanceError extends Error {
-  constructor(readonly status: 400 | 404 | 409, readonly code: string, message: string) {
+  constructor(readonly status: 400 | 404 | 409 | 422, readonly code: string, message: string) {
     super(message);
   }
 }
@@ -194,6 +194,14 @@ interface TransactionRow {
   tagsJson: string;
   linkedItemId: string | null;
   linkedNoteId: string | null;
+  externalId: string | null;
+  payee: string;
+  source: string;
+  importBatchId: string | null;
+  importHash: string | null;
+  timeAmountHash: string | null;
+  amountGrossCents: number | null;
+  refundCents: number;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -455,7 +463,7 @@ export class FinanceService {
     return publicTransaction(row);
   }
 
-  listTransactions(query: Record<string, string | undefined>) {
+  private buildTransactionFilter(query: Record<string, string | undefined>): { whereSql: string; params: unknown[] } {
     const where = ["t.userId = ?", "t.deletedAt IS NULL"];
     const params: unknown[] = [this.userId];
     if (query.month) {
@@ -480,14 +488,104 @@ export class FinanceService {
       where.push("t.linkedItemId = ?");
       params.push(query.itemId);
     }
+    if (query.importBatchId) {
+      where.push("t.importBatchId = ?");
+      params.push(query.importBatchId);
+    }
+    if (query.source) {
+      where.push("t.source = ?");
+      params.push(query.source.trim().slice(0, 40));
+    }
     const keyword = query.keyword?.trim();
     if (keyword) {
-      where.push("(t.note LIKE ? ESCAPE '\\' OR t.tagsJson LIKE ? ESCAPE '\\')");
+      where.push("(t.note LIKE ? ESCAPE '\\' OR t.payee LIKE ? ESCAPE '\\' OR t.tagsJson LIKE ? ESCAPE '\\')");
       const like = `%${keyword.slice(0, 100).replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-      params.push(like, like);
+      params.push(like, like, like);
     }
+    return { whereSql: where.join(" AND "), params };
+  }
+
+  private parseTransactionPagination(query: Record<string, string | undefined>): { limit: number; offset: number } {
+    const DEFAULT_LIMIT = 5000;
+    const MAX_LIMIT = 5000;
+
+    let limit = DEFAULT_LIMIT;
+    const rawLimit = query.limit?.trim();
+    if (rawLimit !== undefined && rawLimit !== "") {
+      if (!/^\d+$/.test(rawLimit)) throw bad("INVALID_PAGINATION", "limit must be an integer between 1 and 5000");
+      const parsed = Number(rawLimit);
+      if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
+        throw bad("INVALID_PAGINATION", "limit must be an integer between 1 and 5000");
+      }
+      limit = parsed;
+    }
+
+    const rawOffset = query.offset?.trim();
+    const rawPage = query.page?.trim();
+    let parsedPage: number | null = null;
+    if (rawPage !== undefined && rawPage !== "") {
+      if (!/^\d+$/.test(rawPage)) throw bad("INVALID_PAGINATION", "page must be an integer >= 1");
+      const parsed = Number(rawPage);
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        throw bad("INVALID_PAGINATION", "page must be an integer >= 1");
+      }
+      parsedPage = parsed;
+    }
+
+    let offset = 0;
+    if (rawOffset !== undefined && rawOffset !== "") {
+      if (!/^\d+$/.test(rawOffset)) throw bad("INVALID_PAGINATION", "offset must be a non-negative integer");
+      const parsed = Number(rawOffset);
+      if (!Number.isSafeInteger(parsed) || parsed < 0) {
+        throw bad("INVALID_PAGINATION", "offset must be a non-negative integer");
+      }
+      offset = parsed;
+    } else if (parsedPage !== null) {
+      offset = (parsedPage - 1) * limit;
+    }
+
+    return { limit, offset };
+  }
+
+  listTransactionsPage(query: Record<string, string | undefined>): {
+    items: ReturnType<typeof publicTransaction>[];
+    total: number;
+    limit: number;
+    offset: number;
+    hasMore: boolean;
+  } {
+    const { whereSql, params } = this.buildTransactionFilter(query);
+    const { limit, offset } = this.parseTransactionPagination(query);
+    const totalRow = this.db.prepare(
+      `SELECT COUNT(*) AS total FROM finance_transactions t WHERE ${whereSql}`,
+    ).get(...params) as { total: number } | undefined;
+    const total = Number(totalRow?.total ?? 0);
     const rows = this.db.prepare(
-      `${this.transactionSelect(where.join(" AND "))} ORDER BY t.occurredOn DESC, t.createdAt DESC LIMIT 5000`,
+      `${this.transactionSelect(whereSql)} ORDER BY t.occurredOn DESC, t.createdAt DESC, t.id DESC LIMIT ? OFFSET ?`,
+    ).all(...params, limit, offset) as Array<TransactionRow & Record<string, unknown>>;
+    const items = rows.map(publicTransaction);
+    return {
+      items,
+      total,
+      limit,
+      offset,
+      hasMore: offset + items.length < total,
+    };
+  }
+
+  listTransactions(query: Record<string, string | undefined>) {
+    return this.listTransactionsPage(query).items;
+  }
+
+  private listAllTransactionsForExport(query: Record<string, string | undefined>) {
+    const hasExplicitPagination =
+      (query.limit !== undefined && query.limit.trim() !== "")
+      || (query.offset !== undefined && query.offset.trim() !== "")
+      || (query.page !== undefined && query.page.trim() !== "");
+    if (hasExplicitPagination) return this.listTransactions(query);
+    const { whereSql, params } = this.buildTransactionFilter(query);
+    const rows = this.db.prepare(
+      `${this.transactionSelect(whereSql)} ORDER BY t.occurredOn DESC, t.createdAt DESC, t.id DESC`,
     ).all(...params) as Array<TransactionRow & Record<string, unknown>>;
     return rows.map(publicTransaction);
   }
@@ -535,6 +633,20 @@ export class FinanceService {
     const categoryKind: CategoryKind | null = type === "expense" || type === "income" ? type : null;
     const categoryId = categoryKind ? this.assertCategoryKind(optionalId(pick("categoryId"), "categoryId"), categoryKind) : null;
     const tagValue = has(body, "tags") ? body.tags : base ? JSON.parse(base.tagsJson) : undefined;
+    const rawExternalId = pick("externalId");
+    const externalId = rawExternalId === undefined || rawExternalId === null || rawExternalId === ""
+      ? null
+      : text(rawExternalId, "externalId", 160);
+    const payee = text(pick("payee"), "payee", 200);
+    const source = text(pick("source"), "source", 40);
+    const rawGross = pick("amountGrossCents");
+    const amountGrossCents = rawGross === undefined || rawGross === null
+      ? null
+      : amount(rawGross, "amountGrossCents", { allowZero: true });
+    const rawRefund = pick("refundCents");
+    const refundCents = rawRefund === undefined || rawRefund === null
+      ? 0
+      : amount(rawRefund, "refundCents", { allowZero: true });
     return {
       type,
       amountCents,
@@ -546,6 +658,11 @@ export class FinanceService {
       tagsJson: JSON.stringify(tags(tagValue)),
       linkedItemId: this.assertOwnedItem(optionalId(pick("linkedItemId"), "linkedItemId")),
       linkedNoteId: this.assertOwnedNote(optionalId(pick("linkedNoteId"), "linkedNoteId")),
+      externalId,
+      payee,
+      source,
+      amountGrossCents,
+      refundCents,
     };
   }
 
@@ -582,15 +699,24 @@ export class FinanceService {
   }
 
   private insertTransaction(id: string, tx: ReturnType<FinanceService["normalizeTransaction"]>): void {
-    this.db.prepare(`
-      INSERT INTO finance_transactions (
-        id, userId, type, amountCents, categoryId, accountId, targetAccountId, occurredOn,
-        note, tagsJson, linkedItemId, linkedNoteId
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id, this.userId, tx.type, tx.amountCents, tx.categoryId, tx.accountId, tx.targetAccountId, tx.occurredOn,
-      tx.note, tx.tagsJson, tx.linkedItemId, tx.linkedNoteId,
-    );
+    try {
+      this.db.prepare(`
+        INSERT INTO finance_transactions (
+          id, userId, type, amountCents, categoryId, accountId, targetAccountId, occurredOn,
+          note, tagsJson, linkedItemId, linkedNoteId,
+          externalId, payee, source, amountGrossCents, refundCents
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id, this.userId, tx.type, tx.amountCents, tx.categoryId, tx.accountId, tx.targetAccountId, tx.occurredOn,
+        tx.note, tx.tagsJson, tx.linkedItemId, tx.linkedNoteId,
+        tx.externalId, tx.payee, tx.source, tx.amountGrossCents, tx.refundCents,
+      );
+    } catch (error) {
+      if (isUniqueExternalIdError(error)) {
+        throw new FinanceError(409, "EXTERNAL_ID_CONFLICT", "Transaction externalId already exists");
+      }
+      throw error;
+    }
   }
 
   private saleItemFor(transactionId: string): AssetRow | undefined {
@@ -611,15 +737,26 @@ export class FinanceService {
         }
       }
       const tx = this.normalizeTransaction(body, current);
-      this.db.prepare(`
-        UPDATE finance_transactions
-        SET type = ?, amountCents = ?, categoryId = ?, accountId = ?, targetAccountId = ?, occurredOn = ?,
-            note = ?, tagsJson = ?, linkedItemId = ?, linkedNoteId = ?, updatedAt = datetime('now')
-        WHERE id = ? AND userId = ?
-      `).run(
-        tx.type, tx.amountCents, tx.categoryId, tx.accountId, tx.targetAccountId, tx.occurredOn,
-        tx.note, tx.tagsJson, tx.linkedItemId, tx.linkedNoteId, id, this.userId,
-      );
+      try {
+        this.db.prepare(`
+          UPDATE finance_transactions
+          SET type = ?, amountCents = ?, categoryId = ?, accountId = ?, targetAccountId = ?, occurredOn = ?,
+              note = ?, tagsJson = ?, linkedItemId = ?, linkedNoteId = ?,
+              externalId = ?, payee = ?, source = ?, amountGrossCents = ?, refundCents = ?,
+              updatedAt = datetime('now')
+          WHERE id = ? AND userId = ?
+        `).run(
+          tx.type, tx.amountCents, tx.categoryId, tx.accountId, tx.targetAccountId, tx.occurredOn,
+          tx.note, tx.tagsJson, tx.linkedItemId, tx.linkedNoteId,
+          tx.externalId, tx.payee, tx.source, tx.amountGrossCents, tx.refundCents,
+          id, this.userId,
+        );
+      } catch (error) {
+        if (isUniqueExternalIdError(error)) {
+          throw new FinanceError(409, "EXTERNAL_ID_CONFLICT", "Transaction externalId already exists");
+        }
+        throw error;
+      }
       const saleItem = this.saleItemFor(id);
       if (saleItem && tx.occurredOn !== current.occurredOn) {
         this.db.prepare("UPDATE finance_asset_items SET endedOn = ?, updatedAt = datetime('now') WHERE id = ? AND userId = ?")
@@ -742,18 +879,23 @@ export class FinanceService {
 
   private insertAsset(id: string, body: Body, links: { purchaseTransactionId?: string } = {}): string {
     const item = this.normalizeAsset(body);
-    const status = oneOf<AssetStatus>(body.status ?? "active", ["active", "idle", "retired"], "status");
-    const endedOn = status === "retired" ? date(body.endedOn, "endedOn", localDateKey()) : null;
+    const status = oneOf<AssetStatus>(body.status ?? "active", ASSET_STATUSES, "status");
+    const soldPriceCents = status === "sold"
+      ? (has(body, "soldPriceCents") ? amount(body.soldPriceCents, "soldPriceCents", { allowZero: true }) : 0)
+      : null;
+    const endedOn = status === "retired" || status === "sold"
+      ? date(body.endedOn ?? body.soldOn, "endedOn", localDateKey())
+      : null;
     this.db.prepare(`
       INSERT INTO finance_asset_items (
         id, userId, name, categoryId, status, purchasePriceCents, extraCostCents, valuationMode,
         manualValueCents, annualDepreciationBp, salvageValueCents, purchasedOn, startedOn, endedOn,
-        warrantyUntil, targetDays, note, linkedNoteId, purchaseTransactionId
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        soldPriceCents, warrantyUntil, targetDays, note, linkedNoteId, purchaseTransactionId
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, this.userId, item.name, item.categoryId, status, item.purchasePriceCents, item.extraCostCents, item.valuationMode,
       item.manualValueCents, item.annualDepreciationBp, item.salvageValueCents, item.purchasedOn, item.startedOn, endedOn,
-      item.warrantyUntil, item.targetDays, item.note, item.linkedNoteId, links.purchaseTransactionId ?? null,
+      soldPriceCents, item.warrantyUntil, item.targetDays, item.note, item.linkedNoteId, links.purchaseTransactionId ?? null,
     );
     return id;
   }
@@ -777,25 +919,40 @@ export class FinanceService {
       const item = this.normalizeAsset(body, current);
       let status = current.status;
       let endedOn = current.endedOn;
+      let soldPriceCents = current.soldPriceCents;
       if (has(body, "status") && body.status !== current.status) {
-        if (current.status === "sold") throw new FinanceError(409, "ASSET_SOLD", "Delete the sale transaction to undo a sale");
-        status = oneOf<AssetStatus>(body.status, ["active", "idle", "retired"], "status");
+        if (current.status === "sold" && current.saleTransactionId) {
+          throw new FinanceError(409, "ASSET_SOLD", "Delete the sale transaction to undo a sale");
+        }
+        status = oneOf<AssetStatus>(body.status, ASSET_STATUSES, "status");
       }
-      if (status === "retired") {
+      if (status === "sold") {
+        if (has(body, "soldPriceCents")) {
+          if (current.saleTransactionId && body.soldPriceCents !== current.soldPriceCents) {
+            throw new FinanceError(409, "ASSET_SOLD", "Delete the sale transaction to change a linked sale price");
+          }
+          soldPriceCents = amount(body.soldPriceCents, "soldPriceCents", { allowZero: true });
+        } else if (soldPriceCents === null) {
+          soldPriceCents = 0;
+        }
+        endedOn = date(body.endedOn ?? body.soldOn, "endedOn", current.endedOn ?? localDateKey());
+      } else if (status === "retired") {
         endedOn = date(body.endedOn, "endedOn", current.endedOn ?? localDateKey());
-      } else if (status !== "sold") {
+        soldPriceCents = null;
+      } else {
         endedOn = null;
+        soldPriceCents = null;
       }
       this.db.prepare(`
         UPDATE finance_asset_items
         SET name = ?, categoryId = ?, status = ?, purchasePriceCents = ?, extraCostCents = ?, valuationMode = ?,
             manualValueCents = ?, annualDepreciationBp = ?, salvageValueCents = ?, purchasedOn = ?, startedOn = ?,
-            endedOn = ?, warrantyUntil = ?, targetDays = ?, note = ?, linkedNoteId = ?, updatedAt = datetime('now')
+            endedOn = ?, soldPriceCents = ?, warrantyUntil = ?, targetDays = ?, note = ?, linkedNoteId = ?, updatedAt = datetime('now')
         WHERE id = ? AND userId = ?
       `).run(
         item.name, item.categoryId, status, item.purchasePriceCents, item.extraCostCents, item.valuationMode,
         item.manualValueCents, item.annualDepreciationBp, item.salvageValueCents, item.purchasedOn, item.startedOn,
-        endedOn, item.warrantyUntil, item.targetDays, item.note, item.linkedNoteId, id, this.userId,
+        endedOn, soldPriceCents, item.warrantyUntil, item.targetDays, item.note, item.linkedNoteId, id, this.userId,
       );
       return this.getAsset(id);
     })();
@@ -927,7 +1084,7 @@ export class FinanceService {
     const lines: string[] = [];
     if (type === "transactions") {
       lines.push(labels.transactionHeader.join(","));
-      for (const tx of this.listTransactions(query)) {
+      for (const tx of this.listAllTransactionsForExport(query)) {
         lines.push([
           csvCell(tx.occurredOn),
           csvCell(labels.type[tx.type]),
@@ -938,6 +1095,9 @@ export class FinanceService {
           csvCell(tx.note, { text: true }),
           csvCell(tx.tags.join(" "), { text: true }),
           csvCell(tx.linkedItemName, { text: true }),
+          csvCell(tx.payee, { text: true }),
+          csvCell(tx.source, { text: true }),
+          csvCell(tx.externalId, { text: true }),
         ].join(","));
       }
     } else if (type === "assets") {
@@ -968,18 +1128,28 @@ export class FinanceService {
 
 const CSV_LABELS = {
   "zh-CN": {
-    transactionHeader: ["日期", "类型", "金额(元)", "分类", "账户", "目标账户", "备注", "标签", "关联物品"],
+    transactionHeader: ["日期", "类型", "金额(元)", "分类", "账户", "目标账户", "备注", "标签", "关联物品", "交易对方", "来源", "外部单号"],
     assetHeader: ["名称", "分类", "状态", "购入价(元)", "附加成本(元)", "当前价值(元)", "售出价(元)", "购入日期", "结束日期", "持有天数", "日均成本(元)", "备注"],
     type: { expense: "支出", income: "收入", transfer: "转账", adjustment: "余额校准" },
     status: { active: "在役", idle: "闲置", sold: "已售出", retired: "已退役" },
   },
   en: {
-    transactionHeader: ["Date", "Type", "Amount", "Category", "Account", "Target account", "Note", "Tags", "Linked item"],
+    transactionHeader: ["Date", "Type", "Amount", "Category", "Account", "Target account", "Note", "Tags", "Linked item", "Payee", "Source", "External ID"],
     assetHeader: ["Name", "Category", "Status", "Purchase price", "Extra cost", "Current value", "Sold price", "Purchased on", "Ended on", "Holding days", "Daily cost", "Note"],
     type: { expense: "Expense", income: "Income", transfer: "Transfer", adjustment: "Adjustment" },
     status: { active: "Active", idle: "Idle", sold: "Sold", retired: "Retired" },
   },
 } as const;
+
+function isUniqueExternalIdError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: string; message?: string };
+  return (
+    (err.code === "SQLITE_CONSTRAINT_UNIQUE" || err.code === "SQLITE_CONSTRAINT")
+    && typeof err.message === "string"
+    && err.message.includes("externalId")
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Response mappers（去掉 userId / deletedAt 等内部字段）
@@ -1010,7 +1180,14 @@ function publicTransaction(row: TransactionRow & Record<string, unknown>) {
     targetAccountId: row.targetAccountId, targetAccountName: (row.targetAccountName as string | null) ?? null,
     occurredOn: row.occurredOn, note: row.note, tags: JSON.parse(row.tagsJson) as string[],
     linkedItemId: row.linkedItemId, linkedItemName: (row.linkedItemName as string | null) ?? null,
-    linkedNoteId: row.linkedNoteId, createdAt: row.createdAt, updatedAt: row.updatedAt,
+    linkedNoteId: row.linkedNoteId,
+    externalId: row.externalId ?? null,
+    payee: row.payee ?? "",
+    source: row.source ?? "",
+    importBatchId: row.importBatchId ?? null,
+    amountGrossCents: row.amountGrossCents ?? null,
+    refundCents: row.refundCents ?? 0,
+    createdAt: row.createdAt, updatedAt: row.updatedAt,
   };
 }
 
