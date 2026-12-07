@@ -378,9 +378,14 @@ async function assertPersonalTaskLinks(body: Record<string, unknown>, request: R
 
 async function handlePersonalReminderRequest(request: Request, url: URL): Promise<Response> {
   const match = /^\/api\/task-reminders\/([^/]+)$/.exec(url.pathname);
-  if (!match || !["GET", "POST"].includes(request.method.toUpperCase())
+  const method = request.method.toUpperCase();
+  if (!match || !["GET", "POST", "PUT"].includes(method)
     || ["overview", "schedule", "recent", "test-now"].includes(match[1])) {
-    throw new ScopeDeniedError("MCP 仅允许读取或创建个人任务提醒");
+    throw new ScopeDeniedError("MCP 仅允许读取、创建或更新个人任务提醒");
+  }
+  if (method === "PUT") {
+    policy.assertWritable("更新任务提醒");
+    return originalFetch(request);
   }
   const task = await originalFetch(new Request(new URL(`/api/tasks/${match[1]}`, baseUrl), {
     headers: requestAuthHeaders(request),
@@ -839,6 +844,53 @@ async function scopedFetch(input: string | URL | Request, init?: RequestInit): P
     }
     if (url.pathname === "/api/task-projects" || url.pathname.startsWith("/api/task-projects/")) {
       return await handlePersonalProjectRequest(request, url);
+    }
+    if (
+      url.pathname === "/api/habits" ||
+      url.pathname.startsWith("/api/habits/") ||
+      url.pathname === "/api/user-preferences/task-day-plans" ||
+      url.pathname.startsWith("/api/user-preferences/task-day-plans/") ||
+      url.pathname === "/api/user-preferences/task-time-blocks" ||
+      url.pathname.startsWith("/api/user-preferences/task-time-blocks/") ||
+      url.pathname === "/api/user-preferences/task-metadata" ||
+      url.pathname.startsWith("/api/user-preferences/task-metadata/")
+    ) {
+      const ws = url.searchParams.get("workspaceId");
+      if (ws && ws !== "personal") {
+        throw new ScopeDeniedError("MCP 仅允许访问个人空间的任务与习惯");
+      }
+      return originalFetch(request);
+    }
+    if (url.pathname === "/api/diary" || url.pathname.startsWith("/api/diary/")) {
+      const ws = url.searchParams.get("workspaceId");
+      if (ws && ws !== "personal") {
+        throw new ScopeDeniedError("MCP 仅允许访问个人空间的说说");
+      }
+      return originalFetch(request);
+    }
+    if (url.pathname === "/api/finance" || url.pathname.startsWith("/api/finance/")) {
+      return originalFetch(request);
+    }
+    if (url.pathname === "/api/url-import" && request.method.toUpperCase() === "POST") {
+      await ensureDescendantsHydrated(request);
+      const body = await readJson(request);
+      const notebookId = typeof body.notebookId === "string" ? body.notebookId.trim() : "";
+      if (!notebookId) {
+        throw new ScopeDeniedError("scoped MCP 导入网页文章时必须提供授权的 notebookId");
+      }
+      policy.assertNotebookAllowed(notebookId, "导入网页文章");
+      return originalFetch(request);
+    }
+    const versionMatch = /^\/api\/shares\/note\/([^/]+)\/versions(?:\/[^/]+(?:\/restore)?)?$/.exec(url.pathname);
+    if (versionMatch && ["GET", "POST"].includes(request.method.toUpperCase())) {
+      await ensureDescendantsHydrated(request);
+      const noteRes = await originalFetch(new Request(new URL(`/api/notes/${versionMatch[1]}`, baseUrl), {
+        headers: requestAuthHeaders(request),
+      }));
+      const note = noteRes.ok ? await readJsonResponse(noteRes) : null;
+      if (!note) throw new ScopeDeniedError("笔记不存在或无权限访问");
+      policy.assertNotebookAllowed(note.notebookId, "访问笔记历史版本");
+      return originalFetch(request);
     }
     if (url.pathname === "/api/knowledge-tree" || url.pathname.startsWith("/api/knowledge-tree/")) {
       return await handleKnowledgeTreeRequest(request, url);

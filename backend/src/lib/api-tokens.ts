@@ -12,6 +12,8 @@ const TOKEN_RAW_BYTES = 32;
 
 export const API_TOKEN_SCOPES = [
   "diary:publish",
+  "diary:read",
+  "diary:write",
   "tasks:read",
   "tasks:write",
   "automations:read",
