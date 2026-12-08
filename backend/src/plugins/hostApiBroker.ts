@@ -22,6 +22,7 @@ import {
 import { PluginPermissions, type PermissionRow } from "./permissions.js";
 import { PluginRegistry } from "./registry.js";
 import { secureExternalFetch, type ExternalFetchRequest } from "./secureExternalFetch.js";
+import { buildMultipartFormData, readStagedPluginUpload } from "./uploadStaging.js";
 import { PluginSecrets } from "./secrets.js";
 import crypto from "node:crypto";
 import { callPluginDataV3, checkPluginStorageQuota, COLLECTION_PREFIX } from "./pluginDataV3.js";
@@ -461,9 +462,9 @@ export class HostApiBroker {
     if (!methodPermission) {
       throw Object.assign(new Error("external.fetch 合同缺少方法权限"), { code: "HOST_METHOD_UNSUPPORTED" });
     }
-    let config: { hosts?: string[] };
+    let config: { hosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
     try {
-      config = JSON.parse(methodPermission.configJson || "{}") as { hosts?: string[] };
+      config = JSON.parse(methodPermission.configJson || "{}") as { hosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
     } catch {
       forbidden("external.fetch 白名单配置无效", "EXTERNAL_FETCH_DENIED");
     }
@@ -480,19 +481,64 @@ export class HostApiBroker {
       else if (connection.type === "api-key-header") trustedHeaders[connection.headerName || "X-API-Key"] = secret;
       else trustedHeaders.Authorization = `Basic ${Buffer.from(secret, "utf8").toString("base64")}`;
     }
+
+    const requestHeaders: Record<string, unknown> = args.headers && typeof args.headers === "object" && !Array.isArray(args.headers)
+      ? { ...(args.headers as Record<string, unknown>) }
+      : {};
+    let body: unknown = args.body;
+    if (args.multipartFile !== undefined) {
+      if (!args.multipartFile || typeof args.multipartFile !== "object" || Array.isArray(args.multipartFile)) {
+        forbidden("multipartFile 参数无效", "INVALID_ARGUMENT");
+      }
+      const mp = args.multipartFile as Record<string, unknown>;
+      const handle = requireString(mp.handle, "multipartFile.handle");
+      const staged = readStagedPluginUpload(handle, context.pluginId, context.userId);
+      const extraFields: Record<string, string | number | boolean> = {};
+      if (mp.extraFields && typeof mp.extraFields === "object" && !Array.isArray(mp.extraFields)) {
+        for (const [key, val] of Object.entries(mp.extraFields as Record<string, unknown>)) {
+          if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+            extraFields[key] = val;
+          }
+        }
+      }
+      const built = buildMultipartFormData({
+        fieldName: typeof mp.fieldName === "string" && mp.fieldName.trim() ? mp.fieldName.trim() : "file",
+        filename: typeof mp.filename === "string" && mp.filename.trim() ? mp.filename.trim() : staged.filename,
+        contentType: typeof mp.contentType === "string" && mp.contentType.trim() ? mp.contentType.trim() : staged.mimeType,
+        buffer: staged.buffer,
+        extraFields,
+      });
+      body = built.body;
+      for (const key of Object.keys(requestHeaders)) {
+        if (key.toLowerCase() === "content-type") delete requestHeaders[key];
+      }
+      requestHeaders["Content-Type"] = built.contentType;
+    } else if (typeof args.binaryBodyHandle === "string" && args.binaryBodyHandle.trim()) {
+      const staged = readStagedPluginUpload(args.binaryBodyHandle.trim(), context.pluginId, context.userId);
+      body = staged.buffer;
+      if (!Object.keys(requestHeaders).some((key) => key.toLowerCase() === "content-type")) {
+        requestHeaders["Content-Type"] = staged.mimeType;
+      }
+    }
+
+    const allowLocalHttp = config.allowLocalHttp === true;
+    const allowAnyHost = config.allowAnyHost === true;
     return await secureExternalFetch({
       url: requireString(args.url, "url"),
       method: typeof args.method === "string" ? args.method : undefined,
-      headers: args.headers && typeof args.headers === "object" && !Array.isArray(args.headers)
-        ? args.headers as ExternalFetchRequest["headers"]
-        : undefined,
-      body: args.body,
+      headers: requestHeaders as ExternalFetchRequest["headers"],
+      body,
       trustedHeaders,
     }, {
       allowedHosts: Array.isArray(config.hosts) ? config.hosts.filter((host): host is string => typeof host === "string") : [],
-      timeoutMs: 10_000,
+      timeoutMs: typeof args.timeoutMs === "number" && Number.isSafeInteger(args.timeoutMs)
+        ? Math.max(1_000, Math.min(30_000, args.timeoutMs))
+        : 20_000,
       maxRedirects: 5,
       maxResponseBytes: 2 * 1024 * 1024,
+      allowInsecureHttp: allowLocalHttp,
+      allowPrivateNetworks: allowLocalHttp,
+      allowAnyHost,
     });
   }
 }

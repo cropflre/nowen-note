@@ -28,13 +28,16 @@ function errorResponse(c: any, error: unknown) {
     : coded.code === "STUDIO_AI_NOT_CONFIGURED" || coded.code === "STUDIO_AI_UNAVAILABLE" ? 409
     : coded.code === "STUDIO_AI_INVALID_OUTPUT" || coded.code === "STUDIO_AI_DESTRUCTIVE_CHANGE" ? 422
     : coded.code === "STUDIO_CONFLICT" || coded.code === "STUDIO_APP_LIMIT" ? 409
-    : coded.code === "PLUGIN_NOT_FOUND" || coded.code === "PLUGIN_ACTION_NOT_FOUND" || coded.code === "PLUGIN_EDITOR_ACTION_NOT_FOUND" ? 404
+    : coded.code === "PLUGIN_NOT_FOUND" || coded.code === "PLUGIN_ACTION_NOT_FOUND" || coded.code === "PLUGIN_EDITOR_ACTION_NOT_FOUND"
+      || coded.code === "PLUGIN_IMAGE_UPLOAD_HANDLER_NOT_FOUND" ? 404
     : coded.code === "RESOURCE_FORBIDDEN" || coded.code === "PLUGIN_PERMISSION_DENIED" || coded.code === "PLUGIN_EDITOR_ACTIONS_DISABLED"
-      || coded.code === "PLUGIN_EDITOR_NOTE_FORBIDDEN" || coded.code === "PLUGIN_EDITOR_NOTE_PROTECTED" ? 403
-    : coded.code === "PLUGIN_EDITOR_ACTION_INVALID_RESULT" ? 422
+      || coded.code === "PLUGIN_EDITOR_NOTE_FORBIDDEN" || coded.code === "PLUGIN_EDITOR_NOTE_PROTECTED"
+      || coded.code === "PLUGIN_IMAGE_UPLOAD_NOTE_FORBIDDEN" || coded.code === "PLUGIN_IMAGE_UPLOAD_NOTE_PROTECTED" ? 403
+    : coded.code === "PLUGIN_IMAGE_UPLOAD_TOO_LARGE" ? 413
+    : coded.code === "PLUGIN_EDITOR_ACTION_INVALID_RESULT" || coded.code === "PLUGIN_IMAGE_UPLOAD_INVALID_RESULT" ? 422
     : coded.code === "PLUGIN_EDITOR_AI_NOT_CONFIGURED" ? 409
-    : coded.code === "PLUGIN_EDITOR_ACTION_BUSY" ? 429
-    : coded.code === "PLUGIN_EDITOR_AI_FAILED" ? 502
+    : coded.code === "PLUGIN_EDITOR_ACTION_BUSY" || coded.code === "PLUGIN_IMAGE_UPLOAD_BUSY" ? 429
+    : coded.code === "PLUGIN_EDITOR_AI_FAILED" || coded.code === "PLUGIN_IMAGE_UPLOAD_FAILED" ? 502
       : coded.code === "PLUGIN_TIMEOUT" ? 408
         : coded.code === "PLUGIN_NODE_RUNTIME_CONFIRMATION_REQUIRED" || coded.code === "PLUGIN_DATA_CONFLICT" ? 409
           : 400;
@@ -286,6 +289,35 @@ pluginsRouter.post("/app-sessions/:id/events", bodyLimit({ maxSize: 2048 }), asy
   });
 });
 pluginsRouter.get("/contributions", (c) => c.json(getPluginService().contributions()));
+pluginsRouter.get("/image-upload-handlers", (c) => {
+  try {
+    c.header("Cache-Control", "no-store");
+    return c.json(getPluginService().listImageUploadHandlers(userId(c)));
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+pluginsRouter.put("/image-upload-handlers/active", bodyLimit({ maxSize: 4096 }), async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({})) as { pluginId?: unknown; handlerId?: unknown };
+    const clear = body.pluginId === null || body.pluginId === undefined || body.pluginId === "";
+    const target = clear
+      ? null
+      : {
+        pluginId: typeof body.pluginId === "string" ? body.pluginId.trim() : "",
+        handlerId: typeof body.handlerId === "string" ? body.handlerId.trim() : "",
+      };
+    if (target && (!target.pluginId || !target.handlerId)) {
+      return c.json({ success: false, error: "pluginId 与 handlerId 不能为空", code: "PLUGIN_IMAGE_UPLOAD_HANDLER_NOT_FOUND" }, 400);
+    }
+    return c.json({
+      success: true,
+      ...getPluginService().setActiveImageUploadHandler(userId(c), target),
+    });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
 pluginsRouter.get("/ecosystem/sources", (c) => c.json(getPluginService().ecosystem.listSources()));
 pluginsRouter.put("/ecosystem/sources", requireAdmin, async (c) => {
   try { return c.json(getPluginService().ecosystem.upsertSource(await c.req.json())); } catch (error) { return errorResponse(c, error); }
@@ -497,6 +529,41 @@ pluginsRouter.post("/:id/actions/:actionId/execute", async (c) => {
     }
     const execution = await getPluginService().execute(c.req.param("id"), c.req.param("actionId"), userId(c), body.workspaceId || null, body.input || {});
     return c.json({ success: true, executionId: execution.executionId, data: execution.result });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+// Image upload handlers: host stages binary in memory and exposes a scoped uploadHandle to the sandboxed plugin.
+pluginsRouter.post("/:id/image-upload-handlers/:handlerId/run", bodyLimit({
+  maxSize: 52 * 1024 * 1024,
+  onError: (c) => c.json({ success: false, error: "上传图片大小不能超过 50MB", code: "PLUGIN_INPUT_TOO_LARGE" }, 413),
+}), async (c) => {
+  try {
+    const body = await c.req.parseBody();
+    const upload = body.file;
+    if (!(upload instanceof File)) {
+      return c.json({ success: false, error: "请在 file 字段中上传图片文件", code: "PLUGIN_IMAGE_UPLOAD_INVALID_FILE" }, 400);
+    }
+    const buffer = Buffer.from(await upload.arrayBuffer());
+    const filename = typeof body.filename === "string" && body.filename.trim()
+      ? body.filename.trim()
+      : (upload.name || "image.png");
+    const noteId = typeof body.noteId === "string" ? body.noteId.trim() : undefined;
+    const source = typeof body.source === "string" ? body.source.trim() : undefined;
+    const result = await getPluginService().runImageUploadHandler(
+      c.req.param("id"),
+      c.req.param("handlerId"),
+      userId(c),
+      {
+        buffer,
+        filename,
+        mimeType: upload.type || "application/octet-stream",
+        noteId,
+        source,
+      },
+    );
+    return c.json({ success: true, ...result });
   } catch (error) {
     return errorResponse(c, error);
   }

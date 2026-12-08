@@ -1,4 +1,5 @@
 import dns from "node:dns/promises";
+import http from "node:http";
 import https from "node:https";
 import net, { type LookupFunction } from "node:net";
 import { domainToASCII } from "node:url";
@@ -24,6 +25,12 @@ export interface SecureExternalFetchOptions {
   timeoutMs: number;
   maxRedirects: number;
   maxResponseBytes: number;
+  /** 自部署插件显式授权时允许白名单内的 HTTP 协议，默认 false。 */
+  allowInsecureHttp?: boolean;
+  /** 自部署插件显式授权时允许白名单内的局域网/本机地址，默认 false。 */
+  allowPrivateNetworks?: boolean;
+  /** 自部署插件显式授权时允许访问任意主机与端口（便于通用自定义图床等插件），默认 false。 */
+  allowAnyHost?: boolean;
 }
 
 type ExternalFetchErrorCode =
@@ -287,8 +294,8 @@ function normalizeHostname(hostname: string): string {
   return ascii;
 }
 
-function parsePort(value: string | undefined): number {
-  if (value === undefined) return 443;
+function parsePort(value: string | undefined, defaultPort = 443): number {
+  if (value === undefined) return defaultPort;
   if (!/^\d{1,5}$/.test(value)) throw externalError("目标端口无效", "EXTERNAL_FETCH_INVALID_URL");
   const port = Number(value);
   if (port < 1 || port > 65_535) throw externalError("目标端口无效", "EXTERNAL_FETCH_INVALID_URL");
@@ -299,40 +306,50 @@ function targetKey(hostname: string, port: number): string {
   return `${net.isIPv6(hostname) ? `[${hostname}]` : hostname}:${port}`;
 }
 
-function normalizeAllowedHost(entry: string): string {
-  if (!entry || CONFUSING_INPUT.test(entry) || /[\\/@?#]/.test(entry) || entry.includes("*")) {
-    throw externalError("external.fetch 白名单包含无效主机", "EXTERNAL_FETCH_DENIED");
-  }
-  let hostname: string;
-  let portText: string | undefined;
-  if (entry.startsWith("[")) {
-    const closing = entry.indexOf("]");
-    if (closing < 0 || entry.indexOf("]", closing + 1) >= 0) {
-      throw externalError("IPv6 白名单格式无效", "EXTERNAL_FETCH_DENIED");
+function normalizeAllowedHosts(entries: string[], allowInsecureHttp: boolean): Set<string> {
+  const result = new Set<string>();
+  for (const entry of entries) {
+    if (!entry || CONFUSING_INPUT.test(entry) || /[\\/@?#]/.test(entry) || entry.includes("*")) {
+      throw externalError("external.fetch 白名单包含无效主机", "EXTERNAL_FETCH_DENIED");
     }
-    hostname = entry.slice(1, closing);
-    const remainder = entry.slice(closing + 1);
-    if (remainder && !remainder.startsWith(":")) {
-      throw externalError("IPv6 白名单格式无效", "EXTERNAL_FETCH_DENIED");
+    let hostname: string;
+    let portText: string | undefined;
+    if (entry.startsWith("[")) {
+      const closing = entry.indexOf("]");
+      if (closing < 0 || entry.indexOf("]", closing + 1) >= 0) {
+        throw externalError("IPv6 白名单格式无效", "EXTERNAL_FETCH_DENIED");
+      }
+      hostname = entry.slice(1, closing);
+      const remainder = entry.slice(closing + 1);
+      if (remainder && !remainder.startsWith(":")) {
+        throw externalError("IPv6 白名单格式无效", "EXTERNAL_FETCH_DENIED");
+      }
+      portText = remainder ? remainder.slice(1) : undefined;
+      if (!net.isIPv6(hostname)) throw externalError("IPv6 白名单格式无效", "EXTERNAL_FETCH_DENIED");
+    } else {
+      const colonCount = [...entry].filter((character) => character === ":").length;
+      if (colonCount > 1) throw externalError("IPv6 白名单必须使用方括号", "EXTERNAL_FETCH_DENIED");
+      const separator = entry.lastIndexOf(":");
+      hostname = separator >= 0 ? entry.slice(0, separator) : entry;
+      portText = separator >= 0 ? entry.slice(separator + 1) : undefined;
     }
-    portText = remainder ? remainder.slice(1) : undefined;
-    if (!net.isIPv6(hostname)) throw externalError("IPv6 白名单格式无效", "EXTERNAL_FETCH_DENIED");
-  } else {
-    const colonCount = [...entry].filter((character) => character === ":").length;
-    if (colonCount > 1) throw externalError("IPv6 白名单必须使用方括号", "EXTERNAL_FETCH_DENIED");
-    const separator = entry.lastIndexOf(":");
-    hostname = separator >= 0 ? entry.slice(0, separator) : entry;
-    portText = separator >= 0 ? entry.slice(separator + 1) : undefined;
+    try {
+      const normalizedHost = normalizeHostname(hostname);
+      if (portText !== undefined) {
+        result.add(targetKey(normalizedHost, parsePort(portText)));
+      } else {
+        result.add(targetKey(normalizedHost, 443));
+        if (allowInsecureHttp) result.add(targetKey(normalizedHost, 80));
+      }
+    } catch (error) {
+      if (hasExternalCode(error)) throw externalError(error.message, "EXTERNAL_FETCH_DENIED");
+      throw error;
+    }
   }
-  try {
-    return targetKey(normalizeHostname(hostname), parsePort(portText));
-  } catch (error) {
-    if (hasExternalCode(error)) throw externalError(error.message, "EXTERNAL_FETCH_DENIED");
-    throw error;
-  }
+  return result;
 }
 
-function normalizeTarget(rawUrl: string, allowedHosts: Set<string>): NormalizedTarget {
+function normalizeTarget(rawUrl: string, allowedHosts: Set<string>, allowInsecureHttp: boolean, allowAnyHost: boolean): NormalizedTarget {
   if (!rawUrl || CONFUSING_INPUT.test(rawUrl) || rawUrl.includes("\\") || rawUrl.includes("#")) {
     throw externalError("external.fetch URL 无效", "EXTERNAL_FETCH_INVALID_URL");
   }
@@ -342,12 +359,16 @@ function normalizeTarget(rawUrl: string, allowedHosts: Set<string>): NormalizedT
   } catch {
     throw externalError("external.fetch URL 无效", "EXTERNAL_FETCH_INVALID_URL");
   }
-  if (url.protocol !== "https:" || url.username || url.password || url.hash) {
-    throw externalError("external.fetch 仅允许无凭证、无片段的 HTTPS URL", "EXTERNAL_FETCH_INVALID_URL");
+  const allowedProtocol = url.protocol === "https:" || (allowInsecureHttp && url.protocol === "http:");
+  if (!allowedProtocol || url.username || url.password || url.hash) {
+    throw externalError(
+      allowInsecureHttp ? "external.fetch 仅允许无凭证、无片段的 HTTP/HTTPS URL" : "external.fetch 仅允许无凭证、无片段的 HTTPS URL",
+      "EXTERNAL_FETCH_INVALID_URL",
+    );
   }
   const hostname = normalizeHostname(url.hostname);
-  const port = parsePort(url.port || undefined);
-  if (!allowedHosts.has(targetKey(hostname, port))) {
+  const port = parsePort(url.port || undefined, url.protocol === "http:" ? 80 : 443);
+  if (!allowAnyHost && !allowedHosts.has(targetKey(hostname, port))) {
     throw externalError("目标主机或端口未在插件白名单", "EXTERNAL_FETCH_DENIED");
   }
   url.hostname = net.isIPv6(hostname) ? `[${hostname}]` : hostname;
@@ -394,11 +415,29 @@ async function resolveOptional(
   }
 }
 
-async function resolvePinnedAddresses(hostname: string, deadline: number): Promise<PinnedAddress[]> {
+async function resolvePinnedAddresses(
+  hostname: string,
+  deadline: number,
+  allowPrivateNetworks: boolean,
+): Promise<PinnedAddress[]> {
   const literalFamily = net.isIP(hostname);
   if (literalFamily) {
-    if (!isPublicAddress(hostname)) throw externalError("禁止访问非公网地址", "EXTERNAL_FETCH_DENIED");
+    if (!allowPrivateNetworks && !isPublicAddress(hostname)) throw externalError("禁止访问非公网地址", "EXTERNAL_FETCH_DENIED");
     return [{ address: hostname, family: literalFamily as 4 | 6 }];
+  }
+
+  if (allowPrivateNetworks) {
+    try {
+      const looked = await withinDeadline(dns.lookup(hostname, { all: true }), deadline);
+      const unique = [...new Map(
+        looked
+          .filter((item) => item.family === 4 || item.family === 6)
+          .map((item) => [`${item.family}:${item.address}`, { address: item.address, family: item.family as 4 | 6 }]),
+      ).values()];
+      if (unique.length > 0) return unique;
+    } catch (error) {
+      if (hasExternalCode(error)) throw error;
+    }
   }
 
   const visited = new Set<string>();
@@ -428,7 +467,7 @@ async function resolvePinnedAddresses(hostname: string, deadline: number): Promi
   ];
   const unique = [...new Map(addresses.map((item) => [`${item.family}:${item.address}`, item])).values()];
   if (unique.length === 0) throw externalError("目标 DNS 未返回地址", "EXTERNAL_FETCH_DNS_ERROR");
-  if (unique.some((item) => !isPublicAddress(item.address))) {
+  if (!allowPrivateNetworks && unique.some((item) => !isPublicAddress(item.address))) {
     throw externalError("目标 DNS 返回了非公网地址", "EXTERNAL_FETCH_DENIED");
   }
   return unique;
@@ -543,15 +582,14 @@ async function requestPinned(
       else resolve(response as RawResponse);
     };
     const timeoutError = externalError("external.fetch 请求超时", "EXTERNAL_FETCH_TIMEOUT");
-    const requestOptions: https.RequestOptions = {
+    const isHttps = target.url.protocol === "https:";
+    const baseOptions: http.RequestOptions = {
       method: request.method,
       headers: request.headers,
       agent: false,
       lookup: createPinnedLookup(addresses),
-      servername: net.isIP(target.hostname) ? undefined : target.hostname,
-      rejectUnauthorized: true,
     };
-    const outgoing = https.request(target.url, requestOptions, (incoming) => {
+    const onResponse = (incoming: http.IncomingMessage) => {
       const rawLength = incoming.headers["content-length"];
       if (rawLength !== undefined) {
         const parsedLength = Number(rawLength);
@@ -594,7 +632,14 @@ async function requestPinned(
         body: Buffer.concat(chunks, receivedBytes),
       }));
       incoming.once("error", (error) => finish(error));
-    });
+    };
+    const outgoing = isHttps
+      ? https.request(target.url, {
+          ...baseOptions,
+          servername: net.isIP(target.hostname) ? undefined : target.hostname,
+          rejectUnauthorized: true,
+        }, onResponse)
+      : http.request(target.url, baseOptions, onResponse);
     const deadlineTimer = setTimeout(() => outgoing.destroy(timeoutError), timeoutMs);
     deadlineTimer.unref();
     outgoing.once("error", (error) => finish(error));
@@ -639,15 +684,18 @@ export async function secureExternalFetch(
     || !Number.isSafeInteger(options.maxResponseBytes) || options.maxResponseBytes <= 0) {
     throw externalError("external.fetch 安全预算无效", "EXTERNAL_FETCH_DENIED");
   }
-  const allowedHosts = new Set(options.allowedHosts.map(normalizeAllowedHost));
+  const allowInsecureHttp = options.allowInsecureHttp === true;
+  const allowPrivateNetworks = options.allowPrivateNetworks === true;
+  const allowAnyHost = options.allowAnyHost === true;
+  const allowedHosts = allowAnyHost ? new Set<string>() : normalizeAllowedHosts(options.allowedHosts, allowInsecureHttp);
   const deadline = Date.now() + options.timeoutMs;
-  let target = normalizeTarget(request.url, allowedHosts);
+  let target = normalizeTarget(request.url, allowedHosts, allowInsecureHttp, allowAnyHost);
   let prepared = prepareRequest(request);
   let redirectCount = 0;
 
   while (true) {
     remainingMs(deadline);
-    const addresses = await resolvePinnedAddresses(target.hostname, deadline);
+    const addresses = await resolvePinnedAddresses(target.hostname, deadline, allowPrivateNetworks);
     const response = await requestPinned(target, prepared, addresses, deadline, options.maxResponseBytes);
     if (!REDIRECT_STATUS.has(response.status)) {
       return {
@@ -669,7 +717,7 @@ export async function secureExternalFetch(
     } catch {
       throw externalError("external.fetch 重定向 Location 无效", "EXTERNAL_FETCH_INVALID_REDIRECT");
     }
-    const nextTarget = normalizeTarget(redirectedUrl, allowedHosts);
+    const nextTarget = normalizeTarget(redirectedUrl, allowedHosts, allowInsecureHttp, allowAnyHost);
     prepared = redirectRequest(prepared, response.status, target.url.origin !== nextTarget.url.origin);
     target = nextTarget;
     redirectCount += 1;

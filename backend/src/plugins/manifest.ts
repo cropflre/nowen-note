@@ -54,7 +54,11 @@ export const pluginManifestV1Schema = z.object({
   connections: z.array(connectionSchema).max(20).optional(),
   output: z.record(z.unknown()).optional(),
   permissions: z.array(z.enum(PLUGIN_PERMISSIONS)).max(32).default([]),
-  permissionConfig: z.object({ externalFetchHosts: z.array(z.string().min(1).max(253)).max(50).optional() }).strict().optional(),
+  permissionConfig: z.object({
+    externalFetchHosts: z.array(z.string().min(1).max(253)).max(50).optional(),
+    allowLocalHttp: z.boolean().optional(),
+    allowAnyHost: z.boolean().optional(),
+  }).strict().optional(),
   actions: z.array(actionSchema).min(1).max(50),
   events: z.array(z.string().min(1).max(100)).max(50).optional(),
   eventHandlers: z.array(z.object({ event: z.string().min(1).max(100), action: z.string().min(1).max(64) }).strict()).max(50).optional(),
@@ -214,9 +218,33 @@ const v2BaseShape = {
   runtimePlatform: z.array(z.enum(["server", "desktop-full"])).min(1).max(2).optional(),
   uiPlatform: z.array(z.enum(["web", "desktop", "android", "ios"])).max(4).optional(),
   output: z.record(z.unknown()).optional(),
-  permissionConfig: z.object({ externalFetchHosts: z.array(z.string().min(1).max(253)).max(50).optional() }).strict().optional(),
+  permissionConfig: z.object({
+    externalFetchHosts: z.array(z.string().min(1).max(253)).max(50).optional(),
+    allowLocalHttp: z.boolean().optional(),
+    allowAnyHost: z.boolean().optional(),
+  }).strict().optional(),
   extensionDependencies: z.record(z.string().min(1).max(100)).optional(),
 };
+
+const IMAGE_UPLOAD_HANDLER_MAX_BYTES = 50 * 1024 * 1024;
+const IMAGE_UPLOAD_HANDLER_HOST_INPUTS = new Set([
+  "uploadHandle",
+  "filename",
+  "mimeType",
+  "size",
+  "sha256",
+  "noteId",
+  "source",
+  "settings",
+]);
+const imageUploadHandlerSchema = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
+  label: z.string().min(1).max(80),
+  description: z.string().max(300).optional(),
+  action: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
+  acceptMimeTypes: z.array(z.string().regex(/^[a-z0-9][a-z0-9.+-]*\/(?:\*|[a-z0-9][a-z0-9.+-]*)$/i)).min(1).max(20).optional(),
+  maxFileBytes: z.number().int().min(1024).max(IMAGE_UPLOAD_HANDLER_MAX_BYTES).optional(),
+}).strict();
 
 const executableContributesSchema = z.object({
   inboundWebhooks: z.array(z.object({
@@ -234,6 +262,7 @@ const executableContributesSchema = z.object({
   promptPacks: z.array(promptPackSchema).max(100).optional(),
   uiComponents: z.array(uiComponentSchema).max(50).optional(),
   editorActions: z.array(editorActionSchema).max(EDITOR_ACTION_LIMITS.maxActionsPerPlugin).optional(),
+  imageUploadHandlers: z.array(imageUploadHandlerSchema).max(10).optional(),
 }).strict().optional();
 
 const declarativeContributesSchema = z.object({
@@ -315,6 +344,20 @@ export const pluginManifestV2Schema = z.union([executableV2Schema, declarativeV2
       if (!prompt) { issue(`Editor Action Prompt 不存在: ${editorAction.prompt}`); continue; }
       if ((prompt.context || []).some((item) => item !== "selection")) issue("Editor Action Prompt 只能使用选区上下文");
       if ((prompt.inputs || []).some((field) => field.required && field.default === undefined)) issue("Editor Action Prompt 的输入必须有默认值");
+    }
+  }
+  const imageUploadHandlers = manifest.contributes?.imageUploadHandlers || [];
+  if (new Set(imageUploadHandlers.map((item) => item.id)).size !== imageUploadHandlers.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["contributes", "imageUploadHandlers"], message: "Image Upload Handler id 不能重复" });
+  }
+  for (const [index, handler] of imageUploadHandlers.entries()) {
+    const issue = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["contributes", "imageUploadHandlers", index], message });
+    const action = manifest.actions.find((item) => item.id === handler.action);
+    if (!action) { issue(`Image Upload Handler Action 不存在: ${handler.action}`); continue; }
+    if (action.execution === "background") issue("Image Upload Handler 不能引用后台 Action");
+    const fields = Object.entries(action.input || {});
+    if (fields.some(([key, field]) => field.required && !IMAGE_UPLOAD_HANDLER_HOST_INPUTS.has(key))) {
+      issue("Image Upload Handler 引用的 Action 不能有 Host 无法提供的必填输入");
     }
   }
   for (const handler of manifest.eventHandlers || []) if (!actionIds.has(handler.action)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["eventHandlers"], message: `Event Handler Action 不存在: ${handler.action}` });

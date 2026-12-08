@@ -111,6 +111,8 @@ export interface PluginManifestV1 {
   permissions: PluginPermission[];
   permissionConfig?: {
     externalFetchHosts?: string[];
+    allowLocalHttp?: boolean;
+    allowAnyHost?: boolean;
   };
   actions: PluginActionManifest[];
   events?: string[];
@@ -212,6 +214,15 @@ export interface PluginEditorActionContribution {
   uiPlatform?: Array<"web" | "desktop" | "android" | "ios">;
 }
 
+export interface PluginImageUploadHandlerContribution {
+  id: string;
+  label: string;
+  description?: string;
+  action: string;
+  acceptMimeTypes?: string[];
+  maxFileBytes?: number;
+}
+
 export interface PluginContributionManifest {
   inboundWebhooks?: PluginInboundWebhookContribution[];
   commands?: PluginCommandContribution[];
@@ -223,6 +234,7 @@ export interface PluginContributionManifest {
   promptPacks?: PluginPromptPackContribution[];
   uiComponents?: PluginUiActionContribution[];
   editorActions?: PluginEditorActionContribution[];
+  imageUploadHandlers?: PluginImageUploadHandlerContribution[];
 }
 
 export interface PluginInboundWebhookContribution {
@@ -263,7 +275,7 @@ interface PluginManifestV2Base {
   uiPlatform?: Array<"web" | "desktop" | "android" | "ios">;
   output?: Record<string, unknown>;
   permissions: PluginPermission[];
-  permissionConfig?: { externalFetchHosts?: string[] };
+  permissionConfig?: { externalFetchHosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
   extensionDependencies?: Record<string, string>;
 }
 

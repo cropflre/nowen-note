@@ -98,11 +98,50 @@ export interface PluginEditorActionContribution {
 }
 export interface PluginEditorActionRunResult { success: true; text?: string; message?: string; aiGenerated?: true; executionId?: string }
 
+export interface PluginImageUploadHandlerContribution {
+  id: string;
+  label: string;
+  description?: string;
+  action: string;
+  acceptMimeTypes?: string[];
+  maxFileBytes?: number;
+}
+
+export interface PluginImageUploadHandlerOption {
+  pluginId: string;
+  pluginName: string;
+  handlerId: string;
+  label: string;
+  description?: string;
+  acceptMimeTypes: string[];
+  maxFileBytes: number;
+}
+
+export interface ActiveImageUploadHandler {
+  pluginId: string;
+  handlerId: string;
+}
+
+export interface PluginImageUploadHandlersResponse {
+  handlers: PluginImageUploadHandlerOption[];
+  active: ActiveImageUploadHandler | null;
+}
+
+export interface PluginImageUploadRunResult {
+  success: true;
+  url: string;
+  filename: string;
+  alt?: string;
+  message?: string;
+  executionId: string;
+}
+
 export interface PluginContributionRecord {
   pluginId: string;
   publisher?: string;
   pluginName?: string;
   editorActions?: PluginEditorActionContribution[];
+  imageUploadHandlers?: PluginImageUploadHandlerContribution[];
   noteThemes?: PluginNoteThemeContribution[];
   noteTemplates?: PluginNoteTemplateContribution[];
   promptPacks?: PluginPromptPackContribution[];
@@ -146,6 +185,7 @@ export interface InstalledPlugin {
     noteTemplates?: PluginNoteTemplateContribution[];
     promptPacks?: PluginPromptPackContribution[];
     uiComponents?: PluginUiActionContribution[];
+    imageUploadHandlers?: PluginImageUploadHandlerContribution[];
     appPages?: Array<Pick<PluginAppPage, "id" | "title" | "entry" | "platforms" | "requiredPermissions">>;
   };
   versions?: PluginVersion[];
@@ -217,6 +257,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const PLUGIN_CONTRIBUTIONS_CHANGED_EVENT = "nowen:plugin-contributions-changed";
+export const PLUGIN_IMAGE_UPLOAD_HANDLER_CHANGED_EVENT = "nowen:image-upload-handler-changed";
 
 async function contributionMutation<T>(operation: Promise<T>): Promise<T> {
   const result = await operation;
@@ -242,6 +283,30 @@ export const pluginApi = {
   list: () => request<InstalledPlugin[]>("/plugins"),
   actions: () => request<Array<PluginAction & { pluginId: string; actionId: string }>>("/plugins/actions"),
   contributions: () => request<PluginContributionRecord[]>("/plugins/contributions"),
+  imageUploadHandlers: () => request<PluginImageUploadHandlersResponse>("/plugins/image-upload-handlers"),
+  setActiveImageUploadHandler: async (target: ActiveImageUploadHandler | null) => {
+    const result = await request<{ success: true } & PluginImageUploadHandlersResponse>("/plugins/image-upload-handlers/active", {
+      method: "PUT",
+      body: JSON.stringify(target ? { pluginId: target.pluginId, handlerId: target.handlerId } : { pluginId: null }),
+    });
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(PLUGIN_IMAGE_UPLOAD_HANDLER_CHANGED_EVENT));
+    return result;
+  },
+  runImageUploadHandler: (
+    pluginId: string,
+    handlerId: string,
+    params: { file: File; filename: string; noteId?: string; source?: string },
+  ) => {
+    const form = new FormData();
+    form.append("file", params.file, params.filename);
+    form.append("filename", params.filename);
+    if (params.noteId) form.append("noteId", params.noteId);
+    if (params.source) form.append("source", params.source);
+    return request<PluginImageUploadRunResult>(
+      `/plugins/${encodeURIComponent(pluginId)}/image-upload-handlers/${encodeURIComponent(handlerId)}/run`,
+      { method: "POST", body: form },
+    );
+  },
   runEditorAction: (pluginId: string, actionId: string, body: { noteId: string; editor: PluginEditorKind; text?: string }, signal?: AbortSignal) =>
     request<PluginEditorActionRunResult>(`/plugins/${encodeURIComponent(pluginId)}/editor-actions/${encodeURIComponent(actionId)}/run`, { method: "POST", body: JSON.stringify(body), signal }),
   apps: (platform: string) => request<PluginAppPage[]>(`/plugins/apps?platform=${encodeURIComponent(platform)}`),

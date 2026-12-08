@@ -9,6 +9,16 @@ import { compatibilityInputFromRecord, type ExtensionCompatibilityInput } from "
 import { ExtensionPolicy } from "./extensionPolicy.js";
 import { PluginExecutionManager } from "./executionManager.js";
 import { runEditorAction, type EditorActionResult } from "./editorActions.js";
+import {
+  getSavedActiveImageUploadHandler,
+  normalizeHandlerMaxBytes,
+  normalizeHandlerMimeTypes,
+  runImageUploadHandler,
+  saveActiveImageUploadHandler,
+  type ActiveImageUploadHandler,
+  type ImageUploadHandlerOption,
+  type ImageUploadHandlerResult,
+} from "./imageUploadHandlers.js";
 import { nowenVersionSatisfies, validateActionInput } from "./manifest.js";
 import { PluginPackageInstaller } from "./packageInstaller.js";
 import { PluginLifecycle } from "./pluginLifecycle.js";
@@ -100,8 +110,65 @@ export class PluginService {
       if (!flags.uiExtensions) delete contributions.uiComponents;
       // Editor actions are listed only behind the host gate and once every declared permission is granted.
       if (!flags.editorActions || !this.permissions.allDeclaredGranted(record.id)) delete (contributions as { editorActions?: unknown }).editorActions;
+      if (!this.permissions.allDeclaredGranted(record.id)) delete (contributions as { imageUploadHandlers?: unknown }).imageUploadHandlers;
       return [{ pluginId: record.id, publisher: manifest.publisher, pluginName: manifest.name, ...contributions }];
     });
+  }
+
+  listImageUploadHandlers(userId: string): {
+    handlers: ImageUploadHandlerOption[];
+    active: ActiveImageUploadHandler | null;
+  } {
+    const handlers: ImageUploadHandlerOption[] = this.registry.list().flatMap((record) => {
+      if (record.status !== "enabled" || !this.permissions.allDeclaredGranted(record.id)) return [];
+      const manifest = manifestOf(record);
+      if (manifest.apiVersion !== 2 || manifest.runtime === "declarative") return [];
+      return (manifest.contributes?.imageUploadHandlers || []).map((handler) => ({
+        pluginId: record.id,
+        pluginName: manifest.name,
+        handlerId: handler.id,
+        label: handler.label,
+        ...(handler.description ? { description: handler.description } : {}),
+        acceptMimeTypes: normalizeHandlerMimeTypes(handler.acceptMimeTypes),
+        maxFileBytes: normalizeHandlerMaxBytes(handler.maxFileBytes),
+      }));
+    });
+    const saved = getSavedActiveImageUploadHandler(userId);
+    const active = saved && handlers.some((item) => item.pluginId === saved.pluginId && item.handlerId === saved.handlerId)
+      ? saved
+      : null;
+    return { handlers, active };
+  }
+
+  setActiveImageUploadHandler(
+    userId: string,
+    target: ActiveImageUploadHandler | null,
+  ): { handlers: ImageUploadHandlerOption[]; active: ActiveImageUploadHandler | null } {
+    if (target !== null) {
+      const { handlers } = this.listImageUploadHandlers(userId);
+      const exists = handlers.some((item) => item.pluginId === target.pluginId && item.handlerId === target.handlerId);
+      if (!exists) {
+        throw Object.assign(new Error("指定的图片上传处理器不存在或尚未启用授权"), {
+          code: "PLUGIN_IMAGE_UPLOAD_HANDLER_NOT_FOUND",
+        });
+      }
+    }
+    saveActiveImageUploadHandler(userId, target);
+    return this.listImageUploadHandlers(userId);
+  }
+
+  runImageUploadHandler(
+    pluginId: string,
+    handlerId: string,
+    userId: string,
+    input: { buffer: Buffer; filename: string; mimeType: string; noteId?: string; source?: string },
+  ): Promise<ImageUploadHandlerResult> {
+    return runImageUploadHandler({
+      record: (id) => this.registry.get(id),
+      granted: (id) => this.permissions.allDeclaredGranted(id),
+      settings: (id, actorId) => this.getSettings(id, actorId),
+      execute: (args) => this.executions.execute(args),
+    }, { pluginId, handlerId, userId, ...input });
   }
 
   listApplicationPages(platform: AppPlatformV3): ReturnType<typeof buildAppRegistryV3> {

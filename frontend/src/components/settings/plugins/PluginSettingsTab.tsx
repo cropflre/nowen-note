@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { formatAppDateTime } from "@/lib/dateTime";
 import JSZip from "jszip";
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Code2, KeyRound, Loader2, PackagePlus, Play, Puzzle, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
-import { pluginApi, type InstalledPlugin, type PluginAction, type PluginConnection, type PluginExecution, type PluginUpdate, type RegistrySource } from "@/lib/pluginApi";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Code2, ImageUp, KeyRound, Loader2, PackagePlus, Play, Puzzle, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
+import { pluginApi, type ActiveImageUploadHandler, type InstalledPlugin, type PluginAction, type PluginConnection, type PluginExecution, type PluginImageUploadHandlerOption, type PluginUpdate, type RegistrySource } from "@/lib/pluginApi";
 import { getPluginRuntimePresentation } from "@/lib/pluginRuntimePresentation";
 import { WechatCaptureSettings } from "./WechatCaptureSettings";
 import { PluginInboundSettings } from "./PluginInboundSettings";
@@ -31,8 +31,22 @@ type PendingManifest = {
   runtime?: string;
   executionMode?: string;
   permissions?: string[];
-  permissionConfig?: { externalFetchHosts?: string[] };
+  permissionConfig?: { externalFetchHosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
 };
+
+function describeExternalFetchConfig(configJson?: string): string | null {
+  if (!configJson) return null;
+  try {
+    const parsed = JSON.parse(configJson) as { hosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
+    const notes: string[] = [];
+    if (parsed.allowAnyHost) notes.push("允许任意主机");
+    else if (parsed.hosts?.length) notes.push(`白名单：${parsed.hosts.join(", ")}`);
+    if (parsed.allowLocalHttp) notes.push("允许局域网/HTTP");
+    return notes.length ? notes.join(" · ") : null;
+  } catch {
+    return null;
+  }
+}
 
 type PendingPackage = { file: File; manifest: PendingManifest; nodeRuntimeConfirmationRequired: boolean };
 
@@ -104,6 +118,7 @@ function PluginCard({ plugin, isAdmin, refresh }: { plugin: InstalledPlugin; isA
       <span className="inline-flex items-center gap-1 rounded-full bg-app-surface px-2.5 py-0.5 font-medium ring-1 ring-app-border/60"><ShieldCheck size={11} className="text-purple-500" />{plugin.trustLevel}</span>
       {plugin.signatureState === "verified" && <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">签名已验证</span>}
       {plugin.advisoryState && plugin.advisoryState !== "unknown" && <span className="rounded-full bg-rose-500/12 px-2.5 py-0.5 font-semibold text-rose-600 dark:text-rose-300">安全：{plugin.advisoryState}</span>}
+      {!!plugin.contributes?.imageUploadHandlers?.length && <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2.5 py-0.5 font-semibold text-sky-700 dark:text-sky-300"><ImageUp size={11} />图片上传扩展</span>}
       {runtimePresentation.declarative ? <>
         <span className="rounded-full bg-purple-500/12 px-2.5 py-0.5 font-medium text-purple-700 dark:text-purple-300">{runtimePresentation.runtimeLabel}</span>
         <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">{runtimePresentation.executionLabel}</span>
@@ -126,7 +141,7 @@ function PluginCard({ plugin, isAdmin, refresh }: { plugin: InstalledPlugin; isA
     </div>
     {expanded && <div className="space-y-4 border-t border-app-border/70 pt-3.5">
       {plugin.id !== "nowenlab.wechat-capture" && !!plugin.contributes?.inboundWebhooks?.length && <PluginInboundSettings plugin={plugin} />}
-      <div><h4 className="mb-2 text-xs font-bold text-tx-primary">权限</h4><ul className="space-y-1.5">{plugin.permissions.length ? plugin.permissions.map((item) => <li key={item.permission} className="flex items-center gap-2 rounded-lg bg-app-surface/65 px-2.5 py-1.5 text-xs text-tx-secondary">{item.granted ? <CheckCircle2 size={13} className="shrink-0 text-emerald-500" /> : <AlertTriangle size={13} className="shrink-0 text-amber-500" />}{permissionLabels[item.permission] || item.permission}<span className="ml-auto font-mono text-[10px] text-tx-tertiary">{item.permission}</span></li>) : <li className="text-xs text-tx-tertiary">{runtimePresentation.declarative ? "零数据权限（Manifest 安装阶段强制）" : "不请求数据权限"}</li>}</ul></div>
+      <div><h4 className="mb-2 text-xs font-bold text-tx-primary">权限</h4><ul className="space-y-1.5">{plugin.permissions.length ? plugin.permissions.map((item) => { const fetchNote = item.permission === "external:fetch" ? describeExternalFetchConfig(item.configJson) : null; return <li key={item.permission} className="flex flex-wrap items-center gap-2 rounded-lg bg-app-surface/65 px-2.5 py-1.5 text-xs text-tx-secondary">{item.granted ? <CheckCircle2 size={13} className="shrink-0 text-emerald-500" /> : <AlertTriangle size={13} className="shrink-0 text-amber-500" />}<span>{permissionLabels[item.permission] || item.permission}</span>{fetchNote && <span className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">{fetchNote}</span>}<span className="ml-auto font-mono text-[10px] text-tx-tertiary">{item.permission}</span></li>; }) : <li className="text-xs text-tx-tertiary">{runtimePresentation.declarative ? "零数据权限（Manifest 安装阶段强制）" : "不请求数据权限"}</li>}</ul></div>
       {plugin.id !== "nowenlab.wechat-capture" && (runtimePresentation.canExecuteActions ? <div className="space-y-2"><h4 className="text-xs font-bold text-tx-primary">Actions</h4>{plugin.actions.map((action) => <ActionTester key={action.id} plugin={plugin} action={action} />)}</div> : <div className="rounded-xl border border-app-border/70 bg-app-surface/65 p-3 text-xs text-tx-secondary">执行能力：无。声明式扩展不能执行 Action，也不会创建代码 Runner。</div>)}
       {plugin.id !== "nowenlab.wechat-capture" && !!connections.length && <div className="space-y-2"><h4 className="flex items-center gap-1.5 text-xs font-bold text-tx-primary"><KeyRound size={13} className="text-purple-500" />连接</h4>{connections.map((connection) => <div key={connection.id} className="rounded-xl border border-app-border/80 bg-app-surface/75 p-3"><div className="flex items-center justify-between text-xs"><span className="font-semibold text-tx-primary">{connection.name} · {connection.type}</span><span className={connection.configured ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-tx-tertiary"}>{connection.configured ? "已配置" : "未配置"}</span></div><div className="mt-2 flex gap-2"><input type="password" value={connectionValues[connection.id] || ""} onChange={(event) => setConnectionValues((current) => ({ ...current, [connection.id]: event.target.value }))} placeholder="密钥仅由 Host 加密保存并注入" className="min-w-0 flex-1 rounded-xl border border-app-border/80 bg-app-elevated px-3 py-1.5 text-xs text-tx-primary outline-none focus:border-purple-400" /><button onClick={() => act(async () => { await pluginApi.setConnection(plugin.id, connection.id, connectionValues[connection.id] || ""); setConnections(await pluginApi.connections(plugin.id)); setConnectionValues((current) => ({ ...current, [connection.id]: "" })); })} className="rounded-xl border border-app-border/80 bg-app-elevated px-3 text-xs font-semibold text-tx-primary hover:border-purple-400/50">保存</button>{connection.configured && <button onClick={() => act(async () => { await pluginApi.removeConnection(plugin.id, connection.id); setConnections(await pluginApi.connections(plugin.id)); })} className="rounded-xl border border-rose-400/35 px-3 text-xs font-semibold text-rose-500 hover:bg-rose-500/10">清除</button>}</div></div>)}</div>}
       {plugin.id !== "nowenlab.wechat-capture" && !!plugin.contributes?.settings?.length && <div className="space-y-2"><h4 className="text-xs font-bold text-tx-primary">插件设置</h4>{plugin.contributes.settings.map((setting) => <label key={setting.key} className="block rounded-xl border border-app-border/80 bg-app-surface/75 p-3 text-xs"><span className="font-semibold text-tx-primary">{setting.title}</span>{setting.description && <span className="ml-2 text-tx-secondary">{setting.description}</span>}{setting.type === "boolean" ? <input type="checkbox" className="ml-3 accent-purple-600" checked={Boolean(settingDraft[setting.key] ?? settingValues[setting.key] ?? setting.default)} onChange={(event) => setSettingDraft((current) => ({ ...current, [setting.key]: event.target.checked }))} /> : setting.type === "select" ? <select className="mt-2 block w-full rounded-xl border border-app-border/80 bg-app-elevated px-3 py-1.5 text-tx-primary outline-none" value={String(settingDraft[setting.key] ?? settingValues[setting.key] ?? setting.default ?? "")} onChange={(event) => setSettingDraft((current) => ({ ...current, [setting.key]: event.target.value }))}>{(setting.options || []).map((option) => <option key={String(option)} value={String(option)}>{option}</option>)}</select> : <input type={setting.secret ? "password" : setting.type === "number" ? "number" : "text"} className="mt-2 block w-full rounded-xl border border-app-border/80 bg-app-elevated px-3 py-1.5 text-tx-primary outline-none focus:border-purple-400" value={String(settingDraft[setting.key] ?? (setting.secret ? "" : settingValues[setting.key] ?? setting.default ?? ""))} placeholder={setting.secret && settingValues[setting.key] ? "已安全保存；输入新值以替换" : ""} onChange={(event) => setSettingDraft((current) => ({ ...current, [setting.key]: setting.type === "number" ? Number(event.target.value) : event.target.value }))} />}</label>)}<button disabled={!Object.keys(settingDraft).length} onClick={() => act(async () => { setSettingValues(await pluginApi.setSettings(plugin.id, settingDraft)); setSettingDraft({}); })} className="rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40">保存设置</button></div>}
@@ -154,8 +169,20 @@ export default function PluginSettingsTab({ isAdmin }: { isAdmin: boolean }) {
   const [newSourcePublicKey, setNewSourcePublicKey] = useState("");
   const [updates, setUpdates] = useState<PluginUpdate[]>([]);
   const [updateSource, setUpdateSource] = useState("official-v2");
+  const [imageHandlers, setImageHandlers] = useState<PluginImageUploadHandlerOption[]>([]);
+  const [activeImageHandler, setActiveImageHandler] = useState<ActiveImageUploadHandler | null>(null);
+  const [savingImageHandler, setSavingImageHandler] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const refresh = useCallback(async () => { setPlugins(await pluginApi.list()); setLoading(false); }, []);
+  const refresh = useCallback(async () => {
+    const [listed, uploadState] = await Promise.all([
+      pluginApi.list(),
+      pluginApi.imageUploadHandlers().catch(() => ({ handlers: [] as PluginImageUploadHandlerOption[], active: null })),
+    ]);
+    setPlugins(listed);
+    setImageHandlers(uploadState.handlers);
+    setActiveImageHandler(uploadState.active);
+    setLoading(false);
+  }, []);
   useEffect(() => { void refresh().catch(() => setLoading(false)); if (isAdmin) void pluginApi.getDeveloperMode().then((value) => { setDeveloperMode(value.enabled); setDeveloperModeAvailable(value.available); }).catch(() => {}); }, [isAdmin, refresh]);
   // Browsing and installing from sources happens in the Extension Center's "Discover"; this page keeps the administrator tooling.
   useEffect(() => {
@@ -249,6 +276,61 @@ export default function PluginSettingsTab({ isAdmin }: { isAdmin: boolean }) {
       </div>
 
       {isAdmin && tab === "installed" && <PluginRuntimePolicySettings />}
+
+      {tab === "installed" && (
+        <div className="space-y-3 rounded-2xl border border-app-border/80 bg-app-elevated/80 p-5 shadow-xs backdrop-blur-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-300">
+                <ImageUp size={16} />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-tx-primary">图片上传处理器（外部图床扩展）</h3>
+                <p className="mt-0.5 text-xs leading-relaxed text-tx-secondary">
+                  切换后，你在富文本与 Markdown 编辑器中粘贴、拖拽或选择的图片将由所选插件上传，配置会随账号在 Web、桌面与移动端自动生效；加密/锁定笔记不会被发送到外部图床。
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <select
+              aria-label="选择图片上传处理器"
+              disabled={savingImageHandler}
+              value={activeImageHandler ? `${activeImageHandler.pluginId}::${activeImageHandler.handlerId}` : ""}
+              onChange={async (event) => {
+                const value = event.target.value;
+                const next: ActiveImageUploadHandler | null = value
+                  ? { pluginId: value.split("::")[0], handlerId: value.split("::")[1] }
+                  : null;
+                setSavingImageHandler(true);
+                try {
+                  const updated = await pluginApi.setActiveImageUploadHandler(next);
+                  setImageHandlers(updated.handlers);
+                  setActiveImageHandler(updated.active);
+                } catch (error) {
+                  window.alert(error instanceof Error ? error.message : String(error));
+                } finally {
+                  setSavingImageHandler(false);
+                }
+              }}
+              className="min-w-0 flex-1 rounded-xl border border-app-border/80 bg-app-surface px-3.5 py-2 text-xs font-medium text-tx-primary outline-none focus:border-purple-400"
+            >
+              <option value="">默认：Nowen 内置附件存储（推荐，支持完整备份与离线同步）</option>
+              {imageHandlers.map((item) => (
+                <option key={`${item.pluginId}::${item.handlerId}`} value={`${item.pluginId}::${item.handlerId}`}>
+                  {item.pluginName} · {item.label}
+                </option>
+              ))}
+            </select>
+            {savingImageHandler && <Loader2 size={14} className="shrink-0 animate-spin text-purple-500" />}
+          </div>
+          {!imageHandlers.length && (
+            <p className="text-[11px] text-tx-tertiary">
+              尚未检测到已启用的图床插件。你可以通过声明 <code className="rounded bg-app-surface px-1 py-0.5 font-mono">contributes.imageUploadHandlers</code> 的自定义插件接入 PastePic、Lsky、PicGo 或任意 HTTP 图床。
+            </p>
+          )}
+        </div>
+      )}
 
       {tab === "installed" && (
         loading ? (
@@ -394,7 +476,9 @@ export default function PluginSettingsTab({ isAdmin }: { isAdmin: boolean }) {
             <div>
               <h4 className="mb-2 text-xs font-bold text-tx-primary">权限与执行边界：</h4>
               <ul className="space-y-1 text-xs text-tx-secondary">{pending.manifest.permissions?.length ? pending.manifest.permissions.map((permission: string) => <li key={permission}>✓ {permissionLabels[permission] || permission}</li>) : <li className="text-tx-tertiary">{pendingRuntimePresentation.declarative ? "零数据权限（由 Manifest 校验强制保证）" : "不请求数据权限"}</li>}</ul>
-              {(pending.manifest.permissionConfig?.externalFetchHosts?.length ?? 0) > 0 && <p className="mt-2 text-xs text-tx-tertiary">网络访问：{pending.manifest.permissionConfig?.externalFetchHosts?.join(", ")}</p>}
+              {(pending.manifest.permissionConfig?.externalFetchHosts?.length ?? 0) > 0 && <p className="mt-2 text-xs text-tx-tertiary">网络访问白名单：{pending.manifest.permissionConfig?.externalFetchHosts?.join(", ")}</p>}
+              {pending.manifest.permissionConfig?.allowAnyHost && <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-300">高权限提示：此插件申请访问任意外部主机（allowAnyHost）。</p>}
+              {pending.manifest.permissionConfig?.allowLocalHttp && <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-300">高权限提示：此插件申请访问局域网/本机 HTTP 地址（allowLocalHttp）。</p>}
             </div>
             <p className="text-xs text-tx-secondary">{pendingRuntimePresentation.declarative ? "安装后默认进入隔离状态；启用只会注册声明资源，不会启动代码 Runner。" : pending.nodeRuntimeConfirmationRequired ? "确认后将使用同一文件重新提交；取消则不会安装。" : "安装后默认进入隔离状态；你需要再次确认权限并启用。"}</p>
             <div className="flex justify-end gap-2">

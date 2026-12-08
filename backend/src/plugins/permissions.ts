@@ -41,7 +41,11 @@ export class PluginPermissions {
       }
       for (const permission of manifest.permissions) {
         const config = permission === "external:fetch"
-          ? { hosts: manifest.permissionConfig?.externalFetchHosts || [] }
+          ? {
+            hosts: manifest.permissionConfig?.externalFetchHosts || [],
+            ...(manifest.permissionConfig?.allowLocalHttp ? { allowLocalHttp: true } : {}),
+            ...(manifest.permissionConfig?.allowAnyHost ? { allowAnyHost: true } : {}),
+          }
           : {};
         (options.preserveExistingGrants ? preservingInsert : resetInsert)
           .run(manifest.id, permission, JSON.stringify(config));
