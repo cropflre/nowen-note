@@ -12,8 +12,6 @@ import {
   Clock3,
   FileCode,
   FileText,
-  FileType2,
-  Presentation,
   Folder,
   Loader2,
   ListFilter,
@@ -63,6 +61,7 @@ import { choose, confirm, prompt } from "@/components/ui/confirm";
 import { useContextMenu } from "@/hooks/useContextMenu";
 import { useNoteLoader } from "@/hooks/useNoteLoader";
 import { useMobileSidebarControlsCollapsed } from "@/hooks/useMobileSidebarControlsCollapsed";
+import { NOTE_VISUAL_META, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import { useSidebarTextStyle } from "@/hooks/useSidebarTextStyle";
 import { useKnowledgeTreeDisplaySize } from "@/hooks/useKnowledgeTreeDisplaySize";
 import { api, getCurrentWorkspace } from "@/lib/api";
@@ -165,14 +164,10 @@ function nodeIcon(node: KnowledgeTreeNode) {
       ? <span data-knowledge-tree-icon="" className="w-5 shrink-0 text-center text-base leading-none">{node.icon}</span>
       : <Folder data-knowledge-tree-icon="" size={18} className="shrink-0 text-amber-500" />;
   }
-  if (node.nodeType === "markdown") return <FileCode data-knowledge-tree-icon="" size={18} className="shrink-0 text-emerald-500" />;
   if (node.nodeType === "mindmap") return <BrainCircuit data-knowledge-tree-icon="" size={18} className="shrink-0 text-accent-primary" />;
   if (node.resourceType === "file") return <Paperclip data-knowledge-tree-icon="" size={18} className="shrink-0 text-amber-500" />;
-  if (node.noteType === "sheet") return <Table2 data-knowledge-tree-icon="" size={18} className="shrink-0 text-sky-500" />;
-  if (node.noteType === "excel") return <FileSpreadsheet data-knowledge-tree-icon="" size={18} className="shrink-0 text-emerald-600" />;
-  if (node.nodeType === "word" || node.noteType === "word") return <FileType2 data-knowledge-tree-icon="" size={18} className="shrink-0 text-blue-500" />;
-  if (node.noteType === "ppt") return <Presentation data-knowledge-tree-icon="" size={18} className="shrink-0 text-orange-500" />;
-  return <FileText data-knowledge-tree-icon="" size={18} className="shrink-0 text-accent-primary" />;
+  const { Icon, className } = NOTE_VISUAL_META[resolveNoteVisualKind(node)];
+  return <Icon data-knowledge-tree-icon="" size={18} className={cn("shrink-0", className)} />;
 }
 
 function descendantsOf(nodeId: string, nodes: KnowledgeTreeNode[]) {

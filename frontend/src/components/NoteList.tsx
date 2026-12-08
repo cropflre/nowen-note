@@ -3,7 +3,7 @@ import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import React, { useEffect, useCallback, useState, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Pin, PinOff, Star, StarOff, Clock, FileText, FileCode, FileSpreadsheet, FileType2, Table2, Trash2, Menu, SlidersHorizontal, FolderInput, ChevronRight, ChevronDown, ChevronLeft, Folder, X, Check, Lock, Unlock, CalendarDays, RefreshCw, Share2, GripVertical, Download, ArrowUpDown, ArrowUp, ArrowDown, Image as ImageIcon, Printer, User as UserIcon, Sparkles, Tag as TagIcon, Loader2, FileUp, AlertTriangle, Copy, LayoutTemplate, SplitSquareHorizontal, SplitSquareVertical, ArrowLeftRight, Pencil, ShieldCheck, Palette, Search } from "lucide-react";
+import { Plus, Pin, PinOff, Star, StarOff, Clock, FileText, FileCode, FileType2, Trash2, Menu, SlidersHorizontal, FolderInput, ChevronRight, ChevronDown, ChevronLeft, Folder, X, Check, Lock, Unlock, CalendarDays, RefreshCw, Share2, GripVertical, Download, ArrowUpDown, ArrowUp, ArrowDown, Image as ImageIcon, Printer, User as UserIcon, Sparkles, Tag as TagIcon, Loader2, FileUp, AlertTriangle, Copy, LayoutTemplate, SplitSquareHorizontal, SplitSquareVertical, ArrowLeftRight, Pencil, ShieldCheck, Palette, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
@@ -91,6 +91,7 @@ import { KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, revealCreatedKnowledgeTreeNote } from
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { compactNotebookLabels, noteListPreview, noteListRowHeight } from "@/lib/noteListPresentation";
+import { NOTE_VISUAL_META, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import {
   buildNoteParentMetaMap,
   findNotesMatchingParentPath,
@@ -1302,27 +1303,16 @@ export const NoteCard = React.memo(function NoteCard({
             )}
           </h3>
           <div className="flex items-center gap-1 shrink-0">
-            {note.noteType === "excel" ? (
-              <span className="text-emerald-600 dark:text-emerald-400" title="Excel 表格" aria-label="Excel 表格">
-                <FileSpreadsheet size={12} />
-              </span>
-            ) : note.noteType === "sheet" ? (
-              <span className="text-sky-500" title={t('note.format.sheet', { defaultValue: '表格' })} aria-label={t('note.format.sheet', { defaultValue: '表格' })}>
-                <Table2 size={12} />
-              </span>
-            ) : note.noteType === "word" ? (
-              <span className="text-blue-500" title="Word 文档" aria-label="Word 文档">
-                <FileType2 size={12} />
-              </span>
-            ) : note.contentFormat === "markdown" ? (
-              <span className="text-emerald-600 dark:text-emerald-400" title={t('note.format.markdown')} aria-label={t('note.format.markdown')}>
-                <FileCode size={12} />
-              </span>
-            ) : (
-              <span className="text-tx-tertiary" title={t('note.format.richText')} aria-label={t('note.format.richText')}>
-                <FileText size={12} />
-              </span>
-            )}
+            {(() => {
+              const visual = NOTE_VISUAL_META[resolveNoteVisualKind(note)];
+              const Icon = visual.Icon;
+              const label = t(visual.labelKey, { defaultValue: visual.defaultLabel });
+              return (
+                <span className={visual.className} title={label} aria-label={label}>
+                  <Icon size={12} />
+                </span>
+              );
+            })()}
             {isShared && <Share2 size={11} className="text-emerald-500" />}
             {note.isLocked === 1 && <Lock size={11} className="text-orange-500" />}
             {note.isPinned === 1 && <Pin size={11} className="text-accent-primary" />}
@@ -3691,14 +3681,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
     const supported: File[] = [];
     const unsupported: string[] = [];
+    const { classifyNoteListDropFile, importNoteListDropFile } = await import("@/lib/noteListExternalDrop");
     for (const f of list) {
-      const lower = f.name.toLowerCase();
-      if (
-        lower.endsWith(".md") ||
-        lower.endsWith(".markdown") ||
-        lower.endsWith(".txt") ||
-        lower.endsWith(".docx")
-      ) {
+      if (classifyNoteListDropFile(f.name)) {
         supported.push(f);
       } else {
         unsupported.push(f.name);
@@ -3707,14 +3692,13 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
     if (unsupported.length > 0) {
       toast.warning(
-        `已忽略 ${unsupported.length} 个不支持的文件（仅支持 .md / .markdown / .txt / .docx）`,
+        `已忽略 ${unsupported.length} 个不支持的文件（仅支持 .md / .markdown / .txt / .docx / .pptx / .xlsx / .csv / .html / .htm）`,
       );
     }
     if (supported.length === 0) return;
 
     // 多文件按顺序导入；任一条失败不阻断其它。
-    const { importDocxAsNote } = await import("@/lib/wordNoteService");
-    const { importMarkdownAsNote } = await import("@/lib/importService");
+    const targetParentId = selectedKnowledgeTreeParentId || `notebook:${notebookId}`;
 
     let firstNote: any = null;
     let okCount = 0;
@@ -3728,31 +3712,30 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
     for (const f of supported) {
       try {
-        const isDocx = /\.docx$/i.test(f.name);
-        const result = isDocx
-          ? await importDocxAsNote({ notebookId, file: f })
-          : await importMarkdownAsNote({ notebookId, file: f });
+        const result = await importNoteListDropFile({ file: f, notebookId, targetParentId });
         const note = result.note;
-        if (!firstNote) firstNote = note;
-        actions.addNoteToList({
-          id: note.id,
-          userId: note.userId,
-          title: note.title,
-          contentText: note.contentText || "",
-          notebookId: note.notebookId,
-          workspaceId: note.workspaceId ?? null,
-          isPinned: note.isPinned || 0,
-          isFavorite: note.isFavorite || 0,
-          isLocked: note.isLocked || 0,
-          isArchived: note.isArchived || 0,
-          isTrashed: note.isTrashed || 0,
-          version: note.version || 1,
-          sortOrder: note.sortOrder || 0,
-          updatedAt: note.updatedAt,
-          createdAt: note.createdAt,
-          contentFormat: note.contentFormat,
-          colorMark: note.colorMark ?? null,
-        } as NoteListItem);
+        if (note) {
+          if (!firstNote) firstNote = note;
+          actions.addNoteToList({
+            id: note.id,
+            userId: note.userId,
+            title: note.title,
+            contentText: note.contentText || "",
+            notebookId: note.notebookId,
+            workspaceId: note.workspaceId ?? null,
+            isPinned: note.isPinned || 0,
+            isFavorite: note.isFavorite || 0,
+            isLocked: note.isLocked || 0,
+            isArchived: note.isArchived || 0,
+            isTrashed: note.isTrashed || 0,
+            version: note.version || 1,
+            sortOrder: note.sortOrder || 0,
+            updatedAt: note.updatedAt,
+            createdAt: note.createdAt,
+            contentFormat: note.contentFormat,
+            colorMark: note.colorMark ?? null,
+          } as NoteListItem);
+        }
         okCount++;
       } catch (err: any) {
         console.error("导入文件失败:", f.name, err);
@@ -4670,7 +4653,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
               </p>
               <p className="text-xs text-tx-tertiary leading-relaxed">
                 {t('noteList.dropToImportHint', {
-                  defaultValue: '导入到《{{name}}》・支持 .md / .docx / .txt',
+                  defaultValue: '导入到《{{name}}》・支持 .md / .docx / .pptx / .xlsx / .html / .txt',
                   name: state.notebooks.find((n) => n.id === state.selectedNotebookId)?.name
                     || t('noteList.notebook', { defaultValue: '当前笔记本' }),
                 })}

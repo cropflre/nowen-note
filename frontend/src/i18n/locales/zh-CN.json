@@ -3293,6 +3293,9 @@
       "richText": "富文本笔记",
       "richTextShort": "RT",
       "sheet": "表格",
+      "excel": "Excel 表格",
+      "word": "Word 文档",
+      "ppt": "PPT 演示文稿",
       "html": "HTML 笔记"
     },
     "nowenPackage": "导出 Nowen 数据包",

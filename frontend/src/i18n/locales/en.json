@@ -3293,6 +3293,9 @@
       "richText": "Rich text note",
       "richTextShort": "RT",
       "sheet": "Spreadsheet",
+      "excel": "Excel workbook",
+      "word": "Word document",
+      "ppt": "PPT presentation",
       "html": "HTML note"
     },
     "nowenPackage": "Export Nowen Package",

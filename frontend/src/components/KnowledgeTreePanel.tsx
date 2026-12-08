@@ -61,6 +61,7 @@ import { useMobileSidebarControlsCollapsed } from "@/hooks/useMobileSidebarContr
 import { useSidebarTextStyle } from "@/hooks/useSidebarTextStyle";
 import { useKnowledgeTreeDisplaySize } from "@/hooks/useKnowledgeTreeDisplaySize";
 import { api } from "@/lib/api";
+import { NOTE_VISUAL_META, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import { getCurrentMindMapAppId, pushMindMapAppPath, subscribeMindMapAppPath } from "@/lib/mindMapDeepLink";
 import { pushSheetAppPath } from "@/lib/sheetDeepLink";
 import { pushExcelAppPath } from "@/lib/excelDeepLink";
@@ -179,14 +180,10 @@ function nodeIcon(node: KnowledgeTreeNode) {
       ? <span data-knowledge-tree-icon="" className="w-[15px] shrink-0 text-center text-sm leading-none">{node.icon}</span>
       : <Folder data-knowledge-tree-icon="" size={15} className="shrink-0 text-amber-500" />;
   }
-  if (node.nodeType === "markdown") return <FileCode data-knowledge-tree-icon="" size={15} className="shrink-0 text-emerald-500" />;
   if (node.nodeType === "mindmap") return <BrainCircuit data-knowledge-tree-icon="" size={15} className="shrink-0 text-accent-primary" />;
   if (node.resourceType === "file") return <Paperclip data-knowledge-tree-icon="" size={15} className="shrink-0 text-amber-500" />;
-  if (node.noteType === "sheet") return <Table2 data-knowledge-tree-icon="" size={15} className="shrink-0 text-sky-500" />;
-  if (node.noteType === "excel") return <FileSpreadsheet data-knowledge-tree-icon="" size={15} className="shrink-0 text-emerald-600" />;
-  if (node.nodeType === "word" || node.noteType === "word") return <FileType2 data-knowledge-tree-icon="" size={15} className="shrink-0 text-blue-500" />;
-  if (node.noteType === "ppt") return <Presentation data-knowledge-tree-icon="" size={15} className="shrink-0 text-orange-500" />;
-  return <FileText data-knowledge-tree-icon="" size={15} className="shrink-0 text-accent-primary" />;
+  const { Icon, className } = NOTE_VISUAL_META[resolveNoteVisualKind(node)];
+  return <Icon data-knowledge-tree-icon="" size={15} className={cn("shrink-0", className)} />;
 }
 
 function draftIcon(kind: KnowledgeTreeInlineCreateKind) {
