@@ -55,9 +55,33 @@ type SelectionDraft = {
 type EditorDocument = {
   editor: InlineCommentEditor;
   root: HTMLElement;
+  ownerDocument: Document;
+  iframe?: HTMLIFrameElement;
+  noteId?: string;
   text: string;
   view?: EditorView;
 };
+
+const SURFACE_READY_EVENT = "nowen:inline-comment-surface-ready";
+const SURFACE_SELECTOR = '.ProseMirror, .cm-content, [data-inline-comment-surface="html"], [data-inline-comment-surface="markdown-preview"]';
+const IFRAME_SELECTOR = 'iframe[data-inline-comment-iframe="html"]';
+const IFRAME_HIGHLIGHT_STYLE_ATTR = "data-nowen-inline-comment-style";
+const IFRAME_HIGHLIGHT_CSS = `
+::highlight(nowen-comment-anchor) {
+  background-color: rgba(250, 204, 21, 0.24);
+  text-decoration-line: underline;
+  text-decoration-color: rgba(234, 179, 8, 0.74);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+::highlight(nowen-comment-active) {
+  background-color: rgba(251, 146, 60, 0.34);
+  text-decoration-line: underline;
+  text-decoration-color: #f97316;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+`;
 
 const TRACKING_PATCH = Symbol.for("nowen.inline-comments.api-tracking");
 const COMMENT_HIGHLIGHT = "nowen-comment-anchor";
@@ -128,15 +152,30 @@ function canManageComments(note: Note | null): boolean {
 }
 
 function noteMatchesEditor(note: Note, editor: InlineCommentEditor): boolean {
-  const isMarkdown = note.contentFormat === "markdown";
-  return editor === "markdown" ? isMarkdown : !isMarkdown;
+  if (editor === "markdown" || editor === "markdown-preview") {
+    return note.contentFormat === "markdown";
+  }
+  if (editor === "html") {
+    return note.contentFormat === "html" || note.contentFormat !== "plaintext";
+  }
+  return note.contentFormat !== "markdown" && note.contentFormat !== "html";
 }
 
 function noteTextForEditor(note: Note, editor: InlineCommentEditor): string {
-  return editor === "markdown" ? (note.content || "") : (note.contentText || "");
+  if (editor === "markdown") return note.content || "";
+  return note.contentText || note.content || "";
 }
 
-function chooseNoteForSelection(anchor: TextCommentAnchor, documentText: string): Note | null {
+function chooseNoteForSelection(
+  anchor: TextCommentAnchor,
+  documentText: string,
+  explicitNoteId?: string,
+): Note | null {
+  if (explicitNoteId) {
+    const direct = noteCache.get(explicitNoteId)
+      || (latestTrackedNote?.id === explicitNoteId ? latestTrackedNote : null);
+    if (direct) return direct;
+  }
   const candidates = Array.from(noteCache.values()).filter((note) => noteMatchesEditor(note, anchor.editor));
   if (latestTrackedNote && !candidates.some((note) => note.id === latestTrackedNote?.id)) {
     candidates.push(latestTrackedNote);
@@ -158,9 +197,53 @@ function chooseNoteForSelection(anchor: TextCommentAnchor, documentText: string)
   return scored[0]?.note || latestTrackedNote;
 }
 
-function findEditorRoot(target: Node | null): HTMLElement | null {
-  if (!(target instanceof Element)) return target?.parentElement?.closest?.(".ProseMirror, .cm-content") || null;
-  return target.closest<HTMLElement>(".ProseMirror, .cm-content");
+function isElementVisible(element: HTMLElement): boolean {
+  if (element.closest(".hidden")) return false;
+  let current: HTMLElement | null = element;
+  while (current) {
+    if (current.style?.display === "none" || current.hidden) return false;
+    current = current.parentElement;
+  }
+  return true;
+}
+
+function getCommentIframes(): HTMLIFrameElement[] {
+  return Array.from(document.querySelectorAll<HTMLIFrameElement>(IFRAME_SELECTOR));
+}
+
+function getIframeDocument(iframe: HTMLIFrameElement): Document | null {
+  try {
+    const doc = iframe.contentDocument;
+    if (!doc?.body) return null;
+    return doc;
+  } catch {
+    return null;
+  }
+}
+
+function ensureIframeHighlightStyle(doc: Document): void {
+  try {
+    if (doc.querySelector(`style[${IFRAME_HIGHLIGHT_STYLE_ATTR}]`)) return;
+    const style = doc.createElement("style");
+    style.setAttribute(IFRAME_HIGHLIGHT_STYLE_ATTR, "1");
+    style.textContent = IFRAME_HIGHLIGHT_CSS;
+    (doc.head || doc.documentElement)?.appendChild(style);
+  } catch {
+    // 忽略无法注入样式的只读或跨域 iframe
+  }
+}
+
+function findEditorRoot(target: Node | null, iframe?: HTMLIFrameElement): HTMLElement | null {
+  if (!target) return null;
+  if (iframe) {
+    const doc = getIframeDocument(iframe);
+    if (!doc?.body) return null;
+    return doc.body.contains(target) ? doc.body : null;
+  }
+  const element = target instanceof Element ? target : target.parentElement;
+  const root = element?.closest<HTMLElement>(SURFACE_SELECTOR) || null;
+  if (!root || !isElementVisible(root)) return null;
+  return root;
 }
 
 function getCodeMirrorView(root: HTMLElement): EditorView | null {
@@ -171,13 +254,37 @@ function getCodeMirrorView(root: HTMLElement): EditorView | null {
   }
 }
 
-function getEditorDocument(root: HTMLElement): EditorDocument | null {
+function getEditorDocument(root: HTMLElement, iframe?: HTMLIFrameElement): EditorDocument | null {
+  if (iframe) {
+    const doc = getIframeDocument(iframe);
+    if (!doc?.body) return null;
+    return {
+      editor: "html",
+      root: doc.body,
+      ownerDocument: doc,
+      iframe,
+      noteId: iframe.dataset.inlineCommentNoteId || undefined,
+      text: doc.body.textContent || "",
+    };
+  }
+  if (!isElementVisible(root)) return null;
+  const surface = root.dataset.inlineCommentSurface;
+  if (surface === "html" || surface === "markdown-preview") {
+    return {
+      editor: surface,
+      root,
+      ownerDocument: root.ownerDocument || document,
+      noteId: root.dataset.inlineCommentNoteId || undefined,
+      text: root.textContent || "",
+    };
+  }
   if (root.classList.contains("cm-content")) {
     const view = getCodeMirrorView(root);
     if (!view) return null;
     return {
       editor: "markdown",
       root,
+      ownerDocument: root.ownerDocument || document,
       text: view.state.doc.toString(),
       view,
     };
@@ -185,13 +292,15 @@ function getEditorDocument(root: HTMLElement): EditorDocument | null {
   return {
     editor: "tiptap",
     root,
+    ownerDocument: root.ownerDocument || document,
     text: root.textContent || "",
   };
 }
 
 function getTextOffset(root: HTMLElement, container: Node, offset: number): number {
   try {
-    const range = document.createRange();
+    const ownerDoc = root.ownerDocument || document;
+    const range = ownerDoc.createRange();
     range.selectNodeContents(root);
     range.setEnd(container, offset);
     return range.toString().length;
@@ -201,7 +310,8 @@ function getTextOffset(root: HTMLElement, container: Node, offset: number): numb
 }
 
 function createDomRange(root: HTMLElement, start: number, end: number): Range | null {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const ownerDoc = root.ownerDocument || document;
+  const walker = ownerDoc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node = walker.nextNode();
   let consumed = 0;
   let startNode: Text | null = null;
@@ -231,7 +341,7 @@ function createDomRange(root: HTMLElement, start: number, end: number): Range | 
     endOffset = startNode.data.length;
   }
   try {
-    const range = document.createRange();
+    const range = ownerDoc.createRange();
     range.setStart(startNode, startOffset);
     range.setEnd(endNode, endOffset);
     return range;
@@ -240,13 +350,13 @@ function createDomRange(root: HTMLElement, start: number, end: number): Range | 
   }
 }
 
-function readSelectionDraft(): SelectionDraft | null {
-  const selection = window.getSelection();
+function readSelectionDraftFromDocument(doc: Document, iframe?: HTMLIFrameElement): SelectionDraft | null {
+  const selection = iframe ? doc.defaultView?.getSelection() : window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
-  const root = findEditorRoot(range.commonAncestorContainer);
+  const root = findEditorRoot(range.commonAncestorContainer, iframe);
   if (!root) return null;
-  const documentInfo = getEditorDocument(root);
+  const documentInfo = getEditorDocument(root, iframe);
   if (!documentInfo) return null;
 
   let start = 0;
@@ -268,44 +378,90 @@ function readSelectionDraft(): SelectionDraft | null {
     end,
   });
   if (!anchor) return null;
-  const note = chooseNoteForSelection(anchor, documentInfo.text);
+  const note = chooseNoteForSelection(anchor, documentInfo.text, documentInfo.noteId);
   if (!note || !canCommentOnNote(note)) return null;
 
   const rect = range.getBoundingClientRect();
   if (!rect || (!rect.width && !rect.height)) return null;
-  const left = Math.max(8, Math.min(window.innerWidth - 48, rect.right + 8));
-  const top = Math.max(8, Math.min(window.innerHeight - 48, rect.top - 42));
+  const iframeRect = iframe?.getBoundingClientRect();
+  const viewportRight = (iframeRect ? iframeRect.left : 0) + rect.right;
+  const viewportTop = (iframeRect ? iframeRect.top : 0) + rect.top;
+  const left = Math.max(8, Math.min(window.innerWidth - 48, viewportRight + 8));
+  const top = Math.max(8, Math.min(window.innerHeight - 48, viewportTop - 42));
   return { note, anchor, top, left };
+}
+
+function readSelectionDraft(): SelectionDraft | null {
+  const mainDraft = readSelectionDraftFromDocument(document);
+  if (mainDraft) return mainDraft;
+  for (const iframe of getCommentIframes()) {
+    const iframeDoc = getIframeDocument(iframe);
+    if (!iframeDoc) continue;
+    const draft = readSelectionDraftFromDocument(iframeDoc, iframe);
+    if (draft) return draft;
+  }
+  return null;
 }
 
 function resolveAnchorInDocument(documentInfo: EditorDocument, anchor: TextCommentAnchor) {
   return resolveTextCommentAnchor(documentInfo.text, anchor);
 }
 
-function editorDocuments(editor?: InlineCommentEditor): EditorDocument[] {
-  const selector = editor === "markdown"
-    ? ".cm-content"
-    : editor === "tiptap"
-      ? ".ProseMirror"
-      : ".ProseMirror, .cm-content";
-  return Array.from(document.querySelectorAll<HTMLElement>(selector))
-    .map(getEditorDocument)
-    .filter((value): value is EditorDocument => !!value);
+function anchorMatchesSurface(anchorEditor: InlineCommentEditor, surfaceEditor: InlineCommentEditor): boolean {
+  if (anchorEditor === surfaceEditor) return true;
+  return (anchorEditor === "markdown" && surfaceEditor === "markdown-preview")
+    || (anchorEditor === "markdown-preview" && surfaceEditor === "markdown");
 }
 
-function clearCommentHighlights(): void {
-  const highlights = (CSS as any)?.highlights;
+function editorDocuments(editor?: InlineCommentEditor): EditorDocument[] {
+  const docs: EditorDocument[] = [];
+  for (const element of Array.from(document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR))) {
+    const info = getEditorDocument(element);
+    if (info) docs.push(info);
+  }
+  for (const iframe of getCommentIframes()) {
+    const iframeDoc = getIframeDocument(iframe);
+    if (!iframeDoc?.body) continue;
+    const info = getEditorDocument(iframeDoc.body, iframe);
+    if (info) docs.push(info);
+  }
+  if (!editor) return docs;
+  const exact = docs.filter((info) => info.editor === editor);
+  const compatible = docs.filter((info) => info.editor !== editor && anchorMatchesSurface(editor, info.editor));
+  return [...exact, ...compatible];
+}
+
+function clearHighlightsForWindow(win: Window | null | undefined): void {
+  const highlights = (win as any)?.CSS?.highlights;
   highlights?.delete?.(COMMENT_HIGHLIGHT);
   highlights?.delete?.(ACTIVE_COMMENT_HIGHLIGHT);
 }
 
-function renderCommentHighlights(comments: ShareComment[], activeCommentId: string | null): void {
-  const highlights = (CSS as any)?.highlights;
-  const HighlightCtor = (window as any).Highlight;
-  if (!highlights || !HighlightCtor) return;
+function clearCommentHighlights(): void {
+  clearHighlightsForWindow(window);
+  for (const iframe of getCommentIframes()) {
+    clearHighlightsForWindow(getIframeDocument(iframe)?.defaultView);
+  }
+}
 
-  const normalRanges: Range[] = [];
-  const activeRanges: Range[] = [];
+function renderCommentHighlights(comments: ShareComment[], activeCommentId: string | null): void {
+  const grouped = new Map<Document, { normal: Range[]; active: Range[] }>();
+  const ensureGroup = (doc: Document) => {
+    let bucket = grouped.get(doc);
+    if (!bucket) {
+      bucket = { normal: [], active: [] };
+      grouped.set(doc, bucket);
+    }
+    return bucket;
+  };
+  ensureGroup(document);
+  for (const iframe of getCommentIframes()) {
+    const iframeDoc = getIframeDocument(iframe);
+    if (!iframeDoc) continue;
+    ensureIframeHighlightStyle(iframeDoc);
+    ensureGroup(iframeDoc);
+  }
+
   const topLevel = comments.filter((comment) => !comment.parentId && !comment.isResolved);
   for (const comment of topLevel) {
     const anchor = parseTextCommentAnchor(comment.anchorData);
@@ -318,7 +474,7 @@ function renderCommentHighlights(comments: ShareComment[], activeCommentId: stri
         try {
           const startDom = documentInfo.view.domAtPos(resolved.start);
           const endDom = documentInfo.view.domAtPos(resolved.end);
-          range = document.createRange();
+          range = documentInfo.ownerDocument.createRange();
           range.setStart(startDom.node, startDom.offset);
           range.setEnd(endDom.node, endDom.offset);
         } catch {
@@ -328,14 +484,21 @@ function renderCommentHighlights(comments: ShareComment[], activeCommentId: stri
         range = createDomRange(documentInfo.root, resolved.start, resolved.end);
       }
       if (!range) continue;
-      (comment.id === activeCommentId ? activeRanges : normalRanges).push(range);
+      const bucket = ensureGroup(documentInfo.ownerDocument);
+      (comment.id === activeCommentId ? bucket.active : bucket.normal).push(range);
     }
   }
 
-  highlights.delete(COMMENT_HIGHLIGHT);
-  highlights.delete(ACTIVE_COMMENT_HIGHLIGHT);
-  if (normalRanges.length) highlights.set(COMMENT_HIGHLIGHT, new HighlightCtor(...normalRanges));
-  if (activeRanges.length) highlights.set(ACTIVE_COMMENT_HIGHLIGHT, new HighlightCtor(...activeRanges));
+  for (const [ownerDoc, bucket] of grouped.entries()) {
+    const win = ownerDoc.defaultView || window;
+    const highlights = (win as any)?.CSS?.highlights;
+    const HighlightCtor = (win as any)?.Highlight;
+    if (!highlights || !HighlightCtor) continue;
+    highlights.delete(COMMENT_HIGHLIGHT);
+    highlights.delete(ACTIVE_COMMENT_HIGHLIGHT);
+    if (bucket.normal.length) highlights.set(COMMENT_HIGHLIGHT, new HighlightCtor(...bucket.normal));
+    if (bucket.active.length) highlights.set(ACTIVE_COMMENT_HIGHLIGHT, new HighlightCtor(...bucket.active));
+  }
 }
 
 function caretOffsetFromPoint(documentInfo: EditorDocument, x: number, y: number): number | null {
@@ -347,7 +510,7 @@ function caretOffsetFromPoint(documentInfo: EditorDocument, x: number, y: number
     }
   }
 
-  const doc = document as any;
+  const doc = documentInfo.ownerDocument as any;
   const caret = typeof doc.caretPositionFromPoint === "function"
     ? doc.caretPositionFromPoint(x, y)
     : typeof doc.caretRangeFromPoint === "function"
@@ -380,7 +543,7 @@ function focusCommentAnchor(comment: ShareComment): boolean {
     }
     const range = createDomRange(documentInfo.root, resolved.start, resolved.end);
     if (!range) continue;
-    const selection = window.getSelection();
+    const selection = documentInfo.ownerDocument.defaultView?.getSelection() || window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
     const element = range.startContainer.parentElement;
@@ -682,6 +845,13 @@ export default function InlineCommentBridge() {
     thread?.scrollIntoView?.({ block: "nearest" });
   }, [panelOpen, activeCommentId, showResolved, commentsLoading]);
 
+  const [surfaceVersion, setSurfaceVersion] = useState(0);
+  useEffect(() => {
+    const onSurfaceReady = () => setSurfaceVersion((value) => value + 1);
+    window.addEventListener(SURFACE_READY_EVENT, onSurfaceReady);
+    return () => window.removeEventListener(SURFACE_READY_EVENT, onSurfaceReady);
+  }, []);
+
   useEffect(() => {
     let frame = 0;
     let suppressedByExternalInteraction = false;
@@ -691,24 +861,35 @@ export default function InlineCommentBridge() {
         setSelectionDraft(suppressedByExternalInteraction ? null : readSelectionDraft());
       });
     };
-    const hideOnPointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest("[data-inline-comment-ui]")) return;
-      suppressedByExternalInteraction = !findEditorRoot(event.target as Node | null);
-      if (suppressedByExternalInteraction) setSelectionDraft(null);
+    const bindDocument = (doc: Document, iframe?: HTMLIFrameElement) => {
+      const hideOnPointerDown = (event: PointerEvent) => {
+        const target = event.target as Element | null;
+        if (!iframe && target?.closest("[data-inline-comment-ui]")) return;
+        suppressedByExternalInteraction = !findEditorRoot(event.target as Node | null, iframe);
+        if (suppressedByExternalInteraction) setSelectionDraft(null);
+      };
+      doc.addEventListener("selectionchange", update);
+      doc.addEventListener("mouseup", update);
+      doc.addEventListener("keyup", update);
+      doc.addEventListener("pointerdown", hideOnPointerDown);
+      return () => {
+        doc.removeEventListener("selectionchange", update);
+        doc.removeEventListener("mouseup", update);
+        doc.removeEventListener("keyup", update);
+        doc.removeEventListener("pointerdown", hideOnPointerDown);
+      };
     };
-    document.addEventListener("selectionchange", update);
-    document.addEventListener("mouseup", update);
-    document.addEventListener("keyup", update);
-    document.addEventListener("pointerdown", hideOnPointerDown);
+
+    const cleanups: Array<() => void> = [bindDocument(document)];
+    for (const iframe of getCommentIframes()) {
+      const iframeDoc = getIframeDocument(iframe);
+      if (iframeDoc) cleanups.push(bindDocument(iframeDoc, iframe));
+    }
     return () => {
       cancelAnimationFrame(frame);
-      document.removeEventListener("selectionchange", update);
-      document.removeEventListener("mouseup", update);
-      document.removeEventListener("keyup", update);
-      document.removeEventListener("pointerdown", hideOnPointerDown);
+      cleanups.forEach((cleanup) => cleanup());
     };
-  }, []);
+  }, [currentNote?.id, surfaceVersion]);
 
   useEffect(() => {
     let frame = 0;
@@ -719,42 +900,59 @@ export default function InlineCommentBridge() {
     render();
     window.addEventListener("resize", render);
     document.addEventListener("scroll", render, true);
+    const iframeCleanups: Array<() => void> = [];
+    for (const iframe of getCommentIframes()) {
+      const iframeDoc = getIframeDocument(iframe);
+      if (!iframeDoc) continue;
+      iframeDoc.addEventListener("scroll", render, true);
+      iframeCleanups.push(() => iframeDoc.removeEventListener("scroll", render, true));
+    }
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", render);
       document.removeEventListener("scroll", render, true);
+      iframeCleanups.forEach((cleanup) => cleanup());
       clearCommentHighlights();
     };
-  }, [activeCommentId, comments]);
+  }, [activeCommentId, comments, currentNote?.id, surfaceVersion]);
 
   useEffect(() => {
-    const onPointerUp = (event: PointerEvent) => {
-      const selection = window.getSelection();
-      if (selection && !selection.isCollapsed) return;
-      const root = findEditorRoot(event.target as Node | null);
-      if (!root || comments.length === 0) return;
-      const documentInfo = getEditorDocument(root);
-      if (!documentInfo) return;
-      const offset = caretOffsetFromPoint(documentInfo, event.clientX, event.clientY);
-      if (offset == null) return;
-      const hit = comments.find((comment) => {
-        if (comment.parentId || comment.isResolved) return false;
-        const anchor = parseTextCommentAnchor(comment.anchorData);
-        if (!anchor || anchor.editor !== documentInfo.editor) return false;
-        const resolved = resolveAnchorInDocument(documentInfo, anchor);
-        return !!resolved && offset >= resolved.start && offset <= resolved.end;
-      });
-      if (!hit) return;
-      setActiveCommentId(hit.id);
-      setPanelOpen(true);
-      setPendingAnchor(null);
-      window.setTimeout(() => {
-        document.querySelector(`[data-comment-thread-id="${hit.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-      }, 80);
+    const bindPointerUp = (doc: Document, iframe?: HTMLIFrameElement) => {
+      const onPointerUp = (event: PointerEvent) => {
+        const selection = iframe ? doc.defaultView?.getSelection() : window.getSelection();
+        if (selection && !selection.isCollapsed) return;
+        const root = findEditorRoot(event.target as Node | null, iframe);
+        if (!root || comments.length === 0) return;
+        const documentInfo = getEditorDocument(root, iframe);
+        if (!documentInfo) return;
+        const offset = caretOffsetFromPoint(documentInfo, event.clientX, event.clientY);
+        if (offset == null) return;
+        const hit = comments.find((comment) => {
+          if (comment.parentId || comment.isResolved) return false;
+          const anchor = parseTextCommentAnchor(comment.anchorData);
+          if (!anchor || !anchorMatchesSurface(anchor.editor, documentInfo.editor)) return false;
+          const resolved = resolveAnchorInDocument(documentInfo, anchor);
+          return !!resolved && offset >= resolved.start && offset <= resolved.end;
+        });
+        if (!hit) return;
+        setActiveCommentId(hit.id);
+        setPanelOpen(true);
+        setPendingAnchor(null);
+        window.setTimeout(() => {
+          document.querySelector(`[data-comment-thread-id="${hit.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+        }, 80);
+      };
+      doc.addEventListener("pointerup", onPointerUp);
+      return () => doc.removeEventListener("pointerup", onPointerUp);
     };
-    document.addEventListener("pointerup", onPointerUp);
-    return () => document.removeEventListener("pointerup", onPointerUp);
-  }, [comments]);
+
+    const cleanups: Array<() => void> = [bindPointerUp(document)];
+    for (const iframe of getCommentIframes()) {
+      const iframeDoc = getIframeDocument(iframe);
+      if (iframeDoc) cleanups.push(bindPointerUp(iframeDoc, iframe));
+    }
+    return () => cleanups.forEach((cleanup) => cleanup());
+  }, [comments, currentNote?.id, surfaceVersion]);
 
   const openFromSelection = useCallback(() => {
     if (!selectionDraft) return;

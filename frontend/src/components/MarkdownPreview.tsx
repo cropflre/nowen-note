@@ -573,6 +573,11 @@ export function MarkdownPreview({ markdown, noteId, className, compact, containe
     [renderedMarkdown],
   );
 
+  useEffect(() => {
+    if (!noteId || !markdown.trim()) return;
+    window.dispatchEvent(new Event("nowen:inline-comment-surface-ready"));
+  }, [noteId, renderedMarkdown]);
+
   if (!markdown || !markdown.trim()) {
     return <div ref={setContainerRef} className={cn("flex h-full items-center justify-center text-sm text-tx-tertiary", className)}>{t("markdown.preview.empty")}</div>;
   }
@@ -581,6 +586,8 @@ export function MarkdownPreview({ markdown, noteId, className, compact, containe
     <AttachmentNoteContext.Provider value={noteId || null}>
     <div
       ref={setContainerRef}
+      data-inline-comment-surface={noteId ? "markdown-preview" : undefined}
+      data-inline-comment-note-id={noteId || undefined}
       className={cn(
         "nowen-md-preview overflow-y-auto leading-7 text-tx-primary",
         compact ? "p-4 md:p-6" : "mx-auto max-w-[860px] p-4 md:p-6",
