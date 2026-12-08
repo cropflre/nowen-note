@@ -23,6 +23,9 @@ import { PluginPermissions, type PermissionRow } from "./permissions.js";
 import { PluginRegistry } from "./registry.js";
 import { secureExternalFetch, type ExternalFetchRequest } from "./secureExternalFetch.js";
 import { buildMultipartFormData, readStagedPluginUpload } from "./uploadStaging.js";
+import { resolveUserChatSettings } from "../services/user-chat-settings.js";
+import { hasAIAuth } from "../services/ai-provider-config.js";
+import { callAIChat, type ChatMessage } from "../services/ai-client.js";
 import { PluginSecrets } from "./secrets.js";
 import crypto from "node:crypto";
 import { callPluginDataV3, checkPluginStorageQuota, COLLECTION_PREFIX } from "./pluginDataV3.js";
@@ -126,6 +129,7 @@ export class HostApiBroker {
       case "capture": result = await importArticleUrl(context, args); break;
       case "settings": result = (await import("./pluginService.js")).getPluginService().getSettings(context.pluginId, context.userId); break;
       case "secrets": result = this.secretOperation(context, operation, args); break;
+      case "ai": result = await this.ai(context, operation, args); break;
       default: throw createHostMethodNotFound(call.method);
     }
     requireJsonBudget(result, contract.maxResultBytes, "HOST_RESULT_TOO_LARGE", "PLUGIN_ERROR", "Host API 结果");
@@ -540,5 +544,39 @@ export class HostApiBroker {
       allowPrivateNetworks: allowLocalHttp,
       allowAnyHost,
     });
+  }
+
+  private async ai(context: PluginExecutionContext, operation: string, args: JsonObject): Promise<{ text: string }> {
+    if (operation !== "chat") throw createHostMethodNotFound(`ai.${operation}`);
+    if (!Array.isArray(args.messages) || args.messages.length === 0 || args.messages.length > 50) {
+      forbidden("messages 必须是非空数组（最多 50 条）", "INVALID_ARGUMENT");
+    }
+    const messages: ChatMessage[] = [];
+    for (const entry of args.messages) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+        forbidden("messages 元素无效", "INVALID_ARGUMENT");
+      }
+      const role = String((entry as Record<string, unknown>).role || "");
+      const content = (entry as Record<string, unknown>).content;
+      if (!["system", "user", "assistant"].includes(role) || typeof content !== "string" || !content.trim()) {
+        forbidden("messages 必须包含合法的 role 与非空 content", "INVALID_ARGUMENT");
+      }
+      messages.push({ role: role as ChatMessage["role"], content });
+    }
+    const settings = resolveUserChatSettings(context.userId);
+    if (!settings.ai_api_url || !hasAIAuth(settings)) {
+      throw Object.assign(new Error("请先在设置中配置 AI 模型"), { code: "PLUGIN_AI_NOT_CONFIGURED" });
+    }
+    const temperature = typeof args.temperature === "number" && Number.isFinite(args.temperature)
+      ? Math.max(0, Math.min(2, args.temperature))
+      : 0.7;
+    const max_tokens = typeof args.maxTokens === "number" && Number.isSafeInteger(args.maxTokens)
+      ? Math.max(64, Math.min(16000, args.maxTokens))
+      : 4000;
+    const timeout_ms = typeof args.timeoutMs === "number" && Number.isSafeInteger(args.timeoutMs)
+      ? Math.max(5_000, Math.min(120_000, args.timeoutMs))
+      : 60_000;
+    const text = await callAIChat(settings, messages, { temperature, max_tokens, timeout_ms });
+    return { text };
   }
 }

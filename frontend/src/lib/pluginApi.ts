@@ -149,6 +149,30 @@ export interface PluginContributionRecord {
   [key: string]: unknown;
 }
 
+export const NOVEL_STUDIO_PLUGIN_ID = "nowenlab.novel-studio";
+
+export interface BundledOfficialPlugin {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  apiVersion: 2;
+  publisher: string;
+  categories: string[];
+  keywords: string[];
+  repository?: string;
+  license?: string;
+  runtime: "sandbox-js" | "node-action" | "declarative";
+  engines: { nowen: string };
+  uiPlatform?: Array<"web" | "desktop" | "android" | "ios">;
+  permissions: string[];
+  permissionConfig?: { externalFetchHosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
+  trustLevel: "official";
+  installed: boolean;
+  status: InstalledPlugin["status"] | null;
+  hasData: boolean;
+}
+
 export interface InstalledPlugin {
   apiVersion?: 1 | 2 | 3;
   id: string;
@@ -188,6 +212,7 @@ export interface InstalledPlugin {
     imageUploadHandlers?: PluginImageUploadHandlerContribution[];
     appPages?: Array<Pick<PluginAppPage, "id" | "title" | "entry" | "platforms" | "requiredPermissions">>;
   };
+  hasPersistentData?: boolean;
   versions?: PluginVersion[];
   permissionDiff?: { added: string[]; removed: string[] };
   category?: string;
@@ -281,6 +306,8 @@ export const pluginApi = {
   exportData: (id: string, workspaceId: string) => request<PluginDataSnapshot>(`/plugins/data/${encodeURIComponent(id)}/export?workspaceId=${encodeURIComponent(workspaceId)}`),
   importData: (id: string, workspaceId: string, snapshot: PluginDataSnapshot, expectedDigest: string) => contributionMutation(request(`/plugins/data/${encodeURIComponent(id)}/import`, { method: "POST", body: JSON.stringify({ workspaceId, snapshot, expectedDigest }) })),
   list: () => request<InstalledPlugin[]>("/plugins"),
+  bundled: () => request<BundledOfficialPlugin[]>("/plugins/bundled"),
+  installBundled: (id: string) => contributionMutation(request<{ success: true; plugin: InstalledPlugin }>(`/plugins/bundled/${encodeURIComponent(id)}/install`, { method: "POST" })),
   actions: () => request<Array<PluginAction & { pluginId: string; actionId: string }>>("/plugins/actions"),
   contributions: () => request<PluginContributionRecord[]>("/plugins/contributions"),
   imageUploadHandlers: () => request<PluginImageUploadHandlersResponse>("/plugins/image-upload-handlers"),

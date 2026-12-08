@@ -35,7 +35,8 @@ function errorResponse(c: any, error: unknown) {
       || coded.code === "PLUGIN_IMAGE_UPLOAD_NOTE_FORBIDDEN" || coded.code === "PLUGIN_IMAGE_UPLOAD_NOTE_PROTECTED" ? 403
     : coded.code === "PLUGIN_IMAGE_UPLOAD_TOO_LARGE" ? 413
     : coded.code === "PLUGIN_EDITOR_ACTION_INVALID_RESULT" || coded.code === "PLUGIN_IMAGE_UPLOAD_INVALID_RESULT" ? 422
-    : coded.code === "PLUGIN_EDITOR_AI_NOT_CONFIGURED" ? 409
+    : coded.code === "PLUGIN_EDITOR_AI_NOT_CONFIGURED" || coded.code === "PLUGIN_AI_NOT_CONFIGURED"
+      || coded.code === "PLUGIN_DATA_DELETE_CONFIRMATION_REQUIRED" ? 409
     : coded.code === "PLUGIN_EDITOR_ACTION_BUSY" || coded.code === "PLUGIN_IMAGE_UPLOAD_BUSY" ? 429
     : coded.code === "PLUGIN_EDITOR_AI_FAILED" || coded.code === "PLUGIN_IMAGE_UPLOAD_FAILED" ? 502
       : coded.code === "PLUGIN_TIMEOUT" ? 408
@@ -287,6 +288,18 @@ pluginsRouter.post("/app-sessions/:id/events", bodyLimit({ maxSize: 2048 }), asy
       void stream.writeSSE({ event: "ready", data: "{}" }).catch(() => { finish(); runtime.revoke(id); });
     });
   });
+});
+pluginsRouter.get("/bundled", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json(getPluginService().listBundledPlugins());
+});
+pluginsRouter.post("/bundled/:id/install", requireAdmin, async (c) => {
+  try {
+    const plugin = await getPluginService().installBundledPlugin(c.req.param("id"), userId(c));
+    return c.json({ success: true, plugin }, 201);
+  } catch (error) {
+    return errorResponse(c, error);
+  }
 });
 pluginsRouter.get("/contributions", (c) => c.json(getPluginService().contributions()));
 pluginsRouter.get("/image-upload-handlers", (c) => {

@@ -10,8 +10,8 @@ function deepFreeze<T>(value: T): T {
 }
 
 export type PluginHostRuntime = "node-action" | "sandbox-js";
-export type HostApiPermission = "attachments:read" | "capture:write" | "diary:read" | "diary:write" | "external:fetch" | "mindmaps:read" | "mindmaps:write" | "notebooks:read" | "notebooks:write" | "notes:read" | "notes:write" | "plugin-storage:read" | "plugin-storage:write" | "secrets:use" | "tags:read" | "tags:write" | "tasks:read" | "tasks:write";
-export type HostApiMethod = "attachments.get" | "attachments.inspect" | "attachments.list" | "capture.importUrl" | "data.delete" | "data.export" | "data.get" | "data.import" | "data.migrate" | "data.put" | "data.query" | "data.restore" | "diary.create" | "diary.get" | "diary.list" | "external.fetch" | "mindmaps.create" | "mindmaps.get" | "mindmaps.list" | "mindmaps.update" | "notebooks.create" | "notebooks.get" | "notebooks.list" | "notes.create" | "notes.get" | "notes.inspect" | "notes.list" | "notes.update" | "runtime.capabilities" | "secrets.crypt" | "secrets.digest" | "settings.get" | "storage.delete" | "storage.get" | "storage.set" | "tags.addToNote" | "tags.create" | "tags.list" | "tags.removeFromNote" | "tasks.create" | "tasks.get" | "tasks.inspect" | "tasks.list" | "tasks.update";
+export type HostApiPermission = "ai:invoke" | "attachments:read" | "capture:write" | "diary:read" | "diary:write" | "external:fetch" | "mindmaps:read" | "mindmaps:write" | "notebooks:read" | "notebooks:write" | "notes:read" | "notes:write" | "plugin-storage:read" | "plugin-storage:write" | "secrets:use" | "tags:read" | "tags:write" | "tasks:read" | "tasks:write";
+export type HostApiMethod = "ai.chat" | "attachments.get" | "attachments.inspect" | "attachments.list" | "capture.importUrl" | "data.delete" | "data.export" | "data.get" | "data.import" | "data.migrate" | "data.put" | "data.query" | "data.restore" | "diary.create" | "diary.get" | "diary.list" | "external.fetch" | "mindmaps.create" | "mindmaps.get" | "mindmaps.list" | "mindmaps.update" | "notebooks.create" | "notebooks.get" | "notebooks.list" | "notes.create" | "notes.get" | "notes.inspect" | "notes.list" | "notes.update" | "runtime.capabilities" | "secrets.crypt" | "secrets.digest" | "settings.get" | "storage.delete" | "storage.get" | "storage.set" | "tags.addToNote" | "tags.create" | "tags.list" | "tags.removeFromNote" | "tasks.create" | "tasks.get" | "tasks.inspect" | "tasks.list" | "tasks.update";
 
 export interface HostApiContractEntry {
   method: HostApiMethod;
@@ -35,6 +35,17 @@ export const HOST_API_BUDGETS: HostApiBudgets = deepFreeze({
   "hostCallResultBytes": 1048576
 });
 export const HOST_API_CONTRACT: readonly HostApiContractEntry[] = deepFreeze([
+  {
+    "method": "ai.chat",
+    "sinceApiVersion": 2,
+    "permission": "ai:invoke",
+    "runtimes": [
+      "node-action",
+      "sandbox-js"
+    ],
+    "maxArgsBytes": 262144,
+    "maxResultBytes": 1048576
+  },
   {
     "method": "attachments.get",
     "sinceApiVersion": 1,
@@ -574,6 +585,10 @@ export interface MindmapsApi {
   update(input: { mindmapId: string; title?: string; data?: unknown }): Promise<{ id: string }>;
 }
 
+export interface AiApi {
+  chat(input: { messages: Array<{ role: "system" | "user" | "assistant"; content: string }>; temperature?: number; maxTokens?: number; timeoutMs?: number }): Promise<{ text: string }>;
+}
+
 export interface StorageApi {
   delete(input: { key: string; scopeType?: "user" | "workspace"; scopeId?: string }): Promise<{ success: true }>;
   get(input: { key: string; scopeType?: "user" | "workspace"; scopeId?: string }): Promise<unknown>;
@@ -623,6 +638,7 @@ export interface NowenHostApi {
   attachments: AttachmentsApi;
   diary: DiaryApi;
   mindmaps: MindmapsApi;
+  ai: AiApi;
   storage: StorageApi;
   data: PluginDataApi;
   external: ExternalApi;

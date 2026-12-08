@@ -574,7 +574,7 @@ function OrdinaryEditorPane({
       setMobileReadingNoteId(mobileReadingNoteId);
     }
   }, [mobileReadingNoteId]);
-  const supportsNovelStudio = !!novelStudio && !!activeNote
+  const supportsNovelStudio = !!novelStudio?.available && !!activeNote
     && ["markdown", "tiptap-json", "plaintext", "html"].includes(activeNote.contentFormat || "tiptap-json")
     && !["sheet", "excel", "ppt", "mindmap"].includes(activeNote.noteType || "")
     && !isFolderSyncAttachmentNote(activeNote.content);

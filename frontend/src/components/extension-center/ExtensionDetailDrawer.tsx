@@ -6,7 +6,7 @@ import { formatAppDate } from "@/lib/dateTime";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { overlayMotion, MOTION_SPRING } from "@/lib/motion";
-import { pluginApi, type InstalledPlugin, type PluginExecution } from "@/lib/pluginApi";
+import { NOVEL_STUDIO_PLUGIN_ID, pluginApi, type InstalledPlugin, type PluginExecution } from "@/lib/pluginApi";
 import type { ExtensionListing } from "@/lib/extensionCatalog";
 import PluginDataActions from "@/components/PluginDataActions";
 import { toast } from "@/lib/toast";
@@ -204,9 +204,9 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
         {plugin && plugin.apiVersion !== 3 && plugin.runtime !== "declarative" && <Section title={t("extensionCenter.detail.runs")}><RecentRuns pluginId={plugin.id} /></Section>}
 
         {plugin && isAdmin && <Section title={t("extensionCenter.detail.danger")}>
-          <p className="text-sm text-tx-secondary">{appPage || plugin.apiVersion === 3 ? t("extensionCenter.detail.uninstallAppHint") : t("extensionCenter.detail.uninstallHint")}</p>
+          <p className="text-sm text-tx-secondary">{appPage || plugin.apiVersion === 3 || plugin.id === NOVEL_STUDIO_PLUGIN_ID || plugin.hasPersistentData ? t("extensionCenter.detail.uninstallAppHint") : t("extensionCenter.detail.uninstallHint")}</p>
           <div className="flex flex-wrap gap-2">
-            {plugin.apiVersion === 3
+            {plugin.apiVersion === 3 || plugin.id === NOVEL_STUDIO_PLUGIN_ID || plugin.hasPersistentData
               ? <>
                 <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={() => act("uninstall-retain")}>{t("extensionCenter.action.uninstallRetain")}</Button>
                 <Button size="sm" variant="destructive" className={touch} disabled={busy} onClick={() => act("uninstall-delete")}>{t("extensionCenter.action.uninstallDelete")}</Button>

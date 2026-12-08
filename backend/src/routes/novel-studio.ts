@@ -25,6 +25,7 @@ import {
   updateStyleAnchorSchema,
 } from "../novel-studio/schemas";
 import { NovelStudioService } from "../novel-studio/service";
+import { getPluginService } from "../plugins/pluginService";
 import { callAIChat, callAIChatStream } from "../services/ai-client";
 import { hasAIAuth } from "../services/ai-provider-config";
 import { TOKEN_NOTEBOOK_SCOPE_HEADER, tokenNotebookScopeFromHeader } from "../services/apiTokenNotebookAccess";
@@ -42,6 +43,12 @@ const novelStudio = new Hono();
 
 novelStudio.use("*", async (c, next) => {
   if (!c.req.header("X-User-Id")) return c.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, 401);
+  if (!getPluginService().isNovelStudioEnabled()) {
+    return c.json({
+      error: "网文工坊插件尚未安装或未启用，请先在扩展中心安装并启用「网文工坊」插件",
+      code: "NOVEL_STUDIO_PLUGIN_NOT_ENABLED",
+    }, 409);
+  }
   await next();
 });
 

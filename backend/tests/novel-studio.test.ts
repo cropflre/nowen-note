@@ -10,6 +10,8 @@ import { closeDb, getDb } from "../src/db/schema";
 import { signSudoToken } from "../src/lib/auth-security";
 import { syncNoteBlocks } from "../src/lib/noteBlocks";
 import novelStudio from "../src/routes/novel-studio";
+import { getPluginService } from "../src/plugins/pluginService";
+import { NOVEL_STUDIO_PLUGIN_ID } from "../src/plugins/bundledOfficialPlugins";
 import users from "../src/routes/users";
 import workspaces from "../src/routes/workspaces";
 import { setUserAISettings } from "../src/services/user-ai-settings";
@@ -91,15 +93,17 @@ const logs: string[] = [];
 const originalConsole = { log: console.log, info: console.info, warn: console.warn, error: console.error, debug: console.debug };
 const originalFetch = globalThis.fetch;
 
-before(() => {
+before(async () => {
   for (const level of Object.keys(originalConsole) as Array<keyof typeof originalConsole>) {
     console[level] = (...args: unknown[]) => {
       logs.push(args.map((item) => (item instanceof Error ? `${item.message}\n${item.stack}` : String(typeof item === "object" ? JSON.stringify(item) : item))).join(" "));
     };
   }
+  await getPluginService().installBundledPlugin(NOVEL_STUDIO_PLUGIN_ID, ADMIN);
 });
 
-after(() => {
+after(async () => {
+  await getPluginService().executions.shutdown(NOVEL_STUDIO_PLUGIN_ID).catch(() => undefined);
   Object.assign(console, originalConsole);
   globalThis.fetch = originalFetch;
   closeDb();

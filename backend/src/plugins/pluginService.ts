@@ -8,6 +8,12 @@ import { EcosystemRegistry } from "./ecosystemRegistry.js";
 import { compatibilityInputFromRecord, type ExtensionCompatibilityInput } from "./extensionCompatibility.js";
 import { ExtensionPolicy } from "./extensionPolicy.js";
 import { PluginExecutionManager } from "./executionManager.js";
+import {
+  BUNDLED_OFFICIAL_PLUGINS,
+  NOVEL_STUDIO_PLUGIN_ID,
+  buildBundledPluginPackage,
+  getBundledOfficialPlugin,
+} from "./bundledOfficialPlugins.js";
 import { runEditorAction, type EditorActionResult } from "./editorActions.js";
 import {
   getSavedActiveImageUploadHandler,
@@ -325,6 +331,60 @@ export class PluginService {
     return this.get(pluginId);
   }
 
+  listBundledPlugins(): Array<Record<string, unknown>> {
+    return BUNDLED_OFFICIAL_PLUGINS.map((definition) => {
+      const installed = this.registry.get(definition.id);
+      return {
+        id: definition.id,
+        name: definition.manifest.name,
+        description: definition.manifest.description,
+        version: definition.manifest.version,
+        apiVersion: definition.manifest.apiVersion,
+        publisher: definition.manifest.publisher,
+        categories: definition.manifest.categories,
+        keywords: definition.manifest.keywords || [],
+        repository: definition.manifest.repository,
+        license: definition.manifest.license,
+        runtime: definition.manifest.runtime,
+        engines: definition.manifest.engines,
+        uiPlatform: definition.manifest.uiPlatform || [],
+        permissions: definition.manifest.permissions,
+        permissionConfig: definition.manifest.permissionConfig,
+        trustLevel: "official",
+        installed: Boolean(installed),
+        status: installed?.status || null,
+        hasData: Boolean(definition.hasData?.()),
+      };
+    });
+  }
+
+  async installBundledPlugin(pluginId: string, installedBy: string): Promise<Record<string, unknown>> {
+    const definition = getBundledOfficialPlugin(pluginId);
+    if (!definition) throw Object.assign(new Error("内置官方插件不存在"), { code: "PLUGIN_NOT_FOUND" });
+    const bytes = await buildBundledPluginPackage(pluginId);
+    const validated = await this.installer.inspect(bytes);
+    this.policy.assertAllowed(this.candidateCompatibility(
+      validated.manifest,
+      "official",
+      "official",
+      "verified",
+      false,
+      "clean",
+    ));
+    await this.updates.installUpdate(validated, installedBy, {
+      source: "official",
+      trustLevel: "official",
+      signatureState: "verified",
+    });
+    this.grantPermissions(validated.manifest.id, validated.manifest.permissions, installedBy);
+    return this.enable(validated.manifest.id);
+  }
+
+  isNovelStudioEnabled(): boolean {
+    const record = this.registry.get(NOVEL_STUDIO_PLUGIN_ID);
+    return Boolean(record && record.status === "enabled" && this.permissions.allDeclaredGranted(record.id));
+  }
+
   async install(bytes: Buffer, installedBy: string, confirmNodeRuntime = false): Promise<Record<string, unknown>> {
     const candidate = await this.installer.inspect(bytes);
     const existing = this.registry.get(candidate.manifest.id);
@@ -543,6 +603,13 @@ export class PluginService {
 
   async uninstall(pluginId: string, deleteAppData = false, retainAppData = false): Promise<void> {
     const record = this.requireRecord(pluginId);
+    const bundled = getBundledOfficialPlugin(pluginId);
+    const hasBundledData = Boolean(bundled?.hasData?.());
+    if (hasBundledData && !deleteAppData && !retainAppData) {
+      throw Object.assign(new Error("卸载此插件前请确认是否保留已有数据（如网文作品设定）；选择保留可在重装后自动恢复"), {
+        code: "PLUGIN_DATA_DELETE_CONFIRMATION_REQUIRED",
+      });
+    }
     if (record.apiVersion === 3 && !deleteAppData && !retainAppData && getDb().prepare("SELECT 1 FROM plugin_storage WHERE pluginId=? LIMIT 1").get(pluginId)) {
       throw Object.assign(new Error("卸载此应用将删除所有用户和工作区的专属数据，请明确确认；取消卸载并停用可保留数据"), { code: "PLUGIN_DATA_DELETE_CONFIRMATION_REQUIRED" });
     }
@@ -559,6 +626,7 @@ export class PluginService {
         db.prepare(`INSERT OR REPLACE INTO plugin_retained_storage(pluginId,publisher,scopeType,scopeId,key,value,updatedAt)
           SELECT pluginId,?,scopeType,scopeId,key,value,updatedAt FROM plugin_storage WHERE pluginId=?`).run(record.publisher || JSON.parse(record.manifestJson).publisher, pluginId);
       } else if (record.apiVersion === 3 && deleteAppData) db.prepare("DELETE FROM plugin_retained_storage WHERE pluginId=?").run(pluginId);
+      if (deleteAppData && bundled?.purgeData) bundled.purgeData();
       this.registry.remove(pluginId);
     })();
   }
@@ -682,6 +750,7 @@ export class PluginService {
       probationRemaining: record.probationRemaining || 0,
       autoRollbackReason: record.autoRollbackReason || null,
       contributes: manifest.apiVersion !== 1 ? manifest.contributes || {} : {},
+      hasPersistentData: Boolean(getBundledOfficialPlugin(record.id)?.hasData?.()),
       platforms: manifest.apiVersion === 2 ? manifest.platforms || manifest.runtimePlatform || [] : [],
       connections: manifest.connections || [],
       actions: pluginManifestActions(manifest),

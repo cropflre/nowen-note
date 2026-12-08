@@ -63,6 +63,11 @@ export async function installFromRegistry(listing: ExtensionListing, t: TFunctio
     danger: node,
   });
   if (!accepted) return false;
+  if (sourceId === "bundled-official") {
+    await pluginApi.installBundled(listing.id);
+    toast.success(t("extensionCenter.toast.enabled", { name: listing.name }));
+    return true;
+  }
   await pluginApi.installFromRegistry(sourceId, listing.id, version);
   toast.success(t("extensionCenter.toast.installed", { name: listing.name }));
   return true;

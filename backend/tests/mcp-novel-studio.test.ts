@@ -166,12 +166,15 @@ test("the novel writing loop works end to end through embedded HTTP and stdio MC
   const { systemSettingsRepository } = await import("../src/repositories/index.js");
   const { default: notes } = await import("../src/routes/notes.js");
   const { default: novelStudio } = await import("../src/routes/novel-studio.js");
+  const { getPluginService } = await import("../src/plugins/pluginService.js");
+  const { NOVEL_STUDIO_PLUGIN_ID } = await import("../src/plugins/bundledOfficialPlugins.js");
   const { serve } = await import("@hono/node-server");
   const db = getDb();
   let server: ReturnType<typeof serve> | undefined;
   try {
     initApiTokensTable(db);
     initAuditTables();
+    await getPluginService().installBundledPlugin(NOVEL_STUDIO_PLUGIN_ID, OWNER);
     db.exec(`
       INSERT INTO users(id, username, passwordHash) VALUES ('${OWNER}', '${OWNER}', 'x');
       INSERT INTO notebooks(id, userId, name) VALUES ('nb-http', '${OWNER}', 'HTTP'), ('nb-stdio', '${OWNER}', 'stdio'), ('nb-denied', '${OWNER}', '未授权');

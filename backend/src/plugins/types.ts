@@ -25,6 +25,7 @@ export const PLUGIN_PERMISSIONS = [
   "plugin-storage:read", "plugin-storage:write",
   "external:fetch", "secrets:use",
   "capture:write",
+  "ai:invoke", "editor:write",
 ] as const;
 
 export type PluginPermission = typeof PLUGIN_PERMISSIONS[number];

@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { formatAppDateTime } from "@/lib/dateTime";
 import JSZip from "jszip";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Code2, ImageUp, KeyRound, Loader2, PackagePlus, Play, Puzzle, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
-import { pluginApi, type ActiveImageUploadHandler, type InstalledPlugin, type PluginAction, type PluginConnection, type PluginExecution, type PluginImageUploadHandlerOption, type PluginUpdate, type RegistrySource } from "@/lib/pluginApi";
+import { NOVEL_STUDIO_PLUGIN_ID, pluginApi, type ActiveImageUploadHandler, type BundledOfficialPlugin, type InstalledPlugin, type PluginAction, type PluginConnection, type PluginExecution, type PluginImageUploadHandlerOption, type PluginUpdate, type RegistrySource } from "@/lib/pluginApi";
 import { getPluginRuntimePresentation } from "@/lib/pluginRuntimePresentation";
 import { WechatCaptureSettings } from "./WechatCaptureSettings";
 import { PluginInboundSettings } from "./PluginInboundSettings";
@@ -21,6 +21,8 @@ const permissionLabels: Record<string, string> = {
   "external:fetch": "访问声明的外部网络服务", "secrets:use": "使用你配置的连接密钥（插件看不到原值）",
   "diary:read": "读取日记", "diary:write": "创建和修改日记",
   "mindmaps:read": "读取思维导图", "mindmaps:write": "创建和修改思维导图",
+  "ai:invoke": "调用你已配置的 AI 模型",
+  "editor:write": "读写当前编辑器内容与侧栏",
 };
 
 type PendingManifest = {
@@ -136,8 +138,13 @@ function PluginCard({ plugin, isAdmin, refresh }: { plugin: InstalledPlugin; isA
       {isAdmin && plugin.status !== "enabled" && <button disabled={busy} onClick={() => act(async () => { if (runtimePresentation.requiresPermissionConfirmation) await pluginApi.grant(plugin.id, plugin.permissions.map((item) => item.permission)); await pluginApi.enable(plugin.id); })} className="shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-purple-500 via-fuchsia-500 to-pink-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:-translate-y-0.5">{runtimePresentation.enableLabel}</button>}
       {isAdmin && runtimePresentation.canExecuteActions && <button disabled={busy} onClick={() => act(() => pluginApi.reload(plugin.id))} aria-label={t("extensionCenter.action.reload")} className="rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-secondary transition-colors hover:border-purple-400/50 hover:text-purple-600 disabled:opacity-40"><RefreshCw size={12} /></button>}
       {isAdmin && plugin.previousVersion && <button disabled={busy} onClick={() => window.confirm(`回滚到 ${plugin.previousVersion}？插件数据不会回滚。`) && act(() => pluginApi.rollback(plugin.id, plugin.previousVersion || undefined))} className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-xl border border-app-border/80 bg-app-surface px-3 py-1.5 text-xs font-semibold text-tx-secondary transition-colors hover:border-amber-400/50 hover:text-amber-600"><RotateCcw size={12} />回滚 {plugin.previousVersion}</button>}
-      {isAdmin && <button disabled={busy} onClick={() => window.confirm(plugin.contributes?.appPages?.length ? t("pluginApps.uninstallRetain", { name: plugin.name }) : `确定卸载 ${plugin.name}？`) && act(() => pluginApi.uninstall(plugin.id, false, Boolean(plugin.contributes?.appPages?.length)))} aria-label={t(plugin.contributes?.appPages?.length ? "extensionCenter.action.uninstallRetain" : "extensionCenter.action.uninstall")} className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-300"><Trash2 size={12} /></button>}
-      {isAdmin && plugin.contributes?.appPages?.length && <button disabled={busy} onClick={() => window.confirm(t("pluginApps.uninstallData", { name: plugin.name })) && act(() => pluginApi.uninstall(plugin.id, true))} className="shrink-0 whitespace-nowrap rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-300">{t("pluginApps.deleteWithData")}</button>}
+      {isAdmin && <button disabled={busy} onClick={() => {
+        const retainable = Boolean(plugin.contributes?.appPages?.length || plugin.id === NOVEL_STUDIO_PLUGIN_ID || plugin.hasPersistentData);
+        if (window.confirm(retainable ? t("pluginApps.uninstallRetain", { name: plugin.name }) : `确定卸载 ${plugin.name}？`)) {
+          void act(() => pluginApi.uninstall(plugin.id, false, retainable));
+        }
+      }} aria-label={t(plugin.contributes?.appPages?.length || plugin.id === NOVEL_STUDIO_PLUGIN_ID || plugin.hasPersistentData ? "extensionCenter.action.uninstallRetain" : "extensionCenter.action.uninstall")} className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-300"><Trash2 size={12} /></button>}
+      {isAdmin && (plugin.contributes?.appPages?.length || plugin.id === NOVEL_STUDIO_PLUGIN_ID || plugin.hasPersistentData) && <button disabled={busy} onClick={() => window.confirm(t("pluginApps.uninstallData", { name: plugin.name })) && act(() => pluginApi.uninstall(plugin.id, true))} className="shrink-0 whitespace-nowrap rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-300">{t("pluginApps.deleteWithData")}</button>}
     </div>
     {expanded && <div className="space-y-4 border-t border-app-border/70 pt-3.5">
       {plugin.id !== "nowenlab.wechat-capture" && !!plugin.contributes?.inboundWebhooks?.length && <PluginInboundSettings plugin={plugin} />}
@@ -172,15 +179,19 @@ export default function PluginSettingsTab({ isAdmin }: { isAdmin: boolean }) {
   const [imageHandlers, setImageHandlers] = useState<PluginImageUploadHandlerOption[]>([]);
   const [activeImageHandler, setActiveImageHandler] = useState<ActiveImageUploadHandler | null>(null);
   const [savingImageHandler, setSavingImageHandler] = useState(false);
+  const [bundledPlugins, setBundledPlugins] = useState<BundledOfficialPlugin[]>([]);
+  const [installingBundledId, setInstallingBundledId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const refresh = useCallback(async () => {
-    const [listed, uploadState] = await Promise.all([
+    const [listed, uploadState, bundled] = await Promise.all([
       pluginApi.list(),
       pluginApi.imageUploadHandlers().catch(() => ({ handlers: [] as PluginImageUploadHandlerOption[], active: null })),
+      pluginApi.bundled ? pluginApi.bundled().catch(() => [] as BundledOfficialPlugin[]) : Promise.resolve([] as BundledOfficialPlugin[]),
     ]);
     setPlugins(listed);
     setImageHandlers(uploadState.handlers);
     setActiveImageHandler(uploadState.active);
+    setBundledPlugins(bundled);
     setLoading(false);
   }, []);
   useEffect(() => { void refresh().catch(() => setLoading(false)); if (isAdmin) void pluginApi.getDeveloperMode().then((value) => { setDeveloperMode(value.enabled); setDeveloperModeAvailable(value.available); }).catch(() => {}); }, [isAdmin, refresh]);
@@ -274,6 +285,46 @@ export default function PluginSettingsTab({ isAdmin }: { isAdmin: boolean }) {
           </button>
         ))}
       </div>
+
+      {isAdmin && tab === "installed" && bundledPlugins.some((item) => !item.installed) && (
+        <div className="space-y-3 rounded-2xl border border-app-border/80 bg-app-elevated/80 p-5 shadow-xs backdrop-blur-sm">
+          <div>
+            <h3 className="text-sm font-bold text-tx-primary">官方内置可选插件（离线一键安装）</h3>
+            <p className="mt-0.5 text-xs text-tx-secondary">按需安装并自动授予完整权限；不需要时可随时禁用或卸载。</p>
+          </div>
+          <div className="grid gap-2.5">
+            {bundledPlugins.filter((item) => !item.installed).map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-app-border/75 bg-app-surface/75 p-3.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-tx-primary">{item.name}</span>
+                    <span className="rounded-full bg-purple-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-purple-700 dark:text-purple-300">v{item.version}</span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-tx-secondary">{item.description}</p>
+                </div>
+                <button
+                  disabled={installingBundledId !== null}
+                  onClick={async () => {
+                    setInstallingBundledId(item.id);
+                    try {
+                      await pluginApi.installBundled(item.id);
+                      await refresh();
+                    } catch (error) {
+                      window.alert(error instanceof Error ? error.message : String(error));
+                    } finally {
+                      setInstallingBundledId(null);
+                    }
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-500 via-fuchsia-500 to-pink-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:-translate-y-0.5 disabled:opacity-50"
+                >
+                  {installingBundledId === item.id ? <Loader2 size={13} className="animate-spin" /> : <PackagePlus size={13} />}
+                  {installingBundledId === item.id ? "安装中..." : "一键安装并启用"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {isAdmin && tab === "installed" && <PluginRuntimePolicySettings />}
 

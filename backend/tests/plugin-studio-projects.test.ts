@@ -51,8 +51,8 @@ function assertStudioCode(run: () => unknown, code: string): void {
 test("Plugin Studio feature gate is fail-closed at the route boundary", async () => {
   const previousParent = process.env.NOWEN_EXTENSIONS_V21;
   const previousStudio = process.env.NOWEN_PLUGIN_STUDIO;
-  delete process.env.NOWEN_EXTENSIONS_V21;
-  delete process.env.NOWEN_PLUGIN_STUDIO;
+  process.env.NOWEN_EXTENSIONS_V21 = "0";
+  process.env.NOWEN_PLUGIN_STUDIO = "0";
   try {
     const app = new Hono();
     app.route("/api/plugins/studio", pluginStudioRouter);

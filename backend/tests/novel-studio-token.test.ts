@@ -63,7 +63,10 @@ before(async () => {
   const { initApiTokensTable } = await import("../src/lib/api-tokens.js");
   const { enforceApiTokenAccess } = await import("../src/middleware/api-token-resource-scope.js");
   const { default: novelStudio } = await import("../src/routes/novel-studio.js");
+  const { getPluginService } = await import("../src/plugins/pluginService.js");
+  const { NOVEL_STUDIO_PLUGIN_ID } = await import("../src/plugins/bundledOfficialPlugins.js");
   initApiTokensTable(db());
+  await getPluginService().installBundledPlugin(NOVEL_STUDIO_PLUGIN_ID, USER);
   db().exec(`
     INSERT INTO users(id, username, passwordHash) VALUES ('${USER}', '${USER}', 'x'), ('${OTHER}', '${OTHER}', 'x');
     INSERT INTO workspaces(id, name, ownerId) VALUES ('token-ws', '团队', '${OTHER}');

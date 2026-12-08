@@ -821,7 +821,7 @@ describe("切换笔记与窄屏", () => {
     };
     const show = (id: string | null) => act(async () => {
       root.render(
-        <NovelStudioHost>
+        <NovelStudioHost forceEnabled>
           <Toggle />
           {id && <section key={id} data-editor={id}><NovelStudioSlot note={{ ...note, id }} editor={getEditor} runWrite={runWrite} canWrite /></section>}
         </NovelStudioHost>,

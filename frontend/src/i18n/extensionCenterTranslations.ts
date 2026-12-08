@@ -84,6 +84,8 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
     plugin_storage_read: "读取插件自己的数据", plugin_storage_write: "保存插件自己的数据",
     external_fetch: "访问声明的外部网络服务", secrets_use: "使用你配置的连接密钥（插件看不到原值）",
     capture_write: "抓取公网文章和图片，保存到你有写入权限的笔记本",
+    ai_invoke: "调用你已配置的 AI 模型",
+    editor_write: "读写当前编辑器内容与侧栏",
   },
   detail: {
     status: "状态", permissions: "权限", compatibility: "兼容性", info: "信息", settings: "插件设置", runs: "最近运行", danger: "卸载",
@@ -266,6 +268,7 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
   featured: {
     dashboard: "一个页面汇总常用的应用卡片。",
     studio: "不写代码，几分钟做出自己的清单和看板。",
+    novelStudio: "长篇网文与小说创作工作台：设定集、角色、伏笔、去 AI 味与流式写作。",
     wechatCapture: "把公众号文章保存为笔记。",
   },
   create: {
@@ -391,6 +394,8 @@ export const enExtensionCenterTranslations = { extensionCenter: {
     plugin_storage_read: "Read the plugin's own data", plugin_storage_write: "Save the plugin's own data",
     external_fetch: "Reach the declared external services", secrets_use: "Use connection secrets you configure (the plugin never sees them)",
     capture_write: "Fetch public articles and images into notebooks you can write to",
+    ai_invoke: "Invoke your configured AI models",
+    editor_write: "Read and modify the active editor and side panels",
   },
   detail: {
     status: "Status", permissions: "Permissions", compatibility: "Compatibility", info: "Details", settings: "Plugin settings", runs: "Recent runs", danger: "Uninstall",
@@ -573,6 +578,7 @@ export const enExtensionCenterTranslations = { extensionCenter: {
   featured: {
     dashboard: "One page for the app cards you use most.",
     studio: "Build your own checklist or board in minutes, without code.",
+    novelStudio: "Long-form fiction workbench with story bible, characters, foreshadowing, anti-AI lint, and streaming writing.",
     wechatCapture: "Save WeChat articles as notes.",
   },
   create: {
