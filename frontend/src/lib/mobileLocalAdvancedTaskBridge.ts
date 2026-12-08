@@ -166,6 +166,55 @@ export async function ensureMobileLocalTaskSchema(db: NativeDatabase): Promise<v
   for (const statement of statements) await db.run(statement);
 }
 
+export async function listMobileLocalTaskProjects(db: NativeDatabase): Promise<TaskProject[]> {
+  await ensureMobileLocalTaskSchema(db);
+  const rows = await db.query<Record<string, unknown>>(`
+    SELECT p.*,
+      (SELECT COUNT(*) FROM tasks t WHERE t.scopeKey='personal' AND t.projectId=p.id) AS taskCount,
+      (SELECT COUNT(*) FROM tasks t WHERE t.scopeKey='personal' AND t.projectId=p.id AND t.isCompleted=1) AS completedCount
+    FROM mobile_local_task_projects p ORDER BY p.sortOrder,p.createdAt
+  `);
+  return rows.map(normalizeProject);
+}
+
+export async function upsertMobileLocalTaskProject(
+  db: NativeDatabase,
+  userId: string,
+  project: Pick<TaskProject, "id" | "name"> & Partial<Pick<TaskProject, "icon" | "color" | "sortOrder" | "createdAt" | "updatedAt">>,
+): Promise<void> {
+  await ensureMobileLocalTaskSchema(db);
+  const fallbackTime = now();
+  const sortOrder = Number.isFinite(Number(project.sortOrder)) ? Math.trunc(Number(project.sortOrder)) : 0;
+  await db.run(
+    `INSERT INTO mobile_local_task_projects (id,userId,name,icon,color,sortOrder,createdAt,updatedAt)
+     VALUES (?,?,?,?,?,?,?,?)
+     ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       icon = excluded.icon,
+       color = excluded.color,
+       sortOrder = excluded.sortOrder,
+       updatedAt = excluded.updatedAt`,
+    [
+      project.id,
+      userId,
+      project.name,
+      typeof project.icon === "string" && project.icon ? project.icon : "📋",
+      typeof project.color === "string" && project.color ? project.color : "#6366f1",
+      sortOrder,
+      typeof project.createdAt === "string" && project.createdAt ? project.createdAt : fallbackTime,
+      typeof project.updatedAt === "string" && project.updatedAt ? project.updatedAt : fallbackTime,
+    ],
+  );
+}
+
+export async function deleteMobileLocalTaskProject(db: NativeDatabase, id: string): Promise<void> {
+  await ensureMobileLocalTaskSchema(db);
+  await db.transaction(async (tx) => {
+    await tx.run("UPDATE tasks SET projectId=NULL,updatedAt=? WHERE scopeKey='personal' AND projectId=?", [now(), id]);
+    await tx.run("DELETE FROM mobile_local_task_projects WHERE id=?", [id]);
+  });
+}
+
 /**
  * Android 纯设备离线模式的任务高级能力。
  *

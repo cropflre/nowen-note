@@ -89,9 +89,9 @@ export function installMobileLocalFirstBridge(
   const passwordGuard = createMobileLocalNotePasswordGuard(originals.getNoteSlim, db);
   const restoreKnowledgeTreeBridge = installMobileLocalKnowledgeTreeBridge(repository, { deviceOnly: deviceOnlyMode }, db);
   const restoreModuleBridge = installMobileLocalModuleBridge(repository, db, userId);
-  // ModuleBridge 为历史兼容会给项目/模板/依赖/习惯返回空数据。
-  // 纯设备模式再由持久化 Bridge 覆盖这些空实现；登录模式保留服务端高级任务能力，
-  // 直到这些实体完整进入 Mobile Sync V2 的同步注册表。
+  // ModuleBridge 为模板/依赖/习惯提供兼容空实现，同时为待办项目提供本地读取与远端写透镜像。
+  // 纯设备模式再由持久化 Bridge 覆盖全部高级任务本地 CRUD；登录模式仅写透服务端，
+  // 避免制造“本地写成功但无法同步到服务器”的数据分叉。
   const restoreAdvancedTaskBridge = deviceOnlyMode
     ? installMobileLocalAdvancedTaskBridge(db, userId)
     : () => undefined;
