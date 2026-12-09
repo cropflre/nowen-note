@@ -7,6 +7,7 @@
 
 | 方法 | 起始 API | 权限 | Runtime | 平台 | 参数上限 | 结果上限 |
 | --- | --- | --- | --- | --- | ---: | ---: |
+| `ai.chat` | V2 | `ai:invoke` | `node-action`, `sandbox-js` | `server`, `desktop-full` | 262144 | 1048576 |
 | `attachments.get` | V1 | `attachments:read` | `node-action`, `sandbox-js` | `server`, `desktop-full` | 262144 | 1048576 |
 | `attachments.inspect` | V3 | `attachments:read` | `sandbox-js` | `server`, `desktop-full` | 262144 | 1048576 |
 | `attachments.list` | V1 | `attachments:read` | `node-action`, `sandbox-js` | `server`, `desktop-full` | 262144 | 1048576 |

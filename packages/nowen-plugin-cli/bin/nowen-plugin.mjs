@@ -20,17 +20,31 @@ const knownPermissions = new Set([
 function fail(message) { throw new Error(message); }
 function isDeclarative(manifest) { return manifest.apiVersion === 2 && manifest.runtime === "declarative"; }
 function isApp(manifest) { return manifest.apiVersion === 3 && manifest.runtime === "declarative"; }
+function isUnrestricted(manifest) { return manifest.apiVersion === 4; }
+/** The files an API V4 manifest names; Nowen refuses a package without them. */
+function unrestrictedEntries(manifest) {
+  const { server, frontend, styles = [] } = manifest.entries || {};
+  return [server, frontend, ...styles].filter(Boolean);
+}
 function readManifest() {
   if (!fs.existsSync(manifestPath)) fail("manifest.json not found");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(manifest.id || "")) fail("invalid plugin id");
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version || "")) fail("invalid version");
-  if (![1, 2, 3].includes(manifest.apiVersion)) fail("unsupported apiVersion");
+  if (![1, 2, 3, 4].includes(manifest.apiVersion)) fail("unsupported apiVersion");
   if (manifest.apiVersion === 1 && manifest.runtime !== "node-action") fail("V1 requires node-action");
   if (manifest.apiVersion === 2 && !["declarative", "sandbox-js", "node-action"].includes(manifest.runtime)) fail("invalid V2 runtime");
   if (manifest.apiVersion === 2 && (!manifest.publisher || !manifest.id.startsWith(`${manifest.publisher}.`) || !manifest.repository || !manifest.license || !Array.isArray(manifest.categories))) fail("V2 publisher namespace, repository, license and categories are required");
-  if (!manifest.engines?.nowen) fail("engines.nowen is required");
-  if (manifest.apiVersion === 3) {
+  if (!isUnrestricted(manifest) && !manifest.engines?.nowen) fail("engines.nowen is required");
+  if (isUnrestricted(manifest)) {
+    if (manifest.runtime !== "unrestricted") fail('API V4 requires runtime "unrestricted"');
+    const entries = manifest.entries;
+    if (!entries || typeof entries !== "object" || (!entries.server && !entries.frontend)) fail("API V4 requires entries.server or entries.frontend");
+    for (const file of [...unrestrictedEntries(manifest), entries.assetsDir].filter(Boolean)) {
+      const normalized = String(file).replace(/\\/g, "/");
+      if (path.posix.isAbsolute(normalized) || normalized.split("/").includes("..")) fail(`entry escapes plugin root: ${file}`);
+    }
+  } else if (manifest.apiVersion === 3) {
     if (!isApp(manifest) || !manifest.publisher || !manifest.id.startsWith(`${manifest.publisher}.`)) fail("V3 requires a declarative publisher namespace");
     if (["main", "actions", "connections", "events", "eventHandlers"].some(field => field in manifest)) fail("V3 UI cannot declare executable fields");
     const pages = manifest.contributes?.appPages, assets = manifest.contributes?.uiAssets;
@@ -62,7 +76,7 @@ function readManifest() {
     const actionIds = manifest.actions.map((item) => item.id);
     if (new Set(actionIds).size !== actionIds.length) fail("duplicate action id");
   }
-  if ((manifest.permissions || []).some((permission) => !knownPermissions.has(permission))) fail("unknown permission");
+  if (!isUnrestricted(manifest) && (manifest.permissions || []).some((permission) => !knownPermissions.has(permission))) fail("unknown permission");
   return manifest;
 }
 
@@ -79,7 +93,9 @@ function validate(requireMain = true) {
       if ("sha256:" + crypto.createHash("sha256").update(fs.readFileSync(target)).digest("hex") !== digest) fail(`V3 asset integrity mismatch: ${file}`);
     }
   }
-  if (requireMain && !isDeclarative(manifest) && !isApp(manifest) && !fs.existsSync(path.resolve(cwd, manifest.main))) fail(`main not found: ${manifest.main}`);
+  if (requireMain && isUnrestricted(manifest)) {
+    for (const file of unrestrictedEntries(manifest)) if (!fs.existsSync(path.resolve(cwd, file))) fail(`entry not found: ${file}`);
+  } else if (requireMain && !isDeclarative(manifest) && !isApp(manifest) && !fs.existsSync(path.resolve(cwd, manifest.main))) fail(`main not found: ${manifest.main}`);
   process.stdout.write(`valid ${manifest.id}@${manifest.version}\n`);
   return manifest;
 }
@@ -87,6 +103,14 @@ function validate(requireMain = true) {
 async function doctor() {
   const manifest = validate(true);
   if (isApp(manifest)) { process.stdout.write(`doctor ok (${manifest.contributes.appPages.length} V3 app pages; UI execution requires compatible sandbox host)\n`); return; }
+  if (isUnrestricted(manifest)) {
+    // Only the server entry can be checked here: the frontend entry runs in a browser.
+    if (manifest.entries.server) {
+      const server = await import(`${pathToFileURL(path.resolve(cwd, manifest.entries.server)).href}?doctor=${Date.now()}`);
+      if (typeof server.register !== "function") fail(`${manifest.entries.server} must export register(ctx)`);
+    }
+    process.stdout.write(`doctor ok (API V4: ${unrestrictedEntries(manifest).join(", ")})\n`); return;
+  }
   if (isDeclarative(manifest)) {
     const contributionCount = Object.values(manifest.contributes || {})
       .reduce((count, items) => count + (Array.isArray(items) ? items.length : 0), 0);
@@ -115,6 +139,7 @@ async function doctor() {
 function build() {
   const manifest = validate(false);
   if (isApp(manifest)) { process.stdout.write("V3 UI must be built before packing; validate its uiAssets hashes after building\n"); return; }
+  if (isUnrestricted(manifest)) { process.stdout.write("API V4 plugins are native ES modules and need no build\n"); return; }
   if (isDeclarative(manifest)) {
     process.stdout.write("declarative plugin requires no build\n"); return;
   }
@@ -143,6 +168,22 @@ async function pack() {
     const archive = archiver("zip", { zlib: { level: 9 } });
     output.on("close", resolve); output.on("error", reject); archive.on("error", reject); archive.pipe(output);
     archive.file(manifestPath, { name: "manifest.json" });
+    if (isUnrestricted(manifest)) {
+      // Whole top-level folders of the entries and assets, so relative imports, node_modules and files they load come along.
+      const folders = new Set([...unrestrictedEntries(manifest), manifest.entries.assetsDir || "assets"].map((file) => String(file).replace(/\\/g, "/").split("/")[0]));
+      for (const folder of folders) {
+        const absolute = path.resolve(cwd, folder);
+        if (!fs.existsSync(absolute)) continue;
+        if (fs.statSync(absolute).isDirectory()) archive.glob("**/*", { cwd: absolute, dot: false }, { prefix: folder });
+        else archive.file(absolute, { name: folder });
+      }
+      for (const optional of ["README.md", manifest.icon].filter(Boolean)) {
+        const absolute = path.resolve(cwd, optional);
+        if (fs.existsSync(absolute) && !folders.has(String(optional).split("/")[0])) archive.file(absolute, { name: String(optional).replace(/\\/g, "/") });
+      }
+      void archive.finalize();
+      return;
+    }
     if (!isDeclarative(manifest) && !isApp(manifest)) archive.file(path.resolve(cwd, manifest.main), { name: manifest.main.replace(/\\/g, "/") });
     for (const optional of (isApp(manifest) ? Object.keys(manifest.contributes.uiAssets) : ["README.md", manifest.icon, ...(manifest.screenshots || []), ...(manifest.contributes?.automationTemplates || []).map((item) => item.file)]).filter(Boolean)) {
       const absolute = path.resolve(cwd, optional);

@@ -9,6 +9,7 @@ import { stripActiveHtmlContent } from "./attachmentHtmlPreview";
 import { wrapNoteHtmlDocument } from "./noteFormatConversion";
 import TurndownService from "turndown";
 import { getRichTextExtensions, addRichTextMarkdownRules } from "./richTextExtensions";
+import { preservePluginContent, withPluginTiptapExtensions } from "./editorPluginRegistry";
 import i18n from "i18next";
 import { generateHTML, Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -116,7 +117,8 @@ function noteContentToHtml(rawContent: string, contentText: string): string {
       const parsed = JSON.parse(src);
       // 仅当看起来是 Tiptap doc 时才走 generateHTML
       if (parsed && typeof parsed === "object" && (parsed.type === "doc" || Array.isArray(parsed.content))) {
-        return generateHTML(parsed, tiptapExtensions);
+        const extensions = withPluginTiptapExtensions(tiptapExtensions as never);
+        return generateHTML(preservePluginContent(parsed, extensions), extensions);
       }
     } catch {
       /* fallthrough */

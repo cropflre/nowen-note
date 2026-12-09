@@ -1,4 +1,4 @@
-export type InlineCommentEditor = "tiptap" | "markdown";
+export type InlineCommentEditor = "tiptap" | "markdown" | "markdown-preview" | "html";
 
 export interface TextCommentAnchor {
   version: 1;
@@ -68,7 +68,12 @@ export function parseTextCommentAnchor(value: unknown): TextCommentAnchor | null
   if (!raw || typeof raw !== "object") return null;
   const data = raw as Partial<TextCommentAnchor>;
   if (data.kind !== "text" || data.version !== 1) return null;
-  if (data.editor !== "tiptap" && data.editor !== "markdown") return null;
+  if (
+    data.editor !== "tiptap"
+    && data.editor !== "markdown"
+    && data.editor !== "markdown-preview"
+    && data.editor !== "html"
+  ) return null;
   if (typeof data.quote !== "string" || !data.quote.trim()) return null;
   if (!Number.isFinite(data.start) || !Number.isFinite(data.end)) return null;
   return {

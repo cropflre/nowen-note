@@ -19,16 +19,22 @@ import {
   requireV2CombinationPermission,
   type HostRuntime,
 } from "./hostApiContract.js";
+import { appBridgeLimitsV3 } from "./appBridgeV3.js";
+import { isPluginOpenMode } from "./featureFlags.js";
 import { PluginPermissions, type PermissionRow } from "./permissions.js";
 import { PluginRegistry } from "./registry.js";
 import { secureExternalFetch, type ExternalFetchRequest } from "./secureExternalFetch.js";
+import { buildMultipartFormData, readStagedPluginUpload } from "./uploadStaging.js";
+import { resolveUserChatSettings } from "../services/user-chat-settings.js";
+import { hasAIAuth } from "../services/ai-provider-config.js";
+import { callAIChat, type ChatMessage } from "../services/ai-client.js";
 import { PluginSecrets } from "./secrets.js";
 import crypto from "node:crypto";
-import { callPluginDataV3, checkPluginStorageQuota, COLLECTION_PREFIX } from "./pluginDataV3.js";
+import { callPluginDataV3, checkPluginStorageQuota, COLLECTION_PREFIX, PLUGIN_DATA_TRANSFER_BYTES, pluginDataLimitsV3 } from "./pluginDataV3.js";
 import { importArticleUrl } from "../services/article-import.js";
 import { INSPECTOR_METHODS, INSPECTOR_PERMISSIONS, type InspectorResourceV3 } from "./inspectorV3.js";
 import { getApplicationV3FeatureFlags } from "./applicationV3.js";
-import type { HostCall, PluginExecutionContext, PluginManifest } from "./types.js";
+import { pluginManifestConnections, type HostCall, type PluginExecutionContext, type PluginManifest } from "./types.js";
 
 type JsonObject = Record<string, any>;
 
@@ -103,7 +109,10 @@ export class HostApiBroker {
       : this.permissions.require(context.pluginId, contract.permission);
     const [namespace, operation] = call.method.split(".");
     const args = argsObject(call.args ?? {});
-    requireJsonBudget(args, contract.maxArgsBytes, "HOST_ARGS_TOO_LARGE", "INVALID_ARGUMENT", "Host API 参数");
+    // V1/V2 calls stay within their runner's IPC limits. A V3 page in open mode may fill a whole Bridge message.
+    const openBytes = apiVersion === 3 && isPluginOpenMode() ? appBridgeLimitsV3().messageBytes : 0;
+    const maxArgsBytes = openBytes && call.method === "data.import" ? PLUGIN_DATA_TRANSFER_BYTES : Math.max(contract.maxArgsBytes, openBytes);
+    requireJsonBudget(args, maxArgsBytes, "HOST_ARGS_TOO_LARGE", "INVALID_ARGUMENT", "Host API 参数");
     let result: unknown;
     switch (namespace) {
       case "notes": result = await this.notes(context, operation, args); break;
@@ -125,9 +134,12 @@ export class HostApiBroker {
       case "capture": result = await importArticleUrl(context, args); break;
       case "settings": result = (await import("./pluginService.js")).getPluginService().getSettings(context.pluginId, context.userId); break;
       case "secrets": result = this.secretOperation(context, operation, args); break;
+      case "ai": result = await this.ai(context, operation, args); break;
       default: throw createHostMethodNotFound(call.method);
     }
-    requireJsonBudget(result, contract.maxResultBytes, "HOST_RESULT_TOO_LARGE", "PLUGIN_ERROR", "Host API 结果");
+    // Exporting always has room for a full scope: data stored in open mode must not get stuck after switching it off.
+    const maxResultBytes = call.method === "data.export" ? PLUGIN_DATA_TRANSFER_BYTES : Math.max(contract.maxResultBytes, openBytes);
+    requireJsonBudget(result, maxResultBytes, "HOST_RESULT_TOO_LARGE", "PLUGIN_ERROR", "Host API 结果");
     return result;
   }
 
@@ -155,7 +167,7 @@ export class HostApiBroker {
 
   private secretOperation(context: PluginExecutionContext, operation: string, args: JsonObject): string {
     const manifest = JSON.parse(this.registry.get(context.pluginId)!.manifestJson) as PluginManifest;
-    if (!manifest.connections?.some((connection) => connection.id === args.connection)) forbidden("未声明的密钥连接", "PLUGIN_PERMISSION_DENIED");
+    if (!pluginManifestConnections(manifest).some((connection) => connection.id === args.connection)) forbidden("未声明的密钥连接", "PLUGIN_PERMISSION_DENIED");
     const secret = this.secrets.get(context.pluginId, context.userId, args.connection);
     if (operation === "digest") {
       if (!["sha1", "sha256"].includes(args.algorithm) || !Array.isArray(args.parts) || args.parts.length > 10 || args.parts.some((part: unknown) => typeof part !== "string")) throw new Error("摘要参数无效");
@@ -433,7 +445,8 @@ export class HostApiBroker {
     }
     if (operation === "set") {
       const value = JSON.stringify(args.value);
-      if (Buffer.byteLength(value) > 256 * 1024) throw new Error("plugin storage value 超过 256KB");
+      const maxValueBytes = Math.max(256 * 1024, v3 ? pluginDataLimitsV3().recordBytes : 0);
+      if (Buffer.byteLength(value) > maxValueBytes) throw new Error(`plugin storage value 超过 ${maxValueBytes / 1024}KB`);
       const write = () => {
         if (v3) checkPluginStorageQuota({ ...context, workspaceId: scopeType === "workspace" ? scopeId : null }, key, value);
         db.prepare(`INSERT INTO plugin_storage(pluginId,scopeType,scopeId,key,value,updatedAt) VALUES (?,?,?,?,?,?)
@@ -461,9 +474,9 @@ export class HostApiBroker {
     if (!methodPermission) {
       throw Object.assign(new Error("external.fetch 合同缺少方法权限"), { code: "HOST_METHOD_UNSUPPORTED" });
     }
-    let config: { hosts?: string[] };
+    let config: { hosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
     try {
-      config = JSON.parse(methodPermission.configJson || "{}") as { hosts?: string[] };
+      config = JSON.parse(methodPermission.configJson || "{}") as { hosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
     } catch {
       forbidden("external.fetch 白名单配置无效", "EXTERNAL_FETCH_DENIED");
     }
@@ -473,26 +486,106 @@ export class HostApiBroker {
       const connectionId = String(args.connection);
       const record = this.registry.get(context.pluginId);
       const manifest = record ? JSON.parse(record.manifestJson) as PluginManifest : undefined;
-      const connection = manifest?.connections?.find((item) => item.id === connectionId);
+      const connection = manifest && pluginManifestConnections(manifest).find((item) => item.id === connectionId);
       if (!connection) forbidden(`Manifest 未声明 Connection: ${connectionId}`, "INVALID_ARGUMENT");
       const secret = this.secrets.get(context.pluginId, context.userId, connectionId);
       if (connection.type === "bearer") trustedHeaders.Authorization = `Bearer ${secret}`;
       else if (connection.type === "api-key-header") trustedHeaders[connection.headerName || "X-API-Key"] = secret;
       else trustedHeaders.Authorization = `Basic ${Buffer.from(secret, "utf8").toString("base64")}`;
     }
+
+    const requestHeaders: Record<string, unknown> = args.headers && typeof args.headers === "object" && !Array.isArray(args.headers)
+      ? { ...(args.headers as Record<string, unknown>) }
+      : {};
+    let body: unknown = args.body;
+    if (args.multipartFile !== undefined) {
+      if (!args.multipartFile || typeof args.multipartFile !== "object" || Array.isArray(args.multipartFile)) {
+        forbidden("multipartFile 参数无效", "INVALID_ARGUMENT");
+      }
+      const mp = args.multipartFile as Record<string, unknown>;
+      const handle = requireString(mp.handle, "multipartFile.handle");
+      const staged = readStagedPluginUpload(handle, context.pluginId, context.userId);
+      const extraFields: Record<string, string | number | boolean> = {};
+      if (mp.extraFields && typeof mp.extraFields === "object" && !Array.isArray(mp.extraFields)) {
+        for (const [key, val] of Object.entries(mp.extraFields as Record<string, unknown>)) {
+          if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+            extraFields[key] = val;
+          }
+        }
+      }
+      const built = buildMultipartFormData({
+        fieldName: typeof mp.fieldName === "string" && mp.fieldName.trim() ? mp.fieldName.trim() : "file",
+        filename: typeof mp.filename === "string" && mp.filename.trim() ? mp.filename.trim() : staged.filename,
+        contentType: typeof mp.contentType === "string" && mp.contentType.trim() ? mp.contentType.trim() : staged.mimeType,
+        buffer: staged.buffer,
+        extraFields,
+      });
+      body = built.body;
+      for (const key of Object.keys(requestHeaders)) {
+        if (key.toLowerCase() === "content-type") delete requestHeaders[key];
+      }
+      requestHeaders["Content-Type"] = built.contentType;
+    } else if (typeof args.binaryBodyHandle === "string" && args.binaryBodyHandle.trim()) {
+      const staged = readStagedPluginUpload(args.binaryBodyHandle.trim(), context.pluginId, context.userId);
+      body = staged.buffer;
+      if (!Object.keys(requestHeaders).some((key) => key.toLowerCase() === "content-type")) {
+        requestHeaders["Content-Type"] = staged.mimeType;
+      }
+    }
+
+    // Open mode does not limit plugins to declared hosts, public addresses or HTTPS.
+    const allowLocalHttp = config.allowLocalHttp === true || isPluginOpenMode();
+    const allowAnyHost = config.allowAnyHost === true || isPluginOpenMode();
     return await secureExternalFetch({
       url: requireString(args.url, "url"),
       method: typeof args.method === "string" ? args.method : undefined,
-      headers: args.headers && typeof args.headers === "object" && !Array.isArray(args.headers)
-        ? args.headers as ExternalFetchRequest["headers"]
-        : undefined,
-      body: args.body,
+      headers: requestHeaders as ExternalFetchRequest["headers"],
+      body,
       trustedHeaders,
     }, {
       allowedHosts: Array.isArray(config.hosts) ? config.hosts.filter((host): host is string => typeof host === "string") : [],
-      timeoutMs: 10_000,
+      timeoutMs: typeof args.timeoutMs === "number" && Number.isSafeInteger(args.timeoutMs)
+        ? Math.max(1_000, Math.min(30_000, args.timeoutMs))
+        : 20_000,
       maxRedirects: 5,
       maxResponseBytes: 2 * 1024 * 1024,
+      allowInsecureHttp: allowLocalHttp,
+      allowPrivateNetworks: allowLocalHttp,
+      allowAnyHost,
     });
+  }
+
+  private async ai(context: PluginExecutionContext, operation: string, args: JsonObject): Promise<{ text: string }> {
+    if (operation !== "chat") throw createHostMethodNotFound(`ai.${operation}`);
+    if (!Array.isArray(args.messages) || args.messages.length === 0 || args.messages.length > 50) {
+      forbidden("messages 必须是非空数组（最多 50 条）", "INVALID_ARGUMENT");
+    }
+    const messages: ChatMessage[] = [];
+    for (const entry of args.messages) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+        forbidden("messages 元素无效", "INVALID_ARGUMENT");
+      }
+      const role = String((entry as Record<string, unknown>).role || "");
+      const content = (entry as Record<string, unknown>).content;
+      if (!["system", "user", "assistant"].includes(role) || typeof content !== "string" || !content.trim()) {
+        forbidden("messages 必须包含合法的 role 与非空 content", "INVALID_ARGUMENT");
+      }
+      messages.push({ role: role as ChatMessage["role"], content });
+    }
+    const settings = resolveUserChatSettings(context.userId);
+    if (!settings.ai_api_url || !hasAIAuth(settings)) {
+      throw Object.assign(new Error("请先在设置中配置 AI 模型"), { code: "PLUGIN_AI_NOT_CONFIGURED" });
+    }
+    const temperature = typeof args.temperature === "number" && Number.isFinite(args.temperature)
+      ? Math.max(0, Math.min(2, args.temperature))
+      : 0.7;
+    const max_tokens = typeof args.maxTokens === "number" && Number.isSafeInteger(args.maxTokens)
+      ? Math.max(64, Math.min(16000, args.maxTokens))
+      : 4000;
+    const timeout_ms = typeof args.timeoutMs === "number" && Number.isSafeInteger(args.timeoutMs)
+      ? Math.max(5_000, Math.min(120_000, args.timeoutMs))
+      : 60_000;
+    const text = await callAIChat(settings, messages, { temperature, max_tokens, timeout_ms });
+    return { text };
   }
 }

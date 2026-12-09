@@ -773,6 +773,50 @@ async function handleMindmapRequest(request: Request, url: URL): Promise<Respons
   return originalFetch(request);
 }
 
+/** 网文作品按所绑笔记本授权；没有绑定笔记本的作品在白名单模式下不可见。 */
+async function handleNovelStudioRequest(request: Request, url: URL): Promise<Response> {
+  await ensureDescendantsHydrated(request);
+  const pathname = url.pathname.replace(/\/$/, "");
+  const method = request.method.toUpperCase();
+  const asNotebookId = (value: unknown) => (typeof value === "string" ? value : null);
+
+  if (pathname === "/api/novel-studio/projects" && method === "GET") {
+    const noteId = url.searchParams.get("noteId");
+    if (noteId) await assertNoteAllowed(noteId, request);
+    const response = await originalFetch(request);
+    if (!response.ok) return response;
+    const body = await readJsonResponse(response) as {
+      projects?: Array<{ id: string; notebookId?: string | null }>;
+      matchedProjectId?: string | null;
+    } | null;
+    const projects = (body?.projects || []).filter((project) => policy.isNotebookAllowed(project.notebookId));
+    return replaceJsonResponse(response, {
+      ...body,
+      projects,
+      matchedProjectId: projects.some((project) => project.id === body?.matchedProjectId) ? body?.matchedProjectId : null,
+    });
+  }
+  if ((pathname === "/api/novel-studio/projects" || pathname === "/api/novel-studio/projects/import") && method === "POST") {
+    policy.assertNotebookAllowed(asNotebookId((await readJson(request)).notebookId), "创建网文作品");
+    return originalFetch(request);
+  }
+
+  const match = /^\/api\/novel-studio\/projects\/([^/]+)(\/.+)?$/.exec(pathname);
+  if (!match || (method === "DELETE" && !match[2])) {
+    throw new ScopeDeniedError("scoped MCP 仅允许读写白名单笔记本所绑作品的设定，不能删除整部作品");
+  }
+  const probe = await originalFetch(`${baseUrl}/api/novel-studio/projects/${match[1]}`, { headers: requestAuthHeaders(request) });
+  if (!probe.ok) throw new ScopeDeniedError("网文作品不存在或未获授权");
+  const { project } = await readJsonResponse(probe) as { project?: { notebookId?: string | null } };
+  policy.assertNotebookAllowed(project?.notebookId, isWriteMethod(method) ? "修改网文作品" : "读取网文作品");
+  if (method === "PUT" && !match[2]) {
+    const body = await readJson(request);
+    // 改绑的目标同样要在白名单里；解绑会让作品脱离作用域
+    if (body.notebookId !== undefined) policy.assertNotebookAllowed(asNotebookId(body.notebookId), "改绑网文作品");
+  }
+  return originalFetch(request);
+}
+
 async function scopedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   let request = new Request(input, init);
   const url = new URL(request.url);
@@ -820,6 +864,9 @@ async function scopedFetch(input: string | URL | Request, init?: RequestInit): P
     }
     if (url.pathname === "/api/mindmaps" || url.pathname.startsWith("/api/mindmaps/")) {
       return await handleMindmapRequest(request, url);
+    }
+    if (url.pathname === "/api/novel-studio" || url.pathname.startsWith("/api/novel-studio/")) {
+      return await handleNovelStudioRequest(request, url);
     }
     if (url.pathname === "/api/search") {
       return await handleSearchRequest(request);

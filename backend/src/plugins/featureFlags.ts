@@ -1,31 +1,43 @@
 import type { ExtensionPlatformFeatureFlags } from "./types.js";
 
 const TRUE_VALUES = new Set(["1", "true", "yes", "on", "enabled"]);
+const FALSE_VALUES = new Set(["0", "false", "no", "off", "disabled"]);
 
-function envFlag(name: string): boolean {
-  return TRUE_VALUES.has(String(process.env[name] || "").trim().toLowerCase());
+function envFlag(name: string, defaultValue = true): boolean {
+  const raw = String(process.env[name] || "").trim().toLowerCase();
+  if (!raw) return defaultValue;
+  if (FALSE_VALUES.has(raw)) return false;
+  return TRUE_VALUES.has(raw);
 }
 
 /**
- * Legacy V2.1 capabilities remain opt-in and retain their >=1.6.0 compatibility contract.
- * V3 app pages ship independently in 1.5.3; see applicationV3.ts for their defaults and overrides.
+ * Self-hosted deployments enable plugin platform capabilities by default so users can freely DIY
+ * and install official/community extensions; explicit env flags ("0"/"false"/"off") still disable them.
  */
 export function getExtensionPlatformFeatureFlags(): Readonly<ExtensionPlatformFeatureFlags> {
-  const extensionsV21 = envFlag("NOWEN_EXTENSIONS_V21");
-  const uiExtensions = extensionsV21 && envFlag("NOWEN_UI_EXTENSIONS");
-  const uiLayoutEditor = uiExtensions && envFlag("NOWEN_UI_LAYOUT_EDITOR");
-  const fileProcessingExtensions = extensionsV21 && envFlag("NOWEN_FILE_PROCESSING_EXTENSIONS");
+  const extensionsV21 = envFlag("NOWEN_EXTENSIONS_V21", true);
+  const uiExtensions = extensionsV21 && envFlag("NOWEN_UI_EXTENSIONS", true);
+  const uiLayoutEditor = uiExtensions && envFlag("NOWEN_UI_LAYOUT_EDITOR", true);
+  const fileProcessingExtensions = extensionsV21 && envFlag("NOWEN_FILE_PROCESSING_EXTENSIONS", true);
   return Object.freeze({
     extensionsV21,
-    pluginStudio: extensionsV21 && envFlag("NOWEN_PLUGIN_STUDIO"),
+    pluginStudio: extensionsV21 && envFlag("NOWEN_PLUGIN_STUDIO", true),
     uiExtensions,
     uiLayoutEditor,
-    sandboxedPluginUi: uiLayoutEditor && envFlag("NOWEN_SANDBOXED_PLUGIN_UI"),
+    sandboxedPluginUi: uiLayoutEditor && envFlag("NOWEN_SANDBOXED_PLUGIN_UI", true),
     fileProcessingExtensions,
-    experimentalDocumentTypes: fileProcessingExtensions && envFlag("NOWEN_EXPERIMENTAL_DOCUMENT_TYPES"),
-    // Off by default until the Phase 5 security review (D3); works with executable plugins only.
-    editorActions: envFlag("NOWEN_EDITOR_ACTIONS"),
+    experimentalDocumentTypes: fileProcessingExtensions && envFlag("NOWEN_EXPERIMENTAL_DOCUMENT_TYPES", true),
+    editorActions: envFlag("NOWEN_EDITOR_ACTIONS", true),
+    openMode: envFlag("NOWEN_PLUGIN_OPEN_MODE", true),
   });
+}
+
+/**
+ * Open mode: installs skip quarantine and permission approval, V2/V3 quotas are relaxed and API V4
+ * plugins may run in-process. Evaluated on every call, so turning it off restores the strict rules.
+ */
+export function isPluginOpenMode(): boolean {
+  return getExtensionPlatformFeatureFlags().openMode;
 }
 
 export function isExtensionV21Enabled(): boolean {

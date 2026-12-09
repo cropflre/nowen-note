@@ -87,7 +87,7 @@ test("Android staging uses the installed pinned SDK even when a newer SDK is pre
   const command = (file, body) => { fs.mkdirSync(path.dirname(file), { recursive:true }); fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode:0o700 }); };
   command(path.join(sdk, "build-tools/37.0.0/apksigner"), "exit 99");
   command(path.join(sdk, "build-tools/36.0.0/apksigner"), 'if [ "$2" = "--print-certs" ]; then echo "Signer #1 certificate SHA-256 digest: $FIXTURE_CERT"; fi');
-  command(path.join(sdk, "build-tools/36.0.0/aapt"), "echo \"package: name='com.nowen.note' versionCode='10510' versionName='1.5.4'\"");
+  command(path.join(sdk, "build-tools/36.0.0/aapt"), 'printf "%s\\n" "package: name=\'com.nowen.note\' versionCode=\'10510\' versionName=\'1.5.4\'" "application-label:\'NowenNote\'" "application-label-en:\'NowenNote\'" "application-label-zh:\'弄文笔记\'" "application-label-zh-CN:\'弄文笔记\'" "application-label-zh-Hant:\'弄文笔记\'"');
   command(path.join(bin, "jarsigner"), "echo 'jar verified.'");
   const gitDirectory = execFileSync("git", ["-C", repository, "rev-parse", "--absolute-git-dir"], { encoding: "utf8" }).trim();
   const run = certificate => spawnSync(process.execPath, [fileURLToPath(new URL("../release-cloud-ci.mjs", import.meta.url)), "android-stage"], {
@@ -114,4 +114,25 @@ test("Android staging uses the installed pinned SDK even when a newer SDK is pre
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /does not match NOWEN_ANDROID_CERT_SHA256/);
   assert.ok(!fs.existsSync(path.join(directory, "release-android")));
+
+  command(path.join(sdk, "build-tools/36.0.0/aapt"), 'printf "%s\\n" "package: name=\'com.nowen.note\' versionCode=\'10510\' versionName=\'1.5.4\'" "application-label:\'NowenNote\'" "application-label-en:\'NowenNote\'"');
+  const missingZhLabel = run(fingerprint);
+  assert.notEqual(missingZhLabel.status, 0);
+  assert.match(missingZhLabel.stderr, /中英文应用名称配置不完整/);
+  assert.ok(!fs.existsSync(path.join(directory, "release-android")));
+});
+
+test("Android string resources localize app name to 弄文笔记 for Chinese and NowenNote for English/default", () => {
+  const resRoot = fileURLToPath(new URL("../../frontend/android/app/src/main/res", import.meta.url));
+  const expectedByDir = [
+    ["values", "NowenNote"],
+    ["values-en", "NowenNote"],
+    ["values-zh", "弄文笔记"],
+    ["values-b+zh+Hant", "弄文笔记"],
+  ];
+  for (const [dir, expectedName] of expectedByDir) {
+    const content = fs.readFileSync(path.join(resRoot, dir, "strings.xml"), "utf8");
+    assert.match(content, new RegExp(`<string name="app_name">${expectedName}</string>`), `${dir}/strings.xml app_name`);
+    assert.match(content, new RegExp(`<string name="title_activity_main">${expectedName}</string>`), `${dir}/strings.xml title_activity_main`);
+  }
 });

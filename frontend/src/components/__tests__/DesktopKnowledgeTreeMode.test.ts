@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const sidebarSource = readFileSync(path.resolve(__dirname, "../Sidebar.tsx"), "utf8");
 const quickPanelSource = readFileSync(path.resolve(__dirname, "../MobileKnowledgeTreePanel.tsx"), "utf8");
 const treePanelSource = readFileSync(path.resolve(__dirname, "../KnowledgeTreePanel.tsx"), "utf8");
+const treeSortSource = readFileSync(path.resolve(__dirname, "../../lib/knowledgeTreeSort.ts"), "utf8");
 const expansionSource = readFileSync(path.resolve(__dirname, "../../lib/knowledgeTreeExpansion.ts"), "utf8");
 const preferencesSource = readFileSync(path.resolve(__dirname, "../settings/preferences/PreferencesPanel.tsx"), "utf8");
 const layoutPreferencesSource = readFileSync(path.resolve(__dirname, "../settings/preferences/useDeviceLayoutPreferences.ts"), "utf8");
@@ -82,7 +83,9 @@ describe("desktop knowledge tree browsing mode", () => {
   });
 
   it("applies pinned priority while building recursive tree sibling groups", () => {
-    expect(treePanelSource).toContain("compareKnowledgeTreePinnedPriority(a, b)");
+    // 同级排序已统一到 compareKnowledgeTreeManualOrder（目录树、笔记列表与公开笔记本共用），其内部先比较置顶优先级
+    expect(treePanelSource).toContain("siblings.sort(compareKnowledgeTreeManualOrder)");
+    expect(treeSortSource).toMatch(/export function compareKnowledgeTreeManualOrder[\s\S]*?compareKnowledgeTreePinnedPriority\(a, b\)/);
   });
 
   it("shows the current workspace notebook count in both desktop tree modes", () => {

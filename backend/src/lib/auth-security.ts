@@ -64,6 +64,9 @@ function resolveRefreshJwtExpiresIn() {
 }
 export const REFRESH_JWT_EXPIRES_IN = resolveRefreshJwtExpiresIn();
 
+/** 由鉴权中间件写入的身份请求头；没有经过鉴权的请求自带的同名头一律不可信，必须先删除。 */
+export const IDENTITY_HEADERS = ["X-User-Id", "X-Session-Id", "X-Auth-Mode", "X-Api-Token-Id", "X-Api-Resource-Mode", "X-Api-Scopes", "X-Api-Allowed-Notebook-Ids"];
+
 // ========== 多种 Token 的 typ 标签 ==========
 //
 // C1：不同用途的 JWT 必须带 `typ` 字段并在校验时严格比对，防止"跨场景伪造"：

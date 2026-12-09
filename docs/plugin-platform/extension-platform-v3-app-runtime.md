@@ -64,7 +64,7 @@ V3 的默认值不打开旧 V2.1 声明式 UI/布局编辑、Plugin Studio、文
 | `tasks.create`、`tasks.update` | 在当前空间创建或更新宿主任务，需声明并获管理员授予 `tasks:write` |
 | `navigation.open` | 仅接受 all/favorites/files/diary/tasks/mindmaps/ai-chat/shares 视图键 |
 
-Bridge 拒绝 `action.execute`、`notification.show`、密钥和任意网络调用。资源检查器会话仅提供上下文和单个资源的元数据。主题、可见性和销毁作为 `theme.changed`、`visibility.changed`、`destroy` 事件发送。SDK 导出 `getPluginAppClient()`，框架内提供 `window.NowenApp`。
+关闭开放模式时，Bridge 拒绝 `action.execute`、`notification.show`、密钥和任意网络调用。资源检查器会话仅提供上下文和单个资源的元数据。主题、可见性和销毁作为 `theme.changed`、`visibility.changed`、`destroy` 事件发送。SDK 导出 `getPluginAppClient()`，框架内提供 `window.NowenApp`。
 
 ### 从应用页面写入任务
 
@@ -86,6 +86,24 @@ await window.NowenApp.call("tasks.update", { taskId: id, description: "提前准
 写入返回宿主任务 ID，可在待办事项中查看，并按需为任务添加提醒。截止日期和任务提醒分别设置。
 
 限制沿用 V3 Guard：消息/响应 64 KiB、16 个并发、每分钟 120 次、会话内最多 4096 个已接受请求 ID，完整会话去重。会话 20 分钟，最多全局 128、每用户 8，待消费文档合计 16 MiB。SDK 调用超时 10 秒；写入响应丢失可能已经保存，用户应重新读取核对，不自动重试。
+
+### 开放模式（1.6.5 起）
+
+[开放模式](./README.md#开放模式165-起默认开启)默认开启。此时 V3 页面除上表外，还可以调用：
+
+- [Host API](./host-api.generated.md) 的全部方法，包括 `notes.*`、`notebooks.*`、`tags.*`、`diary.*`、`mindmaps.*`、`attachments.*`、`ai.chat`、`external.fetch` 和 `capture.importUrl`。需要在 manifest 中声明对应权限，且不超过当前用户的访问权限；新建的笔记本、标签、日记和思维导图默认放在页面所在的空间。
+- `action.execute`：`{ pluginId, actionId, input }`，以当前用户的身份运行已启用插件的 Action，返回 `{ executionId, result }`。
+
+`context.get` 的 `methods` 列出当前可用的方法，页面应据此判断，不要假定开放模式一定开启。`notification.show` 仍不可用，资源检查器的范围不变。
+
+| 限制 | 开放模式 | 关闭后 |
+| --- | --- | --- |
+| 单条消息、响应 | 4 MiB | 64 KiB |
+| 并发、每分钟调用 | 64、3000 | 16、120 |
+| 会话内请求总数 | 60,000 | 4096 |
+| SDK 调用超时 | 130 秒 | 10 秒 |
+| `uiAssets` 总量、HTML | 50 MiB、4 MiB | 4 MiB、512 KiB |
+| 插件数据 | 见 [Dashboard 与插件数据](./extension-platform-v3-dashboard-data.md) | 同左 |
 
 `POST /api/plugins/app-sessions/:id/{call,events,close}` 均走认证；events 为 POST SSE，nonce 放请求体而非 URL。先订阅撤销再返回 ready；禁用、权限修改、重载和卸载通知活跃实例关闭。断流、切账号/工作区、页面退出、超时和意外导航也回收实例。服务端每次 RPC 和 SSE 每秒检查权限/成员资格/策略。元数据列表通过本地生命周期事件及窗口 focus 刷新，不承诺所有客户端列表立即同步。
 

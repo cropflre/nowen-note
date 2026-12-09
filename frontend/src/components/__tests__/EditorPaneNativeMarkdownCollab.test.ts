@@ -105,6 +105,8 @@ describe("EditorPane native Markdown collaboration", () => {
     const convert = editorPaneSource.slice(editorPaneSource.indexOf("const convertHtmlNoteToRichText = useCallback"));
     expect(convert.indexOf("await api.getNote(noteId)")).toBeLessThan(convert.indexOf("htmlNoteRichTextPayload(persisted)"));
     expect(convert.indexOf("htmlNoteRichTextPayload(persisted)")).toBeLessThan(convert.indexOf("await api.updateNoteConfirmed(noteId, payload)"));
+    // Converting HTML to tiptap-json must switch editorMode to tiptap so a prior md preference doesn't dump raw HTML tags.
+    expect(convert.indexOf("await api.updateNoteConfirmed(noteId, payload)")).toBeLessThan(convert.indexOf('setEditorMode("tiptap")', convert.indexOf("await api.updateNoteConfirmed(noteId, payload)")));
     expect(editorPaneSource).not.toContain("noteIsHtml && !noteIsFullHtmlDoc");
   });
 

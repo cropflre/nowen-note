@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TaskCenter from "../TaskCenter";
 import type { ContextMenuItem } from "../ContextMenu";
+import { MOBILE_SYNC_APPLIED_EVENT } from "@/lib/mobileSyncStatus";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -337,6 +338,46 @@ describe("TaskCenter quick-add integration", () => {
         expect(host.querySelector('[data-task-context-id="remote-task"]')).not.toBeNull();
         expect(projectButton.textContent).toContain("1/1");
         expect(host.textContent).toContain("New empty project");
+    });
+
+    it("DCC-005 / DCC-006: refreshes open mobile tasks and projects on matching mobile sync events and ignores note-only or other-workspace events", async () => {
+        const project = { id: "m-project", name: "Mobile project", taskCount: 0, completedCount: 0 };
+        apiMocks.getTaskProjects.mockResolvedValue([project]);
+        await renderTaskCenter(root);
+        const projectButton = Array.from(host.querySelectorAll("button"))
+            .find((button) => button.textContent?.includes("Mobile project"))!;
+        await act(async () => { projectButton.click(); });
+        expect(apiMocks.getTasks).toHaveBeenLastCalledWith("all", undefined, project.id, undefined);
+
+        apiMocks.getTasks.mockResolvedValue([makeTask({ id: "synced-mobile-task", projectId: project.id })]);
+        apiMocks.getTaskProjects.mockResolvedValue([
+            { ...project, taskCount: 1, completedCount: 0 },
+            { id: "m-project-2", name: "Synced Android project" },
+        ]);
+        apiMocks.getTasks.mockClear();
+        apiMocks.getTaskProjects.mockClear();
+
+        // Note-only sync and other workspace sync must not refresh open tasks.
+        await act(async () => {
+            window.dispatchEvent(new CustomEvent(MOBILE_SYNC_APPLIED_EVENT, {
+                detail: { scopeKey: "personal", noteIds: ["n1"], deletedNoteIds: [], tasksChanged: false },
+            }));
+            window.dispatchEvent(new CustomEvent(MOBILE_SYNC_APPLIED_EVENT, {
+                detail: { scopeKey: "workspace:other", noteIds: [], deletedNoteIds: [], tasksChanged: true },
+            }));
+        });
+        expect(apiMocks.getTasks).not.toHaveBeenCalled();
+        expect(apiMocks.getTaskProjects).not.toHaveBeenCalled();
+
+        // Matching personal task/project sync refreshes tasks and projects.
+        await act(async () => {
+            window.dispatchEvent(new CustomEvent(MOBILE_SYNC_APPLIED_EVENT, {
+                detail: { scopeKey: "personal", noteIds: [], deletedNoteIds: [], tasksChanged: true },
+            }));
+        });
+        expect(apiMocks.getTasks).toHaveBeenCalledWith("all", undefined, project.id, undefined);
+        expect(host.querySelector('[data-task-context-id="synced-mobile-task"]')).not.toBeNull();
+        expect(host.textContent).toContain("Synced Android project");
     });
 
     it("keeps the current desktop workspace when earlier task and project reads finish late", async () => {

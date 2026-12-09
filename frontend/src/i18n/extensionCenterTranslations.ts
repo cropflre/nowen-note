@@ -71,7 +71,7 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
     SERVER_POLICY: "服务器策略拒绝：{{reason}}",
   },
   needsAdmin: "只有服务器管理员可以安装、授权或启用插件。请联系管理员；这里不会代你发送请求。",
-  runtime: { declarative: "声明式 · 不执行代码", sandbox: "沙箱代码", node: "受信任 Node 运行时", builtin: "Nowen 内置功能" },
+  runtime: { declarative: "声明式 · 不执行代码", sandbox: "沙箱代码", node: "受信任 Node 运行时", unrestricted: "开放插件 · 直接运行在 Nowen 内", builtin: "Nowen 内置功能" },
   risk: { read: "读取", write: "写入", network: "联网", secrets: "密钥" },
   permission: {
     notes_read: "读取笔记", notes_write: "创建和修改笔记",
@@ -84,6 +84,8 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
     plugin_storage_read: "读取插件自己的数据", plugin_storage_write: "保存插件自己的数据",
     external_fetch: "访问声明的外部网络服务", secrets_use: "使用你配置的连接密钥（插件看不到原值）",
     capture_write: "抓取公网文章和图片，保存到你有写入权限的笔记本",
+    ai_invoke: "调用你已配置的 AI 模型",
+    editor_write: "读写当前编辑器内容与侧栏",
   },
   detail: {
     status: "状态", permissions: "权限", compatibility: "兼容性", info: "信息", settings: "插件设置", runs: "最近运行", danger: "卸载",
@@ -104,6 +106,7 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
   confirm: {
     installTitle: "安装「{{name}}」？",
     installBody: "安装后插件进入隔离状态，不会运行；确认权限后才能启用。",
+    installBodyOpen: "开放模式已开启：安装后直接启用，不再单独确认权限，联网也不限制访问地址。",
     installConfirm: "继续安装",
     enableTitle: "授予权限并启用「{{name}}」？",
     enableBody: "将授予以下权限。服务器仍会按你的账号、工作区和资源权限逐次复核。",
@@ -118,6 +121,7 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
     grantConfirm: "授予权限",
     nodeWarning: "此插件在服务器上以受信任的 Node 进程运行，不受沙箱隔离，可使用获准的文件系统与网络权限。请只安装你完全信任的来源。",
     nodeConfirm: "确认 Node 风险并安装",
+    unrestrictedWarning: "开放插件的代码直接运行在 Nowen 内部，不受沙箱和权限限制，可以访问服务器上的全部数据。请只使用你完全信任的来源。",
     declarativeNote: "这是声明式零代码扩展：不运行代码，也不能请求数据权限。",
     appNote: "这是隔离应用：界面在沙箱框架中运行，只能通过受控接口访问已授权的数据。",
     sandboxNote: "插件代码在沙箱中运行，只能调用已授权的宿主接口。",
@@ -152,6 +156,9 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
   mine: {
     description: "你安装的扩展和创建的应用都在这里。",
     advanced: "高级设置",
+    scanDev: "扫描本地开发插件",
+    scanDevDone: "已加载 {{loaded}} 个开发插件，{{failed}} 个失败",
+    scanDevFailed: "扫描开发插件失败：{{message}}",
     adminMenu: "管理员操作",
     empty: "你还没有添加扩展。找到需要的功能，一键安装就能使用。",
     browse: "发现扩展",
@@ -266,6 +273,7 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
   featured: {
     dashboard: "一个页面汇总常用的应用卡片。",
     studio: "不写代码，几分钟做出自己的清单和看板。",
+    novelStudio: "长篇网文与小说创作工作台：设定集、角色、伏笔、去 AI 味与流式写作。",
     wechatCapture: "把公众号文章保存为笔记。",
   },
   create: {
@@ -378,7 +386,7 @@ export const enExtensionCenterTranslations = { extensionCenter: {
     SERVER_POLICY: "Blocked by server policy: {{reason}}",
   },
   needsAdmin: "Only server administrators can install, approve or enable plugins. Contact your administrator; this page does not send a request for you.",
-  runtime: { declarative: "Declarative · runs no code", sandbox: "Sandboxed code", node: "Trusted Node runtime", builtin: "Built into Nowen" },
+  runtime: { declarative: "Declarative · runs no code", sandbox: "Sandboxed code", node: "Trusted Node runtime", unrestricted: "Open plugin · runs inside Nowen", builtin: "Built into Nowen" },
   risk: { read: "Read", write: "Write", network: "Network", secrets: "Secrets" },
   permission: {
     notes_read: "Read notes", notes_write: "Create and edit notes",
@@ -391,6 +399,8 @@ export const enExtensionCenterTranslations = { extensionCenter: {
     plugin_storage_read: "Read the plugin's own data", plugin_storage_write: "Save the plugin's own data",
     external_fetch: "Reach the declared external services", secrets_use: "Use connection secrets you configure (the plugin never sees them)",
     capture_write: "Fetch public articles and images into notebooks you can write to",
+    ai_invoke: "Invoke your configured AI models",
+    editor_write: "Read and modify the active editor and side panels",
   },
   detail: {
     status: "Status", permissions: "Permissions", compatibility: "Compatibility", info: "Details", settings: "Plugin settings", runs: "Recent runs", danger: "Uninstall",
@@ -411,6 +421,7 @@ export const enExtensionCenterTranslations = { extensionCenter: {
   confirm: {
     installTitle: "Install “{{name}}”?",
     installBody: "After installing, the plugin stays quarantined and does not run until its permissions are approved.",
+    installBodyOpen: "Open mode is on: the plugin starts right after installing, without a separate permission approval. Network access is not limited to declared addresses.",
     installConfirm: "Continue install",
     enableTitle: "Grant permissions and enable “{{name}}”?",
     enableBody: "These permissions will be granted. The server still checks your account, workspace and resource permissions on every call.",
@@ -425,6 +436,7 @@ export const enExtensionCenterTranslations = { extensionCenter: {
     grantConfirm: "Grant permissions",
     nodeWarning: "This plugin runs as a trusted Node process on the server without sandbox isolation and can use the granted filesystem and network access. Install it only if you fully trust the source.",
     nodeConfirm: "Accept the Node risk and install",
+    unrestrictedWarning: "An open plugin runs directly inside Nowen without a sandbox or permission limits and can reach all data on the server. Only use sources you fully trust.",
     declarativeNote: "This is a declarative no-code extension: it runs no code and cannot request data permissions.",
     appNote: "This is an isolated app: its UI runs in a sandboxed frame and reaches granted data only through controlled APIs.",
     sandboxNote: "The plugin code runs in a sandbox and can only call host APIs you grant.",
@@ -459,6 +471,9 @@ export const enExtensionCenterTranslations = { extensionCenter: {
   mine: {
     description: "Extensions you installed and apps you created, in one place.",
     advanced: "Advanced settings",
+    scanDev: "Scan local development plugins",
+    scanDevDone: "Loaded {{loaded}} development plugins, {{failed}} failed",
+    scanDevFailed: "Could not scan development plugins: {{message}}",
     adminMenu: "Administrator actions",
     empty: "You have not added any extensions yet. Find what you need and install it in one step.",
     browse: "Discover extensions",
@@ -573,6 +588,7 @@ export const enExtensionCenterTranslations = { extensionCenter: {
   featured: {
     dashboard: "One page for the app cards you use most.",
     studio: "Build your own checklist or board in minutes, without code.",
+    novelStudio: "Long-form fiction workbench with story bible, characters, foreshadowing, anti-AI lint, and streaming writing.",
     wechatCapture: "Save WeChat articles as notes.",
   },
   create: {

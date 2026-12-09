@@ -24,6 +24,7 @@ import {
   history,
   historyKeymap,
   indentWithTab,
+  undo,
 } from "@codemirror/commands";
 import {
   highlightSelectionMatches,
@@ -73,6 +74,9 @@ import {
   type EditorRuntimeMode,
 } from "@/lib/editorRuntimePolicy";
 import { cn } from "@/lib/utils";
+import { applyCodeMirrorLineEdits, revealCodeMirrorLines } from "@/lib/codeMirrorLineEdits";
+import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
+import { parseMarkdownLines } from "@/lib/novelEngine";
 
 interface LargeMarkdownSafeEditorProps extends NoteEditorProps {
   onAIAssistant?: () => void;
@@ -350,12 +354,23 @@ const LargeMarkdownSafeEditor = forwardRef<
     appendMarkdown: (markdownText: string) => {
       const view = viewRef.current;
       if (!view || !editable) return false;
+      const insert = (view.state.doc.length > 0 ? "\n\n" : "") + markdownText;
       view.dispatch({
-        changes: { from: view.state.doc.length, insert: markdownText },
-        selection: { anchor: view.state.doc.length + markdownText.length },
+        changes: { from: view.state.doc.length, insert },
+        selection: { anchor: view.state.doc.length + insert.length },
       });
       return true;
     },
+    undoLastEdit: () => Boolean(viewRef.current && editable) && undo(viewRef.current!),
+    getDocumentLines: () => viewRef.current && parseMarkdownLines(viewRef.current.state.doc.toString()),
+    revealLineRange: (range) => {
+      const reveal = () => Boolean(viewRef.current) && revealCodeMirrorLines(viewRef.current!, range);
+      if (!previewActiveRef.current) return reveal();
+      setPreviewMarkdown(null);
+      requestAnimationFrame(reveal);
+      return true;
+    },
+    applyLineEdits: (edits) => Boolean(viewRef.current) && applyCodeMirrorLineEdits(viewRef.current!, edits),
   }), [currentSearchText, editable]);
 
   useEffect(() => {
@@ -365,6 +380,7 @@ const LargeMarkdownSafeEditor = forwardRef<
     setSourceCharacters(initialMarkdown.length);
 
     const updateListener = EditorView.updateListener.of((update) => {
+      if (update.docChanged) notifyEditorContentChanged(note.id);
       if (!update.docChanged || isSettingContentRef.current) return;
       onLocalUpdateRef.current?.({
         title: note.title,
@@ -439,6 +455,7 @@ const LargeMarkdownSafeEditor = forwardRef<
     const view = new EditorView({ state, parent: hostRef.current });
     viewRef.current = view;
     scheduleAnalysis(0);
+    notifyEditorContentChanged(note.id);
 
     return () => {
       view.destroy();

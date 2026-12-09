@@ -17,13 +17,19 @@ export interface ExtensionPlatformFeatureFlags {
   runtimePlatform?: "server" | "desktop-full";
   /** Editor actions (contribution contract v5); absent on older servers. */
   editorActions?: boolean;
+  /** Installed plugins get their permissions and start at once, without a review step; absent on older servers. */
+  openMode?: boolean;
 }
 
 export interface PluginAppPage {
   id: string; title: string; entry: string; pluginId: string; runtimeId: string; route: string;
   platforms: Array<"web" | "desktop" | "android" | "ios">; requiredPermissions: string[];
 }
-export interface PluginAppSession { pluginId: string; instanceId: string; nonce: string; expiresAt: number; documentPath: string }
+export interface PluginAppSession {
+  pluginId: string; instanceId: string; nonce: string; expiresAt: number; documentPath: string;
+  /** Bridge limits the server enforces; larger in open mode, absent on older servers. */
+  limits?: { messageBytes: number; inFlight: number; callsPerMinute: number };
+}
 export interface PluginInspectorResource { type: "note" | "task" | "attachment"; id: string }
 export interface PluginInspector extends PluginAppPage { inspectorId: string; resourceTypes: PluginInspectorResource["type"][] }
 export interface PluginInspectorContext { id: string; resource: PluginInspectorResource }
@@ -98,11 +104,50 @@ export interface PluginEditorActionContribution {
 }
 export interface PluginEditorActionRunResult { success: true; text?: string; message?: string; aiGenerated?: true; executionId?: string }
 
+export interface PluginImageUploadHandlerContribution {
+  id: string;
+  label: string;
+  description?: string;
+  action: string;
+  acceptMimeTypes?: string[];
+  maxFileBytes?: number;
+}
+
+export interface PluginImageUploadHandlerOption {
+  pluginId: string;
+  pluginName: string;
+  handlerId: string;
+  label: string;
+  description?: string;
+  acceptMimeTypes: string[];
+  maxFileBytes: number;
+}
+
+export interface ActiveImageUploadHandler {
+  pluginId: string;
+  handlerId: string;
+}
+
+export interface PluginImageUploadHandlersResponse {
+  handlers: PluginImageUploadHandlerOption[];
+  active: ActiveImageUploadHandler | null;
+}
+
+export interface PluginImageUploadRunResult {
+  success: true;
+  url: string;
+  filename: string;
+  alt?: string;
+  message?: string;
+  executionId: string;
+}
+
 export interface PluginContributionRecord {
   pluginId: string;
   publisher?: string;
   pluginName?: string;
   editorActions?: PluginEditorActionContribution[];
+  imageUploadHandlers?: PluginImageUploadHandlerContribution[];
   noteThemes?: PluginNoteThemeContribution[];
   noteTemplates?: PluginNoteTemplateContribution[];
   promptPacks?: PluginPromptPackContribution[];
@@ -110,14 +155,38 @@ export interface PluginContributionRecord {
   [key: string]: unknown;
 }
 
-export interface InstalledPlugin {
-  apiVersion?: 1 | 2 | 3;
+export const NOVEL_STUDIO_PLUGIN_ID = "nowenlab.novel-studio";
+
+export interface BundledOfficialPlugin {
   id: string;
   name: string;
   description: string;
   version: string;
-  runtime: "node-action" | "sandbox-js" | "declarative";
-  executionMode?: "executable" | "declarative-zero-code" | "sandboxed-ui";
+  apiVersion: 2;
+  publisher: string;
+  categories: string[];
+  keywords: string[];
+  repository?: string;
+  license?: string;
+  runtime: "sandbox-js" | "node-action" | "declarative";
+  engines: { nowen: string };
+  uiPlatform?: Array<"web" | "desktop" | "android" | "ios">;
+  permissions: string[];
+  permissionConfig?: { externalFetchHosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
+  trustLevel: "official";
+  installed: boolean;
+  status: InstalledPlugin["status"] | null;
+  hasData: boolean;
+}
+
+export interface InstalledPlugin {
+  apiVersion?: 1 | 2 | 3 | 4;
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  runtime: "node-action" | "sandbox-js" | "declarative" | "unrestricted";
+  executionMode?: "executable" | "declarative-zero-code" | "sandboxed-ui" | "unrestricted";
   source: string;
   trustLevel: string;
   status: "quarantined" | "disabled" | "enabled" | "error" | "incompatible";
@@ -130,7 +199,7 @@ export interface InstalledPlugin {
   nodeRuntimeConfirmedAt?: string | null;
   nodeRuntimeConfirmedBy?: string | null;
   compatibility?:
-    | { allowed: true; runner: "node-action" | "sandbox-js" | "declarative" }
+    | { allowed: true; runner: "node-action" | "sandbox-js" | "declarative" | "unrestricted" }
     | { allowed: false; code: string; reason: string; confirmationRequired?: true };
   updatePolicy?: "manual" | "notify" | "automatic";
   pinnedVersion?: string | null;
@@ -146,8 +215,10 @@ export interface InstalledPlugin {
     noteTemplates?: PluginNoteTemplateContribution[];
     promptPacks?: PluginPromptPackContribution[];
     uiComponents?: PluginUiActionContribution[];
+    imageUploadHandlers?: PluginImageUploadHandlerContribution[];
     appPages?: Array<Pick<PluginAppPage, "id" | "title" | "entry" | "platforms" | "requiredPermissions">>;
   };
+  hasPersistentData?: boolean;
   versions?: PluginVersion[];
   permissionDiff?: { added: string[]; removed: string[] };
   category?: string;
@@ -216,7 +287,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
+/** An enabled API V4 plugin as the frontend loader sees it; URLs are server paths below /api. */
+export interface FrontendPluginManifestItem {
+  id: string; name: string; version: string; frontendUrl: string | null; styleUrls: string[]; assetsBaseUrl: string; reloadNonce: number;
+}
+export interface PluginDevScanResult {
+  root: string;
+  plugins: Array<{ directory: string; id?: string; version?: string; status: string; code?: string; error?: string }>;
+}
+
 export const PLUGIN_CONTRIBUTIONS_CHANGED_EVENT = "nowen:plugin-contributions-changed";
+export const PLUGIN_IMAGE_UPLOAD_HANDLER_CHANGED_EVENT = "nowen:image-upload-handler-changed";
 
 async function contributionMutation<T>(operation: Promise<T>): Promise<T> {
   const result = await operation;
@@ -240,8 +321,34 @@ export const pluginApi = {
   exportData: (id: string, workspaceId: string) => request<PluginDataSnapshot>(`/plugins/data/${encodeURIComponent(id)}/export?workspaceId=${encodeURIComponent(workspaceId)}`),
   importData: (id: string, workspaceId: string, snapshot: PluginDataSnapshot, expectedDigest: string) => contributionMutation(request(`/plugins/data/${encodeURIComponent(id)}/import`, { method: "POST", body: JSON.stringify({ workspaceId, snapshot, expectedDigest }) })),
   list: () => request<InstalledPlugin[]>("/plugins"),
+  bundled: () => request<BundledOfficialPlugin[]>("/plugins/bundled"),
+  installBundled: (id: string) => contributionMutation(request<{ success: true; plugin: InstalledPlugin }>(`/plugins/bundled/${encodeURIComponent(id)}/install`, { method: "POST" })),
   actions: () => request<Array<PluginAction & { pluginId: string; actionId: string }>>("/plugins/actions"),
   contributions: () => request<PluginContributionRecord[]>("/plugins/contributions"),
+  imageUploadHandlers: () => request<PluginImageUploadHandlersResponse>("/plugins/image-upload-handlers"),
+  setActiveImageUploadHandler: async (target: ActiveImageUploadHandler | null) => {
+    const result = await request<{ success: true } & PluginImageUploadHandlersResponse>("/plugins/image-upload-handlers/active", {
+      method: "PUT",
+      body: JSON.stringify(target ? { pluginId: target.pluginId, handlerId: target.handlerId } : { pluginId: null }),
+    });
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(PLUGIN_IMAGE_UPLOAD_HANDLER_CHANGED_EVENT));
+    return result;
+  },
+  runImageUploadHandler: (
+    pluginId: string,
+    handlerId: string,
+    params: { file: File; filename: string; noteId?: string; source?: string },
+  ) => {
+    const form = new FormData();
+    form.append("file", params.file, params.filename);
+    form.append("filename", params.filename);
+    if (params.noteId) form.append("noteId", params.noteId);
+    if (params.source) form.append("source", params.source);
+    return request<PluginImageUploadRunResult>(
+      `/plugins/${encodeURIComponent(pluginId)}/image-upload-handlers/${encodeURIComponent(handlerId)}/run`,
+      { method: "POST", body: form },
+    );
+  },
   runEditorAction: (pluginId: string, actionId: string, body: { noteId: string; editor: PluginEditorKind; text?: string }, signal?: AbortSignal) =>
     request<PluginEditorActionRunResult>(`/plugins/${encodeURIComponent(pluginId)}/editor-actions/${encodeURIComponent(actionId)}/run`, { method: "POST", body: JSON.stringify(body), signal }),
   apps: (platform: string) => request<PluginAppPage[]>(`/plugins/apps?platform=${encodeURIComponent(platform)}`),
@@ -281,11 +388,13 @@ export const pluginApi = {
     });
   },
   registryIndex: (source: string, signal?: AbortSignal) => request<RegistryIndexDocument>(`/plugins/ecosystem/catalog?source=${encodeURIComponent(source)}`, { signal }),
-  installFromRegistry: (sourceId: string, pluginId: string, version?: string) => contributionMutation(request("/plugins/ecosystem/install", { method: "POST", body: JSON.stringify({ sourceId, pluginId, version }) })),
+  installFromRegistry: (sourceId: string, pluginId: string, version?: string) => contributionMutation(request<{ success: true; plugin: InstalledPlugin }>("/plugins/ecosystem/install", { method: "POST", body: JSON.stringify({ sourceId, pluginId, version }) })),
   getRuntimePolicy: () => request<{ allowNodeRuntime: boolean }>("/plugins/policy"),
   setRuntimePolicy: (allowNodeRuntime: boolean) => contributionMutation(request<{ allowNodeRuntime: boolean }>("/plugins/policy", { method: "PUT", body: JSON.stringify({ allowNodeRuntime }) })),
   getDeveloperMode: () => request<{ enabled: boolean; available: boolean }>("/plugins/developer-mode"),
   setDeveloperMode: (enabled: boolean) => request<{ enabled: boolean }>("/plugins/developer-mode", { method: "PUT", body: JSON.stringify({ enabled }) }),
+  frontendManifest: () => request<FrontendPluginManifestItem[]>("/plugins/frontend-manifest"),
+  scanDevelopment: () => contributionMutation(request<PluginDevScanResult>("/plugins/dev/scan", { method: "POST" })),
   loadDevelopment: (directory: string, confirmNodeRuntime = false) => contributionMutation(request("/plugins/dev/load", { method: "POST", body: JSON.stringify({ directory, confirmNodeRuntime }) })),
   checkUpdates: (source = "official-v2") => request<PluginUpdate[]>(`/plugins/ecosystem/updates?source=${encodeURIComponent(source)}`),
   applyUpdate: (sourceId: string, pluginId: string, version: string, confirmed = false) => contributionMutation(request("/plugins/ecosystem/update", { method: "POST", body: JSON.stringify({ sourceId, pluginId, version, confirmed }) })),

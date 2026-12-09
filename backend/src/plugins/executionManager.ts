@@ -10,6 +10,7 @@ import { PluginRunner } from "./runner.js";
 import { SandboxRunner } from "./sandboxRunner.js";
 import type { HostApiBroker } from "./hostApiBroker.js";
 import { pluginManifestActions, type PluginExecutionContext, type PluginExecutionResult, type PluginManifest, type PluginRegistryRecord } from "./types.js";
+import { unrestrictedHost } from "./unrestrictedHost.js";
 
 const EXPECTED_HOST_FAILURE_CODES = new Set([
   "RESOURCE_FORBIDDEN", "PLUGIN_PERMISSION_DENIED",
@@ -82,7 +83,7 @@ export class PluginExecutionManager {
     }
     if (expected && (record.version !== expected.version || record.checksum !== expected.checksum)) throw Object.assign(new Error("插件在排队期间已切换版本"), { code: "PLUGIN_VERSION_CHANGED_WHILE_QUEUED" });
     const resolvedRuntime = this.policy.assertAllowed(compatibilityInputFromRecord(record));
-    if (resolvedRuntime === "declarative") throw Object.assign(new Error("声明式插件不执行代码"), { code: "PLUGIN_DECLARATIVE_NOT_EXECUTABLE" });
+    if (resolvedRuntime === "declarative" || resolvedRuntime === "unrestricted") throw Object.assign(new Error("声明式插件不执行代码"), { code: "PLUGIN_DECLARATIVE_NOT_EXECUTABLE" });
     const runnerKey = inbound ? `${pluginId}:inbound` : pluginId;
     const existing = this.runners.get(runnerKey);
     if (existing) {
@@ -234,7 +235,13 @@ export class PluginExecutionManager {
     return this.runners.get(row.pluginId)?.cancel(executionId) || this.runners.get(`${row.pluginId}:inbound`)?.cancel(executionId) || false;
   }
 
+  /** Runners start again on demand; a resident V4 plugin is loaded again if the registry still has it enabled. */
   async restart(pluginId: string): Promise<void> {
+    await this.terminateRunners(pluginId);
+    await unrestrictedHost.reconcile(pluginId);
+  }
+
+  private async terminateRunners(pluginId: string): Promise<void> {
     for (const key of [pluginId, `${pluginId}:inbound`]) {
       const runner = this.runners.get(key);
       if (runner) await runner.terminate();
@@ -246,6 +253,7 @@ export class PluginExecutionManager {
   async preflight(pluginId: string): Promise<void> {
     const record = this.registry.get(pluginId);
     if (record?.runtime === "declarative") return;
+    if (record?.apiVersion === 4) return this.preflightCandidate(record);
     await this.runner(pluginId, true).preflight();
   }
 
@@ -253,6 +261,8 @@ export class PluginExecutionManager {
     if (record.runtime === "declarative") return;
     const resolvedRuntime = this.policy.assertAllowed(compatibilityInputFromRecord(record));
     if (resolvedRuntime === "declarative") return;
+    // A resident plugin proves itself by loading, and then stays loaded unless the registry says otherwise.
+    if (resolvedRuntime === "unrestricted") return unrestrictedHost.load(record);
     const Runner = resolvedRuntime === "sandbox-js" ? SandboxRunner : PluginRunner;
     const runner = new Runner(record, (context, call) => this.broker.call(context, call), () => undefined);
     try { await runner.preflight(); }
@@ -269,5 +279,8 @@ export class PluginExecutionManager {
       .run(current, total, progress.message?.slice(0, 500) || null, executionId);
   }
 
-  async shutdown(pluginId: string): Promise<void> { await this.restart(pluginId); }
+  async shutdown(pluginId: string): Promise<void> {
+    await this.terminateRunners(pluginId);
+    await unrestrictedHost.unload(pluginId);
+  }
 }

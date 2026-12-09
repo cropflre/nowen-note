@@ -562,7 +562,7 @@ function assertTransferredTreeConsistent(db: import("better-sqlite3").Database, 
  *    knowledge_tree_nodes.userId/scopeKey, diary_attachments.userId, task_attachments.userId,
  *    task_reminders.userId, task_projects.userId, task_labels.userId/scopeKey*,
  *    task_recurrence_state.scopeKey, mindmaps.userId, mindmap_folders.userId, sheets.userId, excel_documents.userId,
- *    note_templates.createdBy, notebook_share_links.createdBy, workspace_journals.createdBy
+ *    note_templates.createdBy, novel_projects.userId, notebook_share_links.createdBy, workspace_journals.createdBy
  *
  *    *  tags 存在 UNIQUE(userId,name) 约束：对接收方已存在同名标签时，需要重写 note_tags
  *       的 tagId 指向后再丢弃旧 tag 行，避免 UNIQUE 冲突。task_labels 的
@@ -616,6 +616,8 @@ function transferAndDeleteUser(
         toTagId,
         fromTagId,
       );
+      // 按标签绑定的网文作品改绑到合并后的标签，否则删除原 tag 时会被解除绑定
+      run("UPDATE novel_projects SET tagId = ? WHERE tagId = ?", toTagId, fromTagId);
       // 清掉原关联 + 原 tag（tags 的 FK 是 CASCADE，但此处直接改 tags.userId 会冲突，所以先删）
       run("DELETE FROM note_tags WHERE tagId = ?", fromTagId);
       run("DELETE FROM tags WHERE id = ?", fromTagId);
@@ -725,6 +727,7 @@ function transferAndDeleteUser(
     moved.sheets = run("UPDATE sheets SET userId = ? WHERE userId = ?", toId, fromId);
     moved.excelDocuments = run("UPDATE excel_documents SET userId = ? WHERE userId = ?", toId, fromId);
     moved.noteTemplates = run("UPDATE note_templates SET createdBy = ? WHERE createdBy = ?", toId, fromId);
+    moved.novelProjects = run("UPDATE novel_projects SET userId = ? WHERE userId = ?", toId, fromId);
     moved.notebookShareLinks = run(
       "UPDATE notebook_share_links SET createdBy = ? WHERE createdBy = ?",
       toId,

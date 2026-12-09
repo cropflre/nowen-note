@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { confirm } from "@/components/ui/confirm";
 import { getBaseUrl } from "@/lib/api";
-import { pluginApi } from "@/lib/pluginApi";
+import { pluginApi, type InstalledPlugin } from "@/lib/pluginApi";
 import { sortPermissionsByRisk, type ExtensionListing } from "@/lib/extensionCatalog";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { toast } from "@/lib/toast";
@@ -12,8 +12,9 @@ import { describeExtensionError, PermissionList } from "./extensionCenterUi";
 type RuntimeInfo = { runtime?: string | null; apiVersion?: number };
 
 function RuntimeNotice({ info, t }: { info: RuntimeInfo; t: TFunction }) {
-  const node = info.runtime === "node-action";
-  const text = info.apiVersion === 3 ? t("extensionCenter.confirm.appNote")
+  const node = info.runtime === "node-action" || info.apiVersion === 4;
+  const text = info.apiVersion === 4 ? t("extensionCenter.confirm.unrestrictedWarning")
+    : info.apiVersion === 3 ? t("extensionCenter.confirm.appNote")
     : info.runtime === "declarative" ? t("extensionCenter.confirm.declarativeNote")
       : node ? t("extensionCenter.confirm.nodeWarning")
         : t("extensionCenter.confirm.sandboxNote");
@@ -26,7 +27,7 @@ function RuntimeNotice({ info, t }: { info: RuntimeInfo; t: TFunction }) {
 }
 
 function ConfirmBody({ info, intro, permissions, hosts, granted, highlight, nativeAppWarning, t }: {
-  info: RuntimeInfo; intro: string; permissions: readonly string[]; hosts?: readonly string[];
+  info: RuntimeInfo; intro?: string; permissions: readonly string[]; hosts?: readonly string[];
   granted?: ReadonlySet<string>; highlight?: ReadonlySet<string>; nativeAppWarning?: boolean; t: TFunction;
 }) {
   return <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1 text-sm">
@@ -35,11 +36,23 @@ function ConfirmBody({ info, intro, permissions, hosts, granted, highlight, nati
       <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
       {t("extensionCenter.upload.nativeAppWarning")}
     </p>}
-    <p className="text-tx-secondary">{intro}</p>
-    <PermissionList permissions={sortPermissionsByRisk(permissions)} granted={granted} highlight={highlight} t={t} />
-    {!!hosts?.length && <p className="text-xs text-tx-secondary">{t("extensionCenter.detail.hosts", { hosts: hosts.join(", ") })}</p>}
-    <p className="text-xs text-tx-tertiary">{t("extensionCenter.detail.dataScope")}</p>
+    {intro && <p className="text-tx-secondary">{intro}</p>}
+    {info.apiVersion !== 4 && <>
+      <PermissionList permissions={sortPermissionsByRisk(permissions)} granted={granted} highlight={highlight} t={t} />
+      {!!hosts?.length && <p className="text-xs text-tx-secondary">{t("extensionCenter.detail.hosts", { hosts: hosts.join(", ") })}</p>}
+      <p className="text-xs text-tx-tertiary">{t("extensionCenter.detail.dataScope")}</p>
+    </>}
   </div>;
+}
+
+/** Whether an installed plugin waits for a review or starts at once is the server's setting. */
+async function installIntro(t: TFunction): Promise<string> {
+  const { openMode } = await pluginApi.features();
+  return t(openMode ? "extensionCenter.confirm.installBodyOpen" : "extensionCenter.confirm.installBody");
+}
+
+function toastInstalled(name: string, plugin: InstalledPlugin | undefined, t: TFunction): void {
+  toast.success(t(plugin?.status === "enabled" ? "extensionCenter.toast.enabled" : "extensionCenter.toast.installed", { name }));
 }
 
 /** Runs a server mutation and reports failures without pretending success. */
@@ -53,18 +66,24 @@ export async function installFromRegistry(listing: ExtensionListing, t: TFunctio
   const version = listing.candidate?.version;
   if (!sourceId || !version) return false;
   const node = listing.runtime === "node-action";
+  const intro = await installIntro(t);
   const accepted = await confirm({
     title: t("extensionCenter.confirm.installTitle", { name: listing.name }),
     description: <ConfirmBody t={t} info={{ runtime: listing.runtime, apiVersion: listing.candidate?.apiVersion }}
-      intro={t("extensionCenter.confirm.installBody")} permissions={listing.candidate?.permissions || []}
+      intro={intro} permissions={listing.candidate?.permissions || []}
       hosts={listing.candidate?.permissionConfig?.externalFetchHosts} />,
     confirmText: node ? t("extensionCenter.confirm.nodeConfirm") : t("extensionCenter.confirm.installConfirm"),
     cancelText: t("extensionCenter.confirm.cancel"),
     danger: node,
   });
   if (!accepted) return false;
-  await pluginApi.installFromRegistry(sourceId, listing.id, version);
-  toast.success(t("extensionCenter.toast.installed", { name: listing.name }));
+  if (sourceId === "bundled-official") {
+    await pluginApi.installBundled(listing.id);
+    toast.success(t("extensionCenter.toast.enabled", { name: listing.name }));
+    return true;
+  }
+  const { plugin } = await pluginApi.installFromRegistry(sourceId, listing.id, version);
+  toastInstalled(listing.name, plugin, t);
   return true;
 }
 
@@ -76,7 +95,7 @@ export async function reviewAndEnable(listing: ExtensionListing, t: TFunction): 
   const granted = new Set(plugin.permissions.filter((row) => row.granted).map((row) => row.permission));
   const accepted = await confirm({
     title: t("extensionCenter.confirm.enableTitle", { name: listing.name }),
-    description: <ConfirmBody t={t} info={plugin} intro={t("extensionCenter.confirm.enableBody")} permissions={declared}
+    description: <ConfirmBody t={t} info={plugin} intro={plugin.apiVersion === 4 ? undefined : t("extensionCenter.confirm.enableBody")} permissions={declared}
       hosts={listing.externalHosts} granted={granted} highlight={new Set(listing.ungrantedPermissions)} />,
     confirmText: t("extensionCenter.confirm.enableConfirm"),
     cancelText: t("extensionCenter.confirm.cancel"),
@@ -197,6 +216,7 @@ export async function installPackageFile(file: File, t: TFunction): Promise<bool
     toast.error(t("extensionCenter.error.packageInvalid", { message: error instanceof Error ? error.message : String(error) }));
     return false;
   }
+  const intro = await installIntro(t);
   checkTarget();
   const name = manifest.name || manifest.id || file.name;
   const pages = manifest.contributes?.appPages;
@@ -204,15 +224,16 @@ export async function installPackageFile(file: File, t: TFunction): Promise<bool
     Array.isArray(page?.platforms) && (page.platforms.includes("android") || page.platforms.includes("ios")));
   const accepted = await confirm({
     title: t("extensionCenter.confirm.installTitle", { name }),
-    description: <ConfirmBody t={t} info={manifest} intro={t("extensionCenter.confirm.installBody")} nativeAppWarning={nativeAppWarning}
+    description: <ConfirmBody t={t} info={manifest} intro={intro} nativeAppWarning={nativeAppWarning}
       permissions={Array.isArray(manifest.permissions) ? manifest.permissions : []} hosts={manifest.permissionConfig?.externalFetchHosts} />,
     confirmText: t("extensionCenter.confirm.installConfirm"),
     cancelText: t("extensionCenter.confirm.cancel"),
   });
   if (!accepted) return false;
   checkTarget();
+  let installed: InstalledPlugin | undefined;
   try {
-    await pluginApi.install(file, false);
+    installed = (await pluginApi.install(file, false)).plugin;
   } catch (error) {
     const coded = error as { code?: string; confirmNodeRuntimeAllowed?: boolean };
     if (coded.code !== "PLUGIN_NODE_RUNTIME_CONFIRMATION_REQUIRED" || !coded.confirmNodeRuntimeAllowed) throw error;
@@ -226,8 +247,8 @@ export async function installPackageFile(file: File, t: TFunction): Promise<bool
     });
     if (!confirmed) return false;
     checkTarget();
-    await pluginApi.install(file, true);
+    installed = (await pluginApi.install(file, true)).plugin;
   }
-  toast.success(t("extensionCenter.toast.installed", { name }));
+  toastInstalled(name, installed, t);
   return true;
 }

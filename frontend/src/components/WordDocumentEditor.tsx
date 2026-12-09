@@ -84,6 +84,7 @@ import {
   shouldSkipTitleChange,
   shouldSyncTitleValue,
 } from "@/lib/titleIme";
+import { applyTiptapLineEdits, readTiptapLines, revealTiptapLines, watchTiptapContent } from "@/lib/tiptapLineEdits";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import "./WordDocumentEditor.css";
@@ -597,9 +598,14 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         editor.chain().focus().setTextSelection(found as { from: number; to: number }).scrollIntoView().run();
         return true;
       },
+      getDocumentLines: () => editor && !editor.isDestroyed ? readTiptapLines(editor) : null,
+      revealLineRange: (range) => Boolean(editor) && revealTiptapLines(editor!, range),
+      applyLineEdits: (edits) => Boolean(editor) && applyTiptapLineEdits(editor!, edits),
     }),
     [buildSnapshot, editable, editor, flushSaveNow],
   );
+
+  useEffect(() => (editor ? watchTiptapContent(editor, () => noteIdRef.current) : undefined), [editor]);
 
   // 更新文档顶部 wordPageSetup 节点（单次可撤销事务，自动落库）
   const updatePageSetup = useCallback(

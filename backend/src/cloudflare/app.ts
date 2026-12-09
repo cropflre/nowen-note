@@ -162,6 +162,7 @@ export function createWorkerApp(): Hono {
     fileProcessingExtensions: false,
     experimentalDocumentTypes: false,
     editorActions: false,
+    openMode: false,
     applicationV3: { core: false, appPages: false, dashboardWidgets: false, pluginData: false, inspectors: false },
     currentNowenVersion: resolveAppVersion(),
     targetNowenVersion: EXTENSION_V21_TARGET_NOWEN_VERSION,

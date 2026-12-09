@@ -152,6 +152,9 @@ const TiptapEditorRuntime = forwardRef<NoteEditorHandle, RuntimeTiptapEditorProp
       getCurrentSection: () => baseRef.current?.getCurrentSection?.() ?? null,
       scrollToText: (snippet) => baseRef.current?.scrollToText?.(snippet) ?? false,
       applyCjkTypography: (action) => baseRef.current?.applyCjkTypography?.(action) ?? false,
+      getDocumentLines: () => baseRef.current?.getDocumentLines?.() ?? null,
+      revealLineRange: (range) => baseRef.current?.revealLineRange?.(range) ?? false,
+      applyLineEdits: (edits) => baseRef.current?.applyLineEdits?.(edits) ?? false,
     }), []);
 
     useEffect(() => {

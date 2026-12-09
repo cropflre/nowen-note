@@ -61,6 +61,7 @@ import { useMobileSidebarControlsCollapsed } from "@/hooks/useMobileSidebarContr
 import { useSidebarTextStyle } from "@/hooks/useSidebarTextStyle";
 import { useKnowledgeTreeDisplaySize } from "@/hooks/useKnowledgeTreeDisplaySize";
 import { api } from "@/lib/api";
+import { NOTE_VISUAL_META, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import { getCurrentMindMapAppId, pushMindMapAppPath, subscribeMindMapAppPath } from "@/lib/mindMapDeepLink";
 import { pushSheetAppPath } from "@/lib/sheetDeepLink";
 import { pushExcelAppPath } from "@/lib/excelDeepLink";
@@ -179,14 +180,10 @@ function nodeIcon(node: KnowledgeTreeNode) {
       ? <span data-knowledge-tree-icon="" className="w-[15px] shrink-0 text-center text-sm leading-none">{node.icon}</span>
       : <Folder data-knowledge-tree-icon="" size={15} className="shrink-0 text-amber-500" />;
   }
-  if (node.nodeType === "markdown") return <FileCode data-knowledge-tree-icon="" size={15} className="shrink-0 text-emerald-500" />;
   if (node.nodeType === "mindmap") return <BrainCircuit data-knowledge-tree-icon="" size={15} className="shrink-0 text-accent-primary" />;
   if (node.resourceType === "file") return <Paperclip data-knowledge-tree-icon="" size={15} className="shrink-0 text-amber-500" />;
-  if (node.noteType === "sheet") return <Table2 data-knowledge-tree-icon="" size={15} className="shrink-0 text-sky-500" />;
-  if (node.noteType === "excel") return <FileSpreadsheet data-knowledge-tree-icon="" size={15} className="shrink-0 text-emerald-600" />;
-  if (node.nodeType === "word" || node.noteType === "word") return <FileType2 data-knowledge-tree-icon="" size={15} className="shrink-0 text-blue-500" />;
-  if (node.noteType === "ppt") return <Presentation data-knowledge-tree-icon="" size={15} className="shrink-0 text-orange-500" />;
-  return <FileText data-knowledge-tree-icon="" size={15} className="shrink-0 text-accent-primary" />;
+  const { Icon, className } = NOTE_VISUAL_META[resolveNoteVisualKind(node)];
+  return <Icon data-knowledge-tree-icon="" size={15} className={cn("shrink-0", className)} />;
 }
 
 function draftIcon(kind: KnowledgeTreeInlineCreateKind) {
@@ -459,6 +456,8 @@ export function KnowledgeTreePanel({
     collapsedIds: new Set<string>(),
   }));
   const [draft, setDraft] = useState<KnowledgeTreeInlineDraft | null>(null);
+  const draftParentIdRef = useRef<string | null>(null);
+  draftParentIdRef.current = draft?.parentId ?? null;
   const [permissionsNode, setPermissionsNode] = useState<KnowledgeTreeNode | null>(null);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [movingNode, setMovingNode] = useState<KnowledgeTreeNode | null>(null);
@@ -546,9 +545,10 @@ export function KnowledgeTreePanel({
         new Map([...owned.nodes, ...shared].map((node) => [node.id, node])).values(),
       );
       if (requestExpansionScope !== getKnowledgeTreeExpansionScope()) return;
+      const activeDraftParentId = draftParentIdRef.current;
       const expandableNodeIds = new Set(
         merged
-          .filter((node) => node.nodeType === "folder" || node.childCount > 0)
+          .filter((node) => node.nodeType === "folder" || node.childCount > 0 || node.id === activeDraftParentId)
           .map((node) => node.id),
       );
       setNodes(merged);
@@ -1858,6 +1858,7 @@ export function KnowledgeTreePanel({
               )}
               title={t("auditI18n.newDocument")}
               aria-label={`在“${node.title}”下新建文档`}
+              data-knowledge-tree-create-trigger="node"
             >
               <Plus size={13} />
             </button>
@@ -1877,10 +1878,10 @@ export function KnowledgeTreePanel({
             title={t("auditI18n.more")}
           ><MoreHorizontal size={14} /></button>
         </div>
-        {isExpanded && (
+        {(isExpanded || draft?.parentId === node.id) && (
           <>
             {draft?.parentId === node.id && renderDraft(depth + 1)}
-            {childNodes.map((child) => renderNode(child, depth + 1))}
+            {isExpanded && childNodes.map((child) => renderNode(child, depth + 1))}
           </>
         )}
       </div>
@@ -1942,6 +1943,7 @@ export function KnowledgeTreePanel({
           variant === "mobile" ? "w-8" : "w-6",
         )}
         title={t("auditI18n.newRootFolder")}
+        data-knowledge-tree-create-trigger="root"
       >
         <Plus size={variant === "mobile" ? 15 : 14} />
       </button>
@@ -2053,6 +2055,7 @@ export function KnowledgeTreePanel({
               onClick={() => startInlineCreate(null, "folder")}
               className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
               title={t("auditI18n.newRootFolder")}
+              data-knowledge-tree-create-trigger="root"
             >
               <Plus size={14} />
             </button>

@@ -33,8 +33,12 @@ describe("shared note read-only permissions", () => {
       "MarkdownEditor",
       "TiptapEditor",
     ]);
+    // 主编辑器统一走 editorEditable（在权限门禁之外额外叠加移动端阅读态）；PPT 编辑器仍内联同一权限门禁
+    expect(editorPaneSource).toContain(
+      "const editorEditable = canEditActiveNote && !effectiveLocked && !modeSwitching && !isMobileReadingMode;",
+    );
     for (const [props, name] of editors) {
-      expect(props, name).toContain("editable={canEditActiveNote && !effectiveLocked && !modeSwitching}");
+      expect(props, name).toMatch(/editable=\{(editorEditable|canEditActiveNote && !effectiveLocked && !modeSwitching)\}/);
     }
   });
 
@@ -57,10 +61,11 @@ describe("shared note read-only permissions", () => {
   });
 
   it("does not bind format painter DOM listeners for an unmounted read-only guest editor", () => {
+    // 只在格式刷激活时绑定；未挂载的编辑器读取 view.dom 会抛错，由 try/catch 兜底后直接返回
     expect(tiptapSource).toContain(
-      "if (!editor || !editable || isGuest || editor.isDestroyed || !editor.isInitialized) return;",
+      "if (!formatPainterArmed || !editor || !editable || isGuest || editor.isDestroyed) return;",
     );
-    expect(tiptapSource).toContain("const editorDom = editor.view.dom;");
+    expect(tiptapSource).toMatch(/try \{\s*editorDom = editor\.view\.dom;\s*\} catch \{\s*return;\s*\}/);
     expect(tiptapSource).toContain(
       'editorDom.removeEventListener("pointerdown", handlePointerDown);',
     );

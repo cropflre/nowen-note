@@ -16,6 +16,7 @@ import { PersonalStudio, PersonalStudioRuntime } from "./PersonalStudio";
 import { ExtensionCenterLayout } from "./extension-center/ExtensionCenterLayout";
 import ExtensionDiscover from "./extension-center/ExtensionDiscover";
 import MyPlugins from "./extension-center/MyPlugins";
+import { PluginExtPage } from "./PluginSlotRenderer";
 
 export function PluginAppNavigation({
   showLabel,
@@ -134,10 +135,11 @@ export function PluginAppFrame({ page, compact = false, inspector, workspaceId }
   </div>;
 }
 
-export default function PluginApps({ pluginId, pageId, dashboard = false, discover = false, studio = false, studioId, personalId }: { pluginId?: string; pageId?: string; dashboard?: boolean; discover?: boolean; studio?: boolean; studioId?: string; personalId?: string }) {
+export default function PluginApps({ pluginId, pageId, dashboard = false, discover = false, studio = false, studioId, personalId, extPluginId, extPath = "" }: { pluginId?: string; pageId?: string; dashboard?: boolean; discover?: boolean; studio?: boolean; studioId?: string; personalId?: string; extPluginId?: string; extPath?: string }) {
   const { enabled, centerEnabled, dashboardEnabled, pages, pinned } = usePluginApps();
   const { t } = useTranslation();
   const selected = pages.find(page => page.pluginId === pluginId && page.id === pageId);
+  if (extPluginId) return <PluginExtPage key={extPluginId} pluginId={extPluginId} path={extPath} />;
   if (personalId) return <PersonalStudioRuntime key={personalId} appId={personalId} dashboardEnabled={dashboardEnabled} />;
   // Creating an app is a section of the Extension Center; editing an existing one keeps its full-width page.
   if (studio && !studioId) return <ExtensionCenterLayout section="create" dashboardEnabled={dashboardEnabled}><PersonalStudio key="new" /></ExtensionCenterLayout>;

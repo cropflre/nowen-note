@@ -98,9 +98,9 @@ export default function TaskGanttView({ tasks, projects, onSelect, onUpdateTaskD
   }, [projects]);
 
   return (
-    <div className="flex flex-col h-full bg-gradient-to-br from-app-surface/90 via-app-surface to-indigo-500/[0.03]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-gradient-to-br from-app-surface/90 via-app-surface to-indigo-500/[0.03]">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 md:px-6 py-3 border-b border-app-border/75 bg-app-surface/80 backdrop-blur-xl">
+      <div className="flex shrink-0 items-center justify-between px-4 md:px-6 py-3 border-b border-app-border/75 bg-app-surface/80 backdrop-blur-xl">
         <div className="inline-flex items-center gap-1 rounded-xl border border-app-border/75 bg-app-bg/80 p-1 shadow-sm">
           <button onClick={handlePrev} className="px-2.5 py-1 text-xs font-medium rounded-lg text-tx-secondary hover:bg-app-hover hover:text-tx-primary transition-all">{t("tasks.gantt.prev")}</button>
           <button onClick={handleToday} className="px-2.5 py-1 text-xs font-semibold rounded-lg text-accent-primary hover:bg-accent-primary/10 transition-all">{t("tasks.gantt.today")}</button>
@@ -117,7 +117,7 @@ export default function TaskGanttView({ tasks, projects, onSelect, onUpdateTaskD
         <TaskEmptyState type="no-scheduled" />
       ) : (
       <>
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left panel: task list */}
         <div className="w-64 border-r border-app-border/75 bg-app-surface/70 backdrop-blur-sm overflow-y-auto">
           {scheduledTasks.map((task) => (
@@ -263,7 +263,7 @@ export default function TaskGanttView({ tasks, projects, onSelect, onUpdateTaskD
 
       {/* Unscheduled tasks */}
       {unscheduledTasks.length > 0 && (
-        <div className="border-t border-app-border/75 bg-app-surface/75 backdrop-blur-md p-4">
+        <div className="shrink-0 border-t border-app-border/75 bg-app-surface/75 backdrop-blur-md p-4">
           <h3 className="text-xs font-bold uppercase tracking-wider text-tx-secondary mb-2.5">{t("tasks.gantt.unscheduled")}</h3>
           <div className="flex flex-wrap gap-2">
             {unscheduledTasks.map((task) => (

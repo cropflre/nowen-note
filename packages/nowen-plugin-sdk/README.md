@@ -11,3 +11,20 @@ export default definePlugin({
   },
 });
 ```
+
+## 开放插件（API V4）
+
+V4 插件常驻 Nowen 进程，前后端都不经沙箱。SDK 导出它们的类型：`PluginManifestV4`、服务端 `register(ctx)` 收到的 `UnrestrictedServerContext`、前端 `onload(host)` 收到的 `NowenFrontendHostApi`，以及 `defineServerPlugin` / `defineFrontendPlugin`（运行时原样返回）。这些类型与宿主实现由测试互相校验。
+
+```ts
+import { defineServerPlugin } from "@nowen/plugin-sdk";
+
+export const { register } = defineServerPlugin({
+  async register(ctx) {
+    ctx.db.exec("CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY)");
+    ctx.router.get("/items", (c) => c.json(ctx.db.prepare("SELECT id FROM items").all()));
+  },
+});
+```
+
+不经构建的纯 JS 插件可用 JSDoc 获得同样的提示：`/** @param {import("@nowen/plugin-sdk").UnrestrictedServerContext} ctx */`。完整说明见 `docs/plugin-platform/unrestricted-plugin-guide.md`，`npm create nowen-plugin -- --template unrestricted` 可生成全栈模板。

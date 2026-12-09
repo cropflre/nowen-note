@@ -117,10 +117,11 @@ describe("Android immersive editor contract", () => {
     expect(source).toContain('data-markdown-mobile-toolbar="compact"');
     expect(source).toContain('data-markdown-mobile-toolbar="expanded"');
     expect(source).toContain('data-markdown-mobile-status');
-    expect(source).toContain('compactMobileEditing ? "hidden" : "flex"');
+    // 移动端只读（阅读模式强制预览）时状态栏同样隐藏
+    expect(source).toContain('compactMobileEditing || (!editable && isMobile) ? "hidden" : "flex"');
     expect(source).toContain('compactMobileEditing && "hidden focus-within:block"');
     expect(source).toContain('onMouseDown={(event) => event.preventDefault()}');
-    expect(source).toContain('[keyboardVisible, note.id]');
+    expect(source).toContain('[keyboardVisible, note.id, editable]');
     expect(compact).not.toContain("openMarkdownSearch");
     expect(expanded).not.toContain("max-md:absolute");
     expect(expanded).not.toContain("bg-app-elevated/98");

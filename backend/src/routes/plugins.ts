@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { getDb } from "../db/schema.js";
 import { personalAIUnavailableCode, previewPersonalAIApp } from "../plugins/personalStudioAI.js";
 import { listPersonalStudioVersions, restorePersonalStudioVersion } from "../plugins/personalStudioHistory.js";
@@ -8,17 +8,26 @@ import { streamSSE } from "hono/streaming";
 import crypto from "node:crypto";
 import { createInboundWebhook, listInboundWebhooks, removeInboundWebhook } from "../plugins/inboundWebhooks.js";
 import { isSystemAdmin, requireAdmin, getUserWorkspaceRole } from "../middleware/acl.js";
-import { getExtensionPlatformFeatureFlags } from "../plugins/featureFlags.js";
+import { getExtensionPlatformFeatureFlags, isPluginOpenMode } from "../plugins/featureFlags.js";
 import { getApplicationV3FeatureFlags, type AppPlatformV3 } from "../plugins/applicationV3.js";
 import { getPluginService } from "../plugins/pluginService.js";
 import { EXTENSION_V21_TARGET_NOWEN_VERSION, NOWEN_VERSION } from "../plugins/types.js";
+import { appBridgeLimitsV3 } from "../plugins/appBridgeV3.js";
 import { APP_DOCUMENT_V3_CSP } from "../plugins/appDocumentV3.js";
 import { currentPluginRuntimePlatform } from "../plugins/ecosystemRegistry.js";
+import { packageArchiveLimits } from "../plugins/packageValidator.js";
+import { PLUGIN_DATA_TRANSFER_BYTES } from "../plugins/pluginDataV3.js";
+import { unrestrictedHost } from "../plugins/unrestrictedHost.js";
 
 const pluginsRouter = new Hono();
 
 function userId(c: any): string {
   return c.req.header("X-User-Id") || "";
+}
+
+/** For limits that depend on open mode: looked up on every request. */
+function bodyLimitOf(maxSize: () => number): MiddlewareHandler {
+  return (c, next) => bodyLimit({ maxSize: maxSize() })(c, next);
 }
 
 function errorResponse(c: any, error: unknown) {
@@ -28,13 +37,17 @@ function errorResponse(c: any, error: unknown) {
     : coded.code === "STUDIO_AI_NOT_CONFIGURED" || coded.code === "STUDIO_AI_UNAVAILABLE" ? 409
     : coded.code === "STUDIO_AI_INVALID_OUTPUT" || coded.code === "STUDIO_AI_DESTRUCTIVE_CHANGE" ? 422
     : coded.code === "STUDIO_CONFLICT" || coded.code === "STUDIO_APP_LIMIT" ? 409
-    : coded.code === "PLUGIN_NOT_FOUND" || coded.code === "PLUGIN_ACTION_NOT_FOUND" || coded.code === "PLUGIN_EDITOR_ACTION_NOT_FOUND" ? 404
+    : coded.code === "PLUGIN_NOT_FOUND" || coded.code === "PLUGIN_ACTION_NOT_FOUND" || coded.code === "PLUGIN_EDITOR_ACTION_NOT_FOUND"
+      || coded.code === "PLUGIN_IMAGE_UPLOAD_HANDLER_NOT_FOUND" ? 404
     : coded.code === "RESOURCE_FORBIDDEN" || coded.code === "PLUGIN_PERMISSION_DENIED" || coded.code === "PLUGIN_EDITOR_ACTIONS_DISABLED"
-      || coded.code === "PLUGIN_EDITOR_NOTE_FORBIDDEN" || coded.code === "PLUGIN_EDITOR_NOTE_PROTECTED" ? 403
-    : coded.code === "PLUGIN_EDITOR_ACTION_INVALID_RESULT" ? 422
-    : coded.code === "PLUGIN_EDITOR_AI_NOT_CONFIGURED" ? 409
-    : coded.code === "PLUGIN_EDITOR_ACTION_BUSY" ? 429
-    : coded.code === "PLUGIN_EDITOR_AI_FAILED" ? 502
+      || coded.code === "PLUGIN_EDITOR_NOTE_FORBIDDEN" || coded.code === "PLUGIN_EDITOR_NOTE_PROTECTED"
+      || coded.code === "PLUGIN_IMAGE_UPLOAD_NOTE_FORBIDDEN" || coded.code === "PLUGIN_IMAGE_UPLOAD_NOTE_PROTECTED" ? 403
+    : coded.code === "PLUGIN_IMAGE_UPLOAD_TOO_LARGE" ? 413
+    : coded.code === "PLUGIN_EDITOR_ACTION_INVALID_RESULT" || coded.code === "PLUGIN_IMAGE_UPLOAD_INVALID_RESULT" ? 422
+    : coded.code === "PLUGIN_EDITOR_AI_NOT_CONFIGURED" || coded.code === "PLUGIN_AI_NOT_CONFIGURED"
+      || coded.code === "PLUGIN_DATA_DELETE_CONFIRMATION_REQUIRED" ? 409
+    : coded.code === "PLUGIN_EDITOR_ACTION_BUSY" || coded.code === "PLUGIN_IMAGE_UPLOAD_BUSY" ? 429
+    : coded.code === "PLUGIN_EDITOR_AI_FAILED" || coded.code === "PLUGIN_IMAGE_UPLOAD_FAILED" ? 502
       : coded.code === "PLUGIN_TIMEOUT" ? 408
         : coded.code === "PLUGIN_NODE_RUNTIME_CONFIRMATION_REQUIRED" || coded.code === "PLUGIN_DATA_CONFLICT" ? 409
           : 400;
@@ -62,6 +75,10 @@ pluginsRouter.get("/features", (c) => c.json({
   runtimePlatform: currentPluginRuntimePlatform(),
 }));
 pluginsRouter.get("/actions", (c) => c.json(getPluginService().listActions()));
+pluginsRouter.get("/frontend-manifest", async (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json(await unrestrictedHost.frontendManifest());
+});
 pluginsRouter.get("/apps", (c) => {
   const raw = c.req.query("platform") || "web";
   if (!["web", "desktop", "android", "ios"].includes(raw)) return c.json({ code: "INVALID_PLATFORM" }, 400);
@@ -220,7 +237,7 @@ pluginsRouter.get("/data/:id/export", async c => {
     return c.json(await service.broker.call(context, { method: "data.export", args: {} }));
   } catch (error) { return errorResponse(c, error); }
 });
-pluginsRouter.post("/data/:id/import", bodyLimit({ maxSize: 256 * 1024 }), async c => {
+pluginsRouter.post("/data/:id/import", bodyLimitOf(() => isPluginOpenMode() ? PLUGIN_DATA_TRANSFER_BYTES : 256 * 1024), async c => {
   try {
     const service = getPluginService(), pluginId = c.req.param("id"), body = await c.req.json(); service.appRuntime.eligible(pluginId);
     const context = { ...dataContext(c, body.workspaceId), pluginId };
@@ -249,7 +266,7 @@ pluginsRouter.post("/apps/:pluginId/:pageId/session", bodyLimit({ maxSize: 2048 
     return c.json(session, 201);
   } catch (error) { return errorResponse(c, error); }
 });
-pluginsRouter.post("/app-sessions/:id/call", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+pluginsRouter.post("/app-sessions/:id/call", bodyLimitOf(() => appBridgeLimitsV3().messageBytes), async (c) => {
   try { return c.json(await getPluginService().appRuntime.call(c.req.param("id"), appActor(c), await c.req.json())); }
   catch (error) { return errorResponse(c, error); }
 });
@@ -285,7 +302,48 @@ pluginsRouter.post("/app-sessions/:id/events", bodyLimit({ maxSize: 2048 }), asy
     });
   });
 });
+pluginsRouter.get("/bundled", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json(getPluginService().listBundledPlugins());
+});
+pluginsRouter.post("/bundled/:id/install", requireAdmin, async (c) => {
+  try {
+    const plugin = await getPluginService().installBundledPlugin(c.req.param("id"), userId(c));
+    return c.json({ success: true, plugin }, 201);
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
 pluginsRouter.get("/contributions", (c) => c.json(getPluginService().contributions()));
+pluginsRouter.get("/image-upload-handlers", (c) => {
+  try {
+    c.header("Cache-Control", "no-store");
+    return c.json(getPluginService().listImageUploadHandlers(userId(c)));
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+pluginsRouter.put("/image-upload-handlers/active", bodyLimit({ maxSize: 4096 }), async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({})) as { pluginId?: unknown; handlerId?: unknown };
+    const clear = body.pluginId === null || body.pluginId === undefined || body.pluginId === "";
+    const target = clear
+      ? null
+      : {
+        pluginId: typeof body.pluginId === "string" ? body.pluginId.trim() : "",
+        handlerId: typeof body.handlerId === "string" ? body.handlerId.trim() : "",
+      };
+    if (target && (!target.pluginId || !target.handlerId)) {
+      return c.json({ success: false, error: "pluginId 与 handlerId 不能为空", code: "PLUGIN_IMAGE_UPLOAD_HANDLER_NOT_FOUND" }, 400);
+    }
+    return c.json({
+      success: true,
+      ...getPluginService().setActiveImageUploadHandler(userId(c), target),
+    });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
 pluginsRouter.get("/ecosystem/sources", (c) => c.json(getPluginService().ecosystem.listSources()));
 pluginsRouter.put("/ecosystem/sources", requireAdmin, async (c) => {
   try { return c.json(getPluginService().ecosystem.upsertSource(await c.req.json())); } catch (error) { return errorResponse(c, error); }
@@ -307,13 +365,20 @@ pluginsRouter.post("/ecosystem/update", requireAdmin, async (c) => {
 });
 pluginsRouter.get("/policy", requireAdmin, (c) => c.json(getPluginService().policy.get()));
 pluginsRouter.put("/policy", requireAdmin, async (c) => {
-  try { return c.json(getPluginService().policy.set(await c.req.json(), userId(c))); } catch (error) { return errorResponse(c, error); }
+  try {
+    const policy = getPluginService().policy.set(await c.req.json(), userId(c));
+    await getPluginService().reconcileResidentPlugins();
+    return c.json(policy);
+  } catch (error) { return errorResponse(c, error); }
 });
 
-pluginsRouter.post("/install", requireAdmin, bodyLimit({
-  maxSize: 21 * 1024 * 1024,
-  onError: (c) => c.json({ error: "插件上传请求不能超过 21MB", code: "PLUGIN_UPLOAD_TOO_LARGE" }, 413),
-}), async (c) => {
+pluginsRouter.post("/install", requireAdmin, (c, next) => {
+  const maxSize = packageArchiveLimits().compressedBytes + 1024 * 1024;
+  return bodyLimit({
+    maxSize,
+    onError: (c) => c.json({ error: `插件上传请求不能超过 ${maxSize / 1024 / 1024}MB`, code: "PLUGIN_UPLOAD_TOO_LARGE" }, 413),
+  })(c, next);
+}, async (c) => {
   try {
     const body = await c.req.parseBody();
     const upload = body.file;
@@ -348,6 +413,11 @@ pluginsRouter.post("/dev/load", requireAdmin, async (c) => {
   } catch (error) {
     return errorResponse(c, error);
   }
+});
+
+pluginsRouter.post("/dev/scan", requireAdmin, async (c) => {
+  try { return c.json({ success: true, ...await getPluginService().scanDevelopmentDirectories(userId(c)) }); }
+  catch (error) { return errorResponse(c, error); }
 });
 
 pluginsRouter.get("/registry/sources", (c) => c.json(getPluginService().community.listSources()));
@@ -497,6 +567,41 @@ pluginsRouter.post("/:id/actions/:actionId/execute", async (c) => {
     }
     const execution = await getPluginService().execute(c.req.param("id"), c.req.param("actionId"), userId(c), body.workspaceId || null, body.input || {});
     return c.json({ success: true, executionId: execution.executionId, data: execution.result });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+// Image upload handlers: host stages binary in memory and exposes a scoped uploadHandle to the sandboxed plugin.
+pluginsRouter.post("/:id/image-upload-handlers/:handlerId/run", bodyLimit({
+  maxSize: 52 * 1024 * 1024,
+  onError: (c) => c.json({ success: false, error: "上传图片大小不能超过 50MB", code: "PLUGIN_INPUT_TOO_LARGE" }, 413),
+}), async (c) => {
+  try {
+    const body = await c.req.parseBody();
+    const upload = body.file;
+    if (!(upload instanceof File)) {
+      return c.json({ success: false, error: "请在 file 字段中上传图片文件", code: "PLUGIN_IMAGE_UPLOAD_INVALID_FILE" }, 400);
+    }
+    const buffer = Buffer.from(await upload.arrayBuffer());
+    const filename = typeof body.filename === "string" && body.filename.trim()
+      ? body.filename.trim()
+      : (upload.name || "image.png");
+    const noteId = typeof body.noteId === "string" ? body.noteId.trim() : undefined;
+    const source = typeof body.source === "string" ? body.source.trim() : undefined;
+    const result = await getPluginService().runImageUploadHandler(
+      c.req.param("id"),
+      c.req.param("handlerId"),
+      userId(c),
+      {
+        buffer,
+        filename,
+        mimeType: upload.type || "application/octet-stream",
+        noteId,
+        source,
+      },
+    );
+    return c.json({ success: true, ...result });
   } catch (error) {
     return errorResponse(c, error);
   }

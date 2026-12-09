@@ -350,6 +350,8 @@ function requiredScope(pathname: string, method: string, restricted: boolean, sc
   if (pathname.startsWith("/api/onboarding/")) return "__login_only__";
   if (pathname.startsWith("/api/tokens")) return "__login_only__";
   if (pathname.startsWith("/api/task-digest")) return "__login_only__";
+  // 插件路由可通过 ctx.api.fetch 以该用户的完整权限调用任何接口，放行会绕过 Token 的 scope。
+  if (pathname === "/api/ext" || pathname.startsWith("/api/ext/")) return "__login_only__";
   if (pathname === "/api/automations" || pathname.startsWith("/api/automations/")) return write ? "automations:write" : "automations:read";
   // 财务数据仅个人空间、按 userId 隔离；restricted 与 unrestricted Token 都必须显式授权。
   if (pathname === "/api/finance" || pathname.startsWith("/api/finance/")) return write ? "finance:write" : "finance:read";
@@ -378,6 +380,11 @@ function requiredScope(pathname: string, method: string, restricted: boolean, sc
   if (pathname.startsWith("/api/notes")) return write ? "notes:write" : "notes:read";
   if (pathname === "/api/excels" || pathname.startsWith("/api/excels/")) return write ? "notes:write" : "notes:read";
   if (pathname === "/api/mindmaps" || pathname.startsWith("/api/mindmaps/")) return write ? "notes:write" : "notes:read";
+  if (pathname === "/api/novel-studio" || pathname.startsWith("/api/novel-studio/")) {
+    // 调用宿主 AI 会消耗用户额度，只允许登录会话；质检与上下文包虽是 POST，但不写任何数据。
+    if (pathname.startsWith("/api/novel-studio/ai/")) return "__login_only__";
+    return write && !isNovelStudioReadOnly(pathname, method) ? "notes:write" : "notes:read";
+  }
   if (pathname.startsWith("/api/blocks")) return write ? "notes:write" : "notes:read";
   if (pathname.startsWith("/api/search")) return "notes:read";
   if (pathname.startsWith("/api/attachment-folders") || pathname.startsWith("/api/files/trash")) {
@@ -1532,6 +1539,78 @@ async function handleTokenMindmaps(c: Context, next: Next, ctx: TokenAccessConte
   await next();
 }
 
+function isNovelStudioReadOnly(pathname: string, method: string): boolean {
+  return method === "GET"
+    || (method === "POST" && /^\/api\/novel-studio\/(?:lint|projects\/[^/]+\/context-pack)\/?$/.test(pathname));
+}
+
+/**
+ * 网文工坊：作品按所绑笔记本授权。
+ * restricted Token 只能看到、修改绑定在已授权笔记本上的作品；unrestricted Token 沿用团队空间只读的规则。
+ */
+async function handleTokenNovelStudio(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
+  const path = c.req.path.replace(/\/$/, "");
+  const method = c.req.method.toUpperCase();
+  const segments = path.split("/").filter(Boolean);
+  const restricted = ctx.resourceMode === "restricted";
+  const readBody = async () => await c.req.raw.clone().json().catch(() => ({})) as Record<string, unknown>;
+  const asId = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const assertNote = (noteId: string) => {
+    if (restricted && noteId) assertNotebook(ctx, resolveNoteNotebookId(noteId));
+  };
+  const assertProject = (projectId: string, write: boolean) => {
+    const project = getDb().prepare("SELECT workspaceId, notebookId FROM novel_projects WHERE id = ?").get(projectId) as
+      | { workspaceId: string | null; notebookId: string | null }
+      | undefined;
+    if (restricted) {
+      if (!project?.notebookId) {
+        throw new ApiTokenAccessError("作品不在当前 Token 授权的笔记本范围内", "API_TOKEN_RESOURCE_DENIED");
+      }
+      assertNotebook(ctx, project.notebookId, write);
+    } else if (write && project?.workspaceId) {
+      throw new ApiTokenAccessError("unrestricted Token 不允许修改团队作品", "API_TOKEN_RESOURCE_DENIED");
+    }
+  };
+  /** 新建、导入或改绑时的目标笔记本 */
+  const assertTarget = (body: Record<string, unknown>, creating: boolean) => {
+    const notebookId = asId(body.notebookId);
+    if (restricted) {
+      if (notebookId) assertNotebook(ctx, notebookId, true);
+      else if (creating || body.notebookId === null) {
+        throw new ApiTokenAccessError("restricted Token 的作品必须绑定已授权的 notebookId", "API_TOKEN_RESOURCE_DENIED");
+      }
+      return;
+    }
+    const workspaceId = asId(body.workspaceId) || asId(c.req.query("workspaceId"));
+    if (creating && workspaceId && workspaceId !== "personal" && workspaceId !== "null") {
+      throw new ApiTokenAccessError("unrestricted Token 不允许在团队空间创建作品", "API_TOKEN_RESOURCE_DENIED");
+    }
+  };
+
+  if (restricted) {
+    c.req.raw.headers.set(TOKEN_NOTEBOOK_SCOPE_HEADER, Array.from(effectiveNotebookLevels(ctx).keys()).join(","));
+  }
+
+  if (path === "/api/novel-studio/lint" && method === "POST") {
+    const body = await readBody();
+    assertNote(asId(body.noteId));
+    if (asId(body.projectId)) assertProject(asId(body.projectId), false);
+  } else if (path === "/api/novel-studio/projects" && method === "GET") {
+    assertNote(asId(c.req.query("noteId")));
+  } else if ((path === "/api/novel-studio/projects" || path === "/api/novel-studio/projects/import") && method === "POST") {
+    assertTarget(await readBody(), true);
+  } else if (segments[2] === "projects" && segments[3] && segments[3] !== "import") {
+    if (segments.length === 4 && method === "DELETE") {
+      throw new ApiTokenAccessError("删除整部作品需要用户登录，API Token 无权操作", "API_TOKEN_ENDPOINT_DENIED");
+    }
+    assertProject(decodeURIComponent(segments[3]), !isNovelStudioReadOnly(path, method));
+    if (segments.length === 4 && method === "PUT") assertTarget(await readBody(), false);
+  } else {
+    throw new ApiTokenAccessError("API Token 不允许访问此网文工坊接口", "API_TOKEN_ENDPOINT_DENIED");
+  }
+  await next();
+}
+
 async function dispatchTokenRequest(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
   const required = requiredScope(c.req.path, c.req.method.toUpperCase(), ctx.resourceMode === "restricted", ctx.scopes);
   if (required === "__login_only__") {
@@ -1591,6 +1670,10 @@ async function dispatchTokenRequest(c: Context, next: Next, ctx: TokenAccessCont
   }
   if (c.req.path === "/api/mindmaps" || c.req.path.startsWith("/api/mindmaps/")) {
     await handleTokenMindmaps(c, next, ctx);
+    return;
+  }
+  if (c.req.path === "/api/novel-studio" || c.req.path.startsWith("/api/novel-studio/")) {
+    await handleTokenNovelStudio(c, next, ctx);
     return;
   }
   if (c.req.path.startsWith("/api/attachment-folders")

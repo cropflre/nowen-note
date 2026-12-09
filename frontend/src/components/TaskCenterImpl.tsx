@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { isDesktop } from "@/lib/desktopBridge";
+import { MOBILE_SYNC_APPLIED_EVENT, type MobileSyncAppliedDetail } from "@/lib/mobileSyncStatus";
 import { MOTION_SPRING } from "@/lib/motion";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { realtime } from "@/lib/realtime";
@@ -370,6 +371,20 @@ export default function TaskCenter() {
     });
     const offOpen = realtime.on("open", refresh);
     return () => { offChange(); offOpen(); };
+  }, [loadTasks, refreshCounts]);
+
+  useEffect(() => {
+    const onMobileSyncApplied = (event: Event) => {
+      const detail = (event as CustomEvent<MobileSyncAppliedDetail | undefined>).detail;
+      if (detail?.tasksChanged === false) return;
+      const workspaceId = getCurrentWorkspace();
+      const expectedScope = workspaceId === "personal" ? "personal" : `workspace:${workspaceId}`;
+      if (detail?.scopeKey && detail.scopeKey !== expectedScope) return;
+      void loadTasks();
+      void refreshCounts();
+    };
+    window.addEventListener(MOBILE_SYNC_APPLIED_EVENT, onMobileSyncApplied);
+    return () => window.removeEventListener(MOBILE_SYNC_APPLIED_EVENT, onMobileSyncApplied);
   }, [loadTasks, refreshCounts]);
 
   useEffect(() => () => { taskLoadGeneration.current += 1; }, [loadTasks]);
@@ -1358,25 +1373,34 @@ export default function TaskCenter() {
             <Inbox size={14} /> {t("tasks.inbox", { defaultValue: "收集箱" })}
           </button>
           {FILTERS.map((f) => (
-            <button
-              key={f.key}
-              onClick={() => selectTaskFilter(f.key)}
-              className={cn(
-                "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors shrink-0",
-                centerMode === "tasks" && filter === f.key
-                  ? "bg-accent-primary/15 text-accent-primary"
-                  : "text-tx-secondary bg-app-hover/60 active:bg-app-active"
+            <React.Fragment key={f.key}>
+              <button
+                onClick={() => selectTaskFilter(f.key)}
+                className={cn(
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors shrink-0",
+                  centerMode === "tasks" && !selectedProjectId && filter === f.key
+                    ? "bg-accent-primary/15 text-accent-primary"
+                    : "text-tx-secondary bg-app-hover/60 active:bg-app-active"
+                )}
+              >
+                {f.icon}
+                {f.label}
+                <span className={cn(
+                  "text-[10px] min-w-[16px] text-center tabular-nums",
+                  centerMode === "tasks" && !selectedProjectId && filter === f.key ? "text-accent-primary" : "text-tx-tertiary"
+                )}>
+                  {filterCount(f.key)}
+                </span>
+              </button>
+              {f.key === "all" && (
+                <MobileProjectTrigger
+                  selectedProjectId={selectedProjectId}
+                  projects={projects}
+                  onClick={() => setMobileProjectOpen(true)}
+                  t={t}
+                />
               )}
-            >
-              {f.icon}
-              {f.label}
-              <span className={cn(
-                "text-[10px] min-w-[16px] text-center tabular-nums",
-                centerMode === "tasks" && filter === f.key ? "text-accent-primary" : "text-tx-tertiary"
-              )}>
-                {filterCount(f.key)}
-              </span>
-            </button>
+            </React.Fragment>
           ))}
           <button
             style={{ display: isTaskCenterModuleVisible("my-day", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
@@ -1428,15 +1452,8 @@ export default function TaskCenter() {
           </button>
           {centerMode === "tasks" && (
             <>
-              {/* Mobile project trigger */}
               {aiAvailable && <button type="button" onClick={() => setShowTaskComposer(true)} className="flex shrink-0 items-center gap-1 rounded-full bg-violet-500/12 px-3 py-1.5 text-xs text-violet-600 dark:text-violet-300"><Sparkles size={14} />{t("taskComposer.entry")}</button>}
               <button type="button" onClick={openTaskDataTransfer} className="flex shrink-0 items-center gap-1 rounded-full bg-app-hover/60 px-3 py-1.5 text-xs text-tx-secondary"><Download size={14} />{t("tasks.report.open")}</button>
-              <MobileProjectTrigger
-                selectedProjectId={selectedProjectId}
-                projects={projects}
-                onClick={() => setMobileProjectOpen(true)}
-                t={t}
-              />
               {/* 移动端依次切换列表、看板、日历、时间线，并记住选择。 */}
               <button
                 onClick={() => changeViewMode(viewMode === "list" ? "board" : viewMode === "board" ? "calendar" : viewMode === "calendar" ? "timeline" : "list")}
@@ -1587,7 +1604,7 @@ export default function TaskCenter() {
             </div>
           </div>
         ) : centerMode === "habits" ? (
-          <div className="relative z-10 hidden md:flex items-center justify-between px-5 py-3.5 border-b border-app-border/75 bg-app-bg/70 backdrop-blur-md">
+          <div className="relative z-10 hidden shrink-0 md:flex items-center justify-between px-5 py-3.5 border-b border-app-border/75 bg-app-bg/70 backdrop-blur-md">
             <div className="flex items-center gap-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-fuchsia-500/14 text-fuchsia-600 ring-1 ring-fuchsia-500/20 dark:text-fuchsia-300">
                 <ListTodo size={17} />
@@ -1597,7 +1614,7 @@ export default function TaskCenter() {
             <div className="text-xs text-tx-tertiary">{t("habits.summary")}</div>
           </div>
         ) : centerMode === "stats" ? (
-          <div className="relative z-10 hidden md:flex items-center justify-between px-5 py-3.5 border-b border-app-border/75 bg-app-bg/70 backdrop-blur-md">
+          <div className="relative z-10 hidden shrink-0 md:flex items-center justify-between px-5 py-3.5 border-b border-app-border/75 bg-app-bg/70 backdrop-blur-md">
             <div className="flex items-center gap-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-teal-500/14 text-teal-600 ring-1 ring-teal-500/20 dark:text-teal-300">
                 <BarChart3 size={17} />
@@ -1610,7 +1627,7 @@ export default function TaskCenter() {
 
         {/* Search bar */}
         {centerMode === "tasks" ? (
-          <div className="relative z-10 flex items-center gap-2 px-4 md:px-5 py-1.5 border-b border-app-border/75">
+          <div className="relative z-10 flex shrink-0 items-center gap-2 px-4 md:px-5 py-1.5 border-b border-app-border/75">
             <Search size={14} className="text-tx-tertiary shrink-0" />
             <input
               ref={searchRef}
@@ -1627,7 +1644,7 @@ export default function TaskCenter() {
             )}
           </div>
         ) : centerMode === "habits" ? (
-          <div className="relative z-10 flex items-center gap-2 px-4 md:px-5 py-2.5 border-b border-app-border/75">
+          <div className="relative z-10 flex shrink-0 items-center gap-2 px-4 md:px-5 py-2.5 border-b border-app-border/75">
             <div className="flex flex-1 items-center gap-2">
               <input
                 type="text"
@@ -1660,19 +1677,19 @@ export default function TaskCenter() {
             </div>
           </div>
         ) : centerMode === "stats" ? (
-          <div className="relative z-10 border-b border-app-border/75 px-4 md:px-5 py-2 text-xs text-tx-tertiary">
+          <div className="relative z-10 shrink-0 border-b border-app-border/75 px-4 md:px-5 py-2 text-xs text-tx-tertiary">
             {t("stats.summaryHint")}
           </div>
         ) : null}
 
-        {centerMode === "tasks" && (filter === "completed-today" || filter === "archived") && <div className="relative z-10 mx-4 mt-3 rounded-2xl border border-app-border/75 bg-app-elevated/75 px-4 py-3 text-sm text-tx-secondary backdrop-blur-sm md:mx-5">
+        {centerMode === "tasks" && (filter === "completed-today" || filter === "archived") && <div className="relative z-10 mx-4 mt-3 shrink-0 rounded-2xl border border-app-border/75 bg-app-elevated/75 px-4 py-3 text-sm text-tx-secondary backdrop-blur-sm md:mx-5">
           <strong className="text-tx-primary">{filter === "completed-today" ? `${t("tasks.lifecycle.completedToday")} ${displayTasks.length}` : t("tasks.lifecycle.archived")}</strong>
           <p className="mt-1 text-xs">{t(filter === "completed-today" ? "tasks.lifecycle.todayHint" : "tasks.lifecycle.archiveHint")}</p>
         </div>}
 
         {/* Quick Add */}
         {centerMode === "tasks" && filter !== "archived" && filter !== "completed-today" && (
-          <div className="relative z-30 px-4 md:px-5 py-2 border-b border-app-border/70">
+          <div className="relative z-30 shrink-0 px-4 md:px-5 py-2 border-b border-app-border/70">
             <TaskQuickAdd
               value={newTitle}
               onChange={setNewTitle}
@@ -1943,7 +1960,7 @@ export default function TaskCenter() {
 
         {/* Mobile: batch action bar at bottom */}
         {selectMode && (
-          <div className="md:hidden flex items-center justify-between gap-2 px-4 py-3 border-t border-app-border bg-app-surface">
+          <div className="md:hidden flex shrink-0 items-center justify-between gap-2 px-4 py-3 border-t border-app-border bg-app-surface">
             <span className="text-xs text-tx-tertiary">{t("tasks.selectedCount", { count: selectedIds.size })}</span>
             <div className="flex items-center gap-2">
               <button onClick={selectedIds.size === flatOrderedTasks.length ? handleDeselectAll : handleSelectAll}
@@ -2014,7 +2031,7 @@ export default function TaskCenter() {
           projects={projects}
           selectedProjectId={selectedProjectId}
           onClose={() => setMobileProjectOpen(false)}
-          onSelect={(id) => { setSelectedProjectId(id); setFilter("all"); setSelectedTaskId(null); setSearchQuery(""); setMobileProjectOpen(false); }}
+          onSelect={(id) => { setCenterMode("tasks"); setSelectedProjectId(id); setFilter("all"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setMobileProjectOpen(false); }}
           onCreate={async (name) => { await handleCreateProject(name); setMobileProjectOpen(false); }}
           t={t}
         />

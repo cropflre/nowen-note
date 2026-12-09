@@ -21,6 +21,7 @@ import type { ExtensionInstallState, ExtensionListing } from "@/lib/extensionCat
 import type { StudioApp } from "@/lib/personalApps";
 import { pluginApi, type PluginAppPage } from "@/lib/pluginApi";
 import { loadPluginAppPins, savePluginAppPins } from "@/lib/pluginApps";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { ExtensionCard } from "./ExtensionCard";
 import { ExtensionCenterLayout } from "./ExtensionCenterLayout";
@@ -354,6 +355,18 @@ export default function MyPlugins({
                 label={t("extensionCenter.mine.adminMenu")}
                 placement="below"
                 items={[
+                  {
+                    key: "scan-dev",
+                    label: t("extensionCenter.mine.scanDev"),
+                    onSelect: () => {
+                      void pluginApi.scanDevelopment().then((result) => {
+                        const failed = result.plugins.filter((plugin) => plugin.status === "error");
+                        (failed.length ? toast.warning : toast.success)(t("extensionCenter.mine.scanDevDone", { loaded: result.plugins.length - failed.length, failed: failed.length }));
+                        for (const plugin of failed) toast.error(`${plugin.directory}: ${plugin.error || plugin.code}`);
+                        reload();
+                      }).catch((error: unknown) => toast.error(t("extensionCenter.mine.scanDevFailed", { message: error instanceof Error ? error.message : String(error) })));
+                    },
+                  },
                   {
                     key: "advanced",
                     label: t("extensionCenter.mine.advanced"),

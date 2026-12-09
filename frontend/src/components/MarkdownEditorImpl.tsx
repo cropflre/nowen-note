@@ -29,7 +29,7 @@ import { commitMarkdownEncryptedRegion, prepareMarkdownEncryptedRegionEdit, prep
 
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "@/components/CollapsibleEditorToolbar";
-import { EditorState, Compartment, StateEffect } from "@codemirror/state";
+import { EditorState, Compartment, StateEffect, type Extension } from "@codemirror/state";
 import {
   EditorView,
   keymap,
@@ -121,7 +121,13 @@ import {
   BrainCircuit,
   Paperclip,
   Mic,
+  Puzzle,
 } from "lucide-react";
+import {
+  emitEditorEvent, hasEditorEventListeners, pluginCodeMirrorEntries, setActiveEditorBridge, subscribeEditorPlugins, usePluginSlashCommands,
+  type ActiveEditorBridge,
+} from "@/lib/editorPluginRegistry";
+import { runPluginCallback } from "@/lib/unrestrictedPluginHost";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { markdownLivePreviewNoteId } from "@/lib/markdownLivePreview";
 import { markdownFolding } from "@/lib/markdownFolding";
@@ -183,6 +189,11 @@ import { uploadAndInsertImage, uploadPhotoSelection } from "@/lib/imageUploadSer
 import { buildExistingAttachmentMarkdownSnippet } from "@/lib/existingAttachmentInsert";
 import { isVideoFile, uploadMediaAttachment, type MediaUploadResult } from "@/lib/mediaUploadService";
 import { listenMediaUploadLifecycle } from "@/lib/mediaUploadLifecycle";
+import {
+  isPreserveSelectionMediaDrop,
+  MEDIA_PICKER_ANCHOR_EVENT,
+  type MediaPickerAnchorEventDetail,
+} from "@/lib/mediaExperience";
 import type { NoteEditorHandle, NoteEditorHeading, NoteEditorProps } from "@/components/editors/types";
 import type { FormatMenuPayload } from "@/lib/desktopBridge";
 import { shouldHandleFormatEvent } from "@/lib/formatEventTarget";
@@ -221,6 +232,9 @@ import {
 import { useMarkdownEditorActions } from "@/components/editor-actions/markdownEditorActions";
 import { useAIAssistantAnchor, type AIApplyOutcome } from "@/hooks/useAIAssistantAnchor";
 import { createMarkdownEditorActionAdapter } from "@/lib/editorActions/markdownAdapter";
+import { applyCodeMirrorLineEdits, revealCodeMirrorLines, revealPreviewLines } from "@/lib/codeMirrorLineEdits";
+import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
+import { parseMarkdownLines } from "@/lib/novelEngine";
 
 export function normalizeFormatHeadingLevel(level: number): 1 | 2 | 3 | 4 | 5 | 6 {
   const normalized = Number.isFinite(level) ? Math.trunc(level) : 1;
@@ -466,6 +480,22 @@ function buildMarkdownVideoSnippet(result: MediaUploadResult): string {
 // ���
 // ---------------------------------------------------------------------------
 
+/**
+ * Plugin CodeMirror extensions that CodeMirror accepts. One that it rejects (e.g. built with another copy of
+ * @codemirror/state) is left out instead of breaking the editor.
+ */
+function validPluginCodeMirrorExtensions(): Extension[] {
+  return pluginCodeMirrorEntries().flatMap((entry) => {
+    try {
+      EditorState.create({ extensions: entry.extension as Extension });
+      return [entry.extension as Extension];
+    } catch (error) {
+      console.error(`[plugin:${entry.pluginId}] CodeMirror 扩展 ${entry.id} 无效:`, error);
+      return [];
+    }
+  });
+}
+
 export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function MarkdownEditor({
   note,
   onUpdate,
@@ -486,14 +516,30 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   remoteImagePasteModeRef.current = userPrefs.remoteImagePasteMode;
   const { visible: keyboardVisible } = useKeyboardVisible();
   const { active: mobileLiteActive } = useMobileLiteMode();
-  const compactMobileEditing = editable
-    && keyboardVisible
-    && typeof window !== "undefined"
-    && window.matchMedia("(max-width: 767px)").matches;
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : typeof window !== "undefined"
+        ? window.innerWidth < 768
+        : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const handler = () => setIsMobile(mq.matches);
+    handler();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", handler);
+      return () => mq.removeEventListener("change", handler);
+    }
+    mq.addListener(handler);
+    return () => mq.removeListener(handler);
+  }, []);
+  const compactMobileEditing = editable && keyboardVisible && isMobile;
   const [mobileToolbarExpanded, setMobileToolbarExpanded] = useState(false);
   useEffect(() => {
     setMobileToolbarExpanded(false);
-  }, [keyboardVisible, note.id]);
+  }, [keyboardVisible, note.id, editable]);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const previewRootRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -555,6 +601,13 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     pasteNoteScopeRef.current = { id: note.id, revision: pasteNoteScopeRef.current.revision + 1 };
   }
   const asyncPasteAnchorsRef = useRef(new Set<{ from: number; to: number }>());
+  const mediaPickerAnchorRef = useRef<{ from: number; to: number } | null>(null);
+  const mediaInsertQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueueMediaInsert = useCallback((task: () => Promise<void>) => {
+    const next = mediaInsertQueueRef.current.then(task, task);
+    mediaInsertQueueRef.current = next.catch(() => {});
+    return next;
+  }, []);
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   const onLocalUpdateRef = useRef(onLocalUpdate);
@@ -570,16 +623,22 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const [viewMode, setViewMode] = useState<MarkdownViewMode>(() =>
     normalizeMarkdownViewModeForMobile(defaultViewMode, isMobileMarkdownViewport()),
   );
+  // 移动端处于只读/阅读模式时自动呈现渲染后的预览视图；切回编辑态时无缝恢复用户视图模式。
+  const effectiveViewMode: MarkdownViewMode = !editable && isMobile ? "preview" : viewMode;
   const [previewMarkdown, setPreviewMarkdown] = useState(() =>
     normalizeToMarkdown(note.content, note.contentText)
   );
   const [sourcePaneWidthPercent, setSourcePaneWidthPercent] = useState(50);
   const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const viewModeRef = useRef<MarkdownViewMode>(viewMode);
+  const viewModeRef = useRef<MarkdownViewMode>(effectiveViewMode);
 
   useEffect(() => {
-    viewModeRef.current = viewMode;
-  }, [viewMode]);
+    viewModeRef.current = effectiveViewMode;
+    if (effectiveViewMode !== "source") {
+      const view = viewRef.current;
+      if (view) setPreviewMarkdown(view.state.doc.toString());
+    }
+  }, [effectiveViewMode]);
 
   const setMarkdownViewMode = useCallback((nextViewMode: MarkdownViewMode) => {
     if (previewDebounceRef.current) clearTimeout(previewDebounceRef.current);
@@ -608,6 +667,9 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const themeCompartmentRef = useRef(new Compartment());
   const attachmentNoteCompartmentRef = useRef(new Compartment());
   const historyCompartmentRef = useRef(new Compartment());
+  // CodeMirror extensions of API V4 plugins: reconfigured in place when plugins load or unload, no rebuild needed.
+  const pluginCompartmentRef = useRef(new Compartment());
+  const pluginBridgeRef = useRef<ActiveEditorBridge | null>(null);
   const editableCompartmentRef = useRef(new Compartment());
   const localizedExtensionsCompartmentRef = useRef(new Compartment());
 
@@ -836,6 +898,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   // Plugin editor actions (contract v5): the same registry and runner as the rich-text editor.
   const editorActions = useMarkdownEditorActions(viewRef, { noteId: note.id, editable, guest: isGuest, trashed: Boolean(note.isTrashed), aiAvailable });
 
+  const pluginSlashCommands = usePluginSlashCommands();
   const slashItems: MdSlashItem[] = useMemo(
     () => [
       ...getDefaultMdSlashItems(tr as unknown as (key: string) => string, {
@@ -848,48 +911,76 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       }),
       ...getMarkdownDailyRecordSlashCommands(),
       ...editorActions.slashItems,
+      ...pluginSlashCommands.map((command): MdSlashItem => ({
+        id: `plugin:${command.key}`, label: command.label, description: command.description || command.pluginId,
+        icon: <Puzzle size={16} />, category: "插件", keywords: command.keywords || [],
+        run: () => {
+          const bridge = pluginBridgeRef.current;
+          if (bridge) runPluginCallback(command.pluginId, "斜杠命令", () => command.run({ noteId: note.id, editor: bridge }));
+        },
+      })),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tr, aiAvailable, isGuest, editable, note.isTrashed, openAIAssistant, openAttachmentLibrary, openVoiceRecorder, editorActions.slashItems],
+    [tr, aiAvailable, isGuest, editable, note.isTrashed, openAIAssistant, openAttachmentLibrary, openVoiceRecorder, editorActions.slashItems, pluginSlashCommands],
   );
 
   // ---------- ͼƬ�ϴ����㹤����/б��/��ק/ճ���� ----------
 
   /** 上传图片附件，插入带真实图片扩展名的完整 URL。 */
-  const insertImageFromFile = useCallback((file: File) => {
+  const insertImageFromFile = useCallback((
+    file: File,
+    options?: {
+      anchor?: { from: number; to: number };
+      scope?: { id: string; revision: number };
+    },
+  ): Promise<void> => {
     const view = viewRef.current;
-    if (!view) return;
+    if (!view) return Promise.resolve();
     const currentNote = noteRef.current;
     const alt = file.name.replace(/\.[^.]+$/, "");
+    const applyInsert = (src: string) => {
+      const v = viewRef.current;
+      if (!v) return;
+      if (options?.scope && pasteNoteScopeRef.current !== options.scope) return;
+      if (options?.anchor) {
+        const len = v.state.doc.length;
+        const from = Math.max(0, Math.min(len, options.anchor.from));
+        const to = Math.max(from, Math.min(len, options.anchor.to));
+        v.dispatch({ selection: { anchor: from, head: to } });
+      }
+      insertImage(v, src, alt);
+      if (options?.anchor) {
+        const end = v.state.selection.main.to;
+        options.anchor.from = end;
+        options.anchor.to = end;
+      }
+    };
+    const fallbackToBase64 = () => new Promise<void>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const src = reader.result;
+        if (typeof src === "string") applyInsert(src);
+        resolve();
+      };
+      reader.onerror = () => resolve();
+      reader.readAsDataURL(file);
+    });
     if (currentNote?.id) {
-      uploadAndInsertImage(
+      return uploadAndInsertImage(
         file,
         file.name,
         currentNote.id,
         (url) => {
-          const v = viewRef.current;
-          if (v) insertImage(v, url, alt);
+          applyInsert(url);
         },
         "markdown",
       ).catch((err) => {
         console.error("Image upload failed, falling back to base64:", err);
-        // 上传失败兜底：仍用 base64 插入，保证用户不丢失截图
-        const reader = new FileReader();
-        reader.onload = () => {
-          const src = reader.result;
-          const v = viewRef.current;
-          if (typeof src === "string" && v) insertImage(v, src, alt);
-        };
-        reader.readAsDataURL(file);
+        return fallbackToBase64();
       });
     } else {
       // û�� note �����ģ������ϲ�Ӧ���������˻� base64
-      const reader = new FileReader();
-      reader.onload = () => {
-        const src = reader.result;
-        if (typeof src === "string") insertImage(view, src, alt);
-      };
-      reader.readAsDataURL(file);
+      return fallbackToBase64();
     }
   }, []);
 
@@ -911,29 +1002,46 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       if (!files.length || viewRef.current !== view || pasteNoteScopeRef.current !== scope) { releaseAnchor(); return; }
       if (!noteId) { toast.error("请先创建笔记，再上传照片"); releaseAnchor(); return; }
       toast.info(tr("tiptap.imageUploading"));
-      void uploadPhotoSelection(noteId, files, "markdown")
-        .then((photos) => {
+      void enqueueMediaInsert(async () => {
+        try {
+          const photos = await uploadPhotoSelection(noteId, files, "markdown");
           // 复用异步粘贴锚点映射，上传完成后恢复原选区；切换笔记则不插入。
           if (viewRef.current !== view || pasteNoteScopeRef.current !== scope) return;
-          view.dispatch({ selection: { anchor: anchor.from, head: anchor.to } });
+          const len = view.state.doc.length;
+          const from = Math.max(0, Math.min(len, anchor.from));
+          const to = Math.max(from, Math.min(len, anchor.to));
+          view.dispatch({ selection: { anchor: from, head: to } });
           for (const photo of photos) insertImage(view, photo.url, photo.filename.replace(/\.[^.]+$/, ""));
+          const end = view.state.selection.main.to;
+          anchor.from = end;
+          anchor.to = end;
           toast.success(tr("tiptap.imageUploadSuccess"));
-        })
-        .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "照片上传失败"))
-        .finally(releaseAnchor);
+        } catch (error: unknown) {
+          toast.error(error instanceof Error ? error.message : "照片上传失败");
+        } finally {
+          releaseAnchor();
+        }
+      });
     };
     input.click();
-  }, [editable, tr]);
+  }, [editable, enqueueMediaInsert, tr]);
 
-  const insertVideoFromFile = useCallback((file: File, source: "editor" | "paste" | "drag-drop" = "editor") => {
+  const insertVideoFromFile = useCallback((
+    file: File,
+    source: "editor" | "paste" | "drag-drop" = "editor",
+    options?: {
+      anchor?: { from: number; to: number };
+      scope?: { id: string; revision: number };
+    },
+  ): Promise<void> => {
     const currentNote = noteRef.current;
     if (!currentNote?.id) {
       toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
-      return;
+      return Promise.resolve();
     }
 
     toast.info(tr("tiptap.attachmentUploading") || "Uploading attachment...");
-    uploadMediaAttachment({
+    return uploadMediaAttachment({
       noteId: currentNote.id,
       file,
       source,
@@ -941,7 +1049,19 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       .then((result) => {
         const v = viewRef.current;
         if (!v) return;
+        if (options?.scope && pasteNoteScopeRef.current !== options.scope) return;
+        if (options?.anchor) {
+          const len = v.state.doc.length;
+          const from = Math.max(0, Math.min(len, options.anchor.from));
+          const to = Math.max(from, Math.min(len, options.anchor.to));
+          v.dispatch({ selection: { anchor: from, head: to } });
+        }
         replaceSelection(v, buildMarkdownVideoSnippet(result));
+        if (options?.anchor) {
+          const end = v.state.selection.main.to;
+          options.anchor.from = end;
+          options.anchor.to = end;
+        }
       })
       .catch((err: any) => {
         console.error("Video upload failed:", err);
@@ -980,20 +1100,33 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
    *
    * �ϴ���·�� TiptapEditor ��ȫһ�£�api.attachments.upload���������ͬһ������
    */
-  const insertAttachmentFromFile = useCallback((file: File) => {
+  const insertAttachmentFromFile = useCallback((
+    file: File,
+    options?: {
+      anchor?: { from: number; to: number };
+      scope?: { id: string; revision: number };
+    },
+  ): Promise<void> => {
     const view = viewRef.current;
-    if (!view) return;
+    if (!view) return Promise.resolve();
     const currentNote = noteRef.current;
     if (!currentNote?.id) {
       toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
-      return;
+      return Promise.resolve();
     }
     toast.info(tr("tiptap.attachmentUploading") || "Uploading attachment...");
-    api.attachments
+    return api.attachments
       .upload(currentNote.id, file)
       .then((res) => {
         const v = viewRef.current;
         if (!v) return;
+        if (options?.scope && pasteNoteScopeRef.current !== options.scope) return;
+        if (options?.anchor) {
+          const len = v.state.doc.length;
+          const from = Math.max(0, Math.min(len, options.anchor.from));
+          const to = Math.max(from, Math.min(len, options.anchor.to));
+          v.dispatch({ selection: { anchor: from, head: to } });
+        }
         if (res.category === "image") {
           insertImage(v, res.url, file.name.replace(/\.[^.]+$/, ""));
         } else {
@@ -1003,6 +1136,11 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             .replace(/\|/g, "\\|");
           const sizeLabel = formatBytesMd(res.size);
           replaceSelection(v, `[?? ${label}${sizeLabel ? ` (${sizeLabel})` : ""}](${res.url})`);
+        }
+        if (options?.anchor) {
+          const end = v.state.selection.main.to;
+          options.anchor.from = end;
+          options.anchor.to = end;
         }
         toast.success(tr("tiptap.attachmentUploaded") || "Attachment uploaded");
       })
@@ -1291,8 +1429,23 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         view.focus();
         return true;
       },
+      getDocumentLines: () => viewRef.current && parseMarkdownLines(viewRef.current.state.doc.toString()),
+      revealLineRange: (range) => {
+        const reveal = () => Boolean(viewRef.current) && revealCodeMirrorLines(viewRef.current!, range);
+        if (viewModeRef.current !== "preview") return reveal();
+        // 手机上只读的笔记始终显示预览，切不到源码
+        if (!editable && isMobileMarkdownViewport()) {
+          return Boolean(viewRef.current && previewRootRef.current)
+            && revealPreviewLines(previewRootRef.current!, viewRef.current!, range);
+        }
+        setMarkdownViewMode("source");
+        requestAnimationFrame(reveal);
+        return true;
+      },
+      applyLineEdits: (edits) => Boolean(viewRef.current)
+        && applyCodeMirrorLineEdits(viewRef.current!, edits, collabUndoManagerRef.current),
     }),
-    [emitSave],
+    [editable, emitSave],
   );
 
   // ---------- ���ι��أ����� EditorView ----------
@@ -1334,6 +1487,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
     const updateListener = EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
+      notifyEditorContentChanged(noteRef.current.id);
       for (const anchor of asyncPasteAnchorsRef.current) {
         const collapsed = anchor.from === anchor.to;
         anchor.from = update.changes.mapPos(anchor.from, collapsed ? 1 : -1);
@@ -1424,6 +1578,13 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
      * sticky ��������������Ҫ���������� listener ���������Ҫ
      * ʱ�ظ����롣���� state ����Զ���ᴥ�� re-render��
      */
+    const pluginSelectionListener = EditorView.updateListener.of((update) => {
+      if (update.focusChanged && update.view.hasFocus && pluginBridgeRef.current) setActiveEditorBridge(pluginBridgeRef.current);
+      if (!update.selectionSet || !hasEditorEventListeners()) return;
+      const { from, to } = update.state.selection.main;
+      emitEditorEvent("selection.change", { noteId: note.id, editor: "markdown", from, to, text: update.state.sliceDoc(from, to) });
+    });
+
     const focusListener = EditorView.updateListener.of((_update) => {
       // ��ʵ�֣�Ԥ����չ�㡣
     });
@@ -1527,6 +1688,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         updateListener,
         bubbleListener,
         focusListener,
+        pluginSelectionListener,
+        pluginCompartmentRef.current.of(validPluginCodeMirrorExtensions()),
 
         // б�ܲ˵� plugin
         createSlashPlugin((s) => setSlashState(s)),
@@ -1828,20 +1991,41 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             const files = event.dataTransfer?.files;
             if (!files || files.length === 0) return false;
             event.preventDefault();
-            const pos = viewRef.current?.posAtCoords({ x: event.clientX, y: event.clientY });
             const v = viewRef.current;
-            if (v && typeof pos === "number") {
-              v.dispatch({ selection: { anchor: pos } });
-            }
-            for (const f of Array.from(files)) {
-              if (isVideoFile(f)) {
-                insertVideoFromFile(f, "drag-drop");
-              } else if (f.type.startsWith("image/")) {
-                insertImageFromFile(f);
-              } else {
-                insertAttachmentFromFile(f);
+            if (!v) return true;
+            const preserveSelection = isPreserveSelectionMediaDrop(event);
+            if (!preserveSelection) {
+              const pos = v.posAtCoords({ x: event.clientX, y: event.clientY });
+              if (typeof pos === "number") {
+                v.dispatch({ selection: { anchor: pos } });
               }
             }
+            const scope = pasteNoteScopeRef.current;
+            let dropAnchor: { from: number; to: number };
+            if (preserveSelection && mediaPickerAnchorRef.current && asyncPasteAnchorsRef.current.has(mediaPickerAnchorRef.current)) {
+              dropAnchor = mediaPickerAnchorRef.current;
+              mediaPickerAnchorRef.current = null;
+            } else {
+              dropAnchor = { from: v.state.selection.main.from, to: v.state.selection.main.to };
+              asyncPasteAnchorsRef.current.add(dropAnchor);
+            }
+            const fileList = Array.from(files);
+            void enqueueMediaInsert(async () => {
+              try {
+                for (const f of fileList) {
+                  if (viewRef.current !== v || pasteNoteScopeRef.current !== scope) break;
+                  if (isVideoFile(f)) {
+                    await insertVideoFromFile(f, "drag-drop", { anchor: dropAnchor, scope });
+                  } else if (f.type.startsWith("image/")) {
+                    await insertImageFromFile(f, { anchor: dropAnchor, scope });
+                  } else {
+                    await insertAttachmentFromFile(f, { anchor: dropAnchor, scope });
+                  }
+                }
+              } finally {
+                asyncPasteAnchorsRef.current.delete(dropAnchor);
+              }
+            });
             return true;
           },
         }),
@@ -1854,12 +2038,37 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     });
     viewRef.current = view;
 
+    const handlePickerAnchor = (event: Event) => {
+      const detail = (event as CustomEvent<MediaPickerAnchorEventDetail>).detail;
+      if (!detail) return;
+      if (detail.action === "capture") {
+        if (mediaPickerAnchorRef.current) {
+          asyncPasteAnchorsRef.current.delete(mediaPickerAnchorRef.current);
+        }
+        const captured = { from: view.state.selection.main.from, to: view.state.selection.main.to };
+        asyncPasteAnchorsRef.current.add(captured);
+        mediaPickerAnchorRef.current = captured;
+      } else if (detail.action === "release") {
+        if (mediaPickerAnchorRef.current) {
+          asyncPasteAnchorsRef.current.delete(mediaPickerAnchorRef.current);
+          mediaPickerAnchorRef.current = null;
+        }
+      }
+    };
+    view.contentDOM.addEventListener(MEDIA_PICKER_ANCHOR_EVENT, handlePickerAnchor);
+
     // ��ʼͳ�� + ���
     setWordStats(computeStats(initialDoc));
     setPreviewMarkdown(initialDoc);
     onHeadingsChangeRef.current?.(extractHeadings(view));
+    notifyEditorContentChanged(noteRef.current.id);
 
     return () => {
+      view.contentDOM.removeEventListener(MEDIA_PICKER_ANCHOR_EVENT, handlePickerAnchor);
+      if (mediaPickerAnchorRef.current) {
+        asyncPasteAnchorsRef.current.delete(mediaPickerAnchorRef.current);
+        mediaPickerAnchorRef.current = null;
+      }
       if (debounceTimer.current) {
         clearTimeout(debounceTimer.current);
         debounceTimer.current = null;
@@ -1899,7 +2108,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (collabEnabledRef.current) {
       if (isSwitchingNote) {
         lastSyncedNoteIdRef.current = note.id;
-        setViewMode(defaultViewMode);
+        setViewMode(normalizeMarkdownViewModeForMobile(defaultViewMode, isMobileMarkdownViewport()));
       }
       const currentDoc = view.state.doc.toString();
       setPreviewMarkdown(currentDoc);
@@ -1919,7 +2128,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (isSwitchingNote) {
       lastEmittedContentRef.current = null;
       lastSyncedNoteIdRef.current = note.id;
-      setViewMode(defaultViewMode);
+      setViewMode(normalizeMarkdownViewModeForMobile(defaultViewMode, isMobileMarkdownViewport()));
     }
 
     // ��д�Զ����������� EditorPane ����ɹ���� content ��� activeNote��
@@ -2041,6 +2250,32 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [note.id, note.title]);
+
+  // ---------- API V4 plugins: active editor and CodeMirror extensions ----------
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const bridge: ActiveEditorBridge = {
+      kind: "markdown",
+      noteId: note.id,
+      getText: () => view.state.doc.toString(),
+      getSelectionText: () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to),
+      insertText: (text) => { view.dispatch(view.state.replaceSelection(text)); view.focus(); },
+      codemirror: view,
+    };
+    pluginBridgeRef.current = bridge;
+    setActiveEditorBridge(bridge);
+    const apply = () => {
+      try { view.dispatch({ effects: pluginCompartmentRef.current.reconfigure(validPluginCodeMirrorExtensions()) }); }
+      catch (error) { console.error("[plugins] CodeMirror 扩展应用失败:", error); }
+    };
+    const unsubscribe = subscribeEditorPlugins("codemirror", apply);
+    return () => {
+      unsubscribe();
+      setActiveEditorBridge(null, bridge);
+    };
+  }, [note.id]);
 
   // ---------- editable ����ͬ�� ----------
 
@@ -2411,9 +2646,49 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
   // ---------- ��Ⱦ ----------
 
+  const titleBlock = (
+    <div
+      data-markdown-mobile-title=""
+      className={cn("shrink-0 px-4 md:px-8 pb-1", compactMobileEditing ? "pt-2" : "pt-3")}
+    >
+      <textarea
+        ref={titleRef}
+        rows={1}
+        defaultValue={note.title}
+        placeholder={tr("tiptap.titlePlaceholder") || "无标题"}
+        onBlur={handleTitleBlur}
+        onCompositionStart={handleTitleCompositionStart}
+        onCompositionEnd={handleTitleCompositionEnd}
+        onInput={(event) => {
+          const el = event.currentTarget;
+          el.style.height = "auto";
+          el.style.height = `${el.scrollHeight}px`;
+        }}
+        onKeyDown={handleTitleKeyDown}
+        spellCheck={false}
+        readOnly={!editable}
+        className={cn(
+          "block w-full resize-none overflow-hidden break-words bg-transparent p-0 outline-none text-lg leading-7 md:text-xl font-semibold text-tx-primary placeholder:text-tx-tertiary/60",
+          !editable && "cursor-default",
+        )}
+      />
+      {!isGuest && (
+        <div className={cn("mt-1", compactMobileEditing && "hidden focus-within:block")}>
+          <TagInput
+            noteId={note.id}
+            noteTags={noteTags}
+            onTagsChange={onTagsChange}
+            mobileCompact
+          />
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div
       data-markdown-mobile-editing-compact={compactMobileEditing ? "true" : "false"}
+      data-markdown-effective-view={effectiveViewMode}
       className="relative flex flex-col h-full overflow-hidden"
     >
       {encryptedRegion && <EncryptedBlockDialog source={encryptedRegion.source} initialContent={encryptedRegion.initialContent} onCommit={encryptedRegion.commit} onClose={() => setEncryptedRegion(null)} />}
@@ -2764,59 +3039,34 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         </>
       )}
 
-      {/* ������ */}
-      <div
-        data-markdown-mobile-title=""
-        className={cn("px-4 md:px-8 pb-1", compactMobileEditing ? "pt-2" : "pt-3")}
-      >
-        <textarea
-          ref={titleRef}
-          rows={1}
-          defaultValue={note.title}
-          placeholder={tr("tiptap.titlePlaceholder") || "�ޱ���"}
-          onBlur={handleTitleBlur}
-          onCompositionStart={handleTitleCompositionStart}
-          onCompositionEnd={handleTitleCompositionEnd}
-          onInput={(event) => {
-            const el = event.currentTarget;
-            el.style.height = "auto";
-            el.style.height = `${el.scrollHeight}px`;
-          }}
-          onKeyDown={handleTitleKeyDown}
-          spellCheck={false}
-          readOnly={!editable}
-          className="block w-full resize-none overflow-hidden break-words bg-transparent p-0 outline-none text-lg leading-7 md:text-xl font-semibold text-tx-primary placeholder:text-tx-tertiary/60"
-        />
-        {!isGuest && (
-          <div className={cn("mt-1", compactMobileEditing && "hidden focus-within:block")}>
-            <TagInput
-              noteId={note.id}
-              noteTags={noteTags}
-              onTagsChange={onTagsChange}
-              mobileCompact
-            />
-          </div>
-        )}
-      </div>
+      {/* 分屏模式下标题固定于双栏顶部；非分屏（含移动端阅读/编辑）标题纳入滚动区随正文自然滚动 */}
+      {effectiveViewMode === "split" && titleBlock}
 
-      {/* �༭������
-          paddingBottom ֻ�Լ��̸߶ȣ������걻���뷨��ס��
-          v2026-05-18 ���Ƴ��ƶ��������������ɶ��� sticky ��������ͳһ
-          �е���ʽ����� */}
       {/* editor content area - source/preview/split */}
-      <div className={cn(
-        "flex-1 min-h-0",
-        viewMode === "split" ? "flex overflow-hidden" : "overflow-auto px-4 md:px-8"
-      )} ref={splitContainerRef} style={{ paddingBottom: viewMode !== "split" ? "var(--keyboard-height, 0px)" : undefined }}>
-        {/* CodeMirror host - always mounted, hidden in preview mode */}
-        <div className={cn(
-          viewMode === "split" ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0" : "h-full",
-          viewMode === "preview" && "hidden"
-        )} style={viewMode === "split" ? { width: `${sourcePaneWidthPercent}%` } : undefined}>
+      <div
+        data-markdown-scroll-container={effectiveViewMode !== "split" ? "true" : undefined}
+        className={cn(
+          "flex-1 min-h-0",
+          effectiveViewMode === "split" ? "flex overflow-hidden" : "flex flex-col overflow-auto",
+        )}
+        ref={splitContainerRef}
+        style={{ paddingBottom: effectiveViewMode !== "split" ? "var(--keyboard-height, 0px)" : undefined }}
+      >
+        {effectiveViewMode !== "split" && titleBlock}
+        {/* CodeMirror host - always mounted in the same tree slot, hidden in preview mode */}
+        <div
+          className={cn(
+            effectiveViewMode === "split"
+              ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0"
+              : "flex-1 min-h-0 px-4 md:px-8",
+            effectiveViewMode === "preview" && "hidden",
+          )}
+          style={effectiveViewMode === "split" ? { width: `${sourcePaneWidthPercent}%` } : undefined}
+        >
           <div ref={hostRef} className="nowen-md-editor h-full" style={{ minHeight: "100%" }} />
         </div>
         {/* Split divider */}
-        {viewMode === "split" && (
+        {effectiveViewMode === "split" && (
           <button
             type="button"
             role="separator"
@@ -2832,18 +3082,22 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             <span className="absolute left-1/2 top-1/2 h-10 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-app-border bg-app-surface shadow-sm transition-colors group-hover:border-accent-primary/70 group-hover:bg-accent-primary/10" />
           </button>
         )}
-        {/* Preview area */}
-        {(viewMode === "preview" || viewMode === "split") && (
-          // Preview fades in when entering preview / split; returning to editing stays instant.
-          <div className={cn(
-            "animate-nowen-fade-in",
-            viewMode === "split" ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0" : "h-full"
-          )} style={viewMode === "split" ? { width: `${100 - sourcePaneWidthPercent}%` } : undefined}>
+        {/* Preview area — 非分屏模式与标题共用外层滚动容器，避免移动端标题固定 */}
+        {(effectiveViewMode === "preview" || effectiveViewMode === "split") && (
+          <div
+            className={cn(
+              "animate-nowen-fade-in",
+              effectiveViewMode === "split"
+                ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0"
+                : "flex-1 px-4 md:px-8 pb-12",
+            )}
+            style={effectiveViewMode === "split" ? { width: `${100 - sourcePaneWidthPercent}%` } : undefined}
+          >
             <MarkdownPreview
               markdown={previewMarkdown}
               noteId={isGuest ? undefined : note.id}
-              className="h-full"
-              compact={viewMode === "split"}
+              className={effectiveViewMode === "split" ? "h-full" : "overflow-visible"}
+              compact={effectiveViewMode === "split"}
               containerRef={previewRootRef}
               onTaskCheckboxChange={editable ? handlePreviewTaskCheckboxChange : undefined}
               onFormatCodeBlock={editable ? handlePreviewCodeBlockFormat : undefined}
@@ -2854,12 +3108,11 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         )}
       </div>
 
-      {/* ״̬��������ͳ�ƣ��� TiptapEditor ���룩 */}
       <div
         data-markdown-mobile-status=""
         className={cn(
           "px-4 md:px-8 py-1.5 border-t border-app-border/60 text-[11px] text-tx-tertiary items-center gap-3 select-none",
-          compactMobileEditing ? "hidden" : "flex",
+          compactMobileEditing || (!editable && isMobile) ? "hidden" : "flex",
         )}
       >
         <span>{wordStats.chars}{tr('tiptap.chars')}</span>

@@ -98,7 +98,7 @@ export function uiPlatformSupported(declared: readonly string[] | undefined, cur
 }
 
 export type PermissionRisk = "read" | "write" | "network" | "secrets";
-const NETWORK_PERMISSIONS = new Set(["external:fetch"]);
+const NETWORK_PERMISSIONS = new Set(["external:fetch", "ai:invoke"]);
 const SECRET_PERMISSIONS = new Set(["secrets:use"]);
 export function permissionRisk(permission: string): PermissionRisk {
   if (NETWORK_PERMISSIONS.has(permission)) return "network";
@@ -178,6 +178,7 @@ export const BUILTIN_FEATURES: readonly BuiltinFeature[] = [
 export const FEATURED_EXTENSIONS: ReadonlyArray<{ key: string; reasonKey: string }> = [
   { key: "builtin:dashboard", reasonKey: "extensionCenter.featured.dashboard" },
   { key: "builtin:studio", reasonKey: "extensionCenter.featured.studio" },
+  { key: "plugin:nowenlab.novel-studio", reasonKey: "extensionCenter.featured.novelStudio" },
   { key: "plugin:nowenlab.wechat-capture", reasonKey: "extensionCenter.featured.wechatCapture" },
 ];
 

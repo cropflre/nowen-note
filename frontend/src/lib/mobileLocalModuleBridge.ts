@@ -23,6 +23,11 @@ import { getCurrentWorkspace } from "./api.impl";
 import { assetFileKind } from "./fileExplorerModel";
 import { newLocalId } from "./localRepository";
 import { isMobileLocalMode } from "./mobileLocalMode";
+import {
+  deleteMobileLocalTaskProject,
+  listMobileLocalTaskProjects,
+  upsertMobileLocalTaskProject,
+} from "./mobileLocalAdvancedTaskBridge";
 import { ensureMobileLocalMindMapTree } from "./mobileLocalMindMapTree";
 import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeLocalRepository } from "./nativeLocalRepository";
@@ -77,6 +82,9 @@ export function installMobileLocalModuleBridge(
     batchTasks: target.batchTasks,
     getTaskStats: target.getTaskStats,
     getTaskProjects: target.getTaskProjects,
+    createTaskProject: target.createTaskProject,
+    updateTaskProject: target.updateTaskProject,
+    deleteTaskProject: target.deleteTaskProject,
     getTaskTemplates: target.getTaskTemplates,
     getTaskDependencies: target.getTaskDependencies,
     getReminderOverview: target.getReminderOverview,
@@ -260,7 +268,25 @@ export function installMobileLocalModuleBridge(
       week:(await target.getTasks("week") as Task[]).length,
     };
   };
-  target.getTaskProjects = async () => [];
+  target.getTaskProjects = async () => {
+    if (!isMobileLocalMode() && getCurrentWorkspace() !== "personal") return originals.getTaskProjects();
+    return listMobileLocalTaskProjects(db);
+  };
+  target.createTaskProject = async (data) => {
+    const project = await originals.createTaskProject(data);
+    if (!project.workspaceId) await upsertMobileLocalTaskProject(db, userId, project);
+    return project;
+  };
+  target.updateTaskProject = async (id, patch) => {
+    const project = await originals.updateTaskProject(id, patch);
+    if (!project.workspaceId) await upsertMobileLocalTaskProject(db, userId, project);
+    return project;
+  };
+  target.deleteTaskProject = async (id) => {
+    const result = await originals.deleteTaskProject(id);
+    if (getCurrentWorkspace() === "personal") await deleteMobileLocalTaskProject(db, id);
+    return result;
+  };
   target.getTaskTemplates = async () => [];
   target.getTaskDependencies = async () => [];
   target.getHabits = async () => [];

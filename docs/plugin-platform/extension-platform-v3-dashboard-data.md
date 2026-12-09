@@ -51,6 +51,8 @@ API：认证的 `GET /api/plugins/widgets?platform=web|desktop&workspaceId=perso
 
 首期容量：每插件/每 scope 192 KiB（含 KV）、最多 1000 个存储键；每集合含迁移备份 48 KiB；单条值 4 KiB；每集合最多 100 条；查询每页最多 10 条。48 KiB 可能早于记录数限制生效，数据写入前拒绝超限。插件不能通过旧 V3 KV 绕过总配额。UI Bridge 保持 64 KiB 消息上限，仅开放六个集合方法；整个 scope 的 `data.export/import` 由宿主应用目录的认证管理接口调用，导入成功后撤销旧实例。
 
+[开放模式](./README.md#开放模式165-起默认开启)（1.6.5 起默认开启）把容量提高到：每插件/每 scope 与每集合 64 MiB，单条记录或 KV 值 512 KiB，每集合 10,000 条，查询每页最多 1000 条；键数仍为 1000。一个集合是一个 JSON 值，每次修改都会整体重写，数据量很大时请改用 API V4 插件自己的数据库。关闭开放模式后，超出原容量的数据仍可读取、导出和删除，只是不能再写入。
+
 查询返回 `{schemaVersion, revision, total, items}`；记录包含 `{id,value,revision,updatedAt}`。同一记录并发写入发生 `PLUGIN_DATA_CONFLICT`，HTTP 管理接口使用 409。迁移、恢复和导入都使用 SQLite 事务；失败时保留原数据。迁移仅为现有记录添加默认字段，后续新记录的字段仍由插件提供；不执行迁移脚本或任意 SQL，不提供通用重命名/删除字段的代码迁移。
 
 应用管理接口：`GET /api/plugins/data/:id/export?workspaceId=...` 与 `POST /api/plugins/data/:id/import`，恢复请求体 `{workspaceId,snapshot,expectedDigest}`。它们不会导出全服务器所有人的数据，恢复成功后撤销该插件运行实例。账号/工作区在异步操作期间变化时，前端停止导出或恢复。

@@ -56,6 +56,8 @@ export interface FinanceTransaction {
   payee?: string;
   source?: string;
   importBatchId?: string | null;
+  importHash?: string | null;
+  timeAmountHash?: string | null;
   amountGrossCents?: number | null;
   refundCents?: number;
   createdAt: string;
@@ -164,6 +166,10 @@ export interface FinanceTransactionInput {
   externalId?: string | null;
   payee?: string;
   source?: string;
+  importHash?: string | null;
+  timeAmountHash?: string | null;
+  amountGrossCents?: number | null;
+  refundCents?: number;
   createAssetItem?: Partial<FinanceAssetInput> & { name: string };
 }
 

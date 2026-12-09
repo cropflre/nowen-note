@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  resolveAdaptiveNoteWorkspacePanes,
   resolveAdaptiveWindowClass,
   resolveMediumNoteListWidth,
+  shouldShowMobileFocusToggle,
 } from "@/lib/adaptiveWindowLayout";
 
 describe("adaptive window layout", () => {
@@ -28,5 +30,71 @@ describe("adaptive window layout", () => {
     expect(resolveMediumNoteListWidth(600)).toBe(264);
     expect(resolveMediumNoteListWidth(680)).toBe(286);
     expect(resolveMediumNoteListWidth(839)).toBe(320);
+  });
+
+  it("shows two panes in medium windows and full-screens the editor when focus mode is enabled", () => {
+    expect(resolveAdaptiveNoteWorkspacePanes({
+      windowClass: "medium",
+      editorFullscreen: false,
+      hasSplit: false,
+      showDesktopNoteList: false,
+      mobileView: "list",
+    })).toEqual({
+      mediumTwoPane: true,
+      mountNoteList: true,
+      showMobileNoteList: true,
+      showEditorPane: true,
+    });
+
+    // Even if mobileView was still "list", entering focus mode must hide the note list and keep the editor visible.
+    expect(resolveAdaptiveNoteWorkspacePanes({
+      windowClass: "medium",
+      editorFullscreen: true,
+      hasSplit: false,
+      showDesktopNoteList: false,
+      mobileView: "list",
+    })).toEqual({
+      mediumTwoPane: false,
+      mountNoteList: false,
+      showMobileNoteList: false,
+      showEditorPane: true,
+    });
+  });
+
+  it("keeps compact phone panes driven by mobileView unless focus mode is active", () => {
+    expect(resolveAdaptiveNoteWorkspacePanes({
+      windowClass: "compact",
+      editorFullscreen: false,
+      hasSplit: false,
+      showDesktopNoteList: false,
+      mobileView: "list",
+    })).toEqual({
+      mediumTwoPane: false,
+      mountNoteList: true,
+      showMobileNoteList: true,
+      showEditorPane: false,
+    });
+
+    expect(resolveAdaptiveNoteWorkspacePanes({
+      windowClass: "compact",
+      editorFullscreen: true,
+      hasSplit: false,
+      showDesktopNoteList: false,
+      mobileView: "list",
+    })).toEqual({
+      mediumTwoPane: false,
+      mountNoteList: false,
+      showMobileNoteList: false,
+      showEditorPane: true,
+    });
+  });
+
+  it("exposes the mobile focus toggle on medium viewports and whenever focus mode is active", () => {
+    expect(shouldShowMobileFocusToggle("medium", false)).toBe(true);
+    expect(shouldShowMobileFocusToggle("medium", true)).toBe(true);
+    expect(shouldShowMobileFocusToggle("compact", false)).toBe(false);
+    expect(shouldShowMobileFocusToggle("compact", true)).toBe(true);
+    expect(shouldShowMobileFocusToggle("expanded", false)).toBe(false);
+    expect(shouldShowMobileFocusToggle("expanded", true)).toBe(true);
   });
 });

@@ -157,10 +157,36 @@ function makeDataTransfer(files: File[]): DataTransfer | null {
   }
 }
 
+export const MEDIA_PICKER_ANCHOR_EVENT = "nowen:media-picker-anchor";
+
+export interface MediaPickerAnchorEventDetail {
+  action: "capture" | "release";
+}
+
+const preserveSelectionMediaDropEvents = new WeakSet<Event>();
+
+export function isPreserveSelectionMediaDrop(event: Event): boolean {
+  return preserveSelectionMediaDropEvents.has(event);
+}
+
+export function notifyEditorMediaPickerAnchor(
+  action: "capture" | "release",
+  target?: HTMLElement | null,
+): boolean {
+  if (typeof document === "undefined") return false;
+  const resolvedTarget = target || findActiveEditorDropTarget(document);
+  if (!resolvedTarget) return false;
+  resolvedTarget.dispatchEvent(new CustomEvent<MediaPickerAnchorEventDetail>(MEDIA_PICKER_ANCHOR_EVENT, {
+    bubbles: false,
+    detail: { action },
+  }));
+  return true;
+}
+
 /** Dispatch files through the editors' existing, battle-tested multi-file drop pipelines. */
 export function dispatchMediaFilesToEditor(
   files: File[],
-  options?: { target?: HTMLElement | null; near?: HTMLElement | null },
+  options?: { target?: HTMLElement | null; near?: HTMLElement | null; preserveSelection?: boolean },
 ): boolean {
   if (!files.length || typeof document === "undefined") return false;
   const target = options?.target || findActiveEditorDropTarget(document);
@@ -170,7 +196,10 @@ export function dispatchMediaFilesToEditor(
   // File，真正上传时由 mediaUploadLifecycle 映射回来，使移动端上传面板状态不会卡在“等待”。
   rememberMediaUploadDispatchFiles(files);
 
-  const coords = getEditorDropCoordinates(target, options?.near || null);
+  const preserveSelection = Boolean(options?.preserveSelection && !options?.near);
+  const coords = preserveSelection
+    ? { clientX: 0, clientY: 0 }
+    : getEditorDropCoordinates(target, options?.near || null);
   const transfer = makeDataTransfer(files);
 
   let event: Event;
@@ -184,6 +213,10 @@ export function dispatchMediaFilesToEditor(
     });
   } catch {
     event = new Event("drop", { bubbles: true, cancelable: true });
+  }
+
+  if (preserveSelection) {
+    preserveSelectionMediaDropEvents.add(event);
   }
 
   if (!transfer) {

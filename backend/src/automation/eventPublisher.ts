@@ -60,6 +60,9 @@ export function rowToEvent(row: Record<string, unknown>): NowenEvent {
 }
 
 export class EventPublisher {
+  /** Told about every newly stored event, possibly inside the caller's transaction; must not throw. */
+  onPublished: ((event: NowenEvent) => void) | null = null;
+
   publish(input: PublishEventInput): NowenEvent {
     const depth = Math.max(0, Math.floor(input.depth || 0));
     if (depth > MAX_EVENT_DEPTH) throw Object.assign(new Error("自动化事件递归深度超过 10"), { code: "AUTOMATION_LOOP_DETECTED" });
@@ -67,13 +70,15 @@ export class EventPublisher {
     const id = input.id || crypto.randomUUID();
     const correlationId = input.correlationId || id;
     const expiresAt = new Date(Date.parse(occurredAt) + EVENT_RETENTION_DAYS * 86400000).toISOString();
-    getDb().prepare(`INSERT OR IGNORE INTO automation_events
+    const inserted = getDb().prepare(`INSERT OR IGNORE INTO automation_events
       (id,type,apiVersion,userId,workspaceId,resourceType,resourceId,source,sourceId,correlationId,causationId,depth,batchId,replayedFrom,payloadJson,dispatchState,occurredAt,createdAt,expiresAt)
       VALUES (?,?,1,?,?,?,?,?,?,?,?,?,?,?,?, 'pending',?,?,?)`)
       .run(id, input.type, input.userId, input.workspaceId || null, input.resourceType, input.resourceId, input.source || "user", input.sourceId || null,
-        correlationId, input.causationId || null, depth, input.batchId || null, input.replayedFrom || null, JSON.stringify(input.data || {}), occurredAt, new Date().toISOString(), expiresAt);
+        correlationId, input.causationId || null, depth, input.batchId || null, input.replayedFrom || null, JSON.stringify(input.data || {}), occurredAt, new Date().toISOString(), expiresAt).changes;
     const row = getDb().prepare("SELECT * FROM automation_events WHERE id=?").get(id) as Record<string, unknown>;
-    return rowToEvent(row);
+    const event = rowToEvent(row);
+    if (inserted) this.onPublished?.(event);
+    return event;
   }
 
   replay(eventId: string, actorUserId: string): NowenEvent {

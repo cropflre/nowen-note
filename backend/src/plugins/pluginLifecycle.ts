@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { getDb } from "../db/schema.js";
-import { pluginManifestMain, type PluginLifecycleState, type PluginManifest, type PluginRegistryRecord, type PluginUpdateStage, type PluginVersionRecord } from "./types.js";
+import { pluginManifestMain, pluginManifestPublisher, type PluginLifecycleState, type PluginManifest, type PluginRegistryRecord, type PluginUpdateStage, type PluginVersionRecord } from "./types.js";
 
 const ALLOWED_TRANSITIONS: Readonly<Record<PluginLifecycleState, readonly PluginLifecycleState[]>> = Object.freeze({
   installed: ["preflight"],
@@ -132,7 +132,7 @@ export class PluginLifecycle {
           target.installedPath,
           current.version,
           current.previousStableVersion,
-          manifest.apiVersion !== 1 ? manifest.publisher : null,
+          pluginManifestPublisher(manifest),
           target.signatureState || "unsigned",
           operationId,
           timestamp,
@@ -294,7 +294,7 @@ export class PluginLifecycle {
       const sameRuntimeBoundary = currentManifest.apiVersion === manifest.apiVersion
         && currentManifest.runtime === manifest.runtime
         && (currentManifest.apiVersion === 2 ? currentManifest.publisher : null)
-          === (manifest.apiVersion !== 1 ? manifest.publisher : null)
+          === pluginManifestPublisher(manifest)
         && current.trustLevel === previous.trustLevel;
       this.transitionInTransaction(pluginId, "stable", timestamp);
       db.prepare(`UPDATE plugin_registry SET
@@ -315,7 +315,7 @@ export class PluginLifecycle {
           previous.manifestJson,
           previous.installedPath,
           current.version === previous.version ? current.previousVersion : current.version,
-          manifest.apiVersion !== 1 ? manifest.publisher : null,
+          pluginManifestPublisher(manifest),
           previous.signatureState || "unsigned",
           sameRuntimeBoundary ? current.nodeRuntimeConfirmedAt : null,
           sameRuntimeBoundary ? current.nodeRuntimeConfirmedBy : null,

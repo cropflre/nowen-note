@@ -39,6 +39,9 @@ import {
 } from "@/lib/mobileLiteMode";
 import NoteList from "@/components/NoteList";
 import EditorPane from "@/components/EditorPane";
+import { NovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
+import { PluginEditorSidebarHost } from "@/components/PluginEditorSidebarHost";
+import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
 import TaskCenter from "@/components/TaskCenter";
 import TrashPage from "@/features/trash/TrashPage";
@@ -73,7 +76,10 @@ import {
 import { TASK_VIEW_SHELL_CLASS } from "@/lib/taskLayout";
 import { useReminderNotifier } from "@/components/tasks/useReminderNotifier";
 import { resolveEditorFocusLayout } from "@/lib/editorFocusLayout";
-import { resolveMediumNoteListWidth } from "@/lib/adaptiveWindowLayout";
+import {
+  resolveAdaptiveNoteWorkspacePanes,
+  resolveMediumNoteListWidth,
+} from "@/lib/adaptiveWindowLayout";
 import { useAdaptiveWindowLayout } from "@/hooks/useAdaptiveWindowLayout";
 import { bootstrap as syncBootstrap, teardown as syncTeardown, syncNow } from "@/lib/syncEngine";
 import { realtime } from "@/lib/realtime";
@@ -627,10 +633,14 @@ function AppLayout() {
   const showSidebar = editorFocusLayout.showSidebar;
   const showDesktopNoteList = editorFocusLayout.showNoteList;
   const adaptiveWindow = useAdaptiveWindowLayout();
-  const mediumNoteWorkspace = adaptiveWindow.windowClass === "medium"
-    && !state.editorFullscreen
-    && !state.editorSplit;
-  const persistentNoteList = showDesktopNoteList || mediumNoteWorkspace;
+  const workspacePanes = resolveAdaptiveNoteWorkspacePanes({
+    windowClass: adaptiveWindow.windowClass,
+    editorFullscreen: state.editorFullscreen,
+    hasSplit: Boolean(state.editorSplit),
+    showDesktopNoteList,
+    mobileView: state.mobileView,
+  });
+  const mediumNoteWorkspace = workspacePanes.mediumTwoPane;
   const noteListWidth = mediumNoteWorkspace
     ? resolveMediumNoteListWidth(adaptiveWindow.width)
     : state.noteListWidth;
@@ -686,7 +696,7 @@ function AppLayout() {
    */
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | "preferences" | undefined>(undefined);
+  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | "preferences" | "ai" | undefined>(undefined);
   const [settingsPreferencesPage, setSettingsPreferencesPage] = useState<"navigation" | undefined>(undefined);
   useEffect(() => {
     const onOpen = () => setCommandPaletteOpen(true);
@@ -699,7 +709,7 @@ function AppLayout() {
       const detail = (event as CustomEvent<{ tab?: string; preferencesPage?: string } | null>).detail;
       const requestedTab = detail?.tab;
       setSettingsTab(
-        requestedTab === "extensions" || requestedTab === "sync" || requestedTab === "preferences"
+        requestedTab === "extensions" || requestedTab === "sync" || requestedTab === "preferences" || requestedTab === "ai"
           ? requestedTab
           : undefined,
       );
@@ -1174,7 +1184,7 @@ function AppLayout() {
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden md:pt-[var(--safe-area-top)]"
       >
       {state.viewMode === "plugin-apps" ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} /></div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
       ) : state.viewMode === "trash" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
@@ -1273,13 +1283,13 @@ function AppLayout() {
             移动端与桌面端共用同一个 NoteList 实例。仅靠 CSS 隐藏两个独立实例会让
             隐藏列表也执行数据请求，导致一次 refreshNotes 产生重复的 /api/notes 调用。
           */}
-          {(state.mobileView === "list" || persistentNoteList) && (
+          {workspacePanes.mountNoteList && (
             <div
               data-testid="note-workspace-list-pane"
               className={`
                 flex-col shrink-0 h-full
                 ${mediumNoteWorkspace ? "flex border-r border-app-border" : "w-full md:w-[var(--note-list-width)]"}
-                ${mediumNoteWorkspace || state.mobileView === "list" ? "flex" : "hidden"}
+                ${workspacePanes.showMobileNoteList ? "flex" : "hidden"}
                 ${mediumNoteWorkspace ? "" : showDesktopNoteList ? "md:flex" : "md:hidden"}
               `}
               style={mediumNoteWorkspace
@@ -1300,7 +1310,7 @@ function AppLayout() {
               ${mediumNoteWorkspace
                 ? "relative z-auto flex-1"
                 : "absolute inset-0 z-20 md:static md:z-auto md:flex-1"}
-              ${mediumNoteWorkspace || state.mobileView === "editor" ? "flex" : "hidden md:flex"}
+              ${workspacePanes.showEditorPane ? "flex" : "hidden md:flex"}
             `}
           >
             <PhaseAPerfProfiler id="EditorPane">
@@ -1364,6 +1374,8 @@ function AppLayout() {
 
       {/* 全局命令面板（Cmd-K / 菜单搜索 / Dock 搜索统一入口） */}
       <FloatingLayerHost />
+      {/* API V4 插件的前端：加载、快捷键、状态栏和对话框。 */}
+      <UnrestrictedPluginRuntime />
 
       <CommandPalette
         open={commandPaletteOpen}
@@ -1953,7 +1965,11 @@ function AuthGate() {
       <SidebarSearchExperienceBridge />
       {user && <WechatClipboardBridge key={`${getServerUrl() || "local"}:${user.id}`} />}
       <TooltipProvider>
-        <PhaseAPerfProfiler id="AppLayout"><AppLayout /></PhaseAPerfProfiler>
+        <NovelStudioHost>
+          <PluginEditorSidebarHost>
+            <PhaseAPerfProfiler id="AppLayout"><AppLayout /></PhaseAPerfProfiler>
+          </PluginEditorSidebarHost>
+        </NovelStudioHost>
         {/* Phase 7: 客户端模式下，密码登录成功后引导启用快速登录。
             QuickLoginEnrollDialog 内部会判断"是否已问过 / 设备是否支持"，
             不需要展示时会立即调 onClose 自我隐身。 */}

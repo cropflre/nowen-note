@@ -3,6 +3,7 @@ import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { EditorView } from "@tiptap/pm/view";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  advanceAsyncInsertAnchor,
   captureAsyncInsertAnchor,
   mapAsyncInsertAnchors,
   releaseAsyncInsertAnchor,
@@ -104,5 +105,104 @@ describe("async editor insertion anchors", () => {
     releaseAsyncInsertAnchor(anchors, anchor);
     expect(anchor.active).toBe(false);
     expect(anchors.size).toBe(0);
+  });
+
+  it("keeps multi-image insertion in exact order even when anchor snaps across a block boundary", () => {
+    const { view } = createDividerView("divider");
+    const anchors = new Set<AsyncInsertAnchor>();
+    const anchor = captureAsyncInsertAnchor(view);
+    anchors.add(anchor);
+
+    const insertImage = (src: string) => {
+      expect(restoreAsyncInsertAnchor(view, anchor)).toBe(true);
+      const image = schema.nodes.image.create({ src });
+      const tr = view.state.tr.replaceSelectionWith(image);
+      mapAsyncInsertAnchors(anchors, tr);
+      view.dispatch(tr);
+      advanceAsyncInsertAnchor(view, anchor);
+    };
+
+    insertImage("/img-1.png");
+    insertImage("/img-2.png");
+    insertImage("/img-3.png");
+
+    const targetParagraph = view.state.doc.child(2);
+    const srcs: string[] = [];
+    targetParagraph.forEach((child) => {
+      if (child.type.name === "image") srcs.push(child.attrs.src);
+    });
+    expect(srcs).toEqual(["/img-1.png", "/img-2.png", "/img-3.png"]);
+  });
+
+  it("advances a non-collapsed anchor so subsequent images append instead of overwriting the first image", () => {
+    const doc = schema.node("doc", null, [
+      schema.node("paragraph", null, schema.text("hello world")),
+    ]);
+    const state = EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, 1, 6), // "hello"
+    });
+    const view = new EditorView(document.createElement("div"), { state });
+    views.push(view);
+
+    const anchors = new Set<AsyncInsertAnchor>();
+    const anchor = captureAsyncInsertAnchor(view);
+    anchors.add(anchor);
+
+    for (const src of ["/a.png", "/b.png", "/c.png"]) {
+      expect(restoreAsyncInsertAnchor(view, anchor)).toBe(true);
+      const tr = view.state.tr.replaceSelectionWith(schema.nodes.image.create({ src }));
+      mapAsyncInsertAnchors(anchors, tr);
+      view.dispatch(tr);
+      advanceAsyncInsertAnchor(view, anchor);
+    }
+
+    const paragraph = view.state.doc.child(0);
+    const items: string[] = [];
+    paragraph.forEach((child) => {
+      items.push(child.type.name === "image" ? child.attrs.src : child.text || "");
+    });
+    expect(items).toEqual(["/a.png", "/b.png", "/c.png", " world"]);
+  });
+
+  it("keeps consecutive multi-image batches strictly ordered at the cursor", () => {
+    const doc = schema.node("doc", null, [
+      schema.node("paragraph", null, schema.text("prefix")),
+    ]);
+    const endPos = doc.child(0).nodeSize - 1;
+    const state = EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, endPos),
+    });
+    const view = new EditorView(document.createElement("div"), { state });
+    views.push(view);
+
+    const anchors = new Set<AsyncInsertAnchor>();
+    const batch1 = captureAsyncInsertAnchor(view);
+    const batch2 = captureAsyncInsertAnchor(view);
+    anchors.add(batch1);
+    anchors.add(batch2);
+
+    const append = (anchor: AsyncInsertAnchor, src: string) => {
+      expect(restoreAsyncInsertAnchor(view, anchor)).toBe(true);
+      const tr = view.state.tr.replaceSelectionWith(schema.nodes.image.create({ src }));
+      mapAsyncInsertAnchors(anchors, tr);
+      view.dispatch(tr);
+      advanceAsyncInsertAnchor(view, anchor);
+    };
+
+    append(batch1, "/1.png");
+    append(batch1, "/2.png");
+    releaseAsyncInsertAnchor(anchors, batch1);
+
+    append(batch2, "/3.png");
+    append(batch2, "/4.png");
+    releaseAsyncInsertAnchor(anchors, batch2);
+
+    const srcs: string[] = [];
+    view.state.doc.child(0).forEach((child) => {
+      if (child.type.name === "image") srcs.push(child.attrs.src);
+    });
+    expect(srcs).toEqual(["/1.png", "/2.png", "/3.png", "/4.png"]);
   });
 });

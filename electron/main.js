@@ -656,7 +656,8 @@ async function launchBackend() {
     backendProcess = spawn(nodeExe, [backendEntry], {
       cwd: backendCwd,
       env: spawnEnv,
-      stdio: ["pipe", "pipe", "pipe"],
+      // ipc：关停请求走这条通道（见 shutdownBackendProcess）。
+      stdio: ["pipe", "pipe", "pipe", "ipc"],
       windowsHide: true,
     });
   } catch (e) {
@@ -812,41 +813,63 @@ function registerClipperNativeHost() {
   return result;
 }
 
+// 后端自己最多用 3 秒关停（Yjs 落盘、插件 dispose、WAL checkpoint），这里多留一点余量。
+const BACKEND_GRACEFUL_EXIT_MS = 5000;
+// 正在关停的后端；before-quit 等它退出后才让应用退出。
+let backendExit = null;
+
+/**
+ * Windows 上 kill() 会直接结束进程，后端收不到 SIGTERM，来不及落盘。
+ * 所以先经 IPC 请求后端自行关停，超时仍未退出再强制结束。
+ */
+function shutdownBackendProcess(proc, timeoutMs = BACKEND_GRACEFUL_EXIT_MS) {
+  return new Promise((resolve) => {
+    if (proc.exitCode !== null || proc.signalCode !== null) return resolve();
+    let timer = null;
+    const finish = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    proc.once("exit", finish);
+    proc.once("error", finish);
+    let asked = false;
+    try {
+      if (proc.connected) {
+        proc.send({ type: "nowen:shutdown" });
+        asked = true;
+      }
+    } catch {
+      /* 通道已断开，直接结束 */
+    }
+    if (!asked) {
+      try { proc.kill(); } catch { /* ignore */ }
+    }
+    timer = setTimeout(() => {
+      try { proc.kill("SIGKILL"); } catch { /* ignore */ }
+      finish();
+    }, timeoutMs);
+  });
+}
+
 function stopBackend() {
   // 先清理 Clipper 运行时文件：否则扩展会连到已失效的端口并长时间等待。
   try { clipperHost?.clearRuntime(); } catch { /* ignore */ }
   if (backendProcess) {
     const proc = backendProcess;
     backendProcess = null;
-    try {
-      proc.kill();
-    } catch {
-      /* ignore */
-    }
+    const exited = shutdownBackendProcess(proc).finally(() => {
+      if (backendExit === exited) backendExit = null;
+    });
+    backendExit = exited;
   }
+  return backendExit || Promise.resolve();
 }
 
-function stopBackendForMigration(timeoutMs = 2000) {
+function stopBackendForMigration() {
   const proc = backendProcess;
   if (!proc) return Promise.resolve();
   backendProcess = null;
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      resolve();
-    };
-    try {
-      proc.once("exit", finish);
-      proc.once("error", finish);
-      proc.kill();
-      const timer = setTimeout(finish, timeoutMs);
-      if (typeof timer.unref === "function") timer.unref();
-    } catch {
-      finish();
-    }
-  });
+  return shutdownBackendProcess(proc);
 }
 
 // ---------- Phase A: 桌面零登录的本地账号自动准备 ----------
@@ -1683,11 +1706,11 @@ async function clearWebStorage() {
   try { clearCredentials(); } catch { /* ignore */ }
 }
 
-function relaunchApp() {
+async function relaunchApp() {
   // 标记退出意图，避免 close → hide 拦截
   markQuitting();
-  // 先停掉 backend（如果有），关闭托盘
-  try { stopBackend(); } catch { /* ignore */ }
+  // 先停掉 backend（如果有）并等它落盘退出，关闭托盘；app.exit 不经过 before-quit
+  try { await stopBackend(); } catch { /* ignore */ }
   try { destroyTray(); } catch { /* ignore */ }
 
   app.relaunch();
@@ -3125,8 +3148,13 @@ app.on("window-all-closed", () => {
   }
 });
 
-app.on("before-quit", () => {
+app.on("before-quit", (event) => {
   markQuitting();
   stopBackend();
   destroyTray();
+  // 后端还在落盘：先等它退出再真正退出应用（再次触发时 backendExit 已清空）。
+  if (backendExit) {
+    event.preventDefault();
+    backendExit.finally(() => app.quit());
+  }
 });

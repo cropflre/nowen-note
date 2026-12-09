@@ -1,13 +1,13 @@
 {
   "name": "@nowen/plugin-sdk",
   "version": "2.0.0",
-  "description": "Types and helpers for Nowen Extension Platform V1/V2",
+  "description": "Types and helpers for Nowen Extension Platform V1/V2/V3 and open API V4 plugins",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
   "files": ["dist", "README.md"],
-  "scripts": { "build": "tsc", "test": "npm run build && node tests/generated-contract.test.mjs" },
+  "scripts": { "build": "tsc", "test": "npm run build && node tests/generated-contract.test.mjs && node --test tests/unrestricted.test.mjs" },
   "devDependencies": { "typescript": "^5.7.3" },
   "engines": { "node": ">=24.22.1 <25" }
 }
