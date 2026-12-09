@@ -93,6 +93,8 @@ interface PluginScope {
   depth: number;
   correlationId?: string;
   causationId?: string;
+  /** Set while an MCP tool runs: Nowen APIs are called with the caller's API token, so its scopes and grants apply. */
+  apiToken?: { bearer: string; allowWrite: boolean };
 }
 
 const REGISTER_TIMEOUT_MS = 30_000;
@@ -296,6 +298,21 @@ export class UnrestrictedPluginHost {
   /** Tools registered by loaded plugins. */
   mcpTools(): Array<UnrestrictedMcpTool & { pluginId: string }> {
     return [...this.tools.values()];
+  }
+
+  /**
+   * Runs a plugin's MCP tool for the owner of an API token. ctx.api.fetch inside it presents that token, not a session,
+   * so the token's scopes and notebook grants and the read-only setting of MCP limit what the tool can do in Nowen.
+   */
+  async callMcpTool(name: string, args: Record<string, unknown>, caller: { userId: string; bearer: string; allowWrite: boolean }): Promise<unknown> {
+    const tool = this.tools.get(name);
+    const instance = tool && this.instances.get(tool.pluginId);
+    if (!tool || !instance) throw coded("PLUGIN_MCP_TOOL_NOT_FOUND", `MCP 工具 ${name} 不存在`);
+    const scope: PluginScope = { instance, userId: caller.userId, depth: 0, apiToken: { bearer: caller.bearer, allowWrite: caller.allowWrite } };
+    return this.scopes.run(scope, async () => {
+      try { return await tool.handler(args, { userId: caller.userId }); }
+      catch (error) { this.report(instance, `MCP 工具 ${name} `, error); throw error; }
+    });
   }
 
   /** Behind the login middleware. */
@@ -506,6 +523,7 @@ export class UnrestrictedPluginHost {
         registerTool: (tool) => {
           assertLoaded();
           if (!/^[A-Za-z0-9_-]{1,64}$/.test(tool.name) || tool.name.startsWith("nowen_")) throw coded("PLUGIN_MCP_TOOL_INVALID", "MCP 工具名只能包含字母、数字、_ 和 -，且不能以 nowen_ 开头");
+          if (typeof tool.handler !== "function" || !tool.inputSchema || typeof tool.inputSchema !== "object" || Array.isArray(tool.inputSchema)) throw coded("PLUGIN_MCP_TOOL_INVALID", "MCP 工具需要 handler 函数和 JSON Schema 对象 inputSchema");
           if (this.tools.has(tool.name)) throw coded("PLUGIN_MCP_TOOL_CONFLICT", `MCP 工具 ${tool.name} 已被 ${this.tools.get(tool.name)!.pluginId} 注册`);
           this.tools.set(tool.name, { ...tool, pluginId: instance.id });
           return track(() => this.tools.delete(tool.name));
@@ -522,6 +540,7 @@ export class UnrestrictedPluginHost {
     if (!target.startsWith("/") || url.origin !== INTERNAL_ORIGIN) throw coded("PLUGIN_API_PATH_INVALID", "ctx.api.fetch 只接受以 / 开头的站内路径");
     const scope = this.scopes.getStore();
     const { userId: explicitUserId, ...requestInit } = init;
+    if (scope?.apiToken) return this.callApiWithToken(instance, scope, url, requestInit, explicitUserId);
     // An anonymous request never inherits the installer's rights; a public route has to name the user it acts for.
     const userId = explicitUserId || (scope?.userId === undefined ? instance.installedBy : scope.userId);
     const user = userId ? getDb().prepare("SELECT username,tokenVersion,isDisabled FROM users WHERE id=?").get(userId) as { username: string; tokenVersion: number | null; isDisabled: number | null } | undefined : undefined;
@@ -537,6 +556,22 @@ export class UnrestrictedPluginHost {
     headers.delete("X-Request-Id"); // Events are de-duplicated by it, so a forwarded one would swallow the second write of a request.
     const request = new Request(url, { ...requestInit, headers, ...(requestInit.body ? { duplex: "half" } : {}) } as RequestInit);
     // Nowen's own code must not run in the plugin's scope, or its faults would be blamed on the plugin.
+    return this.scopes.exit(() => this.dispatch!(request));
+  }
+
+  /** ctx.api.fetch inside an MCP tool: the caller's token decides, exactly as for the built-in MCP tools. */
+  private async callApiWithToken(instance: PluginInstance, scope: PluginScope, url: URL, requestInit: RequestInit, explicitUserId?: string): Promise<Response> {
+    const { bearer, allowWrite } = scope.apiToken!;
+    if (explicitUserId && explicitUserId !== scope.userId) throw coded("PLUGIN_API_USER_MISMATCH", "MCP 工具只能代表调用它的用户访问 Nowen");
+    const method = (requestInit.method || "GET").toUpperCase();
+    if (!allowWrite && !["GET", "HEAD", "OPTIONS"].includes(method)) throw coded("MCP_READ_ONLY", "MCP 服务是只读的，插件工具不能写入 Nowen");
+    const headers = new Headers(requestInit.headers);
+    headers.set("Authorization", `Bearer ${bearer}`);
+    headers.set("X-Nowen-Command-Source", "plugin-unrestricted");
+    headers.set("X-Nowen-Source-Id", instance.id);
+    headers.set("X-Nowen-Event-Depth", String(this.nextDepth(scope)));
+    headers.delete("X-Request-Id");
+    const request = new Request(url, { ...requestInit, headers, ...(requestInit.body ? { duplex: "half" } : {}) } as RequestInit);
     return this.scopes.exit(() => this.dispatch!(request));
   }
 

@@ -24,7 +24,7 @@
 
 import { AiProvenanceMark, addAiProvenanceMarkdownRule } from "@/components/extensions/AiProvenanceMark";
 import { aiMarkdownWithHtmlProvenance } from "@/lib/aiContentProvenance";
-import { generateHTML, generateJSON, Extension, mergeAttributes } from "@tiptap/core";
+import { generateHTML, generateJSON, Extension, mergeAttributes, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
@@ -40,6 +40,7 @@ import { IndentExtension } from "@/lib/codeBlockIndent";
 import { common, createLowlight } from "lowlight";
 import TurndownService from "turndown";
 import { getRichTextExtensions, addRichTextMarkdownRules } from "./richTextExtensions";
+import { pluginTiptapRevision, pluginTypesWithoutMarkdownRule, preservePluginContent, withPluginTiptapExtensions } from "./editorPluginRegistry";
 import { parser as baseMdParser } from "@lezer/markdown";
 import { GFM } from "@lezer/markdown";
 import type { SyntaxNode, Tree } from "@lezer/common";
@@ -97,7 +98,11 @@ const MathBlockWithText = MathBlock.extend({
 });
 
 let _extensions: any[] | null = null;
+/** The rich-text schema, including the editor extensions of loaded API V4 plugins. */
 export function getTiptapExtensions() {
+  return withPluginTiptapExtensions(getBaseTiptapExtensions());
+}
+function getBaseTiptapExtensions() {
   if (_extensions) return _extensions;
   const lowlight = createLowlight(common);
   _extensions = [
@@ -206,8 +211,11 @@ function oneLineHtml(el: Element): string {
 }
 
 let _turndown: TurndownService | null = null;
+let _turndownRevision = -1;
 function getTurndown(): TurndownService {
-  if (_turndown) return _turndown;
+  // Rebuilt when plugins add or remove Markdown rules.
+  if (_turndown && _turndownRevision === pluginTiptapRevision()) return _turndown;
+  _turndownRevision = pluginTiptapRevision();
   const td = new TurndownService({
     headingStyle: "atx",
     codeBlockStyle: "fenced",
@@ -680,7 +688,8 @@ export function tiptapJsonToMarkdown(jsonOrString: unknown): string {
     const json =
       typeof jsonOrString === "string" ? JSON.parse(jsonOrString) : jsonOrString;
     if (!json || typeof json !== "object") return "";
-    const html = generateHTML(json as any, getTiptapExtensions());
+    const extensions = getTiptapExtensions();
+    const html = generateHTML(preservePluginContent(json, extensions, pluginTypesWithoutMarkdownRule()) as JSONContent, extensions);
     if (!html) return "";
     // Turndown 与 trim 会吃掉文末空任务项「- [ ] 」的尾随空格；GFM 要求任务标记后有空白，
     // 否则转回富文本会变成内容为「[ ]」的普通列表项。

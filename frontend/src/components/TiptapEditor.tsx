@@ -142,7 +142,13 @@ import {
   LayoutPanelTop,
   // 表格气泡菜单图标
   Rows3, Columns3, Merge, Split, Heading, BrainCircuit,
+  Puzzle,
 } from "lucide-react";
+import {
+  emitEditorEvent, hasEditorEventListeners, pluginTiptapExtensions, setActiveEditorBridge, usePluginSlashCommands,
+  type ActiveEditorBridge,
+} from "@/lib/editorPluginRegistry";
+import { runPluginCallback } from "@/lib/unrestrictedPluginHost";
 import { downloadAttachment } from "@/lib/downloadFile";
 import { saveImageToGallery, isAndroidNative } from "@/lib/nativeImageSave";
 import { cn } from "@/lib/utils";
@@ -2397,6 +2403,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           render: () => createEmojiSuggestionRenderer(),
         },
       }),
+      // Editor extensions of API V4 plugins as they are when the editor is built; EditorPane rebuilds it when they change.
+      ...pluginTiptapExtensions(),
     ],
     content: initialEditorContent,
     editable,
@@ -4045,6 +4053,44 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [note.id, note.title]);
+
+  // API V4 plugins: this editor is the active one while it has focus, and selection changes reach their listeners.
+  const pluginSlashCommands = usePluginSlashCommands();
+  const pluginBridgeRef = useRef<ActiveEditorBridge | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    const bridge: ActiveEditorBridge = {
+      kind: "tiptap",
+      noteId: note.id,
+      getText: () => editor.getText(),
+      getSelectionText: () => editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n"),
+      insertText: (text) => { editor.chain().focus().insertContent(text).run(); },
+      tiptap: editor,
+    };
+    pluginBridgeRef.current = bridge;
+    setActiveEditorBridge(bridge);
+    const activate = () => setActiveEditorBridge(bridge);
+    const selectionChanged = () => {
+      if (!hasEditorEventListeners()) return;
+      const { from, to } = editor.state.selection;
+      emitEditorEvent("selection.change", { noteId: note.id, editor: "tiptap", from, to, text: editor.state.doc.textBetween(from, to, "\n") });
+    };
+    editor.on("focus", activate);
+    editor.on("selectionUpdate", selectionChanged);
+    return () => {
+      editor.off("focus", activate);
+      editor.off("selectionUpdate", selectionChanged);
+      setActiveEditorBridge(null, bridge);
+    };
+  }, [editor, note.id]);
+  const pluginSlashItems = pluginSlashCommands.map((command) => ({
+    id: `plugin:${command.key}`, label: command.label, description: command.description || command.pluginId,
+    icon: <Puzzle size={16} />, category: "插件", keywords: command.keywords || [],
+    action: () => {
+      const bridge = pluginBridgeRef.current;
+      if (bridge) runPluginCallback(command.pluginId, "斜杠命令", () => command.run({ noteId: note.id, editor: bridge }));
+    },
+  }));
 
   // 组件卸载时清理 debounce timer
   useEffect(() => {
@@ -7782,7 +7828,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       {/* 斜杠命令菜单 */}
       <SlashCommandsMenu
         editor={editor}
-        items={[...getDefaultSlashCommands(t, handleImageUpload, aiAvailable && !isGuest ? openAIAssistant : undefined, openAttachmentLibrary, editable && !isGuest && !note.isTrashed ? openVoiceRecorder : undefined), ...editorActions.slashItems]}
+        items={[...getDefaultSlashCommands(t, handleImageUpload, aiAvailable && !isGuest ? openAIAssistant : undefined, openAttachmentLibrary, editable && !isGuest && !note.isTrashed ? openVoiceRecorder : undefined), ...editorActions.slashItems, ...pluginSlashItems]}
       />
 
       <AttachmentLibraryPicker

@@ -65,6 +65,7 @@ RUN ROLLUP_VER=$(node -e "try{const l=require('./package-lock.json');const v=(l.
     fi
 
 COPY frontend/ .
+COPY packages/nowen-plugin-sdk/src/unrestricted.ts /app/packages/nowen-plugin-sdk/src/unrestricted.ts
 COPY backend/src/lib/aiContentProvenance.ts /app/backend/src/lib/aiContentProvenance.ts
 COPY backend/src/novel-studio/engine /app/backend/src/novel-studio/engine
 COPY scripts/precompress-frontend.mjs /app/scripts/precompress-frontend.mjs

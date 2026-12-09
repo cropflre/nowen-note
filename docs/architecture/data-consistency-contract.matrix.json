@@ -128,7 +128,11 @@
         { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "converts a full HTML page to Markdown without its title, styles or scripts" },
         { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "keeps the text of HTML table cells that are not wrapped in paragraphs" },
         { "file": "backend/tests/unrestricted-plugin-process.test.ts", "case": "DCC-002: ctx.api.fetch writes through the normal route, with ACL, version, change feed and events" },
-        { "file": "backend/tests/application-v3-open-mode.test.ts", "case": "DCC-002: an open V3 page works with notes, notebooks, tags, diary and mind maps through the normal routes" }
+        { "file": "backend/tests/application-v3-open-mode.test.ts", "case": "DCC-002: an open V3 page works with notes, notebooks, tags, diary and mind maps through the normal routes" },
+        { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: survives the schema repair every note load runs, instead of becoming an empty document" },
+        { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: survives switching to Markdown and back, and export" },
+        { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: comes back as the plugin's own node once the plugin is loaded again" },
+        { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: a plugin node without a rule goes through Markdown as a placeholder and is restored on load" }
       ]
     },
     {
@@ -509,7 +513,8 @@
         { "file": "backend/tests/unrestricted-plugin-process.test.ts", "case": "DCC-006: plugin routes see the verified user, never a forged one, and API tokens stay out" },
         { "file": "backend/tests/unrestricted-plugin-process.test.ts", "case": "DCC-006: public routes work without login but carry no identity and are no way around it" },
         { "file": "backend/tests/unrestricted-plugin-host.test.ts", "case": "DCC-006: ctx.api.fetch acts for the right user and stops a plugin that keeps triggering itself" },
-        { "file": "backend/tests/application-v3-open-mode.test.ts", "case": "DCC-006: open mode widens the Bridge, not what a V3 app declared or what the user may access" }
+        { "file": "backend/tests/application-v3-open-mode.test.ts", "case": "DCC-006: open mode widens the Bridge, not what a V3 app declared or what the user may access" },
+        { "file": "backend/tests/unrestricted-plugin-mcp.test.ts", "case": "DCC-006: plugin MCP tools are listed and called with the caller's API token" }
       ]
     },
     {

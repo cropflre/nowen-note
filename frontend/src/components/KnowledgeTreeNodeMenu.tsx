@@ -42,6 +42,8 @@ import {
 } from "lucide-react";
 
 import ContextMenu, { type ContextMenuItem } from "@/components/ContextMenu";
+import { pluginContextMenuItems } from "@/components/PluginSlotRenderer";
+import { runPluginMenuAction, usePluginSlots, type PluginContextMenuTarget } from "@/lib/unrestrictedPluginHost";
 import { buildNoteContextMenuLayout } from "@/components/noteContextMenuLayout";
 import EmojiIconPicker from "@/components/EmojiPicker";
 import NotebookShareDialog from "@/components/NotebookShareDialog";
@@ -501,9 +503,19 @@ export default function KnowledgeTreeNodeMenu({
     return () => { cancelled = true; };
   }, [menu.isOpen, node?.id, node?.resourceId, node?.resourceType, state.notebooks]);
 
+  const { contextMenuItems: pluginMenuItems } = usePluginSlots();
+  const pluginTarget: PluginContextMenuTarget | null = node?.resourceType === "note" ? "note"
+    : node?.resourceType === "notebook" ? "notebook" : node?.resourceType === "file" ? "attachment" : null;
+  const pluginMenuContext = useMemo<Record<string, unknown>>(
+    () => node ? { id: node.resourceId, nodeId: node.id, title: node.title, resourceType: node.resourceType, workspaceId: node.workspaceId } : {},
+    [node],
+  );
   const items = useMemo(
-    () => node ? buildKnowledgeTreeNodeMenuItems(node, note, searchExclusionStatus, t) : [],
-    [node, note, searchExclusionStatus, t],
+    () => node ? [
+      ...buildKnowledgeTreeNodeMenuItems(node, note, searchExclusionStatus, t),
+      ...(pluginTarget ? pluginContextMenuItems(pluginTarget, pluginMenuContext, pluginMenuItems) : []),
+    ] : [],
+    [node, note, pluginMenuContext, pluginMenuItems, pluginTarget, searchExclusionStatus, t],
   );
 
   const openLoadedNote = (value: LoadedNote) => {
@@ -842,6 +854,7 @@ export default function KnowledgeTreeNodeMenu({
     }
     if (!node) return;
     onClose();
+    if (runPluginMenuAction(actionId, pluginMenuContext)) return;
     const protectedContentActions = new Set([
       "new_note",
       "new_word",

@@ -50,7 +50,7 @@ export default definePlugin({
 
 ### API V4：开放插件
 
-`apiVersion: 4`、`runtime: "unrestricted"` 的插件常驻在 Nowen 后端进程内，**不受沙箱和权限限制，能访问服务器上的全部数据**，只安装完全信任的来源。包内可以带 `node_modules`、`.wasm` 和二进制文件。目前提供服务端能力；前端入口、编辑器扩展和 MCP 接入还在开发，完整设计见[规格书](./unrestricted-extension-platform-v4-spec.md)。
+`apiVersion: 4`、`runtime: "unrestricted"` 的插件常驻在 Nowen 后端进程内，**不受沙箱和权限限制，能访问服务器上的全部数据**，只安装完全信任的来源。包内可以带 `node_modules`、`.wasm` 和二进制文件。除服务端外，还可以有前端入口（页面、侧栏、菜单、命令、工作台卡片）、编辑器扩展（Tiptap 块、CodeMirror、斜杠命令）和 MCP 工具，详见[开放插件开发指南](./unrestricted-plugin-guide.md)；`npm create nowen-plugin -- --template unrestricted` 生成全栈模板，[kitchen sink 示范](../../examples/plugins/unrestricted-kitchen-sink/)演示全部能力。设计见[规格书](./unrestricted-extension-platform-v4-spec.md)。
 
 ```js
 // server/index.mjs，对应 manifest 的 "entries": { "server": "server/index.mjs" }
@@ -68,7 +68,7 @@ export async function register(ctx) {
 - **静态文件**：`assets` 目录和前端入口所在目录通过 `/api/ext-assets/<插件 ID>/` 提供，**任何人都能读取**，不要放密钥。服务端代码和 `manifest.json` 不会被提供。
 - **核心数据**：笔记、笔记本、任务、标签、附件等必须通过 `ctx.api.fetch` 读写，这样才会经过权限检查、版本号和多端同步。直接改主数据库会让其他设备的数据不一致。
 - **插件自己的数据**：`ctx.db`（SQLite）和 `ctx.dataDir` 存放在数据目录的 `plugins-data/<插件 ID>/`，不参与多端同步，也**不在完整备份里**，需要时请一起复制这个目录。卸载时可以选择保留。
-- **其他能力**：`ctx.events` 订阅笔记、任务等事件，`ctx.scheduler` 定时执行，`ctx.logger` 写日志，`ctx.onDispose` 清理资源。类型定义见 `backend/src/plugins/unrestrictedHost.ts` 的 `UnrestrictedServerContext`。
+- **其他能力**：`ctx.events` 订阅笔记、任务等事件，`ctx.scheduler` 定时执行，`ctx.logger` 写日志，`ctx.onDispose` 清理资源。类型定义见 `@nowen/plugin-sdk` 的 `UnrestrictedServerContext`（与 `backend/src/plugins/unrestrictedHost.ts` 由测试互相校验）。
 - **故障**：插件路由、事件和定时任务里的错误只记入日志，不会让 Nowen 退出；启动失败的插件显示为错误状态，修好后在扩展中心重新启用，或在「设置 › 扩展管理」点重新加载。死循环和同步的长时间计算仍会卡住整个后端，这类工作请放进子进程或 Worker。
 
 ## 安全边界

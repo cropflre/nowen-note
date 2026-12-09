@@ -26,8 +26,9 @@
  * 与 importService.repairHtmlViaHeadlessEditor 同思路；两者复用同一份
  * tiptapExtensions（schema 真理），避免修复后的 doc 与正主编辑器 schema 漂移。
  */
-import { generateHTML, generateJSON } from "@tiptap/core";
+import { generateHTML, generateJSON, type JSONContent } from "@tiptap/core";
 import { tiptapExtensions } from "./importService";
+import { preservePluginContent, withPluginTiptapExtensions } from "./editorPluginRegistry";
 
 const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
@@ -78,6 +79,9 @@ function restoreImageSources(value: unknown, sources: Map<string, string>): unkn
  */
 export function repairTiptapJson(json: unknown): unknown {
   if (!json || typeof json !== "object") return EMPTY_DOC;
+  const extensions = withPluginTiptapExtensions(tiptapExtensions as never);
+  // Nodes of plugins that are not loaded would make generateHTML throw and this function return an empty document.
+  json = preservePluginContent(json, extensions);
 
   // ─── 诊断日志（A 阶段）────────────────────────────────────────────
   // 把每次进入 repair 的 input 暴露到 window，崩溃时方便用户直接从 console
@@ -104,7 +108,7 @@ export function repairTiptapJson(json: unknown): unknown {
   try {
     // Never create even detached <img> nodes with real network URLs while repairing.
     const masked = maskImageSources(json);
-    html = generateHTML(masked.sanitized as any, tiptapExtensions);
+    html = generateHTML(masked.sanitized as JSONContent, extensions);
     originalImageSources = masked.sources;
     console.log("[tiptapSchemaRepair] HTML length:", html.length);
   } catch (e) {
@@ -119,7 +123,7 @@ export function repairTiptapJson(json: unknown): unknown {
   try {
     // No Editor/EditorView here: rendering ProseMirror image DOM would issue
     // /api/attachments/:id before its signed URL is available.
-    const out = restoreImageSources(generateJSON(html, tiptapExtensions), originalImageSources);
+    const out = restoreImageSources(generateJSON(html, extensions), originalImageSources);
     try {
       (window as any).__lastRepairedDoc = out;
       const summary = {

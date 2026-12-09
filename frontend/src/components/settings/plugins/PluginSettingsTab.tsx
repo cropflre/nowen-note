@@ -469,6 +469,17 @@ export default function PluginSettingsTab({ isAdmin }: { isAdmin: boolean }) {
                 >
                   Validate & Load
                 </button>
+                <button
+                  onClick={() => void pluginApi.scanDevelopment().then(async (result) => {
+                    await refresh();
+                    const failed = result.plugins.filter((plugin) => plugin.status === "error");
+                    window.alert([`已扫描 ${result.root}：加载 ${result.plugins.length - failed.length} 个，失败 ${failed.length} 个`, ...failed.map((plugin) => `${plugin.directory}: ${plugin.error || plugin.code}`)].join("\n"));
+                  }).catch((error) => window.alert(error instanceof Error ? error.message : String(error)))}
+                  title="加载数据目录下 plugins-dev 中的全部插件，已加载的重新加载"
+                  className="shrink-0 whitespace-nowrap rounded-xl border border-app-border/80 bg-app-surface px-3.5 py-2 text-xs font-semibold text-tx-secondary hover:border-purple-400/50 hover:text-purple-600"
+                >
+                  扫描 plugins-dev
+                </button>
               </div>
             )}
           </div>

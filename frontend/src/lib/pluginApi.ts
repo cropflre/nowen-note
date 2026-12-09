@@ -287,6 +287,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
+/** An enabled API V4 plugin as the frontend loader sees it; URLs are server paths below /api. */
+export interface FrontendPluginManifestItem {
+  id: string; name: string; version: string; frontendUrl: string | null; styleUrls: string[]; assetsBaseUrl: string; reloadNonce: number;
+}
+export interface PluginDevScanResult {
+  root: string;
+  plugins: Array<{ directory: string; id?: string; version?: string; status: string; code?: string; error?: string }>;
+}
+
 export const PLUGIN_CONTRIBUTIONS_CHANGED_EVENT = "nowen:plugin-contributions-changed";
 export const PLUGIN_IMAGE_UPLOAD_HANDLER_CHANGED_EVENT = "nowen:image-upload-handler-changed";
 
@@ -384,6 +393,8 @@ export const pluginApi = {
   setRuntimePolicy: (allowNodeRuntime: boolean) => contributionMutation(request<{ allowNodeRuntime: boolean }>("/plugins/policy", { method: "PUT", body: JSON.stringify({ allowNodeRuntime }) })),
   getDeveloperMode: () => request<{ enabled: boolean; available: boolean }>("/plugins/developer-mode"),
   setDeveloperMode: (enabled: boolean) => request<{ enabled: boolean }>("/plugins/developer-mode", { method: "PUT", body: JSON.stringify({ enabled }) }),
+  frontendManifest: () => request<FrontendPluginManifestItem[]>("/plugins/frontend-manifest"),
+  scanDevelopment: () => contributionMutation(request<PluginDevScanResult>("/plugins/dev/scan", { method: "POST" })),
   loadDevelopment: (directory: string, confirmNodeRuntime = false) => contributionMutation(request("/plugins/dev/load", { method: "POST", body: JSON.stringify({ directory, confirmNodeRuntime }) })),
   checkUpdates: (source = "official-v2") => request<PluginUpdate[]>(`/plugins/ecosystem/updates?source=${encodeURIComponent(source)}`),
   applyUpdate: (sourceId: string, pluginId: string, version: string, confirmed = false) => contributionMutation(request("/plugins/ecosystem/update", { method: "POST", body: JSON.stringify({ sourceId, pluginId, version, confirmed }) })),

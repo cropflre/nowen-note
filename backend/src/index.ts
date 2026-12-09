@@ -1069,3 +1069,9 @@ async function gracefulShutdown(signal: string) {
 }
 process.once("SIGINT", () => { gracefulShutdown("SIGINT"); });
 process.once("SIGTERM", () => { gracefulShutdown("SIGTERM"); });
+// 桌面端经 IPC 请求关停：Windows 上父进程无法向子进程发送 SIGTERM。
+if (process.send) {
+  process.on("message", (message) => {
+    if ((message as { type?: unknown } | null)?.type === "nowen:shutdown") gracefulShutdown("ipc");
+  });
+}

@@ -181,6 +181,8 @@ function backendHarness(dir, health) {
       children.push(child);
       return child;
     },
+    // 探测超时由替身 waitForBackendReady 自行决定，这里只需给出 launchBackend 读取的超时值。
+    resolveBackendStartupTimeoutMs: () => 90000,
     waitForBackendReady: async () => health(children[children.length - 1], children.length, context),
     localApiRequest: async () => {
       if (!context.reachable) throw new Error('connect ECONNREFUSED 127.0.0.1:4321');

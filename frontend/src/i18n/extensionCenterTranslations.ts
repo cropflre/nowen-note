@@ -156,6 +156,9 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
   mine: {
     description: "你安装的扩展和创建的应用都在这里。",
     advanced: "高级设置",
+    scanDev: "扫描本地开发插件",
+    scanDevDone: "已加载 {{loaded}} 个开发插件，{{failed}} 个失败",
+    scanDevFailed: "扫描开发插件失败：{{message}}",
     adminMenu: "管理员操作",
     empty: "你还没有添加扩展。找到需要的功能，一键安装就能使用。",
     browse: "发现扩展",
@@ -468,6 +471,9 @@ export const enExtensionCenterTranslations = { extensionCenter: {
   mine: {
     description: "Extensions you installed and apps you created, in one place.",
     advanced: "Advanced settings",
+    scanDev: "Scan local development plugins",
+    scanDevDone: "Loaded {{loaded}} development plugins, {{failed}} failed",
+    scanDevFailed: "Could not scan development plugins: {{message}}",
     adminMenu: "Administrator actions",
     empty: "You have not added any extensions yet. Find what you need and install it in one step.",
     browse: "Discover extensions",

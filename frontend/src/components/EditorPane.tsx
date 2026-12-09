@@ -72,6 +72,8 @@ import BacklinksPanel from "@/components/BacklinksPanel";
 import { flushSync } from "react-dom";
 import { BookOpenText } from "lucide-react";
 import { NovelStudioSlot, useNovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
+import { PluginEditorPanelButtons, PluginEditorPanelSlot } from "@/components/PluginEditorSidebarHost";
+import { emitEditorEvent, usePluginTiptapRevision } from "@/lib/editorPluginRegistry";
 import MermaidView from "@/components/MermaidView";
 import {
   EditingLockBanner,
@@ -717,6 +719,23 @@ function OrdinaryEditorPane({
    * ����"������û�� in-flight"�İ汾�ţ����԰�ȫ������
    */
   const saveInflightRef = useRef<Promise<void> | null>(null);
+  // The rich-text editor is built with the plugin extensions of that moment; it is rebuilt only when nothing is unsaved.
+  const pluginTiptapRevision = usePluginTiptapRevision();
+  const [richTextBuiltRevision, setRichTextBuiltRevision] = useState(pluginTiptapRevision);
+  const reloadRichTextForPlugins = useCallback(async () => {
+    try { editorHandleRef.current?.flushSave(); } catch { /* ignore */ }
+    if (saveInflightRef.current) {
+      try { await saveInflightRef.current; } catch { /* reported by the save itself */ }
+    }
+    // Every edit writes a local draft and only a confirmed save clears it: a draft left means the rebuilt editor,
+    // which starts from the last saved content, would not show everything.
+    const noteId = activeNoteRef.current?.id;
+    if (noteId && loadDraft(noteId)) {
+      toast.warning("还有修改没有保存到服务器，保存完成后再重新加载编辑器");
+      return;
+    }
+    setRichTextBuiltRevision(pluginTiptapRevision);
+  }, [pluginTiptapRevision]);
 
   /**
    * �л� MD ? Tiptap��
@@ -2282,6 +2301,7 @@ function OrdinaryEditorPane({
     // ÿ�� onUpdate fire ��**ͬ��**дһ�ݲݸ嵽 localStorage��ֻҪ�����κλ���
     // ��PUT ʧ�� / fetch ���� / ҳ�汻ɱ�����ˣ��´δ�ͬһ�ʼ����ܴӲݸ�ָ���
     if (data.content !== undefined) {
+      emitEditorEvent("before.save", { noteId: currentNote.id, content: data.content, contentText: data.contentText || "" });
       try {
         saveDraft({
           noteId: currentNote.id,
@@ -4190,6 +4210,8 @@ const moveToTrash = useCallback(async () => {
             </Button>
           )}
 
+          <PluginEditorPanelButtons />
+
           <Button
             variant="ghost" size="icon" className="relative h-7 w-7 shrink-0"
             onClick={() => setShowBacklinksPanel(true)}
@@ -4684,7 +4706,14 @@ const moveToTrash = useCallback(async () => {
             />
           ) : (
             <PhaseAPerfProfiler>
+              {pluginTiptapRevision !== richTextBuiltRevision && (
+                <div role="status" className="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-app-border bg-app-hover/60 px-3 py-1.5 text-xs text-tx-secondary" data-plugin-editor-reload="">
+                  <span className="min-w-0 flex-1">插件的编辑器扩展有变化，重新加载编辑器后生效。</span>
+                  <button type="button" className="shrink-0 rounded border border-app-border px-2 py-0.5 hover:bg-app-hover" onClick={() => { void reloadRichTextForPlugins(); }}>重新加载编辑器</button>
+                </div>
+              )}
               <TiptapEditor
+                key={`rich-text-${richTextBuiltRevision}`}
                 ref={editorHandleRef}
                 note={activeNote}
                 onUpdate={handleEditorUpdate}
@@ -4746,6 +4775,10 @@ const moveToTrash = useCallback(async () => {
             canWrite={canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching}
           />
         )}
+        <PluginEditorPanelSlot
+          note={{ id: activeNote.id, title: activeNote.title || "", notebookId: activeNote.notebookId ?? null, contentFormat: activeNote.contentFormat ?? null }}
+          canWrite={canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching}
+        />
         {aiAvailable && showAgent && canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching && (
           <EditorAgentPanel
             key={`${selfUser?.userId}-${activeNote.id}-${editorMode}`}

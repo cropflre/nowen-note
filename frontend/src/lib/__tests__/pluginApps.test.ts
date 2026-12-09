@@ -20,6 +20,16 @@ describe("V3 app navigation and account-local pins", () => {
     expect(resolveCurrentAppPathname("https://notes.example/nowen/apps/manage")).toBe("/apps/manage");
     expect(buildAppPathUrl("/apps", "https://notes.example/nowen/apps/manage")).toBe("/nowen/apps");
   });
+  it("routes API V4 plugin pages of any depth, also below a proxy prefix", () => {
+    for (const route of ["/ext/dev.smoke", "/ext/dev.smoke/home", "/ext/dev.smoke/home/items/42"]) {
+      expect(inferBrowserServerBaseUrl({ protocol: "https:", origin: "https://notes.example", pathname: route })).toBe("");
+      expect(inferBrowserServerBaseUrl({ protocol: "https:", origin: "https://notes.example", pathname: "/nowen" + route })).toBe("https://notes.example/nowen");
+      expect(resolveCurrentAppPathname("https://notes.example/nowen" + route)).toBe(route);
+    }
+    expect(parsePluginAppPath("/ext/dev.smoke/home/items/42/")).toEqual({ matched: true, extPluginId: "dev.smoke", extPath: "home/items/42" });
+    expect(parsePluginAppPath("/ext/dev.smoke")).toEqual({ matched: true, extPluginId: "dev.smoke", extPath: "" });
+    for (const path of ["/ext", "/ext/core/home", "/ext/Dev.Smoke/home"]) expect(parsePluginAppPath(path).matched).toBe(false);
+  });
   it("accepts only namespaced app routes without encoded or core-route overrides", () => {
     expect(parsePluginAppPath("/apps").matched).toBe(true);
     expect(parsePluginAppPath("/apps/manage")).toEqual({ matched: true, manage: true });

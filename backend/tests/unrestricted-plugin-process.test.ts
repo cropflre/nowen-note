@@ -104,7 +104,7 @@ async function startNowen(directory: string, env: Record<string, string> = {}) {
   delete environment.NODE_TEST_CONTEXT;
   // Nothing is set here: open mode must be what a plain installation gets.
   if (!("NOWEN_PLUGIN_OPEN_MODE" in env)) delete environment.NOWEN_PLUGIN_OPEN_MODE;
-  const child = spawn(process.execPath, ["--import", "tsx", path.resolve(__dirname, "../src/index.hardened.ts")], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["--import", "tsx", path.resolve(__dirname, "../src/index.hardened.ts")], { env: environment, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   const exited = once(child, "exit") as Promise<[number | null, string | null]>;
   let output = "";
   child.stdout.on("data", (data) => { output += data; });
@@ -124,7 +124,9 @@ async function startNowen(directory: string, env: Record<string, string> = {}) {
     running: () => child.exitCode === null && child.signalCode === null,
     async stop() {
       const started = Date.now();
-      child.kill("SIGTERM");
+      // Windows cannot deliver SIGTERM to a child; the desktop app asks over IPC instead, so that path is tested there.
+      if (process.platform === "win32") child.send({ type: "nowen:shutdown" });
+      else child.kill("SIGTERM");
       const [code] = await exited;
       return { code, ms: Date.now() - started };
     },
@@ -310,7 +312,7 @@ test("a V4 plugin runs end to end in the production entry and cannot take Nowen 
       assert.equal((await ended).done, true, "clients of the old code reconnect");
     });
 
-    await t.test("SIGTERM disposes plugins; after a restart both plugins and their data are back without any action", async () => {
+    await t.test("SIGTERM (IPC on Windows) disposes plugins; after a restart both plugins and their data are back without any action", async () => {
       assert.ok((await log()).some((entry) => entry.kind === "tick"), "the scheduler runs");
       const { code, ms } = await nowen.stop();
       assert.equal(code, 0, nowen.output().slice(-2000));

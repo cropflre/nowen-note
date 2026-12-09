@@ -31,6 +31,7 @@ import type { SearchResult } from "@/types";
 import SearchCenter from "@/components/SearchCenter";
 import MobileDrawerUxBridge from "@/components/MobileDrawerUxBridge";
 import { pluginApi } from "@/lib/pluginApi";
+import { runPluginCallback, usePluginSlots } from "@/lib/unrestrictedPluginHost";
 import { dialogMotion, overlayMotion, staggerDelay } from "@/lib/motion";
 
 export interface CommandPaletteProps {
@@ -65,6 +66,8 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [loading, setLoading] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const [pluginContributions, setPluginContributions] = useState<Array<{ pluginId: string; commands?: Array<{ id: string; title: string; action: string; category?: string }>; menus?: Array<{ location: string; command: string }> }>>([]);
+
+  const { commands: v4Commands } = usePluginSlots();
 
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -125,7 +128,13 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         run: () => { void pluginApi.execute(contribution.pluginId, command.action, state.activeNote ? { noteId: state.activeNote.id } : {}).catch((error) => window.alert(error instanceof Error ? error.message : String(error))); },
       }));
     });
-    return [...commands, ...declared].map((command) => {
+    // API V4 plugins register commands directly; their shortcut is shown as the plugin wrote it.
+    const registered = v4Commands.map((command): WorkspaceCommand => ({
+      id: `plugin-v4:${command.key}`, label: command.title, description: `插件 · ${command.pluginId}`,
+      keywords: ["插件", command.pluginId], icon: <Puzzle size={16} />, ...(command.shortcut ? { shortcut: command.shortcut } : {}),
+      run: () => runPluginCallback(command.pluginId, "命令", command.run),
+    }));
+    return [...commands, ...declared, ...registered].map((command) => {
       const shortcut = formatShortcutForCommand(command.id, shortcutPlatform, shortcutSurface);
       return shortcut ? { ...command, shortcut } : command;
     });
@@ -135,6 +144,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     state.editorFullscreen,
     state.editorSplit,
     pluginContributions,
+    v4Commands,
     shortcutPlatform,
     shortcutSurface,
   ]);

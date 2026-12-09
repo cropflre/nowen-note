@@ -65,7 +65,9 @@ describe("image transform controls in the owning editor toolbar", () => {
     language.value = "en";
     const editor = createEditor();
     act(() => root.render(<EditorImageTransformControls editor={editor} mobile />));
-    expect(document.querySelectorAll('button')).toHaveLength(4);
+    // 左转、右转、翻转、边框开关、复原
+    expect(document.querySelectorAll('button')).toHaveLength(5);
+    expect(document.querySelector('[aria-label$="image border"]')).not.toBeNull();
     click("Rotate left 90°");
     expect((editor.state.selection as NodeSelection).node.attrs.rotation).toBe(270);
     click("Flip horizontally");

@@ -29,7 +29,7 @@ import { commitMarkdownEncryptedRegion, prepareMarkdownEncryptedRegionEdit, prep
 
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "@/components/CollapsibleEditorToolbar";
-import { EditorState, Compartment, StateEffect } from "@codemirror/state";
+import { EditorState, Compartment, StateEffect, type Extension } from "@codemirror/state";
 import {
   EditorView,
   keymap,
@@ -121,7 +121,13 @@ import {
   BrainCircuit,
   Paperclip,
   Mic,
+  Puzzle,
 } from "lucide-react";
+import {
+  emitEditorEvent, hasEditorEventListeners, pluginCodeMirrorEntries, setActiveEditorBridge, subscribeEditorPlugins, usePluginSlashCommands,
+  type ActiveEditorBridge,
+} from "@/lib/editorPluginRegistry";
+import { runPluginCallback } from "@/lib/unrestrictedPluginHost";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { markdownLivePreviewNoteId } from "@/lib/markdownLivePreview";
 import { markdownFolding } from "@/lib/markdownFolding";
@@ -474,6 +480,22 @@ function buildMarkdownVideoSnippet(result: MediaUploadResult): string {
 // ���
 // ---------------------------------------------------------------------------
 
+/**
+ * Plugin CodeMirror extensions that CodeMirror accepts. One that it rejects (e.g. built with another copy of
+ * @codemirror/state) is left out instead of breaking the editor.
+ */
+function validPluginCodeMirrorExtensions(): Extension[] {
+  return pluginCodeMirrorEntries().flatMap((entry) => {
+    try {
+      EditorState.create({ extensions: entry.extension as Extension });
+      return [entry.extension as Extension];
+    } catch (error) {
+      console.error(`[plugin:${entry.pluginId}] CodeMirror 扩展 ${entry.id} 无效:`, error);
+      return [];
+    }
+  });
+}
+
 export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function MarkdownEditor({
   note,
   onUpdate,
@@ -645,6 +667,9 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const themeCompartmentRef = useRef(new Compartment());
   const attachmentNoteCompartmentRef = useRef(new Compartment());
   const historyCompartmentRef = useRef(new Compartment());
+  // CodeMirror extensions of API V4 plugins: reconfigured in place when plugins load or unload, no rebuild needed.
+  const pluginCompartmentRef = useRef(new Compartment());
+  const pluginBridgeRef = useRef<ActiveEditorBridge | null>(null);
   const editableCompartmentRef = useRef(new Compartment());
   const localizedExtensionsCompartmentRef = useRef(new Compartment());
 
@@ -873,6 +898,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   // Plugin editor actions (contract v5): the same registry and runner as the rich-text editor.
   const editorActions = useMarkdownEditorActions(viewRef, { noteId: note.id, editable, guest: isGuest, trashed: Boolean(note.isTrashed), aiAvailable });
 
+  const pluginSlashCommands = usePluginSlashCommands();
   const slashItems: MdSlashItem[] = useMemo(
     () => [
       ...getDefaultMdSlashItems(tr as unknown as (key: string) => string, {
@@ -885,9 +911,17 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       }),
       ...getMarkdownDailyRecordSlashCommands(),
       ...editorActions.slashItems,
+      ...pluginSlashCommands.map((command): MdSlashItem => ({
+        id: `plugin:${command.key}`, label: command.label, description: command.description || command.pluginId,
+        icon: <Puzzle size={16} />, category: "插件", keywords: command.keywords || [],
+        run: () => {
+          const bridge = pluginBridgeRef.current;
+          if (bridge) runPluginCallback(command.pluginId, "斜杠命令", () => command.run({ noteId: note.id, editor: bridge }));
+        },
+      })),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tr, aiAvailable, isGuest, editable, note.isTrashed, openAIAssistant, openAttachmentLibrary, openVoiceRecorder, editorActions.slashItems],
+    [tr, aiAvailable, isGuest, editable, note.isTrashed, openAIAssistant, openAttachmentLibrary, openVoiceRecorder, editorActions.slashItems, pluginSlashCommands],
   );
 
   // ---------- ͼƬ�ϴ����㹤����/б��/��ק/ճ���� ----------
@@ -1544,6 +1578,13 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
      * sticky ��������������Ҫ���������� listener ���������Ҫ
      * ʱ�ظ����롣���� state ����Զ���ᴥ�� re-render��
      */
+    const pluginSelectionListener = EditorView.updateListener.of((update) => {
+      if (update.focusChanged && update.view.hasFocus && pluginBridgeRef.current) setActiveEditorBridge(pluginBridgeRef.current);
+      if (!update.selectionSet || !hasEditorEventListeners()) return;
+      const { from, to } = update.state.selection.main;
+      emitEditorEvent("selection.change", { noteId: note.id, editor: "markdown", from, to, text: update.state.sliceDoc(from, to) });
+    });
+
     const focusListener = EditorView.updateListener.of((_update) => {
       // ��ʵ�֣�Ԥ����չ�㡣
     });
@@ -1647,6 +1688,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         updateListener,
         bubbleListener,
         focusListener,
+        pluginSelectionListener,
+        pluginCompartmentRef.current.of(validPluginCodeMirrorExtensions()),
 
         // б�ܲ˵� plugin
         createSlashPlugin((s) => setSlashState(s)),
@@ -2207,6 +2250,32 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [note.id, note.title]);
+
+  // ---------- API V4 plugins: active editor and CodeMirror extensions ----------
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const bridge: ActiveEditorBridge = {
+      kind: "markdown",
+      noteId: note.id,
+      getText: () => view.state.doc.toString(),
+      getSelectionText: () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to),
+      insertText: (text) => { view.dispatch(view.state.replaceSelection(text)); view.focus(); },
+      codemirror: view,
+    };
+    pluginBridgeRef.current = bridge;
+    setActiveEditorBridge(bridge);
+    const apply = () => {
+      try { view.dispatch({ effects: pluginCompartmentRef.current.reconfigure(validPluginCodeMirrorExtensions()) }); }
+      catch (error) { console.error("[plugins] CodeMirror 扩展应用失败:", error); }
+    };
+    const unsubscribe = subscribeEditorPlugins("codemirror", apply);
+    return () => {
+      unsubscribe();
+      setActiveEditorBridge(null, bridge);
+    };
+  }, [note.id]);
 
   // ---------- editable ����ͬ�� ----------
 

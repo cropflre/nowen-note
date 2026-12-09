@@ -17,6 +17,7 @@ import {
 import type { StudioApp } from "@/lib/personalApps";
 import { cn } from "@/lib/utils";
 import { PluginAppFrame } from "./PluginApps";
+import { PluginDashboardWidgets } from "./PluginSlotRenderer";
 import { BuiltinCardBody } from "./dashboard/BuiltinCards";
 import { StudioAppCardBody } from "./dashboard/StudioAppCard";
 import { BuiltinCardIcon, builtinCardText, dashboardCardAccent } from "./dashboard/dashboardUi";
@@ -369,6 +370,9 @@ export default function PluginDashboard() {
         </motion.article>;
       })}
     </div>}
+
+    {/* Cards of API V4 plugins: drawn by the plugin itself, outside the saved layout. */}
+    {ready && <PluginDashboardWidgets />}
 
     <AnimatePresence>
       {pickerOpen && selected && <WidgetPicker entries={entries} items={selected.items} onAdd={addCard} onClose={() => setPickerOpen(false)} />}

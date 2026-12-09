@@ -40,6 +40,8 @@ import {
 import NoteList from "@/components/NoteList";
 import EditorPane from "@/components/EditorPane";
 import { NovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
+import { PluginEditorSidebarHost } from "@/components/PluginEditorSidebarHost";
+import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
 import TaskCenter from "@/components/TaskCenter";
 import TrashPage from "@/features/trash/TrashPage";
@@ -1182,7 +1184,7 @@ function AppLayout() {
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden md:pt-[var(--safe-area-top)]"
       >
       {state.viewMode === "plugin-apps" ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} /></div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
       ) : state.viewMode === "trash" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
@@ -1372,6 +1374,8 @@ function AppLayout() {
 
       {/* 全局命令面板（Cmd-K / 菜单搜索 / Dock 搜索统一入口） */}
       <FloatingLayerHost />
+      {/* API V4 插件的前端：加载、快捷键、状态栏和对话框。 */}
+      <UnrestrictedPluginRuntime />
 
       <CommandPalette
         open={commandPaletteOpen}
@@ -1962,7 +1966,9 @@ function AuthGate() {
       {user && <WechatClipboardBridge key={`${getServerUrl() || "local"}:${user.id}`} />}
       <TooltipProvider>
         <NovelStudioHost>
-          <PhaseAPerfProfiler id="AppLayout"><AppLayout /></PhaseAPerfProfiler>
+          <PluginEditorSidebarHost>
+            <PhaseAPerfProfiler id="AppLayout"><AppLayout /></PhaseAPerfProfiler>
+          </PluginEditorSidebarHost>
         </NovelStudioHost>
         {/* Phase 7: 客户端模式下，密码登录成功后引导启用快速登录。
             QuickLoginEnrollDialog 内部会判断"是否已问过 / 设备是否支持"，
