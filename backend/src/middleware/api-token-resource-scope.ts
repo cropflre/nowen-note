@@ -350,6 +350,8 @@ function requiredScope(pathname: string, method: string, restricted: boolean, sc
   if (pathname.startsWith("/api/onboarding/")) return "__login_only__";
   if (pathname.startsWith("/api/tokens")) return "__login_only__";
   if (pathname.startsWith("/api/task-digest")) return "__login_only__";
+  // 插件路由可通过 ctx.api.fetch 以该用户的完整权限调用任何接口，放行会绕过 Token 的 scope。
+  if (pathname === "/api/ext" || pathname.startsWith("/api/ext/")) return "__login_only__";
   if (pathname === "/api/automations" || pathname.startsWith("/api/automations/")) return write ? "automations:write" : "automations:read";
   // 财务数据仅个人空间、按 userId 隔离；restricted 与 unrestricted Token 都必须显式授权。
   if (pathname === "/api/finance" || pathname.startsWith("/api/finance/")) return write ? "finance:write" : "finance:read";

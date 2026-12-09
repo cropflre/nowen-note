@@ -1,7 +1,9 @@
 import type { PluginAppSession } from "./pluginApi";
 
 const PROTOCOL = "nowen.plugin-ui.v3";
+const DEFAULT_LIMITS = { messageBytes: 64 * 1024, inFlight: 16, callsPerMinute: 120 };
 export function connectPluginAppFrame(frame: HTMLIFrameElement, session: PluginAppSession, call: (message: Record<string, unknown>) => Promise<unknown>, onFailure: () => void, onReady: () => void) {
+  const limits = session.limits || DEFAULT_LIMITS;
   const channel = new MessageChannel();
   let closed = false, ready = false, inFlight = 0, windowStart = Date.now(), calls = 0;
   const envelope = { protocol: PROTOCOL, pluginId: session.pluginId, instanceId: session.instanceId };
@@ -12,11 +14,11 @@ export function connectPluginAppFrame(frame: HTMLIFrameElement, session: PluginA
     if (closed) return;
     const message: Record<string, unknown> | null = event.data;
     if (Date.now() - windowStart >= 60000) { calls = 0; windowStart = Date.now(); }
-    if (++calls > 120 || inFlight >= 16 || !message || message.protocol !== PROTOCOL || message.nonce !== session.nonce || message.instanceId !== session.instanceId || message.pluginId !== session.pluginId) { fail(); return; }
+    if (++calls > limits.callsPerMinute || inFlight >= limits.inFlight || !message || message.protocol !== PROTOCOL || message.nonce !== session.nonce || message.instanceId !== session.instanceId || message.pluginId !== session.pluginId) { fail(); return; }
     if (message.kind === "ready" && !ready) { ready = true; clearTimeout(timeout); onReady(); return; }
     let size: number;
     try { size = new TextEncoder().encode(JSON.stringify(message)).byteLength; } catch { fail(); return; }
-    if (!ready || message.kind !== "request" || size > 64 * 1024) { fail(); return; }
+    if (!ready || message.kind !== "request" || size > limits.messageBytes) { fail(); return; }
     inFlight++;
     try {
       const response = await call(message);

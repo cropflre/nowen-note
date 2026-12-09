@@ -17,13 +17,19 @@ export interface ExtensionPlatformFeatureFlags {
   runtimePlatform?: "server" | "desktop-full";
   /** Editor actions (contribution contract v5); absent on older servers. */
   editorActions?: boolean;
+  /** Installed plugins get their permissions and start at once, without a review step; absent on older servers. */
+  openMode?: boolean;
 }
 
 export interface PluginAppPage {
   id: string; title: string; entry: string; pluginId: string; runtimeId: string; route: string;
   platforms: Array<"web" | "desktop" | "android" | "ios">; requiredPermissions: string[];
 }
-export interface PluginAppSession { pluginId: string; instanceId: string; nonce: string; expiresAt: number; documentPath: string }
+export interface PluginAppSession {
+  pluginId: string; instanceId: string; nonce: string; expiresAt: number; documentPath: string;
+  /** Bridge limits the server enforces; larger in open mode, absent on older servers. */
+  limits?: { messageBytes: number; inFlight: number; callsPerMinute: number };
+}
 export interface PluginInspectorResource { type: "note" | "task" | "attachment"; id: string }
 export interface PluginInspector extends PluginAppPage { inspectorId: string; resourceTypes: PluginInspectorResource["type"][] }
 export interface PluginInspectorContext { id: string; resource: PluginInspectorResource }
@@ -174,13 +180,13 @@ export interface BundledOfficialPlugin {
 }
 
 export interface InstalledPlugin {
-  apiVersion?: 1 | 2 | 3;
+  apiVersion?: 1 | 2 | 3 | 4;
   id: string;
   name: string;
   description: string;
   version: string;
-  runtime: "node-action" | "sandbox-js" | "declarative";
-  executionMode?: "executable" | "declarative-zero-code" | "sandboxed-ui";
+  runtime: "node-action" | "sandbox-js" | "declarative" | "unrestricted";
+  executionMode?: "executable" | "declarative-zero-code" | "sandboxed-ui" | "unrestricted";
   source: string;
   trustLevel: string;
   status: "quarantined" | "disabled" | "enabled" | "error" | "incompatible";
@@ -193,7 +199,7 @@ export interface InstalledPlugin {
   nodeRuntimeConfirmedAt?: string | null;
   nodeRuntimeConfirmedBy?: string | null;
   compatibility?:
-    | { allowed: true; runner: "node-action" | "sandbox-js" | "declarative" }
+    | { allowed: true; runner: "node-action" | "sandbox-js" | "declarative" | "unrestricted" }
     | { allowed: false; code: string; reason: string; confirmationRequired?: true };
   updatePolicy?: "manual" | "notify" | "automatic";
   pinnedVersion?: string | null;
@@ -373,7 +379,7 @@ export const pluginApi = {
     });
   },
   registryIndex: (source: string, signal?: AbortSignal) => request<RegistryIndexDocument>(`/plugins/ecosystem/catalog?source=${encodeURIComponent(source)}`, { signal }),
-  installFromRegistry: (sourceId: string, pluginId: string, version?: string) => contributionMutation(request("/plugins/ecosystem/install", { method: "POST", body: JSON.stringify({ sourceId, pluginId, version }) })),
+  installFromRegistry: (sourceId: string, pluginId: string, version?: string) => contributionMutation(request<{ success: true; plugin: InstalledPlugin }>("/plugins/ecosystem/install", { method: "POST", body: JSON.stringify({ sourceId, pluginId, version }) })),
   getRuntimePolicy: () => request<{ allowNodeRuntime: boolean }>("/plugins/policy"),
   setRuntimePolicy: (allowNodeRuntime: boolean) => contributionMutation(request<{ allowNodeRuntime: boolean }>("/plugins/policy", { method: "PUT", body: JSON.stringify({ allowNodeRuntime }) })),
   getDeveloperMode: () => request<{ enabled: boolean; available: boolean }>("/plugins/developer-mode"),

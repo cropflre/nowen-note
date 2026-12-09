@@ -5,7 +5,7 @@ import { PluginPermissions } from "./permissions.js";
 import { PluginRegistry } from "./registry.js";
 import { parsePluginManifest, type ParsePluginManifestOptions } from "./manifest.js";
 import { validatePluginPackage, type ValidatedPluginPackage } from "./packageValidator.js";
-import { isDeclarativePluginManifest, type PluginManifest, type PluginRegistryRecord, type PluginSource, type PluginTrustLevel } from "./types.js";
+import { isDeclarativePluginManifest, manifestFilesV4, type PluginManifest, type PluginRegistryRecord, type PluginSource, type PluginTrustLevel } from "./types.js";
 
 export interface ValidatedDevelopmentPlugin {
   absolute: string;
@@ -45,7 +45,7 @@ function readPackageIntegrity(directory: string): { id?: string; version?: strin
   }
 }
 
-async function extract(zip: Awaited<ReturnType<typeof validatePluginPackage>>["zip"], destination: string): Promise<void> {
+async function extract(zip: Awaited<ReturnType<typeof validatePluginPackage>>["zip"], destination: string, keepExecutableBit: boolean): Promise<void> {
   fs.mkdirSync(destination, { recursive: true });
   for (const file of Object.values(zip.files)) {
     const normalized = file.name.replace(/\\/g, "/").replace(/\/$/, "");
@@ -55,12 +55,14 @@ async function extract(zip: Awaited<ReturnType<typeof validatePluginPackage>>["z
     if (file.dir) fs.mkdirSync(target, { recursive: true });
     else {
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, await file.async("nodebuffer"), { flag: "wx" });
+      const executable = keepExecutableBit && typeof file.unixPermissions === "number" ? file.unixPermissions & 0o111 : 0;
+      fs.writeFileSync(target, await file.async("nodebuffer"), { flag: "wx", mode: 0o666 | executable });
     }
   }
 }
 
 function developmentReferencedFiles(manifest: PluginManifest): string[] {
+  if (manifest.apiVersion === 4) return manifestFilesV4(manifest).sort();
   const referenced = [manifest.icon, ...(manifest.screenshots || [])].filter((item): item is string => Boolean(item));
   if (manifest.apiVersion === 3) {
     referenced.push(...Object.keys(manifest.contributes.uiAssets));
@@ -135,7 +137,7 @@ export class PluginPackageInstaller {
     const destination = path.join(stagingRoot, operationId);
     assertInside(stagingRoot, destination);
     if (fs.existsSync(destination)) throw Object.assign(new Error("插件更新 staging 已存在"), { code: "PLUGIN_UPDATE_STAGING_EXISTS" });
-    await extract(validated.zip, destination);
+    await extract(validated.zip, destination, validated.manifest.apiVersion === 4);
     fs.writeFileSync(path.join(destination, PACKAGE_INTEGRITY_FILE), JSON.stringify({ id: validated.manifest.id, version: validated.manifest.version, checksum: validated.checksum }), { encoding: "utf8", flag: "wx" });
     return destination;
   }
@@ -213,6 +215,16 @@ export class PluginPackageInstaller {
     const record = this.registry.upsert({ manifest, source: "dev", trustLevel: "developer", status: "quarantined", checksum, installedPath: absolute, installedBy, nodeRuntimeConfirmedBy });
     this.permissions.initialize(manifest);
     return record;
+  }
+
+  /** Re-reads a development directory so edits to its manifest apply without uninstalling it first. */
+  async refreshDevelopmentDirectory(record: PluginRegistryRecord): Promise<PluginRegistryRecord> {
+    const { manifest, checksum } = await this.inspectDevelopmentDirectory(record.installedPath);
+    if (manifest.id !== record.id) throw Object.assign(new Error(`开发目录的插件 ID 已改为 ${manifest.id}，请先卸载 ${record.id}`), { code: "PLUGIN_DEV_RELOAD_REQUIRES_UNINSTALL" });
+    if (checksum === record.checksum) return record;
+    this.registry.refreshDevelopmentManifest(manifest, checksum);
+    this.permissions.initialize(manifest, { preserveExistingGrants: true });
+    return this.registry.get(record.id)!;
   }
 
   moveToInstalled(record: PluginRegistryRecord): PluginRegistryRecord {

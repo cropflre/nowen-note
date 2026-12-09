@@ -51,6 +51,9 @@ on:
       - "backend/src/plugins/pluginDataV3.ts"
       - "backend/src/db/pluginRetainedStorageMigration.ts"
       - "backend/src/plugins/hostApiBroker.ts"
+      - "backend/src/plugins/unrestrictedHost.ts"
+      - "backend/tests/unrestricted-plugin-*.test.ts"
+      - "backend/tests/helpers/unrestricted*.ts"
       - "backend/src/plugins/personalStudioAI.ts"
       - "backend/src/plugins/personalStudioHistory.ts"
       - "backend/tests/personal-studio-provider-contract.test.ts"
@@ -105,6 +108,7 @@ on:
       - "frontend/src/hooks/useCurrentUserRole.ts"
       - "frontend/src/i18n/extensionCenterTranslations.ts"
       - "frontend/e2e/extension-center.spec.ts"
+      - "frontend/e2e/open-mode.spec.ts"
       - "backend/src/plugins/ecosystemRegistry.ts"
       - "backend/tests/extension-center-registry-routes.test.ts"
       - "backend/tests/helpers/signedRegistryFixture.ts"
@@ -156,6 +160,7 @@ jobs:
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/application-v3-runtime.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/application-v3-dashboard-data.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/application-v3-inspector.test.ts
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/application-v3-open-mode.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/personal-studio-apps.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/personal-studio-ai.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/personal-studio-provider-contract.test.ts
@@ -164,6 +169,11 @@ jobs:
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/extension-center-registry-routes.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/note-list-recent-limit.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/editor-actions.test.ts
+      - name: V4 open extension platform
+        working-directory: backend
+        run: |
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/unrestricted-plugin-host.test.ts
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/unrestricted-plugin-process.test.ts
       - name: V2.1 compatibility regression
         working-directory: backend
         run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/extension-v2-1-feature-gates.test.ts tests/ui-contribution.test.ts

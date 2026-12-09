@@ -28,7 +28,16 @@ export function getExtensionPlatformFeatureFlags(): Readonly<ExtensionPlatformFe
     fileProcessingExtensions,
     experimentalDocumentTypes: fileProcessingExtensions && envFlag("NOWEN_EXPERIMENTAL_DOCUMENT_TYPES", true),
     editorActions: envFlag("NOWEN_EDITOR_ACTIONS", true),
+    openMode: envFlag("NOWEN_PLUGIN_OPEN_MODE", true),
   });
+}
+
+/**
+ * Open mode: installs skip quarantine and permission approval, V2/V3 quotas are relaxed and API V4
+ * plugins may run in-process. Evaluated on every call, so turning it off restores the strict rules.
+ */
+export function isPluginOpenMode(): boolean {
+  return getExtensionPlatformFeatureFlags().openMode;
 }
 
 export function isExtensionV21Enabled(): boolean {

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { getDb } from "../db/schema.js";
+import { isPluginOpenMode } from "./featureFlags.js";
 import type { ValidatedPluginPackage } from "./packageValidator.js";
 import { PluginPackageInstaller } from "./packageInstaller.js";
 import { PluginLifecycle } from "./pluginLifecycle.js";
@@ -75,12 +76,12 @@ export class PluginUpdateCoordinator {
       const candidate = this.registry.recordForVersion(current.id, validated.manifest.version, { nodeRuntimeConfirmedBy: provenance.nodeRuntimeConfirmedBy });
       await this.executions.preflightCandidate(candidate);
       this.permissions.initialize(validated.manifest, { preserveExistingGrants: true });
-      const declarative = isDeclarativePluginManifest(validated.manifest);
-      const activated = this.lifecycle.activateCandidate(current.id, operationId, declarative ? 1 : 5, {
+      const withoutProbation = isDeclarativePluginManifest(validated.manifest) || isPluginOpenMode();
+      const activated = this.lifecycle.activateCandidate(current.id, operationId, withoutProbation ? 1 : 5, {
         confirmedAt: candidate.nodeRuntimeConfirmedAt,
         confirmedBy: candidate.nodeRuntimeConfirmedBy,
       });
-      if (declarative) {
+      if (withoutProbation) {
         this.lifecycle.completeProbationExecution(current.id);
         return this.registry.get(current.id)!;
       }
@@ -91,12 +92,11 @@ export class PluginUpdateCoordinator {
       const record = this.registry.get(current.id);
       if (record?.activeOperationId === operationId) {
         this.lifecycle.rollback(current.id, coded.message, coded.code || "PLUGIN_UPDATE_FAILED");
-        await this.executions.restart(current.id);
       } else this.lifecycle.markOperationFailed(operationId, coded.code || "PLUGIN_UPDATE_FAILED", coded.message);
       if (installedPath) this.installer.removeUnregisteredVersion(validated.manifest, validated.checksum);
       throw error;
     } finally {
-      if (suspended) this.executions.resumeAfterUpdate(current.id);
+      if (suspended) await this.resume(current.id);
     }
   }
 
@@ -135,12 +135,12 @@ export class PluginUpdateCoordinator {
       await this.executions.preflightCandidate(candidate);
       const targetManifest = JSON.parse(target.manifestJson) as PluginManifest;
       this.permissions.initialize(targetManifest, { preserveExistingGrants: true });
-      const declarative = isDeclarativePluginManifest(targetManifest);
-      const activated = this.lifecycle.activateCandidate(pluginId, operationId, declarative ? 1 : 5, {
+      const withoutProbation = isDeclarativePluginManifest(targetManifest) || isPluginOpenMode();
+      const activated = this.lifecycle.activateCandidate(pluginId, operationId, withoutProbation ? 1 : 5, {
         confirmedAt: candidate.nodeRuntimeConfirmedAt,
         confirmedBy: candidate.nodeRuntimeConfirmedBy,
       });
-      if (declarative) {
+      if (withoutProbation) {
         this.lifecycle.completeProbationExecution(pluginId);
         return this.registry.get(pluginId)!;
       }
@@ -150,11 +150,16 @@ export class PluginUpdateCoordinator {
       const record = this.registry.get(pluginId);
       if (record?.activeOperationId === operationId) {
         this.lifecycle.rollback(pluginId, coded.message, coded.code || "PLUGIN_ROLLBACK_FAILED");
-        await this.executions.restart(pluginId);
       } else this.lifecycle.markOperationFailed(operationId, coded.code || "PLUGIN_ROLLBACK_FAILED", coded.message);
       throw error;
     } finally {
-      if (suspended) this.executions.resumeAfterUpdate(pluginId);
+      if (suspended) await this.resume(pluginId);
     }
+  }
+
+  /** Whichever version won is the one that must run; new executions wait until that is settled. */
+  private async resume(pluginId: string): Promise<void> {
+    try { await this.executions.restart(pluginId); }
+    finally { this.executions.resumeAfterUpdate(pluginId); }
   }
 }

@@ -12,6 +12,7 @@ process.env.DB_PATH = path.join(data, "test.db"); process.env.ELECTRON_USER_DATA
 process.env.JWT_SECRET = "v3-browser-only-test-session-secret"; process.env.BACKUP_DIR = path.join(data, "backups");
 process.env.DISABLE_MDNS = "1"; process.env.BACKUP_AUTO_ENABLED = "false"; process.env.CALENDAR_EXPORT_TIMER_DISABLED = "1";
 process.env.NODE_ENV = "test";
+process.env.NOWEN_PLUGIN_OPEN_MODE ??= "0"; // The specs walk through review and approval; open mode has its own.
 async function start() {
   const { V3_GATES } = await import("./application-v3-fixture.js");
   V3_GATES.forEach(key => delete process.env[key]);

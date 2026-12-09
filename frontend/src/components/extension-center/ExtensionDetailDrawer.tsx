@@ -165,9 +165,11 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
         </Section>
 
         {listing.kind === "plugin" && <Section title={t("extensionCenter.detail.permissions")}>
-          <PermissionList permissions={listing.permissions} granted={granted} highlight={new Set(listing.ungrantedPermissions)} t={t} />
-          {!!listing.externalHosts.length && <p className="text-xs text-tx-secondary">{t("extensionCenter.detail.hosts", { hosts: listing.externalHosts.join(", ") })}</p>}
-          <p className="text-xs text-tx-tertiary">{t("extensionCenter.detail.dataScope")}</p>
+          {listing.apiVersion === 4 ? <p className="text-sm text-amber-700 dark:text-amber-300">{t("extensionCenter.confirm.unrestrictedWarning")}</p> : <>
+            <PermissionList permissions={listing.permissions} granted={granted} highlight={new Set(listing.ungrantedPermissions)} t={t} />
+            {!!listing.externalHosts.length && <p className="text-xs text-tx-secondary">{t("extensionCenter.detail.hosts", { hosts: listing.externalHosts.join(", ") })}</p>}
+            <p className="text-xs text-tx-tertiary">{t("extensionCenter.detail.dataScope")}</p>
+          </>}
         </Section>}
 
         {listing.kind === "plugin" && <Section title={t("extensionCenter.detail.info")}>

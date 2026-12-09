@@ -26,23 +26,34 @@ import {
   type ImageUploadHandlerResult,
 } from "./imageUploadHandlers.js";
 import { nowenVersionSatisfies, validateActionInput } from "./manifest.js";
-import { PluginPackageInstaller } from "./packageInstaller.js";
+import { getPluginDevRoot, PluginPackageInstaller } from "./packageInstaller.js";
 import { PluginLifecycle } from "./pluginLifecycle.js";
 import { PluginPermissions } from "./permissions.js";
 import { PluginRegistry } from "./registry.js";
 import { PluginSecrets } from "./secrets.js";
 import { PluginUpdateCoordinator } from "./pluginUpdateCoordinator.js";
-import { isDeclarativePluginManifest, pluginManifestActions, type PluginManifest, type PluginRegistryRecord } from "./types.js";
+import { CONTRIBUTIONS_NOT_IN_V4, isDeclarativePluginManifest, pluginManifestActions, pluginManifestConnections, pluginManifestPermissions, pluginManifestPublisher, type PluginManifest, type PluginRegistryRecord } from "./types.js";
 import { createNoteFromPluginTemplate } from "./contributions/noteTemplateContribution.js";
-import { getExtensionPlatformFeatureFlags } from "./featureFlags.js";
+import { getExtensionPlatformFeatureFlags, isPluginOpenMode } from "./featureFlags.js";
 import { buildAppRegistryV3, type AppPlatformV3 } from "./applicationV3.js";
 import { removeInboundWebhook } from "./inboundWebhooks.js";
 import { AppRuntimeV3 } from "./appRuntimeV3.js";
 import { getApplicationV3FeatureFlags } from "./applicationV3.js";
 import type { PluginManifestV3 } from "./types.js";
+import { getPluginDataRoot, unrestrictedHost } from "./unrestrictedHost.js";
 
 function manifestOf(record: PluginRegistryRecord): PluginManifest {
   return JSON.parse(record.manifestJson) as PluginManifest;
+}
+
+/** Declarative contributions shared by V2 and V4; V1 has none and V3 uses its own app contributions. */
+function contributesOf(manifest: PluginManifest) {
+  return manifest.apiVersion === 2 || manifest.apiVersion === 4 ? manifest.contributes : undefined;
+}
+
+/** disable() leaves a stable plugin switched off; a plugin that never managed to start is not the administrator's choice. */
+function disabledByAdmin(record: PluginRegistryRecord | undefined): boolean {
+  return record?.status === "disabled" && record.lifecycleState === "stable";
 }
 
 export class PluginService {
@@ -54,7 +65,8 @@ export class PluginService {
   readonly ecosystem = new EcosystemRegistry();
   readonly policy = new ExtensionPolicy();
   readonly broker = new HostApiBroker(this.permissions, this.secrets);
-  readonly appRuntime = new AppRuntimeV3(this.registry, this.permissions, this.policy, this.broker);
+  readonly appRuntime = new AppRuntimeV3(this.registry, this.permissions, this.policy, this.broker,
+    (...args) => this.execute(...args));
   readonly lifecycle = new PluginLifecycle();
   readonly executions = new PluginExecutionManager(this.broker, this.registry, this.policy, this.lifecycle);
   readonly updates = new PluginUpdateCoordinator(
@@ -66,18 +78,33 @@ export class PluginService {
   );
 
   constructor() {
-    // 开发目录每次服务重启都要重新确认，不能继承上次的 enabled/granted 状态。
-    const db = getDb();
-    db.prepare("UPDATE plugin_registry SET status='quarantined',lastError='开发插件重启后需要重新确认',updatedAt=? WHERE source='dev'")
-      .run(new Date().toISOString());
-    db.prepare("UPDATE plugin_permissions SET granted=0,grantedBy=NULL,grantedAt=NULL WHERE pluginId IN (SELECT id FROM plugin_registry WHERE source='dev')").run();
+    if (!isPluginOpenMode()) {
+      // 开发目录每次服务重启都要重新确认，不能继承上次的 enabled/granted 状态。
+      const db = getDb();
+      db.prepare("UPDATE plugin_registry SET status='quarantined',lastError='开发插件重启后需要重新确认',updatedAt=? WHERE source='dev'")
+        .run(new Date().toISOString());
+      db.prepare("UPDATE plugin_permissions SET granted=0,grantedBy=NULL,grantedAt=NULL WHERE pluginId IN (SELECT id FROM plugin_registry WHERE source='dev')").run();
+    }
     this.ecosystem.advisories.refreshDerivedState();
     if (process.env.NODE_ENV !== "test") {
       const timer = setInterval(() => { void this.runAutomaticUpdates().catch(() => undefined); }, 6 * 60 * 60 * 1000);
       timer.unref();
-      const advisoryTimer = setInterval(() => this.ecosystem.advisories.refreshDerivedState(Date.now(), false), 60 * 1000);
+      const advisoryTimer = setInterval(() => {
+        this.ecosystem.advisories.refreshDerivedState(Date.now(), false);
+        void this.reconcileResidentPlugins().catch((error) => console.error("[plugins] 常驻插件状态核对失败:", error));
+      }, 60 * 1000);
       advisoryTimer.unref();
     }
+  }
+
+  /** Starts enabled V4 plugins once the HTTP app can serve their ctx.api.fetch calls. */
+  startResidentPlugins(dispatch: (request: Request) => Response | Promise<Response>): Promise<void> {
+    return unrestrictedHost.start(dispatch);
+  }
+
+  /** Advisories and policies change whether a plugin may run; a resident V4 plugin has to be started or stopped to match. */
+  async reconcileResidentPlugins(): Promise<void> {
+    await Promise.all(this.registry.list().filter((record) => record.apiVersion === 4).map((record) => unrestrictedHost.reconcile(record.id)));
   }
 
   list(includeDisabled = true): Array<Record<string, unknown>> {
@@ -111,13 +138,15 @@ export class PluginService {
     return this.registry.list().flatMap((record) => {
       if (record.status !== "enabled") return [];
       const manifest = manifestOf(record);
-      if (manifest.apiVersion !== 2 || !manifest.contributes) return [];
-      const contributions = { ...manifest.contributes };
+      const contributes = contributesOf(manifest);
+      if (!contributes) return [];
+      const contributions: Record<string, unknown> = { ...contributes };
+      if (manifest.apiVersion === 4) for (const key of CONTRIBUTIONS_NOT_IN_V4) delete contributions[key];
       if (!flags.uiExtensions) delete contributions.uiComponents;
       // Editor actions are listed only behind the host gate and once every declared permission is granted.
-      if (!flags.editorActions || !this.permissions.allDeclaredGranted(record.id)) delete (contributions as { editorActions?: unknown }).editorActions;
-      if (!this.permissions.allDeclaredGranted(record.id)) delete (contributions as { imageUploadHandlers?: unknown }).imageUploadHandlers;
-      return [{ pluginId: record.id, publisher: manifest.publisher, pluginName: manifest.name, ...contributions }];
+      if (!flags.editorActions || !this.permissions.allDeclaredGranted(record.id)) delete contributions.editorActions;
+      if (!this.permissions.allDeclaredGranted(record.id)) delete contributions.imageUploadHandlers;
+      return [{ pluginId: record.id, publisher: pluginManifestPublisher(manifest), pluginName: manifest.name, ...contributions }];
     });
   }
 
@@ -224,15 +253,14 @@ export class PluginService {
 
   getSettings(pluginId: string, ownerUserId: string): Record<string, unknown> {
     const manifest = manifestOf(this.requireRecord(pluginId));
-    if (manifest.apiVersion !== 2) return {};
     const rows = getDb().prepare("SELECT key,valueJson FROM plugin_settings WHERE pluginId=? AND ownerUserId=?").all(pluginId, ownerUserId) as Array<{ key: string; valueJson: string }>;
     const values = Object.fromEntries(rows.map((row) => [row.key, JSON.parse(row.valueJson)]));
-    return Object.fromEntries((manifest.contributes?.settings || []).map((setting) => [setting.key, setting.secret ? this.secrets.list(pluginId, ownerUserId).some((item) => item.name === `setting:${setting.key}`) : values[setting.key] ?? setting.default ?? null]));
+    return Object.fromEntries((contributesOf(manifest)?.settings || []).map((setting) => [setting.key, setting.secret ? this.secrets.list(pluginId, ownerUserId).some((item) => item.name === `setting:${setting.key}`) : values[setting.key] ?? setting.default ?? null]));
   }
 
   setSettings(pluginId: string, ownerUserId: string, input: Record<string, unknown>): Record<string, unknown> {
     const manifest = manifestOf(this.requireRecord(pluginId));
-    const declarations = new Map(manifest.apiVersion === 2 ? (manifest.contributes?.settings || []).map((item) => [item.key, item]) : []);
+    const declarations = new Map((contributesOf(manifest)?.settings || []).map((item) => [item.key, item]));
     const put = getDb().prepare(`INSERT INTO plugin_settings(pluginId,ownerUserId,key,valueJson,updatedAt) VALUES (?,?,?,?,?)
       ON CONFLICT(pluginId,ownerUserId,key) DO UPDATE SET valueJson=excluded.valueJson,updatedAt=excluded.updatedAt`);
     for (const [key, value] of Object.entries(input)) {
@@ -248,7 +276,7 @@ export class PluginService {
 
   async installAutomationTemplate(pluginId: string, templateId: string, userId: string): Promise<Record<string, unknown>> {
     const record = this.requireRecord(pluginId); if (record.status !== "enabled") throw new Error("插件未启用");
-    const manifest = manifestOf(record); const template = manifest.apiVersion === 2 ? manifest.contributes?.automationTemplates?.find((item) => item.id === templateId) : undefined;
+    const manifest = manifestOf(record); const template = contributesOf(manifest)?.automationTemplates?.find((item) => item.id === templateId);
     if (!template) throw new Error("Automation Template 不存在");
     const target = path.resolve(record.installedPath, template.file); const relative = path.relative(record.installedPath, target);
     if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Automation Template 路径逃逸");
@@ -261,7 +289,7 @@ export class PluginService {
     const record = this.requireRecord(pluginId);
     if (record.status !== "enabled") throw Object.assign(new Error("插件未启用"), { code: "PLUGIN_NOT_ENABLED" });
     const manifest = manifestOf(record);
-    const template = manifest.apiVersion === 2 ? manifest.contributes?.noteTemplates?.find((item) => item.id === templateId) : undefined;
+    const template = contributesOf(manifest)?.noteTemplates?.find((item) => item.id === templateId);
     if (!template) throw Object.assign(new Error("Note Template 不存在"), { code: "PLUGIN_TEMPLATE_NOT_FOUND" });
     return createNoteFromPluginTemplate({ userId, workspaceId: input.workspaceId, parentId: input.parentId || null, template, values: input.values || {} });
   }
@@ -278,13 +306,13 @@ export class PluginService {
       const evaluated = candidates.find((item) => !item.advisory.blocked);
       const candidate = evaluated?.version;
       if (!candidate || candidate.version.localeCompare(record.version, undefined, { numeric: true }) <= 0 || record.pinnedVersion) continue;
-      const current = manifestOf(record); const oldPermissions = new Set(current.permissions);
+      const current = manifestOf(record); const oldPermissions = new Set(pluginManifestPermissions(current));
       const added = candidate.permissions.filter((permission) => !oldPermissions.has(permission as any));
-      const oldHosts = new Set(current.permissionConfig?.externalFetchHosts || []);
+      const oldHosts = new Set(current.apiVersion === 4 ? [] : current.permissionConfig?.externalFetchHosts || []);
       const addedHosts = (candidate.permissionConfig?.externalFetchHosts || []).filter((host) => !oldHosts.has(host));
       const currentVersion = this.registry.getVersion(record.id, record.version);
       const candidateTrust = extension.trustLevel || "community";
-      const currentPublisher = current.apiVersion !== 1 ? current.publisher : null;
+      const currentPublisher = pluginManifestPublisher(current);
       const confirmationRequired = added.length > 0
         || addedHosts.length > 0
         || current.apiVersion !== candidate.apiVersion
@@ -376,7 +404,7 @@ export class PluginService {
       trustLevel: "official",
       signatureState: "verified",
     });
-    this.grantPermissions(validated.manifest.id, validated.manifest.permissions, installedBy);
+    this.grantPermissions(validated.manifest.id, pluginManifestPermissions(validated.manifest), installedBy);
     return this.enable(validated.manifest.id);
   }
 
@@ -403,7 +431,14 @@ export class PluginService {
       nodeRuntimeConfirmedBy: confirmedBy,
     });
     if (candidate.manifest.apiVersion === 3) this.registry.restoreRetainedStorage(candidate.manifest.id, candidate.manifest.publisher);
-    return this.publicRecord(installed);
+    return this.finishInstall(installed, installedBy, disabledByAdmin(existing));
+  }
+
+  /** Open mode: no approval step, so whatever the manifest declares is granted and the plugin starts right away. */
+  private async finishInstall(record: PluginRegistryRecord, actor: string, keepDisabled: boolean): Promise<Record<string, unknown>> {
+    if (!isPluginOpenMode()) return this.publicRecord(record);
+    this.grantPermissions(record.id, pluginManifestPermissions(manifestOf(record)), actor);
+    return record.status === "enabled" || keepDisabled ? this.get(record.id) : this.enable(record.id);
   }
 
   async loadDevelopmentDirectory(
@@ -428,7 +463,42 @@ export class PluginService {
     ));
     const record = this.installer.loadDevelopmentDirectory(validated, installedBy, confirmedBy);
     if (validated.manifest.apiVersion === 3) this.registry.restoreRetainedStorage(validated.manifest.id, validated.manifest.publisher);
-    return this.publicRecord(record);
+    return this.finishInstall(record, installedBy, false);
+  }
+
+  /** Registers every plugin directory below plugins-dev/ and reloads the ones already known. One broken plugin does not stop the rest. */
+  async scanDevelopmentDirectories(actor: string): Promise<{ root: string; plugins: Array<Record<string, unknown>> }> {
+    if (!this.isDeveloperModeAvailable()) throw new Error("当前部署形态不支持本地开发插件");
+    if (!this.isDeveloperModeEnabled()) throw new Error("请先启用插件开发者模式");
+    const root = getPluginDevRoot();
+    fs.mkdirSync(root, { recursive: true });
+    const plugins: Array<Record<string, unknown>> = [];
+    for (const name of fs.readdirSync(root).sort()) {
+      const directory = path.resolve(root, name);
+      if (!fs.existsSync(path.join(directory, "manifest.json"))) continue;
+      try {
+        const { manifest } = await this.installer.inspectDevelopmentDirectory(directory);
+        const existing = this.registry.get(manifest.id);
+        if (existing && (existing.source !== "dev" || path.resolve(existing.installedPath) !== directory)) {
+          throw Object.assign(new Error(`插件 ID ${manifest.id} 已被其他来源占用，请先卸载`), { code: "PLUGIN_DEV_RELOAD_REQUIRES_UNINSTALL" });
+        }
+        const plugin = !existing ? await this.loadDevelopmentDirectory(directory, actor)
+          : existing.status === "enabled" ? await this.reload(manifest.id)
+            : await this.finishInstall(existing, actor, disabledByAdmin(existing));
+        plugins.push({ directory: name, id: manifest.id, version: plugin.version, status: plugin.status });
+      } catch (error) {
+        plugins.push({ directory: name, status: "error", code: (error as { code?: string }).code || "PLUGIN_ERROR", error: (error as Error).message });
+      }
+    }
+    return { root, plugins };
+  }
+
+  /** Open mode: a development directory is read again on every (re)load, and whatever its manifest now declares is granted. */
+  private async refreshDevelopment(record: PluginRegistryRecord): Promise<PluginRegistryRecord> {
+    if (record.source !== "dev" || !isPluginOpenMode()) return record;
+    const refreshed = await this.installer.refreshDevelopmentDirectory(record);
+    this.grantPermissions(refreshed.id, pluginManifestPermissions(manifestOf(refreshed)), refreshed.installedBy || "system");
+    return refreshed;
   }
 
   async installFromRegistry(sourceId: string, pluginId: string, version: string | undefined, installedBy: string): Promise<Record<string, unknown>> {
@@ -439,11 +509,13 @@ export class PluginService {
     if (validated.manifest.id !== artifact.plugin.id || validated.manifest.version !== artifact.version.version) {
       throw Object.assign(new Error("Registry 元数据与插件 Manifest 不一致"), { code: "REGISTRY_MANIFEST_MISMATCH" });
     }
-    return this.publicRecord(await this.updates.installUpdate(validated, installedBy, {
+    const keepDisabled = disabledByAdmin(this.registry.get(pluginId));
+    const installed = await this.updates.installUpdate(validated, installedBy, {
       source: "registry",
       trustLevel: trust,
       signatureState: "unsigned",
-    }));
+    });
+    return this.finishInstall(installed, installedBy, keepDisabled);
   }
 
   async installFromEcosystem(sourceId: string, pluginId: string, version: string | undefined, installedBy: string): Promise<Record<string, unknown>> {
@@ -475,13 +547,13 @@ export class PluginService {
       await this.enforceCriticalAdvisories();
       throw error;
     }
-    return this.publicRecord(this.registry.get(installed.id)!);
+    return this.finishInstall(this.registry.get(installed.id)!, installedBy, disabledByAdmin(existing));
   }
 
   connections(pluginId: string, userId: string): Array<Record<string, unknown>> {
     const manifest = manifestOf(this.requireRecord(pluginId));
     const configured = new Set(this.secrets.list(pluginId, userId).map((item) => item.name));
-    return (manifest.connections || []).map((connection) => ({ ...connection, configured: configured.has(connection.id) }));
+    return pluginManifestConnections(manifest).map((connection) => ({ ...connection, configured: configured.has(connection.id) }));
   }
 
   setDeveloperMode(enabled: boolean): void {
@@ -493,11 +565,11 @@ export class PluginService {
 
   isDeveloperModeEnabled(): boolean {
     const row = getDb().prepare("SELECT value FROM system_settings WHERE key='plugins:developerMode'").get() as { value: string } | undefined;
-    return row?.value === "1";
+    return row ? row.value === "1" : isPluginOpenMode();
   }
 
   isDeveloperModeAvailable(): boolean {
-    return process.env.NODE_ENV !== "production" || Boolean(process.env.ELECTRON_USER_DATA);
+    return isPluginOpenMode() || process.env.NODE_ENV !== "production" || Boolean(process.env.ELECTRON_USER_DATA);
   }
 
   async ecosystemCatalog(sourceId: string): Promise<Awaited<ReturnType<EcosystemRegistry["index"]>>> {
@@ -522,6 +594,7 @@ export class PluginService {
     if (record.activeOperationId && record.lifecycleState !== "probation") {
       throw Object.assign(new Error("插件正在更新，暂时不能启用"), { code: "PLUGIN_UPDATE_IN_PROGRESS" });
     }
+    record = await this.refreshDevelopment(record);
     const manifest = manifestOf(record);
     this.assertDependencies(record.id, manifest);
     this.policy.assertAllowed(compatibilityInputFromRecord(record));
@@ -529,7 +602,8 @@ export class PluginService {
     if (!fs.existsSync(record.installedPath)) throw new Error("插件目录不存在");
     record = this.installer.moveToInstalled(record);
     const declarative = isDeclarativePluginManifest(manifest);
-    if (!declarative) await this.executions.restart(pluginId);
+    const withoutProbation = declarative || isPluginOpenMode();
+    if (!declarative) await this.executions.shutdown(pluginId);
     try {
       if (record.lifecycleState === "probation") {
         await this.executions.preflight(pluginId);
@@ -540,8 +614,8 @@ export class PluginService {
       await this.executions.preflight(pluginId);
       const afterPreflight = this.registry.get(pluginId)!;
       if (afterPreflight.lifecycleState === "preflight") {
-        this.lifecycle.activateInstalled(pluginId, declarative ? 1 : 5);
-        if (declarative) this.lifecycle.completeProbationExecution(pluginId);
+        this.lifecycle.activateInstalled(pluginId, withoutProbation ? 1 : 5);
+        if (withoutProbation) this.lifecycle.completeProbationExecution(pluginId);
       } else {
         this.registry.setStatus(pluginId, "enabled");
         this.registry.markCurrentVersion(pluginId, "stable", true);
@@ -594,10 +668,16 @@ export class PluginService {
   async reload(pluginId: string): Promise<Record<string, unknown>> {
     this.appRuntime.revokePlugin(pluginId);
     const record = this.requireRecord(pluginId);
-    if (record.status !== "enabled") throw new Error("只有已启用插件可以重新加载");
+    // A V4 plugin in error state is enabled but failed to start: reloading it after a fix is the normal way back.
+    if (record.status !== "enabled" && !(record.apiVersion === 4 && record.status === "error")) throw new Error("只有已启用插件可以重新加载");
     if (record.activeOperationId) throw Object.assign(new Error("插件正在更新，暂时不能重新加载"), { code: "PLUGIN_UPDATE_IN_PROGRESS" });
-    await this.executions.restart(pluginId);
-    await this.executions.preflight(pluginId);
+    const { apiVersion } = await this.refreshDevelopment(record);
+    if (apiVersion === 4) {
+      await unrestrictedHost.reload(pluginId);
+    } else {
+      await this.executions.restart(pluginId);
+      await this.executions.preflight(pluginId);
+    }
     return this.get(pluginId);
   }
 
@@ -614,7 +694,7 @@ export class PluginService {
       throw Object.assign(new Error("卸载此应用将删除所有用户和工作区的专属数据，请明确确认；取消卸载并停用可保留数据"), { code: "PLUGIN_DATA_DELETE_CONFIRMATION_REQUIRED" });
     }
     // Stop new UI sessions before shutdown yields; an empty-data check must not race a new write.
-    if (record.apiVersion === 3) this.registry.setStatus(pluginId, "disabled");
+    if (record.apiVersion >= 3) this.registry.setStatus(pluginId, "disabled");
     this.appRuntime.revokePlugin(pluginId);
     await this.executions.shutdown(pluginId);
     const hooks = getDb().prepare("SELECT hookId,ownerUserId FROM plugin_inbound_webhooks WHERE pluginId=?").all(pluginId) as Array<{ hookId: string; ownerUserId: string }>;
@@ -629,6 +709,8 @@ export class PluginService {
       if (deleteAppData && bundled?.purgeData) bundled.purgeData();
       this.registry.remove(pluginId);
     })();
+    // A V4 plugin's own database and files stay for a later reinstall unless their deletion was asked for.
+    if (record.apiVersion === 4 && deleteAppData) fs.rmSync(path.join(getPluginDataRoot(), pluginId), { recursive: true, force: true });
   }
 
   listVersions(pluginId: string): Array<Record<string, unknown>> {
@@ -703,8 +785,9 @@ export class PluginService {
     const compatibility = this.policy.resolve(compatibilityInputFromRecord(record));
     const previous = record.previousVersion ? this.registry.getVersion(record.id, record.previousVersion) : undefined;
     const previousManifest = previous ? JSON.parse(previous.manifestJson) as PluginManifest : undefined;
-    const previousPermissions = new Set(previousManifest?.permissions || []);
-    const currentPermissions = new Set(manifest.permissions);
+    const previousPermissions = previousManifest ? pluginManifestPermissions(previousManifest) : [];
+    const currentPermissions = pluginManifestPermissions(manifest);
+    const metadata = manifest.apiVersion === 4 ? undefined : manifest;
     return {
       id: record.id,
       name: record.name,
@@ -712,7 +795,7 @@ export class PluginService {
       version: record.version,
       apiVersion: record.apiVersion,
       runtime: manifest.runtime,
-      executionMode: manifest.apiVersion === 3 ? "sandboxed-ui" : isDeclarativePluginManifest(manifest) ? "declarative-zero-code" : "executable",
+      executionMode: manifest.apiVersion === 4 ? "unrestricted" : manifest.apiVersion === 3 ? "sandboxed-ui" : isDeclarativePluginManifest(manifest) ? "declarative-zero-code" : "executable",
       source: record.source,
       trustLevel: record.trustLevel,
       status: record.status,
@@ -727,19 +810,19 @@ export class PluginService {
       stateUpdatedAt: record.stateUpdatedAt,
       versions: this.listVersions(record.id),
       permissionDiff: previousManifest ? {
-        added: manifest.permissions.filter((permission) => !previousPermissions.has(permission)),
-        removed: previousManifest.permissions.filter((permission) => !currentPermissions.has(permission)),
+        added: currentPermissions.filter((permission) => !previousPermissions.includes(permission)),
+        removed: previousPermissions.filter((permission) => !currentPermissions.includes(permission)),
       } : { added: [], removed: [] },
-      author: manifest.apiVersion === 1 ? manifest.author : { name: manifest.publisher },
-      publisher: manifest.apiVersion !== 1 ? manifest.publisher : null,
-      category: manifest.apiVersion === 1 ? manifest.category : manifest.categories[0],
-      categories: manifest.apiVersion !== 1 ? manifest.categories : manifest.category ? [manifest.category] : [],
+      author: manifest.apiVersion === 1 ? manifest.author : { name: manifest.publisher || manifest.name },
+      publisher: pluginManifestPublisher(manifest),
+      category: manifest.apiVersion === 1 ? manifest.category : manifest.categories?.[0],
+      categories: manifest.apiVersion !== 1 ? manifest.categories || [] : manifest.category ? [manifest.category] : [],
       keywords: manifest.keywords || [],
-      repository: manifest.repository,
-      homepage: manifest.homepage,
-      license: manifest.license,
+      repository: metadata?.repository,
+      homepage: metadata?.homepage,
+      license: metadata?.license,
       icon: manifest.icon,
-      screenshots: manifest.screenshots || [],
+      screenshots: metadata?.screenshots || [],
       signatureState: record.signatureState || "unsigned",
       advisoryState: record.advisoryState || "unknown",
       nodeRuntimeConfirmedAt: record.nodeRuntimeConfirmedAt || null,
@@ -750,9 +833,11 @@ export class PluginService {
       probationRemaining: record.probationRemaining || 0,
       autoRollbackReason: record.autoRollbackReason || null,
       contributes: manifest.apiVersion !== 1 ? manifest.contributes || {} : {},
-      hasPersistentData: Boolean(getBundledOfficialPlugin(record.id)?.hasData?.()),
+      ...(manifest.apiVersion === 4 ? { reloadNonce: unrestrictedHost.reloadNonce(record.id) } : {}),
+      hasPersistentData: Boolean(getBundledOfficialPlugin(record.id)?.hasData?.())
+        || (manifest.apiVersion === 4 && fs.existsSync(path.join(getPluginDataRoot(), record.id))),
       platforms: manifest.apiVersion === 2 ? manifest.platforms || manifest.runtimePlatform || [] : [],
-      connections: manifest.connections || [],
+      connections: pluginManifestConnections(manifest),
       actions: pluginManifestActions(manifest),
       permissions: this.permissions.list(record.id),
     };
@@ -815,6 +900,8 @@ export function getPluginService(): PluginService {
 }
 
 export function quarantineRestoredPlugins(): void {
+  // Resident plugins still run the code and registry state from before the restore.
+  void unrestrictedHost.disposeAll().catch((error) => console.error("[plugins] 恢复备份后停止常驻插件失败:", error));
   const db = getDb();
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('plugin_registry','plugin_permissions')").all() as Array<{ name: string }>;
   if (tables.length < 2) return;

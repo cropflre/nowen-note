@@ -126,7 +126,9 @@
         { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "imports an HTML file as a display-only html note that keeps its styles" },
         { "file": "frontend/src/lib/__tests__/htmlNoteExport.test.ts", "case": "re-imports an exported file as an equivalent html note, and exporting it again gives the same file" },
         { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "converts a full HTML page to Markdown without its title, styles or scripts" },
-        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "keeps the text of HTML table cells that are not wrapped in paragraphs" }
+        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "keeps the text of HTML table cells that are not wrapped in paragraphs" },
+        { "file": "backend/tests/unrestricted-plugin-process.test.ts", "case": "DCC-002: ctx.api.fetch writes through the normal route, with ACL, version, change feed and events" },
+        { "file": "backend/tests/application-v3-open-mode.test.ts", "case": "DCC-002: an open V3 page works with notes, notebooks, tags, diary and mind maps through the normal routes" }
       ]
     },
     {
@@ -503,7 +505,11 @@
         { "file": "frontend/src/components/__tests__/AndroidAccountRail.test.tsx", "case": "DCC-006: the separate device space needs an explicit confirmation that shows pending account changes" },
         { "file": "frontend/src/components/__tests__/AndroidAccountRail.test.tsx", "case": "DCC-006: the device space offers a one-tap return to the saved account, separate from signing into another one" },
         { "file": "frontend/src/components/__tests__/MobileSyncSettings.test.tsx", "case": "DCC-006: the device-only space offers a one-tap return to the saved account, separate from signing into another one" },
-        { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-009: device-only space sends nothing to the server; returning to the saved account keeps its notes and queued edits" }
+        { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-009: device-only space sends nothing to the server; returning to the saved account keeps its notes and queued edits" },
+        { "file": "backend/tests/unrestricted-plugin-process.test.ts", "case": "DCC-006: plugin routes see the verified user, never a forged one, and API tokens stay out" },
+        { "file": "backend/tests/unrestricted-plugin-process.test.ts", "case": "DCC-006: public routes work without login but carry no identity and are no way around it" },
+        { "file": "backend/tests/unrestricted-plugin-host.test.ts", "case": "DCC-006: ctx.api.fetch acts for the right user and stops a plugin that keeps triggering itself" },
+        { "file": "backend/tests/application-v3-open-mode.test.ts", "case": "DCC-006: open mode widens the Bridge, not what a V3 app declared or what the user may access" }
       ]
     },
     {
@@ -605,7 +611,9 @@
         { "file": "backend/tests/excel-workbook-route.test.ts", "case": "DCC-007: 回收站删除后不可编辑，恢复后工作簿完整；永久删除级联清理" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-004 / DCC-005 / DCC-007: Windows PC clean first download with different userId converges with 0 conflicts, valid cursor/timestamps, tree structure and asset sync" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-005 / DCC-007: multi-page runSnapshotRebuild handles cross-page notebooks, deleted tree subtrees, and cross-userId asset organization without DATA_STRUCTURE" },
-        { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件批量转笔记：目录笔记保留，独占链接换成摘要卡片，混排链接改为笔记链接 (DCC-002)" }
+        { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件批量转笔记：目录笔记保留，独占链接换成摘要卡片，混排链接改为笔记链接 (DCC-002)" },
+        { "file": "backend/tests/unrestricted-plugin-host.test.ts", "case": "DCC-007: uninstalling keeps the plugin's own data unless its deletion is requested" },
+        { "file": "backend/tests/application-v3-open-mode.test.ts", "case": "plugin data grows to the open-mode quotas and stays readable, exportable and deletable after switching it off" }
       ]
     },
     {

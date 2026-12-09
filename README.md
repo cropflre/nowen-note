@@ -308,6 +308,7 @@ Nowen Note 的 MCP Server 可连接 Claude Code、Cursor、VS Code 等客户端�
 | `CORS_ORIGINS` | 内置原生客户端来源 | 额外允许的网页 Origin，逗号分隔 |
 | `MAX_ATTACHMENT_SIZE_MB` | `100` | 单个附件大小上限 |
 | `ATTACHMENT_STORAGE` | `local` | 设为 `s3` 后可接入 S3 / R2 / MinIO |
+| `NOWEN_PLUGIN_OPEN_MODE` | `1` | [插件开放模式](./docs/plugin-platform/README.md#开放模式165-起默认开启)：管理员安装的插件直接授权并启用；设为 `0` 恢复逐项审批和原有限制 |
 | `NOWEN_UPDATER_TOKEN` | 空 | 启用 Docker 在线升级代理 |
 
 - [附件对象存储](./docs/object-storage.md)

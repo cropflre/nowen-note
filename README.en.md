@@ -300,6 +300,7 @@ See [`.env.example`](./.env.example) for the complete template.
 | `MAX_ATTACHMENT_SIZE_MB` | `100` | Maximum attachment size |
 | `ATTACHMENT_STORAGE` | `local` | Set to `s3` for S3/R2/MinIO |
 | `CALENDAR_EXPORT_ENCRYPTION_KEY` | empty | Encrypts calendar S3 export credentials |
+| `NOWEN_PLUGIN_OPEN_MODE` | `1` | Plugins installed by an administrator get their declared permissions and start at once; set to `0` to restore per-plugin approval and the previous limits |
 | `NOWEN_UPDATER_TOKEN` | empty | Enables the managed Docker updater |
 
 - [Object storage](./docs/object-storage.md)

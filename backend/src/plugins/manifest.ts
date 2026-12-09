@@ -1,6 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import { getExtensionPlatformFeatureFlags, isExtensionV21Enabled } from "./featureFlags.js";
+import { getExtensionPlatformFeatureFlags, isExtensionV21Enabled, isPluginOpenMode } from "./featureFlags.js";
 import { isV2SupportedPluginPermission } from "./hostApiContract.js";
 import { NOWEN_VERSION, PLUGIN_PERMISSIONS, type PluginActionManifest, type PluginManifest, type PluginManifestV1, type PluginManifestV2 } from "./types.js";
 import { widgetV3Schema } from "./dashboardV3.js";
@@ -383,7 +383,7 @@ export const pluginManifestV3Schema = z.object({
   icon: v2BaseShape.icon,
   screenshots: v2BaseShape.screenshots,
   runtime: z.literal("declarative"),
-  permissions: z.array(z.enum(PLUGIN_PERMISSIONS)).max(16),
+  permissions: z.array(z.enum(PLUGIN_PERMISSIONS)).max(PLUGIN_PERMISSIONS.length),
   contributes: z.object({
     appPages: z.array(z.object({
       id: z.string(), title: z.string(), entry: z.string(),
@@ -434,6 +434,40 @@ export const pluginManifestV3Schema = z.object({
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["contributes", "uiAssets", image], message: "V3 图标和截图必须在 uiAssets 中声明 SHA-256" });
     }
   }
+});
+
+const packagePathV4Schema = z.string().min(1).max(300).refine(
+  (value) => value.split("/").every((segment) => segment && segment !== "." && segment !== ".." && !/[\\:\0]/.test(segment)),
+  "必须是插件目录内的相对路径，用 / 分隔，且不能包含 . 或 ..",
+);
+
+/** Open platform: unknown metadata is ignored, but a misspelled entry would silently load nothing, so entries stay strict. */
+export const pluginManifestV4Schema = z.object({
+  id: v2BaseShape.id,
+  name: v2BaseShape.name,
+  description: v2BaseShape.description,
+  version: v2BaseShape.version,
+  apiVersion: z.literal(4),
+  runtime: z.literal("unrestricted"),
+  publisher: z.string().min(1).max(100).optional(),
+  engines: z.object({ nowen: z.string().min(1).max(100).optional() }).optional(),
+  categories: z.array(z.string().min(1).max(50)).max(10).optional(),
+  keywords: v2BaseShape.keywords,
+  icon: packagePathV4Schema.optional(),
+  permissions: z.union([z.tuple([z.literal("*")]), z.array(z.enum(PLUGIN_PERMISSIONS)).max(PLUGIN_PERMISSIONS.length)]).optional(),
+  entries: z.object({
+    server: packagePathV4Schema.optional(),
+    frontend: packagePathV4Schema.optional(),
+    styles: z.array(packagePathV4Schema).max(50).optional(),
+    assetsDir: packagePathV4Schema.optional(),
+  }).strict(),
+  contributes: executableContributesSchema.unwrap().extend({
+    appPages: z.array(z.object({
+      id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/), title: z.string().trim().min(1).max(100), entry: packagePathV4Schema,
+      platforms: z.array(z.enum(["web", "desktop", "android", "ios"])).min(1).max(4).optional(),
+    }).strict()).max(50).optional(),
+    widgets: z.array(widgetV3Schema).max(50).optional(),
+  }).optional(),
 });
 
 function parseVersion(value: string): [number, number, number] | null {
@@ -493,7 +527,11 @@ export function parsePluginManifest(value: unknown, options: ParsePluginManifest
   const manifest = (apiVersion === 1 ? pluginManifestV1Schema.parse(value)
     : apiVersion === 2 ? pluginManifestV2Schema.parse(value)
       : apiVersion === 3 ? pluginManifestV3Schema.parse(value)
-        : (() => { throw new Error(`不支持 Plugin API V${apiVersion || "unknown"}`); })()) as PluginManifest;
+        : apiVersion === 4 ? pluginManifestV4Schema.parse(value)
+          : (() => { throw new Error(`不支持 Plugin API V${apiVersion || "unknown"}`); })()) as PluginManifest;
+  if (manifest.apiVersion === 4 && !isPluginOpenMode()) {
+    throw Object.assign(new Error("插件开放模式已关闭（NOWEN_PLUGIN_OPEN_MODE），不能安装或加载 API V4 插件"), { code: "PLUGIN_OPEN_MODE_REQUIRED" });
+  }
   if (manifest.apiVersion === 3) {
     if (!getApplicationV3FeatureFlags().appPages) {
       throw Object.assign(new Error("V3 应用级插件尚未启用完整沙箱功能"), { code: "PLUGIN_V3_FEATURE_DISABLED" });
@@ -528,7 +566,8 @@ export function parsePluginManifest(value: unknown, options: ParsePluginManifest
     throw Object.assign(new Error("Editor Action Contribution 当前未启用"), { code: "PLUGIN_EDITOR_ACTIONS_DISABLED" });
   }
   const currentVersion = options.currentVersion || NOWEN_VERSION;
-  if (!nowenVersionSatisfies(manifest.engines.nowen, currentVersion)) throw new Error(`插件要求 Nowen ${manifest.engines.nowen}，当前版本为 ${currentVersion}`);
+  const requiredVersion = manifest.engines?.nowen; // Only V4 may omit it.
+  if (requiredVersion && !nowenVersionSatisfies(requiredVersion, currentVersion)) throw new Error(`插件要求 Nowen ${requiredVersion}，当前版本为 ${currentVersion}`);
   return manifest;
 }
 

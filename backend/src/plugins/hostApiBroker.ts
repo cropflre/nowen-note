@@ -19,6 +19,8 @@ import {
   requireV2CombinationPermission,
   type HostRuntime,
 } from "./hostApiContract.js";
+import { appBridgeLimitsV3 } from "./appBridgeV3.js";
+import { isPluginOpenMode } from "./featureFlags.js";
 import { PluginPermissions, type PermissionRow } from "./permissions.js";
 import { PluginRegistry } from "./registry.js";
 import { secureExternalFetch, type ExternalFetchRequest } from "./secureExternalFetch.js";
@@ -28,11 +30,11 @@ import { hasAIAuth } from "../services/ai-provider-config.js";
 import { callAIChat, type ChatMessage } from "../services/ai-client.js";
 import { PluginSecrets } from "./secrets.js";
 import crypto from "node:crypto";
-import { callPluginDataV3, checkPluginStorageQuota, COLLECTION_PREFIX } from "./pluginDataV3.js";
+import { callPluginDataV3, checkPluginStorageQuota, COLLECTION_PREFIX, PLUGIN_DATA_TRANSFER_BYTES, pluginDataLimitsV3 } from "./pluginDataV3.js";
 import { importArticleUrl } from "../services/article-import.js";
 import { INSPECTOR_METHODS, INSPECTOR_PERMISSIONS, type InspectorResourceV3 } from "./inspectorV3.js";
 import { getApplicationV3FeatureFlags } from "./applicationV3.js";
-import type { HostCall, PluginExecutionContext, PluginManifest } from "./types.js";
+import { pluginManifestConnections, type HostCall, type PluginExecutionContext, type PluginManifest } from "./types.js";
 
 type JsonObject = Record<string, any>;
 
@@ -107,7 +109,10 @@ export class HostApiBroker {
       : this.permissions.require(context.pluginId, contract.permission);
     const [namespace, operation] = call.method.split(".");
     const args = argsObject(call.args ?? {});
-    requireJsonBudget(args, contract.maxArgsBytes, "HOST_ARGS_TOO_LARGE", "INVALID_ARGUMENT", "Host API 参数");
+    // V1/V2 calls stay within their runner's IPC limits. A V3 page in open mode may fill a whole Bridge message.
+    const openBytes = apiVersion === 3 && isPluginOpenMode() ? appBridgeLimitsV3().messageBytes : 0;
+    const maxArgsBytes = openBytes && call.method === "data.import" ? PLUGIN_DATA_TRANSFER_BYTES : Math.max(contract.maxArgsBytes, openBytes);
+    requireJsonBudget(args, maxArgsBytes, "HOST_ARGS_TOO_LARGE", "INVALID_ARGUMENT", "Host API 参数");
     let result: unknown;
     switch (namespace) {
       case "notes": result = await this.notes(context, operation, args); break;
@@ -132,7 +137,9 @@ export class HostApiBroker {
       case "ai": result = await this.ai(context, operation, args); break;
       default: throw createHostMethodNotFound(call.method);
     }
-    requireJsonBudget(result, contract.maxResultBytes, "HOST_RESULT_TOO_LARGE", "PLUGIN_ERROR", "Host API 结果");
+    // Exporting always has room for a full scope: data stored in open mode must not get stuck after switching it off.
+    const maxResultBytes = call.method === "data.export" ? PLUGIN_DATA_TRANSFER_BYTES : Math.max(contract.maxResultBytes, openBytes);
+    requireJsonBudget(result, maxResultBytes, "HOST_RESULT_TOO_LARGE", "PLUGIN_ERROR", "Host API 结果");
     return result;
   }
 
@@ -160,7 +167,7 @@ export class HostApiBroker {
 
   private secretOperation(context: PluginExecutionContext, operation: string, args: JsonObject): string {
     const manifest = JSON.parse(this.registry.get(context.pluginId)!.manifestJson) as PluginManifest;
-    if (!manifest.connections?.some((connection) => connection.id === args.connection)) forbidden("未声明的密钥连接", "PLUGIN_PERMISSION_DENIED");
+    if (!pluginManifestConnections(manifest).some((connection) => connection.id === args.connection)) forbidden("未声明的密钥连接", "PLUGIN_PERMISSION_DENIED");
     const secret = this.secrets.get(context.pluginId, context.userId, args.connection);
     if (operation === "digest") {
       if (!["sha1", "sha256"].includes(args.algorithm) || !Array.isArray(args.parts) || args.parts.length > 10 || args.parts.some((part: unknown) => typeof part !== "string")) throw new Error("摘要参数无效");
@@ -438,7 +445,8 @@ export class HostApiBroker {
     }
     if (operation === "set") {
       const value = JSON.stringify(args.value);
-      if (Buffer.byteLength(value) > 256 * 1024) throw new Error("plugin storage value 超过 256KB");
+      const maxValueBytes = Math.max(256 * 1024, v3 ? pluginDataLimitsV3().recordBytes : 0);
+      if (Buffer.byteLength(value) > maxValueBytes) throw new Error(`plugin storage value 超过 ${maxValueBytes / 1024}KB`);
       const write = () => {
         if (v3) checkPluginStorageQuota({ ...context, workspaceId: scopeType === "workspace" ? scopeId : null }, key, value);
         db.prepare(`INSERT INTO plugin_storage(pluginId,scopeType,scopeId,key,value,updatedAt) VALUES (?,?,?,?,?,?)
@@ -478,7 +486,7 @@ export class HostApiBroker {
       const connectionId = String(args.connection);
       const record = this.registry.get(context.pluginId);
       const manifest = record ? JSON.parse(record.manifestJson) as PluginManifest : undefined;
-      const connection = manifest?.connections?.find((item) => item.id === connectionId);
+      const connection = manifest && pluginManifestConnections(manifest).find((item) => item.id === connectionId);
       if (!connection) forbidden(`Manifest 未声明 Connection: ${connectionId}`, "INVALID_ARGUMENT");
       const secret = this.secrets.get(context.pluginId, context.userId, connectionId);
       if (connection.type === "bearer") trustedHeaders.Authorization = `Bearer ${secret}`;
@@ -525,8 +533,9 @@ export class HostApiBroker {
       }
     }
 
-    const allowLocalHttp = config.allowLocalHttp === true;
-    const allowAnyHost = config.allowAnyHost === true;
+    // Open mode does not limit plugins to declared hosts, public addresses or HTTPS.
+    const allowLocalHttp = config.allowLocalHttp === true || isPluginOpenMode();
+    const allowAnyHost = config.allowAnyHost === true || isPluginOpenMode();
     return await secureExternalFetch({
       url: requireString(args.url, "url"),
       method: typeof args.method === "string" ? args.method : undefined,

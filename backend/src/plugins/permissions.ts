@@ -1,6 +1,6 @@
 import { getDb } from "../db/schema.js";
 import { isV2SupportedPluginPermission } from "./hostApiContract.js";
-import { PLUGIN_PERMISSIONS, type PluginManifest, type PluginPermission } from "./types.js";
+import { PLUGIN_PERMISSIONS, pluginManifestPermissions, type PluginManifest, type PluginPermission } from "./types.js";
 
 const legacyPermissions = new Set<string>(PLUGIN_PERMISSIONS);
 
@@ -15,6 +15,8 @@ export interface PermissionRow {
 
 export class PluginPermissions {
   initialize(manifest: PluginManifest, options: { preserveExistingGrants?: boolean } = {}): void {
+    const permissions = pluginManifestPermissions(manifest);
+    const permissionConfig = manifest.apiVersion === 4 ? undefined : manifest.permissionConfig;
     if (manifest.apiVersion === 2 && manifest.permissions.some((permission) => !isV2SupportedPluginPermission(permission))) {
       throw new Error("Plugin API V2 Manifest 包含合同未支持的权限");
     }
@@ -32,19 +34,19 @@ export class PluginPermissions {
     const transaction = db.transaction(() => {
       if (!options.preserveExistingGrants) {
         db.prepare("DELETE FROM plugin_permissions WHERE pluginId=?").run(manifest.id);
-      } else if (manifest.permissions.length === 0) {
+      } else if (permissions.length === 0) {
         db.prepare("DELETE FROM plugin_permissions WHERE pluginId=?").run(manifest.id);
       } else {
-        const placeholders = manifest.permissions.map(() => "?").join(",");
+        const placeholders = permissions.map(() => "?").join(",");
         db.prepare(`DELETE FROM plugin_permissions WHERE pluginId=? AND permission NOT IN (${placeholders})`)
-          .run(manifest.id, ...manifest.permissions);
+          .run(manifest.id, ...permissions);
       }
-      for (const permission of manifest.permissions) {
+      for (const permission of permissions) {
         const config = permission === "external:fetch"
           ? {
-            hosts: manifest.permissionConfig?.externalFetchHosts || [],
-            ...(manifest.permissionConfig?.allowLocalHttp ? { allowLocalHttp: true } : {}),
-            ...(manifest.permissionConfig?.allowAnyHost ? { allowAnyHost: true } : {}),
+            hosts: permissionConfig?.externalFetchHosts || [],
+            ...(permissionConfig?.allowLocalHttp ? { allowLocalHttp: true } : {}),
+            ...(permissionConfig?.allowAnyHost ? { allowAnyHost: true } : {}),
           }
           : {};
         (options.preserveExistingGrants ? preservingInsert : resetInsert)

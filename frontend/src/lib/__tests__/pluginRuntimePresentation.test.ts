@@ -11,6 +11,14 @@ describe("plugin runtime presentation", () => {
       expect(presentation.executionLabel).not.toBe("不执行代码");
     }
   });
+  it("never describes V4 code as sandboxed, zero-code or limited by permissions", () => {
+    for (const plugin of [{ apiVersion: 4, runtime: "unrestricted", permissions: [], actions: [] }, { executionMode: "unrestricted" }]) {
+      const presentation = getPluginRuntimePresentation(plugin);
+      expect(presentation.declarative).toBe(false);
+      expect(presentation.runtimeLabel).toBe("开放插件");
+      expect(presentation.permissionLabel).toBe("不受权限限制");
+    }
+  });
   it("identifies declarative extensions by runtime or execution mode", () => {
     expect(isDeclarativePluginRuntime({ runtime: "declarative" })).toBe(true);
     expect(isDeclarativePluginRuntime({ executionMode: "declarative-zero-code" })).toBe(true);

@@ -109,6 +109,7 @@ export function ExtensionIcon({ listing, size = "md" }: { listing: Pick<Extensio
 
 export function runtimeLabel(listing: Pick<ExtensionListing, "kind" | "runtime" | "apiVersion">, t: TFunction): string {
   if (listing.kind === "builtin") return t("extensionCenter.runtime.builtin");
+  if (listing.apiVersion === 4) return t("extensionCenter.runtime.unrestricted");
   if (listing.apiVersion === 3) return t("pluginApps.executionLabel");
   if (listing.runtime === "declarative") return t("extensionCenter.runtime.declarative");
   if (listing.runtime === "node-action") return t("extensionCenter.runtime.node");

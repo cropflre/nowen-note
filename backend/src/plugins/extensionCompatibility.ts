@@ -2,7 +2,8 @@ import { getDb } from "../db/schema.js";
 import { nowenVersionSatisfies } from "./manifest.js";
 import { getApplicationV3FeatureFlags } from "./applicationV3.js";
 import type { ExtensionPolicyDocument } from "./extensionPolicy.js";
-import type { PluginManifest, PluginRegistryRecord, PluginSource, PluginTrustLevel } from "./types.js";
+import { isPluginOpenMode } from "./featureFlags.js";
+import { pluginManifestPublisher, type PluginManifest, type PluginRegistryRecord, type PluginSource, type PluginTrustLevel } from "./types.js";
 
 export interface ExtensionCompatibilityInput {
   manifest: PluginManifest;
@@ -13,7 +14,7 @@ export interface ExtensionCompatibilityInput {
   nodeRuntimeConfirmed: boolean;
 }
 
-export type ExtensionRunner = "node-action" | "sandbox-js" | "declarative";
+export type ExtensionRunner = "node-action" | "sandbox-js" | "declarative" | "unrestricted";
 
 export type ExtensionCompatibilityResult =
   | { allowed: true; runner: ExtensionRunner }
@@ -45,7 +46,8 @@ export function resolveExtensionCompatibility(input: ExtensionCompatibilityInput
   if (!validTrustSource) return denied("PLUGIN_TRUST_SOURCE_INVALID", "插件来源与信任等级不匹配");
   if (INVALID_SIGNATURE_STATES.has(signatureState)) return denied("PLUGIN_SIGNATURE_INVALID", "插件签名无效或已被撤销");
   if (BLOCKED_ADVISORY_STATES.has(advisoryState)) return denied("PLUGIN_ADVISORY_BLOCKED", "插件版本存在严重安全公告，已拒绝运行");
-  if (!nowenVersionSatisfies(manifest.engines.nowen)) return denied("PLUGIN_NOWEN_INCOMPATIBLE", `插件要求 Nowen ${manifest.engines.nowen}`);
+  const requiredVersion = manifest.engines?.nowen;
+  if (requiredVersion && !nowenVersionSatisfies(requiredVersion)) return denied("PLUGIN_NOWEN_INCOMPATIBLE", `插件要求 Nowen ${requiredVersion}`);
 
   if (manifest.apiVersion === 2 && manifest.runtime !== "declarative") {
     const runtimePlatforms = manifest.runtimePlatform || manifest.platforms;
@@ -60,7 +62,7 @@ export function resolveExtensionCompatibility(input: ExtensionCompatibilityInput
 
   if (policy.blockedExtensions.includes(manifest.id)) return denied("PLUGIN_POLICY_DENIED", "插件被企业策略阻止");
   if (policy.allowedExtensions.length && !policy.allowedExtensions.includes(manifest.id)) return denied("PLUGIN_POLICY_DENIED", "插件不在企业允许列表");
-  if (manifest.apiVersion !== 1 && policy.allowedPublishers.length && !policy.allowedPublishers.includes(manifest.publisher)) return denied("PLUGIN_POLICY_DENIED", "Publisher 不在企业允许列表");
+  if (manifest.apiVersion !== 1 && policy.allowedPublishers.length && !policy.allowedPublishers.includes(pluginManifestPublisher(manifest) || "")) return denied("PLUGIN_POLICY_DENIED", "Publisher 不在企业允许列表");
   if (
     input.trustLevel === "official" && !policy.allowOfficial
     || input.trustLevel === "verified" && !policy.allowVerified
@@ -78,6 +80,12 @@ export function resolveExtensionCompatibility(input: ExtensionCompatibilityInput
 
   if (manifest.runtime === "declarative") return { allowed: true, runner: "declarative" };
 
+  if (manifest.apiVersion === 4) {
+    if (!isPluginOpenMode()) return denied("PLUGIN_OPEN_MODE_REQUIRED", "插件开放模式已关闭，API V4 插件不会运行");
+    if (!policy.allowNodeRuntime) return denied("PLUGIN_POLICY_DENIED", "企业策略禁止 Node Runtime，API V4 插件不会运行");
+    return { allowed: true, runner: "unrestricted" };
+  }
+
   if (input.source === "registry" && input.trustLevel === "community" && manifest.runtime === "node-action") return denied("PLUGIN_COMMUNITY_NODE_RUNTIME_DENIED", "Registry Community V2 插件只能使用 sandbox-js");
   if (manifest.runtime === "sandbox-js") return { allowed: true, runner: "sandbox-js" };
 
@@ -85,7 +93,7 @@ export function resolveExtensionCompatibility(input: ExtensionCompatibilityInput
 
   const manualInstall = input.source === "package" || input.source === "dev";
   if (manualInstall) {
-    if (!input.nodeRuntimeConfirmed) return denied("PLUGIN_NODE_RUNTIME_CONFIRMATION_REQUIRED", "手动安装的 V2 Node Runtime 插件需要当前管理员二次确认", true);
+    if (!input.nodeRuntimeConfirmed && !isPluginOpenMode()) return denied("PLUGIN_NODE_RUNTIME_CONFIRMATION_REQUIRED", "手动安装的 V2 Node Runtime 插件需要当前管理员二次确认", true);
     return { allowed: true, runner: "node-action" };
   }
   if (!policy.allowNodeRuntime) return denied("PLUGIN_POLICY_DENIED", "企业策略禁止 V2 Node Runtime");
