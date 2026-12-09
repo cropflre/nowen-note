@@ -456,6 +456,8 @@ export function KnowledgeTreePanel({
     collapsedIds: new Set<string>(),
   }));
   const [draft, setDraft] = useState<KnowledgeTreeInlineDraft | null>(null);
+  const draftParentIdRef = useRef<string | null>(null);
+  draftParentIdRef.current = draft?.parentId ?? null;
   const [permissionsNode, setPermissionsNode] = useState<KnowledgeTreeNode | null>(null);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [movingNode, setMovingNode] = useState<KnowledgeTreeNode | null>(null);
@@ -543,9 +545,10 @@ export function KnowledgeTreePanel({
         new Map([...owned.nodes, ...shared].map((node) => [node.id, node])).values(),
       );
       if (requestExpansionScope !== getKnowledgeTreeExpansionScope()) return;
+      const activeDraftParentId = draftParentIdRef.current;
       const expandableNodeIds = new Set(
         merged
-          .filter((node) => node.nodeType === "folder" || node.childCount > 0)
+          .filter((node) => node.nodeType === "folder" || node.childCount > 0 || node.id === activeDraftParentId)
           .map((node) => node.id),
       );
       setNodes(merged);
@@ -1855,6 +1858,7 @@ export function KnowledgeTreePanel({
               )}
               title={t("auditI18n.newDocument")}
               aria-label={`在“${node.title}”下新建文档`}
+              data-knowledge-tree-create-trigger="node"
             >
               <Plus size={13} />
             </button>
@@ -1874,10 +1878,10 @@ export function KnowledgeTreePanel({
             title={t("auditI18n.more")}
           ><MoreHorizontal size={14} /></button>
         </div>
-        {isExpanded && (
+        {(isExpanded || draft?.parentId === node.id) && (
           <>
             {draft?.parentId === node.id && renderDraft(depth + 1)}
-            {childNodes.map((child) => renderNode(child, depth + 1))}
+            {isExpanded && childNodes.map((child) => renderNode(child, depth + 1))}
           </>
         )}
       </div>
@@ -1939,6 +1943,7 @@ export function KnowledgeTreePanel({
           variant === "mobile" ? "w-8" : "w-6",
         )}
         title={t("auditI18n.newRootFolder")}
+        data-knowledge-tree-create-trigger="root"
       >
         <Plus size={variant === "mobile" ? 15 : 14} />
       </button>
@@ -2050,6 +2055,7 @@ export function KnowledgeTreePanel({
               onClick={() => startInlineCreate(null, "folder")}
               className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
               title={t("auditI18n.newRootFolder")}
+              data-knowledge-tree-create-trigger="root"
             >
               <Plus size={14} />
             </button>

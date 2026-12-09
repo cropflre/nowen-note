@@ -129,3 +129,148 @@ test("tree structure apply detects concurrent moves and rejects unsafe parents",
   apply(db, { userId: "owner", workspaceId: null, entityId: "mindmap:map", operation: "delete" });
   assert.equal(db.prepare("SELECT 1 FROM knowledge_tree_nodes WHERE id = 'mindmap:map'").get(), undefined);
 });
+
+test("DCC-004: child note under a root document normalizes hidden container baseParentId while preserving real move conflicts", async () => {
+  await import("../src/runtime/knowledge-tree-migration-bootstrap.js");
+  const { getDb } = await import("../src/db/schema.js");
+  const { createKnowledgeChild, ROOT_DOCUMENT_NOTEBOOK_PREFIX } = await import("../src/services/knowledgeTree.js");
+  const { applyKnowledgeTreeStructureMutation: apply } = await import("../src/sync/knowledgeTreeStructure.js");
+  const { applyMutation } = await import("../src/sync/apply.js");
+  const { coalesceMutations } = await import("../src/sync/push.js");
+  const { createProfile, switchActiveProfile } = await import("../src/sync/profile.js");
+  const { ensureDevice } = await import("../src/sync/device.js");
+  const { markKnowledgeTreeSyncReady } = await import("../src/sync/knowledgeTreeReadiness.js");
+  const { listPendingMutationBatch } = await import("../src/sync/outbox.js");
+
+  const db = getDb();
+  const rootUser = "root-child-owner";
+  db.prepare("INSERT INTO users (id, username, passwordHash) VALUES (?, ?, 'hash')").run(rootUser, rootUser);
+  const profile = createProfile(db, { name: "根文档子笔记同步", serverUrl: "http://root-child.test" });
+  switchActiveProfile(db, profile.id);
+  ensureDevice(db, { profileId: profile.id, platform: "test" });
+  db.prepare("UPDATE sync_profiles SET bootstrapStatus = 'ready' WHERE id = ?").run(profile.id);
+  markKnowledgeTreeSyncReady(db, profile.id, "personal");
+
+  // 1. 客户端在根目录顶级笔记下新建子笔记：Outbox 经 coalesceMutations 后必须把隐藏容器 baseParentId 归一化为 null。
+  const rootNote = createKnowledgeChild({
+    actorUserId: rootUser, workspaceId: null, parentId: null,
+    nodeType: "note", title: "根目录父笔记", db,
+  });
+  db.prepare("DELETE FROM sync_outbox").run();
+
+  const childNote = createKnowledgeChild({
+    actorUserId: rootUser, workspaceId: null, parentId: rootNote.id,
+    nodeType: "note", title: "根笔记下的子笔记", db,
+  });
+  assert.equal(childNote.parentId, rootNote.id);
+
+  const outboxRows = listPendingMutationBatch(db, 50, profile.id, "personal", true);
+  const batched = coalesceMutations(outboxRows);
+  const treeMutation = batched.find((m) => m.entityType === "knowledge_tree_node" && m.entityId === childNote.id);
+  assert.ok(treeMutation, "新建子笔记必须生成 knowledge_tree_node 变更");
+  assert.equal(treeMutation.payload?.parentId, rootNote.id);
+  assert.equal(treeMutation.payload?.baseParentId, null, "隐藏根容器 baseParentId 必须在推送前归一化为 null");
+
+  // 2. 服务端侧模拟：先收 note（落库后服务端投影父节点为 null），再收旧客户端仍带隐藏容器 baseParentId 的 knowledge_tree_node。
+  const legacyChildId = "22222222-2222-4222-8222-222222222222";
+  const hiddenContainerNotebookId = `${ROOT_DOCUMENT_NOTEBOOK_PREFIX}personal:${rootUser}`;
+  const hiddenContainerNodeId = `notebook:${hiddenContainerNotebookId}`;
+  db.transaction(() => applyMutation(db, {
+    userId: rootUser,
+    workspaceId: null,
+    deviceId: "legacy-desktop-163",
+    mutationId: "legacy-root-child-note-1",
+    entityType: "note",
+    entityId: legacyChildId,
+    operation: "upsert",
+    payload: {
+      id: legacyChildId,
+      notebookId: hiddenContainerNotebookId,
+      title: "旧客户端根子笔记",
+      content: "{}",
+      contentText: "",
+      contentFormat: "tiptap-json",
+      sortOrder: 3,
+      version: 1,
+    },
+  }))();
+
+  const beforeTree = db.prepare("SELECT parentId, sortOrder, isDeleted FROM knowledge_tree_nodes WHERE id = ?")
+    .get(`note:${legacyChildId}`) as { parentId: string | null; sortOrder: number; isDeleted: number };
+  assert.deepEqual(beforeTree, { parentId: null, sortOrder: 3, isDeleted: 0 });
+
+  const appliedLegacy = db.transaction(() => applyMutation(db, {
+    userId: rootUser,
+    workspaceId: null,
+    deviceId: "legacy-desktop-163",
+    mutationId: "legacy-root-child-tree-1",
+    entityType: "knowledge_tree_node",
+    entityId: `note:${legacyChildId}`,
+    operation: "upsert",
+    payload: {
+      id: `note:${legacyChildId}`,
+      resourceType: "note",
+      resourceId: legacyChildId,
+      parentId: rootNote.id,
+      sortOrder: 3,
+      isDeleted: 0,
+      deletedAt: null,
+      baseParentId: hiddenContainerNodeId,
+      baseSortOrder: 3,
+      baseIsDeleted: 0,
+    },
+  }))();
+  assert.equal(appliedLegacy.status, "applied");
+  const afterTree = db.prepare("SELECT parentId, sortOrder, isDeleted FROM knowledge_tree_nodes WHERE id = ?")
+    .get(`note:${legacyChildId}`) as { parentId: string | null; sortOrder: number; isDeleted: number };
+  assert.deepEqual(afterTree, { parentId: rootNote.id, sortOrder: 3, isDeleted: 0 });
+
+  // 3. 真实并发冲突不能被放宽：另一台设备已把节点移入真实文件夹时，带隐藏容器 baseParentId 的旧基线仍必须报 VERSION_CONFLICT。
+  const realFolder = createKnowledgeChild({
+    actorUserId: rootUser, workspaceId: null, parentId: null,
+    nodeType: "folder", title: "真实文件夹", db,
+  });
+  db.prepare("UPDATE knowledge_tree_nodes SET parentId = ? WHERE id = ?").run(realFolder.id, `note:${legacyChildId}`);
+  assert.throws(
+    () => apply(db, {
+      userId: rootUser,
+      workspaceId: null,
+      entityId: `note:${legacyChildId}`,
+      operation: "upsert",
+      payload: {
+        id: `note:${legacyChildId}`,
+        resourceType: "note",
+        resourceId: legacyChildId,
+        parentId: rootNote.id,
+        sortOrder: 3,
+        isDeleted: 0,
+        baseParentId: hiddenContainerNodeId,
+        baseSortOrder: 3,
+        baseIsDeleted: 0,
+      },
+    }),
+    (error: { code: string }) => error.code === "VERSION_CONFLICT",
+  );
+
+  // 4. 目标 parentId 不允许指向隐藏根容器本身。
+  assert.throws(
+    () => apply(db, {
+      userId: rootUser,
+      workspaceId: null,
+      entityId: `note:${legacyChildId}`,
+      operation: "upsert",
+      payload: {
+        id: `note:${legacyChildId}`,
+        resourceType: "note",
+        resourceId: legacyChildId,
+        parentId: hiddenContainerNodeId,
+        sortOrder: 3,
+        isDeleted: 0,
+        baseParentId: realFolder.id,
+        baseSortOrder: 3,
+        baseIsDeleted: 0,
+      },
+    }),
+    (error: { code: string }) => error.code === "MISSING_DEPENDENCY",
+  );
+});

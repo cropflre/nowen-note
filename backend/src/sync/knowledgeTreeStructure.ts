@@ -2,8 +2,10 @@ import type Database from "better-sqlite3";
 import { hasKnowledgeCapability, resolveKnowledgeNodeAccess } from "../services/knowledgeCapabilities.js";
 import { SyncError } from "./errors.js";
 import { resolveAuthorizedScope } from "./scope.js";
-import { moveKnowledgeNode } from "../services/knowledgeTreeRootDocuments.js";
+import { moveKnowledgeNode, ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "../services/knowledgeTreeRootDocuments.js";
 import { applyKnowledgeTreeLifecycle } from "./knowledgeTreeLifecycle.js";
+
+const ROOT_DOCUMENT_TREE_NODE_PREFIX = `notebook:${ROOT_DOCUMENT_NOTEBOOK_PREFIX}`;
 
 interface TreeRow {
   id: string;
@@ -54,7 +56,14 @@ function parseStructure(payload: Record<string, unknown>, prefix: "" | "base"): 
   if (prefix && !(parentKey in payload) && !(sortKey in payload) && !(deletedKey in payload)) {
     return null; // Initial projection; the business entity creates the same node first.
   }
-  const parentId = payload[parentKey];
+  const rawParentId = payload[parentKey];
+  // 兼容旧客户端：根级笔记下新建/移动子节点时，本地事务临时激活隐藏容器会产生
+  // notebook:__nowen_root_documents__:* 作为 baseParentId，而远端初始投影父节点为 null。
+  const parentId = prefix === "base"
+    && typeof rawParentId === "string"
+    && rawParentId.startsWith(ROOT_DOCUMENT_TREE_NODE_PREFIX)
+    ? null
+    : rawParentId;
   // Root-document placement can allocate negative sort positions. Keep signed safe integers.
   const sortOrder = payload[sortKey];
   const isDeleted = payload[deletedKey];

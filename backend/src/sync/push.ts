@@ -4,6 +4,26 @@ import type { SyncOutboxRow } from "./types";
 import type { PushMutationPayload } from "./remote";
 import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
+import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "../services/knowledgeTreeRootDocuments";
+
+const ROOT_DOCUMENT_TREE_NODE_PREFIX = `notebook:${ROOT_DOCUMENT_NOTEBOOK_PREFIX}`;
+
+function normalizeTreeMutationPayload(
+  entityType: SyncOutboxRow["entityType"],
+  payload: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (
+    entityType !== "knowledge_tree_node"
+    || !payload
+    || typeof payload.baseParentId !== "string"
+    || !payload.baseParentId.startsWith(ROOT_DOCUMENT_TREE_NODE_PREFIX)
+  ) {
+    return payload;
+  }
+  // 根文档隐藏容器仅在本地事务内临时激活，不参与远端持久知识树；
+  // 远端投影的初始父节点为 null，推送前归一化 baseParentId 避免误报 VERSION_CONFLICT。
+  return { ...payload, baseParentId: null };
+}
 
 /**
  * Mutation Coalescing。
@@ -58,7 +78,7 @@ export function coalesceMutations(rows: SyncOutboxRow[]): CoalescedMutation[] {
         entityId: row.entityId,
         operation: row.operation,
         baseVersion: row.baseVersion ?? undefined,
-        payload: parsePayload(row.payload),
+        payload: normalizeTreeMutationPayload(row.entityType, parsePayload(row.payload)),
         supersededIds: [],
       });
       order.push(key);
@@ -83,15 +103,15 @@ export function coalesceMutations(rows: SyncOutboxRow[]): CoalescedMutation[] {
       && ("baseParentId" in previousPayload || "baseSortOrder" in previousPayload || "baseIsDeleted" in previousPayload)
     ) {
       // 与 baseVersion 同理：连续多次本地移动/排序合并时，保留最早一次变更前的远端基线字段。
-      existing.payload = {
+      existing.payload = normalizeTreeMutationPayload(row.entityType, {
         ...nextPayload,
         baseParentId: previousPayload.baseParentId,
         baseSortOrder: previousPayload.baseSortOrder,
         baseIsDeleted: previousPayload.baseIsDeleted,
         baseDeletedAt: previousPayload.baseDeletedAt,
-      };
+      });
     } else {
-      existing.payload = nextPayload;
+      existing.payload = normalizeTreeMutationPayload(row.entityType, nextPayload);
     }
     // baseVersion 保持最早那条：它才代表"这串修改的共同祖先"。
     // An absent first base means creation. Later local revisions must not turn

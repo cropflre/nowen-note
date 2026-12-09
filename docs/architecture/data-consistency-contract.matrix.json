@@ -288,7 +288,8 @@
         { "file": "backend/tests/html-attachment-notes.test.ts", "case": "HTML 附件转笔记版本冲突：源笔记已更新时 409 并返回服务端版本，不创建笔记 (DCC-004)" },
         { "file": "backend/tests/html-note-format.test.ts", "case": "富文本 ↔ HTML 转换遇到旧版本返回 409，正文与格式都不被覆盖 (DCC-004)" },
         { "file": "backend/tests/html-note-format.test.ts", "case": "锁定笔记与含加密块的笔记不能转为 HTML，正文与格式保持原样 (DCC-004)" },
-        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "refuses notes that contain encrypted blocks, in rich text and in Markdown" }
+        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "refuses notes that contain encrypted blocks, in rich text and in Markdown" },
+        { "file": "backend/tests/sync-v2-knowledge-tree-structure.test.ts", "case": "DCC-004: child note under a root document normalizes hidden container baseParentId while preserving real move conflicts" }
       ]
     },
     {
