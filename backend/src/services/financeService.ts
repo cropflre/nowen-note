@@ -144,6 +144,65 @@ function clientId(value: unknown): string {
   return value.toLowerCase();
 }
 
+const TRANSACTION_BASE_FIELDS = [
+  "type",
+  "amountCents",
+  "accountId",
+  "targetAccountId",
+  "categoryId",
+  "occurredOn",
+  "note",
+  "tags",
+  "linkedItemId",
+  "linkedNoteId",
+  "externalId",
+  "payee",
+  "source",
+  "importHash",
+  "timeAmountHash",
+  "amountGrossCents",
+  "refundCents",
+] as const;
+
+const TRANSACTION_CREATE_FIELDS = new Set<string>([
+  ...TRANSACTION_BASE_FIELDS,
+  "id",
+  "createAssetItem",
+]);
+
+const TRANSACTION_UPDATE_FIELDS = new Set<string>(TRANSACTION_BASE_FIELDS);
+
+const TRANSACTION_READONLY_FIELDS = new Set<string>([
+  "importBatchId",
+  "userId",
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
+]);
+
+function assertSupportedFields(body: Body, allowed: ReadonlySet<string>): void {
+  const unsupported: string[] = [];
+  const readOnly: string[] = [];
+  for (const key of Object.keys(body)) {
+    if (body[key] === undefined) continue;
+    if (allowed.has(key)) continue;
+    if (TRANSACTION_READONLY_FIELDS.has(key)) readOnly.push(key);
+    else unsupported.push(key);
+  }
+  if (readOnly.length > 0 || unsupported.length > 0) {
+    const parts: string[] = [];
+    if (readOnly.length > 0) parts.push(`read-only field(s): ${readOnly.join(", ")}`);
+    if (unsupported.length > 0) parts.push(`unsupported field(s): ${unsupported.join(", ")}`);
+    throw bad("UNSUPPORTED_FIELD", `Transaction request contains ${parts.join("; ")}`);
+  }
+}
+
+function optionalShortText(value: unknown, field: string, max: number): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  const normalized = text(value, field, max);
+  return normalized || null;
+}
+
 function now(): string {
   return new Date().toISOString();
 }
@@ -633,12 +692,11 @@ export class FinanceService {
     const categoryKind: CategoryKind | null = type === "expense" || type === "income" ? type : null;
     const categoryId = categoryKind ? this.assertCategoryKind(optionalId(pick("categoryId"), "categoryId"), categoryKind) : null;
     const tagValue = has(body, "tags") ? body.tags : base ? JSON.parse(base.tagsJson) : undefined;
-    const rawExternalId = pick("externalId");
-    const externalId = rawExternalId === undefined || rawExternalId === null || rawExternalId === ""
-      ? null
-      : text(rawExternalId, "externalId", 160);
+    const externalId = optionalShortText(pick("externalId"), "externalId", 160);
     const payee = text(pick("payee"), "payee", 200);
     const source = text(pick("source"), "source", 40);
+    const importHash = optionalShortText(pick("importHash"), "importHash", 128);
+    const timeAmountHash = optionalShortText(pick("timeAmountHash"), "timeAmountHash", 128);
     const rawGross = pick("amountGrossCents");
     const amountGrossCents = rawGross === undefined || rawGross === null
       ? null
@@ -661,6 +719,8 @@ export class FinanceService {
       externalId,
       payee,
       source,
+      importHash,
+      timeAmountHash,
       amountGrossCents,
       refundCents,
     };
@@ -668,6 +728,7 @@ export class FinanceService {
 
   /** 创建流水；expense 可附带 createAssetItem，在同一事务内建物品并双向关联。 */
   createTransaction(body: Body): { created: boolean; transaction: ReturnType<FinanceService["getTransaction"]>; item?: ReturnType<FinanceService["getAsset"]> } {
+    assertSupportedFields(body, TRANSACTION_CREATE_FIELDS);
     const id = clientId(body.id);
     return this.db.transaction(() => {
       const existing = this.db.prepare("SELECT userId FROM finance_transactions WHERE id = ?").get(id) as { userId: string } | undefined;
@@ -704,12 +765,12 @@ export class FinanceService {
         INSERT INTO finance_transactions (
           id, userId, type, amountCents, categoryId, accountId, targetAccountId, occurredOn,
           note, tagsJson, linkedItemId, linkedNoteId,
-          externalId, payee, source, amountGrossCents, refundCents
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          externalId, payee, source, importHash, timeAmountHash, amountGrossCents, refundCents
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id, this.userId, tx.type, tx.amountCents, tx.categoryId, tx.accountId, tx.targetAccountId, tx.occurredOn,
         tx.note, tx.tagsJson, tx.linkedItemId, tx.linkedNoteId,
-        tx.externalId, tx.payee, tx.source, tx.amountGrossCents, tx.refundCents,
+        tx.externalId, tx.payee, tx.source, tx.importHash, tx.timeAmountHash, tx.amountGrossCents, tx.refundCents,
       );
     } catch (error) {
       if (isUniqueExternalIdError(error)) {
@@ -726,6 +787,7 @@ export class FinanceService {
   }
 
   updateTransaction(id: string, body: Body) {
+    assertSupportedFields(body, TRANSACTION_UPDATE_FIELDS);
     return this.db.transaction(() => {
       const current = this.getTransactionRow(id);
       const locked = current.type === "adjustment"
@@ -742,13 +804,13 @@ export class FinanceService {
           UPDATE finance_transactions
           SET type = ?, amountCents = ?, categoryId = ?, accountId = ?, targetAccountId = ?, occurredOn = ?,
               note = ?, tagsJson = ?, linkedItemId = ?, linkedNoteId = ?,
-              externalId = ?, payee = ?, source = ?, amountGrossCents = ?, refundCents = ?,
+              externalId = ?, payee = ?, source = ?, importHash = ?, timeAmountHash = ?, amountGrossCents = ?, refundCents = ?,
               updatedAt = datetime('now')
           WHERE id = ? AND userId = ?
         `).run(
           tx.type, tx.amountCents, tx.categoryId, tx.accountId, tx.targetAccountId, tx.occurredOn,
           tx.note, tx.tagsJson, tx.linkedItemId, tx.linkedNoteId,
-          tx.externalId, tx.payee, tx.source, tx.amountGrossCents, tx.refundCents,
+          tx.externalId, tx.payee, tx.source, tx.importHash, tx.timeAmountHash, tx.amountGrossCents, tx.refundCents,
           id, this.userId,
         );
       } catch (error) {
@@ -1185,6 +1247,8 @@ function publicTransaction(row: TransactionRow & Record<string, unknown>) {
     payee: row.payee ?? "",
     source: row.source ?? "",
     importBatchId: row.importBatchId ?? null,
+    importHash: row.importHash ?? null,
+    timeAmountHash: row.timeAmountHash ?? null,
     amountGrossCents: row.amountGrossCents ?? null,
     refundCents: row.refundCents ?? 0,
     createdAt: row.createdAt, updatedAt: row.updatedAt,
