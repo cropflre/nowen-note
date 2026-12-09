@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+
+### Called after upgrade. Runtime symlinks will be refreshed on next start.
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    rm -rf "${TRIM_PKGVAR}/runtime"
+fi
+exit 0

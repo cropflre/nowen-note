@@ -1,0 +1,373 @@
+#!/bin/bash
+set -euo pipefail
+
+# =============================================================================
+# 弄文笔记（Nowen Note）飞牛 fnOS 原生版主控脚本
+# -----------------------------------------------------------------------------
+# 约定：
+#   - 接收参数：start | stop | status | restart
+#   - status 返回 0 表示运行中，返回 3 表示未运行
+#   - 严禁硬编码 /var/apps/... 路径，全部基于 TRIM_APPDEST / TRIM_PKGVAR 解析
+#   - 严禁设置 ELECTRON_USER_DATA，保证后端处于标准 server 模式
+#   - 密钥、正文与凭据不得写入日志
+# =============================================================================
+
+APP_NAME="${TRIM_APPNAME:-{{APPNAME}}}"
+APP_DEST="${TRIM_APPDEST:?TRIM_APPDEST is required}"
+PKG_VAR="${TRIM_PKGVAR:?TRIM_PKGVAR is required}"
+DEFAULT_PORT="{{SERVICE_PORT}}"
+PORT="${TRIM_SERVICE_PORT:-${PORT:-$DEFAULT_PORT}}"
+
+NODE_BIN="${APP_DEST}/bin/node"
+FFMPEG_BIN="${APP_DEST}/bin/ffmpeg"
+SERVER_DIR="${APP_DEST}/server"
+RUNTIME_DIR="${PKG_VAR}/runtime"
+PID_FILE="${PKG_VAR}/${APP_NAME}.pid"
+LOG_FILE="${PKG_VAR}/${APP_NAME}.log"
+DATA_DIR_CONF="${PKG_VAR}/data-dir.conf"
+UPDATER_STATE_DIR="${PKG_VAR}/updater"
+MAX_LOG_BYTES=$((10 * 1024 * 1024))
+
+log_msg() {
+    mkdir -p "$PKG_VAR"
+    printf '[%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG_FILE"
+}
+
+rotate_log_if_needed() {
+    mkdir -p "$PKG_VAR"
+    if [ -f "$LOG_FILE" ]; then
+        local size
+        size="$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)"
+        if [ "${size:-0}" -ge "$MAX_LOG_BYTES" ]; then
+            mv -f "$LOG_FILE" "${LOG_FILE}.1" 2>/dev/null || true
+        fi
+    fi
+}
+
+# 确定持久化数据目录：
+#   1. 显式传入 NOWEN_DATA_DIR 时直接使用（测试或高级配置）
+#   2. 否则沿用首次启动写入的 data-dir.conf，防止升级后数据目录漂移
+#   3. 首次启动优先选择飞牛挂载的可写数据共享目录，否则回退到 ${TRIM_PKGVAR}/data
+resolve_data_dir() {
+    if [ -n "${NOWEN_DATA_DIR:-}" ]; then
+        printf '%s' "$NOWEN_DATA_DIR"
+        return 0
+    fi
+
+    if [ -s "$DATA_DIR_CONF" ]; then
+        local saved
+        saved="$(head -n 1 "$DATA_DIR_CONF" | tr -d '\r\n')"
+        if [ -n "$saved" ] && mkdir -p "$saved" 2>/dev/null && [ -w "$saved" ]; then
+            printf '%s' "$saved"
+            return 0
+        fi
+    fi
+
+    local chosen=""
+    if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+        local IFS=':'
+        local share_path
+        for share_path in $TRIM_DATA_SHARE_PATHS; do
+            [ -n "$share_path" ] || continue
+            case "$share_path" in
+                */data)
+                    if mkdir -p "$share_path" 2>/dev/null && [ -w "$share_path" ]; then
+                        chosen="$share_path"
+                        break
+                    fi
+                    ;;
+            esac
+        done
+        if [ -z "$chosen" ]; then
+            for share_path in $TRIM_DATA_SHARE_PATHS; do
+                [ -n "$share_path" ] || continue
+                if mkdir -p "${share_path}/data" 2>/dev/null && [ -w "${share_path}/data" ]; then
+                    chosen="${share_path}/data"
+                    break
+                fi
+            done
+        fi
+    fi
+
+    if [ -z "$chosen" ]; then
+        chosen="${PKG_VAR}/data"
+    fi
+
+    mkdir -p "$chosen"
+    printf '%s\n' "$chosen" > "$DATA_DIR_CONF"
+    printf '%s' "$chosen"
+}
+
+# 构建运行工作区：
+# 后端多个模块以 process.cwd()/data 作为数据根目录，以 process.cwd()/{package.json,backend,frontend,packages}
+# 作为程序目录。在可写的 ${TRIM_PKGVAR}/runtime 下维护符号链接，既保持 ${TRIM_APPDEST} 只读，
+# 又让全部数据落盘到持久化 ${DATA_DIR}。
+prepare_runtime_workspace() {
+    local data_dir="$1"
+    mkdir -p "$RUNTIME_DIR" "$data_dir" "$UPDATER_STATE_DIR"
+    chmod 700 "$UPDATER_STATE_DIR" 2>/dev/null || true
+
+    ln -sfn "$data_dir" "${RUNTIME_DIR}/data"
+    ln -sfn "${SERVER_DIR}/package.json" "${RUNTIME_DIR}/package.json"
+    ln -sfn "${SERVER_DIR}/backend" "${RUNTIME_DIR}/backend"
+    ln -sfn "${SERVER_DIR}/frontend" "${RUNTIME_DIR}/frontend"
+    if [ -d "${SERVER_DIR}/packages" ]; then
+        ln -sfn "${SERVER_DIR}/packages" "${RUNTIME_DIR}/packages"
+    fi
+}
+
+gen_secret() {
+    if command -v openssl >/dev/null 2>&1; then
+        openssl rand -base64 48 | tr -d '\n'
+    elif [ -r /dev/urandom ]; then
+        head -c 64 /dev/urandom | base64 | tr -d '\n'
+    else
+        "$NODE_BIN" -e 'process.stdout.write(require("node:crypto").randomBytes(48).toString("base64"))'
+    fi
+}
+
+ensure_jwt_secret() {
+    local data_dir="$1"
+    local secret_file="${data_dir}/.jwt_secret"
+
+    if [ -n "${JWT_SECRET:-}" ] && [ "$(printf '%s' "$JWT_SECRET" | wc -c)" -ge 16 ]; then
+        export JWT_SECRET
+        return 0
+    fi
+
+    if [ -s "$secret_file" ] && [ "$(wc -c < "$secret_file")" -ge 16 ]; then
+        JWT_SECRET="$(tr -d '\r\n' < "$secret_file")"
+        export JWT_SECRET
+        log_msg "JWT_SECRET loaded from persisted secret file"
+        return 0
+    fi
+
+    local new_secret
+    new_secret="$(gen_secret)"
+    if [ "$(printf '%s' "$new_secret" | wc -c)" -lt 16 ]; then
+        log_msg "ERROR: failed to generate valid JWT_SECRET"
+        return 1
+    fi
+
+    (
+        umask 077
+        printf '%s' "$new_secret" > "$secret_file"
+    )
+    chmod 600 "$secret_file" 2>/dev/null || true
+    JWT_SECRET="$new_secret"
+    export JWT_SECRET
+    log_msg "JWT_SECRET auto-generated and persisted"
+}
+
+resolve_packaged_version() {
+    "$NODE_BIN" -e '
+const fs = require("node:fs");
+for (const [p, expectedName] of [
+  [process.argv[1], "nowen-note"],
+  [process.argv[2], "nowen-note-backend"],
+]) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
+    if (pkg.name === expectedName && pkg.version) {
+      process.stdout.write(String(pkg.version));
+      process.exit(0);
+    }
+  } catch {}
+}
+' "${SERVER_DIR}/package.json" "${SERVER_DIR}/backend/package.json" 2>/dev/null || true
+}
+
+is_managed_pid() {
+    local pid="$1"
+    [ -n "$pid" ] || return 1
+    case "$pid" in
+        *[!0-9]*) return 1 ;;
+    esac
+    kill -0 "$pid" 2>/dev/null || return 1
+
+    if [ -r "/proc/${pid}/cmdline" ]; then
+        local cmdline
+        cmdline="$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true)"
+        case "$cmdline" in
+            *index.hardened.js*|*startup-check.js*) return 0 ;;
+            *) return 1 ;;
+        esac
+    fi
+    return 0
+}
+
+get_running_pid() {
+    if [ ! -f "$PID_FILE" ]; then
+        return 1
+    fi
+    local pid
+    pid="$(head -n 1 "$PID_FILE" 2>/dev/null | tr -d '[:space:]')"
+    if is_managed_pid "$pid"; then
+        printf '%s' "$pid"
+        return 0
+    fi
+    return 1
+}
+
+wait_for_ready() {
+    local pid="$1"
+    local mode="$2"
+    local i=0
+    while [ "$i" -lt 30 ]; do
+        if ! is_managed_pid "$pid"; then
+            return 1
+        fi
+        if "$NODE_BIN" -e '
+const port = process.argv[1];
+const mode = process.argv[2];
+const path = mode === "upgrade-prompt" ? "/api/version" : "/api/health";
+fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(1000) })
+  .then((res) => {
+    if (mode === "upgrade-prompt" ? res.status === 200 : res.ok) process.exit(0);
+    process.exit(1);
+  })
+  .catch(() => process.exit(1));
+' "$PORT" "$mode" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+    # 进程仍在运行但初始化较慢（例如首次迁移大库），允许继续由后台完成启动
+    is_managed_pid "$pid"
+}
+
+start_app() {
+    rotate_log_if_needed
+
+    local existing_pid
+    if existing_pid="$(get_running_pid)"; then
+        log_msg "Already running (pid=${existing_pid})"
+        exit 0
+    fi
+    rm -f "$PID_FILE"
+
+    if [ ! -x "$NODE_BIN" ]; then
+        log_msg "ERROR: missing node binary at ${NODE_BIN}"
+        exit 1
+    fi
+
+    local data_dir
+    data_dir="$(resolve_data_dir)"
+    prepare_runtime_workspace "$data_dir"
+    ensure_jwt_secret "$data_dir"
+
+    local packaged_version
+    packaged_version="$(resolve_packaged_version)"
+    if [ -n "${NOWEN_APP_VERSION_OVERRIDE:-}" ]; then
+        export NOWEN_APP_VERSION="$NOWEN_APP_VERSION_OVERRIDE"
+    elif [ -n "$packaged_version" ]; then
+        export NOWEN_APP_VERSION="$packaged_version"
+    fi
+
+    export NODE_ENV="production"
+    export PORT="$PORT"
+    export NOWEN_DATA_DIR="$data_dir"
+    export DB_PATH="${data_dir}/nowen-note.db"
+    export FRONTEND_DIST="${SERVER_DIR}/frontend/dist"
+    export NOWEN_UPDATER_STATE_DIR="$UPDATER_STATE_DIR"
+    if [ -x "$FFMPEG_BIN" ]; then
+        export FFMPEG_PATH="$FFMPEG_BIN"
+    fi
+    unset ELECTRON_USER_DATA
+
+    # 数据库 schema 兼容性预检：避免降级旧包强行打开新版数据库
+    local startup_entry="backend/dist/index.hardened.js"
+    local startup_args=""
+    local ready_mode="normal"
+
+    cd "$RUNTIME_DIR"
+    set +e
+    "$NODE_BIN" backend/dist/startup-check.js >> "$LOG_FILE" 2>&1
+    local check_rc=$?
+    set -e
+
+    if [ "$check_rc" -eq 78 ]; then
+        log_msg "Database schema is newer than app version; starting upgrade prompt server on port ${PORT}"
+        startup_entry="backend/dist/startup-check.js"
+        startup_args="--serve"
+        ready_mode="upgrade-prompt"
+    elif [ "$check_rc" -ne 0 ]; then
+        log_msg "ERROR: startup-check failed with exit code ${check_rc}"
+        exit "$check_rc"
+    fi
+
+    log_msg "Starting ${APP_NAME} v${NOWEN_APP_VERSION:-unknown} on port ${PORT} (data=${data_dir})"
+    if [ -n "$startup_args" ]; then
+        nohup "$NODE_BIN" "$startup_entry" "$startup_args" >> "$LOG_FILE" 2>&1 < /dev/null &
+    else
+        nohup "$NODE_BIN" "$startup_entry" >> "$LOG_FILE" 2>&1 < /dev/null &
+    fi
+    local child_pid=$!
+    printf '%s\n' "$child_pid" > "$PID_FILE"
+
+    if wait_for_ready "$child_pid" "$ready_mode"; then
+        log_msg "Started successfully (pid=${child_pid}, mode=${ready_mode})"
+        exit 0
+    fi
+
+    rm -f "$PID_FILE"
+    log_msg "ERROR: process exited during startup (pid=${child_pid})"
+    exit 1
+}
+
+stop_app() {
+    local pid
+    if ! pid="$(get_running_pid)"; then
+        rm -f "$PID_FILE"
+        exit 0
+    fi
+
+    log_msg "Stopping ${APP_NAME} (pid=${pid})"
+    kill -TERM "$pid" 2>/dev/null || true
+
+    local i=0
+    while [ "$i" -lt 30 ]; do
+        if ! is_managed_pid "$pid"; then
+            rm -f "$PID_FILE"
+            log_msg "Stopped cleanly (pid=${pid})"
+            exit 0
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+
+    log_msg "WARNING: graceful stop timed out, sending SIGKILL (pid=${pid})"
+    kill -KILL "$pid" 2>/dev/null || true
+    sleep 0.5
+    rm -f "$PID_FILE"
+    exit 0
+}
+
+status_app() {
+    if get_running_pid >/dev/null 2>&1; then
+        exit 0
+    fi
+    rm -f "$PID_FILE"
+    exit 3
+}
+
+case "${1:-}" in
+    start)
+        start_app
+        ;;
+    stop)
+        stop_app
+        ;;
+    restart)
+        stop_app
+        start_app
+        ;;
+    status)
+        status_app
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|status}" >&2
+        exit 1
+        ;;
+esac

@@ -6,7 +6,7 @@ on:
       request_id: { description: Unique request UUID, required: true, type: string }
       commit_sha: { description: Exact HEAD SHA of the selected branch, required: true, type: string }
       version: { description: Committed stable X.Y.Z version, required: true, type: string }
-      targets: { description: 'Comma-separated targets: pc,android,ios,store,docker,fpk,upk,clipper or all', required: true, default: 'pc,fpk', type: string }
+      targets: { description: 'Comma-separated targets: pc,android,ios,store,docker,fpk,fpk-native,upk,clipper,hot or all', required: true, default: 'pc,fpk', type: string }
       notes: { description: Optional release notes, required: false, type: string }
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
           NOWEN_OFFICIAL_REGISTRY_TRUST_ROOTS_JSON: ${{ vars.NOWEN_OFFICIAL_REGISTRY_TRUST_ROOTS_JSON }}
         run: node scripts/release-cloud-ci.mjs plan
       - run: npm ci
-      - run: npm run test:update-release && npm run test:microsoft-store && npm run test:hot-update
+      - run: npm run test:update-release && npm run test:microsoft-store && npm run test:hot-update && npm run test:fpk-native
       - run: node scripts/verify-extension-ecosystem-rc1.mjs
   desktop:
     needs: plan
@@ -192,6 +192,68 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: contains(fromJSON(needs.plan.outputs.targets), 'upk')
         with: { name: release-upk, path: 'release-upk/*', if-no-files-found: error, retention-days: 7 }
+  fpk-native-runtime:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.targets), 'fpk-native')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86, file_arch: x86_64, runner: ubuntu-latest }
+          - { arch: arm, file_arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.commit_sha }}', persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24.22.1', cache: npm }
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and verify Debian 12 native runtime stage (${{ matrix.file_arch }})
+        env:
+          FPK_NATIVE_VERSION: ${{ inputs.version }}
+          FPK_ARCH: ${{ matrix.arch }}
+          FPK_FILE_ARCH: ${{ matrix.file_arch }}
+          NOWEN_OFFICIAL_REGISTRY_TRUST_ROOTS_JSON: ${{ vars.NOWEN_OFFICIAL_REGISTRY_TRUST_ROOTS_JSON }}
+        run: |
+          node scripts/release-cloud-ci.mjs prepare
+          npm ci
+          node scripts/fpk-native/build-fpk-native.mjs --arch "$FPK_ARCH" --stage-only --verify-in-debian
+          mkdir -p fpk-native-stage-out
+          tar -czf "fpk-native-stage-out/stage-${FPK_FILE_ARCH}.tar.gz" -C dist-fpk-native "nowen-note-native-${FPK_NATIVE_VERSION}-${FPK_FILE_ARCH}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fpk-native-stage-${{ matrix.arch }}
+          path: fpk-native-stage-out/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+  fpk-native:
+    needs: [plan, fpk-native-runtime]
+    if: contains(fromJSON(needs.plan.outputs.targets), 'fpk-native')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.commit_sha }}', persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24.22.1', cache: npm }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fpk-native-stage-*
+          path: fpk-native-stages
+      - name: Pack verified native FPK archives (x86_64 + arm64)
+        env:
+          RC_VERSION: ${{ inputs.version }}
+          FNPACK_URL: ${{ vars.FNPACK_URL }}
+          FNPACK_SHA256: ${{ vars.FNPACK_SHA256 }}
+        run: node scripts/release-cloud-ci.mjs fpk-native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-fpk-native
+          path: release-fpk-native/*
+          if-no-files-found: error
+          retention-days: 7
   clipper:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.targets), 'clipper')
@@ -245,7 +307,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: release-hot, path: 'release-hot/*', if-no-files-found: error, retention-days: 7 }
   manifest:
-    needs: [plan, desktop, ios, store, android, docker, nas, clipper, hot]
+    needs: [plan, desktop, ios, store, android, docker, nas, fpk-native, clipper, hot]
     if: ${{ !cancelled() && needs.plan.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45

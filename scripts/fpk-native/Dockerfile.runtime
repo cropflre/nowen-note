@@ -1,0 +1,154 @@
+# syntax=docker/dockerfile:1
+# =============================================================================
+# 弄文笔记（Nowen Note）飞牛 fnOS 原生版多架构运行时构建器
+# -----------------------------------------------------------------------------
+# 目标系统：飞牛 fnOS（底层 Debian 12 Bookworm / glibc 2.36），支持 linux/amd64 与 linux/arm64。
+# 导出结构（配合 `docker buildx build --output type=local,dest=...`）：
+#   bin/node
+#   bin/ffmpeg
+#   server/package.json
+#   server/backend/{package.json,package-lock.json,dist,node_modules,templates,scripts}
+#   server/frontend/dist
+#   server/packages/nowen-mcp/{package.json,dist,node_modules}
+# =============================================================================
+
+# ---------- Stage 1: 静态精简 FFmpeg（零动态库依赖，适配任意 glibc/musl Linux） ----------
+FROM alpine:3.23 AS ffmpeg-build
+WORKDIR /build
+COPY scripts/ffmpeg/minimal-configure-flags.txt /minimal-configure-flags.txt
+RUN set -eu; \
+    EXTRA_PKGS=""; \
+    if [ "$(uname -m)" = "x86_64" ]; then EXTRA_PKGS="nasm"; fi; \
+    apk add --no-cache bash binutils build-base curl pkgconf tar xz zlib-dev zlib-static $EXTRA_PKGS; \
+    mkdir -p /build/prefix/include /build/prefix/lib; \
+    \
+    # 1. 编译静态 x264（源码 SHA-256 与 scripts/ffmpeg/build-desktop.sh 保持一致）
+    X264_COMMIT=31e19f92f00c7003fa115047ce50978bc98c3a0d; \
+    X264_SHA256=d053c9d86988d6bc78237ca5205865c5ddf99c98ef4cd9927eec8f6d388f6dd9; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 15 --max-time 300 \
+      "https://code.videolan.org/videolan/x264/-/archive/${X264_COMMIT}/x264-${X264_COMMIT}.tar.gz" -o x264.tar.gz; \
+    echo "${X264_SHA256}  x264.tar.gz" | sha256sum -c -; \
+    mkdir -p /build/x264 && tar -xf x264.tar.gz -C /build/x264 --strip-components=1; \
+    cd /build/x264; \
+    awk '$0 == "ver=\"x\"" { print "ver=\"3108\""; print "echo \"#define X264_REV $ver\""; next } \
+         $0 == "version=\"\"" { print "version=\" r$ver\""; next } { print }' version.sh > version.sh.new; \
+    mv version.sh.new version.sh && chmod +x version.sh; \
+    ./configure --prefix=/build/prefix --enable-static --disable-cli --disable-opencl --enable-pic; \
+    make -j"$(nproc)" && make install; \
+    \
+    # 2. 编译静态精简 FFmpeg
+    cd /build; \
+    FFMPEG_SHA256=05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 15 --max-time 300 \
+      https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz -o ffmpeg.tar.xz; \
+    echo "${FFMPEG_SHA256}  ffmpeg.tar.xz" | sha256sum -c -; \
+    mkdir -p /build/ffmpeg && tar -xJf ffmpeg.tar.xz -C /build/ffmpeg --strip-components=1; \
+    cd /build/ffmpeg; \
+    FLAGS="$(grep -v -e '^#' -e '^$' /minimal-configure-flags.txt)"; \
+    export PKG_CONFIG_LIBDIR="/build/prefix/lib/pkgconfig"; \
+    ./configure $FLAGS --pkg-config-flags=--static --optflags=-O3 \
+      --enable-pthreads --enable-zlib --pkg-config=pkgconf \
+      --extra-cflags="-I/build/prefix/include" \
+      --extra-ldflags="-L/build/prefix/lib" \
+      --extra-ldexeflags=-static; \
+    make -j"$(nproc)" ffmpeg; \
+    strip ffmpeg; \
+    if readelf -d ffmpeg 2>/dev/null | grep -q NEEDED; then \
+      echo "ERROR: static ffmpeg still has dynamic NEEDED entries" >&2; \
+      readelf -d ffmpeg >&2; \
+      exit 1; \
+    fi; \
+    ./ffmpeg -hide_banner -version | head -n 1; \
+    cp ffmpeg /build/ffmpeg-static
+
+# ---------- Stage 2: 前端构建（含 .br/.gz 预压缩） ----------
+FROM --platform=$BUILDPLATFORM node:24.22.1-bookworm-slim AS frontend-build
+WORKDIR /app/frontend
+
+COPY package.json /app/package.json
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY frontend/ .
+COPY backend/src/lib/aiContentProvenance.ts /app/backend/src/lib/aiContentProvenance.ts
+COPY backend/src/novel-studio/engine /app/backend/src/novel-studio/engine
+COPY scripts/precompress-frontend.mjs /app/scripts/precompress-frontend.mjs
+COPY scripts/verify-sync-notification-ui.cjs /app/scripts/verify-sync-notification-ui.cjs
+COPY scripts/generate-changelog.mjs scripts/verify-in-app-changelog.mjs /app/scripts/
+COPY docs/releases/in-app-changelog.json /app/docs/releases/in-app-changelog.json
+COPY CHANGELOG.md /app/CHANGELOG.md
+RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build:web
+
+# ---------- Stage 3: 后端 TypeScript 编译 ----------
+FROM --platform=$BUILDPLATFORM node:24.22.1-bookworm-slim AS backend-build
+WORKDIR /app/backend
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY backend/ .
+RUN npx tsc --declaration false \
+    && cp src/plugins/runner-child.mjs src/plugins/sandbox-child.mjs dist/plugins/
+
+# ---------- Stage 4: 后端 Debian 12 glibc 生产依赖（按目标架构） ----------
+FROM node:24.22.1-bookworm-slim AS backend-deps
+WORKDIR /app/backend
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ binutils \
+    && rm -rf /var/lib/apt/lists/* \
+    && strip /usr/local/bin/node
+
+COPY backend/package.json backend/package-lock.json ./
+# 跳过 ffmpeg-static 安装脚本（由精简静态 ffmpeg 替代），仅重建原生模块
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm rebuild better-sqlite3 sharp \
+    && case "$(uname -m)" in \
+         x86_64) OTHER_ARCH="arm64" ;; \
+         aarch64|arm64) OTHER_ARCH="x64" ;; \
+         *) OTHER_ARCH="" ;; \
+       esac \
+    && rm -rf node_modules/@img/sharp-linuxmusl-* node_modules/@img/sharp-libvips-linuxmusl-* \
+       node_modules/better-sqlite3/deps node_modules/better-sqlite3/src node_modules/@types \
+    && if [ -n "$OTHER_ARCH" ]; then \
+         rm -rf "node_modules/@img/sharp-linux-${OTHER_ARCH}" \
+                "node_modules/@img/sharp-libvips-linux-${OTHER_ARCH}" \
+                "node_modules/sqlite-vec-linux-${OTHER_ARCH}"; \
+       fi \
+    && find node_modules -type f \( -name '*.md' -o -name '*.markdown' -o -name '*.map' \
+       -o -name '*.ts' -o -name '*.mts' -o -name '*.cts' \) ! -iname 'licen[cs]e*' -delete
+
+# ---------- Stage 5: MCP 嵌入式服务端 ----------
+FROM --platform=$BUILDPLATFORM node:24.22.1-bookworm-slim AS mcp-build
+WORKDIR /app/packages/nowen-mcp
+COPY packages/nowen-mcp/package.json packages/nowen-mcp/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY packages/nowen-mcp/src ./src
+COPY packages/nowen-mcp/tsconfig.json ./
+RUN npm run build && npm prune --omit=dev --no-audit --no-fund
+
+# ---------- Stage 6: 纯净 Debian 12 宿主机级冒烟校验 ----------
+FROM debian:12-slim AS runtime-verify
+ARG APP_VERSION=""
+
+WORKDIR /runtime
+COPY --from=backend-deps /usr/local/bin/node /runtime/bin/node
+COPY --from=ffmpeg-build /build/ffmpeg-static /runtime/bin/ffmpeg
+COPY package.json /runtime/server/package.json
+COPY backend/package.json backend/package-lock.json /runtime/server/backend/
+COPY --from=backend-deps /app/backend/node_modules /runtime/server/backend/node_modules
+COPY --from=backend-build /app/backend/dist /runtime/server/backend/dist
+COPY backend/templates /runtime/server/backend/templates
+COPY backend/scripts/smoke-plugin-artifacts.cjs backend/scripts/smoke-sqlite-vec.cjs /runtime/server/backend/scripts/
+COPY --from=frontend-build /app/frontend/dist /runtime/server/frontend/dist
+COPY --from=mcp-build /app/packages/nowen-mcp/package.json /runtime/server/packages/nowen-mcp/package.json
+COPY --from=mcp-build /app/packages/nowen-mcp/dist /runtime/server/packages/nowen-mcp/dist
+COPY --from=mcp-build /app/packages/nowen-mcp/node_modules /runtime/server/packages/nowen-mcp/node_modules
+
+RUN chmod 755 /runtime/bin/node /runtime/bin/ffmpeg \
+    && /runtime/bin/node -e 'const app=require("/runtime/server/package.json").version; const backend=require("/runtime/server/backend/package.json").version; const expected=(process.env.APP_VERSION||app).replace(/^v/,""); if(app!==expected||backend!==expected) throw new Error("Version mismatch: "+JSON.stringify({app,backend,expected}));' \
+    && /runtime/bin/node /runtime/server/backend/scripts/smoke-sqlite-vec.cjs /runtime/server/backend \
+    && /runtime/bin/node -e 'require("/runtime/server/backend/node_modules/sharp")({create:{width:2,height:2,channels:4,background:"#ffffff"}}).png().toBuffer().then(b=>{if(!b||!b.length)process.exit(1);console.log("[sharp-smoke] ok bytes="+b.length);}).catch(e=>{console.error(e);process.exit(1);})' \
+    && /runtime/bin/node /runtime/server/backend/scripts/smoke-plugin-artifacts.cjs /runtime/server/backend \
+    && /runtime/bin/ffmpeg -hide_banner -version | head -n 1
+
+# ---------- Stage 7: 导出纯净运行时目录 ----------
+FROM scratch AS export
+COPY --from=runtime-verify /runtime/ /

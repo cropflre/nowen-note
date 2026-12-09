@@ -1,0 +1,219 @@
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const ARCH_SPECS = Object.freeze({
+    x86: Object.freeze({
+        key: 'x86',
+        manifestPlatform: 'x86',
+        dockerPlatform: 'linux/amd64',
+        fileArch: 'x86_64',
+        expectedElfArch: 'x64',
+    }),
+    arm: Object.freeze({
+        key: 'arm',
+        manifestPlatform: 'arm',
+        dockerPlatform: 'linux/arm64',
+        fileArch: 'arm64',
+        expectedElfArch: 'arm64',
+    }),
+});
+
+export function parseTargetArches(raw = 'x86') {
+    const normalized = String(raw || 'x86').trim().toLowerCase();
+    if (normalized === 'all') return [ARCH_SPECS.x86, ARCH_SPECS.arm];
+    const tokens = normalized.split(',').map((t) => t.trim()).filter(Boolean);
+    if (tokens.length === 0) return [ARCH_SPECS.x86];
+
+    const seen = new Set();
+    const out = [];
+    for (const token of tokens) {
+        let spec = null;
+        if (token === 'x86' || token === 'x64' || token === 'amd64' || token === 'x86_64') {
+            spec = ARCH_SPECS.x86;
+        } else if (token === 'arm' || token === 'arm64' || token === 'aarch64') {
+            spec = ARCH_SPECS.arm;
+        } else {
+            throw new Error(`不支持的目标架构 "${token}"，请使用 x86、arm 或 all`);
+        }
+        if (!seen.has(spec.key)) {
+            seen.add(spec.key);
+            out.push(spec);
+        }
+    }
+    return out;
+}
+
+export function validateAppName(appName) {
+    const value = String(appName || '').trim();
+    if (!/^[a-z0-9][a-z0-9-]{1,47}$/.test(value)) {
+        throw new Error(`无效的应用标识 APPNAME="${value}"（仅允许小写字母、数字和连字符，长度 2-48）`);
+    }
+    return value;
+}
+
+export function validateVersion(version) {
+    const value = String(version || '').trim().replace(/^v/i, '');
+    if (!/^\d+\.\d+\.\d+$/.test(value)) {
+        throw new Error(`飞牛 manifest 要求 X.Y.Z 纯版本号，当前收到 "${version}"`);
+    }
+    return value;
+}
+
+export function validateServicePort(port) {
+    const num = Number(port);
+    if (!Number.isInteger(num) || num < 1024 || num > 65535) {
+        throw new Error(`服务端口必须是 1024-65535 的整数（非特权端口），当前收到 "${port}"`);
+    }
+    return String(num);
+}
+
+export function renderTemplateString(content, replacements) {
+    let result = content;
+    for (const [key, val] of Object.entries(replacements)) {
+        result = result.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), String(val));
+    }
+    const leftover = result.match(/\{\{[A-Z0-9_]+\}\}/g);
+    if (leftover) {
+        throw new Error(`模板中存在未替换的占位符: ${[...new Set(leftover)].join(', ')}`);
+    }
+    return result;
+}
+
+export function resolveReleaseNotes(projectRoot, version) {
+    const changelogPath = join(projectRoot, 'docs', 'releases', 'in-app-changelog.json');
+    try {
+        if (existsSync(changelogPath)) {
+            const data = JSON.parse(readFileSync(changelogPath, 'utf8'));
+            const releases = Array.isArray(data) ? data : (Array.isArray(data.releases) ? data.releases : []);
+            const hit = releases.find((item) => String(item?.version || '').replace(/^v/i, '') === version);
+            if (hit) {
+                const summary = hit.summary || hit.title || (Array.isArray(hit.highlights) ? hit.highlights.slice(0, 2).join('；') : '');
+                if (summary && typeof summary === 'string') {
+                    return summary.replace(/[`\r\n]+/g, ' ').trim();
+                }
+            }
+        }
+    } catch {
+        // 回退默认摘要
+    }
+    return '完善笔记体验与运行稳定性，详细更新内容请查看对应版本的官方发布说明。';
+}
+
+export function findFnpackBinary(projectRoot, env = process.env, platform = process.platform, arch = process.arch) {
+    if (env.FNPACK_BIN && existsSync(env.FNPACK_BIN)) {
+        return env.FNPACK_BIN;
+    }
+    try {
+        const entries = readdirSync(projectRoot).filter((f) => f.toLowerCase().startsWith('fnpack'));
+        const platTag = platform === 'win32' ? 'windows' : platform === 'darwin' ? 'darwin' : 'linux';
+        const archTag = arch === 'x64' ? 'amd64' : arch;
+
+        const exact = entries.find((f) => {
+            const lf = f.toLowerCase();
+            return lf.includes(platTag) && lf.includes(archTag);
+        });
+        if (exact) return join(projectRoot, exact);
+
+        const platMatch = entries.find((f) => f.toLowerCase().includes(platTag));
+        if (platMatch) return join(projectRoot, platMatch);
+
+        const anyFnpack = entries.find((f) => /^fnpack[-.]/i.test(f));
+        if (anyFnpack) return join(projectRoot, anyFnpack);
+    } catch {
+        // ignore
+    }
+
+    for (const name of ['fnpack.exe', 'fnpack']) {
+        const candidate = join(projectRoot, name);
+        if (existsSync(candidate)) return candidate;
+    }
+    return null;
+}
+
+export function assertStagedNativeFpkDir(workDir, expected) {
+    const requiredFiles = [
+        'manifest',
+        'ICON.PNG',
+        'ICON_256.PNG',
+        'config/privilege',
+        'config/resource',
+        'cmd/main',
+        'cmd/install_init',
+        'cmd/install_callback',
+        'cmd/uninstall_init',
+        'cmd/uninstall_callback',
+        'cmd/upgrade_init',
+        'cmd/upgrade_callback',
+        'cmd/config_init',
+        'cmd/config_callback',
+        'app/ui/config',
+        'app/ui/images/icon_64.png',
+        'app/ui/images/icon_256.png',
+        'app/bin/node',
+        'app/bin/ffmpeg',
+        'app/server/package.json',
+        'app/server/backend/package.json',
+        'app/server/backend/dist/index.hardened.js',
+        'app/server/backend/dist/startup-check.js',
+        'app/server/backend/dist/plugins/runner-child.mjs',
+        'app/server/backend/dist/plugins/sandbox-child.mjs',
+        'app/server/frontend/dist/index.html',
+        'app/server/packages/nowen-mcp/dist/embedded-http.js',
+    ];
+
+    for (const rel of requiredFiles) {
+        const full = join(workDir, rel);
+        if (!existsSync(full) || statSync(full).size <= 0) {
+            throw new Error(`原生 FPK 工作目录缺少必要文件或文件为空: ${rel}`);
+        }
+    }
+
+    if (existsSync(join(workDir, 'app', 'docker'))) {
+        throw new Error('原生 FPK 不应包含 app/docker 目录');
+    }
+
+    const manifest = readFileSync(join(workDir, 'manifest'), 'utf8');
+    if (manifest.includes('{{')) {
+        throw new Error('manifest 存在未渲染的模板占位符');
+    }
+    const checkManifestField = (key, value) => {
+        const re = new RegExp(`^${key}[ \\t]*=[ \\t]*${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*$`, 'm');
+        if (!re.test(manifest)) {
+            throw new Error(`manifest 字段校验失败：期望 ${key} = ${value}`);
+        }
+    };
+    checkManifestField('appname', expected.appName);
+    checkManifestField('version', expected.version);
+    checkManifestField('platform', expected.platform);
+    checkManifestField('service_port', expected.servicePort);
+
+    const privilege = JSON.parse(readFileSync(join(workDir, 'config/privilege'), 'utf8'));
+    if (privilege?.defaults?.['run-as'] !== 'package') {
+        throw new Error('config/privilege 必须使用 run-as=package 最小权限');
+    }
+    if (privilege.username !== expected.appName || privilege.groupname !== expected.appName) {
+        throw new Error('config/privilege 的 username/groupname 与 appname 不一致');
+    }
+
+    const resource = JSON.parse(readFileSync(join(workDir, 'config/resource'), 'utf8'));
+    if (resource['docker-project']) {
+        throw new Error('原生 FPK 的 config/resource 不应声明 docker-project');
+    }
+    if (!resource['data-share']?.shares?.length) {
+        throw new Error('原生 FPK 的 config/resource 应声明 data-share 持久化目录');
+    }
+
+    const uiConfig = JSON.parse(readFileSync(join(workDir, 'app/ui/config'), 'utf8'));
+    const entry = uiConfig?.['.url']?.[`${expected.appName}.Application`];
+    if (!entry || String(entry.port) !== String(expected.servicePort)) {
+        throw new Error(`app/ui/config 端口与 service_port (${expected.servicePort}) 不一致`);
+    }
+
+    const cmdMain = readFileSync(join(workDir, 'cmd/main'), 'utf8');
+    if (cmdMain.includes('\r\n')) {
+        throw new Error('cmd/main 包含 CRLF 换行符，Linux 飞牛系统无法正常执行');
+    }
+    if (cmdMain.includes('{{')) {
+        throw new Error('cmd/main 存在未渲染的模板占位符');
+    }
+}

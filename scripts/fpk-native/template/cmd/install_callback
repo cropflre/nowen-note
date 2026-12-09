@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+
+### Called after installation. Ensure runtime state directory exists.
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    mkdir -p "${TRIM_PKGVAR}/data" "${TRIM_PKGVAR}/updater"
+    chmod 700 "${TRIM_PKGVAR}/updater" 2>/dev/null || true
+fi
+exit 0
