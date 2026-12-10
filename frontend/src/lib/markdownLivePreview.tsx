@@ -296,7 +296,7 @@ const livePreviewTheme = EditorView.theme({
     whiteSpace: "normal",
   },
   ".cm-live-preview-block:hover": {
-    backgroundColor: "color-mix(in srgb, var(--color-app-hover, #f1f5f9) 55%, transparent)",
+    backgroundColor: "color-mix(in srgb, var(--color-hover, #f3f4f6) 55%, transparent)",
     borderRadius: "8px",
   },
   ".cm-live-preview-block .nowen-md-preview": {

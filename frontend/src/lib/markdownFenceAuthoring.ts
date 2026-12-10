@@ -233,7 +233,7 @@ const fencedCodeLiveField = StateField.define<DecorationSet>({
 
 const fencedCodeLiveTheme = EditorView.theme({
   ".cm-nowen-fence-active": {
-    backgroundColor: "color-mix(in srgb, var(--color-app-hover, #f1f5f9) 62%, transparent)",
+    backgroundColor: "color-mix(in srgb, var(--color-hover, #f3f4f6) 62%, transparent)",
     fontFamily: "ui-monospace, 'JetBrains Mono', Menlo, Monaco, Consolas, monospace",
   },
   ".cm-nowen-fence-opening": {
@@ -250,7 +250,7 @@ const fencedCodeLiveTheme = EditorView.theme({
     top: "7px",
     padding: "1px 7px",
     borderRadius: "999px",
-    backgroundColor: "color-mix(in srgb, var(--color-app-bg, #fff) 72%, transparent)",
+    backgroundColor: "color-mix(in srgb, var(--color-bg, #fff) 72%, transparent)",
     color: "var(--color-text-tertiary, #94a3b8)",
     fontFamily: "ui-sans-serif, system-ui, sans-serif",
     fontSize: "10px",

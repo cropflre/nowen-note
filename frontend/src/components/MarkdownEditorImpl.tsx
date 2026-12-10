@@ -74,7 +74,6 @@ import {
 } from "@codemirror/autocomplete";
 import {
   deleteMarkupBackward,
-  insertNewlineContinueMarkupCommand,
   markdown,
   markdownLanguage,
 } from "@codemirror/lang-markdown";
@@ -136,6 +135,7 @@ import { runPluginCallback } from "@/lib/unrestrictedPluginHost";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { markdownLivePreviewNoteId } from "@/lib/markdownLivePreview";
 import { markdownFolding } from "@/lib/markdownFolding";
+import { insertMarkdownNewline } from "@/lib/markdownListEnter";
 import EncryptedBlockDialog from "./EncryptedBlockDialog";
 import { markdownEncryptedBlocks } from "@/lib/encryptedNotes/blockDocument";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
@@ -349,14 +349,16 @@ const nowenMdHighlight = HighlightStyle.define([
   { tag: t.heading5, fontWeight: "600" },
   { tag: t.heading6, fontWeight: "600" },
   { tag: t.strong, fontWeight: "700" },
-  { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.strikethrough, textDecoration: "line-through" },
   { tag: t.link, color: "var(--color-accent-primary, #3b82f6)", textDecoration: "underline" },
   { tag: t.url, color: "var(--color-accent-primary, #3b82f6)" },
   { tag: t.monospace, fontFamily: "ui-monospace, 'JetBrains Mono', Menlo, Monaco, Consolas, monospace" },
-  { tag: t.quote, fontStyle: "italic", color: "var(--color-text-secondary, #64748b)" },
+  // 引用、列表的配色留出 CSS 变量，实时预览按排版效果覆盖（见 markdownLiveInline）。
+  { tag: t.quote, fontStyle: "var(--md-quote-font-style, italic)", color: "var(--md-quote-color, var(--color-text-secondary, #64748b))" },
+  // 放在引用之后：引用改成不斜体时，里面的 *强调* 仍保持斜体。
+  { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.processingInstruction, color: "var(--color-text-tertiary, #94a3b8)" },
-  { tag: t.list, color: "var(--color-accent-primary, #3b82f6)" },
+  { tag: t.list, color: "var(--md-list-color, var(--color-accent-primary, #3b82f6))" },
 ]);
 
 /** �༭�� DOM �������⣨���� / �ߴ� / ��ɫ�� */
@@ -1648,7 +1650,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         // 等价于官方 markdownKeymap，但空列表项回车直接退出列表，
         // 不再把紧凑列表改成松散列表（插空行）导致实时预览排版错乱。
         Prec.high(keymap.of([
-          { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) },
+          { key: "Enter", run: insertMarkdownNewline },
           { key: "Backspace", run: deleteMarkupBackward },
         ])),
         syntaxHighlighting(nowenMdHighlight),

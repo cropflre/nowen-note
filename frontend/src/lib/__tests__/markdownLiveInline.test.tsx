@@ -97,6 +97,15 @@ describe("Markdown 实时预览行内渲染", () => {
     expect(view.contentDOM.querySelector(".cm-lp-hr")).not.toBeNull();
   });
 
+  it("标题文字和露出源码的标记打上实时预览配色类名（覆盖源码配色与深色主题的标题红色）", () => {
+    const doc = "## 标题\n\n当前";
+    const view = mount(doc, 1);
+
+    const heading = view.contentDOM.querySelector(".cm-line.cm-lp-h2")!;
+    expect(Array.from(heading.querySelectorAll(".cm-lp-heading-text")).map((el) => el.textContent).join("")).toContain("标题");
+    expect(heading.querySelector(".cm-lp-mark-text")?.textContent).toBe("##");
+  });
+
   it("表格、公式、图片等复杂块仍整块渲染", () => {
     const doc = "| a | b |\n| - | - |\n| 1 | 2 |\n\n公式 $x$\n\n![图](https://example.com/a.png)\n\n当前";
     const view = mount(doc);

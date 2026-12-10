@@ -1,4 +1,4 @@
-import { language, syntaxTree } from "@codemirror/language";
+import { language, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { EditorState, type Extension, type Range } from "@codemirror/state";
 import {
   Decoration,
@@ -8,6 +8,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
+import { tagHighlighter, tags } from "@lezer/highlight";
 import { parseSiyuanCalloutMarker } from "@/lib/markdownCallouts";
 
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]>;
@@ -367,8 +368,15 @@ export function markdownLiveInlineExtension(
     },
   });
 
-  return [plugin, liveInlineTheme];
+  return [plugin, liveTextClasses, liveInlineTheme];
 }
+
+// 编辑器高亮按「源码」配色，深色主题（oneDark）还会把标题染成红色、标记染成绿色。
+// 实时预览里标题用正文色、露出的 #、**、- 等标记统一灰色：先打上类名，再由 liveInlineTheme 覆盖。
+const liveTextClasses = syntaxHighlighting(tagHighlighter([
+  { tag: tags.heading, class: "cm-lp-heading-text" },
+  { tag: tags.processingInstruction, class: "cm-lp-mark-text" },
+]));
 
 const CALLOUT_COLORS: Record<string, string> = {
   note: "#3b82f6",
@@ -379,17 +387,24 @@ const CALLOUT_COLORS: Record<string, string> = {
 };
 
 const liveInlineTheme = EditorView.theme({
+  // 列表文字用正文色（源码模式是强调色，看起来像链接）。
+  ".cm-content": { "--md-list-color": "currentColor" },
+  ".cm-lp-heading-text": { color: "inherit" },
+  ".cm-lp-mark-text": { color: "var(--color-text-tertiary, #94a3b8)" },
   ".cm-line.cm-lp-h1": { paddingTop: "0.5em", paddingBottom: "0.2em" },
   ".cm-line.cm-lp-h2": { paddingTop: "0.4em", paddingBottom: "0.15em" },
   ".cm-line.cm-lp-h3, .cm-line.cm-lp-h4": { paddingTop: "0.3em" },
+  // 距左 15px 画一条 3px 竖线；Callout 的底色从竖线开始铺。
   ".cm-line.cm-lp-quote": {
     paddingLeft: "24px",
-    boxShadow: "inset 15px 0 0 transparent, inset 18px 0 0 var(--color-app-border, #e2e8f0)",
+    backgroundImage: "linear-gradient(to right, transparent 15px, var(--color-border, #e5e7eb) 15px 18px, transparent 18px)",
   },
+  // Callout 正文与「预览」一致：正文色、不斜体（引用文字的颜色和斜体由编辑器高亮样式的变量控制）。
   ".cm-line.cm-lp-callout": {
-    backgroundColor: "color-mix(in srgb, var(--lp-callout-color) 8%, transparent)",
-    boxShadow: "inset 15px 0 0 transparent, inset 18px 0 0 var(--lp-callout-color)",
+    backgroundImage: "linear-gradient(to right, transparent 15px, var(--lp-callout-color) 15px 18px, color-mix(in srgb, var(--lp-callout-color) 8%, transparent) 18px)",
     fontStyle: "normal",
+    "--md-quote-color": "currentColor",
+    "--md-quote-font-style": "normal",
   },
   ".cm-line.cm-lp-callout-title": { fontWeight: "600", color: "var(--lp-callout-color)" },
   ...Object.fromEntries(Object.entries(CALLOUT_COLORS).map(([type, color]) => [
@@ -412,7 +427,7 @@ const liveInlineTheme = EditorView.theme({
     textAlign: "center",
     color: "var(--color-text-secondary, #64748b)",
   },
-  ".cm-lp-ordered-mark": { color: "var(--color-text-secondary, #64748b)" },
+  ".cm-lp-ordered-mark, .cm-lp-ordered-mark .cm-lp-mark-text": { color: "var(--color-text-secondary, #64748b)" },
   ".cm-lp-task": {
     margin: "0 0.35em 0 0",
     verticalAlign: "middle",
@@ -423,10 +438,10 @@ const liveInlineTheme = EditorView.theme({
     display: "inline-block",
     width: "100%",
     verticalAlign: "middle",
-    borderTop: "1px solid var(--color-app-border, #e2e8f0)",
+    borderTop: "1px solid var(--color-border, #e5e7eb)",
   },
   ".cm-lp-code": {
-    backgroundColor: "color-mix(in srgb, var(--color-app-hover, #f1f5f9) 85%, transparent)",
+    backgroundColor: "color-mix(in srgb, var(--color-hover, #f3f4f6) 85%, transparent)",
     borderRadius: "4px",
     padding: "1px 3px",
     fontSize: "0.92em",
