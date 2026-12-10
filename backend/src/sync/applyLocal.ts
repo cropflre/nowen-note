@@ -628,6 +628,26 @@ export function applyRemoteChanges(
       failure.step = item.entityType;
       failure.entityType = item.entityType;
       failure.entityId = redactEntityId(item.entityId);
+      failure.parentId = undefined;
+      failure.parentState = undefined;
+      if (item.entityType === "note" && item.operation === "upsert") {
+        const nbId = str(item.payload?.notebookId);
+        failure.parentId = redactEntityId(nbId);
+        if (!nbId) {
+          failure.parentState = "missing";
+        } else {
+          const nbRow = db.prepare("SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
+            .get(nbId) as { userId: string; workspaceId: string | null; isDeleted: number } | undefined;
+          if (!nbRow) {
+            failure.parentState = "missing";
+          } else if ((nbRow.workspaceId ?? null) !== applyOptions.workspaceId
+            || (applyOptions.workspaceId === null && nbRow.userId !== applyOptions.userId)) {
+            failure.parentState = "other-scope";
+          } else {
+            failure.parentState = nbRow.isDeleted ? "deleted" : "live";
+          }
+        }
+      }
       const applier = LOCAL_APPLIERS[item.entityType];
       if (!applier) {
         throw new SyncError("SERVER_ERROR", "收到当前客户端不支持的同步实体");

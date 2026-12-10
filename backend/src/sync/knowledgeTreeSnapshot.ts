@@ -43,7 +43,7 @@ export function prepareKnowledgeTreeSnapshot(
   `).all(workspaceId, workspaceId, userId) as TreeRow[];
   const byId = new Map(rows.map((row) => [row.id, row]));
   const visible = new Map<string, boolean>();
-  const canView = (row: TreeRow): boolean => {
+  const canViewSelf = (row: TreeRow): boolean => {
     if (!workspaceId) return true;
     let allowed = visible.get(row.id);
     if (allowed === undefined) {
@@ -53,6 +53,23 @@ export function prepareKnowledgeTreeSnapshot(
       visible.set(row.id, allowed);
     }
     return allowed;
+  };
+  // 工作区里父目录被 ACL 限制不可见、仅子节点有单独授权时，子节点在同步副本中既无法挂到不可见父节点，
+  // 也不应把整棵工作区快照打成 500；只有当父节点真实存在且被权限隐藏时按不可见跳过，缺失父节点与环仍报错。
+  const canView = (row: TreeRow): boolean => {
+    if (!canViewSelf(row)) return false;
+    if (!workspaceId) return true;
+    const seen = new Set<string>([row.id]);
+    let parentId = row.parentId;
+    while (parentId) {
+      if (seen.has(parentId)) return true;
+      seen.add(parentId);
+      const parent = byId.get(parentId);
+      if (!parent) return true;
+      if (!canViewSelf(parent)) return false;
+      parentId = parent.parentId;
+    }
+    return true;
   };
   const ordered: TreeRow[] = [];
   const state = new Map<string, "visiting" | "done">();

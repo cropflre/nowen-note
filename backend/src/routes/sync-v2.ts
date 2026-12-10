@@ -36,8 +36,9 @@ import {
 import {
   hasKnowledgeCapability,
   resolveKnowledgeNodeAccess,
-  resolveResourceKnowledgeAccess,
+  resolveResourceKnowledgeAccessForTombstone,
 } from "../services/knowledgeCapabilities";
+import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "../services/knowledgeTreeRootDocuments.js";
 import { readAssetMetadata } from "../sync/assetOrganization";
 import { knowledgeTreeSnapshotPage } from "../sync/knowledgeTreeSnapshot";
 import { readKnowledgeTreeLifecycleSubtree } from "../sync/knowledgeTreeLifecycle";
@@ -166,10 +167,28 @@ function canViewWorkspaceEntity(
   if (!workspaceId) return true;
   if (entityType === "knowledge_tree_node") {
     try {
-      return hasKnowledgeCapability(
+      if (!hasKnowledgeCapability(
         resolveKnowledgeNodeAccess(entityId, userId, db, { includeDeleted: true }),
         "canView",
-      );
+      )) {
+        return false;
+      }
+      const seen = new Set<string>([entityId]);
+      let current = db.prepare("SELECT parentId FROM knowledge_tree_nodes WHERE id = ? AND workspaceId = ?")
+        .get(entityId, workspaceId) as { parentId: string | null } | undefined;
+      while (current?.parentId) {
+        if (seen.has(current.parentId)) break;
+        seen.add(current.parentId);
+        if (!hasKnowledgeCapability(
+          resolveKnowledgeNodeAccess(current.parentId, userId, db, { includeDeleted: true }),
+          "canView",
+        )) {
+          return false;
+        }
+        current = db.prepare("SELECT parentId FROM knowledge_tree_nodes WHERE id = ? AND workspaceId = ?")
+          .get(current.parentId, workspaceId) as { parentId: string | null } | undefined;
+      }
+      return true;
     } catch {
       return false;
     }
@@ -185,11 +204,27 @@ function canViewWorkspaceEntity(
       : entityId.split(":")[0]);
   }
   if (!resourceType || !resourceId) return true;
-  try {
-    return hasKnowledgeCapability(
-      resolveResourceKnowledgeAccess(resourceType,resourceId,userId,db),
-      "canView",
+  if (resourceType === "notebook" && resourceId === `${ROOT_DOCUMENT_NOTEBOOK_PREFIX}workspace:${workspaceId}`) {
+    // 根文档隐藏容器没有 knowledge_tree_nodes 行且常年 isDeleted=1，属于当前已授权工作区的系统容器；
+    // 若不随工作区快照下发，工作区根级笔记会在客户端撞上 notes.notebookId 外键约束（DATA_STRUCTURE）。
+    return Boolean(
+      db.prepare("SELECT 1 FROM notebooks WHERE id = ? AND workspaceId = ?").get(resourceId, workspaceId),
     );
+  }
+  try {
+    if (!hasKnowledgeCapability(
+      resolveResourceKnowledgeAccessForTombstone(resourceType, resourceId, userId, db),
+      "canView",
+    )) {
+      return false;
+    }
+    if (resourceType === "note") {
+      const noteRow = db.prepare("SELECT notebookId FROM notes WHERE id = ? AND workspaceId = ?")
+        .get(resourceId, workspaceId) as { notebookId: string } | undefined;
+      if (!noteRow?.notebookId) return false;
+      return canViewWorkspaceEntity(db, userId, workspaceId, "notebook", noteRow.notebookId);
+    }
+    return true;
   } catch {
     return false;
   }

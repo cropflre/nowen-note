@@ -8,6 +8,10 @@ import {
   resolveResourceKnowledgeAccessForTombstone,
 } from "../services/knowledgeCapabilities";
 import {
+  isRootDocumentNotebookId,
+  ROOT_DOCUMENT_NOTEBOOK_PREFIX,
+} from "../services/knowledgeTreeRootDocuments.js";
+import {
   SYNC_PERSONAL_SCOPE_KEY,
   SYNC_WORKSPACE_SCOPE_PREFIX,
 } from "./constants";
@@ -299,7 +303,14 @@ export function assertSyncMutationAccess(
     }
   };
   const payload = input.payload || {};
+  const workspaceRootContainerId = `${ROOT_DOCUMENT_NOTEBOOK_PREFIX}workspace:${descriptor.workspaceId}`;
   if (input.entityType === "notebook") {
+    if (isRootDocumentNotebookId(input.entityId)) {
+      if (input.entityId !== workspaceRootContainerId || input.operation === "delete") {
+        throw new SyncError("SCOPE_FORBIDDEN", "不允许越权修改或删除根文档容器");
+      }
+      return;
+    }
     const existing = db.prepare("SELECT id FROM notebooks WHERE id = ? AND workspaceId = ?")
       .get(input.entityId, descriptor.workspaceId);
     if (existing) {
@@ -315,7 +326,13 @@ export function assertSyncMutationAccess(
     if (existing) {
       requireCapability("note", input.entityId, input.operation === "delete" ? "canDelete" : "canEdit");
     } else if (typeof payload.notebookId === "string" && payload.notebookId) {
-      requireCapability("notebook", payload.notebookId, "canCreate");
+      if (isRootDocumentNotebookId(payload.notebookId)) {
+        if (payload.notebookId !== workspaceRootContainerId) {
+          throw new SyncError("SCOPE_FORBIDDEN", "不允许向其他空间的根文档容器写入笔记");
+        }
+      } else {
+        requireCapability("notebook", payload.notebookId, "canCreate");
+      }
     }
     return;
   }

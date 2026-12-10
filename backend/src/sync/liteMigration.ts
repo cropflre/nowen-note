@@ -34,6 +34,7 @@ import { pullAttachmentBlobs } from "./blob";
 import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
 import { applyRemoteChanges, type RemoteEntityPayload } from "./applyLocal";
+import { resolveMissingNoteNotebooks } from "./missingNotebooks";
 import { createProfile, findProfileByServer, getProfile, setProfileLocalUser, switchActiveProfile } from "./profile";
 import { ensureDevice } from "./device";
 import { SYNC_PERSONAL_SCOPE_KEY, SYNC_SNAPSHOT_REBUILD_PAGE_SIZE } from "./constants";
@@ -490,6 +491,13 @@ export async function runLiteMigration(
       // 页里已经出现非目录实体，或没有后续页：目录段到此结束，可以整体落库。
       const segmentOpen = page.hasMore && others.length === 0 && heldNotebooks.length > 0;
       if (!segmentOpen && (heldNotebooks.length > 0 || others.length > 0)) {
+        const missingNotebooks = await resolveMissingNoteNotebooks({
+          db,
+          items: [...heldNotebooks, ...others],
+          scope: { scopeKey: SYNC_PERSONAL_SCOPE_KEY, workspaceId: null },
+          fetchSnapshotPage: (seekCursor, limit) => client.snapshot(seekCursor, 0, limit),
+        });
+        if (missingNotebooks.length > 0) heldNotebooks.push(...missingNotebooks);
         phase = "applying";
         applyPage(heldNotebooks, others);
         heldNotebooks = [];

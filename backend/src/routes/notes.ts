@@ -723,13 +723,15 @@ app.post("/", async (c) => {
     return c.json({ error: "创建笔记需要笔记本 ID", code: "NOTEBOOK_ID_REQUIRED" }, 400);
   }
 
-  // 如果指定了 notebookId，必须对其有 write 权限，并从笔记本继承 workspaceId
+  // 如果指定了 notebookId，必须对其有 write 权限，并从笔记本继承 workspaceId；
+  // 个人空间共享目录中新建笔记时归属目录所有者（与 knowledgeTreeCore 一致），避免产生跨用户外键断裂。
   let inheritedWorkspaceId: string | null = null;
+  let noteOwnerUserId = userId;
   if (body.notebookId) {
     const nb = db
-      .prepare("SELECT workspaceId, isDeleted FROM notebooks WHERE id = ?")
+      .prepare("SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
       .get(body.notebookId) as
-      | { workspaceId: string | null; isDeleted: number }
+      | { userId: string; workspaceId: string | null; isDeleted: number }
       | undefined;
     if (!nb) return c.json({ error: "笔记本不存在" }, 404);
     // v14：软删的笔记本在回收站里等待永久清理，不允许下发新笔记。
@@ -740,6 +742,7 @@ app.post("/", async (c) => {
       );
     }
     inheritedWorkspaceId = nb.workspaceId;
+    if (!nb.workspaceId) noteOwnerUserId = nb.userId;
 
     const { permission } = resolveNotebookPermission(body.notebookId, userId);
     if (!hasPermission(permission, "write")) {
@@ -782,7 +785,7 @@ app.post("/", async (c) => {
       INSERT INTO notes (id, userId, workspaceId, notebookId, title, content, contentText, contentFormat, note_type, colorMark)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      id, userId, inheritedWorkspaceId, body.notebookId,
+      id, noteOwnerUserId, inheritedWorkspaceId, body.notebookId,
       body.title || (noteType === "word" ? "无标题 Word 文档" : noteType === "ppt" ? "无标题 PPT 演示文稿" : "无标题笔记"), initialContent,
       extractSearchableText(initialContent, effectiveContentFormat), effectiveContentFormat, noteType, initialColorMark,
     );
@@ -814,7 +817,7 @@ app.post("/", async (c) => {
   let finalContent = initialContent;
   if (contentFormat !== "plaintext" && typeof body.content === "string" && /data:(?:image|audio)\//i.test(body.content)) {
     try {
-      const r = extractInlineBase64Images(body.content, userId, id, inheritedWorkspaceId);
+      const r = extractInlineBase64Images(body.content, noteOwnerUserId, id, inheritedWorkspaceId);
       if (r.replacedCount > 0) {
         withEncryptedBlockWrite(db, id, r.content, contentFormat, () =>
           db.prepare("UPDATE notes SET content = ? WHERE id = ?").run(r.content, id));
@@ -1064,9 +1067,9 @@ app.put("/:id", async (c) => {
   let newWorkspaceId: string | null | undefined = undefined;
   if (body.notebookId !== undefined) {
     const nb = db
-      .prepare("SELECT workspaceId, isDeleted FROM notebooks WHERE id = ?")
+      .prepare("SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
       .get(body.notebookId) as
-      | { workspaceId: string | null; isDeleted: number }
+      | { userId: string; workspaceId: string | null; isDeleted: number }
       | undefined;
     if (!nb) return c.json({ error: "目标笔记本不存在" }, 404);
     // v14：不允许移到软删的笔记本。这个分支也负责拦住
@@ -1093,6 +1096,20 @@ app.put("/:id", async (c) => {
         },
         400,
       );
+    }
+    if (!srcWs) {
+      const srcOwner = db.prepare("SELECT userId FROM notes WHERE id = ?").get(id) as
+        | { userId: string }
+        | undefined;
+      if (srcOwner && nb.userId !== srcOwner.userId) {
+        return c.json(
+          {
+            error: "不能跨用户移动个人笔记",
+            code: "CROSS_OWNER_MOVE_FORBIDDEN",
+          },
+          400,
+        );
+      }
     }
 
     // 目标笔记本必须有 write 权限

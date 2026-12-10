@@ -359,7 +359,12 @@
         { "file": "frontend/src/lib/__tests__/mobileSnapshotSeek.test.ts", "case": "DCC-005: scans only the entity's own section for tree nodes and asset folders, in server order" },
         { "file": "frontend/src/lib/__tests__/mobileSnapshotSeek.test.ts", "case": "DCC-005: leaves a deleted entity missing after one pass over its section, never a second full scan" },
         { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-005: 绑定快照会话允许原样重拉上一页（响应在路上丢失），但不能跳页或回退两页" },
-        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-005: 绑定快照中途丢了一页响应时，客户端原样重拉这一页，当轮完成绑定而不是从第一页重来" }
+        { "file": "backend/tests/sync-v2-snapshot-resilience.test.ts", "case": "DCC-005: 绑定快照中途丢了一页响应时，客户端原样重拉这一页，当轮完成绑定而不是从第一页重来" },
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: workspace root documents and soft-deleted folders sync without FOREIGN KEY DATA_STRUCTURE and enforce workspace ACLs" },
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: workspace restricted folder never leaks to unauthorized member and child-allow note does not crash SyncEngine with FOREIGN KEY" },
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005: incremental runPull resolves missing notebook and parent chain when a note in changes page 1 moves to a notebook created in page 2" },
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005: client tolerates legacy <=1.6.4 server omitting workspace root container while still failing closed on genuinely missing notebooks with sanitized parentId diagnostic" },
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: legacy POST/PUT /api/notes keeps personal shared notebook ownership aligned and blocks cross-owner personal moves" }
       ]
     },
     {
@@ -514,7 +519,10 @@
         { "file": "backend/tests/unrestricted-plugin-process.test.ts", "case": "DCC-006: public routes work without login but carry no identity and are no way around it" },
         { "file": "backend/tests/unrestricted-plugin-host.test.ts", "case": "DCC-006: ctx.api.fetch acts for the right user and stops a plugin that keeps triggering itself" },
         { "file": "backend/tests/application-v3-open-mode.test.ts", "case": "DCC-006: open mode widens the Bridge, not what a V3 app declared or what the user may access" },
-        { "file": "backend/tests/unrestricted-plugin-mcp.test.ts", "case": "DCC-006: plugin MCP tools are listed and called with the caller's API token" }
+        { "file": "backend/tests/unrestricted-plugin-mcp.test.ts", "case": "DCC-006: plugin MCP tools are listed and called with the caller's API token" },
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: workspace root documents and soft-deleted folders sync without FOREIGN KEY DATA_STRUCTURE and enforce workspace ACLs" },
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: workspace restricted folder never leaks to unauthorized member and child-allow note does not crash SyncEngine with FOREIGN KEY" },
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: legacy POST/PUT /api/notes keeps personal shared notebook ownership aligned and blocks cross-owner personal moves" }
       ]
     },
     {
