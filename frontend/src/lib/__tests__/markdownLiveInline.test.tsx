@@ -42,7 +42,7 @@ function lineText(view: EditorView, index: number): string {
 }
 
 describe("Markdown 实时预览行内渲染", () => {
-  it("光标不在的标题、加粗、行内代码隐藏标记，光标所在行露出源码", () => {
+  it("光标不在的标题、加粗、行内代码隐藏标记，光标所在行或元素露出源码", () => {
     const doc = "## 标题\n\n**加粗** 和 `code`\n\n当前";
     const view = mount(doc);
 
@@ -53,8 +53,11 @@ describe("Markdown 实时预览行内渲染", () => {
 
     view.dispatch({ selection: { anchor: 1 } });
     expect(view.contentDOM.querySelector(".cm-line.cm-lp-h2")?.textContent).toBe("## 标题");
+    // 行内格式按元素露出源码（与 Typora 一致）：光标在加粗里，同行的行内代码仍保持渲染。
     view.dispatch({ selection: { anchor: doc.indexOf("加粗") + 1 } });
-    expect(lineText(view, 2)).toBe("**加粗** 和 `code`");
+    expect(lineText(view, 2)).toBe("**加粗** 和 code");
+    view.dispatch({ selection: { anchor: doc.indexOf("code") + 1 } });
+    expect(lineText(view, 2)).toBe("加粗 和 `code`");
     expect(view.state.doc.toString()).toBe(doc);
   });
 
