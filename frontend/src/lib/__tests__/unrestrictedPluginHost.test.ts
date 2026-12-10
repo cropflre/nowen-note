@@ -252,4 +252,42 @@ describe("editor extensions", () => {
     updateHostContext({ activeNoteId: "note-2" });
     expect(opened).toHaveLength(1);
   });
+
+  it("marks plugins as starting from the moment a sync is asked for until it has loaded them", async () => {
+    const registry = await import("@/lib/editorPluginRegistry");
+    let finish: (() => void) | undefined;
+    modules.set("dev.alpha", { onload: () => new Promise<void>((resolve) => { finish = resolve; }) });
+    mocks.manifest.mockResolvedValue([item("dev.alpha")]);
+
+    const synced = syncUnrestrictedPlugins();
+    // Already before the queued sync runs: an editor rendered now would be built without the plugin.
+    expect(registry.editorPluginsStarting()).toBe(true);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    expect(registry.editorPluginsStarting()).toBe(true);
+    finish!();
+    await synced;
+    expect(registry.editorPluginsStarting()).toBe(false);
+  });
+
+  it("stops holding editors back once a plugin has taken EDITOR_PLUGIN_STARTUP_WAIT_MS to start", async () => {
+    const registry = await import("@/lib/editorPluginRegistry");
+    let finish: (() => void) | undefined;
+    modules.set("dev.alpha", { onload: () => new Promise<void>((resolve) => { finish = resolve; }) });
+    mocks.manifest.mockResolvedValue([item("dev.alpha")]);
+    vi.useFakeTimers();
+    let synced: Promise<void> | undefined;
+    try {
+      synced = syncUnrestrictedPlugins();
+      await vi.advanceTimersByTimeAsync(registry.EDITOR_PLUGIN_STARTUP_WAIT_MS - 1);
+      expect(finish).toBeDefined();
+      expect(registry.editorPluginsStarting()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(registry.editorPluginsStarting()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+    finish!();
+    await synced;
+    expect(registry.editorPluginsStarting()).toBe(false);
+  });
 });
