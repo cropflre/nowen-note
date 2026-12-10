@@ -182,7 +182,8 @@ let codeMirrorEntries: PluginCodeMirrorEntry[] = [];
 let slashCommands: PluginSlashCommand[] = [];
 let tiptapRevision = 0;
 let activeEditor: ActiveEditorBridge | null = null;
-const listeners = { tiptap: new Set<() => void>(), codemirror: new Set<() => void>(), slash: new Set<() => void>() };
+const listeners = { tiptap: new Set<() => void>(), codemirror: new Set<() => void>(), slash: new Set<() => void>(), starting: new Set<() => void>() };
+const startups = new Set<symbol>();
 const eventListeners = new Set<(event: EditorEventName, payload: Record<string, unknown>) => void>();
 
 function notify(kind: keyof typeof listeners): void {
@@ -226,6 +227,26 @@ export function addPluginSlashCommand(entry: PluginSlashCommand): () => void {
 /** Changes whenever the set of plugin Tiptap extensions or Markdown rules changes. */
 export function pluginTiptapRevision(): number {
   return tiptapRevision;
+}
+
+/** How long an editor about to be built waits for plugins that are starting: a plugin that hangs must not keep notes from opening. */
+export const EDITOR_PLUGIN_STARTUP_WAIT_MS = 3000;
+
+/**
+ * Marks plugins as (re)loading until the returned function is called, or for EDITOR_PLUGIN_STARTUP_WAIT_MS at most.
+ * An editor gets the extensions of the moment it is built, so one about to be built waits for them meanwhile.
+ */
+export function beginEditorPluginStartup(): () => void {
+  const startup = Symbol("editor-plugin-startup");
+  startups.add(startup);
+  notify("starting");
+  const end = () => { if (startups.delete(startup)) notify("starting"); };
+  const timer = setTimeout(end, EDITOR_PLUGIN_STARTUP_WAIT_MS);
+  return () => { clearTimeout(timer); end(); };
+}
+
+export function editorPluginsStarting(): boolean {
+  return startups.size > 0;
 }
 
 export function pluginTiptapExtensions(): AnyExtension[] {
@@ -323,4 +344,8 @@ export function usePluginSlashCommands(): PluginSlashCommand[] {
 
 export function usePluginTiptapRevision(): number {
   return useSyncExternalStore((listener) => subscribeEditorPlugins("tiptap", listener), pluginTiptapRevision, pluginTiptapRevision);
+}
+
+export function useEditorPluginsStarting(): boolean {
+  return useSyncExternalStore((listener) => subscribeEditorPlugins("starting", listener), editorPluginsStarting, editorPluginsStarting);
 }

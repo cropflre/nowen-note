@@ -132,7 +132,8 @@
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: survives the schema repair every note load runs, instead of becoming an empty document" },
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: survives switching to Markdown and back, and export" },
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: comes back as the plugin's own node once the plugin is loaded again" },
-        { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: a plugin node without a rule goes through Markdown as a placeholder and is restored on load" }
+        { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: a plugin node without a rule goes through Markdown as a placeholder and is restored on load" },
+        { "file": "frontend/src/components/__tests__/PluginRichTextGate.test.tsx", "case": "DCC-002: offers a reload when plugin extensions change, and rebuilds only when nothing would be lost" }
       ]
     },
     {

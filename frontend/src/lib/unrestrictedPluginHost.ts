@@ -14,7 +14,7 @@ import { getBaseUrl, getCurrentWorkspace } from "./api.impl";
 import { pushAppPathState } from "./appPathNavigation";
 import { fetchWithAuthRefresh, getAccessToken } from "./authSession";
 import {
-  addPluginCodeMirrorEntry, addPluginSlashCommand, addPluginTiptapEntry, emitEditorEvent, getActiveEditorBridge, onEditorEvent,
+  addPluginCodeMirrorEntry, addPluginSlashCommand, addPluginTiptapEntry, beginEditorPluginStartup, emitEditorEvent, getActiveEditorBridge, onEditorEvent,
   type ActiveEditorBridge, type EditorActionRuntimeContext, type EditorEventName, type MarkdownRule,
 } from "./editorPluginRegistry";
 import { pluginApi, type FrontendPluginManifestItem } from "./pluginApi";
@@ -373,7 +373,10 @@ async function sync(): Promise<void> {
 
 /** Brings the loaded plugins in line with the server: loads new ones, reloads changed ones, unloads the rest. */
 export function syncUnrestrictedPlugins(): Promise<void> {
+  // Marked at once, not when the queued sync starts: an editor rendered in between would be built without the plugins.
+  const end = beginEditorPluginStartup();
   syncing = syncing.then(sync, sync);
+  void syncing.then(end, end);
   return syncing;
 }
 
