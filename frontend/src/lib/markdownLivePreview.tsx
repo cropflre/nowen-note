@@ -17,6 +17,7 @@ import {
 import { MarkdownPreview } from "@/components/MarkdownPreview";
 import { markdownFencedCodeLiveEditingExtension } from "@/lib/markdownFenceAuthoring";
 import { formatMarkdownCodeBlock } from "@/lib/markdownCodeBlockFormatting";
+import { isMarkdownLiveInlineBlock, markdownLiveInlineExtension } from "@/lib/markdownLiveInline";
 import {
   applyMarkdownTaskCheckboxChange,
   getMarkdownTaskCheckboxChange,
@@ -121,18 +122,7 @@ function mergeSemanticRanges(
   return merged;
 }
 
-/**
- * Collect top-level semantic blocks that do not intersect any current selection.
- *
- * Every active cursor must keep its source block visible. Otherwise a secondary cursor in Live
- * mode can end up inside a Decoration.replace widget owned by another selection, which makes
- * multi-cursor editing appear to lose a caret.
- */
-export function collectMarkdownLivePreviewBlocks(
-  source: EditorView | EditorState,
-): MarkdownLivePreviewBlock[] {
-  const state = getEditorState(source);
-  const selections = state.selection.ranges;
+function collectSemanticRanges(state: EditorState): Array<{ from: number; to: number }> {
   const cursor = syntaxTree(state).cursor();
   const candidates: Array<{ from: number; to: number }> = [];
   const seen = new Set<string>();
@@ -148,7 +138,33 @@ export function collectMarkdownLivePreviewBlocks(
     candidates.push(range);
   } while (cursor.nextSibling());
 
-  return mergeSemanticRanges(state, candidates)
+  return mergeSemanticRanges(state, candidates);
+}
+
+/** 由简单语法组成、在编辑器内行内渲染（不整块替换）的语义块。 */
+export function collectMarkdownLiveInlineRanges(
+  source: EditorView | EditorState,
+): Array<{ from: number; to: number }> {
+  const state = getEditorState(source);
+  return collectSemanticRanges(state)
+    .filter((range) => isMarkdownLiveInlineBlock(state, range.from, range.to));
+}
+
+/**
+ * Collect complex top-level semantic blocks that do not intersect any current selection.
+ * Simple blocks are rendered inline instead (see markdownLiveInline).
+ *
+ * Every active cursor must keep its source block visible. Otherwise a secondary cursor in Live
+ * mode can end up inside a Decoration.replace widget owned by another selection, which makes
+ * multi-cursor editing appear to lose a caret.
+ */
+export function collectMarkdownLivePreviewBlocks(
+  source: EditorView | EditorState,
+): MarkdownLivePreviewBlock[] {
+  const state = getEditorState(source);
+  const selections = state.selection.ranges;
+  return collectSemanticRanges(state)
+    .filter((range) => !isMarkdownLiveInlineBlock(state, range.from, range.to))
     .filter((range) => !selections.some(
       (selection) => selection.from <= range.to && selection.to >= range.from,
     ))
@@ -261,7 +277,8 @@ const livePreviewDecorations = StateField.define<DecorationSet>({
   },
   update(value, transaction) {
     const selectionChanged = !transaction.startState.selection.eq(transaction.state.selection);
-    return transaction.docChanged || transaction.reconfigured || selectionChanged ? buildDecorations(transaction.state) : value;
+    const treeChanged = syntaxTree(transaction.startState) !== syntaxTree(transaction.state);
+    return transaction.docChanged || transaction.reconfigured || selectionChanged || treeChanged ? buildDecorations(transaction.state) : value;
   },
   provide(field) {
     return EditorView.decorations.from(field);
@@ -274,6 +291,9 @@ const livePreviewTheme = EditorView.theme({
     cursor: "text",
     padding: "2px 12px",
     width: "100%",
+    // .cm-content 使用 pre-wrap；不重置的话，react-markdown 在松散列表等节点间输出的 "\n"
+    // 文本会被当成真实换行，导致列表符号与文字错行、条目间出现大段空白。
+    whiteSpace: "normal",
   },
   ".cm-live-preview-block:hover": {
     backgroundColor: "color-mix(in srgb, var(--color-app-hover, #f1f5f9) 55%, transparent)",
@@ -289,6 +309,7 @@ const livePreviewTheme = EditorView.theme({
 
 export const markdownLivePreviewExtension: Extension = [
   livePreviewDecorations,
+  markdownLiveInlineExtension(collectMarkdownLiveInlineRanges),
   livePreviewTheme,
   markdownFencedCodeLiveEditingExtension,
 ];

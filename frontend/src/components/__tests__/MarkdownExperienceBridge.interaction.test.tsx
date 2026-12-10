@@ -12,7 +12,8 @@ import { toast } from "@/lib/toast";
 vi.mock("@/lib/toast", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 
 const PREF_KEY = "nowen.markdown.live-preview.v1";
-const SAMPLE = "# Rendered heading\n\nEditing paragraph";
+// 公式块仍走整块渲染；标题、段落等简单块改为行内渲染，不再产生 .cm-live-preview-block。
+const SAMPLE = "Rendered math $x^2$\n\nEditing paragraph";
 const views: EditorView[] = [];
 let bridgeRoot: Root | null = null;
 let bridgeHost: HTMLElement | null = null;

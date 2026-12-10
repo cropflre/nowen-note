@@ -29,7 +29,7 @@ import { commitMarkdownEncryptedRegion, prepareMarkdownEncryptedRegionEdit, prep
 
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "@/components/CollapsibleEditorToolbar";
-import { EditorState, Compartment, StateEffect, type Extension } from "@codemirror/state";
+import { EditorState, Compartment, Prec, StateEffect, type Extension } from "@codemirror/state";
 import {
   EditorView,
   keymap,
@@ -72,7 +72,12 @@ import {
   closeBracketsKeymap,
   completionKeymap,
 } from "@codemirror/autocomplete";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import {
+  deleteMarkupBackward,
+  insertNewlineContinueMarkupCommand,
+  markdown,
+  markdownLanguage,
+} from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { tags as t } from "@lezer/highlight";
@@ -1637,8 +1642,15 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         markdown({
           base: markdownLanguage,
           codeLanguages: languages,
-          addKeymap: true,
+          addKeymap: false,
+          pasteURLAsLink: false,
         }),
+        // 等价于官方 markdownKeymap，但空列表项回车直接退出列表，
+        // 不再把紧凑列表改成松散列表（插空行）导致实时预览排版错乱。
+        Prec.high(keymap.of([
+          { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) },
+          { key: "Backspace", run: deleteMarkupBackward },
+        ])),
         syntaxHighlighting(nowenMdHighlight),
 
         // ���� + �ɱ༭���أ��� Compartment ��̬�л���
