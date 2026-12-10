@@ -12,13 +12,18 @@ import { pathToFileURL } from "node:url";
 const NBSP4 = "\u00a0".repeat(4);
 const root = path.resolve("..");
 const runtime = process.env.NOWEN_QA_NODE || (createRequire(import.meta.url)("electron") as string);
+type BrowserSession = {
+  url: string;
+  headers: { Authorization: string };
+  notebookId: string;
+  signIn: () => Promise<void>;
+};
 
 type JsonNode = { type?: string; attrs?: Record<string, unknown>; content?: JsonNode[]; text?: string; marks?: Array<{ type: string }> };
 const paragraph = (text: string): JsonNode => ({ type: "paragraph", content: [{ type: "text", text }] });
 const body = "Body text flows beside the floating text box and keeps wrapping around it line after line. ".repeat(4);
 
-test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", async ({ page }) => {
-  test.setTimeout(180_000);
+async function withRichTextBrowser(page: Page, run: (session: BrowserSession) => Promise<void>) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-v3-browser-"));
   const frontend = path.join(directory, "frontend");
   fs.cpSync(path.join(root, "frontend/dist"), frontend, { recursive: true });
@@ -37,8 +42,29 @@ test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", asyn
     const token = (await (await page.request.post(`${url}/api/auth/login`, { data: { username: "v3_browser", password: "v3-browser-test-password" } })).json()).token as string;
     const headers = { Authorization: `Bearer ${token}` };
     const notebooks = await (await page.request.get(`${url}/api/notebooks`, { headers })).json();
+    const signIn = async () => {
+      await page.goto(url);
+      await page.evaluate(version => { localStorage.setItem("i18nextLng", "en"); localStorage.setItem("nowen-seen-version", version); }, uiVersion);
+      await page.reload();
+      await page.getByPlaceholder("admin", { exact: true }).fill("v3_browser");
+      await page.locator("input[type=password]").fill("v3-browser-test-password");
+      await page.locator("button[type=submit]").click();
+      await expect(page.getByPlaceholder("admin", { exact: true })).not.toBeVisible({ timeout: 30000 });
+    };
+    await run({ url, headers, notebookId: notebooks[0].id, signIn });
+  } catch (error) {
+    console.log(logs.slice(-4000));
+    throw error;
+  } finally {
+    if (server.exitCode === null) { const exited = new Promise<void>(resolve => server.once("exit", () => resolve())); server.kill(); await exited; }
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", async ({ page }) => {
+  await withRichTextBrowser(page, async ({ url, headers, notebookId, signIn }) => {
     const created = await page.request.post(`${url}/api/notes`, { headers, data: {
-      notebookId: notebooks[0].id, title: "Issue 915", contentFormat: "tiptap-json",
+      notebookId, title: "Issue 915", contentFormat: "tiptap-json",
       content: JSON.stringify({ type: "doc", content: [
         paragraph("Alpha paragraph"),
         paragraph("Bravo paragraph for alignment"),
@@ -52,13 +78,7 @@ test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", asyn
     const top = (doc: JsonNode) => doc.content ?? [];
     const boxes = (doc: JsonNode) => top(doc).filter(node => node.type === "callout");
 
-    await page.goto(url);
-    await page.evaluate(version => { localStorage.setItem("i18nextLng", "en"); localStorage.setItem("nowen-seen-version", version); }, uiVersion);
-    await page.reload();
-    await page.getByPlaceholder("admin", { exact: true }).fill("v3_browser");
-    await page.locator("input[type=password]").fill("v3-browser-test-password");
-    await page.locator("button[type=submit]").click();
-    await expect(page.getByPlaceholder("admin", { exact: true })).not.toBeVisible({ timeout: 30000 });
+    await signIn();
     await page.goto(`${url}/notes/${note.id}`);
     const rich = page.locator(".tiptap[contenteditable=true]").filter({ visible: true });
     await expect(rich).toBeVisible();
@@ -178,11 +198,52 @@ test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", asyn
     // toHaveText normalizes whitespace, so compare the raw text to keep the non-breaking spaces in view.
     expect(await rich.locator("p").first().evaluate(element => element.textContent)).toBe(`${NBSP4}Alpha paragraph`);
     await page.screenshot({ path: test.info().outputPath("issue-915-after-reload.png"), fullPage: true });
-  } catch (error) {
-    console.log(logs.slice(-4000));
-    throw error;
-  } finally {
-    if (server.exitCode === null) { const exited = new Promise<void>(resolve => server.once("exit", () => resolve())); server.kill(); await exited; }
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
+  });
+});
+
+test("rich text: image rotation saves in an editable note and stays temporary in a locked note", async ({ page }) => {
+  await withRichTextBrowser(page, async ({ url, headers, notebookId, signIn }) => {
+    const src = `${url}/image-rotation-fixture.svg`;
+    await page.route(src, route => route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="navy"/></svg>',
+    }));
+    const imageNote = await page.request.post(`${url}/api/notes`, { headers, data: {
+      notebookId,
+      title: "Image rotation",
+      contentFormat: "tiptap-json",
+      content: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "image", attrs: { src, alt: "Rotation fixture", width: 200 } }] }] }),
+    } });
+    expect(imageNote.status(), await imageNote.text()).toBe(201);
+    const { id } = await imageNote.json() as { id: string };
+    const noteApi = `${url}/api/notes/${id}`;
+    const readNote = async () => (await (await page.request.get(noteApi, { headers })).json()) as { content: string; version: number };
+    const savedRotation = (content: string) => (JSON.parse(content) as JsonNode).content?.[0]?.content?.[0]?.attrs?.rotation;
+    const image = page.getByRole("img", { name: "Rotation fixture", exact: true });
+    const frame = page.locator(".resizable-image-wrapper").filter({ has: image });
+    const rotateRight = page.getByRole("button", { name: "Rotate right 90°", exact: true });
+
+    await signIn();
+    await page.goto(`${url}/notes/${id}`);
+    await image.click();
+    await rotateRight.click();
+    await expect(frame).toHaveAttribute("data-image-rotation", "90");
+    await expect.poll(async () => savedRotation((await readNote()).content), { timeout: 15000 }).toBe(90);
+    await page.reload();
+    await expect(frame).toHaveAttribute("data-image-rotation", "90");
+
+    const editable = await readNote();
+    expect((await page.request.put(noteApi, { headers, data: { isLocked: 1, version: editable.version } })).ok()).toBe(true);
+    const locked = await readNote();
+    await page.reload();
+    await expect(page.locator(".tiptap[contenteditable=false]").filter({ has: image })).toBeVisible();
+    await image.hover();
+    await frame.getByRole("button", { name: "Rotate right 90° temporarily", exact: true }).click();
+    await expect(frame).toHaveAttribute("data-image-rotation", "180");
+    await image.click();
+    await expect(page.locator("[data-nowen-fullscreen-image-viewer]")).toBeVisible();
+    await page.reload();
+    await expect(frame).toHaveAttribute("data-image-rotation", "90");
+    expect(await readNote()).toMatchObject({ content: locked.content, version: locked.version });
+  });
 });

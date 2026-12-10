@@ -7,6 +7,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { getRichTextExtensions } from "./richTextExtensions";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
+import { persistentImageTransformAttributes } from "./imageNodeTransformAttributes";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
@@ -78,7 +79,12 @@ export const tiptapExtensions = [
   // 与 TiptapEditor 保持一致：图片是 inline 节点，必须位于 paragraph/listItem
   // 等 inlineContent 容器内。否则 repairTiptapJson 会保留历史 doc > image 结构，
   // 主编辑器加载后任意 transaction 都会触发 contentMatchAt 崩溃。
-  Image.configure({ inline: true, allowBase64: true }),
+  // 导入与笔记修复共用这份 schema，可能早于应用的图片变换初始化。
+  Image.extend({
+    addAttributes() {
+      return { ...this.parent?.(), ...persistentImageTransformAttributes };
+    },
+  }).configure({ inline: true, allowBase64: true }),
   CodeBlockLowlight.configure({ lowlight }),
   Underline,
   Highlight.configure({ multicolor: true }),

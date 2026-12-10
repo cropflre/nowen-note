@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NodeViewWrapper, NodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
 import type { NodeViewRendererProps } from "@tiptap/core";
 import {
@@ -6,10 +6,13 @@ import {
   normalizeImageFlipX,
   normalizeImageRotation,
   resolveImageBorderVisible,
+  type ImageRotation,
 } from "@/lib/imageNodeTransformBootstrap";
+import { getEditorEditableSnapshot, subscribeEditorEditable } from "@/lib/editorEditableStore";
 import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
-import { useAttachmentImageRenderSource } from "@/hooks/useAttachmentImageRenderSource";
+import { AttachmentNoteContext, useAttachmentImageRenderSource } from "@/hooks/useAttachmentImageRenderSource";
 import { useLazyNodeView } from "@/hooks/useLazyNodeView";
+import { applyImageTransformLayout, EditorImageRotationButtons } from "./EditorImageTransformBridge";
 import { MotionPhotoOverlay } from "./MotionPhotoOverlay";
 import { downloadAttachment } from "@/lib/downloadFile";
 import {
@@ -42,14 +45,23 @@ export function createResizableImageNodeView() {
 export function ResizableImageView(props: NodeViewProps) {
   const { i18n } = useTranslation();
   const english = i18n.language?.toLowerCase().startsWith("en");
+  const chinese = (i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("zh");
   const { node, updateAttributes, selected, editor, getPos } = props;
   const { src, alt, title } = node.attrs as { src?: string; alt?: string; title?: string };
   const initialWidth = (node.attrs as { width?: number | string | null }).width ?? null;
   const { prefs: editorExperience } = useEditorExperiencePrefs();
-  const rotation = normalizeImageRotation(node.attrs.rotation);
+  const noteId = useContext(AttachmentNoteContext);
+  const editable = useSyncExternalStore(
+    useCallback((listener) => subscribeEditorEditable(editor, listener), [editor]),
+    () => getEditorEditableSnapshot(editor),
+  );
+  const persistedRotation = normalizeImageRotation(node.attrs.rotation);
+  const [temporaryRotation, setTemporaryRotation] = useState<ImageRotation | null>(null);
+  useLayoutEffect(() => setTemporaryRotation(null), [editable, node, noteId]);
+  const rotation = editable ? persistedRotation : temporaryRotation ?? persistedRotation;
   const flipX = normalizeImageFlipX(node.attrs.flipX);
   const showBorder = resolveImageBorderVisible(node.attrs.border, editorExperience.showImageBorder);
-  const persistentTransform = getPersistentImageTransform(rotation, flipX);
+  const imageTransform = getPersistentImageTransform(rotation, flipX);
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const wrapperRef = useRef<HTMLSpanElement | null>(null);
@@ -63,6 +75,13 @@ export function ResizableImageView(props: NodeViewProps) {
     observeRef(element);
   }, [observeRef]);
 
+  useLayoutEffect(() => {
+    // 公开知识库不挂载全局图片桥，图片和旋转按钮的布局仍需各自保持正确。
+    if (!noteId && !editable && shouldRenderHeavyContent && wrapperRef.current) {
+      applyImageTransformLayout(wrapperRef.current, rotation, flipX);
+    }
+  }, [noteId, editable, rotation, flipX, shouldRenderHeavyContent]);
+
   // 拖拽过程中的临时宽度。未在拖拽时为 null，渲染走 attribute 的 width。
   const [draftWidth, setDraftWidth] = useState<number | null>(null);
   const [isTouchDragging, setIsTouchDragging] = useState(false);
@@ -74,8 +93,6 @@ export function ResizableImageView(props: NodeViewProps) {
   } | null>(null);
   const touchDragSessionRef = useRef<MobileImageTouchDragHandle | null>(null);
   const lastPointerTypeRef = useRef<string>("");
-
-  const editable = editor?.isEditable ?? true;
 
   const commitWidth = useCallback(
     (w: number) => {
@@ -362,7 +379,7 @@ export function ResizableImageView(props: NodeViewProps) {
       data-image-flip-x={flipX ? "true" : "false"}
       data-image-border={showBorder ? "show" : "none"}
       data-heavy-node-state={shouldRenderHeavyContent ? "mounted" : "deferred"}
-      className="resizable-image-wrapper"
+      className="resizable-image-wrapper group/image"
       onTouchStart={handleImageTouchStart}
       style={{
         display: "inline-block",
@@ -375,7 +392,7 @@ export function ResizableImageView(props: NodeViewProps) {
         borderRadius: 8,
         opacity: isTouchDragging ? 0.35 : undefined,
         WebkitTouchCallout: editable ? "none" : undefined,
-        transform: persistentTransform || undefined,
+        transform: imageTransform || undefined,
         transformOrigin: "center center",
         transition: "transform 160ms ease, opacity 120ms ease",
         contentVisibility: lazyEnabled ? "auto" : undefined,
@@ -427,6 +444,27 @@ export function ResizableImageView(props: NodeViewProps) {
           }}
         >
           图片将在滚动到附近时加载
+        </span>
+      )}
+
+      {!editable && shouldRenderHeavyContent && !imgError && !!finalSrc && (
+        <span
+          contentEditable={false}
+          role="group"
+          aria-label={chinese ? "临时旋转图片" : "Temporarily rotate image"}
+          data-nowen-readonly-image-rotation=""
+          className="absolute right-1 top-1 z-20 inline-flex gap-0.5 rounded-md border border-app-border bg-app-elevated p-0.5 shadow-md [&_button]:min-h-8 [&_button]:min-w-8 [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover/image:pointer-events-auto group-hover/image:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+          onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
+        >
+          <EditorImageRotationButtons
+            english={!chinese}
+            temporary
+            onRotate={(delta) => {
+              if (!editor.isEditable) {
+                setTemporaryRotation((current) => normalizeImageRotation((current ?? persistedRotation) + delta));
+              }
+            }}
+          />
         </span>
       )}
 

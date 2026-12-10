@@ -258,6 +258,33 @@ function TransformButton({
   );
 }
 
+export function EditorImageRotationButtons({
+  english,
+  mobile = false,
+  temporary = false,
+  onRotate,
+}: {
+  english: boolean;
+  mobile?: boolean;
+  temporary?: boolean;
+  onRotate: (delta: -90 | 90) => void;
+}) {
+  const left = temporary
+    ? (english ? "Rotate left 90° temporarily" : "向左临时旋转 90°")
+    : (english ? "Rotate left 90°" : "向左旋转 90°");
+  const right = temporary
+    ? (english ? "Rotate right 90° temporarily" : "向右临时旋转 90°")
+    : (english ? "Rotate right 90°" : "向右旋转 90°");
+  return <>
+    <TransformButton mobile={mobile} label={left} onClick={() => onRotate(-90)}>
+      <RotateCcw size={14} />{mobile && (english ? "Left" : "左转")}
+    </TransformButton>
+    <TransformButton mobile={mobile} label={right} onClick={() => onRotate(90)}>
+      <RotateCw size={14} />{mobile && (english ? "Right" : "右转")}
+    </TransformButton>
+  </>;
+}
+
 export default function EditorImageTransformBridge() {
   const reconcile = useCallback(() => {
     syncAllImageWrappers();
@@ -381,16 +408,12 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
   const borderVisible = resolveImageBorderVisible(selection.node.attrs.border, editorExperience.showImageBorder);
   const labels = english
     ? {
-      left: "Rotate left 90°",
-      right: "Rotate right 90°",
       flip: "Flip horizontally",
       border: borderVisible ? "Hide image border" : "Show image border",
       reset: "Reset transform",
       group: "Rotate and flip",
     }
     : {
-      left: "向左旋转 90°",
-      right: "向右旋转 90°",
       flip: "水平翻转",
       border: borderVisible ? "隐藏图片边框" : "显示图片边框",
       reset: "复原变换",
@@ -403,12 +426,11 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
     updateImageAttributesAt(editor, current.from, transform(current.node.attrs));
   };
   const buttons = <>
-    <TransformButton mobile={mobile} label={labels.left} onClick={() => update((attrs) => ({ rotation: normalizeImageRotation(normalizeImageRotation(attrs.rotation) - 90) }))}>
-      <RotateCcw size={14} />{mobile && (english ? "Left" : "左转")}
-    </TransformButton>
-    <TransformButton mobile={mobile} label={labels.right} onClick={() => update((attrs) => ({ rotation: normalizeImageRotation(normalizeImageRotation(attrs.rotation) + 90) }))}>
-      <RotateCw size={14} />{mobile && (english ? "Right" : "右转")}
-    </TransformButton>
+    <EditorImageRotationButtons
+      english={english}
+      mobile={mobile}
+      onRotate={(delta) => update((attrs) => ({ rotation: normalizeImageRotation(normalizeImageRotation(attrs.rotation) + delta) }))}
+    />
     <TransformButton mobile={mobile} label={labels.flip} active={flipX} onClick={() => update((attrs) => ({ flipX: !normalizeImageFlipX(attrs.flipX) }))}>
       <FlipHorizontal size={14} />{mobile && (english ? "Flip" : "翻转")}
     </TransformButton>
