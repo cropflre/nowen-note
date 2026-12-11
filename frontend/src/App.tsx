@@ -68,6 +68,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import Toaster from "@/components/Toaster";
 import { User } from "@/types";
 import { getBaseUrl, getServerUrl, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
+import { getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
 import {
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
@@ -138,6 +139,7 @@ import {
   fetchWithAuthRefresh,
   getAccessToken,
   getRefreshToken,
+  isSameAuthSession,
   refreshAccessToken,
   storeAuthTokens,
 } from "@/lib/authSession";
@@ -1780,6 +1782,8 @@ function AuthGate() {
           setIsAuthenticated(false);
           setUser(null);
         } else if (oldHad && nowHas && ev.oldValue !== ev.newValue) {
+          if (ev.oldValue && ev.newValue && getDesktopTaskWidgetBridge()
+            && isSameAuthSession(ev.oldValue, ev.newValue)) return;
           // token 被替换（换账号 / factory-reset 下发新 token）→ 重新验证并重载应用
           window.location.reload();
         } else if (!oldHad && nowHas) {

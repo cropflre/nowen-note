@@ -1869,6 +1869,18 @@
     }
   },
   "tasks": {
+    "desktopWidget": {
+      "open": "Pin to desktop",
+      "openFailed": "Could not open desktop tasks. Please try again.",
+      "title": "Desktop tasks",
+      "pin": "Keep window on top",
+      "pinFailed": "Could not change the window pin. Please try again.",
+      "pending": "Pending",
+      "add": "New task",
+      "loadFailed": "Could not load tasks. Please try again.",
+      "emptyToday": "No pending tasks today",
+      "scopeChanged": "Your session changed. Reopen desktop tasks from the main window."
+    },
     "report": {
       "exportExcel": "Export Excel",
       "exportMarkdown": "Export Markdown",

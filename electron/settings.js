@@ -14,6 +14,8 @@
 //   offlineCacheDir: string                // 自定义 renderer 离线缓存目录；空字符串表示默认目录
 //   offlineCacheMigrationSource: string    // 更换目录后，仅供下一次启动迁移使用
 //   windowState: object | null              // 主窗口正常坐标、尺寸和最大化状态
+//   taskWidgetBounds: object | null         // 桌面待办小窗的坐标和尺寸
+//   taskWidgetAlwaysOnTop: boolean         // 桌面待办小窗是否置顶
 //
 // Local-first 演进字段（Phase 1 引入，尚未接管启动逻辑）：
 //   runtime:              "local" | "remote"   // 数据运行时；桌面端最终恒为 local
@@ -41,6 +43,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   offlineCacheDir: "",
   offlineCacheMigrationSource: "",
   windowState: null,
+  taskWidgetBounds: null,
+  taskWidgetAlwaysOnTop: true,
   // Local-first 字段不设默认值常量，而是每次由 mode/remoteUrl 派生，
   // 保证旧 settings.json 升级后语义与 legacy 模式严格一致。
 });
@@ -162,6 +166,8 @@ function normalize(raw) {
       out.offlineCacheMigrationSource = path.resolve(raw.offlineCacheMigrationSource);
     }
     out.windowState = normalizeStoredWindowState(raw.windowState);
+    out.taskWidgetBounds = normalizeStoredWindowState(raw.taskWidgetBounds, { minWidth: 1, minHeight: 1 });
+    if (typeof raw.taskWidgetAlwaysOnTop === "boolean") out.taskWidgetAlwaysOnTop = raw.taskWidgetAlwaysOnTop;
   }
   // 一致性：lite 模式但 url 为空 → 退回 full（防止用户手编 settings.json 出错卡死）
   if (out.mode === "lite" && !out.remoteUrl) {

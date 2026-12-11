@@ -36,6 +36,7 @@ function harness(child) {
   };
   const context = {
     backendProcess: child, clipperHost: null, app, Promise,
+    taskWidget: { close() {} },
     markQuitting() {}, destroyTray() {},
     setTimeout: (callback) => { timers.push(callback); return timers.length; },
     clearTimeout: () => undefined,

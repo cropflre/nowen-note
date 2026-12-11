@@ -113,7 +113,7 @@ function attachWindowStatePersistence(browserWindow, saveState, options = {}) {
     const state = normalizeStoredWindowState({
       ...bounds,
       maximized: browserWindow.isMaximized?.() === true,
-    });
+    }, options);
     if (state) saveState(state);
   };
 

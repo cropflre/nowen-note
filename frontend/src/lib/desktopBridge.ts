@@ -452,7 +452,18 @@ export interface NowenDesktopAPI {
   http?: DesktopHttpAPI;
   /** 桌面热更新。旧版本 preload 没有此字段。 */
   hotUpdate?: DesktopHotUpdateAPI;
+  taskWidget?: DesktopTaskWidgetAPI;
 }
+
+type DesktopTaskWidgetAPI =
+  | { open(apiBaseUrl: string): Promise<DesktopTaskWidgetState> }
+  | {
+      getState(): Promise<{ ok: true; alwaysOnTop: boolean; apiBaseUrl: string } | { ok: false }>;
+      setAlwaysOnTop(enabled: boolean): Promise<DesktopTaskWidgetState>;
+      close(): Promise<{ ok: boolean }>;
+    };
+
+type DesktopTaskWidgetState = { ok: true; alwaysOnTop: boolean } | { ok: false };
 
 function getBridge(): NowenDesktopAPI | null {
   if (typeof window === "undefined") return null;
@@ -460,6 +471,10 @@ function getBridge(): NowenDesktopAPI | null {
 }
 
 export const isDesktop = (): boolean => !!getBridge();
+
+export function getDesktopTaskWidgetBridge(): DesktopTaskWidgetAPI | null {
+  return getBridge()?.taskWidget ?? null;
+}
 
 /** 检查文件夹同步是否可用 */
 export function isFolderSyncAvailable(): boolean {

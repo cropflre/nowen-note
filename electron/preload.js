@@ -38,7 +38,7 @@ function readSystemLocale() {
   }
 }
 
-contextBridge.exposeInMainWorld("nowenDesktop", {
+const desktopBridge = {
   /**
    * 订阅主进程事件。返回反注册函数。
    * @param {string} channel 频道名（必须在 allowedChannels 白名单中）
@@ -161,6 +161,12 @@ contextBridge.exposeInMainWorld("nowenDesktop", {
   /** 检查通知权限 */
   taskNotifyPermission() {
     return ipcRenderer.invoke("task:notify-permission");
+  },
+
+  taskWidget: {
+    open(apiBaseUrl) {
+      return ipcRenderer.invoke("task-widget:open", typeof apiBaseUrl === "string" ? apiBaseUrl.slice(0, 4096) : "");
+    },
   },
 
   /** SEC-ELECTRON-01-C: 诊断信息接口（敏感路径等） */
@@ -545,4 +551,19 @@ contextBridge.exposeInMainWorld("nowenDesktop", {
       return ipcRenderer.invoke("migration:import-local-folder", safe);
     },
   },
-});
+};
+
+if (process.argv.includes("--nowen-task-widget")) {
+  // 小窗与主窗共用会话和传输，但只暴露待办所需的原生能力。
+  const { http, isDesktop, platform, systemLocale } = desktopBridge;
+  contextBridge.exposeInMainWorld("nowenDesktop", {
+    http, isDesktop, platform, systemLocale,
+    taskWidget: {
+      getState: () => ipcRenderer.invoke("task-widget:state"),
+      setAlwaysOnTop: (enabled) => ipcRenderer.invoke("task-widget:set-always-on-top", enabled),
+      close: () => ipcRenderer.invoke("task-widget:close"),
+    },
+  });
+} else {
+  contextBridge.exposeInMainWorld("nowenDesktop", desktopBridge);
+}

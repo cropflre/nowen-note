@@ -5,6 +5,7 @@ const fs = require("fs");
 const net = require("net");
 const http = require("http");
 const crypto = require("crypto");
+const { pathToFileURL } = require("node:url");
 
 const { buildMenu, applyFormatState } = require("./menu");
 const { createTray, updateTrayMenu, destroyTray, markQuitting, getIsQuitting } = require("./tray");
@@ -22,6 +23,7 @@ const { openLocalAttachmentWithSystem } = require("./attachment-open");
 const { readWechatArticleClipboard } = require("./wechat-clipboard");
 const { registerTextContextMenu } = require("./text-context-menu");
 const { attachWindowStatePersistence, resolveWindowBounds } = require("./window-state");
+const { createTaskWidgetWindow } = require("./task-widget-window");
 const { attachEncryptedAutoLock } = require("./encrypted-notes-auto-lock");
 const { requestLocalAccountBootstrap } = require("./localAccountBootstrap");
 const { isPdfBufferValid, isPdfRenderReady } = require("./pdfExportGuard");
@@ -67,6 +69,8 @@ initLogger({
 });
 
 let mainWindow = null;
+let taskWidgetSurface = null;
+const taskWidget = createTaskWidgetWindow({ BrowserWindow, screen, readSettings, writeSettings });
 let clipperHost = null;
 let splashWindow = null;
 let backendProcess = null;
@@ -1253,6 +1257,12 @@ function createWindow() {
     : developmentBackendUrl || `http://127.0.0.1:${backendPort}`;
   const frontendIndex = path.join(getFrontendDist(), "index.html");
   const frontendIndexExists = fs.existsSync(frontendIndex);
+  if (frontendIndexExists) {
+    taskWidgetSurface = pathToFileURL(frontendIndex);
+    taskWidgetSurface.searchParams.set("serverUrl", targetUrl);
+  } else if (!app.isPackaged && currentMode !== "lite") {
+    taskWidgetSurface = targetUrl;
+  }
   const preloadExists = fs.existsSync(preloadPath);
   console.log(
     `[main-window] resourcesPath=${process.resourcesPath || ""} ` +
@@ -1373,6 +1383,10 @@ function createWindow() {
   mainWindow.webContents.on("did-finish-load", () => {
     revealMainWindow("did-finish-load");
     flushPending(mainWindow);
+  });
+
+  mainWindow.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) taskWidget.close();
   });
 
   mainWindow.webContents.on(
@@ -1543,6 +1557,8 @@ function createWindow() {
 
   mainWindow.on("closed", () => {
     clearTimeout(startupRevealTimer);
+    taskWidget.close();
+    taskWidgetSurface = null;
     mainWindow = null;
   });
 }
@@ -1680,6 +1696,7 @@ async function clearRemoteSessionOnly() {
  * 切服务器不改变数据源，清本地缓存只会让用户以为数据丢了。
  */
 async function clearWebStorage() {
+  taskWidget.close();
   // 清掉默认 session 的 cookie / localStorage / IndexedDB / cache，
   // 这样切到新服务器后是全新登录态。
   // 不动 partition，因为本期只支持单一服务器。
@@ -1709,6 +1726,7 @@ async function clearWebStorage() {
 async function relaunchApp() {
   // 标记退出意图，避免 close → hide 拦截
   markQuitting();
+  taskWidget.close();
   // 先停掉 backend（如果有）并等它落盘退出，关闭托盘；app.exit 不经过 before-quit
   try { await stopBackend(); } catch { /* ignore */ }
   try { destroyTray(); } catch { /* ignore */ }
@@ -2026,10 +2044,25 @@ ipcMain.on("app:system-locale", (event) => {
 });
 
 function registerAppIpc() {
-  ipcMain.removeHandler("client:http-json");
-  ipcMain.handle("client:http-json", async (event, payload = {}) => {
+  ipcMain.handle("task-widget:open", (event, apiBaseUrl) => {
     const reject = assertMainWindowSender(event);
     if (reject) return reject;
+    if (event.senderFrame !== event.sender.mainFrame || !mainWindow || getIsQuitting()) {
+      return { ok: false, error: "TASK_WIDGET_UNAVAILABLE" };
+    }
+    return taskWidget.open(mainWindow, taskWidgetSurface, apiBaseUrl, isChineseLocale(getActiveLocale()) ? "桌面待办" : "Desktop tasks");
+  });
+  ipcMain.handle("task-widget:state", (event) => taskWidget.getState(event));
+  ipcMain.handle("task-widget:set-always-on-top", (event, enabled) => taskWidget.setAlwaysOnTop(event, enabled));
+  ipcMain.handle("task-widget:close", (event) => taskWidget.closeFromRenderer(event));
+
+  ipcMain.removeHandler("client:http-json");
+  ipcMain.handle("client:http-json", async (event, payload = {}) => {
+    const fromTaskWidget = taskWidget.isSender(event);
+    if (!fromTaskWidget) {
+      const reject = assertMainWindowSender(event);
+      if (reject) return reject;
+    }
 
     const rawUrl = typeof payload.url === "string" ? payload.url.slice(0, 4096) : "";
     let target;
@@ -2046,6 +2079,10 @@ function registerAppIpc() {
     if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method)) {
       return { ok: false, error: "INVALID_METHOD" };
     }
+    const body = typeof payload.body === "string" ? payload.body : undefined;
+    if (fromTaskWidget && !taskWidget.allowsApiRequest(target, method, body)) {
+      return { ok: false, error: "TASK_WIDGET_API_NOT_ALLOWED" };
+    }
 
     const headers = {};
     if (payload.headers && typeof payload.headers === "object" && !Array.isArray(payload.headers)) {
@@ -2058,7 +2095,6 @@ function registerAppIpc() {
       }
     }
 
-    const body = typeof payload.body === "string" ? payload.body : undefined;
     if (body && Buffer.byteLength(body, "utf8") > 32 * 1024 * 1024) {
       return { ok: false, error: "REQUEST_TOO_LARGE" };
     }
@@ -2072,7 +2108,7 @@ function registerAppIpc() {
         headers,
         body: method === "GET" || method === "HEAD" ? undefined : body,
         credentials: "include",
-        redirect: "follow",
+        redirect: fromTaskWidget ? "error" : "follow",
         signal: controller.signal,
       });
       const responseHeaders = {};
@@ -2447,6 +2483,7 @@ function registerAppIpc() {
         && typeof data.remoteUrl === "string" && data.remoteUrl.replace(/\/+$/, "") === serverUrl;
       if (completed) {
         const next = writeSettings({ liteMigrationStatus: "complete", runtime: "local", remoteUrl: serverUrl, activeSyncProfileId: data.profileId });
+        taskWidget.close();
         currentRuntime = "local";
         console.log("[lite-migration] complete, runtime =", next.runtime);
       } else if (previousSettings.liteMigrationStatus !== "complete") {
@@ -2602,6 +2639,7 @@ ipcMain.handle("task:notify-permission", () => {
   ipcMain.handle("desktop:clear-local-auth", (event) => {
     const reject = assertMainWindowSender(event);
     if (reject) return reject;
+    taskWidget.close();
     localAuthCache = null;
     return { ok: true };
   });
@@ -3150,6 +3188,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", (event) => {
   markQuitting();
+  taskWidget.close();
   stopBackend();
   destroyTray();
   // 后端还在落盘：先等它退出再真正退出应用（再次触发时 backendExit 已清空）。

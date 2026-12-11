@@ -14,6 +14,8 @@ function migrationHandler(context) {
   const start = source.indexOf('  ipcMain.handle("sync:start-lite-migration",');
   const end = source.indexOf('\n  });',start);
   assert.ok(start>=0 && end>start);
+  context.widgetCloses = 0;
+  context.taskWidget = { close: () => { context.widgetCloses++; } };
   context.ipcMain={handle:(_name,handler)=>{context.migrate=handler;}};
   vm.createContext(context);vm.runInContext(source.slice(start,end+6),context);
   return context.migrate;
@@ -86,6 +88,7 @@ test('DCC-006: a refused NAS switch cannot persist an old complete profile as th
     assert.equal(saved.remoteUrl,'https://nas-a.test');
     assert.equal(saved.liteMigrationStatus,'complete');
     assert.equal(saved.activeSyncProfileId,'profile-a');
+    assert.equal(context.widgetCloses, 0);
   }
 });
 
@@ -99,6 +102,7 @@ test('DCC-009: verified automatic download activates the matching local profile 
   assert.equal(result.ok,true);assert.equal(saved.remoteUrl,'https://nas.test');
   assert.equal(saved.liteMigrationStatus,'complete');assert.equal(saved.activeSyncProfileId,'profile');
   assert.equal(context.currentRuntime,'local');
+  assert.equal(context.widgetCloses, 1);
 });
 
 test('DCC-009: a completed remote migration reopens the local runtime', () => {

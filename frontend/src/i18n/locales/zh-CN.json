@@ -1869,6 +1869,18 @@
     }
   },
   "tasks": {
+    "desktopWidget": {
+      "open": "贴到桌面",
+      "openFailed": "无法打开桌面待办，请重试。",
+      "title": "桌面待办",
+      "pin": "置顶",
+      "pinFailed": "无法更改窗口置顶状态，请重试。",
+      "pending": "待完成",
+      "add": "新建待办",
+      "loadFailed": "无法加载待办，请重试。",
+      "emptyToday": "今天没有待完成的事项",
+      "scopeChanged": "登录状态已变更，请在主窗口重新打开桌面待办。"
+    },
     "report": {
       "exportExcel": "导出 Excel",
       "exportMarkdown": "导出 Markdown",

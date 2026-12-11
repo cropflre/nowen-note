@@ -2,6 +2,7 @@ import { getEffectiveTimeZone, getEffectiveTzOffsetForApi } from "./dateTime";
 import { readAiProvenance } from "./aiContentProvenance";
 import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, AttachmentStorageDriver, SimilarImageResult, FileRenameItem } from "@/types";
 import { getOfflineQueueStorageKey } from "./offlineScope";
+import { notifyOtherDesktopTaskWindows } from "./desktopTaskEvents";
 import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
 import type { EncryptionConversionPreflight } from "./encryptedNotes/conversionPreflight";
@@ -80,6 +81,7 @@ import {
   fetchWithAuthRefresh,
   getAccessToken,
   getRefreshToken,
+  isSameAuthSession,
   storeAuthTokens,
 } from "@/lib/authSession";
 import {
@@ -822,10 +824,18 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
   const requestScope = getOfflineQueueStorageKey();
   const token = getToken();
   const { sudoToken, _skipOfflineQueue, ...restOptions } = options || {};
-  const fullUrl = `${getBaseUrl()}${url}`;
+  const requestBaseUrl = getBaseUrl();
+  const fullUrl = `${requestBaseUrl}${url}`;
+  const isCurrentRequestScope = () => {
+    const currentToken = getToken();
+    return requestScope === getOfflineQueueStorageKey() && requestBaseUrl === getBaseUrl()
+      && (currentToken === token || Boolean(currentToken && token && isSameAuthSession(token, currentToken)));
+  };
 
   // ─── 离线队列拦截：网络不可达时直接入队，不发请求 ──────────────
   const method = (restOptions?.method || "GET").toUpperCase();
+  const isTaskMutation = /^\/(?:tasks|task-projects|task-reminders)(?:[/?]|$)/.test(url)
+    && /^(?:POST|PUT|PATCH|DELETE)$/.test(method);
   if (
     !_skipOfflineQueue &&
     !navigator.onLine &&
@@ -870,7 +880,8 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
     let connId: string | null = null;
     try {
       const fn = (window as any)?.__nowenGetConnectionId;
-      if (typeof fn === "function") connId = fn();
+      // 待办写入不需要笔记的连接标识，避免失败后触发可能重复提交的重试。
+      if (!isTaskMutation && typeof fn === "function") connId = fn();
     } catch {
       /* SSR / window 不可用时静默 */
     }
@@ -915,9 +926,10 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
       res = await fetchWithAuthRefresh(
         fullUrl,
         { ...restOptions, signal: linkedController.signal, headers: buildHeaders(true) },
-        getBaseUrl(),
+        requestBaseUrl,
       );
     } catch (firstErr: any) {
+      if (!isCurrentRequestScope()) throw firstErr;
       // 兜底：当后端 CORS allowHeaders 没把 X-Connection-Id 加进白名单时，
       //   带它的请求会在 OPTIONS 预检阶段直接被浏览器/WebView 拦下，抛
       //   TypeError: Failed to fetch。一旦发生，剥离这个自定义 header 重试一次：
@@ -930,7 +942,7 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
           res = await fetchWithAuthRefresh(
             fullUrl,
             { ...restOptions, signal: linkedController.signal, headers: buildHeaders(false) },
-            getBaseUrl(),
+            requestBaseUrl,
           );
           // eslint-disable-next-line no-console
           console.warn(
@@ -1006,7 +1018,9 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
       code === "USER_NOT_FOUND" ||
       code === "TOKEN_INVALID" ||
       code === "UNAUTHENTICATED";
-    if (token && sessionRevoked && !isSharePage) {
+    // 续期确认失效时可能已清除令牌，仍需清理当前服务器的桌面登录缓存。
+    const canClearSession = isCurrentRequestScope() || (!getToken() && requestBaseUrl === getBaseUrl());
+    if (token && sessionRevoked && !isSharePage && canClearSession) {
       if (shouldRetainNativeOfflineSession(code, token)) {
         try { window.dispatchEvent(new Event(MOBILE_SYNC_AUTH_REQUIRED_EVENT)); } catch { /* ignore */ }
         throw createHttpRequestError(res, errBody, "未授权");
@@ -1056,6 +1070,9 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
   }
   const data = await safeJson<T>(res, fullUrl);
   reconcileAcknowledgedDeletion(url, method, restOptions?.body, data);
+  if (isTaskMutation && isCurrentRequestScope()) {
+    notifyOtherDesktopTaskWindows(requestScope);
+  }
   return data;
 }
 
@@ -5766,6 +5783,13 @@ export const api = {
         byToken: Array<{ tokenId: string; name: string; count: number }>;
       }>(`/tokens/usage?days=${days}`),
   },
+};
+
+// 桌面待办小窗直接复用已确认的 REST 路径，避免第二个窗口并行重放主窗的离线队列。
+export const confirmedTaskApi = {
+  getTasks: api.getTasks,
+  createTask: api.createTask,
+  updateTask: api.updateTask,
 };
 
 /**

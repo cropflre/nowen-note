@@ -6,17 +6,18 @@ import {
   Search, X as XIcon, GripVertical,
   CheckSquare, Trash2, Square,
   LayoutGrid, LayoutList, Calendar as CalendarIcon, BarChart3, FolderOpen, Plus, ChevronRight, Bell, Maximize2, Minimize2,
-  Archive, MoreHorizontal, FileText, ClipboardPlus, Sun, CalendarClock, Download, Info, CheckCircle2,
+  Archive, MoreHorizontal, FileText, ClipboardPlus, Sun, CalendarClock, Download, Info, CheckCircle2, Pin,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Portal as TooltipPortal } from "@radix-ui/react-tooltip";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { api, getCurrentWorkspace } from "@/lib/api";
+import { api, getBaseUrl, getCurrentWorkspace } from "@/lib/api";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
-import { isDesktop } from "@/lib/desktopBridge";
+import { getDesktopTaskWidgetBridge, isDesktop } from "@/lib/desktopBridge";
 import { MOBILE_SYNC_APPLIED_EVENT, type MobileSyncAppliedDetail } from "@/lib/mobileSyncStatus";
 import { MOTION_SPRING } from "@/lib/motion";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { onOtherDesktopTasksChanged } from "@/lib/desktopTaskEvents";
 import { realtime } from "@/lib/realtime";
 import { toast } from "@/lib/toast";
 import { Task, TaskFilter, TaskStats, TaskStatus, TaskProject, TaskDependency, Habit, HabitStats, HabitCheckinStatus, HabitCheckinListItem } from "@/types";
@@ -106,6 +107,17 @@ export default function TaskCenter() {
   const { t } = useTranslation();
   const { prefs: userPrefs } = useUserPreferences();
   const aiAvailable = useAIConnectionAvailable();
+  const widgetBridge = getDesktopTaskWidgetBridge();
+  const taskWidgetBridge = widgetBridge && "open" in widgetBridge ? widgetBridge : null;
+
+  const openTaskWidget = async () => {
+    try {
+      if ((await taskWidgetBridge?.open(new URL(getBaseUrl(), window.location.href).href))?.ok) return;
+    } catch {
+      // 小窗的加载或进程通信失败时，主窗口仍可继续使用。
+    }
+    toast.error(t("tasks.desktopWidget.openFailed"));
+  };
 
   type CenterMode = "inbox" | "tasks" | "my-day" | "planner" | "habits" | "stats";
   type HabitListMode = "active" | "archived" | "all";
@@ -370,7 +382,8 @@ export default function TaskCenter() {
       if (message?.workspaceId === (workspaceId === "personal" ? null : workspaceId)) refresh();
     });
     const offOpen = realtime.on("open", refresh);
-    return () => { offChange(); offOpen(); };
+    const offWindowChange = onOtherDesktopTasksChanged(refresh);
+    return () => { offChange(); offOpen(); offWindowChange(); };
   }, [loadTasks, refreshCounts]);
 
   useEffect(() => {
@@ -1496,6 +1509,17 @@ export default function TaskCenter() {
               </div>
             </div>
             <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 whitespace-nowrap">
+              {taskWidgetBridge && !selectMode && (
+                <button
+                  type="button"
+                  data-testid="open-desktop-task-widget"
+                  onClick={() => void openTaskWidget()}
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-elevated/85 px-3 text-xs font-medium text-tx-secondary shadow-xs transition-colors hover:border-accent-primary/35 hover:bg-app-surface hover:text-tx-primary focus-visible:ring-2 focus-visible:ring-accent-primary"
+                >
+                  <Pin size={14} aria-hidden="true" />
+                  {t("tasks.desktopWidget.open")}
+                </button>
+              )}
               {selectMode ? (
                 <>
                   <span className="rounded-full bg-accent-primary/12 px-2.5 py-1 text-xs font-semibold text-accent-primary">{t("tasks.selectedCount", { count: selectedIds.size })}</span>
