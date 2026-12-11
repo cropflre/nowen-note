@@ -4,7 +4,7 @@ import dns from "node:dns/promises";
 import https from "node:https";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
-import { extractArticle, importArticleUrl } from "../src/services/article-import.js";
+import { extractArticle, importArticleUrl, prepareWechatArticleSnapshot, saveWechatArticleSnapshot } from "../src/services/article-import.js";
 import { securePublicFetch } from "../src/plugins/secureRegistryFetch.js";
 import { getDb, closeDb } from "../src/db/schema.js";
 import { HostApiBroker } from "../src/plugins/hostApiBroker.js";
@@ -114,4 +114,98 @@ test("a redirected WeChat verification page writes no note, tree node, tag, or a
   ]);
   await assert.rejects(importArticleUrl({ executionId: "capture-verification", pluginId: "test.capture", actionId: "capture", userId: "capture-user", workspaceId: null }, { url: "https://mp.weixin.qq.com/s/public", notebookId: "capture-book", tags: ["verification-not-imported"] }), (error: any) => error.code === "CAPTURE_EXTRACTION_FAILED" && error.message.includes("完成访问验证") && !error.message.includes("private-challenge"));
   assert.deepEqual(tables.map(count), before);
+});
+
+test("WeChat URL capture reports the public account and strips reading-session parameters", async () => {
+  const page = '<h1 id="activity-name">标题</h1><span id="js_name">公众号示例</span><div id="js_content"><p>微信正文</p>'
+    + '<a href="https://mp.weixin.qq.com/s/other?key=hidden">相关阅读</a></div>'
+    + '<script>var biz = "MzA2ODQ1MDc1Mw==";</script>';
+  transport([{ body: page }]);
+  const result = await importArticleUrl(
+    { executionId: "weixin-source", pluginId: "test.capture", actionId: "capture", userId: "capture-user", workspaceId: null },
+    { url: "https://mp.weixin.qq.com/s/link?key=private", notebookId: "capture-book" },
+  );
+  assert.equal(result.accountName, "公众号示例");
+  assert.equal(result.accountId, "MzA2ODQ1MDc1Mw==");
+  const row = getDb().prepare("SELECT content FROM notes WHERE id=?").get(result.id) as { content: string };
+  assert.match(row.content, /https:\/\/mp\.weixin\.qq\.com\/s\/link/);
+  assert.doesNotMatch(row.content, /key=|hidden|private/);
+});
+
+const directContext = { executionId: "wechat-snapshot", pluginId: "test.capture", actionId: "capture", userId: "capture-user", workspaceId: null };
+const directUrl = "https://mp.weixin.qq.com/s?__biz=MzA2ODQ1MDc1Mw%3D%3D&mid=123&idx=1&key=private#fragment";
+
+test("WeChat browser snapshots reject verification and invalid pages while removing active markup", () => {
+  const snapshot = prepareWechatArticleSnapshot({
+    url: directUrl, title: "浏览器剪藏", accountName: " 公众号示例 ", accountId: "unrelated-account",
+    html: '<p onload="executeMarkup()">文章正文</p><script>executeMarkup()</script>'
+      + '<a href="javascript:executeMarkup()">链接</a><a href="/mp/profile_ext?key=secret">其他内容</a>',
+  });
+  assert.equal(snapshot.url, "https://mp.weixin.qq.com/s?__biz=MzA2ODQ1MDc1Mw%3D%3D&mid=123&idx=1");
+  assert.equal(snapshot.accountName, "公众号示例");
+  assert.equal(snapshot.accountId, "MzA2ODQ1MDc1Mw==");
+  assert.match(snapshot.content, /文章正文/);
+  assert.doesNotMatch(snapshot.content, /executeMarkup|onload|javascript:|key=|secret/);
+
+  for (const html of ["", "<script>hidden()</script>", '<a id="js_verify">去验证</a>']) {
+    assert.throws(() => prepareWechatArticleSnapshot({ url: directUrl, title: "标题", html }), { code: "CAPTURE_EXTRACTION_FAILED" });
+  }
+  assert.throws(() => prepareWechatArticleSnapshot({ url: "https://example.com/s/test", title: "标题", html: "<p>正文</p>" }), { code: "INVALID_ARTICLE_URL" });
+  assert.throws(() => prepareWechatArticleSnapshot({ url: directUrl, title: "标题", html: "文".repeat(200_000) }), { code: "CAPTURE_TOO_LARGE" });
+});
+
+test("WeChat browser snapshots write exact note identity and keep text when an image fails (DCC-002)", async () => {
+  const snapshot = prepareWechatArticleSnapshot({
+    url: directUrl, title: "来自当前网页",
+    html: '<p>浏览器可见正文</p><img data-src="https://mmbiz.qpic.cn/a.png"><img src="https://mmbiz.qpic.cn/unavailable.png">',
+  });
+  const requests = transport([
+    { body: Buffer.from("89504e470d0a1a0a00000000", "hex"), headers: { "content-type": "image/png" } },
+    { status: 404 },
+  ]);
+  const noteId = "24ea2cb1-3071-41eb-a67a-8eb28c7450c1";
+  const created = await saveWechatArticleSnapshot(directContext, snapshot, "capture-book", noteId);
+  assert.equal(created.id, noteId);
+  assert.equal(created.notebookId, "capture-book");
+  assert.equal(created.imagesImported, 1);
+  assert.equal(created.imagesSkipped, 1);
+  assert.deepEqual(requests.map((entry) => entry.url).sort(), ["https://mmbiz.qpic.cn/a.png", "https://mmbiz.qpic.cn/unavailable.png"]);
+  const row = getDb().prepare("SELECT content FROM notes WHERE id=?").get(noteId) as { content: string };
+  assert.match(row.content, /浏览器可见正文/);
+  assert.match(row.content, /src="\/api\/attachments\//);
+  assert.match(row.content, /mp\.weixin\.qq\.com\/s\?__biz=/);
+  assert.doesNotMatch(row.content, /key=|unavailable|mmbiz\.qpic\.cn/);
+  assert.ok(getDb().prepare("SELECT id FROM knowledge_tree_nodes WHERE resourceId=?").get(noteId));
+  const repeated = prepareWechatArticleSnapshot({ url: directUrl, title: "再次请求", html: "<p>不覆盖正文</p>" });
+  await assert.rejects(saveWechatArticleSnapshot(directContext, repeated, "capture-book", noteId), { code: "NOTE_ID_CONFLICT" });
+  assert.deepEqual(getDb().prepare("SELECT content FROM notes WHERE id=?").get(noteId), row);
+});
+
+test("WeChat browser snapshots deny foreign destinations and recheck authorization after downloading media (DCC-006)", async () => {
+  const noteId = "a64b44ab-10c3-4b42-9c1a-a1b4df9cacd0";
+  const snapshot = prepareWechatArticleSnapshot({ url: directUrl, title: "标题", html: '<p>正文</p><img src="https://mmbiz.qpic.cn/denied.png">' });
+  const requests = transport([{ status: 404 }]);
+  await assert.rejects(saveWechatArticleSnapshot(directContext, snapshot, "private-book", noteId), { code: "RESOURCE_FORBIDDEN" });
+  assert.equal(requests.length, 0);
+  await assert.rejects(saveWechatArticleSnapshot(directContext, snapshot, "capture-book", noteId, () => {
+    assert.equal(requests.length, 1);
+    throw new Error("账号授权已变更");
+  }), /账号授权已变更/);
+  assert.equal(getDb().prepare("SELECT id FROM notes WHERE id=?").get(noteId), undefined);
+});
+
+test("WeChat browser snapshots save the images of an image-only article or report the failure before creating a note", async () => {
+  const noteId = "abedbe17-4012-47b1-a387-7a72f399e1ae";
+  const snapshot = prepareWechatArticleSnapshot({
+    url: directUrl, title: "图片文章",
+    html: '<img src="https://mmbiz.qpic.cn/image-only.png">',
+  });
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aGkAAAAASUVORK5CYII=";
+  transport([{ status: 404 }, { body: Buffer.from(png, "base64"), headers: { "content-type": "image/png" } }]);
+  await assert.rejects(saveWechatArticleSnapshot(directContext, snapshot, "capture-book", noteId), /当前文章的图片无法读取/);
+  assert.equal(getDb().prepare("SELECT id FROM notes WHERE id=?").get(noteId), undefined);
+  const result = await saveWechatArticleSnapshot(directContext, snapshot, "capture-book", noteId);
+  assert.equal(result.imagesImported, 1);
+  const saved = getDb().prepare("SELECT content FROM notes WHERE id=?").get(noteId) as { content: string };
+  assert.match(saved.content, /src="(?:\/api\/attachments\/|data:image\/png;base64,)/);
 });

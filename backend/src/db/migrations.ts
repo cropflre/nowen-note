@@ -23,6 +23,7 @@ import { assetOrganizationMigration } from "./assetOrganizationMigration.js";
 import { taskLifecycleMigration } from "./taskLifecycleMigration.js";
 import { taskRecurrenceDeletionMigration } from "./taskRecurrenceDeletionMigration.js";
 import { wechatAssistantQueueColumnsMigration } from "./wechatAssistantQueueColumnsMigration.js";
+import { wechatBrowserCaptureMigration } from "./wechatBrowserCaptureMigration.js";
 import { wechatAssistantMigration } from "./wechatAssistantMigration.js";
 import { pluginInboundMigration } from "./pluginInboundMigration.js";
 import { encryptedNoteConversionMigration } from "./encryptedNoteConversionMigration.js";
@@ -488,6 +489,7 @@ export const MIGRATIONS: Migration[] = [
   financeBillImportsMigration,
   financeStatementImportsMigration,
   novelStudioMigration,
+  wechatBrowserCaptureMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

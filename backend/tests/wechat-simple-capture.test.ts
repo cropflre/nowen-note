@@ -46,7 +46,7 @@ test("parameter-free WeChat capture", async (t) => {
       test.mock.method(https, "request", ((_url: URL, _options: any, callback: any) => {
         const outgoing = new EventEmitter() as any;
         outgoing.end = () => queueMicrotask(() => {
-          const incoming = Readable.from(['<h1 id="activity-name">测试文章</h1><div id="js_content"><p>微信正文</p></div>']) as any;
+          const incoming = Readable.from(['<h1 id="activity-name">测试文章</h1><span id="js_name">测试公众号</span><div id="js_content"><p>微信正文</p></div>']) as any;
           incoming.statusCode = 200; incoming.headers = { "content-type": "text/html" }; callback(incoming);
         }); outgoing.destroy = (error: Error) => outgoing.emit("error", error); return outgoing;
       }) as any);
@@ -59,14 +59,80 @@ test("parameter-free WeChat capture", async (t) => {
       const run = db.prepare("SELECT status,errorMessage FROM automation_workflow_runs WHERE id=?").get(item.runId) as any;
       assert.equal(run.status, "completed", run.errorMessage);
       const status = await (await request("/")).json(); assert.ok(status.items[0].note, JSON.stringify(db.prepare("SELECT outputPreview FROM automation_workflow_steps WHERE runId=?").all(item.runId))); assert.equal(status.items[0].note.title, "测试文章");
+      assert.equal(status.items[0].accountName, "测试公众号");
       assert.equal((await (await request("/collect", "POST", { text: "https://mp.weixin.qq.com/s/article" })).json()).duplicates, 1);
+      db.prepare("DELETE FROM automation_workflow_runs WHERE id=?").run(item.runId);
+      const archived = await (await request("/")).json();
+      assert.equal(archived.items[0].status, "completed");
+      assert.equal(archived.items[0].accountName, "测试公众号");
+      assert.equal(archived.items[0].note.id, status.items[0].note.id);
       assert.equal((await (await request("/", "GET", undefined, "simple-bob")).json()).items.length, 0);
       test.mock.restoreAll();
+    });
+    const snapshot = {
+      title: "浏览器已读文章", url: "https://mp.weixin.qq.com/s?__biz=Example1234&mid=2247483661&idx=1&key=secret",
+      html: "<p>来自浏览器的段落</p><script>window.bad = true</script>", accountName: "浏览器公众号",
+      shortUrl: "https://mp.weixin.qq.com/s/browser-article?key=secret",
+    };
+    await t.test("微信浏览器剪藏沿用笔记写入并防止响应重试和链接采集重复 (DCC-002)", async () => {
+      const clip = await request("/clip", "POST", snapshot);
+      assert.equal(clip.status, 200);
+      const saved = await clip.json();
+      assert.equal(saved.duplicate, false);
+      const note = db.prepare("SELECT content,contentFormat,contentText,notebookId,userId FROM notes WHERE id=?").get(saved.note.id) as any;
+      assert.equal(note.contentFormat, "html");
+      assert.match(note.content, /来自浏览器的段落/);
+      assert.match(note.content, /mp\.weixin\.qq\.com\/s/);
+      assert.doesNotMatch(note.content, /script|key=secret/);
+      assert.match(note.contentText, /来自浏览器的段落/);
+      assert.equal(note.userId, "simple-alice");
+      const retry = await request("/clip", "POST", { ...snapshot, url: snapshot.url.replace("key=secret", "scene=2") });
+      assert.deepEqual(await retry.json(), { note: saved.note, duplicate: true });
+      assert.equal((await (await request("/collect", "POST", { text: snapshot.url })).json()).duplicates, 1);
+      assert.equal((await (await request("/collect", "POST", { text: snapshot.shortUrl })).json()).duplicates, 1);
+      const status = await (await request("/")).json();
+      assert.deepEqual(status.items.find((entry: any) => entry.source === "browser").note, { id: saved.note.id, title: snapshot.title });
+      assert.equal(status.items.find((entry: any) => entry.source === "browser").accountName, snapshot.accountName);
+      assert.equal(status.items.find((entry: any) => entry.source === "browser").accountId, "Example1234");
+      const profile = db.prepare("SELECT notebookId FROM wechat_assistant_profiles WHERE userId=?").get("simple-alice") as { notebookId: string };
+      assert.equal(note.notebookId, profile.notebookId);
+      assert.ok(db.prepare("SELECT id FROM knowledge_tree_nodes WHERE resourceId=? AND resourceType='note'").get(saved.note.id));
+    });
+    await t.test("微信浏览器剪藏拒绝越权、非文章输入和无授权客户端 (DCC-006)", async () => {
+      const badLink = await request("/clip", "POST", { ...snapshot, url: "https://www.example.com/article" });
+      assert.equal(badLink.status, 400);
+      const empty = await request("/clip", "POST", { ...snapshot, html: "<script>window.empty = true</script>" });
+      assert.equal(empty.status, 400);
+      const options = { method: "POST", body: JSON.stringify(snapshot), headers: { "Content-Type": "application/json" } };
+      assert.equal((await app.request("/clip", options)).status, 401);
+      assert.equal((await app.request("/clip", { ...options, headers: { ...options.headers, "X-User-Id": "simple-alice", "X-Auth-Mode": "api-token" } })).status, 403);
+      const bob = await request("/clip", "POST", snapshot, "simple-bob");
+      assert.equal(bob.status, 200);
+      const bobResult = await bob.json();
+      assert.equal(bobResult.duplicate, false);
+      assert.equal((db.prepare("SELECT userId FROM notes WHERE id=?").get(bobResult.note.id) as any).userId, "simple-bob");
+      assert.equal((await (await request("/", "GET", undefined, "simple-bob")).json()).items.length, 1);
+    });
+    await t.test("微信浏览器剪藏恢复中断的保留记录并复用笔记 ID (DCC-003)", async () => {
+      const { articleKey } = await import("../src/services/wechatAssistant.js");
+      const url = "https://mp.weixin.qq.com/s/interrupted";
+      const noteId = "550e8400-e29b-41d4-a716-446655440000";
+      db.prepare(`INSERT INTO wechat_assistant_items(id,userId,url,urlKey,tokenVersion,createdAt,browserNoteId,browserStartedAt)
+        VALUES (?,?,?,?,0,?,?,?)`).run("browser-interrupted", "simple-alice", url, articleKey(url), new Date().toISOString(), noteId, Date.now() - 61_000);
+      const before = await (await request("/")).json();
+      assert.equal(before.items.find((entry: any) => entry.id === "browser-interrupted").status, "failed");
+      const response = await request("/clip", "POST", { ...snapshot, url });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).note.id, noteId);
+      const after = await (await request("/")).json();
+      assert.equal(after.items.find((entry: any) => entry.id === "browser-interrupted").status, "completed");
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM wechat_assistant_items WHERE userId=? AND url=?").get("simple-alice", url).n, 1);
     });
     await t.test("disable and permission revocation stop clipboard readiness and capture", async () => {
       db.prepare("UPDATE plugin_registry SET status='disabled' WHERE id=?").run(manifest.id);
       assert.equal((await (await request("/")).json()).pluginReady, false);
       assert.equal((await request("/collect", "POST", { text: "https://mp.weixin.qq.com/s/other" })).status, 409);
+      assert.equal((await request("/clip", "POST", snapshot)).status, 409);
       db.prepare("UPDATE plugin_registry SET status='enabled' WHERE id=?").run(manifest.id);
       db.prepare("UPDATE plugin_permissions SET granted=0 WHERE pluginId=? AND permission='capture:write'").run(manifest.id);
       assert.equal((await (await request("/")).json()).pluginReady, false);

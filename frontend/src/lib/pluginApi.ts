@@ -411,6 +411,9 @@ export const pluginApi = {
 export interface WechatInboxItem {
   id: string; url: string; status: string; createdAt: string;
   note: { id: string; title: string } | null; error: string | null;
+  accountId?: string | null;
+  accountName?: string | null;
+  source?: "link" | "browser";
 }
 export interface WechatCaptureStatus {
   pluginReady: boolean; clipboardPrompt: boolean; clipboardAvailable?: boolean; items: WechatInboxItem[];

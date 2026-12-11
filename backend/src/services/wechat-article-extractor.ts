@@ -153,6 +153,19 @@ export function stripTags(html: string): string {
   return decodeEntities(html.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 }
 
+export function wechatArticleUrl(value: string): URL {
+  const fail = (message: string): never => {
+    throw Object.assign(new Error(message), { code: "INVALID_ARTICLE_URL", status: 400 });
+  };
+  let url: URL;
+  try { url = new URL(value.replace(/&amp;/g, "&")); } catch { return fail("请填写公众号文章链接"); }
+  if (url.protocol !== "https:" || url.hostname !== "mp.weixin.qq.com" || url.port || url.username || url.password || !/^\/s(?:\/[A-Za-z0-9_-]+)?$/.test(url.pathname)) fail("请填写 mp.weixin.qq.com 的 HTTPS 文章链接");
+  if (url.pathname === "/s" && !["__biz", "mid", "idx"].every((key) => url.searchParams.get(key))) fail("文章链接不完整");
+  const cleaned = new URL(url.origin + url.pathname);
+  for (const key of ["__biz", "mid", "idx", "sn", "chksm"]) if (url.searchParams.has(key)) cleaned.searchParams.set(key, url.searchParams.get(key)!);
+  return cleaned;
+}
+
 export function isWeixinVerificationPage(html: string, url: string): boolean {
   return new URL(url).pathname === "/mp/wappoc_appmsgcaptcha"
     || /<[^>]+\bid=["']js_verify["'][^>]*>/i.test(html);
@@ -167,9 +180,9 @@ export function extractWeixinTitle(html: string): string {
 }
 
 export function extractWeixinAuthor(html: string): string | undefined {
-  const m = html.match(/<a[^>]*id=["']js_name["'][^>]*>([\s\S]*?)<\/a>/i);
-  if (m && m[1]) {
-    const v = stripTags(m[1]);
+  const m = html.match(/<(a|span|strong)\b[^>]*\bid=["']js_name["'][^>]*>([\s\S]*?)<\/\1>/i);
+  if (m?.[2]) {
+    const v = stripTags(m[2]);
     return v || undefined;
   }
   return undefined;

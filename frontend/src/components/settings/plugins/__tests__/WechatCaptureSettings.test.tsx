@@ -43,13 +43,57 @@ describe("WeChat inbox", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
     expect(mocks.status).toHaveBeenCalledTimes(2); expect(host.textContent).toContain("新收到的文章");
   });
+  it("groups articles by account ID and filters legacy entries separately", async () => {
+    const item = { status: "completed", createdAt: "2026-12-11T01:00:00Z", error: null };
+    mocks.status.mockResolvedValue({ pluginReady: true, items: [
+      { ...item, id: "one", url: "https://mp.weixin.qq.com/s/one", accountId: "account-1", note: { id: "note-1", title: "第一篇技巧" } },
+      { ...item, id: "two", url: "https://mp.weixin.qq.com/s/two", accountId: "account-1", accountName: "笔记技巧", source: "browser", note: { id: "note-2", title: "第二篇技巧" } },
+      { ...item, id: "three", url: "https://mp.weixin.qq.com/s/three", accountId: "account-2", accountName: "资料整理", note: { id: "note-3", title: "整理索引" } },
+      { ...item, id: "legacy", url: "https://mp.weixin.qq.com/s/legacy", note: { id: "note-4", title: "旧文章" } },
+    ] });
+    await render();
+    const groups = [...host.querySelectorAll("h5")].map((heading) => heading.textContent);
+    expect(groups).toEqual(["笔记技巧", "资料整理", "wechatCapture.unknownAccount"]);
+    const filter = host.querySelector<HTMLSelectElement>('select[aria-label="wechatCapture.filterByAccount"]')!;
+    await act(async () => {
+      filter.value = "id:account-1";
+      filter.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(host.textContent).toContain("第一篇技巧");
+    expect(host.textContent).toContain("第二篇技巧");
+    expect(host.textContent).not.toContain("整理索引");
+    expect(host.textContent).not.toContain("旧文章");
+
+    await act(async () => {
+      filter.value = "unknown";
+      filter.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(host.textContent).toContain("旧文章");
+    expect(host.textContent).not.toContain("第一篇技巧");
+  });
+  it("refreshes the inbox when the browser tab becomes visible again", async () => {
+    await render();
+    expect(mocks.status).toHaveBeenCalledOnce();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(mocks.status).toHaveBeenCalledOnce();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(mocks.status).toHaveBeenCalledTimes(2);
+  });
   it("shows per-article status with retry and opens the completed note", async () => {
+    const noteId = "550e8400-e29b-41d4-a716-446655440000";
     mocks.status.mockResolvedValue({ ready: false, pluginReady: true, connected: false, items: [
       { id: "failed", url: "https://example.com/failed", status: "failed", createdAt: new Date().toISOString(), note: null, error: "正文无法读取" },
-      { id: "done", url: "https://example.com/done", status: "completed", createdAt: new Date().toISOString(), note: { id: "note-1", title: "文章标题" }, error: null },
+      { id: "clip", url: "https://mp.weixin.qq.com/s/clip", status: "failed", createdAt: new Date().toISOString(), note: null, error: null, source: "browser" },
+      { id: "done", url: "https://example.com/done", status: "completed", createdAt: new Date().toISOString(), note: { id: noteId, title: "文章标题" }, error: null },
     ] }); await render(); expect(host.textContent).toContain("正文无法读取");
+    expect(host.textContent).toContain("wechatCapture.retryFromBrowser");
+    expect([...host.querySelectorAll("button")].filter((item) => item.textContent === "wechatAssistant.retry")).toHaveLength(1);
     await act(async () => button("wechatAssistant.retry").click()); expect(mocks.retry).toHaveBeenCalledWith("failed");
-    const open = vi.fn(); window.addEventListener("nowen:open-note", open);
-    await act(async () => button("wechatAssistant.open").click()); expect(open.mock.calls[0][0].detail).toEqual({ noteId: "note-1" }); window.removeEventListener("nowen:open-note", open);
+    const open = vi.fn();
+    window.addEventListener("nowen:open-note-link", open, { once: true });
+    await act(async () => button("wechatAssistant.open").click());
+    expect(open.mock.calls[0][0].detail).toMatchObject({ noteId });
   });
 });

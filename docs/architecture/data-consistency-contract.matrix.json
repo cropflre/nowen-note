@@ -31,6 +31,9 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏沿用笔记写入并防止响应重试和链接采集重复 (DCC-002)" },
+        { "file": "backend/tests/article-import.test.ts", "case": "WeChat browser snapshots write exact note identity and keep text when an image fails (DCC-002)" },
+        { "file": "backend/tests/article-import.test.ts", "case": "WeChat browser snapshots save the images of an image-only article or report the failure before creating a note" },
         { "file": "frontend/src/lib/__tests__/tiptapSchemaRepair.test.ts", "case": "DCC-002: retains the saved orientation of an inline image when the repair schema loads before the transform bootstrap" },
         { "file": "backend/tests/sync-v2-outbox-capture.test.ts", "case": "附件仅更新 path/无变化不产生冗余 Outbox 或 Change Feed，真实字段修改正常入队 (DCC-002)" },
         { "file": "backend/tests/sync-v2-outbox-capture.test.ts", "case": "下载远端附件二进制回填 path/size/hash 不触发 Outbox 或 Change Feed 回流 (DCC-002)" },
@@ -143,6 +146,7 @@
       "title": "断网、服务端失败或停止调度不得静默丢弃待同步修改",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏恢复中断的保留记录并复用笔记 ID (DCC-003)" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "recovers an HTML save when the first connection drops" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "keeps the new HTML note when the server cannot confirm either save attempt" },
         { "file": "frontend/src/lib/__tests__/apiConfirmedNoteMutations.test.ts", "case": "reads confirmation from the server without using a cached note" },
@@ -379,6 +383,8 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏拒绝越权、非文章输入和无授权客户端 (DCC-006)" },
+        { "file": "backend/tests/article-import.test.ts", "case": "WeChat browser snapshots deny foreign destinations and recheck authorization after downloading media (DCC-006)" },
         { "file": "frontend/src/components/__tests__/ResizableImageView.readOnly.test.tsx", "case": "rotates read-only images without document changes and clears temporary angles across notes and editing" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "Web projects and tasks reach the desktop before refresh, with account isolation and local projects preserved (#955)" },
         { "file": "frontend/src/components/__tests__/TaskCenterQuickAddIntegration.test.tsx", "case": "keeps the current desktop workspace when earlier task and project reads finish late" },

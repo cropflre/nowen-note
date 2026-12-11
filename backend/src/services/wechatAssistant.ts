@@ -6,6 +6,8 @@ import { WorkflowRepository } from "../automation/workflowRepository.js";
 import { eventPublisher } from "../automation/eventPublisher.js";
 import { ApplicationCommandGateway } from "./applicationCommandGateway.js";
 import { secureExternalFetch } from "../plugins/secureExternalFetch.js";
+import { prepareWechatArticleSnapshot, saveWechatArticleSnapshot } from "./article-import.js";
+import { wechatArticleUrl } from "./wechat-article-extractor.js";
 
 export const WECHAT_PLUGIN_ID = "nowenlab.wechat-capture";
 const CONFIG_KEY = "wechat-assistant";
@@ -13,7 +15,15 @@ const digest = (value: string) => crypto.createHash("sha256").update(value).dige
 function fail(message: string, status = 400): never { throw Object.assign(new Error(message), { status }); }
 interface Config { ownerUserId: string; tokenVersion: number; appId: string; publicUrl: string; mode: string }
 interface Profile { userId: string; tokenVersion: number; openId: string | null; notebookId: string | null; workflowId: string | null }
-interface Item { id: string; userId: string; url: string; urlKey: string; runId: string; openId: string | null; createdAt: string; tokenVersion: number; status: string; errorMessage: string | null; outputPreview: string | null }
+interface Item {
+  id: string; userId: string; url: string; urlKey: string; alternateUrlKey: string | null; runId: string | null;
+  openId: string | null; createdAt: string; tokenVersion: number;
+  status: string | null; errorMessage: string | null; outputPreview: string | null; captureReceipt: string | null;
+  browserNoteId: string | null; browserStartedAt: number | null; accountId: string | null; accountName: string | null;
+}
+type CapturedNote = { id: string; title: string; notebookId: string };
+const activeCaptureStatuses = new Set(["queued", "running", "waiting"]);
+const browserCaptureLeaseMs = 60_000;
 
 function activeUser(userId: string) {
   const user = getDb().prepare("SELECT tokenVersion,isDisabled,role FROM users WHERE id=?").get(userId) as { tokenVersion: number; isDisabled: number; role: string } | undefined;
@@ -195,20 +205,37 @@ export function articleKey(value: string): string {
   url.searchParams.sort();
   return digest(url.href);
 }
-function items(userId: string, urlKey?: string): Item[] {
-  return getDb().prepare(`SELECT i.*,r.status,r.errorMessage,s.outputPreview FROM wechat_assistant_items i
+function items(userId: string, urlKey?: string, itemId?: string): Item[] {
+  return getDb().prepare(`SELECT i.*,r.status,r.errorMessage,s.outputPreview,p.value AS captureReceipt FROM wechat_assistant_items i
     LEFT JOIN automation_workflow_runs r ON r.id=i.runId
     LEFT JOIN automation_workflow_steps s ON s.runId=i.runId AND s.stepId='capture'
-    WHERE i.userId=? ${urlKey ? "AND i.urlKey=?" : ""} ORDER BY i.createdAt DESC,i.rowid DESC LIMIT 100`).all(...(urlKey ? [userId, urlKey] : [userId])) as Item[];
+    LEFT JOIN plugin_storage p ON p.pluginId=? AND p.scopeType='user' AND p.scopeId=i.userId AND p.key='assistant:' || i.id
+    WHERE i.userId=? ${urlKey ? "AND (i.urlKey=? OR i.alternateUrlKey=?)" : ""} ${itemId ? "AND i.id=?" : ""}
+    ORDER BY i.createdAt DESC,i.rowid DESC LIMIT 100`).all(WECHAT_PLUGIN_ID, userId, ...[urlKey, urlKey, itemId].filter(Boolean)) as Item[];
 }
-function noteResult(item: Item) {
+function captureResult(item: Item): { id?: string; accountId?: string; accountName?: string } | null {
   try {
-    const result = JSON.parse(item.outputPreview || "null");
-    const output = result?.success === true ? result.data : result;
-    if (!output?.id) return null;
-    const note = getDb().prepare("SELECT id,title FROM notes WHERE id=? AND userId=? AND workspaceId IS NULL AND isTrashed=0").get(output.id, item.userId) as { id: string; title: string } | undefined;
-    return note || null;
+    if (item.browserNoteId) return { id: item.browserNoteId, accountId: item.accountId ?? undefined, accountName: item.accountName ?? undefined };
+    const result = JSON.parse(item.captureReceipt || item.outputPreview || "null");
+    return result?.success === true ? result.data : result;
   } catch { return null; }
+}
+function capturedNote(userId: string, noteId?: string): CapturedNote | null {
+  if (typeof noteId !== "string" || !noteId) return null;
+  return getDb().prepare("SELECT id,title,notebookId FROM notes WHERE id=? AND userId=? AND workspaceId IS NULL AND isTrashed=0")
+    .get(noteId, userId) as CapturedNote | undefined ?? null;
+}
+function itemStatus(item: Item, note: CapturedNote | null): string {
+  if (note) return "completed";
+  if (!item.browserNoteId) return item.status || "cancelled";
+  return item.browserStartedAt !== null && Date.now() - item.browserStartedAt < browserCaptureLeaseMs ? "running" : "failed";
+}
+function activeOrSavedItem(userId: string, urlKey: string) {
+  for (const item of items(userId, urlKey)) {
+    const note = capturedNote(userId, captureResult(item)?.id);
+    if (note || activeCaptureStatuses.has(itemStatus(item, note))) return { item, note };
+  }
+  return null;
 }
 function queue(profile: Profile, item: { id: string; url: string; openId: string | null }): string {
   const repository = new WorkflowRepository();
@@ -231,8 +258,8 @@ export async function collectArticles(userId: string, text: string, openId: stri
       const key = articleKey(url);
       const deliveryKey = deliveryId ? digest(`${userId}:${openId}:${deliveryId}:${key}`) : null;
       if (deliveryKey && db.prepare("SELECT id FROM wechat_assistant_items WHERE id=? AND userId=?").get(deliveryKey, userId)) { result.push({ id: deliveryKey, duplicate: true }); continue; }
-      const prior = items(userId, key).find((item) => ["queued", "running", "waiting"].includes(item.status) || (item.status === "completed" && noteResult(item)));
-      if (prior) { result.push({ id: prior.id, duplicate: true }); continue; }
+      const prior = activeOrSavedItem(userId, key);
+      if (prior) { result.push({ id: prior.item.id, duplicate: true }); continue; }
       const id = deliveryKey || crypto.randomUUID();
       const runId = queue(profile, { id, url, openId });
       db.prepare("INSERT INTO wechat_assistant_items(id,userId,url,urlKey,runId,openId,tokenVersion,createdAt) VALUES (?,?,?,?,?,?,?,?)").run(id, userId, url, key, runId, openId, profile.tokenVersion, new Date().toISOString());
@@ -240,6 +267,68 @@ export async function collectArticles(userId: string, text: string, openId: stri
     }
     return { accepted: result.filter((item) => !item.duplicate).length, duplicates: result.filter((item) => item.duplicate).length, items: result };
   })();
+}
+export async function clipWechatArticle(userId: string, input: Parameters<typeof prepareWechatArticleSnapshot>[0] & { shortUrl?: unknown }) {
+  const article = prepareWechatArticleSnapshot(input);
+  const urlKey = articleKey(article.url);
+  const shortUrl = typeof input.shortUrl === "string" && new URL(article.url).pathname === "/s"
+    ? wechatArticleUrl(input.shortUrl) : null;
+  const alternateUrlKey = shortUrl?.pathname.startsWith("/s/") ? articleKey(shortUrl.href) : null;
+  const profile = await prepareProfile(userId);
+  const notebookId = profile.notebookId;
+  if (!notebookId) fail("微信收件箱不可用", 409);
+  const requireAuthorization = () => {
+    requirePlugin();
+    if (activeUser(userId).tokenVersion !== profile.tokenVersion) fail("账号授权已变更", 403);
+    if (!getDb().prepare("SELECT id FROM notebooks WHERE id=? AND userId=? AND workspaceId IS NULL AND isDeleted=0").get(notebookId, userId)) {
+      fail("微信收件箱已变更，请重新剪藏", 409);
+    }
+  };
+  requireAuthorization();
+  const db = getDb();
+  const startedAt = Date.now();
+  // 先保留笔记 ID。响应中断或进程重启后，用该 ID 确认是否已写入，避免重复入库。
+  const reservation = db.transaction(() => {
+    const prior = activeOrSavedItem(userId, urlKey) ?? (alternateUrlKey ? activeOrSavedItem(userId, alternateUrlKey) : null);
+    if (prior?.note) {
+      const alias = prior.item.urlKey === urlKey ? alternateUrlKey : urlKey;
+      if (alias && !prior.item.alternateUrlKey) {
+        db.prepare("UPDATE wechat_assistant_items SET alternateUrlKey=? WHERE id=? AND userId=?").run(alias, prior.item.id, userId);
+      }
+      return { note: prior.note };
+    }
+    if (prior) fail("这篇文章正在采集中，请稍后重试", 409);
+    const candidates = alternateUrlKey ? [...items(userId, urlKey), ...items(userId, alternateUrlKey)] : items(userId, urlKey);
+    const retry = candidates.find((item) => item.browserNoteId
+      && !db.prepare("SELECT id FROM notes WHERE id=?").get(item.browserNoteId));
+    const itemId = retry?.id ?? crypto.randomUUID();
+    const noteId = retry?.browserNoteId ?? crypto.randomUUID();
+    const primaryUrl = retry && !alternateUrlKey ? retry.url : article.url;
+    const primaryKey = retry && !alternateUrlKey ? retry.urlKey : urlKey;
+    db.prepare(`INSERT INTO wechat_assistant_items(id,userId,url,urlKey,tokenVersion,createdAt,browserNoteId,browserStartedAt,accountId,accountName,alternateUrlKey)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET tokenVersion=excluded.tokenVersion,
+      url=excluded.url,urlKey=excluded.urlKey,alternateUrlKey=COALESCE(excluded.alternateUrlKey,wechat_assistant_items.alternateUrlKey),
+      browserStartedAt=excluded.browserStartedAt,accountId=excluded.accountId,accountName=excluded.accountName`)
+      .run(itemId, userId, primaryUrl, primaryKey, profile.tokenVersion, new Date(startedAt).toISOString(), noteId, startedAt, article.accountId, article.accountName, alternateUrlKey);
+    return { itemId, noteId };
+  }).immediate();
+  if ("note" in reservation && reservation.note) return { note: reservation.note, duplicate: true };
+  const { itemId, noteId } = reservation;
+  try {
+    const note = await saveWechatArticleSnapshot({
+      executionId: itemId, pluginId: WECHAT_PLUGIN_ID, actionId: "browser-clip", userId, workspaceId: null,
+    }, article, notebookId, noteId, requireAuthorization);
+    return { note: { id: note.id, title: note.title, notebookId: note.notebookId }, duplicate: false };
+  } catch (error) {
+    if ((error as { code?: string })?.code === "NOTE_ID_CONFLICT") {
+      requireAuthorization();
+      const note = capturedNote(userId, noteId);
+      if (note) return { note, duplicate: true };
+    }
+    throw error;
+  } finally {
+    db.prepare("UPDATE wechat_assistant_items SET browserStartedAt=NULL WHERE id=? AND browserStartedAt=?").run(itemId, startedAt);
+  }
 }
 export function assertAssistantWorkflowOwner(workflowId: string, runId: string) {
   const profile = getDb().prepare("SELECT * FROM wechat_assistant_profiles WHERE workflowId=?").get(workflowId) as Profile | undefined;
@@ -250,13 +339,15 @@ export function assertAssistantWorkflowOwner(workflowId: string, runId: string) 
   if (item.openId) requireAssistantConfig();
 }
 export async function retryArticle(userId: string, id: string) {
-  const item = items(userId).find((candidate) => candidate.id === id);
+  const [item] = items(userId, undefined, id);
   if (!item) fail("采集记录不存在", 404);
-  if (item.status !== "failed") fail("只能重试失败记录", 409);
+  if (item.browserNoteId) fail("请回到原网页重新剪藏", 409);
+  if (item.status !== "failed" || !item.runId) fail("只能重试失败记录", 409);
+  const runId = item.runId;
   const profile = await prepareProfile(userId);
   if (item.openId && item.openId !== profile.openId) fail("请重新连接微信后重试", 409);
   getDb().transaction(() => {
-    const current = new WorkflowRepository().getRun(item.runId);
+    const current = new WorkflowRepository().getRun(runId);
     if (current?.status !== "failed") fail("采集记录已在重试", 409);
     getDb().prepare("UPDATE wechat_assistant_items SET runId=?,tokenVersion=? WHERE id=? AND userId=?").run(queue(profile, item), profile.tokenVersion, id, userId);
   })();
@@ -267,5 +358,14 @@ export function assistantStatus(userId: string) {
   let ready = false; let pluginReady = false;
   try { requirePlugin(); pluginReady = true; requireAssistantConfig(); ready = true; } catch { /* Configuration is optional for local collection. */ }
   return { ready, pluginReady, connected: ready && Boolean(profile?.openId && profile.tokenVersion === user.tokenVersion), notebookId: profile?.notebookId || null,
-    items: items(userId).map((item) => ({ id: item.id, url: item.url, status: item.status || "cancelled", note: item.status === "completed" ? noteResult(item) : null, createdAt: item.createdAt, error: item.errorMessage })) };
+    items: items(userId).map((item) => {
+      const result = captureResult(item);
+      const note = capturedNote(userId, result?.id);
+      const status = itemStatus(item, note);
+      return {
+        id: item.id, url: item.url, status, note: note ? { id: note.id, title: note.title } : null, createdAt: item.createdAt,
+        accountName: result?.accountName ?? null, accountId: result?.accountId ?? null, source: item.browserNoteId ? "browser" : "link",
+        error: item.browserNoteId && status === "failed" ? "请回到原网页重新剪藏" : item.errorMessage,
+      };
+    }) };
 }

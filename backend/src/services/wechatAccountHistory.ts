@@ -4,7 +4,8 @@ import { getPluginService } from "../plugins/pluginService.js";
 import { compatibilityInputFromRecord } from "../plugins/extensionCompatibility.js";
 import { secureExternalFetch, type ExternalFetchRequest } from "../plugins/secureExternalFetch.js";
 import { articleKey, collectArticles, WECHAT_PLUGIN_ID } from "./wechatAssistant.js";
-import { extractWeixinAuthor, extractWeixinContent, isWeixinVerificationPage, stripTags } from "./wechat-article-extractor.js";
+import { extractWeixinAuthor, extractWeixinContent, isWeixinVerificationPage, stripTags, wechatArticleUrl } from "./wechat-article-extractor.js";
+export { wechatArticleUrl } from "./wechat-article-extractor.js";
 
 // Experimental reader-session path. A successful live page is required before collection.
 const lifetime = 10 * 60 * 1000;
@@ -32,20 +33,11 @@ function target(userId: string, id: string): Target {
   if (value.expiresAt < Date.now() || value.tokenVersion !== version) { discard(id); fail("阅读会话已过期，请重新识别公众号", "READ_SESSION_EXPIRED", 401); }
   return value;
 }
-export function wechatArticleUrl(value: string): URL {
-  let url: URL;
-  try { url = new URL(value.replace(/&amp;/g, "&")); } catch { return fail("请填写公众号文章链接", "INVALID_ARTICLE_URL"); }
-  if (url.protocol !== "https:" || url.hostname !== "mp.weixin.qq.com" || url.port || url.username || url.password || !/^\/s(?:\/[A-Za-z0-9_-]+)?$/.test(url.pathname)) fail("请填写 mp.weixin.qq.com 的 HTTPS 文章链接", "INVALID_ARTICLE_URL");
-  if (url.pathname === "/s" && !["__biz", "mid", "idx"].every((key) => url.searchParams.get(key))) fail("文章链接不完整", "INVALID_ARTICLE_URL");
-  const cleaned = new URL(url.origin + url.pathname);
-  for (const key of ["__biz", "mid", "idx", "sn", "chksm"]) if (url.searchParams.has(key)) cleaned.searchParams.set(key, url.searchParams.get(key)!);
-  return cleaned;
-}
 export function accountMetadata(html: string, articleUrl: string): { biz: string; name: string } {
   if (isWeixinVerificationPage(html, articleUrl)) fail("微信要求完成访问验证，当前请求未取得文章正文。请在本人微信内打开文章并完成验证", "WECHAT_VERIFICATION_REQUIRED", 409);
   const match = html.match(/\b(?:var\s+)?(?:biz|__biz)\s*=\s*["']([A-Za-z0-9+/=]+)["']/);
   const biz = match?.[1] || wechatArticleUrl(articleUrl).searchParams.get("__biz") || "";
-  const name = extractWeixinAuthor(html) || stripTags(html.match(/<(?:span|strong)[^>]*id=["']js_name["'][^>]*>([\s\S]*?)<\/(?:span|strong)>/i)?.[1] || "");
+  const name = extractWeixinAuthor(html);
   if (!/^[A-Za-z0-9+/=]{8,128}$/.test(biz) || !name || name.length > 100 || !extractWeixinContent(html).trim()) fail("微信未返回可识别的公众号文章，请在微信内确认链接可打开", "ACCOUNT_UNAVAILABLE", 502);
   return { biz, name };
 }

@@ -1,6 +1,6 @@
 import type { ExtractResult } from "./extractor";
 
-export const CONTENT_SCRIPT_PROTOCOL_VERSION = "1";
+export const CONTENT_SCRIPT_PROTOCOL_VERSION = "2";
 
 export type ClipperConnectionErrorCode =
   | "PAGE_NOT_INJECTABLE"
@@ -128,6 +128,47 @@ export interface ExtractResponse {
   data?: ExtractResult;
   error?: string;
   errorCode?: ClipperConnectionErrorCode;
+}
+
+export interface WechatArticleSnapshot {
+  url: string;
+  shortUrl?: string;
+  title: string;
+  html: string;
+  accountName?: string;
+  accountId?: string;
+}
+
+export interface WechatArticleRequest {
+  type: "WECHAT_ARTICLE_REQUEST";
+  operation: "check" | "extract";
+  expectedUrl?: string;
+}
+
+export interface WechatArticleResponse {
+  type: "WECHAT_ARTICLE_RESPONSE";
+  ok: boolean;
+  article?: WechatArticleSnapshot;
+  error?: string;
+}
+
+export interface WechatInboxSaveRequest {
+  type: "WECHAT_INBOX_SAVE";
+  tabId: number;
+  expectedUrl: string;
+  accountScope: string;
+}
+
+export interface WechatInboxSaveResult {
+  note: { id: string; title: string; notebookId: string };
+  duplicate: boolean;
+}
+
+export interface WechatInboxSaveResponse {
+  ok: boolean;
+  message?: string;
+  noteUrl?: string;
+  error?: string;
 }
 
 export interface PageDimensionsRequest {

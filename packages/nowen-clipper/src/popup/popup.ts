@@ -1,4 +1,5 @@
 import {
+  getClipDestination,
   getAccountState,
   getConfig,
   isConfigured,
@@ -11,6 +12,7 @@ import {
 } from "../lib/storage";
 import { listNotebooks, listWorkspaces, type NotebookSummary, type WorkspaceSummary } from "../lib/api";
 import { describeRuntimeMessageError } from "../lib/runtime-message-error";
+import { requestWechatArticleFromTab } from "../lib/content-script-bridge";
 import { initAIConversationPanel } from "../ai-conversations/popup";
 import type {
   AIEnhanceMode,
@@ -20,6 +22,8 @@ import type {
   ClipRequest,
   EnhancedClipRequest,
   EnhancedClipResponse,
+  WechatInboxSaveRequest,
+  WechatInboxSaveResponse,
 } from "../lib/protocol";
 
 let config: NowenClipperConfig;
@@ -35,6 +39,9 @@ async function init() {
 
   byId("open-options").addEventListener("click", () => chrome.runtime.openOptionsPage());
   byId("open-options-footer").addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+  [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  void initWechatInbox(activeTab);
 
   if (!isConfigured(config)) {
     notConfigured.classList.remove("hidden");
@@ -61,7 +68,6 @@ async function init() {
     element.checked = !!config.aiEnhanceTasks[key];
   });
 
-  [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const pageTitle = activeTab?.title || "当前页面";
   byId("page-title").textContent = pageTitle;
   byId("page-title").setAttribute("title", pageTitle);
@@ -70,6 +76,38 @@ async function init() {
   initAIConversationPanel(activeTab);
   bindEvents();
   updateModeUi();
+}
+
+async function initWechatInbox(tab: chrome.tabs.Tab | undefined) {
+  if (tab?.id === undefined || !tab.url?.startsWith("https://mp.weixin.qq.com/s")) return;
+  const cfg = config;
+  if (!isConfigured(cfg)) return;
+  const { id: tabId, url: expectedUrl } = tab;
+  if (!(await requestWechatArticleFromTab(tabId, "check")).ok) return;
+  byId("wechat-inbox-panel").classList.remove("hidden");
+
+  const status = byId("wechat-inbox-status");
+  const button = byId("wechat-inbox-save") as HTMLButtonElement;
+  const link = byId("wechat-inbox-note") as HTMLAnchorElement;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    status.textContent = "正在保存公众号文章…";
+    link.classList.add("hidden");
+    try {
+      const request: WechatInboxSaveRequest = { type: "WECHAT_INBOX_SAVE", tabId, expectedUrl, accountScope: getClipDestination(cfg) };
+      const response = await chrome.runtime.sendMessage(request) as WechatInboxSaveResponse | undefined;
+      if (!response?.ok) throw new Error(response?.error || "保存到微信收件箱失败，请从原网页重试。");
+      status.textContent = response.message ?? "已保存到微信收件箱。";
+      if (response.noteUrl) {
+        link.href = response.noteUrl;
+        link.classList.remove("hidden");
+      }
+    } catch (error) {
+      status.textContent = describeRuntimeMessageError(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 async function loadLocations() {

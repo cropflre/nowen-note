@@ -5,6 +5,8 @@ import {
   type ContentScriptPingResponse,
   type ExtractRequest,
   type ExtractResponse,
+  type WechatArticleRequest,
+  type WechatArticleResponse,
 } from "./protocol";
 
 export interface ContentScriptBridgeTab {
@@ -250,6 +252,21 @@ export function createContentScriptBridge(adapter: ContentScriptBridgeAdapter = 
 }
 
 const defaultBridge = createContentScriptBridge();
+
+export async function requestWechatArticleFromTab(
+  tabId: number,
+  operation: WechatArticleRequest["operation"],
+  expectedUrl?: string,
+): Promise<WechatArticleResponse> {
+  const message: WechatArticleRequest = { type: "WECHAT_ARTICLE_REQUEST", operation, expectedUrl };
+  try {
+    const response = await defaultBridge.request(tabId, message) as WechatArticleResponse | undefined;
+    if (response?.type !== "WECHAT_ARTICLE_RESPONSE") throw new Error("当前页面无法读取公众号正文，请重新打开剪藏弹窗。");
+    return response;
+  } catch (error) {
+    return { type: "WECHAT_ARTICLE_RESPONSE", ok: false, error: errorMessage(error) };
+  }
+}
 
 export async function requestExtractFromTab(
   tabId: number,

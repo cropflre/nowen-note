@@ -1,9 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { openInternalNoteLink } from "@/lib/blockNavigation";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { MessageCircle, RefreshCw } from "lucide-react";
-import { wechatCaptureApi, type WechatCaptureStatus } from "@/lib/pluginApi";
+import { wechatCaptureApi, type WechatCaptureStatus, type WechatInboxItem } from "@/lib/pluginApi";
 import { collectWechatArticles, wechatArticleLinks, WECHAT_CAPTURE_CHANGED_EVENT, WECHAT_CAPTURE_SETTINGS_EVENT } from "@/lib/wechatCapture";
+
+function groupInboxByAccount(items: WechatInboxItem[]) {
+  const groups = new Map<string, { id: string; name: string | null; items: WechatInboxItem[] }>();
+  for (const item of items) {
+    const accountId = item.accountId?.trim();
+    const accountName = item.accountName?.trim() || null;
+    const id = accountId ? `id:${accountId}` : accountName ? `name:${accountName}` : "unknown";
+    const group = groups.get(id);
+    if (group) {
+      group.name ??= accountName;
+      group.items.push(item);
+    } else {
+      groups.set(id, { id, name: accountName, items: [item] });
+    }
+  }
+  return [...groups.values()];
+}
 
 export function WechatCaptureSettings() {
   const { t, i18n } = useTranslation();
@@ -12,6 +30,7 @@ export function WechatCaptureSettings() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [text, setText] = useState("");
+  const [selectedAccount, setSelectedAccount] = useState("");
   const mounted = useRef(true);
   const refresh = useCallback(async () => {
     const next = await wechatCaptureApi.status();
@@ -20,8 +39,17 @@ export function WechatCaptureSettings() {
   useEffect(() => {
     mounted.current = true;
     const update = () => { void refresh().catch((cause) => { if (mounted.current) setError(cause.message); }); };
-    update(); window.addEventListener(WECHAT_CAPTURE_CHANGED_EVENT, update); window.addEventListener(WECHAT_CAPTURE_SETTINGS_EVENT, update);
-    return () => { mounted.current = false; window.removeEventListener(WECHAT_CAPTURE_CHANGED_EVENT, update); window.removeEventListener(WECHAT_CAPTURE_SETTINGS_EVENT, update); };
+    const refreshWhenVisible = () => { if (document.visibilityState === "visible") update(); };
+    update();
+    window.addEventListener(WECHAT_CAPTURE_CHANGED_EVENT, update);
+    window.addEventListener(WECHAT_CAPTURE_SETTINGS_EVENT, update);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener(WECHAT_CAPTURE_CHANGED_EVENT, update);
+      window.removeEventListener(WECHAT_CAPTURE_SETTINGS_EVENT, update);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
   }, [refresh]);
   useEffect(() => {
     if (!status?.items.some((item) => ["queued", "running", "waiting"].includes(item.status))) return;
@@ -34,6 +62,9 @@ export function WechatCaptureSettings() {
     catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { if (mounted.current) setBusy(false); }
   };
+  const groups = groupInboxByAccount(status?.items ?? []);
+  const accountFilter = groups.length > 1 && groups.some((group) => group.id === selectedAccount) ? selectedAccount : "";
+  const visibleGroups = accountFilter ? groups.filter((group) => group.id === accountFilter) : groups;
   const button = "shrink-0 whitespace-nowrap rounded-xl border border-app-border/80 bg-app-surface px-3 py-1.5 text-xs font-semibold text-tx-primary transition-all hover:border-emerald-400/50 hover:text-emerald-600 disabled:opacity-50 dark:hover:text-emerald-300";
   return (
     <section className="space-y-4 rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.06] via-app-surface/90 to-teal-500/[0.05] p-4 shadow-xs" aria-label={t("wechatCapture.title")}>
@@ -85,18 +116,46 @@ export function WechatCaptureSettings() {
         </form>
         <p className="text-xs text-tx-tertiary">{t("wechatCapture.accountHelp")}</p>
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-tx-secondary">{t("wechatAssistant.recent")}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold text-tx-secondary">{t("wechatAssistant.recent")}</h4>
+            {groups.length > 1 && (
+              <select
+                aria-label={t("wechatCapture.filterByAccount")}
+                value={accountFilter}
+                onChange={(event) => setSelectedAccount(event.target.value)}
+                className="max-w-full rounded-xl border border-app-border/80 bg-app-elevated px-2.5 py-1.5 text-xs text-tx-primary focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+              >
+                <option value="">{t("wechatCapture.allAccounts")}</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>{group.name || t("wechatCapture.unknownAccount")}</option>
+                ))}
+              </select>
+            )}
+          </div>
           {status.items.length === 0 && <p className="rounded-xl border border-dashed border-app-border/75 py-4 text-center text-xs text-tx-tertiary">{t("wechatAssistant.empty")}</p>}
-          {status.items.map((item) => (
-            <div key={item.id} className="flex items-start gap-3 rounded-xl border border-app-border/75 bg-app-elevated/85 p-3">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-tx-primary" title={item.note?.title || item.url}>{item.note?.title || item.url}</p>
-                <p className="mt-0.5 text-xs text-tx-secondary">{t(`wechatAssistant.status.${item.status}`, { defaultValue: item.status })} · {formatAppDateTime(item.createdAt, undefined, undefined, i18n.language)}</p>
-                {item.error && item.status === "failed" && <p className="mt-1 break-words text-xs text-rose-600 dark:text-rose-400">{item.error}</p>}
-              </div>
-              {item.note && <button className={button} onClick={() => { window.dispatchEvent(new CustomEvent("nowen:open-note", { detail: { noteId: item.note!.id } })); window.dispatchEvent(new Event("nowen:close-settings")); }}>{t("wechatAssistant.open")}</button>}
-              {item.status === "failed" && <button className={button} disabled={busy} onClick={() => void act(async () => { await wechatCaptureApi.retry(item.id); })}>{t("wechatAssistant.retry")}</button>}
-            </div>
+          {visibleGroups.map((group) => (
+            <section key={group.id} className="space-y-1.5">
+              <h5 className="break-words px-1 text-xs font-semibold text-tx-secondary">{group.name || t("wechatCapture.unknownAccount")}</h5>
+              <ul className="space-y-2">
+                {group.items.map((item) => (
+                  <li key={item.id} className="flex items-start gap-3 rounded-xl border border-app-border/75 bg-app-elevated/85 p-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-tx-primary" title={item.note?.title || item.url}>{item.note?.title || item.url}</p>
+                      <p className="mt-0.5 text-xs text-tx-secondary">{t(`wechatAssistant.status.${item.status}`, { defaultValue: item.status })} · {formatAppDateTime(item.createdAt, undefined, undefined, i18n.language)}</p>
+                      {item.status === "failed" && (item.source === "browser" || item.error) && (
+                        <p className="mt-1 break-words text-xs text-rose-600 dark:text-rose-400">
+                          {item.source === "browser" ? t("wechatCapture.retryFromBrowser") : item.error}
+                        </p>
+                      )}
+                    </div>
+                    {item.note && <button className={button} onClick={() => {
+                      if (openInternalNoteLink(`note:${item.note!.id}`)) window.dispatchEvent(new Event("nowen:close-settings"));
+                    }}>{t("wechatAssistant.open")}</button>}
+                    {item.status === "failed" && item.source !== "browser" && <button className={button} disabled={busy} onClick={() => void act(async () => { await wechatCaptureApi.retry(item.id); })}>{t("wechatAssistant.retry")}</button>}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
         </div>
       </>}
