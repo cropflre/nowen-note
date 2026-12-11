@@ -81,6 +81,7 @@ type EnhancedApi = typeof baseApi & {
    */
   createNoteConfirmed: (data: Partial<Note>) => Promise<Note>;
   updateNoteConfirmed: (id: string, data: Partial<Note>) => Promise<Note>;
+  getNoteConfirmed: (id: string) => Promise<Note>;
 };
 
 async function authenticatedJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -128,7 +129,7 @@ async function confirmedNoteJson<T>(path: string, init: RequestInit): Promise<T>
     return await authenticatedJson<T>(path, { ...init, signal: controller.signal });
   } catch (error) {
     if ((error as { name?: string })?.name === "AbortError") {
-      throw new Error("服务器确认超时，请检查网络后重试。");
+      throw Object.assign(new Error("服务器确认超时，请检查网络后重试。"), { code: "NOTE_CONFIRMATION_TIMEOUT" });
     }
     throw error;
   } finally {
@@ -356,6 +357,8 @@ api.restoreTaskCompletedAt = (taskId: string, completedAt: string) =>
     method: "PATCH",
     body: JSON.stringify({ completedAt }),
   });
+
+api.getNoteConfirmed = (id: string) => confirmedNoteJson<Note>(`/notes/${encodeURIComponent(id)}`, { cache: "no-store" });
 
 api.createNoteConfirmed = async (data: Partial<Note>) => {
   const cacheScope = getOfflineQueueStorageKey();

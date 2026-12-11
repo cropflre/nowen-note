@@ -143,6 +143,9 @@
       "title": "断网、服务端失败或停止调度不得静默丢弃待同步修改",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "recovers an HTML save when the first connection drops" },
+        { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "keeps the new HTML note when the server cannot confirm either save attempt" },
+        { "file": "frontend/src/lib/__tests__/apiConfirmedNoteMutations.test.ts", "case": "reads confirmation from the server without using a cached note" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "SyncRealtimeSubscription 发送保活 ping 心跳，并在握手前 401 断连时触发 refreshToken 续期" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "SyncRemoteClient 将 HTTP 408/429 归类为可重试错误，且 setAbortSignal 可立即中止在途请求" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "快照响应头已到达但正文停滞时仍会超时" },
@@ -234,6 +237,7 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "keeps the note when another writer changed it after a lost HTML save response" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: keep-remote resolves desktop attachment_organization push conflict across distinct local and remote userIds while rejecting foreign users" },
         { "file": "frontend/src/components/__tests__/PptDocumentEditor.test.tsx", "case": "DCC-004: a stale PPT refresh preserves a pending title edit" },
         { "file": "frontend/src/lib/__tests__/sharedEditorRuntime.test.ts", "case": "DCC-004: rejects failed guard loading before a shared editor can mount" },

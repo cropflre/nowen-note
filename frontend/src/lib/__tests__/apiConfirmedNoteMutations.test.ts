@@ -65,4 +65,19 @@ describe("server-confirmed note mutations", () => {
     );
     expect(getQueueLength()).toBe(0);
   });
+
+  it("reads confirmation from the server without using a cached note", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(serverNote()),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.getNoteConfirmed("note-1")).resolves.toMatchObject({ id: "note-1", version: 9 });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://sync.test/api/notes/note-1",
+      expect.objectContaining({ cache: "no-store", signal: expect.anything() }),
+    );
+  });
 });
