@@ -48,6 +48,7 @@
     Filesystem: ['stat', 'mkdir', 'rmdir', 'writeFile', 'appendFile', 'readFile', 'deleteFile', 'rename', 'readdir', 'getUri', 'readFileInChunks'],
     CapacitorHttp: ['request', 'get', 'post', 'put', 'patch', 'delete'],
     App: ['exitApp', 'getInfo', 'getState'],
+    TaskWidget: ['getState', 'publish', 'takeOpenRequest'],
     Network: ['getStatus'],
     Keyboard: ['hide', 'setResizeMode', 'setScroll', 'setAccessoryBarVisible'],
     StatusBar: ['setOverlaysWebView', 'setStyle', 'setBackgroundColor', 'show', 'hide'],

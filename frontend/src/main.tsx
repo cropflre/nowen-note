@@ -4,6 +4,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { MotionConfig } from "framer-motion";
 import { initializeMobileLocalFirstRuntime } from "./lib/mobileLocalFirstRuntime";
+import { isAndroidNativeRuntime } from "./lib/mobileLocalMode";
 import { restoreNativeActiveSession } from "./lib/nativeSessionPersistence";
 import { getNativeDatabaseOpenFailure, NativeDatabaseUpgradeRequiredError } from "./lib/nativeDatabase";
 import { bootDatabaseGate, shouldConfirmHotUpdateBundle } from "./lib/hotUpdate/bootGate";
@@ -258,7 +259,13 @@ function confirmHotUpdateWhenReady() {
 function renderEntry() {
   const failure = getNativeDatabaseOpenFailure();
   if (bootDatabaseGate(failure) === "database-guard") renderDatabaseGuard(failure as NativeDatabaseUpgradeRequiredError);
-  else renderApplication();
+  else {
+    if (isAndroidNativeRuntime()) {
+      void import("./lib/mobileTaskWidget").then(({ installMobileTaskWidget }) => installMobileTaskWidget())
+        .catch((error) => reportBootError("mobile-task-widget", error, false));
+    }
+    renderApplication();
+  }
   confirmHotUpdateWhenReady();
 }
 

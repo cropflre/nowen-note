@@ -94,6 +94,18 @@
 
         </activity>
 
+        <receiver
+            android:name=".TaskWidgetProvider"
+            android:exported="false"
+            android:label="@string/task_widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/task_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

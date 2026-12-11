@@ -23,6 +23,7 @@ import { getCurrentWorkspace } from "./api.impl";
 import { assetFileKind } from "./fileExplorerModel";
 import { newLocalId } from "./localRepository";
 import { isMobileLocalMode } from "./mobileLocalMode";
+import { notifyMobileTaskWidgetChanged } from "./mobileTaskWidgetEvents";
 import {
   deleteMobileLocalTaskProject,
   listMobileLocalTaskProjects,
@@ -124,6 +125,7 @@ export function installMobileLocalModuleBridge(
     payload?: Record<string, unknown>,
     baseVersion?: string | null,
   ) => {
+    if (entityType === "task") notifyMobileTaskWidgetChanged();
     const sync = (await db.query<{ profileId: string; deviceId: string }>(`
       SELECT p.id AS profileId,d.deviceId FROM sync_profiles p
       JOIN sync_devices d ON d.profileId=p.id
@@ -166,7 +168,11 @@ export function installMobileLocalModuleBridge(
       return true;
     });
   };
-  target.archiveTask = (id, archived = true) => repository.archiveTaskTree(id,archived);
+  target.archiveTask = async (id, archived = true) => {
+    const result = await repository.archiveTaskTree(id, archived);
+    notifyMobileTaskWidgetChanged();
+    return result;
+  };
   target.saveTaskAsNote = async (id, data) => repository.saveTaskNoteSnapshot(id,data);
   target.getTask = async (id: string) => {
     const task = await readTask(id);
@@ -216,6 +222,7 @@ export function installMobileLocalModuleBridge(
       });
       if (result.generatedTask) await cacheConfirmedNativeTasks(db, userId, [result.generatedTask]);
       if (!isTaskComposerContextCurrent(context)) throw new TaskComposerApiError("CONTEXT_CHANGED");
+      notifyMobileTaskWidgetChanged();
       return { ...result, task: visibleTask };
     }
     const updatedAt = now();
@@ -242,8 +249,16 @@ export function installMobileLocalModuleBridge(
       completedAt:current.isCompleted ? null : now(),
     });
   };
-  target.deleteTask = (id: string, mode = "single") => repository.removeTaskOccurrences(id,mode);
-  target.stopTaskRecurrence = (id: string) => repository.removeTaskOccurrences(id,"stop");
+  target.deleteTask = async (id: string, mode = "single") => {
+    const result = await repository.removeTaskOccurrences(id, mode);
+    notifyMobileTaskWidgetChanged();
+    return result;
+  };
+  target.stopTaskRecurrence = async (id: string) => {
+    const result = await repository.removeTaskOccurrences(id, "stop");
+    notifyMobileTaskWidgetChanged();
+    return result;
+  };
   target.reorderTasks = async (items: Array<{ id: string; sortOrder: number }>) => {
     for (const item of items) await target.updateTask(item.id,{ sortOrder:item.sortOrder });
     return { success:true,affected:items.length };

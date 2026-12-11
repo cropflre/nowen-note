@@ -9,6 +9,7 @@ import { HarmonyDatabase, DatabaseOptions } from './NativeDatabase';
 import { HarmonyFiles, FileOptions, ExportFileOptions } from './NativeFiles';
 import { getNetworkType } from '../services/NetworkMonitor';
 import { NativeResult, NativeFailure, NativeEvent } from './NativeTypes';
+import { TASK_WIDGET_OPEN_KEY, TaskWidgetStore } from '../widget/TaskWidgetStore';
 
 interface NativeRequest {
   id: string;
@@ -27,6 +28,7 @@ interface HttpOptions {
 }
 interface SecretOptions { key: string; value?: Object; }
 interface StyleOptions { style?: string; color?: string; }
+interface TaskWidgetOptions { snapshot?: string; }
 
 export class NativeHost {
   readonly files: HarmonyFiles;
@@ -143,6 +145,18 @@ export class NativeHost {
     }
     if (request.plugin === 'SecureStorage') return this.secret(request.method, request.options as SecretOptions);
     if (request.plugin === 'CapacitorHttp') return this.fetch(request.options as HttpOptions);
+    if (request.plugin === 'TaskWidget') {
+      if (request.method === 'getState') return { placed: new TaskWidgetStore(this.context).ids().length > 0 };
+      if (request.method === 'publish') {
+        await new TaskWidgetStore(this.context).publish((request.options as TaskWidgetOptions).snapshot ?? '');
+        return {};
+      }
+      if (request.method === 'takeOpenRequest') {
+        const pending = AppStorage.get<boolean>(TASK_WIDGET_OPEN_KEY) === true;
+        if (pending) AppStorage.set(TASK_WIDGET_OPEN_KEY, false);
+        return { pending };
+      }
+    }
     if (request.plugin === 'Network' && request.method === 'getStatus') {
       const type = getNetworkType(); return { connected: type !== 'none', connectionType: type };
     }

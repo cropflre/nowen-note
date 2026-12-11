@@ -17,6 +17,7 @@ test('HarmonyOS loads its registered entry page after preferences are ready', as
   const mocks = {
     '@kit.AbilityKit': { UIAbility: class {} },
     '@kit.ArkUI': {},
+    '../widget/TaskWidgetStore': { TASK_WIDGET_OPEN_KEY: 'nowenTaskWidgetOpen' },
     '../services/PreferenceStore': {
       initPreferenceStore(context) {
         initializedContext = context;
@@ -27,7 +28,10 @@ test('HarmonyOS loads its registered entry page after preferences are ready', as
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  vm.runInNewContext(compiled, { exports, require: name => {
+  const widgetRoutes = [];
+  vm.runInNewContext(compiled, { exports, AppStorage: {
+    setOrCreate(key, value) { widgetRoutes.push([key, value]); },
+  }, require: name => {
     assert.ok(Object.hasOwn(mocks, name), `Unexpected dependency: ${name}`);
     return mocks[name];
   }, console });
@@ -35,7 +39,13 @@ test('HarmonyOS loads its registered entry page after preferences are ready', as
   ability.context = {};
   const loaded = [];
   const windowSetup = [];
-  ability.onCreate({}, {});
+  const widgetWant = { parameters: { params: JSON.stringify({ target: 'personalTasks' }) } };
+  ability.onCreate(widgetWant, {});
+  assert.deepEqual(widgetRoutes, [['nowenTaskWidgetOpen', true]]);
+  ability.onNewWant({ parameters: { params: 'invalid' } }, {});
+  assert.equal(widgetRoutes.length, 1);
+  ability.onNewWant(widgetWant, {});
+  assert.deepEqual(widgetRoutes[1], widgetRoutes[0]);
   ability.onWindowStageCreate({
     getMainWindow(callback) {
       callback({ code: 0 }, {

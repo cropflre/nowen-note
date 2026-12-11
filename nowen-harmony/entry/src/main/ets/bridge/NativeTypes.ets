@@ -31,6 +31,8 @@ export interface NativeResult {
   id?: string;
   version?: string;
   build?: string;
+  placed?: boolean;
+  pending?: boolean;
 }
 
 export interface NativeFailure { message: string; code: string; }

@@ -3,6 +3,7 @@ import { readAiProvenance } from "./aiContentProvenance";
 import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, AttachmentStorageDriver, SimilarImageResult, FileRenameItem } from "@/types";
 import { getOfflineQueueStorageKey } from "./offlineScope";
 import { notifyOtherDesktopTaskWindows } from "./desktopTaskEvents";
+import { clearMobileTaskWidgetOnLogout } from "./mobileTaskWidgetEvents";
 import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
 import type { EncryptionConversionPreflight } from "./encryptedNotes/conversionPreflight";
@@ -771,7 +772,10 @@ export function broadcastLogout(reason?: string): Promise<void> {
     .catch(() => { });
   // 桌面 full 模式会在页面启动时从主进程重新注入本地 token。
   // 会话失效后必须先清掉这份内存缓存，否则刷新会再次注入同一个失效 token。
-  return clearDesktopLocalAuthCache();
+  return Promise.all([
+    clearDesktopLocalAuthCache(),
+    clearMobileTaskWidgetOnLogout().catch(() => { /* 原生快照会在下次启动时重新校验 */ }),
+  ]).then(() => undefined);
 }
 
 /**

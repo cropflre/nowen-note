@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_widget_title">個人待辦</string>
+    <string name="task_widget_open">打開弄文筆記以顯示待辦</string>
+    <string name="task_widget_empty">沒有未完成的待辦</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/task_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/task_widget_background"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="10dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingBottom="3dp"
+        android:text="@string/task_widget_title"
+        android:textColor="@color/task_widget_heading"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView android:id="@+id/task_widget_message" style="@style/TaskWidgetRow"
+        android:text="@string/task_widget_open" />
+    <TextView android:id="@+id/task_widget_row_1" style="@style/TaskWidgetRow" android:visibility="gone" />
+    <TextView android:id="@+id/task_widget_row_2" style="@style/TaskWidgetRow" android:visibility="gone" />
+    <TextView android:id="@+id/task_widget_row_3" style="@style/TaskWidgetRow" android:visibility="gone" />
+</LinearLayout>

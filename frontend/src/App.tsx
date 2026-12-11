@@ -67,7 +67,8 @@ import { UserPreferencesProvider, useUserPreferences } from "@/hooks/useUserPref
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Toaster from "@/components/Toaster";
 import { User } from "@/types";
-import { getBaseUrl, getServerUrl, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
+import { getBaseUrl, getCurrentWorkspace, getServerUrl, setCurrentWorkspace, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
+import { listenForMobileTaskWidgetOpen } from "@/lib/mobileTaskWidget";
 import { getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
 import {
@@ -854,6 +855,13 @@ function AppLayout() {
     actions.setMobileSidebar(false);
   }, [actions]);
   useReminderNotifier(handleOpenTaskNotification);
+  useEffect(() => listenForMobileTaskWidgetOpen(() => {
+    if (getCurrentWorkspace() !== "personal") {
+      setCurrentWorkspace("personal");
+      window.dispatchEvent(new CustomEvent("nowen:workspace-changed", { detail: { workspaceId: "personal" } }));
+    }
+    handleOpenTaskNotification("");
+  }), [handleOpenTaskNotification]);
   useEffect(() => {
     const onOpenTaskCenter = (event: Event) => {
       const taskId = (event as CustomEvent<{ taskId?: string }>).detail?.taskId || "";

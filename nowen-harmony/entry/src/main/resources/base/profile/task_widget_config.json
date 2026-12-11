@@ -1,0 +1,17 @@
+{
+  "forms": [{
+    "name": "personal_tasks",
+    "displayName": "$string:task_widget_title",
+    "description": "$string:task_widget_description",
+    "src": "./ets/widget/TaskWidgetCard.ets",
+    "uiSyntax": "arkts",
+    "window": { "autoDesignWidth": true },
+    "colorMode": "auto",
+    "isDefault": true,
+    "isDynamic": true,
+    "updateEnabled": true,
+    "updateDuration": 1,
+    "defaultDimension": "2*4",
+    "supportDimensions": ["2*4"]
+  }]
+}
