@@ -31,6 +31,7 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/EditorImageTransformBridge.test.tsx", "case": "reflows automatic image widths after the editor column expands (DCC-002)" },
         { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏沿用笔记写入并防止响应重试和链接采集重复 (DCC-002)" },
         { "file": "backend/tests/article-import.test.ts", "case": "WeChat browser snapshots write exact note identity and keep text when an image fails (DCC-002)" },
         { "file": "backend/tests/article-import.test.ts", "case": "WeChat browser snapshots save the images of an image-only article or report the failure before creating a note" },

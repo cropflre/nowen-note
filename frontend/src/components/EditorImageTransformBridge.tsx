@@ -59,11 +59,13 @@ function setStyle(element: HTMLElement, property: keyof CSSStyleDeclaration, val
   }
 }
 
-function availableImageWidth(wrapper: HTMLElement, fallback: number): number {
-  const parent = wrapper.parentElement;
-  const parentWidth = parent?.clientWidth
-    || wrapper.closest<HTMLElement>(".ProseMirror")?.clientWidth
-    || fallback;
+function availableImageWidth(wrapper: HTMLElement, flowHost: HTMLElement, fallback: number): number {
+  // 跳过受图片自身宽度影响的 NodeView，以及链接等没有 clientWidth 的行内标记。
+  let container = flowHost.parentElement;
+  while (container && !container.clientWidth && !container.classList.contains("ProseMirror")) {
+    container = container.parentElement;
+  }
+  const parentWidth = container?.clientWidth || fallback;
   const style = getComputedStyle(wrapper);
   const margins = (positive(style.marginLeft) || 0) + (positive(style.marginRight) || 0);
   return Math.max(1, parentWidth - margins);
@@ -82,7 +84,6 @@ export function applyImageTransformLayout(
   const image = wrapper.querySelector<HTMLImageElement>("img");
   if (!image) return false;
 
-  const measuredWidth = image.offsetWidth;
   const naturalWidth = image.naturalWidth;
   const naturalHeight = image.naturalHeight;
 
@@ -97,20 +98,15 @@ export function applyImageTransformLayout(
     return false;
   }
 
-  const attributeWidth = positive(image.getAttribute("width"));
-  let requestedWidth = attributeWidth
-    || positive(image.dataset.nowenRequestedImageWidth)
-    || measuredWidth
-    || naturalWidth;
-  if (!attributeWidth && !image.dataset.nowenRequestedImageWidth) {
-    image.dataset.nowenRequestedImageWidth = String(requestedWidth);
-  }
+  // 手动宽度由节点属性（含拖拽草稿）决定。自动宽度不能沿用首次布局被压缩的尺寸。
+  const requestedWidth = positive(image.getAttribute("width")) || naturalWidth;
+  const flowHost = wrapper.closest<HTMLElement>(".react-renderer.node-image") || wrapper;
 
   const layout = computeEditorImageTransformLayout({
     requestedWidth,
     naturalWidth,
     naturalHeight,
-    availableWidth: availableImageWidth(wrapper, requestedWidth),
+    availableWidth: availableImageWidth(wrapper, flowHost, requestedWidth),
     rotation,
   });
   if (!layout) return false;
@@ -133,7 +129,6 @@ export function applyImageTransformLayout(
   // 图片节点在 ProseMirror 模型中保持 inline，以免破坏有序列表结构；但横图旋转为
   // 竖图后占位宽度会明显变窄，外层若继续参与行内排版就会被塞进上一行的剩余空间。
   // 仅在 90°/270° 时让 React NodeView 独占一行，复原后恢复原有行内语义。
-  const flowHost = wrapper.closest<HTMLElement>(".react-renderer.node-image") || wrapper;
   setStyle(flowHost, "display", layout.sideways
     ? "block"
     : flowHost === wrapper ? "inline-block" : "inline");
