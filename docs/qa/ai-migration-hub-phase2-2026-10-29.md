@@ -42,7 +42,7 @@ Chromium 153.0.8010.12，320/1280px × 浅/深主题，高 900px，`prefers-redu
 ## 支持边界与待执行门禁
 
 - 华为[官方说明](https://consumer.huawei.com/cn/support/content/zh-cn16070761/)列出 TXT/HTML 等导出方式；实际格式依设备/内容而异。目前验收合成文件，不是华为云连接、私有备份、手写 OCR、语音结构、原始时间/标签或物理手机导出验收。
-- Codex、Claude Code、WorkBuddy、Qoder/QoderWork 的文档格式依据与豆包回退见 [客户端参考](../../.agents/skills/nowen-migration/references/clients.md)。所有宿主的**具体应用版本实测仍未执行**；官方格式存在、配置可解析和 SDK transport 通过是独立证据。
+- Codex、Claude Code、WorkBuddy、Qoder/QoderWork 的文档格式依据与豆包回退见原客户端参考 `.agents/skills/nowen-migration/references/clients.md`（该 skill 已移除，可在 git 历史中查看）。所有宿主的**具体应用版本实测仍未执行**；官方格式存在、配置可解析和 SDK transport 通过是独立证据。
 - 目录只发现当前服务器内置转换能力，不自动登录来源平台、不发现或安装任意远端代码。用户自定义来源走已授权离线转换 → NMF → 共用预览/审批。
 - 真实 NAS/代理/S3、物理 Android、Electron 安装升级、生产数据及物理断电/磁盘耗尽仍待环境验收。
 - 本阶段仅本地开发与提交。远端推送、对应 commit 的 CI、合并、签名和发布未作为本记录的执行结果。
