@@ -19,7 +19,7 @@ const { allowClipboardPermissionRequest, allowClipboardPermissionCheck } = requi
 const { handleArgv, setupMacOpenFile, flushPending } = require("./fileAssoc");
 const { setSettingsPath, readSettings, writeSettings, shouldUseLocalRuntime } = require("./settings");
 const { openSetupWindow } = require("./setupWindow");
-const { openLocalAttachmentWithSystem } = require("./attachment-open");
+const { chooseApplication, cleanupAttachmentCopies, openAttachmentWithApp, openLocalAttachmentWithSystem } = require("./attachment-open");
 const { readWechatArticleClipboard } = require("./wechat-clipboard");
 const { registerTextContextMenu } = require("./text-context-menu");
 const { attachWindowStatePersistence, resolveWindowBounds } = require("./window-state");
@@ -2336,6 +2336,33 @@ function registerAppIpc() {
     return { ok: true, path: dir };
   });
 
+  // 登出或切换服务器时，阻止旧会话中尚在下载的副本交给外部应用。
+  let attachmentSession = new AbortController();
+  ipcMain.on("attachment:cancel-pending", (event) => {
+    if (assertMainWindowSender(event) || event.senderFrame !== event.sender.mainFrame) return;
+    attachmentSession.abort();
+    attachmentSession = new AbortController();
+  });
+  ipcMain.removeHandler("attachment:open-with-app");
+  ipcMain.handle("attachment:open-with-app", async (event, payload) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const owner = mainWindow;
+    const frame = event.senderFrame;
+    if (!owner || frame !== owner.webContents.mainFrame) return { ok: false, error: "UNTRUSTED_SENDER" };
+    const { signal } = attachmentSession;
+    return openAttachmentWithApp({
+      serverUrl: currentRuntime === "remote" ? currentRemoteUrl : getDevelopmentBackendUrl() || getLocalLoginServerUrl(),
+      payload,
+      signal,
+      fetchFile: (url, options) => event.sender.session.fetch(url, options),
+      choose: (filePath) => {
+        if (owner.isDestroyed() || owner.webContents.mainFrame !== frame) return false;
+        return chooseApplication(filePath, options => dialog.showOpenDialog(owner, options), isChineseLocale(getActiveLocale()), signal);
+      },
+    });
+  });
+
   ipcMain.removeHandler("attachment:open-with-system");
   ipcMain.handle("attachment:open-with-system", async (event, payload = {}) => {
     const reject = assertMainWindowSender(event);
@@ -3186,6 +3213,7 @@ app.on("window-all-closed", () => {
   }
 });
 
+app.on("will-quit", cleanupAttachmentCopies);
 app.on("before-quit", (event) => {
   markQuitting();
   taskWidget.close();

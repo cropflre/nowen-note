@@ -98,8 +98,21 @@ const desktopBridge = {
     return ipcRenderer.invoke("app:open-data-dir");
   },
 
-  /** 仅按附件 ID 请求主进程使用系统默认程序打开；renderer 不接触物理路径。 */
+  /** 应用选择和文件路径均由主进程管理。 */
   attachments: {
+    async openWithApp({ attachmentId, apiBase, kind, signature }) {
+      const cancel = () => ipcRenderer.send("attachment:cancel-pending");
+      window.addEventListener("nowen:token-changed", cancel);
+      window.addEventListener("nowen:server-url-changed", cancel);
+      window.addEventListener("pagehide", cancel);
+      try {
+        return await ipcRenderer.invoke("attachment:open-with-app", { attachmentId, apiBase, kind, signature });
+      } finally {
+        window.removeEventListener("nowen:token-changed", cancel);
+        window.removeEventListener("nowen:server-url-changed", cancel);
+        window.removeEventListener("pagehide", cancel);
+      }
+    },
     openWithSystem(attachmentId) {
       if (typeof attachmentId !== "string"
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentId)) {

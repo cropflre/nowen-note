@@ -47,6 +47,7 @@ import {
   type ImageHostFormat,
 } from "@/lib/imageHostFormats";
 import AttachmentPreview from "@/components/attachmentPreview/AttachmentPreview";
+import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import FileMoveDialog from "@/components/FileMoveDialog";
 
 function humanSize(bytes: number): string {
@@ -507,6 +508,7 @@ export default function AttachmentDetailDrawer({
           <h3 className="text-sm font-semibold text-tx-primary">{t("attachmentDetail.title")}</h3>
           <div className="flex items-center gap-1">
             {extraHeaderActions}
+            {detail?.id === attachmentId && <AttachmentOpenWith id={attachmentId} showLabel className="text-xs" />}
             {detail?.id === attachmentId && <PluginInspector resource={{ type: "attachment", id: detail.id }} workspaceId={getCurrentWorkspace()} />}
             <button
               className="hidden sm:inline-flex p-1.5 rounded-md text-tx-tertiary hover:text-tx-primary hover:bg-app-hover"

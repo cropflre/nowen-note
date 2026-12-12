@@ -1,5 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
+const { execFile, spawn } = require("node:child_process");
+const { promisify } = require("node:util");
+const { pipeline } = require("node:stream/promises");
 
 const ATTACHMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -71,6 +75,102 @@ async function openLocalAttachmentWithSystem({
   }
 }
 
+const openCopies = new Set();
+
+function cleanupAttachmentCopies() {
+  for (const directory of openCopies) {
+    try {
+      fs.rmSync(directory, { recursive: true, force: true });
+      openCopies.delete(directory);
+    } catch { /* 外部程序可能仍锁定文件。 */ }
+  }
+}
+
+// 只向当前桌面服务请求原件，签名中的下载权限由附件路由复核。
+function attachmentDownloadUrl(serverUrl, { apiBase, kind, attachmentId, signature }) {
+  if (typeof attachmentId !== "string" || !ATTACHMENT_ID_PATTERN.test(attachmentId)) return null;
+  const server = new URL(serverUrl);
+  const base = new URL(apiBase);
+  const prefix = server.pathname.replace(/\/+$/, "").replace(/\/api$/, "");
+  if (!["http:", "https:"].includes(server.protocol) || base.origin !== server.origin
+    || !["/api", "/public/api", "/publicapi"].some(suffix => base.pathname === prefix + suffix)) return null;
+  if (!["attachments", "task-attachments", "diary/attachments"].includes(kind)) return null;
+  const url = new URL(server.origin);
+  url.pathname = `${base.pathname}/${kind}/${attachmentId}`;
+  if (kind === "attachments") {
+    for (const key of ["exp", "sig", "scope"]) {
+      if (!signature?.[key]) return null;
+      url.searchParams.set(key, signature[key]);
+    }
+  }
+  url.searchParams.set("download", "1");
+  return url.href;
+}
+
+async function chooseApplication(filePath, showDialog, zh, signal) {
+  if (process.platform === "win32") {
+    const chooser = path.join(process.env.SystemRoot, "System32", "OpenWith.exe");
+    await promisify(execFile)(chooser, [filePath]);
+    return true;
+  }
+  const mac = process.platform === "darwin";
+  const { canceled, filePaths } = await showDialog({
+    title: zh ? "选择打开附件副本的应用" : "Choose an application to open a copy",
+    message: path.basename(filePath),
+    buttonLabel: zh ? "打开" : "Open",
+    properties: ["openFile"],
+    defaultPath: mac ? "/Applications" : "/usr/bin",
+    ...(mac && { filters: [{ name: zh ? "应用程序" : "Applications", extensions: ["app"] }] }),
+  });
+  if (canceled || !filePaths.length || signal?.aborted) return false;
+  const application = filePaths[0];
+  if (mac) {
+    if (path.extname(application).toLowerCase() !== ".app") throw new Error("INVALID_APPLICATION");
+    await promisify(execFile)("/usr/bin/open", ["-a", application, filePath]);
+  } else {
+    await fs.promises.access(application, fs.constants.X_OK);
+    await new Promise((resolve, reject) => {
+      const child = spawn(application, [filePath], { detached: true, stdio: "ignore" });
+      child.once("error", reject);
+      child.once("spawn", () => { child.unref(); resolve(); });
+    });
+  }
+  return true;
+}
+
+async function openAttachmentWithApp({ serverUrl, payload, fetchFile, choose, signal }) {
+  let directory;
+  try {
+    const url = attachmentDownloadUrl(serverUrl, payload);
+    if (!url) return { ok: false, error: "INVALID_ATTACHMENT" };
+    const response = await fetchFile(url, { redirect: "error", cache: "no-store", signal });
+    const disposition = response.headers.get("content-disposition") || "";
+    const encoded = disposition.match(/^attachment;\s*filename\*=UTF-8''([^;]+)/i)?.[1];
+    if (response.status !== 200 || !response.body || !encoded) {
+      await response.body?.cancel();
+      return { ok: false, error: "DOWNLOAD_FAILED" };
+    }
+    const filename = decodeURIComponent(encoded).replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").replace(/[. ]+$/, "");
+    if (!filename) return { ok: false, error: "INVALID_FILENAME" };
+    directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), "nowen-open-"));
+    const filePath = path.join(directory, filename);
+    await pipeline(response.body, fs.createWriteStream(filePath, { flags: "wx", mode: 0o600 }));
+    if (signal?.aborted || !await choose(filePath)) return { ok: false, error: "CANCELLED" };
+    // 外部应用异步读取，成功时保留副本到桌面端退出。
+    openCopies.add(directory);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: signal?.aborted ? "CANCELLED" : "OPEN_FAILED" };
+  } finally {
+    if (directory && !openCopies.has(directory)) {
+      await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+}
+
 module.exports = {
+  chooseApplication,
+  cleanupAttachmentCopies,
+  openAttachmentWithApp,
   openLocalAttachmentWithSystem,
 };

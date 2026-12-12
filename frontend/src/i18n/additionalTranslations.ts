@@ -152,6 +152,9 @@ export const zhCNAdditionalTranslations = {
     primary: "主",
     trash: "回收站",
     downloadFile: "下载文件",
+    openWith: "打开方式…",
+    preparingCopy: "正在准备附件副本，外部修改请另存为。",
+    openWithFailed: "无法打开附件，请检查下载权限和所选应用。",
     deleteFile: "删除文件",
   },
   dataManager: {
@@ -335,6 +338,9 @@ export const enAdditionalTranslations = {
     primary: "Primary",
     trash: "Trash",
     downloadFile: "Download file",
+    openWith: "Open with…",
+    preparingCopy: "Preparing a copy. Use Save As to keep external edits.",
+    openWithFailed: "Could not open the attachment. Check download permissions and the selected app.",
     deleteFile: "Delete file",
   },
   dataManager: {

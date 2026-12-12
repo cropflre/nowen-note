@@ -1,4 +1,5 @@
 import AssetTrash from "./AssetTrash";
+import { useAttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import { Capacitor } from "@capacitor/core";
 import SimilarImages from "./SimilarImages";
 import BatchRenameDialog from "./BatchRenameDialog";
@@ -209,6 +210,7 @@ export default function FileExplorer() {
 
 function FileExplorerContent({ scope }: { scope: string }) {
   const { t } = useTranslation();
+  const openWith = useAttachmentOpenWith();
   const actions = useAppActions();
   const aiAvailable = useAIConnectionAvailable();
   const [assetFilters, setAssetFilters] = useState<AssetFilters>({});
@@ -1272,6 +1274,7 @@ function FileExplorerContent({ scope }: { scope: string }) {
             {menu.file ? (
               <>
                 <MenuAction onClick={() => setDetail(menu.file!.id)} close={() => setMenu(null)}>{t("fileExplorer.preview")}</MenuAction>
+                {openWith && <MenuAction onClick={() => void openWith(menu.file!.id)} close={() => setMenu(null)}>{t("attachmentDetail.openWith")}</MenuAction>}
                 {menu.file.category === "image" && <MenuAction onClick={() => setSimilar(menu.file!)} close={() => setMenu(null)}>{t("assetTools.similar")}</MenuAction>}
                 <MenuAction onClick={() => { void downloadAttachment(resolveAttachmentUrl(menu.file!.url), menu.file!.filename).catch((failure: unknown) => toast.error(failure instanceof Error ? failure.message : String(failure))); }} close={() => setMenu(null)}>{t("attachmentDetail.downloadFile")}</MenuAction>
                 {menu.file.canManage !== false && (

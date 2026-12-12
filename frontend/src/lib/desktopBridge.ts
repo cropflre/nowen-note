@@ -320,6 +320,8 @@ export interface DesktopAccountHistoryAPI {
   remove(id: string): Promise<{ ok: boolean; error?: string }>;
 }
 
+export type DesktopAttachmentKind = "attachments" | "task-attachments" | "diary/attachments";
+
 export interface DesktopAttachmentOpenResult {
   ok: boolean;
   error?: string;
@@ -382,6 +384,12 @@ export interface NowenDesktopAPI {
   openLogDir: () => Promise<{ ok: boolean; path: string }>;
   openDataDir?: () => Promise<{ ok: boolean; path: string }>;
   attachments?: {
+    openWithApp?: (request: {
+      attachmentId: string;
+      apiBase: string;
+      kind: DesktopAttachmentKind;
+      signature?: Record<string, string>;
+    }) => Promise<DesktopAttachmentOpenResult>;
     openWithSystem?: (attachmentId: string) => Promise<DesktopAttachmentOpenResult>;
   };
   openUgreenRemoteWorkspace?: (url: string) => Promise<{ ok: boolean; error?: string }>;
@@ -692,6 +700,10 @@ export async function openDataDir(): Promise<{ ok: boolean; path?: string; reaso
   const bridge = getBridge();
   if (!bridge?.openDataDir) return { ok: false, reason: "not-supported" };
   return bridge.openDataDir();
+}
+
+export function getDesktopAttachmentOpener() {
+  return getBridge()?.attachments?.openWithApp;
 }
 
 export async function openDesktopAttachmentWithSystem(

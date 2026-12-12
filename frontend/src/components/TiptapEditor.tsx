@@ -150,6 +150,8 @@ import {
 } from "@/lib/editorPluginRegistry";
 import { runPluginCallback } from "@/lib/unrestrictedPluginHost";
 import { downloadAttachment } from "@/lib/downloadFile";
+import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
+import { extractAttachmentId } from "@/lib/noteAttachmentAccessBridge";
 import { saveImageToGallery, isAndroidNative } from "@/lib/nativeImageSave";
 import { cn } from "@/lib/utils";
 import {
@@ -6089,6 +6091,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       })
       .run();
   };
+  const linkedAttachmentId = linkBubble.open && linkBubble.href.startsWith("/api/attachments/")
+    ? extractAttachmentId(linkBubble.href) : null;
   return (
     <div
       data-mobile-editing-compact={compactMobileEditing ? "true" : "false"}
@@ -6989,17 +6993,15 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           <div className="w-px h-4 bg-app-border mx-0.5" />
           {/* 附件链接提供明确的详情与下载次级操作；普通 http(s) 链接
              保留"打开链接"在新标签页打开。 */}
-          {/^\/api\/attachments\//.test(linkBubble.href) ? (
+          {linkedAttachmentId ? (
             <>
               <ToolbarButton
-                onClick={() => {
-                  const id = linkBubble.href.match(/\/api\/attachments\/([0-9a-fA-F-]{36})/)?.[1];
-                  if (id) void loadAndShowAttachmentDetail(id);
-                }}
+                onClick={() => void loadAndShowAttachmentDetail(linkedAttachmentId)}
                 title={t("tiptap.viewAttachmentDetails", { defaultValue: "查看附件详情" })}
               >
                 <Info size={14} />
               </ToolbarButton>
+              <AttachmentOpenWith id={linkedAttachmentId} />
               <ToolbarButton
                 onClick={() => {
                   void downloadAttachment(linkBubble.href, linkBubble.filename || "");

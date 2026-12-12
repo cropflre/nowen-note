@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { copyText } from "@/lib/clipboard";
 import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 
 interface Props {
   noteId: string;
@@ -362,9 +363,10 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
 
                       {/* 操作按钮（hover 显示） */}
                       <div
-                        className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                        className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        <AttachmentOpenWith id={item.id} className="h-7 w-7" />
                         <Button
                           variant="ghost"
                           size="icon"
