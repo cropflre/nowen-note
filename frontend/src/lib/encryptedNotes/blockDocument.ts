@@ -11,10 +11,13 @@ export function readEncryptedBlock(source: string, language = ENCRYPTED_BLOCK_LA
   if (envelope.kind !== "block") throw new EncryptedContentError("invalid");
   return envelope;
 }
+export function prefixBlockLines(text: string, prefix: string): string {
+  const continuation = prefix.replace(/(?:[-+*]|\d+[.)])[ \t]+$/, (marker) => " ".repeat(marker.length));
+  return prefix + text.replaceAll("\n", () => "\n" + continuation);
+}
 export function encryptedBlockFence(source: string, prefix = ""): string {
   readEncryptedBlock(source);
-  const continuation = prefix.replace(/(?:[-+*]|\d+[.)])[ \t]+$/, (marker) => " ".repeat(marker.length));
-  return `${prefix}\`\`\`${ENCRYPTED_BLOCK_LANGUAGE}\n${continuation}${source}\n${continuation}\`\`\``;
+  return prefixBlockLines(`\`\`\`${ENCRYPTED_BLOCK_LANGUAGE}\n${source}\n\`\`\``, prefix);
 }
 export type MarkdownEncryptedBlock = { from: number; to: number; source: string; prefix: string; envelope: EncryptedContentEnvelope };
 /** Scan complete fences in order; examples inside another code fence stay literal. */

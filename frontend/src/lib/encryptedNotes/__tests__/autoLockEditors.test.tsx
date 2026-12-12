@@ -435,3 +435,23 @@ it("background cancels region unlock and new note creation without late plaintex
   await fill("密码", fixture.passphrase); await act(async () => window.dispatchEvent(new Event("blur")));
   expect(close).toHaveBeenCalledTimes(1); expect(input("密码").value).toBe("");
 });
+
+it("解除局部加密须先解锁并确认，取消和失败都保留草稿", async () => {
+  const remove = vi.fn().mockImplementationOnce(() => { throw new Error("区域已更改"); });
+  const commit = vi.fn(); const close = vi.fn();
+  act(() => root.render(<EncryptedBlockDialog source={JSON.stringify(block)} onCommit={commit} onRemoveEncryption={remove} onClose={close} />));
+  expect(document.querySelector("button")?.textContent).toBe("解锁");
+  await unlockNote();
+  await fill("区域临时正文", "修改后的内容");
+  await click("解除加密");
+  expect(document.body.textContent).toContain("明文");
+  await click("取消");
+  expect(remove).not.toHaveBeenCalled();
+  await click("解除加密"); await click("确认解除加密");
+  expect(input("区域临时正文").value).toBe("修改后的内容");
+  expect(close).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="alert"]')).not.toBeNull();
+  await click("解除加密"); await click("确认解除加密");
+  expect(remove).toHaveBeenLastCalledWith("修改后的内容");
+  expect(close).toHaveBeenCalledOnce(); expect(commit).not.toHaveBeenCalled();
+});

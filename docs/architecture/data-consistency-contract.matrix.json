@@ -31,6 +31,8 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/blockAuthoring.test.ts", "case": "DCC-002: 仅解除选中的重复加密块并保留引用和多行正文" },
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/tiptapBlockAuthoring.test.ts", "case": "DCC-002: 解除局部加密保留富文本格式、前后正文及撤销边界" },
         { "file": "frontend/src/lib/__tests__/mobileLocalMindMapModuleBridge.test.ts", "case": "DCC-002 / DCC-006: opens server-created mind maps before the native cache syncs" },
         { "file": "frontend/src/components/__tests__/EditorImageTransformBridge.test.tsx", "case": "reflows automatic image widths after the editor column expands (DCC-002)" },
         { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏沿用笔记写入并防止响应重试和链接采集重复 (DCC-002)" },
@@ -245,6 +247,8 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/blockAuthoring.test.ts", "case": "DCC-004: 解除加密时拒绝覆盖已变化或只读的 Markdown 文档" },
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/tiptapBlockAuthoring.test.ts", "case": "DCC-004: 富文本解除加密拒绝覆盖已更新的区域和只读内容" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "keeps the note when another writer changed it after a lost HTML save response" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: keep-remote resolves desktop attachment_organization push conflict across distinct local and remote userIds while rejecting foreign users" },
         { "file": "frontend/src/components/__tests__/PptDocumentEditor.test.tsx", "case": "DCC-004: a stale PPT refresh preserves a pending title edit" },

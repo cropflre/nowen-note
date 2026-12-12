@@ -4,7 +4,7 @@ import { Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { history, undo } from "@tiptap/pm/history";
 import fixture from "./fixtures/envelope-v1.json";
-import { prepareTiptapSelectionEncryption } from "../tiptapBlockAuthoring";
+import { prepareTiptapSelectionEncryption, removeTiptapBlockEncryption } from "../tiptapBlockAuthoring";
 
 const source = JSON.stringify({ ...fixture.envelope, kind: "block", originalFormat: "tiptap-json" });
 function makeEditor(type = "paragraph", mark = "bold") {
@@ -41,4 +41,39 @@ it("refuses code blocks, unsupported marks, stale documents and revoked write ac
   const readonly = makeEditor(); const pending = prepareTiptapSelectionEncryption(readonly.editor);
   Object.defineProperty(readonly.editor, "isEditable", { value: false });
   expect(() => pending.commit(source)).toThrow(); expect(readonly.getState().doc.textContent).toContain("private");
+});
+
+it("DCC-002: 解除局部加密保留富文本格式、前后正文及撤销边界", () => {
+  const { editor, dispatch, getState } = makeEditor();
+  const selected = prepareTiptapSelectionEncryption(editor);
+  selected.commit(source);
+  const encrypted = getState().doc;
+  removeTiptapBlockEncryption(editor, encrypted.firstChild!.nodeSize, encrypted.child(1), selected.plaintext);
+  expect(getState().doc.textContent).toBe("Public private after");
+  expect(getState().doc.child(1).firstChild?.marks[0]?.type.name).toBe("bold");
+  expect(undo(getState(), dispatch)).toBe(true);
+  expect(getState().doc.eq(encrypted)).toBe(true);
+});
+
+it("DCC-004: 富文本解除加密拒绝覆盖已更新的区域和只读内容", () => {
+  const { editor, dispatch, getState } = makeEditor();
+  const selected = prepareTiptapSelectionEncryption(editor);
+  selected.commit(source);
+  const encrypted = getState().doc;
+  const pos = encrypted.firstChild!.nodeSize;
+  const remove = () => removeTiptapBlockEncryption(editor, pos, encrypted.child(1), selected.plaintext);
+  Object.defineProperty(editor, "isEditable", { value: false, configurable: true });
+  expect(remove).toThrow(); expect(getState().doc).toBe(encrypted);
+  Object.defineProperty(editor, "isEditable", { value: true });
+  dispatch(getState().tr.insertText("更新", pos + 1));
+  const updated = getState().doc;
+  expect(remove).toThrow(); expect(getState().doc).toBe(updated);
+});
+
+it("富文本中的 Markdown 加密块按多行原文还原，不解析 HTML", () => {
+  const { editor, getState } = makeEditor();
+  prepareTiptapSelectionEncryption(editor).commit(JSON.stringify({ ...fixture.envelope, kind: "block" }));
+  const encrypted = getState().doc;
+  removeTiptapBlockEncryption(editor, encrypted.firstChild!.nodeSize, encrypted.child(1), "<b>原文</b>\n\n下一行");
+  expect(getState().doc.toJSON().content.map((item: { content?: { text: string }[] }) => item.content?.[0]?.text)).toEqual(["Public ", "<b>原文</b>", undefined, "下一行", " after"]);
 });

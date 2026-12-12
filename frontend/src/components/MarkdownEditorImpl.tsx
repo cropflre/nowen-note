@@ -551,7 +551,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const previewRootRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const [encryptedRegion, setEncryptedRegion] = useState<{ source?: string; initialContent?: { plaintext: string; format: "markdown" }; commit: (source: string) => void } | null>(null);
+  const [encryptedRegion, setEncryptedRegion] = useState<{ source?: string; initialContent?: { plaintext: string; format: "markdown" }; commit: (source: string) => void; removeEncryption?: (plaintext: string) => void } | null>(null);
   useEffect(() => { setEncryptedRegion(null); }, [note.id]);
   const openEncryptedRegion = () => {
     const view = viewRef.current;
@@ -559,7 +559,12 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     const snapshot = view.state.doc; const noteId = note.id; const selection = view.state.selection.main;
     try {
       const block = markdownEncryptedBlocks(snapshot.toString()).find((item) => selection.from >= item.from && selection.to <= item.to);
-      if (!block && !selection.empty) {
+      if (block) {
+        const source = snapshot.toString();
+        handlePreviewEncryptedBlockEdit(source, source, block.from);
+        return;
+      }
+      if (!selection.empty) {
         const selected = prepareMarkdownSelectionEncryption(view, historyCompartmentRef.current);
         setEncryptedRegion({ initialContent: selected, commit: (source) => {
           if (noteRef.current.id !== noteId || viewRef.current !== view || noteRef.current.isTrashed) throw new Error("Encrypted selection changed");
@@ -572,12 +577,12 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       const syntax = syntaxTree(view.state).resolveInner(selection.from, -1);
       let insideFence = false;
       for (let parent: typeof syntax | null = syntax; parent; parent = parent.parent) if (parent.name === "FencedCode" || parent.name === "CodeBlock") insideFence = true;
-      if (!block && (view.state.doc.lineAt(selection.from).text.trim() || insideFence)) {
+      if (view.state.doc.lineAt(selection.from).text.trim() || insideFence) {
         toast.error("请在普通正文的空白行插入加密区域"); return;
       }
-      setEncryptedRegion({ source: block?.source, commit: (source) => {
+      setEncryptedRegion({ commit: (source) => {
         if (noteRef.current.id !== noteId || viewRef.current !== view || !view.state.facet(EditorView.editable) || view.state.doc !== snapshot) throw new Error("Encrypted region changed");
-        commitMarkdownEncryptedRegion(view, snapshot, { from: block?.from ?? selection.from, to: block?.to ?? selection.to, prefix: block?.prefix }, source);
+        commitMarkdownEncryptedRegion(view, snapshot, selection, source);
       } });
     } catch { toast.error(selection.empty ? "加密区域格式无效，请保留原始密文" : "请选择普通文本，暂不支持图片、附件、链接或代码块内的选区。"); }
   };
@@ -2518,11 +2523,12 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (!view || !editable || isGuest || note.isTrashed) throw new Error("Encrypted region is read-only");
     const region = prepareMarkdownEncryptedRegionEdit(view, source, rendered, offset);
     // Keep the private dialog outside the preview tree so a refreshed preview cannot discard edits.
-    setEncryptedRegion({ source: region.source, commit: (ciphertext: string) => {
-      if (noteRef.current.id !== noteId || viewRef.current !== view) throw new Error("Encrypted region changed");
-      region.commit(ciphertext);
+    const guarded = (write: (value: string) => void) => (value: string) => {
+      if (noteRef.current.id !== noteId || noteRef.current.isTrashed || viewRef.current !== view) throw new Error("Encrypted region changed");
+      write(value);
       setPreviewMarkdown(view.state.doc.toString());
-    } });
+    };
+    setEncryptedRegion({ source: region.source, commit: guarded(region.commit), removeEncryption: guarded(region.removeEncryption) });
   }, [editable, isGuest, note.id, note.isTrashed]);
 
   // ---------- ��ǩ�仯 ----------
@@ -2705,7 +2711,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       data-markdown-effective-view={effectiveViewMode}
       className="relative flex flex-col h-full overflow-hidden"
     >
-      {encryptedRegion && <EncryptedBlockDialog source={encryptedRegion.source} initialContent={encryptedRegion.initialContent} onCommit={encryptedRegion.commit} onClose={() => setEncryptedRegion(null)} />}
+      {encryptedRegion && <EncryptedBlockDialog source={encryptedRegion.source} initialContent={encryptedRegion.initialContent} onCommit={encryptedRegion.commit} onRemoveEncryption={encryptedRegion.removeEncryption} onClose={() => setEncryptedRegion(null)} />}
       {noteLinkMenu.open && (
         <NoteLinkMenu
           position={noteLinkMenu.position}
