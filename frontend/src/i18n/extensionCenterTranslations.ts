@@ -1,10 +1,10 @@
 export const zhCNExtensionCenterTranslations = { extensionCenter: {
   title: "扩展中心",
   navLabel: "扩展中心导航",
-  nav: { discover: "发现", mine: "我的", dashboard: "工作台", create: "创建" },
+  nav: { discover: "发现", mine: "我的", dashboard: "工作台", create: "创建", publish: "发布我的插件" },
   upload: {
     button: "上传插件包",
-    hint: "也可将 .nowen-plugin 文件拖到当前页面。",
+    hint: "拖入 .nowen-plugin 仅安装到当前实例。要分享给其他用户，请点「发布我的插件」。",
     drop: "松开鼠标，上传插件包",
     singlePackage: "请选择一个 .nowen-plugin 文件。",
     accountChanged: "账号或服务器已切换，请重新选择插件包。",
@@ -316,10 +316,10 @@ export const zhCNExtensionCenterTranslations = { extensionCenter: {
 export const enExtensionCenterTranslations = { extensionCenter: {
   title: "Extension Center",
   navLabel: "Extension Center navigation",
-  nav: { discover: "Discover", mine: "Mine", dashboard: "Dashboard", create: "Create" },
+  nav: { discover: "Discover", mine: "Mine", dashboard: "Dashboard", create: "Create", publish: "Publish my plugin" },
   upload: {
     button: "Upload plugin package",
-    hint: "You can also drag a .nowen-plugin file onto this page.",
+    hint: "Drop a .nowen-plugin here to install it on this instance. To share it, choose “Publish my plugin”.",
     drop: "Release to upload the plugin package",
     singlePackage: "Choose one .nowen-plugin file.",
     accountChanged: "Your account or server changed. Select the plugin package again.",

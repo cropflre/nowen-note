@@ -123,6 +123,9 @@ describe("My plugins", () => {
     await render();
     expect(host.querySelector('input[type="file"]')).toBeNull();
     expect(button("extensionCenter.upload.button")).toBeUndefined();
+    const publish = host.querySelector('a[href="https://community.nowen.cn/plugins/submit"]');
+    expect(publish?.textContent).toBe("extensionCenter.nav.publish");
+    expect(publish?.getAttribute("rel")).toContain("noreferrer");
     expect(host.querySelector('[aria-label="extensionCenter.mine.adminMenu"]')).toBeNull();
     expect(host.textContent).toContain("extensionCenter.mine.memberHint");
     expect(mocks.api.getRuntimePolicy).not.toHaveBeenCalled();

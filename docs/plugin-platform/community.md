@@ -11,6 +11,17 @@
 
 信任标记分为 Official、Verified 和 Community。Verified 只是审核标记，不会把 Node 子进程变成安全沙箱。
 
+## 从弄文社区投稿
+
+在扩展中心点「发布我的插件」，用独立的[弄文社区账号](https://community.nowen.cn/plugins/submit)登录。投稿不需要笔记服务器管理员权限，也不向社区发送笔记登录凭据。页面里的「上传插件包」仍用于本地安装。
+
+1. 选择源码 ZIP 或 `.nowen-plugin`。可以直接压缩整个文件夹，里面应当只有一份 `manifest.json`。请使用 UTF-8、自包含的脚本或声明式资源。普通 ZIP 压缩前后各不超过 4 MB，最多 200 项。需要编译的项目请先构建，移除依赖目录、密钥和隐藏文件。
+2. 核对名称、版本和权限，确认从 README 提取的介绍，选择分类与开源协议。可附最多 3 张 PNG、JPEG 或 WebP 截图，每张不超过 2 MB。保存草稿后可从「我的插件」继续编辑。
+3. 确认开源授权后提交。作者和平台管理员可查看待审包。平台会补充发布信息、分配社区 ID，管理员审核的是最终发布包。通过后进入发布队列，签名目录更新且验证成功才显示「已上架」。公开源码包即安装包，原始压缩文件仍私有。
+4. 更新请使用相同社区账号和原插件 ID，并递增正式版本号（如 `1.0.1`）。每版重新审核。被退回可查看原因、替换文件并重提。下架会移除目录条目并发布停用公告，不能收回已公开的副本。
+
+社区渠道支持 V2 `sandbox-js` 和零权限的 V2.1 `declarative`。平台代签使用独立的 `community` 发布者，安装 ID 与本地自用包不同，不会自动继承自用包的数据。需要自行管理发布者密钥和命名空间时，可按下文走 Registry PR。
+
 ## 打包
 
 预先构建插件需要的代码和静态资源。V3 应用还要更新 `uiAssets` 中各文件的 SHA-256。使用 Nowen Note 源码中的 CLI，Node.js 版本按该 CLI 的 `package.json` 中 `engines` 设置。在插件的 `manifest.json` 所在目录运行以下命令。`pack` 会在 `dist/` 中生成 `.nowen-plugin` 和 `.sha256` 文件。
@@ -27,7 +38,7 @@ node "$NOWEN_PLUGIN_CLI_DIR/bin/nowen-plugin.mjs" pack
 
 ## 提交到公开 Registry
 
-公开收录走 [nowen-plugin-registry 的 Pull Request](https://github.com/cropflre/nowen-plugin-registry/blob/main/CONTRIBUTING.md)。`nowen-plugin publish` 需要支持 `POST /v2/publish` 的服务，官方 GitHub Pages 提供静态索引。公开社区收录目前接受 V2 `sandbox-js` 和零权限的 V2.1 `declarative`（要求 Nowen 1.6.0 或更高版本）。V3 应用可使用上面的本地或内网分发流程。
+自行签名的公开收录走 [nowen-plugin-registry 的 Pull Request](https://github.com/cropflre/nowen-plugin-registry/blob/main/CONTRIBUTING.md)。`nowen-plugin publish` 需要支持 `POST /v2/publish` 的服务，官方 GitHub Pages 提供静态索引。公开社区收录目前接受 V2 `sandbox-js` 和零权限的 V2.1 `declarative`（要求 Nowen 1.6.0 或更高版本）。V3 应用可使用上面的本地或内网分发流程。
 
 1. 首次提交时，在 Registry 的本地副本运行 `npm run keys:generate -- --name alice-2026` 生成 Ed25519 密钥对。在 `publishers/alice.json` 填写 `publisher`、显示名称 `name`，并向 `keys` 添加唯一的 `keyId`、`state: "active"` 和有效期 `validFrom`、`validUntil`。`publicKey` 填入 `.secrets/alice-2026-public.pem` 的完整内容。将 `alice` 换成插件 ID 的 Publisher 前缀。私钥保存在本地或 CI 密钥库。 [Publisher 示例](https://github.com/cropflre/nowen-plugin-registry/blob/main/publishers/nowenlab.json)
 2. 在插件目录运行 `node "$NOWEN_PLUGIN_CLI_DIR/bin/nowen-plugin.mjs" sign --key /path/to/nowen-plugin-registry/.secrets/alice-2026-private.pem --key-id alice-2026`。CLI 对包的原始 32 字节 SHA-256 摘要签名，并在包旁生成 `.sig.json`。把同一个 `.nowen-plugin` 文件上传到你自己的 GitHub Release。更新包时使用新版本及对应的 Release 资产 URL。

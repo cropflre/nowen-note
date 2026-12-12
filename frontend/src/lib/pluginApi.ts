@@ -263,6 +263,7 @@ export interface RegistryIndexVersion {
   channel?: string; publishedAt?: string;
 }
 export interface RegistryIndexExtension {
+  author?: string;
   id: string; publisher: string; name: string; description?: string; trustLevel?: string; category?: string; categories?: string[];
   keywords?: string[]; repository?: string; homepage?: string; license?: string; versions: RegistryIndexVersion[];
 }
