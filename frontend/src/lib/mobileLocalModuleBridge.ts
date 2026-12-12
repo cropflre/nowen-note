@@ -362,6 +362,11 @@ export function installMobileLocalModuleBridge(
   };
   target.deleteDiary = async (id: string) => { await db.run("DELETE FROM diaries WHERE id=?",[id]);await enqueue("diary",id,"delete");return {success:true}; };
 
+  // Signed-in tree creation is server-side, so online reads and writes use the same authority.
+  const useRemoteMindMaps = () => !isMobileLocalMode() && navigator.onLine;
+  const assertLocalMindMapScope = (workspaceId: string | null = getCurrentWorkspace()) => {
+    if (workspaceId && workspaceId !== "personal") throw new Error("本地脑图暂不支持工作区");
+  };
   const readMindMap = async (id: string): Promise<MindMap> => {
     const deviceOnly = isMobileLocalMode();
     if (deviceOnly) await ensureMobileLocalMindMapTree(db);
@@ -372,7 +377,8 @@ export function installMobileLocalModuleBridge(
     if (!map) throw new Error("思维导图不存在");return map;
   };
   target.getMindMaps = async (workspaceId?: string | null): Promise<MindMapListItem[]> => {
-    if (workspaceId && workspaceId !== "personal") throw new Error("本地脑图暂不支持工作区");
+    if (useRemoteMindMaps()) return originals.getMindMaps(workspaceId);
+    assertLocalMindMapScope(workspaceId);
     if (isMobileLocalMode()) {
       await ensureMobileLocalMindMapTree(db);
       return db.query(`SELECT m.id,m.userId,m.workspaceId,m.title,m.starred,m.folderId,m.createdAt,m.updatedAt
@@ -381,19 +387,22 @@ export function installMobileLocalModuleBridge(
     }
     return db.query("SELECT id,userId,workspaceId,title,starred,folderId,createdAt,updatedAt FROM mindmaps WHERE scopeKey='personal' ORDER BY starred DESC,updatedAt DESC");
   };
-  target.getMindMap = readMindMap;
+  target.getMindMap = (id) => useRemoteMindMaps() ? originals.getMindMap(id) : readMindMap(id);
   target.createMindMap = async (data: { title?: string; data?: string }, workspaceId?: string | null): Promise<MindMap> => {
-    if (workspaceId && workspaceId !== "personal") throw new Error("本地脑图暂不支持工作区");
+    if (useRemoteMindMaps()) return originals.createMindMap(data, workspaceId);
+    assertLocalMindMapScope(workspaceId);
     const createdAt=now();const map:MindMap={id:newLocalId(),userId,workspaceId:null,title:data.title||"无标题导图",data:data.data||JSON.stringify({root:{id:"root",text:"中心主题",children:[]}}),createdAt,updatedAt:createdAt};
     await db.run("INSERT INTO mindmaps (id,scopeKey,workspaceId,userId,title,data,starred,folderId,createdAt,updatedAt) VALUES (?,'personal',NULL,?,?,?,0,NULL,?,?)",[map.id,userId,map.title,map.data,createdAt,createdAt]);
     await enqueue("mindmap",map.id,"upsert",map as unknown as Record<string, unknown>);return map;
   };
-  target.updateMindMap = async (id:string,patch:Partial<MindMap>):Promise<MindMap> => {
+  target.updateMindMap = async (id, patch): Promise<MindMap> => {
+    if (useRemoteMindMaps()) return originals.updateMindMap(id, patch);
     const current=await readMindMap(id);const map={...current,...patch,id,userId,workspaceId:null,updatedAt:now()};
     await db.run("UPDATE mindmaps SET title=?,data=?,updatedAt=? WHERE id=?",[map.title,map.data,map.updatedAt,id]);
     await enqueue("mindmap",id,"upsert",map as unknown as Record<string, unknown>,current.updatedAt);return map;
   };
   target.deleteMindMap = async (id:string)=>{
+    if (useRemoteMindMaps()) return originals.deleteMindMap(id);
     if (isMobileLocalMode()) {
       await readMindMap(id);
       await db.run(`INSERT INTO mobile_local_mindmap_tree (mindmapId,isDeleted) VALUES (?,1)
@@ -415,7 +424,12 @@ export function installMobileLocalModuleBridge(
     });
     return {success:true};
   };
-  target.toggleStarMindMap = async (id:string)=>{const current=await readMindMap(id);await db.run("UPDATE mindmaps SET starred=CASE starred WHEN 1 THEN 0 ELSE 1 END WHERE id=?",[id]);return {...current,starred:(current as MindMap & { starred?: number }).starred?0:1};};
+  target.toggleStarMindMap = async (id: string) => {
+    if (useRemoteMindMaps()) return originals.toggleStarMindMap(id);
+    const current = await readMindMap(id);
+    await db.run("UPDATE mindmaps SET starred=CASE starred WHEN 1 THEN 0 ELSE 1 END WHERE id=?", [id]);
+    return { ...current, starred: (current as MindMap & { starred?: number }).starred ? 0 : 1 };
+  };
   target.getMindMapFolders = async ():Promise<MindMapFolder[]> => db.query("SELECT *,0 AS mindmapCount FROM mindmap_folders WHERE scopeKey='personal' ORDER BY sortOrder,createdAt");
   target.createMindMapFolder = async (data:Partial<MindMapFolder>)=>{const createdAt=now();const folder={id:newLocalId(),userId,workspaceId:null,parentId:data.parentId||null,name:data.name||"新建文件夹",sortOrder:data.sortOrder||0,createdAt,updatedAt:createdAt};await db.run("INSERT INTO mindmap_folders (id,scopeKey,workspaceId,userId,parentId,name,sortOrder,createdAt,updatedAt) VALUES (?,'personal',NULL,?,?,?,?,?,?)",[folder.id,userId,folder.parentId,folder.name,folder.sortOrder,createdAt,createdAt]);return folder;};
   target.updateMindMapFolder = async (id:string,patch:Partial<MindMapFolder>)=>{const current=(await db.query<MindMapFolder>("SELECT * FROM mindmap_folders WHERE id=?",[id]))[0];const folder={...current,...patch,updatedAt:now()};await db.run("UPDATE mindmap_folders SET parentId=?,name=?,sortOrder=?,updatedAt=? WHERE id=?",[folder.parentId,folder.name,folder.sortOrder,folder.updatedAt,id]);return folder;};
