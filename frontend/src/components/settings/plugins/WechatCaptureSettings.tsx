@@ -4,7 +4,8 @@ import { openInternalNoteLink } from "@/lib/blockNavigation";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { MessageCircle, RefreshCw } from "lucide-react";
 import { wechatCaptureApi, type WechatCaptureStatus, type WechatInboxItem } from "@/lib/pluginApi";
-import { collectWechatArticles, parseWechatArticleInput, WECHAT_ARTICLE_INPUT_LIMIT, WECHAT_CAPTURE_CHANGED_EVENT, WECHAT_CAPTURE_SETTINGS_EVENT } from "@/lib/wechatCapture";
+import { collectWechatArticles, parseWechatArticleInput, wechatArticleLinks, WECHAT_ARTICLE_INPUT_LIMIT, WECHAT_CAPTURE_CHANGED_EVENT, WECHAT_CAPTURE_SETTINGS_EVENT } from "@/lib/wechatCapture";
+import { WechatManualCapture } from "./WechatManualCapture";
 
 function groupInboxByAccount(items: WechatInboxItem[]) {
   const groups = new Map<string, { id: string; name: string | null; items: WechatInboxItem[] }>();
@@ -32,6 +33,7 @@ export function WechatCaptureSettings({ onOpenNote }: { onOpenNote?: (noteId: st
   const [notice, setNotice] = useState("");
   const [text, setText] = useState("");
   const [selectedAccount, setSelectedAccount] = useState("");
+  const [manualItemId, setManualItemId] = useState<string | null>(null);
   const mounted = useRef(true);
   const refresh = useCallback(async () => {
     const next = await wechatCaptureApi.status();
@@ -172,14 +174,17 @@ export function WechatCaptureSettings({ onOpenNote }: { onOpenNote?: (noteId: st
             <section key={group.id} className="space-y-1.5">
               <h5 className="break-words px-1 text-xs font-semibold text-tx-secondary">{group.name || t("wechatCapture.unknownAccount")}</h5>
               <ul className="space-y-2">
-                {group.items.map((item) => (
-                  <li key={item.id} className="flex items-start gap-3 rounded-xl border border-app-border/75 bg-app-elevated/85 p-3">
-                    <div className="min-w-0 flex-1">
+                {group.items.map((item) => {
+                  const failed = item.status === "failed";
+                  const blocked = failed && item.error?.includes("微信要求完成访问验证");
+                  const originalUrl = failed ? wechatArticleLinks(item.url)[0] : undefined;
+                  return <li key={item.id} className="space-y-2 rounded-xl border border-app-border/75 bg-app-elevated/85 p-3">
+                    <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-tx-primary" title={item.note?.title || item.url}>{item.note?.title || item.url}</p>
                       <p className="mt-0.5 text-xs text-tx-secondary">{t(`wechatAssistant.status.${item.status}`, { defaultValue: item.status })} · {formatAppDateTime(item.createdAt, undefined, undefined, i18n.language)}</p>
-                      {item.status === "failed" && (item.source === "browser" || item.error) && (
+                      {failed && (item.source === "browser" || item.error) && (
                         <p className="mt-1 break-words text-xs text-rose-600 dark:text-rose-400">
-                          {item.source === "browser" ? t("wechatCapture.retryFromBrowser") : item.error}
+                          {blocked ? t("wechatCapture.verificationBlocked") : item.source === "browser" ? t("wechatCapture.retryFromBrowser") : item.error}
                         </p>
                       )}
                     </div>
@@ -190,9 +195,18 @@ export function WechatCaptureSettings({ onOpenNote }: { onOpenNote?: (noteId: st
                         window.dispatchEvent(new Event("nowen:close-settings"));
                       }
                     }}>{t("wechatAssistant.open")}</button>}
-                    {item.status === "failed" && item.source !== "browser" && <button className={button} disabled={busy} onClick={() => void act(async () => { await wechatCaptureApi.retry(item.id); })}>{t("wechatAssistant.retry")}</button>}
-                  </li>
-                ))}
+                    {failed && <div className="flex flex-wrap items-center gap-2">
+                      {originalUrl && <a className={button} href={originalUrl} target="_blank" rel="noopener noreferrer">{t("wechatCapture.openOriginal")}</a>}
+                      {originalUrl && status.pluginReady && <button type="button" className={button} disabled={busy} aria-expanded={manualItemId === item.id} onClick={() => setManualItemId(item.id)}>{t("wechatCapture.pasteBody")}</button>}
+                      {!blocked && item.source !== "browser" && <button className={button} disabled={busy || !status.pluginReady} onClick={() => void act(async () => { await wechatCaptureApi.retry(item.id); })}>{t("wechatAssistant.retry")}</button>}
+                    </div>}
+                    {originalUrl && status.pluginReady && manualItemId === item.id && <WechatManualCapture url={originalUrl} onCancel={() => setManualItemId(null)} onSaved={(duplicate) => {
+                      setManualItemId(null);
+                      setError("");
+                      setNotice(t(duplicate ? "wechatCapture.manualDuplicate" : "wechatCapture.manualSaved"));
+                    }} />}
+                  </li>;
+                })}
               </ul>
             </section>
           ))}

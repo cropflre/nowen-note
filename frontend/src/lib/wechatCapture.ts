@@ -30,10 +30,27 @@ export function wechatArticleLinks(text: string): string[] {
 
 export async function collectWechatArticles(text: string) {
   const result = await wechatCaptureApi.collect(text);
+  notifyWechatCaptureChanged();
+  return result;
+}
+
+export async function savePastedWechatArticle(url: string, title: string, body: string) {
+  const lines = body.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) throw new Error("Article text is empty");
+  const html = lines.map((line) => {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = line;
+    return paragraph.outerHTML;
+  }).join("");
+  const result = await wechatCaptureApi.clip({ url, title: title.trim() || Array.from(lines[0]).slice(0, 80).join(""), html });
+  notifyWechatCaptureChanged();
+  return result;
+}
+
+function notifyWechatCaptureChanged() {
   invalidateNotebooks("create");
   window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason: "wechat-inbox" } }));
   window.dispatchEvent(new Event(WECHAT_CAPTURE_CHANGED_EVENT));
-  return result;
 }
 
 // Automatic reads never trigger a browser permission request. A paste event works

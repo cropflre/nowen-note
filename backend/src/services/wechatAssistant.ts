@@ -300,7 +300,8 @@ export async function clipWechatArticle(userId: string, input: Parameters<typeof
     if (prior) fail("这篇文章正在采集中，请稍后重试", 409);
     const candidates = alternateUrlKey ? [...items(userId, urlKey), ...items(userId, alternateUrlKey)] : items(userId, urlKey);
     const retry = candidates.find((item) => item.browserNoteId
-      && !db.prepare("SELECT id FROM notes WHERE id=?").get(item.browserNoteId));
+      && !db.prepare("SELECT id FROM notes WHERE id=?").get(item.browserNoteId))
+      ?? candidates.find((item) => !item.browserNoteId && item.status === "failed" && !captureResult(item)?.id);
     const itemId = retry?.id ?? crypto.randomUUID();
     const noteId = retry?.browserNoteId ?? crypto.randomUUID();
     const primaryUrl = retry && !alternateUrlKey ? retry.url : article.url;
@@ -308,7 +309,7 @@ export async function clipWechatArticle(userId: string, input: Parameters<typeof
     db.prepare(`INSERT INTO wechat_assistant_items(id,userId,url,urlKey,tokenVersion,createdAt,browserNoteId,browserStartedAt,accountId,accountName,alternateUrlKey)
       VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET tokenVersion=excluded.tokenVersion,
       url=excluded.url,urlKey=excluded.urlKey,alternateUrlKey=COALESCE(excluded.alternateUrlKey,wechat_assistant_items.alternateUrlKey),
-      browserStartedAt=excluded.browserStartedAt,accountId=excluded.accountId,accountName=excluded.accountName`)
+      browserNoteId=excluded.browserNoteId,browserStartedAt=excluded.browserStartedAt,accountId=excluded.accountId,accountName=excluded.accountName`)
       .run(itemId, userId, primaryUrl, primaryKey, profile.tokenVersion, new Date(startedAt).toISOString(), noteId, startedAt, article.accountId, article.accountName, alternateUrlKey);
     return { itemId, noteId };
   }).immediate();
@@ -348,9 +349,11 @@ export async function retryArticle(userId: string, id: string) {
   if (item.openId && item.openId !== profile.openId) fail("请重新连接微信后重试", 409);
   getDb().transaction(() => {
     const current = new WorkflowRepository().getRun(runId);
-    if (current?.status !== "failed") fail("采集记录已在重试", 409);
+    const stillLinkCapture = getDb().prepare("SELECT 1 FROM wechat_assistant_items WHERE id=? AND userId=? AND runId=? AND browserNoteId IS NULL")
+      .get(id, userId, runId);
+    if (!stillLinkCapture || current?.status !== "failed") fail("采集记录已变更，请刷新后查看", 409);
     getDb().prepare("UPDATE wechat_assistant_items SET runId=?,tokenVersion=? WHERE id=? AND userId=?").run(queue(profile, item), profile.tokenVersion, id, userId);
-  })();
+  }).immediate();
 }
 export function assistantStatus(userId: string) {
   const user = activeUser(userId);
@@ -365,7 +368,7 @@ export function assistantStatus(userId: string) {
       return {
         id: item.id, url: item.url, status, note: note ? { id: note.id, title: note.title } : null, createdAt: item.createdAt,
         accountName: result?.accountName ?? null, accountId: result?.accountId ?? null, source: item.browserNoteId ? "browser" : "link",
-        error: item.browserNoteId && status === "failed" ? "请回到原网页重新剪藏" : item.errorMessage,
+        error: item.browserNoteId ? (status === "failed" ? "请回到原网页重新剪藏" : null) : item.errorMessage,
       };
     }) };
 }

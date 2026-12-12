@@ -422,6 +422,7 @@ export const wechatCaptureApi = {
   status: () => request<WechatCaptureStatus>("/wechat-capture"),
   preferences: (clipboardPrompt: boolean) => contributionMutation(request<{ clipboardPrompt: boolean }>("/wechat-capture/preferences", { method: "PUT", body: JSON.stringify({ clipboardPrompt }) })),
   collect: (text: string) => request<{ accepted: number; duplicates: number }>("/wechat-capture/collect", { method: "POST", body: JSON.stringify({ text }) }),
+  clip: (article: { url: string; title: string; html: string }) => request<{ duplicate: boolean; note: { id: string; title: string } }>("/wechat-capture/clip", { method: "POST", body: JSON.stringify(article) }),
   retry: (id: string) => request(`/wechat-capture/items/${encodeURIComponent(id)}/retry`, { method: "POST" }),
 };
 

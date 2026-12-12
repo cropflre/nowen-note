@@ -1,7 +1,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ status: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), collect: vi.fn(), retry: vi.fn(), configuration: vi.fn(), configure: vi.fn() }));
+const mocks = vi.hoisted(() => ({ status: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), collect: vi.fn(), clip: vi.fn(), retry: vi.fn(), configuration: vi.fn(), configure: vi.fn() }));
 vi.mock("@/lib/pluginApi", () => ({ wechatCaptureApi: mocks, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT: "plugin-changed" }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh-CN" } }) }));
 import { WechatCaptureSettings } from "../WechatCaptureSettings";
@@ -71,6 +71,36 @@ describe("WeChat inbox", () => {
     await act(async () => button("wechatCapture.readClipboard").click());
     expect(host.querySelector("[role=alert]")?.textContent).toBe("wechatCapture.clipboardUnreadable");
     expect(host.querySelector("textarea")?.value).toBe(text);
+  });
+  it("offers pasted body recovery for a verification failure and keeps failed saves editable", async () => {
+    const url = "https://mp.weixin.qq.com/s/verified-article";
+    mocks.status.mockResolvedValue({ pluginReady: true, items: [{
+      id: "blocked", url: `${url}?key=redacted-fixture`, status: "failed",
+      createdAt: "2026-12-11T01:00:00Z", error: "微信要求完成访问验证，当前请求未取得文章正文。", source: "link",
+    }] });
+    await render();
+    expect(host.textContent).toContain("wechatCapture.verificationBlocked");
+    expect(button("wechatAssistant.retry")).toBeUndefined();
+    expect(host.querySelector("a")?.getAttribute("href")).toBe(url);
+    await act(async () => button("wechatCapture.pasteBody").click());
+
+    const form = host.querySelectorAll("form")[1];
+    const textarea = form.querySelector("textarea")!;
+    const body = "原文标题\n\n带 <字样> 的正文。";
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, body);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    mocks.clip.mockRejectedValueOnce(new Error("保存未完成"));
+    await act(async () => button("wechatCapture.manualSave").click());
+    expect(form.querySelector("[role=alert]")?.textContent).toBe("保存未完成");
+    expect(textarea.value).toBe(body);
+
+    mocks.clip.mockResolvedValueOnce({ duplicate: false, note: { id: "saved", title: "原文标题" } });
+    await act(async () => button("wechatCapture.manualSave").click());
+    expect(mocks.clip).toHaveBeenLastCalledWith({ url, title: "原文标题", html: "<p>原文标题</p><p>带 &lt;字样&gt; 的正文。</p>" });
+    expect(host.querySelectorAll("form")).toHaveLength(1);
+    expect(host.textContent).toContain("wechatCapture.manualSaved");
   });
   it("polls while queued to show capture results", async () => {
     vi.useFakeTimers();

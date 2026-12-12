@@ -128,6 +128,40 @@ test("parameter-free WeChat capture", async (t) => {
       assert.equal(after.items.find((entry: any) => entry.id === "browser-interrupted").status, "completed");
       assert.equal(db.prepare("SELECT COUNT(*) AS n FROM wechat_assistant_items WHERE userId=? AND url=?").get("simple-alice", url).n, 1);
     });
+    await t.test("微信链接遭遇访问验证后用已打开的正文恢复原记录 (DCC-002/003)", async () => {
+      const url = "https://mp.weixin.qq.com/s/verification-failed";
+      const queued = await (await request("/collect", "POST", { text: url })).json();
+      const itemId = queued.items[0].id;
+      const run = db.prepare("SELECT runId FROM wechat_assistant_items WHERE id=?").get(itemId) as { runId: string };
+      const pasted = { url, title: "从微信复制的标题", html: "<p>通过微信验证后复制的正文。</p>" };
+      assert.equal((await request("/clip", "POST", pasted)).status, 409, "A running or queued import owns the URL");
+      test.mock.method(dns, "lookup", async () => [{ address: "93.184.216.34", family: 4 }] as any);
+      test.mock.method(https, "request", ((_url: URL, _options: any, callback: any) => {
+        const outgoing = new EventEmitter() as any;
+        outgoing.end = () => queueMicrotask(() => {
+          const incoming = Readable.from(['<div id="js_verify">请完成微信访问验证</div>']) as any;
+          incoming.statusCode = 200; incoming.headers = { "content-type": "text/html" }; callback(incoming);
+        }); outgoing.destroy = (error: Error) => outgoing.emit("error", error); return outgoing;
+      }) as any);
+      try { await new WorkflowRunner().run(run.runId); }
+      finally { test.mock.restoreAll(); }
+      const failed = (await (await request("/")).json()).items.find((item: any) => item.id === itemId);
+      assert.equal(failed.status, "failed");
+      assert.match(failed.error, /微信要求完成访问验证/);
+
+      const response = await request("/clip", "POST", pasted);
+      assert.equal(response.status, 200);
+      const saved = await response.json();
+      const recovered = (await (await request("/")).json()).items.filter((item: any) => item.url === url);
+      assert.equal(recovered.length, 1);
+      assert.equal(recovered[0].id, itemId);
+      assert.equal(recovered[0].status, "completed");
+      assert.equal(recovered[0].error, null);
+      assert.equal(recovered[0].note.id, saved.note.id);
+      assert.match((db.prepare("SELECT content FROM notes WHERE id=? AND userId=?").get(saved.note.id, "simple-alice") as { content: string }).content, /通过微信验证后复制的正文/);
+      assert.equal((await (await request("/clip", "POST", pasted)).json()).duplicate, true);
+      assert.equal((await request(`/items/${itemId}/retry`, "POST")).status, 409);
+    });
     await t.test("disable and permission revocation stop clipboard readiness and capture", async () => {
       db.prepare("UPDATE plugin_registry SET status='disabled' WHERE id=?").run(manifest.id);
       assert.equal((await (await request("/")).json()).pluginReady, false);

@@ -33,6 +33,7 @@
       "checks": [
         { "file": "frontend/src/components/__tests__/EditorImageTransformBridge.test.tsx", "case": "reflows automatic image widths after the editor column expands (DCC-002)" },
         { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏沿用笔记写入并防止响应重试和链接采集重复 (DCC-002)" },
+        { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信链接遭遇访问验证后用已打开的正文恢复原记录 (DCC-002/003)" },
         { "file": "backend/tests/article-import.test.ts", "case": "WeChat browser snapshots write exact note identity and keep text when an image fails (DCC-002)" },
         { "file": "backend/tests/article-import.test.ts", "case": "WeChat browser snapshots save the images of an image-only article or report the failure before creating a note" },
         { "file": "frontend/src/lib/__tests__/tiptapSchemaRepair.test.ts", "case": "DCC-002: retains the saved orientation of an inline image when the repair schema loads before the transform bootstrap" },
@@ -148,6 +149,7 @@
       "status": "covered",
       "checks": [
         { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏恢复中断的保留记录并复用笔记 ID (DCC-003)" },
+        { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信链接遭遇访问验证后用已打开的正文恢复原记录 (DCC-002/003)" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "recovers an HTML save when the first connection drops" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "keeps the new HTML note when the server cannot confirm either save attempt" },
         { "file": "frontend/src/lib/__tests__/apiConfirmedNoteMutations.test.ts", "case": "reads confirmation from the server without using a cached note" },
