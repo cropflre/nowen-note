@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { openInternalNoteLink } from "@/lib/blockNavigation";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { MessageCircle, RefreshCw } from "lucide-react";
 import { wechatCaptureApi, type WechatCaptureStatus, type WechatInboxItem } from "@/lib/pluginApi";
-import { collectWechatArticles, wechatArticleLinks, WECHAT_CAPTURE_CHANGED_EVENT, WECHAT_CAPTURE_SETTINGS_EVENT } from "@/lib/wechatCapture";
+import { collectWechatArticles, parseWechatArticleInput, WECHAT_ARTICLE_INPUT_LIMIT, WECHAT_CAPTURE_CHANGED_EVENT, WECHAT_CAPTURE_SETTINGS_EVENT } from "@/lib/wechatCapture";
 
 function groupInboxByAccount(items: WechatInboxItem[]) {
   const groups = new Map<string, { id: string; name: string | null; items: WechatInboxItem[] }>();
@@ -23,8 +23,9 @@ function groupInboxByAccount(items: WechatInboxItem[]) {
   return [...groups.values()];
 }
 
-export function WechatCaptureSettings() {
+export function WechatCaptureSettings({ onOpenNote }: { onOpenNote?: (noteId: string) => void } = {}) {
   const { t, i18n } = useTranslation();
+  const inputId = useId();
   const [status, setStatus] = useState<WechatCaptureStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -62,6 +63,31 @@ export function WechatCaptureSettings() {
     catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { if (mounted.current) setBusy(false); }
   };
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy || !status?.pluginReady) return;
+    const result = parseWechatArticleInput(text);
+    if (result.issue) {
+      setNotice("");
+      setError(t(`wechatCapture.${result.issue}`));
+      return;
+    }
+    void act(async () => {
+      const accepted = await collectWechatArticles(result.links.join("\n"));
+      if (mounted.current) { setText(""); setNotice(t("wechatAssistant.accepted", accepted)); }
+    });
+  };
+  const readClipboard = () => void act(async () => {
+    let value: string;
+    try { value = await navigator.clipboard.readText(); }
+    catch { throw new Error(t("wechatCapture.clipboardUnreadable")); }
+    const result = parseWechatArticleInput(value);
+    if (result.issue) throw new Error(t(`wechatCapture.${result.issue === "linkMissing" ? "clipboardNoLinks" : result.issue}`));
+    if (mounted.current) {
+      setText(result.links.join("\n"));
+      setNotice(t("wechatCapture.clipboardFilled", { count: result.links.length }));
+    }
+  });
   const groups = groupInboxByAccount(status?.items ?? []);
   const accountFilter = groups.length > 1 && groups.some((group) => group.id === selectedAccount) ? selectedAccount : "";
   const visibleGroups = accountFilter ? groups.filter((group) => group.id === accountFilter) : groups;
@@ -80,41 +106,50 @@ export function WechatCaptureSettings() {
         </button>
       </div>
       <p className="text-xs leading-relaxed text-tx-secondary">{t("wechatCapture.description")}</p>
-      {!status && <p className="text-xs text-tx-tertiary">{t("wechatAssistant.loading")}</p>}
+      {!status && !error && <p className="text-xs text-tx-tertiary">{t("wechatAssistant.loading")}</p>}
       {status && <>
         {!status.pluginReady && <p className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-300">{t("wechatCapture.pluginRequired")}</p>}
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-app-border/75 bg-app-elevated/80 px-3.5 py-2.5 text-xs font-semibold text-tx-primary">
-          <input
-            type="checkbox"
-            checked={status.clipboardPrompt}
-            disabled={busy || !status.pluginReady || status.clipboardAvailable === false}
-            onChange={(event) => { const enabled = event.target.checked; void act(async () => { await wechatCaptureApi.preferences(enabled); }); }}
-            className="h-4 w-4 rounded accent-emerald-600"
-          />
-          {t("wechatCapture.clipboard")}
-        </label>
-        {status.clipboardAvailable === false && <p className="text-xs text-amber-700 dark:text-amber-300">{t("wechatCapture.upgrade")}</p>}
-        <p className="text-xs text-tx-tertiary">{t("wechatCapture.clipboardHelp")}</p>
-        {!((window as Window & { nowenDesktop?: { isDesktop?: boolean } }).nowenDesktop?.isDesktop) && navigator.clipboard?.readText && (
-          <button className={button} disabled={busy || !status.pluginReady} onClick={() => void act(async () => { const links = wechatArticleLinks(await navigator.clipboard.readText()); setText(links.join("\n")); setNotice(t("wechatCapture.browserEnabled")); })}>
-            {t("wechatCapture.readClipboard")}
-          </button>
-        )}
-        <form data-wechat-capture-form className="space-y-2.5" onSubmit={(event) => { event.preventDefault(); void act(async () => { const result = await collectWechatArticles(text); if (mounted.current) { setText(""); setNotice(t("wechatAssistant.accepted", result)); } }); }}>
-          <label className="block text-xs font-semibold text-tx-secondary" htmlFor="wechat-article-links">{t("wechatAssistant.paste")}</label>
+        <form data-wechat-capture-form className="space-y-2.5" onSubmit={submit}>
+          <label className="block text-xs font-semibold text-tx-secondary" htmlFor={inputId}>{t("wechatAssistant.paste")}</label>
+          <p id={`${inputId}-help`} className="text-xs text-tx-secondary">{t("wechatCapture.copyLinkHelp")}</p>
           <textarea
-            id="wechat-article-links"
+            id={inputId}
             value={text}
-            onChange={(event) => setText(event.target.value)}
-            maxLength={16384}
+            onChange={(event) => { setText(event.target.value); setError(""); setNotice(""); }}
+            aria-describedby={`${inputId}-help`}
+            maxLength={WECHAT_ARTICLE_INPUT_LIMIT}
             placeholder={t("wechatCapture.placeholder")}
             className="min-h-24 w-full rounded-xl border border-app-border/80 bg-app-elevated px-3.5 py-2.5 text-sm text-tx-primary outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15"
           />
-          <button className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md disabled:translate-y-0 disabled:opacity-50" disabled={busy || !text.trim() || !status.pluginReady}>
-            {t(busy ? "wechatCapture.collecting" : "wechatAssistant.collect")}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="inline-flex min-h-9 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md disabled:translate-y-0 disabled:opacity-50" disabled={busy || !text.trim() || !status.pluginReady}>
+              {t(busy ? "wechatCapture.collecting" : "wechatAssistant.collect")}
+            </button>
+            {!((window as Window & { nowenDesktop?: { isDesktop?: boolean } }).nowenDesktop?.isDesktop) && typeof navigator.clipboard?.readText === "function" && (
+              <button type="button" className={button} disabled={busy || !status.pluginReady} onClick={readClipboard}>
+                {t("wechatCapture.readClipboard")}
+              </button>
+            )}
+          </div>
         </form>
-        <p className="text-xs text-tx-tertiary">{t("wechatCapture.accountHelp")}</p>
+      </>}
+      {notice && <p role="status" className="rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">{notice}</p>}
+      {error && <p role="alert" className="break-words rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-300">{error}</p>}
+      {status && <>
+        <p className="text-xs text-tx-secondary">{t("wechatCapture.accountHelp")}</p>
+        {status.clipboardAvailable === false ? <p className="text-xs text-amber-700 dark:text-amber-300">{t("wechatCapture.upgrade")}</p> : <>
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-app-border/75 bg-app-elevated/80 px-3.5 py-2.5 text-xs font-semibold text-tx-primary">
+            <input
+              type="checkbox"
+              checked={status.clipboardPrompt}
+              disabled={busy || !status.pluginReady}
+              onChange={(event) => { const enabled = event.target.checked; void act(async () => { await wechatCaptureApi.preferences(enabled); }); }}
+              className="h-4 w-4 rounded accent-emerald-600"
+            />
+            {t("wechatCapture.clipboard")}
+          </label>
+          <p className="text-xs text-tx-tertiary">{t("wechatCapture.clipboardHelp")}</p>
+        </>}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold text-tx-secondary">{t("wechatAssistant.recent")}</h4>
@@ -149,7 +184,11 @@ export function WechatCaptureSettings() {
                       )}
                     </div>
                     {item.note && <button className={button} onClick={() => {
-                      if (openInternalNoteLink(`note:${item.note!.id}`)) window.dispatchEvent(new Event("nowen:close-settings"));
+                      if (!item.note) return;
+                      if (onOpenNote) onOpenNote(item.note.id);
+                      else if (openInternalNoteLink(`note:${item.note.id}`)) {
+                        window.dispatchEvent(new Event("nowen:close-settings"));
+                      }
                     }}>{t("wechatAssistant.open")}</button>}
                     {item.status === "failed" && item.source !== "browser" && <button className={button} disabled={busy} onClick={() => void act(async () => { await wechatCaptureApi.retry(item.id); })}>{t("wechatAssistant.retry")}</button>}
                   </li>
@@ -159,8 +198,6 @@ export function WechatCaptureSettings() {
           ))}
         </div>
       </>}
-      {notice && <p role="status" className="rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">{notice}</p>}
-      {error && <p role="alert" className="break-words rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-300">{error}</p>}
     </section>
   );
 }

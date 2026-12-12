@@ -4,8 +4,11 @@ import { invalidateNotebooks } from "./notebookInvalidation";
 export const WECHAT_CAPTURE_CHANGED_EVENT = "nowen:wechat-capture-changed";
 export const WECHAT_CAPTURE_SETTINGS_EVENT = PLUGIN_CONTRIBUTIONS_CHANGED_EVENT;
 
-export function wechatArticleLinks(text: string): string[] {
-  if (text.length > 16384) return [];
+export const WECHAT_ARTICLE_INPUT_LIMIT = 16384;
+
+export function parseWechatArticleInput(text: string):
+  { links: string[]; issue?: never } | { links?: never; issue: "linkMissing" | "tooManyLinks" | "textTooLong" } {
+  if (text.length > WECHAT_ARTICLE_INPUT_LIMIT) return { issue: "textTooLong" };
   const found = new Set<string>();
   for (const match of text.matchAll(/https:\/\/[^\s<>"'，。；！？）】]+/gi)) {
     try {
@@ -15,9 +18,14 @@ export function wechatArticleLinks(text: string): string[] {
       const clean = new URL(url.origin + url.pathname);
       for (const key of ["__biz", "mid", "idx", "sn", "chksm"]) if (url.searchParams.has(key)) clean.searchParams.set(key, url.searchParams.get(key)!);
       found.add(clean.href);
+      if (found.size > 20) return { issue: "tooManyLinks" };
     } catch { /* A pasted message may include non-URL text. */ }
   }
-  return found.size <= 20 ? [...found] : [];
+  return found.size ? { links: [...found] } : { issue: "linkMissing" };
+}
+
+export function wechatArticleLinks(text: string): string[] {
+  return parseWechatArticleInput(text).links ?? [];
 }
 
 export async function collectWechatArticles(text: string) {

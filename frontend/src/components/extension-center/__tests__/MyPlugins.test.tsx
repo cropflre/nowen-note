@@ -4,20 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getMe: vi.fn(), confirm: vi.fn(), toastSuccess: vi.fn(), toastError: vi.fn(), push: vi.fn(),
+  captureStatus: vi.fn(),
   api: {
     features: vi.fn(), list: vi.fn(), registrySources: vi.fn(), registryIndex: vi.fn(), getRuntimePolicy: vi.fn(),
     grant: vi.fn(), enable: vi.fn(), disable: vi.fn(), uninstall: vi.fn(), settings: vi.fn(), executions: vi.fn(), install: vi.fn(), personalApps: vi.fn(),
   },
 }));
 vi.mock("@/lib/api", () => ({ api: { getMe: mocks.getMe } }));
-vi.mock("@/lib/pluginApi", () => ({ pluginApi: mocks.api, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT: "nowen:plugin-contributions-changed" }));
+vi.mock("@/lib/pluginApi", () => ({ pluginApi: mocks.api, wechatCaptureApi: { status: mocks.captureStatus }, NOVEL_STUDIO_PLUGIN_ID: "nowenlab.novel-studio", PLUGIN_CONTRIBUTIONS_CHANGED_EVENT: "nowen:plugin-contributions-changed" }));
 vi.mock("@/components/ui/confirm", () => ({ confirm: mocks.confirm }));
 vi.mock("@/lib/toast", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError, info: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/lib/appPathNavigation", () => ({ pushAppPathState: mocks.push }));
 vi.mock("@/store/AppContext", () => ({ useAppActions: () => ({ setViewMode: vi.fn(), setMobileView: vi.fn() }) }));
 vi.mock("@/lib/pluginUiRegistry", () => ({ currentUiPlatform: () => "web" }));
 vi.mock("@/lib/pluginApps", () => ({ loadPluginAppPins: () => [], savePluginAppPins: vi.fn() }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh-CN" } }) }));
 import MyPlugins from "../MyPlugins";
 
 const pendingApp = {
@@ -58,6 +59,37 @@ const drop = async (...files: File[]) => {
 };
 
 describe("My plugins", () => {
+  it("opens article capture from an installed legacy WeChat manifest without exposing ID fields", async () => {
+    const id = "nowenlab.wechat-capture";
+    mocks.api.settings.mockResolvedValue({});
+    mocks.api.executions.mockResolvedValue([]);
+    mocks.captureStatus.mockResolvedValue({ pluginReady: true, clipboardAvailable: false, clipboardPrompt: false, items: [
+      { id: "saved", status: "completed", createdAt: "2026-12-11T01:00:00Z", note: { id: "saved-note", title: "我的剪藏" } },
+    ] });
+    mocks.api.list.mockResolvedValue([{
+      ...pendingTheme, id, name: "微信采集助手", status: "enabled", runtime: "sandbox-js",
+      contributes: { settings: [
+        { key: "notebook-id", title: "目标笔记本 ID", type: "string" },
+        { key: "app-id", title: "公众号 AppID", type: "string" },
+      ] },
+    }]);
+    await render();
+    await act(async () => (host.querySelector(`[data-extension-card="plugin:${id}"] [aria-haspopup="menu"]`) as HTMLButtonElement).click());
+    const details = [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((item) => item.textContent === "extensionCenter.mine.detailsConfig")!;
+    await act(async () => details.click());
+    await flush();
+
+    const drawer = document.body.querySelector('[role="dialog"]')!;
+    expect(drawer.querySelector("textarea")).not.toBeNull();
+    expect(drawer.textContent).toContain("wechatCapture.upgrade");
+    expect(drawer.querySelector('[id$="-notebook-id"], [id$="-app-id"]')).toBeNull();
+    expect(mocks.api.settings).not.toHaveBeenCalled();
+    const open = [...drawer.querySelectorAll("button")].find((item) => item.textContent === "wechatAssistant.open")!;
+    await act(async () => open.click());
+    expect(mocks.push).toHaveBeenCalledWith("/notes/saved-note");
+  });
+
   it("grants exactly the declared permissions after confirmation, then enables", async () => {
     await render();
     // Technical runtime labels stay out of the card; they live in the details drawer.

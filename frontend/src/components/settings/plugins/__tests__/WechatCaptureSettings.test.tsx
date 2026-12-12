@@ -15,9 +15,19 @@ describe("WeChat inbox", () => {
     mocks.collect.mockResolvedValue({ accepted: 2, duplicates: 1 }); mocks.retry.mockResolvedValue({ success: true });
     host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   });
-  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); });
+  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
   const render = async () => { await act(async () => root.render(<WechatCaptureSettings />)); };
   const button = (label: string) => [...host.querySelectorAll("button")].find((item) => item.textContent === label)!;
+  const fill = async (text: string) => {
+    const textarea = host.querySelector("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, text);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const submit = async () => {
+    await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  };
   it("offers capture without secret fields, QR codes, or session parameters", async () => {
     await render();
     expect(host.querySelector("img")).toBeNull();
@@ -28,12 +38,39 @@ describe("WeChat inbox", () => {
     expect(mocks.configuration).not.toHaveBeenCalled();
   });
   it("submits links without notebook IDs or tags and catches failed requests", async () => {
-    await render(); const textarea = host.querySelector("textarea")!;
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "https://example.com/one\nhttps://example.com/two"); textarea.dispatchEvent(new Event("input", { bubbles: true })); });
-    await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-    expect(mocks.collect).toHaveBeenCalledWith("https://example.com/one\nhttps://example.com/two"); expect(host.querySelector("[role=status]")).not.toBeNull();
-    mocks.collect.mockRejectedValue(new Error("采集失败")); await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await render();
+    const text = "公众号文章 https://mp.weixin.qq.com/s/one?key=session\nhttps://mp.weixin.qq.com/s/two";
+    await fill(text);
+    await submit();
+    expect(mocks.collect).toHaveBeenCalledWith("https://mp.weixin.qq.com/s/one\nhttps://mp.weixin.qq.com/s/two");
+    expect(host.querySelector("[role=status]")).not.toBeNull();
+    mocks.collect.mockRejectedValueOnce(new Error("采集失败"));
+    await fill(text);
+    await submit();
     expect(host.querySelector("[role=alert]")?.textContent).toBe("采集失败");
+    expect(host.querySelector("textarea")?.value).toBe(text);
+  });
+  it.each([
+    ["公众号首页 https://mp.weixin.qq.com/mp/profile_ext", "wechatCapture.linkMissing"],
+    [Array.from({ length: 21 }, (_, index) => `https://mp.weixin.qq.com/s/article-${index}`).join("\n"), "wechatCapture.tooManyLinks"],
+  ])("rejects unsupported input with a specific hint (%s)", async (text, hint) => {
+    await render();
+    await fill(text);
+    await submit();
+    expect(host.querySelector("[role=alert]")?.textContent).toBe(hint);
+    expect(mocks.collect).not.toHaveBeenCalled();
+  });
+  it("preserves manually entered links when the clipboard is empty or unreadable", async () => {
+    const readText = vi.fn().mockResolvedValueOnce("plain text").mockRejectedValueOnce(new Error("denied"));
+    vi.stubGlobal("navigator", { clipboard: { readText } });
+    await render();
+    const text = "https://mp.weixin.qq.com/s/article";
+    await fill(text);
+    await act(async () => button("wechatCapture.readClipboard").click());
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("wechatCapture.clipboardNoLinks");
+    await act(async () => button("wechatCapture.readClipboard").click());
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("wechatCapture.clipboardUnreadable");
+    expect(host.querySelector("textarea")?.value).toBe(text);
   });
   it("polls while queued to show capture results", async () => {
     vi.useFakeTimers();
