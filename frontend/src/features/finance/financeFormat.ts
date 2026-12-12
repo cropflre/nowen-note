@@ -2,7 +2,7 @@
  * 财务前端纯函数：元 ↔ 分的精确转换（只做字符串解析，不做浮点乘法）、脱敏、分组。
  * 物品折旧/日均成本等指标由后端统一计算并随响应返回，前端不重复实现。
  */
-import type { FinanceTransaction } from "./financeTypes";
+import type { FinanceCategory, FinanceTransaction } from "./financeTypes";
 
 export const MONEY_MASK = "****";
 const MAX_CENTS = 99_999_999_999;
@@ -106,4 +106,13 @@ export function budgetProgress(expenseCents: number, budgetCents: number): { rat
     over: expenseCents > budgetCents,
     remainingCents: budgetCents - expenseCents,
   };
+}
+
+export function groupCategories(categories: FinanceCategory[]) {
+  const groups = categories.filter((c) => !c.parentId).map((parent) => ({ parent, children: [] as FinanceCategory[] }));
+  const byId = new Map(groups.map((group) => [group.parent.id, group]));
+  for (const category of categories) {
+    if (category.parentId) byId.get(category.parentId)?.children.push(category);
+  }
+  return groups;
 }

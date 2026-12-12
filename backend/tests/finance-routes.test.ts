@@ -5,7 +5,9 @@ import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { Hono } from "hono";
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
+import { financeMigration } from "../src/db/financeMigration";
+import { financeCategoryParentMigration } from "../src/db/financeCategoryParentMigration";
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-finance-"));
 process.env.DB_PATH = path.join(tmpDir, "test.db");
@@ -313,6 +315,86 @@ test("client ids make creation idempotent and cannot collide across users", asyn
     const bobWallet = await createAccount(BOB);
     const collide = await bob("POST", "/finance/transactions", { id, type: "expense", amountCents: 1, accountId: bobWallet.id });
     assert.equal(collide.status, 409);
+});
+
+test("upgrading flat finance categories keeps existing entries attached to root categories", () => {
+    const legacy = new Database(":memory:");
+    try {
+        legacy.exec("CREATE TABLE users (id TEXT PRIMARY KEY); INSERT INTO users VALUES ('u')");
+        financeMigration.up(legacy);
+        legacy.exec(`
+            INSERT INTO finance_categories (id, userId, kind, name) VALUES ('c', 'u', 'expense', '旧分类');
+            INSERT INTO finance_accounts (id, userId, type, name) VALUES ('a', 'u', 'cash', '现金');
+            INSERT INTO finance_transactions (id, userId, type, amountCents, categoryId, accountId, occurredOn)
+                VALUES ('t', 'u', 'expense', 300, 'c', 'a', '2026-11-29');
+        `);
+        financeCategoryParentMigration.up(legacy);
+        const row = legacy.prepare(`
+            SELECT t.categoryId, t.amountCents, c.name, c.parentId
+            FROM finance_transactions t JOIN finance_categories c ON c.id = t.categoryId
+        `).get();
+        assert.deepEqual(row, { categoryId: "c", amountCents: 300, name: "旧分类", parentId: null });
+        assert.deepEqual(legacy.pragma("foreign_key_check"), []);
+    } finally {
+        legacy.close();
+    }
+});
+
+test("DCC-006: subcategories reject foreign, deleted, wrong-kind and second-level parents", async () => {
+    const parentId = await category(ALICE, "expense", "food");
+    const data = { name: "早餐", kind: "expense", parentId };
+    assert.equal((await bob("POST", "/finance/categories", data)).status, 404);
+    assert.equal((await alice("POST", "/finance/categories", { ...data, kind: "income" })).status, 400);
+    const child = await alice("POST", "/finance/categories", data);
+    assert.equal(child.status, 201);
+    assert.equal(child.json.parentId, parentId);
+    assert.equal((await alice("POST", "/finance/categories", { ...data, parentId: child.json.id })).status, 400);
+    assert.equal((await alice("PATCH", `/finance/categories/${parentId}`, { parentId: child.json.id })).status, 400);
+    assert.equal((await bob("DELETE", `/finance/categories/${child.json.id}`)).status, 404);
+    await alice("DELETE", `/finance/categories/${child.json.id}`);
+    await alice("DELETE", `/finance/categories/${parentId}`);
+    assert.equal((await alice("POST", "/finance/categories", data)).status, 404);
+    assert.equal(count("finance_categories", "parentId IS NOT NULL"), 1);
+});
+
+test("DCC-007: parent filters and totals retain history without cascading category deletion", async () => {
+    const wallet = await createAccount(ALICE);
+    const parentId = await category(ALICE, "expense", "food");
+    const child = (await alice("POST", "/finance/categories", { name: "早餐", kind: "expense", parentId })).json;
+    const list = await alice("GET", "/finance/categories?kind=expense");
+    assert.equal(list.json.find((c: { id: string }) => c.id === child.id).parentId, parentId);
+    for (const categoryId of [parentId, child.id, null]) {
+        const res = await alice("POST", "/finance/transactions", { type: "expense", accountId: wallet.id, amountCents: 500, categoryId, occurredOn: TODAY });
+        assert.equal(res.status, 201);
+    }
+    const remove = await alice("DELETE", `/finance/categories/${parentId}`);
+    assert.equal(remove.status, 409);
+    assert.equal(remove.json.code, "CATEGORY_HAS_CHILDREN");
+    assert.equal((await alice("GET", `/finance/transactions?categoryId=${child.id}`)).json.length, 1);
+    assert.equal((await alice("DELETE", `/finance/categories/${child.id}`)).status, 200);
+    const filtered = await alice("GET", `/finance/transactions?categoryId=${parentId}&limit=1`);
+    assert.equal(filtered.headers.get("X-Total-Count"), "2");
+    assert.equal((await bob("GET", `/finance/transactions?categoryId=${parentId}`)).json.length, 0);
+    assert.equal((await alice("DELETE", `/finance/categories/${parentId}`)).status, 200);
+    const csv = await alice("GET", `/finance/export/csv?type=transactions&categoryId=${parentId}`);
+    assert.ok(csv.raw.includes("餐饮 / 早餐"));
+    const report = (await alice("GET", "/finance/overview?month=2026-11")).json;
+    assert.equal(report.expenseByCategory.length, 2);
+    assert.equal(report.expenseByCategory[0].categoryId, parentId);
+    assert.equal(report.expenseByCategory[0].amountCents, 1000);
+    assert.equal(report.monthSummary.expenseCents, 1500);
+});
+
+test("asset subcategories keep their path and roll up to their parent", async () => {
+    const parentId = await category(ALICE, "asset", "electronics");
+    const child = (await alice("POST", "/finance/categories", { name: "手机", kind: "asset", parentId })).json;
+    await alice("POST", "/finance/assets", { name: "Phone", categoryId: child.id, purchasePriceCents: 500, manualValueCents: 400, purchasedOn: TODAY });
+    const items = (await alice("GET", `/finance/assets?categoryId=${parentId}`)).json;
+    assert.equal(items.length, 1);
+    assert.equal(items[0].categoryParent.name, "数码电子");
+    const report = (await alice("GET", `/finance/overview?today=${TODAY}`)).json;
+    assert.equal(report.assetValueByCategory[0].categoryId, parentId);
+    assert.equal(report.assetValueByCategory[0].valueCents, 400);
 });
 
 test("overview aggregates funds, assets and month totals", async () => {

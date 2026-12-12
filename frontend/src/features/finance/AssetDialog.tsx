@@ -5,7 +5,7 @@ import { toast } from "@/lib/toast";
 import { financeApi } from "./financeApi";
 import { bpToPercentInput, centsToYuanInput, parsePercentToBp, parseYuanToCents } from "./financeFormat";
 import type { FinanceAsset, FinanceAssetInput, FinanceValuationMode } from "./financeTypes";
-import { Field, Modal, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
+import { Field, Modal, Segmented, CategoryOptions, financeErrorMessage, inputClass, useFinance } from "./financeUi";
 
 interface FormState {
   name: string;
@@ -133,9 +133,7 @@ export default function AssetDialog({
         <Field label={t("finance.dialog.assetCategory")}>
           <select value={form.categoryId} onChange={(event) => set("categoryId", event.target.value)} className={inputClass}>
             <option value="">{t("finance.common.none")}</option>
-            {assetCategories.map((category) => (
-              <option key={category.id} value={category.id}>{categoryLabel(t, "asset", category.systemKey, category.name)}</option>
-            ))}
+            <CategoryOptions categories={assetCategories} />
           </select>
         </Field>
         <Field label={t("finance.assets.purchasedOn")}>

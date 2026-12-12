@@ -6,7 +6,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { dialogMotion, overlayMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { formatMoney } from "./financeFormat";
+import { formatMoney, groupCategories } from "./financeFormat";
 import type { FinanceAccount, FinanceCategory, FinanceCategoryKind } from "./financeTypes";
 
 export interface FinanceContextValue {
@@ -46,9 +46,24 @@ export function categoryLabel(
   kind: FinanceCategoryKind,
   systemKey: string | null | undefined,
   name: string | null | undefined,
+  parent?: Pick<FinanceCategory, "systemKey" | "name"> | null,
 ): string {
-  if (systemKey) return t(`finance.category.${kind}.${systemKey}`, { defaultValue: name ?? systemKey });
-  return name || t("finance.category.uncategorized");
+  const label = systemKey
+    ? t(`finance.category.${kind}.${systemKey}`, { defaultValue: name ?? systemKey })
+    : name || t("finance.category.uncategorized");
+  return parent ? `${categoryLabel(t, kind, parent.systemKey, parent.name)} / ${label}` : label;
+}
+
+export function CategoryOptions({ categories, showKind }: { categories: FinanceCategory[]; showKind?: boolean }) {
+  const { t } = useTranslation();
+  return groupCategories(categories).flatMap(({ parent, children }) =>
+    [parent, ...children].map((category) => (
+      <option key={category.id} value={category.id}>
+        {showKind && `${t(`finance.type.${category.kind}`)} · `}
+        {categoryLabel(t, category.kind, category.systemKey, category.name, category.parentId ? parent : null)}
+      </option>
+    )),
+  );
 }
 
 /** 服务端错误码优先翻译，其余显示原始信息。 */

@@ -31,6 +31,7 @@ import { encryptedNoteDecryptionMigration } from "./encryptedNoteDecryptionMigra
 import { encryptedJsonEvaluationMigration } from "./encryptedJsonEvaluationMigration.js";
 import { encryptedContentV2Migration } from "./encryptedContentV2Migration.js";
 import { taskComposerMigration } from "./taskComposerMigration.js";
+import { financeCategoryParentMigration } from "./financeCategoryParentMigration.js";
 import { financeMigration } from "./financeMigration.js";
 import { financeSubscriptionsMigration } from "./financeSubscriptionsMigration.js";
 import { financeBillImportsMigration } from "./financeBillImportsMigration.js";
@@ -490,6 +491,7 @@ export const MIGRATIONS: Migration[] = [
   financeStatementImportsMigration,
   novelStudioMigration,
   wechatBrowserCaptureMigration,
+  financeCategoryParentMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

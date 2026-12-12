@@ -7,6 +7,7 @@
       "title": "已同步的声明必须有服务端版本确认",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/FinanceAccountsAppearance.test.tsx", "case": "DCC-001: failed subcategory creation does not update the category list" },
         {"file": "backend/tests/ai-memory.test.ts", "case": "DCC-001 archive receipts are idempotent and require persisted matching operations"},
         { "file": "backend/tests/agent.test.ts", "case": "real tool loop preserves unsaved snapshot; approval never writes; receipt requires durable content" },
         { "file": "backend/tests/agent.test.ts", "case": "DCC-001: rich-text Agent receipts allow declaration defaults and still verify the saved edit" },
@@ -391,6 +392,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-006: subcategories reject foreign, deleted, wrong-kind and second-level parents" },
         { "file": "frontend/src/components/__tests__/FileOrganization.test.tsx", "case": "DCC-006: discards a delayed Open With signature after switching servers" },
         { "file": "frontend/src/lib/__tests__/mobileLocalMindMapModuleBridge.test.ts", "case": "DCC-002 / DCC-006: opens server-created mind maps before the native cache syncs" },
         { "file": "frontend/src/lib/__tests__/mobileLocalMindMapModuleBridge.test.ts", "case": "DCC-006: keeps online permission denials and uses the personal cache when offline" },
@@ -559,6 +561,7 @@
       "title": "删除必须以明确的删除操作或墓碑同步",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-007: parent filters and totals retain history without cascading category deletion" },
         { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-007: account balance follows expense, income, transfer, edit and soft delete" },
         { "file": "backend/tests/sync-v2-personal-entities.test.ts", "case": "diary pushed by sync binds its uploaded media and files so orphan cleanup keeps them (DCC-007)" },
         { "file": "backend/tests/sync-v2-personal-entities.test.ts", "case": "diary upserts without an attachments field keep existing attachments on server and local apply (DCC-007)" },
