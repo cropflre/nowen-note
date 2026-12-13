@@ -9,7 +9,7 @@
   <p>
     <a href="./README.md">简体中文</a> ·
     <a href="https://nowen.cn/">Official Website</a> ·
-    <a href="http://note.nowen.cn/">Live Demo</a> ·
+    <a href="https://note.nowen.cn/">Live Demo</a> ·
     <a href="https://nowen.cn/#/note/download">Download Center</a> ·
     <a href="https://github.com/cropflre/nowen-note/releases/latest">Downloads</a> ·
     <a href="./docs/tutorials/README.md">Tutorials</a> ·
@@ -38,7 +38,7 @@
 
 <div align="center">
   <p>
-    <strong>Try in 30 seconds</strong>: Open the <a href="http://note.nowen.cn/">Live Demo</a> (<code>demo</code> / <code>demo123456</code>) or run <code>git clone https://github.com/cropflre/nowen-note.git &amp;&amp; cd nowen-note &amp;&amp; docker compose up -d</code>
+    <strong>Try in 30 seconds</strong>: Open the <a href="https://note.nowen.cn/">Live Demo</a> (<code>demo</code> / <code>demo123456</code>) or run <code>git clone https://github.com/cropflre/nowen-note.git &amp;&amp; cd nowen-note &amp;&amp; docker compose up -d</code>
   </p>
 </div>
 
@@ -87,7 +87,7 @@ The Lite Mode screenshots use the Chinese interface.
 - Nowen Note product overview: <https://nowen.cn/#/note>
 - Multi-platform download center: <https://nowen.cn/#/note/download>
 - Documentation and help center: <https://nowen.cn/#/note/tutorials>
-- Demo: <http://note.nowen.cn/>
+- Demo: <https://note.nowen.cn/>
 - Username: `demo` / Password: `demo123456`
 
 > The demo is reset periodically. Do not store private or important data in it.
