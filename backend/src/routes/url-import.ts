@@ -7,15 +7,18 @@ import { getDb } from "../db/schema";
 import { createDeduplicatedAttachmentRow, ensureAttachmentsDir, findExistingDedupAttachment, MIME_TO_EXT } from "./attachments";
 import { deleteAttachmentObject, writeAttachmentObject } from "../services/attachment-storage";
 import { sanitizeForImport } from "../lib/sanitizeHtml";
-
-import { extractWeixinTitle, extractWeixinAuthor, extractWeixinPublishDate, extractWeixinContent, stripTags } from "../services/wechat-article-extractor.js";
+import { createKnowledgeChild, KnowledgeTreeError } from "../services/knowledgeTree";
+import { canViewNoteThroughFolderPasswords, resolveUnlockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess";
+import { isWeixinVerificationPage, wechatArticleUrl, extractWeixinTitle, extractWeixinAuthor, extractWeixinPublishDate, extractWeixinContent, stripTags } from "../services/wechat-article-extractor.js";
 
 const app = new Hono();
 
 // SEC-IMPORT-01: SSRF/DoS 防护
 const DNS_TIMEOUT_MS = 3000;
 const SAFE_FETCH_TIMEOUT_MS = 10_000;
-const MAX_HTML_SIZE = 5 * 1024 * 1024;
+// 微信整页内含大量脚本，解压后可超过 5 MiB，实际导入的正文仍单独限长。
+const MAX_HTML_SIZE = 10 * 1024 * 1024;
+const MAX_CONTENT_SIZE = 5 * 1024 * 1024;
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
 const MAX_IMAGES_PER_ARTICLE = 50;
 const resolve4 = promisify(dns.resolve4);
@@ -49,20 +52,16 @@ async function checkDnsSafety(hostname: string): Promise<{ safe: boolean; error?
   }
 }
 
-async function safeFetch(url: string, options: { fetchTimeout?: number; maxBytes?: number; headers?: Record<string, string> } = {}): Promise<Response> {
-  const timeout = options.fetchTimeout || SAFE_FETCH_TIMEOUT_MS;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
-  try {
-    const res = await fetch(url, { headers: options.headers || {}, signal: controller.signal, redirect: "follow" });
-    const contentLength = res.headers.get("content-length");
-    if (contentLength && parseInt(contentLength, 10) > (options.maxBytes || MAX_HTML_SIZE)) {
-      throw new Error(`响应体过大: ${contentLength} bytes`);
-    }
-    return res;
-  } finally {
-    clearTimeout(timeoutId);
+async function safeFetch(url: string, options: { deadline: number; maxBytes: number; headers: Record<string, string> }): Promise<Response> {
+  const timeout = Math.min(SAFE_FETCH_TIMEOUT_MS, options.deadline - Date.now());
+  if (timeout <= 0) throw new Error("导入超时");
+  // 超时覆盖响应体读取，避免图片只返回响应头时拖住整个导入。
+  const res = await fetch(url, { headers: options.headers, signal: AbortSignal.timeout(timeout), redirect: "follow" });
+  if (Number(res.headers.get("content-length")) > options.maxBytes) {
+    await res.body?.cancel();
+    throw new Error("响应体过大");
   }
+  return res;
 }
 
 async function safeReadBody(res: Response, maxSize: number): Promise<Buffer> {
@@ -76,7 +75,10 @@ async function safeReadBody(res: Response, maxSize: number): Promise<Buffer> {
       if (done) break;
       const chunk = Buffer.from(value);
       totalSize += chunk.length;
-      if (totalSize > maxSize) throw new Error(`响应体过大: 超过 ${maxSize} 字节限制`);
+      if (totalSize > maxSize) {
+        await reader.cancel();
+        throw new Error("响应体过大");
+      }
       chunks.push(chunk);
     }
   } finally {
@@ -88,9 +90,8 @@ async function safeReadBody(res: Response, maxSize: number): Promise<Buffer> {
 interface UrlImportRequest {
   url: string;
   notebookId?: string;
+  parentId?: string | null;
 }
-
-// ---------- 微信文章解析（轻量正则；不引第三方 DOM 依赖） ----------
 
 // ---------- 图片下载到附件库 ----------
 
@@ -127,7 +128,6 @@ function detectMimeFromBuffer(buf: Buffer, fallbackMime?: string): { mime: strin
 // 列表会随微信侧调整，新发现的 hash 直接追加即可。
 const WEIXIN_PLACEHOLDER_HASHES = new Set<string>([
   // 中文版 470x349 占位图（最常见）
-  // 实际遇到新占位图时把 console.warn 里看到的 hash 加进来
 ]);
 
 async function downloadImageToAttachment(
@@ -135,10 +135,11 @@ async function downloadImageToAttachment(
   userId: string,
   noteId: string,
   workspaceId: string | null,
+  deadline: number,
 ): Promise<string> {
   // SEC-IMPORT-01: 使用安全 fetch（带超时和大小限制）
   const res = await safeFetch(imageUrl, {
-    fetchTimeout: SAFE_FETCH_TIMEOUT_MS,
+    deadline,
     maxBytes: MAX_IMAGE_SIZE,
     headers: {
       Referer: "https://mp.weixin.qq.com/",
@@ -205,6 +206,7 @@ async function rewriteImages(
   userId: string,
   noteId: string,
   workspaceId: string | null,
+  deadline: number,
 ): Promise<{ html: string; downloaded: number; failed: number }> {
   const imgRe = /<img\b[^>]*>/gi;
   const tags = html.match(imgRe) || [];
@@ -242,13 +244,12 @@ async function rewriteImages(
     await Promise.all(
       batch.map(async (u) => {
         try {
-          const local = await downloadImageToAttachment(u, userId, noteId, workspaceId);
+          const local = await downloadImageToAttachment(u, userId, noteId, workspaceId, deadline);
           urlMap.set(u, local);
           downloaded++;
-        } catch (e) {
+        } catch {
           urlMap.set(u, u); // 失败保留原 URL
           failed++;
-          console.warn("[url-import] 图片下载失败", u, e);
         }
       }),
     );
@@ -285,33 +286,33 @@ async function rewriteImages(
 // ---------- 主路由 ----------
 
 app.post("/", async (c) => {
-  const { url, notebookId } = (await c.req.json()) as UrlImportRequest;
-  if (!url || typeof url !== "string") {
-    return c.json({ error: "请输入URL" }, 400);
+  const userId = c.req.header("X-User-Id");
+  if (!userId) return c.json({ error: "请先登录" }, 401);
+  const { url: input, notebookId, parentId } = (await c.req.json().catch(() => null) ?? {}) as UrlImportRequest;
+  const invalidParent = parentId != null && (typeof parentId !== "string" || !parentId.trim());
+  const invalidNotebook = notebookId !== undefined && (typeof notebookId !== "string" || !notebookId.trim());
+  if (invalidParent || invalidNotebook || (parentId !== undefined && notebookId !== undefined)) {
+    return c.json({ error: "导入目标无效" }, 400);
   }
-  if (!/^https:\/\/mp\.weixin\.qq\.com\/s[\/?]/.test(url)) {
-    return c.json({ error: "目前仅支持微信公众号文章链接（mp.weixin.qq.com/s/...）" }, 400);
-  }
-
-  // SEC-IMPORT-01: SSRF 防护 - DNS 解析检查
+  const workspace = c.req.query("workspaceId");
+  const workspaceId = workspace && workspace !== "personal" ? workspace : null;
+  const deadline = Date.now() + 24_000; // 前端 POST 30 秒超时，给写入与回包留出时间
+  let url: string;
   try {
-    const parsed = new URL(url);
-    const dnsCheck = await checkDnsSafety(parsed.hostname);
-    if (!dnsCheck.safe) {
-      return c.json({ error: `安全检查失败: ${dnsCheck.error}` }, 403);
-    }
-  } catch (err: any) {
-    return c.json({ error: `URL 解析失败: ${err?.message || err}` }, 400);
+    url = wechatArticleUrl(typeof input === "string" ? input : "").href;
+  } catch {
+    return c.json({ error: "请填写完整的微信公众号文章链接" }, 400);
   }
-
-  const userId = c.req.header("X-User-Id")!;
-  const workspaceId = c.req.query("workspaceId") || null;
+  const dnsCheck = await checkDnsSafety("mp.weixin.qq.com");
+  if (!dnsCheck.safe) {
+    return c.json({ error: "无法安全连接微信公众平台", code: "WECHAT_ARTICLE_UNAVAILABLE" }, 403);
+  }
 
   let html: string;
   try {
     // SEC-IMPORT-01: 使用安全 fetch（带超时和大小限制）
     const resp = await safeFetch(url, {
-      fetchTimeout: SAFE_FETCH_TIMEOUT_MS,
+      deadline,
       maxBytes: MAX_HTML_SIZE,
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
@@ -319,107 +320,86 @@ app.post("/", async (c) => {
       },
     });
     if (!resp.ok) {
-      return c.json({ error: `获取文章失败: HTTP ${resp.status}` }, 502);
+      return c.json({ error: `获取文章失败: HTTP ${resp.status}`, code: "WECHAT_ARTICLE_UNAVAILABLE" }, 502);
     }
     const buf = await safeReadBody(resp, MAX_HTML_SIZE);
     html = buf.toString("utf-8");
-  } catch (err: any) {
-    return c.json({ error: `网络错误: ${err?.message || err}` }, 502);
+    if (isWeixinVerificationPage(html, resp.url || url)
+      || (!/id=["']js_content["']/.test(html) && /环境异常|访问过于频繁/.test(html))) {
+      return c.json({ error: "微信要求访问验证，未取得文章正文", code: "WECHAT_ARTICLE_UNAVAILABLE" }, 400);
+    }
+  } catch (error) {
+    const message = error instanceof Error && error.message === "响应体过大" ? "文章页面过大" : "暂时无法连接微信公众平台";
+    return c.json({ error: message, code: "WECHAT_ARTICLE_UNAVAILABLE" }, 502);
   }
 
-  if (!/id=["']js_content["']/.test(html)) {
-    // 文章已删除 / 需登录验证 / 反爬中间页
-    if (/环境异常|访问过于频繁|该内容已被发布者删除/.test(html)) {
-      return c.json({ error: "文章无法访问（可能已被删除或触发风控）" }, 400);
-    }
-    return c.json({ error: "未识别为有效的微信公众号文章" }, 400);
+  const rawContent = extractWeixinContent(html);
+  if (!rawContent && /该内容已被发布者删除/.test(html)) return c.json({ error: "文章已被发布者删除" }, 400);
+  if (Buffer.byteLength(rawContent) > MAX_CONTENT_SIZE) {
+    return c.json({ error: "文章正文过大", code: "WECHAT_ARTICLE_UNAVAILABLE" }, 413);
+  }
+  const sanitizedContent = sanitizeForImport(rawContent);
+  const contentText = stripTags(sanitizedContent).slice(0, 2000);
+  if (!contentText && !/<img\b/i.test(sanitizedContent)) {
+    return c.json({ error: "未能提取微信文章正文", code: "WECHAT_ARTICLE_UNAVAILABLE" }, 400);
   }
 
   const title = extractWeixinTitle(html);
   const author = extractWeixinAuthor(html);
   const publishDate = extractWeixinPublishDate(html);
-  const rawContent = extractWeixinContent(html);
-  if (!rawContent.trim()) {
-    return c.json({ error: "无法提取文章正文" }, 400);
-  }
-
-  // 先生成 noteId，用于关联附件
-  const noteId = uuid();
-
-  const db = getDb();
-
-  // 确定目标笔记本：未指定 → "导入的文章"
-  let targetNotebookId = notebookId;
-  if (!targetNotebookId) {
-    const exist = db
-      .prepare("SELECT id FROM notebooks WHERE userId = ? AND name = ?")
-      .get(userId, "导入的文章") as { id: string } | undefined;
-    if (exist) {
-      targetNotebookId = exist.id;
-    } else {
-      targetNotebookId = uuid();
-      db.prepare("INSERT INTO notebooks (id, userId, name, icon) VALUES (?, ?, ?, ?)")
-        .run(targetNotebookId, userId, "导入的文章", "📄");
-    }
-  }
-
-  const now = new Date().toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");
-
-  // 先插一条占位的 notes 行——attachments 表对 noteId 有外键约束指向 notes(id)，
-  // 必须先有 note 才能插 attachment，否则 FOREIGN KEY constraint failed。
-  // content 先用空串占位，下面下载图片完成后再 UPDATE 回真正内容。
-  try {
-    db.prepare(
-      `INSERT INTO notes (id, userId, notebookId, title, content, contentText, contentFormat, createdAt, updatedAt, workspaceId)
-       VALUES (?, ?, ?, ?, ?, ?, 'html', ?, ?, ?)`,
-    ).run(noteId, userId, targetNotebookId, title, "", "", now, now, workspaceId);
-  } catch (err: any) {
-    return c.json({ error: `写入笔记失败: ${err?.message || err}` }, 500);
-  }
-
-  // SEC-XSS-01-B: 入库前清洗外部 HTML，剥离 script/on*/javascript: 等危险内容
-  const sanitizedContent = sanitizeForImport(rawContent);
-
-  // 下载图片并改写 HTML（此刻 notes 行已存在，attachments 外键能通过）
-  const { html: bodyHtml, downloaded, failed } = await rewriteImages(
-    sanitizedContent,
-    userId,
-    noteId,
-    workspaceId,
-  );
-
-  // 顶部加一个来源信息块；底部不动（保留原文样式）
+  const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const meta = [
-    author ? `作者：${author}` : "",
-    publishDate ? `发布：${publishDate}` : "",
-    `来源：<a href="${url}" target="_blank" rel="noopener">${url}</a>`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const finalHtml = `<blockquote><p>${meta}</p></blockquote>${bodyHtml}`;
-  const contentText = stripTags(bodyHtml).slice(0, 2000);
-
-  // 把图片改写后的真正 HTML 写回 notes
+    author ? `作者：${escape(author)}` : "",
+    publishDate ? `发布：${escape(publishDate)}` : "",
+    `来源：<a href="${escape(url)}" target="_blank" rel="noopener">${escape(url)}</a>`,
+  ].filter(Boolean).join(" · ");
+  const header = `<blockquote><p>${meta}</p></blockquote>`;
+  const db = getDb();
+  const noteId = uuid();
+  const initialContent = header + sanitizedContent;
   try {
-    db.prepare(
-      `UPDATE notes SET content = ?, contentText = ?, updatedAt = ? WHERE id = ?`,
-    ).run(finalHtml, contentText, now, noteId);
-  } catch (err: any) {
-    return c.json({ error: `更新笔记内容失败: ${err?.message || err}` }, 500);
+    db.transaction(() => {
+      // 加号菜单显式传 null 表示根目录。旧版数据管理和 MCP 仍可按笔记本导入。
+      let target = parentId;
+      if (target === undefined) {
+        const id = notebookId || db.prepare(
+          "SELECT id FROM notebooks WHERE userId=? AND workspaceId IS ? AND name=? AND isDeleted=0",
+        ).pluck().get(userId, workspaceId, "导入的文章") as string | undefined;
+        target = id ? `notebook:${id}` : createKnowledgeChild({
+          actorUserId: userId, workspaceId, parentId: null, nodeType: "folder", title: "导入的文章",
+        }).id;
+      }
+      createKnowledgeChild({ actorUserId: userId, workspaceId, parentId: target, nodeType: "note", noteId, title });
+      const unlocked = resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"));
+      if (!canViewNoteThroughFolderPasswords(db, noteId, unlocked)) {
+        throw new KnowledgeTreeError("FOLDER_UNLOCK_REQUIRED", 403, "请先解锁目标目录");
+      }
+      // 首次提交就保存完整正文，避免图片下载中断留下空笔记。
+      db.prepare("UPDATE notes SET content = ?, contentText = ?, contentFormat = 'html' WHERE id = ?")
+        .run(initialContent, contentText, noteId);
+    })();
+  } catch (error) {
+    if (error instanceof KnowledgeTreeError) return c.json({ error: error.message, code: error.code }, error.status);
+    return c.json({ error: "写入笔记失败" }, 500);
   }
 
-  return c.json(
-    {
-      success: true,
-      noteId,
-      title,
-      author,
-      publishDate,
-      notebookId: targetNotebookId,
-      images: { downloaded, failed },
-    },
-    201,
+  const note = db.prepare("SELECT notebookId, workspaceId, userId FROM notes WHERE id=?").get(noteId) as {
+    notebookId: string; workspaceId: string | null; userId: string;
+  };
+  const { html: bodyHtml, downloaded, failed } = await rewriteImages(
+    sanitizedContent, note.userId, noteId, note.workspaceId, deadline,
   );
+  if (bodyHtml !== sanitizedContent) {
+    // 等待图片期间用户可能已在另一端编辑，不能覆盖新正文。
+    db.prepare(`UPDATE notes SET content = ?, updatedAt = datetime('now')
+      WHERE id = ? AND content = ? AND contentFormat = 'html' AND isTrashed = 0`)
+      .run(header + bodyHtml, noteId, initialContent);
+  }
+
+  return c.json({
+    success: true, noteId, title, author, publishDate, parentId,
+    notebookId: note.notebookId, images: { downloaded, failed },
+  }, 201);
 });
 
 export default app;

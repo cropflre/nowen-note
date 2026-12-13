@@ -13,11 +13,8 @@ test("recognizes only old URL-import HTML stored under Tiptap's default format",
   assert.equal(isLegacyWeChatHtmlImport('<blockquote><p>来源：<a href="https://untrusted.example/s/abc">link</a></p></blockquote>', "tiptap-json"), false);
 });
 
-test("the URL-import route writes correct HTML metadata and note GET repairs the legacy marker", () => {
-  const importSource = readFileSync(new URL("../src/routes/url-import.ts", import.meta.url), "utf8");
+test("note GET repairs the legacy WeChat HTML marker", () => {
   const getSource = readFileSync(new URL("../src/routes/notes.ts", import.meta.url), "utf8");
-  assert.match(importSource, /INSERT INTO notes \(id, userId, notebookId, title, content, contentText, contentFormat, createdAt/);
-  assert.match(importSource, /VALUES \(\?, \?, \?, \?, \?, \?, 'html', \?, \?, \?\)/);
   const legacyCheck = getSource.indexOf("isLegacyWeChatHtmlImport(note.content, note.contentFormat)");
   const readRepair = getSource.indexOf("readAuthoritativeNoteContent(db, id, note.content)");
   assert.ok(legacyCheck >= 0 && legacyCheck < readRepair);

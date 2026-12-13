@@ -32,6 +32,10 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/wechat-url-import.test.ts", "case": "公众号导入识别微信验证页且不写空笔记 (DCC-002)" },
+        { "file": "backend/tests/wechat-url-import.test.ts", "case": "公众号长页面可直接导入根目录和根笔记下并保留正文 (DCC-002)" },
+        { "file": "frontend/src/components/__tests__/knowledgeTreeWechatImport.test.ts", "case": "没有普通笔记本时从加号直接导入根目录，无需二次移动 (DCC-002)" },
+        { "file": "frontend/src/components/__tests__/knowledgeTreeWechatImport.test.ts", "case": "微信验证时粘贴的正文按纯文本保存到原父节点，保留来源 (DCC-002)" },
         { "file": "frontend/src/lib/encryptedNotes/__tests__/blockAuthoring.test.ts", "case": "DCC-002: 仅解除选中的重复加密块并保留引用和多行正文" },
         { "file": "frontend/src/lib/encryptedNotes/__tests__/tiptapBlockAuthoring.test.ts", "case": "DCC-002: 解除局部加密保留富文本格式、前后正文及撤销边界" },
         { "file": "frontend/src/lib/__tests__/mobileLocalMindMapModuleBridge.test.ts", "case": "DCC-002 / DCC-006: opens server-created mind maps before the native cache syncs" },
@@ -392,6 +396,8 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/wechat-url-import.test.ts", "case": "公众号导入拒绝无权目录和混用目标且不留笔记 (DCC-006)" },
+        { "file": "frontend/src/components/__tests__/knowledgeTreeWechatImport.test.ts", "case": "粘贴期间切换工作区时中止保存 (DCC-006)" },
         { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-006: subcategories reject foreign, deleted, wrong-kind and second-level parents" },
         { "file": "frontend/src/components/__tests__/FileOrganization.test.tsx", "case": "DCC-006: discards a delayed Open With signature after switching servers" },
         { "file": "frontend/src/lib/__tests__/mobileLocalMindMapModuleBridge.test.ts", "case": "DCC-002 / DCC-006: opens server-created mind maps before the native cache syncs" },

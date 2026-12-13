@@ -4,6 +4,7 @@ import { api, getCurrentWorkspace } from "@/lib/api";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import {
   formatMarkdownImportFailures,
+  importHtmlFileIntoKnowledgeTree,
   importHtmlFilesIntoKnowledgeTree,
   importMarkdownFilesIntoKnowledgeTree,
   importMarkdownZipFilesIntoKnowledgeTree,
@@ -12,6 +13,9 @@ import {
   pickMarkdownFiles,
   pickMarkdownZipFiles,
 } from "@/lib/knowledgeTreeMarkdownDrop";
+import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { wechatArticleLinks } from "@/lib/wechatCapture";
 import { toast } from "@/lib/toast";
 
 type LoadedNote = Awaited<ReturnType<typeof api.getNote>>;
@@ -242,29 +246,69 @@ export async function importMarkdownZipIntoKnowledgeTree(
 export async function importWeChatArticleIntoKnowledgeTree(
   options: KnowledgeTreeImportOptions,
 ): Promise<LoadedNote | null> {
+  const parentId = options.parent?.id ?? null;
+  const scope = getOfflineQueueStorageKey();
+  const workspace = getCurrentWorkspace();
+  const checkScope = () => {
+    if (isMobileLocalMode()) throw new Error("链接导入需要连接服务器，请先切换到账号空间");
+    if (scope !== getOfflineQueueStorageKey() || workspace !== getCurrentWorkspace()) {
+      throw new Error("账号或工作区已切换，请在目标目录重新导入");
+    }
+  };
+  checkScope();
   const raw = await appPrompt({
     title: "导入公众号文章",
     description: "请输入微信公众号文章链接",
     placeholder: "https://mp.weixin.qq.com/s/...",
     confirmText: "导入",
-    validate: (value) => {
-      const url = value.trim();
-      if (!url) return "请输入文章链接";
-      return /^https:\/\/mp\.weixin\.qq\.com\/s[\/?]/.test(url) ? null : "暂只支持微信公众号文章链接";
-    },
+    validate: (value) => wechatArticleLinks(value).length === 1 ? null : "请粘贴一篇微信公众号文章的完整链接",
   });
   if (raw == null) return null;
-  const notebookId = await resolvePhysicalNotebookId(options);
+  checkScope();
+  const [url] = wechatArticleLinks(raw);
   const toastId = toast.info("正在导入文章…", 0);
+  let reason: string;
   try {
-    const result = await api.urlImport(raw.trim(), notebookId);
-    await moveImportedNote(result.noteId, notebookId, options.parent);
+    const result = await api.urlImport(url, undefined, parentId);
+    checkScope();
+    // 旧版服务端忽略 parentId，仍需从默认笔记本移动到指定位置。
+    if (result.parentId === undefined) await moveImportedNote(result.noteId, result.notebookId, options.parent);
     const note = await api.getNote(result.noteId);
-    toast.dismiss(toastId);
-    toast.success(`已导入：${result.title}`);
+    checkScope();
+    if (result.images.failed) toast.warning(`已导入正文，${result.images.failed} 张图片未能下载`);
+    else toast.success(`已导入：${result.title}`);
     return note;
   } catch (error) {
+    if (!(error instanceof Error) || (error as { code?: string }).code !== "WECHAT_ARTICLE_UNAVAILABLE") throw error;
+    reason = error.message;
+    checkScope();
+  } finally {
     toast.dismiss(toastId);
-    throw error;
   }
+
+  const body = await appPrompt({
+    title: reason,
+    description: "请在微信中打开原文，复制正文后粘贴到这里。将保留文字、段落和原文链接，图片和排版不会导入。",
+    multiline: true,
+    placeholder: "粘贴文章正文",
+    confirmText: "保存到当前位置",
+  });
+  if (!body?.trim()) return null;
+  checkScope();
+  const lines = body.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const doc = document.implementation.createHTMLDocument(Array.from(lines[0]).slice(0, 80).join(""));
+  const link = doc.createElement("a");
+  link.href = url;
+  link.textContent = "查看微信原文";
+  doc.body.append(link);
+  for (const line of lines) {
+    const paragraph = doc.createElement("p");
+    paragraph.textContent = line;
+    doc.body.append(paragraph);
+  }
+  const file = new File([doc.documentElement.outerHTML], "微信文章.html", { type: "text/html" });
+  const note = await importHtmlFileIntoKnowledgeTree(file, parentId);
+  checkScope();
+  toast.success(`已导入：${note.title}`);
+  return note;
 }
