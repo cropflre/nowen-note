@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { getDb } from "../db/schema";
 import { markOnboardingHandled, recordOnboardingLogin } from "../lib/onboarding";
 import { userSessionsRepository } from "../repositories";
@@ -121,7 +121,12 @@ function issueLoginTokens(params: {
 
 // ========== 工具 ==========
 
+function isCloudflareDemoMode(): boolean {
+  return process.env.NOWEN_CLOUDFLARE_DEMO === "1";
+}
+
 function getRegistrationOpen(): boolean {
+  if (isCloudflareDemoMode()) return false;
   const db = getDb();
   const row = db
     .prepare("SELECT value FROM system_settings WHERE key = 'auth_allow_registration'")
@@ -213,6 +218,7 @@ auth.get("/register/config", (c) => {
 });
 
 auth.put("/register/config", async (c) => {
+  if (isCloudflareDemoMode()) return c.json({ error: "演示站禁止开启注册", code: "REGISTRATION_DISABLED" }, 403);
   const userId = extractUserId(c);
   if (!userId) return c.json({ error: "未授权" }, 401);
   const db = getDb();
@@ -230,6 +236,7 @@ auth.put("/register/config", async (c) => {
 // ========== 注册 ==========
 
 auth.post("/register", async (c) => {
+  if (isCloudflareDemoMode()) return c.json({ error: "演示站禁止注册", code: "REGISTRATION_DISABLED" }, 403);
   const body = await c.req.json();
   const { username, password, email, displayName } = body as {
     username: string;
@@ -478,6 +485,53 @@ auth.post("/desktop/attachment-open-metadata", async (c) => {
 });
 
 // ========== 登录 ==========
+
+// Public demo sign-in is deliberately limited to the dedicated, non-admin demo identity.
+auth.post("/demo-login", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!isCloudflareDemoMode()) return c.json({ error: "Not found" }, 404);
+  const ip = extractClientIp(c);
+  const blocked = checkAndIncrementIpRate("demo:" + ip);
+  if (blocked) {
+    c.header("Retry-After", String(blocked.retryAfterSec));
+    return c.json({ error: "登录请求过于频繁", code: "RATE_LIMITED" }, 429);
+  }
+  const body = await c.req.json().catch(() => ({})) as { deviceId?: unknown };
+  const deviceId = typeof body?.deviceId === "string" && body.deviceId.length <= 128 && body.deviceId.length > 0
+    ? body.deviceId : undefined;
+  const db = getDb();
+  const load = () => db.prepare(
+    `SELECT id, username, email, avatarUrl, displayName, role, isDisabled, isDemo,
+            tokenVersion, mustChangePassword, twoFactorSecret, createdAt
+       FROM users WHERE username = 'demo'`
+  ).get() as any;
+  let user = load();
+  if (!user) {
+    // The demo password is already published in the repository README.
+    // Never overwrite any existing account, password, role or private data.
+    db.prepare(`INSERT OR IGNORE INTO users
+      (id, username, passwordHash, role, displayName, isDemo, mustChangePassword)
+      VALUES (?, 'demo', ?, 'user', 'Demo', 1, 0)`)
+      .run(uuid(), createHash("sha256").update("demo123456").digest("hex"));
+    user = load();
+  }
+  if (!user || user.role !== "user" || user.isDemo !== 1 || user.isDisabled
+      || user.mustChangePassword || user.twoFactorSecret) {
+    return c.json({ error: "演示账号不可用，请联系管理员", code: "DEMO_UNAVAILABLE" }, 403);
+  }
+  if (checkAccountLock(db, user.id)) {
+    return c.json({ error: "演示账号暂时锁定", code: "ACCOUNT_LOCKED" }, 423);
+  }
+  recordOnboardingLogin(db, user.id);
+  const sessionId = createSession({ userId: user.id, ip,
+    userAgent: c.req.header("user-agent") || "", deviceId });
+  const tokens = issueLoginTokens({ userId: user.id, username: user.username,
+    tokenVersion: user.tokenVersion ?? 0, sessionId });
+  return c.json({ ...tokens, user: {
+    id: user.id, username: user.username, email: user.email, avatarUrl: user.avatarUrl,
+    displayName: user.displayName, role: "user", isDemo: true, createdAt: user.createdAt,
+  } });
+});
 
 auth.post("/login", async (c) => {
   const body = await c.req.json();
