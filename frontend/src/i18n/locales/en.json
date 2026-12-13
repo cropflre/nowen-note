@@ -3991,6 +3991,14 @@
         "label": "Close split pane",
         "description": "Close the secondary editor pane"
       },
+      "navigate-back": {
+        "label": "Navigate back",
+        "description": "Return to the previously visited note"
+      },
+      "navigate-forward": {
+        "label": "Navigate forward",
+        "description": "Move forward to the next visited note"
+      },
       "undo": {
         "label": "Undo",
         "description": "Undo the last edit"

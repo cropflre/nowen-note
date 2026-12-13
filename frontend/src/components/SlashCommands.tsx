@@ -8,7 +8,7 @@ export { createSlashExtension } from "@/components/extensions/SlashCommandExtens
 import {
   Heading1, Heading2, Heading3, Heading4, Heading5, Heading6, List, ListOrdered, CheckSquare,
   Quote, FileCode, Minus, ImagePlus, Sparkles, Columns2, Info, ChevronDown, PanelRight,
-  Bold, Italic, Highlighter, Table2,
+  Bold, Italic, Highlighter, Layers, Table2,
   Strikethrough, Code, Link as LinkIcon, Workflow, Sigma, BookOpen, Film, FolderSearch, Network, BrainCircuit
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -128,7 +128,7 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
     return (
       <div
         ref={menuRef}
-        className="fixed z-[60] w-[280px] bg-app-elevated border border-app-border rounded-xl shadow-2xl p-3"
+        className="nowen-floating-pop fixed z-[60] w-[280px] bg-app-elevated border border-app-border rounded-xl shadow-2xl p-3"
         style={{ top: position.top, left: position.left }}
       >
         <p className="text-xs text-tx-tertiary text-center py-2">无匹配命令</p>
@@ -141,7 +141,7 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
   return (
     <div
       ref={menuRef}
-      className="fixed z-[60] w-[280px] max-h-[320px] overflow-y-auto bg-app-elevated border border-app-border rounded-xl shadow-2xl py-1.5"
+      className="nowen-floating-pop fixed z-[60] w-[280px] max-h-[320px] overflow-y-auto bg-app-elevated border border-app-border rounded-xl shadow-2xl py-1.5"
       style={{ top: position.top, left: position.left }}
     >
       {groups.map(({ category: cat, items: catItems }) => {
@@ -533,6 +533,17 @@ export function getDefaultSlashCommands(
       },
     },
     // 插入
+    {
+      id: "embedNoteBlock",
+      label: "嵌入笔记 / 块",
+      description: "通过 ![[ 嵌入另一篇笔记的章节或段落并实时预览",
+      icon: <Layers size={16} className="text-accent-primary" />,
+      category: t("slash.catInsert"),
+      keywords: ["embed", "transclude", "block", "link", "wiki", "嵌入", "引用块", "双链"],
+      action: (editor) => {
+        editor.chain().focus().insertContent("![[").run();
+      },
+    },
     {
       id: "image",
       label: t("slash.image"),

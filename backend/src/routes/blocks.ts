@@ -27,6 +27,7 @@ import { isRebasedNoteVersion } from "../sync/localNoteBridge";
 import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url";
 import { findNoteCoverImage } from "../lib/noteCoverImage";
 import { resolveFileAttachmentAccess, type FileAttachmentAccessRow } from "../services/fileAttachmentAccess";
+import { buildBlockEmbedSlice, type BlockEmbedScope } from "../lib/blockEmbedSlice";
 
 const app = new Hono();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -362,18 +363,29 @@ function resolveCoverImage(noteId: string, note: NoteRecord, userId: string): {
 
 app.get("/resolve", (c) => {
   const raw = c.req.query("link") || "";
+  const rawScope = c.req.query("scope");
+  const requestedScope: BlockEmbedScope | undefined =
+    rawScope === "block" || rawScope === "section" ? rawScope : undefined;
   const match = raw.match(/note:([0-9a-f-]{36})(?:#blk:([A-Za-z0-9_-]+))?/i);
   if (!match || !UUID_RE.test(match[1])) return c.json({ error: "无效的内部链接", code: "INVALID_LINK" }, 400);
   const noteId = match[1].toLowerCase();
   const required = requireNote(c, noteId, "read");
   if (required instanceof Response) return required;
-  ensureNoteIndexed(getDb(), noteId);
-  const block = match[2] ? getNoteBlock(getDb(), noteId, match[2]) : null;
+  const db = getDb();
+  ensureNoteIndexed(db, noteId);
+  const block = match[2] ? getNoteBlock(db, noteId, match[2]) : null;
   if (match[2] && !block) return c.json({ error: "引用块不存在", code: "BLOCK_NOT_FOUND" }, 404);
-  const notebook = getDb().prepare("SELECT name FROM notebooks WHERE id = ?").get(required.note.notebookId) as
+  const notebook = db.prepare("SELECT name FROM notebooks WHERE id = ?").get(required.note.notebookId) as
     | { name: string }
     | undefined;
   const cover = resolveCoverImage(noteId, required.note, required.userId);
+  const embedSlice = block
+    ? buildBlockEmbedSlice(db, required.note, block, required.userId, requestedScope)
+    : null;
+  const mergedAccessUrls = {
+    ...(cover.accessUrls || {}),
+    ...(embedSlice?.accessUrls || {}),
+  };
   return c.json({
     note: {
       id: required.note.id,
@@ -387,7 +399,8 @@ app.get("/resolve", (c) => {
       coverImage: cover.coverImage,
     },
     block,
-    ...(cover.accessUrls ? { accessUrls: cover.accessUrls } : {}),
+    ...(embedSlice ? { embed: embedSlice.embed } : {}),
+    ...(Object.keys(mergedAccessUrls).length > 0 ? { accessUrls: mergedAccessUrls } : {}),
   });
 });
 

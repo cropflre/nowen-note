@@ -2024,17 +2024,19 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     toast.error(message);
   }, [showAttachmentDetail]);
 
-  // 笔记引用搜索菜单状态（[[ / 【【 触发）
+  // 笔记引用搜索菜单状态（[[ / 【【 / ![[ 触发）
   const [noteLinkMenu, setNoteLinkMenu] = useState<{
     open: boolean;
     position: { top: number; left: number };
     query: string;
-    triggerFrom: number; // [[ 的起始位置，用于替换
+    triggerFrom: number; // [[ 或 ![[ 的起始位置，用于替换
+    embed: boolean;
   }>({
     open: false,
     position: { top: 0, left: 0 },
     query: "",
     triggerFrom: 0,
+    embed: false,
   });
 
   // BLOCK-LINKS-JUMP-01: 块级引用跳转状态
@@ -3274,6 +3276,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           position: { top: coords.bottom + 8, left: coords.left },
           query: activeWiki.query,
           triggerFrom: activeWiki.from,
+          embed: !!activeWiki.embed,
         });
       } else {
         // 没有活动的双链触发，关闭菜单
@@ -3425,6 +3428,16 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     if (replaceFrom < 0) return;
     const replaceTo = editor.state.selection.$from.pos;
     const href = block ? `note:${targetNote.id}#blk:${block.blockId}` : `note:${targetNote.id}`;
+    if (options?.embed) {
+      editor
+        .chain()
+        .focus()
+        .deleteRange({ from: replaceFrom, to: replaceTo })
+        .insertContent({ type: "blockEmbed", attrs: { href } })
+        .run();
+      setNoteLinkMenu((previous) => ({ ...previous, open: false }));
+      return;
+    }
     const alias = options?.alias?.trim() || "";
     const titleMode = alias ? "alias" : "auto";
     const linkText = alias || (block ? `${targetNote.title} > ${block.plainText.slice(0, 80) || block.blockType}` : targetNote.title);
@@ -7849,6 +7862,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           position={noteLinkMenu.position}
           query={noteLinkMenu.query}
           notebookId={note.notebookId}
+          initialEmbed={noteLinkMenu.embed}
           onSelect={handleNoteLinkSelect}
           onClose={() => setNoteLinkMenu(prev => ({ ...prev, open: false }))}
         />

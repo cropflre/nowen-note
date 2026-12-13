@@ -3991,6 +3991,14 @@
         "label": "关闭分屏",
         "description": "关闭当前副编辑区"
       },
+      "navigate-back": {
+        "label": "返回上一篇笔记",
+        "description": "在笔记跳转历史中回退到上一篇打开的笔记"
+      },
+      "navigate-forward": {
+        "label": "前进到下一篇笔记",
+        "description": "在笔记跳转历史中前进到下一篇笔记"
+      },
       "undo": {
         "label": "撤销",
         "description": "撤销上一步编辑"

@@ -203,7 +203,9 @@ import type { NoteEditorHandle, NoteEditorHeading, NoteEditorProps } from "@/com
 import type { FormatMenuPayload } from "@/lib/desktopBridge";
 import { shouldHandleFormatEvent } from "@/lib/formatEventTarget";
 import { NoteLinkMenu, type NoteSearchResult, type NoteLinkBlockItem, type NoteLinkSelectionOptions } from "@/components/NoteLinkExtension";
-import { buildWikiNoteLink, detectActiveWikiNoteQuery } from "@/lib/noteLinkSyntax";
+import { buildWikiNoteEmbed, buildWikiNoteLink, detectActiveWikiNoteQuery } from "@/lib/noteLinkSyntax";
+import MarkdownLineInsertHandle from "@/components/MarkdownLineInsertHandle";
+import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { getMarkdownDailyRecordSlashCommands } from "@/components/daily-records/markdownDailyRecordSlashCommands";
 import { consumeBlockNavigation, subscribeBlockNavigation } from "@/lib/blockNavigation";
 import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
@@ -548,6 +550,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     setMobileToolbarExpanded(false);
   }, [keyboardVisible, note.id, editable]);
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const sourcePaneRef = useRef<HTMLDivElement | null>(null);
+  const { prefs: editorExperiencePrefs } = useEditorExperiencePrefs();
   const previewRootRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -707,6 +711,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     query: "",
     from: 0,
     to: 0,
+    embed: false,
   });
   const [attachmentLibraryOpen, setAttachmentLibraryOpen] = useState(false);
   const attachmentLibrarySelectionRef = useRef<{ from: number; to: number } | null>(null);
@@ -1525,7 +1530,16 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       const activeWiki = detectActiveWikiNoteQuery(line.text.slice(0, cursor - line.from), cursor, line.from);
       if (activeWiki) {
         const coords = update.view.coordsAtPos(cursor);
-        if (coords) setNoteLinkMenu({ open: true, position: { top: coords.bottom + 8, left: coords.left }, query: activeWiki.query, from: activeWiki.from, to: activeWiki.to });
+        if (coords) {
+          setNoteLinkMenu({
+            open: true,
+            position: { top: coords.bottom + 8, left: coords.left },
+            query: activeWiki.query,
+            from: activeWiki.from,
+            to: activeWiki.to,
+            embed: !!activeWiki.embed,
+          });
+        }
       } else {
         setNoteLinkMenu((previous) => previous.open ? { ...previous, open: false } : previous);
       }
@@ -2638,7 +2652,9 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     const view = viewRef.current;
     if (!view) return;
     const alias = options?.alias?.trim() || "";
-    const syntax = buildWikiNoteLink(targetNote.id, block?.blockId, alias);
+    const syntax = options?.embed
+      ? buildWikiNoteEmbed(targetNote.id, block?.blockId)
+      : buildWikiNoteLink(targetNote.id, block?.blockId, alias);
     view.dispatch({
       changes: { from: noteLinkMenu.from, to: noteLinkMenu.to, insert: syntax },
       selection: { anchor: noteLinkMenu.from + syntax.length },
@@ -2717,6 +2733,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           position={noteLinkMenu.position}
           query={noteLinkMenu.query}
           notebookId={note.notebookId}
+          initialEmbed={noteLinkMenu.embed}
           onSelect={handleNoteLinkSelect}
           onClose={() => setNoteLinkMenu((previous) => ({ ...previous, open: false }))}
         />
@@ -3075,7 +3092,9 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         {effectiveViewMode !== "split" && titleBlock}
         {/* CodeMirror host - always mounted in the same tree slot, hidden in preview mode */}
         <div
+          ref={sourcePaneRef}
           className={cn(
+            "relative",
             effectiveViewMode === "split"
               ? "min-h-0 overflow-auto px-4 md:px-8 shrink-0"
               : "flex-1 min-h-0 px-4 md:px-8",
@@ -3084,6 +3103,12 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           style={effectiveViewMode === "split" ? { width: `${sourcePaneWidthPercent}%` } : undefined}
         >
           <div ref={hostRef} className="nowen-md-editor h-full" style={{ minHeight: "100%" }} />
+          <MarkdownLineInsertHandle
+            viewRef={viewRef}
+            containerRef={sourcePaneRef}
+            enabled={editable && !isMobile && effectiveViewMode !== "preview" && editorExperiencePrefs.showBlockHandle}
+            suppressed={slashState.active || noteLinkMenu.open}
+          />
         </div>
         {/* Split divider */}
         {effectiveViewMode === "split" && (

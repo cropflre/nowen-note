@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, createContext, useContext, useEffect, useRef, useState } from "react";
 import { Node, mergeAttributes, nodeInputRule } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import type { NodeViewProps } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, FileText, Link2, Loader2, Quote, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, ExternalLink, FileText, Link2, Loader2, Lock, Quote, Trash2 } from "lucide-react";
 import { api, resolveAttachmentUrl } from "@/lib/api";
 import { openInternalNoteLink } from "@/lib/blockNavigation";
 import { formatAppDate, parseServerTime } from "@/lib/dateTime";
@@ -16,6 +16,24 @@ import MindMapEmbedCard, { parseMindMapEmbedHref } from "@/components/MindMapEmb
 // `note:<uuid>` without `#blk:` is a whole-note summary card.
 const EMBED_RE = /!\[\[((?:note:[0-9a-f-]{36}(?:#blk:[A-Za-z0-9_-]+)?|mindmap:[0-9a-f-]{36}))\]\]\s$/i;
 const NOTE_LINK_REL = "noopener noreferrer nofollow nowen-title-auto";
+const MAX_EMBED_DEPTH = 2;
+
+export const BlockEmbedDepthContext = createContext(0);
+
+const LazyMarkdownPreview = React.lazy(() =>
+  import("@/components/MarkdownPreview").then((mod) => ({ default: mod.MarkdownPreview })),
+);
+
+const EMBED_BLOCK_TYPE_LABELS: Record<string, string> = {
+  heading: "章节",
+  paragraph: "段落",
+  listItem: "列表",
+  taskItem: "待办",
+  blockquote: "引用",
+  codeBlock: "代码块",
+  table: "表格",
+  mathBlock: "公式",
+};
 
 /** 整篇笔记的摘要卡片（不带 #blk:）。 */
 function isNoteCardHref(href: string): boolean {
@@ -83,12 +101,19 @@ function NoteSummaryCard({ href, note }: { href: string; note: NoteCardSummary |
 
 function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (title: string | null) => void }) {
   const { t } = useTranslation();
+  const embedDepth = useContext(BlockEmbedDepthContext);
   const noteCard = isNoteCardHref(href);
+  const [collapsed, setCollapsed] = useState(false);
   const [state, setState] = useState<{ loading: boolean; data: any; error: boolean }>({ loading: true, data: null, error: false });
   // onResolved 只用于回传标题，不参与重新加载。
   const onResolvedRef = useRef(onResolved);
   onResolvedRef.current = onResolved;
+  const reachedMaxDepth = !noteCard && embedDepth >= MAX_EMBED_DEPTH;
   useEffect(() => {
+    if (reachedMaxDepth) {
+      setState({ loading: false, data: null, error: false });
+      return;
+    }
     let alive = true;
     setState({ loading: true, data: null, error: false });
     api.resolveNoteLink(href).then(
@@ -100,7 +125,7 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
       () => alive && setState({ loading: false, data: null, error: true }),
     );
     return () => { alive = false; };
-  }, [href, noteCard]);
+  }, [href, noteCard, reachedMaxDepth]);
   if (noteCard) {
     if (state.loading) {
       return (
@@ -114,13 +139,100 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
     }
     return <NoteSummaryCard href={href} note={state.data.note} />;
   }
-  if (state.loading) return <div className="flex items-center gap-2 p-3 text-xs text-tx-tertiary"><Loader2 size={14} className="animate-spin" />加载嵌入块…</div>;
-  if (state.error || !state.data?.block) return <div className="flex items-center gap-2 p-3 text-xs text-amber-600"><AlertTriangle size={14} />源块已删除或无权访问</div>;
+  if (reachedMaxDepth) {
+    return (
+      <button
+        type="button"
+        data-testid="block-embed-depth-limit"
+        onClick={() => openInternalNoteLink(href)}
+        className="flex w-full items-center gap-2 rounded-lg border border-dashed border-app-border bg-app-hover/30 px-3 py-2 text-left text-xs text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
+      >
+        <ExternalLink size={13} className="shrink-0" />
+        <span>嵌入层级已达上限，点击前往源笔记查看</span>
+      </button>
+    );
+  }
+  if (state.loading) return <div className="flex items-center gap-2 rounded-r-xl border-l-[3px] border-accent-primary/40 bg-app-hover/25 p-3 text-xs text-tx-tertiary"><Loader2 size={14} className="animate-spin" />加载嵌入块…</div>;
+  if (state.error || !state.data?.block) return <div className="flex items-center gap-2 rounded-r-xl border-l-[3px] border-amber-500/60 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-400"><AlertTriangle size={14} />源块已删除或无权访问</div>;
+
+  const embed = state.data.embed as
+    | { markdown?: string; scope?: "block" | "section"; headingLevel?: number; truncated?: boolean; isEncrypted?: boolean }
+    | undefined;
+  const scopeLabel = embed?.scope === "section"
+    ? "章节"
+    : (EMBED_BLOCK_TYPE_LABELS[state.data.block.blockType] || state.data.block.blockType);
+  const richMarkdown = !embed?.isEncrypted && typeof embed?.markdown === "string" && embed.markdown.trim().length > 0
+    ? embed.markdown
+    : null;
+
   return (
-    <button type="button" onClick={() => openInternalNoteLink(href)} className="block w-full rounded-xl border border-app-border bg-app-surface p-3 text-left hover:bg-app-hover/60">
-      <div className="mb-2 flex items-center gap-2 text-xs text-tx-tertiary"><Quote size={13} />{state.data.note.title} · {state.data.block.blockType}</div>
-      <div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">{state.data.block.plainText || "空块"}</div>
-    </button>
+    <div
+      data-testid="block-embed-card"
+      data-embed-scope={embed?.scope || "block"}
+      className="group/embed relative overflow-hidden rounded-r-xl border border-app-border/80 border-l-[3px] border-l-accent-primary/70 bg-app-surface/70 transition-colors hover:border-app-border"
+    >
+      <div className="flex items-center gap-1.5 border-b border-app-border/50 bg-app-hover/35 px-3 py-1.5 text-xs text-tx-tertiary">
+        <button
+          type="button"
+          data-testid="block-embed-toggle"
+          onClick={(e) => { e.stopPropagation(); setCollapsed((v) => !v); }}
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
+          title={collapsed ? "展开嵌入内容" : "收起嵌入内容"}
+          aria-label={collapsed ? "展开嵌入内容" : "收起嵌入内容"}
+        >
+          {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+        </button>
+        <Quote size={12} className="shrink-0 text-accent-primary/80" />
+        <span className="min-w-0 flex-1 truncate font-medium text-tx-secondary">
+          {state.data.note?.title || t("noteSummaryCard.untitled")}
+        </span>
+        <span className="shrink-0 rounded bg-app-hover px-1.5 py-0.5 text-[10px] text-tx-tertiary">
+          {scopeLabel}
+        </span>
+        <button
+          type="button"
+          data-testid="block-embed-open-source"
+          onClick={(e) => { e.stopPropagation(); openInternalNoteLink(href); }}
+          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-tx-tertiary transition-colors hover:bg-app-hover hover:text-accent-primary"
+          title="跳转到源笔记位置"
+          aria-label="跳转到源笔记位置"
+        >
+          <ExternalLink size={12} />
+          <span className="hidden sm:inline">打开源块</span>
+        </button>
+      </div>
+
+      {!collapsed && (
+        <div className="select-text px-3.5 py-2.5">
+          {embed?.isEncrypted ? (
+            <div className="flex items-center gap-2 py-1 text-xs text-tx-tertiary">
+              <Lock size={13} className="shrink-0 text-amber-500" />
+              <span>此块为加密内容，请点击右上角「打开源块」前往源笔记解锁查看。</span>
+            </div>
+          ) : richMarkdown ? (
+            <BlockEmbedDepthContext.Provider value={embedDepth + 1}>
+              <Suspense fallback={<div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">{state.data.block.plainText || "空块"}</div>}>
+                <LazyMarkdownPreview
+                  markdown={richMarkdown}
+                  noteId={state.data.note?.id}
+                  compact
+                  className="nowen-embed-md text-sm"
+                />
+              </Suspense>
+            </BlockEmbedDepthContext.Provider>
+          ) : (
+            <div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">
+              {state.data.block.plainText || "空块"}
+            </div>
+          )}
+          {embed?.truncated && (
+            <div className="mt-2 border-t border-app-border/40 pt-1.5 text-[11px] text-tx-tertiary">
+              内容较长已截断，可点击右上角前往源笔记查看完整章节。
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -9,15 +9,17 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  gap: 3px;
   /* 外层紧贴正文左缘并用透明 padding-right 充当悬停桥接区：
-     视觉上将 6 个点向左推开 12px 远离行首文字，同时满足
+     视觉上将手柄向左推开 10px 远离行首文字，同时满足
      @tiptap/extension-drag-handle mouseleave 的 wrapper.contains(relatedTarget)
-     校验，避免鼠标移向 6 个点时经过空隙导致手柄消失（Issue #953）。 */
-  padding: 0 12px 0 0;
+     校验，避免鼠标移向手柄时经过空隙导致手柄消失（Issue #953）。 */
+  padding: 0 10px 0 0;
   width: auto;
   height: 24px;
   background-color: transparent;
   user-select: none;
+  transition: opacity var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out);
 }
 
 /* 折叠块（details 系列节点）上不显示全局拖拽柄：鼠标在折叠块内时，
@@ -25,6 +27,39 @@
  * 不受插件内部 visibility 切换影响，确保 6 点圆点不会贴在折叠块 “>” 旁）。 */
 .tiptap-drag-handle--hidden {
   display: none !important;
+}
+
+/* 飞书风格行首快捷插入「+」按钮：独立点击不触发拖拽 */
+.tiptap-drag-handle__plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out),
+    border-color var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out),
+    color var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out),
+    box-shadow var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out),
+    transform var(--motion-duration-instant, 80ms) ease-out;
+}
+
+.tiptap-drag-handle__plus:hover {
+  border-color: var(--color-accent-primary, #3b82f6);
+  background-color: var(--color-hover);
+  color: var(--color-accent-primary, #3b82f6);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.tiptap-drag-handle__plus:active {
+  transform: scale(0.94);
 }
 
 /* 手柄本体即“点击打块菜单 / 拖拽移动区块”的入口：
@@ -35,23 +70,27 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 0 2px;
-  height: 24px;
-  border-radius: 4px;
-  background-color: var(--color-hover);
-  color: var(--color-text-secondary);
+  width: 20px;
+  height: 22px;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--color-text-tertiary);
   pointer-events: auto;
   cursor: grab;
-  transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
+  transition:
+    background-color var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out),
+    color var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out),
+    transform var(--motion-duration-instant, 80ms) ease-out;
 }
 
 .tiptap-drag-handle__grip:hover {
-  background-color: var(--color-active);
+  background-color: var(--color-hover);
   color: var(--color-text-primary);
 }
 
 .tiptap-drag-handle__grip:active {
   cursor: grabbing;
+  transform: scale(0.94);
 }
 
 

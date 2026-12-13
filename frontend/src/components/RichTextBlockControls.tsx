@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import type { Editor } from "@tiptap/react";
-import { GripVertical } from "lucide-react";
+import { GripVertical, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ColumnToolbar } from "./ColumnToolbar";
 import { getSlashEditorId } from "./extensions/SlashCommandExtension";
@@ -17,6 +17,31 @@ const targets: { key: string; target: BlockTarget; insert: AddBelowType }[] = [
   ...([1, 2, 3, 4, 5, 6] as const).map((level) => ({ key: `heading${level}`, target: { type: "heading" as const, level }, insert: `heading${level}` as AddBelowType })),
   ...(["bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "callout", "textBox", "details", "columns"] as const).map((type) => ({ key: type, target: { type }, insert: type as AddBelowType })),
 ];
+
+/**
+ * Feishu-style quick insert from the line-start `+` handle:
+ * - On an empty paragraph, focus it and insert `/` so the Slash Command palette opens in place.
+ * - On a non-empty block, insert a fresh paragraph directly below it and open the Slash Command palette there.
+ */
+export function triggerQuickInsertAtBlock(editor: Editor, pos: number): boolean {
+  if (!editor.isEditable) return false;
+  const node = editor.state.doc.nodeAt(pos);
+  if (!node) return false;
+
+  if (node.type.name === "paragraph" && node.textContent.trim() === "") {
+    const inside = Math.min(pos + 1, editor.state.doc.content.size);
+    return editor.chain().focus().setTextSelection(inside).insertContent("/").run();
+  }
+
+  const insertPos = Math.min(pos + node.nodeSize, editor.state.doc.content.size);
+  return editor
+    .chain()
+    .focus()
+    .insertContentAt(insertPos, { type: "paragraph" })
+    .setTextSelection(insertPos + 1)
+    .insertContent("/")
+    .run();
+}
 
 export default function RichTextBlockControls({ editor, editable, isMobile }: { editor: Editor; editable: boolean; isMobile: boolean }) {
   const { t } = useTranslation();
@@ -88,15 +113,35 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
         <DragHandle editor={editor} className="tiptap-drag-handle" computePositionConfig={dragHandlePosition} nested={{ edgeDetection: "none" }} onNodeChange={({ node, pos }) => {
           hovered.current = node && pos >= 0 ? { pos, leaf: node.isLeaf } : null;
         }}>
+          <button
+            type="button"
+            draggable={false}
+            data-testid="rich-text-line-plus"
+            className="tiptap-drag-handle__plus"
+            title={t("slash.actionAddBelow", { defaultValue: "点击快速插入内容" })}
+            aria-label={t("slash.actionAddBelow", { defaultValue: "点击快速插入内容" })}
+            onMouseDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              const target = hovered.current;
+              if (target) triggerQuickInsertAtBlock(editor, target.pos);
+            }}
+          >
+            <Plus size={14} strokeWidth={2.2} />
+          </button>
           <button type="button" className="tiptap-drag-handle__grip" aria-label={t("slash.blockMenu")} onClick={(event) => {
             event.preventDefault();
             const target = hovered.current;
             if (target) open(target.pos + (target.leaf ? 0 : 1), event.currentTarget.getBoundingClientRect());
-          }}><GripVertical size={16} /></button>
+          }}><GripVertical size={15} /></button>
         </DragHandle>
       )}
     </>}
-    {menu && createPortal(<div ref={popup} role="menu" aria-label={t("slash.blockMenu")} className="fixed z-[80] w-56 overflow-y-auto rounded-lg border border-app-border bg-app-elevated p-1 shadow-xl" style={{ top: menu.top, left: menu.left, maxHeight: `min(360px, calc(100dvh - ${menu.top + 8}px))` }} onMouseDown={(event) => event.preventDefault()}>
+    {menu && createPortal(<div ref={popup} role="menu" aria-label={t("slash.blockMenu")} className="nowen-floating-pop fixed z-[80] w-56 overflow-y-auto rounded-lg border border-app-border bg-app-elevated p-1 shadow-xl" style={{ top: menu.top, left: menu.left, maxHeight: `min(360px, calc(100dvh - ${menu.top + 8}px))` }} onMouseDown={(event) => event.preventDefault()}>
       {panel === "main" ? <>
         <button type="button" className={buttonClass} onClick={() => setPanel("convert")}>{t("slash.convertTitle")}</button>
         {(["copy", "cut", "paste", "delete"] as const).map((action) => <button type="button" role="menuitem" className={buttonClass} key={action} onClick={() => void run(action)}>{t(`slash.action${action[0].toUpperCase()}${action.slice(1)}`)}</button>)}

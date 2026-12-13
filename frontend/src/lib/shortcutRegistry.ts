@@ -60,12 +60,16 @@ function platformToken(token: string, platform: ShortcutPlatform): string {
   if (token === "Enter") return platform === "macos" ? "↩" : "Enter";
   if (token === "Backspace") return platform === "macos" ? "⌫" : "Backspace";
   if (token === "Escape") return "Esc";
+  if (token === "ArrowLeft") return "←";
+  if (token === "ArrowRight") return "→";
   return token.length === 1 ? token.toUpperCase() : token;
 }
 
 function portableToken(token: string): string {
   if (token === MOD) return "Ctrl/Cmd";
   if (token === "Escape") return "Esc";
+  if (token === "ArrowLeft") return "←";
+  if (token === "ArrowRight") return "→";
   return token.length === 1 ? token.toUpperCase() : token;
 }
 
