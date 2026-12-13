@@ -62,6 +62,8 @@ function isMobileNativeClientRuntime(): boolean {
 
 export default function LoginPage({ onLogin, onAccountLogin, isClientMode = false, onDisconnect, onContinueLocal }: LoginPageProps) {
   const { t } = useTranslation();
+  const demoHost = !isClientMode && window.location.hostname === "note.nowen.cn";
+  const autoDemoAttempted = useRef(false);
   const { siteConfig } = useSiteSettings();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -90,7 +92,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [allowRegistration, setAllowRegistration] = useState(true);
+  const [allowRegistration, setAllowRegistration] = useState(!demoHost);
   const [hasUsers, setHasUsers] = useState(false);
   const [canSavePassword, setCanSavePassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(isClientMode);
@@ -247,17 +249,17 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
     const baseUrl = isClientMode ? (getServerUrl() || "") : "";
     fetchRegisterConfig(baseUrl || undefined).then((cfg) => {
       if (cancelled) return;
-      setAllowRegistration(cfg.allowRegistration);
+      setAllowRegistration(!demoHost && cfg.allowRegistration);
       setHasUsers(!!(cfg as any).hasUsers || Number((cfg as any).userCount || 0) > 0);
       setServiceUnavailable(false);
     }).catch(() => {
       if (!cancelled) {
-        setAllowRegistration(true);
+        setAllowRegistration(!demoHost);
         if (!isClientMode) setServiceUnavailable(true);
       }
     });
     return () => { cancelled = true; };
-  }, [isClientMode, registerConfigRefresh]);
+  }, [isClientMode, registerConfigRefresh, demoHost]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -611,6 +613,40 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
     }
   };
 
+  // The official Cloudflare demo opens directly into the normal application session.
+  // ?login=1 keeps the existing manual administrator login available.
+  useEffect(() => {
+    if (!demoHost || new URLSearchParams(window.location.search).get("login") === "1"
+        || autoDemoAttempted.current || submitInFlightRef.current) return;
+    autoDemoAttempted.current = true;
+    submitInFlightRef.current = true;
+    setIsLoading(true);
+    void (async () => {
+      try {
+        const { getDeviceId } = await import("@/lib/deviceId");
+        const response = await fetch("/api/auth/demo-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deviceId: getDeviceId() }),
+          cache: "no-store",
+          signal: AbortSignal.timeout(LOGIN_ATTEMPT_TIMEOUT_MS),
+        });
+        if (!response.ok) throw new Error("Demo sign-in failed");
+        const data = await response.json();
+        if (!data.token || data.user?.username !== "demo" || data.user?.role !== "user" || !data.user?.isDemo) {
+          throw new Error("Invalid demo session");
+        }
+        storeAuthTokens({ token: data.token, refreshToken: data.refreshToken ?? null });
+        onLogin(data.token, data.user);
+      } catch {
+        setError(t("auth.loginFailed"));
+      } finally {
+        setIsLoading(false);
+        submitInFlightRef.current = false;
+      }
+    })();
+  }, [demoHost, onLogin, setError, t]);
+
   const backToPasswordLogin = () => {
     setLoginStep("password");
     setTwoFactorTicket("");
@@ -731,7 +767,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
             />
           )}
 
-          {!isTwoFactorStep && (
+          {!isTwoFactorStep && !demoHost && (
           <div className="relative mb-5 grid grid-cols-2 gap-1 rounded-2xl border border-zinc-200/70 bg-zinc-100/80 p-1 shadow-inner shadow-black/[0.03] dark:border-white/[0.07] dark:bg-black/30">
             <button
               type="button"
