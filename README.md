@@ -9,7 +9,7 @@
   <p>
     <a href="./README.en.md">English</a> ·
     <a href="https://nowen.cn/">官方网站</a> ·
-    <a href="http://note.nowen.cn/">在线体验</a> ·
+    <a href="https://note.nowen.cn/">在线体验</a> ·
     <a href="https://nowen.cn/#/note/download">下载中心</a> ·
     <a href="https://github.com/cropflre/nowen-note/releases/latest">客户端 / NAS 包</a> ·
     <a href="./docs/tutorials/README.md">教程中心</a> ·
@@ -38,7 +38,7 @@
 
 <div align="center">
   <p>
-    <strong>30 秒体验</strong>：访问 <a href="http://note.nowen.cn/">在线演示站</a>（账号 <code>demo</code> / 密码 <code>demo123456</code>）或执行 <code>git clone https://github.com/cropflre/nowen-note.git &amp;&amp; cd nowen-note &amp;&amp; docker compose up -d</code>
+    <strong>30 秒体验</strong>：访问 <a href="https://note.nowen.cn/">在线演示站</a>（账号 <code>demo</code> / 密码 <code>demo123456</code>）或执行 <code>git clone https://github.com/cropflre/nowen-note.git &amp;&amp; cd nowen-note &amp;&amp; docker compose up -d</code>
   </p>
 </div>
 
@@ -85,7 +85,7 @@
 - Nowen Note 产品介绍：<https://nowen.cn/#/note>
 - 多平台下载中心：<https://nowen.cn/#/note/download>
 - 使用教程与帮助中心：<https://nowen.cn/#/note/tutorials>
-- 在线体验：<http://note.nowen.cn/>
+- 在线体验：<https://note.nowen.cn/>
 - 账号：`demo` / 密码：`demo123456`
 
 > 演示账号仅用于体验，数据可能被定期重置。请勿存放敏感或重要内容。
