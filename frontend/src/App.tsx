@@ -445,6 +445,8 @@ function AppLayout() {
   const [mindMapRoute, setMindMapRoute] = useState<MindMapAppRoute>(() => getCurrentMindMapAppRoute());
   const [sheetRoute, setSheetRoute] = useState<SheetAppRoute>(() => getCurrentSheetAppRoute());
   const [excelRoute, setExcelRoute] = useState<ExcelAppRoute>(() => getCurrentExcelAppRoute());
+  const viewModeRef = useRef(state.viewMode);
+  viewModeRef.current = state.viewMode;
   const [pluginAppRoute, setPluginAppRoute] = useState(() => parsePluginAppPath(resolveCurrentAppPathname()));
   const [issueRoute, setIssueRoute] = useState(() => parseIssueAppPath(resolveCurrentAppPathname()));
   const [notificationCount, setNotificationCount] = useState(0);
@@ -490,7 +492,9 @@ function AppLayout() {
         actions.setEditorFullscreen(false);
         actions.setMobileSidebar(false);
       } else if (nextSheetRoute.matched || nextExcelRoute.matched) {
-        actions.setViewMode("all");
+        if (!isNoteWorkspaceViewMode(viewModeRef.current)) {
+          actions.setViewMode("all");
+        }
         actions.setActiveNote(null);
         actions.setMobileView("editor");
         actions.setMobileSidebar(false);
@@ -614,8 +618,6 @@ function AppLayout() {
   const appShellRef = useRef<HTMLDivElement>(null);
   const viewSurfaceKey = state.viewMode === "trash" ? "trash"
     : state.viewMode === "finance" ? "finance"
-    : isSheetView ? "sheet"
-    : isExcelView ? "excel"
     : isIssuesView ? "issues"
     : isTaskView ? "tasks"
     : isMindMapView ? "mindmaps"
@@ -641,7 +643,7 @@ function AppLayout() {
     editorFullscreen: state.editorFullscreen,
     hasSplit: Boolean(state.editorSplit),
     showDesktopNoteList,
-    mobileView: state.mobileView,
+    mobileView: isSheetView || isExcelView ? "editor" : state.mobileView,
   });
   const mediumNoteWorkspace = workspacePanes.mediumTwoPane;
   const noteListWidth = mediumNoteWorkspace
@@ -788,10 +790,10 @@ function AppLayout() {
   }, [actions, state.activeNote, state.notes, state.openNoteTabs, t]);
 
   useEffect(() => {
-    if (state.editorFullscreen && !state.activeNote) {
+    if (state.editorFullscreen && !state.activeNote && !isSheetView && !isExcelView) {
       actions.setEditorFullscreen(false);
     }
-  }, [actions, state.activeNote, state.editorFullscreen]);
+  }, [actions, isExcelView, isSheetView, state.activeNote, state.editorFullscreen]);
 
 
   // P0: Android 返回键处理
@@ -1207,25 +1209,6 @@ function AppLayout() {
             <FinancePage />
           </React.Suspense>
         </div>
-      ) : isSheetView ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <MobileTopBar />
-          <SheetEditor
-            noteId={sheetRoute.sheetId!}
-            onRequestClose={() => replaceAppPathState("/")}
-          />
-        </div>
-      ) : isExcelView ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <MobileTopBar />
-          <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">加载 Excel 表格…</div>}>
-            <ExcelEditor
-              key={excelRoute.excelId!}
-              noteId={excelRoute.excelId!}
-              onRequestClose={() => replaceAppPathState("/")}
-            />
-          </React.Suspense>
-        </div>
       ) : isIssuesView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
@@ -1312,7 +1295,7 @@ function AppLayout() {
 
           {showDesktopNoteList && !mediumNoteWorkspace && <NoteListResizeHandle />}
 
-          {/* 编辑器 — 移动端全屏覆盖 */}
+          {/* 编辑器（含表格 / Excel 文档）— 桌面三栏保持列表可见，移动端全屏覆盖 */}
           <div
             data-testid="note-workspace-editor-pane"
             className={`
@@ -1323,9 +1306,42 @@ function AppLayout() {
               ${workspacePanes.showEditorPane ? "flex" : "hidden md:flex"}
             `}
           >
-            <PhaseAPerfProfiler id="EditorPane">
-              {state.editorSplit ? <EditorSplitView /> : <EditorPane />}
-            </PhaseAPerfProfiler>
+            {isSheetView ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <MobileTopBar />
+                <SheetEditor
+                  noteId={sheetRoute.sheetId!}
+                  isFullscreen={state.editorFullscreen}
+                  onToggleFullscreen={actions.toggleEditorFullscreen}
+                  onRequestClose={() => {
+                    if (state.editorFullscreen) actions.setEditorFullscreen(false);
+                    replaceAppPathState("/");
+                    actions.setMobileView("list");
+                  }}
+                />
+              </div>
+            ) : isExcelView ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <MobileTopBar />
+                <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">加载 Excel 表格…</div>}>
+                  <ExcelEditor
+                    key={excelRoute.excelId!}
+                    noteId={excelRoute.excelId!}
+                    isFullscreen={state.editorFullscreen}
+                    onToggleFullscreen={actions.toggleEditorFullscreen}
+                    onRequestClose={() => {
+                      if (state.editorFullscreen) actions.setEditorFullscreen(false);
+                      replaceAppPathState("/");
+                      actions.setMobileView("list");
+                    }}
+                  />
+                </React.Suspense>
+              </div>
+            ) : (
+              <PhaseAPerfProfiler id="EditorPane">
+                {state.editorSplit ? <EditorSplitView /> : <EditorPane />}
+              </PhaseAPerfProfiler>
+            )}
           </div>
         </div>
       )}

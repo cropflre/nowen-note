@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import {
   BrainCircuit,
+  Clock,
   Columns2,
   FileText,
   Table2,
@@ -16,8 +17,8 @@ import {
 import { useApp, useAppActions } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
-import { pushSheetAppPath } from "@/lib/sheetDeepLink";
-import { pushExcelAppPath } from "@/lib/excelDeepLink";
+import { getCurrentSheetAppRoute, pushSheetAppPath } from "@/lib/sheetDeepLink";
+import { getCurrentExcelAppRoute, pushExcelAppPath } from "@/lib/excelDeepLink";
 import { highlightTextNode, sanitizeSearchHtml } from "@/lib/searchHighlight";
 import { requestSearchLocate } from "@/lib/searchLocate";
 import {
@@ -27,7 +28,9 @@ import {
   isShortcutAllowedInTarget,
   shortcutMatchesEvent,
 } from "@/lib/shortcutRegistry";
-import type { SearchResult } from "@/types";
+import type { NoteListItem, SearchResult } from "@/types";
+import { formatAppDate, parseServerTime } from "@/lib/dateTime";
+import { sortNotesByRecentUpdatedAt } from "@/lib/noteListGrouping";
 import SearchCenter from "@/components/SearchCenter";
 import MobileDrawerUxBridge from "@/components/MobileDrawerUxBridge";
 import { pluginApi } from "@/lib/pluginApi";
@@ -63,6 +66,8 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const shortcutSurface = detectShortcutSurface();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
+  const [recentNotes, setRecentNotes] = useState<NoteListItem[]>([]);
+  const [recentLoading, setRecentLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const [pluginContributions, setPluginContributions] = useState<Array<{ pluginId: string; commands?: Array<{ id: string; title: string; action: string; category?: string }>; menus?: Array<{ location: string; command: string }> }>>([]);
@@ -77,18 +82,21 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const workspaceCommands = useMemo<WorkspaceCommand[]>(() => {
     const commands: WorkspaceCommand[] = [];
 
-    if (state.activeNote) {
+    const tableRouteActive = getCurrentExcelAppRoute().matched || getCurrentSheetAppRoute().matched;
+    if (state.activeNote || tableRouteActive) {
       commands.push({
         id: "toggle-editor-fullscreen",
         label: state.editorFullscreen ? "退出编辑器全屏" : "进入编辑器全屏",
         description: state.editorFullscreen
           ? "恢复统一内容树和工作台导航"
           : "临时隐藏全部外侧导航，专注当前文档",
-        keywords: ["全屏", "专注", "编辑器", "fullscreen"],
+        keywords: ["全屏", "专注", "编辑器", "表格", "fullscreen"],
         icon: state.editorFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />,
         run: actions.toggleEditorFullscreen,
       });
+    }
 
+    if (state.activeNote) {
       commands.push(
         {
           id: "split-right",
@@ -165,11 +173,25 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     setQuery("");
     setResults([]);
     setActiveIdx(0);
+    setRecentLoading(true);
     requestAnimationFrame(() => inputRef.current?.focus());
     void pluginApi.contributions().then((rows) => setPluginContributions(rows as typeof pluginContributions)).catch(() => setPluginContributions([]));
+    void api.getNotes({ sortBy: "recent", limit: "10" })
+      .then((rows) => {
+        if (cancelled) return;
+        setRecentNotes(sortNotesByRecentUpdatedAt(rows || []).slice(0, 8));
+      })
+      .catch(() => {
+        if (!cancelled) setRecentNotes([]);
+      })
+      .finally(() => {
+        if (!cancelled) setRecentLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [open]);
 
   useEffect(() => {
@@ -270,6 +292,36 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     }
   }, [actions, commandOnly, normalizedQuery, onClose]);
 
+  const notebookNameById = useMemo(
+    () => new Map(state.notebooks.map((nb) => [nb.id, nb.name])),
+    [state.notebooks],
+  );
+
+  const openRecentNote = useCallback(async (item: NoteListItem) => {
+    try {
+      if (item.noteType === "sheet") {
+        actions.setMobileSidebar(false);
+        pushSheetAppPath(item.id);
+        return;
+      }
+      if (item.noteType === "excel") {
+        actions.setMobileSidebar(false);
+        pushExcelAppPath(item.id);
+        return;
+      }
+      const note = await api.getNote(item.id);
+      if (note) {
+        actions.setActiveNote(note);
+        actions.setMobileView("editor");
+        actions.setMobileSidebar(false);
+      }
+    } catch (error) {
+      console.error("[CommandPalette] open recent note failed:", error);
+    } finally {
+      onClose();
+    }
+  }, [actions, onClose]);
+
   const runCommand = useCallback((command: WorkspaceCommand) => {
     command.run();
     onClose();
@@ -281,19 +333,26 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
       runCommand(visibleCommands[0]);
       return;
     }
-    if (!results.length) return;
+    const showingRecent = !normalizedQuery && !commandOnly && recentNotes.length > 0;
+    const activeListLength = showingRecent ? recentNotes.length : results.length;
+    if (!activeListLength) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIdx((index) => Math.min(index + 1, results.length - 1));
+      setActiveIdx((index) => Math.min(index + 1, activeListLength - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setActiveIdx((index) => Math.max(index - 1, 0));
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const result = results[activeIdx];
-      if (result) void jumpTo(result);
+      if (showingRecent) {
+        const recent = recentNotes[activeIdx];
+        if (recent) void openRecentNote(recent);
+      } else {
+        const result = results[activeIdx];
+        if (result) void jumpTo(result);
+      }
     }
-  }, [activeIdx, commandOnly, jumpTo, results, runCommand, visibleCommands]);
+  }, [activeIdx, commandOnly, jumpTo, normalizedQuery, openRecentNote, recentNotes, results, runCommand, visibleCommands]);
 
   useEffect(() => {
     const element = listRef.current?.querySelector<HTMLElement>(`[data-idx="${activeIdx}"]`);
@@ -350,8 +409,71 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
           </div>
 
           <div ref={listRef} className="max-h-[56vh] overflow-y-auto py-2">
+            {!normalizedQuery && !commandOnly && (recentNotes.length > 0 || recentLoading) && (
+              <section aria-label="最近编辑" data-command-palette-recent="" className="px-2 pb-1">
+                <div className="flex items-center justify-between px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock size={11} />
+                    最近编辑
+                  </span>
+                  {recentLoading && <Loader2 size={11} className="animate-spin" />}
+                </div>
+                <div className="space-y-0.5">
+                  {recentNotes.map((item, index) => {
+                    const active = index === activeIdx;
+                    const isSheet = item.noteType === "sheet" || item.noteType === "excel";
+                    const notebookName = item.notebookId ? notebookNameById.get(item.notebookId) : undefined;
+                    const formattedDate = formatAppDate(parseServerTime(item.updatedAt));
+                    return (
+                      <button
+                        key={item.id}
+                        data-idx={index}
+                        data-command-palette-recent-item={item.id}
+                        type="button"
+                        onMouseEnter={() => setActiveIdx(index)}
+                        onClick={() => void openRecentNote(item)}
+                        className={[
+                          "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all",
+                          active
+                            ? "bg-indigo-500/10 ring-1 ring-indigo-500/25"
+                            : "hover:bg-app-hover/70",
+                        ].join(" ")}
+                      >
+                        <span
+                          className={[
+                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                            isSheet ? "bg-sky-500/12 text-sky-500" : "bg-indigo-500/12 text-indigo-500",
+                          ].join(" ")}
+                        >
+                          {isSheet ? <Table2 size={14} /> : <FileText size={14} />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-tx-primary">
+                            {item.title || "(无标题)"}
+                          </span>
+                          {notebookName && (
+                            <span className="block truncate text-[11px] text-tx-tertiary">
+                              {notebookName}
+                            </span>
+                          )}
+                        </span>
+                        {formattedDate && (
+                          <span className="shrink-0 text-[11px] text-tx-tertiary">
+                            {formattedDate}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             {visibleCommands.length > 0 && (
-              <section aria-label="工作台命令" className="px-2">
+              <section
+                aria-label="工作台命令"
+                className={!normalizedQuery && !commandOnly && recentNotes.length > 0 ? "mx-2 mt-1.5 border-t border-app-border/70 pt-1.5" : "px-2"}
+              >
                 <div className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">
                   工作台命令
                 </div>
@@ -467,11 +589,15 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     commandOnly,
     jumpTo,
     loading,
+    notebookNameById,
     normalizedQuery,
     onClose,
     onInputKeyDown,
     open,
+    openRecentNote,
     query,
+    recentLoading,
+    recentNotes,
     results,
     runCommand,
     visibleCommands,

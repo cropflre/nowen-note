@@ -5,7 +5,7 @@
  * 保存可靠性由 ExcelSaveController 负责：只有服务端返回新 revision 才显示“已保存”。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, Loader2, RefreshCw, Save, Search, Sparkles, Upload, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, Loader2, Maximize2, Minimize2, RefreshCw, Save, Search, Sparkles, Upload, X } from "lucide-react";
 
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
 import type { NoteEditorHandle } from "@/components/editors/types";
@@ -32,6 +32,8 @@ import { cn } from "@/lib/utils";
 interface ExcelEditorProps {
   noteId: string;
   onRequestClose?: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }
 
 type UniverModules = Awaited<ReturnType<typeof loadUniverModules>>;
@@ -98,7 +100,7 @@ function warningList(items: string[]): string {
   return items.map((item) => `· ${item}`).join("\n");
 }
 
-export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps) {
+export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = false, onToggleFullscreen }: ExcelEditorProps) {
   const [title, setTitle] = useState("Excel 表格");
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -212,18 +214,59 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
     focusExcelMatch(findMatches[nextIndex]);
   }, [findIndex, findMatches, focusExcelMatch]);
 
+  const saveNow = useCallback(async () => {
+    if (loading || loadError) return;
+    if (!canEdit) {
+      toast.info("当前表格为只读模式");
+      return;
+    }
+    const controller = controllerRef.current;
+    if (!controller) return;
+    try {
+      // 若用户正在单元格内输入文字，先提交当前单元格编辑再落盘。
+      const wb = apiRef.current?.getActiveWorkbook() as { endEditingAsync?: (save?: boolean) => Promise<boolean> } | null;
+      if (typeof wb?.endEditingAsync === "function") {
+        await wb.endEditingAsync(true);
+      }
+    } catch {
+      // 忽略 Univer 无活动编辑态时的异常
+    }
+    const currentStatus = controller.state.status;
+    if (currentStatus === "conflict") {
+      toast.warning("表格存在版本冲突，请在上方选择处理方式");
+      return;
+    }
+    if (currentStatus === "failed" || currentStatus === "retrying") {
+      await controller.retryNow();
+      if (controller.state.status === "saved") toast.success("已保存");
+      return;
+    }
+    if (!controller.hasUnsavedChanges) {
+      toast.success("已保存");
+      return;
+    }
+    const ok = await controller.flush();
+    if (ok) toast.success("已保存");
+  }, [canEdit, loadError, loading]);
+
   useEffect(() => {
-    // Univer 渲染在 Canvas 上，浏览器原生 Ctrl/Cmd+F 无法搜索单元格，接管快捷键聚焦表内查找。
+    // Univer 渲染在 Canvas 上：接管 Ctrl/Cmd+F 聚焦表内查找，接管 Ctrl/Cmd+S 立即保存。
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "f") {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "f") {
         event.preventDefault();
         findInputRef.current?.focus();
         findInputRef.current?.select();
+      } else if (key === "s" && !event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        void saveNow();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [saveNow]);
 
   useEffect(() => {
     let cancelled = false;
@@ -474,6 +517,20 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
   const { status } = saveState;
   const problem = status === "conflict" || status === "failed" || status === "retrying";
 
+  useEffect(() => {
+    // 切换全屏/还原时通知 Univer 重新计算画布宽高，避免右侧留白或裁切。
+    const frame = window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    const timer = window.setTimeout(() => {
+      window.dispatchEvent(new Event("resize"));
+    }, 220);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [isFullscreen]);
+
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden bg-app-bg">
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-app-bg" data-excel-editor>
@@ -492,6 +549,25 @@ export default function ExcelEditor({ noteId, onRequestClose }: ExcelEditorProps
         )}
         {(status === "failed" || status === "retrying") && (
           <button className="excel-tool" onClick={() => void controllerRef.current?.retryNow()}><RefreshCw size={13} />重试</button>
+        )}
+        {onToggleFullscreen && (
+          <button
+            type="button"
+            data-excel-fullscreen-toggle={isFullscreen ? "exit" : "enter"}
+            aria-pressed={isFullscreen}
+            aria-label={isFullscreen ? "退出全屏" : "全屏展示"}
+            title={isFullscreen ? "退出全屏" : "全屏展示"}
+            onClick={onToggleFullscreen}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors",
+              isFullscreen
+                ? "bg-accent-primary/10 font-medium text-accent-primary hover:bg-accent-primary/15"
+                : "text-tx-tertiary hover:bg-app-hover hover:text-tx-primary",
+            )}
+          >
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            <span className="hidden sm:inline">{isFullscreen ? "退出全屏" : "全屏"}</span>
+          </button>
         )}
         {onRequestClose && (
           <button className="rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover" onClick={onRequestClose} aria-label="关闭表格">
