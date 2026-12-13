@@ -4132,7 +4132,7 @@ const moveToTrash = useCallback(async () => {
       </AnimatePresence>
 
       {/* Desktop Editor Header */}
-      <div className="hidden md:flex min-w-0 items-center justify-between gap-3 px-4 py-2 border-b border-app-border bg-app-surface/30 transition-colors">
+      <div className="hidden md:flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 xl:px-4 py-2 border-b border-app-border bg-app-surface/30 transition-colors">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {(navHistory.canGoBack || navHistory.canGoForward) && (
             <div className="flex shrink-0 items-center gap-0.5 mr-0.5" data-note-nav-history="">
@@ -4299,15 +4299,6 @@ const moveToTrash = useCallback(async () => {
             >
               <Crosshair size={13} />
             </button>
-          )}
-          {collabYDoc && (
-            <span
-              className="inline-flex shrink-0 items-center gap-1 rounded border border-accent-primary/20 bg-accent-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-accent-primary"
-              title="Live 协同编辑"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-accent-primary animate-pulse" />
-              Live
-            </span>
           )}
           <NoteColorMarkPicker
             value={activeNote.colorMark}
@@ -5707,7 +5698,7 @@ function SyncIndicator({
           <>
             {android ? "已保存到本机" : t('editor.savedStatus')}
             {!android && lastSyncedAt && (
-              <span className="ml-1 opacity-70">
+              <span className="ml-1 hidden opacity-70 2xl:inline">
                 · {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}
               </span>
             )}
