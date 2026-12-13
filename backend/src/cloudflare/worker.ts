@@ -15,6 +15,7 @@ interface Env {
   ASSETS: Fetcher;
   ATTACHMENTS: DurableObjectNamespace;
   ADMIN_PASSWORD?: string;
+  NOWEN_CLOUDFLARE_DEMO?: string;
 }
 
 function randomSecret(): string {
@@ -44,6 +45,7 @@ export class NowenDO extends DurableObject<Env> {
       processEnv.NODE_ENV = "production";
       processEnv.NOWEN_APP_VERSION = __NOWEN_WORKER_VERSION__;
       processEnv.ADMIN_PASSWORD = env.ADMIN_PASSWORD;
+      processEnv.NOWEN_CLOUDFLARE_DEMO = env.NOWEN_CLOUDFLARE_DEMO === "1" ? "1" : "0";
       await import("./preload");
       setRuntimeAttachmentStorage(createDurableAttachmentStorage(env.ATTACHMENTS));
       const { bootWorkerRuntime, fetchApp } = await import("./app");
