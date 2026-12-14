@@ -771,7 +771,7 @@ sharesRouter.post("/note/:noteId/versions/:versionId/restore", (c) => {
     return db.prepare(`
       SELECT id, userId, notebookId, workspaceId, title, content, contentText, isPinned,
         CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END AS isFavorite,
-        isLocked, isArchived, isTrashed, version, sortOrder, createdAt, updatedAt, trashedAt, contentFormat
+        isLocked, isArchived, isTrashed, version, sortOrder, createdAt, updatedAt, trashedAt, contentFormat, colorMark
       FROM notes WHERE id = ?
     `).get(userId, noteId) as any;
   })();
@@ -806,6 +806,7 @@ sharesRouter.post("/note/:noteId/versions/:versionId/restore", (c) => {
         isTrashed: updated.isTrashed,
         notebookId: updated.notebookId,
         workspaceId: updated.workspaceId,
+        colorMark: updated.colorMark ?? null,
       },
       actorUserId: userId,
       actorConnectionId: null,

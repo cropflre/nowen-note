@@ -1526,6 +1526,7 @@ app.put("/:id", async (c) => {
           isTrashed: n.isTrashed,
           notebookId: n.notebookId,
           workspaceId: n.workspaceId,
+          colorMark: n.colorMark ?? null,
         },
         actorUserId: userId,
         actorConnectionId: actorConnectionId || null,

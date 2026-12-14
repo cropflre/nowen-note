@@ -2387,7 +2387,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
           isTrashed: note.isTrashed,
           notebookId: note.notebookId,
           workspaceId: note.workspaceId,
-          colorMark: note.colorMark,
+          ...(note.colorMark !== undefined ? { colorMark: note.colorMark } : {}),
         } as any);
       } else {
         // 当前筛选下原本没有这条笔记；可能是移动/恢复/新建，低频场景全量刷新更稳。

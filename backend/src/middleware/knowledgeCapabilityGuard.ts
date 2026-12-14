@@ -198,7 +198,8 @@ export async function enforceKnowledgeNoteCapabilities(c: Context, next: Next) {
   if (body.isLocked !== undefined) requirements.add("canManageMembers");
   if (
     body.title !== undefined || body.content !== undefined || body.contentText !== undefined ||
-    body.contentFormat !== undefined || body.isPinned !== undefined || body.isArchived !== undefined
+    body.contentFormat !== undefined || body.isPinned !== undefined || body.isArchived !== undefined ||
+    body.colorMark !== undefined
   ) requirements.add("canEdit");
   if (body.isFavorite !== undefined && requirements.size === 0) requirements.add("canView");
 

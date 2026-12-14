@@ -1882,6 +1882,7 @@ function OrdinaryEditorPane({
       isTrashed: fresh.isTrashed,
       notebookId: fresh.notebookId,
       workspaceId: fresh.workspaceId,
+      colorMark: fresh.colorMark ?? null,
     } as any);
     actions.updateNoteTab({
       id: fresh.id,
@@ -1891,6 +1892,7 @@ function OrdinaryEditorPane({
       isLocked: fresh.isLocked,
       isTrashed: fresh.isTrashed,
       notebookId: fresh.notebookId,
+      colorMark: fresh.colorMark ?? null,
     });
     actions.setLastSynced(new Date().toISOString());
   }
@@ -2078,6 +2080,7 @@ function OrdinaryEditorPane({
         isTrashed: note.isTrashed,
         notebookId: note.notebookId,
         workspaceId: note.workspaceId,
+        ...(note.colorMark !== undefined ? { colorMark: note.colorMark } : {}),
       } as any);
       actions.updateNoteTab({
         id: note.id,
@@ -2087,8 +2090,11 @@ function OrdinaryEditorPane({
         isLocked: note.isLocked,
         isTrashed: note.isTrashed,
         notebookId: note.notebookId,
+        ...(note.colorMark !== undefined ? { colorMark: note.colorMark } : {}),
       });
 
+      const myConnectionId = realtime.getConnectionId();
+      if (msg?.actorConnectionId && myConnectionId && msg.actorConnectionId === myConnectionId) return;
       const cur = activeNoteRef.current;
       if (!isRemoteVersionNewer(cur, { noteId: note.id, version: note.version })) return;
       void applyRemoteNoteUpdate({
@@ -2833,7 +2839,9 @@ function OrdinaryEditorPane({
     haptic.light();
     const updated = await api.updateNote(activeNote.id, { colorMark });
     const nextColor = updated.colorMark ?? colorMark;
-    actions.setActiveNote({ ...updated, colorMark: nextColor });
+    const nextNote = { ...updated, colorMark: nextColor };
+    activeNoteRef.current = nextNote;
+    actions.setActiveNote(nextNote);
     actions.updateNoteInList({ id: updated.id, colorMark: nextColor });
     actions.updateNoteTab({ id: updated.id, colorMark: nextColor } as unknown as Partial<import("@/store/AppContext").OpenNoteTab> & { id: string; });
     try {

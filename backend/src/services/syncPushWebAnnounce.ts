@@ -41,11 +41,12 @@ export function announceSyncPushedNotes(
 function announceOne(db: Database.Database, userId: string, change: SyncPushedNoteChange): void {
   const note = db.prepare(`
     SELECT id, notebookId, workspaceId, title, content, contentText, contentFormat,
-      isPinned, isTrashed, version, updatedAt
+      isPinned, isTrashed, version, updatedAt, colorMark
     FROM notes WHERE id = ?
   `).get(change.noteId) as {
     id: string; notebookId: string | null; workspaceId: string | null; title: string; content: string;
     contentText: string; contentFormat: string; isPinned: number; isTrashed: number; version: number; updatedAt: string;
+    colorMark: string | null;
   } | undefined;
 
   if (change.operation === "delete" || !note) {
@@ -85,6 +86,7 @@ function announceOne(db: Database.Database, userId: string, change: SyncPushedNo
       isTrashed: note.isTrashed,
       notebookId: note.notebookId,
       workspaceId: note.workspaceId,
+      colorMark: note.colorMark ?? null,
     },
     actorUserId: userId,
     actorConnectionId: null,
