@@ -408,6 +408,10 @@ test('GitHub Actions 发布与 CI 工作流正确接入 fpk-native 双架构构�
     assert.equal(packJob['runs-on'], 'ubuntu-latest');
     const packRuns = packJob.steps.map((s) => s.run || '').join('\n');
     assert.match(packRuns, /node scripts\/release-cloud-ci\.mjs fpk-native/);
+    const packStep = packJob.steps.find((s) => /node scripts\/release-cloud-ci\.mjs fpk-native/.test(s.run || ''));
+    assert.ok(packStep, 'fpk-native 打包步骤缺失');
+    assert.equal(packStep.env.NOWEN_FNOS_SIGNING_KEY_B64, '${{ secrets.NOWEN_FNOS_SIGNING_KEY_B64 }}');
+    assert.equal(packStep.env.NOWEN_FNOS_SIGNING_CRT_B64, '${{ secrets.NOWEN_FNOS_SIGNING_CRT_B64 }}');
     const uploadStep = packJob.steps.find((s) => s.uses?.startsWith('actions/upload-artifact'));
     assert.equal(uploadStep.with.name, 'release-fpk-native');
     assert.ok(buildWf.jobs.manifest.needs.includes('fpk-native'));
@@ -416,4 +420,49 @@ test('GitHub Actions 发布与 CI 工作流正确接入 fpk-native 双架构构�
     assert.deepEqual(ciWf.on.push.branches, ['main', 'release/**']);
     assert.ok(ciWf.on.push.paths.includes('scripts/fpk-native/**'));
     assert.ok(ciWf.on.pull_request.paths.includes('.github/workflows/release-build.yml'));
+});
+
+test('setupFnpackSigning 支持按 Secrets 自动导入与清理飞牛签名证书', async () => {
+    const { setupFnpackSigning } = await import('../release-cloud-ci.mjs');
+
+    // 未配置签名 Secrets 时跳过，不影响无签名调试构建
+    const noopCleanup = await setupFnpackSigning('/tmp/fnpack', {}, () => {
+        throw new Error('不应调用 fnpack');
+    });
+    await noopCleanup();
+
+    // 仅配置其中一个时应明确报错
+    await assert.rejects(
+        () => setupFnpackSigning('/tmp/fnpack', { NOWEN_FNOS_SIGNING_KEY_B64: 'a2V5' }, () => ''),
+        /NOWEN_FNOS_SIGNING_KEY_B64.*NOWEN_FNOS_SIGNING_CRT_B64/,
+    );
+
+    // 两者均配置时应写入临时文件、调用 cert import 与 status，并在 cleanup 后移除临时目录
+    const calls = [];
+    let importedKeyDir = '';
+    const cleanup = await setupFnpackSigning(
+        '/tmp/fnpack',
+        {
+            NOWEN_FNOS_SIGNING_KEY_B64: Buffer.from('dummy-key').toString('base64'),
+            NOWEN_FNOS_SIGNING_CRT_B64: Buffer.from('dummy-crt').toString('base64'),
+        },
+        (bin, args) => {
+            calls.push({ bin, args });
+            if (args[0] === 'cert' && args[1] === 'import') {
+                const keyIdx = args.indexOf('-key');
+                const crtIdx = args.indexOf('-crt');
+                assert.ok(keyIdx > 0 && crtIdx > 0);
+                assert.equal(readFileSync(args[keyIdx + 1], 'utf8'), 'dummy-key');
+                assert.equal(readFileSync(args[crtIdx + 1], 'utf8'), 'dummy-crt');
+                importedKeyDir = join(args[keyIdx + 1], '..');
+            }
+            return 'cert ok';
+        },
+    );
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0].args.slice(0, 2), ['cert', 'import']);
+    assert.deepEqual(calls[1].args, ['cert', 'status']);
+    assert.equal(existsSync(importedKeyDir), true);
+    await cleanup();
+    assert.equal(existsSync(importedKeyDir), false);
 });

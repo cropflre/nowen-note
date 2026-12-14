@@ -1,7 +1,8 @@
 // Runner-only build helpers. Local entrypoints dispatch workflows; they never call this file.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readdir, readFile, writeFile, mkdir, lstat, copyFile, chmod, appendFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile, mkdir, mkdtemp, rm, lstat, copyFile, chmod, appendFile } from 'node:fs/promises';
+import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -187,12 +188,49 @@ async function downloadVerifiedFnpack() {
   await writeFile(binary, bytes, { mode: 0o700 });
   return binary;
 }
+export async function setupFnpackSigning(binary, env = e, execute = run) {
+  const keyB64 = String(env.NOWEN_FNOS_SIGNING_KEY_B64 || '').replace(/\s+/g, '');
+  const crtB64 = String(env.NOWEN_FNOS_SIGNING_CRT_B64 || '').replace(/\s+/g, '');
+  if (!keyB64 && !crtB64) return async () => {};
+  if (!keyB64 || !crtB64) {
+    throw Error('飞牛 FPK 签名需要同时配置 NOWEN_FNOS_SIGNING_KEY_B64 与 NOWEN_FNOS_SIGNING_CRT_B64');
+  }
+  const keyBytes = Buffer.from(keyB64, 'base64');
+  const crtBytes = Buffer.from(crtB64, 'base64');
+  if (!keyBytes.length || !crtBytes.length) {
+    throw Error('飞牛 FPK 签名密钥或证书内容为空');
+  }
+  const certDir = await mkdtemp(join(env.RUNNER_TEMP || tmpdir(), 'nowen-fnos-signing-'));
+  const keyPath = join(certDir, 'developer.key');
+  const crtPath = join(certDir, 'developer.crt');
+  try {
+    await writeFile(keyPath, keyBytes, { mode: 0o600 });
+    await writeFile(crtPath, crtBytes, { mode: 0o644 });
+    execute(binary, ['cert', 'import', '-key', keyPath, '-crt', crtPath]);
+    const status = execute(binary, ['cert', 'status']);
+    if (status) console.log(`[fnos-signing] ${status}`);
+  } catch (error) {
+    await rm(certDir, { recursive: true, force: true });
+    throw error;
+  }
+  return async () => {
+    await rm(certDir, { recursive: true, force: true });
+    if (env.GITHUB_ACTIONS === 'true') {
+      await rm(join(homedir(), '.fnpack'), { recursive: true, force: true });
+    }
+  };
+}
 async function nas() {
   const targets = JSON.parse(e.RC_TARGETS);
   for (const arch of ['amd64', 'arm64']) await loadImage(`cloud-artifacts/release-docker-${arch}`, e.RC_VERSION, e.GITHUB_SHA, arch);
   if (targets.includes('fpk')) {
     const binary = await downloadVerifiedFnpack();
-    run('node', ['scripts/fpk/build-fpk.mjs'], { env: { ...e, DOCKERHUB_REPO: CLOUD_REPO, FPK_IMAGE_TAG: `v${e.RC_VERSION}`, FNPACK_BIN: binary } });
+    const cleanupSigning = await setupFnpackSigning(binary);
+    try {
+      run('node', ['scripts/fpk/build-fpk.mjs'], { env: { ...e, DOCKERHUB_REPO: CLOUD_REPO, FPK_IMAGE_TAG: `v${e.RC_VERSION}`, FNPACK_BIN: binary } });
+    } finally {
+      await cleanupSigning();
+    }
     await stageFiles('dist-fpk', 'release-fpk', /\.fpk$/);
   }
   if (targets.includes('upk')) {
@@ -204,6 +242,7 @@ async function nas() {
 async function fpkNative() {
   const { assertStagedNativeFpkDir } = await import('./fpk-native/lib.mjs');
   const binary = await downloadVerifiedFnpack();
+  const cleanupSigning = await setupFnpackSigning(binary);
   const stageBase = 'fpk-native-stages';
   const workRoot = join(e.RUNNER_TEMP, 'fpk-native-pack');
   await mkdir(workRoot, { recursive: true });
@@ -213,29 +252,33 @@ async function fpkNative() {
     { key: 'x86', platform: 'x86', fileArch: 'x86_64' },
     { key: 'arm', platform: 'arm', fileArch: 'arm64' },
   ];
-  for (const spec of specs) {
-    const archive = join(stageBase, `fpk-native-stage-${spec.key}`, `stage-${spec.fileArch}.tar.gz`);
-    const extractRoot = join(workRoot, spec.fileArch);
-    await mkdir(extractRoot, { recursive: true });
-    run('tar', ['-xzf', archive, '-C', extractRoot]);
-    const workDir = join(extractRoot, `nowen-note-native-${e.RC_VERSION}-${spec.fileArch}`);
-    assertStagedNativeFpkDir(workDir, {
-      appName: 'nowen-note',
-      version: e.RC_VERSION,
-      platform: spec.platform,
-      servicePort: '3501',
-    });
+  try {
+    for (const spec of specs) {
+      const archive = join(stageBase, `fpk-native-stage-${spec.key}`, `stage-${spec.fileArch}.tar.gz`);
+      const extractRoot = join(workRoot, spec.fileArch);
+      await mkdir(extractRoot, { recursive: true });
+      run('tar', ['-xzf', archive, '-C', extractRoot]);
+      const workDir = join(extractRoot, `nowen-note-native-${e.RC_VERSION}-${spec.fileArch}`);
+      assertStagedNativeFpkDir(workDir, {
+        appName: 'nowen-note',
+        version: e.RC_VERSION,
+        platform: spec.platform,
+        servicePort: '3501',
+      });
 
-    const packOut = join(workRoot, `out-${spec.fileArch}`);
-    await mkdir(packOut, { recursive: true });
-    run(binary, ['build', '-d', workDir], { cwd: packOut });
-    const generated = [
-      ...(await readdir(packOut)).filter(f => f.toLowerCase().endsWith('.fpk')).map(f => join(packOut, f)),
-      ...(await readdir(workDir)).filter(f => f.toLowerCase().endsWith('.fpk')).map(f => join(workDir, f)),
-    ];
-    if (generated.length !== 1) throw Error(`原生 FPK (${spec.fileArch}) 打包产物数量异常：${generated.length}`);
-    const dest = join('release-fpk-native', `nowen-note-native-${e.RC_VERSION}-${spec.fileArch}.fpk`);
-    await copyFile(generated[0], dest);
+      const packOut = join(workRoot, `out-${spec.fileArch}`);
+      await mkdir(packOut, { recursive: true });
+      run(binary, ['build', '-d', workDir], { cwd: packOut });
+      const generated = [
+        ...(await readdir(packOut)).filter(f => f.toLowerCase().endsWith('.fpk')).map(f => join(packOut, f)),
+        ...(await readdir(workDir)).filter(f => f.toLowerCase().endsWith('.fpk')).map(f => join(workDir, f)),
+      ];
+      if (generated.length !== 1) throw Error(`原生 FPK (${spec.fileArch}) 打包产物数量异常：${generated.length}`);
+      const dest = join('release-fpk-native', `nowen-note-native-${e.RC_VERSION}-${spec.fileArch}.fpk`);
+      await copyFile(generated[0], dest);
+    }
+  } finally {
+    await cleanupSigning();
   }
   const files = await artifactInventory('release-fpk-native');
   verifyNativeFpk('release-fpk-native', files, e.RC_VERSION);

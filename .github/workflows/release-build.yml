@@ -185,6 +185,8 @@ jobs:
           RC_TARGETS: ${{ needs.plan.outputs.targets }}
           FNPACK_URL: ${{ vars.FNPACK_URL }}
           FNPACK_SHA256: ${{ vars.FNPACK_SHA256 }}
+          NOWEN_FNOS_SIGNING_KEY_B64: ${{ secrets.NOWEN_FNOS_SIGNING_KEY_B64 }}
+          NOWEN_FNOS_SIGNING_CRT_B64: ${{ secrets.NOWEN_FNOS_SIGNING_CRT_B64 }}
         run: node scripts/release-cloud-ci.mjs nas
       - uses: actions/upload-artifact@v4
         if: contains(fromJSON(needs.plan.outputs.targets), 'fpk')
@@ -247,6 +249,8 @@ jobs:
           RC_VERSION: ${{ inputs.version }}
           FNPACK_URL: ${{ vars.FNPACK_URL }}
           FNPACK_SHA256: ${{ vars.FNPACK_SHA256 }}
+          NOWEN_FNOS_SIGNING_KEY_B64: ${{ secrets.NOWEN_FNOS_SIGNING_KEY_B64 }}
+          NOWEN_FNOS_SIGNING_CRT_B64: ${{ secrets.NOWEN_FNOS_SIGNING_CRT_B64 }}
         run: node scripts/release-cloud-ci.mjs fpk-native
       - uses: actions/upload-artifact@v4
         with:
