@@ -32,6 +32,7 @@ import {
 import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
 import FolderPasswordDialog from "@/components/FolderPasswordDialog";
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
+import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
 import KnowledgeTreeInlineRename from "@/components/KnowledgeTreeInlineRename";
 import {
   KnowledgeTreeBatchMovePanel,
@@ -375,6 +376,7 @@ export default function MobileKnowledgeTreePanel({
   const [draft, setDraft] = useState<KnowledgeTreeInlineDraft | null>(null);
   const [createMenu, setCreateMenu] = useState<KnowledgeTreeCreateMenuState | null>(null);
   const [templatePicker, setTemplatePicker] = useState<{ parentId: string | null } | null>(null);
+  const [encryptedParent, setEncryptedParent] = useState<{ parentId: string | null } | null>(null);
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [compactDesktopToolbar, setCompactDesktopToolbar] = useState(false);
   const selectionAnchorRef = useRef<string | null>(null);
@@ -1986,6 +1988,10 @@ export default function MobileKnowledgeTreePanel({
           setCreateMenu(null);
           setTemplatePicker({ parentId: targetParentId });
         }}
+        onCreateEncrypted={(targetParentId) => {
+          setCreateMenu(null);
+          setEncryptedParent({ parentId: targetParentId });
+        }}
         onImport={(targetParentId, kind) => { void importIntoTree(targetParentId, kind); }}
       />
       <NoteTemplatePickerDialog
@@ -1995,6 +2001,12 @@ export default function MobileKnowledgeTreePanel({
         onCreate={createFromTemplate}
         onCreatePlugin={createFromPluginTemplate}
       />
+      {encryptedParent && (
+        <EncryptedNoteCreateDialog
+          parentId={encryptedParent.parentId}
+          onClose={() => setEncryptedParent(null)}
+        />
+      )}
     </section>
   );
 }

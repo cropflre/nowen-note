@@ -902,7 +902,9 @@ export type SharePermission = "view" | "comment" | "edit" | "edit_auth";
 
 export interface Share {
   id: string;
-  noteId: string;
+  resourceType?: "note" | "mindmap";
+  noteId: string | null;
+  mindmapId?: string | null;
   ownerId: string;
   shareToken: string;
   shareType: string;
@@ -975,8 +977,12 @@ export interface SharedMindMapSnapshot {
 }
 
 export interface SharedNoteContent {
+  /** 分享资源类型：note（默认）或 mindmap */
+  resourceType?: "note" | "mindmap";
   /** 关联的笔记 ID（访客编辑时作为伪 Note.id 使用） */
   noteId?: string;
+  mindmapId?: string;
+  mindmapData?: string;
   title: string;
   content: string;
   contentText: string;

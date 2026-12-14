@@ -28,6 +28,7 @@ import { useSiteSettings } from "@/hooks/useSiteSettings";
 interface ShareModalProps {
   noteId: string;
   noteTitle: string;
+  resourceType?: "note" | "mindmap";
   initialShareId?: string;
   onClose: () => void;
 }
@@ -40,7 +41,7 @@ function toLocalDateTime(value: string | null | undefined): string {
   return utcSqlToLocalDateTimeInput(value);
 }
 
-export default function ShareModal({ noteId, noteTitle, initialShareId, onClose }: ShareModalProps) {
+export default function ShareModal({ noteId, noteTitle, resourceType = "note", initialShareId, onClose }: ShareModalProps) {
   const { t, i18n } = useTranslation();
   const permissionLabel = (value: string) => value === "comment" ? t("shareUi.canComment") : value === "edit" ? t("shareUi.guestCanEdit") : value === "edit_auth" ? t("shareUi.signedInCanEdit") : t("shareUi.viewOnly");
   const { siteConfig, updatePublicWebOrigin } = useSiteSettings();
@@ -90,7 +91,9 @@ export default function ShareModal({ noteId, noteTitle, initialShareId, onClose 
   const loadShares = useCallback(async () => {
     setLoading(true);
     try {
-      const nextShares = await api.getSharesByNote(noteId);
+      const nextShares = resourceType === "mindmap"
+        ? await api.getSharesByMindMap(noteId)
+        : await api.getSharesByNote(noteId);
       setShares(nextShares);
       if (initialShareId && initialShareAppliedRef.current !== initialShareId) {
         const target = nextShares.find((share) => share.id === initialShareId);
@@ -108,7 +111,7 @@ export default function ShareModal({ noteId, noteTitle, initialShareId, onClose 
     } finally {
       setLoading(false);
     }
-  }, [initialShareId, noteId]);
+  }, [initialShareId, noteId, resourceType]);
 
   useEffect(() => { initialShareAppliedRef.current = null; }, [initialShareId, noteId]);
   useEffect(() => { void loadShares(); }, [loadShares]);
@@ -185,8 +188,8 @@ export default function ShareModal({ noteId, noteTitle, initialShareId, onClose 
         toast.success(t("shareUi.shareUpdated"));
       } else {
         const created = await api.createShare({
-          noteId,
-          permission,
+          ...(resourceType === "mindmap" ? { mindmapId: noteId } : { noteId }),
+          permission: resourceType === "mindmap" ? "view" : permission,
           password: password.trim() || undefined,
           expiresAt: common.expiresAt || undefined,
           maxViews: parsedMax || undefined,
@@ -278,7 +281,7 @@ export default function ShareModal({ noteId, noteTitle, initialShareId, onClose 
               <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/15 via-violet-500/15 to-sky-500/15 text-indigo-500 ring-1 ring-indigo-500/20 sm:flex">
                 <Link2 size={16} />
               </span>
-              <div className="min-w-0"><h2 className="font-semibold tracking-tight">{t("shareUi.shareNote")}</h2><p className="mt-0.5 max-w-xl truncate text-xs text-tx-tertiary">{noteTitle}</p></div>
+              <div className="min-w-0"><h2 className="font-semibold tracking-tight">{resourceType === "mindmap" ? t("shareUi.shareMindMap", { defaultValue: "分享思维导图" }) : t("shareUi.shareNote")}</h2><p className="mt-0.5 max-w-xl truncate text-xs text-tx-tertiary">{noteTitle}</p></div>
             </div>
             <button onClick={onClose} className="rounded-xl p-2 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary max-sm:p-1.5" aria-label={t("shareUi.close")}><X size={17} /></button>
           </header>
@@ -339,7 +342,7 @@ export default function ShareModal({ noteId, noteTitle, initialShareId, onClose 
             <section className="border-b border-app-border/75 bg-app-bg/35 p-5 max-sm:p-3 lg:border-b-0 lg:border-r">
               <div className="mb-4 flex items-center gap-2 max-sm:mb-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-500/12 text-indigo-500"><Settings2 size={14} /></span><h3 className="text-sm font-semibold">{editingId ? t("shareUi.editShareSettings") : t("shareUi.createNewShare")}</h3></div>
               <div className="space-y-3 max-sm:space-y-2">
-                <label className="block space-y-1"><span className="text-xs font-medium text-tx-secondary">{t("shareUi.permission")}</span><select className="h-10 w-full rounded-xl border border-app-border/85 bg-app-surface/90 px-3 text-sm outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 max-sm:h-9" value={permission} onChange={(event) => setPermission(event.target.value as SharePermission)}><option value="view">{t("shareUi.viewOnly")}</option><option value="comment">{t("shareUi.viewAndComment")}</option><option value="edit">{t("shareUi.guestCanEdit")}</option><option value="edit_auth">{t("shareUi.signedInCanEdit")}</option></select></label>
+                <label className="block space-y-1"><span className="text-xs font-medium text-tx-secondary">{t("shareUi.permission")}</span><select className="h-10 w-full rounded-xl border border-app-border/85 bg-app-surface/90 px-3 text-sm outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-65 max-sm:h-9" value={resourceType === "mindmap" ? "view" : permission} disabled={resourceType === "mindmap"} onChange={(event) => setPermission(event.target.value as SharePermission)}><option value="view">{t("shareUi.viewOnly")}</option>{resourceType !== "mindmap" && <><option value="comment">{t("shareUi.viewAndComment")}</option><option value="edit">{t("shareUi.guestCanEdit")}</option><option value="edit_auth">{t("shareUi.signedInCanEdit")}</option></>}</select></label>
                 {!editingId && (
                   <button
                     type="button"

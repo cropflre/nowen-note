@@ -9,7 +9,8 @@ import {
   Loader2, Check, Map as MapIcon, Image, FileImage, FileDown, MoreHorizontal,
   Undo2, Redo2, PanelLeft, ChevronLeft, ChevronRight, ChevronDown, Link as LinkIcon, StickyNote, ExternalLink, FileText, ArrowDownToLine, Spline, Square, Search as SearchIcon, ChevronUp, AlertTriangle, X, Copy, Sparkles
 } from "lucide-react";
-import { BookmarkPlus, CopyPlus, Flag, ListTodo, Paperclip, Trash2 } from "lucide-react";
+import { BookmarkPlus, CopyPlus, Flag, ListTodo, Paperclip, Share2, Trash2 } from "lucide-react";
+import ShareModal from "@/components/ShareModal";
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
 import type { NoteEditorHandle } from "@/components/editors/types";
 import {
@@ -1229,6 +1230,7 @@ export default function MindMapCenter({
 
   // 移动端检测
   const [isMobile, setIsMobile] = useState(false);
+  const [shareModalTarget, setShareModalTarget] = useState<{ id: string; title: string } | null>(null);
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
     check();
@@ -3835,6 +3837,18 @@ export default function MindMapCenter({
                 >
                   <SearchIcon size={16} />
                 </button>
+                {!embeddedMode && !mapData.isTemplate && activeMap && (
+                  <button
+                    type="button"
+                    data-mindmap-share-trigger="true"
+                    onClick={() => setShareModalTarget({ id: activeMap.id, title: activeMap.title })}
+                    className={cn(MT.toolbarBtn, shareModalTarget?.id === activeMap.id ? MT.toolbarBtnActive : "")}
+                    title={t("common.share", "分享")}
+                    aria-label={t("common.share", "分享")}
+                  >
+                    <Share2 size={16} />
+                  </button>
+                )}
                 {!isFlowchart && (<>
                 {activeMap && activeMap.canEdit !== false && (
                   <button
@@ -4375,10 +4389,22 @@ export default function MindMapCenter({
         <MindMapContextMenuOverlay
           menu={listContextMenu}
           onClose={() => setListContextMenu(null)}
+          onShare={() => {
+            setShareModalTarget({ id: listContextMenu.mapId, title: listContextMenu.title });
+            setListContextMenu(null);
+          }}
           onDownloadPNG={handleListDownloadPNG}
           onDownloadSVG={handleListDownloadSVG}
           onDownloadXmind={handleListDownloadXmind}
           t={t}
+        />
+      )}
+      {shareModalTarget && (
+        <ShareModal
+          resourceType="mindmap"
+          noteId={shareModalTarget.id}
+          noteTitle={shareModalTarget.title}
+          onClose={() => setShareModalTarget(null)}
         />
       )}
     </div>
@@ -4389,6 +4415,7 @@ export default function MindMapCenter({
 function MindMapContextMenuOverlay({
   menu,
   onClose,
+  onShare,
   onDownloadPNG,
   onDownloadSVG,
   onDownloadXmind,
@@ -4396,6 +4423,7 @@ function MindMapContextMenuOverlay({
 }: {
   menu: { x: number; y: number; mapId: string; title: string; isFlowchart: boolean };
   onClose: () => void;
+  onShare: () => void;
   onDownloadPNG: () => void;
   onDownloadSVG: () => void;
   onDownloadXmind: () => void;
@@ -4429,6 +4457,14 @@ function MindMapContextMenuOverlay({
       style={{ left: pos.x, top: pos.y }}
       onClick={(e) => e.stopPropagation()}
     >
+      <button
+        className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-primary ${MT.menuHover} transition-colors duration-150 ease-out`}
+        onClick={onShare}
+      >
+        <Share2 size={15} className="text-indigo-500" />
+        {t("common.share") || "分享"}
+      </button>
+      <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
       <button
         className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-primary ${MT.menuHover} transition-colors duration-150 ease-out`}
         onClick={onDownloadPNG}

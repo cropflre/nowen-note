@@ -4279,7 +4279,7 @@ export const api = {
   },
 
   // Shares (分享管理)
-  createShare: (data: { noteId: string; permission?: string; password?: string; expiresAt?: string; maxViews?: number }) =>
+  createShare: (data: { noteId?: string; mindmapId?: string; permission?: string; password?: string; expiresAt?: string; maxViews?: number }) =>
     request<Share>("/shares", { method: "POST", body: JSON.stringify(data) }),
   getShares: () => request<Share[]>("/shares"),
   getShareManagement: (params: import("@/types").ShareManagementQuery = {}) => {
@@ -4295,6 +4295,7 @@ export const api = {
     return request<import("@/types").ShareManagementResponse>(`/shares?${qs.toString()}`);
   },
   getSharesByNote: (noteId: string) => request<Share[]>(`/shares/note/${noteId}`),
+  getSharesByMindMap: (mindmapId: string) => request<Share[]>(`/shares/mindmap/${mindmapId}`),
   getShare: (id: string) => request<Share>(`/shares/${id}`),
   updateShare: (id: string, data: Partial<{ permission: string; password: string | null; expiresAt: string | null; maxViews: number | null; isActive: number; resetViews: boolean; rotateToken: boolean }>) =>
     request<Share>(`/shares/${id}`, { method: "PUT", body: JSON.stringify(data) }),

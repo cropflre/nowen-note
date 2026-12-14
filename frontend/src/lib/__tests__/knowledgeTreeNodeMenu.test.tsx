@@ -93,8 +93,12 @@ describe("knowledge tree node menu", () => {
       "new_note",
       "new_word",
       "new_markdown",
+      "new_plaintext",
       "new_ppt",
       "new_mindmap",
+      "new_excel",
+      "new_from_template",
+      "new_encrypted",
       "import_markdown",
       "import_word",
       "import_ppt",
@@ -118,7 +122,7 @@ describe("knowledge tree node menu", () => {
       resourceType: "mindmap",
       resourceId: "m1",
     }), null));
-    expect(actions).toEqual(["open", "rename", "move", "delete"]);
+    expect(actions).toEqual(["open", "share_mindmap", "rename", "move", "delete"]);
   });
 
   it("restores personal document flags and export formats", () => {

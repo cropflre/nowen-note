@@ -3,11 +3,13 @@ import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import React, { useEffect, useCallback, useState, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Pin, PinOff, Star, StarOff, Clock, FileText, FileCode, FileType2, Trash2, Menu, SlidersHorizontal, FolderInput, ChevronRight, ChevronDown, ChevronLeft, Folder, X, Check, Lock, Unlock, CalendarDays, RefreshCw, Share2, GripVertical, Download, ArrowUpDown, ArrowUp, ArrowDown, Image as ImageIcon, Printer, User as UserIcon, Sparkles, Tag as TagIcon, Loader2, FileUp, AlertTriangle, Copy, LayoutTemplate, SplitSquareHorizontal, SplitSquareVertical, ArrowLeftRight, Pencil, ShieldCheck, Palette, Search } from "lucide-react";
+import { Plus, Pin, PinOff, Star, StarOff, Clock, FileText, FileCode, FileType2, Trash2, Menu, SlidersHorizontal, FolderInput, ChevronRight, ChevronDown, ChevronLeft, Folder, X, Check, Lock, Unlock, CalendarDays, RefreshCw, Share2, GripVertical, Download, ArrowUpDown, ArrowUp, ArrowDown, Image as ImageIcon, Printer, User as UserIcon, Sparkles, Tag as TagIcon, Loader2, FileUp, AlertTriangle, Copy, LayoutTemplate, SplitSquareHorizontal, SplitSquareVertical, ArrowLeftRight, Pencil, ShieldCheck, Palette, Search, BrainCircuit, Presentation, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
 import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog";
+import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
+import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
 import ShareModal from "@/components/ShareModal";
 import { buildNoteContextMenuLayout } from "@/components/noteContextMenuLayout";
 import { useContextMenu } from "@/hooks/useContextMenu";
@@ -92,6 +94,9 @@ import {
 } from "@/lib/threeColumnFolderContents";
 import { isRootDocumentNotebookId } from "@/lib/rootDocumentCreatePolicy";
 import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
+import { isExcelCreationEnabled } from "@/lib/excelApi";
+import { defaultInlineCreateTitle, type KnowledgeTreeInlineCreateKind } from "@/lib/knowledgeTreeInlineCreate";
+import { pluginApi } from "@/lib/pluginApi";
 import {
   convertNoteContent,
   getNoteFormatConversionTarget,
@@ -99,6 +104,7 @@ import {
 } from "@/lib/noteFormatConversion";
 import { KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
+import { getCurrentMindMapAppId, pushMindMapAppPath, subscribeMindMapAppPath } from "@/lib/mindMapDeepLink";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { compactNotebookLabels, noteListPreview, noteListRowHeight } from "@/lib/noteListPresentation";
 import { NOTE_VISUAL_META, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
@@ -1789,11 +1795,23 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     ? threeColumnFolderContents.childFolders
     : [];
   const hasVisibleChildFolders = visibleChildFolders.length > 0;
+  const [activeMindMapId, setActiveMindMapId] = useState<string | null>(() => getCurrentMindMapAppId());
+  useEffect(() => subscribeMindMapAppPath(() => setActiveMindMapId(getCurrentMindMapAppId())), []);
 
   const { loadNote, cancelNoteLoad } = useNoteLoader();
   const { menu, menuRef, openMenu, closeMenu } = useContextMenu();
-  const [contextShareNote, setContextShareNote] = useState<{ id: string; title: string } | null>(null);
+  const [contextShareNote, setContextShareNote] = useState<{ id: string; title: string; resourceType?: "note" | "mindmap" } | null>(null);
   const [contextPermissionsNode, setContextPermissionsNode] = useState<KnowledgeTreeNode | null>(null);
+  const [contextExcelEnabled, setContextExcelEnabled] = useState(true);
+  const [contextTemplateParent, setContextTemplateParent] = useState<{ parentId: string | null } | null>(null);
+  const [contextEncryptedParent, setContextEncryptedParent] = useState<{ parentId: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!menu.isOpen) return;
+    let cancelled = false;
+    void isExcelCreationEnabled().then((enabled) => { if (!cancelled) setContextExcelEnabled(enabled); });
+    return () => { cancelled = true; };
+  }, [menu.isOpen]);
   // moveModal 新增 sourceWorkspaceId：源笔记所在工作区（null = 个人空间）。
   // 后端已强制"源/目标同 workspace"，这里把 UI 候选也按同一规则过滤，避免让用户
   // 选到必然会被 400 拒绝的跨空间笔记本。
@@ -2297,17 +2315,46 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     [sortedNotes, listExitSettleTick],
   );
 
+  const visibleMindmaps = useMemo(() => {
+    if (dateFilter || state.selectedTagIds.length > 0) return [];
+    let list: KnowledgeTreeNode[] = [];
+    if (state.viewMode === "notebook") {
+      list = currentFolderOnly
+        ? threeColumnFolderContents.directMindmaps
+        : threeColumnFolderContents.recursiveMindmaps;
+    } else if (state.viewMode === "all" || state.viewMode === "search") {
+      list = visibleFolderTreeNodes
+        .filter((node) => !node.isDeleted && node.resourceType === "mindmap")
+        .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+    }
+    const query = (state.searchQuery || "").trim().toLocaleLowerCase();
+    if (query) {
+      list = list.filter((node) => node.title.toLocaleLowerCase().includes(query));
+    }
+    return list;
+  }, [
+    currentFolderOnly,
+    dateFilter,
+    state.searchQuery,
+    state.selectedTagIds.length,
+    state.viewMode,
+    threeColumnFolderContents.directMindmaps,
+    threeColumnFolderContents.recursiveMindmaps,
+    visibleFolderTreeNodes,
+  ]);
+
   const displayedDirectNoteCount = currentFolderOnly
-    ? sortedNotes.length
-    : threeColumnFolderContents.directNoteCount;
+    ? sortedNotes.length + visibleMindmaps.length
+    : threeColumnFolderContents.directNoteCount + threeColumnFolderContents.directMindmaps.length;
   const displayedTotalNoteCount = currentFolderOnly
     ? Math.max(
-        sortedNotes.length,
+        sortedNotes.length + visibleMindmaps.length,
         threeColumnFolderContents.totalNoteCount
           - threeColumnFolderContents.directNoteCount
-          + sortedNotes.length,
+          + sortedNotes.length
+          + threeColumnFolderContents.recursiveMindmaps.length,
       )
-    : sortedNotes.length;
+    : sortedNotes.length + visibleMindmaps.length;
 
   const hasActiveFilters = directorySearchActive || !!dateFilter || state.selectedTagIds.length > 0;
   const showNotebookLabel = state.viewMode === "all"
@@ -3078,9 +3125,18 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         disabled: targetNote.isLocked === 1,
       },
       create: [
-        { id: "new_note", label: t("note.contextMenu.document"), icon: <FileText size={14} /> },
-        { id: "new_markdown", label: t("note.contextMenu.markdownDocument"), icon: <FileCode size={14} /> },
-        { id: "new_folder", label: t("note.contextMenu.folder"), icon: <Folder size={14} /> },
+        { id: "new_note", label: t("note.contextMenu.document"), icon: <FileText size={14} className="text-accent-primary" /> },
+        { id: "new_word", label: t("note.contextMenu.wordDocument"), icon: <FileType2 size={14} className="text-blue-500" /> },
+        { id: "new_markdown", label: t("note.contextMenu.markdownDocument"), icon: <FileCode size={14} className="text-emerald-500" /> },
+        { id: "new_folder", label: t("note.contextMenu.folder"), icon: <Folder size={14} className="text-amber-500" /> },
+        { id: "sep-note-create-template", label: "", separator: true },
+        { id: "new_from_template", label: t("note.contextMenu.fromTemplate"), icon: <LayoutTemplate size={14} className="text-violet-500" /> },
+        { id: "sep-note-create-more", label: "", separator: true },
+        { id: "new_ppt", label: t("note.contextMenu.pptDocument"), icon: <Presentation size={14} className="text-orange-500" /> },
+        { id: "new_plaintext", label: t("note.format.plainTextDocument"), icon: <FileText size={14} className="text-accent-primary" /> },
+        { id: "new_mindmap", label: t("note.contextMenu.mindmap"), icon: <BrainCircuit size={14} className="text-accent-primary" /> },
+        ...(contextExcelEnabled ? [{ id: "new_excel", label: t("note.contextMenu.excelDocument"), icon: <FileSpreadsheet size={14} className="text-emerald-600" /> }] : []),
+        { id: "new_encrypted", label: t("note.contextMenu.encryptedNote"), icon: <Lock size={14} className="text-amber-500" /> },
       ],
       flags: [
         {
@@ -3186,29 +3242,33 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
   const createFromContextNote = async (
     noteId: string,
-    nodeType: "note" | "markdown" | "folder",
+    kind: KnowledgeTreeInlineCreateKind,
   ) => {
     const sourceNode = await loadContextTreeNode(noteId);
-    const title = nodeType === "markdown"
-      ? "无标题 Markdown"
-      : nodeType === "folder"
-        ? "新建文件夹"
-        : t('common.untitledNote');
+    const title = kind === "note" ? t("common.untitledNote") : defaultInlineCreateTitle(kind);
+    const payload = {
+      parentId: sourceNode.id,
+      nodeType: (kind === "plaintext" ? "note" : kind) as "folder" | "note" | "markdown" | "word" | "ppt" | "mindmap" | "sheet" | "excel",
+      ...(kind === "plaintext" ? { contentFormat: "plaintext" as const } : {}),
+      title,
+    };
     const created = sourceNode.workspaceId
-      ? await knowledgeTreeApi.createForWorkspace(sourceNode.workspaceId, {
-          parentId: sourceNode.id,
-          nodeType,
-          title,
-        })
-      : await knowledgeTreeApi.create({ parentId: sourceNode.id, nodeType, title });
+      ? await knowledgeTreeApi.createForWorkspace(sourceNode.workspaceId, payload)
+      : await knowledgeTreeApi.create(payload);
 
     actions.setSelectedKnowledgeTreeParent(sourceNode.id);
-    revealCreatedKnowledgeTreeNote(sourceNode.id);
+    revealCreatedKnowledgeTreeNote(sourceNode.id, created.id);
     emitKnowledgeTreeRefresh("note-context-menu-created");
     actions.refreshNotes();
     actions.refreshNotebooks();
 
-    if (created.resourceType === "note") {
+    if (kind === "mindmap") {
+      pushMindMapAppPath(created.resourceId);
+      actions.setMobileView("editor");
+    } else if (kind === "excel") {
+      pushExcelAppPath(created.resourceId);
+      actions.setMobileView("editor");
+    } else if (created.resourceType === "note") {
       await handleSelectNote(created.resourceId);
     } else {
       toast.success("文件夹已创建");
@@ -3295,16 +3355,43 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         break;
       }
       case "new_note":
+      case "new_word":
       case "new_markdown":
+      case "new_plaintext":
+      case "new_ppt":
+      case "new_mindmap":
+      case "new_excel":
       case "new_folder": {
         haptic.light();
+        const kindMap: Record<string, KnowledgeTreeInlineCreateKind> = {
+          new_note: "note",
+          new_word: "word",
+          new_markdown: "markdown",
+          new_plaintext: "plaintext",
+          new_ppt: "ppt",
+          new_mindmap: "mindmap",
+          new_excel: "excel",
+          new_folder: "folder",
+        };
         try {
-          await createFromContextNote(
-            targetId,
-            actionId === "new_markdown" ? "markdown" : actionId === "new_folder" ? "folder" : "note",
-          );
+          await createFromContextNote(targetId, kindMap[actionId] || "note");
         } catch (error: any) {
           toast.error(error?.message || "新建失败");
+        }
+        break;
+      }
+      case "new_from_template":
+      case "new_encrypted": {
+        haptic.light();
+        try {
+          const sourceNode = await loadContextTreeNode(targetId);
+          if (actionId === "new_from_template") {
+            setContextTemplateParent({ parentId: sourceNode.id });
+          } else {
+            setContextEncryptedParent({ parentId: sourceNode.id });
+          }
+        } catch (error: any) {
+          toast.error(error?.message || "无法在此处新建内容");
         }
         break;
       }
@@ -4539,7 +4626,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         </div>
       ) : (
         <div className="shrink-0 border-b border-app-border/50 px-3 py-1.5">
-          <span className="text-xs text-tx-secondary" role="status">{t(hasActiveFilters || state.viewMode === "search" ? "noteList.matchCount" : "common.noteCount", { count: sortedNotes.length })}</span>
+          <span className="text-xs text-tx-secondary" role="status">{t(hasActiveFilters || state.viewMode === "search" ? "noteList.matchCount" : "common.noteCount", { count: sortedNotes.length + visibleMindmaps.length })}</span>
         </div>
       )}
 
@@ -5028,7 +5115,56 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             })}
           </AnimatePresence>
           )}
-          {state.notes.length === 0 && !state.isLoading && notesLoadError && (
+          {visibleMindmaps.length > 0 && (
+            <div className="space-y-1 pt-1" data-note-list-mindmaps="true">
+              {visibleMindmaps.map((mapNode) => {
+                const isActiveMap = activeMindMapId === mapNode.resourceId;
+                const isContextMap = menu.isOpen && menu.targetType === "mindmap" && menu.targetId === mapNode.id;
+                return (
+                  <button
+                    key={mapNode.id}
+                    type="button"
+                    data-note-list-mindmap-id={mapNode.resourceId}
+                    onClick={() => {
+                      pushMindMapAppPath(mapNode.resourceId);
+                      actions.setMobileView("editor");
+                    }}
+                    onContextMenu={(e) => {
+                      openMenu(e, mapNode.id, "mindmap");
+                    }}
+                    className={cn(
+                      "group relative flex w-full flex-col gap-1 rounded-xl border px-3 py-2.5 text-left transition-all",
+                      isActiveMap
+                        ? "border-accent-primary/40 bg-accent-primary/10 text-tx-primary shadow-xs"
+                        : isContextMap
+                          ? "border-accent-primary/30 bg-app-hover"
+                          : "border-transparent hover:border-app-border/60 hover:bg-app-hover/80",
+                    )}
+                    title={mapNode.title}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-tx-primary">
+                        {mapNode.title || t("mindMap.untitled", { defaultValue: "无标题导图" })}
+                      </span>
+                      <BrainCircuit size={14} className="shrink-0 text-accent-primary" />
+                    </div>
+                    {!titleOnly && (
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-tx-tertiary">
+                        <span className="truncate">{t("noteList.mindmapPreview", { defaultValue: "思维导图" })}</span>
+                        {showNoteTime && mapNode.updatedAt && (
+                          <span className="inline-flex shrink-0 items-center gap-1">
+                            <Clock size={10} />
+                            {formatTime(mapNode.updatedAt, t)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {state.notes.length === 0 && visibleMindmaps.length === 0 && !state.isLoading && notesLoadError && (
             <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
               <div className="w-16 h-16 rounded-2xl bg-accent-danger/10 flex items-center justify-center mb-4">
                 <AlertTriangle size={28} className="text-accent-danger/60" />
@@ -5061,7 +5197,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
               </div>
             </div>
           )}
-          {state.notes.length === 0 && !state.isLoading && !notesLoadError && hasVisibleChildFolders && (
+          {state.notes.length === 0 && visibleMindmaps.length === 0 && !state.isLoading && !notesLoadError && hasVisibleChildFolders && (
             <div className="flex flex-col items-center justify-center px-6 py-8 text-center">
               <Folder size={22} className="mb-2 text-amber-500/60" />
               <p className="text-xs font-medium text-tx-secondary">
@@ -5071,7 +5207,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
               </p>
             </div>
           )}
-          {state.notes.length === 0 && !state.isLoading && !notesLoadError && !hasVisibleChildFolders && (
+          {state.notes.length === 0 && visibleMindmaps.length === 0 && !state.isLoading && !notesLoadError && !hasVisibleChildFolders && (
             <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
               <div className={cn(
                 "w-16 h-16 rounded-2xl flex items-center justify-center mb-4",
@@ -5157,11 +5293,111 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         header={state.notes.find((n) => n.id === menu.targetId)?.title || t('noteList.note')}
       />
 
+      {/* MindMap Context Menu */}
+      {(() => {
+        const targetMapNode = menu.targetType === "mindmap"
+          ? visibleMindmaps.find((node) => node.id === menu.targetId) || visibleFolderTreeNodes.find((node) => node.id === menu.targetId) || null
+          : null;
+        const mindmapMenuItems: ContextMenuItem[] = targetMapNode
+          ? [
+              { id: "open", label: "打开脑图", icon: <BrainCircuit size={14} /> },
+              ...((!targetMapNode.sharedRootId || targetMapNode.access?.capabilities?.canReshare)
+                ? [{ id: "share_mindmap", label: t("common.share", "分享"), icon: <Share2 size={14} /> }]
+                : []),
+              ...(targetMapNode.access?.capabilities?.canEdit
+                ? [{ id: "rename", label: t("common.rename", "重命名"), icon: <Pencil size={14} /> }]
+                : []),
+              ...(targetMapNode.access?.capabilities?.canDelete
+                ? [{ id: "delete", label: t("noteList.moveToTrash", "移到回收站"), icon: <Trash2 size={14} />, danger: true }]
+                : []),
+            ]
+          : [];
+        return (
+          <ContextMenu
+            isOpen={menu.isOpen && menu.targetType === "mindmap" && !!targetMapNode}
+            x={menu.x}
+            y={menu.y}
+            menuRef={menuRef}
+            items={mindmapMenuItems}
+            header={targetMapNode?.title || t("mindMap.untitled", { defaultValue: "无标题导图" })}
+            onAction={async (actionId) => {
+              closeMenu();
+              if (!targetMapNode) return;
+              try {
+                if (actionId === "open") {
+                  pushMindMapAppPath(targetMapNode.resourceId);
+                  actions.setMobileView("editor");
+                } else if (actionId === "share_mindmap") {
+                  setContextShareNote({ id: targetMapNode.resourceId, title: targetMapNode.title, resourceType: "mindmap" });
+                } else if (actionId === "rename") {
+                  const nextTitle = await prompt({
+                    title: t("common.rename", "重命名"),
+                    defaultValue: targetMapNode.title,
+                  });
+                  if (!nextTitle?.trim() || nextTitle.trim() === targetMapNode.title) return;
+                  await knowledgeTreeApi.update(targetMapNode.id, { title: nextTitle.trim() });
+                  emitKnowledgeTreeRefresh("mindmap-renamed-from-note-list");
+                  toast.success(t("common.saved", "已保存"));
+                } else if (actionId === "delete") {
+                  const ok = await confirm({
+                    title: t("noteList.moveToTrash", "移到回收站"),
+                    description: `确定将“${targetMapNode.title}”移到回收站吗？`,
+                    danger: true,
+                  });
+                  if (!ok) return;
+                  await knowledgeTreeApi.remove(targetMapNode.id, "subtree");
+                  emitKnowledgeTreeRefresh("mindmap-deleted-from-note-list");
+                  toast.success(t("noteList.movedToTrash", "已移到回收站"));
+                }
+              } catch (err: any) {
+                toast.error(err?.message || t("common.operationFailed", "操作失败"));
+              }
+            }}
+          />
+        );
+      })()}
+
       {contextShareNote && (
         <ShareModal
+          resourceType={contextShareNote.resourceType || "note"}
           noteId={contextShareNote.id}
           noteTitle={contextShareNote.title}
           onClose={() => setContextShareNote(null)}
+        />
+      )}
+
+      <NoteTemplatePickerDialog
+        open={Boolean(contextTemplateParent)}
+        onClose={() => setContextTemplateParent(null)}
+        parentId={contextTemplateParent?.parentId ?? null}
+        onCreate={async (templateId) => {
+          const targetParentId = contextTemplateParent?.parentId ?? null;
+          const result = await noteTemplatesApi.createNote(templateId, targetParentId);
+          revealCreatedKnowledgeTreeNote(targetParentId, result.node.id);
+          emitKnowledgeTreeRefresh("note-context-menu-template-created");
+          actions.refreshNotes();
+          actions.refreshNotebooks();
+          await handleSelectNote(result.noteId);
+        }}
+        onCreatePlugin={async (pluginId, templateId, values) => {
+          const targetParentId = contextTemplateParent?.parentId ?? null;
+          const result = await pluginApi.createNoteFromTemplate(pluginId, templateId, {
+            workspaceId: getCurrentWorkspace(),
+            parentId: targetParentId,
+            values,
+          });
+          revealCreatedKnowledgeTreeNote(targetParentId, result.node.id);
+          emitKnowledgeTreeRefresh("note-context-menu-template-created");
+          actions.refreshNotes();
+          actions.refreshNotebooks();
+          await handleSelectNote(result.noteId);
+        }}
+      />
+
+      {contextEncryptedParent && (
+        <EncryptedNoteCreateDialog
+          parentId={contextEncryptedParent.parentId}
+          onClose={() => setContextEncryptedParent(null)}
         />
       )}
 

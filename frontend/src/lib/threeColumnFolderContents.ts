@@ -18,6 +18,8 @@ export interface ThreeColumnChildFolder {
 export interface ThreeColumnFolderContents {
   selectedFolder: KnowledgeTreeNode | null;
   childFolders: ThreeColumnChildFolder[];
+  directMindmaps: KnowledgeTreeNode[];
+  recursiveMindmaps: KnowledgeTreeNode[];
   directNoteCount: number;
   totalNoteCount: number;
 }
@@ -60,6 +62,8 @@ export function buildThreeColumnFolderContents(
   const empty: ThreeColumnFolderContents = {
     selectedFolder: null,
     childFolders: [],
+    directMindmaps: [],
+    recursiveMindmaps: [],
     directNoteCount: 0,
     totalNoteCount: 0,
   };
@@ -111,8 +115,28 @@ export function buildThreeColumnFolderContents(
     return total;
   };
 
+  const collectDescendantMindmaps = (parentId: string | null, seen = new Set<string>()): KnowledgeTreeNode[] => {
+    const result: KnowledgeTreeNode[] = [];
+    const siblings = childrenByParent.get(parentId) || [];
+    for (const child of siblings) {
+      if (child.resourceType === "mindmap" && !seen.has(child.id)) {
+        seen.add(child.id);
+        result.push(child);
+      }
+    }
+    for (const child of siblings) {
+      if (child.nodeType === "folder" && !seen.has(child.id)) {
+        seen.add(child.id);
+        result.push(...collectDescendantMindmaps(child.id, seen));
+      }
+    }
+    return result;
+  };
+
   const selectedParentId = selectedFolder?.id || null;
   const directChildren = childrenByParent.get(selectedParentId) || [];
+  const directMindmaps = directChildren.filter((node) => node.resourceType === "mindmap");
+  const recursiveMindmaps = collectDescendantMindmaps(selectedParentId);
   const directNoteCount = directChildren.filter((node) => (
     node.nodeType !== "folder" && node.resourceType === "note"
   )).length;
@@ -129,6 +153,8 @@ export function buildThreeColumnFolderContents(
   return {
     selectedFolder,
     childFolders,
+    directMindmaps,
+    recursiveMindmaps,
     directNoteCount,
     totalNoteCount: selectedFolder
       ? countDescendantNotes(selectedFolder.id)
