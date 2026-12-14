@@ -117,9 +117,11 @@ for (const { width, platform } of [
       await page.locator("button[type=submit]").click();
       await expect(page.getByPlaceholder("admin", { exact: true })).not.toBeVisible({ timeout: 20000 });
       await page.goto(`${server}/notes/${note.id}`);
-      // 协同文档同步完成后，EditorPane 会换 key（md-native-y-*）重建编辑器；等「Live」标记出现再操作，
+      // 协同文档同步完成后，EditorPane 会换 key（md-native-y-*）重建编辑器；等 data-collab-synced 就绪标记出现再操作，
       // 否则折叠、搜索可能落在马上被替换的旧编辑器上（CI 机器较慢时会偶发失败）。
-      await expect(page.getByTitle("Live 协同编辑")).toBeAttached();
+      await expect(page.locator(`[data-note-id="${note.id}"][data-collab-synced="true"]`)).toBeAttached();
+      // 移动端打开笔记默认进入阅读模式（#727），需先切到编辑模式才会出现可折叠的源码编辑器。
+      if (width < 640) await page.getByRole("button", { name: "进入编辑模式" }).tap();
       const editor = page.locator(".cm-editor").filter({ visible: true });
       const source = editor.locator(".cm-content");
       await expect(source).toContainText("hidden target");

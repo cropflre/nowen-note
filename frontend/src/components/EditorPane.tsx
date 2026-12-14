@@ -4746,7 +4746,7 @@ const moveToTrash = useCallback(async () => {
 
       {/* Editor (HTML Ԥ�� / MD / Tiptap ��ģʽ����) + Outline */}
       <div className="flex-1 flex overflow-hidden">
-        <div className="note-theme-surface flex-1 overflow-hidden relative" data-note-id={activeNote.id}>
+        <div className="note-theme-surface flex-1 overflow-hidden relative" data-note-id={activeNote.id} data-collab-synced={collabYDoc ? "true" : "false"}>
           {/* Phase 2: ʵʱЭ����������� / Զ�̸��� / Զ��ɾ�������� absolute ���㣬��ռ�ĵ���������ҳ�涶�� */}
           {false && pendingDraft ? (
             <div
