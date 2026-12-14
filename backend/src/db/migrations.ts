@@ -7,6 +7,7 @@ import { workspaceGroupsMigration } from "./workspaceGroupsMigration.js";
 import { syncAttachmentUpdateTriggerMigration } from "./syncAttachmentUpdateTriggerMigration.js";
 import { syncAttachmentGapsMigration } from "./syncAttachmentGapsMigration.js";
 import { copiedAttachmentRepairMigration } from "./copiedAttachmentRepairMigration.js";
+import { diaryAttachmentSyncMigration } from "./diaryAttachmentSyncMigration.js";
 import { migrationHubMigration, migrationHubRecoveryLedgerMigration } from "./migrationHubMigration.js";
 import { migrationDecisionsMigration } from "./migrationDecisionsMigration.js";
 import { migrationStableSourcesMigration } from "./migrationStableSourcesMigration.js";
@@ -496,6 +497,7 @@ export const MIGRATIONS: Migration[] = [
   financeCategoryParentMigration,
   syncAttachmentGapsMigration,
   copiedAttachmentRepairMigration,
+  diaryAttachmentSyncMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

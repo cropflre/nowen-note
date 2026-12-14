@@ -354,6 +354,12 @@ export function installMobileLocalModuleBridge(
     if (range?.mood) rows = rows.filter((row) => row.mood === range.mood);
     if (range?.q) rows = rows.filter((row) => String(row.contentText).toLowerCase().includes(range.q!.toLowerCase()));
     const items = rows.slice(0,limit).map((row) => ({ ...row,images:parseArray<string>(row.images),media:parseArray(row.media),attachments:parseArray(row.attachments) })) as unknown as Diary[];
+    // 本地时间线没有接口随附的签名地址，联网时换取；离线时图片本来也加载不了。
+    const attachmentIds = items.flatMap((item) => [...item.images, ...item.media.map((m) => m.id), ...(item.attachments || []).map((a) => a.id)]);
+    await Promise.race([
+      Promise.resolve(api.diaryImages?.sign?.([...new Set(attachmentIds)])).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
     return { items,hasMore:rows.length > items.length,nextCursor:null };
   };
   target.getDiaryStats = async (): Promise<DiaryStats> => {

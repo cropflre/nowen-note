@@ -97,7 +97,8 @@ function attachmentDownloadUrl(serverUrl, { apiBase, kind, attachmentId, signatu
   if (!["attachments", "task-attachments", "diary/attachments"].includes(kind)) return null;
   const url = new URL(server.origin);
   url.pathname = `${base.pathname}/${kind}/${attachmentId}`;
-  if (kind === "attachments") {
+  // 笔记附件和说说附件凭签名下载；旧版服务端的说说附件没有签名。
+  if (kind === "attachments" || (kind === "diary/attachments" && signature)) {
     for (const key of ["exp", "sig", "scope"]) {
       if (!signature?.[key]) return null;
       url.searchParams.set(key, signature[key]);

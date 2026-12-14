@@ -99,6 +99,19 @@ test("任务和说说附件限制文件名，取消或启动失败时清除副�
   }
 });
 
+test("说说附件带上签名下载", async () => {
+  const signature = { exp: "1", sig: "ab", scope: "v2.x" };
+  const result = await openAttachmentWithApp({
+    serverUrl, payload: { ...payload, kind: "diary/attachments", signature },
+    fetchFile: async url => {
+      assert.equal(url, payload.apiBase + "/diary/attachments/" + ATTACHMENT_ID + "?exp=1&sig=ab&scope=v2.x&download=1&proxy=1");
+      return download("note.pdf");
+    },
+    choose: async () => false,
+  });
+  assert.equal(result.error, "CANCELLED");
+});
+
 function makeFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-attachment-open-"));
   const relativePath = path.join("2026", "08", "physical-name.xlsx");

@@ -24,6 +24,12 @@ export function useAttachmentOpenWith() {
         const signed = detail.accessUrls?.[attachmentId];
         if (detail.id !== attachmentId || !signed) throw new Error("NO_ATTACHMENT_ACCESS");
         signature = Object.fromEntries(new URL(signed, apiBase).searchParams);
+      } else if (kind === "diary/attachments") {
+        await api.diaryImages.sign([attachmentId]).catch(() => {});
+        if (scope !== getOfflineQueueStorageKey() || workspace !== getCurrentWorkspace() || apiBase !== getBaseUrl()) return;
+        const params = new URL(api.diaryImages.urlFor(attachmentId), apiBase).searchParams;
+        // 旧版服务端的说说附件没有签名。
+        if (params.has("sig")) signature = Object.fromEntries(params);
       }
       toast.info(t("attachmentDetail.preparingCopy"));
       const result = await open({ attachmentId, apiBase, kind, signature });

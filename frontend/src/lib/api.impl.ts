@@ -65,6 +65,7 @@ import {
   type ServerPathCandidate,
 } from "@/lib/serverUrl";
 import { withShareSessionHeader } from "@/lib/shareSession";
+import { diaryAttachmentPath, rememberDiaryAccessUrls } from "./diaryMediaAccess";
 import { clearFolderUnlockTokens, folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 import { getServerTransportUrl, rememberServerInstanceId } from "./serverEndpointState";
 import { isRootDocumentNotebookId } from "@/lib/rootDocumentCreatePolicy";
@@ -1348,6 +1349,12 @@ export interface EmbeddedMcpStatus {
   enabled: boolean;
   allowWrite: boolean;
   publicUrl: string;
+}
+
+/** 记下说说响应里的签名地址，原样返回。 */
+function rememberDiaryAccess<T extends { accessUrls?: Record<string, string> }>(diary: T): T {
+  rememberDiaryAccessUrls(diary?.accessUrls);
+  return diary;
 }
 
 export const api = {
@@ -3748,7 +3755,7 @@ export const api = {
   postDiary: (data: { contentText: string; mood?: string; images?: string[]; media?: DiaryMediaItem[]; attachments?: DiaryAttachmentItem[]; createdAt?: string }) => {
     const ws = getCurrentWorkspace();
     const qs = ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : "";
-    return request<Diary>(`/diary${qs}`, { method: "POST", body: JSON.stringify(data) });
+    return request<Diary>(`/diary${qs}`, { method: "POST", body: JSON.stringify(data) }).then(rememberDiaryAccess);
   },
   getDiaryTimeline: (
     cursor?: string,
@@ -3768,7 +3775,10 @@ export const api = {
     const ws = workspaceOverride ?? getCurrentWorkspace();
     if (ws && ws !== "personal") params.set("workspaceId", ws);
     const qs = params.toString();
-    return request<DiaryTimeline>(`/diary/timeline${qs ? `?${qs}` : ""}`);
+    return request<DiaryTimeline>(`/diary/timeline${qs ? `?${qs}` : ""}`).then((timeline) => {
+      timeline?.items?.forEach(rememberDiaryAccess);
+      return timeline;
+    });
   },
   deleteDiary: (id: string) => request(`/diary/${id}`, { method: "DELETE" }),
   /**
@@ -3783,7 +3793,7 @@ export const api = {
     request<Diary>(`/diary/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
-    }),
+    }).then(rememberDiaryAccess),
   getDiaryStats: (range?: { from?: string; to?: string; mediaType?: string; mood?: string; q?: string }) => {
     const params = new URLSearchParams();
     if (range?.from) params.set("from", range.from);
@@ -4018,13 +4028,23 @@ export const api = {
           { status: res.status },
         );
       }
-      return res.json();
+      const uploaded = await res.json();
+      rememberDiaryAccessUrls(uploaded?.accessUrls);
+      return uploaded;
     },
     /** 删除一张悬空（未发布）的图片。已发布的图片只能通过删除整条说说级联清理。 */
     remove: (id: string) =>
       request<{ success: boolean }>(`/diary/attachments/${id}`, { method: "DELETE" }),
+    /** 为草稿、手机端本地时间线里的附件换取签名地址。 */
+    sign: async (ids: string[]): Promise<void> => {
+      if (!ids.length) return;
+      const result = await request<{ accessUrls?: Record<string, string> }>("/diary/attachments/access-urls", {
+        method: "POST", body: JSON.stringify({ ids: ids.slice(0, 500) }), _skipOfflineQueue: true,
+      });
+      rememberDiaryAccessUrls(result?.accessUrls);
+    },
     /** 拼出图片完整 URL，给 <img src> 用。 */
-    urlFor: (id: string): string => `${getBaseUrl()}/diary/attachments/${id}`,
+    urlFor: (id: string): string => `${getBaseUrl()}${diaryAttachmentPath(id).replace(/^\/api/, "")}`,
   },
 
   // ========== Files（文件管理模块：统一查看/上传/删除附件资源）==========

@@ -34,7 +34,11 @@
         { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001: copying a revoked team space gives the copies their own uploadable attachments" },
         { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001: copies made by an older version are relinked and queued for upload once" },
         { "file": "frontend/src/lib/__tests__/nativeWorkspaceCopy.test.ts", "case": "副本笔记改指向复制出的附件，推送的正文一致" },
-        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-001: the owner and permitted editors can still rename, move and delete attachments" }
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-001: the owner and permitted editors can still rename, move and delete attachments" },
+        { "file": "backend/tests/sync-v2-diary-attachment-server.test.ts", "case": "DCC-001: a diary attachment is stored only for a synced diary that references it, and is never overwritten" },
+        { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-001: a desktop uploads its diary files after the diary change has been pushed, once" },
+        { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-001: missing diary files are downloaded; ones the server lacks are retried later" },
+        { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" }
       ]
     },
     {
@@ -624,7 +628,14 @@
         { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a diary id is not enough to overwrite it" },
         { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a mindmap id is not enough to overwrite it" },
         { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a reminder id is not enough to change it" },
-        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-006: a desktop cannot trash a file it may no longer edit, nor another account's file" }
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-006: a desktop cannot trash a file it may no longer edit, nor another account's file" },
+        { "file": "backend/tests/sync-v2-diary-attachment-server.test.ts", "case": "DCC-006: another account cannot read, write or take over a personal diary attachment" },
+        { "file": "backend/tests/sync-v2-diary-attachment-server.test.ts", "case": "DCC-006: team diary attachments follow membership and the web edit permission" },
+        { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-006: files of another local account or a read-only team are not uploaded" },
+        { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-006: a download that does not match its declared type is not stored" },
+        { "file": "backend/tests/diary-file-attachments.test.ts", "case": "diary downloads need a signed address or a login, and the signature is rechecked on every request" },
+        { "file": "backend/tests/diary-file-attachments.test.ts", "case": "workspace diary attachments follow membership and the diaries switch" },
+        { "file": "frontend/src/lib/__tests__/diaryMediaAccess.test.ts", "case": "时间线下发的地址用于展示，退出登录后丢弃" }
       ]
     },
     {
@@ -758,7 +769,8 @@
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: only an explicit permanent delete removes a file from the server recycle bin" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: a file trashed and permanently deleted before the next sync is removed from the server" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: a desktop permanent delete keeps a file the server still references" },
-        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: the recycle bin purge marks its sync delete as explicit" }
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: the recycle bin purge marks its sync delete as explicit" },
+        { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" }
       ]
     },
     {

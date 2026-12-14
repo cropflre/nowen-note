@@ -24,6 +24,8 @@ export interface SyncScopeDescriptor {
   assetOrganization?: string;
   noteDeletionLifecycle?: "trash-before-delete-v1";
   taskRecurrenceLifecycle?: "v1";
+  /** 服务端支持说说附件通道；旧版服务端不下发，客户端保留待传。 */
+  diaryAttachments?: "v1";
   scopeKey: string;
   workspaceId: string | null;
   workspaceName: string | null;

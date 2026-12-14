@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { Hono } from "hono";
 import { closeDb, getDb } from "../src/db/schema";
-import { createAttachmentSignedUrl, createUserAttachmentScope } from "../src/lib/attachment-signed-url";
+import { createAttachmentSignedUrl, createDiaryAttachmentScope, createUserAttachmentScope } from "../src/lib/attachment-signed-url";
 import { signLoginToken, signSudoToken } from "../src/lib/auth-security";
 import attachments, { handleDownloadAttachment } from "../src/routes/attachments";
 import { handleDownloadTaskAttachment } from "../src/routes/task-attachments";
@@ -140,10 +140,15 @@ test("keeps preview, explicit proxy, HEAD and old configurations on the original
 
 test("task and diary file downloads use the same direct option without redirecting previews", async () => {
   writeObjectStorageConfig({ ...config, directDownload: true });
-  for (const url of ["/task-attachments/task-file", "/diary/attachments/diary-file"]) {
-    assert.equal((await app.request(url + "?download=1")).status, 302);
-    assert.equal(await (await app.request(url)).text(), "bytes");
-  }
+  const diarySigned = createAttachmentSignedUrl(
+    "/diary/attachments/diary-file",
+    "diary-file",
+    createDiaryAttachmentScope("owner", "diary-file"),
+  );
+  assert.equal((await app.request("/task-attachments/task-file?download=1")).status, 302);
+  assert.equal(await (await app.request("/task-attachments/task-file")).text(), "bytes");
+  assert.equal((await app.request(diarySigned + "&download=1")).status, 302);
+  assert.equal(await (await app.request(diarySigned)).text(), "bytes");
   assert.deepEqual(methods, ["GET", "GET"]);
 });
 

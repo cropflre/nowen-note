@@ -30,6 +30,7 @@ import noteTemplatesRouter from "./routes/note-templates";
 import offlineSyncRouter from "./routes/offline-sync";
 import syncV2Router from "./routes/sync-v2";
 import syncV2BlobRouter from "./routes/sync-v2-blob";
+import syncV2DiaryBlobRouter from "./routes/sync-v2-diary-blob";
 import syncLocalRouter from "./routes/sync-local";
 import clipperLocalRouter from "./routes/clipper-local";
 import blocksRouter from "./routes/blocks";
@@ -414,7 +415,7 @@ app.get("/api/backups/full-download/:token", handleFullBackupJobDownload);
 // 任务列表里的图片缩略图通过 <img src="/api/task-attachments/<id>"> 拉取。
 app.get("/api/task-attachments/:id", handleDownloadTaskAttachment);
 
-// 说说图片下载（同样不走 JWT，授权模型同上）。
+// 说说图片下载（同样不走 JWT，凭签名地址授权；带登录凭证的请求放行给 diaryRouter）。
 //   注意路径具体：/api/diary/attachments/:id，必须比 diaryRouter（在 JWT 之后挂的
 //   /api/diary/*）注册得**更早**，否则会被 JWT 中间件拦截。
 app.get("/api/diary/attachments/:id", handleDownloadDiaryImage);
@@ -602,6 +603,7 @@ app.route("/api/offline-sync", offlineSyncRouter);
 // 路由内部有 Feature Flag 守卫，未启用时返回 404。
 // 附件二进制通道必须先挂载：/api/sync/v2 下的 :param 路由会吞掉 /blob/xxx。
 app.route("/api/sync/v2/blob", syncV2BlobRouter);
+app.route("/api/sync/v2/diary-blobs", syncV2DiaryBlobRouter);
 app.route("/api/sync/v2", syncV2Router);
 // 本地同步管理（同步设置 / 冲突中心 / 诊断），仅供 Desktop renderer 通过 localhost 调用。
 app.route("/api/sync/local", syncLocalRouter);

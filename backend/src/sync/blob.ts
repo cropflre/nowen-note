@@ -18,7 +18,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type Database from "better-sqlite3";
 
-import { SYNC_PERSONAL_SCOPE_KEY, SYNC_V2_BLOB_PATH } from "./constants";
+import { SYNC_PERSONAL_SCOPE_KEY, SYNC_V2_BLOB_PATH, SYNC_V2_DIARY_BLOB_PATH } from "./constants";
 import { parseSyncScopeKey } from "./scope";
 import { SyncError, classifyHttpStatus } from "./errors";
 import { logSyncInfo, logSyncWarn } from "./log";
@@ -80,7 +80,7 @@ export interface BlobTransferResult {
 }
 
 /** Parse only structured error metadata; never log or rethrow remote response text. */
-async function classifyBlobHttpFailure(res: Response, action: string): Promise<SyncError> {
+export async function classifyBlobHttpFailure(res: Response, action: string): Promise<SyncError> {
   let code: unknown;
   // HEAD responses have no body; text or HTML from reverse proxies is ignored.
   if (res.status !== 204 && res.status !== 304) {
@@ -115,8 +115,8 @@ export class SyncBlobClient {
     this.refreshToken = options.refreshToken;
   }
 
-  private url(attachmentId: string, scopeKey: string): string {
-    return `${this.base}${SYNC_V2_BLOB_PATH}/${encodeURIComponent(attachmentId)}?scopeKey=${encodeURIComponent(scopeKey)}`;
+  private url(attachmentId: string, scopeKey: string, basePath: string): string {
+    return `${this.base}${basePath}/${encodeURIComponent(attachmentId)}?scopeKey=${encodeURIComponent(scopeKey)}`;
   }
 
   private headers(extra?: Record<string, string>, tokenOverride?: string): Record<string, string> {
@@ -132,12 +132,13 @@ export class SyncBlobClient {
     init: RequestInit,
     scopeKey = "personal",
     retriedAuth = false,
+    basePath: string = SYNC_V2_BLOB_PATH,
   ): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Response;
     try {
-      response = await this.fetchImpl(this.url(attachmentId, scopeKey), {
+      response = await this.fetchImpl(this.url(attachmentId, scopeKey, basePath), {
         ...init,
         signal: controller.signal,
       });
@@ -156,10 +157,21 @@ export class SyncBlobClient {
       if (refreshed) {
         const nextHeaders = new Headers(init.headers);
         nextHeaders.set("Authorization", `Bearer ${refreshed}`);
-        return this.request(attachmentId, { ...init, headers: nextHeaders }, scopeKey, true);
+        return this.request(attachmentId, { ...init, headers: nextHeaders }, scopeKey, true, basePath);
       }
     }
     return response;
+  }
+
+  /** 说说附件通道（/diary-blobs），鉴权、超时和续期与笔记附件相同。 */
+  diaryRequest(
+    attachmentId: string,
+    method: "HEAD" | "GET" | "PUT",
+    scopeKey: string,
+    options: { headers?: Record<string, string>; body?: Uint8Array<ArrayBuffer> } = {},
+  ): Promise<Response> {
+    return this.request(attachmentId, { method, headers: this.headers(options.headers), body: options.body },
+      scopeKey, false, SYNC_V2_DIARY_BLOB_PATH);
   }
 
   /** 探测远端是否已有该二进制，避免重复上传（hash 去重下很常见）。 */

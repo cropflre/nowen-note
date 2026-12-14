@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import { syncReferences } from "../lib/attachmentRefs";
 import { relinkAttachmentIds } from "../lib/relinkAttachmentIds";
+import { diaryReferences } from "./diaryReferences";
 
 import { SYNC_PERSONAL_SCOPE_KEY } from "./constants";
 import type { SyncScopeDescriptor } from "./scope";
@@ -238,6 +239,30 @@ function insertDynamic(
 }
 
 /**
+ * 说说副本要有自己的附件记录：原记录挂在团队说说上，撤权后副本读不到，原说说删除时还会级联删掉。
+ * 本机两份记录共用一个文件（删除时按路径判断是否还在用）；没下载到本机的附件保持原引用。
+ */
+function copyWorkspaceDiaries(db: Database.Database, workspaceId: string, userId: string): void {
+  const rows = db.prepare("SELECT * FROM diaries WHERE workspaceId = ?").all(workspaceId) as Array<Record<string, unknown>>;
+  const local = db.prepare("SELECT * FROM diary_attachments WHERE id = ?");
+  for (const row of rows) {
+    const id = randomUUID();
+    const originals = diaryReferences(row as Parameters<typeof diaryReferences>[0])
+      .map((ref) => local.get(ref.id) as Record<string, unknown> | undefined)
+      .filter((item): item is Record<string, unknown> => Boolean(item?.path));
+    const ids = new Map(originals.map((item) => [String(item.id).toLowerCase(), randomUUID()]));
+    const relink = (value: unknown) => typeof value === "string" ? relinkAttachmentIds(value, ids) : value;
+    insertDynamic(db, "diaries", row, {
+      id, userId, workspaceId: null, createdAt: new Date().toISOString(),
+      images: relink(row.images), media: relink(row.media), attachments: relink(row.attachments),
+    });
+    for (const item of originals) insertDynamic(db, "diary_attachments", item, {
+      id: ids.get(String(item.id).toLowerCase()), diaryId: id, userId, workspaceId: null,
+    });
+  }
+}
+
+/**
  * 将撤权 Workspace 的本地副本复制到 Personal。原数据不删除；所有引用换新 ID，
  * 新增行由现有 Outbox 触发器作为 Personal mutation 捕获。
  */
@@ -351,14 +376,13 @@ export function copyWorkspaceScopeToPersonal(
       }
     }
 
-    for (const table of ["diaries", "mindmaps"] as const) {
-      if (!tableExists(db, table)) continue;
-      const rows = db.prepare(`SELECT * FROM ${table} WHERE workspaceId = ?`).all(workspaceId) as Array<Record<string, unknown>>;
-      for (const row of rows) insertDynamic(db, table, row, {
+    if (tableExists(db, "diaries")) copyWorkspaceDiaries(db, workspaceId, userId);
+    if (tableExists(db, "mindmaps")) {
+      const rows = db.prepare("SELECT * FROM mindmaps WHERE workspaceId = ?").all(workspaceId) as Array<Record<string, unknown>>;
+      for (const row of rows) insertDynamic(db, "mindmaps", row, {
         id: randomUUID(), userId, workspaceId: null,
-        createdAt: new Date().toISOString(),
-        ...(Object.hasOwn(row, "updatedAt") ? { updatedAt: new Date().toISOString() } : {}),
-        ...(table === "mindmaps" ? { data: relink(row.data) } : {}),
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+        data: relink(row.data),
       });
     }
   });

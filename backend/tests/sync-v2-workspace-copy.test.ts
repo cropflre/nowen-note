@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomBytes, randomUUID } from "node:crypto";
+import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import * as Y from "yjs";
 
@@ -208,4 +209,50 @@ test("DCC-001: copies made by an older version are relinked and queued for uploa
   const versions = rows("SELECT id, version FROM notes ORDER BY id");
   db.transaction(() => migration.up(db as never))();
   assert.deepEqual(rows("SELECT id, version FROM notes ORDER BY id"), versions, "再跑一遍不改任何笔记");
+});
+
+test("DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files", async () => {
+  revokedDevice();
+  db.exec("DELETE FROM diary_attachments; DELETE FROM diaries;");
+  const diaryId = randomUUID();
+  const image = randomUUID();
+  const missing = randomUUID();
+  const file = randomUUID();
+  db.prepare("INSERT INTO diaries (id, userId, contentText, mood, images, media, attachments, workspaceId) VALUES (?, ?, '团队说说', '', ?, ?, ?, ?)")
+    .run(diaryId, USER, JSON.stringify([image, missing]), JSON.stringify([{ id: image, type: "image" }, { id: missing, type: "image" }]),
+      JSON.stringify([{ id: file, filename: "合同.pdf", mimeType: "application/pdf", size: 3 }]), WORKSPACE);
+  const paths = { [image]: `2026/12/diary-${image}.png`, [file]: `2026/12/diary-${file}.pdf` };
+  for (const [id, kind] of [[image, "media"], [file, "file"]]) {
+    await storage.writeAttachmentObject(paths[id], randomBytes(32));
+    db.prepare("INSERT INTO diary_attachments (id, diaryId, userId, workspaceId, mimeType, size, path, kind) VALUES (?, ?, ?, ?, 'image/png', 32, ?, ?)")
+      .run(id, diaryId, USER, WORKSPACE, paths[id], kind);
+  }
+
+  copy(db, WORKSPACE, USER);
+  const personal = row("SELECT * FROM diaries WHERE workspaceId IS NULL AND contentText = '团队说说'")!;
+  const media = JSON.parse(personal.media) as Array<{ id: string }>;
+  const files = JSON.parse(personal.attachments) as Array<{ id: string }>;
+  assert.deepEqual(JSON.parse(personal.images), media.map((item) => item.id));
+  assert.equal(media[1].id, missing, "没下载到本机的附件保持原引用");
+  assert.notEqual(media[0].id, image);
+  assert.notEqual(files[0].id, file);
+  const copies = rows("SELECT id, diaryId, workspaceId, path FROM diary_attachments WHERE diaryId = ? ORDER BY kind DESC", personal.id);
+  assert.deepEqual(copies, [
+    { id: media[0].id, diaryId: personal.id, workspaceId: null, path: paths[image] },
+    { id: files[0].id, diaryId: personal.id, workspaceId: null, path: paths[file] },
+  ]);
+
+  // 原件经网页接口删除：两份共用的文件保留给副本。
+  const { default: diaryRouter } = await import("../src/routes/diary");
+  const app = new Hono();
+  app.route("/api/diary", diaryRouter);
+  const workspaceRole = db.prepare("INSERT OR IGNORE INTO workspace_members(workspaceId,userId,role) VALUES (?, ?, 'owner')");
+  workspaceRole.run(WORKSPACE, USER);
+  const removed = await app.request(`/api/diary/${diaryId}`, { method: "DELETE", headers: { "X-User-Id": USER } });
+  assert.equal(removed.status, 200);
+  for (const path of Object.values(paths)) assert.ok((await storage.readAttachmentObject(path))?.length, path);
+  // 副本也删掉后，文件不再有记录使用，随之清理。
+  assert.equal((await app.request(`/api/diary/${personal.id}`, { method: "DELETE", headers: { "X-User-Id": USER } })).status, 200);
+  for (const path of Object.values(paths)) assert.equal(await storage.readAttachmentObject(path).catch(() => null), null, path);
+  db.prepare("DELETE FROM workspace_members WHERE workspaceId = ? AND userId = ?").run(WORKSPACE, USER);
 });

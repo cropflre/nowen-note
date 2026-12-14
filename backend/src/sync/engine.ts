@@ -19,6 +19,7 @@ import {
   verifyAttachmentBlobs,
   type SyncBlobClient,
 } from "./blob";
+import { syncDiaryBlobs } from "./diaryBlobs";
 import { countWorkspaceUploadBacklog, hasUntouchedPendingDownloads } from "./attachments";
 import { parseSyncScopeKey, type SyncScopeDescriptor } from "./scope";
 import { logSyncError, logSyncInfo, logSyncWarn } from "./log";
@@ -738,6 +739,14 @@ export class SyncEngine {
       // were rotated past untouched (retryCount=0) pending downloads; all-failed/deferred retries use normal backoff.
       if (result.downloaded > 0 || ((result.skipped > 0 || result.failed > 0) && hasUntouchedPendingDownloads(this.db, workspaceId))) {
         this.rerunRequested = true;
+      }
+      // 说说附件排在笔记附件之后。旧版服务端没有这条通道：本机文件保留，升级后自动补传。
+      if (!this.stopped && scope.diaryAttachments === "v1" && scope.features?.diaries !== false) {
+        const diary = await syncDiaryBlobs(this.db, this.blobClient, {
+          profileId: this.profileId, userId: this.userId, workspaceId, scopeKey: scope.scopeKey,
+          upload: !workspaceId || scope.canWrite,
+        });
+        if (diary.progressed && diary.remaining) this.rerunRequested = true;
       }
     } catch (error) {
       // 只记日志：附件是次要通道，不能污染整轮同步的状态判定。

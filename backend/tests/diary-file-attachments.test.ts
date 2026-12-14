@@ -62,10 +62,17 @@ async function upload(
   return call(user, `/api/diary/attachments${query}`, { method: "POST", body: form });
 }
 
-async function uploadOk(user: string, file: File, kind?: "file"): Promise<{ id: string; filename: string; mimeType: string; size: number; type: string }> {
+type Uploaded = { id: string; filename: string; mimeType: string; size: number; type: string; accessUrls: Record<string, string> };
+
+async function uploadOk(user: string, file: File, kind?: "file"): Promise<Uploaded> {
   const response = await upload(user, file, kind);
   assert.equal(response.status, 201, await response.clone().text());
-  return response.json() as Promise<{ id: string; filename: string; mimeType: string; size: number; type: string }>;
+  return response.json() as Promise<Uploaded>;
+}
+
+/** 浏览器里 <img>/<a> 发出的请求：只有地址，没有任何请求头。 */
+function open(url: string, init: RequestInit = {}): Promise<Response> {
+  return Promise.resolve(app.request(url, init));
 }
 
 function pdf(name = "合同 2026.pdf"): File {
@@ -227,28 +234,28 @@ test("editing media keeps attachments; only attachments explicitly removed are d
 
 test("file downloads are private, nosniff and only inline for previewable types", async () => {
   const zip = await uploadOk(OWNER, new File([Buffer.from("PK\u0003\u0004")], "资料 包.zip", { type: "application/zip" }), "file");
-  const zipResponse = await app.request(`/api/diary/attachments/${zip.id}`);
+  const zipResponse = await open(zip.accessUrls[zip.id]);
   assert.equal(zipResponse.status, 200);
   assert.equal(zipResponse.headers.get("content-disposition"), `attachment; filename*=UTF-8''${encodeURIComponent("资料 包.zip")}`);
   assert.equal(zipResponse.headers.get("x-content-type-options"), "nosniff");
   assert.equal(zipResponse.headers.get("cache-control"), "private, max-age=3600");
 
   const document = await uploadOk(OWNER, pdf(), "file");
-  const inline = await app.request(`/api/diary/attachments/${document.id}?inline=1`);
+  const inline = await open(`${document.accessUrls[document.id]}&inline=1`);
   assert.equal(inline.headers.get("content-type"), "application/pdf");
   assert.equal(inline.headers.get("content-disposition"), null);
-  const forced = await app.request(`/api/diary/attachments/${document.id}?download=1`);
+  const forced = await open(`${document.accessUrls[document.id]}&download=1`);
   assert.match(forced.headers.get("content-disposition") || "", /^attachment; filename\*=UTF-8''/);
 
   const audio = await uploadOk(OWNER, new File([Buffer.from("0123456789")], "语音.mp3", { type: "audio/mpeg" }), "file");
-  const ranged = await app.request(`/api/diary/attachments/${audio.id}`, { headers: { Range: "bytes=2-5" } });
+  const ranged = await open(audio.accessUrls[audio.id], { headers: { Range: "bytes=2-5" } });
   assert.equal(ranged.status, 206);
   assert.equal(ranged.headers.get("content-range"), "bytes 2-5/10");
   assert.equal(await ranged.text(), "2345");
 
   const image = await uploadOk(OWNER, png());
-  const imageResponse = await app.request(`/api/diary/attachments/${image.id}`);
-  assert.equal(imageResponse.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  const imageResponse = await open(image.accessUrls[image.id]);
+  assert.equal(imageResponse.headers.get("cache-control"), "private, max-age=31536000, immutable");
   assert.equal(imageResponse.headers.get("content-disposition"), null);
 });
 
@@ -268,4 +275,67 @@ test("deleting a diary removes its attachment files; the text-only filter skips 
   assert.equal((await call(OWNER, `/api/diary/${withFile.id}`, { method: "DELETE" })).status, 200);
   assert.equal(storedRow(file.id), undefined);
   assert.equal(storedFileExists(filePath), false);
+});
+
+test("diary downloads need a signed address or a login, and the signature is rechecked on every request", async () => {
+  const image = await uploadOk(OWNER, png());
+  const bare = `/api/diary/attachments/${image.id}`;
+  const signed = image.accessUrls[image.id];
+  assert.equal((await open(signed)).status, 200);
+  const refused = await open(bare);
+  assert.equal(refused.status, 401);
+  assert.equal(((await refused.json()) as { code: string }).code, "SIGNATURE_REQUIRED");
+  // JWT 之前的入口收到的 X-User-Id 是客户端自己写的，不能当身份。
+  assert.equal((await open(bare, { headers: { "X-User-Id": OWNER } })).status, 401);
+  assert.equal((await open(signed.replace(/sig=[0-9a-f]{8}/, "sig=00000000"))).status, 403);
+  // 带登录凭证的请求走中间件之后的路由（这里的 X-User-Id 代表中间件写入的身份）。
+  assert.equal((await call(OWNER, bare, { headers: { Authorization: "Bearer owner" } })).status, 200);
+  assert.equal((await call(OTHER, bare, { headers: { Authorization: "Bearer other" } })).status, 403);
+  process.env.ATTACHMENT_LEGACY_PUBLIC_URL = "true";
+  try {
+    assert.equal((await open(bare)).status, 200);
+  } finally {
+    delete process.env.ATTACHMENT_LEGACY_PUBLIC_URL;
+  }
+
+  // 别人换不到地址；时间线里也只给能看的。
+  const stranger = await sendJson(OTHER, "/api/diary/attachments/access-urls", "POST", { ids: [image.id] });
+  assert.deepEqual(await stranger.json(), { accessUrls: {} });
+  const own = await (await sendJson(OWNER, "/api/diary/attachments/access-urls", "POST", { ids: [image.id, "missing"] })).json() as { accessUrls: Record<string, string> };
+  assert.deepEqual(Object.keys(own.accessUrls), [image.id]);
+  assert.equal((await sendJson(OWNER, "/api/diary", "POST", { contentText: "图", images: [image.id] })).status, 201);
+  const timeline = await (await call(OWNER, "/api/diary/timeline")).json() as { items: Array<{ accessUrls: Record<string, string> }> };
+  assert.equal((await open(timeline.items[0].accessUrls[image.id])).status, 200);
+
+  // 说说附件与笔记附件的签名不能串用。
+  const { createUserAttachmentScope, createAttachmentSignedParams, verifyAttachmentSignature } = await import("../src/lib/attachment-signed-url");
+  const query = new URL(signed, "http://local").searchParams;
+  assert.equal(verifyAttachmentSignature(image.id, query.get("exp")!, query.get("sig")!, query.get("scope")!).valid, false);
+  const noteSigned = createAttachmentSignedParams(image.id, createUserAttachmentScope(OWNER, "some-note"));
+  assert.equal((await open(`${bare}?exp=${noteSigned.exp}&sig=${noteSigned.sig}&scope=${encodeURIComponent(noteSigned.scope)}`)).status, 403);
+});
+
+test("workspace diary attachments follow membership and the diaries switch", async () => {
+  const db = getDb();
+  db.prepare("INSERT OR REPLACE INTO workspaces(id,name,ownerId) VALUES ('diary-team','Team',?)").run(OWNER);
+  db.prepare("INSERT OR REPLACE INTO workspace_members(workspaceId,userId,role) VALUES ('diary-team',?,'owner'),('diary-team',?,'editor')").run(OWNER, OTHER);
+  try {
+    const published = await (await upload(OWNER, png(), undefined, "?workspaceId=diary-team")).json() as Uploaded;
+    const draft = await (await upload(OWNER, png("draft.png"), undefined, "?workspaceId=diary-team")).json() as Uploaded;
+    assert.equal((await sendJson(OWNER, "/api/diary?workspaceId=diary-team", "POST", { contentText: "团队", images: [published.id] })).status, 201);
+    const timeline = await (await call(OTHER, "/api/diary/timeline?workspaceId=diary-team")).json() as { items: Array<{ accessUrls: Record<string, string> }> };
+    const memberUrl = timeline.items[0].accessUrls[published.id];
+    assert.equal((await open(memberUrl)).status, 200);
+    const unpublished = await (await sendJson(OTHER, "/api/diary/attachments/access-urls", "POST", { ids: [draft.id] })).json();
+    assert.deepEqual(unpublished, { accessUrls: {} }, "别人还没发布的上传不可见");
+
+    db.prepare("UPDATE workspaces SET enabledFeatures=? WHERE id='diary-team'").run(JSON.stringify({ diaries: false }));
+    assert.equal((await open(memberUrl)).status, 403);
+    db.prepare("UPDATE workspaces SET enabledFeatures='{}' WHERE id='diary-team'").run();
+    assert.equal((await open(memberUrl)).status, 200);
+    db.prepare("DELETE FROM workspace_members WHERE workspaceId='diary-team' AND userId=?").run(OTHER);
+    assert.equal((await open(memberUrl)).status, 403);
+  } finally {
+    db.prepare("DELETE FROM workspaces WHERE id='diary-team'").run();
+  }
 });
