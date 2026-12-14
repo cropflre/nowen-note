@@ -28,7 +28,7 @@ test("打开方式只交付有下载权限的原件副本，保留中文文件�
   const result = await openAttachmentWithApp({
     serverUrl, payload,
     fetchFile: async (url, options) => {
-      assert.equal(url, payload.apiBase + "/attachments/" + ATTACHMENT_ID + "?exp=123&sig=test&scope=user&download=1");
+      assert.equal(url, payload.apiBase + "/attachments/" + ATTACHMENT_ID + "?exp=123&sig=test&scope=user&download=1&proxy=1");
       assert.equal(options.redirect, "error");
       return download("带 空格 & 报告.xlsx");
     },
@@ -84,7 +84,7 @@ test("任务和说说附件限制文件名，取消或启动失败时清除副�
     const result = await openAttachmentWithApp({
       serverUrl, payload: { ...payload, kind, signature: undefined },
       fetchFile: async url => {
-        assert.equal(url, payload.apiBase + "/" + kind + "/" + ATTACHMENT_ID + "?download=1");
+        assert.equal(url, payload.apiBase + "/" + kind + "/" + ATTACHMENT_ID + "?download=1&proxy=1");
         return download("../outside.pdf");
       },
       choose: async file => {

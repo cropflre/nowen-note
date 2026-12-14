@@ -28,6 +28,7 @@ import type { Context } from "hono";
 import { getDb, isRuntimeDatabaseDeferred } from "../db/schema";
 import crypto from "crypto";
 import {
+  directAttachmentDownload,
   encodeContentDispositionFilename,
   ensureAttachmentsDir,
   MIME_TO_EXT,
@@ -1215,6 +1216,10 @@ export async function handleDownloadDiaryImage(c: Context): Promise<Response> {
   // 文件附件沿用任务附件的响应策略：私有缓存 + nosniff；只有图片/PDF/音视频/安全文本
   // 内联展示，其余类型或 ?download=1 按附件下载并带上原始文件名。图片/视频媒体不变。
   const isFile = row.kind === "file";
+  if (isFile && c.req.query("download") === "1") {
+    const redirect = await directAttachmentDownload(c, row.path, row.filename || "attachment");
+    if (redirect) return redirect;
+  }
   const isVideo = row.mimeType.startsWith("video/");
   const supportsRange = isVideo || (isFile && row.mimeType.startsWith("audio/"));
   const cacheHeaders: Record<string, string> = isFile

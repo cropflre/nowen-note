@@ -5574,6 +5574,7 @@ export const api = {
     getStorageConfig: () =>
       request<{
         enabled: boolean;
+        directDownload: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5587,6 +5588,7 @@ export const api = {
     putStorageConfig: (
       input: {
         enabled: boolean;
+        directDownload?: boolean;
         endpoint: string;
         region?: string;
         bucket: string;
@@ -5598,6 +5600,7 @@ export const api = {
     ) =>
       request<{
         enabled: boolean;
+        directDownload: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5611,6 +5614,7 @@ export const api = {
     deleteStorageConfig: (sudoToken?: string) =>
       request<{
         enabled: boolean;
+        directDownload: boolean;
         endpoint: string;
         region: string;
         bucket: string;

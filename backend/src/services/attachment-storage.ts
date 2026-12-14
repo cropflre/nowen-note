@@ -35,6 +35,7 @@ class AttachmentStorageError extends Error {
 }
 
 interface S3Config {
+  directDownload: boolean;
   endpoint: string;
   region: string;
   bucket: string;
@@ -44,6 +45,7 @@ interface S3Config {
 }
 
 export interface ObjectStorageConfigPublic {
+  directDownload: boolean;
   enabled: boolean;
   endpoint: string;
   region: string;
@@ -56,6 +58,7 @@ export interface ObjectStorageConfigPublic {
 }
 
 export interface WriteObjectStorageConfigInput {
+  directDownload?: boolean;
   enabled: boolean;
   endpoint: string;
   region?: string;
@@ -124,10 +127,11 @@ function getEnvS3Config(): (S3Config & { updatedAt: null }) | null {
     console.warn("[attachment-storage] S3 mode is incomplete; falling back to local storage");
     return null;
   }
-  return { endpoint, region, bucket, accessKeyId, secretAccessKey, prefix, updatedAt: null };
+  const directDownload = /^(1|true|yes)$/i.test(env("S3_DIRECT_DOWNLOAD"));
+  return { endpoint, region, bucket, accessKeyId, secretAccessKey, prefix, directDownload, updatedAt: null };
 }
 
-function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; updatedAt: string | null }) | null {
+function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; useEnvSecret: boolean; updatedAt: string | null }) | null {
   try {
     const row = getDb()
       .prepare("SELECT value, updatedAt FROM system_settings WHERE key = ?")
@@ -136,14 +140,20 @@ function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; upd
     const parsed = JSON.parse(row.value || "{}") as Partial<S3Config> & {
       enabled?: boolean;
       secretAccessKeyEnc?: string;
+      useEnvSecret?: boolean;
     };
+    const envCfg = parsed.useEnvSecret ? getEnvS3Config() : null;
+    const useEnvSecret = !!envCfg && parsed.endpoint === envCfg.endpoint
+      && parsed.bucket === envCfg.bucket && parsed.accessKeyId === envCfg.accessKeyId;
     return {
+      useEnvSecret,
       enabled: parsed.enabled === true,
+      directDownload: parsed.directDownload === true,
       endpoint: String(parsed.endpoint || "").trim().replace(/\/+$/, ""),
       region: String(parsed.region || "auto").trim() || "auto",
       bucket: String(parsed.bucket || "").trim(),
       accessKeyId: String(parsed.accessKeyId || "").trim(),
-      secretAccessKey: decryptSecret(parsed.secretAccessKeyEnc || ""),
+      secretAccessKey: useEnvSecret ? envCfg.secretAccessKey : decryptSecret(parsed.secretAccessKeyEnc || ""),
       prefix: String(parsed.prefix || "").trim().replace(/^\/+|\/+$/g, ""),
       updatedAt: row.updatedAt || null,
     };
@@ -253,6 +263,44 @@ function signingKey(secret: string, date: string, region: string): Buffer {
   return hmac(kService, "aws4_request");
 }
 
+/** Only call after authorizing an explicit original-file download. */
+export async function getDirectAttachmentDownloadUrl(relPath: string, disposition: string): Promise<string | null> {
+  if (getRuntimeAttachmentStorage() || !relPath.trim() || relPath.split(/[\\/]/).some(part => !part || part === "." || part === "..")) {
+    return null;
+  }
+  const cfg = getS3Config();
+  if (!cfg?.directDownload) return null;
+  const url = objectUrl(relPath, cfg);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
+
+  // Migrations leave local copies. Only these need a HEAD before skipping the normal GET/404 fallback.
+  if (localAttachmentFile(relPath)) {
+    const remote = await signedFetch("HEAD", relPath, cfg).catch(() => null);
+    if (!remote?.ok) return null;
+  }
+
+  const now = new Date();
+  const date = yyyymmdd(now);
+  const scope = `${date}/${cfg.region}/s3/aws4_request`;
+  const params: Record<string, string> = {
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${cfg.accessKeyId}/${scope}`,
+    "X-Amz-Date": amzDate(now),
+    "X-Amz-Expires": "60",
+    "X-Amz-SignedHeaders": "host",
+    "response-cache-control": "private, no-store",
+    "response-content-disposition": disposition,
+    "response-content-type": "application/octet-stream",
+  };
+  // SigV4 requires RFC 3986 escaping (%20, never '+') and the exact query sent on the wire.
+  const query = Object.keys(params).sort().map(key => `${key}=${encodePathSegment(params[key])}`).join("&");
+  const canonical = ["GET", url.pathname, query, `host:${url.host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const toSign = [params["X-Amz-Algorithm"], params["X-Amz-Date"], scope, await sha256Hex(canonical)].join("\n");
+  const signature = hmac(signingKey(cfg.secretAccessKey, date, cfg.region), toSign).toString("hex");
+  url.search = `${query}&X-Amz-Signature=${signature}`;
+  return url.href;
+}
+
 async function signedFetch(
   method: "GET" | "PUT" | "DELETE" | "HEAD",
   relPath: string,
@@ -357,6 +405,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
   if (saved) {
     return {
       enabled: saved.enabled,
+      directDownload: saved.directDownload,
       endpoint: saved.endpoint,
       region: saved.region,
       bucket: saved.bucket,
@@ -372,6 +421,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
   if (envCfg) {
     return {
       enabled: true,
+      directDownload: envCfg.directDownload,
       endpoint: envCfg.endpoint,
       region: envCfg.region,
       bucket: envCfg.bucket,
@@ -385,6 +435,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
 
   return {
     enabled: false,
+    directDownload: false,
     endpoint: "",
     region: "auto",
     bucket: "",
@@ -398,10 +449,17 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
 
 export function writeObjectStorageConfig(input: WriteObjectStorageConfigInput): ObjectStorageConfigPublic {
   const current = readPersistedObjectStorageConfig();
-  const secretAccessKey =
-    input.secretAccessKey === undefined ? current?.secretAccessKey || "" : input.secretAccessKey;
+  // Toggling direct downloads must neither clear an environment key nor copy it to SQLite.
+  const envCfg = !current || current.useEnvSecret ? getEnvS3Config() : null;
+  const useEnvSecret = input.secretAccessKey === undefined && !!envCfg && input.endpoint === envCfg.endpoint
+    && input.bucket === envCfg.bucket && input.accessKeyId === envCfg.accessKeyId;
+  const secretAccessKey = input.secretAccessKey ?? (current?.useEnvSecret ? "" : current?.secretAccessKey);
   const value = JSON.stringify({
     enabled: !!input.enabled,
+    useEnvSecret,
+    directDownload: input.directDownload === undefined
+      ? current?.directDownload ?? (useEnvSecret ? envCfg.directDownload : false)
+      : input.directDownload === true,
     endpoint: (input.endpoint || "").trim().replace(/\/+$/, ""),
     region: (input.region || "auto").trim() || "auto",
     bucket: (input.bucket || "").trim(),

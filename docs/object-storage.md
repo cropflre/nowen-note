@@ -8,7 +8,7 @@ This feature is for attachments only. The main SQLite database remains the sourc
 
 Effective configuration is resolved in this order:
 
-1. A saved admin config in Settings -> Data Management -> Attachment Storage.
+1. A saved admin config in Settings -> Data Management -> Advanced Data Management -> Attachment Storage.
 2. A complete environment config.
 3. Local storage under the data directory.
 
@@ -24,17 +24,29 @@ S3_BUCKET=nowen-note
 S3_ACCESS_KEY_ID=...
 S3_SECRET_ACCESS_KEY=...
 S3_PREFIX=attachments
+S3_DIRECT_DOWNLOAD=false
 ```
 
 `S3_PREFIX` is optional. Keep it stable after migration because object keys are derived from it.
 
 ## UI Configuration
 
-Admin users can configure object storage in Settings -> Data Management -> Attachment Storage.
+Admin users can configure object storage in Settings -> Data Management -> Advanced Data Management -> Attachment Storage.
 
 The secret access key is encrypted before being saved in SQLite. Encryption uses a key derived from `JWT_SECRET`, so keep `JWT_SECRET` stable. If `JWT_SECRET` changes, previously saved secrets cannot be decrypted; save the object storage secret again in the UI.
 
 The "Save and test" action writes and deletes a small probe object under `.nowen-note-probe/`.
+
+## Direct downloads
+
+Enable object storage, select **使用 S3 直链下载附件** and save the configuration. The switch defaults to off. Deployments managed through environment variables can set `S3_DIRECT_DOWNLOAD=true`. If you save the form with the same environment endpoint, bucket and access key ID and leave the secret blank, the server continues to read the secret from the environment.
+
+For explicit original downloads (`?download=1`), the attachment route checks access as usual and redirects the client to a signed S3 GET URL. This also applies to task and diary file downloads. The bucket can stay private. Anyone with the temporary URL can use it for 60 seconds, even if the original permission is revoked during that time. Keep these URLs out of logs. Previews, thumbnails, media processing, sync and desktop Open With still use the server. Existing note links and database paths stay unchanged.
+
+- Clients must be able to reach the configured endpoint. Use HTTPS for internet access. The server connection test cannot verify client connectivity.
+- The storage provider must support SigV4 query authentication and signed response header overrides for file downloads. Check a real download after enabling the switch.
+- Mobile and cross-origin clients that read downloads with Fetch may need GET access in the bucket CORS policy. The download helper retries through the server when the redirect is blocked. Browser navigation downloads require a reachable endpoint.
+- API clients that cannot follow redirects can add `&proxy=1` to a download request. To restore proxy downloads for everyone, turn off the direct download switch and keep object storage enabled.
 
 ## Migrating Existing Local Attachments
 
@@ -70,7 +82,7 @@ The script only uploads missing objects. It does not delete local files, so roll
 
 ## Verification
 
-In Settings -> Data Management -> Attachment Storage:
+In Settings -> Data Management -> Advanced Data Management -> Attachment Storage:
 
 - "Refresh" shows the active storage driver and local/database counts.
 - "Check remote" samples attachment paths from SQLite and checks whether the objects exist in the bucket.
@@ -82,7 +94,7 @@ For API clients, see `/api/openapi.json` and the `Attachment Storage` tag.
 
 To stop writing new attachments to object storage:
 
-1. Open Settings -> Data Management -> Attachment Storage.
+1. Open Settings -> Data Management -> Advanced Data Management -> Attachment Storage.
 2. Click "Restore default source" if the source is "settings".
 3. Remove `ATTACHMENT_STORAGE`/`S3_*` env vars if you also want to disable env-based object storage.
 4. Restart the backend if env vars changed.

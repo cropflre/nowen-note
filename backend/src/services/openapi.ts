@@ -145,6 +145,7 @@ export function generateOpenAPISpec(): Record<string, any> {
           type: "object",
           properties: {
             enabled: { type: "boolean" },
+            directDownload: { type: "boolean", default: false },
             endpoint: { type: "string" },
             region: { type: "string" },
             bucket: { type: "string" },
@@ -511,11 +512,13 @@ export function generateOpenAPISpec(): Record<string, any> {
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string" } },
             { name: "download", in: "query", schema: { type: "string", enum: ["1"] }, description: "强制下载" },
+            { name: "proxy", in: "query", schema: { type: "string", enum: ["1"] }, description: "跳过 S3 直链，使用服务器中转" },
             { name: "inline", in: "query", schema: { type: "string", enum: ["1"] }, description: "非图片附件内联预览" },
             { name: "w", in: "query", schema: { type: "integer" }, description: "图片缩略图宽度" },
           ],
           responses: {
             "200": { description: "附件二进制内容" },
+            "302": { description: "下载原件时跳转到 60 秒有效的 S3 预签名链接" },
             "404": { description: "附件不存在或物理文件缺失" },
           },
         },
@@ -655,6 +658,7 @@ export function generateOpenAPISpec(): Record<string, any> {
                   type: "object",
                   properties: {
                     enabled: { type: "boolean" },
+                    directDownload: { type: "boolean", default: false },
                     endpoint: { type: "string" },
                     region: { type: "string", default: "auto" },
                     bucket: { type: "string" },

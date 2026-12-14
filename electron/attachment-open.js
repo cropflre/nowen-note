@@ -104,6 +104,8 @@ function attachmentDownloadUrl(serverUrl, { apiBase, kind, attachmentId, signatu
     }
   }
   url.searchParams.set("download", "1");
+  // 打开本地副本只信任当前服务器，保持 redirect: "error"。
+  url.searchParams.set("proxy", "1");
   return url.href;
 }
 

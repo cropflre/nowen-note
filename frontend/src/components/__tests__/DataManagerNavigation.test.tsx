@@ -1,10 +1,11 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import DataManager from "../DataManager";
+import DataManager, { DataFileSection } from "../DataManager";
 import zh from "@/i18n/locales/zh-CN.json";
 import { zhCNMigrationTranslations } from "@/i18n/migrationTranslations";
 const mocks = vi.hoisted(() => ({ me: vi.fn(), download: vi.fn(), dryRun: vi.fn(), import: vi.fn(), export: vi.fn(), backupStatus: vi.fn(), deviceOnly: false,
+  getStorageConfig: vi.fn(), putStorageConfig: vi.fn(),
   workspace: vi.fn(), actions: { refreshNotes: vi.fn(), refreshNotebooks: vi.fn(), setNotebooks: vi.fn(), setSelectedNotebook: vi.fn(), setActiveNote: vi.fn(), setViewMode: vi.fn(), setMobileView: vi.fn() },
 }));
 vi.mock("@/lib/mobileLocalMode", () => ({ isMobileLocalMode: () => mocks.deviceOnly }));
@@ -13,7 +14,12 @@ const translations = { ...zh, ...zhCNMigrationTranslations };
 const translate = (key: string) => (key.split(".").reduce<unknown>((value, part) => (value as Record<string, unknown> | undefined)?.[part], translations) as string | undefined) || key;
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: translate }) }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: { notebooks: [] } }), useAppActions: () => mocks.actions }));
-vi.mock("@/lib/api", () => ({ getBaseUrl: () => "/api", getServerUrl: () => "", getCurrentWorkspace: () => "other-global-space", setCurrentWorkspace: mocks.workspace, withSudo: vi.fn(), api: {
+vi.mock("@/lib/api", () => ({ getBaseUrl: () => "/api", getServerUrl: () => "", getCurrentWorkspace: () => "other-global-space", setCurrentWorkspace: mocks.workspace, withSudo: async (run: (token: string) => Promise<unknown>) => ({ result: await run("sudo"), sudoToken: "sudo" }), api: {
+  dataFile: { getInfo: async () => null },
+  attachmentsAdmin: {
+    getStorageConfig: mocks.getStorageConfig, putStorageConfig: mocks.putStorageConfig,
+    getStorageStatus: async () => ({ storage: { driver: "local" }, db: { rows: 0 }, local: { files: 0 } }),
+  },
   getMe: mocks.me, getWorkspaces: async () => [{ id: "chosen-space", name: "工作区 A" }], downloadNowenPackage: mocks.download, dryRunNowenPackage: mocks.dryRun, importNowenPackage: mocks.import,
   backup: { status: mocks.backupStatus, list: async () => [] },
   getNotebooks: async () => [{ id: "import-folder", name: "语雀导入" }],
@@ -56,6 +62,25 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const mount = async () => { await act(async () => root.render(<DataManager />)); };
 const click = async (text: string) => { const button = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === text)!; await act(async () => button.click()); };
 describe("数据管理首页和迁移范围", () => {
+  it("仅启用对象存储后显示 S3 直链选项，保存后回显并允许关闭", async () => {
+    let config = { enabled: false, endpoint: "https://storage.example", region: "auto", bucket: "test", accessKeyId: "test", prefix: "", directDownload: false };
+    mocks.getStorageConfig.mockImplementation(async () => config);
+    mocks.putStorageConfig.mockImplementation(async input => (config = { ...config, ...input }));
+    await act(async () => root.render(<DataFileSection />));
+    const checkbox = (label: string) => Array.from(host.querySelectorAll("label"))
+      .find(el => el.textContent?.trim() === label)?.querySelector("input");
+    const direct = () => checkbox("使用 S3 直链下载附件");
+    expect(direct()).toBeUndefined();
+    await act(async () => checkbox("启用")!.click());
+    expect(direct()?.checked).toBe(false);
+    await act(async () => direct()!.click());
+    await click("保存配置");
+    expect(mocks.putStorageConfig).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, directDownload: true, secretAccessKey: undefined }), "sudo");
+    expect(direct()?.checked).toBe(true);
+    await act(async () => direct()!.click());
+    await click("保存配置");
+    expect(config.directDownload).toBe(false);
+  });
   it("首页只给出备份、恢复、导入、导出入口；范围在进入迁移流程后出现", async () => {
     await mount();
     expect(host.querySelector("select")).toBeNull();

@@ -58,6 +58,7 @@ import fs from "fs";
 import path from "path";
 import { taskAttachmentsRepository } from "../repositories";
 import { attachmentQueryService } from "../queries";
+import { resolveEffectiveNoteCapabilities } from "../services/share-capabilities";
 import { resolveNotePermission, hasPermission } from "../middleware/acl";
 import { enqueueAttachment } from "../services/embedding-worker";
 import { verifySudoFromRequest } from "../lib/auth-security";
@@ -70,6 +71,7 @@ import {
   deleteAttachmentObject,
   ensureAttachmentsDir as ensureStorageAttachmentsDir,
   getAttachmentStorageInfo,
+  getDirectAttachmentDownloadUrl,
   getAttachmentsDir as getStorageAttachmentsDir,
   getLocalAttachmentPath,
   readObjectStorageConfigPublic,
@@ -322,6 +324,16 @@ export function encodeContentDispositionFilename(name: string): string {
   return `attachment; filename*=UTF-8''${encodeURIComponent(safe)}`;
 }
 
+export async function directAttachmentDownload(c: Context, storagePath: string, filename: string): Promise<Response | null> {
+  if (c.req.method !== "GET" || c.req.query("proxy") === "1") return null;
+  const url = await getDirectAttachmentDownloadUrl(storagePath, encodeContentDispositionFilename(filename));
+  if (!url) return null;
+  return new Response(null, {
+    status: 302,
+    headers: { Location: url, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+  });
+}
+
 /**
  * Buffer → 响应体兼容包装。
  *
@@ -529,6 +541,7 @@ export async function handleDownloadAttachment(
     .get(id) as (FileAttachmentAccessRow & { id: string; mimeType: string; path: string; filename: string }) | undefined;
   if (!row) return c.json({ error: "附件不存在" }, 404);
 
+  const forceDownload = /^(?:1|true|yes)$/i.test(c.req.query("download") || "");
   // SEC-ATTACHMENT-01: 签名 URL 校验
   const exp = c.req.query("exp");
   const sig = c.req.query("sig");
@@ -542,8 +555,13 @@ export async function handleDownloadAttachment(
       return c.json({ error: "签名无效或已过期", code: "INVALID_SIGNATURE", reason: result.reason }, 403);
     }
   } else if (row.noteId && userId) {
-    if (!resolveFileAttachmentAccess(row, userId).canView) {
-      return c.json({ error: "无权访问该附件" }, 403);
+    const access = resolveFileAttachmentAccess(row, userId);
+    if (!access.canView) return c.json({ error: "无权访问该附件" }, 403);
+    if (forceDownload) {
+      // Bearer requests must also honor the notebook member's download restriction.
+      const canDownload = access.canDownload && (access.source !== "note"
+        || resolveEffectiveNoteCapabilities(row.noteId, userId).download);
+      if (!canDownload) return c.json({ error: "无权下载该附件", code: "ATTACHMENT_DOWNLOAD_FORBIDDEN" }, 403);
     }
   } else {
     const { isLegacyPublicUrlEnabled } = await import("../lib/attachment-signed-url");
@@ -561,7 +579,6 @@ export async function handleDownloadAttachment(
     return c.json({ error: "附件内容尚未上传到服务器", code: "ATTACHMENT_BLOB_NOT_READY" }, 409);
   }
 
-  const forceDownload = /^(?:1|true|yes)$/i.test(c.req.query("download") || "");
   // ?inline=1 —— 显式声明"用于浏览器内联预览（如 <video>/<audio>/<iframe>）"。
   // 对于非图片附件，此参数会跳过 Content-Disposition: attachment，让浏览器直接渲染
   // 而不是触发下载。和 forceDownload 互斥（forceDownload 优先级更高，因为是用户明示）。
@@ -627,6 +644,11 @@ export async function handleDownloadAttachment(
       console.warn(`[modern-media] 读取派生媒体失败 attachment=${row.id}:`, error);
       return c.json({ error: "动态内容暂时无法播放，仍可查看照片或下载原件", code: "MEDIA_PREVIEW_FAILED" }, 422);
     }
+  }
+  // Do this before MIME sniffing, which can otherwise fetch the entire original from S3.
+  if (forceDownload) {
+    const redirect = await directAttachmentDownload(c, row.path, row.filename);
+    if (redirect) return redirect;
   }
   if (!isHeifMime(row.mimeType) && (
     !row.mimeType || row.mimeType === "application/octet-stream"
@@ -1717,6 +1739,7 @@ app.put("/_storage/config", async (c) => {
 
   const body = (await c.req.json().catch(() => ({}))) as {
     enabled?: boolean;
+    directDownload?: boolean;
     endpoint?: string;
     region?: string;
     bucket?: string;
@@ -1733,6 +1756,7 @@ app.put("/_storage/config", async (c) => {
 
   const saved = writeObjectStorageConfig({
     enabled: body.enabled === true,
+    directDownload: body.directDownload,
     endpoint: body.endpoint || "",
     region: body.region || "auto",
     bucket: body.bucket || "",

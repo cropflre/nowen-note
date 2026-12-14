@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { getDb } from "../db/schema";
 import { v4 as uuid } from "uuid";
-import { ensureAttachmentsDir, encodeContentDispositionFilename } from "./attachments";
+import { directAttachmentDownload, ensureAttachmentsDir, encodeContentDispositionFilename } from "./attachments";
 import {
   deleteAttachmentObject,
   getUploadMonthPath,
@@ -39,6 +39,10 @@ export async function handleDownloadTaskAttachment(c: Context): Promise<Response
   const row = taskAttachmentsRepository.getById(id);
   if (!row) return c.json({ error: "附件不存在" }, 404);
 
+  if (c.req.query("download") === "1") {
+    const redirect = await directAttachmentDownload(c, row.path, row.filename);
+    if (redirect) return redirect;
+  }
   const buffer = await readAttachmentObject(row.path);
   if (!buffer) return c.json({ error: "attachment file missing" }, 404);
 

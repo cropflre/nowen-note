@@ -2464,6 +2464,7 @@ export function DataFileSection() {
     try {
       const input = {
         enabled: storageConfig.enabled,
+        directDownload: storageConfig.directDownload === true,
         endpoint: storageConfig.endpoint,
         region: storageConfig.region || "auto",
         bucket: storageConfig.bucket,
@@ -3075,6 +3076,23 @@ export function DataFileSection() {
                         启用
                       </label>
                     </div>
+                    {storageConfig.enabled && (
+                      <div className="space-y-1">
+                        <label className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300">
+                          <input
+                            type="checkbox"
+                            checked={storageConfig.directDownload === true}
+                            disabled={storageConfigBusy}
+                            aria-describedby="s3-direct-download-help"
+                            onChange={(e) => setStorageConfig((s) => s ? { ...s, directDownload: e.target.checked } : s)}
+                          />
+                          使用 S3 直链下载附件
+                        </label>
+                        <p id="s3-direct-download-help" className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                          下载原件时生成 60 秒有效的临时链接，预览仍由服务器处理。请确保用户设备能访问 S3 地址，无需公开存储桶。
+                        </p>
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
                         value={storageConfig.endpoint}
