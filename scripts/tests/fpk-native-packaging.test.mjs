@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
     chmodSync,
@@ -468,4 +469,52 @@ test('setupFnpackSigning 支持按 Secrets 自动导入与清理飞牛签名证�
     assert.equal(existsSync(importedKeyDir), true);
     await cleanup();
     assert.equal(existsSync(importedKeyDir), false);
+});
+
+test('verifyNativeFpk 可校验大于默认 1MB maxBuffer 的大体积 app.tgz 原生包', async (t) => {
+    if (process.platform === 'win32') {
+        t.skip('依赖 POSIX tar 命令');
+        return;
+    }
+    const { verifyNativeFpk } = await import('../release-cloud-ci.mjs');
+    const tmp = mkdtempSync(join(os.tmpdir(), 'nowen-fpk-native-large-'));
+    try {
+        const outDir = join(tmp, 'out');
+        mkdirSync(outDir, { recursive: true });
+        const version = '1.6.5';
+        const specs = [
+            { name: `nowen-note-native-${version}-arm64.fpk`, platform: 'arm' },
+            { name: `nowen-note-native-${version}-x86_64.fpk`, platform: 'x86' },
+        ];
+        const blob = randomBytes(1536 * 1024); // 1.5MB 不可压缩随机载荷，确保 app.tgz > 1MB
+
+        for (const spec of specs) {
+            const stage = join(tmp, spec.platform);
+            const appRoot = join(stage, 'app-src');
+            mkdirSync(join(appRoot, 'bin'), { recursive: true });
+            mkdirSync(join(appRoot, 'server', 'backend', 'dist'), { recursive: true });
+            mkdirSync(join(appRoot, 'server', 'frontend', 'dist'), { recursive: true });
+            writeFileSync(join(appRoot, 'bin', 'node'), blob);
+            writeFileSync(join(appRoot, 'bin', 'ffmpeg'), 'stub');
+            writeFileSync(join(appRoot, 'server', 'backend', 'dist', 'index.hardened.js'), 'ok');
+            writeFileSync(join(appRoot, 'server', 'backend', 'dist', 'startup-check.js'), 'ok');
+            writeFileSync(join(appRoot, 'server', 'frontend', 'dist', 'index.html'), '<html></html>');
+
+            const pkgRoot = join(stage, 'pkg');
+            mkdirSync(join(pkgRoot, 'config'), { recursive: true });
+            writeFileSync(
+                join(pkgRoot, 'manifest'),
+                `appname=nowen-note\nversion=${version}\nplatform=${spec.platform}\nservice_port=3501\n`,
+            );
+            writeFileSync(join(pkgRoot, 'config', 'privilege'), JSON.stringify({ defaults: { 'run-as': 'package' } }));
+            writeFileSync(join(pkgRoot, 'config', 'resource'), JSON.stringify({ 'data-share': {} }));
+            execFileSync('tar', ['-czf', join(pkgRoot, 'app.tgz'), '-C', appRoot, '.']);
+            assert.ok(statSync(join(pkgRoot, 'app.tgz')).size > 1024 * 1024, 'app.tgz 必须大于 1MB 以覆盖 ENOBUFS 回归');
+            execFileSync('tar', ['-cf', join(outDir, spec.name), '-C', pkgRoot, '.']);
+        }
+
+        verifyNativeFpk(outDir, specs.map((s) => ({ name: s.name })), version);
+    } finally {
+        rmSync(tmp, { recursive: true, force: true });
+    }
 });

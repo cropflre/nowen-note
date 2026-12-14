@@ -1,6 +1,6 @@
 // Runner-only build helpers. Local entrypoints dispatch workflows; they never call this file.
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, mkdtempSync, rmSync } from 'node:fs';
 import { readdir, readFile, writeFile, mkdir, mkdtemp, rm, lstat, copyFile, chmod, appendFile } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -344,9 +344,17 @@ export function verifyNativeFpk(directory, files, version) {
     if (resource['docker-project']) {
       throw Error(`原生 FPK (${item.name}) 不得包含 docker-project`);
     }
-    const app = execFileSync('tar', ['-xOf', archive, resolveMember('app.tgz')]);
+    const appMember = resolveMember('app.tgz');
+    const inspectDir = mkdtempSync(join(tmpdir(), 'nowen-fpk-native-verify-'));
+    let appListText = '';
+    try {
+      execFileSync('tar', ['-xf', archive, '-C', inspectDir, appMember], { stdio: 'inherit' });
+      appListText = run('tar', ['-tzf', join(inspectDir, appMember)], { maxBuffer: 64 * 1024 * 1024 });
+    } finally {
+      rmSync(inspectDir, { recursive: true, force: true });
+    }
     const entries = new Set(
-      run('tar', ['-tzf', '-'], { input: app, stdio: ['pipe', 'pipe', 'inherit'] })
+      appListText
         .split(/\r?\n/)
         .map(line => line.trim().replace(/^\.\//, ''))
         .filter(Boolean),
