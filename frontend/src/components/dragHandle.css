@@ -79,8 +79,7 @@
   cursor: grab;
   transition:
     background-color var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out),
-    color var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out),
-    transform var(--motion-duration-instant, 80ms) ease-out;
+    color var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out);
 }
 
 .tiptap-drag-handle__grip:hover {
@@ -90,7 +89,15 @@
 
 .tiptap-drag-handle__grip:active {
   cursor: grabbing;
-  transform: scale(0.94);
+}
+
+.tiptap-drag-handle__grip:focus-visible {
+  outline: 2px solid var(--color-accent-primary, #3b82f6);
+  outline-offset: 1px;
+}
+
+.prosemirror-dropcursor-block {
+  border-radius: 9999px;
 }
 
 

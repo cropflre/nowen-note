@@ -182,6 +182,9 @@ async function patchBlocks(
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), 30_000);
   const token = localStorage.getItem("nowen-token");
+  const connectionId = typeof window !== "undefined"
+    ? (window as { __nowenGetConnectionId?: () => string | null }).__nowenGetConnectionId?.() || ""
+    : "";
 
   try {
     const response = await fetch(
@@ -192,6 +195,7 @@ async function patchBlocks(
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(connectionId ? { "X-Connection-Id": connectionId } : {}),
         },
         body: JSON.stringify(input),
       },

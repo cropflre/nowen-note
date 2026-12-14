@@ -67,6 +67,7 @@ import {
 import { publishEditorEditable } from "@/lib/editorEditableStore";
 import { EditorRevisionGuard } from "@/lib/editorRevisionGuard";
 import {
+  isEquivalentTiptapDocument,
   isMatchingTiptapSaveAck,
   type TiptapSaveAckToken,
 } from "@/lib/editorSyncGuards";
@@ -2191,6 +2192,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       StarterKit.configure({
         codeBlock: false,
         underline: false,
+        dropcursor: {
+          width: 2,
+          color: "var(--color-accent-primary, #3b82f6)",
+        },
         // 行内代码（inline code）使用 StarterKit 默认实现：
         //   - 反引号 `text` 触发 input rule 自动转 code mark
         //   - 快捷键 Mod-Shift-E 切换（StarterKit 默认的 Mod-E 由 AlignmentShortcuts 改为居中）
@@ -3985,9 +3990,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       }
 
       const parsed = parseContent(note.content);
-      const currentJson = JSON.stringify(editor.getJSON());
-      const newJson = JSON.stringify(parsed);
-      if (currentJson !== newJson) {
+      if (!isEquivalentTiptapDocument(editor, parsed)) {
         if (!noteChanged && editor.view.composing) {
           return;
         }
@@ -6109,6 +6112,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     ? extractAttachmentId(linkBubble.href) : null;
   return (
     <div
+      data-inline-comment-rich-text-root={note.id}
       data-selection-toolbar-host=""
       data-mobile-editing-compact={compactMobileEditing ? "true" : "false"}
       data-format-painter-active={formatPainterArmed ? "true" : "false"}
@@ -6673,6 +6677,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 <div className="my-1 h-px bg-app-border/70" />
               </>
             )}
+            <div data-inline-comment-selection-slot="" className="empty:hidden" />
             {!isMenuGroupHidden("clipboard") && (
               <>
                 <button type="button" onClick={() => void copySelectionText()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
@@ -7691,7 +7696,16 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           </div>
         )}
 
-        <div className="px-4 md:pl-11 md:pr-8">
+        {/* Reserve the desktop block controls (55px including the hover bridge) inside .ProseMirror itself
+            so vertical drags along the left handle gutter still hit ProseMirror dragover/drop/dropcursor. */}
+        <div
+          className={cn(
+            "px-4 md:pl-0 md:pr-8",
+            editable && !isMobile && editorExperience.showBlockHandle
+              ? "[&_.ProseMirror]:md:pl-[68px]"
+              : "[&_.ProseMirror]:md:pl-[48px]",
+          )}
+        >
           <AttachmentNoteContext.Provider value={isGuest ? null : note.id}>
             <EditorContent editor={editor} />
           </AttachmentNoteContext.Provider>

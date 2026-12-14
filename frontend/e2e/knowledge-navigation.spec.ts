@@ -153,6 +153,19 @@ test(`${format}: search, template naming and title reveal keep the actual docume
   await row(created.id).getByRole("button", { name: "261111-011 QA", exact: true }).click();
   await expect(title).toHaveValue("261111-011 QA");
   await expect(source).toContainText(marker);
+  if (format === "tiptap-json") {
+    const line = source.locator("p").filter({ hasText: marker }).first();
+    await line.hover();
+    const plus = page.getByTestId("rich-text-line-plus");
+    const scrollPane = page.locator('[data-note-reading-scroll="richtext"]:visible').first();
+    await expect(plus).toBeVisible();
+    await expect.poll(async () => {
+      const [control, pane, block] = await Promise.all([plus.boundingBox(), scrollPane.boundingBox(), line.boundingBox()]);
+      if (!control || !pane || !block) return -Infinity;
+      return Math.min(control.x - pane.x, block.x - control.x - control.width);
+    }).toBeGreaterThanOrEqual(4);
+    await plus.click({ trial: true });
+  }
 });
 }
 
@@ -212,4 +225,48 @@ test("three-column mind map keeps the current folder list available for navigati
   await expect(page).toHaveURL("/mindmaps");
   await expect(page.getByRole("heading", { name: "全部脑图" })).toBeVisible();
   await expect(list).toBeHidden();
+});
+
+test("vertical rich-text selection menu opens an anchored comment without a separate popup", async ({ page, request }) => {
+  const login = await request.post("/api/auth/login", {
+    data: { username: "assets_qa", password: "assets-qa-only-password" },
+  });
+  expect(login.ok()).toBe(true);
+  const tokens = await login.json();
+  const headers = { Authorization: `Bearer ${tokens.token}` };
+  const create = await request.post("/api/knowledge-tree/nodes?workspaceId=personal", {
+    headers, data: { title: "批注 QA", nodeType: "note", parentId: null },
+  });
+  expect(create.ok()).toBe(true);
+  const { resourceId } = await create.json();
+  const selectedText = "selected comment anchor";
+  const saved = await request.put(`/api/notes/${resourceId}`, {
+    headers, data: {
+      version: 1,
+      contentFormat: "tiptap-json",
+      content: JSON.stringify({ type: "doc", content: [
+        { type: "paragraph", content: [{ type: "text", text: selectedText }] },
+      ] }),
+    },
+  });
+  expect(saved.ok()).toBe(true);
+  await page.addInitScript(({ tokens, version }) => {
+    localStorage.setItem("nowen-token", tokens.token);
+    localStorage.setItem("nowen-refresh-token", tokens.refreshToken);
+    localStorage.setItem("i18nextLng", "zh-CN");
+    localStorage.setItem("nowen-seen-version", version);
+    localStorage.setItem("nowen-note-workspace-layout", "three-column");
+    localStorage.setItem("nowen.editor-experience-prefs.v1", JSON.stringify({ selectionMenuStyle: "vertical" }));
+  }, { tokens, version });
+  await page.goto(`/notes/${resourceId}`);
+  const paragraph = page.locator(".ProseMirror p").filter({ hasText: selectedText });
+  await paragraph.click({ clickCount: 3 });
+  const menu = page.locator('[role="menu"]').filter({ has: page.locator("[data-inline-comment-selection-slot]") });
+  const add = menu.getByRole("menuitem", { name: "添加批注" });
+  await expect(add).toBeVisible();
+  await expect(page.locator("[data-inline-comment-tooltip-fallback]")).toHaveCount(0);
+  await add.click();
+  await expect(page.getByRole("heading", { name: "评论与批注" })).toBeVisible();
+  await expect(page.getByPlaceholder("输入批注…")).toBeFocused();
+  await expect(page.locator(".nowen-inline-comment-panel")).toContainText(selectedText);
 });

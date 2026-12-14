@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
+import { dropPoint } from "@tiptap/pm/transform";
 import type { Editor } from "@tiptap/react";
 import { GripVertical, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -47,6 +48,7 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
   const { t } = useTranslation();
   const { prefs } = useEditorExperiencePrefs();
   const hovered = useRef<{ pos: number; leaf: boolean } | null>(null);
+  const draggingBlock = useRef(false);
   const popup = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ from: number; top: number; left: number; doc: typeof editor.state.doc } | null>(null);
   const [panel, setPanel] = useState<"main" | "convert" | "insert">("main");
@@ -75,6 +77,67 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
   }, [editor]);
 
   useEffect(() => { if (!editable) setMenu(null); }, [editable]);
+  useEffect(() => {
+    const scrollRoot = editor.view.dom.closest("[data-note-reading-scroll]") as HTMLElement | null;
+    if (!scrollRoot) return;
+
+    const resolveContentCoords = (clientX: number, clientY: number) => {
+      const editorDom = editor.view.dom;
+      const firstBlock = editorDom.firstElementChild as HTMLElement | null;
+      const contentRect = firstBlock?.getBoundingClientRect() ?? editorDom.getBoundingClientRect();
+      const clampedX = Math.max(contentRect.left + 8, Math.min(clientX, contentRect.right - 8));
+      const editorRect = editorDom.getBoundingClientRect();
+      const clampedY = Math.max(editorRect.top + 4, Math.min(clientY, editorRect.bottom - 4));
+      return { left: clampedX, top: clampedY };
+    };
+
+    // 兜底：若用户拖着六点手柄略微偏出 .ProseMirror 边缘，仍允许落点并移动到对应行位置。
+    const onGutterDragOver = (event: DragEvent) => {
+      if (!draggingBlock.current || !editor.isEditable || !editor.view.dragging) return;
+      if (event.target instanceof Node && editor.view.dom.contains(event.target)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    };
+
+    const onGutterDrop = (event: DragEvent) => {
+      if (!draggingBlock.current || !editor.isEditable) return;
+      const dragging = editor.view.dragging;
+      if (!dragging?.slice) return;
+      if (event.target instanceof Node && editor.view.dom.contains(event.target)) return;
+
+      const coords = resolveContentCoords(event.clientX, event.clientY);
+      const posInfo = editor.view.posAtCoords(coords);
+      if (!posInfo) return;
+      const insertPos = dropPoint(editor.state.doc, posInfo.pos, dragging.slice);
+      if (insertPos == null) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      const { state } = editor;
+      const tr = state.tr;
+      const { from, to } = state.selection;
+      if (dragging.move && !state.selection.empty && insertPos >= from && insertPos <= to) {
+        return;
+      }
+      let mappedInsertPos = insertPos;
+      if (dragging.move && !state.selection.empty) {
+        tr.deleteSelection();
+        mappedInsertPos = tr.mapping.map(insertPos);
+      }
+      tr.insert(mappedInsertPos, dragging.slice.content);
+      editor.view.dispatch(tr.scrollIntoView());
+      editor.view.dragging = null;
+    };
+
+    scrollRoot.addEventListener("dragover", onGutterDragOver);
+    scrollRoot.addEventListener("drop", onGutterDrop);
+    return () => {
+      scrollRoot.removeEventListener("dragover", onGutterDragOver);
+      scrollRoot.removeEventListener("drop", onGutterDrop);
+      document.body.classList.remove("editor-dragging-active");
+    };
+  }, [editor]);
   useEffect(() => {
     if (!menu) return;
     const onDown = (event: MouseEvent) => { if (!popup.current?.contains(event.target as Node)) setMenu(null); };
@@ -110,9 +173,32 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
     {!isMobile && <>
       <ColumnToolbar editor={editor} editable={editable} />
       {prefs.showBlockHandle && (
-        <DragHandle editor={editor} className="tiptap-drag-handle" computePositionConfig={dragHandlePosition} nested={{ edgeDetection: "none" }} onNodeChange={({ node, pos }) => {
-          hovered.current = node && pos >= 0 ? { pos, leaf: node.isLeaf } : null;
-        }}>
+        <DragHandle
+          editor={editor}
+          className="tiptap-drag-handle"
+          computePositionConfig={dragHandlePosition}
+          nested={{ edgeDetection: "none" }}
+          onNodeChange={({ node, pos }) => {
+            hovered.current = node && pos >= 0 ? { pos, leaf: node.isLeaf } : null;
+          }}
+          onElementDragStart={(event) => {
+            draggingBlock.current = true;
+            setMenu(null);
+            document.body.classList.add("editor-dragging-active");
+            if (event.dataTransfer) {
+              event.dataTransfer.effectAllowed = "move";
+            }
+          }}
+          onElementDragEnd={() => {
+            draggingBlock.current = false;
+            document.body.classList.remove("editor-dragging-active");
+            // @tiptap/extension-drag-handle 的 onDragEnd 隐藏句柄时不会清空 currentNode，
+            // 通过内置 hideDragHandle 元数据重置状态，确保拖完后再次 hover 同一块也能立即显示手柄。
+            if (!editor.isDestroyed) {
+              editor.view.dispatch(editor.state.tr.setMeta("hideDragHandle", true));
+            }
+          }}
+        >
           <button
             type="button"
             draggable={false}
@@ -120,6 +206,10 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
             className="tiptap-drag-handle__plus"
             title={t("slash.actionAddBelow", { defaultValue: "点击快速插入内容" })}
             aria-label={t("slash.actionAddBelow", { defaultValue: "点击快速插入内容" })}
+            onDragStart={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
             onMouseDown={(event) => {
               event.preventDefault();
               event.stopPropagation();
@@ -133,11 +223,27 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
           >
             <Plus size={14} strokeWidth={2.2} />
           </button>
-          <button type="button" className="tiptap-drag-handle__grip" aria-label={t("slash.blockMenu")} onClick={(event) => {
-            event.preventDefault();
-            const target = hovered.current;
-            if (target) open(target.pos + (target.leaf ? 0 : 1), event.currentTarget.getBoundingClientRect());
-          }}><GripVertical size={15} /></button>
+          <div
+            role="button"
+            tabIndex={0}
+            data-testid="rich-text-block-grip"
+            className="tiptap-drag-handle__grip"
+            title={t("slash.blockMenuDragHint", { defaultValue: "拖拽移动区块，点击打开块菜单" })}
+            aria-label={t("slash.blockMenu")}
+            onClick={(event) => {
+              event.preventDefault();
+              const target = hovered.current;
+              if (target) open(target.pos + (target.leaf ? 0 : 1), event.currentTarget.getBoundingClientRect());
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              const target = hovered.current;
+              if (target) open(target.pos + (target.leaf ? 0 : 1), event.currentTarget.getBoundingClientRect());
+            }}
+          >
+            <GripVertical size={15} />
+          </div>
         </DragHandle>
       )}
     </>}

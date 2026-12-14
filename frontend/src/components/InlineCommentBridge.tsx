@@ -293,6 +293,7 @@ function getEditorDocument(root: HTMLElement, iframe?: HTMLIFrameElement): Edito
     editor: "tiptap",
     root,
     ownerDocument: root.ownerDocument || document,
+    noteId: root.closest<HTMLElement>("[data-inline-comment-rich-text-root]")?.dataset.inlineCommentRichTextRoot || undefined,
     text: root.textContent || "",
   };
 }
