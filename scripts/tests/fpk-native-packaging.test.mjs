@@ -287,7 +287,10 @@ process.on('SIGTERM', () => {
 
         // 2. 启动并校验 status = 0
         const startRes = runCmd('main', ['start']);
-        assert.equal(startRes.status, 0, startRes.stderr || startRes.stdout);
+        const startLog = existsSync(join(pkgVar, 'nowen-note.log'))
+            ? readFileSync(join(pkgVar, 'nowen-note.log'), 'utf8')
+            : '';
+        assert.equal(startRes.status, 0, startRes.stderr || startRes.stdout || startLog);
         assert.equal(runCmd('main', ['status']).status, 0);
 
         // 3. 校验运行期符号链接与环境变量
