@@ -105,6 +105,14 @@ function findSelectionToolbar(
   originalRect: DOMRect,
   retainedToolbar: HTMLElement | null,
 ): HTMLElement | null {
+  // Pinned actions may be far from the selection. Scope the proxy to its editor
+  // so a split view never receives a comment meant for the other pane.
+  const anchor = document.getSelection()?.anchorNode;
+  const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+  const host = element?.closest(".ProseMirror, .cm-content")?.closest("[data-selection-toolbar-host]");
+  const actions = host?.querySelector<HTMLElement>('[data-selection-toolbar-actions="active"]');
+  if (actions) return actions;
+
   if (
     retainedToolbar?.isConnected
     && !retainedToolbar.hasAttribute(FALLBACK_ATTR)

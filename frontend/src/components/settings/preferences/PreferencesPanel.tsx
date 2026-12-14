@@ -660,6 +660,23 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
             ]}
             onChange={(value) => updateEditorExp({ selectionMenuStyle: value })}
           />
+          <SelectRow<"follow" | "top" | "bottom" | "custom">
+            anchorId="selectionToolbarPosition"
+            title={t("editorExperience.selectionToolbarPosition")}
+            description={t("editorExperience.selectionToolbarPositionDesc")}
+            value={typeof editorExp.selectionToolbarPosition === "object" ? "custom" : editorExp.selectionToolbarPosition}
+            options={[
+              { value: "follow", label: t("editorExperience.followSelection") },
+              { value: "top", label: t("editorExperience.pinTop") },
+              { value: "bottom", label: t("editorExperience.pinBottom") },
+              ...(typeof editorExp.selectionToolbarPosition === "object"
+                ? [{ value: "custom" as const, label: t("editorExperience.customPosition") }]
+                : []),
+            ]}
+            onChange={(position) => {
+              if (position !== "custom") updateEditorExp({ selectionToolbarPosition: position });
+            }}
+          />
           <SegmentedRow<"full" | "compact">
             anchorId="toolbarPreset"
             title={t("editorExperience.toolbarGroupsTitle")}

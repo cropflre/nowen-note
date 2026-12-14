@@ -37,6 +37,7 @@ import { EmptyEditorPlaceholder } from "./extensions/EmptyEditorPlaceholder";
 import Image from "@tiptap/extension-image";
 import { createResizableImageNodeView } from "./ResizableImageView";
 import { AttachmentNoteContext } from "@/hooks/useAttachmentImageRenderSource";
+import SelectionToolbar from "@/components/SelectionToolbar";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "./CollapsibleEditorToolbar";
 import { EditorImageTransformControls, updateImageAttributesAt } from "./EditorImageTransformBridge";
 import ImageEditDialog from "@/components/image-editor/ImageEditDialog";
@@ -6108,6 +6109,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     ? extractAttachmentId(linkBubble.href) : null;
   return (
     <div
+      data-selection-toolbar-host=""
       data-mobile-editing-compact={compactMobileEditing ? "true" : "false"}
       data-format-painter-active={formatPainterArmed ? "true" : "false"}
       className={cn(
@@ -6644,9 +6646,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         />
       )}
 
-      {/* 选区气泡菜单：文本格式化（手动实现，fixed 定位，避免被 overflow-auto 裁剪） */}
-      {editor && editable && bubble.open && (
-        editorExperience.selectionMenuStyle === "vertical" && !isMobile ? (
+      {editor && editable && !presentationMode && (
+        editorExperience.selectionMenuStyle === "vertical" && !isMobile ? bubble.open && (
           <div
             role="menu"
             aria-label={t("editorExperience.selectionMenuStyleTitle")}
@@ -6756,10 +6757,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             )}
           </div>
         ) : (
-        <div
-          className="fixed z-50 flex items-center gap-0.5 bg-app-elevated border border-app-border rounded-lg shadow-lg p-1 overflow-x-auto max-w-[calc(100vw-16px)]"
-          style={{ top: bubble.top, left: bubble.left }}
-          onMouseDown={(e) => e.preventDefault()} // 阻止点击按钮时 editor blur
+        <SelectionToolbar
+          selection={bubble}
+          position={editorExperience.selectionToolbarPosition}
+          canPin={!isMobile && scrollLayout.ownsViewportOverlay}
         >
           {aiAvailable && !isGuest && !note.isTrashed && !isMenuGroupHidden("ai") && (
             <div className="flex shrink-0 items-center gap-0.5 pr-1 mr-0.5 border-r border-app-border">
@@ -6966,7 +6967,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               {editorActions.menu("editor.selection", { iconSize: 14, compact: true })}
             </>
           )}
-        </div>
+        </SelectionToolbar>
         )
       )}
 

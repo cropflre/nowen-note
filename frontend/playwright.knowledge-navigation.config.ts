@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: /(knowledge-navigation|sidebar-search-style)\.spec\.ts/,
+  testMatch: /(knowledge-navigation|sidebar-search-style|selection-toolbar)\.spec\.ts/,
   workers: 1,
   timeout: 90_000,
   outputDir: path.join(os.tmpdir(), "nowen-knowledge-navigation-playwright"),

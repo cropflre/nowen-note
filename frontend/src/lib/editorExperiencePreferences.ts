@@ -23,6 +23,16 @@ export type ToolbarGroupId =
 
 export type SelectionMenuStyle = "horizontal" | "vertical";
 
+export type SelectionToolbarPosition = "follow" | "top" | "bottom" | { left: number; top: number };
+
+function normalizeToolbarPosition(value: SelectionToolbarPosition | undefined): SelectionToolbarPosition {
+  if (value === "top" || value === "bottom") return value;
+  if (value && typeof value === "object" && Number.isFinite(value.left) && Number.isFinite(value.top)) {
+    return { left: value.left, top: value.top };
+  }
+  return "follow";
+}
+
 export type SelectionMenuGroupId =
   | "ai"
   | "clipboard"
@@ -39,6 +49,7 @@ export interface EditorExperiencePreferences {
   showBlockHandle: boolean;
   /** 选区悬浮菜单风格：横向精简条 / Windows 10 风格竖向菜单 */
   selectionMenuStyle: SelectionMenuStyle;
+  selectionToolbarPosition: SelectionToolbarPosition;
   /** 选区/右键菜单隐藏的功能分组 */
   hiddenSelectionMenuGroups: SelectionMenuGroupId[];
   /** 是否在富文本编辑区启用增强右键菜单（整合剪贴板 + 常用格式 + 块操作） */
@@ -84,6 +95,7 @@ export const DEFAULT_EDITOR_EXPERIENCE_PREFS: EditorExperiencePreferences = {
   hiddenToolbarGroups: [],
   showBlockHandle: true,
   selectionMenuStyle: "horizontal",
+  selectionToolbarPosition: "follow",
   hiddenSelectionMenuGroups: [],
   enableEditorContextMenu: true,
   showImageBorder: true,
@@ -116,6 +128,7 @@ export function normalizeEditorExperiencePrefs(input: unknown): EditorExperience
     showBlockHandle: typeof raw.showBlockHandle === "boolean"
       ? raw.showBlockHandle
       : DEFAULT_EDITOR_EXPERIENCE_PREFS.showBlockHandle,
+    selectionToolbarPosition: normalizeToolbarPosition(raw.selectionToolbarPosition),
     selectionMenuStyle: raw.selectionMenuStyle === "vertical" || raw.selectionMenuStyle === "horizontal"
       ? raw.selectionMenuStyle
       : DEFAULT_EDITOR_EXPERIENCE_PREFS.selectionMenuStyle,

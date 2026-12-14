@@ -28,6 +28,7 @@ import { commitMarkdownEncryptedRegion, prepareMarkdownEncryptedRegionEdit, prep
  */
 
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import SelectionToolbar from "@/components/SelectionToolbar";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "@/components/CollapsibleEditorToolbar";
 import { EditorState, Compartment, Prec, StateEffect, type Extension } from "@codemirror/state";
 import {
@@ -2723,6 +2724,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
   return (
     <div
+      data-selection-toolbar-host=""
       data-markdown-mobile-editing-compact={compactMobileEditing ? "true" : "false"}
       data-markdown-effective-view={effectiveViewMode}
       className="relative flex flex-col h-full overflow-hidden"
@@ -3183,17 +3185,11 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         onSelect={insertExistingAttachment}
       />
 
-      {/*
-        �������ݲ˵������� Tiptap �� BubbleMenu��
-        - ֻ���зǿ�ѡ�� + �༭���۽�ʱ����
-        - �� fixed ��λ + �ӿ����꣬���ⱻ��������ü�
-        - onMouseDown ��ֹĬ����Ϊ����ֹ�㰴ťʱ CM ʧ������ѡ����ʧ
-      */}
-      {editable && bubble.open && (
-        <div
-          className="fixed z-40 flex items-center gap-0.5 bg-app-elevated border border-app-border rounded-lg shadow-lg p-1 overflow-x-auto max-w-[calc(100vw-16px)]"
-          style={{ top: bubble.top, left: bubble.left }}
-          onMouseDown={(e) => e.preventDefault()}
+      {editable && effectiveViewMode !== "preview" && (
+        <SelectionToolbar
+          selection={bubble}
+          position={editorExperiencePrefs.selectionToolbarPosition}
+          canPin={!isMobile}
         >
           <ToolbarButton
             onClick={() => void copySelectionText()}
@@ -3280,7 +3276,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
               {editorActions.menu("editor.selection", { iconSize: 14, compact: true })}
             </>
           )}
-        </div>
+        </SelectionToolbar>
       )}
 
 

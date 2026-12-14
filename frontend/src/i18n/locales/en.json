@@ -4164,6 +4164,14 @@
       "indentAlign": "Indent / Alignment",
       "searchCapture": "Find & Replace / Capture"
     },
+    "selectionToolbar": "Selection toolbar",
+    "selectionToolbarPosition": "Selection toolbar position",
+    "selectionToolbarPositionDesc": "On desktop, pin the horizontal toolbar to the top or bottom of the editor, or drag its left handle. Your position is saved on this device.",
+    "pinTop": "Pin to top",
+    "pinBottom": "Pin to bottom",
+    "followSelection": "Follow selection",
+    "dragToolbar": "Drag to reposition",
+    "customPosition": "Custom position",
     "selectionMenuStyleTitle": "Selection menu layout",
     "selectionMenuStyleDesc": "Choose between a compact horizontal bar or a Windows 10-style vertical labeled menu.",
     "menuStyle": {

@@ -4164,6 +4164,14 @@
       "indentAlign": "缩进 / 对齐",
       "searchCapture": "查找替换 / 捕获"
     },
+    "selectionToolbar": "选区快捷栏",
+    "selectionToolbarPosition": "选区快捷栏位置",
+    "selectionToolbarPositionDesc": "桌面端的横向快捷栏可固定在编辑器顶部或底部，也可拖动左侧手柄自定义位置。位置保存在本机。",
+    "pinTop": "固定到顶部",
+    "pinBottom": "固定到底部",
+    "followSelection": "跟随选区",
+    "dragToolbar": "拖动到自定义位置",
+    "customPosition": "自定义位置",
     "selectionMenuStyleTitle": "选区悬浮菜单样式",
     "selectionMenuStyleDesc": "支持经典横向精简条或类似 Windows 10 的竖向带文字菜单。",
     "menuStyle": {
