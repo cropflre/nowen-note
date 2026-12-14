@@ -4369,9 +4369,18 @@ export const api = {
 
   updateSharedContent: async (
     token: string,
-    data: { title?: string; content: string; contentText: string; contentFormat?: string | null; version?: number; guestName: string },
+    data: {
+      title?: string;
+      content?: string;
+      contentText?: string;
+      contentFormat?: string | null;
+      version?: number;
+      guestName: string;
+      mindmapData?: string;
+      expectedUpdatedAt?: string;
+    },
     accessToken?: string,
-  ): Promise<{ success: true; noteId: string; title: string; contentFormat?: string | null; version: number; updatedAt: string; guestName: string }> => {
+  ): Promise<{ success?: true; noteId?: string; mindmapId?: string; title: string; mindmapData?: string; contentFormat?: string | null; version: number; updatedAt: string; guestName?: string }> => {
     const headers = withShareSessionHeader({
       "Content-Type": "application/json",
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),

@@ -45,5 +45,27 @@ export function ensureMindmapShareSchema(db?: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_mindmap_share_view_sessions_seen
       ON mindmap_share_view_sessions(shareId, lastSeenAt);
+
+    CREATE TABLE IF NOT EXISTS mindmap_share_comments (
+      id TEXT PRIMARY KEY,
+      mindmapId TEXT NOT NULL,
+      shareId TEXT,
+      userId TEXT,
+      guestName TEXT,
+      guestIpHash TEXT,
+      parentId TEXT,
+      content TEXT NOT NULL,
+      anchorData TEXT,
+      isHidden INTEGER NOT NULL DEFAULT 0,
+      isResolved INTEGER DEFAULT 0,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (mindmapId) REFERENCES mindmaps(id) ON DELETE CASCADE,
+      FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL,
+      FOREIGN KEY (parentId) REFERENCES mindmap_share_comments(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_mindmap_share_comments_mindmap
+      ON mindmap_share_comments(mindmapId, createdAt);
   `);
 }

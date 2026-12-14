@@ -47,13 +47,60 @@ test("mindmap share supports creation, password protection, public read-only con
   });
   assert.equal(forbiddenCreate.status, 403);
 
-  // 思维导图分享仅支持只读权限
-  const editCreate = await app.request("/shares", {
+  // 思维导图分享支持 comment / edit / edit_auth 权限，并支持评论与协作编辑
+  const editShareRes = await app.request("/shares", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-User-Id": "owner" },
     body: JSON.stringify({ mindmapId: "map-1", permission: "edit" }),
   });
-  assert.equal(editCreate.status, 400);
+  assert.equal(editShareRes.status, 201);
+  const editShare = await editShareRes.json() as any;
+  assert.equal(editShare.permission, "edit");
+
+  // 公开评论
+  const addCommentRes = await app.request(`/shared/${editShare.shareToken}/comments`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content: "节点结构很清晰", guestName: "访客甲" }),
+  });
+  assert.equal(addCommentRes.status, 201);
+  const listCommentRes = await app.request(`/shared/${editShare.shareToken}/comments`);
+  assert.equal(listCommentRes.status, 200);
+  const comments = await listCommentRes.json() as any[];
+  assert.equal(comments.length, 1);
+  assert.equal(comments[0].content, "节点结构很清晰");
+
+  // 访客编辑保存导图
+  const updatedMapData = JSON.stringify({
+    root: { id: "root", text: "产品规划（已协作更新）", children: [{ id: "c1", text: "Q1 目标", children: [] }] },
+  });
+  const guestEditRes = await app.request(`/shared/${editShare.shareToken}/content`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "产品规划导图 V2", mindmapData: updatedMapData, guestName: "访客甲" }),
+  });
+  assert.equal(guestEditRes.status, 200);
+  const edited = await guestEditRes.json() as any;
+  assert.equal(edited.title, "产品规划导图 V2");
+  assert.ok(edited.mindmapData.includes("已协作更新"));
+
+  // 切换为 edit_auth 后未登录禁止编辑
+  const toEditAuthRes = await app.request(`/shares/${editShare.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-User-Id": "owner" },
+    body: JSON.stringify({ permission: "edit_auth" }),
+  });
+  assert.equal(toEditAuthRes.status, 200);
+  const unauthEditRes = await app.request(`/shared/${editShare.shareToken}/content`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mindmapData: updatedMapData, guestName: "匿名人" }),
+  });
+  assert.equal(unauthEditRes.status, 401);
+
+  // 清理该测试分享，恢复导图标题供后续只读分享断言使用
+  await app.request(`/shares/${editShare.id}`, { method: "DELETE", headers: { "X-User-Id": "owner" } });
+  db.prepare("UPDATE mindmaps SET title = '产品规划导图' WHERE id = 'map-1'").run();
 
   // 作者创建带密码与最大访问次数的导图分享
   const createdRes = await app.request("/shares", {

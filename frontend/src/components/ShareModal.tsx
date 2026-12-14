@@ -189,7 +189,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
       } else {
         const created = await api.createShare({
           ...(resourceType === "mindmap" ? { mindmapId: noteId } : { noteId }),
-          permission: resourceType === "mindmap" ? "view" : permission,
+          permission,
           password: password.trim() || undefined,
           expiresAt: common.expiresAt || undefined,
           maxViews: parsedMax || undefined,
@@ -342,7 +342,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
             <section className="border-b border-app-border/75 bg-app-bg/35 p-5 max-sm:p-3 lg:border-b-0 lg:border-r">
               <div className="mb-4 flex items-center gap-2 max-sm:mb-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-500/12 text-indigo-500"><Settings2 size={14} /></span><h3 className="text-sm font-semibold">{editingId ? t("shareUi.editShareSettings") : t("shareUi.createNewShare")}</h3></div>
               <div className="space-y-3 max-sm:space-y-2">
-                <label className="block space-y-1"><span className="text-xs font-medium text-tx-secondary">{t("shareUi.permission")}</span><select className="h-10 w-full rounded-xl border border-app-border/85 bg-app-surface/90 px-3 text-sm outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-65 max-sm:h-9" value={resourceType === "mindmap" ? "view" : permission} disabled={resourceType === "mindmap"} onChange={(event) => setPermission(event.target.value as SharePermission)}><option value="view">{t("shareUi.viewOnly")}</option>{resourceType !== "mindmap" && <><option value="comment">{t("shareUi.viewAndComment")}</option><option value="edit">{t("shareUi.guestCanEdit")}</option><option value="edit_auth">{t("shareUi.signedInCanEdit")}</option></>}</select></label>
+                <label className="block space-y-1"><span className="text-xs font-medium text-tx-secondary">{t("shareUi.permission")}</span><select className="h-10 w-full rounded-xl border border-app-border/85 bg-app-surface/90 px-3 text-sm outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 max-sm:h-9" value={permission} onChange={(event) => setPermission(event.target.value as SharePermission)}><option value="view">{t("shareUi.viewOnly")}</option><option value="comment">{t("shareUi.viewAndComment")}</option><option value="edit">{t("shareUi.guestCanEdit")}</option><option value="edit_auth">{t("shareUi.signedInCanEdit")}</option></select></label>
                 {!editingId && (
                   <button
                     type="button"
