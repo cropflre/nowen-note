@@ -1,3 +1,4 @@
+import { shareCloudflareRead } from "./cloudflareStartup";
 import { getEffectiveTimeZone, getEffectiveTzOffsetForApi } from "./dateTime";
 import { readAiProvenance } from "./aiContentProvenance";
 import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, AttachmentStorageDriver, SimilarImageResult, FileRenameItem } from "@/types";
@@ -1696,7 +1697,7 @@ export const api = {
   },
 
   // User
-  getMe: () => request<User>("/me"),
+  getMe: shareCloudflareRead(() => getBaseUrl(), () => request<User>("/me")),
   claimOnboardingWelcome: () => request<{ noteId: string | null }>("/onboarding/welcome", {
     method: "POST",
     _skipOfflineQueue: true,
