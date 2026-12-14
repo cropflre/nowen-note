@@ -340,7 +340,14 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
           keepPendingExcelSave(controller);
           controllerRef.current = null;
           apiRef.current = null;
-          univer.dispose();
+          // Univer 内部会卸载自己的 React Root；延后到当前 React 卸载提交之后再释放，避免同步 unmount 竞态警告。
+          window.setTimeout(() => {
+            try {
+              univer.dispose();
+            } catch {
+              // ignore disposal errors after unmount
+            }
+          }, 0);
         };
         if (cancelled) dispose();
       } catch (caught) {

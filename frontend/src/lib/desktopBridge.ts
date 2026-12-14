@@ -461,7 +461,43 @@ export interface NowenDesktopAPI {
   /** 桌面热更新。旧版本 preload 没有此字段。 */
   hotUpdate?: DesktopHotUpdateAPI;
   taskWidget?: DesktopTaskWidgetAPI;
+  quickNote?: DesktopQuickNoteAPI;
 }
+
+export interface DesktopQuickNoteSettings {
+  ok: true;
+  enabled: boolean;
+  shortcut: string;
+  defaultNotebookId: string;
+  alwaysOnTop: boolean;
+  showModeInTray: boolean;
+  shortcutRegistered?: boolean;
+  shortcutConflict?: boolean;
+}
+
+export type DesktopQuickNoteMainAPI = {
+  open(apiBaseUrl?: string): Promise<DesktopTaskWidgetState>;
+  getSettings(): Promise<DesktopQuickNoteSettings | { ok: false; error?: string }>;
+  updateSettings(patch: Partial<{
+    enabled: boolean;
+    shortcut: string;
+    defaultNotebookId: string;
+    showModeInTray: boolean;
+  }>): Promise<DesktopQuickNoteSettings | { ok: false; error?: string }>;
+  onSaved(callback: (payload: { noteId?: string }) => void): () => void;
+  onOpenNoteInMain(callback: (payload: { noteId?: string }) => void): () => void;
+};
+
+export type DesktopQuickNoteWindowAPI = {
+  getState(): Promise<{ ok: true; alwaysOnTop: boolean; apiBaseUrl: string; defaultNotebookId: string } | { ok: false }>;
+  setAlwaysOnTop(enabled: boolean): Promise<DesktopTaskWidgetState>;
+  openInMain(noteId?: string): Promise<{ ok: boolean }>;
+  notifySaved(noteId?: string): Promise<{ ok: boolean }>;
+  close(): Promise<{ ok: boolean }>;
+  onFocus(callback: () => void): () => void;
+};
+
+export type DesktopQuickNoteAPI = DesktopQuickNoteMainAPI | DesktopQuickNoteWindowAPI;
 
 type DesktopTaskWidgetAPI =
   | { open(apiBaseUrl: string): Promise<DesktopTaskWidgetState> }
@@ -482,6 +518,10 @@ export const isDesktop = (): boolean => !!getBridge();
 
 export function getDesktopTaskWidgetBridge(): DesktopTaskWidgetAPI | null {
   return getBridge()?.taskWidget ?? null;
+}
+
+export function getDesktopQuickNoteBridge(): DesktopQuickNoteAPI | null {
+  return getBridge()?.quickNote ?? null;
 }
 
 /** 检查文件夹同步是否可用 */

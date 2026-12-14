@@ -45,6 +45,12 @@ const DEFAULT_SETTINGS = Object.freeze({
   windowState: null,
   taskWidgetBounds: null,
   taskWidgetAlwaysOnTop: true,
+  quickNoteEnabled: true,
+  quickNoteShortcut: "CommandOrControl+Shift+N",
+  quickNoteDefaultNotebookId: "",
+  quickNoteBounds: null,
+  quickNoteAlwaysOnTop: true,
+  showModeInTray: false,
   // Local-first 字段不设默认值常量，而是每次由 mode/remoteUrl 派生，
   // 保证旧 settings.json 升级后语义与 legacy 模式严格一致。
 });
@@ -168,6 +174,18 @@ function normalize(raw) {
     out.windowState = normalizeStoredWindowState(raw.windowState);
     out.taskWidgetBounds = normalizeStoredWindowState(raw.taskWidgetBounds, { minWidth: 1, minHeight: 1 });
     if (typeof raw.taskWidgetAlwaysOnTop === "boolean") out.taskWidgetAlwaysOnTop = raw.taskWidgetAlwaysOnTop;
+    if (typeof raw.quickNoteEnabled === "boolean") out.quickNoteEnabled = raw.quickNoteEnabled;
+    if (typeof raw.quickNoteShortcut === "string") {
+      const cleaned = raw.quickNoteShortcut.trim().slice(0, 80);
+      out.quickNoteShortcut = /^[A-Za-z0-9+_-]*$/.test(cleaned) ? cleaned : DEFAULT_SETTINGS.quickNoteShortcut;
+    }
+    if (typeof raw.quickNoteDefaultNotebookId === "string") {
+      const nbId = raw.quickNoteDefaultNotebookId.trim().slice(0, 128);
+      out.quickNoteDefaultNotebookId = /^[A-Za-z0-9:_-]*$/.test(nbId) ? nbId : "";
+    }
+    out.quickNoteBounds = normalizeStoredWindowState(raw.quickNoteBounds, { minWidth: 1, minHeight: 1 });
+    if (typeof raw.quickNoteAlwaysOnTop === "boolean") out.quickNoteAlwaysOnTop = raw.quickNoteAlwaysOnTop;
+    if (typeof raw.showModeInTray === "boolean") out.showModeInTray = raw.showModeInTray;
   }
   // 一致性：lite 模式但 url 为空 → 退回 full（防止用户手编 settings.json 出错卡死）
   if (out.mode === "lite" && !out.remoteUrl) {

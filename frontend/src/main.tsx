@@ -9,7 +9,7 @@ import { restoreNativeActiveSession } from "./lib/nativeSessionPersistence";
 import { getNativeDatabaseOpenFailure, NativeDatabaseUpgradeRequiredError } from "./lib/nativeDatabase";
 import { bootDatabaseGate, shouldConfirmHotUpdateBundle } from "./lib/hotUpdate/bootGate";
 import { initializeDesktopLocalSession } from './lib/desktopLocalSession';
-import { getDesktopTaskWidgetBridge } from "./lib/desktopBridge";
+import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "./lib/desktopBridge";
 import "./lib/androidCompat";
 import "./i18n";
 // Must run before App and its import/export/editor schemas are evaluated.
@@ -53,6 +53,7 @@ const PublicNotebookView = React.lazy(async () => {
 const GlobalBridges = React.lazy(() => import("./components/GlobalBridges"));
 const HotUpdateDatabaseGuard = React.lazy(() => import("./components/HotUpdateDatabaseGuard"));
 const DesktopTaskWidgetEntry = React.lazy(() => import("./components/tasks/DesktopTaskWidgetEntry"));
+const DesktopQuickNoteEntry = React.lazy(() => import("./components/quickNote/DesktopQuickNoteEntry"));
 
 function reportBootError(source: string, error: unknown, fatal: boolean): void {
   try {
@@ -151,6 +152,9 @@ const publicRoute = resolvePublicNotebookRoute();
 const taskWidgetBridge = getDesktopTaskWidgetBridge();
 const desktopTaskWidgetRoute = taskWidgetBridge && "getState" in taskWidgetBridge
   && new URLSearchParams(window.location.search).get("nowenWindow") === "tasks";
+const quickNoteBridge = getDesktopQuickNoteBridge();
+const desktopQuickNoteRoute = quickNoteBridge && "getState" in quickNoteBridge
+  && new URLSearchParams(window.location.search).get("nowenWindow") === "quick-note";
 
 let applicationRendered = false;
 
@@ -171,6 +175,13 @@ function renderApplication() {
         <BootSplashReadinessObserver />
         <React.Suspense fallback={null}>
           <DesktopTaskWidgetEntry />
+        </React.Suspense>
+      </ThemeProvider>
+    ) : desktopQuickNoteRoute ? (
+      <ThemeProvider>
+        <BootSplashReadinessObserver />
+        <React.Suspense fallback={null}>
+          <DesktopQuickNoteEntry />
         </React.Suspense>
       </ThemeProvider>
     ) : (

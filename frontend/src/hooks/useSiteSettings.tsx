@@ -91,8 +91,18 @@ function parseDataUrlMime(url: string): string {
   return m ? m[1].toLowerCase() : "image/png";
 }
 
+export function resolveBrandTitle(siteTitle?: string | null, translatedDefault?: string): string {
+  const trimmed = String(siteTitle || "").trim();
+  if (trimmed && trimmed.toLowerCase() !== "nowen-note") return trimmed;
+  if (translatedDefault && translatedDefault !== "auth.appTitle") return translatedDefault;
+  const fromI18n = i18n.isInitialized ? i18n.t("auth.appTitle") : "";
+  if (fromI18n && fromI18n !== "auth.appTitle") return fromI18n;
+  const lang = String(i18n.resolvedLanguage || i18n.language || (typeof navigator !== "undefined" ? navigator.language : "") || "").toLowerCase();
+  return lang.startsWith("en") ? "NowenNote" : "弄文笔记";
+}
+
 function applyToDOM(title: string, faviconUrl: string) {
-  document.title = title || "nowen-note";
+  document.title = resolveBrandTitle(title);
 
   const oldLinks = document.head.querySelectorAll<HTMLLinkElement>(
     'link[rel="icon"], link[rel="shortcut icon"], link[rel="alternate icon"], link[rel="apple-touch-icon"]',

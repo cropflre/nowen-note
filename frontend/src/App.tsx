@@ -67,9 +67,10 @@ import { UserPreferencesProvider, useUserPreferences } from "@/hooks/useUserPref
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Toaster from "@/components/Toaster";
 import { User } from "@/types";
-import { getBaseUrl, getCurrentWorkspace, getServerUrl, setCurrentWorkspace, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
+import { api, getBaseUrl, getCurrentWorkspace, getServerUrl, setCurrentWorkspace, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
+import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { listenForMobileTaskWidgetOpen } from "@/lib/mobileTaskWidget";
-import { getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
+import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
 import {
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
@@ -845,14 +846,14 @@ function AppLayout() {
   // useSiteSettings 是分享页/登录页等更外层场景也会用到的更基础 Provider。
   const { siteConfig } = useSiteSettings();
   useEffect(() => {
-    const baseTitle = siteConfig.title || "nowen-note";
+    const baseTitle = siteConfig.title && siteConfig.title !== "nowen-note" ? siteConfig.title : t("auth.appTitle");
     if (userPrefs.noteTitleAsAppTitle) {
       const noteTitle = (state.activeNote?.title || "").trim();
       document.title = noteTitle ? `${noteTitle} - ${baseTitle}` : baseTitle;
     } else {
       document.title = baseTitle;
     }
-  }, [siteConfig.title, userPrefs.noteTitleAsAppTitle, state.activeNote?.id, state.activeNote?.title]);
+  }, [siteConfig.title, userPrefs.noteTitleAsAppTitle, state.activeNote?.id, state.activeNote?.title, t]);
 
 
   // P5: 键盘弹出布局适配
@@ -979,6 +980,32 @@ function AppLayout() {
     };
     window.addEventListener("nowen:workspace-changed", onWorkspaceChanged);
     return () => window.removeEventListener("nowen:workspace-changed", onWorkspaceChanged);
+  }, [actions]);
+
+  // Electron 桌面端：快速笔记小窗保存/跳转联动
+  useEffect(() => {
+    const rawBridge = getDesktopQuickNoteBridge();
+    const bridge = rawBridge && "onSaved" in rawBridge ? rawBridge : null;
+    if (!bridge) return;
+    const offSaved = bridge.onSaved(() => {
+      emitKnowledgeTreeRefresh("quick-note-saved");
+      actions.refreshNotes();
+      actions.refreshNotebooks();
+    });
+    const offOpen = bridge.onOpenNoteInMain(({ noteId }) => {
+      if (!noteId) return;
+      void api.getNote(noteId).then((note) => {
+        actions.setActiveNote(note);
+        actions.setSelectedNotebook(note.notebookId);
+        actions.setViewMode("notebook");
+        actions.setMobileView("editor");
+        actions.refreshNotes();
+      }).catch(() => {});
+    });
+    return () => {
+      offSaved();
+      offOpen();
+    };
   }, [actions]);
 
   // Electron 桌面端：菜单 / 托盘动作 IPC 桥

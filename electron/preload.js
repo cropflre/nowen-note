@@ -182,6 +182,34 @@ const desktopBridge = {
     },
   },
 
+  quickNote: {
+    open(apiBaseUrl) {
+      return ipcRenderer.invoke("quick-note:open", typeof apiBaseUrl === "string" ? apiBaseUrl.slice(0, 4096) : "");
+    },
+    getSettings() {
+      return ipcRenderer.invoke("quick-note:get-settings");
+    },
+    updateSettings(patch) {
+      const safe = patch && typeof patch === "object" ? patch : {};
+      return ipcRenderer.invoke("quick-note:update-settings", {
+        ...(typeof safe.enabled === "boolean" ? { enabled: safe.enabled } : {}),
+        ...(typeof safe.shortcut === "string" ? { shortcut: safe.shortcut.slice(0, 80) } : {}),
+        ...(typeof safe.defaultNotebookId === "string" ? { defaultNotebookId: safe.defaultNotebookId.slice(0, 128) } : {}),
+        ...(typeof safe.showModeInTray === "boolean" ? { showModeInTray: safe.showModeInTray } : {}),
+      });
+    },
+    onSaved(callback) {
+      const listener = (_event, payload) => callback(payload || {});
+      ipcRenderer.on("quick-note:saved", listener);
+      return () => ipcRenderer.removeListener("quick-note:saved", listener);
+    },
+    onOpenNoteInMain(callback) {
+      const listener = (_event, payload) => callback(payload || {});
+      ipcRenderer.on("quick-note:open-note", listener);
+      return () => ipcRenderer.removeListener("quick-note:open-note", listener);
+    },
+  },
+
   /** SEC-ELECTRON-01-C: 诊断信息接口（敏感路径等） */
   getDiagnosticsInfo() {
     return ipcRenderer.invoke("app:diagnostics-info");
@@ -575,6 +603,24 @@ if (process.argv.includes("--nowen-task-widget")) {
       getState: () => ipcRenderer.invoke("task-widget:state"),
       setAlwaysOnTop: (enabled) => ipcRenderer.invoke("task-widget:set-always-on-top", enabled),
       close: () => ipcRenderer.invoke("task-widget:close"),
+    },
+  });
+} else if (process.argv.includes("--nowen-quick-note")) {
+  // 快速笔记小窗仅暴露笔记记录所需的最小原生能力。
+  const { http, isDesktop, platform, systemLocale } = desktopBridge;
+  contextBridge.exposeInMainWorld("nowenDesktop", {
+    http, isDesktop, platform, systemLocale,
+    quickNote: {
+      getState: () => ipcRenderer.invoke("quick-note:state"),
+      setAlwaysOnTop: (enabled) => ipcRenderer.invoke("quick-note:set-always-on-top", enabled),
+      openInMain: (noteId) => ipcRenderer.invoke("quick-note:open-in-main", typeof noteId === "string" ? noteId.slice(0, 128) : ""),
+      notifySaved: (noteId) => ipcRenderer.invoke("quick-note:notify-saved", { noteId: typeof noteId === "string" ? noteId.slice(0, 128) : "" }),
+      close: () => ipcRenderer.invoke("quick-note:close"),
+      onFocus(callback) {
+        const listener = () => callback();
+        ipcRenderer.on("quick-note:focus", listener);
+        return () => ipcRenderer.removeListener("quick-note:focus", listener);
+      },
     },
   });
 } else {
