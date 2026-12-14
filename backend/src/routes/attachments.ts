@@ -198,10 +198,13 @@ function handleSharedAttachmentAccess(c: Context): Response {
   const share = findSingleShareByToken(token);
   const access = authorizeSingleShareRequest(c, share, { requireCredential: true });
   if (!access.ok) return noStoreJson(c, access.payload, access.status);
-  const scope = createShareAttachmentScope(share!.id, share!.noteId, true);
+  if (!share || share.resourceType !== "note" || !share.noteId) {
+    return noStoreJson(c, { error: "分享不包含笔记附件", code: "SHARE_NOTE_NOT_FOUND" }, 404);
+  }
+  const scope = createShareAttachmentScope(share.id, share.noteId, true);
   return noStoreJson(c, {
-    noteId: share!.noteId,
-    urls: buildSignedAttachmentUrls(share!.noteId, scope, requestPublicOrigin(c)),
+    noteId: share.noteId,
+    urls: buildSignedAttachmentUrls(share.noteId, scope, requestPublicOrigin(c)),
   });
 }
 
