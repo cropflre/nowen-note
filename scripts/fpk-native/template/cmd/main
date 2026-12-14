@@ -18,8 +18,22 @@ PKG_VAR="${TRIM_PKGVAR:?TRIM_PKGVAR is required}"
 DEFAULT_PORT="{{SERVICE_PORT}}"
 PORT="${TRIM_SERVICE_PORT:-${PORT:-$DEFAULT_PORT}}"
 
-NODE_BIN="${APP_DEST}/bin/node"
-FFMPEG_BIN="${APP_DEST}/bin/ffmpeg"
+resolve_host_arch() {
+    case "$(uname -m)" in
+        x86_64|amd64) printf '%s' "x86_64" ;;
+        aarch64|arm64) printf '%s' "arm64" ;;
+        *) printf '%s' "" ;;
+    esac
+}
+
+HOST_ARCH="$(resolve_host_arch)"
+if [ -n "$HOST_ARCH" ] && [ -x "${APP_DEST}/bin/${HOST_ARCH}/node" ]; then
+    NODE_BIN="${APP_DEST}/bin/${HOST_ARCH}/node"
+    FFMPEG_BIN="${APP_DEST}/bin/${HOST_ARCH}/ffmpeg"
+else
+    NODE_BIN="${APP_DEST}/bin/node"
+    FFMPEG_BIN="${APP_DEST}/bin/ffmpeg"
+fi
 SERVER_DIR="${APP_DEST}/server"
 RUNTIME_DIR="${PKG_VAR}/runtime"
 PID_FILE="${PKG_VAR}/${APP_NAME}.pid"

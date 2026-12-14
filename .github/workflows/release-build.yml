@@ -244,7 +244,7 @@ jobs:
         with:
           pattern: fpk-native-stage-*
           path: fpk-native-stages
-      - name: Pack verified native FPK archives (x86_64 + arm64)
+      - name: Pack verified universal native FPK archive (x86_64 + arm64)
         env:
           RC_VERSION: ${{ inputs.version }}
           FNPACK_URL: ${{ vars.FNPACK_URL }}

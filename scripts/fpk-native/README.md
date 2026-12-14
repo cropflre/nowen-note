@@ -1,6 +1,6 @@
 # 飞牛 fnOS 原生版（非 Docker）FPK 应用包构建
 
-将弄文笔记（Nowen Note）打包为**不依赖 Docker** 的飞牛 fnOS 原生 `.fpk` 应用包，内置 Node.js 24（Debian 12 glibc）、精简静态 FFmpeg、后端与预压缩前端资源，支持 `x86_64`（`platform = x86`）和 `arm64`（`platform = arm`）。
+将弄文笔记（Nowen Note）打包为**不依赖 Docker** 的飞牛 fnOS 原生 `.fpk` 应用包，内置 Node.js 24（Debian 12 glibc）、精简静态 FFmpeg、后端与预压缩前端资源。默认产出 `platform = all` 的 **x86_64 + ARM64 双架构合一通用 `.fpk`**（启动时根据 `uname -m` 自动适配宿主机 CPU 架构，单包即可上传飞牛应用中心），同时也支持按需构建单架构调试包。
 
 > 本目录与现有 Docker 版 [scripts/fpk/](../fpk/README.md) 完全独立，互不影响。
 
@@ -101,7 +101,7 @@ bash scripts/release.sh --branch main --version 1.6.4 --target fpk-native --wait
 bash scripts/release.sh --branch release/v1.6.4 --version 1.6.4 --target all --wait
 ```
 
-- 产物名为 `release-fpk-native`，包含 `nowen-note-native-<version>-x86_64.fpk` 和 `nowen-note-native-<version>-arm64.fpk`。
+- 产物名为 `release-fpk-native`，包含单包合一、自动适配 x86_64 / ARM64 的 `nowen-note-native-<version>.fpk`（`platform = all`）。
 - 发布时通过 `Publish Verified Release` 自动校验 SHA-256 并上传至 GitHub Release，且 `sync-gitee-release.yml` 会按 `*.fpk` 规则同步至 Gitee Release。
 
 ## 五、从 Docker 版切换 / 并存注意事项

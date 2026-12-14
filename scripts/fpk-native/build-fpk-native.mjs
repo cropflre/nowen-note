@@ -34,6 +34,7 @@ import sharp from 'sharp';
 import {
     assertStagedNativeFpkDir,
     findFnpackBinary,
+    mergeStagedNativeFpkDirs,
     parseTargetArches,
     renderTemplateString,
     resolveReleaseNotes,
@@ -142,7 +143,12 @@ if [ "$rc" -ne 3 ]; then echo "Expected initial status 3, got $rc" >&2; exit 1; 
 /opt/cmd/main start
 /opt/cmd/main status
 
-/opt/appdest/bin/node <<'NODE_EOF'
+SMOKE_NODE="/opt/appdest/bin/node"
+if [ -x "/opt/appdest/bin/${spec.fileArch}/node" ]; then
+  SMOKE_NODE="/opt/appdest/bin/${spec.fileArch}/node"
+fi
+
+"$SMOKE_NODE" <<'NODE_EOF'
 (async () => {
   const port = process.env.TRIM_SERVICE_PORT;
   const health = await fetch(\`http://127.0.0.1:\${port}/api/health\`);
@@ -295,8 +301,8 @@ async function stagePackage(spec, opts, meta) {
     return workDir;
 }
 
-function packWithFnpack(workDir, spec, meta) {
-    const { outDir, appName, version } = meta;
+function packWithFnpack(workDir, label, outputName, meta) {
+    const { outDir } = meta;
     let fnpack = findFnpackBinary(PROJECT_ROOT);
     if (!fnpack) {
         throw new Error(
@@ -310,7 +316,7 @@ function packWithFnpack(workDir, spec, meta) {
         fnpack = exeCopy;
     }
 
-    console.log(`[fpk-native] 使用 fnpack 打包 (${spec.fileArch}): ${fnpack}`);
+    console.log(`[fpk-native] 使用 fnpack 打包 (${label}): ${fnpack}`);
     const beforeOut = listFpks(outDir);
     const beforeWork = listFpks(workDir);
     const beforeRoot = listFpks(PROJECT_ROOT);
@@ -330,7 +336,7 @@ function packWithFnpack(workDir, spec, meta) {
 
     const outputs = [];
     for (const src of newFpks) {
-        const dst = join(outDir, `${appName}-native-${version}-${spec.fileArch}.fpk`);
+        const dst = join(outDir, outputName);
         if (resolve(src) !== resolve(dst)) {
             cpSync(src, dst);
             rmSync(src, { force: true });
@@ -361,14 +367,45 @@ async function main() {
     console.log(`[fpk-native] 版本=${version} 应用=${appName} 端口=${servicePort} 架构=${targets.map((t) => t.fileArch).join(',')}`);
 
     const meta = { outDir, version, appName, displayName, servicePort, releaseNotes };
+    const stagedByKey = new Map();
     const stagedDirs = [];
     const builtFpks = [];
 
     for (const spec of targets) {
         const workDir = await stagePackage(spec, opts, meta);
+        stagedByKey.set(spec.key, workDir);
         stagedDirs.push(workDir);
+    }
+
+    const shouldMergeUniversal = stagedByKey.has('x86') && stagedByKey.has('arm');
+    if (shouldMergeUniversal) {
+        const universalDir = join(outDir, `${appName}-native-${version}-all`);
+        mergeStagedNativeFpkDirs({
+            x86Dir: stagedByKey.get('x86'),
+            armDir: stagedByKey.get('arm'),
+            outDir: universalDir,
+            appName,
+            version,
+            servicePort,
+        });
+        console.log(`[fpk-native] 双架构合并通用工作目录校验通过: ${universalDir}`);
+        if (opts.verifyContainer) {
+            for (const spec of targets) {
+                verifyLifecycleInDebian(universalDir, spec, appName, servicePort);
+            }
+        }
+        stagedDirs.push(universalDir);
         if (!opts.stageOnly) {
-            builtFpks.push(...packWithFnpack(workDir, spec, meta));
+            builtFpks.push(...packWithFnpack(universalDir, 'all (x86_64 + arm64)', `${appName}-native-${version}.fpk`, meta));
+        }
+    } else if (!opts.stageOnly) {
+        for (const spec of targets) {
+            builtFpks.push(...packWithFnpack(
+                stagedByKey.get(spec.key),
+                spec.fileArch,
+                `${appName}-native-${version}-${spec.fileArch}.fpk`,
+                meta,
+            ));
         }
     }
 

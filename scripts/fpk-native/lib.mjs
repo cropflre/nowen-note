@@ -1,4 +1,14 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import {
+    chmodSync,
+    cpSync,
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 export const ARCH_SPECS = Object.freeze({
@@ -130,7 +140,20 @@ export function findFnpackBinary(projectRoot, env = process.env, platform = proc
     return null;
 }
 
+function findBetterSqliteBindings(nodeModulesDir, archTag) {
+    const bindingRoot = join(nodeModulesDir, 'better-sqlite3', 'lib', 'binding');
+    if (!existsSync(bindingRoot)) return [];
+    const suffix = `-linux-${archTag}`;
+    return readdirSync(bindingRoot)
+        .filter((name) => name.startsWith('node-v') && name.endsWith(suffix))
+        .filter((name) => {
+            const addon = join(bindingRoot, name, 'better_sqlite3.node');
+            return existsSync(addon) && statSync(addon).size > 0;
+        });
+}
+
 export function assertStagedNativeFpkDir(workDir, expected) {
+    const isUniversal = expected.platform === 'all';
     const requiredFiles = [
         'manifest',
         'ICON.PNG',
@@ -149,8 +172,14 @@ export function assertStagedNativeFpkDir(workDir, expected) {
         'app/ui/config',
         'app/ui/images/icon_64.png',
         'app/ui/images/icon_256.png',
-        'app/bin/node',
-        'app/bin/ffmpeg',
+        ...(isUniversal
+            ? [
+                  'app/bin/x86_64/node',
+                  'app/bin/x86_64/ffmpeg',
+                  'app/bin/arm64/node',
+                  'app/bin/arm64/ffmpeg',
+              ]
+            : ['app/bin/node', 'app/bin/ffmpeg']),
         'app/server/package.json',
         'app/server/backend/package.json',
         'app/server/backend/dist/index.hardened.js',
@@ -165,6 +194,27 @@ export function assertStagedNativeFpkDir(workDir, expected) {
         const full = join(workDir, rel);
         if (!existsSync(full) || statSync(full).size <= 0) {
             throw new Error(`原生 FPK 工作目录缺少必要文件或文件为空: ${rel}`);
+        }
+    }
+
+    if (isUniversal) {
+        const nodeModulesDir = join(workDir, 'app', 'server', 'backend', 'node_modules');
+        for (const archTag of ['x64', 'arm64']) {
+            if (findBetterSqliteBindings(nodeModulesDir, archTag).length === 0) {
+                throw new Error(`通用原生 FPK 缺少 better-sqlite3 (${archTag}) 原生绑定`);
+            }
+            for (const dirRel of [
+                join('@img', `sharp-linux-${archTag}`),
+                join('@img', `sharp-libvips-linux-${archTag}`),
+                `sqlite-vec-linux-${archTag}`,
+            ]) {
+                if (!existsSync(join(nodeModulesDir, dirRel))) {
+                    throw new Error(`通用原生 FPK 缺少原生依赖目录: ${dirRel}`);
+                }
+            }
+        }
+        if (existsSync(join(nodeModulesDir, 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node'))) {
+            throw new Error('通用原生 FPK 不应残留单架构 better-sqlite3/build/Release/better_sqlite3.node');
         }
     }
 
@@ -216,4 +266,66 @@ export function assertStagedNativeFpkDir(workDir, expected) {
     if (cmdMain.includes('{{')) {
         throw new Error('cmd/main 存在未渲染的模板占位符');
     }
+}
+
+export function mergeStagedNativeFpkDirs({ x86Dir, armDir, outDir, appName, version, servicePort }) {
+    assertStagedNativeFpkDir(x86Dir, { appName, version, platform: 'x86', servicePort });
+    assertStagedNativeFpkDir(armDir, { appName, version, platform: 'arm', servicePort });
+
+    rmSync(outDir, { recursive: true, force: true });
+    mkdirSync(outDir, { recursive: true });
+    cpSync(x86Dir, outDir, { recursive: true });
+
+    const manifestPath = join(outDir, 'manifest');
+    const manifest = readFileSync(manifestPath, 'utf8');
+    const updatedManifest = manifest.replace(/^platform[ \t]*=[ \t]*\S+[ \t]*$/m, 'platform              = all');
+    if (!/^platform[ \t]*=[ \t]*all[ \t]*$/m.test(updatedManifest)) {
+        throw new Error('合并通用原生 FPK 时未能将 manifest platform 更新为 all');
+    }
+    writeFileSync(manifestPath, updatedManifest, 'utf8');
+
+    const binRoot = join(outDir, 'app', 'bin');
+    const x86BinDir = join(binRoot, 'x86_64');
+    const armBinDir = join(binRoot, 'arm64');
+    mkdirSync(x86BinDir, { recursive: true });
+    mkdirSync(armBinDir, { recursive: true });
+
+    for (const tool of ['node', 'ffmpeg']) {
+        cpSync(join(x86Dir, 'app', 'bin', tool), join(x86BinDir, tool));
+        cpSync(join(armDir, 'app', 'bin', tool), join(armBinDir, tool));
+        chmodSync(join(x86BinDir, tool), 0o755);
+        chmodSync(join(armBinDir, tool), 0o755);
+        rmSync(join(binRoot, tool), { force: true });
+    }
+
+    const outNodeModules = join(outDir, 'app', 'server', 'backend', 'node_modules');
+    const armNodeModules = join(armDir, 'app', 'server', 'backend', 'node_modules');
+    rmSync(join(outNodeModules, 'better-sqlite3', 'build'), { recursive: true, force: true });
+
+    const armBindings = findBetterSqliteBindings(armNodeModules, 'arm64');
+    if (armBindings.length === 0) {
+        throw new Error('ARM64 stage 缺少 better-sqlite3/lib/binding/node-v*-linux-arm64 原生绑定');
+    }
+    for (const bindingName of armBindings) {
+        cpSync(
+            join(armNodeModules, 'better-sqlite3', 'lib', 'binding', bindingName),
+            join(outNodeModules, 'better-sqlite3', 'lib', 'binding', bindingName),
+            { recursive: true },
+        );
+    }
+
+    for (const dirRel of [
+        join('@img', 'sharp-linux-arm64'),
+        join('@img', 'sharp-libvips-linux-arm64'),
+        'sqlite-vec-linux-arm64',
+    ]) {
+        const src = join(armNodeModules, dirRel);
+        if (!existsSync(src)) {
+            throw new Error(`ARM64 stage 缺少原生依赖目录: ${dirRel}`);
+        }
+        cpSync(src, join(outNodeModules, dirRel), { recursive: true });
+    }
+
+    assertStagedNativeFpkDir(outDir, { appName, version, platform: 'all', servicePort });
+    return outDir;
 }

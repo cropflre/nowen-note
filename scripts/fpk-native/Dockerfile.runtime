@@ -99,8 +99,15 @@ RUN apt-get update \
 
 COPY backend/package.json backend/package-lock.json ./
 # 跳过 ffmpeg-static 安装脚本（由精简静态 ffmpeg 替代），仅重建原生模块
+# 将 better_sqlite3.node 放入 bindings 标准 ABI+架构路径，支持双架构合一包免改代码自动按架构加载
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm rebuild better-sqlite3 sharp \
+    && NODE_ABI="$(/usr/local/bin/node -p 'process.versions.modules')" \
+    && NODE_ARCH="$(/usr/local/bin/node -p 'process.arch')" \
+    && mkdir -p "node_modules/better-sqlite3/lib/binding/node-v${NODE_ABI}-linux-${NODE_ARCH}" \
+    && mv node_modules/better-sqlite3/build/Release/better_sqlite3.node \
+          "node_modules/better-sqlite3/lib/binding/node-v${NODE_ABI}-linux-${NODE_ARCH}/better_sqlite3.node" \
+    && rm -rf node_modules/better-sqlite3/build \
     && case "$(uname -m)" in \
          x86_64) OTHER_ARCH="arm64" ;; \
          aarch64|arm64) OTHER_ARCH="x64" ;; \

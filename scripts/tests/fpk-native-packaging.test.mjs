@@ -21,6 +21,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
     assertStagedNativeFpkDir,
+    mergeStagedNativeFpkDirs,
     parseTargetArches,
     renderTemplateString,
     resolveReleaseNotes,
@@ -471,7 +472,62 @@ test('setupFnpackSigning 支持按 Secrets 自动导入与清理飞牛签名证�
     assert.equal(existsSync(importedKeyDir), false);
 });
 
-test('verifyNativeFpk 可校验大于默认 1MB maxBuffer 的大体积 app.tgz 原生包', async (t) => {
+test('mergeStagedNativeFpkDirs 合并双架构 stage 为 platform=all 通用包并自动适配宿主架构', () => {
+    const tmp = mkdtempSync(join(os.tmpdir(), 'nowen-fpk-native-merge-'));
+    try {
+        const makeStage = (dir, platform, nodeArch) => {
+            createFakeStagedPackage(dir, { appName: 'nowen-note', version: '1.6.5', platform, servicePort: '3501' });
+            const nm = join(dir, 'app', 'server', 'backend', 'node_modules');
+            mkdirSync(join(nm, 'better-sqlite3', 'lib', 'binding', `node-v137-linux-${nodeArch}`), { recursive: true });
+            writeFileSync(join(nm, 'better-sqlite3', 'lib', 'binding', `node-v137-linux-${nodeArch}`, 'better_sqlite3.node'), `addon-${nodeArch}`);
+            mkdirSync(join(nm, '@img', `sharp-linux-${nodeArch}`, 'lib'), { recursive: true });
+            writeFileSync(join(nm, '@img', `sharp-linux-${nodeArch}`, 'lib', 'sharp.node'), `sharp-${nodeArch}`);
+            mkdirSync(join(nm, '@img', `sharp-libvips-linux-${nodeArch}`, 'lib'), { recursive: true });
+            writeFileSync(join(nm, '@img', `sharp-libvips-linux-${nodeArch}`, 'lib', 'libvips.so'), `vips-${nodeArch}`);
+            mkdirSync(join(nm, `sqlite-vec-linux-${nodeArch}`), { recursive: true });
+            writeFileSync(join(nm, `sqlite-vec-linux-${nodeArch}`, 'vec0.so'), `vec-${nodeArch}`);
+            writeFileSync(join(dir, 'app', 'bin', 'node'), `node-${nodeArch}`);
+            writeFileSync(join(dir, 'app', 'bin', 'ffmpeg'), `ffmpeg-${nodeArch}`);
+        };
+
+        const x86Dir = join(tmp, 'x86');
+        const armDir = join(tmp, 'arm');
+        const outDir = join(tmp, 'all');
+        makeStage(x86Dir, 'x86', 'x64');
+        makeStage(armDir, 'arm', 'arm64');
+
+        mergeStagedNativeFpkDirs({
+            x86Dir,
+            armDir,
+            outDir,
+            appName: 'nowen-note',
+            version: '1.6.5',
+            servicePort: '3501',
+        });
+
+        assert.equal(existsSync(join(outDir, 'app', 'bin', 'node')), false);
+        assert.equal(readFileSync(join(outDir, 'app', 'bin', 'x86_64', 'node'), 'utf8'), 'node-x64');
+        assert.equal(readFileSync(join(outDir, 'app', 'bin', 'arm64', 'node'), 'utf8'), 'node-arm64');
+        assert.match(readFileSync(join(outDir, 'manifest'), 'utf8'), /^platform\s*=\s*all$/m);
+
+        // 验证 cmd/main 的 resolve_host_arch 能正确映射 x86_64 / aarch64 到对应 bin 目录
+        if (process.platform !== 'win32') {
+            const expectedArch = process.arch === 'arm64' ? 'arm64' : process.arch === 'x64' ? 'x86_64' : '';
+            if (expectedArch) {
+                const probe = spawnSync('bash', ['-c', `eval "$(sed -n '/^resolve_host_arch()/,/^SERVER_DIR=/p' "${join(outDir, 'cmd', 'main')}")"; printf '%s|%s' "$NODE_BIN" "$FFMPEG_BIN"`], {
+                    env: { ...process.env, APP_DEST: join(outDir, 'app') },
+                    encoding: 'utf8',
+                });
+                assert.equal(probe.status, 0, probe.stderr);
+                assert.equal(probe.stdout, `${join(outDir, 'app', 'bin', expectedArch, 'node')}|${join(outDir, 'app', 'bin', expectedArch, 'ffmpeg')}`);
+            }
+        }
+    } finally {
+        rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test('verifyNativeFpk 可校验大于默认 1MB maxBuffer 的大体积通用 app.tgz 原生包', async (t) => {
     if (process.platform === 'win32') {
         t.skip('依赖 POSIX tar 命令');
         return;
@@ -482,38 +538,47 @@ test('verifyNativeFpk 可校验大于默认 1MB maxBuffer 的大体积 app.tgz �
         const outDir = join(tmp, 'out');
         mkdirSync(outDir, { recursive: true });
         const version = '1.6.5';
-        const specs = [
-            { name: `nowen-note-native-${version}-arm64.fpk`, platform: 'arm' },
-            { name: `nowen-note-native-${version}-x86_64.fpk`, platform: 'x86' },
-        ];
+        const fileName = `nowen-note-native-${version}.fpk`;
         const blob = randomBytes(1536 * 1024); // 1.5MB 不可压缩随机载荷，确保 app.tgz > 1MB
 
-        for (const spec of specs) {
-            const stage = join(tmp, spec.platform);
-            const appRoot = join(stage, 'app-src');
-            mkdirSync(join(appRoot, 'bin'), { recursive: true });
-            mkdirSync(join(appRoot, 'server', 'backend', 'dist'), { recursive: true });
-            mkdirSync(join(appRoot, 'server', 'frontend', 'dist'), { recursive: true });
-            writeFileSync(join(appRoot, 'bin', 'node'), blob);
-            writeFileSync(join(appRoot, 'bin', 'ffmpeg'), 'stub');
-            writeFileSync(join(appRoot, 'server', 'backend', 'dist', 'index.hardened.js'), 'ok');
-            writeFileSync(join(appRoot, 'server', 'backend', 'dist', 'startup-check.js'), 'ok');
-            writeFileSync(join(appRoot, 'server', 'frontend', 'dist', 'index.html'), '<html></html>');
-
-            const pkgRoot = join(stage, 'pkg');
-            mkdirSync(join(pkgRoot, 'config'), { recursive: true });
-            writeFileSync(
-                join(pkgRoot, 'manifest'),
-                `appname=nowen-note\nversion=${version}\nplatform=${spec.platform}\nservice_port=3501\n`,
-            );
-            writeFileSync(join(pkgRoot, 'config', 'privilege'), JSON.stringify({ defaults: { 'run-as': 'package' } }));
-            writeFileSync(join(pkgRoot, 'config', 'resource'), JSON.stringify({ 'data-share': {} }));
-            execFileSync('tar', ['-czf', join(pkgRoot, 'app.tgz'), '-C', appRoot, '.']);
-            assert.ok(statSync(join(pkgRoot, 'app.tgz')).size > 1024 * 1024, 'app.tgz 必须大于 1MB 以覆盖 ENOBUFS 回归');
-            execFileSync('tar', ['-cf', join(outDir, spec.name), '-C', pkgRoot, '.']);
+        const stage = join(tmp, 'universal');
+        const appRoot = join(stage, 'app-src');
+        mkdirSync(join(appRoot, 'bin', 'x86_64'), { recursive: true });
+        mkdirSync(join(appRoot, 'bin', 'arm64'), { recursive: true });
+        mkdirSync(join(appRoot, 'server', 'backend', 'dist'), { recursive: true });
+        mkdirSync(join(appRoot, 'server', 'frontend', 'dist'), { recursive: true });
+        writeFileSync(join(appRoot, 'bin', 'x86_64', 'node'), blob);
+        writeFileSync(join(appRoot, 'bin', 'x86_64', 'ffmpeg'), 'stub');
+        writeFileSync(join(appRoot, 'bin', 'arm64', 'node'), 'stub');
+        writeFileSync(join(appRoot, 'bin', 'arm64', 'ffmpeg'), 'stub');
+        writeFileSync(join(appRoot, 'server', 'backend', 'dist', 'index.hardened.js'), 'ok');
+        writeFileSync(join(appRoot, 'server', 'backend', 'dist', 'startup-check.js'), 'ok');
+        writeFileSync(join(appRoot, 'server', 'frontend', 'dist', 'index.html'), '<html></html>');
+        for (const archTag of ['x64', 'arm64']) {
+            const nm = join(appRoot, 'server', 'backend', 'node_modules');
+            mkdirSync(join(nm, 'better-sqlite3', 'lib', 'binding', `node-v137-linux-${archTag}`), { recursive: true });
+            writeFileSync(join(nm, 'better-sqlite3', 'lib', 'binding', `node-v137-linux-${archTag}`, 'better_sqlite3.node'), 'stub');
+            mkdirSync(join(nm, '@img', `sharp-linux-${archTag}`, 'lib'), { recursive: true });
+            writeFileSync(join(nm, '@img', `sharp-linux-${archTag}`, 'lib', 'sharp.node'), 'stub');
+            mkdirSync(join(nm, '@img', `sharp-libvips-linux-${archTag}`, 'lib'), { recursive: true });
+            writeFileSync(join(nm, '@img', `sharp-libvips-linux-${archTag}`, 'lib', 'libvips.so'), 'stub');
+            mkdirSync(join(nm, `sqlite-vec-linux-${archTag}`), { recursive: true });
+            writeFileSync(join(nm, `sqlite-vec-linux-${archTag}`, 'vec0.so'), 'stub');
         }
 
-        verifyNativeFpk(outDir, specs.map((s) => ({ name: s.name })), version);
+        const pkgRoot = join(stage, 'pkg');
+        mkdirSync(join(pkgRoot, 'config'), { recursive: true });
+        writeFileSync(
+            join(pkgRoot, 'manifest'),
+            `appname=nowen-note\nversion=${version}\nplatform=all\nservice_port=3501\n`,
+        );
+        writeFileSync(join(pkgRoot, 'config', 'privilege'), JSON.stringify({ defaults: { 'run-as': 'package' } }));
+        writeFileSync(join(pkgRoot, 'config', 'resource'), JSON.stringify({ 'data-share': {} }));
+        execFileSync('tar', ['-czf', join(pkgRoot, 'app.tgz'), '-C', appRoot, '.']);
+        assert.ok(statSync(join(pkgRoot, 'app.tgz')).size > 1024 * 1024, 'app.tgz 必须大于 1MB 以覆盖 ENOBUFS 回归');
+        execFileSync('tar', ['-cf', join(outDir, fileName), '-C', pkgRoot, '.']);
+
+        verifyNativeFpk(outDir, [{ name: fileName }], version);
     } finally {
         rmSync(tmp, { recursive: true, force: true });
     }
