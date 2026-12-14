@@ -1,5 +1,7 @@
 import { assertPermanentNoteDeletion } from "./noteDeletion";
-import { applyAssetOrganization } from "./assetOrganization";
+import { applyAssetOrganization, readAssetMetadata } from "./assetOrganization";
+import { canManageAttachmentTrash, purgeTrashedRows, syncedDeletionRisk } from "../services/attachment-trash";
+import type { FileAttachmentAccessRow } from "../services/fileAttachmentAccess";
 import { TASK_SYNC_FIELDS, taskSyncValues } from "./taskFields.js";
 import { invalidTaskDateField } from "../lib/taskDates.js";
 import { guardTaskRecurrenceWrite, removeTaskOccurrences, taskRemovalRows } from "../lib/taskRecurrenceDeletion.js";
@@ -414,11 +416,38 @@ function applyFavorite(db: Database.Database, input: ApplyMutationInput): number
  * 元数据先通过 push 创建，二进制随后通过 blob PUT 落地。
  * path 在二进制到达前为空字符串，避免产生“先传文件但没有引用”的孤儿对象。
  */
+/** 本机已经删掉的文件服务端决定保留：重新记一条变更，让那台电脑把它拿回来。 */
+function announceKeptAttachment(db: Database.Database, id: string): void {
+  db.prepare(`INSERT INTO sync_changes_v2(entityType,entityId,noteId,userId,workspaceId,operation,version)
+    SELECT 'attachment',a.id,a.noteId,a.userId,n.workspaceId,'upsert',NULL FROM attachments a JOIN notes n ON n.id=a.noteId WHERE a.id=?`).run(id);
+  db.prepare("UPDATE asset_sync_metadata SET version=version+1,payload=json_set(payload,'$.version',version+1) WHERE id=?").run(`file:${id}`);
+}
+
+function deleteAttachment(db: Database.Database, input: ApplyMutationInput): void {
+  const scope = [input.entityId, workspaceIdOf(input), workspaceIdOf(input), input.userId] as const;
+  const inScope = `id = ? AND noteId IN (SELECT id FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`;
+  // 没有明确的彻底删除标记（旧版桌面端、级联清理）时，回收站里的文件继续保留、可恢复。
+  if (input.payload?.purge !== true) {
+    db.prepare(`DELETE FROM attachments WHERE ${inScope} AND trashedAt IS NULL`).run(...scope);
+    return;
+  }
+  const row = db.prepare(`SELECT * FROM attachments WHERE ${inScope}`).get(...scope) as
+    (FileAttachmentAccessRow & { id: string; trashedAt: string | null }) | undefined;
+  if (!row) return;
+  // 本机只能彻底删除回收站里的文件。个人空间里服务端这份不在回收站，且整理版本在那之后变过，说明别处已经恢复。
+  const version = Number(readAssetMetadata(db, `file:${row.id}`, input.userId)?.version ?? 0);
+  const seen = input.payload.pendingBase;
+  const restored = !input.workspaceId && !row.trashedAt && !(seen === version || (seen === 0 && version === 1));
+  if (restored || !canManageAttachmentTrash(row, input.userId) || syncedDeletionRisk(db, row.id, { allowTrashed: true })) {
+    announceKeptAttachment(db, row.id);
+    return;
+  }
+  purgeTrashedRows(db, [row]);
+}
+
 function applyAttachment(db: Database.Database, input: ApplyMutationInput): number | null {
   if (input.operation === "delete") {
-    db.prepare(`DELETE FROM attachments WHERE id = ? AND noteId IN (
-      SELECT id FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?)
-    )`).run(input.entityId, workspaceIdOf(input), workspaceIdOf(input), input.userId);
+    deleteAttachment(db, input);
     return null;
   }
 

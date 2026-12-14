@@ -1,4 +1,6 @@
 import { setAttachmentExternalAccessEnabled } from "../services/attachment-link-policy";
+import { canManageAttachmentTrash, retainAttachmentInTrash, syncedDeletionRisk } from "../services/attachment-trash";
+import type { FileAttachmentAccessRow } from "../services/fileAttachmentAccess";
 import type Database from "better-sqlite3";
 import { SyncError } from "./errors";
 import { runChangeFeedSuppressed } from "./suppression";
@@ -57,6 +59,9 @@ export function closeAgreedAssetConflicts(db: Database.Database, profileId: stri
         AND entityType='attachment_organization' AND entityId=? LIMIT 1`).get(profileId, row.entityId)) continue;
       db.transaction(() => {
         applyAssetMetadataLocal(db, [normalizeIncomingAssetMetadata(row.entityId, remote, userId, remoteUserId)], userId);
+        // 冲突期间压着的修改改用服务端版本号，放开后不会又撞成同一条冲突。
+        db.prepare(`UPDATE sync_outbox SET baseVersion=? WHERE profileId=? AND scopeKey='personal'
+          AND entityType='attachment_organization' AND entityId=?`).run(remote.version, profileId, row.entityId);
         resolveConflict(db, row.id);
       })();
     } catch {
@@ -66,7 +71,9 @@ export function closeAgreedAssetConflicts(db: Database.Database, profileId: stri
 }
 
 export function sameAssetOrganization(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  return ["kind","resourceId","name","parentId","folderId","deleted","trashedAt"].every(key => (a[key] ?? null) === (b[key] ?? null));
+  // 两端各自记录移入回收站的时间，只比较是否在回收站里。
+  return ["kind","resourceId","name","parentId","folderId","deleted"].every(key => (a[key] ?? null) === (b[key] ?? null))
+    && !a.trashedAt === !b.trashedAt;
 }
 
 export function readAssetMetadata(db: Database.Database, id: string, userId: string): Record<string, unknown> | null {
@@ -108,7 +115,7 @@ export function normalizeIncomingAssetMetadata(
   return normalized;
 }
 
-/** Push accepts organization intentions, never attachment bytes, ownership or trash writes. */
+/** Push accepts organization intentions (including the recycle bin), never attachment bytes, ownership or permanent deletion. */
 export function applyAssetOrganization(db: Database.Database, input: ApplyMutationInput): number {
   const raw = input.payload || {};
   if (input.workspaceId || input.operation !== "upsert") throw new SyncError("INVALID_PAYLOAD", "仅支持个人附件整理同步");
@@ -120,11 +127,15 @@ export function applyAssetOrganization(db: Database.Database, input: ApplyMutati
   const foreign = db.prepare("SELECT userId FROM asset_sync_metadata WHERE id=?").get(input.entityId) as { userId: string } | undefined;
   if (foreign && foreign.userId !== input.userId) throw new SyncError("SCOPE_FORBIDDEN", "无权整理此附件或目录");
   const current = readAssetMetadata(db,input.entityId,input.userId);
+  // 彻底删除由附件实体的删除请求决定。服务端仍保留着文件时，这里只确认，不改它。
+  const deletedFile = p.kind === "file" && p.deleted === 1;
+  const gone = deletedFile && !db.prepare("SELECT 1 FROM attachments WHERE id=?").get(p.resourceId);
+  if (deletedFile && !gone && current) return Number(current.version);
   // 附件实体先到时，本库的触发器已经替它建了第 1 版根目录记录。上传者紧接着推来的首次归位
   // （baseVersion 0）没有覆盖任何人的整理操作，照常应用。
   const firstPlacement = input.baseVersion === 0 && current?.kind === "file" && current.version === 1
     && !current.folderId && !current.trashedAt && !current.deleted;
-  if ((!firstPlacement && input.baseVersion !== (current?.version ?? 0)) || (current?.deleted === 1 && p.deleted !== 1)) {
+  if (!gone && ((!firstPlacement && input.baseVersion !== (current?.version ?? 0)) || (current?.deleted === 1 && p.deleted !== 1))) {
     throw new SyncError("VERSION_CONFLICT", "附件整理位置已更改，请选择保留的版本");
   }
   if (p.kind === "folder") {
@@ -152,15 +163,8 @@ export function applyAssetOrganization(db: Database.Database, input: ApplyMutati
         ON CONFLICT(id) DO UPDATE SET name=excluded.name,parentId=excluded.parentId,updatedAt=excluded.updatedAt`)
         .run(folderId,input.userId,p.name,p.parentId);
     }
-  } else {
-    const file = db.prepare("SELECT folderId,trashedAt FROM attachments WHERE id=? AND userId=? AND workspaceId IS NULL")
-      .get(p.resourceId,input.userId) as { folderId: string | null; trashedAt: string | null } | undefined;
-    if (!file) throw new SyncError("MISSING_DEPENDENCY", "附件元数据尚未同步");
-    if (p.deleted || file.trashedAt || p.trashedAt) throw new SyncError("VERSION_CONFLICT", "回收站附件不可移动");
-    if (p.folderId && !db.prepare("SELECT 1 FROM attachment_folders WHERE id=? AND userId=?").get(p.folderId,input.userId)) {
-      throw new SyncError(readAssetMetadata(db,`folder:${p.folderId}`,input.userId)?.deleted === 1 ? "VERSION_CONFLICT" : "MISSING_DEPENDENCY", "目标目录不存在或尚未同步");
-    }
-    db.prepare("UPDATE attachments SET folderId=? WHERE id=?").run(p.folderId,p.resourceId);
+  } else if (!gone) {
+    applyFileOrganization(db, p, input.userId);
   }
   // A no-op or create+delete must still advance once and leave a tombstone.
   const version = Number(current?.version ?? 0) + 1;
@@ -178,6 +182,31 @@ export function applyAssetOrganization(db: Database.Database, input: ApplyMutati
     ON CONFLICT(id) DO UPDATE SET version=excluded.version,payload=excluded.payload`)
     .run(input.entityId,input.userId,version,JSON.stringify(canonical));
   return version;
+}
+
+/** 移动目录、移入回收站、从回收站恢复。后两项与网页回收站用同一套权限和引用检查。 */
+function applyFileOrganization(db: Database.Database, p: Record<string,unknown>, userId: string): void {
+  const file = db.prepare("SELECT * FROM attachments WHERE id=? AND userId=? AND workspaceId IS NULL")
+    .get(p.resourceId,userId) as (FileAttachmentAccessRow & { id: string; trashedAt: string | null }) | undefined;
+  if (!file) throw new SyncError("MISSING_DEPENDENCY", "附件元数据尚未同步");
+  if (p.trashedAt && file.trashedAt) return;
+  if (!p.trashedAt && p.folderId && !db.prepare("SELECT 1 FROM attachment_folders WHERE id=? AND userId=?").get(p.folderId,userId)) {
+    throw new SyncError(readAssetMetadata(db,`folder:${p.folderId}`,userId)?.deleted === 1 ? "VERSION_CONFLICT" : "MISSING_DEPENDENCY", "目标目录不存在或尚未同步");
+  }
+  if (!p.trashedAt && !file.trashedAt) {
+    db.prepare("UPDATE attachments SET folderId=? WHERE id=?").run(p.folderId,file.id);
+    return;
+  }
+  if (!canManageAttachmentTrash(file,userId)) throw new SyncError("VERSION_CONFLICT", "无权管理此文件的回收站状态");
+  if (p.trashedAt) {
+    const risk = syncedDeletionRisk(db,file.id);
+    if (risk) throw new SyncError("VERSION_CONFLICT", risk.error);
+    const origin = typeof p.originalFolderId === "string"
+      && db.prepare("SELECT 1 FROM attachment_folders WHERE id=? AND userId=?").get(p.originalFolderId,userId) ? p.originalFolderId : null;
+    retainAttachmentInTrash(file.id,userId,origin);
+  } else {
+    db.prepare("UPDATE attachments SET folderId=?,trashedAt=NULL,trashedBy=NULL,originalFolderId=NULL WHERE id=?").run(p.folderId,file.id);
+  }
 }
 
 export function receiveAssetMetadata(db: Database.Database, entries: Record<string,unknown>[], profileId: string, userId: string): void {

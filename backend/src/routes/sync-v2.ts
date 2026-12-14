@@ -1,4 +1,4 @@
-import { finishSyncNoteDeletions } from "../sync/noteDeletion";
+import { cleanupNoteDeletionFiles, finishSyncNoteDeletions } from "../sync/noteDeletion";
 import { EncryptedNotePayloadError, withEncryptedBlocksSupport } from "../lib/encryptedNotes.js";
 import { withExcelDocumentSupport } from "../services/excelData.js";
 import type Database from "better-sqlite3";
@@ -855,6 +855,8 @@ app.post("/push", async (c) => {
   let applied = 0;
   let conflicts = 0;
   const appliedNotes: SyncPushedNoteChange[] = [];
+  // 回收站彻底删除的附件，提交后再删文件本体。
+  const purgedFiles: { id: string; path: string }[] = [];
   // Clients number a note's later mutations in this request from the version its earlier
   // one should produce. Once an earlier one is not applied, that number can equal another
   // device's newer version, so a later one must not be applied either (DCC-004).
@@ -912,6 +914,9 @@ app.post("/push", async (c) => {
       const unapplied = parsed.entityType === "note" ? unappliedNotes.get(parsed.entityId) : undefined;
       if (unapplied === "conflict") throw new SyncError("VERSION_CONFLICT", "同一批次中该笔记较早的修改已冲突");
       if (unapplied === "retry") throw new Error("同一批次中该笔记较早的修改尚未写入，请稍后重试");
+      const purging = parsed.entityType === "attachment" && parsed.operation === "delete" && parsed.payload?.purge === true
+        ? db.prepare("SELECT id,path FROM attachments WHERE id=?").get(parsed.entityId) as { id: string; path: string } | undefined
+        : undefined;
       const result = db.transaction(() => applyMutation(db, {
         userId,
         deviceId,
@@ -924,6 +929,8 @@ app.post("/push", async (c) => {
         workspaceId: scope.workspaceId,
       }))();
       results.push(result);
+      // 空路径指向附件目录或存储桶根，绝不能当文件删。
+      if (purging?.path && !db.prepare("SELECT 1 FROM attachments WHERE id=?").get(purging.id)) purgedFiles.push(purging);
       if (parsed.entityType === "note" && result.status === "conflict") unappliedNotes.set(parsed.entityId, "conflict");
       if (result.status === "applied") {
         applied += 1;
@@ -1005,6 +1012,8 @@ app.post("/push", async (c) => {
   // 只在真的落库了变更时通知，避免空 push 造成无意义唤醒。
   // 通知内容只有 sequence，数据仍以 Change Feed 为唯一来源。
   await finishSyncNoteDeletions(db);
+  // 删除已经提交；清理失败只留下可由孤儿扫描回收的字节。
+  await cleanupNoteDeletionFiles(db, purgedFiles).catch(() => {});
   if (applied > 0) notifySyncChanged(db, userId, scope.scopeKey);
   // Browsers have no Sync V2 cursor: give open Web/desktop editors the same
   // committed-update signals (and Yjs state) as a REST save.

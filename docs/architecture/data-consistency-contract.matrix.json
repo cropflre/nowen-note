@@ -350,7 +350,10 @@
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: uploading a file, into the root or a folder, is not reported as an organization conflict" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: organization conflicts recorded by an older version close only when both sides already agree" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a first placement still conflicts once the server copy has been organized" },
-        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: closing agreed conflicts does not release queued changes of a file that was already deleted" }
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: closing agreed conflicts does not release queued changes of a file that was already deleted" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a file trashed on the web can be restored from a desktop" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a desktop permanent delete does not destroy a file another device restored" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: removing an image on a desktop and then trashing it is not refused by the server reference index" }
       ]
     },
     {
@@ -620,7 +623,8 @@
         { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: a note cannot be created in or moved into a notebook outside the pushing space" },
         { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a diary id is not enough to overwrite it" },
         { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a mindmap id is not enough to overwrite it" },
-        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a reminder id is not enough to change it" }
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a reminder id is not enough to change it" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-006: a desktop cannot trash a file it may no longer edit, nor another account's file" }
       ]
     },
     {
@@ -748,7 +752,13 @@
         { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-007: files of unknown source stay out of the orphan count and are marked as protected" },
         { "file": "frontend/src/components/__tests__/AttachmentDetailShareLink.test.tsx", "case": "DCC-007: tells a protected file of unknown source apart from a manual upload" },
         { "file": "frontend/src/lib/__tests__/mobileFileScope.test.ts", "case": "DCC-007: files added through the Native file manager are saved as manual uploads" },
-        { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-007: attachment mutations tell the server whether the file was uploaded by hand" }
+        { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-007: attachment mutations tell the server whether the file was uploaded by hand" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: moving a file to the recycle bin and restoring it on a desktop reaches the server" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: a desktop trash is refused while the server still uses or shares the file, and both sides survive" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: only an explicit permanent delete removes a file from the server recycle bin" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: a file trashed and permanently deleted before the next sync is removed from the server" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: a desktop permanent delete keeps a file the server still references" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: the recycle bin purge marks its sync delete as explicit" }
       ]
     },
     {

@@ -1,32 +1,13 @@
 import { Hono } from "hono";
 import { getDb } from "../db/schema";
-import { resolveFileAttachmentAccess, type FileAttachmentAccessRow } from "../services/fileAttachmentAccess";
+import type { FileAttachmentAccessRow } from "../services/fileAttachmentAccess";
 import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
-import { hasKnowledgeCapability, resolveResourceKnowledgeAccessForTombstone } from "../services/knowledgeCapabilities";
+import { canManageAttachmentTrash as canManage, purgeTrashedRows } from "../services/attachment-trash";
 import { deleteThumbnailsFor } from "../services/thumbnails";
 import { deleteAttachmentObject, getAttachmentsDir } from "../services/attachment-storage";
 import { getUserWorkspaceRole, isFeatureEnabled, requireWorkspaceFeature, resolveWorkspaceFeatures } from "../middleware/acl";
 
 type TrashRow = FileAttachmentAccessRow & { id: string; filename: string; mimeType: string; size: number; path: string; trashedAt: string | null; originalFolderId: string | null };
-const canManage = (row: TrashRow, userId: string) => row.userId === userId && (row.uploadSource === "file_manager"
-  ? resolveFileAttachmentAccess(row, userId).canWrite
-  : hasKnowledgeCapability(resolveResourceKnowledgeAccessForTombstone("note", row.noteId, userId), "canEdit"));
-
-function purgeRowsInTransaction(db: ReturnType<typeof getDb>, rows: TrashRow[]): string[] {
-  const cacheOwners = new Set<string>();
-  for (const row of rows) {
-    cacheOwners.add(row.id);
-    for (const relation of db.prepare("SELECT sourceAttachmentId FROM attachment_media_variants WHERE variantAttachmentId=?").all(row.id) as { sourceAttachmentId: string }[]) {
-      cacheOwners.add(relation.sourceAttachmentId);
-    }
-    db.prepare("DELETE FROM attachment_media_variants WHERE variantAttachmentId=?").run(row.id);
-    // Clear the retention marker only within the explicit purge transaction.
-    db.prepare("UPDATE attachments SET trashedAt=NULL WHERE id=?").run(row.id);
-    db.prepare("DELETE FROM attachments WHERE id=?").run(row.id);
-  }
-  return [...cacheOwners];
-}
-
 async function cleanupPurgedObjects(db: ReturnType<typeof getDb>, rows: TrashRow[], cacheOwners: string[]): Promise<string[]> {
   const cleanupPending: string[] = [];
   for (const id of cacheOwners) deleteThumbnailsFor(getAttachmentsDir(), id);
@@ -87,7 +68,7 @@ app.post("/empty", async (c) => {
       if (attachmentDeletionRisk(row.id, { allowTrashed: true })) protectedIds.push(row.id);
       else safeRows.push(row);
     }
-    const owners = purgeRowsInTransaction(db, safeRows);
+    const owners = purgeTrashedRows(db, safeRows);
     return { purged: safeRows, skippedIds: protectedIds, cacheOwners: owners };
   })();
   const cleanupPending = await cleanupPurgedObjects(db, purged, cacheOwners);
@@ -134,7 +115,7 @@ app.post("/:action", async (c) => {
         restored.push({ id: row.id, folderId, fallback: !!row.originalFolderId && !folderId });
       }
     } else {
-      cacheOwners = purgeRowsInTransaction(db, rows as TrashRow[]);
+      cacheOwners = purgeTrashedRows(db, rows as TrashRow[]);
     }
     return { status: 200 as const, rows: rows as TrashRow[], restored, cacheOwners };
   })();

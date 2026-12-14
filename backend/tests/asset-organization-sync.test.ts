@@ -283,3 +283,195 @@ test("DCC-004: a first placement still conflicts once the server copy has been o
     operation:"upsert",baseVersion:0,payload:{...local,folderId:"device-folder",version:1}} as never),(error:{code?:string})=>error.code==="VERSION_CONFLICT");
   assert.equal((server.prepare("SELECT folderId FROM attachments WHERE id='moved-file'").get() as {folderId:string}).folderId,"web-folder");
 });
+
+/** 与电脑端移入回收站、恢复相同的写入（services/attachment-trash 与回收站路由）。 */
+const trashOn=(db:Database.Database,id:string)=>db.prepare(`UPDATE attachments SET trashedAt=datetime('now'),trashedBy=?,originalFolderId=folderId,folderId=NULL
+  WHERE id=?`).run(USER,id);
+const restoreOn=(db:Database.Database,id:string,folderId:string|null)=>db.prepare("UPDATE attachments SET folderId=?,trashedAt=NULL,trashedBy=NULL,originalFolderId=NULL WHERE id=?").run(folderId,id);
+const trashRow=(db:Database.Database,id:string)=>db.prepare("SELECT trashedAt IS NOT NULL AS trashed,folderId,originalFolderId FROM attachments WHERE id=?").get(id) as
+  {trashed:number;folderId:string|null;originalFolderId:string|null}|undefined;
+/** 电脑端回收站路由的彻底删除。 */
+const purgeOn=async(db:Database.Database,id:string)=>{
+  const {purgeTrashedRows}=await import("../src/services/attachment-trash");
+  db.transaction(()=>purgeTrashedRows(db,[{id}]))();
+};
+const assertSettled=(d:{local:Database.Database;conflicts:()=>string[]})=>{
+  assert.deepEqual(d.local.prepare("SELECT entityType,status,lastError FROM sync_outbox").all(),[],"不能有反复失败的请求留在队列");
+  assert.deepEqual(d.conflicts(),[]);
+};
+
+test("DCC-007: moving a file to the recycle bin and restoring it on a desktop reaches the server",async()=>{
+  const d=await desktopWithNote("trash");
+  const {setAttachmentExternalAccessEnabled,isAttachmentExternalAccessEnabled}=await import("../src/services/attachment-link-policy");
+  try{
+    d.local.prepare("INSERT INTO attachment_folders(id,userId,name) VALUES ('trash-folder',?,'照片')").run(USER);
+    await d.sync();
+    d.upload("trash-file","trash-folder");
+    await d.sync();
+    setAttachmentExternalAccessEnabled("trash-file",true,d.server);
+    trashOn(d.local,"trash-file");
+    await d.sync();
+    assert.deepEqual(d.conflicts(),[]);
+    assert.deepEqual(trashRow(d.server,"trash-file"),{trashed:1,folderId:null,originalFolderId:"trash-folder"});
+    assert.equal(isAttachmentExternalAccessEnabled("trash-file"),false,"移入回收站要撤销公开链接");
+    restoreOn(d.local,"trash-file","trash-folder");
+    await d.sync();
+    assert.deepEqual(d.conflicts(),[]);
+    assert.deepEqual(trashRow(d.server,"trash-file"),{trashed:0,folderId:"trash-folder",originalFolderId:null});
+    assert.deepEqual(d.local.prepare("SELECT 1 FROM sync_outbox WHERE entityType IN ('attachment','attachment_organization')").all(),[]);
+  }finally{d.engine.stop();}
+});
+
+test("DCC-004: a file trashed on the web can be restored from a desktop",async()=>{
+  const d=await desktopWithNote("web-trash");
+  try{
+    d.upload("web-trashed");
+    await d.sync();
+    trashOn(d.server,"web-trashed");
+    await d.sync();
+    assert.equal(trashRow(d.local,"web-trashed")!.trashed,1);
+    restoreOn(d.local,"web-trashed",null);
+    await d.sync();
+    assert.deepEqual(d.conflicts(),[]);
+    assert.equal(trashRow(d.server,"web-trashed")!.trashed,0);
+  }finally{d.engine.stop();}
+});
+
+test("DCC-007: a desktop trash is refused while the server still uses or shares the file, and both sides survive",async()=>{
+  const d=await desktopWithNote("in-use");
+  const {applyConflictResolution}=await import("../src/sync/resolve");
+  try{
+    d.upload("used-file");d.upload("shared-file");
+    await d.sync();
+    // 另一台设备刚把它插进了笔记，这台电脑还不知道。
+    d.server.prepare("UPDATE notes SET content=? WHERE id='in-use-note'").run('{"src":"/api/attachments/used-file"}');
+    (await import("../src/services/file-shares")).ensureFileSharesTable();
+    d.server.prepare(`INSERT INTO file_shares(id,token,attachmentId,noteId,ownerId) VALUES ('share-1','token-1','shared-file','in-use-note',?)`).run(USER);
+    trashOn(d.local,"used-file");trashOn(d.local,"shared-file");
+    await d.sync();
+    assert.equal(trashRow(d.server,"used-file")!.trashed,0);
+    assert.equal(trashRow(d.server,"shared-file")!.trashed,0);
+    assert.deepEqual(d.conflicts(),["file:shared-file","file:used-file"]);
+    const conflict=d.local.prepare("SELECT id FROM sync_conflicts WHERE entityId='file:used-file'").get() as {id:string};
+    applyConflictResolution(d.local,{conflictId:conflict.id,resolution:"keep-remote",userId:USER,deviceId:"in-use-device"});
+    assert.equal(trashRow(d.local,"used-file")!.trashed,0,"保留服务器版本会把文件从回收站放回来");
+  }finally{d.engine.stop();}
+});
+
+test("DCC-006: a desktop cannot trash a file it may no longer edit, nor another account's file",async()=>{
+  const {getDb}=await import("../src/db/schema");
+  const {applyAssetOrganization,readAssetMetadata}=await import("../src/sync/assetOrganization");
+  const server=getDb();
+  server.prepare("INSERT OR IGNORE INTO users(id,username,passwordHash) VALUES (?,?,'x'),('trash-owner','trash-owner','x')").run(USER,USER);
+  server.prepare("INSERT INTO notebooks(id,userId,name) VALUES ('private-book','trash-owner','别人的')").run();
+  server.prepare("INSERT INTO notes(id,userId,notebookId,title,content) VALUES ('private-note','trash-owner','private-book','n','{}')").run();
+  server.prepare("INSERT INTO attachments(id,noteId,userId,filename,mimeType,size,path) VALUES ('left-behind','private-note',?,'a.txt','text/plain',5,'p')").run(USER);
+  const trash=(userId:string)=>{
+    const current=readAssetMetadata(server,"file:left-behind",USER)!;
+    return ()=>applyAssetOrganization(server,{userId,workspaceId:null,entityType:"attachment_organization",entityId:"file:left-behind",
+      operation:"upsert",baseVersion:Number(current.version),payload:{...current,userId,trashedAt:"2026-01-01 00:00:00",originalFolderId:null}} as never);
+  };
+  assert.throws(trash(USER),(error:{code?:string})=>error.code==="VERSION_CONFLICT");
+  assert.throws(trash("trash-owner"),(error:{code?:string})=>error.code==="SCOPE_FORBIDDEN");
+  assert.equal(trashRow(server,"left-behind")!.trashed,0);
+});
+
+test("DCC-007: only an explicit permanent delete removes a file from the server recycle bin",async()=>{
+  const d=await desktopWithNote("purge");
+  const {getAttachmentsDir}=await import("../src/services/attachment-storage");
+  try{
+    d.upload("purge-explicit");d.upload("purge-implicit");
+    await d.sync();
+    const bytes=path.join(getAttachmentsDir(),"purge-explicit.txt");
+    fs.mkdirSync(getAttachmentsDir(),{recursive:true});fs.writeFileSync(bytes,"bytes");
+    d.server.prepare("UPDATE attachments SET path='purge-explicit.txt' WHERE id='purge-explicit'").run();
+    trashOn(d.server,"purge-explicit");trashOn(d.server,"purge-implicit");
+    await d.sync();
+    await purgeOn(d.local,"purge-explicit");
+    // 回收站路由之外的删除（旧版桌面端）不带明确标记。
+    d.local.prepare("UPDATE attachments SET trashedAt=NULL WHERE id='purge-implicit'").run();
+    d.local.prepare("DELETE FROM attachments WHERE id='purge-implicit'").run();
+    await d.sync();
+    assert.equal(trashRow(d.server,"purge-explicit"),undefined);
+    assert.equal(fs.existsSync(bytes),false,"彻底删除要清掉服务端文件");
+    assert.equal(trashRow(d.server,"purge-implicit")!.trashed,1,"服务端保留可恢复的副本");
+    assertSettled(d);
+  }finally{d.engine.stop();}
+});
+
+test("DCC-007: a file trashed and permanently deleted before the next sync is removed from the server",async()=>{
+  const d=await desktopWithNote("offline-purge");
+  try{
+    d.upload("offline-purged");
+    await d.sync();
+    trashOn(d.local,"offline-purged");
+    await purgeOn(d.local,"offline-purged");
+    await d.sync();
+    assert.equal(trashRow(d.server,"offline-purged"),undefined);
+    assertSettled(d);
+  }finally{d.engine.stop();}
+});
+
+test("DCC-004: a desktop permanent delete does not destroy a file another device restored",async()=>{
+  const d=await desktopWithNote("restored-elsewhere");
+  try{
+    d.upload("restored-file");
+    await d.sync();
+    trashOn(d.local,"restored-file");
+    await d.sync();
+    restoreOn(d.server,"restored-file",null);
+    await purgeOn(d.local,"restored-file");
+    await d.sync();
+    assert.deepEqual(trashRow(d.server,"restored-file"),{trashed:0,folderId:null,originalFolderId:null});
+    assert.deepEqual(trashRow(d.local,"restored-file"),{trashed:0,folderId:null,originalFolderId:null},"别处恢复的文件要重新出现在这台电脑");
+    assertSettled(d);
+  }finally{d.engine.stop();}
+});
+
+test("DCC-007: a desktop permanent delete keeps a file the server still references",async()=>{
+  const d=await desktopWithNote("purge-used");
+  try{
+    d.upload("purge-used-file");
+    await d.sync();
+    trashOn(d.local,"purge-used-file");
+    await d.sync();
+    d.server.prepare("UPDATE notes SET content=? WHERE id='purge-used-note'").run('{"src":"/api/attachments/purge-used-file"}');
+    await purgeOn(d.local,"purge-used-file");
+    await d.sync();
+    assert.equal(trashRow(d.server,"purge-used-file")!.trashed,1);
+    assert.equal(trashRow(d.local,"purge-used-file")!.trashed,1,"仍被使用的文件要回到这台电脑的回收站");
+    assertSettled(d);
+  }finally{d.engine.stop();}
+});
+
+test("DCC-004: removing an image on a desktop and then trashing it is not refused by the server reference index",async()=>{
+  const d=await desktopWithNote("stale-reference");
+  const id="0b6f3a52-9b0e-4f53-9d22-6d7f1c3a8e11";
+  try{
+    d.upload(id);
+    await d.sync();
+    d.server.prepare("INSERT INTO attachment_references(attachmentId,noteId) VALUES (?,'stale-reference-note')").run(id);
+    trashOn(d.local,id);
+    await d.sync();
+    assert.equal(trashRow(d.server,id)!.trashed,1);
+    assertSettled(d);
+  }finally{d.engine.stop();}
+});
+
+test("DCC-007: the recycle bin purge marks its sync delete as explicit",async()=>{
+  const {getDb}=await import("../src/db/schema");const db=getDb();
+  const {createProfile,switchActiveProfile}=await import("../src/sync/profile");const {ensureDevice}=await import("../src/sync/device");
+  const {default:trash}=await import("../src/routes/attachment-trash");
+  db.prepare("INSERT OR IGNORE INTO users(id,username,passwordHash) VALUES (?,?,'x')").run(USER,USER);
+  db.prepare("INSERT INTO notebooks(id,userId,name) VALUES ('route-book',?,'r')").run(USER);
+  db.prepare("INSERT INTO notes(id,userId,notebookId,title,content) VALUES ('route-note',?,'route-book','n','{}')").run(USER);
+  db.prepare("INSERT INTO attachments(id,noteId,userId,filename,mimeType,size,path,trashedAt) VALUES ('route-file','route-note',?,'a.txt','text/plain',5,'route-path',datetime('now'))").run(USER);
+  const profile=createProfile(db,{name:"Purge route",serverUrl:"http://purge-route.test"});switchActiveProfile(db,profile.id);ensureDevice(db,{profileId:profile.id});
+  db.prepare("UPDATE sync_profiles SET bootstrapStatus='ready' WHERE id=?").run(profile.id);
+  try{
+    const app=new Hono();app.use('*',async(c,next)=>{c.req.raw.headers.set("X-User-Id",USER);await next();});app.route('/trash',trash);
+    const response=await app.request('/trash/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['route-file'],confirmation:'PERMANENTLY_DELETE'})});
+    assert.equal(response.status,200);
+    assert.deepEqual(db.prepare("SELECT payload FROM sync_outbox WHERE entityType='attachment' AND entityId='route-file' AND operation='delete'").all(),[{payload:'{"purge":true}'}]);
+  }finally{db.prepare("UPDATE sync_profiles SET enabled=0 WHERE id=?").run(profile.id);db.prepare("DELETE FROM sync_outbox WHERE profileId=?").run(profile.id);}
+});
