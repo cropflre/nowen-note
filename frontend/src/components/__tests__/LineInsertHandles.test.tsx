@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { Editor } from "@tiptap/core";
+import { Editor, type JSONContent } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
@@ -51,9 +51,10 @@ describe("Feishu-style line-start quick insert handles", () => {
 
     const ok = triggerQuickInsertAtBlock(editor, 0);
     expect(ok).toBe(true);
-    expect(editor.getJSON().content).toHaveLength(2);
-    expect(editor.getJSON().content?.[0].content?.[0].text).toBe("已有内容");
-    expect(editor.getJSON().content?.[1].content?.[0].text).toBe("/");
+    const blocks = (editor.getJSON() as JSONContent).content;
+    expect(blocks).toHaveLength(2);
+    expect(blocks?.[0].content?.[0].text).toBe("已有内容");
+    expect(blocks?.[1].content?.[0].text).toBe("/");
     expect(getSlashPluginState(editor).active).toBe(true);
     expect(onActivate).toHaveBeenCalledTimes(1);
     editor.destroy();
