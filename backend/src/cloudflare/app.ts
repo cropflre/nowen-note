@@ -36,12 +36,13 @@ import taskTemplatesRouter from "../routes/task-templates";
 import habitsRouter from "../routes/habits";
 import diaryRouter from "../routes/diary";
 import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "../lib/auth-security";
-import { attachRuntimeDatabase, getDb } from "../db/schema";
+import { attachRuntimeDatabase, resumeRuntimeDatabase, getDb } from "../db/schema";
 import { seedDatabase } from "../db/seed";
 import { initAuditTables } from "../services/audit";
 import { initWebhookTables } from "../services/webhook";
 import { initApiTokensTable } from "../lib/api-tokens";
 import { DoDatabase, type DoStorageLike } from "./doSqlite";
+import { storageQuotaResponse } from "./storageQuota";
 import { drainSearchProjection } from "./searchProjection";
 import { userSessionsRepository } from "../repositories";
 
@@ -84,6 +85,8 @@ const limitAttachmentRequest: MiddlewareHandler = async (c, next) => {
 export function createWorkerApp(): Hono {
   const app = new Hono();
   app.onError((error, c) => {
+    const unavailable = storageQuotaResponse(error);
+    if (unavailable) return unavailable;
     // 只记录栈，不记录请求体或凭据。
     console.error(`[worker] ${c.req.method} ${c.req.routePath}: ${error.stack ?? error}`);
     return c.json({ error: "服务器内部错误" }, 500);
@@ -198,14 +201,24 @@ export function fetchApp(app: Hono, request: Request): Response | Promise<Respon
 }
 
 /** 对应 index.ts 的启动序列：挂载 DO 数据库、播种、建立审计和 Webhook 表。 */
-export function bootWorkerRuntime(storage: DoStorageLike): Hono {
-  attachRuntimeDatabase(new DoDatabase(storage, { afterWrite: db => drainSearchProjection(db as never) }) as never);
+export function bootWorkerRuntime(storage: DoStorageLike, versionId?: string): Hono {
+  const db = new DoDatabase(storage, { afterWrite: db => drainSearchProjection(db as never) });
+  const marker = "nowen_initialized_version";
+  if (versionId && storage.kv?.get<string>(marker) === versionId && resumeRuntimeDatabase(db as never)) {
+    drainSearchProjection(db);
+    return createWorkerApp();
+  }
+  // 首次启动、部署变更或迁移未完成时全量初始化。失败时不能复用旧标记。
+  if (versionId) storage.kv?.put(marker, "");
+  attachRuntimeDatabase(db as never);
   seedDatabase();
   applyInitialAdminPassword();
   initWebhookTables();
   initAuditTables();
   initApiTokensTable(getDb());
-  return createWorkerApp();
+  const app = createWorkerApp();
+  if (versionId) storage.kv?.put(marker, versionId);
+  return app;
 }
 
 /**

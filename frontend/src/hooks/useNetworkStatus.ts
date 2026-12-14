@@ -11,6 +11,7 @@
  *   1) navigator.onLine + window online/offline 事件（即时感知）
  *   2) 每 30s 对后端 health endpoint 发 HEAD 探活（防止 navigator.onLine 误报——
  *      某些平台连着 Wi-Fi 但网关不通时 onLine 仍为 true）
+ *   Cloudflare 构建在线且无待同步写入时前台 5 分钟一次，后台暂停。
  *   3) 页面恢复可见时只做静默探活，不把“仍然在线”误判成“离线恢复”
  *
  * 与离线队列联动：
@@ -93,10 +94,13 @@ export function useNetworkStatus({ signalRecovery = true }: UseNetworkStatusOpti
     }, RECOVERY_SIGNAL_DURATION);
   }, [clearRecoveryTimer]);
 
+  const lastProbeAt = useRef(0);
+
   // 探活采用 single-flight：快速切换标签页时复用同一个请求，避免请求风暴。
   const probe = useCallback((): Promise<boolean> => {
     if (probePromiseRef.current) return probePromiseRef.current;
 
+    lastProbeAt.current = Date.now();
     const request = (async () => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), PROBE_TIMEOUT);
@@ -237,6 +241,10 @@ export function useNetworkStatus({ signalRecovery = true }: UseNetworkStatusOpti
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     const interval = setInterval(() => {
+      if (import.meta.env.VITE_NOWEN_CLOUDFLARE === "1" && getQueueLength() === 0) {
+        if (document.visibilityState !== "visible") return;
+        if (onlineRef.current && Date.now() - lastProbeAt.current < 300_000) return;
+      }
       void confirmReachability();
     }, PROBE_INTERVAL);
 

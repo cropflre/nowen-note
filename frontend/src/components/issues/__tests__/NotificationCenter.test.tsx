@@ -27,7 +27,18 @@ describe("站内通知中心", () => {
     mocks.read.mockResolvedValue({ success: true }); mocks.readAll.mockResolvedValue({ success: true });
     host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   });
-  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
+  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+  it("Cloudflare 收起时降低轮询频率，展开仍立即获取通知", async () => {
+    vi.stubEnv("VITE_NOWEN_CLOUDFLARE", "1");
+    await mount();
+    await act(async () => vi.advanceTimersByTimeAsync(299_000));
+    expect(mocks.list).toHaveBeenCalledOnce();
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    await open();
+    expect(mocks.list).toHaveBeenLastCalledWith(false, 0, 30);
+  });
 
   it("全局只轮询一次并更新未读数，卸载后停止轮询", async () => {
     await mount(); expect(count).toHaveBeenCalledWith(1);

@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { storageQuotaResponse } from "./storageQuota";
 import { createDurableAttachmentStorage } from "./attachment-do";
 import { setRuntimeAttachmentStorage } from "../services/attachment-runtime-storage";
 export { AttachmentDO } from "./attachment-do";
@@ -14,6 +15,7 @@ interface Env {
   NOWEN: DurableObjectNamespace;
   ASSETS: Fetcher;
   ATTACHMENTS: DurableObjectNamespace;
+  CF_VERSION_METADATA?: { id: string };
   ADMIN_PASSWORD?: string;
   NOWEN_CLOUDFLARE_DEMO?: string;
 }
@@ -49,7 +51,7 @@ export class NowenDO extends DurableObject<Env> {
       await import("./preload");
       setRuntimeAttachmentStorage(createDurableAttachmentStorage(env.ATTACHMENTS));
       const { bootWorkerRuntime, fetchApp } = await import("./app");
-      const app = bootWorkerRuntime(ctx.storage);
+      const app = bootWorkerRuntime(ctx.storage, env.CF_VERSION_METADATA?.id);
       this.app = { fetch: request => fetchApp(app, request) };
     });
   }
@@ -60,13 +62,23 @@ export class NowenDO extends DurableObject<Env> {
 }
 
 export default {
-  fetch(request: Request, env: Env): Response | Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname === "/ws") {
       return Response.json({ code: "REALTIME_UNAVAILABLE" }, { status: 501 });
     }
     if (pathname.startsWith("/api/")) {
-      return env.NOWEN.get(env.NOWEN.idFromName("main")).fetch(request);
+      // HEAD 只测网络连通性，不为定时探活唤醒数据库。GET 仍验证后端启动。
+      if (pathname === "/api/health" && request.method === "HEAD") {
+        return new Response(null, { headers: { "Cache-Control": "no-store" } });
+      }
+      try {
+        return await env.NOWEN.get(env.NOWEN.idFromName("main")).fetch(request);
+      } catch (error) {
+        const unavailable = storageQuotaResponse(error);
+        if (unavailable) return unavailable;
+        throw error;
+      }
     }
     return env.ASSETS.fetch(request);
   },

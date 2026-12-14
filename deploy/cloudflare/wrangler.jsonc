@@ -6,6 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "build": { "command": "npm run build" },
   "secrets": { "required": ["ADMIN_PASSWORD"] },
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "vars": { "NOWEN_CLOUDFLARE_DEMO": "1" },
   "assets": {
     "directory": "../../frontend/dist",

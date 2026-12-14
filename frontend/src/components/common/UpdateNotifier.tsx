@@ -178,6 +178,7 @@ export default function UpdateNotifier() {
   const nativeVersion = shellVersion ?? CLIENT_VERSION;
 
   const check = useCallback(async () => {
+    if (import.meta.env.VITE_NOWEN_CLOUDFLARE === "1" && document.hidden) return;
     try {
       const info = await api.getVersion();
       setServerInfo({

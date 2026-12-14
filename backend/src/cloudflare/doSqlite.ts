@@ -15,6 +15,7 @@ interface DoSqlStorage {
 }
 export interface DoStorageLike {
   sql: DoSqlStorage;
+  kv?: { get<T>(key: string): T | undefined; put(key: string, value: unknown): void };
   transactionSync<T>(fn: () => T): T;
 }
 

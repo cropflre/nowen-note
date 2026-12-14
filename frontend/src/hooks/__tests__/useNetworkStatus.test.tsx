@@ -100,7 +100,24 @@ describe("useNetworkStatus recovery semantics", () => {
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("DCC-003: Cloudflare skips idle probes but retries queued changes after a failed probe", async () => {
+    vi.stubEnv("VITE_NOWEN_CLOUDFLARE", "1");
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    setVisibility("hidden");
+    await act(async () => vi.advanceTimersByTimeAsync(600_000));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => emitQueue(1));
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 });
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(mocks.syncNow).not.toHaveBeenCalled();
+    expect(snapshot?.pendingCount).toBe(1);
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(mocks.syncNow).toHaveBeenCalledOnce();
   });
 
   it("keeps a normal tab visibility return silent and avoids an empty sync", async () => {

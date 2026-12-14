@@ -1,4 +1,5 @@
 import "../../backend/src/cloudflare/preload";
+import worker from "../../backend/src/cloudflare/worker";
 import { DurableObject } from "cloudflare:workers";
 import { AttachmentDO, createDurableAttachmentStorage } from "../../backend/src/cloudflare/attachment-do";
 import { bootWorkerRuntime, fetchApp } from "../../backend/src/cloudflare/app";
@@ -12,16 +13,44 @@ export class AttachmentFixture extends AttachmentDO {
   }
 }
 
-export class ApiFixture extends DurableObject<{ ATTACHMENTS?: DurableObjectNamespace }> {
+export class ApiFixture extends DurableObject<{ ATTACHMENTS?: DurableObjectNamespace; VERSION?: string }> {
   private app?: ReturnType<typeof bootWorkerRuntime>;
+
+  private bootReads = 0;
+
+  getBootReads() {
+    return this.bootReads;
+  }
 
   fetch(request: Request) {
     if (!this.app) {
       if (this.env.ATTACHMENTS) setRuntimeAttachmentStorage(createDurableAttachmentStorage(this.env.ATTACHMENTS));
-      this.app = bootWorkerRuntime(this.ctx.storage as never);
+      const storage = this.ctx.storage;
+      this.app = bootWorkerRuntime({
+        kv: storage.kv,
+        transactionSync: storage.transactionSync.bind(storage),
+        sql: { exec: (sql: string, ...values: any[]) => {
+          const cursor = storage.sql.exec(sql, ...values);
+          return { toArray: () => {
+            const result = cursor.toArray();
+            if (!this.app) this.bootReads += cursor.rowsRead;
+            return result;
+          }};
+        }},
+      } as never, this.env.VERSION ?? "test-version");
     }
     return fetchApp(this.app, request);
   }
 }
 
-export default { fetch: () => new Response(null, { status: 404 }) };
+// 模拟 DO 初始化时读取配额耗尽，探活不应唤醒 DO。
+export default {
+  fetch(request: Request) {
+    return worker.fetch(request, {
+      NOWEN: {
+        idFromName: () => "main",
+        get: () => ({ fetch: async () => { throw new Error("Exceeded allowed rows read in Durable Objects free tier."); } }),
+      },
+    } as never);
+  },
+};

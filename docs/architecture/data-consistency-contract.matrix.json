@@ -134,6 +134,7 @@
       "title": "断网、服务端失败或停止调度不得静默丢弃待同步修改",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/hooks/__tests__/useNetworkStatus.test.tsx", "case": "DCC-003: Cloudflare skips idle probes but retries queued changes after a failed probe" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "SyncRealtimeSubscription 发送保活 ping 心跳，并在握手前 401 断连时触发 refreshToken 续期" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "SyncRemoteClient 将 HTTP 408/429 归类为可重试错误，且 setAbortSignal 可立即中止在途请求" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "快照响应头已到达但正文停滞时仍会超时" },
@@ -358,6 +359,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/authSession.test.ts", "case": "DCC-006: Cloudflare backs off failed refreshes without blocking a new session" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "Web projects and tasks reach the desktop before refresh, with account isolation and local projects preserved (#955)" },
         { "file": "frontend/src/components/__tests__/TaskCenterQuickAddIntegration.test.tsx", "case": "keeps the current desktop workspace when earlier task and project reads finish late" },
         { "file": "frontend/src/lib/__tests__/taskOfflineApi.test.ts", "case": "DCC-006: task refresh rejects delayed data after switching workspace and preserves the new workspace cache" },

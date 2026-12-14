@@ -15,10 +15,10 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
   const bundle = join(dir, "worker.mjs");
   execFileSync(join(here, "build-fixture.sh"), ["api-fixture.ts", bundle]);
   const contents = await readFile(bundle, "utf8");
-  const create = () => new Miniflare({
+  const create = (version = "test-version") => new Miniflare({
     modules: [{ type: "ESModule", path: "worker.mjs", contents }],
     compatibilityDate: "2026-07-30", compatibilityFlags: ["nodejs_compat"],
-    bindings: { JWT_SECRET: "test-only-secret-at-least-16-chars" },
+    bindings: { VERSION: version, JWT_SECRET: "test-only-secret-at-least-16-chars" },
     durableObjects: { A: { className: "ApiFixture", useSQLite: true } },
     durableObjectsPersist: join(dir, "p"),
   });
@@ -32,6 +32,12 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
 
   let mf = create();
   try {
+    const probe = await mf.dispatchFetch("http://x/api/health", { method: "HEAD" });
+    assert.equal(probe.status, 200);
+    const unavailable = await mf.dispatchFetch("http://x/api/health");
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.headers.get("retry-after"), "300");
+    assert.equal((await unavailable.json()).code, "STORAGE_QUOTA_EXCEEDED");
     let s = await stubOf(mf);
     const bad = await call(s, "/api/auth/login", json({}, { username: "admin", password: "wrong" }));
     assert.equal(bad.status, 401);
@@ -125,6 +131,10 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     await mf.dispose();
     mf = create();
     s = await stubOf(mf);
+    assert.equal((await call(s, "/api/me")).status, 401);
+    const reads = await s.getBootReads();
+    t.diagnostic(`同一构建重启 SQL 读取 ${reads} 行`);
+    assert.ok(reads < 250, "同一构建重启不应反复扫描系统表和搜索索引");
     const again = await call(s, "/api/auth/login", json({}, { username: "admin", password: "admin123" }));
     assert.equal(again.status, 200);
     const auth2 = { authorization: `Bearer ${again.body.token}` };
@@ -137,5 +147,14 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
     assert.equal(read.body.title, "云端 Ｎｏｗｅｎ 笔记");
     const foundAgain = await call(s, "/api/search?q=nowen", { headers: auth2 });
     assert.ok(foundAgain.body.some(r => r.id === created.body.id));
+
+    // 新部署必须重新执行初始化，原有笔记和会话仍可用。
+    await mf.dispose();
+    mf = create("next-version");
+    s = await stubOf(mf);
+    const upgraded = await call(s, `/api/notes/${created.body.id}`, { headers: auth2 });
+    assert.equal(upgraded.status, 200);
+    assert.equal(upgraded.body.title, read.body.title);
+    assert.ok(await s.getBootReads() > reads);
   } finally { await mf.dispose(); }
 });

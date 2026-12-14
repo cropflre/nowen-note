@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
-import { runMigrations, getCurrentSchemaVersion, CURRENT_SCHEMA_VERSION } from "./migrations.js";
+import { runMigrations, getPendingMigrations, getCurrentSchemaVersion, CURRENT_SCHEMA_VERSION } from "./migrations.js";
 import { enableIncrementalAutoVacuum } from "../lib/reclaimSpace.js";
 import { assertSafeTestDatabasePath } from "./test-db-guard.js";
 import { ensureNormalizedSearchFts } from "../lib/searchIndex.js";
@@ -286,6 +286,17 @@ export function attachRuntimeDatabase(runtimeDb: Database.Database): Database.Da
   db = runtimeDb;
   for (const hook of runtimeAttachHooks) hook();
   return runtimeDb;
+}
+
+/**
+ * 同一 Worker 版本已完成初始化时，表、触发器和 FTS 都在 DO 内持久化。
+ * 仍核对完整迁移账本（包括低版本补迁移），异常时走正常初始化和兼容性检查。
+ */
+export function resumeRuntimeDatabase(runtimeDb: Database.Database): boolean {
+  if (getCurrentSchemaVersion(runtimeDb) !== CURRENT_SCHEMA_VERSION
+      || getPendingMigrations(runtimeDb).length !== 0) return false;
+  db = runtimeDb;
+  return true;
 }
 
 function initSchema(db: Database.Database) {

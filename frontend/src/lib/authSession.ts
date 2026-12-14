@@ -5,6 +5,8 @@ import { clearNativeActiveSession, persistNativeActiveSession } from "./nativeSe
 const ACCESS_TOKEN_KEY = "nowen-token";
 const REFRESH_TOKEN_KEY = "nowen-refresh-token";
 
+// 限制同一服务、同一会话在定时续期、切回标签页和并发 401 之间的重复重试。
+let refreshBackoff: { key: string; until: number; delay: number } | undefined;
 const refreshInFlight = new Map<string, Promise<string>>();
 
 export function getAccessToken(): string | null {
@@ -33,6 +35,7 @@ export function storeAuthTokens(tokens: { token: string; refreshToken?: string |
 }
 
 export function clearAuthTokens(): void {
+  refreshBackoff = undefined;
   try {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
@@ -50,7 +53,7 @@ export function clearAuthTokens(): void {
 }
 
 class RefreshUnavailableError extends Error {
-  constructor() {
+  constructor(public retryAfterMs = 0) {
     super("暂时无法续期登录状态");
     this.name = "RefreshUnavailableError";
   }
@@ -89,7 +92,8 @@ async function readNewAccessToken(apiBaseUrl: string, refreshToken: string, sign
 
   if (!response.ok) {
     if (response.status >= 500 || response.status === 408 || response.status === 429) {
-      throw new RefreshUnavailableError();
+      const seconds = Number(response.headers?.get("Retry-After"));
+      throw new RefreshUnavailableError(Number.isFinite(seconds) ? seconds * 1000 : 0);
     }
     const body = await response.json().catch(() => ({})) as {code?: string};
     const error = new Error("登录续期失败") as Error & { terminal?: boolean; code?: string };
@@ -114,7 +118,20 @@ export async function refreshAccessToken(
 
   let pending = refreshInFlight.get(refreshKey);
   if (!pending) {
+    const cloudflare = import.meta.env.VITE_NOWEN_CLOUDFLARE === "1";
+    const previous = cloudflare && refreshBackoff?.key === refreshKey ? refreshBackoff : undefined;
+    if (previous && previous.until > Date.now()) {
+      throw new RefreshUnavailableError(previous.until - Date.now());
+    }
     pending = requestNewAccessToken(apiBaseUrl, refreshToken)
+      .catch(error => {
+        if (cloudflare && error instanceof RefreshUnavailableError && getRefreshToken() === refreshToken) {
+          const delay = Math.min(900_000, Math.max(60_000, (previous?.delay ?? 0) * 2, error.retryAfterMs));
+          refreshBackoff = { key: refreshKey, until: Date.now() + delay, delay };
+          error.retryAfterMs = delay;
+        }
+        throw error;
+      })
       .finally(() => {
         refreshInFlight.delete(refreshKey);
       });
@@ -123,6 +140,7 @@ export async function refreshAccessToken(
 
   try {
     const token = await pending;
+    if (refreshBackoff?.key === refreshKey) refreshBackoff = undefined;
     if (options?.persist !== false && getOfflineQueueStorageKey() === accountScope && getRefreshToken() === refreshToken) storeAuthTokens({ token });
     return token;
   } catch (error) {

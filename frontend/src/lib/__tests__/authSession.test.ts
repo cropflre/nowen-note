@@ -6,9 +6,27 @@ beforeEach(() => {
   localStorage.clear();
   storeAuthTokens({ token: "old-access", refreshToken: "refresh" });
 });
-afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("login refresh over remote gateways", () => {
+  it("DCC-006: Cloudflare backs off failed refreshes without blocking a new session", async () => {
+    vi.stubEnv("VITE_NOWEN_CLOUDFLARE", "1");
+    const transport = vi.fn().mockImplementation(async () => new Response(null, {
+      status: 503, headers: { "Retry-After": "300" },
+    }));
+    vi.stubGlobal("fetch", transport);
+    const refresh = () => refreshAccessToken("/api");
+    await expect(refresh()).rejects.toMatchObject({ retryAfterMs: 300_000 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(refresh()).rejects.toMatchObject({ retryAfterMs: 240_000 });
+    expect(transport).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("nowen-refresh-token")).toBe("refresh");
+    storeAuthTokens({ token: "another", refreshToken: "another-refresh" });
+    transport.mockResolvedValueOnce(Response.json({ token: "renewed" }));
+    await expect(refresh()).resolves.toBe("renewed");
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+
   it("bounds a stalled refresh, keeps credentials and permits a new attempt", async () => {
     const transport = vi.fn().mockImplementation(() => new Promise(() => {}));
     vi.stubGlobal("fetch", transport);

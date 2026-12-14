@@ -67,7 +67,8 @@ export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpen
       setRevision((value) => value + 1);
     };
     void load();
-    const timer = window.setInterval(() => { if (!document.hidden) void load(false); }, 45000);
+    const interval = import.meta.env.VITE_NOWEN_CLOUDFLARE === "1" && !open ? 300_000 : 45_000;
+    const timer = window.setInterval(() => { if (!document.hidden) void load(false); }, interval);
     const unsubscribeRealtime = realtime.on("notification:created", () => { void load(true); });
     window.addEventListener("focus", load);
     window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, load);

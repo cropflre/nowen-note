@@ -1701,6 +1701,8 @@ function AuthGate() {
 
     const renew = async () => {
       if (cancelled) return;
+      if (import.meta.env.VITE_NOWEN_CLOUDFLARE === "1" && document.hidden) return;
+      if (timer) window.clearTimeout(timer);
       const baseUrl = getBaseUrl();
       const renewalScope = getOfflineQueueStorageKey();
       try {
@@ -1721,7 +1723,11 @@ function AuthGate() {
           }
           return;
         }
-        if (!cancelled) timer = window.setTimeout(renew, 60_000);
+        if (!cancelled) {
+          if (timer) window.clearTimeout(timer);
+          const delay = import.meta.env.VITE_NOWEN_CLOUDFLARE === "1" ? error?.retryAfterMs : 0;
+          timer = window.setTimeout(renew, delay || 60_000);
+        }
       }
     };
 
