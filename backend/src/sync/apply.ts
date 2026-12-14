@@ -13,6 +13,7 @@ import type { SyncEntityType, SyncOperation } from "./types";
 import { normalizeNoteThemeId } from "../lib/noteThemeId";
 import { normalizeNoteColorMark } from "../lib/noteColorMark";
 import { normalizeDiaryFileAttachments } from "../lib/diary-file-attachments";
+import { KEEP_EXISTING_UPLOAD_SOURCE_SQL, syncedUploadSource } from "../lib/attachmentUploadSource";
 import { applyKnowledgeTreeStructureMutation } from "./knowledgeTreeStructure.js";
 import { SERVER_PUSH_MODE, applyNotebookUpserts, withNotebookLive } from "./notebookApply";
 
@@ -105,6 +106,21 @@ function recordApplied(
   );
 }
 
+/**
+ * 实体 ID 由客户端给出。同 ID 的行已经存在却不在本次推送的空间里时必须拒绝，
+ * 否则知道 ID 就能改到别的账号、别的空间的数据。
+ * `foreignRow` 依次接收：实体 ID、workspaceId、workspaceId、userId。
+ */
+function assertNotForeignRow(db: Database.Database, input: ApplyMutationInput, foreignRow: string): void {
+  const workspaceId = workspaceIdOf(input);
+  if (db.prepare(foreignRow).get(input.entityId, workspaceId, workspaceId, input.userId)) {
+    throw new SyncError("SCOPE_FORBIDDEN", "该记录不属于当前同步空间");
+  }
+}
+
+const foreignRowOf = (table: "diaries" | "mindmaps") =>
+  `SELECT 1 FROM ${table} WHERE id = ? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`;
+
 // ---------------------------------------------------------------------------
 // 各实体的写入
 // ---------------------------------------------------------------------------
@@ -173,10 +189,10 @@ function applyTag(db: Database.Database, input: ApplyMutationInput): number | nu
  */
 function applyNote(db: Database.Database, input: ApplyMutationInput): number | null {
   const existing = db.prepare(`
-    SELECT version, themeId, colorMark, content, contentFormat, note_type FROM notes WHERE id = ? AND workspaceId IS ?
+    SELECT version, notebookId, themeId, colorMark, content, contentFormat, note_type FROM notes WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)
   `).get(input.entityId, workspaceIdOf(input), workspaceIdOf(input), input.userId) as
-    | { version: number; themeId: string | null; colorMark: string | null; content: string; contentFormat: string; note_type: string | null }
+    | { version: number; notebookId: string; themeId: string | null; colorMark: string | null; content: string; contentFormat: string; note_type: string | null }
     | undefined;
 
   if (input.operation === "delete") {
@@ -198,6 +214,15 @@ function applyNote(db: Database.Database, input: ApplyMutationInput): number | n
   }
 
   const p = input.payload || {};
+
+  // 新建或挪动时，目标目录必须在本次推送的空间里：否则能把笔记塞进别人共享中的笔记本。
+  // 原地保存不查，存量数据里目录与笔记的空间不一致时仍能继续同步。
+  const notebookId = str(p.notebookId);
+  if (existing?.notebookId !== notebookId && db.prepare(`SELECT 1 FROM notebooks WHERE id = ?
+      AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`)
+    .get(notebookId, workspaceIdOf(input), workspaceIdOf(input), input.userId)) {
+    throw new SyncError("SCOPE_FORBIDDEN", "目标目录不属于当前同步空间");
+  }
 
   const effective = { ...p, content: str(p.content, "{}"), contentFormat: str(p.contentFormat, "richtext") };
   guardEncryptedNoteMutation(effective, existing);
@@ -402,17 +427,25 @@ function applyAttachment(db: Database.Database, input: ApplyMutationInput): numb
   if (!noteId || !noteExists(db, noteId, input)) {
     throw new SyncError("MISSING_DEPENDENCY", "附件所属笔记不存在或无权访问");
   }
+  // 只校验目标笔记不够：同 ID 附件挂在别处时改 noteId，就等于接管它（随后能读到内容）。
+  assertNotForeignRow(db, input, `SELECT 1 FROM attachments WHERE id = ? AND noteId NOT IN (
+    SELECT id FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`);
   db.prepare(`
     INSERT INTO attachments (
-      id, noteId, userId, filename, mimeType, size, path, createdAt, workspaceId, hash
-    ) VALUES (?, ?, ?, ?, ?, ?, '', COALESCE(?, datetime('now')), ?, ?)
+      id, noteId, userId, filename, mimeType, size, path, createdAt, workspaceId, hash, uploadSource
+    ) VALUES (?, ?, ?, ?, ?, ?, '', COALESCE(?, datetime('now')), ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       noteId = excluded.noteId,
       filename = excluded.filename,
       mimeType = excluded.mimeType,
       size = excluded.size,
       workspaceId = excluded.workspaceId,
-      hash = COALESCE(excluded.hash, attachments.hash)
+      hash = COALESCE(excluded.hash, attachments.hash),
+      -- 来源决定文件对工作区成员是否可见、能否被自动清理，只接受上传者本人的修改。
+      uploadSource = CASE
+        WHEN attachments.userId IS NOT excluded.userId OR ${KEEP_EXISTING_UPLOAD_SOURCE_SQL} THEN attachments.uploadSource
+        ELSE excluded.uploadSource
+      END
   `).run(
     input.entityId,
     noteId,
@@ -423,6 +456,7 @@ function applyAttachment(db: Database.Database, input: ApplyMutationInput): numb
     typeof p.createdAt === "string" ? p.createdAt : null,
     workspaceIdOf(input),
     typeof p.hash === "string" ? p.hash : null,
+    syncedUploadSource(p),
   );
   return null;
 }
@@ -578,6 +612,8 @@ function applyTaskReminder(db: Database.Database, input: ApplyMutationInput): nu
     // 提醒无法脱离任务存在：明确报缺依赖，让客户端在 task 同步后重试。
     throw new SyncError("MISSING_DEPENDENCY", "提醒所属任务尚未同步");
   }
+  assertNotForeignRow(db, input, `SELECT 1 FROM task_reminders r JOIN tasks t ON t.id = r.taskId
+    WHERE r.id = ? AND NOT (t.workspaceId IS ? AND (? IS NOT NULL OR r.userId = ?))`);
 
   db.prepare(`
     INSERT INTO task_reminders (id, taskId, userId, offsetMinutes, enabled, createdAt)
@@ -634,6 +670,7 @@ function applyDiary(db: Database.Database, input: ApplyMutationInput): number | 
   const images = asJsonArray(p.images);
   const media = asJsonArray(p.media);
 
+  assertNotForeignRow(db, input, foreignRowOf("diaries"));
   db.prepare(`
     INSERT INTO diaries (id, userId, contentText, mood, images, media, attachments, createdAt, workspaceId)
     VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), ?)
@@ -716,6 +753,7 @@ function applyMindmap(db: Database.Database, input: ApplyMutationInput): number 
   }
 
   const p = input.payload || {};
+  assertNotForeignRow(db, input, foreignRowOf("mindmaps"));
   const existing = db.prepare(
     `SELECT updatedAt FROM mindmaps WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)`,

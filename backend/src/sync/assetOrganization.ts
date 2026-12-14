@@ -4,7 +4,8 @@ import { SyncError } from "./errors";
 import { runChangeFeedSuppressed } from "./suppression";
 import { runWithOutboxSuppressed } from "./context";
 import type { ApplyMutationInput } from "./apply";
-import { recordConflict } from "./conflict";
+import { recordConflict, resolveConflict } from "./conflict";
+import { getProfile } from "./profile";
 import { enqueueMutation } from "./outbox";
 
 /** An older remote must not turn a successful local move into an unqueued write. */
@@ -34,6 +35,33 @@ export function prepareAssetBaseline(db: Database.Database, entries: Record<stri
       localPayload:local,remotePayload:other,remoteVersion:Number(other.version)});
     else enqueueMutation(db, {profileId,deviceId,scopeKey:"personal",entityType:"attachment_organization",entityId:id,
       operation:"upsert",baseVersion:0,payload:local});
+  }
+}
+
+/**
+ * 两边整理结果一致的冲突没有可选的内容。旧版本上传附件后会留下这种误报，它还会一直挡住这个文件
+ * 之后的远端整理变更，这里按服务端版本直接收起。
+ */
+export function closeAgreedAssetConflicts(db: Database.Database, profileId: string, userId: string): void {
+  const open = db.prepare(`SELECT id, entityId, remotePayload FROM sync_conflicts WHERE profileId=? AND scopeKey='personal'
+    AND entityType='attachment_organization' AND status='unresolved'`).all(profileId) as { id: string; entityId: string; remotePayload: string | null }[];
+  if (!open.length) return;
+  const remoteUserId = getProfile(db, profileId)?.remoteUserId ?? null;
+  for (const row of open) {
+    try {
+      const local = readAssetMetadata(db, row.entityId, userId);
+      const remote = JSON.parse(row.remotePayload || "null") as Record<string, unknown> | null;
+      if (!local || !remote?.kind || !sameAssetOrganization(local, remote)) continue;
+      // 文件已删除且还有变更排着队时不收起：放开后服务端找不到文件，只会反复失败。
+      if (local.deleted === 1 && db.prepare(`SELECT 1 FROM sync_outbox WHERE profileId=? AND scopeKey='personal'
+        AND entityType='attachment_organization' AND entityId=? LIMIT 1`).get(profileId, row.entityId)) continue;
+      db.transaction(() => {
+        applyAssetMetadataLocal(db, [normalizeIncomingAssetMetadata(row.entityId, remote, userId, remoteUserId)], userId);
+        resolveConflict(db, row.id);
+      })();
+    } catch {
+      // 记录不完整就留给用户处理，不能让整轮同步失败。
+    }
   }
 }
 
@@ -92,7 +120,11 @@ export function applyAssetOrganization(db: Database.Database, input: ApplyMutati
   const foreign = db.prepare("SELECT userId FROM asset_sync_metadata WHERE id=?").get(input.entityId) as { userId: string } | undefined;
   if (foreign && foreign.userId !== input.userId) throw new SyncError("SCOPE_FORBIDDEN", "无权整理此附件或目录");
   const current = readAssetMetadata(db,input.entityId,input.userId);
-  if (input.baseVersion !== (current?.version ?? 0) || current?.deleted === 1 && p.deleted !== 1) {
+  // 附件实体先到时，本库的触发器已经替它建了第 1 版根目录记录。上传者紧接着推来的首次归位
+  // （baseVersion 0）没有覆盖任何人的整理操作，照常应用。
+  const firstPlacement = input.baseVersion === 0 && current?.kind === "file" && current.version === 1
+    && !current.folderId && !current.trashedAt && !current.deleted;
+  if ((!firstPlacement && input.baseVersion !== (current?.version ?? 0)) || (current?.deleted === 1 && p.deleted !== 1)) {
     throw new SyncError("VERSION_CONFLICT", "附件整理位置已更改，请选择保留的版本");
   }
   if (p.kind === "folder") {

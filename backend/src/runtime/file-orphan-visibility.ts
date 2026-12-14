@@ -5,6 +5,7 @@ import { fileExplorerFilters } from "../services/file-explorer-filters.js";
 import { getDb } from "../db/schema.js";
 import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url.js";
 import { ATTACHMENT_REFERENCED_SQL, mindmapAttachmentIdsJson } from "../services/mindmapAttachments.js";
+import { autoCleanupAllowedSql, isAutoCleanupProtectedSource, MANUAL_UPLOAD_SOURCE } from "../lib/attachmentUploadSource.js";
 
 type FilesScope =
   | { kind: "personal"; workspaceId: null }
@@ -32,8 +33,6 @@ type FileListRow = {
   folderName: string | null;
   uploadSource: string | null;
 };
-
-const MANUAL_UPLOAD_SOURCE = "file_manager";
 
 const THUMBNAILABLE_MIMES = new Set([
   "image/png",
@@ -98,7 +97,7 @@ export function getImmediateOrphanSummary(
     "a.trashedAt IS NULL",
     "EXISTS(SELECT 1 FROM notes owner_note WHERE owner_note.id = a.noteId)",
     `NOT ${ATTACHMENT_REFERENCED_SQL}`,
-    "COALESCE(a.uploadSource, '') <> 'file_manager'",
+    autoCleanupAllowedSql("a.uploadSource"),
   ];
   const params: Array<string | number> = [mindmapAttachmentIdsJson(db, scope.workspaceId, userId)];
   appendAttachmentScope(where, params, scope, userId);
@@ -180,6 +179,26 @@ export function getProtectedManualUploadIds(
   scope: FilesScope,
   userId: string,
 ): Set<string> {
+  return getIdsMatchingSource(db, attachmentIds, `a.uploadSource = '${MANUAL_UPLOAD_SOURCE}'`, scope, userId);
+}
+
+/** 返回本批附件里不参与自动清理的 id：手动上传，或同步过来但来源未知。 */
+export function getAutoCleanupProtectedIds(
+  db: Database.Database,
+  attachmentIds: string[],
+  scope: FilesScope,
+  userId: string,
+): Set<string> {
+  return getIdsMatchingSource(db, attachmentIds, `NOT ${autoCleanupAllowedSql("a.uploadSource")}`, scope, userId);
+}
+
+function getIdsMatchingSource(
+  db: Database.Database,
+  attachmentIds: string[],
+  sourceCondition: string,
+  scope: FilesScope,
+  userId: string,
+): Set<string> {
   const uniqueIds = Array.from(new Set(attachmentIds.filter(Boolean)));
   const result = new Set<string>();
   if (uniqueIds.length === 0) return result;
@@ -187,9 +206,9 @@ export function getProtectedManualUploadIds(
   const placeholders = uniqueIds.map(() => "?").join(",");
   const where = [
     `a.id IN (${placeholders})`,
-    "a.uploadSource = ?",
+    sourceCondition,
   ];
-  const params: Array<string | number> = [...uniqueIds, MANUAL_UPLOAD_SOURCE];
+  const params: Array<string | number> = [...uniqueIds];
   appendAttachmentScope(where, params, scope, userId);
 
   const rows = db.prepare(`
@@ -256,7 +275,7 @@ function buildImmediateOrphanList(
 
   const where: string[] = [
     `NOT ${ATTACHMENT_REFERENCED_SQL}`,
-    "COALESCE(a.uploadSource, '') <> 'file_manager'",
+    autoCleanupAllowedSql("a.uploadSource"),
   ];
   const params: Array<string | number> = [mindmapAttachmentIdsJson(db, scope.workspaceId, userId)];
   appendAttachmentScope(where, params, scope, userId);
@@ -403,16 +422,14 @@ export async function fileOrphanVisibilityMiddleware(c: Context, next: Next): Pr
       .map((item: any) => typeof item?.id === "string" ? item.id : "")
       .filter(Boolean);
     const references = getCurrentReferenceNotes(db, ids, scope, userId);
-    const protectedIds = getProtectedManualUploadIds(db, ids, scope, userId);
-    payload.items = payload.items.map((item: any) => {
-      const protectedManualUpload = protectedIds.has(item.id);
-      return {
-        ...item,
-        primaryNote: references.get(item.id) || null,
-        isManualUpload: protectedManualUpload,
-        isAutoCleanupProtected: protectedManualUpload,
-      };
-    });
+    const manualIds = getProtectedManualUploadIds(db, ids, scope, userId);
+    const protectedIds = getAutoCleanupProtectedIds(db, ids, scope, userId);
+    payload.items = payload.items.map((item: any) => ({
+      ...item,
+      primaryNote: references.get(item.id) || null,
+      isManualUpload: manualIds.has(item.id),
+      isAutoCleanupProtected: protectedIds.has(item.id),
+    }));
     replaceJsonResponse(c, payload);
     return;
   }
@@ -432,10 +449,8 @@ export async function fileOrphanVisibilityMiddleware(c: Context, next: Next): Pr
     const retentionRow = db.prepare(
       "SELECT uploadSource FROM attachments WHERE id = ?",
     ).get(id) as { uploadSource: string | null } | undefined;
-    const protectedManualUpload = retentionRow?.uploadSource === MANUAL_UPLOAD_SOURCE;
-
-    payload.isManualUpload = protectedManualUpload;
-    payload.isAutoCleanupProtected = protectedManualUpload;
+    payload.isManualUpload = retentionRow?.uploadSource === MANUAL_UPLOAD_SOURCE;
+    payload.isAutoCleanupProtected = isAutoCleanupProtectedSource(retentionRow?.uploadSource);
     replaceJsonResponse(c, payload);
   }
 }

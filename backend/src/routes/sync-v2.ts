@@ -554,7 +554,7 @@ function snapshotPage(
     case "attachment":
       // 只给元数据；二进制通过附件下载接口取，避免 snapshot 体积失控。
       return map(db.prepare(`
-        SELECT a.id, a.noteId, a.userId, a.filename, a.mimeType, a.size, a.hash, a.workspaceId, a.createdAt
+        SELECT a.id, a.noteId, a.userId, a.filename, a.mimeType, a.size, a.hash, a.workspaceId, a.createdAt, a.uploadSource
         FROM attachments a INNER JOIN notes n ON n.id = a.noteId
         WHERE n.workspaceId IS ? AND (? IS NOT NULL OR a.userId = ?) AND a.id > ?
         ORDER BY a.id ASC LIMIT ?

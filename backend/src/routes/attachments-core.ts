@@ -65,6 +65,7 @@ import { verifySudoFromRequest } from "../lib/auth-security";
 import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url";
 import { imageAttachmentUrl } from "../lib/attachment-image-url";
 import { extractAttachmentIdsFromContent, syncReferences } from "../lib/attachmentRefs";
+import { isAutoCleanupProtectedSource } from "../lib/attachmentUploadSource";
 import {
   checkAttachmentObjectExists,
   deleteObjectStorageConfig,
@@ -1318,8 +1319,8 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
 
   // 2) DB 中所有附件
   const dbRows = db
-    .prepare("SELECT id, noteId, path, size, createdAt, trashedAt FROM attachments")
-    .all() as { id: string; noteId: string; path: string; size: number; createdAt: string; trashedAt: string | null }[];
+    .prepare("SELECT id, noteId, path, size, createdAt, trashedAt, uploadSource FROM attachments")
+    .all() as { id: string; noteId: string; path: string; size: number; createdAt: string; trashedAt: string | null; uploadSource: string | null }[];
   const templatePaths = db
     .prepare("SELECT path FROM note_template_attachments")
     .all() as Array<{ path: string }>;
@@ -1360,6 +1361,8 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
   const contentOrphans: OrphanScanResult["contentOrphans"] = [];
   for (const r of dbRows) {
     if (r.trashedAt) continue;
+    // 与「清理未引用文件」同一口径：手动上传和来源未知的文件只能由用户显式删除
+    if (isAutoCleanupProtectedSource(r.uploadSource)) continue;
     // 仅扫描宽限期之外的附件
     const created = new Date(r.createdAt).getTime();
     if (Number.isFinite(created) && created > cutoff) continue;

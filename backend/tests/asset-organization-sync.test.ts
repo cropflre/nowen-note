@@ -171,3 +171,115 @@ test("DCC-004: keep-remote resolves desktop attachment_organization push conflic
     (error:unknown)=>(error as {code?:string})?.code==="SCOPE_FORBIDDEN",
   );
 });
+
+/** 一台与真实 /api/sync/v2 路由收敛的电脑；笔记先建在服务端，再整库复制给它。 */
+async function desktopWithNote(name:string){
+  const {getDb}=await import("../src/db/schema");
+  const {createProfile,switchActiveProfile}=await import("../src/sync/profile");
+  const {ensureDevice}=await import("../src/sync/device");
+  const {SyncEngine}=await import("../src/sync/engine");
+  const {SyncRemoteClient}=await import("../src/sync/remote");
+  const {default:routes}=await import("../src/routes/sync-v2");
+  const server=getDb();
+  server.prepare("INSERT OR IGNORE INTO users(id,username,passwordHash) VALUES (?,?,'x')").run(USER,USER);
+  server.prepare("INSERT INTO notebooks(id,userId,name) VALUES (?,?,'附件')").run(`${name}-book`,USER);
+  server.prepare("INSERT INTO notes(id,userId,notebookId,title,content) VALUES (?,?,?,'附件','{}')").run(`${name}-note`,USER,`${name}-book`);
+  await server.backup(path.join(temp,`${name}.db`));
+  const local=new Database(path.join(temp,`${name}.db`));locals.push(local);local.pragma("foreign_keys=ON");
+  (await import("../src/lib/searchIndex")).ensureNormalizedSearchFts(local);
+  local.exec("DELETE FROM sync_outbox; DELETE FROM sync_profile_devices; DELETE FROM sync_profiles");
+  const profile=createProfile(local,{name,serverUrl:`http://${name}.test`});switchActiveProfile(local,profile.id);
+  local.prepare("UPDATE sync_profiles SET remoteUserId=?,bootstrapStatus='ready' WHERE id=?").run(USER,profile.id);
+  const device=ensureDevice(local,{profileId:profile.id});
+  const app=new Hono();app.use('*',async(c,next)=>{c.req.raw.headers.set("X-User-Id",USER);await next();});app.route('/api/sync/v2',routes);
+  const remote=new SyncRemoteClient({serverUrl:`http://${name}.test`,token:"fixture"},{fetchImpl:async(url,init)=>app.request(url,init)});
+  const engine=new SyncEngine({db:local,profileId:profile.id,deviceId:device.id,userId:USER,client:remote,intervalMs:0,scheduler:{setTimeout:()=>0,clearTimeout:()=>{}}});
+  const upload=(id:string,folderId:string|null=null)=>local.prepare(`INSERT INTO attachments(id,noteId,userId,filename,mimeType,size,path,hash,folderId)
+    VALUES (?,?,?,'a.txt','text/plain',5,?,'hash',?)`).run(id,`${name}-note`,USER,`pending-sync:${id}`,folderId);
+  const sync=async()=>{for(let i=0;i<2;i+=1){const status=await engine.syncOnce();assert.equal(status.lastError,null,JSON.stringify(status));}};
+  const conflicts=()=>local.prepare("SELECT entityId FROM sync_conflicts WHERE entityType='attachment_organization' AND status='unresolved' ORDER BY entityId").all()
+    .map((row)=>(row as {entityId:string}).entityId);
+  const folderOf=(db:Database.Database,id:string)=>(db.prepare("SELECT folderId FROM attachments WHERE id=?").get(id) as {folderId:string|null}|undefined)?.folderId;
+  const version=(db:Database.Database,id:string)=>(db.prepare("SELECT version FROM asset_sync_metadata WHERE id=?").get(`file:${id}`) as {version:number}).version;
+  await sync();
+  return {server,local,engine,upload,sync,conflicts,folderOf,version,profileId:profile.id};
+}
+
+test("DCC-004: uploading a file, into the root or a folder, is not reported as an organization conflict",async()=>{
+  const d=await desktopWithNote("upload");
+  try{
+    d.local.prepare("INSERT INTO attachment_folders(id,userId,name) VALUES ('upload-folder',?,'资料')").run(USER);
+    await d.sync();
+    d.upload("upload-root");d.upload("upload-foldered","upload-folder");
+    await d.sync();
+    assert.deepEqual(d.conflicts(),[]);
+    assert.equal(d.folderOf(d.server,"upload-foldered"),"upload-folder","上传时选的文件夹要到达服务端");
+    assert.equal(d.folderOf(d.server,"upload-root"),null);
+    for(const id of ["upload-root","upload-foldered"]) assert.equal(d.version(d.local,id),d.version(d.server,id));
+    d.local.prepare("UPDATE attachments SET folderId='upload-folder' WHERE id='upload-root'").run();
+    await d.sync();
+    assert.deepEqual(d.conflicts(),[],"版本号已对齐，之后的移动照常同步");
+    assert.equal(d.folderOf(d.server,"upload-root"),"upload-folder");
+  }finally{d.engine.stop();}
+});
+
+test("DCC-004: organization conflicts recorded by an older version close only when both sides already agree",async()=>{
+  const d=await desktopWithNote("leftover");
+  const {recordConflict}=await import("../src/sync/conflict");
+  const {readAssetMetadata}=await import("../src/sync/assetOrganization");
+  try{
+    d.upload("leftover-same");d.upload("leftover-differs");
+    await d.sync();
+    for(const [id,remoteFolder] of [["leftover-same",null],["leftover-differs","elsewhere"]] as const){
+      const local=readAssetMetadata(d.local,`file:${id}`,USER)!;
+      recordConflict(d.local,{profileId:d.profileId,scopeKey:"personal",entityType:"attachment_organization",entityId:`file:${id}`,
+        localVersion:0,localPayload:local,remoteVersion:1,remotePayload:{...local,folderId:remoteFolder,version:1}});
+    }
+    await d.sync();
+    assert.deepEqual(d.conflicts(),["file:leftover-differs"]);
+    // 收起后，别处对这个文件的移动能正常下来。
+    d.server.prepare("INSERT INTO attachment_folders(id,userId,name) VALUES ('leftover-folder',?,'网页建的')").run(USER);
+    d.server.prepare("UPDATE attachments SET folderId='leftover-folder' WHERE id='leftover-same'").run();
+    await d.sync();
+    assert.equal(d.folderOf(d.local,"leftover-same"),"leftover-folder");
+  }finally{d.engine.stop();}
+});
+
+test("DCC-004: closing agreed conflicts does not release queued changes of a file that was already deleted",async()=>{
+  const d=await desktopWithNote("purged");
+  const {recordConflict}=await import("../src/sync/conflict");
+  const {readAssetMetadata}=await import("../src/sync/assetOrganization");
+  const queued=(id:string)=>d.local.prepare("SELECT status FROM sync_outbox WHERE entityType='attachment_organization' AND entityId=?").all(`file:${id}`);
+  try{
+    d.upload("purged-plain");d.upload("purged-held");
+    await d.sync();
+    // 没有排队变更：两边都已删除，记录直接收起。
+    d.local.prepare("DELETE FROM attachments WHERE id='purged-plain'").run();
+    await d.sync();
+    assert.deepEqual(d.conflicts(),[]);
+    // 旧版本移入回收站时留下的冲突会把这个文件之后的变更压在队列里，放开它们服务端找不到文件，只会反复失败。
+    const before=readAssetMetadata(d.local,"file:purged-held",USER)!;
+    recordConflict(d.local,{profileId:d.profileId,scopeKey:"personal",entityType:"attachment_organization",entityId:"file:purged-held",
+      localVersion:1,localPayload:{...before,trashedAt:"2026-01-01 00:00:00"},remoteVersion:1,remotePayload:before});
+    d.local.prepare("DELETE FROM attachments WHERE id='purged-held'").run();
+    await d.sync();await d.sync();
+    assert.deepEqual(d.conflicts(),["file:purged-held"]);
+    assert.deepEqual(queued("purged-held"),[{status:"pending"}]);
+  }finally{d.engine.stop();}
+});
+
+test("DCC-004: a first placement still conflicts once the server copy has been organized",async()=>{
+  const {getDb}=await import("../src/db/schema");
+  const {applyAssetOrganization,readAssetMetadata}=await import("../src/sync/assetOrganization");
+  const server=getDb();
+  server.prepare("INSERT OR IGNORE INTO users(id,username,passwordHash) VALUES (?,?,'x')").run(USER,USER);
+  server.prepare("INSERT INTO notebooks(id,userId,name) VALUES ('moved-book',?,'附件')").run(USER);
+  server.prepare("INSERT INTO notes(id,userId,notebookId,title,content) VALUES ('moved-note',?,'moved-book','附件','{}')").run(USER);
+  server.prepare("INSERT INTO attachment_folders(id,userId,name) VALUES ('web-folder',?,'网页'),('device-folder',?,'电脑')").run(USER,USER);
+  server.prepare("INSERT INTO attachments(id,noteId,userId,filename,mimeType,size,path) VALUES ('moved-file','moved-note',?,'a.txt','text/plain',5,'p')").run(USER);
+  server.prepare("UPDATE attachments SET folderId='web-folder' WHERE id='moved-file'").run();
+  const local=readAssetMetadata(server,"file:moved-file",USER)!;
+  assert.throws(()=>applyAssetOrganization(server,{userId:USER,workspaceId:null,entityType:"attachment_organization",entityId:"file:moved-file",
+    operation:"upsert",baseVersion:0,payload:{...local,folderId:"device-folder",version:1}} as never),(error:{code?:string})=>error.code==="VERSION_CONFLICT");
+  assert.equal((server.prepare("SELECT folderId FROM attachments WHERE id='moved-file'").get() as {folderId:string}).folderId,"web-folder");
+});

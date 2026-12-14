@@ -402,9 +402,9 @@ export interface EnabledFeaturesConfig {
  */
 export function resolveWorkspaceFeatures(
   workspaceId: string | null,
+  db: ReturnType<typeof getDb> = getDb(),
 ): EnabledFeaturesConfig {
   if (!workspaceId) return {};
-  const db = getDb();
   const row = db
     .prepare("SELECT enabledFeatures FROM workspaces WHERE id = ?")
     .get(workspaceId) as { enabledFeatures?: string } | undefined;

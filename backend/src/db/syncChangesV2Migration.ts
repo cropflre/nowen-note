@@ -369,6 +369,7 @@ export function installSyncChangesV2Triggers(
             OR OLD.mimeType IS NOT NEW.mimeType
             OR OLD.size IS NOT NEW.size
             OR OLD.hash IS NOT NEW.hash
+            OR OLD.uploadSource IS NOT NEW.uploadSource
           );
       END;
 

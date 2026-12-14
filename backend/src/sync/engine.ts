@@ -1,5 +1,5 @@
 import { cleanupNoteDeletionFiles } from "./noteDeletion";
-import { normalizeIncomingAssetMetadata, prepareAssetBaseline, receiveAssetMetadata } from "./assetOrganization";
+import { closeAgreedAssetConflicts, normalizeIncomingAssetMetadata, prepareAssetBaseline, receiveAssetMetadata } from "./assetOrganization";
 import { touchDevice } from "./device";
 import type Database from "better-sqlite3";
 import {
@@ -16,9 +16,10 @@ import { relinkNotebookParents } from "./notebookApply";
 import {
   pullAttachmentBlobs,
   pushAttachmentBlobs,
+  verifyAttachmentBlobs,
   type SyncBlobClient,
 } from "./blob";
-import { hasUntouchedPendingDownloads } from "./attachments";
+import { countWorkspaceUploadBacklog, hasUntouchedPendingDownloads } from "./attachments";
 import { parseSyncScopeKey, type SyncScopeDescriptor } from "./scope";
 import { logSyncError, logSyncInfo, logSyncWarn } from "./log";
 import {
@@ -462,6 +463,7 @@ export class SyncEngine {
           if (this.stopped) return this.getStatus();
           await this.runPush(descriptor);
           if (this.stopped) return this.getStatus();
+          if (!descriptor.workspaceId) closeAgreedAssetConflicts(this.db,this.profileId,this.userId);
           await this.runPull(descriptor);
           if (this.stopped) return this.getStatus();
           // 拉取远端待办项目（task_projects），避免 PC 端任务带着 projectId 却看不到所属项目。
@@ -726,12 +728,14 @@ export class SyncEngine {
     if (!this.blobClient) return;
     this.phase = "applying";
     try {
-      await pushAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey });
+      const workspaceId = parseSyncScopeKey(scope.scopeKey).workspaceId;
+      if (!workspaceId) await pushAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey });
+      // 只读成员不核对也不上传；撤权的空间在上层就跳过了。待上传记录原样保留，权限恢复后继续。
+      else if (scope.canWrite) await this.uploadWorkspaceBlobs(this.blobClient, scope, workspaceId);
       if (this.stopped) return;
       const result = await pullAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey });
       // Drain another bounded batch promptly when blobs downloaded, or when head-of-line BLOB_NOT_READY/failed items
       // were rotated past untouched (retryCount=0) pending downloads; all-failed/deferred retries use normal backoff.
-      const workspaceId = parseSyncScopeKey(scope.scopeKey).workspaceId;
       if (result.downloaded > 0 || ((result.skipped > 0 || result.failed > 0) && hasUntouchedPendingDownloads(this.db, workspaceId))) {
         this.rerunRequested = true;
       }
@@ -742,6 +746,19 @@ export class SyncEngine {
         errorCode: error instanceof SyncError ? error.code : "SERVER_ERROR",
       });
     }
+  }
+
+  /** 团队空间：先核对旧版本记成 synced 的行，再上传待上传的文件。 */
+  private async uploadWorkspaceBlobs(client: SyncBlobClient, scope: SyncScopeDescriptor, workspaceId: string): Promise<void> {
+    const workspace = { profileId: this.profileId, workspaceId, features: scope.features };
+    if (countWorkspaceUploadBacklog(this.db, workspace) === 0) return;
+    await verifyAttachmentBlobs(this.db, client, { scopeKey: scope.scopeKey, workspace });
+    if (this.stopped) return;
+    const beforePush = countWorkspaceUploadBacklog(this.db, workspace);
+    await pushAttachmentBlobs(this.db, client, { scopeKey: scope.scopeKey, workspace });
+    // 上传有进展且还有剩余时立即续传；只做核对或全部失败时等下一个周期。
+    const remaining = countWorkspaceUploadBacklog(this.db, workspace);
+    if (remaining > 0 && remaining < beforePush) this.rerunRequested = true;
   }
 
   /**

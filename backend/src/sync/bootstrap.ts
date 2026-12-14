@@ -315,7 +315,7 @@ export function readLocalState(
     case "attachment":
       // 只上传元数据，绝不含 path（服务器本机路径对其他设备无意义）。
       return (db.prepare(`
-        SELECT id, noteId, filename, mimeType, size, hash
+        SELECT id, noteId, filename, mimeType, size, hash, uploadSource
         FROM attachments WHERE userId = ? AND workspaceId IS NULL
       `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "attachment" as const,
@@ -428,7 +428,8 @@ function normalizeComparableField(key: string, value: unknown): string | null {
 function payloadEquals(
   a: Record<string, unknown> | undefined,
   b: Record<string, unknown> | undefined,
-  ignore: string[] = ["updatedAt", "version", "encryptedBlocksVersion", "excelRevision"],
+  // uploadSource：旧服务端不返回附件来源，来源不同也不是内容冲突。
+  ignore: string[] = ["updatedAt", "version", "encryptedBlocksVersion", "excelRevision", "uploadSource"],
 ): boolean {
   if (!a || !b) return false;
   for (const key of Object.keys(a)) {

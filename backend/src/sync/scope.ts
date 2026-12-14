@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 
-import type { WorkspaceRole } from "../middleware/acl";
+import { resolveWorkspaceFeatures, type EnabledFeaturesConfig, type WorkspaceRole } from "../middleware/acl";
 import {
   hasKnowledgeCapability,
   resolveResourceKnowledgeAccess,
@@ -30,6 +30,8 @@ export interface SyncScopeDescriptor {
   role: WorkspaceRole | null;
   canWrite: boolean;
   accessFingerprint: string;
+  /** 团队空间的功能开关；缺省视为全部开启（个人空间与旧版服务端不下发）。 */
+  features?: EnabledFeaturesConfig;
 }
 
 interface WorkspaceRow {
@@ -203,6 +205,7 @@ function descriptorForWorkspace(
     role,
     canWrite: canWriteWorkspaceScope(role),
     accessFingerprint: workspaceAccessFingerprint(db, workspace.id),
+    features: resolveWorkspaceFeatures(workspace.id, db),
   };
 }
 
@@ -336,19 +339,23 @@ export function assertSyncMutationAccess(
     }
     return;
   }
-  let noteId: string | null = null;
+  // 真正会被改到的笔记和载荷自称的笔记都要有编辑权，不能只信后者。
+  let targetNoteId: string | null = null;
   if (input.entityType === "attachment") {
-    noteId = typeof payload.noteId === "string" ? payload.noteId : null;
-    if (!noteId) {
-      const row = db.prepare("SELECT noteId FROM attachments WHERE id = ?").get(input.entityId) as
-        | { noteId: string }
-        | undefined;
-      noteId = row?.noteId ?? null;
-    }
+    const row = db.prepare("SELECT noteId FROM attachments WHERE id = ?").get(input.entityId) as
+      | { noteId: string }
+      | undefined;
+    targetNoteId = row?.noteId ?? null;
   } else if (input.entityType === "note_tag") {
-    noteId = typeof payload.noteId === "string" ? payload.noteId : input.entityId.split(":", 1)[0];
+    const separator = input.entityId.lastIndexOf(":");
+    targetNoteId = separator > 0 ? input.entityId.slice(0, separator) : input.entityId;
   } else if (input.entityType === "favorite") {
-    noteId = typeof payload.noteId === "string" ? payload.noteId : input.entityId.split(":").at(-1) || null;
+    targetNoteId = input.entityId.slice(input.entityId.lastIndexOf(":") + 1) || null;
+  } else {
+    return;
   }
-  if (noteId) requireCapability("note", noteId, "canEdit");
+  const claimedNoteId = typeof payload.noteId === "string" ? payload.noteId : null;
+  for (const noteId of new Set([targetNoteId, claimedNoteId])) {
+    if (noteId) requireCapability("note", noteId, "canEdit");
+  }
 }

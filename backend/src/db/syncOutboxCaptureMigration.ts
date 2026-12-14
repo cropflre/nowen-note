@@ -555,7 +555,8 @@ export function installSyncOutboxCaptureTriggers(db: Parameters<Migration["up"]>
       'mimeType', ${ref}.mimeType,
       'size', ${ref}.size,
       'hash', ${ref}.hash,
-      'workspaceId', ${noteWorkspace(ref)}
+      'workspaceId', ${noteWorkspace(ref)},
+      'uploadSource', ${ref}.uploadSource
     )`;
 
     db.exec(`

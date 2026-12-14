@@ -23,6 +23,7 @@
 
 import { Hono } from "hono";
 import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
+import { autoCleanupAllowedSql } from "../lib/attachmentUploadSource";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -316,6 +317,8 @@ app.post("/import", async (c) => {
 //   - uploadSource = 'file_manager' 表示用户在文件管理中主动上传。这类文件是
 //     用户明确保存的资产，即使从未插入笔记，也永久排除出所有自动清理阶段；
 //     只能由用户在文件管理中显式删除。
+//   - uploadSource = 'sync_unknown' 表示从其他设备同步过来、对方没有说明来源。它可能
+//     就是手动上传的文件，同样不自动清理。
 //   - 其余编辑器上传、粘贴、内联抽取产生的附件，在失去所有正文引用后才进入
 //     下面的自动回收流程，并继续享受 24 小时安全宽限期。
 //
@@ -358,14 +361,14 @@ app.post("/cleanup-orphans", (c) => {
         `SELECT a.id, a.path, COALESCE(a.size, 0) AS size FROM attachments a
          LEFT JOIN notes n ON n.id = a.noteId
          WHERE n.id IS NULL
-           AND COALESCE(a.uploadSource, '') <> 'file_manager' AND a.trashedAt IS NULL`,
+           AND ${autoCleanupAllowedSql("a.uploadSource")} AND a.trashedAt IS NULL`,
       ).all()
     : db.prepare(
         `SELECT a.id, a.path, COALESCE(a.size, 0) AS size FROM attachments a
          LEFT JOIN notes n ON n.id = a.noteId
          WHERE n.id IS NULL
            AND a.userId = ?
-           AND COALESCE(a.uploadSource, '') <> 'file_manager' AND a.trashedAt IS NULL`,
+           AND ${autoCleanupAllowedSql("a.uploadSource")} AND a.trashedAt IS NULL`,
       ).all(userId)) as { id: string; path: string; size: number }[];
 
   let dbOrphansRemoved = 0;
@@ -423,7 +426,7 @@ app.post("/cleanup-orphans", (c) => {
   }
 
   // 2) 内容孤儿：DB 行还在、note 还在，但没有任何 notes.content 引用这个 id。
-  //    uploadSource='file_manager' 的手动上传文件被明确排除，只允许用户显式删除。
+  //    手动上传和来源未知的文件被明确排除，只允许用户显式删除。
   //    作用域 = 当前用户的所有附件（个人空间 + 工作区上传的），管理员全表。
   //    content 扫描范围 = 全表 notes.content（大库上一次性扫完够用，后面可改增量）。
   //
@@ -439,14 +442,14 @@ app.post("/cleanup-orphans", (c) => {
         `SELECT a.id, a.path, COALESCE(a.size, 0) AS size, a.createdAt
            FROM attachments a
           INNER JOIN notes n ON n.id = a.noteId
-          WHERE COALESCE(a.uploadSource, '') <> 'file_manager' AND a.trashedAt IS NULL`,
+          WHERE ${autoCleanupAllowedSql("a.uploadSource")} AND a.trashedAt IS NULL`,
       ).all()
     : db.prepare(
         `SELECT a.id, a.path, COALESCE(a.size, 0) AS size, a.createdAt
            FROM attachments a
           INNER JOIN notes n ON n.id = a.noteId
           WHERE a.userId = ?
-            AND COALESCE(a.uploadSource, '') <> 'file_manager' AND a.trashedAt IS NULL`,
+            AND ${autoCleanupAllowedSql("a.uploadSource")} AND a.trashedAt IS NULL`,
       ).all(userId)) as { id: string; path: string; size: number; createdAt: string }[];
 
   const contentOrphanRows: { id: string; path: string; size: number }[] = [];

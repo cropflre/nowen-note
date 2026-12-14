@@ -26,7 +26,15 @@
         { "file": "frontend/src/components/__tests__/FinanceAccountsAppearance.test.tsx", "case": "saves custom icon and color on creation and refreshes the account list" },
         { "file": "frontend/src/components/__tests__/FinanceAccountsAppearance.test.tsx", "case": "keeps an icon-only edit open when saving fails and omits the existing color from the patch" },
         { "file": "backend/tests/task-create-request-id.test.ts", "case": "repeating a creation with the same request id returns the first task instead of adding another" },
-        { "file": "frontend/src/components/__tests__/MindMapEditor.tasks.test.tsx", "case": "creates nothing when the map cannot be saved" }
+        { "file": "frontend/src/components/__tests__/MindMapEditor.tasks.test.tsx", "case": "creates nothing when the map cannot be saved" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-001: a team attachment is uploaded before it counts as synced" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-001: team attachments an older version marked as synced are checked, and uploaded when the server lacks the content" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-001: a large backlog of team attachments is checked and uploaded without waiting for the next interval" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-blob-server.test.ts", "case": "DCC-001: an editor's upload reaches other members with identical content" },
+        { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001: copying a revoked team space gives the copies their own uploadable attachments" },
+        { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001: copies made by an older version are relinked and queued for upload once" },
+        { "file": "frontend/src/lib/__tests__/nativeWorkspaceCopy.test.ts", "case": "副本笔记改指向复制出的附件，推送的正文一致" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-001: the owner and permitted editors can still rename, move and delete attachments" }
       ]
     },
     {
@@ -151,7 +159,8 @@
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: survives switching to Markdown and back, and export" },
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: comes back as the plugin's own node once the plugin is loaded again" },
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: a plugin node without a rule goes through Markdown as a placeholder and is restored on load" },
-        { "file": "frontend/src/components/__tests__/PluginRichTextGate.test.tsx", "case": "DCC-002: offers a reload when plugin extensions change, and rebuilds only when nothing would be lost" }
+        { "file": "frontend/src/components/__tests__/PluginRichTextGate.test.tsx", "case": "DCC-002: offers a reload when plugin extensions change, and rebuilds only when nothing would be lost" },
+        { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-002: local attachment changes carry the upload source to the server" }
       ]
     },
     {
@@ -248,7 +257,10 @@
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-003: tag links and favorites already on the desktop reach the NAS on first sync instead of being refused as conflicts" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-003: an item the NAS refuses during first sync stays queued for the engine instead of being filed as a conflict" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "DCC-003: SyncRemoteClient 的上传和 ACK 复用到已被服务端关闭的连接时立即重发一次，其他网络错误不重发" },
-        { "file": "frontend/src/components/__tests__/MindMapEditor.tasks.test.tsx", "case": "lists what failed and retries only that" }
+        { "file": "frontend/src/components/__tests__/MindMapEditor.tasks.test.tsx", "case": "lists what failed and retries only that" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: a refused team upload backs off instead of resending the file in every cycle" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: team uploads interrupted by the network are retried until the server has the content" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: a team attachment whose local file is gone is reported as failed without endless retries" }
       ]
     },
     {
@@ -334,7 +346,11 @@
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "别的设备改回了本机早先保存过的正文" },
         { "file": "frontend/src/components/__tests__/MarkdownEditor.autosaveEcho.test.tsx", "case": "较早一次保存的确认晚到时不回退" },
         { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "保存请求期间输入的字不被返回的正文盖掉" },
-        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "正文带上块 ID 后仍由副栏自己保存，不写进主栏的 activeNote" }
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "正文带上块 ID 后仍由副栏自己保存，不写进主栏的 activeNote" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: uploading a file, into the root or a folder, is not reported as an organization conflict" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: organization conflicts recorded by an older version close only when both sides already agree" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a first placement still conflicts once the server copy has been organized" },
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: closing agreed conflicts does not release queued changes of a file that was already deleted" }
       ]
     },
     {
@@ -585,7 +601,26 @@
         { "file": "backend/tests/task-create-request-id.test.ts", "case": "a request id used by someone else or in another space is refused without showing that task" },
         { "file": "backend/tests/task-create-request-id.test.ts", "case": "creating and repeating both need task access to the space" },
         { "file": "backend/tests/mindmap-attachments.test.ts", "case": "public pages do not reveal which tasks were made from a map" },
-        { "file": "frontend/src/components/__tests__/MindMapEditor.tasks.test.tsx", "case": "is unavailable where tasks are turned off or the map is read-only, and says why" }
+        { "file": "frontend/src/components/__tests__/MindMapEditor.tasks.test.tsx", "case": "is unavailable where tasks are turned off or the map is read-only, and says why" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-006: read-only members neither check nor upload team attachments, and uploads resume once write access returns" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-006: nothing is uploaded after workspace access is revoked, and the files are kept until access returns" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-006: uploads pause while the team turns the matching feature off and resume when it is turned on again" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-006: only attachments in workspaces this account can write to are registered for upload" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-006: upgrading registers existing team attachments only where this account can write and the file is on this computer" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-006: another account's queued team upload is never sent, and changing servers checks the content again" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-blob-server.test.ts", "case": "DCC-006: viewers, commenters, non-members and members who cannot edit the note cannot upload" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-blob-server.test.ts", "case": "DCC-006: the scope list tells each member which features the team turned off" },
+        { "file": "backend/tests/sync-v2-workspace-attachment-blob-server.test.ts", "case": "DCC-006: a team with file management turned off refuses file manager uploads but not note attachments" },
+        { "file": "backend/tests/sync-v2-attachment-source-server.test.ts", "case": "DCC-006: only the uploader's push can change the upload source of a team attachment" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: another account cannot take over an attachment by pushing its id onto their own note" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: a team member cannot pull someone's personal attachment into the team" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: without edit rights on the note holding it, a member cannot move or delete a team attachment" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: a team attachment cannot be moved into a personal space or another team" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: note tags are checked against the note they are actually written to" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: a note cannot be created in or moved into a notebook outside the pushing space" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a diary id is not enough to overwrite it" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a mindmap id is not enough to overwrite it" },
+        { "file": "backend/tests/sync-v2-push-ownership.test.ts", "case": "DCC-006: knowing a reminder id is not enough to change it" }
       ]
     },
     {
@@ -699,7 +734,21 @@
         { "file": "frontend/src/lib/__tests__/mindMapFiles.test.ts", "case": "DCC-007: survive emptying the trash while a diagram still uses them" },
         { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "keeps both the upload and the edits made while it was running" },
         { "file": "backend/tests/task-create-request-id.test.ts", "case": "a deleted task is not revived by a late retry" },
-        { "file": "frontend/src/lib/__tests__/mindMapTasks.test.ts", "case": "list archived tasks too, and never bring back a deleted one" }
+        { "file": "frontend/src/lib/__tests__/mindMapTasks.test.ts", "case": "list archived tasks too, and never bring back a deleted one" },
+        { "file": "backend/tests/sync-v2-attachment-source-server.test.ts", "case": "DCC-007: a pushed upload source is stored and handed to other devices through the snapshot" },
+        { "file": "backend/tests/sync-v2-attachment-source-server.test.ts", "case": "DCC-007: a change that only touches the upload source reaches other devices through the change feed" },
+        { "file": "backend/tests/sync-v2-attachment-source-server.test.ts", "case": "DCC-007: the server's orphan cleanup keeps manual uploads and files whose source an older client did not send" },
+        { "file": "backend/tests/sync-v2-attachment-source-server.test.ts", "case": "DCC-007: the admin attachment cleanup keeps manual uploads and files of unknown source" },
+        { "file": "backend/tests/sync-v2-attachment-source-server.test.ts", "case": "DCC-007: metadata updates from older or newer clients never remove the protection of a manual upload" },
+        { "file": "backend/tests/sync-v2-attachment-source-server.test.ts", "case": "DCC-007: a malformed upload source is kept as unknown instead of being treated as cleanable" },
+        { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-007: orphan cleanup on a second computer keeps manual uploads received through" },
+        { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-007: replayed metadata without an upload source never erases what this computer already knows" },
+        { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-007: the first sync uploads the upload source and an older server's reply does not become a conflict" },
+        { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-007: upgrading protects attachments that had already been synced before the upload source was recorded" },
+        { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-007: files of unknown source stay out of the orphan count and are marked as protected" },
+        { "file": "frontend/src/components/__tests__/AttachmentDetailShareLink.test.tsx", "case": "DCC-007: tells a protected file of unknown source apart from a manual upload" },
+        { "file": "frontend/src/lib/__tests__/mobileFileScope.test.ts", "case": "DCC-007: files added through the Native file manager are saved as manual uploads" },
+        { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-007: attachment mutations tell the server whether the file was uploaded by hand" }
       ]
     },
     {
