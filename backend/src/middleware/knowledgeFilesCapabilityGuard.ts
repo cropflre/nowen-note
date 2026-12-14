@@ -6,6 +6,7 @@ import { fileExplorerFilters } from "../services/file-explorer-filters.js";
 import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url.js";
 import { attachmentExternalAccessStates } from "../services/attachment-link-policy.js";
 import { activeStableFileShareAttachmentIds } from "../services/file-shares.js";
+import { ATTACHMENT_REFERENCED_SQL, mindmapAttachmentIdsJson, mindmapsByAttachment } from "../services/mindmapAttachments.js";
 import {
   hasKnowledgeCapability,
   resolveResourceKnowledgeAccess,
@@ -138,19 +139,20 @@ function sanitizeFileRow(row: any, userId: string): any | null {
 
 function visibleAttachmentStats(workspaceId: string | null, userId: string) {
   const db = getDb();
+  const mapIds = mindmapAttachmentIdsJson(db, workspaceId, userId);
   const rows = workspaceId
     ? db.prepare(`
         SELECT a.id, a.noteId, a.userId, a.workspaceId, a.uploadSource, a.mimeType, a.size,
-          EXISTS (SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id) AS isReferenced
+          ${ATTACHMENT_REFERENCED_SQL} AS isReferenced
         FROM attachments a
         WHERE a.trashedAt IS NULL AND a.workspaceId = ?
-      `).all(workspaceId)
+      `).all(mapIds, workspaceId)
     : db.prepare(`
         SELECT a.id, a.noteId, a.userId, a.workspaceId, a.uploadSource, a.mimeType, a.size,
-          EXISTS (SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id) AS isReferenced
+          ${ATTACHMENT_REFERENCED_SQL} AS isReferenced
         FROM attachments a
         WHERE a.trashedAt IS NULL AND a.workspaceId IS NULL AND a.userId = ?
-      `).all(userId);
+      `).all(mapIds, userId);
 
   const byMime = new Map<string, { count: number; bytes: number }>();
   let total = 0;
@@ -241,6 +243,7 @@ function buildUnreferencedSet(scope: FileScope, userId: string): Set<string> {
           AND content IS NOT NULL AND content <> ''
       `).all(userId)) as Array<{ content: string }>;
   const haystack = contentRows.map((row) => row.content).join("\n");
+  const usedByMaps = mindmapsByAttachment(db, { workspaceId: scope.workspaceId, userId });
 
   const candidates = (scope.scope === "workspace"
     ? db.prepare(`
@@ -264,7 +267,7 @@ function buildUnreferencedSet(scope: FileScope, userId: string): Set<string> {
         : `${(row.createdAt || "").replace(" ", "T")}Z`,
     ).getTime();
     if (Number.isFinite(timestamp) && timestamp > cutoffMs) continue;
-    if (haystack.includes(`/api/attachments/${row.id}`)) continue;
+    if (haystack.includes(`/api/attachments/${row.id}`) || usedByMaps.has(row.id)) continue;
     ids.add(row.id);
   }
   return ids;
@@ -371,10 +374,9 @@ function visibleFileList(c: Context, userId: string) {
     whereParts.push("a.uploadSource = ?");
     params.push("file_manager");
     const referenceFilter = (c.req.query("myUploadsRef") || "").toLowerCase();
-    if (referenceFilter === "referenced") {
-      whereParts.push("EXISTS(SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id)");
-    } else if (referenceFilter === "unreferenced") {
-      whereParts.push("NOT EXISTS(SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id)");
+    if (referenceFilter === "referenced" || referenceFilter === "unreferenced") {
+      whereParts.push(`${referenceFilter === "referenced" ? "" : "NOT "}${ATTACHMENT_REFERENCED_SQL}`);
+      params.push(mindmapAttachmentIdsJson(db, scope.workspaceId, userId));
     }
   }
 

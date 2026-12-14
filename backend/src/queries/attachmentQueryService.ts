@@ -14,6 +14,7 @@
  */
 
 import { getDb } from "../db/schema";
+import { ATTACHMENT_REFERENCED_SQL, mindmapAttachmentIdsJson } from "../services/mindmapAttachments";
 
 export interface AttachmentPathEntry {
   path: string;
@@ -102,7 +103,7 @@ export const attachmentQueryService = {
   /**
    * 统计"我的上传"的引用状态摘要。
    *
-   * 跨 attachments + attachment_references，使用 EXISTS 子查询。
+   * 跨 attachments + attachment_references，使用 EXISTS 子查询；脑图和流程图节点的附件也算引用。
    * 用于文件管理页面展示"我的上传"统计。
    *
    * @param scope 可见范围：personal（userId）或 workspace（workspaceId）
@@ -116,27 +117,24 @@ export const attachmentQueryService = {
     workspaceId?: string,
   ): MyUploadsSummary {
     const db = getDb();
+    const mapIds = mindmapAttachmentIdsJson(db, scope === "workspace" ? workspaceId! : null, userId);
     const { sql, args } =
       scope === "workspace"
         ? {
             sql: `SELECT
                     COUNT(*) AS total,
-                    SUM(CASE WHEN EXISTS(
-                      SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id
-                    ) THEN 1 ELSE 0 END) AS referenced
+                    SUM(CASE WHEN ${ATTACHMENT_REFERENCED_SQL} THEN 1 ELSE 0 END) AS referenced
                   FROM attachments a
                   WHERE a.workspaceId = ? AND a.uploadSource = 'file_manager'`,
-            args: [workspaceId!] as (string | number)[],
+            args: [mapIds, workspaceId!] as (string | number)[],
           }
         : {
             sql: `SELECT
                     COUNT(*) AS total,
-                    SUM(CASE WHEN EXISTS(
-                      SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id
-                    ) THEN 1 ELSE 0 END) AS referenced
+                    SUM(CASE WHEN ${ATTACHMENT_REFERENCED_SQL} THEN 1 ELSE 0 END) AS referenced
                   FROM attachments a
                   WHERE a.userId = ? AND a.workspaceId IS NULL AND a.uploadSource = 'file_manager'`,
-            args: [userId] as (string | number)[],
+            args: [mapIds, userId] as (string | number)[],
           };
     const sumRow = db.prepare(sql).get(...args) as
       | { total: number; referenced: number }

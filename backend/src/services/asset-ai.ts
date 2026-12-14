@@ -10,6 +10,7 @@ import { resolveEmbeddingConfig } from "./embedding-config.js";
 import { callEmbeddings } from "./embedding-client.js";
 import { assetOrganizationWriteAvailable } from "../sync/assetOrganization.js";
 import { canViewNoteThroughFolderPasswords } from "../lib/knowledgeTreePasswordAccess.js";
+import { mindmapIdsUsingAttachment } from "./mindmapAttachments.js";
 
 export class AssetAIError extends Error {
   constructor(public code: string, public status: 400 | 403 | 404 | 409 | 429 | 502) { super(code); }
@@ -45,6 +46,7 @@ function rowFor(assetId: string, userId: string, workspaceId: string | null, wri
     WHERE r.attachmentId=? AND (n.isLocked=1 OR n.contentFormat LIKE 'encrypted-%') LIMIT 1`).get(row.id)) fail("ASSET_AI_PROTECTED", 403);
   const references = db.prepare("SELECT noteId FROM attachment_references WHERE attachmentId=?").all(row.id) as {noteId:string}[];
   if (references.some(reference => !canViewNoteThroughFolderPasswords(db,reference.noteId,new Set(),{includeDeleted:true}))) fail("ASSET_AI_PROTECTED",403);
+  if (mindmapIdsUsingAttachment(db,row.id).some(mindmapId => !canViewNoteThroughFolderPasswords(db,mindmapId,new Set(),{includeDeleted:true,resourceType:"mindmap"}))) fail("ASSET_AI_PROTECTED",403);
   return row;
 }
 export function assetMetadata(row: Row) {

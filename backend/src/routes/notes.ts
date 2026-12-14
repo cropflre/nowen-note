@@ -65,6 +65,7 @@ import {
   TransientPersistedImageSourceError,
 } from "../lib/noteContentAttachmentIdentity";
 import { duplicateNote, DuplicateNoteError } from "../services/noteDuplicates";
+import { NOTE_FILES_IN_USE_ERROR, notesOwnMindmapAttachments } from "../services/mindmapAttachments";
 import { isValidNoteColorMarkInput, normalizeNoteColorMark } from "../lib/noteColorMark";
 
 const app = new Hono();
@@ -357,6 +358,7 @@ app.delete("/trash/empty", (c) => {
       return c.json({ error: "请先恢复或永久删除这些笔记的文件回收站内容", code: "ATTACHMENT_TRASH_RETAINED" }, 409);
     }
   }
+  if (notesOwnMindmapAttachments(db, ids)) return c.json({ error: NOTE_FILES_IN_USE_ERROR, code: "FILE_IN_USE" }, 409);
 
   // ⚠ 必须在 DELETE FROM notes 之前清理磁盘附件文件：
   // attachments 表的 ON DELETE CASCADE 只会删 DB 行，磁盘 data/attachments/*.png

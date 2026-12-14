@@ -1,6 +1,8 @@
 import type Database from "better-sqlite3";
 
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
+import { collectFlowchartTexts, isFlowchartData } from "../lib/flowchartData.js";
+import { publicMindmapData } from "./mindmapAttachments.js";
 
 export type PublicKnowledgeResourceType = "notebook" | "note" | "mindmap" | "sheet" | "excel";
 
@@ -54,6 +56,7 @@ function mindMapText(raw: string | null): string {
   if (!raw) return "";
   try {
     const parsed = JSON.parse(raw) as { root?: unknown };
+    if (isFlowchartData(parsed)) return collectFlowchartTexts(parsed).map((text) => text.trim()).join("\n");
     const root = parsed && typeof parsed === "object" && "root" in parsed ? parsed.root : parsed;
     const stack: unknown[] = root ? [root] : [];
     const values: string[] = [];
@@ -243,7 +246,7 @@ export function getPublishedKnowledgeResource(
 
   if (summary.resourceType === "mindmap") {
     const row = db.prepare("SELECT data FROM mindmaps WHERE id = ?").get(summary.resourceId) as { data: string } | undefined;
-    return row ? { ...summary, data: row.data } : null;
+    return row ? { ...summary, data: publicMindmapData(row.data) } : null;
   }
   if (summary.resourceType === "sheet") {
     const row = db.prepare("SELECT data FROM sheets WHERE noteId = ?").get(summary.resourceId) as { data: string } | undefined;

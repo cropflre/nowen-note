@@ -134,14 +134,14 @@ export function canViewNoteThroughFolderPasswords(
   db: Database.Database,
   noteId: string,
   unlockedFolderNodeIds: Set<string>,
-  options: { includeDeleted?: boolean } = {},
+  options: { includeDeleted?: boolean; resourceType?: "note" | "mindmap" } = {},
 ): boolean {
   const protectedAncestors = db.prepare(`
     WITH RECURSIVE ancestors(id, parentId, resourceType, resourceId) AS (
       SELECT id, parentId, resourceType, resourceId
         FROM knowledge_tree_nodes
-       WHERE resourceType = 'note'
-         AND resourceId = ?
+       WHERE resourceId = ?
+         AND resourceType = ?
          AND (? = 1 OR isDeleted = 0)
       UNION
       SELECT parent.id, parent.parentId, parent.resourceType, parent.resourceId
@@ -153,7 +153,7 @@ export function canViewNoteThroughFolderPasswords(
       JOIN notebook_passwords password
         ON ancestors.resourceType = 'notebook'
        AND password.notebookId = ancestors.resourceId
-  `).all(noteId, options.includeDeleted ? 1 : 0) as Array<{ nodeId: string }>;
+  `).all(noteId, options.resourceType ?? "note", options.includeDeleted ? 1 : 0) as Array<{ nodeId: string }>;
 
   return protectedAncestors.every((folder) => unlockedFolderNodeIds.has(folder.nodeId));
 }

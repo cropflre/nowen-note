@@ -136,3 +136,56 @@ test("locked folder notes stay hidden from note lists, direct reads and search u
   const stalePayload = await staleBootstrap.json() as { notes: Array<{ id: string }> };
   assert.equal(stalePayload.notes.some((n) => n.id === note.resourceId), false);
 });
+
+test("mind maps pass the search guard by their own access rules and folder passwords", async () => {
+  await import("../src/runtime/knowledge-tree-migration-bootstrap.js");
+  const [
+    { getDb },
+    { createKnowledgeChild },
+    { wrapKnowledgeRoute },
+    { signFolderUnlockToken },
+    { default: searchRoutes },
+  ] = await Promise.all([
+    import("../src/db/schema.js"),
+    import("../src/services/knowledgeTree.js"),
+    import("../src/runtime/knowledge-tree.js"),
+    import("../src/lib/knowledgeTreePasswordAccess.js"),
+    import("../src/routes/search.js"),
+  ]);
+
+  const db = getDb();
+  const ownerId = "mindmap-search-guard-owner";
+  const otherId = "mindmap-search-guard-other";
+  for (const id of [ownerId, otherId]) {
+    db.prepare("INSERT OR IGNORE INTO users (id, username, passwordHash) VALUES (?, ?, ?)").run(id, id, "hash");
+  }
+  const create = (parentId: string | null, nodeType: "folder" | "mindmap", title: string) => createKnowledgeChild({
+    actorUserId: ownerId, workspaceId: null, parentId, nodeType, title, db,
+  });
+  const openMap = create(null, "mindmap", "公开脑图");
+  const lockedFolder = create(null, "folder", "加密工艺");
+  const lockedMap = create(lockedFolder.id, "mindmap", "加密脑图");
+  const body = (text: string) => JSON.stringify({ root: { id: "root", text, children: [{ id: "a", text: "守卫检索词", children: [] }] } });
+  db.prepare("UPDATE mindmaps SET data = ? WHERE id = ?").run(body("公开脑图"), openMap.resourceId);
+  db.prepare("UPDATE mindmaps SET data = ? WHERE id = ?").run(body("加密脑图"), lockedMap.resourceId);
+  db.prepare("INSERT INTO notebook_passwords (notebookId, passwordHash, passwordVersion) VALUES (?, ?, ?)")
+    .run(lockedFolder.resourceId, "unused-hash", 1);
+
+  const app = new Hono();
+  app.route("/api/search", wrapKnowledgeRoute("/api/search", searchRoutes));
+  const search = async (headers: Record<string, string>) => {
+    const response = await app.request("http://localhost/api/search?q=守卫检索词", { headers });
+    assert.equal(response.status, 200);
+    return (await response.json() as Array<{ id: string }>).map((item) => item.id).sort();
+  };
+
+  assert.deepEqual(await search({ "X-User-Id": ownerId }), [openMap.resourceId]);
+  assert.deepEqual(await search({ "X-User-Id": otherId }), []);
+  const unlockToken = signFolderUnlockToken({
+    userId: ownerId, nodeId: lockedFolder.id, notebookId: lockedFolder.resourceId, passwordVersion: 1,
+  });
+  assert.deepEqual(
+    await search({ "X-User-Id": ownerId, "X-Folder-Unlock-Tokens": unlockToken }),
+    [openMap.resourceId, lockedMap.resourceId].sort(),
+  );
+});

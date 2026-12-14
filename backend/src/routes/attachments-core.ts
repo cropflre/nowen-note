@@ -44,6 +44,7 @@ import { retainAttachmentInTrash } from "../services/attachment-trash";
  */
 import { Hono } from "hono";
 import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
+import { mindmapsByAttachment } from "../services/mindmapAttachments";
 import {
   resolveFileAttachmentAccess,
   type FileAttachmentAccessRow,
@@ -1320,8 +1321,7 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
   //   - 内容字段可能很大，但只取 content（已知是 TEXT）。一次扫描 OK。
   const allContents = db.prepare("SELECT id, content FROM notes").all() as { id: string; content: string | null }[];
   // 也要把 task_attachments 等其他可能引用 attachment id 的源头一并考虑——
-  // 当前项目只看到 notes.content 引用，task-attachments 是独立目录与表，
-  // 所以这里只覆盖 notes。后续如新增引用源在 sources[] 加即可。
+  // task-attachments 是独立目录与表，不在这里；脑图和流程图节点的附件见下方 usedByMaps。
   const sources: string[] = [];
   for (const n of allContents) {
     if (n.content) sources.push(n.content);
@@ -1329,8 +1329,9 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
   const haystack = sources.join("\n");
   const companionReferences = db.prepare(`SELECT sourceAttachmentId, variantAttachmentId FROM attachment_media_variants
     WHERE kind = 'original-motion' AND variantAttachmentId IS NOT NULL`).all() as Array<{ sourceAttachmentId: string; variantAttachmentId: string }>;
+  const usedByMaps = mindmapsByAttachment(db);
   const protectedCompanions = new Set(companionReferences
-    .filter((relation) => haystack.includes(`/api/attachments/${relation.sourceAttachmentId}`))
+    .filter((relation) => haystack.includes(`/api/attachments/${relation.sourceAttachmentId}`) || usedByMaps.has(relation.sourceAttachmentId))
     .map((relation) => relation.variantAttachmentId));
 
   const cutoff = Date.now() - graceHours * 3600 * 1000;
@@ -1341,7 +1342,7 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
     const created = new Date(r.createdAt).getTime();
     if (Number.isFinite(created) && created > cutoff) continue;
     // 引用判定：搜 `/api/attachments/<id>`（uuid 不会与其他随机字符串混淆）
-    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0) continue;
+    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0 || usedByMaps.has(r.id)) continue;
     if (protectedCompanions.has(r.id)) continue;
     contentOrphans.push({
       id: r.id,

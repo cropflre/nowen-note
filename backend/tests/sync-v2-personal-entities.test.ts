@@ -707,6 +707,65 @@ test("mindmap base 匹配时正常写入", () => {
   assert.equal(row.data, '{"root":2}');
 });
 
+const nodeAttachments = [{ id: "11111111-1111-4111-8111-111111111111", name: "检验 \"报告\".pdf", mimeType: "application/pdf", size: 2048 }];
+
+/** 同一张图依次经过设备 A 的 Outbox、服务端新建和更新、设备 B 拉取，每一步都要原样保留。 */
+function assertMindmapRoundTrip(document: (text: string) => string) {
+  const read = (id: string) => (db().prepare("SELECT data FROM mindmaps WHERE id = ?").get(id) as { data: string }).data;
+
+  // 设备 A 本地编辑，从 Outbox 取出要推送的载荷。
+  resetAll();
+  enableSync();
+  const id = createMindmap("工艺流程");
+  db().prepare("UPDATE mindmaps SET data = ?, updatedAt = datetime('now', '+1 second') WHERE id = ?").run(document("投料"), id);
+  const pushed = JSON.parse(outboxFor("mindmap").at(-1)!.payload as string);
+  assert.equal(pushed.data, document("投料"));
+
+  // 服务端收到：先是新建，再是带 base 的更新。
+  resetAll();
+  applyMutation(db(), {
+    mutationId: randomUUID(), entityType: "mindmap", entityId: id, operation: "upsert", userId: USER_ID, deviceId: "dev-a",
+    payload: pushed,
+  });
+  assert.equal(read(id), document("投料"));
+  const base = (db().prepare("SELECT updatedAt FROM mindmaps WHERE id = ?").get(id) as { updatedAt: string }).updatedAt;
+  applyMutation(db(), {
+    mutationId: randomUUID(), entityType: "mindmap", entityId: id, operation: "upsert", userId: USER_ID, deviceId: "dev-a",
+    payload: { title: "工艺流程", data: document("改后"), baseUpdatedAt: base },
+  });
+  assert.equal(read(id), document("改后"));
+  const row = db().prepare("SELECT title, data, updatedAt FROM mindmaps WHERE id = ?").get(id) as Record<string, string>;
+
+  // 设备 B 拉取。
+  resetAll();
+  applyRemoteChanges(db(), [{ entityType: "mindmap", entityId: id, operation: "upsert", payload: row }], { userId: USER_ID });
+  assert.equal(read(id), document("改后"));
+}
+
+test("DCC-004: 流程图经 Outbox → 服务端 → 第二设备往返后 kind 和 flow 原样保留", () => {
+  assertMindmapRoundTrip((text) => JSON.stringify({
+    kind: "flowchart",
+    root: { id: "root", text: "工艺流程", children: [{ id: "flow-upgrade-hint", text: "请升级到最新版本查看", children: [] }] },
+    flow: {
+      version: 1,
+      nodes: [
+        { id: "a", shape: "process", x: -40.5, y: 0, width: 140, height: 56, text, markers: ["priority:1"], style: { bg: "#fee2e2" }, attachments: nodeAttachments },
+        { id: "b", shape: "decision", x: 240, y: 10, width: 160, height: 88, text: "合格？\n\"复检\" & 放行" },
+      ],
+      edges: [{ id: "e", from: { nodeId: "a", side: "right" }, to: { nodeId: "b", side: "left" }, label: "是", line: "dashed", bend: 12 }],
+    },
+  }));
+});
+
+test("DCC-007: 节点的附件和关联笔记经 Outbox → 服务端 → 第二设备往返后原样保留", () => {
+  assertMindmapRoundTrip((text) => JSON.stringify({
+    root: {
+      id: "root", text, link: "/notes/22222222-2222-4222-8222-222222222222",
+      children: [{ id: "a", text: "分支", attachments: nodeAttachments, children: [] }],
+    },
+  }));
+});
+
 test("mindmap 工作区导图进入独立 workspace Scope", () => {
   resetAll();
   enableSync();

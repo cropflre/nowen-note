@@ -4,6 +4,7 @@ import { fileExplorerFilters } from "../services/file-explorer-filters.js";
 
 import { getDb } from "../db/schema.js";
 import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url.js";
+import { ATTACHMENT_REFERENCED_SQL, mindmapAttachmentIdsJson } from "../services/mindmapAttachments.js";
 
 type FilesScope =
   | { kind: "personal"; workspaceId: null }
@@ -82,7 +83,7 @@ function appendNoteScope(
 }
 
 /**
- * 文件管理中的“孤儿”是一个只读状态，应立即反映 attachment_references 的真实结果。
+ * 文件管理中的“孤儿”是一个只读状态，应立即反映 attachment_references 和图节点附件的真实结果。
  * 24 小时宽限只属于真正删除文件的 cleanup-orphans 接口，不能用于列表可见性。
  *
  * 文件管理手动上传（uploadSource=file_manager）代表用户明确保存的独立文件，属于
@@ -96,10 +97,10 @@ export function getImmediateOrphanSummary(
   const where: string[] = [
     "a.trashedAt IS NULL",
     "EXISTS(SELECT 1 FROM notes owner_note WHERE owner_note.id = a.noteId)",
-    "NOT EXISTS(SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id)",
+    `NOT ${ATTACHMENT_REFERENCED_SQL}`,
     "COALESCE(a.uploadSource, '') <> 'file_manager'",
   ];
-  const params: Array<string | number> = [];
+  const params: Array<string | number> = [mindmapAttachmentIdsJson(db, scope.workspaceId, userId)];
   appendAttachmentScope(where, params, scope, userId);
 
   const row = db.prepare(`
@@ -254,10 +255,10 @@ function buildImmediateOrphanList(
   const pageSize = Math.min(200, Math.max(1, Number(c.req.query("pageSize") || 50)));
 
   const where: string[] = [
-    "NOT EXISTS(SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id)",
+    `NOT ${ATTACHMENT_REFERENCED_SQL}`,
     "COALESCE(a.uploadSource, '') <> 'file_manager'",
   ];
-  const params: Array<string | number> = [];
+  const params: Array<string | number> = [mindmapAttachmentIdsJson(db, scope.workspaceId, userId)];
   appendAttachmentScope(where, params, scope, userId);
 
   if (category === "image") {

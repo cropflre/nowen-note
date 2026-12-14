@@ -657,6 +657,11 @@ async function handleFiles(c: Context, next: Next, ctx: TokenAccessContext): Pro
   }
   const attachmentId = decodeURIComponent(segments[2] || "");
   assertAttachment(ctx, attachmentId, method !== "GET" && method !== "HEAD");
+  if (segments[3] === "prepare-insert") {
+    const body = await c.req.raw.clone().json().catch(() => ({})) as Record<string, unknown>;
+    // 挂到图上会在文件库里另存一份，等同于上传未绑定笔记的附件。
+    if (body.mindmapId) throw new ApiTokenAccessError("restricted Token 禁止给思维导图添加附件");
+  }
   await next();
   if (method === "GET") {
     await replaceFilteredResponse(c, (body) => {

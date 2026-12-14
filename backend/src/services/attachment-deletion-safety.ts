@@ -1,6 +1,7 @@
 import { getDb } from "../db/schema";
+import { mindmapIdsUsingAttachment } from "./mindmapAttachments";
 
-/** Recheck inside the deletion transaction, including trashed and inaccessible notes. */
+/** Recheck inside the deletion transaction, including trashed and inaccessible notes and diagrams. */
 export function attachmentDeletionRisk(id: string, options: { allowTrashed?: boolean } = {}): {
   code: "FILE_IN_USE" | "FILE_SHARED" | "FILE_TRASHED";
   error: string;
@@ -18,6 +19,10 @@ export function attachmentDeletionRisk(id: string, options: { allowTrashed?: boo
   )`).get(id, `/api/attachments/${id}`) as { count: number };
   if (references.count) {
     return { code: "FILE_IN_USE", error: "文件仍被笔记使用，请先移除引用（包括回收站中的笔记）", referenceCount: references.count };
+  }
+  const mindmaps = mindmapIdsUsingAttachment(db, id).length;
+  if (mindmaps) {
+    return { code: "FILE_IN_USE", error: "文件仍被脑图或流程图使用，请先从节点移除附件（包括回收站中的图）", referenceCount: mindmaps };
   }
   const hasShares = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'file_shares'").get();
   if (hasShares && db.prepare(`SELECT 1 FROM file_shares WHERE attachmentId = ? AND isActive = 1
