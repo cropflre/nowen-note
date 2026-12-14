@@ -326,7 +326,86 @@ describe("knowledgeTreeMarkdownDrop", () => {
       expect(remove).not.toHaveBeenCalled();
     });
 
-    it("removes the created tree node when saving the HTML note fails", async () => {
+    for (const committed of [false, true]) {
+      it(`recovers an HTML save when the first connection drops (committed: ${committed})`, async () => {
+        const { api } = await import("@/lib/api");
+        const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
+        const { importHtmlFileIntoKnowledgeTree } = await import("@/lib/knowledgeTreeMarkdownDrop");
+
+        const create = vi.spyOn(knowledgeTreeApi, "create").mockResolvedValue({
+          id: "node-html", resourceId: "note-html", nodeType: "note",
+        } as never);
+        const remove = vi.spyOn(knowledgeTreeApi, "remove").mockResolvedValue({} as never);
+        vi.spyOn(api, "getNote").mockResolvedValue({ id: "note-html", version: 1 } as never);
+        const confirm = vi.spyOn(api, "getNoteConfirmed");
+        const update = vi.spyOn(api, "updateNoteConfirmed").mockImplementation(async (id, patch) => {
+          const saved = { id, ...patch, version: 2 } as never;
+          if (update.mock.calls.length === 1) {
+            if (committed) confirm.mockResolvedValue(saved);
+            throw new TypeError("Failed to fetch");
+          }
+          if (committed) throw Object.assign(new Error("Version conflict"), { status: 409, code: "VERSION_CONFLICT" });
+          return saved;
+        });
+
+        await expect(importHtmlFileIntoKnowledgeTree(
+          htmlFile("<style>p{color:red}</style><p>示例正文</p>", "sample.html"),
+          "folder-1",
+        )).resolves.toMatchObject({ id: "note-html", version: 2, contentFormat: "html", contentText: "示例正文" });
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(update).toHaveBeenCalledTimes(2);
+        expect(update.mock.calls[1]).toEqual(update.mock.calls[0]);
+        expect(confirm).toHaveBeenCalledTimes(committed ? 1 : 0);
+        expect(remove).not.toHaveBeenCalled();
+      });
+    }
+
+    it("keeps the note when another writer changed it after a lost HTML save response", async () => {
+      const { api } = await import("@/lib/api");
+      const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
+      const { importHtmlFileIntoKnowledgeTree } = await import("@/lib/knowledgeTreeMarkdownDrop");
+      vi.spyOn(knowledgeTreeApi, "create").mockResolvedValue({
+        id: "node-html", resourceId: "note-html", nodeType: "note",
+      } as never);
+      const remove = vi.spyOn(knowledgeTreeApi, "remove").mockResolvedValue({} as never);
+      vi.spyOn(api, "getNote").mockResolvedValue({ id: "note-html", version: 1 } as never);
+      vi.spyOn(api, "getNoteConfirmed").mockResolvedValue({
+        id: "note-html", version: 2, title: "sample", contentFormat: "html", content: "<p>另一份正文</p>",
+      } as never);
+      const conflict = Object.assign(new Error("Version conflict"), { status: 409, code: "VERSION_CONFLICT" });
+      vi.spyOn(api, "updateNoteConfirmed")
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockRejectedValueOnce(conflict);
+
+      await expect(importHtmlFileIntoKnowledgeTree(
+        htmlFile("<p>示例正文</p>", "sample.html"),
+        "folder-1",
+      )).rejects.toMatchObject({ cause: conflict });
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("keeps the new HTML note when the server cannot confirm either save attempt", async () => {
+      const { api } = await import("@/lib/api");
+      const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
+      const { importHtmlFileIntoKnowledgeTree } = await import("@/lib/knowledgeTreeMarkdownDrop");
+      const failure = new TypeError("Failed to fetch");
+      vi.spyOn(knowledgeTreeApi, "create").mockResolvedValue({
+        id: "node-html", resourceId: "note-html", nodeType: "note",
+      } as never);
+      const remove = vi.spyOn(knowledgeTreeApi, "remove").mockResolvedValue({} as never);
+      vi.spyOn(api, "getNote").mockResolvedValue({ id: "note-html", version: 1 } as never);
+      const update = vi.spyOn(api, "updateNoteConfirmed").mockRejectedValue(failure);
+      vi.spyOn(api, "getNoteConfirmed").mockRejectedValue(failure);
+
+      await expect(importHtmlFileIntoKnowledgeTree(
+        htmlFile("<p>示例正文</p>", "sample.html"),
+        "folder-1",
+      )).rejects.toMatchObject({ cause: failure });
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("removes the created tree node when the HTML save is rejected", async () => {
       const { api } = await import("@/lib/api");
       const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
       const { importHtmlFileIntoKnowledgeTree } = await import("@/lib/knowledgeTreeMarkdownDrop");
@@ -336,12 +415,12 @@ describe("knowledgeTreeMarkdownDrop", () => {
       } as never);
       const remove = vi.spyOn(knowledgeTreeApi, "remove").mockResolvedValue({} as never);
       vi.spyOn(api, "getNote").mockResolvedValue({ id: "note-failed", version: 1 } as never);
-      vi.spyOn(api, "updateNoteConfirmed").mockRejectedValue(new Error("VERSION_CONFLICT"));
+      vi.spyOn(api, "updateNoteConfirmed").mockRejectedValue(Object.assign(new Error("FORBIDDEN"), { status: 403 }));
 
       await expect(importHtmlFileIntoKnowledgeTree(
         htmlFile("<p>片段</p>", "fragment.htm"),
         null,
-      )).rejects.toThrow("VERSION_CONFLICT");
+      )).rejects.toThrow("FORBIDDEN");
       expect(remove).toHaveBeenCalledWith("node-failed", "subtree");
     });
   });

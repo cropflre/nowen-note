@@ -72,6 +72,19 @@ describe("three-column folder contents", () => {
     });
   });
 
+  it("collects direct and recursive mindmaps within the selected folder", () => {
+    const nodes = [
+      treeNode({ id: "root", parentId: null, nodeType: "folder", resourceType: "notebook", resourceId: "nb-root", title: "星界神迹" }),
+      treeNode({ id: "direct-map", parentId: "root", nodeType: "mindmap", resourceType: "mindmap", resourceId: "map-1", title: "无标题导图" }),
+      treeNode({ id: "child", parentId: "root", nodeType: "folder", resourceType: "notebook", resourceId: "nb-child", title: "子目录" }),
+      treeNode({ id: "child-map", parentId: "child", nodeType: "mindmap", resourceType: "mindmap", resourceId: "map-2", title: "子目录导图" }),
+    ];
+
+    const contents = buildThreeColumnFolderContents(nodes, "nb-root");
+    expect(contents.directMindmaps.map((n) => n.resourceId)).toEqual(["map-1"]);
+    expect(contents.recursiveMindmaps.map((n) => n.resourceId)).toEqual(["map-1", "map-2"]);
+  });
+
   it("defaults invalid persisted scope values to the current level", () => {
     expect(normalizeThreeColumnFolderScopeMode("recursive")).toBe("recursive");
     expect(normalizeThreeColumnFolderScopeMode("current")).toBe("current");

@@ -57,6 +57,21 @@ describe("document mind map offline runtime", () => {
     });
   });
 
+  it("keeps edit permission from the live response but never caches it", async () => {
+    const cache = memoryCache();
+    const live = await loadDocumentMindMap(ID, {
+      fetcher: vi.fn(async () => ({ ...map(), canEdit: true })),
+      cache: cache.adapter,
+      online: true,
+    });
+    expect(live.map.canEdit).toBe(true);
+    expect(cache.record?.map).not.toHaveProperty("canEdit");
+
+    const offline = await loadDocumentMindMap(ID, { fetcher: vi.fn(), cache: cache.adapter, online: false });
+    expect(offline.source).toBe("cache");
+    expect(offline.map.canEdit).toBeUndefined();
+  });
+
   it("renders the last authorized snapshot immediately while offline", async () => {
     const cachedAt = 123000;
     const cache = memoryCache({ map: map("离线版本"), cachedAt });

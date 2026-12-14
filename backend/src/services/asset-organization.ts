@@ -7,6 +7,7 @@ import {
   hasKnowledgeCapability,
   resolveResourceKnowledgeAccess,
 } from "./knowledgeCapabilities.js";
+import { mindmapsByAttachment } from "./mindmapAttachments.js";
 
 export interface AssetFilters {
   category?: "image" | "file";
@@ -154,7 +155,7 @@ export function assetDuplicates(
     .filter((other) => resolveFileAttachmentAccess(other, userId).canView)
     .map(({ id, filename }) => ({ id, filename }));
 }
-/** Counts only authorized reference notes; no hidden note names or counts leave this boundary. */
+/** Counts only authorized reference notes and diagrams; no hidden names or counts leave this boundary. */
 export function filterOrganizedAssets<T extends AssetRow>(
   rows: T[],
   filters: AssetFilters,
@@ -186,6 +187,14 @@ export function filterOrganizedAssets<T extends AssetRow>(
             (counts.get(reference.attachmentId) || 0) + 1,
           );
       }
+    }
+    const maps = mindmapsByAttachment(getDb(), { workspaceId: rows[0]?.workspaceId ?? null, userId });
+    for (const [attachmentId, mindmapIds] of maps) {
+      const visible = mindmapIds.filter((mindmapId) => hasKnowledgeCapability(
+        resolveResourceKnowledgeAccess("mindmap", mindmapId, userId),
+        "canView",
+      )).length;
+      counts.set(attachmentId, (counts.get(attachmentId) || 0) + visible);
     }
   }
   const duplicateHashes = new Map<string, boolean>();

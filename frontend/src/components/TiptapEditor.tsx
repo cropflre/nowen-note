@@ -37,6 +37,7 @@ import { EmptyEditorPlaceholder } from "./extensions/EmptyEditorPlaceholder";
 import Image from "@tiptap/extension-image";
 import { createResizableImageNodeView } from "./ResizableImageView";
 import { AttachmentNoteContext } from "@/hooks/useAttachmentImageRenderSource";
+import SelectionToolbar from "@/components/SelectionToolbar";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "./CollapsibleEditorToolbar";
 import { EditorImageTransformControls, updateImageAttributesAt } from "./EditorImageTransformBridge";
 import ImageEditDialog from "@/components/image-editor/ImageEditDialog";
@@ -65,7 +66,9 @@ import {
 } from "@/lib/phaseAPerfDiagnostics";
 import { publishEditorEditable } from "@/lib/editorEditableStore";
 import { EditorRevisionGuard } from "@/lib/editorRevisionGuard";
+import { EditorOwnContent } from "@/lib/editorOwnContent";
 import {
+  isEquivalentTiptapDocument,
   isMatchingTiptapSaveAck,
   type TiptapSaveAckToken,
 } from "@/lib/editorSyncGuards";
@@ -142,8 +145,16 @@ import {
   LayoutPanelTop,
   // 表格气泡菜单图标
   Rows3, Columns3, Merge, Split, Heading, BrainCircuit,
+  Puzzle,
 } from "lucide-react";
+import {
+  emitEditorEvent, hasEditorEventListeners, pluginTiptapExtensions, setActiveEditorBridge, usePluginSlashCommands,
+  type ActiveEditorBridge,
+} from "@/lib/editorPluginRegistry";
+import { runPluginCallback } from "@/lib/unrestrictedPluginHost";
 import { downloadAttachment } from "@/lib/downloadFile";
+import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
+import { extractAttachmentId } from "@/lib/noteAttachmentAccessBridge";
 import { saveImageToGallery, isAndroidNative } from "@/lib/nativeImageSave";
 import { cn } from "@/lib/utils";
 import {
@@ -205,6 +216,7 @@ import { IndentExtension } from "@/lib/codeBlockIndent";
 import { backspaceTabSpaces, insertTabSpaces, removeTabSpaces } from "@/lib/richTextTabSpaces";
 import { SearchReplacePanel, createSearchReplaceExtension, searchReplacePluginKey } from "@/components/SearchReplacePanel";
 import { scrollSearchMatchIntoView } from "@/lib/searchMatchScroll";
+import { applyTiptapLineEdits, readTiptapLines, revealTiptapLines, watchTiptapContent } from "@/lib/tiptapLineEdits";
 import { consumeSearchLocate, markSearchLocateApplied, subscribeSearchLocate } from "@/lib/searchLocate";
 import { Video as VideoExtension, createVideoFileAttrs } from "@/components/VideoExtension";
 import { serializeProseMirrorPlainText } from "@/lib/proseMirrorPlainText";
@@ -219,12 +231,18 @@ import {
   toggleOrderedListSmart,
 } from "@/lib/tiptapEditorCommands";
 import {
+  advanceAsyncInsertAnchor,
   captureAsyncInsertAnchor,
   mapAsyncInsertAnchors,
   releaseAsyncInsertAnchor,
   restoreAsyncInsertAnchor,
   type AsyncInsertAnchor,
 } from "@/lib/asyncEditorInsert";
+import {
+  isPreserveSelectionMediaDrop,
+  MEDIA_PICKER_ANCHOR_EVENT,
+  type MediaPickerAnchorEventDetail,
+} from "@/lib/mediaExperience";
 import {
   clearOutlineScrollReserve,
   scrollOutlineTargetIntoView,
@@ -1814,7 +1832,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const analysisRequestRef = useRef<{ requestId: number; noteId: string; doc: object } | null>(null);
   const analysisCacheRef = useRef<{ doc: object; result: TiptapAnalysisResult } | null>(null);
   const editorRevisionGuardRef = useRef(new EditorRevisionGuard());
-  const saveGenerationRef = useRef(0);
+  const ownContentRef = useRef(new EditorOwnContent());
   const pendingSaveAckRef = useRef<TiptapSaveAckToken | null>(null);
   const isTitleComposingRef = useRef(false);
   const lastEmittedTitleRef = useRef(note.title);
@@ -1922,7 +1940,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const [mobileToolbarExpanded, setMobileToolbarExpanded] = useState(false);
   useEffect(() => {
     setMobileToolbarExpanded(false);
-  }, [keyboardVisible, isMobile, note.id]);
+  }, [keyboardVisible, isMobile, note.id, editable]);
   useEffect(() => {
     if (!imageBubble.open) setImageSizeMenuOpen(false);
   }, [imageBubble.open]);
@@ -2009,17 +2027,19 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     toast.error(message);
   }, [showAttachmentDetail]);
 
-  // 笔记引用搜索菜单状态（[[ / 【【 触发）
+  // 笔记引用搜索菜单状态（[[ / 【【 / ![[ 触发）
   const [noteLinkMenu, setNoteLinkMenu] = useState<{
     open: boolean;
     position: { top: number; left: number };
     query: string;
-    triggerFrom: number; // [[ 的起始位置，用于替换
+    triggerFrom: number; // [[ 或 ![[ 的起始位置，用于替换
+    embed: boolean;
   }>({
     open: false,
     position: { top: 0, left: 0 },
     query: "",
     triggerFrom: 0,
+    embed: false,
   });
 
   // BLOCK-LINKS-JUMP-01: 块级引用跳转状态
@@ -2116,6 +2136,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   // Native file/image pickers blur the editor. Keep insertion anchors outside the DOM
   // selection and map them through every document transaction until upload completes.
   const asyncInsertAnchorsRef = useRef(new Set<AsyncInsertAnchor>());
+  const mediaPickerAnchorRef = useRef<AsyncInsertAnchor | null>(null);
+  const mediaInsertQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueueMediaInsert = useCallback((task: () => Promise<void>) => {
+    const next = mediaInsertQueueRef.current.then(task, task);
+    mediaInsertQueueRef.current = next.catch(() => {});
+    return next;
+  }, []);
 
   const computeStats = useCallback((text: string) => {
     const chars = text.length;
@@ -2166,6 +2193,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       StarterKit.configure({
         codeBlock: false,
         underline: false,
+        dropcursor: {
+          width: 2,
+          color: "var(--color-accent-primary, #3b82f6)",
+        },
         // 行内代码（inline code）使用 StarterKit 默认实现：
         //   - 反引号 `text` 触发 input rule 自动转 code mark
         //   - 快捷键 Mod-Shift-E 切换（StarterKit 默认的 Mod-E 由 AlignmentShortcuts 改为居中）
@@ -2383,6 +2414,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           render: () => createEmojiSuggestionRenderer(),
         },
       }),
+      // Editor extensions of API V4 plugins as they are when the editor is built; EditorPane rebuilds it when they change.
+      ...pluginTiptapExtensions(),
     ],
     content: initialEditorContent,
     editable,
@@ -2510,45 +2543,57 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 const file = items[i].getAsFile();
                 if (file) {
                   const currentNote = noteRef.current;
+                  const targetNoteId = currentNote?.id;
+                  const pasteImageAnchor = captureAsyncInsertAnchor(view);
+                  asyncInsertAnchorsRef.current.add(pasteImageAnchor);
                   const insertAtSrc = (src: string) => {
+                    if (view.isDestroyed || (targetNoteId && noteRef.current?.id !== targetNoteId)) return;
+                    if (!restoreAsyncInsertAnchor(view, pasteImageAnchor)) return;
                     const { state: editorState, dispatch } = view;
                     const node = editorState.schema.nodes.image?.create({ src });
                     if (node) {
                       const tr = editorState.tr.replaceSelectionWith(node);
                       dispatch(tr);
+                      advanceAsyncInsertAnchor(view, pasteImageAnchor);
                     }
                   };
-                  if (currentNote?.id) {
-                    showPasteToast("converting", t("tiptap.imageUploading"));
-                    uploadAndInsertImage(
-                      file,
-                      file.name || "image.png",
-                      currentNote.id,
-                      (url) => {
-                        insertAtSrc(url);
-                        showPasteToast("success", t("tiptap.imageUploadSuccess"));
-                      },
-                      "paste",
-                    ).catch((err) => {
-                      console.error("Image upload failed, falling back to base64:", err);
-                      showPasteToast("error", t("tiptap.imageUploadFailed"));
-                      // 上传失败兜底：仍用 base64 插入，保证用户不丢失截图
-                      const reader = new FileReader();
-                      reader.onload = (e) => {
-                        const src = e.target?.result as string;
-                        if (src) insertAtSrc(src);
-                      };
-                      reader.readAsDataURL(file);
-                    });
-                  } else {
-                    // 没有 note 上下文（理论上不应发生）：退回 base64
+                  const insertFallbackBase64 = () => new Promise<void>((resolve) => {
                     const reader = new FileReader();
                     reader.onload = (e) => {
                       const src = e.target?.result as string;
                       if (src) insertAtSrc(src);
+                      resolve();
                     };
+                    reader.onerror = () => resolve();
                     reader.readAsDataURL(file);
-                  }
+                  });
+                  void enqueueMediaInsert(async () => {
+                    try {
+                      if (targetNoteId) {
+                        showPasteToast("converting", t("tiptap.imageUploading"));
+                        try {
+                          await uploadAndInsertImage(
+                            file,
+                            file.name || "image.png",
+                            targetNoteId,
+                            (url) => {
+                              insertAtSrc(url);
+                              showPasteToast("success", t("tiptap.imageUploadSuccess"));
+                            },
+                            "paste",
+                          );
+                        } catch (err) {
+                          console.error("Image upload failed, falling back to base64:", err);
+                          showPasteToast("error", t("tiptap.imageUploadFailed"));
+                          await insertFallbackBase64();
+                        }
+                      } else {
+                        await insertFallbackBase64();
+                      }
+                    } finally {
+                      releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, pasteImageAnchor);
+                    }
+                  });
                 }
                 return true;
               }
@@ -2562,8 +2607,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             console.log("[paste-diag] PATH=files (attachments upload)");
             const currentNote = noteRef.current;
             if (currentNote?.id) {
+              const targetNoteId = currentNote.id;
+              const pasteFilesAnchor = captureAsyncInsertAnchor(view);
+              asyncInsertAnchorsRef.current.add(pasteFilesAnchor);
               showPasteToast("converting", t("tiptap.attachmentUploading"));
               const insertAttachmentToView = (filename: string, url: string, size: number) => {
+                if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
+                if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
                 const html = buildAttachmentLinkHtml(filename, url, size);
                 const dom = document.createElement("div");
                 dom.innerHTML = html;
@@ -2571,12 +2621,20 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                   .fromSchema(view.state.schema)
                   .parseSlice(dom);
                 view.dispatch(view.state.tr.replaceSelection(slice));
+                advanceAsyncInsertAnchor(view, pasteFilesAnchor);
               };
               const insertImageToView = (src: string) => {
+                if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
+                if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
                 const node = view.state.schema.nodes.image?.create({ src });
-                if (node) view.dispatch(view.state.tr.replaceSelectionWith(node));
+                if (node) {
+                  view.dispatch(view.state.tr.replaceSelectionWith(node));
+                  advanceAsyncInsertAnchor(view, pasteFilesAnchor);
+                }
               };
               const insertVideoToView = (result: MediaUploadResult) => {
+                if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
+                if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
                 const node = view.state.schema.nodes.video?.create(
                   createVideoFileAttrs({
                     previewUrl: result.previewUrl,
@@ -2587,32 +2645,39 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                     size: result.size,
                   }),
                 );
-                if (node) view.dispatch(view.state.tr.replaceSelectionWith(node));
-              };
-              const uploadAll = async () => {
-                let failed = false;
-                for (const file of pastedFiles) {
-                  try {
-                    if (isVideoFile(file)) {
-                      const res = await uploadMediaAttachment({ noteId: currentNote.id, file, source: "paste" });
-                      insertVideoToView(res);
-                    } else {
-                      const res = await api.attachments.upload(currentNote.id, file);
-                      if (res.category === "image") {
-                        insertImageToView(res.url);
-                      } else {
-                        insertAttachmentToView(res.filename, res.url, res.size);
-                      }
-                    }
-                  } catch (err) {
-                    failed = true;
-                    console.error("Paste attachment upload failed:", err);
-                  }
+                if (node) {
+                  view.dispatch(view.state.tr.replaceSelectionWith(node));
+                  advanceAsyncInsertAnchor(view, pasteFilesAnchor);
                 }
-                if (failed) showPasteToast("error", t("tiptap.attachmentUploadFailed"));
-                else if (pastedFiles.every((file) => !isVideoFile(file))) showPasteToast("success", t("tiptap.attachmentUploaded"));
               };
-              uploadAll();
+              void enqueueMediaInsert(async () => {
+                try {
+                  let failed = false;
+                  for (const file of pastedFiles) {
+                    if (view.isDestroyed || noteRef.current?.id !== targetNoteId) break;
+                    try {
+                      if (isVideoFile(file)) {
+                        const res = await uploadMediaAttachment({ noteId: targetNoteId, file, source: "paste" });
+                        insertVideoToView(res);
+                      } else {
+                        const res = await api.attachments.upload(targetNoteId, file);
+                        if (res.category === "image") {
+                          insertImageToView(res.url);
+                        } else {
+                          insertAttachmentToView(res.filename, res.url, res.size);
+                        }
+                      }
+                    } catch (err) {
+                      failed = true;
+                      console.error("Paste attachment upload failed:", err);
+                    }
+                  }
+                  if (failed) showPasteToast("error", t("tiptap.attachmentUploadFailed"));
+                  else if (pastedFiles.every((file) => !isVideoFile(file))) showPasteToast("success", t("tiptap.attachmentUploaded"));
+                } finally {
+                  releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, pasteFilesAnchor);
+                }
+              });
               return true;
             }
           }
@@ -3058,22 +3123,35 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
         const currentNote = noteRef.current;
         if (!currentNote?.id) return true;
+        const targetNoteId = currentNote.id;
 
-        // 把落点换算到 PM 坐标，并把光标移过去，这样 replaceSelection 插在拖放位置。
-        try {
-          const coords = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY });
-          if (coords) {
-            const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, coords.pos));
-            view.dispatch(tr);
+        const preserveSelection = isPreserveSelectionMediaDrop(event);
+        if (!preserveSelection) {
+          // 真实拖放文件：把落点换算到 PM 坐标，用 TextSelection.near 兼容块边界位置。
+          try {
+            const coords = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY });
+            if (coords) {
+              const clamped = Math.max(0, Math.min(view.state.doc.content.size, coords.pos));
+              const selection = TextSelection.near(view.state.doc.resolve(clamped));
+              const tr = view.state.tr.setSelection(selection);
+              view.dispatch(tr);
+            }
+          } catch {
+            /* ignore */
           }
-        } catch {
-          /* ignore */
         }
 
-        const dropInsertAnchor = captureAsyncInsertAnchor(view);
-        asyncInsertAnchorsRef.current.add(dropInsertAnchor);
+        let dropInsertAnchor: AsyncInsertAnchor;
+        if (preserveSelection && mediaPickerAnchorRef.current?.active) {
+          dropInsertAnchor = mediaPickerAnchorRef.current;
+          mediaPickerAnchorRef.current = null;
+        } else {
+          dropInsertAnchor = captureAsyncInsertAnchor(view);
+          asyncInsertAnchorsRef.current.add(dropInsertAnchor);
+        }
 
         const insertAttachmentToView = (filename: string, url: string, size: number) => {
+          if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
           if (!restoreAsyncInsertAnchor(view, dropInsertAnchor)) return;
           const html = buildAttachmentLinkHtml(filename, url, size);
           const dom = document.createElement("div");
@@ -3082,13 +3160,19 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             .fromSchema(view.state.schema)
             .parseSlice(dom);
           view.dispatch(view.state.tr.replaceSelection(slice));
+          advanceAsyncInsertAnchor(view, dropInsertAnchor);
         };
         const insertImageToView = (src: string) => {
+          if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
           if (!restoreAsyncInsertAnchor(view, dropInsertAnchor)) return;
           const node = view.state.schema.nodes.image?.create({ src });
-          if (node) view.dispatch(view.state.tr.replaceSelectionWith(node));
+          if (node) {
+            view.dispatch(view.state.tr.replaceSelectionWith(node));
+            advanceAsyncInsertAnchor(view, dropInsertAnchor);
+          }
         };
         const insertVideoToView = (result: MediaUploadResult) => {
+          if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
           if (!restoreAsyncInsertAnchor(view, dropInsertAnchor)) return;
           const node = view.state.schema.nodes.video?.create(
             createVideoFileAttrs({
@@ -3100,14 +3184,18 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               size: result.size,
             }),
           );
-          if (node) view.dispatch(view.state.tr.replaceSelectionWith(node));
+          if (node) {
+            view.dispatch(view.state.tr.replaceSelectionWith(node));
+            advanceAsyncInsertAnchor(view, dropInsertAnchor);
+          }
         };
 
         showPasteToast("converting", t("tiptap.attachmentUploading"));
-        (async () => {
+        void enqueueMediaInsert(async () => {
           try {
             let failed = false;
             for (const file of files) {
+              if (view.isDestroyed || noteRef.current?.id !== targetNoteId) break;
               try {
                 const isImage = (await resolvePhotoUploadMime(file)).startsWith("image/");
                 if (isImage) {
@@ -3115,16 +3203,16 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                   await uploadAndInsertImage(
                     file,
                     file.name,
-                    currentNote.id,
+                    targetNoteId,
                     (url) => insertImageToView(url),
                     "drag-drop",
                   );
                 } else if (isVideoFile(file)) {
-                  const res = await uploadMediaAttachment({ noteId: currentNote.id, file, source: "drag-drop" });
+                  const res = await uploadMediaAttachment({ noteId: targetNoteId, file, source: "drag-drop" });
                   insertVideoToView(res);
                 } else {
                   // 非图片文件：走本地附件
-                  const res = await api.attachments.upload(currentNote.id, file);
+                  const res = await api.attachments.upload(targetNoteId, file);
                   insertAttachmentToView(res.filename, res.url, res.size);
                 }
               } catch (err) {
@@ -3137,7 +3225,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           } finally {
             releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, dropInsertAnchor);
           }
-        })();
+        });
         return true;
       },
     },
@@ -3195,6 +3283,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           position: { top: coords.bottom + 8, left: coords.left },
           query: activeWiki.query,
           triggerFrom: activeWiki.from,
+          embed: !!activeWiki.embed,
         });
       } else {
         // 没有活动的双链触发，关闭菜单
@@ -3227,7 +3316,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           contentText: text,
           title,
           _noteId: scheduledNoteId,
-          _saveGeneration: ++saveGenerationRef.current,
+          _saveGeneration: ownContentRef.current.emit(scheduledNoteId, editor, json),
         });
       }, 500);
       recordPhaseAPerfEvent({ type: "tiptap-on-update", durationMs: performance.now() - onUpdateStartedAt });
@@ -3346,6 +3435,16 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     if (replaceFrom < 0) return;
     const replaceTo = editor.state.selection.$from.pos;
     const href = block ? `note:${targetNote.id}#blk:${block.blockId}` : `note:${targetNote.id}`;
+    if (options?.embed) {
+      editor
+        .chain()
+        .focus()
+        .deleteRange({ from: replaceFrom, to: replaceTo })
+        .insertContent({ type: "blockEmbed", attrs: { href } })
+        .run();
+      setNoteLinkMenu((previous) => ({ ...previous, open: false }));
+      return;
+    }
     const alias = options?.alias?.trim() || "";
     const titleMode = alias ? "alias" : "auto";
     const linkText = alias || (block ? `${targetNote.title} > ${block.plainText.slice(0, 80) || block.blockType}` : targetNote.title);
@@ -3395,7 +3494,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       contentText: text,
       title,
       _noteId: noteRef.current.id,
-      _saveGeneration: ++saveGenerationRef.current,
+      _saveGeneration: ownContentRef.current.emit(noteRef.current.id, editor, json),
     });
     try {
       toast.success(t('tiptap.saved') || 'Saved');
@@ -3620,7 +3719,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           contentText: text,
           title,
           _noteId: noteRef.current.id,
-          _saveGeneration: ++saveGenerationRef.current,
+          _saveGeneration: ownContentRef.current.emit(noteRef.current.id, editor, json),
         });
       },
       discardPending: () => {
@@ -3635,6 +3734,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         }
         editorRevisionGuardRef.current.invalidate();
         pendingSaveAckRef.current = null;
+        // 调用方已取走当前内容：之后外部写回的早先正文要能载入，输入框里的标题视为已交出。
+        ownContentRef.current.handOver(editor ? serializeEditorContentForPersistence(editor, noteRef.current.id) : null);
+        lastEmittedTitleRef.current = titleRef.current?.value ?? lastEmittedTitleRef.current;
       },
       getSnapshot: () => {
         if (!editor) return null;
@@ -3648,6 +3750,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       },
       acknowledgeSave: (ack) => {
         pendingSaveAckRef.current = ack;
+        ownContentRef.current.acknowledge(ack);
       },
       isReady: () => !!editor && !editor.isDestroyed,
       getAgentSelection: () => editor ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n") : "",
@@ -3777,9 +3880,14 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         editor.chain().focus().setTextSelection(target).scrollIntoView().run();
         return true;
       },
+      getDocumentLines: () => editor && !editor.isDestroyed ? readTiptapLines(editor) : null,
+      revealLineRange: (range) => Boolean(editor) && revealTiptapLines(editor!, range, scrollContainerRef.current),
+      applyLineEdits: (edits) => Boolean(editor) && applyTiptapLineEdits(editor!, edits),
     }),
     [editor],
   );
+
+  useEffect(() => (editor ? watchTiptapContent(editor, () => noteRef.current.id) : undefined), [editor]);
 
   // 切换笔记时同步编辑器内容
   const lastSyncedNoteIdRef = useRef<string | null>(null);
@@ -3836,6 +3944,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     requestAnimationFrame(tryJump);
   }, [pendingBlockJump, editor, note, t]);
 
+  // 版本号单独变化时跟上新版本号；须排在下面的正文同步之前。
+  useEffect(() => {
+    ownContentRef.current.observe(note.id, note.content, note.version);
+  }, [note.id, note.content, note.version]);
+
   useEffect(() => {
     const noteChanged = lastSyncedNoteIdRef.current !== note.id;
     const matchingAck = isMatchingTiptapSaveAck({
@@ -3846,11 +3959,19 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       ack: pendingSaveAckRef.current,
     });
     if (matchingAck) pendingSaveAckRef.current = null;
-    if (editor && matchingAck) {
+    // 写回的是本编辑器早先发出的旧正文（回声晚于新输入、别的请求带回旧版本）时保留现状，
+    // 尤其不能取消等待中的自动保存。
+    const staleEcho = !noteChanged && !!editor && ownContentRef.current.isStaleEcho(
+      note,
+      editor,
+      debounceTimer.current !== null || editor.view.composing,
+    );
+    if (editor && (matchingAck || staleEcho)) {
       if (titleRef.current && shouldSyncTitleValue({
         inputValue: titleRef.current.value,
         noteTitle: note.title,
         isComposing: isTitleComposingRef.current,
+        lastEmittedTitle: lastEmittedTitleRef.current,
       })) {
         titleRef.current.value = note.title;
       }
@@ -3887,9 +4008,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       }
 
       const parsed = parseContent(note.content);
-      const currentJson = JSON.stringify(editor.getJSON());
-      const newJson = JSON.stringify(parsed);
-      if (currentJson !== newJson) {
+      if (!isEquivalentTiptapDocument(editor, parsed)) {
         if (!noteChanged && editor.view.composing) {
           return;
         }
@@ -3923,8 +4042,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         wordStatsDisplayRef.current?.update(computeStats(getEditorPlainText(editor)));
         onHeadingsChange?.(extractHeadings(editor));
       }
+      ownContentRef.current.adopt(note, editor);
     }
-    if (titleRef.current && !isTitleComposingRef.current) {
+    // 标题等于自己发出的值时是回声，输入框里可能已经有更新的文字。
+    if (titleRef.current && !isTitleComposingRef.current && (noteChanged || note.title !== lastEmittedTitleRef.current)) {
       titleRef.current.value = note.title;
     }
   }, [editor, note.id, note.content]);
@@ -3935,10 +4056,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   //   父组件 EditorPane.handleUpdate 现在会把保存成功的 content 回填到 activeNote，
   //   这样切换编辑器 (MD ↔ RTE) 时双方都能看到最新内容。为避免本机保存 ACK
   //   把较新的未保存输入重放成旧内容，EditorPane 会在 REST ACK 到达时登记一次性
-  //   noteId/version/generation/content 令牌；只有令牌精确匹配才跳过 setContent。
+  //   noteId/version/generation/content 令牌，令牌精确匹配时跳过 setContent。
+  //   自动保存发出的正文在 ACK 之前就会写回，回声还可能晚到，因此另由
+  //   EditorOwnContent 记住本编辑器写出过的正文：写回的是旧内容时同样跳过。
   //
   //   触发时机：
-  //   1) 本编辑器打字保存：ACK 令牌匹配 → 不重放。
+  //   1) 本编辑器打字保存：回声或 ACK 是旧内容 → 不重放。
   //   2) 对侧编辑器保存后切回来：没有本地 ACK 令牌 → 正常 setContent。
   //   3) 版本恢复 / 切换笔记 / 外部修改：同上，走正常 setContent。
 
@@ -3956,6 +4079,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       inputValue: el.value,
       noteTitle: note.title,
       isComposing: isTitleComposingRef.current,
+      lastEmittedTitle: lastEmittedTitleRef.current,
     })) {
       el.value = note.title;
     }
@@ -3971,6 +4095,44 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [note.id, note.title]);
+
+  // API V4 plugins: this editor is the active one while it has focus, and selection changes reach their listeners.
+  const pluginSlashCommands = usePluginSlashCommands();
+  const pluginBridgeRef = useRef<ActiveEditorBridge | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    const bridge: ActiveEditorBridge = {
+      kind: "tiptap",
+      noteId: note.id,
+      getText: () => editor.getText(),
+      getSelectionText: () => editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n"),
+      insertText: (text) => { editor.chain().focus().insertContent(text).run(); },
+      tiptap: editor,
+    };
+    pluginBridgeRef.current = bridge;
+    setActiveEditorBridge(bridge);
+    const activate = () => setActiveEditorBridge(bridge);
+    const selectionChanged = () => {
+      if (!hasEditorEventListeners()) return;
+      const { from, to } = editor.state.selection;
+      emitEditorEvent("selection.change", { noteId: note.id, editor: "tiptap", from, to, text: editor.state.doc.textBetween(from, to, "\n") });
+    };
+    editor.on("focus", activate);
+    editor.on("selectionUpdate", selectionChanged);
+    return () => {
+      editor.off("focus", activate);
+      editor.off("selectionUpdate", selectionChanged);
+      setActiveEditorBridge(null, bridge);
+    };
+  }, [editor, note.id]);
+  const pluginSlashItems = pluginSlashCommands.map((command) => ({
+    id: `plugin:${command.key}`, label: command.label, description: command.description || command.pluginId,
+    icon: <Puzzle size={16} />, category: "插件", keywords: command.keywords || [],
+    action: () => {
+      const bridge = pluginBridgeRef.current;
+      if (bridge) runPluginCallback(command.pluginId, "斜杠命令", () => command.run({ noteId: note.id, editor: bridge }));
+    },
+  }));
 
   // 组件卸载时清理 debounce timer
   useEffect(() => {
@@ -5104,7 +5266,33 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     });
   }, [editor, isGuest, captureEditorInsertAnchor, restoreEditorInsertAnchor, releaseEditorInsertAnchor]);
 
-  useEffect(() => { closeAttachmentLibrary(); }, [note.id, closeAttachmentLibrary]);
+  useEffect(() => {
+    closeAttachmentLibrary();
+    releaseEditorInsertAnchor(mediaPickerAnchorRef.current);
+    mediaPickerAnchorRef.current = null;
+  }, [note.id, closeAttachmentLibrary, releaseEditorInsertAnchor]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const dom = editor.view.dom;
+    const handlePickerAnchor = (event: Event) => {
+      const detail = (event as CustomEvent<MediaPickerAnchorEventDetail>).detail;
+      if (!detail) return;
+      if (detail.action === "capture") {
+        releaseEditorInsertAnchor(mediaPickerAnchorRef.current);
+        mediaPickerAnchorRef.current = captureEditorInsertAnchor();
+      } else if (detail.action === "release") {
+        releaseEditorInsertAnchor(mediaPickerAnchorRef.current);
+        mediaPickerAnchorRef.current = null;
+      }
+    };
+    dom.addEventListener(MEDIA_PICKER_ANCHOR_EVENT, handlePickerAnchor);
+    return () => {
+      dom.removeEventListener(MEDIA_PICKER_ANCHOR_EVENT, handlePickerAnchor);
+      releaseEditorInsertAnchor(mediaPickerAnchorRef.current);
+      mediaPickerAnchorRef.current = null;
+    };
+  }, [captureEditorInsertAnchor, editor, releaseEditorInsertAnchor]);
 
   const insertExistingAttachment = useCallback((item: FileItem) => {
     if (!editor?.isEditable || noteRef.current.isTrashed) return;
@@ -5151,6 +5339,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
   const handleImageUpload = useCallback(() => {
     if (!editor) return;
+    const targetNoteId = noteRef.current?.id;
     const insertAnchor = captureEditorInsertAnchor();
     const releaseAnchor = () => releaseEditorInsertAnchor(insertAnchor);
     const input = document.createElement("input");
@@ -5161,18 +5350,25 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     input.onchange = () => {
       const files = Array.from(input.files || []);
       if (files.length > 1 || files.some((item) => /\.mov$/i.test(item.name))) {
-        const noteId = noteRef.current?.id;
+        const noteId = targetNoteId;
         if (!noteId) { toast.error("请先创建笔记，再上传动态照片"); releaseAnchor(); return; }
         toast.info(t("tiptap.imageUploading"));
-        void uploadPhotoSelection(noteId, files)
-          .then((photos) => {
+        void enqueueMediaInsert(async () => {
+          try {
+            const photos = await uploadPhotoSelection(noteId, files);
+            if (editor.isDestroyed || noteRef.current?.id !== noteId) return;
             if (restoreEditorInsertAnchor(insertAnchor)) {
-              editor.chain().focus().insertContent(photos.map((photo) => ({ type: "image", attrs: { src: photo.url, alt: photo.filename } }))).run();
+              editor.chain().insertContent(photos.map((photo) => ({ type: "image", attrs: { src: photo.url, alt: photo.filename } }))).run();
+              if (insertAnchor) advanceAsyncInsertAnchor(editor.view, insertAnchor);
+              editor.commands.focus();
             }
             toast.success(t("tiptap.imageUploadSuccess"));
-          })
-          .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "照片上传失败"))
-          .finally(releaseAnchor);
+          } catch (error: unknown) {
+            toast.error(error instanceof Error ? error.message : "照片上传失败");
+          } finally {
+            releaseAnchor();
+          }
+        });
         return;
       }
       const file = input.files?.[0];
@@ -5180,42 +5376,47 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         releaseAnchor();
         return;
       }
-      const currentNote = noteRef.current;
       const insertAtSrc = (src: string) => {
+        if (editor.isDestroyed || (targetNoteId && noteRef.current?.id !== targetNoteId)) return;
         if (restoreEditorInsertAnchor(insertAnchor)) {
-          editor.chain().focus().setImage({ src }).run();
+          editor.chain().setImage({ src }).run();
+          if (insertAnchor) advanceAsyncInsertAnchor(editor.view, insertAnchor);
+          editor.commands.focus();
         }
-        releaseAnchor();
       };
-      const insertBase64Fallback = () => {
+      const insertBase64Fallback = () => new Promise<void>((resolve) => {
         const reader = new FileReader();
         reader.onload = (event) => {
           const src = event.target?.result as string;
           if (src) insertAtSrc(src);
-          else releaseAnchor();
+          resolve();
         };
-        reader.onerror = releaseAnchor;
+        reader.onerror = () => resolve();
         reader.readAsDataURL(file);
-      };
-      if (currentNote?.id) {
-        toast.info(t("tiptap.imageUploading") || "Uploading image...");
-        api.attachments
-          .upload(currentNote.id, file)
-          .then(({ url }) => {
-            insertAtSrc(url);
-            toast.success(t("tiptap.imageUploadSuccess") || "Image uploaded");
-          })
-          .catch((err) => {
-            console.error("Attachment upload failed, falling back to base64:", err);
-            toast.error(t("tiptap.imageUploadFailed") || "Image upload failed");
-            insertBase64Fallback();
-          });
-      } else {
-        insertBase64Fallback();
-      }
+      });
+      void enqueueMediaInsert(async () => {
+        try {
+          if (targetNoteId) {
+            toast.info(t("tiptap.imageUploading") || "Uploading image...");
+            try {
+              const { url } = await api.attachments.upload(targetNoteId, file);
+              insertAtSrc(url);
+              toast.success(t("tiptap.imageUploadSuccess") || "Image uploaded");
+            } catch (err) {
+              console.error("Attachment upload failed, falling back to base64:", err);
+              toast.error(t("tiptap.imageUploadFailed") || "Image upload failed");
+              await insertBase64Fallback();
+            }
+          } else {
+            await insertBase64Fallback();
+          }
+        } finally {
+          releaseAnchor();
+        }
+      });
     };
     input.click();
-  }, [captureEditorInsertAnchor, editor, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
+  }, [captureEditorInsertAnchor, editor, enqueueMediaInsert, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
 
   const insertTextBox = useCallback(() => {
     if (!editor || !editor.isEditable) return;
@@ -5930,8 +6131,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       })
       .run();
   };
+  const linkedAttachmentId = linkBubble.open && linkBubble.href.startsWith("/api/attachments/")
+    ? extractAttachmentId(linkBubble.href) : null;
   return (
     <div
+      data-inline-comment-rich-text-root={note.id}
+      data-selection-toolbar-host=""
       data-mobile-editing-compact={compactMobileEditing ? "true" : "false"}
       data-format-painter-active={formatPainterArmed ? "true" : "false"}
       className={cn(
@@ -5948,7 +6153,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             - 键盘弹起时不再隐藏，避免移动端找不到格式按钮；
             - sticky top-0 让长内容滚动时也能随时点到工具栏；
             - z 索引压在选区/链接气泡之下（z-50），保留气泡的覆盖能力。 */}
-      {!presentationMode && (
+      {!presentationMode && (editable || !isMobile) && (
       <>
         <div
           data-mobile-editor-toolbar="compact"
@@ -6468,67 +6673,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         />
       )}
 
-      {/* Title */}
-      {!presentationMode && (
-      <div
-        data-mobile-editor-title=""
-        className={cn("px-4 md:px-8 pb-0", compactMobileEditing ? "pt-2" : "pt-3")}
-      >
-        <textarea
-          ref={titleRef}
-          rows={1}
-          defaultValue={note.title}
-          onBlur={handleTitleBlur}
-          onCompositionStart={handleTitleCompositionStart}
-          onCompositionEnd={handleTitleCompositionEnd}
-          onInput={(event) => {
-            const el = event.currentTarget;
-            el.style.height = "auto";
-            el.style.height = `${el.scrollHeight}px`;
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !isTitleComposingRef.current) event.preventDefault();
-          }}
-          placeholder={t('tiptap.titlePlaceholder')}
-          spellCheck={false}
-          readOnly={!editable}
-          className={cn(
-            "block w-full resize-none overflow-hidden break-words bg-transparent p-0 text-lg leading-7 md:text-xl font-semibold text-tx-primary placeholder:text-tx-tertiary focus:outline-none no-focus-ring",
-            !editable && "cursor-default"
-          )}
-        />
-        <div
-          data-mobile-editor-metadata=""
-          className={cn("flex items-center flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[10px] text-tx-tertiary", compactMobileEditing && "hidden")}
-        >
-          <span>{t('tiptap.version')}{note.version}</span>
-          <span className="max-md:hidden">·</span>
-          <span>{t('tiptap.updatedAt')}{formatServerTime(note.updatedAt)}</span>
-          <span className="max-md:hidden">·</span>
-          <WordStatsDisplay
-            ref={wordStatsDisplayRef}
-            wordsLabel={t('tiptap.words')}
-            charsLabel={t('tiptap.chars')}
-          />
-        </div>
-      </div>
-      )}
-
-      {/* Tag Bar：访客模式下隐藏（TagInput 依赖 AppProvider + 登录态 API） */}
-      {!isGuest && !windowedSection && (
-        <div className={cn("px-4 md:px-8 pb-1", compactMobileEditing && "hidden focus-within:block")}>
-          <TagInput
-            noteId={note.id}
-            noteTags={note.tags || []}
-            onTagsChange={onTagsChange}
-            mobileCompact
-          />
-        </div>
-      )}
-
-      {/* 选区气泡菜单：文本格式化（手动实现，fixed 定位，避免被 overflow-auto 裁剪） */}
-      {editor && editable && bubble.open && (
-        editorExperience.selectionMenuStyle === "vertical" && !isMobile ? (
+      {editor && editable && !presentationMode && (
+        editorExperience.selectionMenuStyle === "vertical" && !isMobile ? bubble.open && (
           <div
             role="menu"
             aria-label={t("editorExperience.selectionMenuStyleTitle")}
@@ -6554,6 +6700,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 <div className="my-1 h-px bg-app-border/70" />
               </>
             )}
+            <div data-inline-comment-selection-slot="" className="empty:hidden" />
             {!isMenuGroupHidden("clipboard") && (
               <>
                 <button type="button" onClick={() => void copySelectionText()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover">
@@ -6638,10 +6785,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             )}
           </div>
         ) : (
-        <div
-          className="fixed z-50 flex items-center gap-0.5 bg-app-elevated border border-app-border rounded-lg shadow-lg p-1 overflow-x-auto max-w-[calc(100vw-16px)]"
-          style={{ top: bubble.top, left: bubble.left }}
-          onMouseDown={(e) => e.preventDefault()} // 阻止点击按钮时 editor blur
+        <SelectionToolbar
+          selection={bubble}
+          position={editorExperience.selectionToolbarPosition}
+          canPin={!isMobile && scrollLayout.ownsViewportOverlay}
         >
           {aiAvailable && !isGuest && !note.isTrashed && !isMenuGroupHidden("ai") && (
             <div className="flex shrink-0 items-center gap-0.5 pr-1 mr-0.5 border-r border-app-border">
@@ -6848,7 +6995,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               {editorActions.menu("editor.selection", { iconSize: 14, compact: true })}
             </>
           )}
-        </div>
+        </SelectionToolbar>
         )
       )}
 
@@ -6888,17 +7035,15 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           <div className="w-px h-4 bg-app-border mx-0.5" />
           {/* 附件链接提供明确的详情与下载次级操作；普通 http(s) 链接
              保留"打开链接"在新标签页打开。 */}
-          {/^\/api\/attachments\//.test(linkBubble.href) ? (
+          {linkedAttachmentId ? (
             <>
               <ToolbarButton
-                onClick={() => {
-                  const id = linkBubble.href.match(/\/api\/attachments\/([0-9a-fA-F-]{36})/)?.[1];
-                  if (id) void loadAndShowAttachmentDetail(id);
-                }}
+                onClick={() => void loadAndShowAttachmentDetail(linkedAttachmentId)}
                 title={t("tiptap.viewAttachmentDetails", { defaultValue: "查看附件详情" })}
               >
                 <Info size={14} />
               </ToolbarButton>
+              <AttachmentOpenWith id={linkedAttachmentId} />
               <ToolbarButton
                 onClick={() => {
                   void downloadAttachment(linkBubble.href, linkBubble.filename || "");
@@ -7497,13 +7642,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       <div
         ref={setScrollContainerRef}
         data-note-reading-scroll="richtext"
-        className={cn(scrollLayout.content, "px-4 md:pl-11 md:pr-8 pb-12")}
+        className={cn(scrollLayout.content, "pb-12")}
         style={{ paddingBottom: "calc(3rem + var(--keyboard-height, 0px) + var(--outline-scroll-reserve, 0px))" }}
         onContextMenu={(event) => {
           if (!editable || isMobile || !editorExperience.enableEditorContextMenu || event.shiftKey) return;
           const targetEl = event.target as HTMLElement | null;
-          // 保留图片、链接与非编辑态元素自身的菜单，不抢占
-          if (targetEl?.closest("img, a, [data-popover], [role='menu']")) return;
+          // 保留图片、链接、标题输入框与非编辑态元素自身的菜单，不抢占
+          if (targetEl?.closest("img, a, [data-popover], [role='menu'], [data-mobile-editor-title], input, textarea")) return;
           event.preventDefault();
           const coords = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
           const blockPos = coords?.pos ?? editor.state.selection.from;
@@ -7516,26 +7661,95 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           });
         }}
       >
-        <AttachmentNoteContext.Provider value={isGuest ? null : note.id}>
-          <EditorContent editor={editor} />
-        </AttachmentNoteContext.Provider>
-        <RichTextBlockControls editor={editor} editable={editable} isMobile={isMobile} />
-        <RichTextContextMenu
-          editor={editor}
-          state={contextMenu}
-          editable={editable}
-          isGuest={isGuest}
-          isTrashed={Boolean(note.isTrashed)}
-          aiAvailable={aiAvailable}
-          onClose={() => setContextMenu((prev) => (prev.open ? { ...prev, open: false } : prev))}
-          onCopySelection={copySelectionText}
-          onSelectAll={selectAllText}
-          onOpenLinkEditor={() => void openLinkEditor()}
-          onInsertImage={handleImageUpload}
-          onInsertTextBox={insertTextBox}
-          onForwardToDiary={handleForwardToDiary}
-        />
-      <NoteLinkHoverPreview root={editor.view.dom} />
+        {/* Title — 纳入正文滚动容器，浏览长笔记时标题自然随正文滚动不固定占位 */}
+        {!presentationMode && (
+          <div
+            data-mobile-editor-title=""
+            className={cn("px-4 md:px-8 pb-0", compactMobileEditing ? "pt-2" : "pt-3")}
+          >
+            <textarea
+              ref={titleRef}
+              rows={1}
+              defaultValue={note.title}
+              onBlur={handleTitleBlur}
+              onCompositionStart={handleTitleCompositionStart}
+              onCompositionEnd={handleTitleCompositionEnd}
+              onInput={(event) => {
+                const el = event.currentTarget;
+                el.style.height = "auto";
+                el.style.height = `${el.scrollHeight}px`;
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !isTitleComposingRef.current) event.preventDefault();
+              }}
+              placeholder={t('tiptap.titlePlaceholder')}
+              spellCheck={false}
+              readOnly={!editable}
+              className={cn(
+                "block w-full resize-none overflow-hidden break-words bg-transparent p-0 text-lg leading-7 md:text-xl font-semibold text-tx-primary placeholder:text-tx-tertiary focus:outline-none no-focus-ring",
+                !editable && "cursor-default"
+              )}
+            />
+            <div
+              data-mobile-editor-metadata=""
+              className={cn("flex items-center flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[10px] text-tx-tertiary", compactMobileEditing && "hidden")}
+            >
+              <span>{t('tiptap.version')}{note.version}</span>
+              <span className="max-md:hidden">·</span>
+              <span>{t('tiptap.updatedAt')}{formatServerTime(note.updatedAt)}</span>
+              <span className="max-md:hidden">·</span>
+              <WordStatsDisplay
+                ref={wordStatsDisplayRef}
+                wordsLabel={t('tiptap.words')}
+                charsLabel={t('tiptap.chars')}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Tag Bar：访客模式下隐藏（TagInput 依赖 AppProvider + 登录态 API） */}
+        {!isGuest && !windowedSection && (
+          <div className={cn("px-4 md:px-8 pb-1", compactMobileEditing && "hidden focus-within:block")}>
+            <TagInput
+              noteId={note.id}
+              noteTags={note.tags || []}
+              onTagsChange={onTagsChange}
+              mobileCompact
+            />
+          </div>
+        )}
+
+        {/* Reserve the desktop block controls (55px including the hover bridge) inside .ProseMirror itself
+            so vertical drags along the left handle gutter still hit ProseMirror dragover/drop/dropcursor. */}
+        <div
+          className={cn(
+            "px-4 md:pl-0 md:pr-8",
+            editable && !isMobile && editorExperience.showBlockHandle
+              ? "[&_.ProseMirror]:md:pl-[68px]"
+              : "[&_.ProseMirror]:md:pl-[48px]",
+          )}
+        >
+          <AttachmentNoteContext.Provider value={isGuest ? null : note.id}>
+            <EditorContent editor={editor} />
+          </AttachmentNoteContext.Provider>
+          <RichTextBlockControls editor={editor} editable={editable} isMobile={isMobile} />
+          <RichTextContextMenu
+            editor={editor}
+            state={contextMenu}
+            editable={editable}
+            isGuest={isGuest}
+            isTrashed={Boolean(note.isTrashed)}
+            aiAvailable={aiAvailable}
+            onClose={() => setContextMenu((prev) => (prev.open ? { ...prev, open: false } : prev))}
+            onCopySelection={copySelectionText}
+            onSelectAll={selectAllText}
+            onOpenLinkEditor={() => void openLinkEditor()}
+            onInsertImage={handleImageUpload}
+            onInsertTextBox={insertTextBox}
+            onForwardToDiary={handleForwardToDiary}
+          />
+          <NoteLinkHoverPreview root={editor.view.dom} />
+        </div>
       </div>
 
       {/* 附件内嵌预览：复用 AttachmentDetailDrawer
@@ -7667,7 +7881,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       {/* 斜杠命令菜单 */}
       <SlashCommandsMenu
         editor={editor}
-        items={[...getDefaultSlashCommands(t, handleImageUpload, aiAvailable && !isGuest ? openAIAssistant : undefined, openAttachmentLibrary, editable && !isGuest && !note.isTrashed ? openVoiceRecorder : undefined), ...editorActions.slashItems]}
+        items={[...getDefaultSlashCommands(t, handleImageUpload, aiAvailable && !isGuest ? openAIAssistant : undefined, openAttachmentLibrary, editable && !isGuest && !note.isTrashed ? openVoiceRecorder : undefined), ...editorActions.slashItems, ...pluginSlashItems]}
       />
 
       <AttachmentLibraryPicker
@@ -7686,6 +7900,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           position={noteLinkMenu.position}
           query={noteLinkMenu.query}
           notebookId={note.notebookId}
+          initialEmbed={noteLinkMenu.embed}
           onSelect={handleNoteLinkSelect}
           onClose={() => setNoteLinkMenu(prev => ({ ...prev, open: false }))}
         />

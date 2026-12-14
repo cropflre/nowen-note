@@ -43,6 +43,7 @@ export default function PublicKnowledgeResourceRenderer({
       <MarkdownPreview markdown={resource.content || ""} compact className="p-0" />
     ) : fakeNote ? (
       <TiptapEditor
+        key={fakeNote.id}
         note={fakeNote}
         editable={false}
         onUpdate={() => undefined}

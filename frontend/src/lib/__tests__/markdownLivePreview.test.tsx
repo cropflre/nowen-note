@@ -139,7 +139,8 @@ describe("markdownLivePreviewExtension", () => {
   });
 
   it("keeps every multi-cursor source block visible in Live mode", () => {
-    const doc = "First paragraph\n\nSecond paragraph\n\nThird paragraph";
+    // 公式段落仍整块渲染，用它验证多光标下源码块保持可见。
+    const doc = "First paragraph $a$\n\nSecond paragraph $b$\n\nThird paragraph $c$";
     const state = EditorState.create({
       doc,
       selection: EditorSelection.create([
@@ -161,7 +162,7 @@ describe("markdownLivePreviewExtension", () => {
     expect(markdownLivePreviewEditAnchor("Plain paragraph", 40)).toBe(40);
   });
 
-  it("renders an inactive imported TIP through the real MarkdownPreview plugin chain", async () => {
+  it("renders an inactive imported TIP inline while keeping its Markdown source", async () => {
     const parent = document.createElement("div");
     document.body.appendChild(parent);
     const doc = "> [!TIP] 温馨提示\n> 真实导入正文\n\n当前编辑段落";
@@ -175,18 +176,19 @@ describe("markdownLivePreviewExtension", () => {
     });
 
     await flushPreview();
-    const callout = parent.querySelector(".cm-live-preview-render blockquote");
-    expect(callout).not.toBeNull();
-    expect(callout?.textContent).toContain("温馨提示");
-    expect(callout?.textContent).toContain("真实导入正文");
-    expect(callout?.className).toContain("emerald");
+    const lines = Array.from(parent.querySelectorAll<HTMLElement>(".cm-line.cm-lp-callout-tip"));
+    expect(lines).toHaveLength(2);
+    expect(lines[0].textContent).toContain("温馨提示");
+    expect(lines[0].textContent).not.toContain("[!TIP]");
+    expect(lines[1].textContent).toBe("真实导入正文");
+    expect(view.state.doc.toString()).toBe(doc);
     view.destroy();
   });
 
   it("installs block replacements without using a ViewPlugin decoration source", () => {
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const doc = "# Rendered heading\n\nRendered paragraph\n\nEditing paragraph";
+    const doc = "# Rendered heading\n\nRendered math $x$\n\nEditing paragraph";
 
     const state = EditorState.create({
       doc,
@@ -206,7 +208,7 @@ describe("markdownLivePreviewExtension", () => {
   it("rebuilds block replacements when the active source block changes", () => {
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const doc = "First paragraph\n\nSecond paragraph";
+    const doc = "First paragraph $a$\n\nSecond paragraph $b$";
     const view = new EditorView({
       parent,
       state: EditorState.create({

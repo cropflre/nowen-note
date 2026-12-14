@@ -23,6 +23,8 @@ import path from "node:path";
 import { recordMediaAnalysis } from "../services/modern-media";
 
 import { getDb } from "../db/schema";
+import { MANUAL_UPLOAD_SOURCE } from "../lib/attachmentUploadSource";
+import { isFeatureEnabled, resolveWorkspaceFeatures } from "../middleware/acl";
 import { isLocalFirstSyncV2Enabled } from "../sync/flag";
 import { logSyncInfo, logSyncWarn } from "../sync/log";
 import {
@@ -53,6 +55,7 @@ interface AttachmentRow {
   mimeType: string;
   filename: string;
   hash: string | null;
+  uploadSource: string | null;
 }
 
 /**
@@ -87,7 +90,7 @@ function loadOwnedAttachment(
 ): { row?: AttachmentRow; error?: { message: string; code: string; status: 403 | 404 } } {
   const row = getDb()
     .prepare(`
-      SELECT id, noteId, userId, workspaceId, path, size, mimeType, filename, hash
+      SELECT id, noteId, userId, workspaceId, path, size, mimeType, filename, hash, uploadSource
         FROM attachments WHERE id = ?
     `)
     .get(attachmentId) as AttachmentRow | undefined;
@@ -180,6 +183,11 @@ app.put("/:attachmentId", async (c) => {
   const { row, error } = loadOwnedAttachment(attachmentId, userId, scope, true);
   if (error) {
     return c.json({ error: error.message, code: error.code }, error.status);
+  }
+  // 与 /api/files 的限制一致：团队关闭「文件」功能后不再接收手动上传的文件内容。
+  if (scope.workspaceId && row!.uploadSource === MANUAL_UPLOAD_SOURCE
+    && !isFeatureEnabled(resolveWorkspaceFeatures(scope.workspaceId), "files")) {
+    return c.json({ error: "该功能在当前工作区已被管理员关闭", code: "FEATURE_DISABLED" }, 403);
   }
 
   let buffer: Buffer;

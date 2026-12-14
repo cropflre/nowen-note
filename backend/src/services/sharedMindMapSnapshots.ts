@@ -1,5 +1,7 @@
 import type Database from "better-sqlite3";
 
+import { publicMindmapData } from "./mindmapAttachments.js";
+
 const MINDMAP_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MARKDOWN_EMBED_RE = /!\[\[mindmap:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\]/gi;
 const HTML_EMBED_RE = /data-nowen-block-embed=["\']mindmap:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})["\']/gi;
@@ -140,7 +142,7 @@ export function collectSharedMindMapSnapshots(
     snapshots[row.id.toLowerCase()] = {
       id: row.id.toLowerCase(),
       title: row.title || "思维导图",
-      data: row.data,
+      data: publicMindmapData(row.data),
       updatedAt: row.updatedAt,
     };
     totalBytes += bytes;

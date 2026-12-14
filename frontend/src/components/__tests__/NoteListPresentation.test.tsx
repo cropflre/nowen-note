@@ -159,11 +159,11 @@ describe("NoteList compact cards and controls", () => {
 
   it("renders spreadsheet and word icons on note cards and routes spreadsheet clicks to dedicated editors", () => {
     renderCard({ note: { ...note, noteType: "excel" } });
-    expect(document.querySelector('[aria-label="Excel 表格"] svg')).not.toBeNull();
+    expect(document.querySelector('[aria-label="note.format.excel"] svg')).not.toBeNull();
     renderCard({ note: { ...note, noteType: "sheet" } });
     expect(document.querySelector('[aria-label="note.format.sheet"] svg')).not.toBeNull();
     renderCard({ note: { ...note, noteType: "word" } });
-    expect(document.querySelector('[aria-label="Word 文档"] svg')).not.toBeNull();
+    expect(document.querySelector('[aria-label="note.format.word"] svg')).not.toBeNull();
     expect(source).toContain('if (pending?.noteType === "sheet" || pending?.noteType === "excel")');
     expect(source).toContain("pushExcelAppPath(noteId)");
     expect(source).toContain("pushSheetAppPath(noteId)");

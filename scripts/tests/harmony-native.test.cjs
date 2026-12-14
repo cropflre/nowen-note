@@ -230,6 +230,7 @@ test('Harmony HTTP retains empty success and non-JSON error responses without re
     './NativeDatabase': { HarmonyDatabase: class {} },
     './NativeFiles': { HarmonyFiles: class {} },
     '../services/NetworkMonitor': { getNetworkType: () => 'wifi' },
+    '../widget/TaskWidgetStore': {},
   });
   const host = new NativeHost({}, {});
   const empty = await host.fetch({ url: 'https://example.test/api/note', method: 'DELETE', responseType: 'json' });

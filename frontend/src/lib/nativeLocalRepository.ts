@@ -280,7 +280,7 @@ export class NativeLocalRepository implements LocalRepository {
             available:1,transferStatus:"pending_upload" as const,createdAt:saved.savedAt,updatedAt:saved.savedAt};
           await tx.run(`INSERT INTO attachments (id,scopeKey,workspaceId,noteId,userId,filename,mimeType,size,localPath,hash,available,transferStatus,createdAt,updatedAt)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,Object.values(row));
-          await this.enqueue(tx,"attachment",attachment.id,"upsert",row,undefined,"personal");
+          await this.enqueue(tx,"attachment",attachment.id,"upsert",{...row,uploadSource:null},undefined,"personal");
         }
         usedCopies = true;
         return (await this.getNote(data.requestId,tx,"personal"))!;
@@ -551,6 +551,9 @@ export class NativeLocalRepository implements LocalRepository {
         attachmentMap.set(String(row.id),{id,path:stored.path,hash:stored.sha256,size:stored.size});
       }catch{/* 缺失二进制的附件不复制，导出仍可保留其元数据 */}
     }
+    // 副本正文必须指向副本附件：团队那份复制后就没权限了。没复制的附件链接保持原样。
+    const relink=(value:unknown)=>typeof value!=="string"?value:value.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,(id)=>attachmentMap.get(id.toLowerCase())?.id??id);
     await this.db.transaction(async(tx)=>{
       for(const row of notebooks){
         const id=notebookMap.get(String(row.id))!;const createdAt=now();
@@ -569,9 +572,10 @@ export class NativeLocalRepository implements LocalRepository {
       }
       for(const row of notes){
         const id=noteMap.get(String(row.id))!;const notebookId=notebookMap.get(String(row.notebookId));if(!notebookId)continue;const createdAt=now();
-        const payload: Record<string, unknown> & { id: string }={...row,id,scopeKey:"personal",workspaceId:null,userId:this.userId,notebookId,title:`${String(row.title||"无标题笔记")}（工作区副本）`,version:1,createdAt,updatedAt:createdAt};
+        const content=relink(row["content"]),contentText=relink(row["contentText"]);
+        const payload: Record<string, unknown> & { id: string }={...row,id,scopeKey:"personal",workspaceId:null,userId:this.userId,notebookId,content,contentText,title:`${String(row.title||"无标题笔记")}（工作区副本）`,version:1,createdAt,updatedAt:createdAt};
         await tx.run(`INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,colorMark,isPinned,isFavorite,isLocked,isArchived,isTrashed,trashedAt,version,sortOrder,createdAt,updatedAt)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,[id,"personal",null,this.userId,notebookId,payload.title,row["content"],row["contentText"],row["contentFormat"],row["colorMark"]??null,row["isPinned"],row["isFavorite"],row["isLocked"],row["isArchived"],row["isTrashed"],row["trashedAt"],1,row["sortOrder"],createdAt,createdAt]);
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,[id,"personal",null,this.userId,notebookId,payload.title,content,contentText,row["contentFormat"],row["colorMark"]??null,row["isPinned"],row["isFavorite"],row["isLocked"],row["isArchived"],row["isTrashed"],row["trashedAt"],1,row["sortOrder"],createdAt,createdAt]);
         await this.enqueue(tx,"note",id,"upsert",payload,undefined,"personal");
       }
       for(const row of noteTags){const noteId=noteMap.get(row.noteId),tagId=tagMap.get(row.tagId);if(!noteId||!tagId)continue;
@@ -767,6 +771,10 @@ export class NativeLocalRepository implements LocalRepository {
   private async deleteTrashedNote(tx:NativeDatabase,note:Note,scopeKey:string):Promise<void> {
     if(note.isLocked===1) throw Object.assign(new Error("Note is locked"),{code:"NOTE_LOCKED",status:403});
     if(note.isTrashed!==1) throw Object.assign(new Error("请先将笔记移入回收站，再永久删除"),{code:"NOTE_NOT_TRASHED",status:409});
+    // 删笔记会把名下的文件一起删掉，图里还在用的不能删；与服务端一致。
+    const inUse=await tx.query(`SELECT 1 FROM attachments a JOIN mindmaps m ON m.scopeKey=a.scopeKey AND instr(m.data,a.id)>0
+      WHERE a.scopeKey=? AND a.noteId=? LIMIT 1`,[scopeKey,note.id]);
+    if(inUse.length) throw Object.assign(new Error("笔记里的文件仍被脑图或流程图使用，请先从节点移除附件（包括回收站中的图）"),{code:"FILE_IN_USE",status:409});
     const attachments=await tx.query<Record<string,unknown>>("SELECT * FROM attachments WHERE scopeKey=? AND noteId=?",[scopeKey,note.id]);
     const tree=await tx.query("SELECT * FROM native_knowledge_tree_nodes WHERE scopeKey=? AND resourceType='note' AND resourceId=?",[scopeKey,note.id]);
     await this.enqueue(tx,"note",note.id,"delete",{...note,_deletionRecovery:{note,attachments,tree}},note.version,scopeKey);
@@ -927,7 +935,7 @@ export class NativeLocalRepository implements LocalRepository {
   }
 
   private async saveAttachment(input: {
-    id: string; noteId: string; filename: string; mimeType: string; blob: Blob;
+    id: string; noteId: string; filename: string; mimeType: string; blob: Blob; uploadSource?: string;
   }): Promise<LocalAttachmentRecord> {
     const note = await this.getNote(input.noteId);
     if (!note) throw new Error("附件所属笔记不存在");
@@ -936,7 +944,9 @@ export class NativeLocalRepository implements LocalRepository {
     const stored = await this.attachmentStore.save({ attachmentId: input.id, data: input.blob });
     const savedAt = now();
     const payload = { id:input.id,noteId:input.noteId,userId:this.userId,workspaceId:scope.workspaceId,
-      filename:input.filename,mimeType:input.mimeType,size:stored.size,hash:stored.sha256,createdAt:savedAt };
+      filename:input.filename,mimeType:input.mimeType,size:stored.size,hash:stored.sha256,createdAt:savedAt,
+      // 不是手动上传也要明确写 null：缺少这个字段会被当成来源未知，服务端不敢清理。
+      uploadSource:input.uploadSource ?? null };
     try {
       await this.db.transaction(async (tx) => {
         await tx.run(`INSERT INTO attachments (

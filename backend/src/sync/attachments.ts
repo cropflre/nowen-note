@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import type { EnabledFeaturesConfig } from "../middleware/acl";
 import { syncRetryDelayMs } from "./constants";
 import { logSyncInfo, logSyncWarn } from "./log";
 
@@ -111,6 +112,9 @@ export function rebindAttachmentProfile(
     INSERT INTO attachment_sync_state (attachmentId, profileId, status, remoteOnly, updatedAt)
     VALUES (?, ?, 'synced', 0, datetime('now'))
     ON CONFLICT(attachmentId) DO UPDATE SET
+      -- 换了服务器：旧服务器确认过内容，不代表新服务器也有。
+      remoteConfirmed = CASE WHEN attachment_sync_state.profileId IS excluded.profileId
+        THEN attachment_sync_state.remoteConfirmed ELSE 0 END,
       profileId = excluded.profileId,
       updatedAt = datetime('now')
   `).run(attachmentId, profileId);
@@ -126,6 +130,7 @@ export function markAttachmentDownloaded(
     UPDATE attachment_sync_state
     SET remoteOnly = 0,
         status = 'synced',
+        remoteConfirmed = 1,
         profileId = COALESCE(?, profileId),
         retryCount = 0,
         lastError = NULL,
@@ -224,6 +229,94 @@ export function listPendingUploads(
   `).all(limit) as AttachmentSyncRow[];
 }
 
+// ---------------------------------------------------------------------------
+// 团队空间的上传
+// ---------------------------------------------------------------------------
+
+export interface WorkspaceUploadTarget {
+  profileId: string;
+  workspaceId: string;
+  /** 空间功能开关（/scopes 下发）；缺省视为开启，旧版服务端不下发。 */
+  features?: EnabledFeaturesConfig;
+}
+
+/**
+ * 换多少次请求也不会成功、要等权限或内容变化的失败。按失败次数退避（每次加 1 小时，最多 6 小时），
+ * 不在每轮同步里重发整个文件；网络与服务端错误仍按周期重试。
+ */
+const BACKOFF_UPLOAD_ERRORS = "'SCOPE_FORBIDDEN','ACCESS_REVOKED','VALIDATION_FAILED','INVALID_PAYLOAD','LOCAL_BLOB_MISSING'";
+
+const DUE_UPLOAD_SQL = `s.status IN ('pending','failed') AND NOT (
+  s.status = 'failed' AND COALESCE(s.lastError, '') IN (${BACKOFF_UPLOAD_ERRORS})
+  AND datetime(COALESCE(s.lastAttemptAt, '1970-01-01'), '+' || MIN(s.retryCount, 6) || ' hours') > datetime('now'))`;
+
+const UNCONFIRMED_SQL = "s.status = 'synced' AND s.remoteConfirmed = 0";
+
+/** 本 Profile 登记、属于该团队空间、空间功能开着、元数据已推送完的本机附件。 */
+function selectWorkspaceUploads(
+  db: Database.Database,
+  target: WorkspaceUploadTarget,
+  columns: string,
+  condition: string,
+  suffix = "",
+): unknown[] {
+  const files = target.features?.files !== false;
+  const notes = target.features?.notes !== false;
+  if (!files && !notes) return [];
+  // 文件管理里手动上传的归「文件」功能，其余是笔记附件。
+  const featureFilter = !files ? "AND a.uploadSource IS NOT 'file_manager'" : !notes ? "AND a.uploadSource IS 'file_manager'" : "";
+  return db.prepare(`
+    SELECT ${columns} FROM attachment_sync_state s
+    JOIN attachments a ON a.id = s.attachmentId
+    JOIN notes n ON n.id = a.noteId
+    WHERE s.profileId = ? AND n.workspaceId = ? AND s.remoteOnly = 0 ${featureFilter}
+      AND NOT EXISTS (SELECT 1 FROM sync_outbox o
+        WHERE o.profileId = s.profileId AND o.entityType = 'attachment' AND o.entityId = s.attachmentId
+          AND o.status IN ('pending','inflight','failed'))
+      AND (${condition})
+    ${suffix}
+  `).all(target.profileId, target.workspaceId);
+}
+
+export function listWorkspaceUploads(db: Database.Database, target: WorkspaceUploadTarget, limit: number): AttachmentSyncRow[] {
+  return selectWorkspaceUploads(db, target, "s.*", DUE_UPLOAD_SQL,
+    `ORDER BY s.retryCount ASC, s.updatedAt ASC LIMIT ${Math.max(1, Math.floor(limit))}`) as AttachmentSyncRow[];
+}
+
+/** 状态是 synced、但从未确认过服务端有内容的行。核对失败过的排到后面。 */
+export function listUnconfirmedUploads(db: Database.Database, target: WorkspaceUploadTarget, limit: number): AttachmentSyncRow[] {
+  return selectWorkspaceUploads(db, target, "s.*", UNCONFIRMED_SQL,
+    `ORDER BY s.retryCount ASC, s.updatedAt ASC LIMIT ${Math.max(1, Math.floor(limit))}`) as AttachmentSyncRow[];
+}
+
+/** 现在就能处理的团队附件数量（待核对 + 到期的待上传）。 */
+export function countWorkspaceUploadBacklog(db: Database.Database, target: WorkspaceUploadTarget): number {
+  const rows = selectWorkspaceUploads(db, target, "COUNT(*) AS count", `(${UNCONFIRMED_SQL}) OR (${DUE_UPLOAD_SQL})`);
+  return Number((rows[0] as { count: number } | undefined)?.count ?? 0);
+}
+
+export function markRemoteConfirmed(db: Database.Database, attachmentId: string): void {
+  db.prepare("UPDATE attachment_sync_state SET remoteConfirmed = 1, updatedAt = datetime('now') WHERE attachmentId = ?")
+    .run(attachmentId);
+}
+
+/** 服务端没有内容：改回待上传。 */
+export function markRemoteMissing(db: Database.Database, attachmentId: string): void {
+  db.prepare(`
+    UPDATE attachment_sync_state
+    SET status = 'pending', retryCount = 0, lastError = NULL, updatedAt = datetime('now')
+    WHERE attachmentId = ? AND status = 'synced'
+  `).run(attachmentId);
+}
+
+export function markRemoteCheckFailed(db: Database.Database, attachmentId: string): void {
+  db.prepare(`
+    UPDATE attachment_sync_state
+    SET retryCount = retryCount + 1, lastAttemptAt = datetime('now'), updatedAt = datetime('now')
+    WHERE attachmentId = ?
+  `).run(attachmentId);
+}
+
 /** 取出待下载附件（远端已有、本地缺二进制）。 */
 export function listPendingDownloads(
   db: Database.Database,
@@ -255,7 +348,7 @@ export function markUploading(db: Database.Database, attachmentId: string): void
 export function markUploaded(db: Database.Database, attachmentId: string): void {
   db.prepare(`
     UPDATE attachment_sync_state
-    SET status = 'synced', lastError = NULL, updatedAt = datetime('now')
+    SET status = 'synced', remoteConfirmed = 1, lastError = NULL, updatedAt = datetime('now')
     WHERE attachmentId = ?
   `).run(attachmentId);
 }

@@ -82,4 +82,24 @@ describe("inlineCommentAnchor", () => {
     })!;
     expect(parseTextCommentAnchor(serializeTextCommentAnchor(anchor))).toEqual(anchor);
   });
+
+  it("supports html and markdown-preview anchors without losing compatibility", () => {
+    for (const editor of ["html", "markdown-preview"] as const) {
+      const text = "导语：这是需要批注的核心结论，后文继续说明。";
+      const start = text.indexOf("核心结论");
+      const anchor = buildTextCommentAnchor({
+        editor,
+        documentText: text,
+        start,
+        end: start + "核心结论".length,
+      })!;
+      const parsed = parseTextCommentAnchor(serializeTextCommentAnchor(anchor));
+      expect(parsed).toEqual(anchor);
+      expect(resolveTextCommentAnchor(text, parsed!)).toEqual({
+        start,
+        end: start + "核心结论".length,
+        exact: true,
+      });
+    }
+  });
 });

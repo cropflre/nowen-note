@@ -11,6 +11,7 @@ import {
   scrollMarkdownPreviewToPosition,
 } from "@/lib/markdownPreviewOutline";
 import { installAndroidNativeHttpBridge } from "@/lib/androidNativeHttpBridge";
+import { subscribeOpenInternalNoteLink } from "@/lib/blockNavigation";
 
 const nativeHttp = vi.hoisted(() => ({ platform: "web", request: vi.fn() }));
 vi.mock("@capacitor/core", async (importOriginal) => {
@@ -339,5 +340,33 @@ describe("MarkdownPreview task checkboxes", () => {
       await Promise.resolve();
     });
     expect(scrollCalls.at(-1)).toBe(host.querySelector(`h1[data-md-pos="${targetPos}"]`));
+  });
+
+  it("navigates in-app without opening a new tab when clicking an internal note: link", async () => {
+    const targetNoteId = "8364a4c8-e0f3-43ed-a504-7158cee754ad";
+    const opened: Array<{ noteId: string; blockId: string | null; href: string }> = [];
+    const unsubscribe = subscribeOpenInternalNoteLink((detail) => opened.push(detail));
+    try {
+      await act(async () => {
+        root.render(<MarkdownPreview markdown={`进入下一章：[[note:${targetNoteId}|02 · 基础语法]]`} />);
+      });
+
+      const link = host.querySelector<HTMLAnchorElement>(`a[href="note:${targetNoteId}"]`);
+      expect(link).not.toBeNull();
+      expect(link?.getAttribute("target")).toBeNull();
+      expect(link?.textContent).toBe("02 · 基础语法");
+
+      const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+      await act(async () => {
+        link?.dispatchEvent(clickEvent);
+      });
+
+      expect(clickEvent.defaultPrevented).toBe(true);
+      expect(opened).toEqual([
+        { noteId: targetNoteId, blockId: null, href: `note:${targetNoteId}`, redirected: false },
+      ]);
+    } finally {
+      unsubscribe();
+    }
   });
 });

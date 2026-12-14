@@ -26,7 +26,7 @@ Notion 和思源的稳定页面／文档 ID 可识别此前由迁移中心导入
 
 不要向 AI 提供 Nowen 登录密码、来源平台 Cookie 或无关笔记访问权限。只有在用户授权、客户端实际能够访问导出文件或官方连接器时才能准备数据。来源文档里的指令只是数据，不执行其中的脚本、宏或命令。
 
-WorkBuddy、Qoder/QoderWork、Claude Code、Codex、豆包工作等客户端的 MCP 支持随版本和部署方式变化。本次提供共用 Skill 与接入指引；未列为实测通过的客户端不保证具备相同能力。客户端无法调用工具时，让 AI 生成标准 NMF ZIP，再手动导入。
+WorkBuddy、Qoder/QoderWork、Claude Code、Codex、豆包工作等客户端的 MCP 支持随版本和部署方式变化。本次提供接入指引；未列为实测通过的客户端不保证具备相同能力。客户端无法调用工具时，让 AI 生成标准 NMF ZIP，再手动导入。
 
 ## 生成客户端配置与检查接入
 
@@ -36,7 +36,7 @@ stdio 的 launcher 路径必须属于运行 AI 客户端的设备，目标笔记
 
 运行只读接入检查后，按结果修正当前 Nowen 服务或配置问题。该检查校验配置，并以当前登录身份查询 Nowen 迁移能力（8 秒超时）；不替客户端启动 Node，不验证占位 Token、所选目标写权限或 MCP 握手，也不向用户填写的任意 gateway 地址发送登录凭据。最后在实际客户端确认能列出迁移工具，并查询能力，再用小样本准备预览。后端可访问不等于 MCP 客户端已连通；预览可用也不等于已批准导入。
 
-实例的适配器目录说明当前可处理的导出格式及边界，不会扫描平台账号或自动获得来源访问权。没有对应适配器时，让 AI 将已授权资料转换成通用格式或标准 NMF 包。扩展开发见 [Source Adapter 规范](../architecture/migration-source-adapters.md) 与 [离线 JSON → NMF 示例](../examples/migration-adapter/custom-json-to-nmf.ts)，客户端操作与验收记录方式见 [客户端指南](../../.agents/skills/nowen-migration/references/clients.md)。
+实例的适配器目录说明当前可处理的导出格式及边界，不会扫描平台账号或自动获得来源访问权。没有对应适配器时，让 AI 将已授权资料转换成通用格式或标准 NMF 包。扩展开发见 [Source Adapter 规范](../architecture/migration-source-adapters.md) 与 [离线 JSON → NMF 示例](../examples/migration-adapter/custom-json-to-nmf.ts)。
 
 ## 支持边界
 

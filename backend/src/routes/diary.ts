@@ -4,9 +4,10 @@
  * 模块组成：
  *   - diaryRouter（默认导出）：受 JWT 保护的业务接口（发布 / 时间线 / 删除 /
  *     统计 / 图片上传 / 删除孤儿图片）。挂在 /api/diary。
- *   - handleDownloadDiaryImage：不走 JWT 的下载 handler。原因同
+ *   - handleDownloadDiaryImage：挂在 JWT 之前的下载 handler，原因同
  *     attachments.handleDownloadAttachment：<img> 标签的原生请求不会自动带
- *     Authorization header。授权模型也保持一致 ——「id 不可枚举（uuid）」。
+ *     Authorization header。凭签名地址下载（接口返回的 accessUrls，逐请求复核权限）；
+ *     带登录凭证的请求走 diaryRouter 上的同路径路由。
  *
  * 图片上传时序：
  *   1) 前端选好图后立刻 POST /api/diary/attachments 上传，拿到 { id, url }
@@ -24,13 +25,13 @@
  * 发布/编辑时走 attachments 字段，与 images/media 分开存放，不占 9 图 / 1 视频额度。
  */
 import { Hono } from "hono";
-import type { Context } from "hono";
+import type { Context, Next } from "hono";
 import { getDb, isRuntimeDatabaseDeferred } from "../db/schema";
 import crypto from "crypto";
 import {
+  directAttachmentDownload,
   encodeContentDispositionFilename,
   ensureAttachmentsDir,
-  MIME_TO_EXT,
 } from "./attachments";
 import {
   deleteAttachmentObject,
@@ -39,6 +40,8 @@ import {
   getAttachmentSize,
   readAttachmentRange,
 } from "../services/attachment-storage";
+import { createDiaryAccessUrls, isLegacyPublicUrlEnabled, verifyAttachmentSignature } from "../lib/attachment-signed-url";
+import { findViewableDiaryAttachment } from "../services/diaryAttachmentAccess";
 import {
   getUserWorkspaceRole,
   canManageResource,
@@ -47,12 +50,14 @@ import {
 import { diaryAttachmentsRepository } from "../repositories";
 import { normalizeUtcDateBound, normalizeUtcInputToSql } from "../lib/utc-time";
 import { normalizeDiaryFileAttachments, type DiaryFileAttachment } from "../lib/diary-file-attachments";
+import { shouldInlineTaskAttachment } from "../lib/task-attachment-policy";
 import {
-  getTaskAttachmentExtension,
-  getTaskAttachmentMaxSizeBytes,
-  isBlockedTaskAttachment,
-  shouldInlineTaskAttachment,
-} from "../lib/task-attachment-policy";
+  checkDiaryUpload,
+  MAX_DIARY_IMAGE_SIZE,
+  MAX_DIARY_VIDEO_SIZE,
+  mediaTypeFromMime,
+  type DiaryMediaType,
+} from "../lib/diary-upload-policy";
 
 const diary = new Hono();
 
@@ -101,10 +106,6 @@ const DEFAULT_MAX_VIDEOS_PER_DIARY = 1;
 const MIN_VIDEOS_PER_DIARY = 1;
 const MAX_VIDEOS_PER_DIARY_UPPER_BOUND = 10;
 
-// 单张图片大小上限（字节）。比 notes 的 50MB 更保守，因为说说量大、不应被截图怼爆磁盘
-const MAX_DIARY_IMAGE_SIZE = 10 * 1024 * 1024;
-const MAX_DIARY_VIDEO_SIZE = 100 * 1024 * 1024;
-
 function parseBoundedIntEnv(
   raw: string | undefined,
   fallback: number,
@@ -147,31 +148,6 @@ export function getDiaryLimits(): DiaryMediaLimits {
   };
 }
 
-// 允许的图片 MIME（与 attachments 路由对齐，但不收 svg —— 防止 XSS 飘到时间线）
-const ALLOWED_DIARY_IMAGE_MIMES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "image/bmp",
-]);
-
-const ALLOWED_DIARY_VIDEO_MIMES = new Set([
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-  "video/3gpp",
-]);
-
-const DIARY_VIDEO_MIME_TO_EXT: Record<string, string> = {
-  "video/mp4": "mp4",
-  "video/webm": "webm",
-  "video/quicktime": "mov",
-  "video/3gpp": "3gp",
-};
-
-type DiaryMediaType = "image" | "video";
-
 interface DiaryMediaItem {
   id: string;
   type: DiaryMediaType;
@@ -200,13 +176,6 @@ interface DiaryRow {
    * 仅在 list 接口（/timeline）填充，单条创建/单条返回也会顺手填上保持契约一致。
    */
   creatorName?: string | null;
-}
-
-function mediaTypeFromMime(mime: string | null | undefined): DiaryMediaType | null {
-  const m = (mime || "").toLowerCase();
-  if (ALLOWED_DIARY_IMAGE_MIMES.has(m)) return "image";
-  if (ALLOWED_DIARY_VIDEO_MIMES.has(m)) return "video";
-  return null;
 }
 
 function parseDiaryImages(raw: string | null | undefined): string[] {
@@ -239,12 +208,13 @@ function parseDiaryMedia(raw: string | null | undefined): DiaryMediaItem[] {
   }
 }
 
-function rowToDiary(row: DiaryRow) {
+function rowToDiary(row: DiaryRow, viewerId: string) {
   const images = parseDiaryImages(row.images);
   let media = parseDiaryMedia(row.media);
   if (media.length === 0 && images.length > 0) {
     media = images.map((id) => ({ id, type: "image" as const }));
   }
+  const attachments = normalizeDiaryFileAttachments(row.attachments);
   return {
     id: row.id,
     userId: row.userId,
@@ -253,7 +223,8 @@ function rowToDiary(row: DiaryRow) {
     mood: row.mood,
     images,
     media,
-    attachments: normalizeDiaryFileAttachments(row.attachments),
+    attachments,
+    accessUrls: createDiaryAccessUrls(viewerId, [...media.map((item) => item.id), ...images, ...attachments.map((item) => item.id)]),
     createdAt: row.createdAt,
     creatorName: row.creatorName ?? null,
   };
@@ -434,9 +405,12 @@ function listDiaryAttachmentPaths(ids: string[]): string[] {
   }
 }
 
+/** 在记录删除之后调用。「复制到个人空间」的说说与原件共用文件，还有记录在用就保留。 */
 async function deleteDiaryAttachmentFiles(paths: string[]): Promise<number> {
+  const inUse = getDb().prepare("SELECT 1 FROM diary_attachments WHERE path = ? LIMIT 1");
   let removed = 0;
   for (const filePath of paths) {
+    if (inUse.get(filePath)) continue;
     try {
       await deleteAttachmentObject(filePath);
       removed++;
@@ -445,10 +419,6 @@ async function deleteDiaryAttachmentFiles(paths: string[]): Promise<number> {
     }
   }
   return removed;
-}
-
-async function deleteDiaryMediaFilesByIds(ids: string[]): Promise<number> {
-  return deleteDiaryAttachmentFiles(listDiaryAttachmentPaths(ids));
 }
 
 // ===========================================================================
@@ -595,7 +565,7 @@ diary.post("/", requireWorkspaceFeature("diaries"), async (c) => {
   }
 
   const created = db.prepare("SELECT * FROM diaries WHERE id = ?").get(id) as DiaryRow;
-  return c.json(rowToDiary(created), 201);
+  return c.json(rowToDiary(created, userId), 201);
 });
 
 // ---------------------------------------------------------------------------
@@ -730,7 +700,7 @@ diary.get("/timeline", requireWorkspaceFeature("diaries"), (c) => {
   const nextCursor = rows.length > 0 ? rows[rows.length - 1].createdAt : null;
 
   return c.json({
-    items: rows.map(rowToDiary),
+    items: rows.map((row) => rowToDiary(row, userId)),
     hasMore,
     nextCursor,
   });
@@ -821,7 +791,7 @@ diary.put("/:id", (c) => {
       !mediaProvided &&
       !requestedFileIds
     ) {
-      return c.json(rowToDiary(row));
+      return c.json(rowToDiary(row, userId));
     }
 
     // 准备媒体差集（仅当调用方显式传入 media/images 时才处理）
@@ -958,7 +928,7 @@ diary.put("/:id", (c) => {
           WHERE diaries.id = ?`,
       )
       .get(id) as DiaryRow;
-    return c.json(rowToDiary(updated));
+    return c.json(rowToDiary(updated, userId));
   })();
 });
 
@@ -979,12 +949,12 @@ diary.delete("/:id", async (c) => {
     return c.json({ error: "无权删除该说说", code: "FORBIDDEN" }, 403);
   }
 
-  // 先查出图片 id（DELETE CASCADE 之后行就没了，查不到 path）
-  const imgIds = diaryAttachmentsRepository.listIdsByDiaryId(id);
+  // 先记下文件路径（DELETE CASCADE 之后行就没了，查不到 path）
+  const paths = listDiaryAttachmentPaths(diaryAttachmentsRepository.listIdsByDiaryId(id));
 
-  await deleteDiaryMediaFilesByIds(imgIds);
   // diary_attachments 通过 ON DELETE CASCADE 自动清理
   db.prepare("DELETE FROM diaries WHERE id = ?").run(id);
+  await deleteDiaryAttachmentFiles(paths);
   return c.json({ success: true });
 });
 
@@ -1079,40 +1049,9 @@ diary.post("/attachments", requireWorkspaceFeature("diaries"), async (c) => {
   }
 
   const kind: "media" | "file" = body.kind === "file" ? "file" : "media";
-  let mime: string;
-  let mediaType: DiaryMediaType | null = null;
-  let ext: string;
-  if (kind === "file") {
-    mime = (file.type || "application/octet-stream").toLowerCase().split(";")[0].trim() || "application/octet-stream";
-    const maxSize = getTaskAttachmentMaxSizeBytes();
-    if (file.size > maxSize) {
-      return c.json({ error: `文件过大（最大 ${Math.floor(maxSize / 1024 / 1024)}MB）` }, 413);
-    }
-    if (isBlockedTaskAttachment(file.name || "", mime)) {
-      return c.json({ error: "出于安全原因，不支持上传可执行或脚本类文件" }, 415);
-    }
-    ext = getTaskAttachmentExtension(file.name || "", mime);
-  } else {
-    mime = (file.type || "application/octet-stream").toLowerCase();
-    mediaType = mediaTypeFromMime(mime);
-    if (!mediaType) {
-      return c.json({ error: `不支持的 MIME 类型: ${mime}` }, 415);
-    }
-
-    const sizeLimit = mediaType === "video" ? MAX_DIARY_VIDEO_SIZE : MAX_DIARY_IMAGE_SIZE;
-    if (file.size > sizeLimit) {
-      return c.json(
-        {
-          error:
-            mediaType === "video"
-              ? `视频过大（最大 ${MAX_DIARY_VIDEO_SIZE / 1024 / 1024}MB）`
-              : `图片过大（最大 ${MAX_DIARY_IMAGE_SIZE / 1024 / 1024}MB）`,
-        },
-        413,
-      );
-    }
-    ext = MIME_TO_EXT[mime] || DIARY_VIDEO_MIME_TO_EXT[mime] || "bin";
-  }
+  const checked = checkDiaryUpload(kind, file.type, file.size, file.name || "");
+  if ("error" in checked) return c.json({ error: checked.error }, checked.status);
+  const { mime, mediaType, ext } = checked;
 
   // 单用户当前悬空附件数限制：防止恶意客户端只上传不发布把磁盘怼爆。
   // 这里用一个简单上限 50 张：正常用户撑死也就一次发 9 张；触发就回 429。
@@ -1155,6 +1094,7 @@ diary.post("/attachments", requireWorkspaceFeature("diaries"), async (c) => {
     {
       id,
       url: `/api/diary/attachments/${id}`,
+      accessUrls: createDiaryAccessUrls(userId, [id]),
       mimeType: mime,
       size: file.size,
       filename: displayName,
@@ -1162,6 +1102,28 @@ diary.post("/attachments", requireWorkspaceFeature("diaries"), async (c) => {
     },
     201,
   );
+});
+
+/**
+ * 批量换取展示地址：草稿里的上传、手机端本地时间线等拿不到接口随附的地址时使用。
+ * 只返回当前用户能看的那些。
+ */
+diary.post("/attachments/access-urls", async (c) => {
+  const userId = c.req.header("X-User-Id") || "";
+  const body = await c.req.json().catch(() => null);
+  if (!Array.isArray(body?.ids) || body.ids.length > 500 || body.ids.some((id: unknown) => typeof id !== "string")) {
+    return c.json({ error: "请提供最多 500 个附件 ID", code: "INVALID_ATTACHMENT_IDS" }, 400);
+  }
+  return c.json({ accessUrls: createDiaryAccessUrls(userId, body.ids) });
+});
+
+// 带登录凭证直接下载（走完 JWT 中间件，X-User-Id 由服务端写入）。
+diary.get("/attachments/:id", (c) => {
+  const id = c.req.param("id");
+  if (!findViewableDiaryAttachment(id, c.req.header("X-User-Id") || "")) {
+    return c.json({ error: "无权访问该附件", code: "FORBIDDEN" }, 403);
+  }
+  return sendDiaryAttachment(c, id);
 });
 
 /**
@@ -1199,13 +1161,31 @@ diary.delete("/attachments/:id", async (c) => {
 // ===========================================================================
 
 /**
- * 下载一个说说媒体或文件附件。授权模型同 attachments.handleDownloadAttachment：
- *   - id 是 uuid，不可枚举即天然权限；
- *   - <img> 标签拿不到 Authorization header 所以不能走 JWT；
- *   - 图片/视频媒体可以走长缓存（uuid 文件名不可变）；文件附件按任务附件策略私有缓存。
+ * JWT 中间件之前的下载入口：
+ *   1. 带签名地址（?exp=&sig=&scope=）→ 复核当前权限后返回；
+ *   2. 带 Authorization → 交给中间件之后的同路径路由验证身份；
+ *   3. 裸链只在 ATTACHMENT_LEGACY_PUBLIC_URL=true 时放行。
  */
-export async function handleDownloadDiaryImage(c: Context): Promise<Response> {
+export async function handleDownloadDiaryImage(c: Context, next?: Next): Promise<Response | void> {
   const id = c.req.param("id");
+  const exp = c.req.query("exp"), sig = c.req.query("sig"), scope = c.req.query("scope");
+  if (exp && sig && scope) {
+    const verified = verifyAttachmentSignature(id, exp, sig, scope, "diary");
+    if (!verified.valid) {
+      return c.json({ error: "签名无效或已过期", code: "INVALID_SIGNATURE", reason: verified.reason }, 403);
+    }
+    return sendDiaryAttachment(c, id);
+  }
+  if (next && c.req.header("Authorization")) return next();
+  if (!isLegacyPublicUrlEnabled()) return c.json({ error: "需要签名 URL 或登录凭证", code: "SIGNATURE_REQUIRED" }, 401);
+  return sendDiaryAttachment(c, id);
+}
+
+/**
+ * 返回说说附件内容。调用前必须已经完成授权。
+ *   - 图片/视频媒体按不可变内容长缓存（仅浏览器私有缓存）；文件附件按任务附件策略私有缓存。
+ */
+async function sendDiaryAttachment(c: Context, id: string): Promise<Response> {
   const db = getDb();
   const row = db
     .prepare("SELECT id, mimeType, path, kind, filename FROM diary_attachments WHERE id = ?")
@@ -1215,6 +1195,10 @@ export async function handleDownloadDiaryImage(c: Context): Promise<Response> {
   // 文件附件沿用任务附件的响应策略：私有缓存 + nosniff；只有图片/PDF/音视频/安全文本
   // 内联展示，其余类型或 ?download=1 按附件下载并带上原始文件名。图片/视频媒体不变。
   const isFile = row.kind === "file";
+  if (isFile && c.req.query("download") === "1") {
+    const redirect = await directAttachmentDownload(c, row.path, row.filename || "attachment");
+    if (redirect) return redirect;
+  }
   const isVideo = row.mimeType.startsWith("video/");
   const supportsRange = isVideo || (isFile && row.mimeType.startsWith("audio/"));
   const cacheHeaders: Record<string, string> = isFile
@@ -1225,7 +1209,7 @@ export async function handleDownloadDiaryImage(c: Context): Promise<Response> {
       }
     : {
         "Content-Type": row.mimeType || "application/octet-stream",
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": "private, max-age=31536000, immutable",
       };
   if (isFile && (c.req.query("download") === "1" || !shouldInlineTaskAttachment(row.mimeType))) {
     cacheHeaders["Content-Disposition"] = encodeContentDispositionFilename(row.filename || "attachment");
@@ -1328,8 +1312,9 @@ async function sweepOrphanDiaryImages(): Promise<number> {
       .replace("T", " ");
     const ids = diaryAttachmentsRepository.listExpiredOrphans(cutoffIso);
     if (!ids.length) return 0;
-    const removed = await deleteDiaryMediaFilesByIds(ids);
+    const paths = listDiaryAttachmentPaths(ids);
     diaryAttachmentsRepository.deleteByIds(ids);
+    const removed = await deleteDiaryAttachmentFiles(paths);
     if (removed > 0) {
       console.log(
         `[diary] swept ${ids.length} orphan diary images (unlinked ${removed} files)`,

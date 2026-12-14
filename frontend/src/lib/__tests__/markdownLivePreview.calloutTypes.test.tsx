@@ -8,11 +8,11 @@ import { markdown } from "@codemirror/lang-markdown";
 import { markdownLivePreviewExtension } from "@/lib/markdownLivePreview";
 
 const CALLOUTS = [
-  { type: "NOTE", title: "Note", body: "Note正文", className: "border-blue-400/70" },
-  { type: "TIP", title: "Tip", body: "Tip正文", className: "border-emerald-400/70" },
-  { type: "IMPORTANT", title: "Important", body: "Important正文", className: "border-violet-400/70" },
-  { type: "WARNING", title: "Warning", body: "Warning正文", className: "border-amber-400/80" },
-  { type: "CAUTION", title: "Caution", body: "Caution正文", className: "border-red-400/80" },
+  { type: "NOTE", title: "Note", body: "Note正文", className: "cm-lp-callout-note" },
+  { type: "TIP", title: "Tip", body: "Tip正文", className: "cm-lp-callout-tip" },
+  { type: "IMPORTANT", title: "Important", body: "Important正文", className: "cm-lp-callout-important" },
+  { type: "WARNING", title: "Warning", body: "Warning正文", className: "cm-lp-callout-warning" },
+  { type: "CAUTION", title: "Caution", body: "Caution正文", className: "cm-lp-callout-caution" },
 ] as const;
 
 beforeAll(() => {
@@ -51,7 +51,7 @@ async function flushPreview() {
 }
 
 describe("Markdown live preview SiYuan Callouts", () => {
-  it("renders NOTE, TIP, IMPORTANT, WARNING and CAUTION while preserving Markdown source", async () => {
+  it("renders NOTE, TIP, IMPORTANT, WARNING and CAUTION inline while preserving Markdown source", async () => {
     for (const expected of CALLOUTS) {
       const parent = document.createElement("div");
       document.body.appendChild(parent);
@@ -72,12 +72,12 @@ describe("Markdown live preview SiYuan Callouts", () => {
 
       await flushPreview();
 
-      const blockquote = parent.querySelector(".cm-live-preview-render blockquote");
-      expect(blockquote, `${expected.type} should render`).not.toBeNull();
-      expect(blockquote?.className).toContain(expected.className);
-      expect(blockquote?.textContent).toContain(expected.title);
-      expect(blockquote?.textContent).toContain(expected.body);
-      expect(blockquote?.textContent).not.toContain(`[!${expected.type}]`);
+      const lines = Array.from(parent.querySelectorAll<HTMLElement>(`.cm-line.${expected.className}`));
+      expect(lines, `${expected.type} should render`).toHaveLength(2);
+      const text = lines.map((line) => line.textContent).join("\n");
+      expect(text).toContain(expected.title);
+      expect(text).toContain(expected.body);
+      expect(text).not.toContain(`[!${expected.type}]`);
       expect(view.state.doc.toString()).toContain(source);
 
       view.destroy();

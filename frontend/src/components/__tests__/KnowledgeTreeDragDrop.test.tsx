@@ -219,7 +219,12 @@ describe("knowledge tree native drag and drop", () => {
     await act(async () => {
       saveKnowledgeTreeSortMode("title-desc");
     });
-    expect(candidateButtons()[0].textContent).toContain("驰铭-13010219_CM5015C-新建文件夹");
+    // 标题排序用运行环境的 locale：zh-CN 下拼音排序会把中文排在拉丁字母前，故按同一规则求期望值
+    const folderTitlesDesc = ["A01-包工包料", "A02-来料加工", "驰铭-13010219_CM5015C-新建文件夹"]
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" }));
+    expect(candidateButtons().slice(0, 3).map((btn) => btn.textContent)).toEqual(
+      folderTitlesDesc.map((title) => (title.startsWith("驰铭") ? `${title}A02-来料加工` : title)),
+    );
 
     // Folders-only toggle filters out documents.
     const foldersOnlyBtn = Array.from(movePanel().querySelectorAll("button")).find((btn) => btn.textContent?.includes("仅文件夹"))!;

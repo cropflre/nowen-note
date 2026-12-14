@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import AccountSelect from "./AccountSelect";
 import { financeApi } from "./financeApi";
 import { CategoryIcon } from "./financeAppearance";
-import { centsToYuanInput, parseYuanToCents } from "./financeFormat";
-import type { FinanceTransaction, FinanceTransactionInput, FinanceTransactionType } from "./financeTypes";
-import { Field, Modal, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
+import { centsToYuanInput, groupCategories, parseYuanToCents } from "./financeFormat";
+import type { FinanceCategory, FinanceTransaction, FinanceTransactionInput, FinanceTransactionType } from "./financeTypes";
+import { Field, Modal, Segmented, CategoryOptions, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
 
 type EditableType = Exclude<FinanceTransactionType, "adjustment">;
 const TYPES: EditableType[] = ["expense", "income", "transfer"];
@@ -88,8 +89,37 @@ export default function TransactionDialog({
     if (!activeAccounts.some((account) => account.id === accountId)) setAccountId(activeAccounts[0]?.id ?? "");
   }, [accountId, activeAccounts, editing, open]);
 
-  const kindCategories = categories.filter((category) => category.kind === type);
+  const groups = groupCategories(categories.filter((category) => category.kind === type));
+  const activeGroup = groups.find(({ parent, children }) =>
+    parent.id === categoryId || children.some((child) => child.id === categoryId),
+  );
   const assetCategories = categories.filter((category) => category.kind === "asset");
+
+  const categoryButton = (category: FinanceCategory, expandable = false) => {
+    const selected = categoryId === category.id;
+    const expanded = activeGroup?.parent.id === category.id;
+    const Arrow = expanded ? ChevronDown : ChevronRight;
+    const label = categoryLabel(t, category.kind, category.systemKey, category.name);
+    return (
+      <button
+        key={category.id}
+        type="button"
+        aria-pressed={selected}
+        aria-expanded={expandable ? expanded : undefined}
+        onClick={() => setCategoryId(selected ? category.parentId ?? null : category.id)}
+        className={cn(
+          "inline-flex min-h-10 max-w-full items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-accent-primary motion-reduce:transition-none sm:min-h-8",
+          selected ? "border-accent-primary bg-accent-primary/12 text-accent-primary"
+            : expanded ? "border-accent-primary/50 text-accent-primary"
+              : "border-app-border text-tx-secondary hover:bg-app-hover",
+        )}
+      >
+        {category.icon && <CategoryIcon category={category} size={12} className="h-4 w-4 rounded" />}
+        <span className="truncate" title={label}>{label}</span>
+        {expandable && <Arrow aria-hidden size={12} className="shrink-0" />}
+      </button>
+    );
+  };
 
   const submit = async (andNew: boolean) => {
     if (saving) return;
@@ -193,24 +223,13 @@ export default function TransactionDialog({
           <div className="space-y-1">
             <span className="text-xs font-medium text-tx-secondary">{t("finance.dialog.category")}</span>
             <div className="flex flex-wrap gap-1.5">
-              {kindCategories.map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  aria-pressed={categoryId === category.id}
-                  onClick={() => setCategoryId(categoryId === category.id ? null : category.id)}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors",
-                    categoryId === category.id
-                      ? "border-accent-primary bg-accent-primary/12 text-accent-primary"
-                      : "border-app-border text-tx-secondary hover:bg-app-hover",
-                  )}
-                >
-                  {category.icon && <CategoryIcon category={category} size={12} className="h-4 w-4 rounded" />}
-                  {categoryLabel(t, category.kind, category.systemKey, category.name)}
-                </button>
-              ))}
+              {groups.map(({ parent, children }) => categoryButton(parent, children.length > 0))}
             </div>
+            {activeGroup && activeGroup.children.length > 0 && (
+              <div role="group" aria-label={t("finance.categories.addChild")} className="flex flex-wrap gap-1.5 border-l-2 border-accent-primary/35 pl-2">
+                {activeGroup.children.map((child) => categoryButton(child))}
+              </div>
+            )}
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -269,9 +288,7 @@ export default function TransactionDialog({
                 <Field label={t("finance.dialog.assetCategory")}>
                   <select value={assetCategoryId} onChange={(event) => setAssetCategoryId(event.target.value)} className={inputClass}>
                     <option value="">{t("finance.common.none")}</option>
-                    {assetCategories.map((category) => (
-                      <option key={category.id} value={category.id}>{categoryLabel(t, "asset", category.systemKey, category.name)}</option>
-                    ))}
+                    <CategoryOptions categories={assetCategories} />
                   </select>
                 </Field>
               </div>

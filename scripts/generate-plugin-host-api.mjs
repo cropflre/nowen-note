@@ -79,7 +79,6 @@ function validateHostContract(value) {
     if (permissions.has(permission.id)) fail(`重复 permission ${permission.id}`);
     permissions.add(permission.id);
   }
-  if (permissions.has("attachments:write")) fail("V2.1 R1 不得提前开放 attachments:write");
 
   const combinationPermissions = uniqueStrings(value.combinationPermissions, "combinationPermissions");
   for (const permission of combinationPermissions) if (!permissions.has(permission)) fail(`组合权限未声明: ${permission}`);
@@ -187,6 +186,7 @@ function hostRuntimeEntries(host) {
 
 function renderBackendHost(host) {
   const supportedPermissions = [...new Set([
+    ...host.permissions.map((entry) => entry.id),
     ...host.methods.map((entry) => entry.permission).filter(Boolean),
     ...host.combinationPermissions,
   ])].sort(compareCodePoints);
@@ -201,6 +201,7 @@ const INTERFACE_NAMES = {
   attachments: "AttachmentsApi",
   diary: "DiaryApi",
   mindmaps: "MindmapsApi",
+  ai: "AiApi",
   storage: "StorageApi",
   data: "PluginDataApi",
   external: "ExternalApi",

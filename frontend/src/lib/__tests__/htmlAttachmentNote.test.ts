@@ -92,6 +92,31 @@ describe("convertHtmlToTiptapNote", () => {
     expect(nodesOfType(doc, "codeBlock")[0].content?.[0].text).toBe("line1\nline2");
     expect(nodesOfType(doc, "bulletList")).toHaveLength(0);
   });
+
+  it("strips hidden watermarks, zero-width chars and WeChat ad widgets while preserving colspan/rowspan tables in wholeDocument mode", () => {
+    const wechatHtml = [
+      `<p style="-webkit-tap-highlight-color: transparent;">正\u200B文前<span style="font-size:0px">隐藏水印1</span><span style="color:transparent">隐藏水印2</span><span style="opacity:0">隐藏水印3</span><span style="display:none">隐藏水印4</span>正文后 👨‍👩‍👧‍👦</p>`,
+      `<div style="width:0;height:0;overflow:hidden">零宽盲水印</div>`,
+      `<table style="width:569px"><tbody>`,
+      `<tr><td colspan="2" style="border-color:#888888"><section><span>知识占比表</span></section></td></tr>`,
+      `<tr><td rowspan="2">数与代数</td><td>74%</td></tr>`,
+      `<tr><td>49%</td></tr>`,
+      `</tbody></table>`,
+      `<section class="mp_profile_iframe_wrp"><mp-common-profile data-pluginname="mpprofile">公众号名片</mp-common-profile></section>`,
+      `<section class="js_ad_area"><p>文末广告卡片</p></section>`,
+    ].join("");
+
+    const result = convertHtmlToTiptapNote(wechatHtml, { filename: "数学规划", wholeDocument: true });
+    const doc = JSON.parse(result.content);
+    const tables = nodesOfType(doc, "table");
+    const cells = nodesOfType(doc, "tableCell");
+
+    expect(result.contentText).toContain("正文前正文后 👨‍👩‍👧‍👦");
+    expect(result.contentText).not.toMatch(/隐藏水印|零宽盲水印|公众号名片|文末广告卡片|[\u200B\u200C\uFEFF]/);
+    expect(tables).toHaveLength(1);
+    expect(cells.some((cell) => cell.attrs?.colspan === 2)).toBe(true);
+    expect(cells.some((cell) => cell.attrs?.rowspan === 2)).toBe(true);
+  });
 });
 
 describe("decodeHtmlAttachmentBytes", () => {

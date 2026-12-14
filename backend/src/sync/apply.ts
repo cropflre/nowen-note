@@ -1,5 +1,7 @@
 import { assertPermanentNoteDeletion } from "./noteDeletion";
-import { applyAssetOrganization } from "./assetOrganization";
+import { applyAssetOrganization, readAssetMetadata } from "./assetOrganization";
+import { canManageAttachmentTrash, purgeTrashedRows, syncedDeletionRisk } from "../services/attachment-trash";
+import type { FileAttachmentAccessRow } from "../services/fileAttachmentAccess";
 import { TASK_SYNC_FIELDS, taskSyncValues } from "./taskFields.js";
 import { invalidTaskDateField } from "../lib/taskDates.js";
 import { guardTaskRecurrenceWrite, removeTaskOccurrences, taskRemovalRows } from "../lib/taskRecurrenceDeletion.js";
@@ -13,6 +15,7 @@ import type { SyncEntityType, SyncOperation } from "./types";
 import { normalizeNoteThemeId } from "../lib/noteThemeId";
 import { normalizeNoteColorMark } from "../lib/noteColorMark";
 import { normalizeDiaryFileAttachments } from "../lib/diary-file-attachments";
+import { KEEP_EXISTING_UPLOAD_SOURCE_SQL, syncedUploadSource } from "../lib/attachmentUploadSource";
 import { applyKnowledgeTreeStructureMutation } from "./knowledgeTreeStructure.js";
 import { SERVER_PUSH_MODE, applyNotebookUpserts, withNotebookLive } from "./notebookApply";
 
@@ -105,6 +108,21 @@ function recordApplied(
   );
 }
 
+/**
+ * 实体 ID 由客户端给出。同 ID 的行已经存在却不在本次推送的空间里时必须拒绝，
+ * 否则知道 ID 就能改到别的账号、别的空间的数据。
+ * `foreignRow` 依次接收：实体 ID、workspaceId、workspaceId、userId。
+ */
+function assertNotForeignRow(db: Database.Database, input: ApplyMutationInput, foreignRow: string): void {
+  const workspaceId = workspaceIdOf(input);
+  if (db.prepare(foreignRow).get(input.entityId, workspaceId, workspaceId, input.userId)) {
+    throw new SyncError("SCOPE_FORBIDDEN", "该记录不属于当前同步空间");
+  }
+}
+
+const foreignRowOf = (table: "diaries" | "mindmaps") =>
+  `SELECT 1 FROM ${table} WHERE id = ? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`;
+
 // ---------------------------------------------------------------------------
 // 各实体的写入
 // ---------------------------------------------------------------------------
@@ -173,10 +191,10 @@ function applyTag(db: Database.Database, input: ApplyMutationInput): number | nu
  */
 function applyNote(db: Database.Database, input: ApplyMutationInput): number | null {
   const existing = db.prepare(`
-    SELECT version, themeId, colorMark, content, contentFormat, note_type FROM notes WHERE id = ? AND workspaceId IS ?
+    SELECT version, notebookId, themeId, colorMark, content, contentFormat, note_type FROM notes WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)
   `).get(input.entityId, workspaceIdOf(input), workspaceIdOf(input), input.userId) as
-    | { version: number; themeId: string | null; colorMark: string | null; content: string; contentFormat: string; note_type: string | null }
+    | { version: number; notebookId: string; themeId: string | null; colorMark: string | null; content: string; contentFormat: string; note_type: string | null }
     | undefined;
 
   if (input.operation === "delete") {
@@ -198,6 +216,15 @@ function applyNote(db: Database.Database, input: ApplyMutationInput): number | n
   }
 
   const p = input.payload || {};
+
+  // 新建或挪动时，目标目录必须在本次推送的空间里：否则能把笔记塞进别人共享中的笔记本。
+  // 原地保存不查，存量数据里目录与笔记的空间不一致时仍能继续同步。
+  const notebookId = str(p.notebookId);
+  if (existing?.notebookId !== notebookId && db.prepare(`SELECT 1 FROM notebooks WHERE id = ?
+      AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`)
+    .get(notebookId, workspaceIdOf(input), workspaceIdOf(input), input.userId)) {
+    throw new SyncError("SCOPE_FORBIDDEN", "目标目录不属于当前同步空间");
+  }
 
   const effective = { ...p, content: str(p.content, "{}"), contentFormat: str(p.contentFormat, "richtext") };
   guardEncryptedNoteMutation(effective, existing);
@@ -389,11 +416,38 @@ function applyFavorite(db: Database.Database, input: ApplyMutationInput): number
  * 元数据先通过 push 创建，二进制随后通过 blob PUT 落地。
  * path 在二进制到达前为空字符串，避免产生“先传文件但没有引用”的孤儿对象。
  */
+/** 本机已经删掉的文件服务端决定保留：重新记一条变更，让那台电脑把它拿回来。 */
+function announceKeptAttachment(db: Database.Database, id: string): void {
+  db.prepare(`INSERT INTO sync_changes_v2(entityType,entityId,noteId,userId,workspaceId,operation,version)
+    SELECT 'attachment',a.id,a.noteId,a.userId,n.workspaceId,'upsert',NULL FROM attachments a JOIN notes n ON n.id=a.noteId WHERE a.id=?`).run(id);
+  db.prepare("UPDATE asset_sync_metadata SET version=version+1,payload=json_set(payload,'$.version',version+1) WHERE id=?").run(`file:${id}`);
+}
+
+function deleteAttachment(db: Database.Database, input: ApplyMutationInput): void {
+  const scope = [input.entityId, workspaceIdOf(input), workspaceIdOf(input), input.userId] as const;
+  const inScope = `id = ? AND noteId IN (SELECT id FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`;
+  // 没有明确的彻底删除标记（旧版桌面端、级联清理）时，回收站里的文件继续保留、可恢复。
+  if (input.payload?.purge !== true) {
+    db.prepare(`DELETE FROM attachments WHERE ${inScope} AND trashedAt IS NULL`).run(...scope);
+    return;
+  }
+  const row = db.prepare(`SELECT * FROM attachments WHERE ${inScope}`).get(...scope) as
+    (FileAttachmentAccessRow & { id: string; trashedAt: string | null }) | undefined;
+  if (!row) return;
+  // 本机只能彻底删除回收站里的文件。个人空间里服务端这份不在回收站，且整理版本在那之后变过，说明别处已经恢复。
+  const version = Number(readAssetMetadata(db, `file:${row.id}`, input.userId)?.version ?? 0);
+  const seen = input.payload.pendingBase;
+  const restored = !input.workspaceId && !row.trashedAt && !(seen === version || (seen === 0 && version === 1));
+  if (restored || !canManageAttachmentTrash(row, input.userId) || syncedDeletionRisk(db, row.id, { allowTrashed: true })) {
+    announceKeptAttachment(db, row.id);
+    return;
+  }
+  purgeTrashedRows(db, [row]);
+}
+
 function applyAttachment(db: Database.Database, input: ApplyMutationInput): number | null {
   if (input.operation === "delete") {
-    db.prepare(`DELETE FROM attachments WHERE id = ? AND noteId IN (
-      SELECT id FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?)
-    )`).run(input.entityId, workspaceIdOf(input), workspaceIdOf(input), input.userId);
+    deleteAttachment(db, input);
     return null;
   }
 
@@ -402,17 +456,25 @@ function applyAttachment(db: Database.Database, input: ApplyMutationInput): numb
   if (!noteId || !noteExists(db, noteId, input)) {
     throw new SyncError("MISSING_DEPENDENCY", "附件所属笔记不存在或无权访问");
   }
+  // 只校验目标笔记不够：同 ID 附件挂在别处时改 noteId，就等于接管它（随后能读到内容）。
+  assertNotForeignRow(db, input, `SELECT 1 FROM attachments WHERE id = ? AND noteId NOT IN (
+    SELECT id FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`);
   db.prepare(`
     INSERT INTO attachments (
-      id, noteId, userId, filename, mimeType, size, path, createdAt, workspaceId, hash
-    ) VALUES (?, ?, ?, ?, ?, ?, '', COALESCE(?, datetime('now')), ?, ?)
+      id, noteId, userId, filename, mimeType, size, path, createdAt, workspaceId, hash, uploadSource
+    ) VALUES (?, ?, ?, ?, ?, ?, '', COALESCE(?, datetime('now')), ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       noteId = excluded.noteId,
       filename = excluded.filename,
       mimeType = excluded.mimeType,
       size = excluded.size,
       workspaceId = excluded.workspaceId,
-      hash = COALESCE(excluded.hash, attachments.hash)
+      hash = COALESCE(excluded.hash, attachments.hash),
+      -- 来源决定文件对工作区成员是否可见、能否被自动清理，只接受上传者本人的修改。
+      uploadSource = CASE
+        WHEN attachments.userId IS NOT excluded.userId OR ${KEEP_EXISTING_UPLOAD_SOURCE_SQL} THEN attachments.uploadSource
+        ELSE excluded.uploadSource
+      END
   `).run(
     input.entityId,
     noteId,
@@ -423,6 +485,7 @@ function applyAttachment(db: Database.Database, input: ApplyMutationInput): numb
     typeof p.createdAt === "string" ? p.createdAt : null,
     workspaceIdOf(input),
     typeof p.hash === "string" ? p.hash : null,
+    syncedUploadSource(p),
   );
   return null;
 }
@@ -578,6 +641,8 @@ function applyTaskReminder(db: Database.Database, input: ApplyMutationInput): nu
     // 提醒无法脱离任务存在：明确报缺依赖，让客户端在 task 同步后重试。
     throw new SyncError("MISSING_DEPENDENCY", "提醒所属任务尚未同步");
   }
+  assertNotForeignRow(db, input, `SELECT 1 FROM task_reminders r JOIN tasks t ON t.id = r.taskId
+    WHERE r.id = ? AND NOT (t.workspaceId IS ? AND (? IS NOT NULL OR r.userId = ?))`);
 
   db.prepare(`
     INSERT INTO task_reminders (id, taskId, userId, offsetMinutes, enabled, createdAt)
@@ -634,6 +699,7 @@ function applyDiary(db: Database.Database, input: ApplyMutationInput): number | 
   const images = asJsonArray(p.images);
   const media = asJsonArray(p.media);
 
+  assertNotForeignRow(db, input, foreignRowOf("diaries"));
   db.prepare(`
     INSERT INTO diaries (id, userId, contentText, mood, images, media, attachments, createdAt, workspaceId)
     VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), ?)
@@ -716,6 +782,7 @@ function applyMindmap(db: Database.Database, input: ApplyMutationInput): number 
   }
 
   const p = input.payload || {};
+  assertNotForeignRow(db, input, foreignRowOf("mindmaps"));
   const existing = db.prepare(
     `SELECT updatedAt FROM mindmaps WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)`,

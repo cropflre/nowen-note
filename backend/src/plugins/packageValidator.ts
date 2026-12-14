@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { Readable } from "node:stream";
 import JSZip from "jszip";
+import { isPluginOpenMode } from "./featureFlags.js";
 import { parsePluginManifest, type ParsePluginManifestOptions } from "./manifest.js";
-import { isDeclarativePluginManifest, type PluginManifest } from "./types.js";
+import { isDeclarativePluginManifest, manifestFilesV4, type PluginManifest } from "./types.js";
 import { validateUiAssetPathV3 } from "./applicationV3.js";
 
 const unzipper = require("unzipper") as { Parse(options: { forceStream: true }): NodeJS.ReadWriteStream };
@@ -16,6 +17,13 @@ export const PACKAGE_LIMITS = {
   inputBytes: 256 * 1024,
   outputBytes: 1024 * 1024,
 };
+
+/** Open mode: room for a V4 package with node_modules and for 50 MiB of V3 UI assets. */
+const OPEN_ARCHIVE_LIMITS = { compressedBytes: 100 * 1024 * 1024, extractedBytes: 400 * 1024 * 1024, files: 20_000 };
+
+export function packageArchiveLimits(): { compressedBytes: number; extractedBytes: number; files: number } {
+  return isPluginOpenMode() ? OPEN_ARCHIVE_LIMITS : PACKAGE_LIMITS;
+}
 
 export interface ValidatedPluginPackage {
   zip: JSZip;
@@ -56,6 +64,10 @@ function isForbidden(name: string): boolean {
 }
 
 async function validateArchiveStream(bytes: Buffer): Promise<StreamValidationResult> {
+  const limits = packageArchiveLimits();
+  const extractedMb = limits.extractedBytes / 1024 / 1024;
+  // Only V4 may ship node_modules and binaries, and the manifest is not parsed yet, so open mode checks names afterwards.
+  const checkNames = !isPluginOpenMode();
   let fileCount = 0;
   let extractedBytes = 0;
   const archive = Readable.from(bytes).pipe(unzipper.Parse({ forceStream: true })) as unknown as AsyncIterable<any> & { destroy(error?: Error): void };
@@ -67,18 +79,18 @@ async function validateArchiveStream(bytes: Buffer): Promise<StreamValidationRes
       if (entry.type === "SymbolicLink" || (mode & 0o170000) === 0o120000) throw new Error(`插件包禁止符号链接: ${normalized}`);
       if (!directory) {
         fileCount += 1;
-        if (fileCount > PACKAGE_LIMITS.files) throw new Error(`插件包文件数量不能超过 ${PACKAGE_LIMITS.files}`);
-        if (isForbidden(normalized)) throw new Error(`插件包包含禁止文件: ${normalized}`);
+        if (fileCount > limits.files) throw new Error(`插件包文件数量不能超过 ${limits.files}`);
+        if (checkNames && isForbidden(normalized)) throw new Error(`插件包包含禁止文件: ${normalized}`);
         const declared = Number(entry.vars?.uncompressedSize || 0);
         const compressed = Number(entry.vars?.compressedSize || 0);
-        if (declared > PACKAGE_LIMITS.extractedBytes) throw new Error("插件 ZIP 条目超过 50MB");
+        if (declared > limits.extractedBytes) throw new Error(`插件 ZIP 条目超过 ${extractedMb}MB`);
         if (declared > 1024 * 1024 && compressed > 0 && declared / compressed > 200) throw new Error(`插件 ZIP 压缩比异常: ${normalized}`);
       }
       let entryBytes = 0;
       for await (const chunk of entry as AsyncIterable<Buffer>) {
         entryBytes += chunk.length;
         extractedBytes += chunk.length;
-        if (entryBytes > PACKAGE_LIMITS.extractedBytes || extractedBytes > PACKAGE_LIMITS.extractedBytes) throw new Error("插件解压后超过 50MB");
+        if (entryBytes > limits.extractedBytes || extractedBytes > limits.extractedBytes) throw new Error(`插件解压后超过 ${extractedMb}MB`);
       }
     }
   } catch (error) {
@@ -90,16 +102,18 @@ async function validateArchiveStream(bytes: Buffer): Promise<StreamValidationRes
 }
 
 export async function validatePluginPackage(bytes: Buffer, options: ParsePluginManifestOptions = {}): Promise<ValidatedPluginPackage> {
-  if (bytes.length === 0 || bytes.length > PACKAGE_LIMITS.compressedBytes) throw new Error("插件包必须大于 0 且不超过 20MB");
+  const limits = packageArchiveLimits();
+  if (bytes.length === 0 || bytes.length > limits.compressedBytes) throw new Error(`插件包必须大于 0 且不超过 ${limits.compressedBytes / 1024 / 1024}MB`);
   const streamed = await validateArchiveStream(bytes);
   const zip = await JSZip.loadAsync(bytes, { checkCRC32: true, createFolders: false });
   const files = Object.values(zip.files).filter((file) => !file.dir);
-  if (files.length === 0 || files.length > PACKAGE_LIMITS.files) throw new Error(`插件包文件数量必须在 1-${PACKAGE_LIMITS.files} 之间`);
+  if (files.length === 0 || files.length > limits.files) throw new Error(`插件包文件数量必须在 1-${limits.files} 之间`);
+  let forbiddenFile: string | null = null;
   for (const file of Object.values(zip.files)) {
     const originalName = (file as JSZip.JSZipObject & { unsafeOriginalName?: string }).unsafeOriginalName || file.name;
     const normalized = normalizeEntryName(originalName);
     if (isSymlink(file)) throw new Error(`插件包禁止符号链接: ${normalized}`);
-    if (!file.dir && isForbidden(normalized)) throw new Error(`插件包包含禁止文件: ${normalized}`);
+    if (!file.dir && isForbidden(normalized)) forbiddenFile ??= normalized;
   }
   const manifestFile = zip.file("manifest.json");
   if (!manifestFile) throw new Error("插件包根目录缺少 manifest.json");
@@ -112,7 +126,10 @@ export async function validatePluginPackage(bytes: Buffer, options: ParsePluginM
     throw new Error("manifest.json 不是有效 JSON");
   }
   const manifest = parsePluginManifest(rawManifest, options);
-  if (manifest.apiVersion === 3) {
+  if (forbiddenFile && manifest.apiVersion !== 4) throw new Error(`插件包包含禁止文件: ${forbiddenFile}`);
+  if (manifest.apiVersion === 4) {
+    for (const entry of manifestFilesV4(manifest)) if (!zip.file(entry)) throw new Error(`插件资源不存在: ${entry}`);
+  } else if (manifest.apiVersion === 3) {
     const assets = manifest.contributes.uiAssets;
     const normalizedFiles = new Set<string>();
     for (const file of files) {
@@ -143,7 +160,7 @@ export async function validatePluginPackage(bytes: Buffer, options: ParsePluginM
     if (!zip.file(main)) throw new Error(`插件入口不存在: ${manifest.main}`);
     if (!main.endsWith(".mjs") && !main.endsWith(".js")) throw new Error("插件入口必须是已构建的 ESM JavaScript");
   }
-  for (const asset of [manifest.icon, ...(manifest.screenshots || [])].filter((value): value is string => Boolean(value))) {
+  for (const asset of manifest.apiVersion === 4 ? [] : [manifest.icon, ...(manifest.screenshots || [])].filter((value): value is string => Boolean(value))) {
     const normalized = normalizeEntryName(asset);
     if (!zip.file(normalized)) throw new Error(`Manifest 资源不存在: ${asset}`);
   }

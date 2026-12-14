@@ -43,6 +43,7 @@ import {
 } from "../lib/workspace-icon";
 import { broadcastToUser } from "../services/realtime";
 import { transferWorkspaceNotesToOwner } from "../services/workspace-deletion";
+import { transferWorkspaceNovelProjectsToOwner } from "../novel-studio/repository";
 
 const app = new Hono();
 
@@ -260,6 +261,7 @@ app.delete("/:id", requireWorkspaceRole("owner"), (c) => {
   const tx = db.transaction(() => {
     // 把所有工作区笔记本和笔记归属权转给 owner 的个人空间
     transferWorkspaceNotesToOwner(db, id, ws.ownerId);
+    transferWorkspaceNovelProjectsToOwner(db, id, ws.ownerId);
     db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
   });
   tx();

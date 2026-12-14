@@ -13,6 +13,8 @@ if (!globalState[STATE_KEY]) {
   process.env.NODE_ENV = "test";
   process.env.DB_PATH = path.join(directory, "test.db");
   process.env.ELECTRON_USER_DATA = directory;
+  // V1–V3 tests check approval and quotas of the strict mode; open mode is the product default and has its own tests.
+  process.env.NOWEN_PLUGIN_OPEN_MODE ??= "0";
 
   process.once("exit", () => {
     try {

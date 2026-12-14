@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { isEncryptedBlockLanguage } from "@/lib/encryptedNotes/blockDocument";
+import { removeTiptapBlockEncryption } from "@/lib/encryptedNotes/tiptapBlockAuthoring";
 import EncryptedBlockCard from "./EncryptedBlockCard";
 import { createPortal } from "react-dom";
 import { NodeViewWrapper, NodeViewContent, NodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
@@ -85,6 +86,10 @@ function EncryptedCodeBlockView({ node, editor, getPos }: NodeViewProps) {
     const current = typeof position === "number" ? editor.state.doc.nodeAt(position) : null;
     if (typeof position !== "number" || !editor.isEditable || !current?.eq(node)) throw new Error("Encrypted region changed");
     if (!editor.commands.insertContentAt({ from: position, to: position + node.nodeSize }, { type: "codeBlock", attrs: node.attrs, content: [{ type: "text", text: next }] })) throw new Error("Encrypted region write failed");
+  } : undefined} onRemoveEncryption={editable ? (plaintext) => {
+    const position = getPos();
+    if (typeof position !== "number") throw new Error("加密区域已移除");
+    removeTiptapBlockEncryption(editor, position, node, plaintext);
   } : undefined} />
     {/* Keep ProseMirror's ciphertext content inside a hidden container. */}
     <NodeViewContent hidden aria-hidden="true" contentEditable={false} />

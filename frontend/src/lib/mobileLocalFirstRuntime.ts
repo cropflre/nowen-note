@@ -57,6 +57,30 @@ export function hasMobileBoundLocalAccount(): boolean {
   return !!active?.engine;
 }
 
+function currentRuntimeIdentity(): string | null {
+  if (isMobileLocalMode()) return `local\n${MOBILE_LOCAL_ACCOUNT_ID}`;
+  const token = getAccessToken();
+  const userId = token ? decodeUserId(token) : null;
+  const serverUrl = getServerUrl().replace(/\/+$/, "");
+  return token && userId && serverUrl ? `${serverUrl}\n${userId}\n${token}` : null;
+}
+
+export async function readMobileTaskWidgetRows(today: string): Promise<Array<{ title: string; dueDay: string | null }> | null> {
+  await lifecycle;
+  const runtime = active;
+  if (!runtime || getCurrentWorkspace() !== "personal" || runtime.identity !== currentRuntimeIdentity()) return null;
+  const tasks = await runtime.db.query<{ title: string; dueDay: string | null }>(`
+    SELECT title, SUBSTR(COALESCE(NULLIF(dueAt, ''), dueDate), 1, 10) AS dueDay
+    FROM tasks
+    WHERE scopeKey = 'personal' AND archivedAt IS NULL AND isCompleted = 0
+      AND COALESCE(status, 'todo') <> 'done'
+    ORDER BY CASE WHEN dueDay = ? THEN 0 ELSE 1 END, sortOrder, createdAt DESC
+    LIMIT 3
+  `, [today]);
+  return active === runtime && getCurrentWorkspace() === "personal" && runtime.identity === currentRuntimeIdentity()
+    ? tasks : null;
+}
+
 function now(): string {
   return new Date().toISOString();
 }

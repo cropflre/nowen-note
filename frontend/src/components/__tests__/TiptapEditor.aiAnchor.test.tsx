@@ -58,7 +58,8 @@ describe("Tiptap editor AI assistant writes only where it was opened", () => {
     await click(button((element) => element.getAttribute("title") === i18n.t("agent.quickRewrite")));
     expect(panel()).not.toBeNull();
     mocks.aiChat.mockImplementation(async (_action: string, _selected: string, _prompt: string, onChunk: (chunk: string) => void) => { onChunk("planet"); });
-    await click(byText(i18n.t("ai.actionPolish")));
+    // 选区气泡里也有「润色」快捷按钮（转交编辑器 Agent），这里只点 AI 写作助手面板内的动作
+    await click([...panel()!.querySelectorAll("button")].find((element) => element.textContent?.trim() === i18n.t("ai.actionPolish")));
     expect(byText(i18n.t("ai.replace"))).toBeDefined();
   }
 

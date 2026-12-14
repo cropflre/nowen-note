@@ -7,6 +7,7 @@ import { getDb } from "./db/schema";
 import { looksLikeApiToken, resolveApiToken } from "./lib/api-tokens";
 import { isSystemAdmin } from "./middleware/acl";
 import { systemSettingsRepository } from "./repositories";
+import { unrestrictedHost } from "./plugins/unrestrictedHost";
 
 const entry = path.resolve(__dirname, "../../packages/nowen-mcp/dist/embedded-http.js");
 const settingKey = "mcp_server_config";
@@ -72,6 +73,30 @@ type EmbeddedHandler = (request: Request, options: {
 const importEsm = new Function("url", "return import(url)") as (url: string) => Promise<{ handleEmbeddedMcp: EmbeddedHandler }>;
 let modulePromise: ReturnType<typeof importEsm> | undefined;
 
+/** The result of a plugin tool call. A failure is a tool result with isError, as MCP prescribes, not a protocol error. */
+async function pluginToolResult(name: string, args: Record<string, unknown>, caller: { userId: string; bearer: string; allowWrite: boolean }): Promise<Record<string, unknown>> {
+  try {
+    const value = await unrestrictedHost.callMcpTool(name, args, caller);
+    if (value && typeof value === "object" && Array.isArray((value as { content?: unknown }).content)) return value as Record<string, unknown>;
+    return { content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value ?? null) }] };
+  } catch (error) {
+    return { content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }], isError: true };
+  }
+}
+
+/** Appends plugin tools to the last page of a tools/list answer. */
+async function withPluginTools(response: Response): Promise<Response> {
+  const tools = unrestrictedHost.mcpTools();
+  if (!tools.length || !(response.headers.get("Content-Type") || "").includes("application/json")) return response;
+  const body = await response.json() as { result?: { tools?: unknown[]; nextCursor?: unknown } };
+  if (Array.isArray(body.result?.tools) && !body.result.nextCursor) {
+    body.result.tools.push(...tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })));
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("Content-Length");
+  return new Response(JSON.stringify(body), { status: response.status, headers });
+}
+
 /** Mounted outside /api: PAT authentication is mandatory even for initialize. */
 export function createEmbeddedMcpRouter(dispatch: Dispatch): Hono {
   const router = new Hono();
@@ -109,7 +134,7 @@ export function createEmbeddedMcpRouter(dispatch: Dispatch): Hono {
       return c.json({ error: "API_TOKEN_INVALID" }, 401);
     }
     // Request-local context; never put credentials into process.env or logs.
-    c.set("mcpIdentity" as never, { bearer, restricted: identity.resourceMode === "restricted", allowWrite: settings.allowWrite } as never);
+    c.set("mcpIdentity" as never, { bearer, userId: identity.userId, restricted: identity.resourceMode === "restricted", allowWrite: settings.allowWrite } as never);
     await next();
   });
   router.use("*", bodyLimit({ maxSize: 1_048_576, onError: c => c.json({ error: "MCP_REQUEST_TOO_LARGE" }, 413) }));
@@ -127,7 +152,13 @@ export function createEmbeddedMcpRouter(dispatch: Dispatch): Hono {
       const tooLarge = error instanceof Error && error.name === "BodyLimitError";
       return c.json({ error: tooLarge ? "MCP_REQUEST_TOO_LARGE" : "INVALID_JSON" }, tooLarge ? 413 : 400);
     }
-    const identity = c.get("mcpIdentity" as never) as { bearer: string; restricted: boolean; allowWrite: boolean };
+    const identity = c.get("mcpIdentity" as never) as { bearer: string; userId: string; restricted: boolean; allowWrite: boolean };
+    const rpc = !Array.isArray(parsedBody) && parsedBody && typeof parsedBody === "object" ? parsedBody as { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown } } : null;
+    // Tools of API V4 plugins are answered here; everything else goes to the built-in MCP server.
+    if (rpc?.method === "tools/call" && typeof rpc.params?.name === "string" && unrestrictedHost.mcpTools().some((tool) => tool.name === rpc.params!.name)) {
+      const args = rpc.params.arguments && typeof rpc.params.arguments === "object" && !Array.isArray(rpc.params.arguments) ? rpc.params.arguments as Record<string, unknown> : {};
+      return c.json({ jsonrpc: "2.0", id: rpc.id ?? null, result: await pluginToolResult(rpc.params.name, args, { userId: identity.userId, bearer: identity.bearer, allowWrite: identity.allowWrite && readSettings().allowWrite }) });
+    }
     const scopedFetch: typeof globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
       const url = new URL(request.url);
@@ -148,8 +179,9 @@ export function createEmbeddedMcpRouter(dispatch: Dispatch): Hono {
     try {
       modulePromise ??= importEsm(pathToFileURL(entry).href).catch(error => { modulePromise = undefined; throw error; });
       const { handleEmbeddedMcp } = await modulePromise;
-      return await handleEmbeddedMcp(c.req.raw, { apiToken: identity.bearer, fetch: scopedFetch,
+      const response = await handleEmbeddedMcp(c.req.raw, { apiToken: identity.bearer, fetch: scopedFetch,
         allowWrite: identity.allowWrite, restricted: identity.restricted, parsedBody });
+      return rpc?.method === "tools/list" ? await withPluginTools(response) : response;
     } catch {
       // Never include request bodies, credentials or raw upstream errors.
       return c.json({ error: "MCP_REQUEST_FAILED" }, 500);

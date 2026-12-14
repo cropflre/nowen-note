@@ -1,5 +1,5 @@
 import { cleanupNoteDeletionFiles } from "./noteDeletion";
-import { normalizeIncomingAssetMetadata, prepareAssetBaseline, receiveAssetMetadata } from "./assetOrganization";
+import { closeAgreedAssetConflicts, normalizeIncomingAssetMetadata, prepareAssetBaseline, receiveAssetMetadata } from "./assetOrganization";
 import { touchDevice } from "./device";
 import type Database from "better-sqlite3";
 import {
@@ -16,9 +16,11 @@ import { relinkNotebookParents } from "./notebookApply";
 import {
   pullAttachmentBlobs,
   pushAttachmentBlobs,
+  verifyAttachmentBlobs,
   type SyncBlobClient,
 } from "./blob";
-import { hasUntouchedPendingDownloads } from "./attachments";
+import { syncDiaryBlobs } from "./diaryBlobs";
+import { countWorkspaceUploadBacklog, hasUntouchedPendingDownloads } from "./attachments";
 import { parseSyncScopeKey, type SyncScopeDescriptor } from "./scope";
 import { logSyncError, logSyncInfo, logSyncWarn } from "./log";
 import {
@@ -70,6 +72,7 @@ import { runChangeFeedSuppressed } from "./suppression";
 import { announceAppliedLocalNotes, flushLocalNote, recordNoteVersionRebase } from "./localNoteBridge";
 import { notifyLocalTasksChanged } from "./notify";
 import { fetchSnapshotEntities } from "./snapshotSeek";
+import { resolveMissingNoteNotebooks } from "./missingNotebooks";
 
 /**
  * Desktop Sync Engine。
@@ -461,6 +464,7 @@ export class SyncEngine {
           if (this.stopped) return this.getStatus();
           await this.runPush(descriptor);
           if (this.stopped) return this.getStatus();
+          if (!descriptor.workspaceId) closeAgreedAssetConflicts(this.db,this.profileId,this.userId);
           await this.runPull(descriptor);
           if (this.stopped) return this.getStatus();
           // 拉取远端待办项目（task_projects），避免 PC 端任务带着 projectId 却看不到所属项目。
@@ -661,11 +665,14 @@ export class SyncEngine {
 
     // 落库阶段抛出的约束类 SQLite 错误在这里也要归类：它们是 DATA_STRUCTURE（不可重试），
     // 不能再被当成"服务端错误"按退避无限重试。
-    const error: any = classifyApplyFailure(rawError, { stage: `engine:${this.phase ?? "cycle"}` });
+    const stage = `engine:${this.phase ?? "cycle"}`;
+    const error: any = classifyApplyFailure(rawError, { stage });
     const code = isSyncErrorCode(error?.code)
       ? error.code
       : "SERVER_ERROR";
-    const diagnostic = error instanceof SyncError ? (error.diagnostic ?? null) : null;
+    const diagnostic = error instanceof SyncError && error.diagnostic
+      ? { stage, ...error.diagnostic }
+      : null;
     this.lastError = code;
     this.lastErrorDiagnostic = diagnostic;
     recordSyncError(this.db, this.profileId, code, SYNC_PERSONAL_SCOPE_KEY, diagnostic);
@@ -722,14 +729,24 @@ export class SyncEngine {
     if (!this.blobClient) return;
     this.phase = "applying";
     try {
-      await pushAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey });
+      const workspaceId = parseSyncScopeKey(scope.scopeKey).workspaceId;
+      if (!workspaceId) await pushAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey });
+      // 只读成员不核对也不上传；撤权的空间在上层就跳过了。待上传记录原样保留，权限恢复后继续。
+      else if (scope.canWrite) await this.uploadWorkspaceBlobs(this.blobClient, scope, workspaceId);
       if (this.stopped) return;
       const result = await pullAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey });
       // Drain another bounded batch promptly when blobs downloaded, or when head-of-line BLOB_NOT_READY/failed items
       // were rotated past untouched (retryCount=0) pending downloads; all-failed/deferred retries use normal backoff.
-      const workspaceId = parseSyncScopeKey(scope.scopeKey).workspaceId;
       if (result.downloaded > 0 || ((result.skipped > 0 || result.failed > 0) && hasUntouchedPendingDownloads(this.db, workspaceId))) {
         this.rerunRequested = true;
+      }
+      // 说说附件排在笔记附件之后。旧版服务端没有这条通道：本机文件保留，升级后自动补传。
+      if (!this.stopped && scope.diaryAttachments === "v1" && scope.features?.diaries !== false) {
+        const diary = await syncDiaryBlobs(this.db, this.blobClient, {
+          profileId: this.profileId, userId: this.userId, workspaceId, scopeKey: scope.scopeKey,
+          upload: !workspaceId || scope.canWrite,
+        });
+        if (diary.progressed && diary.remaining) this.rerunRequested = true;
       }
     } catch (error) {
       // 只记日志：附件是次要通道，不能污染整轮同步的状态判定。
@@ -738,6 +755,19 @@ export class SyncEngine {
         errorCode: error instanceof SyncError ? error.code : "SERVER_ERROR",
       });
     }
+  }
+
+  /** 团队空间：先核对旧版本记成 synced 的行，再上传待上传的文件。 */
+  private async uploadWorkspaceBlobs(client: SyncBlobClient, scope: SyncScopeDescriptor, workspaceId: string): Promise<void> {
+    const workspace = { profileId: this.profileId, workspaceId, features: scope.features };
+    if (countWorkspaceUploadBacklog(this.db, workspace) === 0) return;
+    await verifyAttachmentBlobs(this.db, client, { scopeKey: scope.scopeKey, workspace });
+    if (this.stopped) return;
+    const beforePush = countWorkspaceUploadBacklog(this.db, workspace);
+    await pushAttachmentBlobs(this.db, client, { scopeKey: scope.scopeKey, workspace });
+    // 上传有进展且还有剩余时立即续传；只做核对或全部失败时等下一个周期。
+    const remaining = countWorkspaceUploadBacklog(this.db, workspace);
+    if (remaining > 0 && remaining < beforePush) this.rerunRequested = true;
   }
 
   /**
@@ -1029,19 +1059,29 @@ export class SyncEngine {
     const businessPayloads = payloads.filter(
       (item): item is RemoteEntityPayload => item.entityType !== "knowledge_tree_node" && item.entityType !== "attachment_organization",
     );
+    const missingNotebooks = await resolveMissingNoteNotebooks({
+      db: this.db,
+      items: businessPayloads,
+      scope,
+      fetchSnapshotPage: (cursor, limit) => this.client.snapshot(cursor, 0, limit, scope.scopeKey),
+    });
+    if (this.stopped) return;
+    const effectiveBusinessPayloads = missingNotebooks.length > 0
+      ? [...missingNotebooks, ...businessPayloads]
+      : businessPayloads;
     const treePayloads = payloads.filter(
       (item): item is TreeRemotePayload => item.entityType === "knowledge_tree_node",
     );
-    const noteIds = [...new Set(businessPayloads.filter((item) => item.entityType === "note").map((item) => item.entityId))];
+    const noteIds = [...new Set(effectiveBusinessPayloads.filter((item) => item.entityType === "note").map((item) => item.entityId))];
     // 本机 Yjs 房间里尚未落盘的输入先写回 notes：它们随之进入 Outbox，下面按"本机有未推送修改"
     // 处理（保留两边/登记冲突），不会被这次拉取覆盖后又在落盘时因版本号对不上被静默丢弃。
     for (const noteId of noteIds) flushLocalNote(noteId);
     const notesBefore = this.readNoteFingerprints(noteIds, scope);
-    const result = applyRemoteChanges(this.db,businessPayloads,{
+    const result = applyRemoteChanges(this.db,effectiveBusinessPayloads,{
       userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId,
     });
     const notesAfter = this.readNoteFingerprints(noteIds, scope);
-    this.restoreParentLinks(businessPayloads,scope);
+    this.restoreParentLinks(effectiveBusinessPayloads,scope);
     if (result.tasksApplied) notifyLocalTasksChanged(this.userId, scope.workspaceId);
     const treeResult = this.applyKnowledgeTreePayloads(treePayloads, scope);
     const remoteUserId = getProfile(this.db, this.profileId)?.remoteUserId ?? null;
@@ -1425,8 +1465,24 @@ export class SyncEngine {
       // 目录跨页攒齐再按父先子后整体落库，避免跨页父子目录先被拍平或笔记先于目录到达。
       const notebookSegmentOpen = Boolean(page.nextCursor) && businessEntries.length === 0 && allTreeEntries.length === 0 && assetEntries.length === 0 && heldNotebooks.length > 0;
       if (!notebookSegmentOpen && (heldNotebooks.length > 0 || businessEntries.length > 0)) {
-        const pageBatch = heldNotebooks.length > 0 ? [...heldNotebooks, ...businessEntries] : businessEntries;
+        let pageBatch = heldNotebooks.length > 0 ? [...heldNotebooks, ...businessEntries] : businessEntries;
         heldNotebooks = [];
+        const missingNotebooks = await resolveMissingNoteNotebooks({
+          db: this.db,
+          items: pageBatch,
+          scope,
+          fetchSnapshotPage: (seekCursor, limit) => this.client.snapshot(seekCursor, 0, limit, scope.scopeKey),
+        });
+        if (this.stopped) return;
+        if (missingNotebooks.length > 0) {
+          const seenNotebooks = seen.get("notebook") || new Set<string>();
+          for (const nb of missingNotebooks) {
+            seenNotebooks.add(nb.entityId);
+            parentLinks.push(nb);
+          }
+          seen.set("notebook", seenNotebooks);
+          pageBatch = [...missingNotebooks, ...pageBatch];
+        }
         const result = applyRemoteChanges(
           this.db,
           pageBatch,

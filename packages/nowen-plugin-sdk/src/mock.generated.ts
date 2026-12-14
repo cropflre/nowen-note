@@ -16,6 +16,7 @@ export function createHostApiCallMock(overrides: HostApiMockOverrides = {}): Hos
   const allowed = new Set<HostApiMethod>(HOST_API_CONTRACT.map((entry) => entry.method));
   return {
     methods: [
+  "ai.chat",
   "attachments.get",
   "attachments.inspect",
   "attachments.list",

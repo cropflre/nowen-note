@@ -4,16 +4,22 @@ import path from "node:path";
 import sanitizeHtml from "sanitize-html";
 import type { PluginManifestV3 } from "./types.js";
 import type { AppBridgeSessionV3 } from "./appBridgeV3.js";
+import { isPluginOpenMode } from "./featureFlags.js";
 
 // Only host-created, one-use tickets can load this document; no general asset URL exists.
-export const APP_DOCUMENT_V3_MAX_BYTES = 4 * 1024 * 1024;
 export const APP_DOCUMENT_V3_CSP = "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+
+const STRICT_LIMITS = { assetsMiB: 4, htmlKiB: 512, callTimeoutMs: 10_000 };
+/** Open mode also allows ai.chat (up to 120 s) and plugin actions, so a call may take longer. */
+const OPEN_LIMITS = { assetsMiB: 50, htmlKiB: 4096, callTimeoutMs: 130_000 };
 
 function invalid(message: string): never {
   throw Object.assign(new Error(message), { code: "PLUGIN_UI_INTEGRITY_INVALID" });
 }
 
 export function buildAppDocumentV3(directory: string, manifest: PluginManifestV3, entry: string, identity: AppBridgeSessionV3): string {
+  const limits = isPluginOpenMode() ? OPEN_LIMITS : STRICT_LIMITS;
+  const assetsBytes = limits.assetsMiB * 1024 * 1024;
   const root = fs.realpathSync(directory);
   const assets = new Map<string, Buffer>();
   let total = 0;
@@ -22,15 +28,15 @@ export function buildAppDocumentV3(directory: string, manifest: PluginManifestV3
     const relative = path.relative(root, fs.realpathSync(target));
     if (relative.startsWith("..") || path.isAbsolute(relative) || fs.lstatSync(target).isSymbolicLink() || !fs.statSync(target).isFile()) invalid("UI 资源路径不安全");
     const size = fs.statSync(target).size;
-    if (size + total > APP_DOCUMENT_V3_MAX_BYTES) invalid("UI 资源总量超过 4MiB");
+    if (size + total > assetsBytes) invalid(`UI 资源总量超过 ${limits.assetsMiB}MiB`);
     const bytes = fs.readFileSync(target);
     total += bytes.length;
-    if (total > APP_DOCUMENT_V3_MAX_BYTES || digest !== "sha256:" + crypto.createHash("sha256").update(bytes).digest("hex")) invalid("UI 资源已变更，请重新安装插件");
+    if (total > assetsBytes || digest !== "sha256:" + crypto.createHash("sha256").update(bytes).digest("hex")) invalid("UI 资源已变更，请重新安装插件");
     assets.set(file, bytes);
   }
   const html = assets.get(entry);
   if (!html) invalid("应用入口不存在");
-  if (html.length > 512 * 1024) invalid("应用 HTML 超过 512KiB");
+  if (html.length > limits.htmlKiB * 1024) invalid(`应用 HTML 超过 ${limits.htmlKiB}KiB`);
   let referenced = 0;
   const dataUrl = (source: string, extension: RegExp, mime: string): string => {
     if (!source || /[:?#%\\]/.test(source) || source.startsWith("/")) invalid("UI 资源只能引用包内文件");
@@ -38,7 +44,7 @@ export function buildAppDocumentV3(directory: string, manifest: PluginManifestV3
     const bytes = assets.get(file);
     if (!bytes || !extension.test(file)) invalid("UI 资源引用未登记或类型不匹配");
     referenced += bytes.length;
-    if (referenced > APP_DOCUMENT_V3_MAX_BYTES) invalid("UI 资源引用总量超过 4MiB");
+    if (referenced > assetsBytes) invalid(`UI 资源引用总量超过 ${limits.assetsMiB}MiB`);
     return `data:${mime};base64,${bytes.toString("base64")}`;
   };
   const markup = sanitizeHtml(html.toString("utf8"), {
@@ -69,7 +75,7 @@ export function buildAppDocumentV3(directory: string, manifest: PluginManifestV3
       ready,
       call: async (method, params = {}) => { await ready; return new Promise((resolve, reject) => {
         const requestId = 'ui-' + (++sequence);
-        const timer = setTimeout(() => { pending.delete(requestId); reject(new Error('PLUGIN_UI_TIMEOUT')); }, 10000);
+        const timer = setTimeout(() => { pending.delete(requestId); reject(new Error('PLUGIN_UI_TIMEOUT')); }, ${limits.callTimeoutMs});
         pending.set(requestId, { resolve, reject, timer });
         port.postMessage({ protocol: 'nowen.plugin-ui.v3', kind: 'request', ...identity, requestId, method, params });
       }); },

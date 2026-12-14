@@ -96,3 +96,54 @@ it("a changed or read-only CodeMirror document cannot receive a pending encrypte
     } finally { view.destroy(); }
   }
 });
+
+it("DCC-002: 仅解除选中的重复加密块并保留引用和多行正文", () => {
+  const fence = encryptedBlockFence(source, "> - ");
+  const doc = `开头\n\n${fence}\n\n${fence}\n\n结尾`;
+  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc, extensions: [history()] }) });
+  try {
+    const region = prepareMarkdownEncryptedRegionEdit(view, doc, doc, doc.lastIndexOf(fence));
+    region.removeEncryption("第一行\n**第二行**");
+    expect(view.state.doc.toString()).toBe(`开头\n\n${fence}\n\n> - 第一行\n>   **第二行**\n\n结尾`);
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe(doc);
+  } finally { view.destroy(); }
+});
+
+it("DCC-004: 解除加密时拒绝覆盖已变化或只读的 Markdown 文档", () => {
+  const doc = encryptedBlockFence(source);
+  const access = new Compartment();
+  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc, extensions: [access.of([])] }) });
+  try {
+    const region = prepareMarkdownEncryptedRegionEdit(view, doc, doc, 0);
+    view.dispatch({ effects: access.reconfigure(EditorState.readOnly.of(true)) });
+    expect(() => region.removeEncryption("正文")).toThrow();
+    expect(view.state.doc.toString()).toBe(doc);
+    view.dispatch({ effects: access.reconfigure([]), changes: { from: 0, insert: "更新\n" } });
+    expect(() => region.removeEncryption("正文")).toThrow();
+    expect(view.state.doc.toString()).toBe("更新\n" + doc);
+  } finally { view.destroy(); }
+});
+
+it("Markdown 中解除富文本块加密时保留加粗文字", () => {
+  const doc = encryptedBlockFence(JSON.stringify({ ...fixture.envelope, kind: "block", originalFormat: "tiptap-json" }));
+  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc }) });
+  try {
+    const region = prepareMarkdownEncryptedRegionEdit(view, doc, doc, 0);
+    region.removeEncryption(JSON.stringify({ type: "doc", content: [
+      { type: "paragraph", content: [{ type: "text", text: "原文", marks: [{ type: "bold" }] }] },
+    ] }));
+    expect(view.state.doc.toString()).toBe("**原文**");
+  } finally { view.destroy(); }
+});
+
+it("解除加密不能让未闭合的 Markdown 代码围栏遮蔽其他加密块", () => {
+  const fence = encryptedBlockFence(source);
+  const doc = `${fence}\n\n${fence}`;
+  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc }) });
+  try {
+    const region = prepareMarkdownEncryptedRegionEdit(view, doc, doc, 0);
+    expect(() => region.removeEncryption("~~~")).toThrow();
+    expect(view.state.doc.toString()).toBe(doc);
+  } finally { view.destroy(); }
+});

@@ -50,7 +50,10 @@ describe("finance quick entry dialog", () => {
       { ...account("bank", "银行卡"), icon: "💳", color: "#22c55e" },
       { ...account("archived", "归档账户"), archived: true },
     ],
-    categories: [category("food", "expense", "food"), category("salary", "income", "salary"), category("electronics", "asset", "electronics")],
+    categories: [
+      category("food", "expense", "food"), category("salary", "income", "salary"), category("electronics", "asset", "electronics"),
+      { ...category("breakfast", "expense", "早餐"), systemKey: null, parentId: "food" },
+    ],
     today: "2026-11-29",
     reloadMeta: async () => {},
     notifyChanged: mocks.notifyChanged,
@@ -91,6 +94,24 @@ describe("finance quick entry dialog", () => {
     expect(payload.createAssetItem).toBeUndefined();
     expect(mocks.notifyChanged).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("expands only the selected parent and saves the chosen subcategory", async () => {
+    await render();
+    expect(button("早餐")).toBeUndefined();
+    await act(async () => { button("餐饮").click(); });
+    expect(button("餐饮").getAttribute("aria-expanded")).toBe("true");
+    await act(async () => { button("早餐").click(); });
+    expect(button("早餐").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { button("早餐").click(); });
+    expect(button("餐饮").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { button("收入").click(); });
+    await act(async () => { button("支出").click(); });
+    expect(button("早餐")).toBeUndefined();
+    await act(async () => { button("餐饮").click(); });
+    await act(async () => { button("早餐").click(); setInput(amountInput(), "10"); });
+    await act(async () => { button("保存").click(); });
+    expect(mocks.createTransaction.mock.calls[0][0].categoryId).toBe("breakfast");
   });
 
   it("rejects amounts with more than two decimals without calling the API", async () => {

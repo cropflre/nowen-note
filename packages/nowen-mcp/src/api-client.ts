@@ -7,6 +7,16 @@ import { lstat, readFile } from "node:fs/promises";
 import { openAsBlob, createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import type {
+  ForeshadowingStatus,
+  NovelCharacter,
+  NovelForeshadowing,
+  NovelPromptTemplates,
+  NovelRuleOverrides,
+  NovelStateDiff,
+  NovelStyleAnchor,
+  StateDiffPlan,
+} from "./novel-engine/index.js";
 
 export interface NowenApiConfig {
   baseUrl: string;   // 例如 http://localhost:3001
@@ -42,6 +52,47 @@ export interface AttachmentListResult {
   page: number;
   pageSize: number;
 }
+
+export interface NovelProjectInfo {
+  id: string;
+  workspaceId: string | null;
+  notebookId: string | null;
+  tagId: string | null;
+  title: string;
+  synopsis: string;
+  currentChapter: number | null;
+  revision: number;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NovelProjectList {
+  projects: Array<NovelProjectInfo & {
+    counts: { characters: number; foreshadowings: number; overdue: number; styleAnchors: number };
+  }>;
+  /** 传 noteId 时，该笔记所属的作品 */
+  matchedProjectId: string | null;
+}
+
+export interface NovelOverdueForeshadowing {
+  id: string;
+  title: string;
+  expectedChapter: number;
+  overdueBy: number;
+}
+
+/** 结构上就是引擎的 NovelBible，可以直接拿去装包、质检和预览回写 */
+export interface NovelProjectDetail {
+  project: NovelProjectInfo & { rules: NovelRuleOverrides; prompts: NovelPromptTemplates };
+  characters: NovelCharacter[];
+  foreshadowings: NovelForeshadowing[];
+  styleAnchors: NovelStyleAnchor[];
+  overdue: NovelOverdueForeshadowing[];
+}
+
+type NovelItemKind = "characters" | "foreshadowings" | "style-anchors";
 
 export class NowenApiClient {
   private baseUrl: string;
@@ -1321,6 +1372,70 @@ export class NowenApiClient {
       `/api/shares/note/${encodeURIComponent(noteId)}/versions/${encodeURIComponent(versionId)}/restore`,
       { method: "POST" },
     );
+  }
+
+  // ==================== 网文工坊 ====================
+
+  private novelPath(projectId: string, suffix = ""): string {
+    return `/api/novel-studio/projects/${encodeURIComponent(projectId)}${suffix}`;
+  }
+
+  async listNovelProjects(query?: { workspaceId?: string; noteId?: string }): Promise<NovelProjectList> {
+    return this.request("/api/novel-studio/projects", { query });
+  }
+
+  /** chapter 只影响超期伏笔的计算，不传按作品当前章节算 */
+  async getNovelProject(projectId: string, chapter?: number): Promise<NovelProjectDetail> {
+    return this.request(this.novelPath(projectId), { query: { chapter } });
+  }
+
+  async createNovelProject(body: Record<string, unknown>): Promise<NovelProjectDetail> {
+    return this.request("/api/novel-studio/projects", { method: "POST", body });
+  }
+
+  async updateNovelProject(projectId: string, body: Record<string, unknown>): Promise<NovelProjectDetail> {
+    return this.request(this.novelPath(projectId), { method: "PUT", body });
+  }
+
+  async exportNovelProject(projectId: string): Promise<Record<string, unknown>> {
+    return this.request(this.novelPath(projectId, "/export"));
+  }
+
+  async importNovelProject(body: Record<string, unknown>): Promise<NovelProjectDetail> {
+    return this.request("/api/novel-studio/projects/import", { method: "POST", body });
+  }
+
+  async importIntoNovelProject(projectId: string, bundle: unknown, mode: "merge" | "replace"): Promise<NovelProjectDetail> {
+    return this.request(this.novelPath(projectId, "/import"), { method: "POST", body: { bundle, mode } });
+  }
+
+  /** 新增（不传 itemId）或修改角色卡、伏笔、文风锚点 */
+  async saveNovelItem<T>(projectId: string, kind: NovelItemKind, body: Record<string, unknown>, itemId?: string): Promise<T> {
+    return itemId
+      ? this.request(this.novelPath(projectId, `/${kind}/${encodeURIComponent(itemId)}`), { method: "PUT", body })
+      : this.request(this.novelPath(projectId, `/${kind}`), { method: "POST", body });
+  }
+
+  async deleteNovelItem(projectId: string, kind: NovelItemKind, itemId: string): Promise<{ success: boolean }> {
+    return this.request(this.novelPath(projectId, `/${kind}/${encodeURIComponent(itemId)}`), { method: "DELETE" });
+  }
+
+  async setNovelForeshadowingStatus(
+    projectId: string,
+    foreshadowingId: string,
+    body: { status: ForeshadowingStatus; chapter?: number; note?: string },
+  ): Promise<{ foreshadowing: NovelForeshadowing; overdue: NovelOverdueForeshadowing[] }> {
+    return this.request(this.novelPath(projectId, `/foreshadowings/${encodeURIComponent(foreshadowingId)}/status`), {
+      method: "POST",
+      body,
+    });
+  }
+
+  async applyNovelStateDiff(
+    projectId: string,
+    body: { diff: NovelStateDiff; confirmed: true; expectedRevision?: number },
+  ): Promise<NovelProjectDetail & { plan: StateDiffPlan }> {
+    return this.request(this.novelPath(projectId, "/state-diff/apply"), { method: "POST", body });
   }
 
   // ==================== Webhook ====================

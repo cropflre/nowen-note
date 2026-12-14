@@ -53,6 +53,7 @@ export interface PromptOptions extends ConfirmOptions {
   placeholder?: string;
   /** 输入类型：text / password / email / number 等，默认 text */
   type?: React.HTMLInputTypeAttribute;
+  multiline?: boolean;
   /** 自定义验证：返回 string 则视为错误信息阻止提交，返回 null/undefined 视为通过 */
   validate?: (value: string) => string | null | undefined;
   /** 是否允许空值提交，默认 false（空值会被拒绝） */
@@ -278,6 +279,7 @@ function DialogShell({
   const [error, setError] = React.useState<string | null>(null);
 
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const cancelBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const confirmBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const shellRef = React.useRef<HTMLDivElement | null>(null);
@@ -303,7 +305,7 @@ function DialogShell({
   React.useEffect(() => {
     // 自动聚焦：prompt 优先聚焦输入框；danger 默认聚焦取消（防误回车）；其它聚焦确认
     const t = setTimeout(() => {
-      if (isPrompt) inputRef.current?.focus();
+      if (isPrompt) (textareaRef.current ?? inputRef.current)?.focus();
       else if (isChoice || danger) cancelBtnRef.current?.focus();
       else confirmBtnRef.current?.focus();
     }, 30);
@@ -366,6 +368,7 @@ function DialogShell({
         exit={dialogMotion.exit}
         className="relative z-10 w-full max-w-md rounded-xl border border-app-border bg-app-surface shadow-dialog overflow-hidden"
         onKeyDown={(e) => {
+          if (e.target === textareaRef.current) return;
           if (e.key === "Enter" && !isChoice && (isPrompt || !danger)) {
             // prompt：回车提交；confirm 非危险：回车确认；危险确认默认要点
             e.preventDefault();
@@ -404,7 +407,18 @@ function DialogShell({
 
           {isPrompt && (
             <div className="mt-4">
-              <Input
+              {promptOpts!.multiline ? (
+                <textarea
+                  ref={textareaRef}
+                  aria-label={promptOpts!.placeholder || title}
+                  placeholder={promptOpts!.placeholder}
+                  value={value}
+                  rows={6}
+                  onChange={(e) => { setValue(e.target.value); setError(null); }}
+                  aria-invalid={!!error}
+                  className="block w-full rounded-lg border border-app-border bg-app-elevated px-3 py-2 text-sm text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/40"
+                />
+              ) : <Input
                 ref={inputRef}
                 type={promptOpts!.type ?? "text"}
                 value={value}
@@ -415,7 +429,7 @@ function DialogShell({
                 }}
                 aria-invalid={!!error}
                 className={cn(error && "border-red-500 focus-visible:ring-red-500")}
-              />
+              />}
               {error && (
                 <p className="mt-1.5 text-xs text-red-500">{error}</p>
               )}

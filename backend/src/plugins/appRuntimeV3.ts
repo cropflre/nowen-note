@@ -1,20 +1,24 @@
 import crypto from "node:crypto";
 import { z } from "zod";
 import { getUserWorkspaceRole } from "../middleware/acl.js";
-import { AppBridgeSessionGuardV3, APP_BRIDGE_V3_MAX_BYTES, type AppBridgeResponseV3 } from "./appBridgeV3.js";
+import { appBridgeLimitsV3, appBridgeMethodsV3, AppBridgeSessionGuardV3, type AppBridgeResponseV3 } from "./appBridgeV3.js";
 import { buildAppRegistryV3, getApplicationV3FeatureFlags, type AppPlatformV3 } from "./applicationV3.js";
 import { buildAppDocumentV3 } from "./appDocumentV3.js";
 import { compatibilityInputFromRecord } from "./extensionCompatibility.js";
+import { isPluginOpenMode } from "./featureFlags.js";
 import { pluginManifestV3Schema } from "./manifest.js";
 import type { PluginRegistry } from "./registry.js";
 import type { PluginPermissions } from "./permissions.js";
 import type { ExtensionPolicy } from "./extensionPolicy.js";
 import type { HostApiBroker } from "./hostApiBroker.js";
-import type { PluginManifestV3 } from "./types.js";
+import type { PluginExecutionResult, PluginManifestV3 } from "./types.js";
 import { inspectorContextV3Schema, INSPECTOR_METHODS, type InspectorResourceV3 } from "./inspectorV3.js";
 
 const TTL = 20 * 60 * 1000;
 const NAVIGATION = new Set(["all", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat", "shares"]);
+/** Creating one of these without a workspaceId means "in the space this page was opened in". */
+const SPACE_DEFAULT = new Set(["notebooks.create", "tags.create", "diary.create", "mindmaps.create"]);
+const actionExecuteParams = z.object({ pluginId: z.string().min(1), actionId: z.string().min(1), input: z.record(z.unknown()).default({}) }).strict();
 const taskWriteFields = z.object({
   title: z.string().trim().min(1).optional(),
   description: z.string().optional(),
@@ -34,6 +38,7 @@ const taskCreateParams = taskWriteFields.required({ title: true });
 const taskUpdateParams = taskWriteFields.extend({ taskId: z.string().min(1).max(128) })
   .refine(input => Object.keys(input).length > 1);
 export interface AppActorV3 { userId: string; credential: string }
+type ExecuteAction = (pluginId: string, actionId: string, userId: string, workspaceId: string | null, input: unknown) => Promise<{ executionId: string; result: PluginExecutionResult }>;
 interface AppSessionV3 {
   guard: AppBridgeSessionGuardV3; actor: AppActorV3; workspaceId: string | null;
   version: string; checksum: string; grants: string; expiresAt: number;
@@ -45,7 +50,7 @@ function deny(code = "PLUGIN_UI_SESSION_REVOKED"): never { throw Object.assign(n
 export class AppRuntimeV3 {
   private readonly sessions = new Map<string, AppSessionV3>();
   private readonly documents = new Map<string, { id: string; html: string; expiresAt: number }>();
-  constructor(private registry: PluginRegistry, private permissions: PluginPermissions, private policy: ExtensionPolicy, private broker: HostApiBroker) {}
+  constructor(private registry: PluginRegistry, private permissions: PluginPermissions, private policy: ExtensionPolicy, private broker: HostApiBroker, private executeAction: ExecuteAction) {}
 
   private grants(pluginId: string): string {
     return JSON.stringify(this.permissions.list(pluginId).map(row => [row.permission, row.granted, row.configJson, row.grantedAt]));
@@ -83,7 +88,7 @@ export class AppRuntimeV3 {
     if (this.sessions.size >= 128 || [...this.sessions.values()].filter(session => session.actor.userId === actor.userId).length >= 8) deny("PLUGIN_UI_RATE_LIMITED");
     const identity = { pluginId, instanceId: crypto.randomUUID(), nonce: crypto.randomBytes(32).toString("hex") };
     const document = buildAppDocumentV3(record.installedPath, manifest, page.entry, identity);
-    if ([...this.documents.values()].reduce((size, document) => size + Buffer.byteLength(document.html), Buffer.byteLength(document)) > 16 * 1024 * 1024) deny("PLUGIN_UI_RATE_LIMITED");
+    if ([...this.documents.values()].reduce((size, document) => size + Buffer.byteLength(document.html), Buffer.byteLength(document)) > (isPluginOpenMode() ? 128 : 16) * 1024 * 1024) deny("PLUGIN_UI_RATE_LIMITED");
     const expiresAt = Date.now() + TTL;
     this.sessions.set(identity.instanceId, {
       guard: new AppBridgeSessionGuardV3(identity), actor: { ...actor }, workspaceId,
@@ -93,7 +98,8 @@ export class AppRuntimeV3 {
     });
     const ticket = crypto.randomBytes(32).toString("hex");
     this.documents.set(ticket, { id: identity.instanceId, html: document, expiresAt: Date.now() + 30000 });
-    return { ...identity, expiresAt, documentPath: `/plugin-ui-v3/${ticket}` };
+    const { messageBytes, inFlight, callsPerMinute } = appBridgeLimitsV3();
+    return { ...identity, expiresAt, documentPath: `/plugin-ui-v3/${ticket}`, limits: { messageBytes, inFlight, callsPerMinute } };
   }
   takeDocument(ticket: string): { html: string; platform: AppPlatformV3 } {
     const document = this.documents.get(ticket); this.documents.delete(ticket);
@@ -125,7 +131,7 @@ export class AppRuntimeV3 {
       if (session.resource && !["context.get", "inspector.getResource"].includes(request.method)) deny("HOST_METHOD_UNSUPPORTED");
       if (request.method === "context.get") {
         if (Object.keys(request.params).length) deny("PLUGIN_UI_INVALID_PAYLOAD");
-        data = { protocol: "nowen.plugin-ui.v3", methods: session.resource ? ["context.get", "inspector.getResource"] : ["context.get", "storage.get", "storage.set", "storage.delete", "navigation.open", "data.query", "data.get", "data.put", "data.delete", "data.migrate", "data.restore", "notes.list", "tasks.list", "tasks.create", "tasks.update"], workspaceId: session.workspaceId, theme: session.theme, platform: session.platform, ...(session.resource ? { selection: { ...session.resource } } : {}) };
+        data = { protocol: "nowen.plugin-ui.v3", methods: session.resource ? ["context.get", "inspector.getResource"] : isPluginOpenMode() ? [...appBridgeMethodsV3()].filter(method => !["inspector.getResource", "notification.show"].includes(method)) : ["context.get", "storage.get", "storage.set", "storage.delete", "navigation.open", "data.query", "data.get", "data.put", "data.delete", "data.migrate", "data.restore", "notes.list", "tasks.list", "tasks.create", "tasks.update"], workspaceId: session.workspaceId, theme: session.theme, platform: session.platform, ...(session.resource ? { selection: { ...session.resource } } : {}) };
       }
       else if (request.method === "inspector.getResource") {
         if (!session.resource || Object.keys(request.params).length) deny("PLUGIN_UI_INVALID_PAYLOAD");
@@ -142,8 +148,10 @@ export class AppRuntimeV3 {
       else if (request.method.startsWith("data.") || ["notes.list", "tasks.list"].includes(request.method)) {
         const context = { executionId: id, pluginId: session.guard.session.pluginId, actionId: "ui", userId: actor.userId, workspaceId: session.workspaceId };
         if (request.method.startsWith("data.")) data = await this.broker.call(context, { method: request.method, args: request.params });
-        else {
-          if (Object.keys(request.params).length) deny("PLUGIN_UI_INVALID_PAYLOAD");
+        else if (Object.keys(request.params).length) {
+          if (!isPluginOpenMode()) deny("PLUGIN_UI_INVALID_PAYLOAD");
+          data = await this.broker.call(context, { method: request.method, args: request.params });
+        } else {
           const items = await this.broker.call(context, { method: request.method, args: { limit: 20, metadataOnly: true } }) as Array<Record<string, unknown>>;
           data = items.filter(row => (row.workspaceId || null) === session.workspaceId).map(row => ({ id: row.id, title: row.title, updatedAt: row.updatedAt, ...(request.method === "tasks.list" ? { status: row.status } : {}) }));
         }
@@ -164,10 +172,19 @@ export class AppRuntimeV3 {
           if (!note || (note.workspaceId || null) !== session.workspaceId) deny("RESOURCE_FORBIDDEN");
           data = { target: "all", noteId: request.params.noteId };
         }
-      } else deny("HOST_METHOD_UNSUPPORTED");
+      } else if (!isPluginOpenMode()) deny("HOST_METHOD_UNSUPPORTED");
+      else if (request.method === "action.execute") {
+        const action = actionExecuteParams.safeParse(request.params);
+        if (!action.success) deny("PLUGIN_UI_INVALID_PAYLOAD");
+        data = await this.executeAction(action.data.pluginId, action.data.actionId, actor.userId, session.workspaceId, action.data.input);
+      } else {
+        data = await this.broker.call({ executionId: id, pluginId: session.guard.session.pluginId, actionId: "ui", userId: actor.userId, workspaceId: session.workspaceId }, {
+          method: request.method, args: SPACE_DEFAULT.has(request.method) ? { workspaceId: session.workspaceId, ...request.params } : request.params,
+        });
+      }
       this.check(id, nonce!, actor);
       const response: AppBridgeResponseV3 = { protocol: request.protocol, kind: "response", pluginId: request.pluginId, instanceId: id, requestId: request.requestId, ok: true, data };
-      if (Buffer.byteLength(JSON.stringify(response)) > APP_BRIDGE_V3_MAX_BYTES) deny("PLUGIN_UI_RESULT_TOO_LARGE");
+      if (Buffer.byteLength(JSON.stringify(response)) > appBridgeLimitsV3().messageBytes) deny("PLUGIN_UI_RESULT_TOO_LARGE");
       return response;
     } finally { session.guard.complete(request.requestId); }
   }

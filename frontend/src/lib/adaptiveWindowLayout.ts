@@ -17,10 +17,47 @@ export function resolveAdaptiveWindowClass(
   if (width < EXPANDED_WINDOW_MIN_WIDTH) return "medium";
   return "expanded";
 }
+export interface AdaptiveNoteWorkspacePanesInput {
+  windowClass: AdaptiveWindowClass;
+  editorFullscreen: boolean;
+  hasSplit: boolean;
+  showDesktopNoteList: boolean;
+  mobileView: "list" | "editor";
+}
+
+export interface AdaptiveNoteWorkspacePanes {
+  mediumTwoPane: boolean;
+  mountNoteList: boolean;
+  showMobileNoteList: boolean;
+  showEditorPane: boolean;
+}
+
 export function resolveMediumNoteListWidth(viewportWidth: number): number {
   const proportionalWidth = Math.round(viewportWidth * MEDIUM_NOTE_LIST_WIDTH_RATIO);
   return Math.min(
     MEDIUM_NOTE_LIST_MAX_WIDTH,
     Math.max(MEDIUM_NOTE_LIST_MIN_WIDTH, proportionalWidth),
   );
+}
+
+export function resolveAdaptiveNoteWorkspacePanes(
+  input: AdaptiveNoteWorkspacePanesInput,
+): AdaptiveNoteWorkspacePanes {
+  const mediumTwoPane = input.windowClass === "medium"
+    && !input.editorFullscreen
+    && !input.hasSplit;
+  const persistentNoteList = input.showDesktopNoteList || mediumTwoPane;
+  return {
+    mediumTwoPane,
+    mountNoteList: !input.editorFullscreen && (input.mobileView === "list" || persistentNoteList),
+    showMobileNoteList: !input.editorFullscreen && (mediumTwoPane || input.mobileView === "list"),
+    showEditorPane: mediumTwoPane || input.editorFullscreen || input.mobileView === "editor",
+  };
+}
+
+export function shouldShowMobileFocusToggle(
+  windowClass: AdaptiveWindowClass,
+  editorFullscreen: boolean,
+): boolean {
+  return windowClass === "medium" || editorFullscreen;
 }

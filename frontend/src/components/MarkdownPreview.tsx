@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import { getGfmTaskChecked, wrapGfmTaskInlineContent } from "@/lib/gfmTaskChecked";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
@@ -24,7 +24,7 @@ import { MathView } from "@/components/MathView";
 import { NoteLinkPreviewAnchor } from "@/components/NoteLinkPreview";
 import { BlockEmbedCard } from "@/components/BlockEmbedExtension";
 import MindMapEmbedCard, { parseMindMapEmbedHref } from "@/components/MindMapEmbedCard";
-import { preprocessInternalNoteLinks } from "@/lib/noteLinkSyntax";
+import { parseInternalNoteHref, preprocessInternalNoteLinks } from "@/lib/noteLinkSyntax";
 import { projectMarkdownForUser } from "@/lib/markdownUserContent";
 import { AttachmentNoteContext, useAttachmentImageRenderSource } from "@/hooks/useAttachmentImageRenderSource";
 import { useAttachmentVideoRenderSource } from "@/hooks/useAttachmentVideoRenderSource";
@@ -133,6 +133,16 @@ export const safeHtmlSchema = {
     src: ["http", "https", "data", "blob"],
   },
 };
+
+function previewUrlTransform(url: string, key: string): string {
+  if (key === "href") {
+    const trimmed = url.trim();
+    if (parseInternalNoteHref(trimmed)) {
+      return trimmed.replace(/^note:/i, "note:");
+    }
+  }
+  return defaultUrlTransform(url);
+}
 
 function decodeHtmlAmpersands(value: string): string {
   let decoded = value;
@@ -506,7 +516,7 @@ function MarkdownSegment({ segment, onTaskCheckboxChange, headingIds, headingPos
       style={{ containIntrinsicSize: `auto ${estimatedHeight}px` }}
     >
       {mounted ? (
-        <ReactMarkdown remarkPlugins={[remarkGfm, remarkSiyuanCallouts, remarkPreserveLineBreaks]} rehypePlugins={rehypePlugins} components={components}>
+        <ReactMarkdown remarkPlugins={[remarkGfm, remarkSiyuanCallouts, remarkPreserveLineBreaks]} rehypePlugins={rehypePlugins} urlTransform={previewUrlTransform} components={components}>
           {segment.markdown}
         </ReactMarkdown>
       ) : <div aria-hidden="true" style={{ minHeight: estimatedHeight }} />}
@@ -573,6 +583,11 @@ export function MarkdownPreview({ markdown, noteId, className, compact, containe
     [renderedMarkdown],
   );
 
+  useEffect(() => {
+    if (!noteId || !markdown.trim()) return;
+    window.dispatchEvent(new Event("nowen:inline-comment-surface-ready"));
+  }, [noteId, renderedMarkdown]);
+
   if (!markdown || !markdown.trim()) {
     return <div ref={setContainerRef} className={cn("flex h-full items-center justify-center text-sm text-tx-tertiary", className)}>{t("markdown.preview.empty")}</div>;
   }
@@ -581,6 +596,8 @@ export function MarkdownPreview({ markdown, noteId, className, compact, containe
     <AttachmentNoteContext.Provider value={noteId || null}>
     <div
       ref={setContainerRef}
+      data-inline-comment-surface={noteId ? "markdown-preview" : undefined}
+      data-inline-comment-note-id={noteId || undefined}
       className={cn(
         "nowen-md-preview overflow-y-auto leading-7 text-tx-primary",
         compact ? "p-4 md:p-6" : "mx-auto max-w-[860px] p-4 md:p-6",
@@ -603,6 +620,7 @@ export function MarkdownPreview({ markdown, noteId, className, compact, containe
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkSiyuanCallouts, remarkPreserveLineBreaks]}
           rehypePlugins={rehypePlugins}
+          urlTransform={previewUrlTransform}
           components={components}
         >
           {renderedMarkdown}

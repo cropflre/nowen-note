@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
+import { createFlowchartData } from "@/lib/diagram/flowData";
 import {
   extractMindMapEmbedIdsFromHtml,
   hydrateMindMapEmbedsForExport,
@@ -27,6 +28,15 @@ const snapshotMap = {
     },
   }),
 };
+
+const flowchart = createFlowchartData("工艺流程", {
+  version: 1,
+  nodes: [
+    { id: "a", shape: "process", x: 0, y: 0, width: 140, height: 56, text: "投料 <1>" },
+    { id: "b", shape: "annotation", x: 240, y: 0, width: 150, height: 48, text: "质量部复核" },
+  ],
+  edges: [{ id: "e", from: { nodeId: "a", side: "right" }, to: { nodeId: "b", side: "left" }, label: "送检" }],
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -62,6 +72,13 @@ describe("document mind map export snapshots", () => {
     expect(rendered).toContain('data-nowen-mindmap-export-unavailable="1"');
     expect(rendered).toContain("导图已删除、无权访问或暂时无法生成静态快照");
     expect(rendered).not.toContain(ID + "/api");
+  });
+
+  it("exports embedded flowcharts with dark text on the white background", () => {
+    const rendered = renderMindMapExportSnapshot({ id: ID, title: "工艺流程", updatedAt: "2026-12-12 10:00:00", data: JSON.stringify(flowchart) });
+    for (const text of ["投料 &lt;1&gt;", "质量部复核", "送检"]) expect(rendered).toContain(text);
+    expect(rendered).not.toContain("请升级到最新版本查看");
+    expect(rendered).toMatch(/<svg[^>]* color="#1f2937"/);
   });
 
   it("renders a self-contained static SVG card", () => {

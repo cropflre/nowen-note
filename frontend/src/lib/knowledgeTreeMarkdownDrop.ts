@@ -20,6 +20,8 @@ import {
 import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { safeDecode } from "@/lib/obsidianPath";
 import { computeMarkdownCodeMask } from "@/lib/markdownImportImages";
+import { isNetworkError } from "@/lib/offlineQueue";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { remoteImageLocalizationApi } from "@/lib/remoteImageLocalizationApi";
 import { toast } from "@/lib/toast";
 
@@ -1040,27 +1042,52 @@ export async function importMarkdownFilesIntoKnowledgeTree(
   return { imported, failures };
 }
 
-/** 导入单个 HTML 文件为纯展示的 HTML 笔记；写入失败时删除刚建的节点。 */
+/** 导入单个 HTML 文件为纯展示笔记，明确写入失败时清理刚建的节点。 */
 export async function importHtmlFileIntoKnowledgeTree(
   file: File,
   parentId: string | null,
 ): Promise<ImportedMarkdownNote> {
   const { prepareHtmlNoteImport } = await import("@/lib/htmlNoteFormat");
   const prepared = prepareHtmlNoteImport(await file.arrayBuffer(), file.name);
+  const scope = getOfflineQueueStorageKey();
+  const requireImportSession = () => {
+    if (scope !== getOfflineQueueStorageKey()) throw new Error(i18n.t("htmlNoteFormat.import.sessionChanged"));
+  };
   let createdNode: KnowledgeTreeNode | null = null;
+  let mayRemoveNode = true;
 
   try {
     createdNode = await knowledgeTreeApi.create({ parentId, nodeType: "note", title: prepared.title });
-    const createdNote = await api.getNote(createdNode.resourceId);
-    return await api.updateNoteConfirmed(createdNode.resourceId, {
-      title: prepared.title,
-      content: prepared.content,
-      contentText: prepared.contentText,
-      contentFormat: "html",
-      version: createdNote.version,
-    });
+    requireImportSession();
+    const noteId = createdNode.resourceId;
+    const { version } = await api.getNote(noteId);
+    requireImportSession();
+    const patch = { ...prepared, contentFormat: "html", version };
+    try {
+      return await api.updateNoteConfirmed(noteId, patch);
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === "VERSION_CONFLICT") mayRemoveNode = false;
+      if (code !== "NOTE_CONFIRMATION_TIMEOUT" && !isNetworkError(error)) throw error;
+
+      // 响应可能在提交后丢失。沿用原版本重试，让服务端拒绝重复写入和覆盖并发修改。
+      mayRemoveNode = false;
+      requireImportSession();
+      try {
+        return await api.updateNoteConfirmed(noteId, patch);
+      } catch (retryError) {
+        requireImportSession();
+        const saved = await api.getNoteConfirmed(noteId).catch(() => null);
+        requireImportSession();
+        if (saved && saved.version > version && saved.contentFormat === "html"
+          && saved.title === prepared.title && saved.content === prepared.content) {
+          return saved;
+        }
+        throw new Error(i18n.t("htmlNoteFormat.import.saveUnconfirmed"), { cause: retryError });
+      }
+    }
   } catch (error) {
-    if (createdNode) {
+    if (createdNode && mayRemoveNode && scope === getOfflineQueueStorageKey()) {
       await knowledgeTreeApi.remove(createdNode.id, "subtree").catch(() => undefined);
     }
     throw error;

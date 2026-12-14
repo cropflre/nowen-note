@@ -10,6 +10,7 @@ const mock = vi.hoisted(() => ({
   state: {} as ReturnType<typeof import("@/store/AppContext")["useApp"]>["state"],
   listeners: new Set<() => void>(),
   getNotes: vi.fn(),
+  search: vi.fn(),
   t: (key: string) => key,
 }));
 function update(patch: Partial<typeof mock.state>) {
@@ -30,7 +31,7 @@ vi.mock("@/store/AppContext", () => ({
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mock.t }) }));
 vi.mock("@/lib/api", () => ({
-  api: { getNotes: mock.getNotes, getSharedNoteIds: async () => [] },
+  api: { getNotes: mock.getNotes, search: mock.search, getSharedNoteIds: async () => [] },
   getCurrentWorkspace: () => "personal", getServerUrl: () => "", getBaseUrl: () => "",
   isNativeCapacitor: () => false, isAndroidInvalidServerUrl: () => false, broadcastLogout: vi.fn(),
 }));
@@ -133,6 +134,18 @@ describe("three-column note list reveal", () => {
     expect(viewport.scrollTop).toBe(2000);
     await act(async () => revealKnowledgeTreeNote("note-175", false));
     expect(viewport.scrollTop).toBe(13480);
+  });
+
+  it("keeps mind map search hits out of the note list, where they could not be opened", async () => {
+    const hit = { notebookId: "folder", updatedAt: "2026-01-01", isFavorite: 0, isPinned: 0, snippet: "" };
+    mock.search.mockResolvedValue([
+      { ...hit, id: "note-1", title: "笔记结果", resourceType: "note" },
+      { ...hit, id: "map-1", title: "流程图结果", resourceType: "mindmap", notebookId: "" },
+      { ...hit, id: "note-2", title: "旧服务端结果" },
+    ]);
+    update({ viewMode: "search", searchQuery: "结果" });
+    await act(async () => root.render(<NoteList />));
+    expect(mock.state.notes.map((item) => item.id)).toEqual(["note-1", "note-2"]);
   });
 
   it("clears an incompatible date filter when explicitly locating a document", async () => {

@@ -13,6 +13,7 @@ import {
   Sparkles,
   Star,
   Trash2,
+  Workflow,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -76,6 +77,20 @@ function pickPalette(seed: string): CardPalette {
     hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
   }
   return CARD_PALETTES[Math.abs(hash) % CARD_PALETTES.length];
+}
+
+function KindIcon({ map, size }: { map: MindMapListItem; size: number }) {
+  return map.kind === "flowchart" ? <Workflow size={size} /> : <BrainCircuit size={size} />;
+}
+
+function TemplateBadge({ map }: { map: MindMapListItem }) {
+  const { t } = useTranslation();
+  if (!map.isTemplate) return null;
+  return (
+    <span className="ml-1.5 shrink-0 rounded bg-accent-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-accent-primary" data-diagram-template-badge="true">
+      {t("diagram.templates.badge")}
+    </span>
+  );
 }
 
 /** 迷你思维枝桠插画：悬停时分支轻巧舒展，传递“灵感发散”的灵动感。 */
@@ -587,11 +602,12 @@ export default function MindMapOverview({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3", palette.wellClass)}>
-                            <BrainCircuit size={14} />
+                            <KindIcon map={map} size={14} />
                           </span>
                           <span className="truncate text-sm font-semibold text-tx-primary group-hover:text-accent-primary transition-colors">
                             {map.title}
                           </span>
+                          <TemplateBadge map={map} />
                         </div>
                         <span className="mt-2.5 inline-flex max-w-full items-center gap-1 rounded-md bg-app-bg/80 px-2 py-0.5 text-[11px] text-tx-secondary ring-1 ring-app-border/60">
                           <Folder size={11} className="shrink-0 text-amber-500/80 dark:text-amber-300/80" />
@@ -627,10 +643,13 @@ export default function MindMapOverview({
                 >
                   <button type="button" onClick={() => onOpen(map.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                     <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3", palette.wellClass)}>
-                      <BrainCircuit size={19} />
+                      <KindIcon map={map} size={19} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-tx-primary transition-colors group-hover:text-accent-primary">{map.title}</span>
+                      <span className="flex items-center">
+                        <span className="truncate text-sm font-semibold text-tx-primary transition-colors group-hover:text-accent-primary">{map.title}</span>
+                        <TemplateBadge map={map} />
+                      </span>
                       <span className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-xs text-tx-tertiary">
                         <Folder size={12} className="shrink-0 text-amber-500/80 dark:text-amber-300/80" />
                         <span className="truncate">{path}</span>

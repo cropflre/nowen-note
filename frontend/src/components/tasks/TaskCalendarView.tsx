@@ -137,7 +137,7 @@ export function TaskCalendarView({
   }, [onMoveTaskDate]);
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-gradient-to-br from-transparent via-transparent to-indigo-500/[0.025] dark:to-indigo-500/[0.05]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-gradient-to-br from-transparent via-transparent to-indigo-500/[0.025] dark:to-indigo-500/[0.05]">
       {/* Header: month nav */}
       <div className="flex items-center justify-between px-4 md:px-6 py-3 border-b border-app-border/75 bg-app-surface/75 backdrop-blur-xl shrink-0">
         <div className="flex items-center gap-1.5 rounded-xl border border-app-border/75 bg-app-bg/80 p-1 shadow-sm">

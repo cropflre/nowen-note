@@ -20,9 +20,17 @@ import type {
 } from "@/types";
 import { api } from "./api";
 import { getCurrentWorkspace } from "./api.impl";
+import { isFlowchartData } from "./diagram/flowData";
 import { assetFileKind } from "./fileExplorerModel";
 import { newLocalId } from "./localRepository";
+import { parseMindMapDocument } from "./mindMapAppearance";
 import { isMobileLocalMode } from "./mobileLocalMode";
+import { notifyMobileTaskWidgetChanged } from "./mobileTaskWidgetEvents";
+import {
+  deleteMobileLocalTaskProject,
+  listMobileLocalTaskProjects,
+  upsertMobileLocalTaskProject,
+} from "./mobileLocalAdvancedTaskBridge";
 import { ensureMobileLocalMindMapTree } from "./mobileLocalMindMapTree";
 import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeLocalRepository } from "./nativeLocalRepository";
@@ -77,6 +85,9 @@ export function installMobileLocalModuleBridge(
     batchTasks: target.batchTasks,
     getTaskStats: target.getTaskStats,
     getTaskProjects: target.getTaskProjects,
+    createTaskProject: target.createTaskProject,
+    updateTaskProject: target.updateTaskProject,
+    deleteTaskProject: target.deleteTaskProject,
     getTaskTemplates: target.getTaskTemplates,
     getTaskDependencies: target.getTaskDependencies,
     getReminderOverview: target.getReminderOverview,
@@ -105,6 +116,8 @@ export function installMobileLocalModuleBridge(
     updateDiary: target.updateDiary,
     deleteDiary: target.deleteDiary,
     files: { ...target.files },
+    mindMapFiles: target.mindMapFiles,
+    mindMapTasks: target.mindMapTasks,
     attachmentFolders: { ...target.attachmentFolders },
     dataFileCleanupOrphans: target.dataFile.cleanupOrphans,
   };
@@ -116,6 +129,7 @@ export function installMobileLocalModuleBridge(
     payload?: Record<string, unknown>,
     baseVersion?: string | null,
   ) => {
+    if (entityType === "task") notifyMobileTaskWidgetChanged();
     const sync = (await db.query<{ profileId: string; deviceId: string }>(`
       SELECT p.id AS profileId,d.deviceId FROM sync_profiles p
       JOIN sync_devices d ON d.profileId=p.id
@@ -158,19 +172,28 @@ export function installMobileLocalModuleBridge(
       return true;
     });
   };
-  target.archiveTask = (id, archived = true) => repository.archiveTaskTree(id,archived);
+  target.archiveTask = async (id, archived = true) => {
+    const result = await repository.archiveTaskTree(id, archived);
+    notifyMobileTaskWidgetChanged();
+    return result;
+  };
   target.saveTaskAsNote = async (id, data) => repository.saveTaskNoteSnapshot(id,data);
   target.getTask = async (id: string) => {
     const task = await readTask(id);
     if (!task) throw new Error("任务不存在");
     return task;
   };
-  target.createTask = async (data: Partial<Task>): Promise<Task> => {
+  const createLocalTask = async (data: Partial<Task>, requestId?: string): Promise<Task> => {
+    const existing = requestId && await readTask(requestId);
+    if (existing) return existing;
+    if (requestId && (await db.query("SELECT id FROM task_deletion_tombstones WHERE id=?", [requestId])).length) {
+      throw Object.assign(new Error("任务已删除"), { status: 409, code: "TASK_DELETED" });
+    }
     if (data.parentId && (await readTask(data.parentId))?.archivedAt) throw new Error("请先恢复已归档任务");
     const createdAt = now();
     const done = data.status === "done" || !!data.isCompleted;
     const task: Task = {
-      id:newLocalId(),userId,workspaceId:null,title:data.title?.trim() || "新任务",
+      id:requestId || newLocalId(),userId,workspaceId:null,title:data.title?.trim() || "新任务",
       description:data.description || "",isCompleted:done ? 1 : 0,
       completedAt:done ? (Object.prototype.hasOwnProperty.call(data,"completedAt") ? data.completedAt || null : createdAt) : null,
       priority:data.priority || 2,dueDate:data.dueDate || null,dueAt:data.dueAt || null,startDate:data.startDate || null,
@@ -187,6 +210,13 @@ export function installMobileLocalModuleBridge(
     ]);
     await enqueue("task",task.id,"upsert",task as unknown as Record<string, unknown>);
     return task;
+  };
+  target.createTask = (data) => createLocalTask(data);
+  // 个人任务存在本机再同步；团队空间的任务只在服务端，手机上的任务中心显示不了。
+  target.mindMapTasks = {
+    list: (map) => map.workspaceId ? originals.mindMapTasks.list(map) : target.getTasks("history"),
+    create: (map, data) => map.workspaceId ? originals.mindMapTasks.create(map, data) : createLocalTask(data, data.requestId),
+    canOpen: (map) => !map.workspaceId,
   };
   target.updateTask = async (id: string, patch: Partial<Task>) => {
     const current = await target.getTask(id) as Task;
@@ -208,6 +238,7 @@ export function installMobileLocalModuleBridge(
       });
       if (result.generatedTask) await cacheConfirmedNativeTasks(db, userId, [result.generatedTask]);
       if (!isTaskComposerContextCurrent(context)) throw new TaskComposerApiError("CONTEXT_CHANGED");
+      notifyMobileTaskWidgetChanged();
       return { ...result, task: visibleTask };
     }
     const updatedAt = now();
@@ -234,8 +265,16 @@ export function installMobileLocalModuleBridge(
       completedAt:current.isCompleted ? null : now(),
     });
   };
-  target.deleteTask = (id: string, mode = "single") => repository.removeTaskOccurrences(id,mode);
-  target.stopTaskRecurrence = (id: string) => repository.removeTaskOccurrences(id,"stop");
+  target.deleteTask = async (id: string, mode = "single") => {
+    const result = await repository.removeTaskOccurrences(id, mode);
+    notifyMobileTaskWidgetChanged();
+    return result;
+  };
+  target.stopTaskRecurrence = async (id: string) => {
+    const result = await repository.removeTaskOccurrences(id, "stop");
+    notifyMobileTaskWidgetChanged();
+    return result;
+  };
   target.reorderTasks = async (items: Array<{ id: string; sortOrder: number }>) => {
     for (const item of items) await target.updateTask(item.id,{ sortOrder:item.sortOrder });
     return { success:true,affected:items.length };
@@ -260,7 +299,25 @@ export function installMobileLocalModuleBridge(
       week:(await target.getTasks("week") as Task[]).length,
     };
   };
-  target.getTaskProjects = async () => [];
+  target.getTaskProjects = async () => {
+    if (!isMobileLocalMode() && getCurrentWorkspace() !== "personal") return originals.getTaskProjects();
+    return listMobileLocalTaskProjects(db);
+  };
+  target.createTaskProject = async (data) => {
+    const project = await originals.createTaskProject(data);
+    if (!project.workspaceId) await upsertMobileLocalTaskProject(db, userId, project);
+    return project;
+  };
+  target.updateTaskProject = async (id, patch) => {
+    const project = await originals.updateTaskProject(id, patch);
+    if (!project.workspaceId) await upsertMobileLocalTaskProject(db, userId, project);
+    return project;
+  };
+  target.deleteTaskProject = async (id) => {
+    const result = await originals.deleteTaskProject(id);
+    if (getCurrentWorkspace() === "personal") await deleteMobileLocalTaskProject(db, id);
+    return result;
+  };
   target.getTaskTemplates = async () => [];
   target.getTaskDependencies = async () => [];
   target.getHabits = async () => [];
@@ -297,6 +354,12 @@ export function installMobileLocalModuleBridge(
     if (range?.mood) rows = rows.filter((row) => row.mood === range.mood);
     if (range?.q) rows = rows.filter((row) => String(row.contentText).toLowerCase().includes(range.q!.toLowerCase()));
     const items = rows.slice(0,limit).map((row) => ({ ...row,images:parseArray<string>(row.images),media:parseArray(row.media),attachments:parseArray(row.attachments) })) as unknown as Diary[];
+    // 本地时间线没有接口随附的签名地址，联网时换取；离线时图片本来也加载不了。
+    const attachmentIds = items.flatMap((item) => [...item.images, ...item.media.map((m) => m.id), ...(item.attachments || []).map((a) => a.id)]);
+    await Promise.race([
+      Promise.resolve(api.diaryImages?.sign?.([...new Set(attachmentIds)])).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
     return { items,hasMore:rows.length > items.length,nextCursor:null };
   };
   target.getDiaryStats = async (): Promise<DiaryStats> => {
@@ -321,6 +384,11 @@ export function installMobileLocalModuleBridge(
   };
   target.deleteDiary = async (id: string) => { await db.run("DELETE FROM diaries WHERE id=?",[id]);await enqueue("diary",id,"delete");return {success:true}; };
 
+  // Signed-in tree creation is server-side, so online reads and writes use the same authority.
+  const useRemoteMindMaps = () => !isMobileLocalMode() && navigator.onLine;
+  const assertLocalMindMapScope = (workspaceId: string | null = getCurrentWorkspace()) => {
+    if (workspaceId && workspaceId !== "personal") throw new Error("本地脑图暂不支持工作区");
+  };
   const readMindMap = async (id: string): Promise<MindMap> => {
     const deviceOnly = isMobileLocalMode();
     if (deviceOnly) await ensureMobileLocalMindMapTree(db);
@@ -330,29 +398,52 @@ export function installMobileLocalModuleBridge(
       : "SELECT * FROM mindmaps WHERE scopeKey='personal' AND id=?",[id]))[0];
     if (!map) throw new Error("思维导图不存在");return map;
   };
+  // 手机自带的 SQLite 不一定有 JSON 函数：先用 instr 筛出可能的行，再在 JS 里判断图类型和模板标记。
+  const mindMapFlagSource = `CASE WHEN instr(data,'"flowchart"')>0 OR instr(data,'"isTemplate"')>0 THEN data END AS flagSource`;
+  const listMindMaps = async (sql: string): Promise<MindMapListItem[]> => (
+    await db.query<MindMapListItem & { flagSource?: string | null }>(sql)
+  ).map(({ flagSource, ...item }) => {
+    const data = parseMindMapDocument(flagSource);
+    if (isFlowchartData(data)) item.kind = "flowchart";
+    if (data?.isTemplate === true) item.isTemplate = 1;
+    return item;
+  });
   target.getMindMaps = async (workspaceId?: string | null): Promise<MindMapListItem[]> => {
-    if (workspaceId && workspaceId !== "personal") throw new Error("本地脑图暂不支持工作区");
+    if (useRemoteMindMaps()) return originals.getMindMaps(workspaceId);
+    assertLocalMindMapScope(workspaceId);
     if (isMobileLocalMode()) {
       await ensureMobileLocalMindMapTree(db);
-      return db.query(`SELECT m.id,m.userId,m.workspaceId,m.title,m.starred,m.folderId,m.createdAt,m.updatedAt
+      return listMindMaps(`SELECT m.id,m.userId,m.workspaceId,m.title,m.starred,m.folderId,m.createdAt,m.updatedAt,
+        ${mindMapFlagSource}
         FROM mindmaps m LEFT JOIN mobile_local_mindmap_tree t ON t.mindmapId=m.id
         WHERE m.scopeKey='personal' AND COALESCE(t.isDeleted,0)=0 ORDER BY m.starred DESC,m.updatedAt DESC`);
     }
-    return db.query("SELECT id,userId,workspaceId,title,starred,folderId,createdAt,updatedAt FROM mindmaps WHERE scopeKey='personal' ORDER BY starred DESC,updatedAt DESC");
+    return listMindMaps(`SELECT id,userId,workspaceId,title,starred,folderId,createdAt,updatedAt,
+      ${mindMapFlagSource}
+      FROM mindmaps WHERE scopeKey='personal' ORDER BY starred DESC,updatedAt DESC`);
   };
-  target.getMindMap = readMindMap;
+  target.getMindMap = (id) => useRemoteMindMaps() ? originals.getMindMap(id) : readMindMap(id);
   target.createMindMap = async (data: { title?: string; data?: string }, workspaceId?: string | null): Promise<MindMap> => {
-    if (workspaceId && workspaceId !== "personal") throw new Error("本地脑图暂不支持工作区");
+    if (useRemoteMindMaps()) return originals.createMindMap(data, workspaceId);
+    assertLocalMindMapScope(workspaceId);
     const createdAt=now();const map:MindMap={id:newLocalId(),userId,workspaceId:null,title:data.title||"无标题导图",data:data.data||JSON.stringify({root:{id:"root",text:"中心主题",children:[]}}),createdAt,updatedAt:createdAt};
     await db.run("INSERT INTO mindmaps (id,scopeKey,workspaceId,userId,title,data,starred,folderId,createdAt,updatedAt) VALUES (?,'personal',NULL,?,?,?,0,NULL,?,?)",[map.id,userId,map.title,map.data,createdAt,createdAt]);
     await enqueue("mindmap",map.id,"upsert",map as unknown as Record<string, unknown>);return map;
   };
-  target.updateMindMap = async (id:string,patch:Partial<MindMap>):Promise<MindMap> => {
-    const current=await readMindMap(id);const map={...current,...patch,id,userId,workspaceId:null,updatedAt:now()};
+  target.updateMindMap = async (id, patch): Promise<MindMap> => {
+    if (useRemoteMindMaps()) return originals.updateMindMap(id, patch);
+    const {expectedUpdatedAt,...changes}=patch;
+    const current=await readMindMap(id);
+    // 和服务端同样的版本检查：编辑期间后台同步可能已经写入了别的设备的修改。
+    if (expectedUpdatedAt && expectedUpdatedAt !== current.updatedAt) {
+      throw Object.assign(new Error("思维导图已在其他窗口更新，请重新加载后再保存"), { status: 409, code: "MINDMAP_CONFLICT" });
+    }
+    const map={...current,...changes,id,userId,workspaceId:null,updatedAt:now()};
     await db.run("UPDATE mindmaps SET title=?,data=?,updatedAt=? WHERE id=?",[map.title,map.data,map.updatedAt,id]);
     await enqueue("mindmap",id,"upsert",map as unknown as Record<string, unknown>,current.updatedAt);return map;
   };
   target.deleteMindMap = async (id:string)=>{
+    if (useRemoteMindMaps()) return originals.deleteMindMap(id);
     if (isMobileLocalMode()) {
       await readMindMap(id);
       await db.run(`INSERT INTO mobile_local_mindmap_tree (mindmapId,isDeleted) VALUES (?,1)
@@ -374,7 +465,12 @@ export function installMobileLocalModuleBridge(
     });
     return {success:true};
   };
-  target.toggleStarMindMap = async (id:string)=>{const current=await readMindMap(id);await db.run("UPDATE mindmaps SET starred=CASE starred WHEN 1 THEN 0 ELSE 1 END WHERE id=?",[id]);return {...current,starred:(current as MindMap & { starred?: number }).starred?0:1};};
+  target.toggleStarMindMap = async (id: string) => {
+    if (useRemoteMindMaps()) return originals.toggleStarMindMap(id);
+    const current = await readMindMap(id);
+    await db.run("UPDATE mindmaps SET starred=CASE starred WHEN 1 THEN 0 ELSE 1 END WHERE id=?", [id]);
+    return { ...current, starred: (current as MindMap & { starred?: number }).starred ? 0 : 1 };
+  };
   target.getMindMapFolders = async ():Promise<MindMapFolder[]> => db.query("SELECT *,0 AS mindmapCount FROM mindmap_folders WHERE scopeKey='personal' ORDER BY sortOrder,createdAt");
   target.createMindMapFolder = async (data:Partial<MindMapFolder>)=>{const createdAt=now();const folder={id:newLocalId(),userId,workspaceId:null,parentId:data.parentId||null,name:data.name||"新建文件夹",sortOrder:data.sortOrder||0,createdAt,updatedAt:createdAt};await db.run("INSERT INTO mindmap_folders (id,scopeKey,workspaceId,userId,parentId,name,sortOrder,createdAt,updatedAt) VALUES (?,'personal',NULL,?,?,?,?,?,?)",[folder.id,userId,folder.parentId,folder.name,folder.sortOrder,createdAt,createdAt]);return folder;};
   target.updateMindMapFolder = async (id:string,patch:Partial<MindMapFolder>)=>{const current=(await db.query<MindMapFolder>("SELECT * FROM mindmap_folders WHERE id=?",[id]))[0];const folder={...current,...patch,updatedAt:now()};await db.run("UPDATE mindmap_folders SET parentId=?,name=?,sortOrder=?,updatedAt=? WHERE id=?",[folder.parentId,folder.name,folder.sortOrder,folder.updatedAt,id]);return folder;};
@@ -447,7 +543,28 @@ export function installMobileLocalModuleBridge(
     return {items,total:rows.length,page,pageSize};
   };
   target.files.get = async (id:string):Promise<FileDetail>=>{const row=(await fileRows()).find((item)=>item.id===id);if(!row)throw new Error("文件不存在");const item=await toFileItem(row);return {...item,references:item.primaryNote?[{...item.primaryNote,updatedAt:String(row.updatedAt),isPrimary:true}]:[]};};
-  target.files.upload = async (file:File):Promise<FileItem>=>{assertPersonalFileScope();const notebooks=await repository.notebooks.list();let notebook=notebooks[0];if(!notebook){const id=newLocalId();await repository.notebooks.create({id,name:"本地文件",icon:"📁"});notebook=(await repository.notebooks.get(id))!;}let holder=(await repository.notes.list({includeArchived:true,includeTrashed:true})).find((note)=>note.title==="本地文件");if(!holder){const id=newLocalId();await repository.notes.create({id,notebookId:notebook.id,title:"本地文件",isArchived:1});holder=(await repository.notes.get(id))!;}const id=newLocalId();await repository.attachments.save({id,noteId:holder.id,filename:file.name,mimeType:file.type||"application/octet-stream",blob:file});return target.files.get(id);};
+  target.files.upload = async (file:File):Promise<FileItem>=>{assertPersonalFileScope();const notebooks=await repository.notebooks.list();let notebook=notebooks[0];if(!notebook){const id=newLocalId();await repository.notebooks.create({id,name:"本地文件",icon:"📁"});notebook=(await repository.notebooks.get(id))!;}let holder=(await repository.notes.list({includeArchived:true,includeTrashed:true})).find((note)=>note.title==="本地文件");if(!holder){const id=newLocalId();await repository.notes.create({id,notebookId:notebook.id,title:"本地文件",isArchived:1});holder=(await repository.notes.get(id))!;}const id=newLocalId();await repository.attachments.save({id,noteId:holder.id,filename:file.name,mimeType:file.type||"application/octet-stream",blob:file,uploadSource:"file_manager"});return target.files.get(id);};
+  // 图在服务端时附件也走服务端；离线或只在本机使用时走本机文件库。
+  // 换个名字调用，是因为 lint 会把 use 开头的普通函数当成 React Hook。
+  const diagramOnServer = useRemoteMindMaps;
+  const attachLocalFile = async (map: Pick<MindMap, "workspaceId">, id: string): Promise<FileItem> => {
+    assertLocalMindMapScope(map.workspaceId);
+    const row = (await fileRows()).find((item) => item.id === id && item.userId === userId);
+    if (!row) throw Object.assign(new Error("文件不存在"), { code: "FILE_NOT_FOUND" });
+    return toFileItem(row);
+  };
+  target.mindMapFiles = {
+    list: (map, params) => diagramOnServer()
+      ? originals.files.list({ ...params, workspaceId: map.workspaceId || "personal" })
+      : target.files.list(params),
+    get: (id) => diagramOnServer() ? originals.files.get(encodeURIComponent(id)) : target.files.get(id),
+    upload: async (map, file) => {
+      if (!diagramOnServer()) return attachLocalFile(map, (await target.files.upload(file)).id);
+      const { id } = await originals.files.upload(file, { workspaceId: map.workspaceId || "personal" });
+      return originals.mindMapFiles.attach(map, id);
+    },
+    attach: (map, id) => diagramOnServer() ? originals.mindMapFiles.attach(map, id) : attachLocalFile(map, id),
+  };
   const assertSafeFileDeletion = async (id: string) => {
     assertPersonalFileScope();
     if (!isMobileLocalMode()) throw Object.assign(new Error("同步模式暂不支持文件永久删除，请在服务端文件中心检查引用后操作"), { code: "MOBILE_SYNC_FILE_DELETE_UNSUPPORTED" });

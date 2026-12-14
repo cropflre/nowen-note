@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(EncryptedContentGuardPlugin.class);
     registerPlugin(ServerTlsDiagnosticsPlugin.class);
     registerPlugin(HotUpdateRuntimePlugin.class);
+    registerPlugin(TaskWidgetPlugin.class);
     super.onCreate(savedInstanceState);
 
     // Keep Android WebView's native long-press selection / ActionMode path enabled.

@@ -24,6 +24,7 @@ import {
   history,
   historyKeymap,
   indentWithTab,
+  undo,
 } from "@codemirror/commands";
 import {
   highlightSelectionMatches,
@@ -48,6 +49,8 @@ import type {
   NoteEditorProps,
 } from "@/components/editors/types";
 import { normalizeToMarkdown } from "@/lib/contentFormat";
+import { EditorOwnContent } from "@/lib/editorOwnContent";
+import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import { internalMarkdownMarkerExtensions } from "@/lib/markdownInternalMarkers";
 import { markdownFolding } from "@/lib/markdownFolding";
 import { scrollMarkdownPreviewToPosition } from "@/lib/markdownPreviewOutline";
@@ -73,6 +76,9 @@ import {
   type EditorRuntimeMode,
 } from "@/lib/editorRuntimePolicy";
 import { cn } from "@/lib/utils";
+import { applyCodeMirrorLineEdits, revealCodeMirrorLines } from "@/lib/codeMirrorLineEdits";
+import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
+import { parseMarkdownLines } from "@/lib/novelEngine";
 
 interface LargeMarkdownSafeEditorProps extends NoteEditorProps {
   onAIAssistant?: () => void;
@@ -170,6 +176,7 @@ const LargeMarkdownSafeEditor = forwardRef<
   const latestAnalysisVersionRef = useRef(-1);
   const contentVersionRef = useRef(0);
   const dirtyRef = useRef(false);
+  const ownContentRef = useRef(new EditorOwnContent());
   const isSettingContentRef = useRef(false);
   const lastNoteIdRef = useRef(note.id);
   const lastSyncedContentRef = useRef("");
@@ -277,11 +284,15 @@ const LargeMarkdownSafeEditor = forwardRef<
       }
       lastSyncedContentRef.current = markdownText;
     } else {
+      // 父组件写回的是规范化后的正文，两种形式都要认得出来。
+      let echoed = markdownText;
+      try { echoed = stabilizeNoteContentForPersistence(markdownText, "markdown"); } catch { /* 父组件会拒绝保存，不会有回声 */ }
       onUpdateRef.current({
         title,
         content: markdownText,
         contentText: currentSearchText(markdownText),
         _noteId: note.id,
+        _saveGeneration: ownContentRef.current.emit(note.id, view, markdownText, echoed),
       });
     }
 
@@ -311,6 +322,10 @@ const LargeMarkdownSafeEditor = forwardRef<
         saveTimerRef.current = null;
       }
       dirtyRef.current = false;
+      ownContentRef.current.handOver(viewRef.current?.state.doc.toString() ?? null);
+    },
+    acknowledgeSave: (ack) => {
+      ownContentRef.current.acknowledge(ack);
     },
     getSnapshot: () => {
       const view = viewRef.current;
@@ -350,12 +365,23 @@ const LargeMarkdownSafeEditor = forwardRef<
     appendMarkdown: (markdownText: string) => {
       const view = viewRef.current;
       if (!view || !editable) return false;
+      const insert = (view.state.doc.length > 0 ? "\n\n" : "") + markdownText;
       view.dispatch({
-        changes: { from: view.state.doc.length, insert: markdownText },
-        selection: { anchor: view.state.doc.length + markdownText.length },
+        changes: { from: view.state.doc.length, insert },
+        selection: { anchor: view.state.doc.length + insert.length },
       });
       return true;
     },
+    undoLastEdit: () => Boolean(viewRef.current && editable) && undo(viewRef.current!),
+    getDocumentLines: () => viewRef.current && parseMarkdownLines(viewRef.current.state.doc.toString()),
+    revealLineRange: (range) => {
+      const reveal = () => Boolean(viewRef.current) && revealCodeMirrorLines(viewRef.current!, range);
+      if (!previewActiveRef.current) return reveal();
+      setPreviewMarkdown(null);
+      requestAnimationFrame(reveal);
+      return true;
+    },
+    applyLineEdits: (edits) => Boolean(viewRef.current) && applyCodeMirrorLineEdits(viewRef.current!, edits),
   }), [currentSearchText, editable]);
 
   useEffect(() => {
@@ -365,6 +391,7 @@ const LargeMarkdownSafeEditor = forwardRef<
     setSourceCharacters(initialMarkdown.length);
 
     const updateListener = EditorView.updateListener.of((update) => {
+      if (update.docChanged) notifyEditorContentChanged(note.id);
       if (!update.docChanged || isSettingContentRef.current) return;
       onLocalUpdateRef.current?.({
         title: note.title,
@@ -439,6 +466,7 @@ const LargeMarkdownSafeEditor = forwardRef<
     const view = new EditorView({ state, parent: hostRef.current });
     viewRef.current = view;
     scheduleAnalysis(0);
+    notifyEditorContentChanged(note.id);
 
     return () => {
       view.destroy();
@@ -483,6 +511,11 @@ const LargeMarkdownSafeEditor = forwardRef<
     return () => observer.disconnect();
   }, []);
 
+  // 版本号单独变化时跟上新版本号；须排在下面的正文同步之前。
+  useEffect(() => {
+    ownContentRef.current.observe(note.id, note.content, note.version);
+  }, [note.id, note.content, note.version]);
+
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -496,7 +529,8 @@ const LargeMarkdownSafeEditor = forwardRef<
       lastNoteIdRef.current = note.id;
     }
 
-    if (noteChanged || !dirtyRef.current) {
+    // 写回的是本编辑器早先发出的旧正文时保留现状（块级保存的确认会晚于后续的发出）。
+    if (noteChanged || (!dirtyRef.current && !ownContentRef.current.isStaleEcho(note, view, view.composing))) {
       const current = view.state.doc.toString();
       if (current !== initialMarkdown) {
         isSettingContentRef.current = true;
@@ -511,6 +545,7 @@ const LargeMarkdownSafeEditor = forwardRef<
       lastSyncedContentRef.current = initialMarkdown;
       setSourceCharacters(initialMarkdown.length);
       scheduleAnalysis(0);
+      ownContentRef.current.adopt(note, view);
     }
 
     // 预览只在进入时取一次全文快照；切换笔记时必须替换旧快照，避免串文档。

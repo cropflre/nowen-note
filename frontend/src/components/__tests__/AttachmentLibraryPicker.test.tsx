@@ -3,8 +3,11 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { FileItem } from "@/types";
-const mocks = vi.hoisted(() => ({ list: vi.fn(), prepare: vi.fn(), t: (key: string) => key }));
-vi.mock("@/lib/api", () => ({ api: { files: { list: mocks.list, prepareInsert: mocks.prepare } } }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), prepare: vi.fn(), mapList: vi.fn(), attach: vi.fn(), t: (key: string) => key }));
+vi.mock("@/lib/api", () => ({ api: {
+  files: { list: mocks.list, prepareInsert: mocks.prepare },
+  mindMapFiles: { list: mocks.mapList, attach: mocks.attach },
+} }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mocks.t }) }));
 import Picker from "../AttachmentLibraryPicker";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,4 +52,17 @@ it("discards a delayed authorization response after switching notes", async () =
   await render("another");
   await act(async () => finish(file));
   expect(selected).not.toHaveBeenCalled();
+});
+it("attaches to a diagram in the diagram's own space, above the in-note diagram dialog", async () => {
+  const copied = { ...file, id: "library-copy" };
+  mocks.mapList.mockResolvedValue({ items: [file], page: 1, pageSize: 50, total: 1 });
+  mocks.attach.mockResolvedValue(copied);
+  await act(async () => root.render(<Picker open mindMapId="map" workspaceId="team" onClose={() => {}} onSelect={selected} />));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  expect(mocks.mapList).toHaveBeenLastCalledWith({ workspaceId: "team" }, expect.objectContaining({ page: 1, pageSize: 50 }));
+  await act(async () => (document.querySelector('[role="option"]') as HTMLButtonElement).click());
+  expect(mocks.attach).toHaveBeenCalledWith({ id: "map", workspaceId: "team" }, "image");
+  expect(selected).toHaveBeenCalledWith(copied);
+  expect(mocks.list).not.toHaveBeenCalled(); expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="dialog"]')!.parentElement!.className).toContain("z-[10050]");
 });

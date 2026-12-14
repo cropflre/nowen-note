@@ -1,8 +1,34 @@
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
+import { Fragment, type Node } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { history as createHistory } from "@tiptap/pm/history";
 import { ENCRYPTED_BLOCK_LANGUAGE, readEncryptedBlock } from "./blockDocument";
-import { validateEncryptedNotePlaintext } from "./noteDocument";
+import { readEncryptedRichTextContent, validateEncryptedNotePlaintext } from "./noteDocument";
+import { createPlainTextParagraphNodes } from "@/lib/tiptapEditorCommands";
+
+export function removeTiptapBlockEncryption(editor: Editor, position: number, node: Node, plaintext: string) {
+  if (editor.isDestroyed || !editor.isEditable || !editor.state.doc.nodeAt(position)?.eq(node)) throw new Error("加密区域已更改");
+  const { originalFormat } = readEncryptedBlock(node.textContent, node.attrs.language);
+  let content: Fragment;
+  if (originalFormat === "markdown") {
+    // 按原文插入，避免把用户输入的 HTML 当成页面元素。
+    content = Fragment.fromArray(createPlainTextParagraphNodes(editor.schema, plaintext));
+  } else {
+    const doc = readEncryptedRichTextContent(plaintext);
+    // 选区可能只占原段落的一部分，不能复用仍在正文里的块 ID。
+    function clearIds(item: JSONContent) {
+      if (item.attrs) delete item.attrs.blockId;
+      item.content?.forEach(clearIds);
+    }
+    clearIds(doc);
+    const restored = editor.schema.nodeFromJSON(doc);
+    restored.check();
+    content = restored.content;
+  }
+  const at = editor.state.doc.resolve(position);
+  if (!content.size || !at.parent.canReplace(at.index(), at.index() + 1, content)) throw new Error("无法还原加密区域");
+  editor.view.dispatch(editor.state.tr.replaceWith(position, position + node.nodeSize, content));
+}
 
 /** Keep the selected rich-text structure in the temporary editor, including basic marks. */
 export function prepareTiptapSelectionEncryption(editor: Editor) {

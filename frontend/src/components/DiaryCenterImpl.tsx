@@ -569,6 +569,13 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
       );
     }
     if (draft.attachments?.length) setPendingAttachments(pendingAttachmentsFrom(draft.attachments));
+    // 草稿里只有附件 ID，换到签名地址后刷新预览。
+    const draftIds = [...draft.media.map((m) => m.id), ...(draft.attachments || []).map((a) => a.id)];
+    void api.diaryImages.sign(draftIds).then(() => {
+      setPendingMedia((list) => list.map((item) => item.id && draftIds.includes(item.id)
+        ? { ...item, previewUrl: api.diaryImages.urlFor(item.id) }
+        : item));
+    }).catch(() => {});
     if (draft.text || draft.mood || draft.media.length > 0 || draft.attachments?.length) {
       setDraftRestored(true);
     }

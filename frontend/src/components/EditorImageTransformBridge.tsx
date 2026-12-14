@@ -59,11 +59,13 @@ function setStyle(element: HTMLElement, property: keyof CSSStyleDeclaration, val
   }
 }
 
-function availableImageWidth(wrapper: HTMLElement, fallback: number): number {
-  const parent = wrapper.parentElement;
-  const parentWidth = parent?.clientWidth
-    || wrapper.closest<HTMLElement>(".ProseMirror")?.clientWidth
-    || fallback;
+function availableImageWidth(wrapper: HTMLElement, flowHost: HTMLElement, fallback: number): number {
+  // 跳过受图片自身宽度影响的 NodeView，以及链接等没有 clientWidth 的行内标记。
+  let container = flowHost.parentElement;
+  while (container && !container.clientWidth && !container.classList.contains("ProseMirror")) {
+    container = container.parentElement;
+  }
+  const parentWidth = container?.clientWidth || fallback;
   const style = getComputedStyle(wrapper);
   const margins = (positive(style.marginLeft) || 0) + (positive(style.marginRight) || 0);
   return Math.max(1, parentWidth - margins);
@@ -82,7 +84,6 @@ export function applyImageTransformLayout(
   const image = wrapper.querySelector<HTMLImageElement>("img");
   if (!image) return false;
 
-  const measuredWidth = image.offsetWidth;
   const naturalWidth = image.naturalWidth;
   const naturalHeight = image.naturalHeight;
 
@@ -97,20 +98,15 @@ export function applyImageTransformLayout(
     return false;
   }
 
-  const attributeWidth = positive(image.getAttribute("width"));
-  let requestedWidth = attributeWidth
-    || positive(image.dataset.nowenRequestedImageWidth)
-    || measuredWidth
-    || naturalWidth;
-  if (!attributeWidth && !image.dataset.nowenRequestedImageWidth) {
-    image.dataset.nowenRequestedImageWidth = String(requestedWidth);
-  }
+  // 手动宽度由节点属性（含拖拽草稿）决定。自动宽度不能沿用首次布局被压缩的尺寸。
+  const requestedWidth = positive(image.getAttribute("width")) || naturalWidth;
+  const flowHost = wrapper.closest<HTMLElement>(".react-renderer.node-image") || wrapper;
 
   const layout = computeEditorImageTransformLayout({
     requestedWidth,
     naturalWidth,
     naturalHeight,
-    availableWidth: availableImageWidth(wrapper, requestedWidth),
+    availableWidth: availableImageWidth(wrapper, flowHost, requestedWidth),
     rotation,
   });
   if (!layout) return false;
@@ -133,7 +129,6 @@ export function applyImageTransformLayout(
   // 图片节点在 ProseMirror 模型中保持 inline，以免破坏有序列表结构；但横图旋转为
   // 竖图后占位宽度会明显变窄，外层若继续参与行内排版就会被塞进上一行的剩余空间。
   // 仅在 90°/270° 时让 React NodeView 独占一行，复原后恢复原有行内语义。
-  const flowHost = wrapper.closest<HTMLElement>(".react-renderer.node-image") || wrapper;
   setStyle(flowHost, "display", layout.sideways
     ? "block"
     : flowHost === wrapper ? "inline-block" : "inline");
@@ -256,6 +251,33 @@ function TransformButton({
       {children}
     </button>
   );
+}
+
+export function EditorImageRotationButtons({
+  english,
+  mobile = false,
+  temporary = false,
+  onRotate,
+}: {
+  english: boolean;
+  mobile?: boolean;
+  temporary?: boolean;
+  onRotate: (delta: -90 | 90) => void;
+}) {
+  const left = temporary
+    ? (english ? "Rotate left 90° temporarily" : "向左临时旋转 90°")
+    : (english ? "Rotate left 90°" : "向左旋转 90°");
+  const right = temporary
+    ? (english ? "Rotate right 90° temporarily" : "向右临时旋转 90°")
+    : (english ? "Rotate right 90°" : "向右旋转 90°");
+  return <>
+    <TransformButton mobile={mobile} label={left} onClick={() => onRotate(-90)}>
+      <RotateCcw size={14} />{mobile && (english ? "Left" : "左转")}
+    </TransformButton>
+    <TransformButton mobile={mobile} label={right} onClick={() => onRotate(90)}>
+      <RotateCw size={14} />{mobile && (english ? "Right" : "右转")}
+    </TransformButton>
+  </>;
 }
 
 export default function EditorImageTransformBridge() {
@@ -381,16 +403,12 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
   const borderVisible = resolveImageBorderVisible(selection.node.attrs.border, editorExperience.showImageBorder);
   const labels = english
     ? {
-      left: "Rotate left 90°",
-      right: "Rotate right 90°",
       flip: "Flip horizontally",
       border: borderVisible ? "Hide image border" : "Show image border",
       reset: "Reset transform",
       group: "Rotate and flip",
     }
     : {
-      left: "向左旋转 90°",
-      right: "向右旋转 90°",
       flip: "水平翻转",
       border: borderVisible ? "隐藏图片边框" : "显示图片边框",
       reset: "复原变换",
@@ -403,12 +421,11 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
     updateImageAttributesAt(editor, current.from, transform(current.node.attrs));
   };
   const buttons = <>
-    <TransformButton mobile={mobile} label={labels.left} onClick={() => update((attrs) => ({ rotation: normalizeImageRotation(normalizeImageRotation(attrs.rotation) - 90) }))}>
-      <RotateCcw size={14} />{mobile && (english ? "Left" : "左转")}
-    </TransformButton>
-    <TransformButton mobile={mobile} label={labels.right} onClick={() => update((attrs) => ({ rotation: normalizeImageRotation(normalizeImageRotation(attrs.rotation) + 90) }))}>
-      <RotateCw size={14} />{mobile && (english ? "Right" : "右转")}
-    </TransformButton>
+    <EditorImageRotationButtons
+      english={english}
+      mobile={mobile}
+      onRotate={(delta) => update((attrs) => ({ rotation: normalizeImageRotation(normalizeImageRotation(attrs.rotation) + delta) }))}
+    />
     <TransformButton mobile={mobile} label={labels.flip} active={flipX} onClick={() => update((attrs) => ({ flipX: !normalizeImageFlipX(attrs.flipX) }))}>
       <FlipHorizontal size={14} />{mobile && (english ? "Flip" : "翻转")}
     </TransformButton>

@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
+import { syncReferences } from "../lib/attachmentRefs";
+import { relinkAttachmentIds } from "../lib/relinkAttachmentIds";
+import { diaryReferences } from "./diaryReferences";
 
 import { SYNC_PERSONAL_SCOPE_KEY } from "./constants";
 import type { SyncScopeDescriptor } from "./scope";
@@ -236,6 +239,30 @@ function insertDynamic(
 }
 
 /**
+ * 说说副本要有自己的附件记录：原记录挂在团队说说上，撤权后副本读不到，原说说删除时还会级联删掉。
+ * 本机两份记录共用一个文件（删除时按路径判断是否还在用）；没下载到本机的附件保持原引用。
+ */
+function copyWorkspaceDiaries(db: Database.Database, workspaceId: string, userId: string): void {
+  const rows = db.prepare("SELECT * FROM diaries WHERE workspaceId = ?").all(workspaceId) as Array<Record<string, unknown>>;
+  const local = db.prepare("SELECT * FROM diary_attachments WHERE id = ?");
+  for (const row of rows) {
+    const id = randomUUID();
+    const originals = diaryReferences(row as Parameters<typeof diaryReferences>[0])
+      .map((ref) => local.get(ref.id) as Record<string, unknown> | undefined)
+      .filter((item): item is Record<string, unknown> => Boolean(item?.path));
+    const ids = new Map(originals.map((item) => [String(item.id).toLowerCase(), randomUUID()]));
+    const relink = (value: unknown) => typeof value === "string" ? relinkAttachmentIds(value, ids) : value;
+    insertDynamic(db, "diaries", row, {
+      id, userId, workspaceId: null, createdAt: new Date().toISOString(),
+      images: relink(row.images), media: relink(row.media), attachments: relink(row.attachments),
+    });
+    for (const item of originals) insertDynamic(db, "diary_attachments", item, {
+      id: ids.get(String(item.id).toLowerCase()), diaryId: id, userId, workspaceId: null,
+    });
+  }
+}
+
+/**
  * 将撤权 Workspace 的本地副本复制到 Personal。原数据不删除；所有引用换新 ID，
  * 新增行由现有 Outbox 触发器作为 Personal mutation 捕获。
  */
@@ -273,17 +300,34 @@ export function copyWorkspaceScopeToPersonal(
       });
     }
 
-    const notes = db.prepare("SELECT * FROM notes WHERE workspaceId = ? ORDER BY createdAt")
-      .all(workspaceId) as Array<Record<string, unknown>>;
+    // 所在目录不在本次复制范围里的笔记无处安放，连同它的标签、附件一起略过。
+    const notes = (db.prepare("SELECT * FROM notes WHERE workspaceId = ? ORDER BY createdAt")
+      .all(workspaceId) as Array<Record<string, unknown>>)
+      .filter((row) => notebookMap.has(String(row.notebookId)));
     for (const row of notes) noteMap.set(String(row.id), randomUUID());
+
+    // 附件的新 ID 要在写笔记之前定下来：副本正文必须指向副本附件，团队那份复制后就没权限了。
+    // 没下载到本机的附件没有内容可传，不复制，链接保持原样。
+    const attachments = (db.prepare(`
+      SELECT a.* FROM attachments a JOIN notes n ON n.id = a.noteId
+      WHERE n.workspaceId = ? AND a.path <> '' AND a.path NOT LIKE 'pending-sync:%'
+    `).all(workspaceId) as Array<Record<string, unknown>>)
+      .filter((row) => noteMap.has(String(row.noteId)));
+    const attachmentMap = new Map(attachments.map((row) => [String(row.id).toLowerCase(), randomUUID()]));
+    const relink = (value: unknown) =>
+      typeof value === "string" ? relinkAttachmentIds(value, attachmentMap) : value;
+    const copiedContents: Array<[string, string]> = [];
+
     for (const row of notes) {
-      const notebookId = notebookMap.get(String(row.notebookId));
-      if (!notebookId) continue;
+      const id = noteMap.get(String(row.id))!;
+      const content = relink(row.content);
       insertDynamic(db, "notes", row, {
-        id: noteMap.get(String(row.id)), userId, notebookId, workspaceId: null,
+        id, userId, notebookId: notebookMap.get(String(row.notebookId)), workspaceId: null,
+        content, contentText: relink(row.contentText),
         title: `${String(row.title || "无标题笔记")}（工作区副本）`,
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       });
+      copiedContents.push([id, String(content ?? "")]);
     }
 
     const noteTags = db.prepare(`
@@ -296,17 +340,15 @@ export function copyWorkspaceScopeToPersonal(
       if (noteId && tagId) insertDynamic(db, "note_tags", row, { noteId, tagId });
     }
 
-    const attachments = db.prepare(`
-      SELECT a.* FROM attachments a JOIN notes n ON n.id = a.noteId
-      WHERE n.workspaceId = ?
-    `).all(workspaceId) as Array<Record<string, unknown>>;
     for (const row of attachments) {
-      const noteId = noteMap.get(String(row.noteId));
-      if (!noteId) continue;
+      // workspaceId 必须清掉：个人附件才会登记上传。
       insertDynamic(db, "attachments", row, {
-        id: randomUUID(), noteId, userId, createdAt: new Date().toISOString(),
+        id: attachmentMap.get(String(row.id).toLowerCase()), noteId: noteMap.get(String(row.noteId)),
+        userId, workspaceId: null, createdAt: new Date().toISOString(),
       });
     }
+    // 引用表只有 REST 保存会维护；跨笔记引用要靠它换到访问链接。
+    for (const [noteId, content] of copiedContents) syncReferences(db, noteId, content);
 
     if (tableExists(db, "tasks")) {
       const tasks = db.prepare("SELECT * FROM tasks WHERE workspaceId = ? ORDER BY parentId IS NOT NULL, createdAt")
@@ -334,13 +376,13 @@ export function copyWorkspaceScopeToPersonal(
       }
     }
 
-    for (const table of ["diaries", "mindmaps"] as const) {
-      if (!tableExists(db, table)) continue;
-      const rows = db.prepare(`SELECT * FROM ${table} WHERE workspaceId = ?`).all(workspaceId) as Array<Record<string, unknown>>;
-      for (const row of rows) insertDynamic(db, table, row, {
+    if (tableExists(db, "diaries")) copyWorkspaceDiaries(db, workspaceId, userId);
+    if (tableExists(db, "mindmaps")) {
+      const rows = db.prepare("SELECT * FROM mindmaps WHERE workspaceId = ?").all(workspaceId) as Array<Record<string, unknown>>;
+      for (const row of rows) insertDynamic(db, "mindmaps", row, {
         id: randomUUID(), userId, workspaceId: null,
-        createdAt: new Date().toISOString(),
-        ...(Object.hasOwn(row, "updatedAt") ? { updatedAt: new Date().toISOString() } : {}),
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+        data: relink(row.data),
       });
     }
   });

@@ -70,3 +70,20 @@ test("oversized or malformed map payloads are not exposed", () => {
     assert.deepEqual(snapshots, {});
   } finally { db.close(); }
 });
+
+test("flowcharts pass through shared snapshots unchanged", () => {
+  const db = createDb();
+  try {
+    const flowchart = JSON.stringify({
+      kind: "flowchart",
+      root: { id: "root", text: "工艺流程", children: [{ id: "flow-upgrade-hint", text: "请升级到最新版本查看", children: [] }] },
+      flow: { version: 1, nodes: [{ id: "a", shape: "process", x: 0, y: 0, width: 140, height: 56, text: "投料" }], edges: [] },
+    });
+    db.prepare("INSERT INTO mindmaps (id, userId, workspaceId, title, data, updatedAt) VALUES (?, ?, NULL, ?, ?, ?)")
+      .run(PERSONAL_MAP, OWNER, "工艺流程", flowchart, "2026-12-12 10:00:00");
+    const content = "![[mindmap:" + PERSONAL_MAP + "]]";
+    const snapshots = collectSharedMindMapSnapshots(db, { content, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null });
+    assert.equal(snapshots[PERSONAL_MAP]?.data, flowchart);
+    assert.deepEqual(collectSharedMindMapSnapshots(db, { content, contentFormat: "markdown", noteOwnerId: OTHER, noteWorkspaceId: null }), {});
+  } finally { db.close(); }
+});

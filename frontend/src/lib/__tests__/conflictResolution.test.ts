@@ -5,6 +5,7 @@ import encryptedFixture from "../encryptedNotes/__tests__/fixtures/envelope-v1.j
 
 const apiMock = vi.hoisted(() => ({
   getNote: vi.fn(),
+  getNotebooks: vi.fn(),
   updateNoteConfirmed: vi.fn(),
   createNoteConfirmed: vi.fn(),
 }));
@@ -24,6 +25,7 @@ vi.mock("@/lib/noteSyncSafety", () => ({ clearNoteSyncConflict }));
 import {
   discardConflictStateForDeletedCopy,
   getConflictCopyId,
+  resetPausedAutoConflicts,
   resolveNoteConflict,
   resolveQueuedNoteConflicts,
   shouldPersistPendingConflictSnapshot,
@@ -446,5 +448,44 @@ describe("resolveNoteConflict", () => {
     expect(queuedEvents).toHaveBeenCalledTimes(2);
     window.removeEventListener("nowen:offline-queued", queuedEvents);
     vi.useRealTimers();
+  });
+
+  it("falls back to a writable personal notebook when the original notebook rejects conflict copy creation with 403", async () => {
+    resetPausedAutoConflicts();
+    const forbidden = Object.assign(new Error("您在该笔记本无创建权限"), { status: 403 });
+    apiMock.createNoteConfirmed
+      .mockRejectedValueOnce(forbidden)
+      .mockResolvedValueOnce(remoteNote({ id: "copy-fallback", notebookId: "personal-book", workspaceId: null }));
+    apiMock.getNotebooks.mockResolvedValue([
+      { id: "book-1", workspaceId: null, isShared: true, permission: "read" },
+      { id: "personal-book", workspaceId: null, isDeleted: 0 },
+    ]);
+
+    const result = await resolveQueuedNoteConflicts([conflictItem()]);
+
+    expect(result).toEqual({ attempted: 1, resolved: 1, failed: 0, failures: [] });
+    expect(apiMock.createNoteConfirmed).toHaveBeenCalledTimes(2);
+    expect(apiMock.createNoteConfirmed).toHaveBeenLastCalledWith(expect.objectContaining({
+      notebookId: "personal-book",
+      workspaceId: null,
+    }));
+    expect(discardResolvedQueueItems).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses background automatic retries after a 403 permission failure without discarding durable local conflict items", async () => {
+    resetPausedAutoConflicts();
+    const forbidden = Object.assign(new Error("您在该笔记本无创建权限"), { status: 403 });
+    apiMock.createNoteConfirmed.mockRejectedValue(forbidden);
+    apiMock.getNotebooks.mockResolvedValue([]);
+
+    const item = conflictItem({ id: "queue-403", enqueuedAt: 1700000000000 });
+    const first = await resolveQueuedNoteConflicts([item]);
+    expect(first.attempted).toBe(1);
+    expect(first.failed).toBe(1);
+    expect(discardResolvedQueueItems).not.toHaveBeenCalled();
+
+    const second = await resolveQueuedNoteConflicts([item]);
+    expect(second).toEqual({ attempted: 0, resolved: 0, failed: 0, failures: [] });
+    expect(apiMock.createNoteConfirmed).toHaveBeenCalledTimes(1);
   });
 });

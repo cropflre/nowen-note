@@ -110,6 +110,69 @@ describe("EditorImageTransformBridge", () => {
     expect(nodeView.style.display).toBe("inline");
   });
 
+  it("reflows automatic image widths after the editor column expands (DCC-002)", () => {
+    document.body.innerHTML = `
+      <div class="ProseMirror">
+        <p>
+          <span class="react-renderer node-image">
+            <span class="resizable-image-wrapper" style="margin: 0"><img></span>
+          </span>
+        </p>
+      </div>
+    `;
+    const column = document.querySelector("p")!;
+    const wrapper = document.querySelector<HTMLElement>(".resizable-image-wrapper")!;
+    const image = wrapper.querySelector("img")!;
+    let columnWidth = 180;
+    Object.defineProperty(column, "clientWidth", { get: () => columnWidth });
+    Object.defineProperty(column.parentElement!, "clientWidth", { get: () => columnWidth });
+    Object.defineProperties(image, {
+      naturalWidth: { value: 1200 },
+      naturalHeight: { value: 600 },
+      offsetWidth: { value: 180 },
+    });
+
+    expect(applyImageTransformLayout(wrapper, 0, false)).toBe(true);
+    expect(wrapper.style.width).toBe("180px");
+    columnWidth = 800;
+    expect(applyImageTransformLayout(wrapper, 0, false)).toBe(true);
+    expect(wrapper.style.width).toBe("800px");
+    expect(image.style.height).toBe("400px");
+    expect(image.hasAttribute("width")).toBe(false);
+  });
+
+  it("fits automatic and explicitly resized images to their own text column", () => {
+    document.body.innerHTML = `
+      <div class="ProseMirror">
+        <blockquote><p>
+          <span class="react-renderer node-image">
+            <span class="resizable-image-wrapper" style="margin: 0"><img></span>
+          </span>
+        </p></blockquote>
+      </div>
+    `;
+    const column = document.querySelector("p")!;
+    const flowHost = column.querySelector<HTMLElement>(".react-renderer")!;
+    const wrapper = column.querySelector<HTMLElement>(".resizable-image-wrapper")!;
+    const image = wrapper.querySelector("img")!;
+    Object.defineProperty(document.querySelector(".ProseMirror")!, "clientWidth", { value: 900 });
+    Object.defineProperty(column, "clientWidth", { value: 420 });
+    Object.defineProperty(flowHost, "clientWidth", { value: 180 });
+    Object.defineProperties(image, {
+      naturalWidth: { value: 1000 },
+      naturalHeight: { value: 500 },
+      offsetWidth: { value: 180 },
+    });
+
+    expect(applyImageTransformLayout(wrapper, 90, false)).toBe(true);
+    expect(image.style.width).toBe("420px");
+    expect(wrapper.style.width).toBe("210px");
+    image.setAttribute("width", "320");
+    expect(applyImageTransformLayout(wrapper, 0, false)).toBe(true);
+    expect(wrapper.style.width).toBe("320px");
+    expect(image.getAttribute("width")).toBe("320");
+  });
+
   it("waits for decoded dimensions rather than freezing an imported stretched ratio", () => {
     document.body.innerHTML = '<p><span class="resizable-image-wrapper"><img width="600" height="600"></span></p>';
     const wrapper = document.querySelector<HTMLElement>(".resizable-image-wrapper")!;

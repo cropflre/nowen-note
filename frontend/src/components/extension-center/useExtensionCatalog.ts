@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   pluginApi, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT,
-  type ExtensionPlatformFeatureFlags, type InstalledPlugin, type RegistrySource,
+  type BundledOfficialPlugin, type ExtensionPlatformFeatureFlags, type InstalledPlugin, type RegistrySource,
 } from "@/lib/pluginApi";
 import { buildExtensionListings, type CatalogSourceResult, type ExtensionListing } from "@/lib/extensionCatalog";
 import { currentUiPlatform } from "@/lib/pluginUiRegistry";
@@ -25,6 +25,46 @@ const EMPTY: ExtensionCatalogState = { status: "idle", refreshing: false, catalo
 /** A slow or unreachable Registry must not keep the page waiting; the server keeps its own fetch limits. */
 export const REGISTRY_INDEX_TIMEOUT_MS = 20_000;
 
+export const BUNDLED_OFFICIAL_SOURCE_ID = "bundled-official";
+
+function bundledToSourceResult(bundled: BundledOfficialPlugin[]): CatalogSourceResult[] {
+  if (!bundled.length) return [];
+  return [{
+    source: {
+      id: BUNDLED_OFFICIAL_SOURCE_ID,
+      name: "Nowen 官方内置插件",
+      indexUrl: "",
+      official: true,
+      enabled: true,
+      registryKeyId: null,
+      registryPublicKey: null,
+    },
+    index: {
+      extensions: bundled.map((item) => ({
+        id: item.id,
+        publisher: item.publisher,
+        name: item.name,
+        description: item.description,
+        trustLevel: "official",
+        category: item.categories[0],
+        categories: item.categories,
+        keywords: item.keywords,
+        repository: item.repository,
+        license: item.license,
+        versions: [{
+          version: item.version,
+          apiVersion: item.apiVersion,
+          runtime: item.runtime,
+          nowen: item.engines.nowen,
+          permissions: item.permissions,
+          permissionConfig: item.permissionConfig,
+          uiPlatform: item.uiPlatform,
+        }],
+      })),
+    },
+  }];
+}
+
 /**
  * Loads the server's view of installed plugins first, then every enabled, verified Registry source in
  * the background. One failing source never hides the others; nothing is cached across identities.
@@ -46,12 +86,13 @@ export function useExtensionCatalog(options: { enabled: boolean; isAdmin: boolea
     if (reset) indexCache.current.clear();
     setState((previous) => reset || previous.status !== "ready" ? { ...EMPTY, status: "loading" } : { ...previous, refreshing: true });
     const translate = tRef.current;
-    let features: ExtensionPlatformFeatureFlags, installed: InstalledPlugin[], sources: RegistrySource[];
+    let features: ExtensionPlatformFeatureFlags, installed: InstalledPlugin[], sources: RegistrySource[], bundled: BundledOfficialPlugin[];
     try {
-      [features, installed, sources] = await Promise.all([
+      [features, installed, sources, bundled] = await Promise.all([
         pluginApi.features(),
         pluginApi.list(),
         pluginApi.registrySources().catch(() => [] as RegistrySource[]),
+        pluginApi.bundled ? pluginApi.bundled().catch(() => [] as BundledOfficialPlugin[]) : Promise.resolve([] as BundledOfficialPlugin[]),
       ]);
     } catch (error) {
       if (current === generation.current) setState({ ...EMPTY, status: "error", error: describeExtensionError(error, translate) });
@@ -60,8 +101,9 @@ export function useExtensionCatalog(options: { enabled: boolean; isAdmin: boolea
     const policy = options.isAdmin ? await pluginApi.getRuntimePolicy().catch(() => null) : null;
     if (current !== generation.current) return;
     const enabledSources = sources.filter((source) => source.enabled);
+    const bundledSources = bundledToSourceResult(bundled);
     const build = (results: CatalogSourceResult[]) => buildExtensionListings({
-      sources: results,
+      sources: [...bundledSources, ...results],
       installed,
       isAdmin: options.isAdmin,
       nowenVersion: features.currentNowenVersion,

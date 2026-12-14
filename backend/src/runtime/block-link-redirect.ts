@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 
 import { getDb } from "../db/schema.js";
+import { buildBlockEmbedSlice, type BlockEmbedScope } from "../lib/blockEmbedSlice.js";
 import { blockExists, resolveSplitBlockTarget } from "../lib/noteBlockRedirects.js";
 import { hasPermission, resolveNotePermission } from "../middleware/acl.js";
 
@@ -15,6 +16,7 @@ interface NoteResolutionRow {
   notebookId: string | null;
   version: number;
   updatedAt: string;
+  content: string;
   contentText: string;
   contentFormat: string;
   isTrashed: number;
@@ -22,7 +24,7 @@ interface NoteResolutionRow {
 
 function readNote(noteId: string): NoteResolutionRow | null {
   return (getDb().prepare(`
-    SELECT id, title, notebookId, version, updatedAt, contentText, contentFormat, isTrashed
+    SELECT id, title, notebookId, version, updatedAt, content, contentText, contentFormat, isTrashed
     FROM notes WHERE id = ?
   `).get(noteId) as NoteResolutionRow | undefined) || null;
 }
@@ -50,6 +52,9 @@ function notePayload(note: NoteResolutionRow) {
 /** Fully owns /api/blocks/resolve so behavior does not depend on Hono next-route ordering. */
 function resolveLink(c: Context) {
   const raw = c.req.query("link") || "";
+  const rawScope = c.req.query("scope");
+  const requestedScope: BlockEmbedScope | undefined =
+    rawScope === "block" || rawScope === "section" ? rawScope : undefined;
   const match = raw.match(/note:([0-9a-f-]{36})(?:#blk:([A-Za-z0-9_-]+))?/i);
   if (!match || !UUID_RE.test(match[1])) {
     return c.json({ error: "无效的内部链接", code: "INVALID_LINK" }, 400);
@@ -68,12 +73,21 @@ function resolveLink(c: Context) {
     return c.json({ note: notePayload(source), block: null });
   }
 
+  const db = getDb();
   if (!source.isTrashed) {
-    const originalBlock = blockExists(getDb(), sourceNoteId, sourceBlockId);
-    if (originalBlock) return c.json({ note: notePayload(source), block: originalBlock });
+    const originalBlock = blockExists(db, sourceNoteId, sourceBlockId);
+    if (originalBlock) {
+      const embedSlice = buildBlockEmbedSlice(db, source, originalBlock, userId, requestedScope);
+      return c.json({
+        note: notePayload(source),
+        block: originalBlock,
+        embed: embedSlice.embed,
+        ...(embedSlice.accessUrls ? { accessUrls: embedSlice.accessUrls } : {}),
+      });
+    }
   }
 
-  const redirected = resolveSplitBlockTarget(getDb(), sourceNoteId, sourceBlockId);
+  const redirected = resolveSplitBlockTarget(db, sourceNoteId, sourceBlockId);
   if (!redirected) return c.json({ error: "引用块不存在", code: "BLOCK_NOT_FOUND" }, 404);
   if (redirected.redirectedFrom.some((step) => !canRead(step.noteId, userId))) {
     return c.json({ error: "引用块不存在", code: "BLOCK_NOT_FOUND" }, 404);
@@ -85,15 +99,21 @@ function resolveLink(c: Context) {
   }
 
   const block = redirected.blockId
-    ? blockExists(getDb(), target.id, redirected.blockId)
+    ? blockExists(db, target.id, redirected.blockId)
     : null;
   if (redirected.blockId && !block) {
     return c.json({ error: "引用块不存在", code: "BLOCK_NOT_FOUND" }, 404);
   }
 
+  const embedSlice = block
+    ? buildBlockEmbedSlice(db, target, block, userId, requestedScope)
+    : null;
+
   return c.json({
     note: notePayload(target),
     block,
+    ...(embedSlice ? { embed: embedSlice.embed } : {}),
+    ...(embedSlice?.accessUrls ? { accessUrls: embedSlice.accessUrls } : {}),
     redirect: {
       redirected: true,
       fromNoteId: sourceNoteId,

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="task_widget_background">#F3F7FF</color>
+    <color name="task_widget_heading">#1E50A2</color>
+    <color name="task_widget_text">#182642</color>
+    <string name="task_widget_title">Personal tasks</string>
+    <string name="task_widget_open">Open Nowen Note to load tasks</string>
+    <string name="task_widget_empty">No pending tasks</string>
+    <style name="TaskWidgetRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">21dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/task_widget_text</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+</resources>

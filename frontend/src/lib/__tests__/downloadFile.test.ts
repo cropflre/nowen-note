@@ -121,7 +121,25 @@ describe("downloadAttachment", () => {
     expect(url.pathname).toBe(`/api/attachments/${ATTACHMENT_ID}`);
     expect(url.searchParams.get("download")).toBe("1");
     expect(url.searchParams.get("sig")).toBe("mobile-signed");
-    expect(requestInit).toEqual({ credentials: "include" });
+    expect(requestInit).toEqual({ credentials: "same-origin" });
+  });
+
+  it("retries a blocked S3 redirect through the original signed route, but never retries a denial", async () => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Android Mobile");
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new TypeError("CORS"))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(downloadAttachment(signedUrl(), "report.pdf")).rejects.toThrow("HTTP 403");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const retry = new URL(fetchMock.mock.calls[1][0]);
+    expect(retry.origin).toBe(window.location.origin);
+    expect(retry.searchParams.get("sig")).toBe("server-value");
+    expect(retry.searchParams.get("proxy")).toBe("1");
+    expect(retry.searchParams.get("download")).toBe("1");
+    await expect(downloadAttachment(signedUrl(), "report.pdf")).rejects.toThrow("HTTP 403");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("does not rewrite offline blob attachments through PUBLIC_WEB_ORIGIN", () => {

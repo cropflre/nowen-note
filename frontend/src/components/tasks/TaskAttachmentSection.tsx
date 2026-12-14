@@ -15,6 +15,7 @@ import {
   Video,
 } from "lucide-react";
 import type { Task } from "@/types";
+import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import {
@@ -240,6 +241,7 @@ export default function TaskAttachmentSection({ task }: { task: Pick<Task, "id" 
                   >
                     <Eye size={14} />
                   </a>
+                  <AttachmentOpenWith id={item.id} kind="task-attachments" />
                   <a
                     href={taskAttachmentUrl(item.id, { download: true })}
                     title="下载"

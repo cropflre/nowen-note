@@ -115,6 +115,11 @@ function useItemCopy() {
       t("preferences.items.mobileLiteMode.description"),
       t("preferences.items.mobileLiteMode.keywords"),
     ),
+    mobileAutoReadMode: item(
+      t("preferences.items.mobileAutoReadMode.title"),
+      t("preferences.items.mobileAutoReadMode.description"),
+      t("preferences.items.mobileAutoReadMode.keywords"),
+    ),
     mobileRailHidden: item(
       t("preferences.items.mobileRailHidden.title"),
       t("preferences.items.mobileRailHidden.description"),
@@ -294,6 +299,7 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
     const deviceEntries: PreferenceSearchEntry[] = surface === "mobile"
       ? [
         { id: "mobileLiteMode", ...copy.mobileLiteMode, path: devicePath, scope: "device", target: onPage("layout") },
+        { id: "mobileAutoReadMode", ...copy.mobileAutoReadMode, path: devicePath, scope: "device", target: onPage("layout") },
         { id: "mobileRailHidden", ...copy.mobileRailHidden, path: devicePath, scope: "device", target: onPage("layout") },
         { id: "mobileKnowledgeTreeMode", ...copy.mobileKnowledgeTreeMode, path: devicePath, scope: "device", target: onPage("layout") },
         { id: "mobileKnowledgeTreeCompact", ...copy.mobileKnowledgeTreeCompact, path: devicePath, scope: "device", target: onPage("layout") },
@@ -654,6 +660,23 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
             ]}
             onChange={(value) => updateEditorExp({ selectionMenuStyle: value })}
           />
+          <SelectRow<"follow" | "top" | "bottom" | "custom">
+            anchorId="selectionToolbarPosition"
+            title={t("editorExperience.selectionToolbarPosition")}
+            description={t("editorExperience.selectionToolbarPositionDesc")}
+            value={typeof editorExp.selectionToolbarPosition === "object" ? "custom" : editorExp.selectionToolbarPosition}
+            options={[
+              { value: "follow", label: t("editorExperience.followSelection") },
+              { value: "top", label: t("editorExperience.pinTop") },
+              { value: "bottom", label: t("editorExperience.pinBottom") },
+              ...(typeof editorExp.selectionToolbarPosition === "object"
+                ? [{ value: "custom" as const, label: t("editorExperience.customPosition") }]
+                : []),
+            ]}
+            onChange={(position) => {
+              if (position !== "custom") updateEditorExp({ selectionToolbarPosition: position });
+            }}
+          />
           <SegmentedRow<"full" | "compact">
             anchorId="toolbarPreset"
             title={t("editorExperience.toolbarGroupsTitle")}
@@ -729,6 +752,13 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
               description={copy.mobileLiteMode.description}
               checked={device.mobileLiteMode}
               onChange={device.setMobileLiteMode}
+            />
+            <SwitchRow
+              anchorId="mobileAutoReadMode"
+              title={copy.mobileAutoReadMode.title}
+              description={copy.mobileAutoReadMode.description}
+              checked={device.mobileAutoReadMode}
+              onChange={device.setMobileAutoReadMode}
             />
             <SwitchRow
               anchorId="mobileRailHidden"

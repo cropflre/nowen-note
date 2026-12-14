@@ -86,6 +86,70 @@ test('the release inventory accepts a universal FPK and rejects architecture or 
     else assert.equal((await inventory()).artifacts.at(-1).files[0].name, 'nowen-note-1.6.2.fpk');
   }
 });
+test('fpk-native is an independent target whose dual-arch archives are verified in the release inventory', async t => {
+  const request = normalizeBuild({ version: '1.6.4', request_id: id, commit_sha: sha, targets: 'fpk-native' });
+  assert.deepEqual(request.targets, ['fpk-native']);
+  assert.deepEqual(expectedArtifacts(request), ['release-fpk-native']);
+
+  const directory = await mkdtemp(join(tmpdir(), 'nowen-fpk-native-inventory-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(join(directory, 'release-fpk-native'));
+
+  const buildArchive = async (fileName, {
+    manifestText,
+    privilegeObj = { defaults: { 'run-as': 'package' }, username: 'nowen-note', groupname: 'nowen-note' },
+    resourceObj = { 'data-share': { shares: [{ name: 'nowen-note/data', permission: { rw: ['nowen-note'] } }] } },
+    appEntries = [
+      'bin/node',
+      'bin/ffmpeg',
+      'server/backend/dist/index.hardened.js',
+      'server/backend/dist/startup-check.js',
+      'server/frontend/dist/index.html',
+    ],
+  }) => {
+    const stage = await mkdtemp(join(directory, 'stage-'));
+    const appDir = join(stage, 'app-content');
+    await mkdir(join(stage, 'config'), { recursive: true });
+    await writeFile(join(stage, 'manifest'), manifestText);
+    await writeFile(join(stage, 'config/privilege'), JSON.stringify(privilegeObj));
+    await writeFile(join(stage, 'config/resource'), JSON.stringify(resourceObj));
+    for (const rel of appEntries) {
+      const target = join(appDir, rel);
+      await mkdir(join(target, '..'), { recursive: true });
+      await writeFile(target, 'stub');
+    }
+    execFileSync('tar', ['-czf', join(stage, 'app.tgz'), '-C', appDir, '.']);
+    execFileSync('tar', ['-cf', join(directory, 'release-fpk-native', fileName), '-C', stage, 'manifest', 'config/privilege', 'config/resource', 'app.tgz']);
+  };
+
+  const validX86 = 'appname = nowen-note\nversion = 1.6.4\nplatform = x86\nservice_port = 3501\n';
+  const validArm = 'appname = nowen-note\nversion = 1.6.4\nplatform = arm\nservice_port = 3501\n';
+
+  // 缺单架构拒绝
+  await buildArchive('nowen-note-native-1.6.4-x86_64.fpk', { manifestText: validX86 });
+  await assert.rejects(makeManifest(request, directory, { run_id: 101, run_attempt: 1 }), /必须包含双架构文件/);
+
+  // 完整双架构通过
+  await buildArchive('nowen-note-native-1.6.4-arm64.fpk', { manifestText: validArm });
+  const ok = await makeManifest(request, directory, { run_id: 101, run_attempt: 1 });
+  assert.deepEqual(
+    ok.artifacts[0].files.map(f => f.name),
+    ['nowen-note-native-1.6.4-arm64.fpk', 'nowen-note-native-1.6.4-x86_64.fpk'],
+  );
+
+  // 违规用例逐个拒绝
+  const badCases = [
+    [{ manifestText: validX86.replace('platform = x86', 'platform = all') }, /platform 必须为 x86/],
+    [{ manifestText: validX86, privilegeObj: { defaults: { 'run-as': 'root' } } }, /run-as=package/],
+    [{ manifestText: validX86, resourceObj: { 'docker-project': { projects: [] } } }, /不得包含 docker-project/],
+    [{ manifestText: validX86, appEntries: ['bin/node', 'bin/ffmpeg', 'docker/docker-compose.yaml', 'server/backend/dist/index.hardened.js', 'server/backend/dist/startup-check.js', 'server/frontend/dist/index.html'] }, /不得包含 Docker Compose/],
+    [{ manifestText: validX86, appEntries: ['bin/node', 'server/backend/dist/index.hardened.js', 'server/backend/dist/startup-check.js', 'server/frontend/dist/index.html'] }, /缺少运行时文件：bin\/ffmpeg/],
+  ];
+  for (const [opts, pattern] of badCases) {
+    await buildArchive('nowen-note-native-1.6.4-x86_64.fpk', opts);
+    await assert.rejects(makeManifest(request, directory, { run_id: 101, run_attempt: 1 }), pattern);
+  }
+});
 test('remote CLI cannot accept local build flags or injected extra arguments', () => {
   assert.equal(parseArgs(['--target','pc,android','--wait']).wait,true);
   for (const args of [['--desktop-build','local'],['--push'],['--target'],['--version','--wait']]) assert.throws(() => parseArgs(args));

@@ -64,6 +64,15 @@ describe("startup chunking contract", () => {
     expect(runtime).toContain("if (!props.open) return null");
   });
 
+  it("downloads the flowchart canvas only when a flowchart is opened", () => {
+    const editor = source("../../components/MindMapEditor.tsx");
+
+    expect(editor).toContain('React.lazy(() => import("@/components/flowchart/FlowchartCanvas"))');
+    expect(editor).not.toMatch(/from\s+["'](?:@xyflow\/|@\/components\/flowchart\/FlowchartCanvas)/);
+    // 只读快照在笔记里也会用到，不能顺带把 React Flow 拉进来。
+    expect(source("../../components/flowchart/FlowchartSnapshot.tsx")).not.toContain("@xyflow/");
+  });
+
   it("does not statically import low-frequency feature centers from the entry module", () => {
     const main = source("../../main.tsx");
     const deferredMount = source("../../components/DeferredGlobalFeatureCentersMount.tsx");

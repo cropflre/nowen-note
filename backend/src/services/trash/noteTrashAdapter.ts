@@ -9,6 +9,7 @@ import { emitWebhook } from "../webhook.js";
 import { logAudit } from "../audit.js";
 import { broadcastNoteDeleted } from "../realtime.js";
 import { KnowledgeTreeError } from "../knowledgeTree.js";
+import { NOTE_FILES_IN_USE_ERROR, notesOwnMindmapAttachments } from "../mindmapAttachments.js";
 
 // Shared by the legacy note endpoint and the unified trash lifecycle.
 export function permanentlyDeleteNote(id: string, userId: string, deferReclaim = false): number {
@@ -32,6 +33,7 @@ function deleteTrashedNoteData(id: string, userId: string): { freedBytesEstimate
     const status=error.code === "NOTE_NOT_TRASHED" || error.code === "ATTACHMENT_TRASH_RETAINED" ? 409 : 403;
     throw new KnowledgeTreeError(code,status,error.message);
   }
+  if (notesOwnMindmapAttachments(db, [id])) throw new KnowledgeTreeError("FILE_IN_USE", 409, NOTE_FILES_IN_USE_ERROR);
 
   // ⚠ 先清理磁盘附件物理文件（必须在 DELETE FROM notes 之前，否则 CASCADE 后查不到 path）
   let removedFiles = 0;

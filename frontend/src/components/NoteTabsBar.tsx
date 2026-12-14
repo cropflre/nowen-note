@@ -701,7 +701,7 @@ export default function NoteTabsBar() {
                 title={title}
                 active={active}
                 loading={active && noteLoading}
-                colorMark={active ? activeNote?.colorMark : state.notes?.find((note) => note.id === tab.id)?.colorMark}
+                colorMark={active ? activeNote?.colorMark : (state.notes?.find((note) => note.id === tab.id)?.colorMark ?? tab.colorMark)}
                 closeLabel={t("editorTabs.close")}
                 indicatorLayoutId={tabIndicatorLayoutId}
                 onClose={(e) => {

@@ -13,6 +13,7 @@
 import type { Note, Tag } from "@/types";
 import type * as Y from "yjs";
 import type { CjkTypographyAction } from "@/lib/cjkTypography";
+import type { EditorLine, EditorLineEdit, EditorLineRange } from "@/lib/editorLineModel";
 import type { Awareness } from "y-protocols/awareness";
 
 /** 标题项（大纲/跳转用） */
@@ -52,6 +53,11 @@ export interface NoteEditorProps {
   /** 打开笔记回调（用于笔记引用跳转） */
   onOpenNote?: (noteId: string) => void;
   editable?: boolean;
+  /**
+   * false：这个实例的笔记不是应用的 activeNote（分屏副栏），保存只能走 onUpdate。
+   * 块级保存和分窗编辑会把结果写进 activeNote，在这种实例里必须关闭。
+   */
+  ownsActiveNote?: boolean;
   /** 访客模式（分享页）：禁用依赖登录态的能力（TagInput、AI 助手等） */
   isGuest?: boolean;
   /** SEARCH-NOTE-BODY-HIGHLIGHT-01: 外部搜索关键词，编辑器内高亮并定位 */
@@ -100,7 +106,10 @@ export interface NoteEditorHandle {
    * CRDT 模式下 content 由 yDoc 接管，返回的 content 仅供临时回填，不代表服务端权威。
    */
   getSnapshot?: () => { content: string; contentText: string; title?: string } | null;
-  /** 标记一次已经由当前编辑器发起并得到服务器确认的保存。 */
+  /**
+   * 标记一次已经由当前编辑器发起并得到服务器确认的保存，须在把正文写回 note 之前调用。
+   * saveGeneration 取发出时的 `_saveGeneration`；父组件自己取快照写入的（手动同步）传 0。
+   */
   acknowledgeSave?: (ack: {
     noteId: string;
     version: number;
@@ -142,4 +151,10 @@ export interface NoteEditorHandle {
   getCurrentSection?: () => { heading: string; text: string } | null;
   /** 滚动定位并选中文档中匹配的原文片段（用于点击 AI 修改卡片跳转原文）。 */
   scrollToText?: (snippet: string) => boolean;
+  /** 按行读取当前正文（含未保存的输入）；行的定义见 editorLineModel。未就绪时返回 null。 */
+  getDocumentLines?: () => EditorLine[] | null;
+  /** 按行号滚动定位，并选中命中片段或整段行。 */
+  revealLineRange?: (range: EditorLineRange) => boolean;
+  /** 逐处核对原文后以单次可撤销事务写入；任何一处对不上都不写入并返回 false。 */
+  applyLineEdits?: (edits: readonly EditorLineEdit[]) => boolean;
 }

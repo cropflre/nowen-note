@@ -30,10 +30,23 @@ describe("editorExperiencePreferences (Issue #953)", () => {
       hiddenToolbarGroups: ["history"],
       showBlockHandle: false,
       selectionMenuStyle: "vertical",
+      selectionToolbarPosition: "follow",
       hiddenSelectionMenuGroups: ["ai"],
       enableEditorContextMenu: false,
       showImageBorder: false,
     });
+  });
+
+  it("remembers a docked or dragged toolbar and ignores invalid coordinates", () => {
+    writeEditorExperiencePrefs({ selectionToolbarPosition: "top" });
+    expect(readEditorExperiencePrefs().selectionToolbarPosition).toBe("top");
+    const position = { left: 34, top: 192 };
+    writeEditorExperiencePrefs({ selectionToolbarPosition: position });
+    writeEditorExperiencePrefs({ showBlockHandle: false });
+    expect(readEditorExperiencePrefs().selectionToolbarPosition).toEqual(position);
+    for (const invalid of ["left", { left: Infinity, top: 2 }, { top: 40 }, null]) {
+      expect(normalizeEditorExperiencePrefs({ selectionToolbarPosition: invalid }).selectionToolbarPosition).toBe("follow");
+    }
   });
 
   it("persists toolbar customization, vertical menu style, and block handle toggle", () => {

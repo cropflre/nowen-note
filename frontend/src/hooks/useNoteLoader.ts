@@ -103,7 +103,7 @@ export function useNoteLoader() {
           fetchRemote,
           // The slim route checks the same folder-password ACL without
           // downloading the full note body before displaying cached text.
-          verifyCachedAccess: () => api.getNoteSlim(options.noteId).then(() => undefined),
+          verifyCachedAccess: () => api.getNoteSlim(options.noteId),
           onRevalidated: (remote, cached) => {
             const currentState = stateRef.current;
             const current = currentState.activeNote;
@@ -129,6 +129,7 @@ export function useNoteLoader() {
               contentText: remote.contentText,
               version: remote.version,
               updatedAt: remote.updatedAt,
+              colorMark: remote.colorMark ?? null,
             });
             actions.updateNoteTab({
               id: remote.id,
@@ -138,6 +139,7 @@ export function useNoteLoader() {
               isLocked: remote.isLocked,
               isTrashed: remote.isTrashed,
               updatedAt: remote.updatedAt,
+              colorMark: remote.colorMark ?? null,
             });
           },
         });

@@ -1,0 +1,14 @@
+appname               = {{APPNAME}}
+version               = {{VERSION}}
+display_name          = {{DISPLAY_NAME}}
+desc                  = `<h2>弄文笔记（Nowen Note）v{{VERSION}}（飞牛原生版）</h2><p><b>免 Docker 一键安装到飞牛 NAS 的全能数字工作台：笔记 + 原生 Office + 记账与物品资产 + 任务看板 + AI 知识库，离线可装、低内存占用、数据 100% 归你掌控。</b></p><ul><li><b>原生进程运行：</b>内置 Node.js 24 与精简转码组件，无需拉取 Docker Hub 镜像，安装即用、启动更快、内存更省。</li><li><b>极速编辑 × 原生 Office：</b>富文本与 Markdown 双引擎自由互转，Word（DOCX）、Excel（XLSX）、PPT（PPTX）与思维导图统一收入知识树在线编辑。</li><li><b>全文档 AI 副驾 × 私有 RAG × MCP：</b>支持本地隐私 RAG 问答（兼容 Ollama）与原生 MCP Server，直连 Claude Code / Cursor。</li><li><b>全端同步与数据安全：</b>任务、日记、财务与物品资产、附件管理及 2FA 保护，数据持久化在应用独立数据目录，升级不丢数据。</li></ul><p><b>版本更新：</b>{{UPDATE_NOTES}}</p><p><b>升级提示：</b>升级前建议先备份数据库与附件；回滚安装包不会自动回滚数据库版本。</p><p><a href="https://nowen.cn/">官方网站</a> · <a href="https://github.com/cropflre/nowen-note/releases/tag/v{{VERSION}}">版本更新说明</a></p>`
+platform              = {{PLATFORM}}
+source                = thirdparty
+service_port          = {{SERVICE_PORT}}
+checkport             = true
+maintainer            = Nowen
+maintainer_url        = https://github.com/cropflre/nowen-note
+distributor           = Nowen
+distributor_url       = https://github.com/cropflre/nowen-note
+desktop_uidir         = ui
+desktop_applaunchname = {{APPNAME}}.Application

@@ -11,7 +11,7 @@ export function isActiveKnowledgeTreeDocument(
   activeNoteId: string | null | undefined,
   activeMindMapId: string | null,
 ): boolean {
-  return viewMode === "mindmaps"
+  return viewMode === "mindmaps" || (!activeNoteId && activeMindMapId !== null)
     ? node.resourceType === "mindmap" && node.resourceId === activeMindMapId
     : node.resourceType === "note" && node.resourceId === activeNoteId;
 }

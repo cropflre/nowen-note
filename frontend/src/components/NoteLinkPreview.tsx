@@ -22,8 +22,14 @@ export interface ResolvedNoteLink {
   };
 }
 
-function useResolvedNoteLink(href: string | null) {
-  const [state, setState] = useState<{ loading: boolean; data: ResolvedNoteLink | null; error: boolean }>({
+type ResolvedNoteLinkState = {
+  loading: boolean;
+  data: ResolvedNoteLink | null;
+  error: boolean;
+};
+
+function useResolvedNoteLink(href: string | null): ResolvedNoteLinkState {
+  const [state, setState] = useState<ResolvedNoteLinkState>({
     loading: false, data: null, error: false,
   });
   useEffect(() => {
@@ -42,8 +48,17 @@ function useResolvedNoteLink(href: string | null) {
   return state;
 }
 
-export function NoteLinkPreviewCard({ href, compact = false }: { href: string; compact?: boolean }) {
-  const state = useResolvedNoteLink(href);
+export function NoteLinkPreviewCard({
+  href,
+  compact = false,
+  resolvedState,
+}: {
+  href: string;
+  compact?: boolean;
+  resolvedState?: ResolvedNoteLinkState;
+}) {
+  const fetchedState = useResolvedNoteLink(resolvedState ? null : href);
+  const state = resolvedState ?? fetchedState;
   if (state.loading) return <div className="flex items-center gap-2 p-3 text-xs text-tx-tertiary"><Loader2 size={14} className="animate-spin" />加载引用…</div>;
   if (state.error || !state.data) {
     return <div className="flex items-center gap-2 p-3 text-xs text-amber-600 dark:text-amber-300"><AlertTriangle size={14} />目标不存在、已删除或无权访问</div>;
@@ -127,6 +142,47 @@ export function NoteLinkPreviewAnchor({
   children?: React.ReactNode;
 }) {
   const state = useResolvedNoteLink(href);
+  const [hoverPos, setHoverPos] = useState<{ top: number; left: number } | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelClose = () => {
+    if (closeTimer.current) {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+
+  const closeNow = () => {
+    cancelClose();
+    setHoverPos(null);
+  };
+
+  const openHover = (event: React.SyntheticEvent<HTMLAnchorElement>) => {
+    cancelClose();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = 320;
+    setHoverPos({
+      top: Math.min(rect.bottom + 8, Math.max(8, window.innerHeight - 220)),
+      left: Math.max(8, Math.min(rect.left, Math.max(8, window.innerWidth - width - 8))),
+    });
+  };
+
+  const scheduleClose = () => {
+    cancelClose();
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      setHoverPos(null);
+    }, 160);
+  };
+
+  useEffect(() => {
+    setHoverPos(null);
+  }, [href]);
+
+  useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  }, []);
+
   const label = titleMode === "auto" && state.data
     ? state.data.block
       ? `${state.data.note.title} > ${state.data.block.plainText.slice(0, 48)}`
@@ -134,19 +190,37 @@ export function NoteLinkPreviewAnchor({
     : children;
   const invalid = state.error;
   return (
-    <span className="group relative inline-block">
+    <>
       <a
         href={href}
-        onClick={(event) => { event.preventDefault(); openInternalNoteLink(href); }}
+        onClick={(event) => {
+          event.preventDefault();
+          closeNow();
+          openInternalNoteLink(href);
+        }}
+        onMouseEnter={openHover}
+        onMouseLeave={scheduleClose}
+        onFocus={openHover}
+        onBlur={scheduleClose}
         className={invalid ? "text-amber-600 underline decoration-dotted" : "text-accent-primary underline-offset-2 hover:underline"}
         title={invalid ? "目标不存在、已删除或无权访问" : undefined}
       >
         {state.loading && titleMode === "auto" ? "加载中…" : label}
       </a>
-      <span className="pointer-events-none invisible absolute left-0 top-full z-[100] mt-2 w-80 overflow-hidden rounded-xl border border-app-border bg-app-elevated opacity-0 shadow-2xl transition group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100">
-        <NoteLinkPreviewCard href={href} compact />
-      </span>
-    </span>
+      {hoverPos && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed z-[120] w-80 overflow-hidden rounded-xl border border-app-border bg-app-elevated shadow-2xl"
+              style={{ top: hoverPos.top, left: hoverPos.left }}
+              onMouseEnter={cancelClose}
+              onMouseLeave={closeNow}
+            >
+              <NoteLinkPreviewCard href={href} compact resolvedState={state} />
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }
 

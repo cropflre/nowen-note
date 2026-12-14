@@ -198,10 +198,13 @@ function handleSharedAttachmentAccess(c: Context): Response {
   const share = findSingleShareByToken(token);
   const access = authorizeSingleShareRequest(c, share, { requireCredential: true });
   if (!access.ok) return noStoreJson(c, access.payload, access.status);
-  const scope = createShareAttachmentScope(share!.id, share!.noteId, true);
+  if (!share || share.resourceType !== "note" || !share.noteId) {
+    return noStoreJson(c, { error: "分享不包含笔记附件", code: "SHARE_NOTE_NOT_FOUND" }, 404);
+  }
+  const scope = createShareAttachmentScope(share.id, share.noteId, true);
   return noStoreJson(c, {
-    noteId: share!.noteId,
-    urls: buildSignedAttachmentUrls(share!.noteId, scope, requestPublicOrigin(c)),
+    noteId: share.noteId,
+    urls: buildSignedAttachmentUrls(share.noteId, scope, requestPublicOrigin(c)),
   });
 }
 
@@ -378,7 +381,7 @@ function hardenScopedResponse(response: Response, _attachmentId: string, _reques
   //   must-revalidate 与 no-cache 语义重叠，这里显式写出以兼容只识别其中一个的
   //   老代理。移除 Pragma: no-cache —— 它是 HTTP/1.0 请求头，作为响应头无标准
   //   含义，且部分实现会把它当作 no-store 处理，反而抵消上面的意图。
-  headers.set("Cache-Control", "private, no-cache, must-revalidate, no-transform");
+  headers.set("Cache-Control", response.status === 302 ? "private, no-store" : "private, no-cache, must-revalidate, no-transform");
   headers.set("Vary", "Authorization");
 
   // ETag 与 304 短路已经在核心 handler（attachments-core.ts::handleDownloadAttachment）

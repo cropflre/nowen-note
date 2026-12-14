@@ -9,6 +9,7 @@ vi.mock("@capacitor/core", () => ({
 }));
 
 import { api, shouldTryNativeHttpFallback } from "@/lib/api";
+import { confirmedTaskApi } from "@/lib/api.impl";
 
 describe("shouldTryNativeHttpFallback", () => {
   it("returns true for network-like GET failures", () => {
@@ -78,6 +79,21 @@ describe("api native HTTP fallback", () => {
     await expect(api.createNotebook({ name: "Work" })).rejects.toThrow("Failed to fetch");
 
     expect(capacitorHttpRequestMock).not.toHaveBeenCalled();
+  });
+
+  it("does not resend an ambiguous confirmed task write when realtime is connected", async () => {
+    const originalConnectionId = Object.getOwnPropertyDescriptor(window, "__nowenGetConnectionId");
+    Object.defineProperty(window, "__nowenGetConnectionId", { value: () => "connected", configurable: true });
+    const fetch = vi.fn().mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await expect(confirmedTaskApi.createTask({ title: "待办" })).rejects.toThrow("timed out");
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(new Headers(fetch.mock.calls[0][1].headers).has("X-Connection-Id")).toBe(false);
+    } finally {
+      if (originalConnectionId) Object.defineProperty(window, "__nowenGetConnectionId", originalConnectionId);
+      else Reflect.deleteProperty(window, "__nowenGetConnectionId");
+    }
   });
 });
 

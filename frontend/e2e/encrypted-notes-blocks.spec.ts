@@ -56,6 +56,7 @@ test("real worker, editor history, format conversion and persistence retain only
   await expect(page.getByLabel("已锁定加密区域", { exact: true })).toHaveCount(1);
   await unlock(page, "wrong-password");
   await expect(page.getByRole("alert")).toContainText("操作失败");
+  await expect(page.getByRole("button", { name: "解除加密", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("区域临时正文", { exact: true })).toHaveCount(0);
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("dialog", { name: "局部加密区域", exact: true }).getByRole("button", { name: "解锁", exact: true }).click();
@@ -70,6 +71,7 @@ test("real worker, editor history, format conversion and persistence retain only
   await unlock(page); await expect(page.getByLabel("区域临时正文", { exact: true })).toHaveValue(`${plaintext} edited`);
   await expect(page.getByLabel("区域临时正文", { exact: true })).toHaveAttribute("readonly", "");
   await expect(page.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "解除加密", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "关闭", exact: true }).click();
   await noLeaks(page);
   for (const body of writes) { expect(body).not.toContain(plaintext); expect(body).not.toContain(password); }
@@ -105,6 +107,10 @@ test("an external region update cannot retarget an unlocked session or discard i
   await expect(page.getByLabel("区域临时正文", { exact: true })).toHaveValue(`${plaintext} unsaved`);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("操作失败");
+  await page.getByRole("button", { name: "解除加密", exact: true }).click();
+  await page.getByRole("button", { name: "确认解除加密", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("无法解除加密");
+  await expect(page.getByLabel("区域临时正文", { exact: true })).toHaveValue(`${plaintext} unsaved`);
   expect(await page.evaluate(() => window.blockFixtureDocument())).toBe(changed);
   await noLeaks(page);
   await page.evaluate(() => { localStorage.setItem("nowen-token", `test.${btoa(JSON.stringify({ userId: "other-fixture-owner" }))}.test`); window.dispatchEvent(new CustomEvent("nowen:token-changed")); });

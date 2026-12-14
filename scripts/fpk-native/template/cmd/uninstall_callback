@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+
+### Called after uninstallation.
+### Clean up ephemeral runtime symlinks/pid only; never delete persisted user data.
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    rm -rf "${TRIM_PKGVAR}/runtime"
+    rm -f "${TRIM_PKGVAR}"/*.pid
+fi
+exit 0

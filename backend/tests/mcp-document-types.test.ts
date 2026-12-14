@@ -317,6 +317,30 @@ test("MCP supports CRUD for Word, RichText, TXT, PPT, Excel, MindMap and Knowled
       assert.equal(stale.isError, true);
       assert.match(text(stale), /409|MINDMAP_CONFLICT/);
 
+      // 流程图：结构原样往返；只带回 root 的更新被拒绝，数据不变
+      const flowchart = {
+        kind: "flowchart",
+        root: { id: "root", text: "发布流程", children: [{ id: "flow-upgrade-hint", text: "请升级到最新版本查看", children: [] }] },
+        flow: {
+          version: 1,
+          nodes: [{ id: "a", shape: "process", x: 0, y: 0, text: "构建" }, { id: "b", shape: "decision", x: 200, y: 0, text: "通过？" }],
+          edges: [{ id: "e", from: { nodeId: "a", side: "right" }, to: { nodeId: "b", side: "left" }, label: "提测" }],
+        },
+      };
+      const flowRes = await tool(quickToken, "nowen_create_mindmap", { notebookId: nbWrite.resourceId, title: "发布流程", data: flowchart });
+      assert.equal(flowRes.isError, undefined, text(flowRes));
+      const flowId = JSON.parse(text(flowRes).split("\n").slice(1).join("\n")).id as string;
+      assert.deepEqual(JSON.parse(text(await tool(quickToken, "nowen_read_mindmap", { mindmapId: flowId }))).data, flowchart);
+      const dropped = await tool(quickToken, "nowen_update_mindmap", { mindmapId: flowId, data: { root: flowchart.root } });
+      assert.equal(dropped.isError, true);
+      assert.match(text(dropped), /kind.*flow/);
+      assert.deepEqual(JSON.parse((db.prepare("SELECT data FROM mindmaps WHERE id = ?").get(flowId) as { data: string }).data), flowchart);
+      const kept = await tool(quickToken, "nowen_update_mindmap", {
+        mindmapId: flowId,
+        data: { ...flowchart, flow: { ...flowchart.flow, nodes: [{ ...flowchart.flow.nodes[0], text: "打包" }, flowchart.flow.nodes[1]] } },
+      });
+      assert.equal(kept.isError, undefined, text(kept));
+
       // 越权拒绝：根级/未授权/他人/只读导图
       for (const id of [deniedMap.resourceId, otherMap.resourceId, "root-map-1"]) {
         assert.equal((await tool(quickToken, "nowen_read_mindmap", { mindmapId: id })).isError, true);

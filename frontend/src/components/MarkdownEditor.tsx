@@ -76,7 +76,8 @@ const MarkdownEditor = forwardRef<NoteEditorHandle, MarkdownEditorProps>(
       () => !richTextSafeMode && shouldUseLargeMarkdownOptimizedMode(normalizedMarkdown),
       [normalizedMarkdown, richTextSafeMode],
     );
-    const blockPatchEnabled = !richTextSafeMode && !isAndroidNativeRuntime() && note.contentFormat === "markdown"
+    const blockPatchEnabled = props.ownsActiveNote !== false
+      && !richTextSafeMode && !isAndroidNativeRuntime() && note.contentFormat === "markdown"
       && props.editable !== false
       && props.isGuest !== true
       && !props.yDoc;
@@ -146,6 +147,16 @@ const MarkdownEditor = forwardRef<NoteEditorHandle, MarkdownEditorProps>(
             version: result.version,
             updatedAt: result.updatedAt,
           };
+          // 先让编辑器认出这次保存，再写回：排队期间的新输入不能被刚确认的旧正文覆盖。
+          if (payload._saveGeneration) {
+            innerRef.current?.acknowledgeSave?.({
+              noteId: updated.id,
+              version: updated.version,
+              content: updated.content,
+              saveGeneration: payload._saveGeneration,
+              preserveLocalEditor: false,
+            });
+          }
           actions.setActiveNote(updated);
           actions.updateNoteInList({
             id: updated.id,

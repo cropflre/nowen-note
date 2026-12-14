@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PluginAppNavigation } from "./PluginApps";
+import { PluginNavRailItems } from "./PluginSlotRenderer";
 import { useApp, useAppActions } from "@/store/AppContext";
 import { api, broadcastLogout, clearServerUrl, getCurrentWorkspace, getServerUrl } from "@/lib/api";
 import { ViewMode, WorkspaceFeatures } from "@/types";
@@ -535,6 +536,7 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
             return item ? renderItem(item) : null;
           })}
           <PluginAppNavigation showLabel={showLabel} mode="pinned" />
+          <PluginNavRailItems showLabel={showLabel} onNavigate={() => actions.setMobileSidebar(false)} />
         </div>
 
         <div className={cn("my-2 border-t border-app-border/60", showLabel ? "w-8" : "w-6")} aria-hidden />

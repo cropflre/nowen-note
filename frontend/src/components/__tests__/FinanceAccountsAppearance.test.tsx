@@ -6,12 +6,14 @@ import { zhCNFinanceTranslations } from "@/i18n/financeTranslations";
 import type { FinanceAccount } from "@/features/finance/financeTypes";
 
 const mocks = vi.hoisted(() => ({
+  prompt: vi.fn(), createCategory: vi.fn(), error: vi.fn(),
   createAccount: vi.fn(), updateAccount: vi.fn(), notifyChanged: vi.fn(), success: vi.fn(),
 }));
+vi.mock("@/components/ui/confirm", () => ({ prompt: mocks.prompt, confirm: vi.fn() }));
 vi.mock("@/features/finance/financeApi", () => ({
-  financeApi: { createAccount: mocks.createAccount, updateAccount: mocks.updateAccount },
+  financeApi: { createCategory: mocks.createCategory, createAccount: mocks.createAccount, updateAccount: mocks.updateAccount },
 }));
-vi.mock("@/lib/toast", () => ({ toast: { success: mocks.success, error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     i18n: { language: "zh-CN" },
@@ -36,7 +38,7 @@ const account = (id: string, name: string, icon = "", color = ""): FinanceAccoun
 const context: FinanceContextValue = {
   masked: false,
   accounts: [account("custom", "支付宝", "wallet", "#1677ff"), account("default", "微信")],
-  categories: [{ id: "food", kind: "expense", name: "饭钱", systemKey: null, icon: "🍜", color: "#16a34a", sortOrder: 0 }],
+  categories: [{ id: "food", parentId: null, kind: "expense", name: "饭钱", systemKey: null, icon: "🍜", color: "#16a34a", sortOrder: 0 }],
   today: "2026-11-29",
   reloadMeta: async () => {},
   notifyChanged: mocks.notifyChanged,
@@ -103,6 +105,23 @@ describe("finance account appearance", () => {
     expect(accountCard("微信").querySelector("svg.lucide-smartphone")).not.toBeNull();
     const category = Array.from(host.querySelectorAll("li")).find((element) => element.textContent?.includes("饭钱"));
     expect(category?.textContent).toContain("🍜");
+  });
+
+  it("creates a subcategory under the selected parent and refreshes after confirmation", async () => {
+    mocks.prompt.mockResolvedValue(" 早餐 ");
+    mocks.createCategory.mockResolvedValue({ id: "breakfast", parentId: "food" });
+    await act(async () => { button("为「饭钱」添加二级分类", host).click(); });
+    expect(mocks.createCategory).toHaveBeenCalledWith({ kind: "expense", name: "早餐", parentId: "food" });
+    expect(mocks.notifyChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("DCC-001: failed subcategory creation does not update the category list", async () => {
+    mocks.prompt.mockResolvedValue("早餐");
+    mocks.createCategory.mockRejectedValue(new Error("连接失败"));
+    await act(async () => { button("为「饭钱」添加二级分类", host).click(); });
+    expect(mocks.error).toHaveBeenCalledTimes(1);
+    expect(mocks.notifyChanged).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain("早餐");
   });
 
   it("saves custom icon and color on creation and refreshes the account list", async () => {

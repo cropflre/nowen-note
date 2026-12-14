@@ -44,6 +44,7 @@ import { retainAttachmentInTrash } from "../services/attachment-trash";
  */
 import { Hono } from "hono";
 import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
+import { mindmapsByAttachment } from "../services/mindmapAttachments";
 import {
   resolveFileAttachmentAccess,
   type FileAttachmentAccessRow,
@@ -57,18 +58,21 @@ import fs from "fs";
 import path from "path";
 import { taskAttachmentsRepository } from "../repositories";
 import { attachmentQueryService } from "../queries";
+import { resolveEffectiveNoteCapabilities } from "../services/share-capabilities";
 import { resolveNotePermission, hasPermission } from "../middleware/acl";
 import { enqueueAttachment } from "../services/embedding-worker";
 import { verifySudoFromRequest } from "../lib/auth-security";
 import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url";
 import { imageAttachmentUrl } from "../lib/attachment-image-url";
 import { extractAttachmentIdsFromContent, syncReferences } from "../lib/attachmentRefs";
+import { isAutoCleanupProtectedSource } from "../lib/attachmentUploadSource";
 import {
   checkAttachmentObjectExists,
   deleteObjectStorageConfig,
   deleteAttachmentObject,
   ensureAttachmentsDir as ensureStorageAttachmentsDir,
   getAttachmentStorageInfo,
+  getDirectAttachmentDownloadUrl,
   getAttachmentsDir as getStorageAttachmentsDir,
   getLocalAttachmentPath,
   readObjectStorageConfigPublic,
@@ -321,6 +325,16 @@ export function encodeContentDispositionFilename(name: string): string {
   return `attachment; filename*=UTF-8''${encodeURIComponent(safe)}`;
 }
 
+export async function directAttachmentDownload(c: Context, storagePath: string, filename: string): Promise<Response | null> {
+  if (c.req.method !== "GET" || c.req.query("proxy") === "1") return null;
+  const url = await getDirectAttachmentDownloadUrl(storagePath, encodeContentDispositionFilename(filename));
+  if (!url) return null;
+  return new Response(null, {
+    status: 302,
+    headers: { Location: url, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+  });
+}
+
 /**
  * Buffer → 响应体兼容包装。
  *
@@ -528,6 +542,7 @@ export async function handleDownloadAttachment(
     .get(id) as (FileAttachmentAccessRow & { id: string; mimeType: string; path: string; filename: string }) | undefined;
   if (!row) return c.json({ error: "附件不存在" }, 404);
 
+  const forceDownload = /^(?:1|true|yes)$/i.test(c.req.query("download") || "");
   // SEC-ATTACHMENT-01: 签名 URL 校验
   const exp = c.req.query("exp");
   const sig = c.req.query("sig");
@@ -541,8 +556,13 @@ export async function handleDownloadAttachment(
       return c.json({ error: "签名无效或已过期", code: "INVALID_SIGNATURE", reason: result.reason }, 403);
     }
   } else if (row.noteId && userId) {
-    if (!resolveFileAttachmentAccess(row, userId).canView) {
-      return c.json({ error: "无权访问该附件" }, 403);
+    const access = resolveFileAttachmentAccess(row, userId);
+    if (!access.canView) return c.json({ error: "无权访问该附件" }, 403);
+    if (forceDownload) {
+      // Bearer requests must also honor the notebook member's download restriction.
+      const canDownload = access.canDownload && (access.source !== "note"
+        || resolveEffectiveNoteCapabilities(row.noteId, userId).download);
+      if (!canDownload) return c.json({ error: "无权下载该附件", code: "ATTACHMENT_DOWNLOAD_FORBIDDEN" }, 403);
     }
   } else {
     const { isLegacyPublicUrlEnabled } = await import("../lib/attachment-signed-url");
@@ -560,7 +580,6 @@ export async function handleDownloadAttachment(
     return c.json({ error: "附件内容尚未上传到服务器", code: "ATTACHMENT_BLOB_NOT_READY" }, 409);
   }
 
-  const forceDownload = /^(?:1|true|yes)$/i.test(c.req.query("download") || "");
   // ?inline=1 —— 显式声明"用于浏览器内联预览（如 <video>/<audio>/<iframe>）"。
   // 对于非图片附件，此参数会跳过 Content-Disposition: attachment，让浏览器直接渲染
   // 而不是触发下载。和 forceDownload 互斥（forceDownload 优先级更高，因为是用户明示）。
@@ -626,6 +645,11 @@ export async function handleDownloadAttachment(
       console.warn(`[modern-media] 读取派生媒体失败 attachment=${row.id}:`, error);
       return c.json({ error: "动态内容暂时无法播放，仍可查看照片或下载原件", code: "MEDIA_PREVIEW_FAILED" }, 422);
     }
+  }
+  // Do this before MIME sniffing, which can otherwise fetch the entire original from S3.
+  if (forceDownload) {
+    const redirect = await directAttachmentDownload(c, row.path, row.filename);
+    if (redirect) return redirect;
   }
   if (!isHeifMime(row.mimeType) && (
     !row.mimeType || row.mimeType === "application/octet-stream"
@@ -1295,8 +1319,8 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
 
   // 2) DB 中所有附件
   const dbRows = db
-    .prepare("SELECT id, noteId, path, size, createdAt, trashedAt FROM attachments")
-    .all() as { id: string; noteId: string; path: string; size: number; createdAt: string; trashedAt: string | null }[];
+    .prepare("SELECT id, noteId, path, size, createdAt, trashedAt, uploadSource FROM attachments")
+    .all() as { id: string; noteId: string; path: string; size: number; createdAt: string; trashedAt: string | null; uploadSource: string | null }[];
   const templatePaths = db
     .prepare("SELECT path FROM note_template_attachments")
     .all() as Array<{ path: string }>;
@@ -1320,8 +1344,7 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
   //   - 内容字段可能很大，但只取 content（已知是 TEXT）。一次扫描 OK。
   const allContents = db.prepare("SELECT id, content FROM notes").all() as { id: string; content: string | null }[];
   // 也要把 task_attachments 等其他可能引用 attachment id 的源头一并考虑——
-  // 当前项目只看到 notes.content 引用，task-attachments 是独立目录与表，
-  // 所以这里只覆盖 notes。后续如新增引用源在 sources[] 加即可。
+  // task-attachments 是独立目录与表，不在这里；脑图和流程图节点的附件见下方 usedByMaps。
   const sources: string[] = [];
   for (const n of allContents) {
     if (n.content) sources.push(n.content);
@@ -1329,19 +1352,22 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
   const haystack = sources.join("\n");
   const companionReferences = db.prepare(`SELECT sourceAttachmentId, variantAttachmentId FROM attachment_media_variants
     WHERE kind = 'original-motion' AND variantAttachmentId IS NOT NULL`).all() as Array<{ sourceAttachmentId: string; variantAttachmentId: string }>;
+  const usedByMaps = mindmapsByAttachment(db);
   const protectedCompanions = new Set(companionReferences
-    .filter((relation) => haystack.includes(`/api/attachments/${relation.sourceAttachmentId}`))
+    .filter((relation) => haystack.includes(`/api/attachments/${relation.sourceAttachmentId}`) || usedByMaps.has(relation.sourceAttachmentId))
     .map((relation) => relation.variantAttachmentId));
 
   const cutoff = Date.now() - graceHours * 3600 * 1000;
   const contentOrphans: OrphanScanResult["contentOrphans"] = [];
   for (const r of dbRows) {
     if (r.trashedAt) continue;
+    // 与「清理未引用文件」同一口径：手动上传和来源未知的文件只能由用户显式删除
+    if (isAutoCleanupProtectedSource(r.uploadSource)) continue;
     // 仅扫描宽限期之外的附件
     const created = new Date(r.createdAt).getTime();
     if (Number.isFinite(created) && created > cutoff) continue;
     // 引用判定：搜 `/api/attachments/<id>`（uuid 不会与其他随机字符串混淆）
-    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0) continue;
+    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0 || usedByMaps.has(r.id)) continue;
     if (protectedCompanions.has(r.id)) continue;
     contentOrphans.push({
       id: r.id,
@@ -1716,6 +1742,7 @@ app.put("/_storage/config", async (c) => {
 
   const body = (await c.req.json().catch(() => ({}))) as {
     enabled?: boolean;
+    directDownload?: boolean;
     endpoint?: string;
     region?: string;
     bucket?: string;
@@ -1732,6 +1759,7 @@ app.put("/_storage/config", async (c) => {
 
   const saved = writeObjectStorageConfig({
     enabled: body.enabled === true,
+    directDownload: body.directDownload,
     endpoint: body.endpoint || "",
     region: body.region || "auto",
     bucket: body.bucket || "",

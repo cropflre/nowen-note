@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   appendDownloadFlag,
   classifyMediaFile,
+  dispatchMediaFilesToEditor,
   formatMediaDuration,
+  isPreserveSelectionMediaDrop,
+  MEDIA_PICKER_ANCHOR_EVENT,
+  notifyEditorMediaPickerAnchor,
   prepareMediaFiles,
+  type MediaPickerAnchorEventDetail,
 } from "@/lib/mediaExperience";
 
 describe("mobile media experience helpers", () => {
@@ -30,5 +35,39 @@ describe("mobile media experience helpers", () => {
     expect(url).toContain("download=1");
     expect(url).not.toContain("inline=1");
     expect(url).toContain("exp=1");
+  });
+
+  it("marks toolbar media dispatches with preserveSelection and notifies anchor capture/release", () => {
+    const editorDom = document.createElement("div");
+    editorDom.className = "ProseMirror";
+    editorDom.setAttribute("contenteditable", "true");
+    document.body.appendChild(editorDom);
+
+    const actions: Array<MediaPickerAnchorEventDetail["action"]> = [];
+    const receivedDrops: boolean[] = [];
+    const onAnchor = (event: Event) => {
+      actions.push((event as CustomEvent<MediaPickerAnchorEventDetail>).detail.action);
+    };
+    const onDrop = (event: Event) => {
+      receivedDrops.push(isPreserveSelectionMediaDrop(event));
+      event.preventDefault();
+    };
+    editorDom.addEventListener(MEDIA_PICKER_ANCHOR_EVENT, onAnchor);
+    editorDom.addEventListener("drop", onDrop);
+
+    try {
+      expect(notifyEditorMediaPickerAnchor("capture", editorDom)).toBe(true);
+      const file = new File(["img"], "photo.png", { type: "image/png" });
+      expect(dispatchMediaFilesToEditor([file], { target: editorDom, preserveSelection: true })).toBe(true);
+      expect(dispatchMediaFilesToEditor([file], { target: editorDom })).toBe(true);
+      expect(notifyEditorMediaPickerAnchor("release", editorDom)).toBe(true);
+
+      expect(actions).toEqual(["capture", "release"]);
+      expect(receivedDrops).toEqual([true, false]);
+    } finally {
+      editorDom.removeEventListener(MEDIA_PICKER_ANCHOR_EVENT, onAnchor);
+      editorDom.removeEventListener("drop", onDrop);
+      editorDom.remove();
+    }
   });
 });

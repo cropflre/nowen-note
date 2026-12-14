@@ -15,7 +15,7 @@ import { Capacitor } from "@capacitor/core";
 import { isEncryptedNoteFormat, sameConversionContent } from "@/lib/encryptedNotes/noteDocument";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
-import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ChevronLeft, FolderInput, Crosshair, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate, Volume2 } from "lucide-react";
+import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ArrowLeft, ArrowRight, ChevronLeft, FolderInput, Crosshair, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Maximize2, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirm, prompt } from "@/components/ui/confirm";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -57,7 +57,26 @@ import { useTranslation } from "react-i18next";
 import { haptic } from "@/hooks/useCapacitor";
 import { toast } from "@/lib/toast";
 import { exportNoteAsImage, printNote } from "@/lib/exportService";
-import { subscribeOpenInternalNoteLink } from "@/lib/blockNavigation";
+import { requestBlockNavigation, subscribeOpenInternalNoteLink } from "@/lib/blockNavigation";
+import {
+  findActiveEditorScrollContainer,
+  getNoteHistorySnapshot,
+  pruneNoteFromHistory,
+  recordNoteVisit,
+  revertPendingNoteHistory,
+  stepNoteHistory,
+  updateCurrentNoteHistoryScroll,
+  updateNoteHistoryTitle,
+  useNoteNavigationHistory,
+} from "@/lib/noteNavigationHistory";
+import {
+  detectShortcutPlatform,
+  detectShortcutSurface,
+  formatShortcutForCommand,
+  isShortcutAllowedInTarget,
+  shortcutMatchesEvent,
+} from "@/lib/shortcutRegistry";
+import { isImeKeyEvent } from "@/lib/ime";
 import { mightContainHtmlAttachmentLinks, requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 
 import { extractFinalAnswer, parseAiTags } from "@/lib/aiOutput";
@@ -69,6 +88,12 @@ import CommentPanel from "@/components/CommentPanel";
 import NoteAttachmentsPanel from "@/components/NoteAttachmentsPanel";
 import FolderSyncAttachmentPreviewPane, { isFolderSyncAttachmentNote } from "@/components/FolderSyncAttachmentPreviewPane";
 import BacklinksPanel from "@/components/BacklinksPanel";
+import { flushSync } from "react-dom";
+import { BookOpenText } from "lucide-react";
+import { NovelStudioSlot, useNovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
+import { PluginEditorPanelButtons, PluginEditorPanelSlot } from "@/components/PluginEditorSidebarHost";
+import { emitEditorEvent } from "@/lib/editorPluginRegistry";
+import { PluginRichTextGate } from "@/components/PluginRichTextGate";
 import MermaidView from "@/components/MermaidView";
 import {
   EditingLockBanner,
@@ -112,6 +137,9 @@ import {
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
+import { useMobileReadingMode } from "@/hooks/useMobileReadingMode";
+import { useAdaptiveWindowLayout } from "@/hooks/useAdaptiveWindowLayout";
+import { shouldShowMobileFocusToggle } from "@/lib/adaptiveWindowLayout";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { useVisibleViewport } from "@/hooks/useVisibleViewport";
@@ -151,7 +179,7 @@ import NoteColorMarkPicker from "@/components/NoteColorMarkPicker";
 import type { NoteColorMark } from "@/types";
 import MindMapEmbedInsertDialog from "@/components/MindMapEmbedInsertDialog";
 import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
-import { markNewNoteForImmediateEdit, shouldApplyDefaultViewLock } from "@/lib/newNoteImmediateEdit";
+import { markNewNoteForImmediateEdit, resolveNoteOpenReadOnlyModes } from "@/lib/newNoteImmediateEdit";
 
 // ---------------------------------------------------------------------------
 // 编辑器模式切换（MD vs Tiptap）
@@ -212,11 +240,10 @@ function OrdinaryEditorPane({
       const id = (event as CustomEvent<{ id?: string }>).detail?.id;
       if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return;
       pushMindMapAppPath(id);
-      actions.setViewMode("mindmaps");
     };
     window.addEventListener("nowen:request-open-embedded-mindmap", handler);
     return () => window.removeEventListener("nowen:request-open-embedded-mindmap", handler);
-  }, [actions]);
+  }, []);
   const { loadNote, retryNoteLoad } = useNoteLoader();
   const { activeNote, syncStatus, lastSyncedAt, noteLoading, noteLoadingState } = state;
   const reduceMotion = useReducedMotion();
@@ -249,6 +276,16 @@ function OrdinaryEditorPane({
   const { t } = useTranslation();
   const { visible: keyboardVisible } = useKeyboardVisible();
   const { active: mobileLiteActive } = useMobileLiteMode();
+  const {
+    enabled: mobileAutoReadEnabled,
+    active: mobileAutoReadActive,
+    isMobileViewport: isMobileReadingViewport,
+  } = useMobileReadingMode();
+  const mobileAutoReadActiveRef = useRef(mobileAutoReadActive);
+  mobileAutoReadActiveRef.current = mobileAutoReadActive;
+  const [mobileReadingNoteId, setMobileReadingNoteId] = useState<string | null>(null);
+  const prevMobileViewRef = useRef(state.mobileView);
+  const prevMobileAutoReadEnabledRef = useRef(mobileAutoReadEnabled);
   const aiAvailable = useAIConnectionAvailable();
 
   /**
@@ -264,7 +301,12 @@ function OrdinaryEditorPane({
   const effectiveLocked = !!activeNote?.isLocked || isViewLocked || isTrashed || noteSwitchPending;
   const canEditActiveNote = canWriteNote(activeNote);
   const showDesktopOutline = showOutline && !state.editorFullscreen;
-  const compactMobileEditing = keyboardVisible && canEditActiveNote && !effectiveLocked;
+  const isMobileReadingSession = isMobileReadingViewport
+    && canEditActiveNote
+    && !effectiveLocked
+    && !!activeNote
+    && mobileReadingNoteId === activeNote.id;
+  const compactMobileEditing = keyboardVisible && canEditActiveNote && !effectiveLocked && !isMobileReadingSession;
 
   const handleOutlineResizeStart = useCallback((event: React.MouseEvent) => {
     event.preventDefault();
@@ -294,14 +336,150 @@ function OrdinaryEditorPane({
     setOutlineWidth(DEFAULT_OUTLINE_WIDTH);
     persistOutlineWidth(DEFAULT_OUTLINE_WIDTH);
   }, []);
+  const navHistory = useNoteNavigationHistory();
+  const pendingHistoryScrollRef = useRef<{ noteId: string; scrollTop: number } | null>(null);
+
+  const captureCurrentNoteScroll = useCallback(() => {
+    const currentId = activeNote?.id;
+    if (!currentId) return;
+    const scroller = findActiveEditorScrollContainer();
+    if (scroller) {
+      updateCurrentNoteHistoryScroll(currentId, scroller.scrollTop);
+    }
+  }, [activeNote?.id]);
+
+  const navigateNoteHistory = useCallback(async (direction: "back" | "forward") => {
+    const prevSnapshot = getNoteHistorySnapshot();
+    captureCurrentNoteScroll();
+    const targetEntry = stepNoteHistory(direction);
+    if (!targetEntry) return;
+    if (targetEntry.blockId) {
+      requestBlockNavigation(targetEntry.noteId, targetEntry.blockId);
+    } else if (typeof targetEntry.scrollTop === "number") {
+      pendingHistoryScrollRef.current = { noteId: targetEntry.noteId, scrollTop: targetEntry.scrollTop };
+    }
+    await loadNote({
+      noteId: targetEntry.noteId,
+      summary: { title: targetEntry.title || t("editor.noteLoading"), notebookId: "" },
+      request: () => api.getNote(targetEntry.noteId),
+      onSuccess: (target) => {
+        actions.setActiveNote(target);
+        if (userPrefs.enableNoteTabs) {
+          actions.openNoteTab({
+            id: target.id,
+            title: target.title,
+            notebookId: target.notebookId,
+            workspaceId: target.workspaceId,
+            contentFormat: target.contentFormat,
+            isLocked: target.isLocked,
+            isTrashed: target.isTrashed,
+            updatedAt: target.updatedAt,
+          });
+        }
+      },
+      onError: () => {
+        pendingHistoryScrollRef.current = null;
+        pruneNoteFromHistory(targetEntry.noteId);
+        revertPendingNoteHistory(prevSnapshot.index);
+        toast.info(t("noteList.routeUnavailableHint"));
+      },
+    });
+  }, [actions, captureCurrentNoteScroll, loadNote, t, userPrefs.enableNoteTabs]);
+
+  useEffect(() => {
+    if (!activeNote?.id) return;
+    recordNoteVisit({ noteId: activeNote.id, title: activeNote.title });
+  }, [activeNote?.id]);
+
+  useEffect(() => {
+    if (!activeNote?.id) return;
+    updateNoteHistoryTitle(activeNote.id, activeNote.title);
+  }, [activeNote?.id, activeNote?.title]);
+
+  useEffect(() => {
+    const pending = pendingHistoryScrollRef.current;
+    if (!pending || !activeNote?.id || pending.noteId !== activeNote.id) return;
+    pendingHistoryScrollRef.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      const scroller = findActiveEditorScrollContainer();
+      if (scroller) scroller.scrollTop = pending.scrollTop;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeNote?.id]);
+
+  useEffect(() => realtime.on("note:deleted", (msg: any) => {
+    if (msg?.id) pruneNoteFromHistory(String(msg.id));
+  }), []);
+
+  useEffect(() => {
+    const platform = detectShortcutPlatform();
+    const surface = detectShortcutSurface();
+    if (surface === "android") return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isImeKeyEvent(event) || event.defaultPrevented) return;
+      if (
+        isShortcutAllowedInTarget("navigate-back", event.target)
+        && shortcutMatchesEvent("navigate-back", event, platform, surface)
+      ) {
+        if (!getNoteHistorySnapshot().canGoBack) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void navigateNoteHistory("back");
+        return;
+      }
+      if (
+        isShortcutAllowedInTarget("navigate-forward", event.target)
+        && shortcutMatchesEvent("navigate-forward", event, platform, surface)
+      ) {
+        if (!getNoteHistorySnapshot().canGoForward) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void navigateNoteHistory("forward");
+      }
+    };
+
+    const onMouseUp = (event: MouseEvent) => {
+      if (event.button === 3 && getNoteHistorySnapshot().canGoBack) {
+        event.preventDefault();
+        void navigateNoteHistory("back");
+      } else if (event.button === 4 && getNoteHistorySnapshot().canGoForward) {
+        event.preventDefault();
+        void navigateNoteHistory("forward");
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+  }, [navigateNoteHistory]);
+
   useEffect(() => subscribeOpenInternalNoteLink(async ({ noteId }) => {
+    captureCurrentNoteScroll();
     await loadNote({
       noteId,
       summary: { title: t("editor.noteLoading"), notebookId: "" },
       request: () => api.getNote(noteId),
-      onSuccess: (target) => actions.setActiveNote(target),
+      onSuccess: (target) => {
+        actions.setActiveNote(target);
+        if (userPrefs.enableNoteTabs) {
+          actions.openNoteTab({
+            id: target.id,
+            title: target.title,
+            notebookId: target.notebookId,
+            workspaceId: target.workspaceId,
+            contentFormat: target.contentFormat,
+            isLocked: target.isLocked,
+            isTrashed: target.isTrashed,
+            updatedAt: target.updatedAt,
+          });
+        }
+      },
     });
-  }), [actions, loadNote, t]);
+  }), [actions, captureCurrentNoteScroll, loadNote, t, userPrefs.enableNoteTabs]);
 
   // �бʼ�ʱ��ƫ��Ӧ��"�򿪼�����"��
   // ����ֻ�� activeNote.id �仯ʱ��һ�Σ������� prefs.lockOnOpen���������û���
@@ -312,8 +490,15 @@ function OrdinaryEditorPane({
     // React StrictMode may replay this effect; only process a given opening once.
     if (lastOpenedNoteIdRef.current === id) return;
     lastOpenedNoteIdRef.current = id;
-    if (!id) return;
-    if (shouldApplyDefaultViewLock(id, userPrefs.lockOnOpen)) {
+    if (!id) {
+      setMobileReadingNoteId(null);
+      return;
+    }
+    const { viewLocked, mobileReading } = resolveNoteOpenReadOnlyModes(id, {
+      lockOnOpen: userPrefs.lockOnOpen,
+      mobileAutoRead: mobileAutoReadActiveRef.current,
+    });
+    if (viewLocked) {
       setViewLockedIds((prev) => {
         if (prev.has(id)) return prev;
         const next = new Set(prev);
@@ -321,6 +506,7 @@ function OrdinaryEditorPane({
         return next;
       });
     }
+    setMobileReadingNoteId(mobileReading ? id : null);
     // 大纲默认开关：每次打开笔记时按当前偏好刷新一次，保证用户设置生效。
     // 偏好更新后第一次打开笔记才生效，中途手动切换大纲仍然在当前笔记
     // 保持，直到再次打开笔记时偏好覆盖。这是大多数用户期望的行为。
@@ -331,9 +517,57 @@ function OrdinaryEditorPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNote?.id]);
 
+  // 移动端从列表重新点开同一篇笔记时，若开启了「查看笔记自动进入阅读模式」，重新回到阅读态。
+  useEffect(() => {
+    const prevView = prevMobileViewRef.current;
+    prevMobileViewRef.current = state.mobileView;
+    const id = activeNote?.id ?? null;
+    if (
+      prevView === "list"
+      && state.mobileView === "editor"
+      && id
+      && lastOpenedNoteIdRef.current === id
+      && mobileAutoReadActiveRef.current
+      && !activeNote?.isLocked
+      && !viewLockedIdsRef.current.has(id)
+    ) {
+      setMobileReadingNoteId(id);
+    }
+  }, [state.mobileView, activeNote?.id, activeNote?.isLocked]);
+
+  // 用户在偏好设置中主动关闭「自动进入阅读模式」时，释放当前会话的阅读态，避免当前笔记仍卡在只读。
+  useEffect(() => {
+    const prevEnabled = prevMobileAutoReadEnabledRef.current;
+    prevMobileAutoReadEnabledRef.current = mobileAutoReadEnabled;
+    if (prevEnabled && !mobileAutoReadEnabled) {
+      setMobileReadingNoteId(null);
+    }
+  }, [mobileAutoReadEnabled]);
+
+  const adaptiveWindow = useAdaptiveWindowLayout();
+  const showMobileFocusToggle = shouldShowMobileFocusToggle(
+    adaptiveWindow.windowClass,
+    state.editorFullscreen,
+  );
+
   const exitEditorFullscreen = useCallback(() => {
     actions.setEditorFullscreen(false);
   }, [actions]);
+
+  const toggleMobileEditorFullscreen = useCallback(() => {
+    const next = !state.editorFullscreen;
+    if (next) {
+      actions.setMobileView("editor");
+    }
+    actions.setEditorFullscreen(next);
+  }, [actions, state.editorFullscreen]);
+
+  const handleMobileBackToList = useCallback(() => {
+    if (state.editorFullscreen) {
+      actions.setEditorFullscreen(false);
+    }
+    actions.setMobileView("list");
+  }, [actions, state.editorFullscreen]);
 
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [mobileTitlePinned, setMobileTitlePinned] = useState(false);
@@ -476,6 +710,31 @@ function OrdinaryEditorPane({
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showCommentPanel, setShowCommentPanel] = useState(false);
   const [showAgent, setShowAgent] = useState(false);
+  // 网文工坊与 AI 助手共用右侧位置，只开一个
+  const novelStudio = useNovelStudioHost();
+  const showNovelStudio = !!novelStudio?.open;
+  const setNovelStudioOpen = novelStudio?.setOpen;
+  const changeNovelStudio = (open: boolean) => {
+    setNovelStudioOpen?.(open);
+    if (open) setShowAgent(false);
+  };
+  useEffect(() => {
+    if (showAgent) setNovelStudioOpen?.(false);
+  }, [setNovelStudioOpen, showAgent]);
+  const getEditorHandle = useCallback(() => editorHandleRef.current, []);
+  // 手机上笔记默认以阅读模式打开，编辑器是只读的：从工坊写入时临时放开，写完恢复
+  const runEditorWrite = useCallback((write: () => boolean) => {
+    flushSync(() => setMobileReadingNoteId(null));
+    try {
+      return write();
+    } finally {
+      setMobileReadingNoteId(mobileReadingNoteId);
+    }
+  }, [mobileReadingNoteId]);
+  const supportsNovelStudio = !!novelStudio?.available && !!activeNote
+    && ["markdown", "tiptap-json", "plaintext", "html"].includes(activeNote.contentFormat || "tiptap-json")
+    && !["sheet", "excel", "ppt", "mindmap"].includes(activeNote.noteType || "")
+    && !isFolderSyncAttachmentNote(activeNote.content);
   const [readAloudOpen, setReadAloudOpen] = useState(false);
   const readAloudSupported = useMemo(() => isReadAloudSupported(), []);
   useEffect(() => {
@@ -543,6 +802,26 @@ function OrdinaryEditorPane({
   // contentFormat=html 只能预览：编辑前须整篇转为 tiptap-json，富文本编辑器不能把 JSON 存进 html 格式的笔记。
   const shouldRenderHtmlPreview = activeNote?.contentFormat === "html"
     || (activeNote?.contentFormat !== "plaintext" && (htmlPreviewMode || isPendingHtmlNoteSwitch));
+  const supportsMobileReadingMode = !!activeNote
+    && !shouldRenderHtmlPreview
+    && !isFolderSyncAttachmentNote(activeNote.content)
+    && activeNote.noteType !== "sheet"
+    && activeNote.noteType !== "excel"
+    && activeNote.noteType !== "ppt";
+  const isMobileReadingMode = isMobileReadingSession && supportsMobileReadingMode;
+  const toggleMobileReadingMode = useCallback(() => {
+    if (!activeNote || !supportsMobileReadingMode || !canEditActiveNote || effectiveLocked) return;
+    haptic.light();
+    if (mobileReadingNoteId === activeNote.id) {
+      setMobileReadingNoteId(null);
+      return;
+    }
+    editorHandleRef.current?.flushSave();
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setMobileReadingNoteId(activeNote.id);
+  }, [activeNote, supportsMobileReadingMode, canEditActiveNote, effectiveLocked, mobileReadingNoteId]);
   const [showHtmlEditWarning, setShowHtmlEditWarning] = useState(false);
   // 记住当前笔记的原始格式是否为 HTML。
   // 切换到编辑模式后，内容会被 normalize 为 Markdown，此时 detectFormat 返回 "md"。
@@ -578,6 +857,7 @@ function OrdinaryEditorPane({
   /** 用于在编辑器模式切换时，防止用户连点导致重复 PUT / mount 竞态。 */
   const modeSwitchInflightRef = useRef<boolean>(false);
   const [modeSwitching, setModeSwitching] = useState(false);
+  const editorEditable = canEditActiveNote && !effectiveLocked && !modeSwitching && !isMobileReadingMode;
 
   /**
    * ���һ�� handleUpdate ������ PUT Promise��
@@ -594,6 +874,26 @@ function OrdinaryEditorPane({
    * ����"������û�� in-flight"�İ汾�ţ����԰�ȫ������
    */
   const saveInflightRef = useRef<Promise<void> | null>(null);
+  // The rich-text editor is built with the plugin extensions of that moment; it is rebuilt only when nothing is unsaved.
+  async function canRebuildRichTextForPlugins(): Promise<boolean> {
+    try { editorHandleRef.current?.flushSave(); } catch { /* ignore */ }
+    if (saveInflightRef.current) {
+      try { await saveInflightRef.current; } catch { /* reported by the save itself */ }
+    }
+    // The rebuilt editor starts from the current note, which every edit updates at once (flushSave just handed over
+    // the one still waiting), so only what the editor shows beyond the note would be lost. A local draft says nothing
+    // about that: drafts are kept for recovery, also after the edits they hold were saved or never existed.
+    // syncStatusRef follows renders and may still say "saving" here, so the save in flight is asked directly.
+    const note = activeNoteRef.current;
+    const unsaved = !!saveInflightRef.current || (!!note && hasUnsavedEditorChanges({
+      note,
+      snapshot: getCurrentEditorSnapshot(),
+      baseline: editorCleanBaselineRef.current,
+      editorMode: editorModeRef.current,
+    }));
+    if (unsaved) toast.warning("还有修改没有保存到服务器，保存完成后再重新加载编辑器");
+    return !unsaved;
+  }
 
   /**
    * �л� MD ? Tiptap��
@@ -1138,6 +1438,12 @@ function OrdinaryEditorPane({
         // 正文已是富文本（旧剪藏在编辑器里保存过，或别处已转换）：按服务端版本回到编辑器，不再转换。
         activeNoteRef.current = persisted;
         setHtmlPreviewMode(false);
+        if (persisted.contentFormat !== "markdown") {
+          persistEditorMode("tiptap");
+          clearForcedModeFromUrl();
+          setEditorMode("tiptap");
+          editorModeRef.current = "tiptap";
+        }
         actions.setActiveNote(persisted);
         return;
       }
@@ -1148,6 +1454,11 @@ function OrdinaryEditorPane({
       setNoteIsHtml(false);
       setNoteIsFullHtmlDoc(false);
       setHtmlPreviewMode(false);
+      // 转为 tiptap-json 后必须切到富文本编辑器，避免沿用全局 md 模式把内联样式与合并表格吐成原始 HTML 标签。
+      persistEditorMode("tiptap");
+      clearForcedModeFromUrl();
+      setEditorMode("tiptap");
+      editorModeRef.current = "tiptap";
       actions.setActiveNote(updated);
       actions.updateNoteInList({
         id: updated.id,
@@ -1571,6 +1882,7 @@ function OrdinaryEditorPane({
       isTrashed: fresh.isTrashed,
       notebookId: fresh.notebookId,
       workspaceId: fresh.workspaceId,
+      colorMark: fresh.colorMark ?? null,
     } as any);
     actions.updateNoteTab({
       id: fresh.id,
@@ -1580,6 +1892,7 @@ function OrdinaryEditorPane({
       isLocked: fresh.isLocked,
       isTrashed: fresh.isTrashed,
       notebookId: fresh.notebookId,
+      colorMark: fresh.colorMark ?? null,
     });
     actions.setLastSynced(new Date().toISOString());
   }
@@ -1767,6 +2080,7 @@ function OrdinaryEditorPane({
         isTrashed: note.isTrashed,
         notebookId: note.notebookId,
         workspaceId: note.workspaceId,
+        ...(note.colorMark !== undefined ? { colorMark: note.colorMark } : {}),
       } as any);
       actions.updateNoteTab({
         id: note.id,
@@ -1776,8 +2090,11 @@ function OrdinaryEditorPane({
         isLocked: note.isLocked,
         isTrashed: note.isTrashed,
         notebookId: note.notebookId,
+        ...(note.colorMark !== undefined ? { colorMark: note.colorMark } : {}),
       });
 
+      const myConnectionId = realtime.getConnectionId();
+      if (msg?.actorConnectionId && myConnectionId && msg.actorConnectionId === myConnectionId) return;
       const cur = activeNoteRef.current;
       if (!isRemoteVersionNewer(cur, { noteId: note.id, version: note.version })) return;
       void applyRemoteNoteUpdate({
@@ -2020,28 +2337,42 @@ function OrdinaryEditorPane({
   // 标题离开正文可视区后，复用现有路径导航位显示标题，不额外增加顶部高度。
   useEffect(() => {
     setMobileTitlePinned(false);
-    if (!activeNote || typeof window === "undefined") return;
+    if (!activeNote || noteLoading || typeof window === "undefined") return;
     if (!window.matchMedia("(max-width: 767px)").matches) return;
     if (typeof IntersectionObserver === "undefined") return;
 
     let observer: IntersectionObserver | null = null;
-    const frame = requestAnimationFrame(() => {
+    let frame = 0;
+    let attempts = 0;
+
+    const attach = () => {
       const title = editorPaneRootRef.current?.querySelector<HTMLElement>(
         '[data-mobile-editor-title], [data-markdown-mobile-title]',
       );
-      if (!title) return;
+      if (!title) {
+        if (attempts < 12) {
+          attempts += 1;
+          frame = requestAnimationFrame(attach);
+        }
+        return;
+      }
+      const scrollRoot = title.closest<HTMLElement>(
+        '[data-note-reading-scroll], [data-markdown-scroll-container="true"], [data-windowed-tiptap-editor="true"]',
+      );
       observer = new IntersectionObserver(
         ([entry]) => setMobileTitlePinned(!entry?.isIntersecting),
-        { threshold: 0.15 },
+        { root: scrollRoot ?? null, threshold: 0.15 },
       );
       observer.observe(title);
-    });
+    };
+
+    frame = requestAnimationFrame(attach);
 
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [activeNote?.id]);
+  }, [activeNote?.id, editorMode, isMobileReadingMode, noteLoading]);
 
   // ����ⲿ�ر��ƶ��˲˵�
   useEffect(() => {
@@ -2134,6 +2465,7 @@ function OrdinaryEditorPane({
     // ÿ�� onUpdate fire ��**ͬ��**дһ�ݲݸ嵽 localStorage��ֻҪ�����κλ���
     // ��PUT ʧ�� / fetch ���� / ҳ�汻ɱ�����ˣ��´δ�ͬһ�ʼ����ܴӲݸ�ָ���
     if (data.content !== undefined) {
+      emitEditorEvent("before.save", { noteId: currentNote.id, content: data.content, contentText: data.contentText || "" });
       try {
         saveDraft({
           noteId: currentNote.id,
@@ -2447,6 +2779,14 @@ function OrdinaryEditorPane({
           syncToYjs: true,
           writeSource: "manual-save",
         } as any);
+      // 请求期间可能又有输入：让编辑器认出服务端返回的正文，别用它覆盖。代次 0 不对应任何自动保存。
+      editorHandleRef.current?.acknowledgeSave?.({
+        noteId: updated.id,
+        version: updated.version,
+        content: updated.content,
+        saveGeneration: 0,
+        preserveLocalEditor: false,
+      });
       activeNoteRef.current = updated;
       actions.setActiveNote(updated);
       actions.updateNoteInList({
@@ -2507,7 +2847,9 @@ function OrdinaryEditorPane({
     haptic.light();
     const updated = await api.updateNote(activeNote.id, { colorMark });
     const nextColor = updated.colorMark ?? colorMark;
-    actions.setActiveNote({ ...updated, colorMark: nextColor });
+    const nextNote = { ...updated, colorMark: nextColor };
+    activeNoteRef.current = nextNote;
+    actions.setActiveNote(nextNote);
     actions.updateNoteInList({ id: updated.id, colorMark: nextColor });
     actions.updateNoteTab({ id: updated.id, colorMark: nextColor } as unknown as Partial<import("@/store/AppContext").OpenNoteTab> & { id: string; });
     try {
@@ -2933,11 +3275,7 @@ const moveToTrash = useCallback(async () => {
       const created = await api.createMindMap({ title, data: JSON.stringify(data) });
       toast.success(t("editorOps.mindmapSaved"));
       setShowMermaidDialog(false);
-      // 通知 MindMapEditor 打开新图
-      // 切换到思维导图视图
-      // 保存 pending ID 到 sessionStorage 并切换到思维导图视图
       pushMindMapAppPath(created.id);
-      actions.setViewMode("mindmaps");
     } catch (e: any) {
       console.error("Save mindmap error:", e);
       toast.error(e?.message || t("editorOps.saveFailed"));
@@ -3112,7 +3450,7 @@ const moveToTrash = useCallback(async () => {
         {compactMobileEditing ? (
           <button
             data-adaptive-editor-back
-            onClick={() => actions.setMobileView("list")}
+            onClick={handleMobileBackToList}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-accent-primary active:bg-app-hover"
             aria-label={t('editor.back')}
           >
@@ -3123,8 +3461,42 @@ const moveToTrash = useCallback(async () => {
       <MobileEditorToolbarPortal location="trailing">
         {compactMobileEditing ? (
           <div className="flex items-center gap-1">
+            {supportsMobileReadingMode && (
+              <button
+                type="button"
+                data-mobile-reading-toggle="enter-read"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={toggleMobileReadingMode}
+                title={t("editor.mobileReadingMode.enterReadTooltip")}
+                aria-label={t("editor.mobileReadingMode.enterReadTooltip")}
+                className="flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-accent-primary active:bg-app-hover"
+              >
+                <Check size={15} />
+                <span>{t("editor.mobileReadingMode.done")}</span>
+              </button>
+            )}
             <SyncStatusBadge noteId={activeNote.id} saving={syncStatus === "saving"} remotePending={remotePendingNoteId === activeNote.id} />
             {!mobileLiteActive && !effectiveLocked && !isTrashed && <PluginInspector resource={{ type: "note", id: activeNote.id }} workspaceId={activeNote.workspaceId} />}
+            {showMobileFocusToggle && (
+              <Button
+                type="button"
+                data-note-workspace-focus-toggle={state.editorFullscreen ? "exit" : "enter"}
+                data-note-workspace-focus-exit={state.editorFullscreen ? "" : undefined}
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  "h-8 w-8 shrink-0",
+                  state.editorFullscreen && "bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 hover:text-accent-primary",
+                )}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={toggleMobileEditorFullscreen}
+                title={state.editorFullscreen ? t("workspaceLayout.exitFocus") : t("workspaceLayout.focus")}
+                aria-label={state.editorFullscreen ? t("workspaceLayout.exitFocus") : t("workspaceLayout.focus")}
+                aria-pressed={state.editorFullscreen}
+              >
+                {state.editorFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </Button>
+            )}
             <Button
               data-mobile-note-menu-trigger
               variant="ghost"
@@ -3146,6 +3518,7 @@ const moveToTrash = useCallback(async () => {
     <motion.div
       ref={editorPaneRootRef}
       key={activeNote.id}
+      data-mobile-reading-mode={isMobileReadingMode ? "true" : "false"}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: reduceMotion ? 0 : 0.15 }}
@@ -3192,7 +3565,7 @@ const moveToTrash = useCallback(async () => {
         <div className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
           <button
             data-adaptive-editor-back
-            onClick={() => actions.setMobileView("list")}
+            onClick={handleMobileBackToList}
             className={cn(
               "flex items-center justify-center text-accent-primary rounded-lg active:bg-app-hover shrink-0",
               mobileLiteActive ? "h-11 w-11 -ml-1" : "py-1 px-1 -ml-1",
@@ -3255,6 +3628,47 @@ const moveToTrash = useCallback(async () => {
             aria-label={t("agent.title")} aria-expanded={showAgent} aria-controls="editor-ai-assistant"
             title={t("agent.title")}
           ><Sparkles size={17} /></Button>}
+          {supportsMobileReadingMode && canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching && (
+            <button
+              type="button"
+              data-mobile-reading-toggle={isMobileReadingMode ? "enter-edit" : "enter-read"}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleMobileReadingMode}
+              title={isMobileReadingMode ? t("editor.mobileReadingMode.enterEditTooltip") : t("editor.mobileReadingMode.enterReadTooltip")}
+              aria-label={isMobileReadingMode ? t("editor.mobileReadingMode.enterEditTooltip") : t("editor.mobileReadingMode.enterReadTooltip")}
+              className={cn(
+                "flex shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors active:bg-app-hover",
+                mobileLiteActive ? "h-9" : "h-8",
+                isMobileReadingMode
+                  ? "bg-accent-primary/10 text-accent-primary"
+                  : "text-accent-primary",
+              )}
+            >
+              {isMobileReadingMode ? <Pencil size={14} /> : <Check size={15} />}
+              <span>{isMobileReadingMode ? t("editor.mobileReadingMode.edit") : t("editor.mobileReadingMode.done")}</span>
+            </button>
+          )}
+          {showMobileFocusToggle && (
+            <Button
+              type="button"
+              data-note-workspace-focus-toggle={state.editorFullscreen ? "exit" : "enter"}
+              data-note-workspace-focus-exit={state.editorFullscreen ? "" : undefined}
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "shrink-0",
+                mobileLiteActive ? "h-11 w-11" : "h-8 w-8",
+                state.editorFullscreen && "bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 hover:text-accent-primary",
+              )}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleMobileEditorFullscreen}
+              title={state.editorFullscreen ? t("workspaceLayout.exitFocus") : t("workspaceLayout.focus")}
+              aria-label={state.editorFullscreen ? t("workspaceLayout.exitFocus") : t("workspaceLayout.focus")}
+              aria-pressed={state.editorFullscreen}
+            >
+              {state.editorFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </Button>
+          )}
           <Button
             data-mobile-note-menu-trigger
             variant="ghost"
@@ -3538,6 +3952,18 @@ const moveToTrash = useCallback(async () => {
                     <MessageCircle size={15} className="text-blue-500" />
                     <span>{t('editor.noteComments')}</span>
                   </button>
+                  {supportsNovelStudio && (
+                    <button
+                      onClick={() => {
+                        changeNovelStudio(true);
+                        setShowMobileMenu(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors"
+                    >
+                      <BookOpenText size={15} className="text-accent-primary" />
+                      <span>{t("novelStudio.title")}</span>
+                    </button>
+                  )}
                   {/* 反向链接 BACKLINKS-02 */}
                   <button
                     onClick={() => {
@@ -3717,8 +4143,47 @@ const moveToTrash = useCallback(async () => {
       </AnimatePresence>
 
       {/* Desktop Editor Header */}
-      <div className="hidden md:flex min-w-0 items-center justify-between gap-3 px-4 py-2 border-b border-app-border bg-app-surface/30 transition-colors">
+      <div className="hidden md:flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 xl:px-4 py-2 border-b border-app-border bg-app-surface/30 transition-colors">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {(navHistory.canGoBack || navHistory.canGoForward) && (
+            <div className="flex shrink-0 items-center gap-0.5 mr-0.5" data-note-nav-history="">
+              <button
+                type="button"
+                data-note-nav-back=""
+                disabled={!navHistory.canGoBack}
+                onClick={() => void navigateNoteHistory("back")}
+                className="flex h-6 w-6 items-center justify-center rounded-md text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-30 disabled:pointer-events-none"
+                title={(() => {
+                  const key = formatShortcutForCommand("navigate-back");
+                  const base = navHistory.backEntry?.title
+                    ? `${t("shortcuts.commands.navigate-back.label")}：${navHistory.backEntry.title}`
+                    : t("shortcuts.commands.navigate-back.label");
+                  return key ? `${base} (${key})` : base;
+                })()}
+                aria-label={t("shortcuts.commands.navigate-back.label")}
+              >
+                <ArrowLeft size={13} />
+              </button>
+              <button
+                type="button"
+                data-note-nav-forward=""
+                disabled={!navHistory.canGoForward}
+                onClick={() => void navigateNoteHistory("forward")}
+                className="flex h-6 w-6 items-center justify-center rounded-md text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-30 disabled:pointer-events-none"
+                title={(() => {
+                  const key = formatShortcutForCommand("navigate-forward");
+                  const base = navHistory.forwardEntry?.title
+                    ? `${t("shortcuts.commands.navigate-forward.label")}：${navHistory.forwardEntry.title}`
+                    : t("shortcuts.commands.navigate-forward.label");
+                  return key ? `${base} (${key})` : base;
+                })()}
+                aria-label={t("shortcuts.commands.navigate-forward.label")}
+              >
+                <ArrowRight size={13} />
+              </button>
+              <div className="mx-0.5 h-3.5 w-px bg-app-border" />
+            </div>
+          )}
           <div className="relative min-w-0 flex-1">
           <button
             onClick={() => setShowMoveDropdown(!showMoveDropdown)}
@@ -3846,15 +4311,6 @@ const moveToTrash = useCallback(async () => {
               <Crosshair size={13} />
             </button>
           )}
-          {collabYDoc && (
-            <span
-              className="inline-flex shrink-0 items-center gap-1 rounded border border-accent-primary/20 bg-accent-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-accent-primary"
-              title="Live 协同编辑"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-accent-primary animate-pulse" />
-              Live
-            </span>
-          )}
           <NoteColorMarkPicker
             value={activeNote.colorMark}
             disabled={effectiveLocked || activeNote.isTrashed === 1 || !canWriteNote(activeNote)}
@@ -3941,6 +4397,20 @@ const moveToTrash = useCallback(async () => {
           >
             <Share2 size={14} className="text-emerald-500" />
           </Button>
+
+          {supportsNovelStudio && (
+            <Button
+              variant="ghost" size="icon" className={cn("h-7 w-7 shrink-0", showNovelStudio && "bg-accent-primary/10")}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => changeNovelStudio(!showNovelStudio)}
+              title={t("novelStudio.title")}
+              aria-label={t("novelStudio.title")} aria-expanded={showNovelStudio} aria-controls="novel-studio-panel"
+            >
+              <BookOpenText size={14} className="text-accent-primary" />
+            </Button>
+          )}
+
+          <PluginEditorPanelButtons />
 
           <Button
             variant="ghost" size="icon" className="relative h-7 w-7 shrink-0"
@@ -4284,7 +4754,7 @@ const moveToTrash = useCallback(async () => {
 
       {/* Editor (HTML Ԥ�� / MD / Tiptap ��ģʽ����) + Outline */}
       <div className="flex-1 flex overflow-hidden">
-        <div className="note-theme-surface flex-1 overflow-hidden relative" data-note-id={activeNote.id}>
+        <div className="note-theme-surface flex-1 overflow-hidden relative" data-note-id={activeNote.id} data-collab-synced={collabYDoc ? "true" : "false"}>
           {/* Phase 2: ʵʱЭ����������� / Զ�̸��� / Զ��ɾ�������� absolute ���㣬��ռ�ĵ���������ҳ�涶�� */}
           {false && pendingDraft ? (
             <div
@@ -4322,7 +4792,7 @@ const moveToTrash = useCallback(async () => {
           <EditorErrorBoundary resetKey={activeNote.id}>
           {/* 文件夹同步的 PDF / DOCX 笔记默认直接显示原文件，并隐藏内部同步元数据。 */}
           {activeNote.contentFormat === "plaintext" ? (
-            <PlainTextEditor key={`txt-${activeNote.id}`} ref={editorHandleRef} note={activeNote} onUpdate={handleUpdate} onLocalUpdate={handleLocalMirrorUpdate} onHeadingsChange={setHeadings} editable={canEditActiveNote && !effectiveLocked && !modeSwitching} />
+            <PlainTextEditor key={`txt-${activeNote.id}`} ref={editorHandleRef} note={activeNote} onUpdate={handleUpdate} onLocalUpdate={handleLocalMirrorUpdate} onHeadingsChange={setHeadings} editable={editorEditable} />
           ) : isFolderSyncAttachmentNote(activeNote.content) ? (
             <FolderSyncAttachmentPreviewPane
               key={`folder-sync-attachment-${activeNote.id}-${activeNote.version}`}
@@ -4343,7 +4813,7 @@ const moveToTrash = useCallback(async () => {
               onTagsChange={handleTagsChange}
               onHeadingsChange={setHeadings}
               onEditorReady={handleEditorReady}
-              editable={canEditActiveNote && !effectiveLocked && !modeSwitching}
+              editable={editorEditable}
               yDoc={collabYDoc}
               awareness={collabProvider?.awareness ?? null}
               canSplitDocument={canSplitDocument}
@@ -4411,7 +4881,7 @@ const moveToTrash = useCallback(async () => {
                 onLocalUpdate={handleLocalMirrorUpdate}
                 onHeadingsChange={setHeadings}
                 onEditorReady={handleEditorReady}
-                editable={canEditActiveNote && !effectiveLocked && !modeSwitching}
+                editable={editorEditable}
                 searchQuery={state.searchQuery}
               />
             </React.Suspense>
@@ -4428,7 +4898,7 @@ const moveToTrash = useCallback(async () => {
               onEditorReady={handleEditorReady}
               // UX3��ģʽ�л��ڼ䶳��༭�������û��� mount��unmount ��������֣�
               // ��������������һ�༭����������������"�ڶ�����"����
-              editable={canEditActiveNote && !effectiveLocked && !modeSwitching}
+              editable={editorEditable}
               yDoc={collabYDoc}
               awareness={collabProvider?.awareness ?? null}
               canSplitDocument={canSplitDocument}
@@ -4436,17 +4906,26 @@ const moveToTrash = useCallback(async () => {
             />
           ) : (
             <PhaseAPerfProfiler>
-              <TiptapEditor
-                ref={editorHandleRef}
-                note={activeNote}
-                onUpdate={handleEditorUpdate}
-                onTagsChange={handleEditorTagsChange}
-                onHeadingsChange={setHeadings}
-                onEditorReady={handleEditorReady}
-                onOpenNote={handleEditorOpenNote}
-                editable={canEditActiveNote && !effectiveLocked && !modeSwitching}
-                searchQuery={state.searchQuery}
-              />
+              <PluginRichTextGate
+                canRebuild={canRebuildRichTextForPlugins}
+                onRebuilt={() => {
+                  // A new editor renders the note its own way: record that as the clean state.
+                  const note = activeNoteRef.current;
+                  if (note) recaptureCleanBaseline(note.id, note.content);
+                }}
+              >
+                <TiptapEditor
+                  ref={editorHandleRef}
+                  note={activeNote}
+                  onUpdate={handleEditorUpdate}
+                  onTagsChange={handleEditorTagsChange}
+                  onHeadingsChange={setHeadings}
+                  onEditorReady={handleEditorReady}
+                  onOpenNote={handleEditorOpenNote}
+                  editable={editorEditable}
+                  searchQuery={state.searchQuery}
+                />
+              </PluginRichTextGate>
             </PhaseAPerfProfiler>
           )}
           </EditorErrorBoundary>
@@ -4490,6 +4969,18 @@ const moveToTrash = useCallback(async () => {
             onClose={() => setReadAloudOpen(false)}
           />
         )}
+        {supportsNovelStudio && (
+          <NovelStudioSlot
+            note={activeNote}
+            editor={getEditorHandle}
+            runWrite={runEditorWrite}
+            canWrite={canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching}
+          />
+        )}
+        <PluginEditorPanelSlot
+          note={{ id: activeNote.id, title: activeNote.title || "", notebookId: activeNote.notebookId ?? null, contentFormat: activeNote.contentFormat ?? null }}
+          canWrite={canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching}
+        />
         {aiAvailable && showAgent && canEditActiveNote && !effectiveLocked && !isTrashed && !modeSwitching && (
           <EditorAgentPanel
             key={`${selfUser?.userId}-${activeNote.id}-${editorMode}`}
@@ -5218,7 +5709,7 @@ function SyncIndicator({
           <>
             {android ? "已保存到本机" : t('editor.savedStatus')}
             {!android && lastSyncedAt && (
-              <span className="ml-1 opacity-70">
+              <span className="ml-1 hidden opacity-70 2xl:inline">
                 · {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}
               </span>
             )}

@@ -39,6 +39,18 @@
     {
       "name": "border",
       "value": "#E5E7EB"
+    },
+    {
+      "name": "task_widget_heading",
+      "value": "#111827"
+    },
+    {
+      "name": "task_widget_text",
+      "value": "#374151"
+    },
+    {
+      "name": "task_widget_background",
+      "value": "#F5F3EE"
     }
   ]
 }

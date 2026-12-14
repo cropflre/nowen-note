@@ -14,6 +14,7 @@ import { normalizeNoteThemeId } from "../lib/noteThemeId";
 import { normalizeDiaryFileAttachments } from "../lib/diary-file-attachments";
 import { rebindAttachmentProfile, registerRemoteAttachment } from './attachments';
 import { getActiveProfile } from './profile';
+import { KEEP_EXISTING_UPLOAD_SOURCE_SQL, syncedUploadSource } from "../lib/attachmentUploadSource";
 import { EncryptedNotePayloadError, guardEncryptedNoteMutation, guardEncryptedBlockWriter } from "../lib/encryptedNotes.js";
 import { normalizeNoteType, upsertExcelDocumentFromSync } from "../services/excelData.js";
 
@@ -344,11 +345,12 @@ function applyAttachmentLocal(db: Database.Database, item: RemoteEntityPayload, 
   const previous = db.prepare('SELECT path,hash,size FROM attachments WHERE id=? AND workspaceId IS ?').get(item.entityId,workspaceId) as {path:string;hash:string|null;size:number} | undefined;
 
   db.prepare(`
-    INSERT INTO attachments (id, noteId, userId, filename, mimeType, size, path, createdAt, workspaceId, hash)
-    VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), ?, ?)
+    INSERT INTO attachments (id, noteId, userId, filename, mimeType, size, path, createdAt, workspaceId, hash, uploadSource)
+    VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       noteId=excluded.noteId,filename=excluded.filename,mimeType=excluded.mimeType,
-      size=excluded.size,workspaceId=excluded.workspaceId,hash=COALESCE(excluded.hash,attachments.hash)
+      size=excluded.size,workspaceId=excluded.workspaceId,hash=COALESCE(excluded.hash,attachments.hash),
+      uploadSource=CASE WHEN ${KEEP_EXISTING_UPLOAD_SOURCE_SQL} THEN attachments.uploadSource ELSE excluded.uploadSource END
   `).run(
     item.entityId,
     noteId,
@@ -361,6 +363,7 @@ function applyAttachmentLocal(db: Database.Database, item: RemoteEntityPayload, 
     p.createdAt ?? null,
     workspaceId,
     typeof p.hash === "string" ? p.hash : null,
+    syncedUploadSource(p),
   );
   // Metadata can arrive before bytes, including during the initial automatic
   // download. Preserve a completed local file when replaying unchanged metadata,
@@ -628,6 +631,26 @@ export function applyRemoteChanges(
       failure.step = item.entityType;
       failure.entityType = item.entityType;
       failure.entityId = redactEntityId(item.entityId);
+      failure.parentId = undefined;
+      failure.parentState = undefined;
+      if (item.entityType === "note" && item.operation === "upsert") {
+        const nbId = str(item.payload?.notebookId);
+        failure.parentId = redactEntityId(nbId);
+        if (!nbId) {
+          failure.parentState = "missing";
+        } else {
+          const nbRow = db.prepare("SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
+            .get(nbId) as { userId: string; workspaceId: string | null; isDeleted: number } | undefined;
+          if (!nbRow) {
+            failure.parentState = "missing";
+          } else if ((nbRow.workspaceId ?? null) !== applyOptions.workspaceId
+            || (applyOptions.workspaceId === null && nbRow.userId !== applyOptions.userId)) {
+            failure.parentState = "other-scope";
+          } else {
+            failure.parentState = nbRow.isDeleted ? "deleted" : "live";
+          }
+        }
+      }
       const applier = LOCAL_APPLIERS[item.entityType];
       if (!applier) {
         throw new SyncError("SERVER_ERROR", "收到当前客户端不支持的同步实体");

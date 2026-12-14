@@ -75,3 +75,59 @@
   transform: scale(var(--motion-scale-press));
   transition-duration: var(--motion-duration-instant);
 }
+
+/* Feishu-inspired crisp popover entrance & line-start insert handle */
+@keyframes nowenFloatingPop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.nowen-floating-pop {
+  animation: nowenFloatingPop var(--motion-duration-fast) var(--motion-ease-enter) both;
+  transform-origin: top left;
+}
+
+.nowen-line-plus-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  cursor: pointer;
+  pointer-events: auto;
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: var(--motion-duration-fast);
+  transition-timing-function: var(--motion-ease-enter);
+}
+
+.nowen-line-plus-btn:hover {
+  border-color: var(--color-accent-primary, #3b82f6);
+  background-color: var(--color-hover);
+  color: var(--color-accent-primary, #3b82f6);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.nowen-line-plus-btn:active {
+  transform: scale(var(--motion-scale-press));
+  transition-duration: var(--motion-duration-instant);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nowen-floating-pop {
+    animation: none !important;
+  }
+  .nowen-line-plus-btn {
+    transition: none !important;
+  }
+}

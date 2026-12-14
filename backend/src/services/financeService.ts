@@ -144,6 +144,65 @@ function clientId(value: unknown): string {
   return value.toLowerCase();
 }
 
+const TRANSACTION_BASE_FIELDS = [
+  "type",
+  "amountCents",
+  "accountId",
+  "targetAccountId",
+  "categoryId",
+  "occurredOn",
+  "note",
+  "tags",
+  "linkedItemId",
+  "linkedNoteId",
+  "externalId",
+  "payee",
+  "source",
+  "importHash",
+  "timeAmountHash",
+  "amountGrossCents",
+  "refundCents",
+] as const;
+
+const TRANSACTION_CREATE_FIELDS = new Set<string>([
+  ...TRANSACTION_BASE_FIELDS,
+  "id",
+  "createAssetItem",
+]);
+
+const TRANSACTION_UPDATE_FIELDS = new Set<string>(TRANSACTION_BASE_FIELDS);
+
+const TRANSACTION_READONLY_FIELDS = new Set<string>([
+  "importBatchId",
+  "userId",
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
+]);
+
+function assertSupportedFields(body: Body, allowed: ReadonlySet<string>): void {
+  const unsupported: string[] = [];
+  const readOnly: string[] = [];
+  for (const key of Object.keys(body)) {
+    if (body[key] === undefined) continue;
+    if (allowed.has(key)) continue;
+    if (TRANSACTION_READONLY_FIELDS.has(key)) readOnly.push(key);
+    else unsupported.push(key);
+  }
+  if (readOnly.length > 0 || unsupported.length > 0) {
+    const parts: string[] = [];
+    if (readOnly.length > 0) parts.push(`read-only field(s): ${readOnly.join(", ")}`);
+    if (unsupported.length > 0) parts.push(`unsupported field(s): ${unsupported.join(", ")}`);
+    throw bad("UNSUPPORTED_FIELD", `Transaction request contains ${parts.join("; ")}`);
+  }
+}
+
+function optionalShortText(value: unknown, field: string, max: number): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  const normalized = text(value, field, max);
+  return normalized || null;
+}
+
 function now(): string {
   return new Date().toISOString();
 }
@@ -169,6 +228,7 @@ interface AccountRow {
 }
 
 interface CategoryRow {
+  parentId: string | null;
   id: string;
   userId: string;
   kind: CategoryKind;
@@ -278,22 +338,33 @@ export class FinanceService {
 
   createCategory(body: Body) {
     const kind = oneOf(body.kind, CATEGORY_KINDS, "kind");
+    const parentId = optionalId(body.parentId, "parentId");
     const id = crypto.randomUUID();
-    this.db.prepare(`
-      INSERT INTO finance_categories (id, userId, kind, name, icon, color, sortOrder)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id, this.userId, kind,
-      text(body.name, "name", 40, { required: true }),
-      text(body.icon, "icon", 40),
-      text(body.color, "color", 20),
-      sortOrder(body.sortOrder),
-    );
+    this.db.transaction(() => {
+      if (parentId) {
+        const parent = this.getCategory(parentId);
+        if (parent.kind !== kind) throw bad("CATEGORY_KIND_MISMATCH", "上下级分类类型必须一致");
+        if (parent.parentId) throw bad("CATEGORY_DEPTH_LIMIT", "最多支持二级分类");
+      }
+      this.db.prepare(`
+        INSERT INTO finance_categories (id, userId, kind, parentId, name, icon, color, sortOrder)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id, this.userId, kind, parentId,
+        text(body.name, "name", 40, { required: true }),
+        text(body.icon, "icon", 40),
+        text(body.color, "color", 20),
+        sortOrder(body.sortOrder),
+      );
+    }).immediate();
     return publicCategory(this.getCategory(id));
   }
 
   updateCategory(id: string, body: Body) {
     const current = this.getCategory(id);
+    if (has(body, "parentId") && optionalId(body.parentId, "parentId") !== current.parentId) {
+      throw bad("BAD_REQUEST", "不支持更改上级分类");
+    }
     const name = has(body, "name") ? text(body.name, "name", 40, { required: true }) : current.name;
     // 用户改名后不再按系统键翻译默认分类名。
     const systemKey = name !== current.name ? null : current.systemKey;
@@ -312,10 +383,15 @@ export class FinanceService {
   }
 
   deleteCategory(id: string) {
-    this.getCategory(id);
-    // 历史流水保留 categoryId，列表按 JOIN 仍能显示原分类名。
-    this.db.prepare("UPDATE finance_categories SET deletedAt = ?, updatedAt = datetime('now') WHERE id = ? AND userId = ?")
-      .run(now(), id, this.userId);
+    this.db.transaction(() => {
+      this.getCategory(id);
+      const child = this.db.prepare("SELECT 1 FROM finance_categories WHERE userId = ? AND parentId = ? AND deletedAt IS NULL LIMIT 1")
+        .get(this.userId, id);
+      if (child) throw new FinanceError(409, "CATEGORY_HAS_CHILDREN", "请先删除该分类下的二级分类");
+      // 只软删除当前分类，保留历史记录上的完整路径。
+      this.db.prepare("UPDATE finance_categories SET deletedAt = ?, updatedAt = datetime('now') WHERE id = ? AND userId = ?")
+        .run(now(), id, this.userId);
+    }).immediate();
     return { success: true };
   }
 
@@ -447,9 +523,11 @@ export class FinanceService {
     return `
       SELECT t.*,
         c.name AS categoryName, c.systemKey AS categorySystemKey, c.color AS categoryColor,
+        p.id AS parentId, p.name AS parentName, p.systemKey AS parentSystemKey, p.color AS parentColor,
         a.name AS accountName, ta.name AS targetAccountName, i.name AS linkedItemName
       FROM finance_transactions t
       LEFT JOIN finance_categories c ON c.id = t.categoryId AND c.userId = t.userId
+      LEFT JOIN finance_categories p ON p.id = c.parentId AND p.userId = c.userId
       LEFT JOIN finance_accounts a ON a.id = t.accountId AND a.userId = t.userId
       LEFT JOIN finance_accounts ta ON ta.id = t.targetAccountId AND ta.userId = t.userId
       LEFT JOIN finance_asset_items i ON i.id = t.linkedItemId AND i.userId = t.userId AND i.deletedAt IS NULL
@@ -477,8 +555,8 @@ export class FinanceService {
       params.push(oneOf(query.type, TRANSACTION_TYPES, "type"));
     }
     if (query.categoryId) {
-      where.push("t.categoryId = ?");
-      params.push(query.categoryId);
+      where.push("(t.categoryId = ? OR t.categoryId IN (SELECT id FROM finance_categories WHERE userId = ? AND parentId = ?))");
+      params.push(query.categoryId, this.userId, query.categoryId);
     }
     if (query.accountId) {
       where.push("(t.accountId = ? OR t.targetAccountId = ?)");
@@ -633,12 +711,11 @@ export class FinanceService {
     const categoryKind: CategoryKind | null = type === "expense" || type === "income" ? type : null;
     const categoryId = categoryKind ? this.assertCategoryKind(optionalId(pick("categoryId"), "categoryId"), categoryKind) : null;
     const tagValue = has(body, "tags") ? body.tags : base ? JSON.parse(base.tagsJson) : undefined;
-    const rawExternalId = pick("externalId");
-    const externalId = rawExternalId === undefined || rawExternalId === null || rawExternalId === ""
-      ? null
-      : text(rawExternalId, "externalId", 160);
+    const externalId = optionalShortText(pick("externalId"), "externalId", 160);
     const payee = text(pick("payee"), "payee", 200);
     const source = text(pick("source"), "source", 40);
+    const importHash = optionalShortText(pick("importHash"), "importHash", 128);
+    const timeAmountHash = optionalShortText(pick("timeAmountHash"), "timeAmountHash", 128);
     const rawGross = pick("amountGrossCents");
     const amountGrossCents = rawGross === undefined || rawGross === null
       ? null
@@ -661,6 +738,8 @@ export class FinanceService {
       externalId,
       payee,
       source,
+      importHash,
+      timeAmountHash,
       amountGrossCents,
       refundCents,
     };
@@ -668,6 +747,7 @@ export class FinanceService {
 
   /** 创建流水；expense 可附带 createAssetItem，在同一事务内建物品并双向关联。 */
   createTransaction(body: Body): { created: boolean; transaction: ReturnType<FinanceService["getTransaction"]>; item?: ReturnType<FinanceService["getAsset"]> } {
+    assertSupportedFields(body, TRANSACTION_CREATE_FIELDS);
     const id = clientId(body.id);
     return this.db.transaction(() => {
       const existing = this.db.prepare("SELECT userId FROM finance_transactions WHERE id = ?").get(id) as { userId: string } | undefined;
@@ -704,12 +784,12 @@ export class FinanceService {
         INSERT INTO finance_transactions (
           id, userId, type, amountCents, categoryId, accountId, targetAccountId, occurredOn,
           note, tagsJson, linkedItemId, linkedNoteId,
-          externalId, payee, source, amountGrossCents, refundCents
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          externalId, payee, source, importHash, timeAmountHash, amountGrossCents, refundCents
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id, this.userId, tx.type, tx.amountCents, tx.categoryId, tx.accountId, tx.targetAccountId, tx.occurredOn,
         tx.note, tx.tagsJson, tx.linkedItemId, tx.linkedNoteId,
-        tx.externalId, tx.payee, tx.source, tx.amountGrossCents, tx.refundCents,
+        tx.externalId, tx.payee, tx.source, tx.importHash, tx.timeAmountHash, tx.amountGrossCents, tx.refundCents,
       );
     } catch (error) {
       if (isUniqueExternalIdError(error)) {
@@ -726,6 +806,7 @@ export class FinanceService {
   }
 
   updateTransaction(id: string, body: Body) {
+    assertSupportedFields(body, TRANSACTION_UPDATE_FIELDS);
     return this.db.transaction(() => {
       const current = this.getTransactionRow(id);
       const locked = current.type === "adjustment"
@@ -742,13 +823,13 @@ export class FinanceService {
           UPDATE finance_transactions
           SET type = ?, amountCents = ?, categoryId = ?, accountId = ?, targetAccountId = ?, occurredOn = ?,
               note = ?, tagsJson = ?, linkedItemId = ?, linkedNoteId = ?,
-              externalId = ?, payee = ?, source = ?, amountGrossCents = ?, refundCents = ?,
+              externalId = ?, payee = ?, source = ?, importHash = ?, timeAmountHash = ?, amountGrossCents = ?, refundCents = ?,
               updatedAt = datetime('now')
           WHERE id = ? AND userId = ?
         `).run(
           tx.type, tx.amountCents, tx.categoryId, tx.accountId, tx.targetAccountId, tx.occurredOn,
           tx.note, tx.tagsJson, tx.linkedItemId, tx.linkedNoteId,
-          tx.externalId, tx.payee, tx.source, tx.amountGrossCents, tx.refundCents,
+          tx.externalId, tx.payee, tx.source, tx.importHash, tx.timeAmountHash, tx.amountGrossCents, tx.refundCents,
           id, this.userId,
         );
       } catch (error) {
@@ -797,9 +878,11 @@ export class FinanceService {
 
   private assetSelect(where: string): string {
     return `
-      SELECT i.*, c.name AS categoryName, c.systemKey AS categorySystemKey, c.color AS categoryColor
+      SELECT i.*, c.name AS categoryName, c.systemKey AS categorySystemKey, c.color AS categoryColor,
+        p.id AS parentId, p.name AS parentName, p.systemKey AS parentSystemKey, p.color AS parentColor
       FROM finance_asset_items i
       LEFT JOIN finance_categories c ON c.id = i.categoryId AND c.userId = i.userId
+      LEFT JOIN finance_categories p ON p.id = c.parentId AND p.userId = c.userId
       WHERE ${where}`;
   }
 
@@ -827,8 +910,8 @@ export class FinanceService {
       params.push(oneOf(query.status, ASSET_STATUSES, "status"));
     }
     if (query.categoryId) {
-      where.push("i.categoryId = ?");
-      params.push(query.categoryId);
+      where.push("(i.categoryId = ? OR i.categoryId IN (SELECT id FROM finance_categories WHERE userId = ? AND parentId = ?))");
+      params.push(query.categoryId, this.userId, query.categoryId);
     }
     const keyword = query.keyword?.trim();
     if (keyword) {
@@ -1038,19 +1121,25 @@ export class FinanceService {
 
     const { from, to } = monthRange(month);
     const expenseByCategory = this.db.prepare(`
-      SELECT t.categoryId AS categoryId, c.name AS name, c.systemKey AS systemKey, c.color AS color, SUM(t.amountCents) AS amountCents
+      SELECT COALESCE(p.id, t.categoryId) AS categoryId, COALESCE(p.name, c.name) AS name,
+        CASE WHEN p.id IS NULL THEN c.systemKey ELSE p.systemKey END AS systemKey,
+        COALESCE(p.color, c.color) AS color, SUM(t.amountCents) AS amountCents
       FROM finance_transactions t
       LEFT JOIN finance_categories c ON c.id = t.categoryId AND c.userId = t.userId
+      LEFT JOIN finance_categories p ON p.id = c.parentId AND p.userId = c.userId
       WHERE t.userId = ? AND t.deletedAt IS NULL AND t.type = 'expense' AND t.occurredOn >= ? AND t.occurredOn <= ?
-      GROUP BY t.categoryId
+      GROUP BY COALESCE(p.id, t.categoryId)
       ORDER BY amountCents DESC
     `).all(this.userId, from, to);
 
     const byCategory = new Map<string, { categoryId: string | null; name: string | null; systemKey: string | null; color: string | null; valueCents: number }>();
     for (const item of heldItems) {
-      const key = item.categoryId ?? "";
+      const root = item.categoryParent ?? {
+        id: item.categoryId, name: item.categoryName, systemKey: item.categorySystemKey, color: item.categoryColor,
+      };
+      const key = root.id ?? "";
       const entry = byCategory.get(key) ?? {
-        categoryId: item.categoryId, name: item.categoryName, systemKey: item.categorySystemKey, color: item.categoryColor, valueCents: 0,
+        categoryId: root.id, name: root.name, systemKey: root.systemKey, color: root.color, valueCents: 0,
       };
       entry.valueCents += item.metrics.currentValueCents;
       byCategory.set(key, entry);
@@ -1089,7 +1178,7 @@ export class FinanceService {
           csvCell(tx.occurredOn),
           csvCell(labels.type[tx.type]),
           csvCell(centsToYuanString(tx.amountCents)),
-          csvCell(tx.categoryName, { text: true }),
+          csvCell([tx.categoryParent?.name, tx.categoryName].filter(Boolean).join(" / "), { text: true }),
           csvCell(tx.accountName, { text: true }),
           csvCell(tx.targetAccountName, { text: true }),
           csvCell(tx.note, { text: true }),
@@ -1105,7 +1194,7 @@ export class FinanceService {
       for (const item of this.listAssets(query, today)) {
         lines.push([
           csvCell(item.name, { text: true }),
-          csvCell(item.categoryName, { text: true }),
+          csvCell([item.categoryParent?.name, item.categoryName].filter(Boolean).join(" / "), { text: true }),
           csvCell(labels.status[item.status]),
           csvCell(centsToYuanString(item.purchasePriceCents)),
           csvCell(centsToYuanString(item.extraCostCents)),
@@ -1157,7 +1246,7 @@ function isUniqueExternalIdError(error: unknown): boolean {
 
 function publicCategory(row: CategoryRow) {
   return {
-    id: row.id, kind: row.kind, name: row.name, systemKey: row.systemKey, icon: row.icon, color: row.color,
+    id: row.id, kind: row.kind, parentId: row.parentId, name: row.name, systemKey: row.systemKey, icon: row.icon, color: row.color,
     sortOrder: row.sortOrder, createdAt: row.createdAt, updatedAt: row.updatedAt,
   };
 }
@@ -1170,9 +1259,17 @@ function publicAccount(row: AccountRow) {
   };
 }
 
+function categoryParent(row: Record<string, unknown>) {
+  return row.parentId ? {
+    id: row.parentId as string, name: row.parentName as string,
+    systemKey: row.parentSystemKey as string | null, color: row.parentColor as string,
+  } : null;
+}
+
 function publicTransaction(row: TransactionRow & Record<string, unknown>) {
   return {
     id: row.id, type: row.type, amountCents: row.amountCents, categoryId: row.categoryId,
+    categoryParent: categoryParent(row),
     categoryName: (row.categoryName as string | null) ?? null,
     categorySystemKey: (row.categorySystemKey as string | null) ?? null,
     categoryColor: (row.categoryColor as string | null) ?? null,
@@ -1185,6 +1282,8 @@ function publicTransaction(row: TransactionRow & Record<string, unknown>) {
     payee: row.payee ?? "",
     source: row.source ?? "",
     importBatchId: row.importBatchId ?? null,
+    importHash: row.importHash ?? null,
+    timeAmountHash: row.timeAmountHash ?? null,
     amountGrossCents: row.amountGrossCents ?? null,
     refundCents: row.refundCents ?? 0,
     createdAt: row.createdAt, updatedAt: row.updatedAt,
@@ -1195,6 +1294,7 @@ function publicAsset(row: AssetRow & Record<string, unknown>, today: string) {
   const metrics: AssetMetrics = computeAssetMetrics(row, today);
   return {
     id: row.id, name: row.name, categoryId: row.categoryId,
+    categoryParent: categoryParent(row),
     categoryName: (row.categoryName as string | null) ?? null,
     categorySystemKey: (row.categorySystemKey as string | null) ?? null,
     categoryColor: (row.categoryColor as string | null) ?? null,

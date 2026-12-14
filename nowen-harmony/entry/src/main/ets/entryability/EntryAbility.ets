@@ -9,13 +9,31 @@
 import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { initPreferenceStore } from '../services/PreferenceStore';
+import { TASK_WIDGET_OPEN_KEY } from '../widget/TaskWidgetStore';
+
+interface WidgetRouterParams { target?: string; }
 
 export default class EntryAbility extends UIAbility {
   private preferencesReady: Promise<void> = Promise.resolve();
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.acceptWidgetRoute(want);
     // 初始化偏好存储
     this.preferencesReady = initPreferenceStore(this.context);
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.acceptWidgetRoute(want);
+  }
+
+  private acceptWidgetRoute(want: Want): void {
+    const params = want.parameters?.params;
+    if (typeof params !== 'string') return;
+    try {
+      if ((JSON.parse(params) as WidgetRouterParams).target === 'personalTasks') {
+        AppStorage.setOrCreate(TASK_WIDGET_OPEN_KEY, true);
+      }
+    } catch { /* 忽略无效的卡片参数 */ }
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

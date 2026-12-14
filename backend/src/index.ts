@@ -14,7 +14,7 @@ import { requestLogMiddleware } from "./middleware/request-logging";
 import { compress } from "hono/compress";
 import path from "path";
 import fs from "fs";
-import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "./lib/auth-security";
+import { IDENTITY_HEADERS, verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "./lib/auth-security";
 import knowledgeTreeRouter from "./routes/knowledge-tree";
 import notebooksRouter from "./routes/notebooks";
 import notesRouter from "./routes/notes";
@@ -30,6 +30,7 @@ import noteTemplatesRouter from "./routes/note-templates";
 import offlineSyncRouter from "./routes/offline-sync";
 import syncV2Router from "./routes/sync-v2";
 import syncV2BlobRouter from "./routes/sync-v2-blob";
+import syncV2DiaryBlobRouter from "./routes/sync-v2-diary-blob";
 import syncLocalRouter from "./routes/sync-local";
 import clipperLocalRouter from "./routes/clipper-local";
 import blocksRouter from "./routes/blocks";
@@ -50,6 +51,7 @@ import taskDependenciesRouter from "./routes/task-dependencies";
 import taskCalendarRouter, { handlePublicTaskCalendarFeed } from "./routes/task-calendar";
 import habitsRouter from "./routes/habits";
 import financeRouter from "./routes/finance";
+import novelStudioRouter from "./routes/novel-studio";
 import folderSyncRouter from "./routes/folder-sync";
 import attachmentFoldersRouter from "./routes/attachment-folders";
 import filesRouter from "./routes/files";
@@ -120,6 +122,8 @@ import { DEFAULT_NATIVE_CORS_ORIGINS, resolveCorsOrigin, resolveCorsOrigins } fr
 import { automationEventCaptureMiddleware } from "./automation/eventCapture";
 import { automationRuntime } from "./automation/runtime";
 import { recoverPluginUpdates } from "./plugins/pluginUpdateRecovery";
+import { getPluginService } from "./plugins/pluginService";
+import { unrestrictedHost } from "./plugins/unrestrictedHost";
 import {
   createStaticAssetHeaders,
   isStaticAssetNotModified,
@@ -411,7 +415,7 @@ app.get("/api/backups/full-download/:token", handleFullBackupJobDownload);
 // 任务列表里的图片缩略图通过 <img src="/api/task-attachments/<id>"> 拉取。
 app.get("/api/task-attachments/:id", handleDownloadTaskAttachment);
 
-// 说说图片下载（同样不走 JWT，授权模型同上）。
+// 说说图片下载（同样不走 JWT，凭签名地址授权；带登录凭证的请求放行给 diaryRouter）。
 //   注意路径具体：/api/diary/attachments/:id，必须比 diaryRouter（在 JWT 之后挂的
 //   /api/diary/*）注册得**更早**，否则会被 JWT 中间件拦截。
 app.get("/api/diary/attachments/:id", handleDownloadDiaryImage);
@@ -477,10 +481,13 @@ function touchSessionLastSeen(sessionId: string) {
 }
 
 app.get("/api/plugin-ui-v3/:ticket", pluginAppDocumentResponse);
+// API V4 插件：前端文件与静态资源和 Nowen 自身的前端文件一样公开；/public/ 下的路由供外部回调使用，不携带登录身份。
+app.get("/api/ext-assets/:pluginId/*", unrestrictedHost.handleAssetRequest);
+app.all("/api/ext/:pluginId/public/*", unrestrictedHost.handlePublicRequest);
 
 app.use("/api/*", async (c, next) => {
   // Identity context is server-owned, including when the verified token has no scopes.
-  for (const name of ["X-User-Id", "X-Session-Id", "X-Auth-Mode", "X-Api-Token-Id", "X-Api-Resource-Mode", "X-Api-Scopes", "X-Api-Allowed-Notebook-Ids"]) {
+  for (const name of IDENTITY_HEADERS) {
     c.req.raw.headers.delete(name);
   }
   const authHeader = c.req.header("Authorization");
@@ -596,6 +603,7 @@ app.route("/api/offline-sync", offlineSyncRouter);
 // 路由内部有 Feature Flag 守卫，未启用时返回 404。
 // 附件二进制通道必须先挂载：/api/sync/v2 下的 :param 路由会吞掉 /blob/xxx。
 app.route("/api/sync/v2/blob", syncV2BlobRouter);
+app.route("/api/sync/v2/diary-blobs", syncV2DiaryBlobRouter);
 app.route("/api/sync/v2", syncV2Router);
 // 本地同步管理（同步设置 / 冲突中心 / 诊断），仅供 Desktop renderer 通过 localhost 调用。
 app.route("/api/sync/local", syncLocalRouter);
@@ -607,6 +615,7 @@ app.route("/api/search", searchRouter);
 app.route("/api/tasks", tasksRouter);
 app.route("/api/habits", habitsRouter);
 app.route("/api/finance", financeRouter);
+app.route("/api/novel-studio", novelStudioRouter);
 app.route("/api/export", exportRouter);
 app.route("/api/data-file", dataFileRouter);
 app.route("/api/micloud", micloudRouter);
@@ -626,6 +635,7 @@ app.route("/api/ai/task-plan", aiTaskPlanRouter);
 app.route("/api/voice", voiceRouter);
 app.route("/api/plugins/studio", pluginStudioRouter);
 app.route("/api/plugins", pluginsRouter);
+app.all("/api/ext/:pluginId/*", unrestrictedHost.handleExtRequest);
 app.route("/api/wechat-assistant", wechatAssistantRouter);
 app.route("/api/wechat-capture", wechatCaptureRouter);
 app.route("/api/plugin-executions", pluginExecutionsRouter);
@@ -1001,6 +1011,10 @@ if (isLocalFirstSyncV2Enabled()) {
 }
 console.log(`🛰  WebSocket endpoint: ws://localhost:${port}/ws`);
 
+// 已启用的 API V4 插件在后台加载，不阻塞服务；放在同步恢复之后，插件启动时的写入才会正常进入同步。
+void (async () => getPluginService().startResidentPlugins((request) => app.fetch(request)))()
+  .catch((error) => console.error("[plugins] 常驻插件启动失败:", error));
+
 // mDNS 广播：让同局域网内的移动客户端在自动选路时找回本实例的局域网地址。
 //   - 仅在"对外暴露的端口"上广播才有意义（127.0.0.1 绑定的 Electron 内嵌后端
 //     也可以广播，但旁路设备根本连不上）。这里不做 bind 地址判断，保持无脑广播；
@@ -1034,7 +1048,10 @@ async function gracefulShutdown(signal: string) {
     // 已标记 inflight 的条目由下次启动的 recoverInflightMutations 复位，
     // 重复推送由 mutationId 幂等保证安全，不会产生重复数据。
     try { stopSyncEngine(); } catch { /* ignore */ }
+    // 插件清理与 Yjs 落盘同时进行，且限时 1.5 秒，不占用保存用户数据的时间。
+    const pluginsStopped = unrestrictedHost.disposeAll(1500);
     await shutdownRealtime();
+    await pluginsStopped;
   } catch (e) {
     console.warn("[shutdown] failed:", e);
   } finally {
@@ -1054,3 +1071,9 @@ async function gracefulShutdown(signal: string) {
 }
 process.once("SIGINT", () => { gracefulShutdown("SIGINT"); });
 process.once("SIGTERM", () => { gracefulShutdown("SIGTERM"); });
+// 桌面端经 IPC 请求关停：Windows 上父进程无法向子进程发送 SIGTERM。
+if (process.send) {
+  process.on("message", (message) => {
+    if ((message as { type?: unknown } | null)?.type === "nowen:shutdown") gracefulShutdown("ipc");
+  });
+}

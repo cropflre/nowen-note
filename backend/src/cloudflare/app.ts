@@ -34,7 +34,7 @@ import taskDependenciesRouter from "../routes/task-dependencies";
 import taskRemindersRouter from "../routes/task-reminders";
 import taskTemplatesRouter from "../routes/task-templates";
 import habitsRouter from "../routes/habits";
-import diaryRouter from "../routes/diary";
+import diaryRouter, { handleDownloadDiaryImage } from "../routes/diary";
 import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "../lib/auth-security";
 import { attachRuntimeDatabase, resumeRuntimeDatabase, getDb } from "../db/schema";
 import { seedDatabase } from "../db/seed";
@@ -101,6 +101,7 @@ export function createWorkerApp(): Hono {
   app.get("/api/attachments/:id", handleDownloadAttachment);
   app.get("/api/attachments/:id/:filename{image\\.[a-z]+}", handleNamedImageAttachment);
   app.get("/api/f/:key", handleShortFileShareAttachment);
+  app.get("/api/diary/attachments/:id", handleDownloadDiaryImage);
 
   app.use("/api/*", async (c, next) => {
     for (const name of ["X-User-Id", "X-Session-Id", "X-Auth-Mode", "X-Api-Token-Id", "X-Api-Resource-Mode", "X-Api-Scopes", "X-Api-Allowed-Notebook-Ids"]) {
@@ -165,6 +166,7 @@ export function createWorkerApp(): Hono {
     fileProcessingExtensions: false,
     experimentalDocumentTypes: false,
     editorActions: false,
+    openMode: false,
     applicationV3: { core: false, appPages: false, dashboardWidgets: false, pluginData: false, inspectors: false },
     currentNowenVersion: resolveAppVersion(),
     targetNowenVersion: EXTENSION_V21_TARGET_NOWEN_VERSION,

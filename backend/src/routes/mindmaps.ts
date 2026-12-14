@@ -27,6 +27,8 @@ import {
   resolveWorkspaceFeatures,
 } from "../middleware/acl";
 import { ensureMindmapSchema } from "../lib/mindmap-schema";
+import { MINDMAP_LIST_FLAGS_SQL, wouldDropFlowchart } from "../lib/flowchartData";
+import { mindmapAttachmentBlock } from "../services/mindmapAttachments";
 import { createKnowledgeChild, deleteKnowledgeNode, KnowledgeTreeError } from "../services/knowledgeTree.js";
 import { synchronizeLegacyNotebookHierarchy } from "../services/legacyKnowledgeHierarchy.js";
 import { permanentlyDeleteMindmap } from "../services/trash/mindmapTrashAdapter.js";
@@ -114,6 +116,17 @@ function normalizeMindmapDataInput(raw: unknown): string | null {
   return JSON.stringify(parsed);
 }
 
+/** 读取和保存返回同样的内容：编辑器保存后会用响应替换手里的那份。 */
+function toMindmapResponse(db: ReturnType<typeof getDb>, row: MindmapRow, userId: string) {
+  const attachmentsUnavailable = mindmapAttachmentBlock(db, row.workspaceId);
+  return {
+    ...row,
+    notebookId: resolveMindmapNotebookId(db, row.id),
+    canEdit: canManageResource(row.userId, row.workspaceId, userId),
+    ...(attachmentsUnavailable ? { attachmentsUnavailable } : {}),
+  };
+}
+
 // ---------- 列表 ----------
 app.get("/", requireWorkspaceFeature("mindmaps"), (c) => {
   const db = getDb();
@@ -126,11 +139,11 @@ app.get("/", requireWorkspaceFeature("mindmaps"), (c) => {
   const sql =
     scope.scope === "workspace"
       ? `SELECT m.id, m.userId, m.workspaceId, m.title, m.starred, m.folderId, m.createdAt, m.updatedAt,
-                u.username AS creatorName
+                u.username AS creatorName, ${MINDMAP_LIST_FLAGS_SQL}
          FROM mindmaps m LEFT JOIN users u ON u.id = m.userId
          WHERE m.workspaceId = ? AND ${ACTIVE_MINDMAP} ORDER BY m.starred DESC, m.updatedAt DESC`
       : `SELECT m.id, m.userId, m.workspaceId, m.title, m.starred, m.folderId, m.createdAt, m.updatedAt,
-                u.username AS creatorName
+                u.username AS creatorName, ${MINDMAP_LIST_FLAGS_SQL}
          FROM mindmaps m LEFT JOIN users u ON u.id = m.userId
          WHERE m.userId = ? AND m.workspaceId IS NULL AND ${ACTIVE_MINDMAP} ORDER BY m.starred DESC, m.updatedAt DESC`;
   const param = scope.scope === "workspace" ? scope.workspaceId : userId;
@@ -149,11 +162,7 @@ app.get("/:id", (c) => {
   if (!canReadMindmap(row, userId)) {
     return c.json({ error: "无权访问该导图", code: "FORBIDDEN" }, 403);
   }
-  return c.json({
-    ...row,
-    notebookId: resolveMindmapNotebookId(db, row.id),
-    canEdit: canManageResource(row.userId, row.workspaceId, userId),
-  });
+  return c.json(toMindmapResponse(db, row, userId));
 });
 
 // ---------- 创建 ----------
@@ -284,6 +293,13 @@ app.put("/:id", async (c) => {
     }, 409);
   }
 
+  if (body.data !== undefined && wouldDropFlowchart(existing.data, body.data)) {
+    return c.json({
+      error: "这是一张流程图，data 必须带回完整的 kind、root 和 flow 字段（先读取，再在原数据上修改）",
+      code: "FLOWCHART_DATA_REQUIRED",
+    }, 400);
+  }
+
   const updates: string[] = [];
   const values: any[] = [];
 
@@ -319,11 +335,7 @@ app.put("/:id", async (c) => {
   }
 
   const row = db.prepare("SELECT * FROM mindmaps WHERE id = ?").get(id) as MindmapRow;
-  return c.json({
-    ...row,
-    notebookId: resolveMindmapNotebookId(db, row.id),
-    canEdit: canManageResource(row.userId, row.workspaceId, userId),
-  });
+  return c.json(toMindmapResponse(db, row, userId));
 });
 
 // ---------- 删除 ----------

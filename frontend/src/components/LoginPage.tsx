@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Eye, EyeOff, Info, Loader2, Lock, Mail, User } from "lucide-react";
+import { Eye, EyeOff, Info, Loader2, Lock, Mail, User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   clearServerUrl,
@@ -738,19 +738,39 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
           />
 
           <div className="text-center mb-6">
-            <motion.div
-              initial={{ scale: 0.85, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              whileHover={{ y: -2, rotate: -4, scale: 1.04 }}
-              whileTap={{ scale: 0.94, rotate: 3 }}
-              transition={{ type: "spring", stiffness: 360, damping: 22 }}
-              className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/18 via-sky-500/12 to-violet-500/20 text-indigo-600 ring-1 ring-inset ring-indigo-500/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_3px_0_rgba(15,23,42,0.09),0_10px_22px_-8px_rgba(99,102,241,0.32)] dark:from-indigo-400/22 dark:via-sky-400/14 dark:to-violet-400/22 dark:text-indigo-300 dark:ring-indigo-400/30 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_3px_0_rgba(0,0,0,0.5),0_10px_24px_-8px_rgba(99,102,241,0.42)]"
-            >
-              <BookOpen size={26} />
-            </motion.div>
-            <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-              {isTwoFactorStep ? t("auth.twoFactor.title") : siteConfig.title || t("auth.appTitle")}
-            </h1>
+            {(() => {
+              const brandTitle = siteConfig.title && siteConfig.title.trim().toLowerCase() !== "nowen-note"
+                ? siteConfig.title.trim()
+                : t("auth.appTitle");
+              return (
+                <>
+                  <motion.div
+                    initial={{ scale: 0.85, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    whileHover={{ y: -2, rotate: -4, scale: 1.04 }}
+                    whileTap={{ scale: 0.94, rotate: 3 }}
+                    transition={{ type: "spring", stiffness: 360, damping: 22 }}
+                    className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-inset ring-white/40 shadow-[0_3px_0_rgba(15,23,42,0.12),0_12px_24px_-8px_rgba(32,103,230,0.42)] dark:ring-white/15 dark:shadow-[0_3px_0_rgba(0,0,0,0.5),0_12px_26px_-8px_rgba(32,103,230,0.48)]"
+                  >
+                    <img
+                      src={siteConfig.favicon || "./nowen-note-icon.svg"}
+                      alt={brandTitle}
+                      className="h-full w-full object-cover"
+                      onError={(event) => {
+                        const img = event.currentTarget;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = "1";
+                          img.src = "./nowen-note-icon.svg";
+                        }
+                      }}
+                    />
+                  </motion.div>
+                  <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+                    {isTwoFactorStep ? t("auth.twoFactor.title") : brandTitle}
+                  </h1>
+                </>
+              );
+            })()}
             <p className="mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
               {isTwoFactorStep
                 ? t("auth.twoFactor.prompt", { username: twoFactorUsername || username.trim() })

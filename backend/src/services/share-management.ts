@@ -1,4 +1,5 @@
 import { ensureNotebookAclOverridesTable } from "../queries/memberQueryService";
+import { ensureMindmapShareSchema } from "../lib/mindmap-share-schema";
 
 export type ShareEffectiveStatus = "active" | "disabled" | "expired" | "exhausted";
 
@@ -15,7 +16,9 @@ export interface ShareManagementQuery {
 
 export interface ShareManagementRawRow {
   id: string;
-  noteId: string;
+  resourceType?: "note" | "mindmap";
+  noteId: string | null;
+  mindmapId?: string | null;
   ownerId: string;
   shareToken: string;
   shareType: string;
@@ -109,7 +112,7 @@ function canManageShare(
   }
 
   if (!row.workspaceId) return false;
-  if (access.notePermissionById.has(row.noteId)) {
+  if (row.noteId && access.notePermissionById.has(row.noteId)) {
     return access.notePermissionById.get(row.noteId) === "manage";
   }
   const workspaceRole = access.workspaceRoleById.get(row.workspaceId);
@@ -188,10 +191,12 @@ export function queryShareManagement(
   nowMs = Date.now(),
 ) {
   ensureNotebookAclOverridesTable();
+  ensureMindmapShareSchema(db);
 
   const rows = db.prepare(`
     SELECT
-      s.*,
+      s.id, 'note' AS resourceType, s.noteId, NULL AS mindmapId, s.ownerId, s.shareToken, s.shareType,
+      s.permission, s.password, s.expiresAt, s.maxViews, s.viewCount, s.isActive, s.createdAt, s.updatedAt,
       n.title AS noteTitle,
       n.userId AS noteOwnerId,
       n.notebookId AS notebookId,
@@ -203,6 +208,23 @@ export function queryShareManagement(
     LEFT JOIN notes n ON n.id = s.noteId
     LEFT JOIN notebooks nb ON nb.id = n.notebookId
     LEFT JOIN workspaces w ON w.id = n.workspaceId
+    UNION ALL
+    SELECT
+      ms.id, 'mindmap' AS resourceType, NULL AS noteId, ms.mindmapId, ms.ownerId, ms.shareToken, ms.shareType,
+      ms.permission, ms.password, ms.expiresAt, ms.maxViews, ms.viewCount, ms.isActive, ms.createdAt, ms.updatedAt,
+      m.title AS noteTitle,
+      m.userId AS noteOwnerId,
+      NULL AS notebookId,
+      m.workspaceId AS workspaceId,
+      CASE WHEN EXISTS (
+        SELECT 1 FROM knowledge_tree_nodes kt
+        WHERE kt.resourceType = 'mindmap' AND kt.resourceId = m.id AND kt.isDeleted = 1
+      ) THEN 1 ELSE 0 END AS noteIsTrashed,
+      NULL AS notebookName,
+      w.name AS workspaceName
+    FROM mindmap_shares ms
+    LEFT JOIN mindmaps m ON m.id = ms.mindmapId
+    LEFT JOIN workspaces w ON w.id = m.workspaceId
   `).all() as ShareManagementRawRow[];
 
   const notebookRoles = db.prepare(`

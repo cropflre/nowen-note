@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+
+### Called before installation.
+exit 0

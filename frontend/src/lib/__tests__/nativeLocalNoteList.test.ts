@@ -90,6 +90,28 @@ describe("PR #821 native committed-write receipt notifications", () => {
   });
 });
 
+describe("native attachment upload source", () => {
+  it("DCC-007: attachment mutations tell the server whether the file was uploaded by hand", async () => {
+    await db.run("INSERT INTO sync_profiles (id,name,serverUrl,remoteUserId,enabled,createdAt,updatedAt) VALUES ('profile','A','https://example.com','user',1,'now','now')");
+    await db.run("INSERT INTO sync_devices (profileId,deviceId,platform,createdAt) VALUES ('profile','device','android','now')");
+    await insertNote("holder");
+    const files = {
+      save: async ({ attachmentId: id }: { attachmentId: string }) =>
+        ({ attachmentId:id, path:`files/${id}`, size:3, sha256:"abc", mtime:0, uri:`file:///${id}` }),
+      resolveUrl: async () => null,
+      remove: async () => undefined,
+    };
+    const writer = new NativeLocalRepository({ db, attachments: files as never, accountId: "account", userId: "user", getScopeKey: () => "personal" });
+    await writer.attachments.save({ id:"inline", noteId:"holder", filename:"photo.jpg", mimeType:"image/jpeg", blob:new Blob(["img"]) });
+    await writer.attachments.save({ id:"manual", noteId:"holder", filename:"contract.pdf", mimeType:"application/pdf", blob:new Blob(["pdf"]), uploadSource:"file_manager" });
+    const rows = await db.query<{ entityId: string; payload: string }>("SELECT entityId,payload FROM sync_outbox WHERE entityType='attachment'");
+    const payloads = new Map(rows.map((row) => [row.entityId, JSON.parse(row.payload) as Record<string, unknown>]));
+    // 缺少这个键会被服务端当成旧客户端的「来源未知」，手机上的每张图都不能再自动清理。
+    expect(payloads.get("inline")).toHaveProperty("uploadSource", null);
+    expect(payloads.get("manual")).toHaveProperty("uploadSource", "file_manager");
+  });
+});
+
 describe("native receipt attachment upload evidence", () => {
   const phase = async (noteId: string) => (await readNativeNoteSyncReceipt(db, "profile", noteId)).phase;
   const setTransfer = (id: string, status: string, available = 1) =>

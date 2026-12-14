@@ -65,11 +65,35 @@ export function restoreAsyncInsertAnchor(view: EditorView, anchor: AsyncInsertAn
       anchor.bias,
     );
     view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+    // Align the anchor with the resolved text position so subsequent mapping tracks
+    // insertions that actually land here (e.g. when the anchor snapped across a block boundary).
+    anchor.from = selection.from;
+    anchor.to = selection.to;
+    if (selection.empty) {
+      anchor.bias = 1;
+    }
     return true;
   } catch (error) {
     console.warn("Failed to restore async editor insert anchor:", error);
     return false;
   }
+}
+
+/**
+ * Collapse and advance an active anchor right after an item is inserted into it.
+ * Prevents multi-file loops from overwriting the first item (when the original selection
+ * was non-empty) or inserting subsequent items before the first one.
+ */
+export function advanceAsyncInsertAnchor(
+  view: Pick<EditorView, "state">,
+  anchor: AsyncInsertAnchor,
+): void {
+  if (!anchor.active) return;
+  const { selection, doc } = view.state;
+  const end = clampPosition(selection.to, doc.content.size);
+  anchor.from = end;
+  anchor.to = end;
+  anchor.bias = 1;
 }
 
 export function releaseAsyncInsertAnchor(

@@ -56,7 +56,11 @@ describe("EditorPane save safety", () => {
       "return api.updateNote(currentNote.id, payload);",
     );
 
-    expect(sendOnce).toContain("payload.contentFormat = currentNote.contentFormat");
+    // 大文档安全模式会把 contentFormat 替换为展示格式，保存时必须写回原始格式
+    expect(editorPaneSource).toContain(
+      "const persistContentFormat = getLargeDocumentOriginalFormat(currentNote) || currentNote.contentFormat;",
+    );
+    expect(sendOnce).toContain("payload.contentFormat = persistContentFormat");
   });
 
   it("keeps contentFormat in all offline fallback payloads", () => {

@@ -5,12 +5,10 @@ import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import type { MindMap } from "@/types";
 import {
-  escapeMindMapXml,
   getMindMapNodeStyle,
-  getMindMapRootText,
+  MINDMAP_APPEARANCE_EVENT,
   parseMindMapDocument,
   preserveMindMapNodeStyleInSerializedData,
-  transformMindMapExportSvg,
   withMindMapNodeStyle,
   type MindMapDocument,
   type MindMapNodeStyle,
@@ -18,15 +16,14 @@ import {
 import "./MindMapAppearanceBridge.css";
 
 const API_PATCH_FLAG = Symbol.for("nowen.mindMapAppearance.apiPatch");
-const BLOB_PATCH_FLAG = Symbol.for("nowen.mindMapAppearance.blobPatch");
-const APPEARANCE_EVENT = "nowen:mindmap-appearance-state";
 const MAX_RECENT_MAPS = 12;
+/** 768–1359 像素宽的窗口放不下文字，只留图标；手机上是浮动胶囊，保留文字。 */
+const LABEL_CLASS = "whitespace-nowrap md:hidden min-[1360px]:inline";
 
 type MindMapSnapshot = {
   map: MindMap;
   document: MindMapDocument;
   nodeStyle: MindMapNodeStyle;
-  rootText: string;
 };
 
 type MindMapAppearanceState = {
@@ -40,7 +37,7 @@ const runtimeState: MindMapAppearanceState = {
 };
 
 function dispatchAppearanceState(): void {
-  window.dispatchEvent(new CustomEvent(APPEARANCE_EVENT, {
+  window.dispatchEvent(new CustomEvent(MINDMAP_APPEARANCE_EVENT, {
     detail: {
       activeId: runtimeState.active?.map.id || null,
       nodeStyle: runtimeState.active?.nodeStyle || "card",
@@ -59,7 +56,6 @@ function toSnapshot(map: MindMap): MindMapSnapshot | null {
     map,
     document,
     nodeStyle: getMindMapNodeStyle(document),
-    rootText: getMindMapRootText(document),
   };
 }
 
@@ -85,31 +81,13 @@ function syncActiveMap(map: MindMap): void {
   if (runtimeState.active?.map.id === map.id) activateSnapshot(snapshot);
 }
 
-function getDisplayedMindMapIdentity(): { title: string; rootText: string } | null {
-  const rootNode = document.querySelector<HTMLElement>('[data-mindmap-node-id="root"]');
-  if (!rootNode) return null;
-  const content = rootNode.closest<HTMLElement>(".flex-1.flex.overflow-hidden");
-  const shell = content?.parentElement;
-  if (!content || !shell) return null;
-  const header = Array.from(shell.children).find((child) =>
-    child instanceof HTMLElement && child.classList.contains("border-b"));
-  const title = header?.querySelector("h1")?.textContent?.trim() || "";
-  const rootText = rootNode.textContent?.replace(/[+−]\d*$/, "").trim() || "";
-  return { title, rootText };
-}
-
 function resolveDisplayedSnapshot(): MindMapSnapshot | null {
-  const identity = getDisplayedMindMapIdentity();
-  if (!identity) return null;
-  if (
-    runtimeState.active
-    && runtimeState.active.map.title === identity.title
-    && runtimeState.active.rootText === identity.rootText
-  ) {
-    return runtimeState.active;
-  }
-  return runtimeState.candidates.find((candidate) =>
-    candidate.map.title === identity.title && candidate.rootText === identity.rootText) || null;
+  // 用同一个模板新建的图，标题和中心主题都一样，只能按编辑器标出的 id 认。
+  const mapId = document.querySelector('[data-mindmap-node-id="root"]')
+    ?.closest<HTMLElement>("[data-mindmap-id]")?.dataset.mindmapId;
+  if (!mapId) return null;
+  return runtimeState.candidates.find((candidate) => candidate.map.id === mapId)
+    || (runtimeState.active?.map.id === mapId ? runtimeState.active : null);
 }
 
 function findMindMapToolbarHost(): HTMLElement | null {
@@ -129,41 +107,6 @@ function markMindMapMiniMaps(): void {
   if (!content) return;
   content.querySelectorAll<SVGSVGElement>("svg.cursor-pointer").forEach((svg) => {
     if (svg.querySelector("rect")) svg.dataset.nowenMindmapMinimap = "true";
-  });
-}
-
-function resolveSvgNodeStyle(svg: string): MindMapNodeStyle {
-  const matchingCandidate = runtimeState.candidates.find((candidate) => {
-    if (!candidate.rootText) return false;
-    return svg.includes(`>${escapeMindMapXml(candidate.rootText)}</text>`);
-  });
-  return matchingCandidate?.nodeStyle || runtimeState.active?.nodeStyle || "card";
-}
-
-function installMindMapBlobPatch(): void {
-  if (typeof window === "undefined") return;
-  const taggedWindow = window as typeof window & Record<PropertyKey, unknown>;
-  if (taggedWindow[BLOB_PATCH_FLAG]) return;
-  taggedWindow[BLOB_PATCH_FLAG] = true;
-
-  const NativeBlob = window.Blob;
-  class MindMapAwareBlob extends NativeBlob {
-    constructor(blobParts: BlobPart[] = [], options: BlobPropertyBag = {}) {
-      const isSvg = options.type?.toLowerCase().includes("image/svg+xml");
-      const nextParts = isSvg
-        ? blobParts.map((part) => {
-          if (typeof part !== "string") return part;
-          return transformMindMapExportSvg(part, resolveSvgNodeStyle(part));
-        })
-        : blobParts;
-      super(nextParts, options);
-    }
-  }
-
-  Object.defineProperty(window, "Blob", {
-    configurable: true,
-    writable: true,
-    value: MindMapAwareBlob,
   });
 }
 
@@ -213,7 +156,6 @@ function installMindMapApiPatch(): void {
 }
 
 installMindMapApiPatch();
-installMindMapBlobPatch();
 
 function useAppearanceCopy() {
   const language = (localStorage.getItem("i18nextLng") || navigator.language || "").toLowerCase();
@@ -251,7 +193,7 @@ export default function MindMapAppearanceBridge() {
 
   useEffect(() => {
     const onState = () => refreshDomState();
-    window.addEventListener(APPEARANCE_EVENT, onState);
+    window.addEventListener(MINDMAP_APPEARANCE_EVENT, onState);
     window.addEventListener("nowen:workspace-changed", onState);
 
     let frame = 0;
@@ -259,13 +201,13 @@ export default function MindMapAppearanceBridge() {
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(refreshDomState);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-mindmap-id"] });
     refreshDomState();
 
     return () => {
       observer.disconnect();
       window.cancelAnimationFrame(frame);
-      window.removeEventListener(APPEARANCE_EVENT, onState);
+      window.removeEventListener(MINDMAP_APPEARANCE_EVENT, onState);
       window.removeEventListener("nowen:workspace-changed", onState);
     };
   }, [refreshDomState]);
@@ -310,28 +252,32 @@ export default function MindMapAppearanceBridge() {
         aria-pressed={active.nodeStyle === "card"}
         disabled={saving}
         onClick={() => void changeStyle("card")}
-        className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition ${
+        aria-label={copy.card}
+        title={copy.card}
+        className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition md:px-1.5 min-[1360px]:px-2 ${
           active.nodeStyle === "card"
             ? "bg-accent-primary text-white shadow-sm"
             : "text-tx-secondary hover:bg-app-hover"
         }`}
       >
         <LayoutTemplate size={12} />
-        {copy.card}
+        <span className={LABEL_CLASS}>{copy.card}</span>
       </button>
       <button
         type="button"
         aria-pressed={active.nodeStyle === "minimal"}
         disabled={saving}
         onClick={() => void changeStyle("minimal")}
-        className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition ${
+        aria-label={copy.minimal}
+        title={copy.minimal}
+        className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition md:px-1.5 min-[1360px]:px-2 ${
           active.nodeStyle === "minimal"
             ? "bg-accent-primary text-white shadow-sm"
             : "text-tx-secondary hover:bg-app-hover"
         }`}
       >
         {saving ? <Loader2 size={12} className="animate-spin" /> : <AlignLeft size={12} />}
-        {copy.minimal}
+        <span className={LABEL_CLASS}>{copy.minimal}</span>
       </button>
     </div>,
     host,

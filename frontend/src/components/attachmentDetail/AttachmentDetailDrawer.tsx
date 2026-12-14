@@ -47,6 +47,7 @@ import {
   type ImageHostFormat,
 } from "@/lib/imageHostFormats";
 import AttachmentPreview from "@/components/attachmentPreview/AttachmentPreview";
+import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import FileMoveDialog from "@/components/FileMoveDialog";
 
 function humanSize(bytes: number): string {
@@ -329,9 +330,10 @@ export default function AttachmentDetailDrawer({
     }
   }, [detail, onClose, onAfterDelete, t]);
 
-  const isAutoCleanupProtected = Boolean(
-    (detail as (FileDetail & { isAutoCleanupProtected?: boolean }) | null)?.isAutoCleanupProtected,
-  );
+  const retention = detail as (FileDetail & { isAutoCleanupProtected?: boolean; isManualUpload?: boolean }) | null;
+  const isAutoCleanupProtected = Boolean(retention?.isAutoCleanupProtected);
+  // 从其他设备同步过来、没有记录上传方式的文件同样受保护，但不能说成「手动上传」。
+  const isUnknownSource = isAutoCleanupProtected && retention?.isManualUpload === false;
 
   const renderShareBody = () => (
     <>
@@ -507,6 +509,7 @@ export default function AttachmentDetailDrawer({
           <h3 className="text-sm font-semibold text-tx-primary">{t("attachmentDetail.title")}</h3>
           <div className="flex items-center gap-1">
             {extraHeaderActions}
+            {detail?.id === attachmentId && <AttachmentOpenWith id={attachmentId} showLabel className="text-xs" />}
             {detail?.id === attachmentId && <PluginInspector resource={{ type: "attachment", id: detail.id }} workspaceId={getCurrentWorkspace()} />}
             <button
               className="hidden sm:inline-flex p-1.5 rounded-md text-tx-tertiary hover:text-tx-primary hover:bg-app-hover"
@@ -569,11 +572,11 @@ export default function AttachmentDetailDrawer({
                   <ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-600" />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      <span>{t("attachmentDetail.manualUpload")}</span>
+                      <span>{t(isUnknownSource ? "attachmentDetail.unknownSource" : "attachmentDetail.manualUpload")}</span>
                       <span className="rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px]">{t("attachmentDetail.protected")}</span>
                     </div>
                     <div className="mt-0.5 text-[11px] leading-4 text-tx-secondary">
-                      {t("attachmentDetail.protectedHint")}
+                      {t(isUnknownSource ? "attachmentDetail.unknownSourceHint" : "attachmentDetail.protectedHint")}
                     </div>
                   </div>
                 </div>

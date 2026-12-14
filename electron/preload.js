@@ -38,7 +38,7 @@ function readSystemLocale() {
   }
 }
 
-contextBridge.exposeInMainWorld("nowenDesktop", {
+const desktopBridge = {
   /**
    * 订阅主进程事件。返回反注册函数。
    * @param {string} channel 频道名（必须在 allowedChannels 白名单中）
@@ -98,8 +98,21 @@ contextBridge.exposeInMainWorld("nowenDesktop", {
     return ipcRenderer.invoke("app:open-data-dir");
   },
 
-  /** 仅按附件 ID 请求主进程使用系统默认程序打开；renderer 不接触物理路径。 */
+  /** 应用选择和文件路径均由主进程管理。 */
   attachments: {
+    async openWithApp({ attachmentId, apiBase, kind, signature }) {
+      const cancel = () => ipcRenderer.send("attachment:cancel-pending");
+      window.addEventListener("nowen:token-changed", cancel);
+      window.addEventListener("nowen:server-url-changed", cancel);
+      window.addEventListener("pagehide", cancel);
+      try {
+        return await ipcRenderer.invoke("attachment:open-with-app", { attachmentId, apiBase, kind, signature });
+      } finally {
+        window.removeEventListener("nowen:token-changed", cancel);
+        window.removeEventListener("nowen:server-url-changed", cancel);
+        window.removeEventListener("pagehide", cancel);
+      }
+    },
     openWithSystem(attachmentId) {
       if (typeof attachmentId !== "string"
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentId)) {
@@ -161,6 +174,40 @@ contextBridge.exposeInMainWorld("nowenDesktop", {
   /** 检查通知权限 */
   taskNotifyPermission() {
     return ipcRenderer.invoke("task:notify-permission");
+  },
+
+  taskWidget: {
+    open(apiBaseUrl) {
+      return ipcRenderer.invoke("task-widget:open", typeof apiBaseUrl === "string" ? apiBaseUrl.slice(0, 4096) : "");
+    },
+  },
+
+  quickNote: {
+    open(apiBaseUrl) {
+      return ipcRenderer.invoke("quick-note:open", typeof apiBaseUrl === "string" ? apiBaseUrl.slice(0, 4096) : "");
+    },
+    getSettings() {
+      return ipcRenderer.invoke("quick-note:get-settings");
+    },
+    updateSettings(patch) {
+      const safe = patch && typeof patch === "object" ? patch : {};
+      return ipcRenderer.invoke("quick-note:update-settings", {
+        ...(typeof safe.enabled === "boolean" ? { enabled: safe.enabled } : {}),
+        ...(typeof safe.shortcut === "string" ? { shortcut: safe.shortcut.slice(0, 80) } : {}),
+        ...(typeof safe.defaultNotebookId === "string" ? { defaultNotebookId: safe.defaultNotebookId.slice(0, 128) } : {}),
+        ...(typeof safe.showModeInTray === "boolean" ? { showModeInTray: safe.showModeInTray } : {}),
+      });
+    },
+    onSaved(callback) {
+      const listener = (_event, payload) => callback(payload || {});
+      ipcRenderer.on("quick-note:saved", listener);
+      return () => ipcRenderer.removeListener("quick-note:saved", listener);
+    },
+    onOpenNoteInMain(callback) {
+      const listener = (_event, payload) => callback(payload || {});
+      ipcRenderer.on("quick-note:open-note", listener);
+      return () => ipcRenderer.removeListener("quick-note:open-note", listener);
+    },
   },
 
   /** SEC-ELECTRON-01-C: 诊断信息接口（敏感路径等） */
@@ -545,4 +592,37 @@ contextBridge.exposeInMainWorld("nowenDesktop", {
       return ipcRenderer.invoke("migration:import-local-folder", safe);
     },
   },
-});
+};
+
+if (process.argv.includes("--nowen-task-widget")) {
+  // 小窗与主窗共用会话和传输，但只暴露待办所需的原生能力。
+  const { http, isDesktop, platform, systemLocale } = desktopBridge;
+  contextBridge.exposeInMainWorld("nowenDesktop", {
+    http, isDesktop, platform, systemLocale,
+    taskWidget: {
+      getState: () => ipcRenderer.invoke("task-widget:state"),
+      setAlwaysOnTop: (enabled) => ipcRenderer.invoke("task-widget:set-always-on-top", enabled),
+      close: () => ipcRenderer.invoke("task-widget:close"),
+    },
+  });
+} else if (process.argv.includes("--nowen-quick-note")) {
+  // 快速笔记小窗仅暴露笔记记录所需的最小原生能力。
+  const { http, isDesktop, platform, systemLocale } = desktopBridge;
+  contextBridge.exposeInMainWorld("nowenDesktop", {
+    http, isDesktop, platform, systemLocale,
+    quickNote: {
+      getState: () => ipcRenderer.invoke("quick-note:state"),
+      setAlwaysOnTop: (enabled) => ipcRenderer.invoke("quick-note:set-always-on-top", enabled),
+      openInMain: (noteId) => ipcRenderer.invoke("quick-note:open-in-main", typeof noteId === "string" ? noteId.slice(0, 128) : ""),
+      notifySaved: (noteId) => ipcRenderer.invoke("quick-note:notify-saved", { noteId: typeof noteId === "string" ? noteId.slice(0, 128) : "" }),
+      close: () => ipcRenderer.invoke("quick-note:close"),
+      onFocus(callback) {
+        const listener = () => callback();
+        ipcRenderer.on("quick-note:focus", listener);
+        return () => ipcRenderer.removeListener("quick-note:focus", listener);
+      },
+    },
+  });
+} else {
+  contextBridge.exposeInMainWorld("nowenDesktop", desktopBridge);
+}

@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { signShareAccessToken, verifyShareAccessToken } from "../lib/auth-security";
 import { resolvePublicOrigin, rewriteRelativeAttachmentUrls } from "../lib/shareUrlRewrite";
-import { resolveNotePermission, hasPermission } from "../middleware/acl";
+import { resolveNotePermission, hasPermission, getUserWorkspaceRole } from "../middleware/acl";
 import { broadcastNoteUpdated, broadcastToUser } from "../services/realtime";
 import { yDestroyDoc } from "../services/yjs";
 import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
@@ -22,6 +22,9 @@ import { parseShareManagementQuery, queryShareManagement } from "../services/sha
 import { consumeShareViewSession, findSingleShareByToken, installSingleShareGuard, resetShareViewSessions } from "../services/single-share-access";
 import { checkCredentialAttempt, getClientIp as getCredentialClientIp, hashClientIp, recordCredentialFailure, recordCredentialSuccess } from "../lib/share-credential-rate-limit";
 import { collectSharedMindMapSnapshots } from "../services/sharedMindMapSnapshots";
+import { publicMindmapData } from "../services/mindmapAttachments";
+import { ensureMindmapShareSchema } from "../lib/mindmap-share-schema";
+import { wouldDropFlowchart } from "../lib/flowchartData";
 import {
   canViewNoteThroughFolderPasswords,
   resolveUnlockedFolderNodeIds,
@@ -119,47 +122,108 @@ sharesRouter.get("/comments", (c) => {
   }
 });
 
+const ACTIVE_MINDMAP_SQL = `NOT EXISTS (
+  SELECT 1 FROM knowledge_tree_nodes kt
+  WHERE kt.resourceType = 'mindmap' AND kt.resourceId = m.id AND kt.isDeleted = 1
+)`;
+
+function readShareableMindmap(db: ReturnType<typeof getDb>, mindmapId: string) {
+  ensureMindmapShareSchema(db);
+  return db.prepare(`SELECT m.* FROM mindmaps m WHERE m.id = ? AND ${ACTIVE_MINDMAP_SQL}`).get(mindmapId) as {
+    id: string;
+    userId: string;
+    workspaceId: string | null;
+    title: string;
+    data: string;
+    updatedAt: string;
+  } | undefined;
+}
+
+function canAccessMindmapForShare(db: ReturnType<typeof getDb>, mindmapId: string, userId: string): { ok: true; row: NonNullable<ReturnType<typeof readShareableMindmap>> } | { ok: false; status: 403 | 404; error: string } {
+  const row = readShareableMindmap(db, mindmapId);
+  if (!row) return { ok: false, status: 404, error: "思维导图不存在" };
+  if (!row.workspaceId) {
+    if (row.userId !== userId) return { ok: false, status: 403, error: "无权分享该思维导图" };
+    return { ok: true, row };
+  }
+  const role = getUserWorkspaceRole(row.workspaceId, userId);
+  if (!role) return { ok: false, status: 403, error: "无权分享该思维导图" };
+  return { ok: true, row };
+}
+
+function canManageMindmapShare(db: ReturnType<typeof getDb>, mindmapId: string, ownerId: string, userId: string): boolean {
+  if (ownerId === userId) return true;
+  const row = readShareableMindmap(db, mindmapId);
+  if (!row) return false;
+  if (row.userId === userId) return true;
+  if (!row.workspaceId) return false;
+  const role = getUserWorkspaceRole(row.workspaceId, userId);
+  return role === "owner" || role === "admin";
+}
+
 // 创建分享
 sharesRouter.post("/", async (c) => {
   const db = getDb();
   const userId = c.req.header("X-User-Id") || "";
   const body = await c.req.json();
-  const { noteId, permission, password, expiresAt, maxViews } = body as {
-    noteId: string;
+  const { noteId, mindmapId, permission, password, expiresAt, maxViews } = body as {
+    noteId?: string;
+    mindmapId?: string;
     permission?: string;
     password?: string;
     expiresAt?: string;
     maxViews?: number;
   };
 
-  if (!noteId) {
-    return c.json({ error: "缺少 noteId 参数" }, 400);
+  if (!noteId && !mindmapId) {
+    return c.json({ error: "缺少 noteId 或 mindmapId 参数" }, 400);
   }
 
-  const note = db.prepare("SELECT id, userId, title, contentFormat, note_type FROM notes WHERE id = ?").get(noteId) as any;
-  if (!note) return c.json({ error: "笔记不存在" }, 404);
-  if (note.contentFormat?.startsWith("encrypted-")) return c.json({ error: "加密笔记暂不支持公开分享", code: "ENCRYPTED_NOTE_SHARING_FORBIDDEN" }, 400);
-  const folderPasswordError = requireUnlockedNoteForShare(c, noteId, userId);
-  if (folderPasswordError) return folderPasswordError;
-  const capabilities = resolveEffectiveNoteCapabilities(noteId, userId);
-  if (!capabilities.reshare) {
-    return c.json({ error: "当前目录不允许二次分享", code: "RESHARE_FORBIDDEN" }, 403);
-  }
-
-  const id = uuid();
-  const shareToken = generateShareToken();
   const perm = permission || "view";
   if (!["view", "comment", "edit", "edit_auth"].includes(perm)) {
     return c.json({ error: "分享权限无效" }, 400);
-  }
-  if (note.note_type === "excel" && (perm === "edit" || perm === "edit_auth")) {
-    return c.json({ error: "Excel 表格分享仅支持只读或评论权限", code: "EXCEL_SHARE_EDIT_UNSUPPORTED" }, 400);
   }
 
   // 如果设置了密码，使用 bcrypt 加密
   let passwordHash: string | null = null;
   if (password && password.trim()) {
     passwordHash = await bcrypt.hash(password.trim(), 10);
+  }
+
+  if (mindmapId && !noteId) {
+    const access = canAccessMindmapForShare(db, mindmapId, userId);
+    if (!access.ok) return c.json({ error: access.error }, access.status);
+
+    const id = uuid();
+    const shareToken = generateShareToken();
+    db.prepare(`
+      INSERT INTO mindmap_shares (id, mindmapId, ownerId, shareToken, shareType, permission, password, expiresAt, maxViews)
+      VALUES (?, ?, ?, ?, 'link', ?, ?, ?, ?)
+    `).run(id, mindmapId, userId, shareToken, perm, passwordHash, expiresAt || null, maxViews || null);
+
+    logAudit(userId, "share", "create", {
+      shareId: id, mindmapId, resourceType: "mindmap", permission: perm, hasPassword: !!passwordHash,
+    }, { targetType: "share", targetId: id });
+
+    const share = db.prepare("SELECT * FROM mindmap_shares WHERE id = ?").get(id) as any;
+    delete share.password;
+    return c.json({ ...share, resourceType: "mindmap", hasPassword: !!passwordHash }, 201);
+  }
+
+  const note = db.prepare("SELECT id, userId, title, contentFormat, note_type FROM notes WHERE id = ?").get(noteId) as any;
+  if (!note) return c.json({ error: "笔记不存在" }, 404);
+  if (note.contentFormat?.startsWith("encrypted-")) return c.json({ error: "加密笔记暂不支持公开分享", code: "ENCRYPTED_NOTE_SHARING_FORBIDDEN" }, 400);
+  const folderPasswordError = requireUnlockedNoteForShare(c, noteId!, userId);
+  if (folderPasswordError) return folderPasswordError;
+  const capabilities = resolveEffectiveNoteCapabilities(noteId!, userId);
+  if (!capabilities.reshare) {
+    return c.json({ error: "当前目录不允许二次分享", code: "RESHARE_FORBIDDEN" }, 403);
+  }
+
+  const id = uuid();
+  const shareToken = generateShareToken();
+  if (note.note_type === "excel" && (perm === "edit" || perm === "edit_auth")) {
+    return c.json({ error: "Excel 表格分享仅支持只读或评论权限", code: "EXCEL_SHARE_EDIT_UNSUPPORTED" }, 400);
   }
 
   db.prepare(`
@@ -175,6 +239,7 @@ sharesRouter.post("/", async (c) => {
   const share = db.prepare("SELECT * FROM shares WHERE id = ?").get(id) as any;
   delete share.password;
   share.hasPassword = !!passwordHash;
+  share.resourceType = "note";
 
   return c.json(share, 201);
 });
@@ -188,13 +253,21 @@ export function handleShareList(c: Context) {
     return c.json(queryShareManagement(db, userId, parseShareManagementQuery(c.req.query())));
   }
 
+  ensureMindmapShareSchema(db);
   const shares = db.prepare(`
-    SELECT s.*, n.title AS noteTitle
+    SELECT s.*, 'note' AS resourceType, NULL AS mindmapId, n.title AS noteTitle
     FROM shares s
     LEFT JOIN notes n ON s.noteId = n.id
     WHERE s.ownerId = ?
-    ORDER BY s.createdAt DESC
-  `).all(userId) as any[];
+    UNION ALL
+    SELECT ms.id, NULL AS noteId, ms.ownerId, ms.shareToken, ms.shareType, ms.permission, ms.password,
+           ms.credentialVersion, ms.expiresAt, ms.maxViews, ms.viewCount, ms.isActive, ms.createdAt, ms.updatedAt,
+           'mindmap' AS resourceType, ms.mindmapId, m.title AS noteTitle
+    FROM mindmap_shares ms
+    LEFT JOIN mindmaps m ON ms.mindmapId = m.id
+    WHERE ms.ownerId = ?
+    ORDER BY createdAt DESC
+  `).all(userId, userId) as any[];
 
   return c.json(shares.map((s: any) => {
     const hasPassword = !!s.password;
@@ -204,6 +277,27 @@ export function handleShareList(c: Context) {
 }
 
 sharesRouter.get("/", handleShareList);
+
+// 获取某思维导图的所有分享
+sharesRouter.get("/mindmap/:mindmapId", (c) => {
+  const db = getDb();
+  const userId = c.req.header("X-User-Id") || "";
+  const mindmapId = c.req.param("mindmapId");
+
+  const access = canAccessMindmapForShare(db, mindmapId, userId);
+  if (!access.ok) return c.json({ error: access.error }, access.status);
+  const isManager = access.row.userId === userId
+    || (access.row.workspaceId ? ["owner", "admin"].includes(getUserWorkspaceRole(access.row.workspaceId, userId) || "") : false);
+  const shares = isManager
+    ? db.prepare("SELECT * FROM mindmap_shares WHERE mindmapId = ? ORDER BY createdAt DESC").all(mindmapId)
+    : db.prepare("SELECT * FROM mindmap_shares WHERE mindmapId = ? AND ownerId = ? ORDER BY createdAt DESC").all(mindmapId, userId) as any[];
+
+  return c.json(shares.map((s: any) => {
+    const hasPassword = !!s.password;
+    delete s.password;
+    return { ...s, resourceType: "mindmap", hasPassword };
+  }));
+});
 
 // 获取某笔记的所有分享
 sharesRouter.get("/note/:noteId", (c) => {
@@ -232,15 +326,24 @@ sharesRouter.get("/:id", (c) => {
   const id = c.req.param("id");
 
   const share = db.prepare("SELECT * FROM shares WHERE id = ?").get(id) as any;
-  if (!share) return c.json({ error: "分享不存在" }, 404);
-  const capabilities = resolveEffectiveNoteCapabilities(share.noteId, userId);
-  if (share.ownerId !== userId && !capabilities.manage) {
-    return c.json({ error: "分享不存在" }, 404);
+  if (share) {
+    const capabilities = resolveEffectiveNoteCapabilities(share.noteId, userId);
+    if (share.ownerId !== userId && !capabilities.manage) {
+      return c.json({ error: "分享不存在" }, 404);
+    }
+    const hasPassword = !!share.password;
+    delete share.password;
+    return c.json({ ...share, resourceType: "note", hasPassword });
   }
 
-  const hasPassword = !!share.password;
-  delete share.password;
-  return c.json({ ...share, hasPassword });
+  ensureMindmapShareSchema(db);
+  const mindmapShare = db.prepare("SELECT * FROM mindmap_shares WHERE id = ?").get(id) as any;
+  if (!mindmapShare || !canManageMindmapShare(db, mindmapShare.mindmapId, mindmapShare.ownerId, userId)) {
+    return c.json({ error: "分享不存在" }, 404);
+  }
+  const hasPassword = !!mindmapShare.password;
+  delete mindmapShare.password;
+  return c.json({ ...mindmapShare, resourceType: "mindmap", hasPassword });
 });
 
 // 更新分享设置
@@ -250,11 +353,21 @@ sharesRouter.put("/:id", async (c) => {
   const id = c.req.param("id");
   const body = await c.req.json().catch(() => ({}));
 
-  const share = db.prepare("SELECT * FROM shares WHERE id = ?").get(id) as any;
-  if (!share) return c.json({ error: "分享不存在" }, 404);
-  const capabilities = resolveEffectiveNoteCapabilities(share.noteId, userId);
-  if (share.ownerId !== userId && !capabilities.manage) {
-    return c.json({ error: "无权管理此分享", code: "FORBIDDEN" }, 403);
+  let resourceType: "note" | "mindmap" = "note";
+  let share = db.prepare("SELECT * FROM shares WHERE id = ?").get(id) as any;
+  if (share) {
+    const capabilities = resolveEffectiveNoteCapabilities(share.noteId, userId);
+    if (share.ownerId !== userId && !capabilities.manage) {
+      return c.json({ error: "无权管理此分享", code: "FORBIDDEN" }, 403);
+    }
+  } else {
+    ensureMindmapShareSchema(db);
+    share = db.prepare("SELECT * FROM mindmap_shares WHERE id = ?").get(id) as any;
+    if (!share) return c.json({ error: "分享不存在" }, 404);
+    if (!canManageMindmapShare(db, share.mindmapId, share.ownerId, userId)) {
+      return c.json({ error: "无权管理此分享", code: "FORBIDDEN" }, 403);
+    }
+    resourceType = "mindmap";
   }
 
   const fields: string[] = [];
@@ -298,26 +411,29 @@ sharesRouter.put("/:id", async (c) => {
   if (fields.length === 0 && body.resetViews !== true) {
     return c.json({ error: "没有需要更新的字段" }, 400);
   }
+  const table = resourceType === "mindmap" ? "mindmap_shares" : "shares";
   if (fields.length > 0) {
     fields.push("updatedAt = datetime('now')");
     params.push(id);
-    db.prepare(`UPDATE shares SET ${fields.join(", ")} WHERE id = ?`).run(...params);
+    db.prepare(`UPDATE ${table} SET ${fields.join(", ")} WHERE id = ?`).run(...params);
   }
-  if (body.resetViews === true) resetShareViewSessions(id);
+  if (body.resetViews === true) resetShareViewSessions(id, resourceType);
 
   logAudit(userId, "share", "update", {
     shareId: id,
-    noteId: share.noteId,
+    resourceType,
+    noteId: share.noteId ?? null,
+    mindmapId: share.mindmapId ?? null,
     permission: body.permission,
     resetViews: body.resetViews === true,
     rotateToken: body.rotateToken === true,
     credentialChanged,
   }, { targetType: "share", targetId: id });
 
-  const updated = db.prepare("SELECT * FROM shares WHERE id = ?").get(id) as any;
+  const updated = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) as any;
   const hasPassword = !!updated.password;
   delete updated.password;
-  return c.json({ ...updated, hasPassword });
+  return c.json({ ...updated, resourceType, hasPassword });
 });
 
 // 删除（撤销）分享
@@ -327,17 +443,26 @@ sharesRouter.delete("/:id", (c) => {
   const id = c.req.param("id");
 
   const share = db.prepare("SELECT id, noteId, ownerId FROM shares WHERE id = ?").get(id) as any;
-  if (!share) return c.json({ error: "分享不存在" }, 404);
-  const capabilities = resolveEffectiveNoteCapabilities(share.noteId, userId);
-  if (share.ownerId !== userId && !capabilities.manage) return c.json({ error: "无权撤销此分享" }, 403);
+  if (share) {
+    const capabilities = resolveEffectiveNoteCapabilities(share.noteId, userId);
+    if (share.ownerId !== userId && !capabilities.manage) return c.json({ error: "无权撤销此分享" }, 403);
+    db.prepare("DELETE FROM shares WHERE id = ?").run(id);
+    logAudit(userId, "share", "revoke", {
+      shareId: id, noteId: share.noteId, resourceType: "note",
+    }, { targetType: "share", targetId: id });
+    return c.json({ success: true });
+  }
 
-  db.prepare("DELETE FROM shares WHERE id = ?").run(id);
-
-  // SEC-AUDIT-01: 记录分享撤销
+  ensureMindmapShareSchema(db);
+  const mindmapShare = db.prepare("SELECT id, mindmapId, ownerId FROM mindmap_shares WHERE id = ?").get(id) as any;
+  if (!mindmapShare) return c.json({ error: "分享不存在" }, 404);
+  if (!canManageMindmapShare(db, mindmapShare.mindmapId, mindmapShare.ownerId, userId)) {
+    return c.json({ error: "无权撤销此分享" }, 403);
+  }
+  db.prepare("DELETE FROM mindmap_shares WHERE id = ?").run(id);
   logAudit(userId, "share", "revoke", {
-    shareId: id, noteId: share.noteId,
+    shareId: id, mindmapId: mindmapShare.mindmapId, resourceType: "mindmap",
   }, { targetType: "share", targetId: id });
-
   return c.json({ success: true });
 });
 
@@ -352,6 +477,7 @@ sharedRouter.get("/:token", (c) => {
 
   const share = db.prepare(`
     SELECT s.id, s.noteId, s.shareToken, s.permission, s.expiresAt, s.maxViews, s.viewCount, s.isActive, s.createdAt,
+           s.password,
            n.title AS noteTitle,
            u.username AS ownerName
     FROM shares s
@@ -360,31 +486,54 @@ sharedRouter.get("/:token", (c) => {
     WHERE s.shareToken = ?
   `).get(token) as any;
 
-  if (!share) {
+  if (share) {
+    if (!share.isActive) return c.json({ error: "分享已被撤销" }, 410);
+    if (share.expiresAt && new Date(share.expiresAt) < new Date()) {
+      return c.json({ error: "分享链接已过期" }, 410);
+    }
+    return c.json({
+      id: share.id,
+      resourceType: "note",
+      noteTitle: share.noteTitle,
+      ownerName: share.ownerName,
+      permission: share.permission,
+      needPassword: !!share.password,
+      expiresAt: share.expiresAt,
+      createdAt: share.createdAt,
+    });
+  }
+
+  ensureMindmapShareSchema(db);
+  const mindmapShare = db.prepare(`
+    SELECT ms.id, ms.mindmapId, ms.shareToken, ms.permission, ms.expiresAt, ms.maxViews, ms.viewCount, ms.isActive, ms.createdAt,
+           ms.password,
+           m.title AS mindmapTitle,
+           u.username AS ownerName
+    FROM mindmap_shares ms
+    LEFT JOIN mindmaps m ON ms.mindmapId = m.id
+    LEFT JOIN users u ON ms.ownerId = u.id
+    WHERE ms.shareToken = ?
+  `).get(token) as any;
+
+  if (!mindmapShare) {
     return c.json({ error: "分享链接不存在或已失效" }, 404);
   }
-
-  if (!share.isActive) {
-    return c.json({ error: "分享已被撤销" }, 410);
-  }
-
-  // 检查是否过期
-  if (share.expiresAt && new Date(share.expiresAt) < new Date()) {
+  if (!mindmapShare.isActive) return c.json({ error: "分享已被撤销" }, 410);
+  if (mindmapShare.expiresAt && new Date(mindmapShare.expiresAt) < new Date()) {
     return c.json({ error: "分享链接已过期" }, 410);
   }
 
-  // 检查是否需要密码
-  const shareRow = db.prepare("SELECT password FROM shares WHERE shareToken = ?").get(token) as any;
-  const needPassword = !!shareRow?.password;
-
   return c.json({
-    id: share.id,
-    noteTitle: share.noteTitle,
-    ownerName: share.ownerName,
-    permission: share.permission,
-    needPassword,
-    expiresAt: share.expiresAt,
-    createdAt: share.createdAt,
+    id: mindmapShare.id,
+    resourceType: "mindmap",
+    mindmapId: mindmapShare.mindmapId,
+    noteTitle: mindmapShare.mindmapTitle,
+    mindmapTitle: mindmapShare.mindmapTitle,
+    ownerName: mindmapShare.ownerName,
+    permission: mindmapShare.permission,
+    needPassword: !!mindmapShare.password,
+    expiresAt: mindmapShare.expiresAt,
+    createdAt: mindmapShare.createdAt,
   });
 });
 
@@ -417,16 +566,42 @@ sharedRouter.post("/:token/verify", async (c) => {
   recordCredentialSuccess(rateKey);
   const accessToken = signShareAccessToken({
     shareId: share.id,
-    noteId: share.noteId,
+    noteId: share.noteId || share.mindmapId || "",
     credentialVersion: share.credentialVersion,
   });
   return c.json({ success: true, accessToken });
 });
 
-// 获取分享笔记内容
+// 获取分享笔记或思维导图内容
 sharedRouter.get("/:token/content", (c) => {
   const db = getDb();
   const token = c.req.param("token");
+  const accessRow = findSingleShareByToken(token);
+  if (!accessRow || !accessRow.isActive) {
+    return c.json({ error: "分享不存在或已失效" }, 404);
+  }
+  if (accessRow.expiresAt && new Date(accessRow.expiresAt) < new Date()) {
+    return c.json({ error: "分享链接已过期" }, 410);
+  }
+
+  if (accessRow.resourceType === "mindmap") {
+    const row = accessRow.mindmapId ? readShareableMindmap(db, accessRow.mindmapId) : undefined;
+    if (!row) {
+      return c.json({ error: "思维导图不存在或已被删除" }, 404);
+    }
+    if (!consumeShareViewSession(c, accessRow).ok) {
+      return c.json({ error: "分享链接已达到最大访问会话数", code: "SHARE_VIEW_LIMIT" }, 410);
+    }
+    return c.json({
+      resourceType: "mindmap",
+      mindmapId: row.id,
+      title: row.title,
+      mindmapData: publicMindmapData(row.data),
+      permission: accessRow.permission,
+      updatedAt: row.updatedAt,
+      ownerId: row.userId,
+    });
+  }
 
   const share = db.prepare(`
     SELECT s.id AS shareId, s.noteId, s.isActive, s.expiresAt, s.maxViews, s.viewCount, s.password, s.permission,
@@ -461,8 +636,7 @@ sharedRouter.get("/:token/content", (c) => {
   }
 
   // 最大访问次数按浏览器会话计数；同一 tab 刷新、轮询和评论不会重复扣次数。
-  const accessRow = findSingleShareByToken(token);
-  if (!accessRow || !consumeShareViewSession(c, accessRow).ok) {
+  if (!consumeShareViewSession(c, accessRow).ok) {
     return c.json({ error: "分享链接已达到最大访问会话数", code: "SHARE_VIEW_LIMIT" }, 410);
   }
 
@@ -539,14 +713,75 @@ sharedRouter.put("/:token/content", async (c) => {
   const db = getDb();
   const token = c.req.param("token");
   const body = await c.req.json();
-  const { title, content, contentText, contentFormat, version, guestName } = body as {
+  const { title, content, contentText, contentFormat, version, guestName, mindmapData, expectedUpdatedAt } = body as {
     title?: string;
     content?: string;
     contentText?: string;
     contentFormat?: string;
     version?: number;
     guestName?: string;
+    mindmapData?: string;
+    expectedUpdatedAt?: string;
   };
+
+  const accessRow = findSingleShareByToken(token);
+  if (!accessRow || !accessRow.isActive) return c.json({ error: "分享不存在或已失效" }, 404);
+  if (accessRow.expiresAt && new Date(accessRow.expiresAt) < new Date()) {
+    return c.json({ error: "分享链接已过期" }, 410);
+  }
+
+  if (accessRow.resourceType === "mindmap") {
+    if (accessRow.permission !== "edit" && accessRow.permission !== "edit_auth") {
+      return c.json({ error: "当前分享不支持编辑" }, 403);
+    }
+    if (accessRow.permission === "edit_auth") {
+      const authUserId = c.req.header("X-User-Id");
+      if (!authUserId) {
+        return c.json({ error: "此分享需登录后才能编辑", code: "LOGIN_REQUIRED" }, 401);
+      }
+    }
+    const trimmedName = (guestName || "").trim();
+    if (!trimmedName) {
+      return c.json({ error: "请先填写访客昵称后再编辑", code: "GUEST_NAME_REQUIRED" }, 400);
+    }
+    if (trimmedName.length > 32) {
+      return c.json({ error: "昵称过长（最多 32 个字符）" }, 400);
+    }
+    const existing = accessRow.mindmapId ? readShareableMindmap(db, accessRow.mindmapId) : undefined;
+    if (!existing) return c.json({ error: "思维导图不存在或已被删除" }, 404);
+    if (expectedUpdatedAt && existing.updatedAt && expectedUpdatedAt !== existing.updatedAt) {
+      return c.json({ error: "思维导图已被其他人修改，请刷新后重试", code: "VERSION_CONFLICT", updatedAt: existing.updatedAt }, 409);
+    }
+    const nextData = typeof mindmapData === "string" ? mindmapData : existing.data;
+    try {
+      const parsed = JSON.parse(nextData);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return c.json({ error: "思维导图数据格式无效" }, 400);
+      }
+    } catch {
+      return c.json({ error: "思维导图数据格式无效" }, 400);
+    }
+    if (wouldDropFlowchart(existing.data, nextData)) {
+      return c.json({ error: "不能用空白结构覆盖流程图内容", code: "FLOWCHART_OVERWRITE_BLOCKED" }, 400);
+    }
+    const nextTitle = typeof title === "string" && title.trim() ? title.trim().slice(0, 200) : existing.title;
+    const nowIso = new Date().toISOString();
+    db.prepare("UPDATE mindmaps SET title = ?, data = ?, updatedAt = ? WHERE id = ?")
+      .run(nextTitle, nextData, nowIso, existing.id);
+    logAudit(c.req.header("X-User-Id") || "", "share", "mindmap_guest_edit", {
+      shareId: accessRow.id,
+      mindmapId: existing.id,
+      guestName: trimmedName,
+    }, { targetType: "mindmap", targetId: existing.id });
+    return c.json({
+      id: existing.id,
+      mindmapId: existing.id,
+      title: nextTitle,
+      mindmapData: publicMindmapData(nextData),
+      updatedAt: nowIso,
+      version: 1,
+    });
+  }
 
   // 1) 查分享 + 笔记
   const share = db.prepare(`
@@ -771,7 +1006,7 @@ sharesRouter.post("/note/:noteId/versions/:versionId/restore", (c) => {
     return db.prepare(`
       SELECT id, userId, notebookId, workspaceId, title, content, contentText, isPinned,
         CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END AS isFavorite,
-        isLocked, isArchived, isTrashed, version, sortOrder, createdAt, updatedAt, trashedAt, contentFormat
+        isLocked, isArchived, isTrashed, version, sortOrder, createdAt, updatedAt, trashedAt, contentFormat, colorMark
       FROM notes WHERE id = ?
     `).get(userId, noteId) as any;
   })();
@@ -806,6 +1041,7 @@ sharesRouter.post("/note/:noteId/versions/:versionId/restore", (c) => {
         isTrashed: updated.isTrashed,
         notebookId: updated.notebookId,
         workspaceId: updated.workspaceId,
+        colorMark: updated.colorMark ?? null,
       },
       actorUserId: userId,
       actorConnectionId: null,
@@ -926,6 +1162,18 @@ sharesRouter.get("/status/batch", handleShareStatusBatch);
 sharedRouter.get("/:token/poll", (c) => {
   const db = getDb();
   const token = c.req.param("token");
+  const accessRow = findSingleShareByToken(token);
+  if (!accessRow || !accessRow.isActive) {
+    return c.json({ error: "分享不存在或已失效" }, 404);
+  }
+  if (accessRow.expiresAt && new Date(accessRow.expiresAt) < new Date()) {
+    return c.json({ error: "分享链接已过期" }, 410);
+  }
+  if (accessRow.resourceType === "mindmap") {
+    const row = accessRow.mindmapId ? readShareableMindmap(db, accessRow.mindmapId) : undefined;
+    if (!row) return c.json({ error: "思维导图不存在或已被删除" }, 404);
+    return c.json({ version: 1, updatedAt: row.updatedAt });
+  }
 
   const share = db.prepare(`
     SELECT s.id, s.noteId, s.isActive, s.expiresAt, s.maxViews, s.viewCount, s.password,
@@ -963,6 +1211,27 @@ sharedRouter.get("/:token/poll", (c) => {
 sharedRouter.get("/:token/comments", (c) => {
   const db = getDb();
   const token = c.req.param("token");
+  const accessRow = findSingleShareByToken(token);
+  if (!accessRow || !accessRow.isActive) {
+    return c.json({ error: "分享不存在" }, 404);
+  }
+  if (accessRow.permission === "view") return c.json({ error: "当前分享不开放评论" }, 403);
+
+  if (accessRow.resourceType === "mindmap") {
+    ensureMindmapShareSchema(db);
+    const comments = db.prepare(`
+      SELECT c.id, c.mindmapId AS noteId, c.userId, c.guestName, c.parentId, c.content, c.anchorData,
+             c.isResolved, c.createdAt, c.updatedAt,
+             COALESCE(u.username, c.guestName, '访客') AS username,
+             CASE WHEN c.userId IS NULL THEN 1 ELSE 0 END AS isGuest
+      FROM mindmap_share_comments c
+      LEFT JOIN users u ON c.userId = u.id
+      WHERE c.mindmapId = ? AND COALESCE(c.isHidden, 0) = 0
+      ORDER BY c.createdAt ASC
+    `).all(accessRow.mindmapId) as any[];
+    for (const r of comments) r.isGuest = r.isGuest === 1;
+    return c.json(comments);
+  }
 
   const share = db.prepare(`
     SELECT s.id, s.noteId, s.isActive, s.permission, s.password
@@ -1027,6 +1296,52 @@ sharedRouter.post("/:token/comments", async (c) => {
   const trimmedContent = content.trim();
   if (trimmedContent.length > 1000) {
     return c.json({ error: "评论内容过长（最多 1000 字）" }, 400);
+  }
+
+  const accessRow = findSingleShareByToken(token);
+  if (!accessRow || !accessRow.isActive) return c.json({ error: "分享不存在" }, 404);
+  if (accessRow.permission === "view") return c.json({ error: "当前分享权限不支持评论" }, 403);
+
+  if (accessRow.resourceType === "mindmap") {
+    const ip = getClientIp(c);
+    const ipHash = hashIp(ip);
+    if (!checkRateLimit(`${token}:${ipHash}`)) {
+      return c.json({ error: "评论过于频繁，请稍后再试" }, 429);
+    }
+    const authUserId = c.req.header("X-User-Id") || "";
+    let userId: string | null = null;
+    let storedGuestName: string | null = null;
+    if (authUserId) {
+      const userRow = db.prepare("SELECT id FROM users WHERE id = ?").get(authUserId) as { id: string } | undefined;
+      if (userRow) userId = userRow.id;
+    }
+    if (!userId) {
+      const trimmedName = typeof guestName === "string" ? guestName.trim() : "";
+      if (!trimmedName) return c.json({ error: "请填写昵称后再评论", code: "GUEST_NAME_REQUIRED" }, 400);
+      if (trimmedName.length > 32) return c.json({ error: "昵称过长（最多 32 个字符）" }, 400);
+      storedGuestName = trimmedName;
+    }
+    ensureMindmapShareSchema(db);
+    if (parentId) {
+      const parent = db.prepare("SELECT id, mindmapId FROM mindmap_share_comments WHERE id = ?").get(String(parentId)) as any;
+      if (!parent || parent.mindmapId !== accessRow.mindmapId) return c.json({ error: "父评论不属于当前导图" }, 400);
+    }
+    const id = uuid();
+    db.prepare(`
+      INSERT INTO mindmap_share_comments (id, mindmapId, shareId, userId, guestName, guestIpHash, parentId, content, anchorData)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, accessRow.mindmapId, accessRow.id, userId, storedGuestName, ipHash, parentId || null, trimmedContent, anchorData || null);
+    const comment = db.prepare(`
+      SELECT c.id, c.mindmapId AS noteId, c.userId, c.guestName, c.parentId, c.content, c.anchorData,
+             c.isResolved, c.createdAt, c.updatedAt,
+             COALESCE(u.username, c.guestName, '访客') AS username,
+             CASE WHEN c.userId IS NULL THEN 1 ELSE 0 END AS isGuest
+      FROM mindmap_share_comments c
+      LEFT JOIN users u ON c.userId = u.id
+      WHERE c.id = ?
+    `).get(id) as any;
+    comment.isGuest = comment.isGuest === 1;
+    return c.json(comment, 201);
   }
 
   const share = db.prepare(`

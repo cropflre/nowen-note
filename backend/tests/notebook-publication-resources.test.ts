@@ -90,6 +90,29 @@ test("published knowledge resources include notes, sheets and mindmaps inside th
   assert.equal(denied, null);
 });
 
+test("published flowcharts expose their own text instead of the upgrade placeholder", async () => {
+  const [{ getDb }, resourceModule] = await Promise.all([
+    import("../src/db/schema"),
+    import("../src/services/notebookPublicationResources"),
+  ]);
+  const db = getDb();
+  const id = "bbbbbbbb-2222-4333-8444-555555555555";
+  db.prepare("INSERT INTO notebooks (id, userId, name, icon) VALUES (?, ?, ?, ?)").run("flow-root", "owner", "流程目录", "📚");
+  db.prepare("INSERT INTO mindmaps (id, userId, title, data) VALUES (?, ?, ?, ?)").run(id, "owner", "工艺流程", JSON.stringify({
+    kind: "flowchart",
+    root: { id: "root", text: "占位标题", children: [{ id: "flow-upgrade-hint", text: "请升级到最新版本查看", children: [] }] },
+    flow: {
+      version: 1,
+      nodes: [{ id: "a", text: "投料" }, { id: "b", text: "结晶" }],
+      edges: [{ id: "e", from: { nodeId: "a" }, to: { nodeId: "b" }, label: "转移，溢流" }],
+    },
+  }));
+  db.prepare("UPDATE knowledge_tree_nodes SET parentId = ? WHERE id = ?").run("notebook:flow-root", `mindmap:${id}`);
+
+  const published = resourceModule.listPublishedKnowledgeResources(db, "flow-root").find((resource) => resource.resourceId === id);
+  assert.equal(published?.contentText, "投料\n结晶\n转移，溢流");
+});
+
 test("published knowledge resources keep pinned notes first and preserve manual sortOrder within each group", async () => {
   const [{ getDb }, { ensureKnowledgeTreeTables }, resourceModule] = await Promise.all([
     import("../src/db/schema"),

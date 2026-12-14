@@ -35,6 +35,8 @@ import {
 } from "./blockMenuActions";
 import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { toast } from "@/lib/toast";
+import { PluginIcon } from "@/components/PluginSlotRenderer";
+import { getHostContextState, pluginMenuEntries, runPluginCallback, usePluginSlots } from "@/lib/unrestrictedPluginHost";
 import { cn } from "@/lib/utils";
 
 export interface RichTextContextMenuState {
@@ -100,6 +102,7 @@ export default function RichTextContextMenu({
   const { prefs, updatePrefs } = useEditorExperiencePrefs();
   const popupRef = useRef<HTMLDivElement>(null);
   const [subPanel, setSubPanel] = useState<"main" | "convert" | "insert">("main");
+  const { contextMenuItems: pluginMenuItems } = usePluginSlots();
 
   useEffect(() => {
     if (!state.open) {
@@ -385,6 +388,22 @@ export default function RichTextContextMenu({
               <div className={dividerClass} />
             </>
           )}
+
+          {(() => {
+            const { from, to } = editor.state.selection;
+            const pluginContext = { noteId: getHostContextState().activeNoteId, selectionText: editor.state.doc.textBetween(from, to, "\n"), from, to };
+            const entries = pluginMenuEntries(pluginMenuItems, "editor", pluginContext);
+            return entries.length > 0 && <>
+              {entries.map((entry) => (
+                <button key={entry.key} type="button" role="menuitem" className={itemClass}
+                  onClick={() => { onClose(); runPluginCallback(entry.pluginId, "菜单命令", () => entry.onClick(pluginContext)); }}>
+                  <PluginIcon icon={entry.icon} size={14} />
+                  <span>{entry.label}</span>
+                </button>
+              ))}
+              <div className={dividerClass} />
+            </>;
+          })()}
 
           <button
             type="button"

@@ -32,7 +32,9 @@ You are a senior Nowen Note plugin engineer. Please design and generate a comple
 ## 2. Manifest Rules (MUST follow strictly)
 - Root file MUST be \`manifest.json\`.
 - Required fields: \`id\` (reverse-domain like \`myname.my-plugin\`), \`name\`, \`description\`, \`version\` (semver like \`1.0.0\`), \`apiVersion\` (\`2\` or \`3\`), \`publisher\`, \`engines: { "nowen": ">=1.6.0 <2.0.0" }\`, \`runtime\`, \`permissions\` (least privilege).
-- Allowed permissions ONLY: \`notes:read\`, \`notes:write\`, \`notebooks:read\`, \`notebooks:write\`, \`tags:read\`, \`tags:write\`, \`tasks:read\`, \`tasks:write\`, \`attachments:read\`, \`attachments:write\`, \`diary:read\`, \`diary:write\`, \`mindmaps:read\`, \`mindmaps:write\`, \`plugin-storage:read\`, \`plugin-storage:write\`, \`external:fetch\`, \`secrets:use\`.
+- Allowed permissions ONLY: \`notes:read\`, \`notes:write\`, \`notebooks:read\`, \`notebooks:write\`, \`tags:read\`, \`tags:write\`, \`tasks:read\`, \`tasks:write\`, \`attachments:read\`, \`attachments:write\`, \`diary:read\`, \`diary:write\`, \`mindmaps:read\`, \`mindmaps:write\`, \`plugin-storage:read\`, \`plugin-storage:write\`, \`external:fetch\`, \`secrets:use\`, \`ai:invoke\`, \`editor:write\`.
+- For self-hosted image hosts or custom HTTP APIs, \`permissionConfig\` may include \`allowLocalHttp: true\` and \`allowAnyHost: true\`; image uploaders can declare \`contributes.imageUploadHandlers\` and pass \`input.uploadHandle\` to \`nowen.external.fetch({ multipartFile | binaryBodyHandle })\`.
+- With \`ai:invoke\`, sandboxed plugins can call \`await nowen.ai.chat({ messages })\` using the user's configured AI model.
 - Do NOT require \`npm install\` inside the plugin package; output self-contained plain JS/HTML/CSS files.
 
 ## 3. Packaging Output Requirements
@@ -86,7 +88,9 @@ ${requirement || "[Describe what you want the plugin to do here, e.g. 'Add an ed
 - 包根目录必须直接包含 \`manifest.json\`（不要多套一层外层文件夹！）。
 - 必填字段：\`id\`（如 \`myname.my-plugin\`，仅小写字母/数字/点/短横线）、\`name\`、\`description\`、\`version\`（如 \`1.0.0\`）、\`apiVersion\`（\`2\` 或 \`3\`）、\`publisher\`、\`engines: { "nowen": ">=1.6.0 <2.0.0" }\`、\`runtime\`、\`permissions\`。
 - 仅允许使用以下权限名（遵循最小权限原则，不需要就填 \`[]\`）：
-  \`notes:read\`, \`notes:write\`, \`notebooks:read\`, \`notebooks:write\`, \`tags:read\`, \`tags:write\`, \`tasks:read\`, \`tasks:write\`, \`attachments:read\`, \`attachments:write\`, \`diary:read\`, \`diary:write\`, \`mindmaps:read\`, \`mindmaps:write\`, \`plugin-storage:read\`, \`plugin-storage:write\`, \`external:fetch\`, \`secrets:use\`。
+  \`notes:read\`, \`notes:write\`, \`notebooks:read\`, \`notebooks:write\`, \`tags:read\`, \`tags:write\`, \`tasks:read\`, \`tasks:write\`, \`attachments:read\`, \`attachments:write\`, \`diary:read\`, \`diary:write\`, \`mindmaps:read\`, \`mindmaps:write\`, \`plugin-storage:read\`, \`plugin-storage:write\`, \`external:fetch\`, \`secrets:use\`, \`ai:invoke\`, \`editor:write\`。
+- 若需接入自建图床或任意 HTTP 服务，可在 \`permissionConfig\` 声明 \`allowLocalHttp: true\` / \`allowAnyHost: true\`；图床插件可声明 \`contributes.imageUploadHandlers\` 并通过 \`nowen.external.fetch\` 的 \`multipartFile\` / \`binaryBodyHandle\` 直传二进制。
+- 申请 \`ai:invoke\` 权限后，插件可直接调用 \`await nowen.ai.chat({ messages })\` 使用用户已配置的 AI 模型。
 - **不要**要求在插件目录执行 \`npm install\` 或引入第三方 npm 依赖，请直接输出自包含的纯 JS / HTML / CSS 文件。
 
 ## 三、请你输出的内容

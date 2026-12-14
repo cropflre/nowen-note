@@ -5,6 +5,9 @@ import { excelSyncOutboxMigration, excelWorkbookDocumentsMigration } from "./exc
 import { taskAssigneeMigration } from "./taskAssigneeMigration.js";
 import { workspaceGroupsMigration } from "./workspaceGroupsMigration.js";
 import { syncAttachmentUpdateTriggerMigration } from "./syncAttachmentUpdateTriggerMigration.js";
+import { syncAttachmentGapsMigration } from "./syncAttachmentGapsMigration.js";
+import { copiedAttachmentRepairMigration } from "./copiedAttachmentRepairMigration.js";
+import { diaryAttachmentSyncMigration } from "./diaryAttachmentSyncMigration.js";
 import { migrationHubMigration, migrationHubRecoveryLedgerMigration } from "./migrationHubMigration.js";
 import { migrationDecisionsMigration } from "./migrationDecisionsMigration.js";
 import { migrationStableSourcesMigration } from "./migrationStableSourcesMigration.js";
@@ -23,6 +26,7 @@ import { assetOrganizationMigration } from "./assetOrganizationMigration.js";
 import { taskLifecycleMigration } from "./taskLifecycleMigration.js";
 import { taskRecurrenceDeletionMigration } from "./taskRecurrenceDeletionMigration.js";
 import { wechatAssistantQueueColumnsMigration } from "./wechatAssistantQueueColumnsMigration.js";
+import { wechatBrowserCaptureMigration } from "./wechatBrowserCaptureMigration.js";
 import { wechatAssistantMigration } from "./wechatAssistantMigration.js";
 import { pluginInboundMigration } from "./pluginInboundMigration.js";
 import { encryptedNoteConversionMigration } from "./encryptedNoteConversionMigration.js";
@@ -30,10 +34,12 @@ import { encryptedNoteDecryptionMigration } from "./encryptedNoteDecryptionMigra
 import { encryptedJsonEvaluationMigration } from "./encryptedJsonEvaluationMigration.js";
 import { encryptedContentV2Migration } from "./encryptedContentV2Migration.js";
 import { taskComposerMigration } from "./taskComposerMigration.js";
+import { financeCategoryParentMigration } from "./financeCategoryParentMigration.js";
 import { financeMigration } from "./financeMigration.js";
 import { financeSubscriptionsMigration } from "./financeSubscriptionsMigration.js";
 import { financeBillImportsMigration } from "./financeBillImportsMigration.js";
 import { financeStatementImportsMigration } from "./financeStatementImportsMigration.js";
+import { novelStudioMigration } from "./novelStudioMigration.js";
 import { syncV2SnapshotRepeatPageMigration } from "./syncV2SnapshotRepeatPageMigration.js";
 import { syncConflictOneOpenPerEntityMigration } from "./syncConflictOneOpenPerEntityMigration.js";
 /**
@@ -486,6 +492,12 @@ export const MIGRATIONS: Migration[] = [
   financeSubscriptionsMigration,
   financeBillImportsMigration,
   financeStatementImportsMigration,
+  novelStudioMigration,
+  wechatBrowserCaptureMigration,
+  financeCategoryParentMigration,
+  syncAttachmentGapsMigration,
+  copiedAttachmentRepairMigration,
+  diaryAttachmentSyncMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

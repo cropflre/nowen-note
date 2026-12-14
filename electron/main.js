@@ -1,10 +1,11 @@
-const { app, BrowserWindow, shell, dialog, ipcMain, Menu, screen, session, clipboard } = require("electron");
+const { app, BrowserWindow, shell, dialog, ipcMain, Menu, screen, session, clipboard, globalShortcut } = require("electron");
 const path = require("path");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const net = require("net");
 const http = require("http");
 const crypto = require("crypto");
+const { pathToFileURL } = require("node:url");
 
 const { buildMenu, applyFormatState } = require("./menu");
 const { createTray, updateTrayMenu, destroyTray, markQuitting, getIsQuitting } = require("./tray");
@@ -18,10 +19,12 @@ const { allowClipboardPermissionRequest, allowClipboardPermissionCheck } = requi
 const { handleArgv, setupMacOpenFile, flushPending } = require("./fileAssoc");
 const { setSettingsPath, readSettings, writeSettings, shouldUseLocalRuntime } = require("./settings");
 const { openSetupWindow } = require("./setupWindow");
-const { openLocalAttachmentWithSystem } = require("./attachment-open");
+const { chooseApplication, cleanupAttachmentCopies, openAttachmentWithApp, openLocalAttachmentWithSystem } = require("./attachment-open");
 const { readWechatArticleClipboard } = require("./wechat-clipboard");
 const { registerTextContextMenu } = require("./text-context-menu");
 const { attachWindowStatePersistence, resolveWindowBounds } = require("./window-state");
+const { createTaskWidgetWindow } = require("./task-widget-window");
+const { createQuickNoteWindow } = require("./quick-note-window");
 const { attachEncryptedAutoLock } = require("./encrypted-notes-auto-lock");
 const { requestLocalAccountBootstrap } = require("./localAccountBootstrap");
 const { isPdfBufferValid, isPdfRenderReady } = require("./pdfExportGuard");
@@ -67,6 +70,56 @@ initLogger({
 });
 
 let mainWindow = null;
+let taskWidgetSurface = null;
+let quickNoteDefaultApiBase = "";
+let registeredQuickNoteShortcut = "";
+const taskWidget = createTaskWidgetWindow({ BrowserWindow, screen, readSettings, writeSettings });
+const quickNote = createQuickNoteWindow({ BrowserWindow, screen, readSettings, writeSettings });
+
+function resolveQuickNoteApiBaseUrl(explicitUrl) {
+  if (typeof explicitUrl === "string" && explicitUrl.trim()) return explicitUrl.trim();
+  if (quickNoteDefaultApiBase) return quickNoteDefaultApiBase;
+  const devBackend = getDevelopmentBackendUrl();
+  const base = currentRuntime === "remote" && currentRemoteUrl
+    ? currentRemoteUrl
+    : devBackend || (backendPort ? `http://127.0.0.1:${backendPort}` : "");
+  return base ? `${String(base).replace(/\/+$/, "")}/api` : "";
+}
+
+function openQuickNotePopup(explicitApiBaseUrl) {
+  if (!mainWindow || mainWindow.isDestroyed() || getIsQuitting()) {
+    return Promise.resolve({ ok: false, error: "QUICK_NOTE_UNAVAILABLE" });
+  }
+  const apiBaseUrl = resolveQuickNoteApiBaseUrl(explicitApiBaseUrl);
+  const title = isChineseLocale(getActiveLocale()) ? "快速笔记" : "Quick Note";
+  return quickNote.open(mainWindow, taskWidgetSurface, apiBaseUrl, title);
+}
+
+function syncQuickNoteShortcut() {
+  if (registeredQuickNoteShortcut) {
+    try {
+      globalShortcut.unregister(registeredQuickNoteShortcut);
+    } catch { /* ignore */ }
+    registeredQuickNoteShortcut = "";
+  }
+  const settings = readSettings();
+  if (!settings.quickNoteEnabled || !settings.quickNoteShortcut) {
+    return { registered: false, conflict: false };
+  }
+  try {
+    const ok = globalShortcut.register(settings.quickNoteShortcut, () => {
+      void openQuickNotePopup();
+    });
+    if (ok) {
+      registeredQuickNoteShortcut = settings.quickNoteShortcut;
+      return { registered: true, conflict: false };
+    }
+    return { registered: false, conflict: true };
+  } catch (error) {
+    console.warn("[quick-note] shortcut register failed:", error?.message || error);
+    return { registered: false, conflict: true };
+  }
+}
 let clipperHost = null;
 let splashWindow = null;
 let backendProcess = null;
@@ -656,7 +709,8 @@ async function launchBackend() {
     backendProcess = spawn(nodeExe, [backendEntry], {
       cwd: backendCwd,
       env: spawnEnv,
-      stdio: ["pipe", "pipe", "pipe"],
+      // ipc：关停请求走这条通道（见 shutdownBackendProcess）。
+      stdio: ["pipe", "pipe", "pipe", "ipc"],
       windowsHide: true,
     });
   } catch (e) {
@@ -812,41 +866,63 @@ function registerClipperNativeHost() {
   return result;
 }
 
+// 后端自己最多用 3 秒关停（Yjs 落盘、插件 dispose、WAL checkpoint），这里多留一点余量。
+const BACKEND_GRACEFUL_EXIT_MS = 5000;
+// 正在关停的后端；before-quit 等它退出后才让应用退出。
+let backendExit = null;
+
+/**
+ * Windows 上 kill() 会直接结束进程，后端收不到 SIGTERM，来不及落盘。
+ * 所以先经 IPC 请求后端自行关停，超时仍未退出再强制结束。
+ */
+function shutdownBackendProcess(proc, timeoutMs = BACKEND_GRACEFUL_EXIT_MS) {
+  return new Promise((resolve) => {
+    if (proc.exitCode !== null || proc.signalCode !== null) return resolve();
+    let timer = null;
+    const finish = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    proc.once("exit", finish);
+    proc.once("error", finish);
+    let asked = false;
+    try {
+      if (proc.connected) {
+        proc.send({ type: "nowen:shutdown" });
+        asked = true;
+      }
+    } catch {
+      /* 通道已断开，直接结束 */
+    }
+    if (!asked) {
+      try { proc.kill(); } catch { /* ignore */ }
+    }
+    timer = setTimeout(() => {
+      try { proc.kill("SIGKILL"); } catch { /* ignore */ }
+      finish();
+    }, timeoutMs);
+  });
+}
+
 function stopBackend() {
   // 先清理 Clipper 运行时文件：否则扩展会连到已失效的端口并长时间等待。
   try { clipperHost?.clearRuntime(); } catch { /* ignore */ }
   if (backendProcess) {
     const proc = backendProcess;
     backendProcess = null;
-    try {
-      proc.kill();
-    } catch {
-      /* ignore */
-    }
+    const exited = shutdownBackendProcess(proc).finally(() => {
+      if (backendExit === exited) backendExit = null;
+    });
+    backendExit = exited;
   }
+  return backendExit || Promise.resolve();
 }
 
-function stopBackendForMigration(timeoutMs = 2000) {
+function stopBackendForMigration() {
   const proc = backendProcess;
   if (!proc) return Promise.resolve();
   backendProcess = null;
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      resolve();
-    };
-    try {
-      proc.once("exit", finish);
-      proc.once("error", finish);
-      proc.kill();
-      const timer = setTimeout(finish, timeoutMs);
-      if (typeof timer.unref === "function") timer.unref();
-    } catch {
-      finish();
-    }
-  });
+  return shutdownBackendProcess(proc);
 }
 
 // ---------- Phase A: 桌面零登录的本地账号自动准备 ----------
@@ -1230,6 +1306,13 @@ function createWindow() {
     : developmentBackendUrl || `http://127.0.0.1:${backendPort}`;
   const frontendIndex = path.join(getFrontendDist(), "index.html");
   const frontendIndexExists = fs.existsSync(frontendIndex);
+  if (frontendIndexExists) {
+    taskWidgetSurface = pathToFileURL(frontendIndex);
+    taskWidgetSurface.searchParams.set("serverUrl", targetUrl);
+  } else if (!app.isPackaged && currentMode !== "lite") {
+    taskWidgetSurface = targetUrl;
+  }
+  quickNoteDefaultApiBase = `${String(targetUrl).replace(/\/+$/, "")}/api`;
   const preloadExists = fs.existsSync(preloadPath);
   console.log(
     `[main-window] resourcesPath=${process.resourcesPath || ""} ` +
@@ -1350,6 +1433,13 @@ function createWindow() {
   mainWindow.webContents.on("did-finish-load", () => {
     revealMainWindow("did-finish-load");
     flushPending(mainWindow);
+  });
+
+  mainWindow.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) {
+      taskWidget.close();
+      quickNote.close();
+    }
   });
 
   mainWindow.webContents.on(
@@ -1520,6 +1610,9 @@ function createWindow() {
 
   mainWindow.on("closed", () => {
     clearTimeout(startupRevealTimer);
+    taskWidget.close();
+    quickNote.close();
+    taskWidgetSurface = null;
     mainWindow = null;
   });
 }
@@ -1657,6 +1750,7 @@ async function clearRemoteSessionOnly() {
  * 切服务器不改变数据源，清本地缓存只会让用户以为数据丢了。
  */
 async function clearWebStorage() {
+  taskWidget.close();
   // 清掉默认 session 的 cookie / localStorage / IndexedDB / cache，
   // 这样切到新服务器后是全新登录态。
   // 不动 partition，因为本期只支持单一服务器。
@@ -1683,11 +1777,12 @@ async function clearWebStorage() {
   try { clearCredentials(); } catch { /* ignore */ }
 }
 
-function relaunchApp() {
+async function relaunchApp() {
   // 标记退出意图，避免 close → hide 拦截
   markQuitting();
-  // 先停掉 backend（如果有），关闭托盘
-  try { stopBackend(); } catch { /* ignore */ }
+  taskWidget.close();
+  // 先停掉 backend（如果有）并等它落盘退出，关闭托盘；app.exit 不经过 before-quit
+  try { await stopBackend(); } catch { /* ignore */ }
   try { destroyTray(); } catch { /* ignore */ }
 
   app.relaunch();
@@ -2003,10 +2098,101 @@ ipcMain.on("app:system-locale", (event) => {
 });
 
 function registerAppIpc() {
-  ipcMain.removeHandler("client:http-json");
-  ipcMain.handle("client:http-json", async (event, payload = {}) => {
+  ipcMain.handle("task-widget:open", (event, apiBaseUrl) => {
     const reject = assertMainWindowSender(event);
     if (reject) return reject;
+    if (event.senderFrame !== event.sender.mainFrame || !mainWindow || getIsQuitting()) {
+      return { ok: false, error: "TASK_WIDGET_UNAVAILABLE" };
+    }
+    return taskWidget.open(mainWindow, taskWidgetSurface, apiBaseUrl, isChineseLocale(getActiveLocale()) ? "桌面待办" : "Desktop tasks");
+  });
+  ipcMain.handle("task-widget:state", (event) => taskWidget.getState(event));
+  ipcMain.handle("task-widget:set-always-on-top", (event, enabled) => taskWidget.setAlwaysOnTop(event, enabled));
+  ipcMain.handle("task-widget:close", (event) => taskWidget.closeFromRenderer(event));
+
+  ipcMain.handle("quick-note:open", (event, apiBaseUrl) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    if (event.senderFrame !== event.sender.mainFrame || !mainWindow || getIsQuitting()) {
+      return { ok: false, error: "QUICK_NOTE_UNAVAILABLE" };
+    }
+    if (typeof apiBaseUrl === "string" && apiBaseUrl.trim()) {
+      quickNoteDefaultApiBase = apiBaseUrl.trim();
+    }
+    return openQuickNotePopup(apiBaseUrl);
+  });
+  ipcMain.handle("quick-note:get-settings", (event) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const s = readSettings();
+    return {
+      ok: true,
+      enabled: s.quickNoteEnabled,
+      shortcut: s.quickNoteShortcut,
+      defaultNotebookId: s.quickNoteDefaultNotebookId,
+      alwaysOnTop: s.quickNoteAlwaysOnTop,
+      showModeInTray: s.showModeInTray,
+      shortcutRegistered: Boolean(registeredQuickNoteShortcut),
+    };
+  });
+  ipcMain.handle("quick-note:update-settings", (event, patch = {}) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const nextPatch = {};
+    if (typeof patch.enabled === "boolean") nextPatch.quickNoteEnabled = patch.enabled;
+    if (typeof patch.shortcut === "string") nextPatch.quickNoteShortcut = patch.shortcut.trim();
+    if (typeof patch.defaultNotebookId === "string") nextPatch.quickNoteDefaultNotebookId = patch.defaultNotebookId.trim();
+    if (typeof patch.showModeInTray === "boolean") nextPatch.showModeInTray = patch.showModeInTray;
+    const saved = writeSettings(nextPatch);
+    const shortcutResult = syncQuickNoteShortcut();
+    updateTrayMenu({
+      quickNoteEnabled: saved.quickNoteEnabled,
+      showModeInTray: saved.showModeInTray,
+    });
+    if (!saved.quickNoteEnabled) quickNote.close();
+    return {
+      ok: true,
+      enabled: saved.quickNoteEnabled,
+      shortcut: saved.quickNoteShortcut,
+      defaultNotebookId: saved.quickNoteDefaultNotebookId,
+      alwaysOnTop: saved.quickNoteAlwaysOnTop,
+      showModeInTray: saved.showModeInTray,
+      shortcutRegistered: shortcutResult.registered,
+      shortcutConflict: shortcutResult.conflict,
+    };
+  });
+  ipcMain.handle("quick-note:state", (event) => quickNote.getState(event));
+  ipcMain.handle("quick-note:set-always-on-top", (event, enabled) => quickNote.setAlwaysOnTop(event, enabled));
+  ipcMain.handle("quick-note:close", (event) => quickNote.closeFromRenderer(event));
+  ipcMain.handle("quick-note:notify-saved", (event, payload = {}) => {
+    if (!quickNote.isSender(event)) return { ok: false, error: "UNTRUSTED_SENDER" };
+    const noteId = typeof payload?.noteId === "string" ? payload.noteId.slice(0, 128) : "";
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("quick-note:saved", { noteId });
+    }
+    return { ok: true };
+  });
+  ipcMain.handle("quick-note:open-in-main", (event, noteId) => {
+    if (!quickNote.isSender(event)) return { ok: false, error: "UNTRUSTED_SENDER" };
+    const safeId = typeof noteId === "string" ? noteId.slice(0, 128) : "";
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      if (safeId) mainWindow.webContents.send("quick-note:open-note", { noteId: safeId });
+    }
+    quickNote.close();
+    return { ok: true };
+  });
+
+  ipcMain.removeHandler("client:http-json");
+  ipcMain.handle("client:http-json", async (event, payload = {}) => {
+    const fromTaskWidget = taskWidget.isSender(event);
+    const fromQuickNote = quickNote.isSender(event);
+    if (!fromTaskWidget && !fromQuickNote) {
+      const reject = assertMainWindowSender(event);
+      if (reject) return reject;
+    }
 
     const rawUrl = typeof payload.url === "string" ? payload.url.slice(0, 4096) : "";
     let target;
@@ -2023,6 +2209,13 @@ function registerAppIpc() {
     if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method)) {
       return { ok: false, error: "INVALID_METHOD" };
     }
+    const body = typeof payload.body === "string" ? payload.body : undefined;
+    if (fromTaskWidget && !taskWidget.allowsApiRequest(target, method, body)) {
+      return { ok: false, error: "TASK_WIDGET_API_NOT_ALLOWED" };
+    }
+    if (fromQuickNote && !quickNote.allowsApiRequest(target, method)) {
+      return { ok: false, error: "QUICK_NOTE_API_NOT_ALLOWED" };
+    }
 
     const headers = {};
     if (payload.headers && typeof payload.headers === "object" && !Array.isArray(payload.headers)) {
@@ -2035,7 +2228,6 @@ function registerAppIpc() {
       }
     }
 
-    const body = typeof payload.body === "string" ? payload.body : undefined;
     if (body && Buffer.byteLength(body, "utf8") > 32 * 1024 * 1024) {
       return { ok: false, error: "REQUEST_TOO_LARGE" };
     }
@@ -2049,7 +2241,7 @@ function registerAppIpc() {
         headers,
         body: method === "GET" || method === "HEAD" ? undefined : body,
         credentials: "include",
-        redirect: "follow",
+        redirect: fromTaskWidget ? "error" : "follow",
         signal: controller.signal,
       });
       const responseHeaders = {};
@@ -2277,6 +2469,33 @@ function registerAppIpc() {
     return { ok: true, path: dir };
   });
 
+  // 登出或切换服务器时，阻止旧会话中尚在下载的副本交给外部应用。
+  let attachmentSession = new AbortController();
+  ipcMain.on("attachment:cancel-pending", (event) => {
+    if (assertMainWindowSender(event) || event.senderFrame !== event.sender.mainFrame) return;
+    attachmentSession.abort();
+    attachmentSession = new AbortController();
+  });
+  ipcMain.removeHandler("attachment:open-with-app");
+  ipcMain.handle("attachment:open-with-app", async (event, payload) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const owner = mainWindow;
+    const frame = event.senderFrame;
+    if (!owner || frame !== owner.webContents.mainFrame) return { ok: false, error: "UNTRUSTED_SENDER" };
+    const { signal } = attachmentSession;
+    return openAttachmentWithApp({
+      serverUrl: currentRuntime === "remote" ? currentRemoteUrl : getDevelopmentBackendUrl() || getLocalLoginServerUrl(),
+      payload,
+      signal,
+      fetchFile: (url, options) => event.sender.session.fetch(url, options),
+      choose: (filePath) => {
+        if (owner.isDestroyed() || owner.webContents.mainFrame !== frame) return false;
+        return chooseApplication(filePath, options => dialog.showOpenDialog(owner, options), isChineseLocale(getActiveLocale()), signal);
+      },
+    });
+  });
+
   ipcMain.removeHandler("attachment:open-with-system");
   ipcMain.handle("attachment:open-with-system", async (event, payload = {}) => {
     const reject = assertMainWindowSender(event);
@@ -2424,6 +2643,7 @@ function registerAppIpc() {
         && typeof data.remoteUrl === "string" && data.remoteUrl.replace(/\/+$/, "") === serverUrl;
       if (completed) {
         const next = writeSettings({ liteMigrationStatus: "complete", runtime: "local", remoteUrl: serverUrl, activeSyncProfileId: data.profileId });
+        taskWidget.close();
         currentRuntime = "local";
         console.log("[lite-migration] complete, runtime =", next.runtime);
       } else if (previousSettings.liteMigrationStatus !== "complete") {
@@ -2579,6 +2799,7 @@ ipcMain.handle("task:notify-permission", () => {
   ipcMain.handle("desktop:clear-local-auth", (event) => {
     const reject = assertMainWindowSender(event);
     if (reject) return reject;
+    taskWidget.close();
     localAuthCache = null;
     return { ok: true };
   });
@@ -2917,6 +3138,7 @@ app.whenReady().then(async () => {
   applyDockMenu(initialLocale);
 
   // 托盘
+  const initialDesktopSettings = readSettings();
   createTray({
     getMainWindow: () => mainWindow,
     onNewNote: () => {
@@ -2924,6 +3146,11 @@ app.whenReady().then(async () => {
         mainWindow.webContents.send("menu:new-note");
       }
     },
+    onQuickNote: () => {
+      void openQuickNotePopup();
+    },
+    quickNoteEnabled: initialDesktopSettings.quickNoteEnabled,
+    showModeInTray: initialDesktopSettings.showModeInTray,
     mode: currentMode,
     liteOnly: isLiteOnlyBuild(),
     locale: initialLocale,
@@ -2931,6 +3158,7 @@ app.whenReady().then(async () => {
     onSwitchToFull: () => switchToFull(),
     onChangeServer: () => changeRemoteServer(),
   });
+  syncQuickNoteShortcut();
 
   // IPC
   registerAppIpc();
@@ -3125,8 +3353,22 @@ app.on("window-all-closed", () => {
   }
 });
 
-app.on("before-quit", () => {
+app.on("will-quit", () => {
+  if (registeredQuickNoteShortcut) {
+    try { globalShortcut.unregister(registeredQuickNoteShortcut); } catch { /* ignore */ }
+    registeredQuickNoteShortcut = "";
+  }
+  cleanupAttachmentCopies();
+});
+app.on("before-quit", (event) => {
   markQuitting();
+  taskWidget.close();
+  quickNote.close();
   stopBackend();
   destroyTray();
+  // 后端还在落盘：先等它退出再真正退出应用（再次触发时 backendExit 已清空）。
+  if (backendExit) {
+    event.preventDefault();
+    backendExit.finally(() => app.quit());
+  }
 });
