@@ -41,9 +41,19 @@
     ],
     "permissions": [
       {
+        "id": "ai:invoke",
+        "description": "Invoke the user configured AI model through the host",
+        "risk": "network"
+      },
+      {
         "id": "attachments:read",
         "description": "Read attachment metadata visible to the invoking user",
         "risk": "data-read"
+      },
+      {
+        "id": "attachments:write",
+        "description": "Create or update attachments as the invoking user",
+        "risk": "data-write"
       },
       {
         "id": "capture:write",
@@ -59,6 +69,11 @@
         "id": "diary:write",
         "description": "Create diary entries",
         "risk": "sensitive-write"
+      },
+      {
+        "id": "editor:write",
+        "description": "Read and modify active editor content and side panels",
+        "risk": "data-write"
       },
       {
         "id": "external:fetch",
@@ -141,6 +156,40 @@
       "declarativeRuntime": "declarative"
     },
     "methods": [
+      {
+        "method": "ai.chat",
+        "sinceApiVersion": 2,
+        "permission": "ai:invoke",
+        "runtimes": [
+          "node-action",
+          "sandbox-js"
+        ],
+        "platforms": [
+          "server",
+          "desktop-full"
+        ],
+        "maxArgsBytes": 262144,
+        "maxResultBytes": 1048576,
+        "inputSchema": {
+          "type": "object"
+        },
+        "outputSchema": {
+          "type": "object"
+        },
+        "examples": [
+          {
+            "input": {
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Hello"
+                }
+              ]
+            }
+          }
+        ],
+        "sdkSignature": "chat(input: { messages: Array<{ role: \"system\" | \"user\" | \"assistant\"; content: string }>; temperature?: number; maxTokens?: number; timeoutMs?: number }): Promise<{ text: string }>;"
+      },
       {
         "method": "attachments.get",
         "sinceApiVersion": 1,
@@ -1807,5 +1856,5 @@
       }
     ]
   },
-  "digest": "92f21643d12cce01955d6164e01340da5dc97ba293b87d2810f10ca400df86da"
+  "digest": "82a699bd840091ff2692c5d8cb24b527e5a49c50d1f09befa74bb6eca16ae10f"
 }

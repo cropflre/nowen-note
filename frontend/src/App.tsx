@@ -39,6 +39,9 @@ import {
 } from "@/lib/mobileLiteMode";
 import NoteList from "@/components/NoteList";
 import EditorPane from "@/components/EditorPane";
+import { NovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
+import { PluginEditorSidebarHost } from "@/components/PluginEditorSidebarHost";
+import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
 import TaskCenter from "@/components/TaskCenter";
 import TrashPage from "@/features/trash/TrashPage";
@@ -64,7 +67,10 @@ import { UserPreferencesProvider, useUserPreferences } from "@/hooks/useUserPref
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Toaster from "@/components/Toaster";
 import { User } from "@/types";
-import { getBaseUrl, getServerUrl, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
+import { api, getBaseUrl, getCurrentWorkspace, getServerUrl, setCurrentWorkspace, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
+import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
+import { listenForMobileTaskWidgetOpen } from "@/lib/mobileTaskWidget";
+import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
 import {
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
@@ -73,7 +79,10 @@ import {
 import { TASK_VIEW_SHELL_CLASS } from "@/lib/taskLayout";
 import { useReminderNotifier } from "@/components/tasks/useReminderNotifier";
 import { resolveEditorFocusLayout } from "@/lib/editorFocusLayout";
-import { resolveMediumNoteListWidth } from "@/lib/adaptiveWindowLayout";
+import {
+  resolveAdaptiveNoteWorkspacePanes,
+  resolveMediumNoteListWidth,
+} from "@/lib/adaptiveWindowLayout";
 import { useAdaptiveWindowLayout } from "@/hooks/useAdaptiveWindowLayout";
 import { bootstrap as syncBootstrap, teardown as syncTeardown, syncNow } from "@/lib/syncEngine";
 import { realtime } from "@/lib/realtime";
@@ -95,6 +104,7 @@ import UpdateNotifier from "@/components/common/UpdateNotifier";
 import FolderSyncScheduler from "@/components/FolderSyncScheduler";
 import NoteWorkspaceLayoutController from "@/components/NoteWorkspaceLayoutController";
 import WechatClipboardBridge from "@/components/WechatClipboardBridge";
+import { primaryNoteLoadCoordinator } from "@/lib/noteLoadCoordinator";
 import NoteDeepLinkBridge from "@/components/NoteDeepLinkBridge";
 import { PhaseAPerfProfiler } from "@/components/PhaseAPerfProfiler";
 import { isAccountLoginHistorySupported, saveAccountLoginHistory } from "@/lib/accountLoginHistory";
@@ -132,6 +142,7 @@ import {
   fetchWithAuthRefresh,
   getAccessToken,
   getRefreshToken,
+  isSameAuthSession,
   refreshAccessToken,
   storeAuthTokens,
 } from "@/lib/authSession";
@@ -436,6 +447,8 @@ function AppLayout() {
   const [mindMapRoute, setMindMapRoute] = useState<MindMapAppRoute>(() => getCurrentMindMapAppRoute());
   const [sheetRoute, setSheetRoute] = useState<SheetAppRoute>(() => getCurrentSheetAppRoute());
   const [excelRoute, setExcelRoute] = useState<ExcelAppRoute>(() => getCurrentExcelAppRoute());
+  const viewModeRef = useRef(state.viewMode);
+  viewModeRef.current = state.viewMode;
   const [pluginAppRoute, setPluginAppRoute] = useState(() => parsePluginAppPath(resolveCurrentAppPathname()));
   const [issueRoute, setIssueRoute] = useState(() => parseIssueAppPath(resolveCurrentAppPathname()));
   const [notificationCount, setNotificationCount] = useState(0);
@@ -480,8 +493,12 @@ function AppLayout() {
         actions.setViewMode("issues");
         actions.setEditorFullscreen(false);
         actions.setMobileSidebar(false);
-      } else if (nextSheetRoute.matched || nextExcelRoute.matched) {
-        actions.setViewMode("all");
+      } else if (nextSheetRoute.matched || nextExcelRoute.matched || route.mindMapId) {
+        // 单张导图和表格只替换编辑区，保留当前目录、筛选和列表滚动位置。
+        primaryNoteLoadCoordinator.cancel();
+        if (!isNoteWorkspaceViewMode(viewModeRef.current)) {
+          actions.setViewMode("all");
+        }
         actions.setActiveNote(null);
         actions.setMobileView("editor");
         actions.setMobileSidebar(false);
@@ -539,6 +556,7 @@ function AppLayout() {
       return;
     }
 
+    if (currentRoute.mindMapId && isNoteWorkspaceViewMode(state.viewMode)) return;
     if (currentRoute.matched) {
       // Non-router legacy viewMode transitions still get a canonical URL.
       replaceAppPathState("/");
@@ -588,6 +606,8 @@ function AppLayout() {
   const railVisible = railMode !== "hidden" || state.sidebarCollapsed;
   const isSheetView = sheetRoute.matched && sheetRoute.sheetId !== null;
   const isExcelView = excelRoute.matched && excelRoute.excelId !== null;
+  const isMindMapDocumentView = mindMapRoute.mindMapId !== null;
+  const isRoutedDocument = isSheetView || isExcelView || isMindMapDocumentView;
   const isTaskView = state.viewMode === "tasks";
   const isMindMapView = state.viewMode === "mindmaps";
   const isAIChatView = aiAvailable && state.viewMode === "ai-chat";
@@ -605,8 +625,6 @@ function AppLayout() {
   const appShellRef = useRef<HTMLDivElement>(null);
   const viewSurfaceKey = state.viewMode === "trash" ? "trash"
     : state.viewMode === "finance" ? "finance"
-    : isSheetView ? "sheet"
-    : isExcelView ? "excel"
     : isIssuesView ? "issues"
     : isTaskView ? "tasks"
     : isMindMapView ? "mindmaps"
@@ -627,10 +645,14 @@ function AppLayout() {
   const showSidebar = editorFocusLayout.showSidebar;
   const showDesktopNoteList = editorFocusLayout.showNoteList;
   const adaptiveWindow = useAdaptiveWindowLayout();
-  const mediumNoteWorkspace = adaptiveWindow.windowClass === "medium"
-    && !state.editorFullscreen
-    && !state.editorSplit;
-  const persistentNoteList = showDesktopNoteList || mediumNoteWorkspace;
+  const workspacePanes = resolveAdaptiveNoteWorkspacePanes({
+    windowClass: adaptiveWindow.windowClass,
+    editorFullscreen: state.editorFullscreen,
+    hasSplit: Boolean(state.editorSplit),
+    showDesktopNoteList,
+    mobileView: isRoutedDocument ? "editor" : state.mobileView,
+  });
+  const mediumNoteWorkspace = workspacePanes.mediumTwoPane;
   const noteListWidth = mediumNoteWorkspace
     ? resolveMediumNoteListWidth(adaptiveWindow.width)
     : state.noteListWidth;
@@ -686,7 +708,7 @@ function AppLayout() {
    */
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | "preferences" | undefined>(undefined);
+  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | "preferences" | "ai" | undefined>(undefined);
   const [settingsPreferencesPage, setSettingsPreferencesPage] = useState<"navigation" | undefined>(undefined);
   useEffect(() => {
     const onOpen = () => setCommandPaletteOpen(true);
@@ -699,7 +721,7 @@ function AppLayout() {
       const detail = (event as CustomEvent<{ tab?: string; preferencesPage?: string } | null>).detail;
       const requestedTab = detail?.tab;
       setSettingsTab(
-        requestedTab === "extensions" || requestedTab === "sync" || requestedTab === "preferences"
+        requestedTab === "extensions" || requestedTab === "sync" || requestedTab === "preferences" || requestedTab === "ai"
           ? requestedTab
           : undefined,
       );
@@ -775,35 +797,35 @@ function AppLayout() {
   }, [actions, state.activeNote, state.notes, state.openNoteTabs, t]);
 
   useEffect(() => {
-    if (state.editorFullscreen && !state.activeNote) {
+    if (state.editorFullscreen && !state.activeNote && !isSheetView && !isExcelView) {
       actions.setEditorFullscreen(false);
     }
-  }, [actions, state.activeNote, state.editorFullscreen]);
+  }, [actions, isExcelView, isSheetView, state.activeNote, state.editorFullscreen]);
 
 
   // P0: Android 返回键处理
-  const handleBackToList = useCallback(() => {
+  const closeRoutedDocument = () => {
+    if (state.editorFullscreen) actions.setEditorFullscreen(false);
+    replaceAppPathState("/");
     actions.setMobileView("list");
-  }, [actions]);
+  };
+  const handleBackToList = useCallback(() => {
+    if (isRoutedDocument) replaceAppPathState("/");
+    actions.setMobileView("list");
+  }, [actions, isRoutedDocument]);
   const handleCloseSidebar = useCallback(() => {
     actions.setMobileSidebar(false);
   }, [actions]);
   const handleBackToNotes = useCallback(() => {
     if (!mobileLiteActive) return false;
-    if (isSheetView || isExcelView) {
-      replaceAppPathState("/");
-      actions.setViewMode("all");
-      actions.setMobileView("list");
-      return true;
-    }
-    if (!isNoteWorkspaceViewMode(state.viewMode)) {
+    if (isRoutedDocument || !isNoteWorkspaceViewMode(state.viewMode)) {
       if (resolveCurrentAppPathname() !== "/") replaceAppPathState("/");
       actions.setViewMode("all");
       actions.setMobileView("list");
       return true;
     }
     return false;
-  }, [actions, isExcelView, isSheetView, mobileLiteActive, state.viewMode]);
+  }, [actions, isRoutedDocument, mobileLiteActive, state.viewMode]);
 
   useBackButton({
     mobileView: state.mobileView,
@@ -824,14 +846,14 @@ function AppLayout() {
   // useSiteSettings 是分享页/登录页等更外层场景也会用到的更基础 Provider。
   const { siteConfig } = useSiteSettings();
   useEffect(() => {
-    const baseTitle = siteConfig.title || "nowen-note";
+    const baseTitle = siteConfig.title && siteConfig.title !== "nowen-note" ? siteConfig.title : t("auth.appTitle");
     if (userPrefs.noteTitleAsAppTitle) {
       const noteTitle = (state.activeNote?.title || "").trim();
       document.title = noteTitle ? `${noteTitle} - ${baseTitle}` : baseTitle;
     } else {
       document.title = baseTitle;
     }
-  }, [siteConfig.title, userPrefs.noteTitleAsAppTitle, state.activeNote?.id, state.activeNote?.title]);
+  }, [siteConfig.title, userPrefs.noteTitleAsAppTitle, state.activeNote?.id, state.activeNote?.title, t]);
 
 
   // P5: 键盘弹出布局适配
@@ -842,6 +864,13 @@ function AppLayout() {
     actions.setMobileSidebar(false);
   }, [actions]);
   useReminderNotifier(handleOpenTaskNotification);
+  useEffect(() => listenForMobileTaskWidgetOpen(() => {
+    if (getCurrentWorkspace() !== "personal") {
+      setCurrentWorkspace("personal");
+      window.dispatchEvent(new CustomEvent("nowen:workspace-changed", { detail: { workspaceId: "personal" } }));
+    }
+    handleOpenTaskNotification("");
+  }), [handleOpenTaskNotification]);
   useEffect(() => {
     const onOpenTaskCenter = (event: Event) => {
       const taskId = (event as CustomEvent<{ taskId?: string }>).detail?.taskId || "";
@@ -953,6 +982,32 @@ function AppLayout() {
     return () => window.removeEventListener("nowen:workspace-changed", onWorkspaceChanged);
   }, [actions]);
 
+  // Electron 桌面端：快速笔记小窗保存/跳转联动
+  useEffect(() => {
+    const rawBridge = getDesktopQuickNoteBridge();
+    const bridge = rawBridge && "onSaved" in rawBridge ? rawBridge : null;
+    if (!bridge) return;
+    const offSaved = bridge.onSaved(() => {
+      emitKnowledgeTreeRefresh("quick-note-saved");
+      actions.refreshNotes();
+      actions.refreshNotebooks();
+    });
+    const offOpen = bridge.onOpenNoteInMain(({ noteId }) => {
+      if (!noteId) return;
+      void api.getNote(noteId).then((note) => {
+        actions.setActiveNote(note);
+        actions.setSelectedNotebook(note.notebookId);
+        actions.setViewMode("notebook");
+        actions.setMobileView("editor");
+        actions.refreshNotes();
+      }).catch(() => {});
+    });
+    return () => {
+      offSaved();
+      offOpen();
+    };
+  }, [actions]);
+
   // Electron 桌面端：菜单 / 托盘动作 IPC 桥
   useDesktopMenuBridge({
     onNewNote: () => void quickCreateNote(),
@@ -1016,14 +1071,9 @@ function AppLayout() {
     if (userPrefs.enableNoteTabs) actions.openNoteTab({ id: note.id, title: note.title, notebookId: note.notebookId, workspaceId: note.workspaceId, contentFormat: note.contentFormat, colorMark: note.colorMark, isLocked: note.isLocked, isTrashed: note.isTrashed, updatedAt: note.updatedAt });
   });
 
-  const isMindMapDocumentView = isMindMapView && mindMapRoute.matched && mindMapRoute.mindMapId !== null;
-  const isNoteWorkspaceSurface = !isSheetView
-    && !isExcelView
-    && isNoteWorkspaceViewMode(state.viewMode);
+  const isNoteWorkspaceSurface = !isRoutedDocument && isNoteWorkspaceViewMode(state.viewMode);
   const liteBottomBarHidden = (isNoteWorkspaceSurface && state.mobileView === "editor")
-    || isMindMapDocumentView
-    || isSheetView
-    || isExcelView
+    || isRoutedDocument
     || keyboardVisible
     || liteSearchFocused;
   const liteActiveTab: MobileLiteActiveTab = liteMoreOpen
@@ -1041,7 +1091,7 @@ function AppLayout() {
     setLiteMoreOpen(false);
     setLiteCreateOpen(false);
     window.dispatchEvent(new Event(MOBILE_LITE_CLOSE_SEARCH_EVENT));
-    if (isSheetView || isExcelView || !isNoteWorkspaceViewMode(state.viewMode)) {
+    if (!isNoteWorkspaceSurface) {
       if (resolveCurrentAppPathname() !== "/") replaceAppPathState("/");
     }
     const alreadyAllRoot = isNoteWorkspaceSurface
@@ -1059,7 +1109,7 @@ function AppLayout() {
     actions.setSearchQuery("");
     actions.setViewMode("all");
     actions.setMobileView("list");
-  }, [actions, isExcelView, isNoteWorkspaceSurface, isSheetView, state.mobileView, state.searchQuery, state.selectedNotebookId, state.selectedTagIds.length, state.viewMode]);
+  }, [actions, isNoteWorkspaceSurface, state.mobileView, state.searchQuery, state.selectedNotebookId, state.selectedTagIds.length, state.viewMode]);
 
   const handleLiteLongPressNotes = useCallback(() => {
     setLiteDirectoryOpen(false);
@@ -1174,7 +1224,7 @@ function AppLayout() {
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden md:pt-[var(--safe-area-top)]"
       >
       {state.viewMode === "plugin-apps" ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} /></div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
       ) : state.viewMode === "trash" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
@@ -1185,25 +1235,6 @@ function AppLayout() {
           <MobileTopBar />
           <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">{t("finance.common.loading")}</div>}>
             <FinancePage />
-          </React.Suspense>
-        </div>
-      ) : isSheetView ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <MobileTopBar />
-          <SheetEditor
-            noteId={sheetRoute.sheetId!}
-            onRequestClose={() => replaceAppPathState("/")}
-          />
-        </div>
-      ) : isExcelView ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <MobileTopBar />
-          <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">加载 Excel 表格…</div>}>
-            <ExcelEditor
-              key={excelRoute.excelId!}
-              noteId={excelRoute.excelId!}
-              onRequestClose={() => replaceAppPathState("/")}
-            />
           </React.Suspense>
         </div>
       ) : isIssuesView ? (
@@ -1220,11 +1251,7 @@ function AppLayout() {
       ) : isMindMapView ? (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <MobileTopBar />
-          <MindMapCenter
-            documentMode={mindMapRoute.matched && mindMapRoute.mindMapId !== null}
-            routeMindMapId={mindMapRoute.matched ? mindMapRoute.mindMapId : undefined}
-            onRequestClose={() => actions.setViewMode("all")}
-          />
+          <MindMapCenter routeMindMapId={null} />
         </div>
       ) : isAIChatView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -1273,13 +1300,13 @@ function AppLayout() {
             移动端与桌面端共用同一个 NoteList 实例。仅靠 CSS 隐藏两个独立实例会让
             隐藏列表也执行数据请求，导致一次 refreshNotes 产生重复的 /api/notes 调用。
           */}
-          {(state.mobileView === "list" || persistentNoteList) && (
+          {workspacePanes.mountNoteList && (
             <div
               data-testid="note-workspace-list-pane"
               className={`
                 flex-col shrink-0 h-full
                 ${mediumNoteWorkspace ? "flex border-r border-app-border" : "w-full md:w-[var(--note-list-width)]"}
-                ${mediumNoteWorkspace || state.mobileView === "list" ? "flex" : "hidden"}
+                ${workspacePanes.showMobileNoteList ? "flex" : "hidden"}
                 ${mediumNoteWorkspace ? "" : showDesktopNoteList ? "md:flex" : "md:hidden"}
               `}
               style={mediumNoteWorkspace
@@ -1292,7 +1319,7 @@ function AppLayout() {
 
           {showDesktopNoteList && !mediumNoteWorkspace && <NoteListResizeHandle />}
 
-          {/* 编辑器 — 移动端全屏覆盖 */}
+          {/* 编辑器（含思维导图 / 表格 / Excel 文档）— 桌面三栏保持列表可见，移动端全屏覆盖 */}
           <div
             data-testid="note-workspace-editor-pane"
             className={`
@@ -1300,12 +1327,46 @@ function AppLayout() {
               ${mediumNoteWorkspace
                 ? "relative z-auto flex-1"
                 : "absolute inset-0 z-20 md:static md:z-auto md:flex-1"}
-              ${mediumNoteWorkspace || state.mobileView === "editor" ? "flex" : "hidden md:flex"}
+              ${workspacePanes.showEditorPane ? "flex" : "hidden md:flex"}
             `}
           >
-            <PhaseAPerfProfiler id="EditorPane">
-              {state.editorSplit ? <EditorSplitView /> : <EditorPane />}
-            </PhaseAPerfProfiler>
+            {isMindMapDocumentView ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <MobileTopBar />
+                <MindMapCenter
+                  documentMode
+                  routeMindMapId={mindMapRoute.mindMapId}
+                  onRequestClose={closeRoutedDocument}
+                />
+              </div>
+            ) : isSheetView ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <MobileTopBar />
+                <SheetEditor
+                  noteId={sheetRoute.sheetId!}
+                  isFullscreen={state.editorFullscreen}
+                  onToggleFullscreen={actions.toggleEditorFullscreen}
+                  onRequestClose={closeRoutedDocument}
+                />
+              </div>
+            ) : isExcelView ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <MobileTopBar />
+                <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">加载 Excel 表格…</div>}>
+                  <ExcelEditor
+                    key={excelRoute.excelId!}
+                    noteId={excelRoute.excelId!}
+                    isFullscreen={state.editorFullscreen}
+                    onToggleFullscreen={actions.toggleEditorFullscreen}
+                    onRequestClose={closeRoutedDocument}
+                  />
+                </React.Suspense>
+              </div>
+            ) : (
+              <PhaseAPerfProfiler id="EditorPane">
+                {state.editorSplit ? <EditorSplitView /> : <EditorPane />}
+              </PhaseAPerfProfiler>
+            )}
           </div>
         </div>
       )}
@@ -1364,6 +1425,8 @@ function AppLayout() {
 
       {/* 全局命令面板（Cmd-K / 菜单搜索 / Dock 搜索统一入口） */}
       <FloatingLayerHost />
+      {/* API V4 插件的前端：加载、快捷键、状态栏和对话框。 */}
+      <UnrestrictedPluginRuntime />
 
       <CommandPalette
         open={commandPaletteOpen}
@@ -1768,6 +1831,8 @@ function AuthGate() {
           setIsAuthenticated(false);
           setUser(null);
         } else if (oldHad && nowHas && ev.oldValue !== ev.newValue) {
+          if (ev.oldValue && ev.newValue && getDesktopTaskWidgetBridge()
+            && isSameAuthSession(ev.oldValue, ev.newValue)) return;
           // token 被替换（换账号 / factory-reset 下发新 token）→ 重新验证并重载应用
           window.location.reload();
         } else if (!oldHad && nowHas) {
@@ -1953,7 +2018,11 @@ function AuthGate() {
       <SidebarSearchExperienceBridge />
       {user && <WechatClipboardBridge key={`${getServerUrl() || "local"}:${user.id}`} />}
       <TooltipProvider>
-        <PhaseAPerfProfiler id="AppLayout"><AppLayout /></PhaseAPerfProfiler>
+        <NovelStudioHost>
+          <PluginEditorSidebarHost>
+            <PhaseAPerfProfiler id="AppLayout"><AppLayout /></PhaseAPerfProfiler>
+          </PluginEditorSidebarHost>
+        </NovelStudioHost>
         {/* Phase 7: 客户端模式下，密码登录成功后引导启用快速登录。
             QuickLoginEnrollDialog 内部会判断"是否已问过 / 设备是否支持"，
             不需要展示时会立即调 onClose 自我隐身。 */}

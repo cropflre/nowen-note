@@ -1,4 +1,4 @@
-import { finishSyncNoteDeletions } from "../sync/noteDeletion";
+import { cleanupNoteDeletionFiles, finishSyncNoteDeletions } from "../sync/noteDeletion";
 import { EncryptedNotePayloadError, withEncryptedBlocksSupport } from "../lib/encryptedNotes.js";
 import { withExcelDocumentSupport } from "../services/excelData.js";
 import type Database from "better-sqlite3";
@@ -36,8 +36,9 @@ import {
 import {
   hasKnowledgeCapability,
   resolveKnowledgeNodeAccess,
-  resolveResourceKnowledgeAccess,
+  resolveResourceKnowledgeAccessForTombstone,
 } from "../services/knowledgeCapabilities";
+import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "../services/knowledgeTreeRootDocuments.js";
 import { readAssetMetadata } from "../sync/assetOrganization";
 import { knowledgeTreeSnapshotPage } from "../sync/knowledgeTreeSnapshot";
 import { readKnowledgeTreeLifecycleSubtree } from "../sync/knowledgeTreeLifecycle";
@@ -166,10 +167,28 @@ function canViewWorkspaceEntity(
   if (!workspaceId) return true;
   if (entityType === "knowledge_tree_node") {
     try {
-      return hasKnowledgeCapability(
+      if (!hasKnowledgeCapability(
         resolveKnowledgeNodeAccess(entityId, userId, db, { includeDeleted: true }),
         "canView",
-      );
+      )) {
+        return false;
+      }
+      const seen = new Set<string>([entityId]);
+      let current = db.prepare("SELECT parentId FROM knowledge_tree_nodes WHERE id = ? AND workspaceId = ?")
+        .get(entityId, workspaceId) as { parentId: string | null } | undefined;
+      while (current?.parentId) {
+        if (seen.has(current.parentId)) break;
+        seen.add(current.parentId);
+        if (!hasKnowledgeCapability(
+          resolveKnowledgeNodeAccess(current.parentId, userId, db, { includeDeleted: true }),
+          "canView",
+        )) {
+          return false;
+        }
+        current = db.prepare("SELECT parentId FROM knowledge_tree_nodes WHERE id = ? AND workspaceId = ?")
+          .get(current.parentId, workspaceId) as { parentId: string | null } | undefined;
+      }
+      return true;
     } catch {
       return false;
     }
@@ -185,11 +204,27 @@ function canViewWorkspaceEntity(
       : entityId.split(":")[0]);
   }
   if (!resourceType || !resourceId) return true;
-  try {
-    return hasKnowledgeCapability(
-      resolveResourceKnowledgeAccess(resourceType,resourceId,userId,db),
-      "canView",
+  if (resourceType === "notebook" && resourceId === `${ROOT_DOCUMENT_NOTEBOOK_PREFIX}workspace:${workspaceId}`) {
+    // 根文档隐藏容器没有 knowledge_tree_nodes 行且常年 isDeleted=1，属于当前已授权工作区的系统容器；
+    // 若不随工作区快照下发，工作区根级笔记会在客户端撞上 notes.notebookId 外键约束（DATA_STRUCTURE）。
+    return Boolean(
+      db.prepare("SELECT 1 FROM notebooks WHERE id = ? AND workspaceId = ?").get(resourceId, workspaceId),
     );
+  }
+  try {
+    if (!hasKnowledgeCapability(
+      resolveResourceKnowledgeAccessForTombstone(resourceType, resourceId, userId, db),
+      "canView",
+    )) {
+      return false;
+    }
+    if (resourceType === "note") {
+      const noteRow = db.prepare("SELECT notebookId FROM notes WHERE id = ? AND workspaceId = ?")
+        .get(resourceId, workspaceId) as { notebookId: string } | undefined;
+      if (!noteRow?.notebookId) return false;
+      return canViewWorkspaceEntity(db, userId, workspaceId, "notebook", noteRow.notebookId);
+    }
+    return true;
   } catch {
     return false;
   }
@@ -258,7 +293,7 @@ app.get("/scopes", (c) => {
   if (denied) return denied;
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
-  return c.json({ items: listAuthorizedScopes(db, userId).map(scope => ({...scope,noteDeletionLifecycle:"trash-before-delete-v1",taskRecurrenceLifecycle:"v1",assetOrganization:scope.workspaceId===null?"personal-v1":null})) });
+  return c.json({ items: listAuthorizedScopes(db, userId).map(scope => ({...scope,noteDeletionLifecycle:"trash-before-delete-v1",taskRecurrenceLifecycle:"v1",assetOrganization:scope.workspaceId===null?"personal-v1":null,diaryAttachments:"v1"})) });
 });
 
 // ---------------------------------------------------------------------------
@@ -519,7 +554,7 @@ function snapshotPage(
     case "attachment":
       // 只给元数据；二进制通过附件下载接口取，避免 snapshot 体积失控。
       return map(db.prepare(`
-        SELECT a.id, a.noteId, a.userId, a.filename, a.mimeType, a.size, a.hash, a.workspaceId, a.createdAt
+        SELECT a.id, a.noteId, a.userId, a.filename, a.mimeType, a.size, a.hash, a.workspaceId, a.createdAt, a.uploadSource
         FROM attachments a INNER JOIN notes n ON n.id = a.noteId
         WHERE n.workspaceId IS ? AND (? IS NOT NULL OR a.userId = ?) AND a.id > ?
         ORDER BY a.id ASC LIMIT ?
@@ -820,6 +855,8 @@ app.post("/push", async (c) => {
   let applied = 0;
   let conflicts = 0;
   const appliedNotes: SyncPushedNoteChange[] = [];
+  // 回收站彻底删除的附件，提交后再删文件本体。
+  const purgedFiles: { id: string; path: string }[] = [];
   // Clients number a note's later mutations in this request from the version its earlier
   // one should produce. Once an earlier one is not applied, that number can equal another
   // device's newer version, so a later one must not be applied either (DCC-004).
@@ -877,6 +914,9 @@ app.post("/push", async (c) => {
       const unapplied = parsed.entityType === "note" ? unappliedNotes.get(parsed.entityId) : undefined;
       if (unapplied === "conflict") throw new SyncError("VERSION_CONFLICT", "同一批次中该笔记较早的修改已冲突");
       if (unapplied === "retry") throw new Error("同一批次中该笔记较早的修改尚未写入，请稍后重试");
+      const purging = parsed.entityType === "attachment" && parsed.operation === "delete" && parsed.payload?.purge === true
+        ? db.prepare("SELECT id,path FROM attachments WHERE id=?").get(parsed.entityId) as { id: string; path: string } | undefined
+        : undefined;
       const result = db.transaction(() => applyMutation(db, {
         userId,
         deviceId,
@@ -889,6 +929,8 @@ app.post("/push", async (c) => {
         workspaceId: scope.workspaceId,
       }))();
       results.push(result);
+      // 空路径指向附件目录或存储桶根，绝不能当文件删。
+      if (purging?.path && !db.prepare("SELECT 1 FROM attachments WHERE id=?").get(purging.id)) purgedFiles.push(purging);
       if (parsed.entityType === "note" && result.status === "conflict") unappliedNotes.set(parsed.entityId, "conflict");
       if (result.status === "applied") {
         applied += 1;
@@ -970,6 +1012,8 @@ app.post("/push", async (c) => {
   // 只在真的落库了变更时通知，避免空 push 造成无意义唤醒。
   // 通知内容只有 sequence，数据仍以 Change Feed 为唯一来源。
   await finishSyncNoteDeletions(db);
+  // 删除已经提交；清理失败只留下可由孤儿扫描回收的字节。
+  await cleanupNoteDeletionFiles(db, purgedFiles).catch(() => {});
   if (applied > 0) notifySyncChanged(db, userId, scope.scopeKey);
   // Browsers have no Sync V2 cursor: give open Web/desktop editors the same
   // committed-update signals (and Yjs state) as a REST save.

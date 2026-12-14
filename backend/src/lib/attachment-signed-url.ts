@@ -8,7 +8,8 @@
  *   - user：某个已登录用户读取某篇笔记；
  *   - file：某个已登录用户读取文件管理中主动保存的独立文件；
  *   - share：某个仍有效的单篇公开分享读取某篇笔记；
- *   - publication：某个仍有效的笔记本发布读取目录树中的笔记。
+ *   - publication：某个仍有效的笔记本发布读取目录树中的笔记；
+ *   - diary：某个已登录用户读取说说附件（另一张表，只在说说下载地址上有效）。
  *
  * 每次附件请求都会重新检查当前 ACL / 分享状态，因此成员移除、分享撤销或过期后，
  * 已经签发的 URL 也会立即失效，而不是只能等待 exp 到期。
@@ -17,6 +18,7 @@ import crypto from "crypto";
 import { getDb } from "../db/schema";
 import { resolveEffectiveNoteCapabilities } from "../services/share-capabilities";
 import { isAttachmentExternalAccessEnabled } from "../services/attachment-link-policy";
+import { findViewableDiaryAttachment } from "../services/diaryAttachmentAccess";
 import {
   isManualFileManagerUpload,
   resolveFileAttachmentAccess,
@@ -45,7 +47,8 @@ export type AttachmentAccessScope =
   | { version: 2; kind: "user"; subjectId: string; noteId: string; allowDownload: boolean }
   | { version: 2; kind: "file"; subjectId: string; attachmentId: string; allowDownload: boolean }
   | { version: 2; kind: "share"; subjectId: string; noteId: string; allowDownload: boolean }
-  | { version: 2; kind: "publication"; subjectId: string; noteId: string; allowDownload: boolean };
+  | { version: 2; kind: "publication"; subjectId: string; noteId: string; allowDownload: boolean }
+  | { version: 2; kind: "diary"; subjectId: string; attachmentId: string; allowDownload: boolean };
 
 export interface AttachmentSignatureVerification {
   valid: boolean;
@@ -90,6 +93,10 @@ export function createPublicationAttachmentScope(
   return encodeScope({ version: 2, kind: "publication", subjectId: publicationId, noteId, allowDownload });
 }
 
+export function createDiaryAttachmentScope(userId: string, attachmentId: string): string {
+  return encodeScope({ version: 2, kind: "diary", subjectId: userId, attachmentId, allowDownload: true });
+}
+
 export function parseAttachmentAccessScope(raw: string): AttachmentAccessScope | null {
   if (!raw || raw.length > MAX_SCOPE_LENGTH || !raw.startsWith(SCOPE_PREFIX)) return null;
   try {
@@ -97,11 +104,11 @@ export function parseAttachmentAccessScope(raw: string): AttachmentAccessScope |
     const parsed = JSON.parse(decoded) as Record<string, unknown>;
     if (parsed.version !== 2) return null;
     const kind = parsed.kind;
-    if (kind !== "user" && kind !== "file" && kind !== "share" && kind !== "publication") return null;
+    if (kind !== "user" && kind !== "file" && kind !== "share" && kind !== "publication" && kind !== "diary") return null;
     if (typeof parsed.subjectId !== "string" || !parsed.subjectId.trim()) return null;
     if (parsed.subjectId.length > 256) return null;
 
-    if (kind === "file") {
+    if (kind === "file" || kind === "diary") {
       if (typeof parsed.attachmentId !== "string" || !parsed.attachmentId.trim()) return null;
       if (parsed.attachmentId.length > 256) return null;
       return {
@@ -141,8 +148,17 @@ function isExpiredDate(value: unknown): boolean {
 export function verifyAttachmentAccessScope(
   attachmentId: string,
   rawScope: string,
+  resource: "attachment" | "diary" = "attachment",
 ): AttachmentSignatureVerification {
   const scope = parseAttachmentAccessScope(rawScope);
+  // 说说附件和笔记附件是两张表，签名不能串用：否则同 ID 的一条记录能换来另一张表的读取权。
+  if (resource === "diary" || scope?.kind === "diary") {
+    if (resource !== "diary" || scope?.kind !== "diary" || scope.attachmentId !== attachmentId
+      || !findViewableDiaryAttachment(attachmentId, scope.subjectId)) {
+      return { valid: false, reason: "diary_access_denied" };
+    }
+    return { valid: true, accessKind: "diary", allowDownload: true };
+  }
   if (!scope) {
     // 仅为极少数历史集成保留显式兼容开关，默认拒绝不可复核的旧 scope。
     if (process.env.ATTACHMENT_ALLOW_LEGACY_SIGNED_SCOPE === "true"
@@ -251,13 +267,14 @@ export function createAttachmentSignedParams(
   attachmentId: string,
   scope: string,
   ttlMs: number = DEFAULT_TTL_MS,
+  windowMs: number = EXP_QUANTIZATION_WINDOW_MS,
 ): { exp: string; sig: string; scope: string } {
   const normalizedTtl = Number.isFinite(ttlMs) ? Math.max(1000, ttlMs) : DEFAULT_TTL_MS;
   const clampedTtl = Math.min(normalizedTtl, MAX_TTL_MS);
   const rawExpiryMs = Date.now() + clampedTtl;
   // 向上取整到窗口边界：保证实际有效期只会比请求的 ttl 更长，不会更短，
   // 同时让窗口内的重复签发落到同一个 exp 上（见上方常量注释）。
-  const quantizedExpiryMs = Math.ceil(rawExpiryMs / EXP_QUANTIZATION_WINDOW_MS) * EXP_QUANTIZATION_WINDOW_MS;
+  const quantizedExpiryMs = Math.ceil(rawExpiryMs / windowMs) * windowMs;
   const exp = Math.floor(quantizedExpiryMs / 1000).toString();
   const secret = getSigningSecret();
   const payload = `${attachmentId}:${exp}:${scope}`;
@@ -270,8 +287,9 @@ export function createAttachmentSignedUrl(
   attachmentId: string,
   scope: string,
   ttlMs: number = DEFAULT_TTL_MS,
+  windowMs: number = EXP_QUANTIZATION_WINDOW_MS,
 ): string {
-  const params = createAttachmentSignedParams(attachmentId, scope, ttlMs);
+  const params = createAttachmentSignedParams(attachmentId, scope, ttlMs, windowMs);
   const sep = baseUrl.includes("?") ? "&" : "?";
   return `${baseUrl}${sep}exp=${params.exp}&sig=${params.sig}&scope=${encodeURIComponent(params.scope)}`;
 }
@@ -329,11 +347,26 @@ export function createUserAttachmentAccessUrls(
   return urls;
 }
 
+/**
+ * 说说附件的展示地址，只签发当前用户能看的。说说图片按整张加载，有效期按半天取整，
+ * 一张图在同一窗口里地址不变，浏览器缓存才能复用。
+ */
+export function createDiaryAccessUrls(userId: string, ids: string[]): Record<string, string> {
+  const urls: Record<string, string> = {};
+  for (const id of new Set(ids)) {
+    if (!findViewableDiaryAttachment(id, userId)) continue;
+    urls[id] = createAttachmentSignedUrl(`/api/diary/attachments/${id}`, id,
+      createDiaryAttachmentScope(userId, id), DEFAULT_TTL_MS, DEFAULT_TTL_MS);
+  }
+  return urls;
+}
+
 export function verifyAttachmentSignature(
   attachmentId: string,
   exp: string,
   sig: string,
   scope: string,
+  resource: "attachment" | "diary" = "attachment",
 ): AttachmentSignatureVerification {
   if (!attachmentId || !exp || !sig || !scope) return { valid: false, reason: "missing_params" };
   const expTimestamp = parseInt(exp, 10);
@@ -363,7 +396,7 @@ export function verifyAttachmentSignature(
     return { valid: false, reason: "invalid_sig_format" };
   }
 
-  return verifyAttachmentAccessScope(attachmentId, scope);
+  return verifyAttachmentAccessScope(attachmentId, scope, resource);
 }
 
 /**

@@ -3,6 +3,7 @@ export type NoteTitleMode = "auto" | "alias";
 export interface ParsedNoteLinkQuery {
   searchText: string;
   alias: string;
+  blockFilter?: string;
 }
 
 export interface ParsedInternalNoteHref {
@@ -18,11 +19,17 @@ const WIKI_LINK_INPUT_CLOSERS = ["]]", "】】"] as const;
 
 export function parseNoteLinkQuery(query: string): ParsedNoteLinkQuery {
   const pipe = query.indexOf("|");
-  if (pipe < 0) return { searchText: query.trim(), alias: "" };
-  return {
-    searchText: query.slice(0, pipe).trim(),
-    alias: query.slice(pipe + 1).trim(),
-  };
+  const main = pipe < 0 ? query : query.slice(0, pipe);
+  const alias = pipe < 0 ? "" : query.slice(pipe + 1).trim();
+  const hash = main.indexOf("#");
+  if (hash < 0) {
+    return { searchText: main.trim(), alias };
+  }
+  const searchText = main.slice(0, hash).trim();
+  const blockFilter = main.slice(hash + 1).trim();
+  return blockFilter
+    ? { searchText, alias, blockFilter }
+    : { searchText, alias };
 }
 
 export function parseInternalNoteHref(href: string): ParsedInternalNoteHref | null {
@@ -42,6 +49,13 @@ export function buildWikiNoteLink(
   const href = buildInternalNoteHref(noteId, blockId);
   const escapedAlias = String(alias || "").replace(/\\/g, "\\\\").replace(/\]/g, "\\]");
   return escapedAlias ? `[[${href}|${escapedAlias}]]` : `[[${href}]]`;
+}
+
+export function buildWikiNoteEmbed(
+  noteId: string,
+  blockId?: string | null,
+): string {
+  return `![[${buildInternalNoteHref(noteId, blockId)}]]`;
 }
 
 export function titleModeFromAlias(alias?: string | null): NoteTitleMode {
@@ -85,7 +99,7 @@ export function detectActiveWikiNoteQuery(
   lineTextBeforeCursor: string,
   absoluteCursor: number,
   lineStart: number,
-): { query: string; from: number; to: number } | null {
+): { query: string; from: number; to: number; embed?: boolean } | null {
   let trigger = -1;
   let triggerLength = 0;
   for (const candidate of WIKI_LINK_INPUT_TRIGGERS) {
@@ -98,9 +112,13 @@ export function detectActiveWikiNoteQuery(
   if (trigger < 0) return null;
   const tail = lineTextBeforeCursor.slice(trigger + triggerLength);
   if (WIKI_LINK_INPUT_CLOSERS.some((closer) => tail.includes(closer))) return null;
+  const charBefore = trigger > 0 ? lineTextBeforeCursor[trigger - 1] : "";
+  const isEmbed = charBefore === "!" || charBefore === "！";
+  const effectiveTrigger = isEmbed ? trigger - 1 : trigger;
   return {
     query: tail,
-    from: lineStart + trigger,
+    from: lineStart + effectiveTrigger,
     to: absoluteCursor,
+    ...(isEmbed ? { embed: true } : {}),
   };
 }

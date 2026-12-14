@@ -15,6 +15,21 @@ export function getRefreshToken(): string | null {
   try { return localStorage.getItem(REFRESH_TOKEN_KEY); } catch { return null; }
 }
 
+/** 仅用于跨窗口区分令牌续期与切换会话，真正的身份验证仍由服务端执行。 */
+export function isSameAuthSession(previous: string, current: string): boolean {
+  if (previous === current) return true;
+  try {
+    const readClaims = (token: string) => JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    const before = readClaims(previous);
+    const after = readClaims(current);
+    return typeof before.jti === "string" && !!before.jti && before.jti === after.jti
+      && typeof before.userId === "string" && !!before.userId && before.userId === after.userId
+      && before.tver === after.tver;
+  } catch {
+    return false;
+  }
+}
+
 export function storeAuthTokens(tokens: { token: string; refreshToken?: string | null }): void {
   try {
     localStorage.setItem(ACCESS_TOKEN_KEY, tokens.token);
@@ -159,7 +174,8 @@ export async function fetchWithAuthRefresh(
   // under a newly signed-in account (including note creation and AI requests).
   if (getOfflineQueueStorageKey() !== accountScope) return first;
   const latestToken = getAccessToken();
-  if (latestToken && latestToken !== requestToken) {
+  if (!latestToken || !isSameAuthSession(requestToken, latestToken)) return first;
+  if (latestToken !== requestToken) {
     return fetchImpl(input, withBearer(init, latestToken));
   }
 
@@ -170,6 +186,8 @@ export async function fetchWithAuthRefresh(
     if (error instanceof RefreshUnavailableError) throw error;
     return first;
   }
-  if (!refreshed || getOfflineQueueStorageKey() !== accountScope) return first;
+  const currentToken = getAccessToken();
+  if (!refreshed || !currentToken || getOfflineQueueStorageKey() !== accountScope
+    || (currentToken !== refreshed && !isSameAuthSession(requestToken, currentToken))) return first;
   return fetchImpl(input, withBearer(init, refreshed));
 }

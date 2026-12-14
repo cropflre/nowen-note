@@ -103,6 +103,10 @@ export function ExtensionCenterLayout({ section, dashboardEnabled, packageUpload
                 <BookOpen size={15} className="mr-1" aria-hidden />
                 {t("extensionCenter.devGuide.button")}
               </Button>
+              <a href="https://community.nowen.cn/plugins/submit" target="_blank" rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-medium text-accent-primary hover:bg-app-hover focus-visible:outline-2 focus-visible:outline-accent-primary md:min-h-9">
+                {t("extensionCenter.nav.publish")}<ExternalLink size={14} aria-hidden />
+              </a>
               {packageUpload && <>
                 <input ref={fileInput} type="file" accept=".nowen-plugin" hidden onChange={(event) => {
                   selectPackage(event.currentTarget.files);

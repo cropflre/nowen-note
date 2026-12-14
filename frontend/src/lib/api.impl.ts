@@ -2,10 +2,13 @@ import { getEffectiveTimeZone, getEffectiveTzOffsetForApi } from "./dateTime";
 import { readAiProvenance } from "./aiContentProvenance";
 import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, AttachmentStorageDriver, SimilarImageResult, FileRenameItem } from "@/types";
 import { getOfflineQueueStorageKey } from "./offlineScope";
+import { notifyOtherDesktopTaskWindows } from "./desktopTaskEvents";
+import { clearMobileTaskWidgetOnLogout } from "./mobileTaskWidgetEvents";
 import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
 import type { EncryptionConversionPreflight } from "./encryptedNotes/conversionPreflight";
 import type { HtmlAttachmentConvertRequest, HtmlAttachmentConvertResponse } from "./htmlAttachmentNotesApi";
+import type { BranchTaskRequest } from "./diagram/branchTasks";
 import { withEncryptedBlocksSupport } from "./encryptedNotes/blockDocument";
 import type { WorkspaceIssue, WorkspaceIssueDetail, IssueActivity, IssueListResponse, NotificationListResponse } from "@/types/workspaceIssues";
 import { Notebook, NotebookMember, NotebookShareLink, Note, NoteListItem, Tag, SearchResult, User, UserPublicInfo, Task, TaskStats, TaskFilter, CustomFont, MindMap, MindMapListItem, Diary, DiaryAttachmentItem, DiaryMediaItem, DiaryTimeline, DiaryStats, Share, ShareInfo, SharedNoteContent, NoteVersion, ShareComment, NoteCommentListResponse, Workspace, WorkspaceAdminItem, WorkspaceMember, WorkspaceInvite, WorkspaceGroup, WorkspaceActivityCategory, WorkspaceActivityResponse, WorkspaceRole, WorkspaceFeatures, FileItem, FileDetail, FileListResponse, FileStats, FileSortKey, FileCategory, FileFilter, FileMyUploadsRef } from "@/types";
@@ -62,6 +65,7 @@ import {
   type ServerPathCandidate,
 } from "@/lib/serverUrl";
 import { withShareSessionHeader } from "@/lib/shareSession";
+import { diaryAttachmentPath, rememberDiaryAccessUrls } from "./diaryMediaAccess";
 import { clearFolderUnlockTokens, folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 import { getServerTransportUrl, rememberServerInstanceId } from "./serverEndpointState";
 import { isRootDocumentNotebookId } from "@/lib/rootDocumentCreatePolicy";
@@ -80,6 +84,7 @@ import {
   fetchWithAuthRefresh,
   getAccessToken,
   getRefreshToken,
+  isSameAuthSession,
   storeAuthTokens,
 } from "@/lib/authSession";
 import {
@@ -769,7 +774,10 @@ export function broadcastLogout(reason?: string): Promise<void> {
     .catch(() => { });
   // 桌面 full 模式会在页面启动时从主进程重新注入本地 token。
   // 会话失效后必须先清掉这份内存缓存，否则刷新会再次注入同一个失效 token。
-  return clearDesktopLocalAuthCache();
+  return Promise.all([
+    clearDesktopLocalAuthCache(),
+    clearMobileTaskWidgetOnLogout().catch(() => { /* 原生快照会在下次启动时重新校验 */ }),
+  ]).then(() => undefined);
 }
 
 /**
@@ -822,10 +830,18 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
   const requestScope = getOfflineQueueStorageKey();
   const token = getToken();
   const { sudoToken, _skipOfflineQueue, ...restOptions } = options || {};
-  const fullUrl = `${getBaseUrl()}${url}`;
+  const requestBaseUrl = getBaseUrl();
+  const fullUrl = `${requestBaseUrl}${url}`;
+  const isCurrentRequestScope = () => {
+    const currentToken = getToken();
+    return requestScope === getOfflineQueueStorageKey() && requestBaseUrl === getBaseUrl()
+      && (currentToken === token || Boolean(currentToken && token && isSameAuthSession(token, currentToken)));
+  };
 
   // ─── 离线队列拦截：网络不可达时直接入队，不发请求 ──────────────
   const method = (restOptions?.method || "GET").toUpperCase();
+  const isTaskMutation = /^\/(?:tasks|task-projects|task-reminders)(?:[/?]|$)/.test(url)
+    && /^(?:POST|PUT|PATCH|DELETE)$/.test(method);
   if (
     !_skipOfflineQueue &&
     !navigator.onLine &&
@@ -870,7 +886,8 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
     let connId: string | null = null;
     try {
       const fn = (window as any)?.__nowenGetConnectionId;
-      if (typeof fn === "function") connId = fn();
+      // 待办写入不需要笔记的连接标识，避免失败后触发可能重复提交的重试。
+      if (!isTaskMutation && typeof fn === "function") connId = fn();
     } catch {
       /* SSR / window 不可用时静默 */
     }
@@ -915,9 +932,10 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
       res = await fetchWithAuthRefresh(
         fullUrl,
         { ...restOptions, signal: linkedController.signal, headers: buildHeaders(true) },
-        getBaseUrl(),
+        requestBaseUrl,
       );
     } catch (firstErr: any) {
+      if (!isCurrentRequestScope()) throw firstErr;
       // 兜底：当后端 CORS allowHeaders 没把 X-Connection-Id 加进白名单时，
       //   带它的请求会在 OPTIONS 预检阶段直接被浏览器/WebView 拦下，抛
       //   TypeError: Failed to fetch。一旦发生，剥离这个自定义 header 重试一次：
@@ -930,7 +948,7 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
           res = await fetchWithAuthRefresh(
             fullUrl,
             { ...restOptions, signal: linkedController.signal, headers: buildHeaders(false) },
-            getBaseUrl(),
+            requestBaseUrl,
           );
           // eslint-disable-next-line no-console
           console.warn(
@@ -1006,7 +1024,9 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
       code === "USER_NOT_FOUND" ||
       code === "TOKEN_INVALID" ||
       code === "UNAUTHENTICATED";
-    if (token && sessionRevoked && !isSharePage) {
+    // 续期确认失效时可能已清除令牌，仍需清理当前服务器的桌面登录缓存。
+    const canClearSession = isCurrentRequestScope() || (!getToken() && requestBaseUrl === getBaseUrl());
+    if (token && sessionRevoked && !isSharePage && canClearSession) {
       if (shouldRetainNativeOfflineSession(code, token)) {
         try { window.dispatchEvent(new Event(MOBILE_SYNC_AUTH_REQUIRED_EVENT)); } catch { /* ignore */ }
         throw createHttpRequestError(res, errBody, "未授权");
@@ -1056,6 +1076,9 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
   }
   const data = await safeJson<T>(res, fullUrl);
   reconcileAcknowledgedDeletion(url, method, restOptions?.body, data);
+  if (isTaskMutation && isCurrentRequestScope()) {
+    notifyOtherDesktopTaskWindows(requestScope);
+  }
   return data;
 }
 
@@ -1326,6 +1349,12 @@ export interface EmbeddedMcpStatus {
   enabled: boolean;
   allowWrite: boolean;
   publicUrl: string;
+}
+
+/** 记下说说响应里的签名地址，原样返回。 */
+function rememberDiaryAccess<T extends { accessUrls?: Record<string, string> }>(diary: T): T {
+  rememberDiaryAccessUrls(diary?.accessUrls);
+  return diary;
 }
 
 export const api = {
@@ -2089,12 +2118,13 @@ export const api = {
     request<{ success: boolean }>("/notes/reorder/batch", { method: "PUT", body: JSON.stringify({ items }) }),
   /**
    * 搜索笔记（用于笔记引用）
-   * 只返回当前用户有权限访问的笔记
+   * 只返回当前用户有权限访问的笔记；传 workspaceId 时只在那个团队空间里找
    */
-  searchNotes: async (query: string, limit: number = 10): Promise<Array<{ id: string; title: string; notebookId: string; updatedAt: string }>> => {
+  searchNotes: async (query: string, limit: number = 10, workspaceId?: string | null): Promise<Array<{ id: string; title: string; notebookId: string; updatedAt: string }>> => {
     if (!query.trim()) return [];
     const params = new URLSearchParams();
     params.set("q", query.trim());
+    if (workspaceId) params.set("workspaceId", workspaceId);
     const data = await request<any>(`/search?${params.toString()}`);
     // 后端返回数组或 { items: [...] }，兼容处理
     const items = Array.isArray(data) ? data : (data?.items || []);
@@ -3658,7 +3688,7 @@ export const api = {
   // URL 导入：当前仅支持微信公众号文章
   //   - 带当前 workspaceId（个人空间不带），让导入的笔记落到正确的空间
   //   - 后端会顺手把文章里的图片下载到 attachments 目录，url 改写为 /api/attachments/<id>
-  urlImport: (url: string, notebookId?: string) => {
+  urlImport: (url: string, notebookId?: string, parentId?: string | null) => {
     const ws = getCurrentWorkspace();
     const qs = ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : "";
     return request<{
@@ -3668,10 +3698,11 @@ export const api = {
       author?: string;
       publishDate?: string;
       notebookId: string;
+      parentId?: string | null;
       images: { downloaded: number; failed: number };
     }>(`/url-import${qs}`, {
       method: "POST",
-      body: JSON.stringify({ url, notebookId }),
+      body: JSON.stringify({ url, notebookId, parentId }),
     });
   },
 
@@ -3724,7 +3755,7 @@ export const api = {
   postDiary: (data: { contentText: string; mood?: string; images?: string[]; media?: DiaryMediaItem[]; attachments?: DiaryAttachmentItem[]; createdAt?: string }) => {
     const ws = getCurrentWorkspace();
     const qs = ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : "";
-    return request<Diary>(`/diary${qs}`, { method: "POST", body: JSON.stringify(data) });
+    return request<Diary>(`/diary${qs}`, { method: "POST", body: JSON.stringify(data) }).then(rememberDiaryAccess);
   },
   getDiaryTimeline: (
     cursor?: string,
@@ -3744,7 +3775,10 @@ export const api = {
     const ws = workspaceOverride ?? getCurrentWorkspace();
     if (ws && ws !== "personal") params.set("workspaceId", ws);
     const qs = params.toString();
-    return request<DiaryTimeline>(`/diary/timeline${qs ? `?${qs}` : ""}`);
+    return request<DiaryTimeline>(`/diary/timeline${qs ? `?${qs}` : ""}`).then((timeline) => {
+      timeline?.items?.forEach(rememberDiaryAccess);
+      return timeline;
+    });
   },
   deleteDiary: (id: string) => request(`/diary/${id}`, { method: "DELETE" }),
   /**
@@ -3759,7 +3793,7 @@ export const api = {
     request<Diary>(`/diary/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
-    }),
+    }).then(rememberDiaryAccess),
   getDiaryStats: (range?: { from?: string; to?: string; mediaType?: string; mood?: string; q?: string }) => {
     const params = new URLSearchParams();
     if (range?.from) params.set("from", range.from);
@@ -3994,13 +4028,23 @@ export const api = {
           { status: res.status },
         );
       }
-      return res.json();
+      const uploaded = await res.json();
+      rememberDiaryAccessUrls(uploaded?.accessUrls);
+      return uploaded;
     },
     /** 删除一张悬空（未发布）的图片。已发布的图片只能通过删除整条说说级联清理。 */
     remove: (id: string) =>
       request<{ success: boolean }>(`/diary/attachments/${id}`, { method: "DELETE" }),
+    /** 为草稿、手机端本地时间线里的附件换取签名地址。 */
+    sign: async (ids: string[]): Promise<void> => {
+      if (!ids.length) return;
+      const result = await request<{ accessUrls?: Record<string, string> }>("/diary/attachments/access-urls", {
+        method: "POST", body: JSON.stringify({ ids: ids.slice(0, 500) }), _skipOfflineQueue: true,
+      });
+      rememberDiaryAccessUrls(result?.accessUrls);
+    },
     /** 拼出图片完整 URL，给 <img src> 用。 */
-    urlFor: (id: string): string => `${getBaseUrl()}/diary/attachments/${id}`,
+    urlFor: (id: string): string => `${getBaseUrl()}${diaryAttachmentPath(id).replace(/^\/api/, "")}`,
   },
 
   // ========== Files（文件管理模块：统一查看/上传/删除附件资源）==========
@@ -4193,7 +4237,7 @@ export const api = {
      * Y4: 自动把 workspaceId 作为 query 传给后端；后端会把 holder note 与
      *     attachments.workspaceId 一起落到对应 scope。
      */
-    upload: async (file: File, opts: { noteId?: string; notebookId?: string; folderId?: string; signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void } = {}): Promise<FileItem> => {
+    upload: async (file: File, opts: { noteId?: string; notebookId?: string; folderId?: string; workspaceId?: string | null; signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void } = {}): Promise<FileItem> => {
       const token = getToken();
       const form = new FormData();
       form.append("file", file);
@@ -4201,7 +4245,7 @@ export const api = {
       if (opts.noteId) form.append("noteId", opts.noteId);
       if (opts.notebookId) form.append("notebookId", opts.notebookId);
       if (opts.folderId) form.append("folderId", opts.folderId);
-      const ws = getCurrentWorkspace();
+      const ws = opts.workspaceId === undefined ? getCurrentWorkspace() : opts.workspaceId;
       const qs = ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : "";
       const transport = opts.onProgress && !isNativeCapacitorUploadRuntime()
         ? fileUploadProgressFetch(opts.onProgress, file.size) : resolveUploadFetch(form);
@@ -4221,8 +4265,41 @@ export const api = {
     },
   },
 
+  /** 图节点的附件：空间跟着图走，与当前打开的工作区无关。 */
+  mindMapFiles: {
+    list: (map: Pick<MindMap, "workspaceId">, params: { q?: string; sort?: FileSortKey; page?: number; pageSize?: number } = {}): Promise<FileListResponse> =>
+      api.files.list({ ...params, workspaceId: map.workspaceId || "personal" }),
+    get: (id: string): Promise<FileDetail> => api.files.get(encodeURIComponent(id)),
+    /** 上传可能按内容去重到某篇笔记名下的文件，所以之后一律再 attach 一次。 */
+    upload: async (map: Pick<MindMap, "id" | "workspaceId">, file: File): Promise<FileItem> => {
+      const { id } = await api.files.upload(file, { workspaceId: map.workspaceId || "personal" });
+      return api.mindMapFiles.attach(map, id);
+    },
+    /** 校验权限和空间。笔记名下的文件会在文件库里另存一份，返回的 id 可能与传入的不同，节点要记返回的这个。 */
+    attach: (map: Pick<MindMap, "id" | "workspaceId">, id: string): Promise<FileItem> =>
+      withAttachmentAccess(request<FileItem & AttachmentAccessResponse>(`/files/${encodeURIComponent(id)}/prepare-insert`, {
+        method: "POST", body: JSON.stringify({ mindmapId: map.id }),
+      })),
+  },
+
+  /**
+   * 脑图分支转成的任务：空间跟着图走。重复提交同一个 requestId 不会重复创建。
+   * 不进离线队列：离线任务用的是临时编号，不能写进图里。
+   */
+  mindMapTasks: {
+    /** 包括已归档的任务。 */
+    list: (map: Pick<MindMap, "workspaceId">): Promise<Task[]> =>
+      request<Task[]>(`/tasks?filter=history${map.workspaceId ? `&workspaceId=${encodeURIComponent(map.workspaceId)}` : ""}`),
+    create: (map: Pick<MindMap, "workspaceId">, data: BranchTaskRequest): Promise<Task> =>
+      request<Task>(`/tasks${map.workspaceId ? `?workspaceId=${encodeURIComponent(map.workspaceId)}` : ""}`, {
+        method: "POST", body: JSON.stringify(data), _skipOfflineQueue: true,
+      }),
+    /** 当前设备的任务中心能否显示这个空间的任务。 */
+    canOpen: (() => true) as (map: Pick<MindMap, "workspaceId">) => boolean,
+  },
+
   // Shares (分享管理)
-  createShare: (data: { noteId: string; permission?: string; password?: string; expiresAt?: string; maxViews?: number }) =>
+  createShare: (data: { noteId?: string; mindmapId?: string; permission?: string; password?: string; expiresAt?: string; maxViews?: number }) =>
     request<Share>("/shares", { method: "POST", body: JSON.stringify(data) }),
   getShares: () => request<Share[]>("/shares"),
   getShareManagement: (params: import("@/types").ShareManagementQuery = {}) => {
@@ -4238,6 +4315,7 @@ export const api = {
     return request<import("@/types").ShareManagementResponse>(`/shares?${qs.toString()}`);
   },
   getSharesByNote: (noteId: string) => request<Share[]>(`/shares/note/${noteId}`),
+  getSharesByMindMap: (mindmapId: string) => request<Share[]>(`/shares/mindmap/${mindmapId}`),
   getShare: (id: string) => request<Share>(`/shares/${id}`),
   updateShare: (id: string, data: Partial<{ permission: string; password: string | null; expiresAt: string | null; maxViews: number | null; isActive: number; resetViews: boolean; rotateToken: boolean }>) =>
     request<Share>(`/shares/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -4311,9 +4389,18 @@ export const api = {
 
   updateSharedContent: async (
     token: string,
-    data: { title?: string; content: string; contentText: string; contentFormat?: string | null; version?: number; guestName: string },
+    data: {
+      title?: string;
+      content?: string;
+      contentText?: string;
+      contentFormat?: string | null;
+      version?: number;
+      guestName: string;
+      mindmapData?: string;
+      expectedUpdatedAt?: string;
+    },
     accessToken?: string,
-  ): Promise<{ success: true; noteId: string; title: string; contentFormat?: string | null; version: number; updatedAt: string; guestName: string }> => {
+  ): Promise<{ success?: true; noteId?: string; mindmapId?: string; title: string; mindmapData?: string; contentFormat?: string | null; version: number; updatedAt: string; guestName?: string }> => {
     const headers = withShareSessionHeader({
       "Content-Type": "application/json",
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -5517,6 +5604,7 @@ export const api = {
     getStorageConfig: () =>
       request<{
         enabled: boolean;
+        directDownload: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5530,6 +5618,7 @@ export const api = {
     putStorageConfig: (
       input: {
         enabled: boolean;
+        directDownload?: boolean;
         endpoint: string;
         region?: string;
         bucket: string;
@@ -5541,6 +5630,7 @@ export const api = {
     ) =>
       request<{
         enabled: boolean;
+        directDownload: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5554,6 +5644,7 @@ export const api = {
     deleteStorageConfig: (sudoToken?: string) =>
       request<{
         enabled: boolean;
+        directDownload: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5766,6 +5857,13 @@ export const api = {
         byToken: Array<{ tokenId: string; name: string; count: number }>;
       }>(`/tokens/usage?days=${days}`),
   },
+};
+
+// 桌面待办小窗直接复用已确认的 REST 路径，避免第二个窗口并行重放主窗的离线队列。
+export const confirmedTaskApi = {
+  getTasks: api.getTasks,
+  createTask: api.createTask,
+  updateTask: api.updateTask,
 };
 
 /**

@@ -378,7 +378,7 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
               {mobileControlsCollapsed ? <PanelTopOpen size={16} /> : <PanelTopClose size={16} />}
             </button>
           )}
-          <span data-sidebar-title="" className={cn("min-w-0 truncate font-semibold", variant === "mobile" ? "text-[15px] tracking-tight" : "text-sm")}>{siteConfig.title && siteConfig.title !== "nowen-note" ? siteConfig.title : "Nowen Note"}</span>
+          <span data-sidebar-title="" className={cn("min-w-0 truncate font-semibold", variant === "mobile" ? "text-[15px] tracking-tight" : "text-sm")}>{siteConfig.title && siteConfig.title !== "nowen-note" ? siteConfig.title : t("auth.appTitle")}</span>
         </div>
         {variant === "desktop" && railMode === "hidden" ? (
           noteWorkspaceActive ? (

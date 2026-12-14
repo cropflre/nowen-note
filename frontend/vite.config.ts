@@ -1,7 +1,7 @@
 import path from "path"
 import fs from "node:fs"
 import react from "@vitejs/plugin-react"
-import { defineConfig } from "vite"
+import { defineConfig, type Plugin } from "vite"
 
 // 读取根 package.json 的 version，注入到前端以便 UI 展示真实版本号
 // （release.sh 会在发布时更新根 package.json 的 version 字段）
@@ -10,12 +10,27 @@ const rootPkg = JSON.parse(
 ) as { version?: string }
 const APP_VERSION = rootPkg.version || "0.0.0"
 
+/**
+ * React Flow 用 BigInt 做刷新计数器，Chrome 64–66 和 Safari 13 没有 BigInt，一渲染就报错。
+ * 只把这个包里的计数器换成普通数字；不在全局补 BigInt，免得其他库误判运行环境。
+ */
+function reactFlowWithoutBigInt(): Plugin {
+  return {
+    name: "nowen:react-flow-without-bigint",
+    apply: "build",
+    transform(code, id) {
+      if (!id.includes("/node_modules/@xyflow/react/") || !code.includes("BigInt(")) return null
+      return { code: code.replace(/\bBigInt\(/g, "Number("), map: null }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => ({
   // Electron 远端/API-only 模式会直接加载打包后的 frontend/dist/index.html。
   // 使用相对 base，确保 file:// 下 /assets 不会解析到磁盘根目录。
   base: process.env.VITE_NOWEN_CLOUDFLARE === "1" ? "/" : "./",
   root: path.resolve(__dirname),
-  plugins: [react()],
+  plugins: [react(), reactFlowWithoutBigInt()],
   define: {
     // 编译期常量；使用 JSON.stringify 确保是带引号的字符串字面量
     __APP_VERSION__: JSON.stringify(
@@ -166,6 +181,8 @@ export default defineConfig(({ mode }) => ({
     modulePreload: { polyfill: true },
     // 降低 chunk 大小警告阈值
     chunkSizeWarningLimit: 2000,
+    // 打印 gzip 体积那一步正好在内存最高的时候，4 GB 上限下会偶发内存不足；体积由 verify:bundle 单独检查。
+    reportCompressedSize: false,
     rollupOptions: {
       output: {
         // 把首屏必需依赖与低频导出/Markdown 依赖分开。此前 vendor-lib 同时包含

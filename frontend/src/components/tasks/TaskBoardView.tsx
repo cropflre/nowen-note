@@ -106,7 +106,7 @@ export function TaskBoardView({
   };
 
   return (
-    <div className="flex gap-3.5 overflow-x-auto overflow-y-hidden px-4 md:px-6 py-4 h-full bg-gradient-to-br from-transparent via-transparent to-indigo-500/[0.025] dark:to-indigo-500/[0.05]">
+    <div className="flex min-h-0 flex-1 gap-3.5 overflow-x-auto overflow-y-hidden px-4 md:px-6 py-4 bg-gradient-to-br from-transparent via-transparent to-indigo-500/[0.025] dark:to-indigo-500/[0.05]">
       {COLUMNS.map((col) => {
         const columnTasks = grouped[col.key];
         const toneRing = col.key === "doing"

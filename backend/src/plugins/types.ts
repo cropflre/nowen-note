@@ -12,6 +12,8 @@ export interface ExtensionPlatformFeatureFlags {
   experimentalDocumentTypes: boolean;
   /** Editor actions (contribution contract v5); fail-closed, independent of the V2.1 declarative gate. */
   editorActions: boolean;
+  /** Open extension platform (API V4): no install approval, relaxed V2/V3 quotas, in-process plugins. */
+  openMode: boolean;
 }
 
 export const PLUGIN_PERMISSIONS = [
@@ -25,6 +27,7 @@ export const PLUGIN_PERMISSIONS = [
   "plugin-storage:read", "plugin-storage:write",
   "external:fetch", "secrets:use",
   "capture:write",
+  "ai:invoke", "editor:write",
 ] as const;
 
 export type PluginPermission = typeof PLUGIN_PERMISSIONS[number];
@@ -111,6 +114,8 @@ export interface PluginManifestV1 {
   permissions: PluginPermission[];
   permissionConfig?: {
     externalFetchHosts?: string[];
+    allowLocalHttp?: boolean;
+    allowAnyHost?: boolean;
   };
   actions: PluginActionManifest[];
   events?: string[];
@@ -212,6 +217,15 @@ export interface PluginEditorActionContribution {
   uiPlatform?: Array<"web" | "desktop" | "android" | "ios">;
 }
 
+export interface PluginImageUploadHandlerContribution {
+  id: string;
+  label: string;
+  description?: string;
+  action: string;
+  acceptMimeTypes?: string[];
+  maxFileBytes?: number;
+}
+
 export interface PluginContributionManifest {
   inboundWebhooks?: PluginInboundWebhookContribution[];
   commands?: PluginCommandContribution[];
@@ -223,6 +237,7 @@ export interface PluginContributionManifest {
   promptPacks?: PluginPromptPackContribution[];
   uiComponents?: PluginUiActionContribution[];
   editorActions?: PluginEditorActionContribution[];
+  imageUploadHandlers?: PluginImageUploadHandlerContribution[];
 }
 
 export interface PluginInboundWebhookContribution {
@@ -263,7 +278,7 @@ interface PluginManifestV2Base {
   uiPlatform?: Array<"web" | "desktop" | "android" | "ios">;
   output?: Record<string, unknown>;
   permissions: PluginPermission[];
-  permissionConfig?: { externalFetchHosts?: string[] };
+  permissionConfig?: { externalFetchHosts?: string[]; allowLocalHttp?: boolean; allowAnyHost?: boolean };
   extensionDependencies?: Record<string, string>;
 }
 
@@ -324,20 +339,82 @@ export interface PluginManifestV3 {
   };
 }
 
+/** API V4 runs inside the Nowen process and page with full trust; it only loads while open mode is on. */
+export interface PluginManifestV4 {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  apiVersion: 4;
+  runtime: "unrestricted";
+  publisher?: string;
+  engines?: { nowen?: string };
+  categories?: string[];
+  keywords?: string[];
+  icon?: string;
+  /** Informational: in-process code is not sandboxed. Omitted or ["*"] both mean "everything". */
+  permissions?: PluginPermission[] | ["*"];
+  entries: {
+    /** Resident backend entry (ESM), e.g. "server/index.mjs". */
+    server?: string;
+    /** Native frontend entry (ESM), e.g. "frontend/index.js". */
+    frontend?: string;
+    styles?: string[];
+    /** Static files served from /api/ext-assets/:pluginId/*; defaults to "assets". */
+    assetsDir?: string;
+  };
+  contributes?: Partial<PluginContributionManifest> & {
+    appPages?: Array<{
+      id: string;
+      title: string;
+      entry: string;
+      platforms?: Array<"web" | "desktop" | "android" | "ios">;
+    }>;
+    widgets?: import("./dashboardV3.js").PluginWidgetV3[];
+  };
+}
+
 // V3 apps have no Node/QuickJS entry; UI scripts are isolated browser assets.
-export type PluginManifest = PluginManifestV1 | PluginManifestV2 | PluginManifestV3;
+export type PluginManifest = PluginManifestV1 | PluginManifestV2 | PluginManifestV3 | PluginManifestV4;
 
 export function isDeclarativePluginManifest(manifest: PluginManifest): manifest is PluginManifestV2Declarative | PluginManifestV3 {
   return manifest.runtime === "declarative";
 }
 
 export function pluginManifestMain(manifest: PluginManifest): string {
+  if (manifest.apiVersion === 4) return manifest.entries.server || "";
   return isDeclarativePluginManifest(manifest) ? "" : manifest.main;
 }
 
 export function pluginManifestActions(manifest: PluginManifest): PluginActionManifest[] {
-  return isDeclarativePluginManifest(manifest) ? [] : manifest.actions;
+  return manifest.apiVersion === 4 || isDeclarativePluginManifest(manifest) ? [] : manifest.actions;
 }
+
+/** Files a V4 manifest names directly; a package or development directory must contain all of them. */
+export function manifestFilesV4(manifest: PluginManifestV4): string[] {
+  const { server, frontend, styles = [] } = manifest.entries;
+  return [...new Set([
+    manifest.icon, server, frontend, ...styles,
+    ...(manifest.contributes?.appPages || []).map((page) => page.entry),
+    ...(manifest.contributes?.automationTemplates || []).map((template) => template.file),
+  ].filter((file): file is string => Boolean(file)))];
+}
+
+/** Permissions that get an approval row. V4's "everything" has nothing to approve one by one. */
+export function pluginManifestPermissions(manifest: PluginManifest): PluginPermission[] {
+  return (manifest.permissions || []).filter((permission): permission is PluginPermission => permission !== "*");
+}
+
+export function pluginManifestPublisher(manifest: PluginManifest): string | null {
+  return manifest.apiVersion === 1 ? null : manifest.publisher || null;
+}
+
+export function pluginManifestConnections(manifest: PluginManifest): PluginConnectionManifest[] {
+  return manifest.apiVersion === 4 ? [] : manifest.connections || [];
+}
+
+/** These run a V1/V2 Action or a V3 page. V4 has neither, so it may declare them but Nowen does not offer them. */
+export const CONTRIBUTIONS_NOT_IN_V4 = ["inboundWebhooks", "commands", "menus", "editorActions", "imageUploadHandlers", "widgets"] as const;
 
 export interface PluginRegistryRecord {
   id: string;

@@ -20,6 +20,17 @@ export const HOST_API_BUDGETS = deepFreeze({
 
 export const HOST_API_CONTRACT = deepFreeze([
   {
+    "method": "ai.chat",
+    "sinceApiVersion": 2,
+    "permission": "ai:invoke",
+    "runtimes": [
+      "node-action",
+      "sandbox-js"
+    ],
+    "maxArgsBytes": 262144,
+    "maxResultBytes": 1048576
+  },
+  {
     "method": "attachments.get",
     "sinceApiVersion": 1,
     "permission": "attachments:read",
@@ -499,10 +510,13 @@ export const V2_COMBINATION_PLUGIN_PERMISSIONS = deepFreeze([
 ] as const) satisfies readonly PluginPermission[];
 
 export const V2_SUPPORTED_PLUGIN_PERMISSIONS = deepFreeze([
+  "ai:invoke",
   "attachments:read",
+  "attachments:write",
   "capture:write",
   "diary:read",
   "diary:write",
+  "editor:write",
   "external:fetch",
   "mindmaps:read",
   "mindmaps:write",

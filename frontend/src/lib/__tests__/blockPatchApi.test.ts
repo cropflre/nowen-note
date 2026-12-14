@@ -138,4 +138,43 @@ describe("block patch API client", () => {
   it("creates retry-safe operation identifiers", () => {
     expect(createBlockPatchOperationId()).toMatch(/^block-patch-/);
   });
+
+  it("includes X-Connection-Id header when realtime connection id is available", async () => {
+    const win = window as typeof window & { __nowenGetConnectionId?: () => string | null };
+    const previous = win.__nowenGetConnectionId;
+    win.__nowenGetConnectionId = () => "ws-conn-self-1";
+    try {
+      const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+        success: true,
+        noteId: "note-1",
+        title: "Note",
+        version: 2,
+        updatedAt: "2026-07-23T10:00:00.000Z",
+        content: JSON.stringify({ type: "doc", content: [] }),
+        contentText: "",
+        contentFormat: "tiptap-json",
+        notebookId: "notebook-1",
+        operationCount: 1,
+        affectedBlockIds: ["blk_alpha00"],
+        deletedBlockIds: [],
+        createdBlocks: [],
+        blocks: [],
+        indexUpdateMode: "incremental",
+        indexUpdateKind: "leaf",
+        indexedBlockIds: ["blk_alpha00"],
+        contentChangedByNormalization: false,
+      }), { status: 200, headers: { "Content-Type": "application/json" } }));
+
+      await patchTiptapBlocks("note-1", {
+        expectedNoteVersion: 1,
+        operationId: "block-patch-conn-id-test",
+        operations: [{ type: "update", blockId: "blk_alpha00", text: "/" }],
+      });
+
+      expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("X-Connection-Id")).toBe("ws-conn-self-1");
+    } finally {
+      if (previous === undefined) delete win.__nowenGetConnectionId;
+      else win.__nowenGetConnectionId = previous;
+    }
+  });
 });

@@ -49,7 +49,7 @@ export function ExtensionCard({
   const primary = cardActionFor(listing, appPagesAvailable);
   const chips = statusChips(listing, t);
   const accent = CATEGORY_CARD_ACCENT[listing.category];
-  const meta = [listing.publisher, t(`extensionCenter.category.${listing.category}`)].filter(Boolean).join(" · ");
+  const meta = [listing.author || listing.publisher, t(`extensionCenter.category.${listing.category}`)].filter(Boolean).join(" · ");
 
   if (spotlight) {
     return (

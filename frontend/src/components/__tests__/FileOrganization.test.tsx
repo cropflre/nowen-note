@@ -9,10 +9,11 @@ const mocks = vi.hoisted(() => ({ list: vi.fn(), move: vi.fn(), get: vi.fn(), ac
 vi.mock("@/lib/api", () => ({
   api: { attachmentFolders: { list: mocks.list }, files: { move: mocks.move, get: mocks.get, setExternalAccess: mocks.access } },
   getCurrentWorkspace: () => "personal",
+  getBaseUrl: () => "https://notes.test/api",
   resolveAttachmentUrl: (url: string) => `http://localhost${url}`,
 }));
 vi.mock("@/hooks/useSiteSettings", () => ({ useSiteSettings: () => ({ siteConfig: {} }) }));
-vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: mocks.error } }));
+vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), info: vi.fn(), error: mocks.error } }));
 vi.mock("@/lib/clipboard", () => ({ copyText: mocks.copied }));
 vi.mock("@/components/attachmentPreview/AttachmentPreview", () => ({ default: () => <div>Preview</div> }));
 vi.mock("@/components/fileExplorer/AssetTagEditor", () => ({ default: () => null }));
@@ -80,7 +81,41 @@ describe("file organization controls", () => {
     expect(container.textContent).toContain("fileManager.externalDisabled");
     expect(container.textContent).toContain("Preview");
     expect(container.textContent).toContain("attachmentDetail.downloadFile");
+    expect(container.textContent).not.toContain("attachmentDetail.openWith");
     expect(container.textContent).not.toContain("attachmentDetail.copyFormat");
+  });
+
+  it("uses a fresh signed attachment for Open With and treats cancellation silently", async () => {
+    const openWithApp = vi.fn().mockResolvedValue({ ok: false, error: "CANCELLED" });
+    vi.stubGlobal("nowenDesktop", { isDesktop: true, attachments: { openWithApp } });
+    await act(async () => { root.render(<AttachmentDetailDrawer attachmentId={detail.id} onClose={vi.fn()} />); });
+    mocks.get.mockResolvedValueOnce({ ...detail, accessUrls: { [detail.id]: detail.url + "?sig=test&exp=123&scope=user" } });
+    await click("attachmentDetail.openWith");
+    expect(openWithApp).toHaveBeenCalledWith({
+      apiBase: "https://notes.test/api", kind: "attachments", attachmentId: detail.id,
+      signature: { sig: "test", exp: "123", scope: "user" },
+    });
+    expect(mocks.error).not.toHaveBeenCalled();
+    await click("attachmentDetail.openWith");
+    expect(openWithApp).toHaveBeenCalledTimes(1);
+    expect(mocks.error).toHaveBeenCalledWith("attachmentDetail.openWithFailed");
+  });
+
+  it("DCC-006: discards a delayed Open With signature after switching servers", async () => {
+    const openWithApp = vi.fn();
+    vi.stubGlobal("nowenDesktop", { isDesktop: true, attachments: { openWithApp } });
+    await act(async () => { root.render(<AttachmentDetailDrawer attachmentId={detail.id} onClose={vi.fn()} />); });
+    mocks.get.mockImplementationOnce(async () => {
+      localStorage.setItem("nowen-server-url", "https://another.test");
+      return { ...detail, accessUrls: { [detail.id]: detail.url + "?sig=test&exp=123&scope=user" } };
+    });
+    try {
+      await click("attachmentDetail.openWith");
+      expect(openWithApp).not.toHaveBeenCalled();
+      expect(mocks.error).not.toHaveBeenCalled();
+    } finally {
+      localStorage.removeItem("nowen-server-url");
+    }
   });
 
   it("retains the last confirmed access state on API failure", async () => {

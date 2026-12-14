@@ -1,0 +1,242 @@
+/* --flow-scale 是画布缩放的倒数，手柄和点击区乘上它，缩小画布后仍然点得到。 */
+.flow-canvas {
+  --flow-scale: 1;
+  --flow-hit-out: 14px;
+  --flow-hit-in: 5px;
+  --flow-hit-side: 10px;
+  --xy-selection-background-color: rgba(59, 130, 246, 0.08);
+  --xy-selection-border: 1px solid rgba(59, 130, 246, 0.5);
+}
+
+/* 拖线、框选时不要选中图上的文字。 */
+.flow-canvas .react-flow {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 框选后的整块遮罩会挡住节点和工具条，直接拖选中的节点即可。 */
+.flow-canvas .react-flow__nodesselection {
+  display: none;
+}
+
+.flow-canvas .react-flow__pane.selection {
+  cursor: default;
+}
+
+.flow-canvas .react-flow__node::after {
+  content: "";
+  position: absolute;
+  top: calc(-5px * var(--flow-scale));
+  right: calc(-5px * var(--flow-scale));
+  bottom: calc(-5px * var(--flow-scale));
+  left: calc(-5px * var(--flow-scale));
+  border: calc(1.5px * var(--flow-scale)) solid transparent;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.flow-canvas .react-flow__node.flow-match::after {
+  border-color: #f59e0b;
+}
+
+.flow-canvas .react-flow__node.flow-match-active::after {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.flow-canvas .react-flow__node.selected::after {
+  border-color: #3b82f6;
+}
+
+.flow-canvas .react-flow__node.flow-editing text {
+  visibility: hidden;
+}
+
+/* 备注和链接只在编辑器里显示，不占节点的文字位置。 */
+.flow-node-badges {
+  position: absolute;
+  top: -9px;
+  right: 6px;
+  display: flex;
+  pointer-events: all;
+}
+
+.flow-node-badges > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #3b82f6;
+  cursor: pointer;
+}
+
+/* 文件名由 SVG 画出，这里只是盖在上面的点击区。 */
+.flow-node-attachments {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: all;
+}
+
+/* 手机端全局样式会把按钮和链接撑到至少 36px，这里还原成画面上的大小。 */
+.flow-node-badges > *,
+.flow-node-attachments {
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+/* 连接点本身不占尺寸，正好落在节点边上；圆点和点击区由伪元素画出。 */
+.flow-canvas .flow-handle {
+  right: auto;
+  bottom: auto;
+  width: 0;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: none;
+  transform: none;
+}
+
+.flow-canvas .flow-handle::before,
+.flow-canvas .flow-handle::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.flow-canvas .flow-handle::before {
+  top: calc(-5px * var(--flow-scale));
+  left: calc(-5px * var(--flow-scale));
+  width: calc(10px * var(--flow-scale));
+  height: calc(10px * var(--flow-scale));
+  border: calc(1.5px * var(--flow-scale)) solid #3b82f6;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0;
+}
+
+/* 点击区主要往节点外伸：缩小画布后节点变小，也还留得出地方拖动节点本身。 */
+.flow-canvas .react-flow__handle-top::after,
+.flow-canvas .react-flow__handle-bottom::after {
+  left: calc(var(--flow-hit-side) * -1 * var(--flow-scale));
+  width: calc(var(--flow-hit-side) * 2 * var(--flow-scale));
+  height: calc((var(--flow-hit-out) + var(--flow-hit-in)) * var(--flow-scale));
+}
+
+.flow-canvas .react-flow__handle-left::after,
+.flow-canvas .react-flow__handle-right::after {
+  top: calc(var(--flow-hit-side) * -1 * var(--flow-scale));
+  width: calc((var(--flow-hit-out) + var(--flow-hit-in)) * var(--flow-scale));
+  height: calc(var(--flow-hit-side) * 2 * var(--flow-scale));
+}
+
+.flow-canvas .react-flow__handle-top::after {
+  top: calc(var(--flow-hit-out) * -1 * var(--flow-scale));
+}
+
+.flow-canvas .react-flow__handle-bottom::after {
+  top: calc(var(--flow-hit-in) * -1 * var(--flow-scale));
+}
+
+.flow-canvas .react-flow__handle-left::after {
+  left: calc(var(--flow-hit-out) * -1 * var(--flow-scale));
+}
+
+.flow-canvas .react-flow__handle-right::after {
+  left: calc(var(--flow-hit-in) * -1 * var(--flow-scale));
+}
+
+.flow-canvas .react-flow__node:hover .flow-handle.connectionindicator::before,
+.flow-canvas .react-flow__node.selected .flow-handle.connectionindicator::before,
+.flow-canvas .flow-handle.connectingfrom::before,
+.flow-canvas .flow-handle.connectingto::before {
+  opacity: 1;
+}
+
+.flow-canvas .flow-handle.connectingto::before {
+  background: #3b82f6;
+}
+
+.flow-edge-highlight,
+.flow-edge-hit {
+  fill: none;
+  stroke: transparent;
+}
+
+.flow-edge-highlight {
+  stroke-width: calc(8px * var(--flow-scale));
+  pointer-events: none;
+}
+
+.flow-edge-hit {
+  stroke-width: calc(18px * var(--flow-scale));
+  pointer-events: stroke;
+}
+
+.flow-edge-label-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.flow-edge-bend {
+  pointer-events: all;
+  touch-action: none;
+}
+
+.react-flow__edge.selected .flow-edge-highlight {
+  stroke: rgba(59, 130, 246, 0.3);
+}
+
+.react-flow__edge.flow-match .flow-edge-highlight {
+  stroke: rgba(245, 158, 11, 0.35);
+}
+
+.react-flow__edge.flow-match-active .flow-edge-highlight {
+  stroke: rgba(245, 158, 11, 0.7);
+}
+
+/* 选中连线两端的圆圈：拖到别的连接点上重新接。 */
+.flow-canvas .react-flow__edgeupdater {
+  fill: rgba(59, 130, 246, 0.2);
+  stroke: #3b82f6;
+}
+
+@media (pointer: coarse) {
+  .flow-canvas {
+    --flow-hit-out: 22px;
+    --flow-hit-in: 4px;
+    --flow-hit-side: 18px;
+  }
+
+  .flow-node-badges > *::after {
+    content: "";
+    position: absolute;
+    top: -10px;
+    right: -2px;
+    bottom: -10px;
+    left: -2px;
+  }
+
+  /* 触屏上先选中节点才能从边上拉线，避免拖动节点时误连。 */
+  .flow-canvas .react-flow__node:not(.selected) .flow-handle {
+    pointer-events: none;
+  }
+
+  /* React Flow 的重新接线只支持鼠标；触屏用工具条里的“出入边”调整。 */
+  .flow-canvas .react-flow__edgeupdater {
+    display: none;
+  }
+
+  .flow-edge-hit {
+    stroke-width: calc(28px * var(--flow-scale));
+  }
+}

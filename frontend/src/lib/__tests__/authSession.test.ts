@@ -90,6 +90,23 @@ describe("account changes during authentication retries", () => {
     expect(request).toHaveBeenCalledOnce();
     expect(localStorage.getItem("nowen-token")).toBe(token("account-b"));
   });
+  it("DCC-006: retries a write after token renewal only within the original session", async () => {
+    const loginToken = (jti: string, iat: number) => `e30.${btoa(JSON.stringify({ userId: "account-a", jti, iat, tver: 1 }))}.signature`;
+    const original = loginToken("first-login", 1);
+    for (const [next, status] of [[loginToken("first-login", 2), 200], [loginToken("new-login", 2), 401]] as const) {
+      storeAuthTokens({ token: original, refreshToken: "first-refresh" });
+      const request = vi.fn().mockImplementationOnce(async () => {
+        storeAuthTokens({ token: next, refreshToken: "current-refresh" });
+        return new Response(null, { status: 401 });
+      }).mockResolvedValue(new Response(null, { status: 200 }));
+      const response = await fetchWithAuthRefresh("https://nas.example/api/tasks", {
+        method: "POST", headers: { Authorization: `Bearer ${original}` }, body: '{"title":"pending task"}',
+      }, "https://nas.example/api", request);
+      expect(response.status).toBe(status);
+      expect(request).toHaveBeenCalledTimes(status === 200 ? 2 : 1);
+      expect(localStorage.getItem("nowen-token")).toBe(next);
+    }
+  });
   it("does not replace or clear a new account with a late refresh result", async () => {
     for (const status of [200, 401]) {
       storeAuthTokens({ token: token("account-a"), refreshToken: "refresh-a" });

@@ -1,10 +1,40 @@
-import { Editor } from "@tiptap/core";
+import { Editor, type JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
-import "@/lib/imageNodeTransformBootstrap";
 import { tiptapExtensions } from "@/lib/importService";
 import { repairTiptapJson } from "@/lib/tiptapSchemaRepair";
 
 describe("repairTiptapJson", () => {
+  it("DCC-002: retains the saved orientation of an inline image when the repair schema loads before the transform bootstrap", async () => {
+    // 导入与修复 schema 已通过静态依赖构建，此时才加载应用的懒加载初始化模块。
+    await import("@/lib/imageNodeTransformBootstrap");
+    const attrs = {
+      src: "/api/attachments/5bc403c1-2c1f-4541-ba2a-c8e9ab1b5fbd",
+      alt: "Inline image",
+      width: 320,
+      height: 160,
+      rotation: 270,
+      flipX: true,
+      border: "none",
+    };
+    const repaired = repairTiptapJson({
+      type: "doc",
+      content: [{
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Before" },
+          { type: "image", attrs },
+          { type: "text", text: "After" },
+        ],
+      }],
+    }) as JSONContent;
+
+    expect(repaired.content?.[0]?.content).toMatchObject([
+      { type: "text", text: "Before" },
+      { type: "image", attrs },
+      { type: "text", text: "After" },
+    ]);
+  });
+
   it("wraps a legacy root image in a paragraph for the inline image schema", () => {
     const repaired = repairTiptapJson({
       type: "doc",

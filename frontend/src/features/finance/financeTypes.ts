@@ -25,6 +25,7 @@ export interface FinanceAccount {
 }
 
 export interface FinanceCategory {
+  parentId?: string | null;
   id: string;
   kind: FinanceCategoryKind;
   name: string;
@@ -39,6 +40,7 @@ export interface FinanceTransaction {
   type: FinanceTransactionType;
   amountCents: number;
   categoryId: string | null;
+  categoryParent?: Pick<FinanceCategory, "id" | "name" | "systemKey" | "color"> | null;
   categoryName: string | null;
   categorySystemKey: string | null;
   categoryColor: string | null;
@@ -56,6 +58,8 @@ export interface FinanceTransaction {
   payee?: string;
   source?: string;
   importBatchId?: string | null;
+  importHash?: string | null;
+  timeAmountHash?: string | null;
   amountGrossCents?: number | null;
   refundCents?: number;
   createdAt: string;
@@ -75,6 +79,7 @@ export interface FinanceAsset {
   id: string;
   name: string;
   categoryId: string | null;
+  categoryParent?: Pick<FinanceCategory, "id" | "name" | "systemKey" | "color"> | null;
   categoryName: string | null;
   categorySystemKey: string | null;
   categoryColor: string | null;
@@ -164,6 +169,10 @@ export interface FinanceTransactionInput {
   externalId?: string | null;
   payee?: string;
   source?: string;
+  importHash?: string | null;
+  timeAmountHash?: string | null;
+  amountGrossCents?: number | null;
+  refundCents?: number;
   createAssetItem?: Partial<FinanceAssetInput> & { name: string };
 }
 

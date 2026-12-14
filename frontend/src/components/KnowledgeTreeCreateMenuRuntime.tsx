@@ -29,15 +29,16 @@ export { KnowledgeTreeCreateDropdown } from "./KnowledgeTreeCreateDropdown";
 export type { KnowledgeTreeCreateMenuState } from "./KnowledgeTreeCreateDropdown";
 
 const CREATE_SCOPE_ATTR = "data-nowen-create-scope";
+const CREATE_TRIGGER_ATTR = "data-knowledge-tree-create-trigger";
 
 function markCreateButtons(root: HTMLElement): void {
-  for (const button of root.querySelectorAll<HTMLButtonElement>('button[title="新建根文件夹"]')) {
+  for (const button of root.querySelectorAll<HTMLButtonElement>(`button[${CREATE_TRIGGER_ATTR}="root"], button[title="新建根文件夹"]`)) {
     button.setAttribute(CREATE_SCOPE_ATTR, "root");
     button.title = "新建";
     button.setAttribute("aria-label", "在根目录新建");
     button.setAttribute("aria-haspopup", "menu");
   }
-  for (const button of root.querySelectorAll<HTMLButtonElement>('button[title="新建文档"]')) {
+  for (const button of root.querySelectorAll<HTMLButtonElement>(`button[${CREATE_TRIGGER_ATTR}="node"], button[title="新建文档"]`)) {
     button.setAttribute(CREATE_SCOPE_ATTR, "node");
     button.title = "新建";
     const row = button.closest<HTMLElement>("[data-knowledge-tree-node-id]");
@@ -146,12 +147,12 @@ export function KnowledgeTreePanel(props: KnowledgeTreePanelProps) {
   const handleClickCapture = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    const button = target.closest<HTMLButtonElement>(`button[${CREATE_SCOPE_ATTR}]`);
+    const button = target.closest<HTMLButtonElement>(`button[${CREATE_SCOPE_ATTR}], button[${CREATE_TRIGGER_ATTR}]`);
     if (!button || !rootRef.current?.contains(button)) return;
 
     event.preventDefault();
     event.stopPropagation();
-    const scope = button.getAttribute(CREATE_SCOPE_ATTR);
+    const scope = button.getAttribute(CREATE_SCOPE_ATTR) || button.getAttribute(CREATE_TRIGGER_ATTR);
     const parentId = scope === "node"
       ? button.closest<HTMLElement>("[data-knowledge-tree-node-id]")?.dataset.knowledgeTreeNodeId || null
       : null;

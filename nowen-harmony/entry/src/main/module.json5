@@ -33,6 +33,18 @@
         ]
       }
     ],
+    "extensionAbilities": [
+      {
+        "name": "TaskWidgetAbility",
+        "srcEntry": "./ets/widget/TaskWidgetAbility.ets",
+        "label": "$string:task_widget_title",
+        "description": "$string:task_widget_description",
+        "type": "form",
+        "metadata": [
+          { "name": "ohos.extension.form", "resource": "$profile:task_widget_config" }
+        ]
+      }
+    ],
     "requestPermissions": [
       {
         "name": "ohos.permission.INTERNET"

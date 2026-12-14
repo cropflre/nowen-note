@@ -95,11 +95,22 @@ export function MobileProjectTrigger({
   const selected = projects.find((p) => p.id === selectedProjectId);
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors shrink-0 text-tx-secondary bg-app-hover/50 active:bg-app-active"
+      className={cn(
+        "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors shrink-0",
+        selected
+          ? "bg-accent-primary/15 text-accent-primary"
+          : "text-tx-secondary bg-app-hover/60 active:bg-app-active",
+      )}
     >
-      <FolderOpen size={12} />
-      {selected ? selected.name : t("tasks.projects")}
+      <FolderOpen size={14} style={selected?.color ? { color: selected.color } : undefined} />
+      <span className="max-w-[120px] truncate">{selected ? selected.name : t("tasks.projects")}</span>
+      {!selected && projects.length > 0 && (
+        <span className="text-[10px] min-w-[16px] text-center tabular-nums text-tx-tertiary">
+          {projects.length}
+        </span>
+      )}
     </button>
   );
 }

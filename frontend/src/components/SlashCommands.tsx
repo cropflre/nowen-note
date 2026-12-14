@@ -8,9 +8,11 @@ export { createSlashExtension } from "@/components/extensions/SlashCommandExtens
 import {
   Heading1, Heading2, Heading3, Heading4, Heading5, Heading6, List, ListOrdered, CheckSquare,
   Quote, FileCode, Minus, ImagePlus, Sparkles, Columns2, Info, ChevronDown, PanelRight,
-  Bold, Italic, Highlighter, Table2,
+  Bold, Italic, Highlighter, Layers, Table2,
   Strikethrough, Code, Link as LinkIcon, Workflow, Sigma, BookOpen, Film, FolderSearch, Network, BrainCircuit
 } from "lucide-react";
+import { ChartGantt } from "lucide-react";
+import { formatLocalDateKey } from "@/components/tasks/taskTimePlanning";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { nextFootnoteIdentifier } from "@/components/FootnoteExtensions";
@@ -128,7 +130,7 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
     return (
       <div
         ref={menuRef}
-        className="fixed z-[60] w-[280px] bg-app-elevated border border-app-border rounded-xl shadow-2xl p-3"
+        className="nowen-floating-pop fixed z-[60] w-[280px] bg-app-elevated border border-app-border rounded-xl shadow-2xl p-3"
         style={{ top: position.top, left: position.left }}
       >
         <p className="text-xs text-tx-tertiary text-center py-2">无匹配命令</p>
@@ -141,7 +143,7 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
   return (
     <div
       ref={menuRef}
-      className="fixed z-[60] w-[280px] max-h-[320px] overflow-y-auto bg-app-elevated border border-app-border rounded-xl shadow-2xl py-1.5"
+      className="nowen-floating-pop fixed z-[60] w-[280px] max-h-[320px] overflow-y-auto bg-app-elevated border border-app-border rounded-xl shadow-2xl py-1.5"
       style={{ top: position.top, left: position.left }}
     >
       {groups.map(({ category: cat, items: catItems }) => {
@@ -349,6 +351,34 @@ export function getDefaultSlashCommands(
       },
     },
     {
+      id: "mermaidGantt",
+      label: t("slash.mermaidGantt"),
+      description: t("slash.mermaidGanttDesc"),
+      icon: <ChartGantt size={16} />,
+      category: t("slash.catFormat"),
+      keywords: ["mermaid", "gantt", "甘特图", "进度", "排期", "项目计划"],
+      action: (editor) => {
+        const sample = [
+          "gantt",
+          `  title ${t("slash.ganttSample.title")}`,
+          "  dateFormat YYYY-MM-DD",
+          "  axisFormat %m-%d",
+          "  tickInterval 1week",
+          `  section ${t("slash.ganttSample.designPhase")}`,
+          `  ${t("slash.ganttSample.review")} :done, a1, ${formatLocalDateKey()}, 3d`,
+          `  ${t("slash.ganttSample.design")} :active, a2, after a1, 5d`,
+          `  section ${t("slash.ganttSample.buildPhase")}`,
+          `  ${t("slash.ganttSample.build")} :b1, after a2, 10d`,
+          `  ${t("slash.ganttSample.release")} :b2, after b1, 4d`,
+        ].join("\n");
+        insertContentPreservingBlockEmbed(editor, {
+          type: "codeBlock",
+          attrs: { language: "mermaid" },
+          content: [{ type: "text", text: sample }],
+        });
+      },
+    },
+    {
       id: "mindmap",
       label: "思维导图",
       description: "选择已有脑图或新建后插入",
@@ -533,6 +563,17 @@ export function getDefaultSlashCommands(
       },
     },
     // 插入
+    {
+      id: "embedNoteBlock",
+      label: "嵌入笔记 / 块",
+      description: "通过 ![[ 嵌入另一篇笔记的章节或段落并实时预览",
+      icon: <Layers size={16} className="text-accent-primary" />,
+      category: t("slash.catInsert"),
+      keywords: ["embed", "transclude", "block", "link", "wiki", "嵌入", "引用块", "双链"],
+      action: (editor) => {
+        editor.chain().focus().insertContent("![[").run();
+      },
+    },
     {
       id: "image",
       label: t("slash.image"),

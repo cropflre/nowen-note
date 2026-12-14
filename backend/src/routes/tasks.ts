@@ -446,11 +446,34 @@ function selectTaskWithAssignee(db: ReturnType<typeof getDb>, taskId: string) {
     .get(taskId);
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * 客户端没收到响应时可以用同一个 requestId 重发：任务编号就是 requestId，已经建过就原样返回，不再新建。
+ * 已删除的编号不能再用：其他设备会忽略同编号的新内容，看不到重建的任务。
+ */
+function findTaskByRequestId(db: ReturnType<typeof getDb>, requestId: unknown, userId: string, workspaceId: string | null) {
+  if (typeof requestId !== "string" || !UUID_RE.test(requestId)) {
+    throw new TaskCreateError({ error: "Invalid requestId", code: "INVALID_REQUEST_ID" }, 400);
+  }
+  const existing = db.prepare("SELECT userId, workspaceId FROM tasks WHERE id = ?").get(requestId) as
+    | { userId: string; workspaceId: string | null } | undefined;
+  if (existing) {
+    if (existing.userId !== userId || existing.workspaceId !== workspaceId) {
+      throw new TaskCreateError({ error: "requestId 已被使用", code: "REQUEST_ID_CONFLICT" }, 409);
+    }
+    return selectTaskWithAssignee(db, requestId) as Record<string, unknown>;
+  }
+  if (db.prepare("SELECT 1 FROM task_deletion_tombstones WHERE id = ?").get(requestId)) {
+    throw new TaskCreateError({ error: "任务已删除", code: "TASK_DELETED" }, 409);
+  }
+  return null;
+}
+
 // The normal endpoint and AI batch share the same creation validation and SQL.
-export function createTaskRecord(db: ReturnType<typeof getDb>, userId: string, workspaceId: string | null, body: any): Record<string, unknown> {
+export function createTaskRecord(db: ReturnType<typeof getDb>, userId: string, workspaceId: string | null, body: any, id: string = crypto.randomUUID()): Record<string, unknown> {
   const invalidDate = invalidTaskDateField(body);
   if (invalidDate) throw new TaskCreateError({error:`Invalid ${invalidDate}`,code:"INVALID_TASK_DATE"},400);
-  const id = crypto.randomUUID();
   const { title, priority = 2, dueDate = null, dueAt = null, startDate = null, noteId = null, parentId = null } = body;
   const description = typeof body.description === "string" ? body.description : "";
   const repeatRule = body.repeatRule || "none";
@@ -547,12 +570,13 @@ export function createTaskRecord(db: ReturnType<typeof getDb>, userId: string, w
 
   const effectiveRepeatEndDate = repeatRule === "none" ? null : repeatEndDate;
   const repeatSequenceIndex = repeatRule === "none" ? null : 1;
+  const sortOrder = Number.isSafeInteger(body.sortOrder) ? body.sortOrder : 0;
   const assigneeId = validateTaskAssignee(db, effectiveWorkspaceId, userId, body.assigneeId);
 
   db.prepare(`
-    INSERT INTO tasks (id, userId, workspaceId, assigneeId, title, description, isCompleted, completedAt, priority, dueDate, dueAt, startDate, noteId, parentId, projectId, status, repeatRule, repeatInterval, repeatEndDate, repeatGroupId, repeatGeneratedFromId, repeatEndCount, repeatSequenceIndex, repeatRuleJson)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, userId, effectiveWorkspaceId, assigneeId, title.trim(), description, effectiveIsCompleted, effectiveCompletedAt, priority, dueDate, dueAt, startDate, noteId, parentId, projectId, status, repeatRule, repeatInterval, effectiveRepeatEndDate, repeatGroupId, repeatGeneratedFromId, repeatEndCount, repeatSequenceIndex, repeatRuleJson);
+    INSERT INTO tasks (id, userId, workspaceId, assigneeId, title, description, isCompleted, completedAt, priority, dueDate, dueAt, startDate, noteId, parentId, sortOrder, projectId, status, repeatRule, repeatInterval, repeatEndDate, repeatGroupId, repeatGeneratedFromId, repeatEndCount, repeatSequenceIndex, repeatRuleJson)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, userId, effectiveWorkspaceId, assigneeId, title.trim(), description, effectiveIsCompleted, effectiveCompletedAt, priority, dueDate, dueAt, startDate, noteId, parentId, sortOrder, projectId, status, repeatRule, repeatInterval, effectiveRepeatEndDate, repeatGroupId, repeatGeneratedFromId, repeatEndCount, repeatSequenceIndex, repeatRuleJson);
 
   notifyTaskAssigned(db, {
     taskId: id,
@@ -571,8 +595,12 @@ tasks.post("/", requireWorkspaceFeature("tasks"), async (c) => {
   const scope = resolveTaskScope(c, userId);
   if (scope.error) return c.json({ error: scope.error, code: "FORBIDDEN" }, 403);
   const body = await c.req.json();
-  try { return c.json(createTaskRecord(getDb(), userId, scope.workspaceId, body), 201); }
-  catch (error) {
+  try {
+    const db = getDb();
+    if (body.requestId === undefined) return c.json(createTaskRecord(db, userId, scope.workspaceId, body), 201);
+    const existing = findTaskByRequestId(db, body.requestId, userId, scope.workspaceId);
+    return existing ? c.json(existing, 200) : c.json(createTaskRecord(db, userId, scope.workspaceId, body, body.requestId), 201);
+  } catch (error) {
     if (error instanceof TaskCreateError) return c.json(error.payload, error.status);
     throw error;
   }

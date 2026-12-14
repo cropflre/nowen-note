@@ -19,14 +19,14 @@ describe("task calendar adaptive layout", () => {
   it("does not stretch an empty calendar row to equal busy rows", () => {
     expect(calendarSource).toContain('calendarWeeks.map((week)');
     expect(calendarSource).toContain('className="grid grid-cols-7"');
-    expect(calendarSource).toContain('min-h-[54px] md:min-h-[64px]');
+    expect(calendarSource).toContain('min-h-[58px] md:min-h-[72px]');
     expect(calendarSource).not.toContain('className="grid grid-cols-7 flex-1"');
   });
 
   it("keeps full task titles, larger desktop labels and a compact mobile count", () => {
     expect(calendarSource).toContain('{task.title}');
     expect(calendarSource).not.toContain("task.title.slice(0, 12)");
-    expect(calendarSource).toContain('md:text-[clamp(11px,11cqw,14px)]');
+    expect(calendarSource).toContain('md:text-[clamp(11px,11cqw,13px)]');
     expect(calendarSource).toContain('[container-type:inline-size]');
     expect(calendarSource).toContain('aria-label={t("tasks.taskCount"');
     expect(calendarSource).toContain('const MAX_VISIBLE = 3;');

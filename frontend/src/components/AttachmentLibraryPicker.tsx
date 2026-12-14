@@ -19,7 +19,9 @@ import type { FileItem } from "@/types";
 
 interface AttachmentLibraryPickerProps {
   open: boolean;
-  noteId: string;
+  noteId?: string;
+  /** 给图节点选附件时传图的 id；workspaceId 是图所在的空间。 */
+  mindMapId?: string;
   workspaceId?: string | null;
   onClose: () => void;
   onSelect: (item: FileItem) => void;
@@ -51,7 +53,8 @@ function FileIcon({ mimeType }: { mimeType: string }) {
 
 export default function AttachmentLibraryPicker({
   open,
-  noteId,
+  noteId = "",
+  mindMapId,
   workspaceId,
   onClose,
   onSelect,
@@ -80,7 +83,9 @@ export default function AttachmentLibraryPicker({
     setInserting(true);
     setError("");
     try {
-      const checked = await api.files.prepareInsert(item.id, noteId);
+      const checked = await (mindMapId
+        ? api.mindMapFiles.attach({ id: mindMapId, workspaceId: workspaceId ?? null }, item.id)
+        : api.files.prepareInsert(item.id, noteId));
       if (sessionRef.current !== session) return;
       onSelect(checked);
     } catch (cause) {
@@ -89,7 +94,7 @@ export default function AttachmentLibraryPicker({
       insertPendingRef.current = false;
       setInserting(false);
     }
-  }, [loading, noteId, onSelect, t]);
+  }, [loading, mindMapId, noteId, onSelect, t, workspaceId]);
 
   useEffect(() => {
     if (!open) return;
@@ -122,14 +127,10 @@ export default function AttachmentLibraryPicker({
       setItems([]);
       setLoading(true);
       setError("");
-      api.files
-        .list({
-          q: query.trim() || undefined,
-          workspaceId: workspaceId || "personal",
-          page,
-          pageSize: 50,
-          sort: "created_desc",
-        })
+      const params = { q: query.trim() || undefined, page, pageSize: 50, sort: "created_desc" as const };
+      (mindMapId
+        ? api.mindMapFiles.list({ workspaceId: workspaceId ?? null }, params)
+        : api.files.list({ ...params, workspaceId: workspaceId || "personal" }))
         .then((result) => {
           if (requestId !== requestIdRef.current) return;
           setItems(result.items);
@@ -154,7 +155,7 @@ export default function AttachmentLibraryPicker({
       window.clearTimeout(timer);
       if (requestIdRef.current === requestId) requestIdRef.current += 1;
     };
-  }, [open, noteId, workspaceId, page, query, t]);
+  }, [open, mindMapId, noteId, workspaceId, page, query, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -202,7 +203,11 @@ export default function AttachmentLibraryPicker({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-end justify-center bg-zinc-950/55 backdrop-blur-sm sm:items-center sm:p-4"
+      className={cn(
+        "fixed inset-0 flex items-end justify-center bg-zinc-950/55 backdrop-blur-sm sm:items-center sm:p-4",
+        // 文档内的脑图编辑弹窗层级很高，要盖在它上面。
+        mindMapId ? "z-[10050]" : "z-[120]",
+      )}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

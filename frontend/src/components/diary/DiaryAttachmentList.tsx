@@ -20,6 +20,7 @@ import {
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { downloadAttachment } from "@/lib/downloadFile";
+import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import { detectAttachmentPreviewKind } from "@/lib/attachmentOpenStrategy";
 
 // 预览分发器会按需加载 PDF / Office / 表格解析器，说说页首屏不需要它。
@@ -153,6 +154,7 @@ export default function DiaryAttachmentList({
                   <ExternalLink size={14} />
                 </a>
               )}
+              {url && <AttachmentOpenWith id={item.id} kind="diary/attachments" />}
               {url && (
                 <button
                   type="button"

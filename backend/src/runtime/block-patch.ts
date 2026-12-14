@@ -469,6 +469,7 @@ async function patchBlocks(c: Context) {
     });
 
     const result = transaction();
+    const actorConnectionId = c.req.header("X-Connection-Id") || undefined;
     logAudit(userId, "note", "block_patch", {
       noteId,
       version: result.version,
@@ -484,7 +485,7 @@ async function patchBlocks(c: Context) {
       title: result.title,
       contentText: result.contentText,
       actorUserId: userId,
-    });
+    }, actorConnectionId);
     broadcastToUser(userId, {
       type: "note:list-updated" as any,
       note: {
@@ -497,7 +498,7 @@ async function patchBlocks(c: Context) {
         updatedAt: result.updatedAt,
       },
       actorUserId: userId,
-      actorConnectionId: null,
+      actorConnectionId: actorConnectionId || null,
     } as any);
     return c.json(result);
   } catch (error) {

@@ -1,13 +1,16 @@
 import AiGeneratedNotice from "@/components/aiCollaboration/AiGeneratedNotice";
 import { AI_CONTENT_LABEL, parseAiProvenance } from "@/lib/aiContentProvenance";
-import { addAiImageMetadata, aiXmpMetadata } from "@/lib/aiExportMetadata";
+import { aiXmpMetadata } from "@/lib/aiExportMetadata";
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { flushSync } from "react-dom";
 import {
   BrainCircuit, Plus, Edit2,
   ZoomIn, ZoomOut, Maximize2, Minimize2, Scan,
   Loader2, Check, Map as MapIcon, Image, FileImage, FileDown, MoreHorizontal,
   Undo2, Redo2, PanelLeft, ChevronLeft, ChevronRight, ChevronDown, Link as LinkIcon, StickyNote, ExternalLink, FileText, ArrowDownToLine, Spline, Square, Search as SearchIcon, ChevronUp, AlertTriangle, X, Copy, Sparkles
 } from "lucide-react";
+import { BookmarkPlus, CopyPlus, Flag, ListTodo, Paperclip, Share2, Trash2 } from "lucide-react";
+import ShareModal from "@/components/ShareModal";
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
 import type { NoteEditorHandle } from "@/components/editors/types";
 import {
@@ -22,13 +25,52 @@ import MindMapOverview from "@/components/MindMapOverview";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { loadMobileKnowledgeTreeRecentEntries, saveMobileKnowledgeTreeRecentEntries, upsertMobileKnowledgeTreeRecentEntry } from "@/lib/mobileKnowledgeTree";
 import { MindMap, MindMapListItem, MindMapNode, MindMapData, MindMapRelation, MindMapBoundary, MindMapViewport } from "@/types";
+import type { DiagramAttachment, FlowNode } from "@/types";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
-import { assertExportCanvasHasContent, EXPORT_CANVAS_CONTENT_ERROR } from "@/lib/exportCanvasGuard";
+import { EXPORT_CANVAS_CONTENT_ERROR } from "@/lib/exportCanvasGuard";
 import { useMindMapHistory } from "@/hooks/useMindMapHistory";
-import { buildXmindContent, buildZip, downloadBlob } from "@/lib/mindmapExport";
 import { markdownToMindMapData, mindMapDataToMarkdown } from "@/lib/mindmapTransform";
 import { computeLayoutBounds, fitMindMapToViewport, isValidViewport } from "@/lib/mindmapViewport";
+import { getMindMapNodeStyle, MINDMAP_APPEARANCE_EVENT, type MindMapNodeStyle } from "@/lib/mindMapAppearance";
+import { getConnectorAnchor, type MindMapConnectorSelection } from "@/lib/mindMapConnectorLayout";
+import { MAX_MARKERS_PER_NODE, resolveMindMapMarkers, toggleMindMapMarker } from "@/lib/mindMapMarkers";
+import { clampMindMapNodeWidth, getMindMapNodeIconWidth, measureMindMapNode, MINDMAP_CANVAS_METRICS } from "@/lib/mindMapNodeMetrics";
+import { pruneMindMapReferences } from "@/lib/mindMapReferences";
+import { buildRelationGeometry, resolveRelationStyle } from "@/lib/mindMapRelationGeometry";
+import { buildMindMapSnapshot, renderMindMapSnapshotBody } from "@/lib/mindMapSnapshot";
+import { addNodeAttachment, getAttachmentNames, removeNodeAttachment, resolveNodeAttachments } from "@/lib/diagram/attachments";
+import { withNodeTaskIds, withoutNodeTaskIds } from "@/lib/diagram/branchTasks";
+import { NODE_COLORS } from "@/lib/diagram/colors";
+import { saveExportFile, svgToPngBlob } from "@/lib/diagram/exportImage";
+import { isFlowchartData, parseFlowDiagram } from "@/lib/diagram/flowData";
+import { updateFlowNode } from "@/lib/diagram/flowEdit";
+import { flowDiagramToMermaid } from "@/lib/diagram/flowMermaid";
+import { searchFlowDiagram } from "@/lib/diagram/flowSearch";
+import { FLOW_EXPORT_TEXT_COLOR } from "@/lib/diagram/flowSnapshot";
+import { getLinkedNoteId, normalizeNodeLink } from "@/lib/diagram/nodeLink";
+import {
+  createDataFromSavedTemplate,
+  createTemplateData,
+  getTemplateTitle,
+  isBlankMindMapTemplate,
+  stripSavedTemplatePrefix,
+  toSavedTemplateData,
+  type DiagramTemplate,
+} from "@/lib/diagramTemplates";
+import { prompt as promptDialog } from "@/components/ui/confirm";
+import FlowchartSnapshot from "@/components/flowchart/FlowchartSnapshot";
+import { markFlowDiagramParsed, readFlowDiagram } from "@/components/flowchart/flowCanvasModel";
+import BranchTasksDialog from "@/components/diagram/BranchTasksDialog";
+import DiagramExportMenu from "@/components/diagram/DiagramExportMenu";
+import DiagramFloatingBar from "@/components/diagram/DiagramFloatingBar";
+import DiagramLineToolbar, { type DiagramLinePatch } from "@/components/diagram/DiagramLineToolbar";
+import DiagramPopover from "@/components/diagram/DiagramPopover";
+import DiagramTemplateGallery from "@/components/diagram/DiagramTemplateGallery";
+import MarkerPicker, { MarkerIcon } from "@/components/diagram/MarkerPicker";
+import NodeAttachments, { type AddAttachmentResult } from "@/components/diagram/NodeAttachments";
+import NodeLinkForm from "@/components/diagram/NodeLinkForm";
+import { MindMapConnectorHitAreas, MindMapConnectorShapes, MindMapRelationBendHandle } from "@/components/diagram/MindMapConnectors";
 import { dispatchDocumentMindMapChanged } from "@/lib/documentMindMapRuntime";
 import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import {
@@ -36,6 +78,12 @@ import {
   pushMindMapAppPath,
   replaceMindMapAppPath,
 } from "@/lib/mindMapDeepLink";
+import { pushNoteAppPath } from "@/lib/noteDeepLink";
+import { openTaskGantt } from "@/components/tasks/taskGanttFocus";
+
+// 画布依赖 React Flow，只在真正打开流程图时下载。
+const FlowchartCanvas = React.lazy(() => import("@/components/flowchart/FlowchartCanvas"));
+
 /* ===== macOS-style Mindmap Theme Tokens ===== */
 const MT = {
   canvasBg: "var(--mm-canvas-bg, #f5f5f7)",
@@ -73,23 +121,15 @@ interface LayoutNode {
   parent: LayoutNode | null;
 }
 
-const NODE_H = 36;
-const NODE_MIN_W = 80;
-const NODE_MAX_W = 520;
-const NODE_CHAR_W = 14;
 const H_GAP = 50;
 const V_GAP = 12;
 
 function clampNodeWidth(width: number): number {
-  return Math.max(NODE_MIN_W, Math.min(Math.round(width), NODE_MAX_W));
+  return clampMindMapNodeWidth(width, MINDMAP_CANVAS_METRICS);
 }
 
-function measureNode(node: Pick<MindMapNode, "text" | "width">): { width: number; height: number } {
-  const autoWidth = Math.max(NODE_MIN_W, Math.min(node.text.length * NODE_CHAR_W + 32, 260));
-  const width = typeof node.width === "number" && Number.isFinite(node.width)
-    ? clampNodeWidth(node.width)
-    : autoWidth;
-  return { width, height: NODE_H };
+function measureNode(node: MindMapNode): { width: number; height: number } {
+  return measureMindMapNode(node, MINDMAP_CANVAS_METRICS, { iconWidth: getMindMapNodeIconWidth(node) });
 }
 
 function buildLayout(node: MindMapNode, depth: number, parent: LayoutNode | null): LayoutNode {
@@ -465,21 +505,6 @@ const DEPTH_COLORS = [
   { bg: "#fafafa", text: "rgb(55,65,81)", border: "#e5e7eb" },
 ];
 
-const NODE_COLORS = [
-  { bg: "#6366f1", color: "#fff" },
-  { bg: "#3b82f6", color: "#fff" },
-  { bg: "#22c55e", color: "#fff" },
-  { bg: "#f59e0b", color: "#fff" },
-  { bg: "#ef4444", color: "#fff" },
-  { bg: "#8b5cf6", color: "#fff" },
-  { bg: "#ec4899", color: "#fff" },
-  { bg: "#06b6d4", color: "#fff" },
-  { bg: "#f0fdf4", color: "#374151" },
-  { bg: "#fff7ed", color: "#374151" },
-  { bg: "#faf5ff", color: "#374151" },
-  { bg: "#fef2f2", color: "#374151" },
-];
-
 /* ===== Theme templates ===== */
 interface ThemeTemplate {
   name: string;
@@ -518,70 +543,35 @@ function getNodeColor(depth: number) {
   return DEPTH_COLORS[Math.min(depth, DEPTH_COLORS.length - 1)];
 }
 
-function escapeXml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
+/** 与嵌入快照共用渲染；导出不限节点数，也不截断文字。 */
 export function buildMindMapExportSvg(data: MindMapData) {
-  const root = buildLayout(data.root, 0, null);
-  const treeH = getSubtreeHeight(root);
-  layoutTree(root, 0, treeH / 2);
-  const allNodes = flattenNodes(root);
-
-  const edgeList: { from: LayoutNode; to: LayoutNode }[] = [];
-  const collectEdges = (n: LayoutNode) => {
-    n.children.forEach((c) => {
-      edgeList.push({ from: n, to: c });
-      collectEdges(c);
-    });
-  };
-  collectEdges(root);
-
-  if (allNodes.length === 0) return null;
-
-  const pad = 40;
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  allNodes.forEach((n) => {
-    minX = Math.min(minX, n.x);
-    minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + n.width);
-    maxY = Math.max(maxY, n.y + n.height);
-  });
-  const w = maxX - minX + pad * 2;
-  const contentHeight = maxY - minY + pad * 2;
+  const snapshot = buildMindMapSnapshot(data, { maxNodes: Infinity, padding: 40, fullText: true });
+  const { minX, minY, width: w, height: contentHeight } = snapshot.bounds;
   const provenance = parseAiProvenance(data.aiProvenance);
   const labelFont = Math.max(16, Math.ceil(Math.min(w, contentHeight) * 0.06));
   const labelHeight = provenance ? Math.ceil(labelFont * 1.8) : 0;
   const h = contentHeight + labelHeight;
+  const color = snapshot.flow ? ` color="${FLOW_EXPORT_TEXT_COLOR}"` : "";
 
-  let svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${minX - pad} ${minY - pad - labelHeight} ${w} ${h}" style="background:#fff">\n`;
-  if (provenance) svgContent += `<metadata>${aiXmpMetadata(provenance)}</metadata><text x="${minX - pad + 16}" y="${minY - pad - labelHeight + labelFont + 8}" font-size="${labelFont}" font-family="sans-serif" fill="#475569">${AI_CONTENT_LABEL}</text>\n`;
-
-  edgeList.forEach((e) => {
-    const x1 = e.from.x + e.from.width;
-    const y1 = e.from.y + e.from.height / 2;
-    const x2 = e.to.x;
-    const y2 = e.to.y + e.to.height / 2;
-    const mx = (x1 + x2) / 2;
-    svgContent += `  <path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="rgb(203,213,225)" stroke-width="2"/>\n`;
-  });
-
-  allNodes.forEach((n) => {
-    const color = getNodeColor(n.depth);
-    const isRoot = n.depth === 0;
-    const fontSize = isRoot ? 14 : 13;
-    const fontWeight = isRoot ? 700 : 500;
-    svgContent += `  <rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="8" fill="${color.bg}" stroke="${color.border}" stroke-width="1.5"/>\n`;
-    svgContent += `  <text x="${n.x + 12}" y="${n.y + n.height / 2}" dominant-baseline="central" font-family="system-ui,-apple-system,sans-serif" font-size="${fontSize}" font-weight="${fontWeight}" fill="${color.text}">${escapeXml(n.text)}</text>\n`;
-  });
-
+  let svgContent = `<svg xmlns="http://www.w3.org/2000/svg"${color} width="${w}" height="${h}" viewBox="${minX} ${minY - labelHeight} ${w} ${h}" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" style="background:#fff">\n`;
+  if (provenance) svgContent += `<metadata>${aiXmpMetadata(provenance)}</metadata><text x="${minX + 16}" y="${minY - labelHeight + labelFont + 8}" font-size="${labelFont}" font-family="sans-serif" fill="#475569">${AI_CONTENT_LABEL}</text>\n`;
+  svgContent += renderMindMapSnapshotBody(snapshot, { nodeStyle: getMindMapNodeStyle(data), scaleStrokes: true });
   svgContent += `</svg>`;
   return { svgContent, width: w, height: h };
+}
+
+function reportExportError(error: unknown): void {
+  toast.error(error instanceof Error ? error.message : EXPORT_CANVAS_CONTENT_ERROR);
+}
+
+async function exportMindMapSvg(data: MindMapData, title: string): Promise<void> {
+  const { svgContent } = buildMindMapExportSvg(data);
+  await saveExportFile(new Blob([svgContent], { type: "image/svg+xml;charset=utf-8" }), `${title || "mindmap"}.svg`);
+}
+
+async function exportMindMapPng(data: MindMapData, title: string): Promise<void> {
+  const blob = await svgToPngBlob(buildMindMapExportSvg(data), "mindmap-png", parseAiProvenance(data.aiProvenance));
+  await saveExportFile(blob, `${title || "mindmap"}.png`);
 }
 
 /* ===== CRC-32（用于 ZIP 打包） ===== */
@@ -609,30 +599,18 @@ function crc32(data: Uint8Array): number {
 interface HistoryEntry {
   data: MindMapData;
   title?: string;
+  /** 与上一条相同时合并成一步，例如连续按方向键微调。 */
+  mergeKey?: string;
 }
 const MAX_HISTORY = 50;
 
-/* ===== Marker icon SVGs ===== */
-const MARKER_SVGS: Record<string, string> = {
-  done: '<circle cx="8" cy="8" r="7" fill="#22c55e"/><path d="M5 8l2 2 4-4" stroke="white" stroke-width="1.5" fill="none"/>',
-  todo: '<circle cx="8" cy="8" r="7" fill="#e5e7eb" stroke="#9ca3af" stroke-width="1"/><path d="M5 8h6M8 5v6" stroke="#9ca3af" stroke-width="1.5" fill="none"/>',
-  "priority-high": '<circle cx="8" cy="8" r="7" fill="#ef4444"/><text x="8" y="11" text-anchor="middle" font-size="10" font-weight="bold" fill="white">!</text>',
-  warning: '<path d="M8 1l7 14H1z" fill="#f59e0b"/><text x="8" y="12" text-anchor="middle" font-size="10" font-weight="bold" fill="white">!</text>',
-  idea: '<circle cx="8" cy="8" r="7" fill="#8b5cf6"/><text x="8" y="11" text-anchor="middle" font-size="10" fill="white">★</text>',
-  pin: '<circle cx="8" cy="8" r="7" fill="#06b6d4"/><path d="M8 4v5M6 9l2 3 2-3" stroke="white" stroke-width="1.5" fill="none"/>',
-};
-
+/* ===== 节点上的标记 ===== */
 function MarkerIcons({ markers }: { markers?: string[] }) {
-  if (!markers || markers.length === 0) return null;
+  const resolved = resolveMindMapMarkers(markers);
+  if (resolved.length === 0) return null;
   return (
     <span className="flex items-center gap-0.5 mr-1 shrink-0">
-      {markers.map((m) => {
-        const svg = MARKER_SVGS[m];
-        if (!svg) return null;
-        return (
-          <svg key={m} width="14" height="14" viewBox="0 0 16 16" dangerouslySetInnerHTML={{ __html: svg }} />
-        );
-      })}
+      {resolved.map((marker) => <MarkerIcon key={marker.id} marker={marker} size={14} />)}
     </span>
   );
 }
@@ -674,6 +652,9 @@ const Edge = React.memo(function Edge({ from, to }: { from: LayoutNode; to: Layo
   );
 });
 
+/** 节点里可点的小图标。手机端全局样式会把按钮和链接撑到 36px、挤掉文字，这里还原；点击区由伪元素向外扩，不占位置。 */
+const NODE_ICON_CLASS = "relative inline-flex items-center mr-1 shrink-0 !min-w-0 !min-h-0 max-md:before:absolute max-md:before:-inset-x-1 max-md:before:-inset-y-3 max-md:before:content-['']";
+
 /* ===== 节点组件 ===== */
 const NodeBox = React.memo(function NodeBox({
   node, isSelected, isEditing, editValue,
@@ -681,7 +662,7 @@ const NodeBox = React.memo(function NodeBox({
   onToggleCollapse, isMobile, onContextMenu, nodeData,
   markerIcons, isSearchMatch, isSearchActive, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd,
   isDragTarget, dragPlacement, onResizeStart, isDragging,
-  onTouchDragStart, onTouchDragMove, onTouchDragEnd, resizeLabel,
+  onTouchDragStart, onTouchDragMove, onTouchDragEnd, resizeLabel, onOpenNote, onOpenAttachments,
 }: {
   node: LayoutNode;
   resizeLabel: string;
@@ -711,7 +692,12 @@ const NodeBox = React.memo(function NodeBox({
   onTouchDragStart?: (point: { clientX: number; clientY: number }) => void;
   onTouchDragMove?: (point: { clientX: number; clientY: number }) => void;
   onTouchDragEnd?: () => void;
+  onOpenNote: (noteId: string) => void;
+  onOpenAttachments: (anchor: HTMLElement) => void;
 }) {
+  const { t } = useTranslation();
+  const linkedNoteId = getLinkedNoteId(nodeData?.link);
+  const attachmentNames = getAttachmentNames(nodeData?.attachments);
   const inputRef = useRef<HTMLInputElement>(null);
   const color = getNodeColor(node.depth);
   const isRoot = node.depth === 0;
@@ -845,8 +831,33 @@ const NodeBox = React.memo(function NodeBox({
           }}
         >
           {markerIcons}
-          {nodeData?.link && (<a href={nodeData.link} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center mr-1 shrink-0 text-blue-500 hover:text-blue-600"><ExternalLink size={10} /></a>)}
+          {linkedNoteId && (
+            <button
+              type="button"
+              aria-label={t("diagram.link.openNote")}
+              title={t("diagram.link.openNote")}
+              className={cn(NODE_ICON_CLASS, "text-blue-500 hover:text-blue-600")}
+              onClick={(e) => { e.stopPropagation(); onOpenNote(linkedNoteId); }}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              <FileText size={10} />
+            </button>
+          )}
+          {nodeData?.link && !linkedNoteId && (<a href={normalizeNodeLink(nodeData.link)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={cn(NODE_ICON_CLASS, "text-blue-500 hover:text-blue-600")}><ExternalLink size={10} /></a>)}
           {nodeData?.note && (<span className="inline-flex items-center mr-0.5 shrink-0 text-amber-500" title={nodeData.note}><StickyNote size={10} /></span>)}
+          {attachmentNames.length > 0 && (
+            <button
+              type="button"
+              aria-label={t("diagram.attachments.view", { names: attachmentNames.join("、") })}
+              title={attachmentNames.join("、")}
+              className={cn(NODE_ICON_CLASS, "text-[10px] leading-none opacity-80 hover:opacity-100")}
+              onClick={(e) => { e.stopPropagation(); onOpenAttachments(e.currentTarget); }}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              <Paperclip size={10} />
+              {attachmentNames.length > 1 && <span className="ml-0.5">{attachmentNames.length}</span>}
+            </button>
+          )}
           {isEditing ? (
             <input
               ref={inputRef}
@@ -906,7 +917,7 @@ const NodeBox = React.memo(function NodeBox({
 
 /* ===== Floating toolbar: HTML absolute overlay ===== */
 function FloatingToolbar({
-  position, isRoot, isMobile,
+  position, isRoot, isMobile, currentMarkers, onOpenAttachments, onConvertToTasks, convertBlocked,
   onAddChild, onAddSibling, onEdit, onDelete, onAddMarker, onSetLink, onSetNote, onSetColor, currentStyle, onApplyTheme, onStartRelation, onCreateBoundary, onFocusNode, onCopy, onCut, onPaste, t,
 }: {
   position: { x: number; y: number };
@@ -917,7 +928,12 @@ function FloatingToolbar({
   onEdit: () => void;
   onDelete: () => void;
   onAddMarker: (marker: string) => void;
-  onSetLink: (link: string) => void;
+  currentMarkers?: string[];
+  onSetLink: (anchor: HTMLElement) => void;
+  onOpenAttachments: (anchor: HTMLElement) => void;
+  onConvertToTasks: () => void;
+  /** 不能转为任务的原因。 */
+  convertBlocked?: string;
   onSetNote: (note: string) => void;
   onSetColor: (style: { bg: string; color: string; border: string } | undefined) => void;
   currentStyle?: { bg?: string; color?: string; border?: string };
@@ -931,6 +947,8 @@ function FloatingToolbar({
   t: (key: string) => string;
 }) {
   const [showMore, setShowMore] = useState(false);
+  const [showMarkers, setShowMarkers] = useState(false);
+  const markerButtonRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
 
   
@@ -969,6 +987,28 @@ function FloatingToolbar({
         <Edit2 size={isMobile ? 14 : 10} />
         <span className="hidden sm:inline">{t("mindMap.editNode")}</span>
       </button>
+      <button
+        ref={markerButtonRef}
+        type="button"
+        aria-label={t("mindMap.markers")}
+        title={t("mindMap.markers")}
+        aria-haspopup="dialog"
+        aria-expanded={showMarkers}
+        className={cn("rounded-full bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-white/[0.12] active:bg-gray-300 dark:active:bg-white/[0.16] transition-colors duration-150 ease-out shadow-sm border border-gray-200/80 dark:border-white/[0.08]", isMobile ? "p-2" : "p-1.5")}
+        onClick={(e) => { e.stopPropagation(); setShowMore(false); setShowMarkers((open) => !open); }}
+      >
+        <Flag size={isMobile ? 14 : 10} />
+      </button>
+      {showMarkers && (
+        <DiagramPopover
+          anchor={markerButtonRef.current}
+          title={t("mindMap.markers")}
+          isMobile={isMobile}
+          onClose={() => setShowMarkers(false)}
+        >
+          <MarkerPicker value={currentMarkers} isMobile={isMobile} onToggle={onAddMarker} />
+        </DiagramPopover>
+      )}
       <div className="relative" ref={moreRef}>
         <button className={cn("rounded-full bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-white/[0.12] active:bg-gray-300 dark:active:bg-white/[0.16] transition-colors duration-150 ease-out shadow-sm border border-gray-200/80 dark:border-white/[0.08]", isMobile ? "p-2" : "p-1.5")}
           onClick={(e) => { e.stopPropagation(); setShowMore(!showMore); }}>
@@ -976,14 +1016,6 @@ function FloatingToolbar({
         </button>
         {showMore && (
           <div className={`absolute top-full mt-1.5 right-0 min-w-[180px] ${MT.menuCls} ${MT.menuBgCls} z-50 max-h-[300px] overflow-auto`}>
-            <div className="px-3 py-1 text-[10px] text-tx-tertiary uppercase tracking-wider">{t("mindMap.markers")}</div>
-            {[{ key: "done", labelKey: "mindMap.markerDone" }, { key: "todo", labelKey: "mindMap.markerTodo" }, { key: "priority-high", labelKey: "mindMap.markerPriorityHigh" }, { key: "warning", labelKey: "mindMap.markerWarning" }, { key: "idea", labelKey: "mindMap.markerIdea" }, { key: "pin", labelKey: "mindMap.markerPin" }].map((m) => (
-              <button key={m.key} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
-                onClick={(e) => { e.stopPropagation(); onAddMarker(m.key); setShowMore(false); }}>
-                {MARKER_SVGS[m.key] && <svg width="14" height="14" viewBox="0 0 16 16" className="shrink-0" dangerouslySetInnerHTML={{ __html: MARKER_SVGS[m.key] }} />} {t(m.labelKey)}
-              </button>
-            ))}
-            <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
             <div className="px-3 py-1 text-[10px] text-tx-tertiary uppercase tracking-wider">{t("mindMap.nodeColors")}</div>
             <div className="flex flex-wrap gap-1 px-3 py-1">
               {currentStyle?.bg && (
@@ -1000,11 +1032,18 @@ function FloatingToolbar({
             <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
               onClick={(e) => {
                 e.stopPropagation();
-                const link = window.prompt(t("mindMap.enterLink"), "https://");
-                if (link !== null) onSetLink(link);
+                if (moreRef.current) onSetLink(moreRef.current);
                 setShowMore(false);
               }}>
               <LinkIcon size={14} className="text-accent-primary" /> {t("mindMap.setLink")}
+            </button>
+            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (moreRef.current) onOpenAttachments(moreRef.current);
+                setShowMore(false);
+              }}>
+              <Paperclip size={14} className="text-accent-primary" /> {t("diagram.attachments.title")}
             </button>
             <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
               onClick={(e) => {
@@ -1014,6 +1053,22 @@ function FloatingToolbar({
                 setShowMore(false);
               }}>
               <StickyNote size={14} className="text-amber-500" /> {t("mindMap.setNote")}
+            </button>
+            <button
+              data-mindmap-convert-tasks="true"
+              aria-disabled={convertBlocked ? true : undefined}
+              className={cn("w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-tx-primary transition-colors duration-150 ease-out", convertBlocked ? "cursor-default" : "hover:bg-black/[0.04] dark:hover:bg-white/[0.06]")}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (convertBlocked) return;
+                onConvertToTasks();
+                setShowMore(false);
+              }}>
+              <ListTodo size={14} className={cn("shrink-0 text-accent-primary", convertBlocked && "opacity-40")} />
+              <span className="min-w-0 max-w-[180px]">
+                <span className={cn("block", convertBlocked && "opacity-40")}>{t("diagram.tasks.menu")}</span>
+                {convertBlocked && <span className="block text-[11px] leading-4 text-tx-tertiary">{convertBlocked}</span>}
+              </span>
             </button>
             <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
             <div className="px-3 py-1 text-[10px] text-tx-tertiary uppercase tracking-wider">{t("mindMap.themes")}</div>
@@ -1138,6 +1193,31 @@ type MindMapSaveConflict = {
   title?: string;
 };
 
+function isSaveConflict(error: { status?: number; code?: string }): boolean {
+  return error.status === 409 && error.code === "MINDMAP_CONFLICT";
+}
+
+/**
+ * 带版本号保存流程图。收藏、移动、重命名也会推进版本号：服务器上还是我们知道的那份内容时，
+ * 换上新版本号重存，不报冲突；内容真的变了才把冲突交给调用方。
+ */
+async function saveFlowchart(
+  mapId: string,
+  payload: { data: string; title?: string; expectedUpdatedAt?: string },
+  knownData: string[],
+): Promise<MindMap> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await api.updateMindMap(mapId, payload);
+    } catch (error) {
+      if (!isSaveConflict(error as { status?: number; code?: string }) || attempt >= 2) throw error;
+      const latest = await api.getMindMap(mapId);
+      if (!knownData.includes(latest.data)) throw error;
+      payload.expectedUpdatedAt = latest.updatedAt;
+    }
+  }
+}
+
 export default function MindMapCenter({
   embeddedMode = false,
   embeddedMindMapId,
@@ -1150,6 +1230,7 @@ export default function MindMapCenter({
 
   // 移动端检测
   const [isMobile, setIsMobile] = useState(false);
+  const [shareModalTarget, setShareModalTarget] = useState<{ id: string; title: string } | null>(null);
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
     check();
@@ -1172,10 +1253,17 @@ export default function MindMapCenter({
   }, []);
   const [activeMap, setActiveMap] = useState<MindMap | null>(null);
   const [mapData, setMapData] = useState<MindMapData | null>(null);
+  // 流程图的 root 只是占位，大纲、布局、快捷键等脑图功能都不能作用于它。
+  const isFlowchart = isFlowchartData(mapData);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [selectedConnector, setSelectedConnector] = useState<MindMapConnectorSelection | null>(null);
+  // 节点与连线、外框不同时选中：任何途径选中节点都取消连线选择。
+  useEffect(() => {
+    if (selectedNodeId || selectedNodeIds.length > 0) setSelectedConnector(null);
+  }, [selectedNodeId, selectedNodeIds]);
   const [clipboard, setClipboard] = useState<{ node: MindMapNode; isCut: boolean } | null>(null);
   const [dragNodeId, setDragNodeId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
@@ -1211,6 +1299,7 @@ export default function MindMapCenter({
   const panFrameRef = useRef<number | null>(null);
   const suppressCanvasClickRef = useRef(false);
   const removeNodeResizeListenersRef = useRef<(() => void) | null>(null);
+  const layoutNodeByIdRef = useRef<Map<string, LayoutNode>>(new Map());
   const pointerStateRef = useRef<{
     mode: "none" | "pan" | "select";
     pointerId: number | null;
@@ -1233,10 +1322,15 @@ export default function MindMapCenter({
   const [createParentId, setCreateParentId] = useState<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveRef = useRef<{ mapId: string; data: MindMapData; title?: string } | null>(null);
-  const inFlightSaveByMapIdRef = useRef<Map<string, Promise<void>>>(new Map());
+  /** 正在进行的保存，结果表示是否已经存好。 */
+  const inFlightSaveByMapIdRef = useRef<Map<string, Promise<boolean>>>(new Map());
   const savingCountByMapIdRef = useRef<Map<string, number>>(new Map());
   const knownUpdatedAtByMapIdRef = useRef<Map<string, string>>(new Map());
+  // 流程图在服务器上可能的内容：上次读到或存进去的，以及之后没收到回应的几次保存。
+  // 用来分辨“内容被别人改了”和“只是收藏、移动、重命名推进了版本号”。
+  const flowServerDataByMapIdRef = useRef<Map<string, string[]>>(new Map());
   const embeddedRetrySaveByMapIdRef = useRef<Map<string, { data: MindMapData; title?: string }>>(new Map());
+  // 文档内编辑和流程图共用：两者都带版本号保存，发现冲突后暂停自动保存。
   const embeddedSaveConflictMapIdRef = useRef<string | null>(null);
   const [saveConflict, setSaveConflict] = useState<MindMapSaveConflict | null>(null);
   // 每次选择导图或切换目录都递增，用于丢弃已经失效的异步加载结果。
@@ -1265,9 +1359,19 @@ export default function MindMapCenter({
   }, [activeMap?.id]);
 
   // 节点搜索
+  const flowSearchQueryRef = useRef("");
   useEffect(() => {
     if (!searchQuery.trim() || !mapData) { setSearchResults([]); setSearchIndex(0); return; }
     const q = searchQuery.trim().toLowerCase();
+    if (isFlowchartData(mapData)) {
+      const matches = searchFlowDiagram(parseFlowDiagram(mapData.flow).diagram, q).map(({ kind, id }) => `${kind}:${id}`);
+      const sameQuery = flowSearchQueryRef.current === q;
+      flowSearchQueryRef.current = q;
+      setSearchResults(matches);
+      // 没换词只是改了图，就留在当前命中处，画面不跳回第一个。
+      setSearchIndex((index) => matches.length === 0 ? -1 : sameQuery ? Math.min(Math.max(index, 0), matches.length - 1) : 0);
+      return;
+    }
     const results: string[] = [];
     const walk = (n: MindMapNode) => {
       if (n.text.toLowerCase().includes(q) || n.note?.toLowerCase().includes(q) || n.link?.toLowerCase().includes(q)) {
@@ -1282,7 +1386,7 @@ export default function MindMapCenter({
 
   // 自动展开匹配节点的父级 + 居中
   useEffect(() => {
-    if (searchResults.length === 0 || searchIndex < 0 || !mapData) return;
+    if (searchResults.length === 0 || searchIndex < 0 || !mapData || isFlowchartData(mapData)) return;
     const targetId = searchResults[searchIndex];
     const expandParents = (node: MindMapNode, path: MindMapNode[]): boolean => {
       if (node.id === targetId) {
@@ -1369,7 +1473,15 @@ export default function MindMapCenter({
     setIsSaving((savingCountByMapIdRef.current.get(currentId) || 0) > 0);
   }, []);
 
+  /** 节点的链接或附件面板。记下图的 id：上传完成时图可能已经换了。 */
+  const [nodePanel, setNodePanel] = useState<{ kind: "link" | "attachments"; mapId: string; nodeId: string; anchor: HTMLElement } | null>(null);
+  const openNodePanel = useCallback((kind: "link" | "attachments", nodeId: string, anchor: HTMLElement) => {
+    const mapId = activeMapRef.current?.id;
+    if (mapId) setNodePanel({ kind, mapId, nodeId, anchor });
+  }, []);
+
   const resetTransientMapUiState = useCallback(() => {
+    setNodePanel(null);
     if (viewportSaveTimerRef.current) {
       clearTimeout(viewportSaveTimerRef.current);
       viewportSaveTimerRef.current = null;
@@ -1377,6 +1489,7 @@ export default function MindMapCenter({
     removeNodeResizeListenersRef.current?.();
     setSelectedNodeId(null);
     setSelectedNodeIds([]);
+    setSelectedConnector(null);
     setEditingNodeId(null);
     setFocusedNodeId(null);
     setDragNodeId(null);
@@ -1423,14 +1536,17 @@ export default function MindMapCenter({
   }, [embeddedMindMapId, embeddedMode, onSaved]);
 
   const enqueueMapSave = useCallback((mapId: string, data: MindMapData, title?: string) => {
-    if (embeddedMode && embeddedSaveConflictMapIdRef.current === mapId) {
+    // 流程图整份保存，不论从哪里打开都要防止盖掉别处刚改的内容；普通脑图沿用原来的行为。
+    const isFlow = isFlowchartData(data);
+    const checksVersion = embeddedMode || isFlow;
+    if (checksVersion && embeddedSaveConflictMapIdRef.current === mapId) {
       if (isMountedRef.current && activeMapRef.current?.id === mapId) {
         setSaveConflict({ mapId, localData: data, title });
       }
       return;
     }
 
-    const previousChain = inFlightSaveByMapIdRef.current.get(mapId) ?? Promise.resolve();
+    const previousChain: Promise<unknown> = inFlightSaveByMapIdRef.current.get(mapId) ?? Promise.resolve();
     const nextCount = (savingCountByMapIdRef.current.get(mapId) || 0) + 1;
     savingCountByMapIdRef.current.set(mapId, nextCount);
     syncIsSavingForActiveMap();
@@ -1438,30 +1554,34 @@ export default function MindMapCenter({
     const task = previousChain
       .catch(() => {})
       .then(async () => {
-        if (embeddedMode && embeddedSaveConflictMapIdRef.current === mapId) {
+        if (checksVersion && embeddedSaveConflictMapIdRef.current === mapId) {
           if (isMountedRef.current && activeMapRef.current?.id === mapId) {
             setSaveConflict({ mapId, localData: data, title });
           }
-          return;
+          return false;
         }
 
         const payload: { data: string; title?: string; expectedUpdatedAt?: string } = {
           data: JSON.stringify(data),
         };
         if (title !== undefined) payload.title = title;
-        if (embeddedMode) {
+        if (checksVersion) {
           const expectedUpdatedAt = knownUpdatedAtByMapIdRef.current.get(mapId)
             ?? (activeMapRef.current?.id === mapId ? activeMapRef.current.updatedAt : undefined);
           if (expectedUpdatedAt) payload.expectedUpdatedAt = expectedUpdatedAt;
         }
 
         try {
-          const updated = await api.updateMindMap(mapId, payload);
+          const updated = isFlow
+            ? await saveFlowchart(mapId, payload, flowServerDataByMapIdRef.current.get(mapId) ?? [])
+            : await api.updateMindMap(mapId, payload);
           embeddedRetrySaveByMapIdRef.current.delete(mapId);
+          flowServerDataByMapIdRef.current.set(mapId, [updated.data]);
           applySavedMindMap(updated);
+          return true;
         } catch (err) {
           const error = err as Error & { status?: number; code?: string };
-          if (embeddedMode && error.status === 409 && error.code === "MINDMAP_CONFLICT") {
+          if (checksVersion && isSaveConflict(error)) {
             embeddedSaveConflictMapIdRef.current = mapId;
             if (isMountedRef.current && activeMapRef.current?.id === mapId) {
               setSaveConflict({ mapId, localData: data, title });
@@ -1469,11 +1589,16 @@ export default function MindMapCenter({
           } else {
             console.error(embeddedMode ? "Failed to save embedded mindmap:" : "Failed to save mindmap:", err);
             toast.error(error.message || "思维导图保存失败");
+            if (isFlow) {
+              // 请求可能已经存进去、只是回应丢了，下次保存别把自己的内容当成冲突。
+              flowServerDataByMapIdRef.current.set(mapId, [...(flowServerDataByMapIdRef.current.get(mapId) ?? []), payload.data].slice(-5));
+            }
             if (embeddedMode) {
               // 网络/服务端错误保留最新一次本地数据，后续编辑或手动操作仍可重试。
               embeddedRetrySaveByMapIdRef.current.set(mapId, { data, title });
             }
           }
+          return false;
         }
       })
       .finally(() => {
@@ -1511,6 +1636,8 @@ export default function MindMapCenter({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      mapLoadRequestRef.current += 1;
+      loadingMapIdRef.current = null;
       if (viewportSaveTimerRef.current) {
         clearTimeout(viewportSaveTimerRef.current);
         viewportSaveTimerRef.current = null;
@@ -1615,6 +1742,7 @@ export default function MindMapCenter({
       if (requestId !== mapLoadRequestRef.current) return false;
       loadingMapIdRef.current = null;
       knownUpdatedAtByMapIdRef.current.set(map.id, map.updatedAt);
+      flowServerDataByMapIdRef.current.set(map.id, [map.data]);
       setActiveMap(map);
       activeMapRef.current = map;
       syncIsSavingForActiveMap();
@@ -1667,9 +1795,8 @@ export default function MindMapCenter({
       }
       return true;
     } catch (err) {
-      if (requestId === mapLoadRequestRef.current) {
-        loadingMapIdRef.current = null;
-      }
+      if (requestId !== mapLoadRequestRef.current) return false;
+      loadingMapIdRef.current = null;
       console.error("Failed to load mindmap:", err);
       if (!embeddedMode) {
         toast.error("思维导图不存在、已删除或当前账号无权访问");
@@ -1722,7 +1849,7 @@ export default function MindMapCenter({
     const targetMapId = explicitMapId ?? activeMap?.id ?? activeMapRef.current?.id;
     if (!targetMapId) return;
 
-    if (embeddedMode && embeddedSaveConflictMapIdRef.current === targetMapId) {
+    if ((embeddedMode || isFlowchartData(data)) && embeddedSaveConflictMapIdRef.current === targetMapId) {
       if (activeMapRef.current?.id === targetMapId) {
         setSaveConflict((current) => current && current.mapId === targetMapId
           ? { ...current, localData: data, title }
@@ -1780,6 +1907,7 @@ export default function MindMapCenter({
         embeddedSaveConflictMapIdRef.current = null;
       }
       embeddedRetrySaveByMapIdRef.current.delete(currentMap.id);
+      flowServerDataByMapIdRef.current.set(currentMap.id, [updated.data]);
       if (activeMapRef.current?.id === currentMap.id) {
         setSaveConflict(null);
         setMapData(conflict.localData);
@@ -1795,7 +1923,7 @@ export default function MindMapCenter({
     }
   }, [applySavedMindMap, saveConflict, syncIsSavingForActiveMap]);
 
-  const pushHistory = useCallback((data: MindMapData, title?: string) => {
+  const pushHistory = useCallback((data: MindMapData, title?: string, mergeKey?: string) => {
     const currentMapId = activeMapRef.current?.id ?? null;
     if (!currentMapId) return;
     const h = historyRef.current;
@@ -1805,11 +1933,29 @@ export default function MindMapCenter({
       h.idx = -1;
     }
     h.stack = h.stack.slice(0, h.idx + 1);
-    h.stack.push({ data: JSON.parse(JSON.stringify(data)), title });
+    if (mergeKey && h.stack[h.idx]?.mergeKey === mergeKey) h.stack.pop();
+    h.stack.push({ data: JSON.parse(JSON.stringify(data)), title, mergeKey });
     if (h.stack.length > MAX_HISTORY) h.stack.shift();
     h.idx = h.stack.length - 1;
     setHistory([...h.stack]);
     setHistoryIndex(h.idx);
+  }, []);
+
+  // 节点样式由外观控件单独保存，不进撤销历史。内存里的图和历史都要跟着换，否则继续编辑、撤销或另存时会带回旧样式。
+  useEffect(() => {
+    const onAppearanceChange = (event: Event) => {
+      const { activeId, nodeStyle } = (event as CustomEvent<{ activeId: string | null; nodeStyle: MindMapNodeStyle }>).detail;
+      const current = mapDataRef.current;
+      if (!current || !activeId || activeId !== mapDataMapIdRef.current || getMindMapNodeStyle(current) === nodeStyle) return;
+      const withStyle = (data: MindMapData): MindMapData => ({ ...data, appearance: { ...data.appearance, nodeStyle } });
+      if (historyRef.current.mapId === activeId) {
+        historyRef.current.stack.forEach((entry) => { entry.data = withStyle(entry.data); });
+      }
+      mapDataRef.current = withStyle(current);
+      setMapData(mapDataRef.current);
+    };
+    window.addEventListener(MINDMAP_APPEARANCE_EVENT, onAppearanceChange);
+    return () => window.removeEventListener(MINDMAP_APPEARANCE_EVENT, onAppearanceChange);
   }, []);
 
   const canUndo = historyIndex > 0;
@@ -1841,6 +1987,16 @@ export default function MindMapCenter({
     triggerSave(entry.data, entry.title, currentMapId);
   }, [triggerSave]);
 
+  const handleFlowchartChange = useCallback((data: MindMapData, mergeKey?: string) => {
+    const currentMap = activeMapRef.current;
+    if (!currentMap || currentMap.canEdit === false) return;
+    mapDataRef.current = data;
+    mapDataMapIdRef.current = currentMap.id;
+    setMapData(data);
+    pushHistory(data, undefined, mergeKey);
+    triggerSave(data, undefined, currentMap.id);
+  }, [pushHistory, triggerSave]);
+
   // Outline mode
   const [showOutline, setShowOutline] = useState(false);
   const [showAiAssistant, setShowAiAssistant] = useState(false);
@@ -1850,7 +2006,7 @@ export default function MindMapCenter({
     const appendBranches = (markdown: string, targetId: string | null): boolean => {
       const current = mapDataRef.current;
       const currentMap = activeMapRef.current;
-      if (!current || !currentMap || currentMap.canEdit === false) return false;
+      if (!current || !currentMap || currentMap.canEdit === false || isFlowchartData(current)) return false;
       const branches = parseMarkdownOutlineToMindMapChildren(markdown);
       if (branches.length === 0) return false;
       const nextRoot = appendChildrenToMindMapNode(current.root, targetId, branches);
@@ -2027,7 +2183,7 @@ export default function MindMapCenter({
   const handleDeleteNode = useCallback((nodeId: string) => {
     if (!mapData || nodeId === "root") return;
     const newRoot = removeNode(mapData.root, nodeId);
-    const newData = { ...mapData, root: newRoot };
+    const newData = pruneMindMapReferences({ ...mapData, root: newRoot });
     setMapData(newData);
     setSelectedNodeId(null);
     setSelectedNodeIds([]);
@@ -2040,7 +2196,7 @@ export default function MindMapCenter({
     const ids = new Set((selectedNodeIds.length > 0 ? selectedNodeIds : selectedNodeId ? [selectedNodeId] : []).filter((id) => id !== "root"));
     if (ids.size === 0) return;
     const newRoot = removeNodes(mapData.root, ids);
-    const newData = { ...mapData, root: newRoot };
+    const newData = pruneMindMapReferences({ ...mapData, root: newRoot });
     setMapData(newData);
     setSelectedNodeId(null);
     setSelectedNodeIds([]);
@@ -2089,10 +2245,11 @@ export default function MindMapCenter({
     if (!mapData || !selectedNodeId) return;
     const node = findNode(mapData.root, selectedNodeId);
     if (!node) return;
-    const existing = node.markers || [];
-    const newMarkers = existing.includes(marker as any)
-      ? existing.filter(m => m !== marker)
-      : [...existing, marker as any];
+    const { markers: newMarkers, limitReached } = toggleMindMapMarker(node.markers, marker);
+    if (limitReached) {
+      toast.error(t("diagram.markers.limit", { max: MAX_MARKERS_PER_NODE }));
+      return;
+    }
     const newRoot = updateNode(mapData.root, selectedNodeId, (n) => ({
       ...n,
       markers: newMarkers.length > 0 ? newMarkers : undefined,
@@ -2101,13 +2258,75 @@ export default function MindMapCenter({
     setMapData(newData);
     pushHistory(newData);
     triggerSave(newData);
-  }, [mapData, selectedNodeId, findNode, updateNode, triggerSave, pushHistory]);
+  }, [mapData, selectedNodeId, findNode, updateNode, triggerSave, pushHistory, t]);
 
-  const handleSetLink = useCallback((link: string) => {
-    if (!mapData || !selectedNodeId) return;
-    const newRoot = updateNode(mapData.root, selectedNodeId, (n) => ({ ...n, link: link || undefined }));
-    const newData = { ...mapData, root: newRoot }; setMapData(newData); pushHistory(newData); triggerSave(newData);
-  }, [mapData, selectedNodeId, updateNode, triggerSave, pushHistory]);
+  /**
+   * 改节点的链接或附件，脑图和流程图通用；edit 返回 null 表示不用改。
+   * 上传完成时图可能已经切换、关闭，或者节点已被删除：只改当前打开的这张图，对不上就返回 false。
+   */
+  const editDiagramNode = useCallback((
+    mapId: string,
+    nodeId: string,
+    edit: (node: MindMapNode | FlowNode) => Pick<MindMapNode, "link" | "attachments"> | null,
+  ): boolean => {
+    const current = mapDataRef.current;
+    const currentMap = activeMapRef.current;
+    if (!isMountedRef.current || !current || currentMap?.id !== mapId || currentMap.canEdit === false || mapDataMapIdRef.current !== mapId) return false;
+    const { diagram, truncated } = isFlowchartData(current) ? readFlowDiagram(current.flow) : { diagram: null, truncated: false };
+    const node = diagram ? diagram.nodes.find(({ id }) => id === nodeId) : findNode(current.root, nodeId);
+    if (!node || truncated) return false;
+    const patch = edit(node);
+    if (!patch) return true;
+    let newData: MindMapData;
+    if (diagram) {
+      const flow = updateFlowNode(diagram, nodeId, patch);
+      markFlowDiagramParsed(flow);
+      newData = { ...current, flow };
+    } else {
+      newData = { ...current, root: updateNode(current.root, nodeId, (n) => ({ ...n, ...patch })) };
+    }
+    mapDataRef.current = newData;
+    // 立刻渲染：用户可能正在画布上操作，下一次修改要基于新数据，否则会把刚加的附件盖掉。
+    flushSync(() => setMapData(newData));
+    pushHistory(newData);
+    triggerSave(newData, undefined, mapId);
+    return true;
+  }, [findNode, pushHistory, triggerSave, updateNode]);
+
+  const handleAddAttachment = (file: DiagramAttachment): AddAttachmentResult => {
+    if (!nodePanel) return "gone";
+    let result: AddAttachmentResult = "added";
+    const found = editDiagramNode(nodePanel.mapId, nodePanel.nodeId, (node) => {
+      const attachments = addNodeAttachment(node.attachments, file);
+      if (!attachments) result = "limit";
+      return attachments && attachments !== node.attachments ? { attachments } : null;
+    });
+    return found ? result : "gone";
+  };
+
+  /**
+   * 转任务前后更新节点上的任务编号并立即存好，返回是否已经存好；没存好就还原。
+   * 编号不单独占一步撤销；历史也一起改，撤销别的修改时编号不会丢，再次转换才不会重复建任务。
+   */
+  const saveNodeTaskIds = useCallback(async (mapId: string, ids: ReadonlyMap<string, string | null>): Promise<boolean> => {
+    const write = async (values: ReadonlyMap<string, string | null>): Promise<boolean> => {
+      const current = mapDataRef.current;
+      if (!isMountedRef.current || !current || activeMapRef.current?.id !== mapId || mapDataMapIdRef.current !== mapId) return false;
+      flushPendingSave(mapId);
+      if (historyRef.current.mapId === mapId) {
+        historyRef.current.stack.forEach((entry) => { entry.data = withNodeTaskIds(entry.data, values); });
+      }
+      mapDataRef.current = withNodeTaskIds(current, values);
+      setMapData(mapDataRef.current);
+      enqueueMapSave(mapId, mapDataRef.current);
+      return (await inFlightSaveByMapIdRef.current.get(mapId)) === true;
+    };
+    const root = mapDataRef.current?.root;
+    const previous = new Map([...ids.keys()].map((id) => [id, (root && findNode(root, id)?.taskId) ?? null]));
+    if (await write(ids)) return true;
+    await write(previous);
+    return false;
+  }, [enqueueMapSave, findNode, flushPendingSave]);
 
   const handleSetNote = useCallback((note: string) => {
     if (!mapData || !selectedNodeId) return;
@@ -2185,6 +2404,92 @@ export default function MindMapCenter({
     removeNodeResizeListenersRef.current = removeListeners;
   }, [applyNodeWidth, pushHistory, triggerSave, zoom]);
 
+  const selectConnector = useCallback((selection: MindMapConnectorSelection) => {
+    setSelectedNodeIds([]);
+    setSelectedNodeId(null);
+    setSelectedConnector(selection);
+  }, []);
+
+  /** 改关系线；不进历史的用法只给拖动过程，松手时再补一条。 */
+  const updateRelation = useCallback((relationId: string, patch: DiagramLinePatch & { bend?: number }, options: { transient?: boolean } = {}) => {
+    const current = mapDataRef.current;
+    // 工具条卸载时才提交的文字，可能遇到关系线已被删除或导图已切换。
+    if (!current?.relations?.some((relation) => relation.id === relationId)) return;
+    const newData = {
+      ...current,
+      relations: current.relations.map((relation) => relation.id === relationId ? { ...relation, ...patch } : relation),
+    };
+    mapDataRef.current = newData;
+    setMapData(newData);
+    if (options.transient) return;
+    pushHistory(newData);
+    triggerSave(newData);
+  }, [pushHistory, triggerSave]);
+
+  const handleDeleteConnector = useCallback((selection: MindMapConnectorSelection) => {
+    const current = mapDataRef.current;
+    if (!current) return;
+    const newData = selection.kind === "relation"
+      ? { ...current, relations: (current.relations || []).filter((relation) => relation.id !== selection.id) }
+      : { ...current, boundaries: (current.boundaries || []).filter((boundary) => boundary.id !== selection.id) };
+    mapDataRef.current = newData;
+    setMapData(newData);
+    setSelectedConnector(null);
+    pushHistory(newData);
+    triggerSave(newData);
+  }, [pushHistory, triggerSave]);
+
+  const handleRelationBendStart = useCallback((
+    relationId: string,
+    start: { axis: "x" | "y"; bend: number },
+    e: React.PointerEvent,
+  ) => {
+    removeNodeResizeListenersRef.current?.();
+    suppressCanvasClickRef.current = true;
+    const targetMapId = activeMapRef.current?.id;
+    if (!targetMapId) return;
+    const { pointerId, clientX, clientY } = e;
+    let didChange = false;
+
+    const removeListeners = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      removeNodeResizeListenersRef.current = null;
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      if (activeMapRef.current?.id !== targetMapId || mapDataMapIdRef.current !== targetMapId) {
+        removeListeners();
+        return;
+      }
+      event.preventDefault();
+      const relation = mapDataRef.current?.relations?.find((item) => item.id === relationId);
+      const from = layoutNodeByIdRef.current.get(relation?.fromId || "");
+      const to = layoutNodeByIdRef.current.get(relation?.toId || "");
+      if (!relation || !from || !to) return;
+      const moved = (start.axis === "x" ? event.clientX - clientX : event.clientY - clientY) / zoom;
+      // 走线会把偏移收回到可用范围，存收回后的值，下次拖动不会有空行程。
+      const bend = Math.round(buildRelationGeometry({ ...relation, bend: start.bend + moved }, from, to).bend);
+      if (bend === (relation.bend ?? 0)) return;
+      didChange = true;
+      updateRelation(relationId, { bend }, { transient: true });
+    };
+    const onEnd = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      event.preventDefault();
+      removeListeners();
+      if (didChange && mapDataRef.current && activeMapRef.current?.id === targetMapId && mapDataMapIdRef.current === targetMapId) {
+        pushHistory(mapDataRef.current);
+        triggerSave(mapDataRef.current, undefined, targetMapId);
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+    removeNodeResizeListenersRef.current = removeListeners;
+  }, [pushHistory, triggerSave, updateRelation, zoom]);
+
   useEffect(() => {
     return () => removeNodeResizeListenersRef.current?.();
   }, []);
@@ -2236,8 +2541,9 @@ export default function MindMapCenter({
     triggerSave(newData);
     setRelationStart(null);
     setDrawingRelation(false);
+    selectConnector({ kind: "relation", id: newRelation.id });
     toast.success(t("mindMap.relationCreated"));
-  }, [drawingRelation, relationStart, mapData, pushHistory, triggerSave, t]);
+  }, [drawingRelation, relationStart, mapData, pushHistory, selectConnector, triggerSave, t]);
 
   const handleCreateBoundary = useCallback(() => {
     if (!mapData || selectedNodeIds.length < 2) {
@@ -2274,75 +2580,21 @@ export default function MindMapCenter({
       const created = await api.createMindMap({ title, data: JSON.stringify(data) });
       window.dispatchEvent(new Event("nowen:knowledge-tree-changed"));
       setMaps((prev) => [{ id: created.id, userId: created.userId, workspaceId: created.workspaceId, title: created.title, createdAt: created.createdAt, updatedAt: created.updatedAt }, ...prev]);
-      handleSelect(created.id);
+      pushMindMapAppPath(created.id);
       toast.success(t("mindMap.importSuccess"));
     } catch (e: any) {
       toast.error(e?.message || t("mindMap.importFailed"));
     }
-  }, [handleSelect, t]);
+  }, [t]);
 
   const handleExportMarkdown = useCallback(() => {
     if (!mapData) return;
-    const md = mindMapDataToMarkdown(mapData);
+    const md = isFlowchartData(mapData)
+      ? `# ${activeMap?.title ?? ""}\n\n\`\`\`mermaid\n${flowDiagramToMermaid(parseFlowDiagram(mapData.flow).diagram)}\n\`\`\`\n`
+      : mindMapDataToMarkdown(mapData);
     const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${activeMap?.title || "mindmap"}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+    void saveExportFile(blob, `${activeMap?.title || "mindmap"}.md`).catch(reportExportError);
   }, [mapData, activeMap]);
-
-  // ????
-  const MINDMAP_TEMPLATES = useMemo(() => [
-    { name: t("mindMap.templateBlank"), icon: "📜", data: null },
-    { name: t("mindMap.templateProject"), icon: "💻", data: { root: { id: "root", text: t("mindMap.templateProject"), children: [
-      { id: "n1", text: "目标", children: [{ id: "n1a", text: "核心目标", children: [] }, { id: "n1b", text: "关键指标", children: [] }] },
-      { id: "n2", text: "任务", children: [{ id: "n2a", text: "待办", children: [] }, { id: "n2b", text: "进行中", children: [] }, { id: "n2c", text: "已完成", children: [] }] },
-      { id: "n3", text: "时间线", children: [{ id: "n3a", text: "Q1", children: [] }, { id: "n3b", text: "Q2", children: [] }] },
-    ] } } },
-    { name: t("mindMap.templateMeeting"), icon: "📝", data: { root: { id: "root", text: "会议纪要", children: [
-      { id: "n1", text: "参会人", children: [] },
-      { id: "n2", text: "议题", children: [{ id: "n2a", text: "议题 1", children: [{ id: "n2a1", text: "结论", children: [] }, { id: "n2a2", text: "待跟进", children: [] }] }] },
-      { id: "n3", text: "行动项", children: [{ id: "n3a", text: "负责人 | 截止日期", children: [] }] },
-    ] } } },
-    { name: t("mindMap.templateReading"), icon: "📚", data: { root: { id: "root", text: "读书笔记", children: [
-      { id: "n1", text: "书名 / 作者", children: [] },
-      { id: "n2", text: "核心观点", children: [{ id: "n2a", text: "观点 1", children: [] }, { id: "n2b", text: "观点 2", children: [] }] },
-      { id: "n3", text: "重要摘录", children: [] },
-      { id: "n4", text: "我的思考", children: [] },
-    ] } } },
-    { name: t("mindMap.templateAnalysis"), icon: "🔍", data: { root: { id: "root", text: "问题分析", children: [
-      { id: "n1", text: "问题描述", children: [] },
-      { id: "n2", text: "原因分析", children: [{ id: "n2a", text: "根因 1", children: [] }, { id: "n2b", text: "根因 2", children: [] }] },
-      { id: "n3", text: "解决方案", children: [{ id: "n3a", text: "方案 A", children: [] }, { id: "n3b", text: "方案 B", children: [] }] },
-      { id: "n4", text: "行动计划", children: [] },
-    ] } } },
-  ], [t]);
-
-  const handleCreateWithTemplate = useCallback(async (templateIdx: number) => {
-    setShowTemplates(false);
-    try {
-      const template = MINDMAP_TEMPLATES[templateIdx];
-      const title = templateIdx === 0 ? t("mindMap.untitled") : template.name;
-      const created = await knowledgeTreeApi.create({ parentId: createParentId, nodeType: "mindmap", title });
-      if (template.data) {
-        try {
-          await api.updateMindMap(created.resourceId, { data: JSON.stringify(template.data) });
-        } catch (error) {
-          toast.error("脑图已创建，但模板内容未能保存，请在空白脑图中重试");
-          console.error("Failed to apply mind map template:", error);
-        }
-      }
-      window.dispatchEvent(new Event("nowen:knowledge-tree-changed"));
-      void loadMaps();
-      void loadTree();
-      void handleSelect(created.resourceId);
-    } catch (err) {
-      console.error("Failed to create mindmap:", err);
-      toast.error(err instanceof Error ? err.message : "创建思维导图失败");
-    }
-  }, [createParentId, handleSelect, loadMaps, loadTree, t, MINDMAP_TEMPLATES]);
 
   const handleCreate = useCallback((parentId: string | null = null) => {
     setCreateParentId(parentId);
@@ -2601,7 +2853,7 @@ export default function MindMapCenter({
       id: `node_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       children: n.children?.map(cloneWithNewIds) ?? [],
     });
-    setClipboard({ node: cloneWithNewIds(node), isCut: false });
+    setClipboard({ node: cloneWithNewIds(withoutNodeTaskIds(node)), isCut: false });
     toast.success(t("mindMap.copied"));
   }, [mapData, findNode, t]);
 
@@ -2631,7 +2883,7 @@ export default function MindMapCenter({
     if (clipboard.isCut) {
       newRoot = removeNode(newRoot, clipboard.node.id);
     }
-    const newData = { ...mapData, root: newRoot };
+    const newData = pruneMindMapReferences({ ...mapData, root: newRoot });
     setMapData(newData);
     setSelectedNodeId(newNode.id);
     setSelectedNodeIds([newNode.id]);
@@ -2646,10 +2898,20 @@ export default function MindMapCenter({
     const handler = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target)) return;
       if (!mapData) return;
+      if (isFlowchartData(mapData)) {
+        // 流程图的其余快捷键由画布自己处理，只有撤销和重做在这里。
+        const key = e.key.toLowerCase();
+        if (!(e.ctrlKey || e.metaKey) || (key !== "z" && key !== "y")) return;
+        e.preventDefault();
+        if (key === "z" && !e.shiftKey) handleUndo();
+        else handleRedo();
+        return;
+      }
       if (e.key === " ") setIsSpacePressed(true);
       if (e.key === "Escape") {
         setSelectedNodeIds([]);
         setSelectedNodeId(null);
+        setSelectedConnector(null);
         setSelectionRect(null);
         return;
       }
@@ -2723,7 +2985,7 @@ export default function MindMapCenter({
 
   // 构建布局
   const { layoutNodes, edges, viewBox, bounds } = useMemo(() => {
-    if (!mapData) return { layoutNodes: [], edges: [], viewBox: "0 0 800 600", bounds: { minX: 0, minY: 0, width: 800, height: 600 } };
+    if (!mapData || isFlowchartData(mapData)) return { layoutNodes: [], edges: [], viewBox: "0 0 800 600", bounds: { minX: 0, minY: 0, width: 800, height: 600 } };
 
     // ???????????????
     let layoutRoot = mapData.root;
@@ -2777,6 +3039,30 @@ export default function MindMapCenter({
 
     return { layoutNodes: all, edges: edgeList, viewBox, bounds };
   }, [focusedNodeId, mapData, layoutMode]);
+
+  const layoutNodeById = useMemo(() => new Map(layoutNodes.map((node) => [node.id, node])), [layoutNodes]);
+  layoutNodeByIdRef.current = layoutNodeById;
+
+  // 连线的端点被折叠隐藏后，工具条和删除键都不应再作用于它。
+  const connectorAnchor = selectedConnector
+    ? getConnectorAnchor(selectedConnector, mapData?.relations, mapData?.boundaries, layoutNodeById)
+    : null;
+  const selectedRelation = connectorAnchor && selectedConnector?.kind === "relation"
+    ? mapData?.relations?.find((relation) => relation.id === selectedConnector.id)
+    : undefined;
+
+  // 选中连线或外框时没有选中节点，删除键只作用于它。
+  const hasVisibleConnector = !!connectorAnchor;
+  useEffect(() => {
+    if (!selectedConnector || !hasVisibleConnector || editingNodeId) return;
+    const handler = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target) || (e.key !== "Delete" && e.key !== "Backspace")) return;
+      e.preventDefault();
+      handleDeleteConnector(selectedConnector);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [editingNodeId, handleDeleteConnector, hasVisibleConnector, selectedConnector]);
 
   const nodeById = useMemo(() => {
     const map = new Map<string, MindMapNode>();
@@ -2874,6 +3160,9 @@ export default function MindMapCenter({
     if (target.closest("[data-mindmap-floating-toolbar]")) return;
     if (target.closest("[data-mindmap-node-resize-handle]")) return;
     if (target.closest("input, textarea, [contenteditable='true']")) return;
+    // 下面会阻止默认行为，输入框不会自己失焦；先让连线文字提交。
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.closest("[data-diagram-line-toolbar]")) focused.blur();
 
     const point = toCanvasPoint(e.clientX, e.clientY);
     const shouldPan = e.button === 1 || isSpacePressed;
@@ -2896,6 +3185,7 @@ export default function MindMapCenter({
 
     setSelectedNodeIds([]);
     setSelectedNodeId(null);
+    setSelectedConnector(null);
     setSelectionRect({ x: point.x, y: point.y, width: 0, height: 0 });
   }, [editingNodeId, isSpacePressed, pan, toCanvasPoint]);
 
@@ -2958,12 +3248,12 @@ export default function MindMapCenter({
   }, [applyViewport, createSelectionRect, hitTestSelectionByDom, zoom]);
 
   // 列表右键菜单
-  const [listContextMenu, setListContextMenu] = useState<{ x: number; y: number; mapId: string; title: string } | null>(null);
+  const [listContextMenu, setListContextMenu] = useState<{ x: number; y: number; mapId: string; title: string; isFlowchart: boolean } | null>(null);
 
   const handleListContextMenu = useCallback((e: React.MouseEvent, item: MindMapListItem) => {
     e.preventDefault();
     e.stopPropagation();
-    setListContextMenu({ x: e.clientX, y: e.clientY, mapId: item.id, title: item.title });
+    setListContextMenu({ x: e.clientX, y: e.clientY, mapId: item.id, title: item.title, isFlowchart: item.kind === "flowchart" });
   }, []);
 
   // 点击其他地方关闭列表右键菜单
@@ -2991,21 +3281,97 @@ export default function MindMapCenter({
     }
   }, []);
 
+  /** 在指定目录新建一张图并写入内容，返回它的 id。 */
+  const createDiagram = useCallback(async (title: string, data: MindMapData | null, parentId: string | null): Promise<string> => {
+    const created = await knowledgeTreeApi.create({ parentId, nodeType: "mindmap", title });
+    if (data) {
+      try {
+        await api.updateMindMap(created.resourceId, { data: JSON.stringify(data) });
+      } catch (error) {
+        // 内容没写进去，留下的只是一张空脑图：收进回收站，让用户重试。
+        await api.deleteMindMap(created.resourceId).catch(() => {});
+        throw error;
+      }
+    }
+    window.dispatchEvent(new Event("nowen:knowledge-tree-changed"));
+    return created.resourceId;
+  }, []);
+
+  const createAndOpenDiagram = useCallback(async (title: string, data: MindMapData | null, parentId: string | null) => {
+    try {
+      const mapId = await createDiagram(title, data, parentId);
+      setShowTemplates(false);
+      pushMindMapAppPath(mapId);
+    } catch (error) {
+      console.error("Failed to create mindmap:", error);
+      toast.error(error instanceof Error && error.message ? error.message : t("diagram.templates.createFailed"));
+    }
+  }, [createDiagram, t]);
+
+  const handleUseTemplate = useCallback((template: DiagramTemplate) => createAndOpenDiagram(
+    getTemplateTitle(template, t),
+    isBlankMindMapTemplate(template) ? null : createTemplateData(template, t),
+    createParentId,
+  ), [createAndOpenDiagram, createParentId, t]);
+
+  const loadTemplateData = useCallback(async (mapId: string) => (await loadMapData(mapId))?.data ?? null, [loadMapData]);
+
+  const handleUseSavedTemplate = useCallback(async (template: MindMapListItem) => {
+    const source = await loadMapData(template.id);
+    if (!source) {
+      toast.error(t("diagram.templates.createFailed"));
+      return;
+    }
+    await createAndOpenDiagram(stripSavedTemplatePrefix(source.title), createDataFromSavedTemplate(source.data), createParentId);
+  }, [createAndOpenDiagram, createParentId, loadMapData, t]);
+
+  /** 和当前图放同一目录；那里不能新建时放到空间根目录。 */
+  const findSiblingParentId = useCallback(async (mapId: string): Promise<string | null> => {
+    const { nodes } = await knowledgeTreeApi.list();
+    const node = nodes.find((item) => item.resourceType === "mindmap" && item.resourceId === mapId);
+    const parent = nodes.find((item) => item.id === node?.parentId);
+    return parent?.access.capabilities.canCreate ? parent.id : null;
+  }, []);
+
+  const handleSaveAsTemplate = useCallback(async () => {
+    const map = activeMapRef.current;
+    const data = mapDataRef.current;
+    if (!map || !data) return;
+    const title = (await promptDialog({
+      title: t("diagram.templates.saveAs"),
+      description: t("diagram.templates.saveAsHint"),
+      defaultValue: t("diagram.templates.savedTitle", { title: map.title }),
+      confirmText: t("common.save"),
+    }))?.trim();
+    if (!title) return;
+    try {
+      await createDiagram(title, toSavedTemplateData(data), await findSiblingParentId(map.id));
+      toast.success(t("diagram.templates.saved"));
+    } catch (error) {
+      console.error("Failed to save mind map template:", error);
+      toast.error(error instanceof Error && error.message ? error.message : t("diagram.templates.saveFailed"));
+    }
+  }, [createDiagram, findSiblingParentId, t]);
+
+  const handleCreateFromActiveTemplate = useCallback(async () => {
+    const map = activeMapRef.current;
+    const data = mapDataRef.current;
+    if (!map || !data) return;
+    const parentId = await findSiblingParentId(map.id).catch(() => null);
+    await createAndOpenDiagram(stripSavedTemplatePrefix(map.title), createDataFromSavedTemplate(data), parentId);
+  }, [createAndOpenDiagram, findSiblingParentId]);
+
+  const savedTemplates = useMemo(() => maps.filter((map) => map.isTemplate), [maps]);
+  const canDeleteMap = (map: MindMapListItem) => treeNodes
+    .find((node) => node.resourceType === "mindmap" && node.resourceId === map.id)?.access.capabilities.canDelete === true;
+
   const handleListDownloadSVG = useCallback(async () => {
     if (!listContextMenu) return;
     const { mapId, title } = listContextMenu;
     setListContextMenu(null);
     const result = await loadMapData(mapId);
     if (!result) return;
-    const svgResult = buildMindMapExportSvg(result.data);
-    if (!svgResult) return;
-    const blob = new Blob([svgResult.svgContent], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${title || "mindmap"}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+    await exportMindMapSvg(result.data, title).catch(reportExportError);
   }, [listContextMenu, loadMapData]);
 
   const handleListDownloadPNG = useCallback(async () => {
@@ -3017,54 +3383,7 @@ export default function MindMapCenter({
       toast.error(EXPORT_CANVAS_CONTENT_ERROR);
       return;
     }
-    const svgResult = buildMindMapExportSvg(result.data);
-    if (!svgResult) {
-      toast.error(EXPORT_CANVAS_CONTENT_ERROR);
-      return;
-    }
-    const scale = 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = svgResult.width * scale;
-    canvas.height = svgResult.height * scale;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      toast.error(EXPORT_CANVAS_CONTENT_ERROR);
-      return;
-    }
-    const img = new window.Image();
-    const svgBlob = new Blob([svgResult.svgContent], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(svgBlob);
-    img.onload = () => {
-      try {
-        ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0);
-        assertExportCanvasHasContent(canvas, "mindmap-png");
-        canvas.toBlob(async (blob) => {
-          try {
-          if (!blob?.size) {
-            toast.error(EXPORT_CANVAS_CONTENT_ERROR);
-            return;
-          }
-          const labeled = await addAiImageMetadata(blob, parseAiProvenance(result.data.aiProvenance));
-          const pngUrl = URL.createObjectURL(labeled);
-          const a = document.createElement("a");
-          a.href = pngUrl;
-          a.download = `${title || "mindmap"}.png`;
-          a.click();
-          URL.revokeObjectURL(pngUrl);
-          } catch (error) { toast.error(error instanceof Error ? error.message : EXPORT_CANVAS_CONTENT_ERROR); }
-        }, "image/png");
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : EXPORT_CANVAS_CONTENT_ERROR);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      toast.error(EXPORT_CANVAS_CONTENT_ERROR);
-    };
-    img.src = url;
+    await exportMindMapPng(result.data, title).catch(reportExportError);
   }, [listContextMenu, loadMapData]);
 
   // 将 MindMapNode 转换为 xmind 的 content.json 格式
@@ -3097,6 +3416,11 @@ export default function MindMapCenter({
     setListContextMenu(null);
     const result = await loadMapData(mapId);
     if (!result) return;
+    // 旧版服务端的列表不带图类型，只有读到数据才知道是流程图。
+    if (isFlowchartData(result.data)) {
+      toast.error(t("diagram.flow.noXmind"));
+      return;
+    }
 
     const content = buildXmindContent(result.data, title);
     const provenance = parseAiProvenance(result.data.aiProvenance);
@@ -3197,10 +3521,10 @@ export default function MindMapCenter({
     a.download = `${title || "mindmap"}.xmind`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [listContextMenu, loadMapData, buildXmindContent]);
+  }, [listContextMenu, loadMapData, buildXmindContent, t]);
 
-  const requestEmbeddedClose = useCallback(() => {
-    if (!onRequestClose) return;
+  /** 还有没存完的内容时先问一声，返回是否可以离开。 */
+  const confirmLeave = useCallback((saving: boolean) => {
     const currentId = activeMapRef.current?.id || embeddedMindMapId;
     const hasPendingOrInFlight = currentId
       ? (
@@ -3210,12 +3534,58 @@ export default function MindMapCenter({
         embeddedSaveConflictMapIdRef.current === currentId
       )
       : false;
-    const hasUnsaved = isSaving || hasPendingOrInFlight;
+    const hasUnsaved = saving || hasPendingOrInFlight;
     if (hasUnsaved && !window.confirm("思维导图还有未完成的保存或冲突处理，确定关闭编辑窗口吗？")) {
-      return;
+      return false;
     }
-    onRequestClose();
-  }, [embeddedMindMapId, isSaving, onRequestClose]);
+    return true;
+  }, [embeddedMindMapId]);
+
+  const requestEmbeddedClose = useCallback(() => {
+    if (onRequestClose && confirmLeave(isSaving)) onRequestClose();
+  }, [confirmLeave, isSaving, onRequestClose]);
+
+  /** 去看别的内容前先把图存好，再关掉编辑器，否则新页面会被脑图弹窗挡住。返回是否已经离开。 */
+  const leaveMap = useCallback(async (): Promise<boolean> => {
+    const mapId = activeMapRef.current?.id;
+    if (!mapId) return false;
+    flushPendingSave(mapId);
+    await inFlightSaveByMapIdRef.current.get(mapId);
+    if (!isMountedRef.current || activeMapRef.current?.id !== mapId || !confirmLeave(false)) return false;
+    onRequestClose?.();
+    return true;
+  }, [confirmLeave, flushPendingSave, onRequestClose]);
+
+  const openLinkedNote = useCallback(async (noteId: string) => {
+    if (await leaveMap()) pushNoteAppPath(noteId);
+  }, [leaveMap]);
+
+  const openBranchGantt = useCallback(async (startDate?: string) => {
+    const workspaceId = activeMapRef.current?.workspaceId;
+    if (await leaveMap()) openTaskGantt(workspaceId, startDate);
+  }, [leaveMap]);
+
+  /** 正在转为任务的分支。 */
+  const [taskBranch, setTaskBranch] = useState<{ mapId: string; nodeId: string } | null>(null);
+  const [tasksDisabled, setTasksDisabled] = useState(false);
+  const activeWorkspaceId = activeMap?.workspaceId;
+  useEffect(() => {
+    setTasksDisabled(false);
+    if (!activeWorkspaceId) return;
+    let current = true;
+    // 读取失败时不拦，服务端仍会拒绝。
+    api.getWorkspaceFeatures(activeWorkspaceId).then(
+      (features) => { if (current) setTasksDisabled(features.tasks === false); },
+      () => {},
+    );
+    return () => { current = false; };
+  }, [activeWorkspaceId]);
+
+  const panelNode = nodePanel && nodePanel.mapId === activeMap?.id && mapData
+    ? isFlowchart
+      ? readFlowDiagram(mapData.flow).diagram.nodes.find((node) => node.id === nodePanel.nodeId)
+      : nodeById.get(nodePanel.nodeId)
+    : undefined;
 
   return (
     <div className={cn(
@@ -3228,42 +3598,52 @@ export default function MindMapCenter({
           maps={maps}
           treeNodes={treeNodes}
           loading={isLoading}
-          onOpen={(id) => { void handleSelect(id); }}
+          onOpen={pushMindMapAppPath}
           onCreate={handleCreate}
           onToggleStar={(id) => { void handleToggleStar(id); }}
           onDelete={(id) => { void handleDeleteMap(id); }}
           onContextMenu={handleListContextMenu}
         />
       )}
-      {/* Template selection modal */}
+      {taskBranch && mapData && activeMap?.id === taskBranch.mapId && (
+        <BranchTasksDialog
+          map={activeMap}
+          data={mapData}
+          nodeId={taskBranch.nodeId}
+          isMobile={isMobile}
+          onSaveTaskIds={(ids) => saveNodeTaskIds(taskBranch.mapId, ids)}
+          onOpenGantt={(startDate) => void openBranchGantt(startDate)}
+          onClose={() => setTaskBranch(null)}
+        />
+      )}
       {showTemplates && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setShowTemplates(false)}>
-          <div className="bg-app-surface rounded-[12px] shadow-lg shadow-black/[0.08] border border-app-border p-5 w-80 max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-sm font-bold text-tx-primary mb-3">{t("mindMap.chooseTemplate")}</h3>
-            <div className="space-y-1">
-              {MINDMAP_TEMPLATES.map((tpl, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => handleCreateWithTemplate(idx)}
-                  className="flex items-center gap-3 w-full px-3 py-2.5 rounded-[10px] text-left hover:bg-app-hover transition-colors duration-150 ease-out"
-                >
-                  <span className="text-xl">{tpl.icon}</span>
-                  <span className="text-sm text-tx-primary">{tpl.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <DiagramTemplateGallery
+          isMobile={isMobile}
+          savedTemplates={savedTemplates}
+          loadData={loadTemplateData}
+          canDelete={canDeleteMap}
+          onUse={handleUseTemplate}
+          onUseSaved={handleUseSavedTemplate}
+          onDelete={handleDeleteMap}
+          onClose={() => setShowTemplates(false)}
+        />
       )}
 
       {/* Center: Mind Map Canvas */}
-      <div className={cn("flex-1 flex flex-col overflow-hidden transition-colors duration-150 ease-out", !activeMap && !documentMode && !embeddedMode && "hidden")} ref={containerRef} style={{ background: MT.canvasBg }}>
+      <div className={cn("flex-1 flex flex-col overflow-hidden transition-colors duration-150 ease-out", !activeMap && !documentMode && !embeddedMode && "hidden")} ref={containerRef} data-mindmap-id={activeMap?.id} style={{ background: MT.canvasBg }}>
         {parseAiProvenance(mapData?.aiProvenance) && <AiGeneratedNotice />}
         {activeMap && mapData ? (
           <>
-            {/* Toolbar */}
-            <div className="px-2 sm:px-4 py-2 border-b border-app-border/40 flex items-center justify-between bg-app-surface/30 gap-1">
-              <div className="flex items-center gap-2 min-w-0">
+            {/* Toolbar：放不下时按钮换到下一行，保证都看得见；手机上改为横向滑动 */}
+            <div className={cn("px-2 sm:px-4 py-2 border-b border-app-border/40 flex items-center justify-between bg-app-surface/30 gap-1", !isMobile && "flex-wrap")}>
+              <div
+                className={cn("flex items-center gap-2 min-w-[80px]", !isMobile && "flex-grow")}
+                // 给标题留约 100 像素，再加上旁边当前显示的按钮；不够就让工具栏换行，而不是把标题挤没
+                style={isMobile ? undefined : {
+                  flexBasis: 100 + (embeddedMode ? 60 : 90) + (embeddedMode || documentMode ? 0 : 90)
+                    + (mapData.isTemplate ? 40 : 0) + (focusedNodeId ? 100 : 0),
+                }}
+              >
                 {focusedNodeId && (
                   <button
                     onClick={() => setFocusedNodeId(null)}
@@ -3285,6 +3665,11 @@ export default function MindMapCenter({
                 <h1 className="text-sm font-semibold text-tx-primary truncate max-w-[120px] sm:max-w-[300px]">
                   {activeMap.title}
                 </h1>
+                {mapData.isTemplate && (
+                  <span className="hidden shrink-0 rounded bg-accent-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-accent-primary sm:inline" data-diagram-template-badge="true">
+                    {t("diagram.templates.badge")}
+                  </span>
+                )}
                 {!embeddedMode && (
                   <button
                     type="button"
@@ -3315,7 +3700,7 @@ export default function MindMapCenter({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1">
+              <div className={cn("flex min-w-0 items-center gap-1", isMobile ? "hide-scrollbar overflow-x-auto [&>*]:shrink-0" : "ml-auto flex-wrap justify-end")}>
                 {/* Edit: Undo / Redo */}
                 <button onClick={handleUndo} disabled={!canUndo}
                   className={cn(MT.toolbarBtn, canUndo ? "" : MT.toolbarBtnDisabled)}
@@ -3326,6 +3711,7 @@ export default function MindMapCenter({
                   title={t("mindMap.redo")}><Redo2 size={16} /></button>
                 <div className="w-px h-4 bg-app-border mx-0.5" />
                 {/* View: Outline / Layout / Zoom / Fullscreen / MiniMap */}
+                {!isFlowchart && (<>
                 <button onClick={() => setShowOutline((v) => !v)}
                   className={cn(MT.toolbarBtn, showOutline ? MT.toolbarBtnActive : "")}
                   title={t("mindMap.outline")}><PanelLeft size={16} /></button>
@@ -3374,6 +3760,7 @@ export default function MindMapCenter({
                   <Scan size={16} />
                 </button>
                 <div className="w-px h-4 bg-app-border mx-0.5" />
+                </>)}
                 <button
                   onClick={() => setIsFullscreen(v => !v)}
                   className={MT.toolbarBtn}
@@ -3381,6 +3768,7 @@ export default function MindMapCenter({
                 >
                   {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
                 </button>
+                {!isFlowchart && (<>
                 <button
                   onClick={() => setShowMiniMap((v) => !v)}
                   className={cn(
@@ -3410,12 +3798,58 @@ export default function MindMapCenter({
                 >
                   <ArrowDownToLine size={16} />
                 </button>
+                </>)}
+                {isFlowchart && (
+                  <DiagramExportMenu
+                    isMobile={isMobile}
+                    buttonClassName={MT.toolbarBtn}
+                    onExportPng={() => void exportMindMapPng(mapData, activeMap.title).catch(reportExportError)}
+                    onExportSvg={() => void exportMindMapSvg(mapData, activeMap.title).catch(reportExportError)}
+                    onExportMarkdown={handleExportMarkdown}
+                  />
+                )}
+                {!embeddedMode && (mapData.isTemplate ? (
+                  <button
+                    type="button"
+                    data-diagram-use-template="true"
+                    onClick={() => void handleCreateFromActiveTemplate()}
+                    className={MT.toolbarBtn}
+                    title={t("diagram.templates.use")}
+                    aria-label={t("diagram.templates.use")}
+                  >
+                    <CopyPlus size={16} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-diagram-save-template="true"
+                    onClick={() => void handleSaveAsTemplate()}
+                    className={MT.toolbarBtn}
+                    title={t("diagram.templates.saveAs")}
+                    aria-label={t("diagram.templates.saveAs")}
+                  >
+                    <BookmarkPlus size={16} />
+                  </button>
+                ))}
                 <button
                   onClick={() => { setShowSearch(v => !v); setTimeout(() => searchInputRef.current?.focus(), 50); }}
                   className={cn(MT.toolbarBtn, showSearch ? MT.toolbarBtnActive : "")}
                 >
                   <SearchIcon size={16} />
                 </button>
+                {!embeddedMode && !mapData.isTemplate && activeMap && (
+                  <button
+                    type="button"
+                    data-mindmap-share-trigger="true"
+                    onClick={() => setShareModalTarget({ id: activeMap.id, title: activeMap.title })}
+                    className={cn(MT.toolbarBtn, shareModalTarget?.id === activeMap.id ? MT.toolbarBtnActive : "")}
+                    title={t("common.share", "分享")}
+                    aria-label={t("common.share", "分享")}
+                  >
+                    <Share2 size={16} />
+                  </button>
+                )}
+                {!isFlowchart && (<>
                 {activeMap && activeMap.canEdit !== false && (
                   <button
                     type="button"
@@ -3432,6 +3866,7 @@ export default function MindMapCenter({
                     <Sparkles size={16} />
                   </button>
                 )}
+                </>)}
                 {(embeddedMode || documentMode) && onRequestClose && (
                   <>
                     <div className="w-px h-4 bg-app-border mx-0.5" />
@@ -3505,7 +3940,7 @@ export default function MindMapCenter({
             )}
 
             <div className="flex-1 flex overflow-hidden">
-              {showOutline && (
+              {showOutline && !isFlowchart && (
                 <div className="w-[240px] min-w-[200px] border-r border-app-border/40 bg-app-surface/30 shrink-0 overflow-hidden">
                   <OutlinePanel
                     mapData={mapData!}
@@ -3522,6 +3957,22 @@ export default function MindMapCenter({
                   />
                 </div>
               )}
+            {isFlowchart ? (
+              <React.Suspense fallback={<FlowchartSnapshot data={mapData} title={activeMap.title} />}>
+                <FlowchartCanvas
+                  key={activeMap.id}
+                  data={mapData}
+                  workspaceId={activeMap.workspaceId}
+                  readOnly={activeMap.canEdit === false}
+                  isMobile={isMobile}
+                  matches={searchResults}
+                  activeMatch={searchResults[searchIndex] ?? null}
+                  onChange={handleFlowchartChange}
+                  onOpenAttachments={(nodeId, anchor) => openNodePanel("attachments", nodeId, anchor)}
+                  onOpenNote={openLinkedNote}
+                />
+              </React.Suspense>
+            ) : (
             <div
               className="flex-1 overflow-hidden cursor-grab active:cursor-grabbing relative"
               style={{ userSelect: "none" }}
@@ -3551,6 +4002,7 @@ export default function MindMapCenter({
                   }
                   if (!e.ctrlKey && !e.metaKey) setSelectedNodeIds([]);
                   setSelectedNodeId(null);
+                  setSelectedConnector(null);
                   setEditingNodeId(null);
                   setDragNodeId(null);
                   setDropTarget(null);
@@ -3568,63 +4020,18 @@ export default function MindMapCenter({
                 {edges.map((e, i) => (
                   <Edge key={`${e.from.id}-${e.to.id}-${i}`} from={e.from} to={e.to} />
                 ))}
-                {/* Relation lines */}
-                {mapData?.relations?.map((rel) => {
-                  const fromNode = layoutNodes.find(n => n.id === rel.fromId);
-                  const toNode = layoutNodes.find(n => n.id === rel.toId);
-                  if (!fromNode || !toNode) return null;
-                  const fx = fromNode.x + fromNode.width / 2;
-                  const fy = fromNode.y + fromNode.height / 2;
-                  const tx = toNode.x + toNode.width / 2;
-                  const ty = toNode.y + toNode.height / 2;
-                  const mx = (fx + tx) / 2;
-                  const my = (fy + ty) / 2 - 40;
-                  return (
-                    <g key={rel.id}>
-                      <path
-                        d={`M${fx},${fy} Q${mx},${my} ${tx},${ty}`}
-                        fill="none"
-                        stroke="#f59e0b"
-                        strokeWidth={2}
-                        strokeDasharray="6 3"
-                        markerEnd="url(#arrowhead)"
-                      />
-                      {rel.label && <text x={mx} y={my - 6} textAnchor="middle" fontSize={11} fill="#f59e0b">{rel.label}</text>}
-                    </g>
-                  );
-                })}
-                {/* Arrowhead marker definition */}
-                <defs>
-                  <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
-                    <polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b" />
-                  </marker>
-                </defs>
-                {/* Boundary rectangles */}
-                {mapData?.boundaries?.map((bnd) => {
-                  const nodes = bnd.nodeIds
-                    .map(id => layoutNodes.find(n => n.id === id))
-                    .filter(Boolean) as LayoutNode[];
-                  if (nodes.length < 2) return null;
-                  const pad = 16;
-                  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-                  nodes.forEach(n => {
-                    minX = Math.min(minX, n.x - pad);
-                    minY = Math.min(minY, n.y - pad);
-                    maxX = Math.max(maxX, n.x + n.width + pad);
-                    maxY = Math.max(maxY, n.y + n.height + pad);
-                  });
-                  return (
-                    <g key={bnd.id}>
-                      <rect
-                        x={minX} y={minY}
-                        width={maxX - minX} height={maxY - minY}
-                        rx={8} fill={bnd.color + "10"} stroke={bnd.color || "#6366f1"}
-                        strokeWidth={2} strokeDasharray="8 4"
-                      />
-                      {bnd.label && <text x={minX + 8} y={minY - 4} fontSize={11} fill={bnd.color || "#6366f1"}>{bnd.label}</text>}
-                    </g>
-                  );
-                })}
+                {/* Relation lines and boundaries */}
+                <MindMapConnectorShapes relations={mapData.relations} boundaries={mapData.boundaries} nodes={layoutNodeById} />
+                {!drawingRelation && (
+                  <MindMapConnectorHitAreas
+                    relations={mapData.relations}
+                    boundaries={mapData.boundaries}
+                    nodes={layoutNodeById}
+                    zoom={zoom}
+                    selection={selectedConnector}
+                    onSelect={selectConnector}
+                  />
+                )}
 
                 {/* Nodes */}
                 {((() => { const ids = selectedNodeIds.length > 0 ? selectedNodeIds : (selectedNodeId ? [selectedNodeId] : []); return ids.length > 0 ? [...layoutNodes.filter(n => !ids.includes(n.id)), ...layoutNodes.filter(n => ids.includes(n.id))] : layoutNodes; })()).map((n) => (
@@ -3717,8 +4124,19 @@ export default function MindMapCenter({
                     markerIcons={<MarkerIcons markers={nodeById.get(n.id)?.markers} />}
                     nodeData={nodeById.get(n.id)}
                     onResizeStart={(e) => handleNodeResizeStart(n.id, n.width, e)}
+                    onOpenNote={openLinkedNote}
+                    onOpenAttachments={(anchor) => openNodePanel("attachments", n.id, anchor)}
                   />
                 ))}
+                {selectedRelation && (
+                  <MindMapRelationBendHandle
+                    relation={selectedRelation}
+                    nodes={layoutNodeById}
+                    zoom={zoom}
+                    label={t("diagram.line.dragBend")}
+                    onBendStart={(start, e) => handleRelationBendStart(selectedRelation.id, start, e)}
+                  />
+                )}
                 </g>
               </svg>
 
@@ -3748,10 +4166,11 @@ export default function MindMapCenter({
                         const rect = container.getBoundingClientRect();
                         let x = pan.x + (node.x + node.width / 2) * zoom;
                         let y = pan.y + (node.y + node.height + 4) * zoom;
-                        const toolbarWidth = 320;
+                        // 工具栏按中心定位，左右都要留出半个宽度，窄屏才不会被切掉一半。
+                        const halfWidth = (isMobile ? 232 : 344) / 2;
                         const toolbarHeight = 36;
                         const pad = 8;
-                        x = Math.max(pad, Math.min(x, rect.width - toolbarWidth - pad));
+                        x = Math.max(halfWidth + pad, Math.min(x, rect.width - halfWidth - pad));
                         y = Math.max(pad, Math.min(y, rect.height - toolbarHeight - pad));
                         return { x, y };
                       })()}
@@ -3761,7 +4180,11 @@ export default function MindMapCenter({
                       onEdit={() => { setEditingNodeId(node.id); const n = findNode(mapData!.root, node.id); setEditValue(n?.text || ""); }}
                       onDelete={() => handleDeleteNode(node.id)}
                       onAddMarker={handleAddMarker}
-                      onSetLink={handleSetLink}
+                      currentMarkers={nodeById.get(toolbarNodeId)?.markers}
+                      onSetLink={(anchor) => openNodePanel("link", toolbarNodeId, anchor)}
+                      onOpenAttachments={(anchor) => openNodePanel("attachments", toolbarNodeId, anchor)}
+                      onConvertToTasks={() => { if (activeMap) setTaskBranch({ mapId: activeMap.id, nodeId: toolbarNodeId }); }}
+                      convertBlocked={activeMap?.canEdit === false ? t("diagram.tasks.readOnly") : tasksDisabled ? t("diagram.tasks.featureDisabled") : undefined}
                       onSetNote={handleSetNote}
                       onSetColor={handleSetColor}
                       currentStyle={nodeById.get(toolbarNodeId)?.style}
@@ -3776,6 +4199,37 @@ export default function MindMapCenter({
                     />
                   );
                 })()}
+
+                {selectedConnector && connectorAnchor && (
+                  <DiagramFloatingBar
+                    anchor={{ x: pan.x + connectorAnchor.x * zoom, y: pan.y + connectorAnchor.y * zoom }}
+                    isMobile={isMobile}
+                    label={t(selectedRelation ? "diagram.line.toolbar" : "diagram.boundary.toolbar")}
+                  >
+                    {selectedRelation ? (
+                      <DiagramLineToolbar
+                        key={selectedRelation.id}
+                        isMobile={isMobile}
+                        value={{
+                          ...resolveRelationStyle(selectedRelation),
+                          label: selectedRelation.label || "",
+                          fromSide: selectedRelation.fromSide,
+                          toSide: selectedRelation.toSide,
+                        }}
+                        onChange={(patch) => updateRelation(selectedRelation.id, patch)}
+                        onDelete={() => handleDeleteConnector(selectedConnector)}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteConnector(selectedConnector)}
+                        className={cn("flex items-center gap-1 rounded-md px-2 text-xs text-red-500 hover:bg-app-hover", isMobile ? "h-10" : "h-7")}
+                      >
+                        <Trash2 size={14} /> {t("diagram.boundary.remove")}
+                      </button>
+                    )}
+                  </DiagramFloatingBar>
+                )}
 
             </div>
 
@@ -3860,7 +4314,8 @@ export default function MindMapCenter({
                 </div>
               )}
             </div>
-            {showAiAssistant && mindmapVirtualNote && mapData && activeMap?.canEdit !== false && (
+            )}
+            {showAiAssistant && !isFlowchart && mindmapVirtualNote && mapData && activeMap?.canEdit !== false && (
               <EditorAgentPanel
                 key={`mindmap-ai-${mindmapVirtualNote.id}`}
                 note={mindmapVirtualNote}
@@ -3869,7 +4324,7 @@ export default function MindMapCenter({
               />
             )}
             </div>
-            {!isMobile && (
+            {!isMobile && !isFlowchart && (
             <div className="px-4 py-1.5 border-t border-app-border/40 bg-app-surface/20 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-tx-tertiary">
               <span><kbd className="px-1 py-0.5 rounded border border-app-border bg-app-bg text-[10px]">Tab</kbd> {t("mindMap.shortcutAdd")}</span>
               <span><kbd className="px-1 py-0.5 rounded border border-app-border bg-app-bg text-[10px]">Enter</kbd> {t("mindMap.shortcutSibling")}</span>
@@ -3900,15 +4355,56 @@ export default function MindMapCenter({
         )}
       </div>
 
+      {nodePanel?.kind === "attachments" && panelNode && activeMap && (
+        <NodeAttachments
+          key={`${nodePanel.mapId}:${nodePanel.nodeId}`}
+          map={activeMap}
+          attachments={resolveNodeAttachments(panelNode.attachments)}
+          anchor={nodePanel.anchor}
+          isMobile={isMobile}
+          canEdit={activeMap.canEdit !== false}
+          unavailable={activeMap.attachmentsUnavailable}
+          onAdd={handleAddAttachment}
+          onRemove={(id) => editDiagramNode(nodePanel.mapId, nodePanel.nodeId, (node) => ({ attachments: removeNodeAttachment(node.attachments, id) }))}
+          onClose={() => setNodePanel(null)}
+        />
+      )}
+      {nodePanel?.kind === "link" && panelNode && activeMap && (
+        <DiagramPopover anchor={nodePanel.anchor} title={t("diagram.flow.link")} isMobile={isMobile} width={300} onClose={() => setNodePanel(null)}>
+          <NodeLinkForm
+            value={panelNode.link ?? ""}
+            workspaceId={activeMap.workspaceId}
+            isMobile={isMobile}
+            onSave={(link) => {
+              editDiagramNode(nodePanel.mapId, nodePanel.nodeId, () => ({ link: link || undefined }));
+              setNodePanel(null);
+            }}
+            onOpenNote={openLinkedNote}
+          />
+        </DiagramPopover>
+      )}
+
       {/* 列表右键菜单 */}
       {listContextMenu && (
         <MindMapContextMenuOverlay
           menu={listContextMenu}
           onClose={() => setListContextMenu(null)}
+          onShare={() => {
+            setShareModalTarget({ id: listContextMenu.mapId, title: listContextMenu.title });
+            setListContextMenu(null);
+          }}
           onDownloadPNG={handleListDownloadPNG}
           onDownloadSVG={handleListDownloadSVG}
           onDownloadXmind={handleListDownloadXmind}
           t={t}
+        />
+      )}
+      {shareModalTarget && (
+        <ShareModal
+          resourceType="mindmap"
+          noteId={shareModalTarget.id}
+          noteTitle={shareModalTarget.title}
+          onClose={() => setShareModalTarget(null)}
         />
       )}
     </div>
@@ -3919,13 +4415,15 @@ export default function MindMapCenter({
 function MindMapContextMenuOverlay({
   menu,
   onClose,
+  onShare,
   onDownloadPNG,
   onDownloadSVG,
   onDownloadXmind,
   t,
 }: {
-  menu: { x: number; y: number; mapId: string; title: string };
+  menu: { x: number; y: number; mapId: string; title: string; isFlowchart: boolean };
   onClose: () => void;
+  onShare: () => void;
   onDownloadPNG: () => void;
   onDownloadSVG: () => void;
   onDownloadXmind: () => void;
@@ -3961,6 +4459,14 @@ function MindMapContextMenuOverlay({
     >
       <button
         className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-primary ${MT.menuHover} transition-colors duration-150 ease-out`}
+        onClick={onShare}
+      >
+        <Share2 size={15} className="text-indigo-500" />
+        {t("common.share") || "分享"}
+      </button>
+      <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
+      <button
+        className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-primary ${MT.menuHover} transition-colors duration-150 ease-out`}
         onClick={onDownloadPNG}
       >
         <Image size={15} className="text-accent-primary" />
@@ -3973,6 +4479,7 @@ function MindMapContextMenuOverlay({
         <FileImage size={15} className="text-emerald-500" />
         {t("mindMap.downloadSVG")}
       </button>
+      {!menu.isFlowchart && (<>
       <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
       <button
         className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-primary ${MT.menuHover} transition-colors duration-150 ease-out`}
@@ -3981,6 +4488,7 @@ function MindMapContextMenuOverlay({
         <FileDown size={15} className="text-orange-500" />
         {t("mindMap.downloadXmind")}
       </button>
+      </>)}
     </div>
   );
 }

@@ -1,0 +1,36 @@
+name: Native FPK CI
+
+on:
+  push:
+    branches: [main, 'release/**']
+    paths:
+      - 'scripts/fpk-native/**'
+      - 'scripts/tests/fpk-native-packaging.test.mjs'
+      - 'scripts/lib/release-cloud-contract.*'
+      - 'scripts/release-cloud-ci.mjs'
+      - '.github/workflows/release-build.yml'
+      - '.github/workflows/fpk-native-ci.yml'
+  pull_request:
+    paths:
+      - 'scripts/fpk-native/**'
+      - 'scripts/tests/fpk-native-packaging.test.mjs'
+      - 'scripts/lib/release-cloud-contract.*'
+      - 'scripts/release-cloud-ci.mjs'
+      - '.github/workflows/release-build.yml'
+      - '.github/workflows/fpk-native-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  fpk-native-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24.22.1', cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run test:fpk-native
+      - run: node --test scripts/tests/release-cloud.test.mjs

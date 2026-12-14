@@ -5,6 +5,7 @@ import type TurndownService from "turndown";
 import { ColumnsExtension } from "@/components/extensions/ColumnsExtension";
 import { CalloutExtension } from "@/components/extensions/CalloutExtension";
 import { WordDocumentExtensions } from "@/components/extensions/WordDocumentExtensions";
+import { addPluginMarkdownRules, addPluginPlaceholderMarkdownRule, PLUGIN_CONTENT_PLACEHOLDERS } from "@/lib/editorPluginRegistry";
 
 const CodeBlockTitle = Extension.create({
   name: "codeBlockTitle",
@@ -18,6 +19,7 @@ const CodeBlockTitle = Extension.create({
 });
 
 // Editor, schema repair, conversion and export must recognize the same nodes.
+// Extensions of API V4 plugins are not part of this list: callers add them with withPluginTiptapExtensions().
 export function getRichTextExtensions(emojiOptions: Partial<EmojiOptions> = {}) {
   return [
     Details.configure({ persist: true, renderToggleButton: ({ element }) => {
@@ -25,6 +27,8 @@ export function getRichTextExtensions(emojiOptions: Partial<EmojiOptions> = {}) 
     } }), DetailsSummary, DetailsContent,
     ColumnsExtension, CalloutExtension, Emoji.configure(emojiOptions), CodeBlockTitle,
     ...WordDocumentExtensions,
+    // Content of plugins that are not loaded, kept as it was (see editorPluginRegistry).
+    ...PLUGIN_CONTENT_PLACEHOLDERS,
   ];
 }
 
@@ -45,4 +49,7 @@ export function addRichTextMarkdownRules(td: TurndownService) {
     filter: (node) => node.nodeName === "PRE" && !!node.getAttribute("data-title"),
     replacement: (_content, node) => `\n\n${(node as HTMLElement).outerHTML}\n\n`,
   });
+  addPluginPlaceholderMarkdownRule(td);
+  // Added last, so a plugin's rule for its own block wins over the generic ones above.
+  addPluginMarkdownRules(td);
 }

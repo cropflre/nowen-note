@@ -18,7 +18,7 @@ export interface ExtensionPolicyDocument {
 }
 
 const DEFAULT_POLICY: ExtensionPolicyDocument = {
-  allowOfficial: true, allowVerified: true, allowCommunity: true, allowNodeRuntime: false,
+  allowOfficial: true, allowVerified: true, allowCommunity: true, allowNodeRuntime: true,
   allowedPublishers: [], allowedExtensions: [], blockedExtensions: [],
 };
 

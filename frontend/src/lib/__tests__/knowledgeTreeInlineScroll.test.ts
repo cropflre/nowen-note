@@ -74,7 +74,7 @@ describe("knowledgeTreeInlineScroll", () => {
       "utf8",
     );
     const childBlockIndex = treeSource.indexOf("{draft?.parentId === node.id && renderDraft(depth + 1)}");
-    const childrenMapIndex = treeSource.indexOf("{childNodes.map((child) => renderNode(child, depth + 1))}");
+    const childrenMapIndex = treeSource.indexOf("{isExpanded && childNodes.map((child) => renderNode(child, depth + 1))}");
     expect(childBlockIndex).toBeGreaterThan(-1);
     expect(childrenMapIndex).toBeGreaterThan(childBlockIndex);
 

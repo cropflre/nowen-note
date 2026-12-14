@@ -2,8 +2,9 @@ import { Compartment, EditorState, Transaction, type Text } from "@codemirror/st
 import { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
-import { encryptedBlockFence, markdownEncryptedBlocks } from "./blockDocument";
-import { validateEncryptedNotePlaintext } from "./noteDocument";
+import { tiptapJsonToMarkdown } from "@/lib/contentFormat";
+import { encryptedBlockFence, markdownEncryptedBlocks, prefixBlockLines } from "./blockDocument";
+import { readEncryptedRichTextContent, validateEncryptedNotePlaintext } from "./noteDocument";
 
 /** Capture the exact selected text; a late encryption result must never replace a newer document. */
 export function prepareMarkdownSelectionEncryption(view: EditorView, history: Compartment) {
@@ -32,19 +33,34 @@ export function prepareMarkdownSelectionEncryption(view: EditorView, history: Co
 }
 
 /** Bind a preview card to its original fence, including repeated copies and shifted preview offsets. */
-export function prepareMarkdownEncryptedRegionEdit(view: EditorView, source: string, rendered: string, offset: number): { source: string; commit: (ciphertext: string) => void } {
+export function prepareMarkdownEncryptedRegionEdit(view: EditorView, source: string, rendered: string, offset: number) {
   const snapshot = view.state.doc;
   if (!view.dom.isConnected || !view.state.facet(EditorView.editable) || view.state.facet(EditorState.readOnly)) throw new Error("Encrypted region is read-only");
   if (snapshot.toString() !== source) throw new Error("Encrypted preview is stale");
   const original = markdownEncryptedBlocks(source);
-  const preview = markdownEncryptedBlocks(rendered);
+  const preview = source === rendered ? original : markdownEncryptedBlocks(rendered);
   const index = preview.findIndex((block) => offset >= block.from && offset < block.to);
   const block = original[index];
   if (!block || original.length !== preview.length || JSON.stringify(block.envelope) !== JSON.stringify(preview[index].envelope)) throw new Error("Encrypted preview fence changed");
-  return { source: block.source, commit: (ciphertext) => {
-    if (!view.dom.isConnected || view.state.facet(EditorState.readOnly)) throw new Error("Encrypted region changed");
-    commitMarkdownEncryptedRegion(view, snapshot, block, ciphertext);
-  } };
+  function replace(insert: string) {
+    if (!view.dom.isConnected || view.state.facet(EditorState.readOnly) || !view.state.facet(EditorView.editable)
+      || view.state.doc !== snapshot) throw new Error("Encrypted region changed");
+    view.dispatch({ changes: { from: block.from, to: block.to, insert }, selection: { anchor: block.from }, annotations: isolateHistory.of("full") });
+  }
+  return {
+    source: block.source,
+    commit: (ciphertext: string) => replace(encryptedBlockFence(ciphertext, block.prefix)),
+    removeEncryption(plaintext: string) {
+      const markdown = block.envelope.originalFormat === "markdown" ? plaintext : tiptapJsonToMarkdown(readEncryptedRichTextContent(plaintext));
+      if (!markdown && plaintext) throw new Error("无法转换加密区域");
+      const insert = prefixBlockLines(markdown, block.prefix);
+      // 未闭合的代码围栏可能吞掉后面的加密区域。
+      const remaining = markdownEncryptedBlocks(source.slice(0, block.from) + insert + source.slice(block.to));
+      const expected = original.filter(item => item !== block);
+      if (remaining.length !== expected.length || remaining.some((item, i) => item.source !== expected[i].source)) throw new Error("其他加密区域已改变");
+      replace(insert);
+    },
+  };
 }
 
 /** Only a completed envelope enters the main editor, in one isolated undo step. */

@@ -6,6 +6,14 @@ import { saveDraft } from "@/lib/draftStorage";
 import { isAndroidNative, saveBlobToSystemFile } from "@/lib/nativeImageSave";
 import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import { toast } from "@/lib/toast";
+import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
+import { applyLineEditsToText, splitSourceLines } from "@/lib/editorLineModel";
+import { parsePlainTextLines } from "@/lib/novelEngine";
+
+/** Approximates the line position by its share of the textarea's scroll height. */
+function scrollToLine(el: HTMLTextAreaElement, lineIndex: number, totalLines: number) {
+  el.scrollTop = Math.max(0, (lineIndex / Math.max(1, totalLines)) * el.scrollHeight - el.clientHeight / 2);
+}
 
 /** TXT never passes through Markdown, HTML or JSON parsing. */
 const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function PlainTextEditor(
@@ -105,7 +113,32 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
       el.setSelectionRange(idx, idx + snippet.trim().slice(0, 120).length);
       return true;
     },
+    getDocumentLines: () => parsePlainTextLines(snapshot.current.content),
+    revealLineRange: (range) => {
+      const el = textareaRef.current;
+      const lines = el ? splitSourceLines(el.value) : [];
+      const first = lines[range.startLine - 1];
+      if (!el || !first) return false;
+      const last = lines[Math.min(Math.max(range.endLine ?? range.startLine, range.startLine), lines.length) - 1];
+      const from = Math.min(first.from + Math.max((range.column ?? 1) - 1, 0), first.to);
+      el.focus();
+      el.setSelectionRange(from, range.length ? Math.min(from + range.length, last.to) : last.to);
+      scrollToLine(el, range.startLine - 1, lines.length);
+      return true;
+    },
+    applyLineEdits: (edits) => {
+      const cur = snapshot.current.content;
+      const next = latest.current.editable ? applyLineEditsToText(cur, edits) : null;
+      if (next === null || next === cur) return false;
+      undoStack.current.push(cur);
+      update(next, snapshot.current.title);
+      return true;
+    },
   }));
+
+  useEffect(() => {
+    notifyEditorContentChanged(note.id);
+  }, [content, note.id]);
 
   useEffect(() => {
     const locateInTextarea = (rawQuery: string) => {
@@ -117,10 +150,7 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
       el.focus();
       el.setSelectionRange(idx, idx + needle.length);
       const before = el.value.slice(0, idx);
-      const lineIndex = before.split("\n").length - 1;
-      const totalLines = Math.max(1, el.value.split("\n").length);
-      const targetTop = Math.max(0, (lineIndex / totalLines) * el.scrollHeight - el.clientHeight / 2);
-      el.scrollTop = targetTop;
+      scrollToLine(el, before.split("\n").length - 1, el.value.split("\n").length);
     };
 
     const pending = consumeSearchLocate(note.id);

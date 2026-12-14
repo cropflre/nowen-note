@@ -7,6 +7,8 @@ import {
   Columns3,
   Download,
   Loader2,
+  Maximize2,
+  Minimize2,
   Minus,
   Plus,
   Rows3,
@@ -46,11 +48,13 @@ import { cn } from "@/lib/utils";
 interface SheetEditorProps {
   noteId: string;
   onRequestClose?: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }
 
 type Selection = { rowId: string; columnId: string } | null;
 
-export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps) {
+export default function SheetEditor({ noteId, onRequestClose, isFullscreen = false, onToggleFullscreen }: SheetEditorProps) {
   const [title, setTitle] = useState("轻量表格");
   const [data, setData] = useState<SheetDataModel | null>(null);
   const [canEdit, setCanEdit] = useState(false);
@@ -68,8 +72,11 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
   const xlsxInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const saveStateRef = useRef(saveState);
+  const debounceTimerRef = useRef<number | null>(null);
   useEffect(() => { dataRef.current = data; }, [data]);
   useEffect(() => { updatedAtRef.current = updatedAt; }, [updatedAt]);
+  useEffect(() => { saveStateRef.current = saveState; }, [saveState]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -122,32 +129,63 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
     });
   }, [canEdit]);
 
+  const flushSaveNow = useCallback(async (notifyOnSuccess = false) => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (!canEdit) {
+      if (notifyOnSuccess) toast.info("当前表格为只读模式");
+      return;
+    }
+    if (saveStateRef.current === "conflict") {
+      if (notifyOnSuccess) toast.warning("表格已在其他窗口更新，请先重新加载");
+      return;
+    }
+    if (saveStateRef.current === "saving") return;
+    if (saveStateRef.current === "saved") {
+      if (notifyOnSuccess) toast.success("已保存");
+      return;
+    }
+    const snapshot = dataRef.current;
+    if (!snapshot) return;
+    const revision = revisionRef.current;
+    setSaveState("saving");
+    try {
+      const result = await saveSheet(noteId, snapshot, updatedAtRef.current);
+      setUpdatedAt(result.updatedAt);
+      updatedAtRef.current = result.updatedAt;
+      if (revisionRef.current === revision) {
+        setSaveState("saved");
+        if (notifyOnSuccess) toast.success("已保存");
+      } else {
+        setSaveState("dirty");
+      }
+    } catch (caughtError: unknown) {
+      const error = caughtError as Error & { code?: string };
+      if (error?.code === "SHEET_CONFLICT") {
+        setSaveState("conflict");
+        toast.error("表格已在其他窗口更新，请重新加载后继续编辑");
+      } else {
+        setSaveState("error");
+        toast.error(error?.message || "表格保存失败");
+      }
+    }
+  }, [canEdit, noteId]);
+
   useEffect(() => {
     if (!canEdit || !data || saveState !== "dirty") return;
-    const timer = window.setTimeout(async () => {
-      const snapshot = dataRef.current;
-      if (!snapshot) return;
-      const revision = revisionRef.current;
-      setSaveState("saving");
-      try {
-        const result = await saveSheet(noteId, snapshot, updatedAtRef.current);
-        setUpdatedAt(result.updatedAt);
-        updatedAtRef.current = result.updatedAt;
-        if (revisionRef.current === revision) setSaveState("saved");
-        else setSaveState("dirty");
-      } catch (caughtError: unknown) {
-      const error = caughtError as Error & { code?: string };
-        if (error?.code === "SHEET_CONFLICT") {
-          setSaveState("conflict");
-          toast.error("表格已在其他窗口更新，请重新加载后继续编辑");
-        } else {
-          setSaveState("error");
-          toast.error(error?.message || "表格保存失败");
-        }
-      }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      void flushSaveNow(false);
     }, 500);
-    return () => window.clearTimeout(timer);
-  }, [canEdit, data, noteId, saveState]);
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [canEdit, data, flushSaveNow, saveState]);
 
   const selectedRow = useMemo(
     () => selection && data?.rows.find((row) => row.id === selection.rowId),
@@ -193,18 +231,23 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
   }, [activeMatchIndex, matchedCells]);
 
   useEffect(() => {
-    // 单元格渲染在 <input> 与虚拟列表内，浏览器原生 Ctrl/Cmd+F 无法命中，
-    // 在表格编辑页内接管 Ctrl/Cmd+F 直接聚焦表内查找框。
+    // 单元格渲染在 <input> 与虚拟列表内，接管 Ctrl/Cmd+F 聚焦表内查找，接管 Ctrl/Cmd+S 立即保存。
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "f") {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "f") {
         event.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
+      } else if (key === "s" && !event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        void flushSaveNow(true);
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [flushSaveNow]);
 
   const addRow = () => mutate((current) => {
     const next = addSheetRow(current);
@@ -309,6 +352,25 @@ export default function SheetEditor({ noteId, onRequestClose }: SheetEditorProps
         </span>
         {(saveState === "conflict" || saveState === "error") && (
           <button className="rounded-md border border-app-border px-2 py-1 text-xs text-tx-secondary hover:bg-app-hover" onClick={() => void load()}>重新加载</button>
+        )}
+        {onToggleFullscreen && (
+          <button
+            type="button"
+            data-sheet-fullscreen-toggle={isFullscreen ? "exit" : "enter"}
+            aria-pressed={isFullscreen}
+            aria-label={isFullscreen ? "退出全屏" : "全屏展示"}
+            title={isFullscreen ? "退出全屏" : "全屏展示"}
+            onClick={onToggleFullscreen}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors",
+              isFullscreen
+                ? "bg-accent-primary/10 font-medium text-accent-primary hover:bg-accent-primary/15"
+                : "text-tx-tertiary hover:bg-app-hover hover:text-tx-primary",
+            )}
+          >
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            <span className="hidden sm:inline">{isFullscreen ? "退出全屏" : "全屏"}</span>
+          </button>
         )}
         {onRequestClose && <button className="rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover" onClick={onRequestClose} aria-label="关闭表格"><X size={17} /></button>}
       </header>

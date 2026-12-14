@@ -1,1 +1,10 @@
-{"string":[{"name":"module_desc","value":"Nowen Note"},{"name":"ability_desc","value":"Nowen Note - Smart Note Taking"}]}
+{
+  "string": [
+    { "name": "module_desc", "value": "Nowen Note" },
+    { "name": "ability_desc", "value": "Nowen Note - Smart Note Taking" },
+    { "name": "task_widget_title", "value": "Nowen Tasks" },
+    { "name": "task_widget_description", "value": "Show pending personal tasks" },
+    { "name": "task_widget_empty", "value": "No pending tasks" },
+    { "name": "task_widget_open", "value": "Open Nowen Note to show your tasks" }
+  ]
+}

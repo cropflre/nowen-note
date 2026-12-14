@@ -59,6 +59,19 @@ describe("attachment detail public link", () => {
     expect(mocks.share).not.toHaveBeenCalled();
   });
 
+  it("DCC-007: tells a protected file of unknown source apart from a manual upload", async () => {
+    mocks.get.mockResolvedValue({ ...detail, isManualUpload: false, isAutoCleanupProtected: true });
+    await render();
+    expect(container.textContent).toContain("attachmentDetail.unknownSourceHint");
+    expect(container.textContent).not.toContain("attachmentDetail.manualUpload");
+    mocks.get.mockResolvedValue({ ...detail, isManualUpload: true, isAutoCleanupProtected: true });
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render();
+    expect(container.textContent).toContain("attachmentDetail.manualUpload");
+    expect(container.textContent).not.toContain("attachmentDetail.unknownSourceHint");
+  });
+
   it("copies the server-issued link and then shows it for manual copying", async () => {
     await render();
     await act(async () => { copyButtons()[0].click(); });

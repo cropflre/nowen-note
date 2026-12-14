@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWikiNoteLink, detectActiveWikiNoteQuery, parseInternalNoteHref, parseNoteLinkQuery, preprocessInternalNoteLinks } from "@/lib/noteLinkSyntax";
+import { buildWikiNoteEmbed, buildWikiNoteLink, detectActiveWikiNoteQuery, parseInternalNoteHref, parseNoteLinkQuery, preprocessInternalNoteLinks } from "@/lib/noteLinkSyntax";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -27,5 +27,26 @@ describe("note link syntax", () => {
     expect(html).toContain("data-nowen-title-mode=\"auto\"");
     expect(html).toContain("data-nowen-block-embed");
     expect(html).toContain(`\`\`\`md\n[[note:${ID}]]`);
+  });
+  it("detects ![[ embed trigger, parses # block filter, and builds embed syntax", () => {
+    expect(detectActiveWikiNoteQuery("参考 ![[架构#存储", 15, 0)).toEqual({
+      query: "架构#存储",
+      from: 3,
+      to: 15,
+      embed: true,
+    });
+    expect(detectActiveWikiNoteQuery("参考 ！【【架构", 10, 0)).toEqual({
+      query: "架构",
+      from: 3,
+      to: 10,
+      embed: true,
+    });
+    expect(parseNoteLinkQuery("架构设计#数据库|简称")).toEqual({
+      searchText: "架构设计",
+      blockFilter: "数据库",
+      alias: "简称",
+    });
+    expect(buildWikiNoteEmbed(ID, "blk_h2")).toBe(`![[note:${ID}#blk:blk_h2]]`);
+    expect(buildWikiNoteEmbed(ID)).toBe(`![[note:${ID}]]`);
   });
 });

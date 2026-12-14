@@ -2,6 +2,17 @@ const INSTALL_KEY = Symbol.for("nowen.inline-comment-tooltip-mount");
 const PROXY_ATTR = "data-inline-comment-tooltip-proxy";
 const FALLBACK_ATTR = "data-inline-comment-tooltip-fallback";
 const STYLE_ID = "nowen-inline-comment-tooltip-style";
+const SELECTION_MENU_SLOT = "[data-inline-comment-selection-slot]";
+const RICH_TEXT_ROOT = "[data-inline-comment-rich-text-root]";
+
+function findExplicitSelectionSlot(): HTMLElement | null {
+  const selection = document.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return null;
+  const node = selection.getRangeAt(0).commonAncestorContainer;
+  const element = node instanceof Element ? node : node.parentElement;
+  const editor = element?.closest(".ProseMirror")?.closest(RICH_TEXT_ROOT);
+  return editor?.querySelector<HTMLElement>(SELECTION_MENU_SLOT) ?? null;
+}
 
 const PROXY_ICON = `
 <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
@@ -105,6 +116,14 @@ function findSelectionToolbar(
   originalRect: DOMRect,
   retainedToolbar: HTMLElement | null,
 ): HTMLElement | null {
+  // Pinned actions may be far from the selection. Scope the proxy to its editor
+  // so a split view never receives a comment meant for the other pane.
+  const anchor = document.getSelection()?.anchorNode;
+  const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+  const host = element?.closest(".ProseMirror, .cm-content")?.closest("[data-selection-toolbar-host]");
+  const actions = host?.querySelector<HTMLElement>('[data-selection-toolbar-actions="active"]');
+  if (actions) return actions;
+
   if (
     retainedToolbar?.isConnected
     && !retainedToolbar.hasAttribute(FALLBACK_ATTR)
@@ -137,6 +156,7 @@ function findSelectionToolbar(
 function createProxyButton(
   original: HTMLButtonElement,
   referenceButton: HTMLButtonElement | null,
+  asMenuItem = false,
 ): HTMLButtonElement {
   const proxy = document.createElement("button");
   proxy.type = "button";
@@ -146,12 +166,17 @@ function createProxyButton(
   proxy.style.flexShrink = "0";
   proxy.innerHTML = PROXY_ICON;
 
-  const updateLabel = () => {
-    const label = original.getAttribute("aria-label") || original.title || "添加批注";
-    proxy.title = label;
-    proxy.setAttribute("aria-label", label);
-  };
-  updateLabel();
+  const label = original.getAttribute("aria-label") || original.title || "添加批注";
+  proxy.title = label;
+  proxy.setAttribute("aria-label", label);
+  if (asMenuItem) {
+    proxy.setAttribute("role", "menuitem");
+    proxy.className = "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary hover:bg-app-hover";
+    const text = document.createElement("span");
+    text.textContent = label;
+    proxy.appendChild(text);
+    proxy.querySelector("svg")?.classList.add("shrink-0", "text-tx-secondary");
+  }
 
   const preserveSelection = (event: Event) => {
     event.preventDefault();
@@ -231,10 +256,11 @@ export function installInlineCommentTooltipMount(): void {
   const mountInToolbar = (
     original: HTMLButtonElement,
     toolbar: HTMLElement,
+    asMenuItem = false,
   ) => {
     clearMount();
-    const reference = visibleButtonsWithin(toolbar)[0] || null;
-    currentProxy = createProxyButton(original, reference);
+    const reference = asMenuItem ? null : visibleButtonsWithin(toolbar)[0] || null;
+    currentProxy = createProxyButton(original, reference, asMenuItem);
     toolbar.appendChild(currentProxy);
     currentToolbar = toolbar;
   };
@@ -258,8 +284,16 @@ export function installInlineCommentTooltipMount(): void {
       return;
     }
 
-    original.style.setProperty("visibility", "hidden", "important");
-    original.style.setProperty("pointer-events", "none", "important");
+    const slot = findExplicitSelectionSlot();
+    if (slot) {
+      misses = 0;
+      if (original !== currentOriginal || slot !== currentToolbar || !currentProxy?.isConnected) {
+        mountInToolbar(original, slot, true);
+      }
+      currentOriginal = original;
+      return;
+    }
+
     const originalRect = original.getBoundingClientRect();
     if (originalRect.width < 1 || originalRect.height < 1) {
       clearMount();

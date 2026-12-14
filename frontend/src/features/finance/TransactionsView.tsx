@@ -11,7 +11,7 @@ import { financeApi } from "./financeApi";
 import { AccountIcon, CategoryIcon } from "./financeAppearance";
 import { groupTransactionsByDate, shiftMonthKey, transactionSign } from "./financeFormat";
 import type { FinanceTransaction, FinanceTransactionType } from "./financeTypes";
-import { Card, EmptyState, Money, categoryLabel, financeErrorMessage, inputClass, useFinance, useMoneyFormatter } from "./financeUi";
+import { Card, EmptyState, Money, CategoryOptions, categoryLabel, financeErrorMessage, inputClass, useFinance, useMoneyFormatter } from "./financeUi";
 import BillImportDialog from "./BillImportDialog";
 import TransactionDialog from "./TransactionDialog";
 
@@ -35,7 +35,7 @@ export function TransactionRow({ tx, onOpen, onDelete }: { tx: FinanceTransactio
   const category = tx.categoryId ? categories.find((item) => item.id === tx.categoryId) : null;
   const title = tx.type === "transfer" ? "" : tx.type === "adjustment"
     ? t("finance.type.adjustment")
-    : categoryLabel(t, tx.type, tx.categorySystemKey, tx.categoryName);
+    : categoryLabel(t, tx.type, tx.categorySystemKey, tx.categoryName, tx.categoryParent);
   const Icon = tx.type === "transfer" ? ArrowRightLeft : tx.type === "adjustment" ? Scale : null;
 
   return (
@@ -226,11 +226,7 @@ export default function TransactionsView() {
           </select>
           <select aria-label={t("finance.transactions.allCategories")} value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={inputClass}>
             <option value="">{t("finance.transactions.allCategories")}</option>
-            {filterCategories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {`${t(`finance.type.${category.kind}`)} · ${categoryLabel(t, category.kind, category.systemKey, category.name)}`}
-              </option>
-            ))}
+            <CategoryOptions categories={filterCategories} showKind />
           </select>
           <AccountSelect
             accounts={accounts}

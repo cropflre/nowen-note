@@ -274,30 +274,92 @@ async function updateExistingConflictCopy(
   return updated;
 }
 
+const pausedAutoConflictKeys = new Set<string>();
+
+export function resetPausedAutoConflicts(): void {
+  pausedAutoConflictKeys.clear();
+}
+
+function isNonRetryableConflictError(error: unknown): boolean {
+  const details = error as { status?: number; code?: string; message?: string } | null;
+  if (!details) return false;
+  if (details.status === 401 || details.status === 403) return true;
+  if (details.code === "FORBIDDEN" || details.code === "UNAUTHENTICATED") return true;
+  const msg = String(details.message || "");
+  return /\b(401|403)\b/.test(msg) || msg.includes("无创建权限") || msg.includes("无权限");
+}
+
+async function resolveFallbackWritableNotebookId(excludedNotebookId?: string | null): Promise<string | null> {
+  if (typeof (api as any).getNotebooks !== "function") return null;
+  try {
+    const notebooks = await (api as any).getNotebooks() as Array<{
+      id: string;
+      workspaceId?: string | null;
+      isShared?: boolean;
+      permission?: string;
+      isDeleted?: number;
+    }>;
+    const writable = (Array.isArray(notebooks) ? notebooks : []).find((nb) => {
+      if (!nb?.id || nb.id === excludedNotebookId) return false;
+      if (nb.isDeleted === 1) return false;
+      if (nb.workspaceId) return false;
+      if (nb.isShared && nb.permission && nb.permission !== "write" && nb.permission !== "manage" && nb.permission !== "owner" && nb.permission !== "admin") {
+        return false;
+      }
+      return !nb.id.startsWith("__nowen_root_documents__");
+    });
+    return writable?.id || null;
+  } catch {
+    return null;
+  }
+}
+
 async function createOrLoadConflictCopy(
   item: OfflineQueueItem,
   remote: Note,
   local: ConflictPayload,
 ): Promise<Note> {
   const copyId = getConflictCopyId(item.id);
+  const createWithTarget = (notebookId: string, workspaceId: string | null) => api.createNoteConfirmed({
+    id: copyId,
+    notebookId,
+    workspaceId,
+    title: formatConflictCopyTitle(local.title),
+    content: local.content,
+    contentText: local.contentText,
+    contentFormat: local.contentFormat || remote.contentFormat,
+  });
+
   try {
-    return await api.createNoteConfirmed({
-      id: copyId,
-      notebookId: remote.notebookId,
-      workspaceId: remote.workspaceId,
-      title: formatConflictCopyTitle(local.title),
-      content: local.content,
-      contentText: local.contentText,
-      contentFormat: local.contentFormat || remote.contentFormat,
-    });
+    return await createWithTarget(remote.notebookId, remote.workspaceId);
   } catch (error) {
     const details = error as { status?: number; code?: string };
-    if (details.status !== 409 || details.code !== "NOTE_ID_CONFLICT") throw error;
-    // The previous request may have committed successfully while its response was lost. Because
-    // the id is deterministic for this conflict, load and refresh that same copy with the latest
-    // local snapshot instead of creating a second timestamped document.
-    const existing = await api.getNote(copyId);
-    return updateExistingConflictCopy(existing, remote, local);
+    if (details.status === 409 && details.code === "NOTE_ID_CONFLICT") {
+      // The previous request may have committed successfully while its response was lost. Because
+      // the id is deterministic for this conflict, load and refresh that same copy with the latest
+      // local snapshot instead of creating a second timestamped document.
+      const existing = await api.getNote(copyId);
+      return updateExistingConflictCopy(existing, remote, local);
+    }
+
+    // 原目录无创建权限或已删时，优先降级保存到当前用户自己的可写个人笔记本，避免本地改动无法落库且反复 403。
+    if (details.status === 403 || details.status === 404 || (details.status === 400 && details.code === "NOTEBOOK_TRASHED")) {
+      const fallbackNotebookId = await resolveFallbackWritableNotebookId(remote.notebookId);
+      if (fallbackNotebookId) {
+        try {
+          return await createWithTarget(fallbackNotebookId, null);
+        } catch (fallbackError) {
+          const fbDetails = fallbackError as { status?: number; code?: string };
+          if (fbDetails.status === 409 && fbDetails.code === "NOTE_ID_CONFLICT") {
+            const existing = await api.getNote(copyId);
+            return updateExistingConflictCopy(existing, remote, local);
+          }
+          throw fallbackError;
+        }
+      }
+    }
+
+    throw error;
   }
 }
 
@@ -339,6 +401,7 @@ export async function resolveQueuedNoteConflicts(
   const latestByNote = new Map<string, OfflineQueueItem>();
   for (const item of items) {
     if (item.type !== "updateNote" || !(item.conflict || item.errorCode === "VERSION_CONFLICT")) continue;
+    if (pausedAutoConflictKeys.has(`${item.id}:${item.enqueuedAt}`)) continue;
     // Never auto-select or rebase opaque encrypted versions; keep the durable ciphertext
     // until the user explicitly resolves the conflict.
     if (isProtectedNotePayload(item.body) || isProtectedNotePayload(item.localPayload)) continue;
@@ -367,6 +430,9 @@ export async function resolveQueuedNoteConflicts(
       }
       resolved += 1;
     } catch (error) {
+      if (isNonRetryableConflictError(error)) {
+        pausedAutoConflictKeys.add(`${item.id}:${item.enqueuedAt}`);
+      }
       failures.push({
         noteId: item.noteId,
         message: error instanceof Error ? error.message : String(error || "自动处理失败"),

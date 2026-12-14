@@ -1,8 +1,31 @@
 import { Hono } from "hono";
 import { getPluginService } from "../plugins/pluginService.js";
-import { assistantStatus, articleLinks, collectArticles, retryArticle, WECHAT_PLUGIN_ID } from "../services/wechatAssistant.js";
+import { assistantStatus, articleLinks, clipWechatArticle, collectArticles, retryArticle, WECHAT_PLUGIN_ID } from "../services/wechatAssistant.js";
 import { wechatArticleUrl } from "../services/wechatAccountHistory.js";
 import { readBody } from "./plugin-inbound.js";
+
+async function saveWechatBrowserClip(request: Request, userId: string): Promise<Response> {
+  try {
+    // 正文大小在解析后再次验证，这里预留 JSON 转义空间。
+    const text = await readBody(request, 1024 * 1024);
+    let input: unknown;
+    try { input = JSON.parse(text); }
+    catch { return Response.json({ error: "剪藏内容无效" }, { status: 400 }); }
+    if (!input || typeof input !== "object" || !("url" in input) || typeof input.url !== "string") {
+      return Response.json({ error: "请打开一篇微信公众号文章后剪藏" }, { status: 400 });
+    }
+    const record = input as Record<string, unknown>;
+    return Response.json(await clipWechatArticle(userId, {
+      url: input.url, shortUrl: record.shortUrl, title: record.title, html: record.html, accountName: record.accountName, accountId: record.accountId,
+    }));
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status;
+    if (error instanceof Error && status && status >= 400 && status < 500) {
+      return Response.json({ error: error.message }, { status });
+    }
+    return Response.json({ error: "暂时无法保存微信剪藏，请在原网页重试" }, { status: 500 });
+  }
+}
 
 export function createWechatCaptureRouter() {
   const app = new Hono();
@@ -34,6 +57,7 @@ export function createWechatCaptureRouter() {
     if (!urls.length) return c.json({ error: "请粘贴指定公众号的文章链接；按名称获取全部历史文章暂不支持" }, 400);
     return c.json(await collectArticles(c.req.header("X-User-Id")!, urls.join("\n")));
   });
+  app.post("/clip", (c) => saveWechatBrowserClip(c.req.raw, c.req.header("X-User-Id")!));
   app.post("/items/:id/retry", async (c) => {
     await retryArticle(c.req.header("X-User-Id")!, c.req.param("id"));
     return c.json({ success: true });

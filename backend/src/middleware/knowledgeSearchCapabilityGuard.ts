@@ -38,13 +38,15 @@ export async function enforceKnowledgeSearchVisibility(c: Context, next: Next): 
     c.req.header("X-Folder-Unlock-Tokens"),
   );
   const filtered = payload.filter((row) => {
-    const noteId = row && typeof row === "object" && typeof (row as any).id === "string"
+    const id = row && typeof row === "object" && typeof (row as any).id === "string"
       ? (row as any).id
       : "";
-    if (!noteId) return false;
-    const access = resolveResourceKnowledgeAccess("note", noteId, userId);
+    if (!id) return false;
+    // 脑图不是笔记，按笔记查权限会把它们全部滤掉；表格类结果的 id 仍是笔记 id。
+    const resourceType = (row as any).resourceType === "mindmap" ? "mindmap" : "note";
+    const access = resolveResourceKnowledgeAccess(resourceType, id, userId);
     return hasKnowledgeCapability(access, "canView")
-      && canViewNoteThroughFolderPasswords(db, noteId, unlockedFolderNodeIds);
+      && canViewNoteThroughFolderPasswords(db, id, unlockedFolderNodeIds, { resourceType });
   });
 
   if (filtered.length === payload.length) return;

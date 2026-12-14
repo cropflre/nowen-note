@@ -8,7 +8,9 @@ describe("new note lock-on-open contract", () => {
   it("consumes the one-time opening in EditorPane without bypassing persisted locks", () => {
     const editor = component("EditorPane.tsx");
     expect(editor).toContain("lastOpenedNoteIdRef.current === id");
-    expect(editor).toContain("shouldApplyDefaultViewLock(id, userPrefs.lockOnOpen)");
+    // 会话锁与移动端自动阅读共用一次新建标记消费（resolveNoteOpenReadOnlyModes 的行为见 MobileReadingMode.test.tsx）
+    expect(editor).toContain("resolveNoteOpenReadOnlyModes(id, {");
+    expect(editor).toContain("lockOnOpen: userPrefs.lockOnOpen,");
     expect(editor).toContain("!!activeNote?.isLocked || isViewLocked || isTrashed || noteSwitchPending");
   });
 

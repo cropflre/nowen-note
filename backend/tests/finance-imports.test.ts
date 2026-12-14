@@ -475,3 +475,115 @@ test("enforces authentication (401) and cross-user isolation (404) on import end
   });
   assert.equal(bobStealAcc.status, 404);
 });
+
+test("Issue #962: POST/PATCH transactions persist full provenance fields and reject read-only or unknown fields explicitly", async () => {
+  const wallet = await alice("POST", "/finance/accounts", { name: "CMB", type: "bank" });
+  const accountId = wallet.json.id as string;
+
+  // POST persists externalId, payee, source, importHash, timeAmountHash, amountGrossCents, refundCents
+  const created = await alice("POST", "/finance/transactions", {
+    type: "expense",
+    amountCents: 1850,
+    accountId,
+    occurredOn: "2026-12-07",
+    note: "probe",
+    payee: "某商户",
+    source: "cmb-daily",
+    externalId: "probe:xyz",
+    importHash: "imphash-001",
+    timeAmountHash: "probehash1",
+    amountGrossCents: 2000,
+    refundCents: 150,
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.json.transaction.payee, "某商户");
+  assert.equal(created.json.transaction.source, "cmb-daily");
+  assert.equal(created.json.transaction.externalId, "probe:xyz");
+  assert.equal(created.json.transaction.importHash, "imphash-001");
+  assert.equal(created.json.transaction.timeAmountHash, "probehash1");
+  assert.equal(created.json.transaction.amountGrossCents, 2000);
+  assert.equal(created.json.transaction.refundCents, 150);
+  assert.equal(created.json.transaction.importBatchId, null);
+
+  // GET returns the exact persisted provenance fields
+  const listed = await alice("GET", "/finance/transactions?source=cmb-daily");
+  assert.equal(listed.status, 200);
+  assert.equal(listed.json.length, 1);
+  assert.equal(listed.json[0].payee, "某商户");
+  assert.equal(listed.json[0].source, "cmb-daily");
+  assert.equal(listed.json[0].externalId, "probe:xyz");
+  assert.equal(listed.json[0].importHash, "imphash-001");
+  assert.equal(listed.json[0].timeAmountHash, "probehash1");
+  assert.equal(listed.json[0].amountGrossCents, 2000);
+  assert.equal(listed.json[0].refundCents, 150);
+
+  // PATCH updates provenance fields without clearing omitted ones
+  const txId = created.json.transaction.id as string;
+  const patched = await alice("PATCH", `/finance/transactions/${txId}`, {
+    payee: "更新商户",
+    source: "cmb-merged",
+    timeAmountHash: "probehash2",
+  });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.json.payee, "更新商户");
+  assert.equal(patched.json.source, "cmb-merged");
+  assert.equal(patched.json.externalId, "probe:xyz");
+  assert.equal(patched.json.importHash, "imphash-001");
+  assert.equal(patched.json.timeAmountHash, "probehash2");
+  assert.equal(patched.json.amountGrossCents, 2000);
+  assert.equal(patched.json.refundCents, 150);
+
+  // Read-only internal field (importBatchId) and unknown fields are rejected with 400 UNSUPPORTED_FIELD, never silently dropped
+  const postBatch = await alice("POST", "/finance/transactions", {
+    type: "expense",
+    amountCents: 100,
+    accountId,
+    occurredOn: "2026-12-07",
+    importBatchId: "fake-batch-id",
+  });
+  assert.equal(postBatch.status, 400);
+  assert.equal(postBatch.json.code, "UNSUPPORTED_FIELD");
+  assert.match(postBatch.json.error, /importBatchId/);
+
+  const postUnknown = await alice("POST", "/finance/transactions", {
+    type: "expense",
+    amountCents: 100,
+    accountId,
+    occurredOn: "2026-12-07",
+    paye: "typo",
+  });
+  assert.equal(postUnknown.status, 400);
+  assert.equal(postUnknown.json.code, "UNSUPPORTED_FIELD");
+  assert.match(postUnknown.json.error, /paye/);
+
+  const patchReadOnly = await alice("PATCH", `/finance/transactions/${txId}`, {
+    importBatchId: "fake-batch-id",
+  });
+  assert.equal(patchReadOnly.status, 400);
+  assert.equal(patchReadOnly.json.code, "UNSUPPORTED_FIELD");
+
+  const patchUnknown = await alice("PATCH", `/finance/transactions/${txId}`, {
+    unknownField: "nope",
+  });
+  assert.equal(patchUnknown.status, 400);
+  assert.equal(patchUnknown.json.code, "UNSUPPORTED_FIELD");
+
+  // PATCH rejects duplicate externalId with 409
+  const second = await alice("POST", "/finance/transactions", {
+    type: "expense",
+    amountCents: 500,
+    accountId,
+    occurredOn: "2026-12-07",
+    externalId: "probe:second",
+  });
+  assert.equal(second.status, 201);
+  const patchDup = await alice("PATCH", `/finance/transactions/${second.json.transaction.id}`, {
+    externalId: "probe:xyz",
+  });
+  assert.equal(patchDup.status, 409);
+  assert.equal(patchDup.json.code, "EXTERNAL_ID_CONFLICT");
+
+  // Cross-user isolation: Bob cannot PATCH Alice's transaction provenance
+  const bobPatch = await bob("PATCH", `/finance/transactions/${txId}`, { payee: "hacked" });
+  assert.equal(bobPatch.status, 404);
+});

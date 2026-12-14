@@ -74,6 +74,8 @@ import { enFinanceTranslations, zhCNFinanceTranslations } from "./financeTransla
 import { enLogsTranslations, zhCNLogsTranslations } from "./logsTranslations";
 import { enHtmlAttachmentNoteTranslations, zhCNHtmlAttachmentNoteTranslations } from "./htmlAttachmentNoteTranslations";
 import { enHtmlNoteFormatTranslations, zhCNHtmlNoteFormatTranslations } from "./htmlNoteFormatTranslations";
+import { enNovelStudioTranslations, zhCNNovelStudioTranslations } from "./novelStudioTranslations";
+import { enDiagramTranslations, zhCNDiagramTranslations } from "./diagramTranslations";
 
 function mergeTranslations(base: any, patch: any): any {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
@@ -128,6 +130,8 @@ const zhCNWithReleaseTranslations = mergeTranslationPatches(
   zhCNLogsTranslations,
   zhCNHtmlAttachmentNoteTranslations,
   zhCNHtmlNoteFormatTranslations,
+  zhCNNovelStudioTranslations,
+  zhCNDiagramTranslations,
 );
 
 const enWithReleaseTranslations = mergeTranslationPatches(
@@ -167,6 +171,8 @@ const enWithReleaseTranslations = mergeTranslationPatches(
   enLogsTranslations,
   enHtmlAttachmentNoteTranslations,
   enHtmlNoteFormatTranslations,
+  enNovelStudioTranslations,
+  enDiagramTranslations,
 );
 
 const zhCNWithRuntimeOverrides = mergeTranslations(

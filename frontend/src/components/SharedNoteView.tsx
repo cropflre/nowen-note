@@ -6,6 +6,7 @@ import { formatAppDate } from "@/lib/dateTime";
 import VoiceMemoAudio from "@/components/VoiceMemoAudio";
 import { ShareInfo, SharedNoteContent, ShareComment, Note } from "@/types";
 import ExcelWorkbookPreview from "@/components/ExcelWorkbookPreview";
+import SharedMindMapPreview from "@/components/SharedMindMapPreview";
 import { cn } from "@/lib/utils";
 import { sharePageWidthClass } from "@/lib/sharePageWidth";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
@@ -683,6 +684,53 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
     }
   }, [content, shareToken]);
 
+  const handleGuestMindMapSave = useCallback(async (payload: { title: string; mindmapData: string }) => {
+    if (!content) return;
+    if (!guestNameRef.current.trim()) {
+      setShowNicknameModal(true);
+      return;
+    }
+    setSaveStatus("saving");
+    setSaveError("");
+    try {
+      const result = await api.updateSharedContent(
+        shareToken,
+        {
+          title: payload.title,
+          mindmapData: payload.mindmapData,
+          expectedUpdatedAt: content.updatedAt,
+          guestName: guestNameRef.current.trim(),
+        },
+        accessTokenRef.current || undefined,
+      );
+      setContent((prev) => prev ? {
+        ...prev,
+        title: result.title || prev.title,
+        mindmapData: result.mindmapData ?? payload.mindmapData,
+        updatedAt: result.updatedAt,
+      } : prev);
+      setHasUpdate(false);
+      setSaveStatus("saved");
+      if (savedIdleTimerRef.current) clearTimeout(savedIdleTimerRef.current);
+      savedIdleTimerRef.current = setTimeout(() => setSaveStatus("idle"), 2000);
+    } catch (e: any) {
+      setSaveStatus("error");
+      if (e?.code === "VERSION_CONFLICT") {
+        setSaveError("思维导图已被其他人更新，请点击顶部『刷新』后再编辑");
+      } else if (e?.code === "GUEST_NAME_REQUIRED") {
+        setSaveError("请先填写访客昵称");
+        setShowNicknameModal(true);
+      } else if (e?.code === "LOGIN_REQUIRED") {
+        setSaveError("此分享需登录后才能编辑，正在跳转登录页…");
+        setIsEditing(false);
+        const redirect = encodeURIComponent(`/share/${shareToken}`);
+        setTimeout(() => { window.location.assign(`/login?redirect=${redirect}`); }, 800);
+      } else {
+        setSaveError(e?.message || "保存失败");
+      }
+    }
+  }, [content, shareToken]);
+
   // 卸载时清理定时器
   useEffect(() => {
     return () => {
@@ -1241,7 +1289,15 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
         )}
       >
         <section className="min-w-0 rounded-[24px] border border-zinc-200/75 bg-white/88 px-5 py-6 shadow-[0_14px_40px_-24px_rgba(15,23,42,0.16)] backdrop-blur-md sm:px-9 sm:py-9 dark:border-white/[0.08] dark:bg-zinc-900/72 dark:shadow-[0_20px_56px_-24px_rgba(0,0,0,0.68)]">
-          {content.noteType === "excel" && content.excelData ? (
+          {content.resourceType === "mindmap" && content.mindmapData ? (
+            <SharedMindMapPreview
+              data={content.mindmapData}
+              title={content.title}
+              editable={isEditing && (content.permission === "edit" || content.permission === "edit_auth")}
+              saving={saveStatus === "saving"}
+              onSave={handleGuestMindMapSave}
+            />
+          ) : content.noteType === "excel" && content.excelData ? (
             <ExcelWorkbookPreview data={content.excelData} title={content.title} />
           ) : isEditing && (content.permission === "edit" || content.permission === "edit_auth") && fakeNoteForEditing ? (
             <div className="shared-note-editor">

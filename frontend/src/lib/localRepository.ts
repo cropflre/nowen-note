@@ -96,6 +96,8 @@ export interface AttachmentRepository {
     filename: string;
     mimeType: string;
     blob: Blob;
+    /** 用户在文件管理里手动上传时为 "file_manager"：没有笔记引用也不会被自动清理。 */
+    uploadSource?: string;
   }): Promise<LocalAttachmentRecord>;
   /** 取得可用于渲染的 URL（本地 blob 或签名地址）。 */
   resolveUrl(id: string): Promise<string | null>;

@@ -33,6 +33,7 @@ import {
   findActiveEditorDropTarget,
   formatMediaBytes,
   formatMediaDuration,
+  notifyEditorMediaPickerAnchor,
   prepareMediaFiles,
   type MediaKind,
   type PreparedMediaFile,
@@ -320,6 +321,7 @@ export default function MediaExperienceBridge() {
   const watchdogRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const enhancedVideosRef = useRef(new WeakSet<HTMLVideoElement>());
+  const targetEditorRef = useRef<HTMLElement | null>(null);
 
   const clearQueueFiles = useCallback(() => {
     setItems((previous) => {
@@ -333,6 +335,10 @@ export default function MediaExperienceBridge() {
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     watchdogRef.current = null;
     closeTimerRef.current = null;
+    if (targetEditorRef.current) {
+      notifyEditorMediaPickerAnchor("release", targetEditorRef.current);
+      targetEditorRef.current = null;
+    }
     clearQueueFiles();
     setPickerOpen(false);
     setQueuePhase("choose");
@@ -342,6 +348,12 @@ export default function MediaExperienceBridge() {
   const openPickerSheet = useCallback((kind: MediaKind) => {
     if (!isMobile) return;
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    if (targetEditorRef.current) {
+      notifyEditorMediaPickerAnchor("release", targetEditorRef.current);
+    }
+    const target = findActiveEditorDropTarget(document);
+    targetEditorRef.current = target;
+    if (target) notifyEditorMediaPickerAnchor("capture", target);
     clearQueueFiles();
     setRequestedKind(kind);
     setQueuePhase("choose");
@@ -390,8 +402,9 @@ export default function MediaExperienceBridge() {
       ? { ...item, status: "ready", error: undefined }
       : item));
 
-    const target = findActiveEditorDropTarget(document);
-    if (!dispatchMediaFilesToEditor(selected.map((item) => item.file), { target })) {
+    const target = (targetEditorRef.current?.isConnected ? targetEditorRef.current : null)
+      || findActiveEditorDropTarget(document);
+    if (!dispatchMediaFilesToEditor(selected.map((item) => item.file), { target, preserveSelection: true })) {
       setItems((previous) => previous.map((item) => selected.some((candidate) => candidate.id === item.id)
         ? { ...item, status: "error", error: "没有找到可编辑的笔记正文" }
         : item));

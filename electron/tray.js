@@ -18,6 +18,8 @@ function getIsQuitting() {
 function buildTrayMenuTemplate(deps = {}) {
   const isLite = deps.mode === "lite";
   const liteOnly = !!deps.liteOnly;
+  const quickNoteEnabled = !!deps.quickNoteEnabled;
+  const showModeInTray = deps.showModeInTray === true;
   const resolvedLocale = deps.locale || resolveSystemLocale({ appLocale: app?.getLocale?.() });
   const zh = isChineseLocale(resolvedLocale);
   const copy = zh
@@ -27,6 +29,7 @@ function buildTrayMenuTemplate(deps = {}) {
         switchToLite: "切换到轻量模式…",
         showMain: "显示主窗口",
         newNote: "新建笔记",
+        quickNote: "新建快速笔记",
         currentMode: `当前模式：${isLite ? (liteOnly ? "轻量发行版" : "轻量（远端）") : "本地"}`,
         quit: "退出",
       }
@@ -36,11 +39,12 @@ function buildTrayMenuTemplate(deps = {}) {
         switchToLite: "Switch to Lite Mode…",
         showMain: "Show Window",
         newNote: "New Note",
+        quickNote: "New Quick Note",
         currentMode: `Mode: ${isLite ? (liteOnly ? "Lite Edition" : "Lite (Remote)") : "Local"}`,
         quit: "Quit",
       };
 
-  // 模式相关项：与系统菜单的"模式"子菜单保持一致
+  // 模式相关项：仅当用户选择在托盘展示时渲染（默认收敛到应用菜单与设置中）
   const modeItems = isLite
     ? [
         { label: copy.changeServer, click: () => deps.onChangeServer?.() },
@@ -57,18 +61,29 @@ function buildTrayMenuTemplate(deps = {}) {
       label: copy.showMain,
       click: () => showMain(deps.getMainWindow),
     },
-    {
-      label: copy.newNote,
-      click: () => {
-        showMain(deps.getMainWindow);
-        deps.onNewNote?.();
-      },
-    },
-    { type: "separator" },
-    {
-      label: copy.currentMode,
-      submenu: modeItems,
-    },
+    quickNoteEnabled
+      ? {
+          label: copy.quickNote,
+          click: () => {
+            deps.onQuickNote?.();
+          },
+        }
+      : {
+          label: copy.newNote,
+          click: () => {
+            showMain(deps.getMainWindow);
+            deps.onNewNote?.();
+          },
+        },
+    ...(showModeInTray
+      ? [
+          { type: "separator" },
+          {
+            label: copy.currentMode,
+            submenu: modeItems,
+          },
+        ]
+      : []),
     { type: "separator" },
     {
       label: copy.quit,

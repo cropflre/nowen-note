@@ -42,8 +42,12 @@ import {
 } from "lucide-react";
 
 import ContextMenu, { type ContextMenuItem } from "@/components/ContextMenu";
+import { pluginContextMenuItems } from "@/components/PluginSlotRenderer";
+import { runPluginMenuAction, usePluginSlots, type PluginContextMenuTarget } from "@/lib/unrestrictedPluginHost";
 import { buildNoteContextMenuLayout } from "@/components/noteContextMenuLayout";
 import EmojiIconPicker from "@/components/EmojiPicker";
+import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
+import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
 import NotebookShareDialog from "@/components/NotebookShareDialog";
 import ShareModal from "@/components/ShareModal";
 import { confirm, prompt } from "@/components/ui/confirm";
@@ -57,7 +61,9 @@ import {
   importWordIntoKnowledgeTree,
 } from "@/components/knowledgeTreeImport";
 import type { ContextMenuState } from "@/hooks/useContextMenu";
-import { api } from "@/lib/api";
+import { api, getCurrentWorkspace } from "@/lib/api";
+import { isExcelCreationEnabled } from "@/lib/excelApi";
+import { pluginApi } from "@/lib/pluginApi";
 import {
   exportNotebook,
   exportSingleNote,
@@ -134,15 +140,20 @@ function exportChildren(t: TFunction, isPpt = false): ContextMenuItem[] {
   ];
 }
 
-function createChildren(t: TFunction): ContextMenuItem[] {
+function createChildren(t: TFunction, excelEnabled = true): ContextMenuItem[] {
   return [
     { id: "new_note", label: t("note.contextMenu.document"), icon: <FilePlus size={14} className="text-accent-primary" /> },
     { id: "new_word", label: t("note.contextMenu.wordDocument"), icon: <FileType2 size={14} className="text-blue-500" /> },
     { id: "new_markdown", label: t("note.contextMenu.markdownDocument"), icon: <FileCode size={14} className="text-emerald-500" /> },
-    { id: "new_ppt", label: t("note.contextMenu.pptDocument"), icon: <Presentation size={14} className="text-orange-500" /> },
-    { id: "new_mindmap", label: t("note.contextMenu.mindmap"), icon: <BrainCircuit size={14} className="text-accent-primary" /> },
-    separator("sep-create-folder"),
     { id: "new_folder", label: t("note.contextMenu.folder"), icon: <FolderPlus size={14} className="text-amber-500" /> },
+    separator("sep-create-template"),
+    { id: "new_from_template", label: t("note.contextMenu.fromTemplate"), icon: <LayoutTemplate size={14} className="text-violet-500" /> },
+    separator("sep-create-more"),
+    { id: "new_ppt", label: t("note.contextMenu.pptDocument"), icon: <Presentation size={14} className="text-orange-500" /> },
+    { id: "new_plaintext", label: t("note.format.plainTextDocument"), icon: <FileText size={14} className="text-accent-primary" /> },
+    { id: "new_mindmap", label: t("note.contextMenu.mindmap"), icon: <BrainCircuit size={14} className="text-accent-primary" /> },
+    ...(excelEnabled ? [{ id: "new_excel", label: t("note.contextMenu.excelDocument"), icon: <FileSpreadsheet size={14} className="text-emerald-600" /> }] : []),
+    { id: "new_encrypted", label: t("note.contextMenu.encryptedNote"), icon: <Lock size={14} className="text-amber-500" /> },
   ];
 }
 
@@ -164,7 +175,9 @@ export function buildKnowledgeTreeNodeMenuItems(
   note: LoadedNote | null,
   searchExclusionStatus: SearchNotebookExclusionStatus | null = null,
   t: TFunction = i18n.t,
+  options: { excelEnabled?: boolean } = {},
 ): ContextMenuItem[] {
+  const excelEnabled = options.excelEnabled !== false;
   const capabilities = node.access.capabilities;
   const isDocument = node.resourceType === "note";
   const isNotebook = node.resourceType === "notebook";
@@ -173,6 +186,7 @@ export function buildKnowledgeTreeNodeMenuItems(
   if (node.resourceType === "mindmap") {
     return [
       { id: "open", label: "打开脑图", icon: <BrainCircuit size={14} /> },
+      ...((!node.sharedRootId || capabilities.canReshare) ? [{ id: "share_mindmap", label: t("common.share", "分享"), icon: <Share2 size={14} /> }] : []),
       ...(capabilities.canEdit ? [{ id: "rename", label: "重命名", icon: <Pencil size={14} /> }] : []),
       ...(capabilities.canMove && !node.sharedRootId ? [{ id: "move", label: "移动", icon: <FolderInput size={14} /> }] : []),
       ...(capabilities.canDelete ? [{ id: "delete", label: "移到回收站", icon: <Trash2 size={14} />, danger: true }] : []),
@@ -290,7 +304,7 @@ export function buildKnowledgeTreeNodeMenuItems(
         icon: <Copy size={14} />,
         disabled: !capabilities.canCreate || !note || note.isLocked === 1 || note.isTrashed === 1,
       },
-      create: capabilities.canCreate ? createChildren(t) : undefined,
+      create: capabilities.canCreate ? createChildren(t, excelEnabled) : undefined,
       flags,
       management,
       more,
@@ -309,7 +323,7 @@ export function buildKnowledgeTreeNodeMenuItems(
   // 1. 创建与引入（高频入口，与顶部 + 菜单能力对齐）
   if (capabilities.canCreate) {
     items.push(
-      { id: "create", label: "新建", icon: <Plus size={14} />, children: createChildren(t) },
+      { id: "create", label: "新建", icon: <Plus size={14} />, children: createChildren(t, excelEnabled) },
       { id: "import", label: "导入", icon: <Upload size={14} />, children: importChildren(t) },
     );
   }
@@ -462,9 +476,19 @@ export default function KnowledgeTreeNodeMenu({
   const actions = useAppActions();
   const [note, setNote] = useState<LoadedNote | null>(null);
   const [shareNotebook, setShareNotebook] = useState<Notebook | null>(null);
-  const [shareNote, setShareNote] = useState<{ id: string; title: string } | null>(null);
+  const [shareNote, setShareNote] = useState<{ id: string; title: string; resourceType?: "note" | "mindmap" } | null>(null);
   const [iconPicker, setIconPicker] = useState<{ notebook: Notebook; top: number; left: number } | null>(null);
   const [searchExclusionStatus, setSearchExclusionStatus] = useState<SearchNotebookExclusionStatus | null>(null);
+  const [excelEnabled, setExcelEnabled] = useState(true);
+  const [templateParent, setTemplateParent] = useState<{ parentId: string | null } | null>(null);
+  const [encryptedParent, setEncryptedParent] = useState<{ parentId: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!menu.isOpen) return;
+    let cancelled = false;
+    void isExcelCreationEnabled().then((enabled) => { if (!cancelled) setExcelEnabled(enabled); });
+    return () => { cancelled = true; };
+  }, [menu.isOpen]);
 
   useEffect(() => {
     if (!menu.isOpen || node?.resourceType !== "note") {
@@ -501,9 +525,19 @@ export default function KnowledgeTreeNodeMenu({
     return () => { cancelled = true; };
   }, [menu.isOpen, node?.id, node?.resourceId, node?.resourceType, state.notebooks]);
 
+  const { contextMenuItems: pluginMenuItems } = usePluginSlots();
+  const pluginTarget: PluginContextMenuTarget | null = node?.resourceType === "note" ? "note"
+    : node?.resourceType === "notebook" ? "notebook" : node?.resourceType === "file" ? "attachment" : null;
+  const pluginMenuContext = useMemo<Record<string, unknown>>(
+    () => node ? { id: node.resourceId, nodeId: node.id, title: node.title, resourceType: node.resourceType, workspaceId: node.workspaceId } : {},
+    [node],
+  );
   const items = useMemo(
-    () => node ? buildKnowledgeTreeNodeMenuItems(node, note, searchExclusionStatus, t) : [],
-    [node, note, searchExclusionStatus, t],
+    () => node ? [
+      ...buildKnowledgeTreeNodeMenuItems(node, note, searchExclusionStatus, t, { excelEnabled }),
+      ...(pluginTarget ? pluginContextMenuItems(pluginTarget, pluginMenuContext, pluginMenuItems) : []),
+    ] : [],
+    [excelEnabled, node, note, pluginMenuContext, pluginMenuItems, pluginTarget, searchExclusionStatus, t],
   );
 
   const openLoadedNote = (value: LoadedNote) => {
@@ -842,13 +876,18 @@ export default function KnowledgeTreeNodeMenu({
     }
     if (!node) return;
     onClose();
+    if (runPluginMenuAction(actionId, pluginMenuContext)) return;
     const protectedContentActions = new Set([
       "new_note",
       "new_word",
       "new_markdown",
+      "new_plaintext",
       "new_ppt",
       "new_mindmap",
+      "new_excel",
       "new_folder",
+      "new_from_template",
+      "new_encrypted",
       "import_markdown",
       "import_markdown_zip",
       "import_word",
@@ -872,9 +911,13 @@ export default function KnowledgeTreeNodeMenu({
         case "new_note": onCreate(node, "note"); break;
         case "new_word": onCreate(node, "word"); break;
         case "new_markdown": onCreate(node, "markdown"); break;
+        case "new_plaintext": onCreate(node, "plaintext"); break;
         case "new_ppt": onCreate(node, "ppt"); break;
         case "new_mindmap": onCreate(node, "mindmap"); break;
+        case "new_excel": onCreate(node, "excel"); break;
         case "new_folder": onCreate(node, "folder"); break;
+        case "new_from_template": setTemplateParent({ parentId: node.id }); break;
+        case "new_encrypted": setEncryptedParent({ parentId: node.id }); break;
         case "import_markdown": await importMarkdown(); break;
         case "import_markdown_zip": await importMarkdownZip(); break;
         case "import_word": await importWord(); break;
@@ -894,7 +937,8 @@ export default function KnowledgeTreeNodeMenu({
         case "folder_password": onPassword(node); break;
         case "delete": await onDelete(node); break;
         case "share": setShareNotebook(await getNotebook()); break;
-        case "share_note": setShareNote({ id: node.resourceId, title: node.title }); break;
+        case "share_note": setShareNote({ id: node.resourceId, title: node.title, resourceType: "note" }); break;
+        case "share_mindmap": setShareNote({ id: node.resourceId, title: node.title, resourceType: "mindmap" }); break;
         case "convert_html_attachments": requestHtmlAttachmentConvert({ noteId: node.resourceId }); break;
         case "search_exclude":
           if (node.resourceType === "notebook") {
@@ -942,9 +986,43 @@ export default function KnowledgeTreeNodeMenu({
       {shareNotebook && <NotebookShareDialog notebook={shareNotebook} onClose={() => setShareNotebook(null)} />}
       {shareNote && (
         <ShareModal
+          resourceType={shareNote.resourceType || "note"}
           noteId={shareNote.id}
           noteTitle={shareNote.title}
           onClose={() => setShareNote(null)}
+        />
+      )}
+      <NoteTemplatePickerDialog
+        open={Boolean(templateParent)}
+        onClose={() => setTemplateParent(null)}
+        parentId={templateParent?.parentId ?? null}
+        onCreate={async (templateId) => {
+          const targetParentId = templateParent?.parentId ?? null;
+          const result = await noteTemplatesApi.createNote(templateId, targetParentId);
+          revealCreatedKnowledgeTreeNote(targetParentId, result.node.id);
+          await onReload();
+          actions.refreshNotes();
+          actions.refreshNotebooks();
+          openLoadedNote(await api.getNote(result.noteId));
+        }}
+        onCreatePlugin={async (pluginId, templateId, values) => {
+          const targetParentId = templateParent?.parentId ?? null;
+          const result = await pluginApi.createNoteFromTemplate(pluginId, templateId, {
+            workspaceId: getCurrentWorkspace(),
+            parentId: targetParentId,
+            values,
+          });
+          revealCreatedKnowledgeTreeNote(targetParentId, result.node.id);
+          await onReload();
+          actions.refreshNotes();
+          actions.refreshNotebooks();
+          openLoadedNote(await api.getNote(result.noteId));
+        }}
+      />
+      {encryptedParent && (
+        <EncryptedNoteCreateDialog
+          parentId={encryptedParent.parentId}
+          onClose={() => setEncryptedParent(null)}
         />
       )}
       {iconPicker && (

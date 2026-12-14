@@ -98,7 +98,7 @@ export async function downloadAttachment(url: string, filename: string): Promise
   }
 
   // 移动端 或 跨源——fetch 成 blob 再触发，保留 download 属性
-  const res = await fetch(downloadUrl, { credentials: "include" });
+  const res = await fetchAttachmentDownload(downloadUrl);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const blob = await res.blob();
   const objUrl = URL.createObjectURL(blob);
@@ -114,6 +114,24 @@ export async function downloadAttachment(url: string, filename: string): Promise
     // 下一帧再 revoke，避免部分浏览器还没启动下载就被回收
     setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
   }
+}
+
+// S3 直链跨域时不携带目标站点 Cookie。若客户端网络、CSP 或桶的 CORS
+// 阻止读取，使用原有附件凭据重试中转。权限拒绝和离线 blob 不重试。
+async function fetchAttachmentDownload(downloadUrl: string): Promise<Response> {
+  const url = new URL(downloadUrl, window.location.href);
+  if (!/^https?:$/.test(url.protocol) || !/\/(?:api|publicapi)\/(?:attachments|diary\/attachments|task-attachments)\//.test(url.pathname)
+    || url.searchParams.has("proxy")) {
+    return fetch(downloadUrl, { credentials: "include" });
+  }
+  try {
+    const res = await fetch(downloadUrl, { credentials: "same-origin" });
+    if (res.ok || !res.redirected) return res;
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  }
+  url.searchParams.set("proxy", "1");
+  return fetch(url.href, { credentials: "include" });
 }
 
 // 给 URL 追加 download=1 query。已有就保留，不重复追加。

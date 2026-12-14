@@ -144,6 +144,11 @@ export function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, "");
 }
 
+/** 发送正文时保留服务器路径和账号的大小写，避免切换目的地后误用旧请求。 */
+export function getClipDestination(cfg: Pick<NowenClipperConfig, "serverUrl" | "userId" | "username">): string {
+  return JSON.stringify([normalizeBaseUrl(cfg.serverUrl), cfg.userId || cfg.username]);
+}
+
 export function getAccountScope(cfg: Pick<NowenClipperConfig, "serverUrl" | "userId" | "username">): string {
   const server = normalizeBaseUrl(cfg.serverUrl).toLowerCase();
   const identity = (cfg.userId || cfg.username || "anonymous").trim().toLowerCase();

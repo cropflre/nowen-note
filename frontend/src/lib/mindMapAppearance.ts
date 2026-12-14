@@ -1,5 +1,8 @@
 export type MindMapNodeStyle = "card" | "minimal";
 
+/** 当前打开的脑图换了节点样式；detail 为 { activeId, nodeStyle }。 */
+export const MINDMAP_APPEARANCE_EVENT = "nowen:mindmap-appearance-state";
+
 export interface MindMapAppearance {
   nodeStyle?: MindMapNodeStyle;
   [key: string]: unknown;
@@ -30,7 +33,9 @@ export function parseMindMapDocument(value: unknown): MindMapDocument | null {
     : null;
 }
 
-export function getMindMapNodeStyle(document: MindMapDocument | null | undefined): MindMapNodeStyle {
+export function getMindMapNodeStyle(
+  document: { appearance?: MindMapAppearance } | null | undefined,
+): MindMapNodeStyle {
   return document?.appearance?.nodeStyle === "minimal" ? "minimal" : "card";
 }
 
@@ -61,58 +66,4 @@ export function preserveMindMapNodeStyleInSerializedData(
     return serializedData;
   }
   return JSON.stringify(withMindMapNodeStyle(document, fallbackStyle));
-}
-
-function replaceAttribute(tag: string, attribute: string, value: string): string {
-  const pattern = new RegExp(`\\s${attribute}="[^"]*"`);
-  if (pattern.test(tag)) return tag.replace(pattern, ` ${attribute}="${value}"`);
-  return tag.replace(/\s*\/>$/, ` ${attribute}="${value}"/>`)
-    .replace(/>$/, ` ${attribute}="${value}">`);
-}
-
-/**
- * MindMapEditor builds SVG and PNG exports from the same generated SVG string. Keep the root card
- * intact, then remove fill/border from all descendant node rectangles in minimal mode.
- */
-export function transformMindMapExportSvg(
-  svg: string,
-  nodeStyle: MindMapNodeStyle,
-): string {
-  if (nodeStyle !== "minimal") return svg;
-  if (!svg.includes('dominant-baseline="central"') || !svg.includes("<rect")) return svg;
-
-  let nodeRectIndex = 0;
-  const withoutCards = svg.replace(/<rect\b[^>]*\/>/g, (tag) => {
-    nodeRectIndex += 1;
-    if (nodeRectIndex === 1) return tag;
-    return replaceAttribute(
-      replaceAttribute(
-        replaceAttribute(tag, "fill", "transparent"),
-        "stroke",
-        "none",
-      ),
-      "stroke-width",
-      "0",
-    );
-  });
-
-  let nodeTextIndex = 0;
-  return withoutCards.replace(/<text\b[^>]*>/g, (tag) => {
-    nodeTextIndex += 1;
-    if (nodeTextIndex === 1) return tag;
-    return replaceAttribute(tag, "fill", "#374151");
-  });
-}
-
-export function getMindMapRootText(document: MindMapDocument | null | undefined): string {
-  return typeof document?.root?.text === "string" ? document.root.text : "";
-}
-
-export function escapeMindMapXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }

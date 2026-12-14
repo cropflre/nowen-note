@@ -248,3 +248,26 @@ test("signed URL creation preserves existing preview and download query paramete
   assert.ok(parsed.searchParams.get("scope"));
   assert.equal((signed.match(/\?/g) || []).length, 1);
 });
+
+test("mindmap share tokens cannot exchange for note attachment signed URLs", async () => {
+  const { ensureMindmapShareSchema } = await import("../src/lib/mindmap-share-schema");
+  const database = db();
+  ensureMindmapShareSchema(database);
+  database
+    .prepare(
+      `INSERT INTO mindmaps (id, userId, title, data)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .run("shared-mindmap-id", OWNER_ID, "Shared mindmap", "{}");
+  database
+    .prepare(
+      `INSERT INTO mindmap_shares (id, mindmapId, ownerId, shareToken, shareType, permission)
+       VALUES (?, ?, ?, ?, 'link', 'view')`,
+    )
+    .run("mindmap-share-id", "shared-mindmap-id", OWNER_ID, "mindmap-share-token");
+
+  const access = await app.request("/attachments/share-access?token=mindmap-share-token");
+  assert.equal(access.status, 404);
+  const payload = await responseJson<{ code: string }>(access);
+  assert.equal(payload.code, "SHARE_NOTE_NOT_FOUND");
+});

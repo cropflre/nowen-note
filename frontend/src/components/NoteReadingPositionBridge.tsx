@@ -15,12 +15,15 @@ function findReadingScroller(root: HTMLElement, mode: ReadingMode): HTMLElement 
     return root.querySelector<HTMLElement>('[data-note-reading-scroll="richtext"]');
   }
   if (mode === "markdown") {
-    // The CodeMirror viewport is independent of the preview viewport.
-    // Prefer whichever visible pane the user is actually reading.
+    // 非分屏模式下标题与正文共用外层统一滚动容器；分屏或独立滚动场景回退到各自子视口。
+    const unified = root.querySelector<HTMLElement>('[data-markdown-scroll-container="true"]');
     const preview = root.querySelector<HTMLElement>(".nowen-md-preview");
     const source = root.querySelector<HTMLElement>(".cm-scroller");
     const visible = (el: HTMLElement | null): el is HTMLElement =>
       !!el && el.getClientRects().length > 0 && el.clientHeight > 0;
+    if (visible(unified) && (!visible(source) || unified.scrollHeight > unified.clientHeight + 2)) {
+      return unified;
+    }
     return visible(preview) && !visible(source) ? preview : visible(source) ? source : visible(preview) ? preview : null;
   }
   return root.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]');

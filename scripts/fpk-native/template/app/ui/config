@@ -1,0 +1,13 @@
+{
+    ".url": {
+        "{{APPNAME}}.Application": {
+            "title": "{{DISPLAY_NAME}}",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "",
+            "port": "{{SERVICE_PORT}}",
+            "url": "/",
+            "allUsers": false
+        }
+    }
+}

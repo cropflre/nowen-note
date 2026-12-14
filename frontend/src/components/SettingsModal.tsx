@@ -21,6 +21,7 @@ import SyncSettingsTab from "@/components/settings/SyncSettingsTab";
 import MobileAccountSettings from "@/components/settings/MobileAccountSettings";
 import { isAndroidNativeRuntime, isMobileLocalMode } from "@/lib/mobileLocalMode";
 import ShortcutSettingsPanel from "@/components/settings/ShortcutSettingsPanel";
+import QuickNoteSettingsSection from "@/components/settings/QuickNoteSettingsSection";
 import AutomationCenter from "@/components/automation/AutomationCenter";
 // Same component the build aliases @/components/AISettingsPanel to (vite.config.ts); imported directly so it can host serverSettings.
 import AISettingsPanel from "@/components/AISettingsReliabilityShell";
@@ -2097,12 +2098,15 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
                 >
             {activeTab === "appearance" && <AppearancePanel onOpenTimeZone={openTimeZonePreference} />}
             {activeTab === "preferences" && (
-              <PreferencesPanel
-                isAdmin={isAdmin}
-                relatedTabLabels={{ security: securityTabLabel, ai: t('settings.ai'), users: t('settings.users') }}
-                onOpenRelatedSetting={openRelatedSetting}
-                initialRequest={preferencesJumpRequest}
-              />
+              <div className="space-y-6">
+                {isDesktop() && <QuickNoteSettingsSection />}
+                <PreferencesPanel
+                  isAdmin={isAdmin}
+                  relatedTabLabels={{ security: securityTabLabel, ai: t('settings.ai'), users: t('settings.users') }}
+                  onOpenRelatedSetting={openRelatedSetting}
+                  initialRequest={preferencesJumpRequest}
+                />
+              </div>
             )}
             {activeTab === "shortcuts" && shortcutSurface !== "android" && <ShortcutSettingsPanel />}
             {activeTab === "ai" && (

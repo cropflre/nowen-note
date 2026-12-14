@@ -302,4 +302,28 @@ describe("loadNoteCacheFirst", () => {
     primeGate.resolve(1);
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+
+  it("bypasses stale cached note when slim access verification reports a newer version or colorMark", async () => {
+    const cached = makeNote({ version: 1, colorMark: null });
+    const remote = makeNote({ version: 2, colorMark: "red" });
+    localStore.getNote.mockResolvedValue(cached);
+    const verifyCachedAccess = vi.fn().mockResolvedValue({
+      id: remote.id,
+      version: remote.version,
+      colorMark: remote.colorMark,
+      updatedAt: remote.updatedAt,
+    });
+    const fetchRemote = vi.fn().mockResolvedValue(remote);
+
+    const loaded = await loadNoteCacheFirst({
+      noteId: cached.id,
+      fetchRemote,
+      verifyCachedAccess,
+    });
+
+    expect(loaded).toEqual(remote);
+    expect(loaded.colorMark).toBe("red");
+    expect(fetchRemote).toHaveBeenCalledTimes(1);
+    expect(localStore.putNote).toHaveBeenCalledWith({ ...remote, __detailCached: true });
+  });
 });

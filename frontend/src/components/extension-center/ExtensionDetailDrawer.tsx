@@ -6,9 +6,11 @@ import { formatAppDate } from "@/lib/dateTime";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { overlayMotion, MOTION_SPRING } from "@/lib/motion";
-import { pluginApi, type InstalledPlugin, type PluginExecution } from "@/lib/pluginApi";
+import { NOVEL_STUDIO_PLUGIN_ID, pluginApi, type InstalledPlugin, type PluginExecution } from "@/lib/pluginApi";
 import type { ExtensionListing } from "@/lib/extensionCatalog";
+import { pushNoteAppPath } from "@/lib/noteDeepLink";
 import PluginDataActions from "@/components/PluginDataActions";
+import { WechatCaptureSettings } from "@/components/settings/plugins/WechatCaptureSettings";
 import { toast } from "@/lib/toast";
 import { Chip, describeExtensionError, ExtensionIcon, PermissionList, runtimeLabel, statusChips, trustBadge, unavailableText } from "./extensionCenterUi";
 
@@ -110,6 +112,7 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
   };
 
   const plugin = listing.installed;
+  const isWechatCapture = plugin?.id === "nowenlab.wechat-capture";
   const appPage = plugin?.apiVersion === 3 ? plugin.contributes?.appPages?.[0] : undefined;
   const granted = plugin ? new Set(plugin.permissions.filter((row) => row.granted).map((row) => row.permission)) : undefined;
   const reason = unavailableText(listing, t);
@@ -164,10 +167,17 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
           {!!actions.length && <div className="flex flex-wrap items-center gap-2">{actions}{busy && <Loader2 size={14} className="animate-spin text-tx-tertiary" aria-hidden />}</div>}
         </Section>
 
+        {isWechatCapture && plugin.status === "enabled" && <WechatCaptureSettings onOpenNote={(noteId) => {
+          pushNoteAppPath(noteId);
+          onClose();
+        }} />}
+
         {listing.kind === "plugin" && <Section title={t("extensionCenter.detail.permissions")}>
-          <PermissionList permissions={listing.permissions} granted={granted} highlight={new Set(listing.ungrantedPermissions)} t={t} />
-          {!!listing.externalHosts.length && <p className="text-xs text-tx-secondary">{t("extensionCenter.detail.hosts", { hosts: listing.externalHosts.join(", ") })}</p>}
-          <p className="text-xs text-tx-tertiary">{t("extensionCenter.detail.dataScope")}</p>
+          {listing.apiVersion === 4 ? <p className="text-sm text-amber-700 dark:text-amber-300">{t("extensionCenter.confirm.unrestrictedWarning")}</p> : <>
+            <PermissionList permissions={listing.permissions} granted={granted} highlight={new Set(listing.ungrantedPermissions)} t={t} />
+            {!!listing.externalHosts.length && <p className="text-xs text-tx-secondary">{t("extensionCenter.detail.hosts", { hosts: listing.externalHosts.join(", ") })}</p>}
+            <p className="text-xs text-tx-tertiary">{t("extensionCenter.detail.dataScope")}</p>
+          </>}
         </Section>}
 
         {listing.kind === "plugin" && <Section title={t("extensionCenter.detail.info")}>
@@ -199,14 +209,14 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
           <PluginDataActions pluginId={plugin.id} />
         </Section>}
 
-        {plugin?.status === "enabled" && !!plugin.contributes?.settings?.length && <Section title={t("extensionCenter.detail.settings")}><PluginSettingsForm plugin={plugin} /></Section>}
+        {!isWechatCapture && plugin?.status === "enabled" && !!plugin.contributes?.settings?.length && <Section title={t("extensionCenter.detail.settings")}><PluginSettingsForm plugin={plugin} /></Section>}
 
         {plugin && plugin.apiVersion !== 3 && plugin.runtime !== "declarative" && <Section title={t("extensionCenter.detail.runs")}><RecentRuns pluginId={plugin.id} /></Section>}
 
         {plugin && isAdmin && <Section title={t("extensionCenter.detail.danger")}>
-          <p className="text-sm text-tx-secondary">{appPage || plugin.apiVersion === 3 ? t("extensionCenter.detail.uninstallAppHint") : t("extensionCenter.detail.uninstallHint")}</p>
+          <p className="text-sm text-tx-secondary">{appPage || plugin.apiVersion === 3 || plugin.id === NOVEL_STUDIO_PLUGIN_ID || plugin.hasPersistentData ? t("extensionCenter.detail.uninstallAppHint") : t("extensionCenter.detail.uninstallHint")}</p>
           <div className="flex flex-wrap gap-2">
-            {plugin.apiVersion === 3
+            {plugin.apiVersion === 3 || plugin.id === NOVEL_STUDIO_PLUGIN_ID || plugin.hasPersistentData
               ? <>
                 <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={() => act("uninstall-retain")}>{t("extensionCenter.action.uninstallRetain")}</Button>
                 <Button size="sm" variant="destructive" className={touch} disabled={busy} onClick={() => act("uninstall-delete")}>{t("extensionCenter.action.uninstallDelete")}</Button>

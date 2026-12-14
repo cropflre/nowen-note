@@ -28,6 +28,7 @@ import {
   Image as ImagePlus,
   FolderSearch,
   Italic,
+  Layers,
   List,
   ListOrdered,
   Minus,
@@ -217,6 +218,22 @@ export function getDefaultMdSlashItems(
       category: t("slash.catInsert"),
       keywords: ["fj", "attachment", "file", "library", "附件", "文件", "文件管理"],
       run: () => opts.onAttachmentLibrary?.(),
+    },
+    {
+      id: "embed",
+      label: "嵌入笔记 / 块",
+      description: "通过 ![[ 嵌入另一篇笔记的章节或段落并实时预览",
+      icon: <Layers size={size} className="text-accent-primary" />,
+      category: t("slash.catInsert"),
+      keywords: ["embed", "transclude", "block", "link", "wiki", "嵌入", "引用块", "双链"],
+      run: (v) => {
+        const pos = v.state.selection.main.head;
+        v.dispatch({
+          changes: { from: pos, to: pos, insert: "![[" },
+          selection: { anchor: pos + 3 },
+          userEvent: "input",
+        });
+      },
     },
     {
       id: "table",
@@ -484,7 +501,7 @@ export const MarkdownSlashMenu: React.FC<SlashMenuProps> = ({ state, items, view
       ref={menuRef}
       role="listbox"
       aria-label="Markdown /"
-      className="fixed z-[200] overflow-y-auto overscroll-contain rounded-lg border border-app-border bg-app-surface shadow-xl text-sm"
+      className="nowen-floating-pop fixed z-[200] overflow-y-auto overscroll-contain rounded-xl border border-app-border bg-app-surface shadow-xl text-sm"
       style={position}
       // 不 stealFocus：用户还在 CM6 里输入
       onMouseDown={(e) => e.preventDefault()}
@@ -496,8 +513,8 @@ export const MarkdownSlashMenu: React.FC<SlashMenuProps> = ({ state, items, view
             role="option"
             aria-selected={idx === activeIndex}
             data-idx={idx}
-            className={`flex items-start gap-2 px-3 py-2 min-h-11 cursor-pointer ${
-              idx === activeIndex ? "bg-app-hover" : ""
+            className={`flex items-start gap-2 px-3 py-2 min-h-11 cursor-pointer transition-colors ${
+              idx === activeIndex ? "bg-accent-primary/10 text-accent-primary" : "hover:bg-app-hover"
             }`}
             onMouseEnter={() => setActiveIndex(idx)}
             onClick={() => execute(item)}

@@ -4,13 +4,13 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { MotionConfig } from "framer-motion";
 import { initializeMobileLocalFirstRuntime } from "./lib/mobileLocalFirstRuntime";
+import { isAndroidNativeRuntime } from "./lib/mobileLocalMode";
 import { restoreNativeActiveSession } from "./lib/nativeSessionPersistence";
 import { getNativeDatabaseOpenFailure, NativeDatabaseUpgradeRequiredError } from "./lib/nativeDatabase";
 import { bootDatabaseGate, shouldConfirmHotUpdateBundle } from "./lib/hotUpdate/bootGate";
 import { initializeDesktopLocalSession } from './lib/desktopLocalSession';
+import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "./lib/desktopBridge";
 import "./lib/androidCompat";
-import "./lib/noteTransferRefreshBridge";
-import "./lib/workspaceRefreshBridge";
 import "./i18n";
 // Must run before App and its import/export/editor schemas are evaluated.
 import { ThemeProvider } from "./components/ThemeProvider";
@@ -52,6 +52,8 @@ const PublicNotebookView = React.lazy(async () => {
 });
 const GlobalBridges = React.lazy(() => import("./components/GlobalBridges"));
 const HotUpdateDatabaseGuard = React.lazy(() => import("./components/HotUpdateDatabaseGuard"));
+const DesktopTaskWidgetEntry = React.lazy(() => import("./components/tasks/DesktopTaskWidgetEntry"));
+const DesktopQuickNoteEntry = React.lazy(() => import("./components/quickNote/DesktopQuickNoteEntry"));
 
 function reportBootError(source: string, error: unknown, fatal: boolean): void {
   try {
@@ -147,6 +149,12 @@ function resolvePublicNotebookRoute(): { matched: boolean; token?: string } {
 }
 
 const publicRoute = resolvePublicNotebookRoute();
+const taskWidgetBridge = getDesktopTaskWidgetBridge();
+const desktopTaskWidgetRoute = taskWidgetBridge && "getState" in taskWidgetBridge
+  && new URLSearchParams(window.location.search).get("nowenWindow") === "tasks";
+const quickNoteBridge = getDesktopQuickNoteBridge();
+const desktopQuickNoteRoute = quickNoteBridge && "getState" in quickNoteBridge
+  && new URLSearchParams(window.location.search).get("nowenWindow") === "quick-note";
 
 let applicationRendered = false;
 
@@ -162,6 +170,21 @@ function renderApplication() {
       <React.StrictMode>
     {/* framer-motion 默认不响应系统“减少动态效果”；这里统一关闭位移/缩放/布局动画，保留透明度过渡。 */}
     <MotionConfig reducedMotion="user">
+    {desktopTaskWidgetRoute ? (
+      <ThemeProvider>
+        <BootSplashReadinessObserver />
+        <React.Suspense fallback={null}>
+          <DesktopTaskWidgetEntry />
+        </React.Suspense>
+      </ThemeProvider>
+    ) : desktopQuickNoteRoute ? (
+      <ThemeProvider>
+        <BootSplashReadinessObserver />
+        <React.Suspense fallback={null}>
+          <DesktopQuickNoteEntry />
+        </React.Suspense>
+      </ThemeProvider>
+    ) : (
     <SiteSettingsProvider>
       <ConfirmProvider>
         <BootSplashReadinessObserver />
@@ -184,6 +207,7 @@ function renderApplication() {
         )}
       </ConfirmProvider>
     </SiteSettingsProvider>
+    )}
     </MotionConfig>
       </React.StrictMode>
       </ApplicationBootErrorBoundary>,
@@ -246,32 +270,46 @@ function confirmHotUpdateWhenReady() {
 function renderEntry() {
   const failure = getNativeDatabaseOpenFailure();
   if (bootDatabaseGate(failure) === "database-guard") renderDatabaseGuard(failure as NativeDatabaseUpgradeRequiredError);
-  else renderApplication();
+  else {
+    if (isAndroidNativeRuntime()) {
+      void import("./lib/mobileTaskWidget").then(({ installMobileTaskWidget }) => installMobileTaskWidget())
+        .catch((error) => reportBootError("mobile-task-widget", error, false));
+    }
+    renderApplication();
+  }
   confirmHotUpdateWhenReady();
 }
 
-let coreRuntimeInstalled = false;
-Promise.resolve()
-  .then(() => import("./lib/coreRuntimeInstallers"))
-  .then(({ installCoreRuntime }) => {
-    installCoreRuntime(installOptionalRuntime, reportBootError);
-    coreRuntimeInstalled = true;
-  })
-  .then(() => initializeDesktopLocalSession().catch(error => reportBootError('desktop-local-session',error,false)))
-  .then(() => restoreNativeActiveSession().catch(error => reportBootError('native-session-restore',error,false)))
-  .then(() => initializeMobileLocalFirstRuntime())
-  .then(
-    () => renderEntry(),
-    (error) => {
-      // Native local-first initialization is an enhancement. A rejected or unsupported
-      // native bridge must never prevent Web/WKWebView users from reaching login/workspace.
-      if (!coreRuntimeInstalled) {
-        // Required network and persistence guards were not installed; never
-        // expose an editor that might write without those protections.
-        reportBootError("core-runtime-install", error, true);
-        return;
-      }
-      reportBootError("mobile-local-first", error, false);
-      renderEntry();
-    },
-  );
+function startMainApplication() {
+  let coreRuntimeInstalled = false;
+  void Promise.all([
+    import("./lib/coreRuntimeInstallers"),
+    import("./lib/noteTransferRefreshBridge"),
+    import("./lib/workspaceRefreshBridge"),
+  ])
+    .then(([{ installCoreRuntime }]) => {
+      installCoreRuntime(installOptionalRuntime, reportBootError);
+      coreRuntimeInstalled = true;
+    })
+    .then(() => initializeDesktopLocalSession().catch(error => reportBootError('desktop-local-session',error,false)))
+    .then(() => restoreNativeActiveSession().catch(error => reportBootError('native-session-restore',error,false)))
+    .then(() => initializeMobileLocalFirstRuntime())
+    .then(
+      () => renderEntry(),
+      (error) => {
+        // Native local-first initialization is an enhancement. A rejected or unsupported
+        // native bridge must never prevent Web/WKWebView users from reaching login/workspace.
+        if (!coreRuntimeInstalled) {
+          // Required network and persistence guards were not installed; never
+          // expose an editor that might write without those protections.
+          reportBootError("core-runtime-install", error, true);
+          return;
+        }
+        reportBootError("mobile-local-first", error, false);
+        renderEntry();
+      },
+    );
+}
+
+if (desktopTaskWidgetRoute) renderApplication();
+else startMainApplication();

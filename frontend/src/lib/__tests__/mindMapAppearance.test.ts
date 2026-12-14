@@ -3,7 +3,6 @@ import {
   getMindMapNodeStyle,
   parseMindMapDocument,
   preserveMindMapNodeStyleInSerializedData,
-  transformMindMapExportSvg,
   withMindMapNodeStyle,
 } from "../mindMapAppearance";
 
@@ -36,21 +35,5 @@ describe("mind map appearance", () => {
       "minimal",
     );
     expect(JSON.parse(explicit).appearance.nodeStyle).toBe("card");
-  });
-
-  it("keeps the root card but removes descendant cards from exports", () => {
-    const svg = [
-      '<svg xmlns="http://www.w3.org/2000/svg">',
-      '<rect x="0" fill="#6366f1" stroke="#4f46e5" stroke-width="1.5"/>',
-      '<text dominant-baseline="central">Root</text>',
-      '<rect x="100" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1.5"/>',
-      '<text dominant-baseline="central">Child</text>',
-      "</svg>",
-    ].join("\n");
-
-    const transformed = transformMindMapExportSvg(svg, "minimal");
-    expect(transformed).toContain('fill="#6366f1" stroke="#4f46e5" stroke-width="1.5"');
-    expect(transformed).toContain('fill="transparent" stroke="none" stroke-width="0"');
-    expect(transformed).toContain('<text dominant-baseline="central" fill="#374151">Child</text>');
   });
 });

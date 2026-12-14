@@ -50,7 +50,7 @@ function AssetCard({ item, index, onOpen }: { item: FinanceAsset; index: number;
   const format = useMoneyFormatter();
   const reduced = useReducedMotion();
   const progress = item.metrics.targetProgress;
-  const catName = categoryLabel(t, "asset", item.categorySystemKey, item.categoryName);
+  const catName = categoryLabel(t, "asset", item.categorySystemKey, item.categoryName, item.categoryParent);
 
   return (
     <motion.button
@@ -229,7 +229,7 @@ function AssetDetailDrawer({ itemId, onClose }: { itemId: string | null; onClose
                 )}
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-2xl border border-app-border/60 bg-app-surface/60 p-3.5 text-xs">
                   <dt className="text-tx-tertiary">{t("finance.dialog.assetCategory")}</dt>
-                  <dd className="font-medium text-tx-primary">{categoryLabel(t, "asset", detail.categorySystemKey, detail.categoryName)}</dd>
+                  <dd className="font-medium text-tx-primary">{categoryLabel(t, "asset", detail.categorySystemKey, detail.categoryName, detail.categoryParent)}</dd>
                   <dt className="text-tx-tertiary">{t("finance.assets.purchasedOn")}</dt>
                   <dd className="tabular-nums text-tx-primary">{detail.purchasedOn}</dd>
                   {detail.startedOn && <><dt className="text-tx-tertiary">{t("finance.assets.startedOn")}</dt><dd className="tabular-nums text-tx-primary">{detail.startedOn}</dd></>}

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { useMobileRailHidden } from "@/hooks/useMobileRailHidden";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
+import { useMobileReadingMode } from "@/hooks/useMobileReadingMode";
 import { getAppInfo, isDesktop, setDesktopHideMenuBar } from "@/lib/desktopBridge";
 import {
   DESKTOP_KNOWLEDGE_TREE_VIEW_MODE_CHANGED_EVENT,
@@ -74,6 +75,7 @@ function useStoredValue<T>(load: () => T, storageKey: string, changedEvent: stri
 /** Device-only layout switches. Storage keys and change events are shared with the sidebar. */
 export function useDeviceLayoutPreferences() {
   const { enabled: mobileLiteMode, setEnabled: setMobileLiteMode } = useMobileLiteMode();
+  const { enabled: mobileAutoReadMode, setEnabled: setMobileAutoReadMode } = useMobileReadingMode();
   const [mobileRailHidden, setMobileRailHidden] = useMobileRailHidden();
   const [mobileKnowledgeTreeMode, setMobileKnowledgeTreeMode] = useStoredValue<MobileKnowledgeTreeViewMode>(
     loadMobileKnowledgeTreeViewMode,
@@ -111,6 +113,8 @@ export function useDeviceLayoutPreferences() {
   return {
     mobileLiteMode,
     setMobileLiteMode,
+    mobileAutoReadMode,
+    setMobileAutoReadMode,
     mobileRailHidden,
     setMobileRailHidden,
     mobileTreeEnabled: mobileKnowledgeTreeMode === "tree",

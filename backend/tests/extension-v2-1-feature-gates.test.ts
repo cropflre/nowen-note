@@ -12,6 +12,7 @@ const KEYS = [
   "NOWEN_FILE_PROCESSING_EXTENSIONS",
   "NOWEN_EXPERIMENTAL_DOCUMENT_TYPES",
   "NOWEN_EDITOR_ACTIONS",
+  "NOWEN_PLUGIN_OPEN_MODE",
 ] as const;
 
 function withEnv(values: Partial<Record<typeof KEYS[number], string>>, run: () => void): void {
@@ -29,8 +30,19 @@ function withEnv(values: Partial<Record<typeof KEYS[number], string>>, run: () =
   }
 }
 
-test("V2.1 feature gates fail closed by default", () => {
+test("self-hosted plugin feature gates default to enabled and can be disabled explicitly", () => {
   withEnv({}, () => assert.deepEqual(getExtensionPlatformFeatureFlags(), {
+    extensionsV21: true,
+    pluginStudio: true,
+    uiExtensions: true,
+    uiLayoutEditor: true,
+    sandboxedPluginUi: true,
+    fileProcessingExtensions: true,
+    experimentalDocumentTypes: true,
+    editorActions: true,
+    openMode: true,
+  }));
+  withEnv({ NOWEN_EXTENSIONS_V21: "0", NOWEN_EDITOR_ACTIONS: "false", NOWEN_PLUGIN_OPEN_MODE: "off" }, () => assert.deepEqual(getExtensionPlatformFeatureFlags(), {
     extensionsV21: false,
     pluginStudio: false,
     uiExtensions: false,
@@ -39,11 +51,12 @@ test("V2.1 feature gates fail closed by default", () => {
     fileProcessingExtensions: false,
     experimentalDocumentTypes: false,
     editorActions: false,
+    openMode: false,
   }));
 });
 
-test("dependent V2.1 gates cannot bypass their parent capability", () => {
-  withEnv({ NOWEN_PLUGIN_STUDIO: "true", NOWEN_FILE_PROCESSING_EXTENSIONS: "true", NOWEN_EXPERIMENTAL_DOCUMENT_TYPES: "true" }, () => {
+test("dependent V2.1 gates cannot bypass their parent capability when parent is explicitly disabled", () => {
+  withEnv({ NOWEN_EXTENSIONS_V21: "0", NOWEN_PLUGIN_STUDIO: "true", NOWEN_FILE_PROCESSING_EXTENSIONS: "true", NOWEN_EXPERIMENTAL_DOCUMENT_TYPES: "true" }, () => {
     assert.deepEqual(getExtensionPlatformFeatureFlags(), {
       extensionsV21: false,
       pluginStudio: false,
@@ -52,10 +65,11 @@ test("dependent V2.1 gates cannot bypass their parent capability", () => {
       sandboxedPluginUi: false,
       fileProcessingExtensions: false,
       experimentalDocumentTypes: false,
-      editorActions: false,
+      editorActions: true,
+      openMode: true,
     });
   });
-  withEnv({ NOWEN_EXTENSIONS_V21: "1", NOWEN_PLUGIN_STUDIO: "yes", NOWEN_UI_EXTENSIONS: "true", NOWEN_UI_LAYOUT_EDITOR: "on", NOWEN_SANDBOXED_PLUGIN_UI: "enabled", NOWEN_FILE_PROCESSING_EXTENSIONS: "on", NOWEN_EXPERIMENTAL_DOCUMENT_TYPES: "enabled" }, () => {
+  withEnv({ NOWEN_EXTENSIONS_V21: "1", NOWEN_PLUGIN_STUDIO: "yes", NOWEN_UI_EXTENSIONS: "true", NOWEN_UI_LAYOUT_EDITOR: "on", NOWEN_SANDBOXED_PLUGIN_UI: "enabled", NOWEN_FILE_PROCESSING_EXTENSIONS: "on", NOWEN_EXPERIMENTAL_DOCUMENT_TYPES: "enabled", NOWEN_EDITOR_ACTIONS: "0" }, () => {
     assert.deepEqual(getExtensionPlatformFeatureFlags(), {
       extensionsV21: true,
       pluginStudio: true,
@@ -65,6 +79,7 @@ test("dependent V2.1 gates cannot bypass their parent capability", () => {
       fileProcessingExtensions: true,
       experimentalDocumentTypes: true,
       editorActions: false,
+      openMode: true,
     });
   });
 });

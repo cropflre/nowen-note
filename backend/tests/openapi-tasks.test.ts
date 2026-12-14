@@ -27,3 +27,13 @@ test("OpenAPI documents task update, deletion preview, deletion and batch endpoi
   assert.deepEqual(batchSchema.required, ["ids", "action"]);
   assert.match(batch.description, /API Token/);
 });
+
+test("OpenAPI documents how a task creation can be repeated safely", () => {
+  const create = generateOpenAPISpec().paths["/api/tasks"]?.post;
+  const schema = create.requestBody.content["application/json"].schema;
+  assert.deepEqual(schema.required, ["title"]);
+  assert.equal(schema.properties.requestId.format, "uuid");
+  for (const field of ["startDate", "dueDate", "parentId", "projectId", "sortOrder"]) assert.ok(schema.properties[field], field);
+  assert.match(create.responses["200"].description, /requestId/);
+  assert.match(create.responses["409"].description, /REQUEST_ID_CONFLICT.*TASK_DELETED/);
+});

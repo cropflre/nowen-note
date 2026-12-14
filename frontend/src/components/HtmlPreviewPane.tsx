@@ -58,6 +58,8 @@ const PURIFY_CONFIG: DOMPurify.Config = {
     "blockquote", "pre", "address",
     // 列表
     "ul", "ol", "li", "dl", "dt", "dd",
+    // 表格（公众号文章 / 剪藏常含 colspan/rowspan 表格，ALLOWED_ATTR 已放行对应属性）
+    "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
     // 媒体
     "img", "picture", "source", "video", "audio",
     // 链接
@@ -68,7 +70,7 @@ const PURIFY_CONFIG: DOMPurify.Config = {
   ALLOWED_ATTR: [
     "href", "src", "alt", "title", "width", "height",
     "class", "id", "style", "target", "rel",
-    "colspan", "rowspan", "scope", "headers",
+    "colspan", "rowspan", "scope", "headers", "span", "align", "valign",
     "controls", "autoplay", "loop", "muted", "poster", "preload",
     "datetime", "open", "loading", "decoding",
     "data-*",
@@ -242,6 +244,10 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
       onHeadingsChange(syncHtmlPreviewOutline(containerRef.current));
     }, [note.content, onHeadingsChange, isFullDoc]);
 
+    useEffect(() => {
+      if (!isFullDoc) window.dispatchEvent(new Event("nowen:inline-comment-surface-ready"));
+    }, [note.id, note.content, isFullDoc]);
+
     // ── 链接在新窗口打开（仅片段模式） ──
     const handleClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
       const target = (e.target as HTMLElement).closest("a");
@@ -271,9 +277,14 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
             ref={iframeRef}
             srcDoc={iframeSrc}
             sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+            data-inline-comment-iframe="html"
+            data-inline-comment-note-id={note.id}
             className="flex-1 w-full border-0 bg-white"
             title={t("editor.htmlPreview.switchToPreview")}
-            onLoad={syncIframeOutline}
+            onLoad={() => {
+              syncIframeOutline();
+              window.dispatchEvent(new Event("nowen:inline-comment-surface-ready"));
+            }}
           />
         </div>
       );
@@ -294,6 +305,8 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
           {/* HTML 内容渲染 */}
           <div
             ref={containerRef}
+            data-inline-comment-surface="html"
+            data-inline-comment-note-id={note.id}
             className="html-preview-content prose prose-sm dark:prose-invert max-w-none
               prose-headings:text-zinc-800 dark:prose-headings:text-zinc-200
               prose-p:text-zinc-600 dark:prose-p:text-zinc-300

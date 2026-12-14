@@ -5,6 +5,7 @@ export interface MobileSyncAppliedDetail {
   scopeKey: string;
   noteIds: string[];
   deletedNoteIds: string[];
+  tasksChanged?: boolean;
 }
 let syncEnabled = false;
 

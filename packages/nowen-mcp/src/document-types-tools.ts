@@ -20,6 +20,13 @@ const cellUpdateSchema = z.object({
   formula: z.string().optional().describe("可选公式，如 =SUM(A1:A5)"),
 });
 
+/** 流程图与思维导图共用一种资源，靠 data.kind 区分。 */
+const FLOWCHART_DATA_HINT = "流程图也是思维导图资源，data 为 { kind: 'flowchart', root, flow }。"
+  + "flow = { version: 1, nodes: [{ id, shape, x, y, width?, height?, text }], edges: [{ id, from: { nodeId, side }, to: { nodeId, side }, label?, line? }] }；"
+  + "shape：process 处理 / terminator 开始结束 / decision 判断 / document 文档 / data 数据 / annotation 注释 / text 纯文本；"
+  + "side：top / right / bottom / left；line：solid / dashed；x、y 是节点左上角像素坐标，向右向下增大，相邻节点中心建议横向间隔 190、纵向间隔 110 以上；最多 500 个节点、1000 条连线。"
+  + "root 只是给旧版本看的占位，固定写 { id: 'root', text: 标题, children: [{ id: 'flow-upgrade-hint', text: '这是一张流程图，请升级到最新版本查看', children: [] }] }";
+
 type SimpleCellValue = string | number | boolean | null;
 type SimpleSheetInput = z.infer<typeof simpleSheetSchema>;
 type CellUpdateInput = z.infer<typeof cellUpdateSchema>;
@@ -283,7 +290,7 @@ export function registerDocumentTypeTools(server: McpServer, api: NowenApiClient
 
   server.tool(
     "nowen_read_mindmap",
-    "读取指定思维导图的完整节点树数据（JSON）和元数据，包含用于并发保存校验的 updatedAt",
+    "读取指定思维导图的完整节点树数据（JSON）和元数据，包含用于并发保存校验的 updatedAt。data.kind 为 flowchart 时是流程图，内容在 data.flow，data.root 只是占位",
     {
       mindmapId: z.string().min(1).describe("思维导图 ID"),
     },
@@ -313,11 +320,11 @@ export function registerDocumentTypeTools(server: McpServer, api: NowenApiClient
 
   server.tool(
     "nowen_create_mindmap",
-    "在指定笔记本下创建新的思维导图（受限 Token 必须提供已授权的 notebookId）。可传入初始节点树 data（格式 { root: { id, text, children } }）",
+    `在指定笔记本下创建新的思维导图或流程图（受限 Token 必须提供已授权的 notebookId）。思维导图的 data 格式为 { root: { id, text, children } }。${FLOWCHART_DATA_HINT}`,
     {
       title: z.string().trim().min(1).max(200).describe("思维导图标题"),
       notebookId: z.string().min(1).optional().describe("目标笔记本 ID（受限 Token 必填）"),
-      data: z.record(z.any()).optional().describe("可选：初始节点树对象，必须包含 root 节点（{ root: { id: 'root', text: '...', children: [] } }）"),
+      data: z.record(z.any()).optional().describe("可选：初始节点树对象，必须包含 root 节点（{ root: { id: 'root', text: '...', children: [] } }）；流程图还要带 kind 和 flow"),
       workspaceId: z.string().optional().describe("可选：personal 或团队工作区 ID"),
     },
     async ({ title, notebookId, data, workspaceId }) => {
@@ -347,11 +354,11 @@ export function registerDocumentTypeTools(server: McpServer, api: NowenApiClient
 
   server.tool(
     "nowen_update_mindmap",
-    "更新已有思维导图的标题或节点树 data，默认携带当前 updatedAt 做乐观锁校验以防并发覆盖",
+    "更新已有思维导图或流程图的标题或 data，默认携带当前 updatedAt 做乐观锁校验以防并发覆盖。更新流程图（data.kind 为 flowchart）前先读取，在原数据上修改 flow，并原样带回 kind、root、flow 和不认识的字段；只传 root 会被拒绝（FLOWCHART_DATA_REQUIRED）",
     {
       mindmapId: z.string().min(1).describe("思维导图 ID"),
       title: z.string().trim().min(1).max(200).optional().describe("新标题"),
-      data: z.record(z.any()).optional().describe("新的完整节点树对象，必须包含 root 节点"),
+      data: z.record(z.any()).optional().describe("新的完整 data 对象，必须包含 root 节点；流程图必须同时带回 kind 和 flow"),
       expectedUpdatedAt: z.string().optional().describe("可选：上次读取得到的 updatedAt；不传时自动读取最新版本校验"),
     },
     async ({ mindmapId, title, data, expectedUpdatedAt }) => {

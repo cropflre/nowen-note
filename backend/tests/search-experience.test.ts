@@ -21,6 +21,7 @@ const META_NOTE_ID = "search-meta";
 const MUTABLE_NOTE_ID = "search-mutable";
 const STALE_NOTE_ID = "search-stale-content";
 const MINDMAP_ID = "11111111-2222-4333-8444-555555555555";
+const FLOWCHART_ID = "11111111-2222-4333-8444-666666666666";
 const SHEET_ID = "search-sheet";
 
 let app: Hono;
@@ -114,6 +115,26 @@ test.before(async () => {
           children: [
             { id: "node-1", text: "Agent 编排中的唯一脑图节点词", children: [] },
           ],
+        },
+      }),
+    );
+
+  db().prepare("INSERT INTO mindmaps (id, userId, title, data) VALUES (?, ?, ?, ?)")
+    .run(
+      FLOWCHART_ID,
+      OWNER_ID,
+      "原料药生产",
+      JSON.stringify({
+        kind: "flowchart",
+        root: { id: "root", text: "占位标题检索词", children: [{ id: "flow-upgrade-hint", text: "这是一张流程图，请升级到最新版本查看", children: [] }] },
+        flow: {
+          version: 1,
+          nodes: [
+            { id: "a", shape: "process", x: 0, y: 0, width: 140, height: 56, text: "结晶釜降温检索词" },
+            { id: "b", shape: "process", x: 200, y: 0, width: 140, height: 56, text: 7 },
+            null,
+          ],
+          edges: [{ id: "e", from: { nodeId: "a", side: "right" }, to: { nodeId: "b", side: "left" }, label: "溢流管线检索词" }],
         },
       }),
     );
@@ -267,6 +288,25 @@ test("mindmap topic text participates in global search without leaking inaccessi
   const other = await search(OTHER_ID, "唯一脑图节点词");
   assert.equal(other.status, 200);
   assert.equal(other.json.some((item) => item.id === MINDMAP_ID), false);
+});
+
+test("flowchart node and connector text is searchable, its upgrade placeholder is not", async () => {
+  for (const query of ["结晶釜降温检索词", "溢流管线检索词"]) {
+    const owner = await search(OWNER_ID, query);
+    assert.equal(owner.status, 200);
+    const result = owner.json.find((item) => item.id === FLOWCHART_ID);
+    assert.ok(result, query);
+    assert.equal(result.resourceType, "mindmap");
+    assert.equal(result.matchedField, "content");
+    assert.match(result.snippetHtml, new RegExp(`<mark>${query}</mark>`));
+
+    const other = await search(OTHER_ID, query);
+    assert.equal(other.json.some((item) => item.id === FLOWCHART_ID), false);
+  }
+  for (const query of ["占位标题检索词", "请升级到最新版本"]) {
+    const owner = await search(OWNER_ID, query);
+    assert.equal(owner.json.some((item) => item.id === FLOWCHART_ID), false, query);
+  }
 });
 
 test("sheet titles and cell values participate in global search without permission leaks", async () => {

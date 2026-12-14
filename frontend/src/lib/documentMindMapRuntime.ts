@@ -4,7 +4,7 @@ import { getMeta, setMeta } from "@/lib/localStore";
 const CACHE_PREFIX = "mindmap-document-embed:";
 const MAX_CACHE_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-export type DocumentMindMap = Pick<MindMap, "id" | "title" | "data" | "updatedAt">;
+export type DocumentMindMap = Pick<MindMap, "id" | "title" | "data" | "updatedAt" | "canEdit">;
 
 export interface MindMapEmbedCacheRecord {
   map: DocumentMindMap;
@@ -99,12 +99,14 @@ export async function loadDocumentMindMap(
   }
 
   try {
-    const fresh = normalizeMap(await options.fetcher(normalizedId));
+    const response = await options.fetcher(normalizedId);
+    const fresh = normalizeMap(response);
     if (!fresh.id || fresh.id !== normalizedId) {
       throw new Error("mind map response id mismatch");
     }
     await cache.put({ map: fresh, cachedAt: now() });
-    return { map: fresh, source: "network" };
+    // 编辑权限只跟随在线响应，不进缓存：离线快照保持只读。
+    return { map: { ...fresh, canEdit: response.canEdit }, source: "network" };
   } catch (error) {
     if (isPermanentMindMapEmbedFailure(error)) {
       await cache.remove(normalizedId);

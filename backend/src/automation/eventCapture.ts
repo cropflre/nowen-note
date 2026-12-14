@@ -88,6 +88,8 @@ export const automationEventCaptureMiddleware: MiddlewareHandler = async (c, nex
   if (method !== "DELETE") body = await c.req.raw.clone().json().catch(() => ({})) as Record<string, unknown>;
   await next();
   if (c.res.status < 200 || c.res.status >= 300) return;
+  // 同一 requestId 重发创建任务时返回 200：没有新建任务，不再触发“任务已创建”。
+  if (method === "POST" && match[1] === "tasks" && (match[2] || "/") === "/" && c.res.status === 200) return;
   const response = await c.res.clone().json().catch(() => ({})) as Record<string, unknown>;
   const commandSource = c.req.header("X-Nowen-Command-Source") || "user";
   captureBusinessMutation({

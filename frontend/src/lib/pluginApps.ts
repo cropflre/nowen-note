@@ -1,7 +1,10 @@
 import { getOfflineQueueStorageKey } from "./offlineScope";
 
-export function parsePluginAppPath(path: string): { matched: boolean; dashboard?: boolean; manage?: boolean; discover?: boolean; studio?: boolean; studioId?: string; personalId?: string; pluginId?: string; pageId?: string } {
+export function parsePluginAppPath(path: string): { matched: boolean; dashboard?: boolean; manage?: boolean; discover?: boolean; studio?: boolean; studioId?: string; personalId?: string; pluginId?: string; pageId?: string; extPluginId?: string; extPath?: string } {
   if (path === "/apps") return { matched: true };
+  // Pages of API V4 plugins: /ext/<pluginId>/<route registered by the plugin>.
+  const ext = /^\/ext\/([a-z0-9]+(?:[.-][a-z0-9]+)+)(?:\/(.*))?$/.exec(path);
+  if (ext && ext[1].length <= 150) return { matched: true, extPluginId: ext[1], extPath: (ext[2] || "").replace(/\/+$/, "") };
   if (path === "/apps/dashboard") return { matched: true, dashboard: true };
   if (path === "/apps/manage") return { matched: true, manage: true };
   // "discover" has no "." or "-", so it can never collide with a /apps/<pluginId>/<pageId> route.

@@ -320,6 +320,8 @@ export interface DesktopAccountHistoryAPI {
   remove(id: string): Promise<{ ok: boolean; error?: string }>;
 }
 
+export type DesktopAttachmentKind = "attachments" | "task-attachments" | "diary/attachments";
+
 export interface DesktopAttachmentOpenResult {
   ok: boolean;
   error?: string;
@@ -382,6 +384,12 @@ export interface NowenDesktopAPI {
   openLogDir: () => Promise<{ ok: boolean; path: string }>;
   openDataDir?: () => Promise<{ ok: boolean; path: string }>;
   attachments?: {
+    openWithApp?: (request: {
+      attachmentId: string;
+      apiBase: string;
+      kind: DesktopAttachmentKind;
+      signature?: Record<string, string>;
+    }) => Promise<DesktopAttachmentOpenResult>;
     openWithSystem?: (attachmentId: string) => Promise<DesktopAttachmentOpenResult>;
   };
   openUgreenRemoteWorkspace?: (url: string) => Promise<{ ok: boolean; error?: string }>;
@@ -452,7 +460,54 @@ export interface NowenDesktopAPI {
   http?: DesktopHttpAPI;
   /** 桌面热更新。旧版本 preload 没有此字段。 */
   hotUpdate?: DesktopHotUpdateAPI;
+  taskWidget?: DesktopTaskWidgetAPI;
+  quickNote?: DesktopQuickNoteAPI;
 }
+
+export interface DesktopQuickNoteSettings {
+  ok: true;
+  enabled: boolean;
+  shortcut: string;
+  defaultNotebookId: string;
+  alwaysOnTop: boolean;
+  showModeInTray: boolean;
+  shortcutRegistered?: boolean;
+  shortcutConflict?: boolean;
+}
+
+export type DesktopQuickNoteMainAPI = {
+  open(apiBaseUrl?: string): Promise<DesktopTaskWidgetState>;
+  getSettings(): Promise<DesktopQuickNoteSettings | { ok: false; error?: string }>;
+  updateSettings(patch: Partial<{
+    enabled: boolean;
+    shortcut: string;
+    defaultNotebookId: string;
+    showModeInTray: boolean;
+  }>): Promise<DesktopQuickNoteSettings | { ok: false; error?: string }>;
+  onSaved(callback: (payload: { noteId?: string }) => void): () => void;
+  onOpenNoteInMain(callback: (payload: { noteId?: string }) => void): () => void;
+};
+
+export type DesktopQuickNoteWindowAPI = {
+  getState(): Promise<{ ok: true; alwaysOnTop: boolean; apiBaseUrl: string; defaultNotebookId: string } | { ok: false }>;
+  setAlwaysOnTop(enabled: boolean): Promise<DesktopTaskWidgetState>;
+  openInMain(noteId?: string): Promise<{ ok: boolean }>;
+  notifySaved(noteId?: string): Promise<{ ok: boolean }>;
+  close(): Promise<{ ok: boolean }>;
+  onFocus(callback: () => void): () => void;
+};
+
+export type DesktopQuickNoteAPI = DesktopQuickNoteMainAPI | DesktopQuickNoteWindowAPI;
+
+type DesktopTaskWidgetAPI =
+  | { open(apiBaseUrl: string): Promise<DesktopTaskWidgetState> }
+  | {
+      getState(): Promise<{ ok: true; alwaysOnTop: boolean; apiBaseUrl: string } | { ok: false }>;
+      setAlwaysOnTop(enabled: boolean): Promise<DesktopTaskWidgetState>;
+      close(): Promise<{ ok: boolean }>;
+    };
+
+type DesktopTaskWidgetState = { ok: true; alwaysOnTop: boolean } | { ok: false };
 
 function getBridge(): NowenDesktopAPI | null {
   if (typeof window === "undefined") return null;
@@ -460,6 +515,14 @@ function getBridge(): NowenDesktopAPI | null {
 }
 
 export const isDesktop = (): boolean => !!getBridge();
+
+export function getDesktopTaskWidgetBridge(): DesktopTaskWidgetAPI | null {
+  return getBridge()?.taskWidget ?? null;
+}
+
+export function getDesktopQuickNoteBridge(): DesktopQuickNoteAPI | null {
+  return getBridge()?.quickNote ?? null;
+}
 
 /** 检查文件夹同步是否可用 */
 export function isFolderSyncAvailable(): boolean {
@@ -677,6 +740,10 @@ export async function openDataDir(): Promise<{ ok: boolean; path?: string; reaso
   const bridge = getBridge();
   if (!bridge?.openDataDir) return { ok: false, reason: "not-supported" };
   return bridge.openDataDir();
+}
+
+export function getDesktopAttachmentOpener() {
+  return getBridge()?.attachments?.openWithApp;
 }
 
 export async function openDesktopAttachmentWithSystem(

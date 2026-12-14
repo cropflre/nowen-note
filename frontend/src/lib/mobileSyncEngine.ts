@@ -685,9 +685,38 @@ export class MobileSyncEngine {
       if (personalProjects.length === 0) return;
       await ensureMobileLocalTaskSchema(this.options.db);
       const fallbackTime = now();
+      let changed = false;
       await this.options.db.transaction(async (tx) => {
+        const existingRows = await tx.query<{
+          id: string;
+          name: string;
+          icon: string;
+          color: string;
+          sortOrder: number;
+          updatedAt: string;
+        }>("SELECT id,name,icon,color,sortOrder,updatedAt FROM mobile_local_task_projects");
+        const existingById = new Map(existingRows.map((row) => [row.id, row]));
         for (const project of personalProjects) {
+          const id = project.id as string;
+          const name = project.name as string;
+          const icon = typeof project.icon === "string" && project.icon ? project.icon : "📋";
+          const color = typeof project.color === "string" && project.color ? project.color : "#6366f1";
           const sortOrder = Number.isFinite(Number(project.sortOrder)) ? Math.trunc(Number(project.sortOrder)) : 0;
+          const existing = existingById.get(id);
+          const createdAt = typeof project.createdAt === "string" && project.createdAt ? project.createdAt : fallbackTime;
+          const updatedAt = typeof project.updatedAt === "string" && project.updatedAt
+            ? project.updatedAt
+            : (existing?.updatedAt || fallbackTime);
+          if (
+            existing
+            && existing.name === name
+            && existing.icon === icon
+            && existing.color === color
+            && Number(existing.sortOrder) === sortOrder
+            && existing.updatedAt === updatedAt
+          ) {
+            continue;
+          }
           await tx.run(
             `INSERT INTO mobile_local_task_projects (id,userId,name,icon,color,sortOrder,createdAt,updatedAt)
              VALUES (?,?,?,?,?,?,?,?)
@@ -697,19 +726,19 @@ export class MobileSyncEngine {
                color = excluded.color,
                sortOrder = excluded.sortOrder,
                updatedAt = excluded.updatedAt`,
-            [
-              project.id as string,
-              this.options.userId,
-              project.name as string,
-              typeof project.icon === "string" && project.icon ? project.icon : "📋",
-              typeof project.color === "string" && project.color ? project.color : "#6366f1",
-              sortOrder,
-              typeof project.createdAt === "string" && project.createdAt ? project.createdAt : fallbackTime,
-              typeof project.updatedAt === "string" && project.updatedAt ? project.updatedAt : fallbackTime,
-            ],
+            [id, this.options.userId, name, icon, color, sortOrder, createdAt, updatedAt],
           );
+          changed = true;
         }
       });
+      if (changed && !this.stopped) {
+        this.options.onApplied?.({
+          scopeKey: "personal",
+          noteIds: [],
+          deletedNoteIds: [],
+          tasksChanged: true,
+        });
+      }
     } catch {
       /* 远端项目拉取失败不阻断核心笔记与任务同步 */
     }
@@ -1276,6 +1305,7 @@ export class MobileSyncEngine {
       noteIds: [...new Set(applied.flatMap((entry) => entry.entityType === "note" && !entry.payload.__delete ? [entry.entityId]
         : entry.entityType === "note_tag" ? [String(entry.payload.noteId || entry.entityId.split(":")[0])] : []))],
       deletedNoteIds: applied.filter((entry) => entry.entityType === "note" && entry.payload.__delete).map((entry) => entry.entityId),
+      tasksChanged: applied.some((entry) => entry.entityType === "task" || entry.entityType === "task_reminder"),
     });
   }
 

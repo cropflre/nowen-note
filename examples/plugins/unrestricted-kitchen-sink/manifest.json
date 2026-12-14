@@ -1,0 +1,15 @@
+{
+  "id": "dev.kitchen-sink",
+  "name": "Kitchen Sink（V4 示范）",
+  "description": "API V4 开放插件的完整示范：独立 SQLite、自定义 REST/SSE 路由、左侧栏页面、编辑器侧栏、可交互的 Tiptap 计数器块（可与 Markdown 互转）、CodeMirror 扩展、斜杠命令和 MCP 工具。",
+  "version": "0.1.0",
+  "apiVersion": 4,
+  "runtime": "unrestricted",
+  "publisher": "nowen-examples",
+  "categories": ["developer"],
+  "entries": {
+    "server": "server/index.mjs",
+    "frontend": "frontend/index.js",
+    "styles": ["frontend/style.css"]
+  }
+}

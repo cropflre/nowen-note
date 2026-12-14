@@ -1,5 +1,5 @@
 import { getDb } from "../db/schema.js";
-import { pluginManifestMain, type PluginManifest, type PluginRegistryRecord, type PluginSource, type PluginStatus, type PluginTrustLevel, type PluginVersionRecord } from "./types.js";
+import { pluginManifestMain, pluginManifestPublisher, type PluginManifest, type PluginRegistryRecord, type PluginSource, type PluginStatus, type PluginTrustLevel, type PluginVersionRecord } from "./types.js";
 
 function now(): string {
   return new Date().toISOString();
@@ -71,7 +71,7 @@ export class PluginRegistry {
       input.manifest.apiVersion, input.manifest.runtime, pluginManifestMain(input.manifest),
       input.source, input.trustLevel, input.status, input.checksum,
       JSON.stringify(input.manifest), input.installedPath, input.installedBy,
-      timestamp, timestamp, input.manifest.apiVersion !== 1 ? input.manifest.publisher : null, input.signatureState || "unsigned",
+      timestamp, timestamp, pluginManifestPublisher(input.manifest), input.signatureState || "unsigned",
       input.manifest.runtime === "sandbox-js" && input.trustLevel === "official" ? "automatic" : "manual",
       timestamp, confirmedAt, input.nodeRuntimeConfirmedBy || null,
     );
@@ -125,7 +125,7 @@ export class PluginRegistry {
     const manifest = JSON.parse(target.manifestJson) as PluginManifest;
     const sameRuntimeBoundary = current.apiVersion === manifest.apiVersion
       && current.runtime === manifest.runtime
-      && (current.apiVersion === 2 ? current.publisher : null) === (manifest.apiVersion !== 1 ? manifest.publisher : null)
+      && (current.apiVersion === 2 ? current.publisher : null) === pluginManifestPublisher(manifest)
       && current.trustLevel === target.trustLevel;
     return {
       ...current,
@@ -139,11 +139,26 @@ export class PluginRegistry {
       checksum: target.checksum,
       manifestJson: target.manifestJson,
       installedPath: target.installedPath,
-      publisher: manifest.apiVersion !== 1 ? manifest.publisher : null,
+      publisher: pluginManifestPublisher(manifest),
       signatureState: target.signatureState || "unsigned",
       nodeRuntimeConfirmedAt: options.nodeRuntimeConfirmedBy ? now() : sameRuntimeBoundary ? current.nodeRuntimeConfirmedAt : null,
       nodeRuntimeConfirmedBy: options.nodeRuntimeConfirmedBy || (sameRuntimeBoundary ? current.nodeRuntimeConfirmedBy : null),
     };
+  }
+
+  /** A development directory holds only its current content, so it keeps a single version row. */
+  refreshDevelopmentManifest(manifest: PluginManifest, checksum: string): void {
+    const db = getDb();
+    const manifestJson = JSON.stringify(manifest);
+    db.transaction(() => {
+      db.prepare(`UPDATE plugin_registry SET name=?,version=?,apiVersion=?,runtime=?,main=?,checksum=?,manifestJson=?,publisher=?,previousVersion=NULL,updatedAt=?
+        WHERE id=? AND source='dev'`)
+        .run(manifest.name, manifest.version, manifest.apiVersion, manifest.runtime, pluginManifestMain(manifest), checksum, manifestJson, pluginManifestPublisher(manifest), now(), manifest.id);
+      const [current, ...older] = this.listVersions(manifest.id);
+      for (const version of older) db.prepare("DELETE FROM plugin_versions WHERE pluginId=? AND version=?").run(manifest.id, version.version);
+      db.prepare("UPDATE plugin_versions SET version=?,manifestJson=?,checksum=? WHERE pluginId=? AND version=?")
+        .run(manifest.version, manifestJson, checksum, manifest.id, current.version);
+    })();
   }
 
   setStatus(id: string, status: PluginStatus, lastError: string | null = null): void {

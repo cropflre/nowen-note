@@ -30,4 +30,20 @@ describe("note color marks (#749)", () => {
     expect(editor).toContain("api.updateNote(activeNote.id, { colorMark }");
     expect(list).toContain('emitKnowledgeTreeRefresh("note-color-mark-changed")');
   });
+
+  it("preserves colorMark across realtime list updates, deep-link reload, and cache revalidation", () => {
+    const list = source("../../components/NoteList.tsx");
+    const editor = source("../../components/EditorPane.tsx");
+    const deepLink = source("../../components/NoteDeepLinkBridge.tsx");
+    const loader = source("../../hooks/useNoteLoader.ts");
+    const tabs = source("../../components/NoteTabsBar.tsx");
+
+    expect(list).not.toContain("colorMark: note.colorMark,\n        } as any);");
+    expect(list).toContain("...(note.colorMark !== undefined ? { colorMark: note.colorMark } : {}),");
+    expect(editor).toContain("...(note.colorMark !== undefined ? { colorMark: note.colorMark } : {}),");
+    expect(deepLink).toContain("colorMark: note.colorMark,");
+    expect(loader).toContain("verifyCachedAccess: () => api.getNoteSlim(options.noteId),");
+    expect(loader).toContain("colorMark: remote.colorMark ?? null,");
+    expect(tabs).toContain("?? tab.colorMark");
+  });
 });

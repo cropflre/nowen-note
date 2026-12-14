@@ -2,17 +2,18 @@ import "../lib/sw-polyfill";
 import "./index";
 import "../ai-conversations/background";
 
-import { getConfig, isConfigured, setAccountState } from "../lib/storage";
+import { getClipDestination, getConfig, isConfigured, setAccountState } from "../lib/storage";
 import {
   buildNoteUrl,
   enhanceClip,
   ensureNoteTags,
   importNote,
+  saveToWechatInbox,
   setNotePinned,
 } from "../lib/api";
 import { buildContentBundle } from "../lib/transform";
 import { localizeRemoteImages } from "../lib/image-localizer";
-import { requestExtractFromTab } from "../lib/content-script-bridge";
+import { requestExtractFromTab, requestWechatArticleFromTab } from "../lib/content-script-bridge";
 import type {
   AIEnhanceMode,
   AIEnhanceTasks,
@@ -20,15 +21,40 @@ import type {
   EnhancedClipResponse,
   ExtractResponse,
   ImageProgressStats,
+  WechatInboxSaveRequest,
+  WechatInboxSaveResponse,
 } from "../lib/protocol";
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "WECHAT_INBOX_SAVE") {
+    if (sender.url !== chrome.runtime.getURL("popup/index.html")) return undefined;
+    void runWechatInboxSave(message as WechatInboxSaveRequest)
+      .then(sendResponse)
+      .catch((error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : "保存到微信收件箱失败。" }));
+    return true;
+  }
   if (!message || message.type !== "ENHANCED_CLIP_REQUEST") return undefined;
   void runEnhancedClip(message as EnhancedClipRequest)
     .then(sendResponse)
     .catch((error: any) => sendResponse({ ok: false, error: String(error?.message || error) }));
   return true;
 });
+
+async function runWechatInboxSave(request: WechatInboxSaveRequest): Promise<WechatInboxSaveResponse> {
+  const extracted = await requestWechatArticleFromTab(request.tabId, "extract", request.expectedUrl);
+  if (!extracted.ok || !extracted.article) return { ok: false, error: extracted.error || "无法读取当前公众号正文。" };
+  const cfg = await getConfig();
+  if (getClipDestination(cfg) !== request.accountScope) {
+    return { ok: false, error: "Nowen 账号或服务器已切换，请重新打开剪藏弹窗。" };
+  }
+  const result = await saveToWechatInbox(cfg, extracted.article);
+  if (!result?.note?.id) return { ok: false, error: "服务器未确认剪藏结果，请检查微信收件箱。" };
+  return {
+    ok: true,
+    message: result.duplicate ? `「${result.note.title}」已在微信收件箱` : `已保存「${result.note.title}」到微信收件箱`,
+    ...(isConfigured(cfg) ? { noteUrl: buildNoteUrl(cfg, result.note.id) } : {}),
+  };
+}
 
 async function runEnhancedClip(req: EnhancedClipRequest): Promise<EnhancedClipResponse> {
   const cfg = await getConfig();

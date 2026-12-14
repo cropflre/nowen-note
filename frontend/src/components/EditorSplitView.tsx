@@ -405,6 +405,16 @@ function SplitEditorPaneRuntime({
         contentFormat: current.contentFormat,
         version: current.version,
       } as any);
+      // 先让编辑器认出这次保存，再写回：请求期间的新输入不能被刚返回的正文覆盖。
+      if (data._saveGeneration) {
+        editorHandleRef.current?.acknowledgeSave?.({
+          noteId: updated.id,
+          version: updated.version,
+          content: updated.content,
+          saveGeneration: data._saveGeneration,
+          preserveLocalEditor: false,
+        });
+      }
       setNote(updated);
       actions.updateNoteInList({
         id: updated.id,
@@ -546,6 +556,7 @@ function SplitEditorPaneRuntime({
               onUpdate={handleUpdate}
               editable={editable}
               onOpenNote={handleOpenNote}
+              ownsActiveNote={false}
             />
           ) : (
             <TiptapEditor
@@ -555,6 +566,7 @@ function SplitEditorPaneRuntime({
               onUpdate={handleUpdate}
               editable={editable}
               onOpenNote={handleOpenNote}
+              ownsActiveNote={false}
               searchQuery={state.searchQuery}
             />
           )

@@ -284,4 +284,26 @@ describe("created knowledge tree note selection", () => {
     expect(mock.actions.setSelectedKnowledgeTreeParent).toHaveBeenCalledWith(source.id);
     expect(mock.actions.setViewMode).toHaveBeenCalledWith("notebook");
   });
+
+  it("keeps inline child-note draft visible on a leaf note across background tree reloads", async () => {
+    const leafNote = node("leaf-note", null, "叶子笔记");
+    mock.list.mockResolvedValue({ nodes: [leafNote] });
+
+    await act(async () => root.render(<TreePanel />));
+
+    const plusButton = host.querySelector<HTMLButtonElement>('button[data-knowledge-tree-create-trigger="node"]')!;
+    expect(plusButton).not.toBeNull();
+    await act(async () => plusButton.click());
+
+    expect(host.querySelector("[data-knowledge-tree-inline-draft]")).not.toBeNull();
+
+    // 模拟后台同步刷新目录树（此时叶子笔记 childCount 仍为 0）
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason: "sync-v2" } }));
+    });
+
+    expect(host.querySelector("[data-knowledge-tree-inline-draft]")).not.toBeNull();
+    const expansionScope = getKnowledgeTreeExpansionScope();
+    expect(getKnowledgeTreeExpansionSnapshot(expansionScope).expandedNodeIds).toContain(leafNote.id);
+  });
 });

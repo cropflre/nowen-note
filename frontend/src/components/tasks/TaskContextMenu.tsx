@@ -2,6 +2,8 @@ import React, { useEffect } from "react";
 import { Archive, ArchiveRestore, CheckCircle2, Circle, Copy, FileText, FileSpreadsheet, Flag, FolderInput, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import ContextMenu, { type ContextMenuItem } from "@/components/ContextMenu";
+import { pluginContextMenuItems } from "@/components/PluginSlotRenderer";
+import { runPluginMenuAction, usePluginSlots } from "@/lib/unrestrictedPluginHost";
 import type { ContextMenuState } from "@/hooks/useContextMenu";
 import type { Task, TaskProject } from "@/types";
 
@@ -14,6 +16,7 @@ export default function TaskContextMenu({ menu, menuRef, task, projects, canArch
   onAction: (action: string) => void;
 }) {
   const { t } = useTranslation();
+  const { contextMenuItems: pluginMenuItems } = usePluginSlots();
   useEffect(() => {
     const buttons = menuRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
     Array.from(buttons || []).find(button => button.getClientRects().length > 0)?.focus({ preventScroll: true });
@@ -58,5 +61,8 @@ export default function TaskContextMenu({ menu, menuRef, task, projects, canArch
     { id: "delete", label: t("tasks.deleteTask"), icon: <Trash2 size={14} />, danger: true },
   );
 
-  return <ContextMenu {...menu} menuRef={menuRef} items={items} header={task.title} onAction={onAction} />;
+  const pluginContext = { id: task.id, title: task.title, projectId: task.projectId ?? null };
+  items.push(...pluginContextMenuItems("task", pluginContext, pluginMenuItems));
+
+  return <ContextMenu {...menu} menuRef={menuRef} items={items} header={task.title} onAction={(action) => { if (!runPluginMenuAction(action, pluginContext)) onAction(action); }} />;
 }

@@ -35,6 +35,15 @@ export const MOBILE_MARKDOWN_KEYBOARD_LAYOUT_CSS = `
 @media (max-width: 767px) {
   html[data-keyboard="open"]
     [data-markdown-mobile-editing-compact="true"][data-markdown-body-focused]
+    [data-markdown-scroll-container="true"] {
+    min-height: 0 !important;
+    padding-bottom: 0 !important;
+    overflow: hidden !important;
+    overscroll-behavior: contain;
+  }
+
+  html[data-keyboard="open"]
+    [data-markdown-mobile-editing-compact="true"][data-markdown-body-focused]
     [data-markdown-mobile-title] {
     display: none !important;
   }

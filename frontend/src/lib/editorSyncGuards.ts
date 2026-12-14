@@ -188,3 +188,35 @@ export function resolveConfirmedTiptapContent({
     ),
   };
 }
+
+/**
+ * 判断外部解析后的 Tiptap 文档是否与编辑器当前文档结构等价。
+ * Block Patch 服务端新建节点可能省略 schema 默认 attrs（如 textAlign:null / indent:0），
+ * 直接做 JSON 字符串比较会误判差异并触发 setContent，打断斜杠菜单或当前选区。
+ */
+export function isEquivalentTiptapDocument(
+  editor: {
+    getJSON(): unknown;
+    schema: { nodeFromJSON(json: unknown): { eq(other: unknown): boolean } };
+    state: { doc: { eq(other: unknown): boolean } };
+  },
+  parsed: unknown,
+): boolean {
+  if (JSON.stringify(editor.getJSON()) === JSON.stringify(parsed)) {
+    return true;
+  }
+  if (
+    parsed
+    && typeof parsed === "object"
+    && !Array.isArray(parsed)
+    && (parsed as { type?: unknown }).type === "doc"
+  ) {
+    try {
+      const incomingDoc = editor.schema.nodeFromJSON(parsed);
+      return editor.state.doc.eq(incomingDoc);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}

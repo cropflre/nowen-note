@@ -806,9 +806,16 @@ export default function ShareManagementPage() {
 
   const openNote = async (item: ShareManagementItem) => {
     if (item.noteMissing || item.noteIsTrashed) {
-      toast.warning(item.noteMissing ? "原笔记已不存在" : "原笔记位于回收站中");
+      toast.warning(item.noteMissing ? "原内容已不存在" : "原内容位于回收站中");
       return;
     }
+    if (item.resourceType === "mindmap" && item.mindmapId) {
+      const { pushMindMapAppPath } = await import("@/lib/mindMapDeepLink");
+      pushMindMapAppPath(item.mindmapId);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      return;
+    }
+    if (!item.noteId) return;
     try {
       const note = await api.getNote(item.noteId);
       actions.setActiveNote(note);
@@ -1494,8 +1501,9 @@ export default function ShareManagementPage() {
 
       {editing && (
         <ShareModal
-          noteId={editing.noteId}
-          noteTitle={editing.noteTitle || "原笔记已删除"}
+          resourceType={editing.resourceType === "mindmap" ? "mindmap" : "note"}
+          noteId={(editing.resourceType === "mindmap" ? editing.mindmapId : editing.noteId) || ""}
+          noteTitle={editing.noteTitle || (editing.resourceType === "mindmap" ? "原导图已删除" : "原笔记已删除")}
           initialShareId={editing.id}
           onClose={() => { setEditing(null); void load(true); }}
         />

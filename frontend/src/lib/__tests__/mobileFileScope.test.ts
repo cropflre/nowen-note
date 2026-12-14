@@ -65,6 +65,21 @@ it("keeps Native recently-added browsing available without organization support"
   } finally { restore(); }
 });
 
+it("DCC-007: files added through the Native file manager are saved as manual uploads", async () => {
+  localStorage.setItem("nowen-current-workspace", "personal");
+  const save = vi.fn().mockResolvedValue({});
+  const query = vi.fn().mockImplementation(async () => [{ id: save.mock.calls[0]?.[0].id, filename: "contract.pdf", mimeType: "application/pdf", createdAt: "now" }]);
+  const restore = installMobileLocalModuleBridge({
+    notebooks: { list: async () => [{ id: "book" }] }, notes: { list: async () => [{ id: "holder", title: "本地文件" }] },
+    attachments: { save, resolveUrl: async () => null },
+  } as unknown as NativeLocalRepository, { query } as unknown as NativeDatabase, "owner");
+  try {
+    await api.files.upload(new File(["pdf"], "contract.pdf", { type: "application/pdf" }));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0]).toMatchObject({ noteId: "holder", filename: "contract.pdf", uploadSource: "file_manager" });
+  } finally { restore(); }
+});
+
 it("rejects Native file recycle-bin mutations before local deletion or server fallback", async () => {
   const query = vi.fn(), run = vi.fn();
   localStorage.setItem("nowen-current-workspace", "personal");

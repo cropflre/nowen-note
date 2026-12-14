@@ -28,7 +28,7 @@ for (const format of ["Markdown", "富文本"]) {
   }
 }
 for (const format of ["Markdown", "富文本", "Markdown 协作"]) {
-  test(`actual ${format} encrypts an existing selection and retains public text after reload`, async ({ page }) => {
+  test(`actual ${format} encrypts an existing selection and restores it after confirmed removal and reload`, async ({ page }) => {
     // This text intentionally existed before encryption; old history/backups remain outside this feature's protection.
     const selected = "existing selected text"; const before = "Public before "; const after = " Public after";
     const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
@@ -73,6 +73,34 @@ for (const format of ["Markdown", "富文本", "Markdown 协作"]) {
     await dialog.getByLabel("密码", { exact: true }).press("Enter");
     if (format.startsWith("Markdown")) await expect(dialog.getByLabel("区域临时正文", { exact: true })).toHaveValue(selected);
     else await expect(dialog.getByLabel("加密富文本正文", { exact: true })).toHaveText(selected);
+    const remove = dialog.getByRole("button", { name: "解除加密", exact: true });
+    if (format === "Markdown 协作") {
+      await page.setViewportSize({ width: 390, height: 740 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+    }
+    await expect(remove).toBeInViewport();
+    await dialog.screenshot({ path: test.info().outputPath("remove-encryption.png") });
+    await remove.click();
+    await expect(dialog.getByRole("alert")).toContainText("明文");
+    await expect(dialog.getByRole("button", { name: "确认解除加密", exact: true })).toBeInViewport();
+    await dialog.screenshot({ path: test.info().outputPath("confirm-removal.png") });
+    if (format === "富文本") await page.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    expect(await page.evaluate(() => window.productEditorDocument())).not.toContain(selected);
+    await remove.click();
+    await dialog.getByRole("button", { name: "确认解除加密", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.productEditorDocument())).toContain(selected);
+    await page.getByRole("button", { name: "手动保存编辑器", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("实际编辑器保存已确认");
+    await page.getByRole("button", { name: "重新载入实际笔记", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("实际笔记已重载");
+    await expect.poll(() => page.evaluate(() => window.productEditorDocument())).toContain(selected);
+    const restored = await page.evaluate(() => window.productEditorDocument());
+    expect(restored).toContain(before.trim()); expect(restored).toContain(after.trim());
+    expect(restored).not.toContain("nowen-encrypted-v1");
+    expect(restored).not.toContain(password);
     expect(errors).toEqual([]);
   });
 }

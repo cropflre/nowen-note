@@ -1,6 +1,6 @@
 ---
 name: nowen-note
-description: 使用 Nowen Note MCP 或 CLI 搜索、读取、创建、更新和整理笔记、任务、标签与附件。适用于用户要求查询个人知识库、整理笔记、写入 Nowen Note、管理任务或让 AI 基于 Nowen Note 内容工作的场景。
+description: 使用 Nowen Note MCP 或 CLI 搜索、读取、创建、更新和整理笔记、任务、标签与附件，并用网文工坊工具管理作品设定、写章节和去 AI 味。适用于用户要求查询个人知识库、整理笔记、写入 Nowen Note、管理任务、写网文或让 AI 基于 Nowen Note 内容工作的场景。
 ---
 
 # Nowen Note
@@ -23,6 +23,7 @@ description: 使用 Nowen Note MCP 或 CLI 搜索、读取、创建、更新和�
 - “上传附件并插入笔记”
 - “列出标签 / 给笔记整理标签”
 - “基于我的知识库回答问题”
+- “写下一章 / 拆节拍 / 给这一章去 AI 味 / 看看哪些伏笔该收了”（见第 18 节）
 
 如果用户只是询问 Nowen Note 项目源码、开发 Issue 或 Bug，不要把这个 Skill 当成项目开发规范；那属于仓库开发任务。
 
@@ -61,6 +62,15 @@ description: 使用 Nowen Note MCP 或 CLI 搜索、读取、创建、更新和�
 | AI 对话归档：可用来源 | `nowen_ai_archive_sources` |
 | AI 对话归档：保存当前对话（仅在用户要求时） | `nowen_ai_archive_save` |
 | AI 对话归档：列出、读取 | `nowen_ai_archive_list`、`nowen_ai_archive_read` |
+| 网文：列出作品、识别章节所属作品 | `nowen_novel_list_projects` |
+| 网文：读取设定全集、导出 JSON | `nowen_novel_get_project` |
+| 网文：新建作品；修改信息、规则、提示词；导入 JSON | `nowen_novel_create_project`、`nowen_novel_update_project` |
+| 网文：新增或修改、删除角色卡 | `nowen_novel_upsert_character`、`nowen_novel_delete_character` |
+| 网文：新增或修改伏笔、推进伏笔状态 | `nowen_novel_upsert_foreshadowing`、`nowen_novel_update_foreshadowing_status` |
+| 网文：维护文风锚点 | `nowen_novel_upsert_style_anchor` |
+| 网文：拼装写作上下文包 | `nowen_novel_pack_context` |
+| 网文：本地质检（去 AI 味 + 对话指纹） | `nowen_novel_lint_chapter` |
+| 网文：章末回写角色状态与伏笔 | `nowen_novel_apply_state_diff` |
 
 具体参数以客户端当前暴露的 MCP schema 为准，不要猜测不存在的参数。**个人任务工具（如 `nowen_list_tasks`、`nowen_create_task`、`nowen_update_task`、`nowen_complete_task`、`nowen_delete_task`）以客户端实际列出的为准；没有列出时改用已安装 CLI 或其他明确授权的接口，不得杜撰任务工具。**
 
@@ -324,3 +334,49 @@ MCP 权限通常是以下条件的交集：
 - 如有必要，下一步是什么。
 
 不要输出冗长的内部调用过程，也不要暴露密钥。
+
+## 18. 网文创作
+
+`nowen_novel_*` 与应用内编辑器右侧的「网文工坊」读写同一套作品设定库。章节正文仍是普通笔记，用 `nowen_list_notes`、`nowen_read_note`、`nowen_create_note`、`nowen_update_note` 读写。
+
+### 开始之前
+
+1. 用 `nowen_novel_list_projects` 找作品。已知章节笔记时传 `noteId`，返回的 `matchedProjectId` 就是它所属的作品。其他工具的 `projectId` 也可以直接填书名。
+2. 没有作品时，先问书名和章节所在的笔记本，再用 `nowen_novel_create_project` 新建并绑定 `notebookId`（restricted Token 必须绑定）。绑定后，该目录下的章节会自动套用这部作品的角色表与规则。
+3. 角色、伏笔、文风锚点由作者提供，缺什么就问，不要编造设定。文风锚点必须是作者本人写的文字，不要代写。
+
+### 写一章
+
+客户端支持 MCP Prompts 时，让用户直接选用，步骤和规则都已写好：
+
+| 目标 | Prompt |
+|---|---|
+| 把本章拆成 4–6 个场景节拍 | `novel_beat_sheet` |
+| 按节拍起稿 | `novel_draft_chapter` |
+| 毒舌清洗，复检到达标 | `novel_deai_polish` |
+| 提取章末状态变化并回写 | `novel_extract_state_diff` |
+| 一次走完整章 | `novel_write_chapter_pipeline` |
+
+不支持 Prompts 时，按同样的顺序调用工具：
+
+```text
+nowen_novel_pack_context 装包
+→ 拆节拍，给作者确认
+→ 起稿：锁定单一视角，避开上下文包里的禁词
+→ nowen_novel_lint_chapter 质检（传 markdown、projectId、includeText）
+→ 清洗：只依据质检报告和正文，只删和换
+→ 把清洗稿再质检一次；评分低于 30 且没有 HIGH 问题才算达标，最多清洗 3 轮
+→ 保存到作者指定的章节笔记
+→ nowen_novel_apply_state_diff 预览章末变化 → 作者确认 → 带 confirmed 写回
+```
+
+### 规则
+
+- 质检在本地确定性计算，不调用 AI。评分 0–100，越低越好：30 起为黄，60 起为红。行号以返回的 `lineBasis` 为准：`source` 是 Markdown 原文行号，`block` 是富文本的第几个文本段落。
+- 清洗只做减法和精准替换：不加戏、不水字数、不补章末升华，清洗后的字数不超过原文，也不要为了降分删掉情节。
+- 章节笔记已有正文时，先说明会覆盖什么，作者同意后再写。富文本章节用 `nowen_update_block`、`nowen_delete_block` 逐块修改，不要转成 Markdown。
+- 回写状态和删除角色卡默认只返回预览。把预览给作者看过并得到同意后，才传 `confirmed: true`；回写还要带上预览返回的 `expectedRevision`，期间设定被改过会返回冲突，需要重新预览。
+- 用 `importMode: "replace"` 导入会先清空现有角色、伏笔与锚点，必须先征得作者同意。
+- 锁定、加密或密码目录中的笔记会被拒绝，不要换别的方式读取。
+- 只读连接仍可列作品、读设定、装包、质检和预览回写，写入会被拒绝。
+- 删除整部作品和调用应用内置 AI 只能由用户在应用里操作，API Token 没有这两项权限。

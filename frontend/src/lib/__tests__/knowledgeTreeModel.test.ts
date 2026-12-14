@@ -91,6 +91,8 @@ describe("knowledgeTreeModel", () => {
     expect(isActiveKnowledgeTreeDocument(mapNode, "mindmaps", "note-a", "map-a")).toBe(true);
     expect(isActiveKnowledgeTreeDocument(noteNode, "mindmaps", "note-a", "map-a")).toBe(false);
     expect(isActiveKnowledgeTreeDocument(noteNode, "notebook", "note-a", null)).toBe(true);
+    expect(isActiveKnowledgeTreeDocument(mapNode, "notebook", null, "map-a")).toBe(true);
+    expect(isActiveKnowledgeTreeDocument(mapNode, "all", null, "map-a")).toBe(true);
     expect(isActiveKnowledgeTreeDocument(mapNode, "notebook", "note-a", "map-a")).toBe(false);
   });
 });

@@ -17,6 +17,7 @@
 import { extractArticle, extractSelection, extractSimplified, extractFullPage } from "../lib/extractor";
 import { installContentScriptListener } from "../lib/content-script-runtime";
 import { installAICaptureRuntime } from "../ai-conversations/capture";
+import { canClipWechatArticle, extractWechatArticle } from "../lib/wechat-article";
 import type {
   ContentScriptPingRequest,
   ContentScriptPingResponse,
@@ -26,6 +27,8 @@ import type {
   PageDimensionsResponse,
   ScrollToRequest,
   ScrollToResponse,
+  WechatArticleRequest,
+  WechatArticleResponse,
 } from "../lib/protocol";
 
 (function initNowenClipperContent() {
@@ -33,16 +36,16 @@ import type {
 
   // content.js 必须保持为可直接注入的单文件经典脚本，不能从 protocol.ts 产生运行时
   // import；协议升级时与 protocol.ts 的 CONTENT_SCRIPT_PROTOCOL_VERSION 同步修改。
-  const CONTENT_SCRIPT_PROTOCOL_VERSION = "1";
+  const CONTENT_SCRIPT_PROTOCOL_VERSION = "2";
   // 版本标记——用于确认 content script 是否已更新
   const CONTENT_SCRIPT_VERSION = "0.5.0";
 
-  type MessageType = ContentScriptPingRequest | ExtractRequest | PageDimensionsRequest | ScrollToRequest;
+  type MessageType = ContentScriptPingRequest | ExtractRequest | PageDimensionsRequest | ScrollToRequest | WechatArticleRequest;
 
   function messageHandler(
     msg: MessageType,
     _sender: chrome.runtime.MessageSender,
-    sendResponse: (r: ContentScriptPingResponse | ExtractResponse | PageDimensionsResponse | ScrollToResponse) => void,
+    sendResponse: (r: ContentScriptPingResponse | ExtractResponse | PageDimensionsResponse | ScrollToResponse | WechatArticleResponse) => void,
   ): boolean | undefined {
     if (!msg || !msg.type) return undefined;
 
@@ -89,6 +92,26 @@ import type {
           ok: false,
           error: String(e?.message || e),
         });
+      }
+      return undefined;
+    }
+
+    if (msg.type === "WECHAT_ARTICLE_REQUEST") {
+      if (msg.operation === "check") {
+        sendResponse({ type: "WECHAT_ARTICLE_RESPONSE", ok: canClipWechatArticle(document) });
+        return undefined;
+      }
+      if (msg.expectedUrl !== location.href) {
+        sendResponse({ type: "WECHAT_ARTICLE_RESPONSE", ok: false, error: "当前页面已切换，请重新打开剪藏弹窗。" });
+        return undefined;
+      }
+      try {
+        const article = extractWechatArticle(document);
+        sendResponse(article
+          ? { type: "WECHAT_ARTICLE_RESPONSE", ok: true, article }
+          : { type: "WECHAT_ARTICLE_RESPONSE", ok: false, error: "请先在浏览器打开并显示公众号文章正文。" });
+      } catch (error) {
+        sendResponse({ type: "WECHAT_ARTICLE_RESPONSE", ok: false, error: error instanceof Error ? error.message : "暂时无法读取公众号正文。" });
       }
       return undefined;
     }

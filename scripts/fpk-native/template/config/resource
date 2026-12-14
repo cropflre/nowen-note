@@ -1,0 +1,28 @@
+{
+    "data-share":
+    {
+        "shares":
+        [
+            {
+                "name": "{{APPNAME}}",
+                "permission":
+                {
+                    "rw":
+                    [
+                        "{{APPNAME}}"
+                    ]
+                }
+            },
+            {
+                "name": "{{APPNAME}}/data",
+                "permission":
+                {
+                    "rw":
+                    [
+                        "{{APPNAME}}"
+                    ]
+                }
+            }
+        ]
+    }
+}

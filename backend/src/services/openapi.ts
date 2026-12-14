@@ -145,6 +145,7 @@ export function generateOpenAPISpec(): Record<string, any> {
           type: "object",
           properties: {
             enabled: { type: "boolean" },
+            directDownload: { type: "boolean", default: false },
             endpoint: { type: "string" },
             region: { type: "string" },
             bucket: { type: "string" },
@@ -301,7 +302,29 @@ export function generateOpenAPISpec(): Record<string, any> {
       // ===== 任务 =====
       "/api/tasks": {
         get: { tags: ["任务"], summary: "获取任务列表", responses: { "200": { description: "任务列表" } } },
-        post: { tags: ["任务"], summary: "创建任务", responses: { "201": { description: "创建成功" } } },
+        post: {
+          tags: ["任务"], summary: "创建任务",
+          description: "需要重试时带上 requestId：没收到响应就用同一个值重发，已经创建过会返回原任务，不会重复创建。",
+          parameters: [{ name: "workspaceId", in: "query", schema: { type: "string" }, description: "团队空间；省略或 personal 为个人空间。API Token 只支持个人空间" }],
+          requestBody: { content: { "application/json": { schema: { type: "object", required: ["title"], properties: {
+            title: { type: "string" },
+            description: { type: "string" },
+            startDate: { type: "string", nullable: true, description: "本地日期 YYYY-MM-DD" },
+            dueDate: { type: "string", nullable: true, description: "本地日期 YYYY-MM-DD，不能早于 startDate" },
+            parentId: { type: "string", nullable: true, description: "父任务，须在同一空间" },
+            projectId: { type: "string", nullable: true },
+            priority: { type: "integer", enum: [1, 2, 3], description: "1=低 2=中 3=高" },
+            sortOrder: { type: "integer", description: "同级任务里的顺序，小的在前，默认 0" },
+            requestId: { type: "string", format: "uuid", description: "客户端生成的 UUID，创建后就是任务 id" },
+          } } } } },
+          responses: {
+            "201": { description: "创建成功" },
+            "200": { description: "同一 requestId 已创建过，返回原任务" },
+            "400": { description: "字段无效" },
+            "403": { description: "无权访问该空间，或该空间已关闭任务功能" },
+            "409": { description: "REQUEST_ID_CONFLICT：requestId 已被其他人或其他空间使用；TASK_DELETED：该任务已删除；TASK_ARCHIVED：父任务已归档" },
+          },
+        },
       },
       "/api/tasks/stats/summary": {
         get: { tags: ["任务"], summary: "任务统计", responses: { "200": { description: "统计数据" } } },
@@ -489,11 +512,13 @@ export function generateOpenAPISpec(): Record<string, any> {
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string" } },
             { name: "download", in: "query", schema: { type: "string", enum: ["1"] }, description: "强制下载" },
+            { name: "proxy", in: "query", schema: { type: "string", enum: ["1"] }, description: "跳过 S3 直链，使用服务器中转" },
             { name: "inline", in: "query", schema: { type: "string", enum: ["1"] }, description: "非图片附件内联预览" },
             { name: "w", in: "query", schema: { type: "integer" }, description: "图片缩略图宽度" },
           ],
           responses: {
             "200": { description: "附件二进制内容" },
+            "302": { description: "下载原件时跳转到 60 秒有效的 S3 预签名链接" },
             "404": { description: "附件不存在或物理文件缺失" },
           },
         },
@@ -633,6 +658,7 @@ export function generateOpenAPISpec(): Record<string, any> {
                   type: "object",
                   properties: {
                     enabled: { type: "boolean" },
+                    directDownload: { type: "boolean", default: false },
                     endpoint: { type: "string" },
                     region: { type: "string", default: "auto" },
                     bucket: { type: "string" },

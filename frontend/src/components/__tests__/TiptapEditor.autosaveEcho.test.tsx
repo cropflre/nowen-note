@@ -1,0 +1,368 @@
+import React, { act, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Editor } from "@tiptap/react";
+import type { Note } from "@/types";
+import type { NoteEditorHandle, NoteEditorUpdatePayload } from "@/components/editors/types";
+
+vi.mock("@/lib/api", () => ({
+  api: { aiPrompts: { list: async () => ({ items: [] }) }, attachments: { upload: vi.fn() } },
+  getServerUrl: () => "",
+  getCurrentWorkspace: () => null,
+  resolveAttachmentUrl: (url: string) => url,
+}));
+vi.mock("@/lib/aiConnection", () => ({ useAIConnectionAvailable: () => false }));
+vi.mock("@/hooks/useUserPreferences", () => ({ useUserPreferences: () => ({ prefs: {} }) }));
+vi.mock("@/hooks/useKeyboardVisible", () => ({ useKeyboardVisible: () => ({ visible: false }) }));
+vi.mock("../ResizableImageView", () => ({
+  createResizableImageNodeView: () => () => ({ dom: document.createElement("span") }),
+}));
+vi.mock("@/components/TagInput", () => ({ default: () => null }));
+
+import TiptapEditor from "../TiptapEditor";
+import { applyEditorUpdateToNote } from "@/lib/editorSplitMirror";
+import { resolveConfirmedTiptapContent } from "@/lib/editorSyncGuards";
+import i18n from "@/i18n";
+
+const AUTOSAVE_MS = 500;
+
+const bodyOf = (...lines: string[]) => JSON.stringify({
+  type: "doc",
+  content: lines.map((text, index) => ({
+    type: "paragraph",
+    attrs: { blockId: `blk_autosave${index}` },
+    ...(text ? { content: [{ type: "text", text }] } : {}),
+  })),
+});
+/** 服务端保存时可能补齐或改写块 ID，返回的正文与发出的不逐字相同。 */
+const withServerBlockIds = (content: string) => content.replace(/blk_autosave/g, "blk_server");
+
+function makeNote(id: string, content: string, version = 1): Note {
+  return {
+    id,
+    userId: "owner",
+    notebookId: "book",
+    workspaceId: null,
+    title: "自动保存",
+    content,
+    contentText: "",
+    contentFormat: "tiptap-json",
+    version,
+    tags: [],
+    isTrashed: 0,
+  } as unknown as Note;
+}
+
+describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let emitted: NoteEditorUpdatePayload[];
+  let handle: NoteEditorHandle | null;
+  let current: Note;
+  let setNote: React.Dispatch<React.SetStateAction<Note>>;
+  let echoImmediately: boolean;
+
+  /** 与 EditorPane.handleUpdate 相同：收到正文后先同步写回 activeNote，再等服务端确认。 */
+  function Host({ initial }: { initial: Note }) {
+    const [note, update] = useState(initial);
+    current = note;
+    setNote = update;
+    return (
+      <TiptapEditor
+        ref={(next) => { handle = next; }}
+        note={note}
+        onUpdate={(data) => {
+          emitted.push(data);
+          if (echoImmediately) echo(data);
+        }}
+      />
+    );
+  }
+
+  const echo = (data: NoteEditorUpdatePayload) => setNote((note) => applyEditorUpdateToNote(note, data));
+  /** 与 EditorPane 收到保存结果相同：先登记确认，再写回服务端正文和新版本号。 */
+  const confirmSave = (data: NoteEditorUpdatePayload, version: number, serverContent = data.content!) => {
+    const { content, preserveLocalEditor } = resolveConfirmedTiptapContent({
+      serverContent,
+      sentContent: data.content!,
+      editorSnapshot: handle!.getSnapshot!(),
+      fallbackContentText: "",
+    });
+    handle!.acknowledgeSave!({
+      noteId: current.id,
+      version,
+      content,
+      saveGeneration: data._saveGeneration!,
+      preserveLocalEditor,
+    });
+    setNote((note) => ({ ...note, version, content }));
+  };
+
+  const editor = () => (container.querySelector(".tiptap") as HTMLElement & { editor: Editor }).editor;
+  const titleInput = () => container.querySelector("textarea") as HTMLTextAreaElement;
+  const text = () => editor().getText({ blockSeparator: "\n" });
+  const type = (value: string) => {
+    const { state, view } = editor();
+    view.dispatch(state.tr.insertText(value, state.doc.content.size - 1));
+  };
+  const textOf = (content: string | undefined) => {
+    const doc = JSON.parse(String(content)) as { content: Array<{ content?: Array<{ text: string }> }> };
+    return doc.content.map((node) => (node.content ?? []).map((child) => child.text).join("")).join("\n");
+  };
+  const savedTexts = () => emitted.map((data) => textOf(data.content));
+  /** setContent 之后要过一帧才重新接受用户编辑。 */
+  const nextFrame = () => act(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
+  const autosave = () => act(async () => { vi.advanceTimersByTime(AUTOSAVE_MS); });
+
+  /**
+   * 复现窗口：自动保存刚把正文交给父组件，React 还没把它渲染回来，用户又敲了字。
+   * act 会把渲染推迟到回调结束，所以先触发定时器、再输入，顺序是确定的。
+   */
+  const typeWhileEchoIsPending = (value: string) => act(async () => {
+    vi.advanceTimersByTime(AUTOSAVE_MS);
+    type(value);
+  });
+
+  async function mount(note: Note) {
+    await act(async () => { root.render(<Host initial={note} />); });
+    for (let i = 0; i < 4; i += 1) {
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    }
+    await nextFrame();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  }
+
+  /** 打开空笔记，自动保存「甲」，在回声到达前输入「乙」。修复前「乙」在这一步就消失。 */
+  async function typeThroughAutosave(id: string) {
+    await mount(makeNote(id, bodyOf("")));
+    await act(async () => { type("甲"); });
+    await typeWhileEchoIsPending("乙");
+    expect(savedTexts()).toEqual(["甲"]);
+    expect(text()).toBe("甲乙");
+  }
+
+  beforeEach(async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    vi.clearAllMocks();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperties(Range.prototype, {
+      getClientRects: { configurable: true, value: () => [] },
+      getBoundingClientRect: { configurable: true, value: () => new DOMRect() },
+    });
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => null });
+    await i18n.changeLanguage("zh-CN");
+    emitted = [];
+    handle = null;
+    echoImmediately = true;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await act(async () => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  describe("自己写出过的正文", () => {
+    it("发出后、回声到达前输入的字留在屏幕上，并随下一次自动保存写出", async () => {
+      await typeThroughAutosave("echo");
+
+      await autosave();
+      expect(savedTexts()).toEqual(["甲", "甲乙"]);
+      expect(text()).toBe("甲乙");
+    });
+
+    it("连续多次发出、回声逐个晚到时都不回退", async () => {
+      echoImmediately = false;
+      await mount(makeNote("late-echo", bodyOf("")));
+      await act(async () => { type("甲"); });
+      await typeWhileEchoIsPending("乙");
+      await autosave();
+      expect(savedTexts()).toEqual(["甲", "甲乙"]);
+
+      // 没有等待中的输入，但第二次保存还没有得到确认。
+      await act(async () => { echo(emitted[0]); });
+      expect(text()).toBe("甲乙");
+      await act(async () => {
+        echo(emitted[1]);
+        type("丙");
+      });
+      expect(text()).toBe("甲乙丙");
+
+      await autosave();
+      expect(savedTexts()).toEqual(["甲", "甲乙", "甲乙丙"]);
+    });
+
+    it("服务端改写过的正文：已有新输入就不采用，停下来之后再采用", async () => {
+      await mount(makeNote("normalized", bodyOf("")));
+      await act(async () => { type("甲"); });
+      await autosave();
+
+      await act(async () => {
+        confirmSave(emitted[0], 2, withServerBlockIds(emitted[0].content!));
+        type("乙");
+      });
+      expect(text()).toBe("甲乙");
+
+      await autosave();
+      expect(savedTexts()).toEqual(["甲", "甲乙"]);
+      await act(async () => { confirmSave(emitted[1], 3, withServerBlockIds(emitted[1].content!)); });
+      expect(text()).toBe("甲乙");
+      expect(editor().state.doc.firstChild?.attrs.blockId).toBe("blk_server0");
+    });
+
+    it("置顶等请求带回更早的正文时，保留还没确认的输入", async () => {
+      await typeThroughAutosave("metadata");
+      await autosave();
+
+      // 置顶请求在「甲乙」写入前就读到了正文，它的返回晚于本地回显。
+      await act(async () => {
+        setNote((note) => ({ ...note, isPinned: 1, version: 2, content: emitted[0].content! }));
+      });
+      expect(text()).toBe("甲乙");
+
+      await act(async () => {
+        confirmSave(emitted[1], 3);
+        type("丙");
+      });
+      await autosave();
+      expect(savedTexts()).toEqual(["甲", "甲乙", "甲乙丙"]);
+    });
+
+    it("列表菜单用请求前的旧笔记写回时，保留已经确认的输入", async () => {
+      await mount(makeNote("stale-closure", bodyOf("")));
+      await act(async () => { type("甲"); });
+      await autosave();
+      await act(async () => { confirmSave(emitted[0], 2); });
+      const beforeRequest = current;
+
+      await act(async () => { type("乙"); });
+      await autosave();
+      await act(async () => { confirmSave(emitted[1], 3); });
+      await act(async () => { setNote({ ...beforeRequest, isPinned: 1 }); });
+      expect(text()).toBe("甲乙");
+
+      await act(async () => { type("丙"); });
+      await autosave();
+      expect(savedTexts()).toEqual(["甲", "甲乙", "甲乙丙"]);
+    });
+
+    it("手动同步取走快照后继续输入，写回快照时不回退", async () => {
+      await mount(makeNote("manual-sync", bodyOf("")));
+      await act(async () => { type("甲"); });
+      const snapshot = handle!.getSnapshot!()!;
+      handle!.discardPending!();
+
+      await act(async () => { type("乙"); });
+      await act(async () => { setNote((note) => ({ ...note, version: 2, content: snapshot.content })); });
+      expect(text()).toBe("甲乙");
+
+      await autosave();
+      expect(savedTexts()).toEqual(["甲乙"]);
+    });
+
+    it("正文自动保存时标题还在输入，标题不回退，之后仍接受外部标题", async () => {
+      await mount(makeNote("title", bodyOf("")));
+      await act(async () => { type("甲"); });
+      await act(async () => {
+        titleInput().value = "新标";
+        vi.advanceTimersByTime(AUTOSAVE_MS);
+        titleInput().value = "新标题";
+      });
+      expect(emitted[0].title).toBe("新标");
+      expect(current.title).toBe("新标");
+      expect(titleInput().value).toBe("新标题");
+
+      await act(async () => { setNote((note) => ({ ...note, title: "AI 标题" })); });
+      expect(titleInput().value).toBe("AI 标题");
+      // 别处又改回了本机发出过的标题，同样要显示出来。
+      await act(async () => { setNote((note) => ({ ...note, title: "新标" })); });
+      expect(titleInput().value).toBe("新标");
+    });
+  });
+
+  describe("来自外部的正文仍然替换编辑器内容", () => {
+    /** 外部正文生效后，被替换的输入不得再保存，之后的输入接在新正文上。 */
+    async function expectReplacedBy(expected: string) {
+      expect(text()).toBe(expected);
+      const savesBefore = emitted.length;
+      await autosave();
+      expect(emitted).toHaveLength(savesBefore);
+
+      await nextFrame();
+      await act(async () => { type("续"); });
+      await autosave();
+      expect(emitted).toHaveLength(savesBefore + 1);
+      expect(savedTexts().pop()).toBe(`${expected}续`);
+    }
+
+    it("别的设备同步过来的修改", async () => {
+      await typeThroughAutosave("remote");
+      await act(async () => { setNote((note) => ({ ...note, version: 5, content: bodyOf("另一台设备") })); });
+      await expectReplacedBy("另一台设备");
+    });
+
+    it("别的设备改回了本机早先保存过的正文", async () => {
+      await typeThroughAutosave("remote-revert");
+      await act(async () => { confirmSave(emitted[0], 2); });
+      await autosave();
+      await act(async () => { confirmSave(emitted[1], 3); });
+
+      await act(async () => { setNote((note) => ({ ...note, version: 4, content: emitted[0].content! })); });
+      await expectReplacedBy("甲");
+    });
+
+    it("桌面端推送确认把版本号改小后，别的设备改回早先的正文", async () => {
+      await typeThroughAutosave("rebase-revert");
+      await autosave();
+      await act(async () => { confirmSave(emitted[1], 9); });
+      await act(async () => { setNote((note) => ({ ...note, version: 5 })); });
+
+      await act(async () => { setNote((note) => ({ ...note, version: 6, content: emitted[0].content! })); });
+      await expectReplacedBy("甲");
+    });
+
+    it("恢复到本机早先写出过的历史版本", async () => {
+      await typeThroughAutosave("restore");
+      await act(async () => {
+        handle!.discardPending!();
+        setNote((note) => ({ ...note, version: 9, content: bodyOf("") }));
+      });
+      await expectReplacedBy("");
+    });
+
+    it("冲突时载入服务端最新版，即使它等于本机早先保存过的正文", async () => {
+      await typeThroughAutosave("conflict");
+      await autosave();
+      await act(async () => {
+        handle!.getSnapshot!();
+        handle!.discardPending!();
+        setNote((note) => ({ ...note, version: 7, content: emitted[0].content! }));
+      });
+      await expectReplacedBy("甲");
+    });
+
+    it("AI 在服务端写入的内容", async () => {
+      await typeThroughAutosave("ai");
+      await act(async () => { setNote((note) => ({ ...note, version: 3, content: bodyOf("甲", "AI 补充") })); });
+      await expectReplacedBy("甲\nAI 补充");
+    });
+
+    it("切换到正文相同的另一篇笔记，旧笔记的输入不会写进新笔记", async () => {
+      await typeThroughAutosave("note-a");
+      await act(async () => { setNote(makeNote("note-b", emitted[0].content!, 3)); });
+      await expectReplacedBy("甲");
+      expect(emitted[emitted.length - 1]._noteId).toBe("note-b");
+    });
+  });
+});

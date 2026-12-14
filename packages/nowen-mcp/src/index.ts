@@ -20,6 +20,7 @@ import { registerP1Tools } from "./p1-tools.js";
 import { registerP2Tools } from "./p2-tools.js";
 import { registerFinanceTools } from "./finance-tools.js";
 import { registerLifestyleTools } from "./lifestyle-tools.js";
+import { registerNovelTools } from "./novel-tools.js";
 import { registerProductivityTools } from "./productivity-tools.js";
 import { registerResourcesAndPrompts } from "./resources-prompts.js";
 import { registerMigrationTools } from "./migration-tools.js";
@@ -636,7 +637,7 @@ server.tool(
 
 server.tool(
   "nowen_search",
-  "搜索笔记或块；块级搜索会返回稳定 blockId。不指定空间时只在当前连接已授权的笔记本内搜索（含已授权的团队笔记本）",
+  "搜索笔记或块；块级搜索会返回稳定 blockId。不指定空间时只在当前连接已授权的笔记本内搜索（含已授权的团队笔记本）。resourceType 为 mindmap 的结果是脑图或流程图，用 nowen_read_mindmap 读取",
   {
     query: z.string().describe("搜索关键词"),
     level: z.enum(["note", "block"]).optional().describe("搜索层级，默认 note"),
@@ -653,6 +654,7 @@ server.tool(
       const results = await api.search(query, workspaceId);
       const summary = results.map((r: any) => ({
         id: r.id,
+        resourceType: r.resourceType,
         title: r.title,
         snippet: r.snippet,
         notebookId: r.notebookId,
@@ -1457,6 +1459,7 @@ registerP2Tools(server, api);
 registerFinanceTools(server, api);
 registerLifestyleTools(server, api);
 registerProductivityTools(server, api);
+registerNovelTools(server, api);
 registerResourcesAndPrompts(server, api);
 registerMigrationTools(server, api, { allowLocalFiles });
 registerAIArchiveTools(server, api);

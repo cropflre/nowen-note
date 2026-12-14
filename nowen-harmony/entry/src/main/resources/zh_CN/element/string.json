@@ -1,0 +1,8 @@
+{
+  "string": [
+    { "name": "task_widget_title", "value": "弄文待办" },
+    { "name": "task_widget_description", "value": "显示个人待办任务" },
+    { "name": "task_widget_empty", "value": "暂无待办" },
+    { "name": "task_widget_open", "value": "打开弄文笔记以显示待办" }
+  ]
+}

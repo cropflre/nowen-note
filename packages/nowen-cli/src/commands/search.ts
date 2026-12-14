@@ -21,7 +21,8 @@ export function registerSearchCommand(program: Command) {
 
         console.log(chalk.bold(`找到 ${results.length} 条结果:\n`));
         for (const r of results) {
-          console.log(chalk.bold.blue(`  📝 ${r.title || "无标题"}`) + chalk.gray(` (${r.id.slice(0, 8)})`));
+          const icon = r.resourceType === "mindmap" ? "🧠" : "📝";
+          console.log(chalk.bold.blue(`  ${icon} ${r.title || "无标题"}`) + chalk.gray(` (${r.id.slice(0, 8)})`));
           if (r.snippet) {
             console.log(chalk.gray(`     ${r.snippet.slice(0, 80)}`));
           }

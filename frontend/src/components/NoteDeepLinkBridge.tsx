@@ -36,6 +36,7 @@ function tabFromNote(note: Note) {
     notebookId: note.notebookId,
     workspaceId: note.workspaceId,
     contentFormat: note.contentFormat,
+    colorMark: note.colorMark,
     isLocked: note.isLocked,
     isTrashed: note.isTrashed,
     updatedAt: note.updatedAt,

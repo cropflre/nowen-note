@@ -43,8 +43,15 @@ import path from "path";
 import { getDb } from "../db/schema";
 import { attachmentQueryService } from "../queries";
 import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
+import {
+  ATTACHMENT_REFERENCED_SQL,
+  mindmapAttachmentBlock,
+  mindmapAttachmentIdsJson,
+  mindmapsByAttachment,
+} from "../services/mindmapAttachments";
 import { fileExplorerFilters } from "../services/file-explorer-filters";
 import {
+  createDeduplicatedAttachmentRow,
   ensureAttachmentsDir,
   getAttachmentsDir,
   MIME_TO_EXT,
@@ -59,6 +66,7 @@ import {
   writeAttachmentObject,
 } from "../services/attachment-storage";
 import {
+  canManageResource,
   resolveNotePermission,
   hasPermission,
   getUserWorkspaceRole,
@@ -76,6 +84,7 @@ import { isHeifMime, resolveHeifUploadMime } from "../lib/heif-mime";
 import { analyzeModernMedia } from "../lib/modern-media";
 import { recordMediaAnalysis } from "../services/modern-media";
 import {
+  FILE_MANAGER_UPLOAD_SOURCE,
   isManualFileManagerUpload,
   resolveFileAttachmentAccess,
   type FileAttachmentAccessRow,
@@ -343,6 +352,7 @@ function buildUnreferencedSet(
         )
         .all(userId)) as { content: string }[];
   const haystack = contentRows.map((r) => r.content).join("\n");
+  const usedByMaps = mindmapsByAttachment(db, { workspaceId: scope.workspaceId, userId });
 
   // 2) 拉 scope 内的候选附件（只要 noteId 对应 note 还在）
   const candidates = (scope.scope === "workspace"
@@ -370,7 +380,7 @@ function buildUnreferencedSet(
         : (r.createdAt || "").replace(" ", "T") + "Z",
     ).getTime();
     if (Number.isFinite(created) && created > cutoffMs) continue;
-    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0) continue;
+    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0 || usedByMaps.has(r.id)) continue;
     orphanIds.add(r.id);
   }
   return orphanIds;
@@ -538,8 +548,8 @@ app.get("/", requireWorkspaceFeature("files"), (c) => {
   //   - 不再调 lookupHolderNoteId，holder note 仅作为 attachments.noteId 外键容器存在。
   //
   // myUploadsRef 子筛选语义不变：
-  //   referenced   → attachment_references 里有至少一行；
-  //   unreferenced → attachment_references 里无任何行（"上传了但还没用过"）。
+  //   referenced   → 有笔记引用，或被脑图、流程图节点使用；
+  //   unreferenced → 两者都没有（"上传了但还没用过"）。
   // 注意：filter 已在上方 .toLowerCase()，所以这里**必须**用小写字面量。
   // 历史血泪：之前写成 "myUploads" 永远 false，导致整个分支 dead code，
   // 列表退化为返回 scope 全集 → 用户看到「我的上传」展示了所有附件。
@@ -548,14 +558,9 @@ app.get("/", requireWorkspaceFeature("files"), (c) => {
     params.push("file_manager");
 
     const refSub = (c.req.query("myUploadsRef") || "").toLowerCase();
-    if (refSub === "referenced") {
-      whereParts.push(
-        "EXISTS(SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id)",
-      );
-    } else if (refSub === "unreferenced") {
-      whereParts.push(
-        "NOT EXISTS(SELECT 1 FROM attachment_references ar WHERE ar.attachmentId = a.id)",
-      );
+    if (refSub === "referenced" || refSub === "unreferenced") {
+      whereParts.push(`${refSub === "referenced" ? "" : "NOT "}${ATTACHMENT_REFERENCED_SQL}`);
+      params.push(mindmapAttachmentIdsJson(db, scope.workspaceId, userId));
     }
   }
 
@@ -835,6 +840,7 @@ app.get("/:id", (c) => {
 
   return c.json({
     ...toFileOut(base),
+    ...(isFileContentPending(base) ? { contentPending: true } : {}),
     canManage: base.userId === userId && canWriteManagedFile(base, userId),
     externalAccessEnabled: isAttachmentExternalAccessEnabled(id),
     references,
@@ -842,11 +848,64 @@ app.get("/:id", (c) => {
   });
 });
 
+/** 同步先带来文件登记、后带来内容；内容没到之前打不开，也不能挂到图上。 */
+function isFileContentPending(file: { path: string | null }): boolean {
+  return !file.path || file.path.startsWith("pending-sync:");
+}
+
+/** 附件是否归文件库所有。同步过来的行没有 uploadSource，只能看它是不是挂在占位笔记下。 */
+function isFileLibraryAsset(file: FileAttachmentAccessRow): boolean {
+  return isManualFileManagerUpload(file) || Boolean(getDb().prepare(`
+    SELECT 1 FROM notes n JOIN notebooks nb ON nb.id = n.notebookId
+     WHERE n.id = ? AND n.title = ? AND n.isArchived = 1 AND nb.name = ?
+  `).get(file.noteId, HOLDER_NOTE_TITLE, HOLDER_NOTEBOOK_NAME));
+}
+
+/**
+ * 给图节点挂附件。图里记的必须是文件库里的附件：
+ * 笔记的附件会随笔记一起彻底删除，所以另存一份登记（共用同一个实体文件），只存一次。
+ */
+function prepareMindmapAttachment(c: Context, userId: string, mindmapId: string) {
+  const db = getDb();
+  const map = db.prepare(`SELECT m.userId, m.workspaceId FROM mindmaps m WHERE m.id = ? AND NOT EXISTS (
+    SELECT 1 FROM knowledge_tree_nodes tree
+     WHERE tree.resourceType = 'mindmap' AND tree.resourceId = m.id AND tree.isDeleted = 1
+  )`).get(mindmapId) as { userId: string; workspaceId: string | null } | undefined;
+  if (!map) return c.json({ error: "思维导图不存在", code: "MINDMAP_NOT_FOUND" }, 404);
+  if (!canManageResource(map.userId, map.workspaceId, userId)) return c.json({ error: "无权修改此导图", code: "FORBIDDEN" }, 403);
+  const block = mindmapAttachmentBlock(db, map.workspaceId);
+  if (block === "FEATURE_DISABLED") return c.json({ error: "该功能在当前工作区已被管理员关闭", code: block, feature: "files" }, 403);
+  if (block) return c.json({ error: "电脑端同步团队空间时暂不支持给图添加附件，请在网页端添加", code: block }, 409);
+
+  const readFile = (id: string) => db.prepare("SELECT * FROM attachments WHERE id = ? AND trashedAt IS NULL").get(id) as (FileRow & FileAttachmentAccessRow) | undefined;
+  let file = readFile(c.req.param("id") || "");
+  if (!file || !resolveFileAttachmentAccess(file, userId).canDownload) return c.json({ error: "文件不存在或不可用", code: "FILE_NOT_FOUND" }, 404);
+  if ((file.workspaceId || null) !== (map.workspaceId || null) || (!file.workspaceId && file.userId !== map.userId)) {
+    return c.json({ error: "只能添加与图属于同一空间的文件", code: "FILE_SCOPE_MISMATCH" }, 409);
+  }
+  if (isFileContentPending(file)) {
+    return c.json({ error: "文件内容还没有同步完成，请稍后再试", code: "ATTACHMENT_BLOB_NOT_READY" }, 409);
+  }
+  if (!isFileLibraryAsset(file)) {
+    if (!hasKnowledgeCapability(resolveResourceKnowledgeAccess("note", file.noteId, userId), "canReshare")) {
+      return c.json({ error: "无权将此文件用到图里", code: "FILE_RESHARE_FORBIDDEN" }, 403);
+    }
+    const { noteId } = ensureHolderNote(userId, map.workspaceId);
+    const existing = db.prepare("SELECT id FROM attachments WHERE noteId = ? AND path = ? AND trashedAt IS NULL LIMIT 1")
+      .get(noteId, file.path) as { id: string } | undefined;
+    file = readFile(existing?.id ?? createDeduplicatedAttachmentRow({
+      source: file, noteId, userId, workspaceId: map.workspaceId, uploadSource: FILE_MANAGER_UPLOAD_SOURCE,
+    }).id)!;
+  }
+  return c.json({ ...toFileOut(file), primaryNote: null, accessUrls: createUserAttachmentAccessUrls(userId, [file]) });
+}
+
 // Authorization preflight only: the editor's normal save owns reference indexing.
 app.post("/:id/prepare-insert", async (c) => {
   const userId = c.req.header("X-User-Id") || "";
   if (!userId) return c.json({ error: "未授权", code: "UNAUTHORIZED" }, 401);
   const body = await c.req.json().catch(() => null);
+  if (typeof body?.mindmapId === "string" && body.mindmapId.trim()) return prepareMindmapAttachment(c, userId, body.mindmapId);
   if (typeof body?.noteId !== "string" || !body.noteId.trim()) return c.json({ error: "请选择目标笔记", code: "INVALID_NOTE" }, 400);
   const db = getDb();
   const note = db.prepare("SELECT id,userId,workspaceId,isTrashed FROM notes WHERE id=?").get(body.noteId) as
@@ -1200,6 +1259,9 @@ function pickExt(filename: string | undefined, mime: string): string {
   return MIME_TO_EXT[mime.toLowerCase()] || "bin";
 }
 
+const HOLDER_NOTEBOOK_NAME = "文件管理（自动）";
+const HOLDER_NOTE_TITLE = "未归档文件";
+
 /**
  * 获取（或懒创建）某 scope 的"未归档文件" holder note。
  *
@@ -1217,9 +1279,6 @@ function ensureHolderNote(
   workspaceId: string | null,
 ): { notebookId: string; noteId: string } {
   const db = getDb();
-
-  const HOLDER_NOTEBOOK_NAME = "文件管理（自动）";
-  const HOLDER_NOTE_TITLE = "未归档文件";
 
   let notebookId = "";
   let noteId = "";

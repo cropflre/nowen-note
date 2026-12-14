@@ -55,6 +55,7 @@ import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
 import { applyRemoteChanges, validateEncryptedRemoteNotes } from "./applyLocal";
 import type { RemoteEntityPayload } from "./applyLocal";
+import { resolveMissingNoteNotebooks } from "./missingNotebooks";
 import type { RemoteSnapshotPage, SyncRemoteClient } from "./remote";
 import { isSyncEntityType, type SyncEntityType } from "./types";
 import { normalizeNoteThemeId } from "../lib/noteThemeId";
@@ -314,7 +315,7 @@ export function readLocalState(
     case "attachment":
       // 只上传元数据，绝不含 path（服务器本机路径对其他设备无意义）。
       return (db.prepare(`
-        SELECT id, noteId, filename, mimeType, size, hash
+        SELECT id, noteId, filename, mimeType, size, hash, uploadSource
         FROM attachments WHERE userId = ? AND workspaceId IS NULL
       `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "attachment" as const,
@@ -427,7 +428,8 @@ function normalizeComparableField(key: string, value: unknown): string | null {
 function payloadEquals(
   a: Record<string, unknown> | undefined,
   b: Record<string, unknown> | undefined,
-  ignore: string[] = ["updatedAt", "version", "encryptedBlocksVersion", "excelRevision"],
+  // uploadSource：旧服务端不返回附件来源，来源不同也不是内容冲突。
+  ignore: string[] = ["updatedAt", "version", "encryptedBlocksVersion", "excelRevision", "uploadSource"],
 ): boolean {
   if (!a || !b) return false;
   for (const key of Object.keys(a)) {
@@ -662,11 +664,18 @@ export async function runBootstrap(
       });
 
     if (toApply.length > 0) {
+      const missingNotebooks = await resolveMissingNoteNotebooks({
+        db,
+        items: toApply,
+        scope: { scopeKey: SYNC_PERSONAL_SCOPE_KEY, workspaceId: null },
+        fetchSnapshotPage: (seekCursor, limit) => client.snapshot(seekCursor, 0, limit),
+      });
+      const effectiveToApply = missingNotebooks.length > 0 ? [...missingNotebooks, ...toApply] : toApply;
       runWithOutboxSuppressed(() => {
         runChangeFeedSuppressed(db, () => {
           // 按依赖顺序应用：父实体先于子实体。
           for (const entityType of BOOTSTRAP_ENTITY_ORDER) {
-            const batch = toApply.filter((i) => i.entityType === entityType);
+            const batch = effectiveToApply.filter((i) => i.entityType === entityType);
             if (batch.length === 0) continue;
             const result = applyRemoteChanges(db, batch, { userId });
             pulled += result.applied;
@@ -839,13 +848,22 @@ export async function runBootstrap(
     }
 
     const windowItems = [...windowUpserts, ...pendingDeletes];
+    const missingWindowNotebooks = await resolveMissingNoteNotebooks({
+      db,
+      items: windowItems,
+      scope: { scopeKey: SYNC_PERSONAL_SCOPE_KEY, workspaceId: null },
+      fetchSnapshotPage: (seekCursor, limit) => client.snapshot(seekCursor, 0, limit),
+    });
+    const effectiveWindowItems = missingWindowNotebooks.length > 0
+      ? [...missingWindowNotebooks, ...windowItems]
+      : windowItems;
     db.transaction(captureLocalEdits)();
-    if (windowItems.length > 0) {
+    if (effectiveWindowItems.length > 0) {
       runWithOutboxSuppressed(() => {
         runChangeFeedSuppressed(db, () => {
           // 仍按依赖顺序：父实体先于子实体。
           for (const entityType of BOOTSTRAP_ENTITY_ORDER) {
-            const batch = windowItems.filter((i) => i.entityType === entityType);
+            const batch = effectiveWindowItems.filter((i) => i.entityType === entityType);
             if (batch.length === 0) continue;
             const result = applyRemoteChanges(db, batch, { userId });
             for (const item of result.pendingConflicts) {

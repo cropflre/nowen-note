@@ -8,7 +8,7 @@ import JSZip from "jszip";
 const databaseDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-declarative-extension-test-"));
 process.env.NODE_ENV = "test";
 process.env.DB_PATH = path.join(databaseDirectory, "declarative-extension.test.db");
-delete process.env.NOWEN_EXTENSIONS_V21;
+process.env.NOWEN_EXTENSIONS_V21 = "0";
 
 const declarativeManifest = {
   id: "acme.productivity-pack",

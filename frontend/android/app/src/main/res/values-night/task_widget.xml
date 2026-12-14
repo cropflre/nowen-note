@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="task_widget_background">#182336</color>
+    <color name="task_widget_heading">#A9C9FF</color>
+    <color name="task_widget_text">#E9F0FE</color>
+</resources>

@@ -10,7 +10,7 @@ import type {
   FinanceSubscriptionKind,
   FinanceSubscriptionStatus,
 } from "./financeTypes";
-import { Field, Modal, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
+import { Field, Modal, Segmented, CategoryOptions, financeErrorMessage, inputClass, useFinance } from "./financeUi";
 import AccountSelect from "./AccountSelect";
 
 interface SubscriptionDialogProps {
@@ -273,11 +273,7 @@ export default function SubscriptionDialog({ open, editing, onClose }: Subscript
               className={inputClass}
             >
               <option value="">{t("finance.common.optional")}</option>
-              {expenseCategories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {categoryLabel(t, "expense", cat.systemKey, cat.name)}
-                </option>
-              ))}
+              <CategoryOptions categories={expenseCategories} />
             </select>
           </Field>
         </div>

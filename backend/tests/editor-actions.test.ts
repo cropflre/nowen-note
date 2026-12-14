@@ -147,7 +147,7 @@ test("contributions list editor actions only behind the gate and with every gran
   const revoked = await (await app.request("/plugins/contributions", { headers: { "X-User-Id": VIEWER } })).json() as any[];
   assert.equal(revoked.find((item) => item.pluginId === "probe-sample.needs-grant")?.editorActions, undefined);
   assert.equal((await run("probe-sample.needs-grant", "keys", { noteId: "ea-note", editor: "markdown" })).json.code, "PLUGIN_PERMISSION_DENIED");
-  delete process.env.NOWEN_EDITOR_ACTIONS;
+  process.env.NOWEN_EDITOR_ACTIONS = "0";
   try {
     const off = await (await app.request("/plugins/contributions", { headers: { "X-User-Id": VIEWER } })).json() as any[];
     assert.equal(off.some((item) => item.editorActions), false);

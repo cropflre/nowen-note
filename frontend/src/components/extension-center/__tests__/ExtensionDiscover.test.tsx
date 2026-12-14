@@ -65,6 +65,16 @@ describe("Extension Center discover", () => {
     expect(host.textContent).toContain("extensionCenter.discover.sourceFailed|Mirror");
   });
 
+  it("shows the submitting author without labeling community plugins as official", async () => {
+    const plugin = { ...writer, id: "community.u0123456789abcdef.demo.writer", publisher: "community", author: "插件小工坊", trustLevel: "community" };
+    mocks.api.registryIndex.mockResolvedValue({ extensions: [plugin] });
+    await render();
+    const card = host.querySelector('[data-extension-card="plugin:community.u0123456789abcdef.demo.writer"]');
+    expect(card?.textContent).toContain("插件小工坊");
+    expect(card?.textContent).toContain("extensionCenter.badge.community");
+    expect(card?.textContent).not.toContain("extensionCenter.badge.official");
+  });
+
   it("installs only after the administrator confirms the real permission list", async () => {
     await render();
     mocks.confirm.mockResolvedValueOnce(false);

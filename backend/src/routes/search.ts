@@ -23,6 +23,7 @@ import {
 import { ensureSearchNotebookExclusionsTable } from "../services/searchNotebookExclusions";
 import { TOKEN_NOTEBOOK_SCOPE_HEADER, tokenNotebookScopeFromHeader } from "../services/apiTokenNotebookAccess";
 import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "../services/knowledgeTreeRootDocuments";
+import { collectFlowchartTexts, isFlowchartData } from "../lib/flowchartData";
 import searchExclusionsRouter from "./search-exclusions";
 
 const app = new Hono();
@@ -742,6 +743,7 @@ type MindMapSearchRow = {
 function parseMindMapSearchValues(raw: string): string[] {
   try {
     const parsed = JSON.parse(raw) as { root?: unknown };
+    if (isFlowchartData(parsed)) return collectFlowchartTexts(parsed);
     const root = parsed && typeof parsed === "object" && "root" in parsed ? parsed.root : parsed;
     const values: string[] = [];
     const stack: unknown[] = root ? [root] : [];

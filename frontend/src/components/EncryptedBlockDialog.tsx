@@ -12,9 +12,10 @@ import { ENCRYPTED_NOTE_LEAVE_EVENT, validateEncryptedNotePlaintext } from "@/li
 import { getOfflineQueueStorageKey } from "@/lib/offlineQueue";
 import { useEncryptedAutoLock } from "@/lib/encryptedNotes/useAutoLock";
 
-/** New and unlocked plaintext stays in this temporary editor. Selected text already existed in the ordinary document. */
-export default function EncryptedBlockDialog({ source, initialContent, onCommit, onClose }: {
+/** 只有明确确认解除加密后，才允许把解锁的正文写回普通笔记。 */
+export default function EncryptedBlockDialog({ source, initialContent, onCommit, onRemoveEncryption, onClose }: {
   source?: string; initialContent?: { plaintext: string; format: "markdown" | "tiptap-json" };
+  onRemoveEncryption?: (plaintext: string) => void;
   onCommit?: (ciphertext: string) => void | Promise<void>; onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -22,6 +23,7 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
   const [password, setPassword] = useState(""); const [confirmation, setConfirmation] = useState("");
   const [body, setBody] = useState(initialContent?.plaintext || ""); const [initialBody, setInitialBody] = useState(initialContent?.plaintext || "");
   const [unlocked, setUnlocked] = useState(!source); const [busy, setBusy] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<ReturnType<typeof readEncryptedBlock> | null>(null);
   const [recoveredDraft, setRecoveredDraft] = useState(false);
@@ -39,6 +41,7 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
   const dirty = unlocked && (recoveredDraft || body !== initialBody);
   useEncryptedAutoLock(!securing && Boolean(password || confirmation || (!lockFailed && (body || busy || (unlocked && source)))), () => { void autoLock(); });
   async function autoLock() {
+    setConfirmRemoval(false);
     if (lockFailed) { setPassword(""); setConfirmation(""); return; }
     if (initialContent && !password && !draft) { onClose(); return; }
     const plaintext = body; const key = password; const current = envelope;
@@ -72,7 +75,7 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
   useEffect(() => {
     const scope = getOfflineQueueStorageKey();
     const leave = (event: BeforeUnloadEvent) => { if (dirty || draft || busy || lockFailed) { event.preventDefault(); event.returnValue = ""; } };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); close(); } };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); if (confirmRemoval) setConfirmRemoval(false); else close(); } };
     const account = () => { if (getOfflineQueueStorageKey() !== scope) { operation.current?.abort(); cryptoSession.current?.close(); cryptoSession.current = null; recovery.current = null; onClose(); } };
     const navigation = (event: Event) => { if (dirty || draft || busy || lockFailed) event.preventDefault(); else onClose(); };
     window.addEventListener("beforeunload", leave); window.addEventListener("keydown", escape);
@@ -80,7 +83,7 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
     window.addEventListener(ENCRYPTED_NOTE_LEAVE_EVENT, navigation);
     return () => { window.removeEventListener("beforeunload", leave); window.removeEventListener("keydown", escape);
       window.removeEventListener("nowen:token-changed", account); window.removeEventListener("nowen:server-url-changed", account); window.removeEventListener(ENCRYPTED_NOTE_LEAVE_EVENT, navigation); };
-  }, [dirty, busy, draft, lockFailed]);
+  }, [dirty, busy, draft, lockFailed, confirmRemoval]);
   // A separate mount-only cleanup avoids aborting an operation during an ordinary state update.
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; operation.current?.abort(); cryptoSession.current?.close(); cryptoSession.current = null; recovery.current = null; }; }, []);
   async function perform(save: boolean) {
@@ -124,11 +127,22 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
     }
     finally { if (operation.current === controller) { operation.current = null; if (mounted.current) setBusy(false); } }
   }
+  const canRemove = Boolean(source && unlocked && onCommit && onRemoveEncryption && !native && !busy);
+  function removeEncryption() {
+    if (!confirmRemoval || !canRemove || !cryptoSession.current || !onRemoveEncryption) return;
+    try {
+      validateEncryptedNotePlaintext(body, format);
+      onRemoveEncryption(body);
+    } catch {
+      setConfirmRemoval(false); setError(t("encryptedBlock.removalFailed")); return;
+    }
+    onClose();
+  }
   return createPortal(<div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/40 p-4">
     <section role="dialog" aria-modal="true" aria-label={t("encryptedBlock.ariaDialog")} className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-xl border border-app-border bg-app-bg p-5 shadow-xl">
       <h2>{initialContent ? t("encryptedBlock.selectedText") : !source ? t("encryptedBlock.insert") : unlocked ? t("encryptedBlock.edit") : t("encryptedBlock.unlockContent")}</h2>
       {!source && initialContent && <p className="text-xs text-tx-secondary">{t("encryptedBlock.historyHint")}</p>}
-      <p className="text-xs text-tx-secondary">{t("encryptedUi.forgotPassword")}</p>
+      <p className="text-xs text-tx-secondary">{t(source && !unlocked && onRemoveEncryption ? "encryptedBlock.unlockHint" : "encryptedUi.forgotPassword")}</p>
       {native && <p role="alert">{t("encryptedUi.nativeUnsupported")}</p>}
       {source && !envelope && <p role="alert">{t("encryptedBlock.unsupportedContent")}</p>}
       {error && <p role="alert" className="text-red-500">{error}</p>}
@@ -141,8 +155,17 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
         ? <textarea aria-label={t("encryptedBlock.temporaryBody")} value={body} readOnly={!onCommit || busy} onChange={(event) => setBody(event.target.value)} spellCheck={false} className="min-h-48 resize-y rounded border border-app-border bg-app-bg p-3 font-mono" />
         : <EncryptedNoteRichTextEditor initialContent={initialBody} editable={Boolean(onCommit) && !busy} onChange={setBody} />
         : <Button type="submit" form={passwordFormId} disabled={native || busy || (!envelope && !lockFailed) || !password}>{busy ? t("encryptedUi.unlocking") : t("encryptedUi.unlock")}</Button>}
-      <div className="flex gap-2">{unlocked && onCommit && <Button disabled={native || busy || (isNew ? !hasStrongNewPassphrase(password) || password !== confirmation : !cryptoSession.current)} onClick={() => void perform(true)}>{busy ? t("encryptedBlock.encrypting") : initialContent && isNew ? t("encryptedBlock.encrypt") : t("encryptedUi.save")}</Button>}
-        <Button disabled={busy} variant="outline" onClick={close}>{t("encryptedUi.close")}</Button></div>
+      {canRemove && confirmRemoval ? <>
+        <p role="alert" className="text-sm text-tx-primary">{t("encryptedBlock.removalHint")}</p>
+        <div className="flex flex-wrap gap-2 max-md:[&>button]:min-h-10">
+          <Button autoFocus variant="outline" onClick={() => setConfirmRemoval(false)}>{t("common.cancel")}</Button>
+          <Button onClick={removeEncryption}>{t("encryptedBlock.confirmRemoval")}</Button>
+        </div>
+      </> : <div className="flex flex-wrap gap-2 max-md:[&>button]:min-h-10">
+        {unlocked && onCommit && <Button disabled={native || busy || (isNew ? !hasStrongNewPassphrase(password) || password !== confirmation : !cryptoSession.current)} onClick={() => void perform(true)}>{busy ? t("encryptedBlock.encrypting") : initialContent && isNew ? t("encryptedBlock.encrypt") : t("encryptedUi.save")}</Button>}
+        <Button disabled={busy} variant="outline" onClick={close}>{t("encryptedUi.close")}</Button>
+        {canRemove && <Button variant="outline" className="ml-auto" onClick={() => { setError(""); setConfirmRemoval(true); }}>{t("encryptedBlock.removeEncryption")}</Button>}
+      </div>}
       {!onCommit && <p className="text-xs text-tx-secondary">{t("encryptedUi.readOnly")}</p>}
     </section>
   </div>, document.body);

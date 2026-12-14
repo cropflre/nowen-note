@@ -172,12 +172,11 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
       });
       emitKnowledgeTreeRefresh("mobile-lite-mindmap-created");
       pushMindMapAppPath(node.resourceId);
-      actions.setViewMode("mindmaps");
     } catch (err) {
       console.error("[MobileLite] create mindmap failed:", err);
       toast.error((err instanceof Error && err.message) || t("noteList.createFailed"));
     }
-  }, [actions, resolveCurrentParentId, t]);
+  }, [resolveCurrentParentId, t]);
 
   const createExcel = useCallback(async (title: string) => {
     const trimmed = title.trim();

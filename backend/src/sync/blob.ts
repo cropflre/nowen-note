@@ -18,7 +18,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type Database from "better-sqlite3";
 
-import { SYNC_V2_BLOB_PATH } from "./constants";
+import { SYNC_PERSONAL_SCOPE_KEY, SYNC_V2_BLOB_PATH, SYNC_V2_DIARY_BLOB_PATH } from "./constants";
 import { parseSyncScopeKey } from "./scope";
 import { SyncError, classifyHttpStatus } from "./errors";
 import { logSyncInfo, logSyncWarn } from "./log";
@@ -27,11 +27,17 @@ import type { RemoteCredentials } from "./remote";
 import {
   listPendingDownloads,
   listPendingUploads,
+  listUnconfirmedUploads,
+  listWorkspaceUploads,
   markAttachmentDownloadDeferred,
   markAttachmentDownloaded,
+  markRemoteCheckFailed,
+  markRemoteConfirmed,
+  markRemoteMissing,
   markUploadFailed,
   markUploaded,
   markUploading,
+  type WorkspaceUploadTarget,
 } from "./attachments";
 import {
   readAttachmentObject,
@@ -53,6 +59,9 @@ const DEFAULT_BATCH = 4;
  */
 const DEFAULT_CONCURRENCY = 2;
 
+/** 单轮核对服务端内容的团队附件数量；每个只发一次 HEAD。 */
+const DEFAULT_VERIFY_BATCH = 50;
+
 export interface BlobClientOptions {
   serverUrl: string;
   credential: RemoteCredentials;
@@ -71,7 +80,7 @@ export interface BlobTransferResult {
 }
 
 /** Parse only structured error metadata; never log or rethrow remote response text. */
-async function classifyBlobHttpFailure(res: Response, action: string): Promise<SyncError> {
+export async function classifyBlobHttpFailure(res: Response, action: string): Promise<SyncError> {
   let code: unknown;
   // HEAD responses have no body; text or HTML from reverse proxies is ignored.
   if (res.status !== 204 && res.status !== 304) {
@@ -106,8 +115,8 @@ export class SyncBlobClient {
     this.refreshToken = options.refreshToken;
   }
 
-  private url(attachmentId: string, scopeKey: string): string {
-    return `${this.base}${SYNC_V2_BLOB_PATH}/${encodeURIComponent(attachmentId)}?scopeKey=${encodeURIComponent(scopeKey)}`;
+  private url(attachmentId: string, scopeKey: string, basePath: string): string {
+    return `${this.base}${basePath}/${encodeURIComponent(attachmentId)}?scopeKey=${encodeURIComponent(scopeKey)}`;
   }
 
   private headers(extra?: Record<string, string>, tokenOverride?: string): Record<string, string> {
@@ -123,12 +132,13 @@ export class SyncBlobClient {
     init: RequestInit,
     scopeKey = "personal",
     retriedAuth = false,
+    basePath: string = SYNC_V2_BLOB_PATH,
   ): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Response;
     try {
-      response = await this.fetchImpl(this.url(attachmentId, scopeKey), {
+      response = await this.fetchImpl(this.url(attachmentId, scopeKey, basePath), {
         ...init,
         signal: controller.signal,
       });
@@ -147,10 +157,21 @@ export class SyncBlobClient {
       if (refreshed) {
         const nextHeaders = new Headers(init.headers);
         nextHeaders.set("Authorization", `Bearer ${refreshed}`);
-        return this.request(attachmentId, { ...init, headers: nextHeaders }, scopeKey, true);
+        return this.request(attachmentId, { ...init, headers: nextHeaders }, scopeKey, true, basePath);
       }
     }
     return response;
+  }
+
+  /** 说说附件通道（/diary-blobs），鉴权、超时和续期与笔记附件相同。 */
+  diaryRequest(
+    attachmentId: string,
+    method: "HEAD" | "GET" | "PUT",
+    scopeKey: string,
+    options: { headers?: Record<string, string>; body?: Uint8Array<ArrayBuffer> } = {},
+  ): Promise<Response> {
+    return this.request(attachmentId, { method, headers: this.headers(options.headers), body: options.body },
+      scopeKey, false, SYNC_V2_DIARY_BLOB_PATH);
   }
 
   /** 探测远端是否已有该二进制，避免重复上传（hash 去重下很常见）。 */
@@ -184,7 +205,12 @@ export class SyncBlobClient {
 
     // Content integrity and access failures must retain a stable code.
     // Never match against arbitrary response text or echo raw upstream content.
-    throw await classifyBlobHttpFailure(res, "上传失败");
+    const failure = await classifyBlobHttpFailure(res, "上传失败");
+    // 团队空间里元数据推送完成后仍 404，是服务端不允许当前账号修改这篇笔记。
+    if (res.status === 404 && scopeKey !== SYNC_PERSONAL_SCOPE_KEY) {
+      throw new SyncError("SCOPE_FORBIDDEN", failure.message);
+    }
+    throw failure;
   }
 
   /** 下载二进制。 */
@@ -256,10 +282,12 @@ function loadMeta(db: Database.Database, attachmentId: string): AttachmentMetaRo
 export async function pushAttachmentBlobs(
   db: Database.Database,
   client: SyncBlobClient,
-  options: { batchSize?: number; concurrency?: number; scopeKey?: string } = {},
+  options: { batchSize?: number; concurrency?: number; scopeKey?: string; workspace?: WorkspaceUploadTarget } = {},
 ): Promise<BlobTransferResult> {
   const expectedWorkspace = parseSyncScopeKey(options.scopeKey || "personal").workspaceId;
-  const rows = listPendingUploads(db,options.batchSize ?? DEFAULT_BATCH,expectedWorkspace);
+  const rows = options.workspace
+    ? listWorkspaceUploads(db, options.workspace, options.batchSize ?? DEFAULT_BATCH)
+    : listPendingUploads(db,options.batchSize ?? DEFAULT_BATCH,expectedWorkspace);
   const result: BlobTransferResult = { uploaded: 0, downloaded: 0, failed: 0, skipped: 0 };
   if (rows.length === 0) return result;
 
@@ -316,6 +344,32 @@ export async function pushAttachmentBlobs(
     });
   }
   return result;
+}
+
+/**
+ * 核对团队空间里状态是 synced、但没确认过服务端内容的附件。
+ *
+ * 旧版本把本机新增的团队附件在元数据回流时直接记成 synced，内容从未上传；换服务器后沿用的记录同理。
+ * 服务端没有内容的改回待上传。遇到网络或服务端错误就停下，下一轮接着核对。
+ */
+export async function verifyAttachmentBlobs(
+  db: Database.Database,
+  client: SyncBlobClient,
+  options: { scopeKey: string; workspace: WorkspaceUploadTarget; batchSize?: number },
+): Promise<void> {
+  for (const row of listUnconfirmedUploads(db, options.workspace, options.batchSize ?? DEFAULT_VERIFY_BATCH)) {
+    try {
+      if (await client.exists(row.attachmentId, options.scopeKey)) markRemoteConfirmed(db, row.attachmentId);
+      else markRemoteMissing(db, row.attachmentId);
+    } catch (error) {
+      markRemoteCheckFailed(db, row.attachmentId);
+      logSyncWarn("blob.verify-failed", {
+        entityId: row.attachmentId,
+        errorCode: error instanceof SyncError ? error.code : "SERVER_ERROR",
+      });
+      return;
+    }
+  }
 }
 
 /**

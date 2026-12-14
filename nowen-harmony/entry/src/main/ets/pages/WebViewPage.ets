@@ -13,6 +13,7 @@ import { getNetworkType } from '../services/NetworkMonitor';
 @Component
 struct WebViewPage {
   @State hasError: boolean = false;
+  @StorageProp('nowenTaskWidgetOpen') @Watch('onTaskWidgetOpen') taskWidgetOpen: boolean = false;
   private controller: webview.WebviewController = new webview.WebviewController();
   private host: NativeHost = new NativeHost(getContext(this) as common.UIAbilityContext, this.controller);
   private assets: WebAssets = new WebAssets(getContext(this) as common.UIAbilityContext, this.host.files);
@@ -39,6 +40,10 @@ struct WebViewPage {
     this.mainWindow?.off('keyboardHeightChange');
     this.mainWindow?.off('avoidAreaChange');
     this.net.unregister(() => {});
+  }
+
+  private onTaskWidgetOpen(): void {
+    if (this.ready && this.taskWidgetOpen) this.host.emit('TaskWidget', 'openTasks', {});
   }
 
   private updateNetwork(): void {

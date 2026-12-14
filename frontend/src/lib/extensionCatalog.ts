@@ -98,7 +98,7 @@ export function uiPlatformSupported(declared: readonly string[] | undefined, cur
 }
 
 export type PermissionRisk = "read" | "write" | "network" | "secrets";
-const NETWORK_PERMISSIONS = new Set(["external:fetch"]);
+const NETWORK_PERMISSIONS = new Set(["external:fetch", "ai:invoke"]);
 const SECRET_PERMISSIONS = new Set(["secrets:use"]);
 export function permissionRisk(permission: string): PermissionRisk {
   if (NETWORK_PERMISSIONS.has(permission)) return "network";
@@ -126,6 +126,7 @@ export interface ExtensionListing {
   name: string;
   description: string;
   publisher?: string;
+  author?: string;
   category: ExtensionCategory;
   keywords: string[];
   /** Sources that list this plugin, official first. */
@@ -178,6 +179,7 @@ export const BUILTIN_FEATURES: readonly BuiltinFeature[] = [
 export const FEATURED_EXTENSIONS: ReadonlyArray<{ key: string; reasonKey: string }> = [
   { key: "builtin:dashboard", reasonKey: "extensionCenter.featured.dashboard" },
   { key: "builtin:studio", reasonKey: "extensionCenter.featured.studio" },
+  { key: "plugin:nowenlab.novel-studio", reasonKey: "extensionCenter.featured.novelStudio" },
   { key: "plugin:nowenlab.wechat-capture", reasonKey: "extensionCenter.featured.wechatCapture" },
 ];
 
@@ -278,6 +280,8 @@ export function buildExtensionListings(input: BuildCatalogInput): ExtensionListi
       name: entry.extension.name || installed?.name || id,
       description: entry.extension.description || installed?.description || "",
       publisher: entry.extension.publisher,
+      author: entry.refs[0].official && entry.extension.publisher === "community" && typeof entry.extension.author === "string"
+        ? entry.extension.author : undefined,
       category: mapExtensionCategory([entry.extension.category, ...(entry.extension.categories || []), installed?.category]),
       keywords: [...new Set([...(entry.extension.keywords || []), ...(installed?.keywords || [])])],
       sources: entry.refs,
@@ -378,7 +382,7 @@ export function filterExtensionListings(
     if (filter.category && filter.category !== "all" && listing.category !== filter.category) return false;
     if (filter.installedOnly && (listing.kind !== "plugin" || listing.installState === "not-installed")) return false;
     if (!tokens.length) return true;
-    const haystack = [listing.name, listing.id, listing.description, listing.publisher || "", categoryLabel(listing.category), ...listing.keywords]
+    const haystack = [listing.name, listing.id, listing.description, listing.publisher || "", listing.author || "", categoryLabel(listing.category), ...listing.keywords]
       .join("\n").toLowerCase();
     return tokens.every((token) => haystack.includes(token));
   });

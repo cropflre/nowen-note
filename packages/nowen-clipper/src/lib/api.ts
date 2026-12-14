@@ -1,4 +1,5 @@
 import { getConfig, normalizeBaseUrl, storeRefreshedCredentials, type NowenClipperConfig } from "./storage";
+import type { WechatArticleSnapshot, WechatInboxSaveResult } from "./protocol";
 
 export interface ImportNotePayload {
   title: string;
@@ -322,6 +323,18 @@ export async function importNote(
   return requestJson(cfg, `/export/import?workspaceId=${scope}`, {
     method: "POST",
     body: JSON.stringify(body),
+  });
+}
+
+export async function saveToWechatInbox(
+  cfg: NowenClipperConfig,
+  article: WechatArticleSnapshot,
+): Promise<WechatInboxSaveResult> {
+  if (!cfg.serverUrl || !cfg.token) throw new Error("请登录 Nowen 服务器，再从原网页剪藏。");
+  return requestJson<WechatInboxSaveResult>(cfg, "/wechat-capture/clip", {
+    method: "POST",
+    body: JSON.stringify(article),
+    signal: AbortSignal.timeout(30_000),
   });
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AI_STORAGE_KEY } from "../src/ai-conversations/queue";
+import { CONTENT_SCRIPT_PROTOCOL_VERSION } from "../src/lib/protocol";
 import type { ArchiveSource, CapturedMessage, CapturePreview } from "../src/ai-conversations/types";
 
 test("one click saves the whole conversation, keeps saving new messages and keeps its boundaries", async (t) => {
@@ -30,7 +31,7 @@ test("one click saves the whole conversation, keeps saving new messages and keep
     runtime: { id: extensionId, getURL: (path: string) => `chrome-extension://${extensionId}/${path}`, openOptionsPage: async () => { optionsOpened += 1; }, onMessage: { addListener: (listener: any) => listeners.push(listener) } },
     storage: { local: store, sync: store, onChanged: { addListener: (listener: any) => changed.push(listener) } },
     tabs: { get: async (id: number) => ({ id, url: rawPreview.snapshot.sourceUrl }), create: async ({ url }: { url: string }) => { openedTabs.push(url); }, onRemoved: { addListener() {} }, sendMessage: async (_id: number, request: any) => {
-      if (request.type === "CONTENT_SCRIPT_PING") return { type: "CONTENT_SCRIPT_PONG", protocolVersion: "1" };
+      if (request.type === "CONTENT_SCRIPT_PING") return { type: "CONTENT_SCRIPT_PONG", protocolVersion: CONTENT_SCRIPT_PROTOCOL_VERSION };
       if (request.type === "AI_PREVIEW_CONTENT") { reads += 1; return { ok: true, preview: structuredClone(rawPreview) }; }
       return { ok: true };
     } },

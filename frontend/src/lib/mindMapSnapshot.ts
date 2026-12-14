@@ -1,12 +1,33 @@
-import type { MindMapData, MindMapNode } from "@/types";
+import type { FlowDiagram, MindMapBoundary, MindMapData, MindMapNode, MindMapRelation } from "@/types";
+import { ATTACHMENT_ROW_HEIGHT, getAttachmentNames, layoutAttachmentCaption, renderAttachmentCaption } from "@/lib/diagram/attachments";
+import { CONNECTOR_LABEL_FONT_SIZE, getConnectorExtent, getConnectorLabelPlacement } from "@/lib/diagram/connector";
+import { isFlowchartData } from "@/lib/diagram/flowData";
+import { buildFlowSnapshot, FLOW_EXPORT_TEXT_COLOR, renderFlowSnapshotBody } from "@/lib/diagram/flowSnapshot";
+import { DIAGRAM_FONT_FAMILY, escapeXml, safeColor } from "@/lib/diagram/svg";
+import type { MindMapNodeStyle } from "@/lib/mindMapAppearance";
+import { getMarkerInnerSvg, resolveMindMapMarkers } from "@/lib/mindMapMarkers";
+import {
+  getMarkerRowWidth,
+  getMindMapNodeIconWidth,
+  MARKER_ICON_GAP,
+  MARKER_ICON_SIZE,
+  measureMindMapNode,
+  MINDMAP_SNAPSHOT_METRICS,
+} from "@/lib/mindMapNodeMetrics";
+import {
+  buildRelationGeometry,
+  DEFAULT_RELATION_COLOR,
+  resolveRelationStyle,
+  usesLegacyRelationStyle,
+} from "@/lib/mindMapRelationGeometry";
 import { computeLayoutBounds } from "@/lib/mindmapViewport";
 
-const NODE_H = 38;
-const NODE_MIN_W = 88;
-const NODE_MAX_W = 520;
-const NODE_CHAR_W = 13;
+const NODE_H = MINDMAP_SNAPSHOT_METRICS.height;
 const H_GAP = 52;
 const V_GAP = 14;
+const TEXT_INSET = 13;
+/** 自动宽度的节点为附件名最多加宽到这里。 */
+const MAX_CAPTION_WIDTH = 200;
 const DEFAULT_MAX_NODES = 240;
 
 const DEPTH_COLORS = [
@@ -26,6 +47,9 @@ export interface MindMapSnapshotNode {
   depth: number;
   parentId: string | null;
   style?: MindMapNode["style"];
+  markers?: string[];
+  /** 只有文件名，没有编号和地址。 */
+  attachmentNames?: string[];
 }
 
 export interface MindMapSnapshotEdge {
@@ -36,28 +60,41 @@ export interface MindMapSnapshotEdge {
 export interface MindMapSnapshot {
   nodes: MindMapSnapshotNode[];
   edges: MindMapSnapshotEdge[];
-  relations: Array<{ id: string; fromId: string; toId: string; label?: string }>;
-  boundaries: Array<{ id: string; nodeIds: string[]; color?: string; label?: string }>;
+  relations: MindMapRelation[];
+  boundaries: MindMapBoundary[];
   viewBox: string;
   bounds: { minX: number; minY: number; width: number; height: number };
   truncated: boolean;
+  /** 节点已按完整文字加宽，渲染时不截断。 */
+  fullText: boolean;
+  /** 流程图内容；有值时上面的节点、分支、关系线和外框都是空的。 */
+  flow?: FlowDiagram;
 }
 
 type MutableLayoutNode = MindMapSnapshotNode & {
   children: MutableLayoutNode[];
 };
 
-function clampNodeWidth(width: number): number {
-  return Math.max(NODE_MIN_W, Math.min(Math.round(width), NODE_MAX_W));
+function nodeFontSize(depth: number): number {
+  return depth === 0 ? 14 : 13;
 }
 
-function measureNode(node: Pick<MindMapNode, "text" | "width">) {
-  const text = String(node.text || "未命名主题");
-  const autoWidth = Math.max(NODE_MIN_W, Math.min(text.length * NODE_CHAR_W + 34, 280));
-  const width = typeof node.width === "number" && Number.isFinite(node.width)
-    ? clampNodeWidth(node.width)
-    : autoWidth;
-  return { width, height: NODE_H };
+function measureNode(node: MindMapNode, depth: number, fullText: boolean, attachmentNames: string[]) {
+  const size = measureMindMapNode(
+    { text: String(node.text || "未命名主题"), width: node.width },
+    MINDMAP_SNAPSHOT_METRICS,
+    {
+      iconWidth: getMindMapNodeIconWidth(node, { markersOnly: true }),
+      // 中心主题是粗体，多留一点宽度。
+      fitText: fullText ? { fontSize: nodeFontSize(depth) * (depth === 0 ? 1.08 : 1) } : undefined,
+    },
+  );
+  if (attachmentNames.length === 0) return size;
+  const captionWidth = layoutAttachmentCaption(attachmentNames, MAX_CAPTION_WIDTH).width + TEXT_INSET * 2;
+  return {
+    width: node.width === undefined ? Math.max(size.width, captionWidth) : size.width,
+    height: size.height + ATTACHMENT_ROW_HEIGHT,
+  };
 }
 
 function subtreeHeight(node: MutableLayoutNode): number {
@@ -114,13 +151,15 @@ function buildTree(
   depth: number,
   parentId: string | null,
   budget: { remaining: number; truncated: boolean },
+  fullText: boolean,
 ): MutableLayoutNode | null {
   if (budget.remaining <= 0) {
     budget.truncated = true;
     return null;
   }
   budget.remaining -= 1;
-  const measured = measureNode(node);
+  const attachmentNames = getAttachmentNames(node.attachments);
+  const measured = measureNode(node, depth, fullText, attachmentNames);
   const current: MutableLayoutNode = {
     id: String(node.id || `snapshot-${depth}-${budget.remaining}`),
     text: String(node.text || "未命名主题"),
@@ -131,11 +170,13 @@ function buildTree(
     depth,
     parentId,
     style: node.style,
+    markers: node.markers,
+    ...(attachmentNames.length > 0 ? { attachmentNames } : {}),
     children: [],
   };
   if (!node.collapsed && Array.isArray(node.children)) {
     for (const child of node.children) {
-      const built = buildTree(child, depth + 1, current.id, budget);
+      const built = buildTree(child, depth + 1, current.id, budget, fullText);
       if (built) current.children.push(built);
       if (budget.remaining <= 0) {
         if (node.children.indexOf(child) < node.children.length - 1) budget.truncated = true;
@@ -176,14 +217,22 @@ function layoutSide(
 
 export function buildMindMapSnapshot(
   data: MindMapData,
-  options: { maxNodes?: number; padding?: number } = {},
+  options: { maxNodes?: number; padding?: number; fullText?: boolean } = {},
 ): MindMapSnapshot {
+  if (isFlowchartData(data)) {
+    const snapshot = buildFlowSnapshot(data.flow, { maxNodes: options.maxNodes ?? DEFAULT_MAX_NODES, padding: options.padding });
+    return { nodes: [], edges: [], relations: [], boundaries: [], fullText: true, ...snapshot };
+  }
   if (!data?.root) throw new Error("Invalid mind map data");
+  const fullText = options.fullText === true;
   const budget = {
-    remaining: Math.max(1, Math.min(options.maxNodes ?? DEFAULT_MAX_NODES, 1000)),
+    // 导出传 Infinity 表示不限节点数；嵌入和分享仍有上限。
+    remaining: options.maxNodes === Infinity
+      ? Number.MAX_SAFE_INTEGER
+      : Math.max(1, Math.min(options.maxNodes ?? DEFAULT_MAX_NODES, 1000)),
     truncated: false,
   };
-  const root = buildTree(data.root, 0, null, budget);
+  const root = buildTree(data.root, 0, null, budget, fullText);
   if (!root) throw new Error("Mind map root is missing");
 
   root.x = 0;
@@ -217,16 +266,33 @@ export function buildMindMapSnapshot(
     }
   }
 
+  const relations = (data.relations || []).filter(
+    (relation) => visibleIds.has(relation.fromId) && visibleIds.has(relation.toId),
+  );
+
   const padding = Math.max(16, options.padding ?? 42);
   const rawBounds = computeLayoutBounds(nodes, padding);
+  const styledRelations = relations.filter((relation) => !usesLegacyRelationStyle(relation));
+  if (styledRelations.length > 0) {
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const margin = 12;
+    for (const relation of styledRelations) {
+      const geometry = buildRelationGeometry(relation, byId.get(relation.fromId)!, byId.get(relation.toId)!);
+      const extent = getConnectorExtent(geometry, relation.label);
+      rawBounds.minX = Math.min(rawBounds.minX, extent.minX - margin);
+      rawBounds.minY = Math.min(rawBounds.minY, extent.minY - margin);
+      rawBounds.maxX = Math.max(rawBounds.maxX, extent.maxX + margin);
+      rawBounds.maxY = Math.max(rawBounds.maxY, extent.maxY + margin);
+    }
+    rawBounds.width = rawBounds.maxX - rawBounds.minX;
+    rawBounds.height = rawBounds.maxY - rawBounds.minY;
+  }
   const viewBox = `${rawBounds.minX} ${rawBounds.minY} ${rawBounds.width} ${rawBounds.height}`;
 
   return {
     nodes: nodes.map(({ children, ...node }) => { void children; return node; }),
     edges,
-    relations: (data.relations || []).filter(
-      (relation) => visibleIds.has(relation.fromId) && visibleIds.has(relation.toId),
-    ),
+    relations,
     boundaries: (data.boundaries || [])
       .map((boundary) => ({
         ...boundary,
@@ -241,28 +307,8 @@ export function buildMindMapSnapshot(
       height: rawBounds.height,
     },
     truncated: budget.truncated,
+    fullText,
   };
-}
-
-function escapeXml(value: unknown): string {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function safeColor(value: unknown, fallback: string): string {
-  const color = String(value || "").trim();
-  if (
-    /^#[0-9a-f]{3,8}$/i.test(color) ||
-    /^rgba?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?(?:\s*,\s*[\d.]+%?)?\s*\)$/i.test(color) ||
-    /^hsla?\(\s*[\d.]+(?:deg)?\s*,\s*[\d.]+%\s*,\s*[\d.]+%(?:\s*,\s*[\d.]+%?)?\s*\)$/i.test(color)
-  ) {
-    return color;
-  }
-  return fallback;
 }
 
 function colorForNode(node: MindMapSnapshotNode) {
@@ -284,19 +330,47 @@ function edgePath(from: MindMapSnapshotNode, to: MindMapSnapshotNode): string {
   return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
 }
 
-function displayText(node: MindMapSnapshotNode): string {
-  const approxChars = Math.max(4, Math.floor((node.width - 26) / 7.2));
+function displayText(node: MindMapSnapshotNode, iconWidth: number): string {
+  const approxChars = Math.max(4, Math.floor((node.width - 26 - iconWidth) / 7.2));
   return node.text.length > approxChars ? `${node.text.slice(0, Math.max(1, approxChars - 1))}…` : node.text;
 }
 
-export function mindMapSnapshotToSvg(
-  snapshot: MindMapSnapshot,
-  options: { title?: string; background?: string; className?: string } = {},
+function renderMarkers(node: MindMapSnapshotNode): string {
+  const scale = MARKER_ICON_SIZE / 16;
+  const y = node.y + (NODE_H - MARKER_ICON_SIZE) / 2;
+  return resolveMindMapMarkers(node.markers).map((marker, index) => {
+    const x = node.x + TEXT_INSET + index * (MARKER_ICON_SIZE + MARKER_ICON_GAP);
+    return `<g data-mindmap-marker="${escapeXml(marker.id)}" transform="translate(${x} ${y}) scale(${scale})">${getMarkerInnerSvg(marker)}</g>`;
+  }).join("");
+}
+
+function renderStyledRelation(
+  relation: MindMapRelation,
+  from: MindMapSnapshotNode,
+  to: MindMapSnapshotNode,
+  strokeScaling: string,
 ): string {
+  const style = resolveRelationStyle(relation);
+  const geometry = buildRelationGeometry(relation, from, to);
+  const dash = style.line === "dashed" ? ' stroke-dasharray="6 3"' : "";
+  const arrows = geometry.arrows.map((path) => `<path d="${path}" fill="${style.color}"/>`).join("");
+  let label = "";
+  if (relation.label) {
+    const placement = getConnectorLabelPlacement(geometry.label);
+    const color = style.color === DEFAULT_RELATION_COLOR ? "#b45309" : style.color;
+    label = `<text x="${placement.x}" y="${placement.y}" text-anchor="${placement.textAnchor}" font-family="${DIAGRAM_FONT_FAMILY}" font-size="${CONNECTOR_LABEL_FONT_SIZE}" fill="${color}">${escapeXml(relation.label)}</text>`;
+  }
+  return `<g><path d="${geometry.path}" fill="none" stroke="${style.color}" stroke-width="1.8"${dash}${strokeScaling}/>${arrows}${label}</g>`;
+}
+
+/** 图形主体，不含外层 svg 标签；嵌入快照和文件导出共用。 */
+export function renderMindMapSnapshotBody(
+  snapshot: MindMapSnapshot,
+  options: { nodeStyle?: MindMapNodeStyle; scaleStrokes?: boolean } = {},
+): string {
+  if (snapshot.flow) return renderFlowSnapshotBody(snapshot.flow, options);
   const byId = new Map(snapshot.nodes.map((node) => [node.id, node]));
-  const background = options.background ? safeColor(options.background, "#ffffff") : "";
-  const className = escapeXml(options.className || "nowen-mindmap-snapshot");
-  const title = escapeXml(options.title || "思维导图");
+  const strokeScaling = options.scaleStrokes ? "" : ' vector-effect="non-scaling-stroke"';
 
   const boundaries = snapshot.boundaries.map((boundary) => {
     const nodes = boundary.nodeIds.map((id) => byId.get(id)).filter(Boolean) as MindMapSnapshotNode[];
@@ -314,7 +388,7 @@ export function mindMapSnapshotToSvg(
     const from = byId.get(edge.fromId);
     const to = byId.get(edge.toId);
     return from && to
-      ? `<path d="${edgePath(from, to)}" fill="none" stroke="#94a3b8" stroke-opacity="0.58" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`
+      ? `<path d="${edgePath(from, to)}" fill="none" stroke="#94a3b8" stroke-opacity="0.58" stroke-width="1.6"${strokeScaling}/>`
       : "";
   }).join("");
 
@@ -322,25 +396,51 @@ export function mindMapSnapshotToSvg(
     const from = byId.get(relation.fromId);
     const to = byId.get(relation.toId);
     if (!from || !to) return "";
+    if (!usesLegacyRelationStyle(relation)) return renderStyledRelation(relation, from, to, strokeScaling);
     const fx = from.x + from.width / 2;
     const fy = from.y + from.height / 2;
     const tx = to.x + to.width / 2;
     const ty = to.y + to.height / 2;
     const mx = (fx + tx) / 2;
     const my = (fy + ty) / 2 - 36;
-    return `<g><path d="M${fx},${fy} Q${mx},${my} ${tx},${ty}" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="6 3" vector-effect="non-scaling-stroke"/>${relation.label ? `<text x="${mx}" y="${my - 6}" text-anchor="middle" font-size="11" fill="#b45309">${escapeXml(relation.label)}</text>` : ""}</g>`;
+    return `<g><path d="M${fx},${fy} Q${mx},${my} ${tx},${ty}" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="6 3"${strokeScaling}/>${relation.label ? `<text x="${mx}" y="${my - 6}" text-anchor="middle" font-size="11" fill="#b45309">${escapeXml(relation.label)}</text>` : ""}</g>`;
   }).join("");
 
   const nodes = snapshot.nodes.map((node) => {
-    const color = colorForNode(node);
-    const fontSize = node.depth === 0 ? 14 : 13;
+    // 简洁样式只保留中心主题的卡片，与画布一致。
+    const color = options.nodeStyle === "minimal" && node.depth > 0
+      ? { bg: "transparent", text: "#374151", border: "none" }
+      : colorForNode(node);
+    const fontSize = nodeFontSize(node.depth);
     const fontWeight = node.depth === 0 ? 700 : 500;
-    const textX = node.x + 13;
-    const textY = node.y + node.height / 2 + 4.5;
-    return `<g data-mindmap-node-id="${escapeXml(node.id)}"><title>${escapeXml(node.text)}</title><rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="11" fill="${color.bg}" stroke="${color.border}" stroke-width="1"/><text x="${textX}" y="${textY}" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" font-size="${fontSize}" font-weight="${fontWeight}" fill="${color.text}">${escapeXml(displayText(node))}</text></g>`;
+    const iconWidth = getMarkerRowWidth(node.markers);
+    const textX = node.x + TEXT_INSET + iconWidth;
+    const textY = node.y + NODE_H / 2 + 4.5;
+    const text = snapshot.fullText ? node.text : displayText(node, iconWidth);
+    const names = node.attachmentNames ?? [];
+    const attachments = names.length > 0
+      ? renderAttachmentCaption(
+        layoutAttachmentCaption(names, node.width - TEXT_INSET * 2),
+        { x: node.x + TEXT_INSET, y: node.y + NODE_H - 8 },
+        color.text,
+      )
+      : "";
+    return `<g data-mindmap-node-id="${escapeXml(node.id)}"><title>${escapeXml([node.text, ...names].join("\n"))}</title><rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="11" fill="${color.bg}" stroke="${color.border}" stroke-width="1"/>${renderMarkers(node)}<text x="${textX}" y="${textY}" font-family="${DIAGRAM_FONT_FAMILY}" font-size="${fontSize}" font-weight="${fontWeight}" fill="${color.text}">${escapeXml(text)}</text>${attachments}</g>`;
   }).join("");
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="${className}" data-nowen-mindmap-snapshot="1" role="img" aria-label="${title}" viewBox="${snapshot.viewBox}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%">${background ? `<rect x="${snapshot.bounds.minX}" y="${snapshot.bounds.minY}" width="${snapshot.bounds.width}" height="${snapshot.bounds.height}" fill="${background}"/>` : ""}<title>${title}</title>${boundaries}${edges}${relations}${nodes}</svg>`;
+  return `${boundaries}${edges}${relations}${nodes}`;
+}
+
+export function mindMapSnapshotToSvg(
+  snapshot: MindMapSnapshot,
+  options: { title?: string; background?: string; className?: string } = {},
+): string {
+  const background = options.background ? safeColor(options.background, "#ffffff") : "";
+  const className = escapeXml(options.className || "nowen-mindmap-snapshot");
+  const title = escapeXml(options.title || "思维导图");
+  // 没有底色的流程图文字默认跟随页面颜色；自带白底时要固定成深色。
+  const color = snapshot.flow && background ? ` color="${FLOW_EXPORT_TEXT_COLOR}"` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg"${color} class="${className}" data-nowen-mindmap-snapshot="1" role="img" aria-label="${title}" viewBox="${snapshot.viewBox}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%">${background ? `<rect x="${snapshot.bounds.minX}" y="${snapshot.bounds.minY}" width="${snapshot.bounds.width}" height="${snapshot.bounds.height}" fill="${background}"/>` : ""}<title>${title}</title>${renderMindMapSnapshotBody(snapshot)}</svg>`;
 }
 
 export function parseMindMapSnapshotData(raw: string): MindMapData | null {

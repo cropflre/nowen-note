@@ -36,6 +36,23 @@
   overflow-x: auto;
 }
 
+/* WeChat tables typically set only border-color inline and rely on global border styles.
+ * Zero-specificity :where() supplies default grid lines without overriding author inline styles. */
+.html-preview-content :where(table) {
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+.html-preview-content :where(th, td) {
+  border: 1px solid var(--color-border, #d4d4d8);
+  padding: 0.45rem 0.65rem;
+  vertical-align: middle;
+}
+
+.html-preview-content :where(th) {
+  font-weight: 600;
+}
+
 @media (max-width: 639px) {
   /* These tags frequently inherit fixed widths/min-width from WeChat templates. */
   .html-preview-content :where(div, section, article, p, blockquote, figure, figcaption, ul, ol, li) {

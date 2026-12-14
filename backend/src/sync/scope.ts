@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 
-import type { WorkspaceRole } from "../middleware/acl";
+import { resolveWorkspaceFeatures, type EnabledFeaturesConfig, type WorkspaceRole } from "../middleware/acl";
 import {
   hasKnowledgeCapability,
   resolveResourceKnowledgeAccess,
   resolveResourceKnowledgeAccessForTombstone,
 } from "../services/knowledgeCapabilities";
+import {
+  isRootDocumentNotebookId,
+  ROOT_DOCUMENT_NOTEBOOK_PREFIX,
+} from "../services/knowledgeTreeRootDocuments.js";
 import {
   SYNC_PERSONAL_SCOPE_KEY,
   SYNC_WORKSPACE_SCOPE_PREFIX,
@@ -20,12 +24,16 @@ export interface SyncScopeDescriptor {
   assetOrganization?: string;
   noteDeletionLifecycle?: "trash-before-delete-v1";
   taskRecurrenceLifecycle?: "v1";
+  /** 服务端支持说说附件通道；旧版服务端不下发，客户端保留待传。 */
+  diaryAttachments?: "v1";
   scopeKey: string;
   workspaceId: string | null;
   workspaceName: string | null;
   role: WorkspaceRole | null;
   canWrite: boolean;
   accessFingerprint: string;
+  /** 团队空间的功能开关；缺省视为全部开启（个人空间与旧版服务端不下发）。 */
+  features?: EnabledFeaturesConfig;
 }
 
 interface WorkspaceRow {
@@ -199,6 +207,7 @@ function descriptorForWorkspace(
     role,
     canWrite: canWriteWorkspaceScope(role),
     accessFingerprint: workspaceAccessFingerprint(db, workspace.id),
+    features: resolveWorkspaceFeatures(workspace.id, db),
   };
 }
 
@@ -299,7 +308,14 @@ export function assertSyncMutationAccess(
     }
   };
   const payload = input.payload || {};
+  const workspaceRootContainerId = `${ROOT_DOCUMENT_NOTEBOOK_PREFIX}workspace:${descriptor.workspaceId}`;
   if (input.entityType === "notebook") {
+    if (isRootDocumentNotebookId(input.entityId)) {
+      if (input.entityId !== workspaceRootContainerId || input.operation === "delete") {
+        throw new SyncError("SCOPE_FORBIDDEN", "不允许越权修改或删除根文档容器");
+      }
+      return;
+    }
     const existing = db.prepare("SELECT id FROM notebooks WHERE id = ? AND workspaceId = ?")
       .get(input.entityId, descriptor.workspaceId);
     if (existing) {
@@ -315,23 +331,33 @@ export function assertSyncMutationAccess(
     if (existing) {
       requireCapability("note", input.entityId, input.operation === "delete" ? "canDelete" : "canEdit");
     } else if (typeof payload.notebookId === "string" && payload.notebookId) {
-      requireCapability("notebook", payload.notebookId, "canCreate");
+      if (isRootDocumentNotebookId(payload.notebookId)) {
+        if (payload.notebookId !== workspaceRootContainerId) {
+          throw new SyncError("SCOPE_FORBIDDEN", "不允许向其他空间的根文档容器写入笔记");
+        }
+      } else {
+        requireCapability("notebook", payload.notebookId, "canCreate");
+      }
     }
     return;
   }
-  let noteId: string | null = null;
+  // 真正会被改到的笔记和载荷自称的笔记都要有编辑权，不能只信后者。
+  let targetNoteId: string | null = null;
   if (input.entityType === "attachment") {
-    noteId = typeof payload.noteId === "string" ? payload.noteId : null;
-    if (!noteId) {
-      const row = db.prepare("SELECT noteId FROM attachments WHERE id = ?").get(input.entityId) as
-        | { noteId: string }
-        | undefined;
-      noteId = row?.noteId ?? null;
-    }
+    const row = db.prepare("SELECT noteId FROM attachments WHERE id = ?").get(input.entityId) as
+      | { noteId: string }
+      | undefined;
+    targetNoteId = row?.noteId ?? null;
   } else if (input.entityType === "note_tag") {
-    noteId = typeof payload.noteId === "string" ? payload.noteId : input.entityId.split(":", 1)[0];
+    const separator = input.entityId.lastIndexOf(":");
+    targetNoteId = separator > 0 ? input.entityId.slice(0, separator) : input.entityId;
   } else if (input.entityType === "favorite") {
-    noteId = typeof payload.noteId === "string" ? payload.noteId : input.entityId.split(":").at(-1) || null;
+    targetNoteId = input.entityId.slice(input.entityId.lastIndexOf(":") + 1) || null;
+  } else {
+    return;
   }
-  if (noteId) requireCapability("note", noteId, "canEdit");
+  const claimedNoteId = typeof payload.noteId === "string" ? payload.noteId : null;
+  for (const noteId of new Set([targetNoteId, claimedNoteId])) {
+    if (noteId) requireCapability("note", noteId, "canEdit");
+  }
 }
