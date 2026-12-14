@@ -329,7 +329,12 @@
         { "file": "frontend/src/lib/__tests__/flowDiagram.test.ts", "case": "DCC-004: edits made by clients that only know mind maps keep the flowchart body" },
         { "file": "frontend/src/components/__tests__/MindMapEditor.flowchart.test.tsx", "case": "stops and asks when someone else changed the content, and overwrites only when told to" },
         { "file": "frontend/src/lib/__tests__/mobileLocalFlowcharts.test.ts", "case": "rejects a save based on an outdated version, and never stores the version field" },
-        { "file": "frontend/src/components/__tests__/MindMapAppearanceBridge.test.tsx", "case": "changes the open map, not another one with the same title and topic" }
+        { "file": "frontend/src/components/__tests__/MindMapAppearanceBridge.test.tsx", "case": "changes the open map, not another one with the same title and topic" },
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "发出后、回声到达前输入的字留在屏幕上，并随下一次自动保存写出" },
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "别的设备改回了本机早先保存过的正文" },
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.autosaveEcho.test.tsx", "case": "较早一次保存的确认晚到时不回退" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "保存请求期间输入的字不被返回的正文盖掉" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "正文带上块 ID 后仍由副栏自己保存，不写进主栏的 activeNote" }
       ]
     },
     {

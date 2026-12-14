@@ -49,6 +49,8 @@ import type {
   NoteEditorProps,
 } from "@/components/editors/types";
 import { normalizeToMarkdown } from "@/lib/contentFormat";
+import { EditorOwnContent } from "@/lib/editorOwnContent";
+import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import { internalMarkdownMarkerExtensions } from "@/lib/markdownInternalMarkers";
 import { markdownFolding } from "@/lib/markdownFolding";
 import { scrollMarkdownPreviewToPosition } from "@/lib/markdownPreviewOutline";
@@ -174,6 +176,7 @@ const LargeMarkdownSafeEditor = forwardRef<
   const latestAnalysisVersionRef = useRef(-1);
   const contentVersionRef = useRef(0);
   const dirtyRef = useRef(false);
+  const ownContentRef = useRef(new EditorOwnContent());
   const isSettingContentRef = useRef(false);
   const lastNoteIdRef = useRef(note.id);
   const lastSyncedContentRef = useRef("");
@@ -281,11 +284,15 @@ const LargeMarkdownSafeEditor = forwardRef<
       }
       lastSyncedContentRef.current = markdownText;
     } else {
+      // 父组件写回的是规范化后的正文，两种形式都要认得出来。
+      let echoed = markdownText;
+      try { echoed = stabilizeNoteContentForPersistence(markdownText, "markdown"); } catch { /* 父组件会拒绝保存，不会有回声 */ }
       onUpdateRef.current({
         title,
         content: markdownText,
         contentText: currentSearchText(markdownText),
         _noteId: note.id,
+        _saveGeneration: ownContentRef.current.emit(note.id, view, markdownText, echoed),
       });
     }
 
@@ -315,6 +322,10 @@ const LargeMarkdownSafeEditor = forwardRef<
         saveTimerRef.current = null;
       }
       dirtyRef.current = false;
+      ownContentRef.current.handOver(viewRef.current?.state.doc.toString() ?? null);
+    },
+    acknowledgeSave: (ack) => {
+      ownContentRef.current.acknowledge(ack);
     },
     getSnapshot: () => {
       const view = viewRef.current;
@@ -500,6 +511,11 @@ const LargeMarkdownSafeEditor = forwardRef<
     return () => observer.disconnect();
   }, []);
 
+  // 版本号单独变化时跟上新版本号；须排在下面的正文同步之前。
+  useEffect(() => {
+    ownContentRef.current.observe(note.id, note.content, note.version);
+  }, [note.id, note.content, note.version]);
+
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -513,7 +529,8 @@ const LargeMarkdownSafeEditor = forwardRef<
       lastNoteIdRef.current = note.id;
     }
 
-    if (noteChanged || !dirtyRef.current) {
+    // 写回的是本编辑器早先发出的旧正文时保留现状（块级保存的确认会晚于后续的发出）。
+    if (noteChanged || (!dirtyRef.current && !ownContentRef.current.isStaleEcho(note, view, view.composing))) {
       const current = view.state.doc.toString();
       if (current !== initialMarkdown) {
         isSettingContentRef.current = true;
@@ -528,6 +545,7 @@ const LargeMarkdownSafeEditor = forwardRef<
       lastSyncedContentRef.current = initialMarkdown;
       setSourceCharacters(initialMarkdown.length);
       scheduleAnalysis(0);
+      ownContentRef.current.adopt(note, view);
     }
 
     // 预览只在进入时取一次全文快照；切换笔记时必须替换旧快照，避免串文档。

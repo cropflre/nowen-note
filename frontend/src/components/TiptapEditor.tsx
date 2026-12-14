@@ -66,6 +66,7 @@ import {
 } from "@/lib/phaseAPerfDiagnostics";
 import { publishEditorEditable } from "@/lib/editorEditableStore";
 import { EditorRevisionGuard } from "@/lib/editorRevisionGuard";
+import { EditorOwnContent } from "@/lib/editorOwnContent";
 import {
   isEquivalentTiptapDocument,
   isMatchingTiptapSaveAck,
@@ -1831,7 +1832,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const analysisRequestRef = useRef<{ requestId: number; noteId: string; doc: object } | null>(null);
   const analysisCacheRef = useRef<{ doc: object; result: TiptapAnalysisResult } | null>(null);
   const editorRevisionGuardRef = useRef(new EditorRevisionGuard());
-  const saveGenerationRef = useRef(0);
+  const ownContentRef = useRef(new EditorOwnContent());
   const pendingSaveAckRef = useRef<TiptapSaveAckToken | null>(null);
   const isTitleComposingRef = useRef(false);
   const lastEmittedTitleRef = useRef(note.title);
@@ -3315,7 +3316,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           contentText: text,
           title,
           _noteId: scheduledNoteId,
-          _saveGeneration: ++saveGenerationRef.current,
+          _saveGeneration: ownContentRef.current.emit(scheduledNoteId, editor, json),
         });
       }, 500);
       recordPhaseAPerfEvent({ type: "tiptap-on-update", durationMs: performance.now() - onUpdateStartedAt });
@@ -3493,7 +3494,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       contentText: text,
       title,
       _noteId: noteRef.current.id,
-      _saveGeneration: ++saveGenerationRef.current,
+      _saveGeneration: ownContentRef.current.emit(noteRef.current.id, editor, json),
     });
     try {
       toast.success(t('tiptap.saved') || 'Saved');
@@ -3718,7 +3719,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           contentText: text,
           title,
           _noteId: noteRef.current.id,
-          _saveGeneration: ++saveGenerationRef.current,
+          _saveGeneration: ownContentRef.current.emit(noteRef.current.id, editor, json),
         });
       },
       discardPending: () => {
@@ -3733,6 +3734,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         }
         editorRevisionGuardRef.current.invalidate();
         pendingSaveAckRef.current = null;
+        // 调用方已取走当前内容：之后外部写回的早先正文要能载入，输入框里的标题视为已交出。
+        ownContentRef.current.handOver(editor ? serializeEditorContentForPersistence(editor, noteRef.current.id) : null);
+        lastEmittedTitleRef.current = titleRef.current?.value ?? lastEmittedTitleRef.current;
       },
       getSnapshot: () => {
         if (!editor) return null;
@@ -3746,6 +3750,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       },
       acknowledgeSave: (ack) => {
         pendingSaveAckRef.current = ack;
+        ownContentRef.current.acknowledge(ack);
       },
       isReady: () => !!editor && !editor.isDestroyed,
       getAgentSelection: () => editor ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n") : "",
@@ -3939,6 +3944,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     requestAnimationFrame(tryJump);
   }, [pendingBlockJump, editor, note, t]);
 
+  // 版本号单独变化时跟上新版本号；须排在下面的正文同步之前。
+  useEffect(() => {
+    ownContentRef.current.observe(note.id, note.content, note.version);
+  }, [note.id, note.content, note.version]);
+
   useEffect(() => {
     const noteChanged = lastSyncedNoteIdRef.current !== note.id;
     const matchingAck = isMatchingTiptapSaveAck({
@@ -3949,11 +3959,19 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       ack: pendingSaveAckRef.current,
     });
     if (matchingAck) pendingSaveAckRef.current = null;
-    if (editor && matchingAck) {
+    // 写回的是本编辑器早先发出的旧正文（回声晚于新输入、别的请求带回旧版本）时保留现状，
+    // 尤其不能取消等待中的自动保存。
+    const staleEcho = !noteChanged && !!editor && ownContentRef.current.isStaleEcho(
+      note,
+      editor,
+      debounceTimer.current !== null || editor.view.composing,
+    );
+    if (editor && (matchingAck || staleEcho)) {
       if (titleRef.current && shouldSyncTitleValue({
         inputValue: titleRef.current.value,
         noteTitle: note.title,
         isComposing: isTitleComposingRef.current,
+        lastEmittedTitle: lastEmittedTitleRef.current,
       })) {
         titleRef.current.value = note.title;
       }
@@ -4024,8 +4042,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         wordStatsDisplayRef.current?.update(computeStats(getEditorPlainText(editor)));
         onHeadingsChange?.(extractHeadings(editor));
       }
+      ownContentRef.current.adopt(note, editor);
     }
-    if (titleRef.current && !isTitleComposingRef.current) {
+    // 标题等于自己发出的值时是回声，输入框里可能已经有更新的文字。
+    if (titleRef.current && !isTitleComposingRef.current && (noteChanged || note.title !== lastEmittedTitleRef.current)) {
       titleRef.current.value = note.title;
     }
   }, [editor, note.id, note.content]);
@@ -4036,10 +4056,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   //   父组件 EditorPane.handleUpdate 现在会把保存成功的 content 回填到 activeNote，
   //   这样切换编辑器 (MD ↔ RTE) 时双方都能看到最新内容。为避免本机保存 ACK
   //   把较新的未保存输入重放成旧内容，EditorPane 会在 REST ACK 到达时登记一次性
-  //   noteId/version/generation/content 令牌；只有令牌精确匹配才跳过 setContent。
+  //   noteId/version/generation/content 令牌，令牌精确匹配时跳过 setContent。
+  //   自动保存发出的正文在 ACK 之前就会写回，回声还可能晚到，因此另由
+  //   EditorOwnContent 记住本编辑器写出过的正文：写回的是旧内容时同样跳过。
   //
   //   触发时机：
-  //   1) 本编辑器打字保存：ACK 令牌匹配 → 不重放。
+  //   1) 本编辑器打字保存：回声或 ACK 是旧内容 → 不重放。
   //   2) 对侧编辑器保存后切回来：没有本地 ACK 令牌 → 正常 setContent。
   //   3) 版本恢复 / 切换笔记 / 外部修改：同上，走正常 setContent。
 
@@ -4057,6 +4079,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       inputValue: el.value,
       noteTitle: note.title,
       isComposing: isTitleComposingRef.current,
+      lastEmittedTitle: lastEmittedTitleRef.current,
     })) {
       el.value = note.title;
     }

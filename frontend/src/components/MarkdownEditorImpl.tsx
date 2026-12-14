@@ -29,6 +29,8 @@ import { commitMarkdownEncryptedRegion, prepareMarkdownEncryptedRegionEdit, prep
 
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import SelectionToolbar from "@/components/SelectionToolbar";
+import { EditorOwnContent } from "@/lib/editorOwnContent";
+import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "@/components/CollapsibleEditorToolbar";
 import { EditorState, Compartment, Prec, StateEffect, type Extension } from "@codemirror/state";
 import {
@@ -679,6 +681,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
    * ·������֤�л��༭�����ܿ����Բ���������ݡ�
    */
   const lastEmittedContentRef = useRef<string | null>(null);
+  const ownContentRef = useRef(new EditorOwnContent());
 
   // �����л��õ� Compartment
   const themeCompartmentRef = useRef(new Compartment());
@@ -1207,7 +1210,11 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         onUpdateRef.current({ title, _noteId: noteRef.current.id });
       }
     } else {
-      onUpdateRef.current({ content: md, contentText: plain, title, _noteId: noteRef.current.id });
+      // 父组件写回的是规范化后的正文，两种形式都要认得出来。
+      let echoed = md;
+      try { echoed = stabilizeNoteContentForPersistence(md, "markdown"); } catch { /* 父组件会拒绝保存，不会有回声 */ }
+      const _saveGeneration = ownContentRef.current.emit(noteRef.current.id, view, md, echoed);
+      onUpdateRef.current({ content: md, contentText: plain, title, _noteId: noteRef.current.id, _saveGeneration });
     }
   }, []);
 
@@ -1283,6 +1290,12 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           clearTimeout(debounceTimer.current);
           debounceTimer.current = null;
         }
+        // 调用方已取走当前内容：之后外部写回的早先正文要能载入，输入框里的标题视为已交出。
+        ownContentRef.current.handOver(viewRef.current?.state.doc.toString() ?? null);
+        lastEmittedTitleRef.current = titleRef.current?.value ?? lastEmittedTitleRef.current;
+      },
+      acknowledgeSave: (ack) => {
+        ownContentRef.current.acknowledge(ack);
       },
       /**
        * ͬ����ȡ CM6 ��ǰ�ĵ����ݣ�����"�л� MD��RTE"ʱ�����ֱ�ӻ���
@@ -2117,6 +2130,10 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   // ---------- �л��ʼ� / �ⲿ�ָ��汾��ͬ���ĵ����� ----------
 
   const lastSyncedNoteIdRef = useRef<string | null>(null);
+  // 版本号单独变化时跟上新版本号；须排在下面的正文同步之前。
+  useEffect(() => {
+    ownContentRef.current.observe(note.id, note.content, note.version);
+  }, [note.id, note.content, note.version]);
   useEffect(() => {
     viewRef.current?.dispatch({ effects: attachmentNoteCompartmentRef.current.reconfigure(
       markdownLivePreviewNoteId.of(isGuest ? null : note.id),
@@ -2125,6 +2142,24 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    const isSwitchingNote = lastSyncedNoteIdRef.current !== note.id;
+    // 写回的是本编辑器早先发出的旧正文（回声晚于新输入、别的请求带回旧版本）时什么都不动，
+    // 尤其不能取消等待中的自动保存。
+    if (!isSwitchingNote && !collabEnabledRef.current && ownContentRef.current.isStaleEcho(
+      note,
+      view,
+      debounceTimer.current !== null || view.composing,
+    )) {
+      if (titleRef.current && shouldSyncTitleValue({
+        inputValue: titleRef.current.value,
+        noteTitle: note.title,
+        isComposing: isTitleComposingRef.current,
+        lastEmittedTitle: lastEmittedTitleRef.current,
+      })) {
+        titleRef.current.value = note.title;
+      }
+      return;
+    }
     // A delayed pre-save preview must not replace the server-confirmed document.
     if (previewDebounceRef.current) clearTimeout(previewDebounceRef.current);
 
@@ -2136,7 +2171,6 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
     // Phase 3: CRDT ģʽ���ĵ��� yCollab �йܣ���Ҫ�ֶ� dispatch setContent��
     // ������������ update ����Զ��״̬��ֻ����ͳ��/���ˢ�¡�
-    const isSwitchingNote = lastSyncedNoteIdRef.current !== note.id;
     if (isSwitchingNote) unfoldAll(view);
 
     if (collabEnabledRef.current) {
@@ -2152,6 +2186,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         inputValue: titleRef.current.value,
         noteTitle: note.title,
         isComposing: isTitleComposingRef.current,
+        lastEmittedTitle: isSwitchingNote ? undefined : lastEmittedTitleRef.current,
       })) {
         titleRef.current.value = note.title;
       }
@@ -2184,6 +2219,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         inputValue: titleRef.current.value,
         noteTitle: note.title,
         isComposing: isTitleComposingRef.current,
+        lastEmittedTitle: isSwitchingNote ? undefined : lastEmittedTitleRef.current,
       })) {
         titleRef.current.value = note.title;
       }
@@ -2243,11 +2279,13 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       lastEmittedContentRef.current = null;
     }
 
+    ownContentRef.current.adopt(note, view);
     setWordStats(computeStats(nextDoc));
     setPreviewMarkdown(nextDoc);
     onHeadingsChangeRef.current?.(extractHeadings(view));
 
-    if (titleRef.current && !isTitleComposingRef.current) {
+    // 标题等于自己发出的值时是回声，输入框里可能已经有更新的文字。
+    if (titleRef.current && !isTitleComposingRef.current && (isSwitchingNote || note.title !== lastEmittedTitleRef.current)) {
       titleRef.current.value = note.title;
     }
     // ���� content ������ version���� TiptapEditor ����һ�µ����塣
@@ -2269,6 +2307,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       inputValue: el.value,
       noteTitle: note.title,
       isComposing: isTitleComposingRef.current,
+      lastEmittedTitle: lastEmittedTitleRef.current,
     })) {
       el.value = note.title;
     }

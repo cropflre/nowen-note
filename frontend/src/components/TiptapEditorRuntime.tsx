@@ -116,7 +116,9 @@ const TiptapEditorRuntime = forwardRef<NoteEditorHandle, RuntimeTiptapEditorProp
     // the runtime decision may inherit its outline and persistence degradation policy.
     const publishRealtimeOutline = !runtimeBelongsToNote
       || shouldPublishRealtimeTiptapOutline(decision);
-    const blockPatchEnabled = !isAndroidNativeRuntime() && runtimeBelongsToNote && resolveTiptapBlockPatchEnabled({
+    // 块级保存和分窗编辑都把结果写进 activeNote，不拥有它的实例（分屏副栏）不能启用。
+    const ownsActiveNote = props.ownsActiveNote !== false;
+    const blockPatchEnabled = ownsActiveNote && !isAndroidNativeRuntime() && runtimeBelongsToNote && resolveTiptapBlockPatchEnabled({
       mode: decision.mode,
       override: readBlockPatchOverride(),
       editable: props.editable !== false,
@@ -130,7 +132,7 @@ const TiptapEditorRuntime = forwardRef<NoteEditorHandle, RuntimeTiptapEditorProp
       noteId: string;
       snapshot?: { content: string; contentText: string };
     } | null>(null);
-    const windowingEnabled = !isAndroidNativeRuntime() && windowingFallback?.noteId !== props.note.id
+    const windowingEnabled = ownsActiveNote && !isAndroidNativeRuntime() && windowingFallback?.noteId !== props.note.id
       && runtimeBelongsToNote
       && decision.mode !== "normal"
       && isTiptapSubdocumentWindowingEnabled();

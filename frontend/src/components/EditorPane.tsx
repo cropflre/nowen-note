@@ -2779,6 +2779,14 @@ function OrdinaryEditorPane({
           syncToYjs: true,
           writeSource: "manual-save",
         } as any);
+      // 请求期间可能又有输入：让编辑器认出服务端返回的正文，别用它覆盖。代次 0 不对应任何自动保存。
+      editorHandleRef.current?.acknowledgeSave?.({
+        noteId: updated.id,
+        version: updated.version,
+        content: updated.content,
+        saveGeneration: 0,
+        preserveLocalEditor: false,
+      });
       activeNoteRef.current = updated;
       actions.setActiveNote(updated);
       actions.updateNoteInList({
