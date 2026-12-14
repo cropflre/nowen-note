@@ -155,3 +155,61 @@ test(`${format}: search, template naming and title reveal keep the actual docume
   await expect(source).toContainText(marker);
 });
 }
+
+test("three-column mind map keeps the current folder list available for navigation", async ({ page, request }) => {
+  const login = await request.post("/api/auth/login", {
+    data: { username: "assets_qa", password: "assets-qa-only-password" },
+  });
+  expect(login.ok()).toBe(true);
+  const tokens = await login.json();
+  const create = async (nodeType: string, title: string, parentId: string | null = null): Promise<TreeNode> => {
+    const response = await request.post("/api/knowledge-tree/nodes?workspaceId=personal", {
+      headers: { Authorization: `Bearer ${tokens.token}` },
+      data: { nodeType, title, parentId },
+    });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const folder = await create("folder", "导图导航 QA");
+  const note = await create("markdown", "目录中的笔记 QA", folder.id);
+  const sheet = await create("sheet", "目录中的表格 QA", folder.id);
+  const map = await create("mindmap", "导航导图 QA");
+  await page.addInitScript(({ tokens, version }) => {
+    localStorage.setItem("nowen-token", tokens.token);
+    localStorage.setItem("nowen-refresh-token", tokens.refreshToken);
+    localStorage.setItem("i18nextLng", "zh-CN");
+    localStorage.setItem("nowen-seen-version", version);
+    localStorage.setItem("nowen-note-workspace-layout", "three-column");
+    localStorage.setItem("nowen.desktopKnowledgeTree.viewMode.v1", "tree");
+  }, { tokens, version });
+  await page.goto("/");
+  const sidebar = page.locator('[data-sidebar-variant="desktop"]:visible');
+  const treeRow = (node: TreeNode) => sidebar.locator(`[data-knowledge-tree-node-id="${node.id}"]`);
+  const list = page.getByTestId("note-workspace-list-pane");
+  const item = (node: TreeNode) => list.locator(`[data-note-list-note-id="${node.resourceId}"]`);
+  const editor = page.getByTestId("note-workspace-editor-pane");
+  await treeRow(folder).getByText(folder.title, { exact: true }).click();
+  await item(sheet).click();
+  await expect(page).toHaveURL(`/sheets/${sheet.resourceId}`);
+  await expect(item(note)).toBeVisible();
+
+  const openMap = async () => {
+    await treeRow(map).getByText(map.title, { exact: true }).click();
+    await expect(page).toHaveURL(`/mindmaps/${map.resourceId}`);
+    await expect(item(note)).toBeVisible();
+    await expect(treeRow(map)).toHaveAttribute("aria-selected", "true");
+    await expect(editor.getByRole("heading", { name: map.title })).toBeVisible();
+  };
+  await openMap();
+  await item(note).click();
+  await expect(page).toHaveURL(`/notes/${note.resourceId}`);
+  await openMap();
+  await editor.getByRole("button", { name: "关闭思维导图" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(item(sheet)).toBeVisible();
+
+  await page.getByRole("button", { name: "思维导图", exact: true }).click();
+  await expect(page).toHaveURL("/mindmaps");
+  await expect(page.getByRole("heading", { name: "全部脑图" })).toBeVisible();
+  await expect(list).toBeHidden();
+});

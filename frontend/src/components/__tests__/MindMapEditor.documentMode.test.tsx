@@ -117,6 +117,18 @@ describe("MindMapCenter document mode", () => {
     expect(createTree).toHaveBeenCalledWith({ parentId: "notebook:project", nodeType: "mindmap", title: "mindMap.untitled" });
   });
 
+  it("does not reopen a slow map after switching to a note in the list", async () => {
+    let finish!: () => void;
+    getMindMap.mockReturnValueOnce(new Promise((resolve) => {
+      finish = () => resolve({ id: MAP_ID, title: "项目脑图", data: '{"root":{"id":"root","text":"项目脑图"}}' });
+    }));
+    await act(async () => root.render(<MindMapCenter documentMode routeMindMapId={MAP_ID} />));
+    await act(async () => root.render(null));
+    window.history.replaceState(null, "", "/notes/next");
+    await act(async () => finish());
+    expect(window.location.pathname).toBe("/notes/next");
+  });
+
   it("does not offer to create a new map while a document route is loading", async () => {
     getMindMap.mockReturnValue(new Promise(() => {}));
     await act(async () => {

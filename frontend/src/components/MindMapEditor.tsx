@@ -1511,6 +1511,8 @@ export default function MindMapCenter({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      mapLoadRequestRef.current += 1;
+      loadingMapIdRef.current = null;
       if (viewportSaveTimerRef.current) {
         clearTimeout(viewportSaveTimerRef.current);
         viewportSaveTimerRef.current = null;
@@ -1667,9 +1669,8 @@ export default function MindMapCenter({
       }
       return true;
     } catch (err) {
-      if (requestId === mapLoadRequestRef.current) {
-        loadingMapIdRef.current = null;
-      }
+      if (requestId !== mapLoadRequestRef.current) return false;
+      loadingMapIdRef.current = null;
       console.error("Failed to load mindmap:", err);
       if (!embeddedMode) {
         toast.error("思维导图不存在、已删除或当前账号无权访问");
@@ -2274,12 +2275,12 @@ export default function MindMapCenter({
       const created = await api.createMindMap({ title, data: JSON.stringify(data) });
       window.dispatchEvent(new Event("nowen:knowledge-tree-changed"));
       setMaps((prev) => [{ id: created.id, userId: created.userId, workspaceId: created.workspaceId, title: created.title, createdAt: created.createdAt, updatedAt: created.updatedAt }, ...prev]);
-      handleSelect(created.id);
+      pushMindMapAppPath(created.id);
       toast.success(t("mindMap.importSuccess"));
     } catch (e: any) {
       toast.error(e?.message || t("mindMap.importFailed"));
     }
-  }, [handleSelect, t]);
+  }, [t]);
 
   const handleExportMarkdown = useCallback(() => {
     if (!mapData) return;
@@ -2337,12 +2338,12 @@ export default function MindMapCenter({
       window.dispatchEvent(new Event("nowen:knowledge-tree-changed"));
       void loadMaps();
       void loadTree();
-      void handleSelect(created.resourceId);
+      pushMindMapAppPath(created.resourceId);
     } catch (err) {
       console.error("Failed to create mindmap:", err);
       toast.error(err instanceof Error ? err.message : "创建思维导图失败");
     }
-  }, [createParentId, handleSelect, loadMaps, loadTree, t, MINDMAP_TEMPLATES]);
+  }, [createParentId, loadMaps, loadTree, t, MINDMAP_TEMPLATES]);
 
   const handleCreate = useCallback((parentId: string | null = null) => {
     setCreateParentId(parentId);
@@ -3228,7 +3229,7 @@ export default function MindMapCenter({
           maps={maps}
           treeNodes={treeNodes}
           loading={isLoading}
-          onOpen={(id) => { void handleSelect(id); }}
+          onOpen={pushMindMapAppPath}
           onCreate={handleCreate}
           onToggleStar={(id) => { void handleToggleStar(id); }}
           onDelete={(id) => { void handleDeleteMap(id); }}
@@ -3263,7 +3264,7 @@ export default function MindMapCenter({
           <>
             {/* Toolbar */}
             <div className="px-2 sm:px-4 py-2 border-b border-app-border/40 flex items-center justify-between bg-app-surface/30 gap-1">
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-[80px]">
                 {focusedNodeId && (
                   <button
                     onClick={() => setFocusedNodeId(null)}
@@ -3315,7 +3316,7 @@ export default function MindMapCenter({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
                 {/* Edit: Undo / Redo */}
                 <button onClick={handleUndo} disabled={!canUndo}
                   className={cn(MT.toolbarBtn, canUndo ? "" : MT.toolbarBtnDisabled)}

@@ -103,6 +103,7 @@ import UpdateNotifier from "@/components/common/UpdateNotifier";
 import FolderSyncScheduler from "@/components/FolderSyncScheduler";
 import NoteWorkspaceLayoutController from "@/components/NoteWorkspaceLayoutController";
 import WechatClipboardBridge from "@/components/WechatClipboardBridge";
+import { primaryNoteLoadCoordinator } from "@/lib/noteLoadCoordinator";
 import NoteDeepLinkBridge from "@/components/NoteDeepLinkBridge";
 import { PhaseAPerfProfiler } from "@/components/PhaseAPerfProfiler";
 import { isAccountLoginHistorySupported, saveAccountLoginHistory } from "@/lib/accountLoginHistory";
@@ -491,7 +492,9 @@ function AppLayout() {
         actions.setViewMode("issues");
         actions.setEditorFullscreen(false);
         actions.setMobileSidebar(false);
-      } else if (nextSheetRoute.matched || nextExcelRoute.matched) {
+      } else if (nextSheetRoute.matched || nextExcelRoute.matched || route.mindMapId) {
+        // 单张导图和表格只替换编辑区，保留当前目录、筛选和列表滚动位置。
+        primaryNoteLoadCoordinator.cancel();
         if (!isNoteWorkspaceViewMode(viewModeRef.current)) {
           actions.setViewMode("all");
         }
@@ -552,6 +555,7 @@ function AppLayout() {
       return;
     }
 
+    if (currentRoute.mindMapId && isNoteWorkspaceViewMode(state.viewMode)) return;
     if (currentRoute.matched) {
       // Non-router legacy viewMode transitions still get a canonical URL.
       replaceAppPathState("/");
@@ -601,6 +605,8 @@ function AppLayout() {
   const railVisible = railMode !== "hidden" || state.sidebarCollapsed;
   const isSheetView = sheetRoute.matched && sheetRoute.sheetId !== null;
   const isExcelView = excelRoute.matched && excelRoute.excelId !== null;
+  const isMindMapDocumentView = mindMapRoute.mindMapId !== null;
+  const isRoutedDocument = isSheetView || isExcelView || isMindMapDocumentView;
   const isTaskView = state.viewMode === "tasks";
   const isMindMapView = state.viewMode === "mindmaps";
   const isAIChatView = aiAvailable && state.viewMode === "ai-chat";
@@ -643,7 +649,7 @@ function AppLayout() {
     editorFullscreen: state.editorFullscreen,
     hasSplit: Boolean(state.editorSplit),
     showDesktopNoteList,
-    mobileView: isSheetView || isExcelView ? "editor" : state.mobileView,
+    mobileView: isRoutedDocument ? "editor" : state.mobileView,
   });
   const mediumNoteWorkspace = workspacePanes.mediumTwoPane;
   const noteListWidth = mediumNoteWorkspace
@@ -797,28 +803,28 @@ function AppLayout() {
 
 
   // P0: Android 返回键处理
-  const handleBackToList = useCallback(() => {
+  const closeRoutedDocument = () => {
+    if (state.editorFullscreen) actions.setEditorFullscreen(false);
+    replaceAppPathState("/");
     actions.setMobileView("list");
-  }, [actions]);
+  };
+  const handleBackToList = useCallback(() => {
+    if (isRoutedDocument) replaceAppPathState("/");
+    actions.setMobileView("list");
+  }, [actions, isRoutedDocument]);
   const handleCloseSidebar = useCallback(() => {
     actions.setMobileSidebar(false);
   }, [actions]);
   const handleBackToNotes = useCallback(() => {
     if (!mobileLiteActive) return false;
-    if (isSheetView || isExcelView) {
-      replaceAppPathState("/");
-      actions.setViewMode("all");
-      actions.setMobileView("list");
-      return true;
-    }
-    if (!isNoteWorkspaceViewMode(state.viewMode)) {
+    if (isRoutedDocument || !isNoteWorkspaceViewMode(state.viewMode)) {
       if (resolveCurrentAppPathname() !== "/") replaceAppPathState("/");
       actions.setViewMode("all");
       actions.setMobileView("list");
       return true;
     }
     return false;
-  }, [actions, isExcelView, isSheetView, mobileLiteActive, state.viewMode]);
+  }, [actions, isRoutedDocument, mobileLiteActive, state.viewMode]);
 
   useBackButton({
     mobileView: state.mobileView,
@@ -1038,14 +1044,9 @@ function AppLayout() {
     if (userPrefs.enableNoteTabs) actions.openNoteTab({ id: note.id, title: note.title, notebookId: note.notebookId, workspaceId: note.workspaceId, contentFormat: note.contentFormat, colorMark: note.colorMark, isLocked: note.isLocked, isTrashed: note.isTrashed, updatedAt: note.updatedAt });
   });
 
-  const isMindMapDocumentView = isMindMapView && mindMapRoute.matched && mindMapRoute.mindMapId !== null;
-  const isNoteWorkspaceSurface = !isSheetView
-    && !isExcelView
-    && isNoteWorkspaceViewMode(state.viewMode);
+  const isNoteWorkspaceSurface = !isRoutedDocument && isNoteWorkspaceViewMode(state.viewMode);
   const liteBottomBarHidden = (isNoteWorkspaceSurface && state.mobileView === "editor")
-    || isMindMapDocumentView
-    || isSheetView
-    || isExcelView
+    || isRoutedDocument
     || keyboardVisible
     || liteSearchFocused;
   const liteActiveTab: MobileLiteActiveTab = liteMoreOpen
@@ -1063,7 +1064,7 @@ function AppLayout() {
     setLiteMoreOpen(false);
     setLiteCreateOpen(false);
     window.dispatchEvent(new Event(MOBILE_LITE_CLOSE_SEARCH_EVENT));
-    if (isSheetView || isExcelView || !isNoteWorkspaceViewMode(state.viewMode)) {
+    if (!isNoteWorkspaceSurface) {
       if (resolveCurrentAppPathname() !== "/") replaceAppPathState("/");
     }
     const alreadyAllRoot = isNoteWorkspaceSurface
@@ -1081,7 +1082,7 @@ function AppLayout() {
     actions.setSearchQuery("");
     actions.setViewMode("all");
     actions.setMobileView("list");
-  }, [actions, isExcelView, isNoteWorkspaceSurface, isSheetView, state.mobileView, state.searchQuery, state.selectedNotebookId, state.selectedTagIds.length, state.viewMode]);
+  }, [actions, isNoteWorkspaceSurface, state.mobileView, state.searchQuery, state.selectedNotebookId, state.selectedTagIds.length, state.viewMode]);
 
   const handleLiteLongPressNotes = useCallback(() => {
     setLiteDirectoryOpen(false);
@@ -1223,11 +1224,7 @@ function AppLayout() {
       ) : isMindMapView ? (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <MobileTopBar />
-          <MindMapCenter
-            documentMode={mindMapRoute.matched && mindMapRoute.mindMapId !== null}
-            routeMindMapId={mindMapRoute.matched ? mindMapRoute.mindMapId : undefined}
-            onRequestClose={() => actions.setViewMode("all")}
-          />
+          <MindMapCenter routeMindMapId={null} />
         </div>
       ) : isAIChatView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -1295,7 +1292,7 @@ function AppLayout() {
 
           {showDesktopNoteList && !mediumNoteWorkspace && <NoteListResizeHandle />}
 
-          {/* 编辑器（含表格 / Excel 文档）— 桌面三栏保持列表可见，移动端全屏覆盖 */}
+          {/* 编辑器（含思维导图 / 表格 / Excel 文档）— 桌面三栏保持列表可见，移动端全屏覆盖 */}
           <div
             data-testid="note-workspace-editor-pane"
             className={`
@@ -1306,18 +1303,23 @@ function AppLayout() {
               ${workspacePanes.showEditorPane ? "flex" : "hidden md:flex"}
             `}
           >
-            {isSheetView ? (
+            {isMindMapDocumentView ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <MobileTopBar />
+                <MindMapCenter
+                  documentMode
+                  routeMindMapId={mindMapRoute.mindMapId}
+                  onRequestClose={closeRoutedDocument}
+                />
+              </div>
+            ) : isSheetView ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <MobileTopBar />
                 <SheetEditor
                   noteId={sheetRoute.sheetId!}
                   isFullscreen={state.editorFullscreen}
                   onToggleFullscreen={actions.toggleEditorFullscreen}
-                  onRequestClose={() => {
-                    if (state.editorFullscreen) actions.setEditorFullscreen(false);
-                    replaceAppPathState("/");
-                    actions.setMobileView("list");
-                  }}
+                  onRequestClose={closeRoutedDocument}
                 />
               </div>
             ) : isExcelView ? (
@@ -1329,11 +1331,7 @@ function AppLayout() {
                     noteId={excelRoute.excelId!}
                     isFullscreen={state.editorFullscreen}
                     onToggleFullscreen={actions.toggleEditorFullscreen}
-                    onRequestClose={() => {
-                      if (state.editorFullscreen) actions.setEditorFullscreen(false);
-                      replaceAppPathState("/");
-                      actions.setMobileView("list");
-                    }}
+                    onRequestClose={closeRoutedDocument}
                   />
                 </React.Suspense>
               </div>

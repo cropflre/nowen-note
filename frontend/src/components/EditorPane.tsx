@@ -240,11 +240,10 @@ function OrdinaryEditorPane({
       const id = (event as CustomEvent<{ id?: string }>).detail?.id;
       if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return;
       pushMindMapAppPath(id);
-      actions.setViewMode("mindmaps");
     };
     window.addEventListener("nowen:request-open-embedded-mindmap", handler);
     return () => window.removeEventListener("nowen:request-open-embedded-mindmap", handler);
-  }, [actions]);
+  }, []);
   const { loadNote, retryNoteLoad } = useNoteLoader();
   const { activeNote, syncStatus, lastSyncedAt, noteLoading, noteLoadingState } = state;
   const reduceMotion = useReducedMotion();
@@ -3260,11 +3259,7 @@ const moveToTrash = useCallback(async () => {
       const created = await api.createMindMap({ title, data: JSON.stringify(data) });
       toast.success(t("editorOps.mindmapSaved"));
       setShowMermaidDialog(false);
-      // 通知 MindMapEditor 打开新图
-      // 切换到思维导图视图
-      // 保存 pending ID 到 sessionStorage 并切换到思维导图视图
       pushMindMapAppPath(created.id);
-      actions.setViewMode("mindmaps");
     } catch (e: any) {
       console.error("Save mindmap error:", e);
       toast.error(e?.message || t("editorOps.saveFailed"));
