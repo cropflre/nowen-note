@@ -11,6 +11,8 @@ import {
   Bold, Italic, Highlighter, Layers, Table2,
   Strikethrough, Code, Link as LinkIcon, Workflow, Sigma, BookOpen, Film, FolderSearch, Network, BrainCircuit
 } from "lucide-react";
+import { ChartGantt } from "lucide-react";
+import { formatLocalDateKey } from "@/components/tasks/taskTimePlanning";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { nextFootnoteIdentifier } from "@/components/FootnoteExtensions";
@@ -345,6 +347,34 @@ export function getDefaultSlashCommands(
           type: "codeBlock",
           attrs: { language: "mermaid" },
           content: [{ type: "text", text: "mindmap\n  root((中心主题))\n    主题一\n      子主题一\n      子主题二\n    主题二" }],
+        });
+      },
+    },
+    {
+      id: "mermaidGantt",
+      label: t("slash.mermaidGantt"),
+      description: t("slash.mermaidGanttDesc"),
+      icon: <ChartGantt size={16} />,
+      category: t("slash.catFormat"),
+      keywords: ["mermaid", "gantt", "甘特图", "进度", "排期", "项目计划"],
+      action: (editor) => {
+        const sample = [
+          "gantt",
+          `  title ${t("slash.ganttSample.title")}`,
+          "  dateFormat YYYY-MM-DD",
+          "  axisFormat %m-%d",
+          "  tickInterval 1week",
+          `  section ${t("slash.ganttSample.designPhase")}`,
+          `  ${t("slash.ganttSample.review")} :done, a1, ${formatLocalDateKey()}, 3d`,
+          `  ${t("slash.ganttSample.design")} :active, a2, after a1, 5d`,
+          `  section ${t("slash.ganttSample.buildPhase")}`,
+          `  ${t("slash.ganttSample.build")} :b1, after a2, 10d`,
+          `  ${t("slash.ganttSample.release")} :b2, after b1, 4d`,
+        ].join("\n");
+        insertContentPreservingBlockEmbed(editor, {
+          type: "codeBlock",
+          attrs: { language: "mermaid" },
+          content: [{ type: "text", text: sample }],
         });
       },
     },

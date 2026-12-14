@@ -979,6 +979,17 @@
     "mermaidDesc": "Insert a Mermaid flow chart",
     "mermaidMindMap": "Mermaid mind map (code block)",
     "mermaidMindMapDesc": "Insert an editable Mermaid template, not a native mind map reference",
+    "mermaidGantt": "Gantt chart (code block)",
+    "mermaidGanttDesc": "Insert an editable Mermaid Gantt example, not linked to tasks",
+    "ganttSample": {
+      "title": "Project plan",
+      "designPhase": "Design",
+      "review": "Requirements review",
+      "design": "Interface design",
+      "buildPhase": "Development",
+      "build": "Build features",
+      "release": "Test and release"
+    },
     "mermaidCopySource": "Copy source",
     "mermaidCopySvg": "Copy SVG",
     "mermaidDownloadSvg": "Download SVG",
@@ -2118,7 +2129,19 @@
       "unscheduled": "Unscheduled tasks",
       "noScheduledTasks": "No scheduled tasks",
       "invalidDateRange": "The start time cannot be later than the due time",
-      "scheduleToday": "Schedule for today"
+      "scheduleToday": "Schedule for today",
+      "columns": {
+        "name": "Task",
+        "start": "Start",
+        "end": "End",
+        "days": "Days",
+        "progress": "Progress"
+      },
+      "showColumns": "Show date and progress columns",
+      "hideColumns": "Hide date and progress columns",
+      "exportPng": "Export PNG",
+      "exportTitle": "Gantt chart",
+      "exportFailed": "Could not export the Gantt chart. Please try again."
     },
     "repeat": {
       "title": "Repeat",
@@ -2677,7 +2700,6 @@
     "clearColor": "Clear Color",
     "setLink": "Set Link",
     "setNote": "Set Note",
-    "enterLink": "Enter link URL",
     "enterNote": "Enter note content",
     "importMarkdown": "Import Markdown",
     "exportMarkdown": "Export as Markdown",

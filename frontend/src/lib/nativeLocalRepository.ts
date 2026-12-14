@@ -767,6 +767,10 @@ export class NativeLocalRepository implements LocalRepository {
   private async deleteTrashedNote(tx:NativeDatabase,note:Note,scopeKey:string):Promise<void> {
     if(note.isLocked===1) throw Object.assign(new Error("Note is locked"),{code:"NOTE_LOCKED",status:403});
     if(note.isTrashed!==1) throw Object.assign(new Error("请先将笔记移入回收站，再永久删除"),{code:"NOTE_NOT_TRASHED",status:409});
+    // 删笔记会把名下的文件一起删掉，图里还在用的不能删；与服务端一致。
+    const inUse=await tx.query(`SELECT 1 FROM attachments a JOIN mindmaps m ON m.scopeKey=a.scopeKey AND instr(m.data,a.id)>0
+      WHERE a.scopeKey=? AND a.noteId=? LIMIT 1`,[scopeKey,note.id]);
+    if(inUse.length) throw Object.assign(new Error("笔记里的文件仍被脑图或流程图使用，请先从节点移除附件（包括回收站中的图）"),{code:"FILE_IN_USE",status:409});
     const attachments=await tx.query<Record<string,unknown>>("SELECT * FROM attachments WHERE scopeKey=? AND noteId=?",[scopeKey,note.id]);
     const tree=await tx.query("SELECT * FROM native_knowledge_tree_nodes WHERE scopeKey=? AND resourceType='note' AND resourceId=?",[scopeKey,note.id]);
     await this.enqueue(tx,"note",note.id,"delete",{...note,_deletionRecovery:{note,attachments,tree}},note.version,scopeKey);

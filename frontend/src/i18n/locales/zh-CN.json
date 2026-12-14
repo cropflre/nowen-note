@@ -979,6 +979,17 @@
     "mermaidDesc": "插入 Mermaid 流程图",
     "mermaidMindMap": "Mermaid 脑图（代码块）",
     "mermaidMindMapDesc": "插入可编辑的 Mermaid 脑图模板，不关联原生导图",
+    "mermaidGantt": "甘特图（代码块）",
+    "mermaidGanttDesc": "插入可编辑的 Mermaid 甘特图示例，不关联任务",
+    "ganttSample": {
+      "title": "项目计划",
+      "designPhase": "设计",
+      "review": "需求评审",
+      "design": "界面设计",
+      "buildPhase": "开发",
+      "build": "功能开发",
+      "release": "测试上线"
+    },
     "mermaidCopySource": "复制源码",
     "mermaidCopySvg": "复制 SVG",
     "mermaidDownloadSvg": "下载 SVG",
@@ -2118,7 +2129,19 @@
       "unscheduled": "未排期任务",
       "noScheduledTasks": "暂无排期任务",
       "invalidDateRange": "开始时间不能晚于截止时间",
-      "scheduleToday": "设为今天"
+      "scheduleToday": "设为今天",
+      "columns": {
+        "name": "任务名称",
+        "start": "开始",
+        "end": "结束",
+        "days": "时长（天）",
+        "progress": "进度"
+      },
+      "showColumns": "展开日期和进度列",
+      "hideColumns": "收起日期和进度列",
+      "exportPng": "导出 PNG",
+      "exportTitle": "甘特图",
+      "exportFailed": "甘特图导出失败，请重试。"
     },
     "repeat": {
       "title": "重复设置",
@@ -2677,7 +2700,6 @@
     "clearColor": "清除颜色",
     "setLink": "设置链接",
     "setNote": "设置备注",
-    "enterLink": "请输入链接地址",
     "enterNote": "请输入备注内容",
     "importMarkdown": "导入 Markdown",
     "exportMarkdown": "导出为 Markdown",

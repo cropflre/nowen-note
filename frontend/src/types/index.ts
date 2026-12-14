@@ -409,6 +409,8 @@ export interface FileReference {
 
 export interface FileDetail extends FileItem {
   references: FileReference[];
+  /** 同步先带来文件登记、后带来内容；内容没到之前打不开。 */
+  contentPending?: boolean;
 }
 
 export interface FileListResponse {
@@ -677,15 +679,28 @@ export interface CustomFont {
   createdAt: string;
 }
 
+/** 节点附件只记文件的登记信息；文件本身在文件管理里，打开时再按权限换取地址。 */
+export interface DiagramAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+}
+
 export interface MindMapNode {
   id: string;
   text: string;
   width?: number;
   children: MindMapNode[];
   collapsed?: boolean;
-  markers?: Array<"done" | "todo" | "priority-high" | "warning" | "idea" | "pin">;
+  /** 标记 id 列表，可用取值见 lib/mindMapMarkers.ts；不认识的 id 原样保留、不显示。 */
+  markers?: string[];
   note?: string;
+  /** 网址，或本应用笔记的路径 /notes/<id>。 */
   link?: string;
+  attachments?: DiagramAttachment[];
+  /** 由这个节点转成的任务；任务可能已经删除。 */
+  taskId?: string;
   style?: {
     bg?: string;
     color?: string;
@@ -693,11 +708,27 @@ export interface MindMapNode {
   };
 }
 
-export interface MindMapRelation {
+export type DiagramSide = "top" | "right" | "bottom" | "left";
+
+/** 脑图关系线与流程图连线共用的线条样式；缺省值由各自的场景决定。 */
+export interface DiagramLineStyle {
+  line?: "solid" | "dashed";
+  arrow?: "end" | "both" | "none";
+  color?: string;
+  /** 折线中段相对默认位置的偏移。 */
+  bend?: number;
+}
+
+export interface MindMapRelation extends DiagramLineStyle {
   id: string;
   fromId: string;
   toId: string;
   label?: string;
+  /** 缺省为曲线。 */
+  route?: "curve" | "orthogonal";
+  /** 出入边；缺省按两个节点的相对位置自动选择。 */
+  fromSide?: DiagramSide;
+  toSide?: DiagramSide;
 }
 
 export interface MindMapBoundary {
@@ -714,14 +745,58 @@ export interface MindMapViewport {
   userSet?: boolean;
 }
 
+export type FlowShape = "process" | "terminator" | "decision" | "document" | "data" | "annotation" | "text";
+
+export interface FlowNode {
+  id: string;
+  shape: FlowShape;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text: string;
+  style?: { bg?: string; color?: string; border?: string };
+  markers?: string[];
+  note?: string;
+  link?: string;
+  attachments?: DiagramAttachment[];
+}
+
+export interface FlowEdgeEnd {
+  nodeId: string;
+  side: DiagramSide;
+}
+
+/** 缺省样式：实线、末端箭头、中性色。 */
+export interface FlowEdge extends DiagramLineStyle {
+  id: string;
+  from: FlowEdgeEnd;
+  to: FlowEdgeEnd;
+  label?: string;
+}
+
+export interface FlowDiagram {
+  version: 1;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+}
+
+export type DiagramKind = "mindmap" | "flowchart";
+
 export interface MindMapData {
   aiProvenance?: import("@/lib/aiContentProvenance").AiProvenance;
+  /** 缺省为脑图。流程图的 root 只是给旧版本看的占位，内容在 flow 里。 */
+  kind?: DiagramKind;
+  flow?: FlowDiagram;
+  /** 用户另存的模板；内容和普通脑图一样存、一样编辑。 */
+  isTemplate?: boolean;
   root: MindMapNode;
   layout?: "right" | "left-right";
   relations?: MindMapRelation[];
   boundaries?: MindMapBoundary[];
   theme?: string;
   viewport?: MindMapViewport;
+  appearance?: import("@/lib/mindMapAppearance").MindMapAppearance;
 }
 
 export interface MindMap {
@@ -735,6 +810,8 @@ export interface MindMap {
   updatedAt: string;
   /** 当前会话是否具备源导图编辑权限；GET /mindmaps/:id 返回。 */
   canEdit?: boolean;
+  /** 这个空间不能给图添加附件的原因；可以添加时不返回。 */
+  attachmentsUnavailable?: "FEATURE_DISABLED" | "WORKSPACE_SYNC_UNSUPPORTED";
 }
 
 export interface MindMapListItem {
@@ -749,6 +826,10 @@ export interface MindMapListItem {
   updatedAt: string;
   /** 创建者用户名；仅 list 接口返回。 */
   creatorName?: string | null;
+  /** 图类型；旧版服务端不返回，缺省按脑图处理。 */
+  kind?: DiagramKind | null;
+  /** 1 表示用户另存的模板；旧版服务端不返回。 */
+  isTemplate?: number;
 }
 
 

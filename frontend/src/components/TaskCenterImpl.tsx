@@ -374,6 +374,21 @@ export default function TaskCenter() {
     }
   }, [filter, selectedProjectId, workspaceVersion, assignedToMeOnly]);
 
+  // 甘特图的进度要数全部子任务；有筛选条件时 tasks 不完整，另取一份。
+  const [unfilteredTasks, setUnfilteredTasks] = useState<Task[]>([]);
+  const needsUnfilteredTasks = centerMode === "tasks" && viewMode === "timeline"
+    && (filter !== "all" || Boolean(selectedProjectId) || assignedToMeOnly);
+  useEffect(() => {
+    if (!needsUnfilteredTasks) { setUnfilteredTasks((previous) => (previous.length ? [] : previous)); return; }
+    let cancelled = false;
+    api.getTasks("all").then((all) => { if (!cancelled) setUnfilteredTasks(all); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [needsUnfilteredTasks, tasks]);
+  const ganttProgressTasks = useMemo(
+    () => Array.from(new Map([...unfilteredTasks, ...tasks].map((task) => [task.id, task])).values()),
+    [unfilteredTasks, tasks],
+  );
+
   useEffect(() => {
     if (!isDesktop()) return;
     const refresh = () => { void loadTasks(); void refreshCounts(); };
@@ -1844,6 +1859,7 @@ export default function TaskCenter() {
         ) : filter !== "archived" && filter !== "completed-today" && viewMode === "timeline" && !isLoading ? (
           <TaskGanttView
             tasks={displayTasks}
+            allTasks={ganttProgressTasks}
             projects={projects}
             dependencies={dependencies}
             onSelect={(task) => setSelectedTaskId(task.id)}

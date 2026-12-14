@@ -2044,7 +2044,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         const params: Record<string, string> = { isFavorite: "1", ...sortParams };
         notes = await api.getNotes(params);
       } else if (state.viewMode === "search" && state.searchQuery) {
-        const results = await api.search(state.searchQuery);
+        // 这里是笔记列表，脑图结果只在搜索中心展示。
+        const results = (await api.search(state.searchQuery)).filter((r) => r.resourceType !== "mindmap");
         notes = results.map((r) => ({
           id: r.id,
           userId: r.userId || "",

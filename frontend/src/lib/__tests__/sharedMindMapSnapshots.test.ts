@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createFlowchartData } from "@/lib/diagram/flowData";
 import {
   hydrateSharedMindMapPlaceholders,
   preprocessSharedMindMapMarkdown,
@@ -19,6 +20,15 @@ const snapshot = {
     },
   }),
 };
+
+const flowchart = createFlowchartData("工艺流程", {
+  version: 1,
+  nodes: [
+    { id: "a", shape: "process", x: 0, y: 0, width: 140, height: 56, text: "投料 <1>" },
+    { id: "b", shape: "annotation", x: 240, y: 0, width: 150, height: 48, text: "质量部复核" },
+  ],
+  edges: [{ id: "e", from: { nodeId: "a", side: "right" }, to: { nodeId: "b", side: "left" }, label: "送检" }],
+});
 
 describe("shared mind map snapshots", () => {
   it("turns Markdown references into public placeholders without touching fenced examples", () => {
@@ -43,6 +53,15 @@ describe("shared mind map snapshots", () => {
     expect(html).toContain("<svg");
     expect(html).toContain("产品规划");
     expect(html).not.toContain("/api/mindmaps/");
+  });
+
+  it("renders flowcharts with their own nodes instead of the upgrade placeholder", () => {
+    const html = renderSharedMindMapSnapshot({ ...snapshot, title: "工艺流程", data: JSON.stringify(flowchart) });
+    for (const text of ["投料 &lt;1&gt;", "质量部复核", "送检"]) expect(html).toContain(text);
+    expect(html).not.toContain("请升级到最新版本查看");
+    // 分享页有深浅两种主题，没有底色的文字跟随页面颜色。
+    expect(html).toContain('fill="currentColor"');
+    expect(html).not.toContain(' color="');
   });
 
   it("hydrates only snapshots supplied by the share response", () => {

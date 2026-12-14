@@ -8,6 +8,7 @@ import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
 import type { EncryptionConversionPreflight } from "./encryptedNotes/conversionPreflight";
 import type { HtmlAttachmentConvertRequest, HtmlAttachmentConvertResponse } from "./htmlAttachmentNotesApi";
+import type { BranchTaskRequest } from "./diagram/branchTasks";
 import { withEncryptedBlocksSupport } from "./encryptedNotes/blockDocument";
 import type { WorkspaceIssue, WorkspaceIssueDetail, IssueActivity, IssueListResponse, NotificationListResponse } from "@/types/workspaceIssues";
 import { Notebook, NotebookMember, NotebookShareLink, Note, NoteListItem, Tag, SearchResult, User, UserPublicInfo, Task, TaskStats, TaskFilter, CustomFont, MindMap, MindMapListItem, Diary, DiaryAttachmentItem, DiaryMediaItem, DiaryTimeline, DiaryStats, Share, ShareInfo, SharedNoteContent, NoteVersion, ShareComment, NoteCommentListResponse, Workspace, WorkspaceAdminItem, WorkspaceMember, WorkspaceInvite, WorkspaceGroup, WorkspaceActivityCategory, WorkspaceActivityResponse, WorkspaceRole, WorkspaceFeatures, FileItem, FileDetail, FileListResponse, FileStats, FileSortKey, FileCategory, FileFilter, FileMyUploadsRef } from "@/types";
@@ -2110,12 +2111,13 @@ export const api = {
     request<{ success: boolean }>("/notes/reorder/batch", { method: "PUT", body: JSON.stringify({ items }) }),
   /**
    * 搜索笔记（用于笔记引用）
-   * 只返回当前用户有权限访问的笔记
+   * 只返回当前用户有权限访问的笔记；传 workspaceId 时只在那个团队空间里找
    */
-  searchNotes: async (query: string, limit: number = 10): Promise<Array<{ id: string; title: string; notebookId: string; updatedAt: string }>> => {
+  searchNotes: async (query: string, limit: number = 10, workspaceId?: string | null): Promise<Array<{ id: string; title: string; notebookId: string; updatedAt: string }>> => {
     if (!query.trim()) return [];
     const params = new URLSearchParams();
     params.set("q", query.trim());
+    if (workspaceId) params.set("workspaceId", workspaceId);
     const data = await request<any>(`/search?${params.toString()}`);
     // 后端返回数组或 { items: [...] }，兼容处理
     const items = Array.isArray(data) ? data : (data?.items || []);
@@ -4215,7 +4217,7 @@ export const api = {
      * Y4: 自动把 workspaceId 作为 query 传给后端；后端会把 holder note 与
      *     attachments.workspaceId 一起落到对应 scope。
      */
-    upload: async (file: File, opts: { noteId?: string; notebookId?: string; folderId?: string; signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void } = {}): Promise<FileItem> => {
+    upload: async (file: File, opts: { noteId?: string; notebookId?: string; folderId?: string; workspaceId?: string | null; signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void } = {}): Promise<FileItem> => {
       const token = getToken();
       const form = new FormData();
       form.append("file", file);
@@ -4223,7 +4225,7 @@ export const api = {
       if (opts.noteId) form.append("noteId", opts.noteId);
       if (opts.notebookId) form.append("notebookId", opts.notebookId);
       if (opts.folderId) form.append("folderId", opts.folderId);
-      const ws = getCurrentWorkspace();
+      const ws = opts.workspaceId === undefined ? getCurrentWorkspace() : opts.workspaceId;
       const qs = ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : "";
       const transport = opts.onProgress && !isNativeCapacitorUploadRuntime()
         ? fileUploadProgressFetch(opts.onProgress, file.size) : resolveUploadFetch(form);
@@ -4241,6 +4243,39 @@ export const api = {
       registerAttachmentAccessResponse(payload);
       return payload;
     },
+  },
+
+  /** 图节点的附件：空间跟着图走，与当前打开的工作区无关。 */
+  mindMapFiles: {
+    list: (map: Pick<MindMap, "workspaceId">, params: { q?: string; sort?: FileSortKey; page?: number; pageSize?: number } = {}): Promise<FileListResponse> =>
+      api.files.list({ ...params, workspaceId: map.workspaceId || "personal" }),
+    get: (id: string): Promise<FileDetail> => api.files.get(encodeURIComponent(id)),
+    /** 上传可能按内容去重到某篇笔记名下的文件，所以之后一律再 attach 一次。 */
+    upload: async (map: Pick<MindMap, "id" | "workspaceId">, file: File): Promise<FileItem> => {
+      const { id } = await api.files.upload(file, { workspaceId: map.workspaceId || "personal" });
+      return api.mindMapFiles.attach(map, id);
+    },
+    /** 校验权限和空间。笔记名下的文件会在文件库里另存一份，返回的 id 可能与传入的不同，节点要记返回的这个。 */
+    attach: (map: Pick<MindMap, "id" | "workspaceId">, id: string): Promise<FileItem> =>
+      withAttachmentAccess(request<FileItem & AttachmentAccessResponse>(`/files/${encodeURIComponent(id)}/prepare-insert`, {
+        method: "POST", body: JSON.stringify({ mindmapId: map.id }),
+      })),
+  },
+
+  /**
+   * 脑图分支转成的任务：空间跟着图走。重复提交同一个 requestId 不会重复创建。
+   * 不进离线队列：离线任务用的是临时编号，不能写进图里。
+   */
+  mindMapTasks: {
+    /** 包括已归档的任务。 */
+    list: (map: Pick<MindMap, "workspaceId">): Promise<Task[]> =>
+      request<Task[]>(`/tasks?filter=history${map.workspaceId ? `&workspaceId=${encodeURIComponent(map.workspaceId)}` : ""}`),
+    create: (map: Pick<MindMap, "workspaceId">, data: BranchTaskRequest): Promise<Task> =>
+      request<Task>(`/tasks${map.workspaceId ? `?workspaceId=${encodeURIComponent(map.workspaceId)}` : ""}`, {
+        method: "POST", body: JSON.stringify(data), _skipOfflineQueue: true,
+      }),
+    /** 当前设备的任务中心能否显示这个空间的任务。 */
+    canOpen: (() => true) as (map: Pick<MindMap, "workspaceId">) => boolean,
   },
 
   // Shares (分享管理)

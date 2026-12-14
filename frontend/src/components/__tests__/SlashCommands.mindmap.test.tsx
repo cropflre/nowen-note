@@ -6,6 +6,8 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlashEventHandlers, createSlashExtension, getDefaultSlashCommands, SlashCommandsMenu } from "@/components/SlashCommands";
+import en from "@/i18n/locales/en.json";
+import zhCN from "@/i18n/locales/zh-CN.json";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -99,6 +101,28 @@ describe("mind map foolproof insertion command", () => {
       editor.destroy();
     }
   });
+});
+
+it.each([["zh-CN", zhCN, "甘特图"], ["en", en, "Gantt chart"]])("inserts a Mermaid Gantt chart that renders as is (%s)", async (_language, locale, label) => {
+  const t = (key: string) => String(key.split(".").reduce<unknown>((value, part) => (value as Record<string, unknown>)[part], locale));
+  const commands = getDefaultSlashCommands(t);
+  const index = commands.findIndex((command) => command.id === "mermaidGantt");
+  // 和其他 Mermaid 项排在一起，搜索“甘特图”能找到。
+  expect(commands[index - 1].id).toBe("mermaidMindMap");
+  expect(commands[index].label).toContain(label);
+  expect(commands[index].keywords).toEqual(expect.arrayContaining(["甘特图", "gantt"]));
+  const editor = new Editor({ extensions: [StarterKit], content: "<p>正文</p>" });
+  try {
+    commands[index].action(editor);
+    const block = editor.getJSON().content?.find((node) => node.type === "codeBlock");
+    expect(block?.attrs?.language).toBe("mermaid");
+    const text = String((block?.content?.[0] as { text?: string }).text);
+    const { default: mermaid } = await import("mermaid");
+    await expect(mermaid.parse(text)).resolves.toMatchObject({ diagramType: "gantt" });
+    expect(editor.getText()).toContain("正文");
+  } finally {
+    editor.destroy();
+  }
 });
 
 it("offers the AI slash command only when an assistant is available", () => {
