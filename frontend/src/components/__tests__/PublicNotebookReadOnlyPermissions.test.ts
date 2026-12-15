@@ -33,9 +33,9 @@ describe("shared note read-only permissions", () => {
       "MarkdownEditor",
       "TiptapEditor",
     ]);
-    // 主编辑器统一走 editorEditable（在权限门禁之外额外叠加移动端阅读态）；PPT 编辑器仍内联同一权限门禁
+    // 主编辑器统一走 editorEditable；PPT 编辑器仍内联同一权限门禁
     expect(editorPaneSource).toContain(
-      "const editorEditable = canEditActiveNote && !effectiveLocked && !modeSwitching && !isMobileReadingMode;",
+      "const editorEditable = canEditActiveNote && !effectiveLocked && !modeSwitching;",
     );
     for (const [props, name] of editors) {
       expect(props, name).toMatch(/editable=\{(editorEditable|canEditActiveNote && !effectiveLocked && !modeSwitching)\}/);

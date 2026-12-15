@@ -7,7 +7,7 @@ import type { NovelStudioPanelProps } from "./NovelStudioPanel";
 
 const NovelStudioPanel = React.lazy(() => import("./NovelStudioPanel"));
 
-type Chapter = Pick<NovelStudioPanelProps, "note" | "editor" | "runWrite" | "canWrite">;
+type Chapter = Pick<NovelStudioPanelProps, "note" | "editor" | "canWrite">;
 
 interface NovelStudioHostValue {
   /** 网文工坊插件是否已安装并启用 */
@@ -113,7 +113,7 @@ export function NovelStudioHost({
 }
 
 /** 面板在编辑器里的位置；不支持的笔记类型不渲染它，面板就跟着隐藏 */
-export function NovelStudioSlot({ note, editor, runWrite, canWrite }: Chapter) {
+export function NovelStudioSlot({ note, editor, canWrite }: Chapter) {
   const slot = useRef<HTMLDivElement>(null);
   const { container, setAttached, setChapter } = useNovelStudioHost() || {};
   useLayoutEffect(() => {
@@ -126,7 +126,7 @@ export function NovelStudioSlot({ note, editor, runWrite, canWrite }: Chapter) {
     };
   }, [container, setAttached]);
   useLayoutEffect(() => {
-    setChapter?.({ note, editor, runWrite, canWrite });
-  }, [canWrite, editor, note, runWrite, setChapter]);
+    setChapter?.({ note, editor, canWrite });
+  }, [canWrite, editor, note, setChapter]);
   return <div ref={slot} className="contents" />;
 }

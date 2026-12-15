@@ -61,13 +61,11 @@ export interface NovelStudioPanelProps {
   open: boolean;
   note: Note;
   editor: () => NoteEditorHandle | null;
-  /** 所有写入都放在里面执行：编辑器临时只读时（手机阅读模式）由外层放开 */
-  runWrite: (write: () => boolean) => boolean;
   canWrite: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-function NovelStudioPanel({ open, note, editor, runWrite, canWrite, onOpenChange }: NovelStudioPanelProps) {
+function NovelStudioPanel({ open, note, editor, canWrite, onOpenChange }: NovelStudioPanelProps) {
   const { t } = useTranslation();
   const close = () => onOpenChange(false);
   const project = useNovelProject(note, open);
@@ -209,7 +207,7 @@ function NovelStudioPanel({ open, note, editor, runWrite, canWrite, onOpenChange
     keepFocus();
     return true;
   }, [keepFocus, scanNow]);
-  const applyEdits = useCallback((edits: readonly EditorLineEdit[], message: string) => runWrite(() => {
+  const applyEdits = useCallback((edits: readonly EditorLineEdit[], message: string) => {
     const handle = editor();
     if (!canWrite || !handle?.applyLineEdits) {
       toast.info(t("novelStudio.write.unsupported"));
@@ -221,8 +219,8 @@ function NovelStudioPanel({ open, note, editor, runWrite, canWrite, onOpenChange
       return false;
     }
     return finishWrite(handle, message);
-  }), [canWrite, editor, finishWrite, runWrite, scanNow, t]);
-  const insertMarkdown = useCallback((markdown: string, where: "cursor" | "end", message: string) => runWrite(() => {
+  }, [canWrite, editor, finishWrite, scanNow, t]);
+  const insertMarkdown = useCallback((markdown: string, where: "cursor" | "end", message: string) => {
     const handle = editor();
     const done = canWrite && handle
       && (where === "cursor" ? handle.insertMarkdownAtCursor?.(markdown) : handle.appendMarkdown?.(markdown));
@@ -231,16 +229,16 @@ function NovelStudioPanel({ open, note, editor, runWrite, canWrite, onOpenChange
       return false;
     }
     return finishWrite(handle, message);
-  }), [canWrite, editor, finishWrite, runWrite, t]);
+  }, [canWrite, editor, finishWrite, t]);
 
   // 写入之后正文又动过，编辑器的“撤销一步”就不再是撤回这次写入
   const undoable = useMemo(
     () => (written && scan && textOf(scan.lines) === written.text ? written : null),
     [scan, written],
   );
-  const undoWrite = () => runWrite(() => {
+  const undoWrite = () => {
     const handle = editor();
-    const done = Boolean(undoable && textOf(readChapterLines(note, handle)) === undoable.text && handle?.undoLastEdit?.());
+    const done = Boolean(canWrite && undoable && textOf(readChapterLines(note, handle)) === undoable.text && handle?.undoLastEdit?.());
     if (done) {
       handle?.flushSave();
       toast.success(t("novelStudio.write.undone"));
@@ -251,7 +249,7 @@ function NovelStudioPanel({ open, note, editor, runWrite, canWrite, onOpenChange
     scanNow();
     keepFocus();
     return done;
-  });
+  };
 
   /* ---------------------------------------------------------------- 打开与关闭 */
 

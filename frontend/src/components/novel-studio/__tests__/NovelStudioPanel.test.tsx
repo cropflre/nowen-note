@@ -56,7 +56,6 @@ const CHAPTER = [
 function createEditor(initial: string) {
   let text = initial;
   let previous: string | null = null;
-  let readOnly = false;
   const write = (next: string) => {
     previous = text;
     text = next;
@@ -64,7 +63,6 @@ function createEditor(initial: string) {
   };
   return {
     get text() { return text; },
-    set readOnly(value: boolean) { readOnly = value; },
     type: (next: string) => write(next),
     handle: {
       flushSave: vi.fn(),
@@ -73,14 +71,14 @@ function createEditor(initial: string) {
       revealLineRange: vi.fn<[EditorLineRange], boolean>(() => true),
       applyLineEdits: vi.fn((edits: readonly EditorLineEdit[]) => {
         const next = applyLineEditsToText(text, edits);
-        if (next === null || readOnly) return false;
+        if (next === null) return false;
         write(next);
         return true;
       }),
       insertMarkdownAtCursor: vi.fn((markdown: string) => { write(`${markdown}\n\n${text}`); return true; }),
       appendMarkdown: vi.fn((markdown: string) => { write(`${text}\n\n${markdown}`); return true; }),
       undoLastEdit: vi.fn(() => {
-        if (previous === null || readOnly) return false;
+        if (previous === null) return false;
         write(previous);
         previous = null;
         return true;
@@ -181,10 +179,9 @@ let note: Note;
 const onOpenChange = vi.fn((next: boolean) => { open = next; });
 
 const getEditor = () => editor.handle as unknown as NoteEditorHandle;
-const writeDirectly = (write: () => boolean) => write();
-let runWrite: typeof writeDirectly;
+
 const render = () => act(async () => {
-  root.render(<NovelStudioPanel open={open} note={note} editor={getEditor} runWrite={runWrite} canWrite={canWrite} onOpenChange={onOpenChange} />);
+  root.render(<NovelStudioPanel open={open} note={note} editor={getEditor} canWrite={canWrite} onOpenChange={onOpenChange} />);
 });
 const until = (check: () => void) => act(async () => { await vi.waitFor(check, { interval: 5 }); });
 /** 面板打开、作品设定读完 */
@@ -238,7 +235,6 @@ beforeEach(() => {
   offline = false;
   open = true;
   canWrite = true;
-  runWrite = writeDirectly;
   reply = () => sse("");
   editor = createEditor(CHAPTER);
   note = { id: "note", title: "第十二章 夜探当铺", notebookId: "nb-book", workspaceId: null, contentFormat: "markdown", content: CHAPTER, contentText: CHAPTER } as unknown as Note;
@@ -823,7 +819,7 @@ describe("切换笔记与窄屏", () => {
       root.render(
         <NovelStudioHost forceEnabled>
           <Toggle />
-          {id && <section key={id} data-editor={id}><NovelStudioSlot note={{ ...note, id }} editor={getEditor} runWrite={runWrite} canWrite /></section>}
+          {id && <section key={id} data-editor={id}><NovelStudioSlot note={{ ...note, id }} editor={getEditor} canWrite /></section>}
         </NovelStudioHost>,
       );
     });
@@ -865,17 +861,8 @@ describe("切换笔记与窄屏", () => {
     window.matchMedia = ((query: string) => ({ matches: query.indexOf("max-width") >= 0, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as unknown as typeof window.matchMedia;
   };
 
-  it("手机阅读模式下编辑器只读：写入和撤回都由外层临时放开，焦点留在面板里不弹键盘", async () => {
+  it("手机上写入和撤回时焦点留在面板里不弹键盘", async () => {
     narrowScreen();
-    editor.readOnly = true;
-    runWrite = (write) => {
-      editor.readOnly = false;
-      try {
-        return write();
-      } finally {
-        editor.readOnly = true;
-      }
-    };
     await openPanel();
     await click(button(/^一键清除 2 处/));
     expect(editor.text).toContain("沈砚嘴角勾起一抹冷笑，握紧了刀。");
@@ -883,7 +870,6 @@ describe("切换笔记与窄屏", () => {
     await click(button("撤回"));
     expect(editor.text).toBe(CHAPTER);
     expect(document.activeElement).toBe(button("关闭"));
-    expect(editor.handle.applyLineEdits([]), "写完恢复只读").toBe(false);
   });
 
   it("窄屏下定位后让出画面，可一键回来；返回键先关弹窗再关面板", async () => {
