@@ -515,8 +515,32 @@ function queueDomScan(): void {
   });
 }
 
+// Retry the original Nowen URL only. Never persist or send a bucket URL back to Nowen.
+export function previewProxyUrl(source: string): string | null {
+  const url = asAbsoluteUrl(source);
+  if (!isHttpUrl(url) || !extractAttachmentId(source) || requiresVerifiedAttachmentAccess(source)) return null;
+  if (["proxy", "download", "media", "variant"].some(key => url.searchParams.has(key))) return null;
+  url.searchParams.set("proxy", "1");
+  return url.href;
+}
+
+function retryPreviewElement(event: Event): void {
+  const el = event.target;
+  if (!(el instanceof HTMLImageElement || el instanceof HTMLMediaElement) || !el.hasAttribute("src")) return;
+  const proxy = previewProxyUrl(el.src);
+  if (!proxy || (el instanceof HTMLImageElement && el.srcset)) return;
+  // Defer the component's normal error UI until the authenticated proxy also fails.
+  event.stopImmediatePropagation();
+  const position = el instanceof HTMLMediaElement ? el.currentTime : 0;
+  const resume = el instanceof HTMLMediaElement && !el.paused;
+  el.src = proxy;
+  if (el instanceof HTMLMediaElement && position > 0) el.currentTime = position;
+  if (el instanceof HTMLMediaElement && resume) void el.play().catch(() => {});
+}
+
 function installDomRewriter(): void {
   if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+  document.addEventListener("error", retryPreviewElement, true);
   scanRoot(document);
   const observer = new MutationObserver((records) => {
     for (const record of records) {
@@ -655,12 +679,24 @@ export function installNoteAttachmentAccessBridge(): void {
     // fetch 下载、Android blob 图片、音视频预览等请求统一换成当前有效签名。
     if (method === "GET" && extractAttachmentId(url.toString())) {
       const mapped = resolveAttachmentAccessUrl(url.toString());
-      if (mapped !== url.toString()) {
-        const [nextInput, nextInit] = rewriteFetchInput(input, init, mapped);
-        const response = await originalFetch(nextInput, nextInit);
-        void showAttachmentDenied(response);
-        return response;
+      const [nextInput, nextInit] = mapped === url.href ? [input, init] : rewriteFetchInput(input, init, mapped);
+      const redirect = init?.redirect ?? (input instanceof Request ? input.redirect : "follow");
+      const proxy = redirect === "follow" ? previewProxyUrl(mapped) : null;
+      let response: Response;
+      try {
+        response = await originalFetch(nextInput, nextInit);
+        // A denial from Nowen itself is final. Only a failed redirect or network error can retry.
+        if (proxy && response.redirected && !response.ok) {
+          void response.body?.cancel().catch(() => {});
+          return originalFetch(...rewriteFetchInput(input, init, proxy));
+        }
+      } catch (error) {
+        if (!proxy || !(error instanceof TypeError) || init?.signal?.aborted
+          || (input instanceof Request && input.signal.aborted)) throw error;
+        response = await originalFetch(...rewriteFetchInput(input, init, proxy));
       }
+      void showAttachmentDenied(response);
+      return response;
     }
 
     const credentials = input instanceof Request

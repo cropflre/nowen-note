@@ -2465,6 +2465,7 @@ export function DataFileSection() {
       const input = {
         enabled: storageConfig.enabled,
         directDownload: storageConfig.directDownload === true,
+        directPreview: storageConfig.directPreview === true,
         endpoint: storageConfig.endpoint,
         region: storageConfig.region || "auto",
         bucket: storageConfig.bucket,
@@ -3089,7 +3090,23 @@ export function DataFileSection() {
                           使用 S3 直链下载附件
                         </label>
                         <p id="s3-direct-download-help" className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                          保存后，点击下载按钮时，服务器会先校验权限，再跳转到 60 秒有效的 S3 临时链接。仅适用于已存入 S3 的原件，预览和图床复制的公开链接不变。用户设备需能访问 S3，无需公开存储桶。
+                          点击下载时，服务器校验权限后跳转到 S3 原件。图床复制的公开链接保持不变。
+                        </p>
+                        <label className="flex items-center gap-2 pt-1 text-zinc-700 dark:text-zinc-300">
+                          <input
+                            type="checkbox"
+                            checked={storageConfig.directPreview === true}
+                            disabled={storageConfigBusy}
+                            aria-describedby="s3-direct-preview-help"
+                            onChange={(e) => setStorageConfig((s) => s ? { ...s, directPreview: e.target.checked } : s)}
+                          />
+                          使用 S3 直链预览附件
+                        </label>
+                        <p id="s3-direct-preview-help" className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                          笔记、单篇分享、笔记本发布和图床可直接从 S3 加载图片、音视频和内嵌 PDF。缩略图会加载原图，可能增加设备流量。禁止下载或需要转码时仍由服务器处理。
+                        </p>
+                        <p className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                          两项均勾选并保存，可同时分流预览和下载。设备需能访问 S3，跨域读取需配置 CORS。无需公开存储桶。已签发的临时链接在 60 秒内仍可访问原件，撤销分享不会提前收回。
                         </p>
                       </div>
                     )}

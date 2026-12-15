@@ -58,7 +58,7 @@ test.beforeEach((t) => {
 test("DCC-006: S3 direct downloads require admin opt-in and current download permission", async () => {
   const request = (user: string, sudo: boolean) => app.request("/attachments/_storage/config", {
     method: "PUT", headers: { "X-User-Id": user, ...(sudo ? { "X-Sudo-Token": signSudoToken(user, 0) } : {}) },
-    body: JSON.stringify({ ...config, directDownload: true }),
+    body: JSON.stringify({ ...config, directDownload: true, directPreview: true }),
   });
   assert.equal((await request("other", true)).status, 403);
   assert.equal((await request("owner", false)).status, 403);
@@ -66,6 +66,7 @@ test("DCC-006: S3 direct downloads require admin opt-in and current download per
   assert.equal(saved.status, 200);
   const result = await saved.json() as Record<string, unknown>;
   assert.equal(result.directDownload, true);
+  assert.equal(result.directPreview, true);
   assert.equal(result.secretAccessKey, undefined);
   for (const url of [signed("other"), signed("owner", false), signed() + "tampered", "/attachments/asset?fake=1"]) {
     const denied = await app.request(url + "&download=1", { headers: { "X-User-Id": "owner" } });
@@ -91,7 +92,7 @@ test("a viewer without download permission cannot exchange a bearer token for an
 test("switching on direct downloads for an environment setup keeps its key out of SQLite", async (t) => {
   const env = {
     ATTACHMENT_STORAGE: "s3", S3_ENDPOINT: config.endpoint, S3_BUCKET: config.bucket,
-    S3_ACCESS_KEY_ID: config.accessKeyId, S3_SECRET_ACCESS_KEY: config.secretAccessKey, S3_DIRECT_DOWNLOAD: "false",
+    S3_ACCESS_KEY_ID: config.accessKeyId, S3_SECRET_ACCESS_KEY: config.secretAccessKey, S3_DIRECT_DOWNLOAD: "false", S3_DIRECT_PREVIEW: "true",
   };
   for (const [name, value] of Object.entries(env)) {
     const previous = process.env[name];
@@ -100,9 +101,11 @@ test("switching on direct downloads for an environment setup keeps its key out o
   }
   const current = readObjectStorageConfigPublic();
   assert.equal(current.directDownload, false);
+  assert.equal(current.directPreview, true);
   assert.equal(writeObjectStorageConfig({ ...current, directDownload: true }).secretAccessKeySet, true);
   const row = getDb().prepare("SELECT value FROM system_settings WHERE key='attachmentStorage:config'").get() as { value: string };
   assert.equal(JSON.parse(row.value).secretAccessKeyEnc, "");
+  assert.equal(writeObjectStorageConfig({ ...current, directDownload: true, directPreview: undefined }).directPreview, true);
   assert.ok(!row.value.includes(config.secretAccessKey));
   assert.equal((await app.request(signed() + "&download=1")).status, 302);
   assert.equal(writeObjectStorageConfig({ ...current, endpoint: "https://different.example" }).secretAccessKeySet, false);

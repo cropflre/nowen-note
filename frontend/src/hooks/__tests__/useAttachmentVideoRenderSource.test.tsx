@@ -131,6 +131,16 @@ describe("useAttachmentVideoRenderSource", () => {
       .toBe("local:file:///data/user/0/com.nowen.note/cache/attachment-video/video.mp4");
   });
 
+  it("retries an Android HTTP video through Nowen when native HTTP cannot follow the S3 redirect", async () => {
+    fixture.platform = "android";
+    fixture.signedUrl = `http://192.168.1.171:3001${PERSISTED_SRC}?exp=123&sig=signed&scope=user`;
+    fixture.prepareNative.mockRejectedValueOnce(new Error("Attachment response status 302"));
+    await act(async () => root.render(<Probe />));
+    expect(fixture.prepareNative).toHaveBeenCalledTimes(2);
+    expect(fixture.prepareNative).toHaveBeenLastCalledWith(expect.objectContaining({ url: fixture.signedUrl + "&proxy=1" }));
+    expect(host.querySelector("video")?.getAttribute("src")).toContain("local:file:");
+  });
+
   it("原生动态缓存失败时暴露错误，照片可返回静态封面", async () => {
     fixture.platform = "android";
     fixture.signedUrl = `http://192.168.1.171:3001${PERSISTED_SRC}?exp=123&sig=signed&scope=user&variant=motion`;

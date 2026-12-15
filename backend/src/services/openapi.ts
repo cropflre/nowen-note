@@ -146,6 +146,7 @@ export function generateOpenAPISpec(): Record<string, any> {
           properties: {
             enabled: { type: "boolean" },
             directDownload: { type: "boolean", default: false },
+            directPreview: { type: "boolean", default: false },
             endpoint: { type: "string" },
             region: { type: "string" },
             bucket: { type: "string" },
@@ -518,7 +519,7 @@ export function generateOpenAPISpec(): Record<string, any> {
           ],
           responses: {
             "200": { description: "附件二进制内容" },
-            "302": { description: "下载原件时跳转到 60 秒有效的 S3 预签名链接" },
+            "302": { description: "按管理员设置，预览、播放或下载原件时跳转到 60 秒有效的 S3 预签名链接" },
             "404": { description: "附件不存在或物理文件缺失" },
           },
         },
@@ -659,6 +660,7 @@ export function generateOpenAPISpec(): Record<string, any> {
                   properties: {
                     enabled: { type: "boolean" },
                     directDownload: { type: "boolean", default: false },
+                    directPreview: { type: "boolean", default: false },
                     endpoint: { type: "string" },
                     region: { type: "string", default: "auto" },
                     bucket: { type: "string" },

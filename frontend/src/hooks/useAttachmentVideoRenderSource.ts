@@ -11,6 +11,7 @@ import {
   getAttachmentAccessSnapshot,
   getAttachmentRenderSource,
   requiresVerifiedAttachmentAccess,
+  previewProxyUrl,
   subscribeAttachmentAccess,
 } from "@/lib/noteAttachmentAccessBridge";
 
@@ -132,6 +133,12 @@ export function useAttachmentVideoRenderSource(
       attachmentId: preparationAttachmentId,
       url: preparationUrl,
     })
+      .catch((error: unknown) => {
+        // Some Android transports refuse the HTTP LAN → HTTPS object storage redirect.
+        const retry = previewProxyUrl(preparationUrl);
+        if (cancelled || !retry || !(error instanceof Error) || !/Attachment response status 302\b/.test(error.message)) throw error;
+        return AttachmentMedia.prepare({ attachmentId: preparationAttachmentId, url: retry });
+      })
       .then((result) => {
         if (cancelled) return;
         if (!result?.uri) throw new Error("Android video cache did not return a file URI");
@@ -141,7 +148,7 @@ export function useAttachmentVideoRenderSource(
         if (cancelled) return;
         console.error("[attachment-video-render] Android local preparation failed", {
           attachmentId: preparationAttachmentId,
-          error: error instanceof Error ? error.message : String(error),
+          errorName: error instanceof Error ? error.name : "Error",
         });
         setPrepared({ key: preparationKey, src: "", error: error instanceof Error ? error : new Error("动态内容无法加载") });
       });

@@ -292,13 +292,15 @@ See [`.env.example`](./.env.example) for the complete template.
 | `NOWEN_DOMAIN` | empty | Public hostname used by the optional Caddy HTTPS template |
 | `TZ` | `Asia/Shanghai` | Container timezone |
 | `PUBLIC_WEB_ORIGIN` | empty | Public or reverse-proxy origin used to generate share links |
-| `FILE_PUBLIC_ORIGIN` | inherits `PUBLIC_WEB_ORIGIN` | Optional public origin used when copying File Manager / image-host direct links; uploads, previews, and owner downloads keep using the current server connection |
+| `FILE_PUBLIC_ORIGIN` | inherits `PUBLIC_WEB_ORIGIN` | Public origin for File Manager and image hosting links, configured independently of the S3 endpoint |
 | `JWT_SECRET` | generated and persisted | Session signing and fallback encryption; must match across instances |
 | `BACKUP_DIR` | `/app/data/backups` | Automatic backup directory |
 | `BACKUP_WEBDAV_ENCRYPTION_KEY` | falls back to `JWT_SECRET` | Encrypts stored WebDAV credentials; use a dedicated production key |
 | `CORS_ORIGINS` | native client origins | Additional comma-separated web origins |
 | `MAX_ATTACHMENT_SIZE_MB` | `100` | Maximum attachment size |
 | `ATTACHMENT_STORAGE` | `local` | Set to `s3` for S3/R2/MinIO |
+| `S3_DIRECT_PREVIEW` | `false` | [Direct previews](./docs/object-storage.md#direct-previews) in notes, shares, notebook publications and image hosting |
+| `S3_DIRECT_DOWNLOAD` | `false` | Direct original downloads. Enable both options to offload ordinary public file links. |
 | `CALENDAR_EXPORT_ENCRYPTION_KEY` | empty | Encrypts calendar S3 export credentials |
 | `NOWEN_PLUGIN_OPEN_MODE` | `1` | Plugins installed by an administrator get their declared permissions and start at once; set to `0` to restore per-plugin approval and the previous limits |
 | `NOWEN_UPDATER_TOKEN` | empty | Enables the managed Docker updater |

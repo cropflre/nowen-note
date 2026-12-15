@@ -2,11 +2,14 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import attachmentsCoreRouter, {
   handleDownloadAttachment as handleFullAttachmentDownload,
+  directAttachmentDownload,
+  isHighRiskMime,
 } from "./attachments-core";
 import remoteImageImportRouter from "./remote-image-import";
 import { handleAttachmentMediaRange } from "./attachment-media-range";
 import { getDb } from "../db/schema";
 import { extractAttachmentIdsFromContent } from "../lib/attachmentRefs";
+import { isHeifMime } from "../lib/heif-mime";
 import { inferVideoMime } from "../lib/media-mime";
 import { imageAttachmentPath, publicAttachmentOrigin } from "../lib/attachment-image-url";
 import { resolvePublicOrigin } from "../lib/shareUrlRewrite";
@@ -396,6 +399,34 @@ function hardenScopedResponse(response: Response, _attachmentId: string, _reques
   });
 }
 
+// Only types safe for inline display may override S3's original Content-Type.
+// The signature grants access to the whole object even for a thumbnail or Range request.
+const INLINE_MEDIA = new Set([
+  "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp", "image/x-icon", "image/vnd.microsoft.icon",
+  "video/mp4", "video/webm", "video/ogg", "video/quicktime", "video/x-matroska", "video/x-msvideo", "video/3gpp", "video/3gpp2",
+  "audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/ogg", "audio/wav", "audio/x-wav", "audio/webm",
+  "audio/aac", "audio/flac", "audio/opus",
+]);
+
+type PreviewRow = FileAttachmentAccessRow & { path: string; filename: string; mimeType: string };
+
+async function tryDirectPreview(c: Context, row: PreviewRow, bearerUser: string | null): Promise<Response | null> {
+  if (!row.path || c.req.method !== "GET" || c.req.query("proxy") === "1" || c.req.query("variant") || c.req.query("media")) return null;
+  const storedMime = (row.mimeType || "").split(";")[0].trim().toLowerCase();
+  const mime = !storedMime || storedMime === "application/octet-stream" ? inferVideoMime(row.filename) || storedMime : storedMime;
+  if (isHighRiskMime(mime) || isHeifMime(mime) || /\.hei[cf]$/i.test(row.filename) || /\.hei[cf]$/i.test(row.path)) return null;
+  const inline = c.req.query("inline") === "1";
+  const inlineMime = INLINE_MEDIA.has(mime) || (inline && mime === "application/pdf") ? mime : null;
+  // Leave unrecognized inline formats and server-derived media on the existing path.
+  if (!inlineMime && (inline || /^(image|audio|video)\//.test(mime))) return null;
+  if (bearerUser) {
+    const access = resolveFileAttachmentAccess(row, bearerUser);
+    if (!access.canView || !access.canDownload || (access.source === "note"
+      && !resolveEffectiveNoteCapabilities(row.noteId, bearerUser).download)) return null;
+  }
+  return directAttachmentDownload(c, row.path, row.filename, { inlineMime });
+}
+
 /**
  * Preserve the canonical attachment handler while allowing seekable media to answer byte-range
  * requests first. Keeping this wrapper at the original module path means index.ts, tests and every
@@ -481,10 +512,18 @@ export async function handleDownloadAttachment(c: Context): Promise<Response> {
     return c.json({ error: "当前分享不允许下载附件", code: "ATTACHMENT_DOWNLOAD_FORBIDDEN" }, 403);
   }
 
-  const metadataExists = Boolean(
-    getDb().prepare("SELECT 1 AS ok FROM attachments WHERE id = ?").get(id),
-  );
-  c.set("attachmentAllowDownload", signatureVerification?.allowDownload !== false && fileShareAccess?.allowDownload !== false);
+  const metadata = getDb().prepare(
+    "SELECT id, noteId, userId, workspaceId, uploadSource, path, mimeType, filename FROM attachments WHERE id = ?",
+  ).get(id) as PreviewRow | undefined;
+  const allowDownload = signatureVerification?.allowDownload !== false && fileShareAccess?.allowDownload !== false;
+  c.set("attachmentAllowDownload", allowDownload);
+  // Share/file scopes were revalidated above. A bare bearer still needs the row-level ACL.
+  // Never upgrade a legacy signature without a current download grant to an S3 capability.
+  if (metadata && !downloadRequested && allowDownload && (!signatureVerification || signatureVerification.allowDownload === true)) {
+    const bearer = signatureVerification || fileShareAccess ? null : verifiedUserId;
+    const redirect = await tryDirectPreview(c, metadata, bearer);
+    if (redirect) return hardenScopedResponse(redirect, id, new Headers(c.req.raw.headers));
+  }
 
   let delegated = false;
   const rangeResponse = await handleAttachmentMediaRange(c, async () => {
@@ -496,7 +535,7 @@ export async function handleDownloadAttachment(c: Context): Promise<Response> {
 
   if (response.status === 404) {
     console.warn(
-      metadataExists ? "[attachment.file.missing]" : "[attachment.metadata.missing]",
+      metadata ? "[attachment.file.missing]" : "[attachment.metadata.missing]",
       { id },
     );
   } else if (response.status === 401 || response.status === 403) {

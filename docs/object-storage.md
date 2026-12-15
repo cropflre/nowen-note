@@ -25,6 +25,7 @@ S3_ACCESS_KEY_ID=...
 S3_SECRET_ACCESS_KEY=...
 S3_PREFIX=attachments
 S3_DIRECT_DOWNLOAD=false
+S3_DIRECT_PREVIEW=false
 ```
 
 `S3_PREFIX` is optional. Keep it stable after migration because object keys are derived from it.
@@ -41,12 +42,18 @@ The "Save and test" action writes and deletes a small probe object under `.nowen
 
 Enable object storage, select **使用 S3 直链下载附件** and save the configuration. The switch defaults to off. Deployments managed through environment variables can set `S3_DIRECT_DOWNLOAD=true`. If you save the form with the same environment endpoint, bucket and access key ID and leave the secret blank, the server continues to read the secret from the environment.
 
-For explicit original downloads (`?download=1`), the attachment route checks access as usual and redirects the client to a signed S3 GET URL. This also applies to task and diary file downloads. The bucket can stay private. Anyone with the temporary URL can use it for 60 seconds, even if the original permission is revoked during that time. Keep these URLs out of logs. Previews, thumbnails, media processing, sync and desktop Open With still use the server. Existing note links and database paths stay unchanged.
+For explicit original downloads (`?download=1`), the attachment route checks access as usual and redirects the client to a signed S3 GET URL. This also applies to task and diary file downloads. The bucket can stay private. Anyone with the temporary URL can use it for 60 seconds, even if the original permission is revoked during that time. Keep these URLs out of logs. Enabling only direct downloads leaves previews, thumbnails, media processing, sync and desktop Open With on the server. Existing note links and database paths stay unchanged.
 
 - Clients must be able to reach the configured endpoint. Use HTTPS for internet access. The server connection test cannot verify client connectivity.
 - The storage provider must support SigV4 query authentication and signed response header overrides for file downloads. Check a real download after enabling the switch.
 - Mobile and cross-origin clients that read downloads with Fetch may need GET access in the bucket CORS policy. The download helper retries through the server when the redirect is blocked. Browser navigation downloads require a reachable endpoint.
 - API clients that cannot follow redirects can add `&proxy=1` to a download request. To restore proxy downloads for everyone, turn off the direct download switch and keep object storage enabled.
+
+## Direct previews
+
+Enable **使用 S3 直链预览附件** or set `S3_DIRECT_PREVIEW=true` to offload images, audio, video and inline PDFs in notes, single-note shares, published notebooks and public file links. Enable both switches for ordinary file links and downloads. Both default to off. The existing signed Nowen URL or revocable public link remains the entry point. Each authorized GET can redirect to a 60-second S3 URL. Video players can request byte ranges directly from storage.
+
+Width-limited images load the original and scale on the device, trading client bandwidth for less server work. Viewers without download permission, HEIF conversion, motion photo analysis and derived media still use the server. Allow GET and range requests from the application in the bucket CORS policy for Fetch-based previews. Refresh the page after changing the endpoint so the document's connection policy updates. Use `proxy=1` to request server delivery, or turn off both options without disabling storage. See the [deployment and verification guide in Chinese](./s3-direct-preview.md).
 
 ## Migrating Existing Local Attachments
 

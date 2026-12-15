@@ -5608,6 +5608,7 @@ export const api = {
       request<{
         enabled: boolean;
         directDownload: boolean;
+        directPreview: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5622,6 +5623,7 @@ export const api = {
       input: {
         enabled: boolean;
         directDownload?: boolean;
+        directPreview?: boolean;
         endpoint: string;
         region?: string;
         bucket: string;
@@ -5634,6 +5636,7 @@ export const api = {
       request<{
         enabled: boolean;
         directDownload: boolean;
+        directPreview: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5648,6 +5651,7 @@ export const api = {
       request<{
         enabled: boolean;
         directDownload: boolean;
+        directPreview: boolean;
         endpoint: string;
         region: string;
         bucket: string;

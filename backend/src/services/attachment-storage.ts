@@ -36,6 +36,7 @@ class AttachmentStorageError extends Error {
 
 interface S3Config {
   directDownload: boolean;
+  directPreview: boolean;
   endpoint: string;
   region: string;
   bucket: string;
@@ -46,6 +47,7 @@ interface S3Config {
 
 export interface ObjectStorageConfigPublic {
   directDownload: boolean;
+  directPreview: boolean;
   enabled: boolean;
   endpoint: string;
   region: string;
@@ -59,6 +61,7 @@ export interface ObjectStorageConfigPublic {
 
 export interface WriteObjectStorageConfigInput {
   directDownload?: boolean;
+  directPreview?: boolean;
   enabled: boolean;
   endpoint: string;
   region?: string;
@@ -81,9 +84,16 @@ function env(name: string): string {
   return (process.env[name] || "").trim();
 }
 
+// Avoid running synchronous scrypt for every image and every video seek on low-power hosts.
+// Only the derived key is reused. Storage config, permissions and object paths remain live.
+let cachedCipherKey: { fingerprint: string; key: Buffer } | undefined;
 function deriveCipherKey(): Buffer {
   const secret = process.env.JWT_SECRET || "nowen-note-default-secret";
-  return crypto.scryptSync(secret, "nowen-attachment-storage-v1", 32);
+  const fingerprint = crypto.createHash("sha256").update(secret).digest("hex");
+  if (cachedCipherKey?.fingerprint === fingerprint) return cachedCipherKey.key;
+  const key = crypto.scryptSync(secret, "nowen-attachment-storage-v1", 32);
+  cachedCipherKey = { fingerprint, key };
+  return key;
 }
 
 function encryptSecret(plain: string): string {
@@ -128,7 +138,8 @@ function getEnvS3Config(): (S3Config & { updatedAt: null }) | null {
     return null;
   }
   const directDownload = /^(1|true|yes)$/i.test(env("S3_DIRECT_DOWNLOAD"));
-  return { endpoint, region, bucket, accessKeyId, secretAccessKey, prefix, directDownload, updatedAt: null };
+  const directPreview = /^(1|true|yes)$/i.test(env("S3_DIRECT_PREVIEW"));
+  return { endpoint, region, bucket, accessKeyId, secretAccessKey, prefix, directDownload, directPreview, updatedAt: null };
 }
 
 function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; useEnvSecret: boolean; updatedAt: string | null }) | null {
@@ -149,6 +160,7 @@ function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; use
       useEnvSecret,
       enabled: parsed.enabled === true,
       directDownload: parsed.directDownload === true,
+      directPreview: parsed.directPreview === true,
       endpoint: String(parsed.endpoint || "").trim().replace(/\/+$/, ""),
       region: String(parsed.region || "auto").trim() || "auto",
       bucket: String(parsed.bucket || "").trim(),
@@ -263,14 +275,34 @@ function signingKey(secret: string, date: string, region: string): Buffer {
   return hmac(kService, "aws4_request");
 }
 
-/** Only call after authorizing an explicit original-file download. */
-export async function getDirectAttachmentDownloadUrl(relPath: string, disposition: string): Promise<string | null> {
+/** Only expose a validated origin to the SPA's connect-src policy. */
+export function directAttachmentConnectOrigin(): string {
+  const cfg = getRuntimeAttachmentStorage() ? null : getS3Config();
+  if (!cfg || (!cfg.directPreview && !cfg.directDownload)) return "";
+  try {
+    const url = new URL(cfg.endpoint);
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password && !url.search && !url.hash
+      && /^[a-z0-9.:[\]-]+$/i.test(url.host) ? url.origin : "";
+  } catch { return ""; }
+}
+
+/** Only call after authorizing access to the complete original. */
+export async function getDirectAttachmentUrl(
+  relPath: string,
+  disposition: string,
+  mode: "download" | "preview" | "file-link",
+  contentType = "application/octet-stream",
+): Promise<string | null> {
   if (getRuntimeAttachmentStorage() || !relPath.trim() || relPath.split(/[\\/]/).some(part => !part || part === "." || part === "..")) {
     return null;
   }
   const cfg = getS3Config();
-  if (!cfg?.directDownload) return null;
-  const url = objectUrl(relPath, cfg);
+  if (!cfg) return null;
+  // An ordinary file link is a preview entry point that triggers a file download.
+  if (mode !== "download" && !cfg.directPreview) return null;
+  if (mode !== "preview" && !cfg.directDownload) return null;
+  let url: URL;
+  try { url = objectUrl(relPath, cfg); } catch { return null; }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
 
   // Migrations leave local copies. Only these need a HEAD before skipping the normal GET/404 fallback.
@@ -290,7 +322,7 @@ export async function getDirectAttachmentDownloadUrl(relPath: string, dispositio
     "X-Amz-SignedHeaders": "host",
     "response-cache-control": "private, no-store",
     "response-content-disposition": disposition,
-    "response-content-type": "application/octet-stream",
+    "response-content-type": contentType,
   };
   // SigV4 requires RFC 3986 escaping (%20, never '+') and the exact query sent on the wire.
   const query = Object.keys(params).sort().map(key => `${key}=${encodePathSegment(params[key])}`).join("&");
@@ -406,6 +438,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
     return {
       enabled: saved.enabled,
       directDownload: saved.directDownload,
+      directPreview: saved.directPreview,
       endpoint: saved.endpoint,
       region: saved.region,
       bucket: saved.bucket,
@@ -422,6 +455,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
     return {
       enabled: true,
       directDownload: envCfg.directDownload,
+      directPreview: envCfg.directPreview,
       endpoint: envCfg.endpoint,
       region: envCfg.region,
       bucket: envCfg.bucket,
@@ -436,6 +470,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
   return {
     enabled: false,
     directDownload: false,
+    directPreview: false,
     endpoint: "",
     region: "auto",
     bucket: "",
@@ -460,6 +495,9 @@ export function writeObjectStorageConfig(input: WriteObjectStorageConfigInput): 
     directDownload: input.directDownload === undefined
       ? current?.directDownload ?? (useEnvSecret ? envCfg.directDownload : false)
       : input.directDownload === true,
+    directPreview: input.directPreview === undefined
+      ? current?.directPreview ?? (useEnvSecret ? envCfg.directPreview : false)
+      : input.directPreview === true,
     endpoint: (input.endpoint || "").trim().replace(/\/+$/, ""),
     region: (input.region || "auto").trim() || "auto",
     bucket: (input.bucket || "").trim(),

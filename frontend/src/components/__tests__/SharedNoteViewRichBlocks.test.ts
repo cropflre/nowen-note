@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { renderTiptapJSON } from "../SharedNoteView";
+import { registerAttachmentAccessUrls, resetAttachmentAccessStateForTests } from "@/lib/noteAttachmentAccessBridge";
 import { sanitizeForShare } from "@/lib/sanitizeHtml";
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
@@ -13,6 +14,29 @@ function render(content: unknown[]): HTMLElement {
 }
 
 describe("shared page rich-text blocks", () => {
+  it("renders uploaded video with the current share signature and ignores embedded third-party frames", () => {
+    const id = "123e4567-e89b-42d3-a456-426614174216";
+    const path = "/api/attachments/" + id;
+    registerAttachmentAccessUrls({ [id]: path + "?exp=2000000000&sig=verified&scope=v2.scope" });
+    try {
+      const host = render([
+        { type: "video", attrs: { kind: "file", src: path + "?sig=old", autoplay: true } },
+        { type: "video", attrs: { kind: "iframe", src: "https://external.example/video" } },
+        { type: "video", attrs: { kind: "file", src: "javascript:alert(1)" } },
+      ]);
+      expect(host.querySelectorAll("video")).toHaveLength(1);
+      const video = host.querySelector("video")!;
+      const url = new URL(video.src);
+      expect(url.searchParams.get("sig")).toBe("verified");
+      expect(url.searchParams.get("inline")).toBe("1");
+      expect(video.controls).toBe(true);
+      expect(video.autoplay).toBe(false);
+      expect(host.querySelector("iframe")).toBeNull();
+    } finally {
+      resetAttachmentAccessStateForTests();
+    }
+  });
+
   it("renders callouts and floating text boxes with their layout", () => {
     const host = render([
       { type: "callout", attrs: { type: "green", icon: "" }, content: [paragraph("Plain callout")] },

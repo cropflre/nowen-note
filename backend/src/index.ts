@@ -42,6 +42,7 @@ import { handleMarkdownExportDownload } from "./services/markdownExportJobs";
 import dataFileRouter from "./routes/data-file";
 import settingsRouter from "./routes/settings";
 import fontsRouter from "./routes/fonts";
+import { directAttachmentConnectOrigin } from "./services/attachment-storage";
 import attachmentsRouter, { handleDownloadAttachment, handleNamedImageAttachment, handleShortFileShareAttachment } from "./routes/attachments";
 import taskAttachmentsRouter, { handleDownloadTaskAttachment } from "./routes/task-attachments";
 import taskRemindersRouter from "./routes/task-reminders";
@@ -877,7 +878,7 @@ if (process.env.NODE_ENV === "production") {
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob: https:",
           "font-src 'self' data:",
-          "connect-src 'self' ws: wss: https://raw.githubusercontent.com/cropflre/nowen-note/main/frontend/public/holidays/",
+          ["connect-src 'self' ws: wss: https://raw.githubusercontent.com/cropflre/nowen-note/main/frontend/public/holidays/", directAttachmentConnectOrigin()].filter(Boolean).join(" "),
           "media-src 'self' blob: https:",
           `frame-src ${getApplicationV3FeatureFlags().appPages ? "'self' " : ""}https://www.youtube.com https://www.youtube-nocookie.com https://player.bilibili.com https://v.qq.com https://player.vimeo.com`,
           "object-src 'none'",

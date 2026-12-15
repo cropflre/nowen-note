@@ -72,7 +72,7 @@ import {
   deleteAttachmentObject,
   ensureAttachmentsDir as ensureStorageAttachmentsDir,
   getAttachmentStorageInfo,
-  getDirectAttachmentDownloadUrl,
+  getDirectAttachmentUrl,
   getAttachmentsDir as getStorageAttachmentsDir,
   getLocalAttachmentPath,
   readObjectStorageConfigPublic,
@@ -325,9 +325,17 @@ export function encodeContentDispositionFilename(name: string): string {
   return `attachment; filename*=UTF-8''${encodeURIComponent(safe)}`;
 }
 
-export async function directAttachmentDownload(c: Context, storagePath: string, filename: string): Promise<Response | null> {
+export async function directAttachmentDownload(
+  c: Context, storagePath: string, filename: string,
+  preview?: { inlineMime: string | null },
+): Promise<Response | null> {
   if (c.req.method !== "GET" || c.req.query("proxy") === "1") return null;
-  const url = await getDirectAttachmentDownloadUrl(storagePath, encodeContentDispositionFilename(filename));
+  const url = await getDirectAttachmentUrl(
+    storagePath,
+    preview?.inlineMime ? "inline" : encodeContentDispositionFilename(filename),
+    !preview ? "download" : preview.inlineMime ? "preview" : "file-link",
+    preview?.inlineMime ?? undefined,
+  );
   if (!url) return null;
   return new Response(null, {
     status: 302,
@@ -1743,6 +1751,7 @@ app.put("/_storage/config", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as {
     enabled?: boolean;
     directDownload?: boolean;
+    directPreview?: boolean;
     endpoint?: string;
     region?: string;
     bucket?: string;
@@ -1760,6 +1769,7 @@ app.put("/_storage/config", async (c) => {
   const saved = writeObjectStorageConfig({
     enabled: body.enabled === true,
     directDownload: body.directDownload,
+    directPreview: body.directPreview,
     endpoint: body.endpoint || "",
     region: body.region || "auto",
     bucket: body.bucket || "",

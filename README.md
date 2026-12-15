@@ -301,13 +301,15 @@ Nowen Note 的 MCP Server 可连接 Claude Code、Cursor、VS Code 等客户端�
 | `NOWEN_DOMAIN` | 空 | 可选 Caddy HTTPS 模板的公网域名，仅填写主机名 |
 | `TZ` | `Asia/Shanghai` | 容器时区，会影响任务日期与日记自然日期判断 |
 | `PUBLIC_WEB_ORIGIN` | 空 | 反向代理或公网域名，用于生成正确的分享链接 |
-| `FILE_PUBLIC_ORIGIN` | 继承 `PUBLIC_WEB_ORIGIN` | 文件管理 / 图床复制直链使用的独立公网域名；上传、预览和本人下载仍走当前连接地址 |
+| `FILE_PUBLIC_ORIGIN` | 继承 `PUBLIC_WEB_ORIGIN` | 文件管理和图床复制公开链接的独立域名，与 S3 端点分开配置 |
 | `JWT_SECRET` | 自动生成并持久化 | 登录、会话与部分加密回退；多实例部署时必须统一配置 |
 | `BACKUP_DIR` | `/app/data/backups` | 自动备份目录 |
 | `BACKUP_WEBDAV_ENCRYPTION_KEY` | 回退到 `JWT_SECRET` | 加密保存 WebDAV 凭据，生产环境建议单独配置 |
 | `CORS_ORIGINS` | 内置原生客户端来源 | 额外允许的网页 Origin，逗号分隔 |
 | `MAX_ATTACHMENT_SIZE_MB` | `100` | 单个附件大小上限 |
 | `ATTACHMENT_STORAGE` | `local` | 设为 `s3` 后可接入 S3 / R2 / MinIO |
+| `S3_DIRECT_PREVIEW` | `false` | [笔记、分享、笔记本发布和图床直连 S3 预览](./docs/s3-direct-preview.md) |
+| `S3_DIRECT_DOWNLOAD` | `false` | 允许下载原件时跳转至 S3，普通文件外链直读需同时开启预览和下载 |
 | `NOWEN_PLUGIN_OPEN_MODE` | `1` | [插件开放模式](./docs/plugin-platform/README.md#开放模式165-起默认开启)：管理员安装的插件直接授权并启用；设为 `0` 恢复逐项审批和原有限制 |
 | `NOWEN_UPDATER_TOKEN` | 空 | 启用 Docker 在线升级代理 |
 

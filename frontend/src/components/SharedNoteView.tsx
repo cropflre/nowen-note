@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { Globe, Lock, AlertCircle, Loader2, FileText, MessageCircle, Send, RefreshCw, Edit3, Check, UserCircle2, ListTree, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, resolveAttachmentUrl } from "@/lib/api";
+import { getPersistentAttachmentUrl, requiresVerifiedAttachmentAccess } from "@/lib/noteAttachmentAccessBridge";
 import { formatAppDate } from "@/lib/dateTime";
 import VoiceMemoAudio from "@/components/VoiceMemoAudio";
 import { ShareInfo, SharedNoteContent, ShareComment, Note } from "@/types";
@@ -2021,6 +2022,15 @@ function renderNode(node: any): string {
         ? ` style="width:${w}px;max-width:100%;height:auto"`
         : ` style="max-width:100%;height:auto"`;
       return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${wAttr}${style} />`;
+    }
+    case "video": {
+      if (node.attrs?.kind !== "file") return "";
+      // Only render a managed file using the current share grant, never a stored host or iframe.
+      const path = getPersistentAttachmentUrl(node.attrs.src) || getPersistentAttachmentUrl(node.attrs.originalUrl);
+      if (!path) return "";
+      const src = resolveAttachmentUrl(path + "?inline=1");
+      if (!src || requiresVerifiedAttachmentAccess(src)) return "";
+      return `<video controls preload="metadata" style="max-width:100%" src="${escapeHtml(src)}"></video>`;
     }
     case "voiceMemo": {
       const rawSrc = String(node.attrs?.src || "").trim();

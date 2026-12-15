@@ -70,8 +70,14 @@ describe("数据管理首页和迁移范围", () => {
     const checkbox = (label: string) => Array.from(host.querySelectorAll("label"))
       .find(el => el.textContent?.trim() === label)?.querySelector("input");
     const direct = () => checkbox("使用 S3 直链下载附件");
+    const preview = () => checkbox("使用 S3 直链预览附件");
+    expect(preview()).toBeUndefined();
     expect(direct()).toBeUndefined();
     await act(async () => checkbox("启用")!.click());
+    expect(preview()?.checked).toBe(false);
+    await act(async () => preview()!.click());
+    await click("保存配置");
+    expect(mocks.putStorageConfig).toHaveBeenCalledWith(expect.objectContaining({ directPreview: true, directDownload: false }), "sudo");
     expect(direct()?.checked).toBe(false);
     await act(async () => direct()!.click());
     await click("保存配置");
@@ -80,6 +86,7 @@ describe("数据管理首页和迁移范围", () => {
     await act(async () => direct()!.click());
     await click("保存配置");
     expect(config.directDownload).toBe(false);
+    expect(preview()?.checked).toBe(true);
   });
   it("首页只给出备份、恢复、导入、导出入口；范围在进入迁移流程后出现", async () => {
     await mount();
