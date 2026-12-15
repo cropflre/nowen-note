@@ -48,6 +48,15 @@ function desktopMoreMenuSource() {
 }
 
 describe("EditorPane mobile header", () => {
+  it("reserves room for the menu when the saved time and cloud receipt arrive", () => {
+    const header = mobileHeaderSource().split("</header>")[0];
+    const indicator = editorPaneSource.split("function SyncIndicator(")[1].split("</button>")[0];
+    expect(header).toMatch(/<SyncStatusBadge[^>]*className="min-w-0 shrink /);
+    expect(indicator).toContain("min-w-0 md:shrink-0");
+    expect(indicator).toMatch(/hidden sm:inline[^"]*">· \{formatAppTime/);
+    expect(header).toMatch(/data-mobile-note-menu-trigger[\s\S]*?className=\{cn\("shrink-0"/);
+  });
+
   it("keeps lock management in the mobile menu without adding a duplicate header row", () => {
     const header = mobileHeaderSource();
     const moreMenu = mobileMoreMenuSource();

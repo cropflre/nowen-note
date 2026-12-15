@@ -3505,14 +3505,20 @@ const moveToTrash = useCallback(async () => {
               <span className="shrink-0 leading-none">{getNotebookIcon()}</span>
             )}
           </button>
-          <div className="shrink-0">
-            <SyncIndicator syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} onManualSync={handleManualSync} />
-          </div>
+          {/* 窄屏或大字体时让状态文字收缩，保留右侧菜单入口。 */}
+          <SyncIndicator syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} onManualSync={handleManualSync} />
           {/* 多设备同步状态：与上面的"保存状态"分开显示。
               本地写入成功就是"已保存"，同步失败只叫"等待同步"，
               绝不能让一次网络抖动显示成"保存失败"。
               Android 保留轻量文字，未开启同步时不渲染。 */}
-          {!compactMobileEditing && !mobileLiteActive && <SyncStatusBadge noteId={activeNote.id} saving={syncStatus === "saving"} remotePending={remotePendingNoteId === activeNote.id} />}
+          {!compactMobileEditing && !mobileLiteActive && (
+            <SyncStatusBadge
+              className="min-w-0 shrink [&>span:last-child]:truncate"
+              noteId={activeNote.id}
+              saving={syncStatus === "saving"}
+              remotePending={remotePendingNoteId === activeNote.id}
+            />
+          )}
           {!mobileLiteActive && (
             <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
               {activeNote.isLocked || isViewLocked ? <Lock size={12} className={activeNote.isLocked ? "text-orange-500" : "text-tx-tertiary"} /> : null}
@@ -5540,7 +5546,7 @@ function SyncIndicator({
       onClick={onManualSync}
       disabled={syncStatus === "saving" || syncStatus === "offline"}
       title={getTooltip()}
-      className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-1 rounded-md text-[11px] transition-colors hover:bg-app-hover group"
+      className="flex min-w-0 md:shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-1 rounded-md text-[11px] transition-colors hover:bg-app-hover group"
     >
       <AnimatePresence mode="wait">
         {displayStatus === "saving" && (
@@ -5579,7 +5585,8 @@ function SyncIndicator({
       </AnimatePresence>
 
       <span className={cn(
-        android ? "whitespace-nowrap transition-colors" : "hidden whitespace-nowrap sm:inline transition-colors",
+        "truncate transition-colors",
+        !android && "hidden sm:inline",
         displayStatus === "saving" && "text-accent-primary",
         displayStatus === "saved" && "text-green-500",
         displayStatus === "idle" && "text-tx-tertiary group-hover:text-tx-secondary",
@@ -5597,7 +5604,7 @@ function SyncIndicator({
         )}
         {displayStatus === "idle" && (
           lastSyncedAt
-            ? <>{android ? "已保存到本机" : t('editor.synced')}<span className="ml-1 opacity-70">· {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}</span></>
+            ? <>{android ? "已保存到本机" : t('editor.synced')}<span className="ml-1 hidden sm:inline opacity-70">· {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}</span></>
             : t('editor.sync')
         )}
       </span>
