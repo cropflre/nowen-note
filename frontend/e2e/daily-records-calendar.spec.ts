@@ -295,3 +295,63 @@ for (const locale of ["zh-CN", "en"]) {
     await expect(page.locator("[data-note-list-card]").filter({ hasText: "Local midnight history" })).toBeVisible();
   });
 }
+
+for (const touch of [false, true]) {
+  test.describe(touch ? "touch" : "desktop", () => {
+    test.use({ isMobile: touch, hasTouch: touch });
+
+    test("Issue 974 keeps moment actions visible and saves edits without horizontal scrolling", async ({ page, server }) => {
+      const username = "moment_user";
+      const password = "moment-browser-test-password";
+      const registration = await page.request.post(`${server}/api/auth/register`, { data: { username, password } });
+      expect(registration.ok()).toBe(true);
+      const headers = { Authorization: `Bearer ${(await registration.json()).token}` };
+      const contentText = "今天的记录\n\n```\n" + "1234567890".repeat(24) + "\n```";
+      const created = await page.request.post(`${server}/api/diary`, { headers, data: { contentText } });
+      expect(created.ok()).toBe(true);
+      await page.addInitScript(version => {
+        localStorage.setItem("i18nextLng", "zh-CN");
+        localStorage.setItem("nowen-seen-version", version);
+      }, version);
+      await page.goto(server);
+      await page.getByPlaceholder("admin", { exact: true }).fill(username);
+      await page.locator("input[type=password]").fill(password);
+      await page.locator("button[type=submit]").click();
+      await page.getByRole("button", { name: "每日记录", exact: true }).click();
+      await page.setViewportSize({ width: touch ? 360 : 1385, height: 946 });
+
+      const moments = page.locator("[data-daily-records-moments]");
+      const viewport = moments.locator("[data-radix-scroll-area-viewport]").first();
+      const actions = moments.locator("[data-diary-card-actions]");
+      const edit = actions.getByRole("button", { name: "编辑", exact: true });
+      const remove = actions.getByRole("button", { name: "删除", exact: true });
+      await expect(moments.getByText("今天的记录", { exact: true })).toBeVisible();
+      await page.mouse.move(0, 0);
+      await expect.poll(() => viewport.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+      // The card can be below the fold on touch; reach it vertically without revealing clipped actions horizontally.
+      await expect.poll(() => moments.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+      await actions.scrollIntoViewIfNeeded();
+      expect(await viewport.evaluate(el => el.scrollLeft)).toBe(0);
+      for (const action of [edit, remove]) {
+        await expect(action).toBeInViewport({ ratio: 1 });
+        await expect.poll(() => action.evaluate(el => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0);
+      }
+      if (touch) await edit.tap();
+      else await edit.click();
+      const editor = moments.getByPlaceholder("修改内容...");
+      await expect(editor).toHaveValue(contentText);
+      await editor.fill("修改后的记录");
+      await moments.getByRole("button", { name: "保存", exact: true }).click();
+      await expect(moments.getByText("修改后的记录", { exact: true })).toBeVisible();
+      await expect.poll(() => viewport.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+      expect(await viewport.evaluate(el => el.scrollLeft)).toBe(0);
+      if (touch) await remove.tap();
+      else await remove.click();
+      const confirm = actions.getByRole("button", { name: "确认删除", exact: true });
+      await expect(confirm).toBeInViewport({ ratio: 1 });
+      await expect(confirm.getByText("确认删除")).toBeVisible();
+      const timeline = await page.request.get(`${server}/api/diary/timeline`, { headers });
+      expect((await timeline.json()).items[0].contentText).toBe("修改后的记录");
+    });
+  });
+}

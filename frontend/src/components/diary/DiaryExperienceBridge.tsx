@@ -205,7 +205,7 @@ function markDiaryResponsiveRegions(container: HTMLElement): void {
       const shell = textarea.closest<HTMLElement>(".rounded-2xl");
       if (!shell) return;
       shell.dataset.diaryEditorShell = "true";
-      shell.dataset.diaryEditorKind = textarea.autofocus ? "edit" : "compose";
+      shell.dataset.diaryEditorKind ??= "compose";
 
       const actionBar = Array.from(shell.children).find((child) => {
         return child instanceof HTMLElement && child.classList.contains("justify-between");
@@ -214,25 +214,6 @@ function markDiaryResponsiveRegions(container: HTMLElement): void {
         actionBar.dataset.diaryEditorActions = "true";
       }
     });
-
-  container.querySelectorAll<HTMLElement>(".group").forEach((group) => {
-    const card = group.firstElementChild;
-    const body = card?.firstElementChild;
-    if (!(card instanceof HTMLElement) || !(body instanceof HTMLElement)) return;
-    if (!card.classList.contains("rounded-xl")) return;
-    if (!card.querySelector(".markdown-body, img, video")) return;
-
-    group.dataset.diaryCard = "true";
-    body.dataset.diaryCardBody = "true";
-    if (group.parentElement) group.parentElement.dataset.diaryDayItems = "true";
-
-    const actionRow = Array.from(body.children).find((child) => {
-      return child instanceof HTMLElement && child.classList.contains("border-t");
-    });
-    if (actionRow instanceof HTMLElement) {
-      actionRow.dataset.diaryCardActions = "true";
-    }
-  });
 }
 
 export default function DiaryExperienceBridge({

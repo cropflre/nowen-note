@@ -23,6 +23,11 @@
   cursor: pointer;
 }
 
+[data-diary-card-body="true"] .markdown-body {
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+
 /*
  * Card actions are a core operation surface. Keep them reachable by default on
  * touch/coarse-pointer devices and narrow containers. Desktop mouse users still
@@ -235,6 +240,11 @@
     font-size: 0.8125rem !important;
   }
 
+  [data-diary-day-heading="true"] {
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+  }
+
   [data-diary-day-items="true"] {
     margin-left: 0 !important;
     padding-left: 0.5rem !important;
@@ -247,7 +257,6 @@
 
   [data-diary-card-body="true"] .markdown-body {
     max-width: 100%;
-    overflow-wrap: anywhere;
     font-size: 0.9375rem;
     line-height: 1.65;
   }
@@ -274,7 +283,12 @@
     opacity: 1 !important;
   }
 
-  [data-diary-card-actions="true"] > div:last-child > button > span {
+  [data-diary-card-actions="true"] > div:last-child > button[data-confirming="true"] {
+    width: auto;
+    padding-inline: 0.5rem !important;
+  }
+
+  [data-diary-card-actions="true"] > div:last-child > button:not([data-confirming="true"]) > span {
     display: none;
   }
 }

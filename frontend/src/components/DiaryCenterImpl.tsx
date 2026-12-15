@@ -1541,10 +1541,10 @@ const DiaryCard = React.forwardRef<HTMLDivElement, {
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -8, transition: { duration: 0.2 } }}
         transition={{ duration: 0.3, ease: "easeOut" }}
-        className="group"
+        data-diary-card="true"
       >
         <div className="rounded-2xl border border-app-border/75 bg-app-elevated/90 shadow-xs backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-400/35 hover:bg-app-surface hover:shadow-md">
-          <div className="p-5">
+          <div data-diary-card-body="true" className="p-5">
             {/* 内容（纯图说说允许 contentText 为空，此时不渲染） */}
             {item.contentText && (
               <SayMarkdownContent content={item.contentText} />
@@ -1564,7 +1564,7 @@ const DiaryCard = React.forwardRef<HTMLDivElement, {
             />
 
             {/* 底部元信息 */}
-            <div className="mt-3.5 flex items-center justify-between border-t border-app-border/50 pt-2.5">
+            <div data-diary-card-actions="true" className="mt-3.5 flex items-center justify-between border-t border-app-border/50 pt-2.5">
               <div className="flex min-w-0 items-center gap-2 text-[11px] text-tx-tertiary">
                 {moodEmoji && (
                   <span className="inline-flex items-center rounded-full bg-violet-500/10 px-2 py-0.5 text-sm">
@@ -1590,11 +1590,11 @@ const DiaryCard = React.forwardRef<HTMLDivElement, {
               {/* 操作按钮：编辑 + 删除 */}
               <div className="flex items-center gap-1">
                 <button
+                  aria-label={t("diary.edit")}
                   onClick={() => setIsEditing(true)}
                   className={cn(
                     "flex items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-1 text-[11px] font-medium transition-all",
-                    "opacity-100 md:opacity-0 md:group-hover:opacity-100",
-                    "text-tx-tertiary hover:bg-violet-500/10 hover:text-violet-600 dark:hover:text-violet-300",
+                    "text-tx-primary hover:bg-violet-500/10 hover:text-violet-600 dark:hover:text-violet-300",
                   )}
                 >
                   <Edit2 size={12} />
@@ -1603,12 +1603,14 @@ const DiaryCard = React.forwardRef<HTMLDivElement, {
 
                 {/* 删除按钮 */}
                 <button
+                  aria-label={showConfirm ? t("diary.confirmDelete") : t("diary.delete")}
+                  data-confirming={showConfirm}
                   onClick={handleDelete}
                   className={cn(
                     "flex items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-1 text-[11px] font-medium transition-all",
                     showConfirm
                       ? "bg-rose-500/12 text-rose-500"
-                      : "opacity-100 text-tx-tertiary hover:bg-rose-500/8 hover:text-rose-500 md:opacity-0 md:group-hover:opacity-100",
+                      : "text-tx-primary hover:bg-rose-500/8 hover:text-rose-500",
                   )}
                 >
                   <Trash2 size={12} />
@@ -1972,6 +1974,7 @@ function DiaryEditor({
   return (
     <motion.div
       data-nowen-media-owner="diary"
+      data-diary-editor-kind="edit"
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
@@ -2712,7 +2715,7 @@ export default function DiaryCenter() {
   const groupedItems = groupByDate(items, t);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col h-full overflow-hidden bg-app-bg">
+    <div className="flex h-full w-full min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden bg-app-bg">
       {/* 全屏日历视图（移动端或点击日历卡片时） */}
       {calendarOpen ? (
         <SayCalendarView
@@ -2730,10 +2733,14 @@ export default function DiaryCenter() {
           }}
         />
       ) : (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div className="flex min-h-0 flex-1 justify-center overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-1 justify-center overflow-hidden">
           {/* 左侧：主内容区 */}
-          <ScrollArea className="h-full min-h-0 flex-1 max-w-[760px]" ref={scrollRef}>
+          {/* Radix 默认的 table 会让单条宽内容撑开整个时间线，挤掉右侧操作。 */}
+          <ScrollArea
+            className="h-full w-full min-h-0 min-w-0 flex-1 max-w-[760px] [&>[data-radix-scroll-area-viewport]>div]:!block"
+            ref={scrollRef}
+          >
             <div className="px-4 lg:px-6 py-5 space-y-5">
               {/* 顶部标题 + 统计 */}
               <div className="flex items-center justify-between gap-3">
@@ -2873,7 +2880,7 @@ export default function DiaryCenter() {
                   {groupedItems.map(({ label, items: dayItems }) => (
                     <div key={label}>
                       {/* 日期分割 - 时间线样式 */}
-                      <div className="sticky top-0 z-10 -mx-4 mb-4 flex items-center gap-2.5 bg-app-bg/85 px-4 py-2 backdrop-blur-md lg:-mx-6 lg:px-6">
+                      <div data-diary-day-heading="true" className="sticky top-0 z-10 -mx-4 mb-4 flex items-center gap-2.5 bg-app-bg/85 px-4 py-2 backdrop-blur-md lg:-mx-6 lg:px-6">
                         <div className="h-2.5 w-2.5 rounded-full bg-gradient-to-tr from-violet-500 to-pink-500 shadow-xs" />
                         <span className="text-xs font-bold text-tx-primary">
                           {label}
@@ -2885,7 +2892,7 @@ export default function DiaryCenter() {
                       </div>
 
                       {/* 当天动态 */}
-                      <div className="ml-1 space-y-3 border-l-2 border-violet-400/25 pl-4 lg:pl-5">
+                      <div data-diary-day-items="true" className="ml-1 space-y-3 border-l-2 border-violet-400/25 pl-4 lg:pl-5">
                         <AnimatePresence mode="popLayout">
                           {dayItems.map((item) => (
                             <DiaryCard
