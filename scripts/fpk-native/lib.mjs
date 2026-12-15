@@ -153,6 +153,12 @@ function findBetterSqliteBindings(nodeModulesDir, archTag) {
 }
 
 export function assertStagedNativeFpkDir(workDir, expected) {
+    // 包内不需要软链接。cmd/main 在安装后单独创建可写运行目录的链接。
+    for (const entry of readdirSync(workDir, { recursive: true, withFileTypes: true })) {
+        if (entry.isSymbolicLink()) {
+            throw new Error(`原生 FPK 工作目录不得包含软链接: ${join(entry.parentPath, entry.name)}`);
+        }
+    }
     const isUniversal = expected.platform === 'all';
     const requiredFiles = [
         'manifest',

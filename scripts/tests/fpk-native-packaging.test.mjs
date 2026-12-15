@@ -13,6 +13,7 @@ import {
     readlinkSync,
     rmSync,
     statSync,
+    symlinkSync,
     writeFileSync,
 } from 'node:fs';
 import net from 'node:net';
@@ -160,6 +161,33 @@ test('原生 FPK 工作目录结构校验：合法通过，违规配置拒绝', 
     } finally {
         rmSync(tmp, { recursive: true, force: true });
     }
+});
+
+test('原生 FPK 暂存跳过各层 npm .bin，拒绝其他软链接（fnOS 10107）', { skip: process.platform === 'win32' }, (t) => {
+    const tmp = mkdtempSync(join(os.tmpdir(), 'nowen-fpk-native-links-'));
+    t.after(() => rmSync(tmp, { recursive: true, force: true }));
+    const meta = createFakeStagedPackage(tmp);
+    const runtime = join(tmp, 'app');
+    const dirs = ['backend', 'backend/node_modules/pkg', 'packages/nowen-mcp'];
+    for (const dir of dirs) {
+        const bin = join(runtime, 'server', dir, 'node_modules', '.bin');
+        mkdirSync(bin, { recursive: true });
+        symlinkSync('/home/runner/work/lib0/bin/0ecdsa-generate-keypair.js', join(bin, '0ecdsa-generate-keypair'));
+        symlinkSync('../which/bin/node-which', join(bin, 'node-which'));
+    }
+    const out = join(tmp, 'out');
+    execFileSync(process.execPath, [
+        join(PROJECT_ROOT, 'scripts/fpk-native/build-fpk-native.mjs'),
+        '--arch', 'x86', '--runtime-dir', runtime, '--stage-only',
+    ], { env: { ...process.env, FPK_NATIVE_OUT_DIR: out, FPK_NATIVE_VERSION: meta.version,
+        FPK_NATIVE_APPNAME: meta.appName, FPK_NATIVE_PORT: meta.servicePort } });
+    const stage = join(out, `${meta.appName}-native-${meta.version}-x86_64`);
+    for (const dir of dirs) {
+        assert.equal(existsSync(join(stage, 'app/server', dir, 'node_modules/.bin')), false);
+        assert.ok(existsSync(join(runtime, 'server', dir, 'node_modules/.bin')));
+    }
+    symlinkSync('/home/runner/work/other', join(stage, 'app/server/other'));
+    assert.throws(() => assertStagedNativeFpkDir(stage, meta), /软链接.*other/);
 });
 
 test('cmd/main 原生生命周期脚本：启停、数据持久化、密钥保密、升级与降级保护', async (t) => {
@@ -579,6 +607,13 @@ test('verifyNativeFpk 可校验大于默认 1MB maxBuffer 的大体积通用 app
         execFileSync('tar', ['-cf', join(outDir, fileName), '-C', pkgRoot, '.']);
 
         verifyNativeFpk(outDir, [{ name: fileName }], version);
+
+        const bin = join(appRoot, 'server/backend/node_modules/.bin');
+        mkdirSync(bin, { recursive: true });
+        symlinkSync('/home/runner/work/lib0/bin/0ecdsa-generate-keypair.js', join(bin, '0ecdsa-generate-keypair'));
+        execFileSync('tar', ['-czf', join(pkgRoot, 'app.tgz'), '-C', appRoot, '.']);
+        execFileSync('tar', ['-cf', join(outDir, fileName), '-C', pkgRoot, '.']);
+        assert.throws(() => verifyNativeFpk(outDir, [{ name: fileName }], version), /链接.*0ecdsa-generate-keypair/);
     } finally {
         rmSync(tmp, { recursive: true, force: true });
     }

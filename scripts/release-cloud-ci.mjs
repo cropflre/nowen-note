@@ -313,6 +313,14 @@ function verifyFpk(directory, files, version) {
     throw Error('FPK 必须引用本版本的多架构镜像，并由 Docker 选择平台');
   }
 }
+function listNativeFpkMembers(archive) {
+  // tar -tf 仅列文件名，无法识别指向构建机的软链接。GNU tar 和 bsdtar 的详细列表均以文件类型开头。
+  const options = { maxBuffer: 64 * 1024 * 1024 };
+  const link = run('tar', ['-tvf', archive], options).split(/\r?\n/).find(line => /^[lh]/.test(line));
+  if (link) throw Error(`原生 FPK 不得包含链接：${link}`);
+  return run('tar', ['-tf', archive], options).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+}
+
 export function verifyNativeFpk(directory, files, version) {
   const expectedName = `nowen-note-native-${version}.fpk`;
   const actualNames = files.map(f => f.name).sort();
@@ -320,7 +328,7 @@ export function verifyNativeFpk(directory, files, version) {
     throw Error(`原生 FPK 产物必须为单架构合一通用包：${expectedName}`);
   }
   const archive = join(directory, expectedName);
-  const archiveMembers = run('tar', ['-tf', archive]).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const archiveMembers = listNativeFpkMembers(archive);
   const resolveMember = target => {
     const hit = archiveMembers.find(member => member.replace(/^\.\//, '') === target);
     if (!hit) throw Error(`原生 FPK (${expectedName}) 缺少归档成员：${target}`);
@@ -347,17 +355,14 @@ export function verifyNativeFpk(directory, files, version) {
   }
   const appMember = resolveMember('app.tgz');
   const inspectDir = mkdtempSync(join(tmpdir(), 'nowen-fpk-native-verify-'));
-  let appListText = '';
+  let appMembers;
   try {
     execFileSync('tar', ['-xf', archive, '-C', inspectDir, appMember], { stdio: 'inherit' });
-    appListText = run('tar', ['-tzf', join(inspectDir, appMember)], { maxBuffer: 64 * 1024 * 1024 });
+    appMembers = listNativeFpkMembers(join(inspectDir, appMember));
   } finally {
     rmSync(inspectDir, { recursive: true, force: true });
   }
-  const entryList = appListText
-    .split(/\r?\n/)
-    .map(line => line.trim().replace(/^\.\//, ''))
-    .filter(Boolean);
+  const entryList = appMembers.map(member => member.replace(/^\.\//, ''));
   const entries = new Set(entryList);
   if (entries.has('docker/docker-compose.yaml')) {
     throw Error(`原生 FPK (${expectedName}) 不得包含 Docker Compose 文件`);

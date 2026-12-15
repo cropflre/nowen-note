@@ -272,7 +272,11 @@ async function stagePackage(spec, opts, meta) {
 
     // 3. 复制 Debian 12 原生运行时到 app/
     cpSync(join(runtimeDir, 'bin'), join(workDir, 'app', 'bin'), { recursive: true });
-    cpSync(join(runtimeDir, 'server'), join(workDir, 'app', 'server'), { recursive: true });
+    // 运行时直接执行 Node 入口。npm 的命令链接经 cpSync 复制会指向构建机，导致 fnOS 拒绝解包（10107）。
+    cpSync(join(runtimeDir, 'server'), join(workDir, 'app', 'server'), {
+        recursive: true,
+        filter: (src) => basename(src) !== '.bin' || basename(dirname(src)) !== 'node_modules',
+    });
 
     // 4. 生成图标
     await generateIcons(workDir);
