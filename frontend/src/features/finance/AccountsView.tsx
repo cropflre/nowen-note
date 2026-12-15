@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import {
   Archive,
+  CornerDownRight,
   Pencil,
   Plus,
   Scale,
@@ -20,6 +21,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_STYLE, AccountIcon, CategoryIcon, FINANCE_ICONS, financeColor } from "./financeAppearance";
 import { financeApi } from "./financeApi";
+import { MAX_CATEGORY_DEPTH, childCategories, flattenCategoryTree } from "./financeCategoryTree";
 import { centsToYuanInput, parseYuanToCents } from "./financeFormat";
 import { ACCOUNT_TYPES, type FinanceAccount, type FinanceAccountType, type FinanceCategory, type FinanceCategoryKind } from "./financeTypes";
 import { Card, EmptyState, Field, Modal, Money, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
@@ -242,7 +244,12 @@ function CategoryManager() {
   const { t } = useTranslation();
   const { categories, notifyChanged } = useFinance();
   const [kind, setKind] = useState<FinanceCategoryKind>("expense");
-  const list = categories.filter((category) => category.kind === kind);
+  // 按一级分类分组，组内按层级缩进。
+  const groups: Array<Array<{ category: FinanceCategory; depth: number }>> = [];
+  for (const entry of flattenCategoryTree(categories, kind)) {
+    if (entry.depth === 1 || groups.length === 0) groups.push([]);
+    groups[groups.length - 1].push(entry);
+  }
 
   const run = async (action: () => Promise<unknown>) => {
     try {
@@ -253,15 +260,17 @@ function CategoryManager() {
     }
   };
 
-  const askName = (defaultValue = "") => prompt({
-    title: t("finance.categories.name"),
+  const askName = (defaultValue = "", title = t("finance.categories.name")) => prompt({
+    title,
     defaultValue,
     validate: (value) => (value.trim() ? null : t("finance.errors.nameRequired")),
   });
 
-  const create = async () => {
-    const name = await askName();
-    if (name) await run(() => financeApi.createCategory({ kind, name: name.trim() }));
+  const create = async (parent?: FinanceCategory) => {
+    const name = await askName("", parent
+      ? t("finance.categories.newChildTitle", { name: categoryLabel(t, parent.kind, parent.systemKey, parent.name) })
+      : undefined);
+    if (name) await run(() => financeApi.createCategory({ kind, name: name.trim(), ...(parent ? { parentId: parent.id } : {}) }));
   };
   const rename = async (category: FinanceCategory) => {
     const name = await askName(categoryLabel(t, category.kind, category.systemKey, category.name));
@@ -271,6 +280,10 @@ function CategoryManager() {
   };
   const remove = async (category: FinanceCategory) => {
     const label = categoryLabel(t, category.kind, category.systemKey, category.name);
+    if (childCategories(categories, category.id).length > 0) {
+      toast.error(t("finance.errors.code.CATEGORY_HAS_CHILDREN"));
+      return;
+    }
     if (await confirm({ title: t("finance.common.delete"), description: t("finance.categories.deleteConfirm", { name: label }), danger: true })) {
       await run(() => financeApi.deleteCategory(category.id));
     }
@@ -299,30 +312,52 @@ function CategoryManager() {
           {t("finance.categories.new")}
         </Button>
       </div>
-      <ul className="flex flex-wrap gap-2">
-        {list.map((category) => (
-          <li
-            key={category.id}
-            className="group inline-flex items-center gap-1.5 rounded-full border border-app-border/75 bg-app-hover/45 py-1 pl-3 pr-1.5 text-xs font-medium text-tx-primary transition-all hover:-translate-y-0.5 hover:border-accent-primary/35 hover:bg-app-surface hover:shadow-sm"
-          >
-            <CategoryIcon category={category} />
-            <span>{categoryLabel(t, category.kind, category.systemKey, category.name)}</span>
-            <button
-              type="button"
-              onClick={() => void rename(category)}
-              aria-label={t("finance.common.edit")}
-              className="rounded-full p-1 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
-            >
-              <Pencil size={11} />
-            </button>
-            <button
-              type="button"
-              onClick={() => void remove(category)}
-              aria-label={t("finance.common.delete")}
-              className="rounded-full p-1 text-tx-tertiary transition-colors hover:bg-accent-danger/10 hover:text-accent-danger"
-            >
-              <Trash2 size={11} />
-            </button>
+      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {groups.map((group) => (
+          <li key={group[0].category.id} className="rounded-2xl border border-app-border/75 bg-app-hover/35 p-1.5">
+            <ul className="space-y-0.5">
+              {group.map(({ category, depth }) => (
+                <li
+                  key={category.id}
+                  style={{ marginInlineStart: `${(depth - 1) * 1.1}rem` }}
+                  className={cn(
+                    "group flex min-h-8 items-center gap-1.5 rounded-xl py-0.5 pl-2 pr-1 text-xs text-tx-primary transition-colors hover:bg-app-surface",
+                    depth === 1 && "font-semibold",
+                  )}
+                >
+                  {depth > 1 && <CornerDownRight aria-hidden size={12} className="shrink-0 text-tx-tertiary" />}
+                  <CategoryIcon category={category} />
+                  <span className="min-w-0 flex-1 truncate">{categoryLabel(t, category.kind, category.systemKey, category.name)}</span>
+                  {depth < MAX_CATEGORY_DEPTH && (
+                    <button
+                      type="button"
+                      onClick={() => void create(category)}
+                      aria-label={t("finance.categories.addChildFor", { name: categoryLabel(t, category.kind, category.systemKey, category.name) })}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-1 text-[11px] font-normal text-tx-tertiary transition-colors hover:bg-accent-primary/10 hover:text-accent-primary"
+                    >
+                      <Plus size={11} />
+                      {t("finance.categories.addChild")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void rename(category)}
+                    aria-label={t("finance.common.edit")}
+                    className="shrink-0 rounded-full p-1 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
+                  >
+                    <Pencil size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void remove(category)}
+                    aria-label={t("finance.common.delete")}
+                    className="shrink-0 rounded-full p-1 text-tx-tertiary transition-colors hover:bg-accent-danger/10 hover:text-accent-danger"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </li>
+              ))}
+            </ul>
           </li>
         ))}
       </ul>

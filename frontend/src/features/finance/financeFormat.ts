@@ -92,6 +92,11 @@ export function localDateKey(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+/** 本地时分 HH:mm，新建记账的默认时间。 */
+export function localTimeKey(date = new Date()): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
 export function shiftMonthKey(monthKey: string, offset: number): string {
   const [year, month] = monthKey.split("-").map(Number);
   const total = year * 12 + (month - 1) + offset;

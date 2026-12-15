@@ -27,11 +27,22 @@ export interface FinanceAccount {
 export interface FinanceCategory {
   id: string;
   kind: FinanceCategoryKind;
+  /** 父分类；旧服务端不返回时视为一级分类。 */
+  parentId?: string | null;
+  /** 层级 1–3。 */
+  depth?: number;
   name: string;
   systemKey: string | null;
   icon: string;
   color: string;
   sortOrder: number;
+}
+
+/** 分类路径中的一个节点，自一级分类起。 */
+export interface FinanceCategoryPathNode {
+  id: string;
+  name: string;
+  systemKey: string | null;
 }
 
 export interface FinanceTransaction {
@@ -42,11 +53,14 @@ export interface FinanceTransaction {
   categoryName: string | null;
   categorySystemKey: string | null;
   categoryColor: string | null;
+  categoryPath?: FinanceCategoryPathNode[];
   accountId: string;
   accountName: string | null;
   targetAccountId: string | null;
   targetAccountName: string | null;
   occurredOn: string;
+  /** HH:mm；旧数据只有日期。 */
+  occurredTime?: string | null;
   note: string;
   tags: string[];
   linkedItemId: string | null;
@@ -78,6 +92,7 @@ export interface FinanceAsset {
   categoryName: string | null;
   categorySystemKey: string | null;
   categoryColor: string | null;
+  categoryPath?: FinanceCategoryPathNode[];
   status: FinanceAssetStatus;
   purchasePriceCents: number;
   extraCostCents: number;
@@ -92,13 +107,26 @@ export interface FinanceAsset {
   warrantyUntil: string | null;
   targetDays: number | null;
   note: string;
+  /** 使用/存放地点。 */
+  location?: string;
   linkedNoteId: string | null;
+  linkedNoteIds?: string[];
   purchaseTransactionId: string | null;
   saleTransactionId: string | null;
   metrics: FinanceAssetMetrics;
 }
 
+/** 物品详情里的关联笔记；已删除或无权访问时只有 ID。 */
+export interface FinanceLinkedNote {
+  id: string;
+  title: string | null;
+  updatedAt: string | null;
+  isTrashed: boolean;
+  status: "active" | "trashed" | "unavailable";
+}
+
 export interface FinanceAssetDetail extends FinanceAsset {
+  linkedNotes?: FinanceLinkedNote[];
   transactions: FinanceTransaction[];
 }
 
@@ -109,6 +137,13 @@ export interface FinanceCategoryAmount {
   color: string | null;
 }
 
+export interface FinanceCategoryTreeAmount extends FinanceCategoryAmount {
+  parentId: string | null;
+  depth: number;
+  amountCents: number;
+  selfAmountCents: number;
+}
+
 export interface FinanceOverview {
   month: string;
   includeAssets: boolean;
@@ -117,7 +152,10 @@ export interface FinanceOverview {
   assets: { currentValueCents: number; totalCostCents: number; activeCount: number; idleCount: number; dailyCostCents: number };
   monthSummary: { incomeCents: number; expenseCents: number; balanceCents: number };
   trend: Array<{ month: string; incomeCents: number; expenseCents: number }>;
+  /** 一级分类汇总。 */
   expenseByCategory: Array<FinanceCategoryAmount & { amountCents: number }>;
+  /** 三级汇总树（扁平）：amountCents 含后代，selfAmountCents 仅自身。旧服务端没有此字段。 */
+  expenseCategoryTree?: FinanceCategoryTreeAmount[];
   assetValueByCategory: Array<FinanceCategoryAmount & { valueCents: number }>;
   topDailyCost: Array<{ id: string; name: string; dailyCostCents: number; holdingDays: number }>;
 }
@@ -148,6 +186,8 @@ export interface FinanceAssetInput {
   warrantyUntil?: string | null;
   targetDays?: number | null;
   note?: string;
+  location?: string;
+  linkedNoteIds?: string[];
 }
 
 export interface FinanceTransactionInput {
@@ -158,6 +198,7 @@ export interface FinanceTransactionInput {
   targetAccountId?: string | null;
   categoryId?: string | null;
   occurredOn: string;
+  occurredTime?: string | null;
   note?: string;
   tags?: string[];
   linkedItemId?: string | null;

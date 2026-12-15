@@ -17,6 +17,7 @@ import {
   type ParsedBillDocument,
   type ParsedBillRow,
 } from "../lib/financeBillImporter.js";
+import { timeKeyFromTimestamp } from "../lib/financeMath.js";
 import { FinanceError, FinanceService } from "./financeService.js";
 
 export const MAX_IMPORT_FILE_BYTES = 15 * 1024 * 1024;
@@ -529,10 +530,10 @@ export class FinanceImportService {
 
       const insertTx = this.db.prepare(`
         INSERT INTO finance_transactions (
-          id, userId, type, amountCents, categoryId, accountId, occurredOn, note, tagsJson,
+          id, userId, type, amountCents, categoryId, accountId, occurredOn, occurredTime, note, tagsJson,
           externalId, payee, source, importBatchId, importHash, timeAmountHash,
           amountGrossCents, refundCents
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       for (const item of result.evaluated) {
@@ -545,6 +546,7 @@ export class FinanceImportService {
           item.preview.categoryId,
           accountId,
           item.parsed.occurredOn,
+          timeKeyFromTimestamp(item.parsed.paidAt),
           item.parsed.note,
           item.parsed.externalId,
           item.parsed.payee,

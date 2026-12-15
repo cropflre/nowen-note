@@ -1385,7 +1385,9 @@ export const api = {
       updateTransaction: (id: string, data: Partial<import("@/features/finance/financeTypes").FinanceTransactionInput>) =>
         request<T>(`/finance/transactions/${encodeURIComponent(id)}`, { method: "PATCH", ...json(data) }),
       deleteTransaction: (id: string) => request<{ success: boolean }>(`/finance/transactions/${encodeURIComponent(id)}`, { method: "DELETE" }),
-      assets: (filters: { status?: string; keyword?: string; today: string }) => request<A[]>(`/finance/assets${qs(filters)}`),
+      assets: (filters: { status?: string; keyword?: string; location?: string; categoryId?: string; today: string }) => request<A[]>(`/finance/assets${qs(filters)}`),
+      /** 历史使用/存放地点（最近使用在前）。 */
+      assetLocations: () => request<string[]>("/finance/assets/locations"),
       asset: (id: string, today: string) =>
         request<import("@/features/finance/financeTypes").FinanceAssetDetail>(`/finance/assets/${encodeURIComponent(id)}${qs({ today })}`),
       createAsset: (data: import("@/features/finance/financeTypes").FinanceAssetInput & { id?: string }) =>

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import AccountSelect from "./AccountSelect";
 import { financeApi } from "./financeApi";
 import { AccountIcon, CategoryIcon } from "./financeAppearance";
+import { categoryChainOf, categoryPathLabel, flattenCategoryTree, indentedCategoryLabel } from "./financeCategoryTree";
 import { groupTransactionsByDate, shiftMonthKey, transactionSign } from "./financeFormat";
 import type { FinanceTransaction, FinanceTransactionType } from "./financeTypes";
 import { Card, EmptyState, Money, categoryLabel, financeErrorMessage, inputClass, useFinance, useMoneyFormatter } from "./financeUi";
@@ -32,10 +33,13 @@ export function TransactionRow({ tx, onOpen, onDelete }: { tx: FinanceTransactio
   const sign = transactionSign(tx);
   const sourceAccount = accounts.find((account) => account.id === tx.accountId);
   const targetAccount = tx.targetAccountId ? accounts.find((account) => account.id === tx.targetAccountId) : null;
-  const category = tx.categoryId ? categories.find((item) => item.id === tx.categoryId) : null;
+  // 子分类没有自己的图标/颜色时沿用最近的上级分类。
+  const chain = categoryChainOf(categories, tx.categoryId).reverse();
+  const category = chain.find((item) => item.icon) ?? null;
+  const color = tx.categoryColor || chain.find((item) => item.color)?.color || null;
   const title = tx.type === "transfer" ? "" : tx.type === "adjustment"
     ? t("finance.type.adjustment")
-    : categoryLabel(t, tx.type, tx.categorySystemKey, tx.categoryName);
+    : categoryPathLabel(t, tx.type, tx.categoryPath, { systemKey: tx.categorySystemKey, name: tx.categoryName });
   const Icon = tx.type === "transfer" ? ArrowRightLeft : tx.type === "adjustment" ? Scale : null;
 
   return (
@@ -47,7 +51,7 @@ export function TransactionRow({ tx, onOpen, onDelete }: { tx: FinanceTransactio
           <span
             aria-hidden
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-app-hover text-xs font-bold text-tx-secondary shadow-sm transition-transform duration-200 group-hover:scale-105"
-            style={tx.categoryColor ? { backgroundColor: `${tx.categoryColor}20`, color: tx.categoryColor } : undefined}
+            style={color ? { backgroundColor: `${color}20`, color } : undefined}
           >
             {Icon ? <Icon size={15} /> : title.slice(0, 1)}
           </span>
@@ -65,6 +69,7 @@ export function TransactionRow({ tx, onOpen, onDelete }: { tx: FinanceTransactio
             ) : title}
           </span>
           <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-tx-tertiary">
+            {tx.occurredTime && <time className="tabular-nums font-medium text-tx-secondary">{tx.occurredTime}</time>}
             {tx.type !== "transfer" && (
               <span className="inline-flex min-w-0 items-center gap-1">
                 {sourceAccount && <AccountIcon account={sourceAccount} size={10} className="h-4 w-4 rounded" />}
@@ -177,7 +182,7 @@ export default function TransactionsView() {
     }
   };
 
-  const filterCategories = categories.filter((category) => category.kind !== "asset" && (!type || category.kind === type));
+  const filterKinds = (["expense", "income"] as const).filter((kind) => !type || kind === type);
 
   return (
     <div className="space-y-4">
@@ -226,9 +231,11 @@ export default function TransactionsView() {
           </select>
           <select aria-label={t("finance.transactions.allCategories")} value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={inputClass}>
             <option value="">{t("finance.transactions.allCategories")}</option>
-            {filterCategories.map((category) => (
+            {filterKinds.flatMap((kind) => flattenCategoryTree(categories, kind)).map(({ category, depth }) => (
               <option key={category.id} value={category.id}>
-                {`${t(`finance.type.${category.kind}`)} · ${categoryLabel(t, category.kind, category.systemKey, category.name)}`}
+                {depth === 1
+                  ? `${t(`finance.type.${category.kind}`)} · ${categoryLabel(t, category.kind, category.systemKey, category.name)}`
+                  : indentedCategoryLabel(t, category, depth)}
               </option>
             ))}
           </select>

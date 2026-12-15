@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "./financeUi";
 
@@ -124,7 +125,8 @@ export function BreakdownList({
   emptyAction,
   ranked,
 }: {
-  items: Array<{ key: string; label: string; value: number; display: string; color?: string | null; hint?: string }>;
+  /** onSelect 存在时整行可点（用于分类下钻）。 */
+  items: Array<{ key: string; label: string; value: number; display: string; color?: string | null; hint?: string; onSelect?: () => void }>;
   emptyText: string;
   emptyAction?: ReactNode;
   ranked?: boolean;
@@ -139,8 +141,8 @@ export function BreakdownList({
       {items.map((item, idx) => {
         const pct = Math.round((Math.max(0, item.value) / total) * 100);
         const barPct = Math.max(4, (Math.max(0, item.value) / max) * 100);
-        return (
-          <li key={item.key} className="group space-y-1.5">
+        const content = (
+          <>
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="flex min-w-0 items-center gap-2">
                 {ranked ? (
@@ -163,6 +165,7 @@ export function BreakdownList({
                   {item.label}
                   {item.hint && <span className="ml-1.5 font-normal text-tx-tertiary">{item.hint}</span>}
                 </span>
+                {item.onSelect && <ChevronRight aria-hidden size={13} className="shrink-0 text-tx-tertiary transition-transform group-hover:translate-x-0.5" />}
               </span>
               <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
                 <span className="font-semibold text-tx-primary">{item.display}</span>
@@ -180,6 +183,19 @@ export function BreakdownList({
                 style={item.color ? { background: item.color } : undefined}
               />
             </div>
+          </>
+        );
+        return (
+          <li key={item.key} className="group space-y-1.5">
+            {item.onSelect ? (
+              <button
+                type="button"
+                onClick={item.onSelect}
+                className="-mx-1.5 block w-[calc(100%+0.75rem)] space-y-1.5 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-app-hover/60"
+              >
+                {content}
+              </button>
+            ) : content}
           </li>
         );
       })}

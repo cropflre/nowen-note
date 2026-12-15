@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Box, Download, Pencil, Plus, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
+import { Box, ChevronRight, Download, FileText, MapPin, Pencil, Plus, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,10 @@ import { confirm } from "@/components/ui/confirm";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { overlayMotion } from "@/lib/motion";
+import { pushNoteAppPath } from "@/lib/noteDeepLink";
+import { useAppActions } from "@/store/AppContext";
 import { financeApi } from "./financeApi";
+import { categoryPathLabel } from "./financeCategoryTree";
 import { ASSET_STATUSES, type FinanceAsset, type FinanceAssetDetail, type FinanceAssetStatus } from "./financeTypes";
 import { Card, EmptyState, Money, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance, useMoneyFormatter } from "./financeUi";
 import AssetDialog from "./AssetDialog";
@@ -82,6 +85,12 @@ function AssetCard({ item, index, onOpen }: { item: FinanceAsset; index: number;
               <div className="mt-0.5 truncate text-[11px] text-tx-tertiary">
                 {catName} · {t("finance.overview.days", { count: item.metrics.holdingDays })}
               </div>
+              {item.location && (
+                <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-tx-tertiary">
+                  <MapPin aria-hidden size={11} className="shrink-0" />
+                  <span className="truncate">{item.location}</span>
+                </div>
+              )}
             </div>
           </div>
           <StatusChip status={item.status} />
@@ -135,6 +144,7 @@ function Metric({ label, children }: { label: string; children: ReactNode }) {
 function AssetDetailDrawer({ itemId, onClose }: { itemId: string | null; onClose: () => void }) {
   const { t } = useTranslation();
   const { today, changeToken, notifyChanged } = useFinance();
+  const actions = useAppActions();
   const format = useMoneyFormatter();
   const [detail, setDetail] = useState<FinanceAssetDetail | null>(null);
   const [editing, setEditing] = useState(false);
@@ -170,6 +180,13 @@ function AssetDetailDrawer({ itemId, onClose }: { itemId: string | null; onClose
     } catch (error) {
       toast.error(financeErrorMessage(t, error));
     }
+  };
+
+  /** 与工作台卡片相同：切回笔记视图并走 /notes/:id 深链，由 NoteDeepLinkBridge 加载笔记。 */
+  const openNote = (noteId: string) => {
+    onClose();
+    actions.setViewMode("all");
+    pushNoteAppPath(noteId);
   };
 
   const warrantyExpired = detail?.warrantyUntil ? detail.warrantyUntil < today : false;
@@ -229,7 +246,18 @@ function AssetDetailDrawer({ itemId, onClose }: { itemId: string | null; onClose
                 )}
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-2xl border border-app-border/60 bg-app-surface/60 p-3.5 text-xs">
                   <dt className="text-tx-tertiary">{t("finance.dialog.assetCategory")}</dt>
-                  <dd className="font-medium text-tx-primary">{categoryLabel(t, "asset", detail.categorySystemKey, detail.categoryName)}</dd>
+                  <dd className="font-medium text-tx-primary">
+                    {categoryPathLabel(t, "asset", detail.categoryPath, { systemKey: detail.categorySystemKey, name: detail.categoryName })}
+                  </dd>
+                  {detail.location && (
+                    <>
+                      <dt className="text-tx-tertiary">{t("finance.assets.location")}</dt>
+                      <dd className="inline-flex min-w-0 items-center gap-1 text-tx-primary">
+                        <MapPin aria-hidden size={12} className="shrink-0 text-tx-tertiary" />
+                        <span className="truncate">{detail.location}</span>
+                      </dd>
+                    </>
+                  )}
                   <dt className="text-tx-tertiary">{t("finance.assets.purchasedOn")}</dt>
                   <dd className="tabular-nums text-tx-primary">{detail.purchasedOn}</dd>
                   {detail.startedOn && <><dt className="text-tx-tertiary">{t("finance.assets.startedOn")}</dt><dd className="tabular-nums text-tx-primary">{detail.startedOn}</dd></>}
@@ -252,6 +280,39 @@ function AssetDetailDrawer({ itemId, onClose }: { itemId: string | null; onClose
                   <Button size="sm" variant="ghost" onClick={() => setEditing(true)} className="gap-1 rounded-full"><Pencil size={13} />{t("finance.common.edit")}</Button>
                   <Button size="sm" variant="ghost" onClick={() => void remove()} className="gap-1 rounded-full text-accent-danger"><Trash2 size={13} />{t("finance.common.delete")}</Button>
                 </div>
+                {detail.linkedNotes && detail.linkedNotes.length > 0 && (
+                  <div>
+                    <h3 className="mb-1.5 text-xs font-semibold text-tx-secondary">{t("finance.assets.linkedNotes")}</h3>
+                    <ul className="space-y-0.5">
+                      {detail.linkedNotes.map((note) => (
+                        <li key={note.id}>
+                          {note.status === "active" ? (
+                            <button
+                              type="button"
+                              onClick={() => openNote(note.id)}
+                              className="group/note flex min-h-9 w-full items-center gap-2 rounded-xl px-2 py-1 text-left text-xs transition-colors hover:bg-app-hover/70"
+                            >
+                              <FileText aria-hidden size={13} className="shrink-0 text-accent-primary" />
+                              <span className="min-w-0 flex-1 truncate font-medium text-tx-primary">{note.title || t("finance.assets.noteUntitled")}</span>
+                              <ChevronRight aria-hidden size={13} className="shrink-0 text-tx-tertiary transition-transform group-hover/note:translate-x-0.5" />
+                            </button>
+                          ) : (
+                            // 回收站里或已无权访问的笔记只展示状态，不提供跳转。
+                            <span className="flex min-h-9 items-center gap-2 rounded-xl px-2 py-1 text-xs text-tx-tertiary">
+                              <FileText aria-hidden size={13} className="shrink-0" />
+                              <span className="min-w-0 flex-1 truncate">
+                                {note.status === "trashed" ? note.title || t("finance.assets.noteUntitled") : t("finance.assets.noteUnavailable")}
+                              </span>
+                              {note.status === "trashed" && (
+                                <span className="shrink-0 rounded-full bg-app-hover px-1.5 py-0.5 text-[10px]">{t("finance.assets.noteTrashed")}</span>
+                              )}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div>
                   <h3 className="mb-1.5 text-xs font-semibold text-tx-secondary">{t("finance.assets.linkedTransactions")}</h3>
                   {detail.transactions.length === 0
@@ -278,6 +339,8 @@ export default function AssetsView() {
   const [status, setStatus] = useState<FinanceAssetStatus | "all">("all");
   const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [location, setLocation] = useState("");
+  const [locations, setLocations] = useState<string[]>([]);
   const [items, setItems] = useState<FinanceAsset[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -292,16 +355,26 @@ export default function AssetsView() {
   useEffect(() => {
     let cancelled = false;
     setLoadError(null);
-    financeApi.assets({ status: status === "all" ? undefined : status, keyword: keyword || undefined, today })
+    financeApi.assets({ status: status === "all" ? undefined : status, keyword: keyword || undefined, location: location || undefined, today })
       .then((next) => { if (!cancelled) setItems(next); })
       .catch((error) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : String(error)); });
     return () => { cancelled = true; };
-  }, [changeToken, keyword, status, today]);
+  }, [changeToken, keyword, location, status, today]);
+
+  useEffect(() => {
+    let cancelled = false;
+    financeApi.assetLocations()
+      .then((next) => { if (!cancelled) setLocations(next); })
+      .catch(() => { if (!cancelled) setLocations([]); });
+    return () => { cancelled = true; };
+  }, [changeToken]);
+  // 当前筛选的地点即使已不在历史里（例如刚被改名）也保留为可选项。
+  const locationOptions = [...new Set([location, ...locations].filter(Boolean))];
 
   const exportCsv = async () => {
     try {
       const blob = await financeApi.exportCsv("assets", {
-        status: status === "all" ? undefined : status, keyword: keyword || undefined, today,
+        status: status === "all" ? undefined : status, keyword: keyword || undefined, location: location || undefined, today,
         lang: i18n.language.startsWith("zh") ? "zh-CN" : "en",
       });
       downloadBlob(blob, `nowen-finance-assets-${today}.csv`);
@@ -321,6 +394,17 @@ export default function AssetsView() {
           options={[{ value: "all", label: t("finance.assets.all") }, ...ASSET_STATUSES.map((value) => ({ value, label: t(`finance.status.${value}`) }))]}
         />
         <input type="search" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} placeholder={t("finance.assets.search")} className={cn(inputClass, "w-full sm:w-52")} />
+        {locationOptions.length > 0 && (
+          <select
+            aria-label={t("finance.assets.locationFilter")}
+            value={location}
+            onChange={(event) => setLocation(event.target.value)}
+            className={cn(inputClass, "w-full sm:w-40")}
+          >
+            <option value="">{t("finance.assets.allLocations")}</option>
+            {locationOptions.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        )}
         <div className="flex-1" />
         <Button variant="outline" size="sm" onClick={() => void exportCsv()} className="gap-1.5 rounded-full">
           <Download size={14} />

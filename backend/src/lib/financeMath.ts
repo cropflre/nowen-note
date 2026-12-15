@@ -30,6 +30,18 @@ export function isMonthKey(raw: unknown): raw is string {
   return typeof raw === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(raw);
 }
 
+/** 记账时分：24 小时制 HH:mm。 */
+export function isTimeKey(raw: unknown): raw is string {
+  return typeof raw === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw);
+}
+
+/** 从 "YYYY-MM-DD HH:MM[:SS]" 取出合法的 HH:mm；只有日期或时分越界时返回 null。 */
+export function timeKeyFromTimestamp(raw: string | null | undefined): string | null {
+  const match = /[T\s](\d{2}):(\d{2})/.exec(raw ?? "");
+  const value = match ? `${match[1]}:${match[2]}` : null;
+  return isTimeKey(value) ? value : null;
+}
+
 export function localDateKey(date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");

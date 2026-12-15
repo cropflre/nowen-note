@@ -19,8 +19,19 @@ finance.use("*", async (c, next) => {
     await next();
 });
 
+/**
+ * 物品关联笔记会回传笔记标题：浏览器会话按用户自身的笔记权限处理；API Token 还必须带 notes:read
+ * 且不受资源范围限制，否则仅有 finance:* 的 Token 就能借此读到笔记标题。
+ * 这些请求头由 index.ts 在鉴权后写入，客户端自带的同名头会先被剔除。
+ */
+function canReadNotes(c: Context): boolean {
+    if (c.req.header("X-Auth-Mode") !== "api-token") return true;
+    const scopes = (c.req.header("X-Api-Scopes") || "").split(",").map((scope) => scope.trim());
+    return scopes.includes("notes:read") && c.req.header("X-Api-Resource-Mode") !== "restricted";
+}
+
 function service(c: Context): FinanceService {
-    return new FinanceService(getDb(), c.req.header("X-User-Id")!);
+    return new FinanceService(getDb(), c.req.header("X-User-Id")!, { canReadNotes: canReadNotes(c) });
 }
 
 function subscriptionService(c: Context): FinanceSubscriptionService {
@@ -166,6 +177,7 @@ finance.get("/subscriptions/:id/matches", run((c) => subscriptionService(c).list
 
 // ----- Assets -----
 finance.get("/assets", run((c) => service(c).listAssets(c.req.query(), today(c))));
+finance.get("/assets/locations", run((c) => service(c).listAssetLocations()));
 finance.post("/assets", run(async (c) => {
     const result = service(c).createAsset(await readBody(c));
     return c.json(result.item, result.created ? 201 : 200);

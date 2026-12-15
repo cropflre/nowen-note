@@ -1,11 +1,121 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Check, FileText, MapPin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 import { financeApi } from "./financeApi";
+import { flattenCategoryTree, indentedCategoryLabel } from "./financeCategoryTree";
 import { bpToPercentInput, centsToYuanInput, parsePercentToBp, parseYuanToCents } from "./financeFormat";
-import type { FinanceAsset, FinanceAssetInput, FinanceValuationMode } from "./financeTypes";
-import { Field, Modal, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
+import type { FinanceAsset, FinanceAssetDetail, FinanceAssetInput, FinanceLinkedNote, FinanceValuationMode } from "./financeTypes";
+import { Field, Modal, Segmented, financeErrorMessage, inputClass, useFinance } from "./financeUi";
+
+/** 与服务端上限一致。 */
+export const MAX_LINKED_NOTES = 20;
+export const MAX_LOCATION_LENGTH = 60;
+/** 常用地点预设（翻译键 finance.assets.locationPresets.*）。 */
+const LOCATION_PRESETS = ["home", "bedroom", "livingRoom", "study", "kitchen", "office", "car", "storage"] as const;
+
+type LinkedNoteDraft = Pick<FinanceLinkedNote, "id" | "title" | "status">;
+
+/** 编辑时的初始关联：有详情摘要就带上标题和状态，否则只有 ID。 */
+function initialLinkedNotes(item?: FinanceAsset | FinanceAssetDetail | null): LinkedNoteDraft[] {
+  if (!item) return [];
+  const summaries = ("linkedNotes" in item ? item.linkedNotes : undefined) ?? [];
+  const ids = item.linkedNoteIds ?? (item.linkedNoteId ? [item.linkedNoteId] : []);
+  return ids.map((id) => {
+    const summary = summaries.find((note) => note.id === id);
+    return { id, title: summary?.title ?? null, status: summary?.status ?? "active" };
+  });
+}
+
+/** 关联笔记：按标题/内容搜索后多选，已关联的以标签显示、可逐个移除。 */
+function LinkedNotesPicker({ value, onChange }: { value: LinkedNoteDraft[]; onChange: (next: LinkedNoteDraft[]) => void }) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Array<{ id: string; title: string }> | null>(null);
+  const full = value.length >= MAX_LINKED_NOTES;
+
+  useEffect(() => {
+    const keyword = query.trim();
+    if (!keyword) { setResults(null); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      api.searchNotes(keyword, 8)
+        .then((list) => { if (!cancelled) setResults(list.map(({ id, title }) => ({ id, title }))); })
+        .catch(() => { if (!cancelled) setResults([]); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [query]);
+
+  const noteLabel = (note: LinkedNoteDraft) => note.title
+    || (note.status === "unavailable" ? t("finance.assets.noteUnavailable") : t("finance.assets.noteUntitled"));
+
+  return (
+    <div className="space-y-2">
+      {value.length > 0 && (
+        <ul aria-label={t("finance.assets.linkedNotes")} className="flex flex-wrap gap-1.5">
+          {value.map((note) => (
+            <li
+              key={note.id}
+              className={cn(
+                "inline-flex max-w-full items-center gap-1 rounded-full border py-0.5 pl-2.5 pr-1 text-xs",
+                note.status === "active" ? "border-accent-primary/30 bg-accent-primary/8 text-tx-primary" : "border-app-border text-tx-tertiary",
+              )}
+            >
+              <FileText aria-hidden size={12} className="shrink-0" />
+              <span className="min-w-0 truncate">{noteLabel(note)}</span>
+              {note.status === "trashed" && <span className="shrink-0 text-[10px]">{t("finance.assets.noteTrashed")}</span>}
+              <button
+                type="button"
+                onClick={() => onChange(value.filter((item) => item.id !== note.id))}
+                aria-label={t("finance.assets.unlinkNote", { title: noteLabel(note) })}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent-danger/10 hover:text-accent-danger"
+              >
+                <X size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        type="search"
+        value={query}
+        disabled={full}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder={full ? t("finance.assets.linkedNotesFull", { count: MAX_LINKED_NOTES }) : t("finance.assets.searchNotes")}
+        aria-label={t("finance.assets.searchNotes")}
+        className={inputClass}
+      />
+      {results !== null && !full && (
+        results.length === 0 ? (
+          <p className="text-xs text-tx-tertiary">{t("finance.assets.noNotesFound")}</p>
+        ) : (
+          <ul className="max-h-48 space-y-0.5 overflow-y-auto rounded-xl border border-app-border/70 bg-app-surface p-1">
+            {results.map((note) => {
+              const linked = value.some((item) => item.id === note.id);
+              return (
+                <li key={note.id}>
+                  <button
+                    type="button"
+                    disabled={linked}
+                    onClick={() => onChange([...value, { id: note.id, title: note.title, status: "active" }])}
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs text-tx-primary transition-colors hover:bg-app-hover disabled:cursor-default disabled:text-tx-tertiary disabled:hover:bg-transparent"
+                  >
+                    <FileText aria-hidden size={13} className="shrink-0 text-tx-tertiary" />
+                    <span className="min-w-0 flex-1 truncate">{note.title || t("finance.assets.noteUntitled")}</span>
+                    {linked && <Check aria-hidden size={13} className="shrink-0 text-accent-primary" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      )}
+    </div>
+  );
+}
 
 interface FormState {
   name: string;
@@ -21,9 +131,11 @@ interface FormState {
   warrantyUntil: string;
   targetDays: string;
   note: string;
+  location: string;
+  linkedNotes: LinkedNoteDraft[];
 }
 
-function initialState(today: string, item?: FinanceAsset | null): FormState {
+function initialState(today: string, item?: FinanceAsset | FinanceAssetDetail | null): FormState {
   return {
     name: item?.name ?? "",
     categoryId: item?.categoryId ?? "",
@@ -38,6 +150,8 @@ function initialState(today: string, item?: FinanceAsset | null): FormState {
     warrantyUntil: item?.warrantyUntil ?? "",
     targetDays: item?.targetDays ? String(item.targetDays) : "",
     note: item?.note ?? "",
+    location: item?.location ?? "",
+    linkedNotes: initialLinkedNotes(item),
   };
 }
 
@@ -49,7 +163,7 @@ export default function AssetDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  editing?: FinanceAsset | null;
+  editing?: FinanceAsset | FinanceAssetDetail | null;
   onSaved?: (item: FinanceAsset) => void;
 }) {
   const { t } = useTranslation();
@@ -57,6 +171,7 @@ export default function AssetDialog({
   const [form, setForm] = useState<FormState>(() => initialState(today, editing));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [locationHistory, setLocationHistory] = useState<string[]>([]);
 
   useEffect(() => {
     if (open) {
@@ -64,6 +179,15 @@ export default function AssetDialog({
       setError(null);
     }
   }, [editing, open, today]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    financeApi.assetLocations()
+      .then((list) => { if (!cancelled) setLocationHistory(list); })
+      .catch(() => { /* 旧服务端没有历史地点接口：只用预设。 */ });
+    return () => { cancelled = true; };
+  }, [open]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
   const money = (value: string) => (value.trim() ? parseYuanToCents(value) : 0);
@@ -95,6 +219,8 @@ export default function AssetDialog({
       warrantyUntil: form.warrantyUntil || null,
       targetDays: targetDays && Number.isInteger(targetDays) && targetDays > 0 ? targetDays : null,
       note: form.note,
+      location: form.location.trim(),
+      linkedNoteIds: form.linkedNotes.map((note) => note.id),
     };
     setSaving(true);
     setError(null);
@@ -111,7 +237,11 @@ export default function AssetDialog({
     }
   };
 
-  const assetCategories = categories.filter((category) => category.kind === "asset");
+  const assetCategories = flattenCategoryTree(categories, "asset");
+  const locationQuery = form.location.trim().toLowerCase();
+  const locationSuggestions = [...new Set([...locationHistory, ...LOCATION_PRESETS.map((key) => t(`finance.assets.locationPresets.${key}`))])]
+    .filter((value) => value.toLowerCase() !== locationQuery && (!locationQuery || value.toLowerCase().includes(locationQuery)))
+    .slice(0, 8);
 
   return (
     <Modal
@@ -133,8 +263,8 @@ export default function AssetDialog({
         <Field label={t("finance.dialog.assetCategory")}>
           <select value={form.categoryId} onChange={(event) => set("categoryId", event.target.value)} className={inputClass}>
             <option value="">{t("finance.common.none")}</option>
-            {assetCategories.map((category) => (
-              <option key={category.id} value={category.id}>{categoryLabel(t, "asset", category.systemKey, category.name)}</option>
+            {assetCategories.map(({ category, depth }) => (
+              <option key={category.id} value={category.id}>{indentedCategoryLabel(t, category, depth)}</option>
             ))}
           </select>
         </Field>
@@ -184,9 +314,40 @@ export default function AssetDialog({
         <Field label={t("finance.assets.targetDays")}>
           <input inputMode="numeric" value={form.targetDays} onChange={(event) => set("targetDays", event.target.value.replace(/\D/g, ""))} className={inputClass} />
         </Field>
+        {/* label 只包输入框：建议按钮放在 label 外，避免点击和读屏名称被串到输入框上。 */}
+        <div className="space-y-1.5 sm:col-span-2">
+          <Field label={t("finance.assets.location")}>
+            <input
+              value={form.location}
+              maxLength={MAX_LOCATION_LENGTH}
+              onChange={(event) => set("location", event.target.value)}
+              placeholder={t("finance.assets.locationPlaceholder")}
+              className={inputClass}
+            />
+          </Field>
+          {locationSuggestions.length > 0 && (
+            <div role="group" aria-label={t("finance.assets.locationSuggestions")} className="flex flex-wrap gap-1.5">
+              {locationSuggestions.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => set("location", value)}
+                  className="inline-flex min-h-7 items-center gap-1 rounded-full border border-app-border px-2.5 py-0.5 text-[11px] text-tx-secondary transition-colors hover:border-accent-primary/40 hover:bg-app-hover hover:text-tx-primary"
+                >
+                  <MapPin aria-hidden size={11} />
+                  {value}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <Field label={t("finance.dialog.note")} className="sm:col-span-2">
           <textarea value={form.note} maxLength={2000} rows={2} onChange={(event) => set("note", event.target.value)} className={`${inputClass} h-auto py-2`} />
         </Field>
+        <div className="space-y-1.5 sm:col-span-2">
+          <span className="text-xs font-medium text-tx-secondary">{t("finance.assets.linkedNotes")}</span>
+          <LinkedNotesPicker value={form.linkedNotes} onChange={(next) => set("linkedNotes", next)} />
+        </div>
         {error && <p role="alert" className="text-xs text-accent-danger sm:col-span-2">{error}</p>}
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
       </form>

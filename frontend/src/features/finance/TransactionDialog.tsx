@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import AccountSelect from "./AccountSelect";
 import { financeApi } from "./financeApi";
 import { CategoryIcon } from "./financeAppearance";
-import { centsToYuanInput, parseYuanToCents } from "./financeFormat";
-import type { FinanceTransaction, FinanceTransactionInput, FinanceTransactionType } from "./financeTypes";
+import { MAX_CATEGORY_DEPTH, categoryChainOf, childCategories, flattenCategoryTree, indentedCategoryLabel } from "./financeCategoryTree";
+import { centsToYuanInput, localTimeKey, parseYuanToCents } from "./financeFormat";
+import type { FinanceCategory, FinanceCategoryKind, FinanceTransaction, FinanceTransactionInput, FinanceTransactionType } from "./financeTypes";
 import { Field, Modal, Segmented, categoryLabel, financeErrorMessage, inputClass, useFinance } from "./financeUi";
 
 type EditableType = Exclude<FinanceTransactionType, "adjustment">;
@@ -15,6 +17,68 @@ const TYPES: EditableType[] = ["expense", "income", "transfer"];
 
 function newId(): string {
   return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "";
+}
+
+/**
+ * 1–3 级分类级联选择：选中某级后在下一行展开它的子分类，可停在任意一级。
+ * 点路径上的上级分类即只选到该级；再点一次当前分类退回上一级。
+ */
+function CategoryCascade({
+  categories,
+  kind,
+  value,
+  onChange,
+}: {
+  categories: FinanceCategory[];
+  kind: FinanceCategoryKind;
+  value: string | null;
+  onChange: (next: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const chain = categoryChainOf(categories, value);
+  const rows = [childCategories(categories, null, kind)];
+  for (const selected of chain.slice(0, MAX_CATEGORY_DEPTH - 1)) {
+    const children = childCategories(categories, selected.id, kind);
+    if (children.length === 0) break;
+    rows.push(children);
+  }
+  return (
+    <div className="space-y-1.5">
+      {rows.map((options, level) => (
+        <div
+          key={level === 0 ? "root" : chain[level - 1].id}
+          role="group"
+          aria-label={level === 0 ? t("finance.dialog.category") : t("finance.dialog.subcategoryOf", { name: categoryLabel(t, kind, chain[level - 1].systemKey, chain[level - 1].name) })}
+          className={cn("flex flex-wrap gap-1.5", level > 0 && "ml-1 border-l-2 border-app-border pl-2")}
+        >
+          {options.map((category) => {
+            const onPath = chain[level]?.id === category.id;
+            const hasChildren = level < MAX_CATEGORY_DEPTH - 1 && childCategories(categories, category.id, kind).length > 0;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={onPath}
+                onClick={() => onChange(value === category.id ? (chain[level - 1]?.id ?? null) : category.id)}
+                className={cn(
+                  "inline-flex min-h-8 items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors",
+                  value === category.id
+                    ? "border-accent-primary bg-accent-primary/12 text-accent-primary"
+                    : onPath
+                      ? "border-accent-primary/50 text-accent-primary"
+                      : "border-app-border text-tx-secondary hover:bg-app-hover",
+                )}
+              >
+                {category.icon && <CategoryIcon category={category} size={12} className="h-4 w-4 rounded" />}
+                {categoryLabel(t, category.kind, category.systemKey, category.name)}
+                {hasChildren && <ChevronRight aria-hidden className="h-3 w-3 opacity-60" />}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function TransactionDialog({
@@ -37,6 +101,7 @@ export default function TransactionDialog({
   const [accountId, setAccountId] = useState("");
   const [targetAccountId, setTargetAccountId] = useState("");
   const [occurredOn, setOccurredOn] = useState(today);
+  const [occurredTime, setOccurredTime] = useState("");
   const [note, setNote] = useState("");
   const [tags, setTags] = useState("");
   const [createAsset, setCreateAsset] = useState(false);
@@ -59,6 +124,7 @@ export default function TransactionDialog({
       setType("expense");
       setCategoryId(null);
       setOccurredOn(today);
+      setOccurredTime(localTimeKey());
       setTargetAccountId("");
     }
     window.setTimeout(() => amountRef.current?.focus(), 0);
@@ -73,6 +139,7 @@ export default function TransactionDialog({
       setAccountId(editing.accountId);
       setTargetAccountId(editing.targetAccountId ?? "");
       setOccurredOn(editing.occurredOn);
+      setOccurredTime(editing.occurredTime ?? "");
       setNote(editing.note);
       setTags(editing.tags.join(" "));
       setCreateAsset(false);
@@ -88,8 +155,7 @@ export default function TransactionDialog({
     if (!activeAccounts.some((account) => account.id === accountId)) setAccountId(activeAccounts[0]?.id ?? "");
   }, [accountId, activeAccounts, editing, open]);
 
-  const kindCategories = categories.filter((category) => category.kind === type);
-  const assetCategories = categories.filter((category) => category.kind === "asset");
+  const assetCategories = flattenCategoryTree(categories, "asset");
 
   const submit = async (andNew: boolean) => {
     if (saving) return;
@@ -117,6 +183,7 @@ export default function TransactionDialog({
       targetAccountId: type === "transfer" ? targetAccountId : null,
       categoryId: type === "expense" || type === "income" ? categoryId : null,
       occurredOn,
+      occurredTime: occurredTime || null,
       note,
       tags: tags.split(/\s+/).filter(Boolean),
     };
@@ -192,25 +259,7 @@ export default function TransactionDialog({
         {(type === "expense" || type === "income") && (
           <div className="space-y-1">
             <span className="text-xs font-medium text-tx-secondary">{t("finance.dialog.category")}</span>
-            <div className="flex flex-wrap gap-1.5">
-              {kindCategories.map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  aria-pressed={categoryId === category.id}
-                  onClick={() => setCategoryId(categoryId === category.id ? null : category.id)}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors",
-                    categoryId === category.id
-                      ? "border-accent-primary bg-accent-primary/12 text-accent-primary"
-                      : "border-app-border text-tx-secondary hover:bg-app-hover",
-                  )}
-                >
-                  {category.icon && <CategoryIcon category={category} size={12} className="h-4 w-4 rounded" />}
-                  {categoryLabel(t, category.kind, category.systemKey, category.name)}
-                </button>
-              ))}
-            </div>
+            <CategoryCascade categories={categories} kind={type} value={categoryId} onChange={setCategoryId} />
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -237,11 +286,16 @@ export default function TransactionDialog({
             </Field>
           )}
         </div>
-        {type === "transfer" && (
-          <Field label={t("finance.dialog.date")}>
-            <input type="date" value={occurredOn} onChange={(event) => setOccurredOn(event.target.value || today)} className={inputClass} />
+        <div className="grid grid-cols-2 gap-3">
+          {type === "transfer" && (
+            <Field label={t("finance.dialog.date")}>
+              <input type="date" value={occurredOn} onChange={(event) => setOccurredOn(event.target.value || today)} className={inputClass} />
+            </Field>
+          )}
+          <Field label={t("finance.dialog.time")}>
+            <input type="time" value={occurredTime} onChange={(event) => setOccurredTime(event.target.value)} className={inputClass} />
           </Field>
-        )}
+        </div>
         <Field label={t("finance.dialog.note")}>
           <input value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} className={inputClass} />
         </Field>
@@ -269,8 +323,8 @@ export default function TransactionDialog({
                 <Field label={t("finance.dialog.assetCategory")}>
                   <select value={assetCategoryId} onChange={(event) => setAssetCategoryId(event.target.value)} className={inputClass}>
                     <option value="">{t("finance.common.none")}</option>
-                    {assetCategories.map((category) => (
-                      <option key={category.id} value={category.id}>{categoryLabel(t, "asset", category.systemKey, category.name)}</option>
+                    {assetCategories.map(({ category, depth }) => (
+                      <option key={category.id} value={category.id}>{indentedCategoryLabel(t, category, depth)}</option>
                     ))}
                   </select>
                 </Field>

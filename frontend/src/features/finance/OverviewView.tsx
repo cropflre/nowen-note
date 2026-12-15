@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import {
   BarChart3,
   Boxes,
+  ChevronRight,
   Flame,
   PieChart,
   PiggyBank,
@@ -18,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { financeApi } from "./financeApi";
 import { AccountIcon } from "./financeAppearance";
 import { budgetProgress, centsToYuanInput, parseYuanToCents } from "./financeFormat";
-import type { FinanceOverview } from "./financeTypes";
+import type { FinanceCategoryTreeAmount, FinanceOverview } from "./financeTypes";
 import { Card, EmptyState, Money, categoryLabel, useFinance, useMoneyFormatter } from "./financeUi";
 import { BreakdownList, TrendChart } from "./FinanceCharts";
 
@@ -122,6 +123,88 @@ function SectionTitle({ icon, title, badge }: { icon: ReactNode; title: string; 
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * 支出分类：默认按一级分类汇总，点有子分类的项逐级下钻到二、三级，面包屑返回上级。
+ * 下钻层显示子分类合计，外加直接记在当前分类上的金额，合计等于上级金额、不重复计算。
+ */
+function ExpenseBreakdown({ data, emptyAction }: { data: FinanceOverview; emptyAction?: ReactNode }) {
+  const { t } = useTranslation();
+  const format = useMoneyFormatter();
+  const [drillId, setDrillId] = useState<string | null>(null);
+  const label = (node: { systemKey: string | null; name: string | null }) => categoryLabel(t, "expense", node.systemKey, node.name);
+  // 旧服务端没有汇总树：只显示一级汇总，不支持下钻。
+  const tree = data.expenseCategoryTree ?? data.expenseByCategory.map((item) => ({
+    ...item, parentId: null, depth: 1, selfAmountCents: item.amountCents,
+  }));
+  const byId = new Map<string, FinanceCategoryTreeAmount>();
+  for (const node of tree) if (node.categoryId) byId.set(node.categoryId, node);
+  const current = drillId ? byId.get(drillId) : undefined;
+  const trail: FinanceCategoryTreeAmount[] = [];
+  let cursor = current;
+  while (cursor && !trail.includes(cursor)) {
+    trail.unshift(cursor);
+    cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+  }
+  const hasChildren = (id: string | null) => !!id && tree.some((node) => node.parentId === id);
+  const items = tree
+    .filter((node) => (current ? node.parentId === current.categoryId : node.depth === 1))
+    .map((node) => ({
+      key: node.categoryId ?? "none",
+      label: label(node),
+      value: node.amountCents,
+      display: format(node.amountCents),
+      color: node.color,
+      onSelect: hasChildren(node.categoryId) ? () => setDrillId(node.categoryId) : undefined,
+    }));
+  if (current && current.selfAmountCents > 0) {
+    items.push({
+      key: `${current.categoryId}:self`,
+      label: t("finance.overview.directAmount", { name: label(current) }),
+      value: current.selfAmountCents,
+      display: format(current.selfAmountCents),
+      color: current.color,
+      onSelect: undefined,
+    });
+  }
+  items.sort((a, b) => b.value - a.value);
+
+  return (
+    <>
+      {current && (
+        <nav aria-label={t("finance.overview.drillPath")} className="-mt-1 mb-3 flex flex-wrap items-center gap-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setDrillId(null)}
+            className="rounded-full px-2 py-0.5 font-medium text-accent-primary transition-colors hover:bg-accent-primary/10"
+          >
+            {t("finance.overview.allCategories")}
+          </button>
+          {trail.map((node, index) => (
+            <Fragment key={node.categoryId}>
+              <ChevronRight aria-hidden size={12} className="text-tx-tertiary" />
+              {index === trail.length - 1 ? (
+                <span aria-current="page" className="px-1.5 font-semibold text-tx-primary">
+                  {label(node)}
+                  <span className="ml-1.5 font-normal tabular-nums text-tx-tertiary">{format(node.amountCents)}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setDrillId(node.categoryId)}
+                  className="rounded-full px-2 py-0.5 font-medium text-accent-primary transition-colors hover:bg-accent-primary/10"
+                >
+                  {label(node)}
+                </button>
+              )}
+            </Fragment>
+          ))}
+        </nav>
+      )}
+      <BreakdownList emptyText={t("finance.overview.noData")} emptyAction={emptyAction} items={items} />
+    </>
   );
 }
 
@@ -322,21 +405,14 @@ export default function OverviewView({
 
         <Card className="p-5">
           <SectionTitle icon={<PieChart size={15} />} title={t("finance.overview.expenseByCategory")} />
-          <BreakdownList
-            emptyText={t("finance.overview.noData")}
+          <ExpenseBreakdown
+            data={data}
             emptyAction={onQuickAdd ? (
               <Button size="sm" variant="outline" onClick={onQuickAdd} className="gap-1 rounded-full">
                 <Plus size={13} />
                 {t("finance.quickAdd")}
               </Button>
             ) : undefined}
-            items={data.expenseByCategory.map((item) => ({
-              key: item.categoryId ?? "none",
-              label: categoryLabel(t, "expense", item.systemKey, item.name),
-              value: item.amountCents,
-              display: format(item.amountCents),
-              color: item.color,
-            }))}
           />
         </Card>
 
