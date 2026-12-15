@@ -207,7 +207,9 @@ Most clients that accept local stdio MCP servers use this structure:
 }
 ```
 
-For local stdio, use the MCP developer configuration exposed by your client. A local stdio script cannot be used as a remote connector. Clients supporting Streamable HTTP with a Bearer header can instead connect to the Docker embedded `/mcp` endpoint using a Personal API Token. Standalone HTTP gateways still use a separate gateway secret; OAuth-only clients cannot connect directly yet.
+For local stdio, use the MCP developer configuration exposed by your client. A local stdio script cannot be used as a remote connector. Clients supporting Streamable HTTP with a Bearer header can instead connect to the Docker embedded `/mcp` endpoint using a Personal API Token. Standalone HTTP gateways still use a separate gateway secret.
+
+For ChatGPT, select ChatGPT in **Connect an AI assistant** on a server with embedded MCP and the web UI enabled. In [ChatGPT Plugins](https://chatgpt.com/plugins), add a custom MCP server at `https://your-domain/mcp`, select OAuth and dynamic client registration (DCR), then sign in to Nowen Note. Select notebooks individually and opt into editing only if needed. Disconnect anytime in Nowen Note. Access expires after 30 days. Proxy requirements are listed in the [deployment guide](./mcp.md#反向代理与-cloudflare-access).
 
 Official reference: [Local MCP servers on Claude Desktop](https://support.anthropic.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop)
 

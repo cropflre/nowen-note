@@ -5,10 +5,16 @@
 ## 复用边界
 
 - `packages/nowen-mcp/src/embedded-http.ts` 复用工具注册与 API Client，使用 SDK 的 Web Standard Streamable HTTP Transport，无会话、JSON 响应。
-- `backend/src/mcp.ts` 管理可选入口、请求大小、Host/Origin 校验、PAT 认证及默认只读限制。
+- `backend/src/mcp.ts` 管理可选入口、请求大小、Host/Origin 校验、PAT 与 ChatGPT OAuth 认证及默认只读限制。
 - `Dockerfile` 单独构建 MCP，把生产依赖与产物复制到 `/app/packages/nowen-mcp`；不增加端口、子进程或后台守护服务。
 - 后端保持 CommonJS，以原生 ESM 动态导入已打包的 MCP 入口。未包含产物的安装报告 `available=false`，不影响独立 stdio/HTTP。
-- 服务配置存入 `system_settings.mcp_server_config`；只允许管理员登录会话修改。个人授权继续使用已有 Token 管理，无新增凭据表或明文 Token 副本。
+- 服务配置存入 `system_settings.mcp_server_config`；只允许管理员登录会话修改。个人授权和 OAuth 授权共用 Token 管理及笔记本授权表。OAuth 的一次性授权码、访问令牌和刷新令牌仅保存哈希。
+
+## ChatGPT OAuth
+
+[接入步骤](../tutorials/mcp.md#在-chatgpt-网页版连接-nowen-note)适用于同域 HTTPS 的内置服务。`backend/src/mcp-oauth.ts` 提供资源和授权服务器发现、公共客户端动态注册、S256 PKCE、轮换续期和撤销。回调固定为 ChatGPT，授权响应包含 iss。客户端 ID 使用服务器密钥签名，无需为匿名注册持久化记录。更换密钥后需重新注册。
+
+登录用户明确选择笔记本后才签发授权码。换取令牌时再次检查账号版本与资源权限。访问令牌只在 `/mcp` 及该入口创建的进程内 Request 上有效。OAuth 调用只允许列出的笔记和知识树工具，不能调用外部插件、账号管理、财务或任务工具。删除连接、禁用账号或更改账号的 tokenVersion 都会阻止后续请求。重复使用已轮换的刷新令牌将撤销整条授权。
 
 ## 身份与权限
 
@@ -20,15 +26,15 @@
 服务器本地路径、危险工具保持禁用，不受独立 MCP 的危险工具环境变量影响。
 
 对外 Host 必须匹配管理员保存的 MCP URL（回环 Host 可用于本机）；Origin 只允许该公开 origin 或匹配的本机 origin。
-反向代理应保留公开 Host。公网使用 HTTPS；仅 Bearer Header 认证，不提供 OAuth 授权发现。
+反向代理应保留公开 Host。公网使用 HTTPS。受保护的 MCP 请求使用 Bearer Header，接受个人 Token 或为本服务签发的 OAuth 访问令牌。
 请求上限 1 MiB，方法 POST；GET/DELETE 返回 405，无常驻 SSE、会话复用或恢复事件存储。
 服务健康不参与主应用健康判定；设置状态报告运行时是否存在、开关与写入状态，连接检测验证真实协议。
 
-## 验证
+## 个人 Token 快速连接
 
-主界面只呈现一个助手下拉框、笔记本选择与「连接」，不展示协议、Token、JSON 或高级折叠项。
+除 ChatGPT 的 OAuth 引导外，主界面只呈现一个助手下拉框、笔记本选择与「连接」，不展示协议、Token、JSON 或高级折叠项。
 助手下拉框按「国内助手 / 其他助手」分组，不增加新的设置面板。国内选项包括 WorkBuddy、CodeBuddy Code、TRAE 国内版、Qoder、Kimi Code 和 Qwen Code；保留 Claude Code、Cursor、Codex。
-`mcpConnections.ts` 复用现有 `/api/tokens` 和 `/api/mcp`，默认全选当前可授权的笔记本，也可通过「全部笔记」全选/取消或逐个调整。创建默认永久、可自定义正整数天数的 restricted 授权，仅包含笔记 CRUD 所需的 `notes:read`、`notebooks:read`、`notes:write`，每个笔记本按当前用户的 `canWrite` 分别授予 write/read，`includeDescendants=false`，确保取消子笔记本时不会仍由父本授权；不使用离线队列，也不在浏览器存储明文。
+`mcpConnections.ts` 复用现有 `/api/tokens` 和 `/api/mcp`，默认选中本人个人空间笔记本，也可通过「全部笔记」全选/取消或逐个调整。创建默认永久、可自定义正整数天数的 restricted 授权，仅包含笔记 CRUD 所需的 `notes:read`、`notebooks:read`、`notes:write`，每个笔记本按当前用户的 `canWrite` 分别授予 write/read，`includeDescendants=false`，确保取消子笔记本时不会仍由父本授权；不使用离线队列，也不在浏览器存储明文。
 服务或写入未开启时，仅管理员点击「连接」才会启用。普通用户不能自行启动或提升全局写权限。已有只读授权保持原有权限，需断开后重新连接才使用新授权。
 授权只覆盖当前勾选的笔记本，以后新建笔记本需重新连接时选中；不授予笔记本结构写权限。笔记增删改查复用现有工具和 REST 路径；删除先预览并明确确认，只移入回收站，保留版本检查且禁止永久删除。
 创建后依次执行 initialize、tools/list、nowen_list_notebooks，成功后才提供接入材料；失败重试复用已创建的授权。
@@ -61,7 +67,7 @@ Cursor 与 TRAE 国内版生成官方协议的安装链接；其余助手生成�
 npm ci --prefix packages/nowen-mcp
 npm run build --prefix packages/nowen-mcp
 cd backend
-node --import tsx --test tests/mcp-embedded.test.ts
+node --import tsx --test tests/mcp-embedded.test.ts tests/mcp-oauth.test.ts
 ```
 
 SQLite 原生模块若为 Electron ABI，使用 Electron 的 `ELECTRON_RUN_AS_NODE=1` 运行同一测试。

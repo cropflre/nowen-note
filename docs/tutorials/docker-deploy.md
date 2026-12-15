@@ -60,8 +60,8 @@ AI 客户端完成配置后可能需要确认或重载；请让它列出笔记�
 
 故障排查：`404 MCP_DISABLED` 表示未启用；`401` 表示 Token 无效、过期、吊销或账号禁用；
 `403 INVALID_HOST/INVALID_ORIGIN` 需核对对外地址与代理头；工具返回 `MCP_READ_ONLY` 表示
-服务仍为只读。`GET /mcp` 返回 `405` 是正常行为，本实现使用无会话的 POST 请求，不提供常驻 SSE 订阅。
-「后端健康」不等于 MCP 已可用，请使用 MCP 连接检测。仅支持 OAuth 的客户端还不能直接连接。
+服务仍为只读。已认证的 `GET /mcp` 返回 `405` 是正常行为，本实现使用无会话的 POST 请求，不提供常驻 SSE 订阅。
+「后端健康」不等于 MCP 已可用，请使用 MCP 连接检测。ChatGPT 使用[内置 OAuth 授权](./mcp.md#在-chatgpt-网页版连接-nowen-note)，无需个人 Token。
 
 旧镜像没有内置运行时；现有独立 MCP 服务和 stdio 方式继续可用。
 

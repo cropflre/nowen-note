@@ -220,6 +220,10 @@ describe("API endpoint construction", () => {
 });
 
 describe("inferBrowserServerBaseUrl", () => {
+  it("keeps OAuth consent login requests on the root API", () => {
+    expect(inferBrowserServerBaseUrl({ protocol: "https:", origin: "https://note.test", pathname: "/mcp-consent" })).toBe("");
+  });
+
   it.each([
     ["/notes/9d38f1e8-1d49-4327-b576-3decdeae51da", ""],
     ["/notes/onboarding-v1-welcome/", ""],

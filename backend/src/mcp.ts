@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { consentHandler, oauthChallenge, oauthRouter, resolveOAuthAccess } from "./mcp-oauth";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getDb } from "./db/schema";
@@ -21,6 +22,44 @@ function readSettings(): McpSettings {
   return { enabled: value.enabled === true, allowWrite: value.allowWrite === true, publicUrl: value.publicUrl || "" };
 }
 
+function oauthService(settings = readSettings()) {
+  if (!settings.enabled || !existsSync(entry) || !validPublicUrl(settings.publicUrl)) return null;
+  const url = new URL(settings.publicUrl);
+  if (url.protocol !== "https:" || url.pathname !== "/mcp") return null;
+  return { origin: url.origin, resource: url.href, allowWrite: settings.allowWrite };
+}
+
+export function createMcpOAuthRouter() {
+  return oauthRouter(oauthService);
+}
+
+// A network caller cannot supply this object identity. Never accept an MCP access token on public REST.
+const internalRequests = new WeakSet<Request>();
+export function resolveInternalMcpToken(request: Request, token: string) {
+  if (!internalRequests.delete(request)) return null;
+  return resolveOAuthAccess(token, oauthService());
+}
+
+const chatGptReads = new Set(["nowen_list_notebooks", "nowen_list_notes", "nowen_read_note", "nowen_search", "nowen_get_knowledge_tree"]);
+const chatGptWrites = new Set(["nowen_create_note", "nowen_update_note", "nowen_create_notebook",
+  "nowen_preview_knowledge_tree_change", "nowen_apply_knowledge_tree_change"]);
+function allowedTool(name: string, write: boolean) {
+  return chatGptReads.has(name) || (write && chatGptWrites.has(name));
+}
+
+async function chatGptCatalog(response: Response, write: boolean) {
+  if (!response.ok || !response.headers.get("Content-Type")?.includes("application/json")) return response;
+  const body = await response.json() as { result?: { tools?: { name: string }[] } };
+  if (Array.isArray(body.result?.tools)) {
+    body.result.tools = body.result.tools.filter(tool => allowedTool(tool.name, write))
+      .map(tool => ({ ...tool, annotations: { readOnlyHint: chatGptReads.has(tool.name) },
+        securitySchemes: [{ type: "oauth2", scopes: ["mcp"] }] }));
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("Content-Length");
+  return Response.json(body, { status: response.status, headers });
+}
+
 function validPublicUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -38,6 +77,7 @@ export function createMcpSettingsRouter(): Hono {
     }
     await next();
   });
+  router.post("/oauth/consent", bodyLimit({ maxSize: 65536 }), consentHandler(oauthService));
   const status = (userId: string) => ({ ...readSettings(), available: existsSync(entry), canManage: isSystemAdmin(userId) });
   router.get("/", c => c.json(status(c.req.header("X-User-Id") || "")));
   router.put("/", bodyLimit({ maxSize: 4096 }), async c => {
@@ -97,7 +137,7 @@ async function withPluginTools(response: Response): Promise<Response> {
   return new Response(JSON.stringify(body), { status: response.status, headers });
 }
 
-/** Mounted outside /api: PAT authentication is mandatory even for initialize. */
+/** Mounted outside /api: bearer authentication is mandatory even for initialize. */
 export function createEmbeddedMcpRouter(dispatch: Dispatch): Hono {
   const router = new Hono();
   router.use("*", async (c, next) => {
@@ -125,16 +165,18 @@ export function createEmbeddedMcpRouter(dispatch: Dispatch): Hono {
       c.header("Access-Control-Allow-Headers", "Authorization, Content-Type, MCP-Protocol-Version");
       return c.body(null, 204);
     }
-    const bearer = c.req.header("Authorization")?.match(/^Bearer (nkn_\S+)$/)?.[1] || "";
+    const bearer = c.req.header("Authorization")?.match(/^Bearer ((?:nkn_|nko_)\S+)$/)?.[1] || "";
     const db = getDb();
-    const identity = looksLikeApiToken(bearer) ? resolveApiToken(db, bearer) : null;
+    const identity = looksLikeApiToken(bearer) ? resolveApiToken(db, bearer) : resolveOAuthAccess(bearer, oauthService(settings));
     const user = identity && db.prepare("SELECT isDisabled FROM users WHERE id = ?").get(identity.userId) as { isDisabled: number } | undefined;
     if (!identity || !user || user.isDisabled) {
-      c.header("WWW-Authenticate", "Bearer");
+      c.header("WWW-Authenticate", oauthChallenge(oauthService(settings)));
       return c.json({ error: "API_TOKEN_INVALID" }, 401);
     }
     // Request-local context; never put credentials into process.env or logs.
-    c.set("mcpIdentity" as never, { bearer, userId: identity.userId, restricted: identity.resourceMode === "restricted", allowWrite: settings.allowWrite } as never);
+    const oauth = bearer.startsWith("nko_");
+    c.set("mcpIdentity" as never, { bearer, oauth, userId: identity.userId, restricted: identity.resourceMode === "restricted",
+      allowWrite: settings.allowWrite && (!oauth || identity.scopes.includes("notes:write")) } as never);
     await next();
   });
   router.use("*", bodyLimit({ maxSize: 1_048_576, onError: c => c.json({ error: "MCP_REQUEST_TOO_LARGE" }, 413) }));
@@ -152,10 +194,16 @@ export function createEmbeddedMcpRouter(dispatch: Dispatch): Hono {
       const tooLarge = error instanceof Error && error.name === "BodyLimitError";
       return c.json({ error: tooLarge ? "MCP_REQUEST_TOO_LARGE" : "INVALID_JSON" }, tooLarge ? 413 : 400);
     }
-    const identity = c.get("mcpIdentity" as never) as { bearer: string; userId: string; restricted: boolean; allowWrite: boolean };
+    const identity = c.get("mcpIdentity" as never) as { bearer: string; oauth: boolean; userId: string; restricted: boolean; allowWrite: boolean };
     const rpc = !Array.isArray(parsedBody) && parsedBody && typeof parsedBody === "object" ? parsedBody as { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown } } : null;
+    if (identity.oauth) {
+      if (!rpc || typeof rpc.method !== "string" || !["initialize", "notifications/initialized", "notifications/cancelled", "ping", "tools/list", "tools/call"].includes(rpc.method)
+        || (rpc.method === "tools/call" && (typeof rpc.params?.name !== "string" || !allowedTool(rpc.params.name, identity.allowWrite)))) {
+        return c.json({ jsonrpc: "2.0", id: rpc?.id ?? null, error: { code: -32601, message: "Method or tool unavailable" } });
+      }
+    }
     // Tools of API V4 plugins are answered here; everything else goes to the built-in MCP server.
-    if (rpc?.method === "tools/call" && typeof rpc.params?.name === "string" && unrestrictedHost.mcpTools().some((tool) => tool.name === rpc.params!.name)) {
+    if (!identity.oauth && rpc?.method === "tools/call" && typeof rpc.params?.name === "string" && unrestrictedHost.mcpTools().some((tool) => tool.name === rpc.params!.name)) {
       const args = rpc.params.arguments && typeof rpc.params.arguments === "object" && !Array.isArray(rpc.params.arguments) ? rpc.params.arguments as Record<string, unknown> : {};
       return c.json({ jsonrpc: "2.0", id: rpc.id ?? null, result: await pluginToolResult(rpc.params.name, args, { userId: identity.userId, bearer: identity.bearer, allowWrite: identity.allowWrite && readSettings().allowWrite }) });
     }
@@ -174,13 +222,16 @@ export function createEmbeddedMcpRouter(dispatch: Dispatch): Hono {
       // current scopes/grants on EVERY call, including calls within one tool.
       const headers = new Headers({ Authorization: `Bearer ${identity.bearer}` });
       if (request.headers.has("Content-Type")) headers.set("Content-Type", request.headers.get("Content-Type")!);
-      return dispatch(new Request(request, { headers }));
+      const internal = new Request(request, { headers });
+      if (identity.oauth) internalRequests.add(internal);
+      return dispatch(internal);
     };
     try {
       modulePromise ??= importEsm(pathToFileURL(entry).href).catch(error => { modulePromise = undefined; throw error; });
       const { handleEmbeddedMcp } = await modulePromise;
       const response = await handleEmbeddedMcp(c.req.raw, { apiToken: identity.bearer, fetch: scopedFetch,
         allowWrite: identity.allowWrite, restricted: identity.restricted, parsedBody });
+      if (identity.oauth) return rpc?.method === "tools/list" ? await chatGptCatalog(response, identity.allowWrite) : response;
       return rpc?.method === "tools/list" ? await withPluginTools(response) : response;
     } catch {
       // Never include request bodies, credentials or raw upstream errors.

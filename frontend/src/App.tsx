@@ -56,6 +56,7 @@ import FileManager from "@/components/FileManager";
 import ShareManagementPage from "@/components/ShareManagementPage";
 import SharedNoteView from "@/components/SharedNoteView";
 import NotebookShareJoinView from "@/components/NotebookShareJoinView";
+import McpOAuthConsent from "@/components/McpOAuthConsent";
 import LoginPage from "@/components/LoginPage";
 import QuickLoginGate from "@/components/QuickLoginGate";
 import QuickLoginEnrollDialog from "@/components/QuickLoginEnrollDialog";
@@ -2009,6 +2010,10 @@ function AuthGate() {
         onContinueLocal={isAndroidNativeRuntime() ? handleContinueLocal : undefined}
       />
     );
+  }
+
+  if (window.location.pathname === "/mcp-consent" && !isNativeClientRuntime()) {
+    return <McpOAuthConsent key={user?.id} userId={user?.id || ""} username={user?.username || ""} />;
   }
 
   // 已登录

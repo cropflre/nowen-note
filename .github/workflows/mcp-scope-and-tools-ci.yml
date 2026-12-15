@@ -9,6 +9,10 @@ on:
       - "packages/nowen-mcp/**"
       - "Dockerfile"
       - "backend/src/mcp.ts"
+      - "backend/src/mcp-oauth.ts"
+      - "backend/tests/mcp-oauth.test.ts"
+      - "frontend/src/components/McpOAuthConsent.tsx"
+      - "frontend/src/components/__tests__/McpOAuthConsent.test.tsx"
       - "backend/tests/mcp-embedded.test.ts"
       - "backend/tests/mcp-ai-archive.test.ts"
       - "backend/src/routes/ai-memory.ts"
@@ -55,6 +59,10 @@ on:
       - "packages/nowen-mcp/**"
       - "Dockerfile"
       - "backend/src/mcp.ts"
+      - "backend/src/mcp-oauth.ts"
+      - "backend/tests/mcp-oauth.test.ts"
+      - "frontend/src/components/McpOAuthConsent.tsx"
+      - "frontend/src/components/__tests__/McpOAuthConsent.test.tsx"
       - "backend/tests/mcp-embedded.test.ts"
       - "backend/tests/mcp-ai-archive.test.ts"
       - "backend/src/routes/ai-memory.ts"
@@ -134,7 +142,7 @@ jobs:
         run: npx tsc -p tsconfig.app.json --noEmit
         working-directory: frontend
       - name: Test embedded MCP controls and real protocol diagnostics
-        run: npx vitest run src/components/settings/__tests__/McpConnectionPanel.test.tsx src/components/settings/__tests__/McpQuickConnect.test.tsx src/components/settings/__tests__/MigrationConnectionSetup.test.tsx src/lib/__tests__/mcpConnections.test.ts src/components/__tests__/TokenManagement.deletion.test.tsx
+        run: npx vitest run src/components/__tests__/McpOAuthConsent.test.tsx src/components/settings/__tests__/McpConnectionPanel.test.tsx src/components/settings/__tests__/McpQuickConnect.test.tsx src/components/settings/__tests__/MigrationConnectionSetup.test.tsx src/lib/__tests__/mcpConnections.test.ts src/components/__tests__/TokenManagement.deletion.test.tsx
         working-directory: frontend
 
   api-token-scope-test:
@@ -155,7 +163,7 @@ jobs:
           npm ci --prefix packages/nowen-mcp
           npm run build --prefix packages/nowen-mcp
       - name: Test embedded MCP identity and authorization
-        run: node --import tsx --test tests/mcp-embedded.test.ts tests/mcp-ai-archive.test.ts
+        run: node --import tsx --test tests/mcp-oauth.test.ts tests/mcp-embedded.test.ts tests/mcp-ai-archive.test.ts
         working-directory: backend
         env:
           NODE_ENV: test

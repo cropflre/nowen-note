@@ -13,7 +13,7 @@ const SENSITIVE_KEY_SUBSTRING_PATTERN =
 
 const PEM_BLOCK_PATTERN = /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
-const API_TOKEN_PATTERN = /\bnkn_[A-Za-z0-9_-]{12,}\b/g;
+const API_TOKEN_PATTERN = /\b(nkn|nko|nkr|nkc)_[A-Za-z0-9_-]{12,}/g;
 const BEARER_PATTERN = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}\b/gi;
 const KV_SECRET_PATTERN =
   /\b(authorization|cookie|set-cookie|jwt|api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|token|secret|password|passwd|passphrase|private[-_ ]?key|client[-_ ]?secret)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/gi;
@@ -44,7 +44,7 @@ export function redactLogText(input: unknown, maxLength = 2000): string {
   const sanitized = text
     .replace(PEM_BLOCK_PATTERN, "[REDACTED_KEY]")
     .replace(JWT_PATTERN, "[REDACTED_JWT]")
-    .replace(API_TOKEN_PATTERN, "nkn_[REDACTED]")
+    .replace(API_TOKEN_PATTERN, "$1_[REDACTED]")
     .replace(BEARER_PATTERN, "$1 [REDACTED]")
     .replace(URL_CREDENTIALS_PATTERN, "$1[REDACTED]:[REDACTED]@")
     .replace(QUERY_SECRET_PATTERN, "$1[REDACTED]")

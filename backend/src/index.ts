@@ -91,7 +91,7 @@ import authRouter from "./routes/auth";
 import onboardingRouter from "./routes/onboarding";
 import usersRouter from "./routes/users";
 import tokensRouter from "./routes/tokens";
-import { createEmbeddedMcpRouter, createMcpSettingsRouter } from "./mcp";
+import { createEmbeddedMcpRouter, createMcpSettingsRouter, createMcpOAuthRouter, resolveInternalMcpToken } from "./mcp";
 import userPreferencesRouter from "./routes/user-preferences";
 import versionRouter, { resolveAppVersion } from "./routes/version";
 import releasesRouter from "./routes/releases";
@@ -223,7 +223,7 @@ app.use("*", compress());
 // Log unsuccessful HTTP requests only by default. Do not print signed URLs.
 // Registered after compress() so error_logs can read uncompressed JSON error messages.
 // Capability callbacks are excluded even when logging is temporarily verbose.
-app.use("*", (c, next) => (c.req.path.startsWith("/api/plugin-inbound/") || c.req.path === "/api/wechat-assistant/callback") ? next() : requestLogMiddleware(c, next));
+app.use("*", (c, next) => (c.req.path.startsWith("/oauth/") || c.req.path === "/api/mcp/oauth/consent" || c.req.path.startsWith("/api/plugin-inbound/") || c.req.path === "/api/wechat-assistant/callback") ? next() : requestLogMiddleware(c, next));
 
 // 初始化数据库
 getDb();
@@ -254,6 +254,7 @@ if (process.env.NODE_ENV !== "test") {
 try { initApiTokensTable(getDb()); } catch (e) { console.warn("[init] initApiTokensTable failed:", e); }
 
 // Same port, no child process or second externally exposed listener.
+app.route("/", createMcpOAuthRouter());
 app.route("/mcp", createEmbeddedMcpRouter(request => app.fetch(request)));
 
 // 认证路由（无需 JWT）
@@ -505,12 +506,13 @@ app.use("/api/*", async (c, next) => {
   //   - 走 DB 查询（hash 比对），命中即下发 X-User-Id
   //   - 不走 user_sessions / tokenVersion 体系（token 有独立的 revokedAt / expiresAt）
   //   - 仍然要校验用户未禁用、未删除
-  if (looksLikeApiToken(token)) {
+  const internalMcp = resolveInternalMcpToken(c.req.raw, token);
+  if (internalMcp || looksLikeApiToken(token)) {
     const ipForAudit =
       c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||
       c.req.header("x-real-ip") ||
       "";
-    const resolved = resolveApiToken(getDb(), token, ipForAudit);
+    const resolved = internalMcp || resolveApiToken(getDb(), token, ipForAudit);
     if (!resolved) {
       return c.json({ error: "API Token 无效或已吊销", code: "API_TOKEN_INVALID" }, 401);
     }

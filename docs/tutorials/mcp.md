@@ -13,6 +13,31 @@
 - 如果 Nowen Note 部署在 NAS 或其他服务器，`NOWEN_URL` 应填写该设备能从当前电脑访问的地址，例如 `http://192.168.1.20:3001`，而不是 `localhost`。
 - 推荐使用独立的 restricted Personal API Token，不要把管理员密码写进 MCP 配置。
 
+## 在 ChatGPT 网页版连接 Nowen Note
+
+需要包含该功能的内置 MCP 服务、同域 Web 登录页和公网 HTTPS 地址。独立 stdio 与现有 Token 客户端保持原有用法。
+
+1. 管理员在 Nowen Note 的「连接 AI 助手」中选择 ChatGPT，确认地址为 `https://你的域名/mcp`，启用服务。当前仅支持域名根路径。建议先用只读连接，服务写入开关会影响所有具备写权限的 MCP 连接。
+2. 在 [ChatGPT 插件页](https://chatgpt.com/plugins) 点击「＋」，选择「添加自定义 MCP 服务器」，填入名称 Nowen Note 和上面的地址。选择 OAuth，如有注册方式选项，选动态客户端注册（DCR）。无需填写 Client ID、Secret 或个人 Token。入口受 [账号及工作区权限](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) 限制。
+3. 在 Nowen Note 页面登录，核对账号并勾选笔记本。子笔记本需要单独选择。默认只读，按需允许编辑，团队权限仍受当前成员角色限制。授权返回 ChatGPT 后，检查工具清单并完成创建。
+4. 先试「请列出 Nowen Note 中我授权的笔记本」。确认范围后，再让 ChatGPT 将当前对话摘要保存到指定笔记本。连接本身不会自动归档聊天。
+5. 要撤销时，在「连接 AI 助手」的「你的助手」中断开 ChatGPT (OAuth)。若要变更授权范围，断开后重新连接。
+
+### 反向代理与 Cloudflare Access
+
+反向代理应保留公开域名的 Host、Authorization 和上游的 WWW-Authenticate。以下路径需要能由 ChatGPT 服务端直接访问，不能返回额外登录页或人机验证。仅按实际需要配置精确路径，保留 Nowen Note 自身的鉴权。
+
+| 请求 | 未携带登录凭证时的预期结果 |
+| --- | --- |
+| GET `/mcp` | 401，WWW-Authenticate 含 resource_metadata |
+| GET `/.well-known/oauth-protected-resource/mcp` 和 `/.well-known/oauth-protected-resource` | JSON，resource 与公网 MCP 地址相同 |
+| GET `/.well-known/oauth-authorization-server` | JSON，issuer 为公网 HTTPS 源，包含 S256 |
+| POST `/oauth/register`、`/oauth/token`、`/oauth/revoke` | OAuth 协议响应，缺少必要参数时返回 400 |
+
+浏览器需要能够打开 `/oauth/authorize`、`/mcp-consent` 和登录页面。浏览器端可以继续使用 Cloudflare Access。保留 `/api/*` 的保护，尤其是需要 Nowen Note 登录会话的 `/api/mcp/oauth/consent`。禁止把 Token 放入网址或代理日志。
+
+当前支持 [OpenAI 官方的稳定回调](https://developers.openai.com/plugins/build/auth) `https://chatgpt.com/connector_platform_oauth_redirect`。如果出现旧回调地址，请刷新发现信息并重新创建连接。授权码 2 分钟内一次有效，访问令牌最长 1 小时，刷新令牌每次换新，整条授权最长 30 天。
+
 ## 5 分钟快速接入
 
 ### 1. 确认 Nowen Note 可以访问
@@ -341,7 +366,7 @@ MCP: List Servers
 - Linux、macOS 和 WSL 的绝对路径必须以 `/` 开头，不能写成 `home/user/...`。
 - Windows JSON 路径中的 `\` 必须转义为 `\\`。
 - 当前 Claude Desktop 更推荐通过 Settings → Extensions 安装 DXT 扩展；Nowen Note 目前仍以源码 stdio Server 为正式可用方式。使用 Claude Desktop 的本地开发者 MCP 配置时，请以客户端当前版本提供的入口为准。
-- 远程 Connector 不能直接连接这个本地 stdio 脚本。支持 Streamable HTTP + Bearer Header 的客户端可连接 Docker 内置 `/mcp`，使用个人 API Token；独立 HTTP 网关仍使用独立网关密钥。仅支持 OAuth 的客户端暂不适用。
+- 远程 Connector 不能直接连接这个本地 stdio 脚本。支持 Streamable HTTP + Bearer Header 的客户端可连接 Docker 内置 `/mcp`，使用个人 API Token；独立 HTTP 网关仍使用独立网关密钥。ChatGPT 请使用[内置 OAuth 授权](#在-chatgpt-网页版连接-nowen-note)。
 
 官方参考：[Claude Desktop local MCP](https://support.anthropic.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop)
 

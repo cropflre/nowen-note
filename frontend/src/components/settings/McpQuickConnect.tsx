@@ -30,7 +30,7 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
   const clientName = (id: McpClient) => t(`mcpConnect.clients.${id}`, { defaultValue: MCP_CLIENT_NAMES[id] });
   const scope = getOfflineQueueStorageKey();
   const session = useMemo(() => createMcpConnectionSession(), [scope, defaultUrl]);
-  const [client, setClient] = useState<McpClient>("claude-code");
+  const [client, setClient] = useState<McpClient | "chatgpt">("claude-code");
   const [books, setBooks] = useState<McpNotebookOption[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -113,7 +113,7 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
     }
   };
   const create = () => run(async signal => {
-    if (!service?.available || !books || !selectedBooks.length || !validExpiry) return;
+    if (client === "chatgpt" || !service?.available || !books || !selectedBooks.length || !validExpiry) return;
     let status = service;
     if (!ready(status)) {
       if (!status.canManage) throw new McpQuickConnectError("contactAdmin");
@@ -280,7 +280,7 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
         <p role="status" className="mt-4 rounded-xl border border-amber-400/35 bg-amber-500/[0.08] px-3.5 py-3 text-xs text-amber-800 dark:text-amber-200">
           {t("mcpConnect.upgradeRequired")}
         </p>
-      ) : !ready(service) && !service.canManage ? (
+      ) : client !== "chatgpt" && !ready(service) && !service.canManage ? (
         <p role="status" className="mt-4 rounded-xl border border-amber-400/35 bg-amber-500/[0.08] px-3.5 py-3 text-xs text-amber-800 dark:text-amber-200">
           {t("mcpConnect.contactAdmin")}
         </p>
@@ -293,9 +293,10 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
             <select
               aria-label={t("mcpConnect.chooseAssistant")}
               value={client}
-              onChange={event => setClient(event.target.value as McpClient)}
+              onChange={event => { setError(""); setClient(event.target.value as typeof client); }}
               className={`${control} w-full cursor-pointer bg-app-bg hover:border-cyan-400/50`}
             >
+              <option value="chatgpt">ChatGPT</option>
               {MCP_CLIENT_GROUPS.map(group => (
                 <optgroup key={group.id} label={t(`mcpConnect.clientGroups.${group.id}`)}>
                   {group.clients.map(id => <option key={id} value={id}>{clientName(id)}</option>)}
@@ -304,6 +305,13 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
             </select>
           </fieldset>
 
+          {client === "chatgpt" ? service?.available && (
+            <ChatGptSetup key={service.publicUrl} service={service} defaultUrl={defaultUrl} busy={!!busy}
+              onSave={(publicUrl, allowWrite) => run(async signal => {
+                const status = await session.enable({ enabled: true, publicUrl, allowWrite }, signal);
+                if (active()) onServiceChange(status);
+              })} />
+          ) : <>
           <fieldset disabled={Boolean(busy) || serviceBlocked} className="rounded-xl border border-app-border/75 bg-app-surface/90 p-3.5">
             <legend className="text-xs font-semibold text-tx-primary">{t("mcpConnect.notebooksLegend")}</legend>
             <p id="mcp-scope-help" className="mt-1 text-xs text-tx-secondary">{t("mcpConnect.scopeHelp")}</p>
@@ -362,6 +370,7 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
             {busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
             {busy || t("mcpConnect.connect")}
           </button>
+          </>}
         </div>
       ) : (
         <div className="relative mt-5 space-y-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-4">
@@ -448,4 +457,36 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
       )}
     </section>
   );
+}
+
+function ChatGptSetup({ service, defaultUrl, onSave, busy }: {
+  service: EmbeddedMcpStatus; defaultUrl: string; busy: boolean;
+  onSave: (publicUrl: string, allowWrite: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState(service.publicUrl || defaultUrl);
+  const [write, setWrite] = useState(service.allowWrite);
+  const valid = (() => {
+    try { return new URL(url).protocol === "https:" && url === new URL(url).origin + "/mcp"; }
+    catch { return false; }
+  })();
+  const saved = service.enabled && service.publicUrl === url && service.allowWrite === write;
+  return <fieldset disabled={busy} className="space-y-3 rounded-xl border border-app-border bg-app-surface p-4 text-sm">
+    <legend className="text-xs font-semibold">{t("mcpConnect.oauth.manage")}</legend>
+    {saved && valid && <p className="leading-6 text-tx-secondary">{t("mcpConnect.oauth.setup")}</p>}
+    <input type="url" aria-label="MCP Server URL" value={url} readOnly={!service.canManage}
+      onChange={event => setUrl(event.target.value.trim())} className={control + " w-full bg-app-bg"}/>
+    {!valid && <p className="text-xs text-amber-700 dark:text-amber-400">{t("mcpConnect.oauth.https")}</p>}
+    {service.canManage && <>
+      <label className="flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={write} onChange={event => setWrite(event.target.checked)}/>
+        {t("mcpConnect.oauth.enableWrite")}
+      </label>
+      {!saved && <button type="button" disabled={!valid} onClick={() => onSave(url, write)} className={control + " bg-teal-700 text-white"}>
+        {t(service.enabled ? "mcpConnect.oauth.save" : "mcpConnect.oauth.enable")}
+      </button>}
+    </>}
+    {valid && saved && <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer"
+      className="block text-teal-700 underline dark:text-teal-400">ChatGPT Plugins ↗</a>}
+  </fieldset>;
 }

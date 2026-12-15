@@ -473,6 +473,7 @@
         { "file": "backend/tests/user-preferences-sync.test.ts", "case": "DCC-006: user time zone preference persists per account and rejects invalid or unauthenticated writes" },
         { "file": "frontend/src/components/__tests__/ExtensionPackageInstall.test.tsx", "case": "DCC-006: refuses to upload a package if the active account or server changes during confirmation" },
         { "file": "frontend/src/lib/__tests__/mcpConnections.test.ts", "case": "DCC-006: discards a one-time credential parsed after switching account or server" },
+        { "file": "backend/tests/mcp-oauth.test.ts", "case": "DCC-006: ChatGPT OAuth binds PKCE, account, resource, notebook grants and rotating credentials" },
         { "file": "backend/tests/mcp-embedded.test.ts", "case": "DCC-006: embedded MCP isolates concurrent credentials, notebook grants and revocation" },
         { "file": "backend/tests/mcp-embedded.test.ts", "case": "DCC-006: MCP connection expiry persists permanent and custom grants without allowing PAT self-management" },
         { "file": "backend/tests/mcp-embedded.test.ts", "case": "DCC-006: restricted MCP grants support multiple selected notebooks without widening user or task access" },

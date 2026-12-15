@@ -193,6 +193,9 @@ export function createMcpConnectionSession() {
   }
   return {
     current,
+    status: (signal: AbortSignal) => request<EmbeddedMcpStatus>("/mcp", { signal }),
+    consent: (input: { request: string; userId: string; approved: boolean; writableIds: string[]; notebookIds: string[] }, signal: AbortSignal) =>
+      request<{ redirect: string }>("/mcp/oauth/consent", { method: "POST", body: JSON.stringify(input), signal, redirect: "error" }),
     list: async (signal?: AbortSignal) => {
       const result = await request<{ tokens: SavedMcpConnection[] }>("/tokens", { signal });
       return result.tokens.filter(value => value.name.startsWith("MCP · ") && !value.revokedAt

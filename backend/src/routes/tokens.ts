@@ -314,6 +314,7 @@ app.patch("/:id/resources", async (c) => {
   const token = getDb().prepare("SELECT id, userId, revokedAt FROM api_tokens WHERE id = ? AND userId = ?")
     .get(tokenId, userId) as { id: string; userId: string; revokedAt: string | null } | undefined;
   if (!token) return c.json({ error: "token 不存在" }, 404);
+  if (tokenId.startsWith("oauth-")) return c.json({ error: "请断开 OAuth 连接后重新授权" }, 403);
   if (token.revokedAt) return c.json({ error: "已吊销 token 不能再修改授权" }, 409);
 
   const body = (await c.req.json().catch(() => ({}))) as {

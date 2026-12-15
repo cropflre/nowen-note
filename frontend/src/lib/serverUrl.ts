@@ -253,7 +253,7 @@ export function inferBrowserServerBaseUrl(
     || pathname.match(/\/ext\/[a-z0-9]+(?:[.-][a-z0-9]+)+(?:\/.*)?$/)?.[0]
     || pathname.match(/\/(?:notes|mindmaps|sheets|excel)(?:\/[^/]+)?$/i)?.[0]
     || pathname.match(/\/public(?:\/[^/]+)?$/)?.[0]
-    || pathname.match(/\/(?:login|trash|finance)$/)?.[0]
+    || pathname.match(/\/(?:login|mcp-consent|trash|finance)$/)?.[0]
     || "";
   if (routeSuffix) pathname = pathname.slice(0, -routeSuffix.length);
   if (!pathname || pathname === "/") return "";

@@ -53,6 +53,15 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); host.remove(); setAppTimeZone("auto"); });
 
 describe("simple AI connection flow", () => {
+  it("directs ChatGPT to OAuth without issuing or copying a personal access token", async () => {
+    await render(); await selectClient("ChatGPT");
+    expect(host.textContent).toContain("OAuth");
+    expect(host.querySelector<HTMLInputElement>('input[type="url"]')!.value).toBe(status.publicUrl);
+    expect(host.querySelector("a")!.href).toBe("https://chatgpt.com/plugins");
+    expect(button("连接")).toBeUndefined();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.copy).not.toHaveBeenCalled();
+  });
   it("activates the expiry input only from its label or the input, not surrounding whitespace or help text", async () => {
     await render();
     const input = host.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!;
