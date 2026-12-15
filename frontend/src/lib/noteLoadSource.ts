@@ -4,7 +4,7 @@ import { assertConversionNote } from "./encryptedNotes/conversionBarrier";
 import type { Note } from "@/types";
 import { pendingEncryptedNote } from "./encryptedNotes/pendingNote";
 import { getBaseUrl } from "@/lib/api";
-import { isAndroidNativeRuntime, isMobileLocalMode } from "./mobileLocalMode";
+import { isAndroidNativeRuntime } from "./mobileLocalMode";
 import {
   getNote as getCachedNote,
   isNoteDetailCached,
@@ -90,11 +90,12 @@ export async function loadNoteCacheFirst({
     if (scope !== getOfflineQueueStorageKey()) throw new ConversionCleanupError("scope_changed");
     assertConversionNote(note);
   };
-  // 登录态 Android 的 Native API 已检查目录密码。不能在检查前展示另一份 IDB/队列缓存。
-  const nativeAccountRead = isAndroidNativeRuntime() && !isMobileLocalMode();
-  const pending = nativeAccountRead ? null : pendingEncryptedNote(noteId);
+  // Native 的 fetchRemote 已接入本机 SQLite，登录态还会校验目录密码。
+  // 仅此设备模式断网时也不能先挂载旧的 WebView 缓存，否则编辑器可能把它回写到本机。
+  const nativeRead = isAndroidNativeRuntime();
+  const pending = nativeRead ? null : pendingEncryptedNote(noteId);
   if (pending) return pending;
-  const cached = nativeAccountRead ? null : await getCachedNote(noteId);
+  const cached = nativeRead ? null : await getCachedNote(noteId);
   if (cached && isNoteDetailCached(cached)) {
     // A folder may have been locked or its password changed since IDB cached
     // this plaintext. Validate the server ACL first, not asynchronously after

@@ -150,6 +150,29 @@ describe("loadNoteCacheFirst", () => {
     await vi.waitFor(() => expect(localStore.putNote).toHaveBeenCalled());
   });
 
+  it("DCC-009: reopens device-only Android notes from SQLite even when an older WebView cache exists offline", async () => {
+    Object.assign(window, { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } });
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      localStore.getNote.mockResolvedValue(makeNote());
+      const saved = makeNote({ version: 4, title: "Edited", content: "latest", contentText: "latest", isLocked: 1 });
+      const fetchNative = vi.fn().mockResolvedValue(saved);
+      const revalidate = vi.fn();
+      const note = await loadNoteCacheFirst({
+        noteId: saved.id,
+        fetchRemote: fetchNative,
+        verifyCachedAccess: vi.fn(),
+        onRevalidated: revalidate,
+      });
+      expect(note).toEqual(saved);
+      expect(fetchNative).toHaveBeenCalledOnce();
+      expect(localStore.getNote).not.toHaveBeenCalled();
+      expect(revalidate).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("does not show Android IDB content before the Native folder password check succeeds", async () => {
     Object.assign(window, { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } });
     localStorage.setItem("nowen-token", "signed-in");

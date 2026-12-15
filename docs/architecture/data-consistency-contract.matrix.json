@@ -827,6 +827,7 @@
       "title": "Android Native 关闭同步后重启仍保留未发出修改",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/noteLoadSource.test.ts", "case": "DCC-009: reopens device-only Android notes from SQLite even when an older WebView cache exists offline" },
         { "file": "frontend/src/lib/__tests__/nativeTreeSchemaMigration.test.ts", "case": "DCC-009: opening a schema 13 database adds diary attachments in place without touching diaries or pending mutations" },
         { "file": "frontend/src/lib/__tests__/imagePreviewAttachmentAccess.test.tsx", "case": "uses the offline blob in original mode without network access (DCC-009)" },
         { "file": "backend/tests/remote-shared-ai.test.ts", "case": "DCC-009: stopping sync or disabling AI prevents remote model access without changing local data" },
