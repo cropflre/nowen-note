@@ -3089,7 +3089,7 @@ export function DataFileSection() {
                           使用 S3 直链下载附件
                         </label>
                         <p id="s3-direct-download-help" className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                          下载原件时生成 60 秒有效的临时链接，预览仍由服务器处理。请确保用户设备能访问 S3 地址，无需公开存储桶。
+                          保存后，点击下载按钮时，服务器会先校验权限，再跳转到 60 秒有效的 S3 临时链接。仅适用于已存入 S3 的原件，预览和图床复制的公开链接不变。用户设备需能访问 S3，无需公开存储桶。
                         </p>
                       </div>
                     )}

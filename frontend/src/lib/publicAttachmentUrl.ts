@@ -1,7 +1,4 @@
-import {
-  normalizePublicWebOrigin,
-  resolvePublicWebOrigin,
-} from "@/lib/publicWebOrigin";
+import { normalizePublicWebOrigin } from "@/lib/publicWebOrigin";
 
 export interface PublicAttachmentUrlOptions {
   filePublicOrigin?: string | null;
@@ -19,15 +16,9 @@ export function resolvePublicAttachmentOrigin(
   const fileOrigin = normalizePublicWebOrigin(options.filePublicOrigin);
   if (fileOrigin) return { origin: fileOrigin, source: "file" };
 
-  const publicWeb = resolvePublicWebOrigin({
-    runtimeOrigin: options.publicWebOrigin,
-  });
-  // Explicit/runtime/build public origins are valid delivery origins. A "current" fallback is
-  // deliberately not used here: the already-resolved attachment URL knows the actual API/LAN
-  // server, while window.location may be a dev server or native WebView shell.
-  if (publicWeb.origin && publicWeb.source !== "current" && publicWeb.source !== "relative") {
-    return { origin: publicWeb.origin, source: "public-web" };
-  }
+  // The server issuing /api/f/ links cannot see the frontend's Vite origin or WebView URL.
+  const webOrigin = normalizePublicWebOrigin(options.publicWebOrigin);
+  if (webOrigin) return { origin: webOrigin, source: "public-web" };
 
   return { origin: "", source: "current" };
 }

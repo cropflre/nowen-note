@@ -21,6 +21,11 @@ export function imageAttachmentPath(id: string, mimeType: string): string | unde
 export function imageAttachmentUrl(c: Context, id: string, mimeType: string): string | undefined {
   const path = imageAttachmentPath(id, mimeType);
   if (!path) return undefined;
+  return `${publicAttachmentOrigin(c) || new URL(c.req.url).origin}${path}`;
+}
+
+/** Named images and stable shares use the same base, including any reverse proxy prefix. */
+export function publicAttachmentOrigin(c: Context): string {
   const setting = (key: string) => (getDb().prepare("SELECT value FROM system_settings WHERE key = ?").get(key) as { value: string } | undefined)?.value;
   const file = resolveRuntimeFilePublicOrigin({
     storedOrigin: setting("site_file_public_origin"), storedSource: setting("site_file_public_origin_source"), envOrigin: readFilePublicOriginEnv(),
@@ -28,6 +33,5 @@ export function imageAttachmentUrl(c: Context, id: string, mimeType: string): st
   const web = resolveRuntimePublicWebOrigin({
     storedOrigin: setting("site_public_web_origin"), storedSource: setting("site_public_web_origin_source"), envOrigin: readPublicWebOriginEnv(),
   });
-  const origin = file.origin || web.origin || resolvePublicOrigin((name) => c.req.header(name)) || new URL(c.req.url).origin;
-  return `${origin.replace(/\/+$/, "")}${path}`;
+  return file.origin || web.origin || resolvePublicOrigin((name) => c.req.header(name)) || "";
 }

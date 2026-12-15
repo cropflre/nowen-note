@@ -434,6 +434,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/attachment-s3-direct.test.ts", "case": "DCC-006: non-image public links use the configured prefix and redirect only authorized original downloads to S3" },
         { "file": "backend/tests/attachment-s3-direct.test.ts", "case": "DCC-006: S3 direct downloads require admin opt-in and current download permission" },
         { "file": "backend/tests/wechat-url-import.test.ts", "case": "公众号导入拒绝无权目录和混用目标且不留笔记 (DCC-006)" },
         { "file": "frontend/src/components/__tests__/knowledgeTreeWechatImport.test.ts", "case": "粘贴期间切换工作区时中止保存 (DCC-006)" },

@@ -41,11 +41,11 @@ vi.mock("@/lib/clipboard", () => ({ copyText: state.copyText }));
 vi.mock("@/lib/fileShareClipboard", () => ({ createStableFileShareUrl: state.createShare }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/hooks/useSiteSettings", () => ({
-  useSiteSettings: () => ({ siteConfig: { filePublicOrigin: "", filePublicOriginSource: "inherit", publicWebOrigin: "" }, updateFilePublicOrigin: vi.fn() }),
+  useSiteSettings: () => ({ siteConfig: { filePublicOrigin: "https://files.example/nowen/", filePublicOriginSource: "settings", publicWebOrigin: "" }, updateFilePublicOrigin: vi.fn() }),
 }));
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const shareUrl = "https://files.example/api/f/opaque-token.png";
+const shareUrl = "https://files.example/nowen/api/f/opaque-token.png";
 const files = [
   { id: "public-a", filename: "public.png", category: "image", mimeType: "image/png", size: 10, url: "/api/attachments/public-a",
     createdAt: "2026-11-01", folderId: null, externalAccessEnabled: true, publicLinkActive: true },
@@ -114,6 +114,7 @@ it("shows link status without creating links or changing access on entry", async
   await openView("files");
   await openView("imageHost");
   const statuses = [...host.querySelectorAll("[data-link-status]")].map((node) => node.getAttribute("data-link-status"));
+  expect(host.querySelector("[data-file-public-origin] code")?.textContent).toBe("https://files.example/nowen/api/f/…");
   expect(statuses).toEqual(["public", "private", "disabled"]);
   expect(state.createShare).not.toHaveBeenCalled();
   expect(state.copyText).not.toHaveBeenCalled();

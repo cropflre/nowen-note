@@ -8,7 +8,7 @@ import { handleAttachmentMediaRange } from "./attachment-media-range";
 import { getDb } from "../db/schema";
 import { extractAttachmentIdsFromContent } from "../lib/attachmentRefs";
 import { inferVideoMime } from "../lib/media-mime";
-import { imageAttachmentPath, imageAttachmentUrl } from "../lib/attachment-image-url";
+import { imageAttachmentPath, publicAttachmentOrigin } from "../lib/attachment-image-url";
 import { resolvePublicOrigin } from "../lib/shareUrlRewrite";
 import { hasPermission, resolveNotePermission } from "../middleware/acl";
 import { resolveEffectiveNoteCapabilities } from "../services/share-capabilities";
@@ -120,11 +120,7 @@ function buildStableFileShareUrl(c: Context, attachmentId: string, token: string
   const row = getDb().prepare("SELECT mimeType FROM attachments WHERE id = ?").get(attachmentId) as { mimeType: string } | undefined;
   const imagePath = row && imageAttachmentPath(attachmentId, row.mimeType);
   const suffix = imagePath ? imagePath.slice(imagePath.lastIndexOf(".")) : "";
-  const path = `/api/f/${encodeURIComponent(token)}${suffix}`;
-  const imageUrl = row && imageAttachmentUrl(c, attachmentId, row.mimeType);
-  if (imageUrl && imagePath) return `${imageUrl.slice(0, -imagePath.length)}${path}`;
-  const origin = requestPublicOrigin(c).replace(/\/+$/, "");
-  return origin ? `${origin}${path}` : path;
+  return `${publicAttachmentOrigin(c)}/api/f/${encodeURIComponent(token)}${suffix}`;
 }
 
 function noStoreJson(c: Context, payload: unknown, status: 200 | 400 | 401 | 403 | 404 | 410 = 200): Response {

@@ -358,7 +358,7 @@ function PublicOriginBar() {
     <div className="flex items-center gap-2">
       <Globe size={14} className="shrink-0 text-accent-primary" />
       <span className="shrink-0 font-medium text-tx-secondary">{t("fileExplorer.imageHost.origin")}</span>
-      <code className="min-w-0 flex-1 truncate text-tx-primary">{origin.origin || t("fileExplorer.imageHost.originCurrent")}</code>
+      <code className="min-w-0 flex-1 break-all text-tx-primary">{origin.origin || t("fileExplorer.imageHost.originCurrent")}/api/f/…</code>
       <span className="hidden shrink-0 rounded-full bg-app-hover px-2 py-0.5 text-[10px] text-tx-tertiary sm:inline">{t(`fileExplorer.imageHost.originSource.${source}`)}</span>
       {canConfigure && <button type="button" className="shrink-0 rounded-md border border-app-border px-2 py-1 hover:bg-app-hover"
         onClick={() => { setDraft(siteConfig.filePublicOrigin || ""); setEditing(true); }}>{t("fileExplorer.imageHost.configure")}</button>}

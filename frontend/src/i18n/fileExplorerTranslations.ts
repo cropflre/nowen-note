@@ -35,7 +35,7 @@ export const zhCNFileExplorerTranslations = {
     batchLinksCopiedPartial: "已复制 {{count}} 个公开链接，已跳过 {{skipped}} 个",
     batchLinksDisabled: "所选文件均未开启或无法生成公开链接",
     imageHost: {
-      hint: "复制时才会生成公开链接；进入图床或切换视图不会改变文件原有权限。",
+      hint: "点击“复制链接”才会生成完整的公开链接，任何持有链接的人都能访问。下载按钮用于下载原件。",
       scopes: { all: "全部", image: "图片", file: "文件", myUploads: "我的上传", unreferenced: "未引用" },
       status: { public: "已公开", private: "未公开", disabled: "外链已关闭" },
       statusHint: {
@@ -46,9 +46,9 @@ export const zhCNFileExplorerTranslations = {
       copyLink: "复制链接", copyFormats: "选择复制格式", search: "搜索文件名",
       copied: "已复制公开链接，持有链接的人无需登录即可访问。",
       empty: "还没有文件。上传图片或文件后即可复制公开链接。",
-      origin: "外链地址", originCurrent: "当前连接地址", configure: "配置", originLabel: "文件公开地址",
+      origin: "外链格式", originCurrent: "当前连接地址", configure: "配置", originLabel: "文件公开地址",
       originSource: { file: "文件设置", env: "FILE_PUBLIC_ORIGIN", inherit: "继承公开分享地址", current: "当前连接" },
-      originHelp: "留空时继承“公开分享地址”；文件上传、预览和本人下载仍走当前服务器。该域名需反向代理到 Nowen Note，并允许访问 /api/attachments/*。",
+      originHelp: "填写指向 Nowen Note 的公网地址，可带路径前缀，无需填写 /api/f/ 或 S3 地址。反向代理需转发 /api/f/* 和 /api/attachments/*。留空时优先使用 FILE_PUBLIC_ORIGIN，再继承公开分享地址。",
       originSaved: "文件公开地址已保存", originInherited: "已改为继承公开分享地址", originFailed: "保存文件公开地址失败",
     },
     storage: {
@@ -123,7 +123,7 @@ export const enFileExplorerTranslations = {
     batchLinksCopiedPartial: "Copied {{count}} public links; skipped {{skipped}}",
     batchLinksDisabled: "None of the selected files can generate a public link",
     imageHost: {
-      hint: "A public link is created only when you copy it. Opening this view or switching views never changes file permissions.",
+      hint: "Copy link creates a full public URL that anyone with the link can open. Use the download button to get the original file.",
       scopes: { all: "All", image: "Images", file: "Files", myUploads: "My uploads", unreferenced: "Unreferenced" },
       status: { public: "Public", private: "Not public", disabled: "Links off" },
       statusHint: {
@@ -134,9 +134,9 @@ export const enFileExplorerTranslations = {
       copyLink: "Copy link", copyFormats: "Choose link format", search: "Search filenames",
       copied: "Public link copied. Anyone with the link can open it without signing in.",
       empty: "No files yet. Upload an image or file to copy its public link.",
-      origin: "Public link address", originCurrent: "Current connection", configure: "Configure", originLabel: "File public address",
+      origin: "Link format", originCurrent: "Current connection", configure: "Configure", originLabel: "File public address",
       originSource: { file: "File setting", env: "FILE_PUBLIC_ORIGIN", inherit: "Inherits public share address", current: "Current connection" },
-      originHelp: "Leave empty to inherit the public share address. Uploads, previews and your own downloads still use the current server. The domain must reverse-proxy to Nowen Note and allow /api/attachments/*.",
+      originHelp: "Enter the public Nowen Note base URL, including any path prefix. Omit /api/f/ and the S3 endpoint. Forward /api/f/* and /api/attachments/* to Nowen Note. Leave blank to use FILE_PUBLIC_ORIGIN or, if unset, the public share address.",
       originSaved: "File public address saved", originInherited: "Now inheriting the public share address", originFailed: "Could not save the file public address",
     },
     storage: {

@@ -7,13 +7,14 @@ import { Hono } from "hono";
 import { closeDb, getDb } from "../src/db/schema";
 import { createAttachmentSignedUrl, createDiaryAttachmentScope, createUserAttachmentScope } from "../src/lib/attachment-signed-url";
 import { signLoginToken, signSudoToken } from "../src/lib/auth-security";
-import attachments, { handleDownloadAttachment } from "../src/routes/attachments";
+import attachments, { handleDownloadAttachment, handleShortFileShareAttachment } from "../src/routes/attachments";
 import { handleDownloadTaskAttachment } from "../src/routes/task-attachments";
 import { handleDownloadDiaryImage } from "../src/routes/diary";
 import { getLocalAttachmentPath, readObjectStorageConfigPublic, writeObjectStorageConfig } from "../src/services/attachment-storage";
 
 const app = new Hono();
 app.get("/attachments/:id", handleDownloadAttachment);
+app.get("/api/f/:key", handleShortFileShareAttachment);
 app.get("/task-attachments/:id", handleDownloadTaskAttachment);
 app.get("/diary/attachments/:id", handleDownloadDiaryImage);
 app.route("/attachments", attachments);
@@ -164,4 +165,52 @@ test("DCC-002: S3 direct download preserves unmigrated local attachments", async
   missing = false;
   assert.equal((await app.request(url)).status, 302);
   assert.deepEqual(methods, ["HEAD", "GET", "HEAD"]);
+});
+
+test("DCC-006: non-image public links use the configured prefix and redirect only authorized original downloads to S3", async (t) => {
+  writeObjectStorageConfig({ ...config, directDownload: true });
+  const db = getDb();
+  db.exec(`
+    INSERT INTO attachments(id, userId, noteId, filename, mimeType, size, path)
+      VALUES ('doc','owner','note','说明.md','text/markdown',5,'doc.md');
+    INSERT INTO system_settings(key, value) VALUES
+      ('site_file_public_origin','https://files.example/nowen/'),
+      ('site_file_public_origin_source','settings'),
+      ('site_public_web_origin','https://web.example/app'),
+      ('site_public_web_origin_source','settings');
+  `);
+  t.after(() => {
+    db.exec(`DELETE FROM system_settings WHERE key IN (
+      'site_file_public_origin','site_file_public_origin_source','site_public_web_origin','site_public_web_origin_source'
+    )`);
+  });
+  const copy = async (allowDownload: boolean) => {
+    const res = await app.request("/attachments/file-share", {
+      method: "POST", headers: { "X-User-Id": "owner", Host: "server.example" },
+      body: JSON.stringify({ attachmentId: "doc", allowDownload }),
+    });
+    assert.equal(res.status, 200);
+    return (await res.json() as { url: string }).url;
+  };
+  const url = await copy(true);
+  assert.match(url, /^https:\/\/files\.example\/nowen\/api\/f\/[A-Za-z0-9_-]{32}$/);
+  const route = url.slice("https://files.example/nowen".length);
+  assert.equal(await (await app.request(route)).text(), "bytes");
+  const download = await app.request(route + "?download=1");
+  assert.equal(download.status, 302);
+  const target = new URL(download.headers.get("location")!);
+  assert.equal(target.origin, config.endpoint);
+  assert.equal(target.searchParams.get("X-Amz-Expires"), "60");
+
+  for (const name of ["FILE_PUBLIC_ORIGIN", "NOWEN_FILE_PUBLIC_ORIGIN"]) {
+    const previous = process.env[name];
+    if (previous !== undefined) t.after(() => { process.env[name] = previous; });
+    delete process.env[name];
+  }
+  db.exec("DELETE FROM system_settings WHERE key = 'site_file_public_origin'");
+  assert.equal(await copy(false), "https://web.example/app" + route);
+  const denied = await app.request(route + "?download=1");
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("location"), null);
+  assert.deepEqual(methods, ["GET"]);
 });

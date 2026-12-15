@@ -41,6 +41,7 @@ describe("File page public-origin contract", () => {
     expect(source).toContain('user?.role === "admin"');
     const copy = zhCNFileExplorerTranslations.fileExplorer.imageHost;
     expect(copy.originSource.inherit).toBe("继承公开分享地址");
+    expect(copy.originHelp).toContain("/api/f/*");
     expect(copy.originHelp).toContain("/api/attachments/*");
   });
 });
