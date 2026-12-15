@@ -119,6 +119,7 @@
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "SyncRemoteClient 将 HTTP 408/429 归类为可重试错误，且 setAbortSignal 可立即中止在途请求" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "快照响应头已到达但正文停滞时仍会超时" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "重启已绑定的 SyncEngine 不应重复拉取全量 Snapshot，大体积 Outbox 应按字节拆批并支持 413 自适应缩批" },
+        { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "SyncRemoteClient 的 ACK 遇到连接被重置时立即重发一次，仍失败才报错" },
         {"file": "backend/tests/ai-memory-import-jobs.test.ts", "case": "AI import cancellation preserves completed work and retry resumes only unsaved records"},
         { "file": "backend/tests/migration-release-upgrade.test.ts", "case": "database upgrades through the" },
         { "file": "backend/tests/migration-uploads.test.ts", "case": "DCC-003: acknowledged chunks survive database reopening and a pre-receipt file is reconciled" },
@@ -239,6 +240,10 @@
           "case": "远端变更不覆盖本地未推送的修改，改为登记冲突"
         },
         {
+          "file": "backend/tests/sync-v2-engine.test.ts",
+          "case": "DCC-004: 推送冲突后同一轮拉取不覆盖本机笔记，只把冲突里的服务器版本更新为最新"
+        },
+        {
           "file": "frontend/src/lib/__tests__/noteSyncSafety.test.ts",
           "case": "keeps both local and server snapshots in a bounded conflict vault"
         },
@@ -301,6 +306,7 @@
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-005: the engine stops retrying a structural pull failure, keeps the cursor and local data, and recovers once the data is repaired" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-005: local-only deleted folders uploaded during the first sync leave the second device and the knowledge tree consistent" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-004 / DCC-005 / DCC-007: Windows PC clean first download with different userId converges with 0 conflicts, valid cursor/timestamps, tree structure and asset sync" },
+        { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-005: clean first download binds all 12 entity types while adopting the tree, skips a second whole-library rebuild, and still places attachments created mid-download" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-005 / DCC-007: multi-page runSnapshotRebuild handles cross-page notebooks, deleted tree subtrees, and cross-userId asset organization without DATA_STRUCTURE" },
         { "file": "backend/tests/migration-local-directory.test.ts", "case": "DCC-005: 桌面端本地文件夹零拷贝直导支持 Obsidian 独立附件库与相对路径，忽略符号链接且不改动源目录" },
         { "file": "backend/tests/sync-v2-snapshot-seek.test.ts", "case": "DCC-005: a desktop pull fetches one changed note from a 300-note library with a single snapshot request" },

@@ -321,6 +321,42 @@ test("SyncRemoteClient 保留安全底层网络错误码（如 ECONNRESET），�
   );
 });
 
+test("SyncRemoteClient 的 ACK 遇到连接被重置时立即重发一次，仍失败才报错", async () => {
+  const { SyncRemoteClient } = await import("../src/sync/remote");
+  const makeClient = (failures: number) => {
+    const calls: string[] = [];
+    const client = new SyncRemoteClient({ serverUrl: "http://ack-retry.test", token: "fixture" }, {
+      fetchImpl: async (url, init) => {
+        calls.push(`${init?.method} ${new URL(url).pathname}`);
+        if (calls.length <= failures) {
+          throw Object.assign(new TypeError("fetch failed"), {
+            cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+          });
+        }
+        return new Response(JSON.stringify({ lastSequence: 7, accessFingerprint: "fp-ack" }), {
+          status: 200, headers: { "Content-Type": "application/json" },
+        }) as any;
+      },
+    });
+    return { client, calls };
+  };
+
+  // 全量重建落库耗时过长后，第一次 ACK 复用了服务端已关闭的空闲连接。
+  const stale = makeClient(1);
+  assert.deepEqual(await stale.client.ack("ack-device", 7), { lastSequence: 7, accessFingerprint: "fp-ack" });
+  assert.equal(stale.calls.length, 2);
+
+  // 只重发一次：持续断网照常报错，交给引擎退避，不在客户端里无限重试。
+  const down = makeClient(Number.POSITIVE_INFINITY);
+  await assert.rejects(
+    () => down.client.ack("ack-device", 7),
+    (err: any) => err?.code === "NETWORK_UNAVAILABLE"
+      && err?.diagnostic?.step === "http.post/ack"
+      && err?.diagnostic?.reason === "ECONNRESET",
+  );
+  assert.equal(down.calls.length, 2);
+});
+
 test("Snapshot 连续网络断流时客户端可逐次缩页到 limit=1 并最终完成重建", async () => {
   const { SyncEngine } = await import("../src/sync/engine");
   const { SyncRemoteClient } = await import("../src/sync/remote");

@@ -8,6 +8,7 @@ import type { SyncEntityType } from "./types";
 import { isSyncEntityType, isSyncOperation } from "./types";
 import { SyncError, type SyncFailureDiagnostic } from "./errors";
 import { logSyncWarn } from "./log";
+import { validateEncryptedConflictPayload } from "./conflict";
 import { classifyApplyFailure, redactEntityId, structureFailureMessage } from "./diagnostics";
 import { applyNotebookUpserts, withNotebookLive } from "./notebookApply";
 import { normalizeNoteThemeId } from "../lib/noteThemeId";
@@ -46,6 +47,8 @@ export interface ApplyLocalOptions {
   userId: string;
   scopeKey?: string;
   workspaceId?: string | null;
+  /** 冲突中心写入选定版本时为 true：此时冲突尚未标为已解决，不能被当作未解决冲突拦下。 */
+  resolvingConflict?: boolean;
 }
 
 export interface ApplyLocalResult {
@@ -218,7 +221,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
         isPinned, isFavorite, isLocked, isArchived, isTrashed, trashedAt,
         themeId, version, sortOrder, createdAt, updatedAt
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                COALESCE(?, datetime('now')), datetime('now'))
+                COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))
       ON CONFLICT(id) DO UPDATE SET
         notebookId = excluded.notebookId,
         title = excluded.title,
@@ -235,7 +238,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
         themeId = CASE WHEN ? THEN excluded.themeId ELSE notes.themeId END,
         version = excluded.version,
         sortOrder = excluded.sortOrder,
-        updatedAt = datetime('now')
+        updatedAt = excluded.updatedAt
     `).run(
       item.entityId,
       userId,
@@ -256,6 +259,9 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
       Math.max(1, num(p.version, 1)),
       num(p.sortOrder),
       p.createdAt ?? null,
+      // 保留远端 updatedAt 而不是写 now()：全量快照重建会把整库原样重写一遍，
+      // 写 now() 会让没人改过的笔记全部显示成刚刚更新。
+      p.updatedAt ?? null,
       hasNoteType ? 1 : 0,
       hasThemeId ? 1 : 0,
     );
@@ -590,10 +596,32 @@ export function applyRemoteChanges(
   // 失败现场：随处理进度更新，出错时据此生成诊断（只含阶段、脱敏 ID，不含任何内容）。
   const failure: SyncFailureDiagnostic = { step: "apply" };
 
+  /**
+   * 推送遇到 VERSION_CONFLICT 后本机修改已出队，只剩冲突台账。冲突解决前，普通拉取不覆盖本机笔记，
+   * 只把台账里的服务器版本更新为最新：否则用户的修改会从笔记里消失，「保留本机」也会拿过期的版本号再撞冲突。
+   */
+  const refreshUnresolvedNoteConflict = (item: RemoteEntityPayload): boolean => {
+    if (options.resolvingConflict || item.entityType !== "note" || item.operation !== "upsert" || !item.payload) return false;
+    const conflict = db.prepare(`
+      SELECT id FROM sync_conflicts
+      WHERE scopeKey = ? AND entityType = 'note' AND entityId = ? AND status = 'unresolved'
+      ORDER BY createdAt DESC, rowid DESC LIMIT 1
+    `).get(scopeKey, item.entityId) as { id: string } | undefined;
+    if (!conflict) return false;
+    validateEncryptedConflictPayload(db, "note", item.entityId, item.payload);
+    db.prepare("UPDATE sync_conflicts SET remotePayload = ?, remoteVersion = COALESCE(?, remoteVersion) WHERE id = ?")
+      .run(JSON.stringify(item.payload), typeof item.payload.version === "number" ? item.payload.version : null, conflict.id);
+    return true;
+  };
+
   /** 本地有未推送的修改 → 不覆盖，交冲突流程。返回 true 表示可以应用。 */
   const mayApply = (item: RemoteEntityPayload): boolean => {
     const pending = getPendingLocalChange(db,item.entityType,item.entityId,scopeKey);
-    if (!pending) return true;
+    if (!pending) {
+      if (!refreshUnresolvedNoteConflict(item)) return true;
+      result.skipped += 1;
+      return false;
+    }
     // The remote note still equals the base of the unsent edits (including
     // our own Push echo). Preserve local content without inventing a conflict.
     if (!(item.entityType === "note" && item.operation === "upsert"

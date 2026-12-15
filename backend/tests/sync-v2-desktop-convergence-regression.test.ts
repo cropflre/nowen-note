@@ -257,6 +257,65 @@ test("DCC-004 / DCC-005 / DCC-007: Windows PC clean first download with differen
   }
 });
 
+test("DCC-005: clean first download binds all 12 entity types while adopting the tree, skips a second whole-library rebuild, and still places attachments created mid-download", async () => {
+  const notebook = seedNasNotebook(randomUUID(), null, "首次同步目录");
+  const note = seedNasNote(notebook, "附件所在笔记");
+  const folderId = randomUUID();
+  nas.prepare("INSERT INTO attachment_folders (id, userId, name) VALUES (?, ?, 'NAS 附件目录')").run(folderId, NAS_USER);
+  const insertAttachment = (id: string, name: string) => nas.prepare(`
+    INSERT INTO attachments (id, noteId, userId, filename, mimeType, size, path, hash, folderId)
+    VALUES (?, ?, ?, ?, 'application/pdf', 64, ?, ?, ?)
+  `).run(id, note, NAS_USER, name, `/nas/${name}`, `hash-${name}`, folderId);
+  const early = randomUUID();
+  insertAttachment(early, "early.pdf");
+
+  const late = randomUUID();
+  const passes: string[] = [];
+  const client = new SyncRemoteClient({ serverUrl: SERVER_URL, token: "test-token" }, {
+    fetchImpl: async (url, init) => {
+      const target = new URL(url);
+      if (target.pathname.endsWith("/snapshot") && !target.searchParams.get("cursor")) {
+        const types = target.searchParams.get("entityTypes")?.split(",").length;
+        passes.push(types ? String(types) : "legacy");
+        // 首次下载已经 ACK、采纳知识树刚开始读快照时 NAS 上新增的附件，只能靠之后的增量补齐。
+        if (types === 12 && passes.length === 2) insertAttachment(late, "late.pdf");
+      }
+      return nasFetch(url, init);
+    },
+  });
+
+  const win = openWinDb("win-single-binding");
+  const profile = createProfile(win, { name: "NAS", serverUrl: SERVER_URL, remoteUserId: NAS_USER });
+  switchActiveProfile(win, profile.id);
+  const device = ensureDevice(win, { profileId: profile.id, platform: "win32" });
+  const boot = await runBootstrap({ db: win, profileId: profile.id, deviceId: device.id, userId: WIN_USER, client });
+  assert.equal(boot.status, "ready");
+  assert.equal(isKnowledgeTreeSyncReady(win, profile.id, "personal"), true);
+  assert.equal(
+    (win.prepare("SELECT ready FROM asset_sync_bindings WHERE profileId = ?").get(profile.id) as { ready: number } | undefined)?.ready,
+    1,
+  );
+
+  const engine = new SyncEngine({
+    db: win, profileId: profile.id, deviceId: device.id, userId: WIN_USER, client, intervalMs: 0,
+  });
+  const folderOf = (id: string) => (win.prepare("SELECT folderId FROM attachments WHERE id = ?")
+    .get(id) as { folderId: string | null } | undefined)?.folderId;
+  try {
+    const first = await engine.syncOnce();
+    assert.equal(first.lastError, null, JSON.stringify(first));
+    // 首次下载一遍，采纳知识树时按 12 类再读一遍；引擎不再为附件目录改绑而整库重建。
+    assert.deepEqual(passes, ["legacy", "12"]);
+    assert.equal(folderOf(early), folderId);
+    assert.equal(folderOf(late), folderId, "首次下载期间新增的附件，增量补齐后仍要落在原来的附件目录");
+
+    assert.equal((await engine.syncOnce()).lastError, null);
+    assert.deepEqual(passes, ["legacy", "12"]);
+  } finally {
+    engine.stop();
+  }
+});
+
 test("DCC-005 / DCC-007: multi-page runSnapshotRebuild handles cross-page notebooks, deleted tree subtrees, and cross-userId asset organization without DATA_STRUCTURE", async () => {
   const liveParent = seedNasNotebook(randomUUID(), null, "活父目录");
   const liveChild = seedNasNotebook(randomUUID(), liveParent, "活子目录");

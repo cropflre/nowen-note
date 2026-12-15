@@ -578,6 +578,7 @@ export class SyncEngine {
         workspaceId: scope.workspaceId,
         client: this.client,
         pageSize: this.snapshotPageLimit,
+        assetOrganization: scope.workspaceId === null && scope.assetOrganization === "personal-v1",
       });
     } catch (error) {
       if (!this.stopped && error instanceof SyncError && error.code === "NETWORK_UNAVAILABLE") {

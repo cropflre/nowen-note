@@ -242,6 +242,51 @@ test("note themeId 双向同步，并兼容不携带 themeId 的旧客户端", (
   );
 });
 
+test("note 本地 apply（下行）保留远端 updatedAt，重放快照不把整库改成刚刚更新", () => {
+  resetAll();
+  const d = db();
+  const notebookId = randomUUID();
+  const noteId = randomUUID();
+  d.prepare(`
+    INSERT INTO notebooks (id, userId, name, createdAt, updatedAt)
+    VALUES (?, ?, '下行时间', datetime('now'), datetime('now'))
+  `).run(notebookId, USER_ID);
+  const payload = {
+    notebookId,
+    title: "他机笔记",
+    content: "{}",
+    contentText: "",
+    contentFormat: "tiptap-json",
+    version: 3,
+    createdAt: "2026-07-01 09:00:00",
+    updatedAt: "2026-08-01 10:00:00",
+  };
+  const pull = (p: Record<string, unknown>) => applyRemoteChanges(d, [{
+    entityType: "note",
+    entityId: noteId,
+    operation: "upsert",
+    payload: p,
+  }], { userId: USER_ID });
+  const read = () => d.prepare("SELECT title, createdAt, updatedAt FROM notes WHERE id = ?")
+    .get(noteId) as { title: string; createdAt: string; updatedAt: string };
+
+  pull(payload);
+  assert.deepEqual(read(), { title: "他机笔记", createdAt: "2026-07-01 09:00:00", updatedAt: "2026-08-01 10:00:00" });
+
+  // 全量快照重建会把整库原样再写一遍：没人改过的笔记不能因此显示成刚刚更新。
+  pull(payload);
+  assert.equal(read().updatedAt, "2026-08-01 10:00:00");
+
+  pull({ ...payload, title: "他机改过", version: 4, updatedAt: "2026-08-02 11:30:00" });
+  assert.deepEqual(read(), { title: "他机改过", createdAt: "2026-07-01 09:00:00", updatedAt: "2026-08-02 11:30:00" });
+
+  // 不带 updatedAt 的旧 payload 仍按落库时间记录，不能写成空值。
+  const { updatedAt: _omitted, ...legacyPayload } = payload;
+  pull({ ...legacyPayload, version: 5 });
+  assert.match(read().updatedAt, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  assert.notEqual(read().updatedAt, "2026-08-02 11:30:00");
+});
+
 // ===========================================================================
 // task：Local CRUD → Outbox → Change Feed → Push → Pull → Delete → Conflict
 // ===========================================================================

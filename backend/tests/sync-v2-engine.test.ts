@@ -729,6 +729,50 @@ test("远端变更不覆盖本地未推送的修改，改为登记冲突", async
   assert.ok(conflicts.some((c) => c.entityId === noteId), "应登记冲突");
 });
 
+test("DCC-004: 推送冲突后同一轮拉取不覆盖本机笔记，只把冲突里的服务器版本更新为最新", async () => {
+  resetSyncTables();
+  const db = getDb();
+  const { engine, remote, profileId } = createEngine();
+  const notebookId = seedNotebook();
+  const noteId = seedNote(notebookId, "本机改过的标题", 1);
+  sync.enqueueMutation(db, {
+    entityType: "note", entityId: noteId, operation: "upsert",
+    deviceId: DEVICE_ID, profileId, baseVersion: 1,
+    payload: { id: noteId, notebookId, title: "本机改过的标题", content: "{}", contentText: "", version: 1 },
+  });
+  // 推送时服务器已是 v2，冲突转入台账、修改出队；同一轮拉取又带来服务器上更新的 v3。
+  remote.pushResponder = (mutations) => ({
+    serverSequence: 30,
+    results: mutations.map((m) => ({
+      mutationId: m.mutationId, status: "conflict", code: "VERSION_CONFLICT", serverVersion: 2,
+      serverPayload: { id: noteId, notebookId, title: "服务器 v2", version: 2 },
+    })),
+  });
+  remote.changesQueue.push({
+    serverSequence: 30, nextSequence: 30, hasMore: false, resetRequired: false,
+    items: [{ sequence: 30, entityType: "note", entityId: noteId, operation: "upsert" }],
+  });
+  remote.snapshotPages.push({
+    snapshotSequence: 30, hasMore: false, nextCursor: null,
+    items: [{ entityType: "note", entityId: noteId, payload: { id: noteId, notebookId, title: "服务器 v3", version: 3 } }],
+  });
+
+  await engine.syncOnce();
+
+  const note = db.prepare("SELECT title, version FROM notes WHERE id = ?").get(noteId) as { title: string; version: number };
+  assert.deepEqual(note, { title: "本机改过的标题", version: 1 }, "冲突解决前本机内容不得被普通拉取覆盖");
+  const [conflict] = sync.listUnresolvedConflicts(db, profileId).filter((row) => row.entityId === noteId);
+  assert.ok(conflict, "应登记冲突");
+  assert.equal(JSON.parse(conflict.localPayload as string).title, "本机改过的标题");
+  assert.equal(JSON.parse(conflict.remotePayload as string).title, "服务器 v3");
+  assert.equal(conflict.remoteVersion, 3);
+
+  // 「保留本机」按最新的服务器版本号重新推送，不会再撞同一个冲突。
+  sync.applyConflictResolution(db, { conflictId: conflict.id, resolution: "keep-local", deviceId: DEVICE_ID, userId: USER_ID });
+  const [resend] = sync.listPendingMutations(db, 10, profileId).filter((row) => row.entityId === noteId);
+  assert.equal(resend?.baseVersion, 3);
+});
+
 test("delete 变更被正确应用", async () => {
   resetSyncTables();
   const db = getDb();

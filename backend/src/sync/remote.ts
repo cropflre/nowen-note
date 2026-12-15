@@ -150,6 +150,8 @@ export type FetchLike = (
 const DEFAULT_TIMEOUT_MS = 30_000;
 const HEAVY_REQUEST_TIMEOUT_MS = 60_000;
 const SAFE_NETWORK_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,48}$/;
+/** 复用已被服务端关闭的 keep-alive 连接时，fetch 报出的底层错误码。 */
+const STALE_CONNECTION_REASONS = new Set(["ECONNRESET", "EPIPE", "UND_ERR_SOCKET"]);
 
 /** 仅提取标准系统/undici 错误码（如 ECONNRESET / UND_ERR_SOCKET），绝不把 URL、主机名或原文写入诊断。 */
 function classifyNetworkErrorReason(error: unknown): string {
@@ -404,16 +406,25 @@ export class SyncRemoteClient {
     });
   }
 
-  ack(
+  async ack(
     deviceId: string,
     sequence: number,
     scopeKey = SYNC_PERSONAL_SCOPE_KEY,
     subscription?: SyncProtocolSubscription,
   ): Promise<{ lastSequence: number; accessFingerprint: string }> {
-    return this.request<{ lastSequence: number; accessFingerprint: string }>(SYNC_V2_ROUTES.ack, {
+    const send = () => this.request<{ lastSequence: number; accessFingerprint: string }>(SYNC_V2_ROUTES.ack, {
       method: "POST",
       query: this.query(scopeKey, {}, subscription),
       body: { scopeKey, deviceId, sequence },
     });
+    try {
+      return await send();
+    } catch (error) {
+      // ACK 紧跟长时间的同步落库：事件循环被占住时服务端已关掉空闲的 keep-alive 连接，fetch 仍复用它，
+      // POST 又不会自动重试，于是 ACK 以 ECONNRESET 失败，全量重建下一轮整库从头再来。
+      // ACK 按序号幂等，失败的请求已让连接池丢掉坏连接，连接被重置时立即重发一次；其他网络错误照旧交给引擎退避。
+      if (!(error instanceof SyncError) || !STALE_CONNECTION_REASONS.has(error.diagnostic?.reason ?? "")) throw error;
+      return send();
+    }
   }
 }

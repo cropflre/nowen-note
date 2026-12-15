@@ -1,4 +1,9 @@
 import type Database from "better-sqlite3";
+import {
+  normalizeIncomingAssetMetadata,
+  prepareAssetBaseline,
+  receiveAssetMetadata,
+} from "./assetOrganization.js";
 import { recordConflict } from "./conflict.js";
 import { SyncError } from "./errors.js";
 import { applyKnowledgeTreeSnapshotLocal } from "./knowledgeTreeApplyLocal.js";
@@ -7,12 +12,13 @@ import {
   markKnowledgeTreeSyncReady,
 } from "./knowledgeTreeReadiness.js";
 import { prepareKnowledgeTreeSnapshot, type KnowledgeTreeSnapshotItem } from "./knowledgeTreeSnapshot.js";
+import { getProfile } from "./profile.js";
 import type {
   RemoteSnapshotPage,
   SyncRemoteClient,
   SyncProtocolSubscription,
 } from "./remote.js";
-import { SYNC_V2_NEGOTIATED_ENTITY_TYPES } from "./types.js";
+import { SYNC_V2_ASSET_ENTITY_TYPES, SYNC_V2_NEGOTIATED_ENTITY_TYPES } from "./types.js";
 import type { SyncNegotiatedEntityType } from "./types.js";
 
 export type KnowledgeTreeBaselineStatus = "ready" | "conflict" | "unsupported";
@@ -33,6 +39,52 @@ interface BaselineOptions {
   workspaceId: string | null;
   client: SyncRemoteClient;
   pageSize?: number;
+  /** 服务端是否支持个人附件目录（personal-v1）；不传时向 /scopes 探测。 */
+  assetOrganization?: boolean;
+}
+
+type AssetSnapshotItem = { entityId: string; payload: Record<string, unknown> };
+
+/**
+ * 服务端支持个人附件目录时，基线直接按 12 类实体读快照、绑定，并顺带建立附件目录基线。
+ * 否则先绑 11 类，引擎随后为附件目录改绑 12 类时，还要把整库再下载、写入一遍。
+ */
+async function withAssetBaseline(options: BaselineOptions): Promise<boolean> {
+  if (options.workspaceId !== null) return false;
+  if (options.assetOrganization !== undefined) return options.assetOrganization;
+  try {
+    const scopes = await options.client.listScopes();
+    return scopes.some((scope) => scope.scopeKey === options.scopeKey && scope.assetOrganization === "personal-v1");
+  } catch {
+    // 探测失败就按旧流程绑 11 类，引擎稍后照常补附件目录绑定。
+    return false;
+  }
+}
+
+function baselineSubscription(options: BaselineOptions, withAssets: boolean): SyncProtocolSubscription {
+  return {
+    entityTypes: withAssets ? SYNC_V2_ASSET_ENTITY_TYPES : SYNC_V2_NEGOTIATED_ENTITY_TYPES,
+    deviceId: options.deviceId,
+  };
+}
+
+/** 与全量重建末尾相同：ACK 前登记本机整理意图并落远端目录，ACK 成功后才把绑定标为就绪。 */
+function prepareAssetBaselineFromSnapshot(options: BaselineOptions, assets: AssetSnapshotItem[]): void {
+  const remoteUserId = getProfile(options.db, options.profileId)?.remoteUserId ?? null;
+  const entries = assets.map((item) => normalizeIncomingAssetMetadata(
+    item.entityId, item.payload, options.userId, remoteUserId,
+  ));
+  options.db.transaction(() => {
+    prepareAssetBaseline(options.db, entries, options.profileId, options.deviceId, options.userId);
+    receiveAssetMetadata(options.db, entries, options.profileId, options.userId);
+    options.db.prepare("INSERT INTO asset_sync_bindings(profileId,userId,ready) VALUES (?,?,0) ON CONFLICT(profileId) DO NOTHING")
+      .run(options.profileId, options.userId);
+  })();
+}
+
+function markAssetBindingReady(options: BaselineOptions): void {
+  options.db.prepare(`INSERT INTO asset_sync_bindings(profileId,userId,ready) VALUES (?,?,1)
+    ON CONFLICT(profileId) DO UPDATE SET ready=1`).run(options.profileId, options.userId);
 }
 
 const STRUCTURE_FIELDS = [
@@ -109,8 +161,9 @@ function recordBaselineConflict(
 async function readRemoteTreeSnapshot(
   options: BaselineOptions,
   subscription: SyncProtocolSubscription,
-): Promise<{ sequence: number; items: KnowledgeTreeSnapshotItem[] }> {
+): Promise<{ sequence: number; items: KnowledgeTreeSnapshotItem[]; assets: AssetSnapshotItem[] }> {
   const items: KnowledgeTreeSnapshotItem[] = [];
+  const assets: AssetSnapshotItem[] = [];
   let cursor: string | null = null;
   let sequence = 0;
   let pages = 0;
@@ -127,6 +180,8 @@ async function readRemoteTreeSnapshot(
     for (const item of page.items) {
       if (item.entityType === "knowledge_tree_node") {
         items.push({ entityId: item.entityId, payload: item.payload });
+      } else if (item.entityType === "attachment_organization") {
+        assets.push({ entityId: item.entityId, payload: item.payload });
       }
     }
     cursor = page.nextCursor;
@@ -135,7 +190,7 @@ async function readRemoteTreeSnapshot(
       throw new SyncError("SERVER_ERROR", "知识树基线 Snapshot 分页超过安全上限");
     }
   } while (cursor);
-  return { sequence, items };
+  return { sequence, items, assets };
 }
 
 /**
@@ -151,10 +206,8 @@ export async function runKnowledgeTreeBaseline(
   if (isKnowledgeTreeSyncReady(options.db, options.profileId, options.scopeKey)) {
     return { status: "ready", scopeKey: options.scopeKey, snapshotSequence: 0, conflictCount: 0 };
   }
-  const subscription: SyncProtocolSubscription = {
-    entityTypes: SYNC_V2_NEGOTIATED_ENTITY_TYPES,
-    deviceId: options.deviceId,
-  };
+  const withAssets = await withAssetBaseline(options);
+  const subscription = baselineSubscription(options, withAssets);
 
   let remoteSnapshot: Awaited<ReturnType<typeof readRemoteTreeSnapshot>>;
   try {
@@ -219,12 +272,14 @@ export async function runKnowledgeTreeBaseline(
     };
   }
 
+  if (withAssets) prepareAssetBaselineFromSnapshot(options, remoteSnapshot.assets);
   await options.client.ack(
     options.deviceId,
     remoteSnapshot.sequence,
     options.scopeKey,
     subscription,
   );
+  if (withAssets) markAssetBindingReady(options);
   markKnowledgeTreeSyncReady(options.db, options.profileId, options.scopeKey);
   return {
     status: "ready",
@@ -251,10 +306,8 @@ export async function adoptKnowledgeTreeOnCleanDownload(
   if (isKnowledgeTreeSyncReady(options.db, options.profileId, options.scopeKey)) {
     return "ready";
   }
-  const subscription: SyncProtocolSubscription = {
-    entityTypes: SYNC_V2_NEGOTIATED_ENTITY_TYPES,
-    deviceId: options.deviceId,
-  };
+  const withAssets = await withAssetBaseline(options);
+  const subscription = baselineSubscription(options, withAssets);
   let remoteSnapshot: Awaited<ReturnType<typeof readRemoteTreeSnapshot>>;
   try {
     remoteSnapshot = await readRemoteTreeSnapshot(options, subscription);
@@ -272,12 +325,14 @@ export async function adoptKnowledgeTreeOnCleanDownload(
         allowMissingProjection: true,
       });
     }
+    if (withAssets) prepareAssetBaselineFromSnapshot(options, remoteSnapshot.assets);
     await options.client.ack(
       options.deviceId,
       remoteSnapshot.sequence,
       options.scopeKey,
       subscription,
     );
+    if (withAssets) markAssetBindingReady(options);
     markKnowledgeTreeSyncReady(options.db, options.profileId, options.scopeKey);
     return "ready";
   } catch {
