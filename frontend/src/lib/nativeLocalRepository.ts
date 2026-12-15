@@ -152,6 +152,14 @@ export class NativeLocalRepository implements LocalRepository {
     return this.listNotes(query, this.scopeFromWorkspace(workspaceId).scopeKey);
   }
 
+  /** 快速新建的笔记可能还没有树节点，仅允许本机未发送标记对应的笔记按笔记本归类。 */
+  async listUnsentNoteParents(workspaceId: string): Promise<Array<{ id: string; notebookId: string }>> {
+    const { scopeKey } = this.scopeFromWorkspace(workspaceId);
+    return this.db.query(`SELECT n.id, n.notebookId FROM notes n
+      JOIN native_runtime_meta m ON m.key='unsentLocalNote:' || json_array(n.scopeKey,n.id)
+      WHERE n.scopeKey=? AND m.value='1' AND n.isTrashed=0`, [scopeKey]);
+  }
+
   async listTagsForWorkspace(workspaceId?:string):Promise<Tag[]> {
     return this.listTags(this.scopeFromWorkspace(workspaceId).scopeKey);
   }
@@ -594,7 +602,25 @@ export class NativeLocalRepository implements LocalRepository {
     const scopeKey = requestedScopeKey || this.scope().scopeKey;
     const where = ["n.scopeKey = ?"];
     const values: unknown[] = [scopeKey];
-    if (query.notebookId) { where.push("n.notebookId = ?"); values.push(query.notebookId); }
+    if (query.noteIds) {
+      if (!query.noteIds.length) return [];
+      // 用单个绑定参数避开 SQLite 变量数限制，先限定目录再分页。
+      where.push("n.id IN (SELECT value FROM json_each(?))");
+      values.push(JSON.stringify(query.noteIds));
+    } else if (query.notebookId && query.includeDescendants) {
+      where.push(`n.notebookId IN (
+        WITH RECURSIVE folders(id) AS (
+          SELECT id FROM notebooks WHERE scopeKey=? AND id=? AND isDeleted=0
+          UNION
+          SELECT b.id FROM notebooks b JOIN folders f ON b.parentId=f.id
+          WHERE b.scopeKey=? AND b.isDeleted=0
+        ) SELECT id FROM folders
+      )`);
+      values.push(scopeKey, query.notebookId, scopeKey);
+    } else if (query.notebookId) {
+      where.push("n.notebookId = ?");
+      values.push(query.notebookId);
+    }
     if (query.tagId) {
       where.push("EXISTS (SELECT 1 FROM note_tags nt WHERE nt.scopeKey=n.scopeKey AND nt.noteId=n.id AND nt.tagId=?)");
       values.push(query.tagId);

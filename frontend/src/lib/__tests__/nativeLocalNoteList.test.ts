@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api";
+import { knowledgeTreeApi, type KnowledgeTreeNode } from "../knowledgeTreeApi";
+import { installMobileLocalFirstBridge } from "../mobileLocalFirstBridge";
 import { NativeLocalRepository } from "../nativeLocalRepository";
 import { MOBILE_SYNC_STATUS_CHANGED_EVENT } from "../mobileSyncStatus";
 import { readNativeNoteSyncReceipt, nativeReceiptKey } from "../mobileNoteSyncReceipt";
@@ -177,6 +180,86 @@ describe("native receipt attachment upload evidence", () => {
     }
     await setTransfer("photo", "ready");
     expect(await phase("photo-note")).toBe("confirmed");
+  });
+});
+
+describe("移动端目录筛选", () => {
+  let restore: (() => void) | undefined;
+  beforeEach(async () => {
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "android" });
+    localStorage.clear();
+    await db.run(`INSERT INTO notebooks (id,userId,name,parentId,createdAt,updatedAt) VALUES
+      ('child','user','子目录','book','now','now'), ('other','user','其他',NULL,'now','now')`);
+    for (const id of ["direct", "nested", "outside"]) await insertNote(id);
+    await db.run("UPDATE notes SET notebookId='child', updatedAt='a' WHERE id='nested'");
+    await db.run("UPDATE notes SET notebookId='other', updatedAt='z' WHERE id='outside'");
+  });
+  afterEach(() => {
+    restore?.();
+    restore = undefined;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  const ids = async (params?: Record<string, string>) => (await api.getNotes(params)).map((item) => item.id);
+  const node = (id: string, parentId: string | null, resourceId: string, resourceType = "note") => ({
+    id, parentId, resourceId, resourceType, workspaceId: null, isDeleted: 0, isPasswordProtected: 0,
+    access: { capabilities: { canView: true } },
+  }) as KnowledgeTreeNode;
+
+  it("DCC-009: 仅此设备按目录筛选后再分页，切换目录和全部笔记不残留筛选", async () => {
+    restore = installMobileLocalFirstBridge(repository, db, "user");
+    const folder = { treeParentId: "notebook:book" };
+    expect(await ids(folder)).toEqual(["direct", "nested"]);
+    expect(await ids({ ...folder, includeDescendants: "0" })).toEqual(["direct"]);
+    expect(await ids({ ...folder, limit: "1", offset: "1" })).toEqual(["nested"]);
+    expect(await ids({ notebookId: "book" })).toEqual(["direct", "nested"]);
+    expect(await ids({ notebookId: "book", includeDescendants: "0" })).toEqual(["direct"]);
+    expect(await ids({ treeParentId: "notebook:other" })).toEqual(["outside"]);
+    expect(await ids({ treeParentId: "notebook:missing" })).toEqual([]);
+    expect(await ids({ treeParentId: "unknown" })).toEqual([]);
+    expect(await ids()).toEqual(["outside", "direct", "nested"]);
+  });
+
+  it("DCC-006: 登录后按知识树实际父链筛选，离线快照不混入其他目录或受保护笔记", async () => {
+    localStorage.setItem("nowen-token", "test");
+    const nodes = [
+      node("folder", null, "book", "notebook"),
+      node("doc", "folder", "direct"),
+      node("subdoc", "doc", "nested"),
+      node("elsewhere", null, "outside"),
+      node("empty", null, "other", "notebook"),
+      { ...node("locked", "folder", "child", "notebook"), isPasswordProtected: 1 },
+      node("private-node", "locked", "private"),
+    ];
+    await insertNote("private");
+    const remote = vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockResolvedValue({ nodes });
+    restore = installMobileLocalFirstBridge(repository, db, "user");
+    const folder = { treeParentId: "folder" };
+    expect(await ids(folder)).toEqual(["direct", "nested"]);
+    expect(remote).toHaveBeenCalledTimes(1);
+    expect(await ids({ ...folder, includeDescendants: "0" })).toEqual(["direct"]);
+    expect(await ids({ treeParentId: "empty" })).toEqual([]);
+    expect(await ids({ treeParentId: "root", includeDescendants: "0" })).toEqual(["outside"]);
+    expect(await ids({ treeParentId: "missing" })).toEqual([]);
+    remote.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect(await ids(folder)).toEqual(["direct", "nested"]);
+    await repository.notes.create({ id: "draft", notebookId: "book" });
+    expect(await ids(folder)).toContain("draft");
+    expect(await ids({ treeParentId: "empty" })).toEqual([]);
+  });
+
+  it("DCC-006: 目录筛选使用当前工作区的树和笔记", async () => {
+    localStorage.setItem("nowen-token", "test");
+    localStorage.setItem("nowen-current-workspace", "team");
+    await db.run("INSERT INTO notebooks (id,scopeKey,workspaceId,userId,name,createdAt,updatedAt) VALUES ('book','workspace:team','team','user','Team','now','now')");
+    await db.run("INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,createdAt,updatedAt) VALUES ('team-note','workspace:team','team','user','book','now','now')");
+    const nodes = [node("folder", null, "book", "notebook"), node("doc", "folder", "team-note")]
+      .map((item) => ({ ...item, workspaceId: "team" }));
+    vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockResolvedValue({ nodes });
+    restore = installMobileLocalFirstBridge(repository, db, "user");
+    expect(await ids({ treeParentId: "folder" })).toEqual(["team-note"]);
   });
 });
 

@@ -18,6 +18,9 @@ import type { Note, NoteListItem, Notebook, Tag } from "@/types";
 
 export interface NoteQuery {
   notebookId?: string;
+  includeDescendants?: boolean;
+  /** 知识树限定的笔记范围，空数组表示没有匹配项。 */
+  noteIds?: string[];
   tagId?: string;
   /** 全文关键词；实现方可退化为标题匹配。 */
   keyword?: string;

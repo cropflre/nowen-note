@@ -1,5 +1,5 @@
 import { getCurrentWorkspace } from "./api";
-import { knowledgeTreeApi, type KnowledgeTreeResponse } from "./knowledgeTreeApi";
+import { knowledgeTreeApi, type KnowledgeTreeNode, type KnowledgeTreeResponse } from "./knowledgeTreeApi";
 import type { NativeDatabase } from "./nativeDatabase";
 import { unsentLocalNoteKey } from "./nativeLocalNoteOrigin";
 import {
@@ -86,10 +86,15 @@ export function createMobileLocalNotePasswordGuard(authorizeRemote: (id: string)
     if (revision !== sessionRevision || folderIds.some((id) => !current.has(id))) throw lockedError();
   };
 
-  const filterReadable = async <T extends LocalNote>(notes: T[], workspaceId = getCurrentWorkspace()): Promise<T[]> => {
-    if (!notes.length) return notes;
+  const filterReadable = async <T extends LocalNote>(
+    source: T[] | ((nodes: KnowledgeTreeNode[]) => Promise<T[]>),
+    workspaceId = getCurrentWorkspace(),
+  ): Promise<T[]> => {
+    if (Array.isArray(source) && !source.length) return source;
     const revision = sessionRevision;
     const tree = await readTree(workspaceId);
+    // 目录范围与密码校验必须使用同一次读取的树，避免两次请求之间节点移动或重新上锁。
+    const notes = typeof source === "function" ? await source(tree.nodes) : source;
     const access = treeAccess(tree);
     const requiredFolders = new Map<string, string[]>();
     const check = async (note: T) => {

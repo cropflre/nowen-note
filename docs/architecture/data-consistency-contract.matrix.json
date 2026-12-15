@@ -434,6 +434,8 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-006: 登录后按知识树实际父链筛选，离线快照不混入其他目录或受保护笔记" },
+        { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-006: 目录筛选使用当前工作区的树和笔记" },
         { "file": "backend/tests/attachment-s3-preview.test.ts", "case": "DCC-006: S3 previews recheck single share, notebook publication and public file permissions" },
         { "file": "backend/tests/attachment-s3-preview.test.ts", "case": "DCC-006: S3 previews reject unauthorized requests and keep restricted previews on the server" },
         { "file": "backend/tests/attachment-s3-direct.test.ts", "case": "DCC-006: non-image public links use the configured prefix and redirect only authorized original downloads to S3" },
@@ -832,6 +834,7 @@
       "title": "Android Native 关闭同步后重启仍保留未发出修改",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-009: 仅此设备按目录筛选后再分页，切换目录和全部笔记不残留筛选" },
         { "file": "frontend/src/lib/__tests__/noteLoadSource.test.ts", "case": "DCC-009: reopens device-only Android notes from SQLite even when an older WebView cache exists offline" },
         { "file": "frontend/src/lib/__tests__/nativeTreeSchemaMigration.test.ts", "case": "DCC-009: opening a schema 13 database adds diary attachments in place without touching diaries or pending mutations" },
         { "file": "frontend/src/lib/__tests__/imagePreviewAttachmentAccess.test.tsx", "case": "uses the offline blob in original mode without network access (DCC-009)" },

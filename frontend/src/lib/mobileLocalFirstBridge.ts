@@ -1,6 +1,9 @@
 import { getCurrentWorkspace } from "./api.impl";
 import { api, getBaseUrl } from "./api";
-import { newLocalId } from "./localRepository";
+import { newLocalId, type NoteQuery } from "./localRepository";
+import { knowledgeTreeDescendantIds } from "./knowledgeTreeMultiSelect";
+import type { KnowledgeTreeNode } from "./knowledgeTreeApi";
+import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "./rootDocumentCreatePolicy";
 import type { NativeLocalRepository } from "./nativeLocalRepository";
 import type { Note, Notebook, Tag, Workspace } from "@/types";
 import { getMobileLocalUser, isMobileLocalMode } from "./mobileLocalMode";
@@ -15,6 +18,39 @@ import { stabilizeNoteMutationPayload } from "./noteContentPersistence";
 import { createMobileLocalNotePasswordGuard } from "./mobileLocalNotePasswordGuard";
 
 let installed = false;
+
+/** 登录后按服务端树或离线快照定位，子笔记和移动后的节点不能靠 notebookId 判断。 */
+async function resolveTreeNoteIds(
+  repository: NativeLocalRepository,
+  workspaceId: string,
+  nodes: KnowledgeTreeNode[],
+  parentId: string | null,
+  includeDescendants: boolean,
+): Promise<string[]> {
+  const active = nodes.filter((node) => !node.isDeleted && node.access?.capabilities.canView !== false);
+  if (parentId !== null && !active.some((node) => node.id === parentId)) return [];
+
+  const parents: Set<string | null> = includeDescendants && parentId !== null
+    ? knowledgeTreeDescendantIds([parentId], active)
+    : new Set([parentId]);
+  const all = parentId === null && includeDescendants;
+  const noteIds: string[] = [];
+  const notebooks = new Set<string>();
+  for (const node of active) {
+    if (node.resourceType === "note" && (all || parents.has(node.parentId))) noteIds.push(node.resourceId);
+    if (node.resourceType === "notebook" && (all || parents.has(node.id))) notebooks.add(node.resourceId);
+  }
+  if (notebooks.size) {
+    const drafts = await repository.listUnsentNoteParents(workspaceId);
+    if (drafts.length) {
+      const known = new Set(nodes.filter((node) => node.resourceType === "note").map((node) => node.resourceId));
+      for (const draft of drafts) {
+        if (!known.has(draft.id) && notebooks.has(draft.notebookId)) noteIds.push(draft.id);
+      }
+    }
+  }
+  return noteIds;
+}
 
 /**
  * 将 Android Native 的核心业务门面切到 Native Repository。
@@ -149,8 +185,11 @@ export function installMobileLocalFirstBridge(
   };
 
   target.getNotes = async (params: Record<string, string> = {}) => {
-    const notes = await repository.listNotesForWorkspace(params.workspaceId, {
+    const workspaceId = params.workspaceId || (deviceOnlyMode ? "personal" : getCurrentWorkspace());
+    const includeDescendants = params.includeDescendants !== "0";
+    const query: NoteQuery = {
       notebookId: params.notebookId,
+      includeDescendants,
       tagId: params.tagId,
       keyword: params.q || params.keyword,
       favoriteOnly: params.isFavorite === "1" || params.isFavorite === "true",
@@ -159,8 +198,27 @@ export function installMobileLocalFirstBridge(
       includeArchived: params.includeArchived === "true",
       limit: params.limit ? Number(params.limit) : undefined,
       offset: params.offset ? Number(params.offset) : undefined,
-    });
-    return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, params.workspaceId);
+    };
+    if (params.treeParentId !== undefined) {
+      const parentId = params.treeParentId === "root" ? null : params.treeParentId;
+      if (deviceOnlyMode) {
+        // 仅此设备的目录节点由 notebook.id 投影，父子关系以本机 SQLite 为准。
+        if (parentId === null) {
+          query.notebookId = includeDescendants ? undefined : `${ROOT_DOCUMENT_NOTEBOOK_PREFIX}personal:${userId}`;
+        } else {
+          if (!parentId.startsWith("notebook:") || parentId === "notebook:") return [];
+          query.notebookId = parentId.slice("notebook:".length);
+        }
+      } else {
+        return passwordGuard.filterReadable(async (nodes) => {
+          assertActive();
+          const noteIds = await resolveTreeNoteIds(repository, workspaceId, nodes, parentId, includeDescendants);
+          return repository.listNotesForWorkspace(workspaceId, { ...query, noteIds });
+        }, workspaceId);
+      }
+    }
+    const notes = await repository.listNotesForWorkspace(workspaceId, query);
+    return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
   };
   // Advanced tree operations still create on the server before native Pull.
   // Read missing content through live authorization, then persist personal
