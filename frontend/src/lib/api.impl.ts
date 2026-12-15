@@ -1736,6 +1736,7 @@ export const api = {
     lockOnOpen: boolean;
     readingDensity: "cozy" | "compact";
     editorFontSize: 0 | 14 | 16 | 18 | 20 | 22 | 24;
+    noteTypography?: import("./noteTypography").NoteTypography;
     showNoteListUpdatedTime: boolean;
     enableNoteTabs: boolean;
     markdownDefaultViewMode: "source" | "preview" | "split";
@@ -1754,6 +1755,7 @@ export const api = {
     lockOnOpen: boolean;
     readingDensity: "cozy" | "compact";
     editorFontSize: 0 | 14 | 16 | 18 | 20 | 22 | 24;
+    noteTypography?: import("./noteTypography").NoteTypography;
     showNoteListUpdatedTime: boolean;
     enableNoteTabs: boolean;
     markdownDefaultViewMode: "source" | "preview" | "split";
@@ -1770,6 +1772,7 @@ export const api = {
     lockOnOpen: boolean;
     readingDensity: "cozy" | "compact";
     editorFontSize: 0 | 14 | 16 | 18 | 20 | 22 | 24;
+    noteTypography?: import("./noteTypography").NoteTypography;
     showNoteListUpdatedTime: boolean;
     enableNoteTabs: boolean;
     markdownDefaultViewMode: "source" | "preview" | "split";

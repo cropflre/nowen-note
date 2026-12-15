@@ -35,6 +35,22 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); Reflect.deleteProperty(window,"Capacitor"); });
 describe("account preferences across Android device-only mode", () => {
+  it("preserves offline note typography until acknowledged and removes styles on account switch", async () => {
+    await mount();
+    const typography = { indent: true, tabIndent: true, headings: { h2: { size: 23 } } };
+    mocks.put.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => preferences.setPref("noteTypography", typography));
+    expect(document.documentElement.hasAttribute("data-note-tab-indent")).toBe(true);
+    expect(host.querySelector("style")?.textContent).toContain("font-size:23px");
+    expect(readAccountPreferenceCache(localStorage, "account")?.pending.noteTypography).toEqual(typography);
+    await act(async () => window.dispatchEvent(new Event("online")));
+    expect(readAccountPreferenceCache(localStorage, "account")?.pending).toEqual({});
+    expect(preferences.prefs.noteTypography).toEqual(typography);
+    await act(async () => enterMobileLocalMode());
+    expect(document.documentElement.hasAttribute("data-note-tab-indent")).toBe(false);
+    expect(host.querySelector("style")).toBeNull();
+  });
+
   it("updates code wrapping immediately in both directions and restores the active account choice", async () => {
     await mount();
     expect(document.documentElement.dataset.codeBlockWordWrap).toBe("true");

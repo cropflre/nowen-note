@@ -37,6 +37,7 @@ import type { RelatedSettingsTab } from "@/components/settings/preferences/prefe
 import { formatTimeZonePreview } from "@/lib/timeZones";
 import AIMemoryArchiveSetting from "@/components/settings/AIMemoryArchiveSetting";
 import { useSiteSettings, BUILTIN_FONTS, getBuiltinFontName } from "@/hooks/useSiteSettings";
+import { NoteTypographySettings } from "./NoteTypographySettings";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useSidebarTextStyle } from "@/hooks/useSidebarTextStyle";
 import { useKnowledgeTreeDisplaySize } from "@/hooks/useKnowledgeTreeDisplaySize";
@@ -1278,7 +1279,6 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
     } catch { /* ignore */ }
   };
 
-  const previewFontSizePx = userPrefs.editorFontSize > 0 ? userPrefs.editorFontSize : 14;
   const isCompactDensity = userPrefs.readingDensity === "compact";
 
   return (
@@ -1566,37 +1566,13 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
             </div>
           </div>
 
-          {/* 所见即所得实时排版预览 */}
-          <div className="overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50/75 dark:border-zinc-800 dark:bg-zinc-950/70">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200/60 bg-white/75 px-3 py-1.5 text-[11px] dark:border-zinc-800/70 dark:bg-zinc-900/60">
-              <span className="inline-flex items-center gap-1.5 font-medium text-zinc-500 dark:text-zinc-400">
-                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {t('settings.livePreviewLabel', { defaultValue: '实时排版预览' })}
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 dark:bg-zinc-800">{currentFontName}</span>
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 dark:bg-zinc-800 tabular-nums">
-                  {userPrefs.editorFontSize > 0 ? `${userPrefs.editorFontSize}px` : t('settings.fontSizeDefault', { defaultValue: '默认' })}
-                </span>
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 dark:bg-zinc-800">
-                  {isCompactDensity ? t('settings.densityCompact', { defaultValue: '紧凑' }) : t('settings.densityCozy', { defaultValue: '宽松' })}
-                </span>
-              </div>
-            </div>
-            <div
-              className={cn(
-                "px-3.5 py-3 transition-all duration-150",
-                isCompactDensity ? "space-y-1 leading-snug" : "space-y-2 leading-relaxed",
-              )}
-              style={{
-                fontFamily: "var(--editor-font-family)",
-                fontSize: `${previewFontSizePx}px`,
-              }}
-            >
-              <p className="text-zinc-800 dark:text-zinc-200">{t('settings.fontPreviewZh')}</p>
-              <p className="text-zinc-500 dark:text-zinc-400">{t('settings.fontPreviewEn')}</p>
-            </div>
-          </div>
+          <NoteTypographySettings
+            value={userPrefs.noteTypography}
+            save={prefs => setUserPref("noteTypography", prefs)}
+            fontName={currentFontName}
+            fontSize={userPrefs.editorFontSize}
+            compact={isCompactDensity}
+          />
         </div>
       </SettingsBentoCard>
 

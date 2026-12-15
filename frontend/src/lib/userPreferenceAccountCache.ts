@@ -1,3 +1,4 @@
+import { normalizeNoteTypography, type NoteTypography } from "@/lib/noteTypography";
 import { isNoteThemeId, type NoteThemeId } from "@/lib/noteTheme";
 import {
   normalizeCodeBlockCollapseMode,
@@ -40,6 +41,7 @@ export interface UserPreferences {
   folderLockOnBackground: boolean;
   readingDensity: ReadingDensity;
   editorFontSize: EditorFontSize;
+  noteTypography: NoteTypography;
   showNoteListUpdatedTime: boolean;
   enableNoteTabs: boolean;
   markdownDefaultViewMode: MarkdownViewMode;
@@ -83,6 +85,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   folderLockOnBackground: true,
   readingDensity: "cozy",
   editorFontSize: 0,
+  noteTypography: {},
   showNoteListUpdatedTime: true,
   enableNoteTabs: false,
   markdownDefaultViewMode: "source",
@@ -155,6 +158,7 @@ export function normalizeUserPreferences(
     readingDensity: raw.readingDensity === "compact" || raw.readingDensity === "cozy"
       ? raw.readingDensity
       : fallback.readingDensity,
+    noteTypography: normalizeNoteTypography(raw.noteTypography ?? fallback.noteTypography),
     editorFontSize:
       raw.editorFontSize === 0 ||
       raw.editorFontSize === 14 ||

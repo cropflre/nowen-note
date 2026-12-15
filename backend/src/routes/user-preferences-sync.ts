@@ -1,3 +1,4 @@
+import { noteTypographySchema, type NoteTypography } from "../lib/noteTypography";
 import { Hono } from "hono";
 import { getDb } from "../db/schema";
 
@@ -44,6 +45,7 @@ export interface SyncedUserPreferences {
   showNotesInNotebookTree: boolean;
   readingDensity: ReadingDensity;
   editorFontSize: EditorFontSize;
+  noteTypography: NoteTypography;
   showNoteListUpdatedTime: boolean;
   enableNoteTabs: boolean;
   markdownDefaultViewMode: MarkdownViewMode;
@@ -94,6 +96,7 @@ export const DEFAULT_SYNCED_USER_PREFERENCES: SyncedUserPreferences = {
   showNotesInNotebookTree: false,
   readingDensity: "cozy",
   editorFontSize: 0,
+  noteTypography: {},
   showNoteListUpdatedTime: true,
   enableNoteTabs: false,
   markdownDefaultViewMode: "source",
@@ -239,6 +242,8 @@ function normalizePreferenceValue<K extends PreferenceKey>(
       ) as SyncedUserPreferences[K];
     case "readingDensity":
       return (value === "cozy" || value === "compact" ? value : fallback) as SyncedUserPreferences[K];
+    case "noteTypography":
+      return (noteTypographySchema.safeParse(value).data ?? fallback) as SyncedUserPreferences[K];
     case "editorFontSize":
       return (
         value === 0 || value === 14 || value === 16 || value === 18 ||
@@ -403,7 +408,10 @@ async function writePreferences(c: any) {
   const nextPrefs = { ...current.prefs };
   const changedKeys: PreferenceKey[] = [];
   for (const key of patchKeys) {
-    if (!current.hasPreferences || nextPrefs[key] !== patch[key]) {
+    const same = key === "noteTypography"
+      ? JSON.stringify(nextPrefs[key]) === JSON.stringify(patch[key])
+      : nextPrefs[key] === patch[key];
+    if (!current.hasPreferences || !same) {
       nextPrefs[key] = patch[key] as never;
       changedKeys.push(key);
     }

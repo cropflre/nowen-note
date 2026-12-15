@@ -1,3 +1,4 @@
+import { noteTypographySchema, type NoteTypography } from "../lib/noteTypography";
 import { Hono } from "hono";
 import { getDb } from "../db/schema";
 import { getUserWorkspaceRole } from "../middleware/acl";
@@ -28,6 +29,7 @@ type UserPreferences = {
   showNotesInNotebookTree: boolean;
   readingDensity: ReadingDensity;
   editorFontSize: EditorFontSize;
+  noteTypography: NoteTypography;
   showNoteListUpdatedTime: boolean;
   enableNoteTabs: boolean;
   markdownDefaultViewMode: MarkdownViewMode;
@@ -42,6 +44,7 @@ const DEFAULT_PREFS: UserPreferences = {
   showNotesInNotebookTree: false,
   readingDensity: "cozy",
   editorFontSize: 0,
+  noteTypography: {},
   showNoteListUpdatedTime: true,
   enableNoteTabs: false,
   markdownDefaultViewMode: "source",
@@ -69,6 +72,7 @@ function normalizePreferences(input: unknown): UserPreferences {
     readingDensity: raw.readingDensity === "compact" || raw.readingDensity === "cozy"
       ? raw.readingDensity
       : DEFAULT_PREFS.readingDensity,
+    noteTypography: noteTypographySchema.safeParse(raw.noteTypography).data ?? {},
     editorFontSize:
       raw.editorFontSize === 0 || raw.editorFontSize === 14 || raw.editorFontSize === 16 ||
       raw.editorFontSize === 18 || raw.editorFontSize === 20 || raw.editorFontSize === 22 ||

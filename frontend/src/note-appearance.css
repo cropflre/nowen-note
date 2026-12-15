@@ -12,6 +12,11 @@ html[data-note-theme]:not([data-note-theme="default"]) .note-theme-surface,
   transition: background-color 0.18s ease, color 0.18s ease;
 }
 
+/* Inheriting previews use the editor font just like rich text. */
+.note-theme-surface:not([data-note-theme]) .nowen-md-preview {
+  font-family: var(--editor-font-family);
+}
+
 /* RichText, Markdown Preview, Markdown Live and Markdown Source share typography + measure. */
 html[data-note-theme]:not([data-note-theme="default"]) .note-theme-surface .ProseMirror,
 html[data-note-theme]:not([data-note-theme="default"]) .note-theme-surface .nowen-md-preview,

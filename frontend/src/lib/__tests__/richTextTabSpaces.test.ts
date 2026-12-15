@@ -5,7 +5,7 @@ import { Editor, type JSONContent } from "@tiptap/core";
 import { markdownToTiptapJSON, tiptapJsonToMarkdown } from "@/lib/contentFormat";
 import { tiptapExtensions } from "@/lib/importService";
 import { noteContentToExportHtml } from "@/lib/exportServiceCore";
-import { backspaceTabSpaces, insertTabSpaces, removeTabSpaces, TAB_SPACES } from "@/lib/richTextTabSpaces";
+import { backspaceTabSpaces, handleFirstLineTab, insertTabSpaces, removeTabSpaces, TAB_SPACES } from "@/lib/richTextTabSpaces";
 import { repairTiptapJson } from "@/lib/tiptapSchemaRepair";
 
 const NBSP = "\u00a0";
@@ -126,5 +126,36 @@ describe("Tab inserts four spaces in rich-text body (Issue #915)", () => {
     // 5) 代码块内不接管
     const code = createEditor(doc({ type: "codeBlock", content: [{ type: "text", text: "    code" }] }), 5);
     expect(run(code, backspaceTabSpaces)).toBe(false);
+  });
+});
+
+describe("Chinese first-line Tab (#972)", () => {
+  afterEach(() => document.documentElement.removeAttribute("data-note-tab-indent"));
+
+  it("leaves the default binding alone and inherits explicit indentation on Enter without spaces", () => {
+    const editor = createEditor(doc(paragraph("第一段")), 4);
+    editor.view.dom.parentElement!.classList.add("note-theme-surface");
+    expect(handleFirstLineTab(editor, 1)).toBe(false);
+    document.documentElement.setAttribute("data-note-tab-indent", "");
+    expect(handleFirstLineTab(editor, 1)).toBe(true);
+    expect(editor.state.doc.firstChild?.attrs.firstLineIndent).toBe(2);
+    expect(editor.state.doc.textContent).toBe("第一段");
+    expect(editor.commands.splitBlock()).toBe(true);
+    expect(editor.state.doc.child(1).attrs.firstLineIndent).toBe(2);
+    expect(handleFirstLineTab(editor, -1)).toBe(true);
+    expect(editor.state.doc.child(1).attrs.firstLineIndent).toBe(0);
+    expect(editor.state.doc.firstChild?.attrs.firstLineIndent).toBe(2);
+  });
+
+  it("does not intercept selections, nested paragraphs, headings or non-note editors", () => {
+    document.documentElement.setAttribute("data-note-tab-indent", "");
+    expect(handleFirstLineTab(createEditor(doc(paragraph("内容")), 1), 1)).toBe(false);
+    const nested = createEditor(doc({ type: "blockquote", content: [paragraph("引用")] }), 2);
+    const selected = createEditor(doc(paragraph("正文")), 1, 3);
+    const heading = createEditor(doc({ type: "heading", attrs: { level: 2 } }), 1);
+    for (const editor of [nested, selected, heading]) {
+      editor.view.dom.parentElement!.classList.add("note-theme-surface");
+      expect(handleFirstLineTab(editor, 1)).toBe(false);
+    }
   });
 });

@@ -1,3 +1,4 @@
+import { noteTypographyCss } from "@/lib/noteTypography";
 import React, {
   createContext,
   useCallback,
@@ -131,6 +132,9 @@ function samePreferenceValue<K extends keyof UserPreferences>(
   if (Array.isArray(left) && Array.isArray(right)) {
     return left.length === right.length && left.every((value, index) => value === right[index]);
   }
+  if (typeof left === "object" && typeof right === "object") {
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
   return left === right;
 }
 
@@ -145,6 +149,13 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
   useEffect(() => {
     prefsRef.current = prefs;
   }, [prefs]);
+
+  const typographyCss = useMemo(() => noteTypographyCss(prefs.noteTypography), [prefs.noteTypography]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-note-tab-indent", !!prefs.noteTypography.tabIndent);
+    return () => root.removeAttribute("data-note-tab-indent");
+  }, [prefs.noteTypography.tabIndent]);
 
   // 阅读密度作用到全局：通过 body class 触发 CSS 变量切换。
   useEffect(() => {
@@ -251,6 +262,8 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
       };
       const pending = { ...latestCache.pending };
       for (const key of keys) {
+        // Older servers may accept the other fields in a patch and omit typography.
+        if (key === "noteTypography" && !remote.noteTypography) continue;
         if (samePreferenceValue(pending[key], sanitized[key])) delete pending[key];
       }
 
@@ -438,6 +451,7 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
 
   return (
     <UserPreferencesContext.Provider value={value}>
+      {typographyCss && <style>{typographyCss}</style>}
       {children}
     </UserPreferencesContext.Provider>
   );

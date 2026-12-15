@@ -213,7 +213,7 @@ import EncryptedBlockDialog from "./EncryptedBlockDialog";
 import { ENCRYPTED_BLOCK_LANGUAGE } from "@/lib/encryptedNotes/blockDocument";
 import { prepareTiptapSelectionEncryption } from "@/lib/encryptedNotes/tiptapBlockAuthoring";
 import { IndentExtension } from "@/lib/codeBlockIndent";
-import { backspaceTabSpaces, insertTabSpaces, removeTabSpaces } from "@/lib/richTextTabSpaces";
+import { backspaceTabSpaces, handleFirstLineTab, insertTabSpaces, removeTabSpaces } from "@/lib/richTextTabSpaces";
 import { SearchReplacePanel, createSearchReplaceExtension, searchReplacePluginKey } from "@/components/SearchReplacePanel";
 import { scrollSearchMatchIntoView } from "@/lib/searchMatchScroll";
 import { applyTiptapLineEdits, readTiptapLines, revealTiptapLines, watchTiptapContent } from "@/lib/tiptapLineEdits";
@@ -859,6 +859,8 @@ function createKeyboardExtension(flushSaveRef: React.MutableRefObject<() => void
           if (changed) normalizeAdjacentLists(editor);
           return true;
         }
+
+        if (handleFirstLineTab(editor, delta)) return true;
 
         // 正文无选区时：Tab 插入 4 个空格，Shift+Tab 删除（Issue #915）。
         // 有选区、或 Shift+Tab 没有可删的空格时，仍按块级视觉缩进处理。

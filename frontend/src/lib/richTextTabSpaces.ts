@@ -1,3 +1,4 @@
+import type { Editor } from "@tiptap/core";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 
 /**
@@ -101,4 +102,15 @@ export function backspaceTabSpaces(state: EditorState, dispatch?: Dispatch): boo
   }
 
   return false;
+}
+
+/** Opt-in Tab formatting for an ordinary, unselected note paragraph only. */
+export function handleFirstLineTab(editor: Editor, delta: 1 | -1): boolean {
+  const { $from, empty } = editor.state.selection;
+  if (!editor.isEditable || !empty || $from.depth !== 1 || $from.parent.type.name !== "paragraph") return false;
+  const root = editor.view.dom;
+  if (!root.ownerDocument.documentElement.hasAttribute("data-note-tab-indent") || !root.closest(".note-theme-surface")) return false;
+  const indent = delta === 1 ? 2 : 0;
+  if ($from.parent.attrs.firstLineIndent === indent) return delta === 1;
+  return editor.commands.setFirstLineIndent(indent);
 }

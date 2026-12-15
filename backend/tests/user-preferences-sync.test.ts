@@ -410,3 +410,23 @@ test("DCC-006: user time zone preference persists per account and rejects invali
   assert.equal(resetAuto.status, 200);
   assert.equal((await requestJson("GET")).json.timeZone, "auto");
 });
+
+test("DCC-006: note typography is validated, isolated by account and resettable", async () => {
+  const noteTypography = {
+    paper: "#ffeedc", darkColor: "#ffeedd", lineHeight: 1.85, before: 0, after: 8,
+    indent: true, tabIndent: true, headings: { h6: { font: "kai", size: 19, weight: 500, left: 8 } },
+  };
+  assert.equal((await requestJson("PUT", { noteTypography }, "")).status, 401);
+  const saved = await requestJson("PUT", { noteTypography });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.json.noteTypography, noteTypography);
+  assert.equal((await requestJson("PUT", { noteTypography })).json.revision, saved.json.revision);
+  assert.deepEqual((await requestJson("GET", undefined, OTHER_ID)).json.noteTypography, {});
+  for (const invalid of [{ paper: "url(x)" }, { lineHeight: 0 }, { headings: { h7: {} } },
+    { headings: { h1: { size: 97 } } }, { tabIndent: "true" }, { css: "body{}" }, null]) {
+    assert.equal((await requestJson("PATCH", { noteTypography: invalid })).status, 400);
+  }
+  await requestJson("PUT", { editorFontSize: 16 });
+  assert.deepEqual((await requestJson("GET")).json.noteTypography, noteTypography);
+  assert.deepEqual((await requestJson("PATCH", { noteTypography: {} })).json.noteTypography, {});
+});
