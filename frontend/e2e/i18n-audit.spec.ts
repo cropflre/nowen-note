@@ -7,6 +7,26 @@ async function openSidebar(page: Page, mobile: boolean) {
   if (mobile) await page.locator("button:visible").filter({ has: page.locator("svg.lucide-menu") }).first().click();
 }
 
+test("登录前自动识别语言，手动选择刷新后保留，断网时仍可切换", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, locale: "zh-HK", viewport: { width: 360, height: 800 } });
+  try {
+    await page.goto("/");
+    const picker = page.getByRole("combobox", { name: "介面語言" });
+    await expect(picker).toHaveValue("zh-TW");
+    expect(await page.evaluate(() => localStorage.getItem("i18nextLng"))).toBeNull();
+    await picker.selectOption("ja");
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "言語" })).toHaveValue("ja");
+    await expect(page.getByText("ユーザー名", { exact: true })).toBeVisible();
+    await page.context().setOffline(true);
+    await page.getByRole("combobox", { name: "言語" }).selectOption("ko");
+    await expect(page.getByText("사용자 이름", { exact: true })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+  } finally {
+    await page.context().close();
+  }
+});
+
 for (const { name, width, height, mobile } of [
   { name: "desktop", width: 1440, height: 900, mobile: false },
   { name: "mobile", width: 390, height: 844, mobile: true },
@@ -22,8 +42,15 @@ for (const { name, width, height, mobile } of [
       if (!localStorage.getItem("i18nextLng")) localStorage.setItem("i18nextLng", "en");
       localStorage.setItem("nowen-seen-version", version);
     }, { tokens, version });
+    // 侧栏仅在存在模板时显示入口，打开弹窗时模拟最后一份模板已被移除。
+    let hasTemplate = true;
+    await page.route("**/api/note-templates?*", (route) => route.fulfill({
+      json: { templates: hasTemplate ? [{ id: "i18n-template", name: "Test" }] : [] },
+    }));
     await page.goto("/");
     await openSidebar(page, mobile);
+    await expect(page.getByRole("button", { name: "Templates", exact: true }).first()).toBeVisible();
+    hasTemplate = false;
     await page.getByRole("button", { name: "Templates", exact: true }).first().click();
     let dialog = page.getByRole("dialog", { name: "Manage templates" });
     await expect(dialog).toBeVisible();
@@ -37,10 +64,20 @@ for (const { name, width, height, mobile } of [
     await page.screenshot({ path: test.info().outputPath(`${name}-templates-en.png`) });
     await dialog.getByRole("button", { name: "Close template picker" }).click();
     await page.getByRole("button", { name: "Settings", exact: true }).first().click();
-    await page.getByRole("button", { name: "简体中文", exact: true }).click();
+    const picker = page.locator('[data-swipe-blocker="settings-modal"] select:has(option[value="ja"])');
+    await expect(picker).toHaveValue("en");
+    for (const [language, label] of [["zh-TW", "介面語言"], ["ja", "言語"], ["ko", "언어"], ["zh-CN", "语言"]]) {
+      await picker.selectOption(language);
+      await expect(picker).toHaveAccessibleName(label);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      expect(await page.evaluate(() => localStorage.getItem("i18nextLng"))).toBe(language);
+    }
     await expect(page.getByRole("button", { name: "外观设置", exact: true }).first()).toBeVisible();
+    hasTemplate = true;
     await page.reload();
     await openSidebar(page, mobile);
+    await expect(page.getByRole("button", { name: "模板管理", exact: true }).first()).toBeVisible();
+    hasTemplate = false;
     await page.getByRole("button", { name: "模板管理", exact: true }).first().click();
     dialog = page.getByRole("dialog", { name: "模板管理" });
     await expect(dialog).toBeVisible();

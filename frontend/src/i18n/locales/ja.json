@@ -1,0 +1,2055 @@
+{
+  "typography": {
+    "auto": "標準",
+    "cancel": "キャンセル",
+    "serif": "明朝体",
+    "mono": "等幅"
+  },
+  "noteTemplatePicker": {
+    "loadFailed": "テンプレートを読み込めませんでした。再試行してください。",
+    "createFailed": "テンプレートからノートを作成できませんでした。再試行してください。",
+    "deleteTitle": "テンプレートを削除しますか？",
+    "deleteDescription": "「{{name}}」と専用の添付ファイルのスナップショットを削除します。作成済みのノートには影響しません。",
+    "delete": "削除",
+    "deleteFailed": "テンプレートを削除できませんでした。再試行してください。",
+    "manage": "テンプレート管理",
+    "create": "テンプレートから作成",
+    "manageDescription": "このワークスペースのテンプレートを表示し、管理権限のあるものを削除できます。",
+    "createDescription": "保存先のワークスペースからテンプレートを選択すると、指定した場所にノートを作成します。",
+    "close": "テンプレート選択を閉じる",
+    "reload": "再読み込み",
+    "managementHelp": "ノートのメニューから「テンプレートとして保存」を選択します。個人用テンプレートは非公開です。ワークスペース用はメンバーと共有フォルダーを編集できる共同編集者が利用できます。共同編集者は権限のあるフォルダーで「テンプレートから作成」を選択できます。",
+    "loading": "テンプレートを読み込み中…",
+    "empty": "テンプレートはまだありません",
+    "emptyHint": "ノートのメニューからテンプレートとして保存できます。",
+    "richText": "リッチテキスト",
+    "updatedAt": "更新日 {{date}}",
+    "deleteNamed": "テンプレート「{{name}}」を削除",
+    "processing": "処理中"
+  },
+  "auditI18n": {
+    "resizeNode": "ノードのサイズを変更",
+    "pathPrefix": "パスの接頭辞",
+    "promptPack": "プロンプト集",
+    "newContentName": "新しい項目の名前",
+    "confirmCreate": "作成",
+    "cancelCreate": "作成をキャンセル",
+    "passwordProtected": "パスワードで保護",
+    "pinned": "固定済み",
+    "favorited": "お気に入り登録済み",
+    "shared": "共有済み",
+    "inherited": "継承",
+    "newDocument": "新規ドキュメント",
+    "more": "その他",
+    "newRootFolder": "最上位にフォルダーを作成",
+    "moreTreeActions": "その他のツリー操作",
+    "clearFilter": "フィルターをクリア",
+    "clearSearch": "検索をクリア",
+    "setTreeDepth": "ツリーの表示階層を設定",
+    "depth": "階層",
+    "refreshTree": "ツリーを更新",
+    "refreshContent": "内容を更新",
+    "refreshDirectory": "ディレクトリを更新",
+    "treeActions": "ツリー操作",
+    "contentUnavailable": "一時的に表示できません",
+    "connectionNotReady": "接続の準備中かもしれません。ノートのデータに影響はありません。",
+    "reload": "再読み込み",
+    "showErrorDetails": "エラーの詳細を表示",
+    "createRootHint": "上の＋ボタンで最上位にフォルダーを作成し、ツリーにドキュメントを追加します。",
+    "sharedWithMe": "共有された項目",
+    "sharedLoadFailed": "共有内容を読み込めませんでした",
+    "retry": "再試行",
+    "moveToRoot": "最上位に移動",
+    "browseMode": "表示モード",
+    "recent": "最近",
+    "all": "すべて",
+    "searchShortcut": "キーボードショートカット Ctrl+K",
+    "quickTreeActions": "ツリーのクイック操作",
+    "goBack": "戻る",
+    "recentlyUsed": "最近使った項目",
+    "recentSort": "最近使った項目の並び順",
+    "shortcuts": "ショートカット",
+    "automations": "自動化",
+    "dataAndSync": "データと同期",
+    "sync": "同期",
+    "shareFooterPlaceholder": "Nowen Note で共有",
+    "content": "コンテンツ",
+    "myNotes": "マイノート",
+    "personalContent": "個人用コンテンツ",
+    "splitDocument": "ドキュメントを分割",
+    "searchContentPlaceholder": "ノートのタイトルと本文を検索…",
+    "searchPlaceholder": "検索…",
+    "filterPlaceholder": "絞り込み…",
+    "filterTreePlaceholder": "フォルダーとドキュメントを絞り込み…",
+    "searchContentLabel": "ノートのタイトルと本文を検索",
+    "filterTreeLabel": "現在のフォルダー内で絞り込む",
+    "filterTreeDescription": "本文を検索せずツリーを絞り込む",
+    "currentWorkspace": "現在のワークスペース",
+    "notebookCount": "このワークスペースのノートブックは {{count}} 件です",
+    "notebookCount_one": "このワークスペースのノートブックは {{count}} 件です",
+    "notebookCount_other": "このワークスペースのノートブックは {{count}} 件です",
+    "searchScope": "検索範囲",
+    "tree": "ツリー",
+    "fullText": "全文",
+    "treeNames": "フォルダー名とドキュメント名",
+    "noteContents": "ノートのタイトルと本文"
+  },
+  "treeConflict": {
+    "remote": "クラウド"
+  },
+  "offlineAvailability": {
+    "stepLabels": {
+      "attachments": "ファイル"
+    }
+  },
+  "trashCenter": {
+    "all": "すべて",
+    "restore": "復元",
+    "selected": "{{count}} 件を選択中",
+    "emptyState": "ゴミ箱は空です",
+    "retry": "再試行"
+  },
+  "common": {
+    "cancel": "キャンセル",
+    "chars": "文字",
+    "confirm": "確認",
+    "save": "保存",
+    "expand": "サイドバーを展開",
+    "collapse": "サイドバーを折りたたむ",
+    "expandList": "ノート一覧を展開",
+    "collapseList": "ノート一覧を折りたたむ",
+    "saving": "保存中…",
+    "delete": "削除",
+    "rename": "名前を変更",
+    "open": "開く",
+    "close": "閉じる",
+    "loading": "読み込み中…",
+    "current": "現在",
+    "untitledNote": "無題のノート",
+    "newNotebook": "新規ノートブック",
+    "justNow": "たった今",
+    "minutesAgo": "{{count}}分前",
+    "hoursAgo": "{{count}}時間前",
+    "daysAgo": "{{count}}日前",
+    "secondsAgo": "{{count}}秒前",
+    "noteCount": "ノート {{count}} 件",
+    "noNotes": "ノートはありません",
+    "noNotesHint": "下のボタンから最初のノートを作成しましょう",
+    "newNote": "新規ノート",
+    "needNotebookFirst": "先にノートブックを作成してください",
+    "needNotebookFirstTitle": "ノートブックはありません",
+    "createNotebookNow": "ノートブックを作成",
+    "selectNotebook": "ノートブックを選択",
+    "selectNotebookHint": "このノートの保存先を選択してください",
+    "createdBy": "作成者 {{name}}",
+    "unknownUser": "不明なユーザー",
+    "cut": "切り取り",
+    "paste": "貼り付け",
+    "unknownError": "不明なエラー",
+    "back": "戻る",
+    "clear": "クリア",
+    "copied": "コピーしました",
+    "copy": "コピー",
+    "copyFailed": "コピーできませんでした",
+    "more": "その他",
+    "noteLockedCannotEdit": "このノートはロックされているため編集できません",
+    "reset": "リセット",
+    "untitled": "無題",
+    "operationFailed": "操作に失敗しました",
+    "saved": "保存済み",
+    "share": "共有"
+  },
+  "auth": {
+    "verifying": "本人確認中…",
+    "loginFailed": "ログインできませんでした",
+    "retryConnection": "再試行",
+    "loginSessionError": "ログイン後のローカルセッション処理に失敗しました。再試行するか、アプリのログを確認してください。",
+    "appTitle": "Nowen Note",
+    "subtitle": "プライベートナレッジベースへようこそ",
+    "subtitleClient": "自分のナレッジベースに接続",
+    "username": "ユーザー名",
+    "usernamePlaceholder": "ユーザー名を入力",
+    "password": "パスワード",
+    "loginButton": "ログイン",
+    "rememberMe": "アカウントとパスワードを記憶する",
+    "autoLogin": "次回から自動でログイン",
+    "defaultCredentials": "初期設定：admin / admin123",
+    "serverAddress": "サーバーアドレス",
+    "serverPlaceholder": "例：192.168.1.100:3001 または note.example.com",
+    "serverHint": "ポート番号やサブパスを含め、普段 Nowen を開く際の URL を貼り付けてください",
+    "serverRequired": "サーバーアドレスを入力してください",
+    "resetServer": "サーバー設定をクリア",
+    "continueLocal": "この端末のみで続ける",
+    "localModeNote": "データはこの端末に保存されます。ログインして同期を有効にすると、サーバーと自動で同期します。",
+    "clientNote": "サーバーが起動し、接続可能か確認してください",
+    "ugreenAccess": {
+      "title": "UGREEN の認証が必要です",
+      "description": "UGREEN ゲートウェイがアプリからのログインをブロックしました。UGREEN にログインし、Web 版で Nowen Note をご利用ください。",
+      "desktopDescription": "Nowen Note の安全なウィンドウで UGREEN にログインし、リモートワークスペースに移動します。",
+      "button": "システムブラウザーで開く",
+      "desktopButton": "アプリ内で開く",
+      "opening": "UGREEN を開いています…",
+      "desktopOpening": "アプリのウィンドウを開いています…",
+      "waiting": "UGREEN のウィンドウで認証を完了すると、自動でログインを続行します。",
+      "authorizing": "UGREEN の応答待ち",
+      "cancelled": "UGREEN の認証が完了しませんでした。もう一度ログインしてください。",
+      "privacy": "パスワードは UGREEN にのみ送信され、Nowen が読み取ったり保存したりすることはありません",
+      "openFailed": "UGREEN の認証画面を開けませんでした。もう一度お試しください。"
+    },
+    "loginTab": "ログイン",
+    "registerTab": "新規登録",
+    "registerSubtitle": "アカウントを作成してワークスペースに参加",
+    "registerButton": "アカウントを作成",
+    "registerHint": "登録すると、このナレッジベースに参加します",
+    "registerClosed": "管理者が新規登録を無効にしています",
+    "registerDisabled": "新規登録は無効です。管理者にお問い合わせください",
+    "registerFailed": "登録できませんでした",
+    "usernameInvalid": "ユーザー名は半角英数字と _ - . のみで3～32文字にしてください",
+    "passwordTooShort": "パスワードは6文字以上にしてください",
+    "passwordMismatch": "パスワードが一致しません",
+    "emailInvalid": "メールアドレスの形式が正しくありません",
+    "displayNameOptional": "表示名（任意）",
+    "displayNamePlaceholder": "他のメンバーに表示されます",
+    "emailOptional": "メールアドレス（任意）",
+    "confirmPassword": "パスワードを再入力",
+    "usernameRegisterPlaceholder": "半角英数字3～32文字",
+    "twoFactor": {
+      "title": "二要素認証",
+      "prompt": "{{username}} としてログインします。認証アプリの6桁のコードを入力してください。",
+      "codeLabel": "認証コード",
+      "codeHint": "使い捨てのリカバリーコード（xxxxx-xxxxx）も使用できます",
+      "codeRequired": "コードを入力してください",
+      "verifyButton": "認証してログイン",
+      "verifyFailed": "コードが正しくありません",
+      "ticketExpired": "認証の有効期限が切れました。もう一度ログインしてください。",
+      "backToLogin": "← パスワードでのログインに戻る"
+    },
+    "loginHistory": {
+      "title": "ログイン済みのアカウント",
+      "shortTitle": "アカウント",
+      "recentAccounts": "最近使ったアカウント",
+      "showAll": "すべて表示",
+      "collapse": "折りたたむ",
+      "addAccount": "別のアカウントでログイン",
+      "reauth": "再ログイン",
+      "synced": "同期済み",
+      "localSyncBanner": "このワークスペースは {{target}} と同期しています",
+      "manageSync": "同期設定",
+      "sessionExpired": "セッションの有効期限が切れました。パスワードを再入力してください。",
+      "connectFailed": "接続先のサーバーに到達できません。アカウントは変更されていません。",
+      "storageFailed": "安全なストレージを読み取れません。アカウントは変更されていません。",
+      "remove": "ログイン履歴を削除",
+      "removeConfirm": "{{username}} のログイン履歴を削除しますか？",
+      "removeFailed": "ログイン履歴を削除できませんでした"
+    },
+    "localDesktopLogin": {
+      "title": "ローカル管理者ログイン",
+      "description": "デスクトップ内蔵サービスの管理者アカウントです。ログイン後は表示されません。",
+      "address": "アドレス",
+      "username": "アカウント",
+      "password": "パスワード",
+      "role": "役割",
+      "roleAdmin": "管理者",
+      "fillButton": "ローカルアカウントを入力"
+    },
+    "demoBanner": {
+      "title": "デモ環境",
+      "desc": "{{username}} / {{password}} でお試しください。データは定期的にリセットされる場合があります。",
+      "fillButton": "デモアカウントを入力"
+    },
+    "serverAddressInvalid": "サーバーアドレスを確認してください。",
+    "serverUnreachable": "サーバーに接続できません。もう一度お試しください。",
+    "gatewayVerificationRequired": "ブラウザーでこのアドレスを開き、認証を完了してから再試行してください。",
+    "invalidCredentials": "ユーザー名またはパスワードが正しくありません。",
+    "openInBrowser": "Web ページを開く",
+    "signingIn": "ログイン中…"
+  },
+  "sidebar": {
+    "emptyTrash": "ゴミ箱を空にする",
+    "emptyTrashConfirmTitle": "ゴミ箱を空にする",
+    "emptyTrashConfirm": "ゴミ箱のノート {{count}} 件を完全に削除しますか？この操作は取り消せません。",
+    "emptyTrashSuccess": "ノート {{count}} 件を完全に削除しました",
+    "emptyTrashSkipped": "{{count}} 件を削除し、ロックされた {{skipped}} 件をスキップしました",
+    "emptyTrashEmpty": "ゴミ箱はすでに空です",
+    "emptyTrashFailed": "ゴミ箱を空にできませんでした",
+    "templateManagement": "テンプレート",
+    "newNote": "新規ノート",
+    "newMarkdownNote": "新規 Markdown ノート",
+    "importWordNote": "Word 文書をインポート",
+    "importUrlNote": "URL から記事をインポート",
+    "importUrlPrompt": "WeChat の記事 URL を貼り付けてください（https://mp.weixin.qq.com/s/...）",
+    "newSubNotebook": "サブノートブックを作成",
+    "railMode": {
+      "switchTo": {
+        "icon": "アイコンのみ表示",
+        "label": "アイコンとラベルを表示",
+        "hidden": "ナビゲーションを非表示"
+      }
+    },
+    "showMobileRail": "ショートカットを表示",
+    "hideMobileRail": "ショートカットを隠す",
+    "expandMobileControls": "ツリー操作を展開",
+    "collapseMobileControls": "ツリー操作を折りたたむ",
+    "exportNotebookAsMarkdown": "Markdown でエクスポート",
+    "deleteNotebook": "ノートブックを削除",
+    "moveNotebook": "移動先…",
+    "moveNotebookTitle": "ノートブックを移動",
+    "moveToRoot": "最上位に移動",
+    "moveCannotSelf": "自分自身や下位のノートブックには移動できません",
+    "moveSuccess": "ノートブックを移動しました",
+    "moveFailed": "移動に失敗しました",
+    "dropAsChild": "ここにドロップしてサブノートブックにする",
+    "allNotes": "すべてのノート",
+    "recentNotes": "最近編集したノート",
+    "quickViews": "クイックビュー",
+    "tasks": "タスク",
+    "taskCount": "タスク {{count}} 件",
+    "taskCount_plural": "タスク {{count}} 件",
+    "mindMaps": "マインドマップ",
+    "aiChat": "AI チャット",
+    "diary": "つぶやき",
+    "fileManager": "ファイル",
+    "shareManagement": "共有管理",
+    "favorites": "お気に入り",
+    "journals": "日記",
+    "trash": "ゴミ箱",
+    "searchPlaceholder": "ノートを検索…",
+    "navigation": "ナビゲーション",
+    "navWorkspace": "ワークスペース",
+    "navModules": "モジュール",
+    "navTools": "ツール",
+    "notebooks": "ノートブック",
+    "collapseAllNotebooks": "すべて折りたたむ",
+    "expandAllNotebooks": "すべて展開",
+    "tags": "タグ",
+    "noTags": "タグはありません",
+    "searchTags": "タグを検索…",
+    "clearTagSearch": "タグ検索をクリア",
+    "noTagMatches": "一致するタグはありません",
+    "settings": "設定",
+    "logout": "ログアウト",
+    "loginAndSync": "ログインして同期",
+    "accountMenu": "アカウント",
+    "currentLocalAccount": "現在のアカウント：ローカル",
+    "currentCloudAccount": "現在のアカウント：クラウド",
+    "logoutSession": "このセッションからログアウト",
+    "logoutDesktop": "ログアウト",
+    "switchAccount": "アカウントを切り替え",
+    "changeServer": "サーバーを変更",
+    "resetLocalAutoLogin": "ローカル自動ログインをリセット",
+    "switchToCloud": "クラウドアカウントに切り替え",
+    "switchToCloudShort": "クラウド",
+    "switchToLocal": "ローカルのオフラインモードに戻る",
+    "switchToLocalShort": "ローカル",
+    "switchToLocalConfirm": "ローカルのオフラインモードに戻りますか？クラウドのデータは削除されず、ローカルのデータも引き続き使用できます。",
+    "switchToLocalConfirmWithQueue": "ローカルのオフラインモードに戻りますか？このアカウントの未同期の変更は破棄されます。クラウドのデータは削除されません。",
+    "resumeAccount": "ログイン中のアカウントに戻る",
+    "resumeAccountShort": "アカウント",
+    "loginOtherAccount": "別のアカウントでログイン",
+    "loginOtherAccountShort": "ログイン",
+    "deleteNotebookTitle": "ノートブックを削除",
+    "deleteNotebookConfirm": "「{{name}}」を削除しますか？サブノートブックを含むすべてのノートがゴミ箱に移動します。後から復元または完全に削除できます。",
+    "deleteNoteConfirm": "このノートをゴミ箱に移動しますか？",
+    "deleteNoteTitle": "ノートを削除",
+    "confirmDelete": "削除を確認",
+    "confirmDeleteNote": "削除を確認",
+    "confirmDeleteTag": "タグ「{{name}}」を削除しますか？すべてのノートから外れます。",
+    "deleteTagTitle": "タグを削除",
+    "changeIcon": "アイコンを変更",
+    "emojiObjects": "物",
+    "emojiSmileys": "顔文字",
+    "emojiTech": "テクノロジー",
+    "emojiNature": "自然",
+    "emojiFood": "食べ物",
+    "dailyRecords": "日々の記録",
+    "issues": "課題",
+    "notifications": "通知",
+    "finance": "家計簿"
+  },
+  "noteList": {
+    "moveTo": "移動先…",
+    "moveNote": "ノートを移動",
+    "moveButton": "移動",
+    "noNotebooks": "ノートブックなし",
+    "restoreNote": "ノートを復元",
+    "permanentDelete": "完全に削除",
+    "unpin": "固定を解除",
+    "pin": "固定",
+    "unfavorite": "お気に入りを解除",
+    "favorite": "お気に入りに追加",
+    "lock": "ノートをロック",
+    "unlock": "ロックを解除",
+    "export": "エクスポート…",
+    "exportAsMarkdown": "Markdown",
+    "exportAsMarkdownZip": "Markdown と添付ファイル（ZIP）",
+    "exportAsPDF": "PDF でエクスポート",
+    "exportAsImage": "画像でエクスポート",
+    "exportAsWord": "Word でエクスポート",
+    "moveToTrash": "ゴミ箱に移動",
+    "noteMovedToTrash": "このノートはゴミ箱に移動されました",
+    "noteDeleted": "このノートは削除されました",
+    "allNotes": "すべてのノート",
+    "notebook": "ノートブック",
+    "search": "検索：{{query}}",
+    "matchedTitle": "タイトルが一致",
+    "matchedContent": "本文が一致",
+    "tag": "タグ",
+    "note": "ノート",
+    "dateFilter": "更新日で絞り込む",
+    "filterDate": "更新日",
+    "calendarTitle": "ノートカレンダー",
+    "calendarSubtitle": "最終更新日でノートを絞り込む",
+    "clearFilter": "クリア",
+    "sortBy": "並べ替え",
+    "listOptions": "一覧オプション",
+    "searchFavorites": "お気に入りのノートを検索",
+    "searchFavoritesPlaceholder": "お気に入りを検索…",
+    "clearFavoritesSearch": "検索をクリア",
+    "favoritesSearchMatchCount": "一致するお気に入り {{count}} 件",
+    "displaySettings": "表示設定",
+    "filters": "フィルター",
+    "activeDateFilter": "更新日：{{date}}",
+    "removeTagFilter": "タグの絞り込みを解除：{{name}}",
+    "matchCount": "{{count}} 件が一致",
+    "titleOnly": "タイトルのみ",
+    "mindmapPreview": "マインドマップ",
+    "diagramPreview": "図表",
+    "showUpdatedTime": "更新日時を表示",
+    "pinnedFirst": "ノートを先頭に固定",
+    "pinnedGroupTitle": "固定済み",
+    "recentNotes": "最近編集したノート",
+    "recentEmpty": "最近編集したノートはありません",
+    "recentGroupToday": "今日",
+    "recentGroupYesterday": "昨日",
+    "recentGroupLast7Days": "過去7日間",
+    "recentGroupLast30Days": "過去30日間",
+    "recentGroupEarlier": "それ以前",
+    "showDividers": "ノートの区切り線を表示",
+    "sortManual": "手動",
+    "reorderNotes": "ノートを並べ替え",
+    "doneReordering": "並べ替えを完了",
+    "reorderModeHint": "ハンドルをドラッグして並べ替え",
+    "dragHandleAria": "ドラッグして並べ替え",
+    "reorderDone": "完了",
+    "sortUpdatedAt": "更新日",
+    "sortCreatedAt": "作成日",
+    "sortTitle": "タイトル",
+    "sortAsc": "昇順",
+    "sortDesc": "降順",
+    "calendarYear": "年",
+    "calendarMonth": "月",
+    "weekSun": "日",
+    "weekMon": "月",
+    "weekTue": "火",
+    "weekWed": "水",
+    "weekThu": "木",
+    "weekFri": "金",
+    "weekSat": "土",
+    "pullToRefresh": "引っ張って更新",
+    "releaseToRefresh": "離して更新",
+    "refreshing": "更新中…",
+    "loadErrorTitle": "ノートを読み込めませんでした",
+    "routeUnavailableHint": "ノートを開けないため一覧に戻りました。保護されたフォルダーの場合は先にロックを解除してください。",
+    "loadErrorDesc": "サーバーに接続できず、この端末にキャッシュもありません。アドレスと接続を確認して再試行してください。",
+    "androidLocalhostServerError": "Android からパソコンの localhost / 127.0.0.1 には接続できません。LAN 内の IP またはドメインを使用してください。",
+    "retryLoad": "再試行",
+    "reloginOrChangeServer": "再ログイン・サーバー変更",
+    "cannotCreateInTrash": "ゴミ箱にノートは作成できません。別の画面に移動してください",
+    "trashEmptyTitle": "ゴミ箱は空です",
+    "trashEmptyHint": "削除したノートが一時的にここに表示されます",
+    "noteCreatedInNotebook": "「{{name}}」にノートを作成しました",
+    "createFailed": "ノートの作成に失敗しました",
+    "selectedCount": "{{count}} 件を選択中",
+    "moveSelected": "選択項目を移動",
+    "trashSelected": "ゴミ箱に移動",
+    "clearSelection": "選択解除",
+    "moveNotesTitle": "ノート {{count}} 件を移動",
+    "bulkMoveSuccess": "ノート {{count}} 件を移動しました",
+    "bulkMoveFailed": "移動に失敗しました：{{error}}",
+    "bulkMovePartial": "{{success}} 件を移動、{{failed}} 件失敗",
+    "bulkTrashSuccess": "ノート {{count}} 件をゴミ箱に移動しました",
+    "bulkAiTags": "AI タグ",
+    "bulkAiTagsTip": "選択したすべてのノートにタグを生成",
+    "bulkAiTagsDone": "ノート {{count}} 件にタグを生成しました",
+    "bulkAiTagsPartial": "{{ok}} 件完了、{{fail}} 件失敗",
+    "bulkAiClassify": "AI 分類",
+    "bulkAiClassifyTip": "自動分類（信頼度60%以上のみ移動）",
+    "bulkAiClassifyDone": "分類完了：移動 {{moved}} 件、スキップ {{skipped}} 件、失敗 {{failed}} 件",
+    "bulkAiNoEligible": "対象のノートがありません（空またはロック中は対象外）",
+    "bulkAiTooMany": "一度に {{limit}} 件まで選択できます",
+    "bulkAiCrossWs": "ワークスペースごとに操作してください",
+    "multiSelectHint": "Ctrl/Cmd＋クリックで複数選択、Shift＋クリックで範囲選択",
+    "restoreNotebookTrashed": "元のノートブックは削除されています。復元または新規作成後に再試行してください。",
+    "bulkAiClassifyConfirmMove": "選択項目を移動（{{count}}）",
+    "bulkAiClassifyConfirmSubtitle": "候補 {{count}} 件。チェックを外すと除外できます。確認後に移動します。",
+    "bulkAiClassifyConfirmTitle": "AI の分類候補を確認",
+    "bulkAiClassifyDone2": "分類完了：移動 {{moved}} 件、失敗 {{failed}} 件",
+    "bulkAiClassifyNoPlan": "移動候補なし（スキップ {{skipped}} 件、失敗 {{failed}} 件）",
+    "bulkAiClassifyPartial": "AI の移動候補 {{matched}} 件、スキップ {{skipped}} 件、失敗 {{failed}} 件",
+    "bulkAiClassifyScanning": "AI で確認中",
+    "bulkAiClassifySelectAll": "すべて選択",
+    "bulkAiClassifyUnselectAll": "すべて解除",
+    "childFolders": "サブフォルダー",
+    "currentFolderCount": "直下 {{direct}} 件・合計 {{total}} 件",
+    "currentLevel": "このフォルダー",
+    "dropToImportHint": "「{{name}}」にインポート・.md / .docx / .pptx / .xlsx / .html / .txt 対応",
+    "dropToImportTitle": "ドロップしてインポート",
+    "folderNoteCount": "ノート {{count}} 件",
+    "folderScope": "表示範囲",
+    "includeSubfolders": "サブフォルダー",
+    "loadFailed": "ノートを読み込めませんでした",
+    "noDirectNotes": "この階層にドキュメントはありません。上のサブフォルダーを開いてください。",
+    "noNotesForTagCombo": "指定のタグに一致するノートはありません",
+    "noNotesForTagComboHint": "タグの絞り込みを減らしてみてください",
+    "noRecursiveNotes": "このフォルダーとサブフォルダーにドキュメントはありません",
+    "openFileFailed": "ファイルを開けませんでした",
+    "openFileSuccess": "開いたファイル：{{name}}",
+    "recursiveFolderCount": "合計 {{total}} 件",
+    "unknownNotebook": "不明なノートブック",
+    "untitled": "無題",
+    "movedToTrash": "ゴミ箱に移動しました"
+  },
+  "share": {
+    "outline": {
+      "title": "アウトライン"
+    }
+  },
+  "editor": {
+    "selectNote": "編集するノートを選択してください",
+    "orCreateNew": "または新しいノートを作成してください",
+    "back": "戻る",
+    "moveToNotebook": "別のノートブックに移動",
+    "moveToLabel": "移動先…",
+    "aiClassifyAction": "AI に保存先を提案してもらう",
+    "aiClassifyLoading": "AI が分析中…",
+    "aiClassifyTip": "ノートの内容に適したノートブックを提案",
+    "aiClassifyNoSuggestion": "より適したノートブックは見つかりませんでした",
+    "aiClassifyFailed": "AI 分類を依頼できませんでした",
+    "unpinTooltip": "固定を解除",
+    "pinTooltip": "固定",
+    "unfavoriteTooltip": "お気に入りを解除",
+    "favoriteTooltip": "お気に入りに追加",
+    "searchInNote": "ノート内を検索",
+    "trashTooltip": "ゴミ箱に移動",
+    "lockTooltip": "ノートをロック",
+    "unlockTooltip": "ロックを解除",
+    "lockedBanner": "このノートはロック中です。編集するには鍵アイコンで解除してください。",
+    "hideOutline": "アウトラインを隠す",
+    "showOutline": "アウトラインを表示",
+    "shareNote": "ノートを共有",
+    "shareMindMap": "マインドマップを共有",
+    "versionHistory": "変更履歴",
+    "noteComments": "ノートのコメント",
+    "attachments": "添付ファイル",
+    "aiGenerateTitle": "AI でタイトルを生成",
+    "aiTitleApplied": "AI のタイトルを適用しました",
+    "aiTitleFailed": "タイトルを生成できませんでした",
+    "aiSuggestTags": "AI でタグを提案",
+    "aiTagsFailed": "タグを提案できませんでした",
+    "aiSummary": "AI 要約",
+    "aiGenMindMap": "AI マインドマップ",
+    "aiGenFlowchart": "AI フローチャート",
+    "aiSummaryGenerating": "要約中…",
+    "aiSummaryTitle": "ノートの要約",
+    "aiSummaryEmptyContent": "空のノートは要約できません",
+    "aiSummaryEmptyResult": "有効な要約が返されませんでした",
+    "aiSummaryCopy": "コピー",
+    "aiSummaryCopied": "コピーしました",
+    "aiSummaryAppend": "末尾に追加",
+    "aiSummaryAppended": "ノートに追加しました",
+    "aiSummaryRegenerate": "再生成",
+    "aiSummaryClose": "閉じる",
+    "outline": "アウトライン",
+    "noHeadings": "見出しがありません",
+    "noHeadingsHint": "見出し1～3を使うとアウトラインが表示されます",
+    "untitled": "無題",
+    "saving": "保存中…",
+    "allSaved": "すべての変更を保存しました",
+    "saveFailed": "保存失敗。クリックして再試行",
+    "justSaved": "たった今保存しました",
+    "savedSecondsAgo": "{{count}}秒前に保存",
+    "savedMinutesAgo": "{{count}}分前に保存",
+    "savedHoursAgo": "{{count}}時間前に保存",
+    "clickToSync": "クリックして同期",
+    "savingStatus": "保存中…",
+    "savedStatus": "保存済み",
+    "saveFailedStatus": "保存失敗",
+    "saveFailedDraftKept": "接続が不安定です。変更はこの端末に保存され、接続回復後に同期されます。",
+    "draftFound": "未保存の変更があります",
+    "draftRestore": "復元",
+    "draftDiscard": "破棄",
+    "draftRestored": "未保存の変更を復元しました",
+    "queuedStatus": "待機中",
+    "offlineStatus": "オフライン",
+    "queued": "端末に保存しました。オンラインになると同期します",
+    "offline": "現在オフラインです",
+    "synced": "同期済み",
+    "sync": "同期",
+    "newNoteShortcut": "クイックノート",
+    "noteLoading": "ノートを読み込み中…",
+    "modeSwitch": {
+      "toMd": "Markdown からリッチテキストに切り替える",
+      "toTiptap": "リッチテキストから Markdown に切り替える",
+      "switching": "エディターを切り替え中…",
+      "syncingTitle": "共同編集を同期中です。完了後に切り替えられます",
+      "syncingToast": "共同編集を同期中です。少し待って再試行してください",
+      "forceHint": "もう一度クリックして強制切り替え",
+      "switchingLabel": "切り替え中…",
+      "successToMd": "Markdown に切り替えました",
+      "successToTiptap": "リッチテキストに切り替えました",
+      "failRollback": "変換後の保存に失敗したため元に戻しました"
+    },
+    "htmlPreview": {
+      "banner": "取り込んだ HTML の書式を保つため、読み取り専用で表示しています",
+      "fullPageBanner": "元のページを再現するため iframe で表示しています",
+      "switchToEdit": "リッチテキストに変換",
+      "switchToEditTooltip": "リッチテキストに変換して編集（一部の書式が失われる場合があります）",
+      "switchToPreview": "HTML プレビュー",
+      "switchToPreviewTooltip": "書式を保った HTML プレビューに切り替える",
+      "editWarningTitle": "リッチテキストに変換しますか？",
+      "editWarningMessage": "HTML をリッチテキストに変換して保存し、エディターで開きます。再現できないレイアウトやスタイルは失われます。元の HTML は変更履歴に残ります。",
+      "editWarningConfirm": "変換して編集",
+      "editWarningCancel": "プレビューを続ける"
+    },
+    "lastSaved": "最終保存",
+    "readAloud": "読み上げ",
+    "stopReadAloud": "読み上げを停止",
+    "versionConflict": "別の端末で更新されました。再読み込みするか変更履歴を確認してください。"
+  },
+  "tiptap": {
+    "addColumn": "列を追加",
+    "moreColumnActions": "列の操作",
+    "deleteColumnsBlock": "列を削除",
+    "deleteColumn": "列を削除",
+    "placeholder": "ここに入力…",
+    "insertMenu": "挿入",
+    "moreMenu": "その他",
+    "advancedFormat": "詳細な書式",
+    "collapseToolbar": "ツールバーを折りたたむ",
+    "expandToolbar": "ツールバーを展開",
+    "undo": "元に戻す",
+    "redo": "やり直す",
+    "heading1": "見出し1",
+    "heading2": "見出し2",
+    "heading3": "見出し3",
+    "heading4": "見出し4",
+    "heading5": "見出し5",
+    "heading6": "見出し6",
+    "bold": "太字",
+    "italic": "斜体",
+    "underline": "下線",
+    "strikethrough": "取り消し線",
+    "highlight": "ハイライト",
+    "fontSize": "文字サイズ",
+    "lineHeight": "行の高さ",
+    "fontColor": "文字色",
+    "backgroundColor": "背景色",
+    "clearFormat": "書式をクリア（Ctrl+Shift+X）",
+    "forwardToDiary": "つぶやきに転送",
+    "forwardToDiaryEmpty": "転送するテキストを選択してください",
+    "forwardToDiarySuccess": "つぶやきに転送しました",
+    "forwardToDiaryFailed": "転送に失敗しました",
+    "link": "リンク",
+    "linkOpen": "リンクを開く",
+    "linkDownload": "ダウンロード",
+    "linkEdit": "リンクを編集",
+    "linkRemove": "リンクを解除",
+    "bulletList": "箇条書き",
+    "orderedList": "番号付きリスト",
+    "taskList": "タスクリスト",
+    "blockquote": "引用",
+    "codeBlock": "コードブロック",
+    "inlineCode": "インラインコード",
+    "horizontalRule": "水平線",
+    "insertImage": "画像を挿入",
+    "insertImageUrl": "画像 URL を挿入",
+    "imageUrlPlaceholder": "https://example.com/image.png",
+    "invalidImageUrl": "画像 URL は http または https のみ使用できます",
+    "insertVideo": "動画を挿入",
+    "insertVideoLink": "動画リンクを挿入",
+    "uploadVideo": "端末の動画をアップロード",
+    "uploadLocalVideo": "端末の動画をアップロード",
+    "videoUrlInvalid": "動画 URL を認識できません",
+    "insertAttachment": "添付ファイルを挿入",
+    "uploadAndInsertAttachment": "新しい添付ファイルをアップロード",
+    "insertExistingAttachment": "ファイル管理から挿入",
+    "attachmentLibraryTitle": "ファイル管理から挿入",
+    "attachmentLibrarySubtitle": "追加容量を使わずにアップロード済みファイルを再利用",
+    "attachmentSearchPlaceholder": "ファイル名を検索…",
+    "attachmentSearchResults": "検索結果・{{count}} 件",
+    "attachmentRecentFiles": "最近のファイル",
+    "attachmentPickerHint": "↑↓ 選択・Enter で挿入",
+    "attachmentLibraryEmpty": "添付ファイルが見つかりません",
+    "attachmentLibraryLoadFailed": "添付ファイルを読み込めませんでした",
+    "attachmentInsertPositionLost": "挿入位置が無効です。もう一度お試しください。",
+    "attachmentLinkInserted": "添付ファイルへのリンクを挿入しました",
+    "attachmentUploading": "添付ファイルをアップロード中…",
+    "attachmentUploaded": "添付ファイルをアップロードしました",
+    "attachmentUploadFailed": "添付ファイルのアップロードに失敗しました",
+    "attachmentTooLarge": "ファイルが大きすぎます（最大1024MB）",
+    "insertTable": "表を挿入",
+    "insertMermaid": "Mermaid フローチャートを挿入",
+    "insertMindMap": "マインドマップを挿入",
+    "insertMath": "数式を挿入（LaTeX）",
+    "insertFootnote": "脚注を挿入",
+    "addRowAfter": "下に行を追加",
+    "addRowBefore": "上に行を追加",
+    "deleteRow": "行を削除",
+    "addColumnAfter": "右に列を追加",
+    "addColumnBefore": "左に列を追加",
+    "deleteTable": "表を削除",
+    "mergeCells": "セルを結合（先にドラッグで選択）",
+    "splitCell": "セルを分割",
+    "toggleHeaderRow": "見出し行を切り替え",
+    "resizeTable": "表のサイズを変更",
+    "resizeTableTitle": "表のサイズを変更",
+    "tablePickerHint": "ドラッグして行と列を選択",
+    "rows": "行",
+    "cols": "列",
+    "indent": "インデントを増やす（コードブロック内では Tab はコードのみに適用）",
+    "outdent": "インデントを減らす（コードブロック内では Shift+Tab はコードのみに適用）",
+    "firstLineIndent2": "先頭行を2文字字下げ",
+    "tableAlign": "表の配置",
+    "tableAlignLeft": "表を左揃え",
+    "tableAlignCenter": "表を中央揃え",
+    "tableAlignRight": "表を右揃え",
+    "tableWidth": "表の幅",
+    "tableWidthAuto": "自動幅",
+    "tableWidthFull": "表の幅を100%にする",
+    "tableColumnWidth": "現在の列幅",
+    "tableWidthNarrow": "狭い",
+    "tableWidthMedium": "中",
+    "tableWidthWide": "広い",
+    "tableColumnWidthFailed": "列幅を調整できませんでした",
+    "saved": "保存済み",
+    "alignLeft": "左揃え",
+    "alignCenter": "中央揃え",
+    "alignRight": "右揃え",
+    "aiAssistant": "AI アシスタント",
+    "titlePlaceholder": "ノートのタイトル",
+    "imageEditText": "テキスト",
+    "imageEditColor": "色",
+    "imageEditFontSize": "文字サイズ",
+    "imageEditSize2": "中",
+    "imageEditSize3": "大",
+    "imageEditApplyCrop": "切り抜きを適用",
+    "selectAllText": "すべて選択",
+    "cellCopied": "コピーしました",
+    "sheetMore": "その他"
+  },
+  "searchReplace": {
+    "toolbarTitle": "検索と置換（Ctrl+F）",
+    "findPlaceholder": "検索",
+    "replacePlaceholder": "置換後の文字列",
+    "prev": "前へ（Shift+Enter）",
+    "next": "次へ（Enter）",
+    "close": "閉じる（Esc）",
+    "caseSensitive": "大文字と小文字を区別",
+    "wholeWord": "単語単位",
+    "regex": "正規表現",
+    "showReplace": "置換…",
+    "hideReplace": "置換を隠す",
+    "replace": "置換",
+    "replaceAll": "すべて置換",
+    "replacedCount": "{{count}} 件を置換しました"
+  },
+  "slash": {
+    "catInsert": "挿入",
+    "catAI": "AI アシスタント",
+    "heading1": "見出し1",
+    "heading2": "見出し2",
+    "heading3": "見出し3",
+    "heading4": "見出し4",
+    "heading5": "見出し5",
+    "heading6": "見出し6",
+    "bulletList": "箇条書き",
+    "orderedList": "番号付きリスト",
+    "taskList": "タスクリスト",
+    "blockquote": "引用",
+    "codeBlock": "コードブロック",
+    "horizontalRule": "水平線",
+    "bold": "太字",
+    "italic": "斜体",
+    "highlight": "ハイライト",
+    "strike": "取り消し線",
+    "link": "リンク",
+    "ai": "AI アシスタント",
+    "actionCopy": "コピー",
+    "actionCut": "切り取り",
+    "actionPaste": "貼り付け",
+    "actionDelete": "削除",
+    "convert": {
+      "paragraph": "テキスト",
+      "heading1": "見出し1",
+      "heading2": "見出し2",
+      "heading3": "見出し3",
+      "heading4": "見出し4",
+      "heading5": "見出し5",
+      "heading6": "見出し6",
+      "bulletList": "箇条書き",
+      "orderedList": "番号付きリスト",
+      "taskList": "タスクリスト",
+      "codeBlock": "コードブロック"
+    },
+    "blockMenuDragHint": "ドラッグでブロックを移動、クリックでメニューを開く"
+  },
+  "settings": {
+    "plugins": "プラグイン",
+    "pluginsUnavailable": "プラグインは改善作業のため一時的に利用できません",
+    "title": "設定",
+    "appearance": "外観",
+    "ai": "AI アシスタント",
+    "security": "セキュリティ",
+    "tokens": "AI エージェント接続",
+    "users": "ユーザー",
+    "workspaces": "ワークスペース",
+    "dataManagement": "データ",
+    "siteIdentity": "サイト情報",
+    "siteIdentityDesc": "ワークスペース名とタブのアイコンを変更できます",
+    "siteIdentityAdminOnly": "サイト情報を変更できるのは管理者のみです",
+    "panelLoadFailed": "パネルを読み込めませんでした",
+    "panelLoadFailedHint": "別のタブに移動するか設定を開き直してください。詳細はコンソールをご確認ください。",
+    "siteIcon": "サイトアイコン",
+    "upload": "アップロード",
+    "remove": "削除",
+    "siteName": "サイト名",
+    "siteNamePlaceholder": "例：私のナレッジベース",
+    "siteIdentityLoading": "設定を読み込み中…",
+    "shareBanner": "共有ページのバナー",
+    "shareBannerHint": "管理者が全共有ページに設定できます。初期状態は非表示です。再読み込み後に反映されます。",
+    "shareBannerEnabled": "バナーを表示",
+    "shareBannerPreview": "バナープレビュー",
+    "shareBannerChooseImage": "画像を選択して切り抜く",
+    "shareBannerLoading": "画像を読み込み中…",
+    "shareBannerRemove": "バナー画像を削除",
+    "shareBannerCrop_horizontal": "横位置",
+    "shareBannerCrop_vertical": "縦位置",
+    "shareBannerCropHint": "狭い画面では左右が切れるため、被写体を中央に配置してください。切り抜き後に変更を保存します。",
+    "shareBannerCancelCrop": "切り抜きをキャンセル",
+    "shareBannerApplyCrop": "切り抜きを適用",
+    "shareBannerInvalidImage": "画像を処理できません。PNG、JPEG、WebP を選択してください。",
+    "shareBannerTooLarge": "元の画像は10MB以下にしてください。",
+    "sharePageWidth": "共有ページの幅",
+    "sharePageWidthHint": "すべての共有ページに適用されます。狭い画面では自動調整され、再読み込み後に反映されます。",
+    "sharePageWidth_standard": "標準",
+    "sharePageWidth_wide": "ワイド",
+    "sharePageWidth_full": "全幅",
+    "knowledgeTreeDisplaySize": "ツリーの文字とアイコンのサイズ",
+    "knowledgeTreeDisplaySizeHint": "この端末のツリーとフォルダーの文字、アイコン、行の高さを調整します。",
+    "knowledgeTreeDisplaySize_default": "標準",
+    "knowledgeTreeDisplaySize_large": "大",
+    "knowledgeTreeDisplaySize_extra-large": "特大",
+    "shareFooterText": "共有ページのフッター",
+    "shareFooterTextHint": "全共有ページに適用されます。100文字以内で入力してください。空欄なら既定のフッターを使用します。",
+    "saveChanges": "変更を保存",
+    "saveSuccess": "保存しました",
+    "saveFailed": "保存できませんでした。もう一度お試しください",
+    "iconTooLarge": "アイコンは1MB未満にしてください",
+    "appearanceTheme": "外観とテーマ",
+    "appearanceThemeDesc": "デザイン、書式、表示密度を調整します",
+    "readingStudioTitle": "表示と書式",
+    "readingStudioDesc": "下のプレビューを見ながらフォント、サイズ、段落間隔を調整します",
+    "livePreviewLabel": "ライブプレビュー",
+    "interfaceDisplayTitle": "画面表示と読みやすさ",
+    "siteIdentityScopeBadge": "サイト全体",
+    "unsavedChangesHint": "未保存のサイト設定",
+    "journalPrivacyTitle": "日記のプライバシー",
+    "journalPrivacyDesc": "個人日記のルートに設定されたパスワード、解除トークン、自動ロックを使用します。",
+    "journalPrivacyProtected": "プライバシーロック有効",
+    "journalPrivacyUnprotected": "日記のパスワードなし",
+    "journalPrivacyManage": "パスワードを管理",
+    "journalPrivacySetPassword": "パスワードを設定",
+    "journalPrivacyPreparing": "日記を整理して保護しています…",
+    "journalLockOnEntry": "日記を開くたびにロックを解除",
+    "journalLockOnEntryDesc": "日記を離れて再度開く際にパスワードが必要です。日記内で日付を切り替える場合は不要です。",
+    "themeMode": "テーマ",
+    "themeModeDesc": "ライト、ダーク、システム設定から選択",
+    "sidebarTextStyle": "ナビゲーションとノート一覧の文字",
+    "sidebarTextStyleDesc": "クラシックでは従来の小さい文字とコントラストを使用します。この端末のみに適用され、本文は変わりません。",
+    "sidebarTextReadable": "読みやすく",
+    "sidebarTextClassic": "クラシック",
+    "editorFont": "エディターのフォント",
+    "editorFontDesc": "内蔵フォントを選択するか、フォントをインポート",
+    "codeBlockCollapseMode_expanded": "常に展開",
+    "codeBlockCollapseMode_long": "長い場合は折りたたむ",
+    "codeBlockCollapseMode_collapsed": "常に折りたたむ",
+    "remoteImagePasteMode_localize": "添付ファイルとして保存",
+    "remoteImagePasteMode_ask": "毎回確認",
+    "remoteImagePasteMode_keep-remote": "元のリンクを保持",
+    "remoteImagePasteAskTitle": "外部画像が {{count}} 件あります",
+    "remoteImagePasteAskDesc": "このノートに添付しますか？保存できない画像はリンクのまま残ります。",
+    "remoteImagePasteSave": "添付ファイルとして保存",
+    "remoteImagePasteKeep": "元のリンクを保持",
+    "remoteImagePasteProgress": "外部画像を保存中 {{done}}/{{total}}…",
+    "remoteImagePasteResult": "{{saved}} 件を添付し、{{failed}} 件はリンクのまま残しました",
+    "readingDensity": "表示密度",
+    "readingDensityDesc": "この端末での段落やリストの間隔を調整します。コンパクトにすると多くの内容を表示できます。",
+    "densityCozy": "ゆったり",
+    "densityCompact": "コンパクト",
+    "editorFontSize": "エディターの標準文字サイズ",
+    "editorFontSizeDesc": "本文を変更せずにリッチテキスト、Markdown ソース、プレビューの表示を調整します。",
+    "fontSizeDefault": "標準",
+    "builtinFonts": "内蔵フォント",
+    "importedFonts": "インポートしたフォント",
+    "deleteFont": "フォントを削除",
+    "importFont": "フォントをインポート",
+    "importFontHint": "OTF / OTC / TTC / TTF / WOFF2 対応・複数選択可",
+    "fontPreviewEn": "The quick brown fox jumps over the lazy dog.",
+    "fontPreviewZh": "日本語の表示サンプル 0123456789",
+    "sidebarWidth": "サイドバーの幅",
+    "sidebarWidthDesc": "260px・標準",
+    "standard": "標準",
+    "fontUploadSuccess": "フォントを {{count}} 件インポートしました",
+    "fontUploadFailed": "アップロード失敗",
+    "interDefault": "Inter（標準）",
+    "download": "ダウンロード",
+    "versionCompare": {
+      "title": "バージョン情報",
+      "reloadTitle": "バージョン情報を再読み込み",
+      "checking": "確認中",
+      "recheck": "再確認",
+      "currentClient": "現在のクライアント",
+      "server": "サーバー",
+      "refreshRequired": "更新が必要です",
+      "matched": "一致",
+      "latestRelease": "最新リリース",
+      "unavailable": "利用不可",
+      "upgradeAvailable": "アップデートあり",
+      "releaseChannel": "リリースチャンネル",
+      "downloadPage": "ダウンロードページを開く",
+      "portableHint": "ポータブル版は自動更新に対応していません。新しい portable.exe をダウンロードし、現在のファイルを置き換えてください。",
+      "checkDesktopUpdate": "デスクトップ版の更新を確認",
+      "updaterChecking": "更新を確認中…",
+      "updaterLatest": "最新版です",
+      "updaterAvailable": "バージョン v{{version}} をダウンロードします",
+      "updaterDownloading": "ダウンロード中{{progress}}",
+      "updaterDownloaded": "v{{version}} をダウンロードしました。次回起動時にインストールします",
+      "updaterError": "更新失敗：{{message}}",
+      "zoomImage": "画像を拡大",
+      "closeEsc": "閉じる（Esc）"
+    },
+    "hideDesktopMenuBar": "メニューバーを隠す",
+    "hideDesktopMenuBarDesc": "Windows/Linux のみ。Alt キーで一時表示します。ショートカットは引き続き使用できます。",
+    "disableWebUi": "Web UI を無効化",
+    "disableWebUiDesc": "有効にするとサーバーは API のみ提供し、ブラウザーには無効化のお知らせを表示します。デスクトップ版には影響しません。",
+    "shortcuts": "ショートカット",
+    "preferences": "環境設定"
+  },
+  "editorTabs": {
+    "close": "タブを閉じる",
+    "closeOthers": "他のタブを閉じる",
+    "closeAll": "すべてのタブを閉じる",
+    "noTitle": "無題のノート",
+    "openedTabs": "開いているノート",
+    "allOpenedTabs": "開いているすべてのタブ",
+    "openedTabCount": "開いているタブ {{count}} 件",
+    "moreTabs": "その他",
+    "overflowTabCount": "他 {{count}} 件のタブ",
+    "closeOtherTabs": "他のタブを閉じる",
+    "closeTabsToRight": "右側のタブを閉じる",
+    "closeTabsToLeft": "左側のタブを閉じる",
+    "closeAllTabs": "すべてのタブを閉じる",
+    "newDocument": "新規ドキュメント",
+    "newRichTextNote": "新規ノート",
+    "richTextEditor": "リッチテキストエディター",
+    "newMarkdownNote": "新規 Markdown ノート",
+    "markdownEditor": "Markdown エディター",
+    "splitRight": "右に分割",
+    "splitDown": "下に分割",
+    "closeSplit": "分割を閉じる",
+    "closeAllSplits": "すべての分割を閉じる",
+    "splitLoadFailed": "分割画面を読み込めませんでした",
+    "openInNewTab": "新しいタブで開く",
+    "locateInTree": "ツリー内で表示",
+    "copyInternalLink": "内部リンクをコピー",
+    "copyWikiLink": "Wiki リンクをコピー",
+    "copyMarkdownLink": "Markdown リンクをコピー",
+    "copyTitle": "タイトルをコピー",
+    "copyNoteId": "ノート ID をコピー",
+    "copyReadablePath": "パスをコピー",
+    "pinTab": "タブを固定",
+    "unpinTab": "タブの固定を解除",
+    "copySuccess": "コピーしました",
+    "copyFailed": "コピー失敗",
+    "sameDocumentMirror": "重複保存を防ぐため、同じ文書を読み取り専用で表示します",
+    "readOnlyReference": "参照専用",
+    "mirror": "ミラー",
+    "readOnly": "読み取り専用",
+    "hideNoteListForSplit": "中央のノート一覧を隠して分割表示を広げます",
+    "enableSplitEditing": "サブ画面での編集を有効化",
+    "useAsReference": "参照専用に切り替え",
+    "promoteSplit": "メイン文書にして分割画面を入れ替え"
+  },
+  "securitySettings": {
+    "displayNamePlaceholder": "他のメンバーに表示されます",
+    "passwordMismatch": "パスワードが一致しません",
+    "emailInvalid": "メールアドレスの形式が正しくありません",
+    "passwordTooShort": "パスワードは6文字以上にしてください",
+    "passwordNotMatch": "パスワードが一致しません",
+    "twoFactor": {
+      "cancelButton": "キャンセル",
+      "copied": "コピーしました",
+      "codeInvalid": "コードが正しくありません"
+    }
+  },
+  "userManagement": {
+    "summaryNotebooks": "ノートブック",
+    "summaryTags": "タグ",
+    "summaryTasks": "タスク",
+    "updateSuccess": "更新日",
+    "passwordTooShort": "パスワードは6文字以上にしてください",
+    "passwordMismatch": "パスワードが一致しません",
+    "sudoConfirm": "確認",
+    "sudoCancel": "キャンセル",
+    "colRole": "役割",
+    "fieldUsername": "ユーザー名",
+    "fieldPassword": "パスワード",
+    "fieldConfirmPassword": "パスワードを再入力",
+    "fieldRole": "役割"
+  },
+  "workspaceSwitcher": {
+    "contextMenu": {
+      "manageMembers": "メンバー管理",
+      "edit": "ワークスペースを編集",
+      "delete": "ワークスペースを削除"
+    }
+  },
+  "workspaceManagement": {
+    "colName": "ワークスペース",
+    "colNotebooks": "ノートブック",
+    "colCreatedAt": "作成日",
+    "edit": "ワークスペースを編集",
+    "save": "保存",
+    "delete": "ワークスペースを削除",
+    "deleteSummaryNotebooks": "ノートブック"
+  },
+  "dataManager": {
+    "scope": {
+      "workspace": "ワークスペース",
+      "system": "システム設定"
+    },
+    "importSourceMarkdown": "Markdown",
+    "dataFile": {
+      "myAttachments": "添付ファイル",
+      "myNotebooks": "ノートブック",
+      "userCount": "ユーザー",
+      "refreshing": "読み込み中…"
+    },
+    "backup": {
+      "delete": "削除",
+      "savingAuto": "保存中…",
+      "colClear": "クリア",
+      "colInsert": "挿入",
+      "cancel": "キャンセル",
+      "close": "閉じる",
+      "sendEmailNote": "ノート"
+    },
+    "smtp": {
+      "username": "ユーザー名"
+    }
+  },
+  "tasks": {
+    "title": "タスク",
+    "visibleTaskCount": "タスク {{count}} 件",
+    "taskCount": "タスク {{count}} 件",
+    "medium": "中",
+    "today": "今日",
+    "taskTitle": "タイトル",
+    "createdAt": "作成日",
+    "openLink": "リンクを開く",
+    "collapse": "折りたたむ",
+    "overview": {
+      "todayTasks": "今日"
+    },
+    "selectedCount": "{{count}} 件を選択中",
+    "selectAll": "すべて選択",
+    "dragHint": "ドラッグして並べ替え",
+    "statusDone": "完了",
+    "projectColor": "色",
+    "save": "保存",
+    "gantt": {
+      "today": "今日"
+    },
+    "templates": {
+      "button": "テンプレート"
+    },
+    "dependencies": {
+      "delete": "削除"
+    },
+    "reminderCenter": {
+      "today": "今日",
+      "close": "閉じる",
+      "retry": "再試行"
+    },
+    "empty": {
+      "no-search": {
+        "action": "検索をクリア"
+      }
+    },
+    "calendarFeed": {
+      "loading": "読み込み中…"
+    }
+  },
+  "habits": {
+    "actions": {
+      "unarchive": "復元",
+      "delete": "削除"
+    },
+    "filters": {
+      "all": "すべて"
+    }
+  },
+  "tags": {
+    "removeTag": "タグ {{name}} を外す",
+    "showMore": "さらに {{count}} 件のタグを表示",
+    "addTagPlaceholder": "タグを追加…",
+    "createTag": "タグ「{{name}}」を作成",
+    "changeColor": "色を変更",
+    "tagColor": "タグの色",
+    "nameTooLong": "タグは {{count}} 文字以内で入力してください"
+  },
+  "theme": {
+    "light": "ライト",
+    "dark": "ダーク",
+    "system": "システム設定"
+  },
+  "appearance": {
+    "skinTitle": "表示スタイル",
+    "skinDesc": "全体のデザインを選択します。Apple デバイスには macOS スタイルがおすすめです。",
+    "skinDefault": "標準",
+    "skinDefaultDesc": "どの端末でも統一感のあるシンプルなデザイン",
+    "skinMacos": "macOS",
+    "skinMacosDesc": "透明感とシステムブルーを活かした Apple 風のデザイン"
+  },
+  "export": {
+    "metaCreated": "作成日",
+    "metaUpdated": "更新日"
+  },
+  "fonts": {
+    "interDefault": "Inter（標準）",
+    "systemDefault": "システム標準",
+    "serif": "明朝体",
+    "monospace": "等幅"
+  },
+  "language": {
+    "label": "言語",
+    "zh": "简体中文",
+    "en": "English"
+  },
+  "miCloud": {
+    "loadFailed": "ノートを読み込めませんでした"
+  },
+  "oppoCloud": {
+    "copied": "コピーしました",
+    "untitled": "無題のノート"
+  },
+  "iCloud": {
+    "copied": "コピーしました",
+    "untitled": "無題のノート"
+  },
+  "youdao": {
+    "statAttachments": "添付ファイル",
+    "resetButton": "リセット"
+  },
+  "mindMap": {
+    "title": "マインドマップ",
+    "saving": "保存中…",
+    "saved": "保存済み",
+    "deleteNode": "削除",
+    "undo": "元に戻す",
+    "redo": "やり直す",
+    "outline": "アウトライン",
+    "more": "その他",
+    "markerDone": "完了",
+    "markerPin": "固定",
+    "exportMarkdown": "Markdown でエクスポート",
+    "themeDark": "ダーク"
+  },
+  "ai": {
+    "saveFailed": "保存失敗",
+    "customSave": "保存",
+    "customSaveSuccess": "保存済み",
+    "customUpdateSuccess": "更新日",
+    "customSaveFailed": "保存失敗",
+    "replace": "置換",
+    "insertAfter": "挿入",
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "retry": "再試行"
+  },
+  "aiChat": {
+    "renameConversation": "名前を変更",
+    "collapseSidebar": "サイドバーを折りたたむ",
+    "expandSidebar": "サイドバーを展開",
+    "statsNotes": "ノート {{count}} 件",
+    "statNotebooks": "ノートブック"
+  },
+  "server": {
+    "addressLabel": "サーバーアドレス",
+    "addressPlaceholder": "例：192.168.1.100:3001 または note.example.com",
+    "addressHint": "ポート番号やサブパスを含め、普段 Nowen を開く際の URL を貼り付けてください"
+  },
+  "diary": {
+    "delete": "削除",
+    "confirmDelete": "確認",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "saved": "保存済み",
+    "saveFailed": "保存失敗",
+    "today": "今日",
+    "yesterday": "昨日",
+    "justNow": "たった今",
+    "loadingMore": "読み込み中…",
+    "uploadFailed": "アップロード失敗",
+    "media": {
+      "uploadFailed": "アップロード失敗",
+      "retry": "再試行",
+      "remove": "削除"
+    },
+    "attachment": {
+      "title": "添付ファイル",
+      "uploadFailed": "添付ファイルのアップロードに失敗しました",
+      "retry": "再試行",
+      "open": "開く",
+      "download": "ダウンロード"
+    },
+    "filterAll": "すべて",
+    "filterToday": "今日",
+    "filterClear": "クリア",
+    "filterMediaAll": "すべて",
+    "filterMediaText": "テキスト",
+    "calendarToday": "今日",
+    "statsToday": "今日",
+    "clearDate": "クリア",
+    "markdownBold": "太字",
+    "aiReportRegenerate": "再生成"
+  },
+  "download": {
+    "btnDownload": "ダウンロード",
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "group": {
+      "mac": "macOS"
+    },
+    "platform": {
+      "macos": "macOS"
+    }
+  },
+  "about": {
+    "title": "このアプリについて",
+    "copiedQqNumber": "コピーしました"
+  },
+  "versions": {
+    "title": "変更履歴",
+    "noTitle": "無題",
+    "cancel": "キャンセル",
+    "typeRestore": "復元",
+    "justNow": "たった今"
+  },
+  "tokens": {
+    "loading": "読み込み中…",
+    "delete": "削除",
+    "row": {
+      "created": "作成日"
+    },
+    "create": {
+      "selectAll": "すべて選択",
+      "clearAll": "クリア"
+    },
+    "created": {
+      "copy": "コピー",
+      "copied": "コピーしました",
+      "done": "完了"
+    }
+  },
+  "note": {
+    "colorMark": {
+      "action": "カラーマーク",
+      "none": "マークなし",
+      "red": "赤",
+      "orange": "オレンジ",
+      "yellow": "黄",
+      "green": "緑",
+      "blue": "青",
+      "purple": "紫",
+      "gray": "グレー"
+    },
+    "contextMenu": {
+      "split": "分割表示で開く",
+      "splitRight": "右側に開く",
+      "splitDown": "下側に開く",
+      "duplicate": "コピーを作成",
+      "create": "新規作成",
+      "document": "ドキュメント",
+      "wordDocument": "Word 文書",
+      "markdownDocument": "Markdown 文書",
+      "pptDocument": "PPT プレゼンテーション",
+      "excelDocument": "Excel ブック",
+      "folder": "フォルダー",
+      "mindmap": "マインドマップ",
+      "fromTemplate": "テンプレートから作成",
+      "encryptedNote": "暗号化ノート",
+      "share": "共有",
+      "more": "その他",
+      "saveAsTemplate": "テンプレートとして保存",
+      "permissions": "メンバーと権限",
+      "convertToRichText": "リッチテキストに変換",
+      "convertToMarkdown": "Markdown に変換"
+    },
+    "print": "印刷",
+    "printFailed": "システムの印刷サービスを開けません",
+    "exportAsPng": "PNG でエクスポート",
+    "exportAsJpg": "JPG でエクスポート",
+    "exportImageExporting": "画像をエクスポート中…",
+    "exportImageSuccess": "画像をエクスポートしました",
+    "exportImageFailed": "画像のエクスポートに失敗しました",
+    "exportImageLongConfirm": "長いノートのため、画像の書き出しに時間がかかったり、失敗したりする場合があります。続けますか？",
+    "format": {
+      "plainText": "プレーンテキスト（TXT）",
+      "plainTextDocument": "テキスト文書（TXT）",
+      "plainTextDescription": "書式なしのテキストのみ",
+      "exportTxt": "TXT でエクスポート",
+      "markdown": "Markdown ノート",
+      "markdownShort": "MD",
+      "convertTitle": "{{target}} に変換しますか？",
+      "convertDesc": "先に現在の内容を保存します。複雑な書式は変換後に変わる場合があります。",
+      "convertConfirm": "変換",
+      "convertToRichText": "リッチテキストに変換",
+      "convertToMarkdown": "Markdown に変換",
+      "richText": "リッチテキストノート",
+      "richTextShort": "RT",
+      "sheet": "スプレッドシート",
+      "excel": "Excel ブック",
+      "word": "Word 文書",
+      "ppt": "PPT プレゼンテーション",
+      "html": "HTML ノート"
+    },
+    "nowenPackage": "Nowen パッケージを書き出す",
+    "nowenPackageDesc": "別の Nowen Note に取り込める形式です。Markdown・リッチテキスト形式、ノートブック、タグ、添付ファイルを保持します。",
+    "nowenPackageExporting": "Nowen パッケージを書き出し中…",
+    "nowenPackageSuccess": "Nowen パッケージを書き出しました",
+    "nowenPackageFailed": "Nowen パッケージの書き出しに失敗しました",
+    "nowenPackageImport": "Nowen パッケージを読み込む",
+    "nowenPackageImportDesc": ".nowen.zip からノートブック、ノート、タグ、添付ファイルを読み込みます。",
+    "nowenPackageImportDryRun": "パッケージを確認中…",
+    "nowenPackageImportConfirmTitle": "Nowen パッケージの読み込みを確認",
+    "nowenPackageImportConfirmDesc": "ノート {{notes}} 件と添付ファイル {{attachments}} 件を読み込みます。既存のデータは上書きされません。",
+    "nowenPackageImportSuccess": "Nowen パッケージを読み込みました",
+    "nowenPackageImportFailed": "Nowen パッケージの読み込みに失敗しました"
+  },
+  "markdown": {
+    "largeDocument": {
+      "doneEditing": "完了",
+      "copied": "コピーしました"
+    }
+  },
+  "folderSync": {
+    "title": "フォルダー同期",
+    "filterAll": "すべて"
+  },
+  "fileManager": {
+    "upload": "アップロード"
+  },
+  "noteLink": {
+    "searchPlaceholder": "ノートを検索…"
+  },
+  "xlsxPreview": {
+    "workspaceRoot": "現在のワークスペースの最上位",
+    "cancel": "キャンセル"
+  },
+  "wechatAssistant": {
+    "retry": "再試行",
+    "status": {
+      "queued": "待機中"
+    }
+  },
+  "wechatCapture": {
+    "manualCancel": "キャンセル"
+  },
+  "richText": {
+    "calloutColors": {
+      "gray": "標準"
+    }
+  },
+  "holidayCalendar": {
+    "loading": "更新を確認中…"
+  },
+  "agent": {
+    "title": "AI アシスタント",
+    "close": "折りたたむ",
+    "states": {
+      "queued": "待機中"
+    },
+    "templates": {
+      "timezone": "タイムゾーン"
+    }
+  },
+  "shortcutsSettings": {
+    "title": "ショートカット",
+    "clearSearch": "検索をクリア",
+    "categoryAll": "すべて",
+    "cancelRecording": "キャンセル",
+    "cancel": "キャンセル",
+    "defaultPrefix": "標準",
+    "markdownSharedBadge": "Markdown",
+    "systemReserved": "システム設定",
+    "commands": {
+      "split-right": {
+        "label": "右に分割"
+      },
+      "split-down": {
+        "label": "下に分割"
+      },
+      "navigate-back": {
+        "label": "戻る"
+      },
+      "navigate-forward": {
+        "label": "進む"
+      },
+      "undo": {
+        "label": "元に戻す"
+      },
+      "redo": {
+        "label": "やり直す"
+      },
+      "heading-1": {
+        "label": "見出し1"
+      },
+      "heading-2": {
+        "label": "見出し2"
+      },
+      "heading-3": {
+        "label": "見出し3"
+      },
+      "heading-4": {
+        "label": "見出し4"
+      },
+      "heading-5": {
+        "label": "見出し5"
+      },
+      "heading-6": {
+        "label": "見出し6"
+      },
+      "bold": {
+        "label": "太字"
+      },
+      "italic": {
+        "label": "斜体"
+      },
+      "underline": {
+        "label": "下線"
+      },
+      "strikethrough": {
+        "label": "取り消し線"
+      },
+      "blockquote": {
+        "label": "引用"
+      }
+    }
+  },
+  "editorExperience": {
+    "presetCompact": "コンパクト"
+  },
+  "editorError": {
+    "retry": "再試行"
+  },
+  "workspaceMembers": {
+    "remove": "削除",
+    "saveFailed": "保存失敗",
+    "workspace": "ワークスペース",
+    "loading": "読み込み中…",
+    "role": "役割",
+    "copy": "コピー",
+    "cancel": "キャンセル",
+    "features": {
+      "tasks": {
+        "label": "タスク"
+      },
+      "mindmaps": {
+        "label": "マインドマップ"
+      },
+      "files": {
+        "label": "ファイル"
+      },
+      "favorites": {
+        "label": "お気に入り"
+      }
+    }
+  },
+  "attachmentDetail": {
+    "delete": "削除",
+    "close": "閉じる",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "rename": "名前を変更",
+    "trash": "ゴミ箱"
+  },
+  "youdaoImport": {
+    "attachments": "添付ファイル"
+  },
+  "workspaceLayout": {
+    "standard": "標準"
+  },
+  "emojiPicker": {
+    "recent": "最近使った項目"
+  },
+  "remoteImageLocalization": {
+    "queued": "待機中",
+    "notebook": "ノートブック"
+  },
+  "mobileAccount": {
+    "title": "現在のアカウント",
+    "notSignedIn": "未ログイン",
+    "currentLogin": "ログイン中のアカウント",
+    "localOnlyHint": "この端末に保存されています。ログインして同期を有効にすると、変更が自動でサーバーに送信されます。",
+    "signInAndSync": "ログインして同期",
+    "switchAccount": "アカウントを切り替え",
+    "accountAndSecurity": "アカウントとセキュリティ",
+    "signOutConfirm": "ログアウトしますか？ローカルデータは端末に残り、再ログイン後に利用できます。",
+    "signOut": "ログアウト"
+  },
+  "mobileSync": {
+    "title": "同期",
+    "loginOtherAccount": "別のアカウントでログイン"
+  },
+  "serverConnection": {
+    "server": "サーバー"
+  },
+  "syncBadge": {
+    "state": {
+      "local-only": "保存済み",
+      "synced": "同期済み"
+    }
+  },
+  "encryptedUi": {
+    "password": "パスワード",
+    "save": "保存",
+    "close": "閉じる"
+  },
+  "encryptedCreate": {
+    "defaultTitle": "暗号化ノート",
+    "titleLabel": "タイトル",
+    "cancel": "キャンセル"
+  },
+  "encryptedBlock": {
+    "removed": "暗号化ブロックは削除されました"
+  },
+  "encryptedNote": {
+    "saved": "保存済み",
+    "ariaNote": "暗号化ノート"
+  },
+  "webdav": {
+    "cancel": "キャンセル",
+    "username": "ユーザー名"
+  },
+  "codeToolbar": {
+    "collapse": "折りたたむ",
+    "copied": "コピーしました",
+    "copy": "コピー"
+  },
+  "aiChatUi": {
+    "clearSearch": "検索をクリア",
+    "cancel": "キャンセル",
+    "save": "保存",
+    "copy": "コピー",
+    "regenerate": "再生成",
+    "delete": "削除"
+  },
+  "shareUi": {
+    "close": "閉じる",
+    "cancel": "キャンセル",
+    "password": "パスワード",
+    "copy": "コピー",
+    "reset": "リセット",
+    "openLink": "リンクを開く",
+    "delete": "削除",
+    "shareMindMap": "マインドマップを共有"
+  },
+  "editorOps": {
+    "saveFailed": "保存失敗",
+    "moveFailed": "移動に失敗しました"
+  },
+  "editorToolbar": {
+    "fontFamily": "フォント",
+    "fontFamilyValue": "フォント：{{value}}",
+    "defaultFont": "既定のフォント",
+    "customFonts": "アップロード済みフォント",
+    "fontSize": "文字サイズ",
+    "fontSizeValue": "文字サイズ：{{value}}",
+    "presets": "プリセット",
+    "custom": "カスタム（8～96 px）",
+    "sizePlaceholder": "例：18 または 18px",
+    "clearSize": "文字サイズをクリア",
+    "lineHeight": "行間",
+    "lineHeightValue": "行間：{{value}}",
+    "clearLineHeight": "行間をクリア",
+    "color": "色",
+    "colorValue": "色：{{value}}",
+    "bgColorValue": "背景：{{value}}",
+    "textColor": "テキスト",
+    "background": "背景",
+    "clear": "クリア"
+  },
+  "desktopSafety": {
+    "cancel": "キャンセル"
+  },
+  "knowledgeTreeUi": {
+    "locateByDoubleClick": "ダブルクリックでツリー内の位置を表示",
+    "moved": "移動しました",
+    "moveFailed": "移動失敗",
+    "moveTitle": "「{{title}}」を移動",
+    "closeMove": "移動パネルを閉じる",
+    "root": "ルートフォルダー",
+    "mobileRoot": "現在のワークスペースの最上位",
+    "noTarget": "移動先がありません",
+    "expandAll": "すべて展開",
+    "collapseAll": "すべて折りたたむ",
+    "depthTitle": "ツリーの展開階層",
+    "depthDescription": "最上位を1階層目として、展開するフォルダーの深さを変更します。",
+    "onlyOne": "1階層目のみ表示",
+    "depthTwo": "2階層目まで展開",
+    "depthThree": "3階層目まで展開",
+    "allDepth": "すべての階層を展開",
+    "recentlyUpdated": "更新が新しい順",
+    "titleAsc": "名前の昇順",
+    "titleDesc": "名前の降順",
+    "recentlyCreated": "作成が新しい順",
+    "manualSort": "手動",
+    "sortTitle": "並べ替え：{{mode}}",
+    "sortAria": "ツリーの並べ替え（現在：{{mode}}）"
+  },
+  "issues": {
+    "all": "すべて",
+    "open": "開く",
+    "heading": "タイトル",
+    "cancel": "キャンセル",
+    "save": "保存",
+    "retry": "再試行",
+    "delete": "削除"
+  },
+  "commentCenter": {
+    "all": "すべて"
+  },
+  "notificationCenter": {
+    "title": "通知",
+    "all": "すべて"
+  },
+  "voice": {
+    "finish": "完了",
+    "cancel": "キャンセル",
+    "close": "閉じる",
+    "copy": "コピー"
+  },
+  "encryptedConversion": {
+    "recheck": "再確認"
+  },
+  "taskComposer": {
+    "close": "閉じる",
+    "selectAll": "すべて選択"
+  },
+  "fileExplorer": {
+    "sortKeys": {
+      "name_asc": "名前の昇順",
+      "name_desc": "名前の降順"
+    },
+    "retry": "再試行",
+    "saved": "保存済み",
+    "open": "開く",
+    "copyPrivateLink": "内部リンクをコピー",
+    "pageViews": {
+      "files": "ファイル"
+    },
+    "imageHost": {
+      "scopes": {
+        "all": "すべて",
+        "file": "ファイル"
+      }
+    },
+    "storage": {
+      "count": "添付ファイル",
+      "go": "開く"
+    }
+  },
+  "assetOrganization": {
+    "syncLocal": "ローカル",
+    "syncRemote": "サーバー",
+    "tags": "タグ",
+    "filters": "フィルター",
+    "remove": "削除",
+    "tagSearchEmpty": "一致するタグはありません"
+  },
+  "assetAI": {
+    "newFolder": "最上位にフォルダーを作成"
+  },
+  "pluginApps": {
+    "medium": "中",
+    "large": "大",
+    "unpin": "固定を解除"
+  },
+  "extensionCenter": {
+    "discover": {
+      "retry": "再試行"
+    },
+    "category": {
+      "all": "すべて",
+      "appearance": "外観"
+    },
+    "action": {
+      "open": "開く",
+      "unavailable": "利用不可",
+      "reload": "再読み込み",
+      "close": "閉じる"
+    },
+    "confirm": {
+      "cancel": "キャンセル"
+    },
+    "mine": {
+      "filterAll": "すべて"
+    },
+    "advanced": {
+      "tab": "拡張機能"
+    },
+    "workbench": {
+      "undo": "元に戻す",
+      "untitled": "無題のノート",
+      "openNotes": "開いているノート",
+      "stats": {
+        "pending": "開く"
+      }
+    },
+    "builtin": {
+      "tasks": {
+        "name": "タスク"
+      }
+    },
+    "create": {
+      "ai": {
+        "cancel": "キャンセル",
+        "data": "データ"
+      },
+      "templates": {
+        "tracker": {
+          "fields": {
+            "done": "完了"
+          }
+        },
+        "reading": {
+          "fields": {
+            "title": "タイトル"
+          }
+        },
+        "habits": {
+          "fields": {
+            "done": "完了",
+            "note": "ノート"
+          }
+        },
+        "travel": {
+          "fields": {
+            "note": "ノート"
+          }
+        },
+        "checklist": {
+          "fields": {
+            "done": "完了"
+          }
+        },
+        "records": {
+          "fields": {
+            "detail": "ノート"
+          }
+        }
+      }
+    }
+  },
+  "editorActions": {
+    "cancel": "キャンセル",
+    "close": "閉じる"
+  },
+  "automation": {
+    "timezone": "タイムゾーン",
+    "statuses": {
+      "queued": "待機中"
+    }
+  },
+  "migration": {
+    "smart": {
+      "limitSave": "保存",
+      "stop": "キャンセル",
+      "recheck": "再確認"
+    }
+  },
+  "aiMemory": {
+    "savedAt": "最終保存",
+    "states": {
+      "saved": "保存済み"
+    }
+  },
+  "mcpConnect": {
+    "recheck": "再確認",
+    "spaces": {
+      "shared": "共有された項目"
+    },
+    "permission": {
+      "read": "読み取り専用"
+    },
+    "retry": "再試行"
+  },
+  "preferences": {
+    "title": "環境設定",
+    "clearSearch": "検索をクリア",
+    "back": "環境設定",
+    "goTo": "開く",
+    "scope": {
+      "account": "同期済み"
+    },
+    "items": {
+      "timeZone": {
+        "title": "タイムゾーン",
+        "description": "ノート、日記、タスクの時刻と日付の区切りに適用されます。システム設定を選択すると端末の設定に従います。",
+        "keywords": "タイムゾーン 日時 UTC GMT",
+        "autoLabel": "システム設定",
+        "currentPreview": "現在時刻：{{time}}（{{zone}}・{{offset}}）",
+        "resetToSystem": "端末のタイムゾーンを使用",
+        "appearanceAction": "変更"
+      }
+    }
+  },
+  "mobileLite": {
+    "nav": {
+      "create": "新規作成",
+      "more": "その他"
+    },
+    "header": {
+      "cancelSearch": "キャンセル",
+      "clearSearch": "検索をクリア"
+    },
+    "directory": {
+      "allNotes": "すべてのノート",
+      "favorites": "お気に入り"
+    },
+    "create": {
+      "folder": "フォルダー"
+    },
+    "more": {
+      "title": "その他",
+      "modulesSection": "ワークスペース",
+      "favorites": "お気に入り",
+      "tasks": "タスク",
+      "mindmaps": "マインドマップ",
+      "files": "ファイル",
+      "aiChat": "AI チャット",
+      "issues": "課題",
+      "trash": "ゴミ箱",
+      "settings": "設定"
+    }
+  },
+  "ecosystem": {
+    "tab": "Nowen ファミリー"
+  },
+  "finance": {
+    "common": {
+      "save": "保存",
+      "cancel": "キャンセル",
+      "delete": "削除",
+      "close": "閉じる",
+      "retry": "再試行",
+      "saved": "保存済み"
+    },
+    "category": {
+      "expense": {
+        "food": "食べ物"
+      }
+    },
+    "dialog": {
+      "account": "アカウント",
+      "note": "ノート",
+      "tags": "タグ"
+    },
+    "assets": {
+      "all": "すべて",
+      "manual": "手動"
+    },
+    "sell": {
+      "note": "ノート"
+    },
+    "accounts": {
+      "title": "アカウント",
+      "color": "色",
+      "icons": {
+        "tag": "タグ"
+      }
+    },
+    "subscriptions": {
+      "filterAll": "すべて",
+      "fields": {
+        "note": "ノート"
+      },
+      "card": {
+        "manualRenewTag": "手動"
+      },
+      "candidates": {
+        "selectAll": "すべて選択",
+        "clearAll": "クリア"
+      }
+    },
+    "imports": {
+      "filterAll": "すべて"
+    }
+  },
+  "logs": {
+    "tab": "ログ",
+    "filters": {
+      "copied": "コピーしました"
+    },
+    "sources": {
+      "system": "システム設定"
+    },
+    "categories": {
+      "notebook": "ノートブック",
+      "tag": "タグ",
+      "task": "タスク",
+      "plugin": "プラグイン",
+      "system": "システム設定"
+    },
+    "item": {
+      "systemActor": "システム設定",
+      "reported": "同期済み"
+    },
+    "cleanupDialog": {
+      "cancel": "キャンセル"
+    }
+  },
+  "noteSummaryCard": {
+    "untitled": "無題のノート"
+  },
+  "htmlAttachmentNotes": {
+    "selectAll": "すべて選択",
+    "cancel": "キャンセル",
+    "convert": "変換",
+    "openNote": "開く",
+    "close": "完了"
+  },
+  "htmlNoteFormat": {
+    "convertToHtmlConfirm": "変換"
+  },
+  "novelStudio": {
+    "close": "閉じる",
+    "retry": "再試行",
+    "cancel": "キャンセル",
+    "save": "保存",
+    "remove": "削除",
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "copyFailed": "コピー失敗",
+    "useDefault": "標準",
+    "severity": {
+      "MEDIUM": "中"
+    },
+    "write": {
+      "undo": "元に戻す"
+    },
+    "project": {
+      "importReplace": "置換",
+      "titleLabel": "タイトル"
+    },
+    "foreshadowing": {
+      "title": "タイトル",
+      "filterAll": "すべて"
+    },
+    "context": {
+      "clear": "クリア",
+      "selectAll": "すべて選択",
+      "copyMarkdown": "コピー"
+    },
+    "writer": {
+      "insertEnd": "末尾に追加",
+      "promptDefault": "標準",
+      "selectAll": "すべて選択"
+    }
+  },
+  "diagram": {
+    "close": "閉じる",
+    "colors": {
+      "red": "赤",
+      "orange": "オレンジ",
+      "yellow": "黄",
+      "green": "緑",
+      "blue": "青",
+      "purple": "紫",
+      "gray": "グレー"
+    },
+    "attachments": {
+      "title": "添付ファイル",
+      "download": "ダウンロード"
+    },
+    "link": {
+      "untitled": "無題のノート"
+    },
+    "flow": {
+      "shape": {
+        "document": "ドキュメント",
+        "data": "データ",
+        "text": "テキスト"
+      },
+      "note": "ノート",
+      "link": "リンク",
+      "openLink": "リンクを開く"
+    },
+    "templates": {
+      "texts": {
+        "tasks": "タスク",
+        "done": "完了"
+      },
+      "saveAs": "テンプレートとして保存",
+      "deleteConfirm": "ゴミ箱に移動"
+    }
+  },
+  "settingsNav": {
+    "subtitle": "ワークスペースをカスタマイズ",
+    "find": "設定を検索…",
+    "findLabel": "設定を検索",
+    "clear": "検索をクリア",
+    "noMatches": "一致する設定はありません",
+    "showAll": "すべて表示",
+    "groups": {
+      "craft": "デザインと操作",
+      "intelligence": "AI と効率化",
+      "dataSync": "データと同期",
+      "system": "スペースとシステム"
+    },
+    "tabs": {
+      "appearance": "テーマやフォント、言語を選んでワークスペースをカスタマイズ",
+      "preferences": "エディターやナビゲーションを自分に合わせて調整",
+      "shortcuts": "よく使う操作にキーボードショートカットを割り当てる",
+      "ai": "モデルやベクトル検索をナレッジベースに接続",
+      "automations": "スケジュールやトリガーで繰り返し作業を自動化",
+      "tokens": "MCP と権限付きトークンで外部 AI ツールに安全に接続",
+      "data": "バックアップ、復元、インポートとエクスポート",
+      "sync": "オフラインでも編集でき、接続時に端末間で同期",
+      "folderSync": "ローカルフォルダーとノートを双方向に同期",
+      "security": "パスワード、二要素認証、セッション、ロックを管理",
+      "users": "メンバーや役割、登録設定を管理",
+      "workspaces": "共有ワークスペースとチームの権限を管理",
+      "extensions": "拡張機能の提供元、実行ポリシー、復旧設定を管理",
+      "logs": "匿名化したエラーログ、操作履歴、診断情報を確認",
+      "download": "デスクトップ版とモバイル版をダウンロード",
+      "ecosystem": "Nowen Video、NowenReader、NOWEN Bookmarks、WeChat ミニプログラム",
+      "about": "バージョン情報、変更履歴、コミュニティ、Nowen の歩み"
+    },
+    "categories": "設定カテゴリー",
+    "close": "設定を閉じる"
+  },
+  "boot": {
+    "restoring": "ワークスペースを復元中…",
+    "reload": "再読み込み",
+    "copy": "診断情報をコピー",
+    "copied": "診断情報をコピーしました",
+    "copyError": "コピーできません。スクリーンショットを撮ってください",
+    "failed": "アプリを起動できませんでした",
+    "timeout": "起動がタイムアウトしました。ブラウザーの互換性や起動時のエラーが原因の可能性があります。",
+    "error": "起動時にエラーが発生しました。再読み込みするか、診断情報をコピーして開発者に報告してください。",
+    "slow": "読み込み中",
+    "slowHint": "リモート接続には時間がかかる場合があります。準備ができ次第、自動で開きます。"
+  }
+}

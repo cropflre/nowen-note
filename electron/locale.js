@@ -1,18 +1,14 @@
 "use strict";
 
-const CHINESE_LOCALE_RE = /^zh(?:[-_.]|$)/i;
-const POSIX_DEFAULT_RE = /^(?:C|POSIX)(?:\..+)?$/i;
-
-/**
- * Normalize a POSIX / BCP 47 locale tag into "zh-CN" or "en".
- * Returns null only when input is empty or non-string.
- */
+// 与前端 locale.ts 保持一致，空值交给下一项系统偏好。
 function normalizeLocale(raw) {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (POSIX_DEFAULT_RE.test(trimmed)) return "en";
-  return CHINESE_LOCALE_RE.test(trimmed) ? "zh-CN" : "en";
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const [language, variant] = raw.trim().toLowerCase().split(/[-_.]/);
+  if (language === "zh") {
+    return ["hant", "tw", "hk", "mo"].includes(variant) ? "zh-TW" : "zh-CN";
+  }
+  if (language === "ja" || language === "ko") return language;
+  return "en";
 }
 
 /**
@@ -25,8 +21,6 @@ function normalizeLocale(raw) {
  *   4. Electron app.getLocale() (passed in as appLocale)
  *   5. Intl.DateTimeFormat().resolvedOptions().locale (passed in as intlLocale)
  *   6. Fallback: "en"
- *
- * Any non-Chinese locale (including "C" / "POSIX", "ja_JP.UTF-8", "fr-FR", etc.) falls back to "en".
  */
 function resolveSystemLocale({ env = process.env, appLocale, intlLocale } = {}) {
   const safeEnv = env && typeof env === "object" ? env : {};
@@ -55,7 +49,7 @@ function resolveSystemLocale({ env = process.env, appLocale, intlLocale } = {}) 
 }
 
 function isChineseLocale(locale) {
-  return normalizeLocale(locale) === "zh-CN";
+  return normalizeLocale(locale)?.startsWith("zh-") ?? false;
 }
 
 module.exports = {

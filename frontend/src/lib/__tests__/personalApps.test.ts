@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { enExtensionCenterTranslations, zhCNExtensionCenterTranslations } from "@/i18n/extensionCenterTranslations";
+import enMessages from "@/i18n/locales/en.json";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 import { matchStudioTemplates, newStudioSpec, STUDIO_TEMPLATES, addStudioItem, addStudioField, removeStudioField, updateStudioItem } from "../personalApps";
 
 // Resolves "a.b.c" in a translation tree; a missing key fails instead of leaking the key into an app.
@@ -8,7 +9,7 @@ const translator = (tree: Record<string, unknown>) => (key: string) => {
   if (typeof value !== "string") throw new Error(`missing translation ${key}`);
   return value;
 };
-const zh = translator(zhCNExtensionCenterTranslations), en = translator(enExtensionCenterTranslations);
+const zh = translator(zhCNMessages), en = translator(enMessages);
 
 describe("No-code Studio models", () => {
   it("offers the six official templates first, then the general records template", () => {

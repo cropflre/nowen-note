@@ -264,7 +264,7 @@ const desktopBridge = {
   platform: process.platform,
   systemLocale: readSystemLocale(),
   setLanguage(language) {
-    if (language !== "zh-CN" && language !== "en") return;
+    if (!["zh-CN", "zh-TW", "en", "ja", "ko"].includes(language)) return;
     ipcRenderer.send("app:set-language", language);
   },
   /**

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Search, Settings, Sparkles, X } from "lucide-react";
@@ -18,7 +19,6 @@ interface SettingsDesktopSidebarProps {
   title: string;
   siteTitle: string;
   appVersion: string;
-  isEnglish: boolean;
   tabs: SettingsNavItem[];
   activeTab: SettingsTabId;
   searchQuery: string;
@@ -31,7 +31,6 @@ export function SettingsDesktopSidebar({
   title,
   siteTitle,
   appVersion,
-  isEnglish,
   tabs,
   activeTab,
   searchQuery,
@@ -39,11 +38,12 @@ export function SettingsDesktopSidebar({
   searchInputRef,
   onSelectTab,
 }: SettingsDesktopSidebarProps) {
+  const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const [gearTaps, setGearTaps] = useState(0);
 
   const groupedTabs = useMemo(() => {
-    const filtered = tabs.filter((tab) => matchesSettingsSearch(tab, searchQuery));
+    const filtered = tabs.filter((tab) => matchesSettingsSearch(tab, searchQuery, t(`settingsNav.tabs.${tab.id}`)));
     const map = new Map<SettingsNavGroupId, SettingsNavItem[]>();
     for (const group of SETTINGS_NAV_GROUP_ORDER) map.set(group, []);
     for (const tab of filtered) {
@@ -57,7 +57,7 @@ export function SettingsDesktopSidebar({
         items: map.get(groupId) ?? [],
       }))
       .filter((entry) => entry.items.length > 0);
-  }, [tabs, searchQuery]);
+  }, [tabs, searchQuery, t]);
 
   const hasAbout = tabs.some((tab) => tab.id === "about");
 
@@ -84,7 +84,7 @@ export function SettingsDesktopSidebar({
             )}
           </div>
           <p className="truncate text-[10px] text-zinc-400 dark:text-zinc-500">
-            {isEnglish ? "Tune your personal vault" : "调校你的专属知识空间"}
+            {t("settingsNav.subtitle")}
           </p>
         </div>
       </div>
@@ -101,15 +101,15 @@ export function SettingsDesktopSidebar({
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder={isEnglish ? "Quick find..." : "快速查找设置..."}
-          aria-label={isEnglish ? "Quick find settings" : "快速查找设置"}
+          placeholder={t("settingsNav.find")}
+          aria-label={t("settingsNav.findLabel")}
           className="w-full rounded-xl border border-zinc-200/85 bg-white/80 py-1.5 pl-8 pr-8 text-xs text-zinc-800 shadow-2xs outline-none transition-all placeholder:text-zinc-400 focus:border-accent-primary/60 focus:bg-white focus:ring-2 focus:ring-accent-primary/20 dark:border-zinc-700/80 dark:bg-zinc-900/70 dark:text-zinc-100 dark:focus:bg-zinc-900"
         />
         {searchQuery ? (
           <button
             type="button"
             onClick={() => onSearchChange("")}
-            aria-label={isEnglish ? "Clear search" : "清空搜索"}
+            aria-label={t("settingsNav.clear")}
             className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X size={12} />
@@ -123,21 +123,21 @@ export function SettingsDesktopSidebar({
 
       {/* Grouped navigation */}
       <nav
-        aria-label="设置分类"
+        aria-label={t("settingsNav.categories")}
         className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pr-1"
       >
         {groupedTabs.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-200/90 px-3 py-6 text-center dark:border-zinc-800">
             <Sparkles size={18} className="mx-auto text-zinc-400" aria-hidden />
             <p className="mt-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              {isEnglish ? "No matching settings" : "没找到这个设置项"}
+              {t("settingsNav.noMatches")}
             </p>
             <button
               type="button"
               onClick={() => onSearchChange("")}
               className="mt-2 rounded-lg bg-zinc-900/5 px-2.5 py-1 text-[11px] font-medium text-accent-primary hover:bg-zinc-900/10 dark:bg-white/5 dark:hover:bg-white/10"
             >
-              {isEnglish ? "Show all" : "查看全部"}
+              {t("settingsNav.showAll")}
             </button>
           </div>
         ) : (
@@ -145,7 +145,7 @@ export function SettingsDesktopSidebar({
             <div key={groupId} className="space-y-0.5">
               <div className="flex items-center gap-1.5 px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                 <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full opacity-80", meta.dotClass)} />
-                <span>{isEnglish ? meta.labelEn : meta.labelZh}</span>
+                <span>{t(`settingsNav.groups.${groupId}`)}</span>
               </div>
               {items.map((tab) => {
                 const Icon = tab.icon;
@@ -239,6 +239,7 @@ export function SettingsMobileTopBar({
   onSelectTab,
   onClose,
 }: SettingsMobileTopBarProps) {
+  const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -289,7 +290,7 @@ export function SettingsMobileTopBar({
       <button
         type="button"
         onClick={onClose}
-        aria-label="关闭设置"
+        aria-label={t("settingsNav.close")}
         className="mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-zinc-200/60 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
       >
         <X className="h-5 w-5" />

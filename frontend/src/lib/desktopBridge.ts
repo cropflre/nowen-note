@@ -1,3 +1,4 @@
+import type { SupportedAppLanguage } from "@/i18n/locale";
 /**
  * Electron Desktop Bridge
  * -------------------------------------------------------------
@@ -422,7 +423,7 @@ export interface NowenDesktopAPI {
   /** 主进程按 LC_ALL / LC_MESSAGES / LANG / app.getLocale() 解析出的系统语言（"zh-CN" | "en"）。 */
   systemLocale?: string;
   /** 通知主进程重建原生菜单/托盘语言。 */
-  setLanguage?: (language: "zh-CN" | "en") => void;
+  setLanguage?: (language: SupportedAppLanguage) => void;
   /**
    * 发布渠道（"lite" | "latest"）。由 preload 根据启动参数判定，
    * 与 electron-builder publish.channel 对齐；旧版本 preload 不暴露此字段 → undefined。

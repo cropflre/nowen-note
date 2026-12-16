@@ -281,7 +281,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
               <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/15 via-violet-500/15 to-sky-500/15 text-indigo-500 ring-1 ring-indigo-500/20 sm:flex">
                 <Link2 size={16} />
               </span>
-              <div className="min-w-0"><h2 className="font-semibold tracking-tight">{resourceType === "mindmap" ? t("shareUi.shareMindMap", { defaultValue: "分享思维导图" }) : t("shareUi.shareNote")}</h2><p className="mt-0.5 max-w-xl truncate text-xs text-tx-tertiary">{noteTitle}</p></div>
+              <div className="min-w-0"><h2 className="font-semibold tracking-tight">{resourceType === "mindmap" ? t("shareUi.shareMindMap") : t("shareUi.shareNote")}</h2><p className="mt-0.5 max-w-xl truncate text-xs text-tx-tertiary">{noteTitle}</p></div>
             </div>
             <button onClick={onClose} className="rounded-xl p-2 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary max-sm:p-1.5" aria-label={t("shareUi.close")}><X size={17} /></button>
           </header>

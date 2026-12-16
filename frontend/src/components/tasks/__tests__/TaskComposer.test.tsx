@@ -2,13 +2,14 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TaskComposer from "../TaskComposer";
-import { enTaskComposerTranslations, zhCNTaskComposerTranslations } from "@/i18n/taskComposerTranslations";
+import enMessages from "@/i18n/locales/en.json";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 import { confirm } from "../../ui/confirm";
 import { confirmTaskComposition, previewTaskComposition, TaskComposerApiError, type TaskCandidate } from "@/lib/taskComposerApi";
 
 const mocks = vi.hoisted(() => ({ current: true, language: "en" }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: mocks.language }, t: (key: string, options: Record<string, unknown> = {}) => {
-  let value: unknown = mocks.language === "en" ? enTaskComposerTranslations : zhCNTaskComposerTranslations;
+  let value: unknown = mocks.language === "en" ? enMessages : zhCNMessages;
   for (const part of key.split(".")) value = (value as Record<string, unknown>)?.[part];
   return typeof value === "string" ? value.replace(/{{(\w+)}}/g, (_, name) => String(options[name] ?? "")) : options.defaultValue || key;
 } }) }));
@@ -107,6 +108,6 @@ describe("AI Task Composer", () => {
     vi.mocked(previewTaskComposition).mockResolvedValue({ previewId: "p", timezone: "UTC", tasks: [candidate("<img src=x onerror=alert(1)>", "a", { reason: "<script>alert(1)</script>" })], warnings: [] });
     await generate(); expect(document.querySelector("script, img")).toBeNull();
     const keys = (object: object, prefix = ""): string[] => Object.entries(object).flatMap(([key, value]) => typeof value === "object" ? keys(value, `${prefix}${key}.`) : [`${prefix}${key}`]);
-    expect(keys(enTaskComposerTranslations)).toEqual(keys(zhCNTaskComposerTranslations));
+    expect(keys(enMessages.taskComposer)).toEqual(keys(zhCNMessages.taskComposer));
   });
 });

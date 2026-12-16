@@ -1,52 +1,8 @@
-import { enPluginAppTranslations, zhCNPluginAppTranslations } from "../pluginAppTranslations";
-import { enExtensionCenterTranslations, zhCNExtensionCenterTranslations } from "../extensionCenterTranslations";
-import { enEditorActionTranslations, zhCNEditorActionTranslations } from "../editorActionTranslations";
-import { enMcpConnectTranslations, zhCNMcpConnectTranslations } from "../mcpConnectTranslations";
-import { enPreferencesTranslations, zhCNPreferencesTranslations } from "../preferencesTranslations";
 import i18n from "../index";
+import { appLanguages } from "../locale";
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
-import {
-  enAdditionalTranslations,
-  zhCNAdditionalTranslations,
-} from "../additionalTranslations";
-import {
-  enYoudaoTranslations,
-  zhCNYoudaoTranslations,
-} from "../youdaoTranslations";
-import {
-  enDownloadNetworkTranslations,
-  zhCNDownloadNetworkTranslations,
-} from "../downloadNetworkTranslations";
-import {
-  enMiCloudProgressTranslations,
-  zhCNMiCloudProgressTranslations,
-} from "../miCloudProgressTranslations";
-import {
-  enLargeDocumentTranslations,
-  zhCNLargeDocumentTranslations,
-} from "../largeDocumentTranslations";
-import {
-  enWorkspaceLayoutTranslations,
-  zhCNWorkspaceLayoutTranslations,
-} from "../workspaceLayoutTranslations";
-import {
-  enSecurityAddonTranslations,
-  zhCNSecurityAddonTranslations,
-} from "../securityAddonTranslations";
-import {
-  enDiaryMarkdownTranslations,
-  zhCNDiaryMarkdownTranslations,
-} from "../diaryMarkdownTranslations";
-import {
-  enEditorSplitTranslations,
-  zhCNEditorSplitTranslations,
-} from "../editorSplitTranslations";
-import {
-  enCoverageTranslations,
-  zhCNCoverageTranslations,
-} from "../coverageTranslations";
 
 type TranslationTree = Record<string, unknown>;
 
@@ -86,7 +42,7 @@ function sourceFiles(root: string): string[] {
 
 function literalTranslationKeys(root: string): string[] {
   const keys = new Set<string>();
-  const callPattern = /\b(?:t|tr|i18n\.t)\(\s*["'`]([^"'`$]+)["'`]/g;
+  const callPattern = /\b(?:t|tr|i18n\.t)\(\s*["'`]([^"'`$]+)["'`](?!\s*\+)/g;
   for (const path of sourceFiles(root)) {
     const source = readFileSync(path, "utf8");
     if (!source.includes("react-i18next") && !/\bi18n\.t\(/.test(source)) continue;
@@ -94,27 +50,6 @@ function literalTranslationKeys(root: string): string[] {
   }
   return [...keys].sort();
 }
-
-const zhAdditionalPatch = zhCNAdditionalTranslations as unknown as TranslationTree;
-const enAdditionalPatch = enAdditionalTranslations as unknown as TranslationTree;
-const zhYoudaoPatch = zhCNYoudaoTranslations as unknown as TranslationTree;
-const enYoudaoPatch = enYoudaoTranslations as unknown as TranslationTree;
-const zhDownloadNetworkPatch = zhCNDownloadNetworkTranslations as unknown as TranslationTree;
-const enDownloadNetworkPatch = enDownloadNetworkTranslations as unknown as TranslationTree;
-const zhMiCloudPatch = zhCNMiCloudProgressTranslations as unknown as TranslationTree;
-const enMiCloudPatch = enMiCloudProgressTranslations as unknown as TranslationTree;
-const zhLargeDocumentPatch = zhCNLargeDocumentTranslations as unknown as TranslationTree;
-const enLargeDocumentPatch = enLargeDocumentTranslations as unknown as TranslationTree;
-const zhWorkspaceLayoutPatch = zhCNWorkspaceLayoutTranslations as unknown as TranslationTree;
-const enWorkspaceLayoutPatch = enWorkspaceLayoutTranslations as unknown as TranslationTree;
-const zhSecurityPatch = zhCNSecurityAddonTranslations as unknown as TranslationTree;
-const enSecurityPatch = enSecurityAddonTranslations as unknown as TranslationTree;
-const zhDiaryMarkdownPatch = zhCNDiaryMarkdownTranslations as unknown as TranslationTree;
-const enDiaryMarkdownPatch = enDiaryMarkdownTranslations as unknown as TranslationTree;
-const zhEditorSplitPatch = zhCNEditorSplitTranslations as unknown as TranslationTree;
-const enEditorSplitPatch = enEditorSplitTranslations as unknown as TranslationTree;
-const zhCoveragePatch = zhCNCoverageTranslations as unknown as TranslationTree;
-const enCoveragePatch = enCoverageTranslations as unknown as TranslationTree;
 
 const zh = i18n.getResourceBundle("zh-CN", "translation") as TranslationTree;
 const en = i18n.getResourceBundle("en", "translation") as TranslationTree;
@@ -128,14 +63,11 @@ const criticalNamespaces = [
   "dataManager.desktopData",
 ] as const;
 
-function expectPatchParity(
-  zhPatch: TranslationTree,
-  enPatch: TranslationTree,
-  namespace: string,
-) {
-  const zhEntries = leafEntries(getPath(zhPatch, namespace));
-  const enEntries = leafEntries(getPath(enPatch, namespace));
+function expectNamespaceParity(namespace: string) {
+  const zhEntries = leafEntries(getPath(zh, namespace));
+  const enEntries = leafEntries(getPath(en, namespace));
 
+  expect(zhEntries.length).toBeGreaterThan(0);
   expect(zhEntries.map(([path]) => path)).toEqual(enEntries.map(([path]) => path));
 
   const enByPath = new Map(enEntries);
@@ -159,13 +91,13 @@ describe("release i18n coverage", () => {
   });
 
   it("keeps plugin app and inspector translations in parity", () => {
-    expectPatchParity(zhCNPluginAppTranslations, enPluginAppTranslations, "pluginApps");
-    expectPatchParity(zhCNExtensionCenterTranslations, enExtensionCenterTranslations, "extensionCenter");
-    expectPatchParity(zhCNEditorActionTranslations, enEditorActionTranslations, "editorActions");
+    expectNamespaceParity("pluginApps");
+    expectNamespaceParity("extensionCenter");
+    expectNamespaceParity("editorActions");
   });
 
   it("keeps AI assistant connection and team-space authorization copy in parity", () => {
-    expectPatchParity(zhCNMcpConnectTranslations, enMcpConnectTranslations, "mcpConnect");
+    expectNamespaceParity("mcpConnect");
     const source = readFileSync(join(process.cwd(), "src/components/settings/McpQuickConnect.tsx"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
@@ -173,7 +105,7 @@ describe("release i18n coverage", () => {
   });
 
   it("keeps Preferences translations in parity", () => {
-    expectPatchParity(zhCNPreferencesTranslations, enPreferencesTranslations, "preferences");
+    expectNamespaceParity("preferences");
     expect(getPath(zh, "settings.preferences")).toBe("使用偏好");
     expect(getPath(en, "settings.preferences")).toBe("Preferences");
   });
@@ -183,9 +115,49 @@ describe("release i18n coverage", () => {
       if (!value || typeof value !== "object" || Array.isArray(value)) return [path];
       return Object.entries(value).flatMap(([key, child]) => invalidLeaves(child, path ? `${path}.${key}` : key));
     }
-    expect(invalidLeaves(zh)).toEqual([]);
-    expect(invalidLeaves(en)).toEqual([]);
+    for (const language of Object.keys(appLanguages)) {
+      const messages = i18n.getResourceBundle(language, "translation");
+      expect(invalidLeaves(messages), language).toEqual([]);
+    }
   });
+
+  it("语言目录、选择器和实际加载的语言包一致", () => {
+    const files = readdirSync(join(process.cwd(), "src/i18n/locales"))
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => name.slice(0, -5));
+    expect(files.sort()).toEqual(Object.keys(appLanguages).sort());
+    for (const language of files) {
+      const source = readFileSync(join(process.cwd(), "src/i18n/locales", language + ".json"), "utf8");
+      expect(i18n.getResourceBundle(language, "translation")).toEqual(JSON.parse(source));
+    }
+  });
+
+  it.each(Object.keys(appLanguages).filter((language) => !["zh-CN", "en"].includes(language)))(
+    "%s 语言包只使用已有键，并保留所有插值变量",
+    (language) => {
+      const tree = i18n.getResourceBundle(language, "translation");
+      const reference = new Map(leafEntries(en));
+      const entries = leafEntries(tree);
+      const errors: string[] = [];
+      for (const [path, value] of entries) {
+        const original = reference.get(path);
+        if (original === undefined || (!value.trim() && original.trim())
+          || interpolationNames(value).join(",") !== interpolationNames(original).join(",")) {
+          errors.push(path);
+        }
+      }
+      expect(errors).toEqual([]);
+      for (const section of ["boot", "auth", "common", "sidebar", "editor", "settings", "settingsNav", "noteList"]) {
+        expect(leafEntries(getPath(tree, section)).map(([key]) => key))
+          .toEqual(leafEntries(getPath(en, section)).map(([key]) => key));
+      }
+      const missing = [...reference.keys()].filter((key) => getPath(tree, key) === undefined);
+      if (language === "zh-TW") expect(missing).toEqual([]);
+      if (missing.length) {
+        expect(i18n.t(missing[0], { lng: language })).toBe(i18n.t(missing[0], { lng: "en" }));
+      }
+    },
+  );
 
   it("has no empty strings in the complete runtime resources", () => {
     // These optional task actions deliberately suppress buttons; idle migration has no status message.
@@ -296,45 +268,39 @@ describe("release i18n coverage", () => {
   });
 
   it.each(criticalNamespaces)("keeps %s key and interpolation parity", (namespace) => {
-    expectPatchParity(zhAdditionalPatch, enAdditionalPatch, namespace);
+    expectNamespaceParity(namespace);
   });
 
   it("keeps Youdao import translation parity", () => {
-    expectPatchParity(zhYoudaoPatch, enYoudaoPatch, "youdaoImport");
+    expectNamespaceParity("youdaoImport");
   });
 
   it("keeps download translation parity", () => {
-    expectPatchParity(zhDownloadNetworkPatch, enDownloadNetworkPatch, "download");
+    expectNamespaceParity("download");
   });
 
   it("keeps Mi Cloud progress translation parity", () => {
-    expectPatchParity(zhMiCloudPatch, enMiCloudPatch, "miCloud");
+    expectNamespaceParity("miCloud");
   });
 
   it("keeps large-document translation parity", () => {
-    expectPatchParity(zhLargeDocumentPatch, enLargeDocumentPatch, "markdown.largeDocument");
+    expectNamespaceParity("markdown.largeDocument");
   });
 
   it("keeps workspace layout translation parity", () => {
-    expectPatchParity(zhWorkspaceLayoutPatch, enWorkspaceLayoutPatch, "workspaceLayout");
+    expectNamespaceParity("workspaceLayout");
   });
 
   it("keeps security settings addon translation parity", () => {
-    expectPatchParity(zhSecurityPatch, enSecurityPatch, "securitySettings");
+    expectNamespaceParity("securitySettings");
   });
 
   it("keeps diary Markdown translation parity", () => {
-    expectPatchParity(zhDiaryMarkdownPatch, enDiaryMarkdownPatch, "diary");
+    expectNamespaceParity("diary");
   });
 
   it("keeps editor split translation parity", () => {
-    expectPatchParity(zhEditorSplitPatch, enEditorSplitPatch, "editorTabs");
-  });
-
-  it("keeps coverage translation parity", () => {
-    expect(leafEntries(zhCoveragePatch).map(([path]) => path)).toEqual(
-      leafEntries(enCoveragePatch).map(([path]) => path),
-    );
+    expectNamespaceParity("editorTabs");
   });
 
   it("patches the known sidebar locale drift in both directions", () => {

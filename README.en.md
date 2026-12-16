@@ -457,6 +457,8 @@ The README documents stable capabilities, recent highlights, and deployment. Com
 
 ## Contributing
 
+Help [translate the interface](./frontend/src/i18n/locales/README.md). Each language has one JSON file. Contributions can cover a single panel or just a few strings.
+
 Issues, feature suggestions, and pull requests are welcome. Before submitting code, run at least:
 
 ```bash

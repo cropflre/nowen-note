@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MotionGlobalConfig } from "framer-motion";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { zhCNLogsTranslations } from "@/i18n/logsTranslations";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 import {
   _resetClientErrorLogsForTests,
   clearClientErrorLogs,
@@ -20,7 +20,7 @@ function lookupLogKey(key: string, opts?: Record<string, unknown>): string {
     .split(".")
     .reduce<unknown>(
       (acc, seg) => (acc && typeof acc === "object" ? (acc as Record<string, unknown>)[seg] : undefined),
-      zhCNLogsTranslations,
+      zhCNMessages,
     );
   if (typeof value === "string") {
     return value.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(opts?.[name] ?? ""));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseAiTaskIntent } from "@/lib/aiTaskIntent";
-import { enCoverageTranslations, zhCNCoverageTranslations } from "@/i18n/coverageTranslations";
+import enMessages from "@/i18n/locales/en.json";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 
 describe("AI personal-task intent is input grammar, independent of UI locale", () => {
   it("keeps previously supported Chinese task creation, with 300 character limit", () => {
@@ -29,8 +30,8 @@ describe("AI personal-task intent is input grammar, independent of UI locale", (
     expect(parseAiTaskIntent("帮我写一篇小说")).toBeNull();
   });
   it("defines matching translation keys and interpolation for both locales", () => {
-    const zh = zhCNCoverageTranslations.aiChatTask;
-    const en = enCoverageTranslations.aiChatTask;
+    const zh = zhCNMessages.aiChatTask;
+    const en = enMessages.aiChatTask;
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
     for (const key of Object.keys(zh) as Array<keyof typeof zh>) {
       const variables = (value: string) =>

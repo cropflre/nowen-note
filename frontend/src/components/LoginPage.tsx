@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Eye, EyeOff, Info, Loader2, Lock, Mail, User } from "lucide-react";
+import LanguageSelect from "@/components/LanguageSelect";
 import { useTranslation } from "react-i18next";
 import {
   clearServerUrl,
@@ -695,6 +696,9 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className={`relative w-full max-w-[436px] px-4 py-6 flex-shrink-0 ${keyboardHeight > 0 ? "mt-auto" : "my-auto"}`}
       >
+        <div className="mb-2 flex justify-end">
+          <LanguageSelect />
+        </div>
         <div className="relative overflow-hidden rounded-[28px] border border-white/75 bg-white/82 p-7 sm:p-8 shadow-[0_24px_64px_-20px_rgba(15,23,42,0.16),0_2px_6px_rgba(15,23,42,0.04)] backdrop-blur-2xl dark:border-white/[0.09] dark:bg-zinc-900/76 dark:shadow-[0_28px_72px_-16px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.06)]">
           <div
             aria-hidden="true"

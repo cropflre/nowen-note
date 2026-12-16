@@ -9,17 +9,23 @@ const {
   isChineseLocale,
 } = require("../locale");
 
-test("normalizeLocale maps Chinese locales to zh-CN and non-Chinese/POSIX to en", () => {
-  for (const value of ["zh", "zh-CN", "zh_CN.UTF-8", "zh-TW", "zh-HK", "zh-Hans-CN"]) {
+test("桌面端识别五种界面语言，未知语言回退英文", () => {
+  for (const value of ["zh", "zh-CN", "zh_CN.UTF-8", "zh-Hans-HK", "zh-Hans-CN"]) {
     assert.equal(normalizeLocale(value), "zh-CN", `expected zh-CN for ${value}`);
     assert.equal(isChineseLocale(value), true);
   }
 
-  for (const value of ["en", "en_US.UTF-8", "ja_JP.UTF-8", "fr_FR.UTF-8", "ko-KR", "C", "C.UTF-8", "POSIX"]) {
+  for (const value of ["en", "en_US.UTF-8", "fr_FR.UTF-8", "C", "C.UTF-8", "POSIX"]) {
     assert.equal(normalizeLocale(value), "en", `expected en for ${value}`);
     assert.equal(isChineseLocale(value), false);
   }
 
+  for (const value of ["zh-TW", "zh_HK.UTF-8", "zh-MO", "zh-Hant-CN"]) {
+    assert.equal(normalizeLocale(value), "zh-TW");
+    assert.equal(isChineseLocale(value), true);
+  }
+  assert.equal(normalizeLocale("ja_JP.UTF-8"), "ja");
+  assert.equal(normalizeLocale("ko-KR"), "ko");
   assert.equal(normalizeLocale(""), null);
   assert.equal(normalizeLocale("   "), null);
   assert.equal(normalizeLocale(undefined), null);
@@ -39,7 +45,7 @@ test("resolveSystemLocale prioritizes LC_ALL > LC_MESSAGES > LANG > appLocale > 
       env: { LC_MESSAGES: "zh_TW.UTF-8", LANG: "en_US.UTF-8" },
       appLocale: "en-US",
     }),
-    "zh-CN",
+    "zh-TW",
   );
 
   assert.equal(
@@ -55,7 +61,7 @@ test("resolveSystemLocale prioritizes LC_ALL > LC_MESSAGES > LANG > appLocale > 
       env: { LANG: "ja_JP.UTF-8" },
       appLocale: "zh-CN",
     }),
-    "en",
+    "ja",
   );
 
   assert.equal(

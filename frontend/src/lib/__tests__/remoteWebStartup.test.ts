@@ -1,3 +1,4 @@
+import { inlineBootLocales } from "../../../inlineBootLocales";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 function source(relativePath: string) {
   return readFileSync(new URL(relativePath, import.meta.url), "utf8");
 }
-const html = source("../../../index.html");
+const html = inlineBootLocales(source("../../../index.html"));
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .map((match) => match[1]).find((value) => value.includes("__NOWEN_BOOT_DIAGNOSTICS__"))!;
 
@@ -101,6 +102,17 @@ describe("remote Web startup", () => {
     boot("en-US");
     await vi.advanceTimersByTimeAsync(12_000);
     expect(document.querySelector(".app-boot-title")?.textContent).toBe("Still loading");
+  });
+
+  it.each([
+    ["zh-Hant-HK", "zh-TW", "仍在載入"],
+    ["ja-JP", "ja", "読み込み中"],
+    ["ko-KR", "ko", "계속 불러오는 중"],
+  ])("在应用模块加载前识别 %s", async (locale, language, title) => {
+    boot(locale);
+    expect(document.documentElement.lang).toBe(language);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(document.querySelector(".app-boot-title")?.textContent).toBe(title);
   });
 
   it("uses the saved application language for slow-loading feedback", async () => {

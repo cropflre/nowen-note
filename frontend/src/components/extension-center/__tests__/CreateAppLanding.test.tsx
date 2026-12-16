@@ -8,9 +8,9 @@ vi.mock("@/lib/aiConnection", () => ({ useAIConnectionAvailable: () => mocks.aiA
 vi.mock("@/lib/pluginApi", () => ({ pluginApi: mocks.pluginApi }));
 vi.mock("react-i18next", async () => {
   // Real English copy, so the test reads what users read and catches missing keys.
-  const { enExtensionCenterTranslations } = await import("@/i18n/extensionCenterTranslations");
+  const { default: enMessages } = await import("@/i18n/locales/en.json");
   const t = (key: string, options?: Record<string, unknown>) => {
-    const value = key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], enExtensionCenterTranslations);
+    const value = key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], enMessages);
     return typeof value === "string" ? value.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name] ?? "")) : key;
   };
   return { initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({ i18n: { language: "en" }, t }) };

@@ -50,15 +50,15 @@ vi.mock("@/components/DownloadPanel", () => ({ default: () => <div data-testid="
 vi.mock("@/components/SecuritySettings", () => ({ default: () => <div data-testid="security-settings" /> }));
 vi.mock("@/components/TokenManagement", () => ({ default: () => <div data-testid="token-management" /> }));
 vi.mock("@/components/settings/McpConnectionPanel", () => ({ default: () => <div data-testid="mcp-connection-panel" /> }));
-import { zhCNEcosystemTranslations } from "@/i18n/ecosystemTranslations";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 
-function lookupEcosystemKey(key: string): unknown {
-  if (!key.startsWith("ecosystem.")) return undefined;
+function lookupSettingsKey(key: string): unknown {
+  if (!key.startsWith("ecosystem.") && !key.startsWith("settingsNav.")) return undefined;
   return key
     .split(".")
     .reduce<unknown>(
       (acc, seg) => (acc && typeof acc === "object" ? (acc as Record<string, unknown>)[seg] : undefined),
-      zhCNEcosystemTranslations,
+      zhCNMessages,
     );
 }
 
@@ -66,7 +66,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
   ...await importOriginal<typeof import("react-i18next")>(),
   useTranslation: () => ({
     t: (key: string, opts?: { defaultValue?: string; returnObjects?: boolean }) => {
-      const hit = lookupEcosystemKey(key);
+      const hit = lookupSettingsKey(key);
       if (hit !== undefined) return hit;
       return opts?.defaultValue || key;
     },

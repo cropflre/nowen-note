@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 describe("Android UGREEN external-browser fallback contract", () => {
   const source = fs.readFileSync("src/components/LoginPage.tsx", "utf8");
   const remoteAccessSource = fs.readFileSync("src/lib/ugreenRemoteAccess.ts", "utf8");
-  const i18nSource = fs.readFileSync("src/i18n/index.ts", "utf8");
+  const button = (language: string) => JSON.parse(fs.readFileSync(`src/i18n/locales/${language}.json`, "utf8")).auth.ugreenAccess.button;
 
   it("routes a trusted native UGREEN address before any Nowen login request", () => {
     const resolverStart = source.indexOf("const resolveBaseUrl = async");
@@ -44,7 +44,7 @@ describe("Android UGREEN external-browser fallback contract", () => {
   it("labels the native action as an external system-browser fallback", () => {
     expect(source).toContain("if (!isRegister && isMobileUgreenAddress) return false");
     expect(source).toContain('t("auth.ugreenAccess.button")');
-    expect(i18nSource).toContain('button: "在系统浏览器中打开"');
-    expect(i18nSource).toContain('button: "Open in system browser"');
+    expect(button("zh-CN")).toBe("在系统浏览器中打开");
+    expect(button("en")).toBe("Open in system browser");
   });
 });

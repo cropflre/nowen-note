@@ -2,7 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Share } from "@/types";
-import { zhCNCoverageTranslations } from "@/i18n/coverageTranslations";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(), getMe: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(),
@@ -42,7 +42,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, vars?: Record<string, unknown>) => {
       const found = key.split(".").reduce<unknown>(
         (value, part) => (value as Record<string, unknown> | undefined)?.[part],
-        zhCNCoverageTranslations,
+        zhCNMessages,
       );
       const text = typeof found === "string" ? found : key;
       return text.replace(/{{\s*(\w+)\s*}}/g, (_, name: string) => String(vars?.[name] ?? ""));
@@ -54,7 +54,7 @@ vi.mock("react-i18next", () => ({
 import ShareModal from "@/components/ShareModal";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const ui = zhCNCoverageTranslations.shareUi;
+const ui = zhCNMessages.shareUi;
 const baseShare: Share = {
   id: "share-1", noteId: "note-a", ownerId: "user-a", shareToken: "secret-link-token",
   shareType: "link", permission: "view", hasPassword: true, credentialVersion: 1,

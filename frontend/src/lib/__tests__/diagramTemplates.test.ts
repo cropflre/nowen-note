@@ -1,6 +1,5 @@
 import i18next from "i18next";
 import { describe, expect, it } from "vitest";
-import { enDiagramTranslations, zhCNDiagramTranslations } from "@/i18n/diagramTranslations";
 import en from "@/i18n/locales/en.json";
 import zhCN from "@/i18n/locales/zh-CN.json";
 import { createFlowchartData, parseFlowDiagram } from "@/lib/diagram/flowData";
@@ -21,8 +20,8 @@ const i18n = i18next.createInstance();
 await i18n.init({
   fallbackLng: false,
   resources: {
-    "zh-CN": { translation: { mindMap: zhCN.mindMap, ...zhCNDiagramTranslations } },
-    en: { translation: { mindMap: en.mindMap, ...enDiagramTranslations } },
+    "zh-CN": { translation: zhCN },
+    en: { translation: en },
   },
 });
 const languages = [["zh-CN"], ["en"]] as const;

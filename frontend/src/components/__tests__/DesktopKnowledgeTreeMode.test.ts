@@ -9,7 +9,6 @@ const treeSortSource = readFileSync(path.resolve(__dirname, "../../lib/knowledge
 const expansionSource = readFileSync(path.resolve(__dirname, "../../lib/knowledgeTreeExpansion.ts"), "utf8");
 const preferencesSource = readFileSync(path.resolve(__dirname, "../settings/preferences/PreferencesPanel.tsx"), "utf8");
 const layoutPreferencesSource = readFileSync(path.resolve(__dirname, "../settings/preferences/useDeviceLayoutPreferences.ts"), "utf8");
-const preferencesCopy = readFileSync(path.resolve(__dirname, "../../i18n/preferencesTranslations.ts"), "utf8");
 const modeSource = readFileSync(path.resolve(__dirname, "../../lib/mobileKnowledgeTreeViewMode.ts"), "utf8");
 const zhSource = readFileSync(path.resolve(__dirname, "../../i18n/locales/zh-CN.json"), "utf8");
 // 界面文案已改走 i18n：源码断言翻译键，zh-CN 断言用户看到的中文
@@ -28,7 +27,7 @@ describe("desktop knowledge tree browsing mode", () => {
     expect(layoutPreferencesSource).toContain("saveDesktopKnowledgeTreeViewMode(nextMode)");
     expect(preferencesSource).toContain('anchorId="desktopKnowledgeTreeMode"');
     expect(preferencesSource).toContain("checked={device.desktopQuickBrowse}");
-    expect(preferencesCopy).toContain('title: "快捷浏览"');
+    expect(JSON.parse(zhSource).preferences.items.desktopKnowledgeTreeMode.title).toBe("快捷浏览");
   });
 
   it("switches only the desktop sidebar surface", () => {

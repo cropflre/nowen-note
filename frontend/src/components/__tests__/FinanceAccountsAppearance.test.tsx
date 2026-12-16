@@ -2,7 +2,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { zhCNFinanceTranslations } from "@/i18n/financeTranslations";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 import type { FinanceAccount } from "@/features/finance/financeTypes";
 
 const mocks = vi.hoisted(() => ({
@@ -18,7 +18,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     i18n: { language: "zh-CN" },
     t: (key: string, values: Record<string, unknown> = {}) => {
-      const found = key.split(".").reduce((value: unknown, part) => (value as Record<string, unknown>)?.[part], zhCNFinanceTranslations);
+      const found = key.split(".").reduce((value: unknown, part) => (value as Record<string, unknown>)?.[part], zhCNMessages);
       let text = typeof found === "string" ? found : String(values.defaultValue ?? key);
       for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{{${name}}}`, String(value));
       return text;

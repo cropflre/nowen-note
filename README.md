@@ -459,6 +459,8 @@ README 维护稳定的产品定位、能力范围、近期版本和部署方式�
 
 ## 参与贡献
 
+欢迎一起[翻译界面](./frontend/src/i18n/locales/README.md)。每种语言一个 JSON 文件，可以只提交一个面板或几条文案。
+
 欢迎提交 Issue、功能建议和 Pull Request。提交代码前建议至少完成：
 
 ```bash

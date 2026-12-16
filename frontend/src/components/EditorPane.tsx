@@ -4043,11 +4043,11 @@ const moveToTrash = useCallback(async () => {
                 title={(() => {
                   const key = formatShortcutForCommand("navigate-back");
                   const base = navHistory.backEntry?.title
-                    ? `${t("shortcuts.commands.navigate-back.label")}：${navHistory.backEntry.title}`
-                    : t("shortcuts.commands.navigate-back.label");
+                    ? `${t("shortcutsSettings.commands.navigate-back.label")}：${navHistory.backEntry.title}`
+                    : t("shortcutsSettings.commands.navigate-back.label");
                   return key ? `${base} (${key})` : base;
                 })()}
-                aria-label={t("shortcuts.commands.navigate-back.label")}
+                aria-label={t("shortcutsSettings.commands.navigate-back.label")}
               >
                 <ArrowLeft size={13} />
               </button>
@@ -4060,11 +4060,11 @@ const moveToTrash = useCallback(async () => {
                 title={(() => {
                   const key = formatShortcutForCommand("navigate-forward");
                   const base = navHistory.forwardEntry?.title
-                    ? `${t("shortcuts.commands.navigate-forward.label")}：${navHistory.forwardEntry.title}`
-                    : t("shortcuts.commands.navigate-forward.label");
+                    ? `${t("shortcutsSettings.commands.navigate-forward.label")}：${navHistory.forwardEntry.title}`
+                    : t("shortcutsSettings.commands.navigate-forward.label");
                   return key ? `${base} (${key})` : base;
                 })()}
-                aria-label={t("shortcuts.commands.navigate-forward.label")}
+                aria-label={t("shortcutsSettings.commands.navigate-forward.label")}
               >
                 <ArrowRight size={13} />
               </button>

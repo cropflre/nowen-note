@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, Upload, Type, Check, ChevronDown, Globe, Bot, Users, Info, ExternalLink, Heart, Sparkles, RefreshCw, ZoomIn, Key, Keyboard, Building2, BookOpen, SlidersHorizontal, Download, FolderSync, Mail, Workflow, Blocks, Star, Share2, Copy, Server, WifiOff, Layers, Compass, ArrowUpRight, FileText, Rocket, Clock, ScrollText } from "lucide-react";
 import PluginManagementPanel from "@/components/PluginManagementPanel";
+import LanguageSelect from "@/components/LanguageSelect";
 import { useTranslation } from "react-i18next";
 import { Browser } from "@capacitor/browser";
 import wechatSponsorQr from "@/assets/sponsor/weixin.jpg";
@@ -61,7 +62,6 @@ import {
   SettingsMobileTopBar,
 } from "./settings/shell/SettingsNavSidebar";
 import {
-  SETTINGS_NAV_GROUP_META,
   SETTINGS_TAB_META,
   type SettingsTabId,
 } from "./settings/shell/settingsNavMeta";
@@ -1302,19 +1302,7 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
             </span>
             <span className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t('language.label')}</span>
           </div>
-          <PlayfulSegmentedControl
-            layoutId="nowen-appearance-lang-pill"
-            ariaLabel={t('language.label')}
-            value={(i18n.resolvedLanguage || i18n.language) === "en" ? "en" : "zh-CN"}
-            onChange={(code) => {
-              try { localStorage.setItem("i18nextLng", code); } catch { /* ignore storage quota */ }
-              void i18n.changeLanguage(code);
-            }}
-            options={[
-              { value: "zh-CN", label: t('language.zh') },
-              { value: "en", label: t('language.en') },
-            ]}
-          />
+          <LanguageSelect />
         </SettingsBentoCard>
       </div>
 
@@ -1801,7 +1789,7 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
 
 const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
   function SettingsModal({ onClose, defaultTab = "appearance", defaultPreferencesPage }, ref) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<TabId>(defaultTab);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1809,7 +1797,6 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
   const shortcutSurface = detectShortcutSurface();
   const [currentUser, setCurrentUser] = useState<{ id: string; role?: string; username?: string; displayName?: string | null } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const isEnglish = (i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("en");
 
   const fetchCurrentUser = useCallback(() => {
     let cancelled = false;
@@ -2006,7 +1993,6 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
           title={t('settings.title')}
           siteTitle={siteConfig.title}
           appVersion={__APP_VERSION__}
-          isEnglish={isEnglish}
           tabs={SETTING_TABS}
           activeTab={activeTab}
           searchQuery={searchQuery}
@@ -2042,13 +2028,12 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
                   const activeItem = SETTING_TABS.find((tab) => tab.id === activeTab);
                   if (!activeItem || activeTab === "shortcuts" || activeTab === "about") return null;
                   const tabMeta = SETTINGS_TAB_META[activeTab];
-                  const groupMeta = SETTINGS_NAV_GROUP_META[tabMeta.group];
                   return (
                     <SettingsTabHero
                       icon={activeItem.icon}
                       title={activeItem.label}
-                      tagline={isEnglish ? tabMeta.taglineEn : tabMeta.taglineZh}
-                      groupLabel={isEnglish ? groupMeta.labelEn : groupMeta.labelZh}
+                      tagline={t(`settingsNav.tabs.${activeTab}`)}
+                      groupLabel={t(`settingsNav.groups.${tabMeta.group}`)}
                       badgeTone={tabMeta.badgeTone}
                       heroGlow={tabMeta.heroGlow}
                     />

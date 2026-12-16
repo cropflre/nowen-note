@@ -1,3 +1,4 @@
+import { isChineseLanguage } from "./locale";
 import type { i18n as I18nInstance } from "i18next";
 
 /**
@@ -248,7 +249,7 @@ export function installLegacySettingsI18nBridge(i18n: I18nInstance) {
   let settingsObserver: MutationObserver | null = null;
 
   const isEnglish = () =>
-    (i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("en");
+    !isChineseLanguage(i18n.resolvedLanguage || i18n.language);
 
   const apply = () => {
     scheduled = false;

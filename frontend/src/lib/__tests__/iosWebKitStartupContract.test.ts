@@ -1,3 +1,4 @@
+import { inlineBootLocales } from "../../../inlineBootLocales";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -37,8 +38,8 @@ describe("iOS WebKit startup contract", () => {
     const main = source("../../main.tsx");
 
     expect(main).not.toContain(".finally(renderApplication)");
-    expect(main).toContain("Promise.resolve()");
-    expect(main).toContain('reportBootError("mobile-local-first"');
+    expect(main).toContain("Promise.all([");
+    expect(main).toMatch(/reportBootError\("mobile-local-first", error, false\);\s*renderEntry\(\)/);
     expect(main).toContain("ApplicationBootErrorBoundary");
   });
 
@@ -51,7 +52,7 @@ describe("iOS WebKit startup contract", () => {
   });
 
   it("captures pre-React boot failures and offers safe diagnostics", () => {
-    const html = source("../../../index.html");
+    const html = inlineBootLocales(source("../../../index.html"));
     const splash = source("../bootSplash.ts");
 
     expect(html).toContain("__NOWEN_REPORT_BOOT_ERROR__");

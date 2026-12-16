@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { zhCNFileExplorerTranslations } from "@/i18n/fileExplorerTranslations";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 
 function read(relative: string): string {
   return readFileSync(path.resolve(__dirname, relative), "utf8");
@@ -39,7 +39,7 @@ describe("File page public-origin contract", () => {
     expect(source).toContain("updateFilePublicOrigin");
     expect(source).toContain("filePublicOrigin: siteConfig.filePublicOrigin, publicWebOrigin: siteConfig.publicWebOrigin");
     expect(source).toContain('user?.role === "admin"');
-    const copy = zhCNFileExplorerTranslations.fileExplorer.imageHost;
+    const copy = zhCNMessages.fileExplorer.imageHost;
     expect(copy.originSource.inherit).toBe("继承公开分享地址");
     expect(copy.originHelp).toContain("/api/f/*");
     expect(copy.originHelp).toContain("/api/attachments/*");

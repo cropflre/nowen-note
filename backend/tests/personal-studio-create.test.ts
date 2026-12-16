@@ -7,7 +7,8 @@ import { createPersonalStudioApp, parsePersonalAppSpec } from "../src/plugins/pe
 import pluginsRouter from "../src/routes/plugins.js";
 // The create page's template library is front-end data; import it directly so this contract can't drift.
 import { newStudioSpec, STUDIO_TEMPLATES } from "../../frontend/src/lib/personalApps.js";
-import { enExtensionCenterTranslations, zhCNExtensionCenterTranslations } from "../../frontend/src/i18n/extensionCenterTranslations.js";
+import enMessages from "../../frontend/src/i18n/locales/en.json" with { type: "json" };
+import zhCNMessages from "../../frontend/src/i18n/locales/zh-CN.json" with { type: "json" };
 
 // Create-app entry (Extension Platform Phase 4): the page asks whether Studio AI can run before it
 // offers an AI prompt, so users without a model get templates instead of a request that can only fail.
@@ -84,7 +85,7 @@ test("every template of the create page is a valid, savable Studio app in both l
     if (typeof value !== "string") throw new Error(`missing translation ${key}`);
     return value;
   };
-  const languages = [["zh-CN", zhCNExtensionCenterTranslations], ["en", enExtensionCenterTranslations]] as const;
+  const languages = [["zh-CN", zhCNMessages], ["en", enMessages]] as const;
   assert.equal(STUDIO_TEMPLATES.length, 7);
   for (const [language, tree] of languages) {
     for (const { id } of STUDIO_TEMPLATES) {

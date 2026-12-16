@@ -9,14 +9,15 @@ describe("settings preferences contract", () => {
   it("exposes an account-synced note-list divider switch without changing the updated-time placement", () => {
     const settings = source("../../components/settings/preferences/PreferencesPanel.tsx");
     const noteList = source("../../components/NoteList.tsx");
-    const copy = source("../../i18n/preferencesTranslations.ts");
 
     expect(settings).toContain('setPref("showNoteListDividers", checked)');
     expect(noteList).toContain("userPrefs.prefs.showNoteListDividers");
     expect(noteList).toContain('data-note-list-divider={showDivider ? "on" : "off"}');
     expect(noteList).toContain("border-b-app-border/70");
     expect(noteList).toContain('t("noteList.showDividers")');
-    expect(copy.match(/showNoteListDividers: \{/g)).toHaveLength(2);
+    for (const language of ["zh-CN", "en"]) {
+      expect(JSON.parse(source(`../../i18n/locales/${language}.json`)).preferences.items.showNoteListDividers.title).toBeTruthy();
+    }
   });
 
   it("removes the global updated-time switch while preserving functional note-list support", () => {

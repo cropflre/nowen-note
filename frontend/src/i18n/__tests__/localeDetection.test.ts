@@ -12,13 +12,20 @@ describe("frontend locale normalization and detection", () => {
     delete (window as unknown as { nowenDesktop?: unknown }).nowenDesktop;
   });
 
-  it("maps Chinese locales to zh-CN and all non-Chinese or empty locales to en", () => {
-    for (const locale of ["zh", "zh-CN", "zh-TW", "zh-HK", "zh-Hans", "zh_CN.UTF-8", "ZH-SG"]) {
+  it("区分简繁中文、日语与韩语，未知语言回退英文", () => {
+    for (const locale of ["zh", "zh-CN", "zh-Hans-HK", "zh-Hans", "zh_CN.UTF-8", "ZH-SG"]) {
       expect(normalizeAppLanguage(locale)).toBe("zh-CN");
       expect(isChineseLanguage(locale)).toBe(true);
     }
 
-    for (const locale of ["en", "en-US", "en-GB", "ja-JP", "ko-KR", "fr-FR", "de-DE", "C", "POSIX", "", null, undefined]) {
+    for (const locale of ["zh-TW", "zh_HK.UTF-8", "ZH-mo", "zh-Hant", "zh-Hant-CN"]) {
+      expect(normalizeAppLanguage(locale)).toBe("zh-TW");
+      expect(isChineseLanguage(locale)).toBe(true);
+    }
+    expect(normalizeAppLanguage("ja_JP.UTF-8")).toBe("ja");
+    expect(normalizeAppLanguage("KO-KR")).toBe("ko");
+
+    for (const locale of ["en", "en-US", "en-GB", "fr-FR", "de-DE", "C", "POSIX", "", null, undefined]) {
       expect(normalizeAppLanguage(locale)).toBe("en");
       expect(isChineseLanguage(locale)).toBe(false);
     }
@@ -59,7 +66,7 @@ describe("frontend locale normalization and detection", () => {
         navigatorLanguages: ["ja-JP", "zh-CN"],
         navigatorLanguage: "zh-CN",
       }),
-    ).toBe("en");
+    ).toBe("ja");
 
     expect(
       detectPreferredLanguage({
@@ -68,7 +75,7 @@ describe("frontend locale normalization and detection", () => {
         navigatorLanguages: ["zh-TW", "en-US"],
         navigatorLanguage: "en-US",
       }),
-    ).toBe("zh-CN");
+    ).toBe("zh-TW");
 
     expect(detectPreferredLanguage({})).toBe("en");
   });
@@ -85,6 +92,12 @@ describe("frontend locale normalization and detection", () => {
     await i18n.changeLanguage("zh-CN");
     expect(document.documentElement.lang).toBe("zh-CN");
     expect(setLanguage).toHaveBeenLastCalledWith("zh-CN");
+
+    for (const language of ["zh-TW", "ja", "ko"]) {
+      await i18n.changeLanguage(language);
+      expect(document.documentElement.lang).toBe(language);
+      expect(setLanguage).toHaveBeenLastCalledWith(language);
+    }
 
     expect(syncDocumentLanguage("fr-FR")).toBe("en");
     expect(document.documentElement.lang).toBe("en");

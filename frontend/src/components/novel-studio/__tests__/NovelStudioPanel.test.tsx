@@ -4,7 +4,7 @@ import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NoteEditorHandle } from "@/components/editors/types";
-import { zhCNNovelStudioTranslations } from "@/i18n/novelStudioTranslations";
+import zhCNMessages from "@/i18n/locales/zh-CN.json";
 import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
 import { applyLineEditsToText, type EditorLineEdit, type EditorLineRange } from "@/lib/editorLineModel";
 import { consumeMobileBack } from "@/lib/mobileBackNavigation";
@@ -220,7 +220,7 @@ const statusBar = () => document.querySelector("aside > [role=status]");
 beforeAll(async () => {
   await i18next.use(initReactI18next).init({
     lng: "zh-CN",
-    resources: { "zh-CN": { translation: zhCNNovelStudioTranslations } },
+    resources: { "zh-CN": { translation: zhCNMessages } },
     interpolation: { escapeValue: false },
   });
 });

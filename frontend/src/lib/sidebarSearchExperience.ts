@@ -1,3 +1,5 @@
+import i18n from "i18next";
+
 export const LEGACY_GLOBAL_SEARCH_SELECTOR = "[data-sidebar-search]";
 export const KNOWLEDGE_TREE_FILTER_SELECTOR = "[data-knowledge-tree-search]";
 export const SIDEBAR_SEARCH_SURFACE_SELECTOR =
@@ -67,10 +69,14 @@ export function applySidebarSearchExperience(root: ParentNode = document): boole
       filterSurface.dataset.treeFilterSurface = "true";
       changed = true;
     }
+    // 新版内容树会根据屏幕宽度和语言提供完整提示，兼容层只补齐旧版输入框。
+    if (treeFilter.dataset.searchScope && treeFilter.placeholder
+      && treeFilter.hasAttribute("aria-label") && treeFilter.hasAttribute("aria-description")
+      && !treeFilter.hasAttribute("title")) continue;
     const contentScope = treeFilter.dataset.searchScope === "content";
-    const placeholder = contentScope ? "搜索笔记标题与正文…" : "筛选目录与文档…";
-    const ariaLabel = contentScope ? "搜索笔记标题与正文" : "筛选当前目录中的文件夹与文档";
-    const description = contentScope ? "搜索笔记标题与正文" : "仅筛选当前内容树，不搜索笔记正文";
+    const placeholder = contentScope ? i18n.t("auditI18n.searchContentPlaceholder") : i18n.t("auditI18n.filterTreePlaceholder");
+    const ariaLabel = contentScope ? i18n.t("auditI18n.searchContentLabel") : i18n.t("auditI18n.filterTreeLabel");
+    const description = contentScope ? i18n.t("auditI18n.searchContentLabel") : i18n.t("auditI18n.filterTreeDescription");
     if (treeFilter.placeholder !== placeholder) {
       treeFilter.placeholder = placeholder;
       changed = true;

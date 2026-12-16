@@ -1,3 +1,4 @@
+import { inlineBootLocales } from "./inlineBootLocales"
 import path from "path"
 import fs from "node:fs"
 import react from "@vitejs/plugin-react"
@@ -30,7 +31,11 @@ export default defineConfig(({ mode }) => ({
   // 使用相对 base，确保 file:// 下 /assets 不会解析到磁盘根目录。
   base: process.env.VITE_NOWEN_CLOUDFLARE === "1" ? "/" : "./",
   root: path.resolve(__dirname),
-  plugins: [react(), reactFlowWithoutBigInt()],
+  plugins: [
+    react(),
+    reactFlowWithoutBigInt(),
+    { name: "nowen:boot-locales", transformIndexHtml: inlineBootLocales },
+  ],
   define: {
     // 编译期常量；使用 JSON.stringify 确保是带引号的字符串字面量
     __APP_VERSION__: JSON.stringify(

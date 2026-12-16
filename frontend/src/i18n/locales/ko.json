@@ -1,0 +1,2055 @@
+{
+  "typography": {
+    "auto": "기본값",
+    "cancel": "취소",
+    "serif": "세리프",
+    "mono": "고정폭"
+  },
+  "noteTemplatePicker": {
+    "loadFailed": "템플릿을 불러오지 못했습니다. 다시 시도하세요.",
+    "createFailed": "템플릿으로 노트를 만들지 못했습니다. 다시 시도하세요.",
+    "deleteTitle": "템플릿을 삭제할까요?",
+    "deleteDescription": "‘{{name}}’ 템플릿과 별도로 저장된 첨부 파일 스냅샷을 삭제합니다. 이미 만든 노트에는 영향이 없습니다.",
+    "delete": "삭제",
+    "deleteFailed": "템플릿을 삭제하지 못했습니다. 다시 시도하세요.",
+    "manage": "템플릿 관리",
+    "create": "템플릿으로 만들기",
+    "manageDescription": "현재 작업 공간의 템플릿을 보고 관리 권한이 있는 항목을 삭제할 수 있습니다.",
+    "createDescription": "대상 작업 공간의 템플릿을 선택하면 지정한 위치에 노트를 만듭니다.",
+    "close": "템플릿 선택 닫기",
+    "reload": "템플릿 새로고침",
+    "managementHelp": "노트 메뉴에서 ‘템플릿으로 저장’을 선택하세요. 개인 템플릿은 비공개입니다. 작업 공간 템플릿은 멤버와 공유 폴더를 편집할 수 있는 공동 작업자가 사용할 수 있습니다. 공동 작업자는 권한이 있는 폴더에서 ‘템플릿으로 만들기’를 선택할 수 있습니다.",
+    "loading": "템플릿 불러오는 중…",
+    "empty": "아직 템플릿이 없습니다",
+    "emptyHint": "노트 메뉴에서 템플릿으로 저장하세요.",
+    "richText": "서식 있는 텍스트",
+    "updatedAt": "수정일 {{date}}",
+    "deleteNamed": "‘{{name}}’ 템플릿 삭제",
+    "processing": "처리 중"
+  },
+  "auditI18n": {
+    "resizeNode": "노드 크기 조절",
+    "pathPrefix": "경로 접두사",
+    "promptPack": "프롬프트 모음",
+    "newContentName": "새 항목 이름",
+    "confirmCreate": "만들기",
+    "cancelCreate": "만들기 취소",
+    "passwordProtected": "비밀번호로 보호됨",
+    "pinned": "고정됨",
+    "favorited": "즐겨찾기에 추가됨",
+    "shared": "공유됨",
+    "inherited": "상속됨",
+    "newDocument": "새 문서",
+    "more": "더 보기",
+    "newRootFolder": "새 최상위 폴더",
+    "moreTreeActions": "트리 작업 더 보기",
+    "clearFilter": "필터 지우기",
+    "clearSearch": "검색 지우기",
+    "setTreeDepth": "트리 표시 깊이 설정",
+    "depth": "깊이",
+    "refreshTree": "트리 새로고침",
+    "refreshContent": "내용 새로고침",
+    "refreshDirectory": "디렉터리 새로고침",
+    "treeActions": "트리 작업",
+    "contentUnavailable": "일시적으로 내용을 볼 수 없습니다",
+    "connectionNotReady": "아직 연결을 준비하고 있을 수 있습니다. 노트 데이터에는 영향이 없습니다.",
+    "reload": "새로고침",
+    "showErrorDetails": "오류 상세 정보 표시",
+    "createRootHint": "위의 + 버튼으로 최상위 폴더를 만든 후 트리에 문서를 추가하세요.",
+    "sharedWithMe": "나와 공유된 항목",
+    "sharedLoadFailed": "공유한 내용을 불러오지 못했습니다",
+    "retry": "다시 시도",
+    "moveToRoot": "최상위로 이동",
+    "browseMode": "콘텐츠 보기 방식",
+    "recent": "최근",
+    "all": "전체",
+    "searchShortcut": "단축키 Ctrl+K",
+    "quickTreeActions": "트리 빠른 작업",
+    "goBack": "뒤로",
+    "recentlyUsed": "최근 사용",
+    "recentSort": "최근 목록 정렬 순서",
+    "shortcuts": "단축키",
+    "automations": "자동화",
+    "dataAndSync": "데이터 및 동기화",
+    "sync": "동기화",
+    "shareFooterPlaceholder": "Nowen Note로 공유됨",
+    "content": "콘텐츠",
+    "myNotes": "내 노트",
+    "personalContent": "개인 콘텐츠",
+    "splitDocument": "문서 분할",
+    "searchContentPlaceholder": "노트 제목 및 내용 검색…",
+    "searchPlaceholder": "검색…",
+    "filterPlaceholder": "필터…",
+    "filterTreePlaceholder": "폴더 및 문서 필터링…",
+    "searchContentLabel": "노트 제목 및 내용 검색",
+    "filterTreeLabel": "현재 디렉터리의 폴더 및 문서 필터링",
+    "filterTreeDescription": "본문 검색 없이 트리 필터링",
+    "currentWorkspace": "현재 작업 공간",
+    "notebookCount": "현재 작업 공간에 노트북 {{count}}개",
+    "notebookCount_one": "현재 작업 공간에 노트북 {{count}}개",
+    "notebookCount_other": "현재 작업 공간에 노트북 {{count}}개",
+    "searchScope": "검색 범위",
+    "tree": "트리",
+    "fullText": "전체 텍스트",
+    "treeNames": "폴더 및 문서 이름",
+    "noteContents": "노트 제목 및 내용"
+  },
+  "treeConflict": {
+    "remote": "클라우드"
+  },
+  "offlineAvailability": {
+    "stepLabels": {
+      "attachments": "파일"
+    }
+  },
+  "trashCenter": {
+    "all": "전체",
+    "restore": "복원",
+    "selected": "{{count}}개 선택됨",
+    "emptyState": "휴지통이 비어 있습니다",
+    "retry": "다시 시도"
+  },
+  "common": {
+    "cancel": "취소",
+    "chars": "자",
+    "confirm": "확인",
+    "save": "저장",
+    "expand": "사이드바 펼치기",
+    "collapse": "사이드바 접기",
+    "expandList": "노트 목록 펼치기",
+    "collapseList": "노트 목록 접기",
+    "saving": "저장 중…",
+    "delete": "삭제",
+    "rename": "이름 변경",
+    "open": "열기",
+    "close": "닫기",
+    "loading": "불러오는 중…",
+    "current": "현재",
+    "untitledNote": "제목 없는 노트",
+    "newNotebook": "새 노트북",
+    "justNow": "방금 전",
+    "minutesAgo": "{{count}}분 전",
+    "hoursAgo": "{{count}}시간 전",
+    "daysAgo": "{{count}}일 전",
+    "secondsAgo": "{{count}}초 전",
+    "noteCount": "노트 {{count}}개",
+    "noNotes": "노트가 없습니다",
+    "noNotesHint": "아래 버튼을 눌러 첫 노트를 만들어 보세요",
+    "newNote": "새 노트",
+    "needNotebookFirst": "먼저 노트북을 만들어 주세요",
+    "needNotebookFirstTitle": "노트북이 없습니다",
+    "createNotebookNow": "노트북 만들기",
+    "selectNotebook": "노트북 선택",
+    "selectNotebookHint": "이 노트를 저장할 노트북을 선택하세요",
+    "createdBy": "작성자 {{name}}",
+    "unknownUser": "알 수 없는 사용자",
+    "cut": "잘라내기",
+    "paste": "붙여넣기",
+    "unknownError": "알 수 없는 오류",
+    "back": "뒤로",
+    "clear": "지우기",
+    "copied": "복사됨",
+    "copy": "복사",
+    "copyFailed": "복사 실패",
+    "more": "더 보기",
+    "noteLockedCannotEdit": "잠긴 노트는 편집할 수 없습니다",
+    "reset": "초기화",
+    "untitled": "제목 없음",
+    "operationFailed": "작업 실패",
+    "saved": "저장됨",
+    "share": "공유"
+  },
+  "auth": {
+    "verifying": "본인 확인 중…",
+    "loginFailed": "로그인 실패",
+    "retryConnection": "다시 시도",
+    "loginSessionError": "로그인 후 로컬 세션을 처리하지 못했습니다. 다시 시도하거나 앱 로그를 확인하세요.",
+    "appTitle": "Nowen Note",
+    "subtitle": "개인 지식 베이스에 오신 것을 환영합니다",
+    "subtitleClient": "개인 지식 베이스에 연결하세요",
+    "username": "사용자 이름",
+    "usernamePlaceholder": "사용자 이름 입력",
+    "password": "비밀번호",
+    "loginButton": "로그인",
+    "rememberMe": "계정과 비밀번호 기억하기",
+    "autoLogin": "다음부터 자동 로그인",
+    "defaultCredentials": "기본값: admin / admin123",
+    "serverAddress": "서버 주소",
+    "serverPlaceholder": "예: 192.168.1.100:3001 또는 note.example.com",
+    "serverHint": "포트와 하위 경로를 포함하여 평소 Nowen에 접속하는 전체 주소를 붙여넣으세요",
+    "serverRequired": "서버 주소를 입력하세요",
+    "resetServer": "서버 설정 지우기",
+    "continueLocal": "이 기기에서만 계속하기",
+    "localModeNote": "데이터는 이 기기에 저장됩니다. 로그인 후 동기화를 켜면 노트가 서버와 자동으로 동기화됩니다.",
+    "clientNote": "서버가 실행 중이고 연결할 수 있는지 확인하세요",
+    "ugreenAccess": {
+      "title": "UGREEN 인증 필요",
+      "description": "UGREEN 게이트웨이에서 앱 로그인을 차단했습니다. 먼저 UGREEN에 로그인한 후 웹에서 Nowen Note를 사용하세요.",
+      "desktopDescription": "Nowen Note 보안 창에서 UGREEN에 로그인한 후 원격 작업 공간으로 이동합니다.",
+      "button": "시스템 브라우저에서 열기",
+      "desktopButton": "앱에서 열기",
+      "opening": "UGREEN 여는 중…",
+      "desktopOpening": "앱 창 여는 중…",
+      "waiting": "UGREEN 창에서 인증을 마치면 자동으로 로그인이 계속됩니다.",
+      "authorizing": "UGREEN 응답 대기 중",
+      "cancelled": "UGREEN 인증이 완료되지 않았습니다. 다시 로그인하세요.",
+      "privacy": "비밀번호는 UGREEN에만 전송되며 Nowen은 이를 읽거나 저장하지 않습니다",
+      "openFailed": "UGREEN 인증 창을 열 수 없습니다. 다시 시도하세요."
+    },
+    "loginTab": "로그인",
+    "registerTab": "회원가입",
+    "registerSubtitle": "계정을 만들어 작업 공간에 참여하세요",
+    "registerButton": "계정 만들기",
+    "registerHint": "가입하면 이 지식 베이스 작업 공간에 참여하게 됩니다",
+    "registerClosed": "관리자가 공개 가입을 비활성화했습니다",
+    "registerDisabled": "공개 가입이 비활성화되어 있습니다. 관리자에게 문의하세요",
+    "registerFailed": "가입 실패",
+    "usernameInvalid": "사용자 이름은 영문자, 숫자, _, -, .으로 3~32자여야 합니다",
+    "passwordTooShort": "비밀번호는 6자 이상이어야 합니다",
+    "passwordMismatch": "비밀번호가 일치하지 않습니다",
+    "emailInvalid": "이메일 형식이 올바르지 않습니다",
+    "displayNameOptional": "표시 이름(선택)",
+    "displayNamePlaceholder": "다른 멤버에게 표시됩니다",
+    "emailOptional": "이메일(선택)",
+    "confirmPassword": "비밀번호 확인",
+    "usernameRegisterPlaceholder": "영문자와 숫자 3~32자",
+    "twoFactor": {
+      "title": "2단계 인증",
+      "prompt": "{{username}} 계정으로 로그인합니다. 인증 앱의 6자리 코드를 입력하세요.",
+      "codeLabel": "인증 코드",
+      "codeHint": "일회용 복구 코드(xxxxx-xxxxx)도 사용할 수 있습니다",
+      "codeRequired": "코드를 입력하세요",
+      "verifyButton": "인증 후 로그인",
+      "verifyFailed": "잘못된 코드입니다",
+      "ticketExpired": "인증 시간이 만료되었습니다. 다시 로그인하세요.",
+      "backToLogin": "← 비밀번호 로그인으로 돌아가기"
+    },
+    "loginHistory": {
+      "title": "로그인한 계정",
+      "shortTitle": "계정",
+      "recentAccounts": "최근 계정",
+      "showAll": "모두 보기",
+      "collapse": "접기",
+      "addAccount": "다른 계정으로 로그인",
+      "reauth": "다시 로그인",
+      "synced": "동기화됨",
+      "localSyncBanner": "이 로컬 작업 공간은 {{target}} 대상과 동기화됩니다",
+      "manageSync": "동기화 설정",
+      "sessionExpired": "세션이 만료되었습니다. 비밀번호를 다시 입력하세요.",
+      "connectFailed": "대상 서버에 연결할 수 없습니다. 현재 계정은 변경되지 않았습니다.",
+      "storageFailed": "보안 저장소를 읽을 수 없습니다. 현재 계정은 변경되지 않았습니다.",
+      "remove": "로그인 기록 삭제",
+      "removeConfirm": "{{username}} 계정의 로그인 기록을 삭제할까요?",
+      "removeFailed": "로그인 기록 삭제 실패"
+    },
+    "localDesktopLogin": {
+      "title": "로컬 관리자 로그인",
+      "description": "데스크톱 내장 서비스의 관리자 계정입니다. 로그인에 성공하면 더 이상 표시되지 않습니다.",
+      "address": "주소",
+      "username": "계정",
+      "password": "비밀번호",
+      "role": "역할",
+      "roleAdmin": "관리자",
+      "fillButton": "로컬 계정 입력"
+    },
+    "demoBanner": {
+      "title": "데모 환경",
+      "desc": "데모 계정 {{username}} / {{password}}로 체험하세요. 데이터는 주기적으로 초기화될 수 있습니다.",
+      "fillButton": "데모 계정 입력"
+    },
+    "serverAddressInvalid": "서버 주소를 확인하세요.",
+    "serverUnreachable": "현재 서버에 연결할 수 없습니다. 다시 시도하세요.",
+    "gatewayVerificationRequired": "브라우저에서 이 주소를 열고 인증을 완료한 후 다시 시도하세요.",
+    "invalidCredentials": "사용자 이름 또는 비밀번호가 올바르지 않습니다.",
+    "openInBrowser": "웹 페이지 열기",
+    "signingIn": "로그인 중…"
+  },
+  "sidebar": {
+    "emptyTrash": "휴지통 비우기",
+    "emptyTrashConfirmTitle": "휴지통 비우기",
+    "emptyTrashConfirm": "휴지통에서 노트 {{count}}개를 영구 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
+    "emptyTrashSuccess": "노트 {{count}}개를 영구 삭제했습니다",
+    "emptyTrashSkipped": "노트 {{count}}개를 삭제하고 잠긴 노트 {{skipped}}개는 건너뛰었습니다",
+    "emptyTrashEmpty": "휴지통이 이미 비어 있습니다",
+    "emptyTrashFailed": "휴지통을 비우지 못했습니다",
+    "templateManagement": "템플릿",
+    "newNote": "새 노트",
+    "newMarkdownNote": "새 Markdown 노트",
+    "importWordNote": "Word 문서 가져오기",
+    "importUrlNote": "URL에서 글 가져오기",
+    "importUrlPrompt": "WeChat 글 주소를 붙여넣으세요(https://mp.weixin.qq.com/s/...)",
+    "newSubNotebook": "새 하위 노트북",
+    "railMode": {
+      "switchTo": {
+        "icon": "아이콘만 표시",
+        "label": "아이콘과 이름 표시",
+        "hidden": "탐색 모음 숨기기"
+      }
+    },
+    "showMobileRail": "바로가기 표시",
+    "hideMobileRail": "바로가기 숨기기",
+    "expandMobileControls": "트리 도구 펼치기",
+    "collapseMobileControls": "트리 도구 접기",
+    "exportNotebookAsMarkdown": "Markdown으로 내보내기",
+    "deleteNotebook": "노트북 삭제",
+    "moveNotebook": "다음으로 이동…",
+    "moveNotebookTitle": "노트북 이동",
+    "moveToRoot": "최상위로 이동",
+    "moveCannotSelf": "자기 자신이나 하위 노트북으로 이동할 수 없습니다",
+    "moveSuccess": "노트북을 이동했습니다",
+    "moveFailed": "이동 실패",
+    "dropAsChild": "여기에 놓아 하위 노트북으로 만들기",
+    "allNotes": "모든 노트",
+    "recentNotes": "최근 편집한 노트",
+    "quickViews": "빠른 보기",
+    "tasks": "할 일",
+    "taskCount": "할 일 {{count}}개",
+    "taskCount_plural": "할 일 {{count}}개",
+    "mindMaps": "마인드맵",
+    "aiChat": "AI 채팅",
+    "diary": "짧은 글",
+    "fileManager": "파일",
+    "shareManagement": "공유 관리",
+    "favorites": "즐겨찾기",
+    "journals": "일기",
+    "trash": "휴지통",
+    "searchPlaceholder": "노트 검색…",
+    "navigation": "탐색",
+    "navWorkspace": "작업 공간",
+    "navModules": "모듈",
+    "navTools": "도구",
+    "notebooks": "노트북",
+    "collapseAllNotebooks": "모두 접기",
+    "expandAllNotebooks": "모두 펼치기",
+    "tags": "태그",
+    "noTags": "태그 없음",
+    "searchTags": "태그 검색…",
+    "clearTagSearch": "태그 검색 지우기",
+    "noTagMatches": "일치하는 태그 없음",
+    "settings": "설정",
+    "logout": "로그아웃",
+    "loginAndSync": "로그인 및 동기화",
+    "accountMenu": "계정",
+    "currentLocalAccount": "현재 계정: 로컬",
+    "currentCloudAccount": "현재 계정: 클라우드",
+    "logoutSession": "이 세션에서 로그아웃",
+    "logoutDesktop": "로그아웃",
+    "switchAccount": "계정 전환",
+    "changeServer": "서버 변경",
+    "resetLocalAutoLogin": "로컬 자동 로그인 초기화",
+    "switchToCloud": "클라우드 계정으로 전환",
+    "switchToCloudShort": "클라우드",
+    "switchToLocal": "로컬 오프라인 모드로 돌아가기",
+    "switchToLocalShort": "로컬",
+    "switchToLocalConfirm": "로컬 오프라인 모드로 돌아갈까요? 클라우드 데이터는 삭제되지 않으며 로컬 데이터도 계속 사용할 수 있습니다.",
+    "switchToLocalConfirmWithQueue": "로컬 오프라인 모드로 돌아갈까요? 이 계정에 동기화되지 않은 변경 사항이 있으며 전환하면 해당 변경 사항이 삭제됩니다. 클라우드 데이터는 삭제되지 않습니다.",
+    "resumeAccount": "로그인한 계정으로 돌아가기",
+    "resumeAccountShort": "계정",
+    "loginOtherAccount": "다른 계정으로 로그인",
+    "loginOtherAccountShort": "로그인",
+    "deleteNotebookTitle": "노트북 삭제",
+    "deleteNotebookConfirm": "‘{{name}}’ 노트북을 삭제할까요? 하위 노트북을 포함한 모든 노트가 휴지통으로 이동합니다. 나중에 복원하거나 영구 삭제할 수 있습니다.",
+    "deleteNoteConfirm": "이 노트를 휴지통으로 이동할까요?",
+    "deleteNoteTitle": "노트 삭제",
+    "confirmDelete": "삭제 확인",
+    "confirmDeleteNote": "삭제 확인",
+    "confirmDeleteTag": "‘{{name}}’ 태그를 삭제할까요? 모든 노트에서 제거됩니다.",
+    "deleteTagTitle": "태그 삭제",
+    "changeIcon": "아이콘 변경",
+    "emojiObjects": "사물",
+    "emojiSmileys": "표정",
+    "emojiTech": "기술",
+    "emojiNature": "자연",
+    "emojiFood": "음식",
+    "dailyRecords": "일상 기록",
+    "issues": "이슈",
+    "notifications": "알림",
+    "finance": "가계부"
+  },
+  "noteList": {
+    "moveTo": "다음으로 이동…",
+    "moveNote": "노트 이동",
+    "moveButton": "이동",
+    "noNotebooks": "노트북 없음",
+    "restoreNote": "노트 복원",
+    "permanentDelete": "영구 삭제",
+    "unpin": "고정 해제",
+    "pin": "고정",
+    "unfavorite": "즐겨찾기 해제",
+    "favorite": "즐겨찾기 추가",
+    "lock": "노트 잠금",
+    "unlock": "노트 잠금 해제",
+    "export": "내보내기…",
+    "exportAsMarkdown": "Markdown",
+    "exportAsMarkdownZip": "Markdown 및 첨부 파일(ZIP)",
+    "exportAsPDF": "PDF로 내보내기",
+    "exportAsImage": "이미지로 내보내기",
+    "exportAsWord": "Word로 내보내기",
+    "moveToTrash": "휴지통으로 이동",
+    "noteMovedToTrash": "이 노트는 휴지통으로 이동되었습니다",
+    "noteDeleted": "이 노트는 삭제되었습니다",
+    "allNotes": "모든 노트",
+    "notebook": "노트북",
+    "search": "검색: {{query}}",
+    "matchedTitle": "제목 일치",
+    "matchedContent": "내용 일치",
+    "tag": "태그",
+    "note": "노트",
+    "dateFilter": "수정일로 필터링",
+    "filterDate": "수정일",
+    "calendarTitle": "노트 달력",
+    "calendarSubtitle": "마지막 수정일로 노트 필터링",
+    "clearFilter": "지우기",
+    "sortBy": "정렬 기준",
+    "listOptions": "목록 옵션",
+    "searchFavorites": "즐겨찾는 노트 검색",
+    "searchFavoritesPlaceholder": "즐겨찾기 검색…",
+    "clearFavoritesSearch": "즐겨찾기 검색 지우기",
+    "favoritesSearchMatchCount": "일치하는 즐겨찾기 {{count}}개",
+    "displaySettings": "표시 설정",
+    "filters": "필터",
+    "activeDateFilter": "수정일: {{date}}",
+    "removeTagFilter": "태그 필터 삭제: {{name}}",
+    "matchCount": "{{count}}개 일치",
+    "titleOnly": "제목만",
+    "mindmapPreview": "마인드맵",
+    "diagramPreview": "다이어그램",
+    "showUpdatedTime": "수정 시간 표시",
+    "pinnedFirst": "노트를 상단에 고정",
+    "pinnedGroupTitle": "고정됨",
+    "recentNotes": "최근 편집한 노트",
+    "recentEmpty": "최근 편집한 노트 없음",
+    "recentGroupToday": "오늘",
+    "recentGroupYesterday": "어제",
+    "recentGroupLast7Days": "지난 7일",
+    "recentGroupLast30Days": "지난 30일",
+    "recentGroupEarlier": "이전",
+    "showDividers": "노트 구분선 표시",
+    "sortManual": "수동",
+    "reorderNotes": "노트 순서 변경",
+    "doneReordering": "순서 변경 완료",
+    "reorderModeHint": "핸들을 드래그하여 순서 변경",
+    "dragHandleAria": "드래그하여 순서 변경",
+    "reorderDone": "완료",
+    "sortUpdatedAt": "수정일",
+    "sortCreatedAt": "생성일",
+    "sortTitle": "제목",
+    "sortAsc": "오름차순",
+    "sortDesc": "내림차순",
+    "calendarYear": "년 ",
+    "calendarMonth": "월",
+    "weekSun": "일",
+    "weekMon": "월",
+    "weekTue": "화",
+    "weekWed": "수",
+    "weekThu": "목",
+    "weekFri": "금",
+    "weekSat": "토",
+    "pullToRefresh": "당겨서 새로고침",
+    "releaseToRefresh": "놓아서 새로고침",
+    "refreshing": "새로고침 중…",
+    "loadErrorTitle": "노트를 불러오지 못했습니다",
+    "routeUnavailableHint": "현재 노트를 열 수 없어 목록으로 돌아왔습니다. 비밀번호로 보호된 폴더는 먼저 잠금을 해제하세요.",
+    "loadErrorDesc": "서버에 연결할 수 없으며 이 기기에 오프라인 캐시가 없습니다. 주소와 네트워크를 확인한 후 다시 시도하세요.",
+    "androidLocalhostServerError": "Android에서는 컴퓨터의 localhost / 127.0.0.1에 접근할 수 없습니다. LAN IP 주소 또는 도메인을 사용하세요.",
+    "retryLoad": "다시 시도",
+    "reloginOrChangeServer": "다시 로그인 / 서버 변경",
+    "cannotCreateInTrash": "휴지통에는 노트를 만들 수 없습니다. 다른 화면으로 이동하세요",
+    "trashEmptyTitle": "휴지통이 비어 있습니다",
+    "trashEmptyHint": "삭제한 노트가 여기에 임시로 표시됩니다",
+    "noteCreatedInNotebook": "‘{{name}}’에 새 노트를 만들었습니다",
+    "createFailed": "노트 만들기 실패",
+    "selectedCount": "{{count}}개 선택됨",
+    "moveSelected": "선택 항목 이동",
+    "trashSelected": "휴지통으로 이동",
+    "clearSelection": "선택 해제",
+    "moveNotesTitle": "노트 {{count}}개 이동",
+    "bulkMoveSuccess": "노트 {{count}}개를 이동했습니다",
+    "bulkMoveFailed": "이동 실패: {{error}}",
+    "bulkMovePartial": "{{success}}개 이동, {{failed}}개 실패",
+    "bulkTrashSuccess": "노트 {{count}}개를 휴지통으로 이동했습니다",
+    "bulkAiTags": "AI 태그",
+    "bulkAiTagsTip": "선택한 모든 노트에 태그 생성",
+    "bulkAiTagsDone": "노트 {{count}}개에 태그를 생성했습니다",
+    "bulkAiTagsPartial": "{{ok}}개 완료, {{fail}}개 실패",
+    "bulkAiClassify": "AI 분류",
+    "bulkAiClassifyTip": "자동 분류(신뢰도 60% 이상만 이동)",
+    "bulkAiClassifyDone": "분류 완료: {{moved}}개 이동, {{skipped}}개 건너뜀, {{failed}}개 실패",
+    "bulkAiNoEligible": "대상 노트가 없습니다. 비어 있거나 잠긴 노트는 건너뜁니다",
+    "bulkAiTooMany": "한 번에 {{limit}}개까지 선택할 수 있습니다",
+    "bulkAiCrossWs": "작업 공간별로 나누어 진행하세요",
+    "multiSelectHint": "Ctrl/Cmd 클릭으로 여러 개 선택, Shift 클릭으로 범위 선택",
+    "restoreNotebookTrashed": "원래 노트북이 삭제되었습니다. 노트북을 복원하거나 새로 만든 후 다시 시도하세요.",
+    "bulkAiClassifyConfirmMove": "선택 항목 이동({{count}})",
+    "bulkAiClassifyConfirmSubtitle": "추천 {{count}}개. 체크를 해제하면 제외됩니다. 확인 후 노트가 이동됩니다.",
+    "bulkAiClassifyConfirmTitle": "AI 분류 추천 확인",
+    "bulkAiClassifyDone2": "분류 완료: {{moved}}개 이동, {{failed}}개 실패",
+    "bulkAiClassifyNoPlan": "이동할 추천 항목 없음({{skipped}}개 건너뜀, {{failed}}개 실패)",
+    "bulkAiClassifyPartial": "AI 이동 추천 {{matched}}개, {{skipped}}개 건너뜀, {{failed}}개 실패",
+    "bulkAiClassifyScanning": "AI 분석 중",
+    "bulkAiClassifySelectAll": "모두 선택",
+    "bulkAiClassifyUnselectAll": "모두 해제",
+    "childFolders": "하위 폴더",
+    "currentFolderCount": "이 폴더 {{direct}}개 · 전체 {{total}}개",
+    "currentLevel": "이 폴더",
+    "dropToImportHint": "‘{{name}}’에 가져오기 · .md / .docx / .pptx / .xlsx / .html / .txt 지원",
+    "dropToImportTitle": "놓아서 가져오기",
+    "folderNoteCount": "노트 {{count}}개",
+    "folderScope": "폴더 표시 범위",
+    "includeSubfolders": "하위 폴더",
+    "loadFailed": "노트를 불러오지 못했습니다",
+    "noDirectNotes": "이 단계에 문서가 없습니다. 위의 하위 폴더를 여세요.",
+    "noNotesForTagCombo": "일치하는 태그 조합의 노트가 없습니다",
+    "noNotesForTagComboHint": "태그 필터를 줄여 보세요",
+    "noRecursiveNotes": "이 폴더와 하위 폴더에 문서가 없습니다",
+    "openFileFailed": "파일 열기 실패",
+    "openFileSuccess": "파일 열림: {{name}}",
+    "recursiveFolderCount": "전체 {{total}}개",
+    "unknownNotebook": "알 수 없는 노트북",
+    "untitled": "제목 없음",
+    "movedToTrash": "휴지통으로 이동했습니다"
+  },
+  "share": {
+    "outline": {
+      "title": "개요"
+    }
+  },
+  "editor": {
+    "selectNote": "편집할 노트를 선택하세요",
+    "orCreateNew": "또는 새 노트를 만드세요",
+    "back": "뒤로",
+    "moveToNotebook": "다른 노트북으로 이동",
+    "moveToLabel": "다음으로 이동…",
+    "aiClassifyAction": "AI 노트북 추천",
+    "aiClassifyLoading": "AI 분석 중…",
+    "aiClassifyTip": "노트 내용에 맞는 노트북 추천",
+    "aiClassifyNoSuggestion": "더 적합한 노트북을 찾지 못했습니다",
+    "aiClassifyFailed": "AI 분류 요청 실패",
+    "unpinTooltip": "고정 해제",
+    "pinTooltip": "고정",
+    "unfavoriteTooltip": "즐겨찾기 해제",
+    "favoriteTooltip": "즐겨찾기 추가",
+    "searchInNote": "노트 내 검색",
+    "trashTooltip": "휴지통으로 이동",
+    "lockTooltip": "노트 잠금",
+    "unlockTooltip": "노트 잠금 해제",
+    "lockedBanner": "잠긴 노트입니다. 편집하려면 자물쇠 아이콘을 눌러 잠금을 해제하세요.",
+    "hideOutline": "개요 숨기기",
+    "showOutline": "개요 표시",
+    "shareNote": "노트 공유",
+    "shareMindMap": "마인드맵 공유",
+    "versionHistory": "버전 기록",
+    "noteComments": "노트 댓글",
+    "attachments": "첨부 파일",
+    "aiGenerateTitle": "AI 제목 생성",
+    "aiTitleApplied": "AI 제목을 적용했습니다",
+    "aiTitleFailed": "AI 제목 생성 실패",
+    "aiSuggestTags": "AI 태그 추천",
+    "aiTagsFailed": "AI 태그 추천 실패",
+    "aiSummary": "AI 요약",
+    "aiGenMindMap": "AI 마인드맵",
+    "aiGenFlowchart": "AI 순서도",
+    "aiSummaryGenerating": "요약 중…",
+    "aiSummaryTitle": "노트 요약",
+    "aiSummaryEmptyContent": "빈 노트는 요약할 수 없습니다",
+    "aiSummaryEmptyResult": "AI가 유효한 요약을 반환하지 않았습니다",
+    "aiSummaryCopy": "복사",
+    "aiSummaryCopied": "복사됨",
+    "aiSummaryAppend": "끝에 추가",
+    "aiSummaryAppended": "노트에 추가했습니다",
+    "aiSummaryRegenerate": "다시 생성",
+    "aiSummaryClose": "닫기",
+    "outline": "개요",
+    "noHeadings": "제목 없음",
+    "noHeadingsHint": "제목 1~3을 사용하면 개요가 생성됩니다",
+    "untitled": "제목 없음",
+    "saving": "저장 중…",
+    "allSaved": "모든 변경 사항을 저장했습니다",
+    "saveFailed": "저장 실패. 클릭하여 다시 시도",
+    "justSaved": "방금 저장됨",
+    "savedSecondsAgo": "{{count}}초 전 저장됨",
+    "savedMinutesAgo": "{{count}}분 전 저장됨",
+    "savedHoursAgo": "{{count}}시간 전 저장됨",
+    "clickToSync": "클릭하여 동기화",
+    "savingStatus": "저장 중…",
+    "savedStatus": "저장됨",
+    "saveFailedStatus": "저장 실패",
+    "saveFailedDraftKept": "네트워크가 불안정합니다. 변경 사항은 이 기기에 저장되며 연결이 복구되면 동기화됩니다.",
+    "draftFound": "저장하지 않은 변경 사항이 있습니다",
+    "draftRestore": "복원",
+    "draftDiscard": "버리기",
+    "draftRestored": "저장하지 않은 변경 사항을 복원했습니다",
+    "queuedStatus": "대기 중",
+    "offlineStatus": "오프라인",
+    "queued": "기기에 저장했습니다. 온라인 상태가 되면 동기화됩니다",
+    "offline": "현재 오프라인입니다",
+    "synced": "동기화됨",
+    "sync": "동기화",
+    "newNoteShortcut": "빠른 노트 만들기",
+    "noteLoading": "노트 불러오는 중…",
+    "modeSwitch": {
+      "toMd": "Markdown에서 서식 있는 텍스트로 전환",
+      "toTiptap": "서식 있는 텍스트에서 Markdown으로 전환",
+      "switching": "편집기 전환 중…",
+      "syncingTitle": "공동 편집 동기화가 완료되면 전환할 수 있습니다",
+      "syncingToast": "공동 편집 동기화 중입니다. 잠시 후 다시 시도하세요",
+      "forceHint": "한 번 더 클릭하여 강제로 전환",
+      "switchingLabel": "전환 중…",
+      "successToMd": "Markdown 편집기로 전환했습니다",
+      "successToTiptap": "서식 있는 텍스트 편집기로 전환했습니다",
+      "failRollback": "변환한 내용을 저장하지 못해 이전 상태로 되돌렸습니다"
+    },
+    "htmlPreview": {
+      "banner": "가져온 HTML 서식을 유지하기 위해 읽기 전용으로 표시합니다",
+      "fullPageBanner": "원본 페이지를 그대로 보여 주기 위해 iframe으로 표시합니다",
+      "switchToEdit": "서식 있는 텍스트로 변환",
+      "switchToEditTooltip": "서식 있는 텍스트로 변환하여 편집(일부 HTML 서식이 사라질 수 있음)",
+      "switchToPreview": "HTML 미리보기",
+      "switchToPreviewTooltip": "서식을 유지하는 HTML 미리보기로 전환",
+      "editWarningTitle": "서식 있는 텍스트로 변환할까요?",
+      "editWarningMessage": "HTML을 서식 있는 텍스트로 변환하고 저장한 후 편집기에서 엽니다. 지원하지 않는 레이아웃과 스타일은 사라지며 원본 HTML은 버전 기록에 보관됩니다.",
+      "editWarningConfirm": "변환 후 편집",
+      "editWarningCancel": "미리보기 유지"
+    },
+    "lastSaved": "마지막 저장",
+    "readAloud": "소리 내어 읽기",
+    "stopReadAloud": "읽기 중지",
+    "versionConflict": "다른 기기에서 내용이 변경되었습니다. 새로고침하거나 버전 기록을 확인하세요."
+  },
+  "tiptap": {
+    "addColumn": "열 추가",
+    "moreColumnActions": "열 작업",
+    "deleteColumnsBlock": "열 삭제",
+    "deleteColumn": "열 삭제",
+    "placeholder": "내용을 입력하세요…",
+    "insertMenu": "삽입",
+    "moreMenu": "더 보기",
+    "advancedFormat": "고급 서식",
+    "collapseToolbar": "도구 모음 접기",
+    "expandToolbar": "도구 모음 펼치기",
+    "undo": "실행 취소",
+    "redo": "다시 실행",
+    "heading1": "제목 1",
+    "heading2": "제목 2",
+    "heading3": "제목 3",
+    "heading4": "제목 4",
+    "heading5": "제목 5",
+    "heading6": "제목 6",
+    "bold": "굵게",
+    "italic": "기울임꼴",
+    "underline": "밑줄",
+    "strikethrough": "취소선",
+    "highlight": "강조",
+    "fontSize": "글자 크기",
+    "lineHeight": "줄 높이",
+    "fontColor": "글자 색상",
+    "backgroundColor": "배경색",
+    "clearFormat": "서식 지우기(Ctrl+Shift+X)",
+    "forwardToDiary": "짧은 글로 공유",
+    "forwardToDiaryEmpty": "공유할 텍스트를 먼저 선택하세요",
+    "forwardToDiarySuccess": "짧은 글로 공유했습니다",
+    "forwardToDiaryFailed": "공유하지 못했습니다",
+    "link": "링크",
+    "linkOpen": "링크 열기",
+    "linkDownload": "다운로드",
+    "linkEdit": "링크 편집",
+    "linkRemove": "링크 제거",
+    "bulletList": "글머리 기호 목록",
+    "orderedList": "번호 매기기 목록",
+    "taskList": "할 일 목록",
+    "blockquote": "인용문",
+    "codeBlock": "코드 블록",
+    "inlineCode": "인라인 코드",
+    "horizontalRule": "가로선",
+    "insertImage": "이미지 삽입",
+    "insertImageUrl": "이미지 URL 삽입",
+    "imageUrlPlaceholder": "https://example.com/image.png",
+    "invalidImageUrl": "http 및 https 이미지 URL만 허용됩니다",
+    "insertVideo": "동영상 삽입",
+    "insertVideoLink": "동영상 링크 삽입",
+    "uploadVideo": "기기 동영상 업로드",
+    "uploadLocalVideo": "기기 동영상 업로드",
+    "videoUrlInvalid": "동영상 URL을 인식할 수 없습니다",
+    "insertAttachment": "첨부 파일 삽입",
+    "uploadAndInsertAttachment": "새 첨부 파일 업로드",
+    "insertExistingAttachment": "파일 관리자에서 삽입",
+    "attachmentLibraryTitle": "파일 관리자에서 삽입",
+    "attachmentLibrarySubtitle": "추가 저장 공간 없이 기존 파일을 다시 사용하세요",
+    "attachmentSearchPlaceholder": "파일 이름 검색…",
+    "attachmentSearchResults": "검색 결과 · {{count}}개",
+    "attachmentRecentFiles": "최근 파일",
+    "attachmentPickerHint": "↑↓ 선택 · Enter로 삽입",
+    "attachmentLibraryEmpty": "첨부 파일이 없습니다",
+    "attachmentLibraryLoadFailed": "첨부 파일을 불러오지 못했습니다",
+    "attachmentInsertPositionLost": "삽입 위치를 사용할 수 없습니다. 다시 시도하세요.",
+    "attachmentLinkInserted": "첨부 파일 링크를 삽입했습니다",
+    "attachmentUploading": "첨부 파일 업로드 중…",
+    "attachmentUploaded": "첨부 파일을 업로드했습니다",
+    "attachmentUploadFailed": "첨부 파일 업로드 실패",
+    "attachmentTooLarge": "파일이 너무 큽니다(최대 1024MB)",
+    "insertTable": "표 삽입",
+    "insertMermaid": "Mermaid 순서도 삽입",
+    "insertMindMap": "마인드맵 삽입",
+    "insertMath": "수식 삽입(LaTeX)",
+    "insertFootnote": "각주 삽입",
+    "addRowAfter": "아래에 행 추가",
+    "addRowBefore": "위에 행 추가",
+    "deleteRow": "행 삭제",
+    "addColumnAfter": "오른쪽에 열 추가",
+    "addColumnBefore": "왼쪽에 열 추가",
+    "deleteTable": "표 삭제",
+    "mergeCells": "셀 병합(먼저 드래그하여 선택)",
+    "splitCell": "셀 분할",
+    "toggleHeaderRow": "머리글 행 전환",
+    "resizeTable": "표 크기 조절",
+    "resizeTableTitle": "표 크기 조절",
+    "tablePickerHint": "드래그하여 행과 열 선택",
+    "rows": "행",
+    "cols": "열",
+    "indent": "들여쓰기 늘리기(코드 블록에서는 Tab으로 코드만 들여쓰기)",
+    "outdent": "들여쓰기 줄이기(코드 블록에서는 Shift+Tab으로 코드만 내어쓰기)",
+    "firstLineIndent2": "첫 줄 두 글자 들여쓰기",
+    "tableAlign": "표 정렬",
+    "tableAlignLeft": "표 왼쪽 정렬",
+    "tableAlignCenter": "표 가운데 정렬",
+    "tableAlignRight": "표 오른쪽 정렬",
+    "tableWidth": "표 너비",
+    "tableWidthAuto": "자동 너비",
+    "tableWidthFull": "표 너비 100%",
+    "tableColumnWidth": "현재 열 너비",
+    "tableWidthNarrow": "좁게",
+    "tableWidthMedium": "보통",
+    "tableWidthWide": "넓게",
+    "tableColumnWidthFailed": "열 너비 조절 실패",
+    "saved": "저장됨",
+    "alignLeft": "왼쪽 정렬",
+    "alignCenter": "가운데 정렬",
+    "alignRight": "오른쪽 정렬",
+    "aiAssistant": "AI 도우미",
+    "titlePlaceholder": "노트 제목",
+    "imageEditText": "텍스트",
+    "imageEditColor": "색상",
+    "imageEditFontSize": "글자 크기",
+    "imageEditSize2": "보통",
+    "imageEditSize3": "크게",
+    "imageEditApplyCrop": "자르기 적용",
+    "selectAllText": "모두 선택",
+    "cellCopied": "복사됨",
+    "sheetMore": "더 보기"
+  },
+  "searchReplace": {
+    "toolbarTitle": "찾기 및 바꾸기(Ctrl+F)",
+    "findPlaceholder": "찾기",
+    "replacePlaceholder": "바꿀 내용",
+    "prev": "이전(Shift+Enter)",
+    "next": "다음(Enter)",
+    "close": "닫기(Esc)",
+    "caseSensitive": "대소문자 구분",
+    "wholeWord": "단어 단위",
+    "regex": "정규식",
+    "showReplace": "바꾸기…",
+    "hideReplace": "바꾸기 숨기기",
+    "replace": "바꾸기",
+    "replaceAll": "모두 바꾸기",
+    "replacedCount": "{{count}}개를 바꿨습니다"
+  },
+  "slash": {
+    "catInsert": "삽입",
+    "catAI": "AI 도우미",
+    "heading1": "제목 1",
+    "heading2": "제목 2",
+    "heading3": "제목 3",
+    "heading4": "제목 4",
+    "heading5": "제목 5",
+    "heading6": "제목 6",
+    "bulletList": "글머리 기호 목록",
+    "orderedList": "번호 매기기 목록",
+    "taskList": "할 일 목록",
+    "blockquote": "인용문",
+    "codeBlock": "코드 블록",
+    "horizontalRule": "가로선",
+    "bold": "굵게",
+    "italic": "기울임꼴",
+    "highlight": "강조",
+    "strike": "취소선",
+    "link": "링크",
+    "ai": "AI 도우미",
+    "actionCopy": "복사",
+    "actionCut": "잘라내기",
+    "actionPaste": "붙여넣기",
+    "actionDelete": "삭제",
+    "convert": {
+      "paragraph": "텍스트",
+      "heading1": "제목 1",
+      "heading2": "제목 2",
+      "heading3": "제목 3",
+      "heading4": "제목 4",
+      "heading5": "제목 5",
+      "heading6": "제목 6",
+      "bulletList": "글머리 기호 목록",
+      "orderedList": "번호 매기기 목록",
+      "taskList": "할 일 목록",
+      "codeBlock": "코드 블록"
+    },
+    "blockMenuDragHint": "드래그하여 블록을 이동하거나 클릭하여 메뉴 열기"
+  },
+  "settings": {
+    "plugins": "플러그인",
+    "pluginsUnavailable": "플러그인은 개선 작업 중으로 일시적으로 사용할 수 없습니다",
+    "title": "설정",
+    "appearance": "화면 설정",
+    "ai": "AI 도우미",
+    "security": "보안",
+    "tokens": "AI 에이전트 연결",
+    "users": "사용자",
+    "workspaces": "작업 공간",
+    "dataManagement": "데이터",
+    "siteIdentity": "사이트 정보",
+    "siteIdentityDesc": "작업 공간 이름 및 브라우저 탭 아이콘 설정",
+    "siteIdentityAdminOnly": "관리자만 사이트 정보를 변경할 수 있습니다",
+    "panelLoadFailed": "패널을 불러오지 못했습니다",
+    "panelLoadFailedHint": "다른 탭으로 전환하거나 설정을 다시 여세요. 자세한 내용은 콘솔을 확인하세요.",
+    "siteIcon": "사이트 아이콘",
+    "upload": "업로드",
+    "remove": "제거",
+    "siteName": "사이트 이름",
+    "siteNamePlaceholder": "예: 나의 지식 베이스",
+    "siteIdentityLoading": "사이트 설정 불러오는 중…",
+    "shareBanner": "공유 페이지 배너",
+    "shareBannerHint": "관리자가 모든 공유 페이지에 설정합니다. 기본적으로 숨겨지며 새로고침하면 변경 사항이 표시됩니다.",
+    "shareBannerEnabled": "배너 표시",
+    "shareBannerPreview": "배너 미리보기",
+    "shareBannerChooseImage": "이미지 선택 및 자르기",
+    "shareBannerLoading": "이미지 불러오는 중…",
+    "shareBannerRemove": "배너 이미지 삭제",
+    "shareBannerCrop_horizontal": "가로 위치",
+    "shareBannerCrop_vertical": "세로 위치",
+    "shareBannerCropHint": "좁은 화면에서는 양옆이 잘리므로 피사체를 중앙에 두세요. 자르기를 적용한 후 변경 사항을 저장하세요.",
+    "shareBannerCancelCrop": "자르기 취소",
+    "shareBannerApplyCrop": "자르기 적용",
+    "shareBannerInvalidImage": "이미지를 처리할 수 없습니다. PNG, JPEG 또는 WebP 이미지를 선택하세요.",
+    "shareBannerTooLarge": "원본 이미지는 10MB 이하여야 합니다.",
+    "sharePageWidth": "공유 페이지 너비",
+    "sharePageWidthHint": "모든 공유 페이지에 적용됩니다. 좁은 화면에 맞게 조정되며 새로고침하면 변경 사항이 표시됩니다.",
+    "sharePageWidth_standard": "표준",
+    "sharePageWidth_wide": "넓게",
+    "sharePageWidth_full": "전체 너비",
+    "knowledgeTreeDisplaySize": "트리 글자 및 아이콘 크기",
+    "knowledgeTreeDisplaySizeHint": "이 기기의 트리 및 폴더 탐색에서 글자, 아이콘, 행 높이를 조절합니다.",
+    "knowledgeTreeDisplaySize_default": "기본값",
+    "knowledgeTreeDisplaySize_large": "크게",
+    "knowledgeTreeDisplaySize_extra-large": "아주 크게",
+    "shareFooterText": "공유 페이지 바닥글",
+    "shareFooterTextHint": "모든 공유 페이지에 적용됩니다. 최대 100자이며 비워 두면 기본 바닥글을 사용합니다.",
+    "saveChanges": "변경 사항 저장",
+    "saveSuccess": "저장했습니다",
+    "saveFailed": "저장하지 못했습니다. 다시 시도하세요",
+    "iconTooLarge": "아이콘 파일은 1MB 미만이어야 합니다",
+    "appearanceTheme": "화면 및 테마",
+    "appearanceThemeDesc": "디자인, 글꼴 및 화면 밀도를 설정하세요",
+    "readingStudioTitle": "읽기 및 서식",
+    "readingStudioDesc": "아래 미리보기를 보면서 글꼴, 크기, 단락 간격을 조절하세요",
+    "livePreviewLabel": "실시간 미리보기",
+    "interfaceDisplayTitle": "화면 표시 및 가독성",
+    "siteIdentityScopeBadge": "사이트 전체",
+    "unsavedChangesHint": "저장하지 않은 사이트 변경 사항",
+    "journalPrivacyTitle": "일기 개인정보 보호",
+    "journalPrivacyDesc": "개인 일기 루트의 기존 비밀번호, 잠금 해제 토큰 및 자동 잠금 설정을 사용합니다.",
+    "journalPrivacyProtected": "개인정보 잠금 켜짐",
+    "journalPrivacyUnprotected": "일기 비밀번호 없음",
+    "journalPrivacyManage": "비밀번호 관리",
+    "journalPrivacySetPassword": "비밀번호 설정",
+    "journalPrivacyPreparing": "일기 정리 및 보호 중…",
+    "journalLockOnEntry": "일기를 열 때마다 잠금 해제",
+    "journalLockOnEntryDesc": "일기를 나갔다가 다시 열면 비밀번호가 필요합니다. 일기 안에서 날짜를 바꿀 때는 필요하지 않습니다.",
+    "themeMode": "테마 모드",
+    "themeModeDesc": "라이트, 다크 또는 시스템 설정 선택",
+    "sidebarTextStyle": "탐색 및 노트 목록 글자",
+    "sidebarTextStyleDesc": "클래식은 이전의 작은 글자와 대비를 사용합니다. 이 기기에만 적용되며 편집기 본문은 변경되지 않습니다.",
+    "sidebarTextReadable": "읽기 편하게",
+    "sidebarTextClassic": "클래식",
+    "editorFont": "편집기 글꼴",
+    "editorFontDesc": "기본 글꼴을 선택하거나 사용자 글꼴을 가져오세요",
+    "codeBlockCollapseMode_expanded": "항상 펼치기",
+    "codeBlockCollapseMode_long": "긴 내용 접기",
+    "codeBlockCollapseMode_collapsed": "항상 접기",
+    "remoteImagePasteMode_localize": "첨부 파일로 저장",
+    "remoteImagePasteMode_ask": "매번 묻기",
+    "remoteImagePasteMode_keep-remote": "원래 링크 유지",
+    "remoteImagePasteAskTitle": "외부 이미지 {{count}}개를 찾았습니다",
+    "remoteImagePasteAskDesc": "이 노트에 첨부할까요? 저장에 실패한 이미지는 원래 링크를 유지합니다.",
+    "remoteImagePasteSave": "첨부 파일로 저장",
+    "remoteImagePasteKeep": "원래 링크 유지",
+    "remoteImagePasteProgress": "외부 이미지 저장 중 {{done}}/{{total}}…",
+    "remoteImagePasteResult": "{{saved}}개 첨부됨, {{failed}}개는 링크 유지",
+    "readingDensity": "읽기 밀도",
+    "readingDensityDesc": "이 기기의 단락과 목록 항목 간격을 조절합니다. 좁게 설정하면 화면 공간을 절약할 수 있습니다.",
+    "densityCozy": "여유 있게",
+    "densityCompact": "좁게",
+    "editorFontSize": "편집기 기본 글자 크기",
+    "editorFontSizeDesc": "본문을 수정하지 않고 서식 있는 텍스트, Markdown 원본 및 미리보기 표시를 변경합니다.",
+    "fontSizeDefault": "기본값",
+    "builtinFonts": "기본 제공 글꼴",
+    "importedFonts": "가져온 글꼴",
+    "deleteFont": "글꼴 삭제",
+    "importFont": "글꼴 가져오기",
+    "importFontHint": "OTF / OTC / TTC / TTF / WOFF2 지원 · 여러 개 선택 가능",
+    "fontPreviewEn": "The quick brown fox jumps over the lazy dog.",
+    "fontPreviewZh": "한글 글꼴 미리보기 0123456789",
+    "sidebarWidth": "사이드바 너비",
+    "sidebarWidthDesc": "260px · 표준",
+    "standard": "표준",
+    "fontUploadSuccess": "글꼴 {{count}}개를 가져왔습니다",
+    "fontUploadFailed": "업로드 실패",
+    "interDefault": "Inter(기본값)",
+    "download": "다운로드",
+    "versionCompare": {
+      "title": "버전 정보",
+      "reloadTitle": "버전 정보 새로고침",
+      "checking": "확인 중",
+      "recheck": "다시 확인",
+      "currentClient": "현재 클라이언트",
+      "server": "서버",
+      "refreshRequired": "새로고침 필요",
+      "matched": "일치",
+      "latestRelease": "최신 릴리스",
+      "unavailable": "사용 불가",
+      "upgradeAvailable": "업데이트 가능",
+      "releaseChannel": "릴리스 채널",
+      "downloadPage": "다운로드 페이지 열기",
+      "portableHint": "포터블 버전은 자동 업데이트를 지원하지 않습니다. 새 portable.exe 파일을 다운로드하여 현재 파일을 교체하세요.",
+      "checkDesktopUpdate": "데스크톱 업데이트 확인",
+      "updaterChecking": "업데이트 확인 중…",
+      "updaterLatest": "최신 버전입니다",
+      "updaterAvailable": "v{{version}} 버전을 다운로드합니다",
+      "updaterDownloading": "다운로드 중{{progress}}",
+      "updaterDownloaded": "v{{version}} 다운로드를 완료했습니다. 다음에 다시 시작할 때 설치됩니다",
+      "updaterError": "업데이트 실패: {{message}}",
+      "zoomImage": "이미지 확대",
+      "closeEsc": "닫기(Esc)"
+    },
+    "hideDesktopMenuBar": "데스크톱 메뉴 모음 숨기기",
+    "hideDesktopMenuBarDesc": "Windows/Linux 전용입니다. Alt 키를 누르면 메뉴가 잠시 표시되며 단축키는 계속 사용할 수 있습니다.",
+    "disableWebUi": "웹 UI 비활성화",
+    "disableWebUiDesc": "활성화하면 서버에서 API만 제공하고 브라우저에는 비활성화 안내가 표시됩니다. 데스크톱 앱에는 영향이 없습니다.",
+    "shortcuts": "단축키",
+    "preferences": "환경 설정"
+  },
+  "editorTabs": {
+    "close": "탭 닫기",
+    "closeOthers": "다른 탭 닫기",
+    "closeAll": "모든 탭 닫기",
+    "noTitle": "제목 없는 노트",
+    "openedTabs": "열린 노트",
+    "allOpenedTabs": "열린 모든 탭",
+    "openedTabCount": "열린 탭 {{count}}개",
+    "moreTabs": "더 보기",
+    "overflowTabCount": "탭 {{count}}개 더 보기",
+    "closeOtherTabs": "다른 탭 닫기",
+    "closeTabsToRight": "오른쪽 탭 닫기",
+    "closeTabsToLeft": "왼쪽 탭 닫기",
+    "closeAllTabs": "모든 탭 닫기",
+    "newDocument": "새 문서",
+    "newRichTextNote": "새 노트",
+    "richTextEditor": "서식 있는 텍스트 편집기",
+    "newMarkdownNote": "새 Markdown 노트",
+    "markdownEditor": "Markdown 편집기",
+    "splitRight": "오른쪽으로 분할",
+    "splitDown": "아래로 분할",
+    "closeSplit": "분할 창 닫기",
+    "closeAllSplits": "모든 분할 창 닫기",
+    "splitLoadFailed": "분할 창을 불러오지 못했습니다",
+    "openInNewTab": "새 탭에서 열기",
+    "locateInTree": "트리에서 찾기",
+    "copyInternalLink": "내부 링크 복사",
+    "copyWikiLink": "위키 링크 복사",
+    "copyMarkdownLink": "Markdown 링크 복사",
+    "copyTitle": "제목 복사",
+    "copyNoteId": "노트 ID 복사",
+    "copyReadablePath": "경로 복사",
+    "pinTab": "탭 고정",
+    "unpinTab": "탭 고정 해제",
+    "copySuccess": "복사됨",
+    "copyFailed": "복사 실패",
+    "sameDocumentMirror": "두 편집기에서 중복 저장하지 않도록 같은 문서를 읽기 전용으로 표시합니다",
+    "readOnlyReference": "읽기 전용 참조",
+    "mirror": "미러",
+    "readOnly": "읽기 전용",
+    "hideNoteListForSplit": "가운데 노트 목록을 숨겨 분할 화면 확장",
+    "enableSplitEditing": "보조 창에서 편집 허용",
+    "useAsReference": "읽기 전용 참조로 전환",
+    "promoteSplit": "이 문서를 기본 문서로 지정하고 분할 창 위치 바꾸기"
+  },
+  "securitySettings": {
+    "displayNamePlaceholder": "다른 멤버에게 표시됩니다",
+    "passwordMismatch": "비밀번호가 일치하지 않습니다",
+    "emailInvalid": "이메일 형식이 올바르지 않습니다",
+    "passwordTooShort": "비밀번호는 6자 이상이어야 합니다",
+    "passwordNotMatch": "비밀번호가 일치하지 않습니다",
+    "twoFactor": {
+      "cancelButton": "취소",
+      "copied": "복사됨",
+      "codeInvalid": "잘못된 코드입니다"
+    }
+  },
+  "userManagement": {
+    "summaryNotebooks": "노트북",
+    "summaryTags": "태그",
+    "summaryTasks": "할 일",
+    "updateSuccess": "수정일",
+    "passwordTooShort": "비밀번호는 6자 이상이어야 합니다",
+    "passwordMismatch": "비밀번호가 일치하지 않습니다",
+    "sudoConfirm": "확인",
+    "sudoCancel": "취소",
+    "colRole": "역할",
+    "fieldUsername": "사용자 이름",
+    "fieldPassword": "비밀번호",
+    "fieldConfirmPassword": "비밀번호 확인",
+    "fieldRole": "역할"
+  },
+  "workspaceSwitcher": {
+    "contextMenu": {
+      "manageMembers": "멤버 관리",
+      "edit": "작업 공간 편집",
+      "delete": "작업 공간 삭제"
+    }
+  },
+  "workspaceManagement": {
+    "colName": "작업 공간",
+    "colNotebooks": "노트북",
+    "colCreatedAt": "생성일",
+    "edit": "작업 공간 편집",
+    "save": "저장",
+    "delete": "작업 공간 삭제",
+    "deleteSummaryNotebooks": "노트북"
+  },
+  "dataManager": {
+    "scope": {
+      "workspace": "작업 공간",
+      "system": "시스템 설정"
+    },
+    "importSourceMarkdown": "Markdown",
+    "dataFile": {
+      "myAttachments": "첨부 파일",
+      "myNotebooks": "노트북",
+      "userCount": "사용자",
+      "refreshing": "불러오는 중…"
+    },
+    "backup": {
+      "delete": "삭제",
+      "savingAuto": "저장 중…",
+      "colClear": "지우기",
+      "colInsert": "삽입",
+      "cancel": "취소",
+      "close": "닫기",
+      "sendEmailNote": "노트"
+    },
+    "smtp": {
+      "username": "사용자 이름"
+    }
+  },
+  "tasks": {
+    "title": "할 일",
+    "visibleTaskCount": "할 일 {{count}}개",
+    "taskCount": "할 일 {{count}}개",
+    "medium": "보통",
+    "today": "오늘",
+    "taskTitle": "제목",
+    "createdAt": "생성일",
+    "openLink": "링크 열기",
+    "collapse": "접기",
+    "overview": {
+      "todayTasks": "오늘"
+    },
+    "selectedCount": "{{count}}개 선택됨",
+    "selectAll": "모두 선택",
+    "dragHint": "드래그하여 순서 변경",
+    "statusDone": "완료",
+    "projectColor": "색상",
+    "save": "저장",
+    "gantt": {
+      "today": "오늘"
+    },
+    "templates": {
+      "button": "템플릿"
+    },
+    "dependencies": {
+      "delete": "삭제"
+    },
+    "reminderCenter": {
+      "today": "오늘",
+      "close": "닫기",
+      "retry": "다시 시도"
+    },
+    "empty": {
+      "no-search": {
+        "action": "검색 지우기"
+      }
+    },
+    "calendarFeed": {
+      "loading": "불러오는 중…"
+    }
+  },
+  "habits": {
+    "actions": {
+      "unarchive": "복원",
+      "delete": "삭제"
+    },
+    "filters": {
+      "all": "전체"
+    }
+  },
+  "tags": {
+    "removeTag": "{{name}} 태그 제거",
+    "showMore": "태그 {{count}}개 더 보기",
+    "addTagPlaceholder": "태그 추가…",
+    "createTag": "‘{{name}}’ 태그 만들기",
+    "changeColor": "색상 변경",
+    "tagColor": "태그 색상",
+    "nameTooLong": "태그는 최대 {{count}}자까지 입력할 수 있습니다"
+  },
+  "theme": {
+    "light": "라이트",
+    "dark": "다크",
+    "system": "시스템 설정"
+  },
+  "appearance": {
+    "skinTitle": "화면 스타일",
+    "skinDesc": "전체 디자인을 선택하세요. Apple 기기에는 macOS 스타일을 권장합니다.",
+    "skinDefault": "기본값",
+    "skinDefaultDesc": "모든 플랫폼에서 일관된 깔끔한 디자인",
+    "skinMacos": "macOS",
+    "skinMacosDesc": "반투명 효과와 시스템 블루를 적용한 Apple 스타일"
+  },
+  "export": {
+    "metaCreated": "생성일",
+    "metaUpdated": "수정일"
+  },
+  "fonts": {
+    "interDefault": "Inter(기본값)",
+    "systemDefault": "시스템 기본값",
+    "serif": "세리프",
+    "monospace": "고정폭"
+  },
+  "language": {
+    "label": "언어",
+    "zh": "简体中文",
+    "en": "English"
+  },
+  "miCloud": {
+    "loadFailed": "노트를 불러오지 못했습니다"
+  },
+  "oppoCloud": {
+    "copied": "복사됨",
+    "untitled": "제목 없는 노트"
+  },
+  "iCloud": {
+    "copied": "복사됨",
+    "untitled": "제목 없는 노트"
+  },
+  "youdao": {
+    "statAttachments": "첨부 파일",
+    "resetButton": "초기화"
+  },
+  "mindMap": {
+    "title": "마인드맵",
+    "saving": "저장 중…",
+    "saved": "저장됨",
+    "deleteNode": "삭제",
+    "undo": "실행 취소",
+    "redo": "다시 실행",
+    "outline": "개요",
+    "more": "더 보기",
+    "markerDone": "완료",
+    "markerPin": "고정",
+    "exportMarkdown": "Markdown으로 내보내기",
+    "themeDark": "다크"
+  },
+  "ai": {
+    "saveFailed": "저장 실패",
+    "customSave": "저장",
+    "customSaveSuccess": "저장됨",
+    "customUpdateSuccess": "수정일",
+    "customSaveFailed": "저장 실패",
+    "replace": "바꾸기",
+    "insertAfter": "삽입",
+    "copy": "복사",
+    "copied": "복사됨",
+    "retry": "다시 시도"
+  },
+  "aiChat": {
+    "renameConversation": "이름 변경",
+    "collapseSidebar": "사이드바 접기",
+    "expandSidebar": "사이드바 펼치기",
+    "statsNotes": "노트 {{count}}개",
+    "statNotebooks": "노트북"
+  },
+  "server": {
+    "addressLabel": "서버 주소",
+    "addressPlaceholder": "예: 192.168.1.100:3001 또는 note.example.com",
+    "addressHint": "포트와 하위 경로를 포함하여 평소 Nowen에 접속하는 전체 주소를 붙여넣으세요"
+  },
+  "diary": {
+    "delete": "삭제",
+    "confirmDelete": "확인",
+    "save": "저장",
+    "cancel": "취소",
+    "saved": "저장됨",
+    "saveFailed": "저장 실패",
+    "today": "오늘",
+    "yesterday": "어제",
+    "justNow": "방금 전",
+    "loadingMore": "불러오는 중…",
+    "uploadFailed": "업로드 실패",
+    "media": {
+      "uploadFailed": "업로드 실패",
+      "retry": "다시 시도",
+      "remove": "제거"
+    },
+    "attachment": {
+      "title": "첨부 파일",
+      "uploadFailed": "첨부 파일 업로드 실패",
+      "retry": "다시 시도",
+      "open": "열기",
+      "download": "다운로드"
+    },
+    "filterAll": "전체",
+    "filterToday": "오늘",
+    "filterClear": "지우기",
+    "filterMediaAll": "전체",
+    "filterMediaText": "텍스트",
+    "calendarToday": "오늘",
+    "statsToday": "오늘",
+    "clearDate": "지우기",
+    "markdownBold": "굵게",
+    "aiReportRegenerate": "다시 생성"
+  },
+  "download": {
+    "btnDownload": "다운로드",
+    "copy": "복사",
+    "copied": "복사됨",
+    "group": {
+      "mac": "macOS"
+    },
+    "platform": {
+      "macos": "macOS"
+    }
+  },
+  "about": {
+    "title": "앱 정보",
+    "copiedQqNumber": "복사됨"
+  },
+  "versions": {
+    "title": "버전 기록",
+    "noTitle": "제목 없음",
+    "cancel": "취소",
+    "typeRestore": "복원",
+    "justNow": "방금 전"
+  },
+  "tokens": {
+    "loading": "불러오는 중…",
+    "delete": "삭제",
+    "row": {
+      "created": "생성일"
+    },
+    "create": {
+      "selectAll": "모두 선택",
+      "clearAll": "지우기"
+    },
+    "created": {
+      "copy": "복사",
+      "copied": "복사됨",
+      "done": "완료"
+    }
+  },
+  "note": {
+    "colorMark": {
+      "action": "색상 표시",
+      "none": "표시 없음",
+      "red": "빨강",
+      "orange": "주황",
+      "yellow": "노랑",
+      "green": "초록",
+      "blue": "파랑",
+      "purple": "보라",
+      "gray": "회색"
+    },
+    "contextMenu": {
+      "split": "분할 보기로 열기",
+      "splitRight": "오른쪽에 열기",
+      "splitDown": "아래쪽에 열기",
+      "duplicate": "사본 만들기",
+      "create": "새로 만들기",
+      "document": "문서",
+      "wordDocument": "Word 문서",
+      "markdownDocument": "Markdown 문서",
+      "pptDocument": "PPT 프레젠테이션",
+      "excelDocument": "Excel 통합 문서",
+      "folder": "폴더",
+      "mindmap": "마인드맵",
+      "fromTemplate": "템플릿으로 만들기",
+      "encryptedNote": "암호화 노트",
+      "share": "공유",
+      "more": "더 보기",
+      "saveAsTemplate": "템플릿으로 저장",
+      "permissions": "멤버 및 권한",
+      "convertToRichText": "서식 있는 텍스트로 변환",
+      "convertToMarkdown": "Markdown으로 변환"
+    },
+    "print": "인쇄",
+    "printFailed": "시스템 인쇄 서비스를 열 수 없습니다",
+    "exportAsPng": "PNG로 내보내기",
+    "exportAsJpg": "JPG로 내보내기",
+    "exportImageExporting": "이미지 내보내는 중…",
+    "exportImageSuccess": "이미지를 내보냈습니다",
+    "exportImageFailed": "이미지 내보내기 실패",
+    "exportImageLongConfirm": "긴 노트는 이미지 내보내기가 오래 걸리거나 실패할 수 있습니다. 계속할까요?",
+    "format": {
+      "plainText": "일반 텍스트(TXT)",
+      "plainTextDocument": "텍스트 문서(TXT)",
+      "plainTextDescription": "서식 없는 텍스트만",
+      "exportTxt": "TXT로 내보내기",
+      "markdown": "Markdown 노트",
+      "markdownShort": "MD",
+      "convertTitle": "{{target}} 형식으로 변환할까요?",
+      "convertDesc": "현재 내용을 먼저 저장합니다. 복잡한 서식은 변환 후 조금 달라질 수 있습니다.",
+      "convertConfirm": "변환",
+      "convertToRichText": "서식 있는 텍스트로 변환",
+      "convertToMarkdown": "Markdown으로 변환",
+      "richText": "서식 있는 노트",
+      "richTextShort": "RT",
+      "sheet": "스프레드시트",
+      "excel": "Excel 통합 문서",
+      "word": "Word 문서",
+      "ppt": "PPT 프레젠테이션",
+      "html": "HTML 노트"
+    },
+    "nowenPackage": "Nowen 패키지 내보내기",
+    "nowenPackageDesc": "다른 Nowen Note에서 가져올 수 있도록 Markdown 및 서식 있는 텍스트 형식, 노트북, 태그, 첨부 파일을 보존합니다.",
+    "nowenPackageExporting": "Nowen 패키지 내보내는 중…",
+    "nowenPackageSuccess": "Nowen 패키지를 내보냈습니다",
+    "nowenPackageFailed": "Nowen 패키지 내보내기 실패",
+    "nowenPackageImport": "Nowen 패키지 가져오기",
+    "nowenPackageImportDesc": ".nowen.zip 패키지에서 노트북, 노트, 태그, 첨부 파일을 가져옵니다.",
+    "nowenPackageImportDryRun": "패키지 확인 중…",
+    "nowenPackageImportConfirmTitle": "Nowen 패키지 가져오기 확인",
+    "nowenPackageImportConfirmDesc": "노트 {{notes}}개와 첨부 파일 {{attachments}}개를 가져옵니다. 기존 데이터를 덮어쓰지 않습니다.",
+    "nowenPackageImportSuccess": "Nowen 패키지를 가져왔습니다",
+    "nowenPackageImportFailed": "Nowen 패키지 가져오기 실패"
+  },
+  "markdown": {
+    "largeDocument": {
+      "doneEditing": "완료",
+      "copied": "복사됨"
+    }
+  },
+  "folderSync": {
+    "title": "폴더 동기화",
+    "filterAll": "전체"
+  },
+  "fileManager": {
+    "upload": "업로드"
+  },
+  "noteLink": {
+    "searchPlaceholder": "노트 검색…"
+  },
+  "xlsxPreview": {
+    "workspaceRoot": "현재 작업 공간의 최상위",
+    "cancel": "취소"
+  },
+  "wechatAssistant": {
+    "retry": "다시 시도",
+    "status": {
+      "queued": "대기 중"
+    }
+  },
+  "wechatCapture": {
+    "manualCancel": "취소"
+  },
+  "richText": {
+    "calloutColors": {
+      "gray": "기본값"
+    }
+  },
+  "holidayCalendar": {
+    "loading": "업데이트 확인 중…"
+  },
+  "agent": {
+    "title": "AI 도우미",
+    "close": "접기",
+    "states": {
+      "queued": "대기 중"
+    },
+    "templates": {
+      "timezone": "시간대"
+    }
+  },
+  "shortcutsSettings": {
+    "title": "단축키",
+    "clearSearch": "검색 지우기",
+    "categoryAll": "전체",
+    "cancelRecording": "취소",
+    "cancel": "취소",
+    "defaultPrefix": "기본값",
+    "markdownSharedBadge": "Markdown",
+    "systemReserved": "시스템 설정",
+    "commands": {
+      "split-right": {
+        "label": "오른쪽으로 분할"
+      },
+      "split-down": {
+        "label": "아래로 분할"
+      },
+      "navigate-back": {
+        "label": "뒤로"
+      },
+      "navigate-forward": {
+        "label": "앞으로"
+      },
+      "undo": {
+        "label": "실행 취소"
+      },
+      "redo": {
+        "label": "다시 실행"
+      },
+      "heading-1": {
+        "label": "제목 1"
+      },
+      "heading-2": {
+        "label": "제목 2"
+      },
+      "heading-3": {
+        "label": "제목 3"
+      },
+      "heading-4": {
+        "label": "제목 4"
+      },
+      "heading-5": {
+        "label": "제목 5"
+      },
+      "heading-6": {
+        "label": "제목 6"
+      },
+      "bold": {
+        "label": "굵게"
+      },
+      "italic": {
+        "label": "기울임꼴"
+      },
+      "underline": {
+        "label": "밑줄"
+      },
+      "strikethrough": {
+        "label": "취소선"
+      },
+      "blockquote": {
+        "label": "인용문"
+      }
+    }
+  },
+  "editorExperience": {
+    "presetCompact": "좁게"
+  },
+  "editorError": {
+    "retry": "다시 시도"
+  },
+  "workspaceMembers": {
+    "remove": "제거",
+    "saveFailed": "저장 실패",
+    "workspace": "작업 공간",
+    "loading": "불러오는 중…",
+    "role": "역할",
+    "copy": "복사",
+    "cancel": "취소",
+    "features": {
+      "tasks": {
+        "label": "할 일"
+      },
+      "mindmaps": {
+        "label": "마인드맵"
+      },
+      "files": {
+        "label": "파일"
+      },
+      "favorites": {
+        "label": "즐겨찾기"
+      }
+    }
+  },
+  "attachmentDetail": {
+    "delete": "삭제",
+    "close": "닫기",
+    "save": "저장",
+    "cancel": "취소",
+    "rename": "이름 변경",
+    "trash": "휴지통"
+  },
+  "youdaoImport": {
+    "attachments": "첨부 파일"
+  },
+  "workspaceLayout": {
+    "standard": "표준"
+  },
+  "emojiPicker": {
+    "recent": "최근 사용"
+  },
+  "remoteImageLocalization": {
+    "queued": "대기 중",
+    "notebook": "노트북"
+  },
+  "mobileAccount": {
+    "title": "현재 계정",
+    "notSignedIn": "로그인하지 않음",
+    "currentLogin": "로그인한 계정",
+    "localOnlyHint": "데이터는 이 기기에 저장됩니다. 로그인하고 동기화를 켜면 변경 사항이 서버에 자동으로 업로드됩니다.",
+    "signInAndSync": "로그인 및 동기화",
+    "switchAccount": "계정 전환",
+    "accountAndSecurity": "계정 및 보안",
+    "signOutConfirm": "로그아웃할까요? 로컬 데이터는 기기에 남으며 다시 로그인하면 사용할 수 있습니다.",
+    "signOut": "로그아웃"
+  },
+  "mobileSync": {
+    "title": "동기화",
+    "loginOtherAccount": "다른 계정으로 로그인"
+  },
+  "serverConnection": {
+    "server": "서버"
+  },
+  "syncBadge": {
+    "state": {
+      "local-only": "저장됨",
+      "synced": "동기화됨"
+    }
+  },
+  "encryptedUi": {
+    "password": "비밀번호",
+    "save": "저장",
+    "close": "닫기"
+  },
+  "encryptedCreate": {
+    "defaultTitle": "암호화 노트",
+    "titleLabel": "제목",
+    "cancel": "취소"
+  },
+  "encryptedBlock": {
+    "removed": "암호화 블록이 삭제되었습니다"
+  },
+  "encryptedNote": {
+    "saved": "저장됨",
+    "ariaNote": "암호화 노트"
+  },
+  "webdav": {
+    "cancel": "취소",
+    "username": "사용자 이름"
+  },
+  "codeToolbar": {
+    "collapse": "접기",
+    "copied": "복사됨",
+    "copy": "복사"
+  },
+  "aiChatUi": {
+    "clearSearch": "검색 지우기",
+    "cancel": "취소",
+    "save": "저장",
+    "copy": "복사",
+    "regenerate": "다시 생성",
+    "delete": "삭제"
+  },
+  "shareUi": {
+    "close": "닫기",
+    "cancel": "취소",
+    "password": "비밀번호",
+    "copy": "복사",
+    "reset": "초기화",
+    "openLink": "링크 열기",
+    "delete": "삭제",
+    "shareMindMap": "마인드맵 공유"
+  },
+  "editorOps": {
+    "saveFailed": "저장 실패",
+    "moveFailed": "이동 실패"
+  },
+  "editorToolbar": {
+    "fontFamily": "글꼴",
+    "fontFamilyValue": "글꼴: {{value}}",
+    "defaultFont": "기본 글꼴",
+    "customFonts": "업로드한 글꼴",
+    "fontSize": "글자 크기",
+    "fontSizeValue": "글자 크기: {{value}}",
+    "presets": "프리셋",
+    "custom": "사용자 지정(8~96px)",
+    "sizePlaceholder": "예: 18 또는 18px",
+    "clearSize": "글자 크기 초기화",
+    "lineHeight": "줄 간격",
+    "lineHeightValue": "줄 간격: {{value}}",
+    "clearLineHeight": "줄 간격 초기화",
+    "color": "색상",
+    "colorValue": "색상: {{value}}",
+    "bgColorValue": "배경: {{value}}",
+    "textColor": "텍스트",
+    "background": "배경",
+    "clear": "지우기"
+  },
+  "desktopSafety": {
+    "cancel": "취소"
+  },
+  "knowledgeTreeUi": {
+    "locateByDoubleClick": "두 번 클릭하여 트리에서 찾기",
+    "moved": "이동됨",
+    "moveFailed": "이동 실패",
+    "moveTitle": "‘{{title}}’ 이동",
+    "closeMove": "이동 패널 닫기",
+    "root": "루트 디렉터리",
+    "mobileRoot": "현재 작업 공간의 최상위",
+    "noTarget": "이동 가능한 위치 없음",
+    "expandAll": "모두 펼치기",
+    "collapseAll": "모두 접기",
+    "depthTitle": "트리 펼침 깊이",
+    "depthDescription": "최상위는 1단계입니다. 깊이를 변경하면 펼쳐지는 폴더가 달라집니다.",
+    "onlyOne": "1단계만 표시",
+    "depthTwo": "2단계까지 펼치기",
+    "depthThree": "3단계까지 펼치기",
+    "allDepth": "모든 단계 펼치기",
+    "recentlyUpdated": "최근 수정순",
+    "titleAsc": "이름 오름차순",
+    "titleDesc": "이름 내림차순",
+    "recentlyCreated": "최근 생성순",
+    "manualSort": "수동 정렬",
+    "sortTitle": "정렬: {{mode}}",
+    "sortAria": "트리 정렬(현재: {{mode}})"
+  },
+  "issues": {
+    "all": "전체",
+    "open": "열기",
+    "heading": "제목",
+    "cancel": "취소",
+    "save": "저장",
+    "retry": "다시 시도",
+    "delete": "삭제"
+  },
+  "commentCenter": {
+    "all": "전체"
+  },
+  "notificationCenter": {
+    "title": "알림",
+    "all": "전체"
+  },
+  "voice": {
+    "finish": "완료",
+    "cancel": "취소",
+    "close": "닫기",
+    "copy": "복사"
+  },
+  "encryptedConversion": {
+    "recheck": "다시 확인"
+  },
+  "taskComposer": {
+    "close": "닫기",
+    "selectAll": "모두 선택"
+  },
+  "fileExplorer": {
+    "sortKeys": {
+      "name_asc": "이름 오름차순",
+      "name_desc": "이름 내림차순"
+    },
+    "retry": "다시 시도",
+    "saved": "저장됨",
+    "open": "열기",
+    "copyPrivateLink": "내부 링크 복사",
+    "pageViews": {
+      "files": "파일"
+    },
+    "imageHost": {
+      "scopes": {
+        "all": "전체",
+        "file": "파일"
+      }
+    },
+    "storage": {
+      "count": "첨부 파일",
+      "go": "열기"
+    }
+  },
+  "assetOrganization": {
+    "syncLocal": "로컬",
+    "syncRemote": "서버",
+    "tags": "태그",
+    "filters": "필터",
+    "remove": "제거",
+    "tagSearchEmpty": "일치하는 태그 없음"
+  },
+  "assetAI": {
+    "newFolder": "새 최상위 폴더"
+  },
+  "pluginApps": {
+    "medium": "보통",
+    "large": "크게",
+    "unpin": "고정 해제"
+  },
+  "extensionCenter": {
+    "discover": {
+      "retry": "다시 시도"
+    },
+    "category": {
+      "all": "전체",
+      "appearance": "화면 설정"
+    },
+    "action": {
+      "open": "열기",
+      "unavailable": "사용 불가",
+      "reload": "새로고침",
+      "close": "닫기"
+    },
+    "confirm": {
+      "cancel": "취소"
+    },
+    "mine": {
+      "filterAll": "전체"
+    },
+    "advanced": {
+      "tab": "확장 프로그램"
+    },
+    "workbench": {
+      "undo": "실행 취소",
+      "untitled": "제목 없는 노트",
+      "openNotes": "열린 노트",
+      "stats": {
+        "pending": "열기"
+      }
+    },
+    "builtin": {
+      "tasks": {
+        "name": "할 일"
+      }
+    },
+    "create": {
+      "ai": {
+        "cancel": "취소",
+        "data": "데이터"
+      },
+      "templates": {
+        "tracker": {
+          "fields": {
+            "done": "완료"
+          }
+        },
+        "reading": {
+          "fields": {
+            "title": "제목"
+          }
+        },
+        "habits": {
+          "fields": {
+            "done": "완료",
+            "note": "노트"
+          }
+        },
+        "travel": {
+          "fields": {
+            "note": "노트"
+          }
+        },
+        "checklist": {
+          "fields": {
+            "done": "완료"
+          }
+        },
+        "records": {
+          "fields": {
+            "detail": "노트"
+          }
+        }
+      }
+    }
+  },
+  "editorActions": {
+    "cancel": "취소",
+    "close": "닫기"
+  },
+  "automation": {
+    "timezone": "시간대",
+    "statuses": {
+      "queued": "대기 중"
+    }
+  },
+  "migration": {
+    "smart": {
+      "limitSave": "저장",
+      "stop": "취소",
+      "recheck": "다시 확인"
+    }
+  },
+  "aiMemory": {
+    "savedAt": "마지막 저장",
+    "states": {
+      "saved": "저장됨"
+    }
+  },
+  "mcpConnect": {
+    "recheck": "다시 확인",
+    "spaces": {
+      "shared": "나와 공유된 항목"
+    },
+    "permission": {
+      "read": "읽기 전용"
+    },
+    "retry": "다시 시도"
+  },
+  "preferences": {
+    "title": "환경 설정",
+    "clearSearch": "검색 지우기",
+    "back": "환경 설정",
+    "goTo": "열기",
+    "scope": {
+      "account": "동기화됨"
+    },
+    "items": {
+      "timeZone": {
+        "title": "시간대",
+        "description": "노트, 일기, 할 일의 시간 표시 및 날짜 기준에 적용됩니다. 시스템 설정을 선택하면 기기와 자동으로 일치합니다.",
+        "keywords": "시간대 시계 날짜 시간 UTC GMT",
+        "autoLabel": "시스템 설정",
+        "currentPreview": "현재 시간: {{time}} ({{zone}} · {{offset}})",
+        "resetToSystem": "시스템 시간대 사용",
+        "appearanceAction": "변경"
+      }
+    }
+  },
+  "mobileLite": {
+    "nav": {
+      "create": "새로 만들기",
+      "more": "더 보기"
+    },
+    "header": {
+      "cancelSearch": "취소",
+      "clearSearch": "검색 지우기"
+    },
+    "directory": {
+      "allNotes": "모든 노트",
+      "favorites": "즐겨찾기"
+    },
+    "create": {
+      "folder": "폴더"
+    },
+    "more": {
+      "title": "더 보기",
+      "modulesSection": "작업 공간",
+      "favorites": "즐겨찾기",
+      "tasks": "할 일",
+      "mindmaps": "마인드맵",
+      "files": "파일",
+      "aiChat": "AI 채팅",
+      "issues": "이슈",
+      "trash": "휴지통",
+      "settings": "설정"
+    }
+  },
+  "ecosystem": {
+    "tab": "Nowen 생태계"
+  },
+  "finance": {
+    "common": {
+      "save": "저장",
+      "cancel": "취소",
+      "delete": "삭제",
+      "close": "닫기",
+      "retry": "다시 시도",
+      "saved": "저장됨"
+    },
+    "category": {
+      "expense": {
+        "food": "음식"
+      }
+    },
+    "dialog": {
+      "account": "계정",
+      "note": "노트",
+      "tags": "태그"
+    },
+    "assets": {
+      "all": "전체",
+      "manual": "수동"
+    },
+    "sell": {
+      "note": "노트"
+    },
+    "accounts": {
+      "title": "계정",
+      "color": "색상",
+      "icons": {
+        "tag": "태그"
+      }
+    },
+    "subscriptions": {
+      "filterAll": "전체",
+      "fields": {
+        "note": "노트"
+      },
+      "card": {
+        "manualRenewTag": "수동"
+      },
+      "candidates": {
+        "selectAll": "모두 선택",
+        "clearAll": "지우기"
+      }
+    },
+    "imports": {
+      "filterAll": "전체"
+    }
+  },
+  "logs": {
+    "tab": "로그",
+    "filters": {
+      "copied": "복사됨"
+    },
+    "sources": {
+      "system": "시스템 설정"
+    },
+    "categories": {
+      "notebook": "노트북",
+      "tag": "태그",
+      "task": "할 일",
+      "plugin": "플러그인",
+      "system": "시스템 설정"
+    },
+    "item": {
+      "systemActor": "시스템 설정",
+      "reported": "동기화됨"
+    },
+    "cleanupDialog": {
+      "cancel": "취소"
+    }
+  },
+  "noteSummaryCard": {
+    "untitled": "제목 없는 노트"
+  },
+  "htmlAttachmentNotes": {
+    "selectAll": "모두 선택",
+    "cancel": "취소",
+    "convert": "변환",
+    "openNote": "열기",
+    "close": "완료"
+  },
+  "htmlNoteFormat": {
+    "convertToHtmlConfirm": "변환"
+  },
+  "novelStudio": {
+    "close": "닫기",
+    "retry": "다시 시도",
+    "cancel": "취소",
+    "save": "저장",
+    "remove": "삭제",
+    "copy": "복사",
+    "copied": "복사됨",
+    "copyFailed": "복사 실패",
+    "useDefault": "기본값",
+    "severity": {
+      "MEDIUM": "보통"
+    },
+    "write": {
+      "undo": "실행 취소"
+    },
+    "project": {
+      "importReplace": "바꾸기",
+      "titleLabel": "제목"
+    },
+    "foreshadowing": {
+      "title": "제목",
+      "filterAll": "전체"
+    },
+    "context": {
+      "clear": "지우기",
+      "selectAll": "모두 선택",
+      "copyMarkdown": "복사"
+    },
+    "writer": {
+      "insertEnd": "끝에 추가",
+      "promptDefault": "기본값",
+      "selectAll": "모두 선택"
+    }
+  },
+  "diagram": {
+    "close": "닫기",
+    "colors": {
+      "red": "빨강",
+      "orange": "주황",
+      "yellow": "노랑",
+      "green": "초록",
+      "blue": "파랑",
+      "purple": "보라",
+      "gray": "회색"
+    },
+    "attachments": {
+      "title": "첨부 파일",
+      "download": "다운로드"
+    },
+    "link": {
+      "untitled": "제목 없는 노트"
+    },
+    "flow": {
+      "shape": {
+        "document": "문서",
+        "data": "데이터",
+        "text": "텍스트"
+      },
+      "note": "노트",
+      "link": "링크",
+      "openLink": "링크 열기"
+    },
+    "templates": {
+      "texts": {
+        "tasks": "할 일",
+        "done": "완료"
+      },
+      "saveAs": "템플릿으로 저장",
+      "deleteConfirm": "휴지통으로 이동"
+    }
+  },
+  "settingsNav": {
+    "subtitle": "나만의 작업 공간 설정",
+    "find": "설정 검색…",
+    "findLabel": "설정 검색",
+    "clear": "검색 지우기",
+    "noMatches": "일치하는 설정이 없습니다",
+    "showAll": "모두 보기",
+    "groups": {
+      "craft": "디자인 및 사용 환경",
+      "intelligence": "AI 및 생산성",
+      "dataSync": "데이터 및 동기화",
+      "system": "공간 및 시스템"
+    },
+    "tabs": {
+      "appearance": "테마, 글꼴, 언어를 선택하여 작업 공간을 꾸미세요",
+      "preferences": "편집기와 탐색 메뉴를 내 작업 방식에 맞게 조정하세요",
+      "shortcuts": "자주 쓰는 작업에 단축키를 지정하세요",
+      "ai": "모델과 벡터 검색을 지식 베이스에 연결하세요",
+      "automations": "일정과 트리거로 반복 작업을 자동화하세요",
+      "tokens": "MCP와 권한이 지정된 토큰으로 외부 AI 도구를 안전하게 연결하세요",
+      "data": "전체 백업, 복원, 데이터 가져오기 및 내보내기",
+      "sync": "오프라인에서 작성하고 연결되면 기기 간에 동기화하세요",
+      "folderSync": "로컬 폴더와 노트를 양방향으로 동기화하세요",
+      "security": "비밀번호, 2단계 인증, 세션 및 잠금 관리",
+      "users": "멤버, 역할 및 가입 정책 관리",
+      "workspaces": "공유 작업 공간과 팀 권한 관리",
+      "extensions": "확장 프로그램 출처, 실행 정책 및 복구 관리",
+      "logs": "민감한 정보를 가린 오류 로그와 작업 기록, 진단 정보를 확인하세요",
+      "download": "데스크톱 및 모바일 앱 다운로드",
+      "ecosystem": "Nowen Video, NowenReader, NOWEN Bookmarks 및 WeChat 미니 프로그램",
+      "about": "버전 정보, 변경 기록, 커뮤니티 및 Nowen 이야기"
+    },
+    "categories": "설정 분류",
+    "close": "설정 닫기"
+  },
+  "boot": {
+    "restoring": "작업 공간 복원 중…",
+    "reload": "새로고침",
+    "copy": "진단 정보 복사",
+    "copied": "진단 정보를 복사했습니다",
+    "copyError": "복사하지 못했습니다. 화면을 캡처하세요",
+    "failed": "앱을 시작하지 못했습니다",
+    "timeout": "시작 시간이 초과되었습니다. 브라우저 호환성 문제 또는 시작 오류일 수 있습니다.",
+    "error": "시작 중 오류가 발생했습니다. 새로고침하거나 진단 정보를 복사하여 개발자에게 알려 주세요.",
+    "slow": "계속 불러오는 중",
+    "slowHint": "원격 접속은 시간이 더 걸릴 수 있습니다. 준비되면 자동으로 열립니다."
+  }
+}

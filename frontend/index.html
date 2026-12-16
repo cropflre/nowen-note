@@ -484,23 +484,25 @@
         if (!bootLanguage) {
           bootLanguage = navigator.language || "en";
         }
-        var bootChinese = /^zh(?:[-_.]|$)/i.test(String(bootLanguage).trim());
-        var bootEnglish = !bootChinese;
-        try { document.documentElement.lang = bootChinese ? "zh-CN" : "en"; } catch (e) {}
-        if (bootEnglish) {
-          window.addEventListener("DOMContentLoaded", function () {
-            if (window.__NOWEN_BOOT_READY__ || window.__NOWEN_BOOT_FAILED__) return;
-            var splash = document.getElementById("app-boot-splash");
-            if (!splash) return;
-            splash.setAttribute("aria-label", "Restoring workspace");
-            var subtitle = splash.querySelector(".app-boot-subtitle");
-            var reload = document.getElementById("app-boot-reload");
-            var copy = document.getElementById("app-boot-copy");
-            if (subtitle) subtitle.textContent = "Restoring your workspace…";
-            if (reload) reload.textContent = "Reload";
-            if (copy) copy.textContent = "Copy diagnostics";
-          }, { once: true });
-        }
+        var bootLocales = /* NOWEN_BOOT_LOCALES */ {};
+        var parts = String(bootLanguage).trim().toLowerCase().split(/[-_.]/);
+        var language = parts[0] === "zh"
+          ? (/^(hant|tw|hk|mo)$/.test(parts[1]) ? "zh-TW" : "zh-CN")
+          : (Object.prototype.hasOwnProperty.call(bootLocales, parts[0]) ? parts[0] : "en");
+        var boot = bootLocales[language] || bootLocales.en;
+        document.documentElement.lang = language;
+        window.addEventListener("DOMContentLoaded", function () {
+          if (window.__NOWEN_BOOT_READY__ || window.__NOWEN_BOOT_FAILED__) return;
+          var splash = document.getElementById("app-boot-splash");
+          if (!splash) return;
+          splash.setAttribute("aria-label", boot.restoring);
+          var subtitle = splash.querySelector(".app-boot-subtitle");
+          var reload = document.getElementById("app-boot-reload");
+          var copy = document.getElementById("app-boot-copy");
+          if (subtitle) subtitle.textContent = boot.restoring;
+          if (reload) reload.textContent = boot.reload;
+          if (copy) copy.textContent = boot.copy;
+        }, { once: true });
 
         window.__NOWEN_REPORT_BOOT_STAGE__ = function (stage) {
           if (window.__NOWEN_BOOT_READY__ && stage !== "ready") return;
@@ -548,9 +550,7 @@
           var text = diagnosticText();
           var button = document.getElementById("app-boot-copy");
           var done = function (ok) {
-            if (button) button.textContent = ok
-              ? (bootEnglish ? "Diagnostics copied" : "诊断信息已复制")
-              : (bootEnglish ? "Copy failed, please screenshot" : "复制失败，请截图");
+            if (button) button.textContent = ok ? boot.copied : boot.copyError;
           };
           try {
             if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
@@ -579,16 +579,8 @@
             window.__NOWEN_BOOT_VISIBLE_AT__ = window.__NOWEN_BOOT_VISIBLE_AT__ || Date.now();
             splash.classList.remove("app-boot-splash--leaving");
             splash.classList.add("app-boot-splash--visible");
-            if (title) title.textContent = bootEnglish ? "Failed to start application" : "应用启动失败";
-            if (subtitle) {
-              subtitle.textContent = code === "BOOT_TIMEOUT"
-                ? (bootEnglish
-                  ? "The application did not finish starting in time. This may be a browser compatibility or startup error rather than a network issue."
-                  : "应用未能在预期时间内完成启动。这可能是浏览器兼容性或启动阶段异常，并不等同于网络故障。")
-                : (bootEnglish
-                  ? "A startup error was detected. You can reload the page or copy diagnostics to report the issue."
-                  : "检测到启动阶段异常。你可以重新加载，或复制诊断信息反馈给开发者。");
-            }
+            if (title) title.textContent = boot.failed;
+            if (subtitle) subtitle.textContent = code === "BOOT_TIMEOUT" ? boot.timeout : boot.error;
             if (spinner) spinner.style.display = "none";
             if (reload) {
               reload.style.display = "inline-flex";
@@ -618,18 +610,16 @@
           var subtitle = splash.querySelector(".app-boot-subtitle");
           var reload = document.getElementById("app-boot-reload");
           var copy = document.getElementById("app-boot-copy");
-          if (title) title.textContent = bootEnglish ? "Still loading" : "仍在加载";
-          if (subtitle) subtitle.textContent = bootEnglish
-            ? "Remote access may take longer. The app will open automatically when ready."
-            : "远程访问可能需要更长时间，加载完成后会自动进入。";
+          if (title) title.textContent = boot.slow;
+          if (subtitle) subtitle.textContent = boot.slowHint;
           if (reload) {
             reload.style.display = "inline-flex";
-            reload.textContent = bootEnglish ? "Reload" : "刷新重试";
+            reload.textContent = boot.reload;
             reload.onclick = function () { window.location.reload(); };
           }
           if (copy) {
             copy.style.display = "inline-flex";
-            copy.textContent = bootEnglish ? "Copy diagnostics" : "复制诊断信息";
+            copy.textContent = boot.copy;
             copy.onclick = copyDiagnostics;
           }
         }

@@ -2,10 +2,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import i18n from "@/i18n";
 import { applySidebarSearchExperience } from "@/lib/sidebarSearchExperience";
 
 describe("applySidebarSearchExperience", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     document.body.innerHTML = "";
   });
 
@@ -52,6 +54,15 @@ describe("applySidebarSearchExperience", () => {
     expect(input.hasAttribute("title")).toBe(false);
     expect(input.getAttribute("aria-description")).toBe("仅筛选当前内容树，不搜索笔记正文");
     expect(input.dataset.searchScope).toBe("tree");
+  });
+
+  it("保留内容树组件根据界面语言和可用宽度设置的搜索提示", () => {
+    document.body.innerHTML = '<div><input data-knowledge-tree-search data-search-scope="tree" placeholder="検索…" aria-label="検索" aria-description="検索範囲" /></div>';
+    applySidebarSearchExperience(document);
+    const input = document.querySelector("input")!;
+    expect(input.placeholder).toBe("検索…");
+    expect(input.getAttribute("aria-label")).toBe("検索");
+    expect(input.getAttribute("aria-description")).toBe("検索範囲");
   });
 
   it("preserves full-text search descriptions without a native tooltip", () => {

@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 const bridgeSource = readFileSync(path.resolve(__dirname, "../SidebarSearchExperienceBridge.tsx"), "utf8");
 const preferencesSource = readFileSync(path.resolve(__dirname, "../settings/preferences/PreferencesPanel.tsx"), "utf8");
 const layoutPreferencesSource = readFileSync(path.resolve(__dirname, "../settings/preferences/useDeviceLayoutPreferences.ts"), "utf8");
-const preferencesCopy = readFileSync(path.resolve(__dirname, "../../i18n/preferencesTranslations.ts"), "utf8");
 const helperSource = readFileSync(path.resolve(__dirname, "../../lib/mobileKnowledgeTreeViewMode.ts"), "utf8");
 const compactCssSource = readFileSync(path.resolve(__dirname, "../../mobile-knowledge-tree-compact.css"), "utf8");
 const appSource = readFileSync(path.resolve(__dirname, "../../App.tsx"), "utf8");
@@ -35,8 +34,8 @@ describe("mobile knowledge tree mode switch contract", () => {
     expect(layoutPreferencesSource).toContain("saveMobileKnowledgeTreeViewMode(nextMode)");
     expect(preferencesSource).toContain('anchorId="mobileKnowledgeTreeMode"');
     expect(preferencesSource).toContain("checked={device.mobileTreeEnabled}");
-    expect(preferencesCopy).toContain('title: "树形目录"');
-    expect(preferencesCopy).toContain('title: "Tree view"');
+    expect(JSON.parse(readFileSync(path.resolve(__dirname, "../../i18n/locales/zh-CN.json"), "utf8")).preferences.items.mobileKnowledgeTreeMode.title).toBe("树形目录");
+    expect(JSON.parse(readFileSync(path.resolve(__dirname, "../../i18n/locales/en.json"), "utf8")).preferences.items.mobileKnowledgeTreeMode.title).toBe("Tree view");
   });
 
   it("persists the choice and keeps the new navigator as the default", () => {

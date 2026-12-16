@@ -1,21 +1,26 @@
-export type SupportedAppLanguage = "zh-CN" | "en";
+export const appLanguages = {
+  "zh-CN": "简体中文",
+  "zh-TW": "繁體中文",
+  en: "English",
+  ja: "日本語",
+  ko: "한국어",
+} as const;
 
-const CHINESE_LOCALE_RE = /^zh(?:[-_.]|$)/i;
+export type SupportedAppLanguage = keyof typeof appLanguages;
 
-/**
- * Normalize any BCP 47 / POSIX locale string (e.g. "zh-CN", "zh_TW.UTF-8", "en-US", "ja-JP", "C", "POSIX")
- * to one of the two app languages: Chinese ("zh-CN") or English ("en").
- * Any non-Chinese or empty locale falls back to "en".
- */
+// 同时接受 BCP 47 与 POSIX 格式。文字标签优先于地区，例如 zh-Hans-HK。
 export function normalizeAppLanguage(raw?: string | null): SupportedAppLanguage {
   if (typeof raw !== "string") return "en";
-  const trimmed = raw.trim();
-  if (!trimmed) return "en";
-  return CHINESE_LOCALE_RE.test(trimmed) ? "zh-CN" : "en";
+  const [language, variant] = raw.trim().toLowerCase().split(/[-_.]/);
+  if (language === "zh") {
+    return ["hant", "tw", "hk", "mo"].includes(variant) ? "zh-TW" : "zh-CN";
+  }
+  if (language === "ja" || language === "ko") return language;
+  return "en";
 }
 
 export function isChineseLanguage(raw?: string | null): boolean {
-  return normalizeAppLanguage(raw) === "zh-CN";
+  return normalizeAppLanguage(raw).startsWith("zh-");
 }
 
 export interface DetectPreferredLanguageOptions {
@@ -31,7 +36,7 @@ export interface DetectPreferredLanguageOptions {
  *   1. User-selected language stored in localStorage ("i18nextLng")
  *   2. Desktop host system locale (resolved from LC_ALL / LC_MESSAGES / LANG / app.getLocale())
  *   3. Browser / Mobile WebView navigator.languages / navigator.language
- * Non-Chinese or missing locales always fall back to "en".
+ * Unsupported or missing locales fall back to "en".
  */
 export function detectPreferredLanguage(
   options: DetectPreferredLanguageOptions = {},
