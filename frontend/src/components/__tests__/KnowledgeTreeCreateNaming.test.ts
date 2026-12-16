@@ -18,12 +18,12 @@ describe("knowledge tree create naming", () => {
   });
 
   it("offers Markdown, Word and WeChat article imports from the plus menu", () => {
-    expect(menuSource).toContain('label: "导入 Markdown 文件"');
-    expect(menuSource).toContain('label: "导入 Word 文档"');
-    expect(menuSource).toContain('label: "导入 PPTX 演示文稿"');
-    expect(menuSource).toContain('label: "导入表格（XLSX / CSV）"');
-    expect(menuSource).toContain('label: "导入公众号文章"');
-    expect(menuSource).toContain("也可将 .md 文件拖拽到目录树导入");
+    expect(menuSource).toContain('label: "knowledgeTreeUi.importMarkdown"');
+    expect(menuSource).toContain('label: "knowledgeTreeUi.importWord"');
+    expect(menuSource).toContain('label: "knowledgeTreeUi.importPpt"');
+    expect(menuSource).toContain('label: "knowledgeTreeUi.importSheet"');
+    expect(menuSource).toContain('label: "knowledgeTreeUi.importWechat"');
+    expect(menuSource).toContain("knowledgeTreeUi.dropHint");
     expect(runtimeSource).toContain("setImportRequest({");
     expect(runtimeSource).toContain("importRequest={importRequest}");
     expect(panelSource).toContain("importRequest?: KnowledgeTreeImportRequest;");
@@ -39,8 +39,8 @@ describe("knowledge tree create naming", () => {
   it("adds child duplication to the plus menu while preserving the existing sibling duplicate action", () => {
     expect(menuSource).toContain("duplicateKnowledgeTreeNoteAsChild");
     expect(menuSource).toContain("resolveDuplicableKnowledgeTreeNote");
-    expect(menuSource).toContain("<span>创建副本</span>");
-    expect(menuSource).toContain('toast.success("副本已创建到子目录")');
+    expect(menuSource).toContain('<span>{t("note.contextMenu.duplicate")}</span>');
+    expect(menuSource).toContain('toast.success(t("knowledgeTreeUi.copyCreated"))');
     expect(menuSource).toContain('reason: "note-duplicated-as-child"');
 
     // `...` / 右键菜单仍然使用原 duplicateNote 调用，保持创建到同级目录的历史行为。

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { FileText, Folder, FolderInput, Loader2, Search, Trash2, TreePine, X } from "lucide-react";
 
@@ -31,16 +32,17 @@ export function KnowledgeTreeBatchToolbar({
   onDelete: () => void;
   onClear: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="mx-2 mb-1 flex h-9 shrink-0 items-center gap-1 rounded-lg border border-accent-primary/20 bg-accent-primary/5 px-2 text-xs text-tx-secondary">
-      <span className="min-w-0 flex-1 truncate font-medium">已选择 {count} 项</span>
+      <span className="min-w-0 flex-1 truncate font-medium">{t("knowledgeTreeUi.selected", { count })}</span>
       <button type="button" disabled={!canMove || count === 0} onClick={onMove} className="inline-flex h-7 items-center gap-1 rounded-md px-2 hover:bg-app-hover disabled:cursor-not-allowed disabled:opacity-40">
-        <FolderInput size={13} />移动
+        <FolderInput size={13} />{t("noteList.moveButton")}
       </button>
       <button type="button" disabled={!canDelete || count === 0} onClick={onDelete} className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-red-500 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">
-        <Trash2 size={13} />删除
+        <Trash2 size={13} />{t("common.delete")}
       </button>
-      <button type="button" onClick={onClear} className="flex h-7 w-7 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary" aria-label="取消选择" title="取消选择">
+      <button type="button" onClick={onClear} className="flex h-7 w-7 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary" aria-label={t("noteList.clearSelection")} title={t("noteList.clearSelection")}>
         <X size={14} />
       </button>
     </div>
@@ -62,6 +64,7 @@ export function KnowledgeTreeBatchMovePanel({
   onMoved: (movedNodeIds: string[]) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [moving, setMoving] = useState(false);
   const [filterQuery, setFilterQuery] = useState("");
   const [foldersOnly, setFoldersOnly] = useState(false);
@@ -97,7 +100,7 @@ export function KnowledgeTreeBatchMovePanel({
       return parentPath.toLocaleLowerCase().includes(keyword);
     });
   }, [filterQuery, foldersOnly, nodes, sortedCandidates]);
-  const sortLabel = KNOWLEDGE_TREE_SORT_OPTIONS.find((option) => option.value === sortMode)?.label ?? "手动排序";
+  const sortLabel = t(KNOWLEDGE_TREE_SORT_OPTIONS.find((option) => option.value === sortMode)?.labelKey ?? "knowledgeTreeUi.manualSort");
   const allowRoot = roots.length > 0 && roots.every((node) => !node.sharedRootId) && !filterQuery.trim();
 
   const move = async (parentId: string | null) => {
@@ -109,11 +112,11 @@ export function KnowledgeTreeBatchMovePanel({
     setMoving(true);
     try {
       const result = await knowledgeTreeApi.batchMove(roots.map((node) => node.id), { parentId });
-      toast.success(`已移动 ${selectedNodes.length} 项`);
+      toast.success(t("knowledgeTreeUi.movedItems", { count: selectedNodes.length }));
       onMoved(result.nodeIds);
       onClose();
     } catch (error: any) {
-      toast.error(error?.message || "批量移动失败");
+      toast.error(error?.message || t("knowledgeTreeUi.moveItemsFailed"));
     } finally {
       setMoving(false);
     }
@@ -123,9 +126,9 @@ export function KnowledgeTreeBatchMovePanel({
     <div data-knowledge-tree-batch-move-panel="" className="absolute inset-0 z-30 flex flex-col bg-app-sidebar" onClick={(event) => event.stopPropagation()}>
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-app-border px-3">
         <FolderInput size={16} className="shrink-0 text-amber-500" />
-        <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">移动 {selectedNodes.length} 项</div>
+        <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{t("knowledgeTreeUi.moveItems", { count: selectedNodes.length })}</div>
         {moving && <Loader2 size={14} className="shrink-0 animate-spin text-tx-tertiary" />}
-        <button type="button" disabled={moving} onClick={onClose} className="shrink-0 rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover disabled:opacity-40" aria-label="关闭移动面板"><X size={16} /></button>
+        <button type="button" disabled={moving} onClick={onClose} className="shrink-0 rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover disabled:opacity-40" aria-label={t("knowledgeTreeUi.closeMove")}><X size={16} /></button>
       </header>
       <div className="shrink-0 space-y-1.5 border-b border-app-border/70 px-2.5 py-2">
         <div className="flex items-center gap-1.5">
@@ -135,8 +138,8 @@ export function KnowledgeTreeBatchMovePanel({
               type="text"
               value={filterQuery}
               onChange={(event) => setFilterQuery(event.target.value)}
-              placeholder="搜索目标文件夹或文档..."
-              aria-label="搜索移动目标"
+              placeholder={t("knowledgeTreeUi.searchTarget")}
+              aria-label={t("knowledgeTreeUi.searchMoveTarget")}
               className="h-8 w-full rounded-md border border-app-border bg-app-bg pl-7 pr-7 text-xs text-tx-primary placeholder:text-tx-tertiary outline-none focus:border-accent-primary"
             />
             {filterQuery && (
@@ -144,7 +147,7 @@ export function KnowledgeTreeBatchMovePanel({
                 type="button"
                 onClick={() => setFilterQuery("")}
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
-                aria-label="清空目标搜索"
+                aria-label={t("knowledgeTreeUi.clearSearch")}
               >
                 <X size={12} />
               </button>
@@ -162,18 +165,18 @@ export function KnowledgeTreeBatchMovePanel({
             )}
           >
             <Folder size={12} className="shrink-0" />
-            <span>仅文件夹</span>
+            <span>{t("knowledgeTreeUi.foldersOnly")}</span>
           </button>
         </div>
         <div className="flex items-center justify-between px-0.5 text-[11px] text-tx-tertiary">
-          <span>文件夹优先 · {sortLabel}</span>
-          <span className="tabular-nums">{candidates.length} 项</span>
+          <span>{t("knowledgeTreeUi.foldersFirst", { mode: sortLabel })}</span>
+          <span className="tabular-nums">{t("knowledgeTreeUi.items", { count: candidates.length })}</span>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {allowRoot && (
           <button type="button" disabled={moving || roots.every((node) => node.parentId === null)} onClick={() => void move(null)} className="mb-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-tx-secondary hover:bg-app-hover hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-40">
-            <TreePine size={15} className="shrink-0 text-accent-primary" /><span className="min-w-0 flex-1 truncate">根目录</span>
+            <TreePine size={15} className="shrink-0 text-accent-primary" /><span className="min-w-0 flex-1 truncate">{t("knowledgeTreeUi.root")}</span>
           </button>
         )}
         {candidates.map((candidate) => {
@@ -197,7 +200,7 @@ export function KnowledgeTreeBatchMovePanel({
             </button>
           );
         })}
-        {candidates.length === 0 && !allowRoot && <p className="py-10 text-center text-xs text-tx-tertiary">没有可用目标节点</p>}
+        {candidates.length === 0 && !allowRoot && <p className="py-10 text-center text-xs text-tx-tertiary">{t("knowledgeTreeUi.noTarget")}</p>}
       </div>
     </div>
   );

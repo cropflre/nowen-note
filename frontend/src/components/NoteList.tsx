@@ -2766,7 +2766,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         toast.info("正在导入 Word 文档…");
         const result = await importDocxAsNote({ notebookId, file });
         note = result.note;
-        toast.success("导入成功");
+        toast.success(t("dataManager.importSuccess"));
       } else if (noteType === "plaintext") {
         note = await api.createNote({ notebookId, title: t("common.untitledNote"), contentFormat: "plaintext", content: "", contentText: "" });
       } else if (noteType === "markdown") {
@@ -3271,18 +3271,18 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     } else if (created.resourceType === "note") {
       await handleSelectNote(created.resourceId);
     } else {
-      toast.success("文件夹已创建");
+      toast.success(t("fileManager.folderCreated"));
     }
   };
 
   const convertContextNote = async (noteId: string) => {
     const current = await api.getNote(noteId);
     const targetFormat = getNoteFormatConversionTarget(current.contentFormat);
-    const targetLabel = targetFormat === "markdown" ? "Markdown" : "富文本";
+    const targetLabel = targetFormat === "markdown" ? "Markdown" : t("noteTemplatePicker.richText");
     const accepted = await confirm({
-      title: `转换为${targetLabel}？`,
-      description: "笔记会在原位置切换编辑器。复杂排版在两种格式之间转换时可能略有差异。",
-      confirmText: "转换",
+      title: t("note.format.convertTitle", { target: targetLabel }),
+      description: t("noteList.conversionHint"),
+      confirmText: t("note.format.convertConfirm"),
     });
     if (!accepted) return;
 
@@ -3314,7 +3314,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     });
     actions.refreshNotes();
     emitKnowledgeTreeRefresh("note-format-converted-from-note-list");
-    toast.success(`已转换为${targetLabel}`);
+    toast.success(t("noteList.converted", { target: targetLabel }));
   };
 
   const handleMenuAction = async (actionId: string) => {
@@ -3376,7 +3376,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         try {
           await createFromContextNote(targetId, kindMap[actionId] || "note");
         } catch (error: any) {
-          toast.error(error?.message || "新建失败");
+          toast.error(error?.message || t("knowledgeTreeUi.createFailed"));
         }
         break;
       }
@@ -3391,7 +3391,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             setContextEncryptedParent({ parentId: sourceNode.id });
           }
         } catch (error: any) {
-          toast.error(error?.message || "无法在此处新建内容");
+          toast.error(error?.message || t("knowledgeTreeUi.invalidTarget"));
         }
         break;
       }
@@ -3405,7 +3405,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         try {
           setContextPermissionsNode(await loadContextTreeNode(targetId));
         } catch (error: any) {
-          toast.error(error?.message || "读取成员与权限失败");
+          toast.error(error?.message || t("noteList.permissionsFailed"));
         }
         break;
       }
@@ -3414,7 +3414,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         try {
           await convertContextNote(targetId);
         } catch (error: any) {
-          toast.error(error?.message || "转换格式失败");
+          toast.error(error?.message || t("noteList.convertFailed"));
         }
         break;
       }
@@ -3469,31 +3469,31 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
           emitKnowledgeTreeRefresh("note-duplicated-from-note-list");
           actions.refreshNotes();
           actions.refreshNotebooks();
-          toast.success("副本已创建");
+          toast.success(t("noteList.copyCreated"));
         } catch (error: any) {
-          toast.error(error?.message || "创建副本失败");
+          toast.error(error?.message || t("knowledgeTreeUi.copyFailed"));
         }
         break;
       }
       case "save_as_template": {
         haptic.light();
         const name = await prompt({
-          title: "保存为模板",
-          description: "模板会保存当前笔记内容和本地附件的独立快照。",
+          title: t("note.contextMenu.saveAsTemplate"),
+          description: t("noteList.templateSnapshot"),
           defaultValue: targetNote.title,
-          confirmText: "保存",
+          confirmText: t("common.save"),
           validate: (value) => {
             const length = value.trim().length;
-            if (length === 0) return "模板名称不能为空";
-            return length > 200 ? "模板名称不能超过 200 个字符" : null;
+            if (length === 0) return t("noteList.templateNameRequired");
+            return length > 200 ? t("noteList.templateNameTooLong") : null;
           },
         });
         if (name == null) break;
         try {
           await noteTemplatesApi.createFromNote(targetId, name.trim());
-          toast.success("已保存为模板");
+          toast.success(t("noteList.templateSaved"));
         } catch (error: any) {
-          toast.error(error?.message || "保存模板失败");
+          toast.error(error?.message || t("noteList.saveTemplateFailed"));
         }
         break;
       }
@@ -3722,7 +3722,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             }),
           );
           if (wsSet.size > 1) {
-            toast.warning("所选笔记跨多个工作区，请分别移动");
+            toast.warning(t("noteList.moveSeparately"));
             break;
           }
           const [sourceWs] = Array.from(wsSet);
@@ -3782,7 +3782,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     if (ids.length === 1) {
       if (failed) {
         if (crossWsRejected > 0) {
-          toast.error("不能跨工作区移动，目标笔记本与源笔记不在同一空间");
+          toast.error(t("noteList.crossWorkspaceMove"));
         } else {
           toast.error(t('noteList.bulkMoveFailed', { error: '' }));
         }
@@ -3791,7 +3791,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       toast.success(t('noteList.bulkMoveSuccess', { count: success }));
     } else if (success === 0) {
       if (crossWsRejected === failed) {
-        toast.error("不能跨工作区移动，目标笔记本与源笔记不在同一空间");
+        toast.error(t("noteList.crossWorkspaceMove"));
       } else {
         toast.error(t('noteList.bulkMoveFailed', { error: '' }));
       }
@@ -3882,7 +3882,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     // 未选中笔记本时，导入到当前空间有序列表中的第一个笔记本。
     const notebookId = resolveExternalDropNotebookId(state.selectedNotebookId, state.notebooks);
     if (!notebookId) {
-      toast.warning("当前空间没有可用笔记本，无法导入文件");
+      toast.warning(t("noteList.importNoNotebook"));
       return;
     }
 
@@ -3966,9 +3966,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     } else if (okCount > 0 && failCount > 0) {
       toast.warning(`导入完成：成功 ${okCount} 个，失败 ${failCount} 个`);
     } else {
-      toast.error("导入失败");
+      toast.error(t("knowledgeTreeUi.importFailed"));
     }
-  }, [state.selectedNotebookId, state.notebooks, actions, selectedKnowledgeTreeParentId]);
+  }, [state.selectedNotebookId, state.notebooks, actions, selectedKnowledgeTreeParentId, t]);
 
   // 拖拽排序处理（桌面端 HTML5 Drag API）
   const handleDragStart = useCallback((e: React.DragEvent, noteId: string) => {
@@ -4058,7 +4058,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       const source = sortedNotes.find((n) => n.id === sourceId);
       const target = sortedNotes.find((n) => n.id === targetNoteId);
       if (source && target && source.notebookId !== target.notebookId) {
-        toast.warning("不同笔记本内的笔记不能直接排序");
+        toast.warning(t("noteList.sortSameNotebook"));
       }
       return;
     }
@@ -4068,13 +4068,13 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     try {
       await api.reorderNotes(result.items);
       emitKnowledgeTreeRefresh("notes-reordered-from-note-list");
-      toast.success("排序已保存");
+      toast.success(t("noteList.orderSaved"));
     } catch (err) {
       console.error("Failed to reorder notes:", err);
-      toast.error("排序保存失败");
+      toast.error(t("noteList.saveOrderFailed"));
       await fetchNotes(); // 回滚
     }
-  }, [dragNoteId, sortedNotes, actions, fetchNotes]);
+  }, [dragNoteId, sortedNotes, actions, fetchNotes, t]);
 
   // 移动端触摸拖拽处理（仅在排序模式下通过固定拖动手柄触发，避免滑动列表误触改排序）
   const handleDragHandleTouchStart = useCallback((noteId: string, e: React.TouchEvent) => {
@@ -4167,7 +4167,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         const source = sortedNotes.find((n) => n.id === sourceId);
         const rawTarget = sortedNotes.find((n) => n.id === td.rawTargetId);
         if (source && rawTarget && source.notebookId !== rawTarget.notebookId) {
-          toast.warning("不同笔记本内的笔记不能直接排序");
+          toast.warning(t("noteList.sortSameNotebook"));
         }
       }
       return;
@@ -4182,13 +4182,13 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     try {
       await api.reorderNotes(result.items);
       emitKnowledgeTreeRefresh("notes-reordered-from-note-list");
-      toast.success("排序已保存");
+      toast.success(t("noteList.orderSaved"));
     } catch (err) {
       console.error("Failed to reorder notes:", err);
-      toast.error("排序保存失败");
+      toast.error(t("noteList.saveOrderFailed"));
       await fetchNotes();
     }
-  }, [sortedNotes, actions, fetchNotes]);
+  }, [sortedNotes, actions, fetchNotes, t]);
 
   const viewTitles: Record<string, string> = {
     all: t('noteList.allNotes'),
@@ -4384,8 +4384,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
               ref={createMenuAnchorDesktopRef}
               type="button"
               className="h-8 px-2 flex items-center gap-1 rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-secondary transition-colors"
-              title="新建"
-              aria-label="新建"
+              title={t("note.contextMenu.create")}
+              aria-label={t("note.contextMenu.create")}
               aria-haspopup="menu"
               aria-expanded={createMenuOpen && createMenuSource === "desktop"}
               onClick={() => {
@@ -4436,8 +4436,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
               ref={createMenuAnchorMobileRef}
               type="button"
               className="h-7 px-1.5 flex items-center gap-0.5 rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-secondary transition-colors"
-              title="新建"
-              aria-label="新建"
+              title={t("note.contextMenu.create")}
+              aria-label={t("note.contextMenu.create")}
               aria-haspopup="menu"
               aria-expanded={createMenuOpen && createMenuSource === "mobile"}
               onClick={() => {
@@ -4706,7 +4706,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
                       }),
                     );
                     if (wsSet.size > 1) {
-                      toast.warning("所选笔记跨多个工作区，请分别移动");
+                      toast.warning(t("noteList.moveSeparately"));
                       return;
                     }
                     const [sourceWs] = Array.from(wsSet);
@@ -5269,6 +5269,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       {!mobileLiteActive && (
         <button
           ref={createMenuAnchorFabRef}
+          aria-label={t("note.contextMenu.create")}
           onClick={() => handleCreateNote("normal")}
           onContextMenu={(e) => {
             e.preventDefault();

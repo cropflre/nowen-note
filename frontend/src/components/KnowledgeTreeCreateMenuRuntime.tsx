@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { KnowledgeTreeCreateDropdown, type KnowledgeTreeCreateMenuState } from "./KnowledgeTreeCreateDropdown";
@@ -31,24 +33,25 @@ export type { KnowledgeTreeCreateMenuState } from "./KnowledgeTreeCreateDropdown
 const CREATE_SCOPE_ATTR = "data-nowen-create-scope";
 const CREATE_TRIGGER_ATTR = "data-knowledge-tree-create-trigger";
 
-function markCreateButtons(root: HTMLElement): void {
+function markCreateButtons(root: HTMLElement, t: TFunction): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>(`button[${CREATE_TRIGGER_ATTR}="root"], button[title="新建根文件夹"]`)) {
     button.setAttribute(CREATE_SCOPE_ATTR, "root");
-    button.title = "新建";
-    button.setAttribute("aria-label", "在根目录新建");
+    button.title = t("note.contextMenu.create");
+    button.setAttribute("aria-label", t("knowledgeTreeUi.createRoot"));
     button.setAttribute("aria-haspopup", "menu");
   }
   for (const button of root.querySelectorAll<HTMLButtonElement>(`button[${CREATE_TRIGGER_ATTR}="node"], button[title="新建文档"]`)) {
     button.setAttribute(CREATE_SCOPE_ATTR, "node");
-    button.title = "新建";
+    button.title = t("note.contextMenu.create");
     const row = button.closest<HTMLElement>("[data-knowledge-tree-node-id]");
     const title = row?.querySelector<HTMLButtonElement>('button[title]:not([data-nowen-create-scope])')?.title;
-    button.setAttribute("aria-label", title ? `在“${title}”下新建` : "在当前节点下新建");
+    button.setAttribute("aria-label", title ? t("knowledgeTreeUi.createUnder", { title }) : t("knowledgeTreeUi.createChild"));
     button.setAttribute("aria-haspopup", "menu");
   }
 }
 
 export function KnowledgeTreePanel(props: KnowledgeTreePanelProps) {
+  const { t } = useTranslation();
   const { state } = useApp();
   const actions = useAppActions();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -84,13 +87,13 @@ export function KnowledgeTreePanel(props: KnowledgeTreePanelProps) {
     const root = rootRef.current;
     if (!root) return;
     const syncRuntimeEnhancements = () => {
-      markCreateButtons(root);
+      markCreateButtons(root, t);
     };
     syncRuntimeEnhancements();
     const observer = new MutationObserver(syncRuntimeEnhancements);
     observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, []);
+  }, [t]);
 
   const requestInlineCreate = useCallback((
     parentId: string | null,
@@ -141,8 +144,8 @@ export function KnowledgeTreePanel(props: KnowledgeTreePanelProps) {
     const parentId = templatePicker?.parentId ?? null;
     await pluginApi.createNoteFromTemplate(pluginId, templateId, { workspaceId: getCurrentWorkspace(), parentId, values });
     window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_CHANGED_EVENT, { detail: { reason: "plugin-template-created", parentId } }));
-    actions.refreshNotebooks(); actions.refreshNotes(); toast.success("已从插件模板创建笔记");
-  }, [actions, templatePicker?.parentId]);
+    actions.refreshNotebooks(); actions.refreshNotes(); toast.success(t("knowledgeTreeUi.pluginCreated"));
+  }, [actions, t, templatePicker?.parentId]);
 
   const handleClickCapture = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target;

@@ -807,7 +807,7 @@ function OrdinaryEditorPane({
       baseline: editorCleanBaselineRef.current,
       editorMode: editorModeRef.current,
     }));
-    if (unsaved) toast.warning("还有修改没有保存到服务器，保存完成后再重新加载编辑器");
+    if (unsaved) toast.warning(t("editor.waitBeforeReload"));
     return !unsaved;
   }
 
@@ -3860,7 +3860,7 @@ const moveToTrash = useCallback(async () => {
                     className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors"
                   >
                     <Link2 size={15} className="text-emerald-500" />
-                    <span>反向链接</span>
+                    <span>{t("editor.backlinks")}</span>
                     {!backlinksLoading && backlinksCount !== null && backlinksCount > 0 && (
                       <span className="ml-auto text-xs text-tx-tertiary">{backlinksCount}</span>
                     )}
@@ -4302,7 +4302,7 @@ const moveToTrash = useCallback(async () => {
           <Button
             variant="ghost" size="icon" className="relative h-7 w-7 shrink-0"
             onClick={() => setShowBacklinksPanel(true)}
-            title="反向链接"
+            title={t("editor.backlinks")}
           >
             <Link2 size={14} className="text-emerald-500" />
             {!backlinksLoading && backlinksCount !== null && backlinksCount > 0 && (
@@ -4615,7 +4615,7 @@ const moveToTrash = useCallback(async () => {
                         className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover transition-colors disabled:opacity-40"
                       >
                         {aiMermaidLoading ? <Loader2 size={15} className="animate-spin text-violet-500" /> : <Network size={15} className="text-violet-500" />}
-                        <span>{t('editor.aiGenMindMap') || "AI 思维导图"}</span>
+                        <span>{t('editor.aiGenMindMap')}</span>
                       </button>
                     </>
                   )}
@@ -4732,7 +4732,7 @@ const moveToTrash = useCallback(async () => {
                   aria-live="polite"
                 >
                   <Loader2 size={16} className="animate-spin" />
-                  <span>正在加载 PPT 演示文稿编辑器…</span>
+                  <span>{t("editor.loadingPpt")}</span>
                 </div>
               }
             >
@@ -4756,7 +4756,7 @@ const moveToTrash = useCallback(async () => {
                   aria-live="polite"
                 >
                   <Loader2 size={16} className="animate-spin" />
-                  <span>正在加载 Word 文档编辑器…</span>
+                  <span>{t("editor.loadingWord")}</span>
                 </div>
               }
             >
@@ -4877,7 +4877,7 @@ const moveToTrash = useCallback(async () => {
             onConsumePendingRequest={() => setPendingAgentRequest(null)}
             onSaveAsNote={async (title, markdown) => {
               if (!activeNote.notebookId) {
-                toast.error("当前笔记未归属笔记本，无法直接另存");
+                toast.error(t("editor.saveCopyNoNotebook"));
                 return false;
               }
               try {
@@ -4890,10 +4890,10 @@ const moveToTrash = useCallback(async () => {
                 });
                 actions.refreshNotes();
                 actions.refreshNotebooks();
-                toast.success(`已存为新笔记「${created.title || title}」`);
+                toast.success(t("editor.savedAsNew", { title: created.title || title }));
                 return true;
               } catch (err: any) {
-                toast.error(err?.message || "另存为新笔记失败");
+                toast.error(err?.message || t("editor.saveNewFailed"));
                 return false;
               }
             }}
@@ -4920,7 +4920,7 @@ const moveToTrash = useCallback(async () => {
                 });
                 return true;
               } catch (err: any) {
-                toast.error(err?.message || "应用标题失败");
+                toast.error(err?.message || t("editor.titleApplyFailed"));
                 return false;
               }
             }}
@@ -4939,7 +4939,7 @@ const moveToTrash = useCallback(async () => {
                 api.getTags().then(actions.setTags).catch(console.error);
                 return true;
               } catch (err: any) {
-                toast.error(err?.message || "应用标签失败");
+                toast.error(err?.message || t("editor.tagsApplyFailed"));
                 return false;
               }
             }}
@@ -5170,7 +5170,7 @@ const moveToTrash = useCallback(async () => {
           const inserted = insertedAtCursor || editorHandle?.appendMarkdown?.(markdown) === true;
           if (inserted) {
             editorHandle?.flushSave?.();
-            toast.success("已插入思维导图");
+            toast.success(t("editor.mindMapInserted"));
           }
           return inserted;
         }}
@@ -5194,7 +5194,7 @@ const moveToTrash = useCallback(async () => {
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-app-border">
                 <div className="flex items-center gap-2">
                   <Network size={16} className="text-violet-500" />
-                  <h3 className="text-sm font-semibold text-tx-primary">{aiMermaidType === "mermaid_mindmap" ? "AI 思维导图" : "AI 流程图"}</h3>
+                  <h3 className="text-sm font-semibold text-tx-primary">{aiMermaidType === "mermaid_mindmap" ? t("editor.aiMindMap") : t("editor.aiFlowchart")}</h3>
                 </div>
                 <button onClick={() => { if (!aiMermaidLoading) setShowMermaidDialog(false); }} className="p-1 rounded hover:bg-app-hover text-tx-secondary transition-colors">
                   <X size={16} />
@@ -5204,7 +5204,7 @@ const moveToTrash = useCallback(async () => {
                 {aiMermaidLoading ? (
                   <div className="flex flex-col items-center justify-center py-10 gap-3">
                     <Loader2 size={24} className="animate-spin text-violet-500" />
-                    <span className="text-sm text-tx-secondary">正在生成...</span>
+                    <span className="text-sm text-tx-secondary">{t("editor.generating")}</span>
                   </div>
                 ) : aiMermaidResult ? (
                   <div className="rounded-lg border border-app-border overflow-hidden">
@@ -5216,22 +5216,22 @@ const moveToTrash = useCallback(async () => {
               {!aiMermaidLoading && aiMermaidResult && (
                 <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-app-border">
                   <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(aiClipboardText(aiMermaidResult, true, t("ai.generatedLabel"))); toast.success("已复制"); }}>
-                      复制源码
+                    <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(aiClipboardText(aiMermaidResult, true, t("ai.generatedLabel"))); toast.success(t("common.copied")); }}>
+                      {t("slash.mermaidCopySource")}
                     </Button>
                     <Button variant="outline" size="sm" onClick={handleMermaidInsert}>
-                      插入笔记
+                      {t("editor.insertIntoNote")}
                     </Button>
                     {aiMermaidType === "mermaid_mindmap" && (
                       <Button variant="outline" size="sm" onClick={handleMermaidSaveAsMindMap} disabled={mermaidSavingMindMap}>
-                        {mermaidSavingMindMap ? "保存中..." : "保存为思维导图"}
+                        {mermaidSavingMindMap ? t("common.saving") : t("editor.saveAsMindMap")}
                       </Button>
                     )}
                     <Button variant="outline" size="sm" onClick={() => handleAIMermaid(aiMermaidType)}>
-                      重新生成
+                      {t("editor.aiSummaryRegenerate")}
                     </Button>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => setShowMermaidDialog(false)}>关闭</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setShowMermaidDialog(false)}>{t("common.close")}</Button>
                 </div>
               )}
             </motion.div>
@@ -5331,7 +5331,7 @@ function OutlinePanel({
         onMouseDown={onResizeStart}
         onDoubleClick={onResetWidth}
         className="absolute inset-y-0 left-0 z-10 flex w-1 -translate-x-1/2 cursor-col-resize items-center justify-center hover:bg-accent-primary/30 active:bg-accent-primary/50 transition-colors group"
-        title="拖拽调整大纲宽度 / 双击恢复默认"
+        title={t("editor.resizeOutline")}
       >
         <div className="h-8 w-[2px] rounded-full bg-transparent group-hover:bg-accent-primary/60 transition-colors" />
       </div>

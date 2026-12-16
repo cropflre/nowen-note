@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { KnowledgeTreeCreateDropdown } from "@/components/KnowledgeTreeCreateDropdown";
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
@@ -43,6 +44,7 @@ export interface CreateNoteMenuProps {
 
 /** 列表入口复用目录树菜单；侧栏收起时也能创建和导入。 */
 export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchorRef }: CreateNoteMenuProps) {
+  const { t } = useTranslation();
   const { state } = useApp();
   const actions = useAppActions();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -63,9 +65,9 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
     const expectsParent = parentId !== undefined
       ? parentId !== null
       : !!state.selectedNotebookId && !isRootDocumentNotebookId(state.selectedNotebookId);
-    if (expectsParent && !parent) throw new Error("目标目录不存在，请刷新后重试");
-    if (parent && !parent.access.capabilities.canCreate) throw new Error("没有在此处新建内容的权限");
-    if (parent && !isFolderUnlocked(parent, loadUnlockedFolderIds())) throw new Error("请先在目录树中解锁目录后重试");
+    if (expectsParent && !parent) throw new Error(t("knowledgeTreeUi.targetMissing"));
+    if (parent && !parent.access.capabilities.canCreate) throw new Error(t("knowledgeTreeUi.cannotCreate"));
+    if (parent && !isFolderUnlocked(parent, loadUnlockedFolderIds())) throw new Error(t("knowledgeTreeUi.unlockFirst"));
     return { parent, nodes, fallbackNotebookId: state.selectedNotebookId || state.notebooks[0]?.id || null };
   }
 
@@ -99,14 +101,14 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
       const target = await resolveTarget();
       let title = defaultInlineCreateTitle(kind);
       if (kind === "folder" || kind === "mindmap" || kind === "sheet" || kind === "excel") {
-        const entered = await prompt({ title: "新建", defaultValue: title, confirmText: "创建" });
+        const entered = await prompt({ title: t("note.contextMenu.create"), defaultValue: title, confirmText: t("encryptedCreate.create") });
         if (!entered?.trim()) return;
         title = entered.trim();
       }
       const targetParentId = target.parent?.id ?? null;
       const node = await knowledgeTreeApi.create({ parentId: targetParentId, nodeType: kind === "plaintext" ? "note" : kind, ...(kind === "plaintext" ? { contentFormat: "plaintext" as const } : {}), title });
       refresh(targetParentId, node.id);
-      if (kind === "folder") toast.success("已创建文件夹");
+      if (kind === "folder") toast.success(t("mobileLite.directory.folderCreated"));
       else if (kind === "mindmap") pushMindMapAppPath(node.resourceId);
       else if (kind === "sheet") pushSheetAppPath(node.resourceId);
       else if (kind === "excel") pushExcelAppPath(node.resourceId);
@@ -114,7 +116,7 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
       if (focusRequestId !== null) cancelNewNoteTitleFocus(focusRequestId);
-      toast.error(error?.message || "创建失败，请重试");
+      toast.error(error?.message || t("knowledgeTreeUi.createFailed"));
     }
   }
 
@@ -141,7 +143,7 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
       await activateNote(note);
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "导入失败，请重试");
+      toast.error(error?.message || t("knowledgeTreeUi.importFailed"));
     }
   }
 
@@ -154,7 +156,7 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
       else setEncryptedParent(selection);
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "无法在此处新建内容");
+      toast.error(error?.message || t("knowledgeTreeUi.invalidTarget"));
     }
   }
 

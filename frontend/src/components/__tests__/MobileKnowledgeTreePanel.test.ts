@@ -26,7 +26,7 @@ describe("MobileKnowledgeTreePanel product contract", () => {
   it("keeps document children reachable without reopening a recursive tree", () => {
     expect(mobileSource).toContain("const hasChildren = node.childCount > 0");
     expect(mobileSource).toContain('node.nodeType !== "folder" && hasChildren');
-    expect(mobileSource).toContain("查看“${node.title}”的子内容");
+    expect(mobileSource).toContain("knowledgeTreeUi.viewChildren");
     expect(mobileSource).toContain("setParentId(node.id)");
   });
 
@@ -53,8 +53,8 @@ describe("MobileKnowledgeTreePanel product contract", () => {
     expect(mobileSource).toContain("loadMobileKnowledgeTreeRecentMode");
     expect(mobileSource).toContain("saveMobileKnowledgeTreeRecentMode");
     expect(mobileSource).toContain('data-recent-mode-switch=""');
-    expect(mobileSource).toContain('["opened", "最近打开"]');
-    expect(mobileSource).toContain('["edited", "最近编辑"]');
+    expect(mobileSource).toContain('["opened", t("knowledgeTreeUi.opened")]');
+    expect(mobileSource).toContain('["edited", t("knowledgeTreeUi.edited")]');
     expect(helperSource).toContain('mode === "edited"');
   });
 

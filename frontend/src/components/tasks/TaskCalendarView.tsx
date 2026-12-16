@@ -3,7 +3,6 @@ import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays,
   format, isSameMonth, isSameDay, isToday, addMonths, subMonths,
 } from "date-fns";
-import { zhCN, enUS } from "date-fns/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
@@ -50,8 +49,6 @@ export function TaskCalendarView({
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage || i18n.language;
-  const isZh = lang.toLowerCase().startsWith("zh");
-  const dateLocale = isZh ? zhCN : enUS;
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
@@ -83,12 +80,13 @@ export function TaskCalendarView({
 
   const weekDayLabels = useMemo(() => {
     const labels: string[] = [];
+    const weekday = new Intl.DateTimeFormat(lang, { weekday: "short" });
     for (let i = 0; i < 7; i++) {
       const d = addDays(startOfWeek(new Date(), { weekStartsOn: 1 }), i);
-      labels.push(format(d, "EEE", { locale: dateLocale }));
+      labels.push(weekday.format(d));
     }
     return labels;
-  }, [dateLocale]);
+  }, [lang]);
 
   const selectedDateTasks = useMemo(() => {
     if (!selectedDate) return [];
@@ -145,7 +143,7 @@ export function TaskCalendarView({
             <ChevronLeft size={16} />
           </button>
           <h2 className="text-sm font-bold tracking-tight text-tx-primary min-w-[120px] text-center">
-            {(isZh ? format(currentMonth, "yyyy\u5E74M\u6708") : format(currentMonth, "MMMM yyyy", { locale: dateLocale }))}
+            {currentMonth.toLocaleDateString(lang, { year: "numeric", month: "long" })}
           </h2>
           <button onClick={() => setCurrentMonth((m) => addMonths(m, 1))} className="p-1.5 rounded-lg hover:bg-app-hover text-tx-secondary transition-all active:scale-95">
             <ChevronRight size={16} />
@@ -267,7 +265,7 @@ export function TaskCalendarView({
             <div className="px-4 py-3.5 border-b border-app-border/70">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-bold tracking-tight text-tx-primary">
-                  {(isZh ? format(selectedDate, "M\u6708d\u65E5 EEEE") : format(selectedDate, "EEEE, MMM d", { locale: dateLocale }))}
+                  {selectedDate.toLocaleDateString(lang, { month: "short", day: "numeric", weekday: "long" })}
                 </span>
                 <span className="rounded-full bg-app-hover/85 px-2 py-0.5 text-[11px] font-semibold text-tx-secondary">{t("tasks.taskCount", { count: selectedDateTasks.length })}</span>
               </div>
@@ -321,7 +319,7 @@ export function TaskCalendarView({
         <div className="md:hidden border-t border-app-border/75 bg-app-surface/90 backdrop-blur-xl overflow-y-auto max-h-[45vh]">
           <div className="px-4 py-2.5 border-b border-app-border/60">
             <span className="text-xs font-bold text-tx-primary">
-              {(isZh ? format(selectedDate, "M/d EEE") : format(selectedDate, "EEE, MMM d", { locale: dateLocale }))}
+              {selectedDate.toLocaleDateString(lang, { month: "short", day: "numeric", weekday: "short" })}
             </span>
             <span className="ml-1.5 rounded-full bg-app-hover px-1.5 py-0.5 text-[10px] font-semibold text-tx-secondary">{selectedDateTasks.length}</span>
             <HolidayDayLabel day={holidays.getDay(format(selectedDate, "yyyy-MM-dd"))} />

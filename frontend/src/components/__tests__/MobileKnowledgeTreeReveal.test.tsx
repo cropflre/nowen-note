@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +17,6 @@ const mock = vi.hoisted(() => ({
   state: { viewMode: "all", searchQuery: "", selectedNotebookId: null, activeNote: null, notebooks: [], noteListCollapsed: false },
 }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: mock.state }), useAppActions: () => mock.actions }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh-CN" } }) }));
 vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { list: mock.list, listShared: async () => ({ nodes: [] }) } }));
 vi.mock("@/lib/noteTemplatesApi", () => ({ noteTemplatesApi: { createNote: mock.createTemplate } }));
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -50,7 +50,8 @@ describe("quick browse document reveal", () => {
   let root: Root;
   let host: HTMLDivElement;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     localStorage.clear();
     vi.clearAllMocks();
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -119,7 +120,7 @@ describe("quick browse document reveal", () => {
     mock.createTemplate.mockImplementation(async () => { nodes = [parent, created]; return { noteId: created.resourceId, node: created }; });
     mock.getNote.mockResolvedValue({ id: created.resourceId, title: created.title, notebookId: "notebook", contentFormat: "markdown" });
     await act(async () => root.render(<QuickPanel variant={variant} />));
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="在“编码3342”下新建内容"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="在“编码3342”下新建"]')!.click());
     await act(async () => Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "选择模板")!.click());
     await act(async () => Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "使用模板")!.click());
     await settle();

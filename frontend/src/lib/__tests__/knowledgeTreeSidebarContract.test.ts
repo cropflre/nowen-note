@@ -138,7 +138,7 @@ describe("knowledge tree sidebar contract", () => {
     expect(panel).toContain("onClick={() => hasChildren && void toggleDisclosure(node)}");
     expect(panel).toContain('className="flex min-w-0 flex-1 items-center gap-1"');
     expect(panel).toContain("{firstLevelNoteCount}");
-    expect(panel).toContain('aria-label={`在“${node.title}”下新建文档`}');
+    expect(panel).toContain('aria-label={t("knowledgeTreeUi.createUnder", { title: node.title })}');
     expect(panel).toContain('title={t("auditI18n.more")}');
     expect(panel).toContain('aria-label={t("auditI18n.pinned")}');
     expect(panel).toContain('aria-label={t("auditI18n.favorited")}');

@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,8 @@ describe("knowledge tree child duplicate menu", () => {
   let changed: ReturnType<typeof vi.fn>;
   const close = vi.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks();
     mock.resolve.mockResolvedValue({ id: "source" });
     mock.duplicate.mockResolvedValue({ treeNodeId: "copy", treeParentId: "source" });

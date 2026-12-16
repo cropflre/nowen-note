@@ -12,15 +12,15 @@ export type KnowledgeTreeSortMode =
 
 export interface KnowledgeTreeSortOption {
   value: KnowledgeTreeSortMode;
-  label: string;
+  labelKey: string;
 }
 
 export const KNOWLEDGE_TREE_SORT_OPTIONS: KnowledgeTreeSortOption[] = [
-  { value: "manual", label: "手动排序" },
-  { value: "title-asc", label: "名称 A–Z" },
-  { value: "title-desc", label: "名称 Z–A" },
-  { value: "updated-desc", label: "最近更新" },
-  { value: "created-desc", label: "最近创建" },
+  { value: "manual", labelKey: "knowledgeTreeUi.manualSort" },
+  { value: "title-asc", labelKey: "knowledgeTreeUi.titleAsc" },
+  { value: "title-desc", labelKey: "knowledgeTreeUi.titleDesc" },
+  { value: "updated-desc", labelKey: "knowledgeTreeUi.recentlyUpdated" },
+  { value: "created-desc", labelKey: "knowledgeTreeUi.recentlyCreated" },
 ];
 
 const VALID_SORT_MODES = new Set<KnowledgeTreeSortMode>(

@@ -1,6 +1,5 @@
 import { format, isToday, isPast, isTomorrow, isThisWeek } from "date-fns";
 import { parseTaskDate, getDueTimeValue } from "./taskDateUtils";
-import { zhCN, enUS } from "date-fns/locale";
 import { Calendar } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
@@ -41,13 +40,12 @@ export function DateBadge({
   isCompleted?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const dateLocale = i18n.language === "zh-CN" ? zhCN : enUS;
   if (!dateStr) return null;
   const d = toLocalDate(dateStr);
   if (!Number.isFinite(d.getTime()) || (dueAt && !parseTaskDate(dueAt))) {
     return <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-500" title={t("taskRemoval.invalidDate")}><Calendar size={10}/>{t("taskRemoval.invalidDate")}</span>;
   }
-  const formatted = format(d, "M/d", { locale: dateLocale });
+  const formatted = format(d, "M/d");
 
   let label: string;
   let cls: string;
@@ -65,7 +63,7 @@ export function DateBadge({
     label = t('tasks.overdue');
     cls = "bg-red-500/10 text-red-500";
   } else if (isThisWeek(d, { weekStartsOn: 1 })) {
-    label = format(d, "EEEE", { locale: dateLocale });
+    label = d.toLocaleDateString(i18n.resolvedLanguage || i18n.language, { weekday: "long" });
     cls = "bg-emerald-500/10 text-emerald-500";
   } else {
     label = formatted;

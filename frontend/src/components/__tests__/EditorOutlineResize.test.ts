@@ -40,7 +40,7 @@ describe("大纲栏宽度", () => {
     expect(editorPaneSource).toContain("handleOutlineResizeStart");
     expect(editorPaneSource).toContain("onResetWidth={handleOutlineWidthReset}");
     expect(editorPaneSource).toContain("onDoubleClick={onResetWidth}");
-    expect(editorPaneSource).toContain("拖拽调整大纲宽度 / 双击恢复默认");
+    expect(editorPaneSource).toContain("editor.resizeOutline");
     expect(editorPaneSource).toContain('style={{ width: `${width}px` }}');
   });
 });

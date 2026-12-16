@@ -8,8 +8,6 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
 import { Flag, Trash2, X, Bell, BellOff, CheckCircle2, Circle, Plus, Clock, Repeat, Link2, CalendarDays, Loader2 } from "lucide-react";
-import { format } from "date-fns";
-import { zhCN, enUS } from "date-fns/locale";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -186,8 +184,6 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
   const { t, i18n } = useTranslation();
   const aiAvailable = useAIConnectionAvailable();
   const lang = i18n.resolvedLanguage || i18n.language;
-  const isZh = lang.toLowerCase().startsWith("zh");
-  const dateLocale = isZh ? zhCN : enUS;
   const createdAtDate = parseServerTime(task.createdAt);
   const dueDateForDisplay = parseTaskDate(task.dueDate);
   const [title, setTitle] = useState(task.title);
@@ -855,7 +851,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
 
           {task.dueDate && (
             <div className="text-xs text-tx-tertiary">
-              {t("tasks.progress.dueLabel")}: {dueDateForDisplay ? format(dueDateForDisplay, isZh ? "yyyy年M月d日" : "MMM d, yyyy", { locale: dateLocale }) : t("taskRemoval.invalidDate")}
+              {t("tasks.progress.dueLabel")}: {dueDateForDisplay ? dueDateForDisplay.toLocaleDateString(lang, { year: "numeric", month: "short", day: "numeric" }) : t("taskRemoval.invalidDate")}
             </div>
           )}
         </div>

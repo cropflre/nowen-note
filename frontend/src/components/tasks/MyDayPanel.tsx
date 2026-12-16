@@ -242,9 +242,9 @@ export function MyDayPanel({ onTaskMutated, initiallyExpanded = false, standalon
   };
 
   const dateLabel = useMemo(() => new Intl.DateTimeFormat(
-    chinese ? "zh-CN" : "en-US",
+    i18n.resolvedLanguage || i18n.language,
     { month: "long", day: "numeric", weekday: "short" },
-  ).format(new Date(`${today}T12:00:00`)), [chinese, today]);
+  ).format(new Date(`${today}T12:00:00`)), [i18n.language, i18n.resolvedLanguage, today]);
 
   return (
     <section className="shrink-0 border-b border-app-border/75 bg-gradient-to-r from-amber-500/[0.05] via-app-surface/90 to-orange-500/[0.04] backdrop-blur-xl">

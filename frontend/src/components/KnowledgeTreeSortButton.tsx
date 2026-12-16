@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpDown, Check } from "lucide-react";
 
@@ -11,6 +12,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export default function KnowledgeTreeSortButton() {
+  const { t } = useTranslation();
   const [mode, setMode] = useState<KnowledgeTreeSortMode>(() => loadKnowledgeTreeSortMode());
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -58,8 +60,8 @@ export default function KnowledgeTreeSortButton() {
           open && "bg-app-active text-tx-primary",
           mode !== "manual" && "text-accent-primary",
         )}
-        title={`排序：${activeOption.label}`}
-        aria-label={`内容树排序，当前为${activeOption.label}`}
+        title={t("knowledgeTreeUi.sortTitle", { mode: t(activeOption.labelKey) })}
+        aria-label={t("knowledgeTreeUi.sortAria", { mode: t(activeOption.labelKey) })}
         aria-haspopup="menu"
         aria-expanded={open}
         data-knowledge-tree-sort-button=""
@@ -88,7 +90,7 @@ export default function KnowledgeTreeSortButton() {
               <span className="flex h-4 w-4 items-center justify-center">
                 {mode === option.value && <Check size={12} />}
               </span>
-              <span className="truncate">{option.label}</span>
+              <span className="truncate">{t(option.labelKey)}</span>
             </button>
           ))}
         </div>

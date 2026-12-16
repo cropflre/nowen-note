@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -136,6 +137,7 @@ class PanelErrorBoundary extends React.Component<
  *   - 都静默失败，不弹错误弹窗——"版本对比"本身是锦上添花，不要阻塞 About 渲染。
  */
 function VersionCompareCard() {
+  const { t } = useTranslation();
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [release, setRelease] = useState<
@@ -230,7 +232,7 @@ function VersionCompareCard() {
           <span aria-hidden className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:text-sky-300">
             <Server size={14} />
           </span>
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">版本信息</h3>
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t("settings.versionCompare.title")}</h3>
           <span
             aria-hidden
             className={cn(
@@ -244,10 +246,10 @@ function VersionCompareCard() {
           onClick={handleRetry}
           disabled={loading}
           className="nowen-tactile-btn inline-flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-white/80 px-2.5 py-1 text-xs font-medium text-zinc-600 hover:border-accent-primary/40 hover:text-accent-primary disabled:opacity-50 dark:border-zinc-700/80 dark:bg-zinc-900/70 dark:text-zinc-300"
-          title="重新拉取"
+          title={t("settings.versionCompare.reloadTitle")}
         >
           <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-          {loading ? "检查中" : "重新检查"}
+          {loading ? t("settings.versionCompare.checking") : t("settings.versionCompare.recheck")}
         </button>
       </div>
 
@@ -255,7 +257,7 @@ function VersionCompareCard() {
         {/* 客户端 */}
         <div className="rounded-lg border border-zinc-200/70 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/60 px-3 py-2">
           <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span>当前客户端</span>
+            <span>{t("settings.versionCompare.currentClient")}</span>
             <span className="rounded-full bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
               {typeof navigator !== "undefined" && navigator.userAgent.includes("Electron")
                 ? "Desktop"
@@ -272,20 +274,20 @@ function VersionCompareCard() {
         {/* 服务端 */}
         <div className="rounded-lg border border-zinc-200/70 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/60 px-3 py-2">
           <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span>服务端</span>
+            <span>{t("settings.versionCompare.server")}</span>
             {isOutdated ? (
               <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                需刷新
+                {t("settings.versionCompare.refreshRequired")}
               </span>
             ) : serverVersion ? (
               <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                匹配
+                {t("settings.versionCompare.matched")}
               </span>
             ) : null}
           </div>
           <div className="mt-1 font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
             {serverError ? (
-              <span className="text-amber-500">unknown</span>
+              <span className="text-amber-500">{t("settings.versionCompare.unknown")}</span>
             ) : serverVersion ? (
               <>v{serverVersion}</>
             ) : (
@@ -297,14 +299,14 @@ function VersionCompareCard() {
         {/* GitHub 最新 release */}
         <div className="rounded-lg border border-zinc-200/70 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/60 px-3 py-2">
           <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span>最新发布</span>
+            <span>{t("settings.versionCompare.latestRelease")}</span>
             {hasNewerRelease ? (
               <span className="rounded-full bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
-                可升级
+                {t("settings.versionCompare.upgradeAvailable")}
               </span>
             ) : release?.available ? (
               <span className="rounded-full bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-600 dark:text-sky-400">
-                最新
+                {t("settings.versionCompare.latest")}
               </span>
             ) : null}
           </div>
@@ -320,7 +322,7 @@ function VersionCompareCard() {
                 v{release.version}
               </a>
             ) : release && !release.available ? (
-              <span className="text-zinc-400">不可用</span>
+              <span className="text-zinc-400">{t("settings.versionCompare.unavailable")}</span>
             ) : (
               <span className="text-zinc-400">—</span>
             )}
@@ -335,7 +337,7 @@ function VersionCompareCard() {
         <div className="pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 space-y-2">
           {releaseChannel && (
             <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-              <span>发布渠道</span>
+              <span>{t("settings.versionCompare.releaseChannel")}</span>
               <span className="font-mono px-1.5 py-0.5 rounded bg-zinc-200/60 dark:bg-zinc-700/40 text-zinc-700 dark:text-zinc-200">
                 {releaseChannel}
                 {portable ? " · portable" : ""}
@@ -351,10 +353,10 @@ function VersionCompareCard() {
                 className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-primary text-white text-xs font-medium hover:opacity-90"
               >
                 <ExternalLink size={12} />
-                前往下载页
+                {t("settings.versionCompare.downloadPage")}
               </a>
               <p className="text-[11px] text-zinc-400 dark:text-zinc-500 text-center leading-relaxed">
-                免安装版不支持自动更新，请下载新版本 portable.exe 替换当前文件。
+                {t("settings.versionCompare.portableHint")}
               </p>
             </>
           ) : (
@@ -373,11 +375,11 @@ function VersionCompareCard() {
                       : ""
                   }
                 />
-                检查桌面端更新
+                {t("settings.versionCompare.checkDesktopUpdate")}
               </button>
               {updaterStatus && (
                 <div className="text-xs text-zinc-500 dark:text-zinc-400 text-center">
-                  {renderUpdaterStatus(updaterStatus)}
+                  {renderUpdaterStatus(updaterStatus, t)}
                 </div>
               )}
             </>
@@ -388,22 +390,22 @@ function VersionCompareCard() {
   );
 }
 
-function renderUpdaterStatus(p: UpdaterPayload): string {
+function renderUpdaterStatus(p: UpdaterPayload, t: TFunction): string {
   switch (p.status) {
     case "checking":
-      return "正在检查更新…";
+      return t("settings.versionCompare.updaterChecking");
     case "not-available":
-      return "已是最新版本";
+      return t("settings.versionCompare.updaterLatest");
     case "available":
-      return `发现新版本 v${p.version ?? "?"}，准备下载`;
+      return t("settings.versionCompare.updaterAvailable", { version: p.version ?? "?" });
     case "downloading": {
       const pct = typeof p.percent === "number" ? ` ${p.percent.toFixed(1)}%` : "";
-      return `正在下载${pct}`;
+      return t("settings.versionCompare.updaterDownloading", { progress: pct });
     }
     case "downloaded":
-      return `新版本 v${p.version ?? "?"} 已下载，将在下次重启时安装`;
+      return t("settings.versionCompare.updaterDownloaded", { version: p.version ?? "?" });
     case "error":
-      return `更新失败：${p.message || "未知错误"}`;
+      return t("settings.versionCompare.updaterError", { message: p.message || t("common.unknownError") });
     default:
       return "";
   }
@@ -416,6 +418,7 @@ function renderUpdaterStatus(p: UpdaterPayload): string {
  * - 故意做轻：赞赏码场景只需要看清原图，不需要缩放/平移
  */
 function ImageLightbox({ src, alt, onClose }: { src: string; alt?: string; onClose: () => void }) {
+  const { t } = useTranslation();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -439,8 +442,8 @@ function ImageLightbox({ src, alt, onClose }: { src: string; alt?: string; onClo
       <button
         type="button"
         className="absolute top-3 right-3 p-2 rounded-lg bg-black/60 border border-white/10 text-white/90 hover:bg-white/10 transition-colors"
-        title="关闭 (Esc)"
-        aria-label="关闭"
+        title={t("settings.versionCompare.closeEsc")}
+        aria-label={t("common.close")}
         onClick={onClose}
       >
         <X size={16} />
@@ -571,7 +574,7 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
                 setLogoBooped(true);
                 window.setTimeout(() => setLogoBooped(false), 180);
               }}
-              title="点一下给 Nowen 打 call"
+              title={t("settings.cheer")}
               className={cn(
                 "nowen-playful-emblem relative rounded-2xl p-0.5 bg-white/80 dark:bg-zinc-900/80 ring-1 ring-black/5 dark:ring-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
                 logoBooped && "nowen-playful-emblem--booped",
@@ -1011,7 +1014,7 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
                   <span className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/20 transition-colors">
                     <span className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 px-2 py-1 rounded-md bg-black/60 text-white text-[11px]">
                       <ZoomIn size={12} />
-                      点击放大
+                      {t("settings.versionCompare.zoomImage")}
                     </span>
                   </span>
                 </button>
@@ -1536,7 +1539,7 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
                 </div>
                 <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
                   {t('settings.readingDensityDesc', { defaultValue: '调节正文段落和列表项的纵向间距，紧凑模式更省空间。' })}
-                  {isAndroidNativeRuntime() && " · 开启同步后随账号保存"}
+                  {isAndroidNativeRuntime() && ` · ${t("settings.syncWithAccount")}`}
                 </p>
               </div>
               <PlayfulSegmentedControl

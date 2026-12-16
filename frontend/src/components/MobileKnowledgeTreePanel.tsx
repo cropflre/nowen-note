@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -268,8 +269,8 @@ function MovePanel({
               type="text"
               value={filterQuery}
               onChange={(event) => setFilterQuery(event.target.value)}
-              placeholder="搜索目标文件夹或文档..."
-              aria-label="搜索移动目标"
+              placeholder={t("knowledgeTreeUi.searchTarget")}
+              aria-label={t("knowledgeTreeUi.searchMoveTarget")}
               className="h-9 w-full rounded-lg border border-app-border bg-app-bg pl-8 pr-7 text-xs text-tx-primary placeholder:text-tx-tertiary outline-none focus:border-accent-primary"
             />
             {filterQuery && (
@@ -277,7 +278,7 @@ function MovePanel({
                 type="button"
                 onClick={() => setFilterQuery("")}
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
-                aria-label="清空目标搜索"
+                aria-label={t("knowledgeTreeUi.clearSearch")}
               >
                 <X size={13} />
               </button>
@@ -295,7 +296,7 @@ function MovePanel({
             )}
           >
             <Folder size={13} className="shrink-0" />
-            <span>仅文件夹</span>
+            <span>{t("knowledgeTreeUi.foldersOnly")}</span>
           </button>
         </div>
       </div>
@@ -469,7 +470,7 @@ export default function MobileKnowledgeTreePanel({
       const shared = sharedResult.status === "fulfilled" ? sharedResult.value.nodes : [];
       setSharedLoadError(
         sharedResult.status === "rejected"
-          ? sharedResult.reason?.message || "加载共享内容失败"
+          ? sharedResult.reason?.message || i18next.t("knowledgeTreeUi.loadSharedFailed")
           : null,
       );
       const merged = Array.from(
@@ -483,7 +484,7 @@ export default function MobileKnowledgeTreePanel({
         return parent ? current : null;
       });
     } catch (requestError: any) {
-      setError(requestError?.message || "加载内容失败");
+      setError(requestError?.message || i18next.t("knowledgeTreeUi.loadFailed"));
     } finally {
       setLoading(false);
       window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: false, variant } }));
@@ -800,9 +801,9 @@ export default function MobileKnowledgeTreePanel({
       summary: { title: node.title, notebookId: "" },
       request: () => api.getNote(node.resourceId),
       onSuccess: (note) => activateNote(note, node.parentId),
-      onError: (requestError) => toast.error((requestError instanceof Error && requestError.message) || "打开文档失败"),
+      onError: (requestError) => toast.error((requestError instanceof Error && requestError.message) || t("knowledgeTreeUi.openFailed")),
     });
-  }, [actions, activateNote, cancelNoteLoad, closeMenu, loadNote, onRequestCloseContainer, rememberOpened, state.activeNote, unlockedFolderIds, variant]);
+  }, [actions, activateNote, cancelNoteLoad, closeMenu, loadNote, onRequestCloseContainer, rememberOpened, state.activeNote, t, unlockedFolderIds, variant]);
 
   const handleNodeSelection = (event: React.MouseEvent, node: KnowledgeTreeNode) => {
     if (multiSelectMode || event.ctrlKey || event.metaKey) {
@@ -872,7 +873,7 @@ export default function MobileKnowledgeTreePanel({
     if (!draft || draft.saving) return;
     const title = normalizeInlineCreateTitle(draft.title);
     if (!title) {
-      setDraft((current) => current ? { ...current, error: "名称不能为空" } : null);
+      setDraft((current) => current ? { ...current, error: t("knowledgeTreeUi.nameRequired") } : null);
       requestAnimationFrame(() => draftInputRef.current?.focus());
       return;
     }
@@ -891,7 +892,7 @@ export default function MobileKnowledgeTreePanel({
       actions.refreshNotebooks();
       actions.refreshNotes();
       if (snapshot.kind === "folder") {
-        toast.success("已创建文件夹");
+        toast.success(t("mobileLite.directory.folderCreated"));
         return;
       }
       if (snapshot.kind === "mindmap") {
@@ -924,7 +925,7 @@ export default function MobileKnowledgeTreePanel({
       rememberOpened(created.id);
       activateNote(await api.getNote(created.resourceId), snapshot.parentId, true);
     } catch (requestError: any) {
-      const message = requestError?.message || "创建失败，请重试";
+      const message = requestError?.message || t("knowledgeTreeUi.createFailed");
       setDraft((current) => current ? {
         ...current,
         saving: false,
@@ -994,19 +995,19 @@ export default function MobileKnowledgeTreePanel({
       actions.refreshNotes();
       actions.refreshNotebooks();
     } catch (requestError: any) {
-      toast.error(requestError?.message || "导入失败，请重试");
+      toast.error(requestError?.message || t("knowledgeTreeUi.importFailed"));
     }
   }, [actions, activateNote, nodes, state.activeNote?.notebookId, state.notebooks, state.selectedNotebookId, unlockedFolderIds, variant]);
 
   const createFromTemplate = useCallback(async (templateId: string) => {
     const targetParentId = templatePicker?.parentId ?? null;
     const parent = targetParentId ? nodes.find((node) => node.id === targetParentId) || null : null;
-    if (targetParentId && !parent) throw new Error("目标目录不存在");
-    if (parent && !parent.access.capabilities.canCreate) throw new Error("没有在此处新建内容的权限");
+    if (targetParentId && !parent) throw new Error(t("knowledgeTreeUi.targetMissing"));
+    if (parent && !parent.access.capabilities.canCreate) throw new Error(t("knowledgeTreeUi.cannotCreate"));
     if (parent && !isFolderUnlocked(parent, unlockedFolderIds)) {
       setPendingFolderOpenId(null);
       setPasswordDialog({ node: parent, mode: "unlock" });
-      throw new Error("请先解锁目录后重试");
+      throw new Error(t("knowledgeTreeUi.unlockFirst"));
     }
     const result = await noteTemplatesApi.createNote(templateId, targetParentId);
     revealCreatedKnowledgeTreeNote(targetParentId, result.node.id);
@@ -1020,9 +1021,9 @@ export default function MobileKnowledgeTreePanel({
       activateNote(await api.getNote(result.noteId), targetParentId, true);
       if (variant === "mobile") actions.setMobileSidebar(true);
     } catch (openError: any) {
-      toast.error(openError?.message || "文档已创建，但自动打开失败");
+      toast.error(openError?.message || t("knowledgeTreeUi.createdOpenFailed"));
     }
-    toast.success("已从模板创建笔记");
+    toast.success(t("knowledgeTreeUi.templateCreated"));
   }, [actions, activateNote, nodes, reload, rememberOpened, templatePicker?.parentId, unlockedFolderIds, variant]);
 
   const createFromPluginTemplate = useCallback(async (pluginId: string, templateId: string, values: Record<string, unknown>) => {
@@ -1031,22 +1032,22 @@ export default function MobileKnowledgeTreePanel({
     emitTreeChanged("plugin-template-created-quick-browse"); await reload(); actions.refreshNotebooks(); actions.refreshNotes();
     const node = result.node as KnowledgeTreeNode; rememberOpened(node.id);
     try { activateNote(await api.getNote(result.noteId), targetParentId, true); } catch (caughtError: unknown) {
-      const openError = caughtError as Error & { code?: string }; toast.error(openError?.message || "文档已创建，但自动打开失败"); }
-    toast.success("已从插件模板创建笔记");
+      const openError = caughtError as Error & { code?: string }; toast.error(openError?.message || t("knowledgeTreeUi.createdOpenFailed")); }
+    toast.success(t("knowledgeTreeUi.pluginCreated"));
   }, [actions, activateNote, reload, rememberOpened, templatePicker?.parentId]);
 
   const rename = async (node: KnowledgeTreeNode) => {
     closeMenu();
-    const title = await prompt({ title: "重命名", defaultValue: node.title, confirmText: "保存" });
+    const title = await prompt({ title: t("common.rename"), defaultValue: node.title, confirmText: t("common.save") });
     if (title == null || !title.trim() || title.trim() === node.title) return;
     try {
       await knowledgeTreeApi.update(node.id, { title: title.trim() });
       emitTreeChanged("node-renamed");
       await reload();
       actions.refreshNotebooks();
-      toast.success("已重命名");
+      toast.success(t("knowledgeTreeUi.renamed"));
     } catch (requestError: any) {
-      toast.error(requestError?.message || "重命名失败");
+      toast.error(requestError?.message || t("knowledgeTreeUi.renameFailed"));
     }
   };
 
@@ -1056,18 +1057,18 @@ export default function MobileKnowledgeTreePanel({
     let mode: "subtree" | "promote" = "subtree";
     if (hasChildren) {
       const choice = await choose({
-        title: "删除节点",
-        description: `“${node.title}”包含子节点。删除会先进入回收站。`,
+        title: t("knowledgeTreeUi.deleteNode"),
+        description: t("knowledgeTreeUi.deleteNodeHint", { title: node.title }),
         danger: true,
         choices: [
-          { value: "subtree", label: "删除父节点及整个子树", variant: "destructive" },
-          { value: "promote", label: "仅删除父节点并提升子节点", variant: "outline" },
+          { value: "subtree", label: t("knowledgeTreeUi.deleteSubtree"), variant: "destructive" },
+          { value: "promote", label: t("knowledgeTreeUi.deletePromote"), variant: "outline" },
         ],
       });
       if (choice !== "subtree" && choice !== "promote") return;
       mode = choice;
     } else {
-      const ok = await confirm({ title: "移入回收站？", description: node.title, danger: true, confirmText: "删除" });
+      const ok = await confirm({ title: t("knowledgeTreeUi.trashConfirm"), description: node.title, danger: true, confirmText: t("common.delete") });
       if (!ok) return;
     }
     try {
@@ -1085,9 +1086,9 @@ export default function MobileKnowledgeTreePanel({
       await reload();
       actions.refreshNotebooks();
       actions.refreshNotes();
-      toast.success("已移入回收站");
+      toast.success(t("knowledgeTreeUi.trashed"));
     } catch (requestError: any) {
-      toast.error(requestError?.message || "删除失败");
+      toast.error(requestError?.message || t("knowledgeTreeUi.trashFailed"));
     }
   };
 
@@ -1096,10 +1097,10 @@ export default function MobileKnowledgeTreePanel({
     const selectedCount = selectedNodeIds.size;
     const includesFolder = topLevelSelectedNodes.some((node) => node.nodeType === "folder");
     const accepted = await confirm({
-      title: `确定将选中的 ${selectedNodeIds.size} 项移到回收站吗？`,
-      description: includesFolder ? "所选文件夹中的子内容也会一起移入回收站。" : "可以稍后从回收站恢复。",
+      title: t("knowledgeTreeUi.trashSelection", { count: selectedNodeIds.size }),
+      description: includesFolder ? t("knowledgeTreeUi.trashContents") : t("knowledgeTreeUi.restoreLater"),
       danger: true,
-      confirmText: "删除",
+      confirmText: t("common.delete"),
     });
     if (!accepted) return;
     try {
@@ -1115,16 +1116,16 @@ export default function MobileKnowledgeTreePanel({
       emitTreeChanged("nodes-batch-deleted");
       actions.refreshNotebooks();
       actions.refreshNotes();
-      toast.success(`已将 ${selectedCount} 项移入回收站`);
+      toast.success(t("knowledgeTreeUi.trashedItems", { count: selectedCount }));
     } catch (requestError: any) {
-      toast.error(requestError?.message || "批量删除失败");
+      toast.error(requestError?.message || t("knowledgeTreeUi.trashItemsFailed"));
     }
   };
 
   const chooseSortMode = async () => {
     const choice = await choose({
-      title: "目录排序方式",
-      description: "文件夹始终优先显示。",
+      title: t("knowledgeTreeUi.sortMode"),
+      description: t("knowledgeTreeUi.foldersAlwaysFirst"),
       choices: (Object.keys(SORT_LABELS) as MobileKnowledgeTreeSortMode[]).map((mode) => ({
         value: mode,
         label: `${mode === sortMode ? "✓ " : ""}${sortLabel(mode)}`,
@@ -1340,7 +1341,7 @@ export default function MobileKnowledgeTreePanel({
               {variant === "mobile" && firstLevelNoteCount !== null && (
                 <span
                   className="shrink-0 text-[10px] tabular-nums text-tx-tertiary"
-                  aria-label={`“${node.title}”下共 ${firstLevelNoteCount} 条笔记`}
+                  aria-label={t("knowledgeTreeUi.noteCount", { title: node.title, count: firstLevelNoteCount })}
                   data-mobile-knowledge-tree-first-level-note-count=""
                 >
                   {firstLevelNoteCount}
@@ -1352,7 +1353,7 @@ export default function MobileKnowledgeTreePanel({
               {variant !== "mobile" && firstLevelNoteCount !== null && (
                 <span
                   className="min-w-4 shrink-0 rounded-full bg-app-hover px-1.5 text-center text-[10px] leading-4 tabular-nums text-tx-tertiary transition-opacity [@media(hover:hover)]:group-hover:opacity-0"
-                  aria-label={`“${node.title}”下共 ${firstLevelNoteCount} 条笔记`}
+                  aria-label={t("knowledgeTreeUi.noteCount", { title: node.title, count: firstLevelNoteCount })}
                   data-mobile-knowledge-tree-first-level-note-count=""
                 >
                   {firstLevelNoteCount}
@@ -1392,7 +1393,7 @@ export default function MobileKnowledgeTreePanel({
               variant === "mobile" ? "h-9 w-9 rounded-lg" : "h-7 w-7 rounded-md",
               desktopHoverHidden,
             )}
-            aria-label={`查看“${node.title}”的子内容`}
+            aria-label={t("knowledgeTreeUi.viewChildren", { title: node.title })}
           >
             <ChevronRight size={16} />
           </button>
@@ -1408,7 +1409,7 @@ export default function MobileKnowledgeTreePanel({
               variant === "mobile" ? "h-9 w-9 rounded-lg" : "h-7 w-7 rounded-md",
               effectiveActionVisibility,
             )}
-            aria-label={`在“${node.title}”下新建内容`}
+            aria-label={t("knowledgeTreeUi.createUnder", { title: node.title })}
             aria-haspopup="menu"
           >
             <Plus size={16} />
@@ -1426,7 +1427,7 @@ export default function MobileKnowledgeTreePanel({
             variant === "mobile" ? "h-9 w-9 rounded-lg" : "h-7 w-7 rounded-md",
             effectiveActionVisibility,
           )}
-          aria-label={`更多：${node.title}`}
+          aria-label={t("knowledgeTreeUi.more", { title: node.title })}
         >
           <MoreHorizontal size={17} />
         </button>
@@ -1456,12 +1457,12 @@ export default function MobileKnowledgeTreePanel({
 
   const renderBrowseContent = () => {
     if (parentId !== null) {
-      if (currentChildren.length === 0 && !draft) return renderEmpty("当前目录为空", "点击右上角加号创建文档或子目录。");
+      if (currentChildren.length === 0 && !draft) return renderEmpty(t("knowledgeTreeUi.emptyFolder"), t("knowledgeTreeUi.addChildHint"));
       return <>{draft && renderDraft()}{currentChildren.map((node) => (
         variant === "desktop" && visibleDepth !== 1 ? renderExpandedBranch(node) : renderNode(node)
       ))}</>;
     }
-    if (rootOwned.length === 0 && rootShared.length === 0 && !draft) return renderEmpty("暂无内容", "点击右上角加号创建第一个根目录。");
+    if (rootOwned.length === 0 && rootShared.length === 0 && !draft) return renderEmpty(t("knowledgeTreeUi.empty"), t("knowledgeTreeUi.addRootHint"));
     return (
       <>
         {(draft || rootOwned.length > 0) && (
@@ -1618,8 +1619,8 @@ export default function MobileKnowledgeTreePanel({
                 onClick={(event) => openCreateDropdown(event, view === "browse" ? currentFolder : null)}
                 disabled={view === "browse" && !!currentFolder && !currentFolder.access.capabilities.canCreate}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
-                title={currentFolder ? `在“${currentFolder.title}”中新建` : "新建"}
-                aria-label={currentFolder ? `在“${currentFolder.title}”中新建` : "新建"}
+                title={currentFolder ? t("knowledgeTreeUi.createUnder", { title: currentFolder.title }) : t("note.contextMenu.create")}
+                aria-label={currentFolder ? t("knowledgeTreeUi.createUnder", { title: currentFolder.title }) : t("note.contextMenu.create")}
                 aria-haspopup="menu"
               >
                 <Plus size={15} />
@@ -1658,8 +1659,8 @@ export default function MobileKnowledgeTreePanel({
               onClick={() => setVisibleDepth((current) => current === "all" ? 1 : "all")}
               disabled={Boolean(query.trim()) || (!allExpanded && !hasExpandableContent)}
               className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-tx-tertiary"
-              title={query.trim() ? "清除搜索后可批量展开或收起" : allExpanded ? "全部收起" : "全部展开"}
-              aria-label={allExpanded ? "全部收起" : "全部展开"}
+              title={query.trim() ? t("knowledgeTreeUi.clearForToggle") : allExpanded ? t("knowledgeTreeUi.collapseAll") : t("knowledgeTreeUi.expandAll")}
+              aria-label={allExpanded ? t("knowledgeTreeUi.collapseAll") : t("knowledgeTreeUi.expandAll")}
             >{allExpanded ? <ChevronsUp size={14} /> : <ChevronsDown size={14} />}</button>
           )}
           <button
@@ -1667,8 +1668,8 @@ export default function MobileKnowledgeTreePanel({
             onClick={(event) => openCreateDropdown(event, view === "browse" ? currentFolder : null)}
             disabled={view === "browse" && !!currentFolder && !currentFolder.access.capabilities.canCreate}
             className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
-            title={currentFolder ? `在“${currentFolder.title}”中新建` : "新建"}
-            aria-label={currentFolder ? `在“${currentFolder.title}”中新建` : "新建"}
+            title={currentFolder ? t("knowledgeTreeUi.createUnder", { title: currentFolder.title }) : t("note.contextMenu.create")}
+            aria-label={currentFolder ? t("knowledgeTreeUi.createUnder", { title: currentFolder.title }) : t("note.contextMenu.create")}
             aria-haspopup="menu"
           >
             <Plus size={14} />
@@ -1688,25 +1689,25 @@ export default function MobileKnowledgeTreePanel({
                 value: `sort:${mode}`,
                 label: sortLabel(mode),
                 checked: sortMode === mode,
-                sectionLabel: index === 0 ? "排序方式" : undefined,
+                sectionLabel: index === 0 ? t("noteList.sortBy") : undefined,
               }))
               : []),
             ...(variant === "desktop" && view === "browse"
               ? [
                 {
                   value: "depth:1",
-                  label: "仅显示第 1 层",
+                  label: t("knowledgeTreeUi.onlyOne"),
                   checked: visibleDepth === 1,
                   disabled: Boolean(query.trim()),
                   separatorBefore: true,
-                  sectionLabel: "展示层级",
+                  sectionLabel: t("knowledgeTreeUi.depth"),
                 },
-                { value: "depth:2", label: "展开到第 2 层", checked: visibleDepth === 2, disabled: Boolean(query.trim()) },
-                { value: "depth:3", label: "展开到第 3 层", checked: visibleDepth === 3, disabled: Boolean(query.trim()) },
-                { value: "depth:all", label: "展开全部层级", checked: visibleDepth === "all", disabled: Boolean(query.trim()) },
+                { value: "depth:2", label: t("knowledgeTreeUi.depthTwo"), checked: visibleDepth === 2, disabled: Boolean(query.trim()) },
+                { value: "depth:3", label: t("knowledgeTreeUi.depthThree"), checked: visibleDepth === 3, disabled: Boolean(query.trim()) },
+                { value: "depth:all", label: t("knowledgeTreeUi.allDepth"), checked: visibleDepth === "all", disabled: Boolean(query.trim()) },
                 {
                   value: "toggle",
-                  label: allExpanded ? "全部收起" : "全部展开",
+                  label: allExpanded ? t("knowledgeTreeUi.collapseAll") : t("knowledgeTreeUi.expandAll"),
                   disabled: Boolean(query.trim()) || (!allExpanded && !hasExpandableContent),
                   separatorBefore: true,
                 },
@@ -1719,7 +1720,7 @@ export default function MobileKnowledgeTreePanel({
                   label: t("auditI18n.refreshDirectory"),
                   separatorBefore: view === "browse",
                 },
-                { value: "multi-select", label: "多选", separatorBefore: true },
+                { value: "multi-select", label: t("knowledgeTreeUi.multiSelect"), separatorBefore: true },
               ]
               : []),
           ]}
@@ -1749,7 +1750,7 @@ export default function MobileKnowledgeTreePanel({
             <span className="h-8 w-2 shrink-0" />
           )}
           <div className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-xs text-tx-tertiary [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <button type="button" onClick={() => setParentId(null)} className={cn("rounded px-1.5 py-1", !currentFolder && "font-medium text-tx-primary")}>当前空间</button>
+            <button type="button" onClick={() => setParentId(null)} className={cn("rounded px-1.5 py-1", !currentFolder && "font-medium text-tx-primary")}>{t("knowledgeTreeUi.currentSpace")}</button>
             {breadcrumbs.map((breadcrumb) => (
               <React.Fragment key={breadcrumb.id}>
                 <span className="px-0.5">/</span>
@@ -1824,10 +1825,10 @@ export default function MobileKnowledgeTreePanel({
         ) : query.trim() ? (
           searchResults.length > 0 ? (
             <section data-mobile-knowledge-tree-view="search">
-              <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">搜索结果 · {searchResults.length}</div>
+              <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">{t("knowledgeTreeUi.searchResults", { count: searchResults.length })}</div>
               {searchResults.map((node) => renderNode(node, true))}
             </section>
-          ) : renderEmpty("没有匹配内容", "可尝试缩短关键词或检查名称。")
+          ) : renderEmpty(t("knowledgeTreeUi.noMatches"), t("knowledgeTreeUi.searchHint"))
         ) : view === "recent" ? (
           recentNodes.length > 0 ? (
             <section data-mobile-knowledge-tree-view="recent">
@@ -1841,8 +1842,8 @@ export default function MobileKnowledgeTreePanel({
                     data-recent-mode-switch=""
                   >
                     {([
-                      ["opened", "最近打开"],
-                      ["edited", "最近编辑"],
+                      ["opened", t("knowledgeTreeUi.opened")],
+                      ["edited", t("knowledgeTreeUi.edited")],
                     ] as const).map(([mode, label]) => (
                       <button
                         key={mode}
@@ -1867,13 +1868,13 @@ export default function MobileKnowledgeTreePanel({
                 </div>
                 <div className="mt-1 text-[10px] text-tx-tertiary">
                   {recentMode === "opened"
-                    ? "按实际打开时间优先，未打开文档按最近更新时间补充"
-                    : "按笔记最近编辑时间排序"}
+                    ? t("knowledgeTreeUi.openedHint")
+                    : t("knowledgeTreeUi.editedHint")}
                 </div>
               </div>
               {recentNodes.map((node) => renderNode(node, true))}
             </section>
-          ) : renderEmpty("暂无最近文档", "打开过或最近更新的文档会出现在这里。")
+          ) : renderEmpty(t("knowledgeTreeUi.noRecent"), t("knowledgeTreeUi.recentHint"))
         ) : renderBrowseContent()}
 
         {sharedLoadError && (

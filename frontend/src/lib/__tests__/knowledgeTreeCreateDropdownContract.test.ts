@@ -11,10 +11,10 @@ describe("knowledge tree create dropdown contract", () => {
 
     expect(runtime).toContain('role="menu"');
     expect(runtime).toContain("createPortal(");
-    expect(runtime).toContain('label: "富文本文档"');
-    expect(runtime).toContain('label: "Markdown 文档"');
-    expect(runtime).toContain('label: "思维导图"');
-    expect(runtime).toContain('label: "文件夹"');
+    expect(runtime).toContain('label: "knowledgeTreeUi.richTextDocument"');
+    expect(runtime).toContain('label: "note.contextMenu.markdownDocument"');
+    expect(runtime).toContain('label: "note.contextMenu.mindmap"');
+    expect(runtime).toContain('label: "note.contextMenu.folder"');
     expect(runtime).not.toContain("choose({");
     expect(runtime).not.toContain("prompt({");
   });

@@ -8,8 +8,8 @@
 
 1. 在 `en.json` 或 `zh-CN.json` 中搜索界面文案，找到对应的键和层级。在目标语言的 JSON 文件里修改或新增相同的键。可直接在 GitHub 上编辑并提交 Pull Request。
 2. 只翻译值。保留 `{{count}}`、`{{name}}` 等变量、换行符和链接。允许调整语序。保留 `_one`、`_other` 等键的后缀。
-3. 日语和韩语目前只覆盖部分界面。未翻译的键可省略，应用会自动显示英文。请勿用空字符串或英文副本填充缺失的翻译。简中、繁中和英文保持完整。
-4. 有本地环境时，在 `frontend/` 运行以下命令。第一条只打印日语任务面板尚缺的英文原文，去掉 `tasks` 可查看所有模块。最后一条检查键、插值变量和语言切换。
+3. 五个内置语言包使用相同的键。新增界面文案时，请同步补全五种语言。运行时找不到翻译会回退到英文。请勿用空字符串或英文副本填充缺项。
+4. 有本地环境时，在 `frontend/` 运行以下命令。第一条只打印日语任务面板尚缺的英文原文，去掉 `tasks` 可查看所有模块。没有缺项时输出 `{}`。最后一条检查键、插值变量和语言切换。
 
 ```sh
 npm run --silent i18n:missing -- ja tasks
@@ -24,6 +24,6 @@ npm run i18n:check
 
 ## Contributing translations
 
-Find a string in [en.json](./en.json) and use the same nested key in your language file. Translate the value and keep placeholders such as `{{count}}`, line breaks, links and plural suffixes intact. You can submit a pull request for a single string. Leave missing Japanese or Korean keys out so the app can fall back to English.
+Find a string in [en.json](./en.json) and use the same nested key in your language file. Translate the value and keep placeholders such as `{{count}}`, line breaks, links and plural suffixes intact. You can submit a pull request for a single string. Keep the same keys in all five bundled languages when adding UI copy. Missing translations fall back to English at runtime. Avoid empty values and copies of the English text as placeholders.
 
-From `frontend/`, run `npm run --silent i18n:missing -- ko tasks` to list missing Korean strings for tasks. Omit `tasks` to include every section. Run `npm run i18n:check` to validate your changes. Preview them on the sign-in page or under **Settings → Appearance → Language**. The language packs ship with the frontend and work offline.
+From `frontend/`, run `npm run --silent i18n:missing -- ko tasks` to list missing Korean strings for tasks. Omit `tasks` to include every section. An empty object means no keys are missing. Run `npm run i18n:check` to validate your changes. Preview them on the sign-in page or under **Settings → Appearance → Language**. The language packs ship with the frontend and work offline.

@@ -32,31 +32,31 @@ const CREATE_MENU_WIDTH = 224;
 
 /** 高频核心新建项：一级直接展示，一次点击即达 */
 const PRIMARY_CREATE_ITEMS = [
-  { kind: "note", label: "富文本文档", icon: FileText },
-  { kind: "word", label: "Word 文档", icon: FileType2 },
-  { kind: "markdown", label: "Markdown 文档", icon: FileCode },
+  { kind: "note", label: "knowledgeTreeUi.richTextDocument", icon: FileText },
+  { kind: "word", label: "note.contextMenu.wordDocument", icon: FileType2 },
+  { kind: "markdown", label: "note.contextMenu.markdownDocument", icon: FileCode },
 ] as const;
 
-const FOLDER_CREATE_ITEM = { kind: "folder", label: "文件夹", icon: Folder } as const;
+const FOLDER_CREATE_ITEM = { kind: "folder", label: "note.contextMenu.folder", icon: Folder } as const;
 
 /** 低频扩展新建项：收纳入“更多类型”手风琴，减少视觉噪声 */
 const MORE_CREATE_ITEMS = [
-  { kind: "ppt", label: "PPT 演示文稿", icon: Presentation },
+  { kind: "ppt", label: "note.contextMenu.pptDocument", icon: Presentation },
   { kind: "plaintext", label: "note.format.plainTextDocument", icon: FileText },
-  { kind: "mindmap", label: "思维导图", icon: BrainCircuit },
+  { kind: "mindmap", label: "note.contextMenu.mindmap", icon: BrainCircuit },
 ] as const;
 
-const EXCEL_CREATE_ITEM = { kind: "excel", label: "Excel 表格", icon: FileSpreadsheet } as const;
+const EXCEL_CREATE_ITEM = { kind: "excel", label: "note.contextMenu.excelDocument", icon: FileSpreadsheet } as const;
 
 /** 导入类入口：统一收纳入“导入内容”手风琴 */
 const IMPORT_ITEMS = [
-  { kind: "markdown", label: "导入 Markdown 文件", icon: FileCode },
-  { kind: "markdown-zip", label: "导入 Markdown + 附件（ZIP）", icon: FileArchive },
-  { kind: "word", label: "导入 Word 文档", icon: FileType2 },
-  { kind: "ppt", label: "导入 PPTX 演示文稿", icon: Presentation },
-  { kind: "sheet", label: "导入表格（XLSX / CSV）", icon: FileSpreadsheet },
+  { kind: "markdown", label: "knowledgeTreeUi.importMarkdown", icon: FileCode },
+  { kind: "markdown-zip", label: "knowledgeTreeUi.importZip", icon: FileArchive },
+  { kind: "word", label: "knowledgeTreeUi.importWord", icon: FileType2 },
+  { kind: "ppt", label: "knowledgeTreeUi.importPpt", icon: Presentation },
+  { kind: "sheet", label: "knowledgeTreeUi.importSheet", icon: FileSpreadsheet },
   { kind: "html", label: "htmlNoteFormat.import.menu", icon: Globe },
-  { kind: "wechat", label: "导入公众号文章", icon: Link2 },
+  { kind: "wechat", label: "knowledgeTreeUi.importWechat", icon: Link2 },
 ] as const;
 
 export interface KnowledgeTreeCreateMenuState {
@@ -147,7 +147,7 @@ export function KnowledgeTreeCreateDropdown({
       return;
     }
     setPosition(menuPosition(menu.anchor, menuRef.current.scrollHeight));
-  }, [menu, canDuplicateAsChild, expandedSection, excelEnabled]);
+  }, [menu, canDuplicateAsChild, expandedSection, excelEnabled, t]);
 
   useEffect(() => {
     if (!menu) return;
@@ -184,14 +184,14 @@ export function KnowledgeTreeCreateDropdown({
       window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_CHANGED_EVENT, {
         detail: { reason: "note-duplicated-as-child", parentId: sourceNodeId },
       }));
-      toast.success("副本已创建到子目录");
+      toast.success(t("knowledgeTreeUi.copyCreated"));
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "创建副本失败");
+      toast.error(error?.message || t("knowledgeTreeUi.copyFailed"));
     } finally {
       setDuplicating(false);
     }
-  }, [duplicating, menu?.parentId, onClose]);
+  }, [duplicating, menu?.parentId, onClose, t]);
 
   const toggleSection = (section: Exclude<ExpandedSection, null>) => {
     setExpandedSection((current) => (current === section ? null : section));
@@ -207,7 +207,7 @@ export function KnowledgeTreeCreateDropdown({
     <div
       ref={menuRef}
       role="menu"
-      aria-label={menu.parentId ? "在当前节点下新建或复制" : "在根目录新建"}
+      aria-label={menu.parentId ? t("knowledgeTreeUi.createOrCopy") : t("knowledgeTreeUi.createRoot")}
       className="fixed z-[420] overflow-y-auto overscroll-contain rounded-lg border border-app-border bg-app-bg p-1.5 shadow-xl"
       style={position || { left: 8, top: 8, width: CREATE_MENU_WIDTH, visibility: "hidden" }}
       onPointerDown={(event) => event.stopPropagation()}
@@ -224,7 +224,7 @@ export function KnowledgeTreeCreateDropdown({
             onClick={() => onCreate(menu.parentId, item.kind)}
           >
             <Icon size={15} className={itemIconClass(item.kind)} />
-            <span>{item.label}</span>
+            <span>{t(item.label)}</span>
           </button>
         );
       })}
@@ -235,7 +235,7 @@ export function KnowledgeTreeCreateDropdown({
         onClick={() => onCreate(menu.parentId, FOLDER_CREATE_ITEM.kind)}
       >
         <Folder size={15} className="text-amber-500" />
-        <span>{FOLDER_CREATE_ITEM.label}</span>
+        <span>{t(FOLDER_CREATE_ITEM.label)}</span>
       </button>
 
       <div className="my-1 border-t border-app-border" />
@@ -248,7 +248,7 @@ export function KnowledgeTreeCreateDropdown({
         onClick={() => onCreateFromTemplate(menu.parentId)}
       >
         <LayoutTemplate size={15} className="text-violet-500" />
-        <span>从模板新建</span>
+        <span>{t("note.contextMenu.fromTemplate")}</span>
       </button>
 
       {canDuplicateAsChild && menu.parentId && (
@@ -260,7 +260,7 @@ export function KnowledgeTreeCreateDropdown({
           onClick={() => { void duplicateAsChild(); }}
         >
           <Copy size={15} className="text-sky-500" />
-          <span>创建副本</span>
+          <span>{t("note.contextMenu.duplicate")}</span>
         </button>
       )}
 
@@ -276,7 +276,7 @@ export function KnowledgeTreeCreateDropdown({
       >
         <span className="inline-flex items-center gap-2">
           <MoreHorizontal size={15} className="text-tx-tertiary" />
-          <span>更多类型</span>
+          <span>{t("knowledgeTreeUi.moreTypes")}</span>
         </span>
         <ChevronRight
           size={14}
@@ -288,7 +288,7 @@ export function KnowledgeTreeCreateDropdown({
         <div
           id="nowen-create-menu-more"
           role="group"
-          aria-label="更多新建类型"
+          aria-label={t("knowledgeTreeUi.moreCreateTypes")}
           className="mt-0.5 space-y-0.5 rounded-md bg-app-surface/70 p-1 pl-2"
         >
           {moreItems.map((item) => {
@@ -302,7 +302,7 @@ export function KnowledgeTreeCreateDropdown({
                 onClick={() => onCreate(menu.parentId, item.kind)}
               >
                 <Icon size={14} className={itemIconClass(item.kind)} />
-                <span>{item.kind === "plaintext" ? t(item.label, { defaultValue: "纯文本文档（TXT）" }) : item.label}</span>
+                <span>{t(item.label)}</span>
               </button>
             );
           })}
@@ -314,7 +314,7 @@ export function KnowledgeTreeCreateDropdown({
               onClick={() => onCreateEncrypted(menu.parentId)}
             >
               <Lock size={14} className="text-amber-500" />
-              <span>加密笔记</span>
+              <span>{t("note.contextMenu.encryptedNote")}</span>
             </button>
           )}
         </div>
@@ -330,7 +330,7 @@ export function KnowledgeTreeCreateDropdown({
       >
         <span className="inline-flex items-center gap-2">
           <Upload size={15} className="text-sky-500" />
-          <span>导入内容</span>
+          <span>{t("knowledgeTreeUi.importContent")}</span>
         </span>
         <ChevronRight
           size={14}
@@ -342,7 +342,7 @@ export function KnowledgeTreeCreateDropdown({
         <div
           id="nowen-create-menu-import"
           role="group"
-          aria-label="导入外部内容"
+          aria-label={t("knowledgeTreeUi.importExternal")}
           className="mt-0.5 space-y-0.5 rounded-md bg-app-surface/70 p-1 pl-2"
         >
           {IMPORT_ITEMS.map((item) => {
@@ -371,12 +371,12 @@ export function KnowledgeTreeCreateDropdown({
                               ? "text-rose-500"
                               : "text-sky-500"}
                 />
-                <span>{item.kind === "html" ? t(item.label) : item.label}</span>
+                <span>{t(item.label)}</span>
               </button>
             );
           })}
           <p className="px-2 pb-0.5 pt-1 text-[10px] leading-snug text-tx-tertiary">
-            也可将 .md 文件拖拽到目录树导入（也支持 Word / PPTX / 表格 / HTML / Markdown 附件 ZIP）
+            {t("knowledgeTreeUi.dropHint")}
           </p>
         </div>
       )}

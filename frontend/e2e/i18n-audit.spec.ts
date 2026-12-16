@@ -50,6 +50,16 @@ for (const { name, width, height, mobile } of [
     await page.goto("/");
     await openSidebar(page, mobile);
     await expect(page.getByRole("button", { name: "Templates", exact: true }).first()).toBeVisible();
+    if (!mobile) {
+      const create = page.getByRole("button", { name: "Create at root", exact: true }).first();
+      await create.click();
+      const menu = page.getByRole("menu", { name: "Create at root" });
+      await expect(menu.getByRole("menuitem", { name: "Rich text document" })).toBeVisible();
+      await menu.getByRole("button", { name: "Import content" }).click();
+      await expect(menu.getByText("Import Word document", { exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+    }
     hasTemplate = false;
     await page.getByRole("button", { name: "Templates", exact: true }).first().click();
     let dialog = page.getByRole("dialog", { name: "Manage templates" });
@@ -71,6 +81,12 @@ for (const { name, width, height, mobile } of [
       await expect(picker).toHaveAccessibleName(label);
       await expect(page.locator("html")).toHaveAttribute("lang", language);
       expect(await page.evaluate(() => localStorage.getItem("i18nextLng"))).toBe(language);
+      if (!mobile && (language === "ja" || language === "ko")) {
+        const japanese = language === "ja";
+        await page.getByRole("button", { name: japanese ? "このアプリについて" : "앱 정보", exact: true }).first().click();
+        await expect(page.getByText(japanese ? "現在のクライアント" : "현재 클라이언트", { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: japanese ? "外観" : "화면 설정", exact: true }).first().click();
+      }
     }
     await expect(page.getByRole("button", { name: "外观设置", exact: true }).first()).toBeVisible();
     hasTemplate = true;

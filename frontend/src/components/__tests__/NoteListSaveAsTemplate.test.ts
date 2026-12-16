@@ -13,9 +13,9 @@ describe("NoteList 保存为模板", () => {
     expect(noteListSource).toContain('id: "save_as_template"');
     expect(noteListSource).toContain('label: t("note.contextMenu.saveAsTemplate")');
     expect(noteListSource).toContain('case "save_as_template"');
-    expect(noteListSource).toContain('title: "保存为模板"');
+    expect(noteListSource).toContain('title: t("note.contextMenu.saveAsTemplate")');
     expect(noteListSource).toContain("await noteTemplatesApi.createFromNote(targetId, name.trim())");
-    expect(noteListSource).toContain('toast.success("已保存为模板")');
+    expect(noteListSource).toContain('toast.success(t("noteList.templateSaved"))');
   });
 
   it("锁定笔记和不支持的内容格式不可保存为模板", () => {

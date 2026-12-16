@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import KnowledgeTreePanel from "../KnowledgeTreeCreateMenuRuntime";
 import type { KnowledgeTreeInlineCreateRequest } from "../KnowledgeTreePanel";
 
@@ -52,7 +53,8 @@ describe("KnowledgeTreeCreateMenuRuntime non-Chinese locale support", () => {
   let root: Root;
   let host: HTMLDivElement;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
     vi.clearAllMocks();
     host = document.createElement("div");
     document.body.append(host);
@@ -62,6 +64,24 @@ describe("KnowledgeTreeCreateMenuRuntime non-Chinese locale support", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
+  });
+
+  it("updates the open menu and trigger descriptions when switching languages", async () => {
+    await act(async () => root.render(<KnowledgeTreePanel />));
+    const node = host.querySelector<HTMLButtonElement>('[data-nowen-create-scope="node"]')!;
+    const trigger = host.querySelector<HTMLButtonElement>('[data-nowen-create-scope="root"]')!;
+    await act(async () => trigger.click());
+    for (const [language, create, folder] of [
+      ["ja", "新規作成", "フォルダー"],
+      ["ko", "새로 만들기", "폴더"],
+      ["zh-TW", "新增", "資料夾"],
+    ]) {
+      await act(async () => { await i18n.changeLanguage(language); });
+      expect(trigger.title).toBe(create);
+      expect(node.getAttribute("aria-label")).toContain("English Parent Note");
+      expect(trigger.getAttribute("aria-label")).toBe(document.querySelector('[role="menu"]')?.getAttribute("aria-label"));
+      expect(document.querySelector('[role="menu"]')?.textContent).toContain(folder);
+    }
   });
 
   it("opens the create dropdown for a note row plus button even when button title is English", async () => {
@@ -76,7 +96,7 @@ describe("KnowledgeTreeCreateMenuRuntime non-Chinese locale support", () => {
     const menu = document.querySelector<HTMLElement>('[role="menu"]');
     expect(menu).not.toBeNull();
     const richTextItem = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
-      .find((item) => item.textContent === "富文本文档");
+      .find((item) => item.textContent === "Rich text document");
     expect(richTextItem).toBeDefined();
 
     await act(async () => richTextItem!.click());
@@ -98,7 +118,7 @@ describe("KnowledgeTreeCreateMenuRuntime non-Chinese locale support", () => {
     const menu = document.querySelector<HTMLElement>('[role="menu"]');
     expect(menu).not.toBeNull();
     const folderItem = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
-      .find((item) => item.textContent === "文件夹");
+      .find((item) => item.textContent === "Folder");
     expect(folderItem).toBeDefined();
 
     await act(async () => folderItem!.click());

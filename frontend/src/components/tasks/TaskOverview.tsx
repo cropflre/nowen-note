@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { format, parseISO } from "date-fns";
-import { zhCN, enUS } from "date-fns/locale";
 import { CalendarDays, Clock } from "lucide-react";
 import type { Task, TaskStats } from "@/types";
 import { cn } from "@/lib/utils";
@@ -75,8 +73,7 @@ export function TaskOverview({
   tasks: Task[];
   stats: TaskStats | null;
 }) {
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.language === "zh-CN" ? zhCN : enUS;
+  const { t } = useTranslation();
   const [, setTick] = useState(0);
 
   // 全局唯一 setInterval，每秒刷新倒计时

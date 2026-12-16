@@ -132,8 +132,8 @@ describe("release i18n coverage", () => {
     }
   });
 
-  it.each(Object.keys(appLanguages).filter((language) => !["zh-CN", "en"].includes(language)))(
-    "%s 语言包只使用已有键，并保留所有插值变量",
+  it.each(Object.keys(appLanguages).filter((language) => language !== "en"))(
+    "%s 语言包覆盖所有键，并保留插值变量和换行",
     (language) => {
       const tree = i18n.getResourceBundle(language, "translation");
       const reference = new Map(leafEntries(en));
@@ -142,22 +142,28 @@ describe("release i18n coverage", () => {
       for (const [path, value] of entries) {
         const original = reference.get(path);
         if (original === undefined || (!value.trim() && original.trim())
+          || value.split("\n").length !== original.split("\n").length
           || interpolationNames(value).join(",") !== interpolationNames(original).join(",")) {
           errors.push(path);
         }
       }
       expect(errors).toEqual([]);
-      for (const section of ["boot", "auth", "common", "sidebar", "editor", "settings", "settingsNav", "noteList"]) {
-        expect(leafEntries(getPath(tree, section)).map(([key]) => key))
-          .toEqual(leafEntries(getPath(en, section)).map(([key]) => key));
-      }
       const missing = [...reference.keys()].filter((key) => getPath(tree, key) === undefined);
-      if (language === "zh-TW") expect(missing).toEqual([]);
-      if (missing.length) {
-        expect(i18n.t(missing[0], { lng: language })).toBe(i18n.t(missing[0], { lng: "en" }));
-      }
+      expect(missing.length, missing.slice(0, 10).join(", ")).toBe(0);
     },
   );
+
+  it.each(Object.keys(appLanguages))("%s 保留迁移权限名、工具名和文件路径", (language) => {
+    const tree = i18n.getResourceBundle(language, "translation");
+    const scopes = getPath(tree, "migration.connectionScopes");
+    for (const scope of ["export:import", "notes:read/write", "notebooks:read/write", "tags:write", "attachments:write"]) {
+      expect(scopes).toContain(scope);
+    }
+    const prompt = getPath(tree, "migration.prompt");
+    for (const token of ["nowen_migration_capabilities", "NMF v1", "manifest.json", "notes/", "assets/", "jobId"]) {
+      expect(prompt).toContain(token);
+    }
+  });
 
   it("has no empty strings in the complete runtime resources", () => {
     // These optional task actions deliberately suppress buttons; idle migration has no status message.
@@ -210,6 +216,12 @@ describe("release i18n coverage", () => {
       "components/EncryptedBlockDialog.tsx",
       "components/EncryptedNotePane.tsx",
       "components/BackupWebDavBridge.tsx",
+      "components/CreateNoteMenu.tsx",
+      "components/KnowledgeTreeCreateDropdown.tsx",
+      "components/KnowledgeTreeSortButton.tsx",
+      "components/KnowledgeTreeBatchActions.tsx",
+      "components/KnowledgeTreePanel.tsx",
+      "components/MobileKnowledgeTreePanel.tsx",
       "components/ShareModal.tsx",
       "components/CodeBlockView.tsx",
       "components/AIChatPanel.tsx",
