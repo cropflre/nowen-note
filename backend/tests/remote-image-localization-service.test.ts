@@ -2,11 +2,18 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import sharp from "sharp";
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-image-localization-"));
 process.env.DB_PATH = path.join(tmpDir, "test.db");
 process.env.ELECTRON_USER_DATA = tmpDir;
+
+test.after(async () => {
+  const { closeDb } = await import("../src/db/schema");
+  closeDb();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
 
 const USER_ID = "user-image-localization";
 const OTHER_USER_ID = "user-image-localization-other";
@@ -419,4 +426,96 @@ test("stopping during a rate-limit cooldown does not download or fail remaining 
   assert.equal(completed.summary.failedUrls, 0);
   assert.equal(completed.summary.localizedUrls, 0);
   assert.equal(completed.summary.processedImageOperations, completed.summary.totalImageOperations);
+});
+
+const MiB = 1024 * 1024;
+
+function resetImageLimits(t: TestContext) {
+  for (const key of ["MAX_ATTACHMENT_SIZE_MB", "REMOTE_IMAGE_MAX_SIZE_MB"]) {
+    const original = process.env[key];
+    delete process.env[key];
+    t.after(() => {
+      if (original === undefined) delete process.env[key];
+      else process.env[key] = original;
+    });
+  }
+}
+
+test("网络图片取附件与独立上限的较小值，最高 100 MiB", async (t) => {
+  resetImageLimits(t);
+  const { importer } = await modules();
+  assert.equal(importer.getRemoteImageMaxBytes(), 100 * MiB);
+  process.env.MAX_ATTACHMENT_SIZE_MB = "32";
+  assert.equal(importer.getRemoteImageMaxBytes(), 32 * MiB);
+  process.env.REMOTE_IMAGE_MAX_SIZE_MB = "12";
+  assert.equal(importer.getRemoteImageMaxBytes(), 12 * MiB);
+  process.env.REMOTE_IMAGE_MAX_SIZE_MB = "200";
+  assert.equal(importer.getRemoteImageMaxBytes(), 32 * MiB);
+  process.env.MAX_ATTACHMENT_SIZE_MB = "500";
+  assert.equal(importer.getRemoteImageMaxBytes(), 100 * MiB);
+});
+
+test("单图转存先检查笔记权限，按实际下载量拒绝超限图片 (DCC-006)", async (t) => {
+  resetImageLimits(t);
+  process.env.MAX_ATTACHMENT_SIZE_MB = "1";
+  await seed();
+  const { default: router } = await import("../src/routes/remote-image-import");
+  const request = (userId: string) => router.request("/import-remote-image", {
+    method: "POST",
+    headers: { "X-User-Id": userId, "Content-Type": "application/json" },
+    body: JSON.stringify({ noteId: NOTE_ID, url: "https://1.1.1.1/photo.png" }),
+  });
+  const png = Buffer.alloc(MiB);
+  png.set(Buffer.from("89504e470d0a1a0a", "hex"));
+  let extra = true;
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(png);
+      if (extra) controller.enqueue(Uint8Array.of(0));
+      controller.close();
+    },
+  })));
+  assert.equal((await request(OTHER_USER_ID)).status, 403);
+  assert.equal(fetchMock.mock.callCount(), 0);
+  const rejected = await request(USER_ID);
+  assert.equal(rejected.status, 413);
+  assert.equal((await rejected.json() as { code: string }).code, "REMOTE_IMAGE_TOO_LARGE");
+  extra = false;
+  assert.equal((await request(USER_ID)).status, 201);
+});
+
+test("批量转存超过 20 MiB 的图片后可完整读回，超限保留原链接 (DCC-002)", async (t) => {
+  resetImageLimits(t);
+  await seed();
+  const { localization, getDb } = await modules();
+  const { readAttachmentObject } = await import("../src/services/attachment-storage");
+  const db = getDb();
+  const url = "https://1.0.0.1/large.png";
+  const oversized = "https://1.0.0.2/oversized.png";
+  db.prepare("UPDATE notes SET content = ? WHERE id = ?")
+    .run(`![large](${url})\n![skip](${oversized})`, NOTE_ID);
+  const png = await sharp({
+    create: { width: 3072, height: 2400, channels: 3, background: "#abcdef" },
+  }).png({ compressionLevel: 0 }).toBuffer();
+  assert.ok(png.length > 20 * MiB);
+  t.mock.method(globalThis, "fetch", async (input: URL) => {
+    if (input.href === oversized) {
+      return new Response(null, { headers: { "content-length": String(100 * MiB + 1) } });
+    }
+    return new Response(png, { headers: { "content-type": "image/png", "content-length": String(png.length) } });
+  });
+  const job = localization.createLocalizationJob(USER_ID, { noteIds: [NOTE_ID] });
+  const completed = await waitForJob(USER_ID, job.id);
+  assert.equal(completed.summary.localizedUrls, 1);
+  assert.deepEqual(completed.failures.map(f => [f.url, f.code]), [[oversized, "REMOTE_IMAGE_TOO_LARGE"]]);
+  assert.match(completed.failures[0].message, /100 MiB/);
+  const note = db.prepare("SELECT content, version FROM notes WHERE id = ?").get(NOTE_ID) as { content: string; version: number };
+  assert.equal(note.version, 8);
+  assert.ok(note.content.includes(oversized));
+  assert.ok(!note.content.includes(url));
+  const id = note.content.match(/\/api\/attachments\/([\w-]+)/)?.[1];
+  assert.ok(id);
+  const row = db.prepare("SELECT path, size FROM attachments WHERE id = ? AND noteId = ?").get(id, NOTE_ID) as { path: string; size: number };
+  assert.equal(row.size, png.length);
+  assert.ok((await readAttachmentObject(row.path))?.equals(png));
 });

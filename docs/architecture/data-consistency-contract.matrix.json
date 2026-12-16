@@ -46,6 +46,7 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/remote-image-localization-service.test.ts", "case": "批量转存超过 20 MiB 的图片后可完整读回，超限保留原链接 (DCC-002)" },
         { "file": "backend/tests/attachment-s3-direct.test.ts", "case": "DCC-002: S3 direct download preserves unmigrated local attachments" },
         { "file": "backend/tests/wechat-url-import.test.ts", "case": "公众号导入识别微信验证页且不写空笔记 (DCC-002)" },
         { "file": "backend/tests/wechat-url-import.test.ts", "case": "公众号长页面可直接导入根目录和根笔记下并保留正文 (DCC-002)" },
@@ -533,6 +534,7 @@
         {"file": "backend/tests/agent-workflow.test.ts", "case": "task review API enforces session, workspace, owner and strict input before changing approval (DCC-006)"},
         {"file": "backend/tests/agent-workflow.test.ts", "case": "explicit scope excludes child notebooks when requested and never reads foreign notes"},
         { "file": "backend/tests/agent.test.ts", "case": "cross user, restricted tokens, locked notes and disabled AI are denied before model access" },
+        { "file": "backend/tests/remote-image-localization-service.test.ts", "case": "单图转存先检查笔记权限，按实际下载量拒绝超限图片 (DCC-006)" },
         { "file": "backend/tests/remote-image-localization-service.test.ts", "case": "automatic scan skips notes moved into a workspace after the job was created (DCC-006)" },
         { "file": "backend/tests/remote-image-localization-service.test.ts", "case": "automatic batches save images past all batch bounds and preserve failed links (DCC-006)" },
         { "file": "frontend/src/lib/encryptedNotes/__tests__/decryptNote.test.ts", "case": "rejects account changes while decrypting (DCC-006)" },

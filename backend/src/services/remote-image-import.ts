@@ -14,6 +14,7 @@ import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url";
 import {
   createDeduplicatedAttachmentRow,
   findExistingDedupAttachment,
+  getMaxAttachmentSize,
 } from "../routes/attachments-core";
 import {
   isBlockedRemoteAddress,
@@ -26,7 +27,7 @@ import {
 
 const MAX_REDIRECTS = 3;
 const DEFAULT_TIMEOUT_MS = 12_000;
-const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
+const MAX_REMOTE_IMAGE_MIB = 100;
 
 export class RemoteImageError extends Error {
   constructor(
@@ -66,7 +67,8 @@ function readPositiveEnv(name: string, fallback: number, max: number): number {
 }
 
 export function getRemoteImageMaxBytes(): number {
-  return readPositiveEnv("REMOTE_IMAGE_MAX_SIZE_MB", DEFAULT_MAX_BYTES / 1024 / 1024, 100) * 1024 * 1024;
+  const imageMiB = readPositiveEnv("REMOTE_IMAGE_MAX_SIZE_MB", MAX_REMOTE_IMAGE_MIB, MAX_REMOTE_IMAGE_MIB);
+  return Math.min(getMaxAttachmentSize(), imageMiB * 1024 * 1024);
 }
 
 export function getRemoteImageTimeoutMs(): number {
@@ -125,6 +127,16 @@ export async function downloadRemoteImage(rawUrl: string, options?: { beforeRequ
   let requestStartedAt = Date.now();
   let timer = setTimeout(() => controller.abort(), remainingTimeoutMs);
   const maxBytes = getRemoteImageMaxBytes();
+  function checkSize(bytes: number): void {
+    if (bytes > maxBytes) {
+      controller.abort();
+      throw new RemoteImageError(
+        `网络图片过大（最大 ${maxBytes / 1024 / 1024} MiB）`,
+        "REMOTE_IMAGE_TOO_LARGE",
+        413,
+      );
+    }
+  }
 
   try {
     let response: Response | null = null;
@@ -178,14 +190,7 @@ export async function downloadRemoteImage(rawUrl: string, options?: { beforeRequ
       );
     }
 
-    const declaredLength = Number.parseInt(response.headers.get("content-length") || "", 10);
-    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-      throw new RemoteImageError(
-        `网络图片过大（最大 ${Math.round(maxBytes / 1024 / 1024)}MB）`,
-        "REMOTE_IMAGE_TOO_LARGE",
-        413,
-      );
-    }
+    checkSize(Number(response.headers.get("content-length")));
     if (!response.body) {
       throw new RemoteImageError("网络图片响应为空", "REMOTE_IMAGE_DOWNLOAD_FAILED", 502);
     }
@@ -198,18 +203,11 @@ export async function downloadRemoteImage(rawUrl: string, options?: { beforeRequ
       if (done) break;
       if (!value) continue;
       total += value.byteLength;
-      if (total > maxBytes) {
-        controller.abort();
-        throw new RemoteImageError(
-          `网络图片过大（最大 ${Math.round(maxBytes / 1024 / 1024)}MB）`,
-          "REMOTE_IMAGE_TOO_LARGE",
-          413,
-        );
-      }
+      checkSize(total);
       chunks.push(value);
     }
 
-    const buffer = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+    const buffer = Buffer.concat(chunks, total);
     const sniffedMime = sniffRemoteImageMime(buffer);
     if (!sniffedMime) {
       throw new RemoteImageError("远程响应不是受支持的图片格式", "REMOTE_IMAGE_NOT_IMAGE", 415);

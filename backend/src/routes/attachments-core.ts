@@ -299,7 +299,7 @@ export function isHighRiskMime(mime: string): boolean {
   return HIGH_RISK_MIMES.has((mime || "").toLowerCase().split(";")[0].trim());
 }
 
-function getMaxAttachmentSize(): number {
+export function getMaxAttachmentSize(): number {
   const envVal = process.env.MAX_ATTACHMENT_SIZE_MB;
   if (envVal) {
     const parsed = parseInt(envVal, 10);
