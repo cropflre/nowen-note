@@ -2,7 +2,7 @@ name: Data Consistency Contract CI
 
 on:
   push:
-    branches: [main, "release/v1.5.2", "release/v1.5.5", "release/v1.6.2"]
+    branches: [main, "release/**"]
     paths:
       - "docs/architecture/data-consistency-contract*"
       - "scripts/data-consistency-contract.mjs"
@@ -10,6 +10,9 @@ on:
       - ".github/workflows/data-consistency-contract-ci.yml"
       - "backend/src/sync/**"
       - "backend/src/db/**"
+      - "backend/build.bundle.mjs"
+      - "backend/tests/migration-release-upgrade.test.ts"
+      - "backend/tests/fixtures/migration-upgrade-process.ts"
       - "backend/src/routes/notes*"
       - "backend/src/routes/diary.ts"
       - "backend/src/lib/diary-file-attachments.ts"
@@ -22,6 +25,9 @@ on:
       - "backend/tests/mcp-task-delete.test.ts"
       - "backend/src/routes/offline-sync*"
       - "backend/src/routes/sync*"
+      - "backend/src/routes/attachments*"
+      - "backend/src/services/attachment-storage*"
+      - "frontend/src/lib/nativeAttachment*"
       - "backend/src/routes/knowledge-tree.ts"
       - "backend/src/routes/users.ts"
       - "backend/tests/user-delete-transfer.test.ts"
@@ -29,7 +35,7 @@ on:
       - "backend/tests/knowledge-tree-root-documents.test.ts"
       - "backend/src/services/backup*"
       - "backend/src/runtime/backup*"
-      - "backend/tests/sync-v2-*.test.ts"
+      - "backend/tests/sync-v2-*.ts"
       - "backend/tests/backup-restore-*.test.ts"
       - "backend/tests/offline-workspace-sync.test.ts"
       - "frontend/src/lib/mobileSync*"
@@ -65,6 +71,9 @@ on:
       - ".github/workflows/data-consistency-contract-ci.yml"
       - "backend/src/sync/**"
       - "backend/src/db/**"
+      - "backend/build.bundle.mjs"
+      - "backend/tests/migration-release-upgrade.test.ts"
+      - "backend/tests/fixtures/migration-upgrade-process.ts"
       - "backend/src/routes/notes*"
       - "backend/src/routes/diary.ts"
       - "backend/src/lib/diary-file-attachments.ts"
@@ -77,6 +86,9 @@ on:
       - "backend/tests/mcp-task-delete.test.ts"
       - "backend/src/routes/offline-sync*"
       - "backend/src/routes/sync*"
+      - "backend/src/routes/attachments*"
+      - "backend/src/services/attachment-storage*"
+      - "frontend/src/lib/nativeAttachment*"
       - "backend/src/routes/knowledge-tree.ts"
       - "backend/src/routes/users.ts"
       - "backend/tests/user-delete-transfer.test.ts"
@@ -84,7 +96,7 @@ on:
       - "backend/tests/knowledge-tree-root-documents.test.ts"
       - "backend/src/services/backup*"
       - "backend/src/runtime/backup*"
-      - "backend/tests/sync-v2-*.test.ts"
+      - "backend/tests/sync-v2-*.ts"
       - "backend/tests/backup-restore-*.test.ts"
       - "backend/tests/offline-workspace-sync.test.ts"
       - "frontend/src/lib/mobileSync*"
@@ -144,6 +156,9 @@ jobs:
       FFMPEG_BIN: /usr/bin/ffmpeg
     steps:
       - uses: actions/checkout@v4
+        # migration-release-upgrade builds fixtures from two historical commits.
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "24.22.1"
@@ -163,6 +178,8 @@ jobs:
         run: |
           npm ci --prefix packages/nowen-mcp --no-audit --no-fund
           npm run build --prefix packages/nowen-mcp
+      - name: Build current bundle for upgrade and recovery tests
+        run: npm run build --prefix backend
       - name: Run real Outbox, conflict, ACK, tombstone and backup rollback tests
         run: node scripts/data-consistency-contract.mjs --backend
 

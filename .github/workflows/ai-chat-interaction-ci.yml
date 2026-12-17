@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/ai-chat-issue-568
+      - "release/**"
     paths:
       - "frontend/src/components/AIChatPanel.tsx"
       - "frontend/src/components/AIChatReliabilityShell.tsx"

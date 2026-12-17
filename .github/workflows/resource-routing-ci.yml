@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-      - release/v1.5.0
+      - "release/**"
     paths:
       - "frontend/src/App.tsx"
       - "frontend/src/components/NoteDeepLinkBridge.tsx"

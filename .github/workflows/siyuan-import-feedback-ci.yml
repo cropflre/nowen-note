@@ -19,7 +19,7 @@ on:
       - "frontend/src/siyuan-rich-text-callout.css"
       - ".github/workflows/siyuan-import-feedback-ci.yml"
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "backend/src/lib/siyuanSyParser.ts"
       - "backend/tests/siyuan-callout-content-format.test.ts"

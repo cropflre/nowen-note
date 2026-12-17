@@ -3,7 +3,7 @@ name: Webhook Settings Regression CI
 on:
   push:
     branches:
-      - "release/v1.5.2"
+      - "release/**"
     paths:
       - "frontend/src/components/automation/TaskDigestSettings.tsx"
       - "frontend/src/lib/taskDigestApi.ts"

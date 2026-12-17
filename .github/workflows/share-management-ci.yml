@@ -4,7 +4,7 @@ name: Share Management CI
 # centralized page behavior, and frontend/backend type safety must move together.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "backend/src/routes/shares.ts"
       - "backend/src/services/share-management.ts"
@@ -22,7 +22,7 @@ on:
       - "frontend/src/i18n/locales/*.json"
       - ".github/workflows/share-management-ci.yml"
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "backend/src/routes/shares.ts"
       - "backend/src/services/share-management.ts"

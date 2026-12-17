@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/webdav-backup
+      - "release/**"
     paths:
       - "backend/src/index.hardened.ts"
       - "backend/src/routes/backup-webdav.ts"

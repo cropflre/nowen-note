@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - release/v1.4.6
+      - "release/**"
     paths:
       - "backend/src/index.hardened.ts"
       - "backend/src/runtime/note-format-yjs-transition.ts"

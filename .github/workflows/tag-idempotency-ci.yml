@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "release/**"
     paths:
       - "backend/src/routes/tags.ts"
       - "backend/src/services/tagScope.ts"

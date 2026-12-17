@@ -2,9 +2,8 @@ name: Nowen Agent CI
 on:
   workflow_dispatch:
   push:
-    branches: [feat/ai-agent-v1, codex/ai-agent-p1, codex/ai-agent-p2, release/v1.5.4]
-  pull_request:
-    paths:
+    branches: [feat/ai-agent-v1, codex/ai-agent-p1, codex/ai-agent-p2, "release/**"]
+    paths: &agent_paths
       - "backend/src/agent/**"
       - "backend/src/automation/**"
       - "backend/src/plugins/pluginService.ts"
@@ -41,6 +40,8 @@ on:
       - "frontend/e2e/agent.spec.ts"
       - "frontend/playwright.agent.config.ts"
       - ".github/workflows/editor-agent-ci.yml"
+  pull_request:
+    paths: *agent_paths
 permissions:
   contents: read
 concurrency:

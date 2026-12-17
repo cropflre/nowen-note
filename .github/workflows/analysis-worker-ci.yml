@@ -3,7 +3,7 @@ name: Analysis Worker CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, "release/v1.5.1"]
+    branches: [main, "release/**"]
     paths:
       - "frontend/src/lib/tiptapAnalysisClient.ts"
       - "frontend/src/lib/tiptapAnalysis.worker.ts"

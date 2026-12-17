@@ -25,6 +25,7 @@ on:
   push:
     branches:
       - main
+      - "release/**"
     paths:
       - backend/src/index.ts
       - backend/src/routes/task-reminders.ts

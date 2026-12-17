@@ -2,7 +2,7 @@ name: AI Outbound Proxy CI
 
 on:
   push:
-    branches: ["release/v1.5.2"]
+    branches: ["release/**"]
     paths:
       - "backend/src/services/ai-outbound-fetch.ts"
       - "backend/src/services/ai-client.ts"

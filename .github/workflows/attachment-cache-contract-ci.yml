@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-      - release/v1.4.6
+      - "release/**"
     paths:
       - "backend/src/lib/attachment-etag.ts"
       - "backend/src/lib/attachment-signed-url.ts"

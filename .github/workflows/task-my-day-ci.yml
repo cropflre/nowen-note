@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/task-my-day-v1
+      - "release/**"
     paths:
       - "backend/src/routes/task-day-plans.ts"
       - "backend/src/routes/user-preferences.ts"

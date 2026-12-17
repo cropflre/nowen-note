@@ -14,7 +14,7 @@ on:
       - "backend/tests/micloud-import-jobs.test.ts"
       - ".github/workflows/micloud-import-ci.yml"
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "frontend/src/components/MiCloudImport.tsx"
       - "frontend/src/lib/miNoteService.ts"

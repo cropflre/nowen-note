@@ -2,7 +2,7 @@ name: AI Task Composer CI
 
 on:
   push:
-    branches: [release/v1.5.2]
+    branches: ["release/**"]
     paths:
       - "backend/src/services/task-composer.ts"
       - "backend/src/db/taskComposerMigration.ts"

@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - release/v1.4.6
+      - "release/**"
     paths:
       - "frontend/src/lib/exportService.ts"
       - "frontend/src/lib/exportServiceCore.ts"

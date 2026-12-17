@@ -2,7 +2,7 @@ name: Issue 612 Data Protection CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "frontend/**"
       - "scripts/frontend-lint-baseline.cjs"

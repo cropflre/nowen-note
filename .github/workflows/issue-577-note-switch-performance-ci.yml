@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - fix/issue-577-note-switch-performance
+      - "release/**"
     paths:
       - "frontend/src/components/EditorPaneRuntime.tsx"
       - "frontend/src/components/__tests__/EditorPaneRuntimeLayout.test.tsx"

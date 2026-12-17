@@ -5,9 +5,8 @@ on:
   push:
     branches:
       - main
-      - release/v1.5.0
-      - release/v1.5.1
       - feat/issue-370-p0c-p1-knowledge-tree
+      - "release/**"
     paths:
       - "backend/src/db/knowledgeTree*.ts"
       - "backend/src/db/postgres/060_knowledge_tree.sql"

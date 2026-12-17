@@ -2,7 +2,7 @@ name: Desktop Note Manual Sort CI
 
 on:
   push:
-    branches: ["release/v1.5.2"]
+    branches: ["release/**"]
     paths:
       - "frontend/src/components/NoteList.tsx"
       - "frontend/src/components/__tests__/NoteListPresentation.test.tsx"

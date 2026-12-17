@@ -1,0 +1,28 @@
+name: Release CI coverage
+
+on:
+  push:
+    branches: [main, "release/**"]
+    paths: &coverage_paths
+      - ".github/workflows/*-ci.yml"
+      - ".github/workflows/search-regression.yml"
+      - ".github/workflows/release-ci-coverage.yml"
+      - "scripts/tests/release-ci-coverage.test.mjs"
+  pull_request:
+    paths: *coverage_paths
+
+permissions:
+  contents: read
+
+jobs:
+  triggers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test scripts/tests/release-ci-coverage.test.mjs

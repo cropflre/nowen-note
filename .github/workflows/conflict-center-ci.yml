@@ -2,7 +2,7 @@ name: Sync Conflict Center Regression CI
 
 on:
   push:
-    branches: ["release/v1.5.2"]
+    branches: ["release/**"]
     paths:
       - "frontend/src/components/settings/ConflictCenter.tsx"
       - "frontend/src/lib/syncTreeConflictPresentation.ts"

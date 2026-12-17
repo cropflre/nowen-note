@@ -3,11 +3,7 @@ name: Android Local-first CI
 on:
   push:
     branches:
-      - release/v1.5.0
-      - release/v1.5.1
-      - release/v1.5.2
-      - release/v1.5.4
-      - release/v1.5.5
+      - "release/**"
     paths:
       - "frontend/src/lib/mobileLocal*.ts"
       - "frontend/src/lib/realtime.ts"
@@ -39,10 +35,7 @@ on:
   pull_request:
     branches:
       - main
-      - release/v1.5.1
-      - release/v1.5.2
-      - release/v1.5.4
-      - release/v1.5.5
+      - "release/**"
     paths:
       - "frontend/src/lib/mobileLocal*.ts"
       - "frontend/src/lib/realtime.ts"

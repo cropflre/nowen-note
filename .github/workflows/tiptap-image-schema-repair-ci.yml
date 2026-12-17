@@ -3,7 +3,7 @@ name: Tiptap Image Schema Repair CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, "release/v1.5.1"]
+    branches: [main, "release/**"]
     paths:
       - "frontend/src/lib/tiptapSchemaRepair.ts"
       - "frontend/src/lib/__tests__/tiptapSchemaRepair.test.ts"

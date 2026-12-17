@@ -1,0 +1,75 @@
+name: Sync and attachment browser regressions
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "release/**"]
+    paths: &sync_paths
+      - ".github/workflows/sync-recovery-e2e-ci.yml"
+      - "backend/src/sync/**"
+      - "backend/src/routes/sync*"
+      - "backend/src/routes/notes*"
+      - "backend/src/routes/attachments*"
+      - "backend/src/services/attachment-storage*"
+      - "backend/src/services/yjs*"
+      - "backend/tests/three-end-android-client.ts"
+      - "backend/tests/task-composer-browser-server.ts"
+      - "backend/scripts/files-assets-qa-server.mjs"
+      - "scripts/run-files-assets-qa-server.mjs"
+      - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/attachmentUpload*"
+      - "frontend/src/lib/mobileSync*"
+      - "frontend/src/lib/nativeLocal*"
+      - "frontend/src/lib/nativeAttachment*"
+      - "frontend/src/lib/yjs*"
+      - "frontend/src/lib/realtime.ts"
+      - "frontend/src/components/NoteAttachmentsPanel.tsx"
+      - "frontend/src/components/MarkdownEditorImpl.tsx"
+      - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/e2e/three-end-sync.spec.ts"
+      - "frontend/e2e/attachment-upload-recovery.spec.ts"
+      - "frontend/playwright.three-end-sync.config.ts"
+      - "frontend/playwright.attachment-upload.config.ts"
+      - "frontend/playwright.files-assets.config.ts"
+  pull_request:
+    paths: *sync_paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-recovery-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NOWEN_SYNC_TEST_RUNTIME: node
+      PLAYWRIGHT_CHANNEL: chromium
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci --prefix ../backend --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Build static assets for the upload recovery server
+        id: build
+        run: |
+          node ../scripts/generate-changelog.mjs --emit-json
+          npx vite build
+      - name: Verify two browser contexts and a native SQLite sync process
+        run: npx playwright test --config playwright.three-end-sync.config.ts
+      - name: Verify PDF upload recovery in both editors
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npx playwright test --config playwright.attachment-upload.config.ts

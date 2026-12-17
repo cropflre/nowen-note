@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["Dockerfile", "backend/**", ".github/workflows/docker-plugin-artifacts-ci.yml"]
   push:
-    branches: [main, release/v1.5.0]
+    branches: [main, "release/**"]
     paths: ["Dockerfile", "backend/**", ".github/workflows/docker-plugin-artifacts-ci.yml"]
 
 permissions:

@@ -2,7 +2,7 @@ name: Knowledge Tree P0 CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "frontend/src/App.tsx"
       - "frontend/src/components/EditorSplitView.tsx"

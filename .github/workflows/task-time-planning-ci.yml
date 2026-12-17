@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/task-time-planning-v1
+      - "release/**"
     paths:
       - "backend/src/db/taskTimePlanningMigration.ts"
       - "backend/src/runtime/task-time-planning-migration-bootstrap.ts"

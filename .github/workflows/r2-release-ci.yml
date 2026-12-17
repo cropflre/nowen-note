@@ -10,7 +10,7 @@ on:
       - 'scripts/tests/release-r2-links.test.mjs'
       - 'scripts/release-r2-links.mjs'
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - '.github/workflows/sync-r2-release.yml'
       - '.github/workflows/r2-release-ci.yml'

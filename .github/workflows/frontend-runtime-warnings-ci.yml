@@ -3,7 +3,7 @@ name: Frontend Runtime Warnings CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, "release/v1.5.1"]
+    branches: [main, "release/**"]
     paths:
       - "frontend/src/components/TitleDuplicateAssistBridge.tsx"
       - "frontend/src/components/__tests__/TitleDuplicateAssistBridge.test.tsx"

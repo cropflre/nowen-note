@@ -3,7 +3,7 @@ name: Error Contract CI
 on:
   workflow_dispatch:
   push:
-    branches: ["release/v1.5.1"]
+    branches: ["release/**"]
     paths:
       - "backend/src/middleware/request-logging.ts"
       - "backend/src/middleware/request-error.ts"

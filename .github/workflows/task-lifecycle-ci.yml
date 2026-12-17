@@ -2,7 +2,7 @@ name: Task Lifecycle CI
 
 on:
   push:
-    branches: [main, release/v1.5.2]
+    branches: [main, "release/**"]
     paths:
       - "backend/src/routes/tasks.ts"
       - "backend/src/routes/task-reminders.ts"

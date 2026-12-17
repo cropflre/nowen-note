@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - issue-346-remote-image-localization
+      - "release/**"
     paths:
       - "backend/src/lib/remote-image-localization.ts"
       - "backend/src/services/remote-image-import.ts"

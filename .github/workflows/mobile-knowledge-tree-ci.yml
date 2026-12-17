@@ -3,7 +3,7 @@ name: Mobile Knowledge Tree CI
 on:
   push:
     branches:
-      - "release/v1.5.2"
+      - "release/**"
     paths:
       - "frontend/src/lib/mobileLocalFirstBridge.ts"
       - "frontend/src/lib/mobileLocalKnowledgeTreeBridge.ts"

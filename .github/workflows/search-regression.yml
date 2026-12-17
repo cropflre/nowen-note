@@ -24,7 +24,7 @@ on:
   push:
     branches:
       - main
-      - release/v1.5.0
+      - "release/**"
     paths:
       - ".github/workflows/search-regression.yml"
       - "backend/src/routes/search.ts"

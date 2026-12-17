@@ -2,7 +2,7 @@ name: Folder Sync Hierarchy CI
 
 on:
   push:
-    branches: ["release/v1.5.2"]
+    branches: ["release/**"]
     paths:
       - "backend/src/routes/folder-sync.ts"
       - "backend/tests/folder-sync-hierarchy.test.ts"

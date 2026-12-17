@@ -3,7 +3,7 @@ name: Development Environment CI
 on:
   push:
     branches:
-      - release/v1.4.6
+      - "release/**"
     paths:
       - ".github/workflows/dev-environment-ci.yml"
       - "scripts/dev.mjs"

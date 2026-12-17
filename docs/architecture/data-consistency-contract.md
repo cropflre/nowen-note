@@ -76,7 +76,12 @@ node scripts/data-consistency-contract.mjs --backend
 node scripts/data-consistency-contract.mjs --frontend
 ```
 
-GitHub Actions：`.github/workflows/data-consistency-contract-ci.yml`，对同步、离线、账号隔离、备份恢复相关路径的推送/PR 启动以上检查。**仓库管理员仍需在 Settings → Branch protection / Rulesets 将 `Data Consistency Contract` 相关检查设为 required，才会成为不能绕过的合并门禁。** 仓库权限与分支保护由管理员掌控，单独添加 CI 文件不会自动开启强制审核。
+推送到 `main`、`release/**` 或提交 PR 时，GitHub Actions 按变更路径运行以下检查。
+
+- `data-consistency-contract-ci.yml` 执行契约矩阵。用例 `backend/tests/sync-v2-attachment-recovery.test.ts` 覆盖 DCC-008、DCC-011 和 DCC-012。它在独立的临时目录里模拟附件上传失败，重开客户端数据库后重试，在第二端核对正文与附件 SHA-256，再验证缺少附件的备份被拒绝、原数据保留，以及完整恢复后新客户端能读到备份时的正文和附件。
+- `sync-recovery-e2e-ci.yml` 使用 Playwright 验证双浏览器上下文与独立 Native SQLite 进程的同步、并发输入和重连，并验证富文本与 Markdown 编辑器在上传响应丢失或损坏后能重新打开同一份 PDF。浏览器上下文与 SQLite 进程无法覆盖桌面安装包或 Android 真机的系统行为。
+
+**仓库管理员仍需在 Settings → Branch protection / Rulesets 将 `Data Consistency Contract` 相关检查设为 required，才会成为不能绕过的合并门禁。** 仓库权限与分支保护由管理员掌控，单独添加 CI 文件不会自动开启强制审核。
 
 ### PR 评审核对
 

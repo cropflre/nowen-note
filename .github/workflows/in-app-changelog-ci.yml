@@ -1,7 +1,7 @@
 name: In-app Changelog Contract
 on:
   push:
-    branches: [main, release/v1.5.5]
+    branches: [main, "release/**"]
     paths:
       - docs/releases/in-app-changelog.json
       - frontend/public/changelog.json

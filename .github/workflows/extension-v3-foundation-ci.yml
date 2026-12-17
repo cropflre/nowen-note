@@ -2,7 +2,7 @@ name: Extension Platform V3 Foundation
 
 on:
   push:
-    branches: ["release/v1.5.3"]
+    branches: ["release/**"]
     paths:
       - "backend/src/plugins/**"
       - "backend/src/db/pluginRetainedStorageMigration.ts"

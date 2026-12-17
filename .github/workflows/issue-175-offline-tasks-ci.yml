@@ -2,7 +2,7 @@ name: Issue 175 Offline Tasks CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "frontend/src/lib/api.ts"
       - "frontend/src/lib/taskOfflineApi.ts"

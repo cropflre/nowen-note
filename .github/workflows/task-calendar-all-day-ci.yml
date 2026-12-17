@@ -21,7 +21,7 @@ on:
   push:
     branches:
       - main
-      - release/v1.5.1
+      - "release/**"
     paths:
       - backend/src/routes/task-calendar.ts
       - backend/tests/task-calendar.test.ts

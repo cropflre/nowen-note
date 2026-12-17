@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "release/**"
     paths:
       - "packages/nowen-sdk/**"
       - "docs/tutorials/api.md"

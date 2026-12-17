@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/new-user-bilingual-onboarding
+      - "release/**"
     paths:
       - "backend/src/db/newUserOnboardingMigration.ts"
       - "backend/src/db/newUserOnboardingFirstLoginMigration.ts"

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/task-inbox-quick-capture-v1
+      - "release/**"
     paths:
       - "backend/src/db/taskInboxMigration.ts"
       - "backend/src/runtime/task-inbox-migration-bootstrap.ts"

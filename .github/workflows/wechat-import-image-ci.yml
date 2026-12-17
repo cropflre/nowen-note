@@ -3,7 +3,7 @@ name: WeChat Import Image CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, "release/v1.5.1"]
+    branches: [main, "release/**"]
     paths:
       - "backend/src/routes/url-import.ts"
       - "backend/src/routes/notes.ts"

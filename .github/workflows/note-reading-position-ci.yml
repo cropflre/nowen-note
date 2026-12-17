@@ -2,7 +2,7 @@ name: Note Reading Position CI
 
 on:
   push:
-    branches: [main, "release/v1.5.2"]
+    branches: [main, "release/**"]
     paths:
       - "frontend/src/lib/noteReadingPosition.ts"
       - "frontend/src/components/NoteReadingPositionBridge.tsx"

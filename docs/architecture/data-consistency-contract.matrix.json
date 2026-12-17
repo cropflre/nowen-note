@@ -802,6 +802,7 @@
       "title": "不完整备份不可直接覆盖线上数据，失败要回滚",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-attachment-recovery.test.ts", "case": "DCC-012: interrupted attachment upload survives restart and full restore on a fresh device" },
         { "file": "backend/tests/fpk-retained-state.test.ts", "case": "DCC-008: fnOS refuses missing retained storage and invalid secrets without initializing another database" },
         { "file": "backend/tests/backup-restore-large-archive.test.ts", "case": "DCC-008: restore through syncChangeNoticeMiddleware returns HTTP 200 with reopened DB instead of 500" },
         { "file": "backend/tests/backup-restore-large-archive.test.ts", "case": "DCC-008: concurrent restore is rejected with BACKUP_RESTORE_IN_PROGRESS and maintenance gate blocks getDb" },
@@ -921,6 +922,7 @@
       "title": "逐笔记同步收据以当前修改的版本/Mutation ACK 为依据",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-attachment-recovery.test.ts", "case": "DCC-012: interrupted attachment upload survives restart and full restore on a fresh device" },
         {
           "file": "frontend/src/lib/__tests__/noteSyncReceipt.test.ts",
           "case": "requires exact local revision before acknowledging a note write"
@@ -1004,6 +1006,7 @@
       "title": "Native independent SQLite clients preserve durable edits across sync failures",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-attachment-recovery.test.ts", "case": "DCC-012: interrupted attachment upload survives restart and full restore on a fresh device" },
         { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-012: a delayed Pull cannot reopen a native keep both choice or unblock unrelated conflicts" },
         { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-012: native keep both resumes the original and preserves the cloud copy across devices" },
         { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "DCC-012: unchanged Android saves do not block the last computer edit while the phone is behind" },

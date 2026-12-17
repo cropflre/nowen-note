@@ -3,7 +3,7 @@ name: Backup Timezone Regression CI
 on:
   push:
     branches:
-      - "release/v1.5.2"
+      - "release/**"
     paths:
       - "backend/src/services/backup-schedule.ts"
       - "backend/src/services/backup.ts"

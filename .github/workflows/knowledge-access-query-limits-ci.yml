@@ -2,7 +2,7 @@ name: Knowledge Access Query Limits CI
 
 on:
   push:
-    branches: [release/v1.5.0]
+    branches: ["release/**"]
     paths:
       - 'backend/src/routes/search.ts'
       - 'backend/src/routes/attachments.ts'
@@ -15,7 +15,7 @@ on:
       - 'backend/tests/file-manager-manual-upload-visibility.test.ts'
       - '.github/workflows/knowledge-access-query-limits-ci.yml'
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - 'backend/src/routes/search.ts'
       - 'backend/src/routes/attachments.ts'
