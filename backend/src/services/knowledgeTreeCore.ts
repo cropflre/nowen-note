@@ -213,7 +213,7 @@ function nearestNotebookContainer(db: Database.Database, nodeId: string | null):
   return null;
 }
 
-function recordHistory(db: Database.Database, input: {
+export function recordHistory(db: Database.Database, input: {
   nodeId: string;
   action: "create" | "move" | "reorder" | "delete_subtree" | "delete_promote" | "restore";
   actorUserId: string;

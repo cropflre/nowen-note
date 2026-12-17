@@ -144,3 +144,167 @@ test("personal API tokens cannot preview or execute cross-space transfers", asyn
   assert.equal(response.status, 403);
   assert.equal((await response.json() as any).code, "INTERACTIVE_LOGIN_REQUIRED");
 });
+
+const folderRequest = {
+  sourceNotebookIds: ["child", "personal"],
+  targetWorkspaceId: "w1",
+  targetNotebookId: "",
+  mode: "move",
+};
+
+function seedFolders() {
+  db.exec(`
+    INSERT INTO notebooks (id, userId, name, parentId) VALUES
+      ('child', 'u1', 'Child', 'personal'), ('empty', 'u1', 'Empty', 'child'), ('other', 'u1', 'Other', NULL);
+  `);
+  seedNote(NOTE_ONE, null, "personal", `note://${NOTE_TWO} /api/attachments/${ATTACHMENT}`, 3);
+  seedNote(NOTE_TWO, null, "child", "Nested");
+  seedNote("trash", null, "child", "Already trashed");
+  db.exec("UPDATE notes SET isTrashed=1 WHERE id='trash'");
+  fs.writeFileSync(path.join(getAttachmentsDir(), "nested.txt"), "hello");
+  db.prepare(`INSERT INTO attachments (id, noteId, userId, filename, mimeType, size, path)
+    VALUES (?, ?, 'u1', 'nested.txt', 'text/plain', 5, 'nested.txt')`).run(ATTACHMENT, NOTE_ONE);
+}
+
+async function postTransfer(path: string, data: object) {
+  const response = await noteTransfersRouter.request("http://localhost/" + path, {
+    method: "POST", headers: { "X-User-Id": "u1", "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return { status: response.status, body: await response.json() as any };
+}
+
+test("DCC-007: folder move preserves nested and empty folders, links and attachments and restores only moved nodes", async () => {
+  seedFolders();
+  const preview = await postTransfer("preview", folderRequest);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.notebookCount, 3);
+  assert.equal(preview.body.noteCount, 2);
+  assert.ok(preview.body.folderRevision);
+  const result = await postTransfer("", { ...folderRequest, expectedVersions: preview.body.sourceVersions,
+    expectedFolderRevision: preview.body.folderRevision });
+  assert.equal(result.status, 201, JSON.stringify(result.body));
+  assert.equal(result.body.copiedNotebookCount, 3);
+  const target = db.prepare(`SELECT a.id AS root, b.id AS child FROM notebooks a
+    JOIN notebooks b ON b.parentId=a.id JOIN notebooks c ON c.parentId=b.id
+    WHERE a.workspaceId='w1' AND a.parentId IS NULL AND a.name='Personal' AND b.name='Child' AND c.name='Empty'`).get() as any;
+  const copied = db.prepare(`SELECT n.content, att.path, att.id FROM notes n JOIN attachments att ON att.noteId=n.id
+    WHERE n.notebookId=? AND n.workspaceId='w1' AND att.workspaceId='w1'`).get(target.root) as any;
+  const nested = db.prepare("SELECT id FROM notes WHERE notebookId=? AND content='Nested'").get(target.child) as any;
+  assert.equal(copied.content, `note://${nested.id} /api/attachments/${copied.id}`);
+  assert.equal(fs.readFileSync(path.join(getAttachmentsDir(), copied.path), "utf8"), "hello");
+  assert.equal(db.prepare("SELECT count(*) FROM notebooks WHERE isDeleted=1").pluck().get(), 3);
+  assert.equal(db.prepare("SELECT isTrashed FROM notes WHERE id=?").pluck().get(NOTE_ONE), 1);
+  const { restoreKnowledgeNode } = await import("../src/services/knowledgeTreeRestore.js");
+  const restored = restoreKnowledgeNode({ db, actorUserId: "u1", nodeId: "notebook:personal" });
+  assert.equal(restored.restoredNodeIds.length, 5);
+  assert.equal(db.prepare("SELECT isTrashed FROM notes WHERE id='trash'").pluck().get(), 1);
+});
+
+test("DCC-004: folder execution rejects missing versions and any subtree change after preview", async () => {
+  seedFolders();
+  const { body } = await postTransfer("preview", folderRequest);
+  const confirmed = { ...folderRequest, expectedVersions: body.sourceVersions, expectedFolderRevision: body.folderRevision };
+  assert.equal((await postTransfer("", { ...confirmed, expectedVersions: {} })).status, 409);
+  assert.equal((await postTransfer("", { ...confirmed, expectedFolderRevision: undefined })).status, 409);
+  db.exec("UPDATE notebooks SET name='Changed' WHERE id='empty'");
+  assert.equal((await postTransfer("", confirmed)).status, 409);
+  db.exec("UPDATE notebooks SET name='Empty' WHERE id='empty'");
+  seedNote("new", null, "child", "New");
+  assert.equal((await postTransfer("", confirmed)).status, 409);
+  assert.equal(db.prepare("SELECT count(*) FROM notebooks WHERE workspaceId='w1'").pluck().get(), 1);
+  assert.equal(db.prepare("SELECT count(*) FROM notes WHERE isTrashed=0").pluck().get(), 3);
+});
+
+test("DCC-006: folder transfer denies foreign, protected and read-only scopes before disclosing descendants", async () => {
+  seedFolders();
+  db.exec(`INSERT INTO users (id,username,passwordHash) VALUES ('other','other','x');
+    INSERT INTO notebooks (id,userId,name) VALUES ('private','other','Secret');`);
+  const denied = await postTransfer("preview", { ...folderRequest, sourceNotebookIds: ["private"] });
+  assert.equal(denied.status, 403);
+  assert.ok(!JSON.stringify(denied.body).includes("Secret"));
+  db.exec("INSERT INTO notebook_passwords (notebookId,passwordHash) VALUES ('personal','x')");
+  assert.equal((await postTransfer("preview", { ...folderRequest, sourceNotebookIds: ["child"] })).status, 403);
+  db.exec("DELETE FROM notebook_passwords; UPDATE workspace_members SET role='viewer' WHERE workspaceId='w1'");
+  const blocked = await postTransfer("preview", folderRequest);
+  assert.equal(blocked.body.canExecute, false);
+  assert.equal(blocked.body.blockers[0].code, "TARGET_WORKSPACE_FORBIDDEN");
+});
+
+test("folder copy from a team preserves nested documents and never merges same-name directories", async () => {
+  seedNote(NOTE_ONE, "w1", "team", "One");
+  seedNote(NOTE_TWO, "w1", "team", "Two");
+  db.prepare("UPDATE knowledge_tree_nodes SET parentId=? WHERE id=?").run("note:" + NOTE_ONE, "note:" + NOTE_TWO);
+  db.exec("INSERT INTO notebooks (id,userId,parentId,name) VALUES ('existing','u1','personal','Team')");
+  const request = { mode: "copy", sourceNotebookIds: ["team"], targetNotebookId: "personal", targetWorkspaceId: null };
+  const { body } = await postTransfer("preview", request);
+  const result = await postTransfer("", { ...request, expectedVersions: body.sourceVersions, expectedFolderRevision: body.folderRevision });
+  assert.equal(result.status, 201, JSON.stringify(result.body));
+  assert.equal(db.prepare("SELECT count(*) FROM notebooks WHERE parentId='personal' AND name='Team'").pluck().get(), 2);
+  assert.equal(db.prepare("SELECT count(*) FROM notes WHERE notebookId='existing'").pluck().get(), 0);
+  assert.equal(db.prepare("SELECT count(*) FROM notes WHERE notebookId='team' AND isTrashed=0").pluck().get(), 2);
+  assert.equal(db.prepare(`SELECT count(*) FROM knowledge_tree_nodes WHERE scopeKey='personal:u1'
+    AND resourceType='note' AND parentId LIKE 'note:%'`).pluck().get(), 1);
+});
+
+test("a mid-move failure rolls back both trees and cleans up staged attachments", async () => {
+  seedFolders();
+  const { body } = await postTransfer("preview", folderRequest);
+  db.exec(`CREATE TEMP TRIGGER fail_folder_transfer BEFORE UPDATE OF isDeleted ON notebooks
+    WHEN NEW.id='child' BEGIN SELECT RAISE(IGNORE); END`);
+  try {
+    const result = await postTransfer("", { ...folderRequest, expectedVersions: body.sourceVersions, expectedFolderRevision: body.folderRevision });
+    assert.equal(result.status, 409);
+    assert.equal(db.prepare("SELECT count(*) FROM notebooks WHERE workspaceId='w1' OR isDeleted=1").pluck().get(), 1);
+    assert.equal(db.prepare("SELECT count(*) FROM notes WHERE workspaceId='w1'").pluck().get(), 0);
+    assert.equal(db.prepare("SELECT count(*) FROM notes WHERE isTrashed=0").pluck().get(), 2);
+    assert.deepEqual(fs.readdirSync(getAttachmentsDir(), { recursive: true }).filter(p => String(p).endsWith(".txt")), ["nested.txt"]);
+  } finally {
+    db.exec("DROP TRIGGER fail_folder_transfer");
+  }
+});
+
+test("folder preview blocks locked moves, missing attachments and unsupported document storage", async () => {
+  seedFolders();
+  db.prepare("UPDATE notes SET isLocked=1 WHERE id=?").run(NOTE_ONE);
+  fs.unlinkSync(path.join(getAttachmentsDir(), "nested.txt"));
+  db.prepare("UPDATE notes SET note_type='sheet' WHERE id=?").run(NOTE_TWO);
+  const { body } = await postTransfer("preview", folderRequest);
+  assert.equal(body.canExecute, false);
+  assert.deepEqual(body.blockers.map((b: { code: string }) => b.code).sort(),
+    ["ATTACHMENT_FILE_MISSING", "SOURCE_NOTE_LOCKED", "UNSUPPORTED_FOLDER_NOTE"]);
+});
+
+test("multiple independently selected empty folders can be copied into an empty workspace", async () => {
+  db.exec("DELETE FROM notebooks WHERE id='team'; INSERT INTO notebooks (id,userId,name) VALUES ('another','u1','Empty')");
+  const request = { ...folderRequest, mode: "copy", sourceNotebookIds: ["personal", "another"] };
+  const { body } = await postTransfer("preview", request);
+  assert.equal(body.noteCount, 0);
+  assert.equal(body.notebookCount, 2);
+  const result = await postTransfer("", { ...request, expectedFolderRevision: body.folderRevision, expectedVersions: {} });
+  assert.equal(result.status, 201);
+  assert.equal(db.prepare("SELECT count(*) FROM notebooks WHERE workspaceId='w1' AND parentId IS NULL").pluck().get(), 2);
+});
+
+test("folder transfer rechecks permission after preview and never copies a foreign attachment", async () => {
+  seedFolders();
+  const { body } = await postTransfer("preview", folderRequest);
+  db.exec("UPDATE workspace_members SET role='viewer' WHERE workspaceId='w1'");
+  const result = await postTransfer("", { ...folderRequest, expectedVersions: body.sourceVersions, expectedFolderRevision: body.folderRevision });
+  assert.equal(result.status, 403);
+  db.exec("UPDATE workspace_members SET role='owner'; UPDATE attachments SET workspaceId='w1'");
+  const denied = await postTransfer("preview", folderRequest);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.code, "SOURCE_ATTACHMENT_FORBIDDEN");
+  assert.equal(db.prepare("SELECT count(*) FROM notebooks WHERE workspaceId='w1'").pluck().get(), 1);
+});
+
+test("a folder with more than 100 notes is copied in one batch without truncation", async () => {
+  for (let i = 0; i < 101; i++) seedNote("doc-" + i, null, "personal", "body-" + i);
+  const request = { ...folderRequest, mode: "copy", sourceNotebookIds: ["personal"] };
+  const { body } = await postTransfer("preview", request);
+  assert.equal(body.noteCount, 101);
+  const result = await postTransfer("", { ...request, expectedFolderRevision: body.folderRevision, expectedVersions: body.sourceVersions });
+  assert.equal(result.status, 201);
+  assert.equal(db.prepare("SELECT count(*) FROM notes WHERE workspaceId='w1'").pluck().get(), 101);
+});

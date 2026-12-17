@@ -8,6 +8,10 @@ import {
   resolveNotePermission,
   resolveNotebookPermission,
 } from "../middleware/acl.js";
+import { NoteTransferError } from "./noteTransferError.js";
+import { buildFolderPlan, createTransferFolders, applyTransferHierarchy, trashTransferFolders } from "./noteTransferFolders.js";
+import { resolveResourceKnowledgeAccess } from "./knowledgeCapabilities.js";
+import { isProtectedNotePayload } from "../lib/encryptedNotes.js";
 import { logAudit } from "./audit.js";
 import {
   checkAttachmentObjectExists,
@@ -28,11 +32,15 @@ import {
   rewriteInternalNoteLinks,
 } from "./workspaceNotebookTransfer.js";
 
+export { NoteTransferError };
+
 export type NoteTransferMode = "copy" | "move";
 
 export interface NoteTransferRequest {
   actorUserId: string;
   sourceNoteIds: string[];
+  sourceNotebookIds?: string[];
+  expectedFolderRevision?: string;
   targetWorkspaceId: string | null;
   targetNotebookId: string;
   mode: NoteTransferMode;
@@ -48,6 +56,8 @@ export interface NoteTransferPreview {
   sourceWorkspaceId: string | null;
   targetWorkspaceId: string | null;
   targetNotebookId: string;
+  notebookCount: number;
+  folderRevision?: string;
   noteCount: number;
   attachmentCount: number;
   attachmentBytes: number;
@@ -73,6 +83,7 @@ export interface NoteTransferResult {
   sourceWorkspaceId: string | null;
   targetWorkspaceId: string | null;
   targetNotebookId: string;
+  copiedNotebookCount: number;
   copiedNoteCount: number;
   copiedAttachmentCount: number;
   copiedTagCount: number;
@@ -94,6 +105,7 @@ type NoteRow = {
   content: string;
   contentText: string;
   contentFormat: string | null;
+  note_type: string;
   isPinned: number;
   isFavorite: number;
   isLocked: number;
@@ -136,7 +148,7 @@ type TagRow = {
 
 type TransferAnalysis = {
   notes: NoteRow[];
-  targetNotebook: NotebookRow;
+  folderPlan?: ReturnType<typeof buildFolderPlan>;
   sourceWorkspaceId: string | null;
   targetWorkspaceId: string | null;
   attachments: AttachmentRow[];
@@ -165,25 +177,6 @@ const NOTE_REFERENCE_RE = new RegExp(
   "gi",
 );
 
-export class NoteTransferError extends Error {
-  readonly code: string;
-  readonly status: number;
-  readonly details?: Record<string, unknown>;
-
-  static [Symbol.hasInstance](value: unknown): boolean {
-    return value instanceof Error && (value as Error).name === "NoteTransferError"
-      && typeof (value as { code?: unknown }).code === "string";
-  }
-
-  constructor(code: string, message: string, status = 400, details?: Record<string, unknown>) {
-    super(message);
-    this.name = "NoteTransferError";
-    this.code = code;
-    this.status = status;
-    this.details = details;
-  }
-}
-
 function normalizeIds(ids: string[]): string[] {
   return Array.from(new Set(ids.map((id) => String(id || "").trim()).filter(Boolean)));
 }
@@ -196,7 +189,7 @@ function loadNotes(db: Database.Database, ids: string[]): NoteRow[] {
   if (ids.length === 0) return [];
   const rows = db.prepare(`
     SELECT id, userId, workspaceId, notebookId, title, content, contentText,
-           contentFormat, isPinned, isFavorite, isLocked, isArchived, isTrashed,
+           contentFormat, note_type, isPinned, isFavorite, isLocked, isArchived, isTrashed,
            version, sortOrder, createdAt, updatedAt
     FROM notes
     WHERE id IN (${placeholders(ids.length)})
@@ -263,11 +256,17 @@ function countInternalNoteLinks(content: string, noteIdMap: Map<string, string>)
 }
 
 function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalysis {
-  const ids = normalizeIds(input.sourceNoteIds);
-  if (ids.length === 0) throw new NoteTransferError("SOURCE_NOTES_REQUIRED", "请至少选择一篇笔记");
-  if (ids.length > 100) throw new NoteTransferError("TRANSFER_BATCH_TOO_LARGE", "单次最多转移 100 篇笔记");
   if (!input.actorUserId) throw new NoteTransferError("UNAUTHENTICATED", "未登录", 401);
-  if (!input.targetNotebookId) throw new NoteTransferError("TARGET_NOTEBOOK_REQUIRED", "请选择目标笔记本");
+  const folderIds = normalizeIds(input.sourceNotebookIds || []);
+  const explicitIds = normalizeIds(input.sourceNoteIds);
+  if (folderIds.length && explicitIds.length) {
+    throw new NoteTransferError("MIXED_TRANSFER_SELECTION", "请按目录或按笔记分别转移");
+  }
+  if (!folderIds.length) {
+    if (!explicitIds.length) throw new NoteTransferError("SOURCE_NOTES_REQUIRED", "请至少选择一篇笔记");
+    if (explicitIds.length > 100) throw new NoteTransferError("TRANSFER_BATCH_TOO_LARGE", "单次最多转移 100 篇笔记");
+    if (!input.targetNotebookId) throw new NoteTransferError("TARGET_NOTEBOOK_REQUIRED", "请选择目标笔记本");
+  }
   if (input.mode !== "copy" && input.mode !== "move") {
     throw new NoteTransferError("INVALID_TRANSFER_MODE", "mode 必须是 copy 或 move");
   }
@@ -278,6 +277,8 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
     );
   }
 
+  const folderPlan = folderIds.length ? buildFolderPlan(db, folderIds, input) : undefined;
+  const ids = folderPlan?.noteIds ?? explicitIds;
   const notes = loadNotes(db, ids);
   if (notes.length !== ids.length) {
     const found = new Set(notes.map((row) => row.id));
@@ -287,20 +288,21 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
   }
 
   const workspaceSet = new Set(notes.map((note) => note.workspaceId));
+  if (folderPlan) workspaceSet.add(folderPlan.workspaceId);
   if (workspaceSet.size !== 1) {
     throw new NoteTransferError("MIXED_SOURCE_WORKSPACES", "批量转移的笔记必须来自同一个空间");
   }
-  const sourceWorkspaceId = notes[0].workspaceId;
+  const sourceWorkspaceId = folderPlan ? folderPlan.workspaceId : notes[0].workspaceId;
   const targetWorkspaceId = input.targetWorkspaceId || null;
   validateDirection(sourceWorkspaceId, targetWorkspaceId);
 
-  const targetNotebook = db.prepare(
+  const targetNotebook = input.targetNotebookId ? db.prepare(
     "SELECT id, userId, workspaceId, isDeleted FROM notebooks WHERE id = ?",
-  ).get(input.targetNotebookId) as NotebookRow | undefined;
-  if (!targetNotebook || targetNotebook.isDeleted) {
+  ).get(input.targetNotebookId) as NotebookRow | undefined : undefined;
+  if (input.targetNotebookId && (!targetNotebook || targetNotebook.isDeleted)) {
     throw new NoteTransferError("TARGET_NOTEBOOK_NOT_FOUND", "目标笔记本不存在或已删除", 404);
   }
-  if (targetNotebook.workspaceId !== targetWorkspaceId) {
+  if (targetNotebook && targetNotebook.workspaceId !== targetWorkspaceId) {
     throw new NoteTransferError("TARGET_NOTEBOOK_WORKSPACE_MISMATCH", "目标笔记本不属于所选目标空间");
   }
 
@@ -308,26 +310,34 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
   const warnings: string[] = [];
 
   if (targetWorkspaceId === null) {
-    if (targetNotebook.userId !== input.actorUserId) {
+    if (targetNotebook && targetNotebook.userId !== input.actorUserId) {
       addBlocker(blockers, "TARGET_PERSONAL_FORBIDDEN", "只能转入自己的个人空间");
     }
   } else {
     if (!hasRole(getUserWorkspaceRole(targetWorkspaceId, input.actorUserId), "editor")) {
       addBlocker(blockers, "TARGET_WORKSPACE_FORBIDDEN", "目标团队空间需要编辑者或更高权限");
     }
-    const targetPermission = resolveNotebookPermission(targetNotebook.id, input.actorUserId).permission;
-    if (!hasPermission(targetPermission, "write")) {
+    if (targetNotebook && !hasPermission(resolveNotebookPermission(targetNotebook.id, input.actorUserId).permission, "write")) {
       addBlocker(blockers, "TARGET_NOTEBOOK_FORBIDDEN", "无权写入目标笔记本");
     }
   }
 
+  if (folderPlan) {
+    if (targetNotebook && !resolveResourceKnowledgeAccess("notebook", targetNotebook.id, input.actorUserId, db).capabilities.canCreate) {
+      addBlocker(blockers, "TARGET_NOTEBOOK_FORBIDDEN", "无权在目标目录下新建子目录");
+    }
+    warnings.push("将保留所选目录及全部子目录，同名目录会单独新建，不会合并或覆盖");
+  }
+
   for (const note of notes) {
+    if (folderPlan && (isProtectedNotePayload(note) || !["normal", "word", "ppt"].includes(note.note_type))) {
+      addBlocker(blockers, "UNSUPPORTED_FOLDER_NOTE", "目录包含加密内容、表格或其他暂不支持的文档，请单独处理", note.id);
+    }
     if (note.isTrashed) {
       addBlocker(blockers, "SOURCE_NOTE_TRASHED", "回收站中的笔记不能跨空间转移", note.id);
       continue;
     }
-    const permission = resolveNotePermission(note.id, input.actorUserId).permission;
-    if (!hasPermission(permission, "manage")) {
+    if (!folderPlan && !hasPermission(resolveNotePermission(note.id, input.actorUserId).permission, "manage")) {
       addBlocker(blockers, "SOURCE_NOTE_FORBIDDEN", "需要源笔记的管理权限", note.id);
     }
     if (sourceWorkspaceId === null && note.userId !== input.actorUserId) {
@@ -342,7 +352,7 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
     }
   }
 
-  if (sourceWorkspaceId !== null) {
+  if (!folderPlan && sourceWorkspaceId !== null) {
     const sourceRole = getUserWorkspaceRole(sourceWorkspaceId, input.actorUserId);
     if (!hasRole(sourceRole, "admin")) {
       const allManage = notes.every((note) =>
@@ -359,6 +369,10 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
   }
 
   const attachments = loadAttachments(db, ids);
+  if (folderPlan && attachments.some(a => a.workspaceId !== sourceWorkspaceId
+      || (!sourceWorkspaceId && a.userId !== input.actorUserId))) {
+    throw new NoteTransferError("SOURCE_ATTACHMENT_FORBIDDEN", "目录内有附件归属异常，无法转移", 403);
+  }
   if (input.includeAttachments === false && attachments.length > 0) {
     warnings.push(`未选择复制附件，${attachments.length} 个附件引用可能在目标空间不可用`);
   }
@@ -382,7 +396,7 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
 
   return {
     notes,
-    targetNotebook,
+    folderPlan,
     sourceWorkspaceId,
     targetWorkspaceId,
     attachments,
@@ -392,7 +406,13 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
       mode: input.mode,
       sourceWorkspaceId,
       targetWorkspaceId,
-      targetNotebookId: targetNotebook.id,
+      targetNotebookId: input.targetNotebookId,
+      notebookCount: folderPlan?.folders.length ?? 0,
+      folderRevision: folderPlan && crypto.createHash("sha256").update(JSON.stringify([
+        input.actorUserId, input.mode, input.includeAttachments !== false, input.includeTags !== false,
+        targetWorkspaceId, input.targetNotebookId, folderPlan.roots, folderPlan.nodes,
+        notes.map(n => [n.id, n.version]), attachmentSignature(attachments),
+      ])).digest("hex"),
       noteCount: notes.length,
       attachmentCount: input.includeAttachments === false ? 0 : attachments.length,
       attachmentBytes: input.includeAttachments === false
@@ -421,25 +441,25 @@ async function analyzeTransfer(input: NoteTransferRequest, db = getDb()): Promis
   const analysis = analyzeStatic(input, db);
   if (input.includeAttachments === false || analysis.attachments.length === 0) return analysis;
 
-  const checks = await Promise.all(
-    analysis.attachments.map(async (attachment) => ({
-      attachment,
-      result: await checkAttachmentObjectExists(attachment.path),
-    })),
-  );
-  const missing = checks.filter(({ result }) => !result.exists);
-  analysis.preview.missingAttachmentCount = missing.length;
+  // Large folders can contain thousands of objects. Bound concurrent storage requests.
+  let missingCount = 0;
+  for (let start = 0; start < analysis.attachments.length; start += 16) {
+    const checks = await Promise.all(analysis.attachments.slice(start, start + 16)
+      .map(attachment => checkAttachmentObjectExists(attachment.path)));
+    missingCount += checks.filter(check => !check.exists).length;
+  }
+  analysis.preview.missingAttachmentCount = missingCount;
 
-  if (missing.length > 0) {
+  if (missingCount > 0) {
     if (input.mode === "move") {
       addBlocker(
         analysis.preview.blockers,
         "ATTACHMENT_FILE_MISSING",
-        `有 ${missing.length} 个附件文件缺失或不可读取；为避免数据丢失，移动已阻止`,
+        `有 ${missingCount} 个附件文件缺失或不可读取；为避免数据丢失，移动已阻止`,
       );
     } else {
       analysis.preview.warnings.unshift(
-        `有 ${missing.length} 个附件文件缺失或不可读取，复制时将跳过并在结果中报告`,
+        `有 ${missingCount} 个附件文件缺失或不可读取，复制时将跳过并在结果中报告`,
       );
     }
   }
@@ -528,10 +548,19 @@ export async function previewNoteTransfer(input: NoteTransferRequest): Promise<N
   return (await analyzeTransfer(input)).preview;
 }
 
+function assertFolderPreview(input: NoteTransferRequest, analysis: TransferAnalysis) {
+  if (!analysis.folderPlan) return;
+  if (input.expectedFolderRevision !== analysis.preview.folderRevision ||
+      analysis.notes.some(note => input.expectedVersions?.[note.id] !== note.version)) {
+    throw new NoteTransferError("TRANSFER_TREE_CHANGED", "目录或笔记已变化，请重新预检", 409);
+  }
+}
+
 export async function executeNoteTransfer(input: NoteTransferRequest): Promise<NoteTransferResult> {
   const db = getDb();
   const initial = await analyzeTransfer(input, db);
   assertExecutable(initial);
+  assertFolderPreview(input, initial);
 
   const expectedVersions = input.expectedVersions || initial.preview.sourceVersions;
   const guardedInput: NoteTransferRequest = { ...input, expectedVersions };
@@ -558,8 +587,12 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
           continue;
         }
 
+        if (initial.folderPlan && buffer.length !== source.size) {
+          throw new NoteTransferError("ATTACHMENT_SIZE_MISMATCH", "源附件大小与记录不符，转移已停止", 409);
+        }
         const targetId = crypto.randomUUID();
         const targetPath = targetAttachmentPath(source, targetId);
+        staged.push({ source, targetId, targetNoteId: noteIdMap.get(source.noteId.toLowerCase())!, targetPath });
         await writeAttachmentObject(targetPath, buffer, source.mimeType);
         const verified = await checkAttachmentObjectExists(targetPath);
         if (!verified.exists) {
@@ -570,28 +603,21 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
             { attachmentId: source.id, targetPath },
           );
         }
-        staged.push({
-          source,
-          targetId,
-          targetNoteId: noteIdMap.get(source.noteId.toLowerCase())!,
-          targetPath,
-        });
       }
     }
 
-    const revalidated = analyzeStatic(guardedInput, db);
-    assertExecutable(revalidated);
-    if (attachmentSignature(revalidated.attachments) !== attachmentSignature(initial.attachments)) {
-      throw new NoteTransferError(
-        "SOURCE_ATTACHMENTS_CHANGED",
-        "源笔记的附件在转移期间发生变化，请重新预检",
-        409,
-      );
-    }
-
     const result = db.transaction(() => {
+      const revalidated = analyzeStatic(guardedInput, db);
+      assertExecutable(revalidated);
+      assertFolderPreview(input, revalidated);
+      if (attachmentSignature(revalidated.attachments) !== attachmentSignature(initial.attachments)) {
+        throw new NoteTransferError("SOURCE_ATTACHMENTS_CHANGED", "源笔记的附件在转移期间发生变化，请重新预检", 409);
+      }
+
+      const { folderPlan } = revalidated;
+      const folderIds = folderPlan ? createTransferFolders(db, folderPlan, input) : new Map<string, string>();
       let copiedTagCount = 0;
-      let sortOrder = nextSortOrder(db, revalidated.targetNotebook.id);
+      let sortOrder = folderPlan ? 0 : nextSortOrder(db, input.targetNotebookId);
       const attachmentIdMap = new Map<string, string>();
       for (const item of staged) attachmentIdMap.set(item.source.id.toLowerCase(), item.targetId);
 
@@ -599,21 +625,23 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
         const newId = noteIdMap.get(note.id.toLowerCase())!;
         db.prepare(`
           INSERT INTO notes (
-            id, userId, workspaceId, notebookId, title, content, contentText, contentFormat,
+            id, userId, workspaceId, notebookId, title, content, contentText, contentFormat, note_type,
             isPinned, isFavorite, isLocked, isArchived, isTrashed, trashedAt,
             version, sortOrder, createdAt, updatedAt
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, NULL, 1, ?, ?, datetime('now'))
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0, NULL, 1, ?, ?, datetime('now'))
         `).run(
           newId,
           input.actorUserId,
           revalidated.targetWorkspaceId,
-          revalidated.targetNotebook.id,
+          folderPlan ? folderIds.get(note.notebookId) : input.targetNotebookId,
           note.title,
-          note.content || "{}",
+          note.content ?? "{}",
           note.contentText || "",
           note.contentFormat || "tiptap",
+          folderPlan ? note.note_type : "normal",
           note.isPinned ? 1 : 0,
-          sortOrder++,
+          folderPlan ? note.isArchived : 0,
+          folderPlan ? note.sortOrder : sortOrder++,
           note.createdAt,
         );
       }
@@ -658,6 +686,7 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
         syncNoteLinksForNote(newId, rewrittenContent);
       }
 
+      if (folderPlan) applyTransferHierarchy(db, folderPlan, folderIds, noteIdMap, input.targetNotebookId);
       const targetNoteIds = Array.from(noteIdMap.values());
       if (loadNotes(db, targetNoteIds).length !== revalidated.notes.length) {
         throw new NoteTransferError("TARGET_VERIFY_FAILED", "目标笔记校验失败，操作已回滚", 500);
@@ -692,6 +721,7 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
             );
           }
         }
+        if (folderPlan) trashTransferFolders(db, folderPlan, input.actorUserId);
       }
 
       const items = revalidated.notes.map((note) => ({
@@ -703,7 +733,10 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
       logAudit(input.actorUserId, "note_transfer", `note.transfer_${input.mode}`, {
         sourceWorkspaceId: revalidated.sourceWorkspaceId,
         targetWorkspaceId: revalidated.targetWorkspaceId,
-        targetNotebookId: revalidated.targetNotebook.id,
+        targetNotebookId: input.targetNotebookId,
+        copiedNotebookCount: folderIds.size,
+        sourceNotebookIds: Array.from(folderIds.keys()),
+        targetNotebookIds: Array.from(folderIds.values()),
         sourceNoteIds: revalidated.notes.map((note) => note.id),
         targetNoteIds: items.map((item) => item.targetNoteId),
         copiedAttachmentCount: staged.length,
@@ -717,7 +750,8 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
         mode: input.mode,
         sourceWorkspaceId: revalidated.sourceWorkspaceId,
         targetWorkspaceId: revalidated.targetWorkspaceId,
-        targetNotebookId: revalidated.targetNotebook.id,
+        targetNotebookId: input.targetNotebookId,
+        copiedNotebookCount: folderIds.size,
         copiedNoteCount: items.length,
         copiedAttachmentCount: staged.length,
         copiedTagCount,

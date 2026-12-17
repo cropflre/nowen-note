@@ -1,3 +1,5 @@
+import type { KnowledgeTreeResponse } from "@/lib/knowledgeTreeApi";
+import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { getBaseUrl } from "@/lib/api.impl";
 
 export type NoteTransferMode = "copy" | "move";
@@ -12,7 +14,11 @@ export type TransferSpace = {
 export type TransferNotebook = {
   id: string;
   name: string;
-  parentId?: string | null;
+  path: string;
+  ancestorIds: string[];
+  noteCount: number;
+  canTransfer: boolean;
+  canCreate: boolean;
   workspaceId?: string | null;
   icon?: string | null;
 };
@@ -30,6 +36,8 @@ export type TransferNote = {
 
 export type NoteTransferPayload = {
   sourceNoteIds: string[];
+  sourceNotebookIds?: string[];
+  expectedFolderRevision?: string;
   targetWorkspaceId: string | null;
   targetNotebookId: string;
   mode: NoteTransferMode;
@@ -44,6 +52,8 @@ export type NoteTransferPreview = {
   sourceWorkspaceId: string | null;
   targetWorkspaceId: string | null;
   targetNotebookId: string;
+  notebookCount: number;
+  folderRevision?: string;
   noteCount: number;
   attachmentCount: number;
   attachmentBytes: number;
@@ -69,6 +79,7 @@ export type NoteTransferResult = {
   sourceWorkspaceId: string | null;
   targetWorkspaceId: string | null;
   targetNotebookId: string;
+  copiedNotebookCount: number;
   copiedNoteCount: number;
   copiedAttachmentCount: number;
   copiedTagCount: number;
@@ -92,6 +103,7 @@ function workspaceQuery(workspaceId: string | null): string {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (isMobileLocalMode()) throw new NoteTransferApiError("仅本机模式无法跨空间转移");
   const token = localStorage.getItem("nowen-token");
   const response = await fetch(`${getBaseUrl()}${path}`, {
     ...init,
@@ -116,6 +128,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     error.details = data?.details;
     throw error;
   }
+  if (!data || typeof data !== "object") throw new NoteTransferApiError("服务端响应无效，请检查登录状态");
   return data as T;
 }
 
@@ -128,9 +141,39 @@ export const noteTransferApi = {
     ];
   },
 
-  listNotebooks(workspaceId: string | null): Promise<TransferNotebook[]> {
+  async listNotebooks(workspaceId: string | null): Promise<TransferNotebook[]> {
     const query = new URLSearchParams({ workspaceId: workspaceQuery(workspaceId) });
-    return request<TransferNotebook[]>(`/notebooks?${query.toString()}`);
+    const { nodes } = await request<KnowledgeTreeResponse>(`/knowledge-tree?${query.toString()}`);
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const counts = new Map<string, number>();
+    const folders: TransferNotebook[] = [];
+    for (const node of nodes) {
+      if (node.resourceType !== "notebook" && node.resourceType !== "note") continue;
+      const names = [node.title];
+      const ancestorIds: string[] = [];
+      let protectedFolder = !!node.isPasswordProtected;
+      const seen = new Set([node.id]);
+      let parent = node.parentId && byId.get(node.parentId);
+      while (parent && !seen.has(parent.id)) {
+        seen.add(parent.id);
+        names.unshift(parent.title);
+        if (parent.resourceType === "notebook") {
+          ancestorIds.push(parent.resourceId);
+          protectedFolder ||= !!parent.isPasswordProtected;
+          if (node.resourceType === "note") counts.set(parent.resourceId, (counts.get(parent.resourceId) || 0) + 1);
+        }
+        parent = parent.parentId && byId.get(parent.parentId);
+      }
+      if (node.resourceType !== "notebook") continue;
+      const caps = node.access.capabilities;
+      folders.push({
+        id: node.resourceId, name: node.title, path: names.join(" / "), ancestorIds, noteCount: 0,
+        canTransfer: caps.canManageMembers && caps.canDownload && !protectedFolder,
+        canCreate: caps.canCreate && !protectedFolder,
+      });
+    }
+    for (const folder of folders) folder.noteCount = counts.get(folder.id) || 0;
+    return folders.sort((a, b) => a.path.localeCompare(b.path));
   },
 
   listNotes(workspaceId: string | null): Promise<TransferNote[]> {
@@ -145,10 +188,14 @@ export const noteTransferApi = {
     });
   },
 
-  execute(payload: NoteTransferPayload): Promise<NoteTransferResult> {
-    return request<NoteTransferResult>("/note-transfers", {
+  async execute(payload: NoteTransferPayload): Promise<NoteTransferResult> {
+    const result = await request<NoteTransferResult>("/note-transfers", {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    if (!Array.isArray(result.items) || result.mode !== payload.mode || result.copiedNoteCount !== result.items.length) {
+      throw new NoteTransferApiError("无法确认转移结果，请先核对目标空间");
+    }
+    return result;
   },
 };

@@ -77,12 +77,13 @@ describe("knowledge tree node menu", () => {
 
   it("restores the former folder actions in a compact grouped hierarchy", () => {
     const items = buildKnowledgeTreeNodeMenuItems(node(), null);
-    // 顶层菜单分组精简：创建/导入 | 重命名/移动 | 分享/权限/更多设置 | 回收站
+    // 顶层菜单分组精简：创建/导入 | 重命名/移动/跨空间 | 分享/权限/更多设置 | 回收站
     expect(items.filter((item) => !item.separator).map((item) => item.id)).toEqual([
       "create",
       "import",
       "rename",
       "move",
+      "transfer_folder",
       "share",
       "permissions",
       "folder_more_menu",
@@ -113,6 +114,12 @@ describe("knowledge tree node menu", () => {
       "export_folder",
       "delete",
     ]));
+  });
+
+  it("omits cross-space transfer on protected and shared folders", () => {
+    for (const folder of [node({ isPasswordProtected: 1 }), node({ sharedRootId: "shared" })]) {
+      expect(ids(buildKnowledgeTreeNodeMenuItems(folder, null))).not.toContain("transfer_folder");
+    }
   });
 
   it("uses the unified open, rename, move and delete lifecycle for mindmaps", () => {

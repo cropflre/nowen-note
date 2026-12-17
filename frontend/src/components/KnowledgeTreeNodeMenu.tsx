@@ -336,6 +336,9 @@ export function buildKnowledgeTreeNodeMenuItems(
   if (capabilities.canMove && !node.sharedRootId) {
     organize.push({ id: "move", label: "移动", icon: <FolderInput size={14} /> });
   }
+  if (isNotebook && isOwned && capabilities.canManageMembers && capabilities.canDownload && !node.isPasswordProtected) {
+    organize.push({ id: "transfer_folder", label: "跨空间复制与移动", icon: <ArrowLeftRight size={14} /> });
+  }
   if (organize.length) {
     if (items.length) items.push(separator("sep-organize"));
     items.push(...organize);
@@ -896,6 +899,7 @@ export default function KnowledgeTreeNodeMenu({
       "import_sheet",
       "import_url",
       "export_folder",
+      "transfer_folder",
       "delete",
     ]);
     if (node.nodeType === "folder" && !isNodeUnlocked(node) && protectedContentActions.has(actionId)) {
@@ -959,6 +963,11 @@ export default function KnowledgeTreeNodeMenu({
           setIconPicker({ notebook, top: menu.y, left: menu.x });
           break;
         }
+        case "transfer_folder":
+          window.dispatchEvent(new CustomEvent("nowen:open-note-transfer", {
+            detail: { notebookId: node.resourceId, workspaceId: node.workspaceId },
+          }));
+          break;
         case "export_folder": await exportFolder(); break;
         default:
           if (actionId.startsWith("export_note_")) await exportNote(actionId);

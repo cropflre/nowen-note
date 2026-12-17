@@ -274,6 +274,7 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/note-transfer-hardening.test.ts", "case": "DCC-004: folder execution rejects missing versions and any subtree change after preview" },
         { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-004: Android conflict center keeps both and resolves the original while offline" },
         { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: opening a synced native note requests a refresh without saving the rendering" },
         { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "DCC-004: unchanged computer save does not invalidate the Android edit base or bypass access and version checks" },
@@ -445,6 +446,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/note-transfer-hardening.test.ts", "case": "DCC-006: folder transfer denies foreign, protected and read-only scopes before disclosing descendants" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-002 / DCC-006: 工作区新建笔记在切回个人空间后保留原目录与待同步归属" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-006: 登录后按知识树实际父链筛选，离线快照不混入其他目录或受保护笔记" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-006: 精简模式切换后目录、新建候选与收藏跟随当前工作区" },
@@ -664,6 +666,7 @@
       "title": "删除必须以明确的删除操作或墓碑同步",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/note-transfer-hardening.test.ts", "case": "DCC-007: folder move preserves nested and empty folders, links and attachments and restores only moved nodes" },
         { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-007: parent filters and totals retain history without cascading category deletion" },
         { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-007: account balance follows expense, income, transfer, edit and soft delete" },
         { "file": "backend/tests/sync-v2-personal-entities.test.ts", "case": "diary pushed by sync binds its uploaded media and files so orphan cleanup keeps them (DCC-007)" },

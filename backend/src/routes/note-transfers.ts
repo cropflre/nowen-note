@@ -44,6 +44,8 @@ function parseRequest(c: any, body: any): NoteTransferRequest {
     actorUserId: c.req.header("X-User-Id") || "",
     actorConnectionId: c.req.header("X-Connection-Id") || undefined,
     sourceNoteIds,
+    sourceNotebookIds: Array.isArray(body?.sourceNotebookIds) ? body.sourceNotebookIds : [],
+    expectedFolderRevision: typeof body?.expectedFolderRevision === "string" ? body.expectedFolderRevision : undefined,
     targetWorkspaceId: normalizeWorkspaceId(body?.targetWorkspaceId),
     targetNotebookId: String(body?.targetNotebookId || ""),
     mode: rawMode,
