@@ -63,7 +63,7 @@ describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
   let echoImmediately: boolean;
 
   /** 与 EditorPane.handleUpdate 相同：收到正文后先同步写回 activeNote，再等服务端确认。 */
-  function Host({ initial }: { initial: Note }) {
+  function Host({ initial, editable = true }: { initial: Note; editable?: boolean }) {
     const [note, update] = useState(initial);
     current = note;
     setNote = update;
@@ -71,6 +71,7 @@ describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
       <TiptapEditor
         ref={(next) => { handle = next; }}
         note={note}
+        editable={editable}
         onUpdate={(data) => {
           emitted.push(data);
           if (echoImmediately) echo(data);
@@ -255,6 +256,38 @@ describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
       await act(async () => { type("丙"); });
       await autosave();
       expect(savedTexts()).toEqual(["甲", "甲乙", "甲乙丙"]);
+    });
+
+    it("DCC-004: 只打开富文本笔记或切换只读状态不会自动保存旧正文", async () => {
+      const note = makeNote("read-only", bodyOf("旧正文"), 7);
+      await mount(note);
+      // mount 结束前已创建的计时器使用真实时钟，等待首次自动保存窗口结束。
+      vi.useRealTimers();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50)); });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      expect(emitted).toHaveLength(0);
+      for (const editable of [false, true]) {
+        await act(async () => { root.render(<Host initial={note} editable={editable} />); });
+        await autosave();
+        expect(emitted).toHaveLength(0);
+      }
+      await act(async () => { type("新输入"); });
+      await autosave();
+      expect(savedTexts()).toEqual(["旧正文新输入"]);
+    });
+
+    it("安卓手动同步只提交待保存输入，空白笔记重新序列化后仍能接收电脑正文", async () => {
+      await mount(makeNote("android-sync", "{}", 7));
+      expect(handle!.getSnapshot!()!.content).not.toBe("{}");
+      await act(async () => { handle!.flushSave(); });
+      expect(emitted).toHaveLength(0);
+
+      await act(async () => { setNote(makeNote("android-sync", bodyOf("第一行", "最后一行"), 12)); });
+      await nextFrame();
+      expect(text()).toBe("第一行\n最后一行");
+      await act(async () => { type("补充"); handle!.flushSave(); });
+      await autosave();
+      expect(savedTexts()).toEqual(["第一行\n最后一行补充"]);
     });
 
     it("手动同步取走快照后继续输入，写回快照时不回退", async () => {

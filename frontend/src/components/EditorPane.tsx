@@ -44,7 +44,8 @@ import { parseMermaidMindmap, normalizeMindMapData } from "@/lib/mindmapTransfor
 import { cn } from "@/lib/utils";
 import SyncStatusBadge from "@/components/SyncStatusBadge";
 import { isAndroidNativeRuntime, isMobileLocalMode } from "@/lib/mobileLocalMode";
-import { MOBILE_SYNC_APPLIED_EVENT, type MobileSyncAppliedDetail } from "@/lib/mobileSyncStatus";
+import { fetchNoteSyncReceipt, hasNativeSyncLocalAdminAdapter, triggerSyncNow } from "@/lib/syncLocalApi";
+import { isMobileSyncEnabled, MOBILE_SYNC_APPLIED_EVENT, type MobileSyncAppliedDetail } from "@/lib/mobileSyncStatus";
 import {
   applyEditorUpdateToNote,
   PREPARE_EDITOR_SPLIT_CLOSE_EVENT,
@@ -1416,7 +1417,11 @@ function OrdinaryEditorPane({
   /** The editor's clean rendering of the persisted body (see hasUnsavedEditorChanges). */
   const editorCleanBaselineRef = useRef<EditorCleanBaseline | null>(null);
   /** A newer persisted version skipped because of local edits; retried until applied or conflicted. */
-  const deferredRemoteRef = useRef<{ noteId: string; fromStore: boolean } | null>(null);
+  const deferredRemoteRef = useRef<{
+    noteId: string;
+    fromStore: boolean;
+    resolved?: MobileSyncAppliedDetail["resolvedNote"];
+  } | null>(null);
   const deferredRemoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [remotePendingNoteId, setRemotePendingNoteId] = useState<string | null>(null);
   /** Զ��ɾ����� */
@@ -1735,8 +1740,8 @@ function OrdinaryEditorPane({
   }
 
   /** Retry a skipped remote version later; never drop it after a single skip. */
-  function deferRemoteReconcile(noteId: string, fromStore: boolean) {
-    deferredRemoteRef.current = { noteId, fromStore };
+  function deferRemoteReconcile(noteId: string, fromStore: boolean, resolved?: MobileSyncAppliedDetail["resolvedNote"]) {
+    deferredRemoteRef.current = { noteId, fromStore, resolved };
     setRemotePendingNoteId(noteId);
     if (deferredRemoteTimerRef.current) return;
     deferredRemoteTimerRef.current = setTimeout(() => {
@@ -1745,7 +1750,7 @@ function OrdinaryEditorPane({
       const cur = activeNoteRef.current;
       if (!deferred || !cur || deferred.noteId !== cur.id) { clearDeferredRemote(); return; }
       void (deferred.fromStore
-        ? reconcileActiveNoteFromStore("deferred")
+        ? reconcileActiveNoteFromStore("deferred", deferred.resolved)
         : checkActiveNoteRemoteVersion("deferred"));
     }, 2000);
   }
@@ -1821,7 +1826,7 @@ function OrdinaryEditorPane({
     contentText?: string;
     actorUserId?: string;
     rebasedFromVersion?: number;
-  }, prefetched?: Note) {
+  }, prefetched?: Note, resolved?: MobileSyncAppliedDetail["resolvedNote"]) {
     const cur = activeNoteRef.current;
     // Desktop sync confirmed our own push and only renumbered the version; keep the body.
     if (!prefetched && cur && isNoteVersionRebase(cur, msg)) {
@@ -1855,7 +1860,7 @@ function OrdinaryEditorPane({
       const fresh = prefetched ?? await api.getNote(msg.noteId);
       const latest = activeNoteRef.current;
       if (!latest || latest.id !== msg.noteId) return;
-      if (prefetched ? !isFetchedRemoteNoteNewer(latest, fresh) : latest.version >= fresh.version) {
+      if (prefetched ? !isFetchedRemoteNoteNewer(latest, fresh, resolved) : latest.version >= fresh.version) {
         if (deferredRemoteRef.current?.noteId === msg.noteId) clearDeferredRemote();
         return;
       }
@@ -1865,7 +1870,7 @@ function OrdinaryEditorPane({
       const yTextAlreadyFresh = currentYText !== null && currentYText === freshMarkdown;
       if (!yTextAlreadyFresh && hasLocalUnsavedChanges()) {
         logSkippedRemoteApply("local-unsaved", msg.noteId, fresh.version);
-        deferRemoteReconcile(msg.noteId, !!prefetched);
+        deferRemoteReconcile(msg.noteId, !!prefetched, resolved);
         return;
       }
 
@@ -1873,6 +1878,11 @@ function OrdinaryEditorPane({
         writeMarkdownToCollabYDoc(freshMarkdown);
       }
 
+      // A chosen cloud body may match an old local save. Release the editor's
+      // echo guard only after the unsaved-input check above.
+      if (resolved?.id === fresh.id && resolved.version === fresh.version && resolved.previousVersion === latest.version) {
+        editorHandleRef.current?.discardPending?.();
+      }
       lastAutoAppliedRemoteRef.current = applyKey;
       applyFetchedRemoteNote(fresh);
       if (deferredRemoteRef.current?.noteId === fresh.id) clearDeferredRemote();
@@ -1909,14 +1919,14 @@ function OrdinaryEditorPane({
    * Native Sync V2 has committed remote entities to local SQLite. Read the
    * persisted note itself: a body or tag change may arrive without a version bump.
    */
-  async function reconcileActiveNoteFromStore(reason: string) {
+  async function reconcileActiveNoteFromStore(reason: string, resolved?: MobileSyncAppliedDetail["resolvedNote"]) {
     const cur = activeNoteRef.current;
     if (!cur) return;
     try {
       const fresh = await api.getNote(cur.id);
       const latest = activeNoteRef.current;
       if (!latest || latest.id !== cur.id) return;
-      if (!isFetchedRemoteNoteNewer(latest, fresh)) {
+      if (!isFetchedRemoteNoteNewer(latest, fresh, resolved)) {
         if (deferredRemoteRef.current?.noteId === cur.id) clearDeferredRemote();
         return;
       }
@@ -1926,11 +1936,11 @@ function OrdinaryEditorPane({
         updatedAt: fresh.updatedAt,
         title: fresh.title,
         contentText: fresh.contentText,
-      }, fresh);
+      }, fresh, resolved);
     } catch (e) {
       console.warn(`[EditorPane] active note reconcile failed (${reason}):`, e);
       // A transient read failure must not silently drop a known pending update.
-      if (deferredRemoteRef.current?.noteId === cur.id) deferRemoteReconcile(cur.id, true);
+      if (resolved || deferredRemoteRef.current?.noteId === cur.id) deferRemoteReconcile(cur.id, true, resolved);
     }
   }
 
@@ -1953,9 +1963,9 @@ function OrdinaryEditorPane({
     const applied = (event: Event) => {
       const cur = activeNoteRef.current;
       const detail = (event as CustomEvent<MobileSyncAppliedDetail>).detail;
-      if (!cur || !detail) return;
+      if (!cur || !detail || detail.scopeKey !== (cur.workspaceId ? `workspace:${cur.workspaceId}` : "personal")) return;
       if (detail.deletedNoteIds.includes(cur.id)) setRemoteDelete({ trashed: false });
-      else if (detail.noteIds.includes(cur.id)) void reconcileActiveNoteFromStore("native-sync");
+      else if (detail.noteIds.includes(cur.id)) void reconcileActiveNoteFromStore("native-sync", detail.resolvedNote);
     };
     window.addEventListener(MOBILE_SYNC_APPLIED_EVENT, applied);
     return () => window.removeEventListener(MOBILE_SYNC_APPLIED_EVENT, applied);
@@ -2665,6 +2675,28 @@ function OrdinaryEditorPane({
     const currentNote = activeNoteRef.current;
     if (!currentNote || syncStatus === "saving") return;
 
+    if (hasNativeSyncLocalAdminAdapter()) {
+      // Native getNote reads SQLite. Never write a stale rendering back against
+      // a newer SQLite version just because the user requested a Pull.
+      try {
+        editorHandleRef.current?.flushSave();
+        if (saveInflightRef.current) await saveInflightRef.current;
+        if (!isMobileSyncEnabled() || !hasNativeSyncLocalAdminAdapter()) return;
+        const [, receipt] = await Promise.all([
+          triggerSyncNow(),
+          fetchNoteSyncReceipt(currentNote.id).catch(() => null),
+        ]);
+        if (activeNoteRef.current?.id !== currentNote.id) return;
+        if (receipt?.phase === "conflict") toast.warning(t("syncBadge.conflictHint"));
+        else toast.info(t("mobileSync.requestingSync"));
+        // A previous Apply may have finished before the editor mounted.
+        await reconcileActiveNoteFromStore("manual-sync");
+      } catch {
+        toast.error(t("mobileSync.startFailed"));
+      }
+      return;
+    }
+
     // Manual sync must submit what is visible in the editor. In CRDT mode the live
     // Markdown resides in CodeMirror/Y.Doc and activeNote.content can still be the
     // previous server acknowledgement, which used to overwrite the second edit.
@@ -2728,7 +2760,7 @@ function OrdinaryEditorPane({
       console.warn("[EditorPane] manual sync failed:", error);
       actions.setSyncStatus("error");
     }
-  }, [syncStatus, actions]);
+  }, [syncStatus, actions, t]);
 
   const toggleFavorite = useCallback(async () => {
     if (!activeNote || activeNote.isTrashed) return;

@@ -465,6 +465,55 @@ async function webSaveUnderOpenAndroidEditor(name: string) {
   return { android, id, edited, remote };
 }
 
+test("DCC-012: unchanged Android saves do not block the last computer edit while the phone is behind", async (t) => {
+  const android = await androidDevice("android-unchanged");
+  t.after(android.retire);
+  const id = await openSharedNote(android, "Read only on phone", "");
+  await android.quiesce();
+  const old = (await android.repository.notes.get(id))!;
+  // No WebSocket connection: the phone has not yet heard about the computer's saves.
+  for (const content of ["first line", "first line\nlast line"]) {
+    const response = await restSave(id, { content, contentText: content, version: serverNote(id).version });
+    assert.equal(response.status, 200);
+  }
+  const latest = serverNote(id);
+  await android.repository.notes.update(id, {
+    title: old.title, content: old.content, contentText: old.contentText, contentFormat: old.contentFormat, version: old.version,
+  });
+  const beforePull = (await android.repository.notes.get(id))!;
+  await android.engine.syncOnce();
+  assert.equal((await noteConflicts(android, id)).length, 0);
+  assert.equal(beforePull.version, old.version);
+  assert.equal(beforePull.updatedAt, old.updatedAt);
+  assert.equal((await android.repository.notes.get(id))!.content, latest.content);
+  assert.equal(await localVersion(android, id), latest.version);
+  assert.equal(serverNote(id).content, latest.content);
+});
+
+test("DCC-004: choosing the cloud body refreshes the open Android note even when its local version is higher", async (t) => {
+  const { android, id, edited, remote } = await webSaveUnderOpenAndroidEditor("android-cloud-choice");
+  t.after(android.retire);
+  // Intentionally clearing a body is a real change. It must survive until an explicit choice.
+  await android.repository.notes.update(id, { content: "", contentText: "", version: edited });
+  await pushUntilDrained(android, id);
+  await android.quiesce();
+  const [conflict] = await android.db.query<{id:string}>(
+    "SELECT id FROM sync_conflicts WHERE profileId=? AND entityType='note' AND entityId=? AND status='unresolved'",
+    [android.profileId, id],
+  );
+  assert.ok(conflict);
+  const local = (await android.repository.notes.get(id))!;
+  assert.equal(local.content, "");
+  assert.ok(local.version > remote.version);
+  await android.engine.resolveLocalConflict(conflict.id, "keep-remote");
+  assert.equal((await android.repository.notes.get(id))!.content, remote.content);
+  assert.equal(JSON.parse((await noteConflicts(android, id))[0].localPayload).content, "");
+  assert.deepEqual(android.applied.at(-1), {
+    scopeKey: "personal", noteIds: [id], deletedNoteIds: [],
+    resolvedNote: { id, previousVersion: local.version, version: remote.version },
+  });
+});
+
 test("a Web save that lands under an unsaved Android edit becomes a conflict that keeps both bodies", async () => {
   const { android, id, edited, remote } = await webSaveUnderOpenAndroidEditor("android-unsaved-race");
   // EditorPane's debounced autosave sends the version the user was editing.

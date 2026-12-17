@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { describe, expect, it, vi } from "vitest";
 
 const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
@@ -77,6 +79,51 @@ describe("EditorPane save safety", () => {
 
     expect(pageHideFallback).toContain("contentFormat: note.contentFormat");
     expect(saveFailureFallback).toContain("contentFormat: currentNote.contentFormat");
+  });
+
+  it("DCC-004: native manual sync flushes pending edits without writing an untouched empty rendering over a newer body", async () => {
+    const source = sourceBetween(editorPaneSource, "const handleManualSync = useCallback", "const toggleFavorite = useCallback");
+    const old = { id: "n", version: 7, title: "Test", content: "{}", contentText: "", contentFormat: "tiptap-json" };
+    const latest = { ...old, version: 12, content: "latest body" };
+    const editor = {
+      getSnapshot: () => ({ content: '{"type":"doc","content":[{"type":"paragraph"}]}', contentText: "" }),
+      discardPending: vi.fn(), flushSave: vi.fn(),
+    };
+    const api = { getNote: async () => latest, updateNoteConfirmed: vi.fn(async () => latest) };
+    const triggerSyncNow = vi.fn(async () => ({ engineRunning: true }));
+    const isMobileSyncEnabled = vi.fn(() => true);
+    const saveInflightRef: { current: Promise<void> | null } = { current: null };
+    const toast = { info: vi.fn(), error: vi.fn(), warning: vi.fn() };
+    const fetchNoteSyncReceipt = vi.fn(async () => ({ phase: "conflict" }));
+    const run = runInNewContext(ts.transpile(source + "\nhandleManualSync", { target: ts.ScriptTarget.ES2022 }), {
+      useCallback: (fn: unknown) => fn, editorHandleRef: { current: editor }, activeNoteRef: { current: old },
+      syncStatus: "idle", saveInflightRef, savedTimerRef: { current: null },
+      actions: { setActiveNote: vi.fn(), updateNoteTab: vi.fn(), updateNoteInList: vi.fn(), setSyncStatus: vi.fn(), setLastSynced: vi.fn() },
+      api, triggerSyncNow, isMobileSyncEnabled, fetchNoteSyncReceipt, hasNativeSyncLocalAdminAdapter: () => true,
+      reconcileActiveNoteFromStore: vi.fn(), toast, t: (key: string) => key,
+      setTimeout: vi.fn(), clearTimeout: vi.fn(),
+    });
+    await run();
+    expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
+    expect(editor.discardPending).not.toHaveBeenCalled();
+    expect(editor.flushSave).toHaveBeenCalledOnce();
+    expect(triggerSyncNow).toHaveBeenCalledOnce();
+    expect(toast.warning).toHaveBeenCalledWith("syncBadge.conflictHint");
+
+    // A pending edit must reach SQLite before Push. Pausing in the meantime
+    // still flushes the local edit and must not start a new sync.
+    let finish!: () => void;
+    editor.flushSave.mockImplementationOnce(() => {
+      saveInflightRef.current = new Promise<void>((resolve) => { finish = resolve; });
+    });
+    const pending = run();
+    expect(triggerSyncNow).toHaveBeenCalledOnce();
+    isMobileSyncEnabled.mockReturnValue(false);
+    finish();
+    await pending;
+    expect(editor.flushSave).toHaveBeenCalledTimes(2);
+    expect(triggerSyncNow).toHaveBeenCalledOnce();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("manually syncs the live editor snapshot with the latest server version", () => {

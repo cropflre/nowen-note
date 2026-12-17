@@ -4524,7 +4524,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   // 动态切换编辑器的可编辑状态
   useEffect(() => {
     if (editor) {
-      editor.setEditable(editable);
+      // setEditable 默认会触发 onUpdate。打开笔记和切换权限都不应回写旧正文。
+      editor.setEditable(editable, false);
       publishEditorEditable(editor);
     }
   }, [editor, editable]);

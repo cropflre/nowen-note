@@ -19,7 +19,6 @@ import {
 } from "./nativeTreeConflictRepair";
 import { applyNativeTreeLifecycleProjection, nativeTreeLifecycleKey, nativeTreeLifecycleOverrides, readNativeTreeLifecycleIntents, writeNativePersonalTreeLifecycle } from "./nativePersonalTreeTrash";
 import { fetchSnapshotEntities } from "./mobileSnapshotSeek";
-import { ensureMobileLocalTaskSchema } from "./mobileLocalAdvancedTaskBridge";
 
 type ScopeStatus = "active" | "replan_required" | "access_revoked";
 type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment"
@@ -513,11 +512,11 @@ export class MobileSyncEngine {
     ))[0];
     const scope:ScopeDescriptor={scopeKey:row.scopeKey,workspaceId:workspace,workspaceName:stored?.workspaceName||null,
       role:stored?.role||null,canWrite:workspace?stored?.canWrite===1:true,accessFingerprint:stored?.accessFingerprint||""};
-    await this.options.db.transaction(async(tx)=>{
+    const resolvedNote = await this.options.db.transaction(async(tx)=>{
       // The editor can keep saving while the conflict is awaiting a choice.
-      // Keep-local must preserve that latest durable edit, not its old snapshot.
-      const chosen = resolution === "keep-local"
-        ? await this.readEntity(tx, row.scopeKey, entityType, row.entityId) || selected : selected;
+      const current = entityType === "note" || resolution === "keep-local"
+        ? await this.readEntity(tx, row.scopeKey, entityType, row.entityId) : null;
+      const chosen = resolution === "keep-local" ? current || selected : selected;
       const payload = row.entityType === "note" && resolution !== "keep-remote"
         && typeof row.remoteVersion === "number" && Number.isSafeInteger(row.remoteVersion) && row.remoteVersion > 0
         ? { ...chosen, version: row.remoteVersion + 1 } : chosen;
@@ -535,7 +534,20 @@ export class MobileSyncEngine {
       }
       if(deletion) await tx.run("UPDATE sync_state SET lastSequence=0 WHERE profileId=? AND scopeKey=?",[this.options.profileId,row.scopeKey]);
       await tx.run("UPDATE sync_conflicts SET status='resolved',resolvedAt=? WHERE id=?",[now(),conflictId]);
+      if (entityType === "note" && typeof current?.version === "number" && typeof payload.version === "number") {
+        return { id: row.entityId, previousVersion: current.version, version: payload.version };
+      }
     });
+    if (entityType === "note") {
+      notifyMobileSyncStatusChanged();
+      // The feed cursor may already include this version. A later Pull need not report it again.
+      this.options.onApplied?.({
+        scopeKey: row.scopeKey,
+        noteIds: selected.__delete ? [] : [row.entityId],
+        deletedNoteIds: selected.__delete ? [row.entityId] : [],
+        resolvedNote,
+      });
+    }
     this.requestSync(0);
   }
 
@@ -683,6 +695,9 @@ export class MobileSyncEngine {
         (item) => item && !item.workspaceId && typeof item.id === "string" && item.id && typeof item.name === "string",
       );
       if (personalProjects.length === 0) return;
+      // The task bridge loads the browser API. Core note sync also runs in
+      // standalone SQLite clients that do not install that bridge.
+      const { ensureMobileLocalTaskSchema } = await import("./mobileLocalAdvancedTaskBridge");
       await ensureMobileLocalTaskSchema(this.options.db);
       const fallbackTime = now();
       let changed = false;

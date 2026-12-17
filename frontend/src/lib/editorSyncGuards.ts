@@ -1,3 +1,5 @@
+import type { MobileSyncAppliedDetail } from "./mobileSyncStatus";
+
 export type EditorSavePayload = {
   title?: string;
   content?: string;
@@ -120,9 +122,13 @@ function tagIdentity(tags: Array<{ id: string }> | undefined): string {
 export function isFetchedRemoteNoteNewer(
   local: FetchedNoteState | null | undefined,
   fresh: FetchedNoteState | null | undefined,
+  resolved?: MobileSyncAppliedDetail["resolvedNote"],
 ): boolean {
   if (!local || !fresh || local.id !== fresh.id) return false;
-  if (fresh.version !== local.version) return fresh.version > local.version;
+  if (fresh.version < local.version) {
+    return resolved?.id === local.id && resolved.previousVersion === local.version && resolved.version === fresh.version;
+  }
+  if (fresh.version > local.version) return true;
   // Same version: only visible fields count. Timestamps may be formatted
   // differently by local saves and would signal false remote updates.
   return fresh.content !== local.content

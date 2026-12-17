@@ -6,6 +6,8 @@ export interface MobileSyncAppliedDetail {
   noteIds: string[];
   deletedNoteIds: string[];
   tasksChanged?: boolean;
+  /** Explicit conflict choices can replace a higher local revision with a lower server version. */
+  resolvedNote?: { id: string; previousVersion: number; version: number };
 }
 let syncEnabled = false;
 

@@ -771,6 +771,15 @@ export class NativeLocalRepository implements LocalRepository {
       const next = { ...current, ...patch, id, updatedAt: now(), version: current.version + 1 };
       const scope = this.scopeFromWorkspace(current.workspaceId);
       await this.assertWritable(scope.scopeKey, tx);
+      // An editor can flush the same snapshot twice while the device is behind.
+      // A redundant upsert would conflict with (and block) the next remote body.
+      const fields = [
+        "notebookId", "title", "content", "contentText", "contentFormat", "colorMark", "isPinned",
+        "isFavorite", "isLocked", "isArchived", "isTrashed", "trashedAt", "sortOrder",
+      ] as const;
+      if (fields.every((field) => next[field] === current[field])) {
+        return { id, savedAt: current.updatedAt };
+      }
       const changed = await tx.run(`UPDATE notes SET notebookId=?,title=?,content=?,contentText=?,contentFormat=?,colorMark=?,
         isPinned=?,isFavorite=?,isLocked=?,isArchived=?,isTrashed=?,trashedAt=?,version=?,sortOrder=?,updatedAt=?
         WHERE scopeKey=? AND id=?${encrypted ? " AND version=?" : ""}`, [

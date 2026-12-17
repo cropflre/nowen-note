@@ -274,6 +274,11 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "安卓手动同步只提交待保存输入，空白笔记重新序列化后仍能接收电脑正文" },
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-004: 只打开富文本笔记或切换只读状态不会自动保存旧正文" },
+        { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: native manual sync flushes pending edits without writing an untouched empty rendering over a newer body" },
+        { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "DCC-004: choosing the cloud body refreshes the open Android note even when its local version is higher" },
+        { "file": "frontend/src/lib/__tests__/editorRemoteReconcile.test.ts", "case": "DCC-004: accepts a lower native version only for the exact resolved note and version pair" },
         { "file": "frontend/src/lib/encryptedNotes/__tests__/blockAuthoring.test.ts", "case": "DCC-004: 解除加密时拒绝覆盖已变化或只读的 Markdown 文档" },
         { "file": "frontend/src/lib/encryptedNotes/__tests__/tiptapBlockAuthoring.test.ts", "case": "DCC-004: 富文本解除加密拒绝覆盖已更新的区域和只读内容" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "keeps the note when another writer changed it after a lost HTML save response" },
@@ -992,6 +997,7 @@
       "title": "Native independent SQLite clients preserve durable edits across sync failures",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "DCC-012: unchanged Android saves do not block the last computer edit while the phone is behind" },
         { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-012: Migration Hub 100MiB ZIP converges across three native SQLite clients with bytes, restart, conflict and exact ACK" },
         { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "Web REST save reaches an open Android note through /ws, Pull and native SQLite without a manual refresh" },
         { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "Android edit reaches an open Web editor through note:updated and note:list-updated" },

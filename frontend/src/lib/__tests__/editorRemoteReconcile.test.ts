@@ -57,6 +57,15 @@ describe("fetched remote note freshness", () => {
     expect(isFetchedRemoteNoteNewer(null, local)).toBe(false);
   });
 
+  it("DCC-004: accepts a lower native version only for the exact resolved note and version pair", () => {
+    const resolution = { id: local.id, previousVersion: 20, version: 12 };
+    const fresh = { ...local, version: 12, content: "chosen cloud body" };
+    expect(isFetchedRemoteNoteNewer(local, fresh, resolution)).toBe(true);
+    expect(isFetchedRemoteNoteNewer(local, fresh, { ...resolution, id: "other" })).toBe(false);
+    expect(isFetchedRemoteNoteNewer({ ...local, version: 21 }, fresh, resolution)).toBe(false);
+    expect(isFetchedRemoteNoteNewer(local, { ...fresh, version: 11 }, resolution)).toBe(false);
+  });
+
   it("detects same-version body, title and tag changes such as live Yjs persistence", () => {
     expect(isFetchedRemoteNoteNewer(local, { ...local })).toBe(false);
     expect(isFetchedRemoteNoteNewer(local, { ...local, updatedAt: "2026-11-06T01:27:58.000Z" })).toBe(false);
