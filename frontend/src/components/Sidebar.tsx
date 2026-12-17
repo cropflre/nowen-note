@@ -176,7 +176,9 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
 
   const refreshSidebarData = useCallback(async () => {
     try {
+      const workspaceId = getCurrentWorkspace();
       const [notebooks, tags] = await Promise.all([api.getNotebooks(), api.getTags()]);
+      if (workspaceId !== getCurrentWorkspace()) return;
       actions.setNotebooks(notebooks);
       actions.setTags(tags);
     } catch (error) {

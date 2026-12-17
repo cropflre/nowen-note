@@ -7531,6 +7531,10 @@
       "searchPlaceholder": "搜索笔记标题与正文…",
       "cancelSearch": "取消",
       "clearSearch": "清空搜索",
+      "switchWorkspace": "切换工作区",
+      "personalSpace": "个人空间",
+      "workspaceUnavailable": "原工作区已不可用，已切回个人空间",
+      "retryWorkspaces": "工作区加载失败，点击重试",
       "switchDirectory": "切换目录"
     },
     "directory": {

@@ -13,11 +13,11 @@ import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
 import ShareModal from "@/components/ShareModal";
 import { buildNoteContextMenuLayout } from "@/components/noteContextMenuLayout";
 import { useContextMenu } from "@/hooks/useContextMenu";
+import MobileLiteWorkspaceSwitcher from "@/components/mobileLite/MobileLiteWorkspaceSwitcher";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import {
   MOBILE_LITE_CLOSE_SEARCH_EVENT,
-  MOBILE_LITE_OPEN_DIRECTORY_EVENT,
   MOBILE_LITE_OPEN_SEARCH_EVENT,
   MOBILE_LITE_SCROLL_LIST_TOP_EVENT,
   MOBILE_LITE_SEARCH_FOCUS_CHANGED_EVENT,
@@ -1735,10 +1735,12 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     let active = true;
     const reload = async () => {
       try {
+        const requestedWorkspace = getCurrentWorkspace();
         const [ownedResult, sharedResult] = await Promise.allSettled([
           knowledgeTreeApi.list(),
           knowledgeTreeApi.listShared(),
         ]);
+        if (requestedWorkspace !== getCurrentWorkspace()) return;
         if (ownedResult.status === "rejected") throw ownedResult.reason;
         const sharedNodes = sharedResult.status === "fulfilled" ? sharedResult.value.nodes : [];
         const merged = Array.from(new Map(
@@ -1752,12 +1754,16 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     };
 
     const refresh = () => void reload();
+    const resetWorkspace = () => {
+      setFolderTreeNodes([]);
+      refresh();
+    };
     void reload();
-    window.addEventListener("nowen:workspace-changed", refresh);
+    window.addEventListener("nowen:workspace-changed", resetWorkspace);
     window.addEventListener("nowen:knowledge-tree-changed", refresh);
     return () => {
       active = false;
-      window.removeEventListener("nowen:workspace-changed", refresh);
+      window.removeEventListener("nowen:workspace-changed", resetWorkspace);
       window.removeEventListener("nowen:knowledge-tree-changed", refresh);
     };
   }, [state.notesRefreshToken]);
@@ -2007,7 +2013,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     api.getSharedNoteIds().then((ids) => setSharedNoteIds(new Set(ids))).catch(() => {});
   }, [state.notes]);
 
+  const workspaceId = getCurrentWorkspace();
   const notesQueryKey = useMemo(() => JSON.stringify({
+    workspaceId,
     viewMode: state.viewMode,
     selectedNotebookId: state.selectedNotebookId,
     selectedKnowledgeTreeParentId,
@@ -2021,6 +2029,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     unlockedFolderIds: [...unlockedFolderIds].sort(),
     folderPasswordSessionRevision,
   }), [
+    workspaceId,
     state.viewMode,
     state.selectedNotebookId,
     selectedKnowledgeTreeParentId,
@@ -2129,11 +2138,11 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       if (dateFilter && state.viewMode !== "search") {
         notes = notes.filter(note => noteLocalDayKey(note.updatedAt) === dateFilter);
       }
-      if (requestSeq !== notesFetchSeqRef.current) return;
+      if (requestSeq !== notesFetchSeqRef.current || workspaceId !== getCurrentWorkspace()) return;
       actions.setNotes(notes);
       setLoadedNotesQueryKey(notesQueryKey);
     } catch (err: any) {
-      if (requestSeq !== notesFetchSeqRef.current) return;
+      if (requestSeq !== notesFetchSeqRef.current || workspaceId !== getCurrentWorkspace()) return;
       console.warn("[NoteList] fetch notes failed", err);
       if (isNativeCapacitor()) {
         console.warn("[NoteList] Android notes load failed", {
@@ -2150,7 +2159,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         actions.setLoading(false);
       }
     }
-  }, [actions, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.searchQuery, state.selectedTagIds, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t]);
+  }, [actions, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.searchQuery, state.selectedTagIds, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t]);
 
   useEffect(() => {
     void fetchNotes();
@@ -2161,11 +2170,11 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     try {
       await fetchNotes();
       actions.refreshNotebooks();
-      api.getTags().then(actions.setTags).catch(() => {});
+      api.getTags().then(tags => { if (getCurrentWorkspace() === workspaceId) actions.setTags(tags); }).catch(() => {});
     } catch (err) {
       console.warn("[NoteList] pull refresh failed", err);
     }
-  }, [actions, fetchNotes]);
+  }, [actions, fetchNotes, workspaceId]);
 
   const handleReloginOrChangeServer = useCallback(async () => {
     await import("@/lib/rememberLogin")
@@ -2480,7 +2489,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   useEffect(() => {
     setDateFilter(null);
     setShowCalendar(false);
-  }, [state.viewMode]);
+  }, [state.viewMode, workspaceId]);
 
   // 切 viewMode / notebook / 搜索 / 日期 时清空多选
   useEffect(() => {
@@ -4192,7 +4201,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
   const viewTitles: Record<string, string> = {
     all: t('noteList.allNotes'),
-    notebook: state.notebooks.find((n) => n.id === state.selectedNotebookId)?.name || t('noteList.notebook'),
+    notebook: (mobileLiteActive && state.selectedNotebookId && getNotebookPathLabel(state.notebooks, state.selectedNotebookId))
+      || state.notebooks.find((n) => n.id === state.selectedNotebookId)?.name || t('noteList.notebook'),
     favorites: t('noteList.favorite'),
     trash: t('sidebar.trash'),
     search: t('noteList.search', { query: state.searchQuery }),
@@ -4267,18 +4277,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             </div>
           ) : (
             <>
-              <button
-                type="button"
-                data-mobile-lite-directory-trigger=""
-                onClick={() => window.dispatchEvent(new Event(MOBILE_LITE_OPEN_DIRECTORY_EVENT))}
-                aria-label={t("mobileLite.header.switchDirectory")}
-                className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1.5 rounded-xl px-2 -ml-1 text-left active:bg-app-hover"
-              >
-                <span className="truncate text-base font-semibold text-tx-primary">
-                  {viewTitles[state.viewMode] || t("noteList.allNotes")}
-                </span>
-                <ChevronDown size={16} className="shrink-0 text-tx-tertiary" />
-              </button>
+              <MobileLiteWorkspaceSwitcher viewTitle={viewTitles[state.viewMode] || t("noteList.allNotes")} />
               <div className="flex shrink-0 items-center gap-0.5">
                 <button
                   type="button"

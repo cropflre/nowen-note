@@ -160,7 +160,8 @@ export function installMobileLocalFirstBridge(
 
   target.getWorkspaces = async (): Promise<Workspace[]> => repository.listWorkspaces();
 
-  target.getNotebooks = async (workspaceId?: string): Promise<Notebook[]> =>
+  const currentWorkspace = () => deviceOnlyMode ? "personal" : getCurrentWorkspace();
+  target.getNotebooks = async (workspaceId = currentWorkspace()): Promise<Notebook[]> =>
     repository.listNotebooksForWorkspace(workspaceId);
   target.createNotebook = async (data: Partial<Notebook>): Promise<Notebook> => {
     const id = data.id || newLocalId();
@@ -185,7 +186,7 @@ export function installMobileLocalFirstBridge(
   };
 
   target.getNotes = async (params: Record<string, string> = {}) => {
-    const workspaceId = params.workspaceId || (deviceOnlyMode ? "personal" : getCurrentWorkspace());
+    const workspaceId = params.workspaceId || currentWorkspace();
     const includeDescendants = params.includeDescendants !== "0";
     const query: NoteQuery = {
       notebookId: params.notebookId,
@@ -305,7 +306,7 @@ export function installMobileLocalFirstBridge(
   target.getTrashSummary = async () => repository.trashSummary();
   target.emptyTrash = async () => repository.emptyTrash();
 
-  target.getTags = async (workspaceId?: string): Promise<Tag[]> => repository.listTagsForWorkspace(workspaceId);
+  target.getTags = async (workspaceId = currentWorkspace()): Promise<Tag[]> => repository.listTagsForWorkspace(workspaceId);
   target.createTag = async (data: Partial<Tag>): Promise<Tag> => {
     const id = data.id || newLocalId();
     await repository.tags.create({ ...data, id });
@@ -330,12 +331,14 @@ export function installMobileLocalFirstBridge(
   target.getNotesWithTag = async (tagId: string, params: Record<string, string> = {}) =>
     target.getNotes({ ...params, tagId });
   target.getNotesWithTags = async (tagIds: string[], params: Record<string, string> = {}) => {
-    const notes = await repository.listNotesWithTags(tagIds, params.workspaceId, params.limit ? Number(params.limit) : undefined);
-    return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, params.workspaceId);
+    const workspaceId = params.workspaceId || currentWorkspace();
+    const notes = await repository.listNotesWithTags(tagIds, workspaceId, params.limit ? Number(params.limit) : undefined);
+    return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
   };
   const searchNotes = async (query: string, limit?: number) => {
+    const workspaceId = currentWorkspace();
     const notes = await repository.searchNotes(query, limit);
-    return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes);
+    return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
   };
   target.search = (query: string) => searchNotes(query);
   target.searchNotes = async (query: string, limit = 10) => (await searchNotes(query, limit))

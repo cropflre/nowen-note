@@ -69,6 +69,16 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
     void loadWorkspaces();
   }, [loadWorkspaces]);
 
+  // 其他入口（如手机精简模式）也可以切换工作区。
+  useEffect(() => {
+    const syncCurrent = () => {
+      setCurrent(getCurrentWorkspace());
+      setOpen(false);
+    };
+    window.addEventListener("nowen:workspace-changed", syncCurrent);
+    return () => window.removeEventListener("nowen:workspace-changed", syncCurrent);
+  }, []);
+
   // 工作区资料（名称、描述、图标）更新后，所有在线成员都会收到该消息。
   // 当前窗口及同账号的其他窗口统一重新拉取，避免图标只在编辑弹窗里更新。
   useEffect(() => realtime.on("workspace:updated", (payload) => {

@@ -7531,6 +7531,10 @@
       "searchPlaceholder": "제목과 내용을 검색하세요…",
       "cancelSearch": "취소",
       "clearSearch": "검색 지우기",
+      "switchWorkspace": "워크스페이스 전환",
+      "personalSpace": "개인 공간",
+      "workspaceUnavailable": "워크스페이스를 더 이상 사용할 수 없어 개인 공간으로 돌아왔습니다.",
+      "retryWorkspaces": "워크스페이스를 불러올 수 없습니다. 탭하여 다시 시도하세요.",
       "switchDirectory": "폴더 변경"
     },
     "directory": {

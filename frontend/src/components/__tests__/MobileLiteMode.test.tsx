@@ -12,6 +12,7 @@ import {
 } from "@/lib/mobileLiteMode";
 import { consumeMobileBack } from "@/lib/mobileBackNavigation";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
+import MobileLiteWorkspaceSwitcher from "@/components/mobileLite/MobileLiteWorkspaceSwitcher";
 import MobileLiteBottomBar from "@/components/mobileLite/MobileLiteBottomBar";
 import MobileLiteMoreSheet from "@/components/mobileLite/MobileLiteMoreSheet";
 import { DEFAULT_USER_PREFERENCES } from "@/lib/userPreferenceAccountCache";
@@ -31,6 +32,8 @@ const prefsMock = vi.hoisted(() => ({
 const envMock = vi.hoisted(() => ({
   aiAvailable: true,
   localMode: false,
+  workspaces: vi.fn(),
+  notify: vi.fn(),
 }));
 
 vi.mock("@/store/AppContext", () => ({
@@ -61,11 +64,16 @@ vi.mock("@/lib/mobileLocalMode", () => ({
   requestMobileAccountLogin: vi.fn(),
 }));
 
+vi.mock("@/lib/toast", () => ({ toast: { info: envMock.notify } }));
+vi.mock("@/lib/realtime", () => ({ realtime: { on: () => () => {} } }));
+
 vi.mock("@/lib/api", () => ({
   api: {
+    getWorkspaces: envMock.workspaces,
     getWorkspaceFeatures: vi.fn().mockResolvedValue(null),
   },
-  getCurrentWorkspace: () => "personal",
+  getCurrentWorkspace: () => localStorage.getItem("nowen-current-workspace") || "personal",
+  setCurrentWorkspace: (value: string) => localStorage.setItem("nowen-current-workspace", value),
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -108,6 +116,8 @@ beforeEach(() => {
   mediaListeners = [];
   envMock.aiAvailable = true;
   envMock.localMode = false;
+  envMock.workspaces.mockReset().mockResolvedValue([]);
+  envMock.notify.mockClear();
   prefsMock.hiddenNavigationModules = [];
   appMock.setViewMode.mockClear();
   appMock.setSelectedNotebook.mockClear();
@@ -219,6 +229,57 @@ describe("resolveLiteQuickCreateTarget", () => {
       notebooks: [],
       isLocalMode: false,
     })).toEqual({ kind: "no-notebook" });
+  });
+});
+
+describe("MobileLiteWorkspaceSwitcher", () => {
+  const renderSwitcher = () => act(async () => {
+    root.render(<MobileLiteWorkspaceSwitcher viewTitle="项目 / 需求" />);
+  });
+
+  it("本地模式和单空间保留目录快捷入口", async () => {
+    envMock.localMode = true;
+    await renderSwitcher();
+    expect(envMock.workspaces).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-mobile-lite-directory-trigger]")?.textContent).toBe("项目 / 需求");
+    envMock.localMode = false;
+    await renderSwitcher();
+    expect(envMock.workspaces).toHaveBeenCalledOnce();
+    expect(host.querySelector("[data-mobile-lite-directory-trigger]")).not.toBeNull();
+  });
+
+  it("加载失败保留选择，重新联网确认工作区失效后回退个人空间", async () => {
+    localStorage.setItem("nowen-current-workspace", "team");
+    envMock.workspaces.mockRejectedValueOnce(new Error("offline"));
+    await renderSwitcher();
+    expect(localStorage.getItem("nowen-current-workspace")).toBe("team");
+    expect(envMock.notify).not.toHaveBeenCalled();
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(localStorage.getItem("nowen-current-workspace")).toBe("personal");
+    expect(envMock.notify).toHaveBeenCalledOnce();
+  });
+
+  it("显示当前工作区和目录，系统返回键只关闭选择面板", async () => {
+    envMock.workspaces.mockResolvedValue([{ id: "team", name: "研发" }]);
+    localStorage.setItem("nowen-current-workspace", "team");
+    await renderSwitcher();
+    const trigger = host.querySelector<HTMLButtonElement>("[data-mobile-lite-workspace-trigger]")!;
+    expect(trigger.textContent).toBe("研发项目 / 需求");
+    const show = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+    const close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+    try {
+      Object.assign(HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() });
+      act(() => trigger.click());
+      expect(host.querySelector("dialog")).not.toBeNull();
+      act(() => { expect(consumeMobileBack()).toBe(true); });
+      expect(host.querySelector("dialog")).toBeNull();
+      expect(localStorage.getItem("nowen-current-workspace")).toBe("team");
+    } finally {
+      if (show) Object.defineProperty(HTMLDialogElement.prototype, "showModal", show);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+      if (close) Object.defineProperty(HTMLDialogElement.prototype, "close", close);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+    }
   });
 });
 

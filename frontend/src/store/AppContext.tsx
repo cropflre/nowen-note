@@ -1,7 +1,7 @@
 import { isConversionMetadataSafe, isConversionNoteSafe, subscribeConversionInvalidation } from "@/lib/encryptedNotes/conversionBarrier";
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useMemo, useRef } from "react";
 import { Notebook, NoteListItem, Note, Tag, ViewMode } from "@/types";
-import { api } from "@/lib/api";
+import { api, getCurrentWorkspace } from "@/lib/api";
 import { NOTEBOOKS_INVALIDATED_EVENT } from "@/lib/notebookInvalidation";
 import { PhaseAPerfProfiler } from "@/components/PhaseAPerfProfiler";
 import { recordPhaseAPerfEvent } from "@/lib/phaseAPerfDiagnostics";
@@ -600,8 +600,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshTimer = window.setTimeout(async () => {
         refreshTimer = null;
         try {
+          const workspaceId = getCurrentWorkspace();
           const notebooks = await api.getNotebooks();
-          if (version !== requestVersion) return;
+          if (version !== requestVersion || workspaceId !== getCurrentWorkspace()) return;
           dispatch({ type: "SET_NOTEBOOKS", payload: notebooks });
           // The selected notebook query includes descendants. Moving a folder changes
           // that scope even though no note row changed, so refresh the main list and
@@ -696,7 +697,10 @@ export function useAppActions() {
       dispatch({ type: "CLEAR_EDITOR_SPLITS" });
     },
     refreshNotebooks: () => {
-      api.getNotebooks().then((v) => dispatch({ type: "SET_NOTEBOOKS", payload: v })).catch(console.error);
+      const workspaceId = getCurrentWorkspace();
+      api.getNotebooks().then((v) => {
+        if (workspaceId === getCurrentWorkspace()) dispatch({ type: "SET_NOTEBOOKS", payload: v });
+      }).catch(console.error);
     },
     /** 触发 NoteList 重新拉取当前视图的笔记列表 */
     refreshNotes: () => dispatch({ type: "TRIGGER_REFRESH_NOTES" }),

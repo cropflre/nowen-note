@@ -7531,6 +7531,10 @@
       "searchPlaceholder": "Search titles and content…",
       "cancelSearch": "Cancel",
       "clearSearch": "Clear search",
+      "switchWorkspace": "Switch workspace",
+      "personalSpace": "Personal space",
+      "workspaceUnavailable": "This workspace is no longer available. Switched to your personal space.",
+      "retryWorkspaces": "Unable to load workspaces. Tap to retry.",
       "switchDirectory": "Switch folder"
     },
     "directory": {

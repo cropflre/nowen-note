@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "@/lib/api";
+import { api, getCurrentWorkspace } from "@/lib/api";
 import { knowledgeTreeApi } from "@/lib/knowledgeTreeApi";
 import { loadUnlockedFolderIds } from "@/lib/knowledgeTreePassword";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
@@ -16,13 +16,17 @@ import { useApp, useAppActions } from "@/store/AppContext";
 
 export type LiteQuickCreateKind = "normal" | "markdown" | "plaintext" | "folder" | "mindmap";
 
+function currentWorkspace() {
+  return isMobileLocalMode() ? "personal" : getCurrentWorkspace();
+}
+
 export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () => void } = {}) {
   const { state } = useApp();
   const actions = useAppActions();
   const { t } = useTranslation();
   const creatingRef = useRef(false);
 
-  const resolveNotebookId = useCallback(async (): Promise<string | null> => {
+  const resolveNotebookId = useCallback(async (workspaceId: string): Promise<string | null> => {
     const unlockedIds = loadUnlockedFolderIds();
     const lockedNotebookIds = new Set<string>();
     if (!isMobileLocalMode()) {
@@ -38,9 +42,16 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
       }
     }
 
+    // 切换工作区后，目录刷新和用户点击新建可能同时发生。
+    const inWorkspace = (item: { workspaceId: string | null }) => (item.workspaceId || "personal") === workspaceId;
+    let notebooks = state.notebooks.filter(inWorkspace);
+    if (!notebooks.length && !isMobileLocalMode()) {
+      notebooks = (await api.getNotebooks(workspaceId)).filter(inWorkspace);
+    }
+    if (workspaceId !== currentWorkspace()) return null;
     const target = resolveLiteQuickCreateTarget({
       selectedNotebookId: state.selectedNotebookId,
-      notebooks: state.notebooks,
+      notebooks,
       lockedNotebookIds,
       isLocalMode: isMobileLocalMode(),
     });
@@ -77,34 +88,24 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
     const focusRequestId = requestNewNoteTitleFocus();
 
     try {
-      const notebookId = await resolveNotebookId();
-      if (!notebookId) {
+      const workspaceId = currentWorkspace();
+      const changed = () => workspaceId !== currentWorkspace();
+      const notebookId = await resolveNotebookId(workspaceId);
+      if (!notebookId || changed()) {
         cancelNewNoteTitleFocus(focusRequestId);
         return;
       }
 
-      let note = kind === "markdown"
-        ? await api.createNote({
-          notebookId,
-          title: t("common.untitledNote"),
-          contentFormat: "markdown",
-          content: "",
-          contentText: "",
-        })
-        : kind === "plaintext"
-          ? await api.createNote({
-            notebookId,
-            title: t("common.untitledNote"),
-            contentFormat: "plaintext",
-            content: "",
-            contentText: "",
-          })
-          : await api.createNote({
-            notebookId,
-            title: t("common.untitledNote"),
-          });
+      let note = await api.createNote({
+        notebookId,
+        workspaceId: workspaceId === "personal" ? null : workspaceId,
+        title: t("common.untitledNote"),
+        contentFormat: kind === "normal" ? "tiptap-json" : kind,
+        content: kind === "normal" ? JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] }) : "",
+        contentText: "",
+      });
 
-      if (state.viewMode === "favorites" && !note.isFavorite) {
+      if (!changed() && state.viewMode === "favorites" && !note.isFavorite) {
         try {
           note = await api.updateNote(note.id, { isFavorite: 1 });
         } catch {
@@ -112,6 +113,10 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
         }
       }
 
+      if (changed()) {
+        cancelNewNoteTitleFocus(focusRequestId);
+        return;
+      }
       markNewNoteForImmediateEdit(note.id);
       actions.setActiveNote(note);
       actions.addNoteToList(note);

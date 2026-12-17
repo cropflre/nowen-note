@@ -7531,6 +7531,10 @@
       "searchPlaceholder": "搜尋筆記標題與正文…",
       "cancelSearch": "取消",
       "clearSearch": "清空搜尋",
+      "switchWorkspace": "切換工作區",
+      "personalSpace": "個人空間",
+      "workspaceUnavailable": "原工作區已無法使用，已切回個人空間",
+      "retryWorkspaces": "工作區載入失敗，點按重試",
       "switchDirectory": "切換目錄"
     },
     "directory": {

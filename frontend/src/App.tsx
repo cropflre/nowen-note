@@ -967,6 +967,8 @@ function AppLayout() {
     const onWorkspaceChanged = (event: Event) => {
       actions.setActiveNote(null);
       actions.setNotes([]);
+      actions.setNotebooks([]);
+      actions.setTags([]);
       actions.setSelectedNotebook(null);
       actions.setSelectedTag(null);
       const issuePath = parseIssueAppPath(resolveCurrentAppPathname());

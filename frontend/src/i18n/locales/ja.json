@@ -7531,6 +7531,10 @@
       "searchPlaceholder": "タイトルやコンテンツを検索…",
       "cancelSearch": "キャンセル",
       "clearSearch": "検索をクリア",
+      "switchWorkspace": "ワークスペースを切り替え",
+      "personalSpace": "個人スペース",
+      "workspaceUnavailable": "ワークスペースが利用できなくなったため、個人スペースに戻りました。",
+      "retryWorkspaces": "ワークスペースを読み込めません。タップして再試行してください。",
       "switchDirectory": "フォルダーの切り替え"
     },
     "directory": {

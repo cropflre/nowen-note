@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../api";
+import { api, getCurrentWorkspace } from "../api";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "../knowledgeTreeApi";
 import { installMobileLocalFirstBridge } from "../mobileLocalFirstBridge";
 import { NativeLocalRepository } from "../nativeLocalRepository";
@@ -248,6 +248,60 @@ describe("移动端目录筛选", () => {
     await repository.notes.create({ id: "draft", notebookId: "book" });
     expect(await ids(folder)).toContain("draft");
     expect(await ids({ treeParentId: "empty" })).toEqual([]);
+  });
+
+  async function prepareTeam() {
+    localStorage.setItem("nowen-token", "test");
+    localStorage.setItem("nowen-current-workspace", "team");
+    await db.run("INSERT INTO sync_profiles (id,name,serverUrl,remoteUserId,enabled,createdAt,updatedAt) VALUES ('profile','A','https://example.com','user',1,'now','now')");
+    await db.run("INSERT INTO sync_devices (profileId,deviceId,platform,createdAt) VALUES ('profile','device','android','now')");
+    await db.run("INSERT INTO sync_workspace_scopes (profileId,scopeKey,workspaceId,workspaceName,role,canWrite,accessFingerprint,updatedAt) VALUES ('profile','workspace:team','team','Team','editor',1,'access','now')");
+    await db.run("INSERT INTO notebooks (id,scopeKey,workspaceId,userId,name,createdAt,updatedAt) VALUES ('team-book','workspace:team','team','user','Team','now','now')");
+  }
+
+  it("DCC-006: 精简模式切换后目录、新建候选与收藏跟随当前工作区", async () => {
+    await prepareTeam();
+    await db.run("INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,isFavorite,createdAt,updatedAt) VALUES ('star','workspace:team','team','user','team-book',1,'now','now')");
+    const remote = vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockImplementation(async (workspaceId) => ({
+      nodes: workspaceId === "team"
+        ? [node("folder", null, "team-book", "notebook"), node("doc", "folder", "star")].map(item => ({ ...item, workspaceId: "team" }))
+        : [node("personal", null, "book", "notebook"), node("doc", "personal", "direct")],
+    }));
+    restore = installMobileLocalFirstBridge(repository, db, "user");
+    expect((await api.getNotebooks()).map(item => item.id)).toEqual(["team-book"]);
+    expect(await ids({ isFavorite: "1" })).toEqual(["star"]);
+    expect((await api.getNotebooks("personal")).some(item => item.id === "book")).toBe(true);
+    localStorage.setItem("nowen-current-workspace", "personal");
+    expect((await api.getNotebooks()).some(item => item.id === "team-book")).toBe(false);
+    expect(await ids({ isFavorite: "1" })).toEqual(["direct"]);
+    remote.mockRejectedValue(new TypeError("Failed to fetch"));
+    localStorage.setItem("nowen-current-workspace", "team");
+    expect(await ids({ isFavorite: "1" })).toEqual(["star"]);
+    await db.run("UPDATE sync_workspace_scopes SET accessStatus='access_revoked' WHERE workspaceId='team'");
+    expect(await api.getWorkspaces()).toEqual([]);
+    await expect(ids({ isFavorite: "1" })).rejects.toThrow("离线访问权未确认");
+  });
+
+  it("DCC-002 / DCC-006: 工作区新建笔记在切回个人空间后保留原目录与待同步归属", async () => {
+    await prepareTeam();
+    const signedIn = new NativeLocalRepository({ db, attachments: {} as never, accountId: "account", userId: "user", getScopeKey: getCurrentWorkspace });
+    restore = installMobileLocalFirstBridge(signedIn, db, "user");
+    const [folder] = await api.getNotebooks();
+    const created = await api.createNote({ notebookId: folder.id, workspaceId: folder.workspaceId, title: "draft", contentFormat: "markdown", content: "draft body" });
+    localStorage.setItem("nowen-current-workspace", "personal");
+    expect((await signedIn.notes.list({})).map(item => item.id)).not.toContain(created.id);
+    expect((await signedIn.searchNotes("draft")).map(item => item.id)).not.toContain(created.id);
+    expect(await db.query("SELECT scopeKey,notebookId,content FROM notes WHERE id=?", [created.id])).toEqual([
+      { scopeKey: "workspace:team", notebookId: "team-book", content: "draft body" },
+    ]);
+    expect(await db.query("SELECT scopeKey,status FROM sync_outbox WHERE entityId=?", [created.id])).toEqual([
+      { scopeKey: "workspace:team", status: "pending" },
+    ]);
+    localStorage.setItem("nowen-current-workspace", "team");
+    expect((await signedIn.searchNotes("draft")).map(item => item.id)).toEqual([created.id]);
+    await db.run("UPDATE sync_workspace_scopes SET canWrite=0 WHERE workspaceId='team'");
+    await expect(api.createNote({ notebookId: folder.id, title: "read-only" })).rejects.toThrow("只读");
+    expect(await db.query("SELECT entityId FROM sync_outbox")).toEqual([{ entityId: created.id }]);
   });
 
   it("DCC-006: 目录筛选使用当前工作区的树和笔记", async () => {
