@@ -25,6 +25,17 @@ type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attac
   | "task" | "task_reminder" | "diary" | "mindmap";
 type RemoteEntityType = EntityType | "knowledge_tree_node" | "attachment_organization";
 
+interface NativeConflict {
+  id: string;
+  scopeKey: string;
+  entityType: RemoteEntityType;
+  entityId: string;
+  remoteVersion: number | null;
+  localPayload: string | null;
+  remotePayload: string | null;
+  status: string;
+}
+
 interface ScopeDescriptor {
   taskRecurrenceLifecycle?: string;
   noteDeletionLifecycle?: "trash-before-delete-v1";
@@ -372,10 +383,7 @@ export class MobileSyncEngine {
   ):Promise<void>{
     this.treeRepairPreview = null;
     this.syncAbort?.abort();
-    const row=(await this.options.db.query<{
-      id:string;scopeKey:string;entityType:RemoteEntityType;entityId:string;
-      localVersion:number|null;remoteVersion:number|null;localPayload:string|null;remotePayload:string|null;status:string;
-    }>("SELECT * FROM sync_conflicts WHERE id=? AND profileId=?",[conflictId,this.options.profileId]))[0];
+    const row=(await this.options.db.query<NativeConflict>("SELECT * FROM sync_conflicts WHERE id=? AND profileId=?",[conflictId,this.options.profileId]))[0];
     if(!row||row.status==="resolved")return;
     const deletion=row.entityType === "note" && row.localPayload ? JSON.parse(row.localPayload)._deletionRecovery as {note:Record<string,unknown>}|undefined : undefined;
     if(deletion && resolution === "keep-local") {
@@ -505,38 +513,12 @@ export class MobileSyncEngine {
     const selected=resolution==="manual"?mergedPayload:parse(resolution==="keep-remote"?row.remotePayload:row.localPayload);
     if(!selected)throw new Error("缺少可用的冲突内容");
     if(resolution!=="keep-remote"&&parse(row.remotePayload)?.__delete)throw new Error("远端笔记已永久删除，请先另存为新笔记保留本机内容");
-    const workspace=workspaceId(row.scopeKey);
-    const stored=(await this.options.db.query<{workspaceName:string;role:string;canWrite:number;accessFingerprint:string}>(
-      "SELECT workspaceName,role,canWrite,accessFingerprint FROM sync_workspace_scopes WHERE profileId=? AND scopeKey=?",
-      [this.options.profileId,row.scopeKey],
-    ))[0];
-    const scope:ScopeDescriptor={scopeKey:row.scopeKey,workspaceId:workspace,workspaceName:stored?.workspaceName||null,
-      role:stored?.role||null,canWrite:workspace?stored?.canWrite===1:true,accessFingerprint:stored?.accessFingerprint||""};
     const resolvedNote = await this.options.db.transaction(async(tx)=>{
+      const scope = await this.conflictScope(tx, row.scopeKey);
       // The editor can keep saving while the conflict is awaiting a choice.
       const current = entityType === "note" || resolution === "keep-local"
         ? await this.readEntity(tx, row.scopeKey, entityType, row.entityId) : null;
-      const chosen = resolution === "keep-local" ? current || selected : selected;
-      const payload = row.entityType === "note" && resolution !== "keep-remote"
-        && typeof row.remoteVersion === "number" && Number.isSafeInteger(row.remoteVersion) && row.remoteVersion > 0
-        ? { ...chosen, version: row.remoteVersion + 1 } : chosen;
-      await tx.run(`DELETE FROM sync_outbox WHERE profileId=? AND scopeKey=?
-        AND entityType=? AND entityId=? AND status IN ('pending','inflight','failed')`,
-      [this.options.profileId,row.scopeKey,row.entityType,row.entityId]);
-      await this.applyEntity(tx,scope,{entityType:row.entityType,entityId:row.entityId,payload});
-      if(resolution!=="keep-remote"){
-        await tx.run(`INSERT INTO sync_outbox (
-          id,mutationId,profileId,deviceId,scopeKey,entityType,entityId,operation,baseVersion,payload,status,retryCount,createdAt
-        ) VALUES (?,?,?,?,?,?,?,'upsert',?,?,'pending',0,?)`,[
-          newLocalId(),newLocalId(),this.options.profileId,this.options.deviceId,row.scopeKey,row.entityType,row.entityId,
-          row.remoteVersion,JSON.stringify({...payload,workspaceId:workspace}),now(),
-        ]);
-      }
-      if(deletion) await tx.run("UPDATE sync_state SET lastSequence=0 WHERE profileId=? AND scopeKey=?",[this.options.profileId,row.scopeKey]);
-      await tx.run("UPDATE sync_conflicts SET status='resolved',resolvedAt=? WHERE id=?",[now(),conflictId]);
-      if (entityType === "note" && typeof current?.version === "number" && typeof payload.version === "number") {
-        return { id: row.entityId, previousVersion: current.version, version: payload.version };
-      }
+      return this.applyConflictChoice(tx, scope, row, resolution, selected, current, Boolean(deletion));
     });
     if (entityType === "note") {
       notifyMobileSyncStatusChanged();
@@ -551,31 +533,102 @@ export class MobileSyncEngine {
     this.requestSync(0);
   }
 
-  async forkLocalConflict(conflictId:string,side:"local"|"remote"):Promise<string>{
-    const row=(await this.options.db.query<{scopeKey:string;entityId:string;entityType:RemoteEntityType;localPayload:string|null;remotePayload:string|null}>(
-      "SELECT scopeKey,entityId,entityType,localPayload,remotePayload FROM sync_conflicts WHERE id=? AND profileId=?",[conflictId,this.options.profileId],
-    ))[0];
-    if(!row||row.entityType!=="note")throw new Error("只有笔记冲突支持另存为新笔记");
-    const payload=JSON.parse(side==="local"?row.localPayload||"null":row.remotePayload||"null") as Record<string,unknown>|null;
-    if(!payload)throw new Error("该版本内容不存在");
-    const id=newLocalId();const workspace=workspaceId(row.scopeKey);
-    const stored=(await this.options.db.query<{workspaceName:string;role:string;canWrite:number;accessFingerprint:string}>(
+  private async conflictScope(tx: NativeDatabase, scopeKey: string): Promise<ScopeDescriptor> {
+    const workspace=workspaceId(scopeKey);
+    const stored=(await tx.query<{workspaceName:string;role:string;canWrite:number;accessFingerprint:string}>(
       "SELECT workspaceName,role,canWrite,accessFingerprint FROM sync_workspace_scopes WHERE profileId=? AND scopeKey=?",
-      [this.options.profileId,row.scopeKey],
+      [this.options.profileId,scopeKey],
     ))[0];
-    const scope:ScopeDescriptor={scopeKey:row.scopeKey,workspaceId:workspace,workspaceName:stored?.workspaceName||null,
+    return {scopeKey,workspaceId:workspace,workspaceName:stored?.workspaceName||null,
       role:stored?.role||null,canWrite:workspace?stored?.canWrite===1:true,accessFingerprint:stored?.accessFingerprint||""};
-    await this.options.db.transaction(async(tx)=>{
-      const chosen = side === "local" ? await this.readEntity(tx, row.scopeKey, "note", row.entityId) || payload : payload;
-      const next={...chosen,id,workspaceId:workspace,title:`${String(chosen.title||"无标题笔记")}（${side==="local"?"本机":"服务器"}版本）`,version:1};
-      await this.applyEntity(tx,scope,{entityType:"note",entityId:id,payload:next});
+  }
+
+  private async applyConflictChoice(
+    tx: NativeDatabase, scope: ScopeDescriptor, row: NativeConflict,
+    resolution: "keep-local" | "keep-remote" | "manual", selected: Record<string, unknown>,
+    current: Record<string, unknown> | null, deletion = false,
+  ) {
+    const chosen = resolution === "keep-local" ? current || selected : selected;
+    const payload = row.entityType === "note" && resolution !== "keep-remote"
+      && typeof row.remoteVersion === "number" && Number.isSafeInteger(row.remoteVersion) && row.remoteVersion > 0
+      ? { ...chosen, version: row.remoteVersion + 1 } : chosen;
+    await tx.run(`DELETE FROM sync_outbox WHERE profileId=? AND scopeKey=?
+      AND entityType=? AND entityId=? AND status IN ('pending','inflight','failed')`,
+    [this.options.profileId,row.scopeKey,row.entityType,row.entityId]);
+    await this.applyEntity(tx,scope,{entityType:row.entityType,entityId:row.entityId,payload});
+    if(resolution!=="keep-remote"){
+      await tx.run(`INSERT INTO sync_outbox (
+        id,mutationId,profileId,deviceId,scopeKey,entityType,entityId,operation,baseVersion,payload,status,retryCount,createdAt
+      ) VALUES (?,?,?,?,?,?,?,'upsert',?,?,'pending',0,?)`,[
+        newLocalId(),newLocalId(),this.options.profileId,this.options.deviceId,row.scopeKey,row.entityType,row.entityId,
+        row.remoteVersion,JSON.stringify({...payload,workspaceId:scope.workspaceId}),now(),
+      ]);
+    }
+    if(deletion) await tx.run("UPDATE sync_state SET lastSequence=0 WHERE profileId=? AND scopeKey=?",[this.options.profileId,row.scopeKey]);
+    await tx.run("UPDATE sync_conflicts SET status='resolved',resolvedAt=? WHERE id=?",[now(),row.id]);
+    if (row.entityType === "note" && typeof current?.version === "number" && typeof payload.version === "number") {
+      return { id: row.entityId, previousVersion: current.version, version: payload.version };
+    }
+  }
+
+  async forkLocalConflict(conflictId: string, side: "local" | "remote", resolveOriginal = false): Promise<string> {
+    if (side !== "local" && side !== "remote") throw new Error("请选择要保留的版本");
+    const id = newLocalId();
+    const detail = await this.options.db.transaction(async (tx): Promise<MobileSyncAppliedDetail> => {
+      // Read both sides inside the write transaction: a second tap or a later edit can arrive
+      // between showing the conflict and confirming the choice.
+      const [row] = await tx.query<NativeConflict>(
+        "SELECT * FROM sync_conflicts WHERE id=? AND profileId=?", [conflictId, this.options.profileId],
+      );
+      if (!row || row.entityType !== "note") throw new Error("只有笔记冲突支持另存为新笔记");
+      if (resolveOriginal && row.status !== "unresolved") throw new Error("该冲突已处理，请刷新列表");
+      const scope = await this.conflictScope(tx, row.scopeKey);
+      if (!scope.canWrite) throw new Error("当前空间不可写，冲突仍保留在本机");
+      const current = await this.readEntity(tx, row.scopeKey, "note", row.entityId);
+      const local: Record<string, unknown> | null = row.localPayload ? JSON.parse(row.localPayload) : null;
+      const remote: Record<string, unknown> | null = row.remotePayload ? JSON.parse(row.remotePayload) : null;
+      const complete = (note: Record<string, unknown> | null): note is Record<string, unknown> =>
+        !!note && !note.__delete && !note._deletionRecovery && note.id === row.entityId
+        && (note.scopeKey === undefined || note.scopeKey === row.scopeKey)
+        && (scope.workspaceId !== null || note.userId === this.options.userId)
+        && typeof note.content === "string" && typeof note.contentFormat === "string"
+        && typeof note.notebookId === "string" && typeof note.title === "string"
+        && (note.workspaceId ?? null) === scope.workspaceId;
+      const chosen = side === "local" ? current || local : remote;
+      if (!complete(chosen)) throw new Error("要另存的笔记已删除或内容不完整，请同步后重试");
+      let original: Record<string, unknown> | undefined;
+      if (resolveOriginal) {
+        if (!complete(current) || !complete(remote) || local?._deletionRecovery || local?.__delete
+          || !Number.isSafeInteger(row.remoteVersion) || Number(row.remoteVersion) < 1
+          || remote.version !== row.remoteVersion) throw new Error("笔记已删除或版本不完整，已保留冲突");
+        original = side === "remote" ? current : remote;
+        const deletes = await tx.query(`SELECT id FROM sync_outbox WHERE profileId=? AND scopeKey=?
+          AND entityType='note' AND entityId=? AND operation='delete' LIMIT 1`,
+        [this.options.profileId,row.scopeKey,row.entityId]);
+        if (deletes.length) throw new Error("笔记正在删除，已保留冲突");
+      }
+      const next = { ...chosen, id, workspaceId: scope.workspaceId,
+        title: `${String(chosen.title || "无标题笔记")}（${side === "local" ? "本机" : "服务器"}版本）`, version: 1 };
+      await this.applyEntity(tx, scope, { entityType: "note", entityId: id, payload: next });
       await tx.run(`INSERT INTO sync_outbox (
         id,mutationId,profileId,deviceId,scopeKey,entityType,entityId,operation,payload,status,retryCount,createdAt
-      ) VALUES (?,?,?,?,?,'note',?,'upsert',?,'pending',0,?)`,[
+      ) VALUES (?,?,?,?,?,'note',?,'upsert',?,'pending',0,?)`, [
         newLocalId(),newLocalId(),this.options.profileId,this.options.deviceId,row.scopeKey,id,JSON.stringify(next),now(),
       ]);
+      if (!original) return { scopeKey: row.scopeKey, noteIds: [id], deletedNoteIds: [] };
+      const resolution = side === "remote" ? "keep-local" : "keep-remote";
+      const resolvedNote = await this.applyConflictChoice(tx, scope, row, resolution, original, current);
+      // A Pull started before the choice may still be carrying the old server
+      // body. Discard that cycle before releasing the write lock and restart
+      // from the same cursor, pushing the newly queued versions first.
+      this.syncAbort?.abort();
+      this.treeRepairPreview = null;
+      return { scopeKey: row.scopeKey, noteIds: [row.entityId, id], deletedNoteIds: [], resolvedNote };
     });
-    this.requestSync(0);return id;
+    notifyMobileSyncStatusChanged();
+    this.options.onApplied?.(detail);
+    this.requestSync(0);
+    return id;
   }
 
   private async fetchResponse(path: string, init: RequestInit = {}, probe = false, basePrefix = "/sync/v2"): Promise<Response> {
@@ -1251,6 +1304,8 @@ export class MobileSyncEngine {
       && typeof entry.payload.parentId==="string" ? [[entry.entityId,entry.payload.parentId] as const] : []);
     const applied: SnapshotEntry[] = [];
     await this.options.db.transaction(async (tx) => {
+      // A conflict choice can cancel the cycle while this Apply waits for SQLite.
+      this.syncAbort?.signal.throwIfAborted();
       // 即使远端内容进入冲突中心而未覆盖本地，它的存在也已得到确认。
       if (bootstrap) await tx.run("DELETE FROM native_runtime_meta WHERE key=?", [offlineBaselineKey(this.options.profileId, scope.scopeKey)]);
       await forgetUnsentLocalNotes(tx, scope.scopeKey, entries.filter((entry) => entry.entityType === "note").map((entry) => entry.entityId));

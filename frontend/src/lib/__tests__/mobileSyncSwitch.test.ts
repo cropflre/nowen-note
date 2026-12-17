@@ -3,7 +3,7 @@ import type { SQLInputValue } from "node:sqlite";
 import { randomUUID, webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initializeMobileLocalFirstRuntime } from "../mobileLocalFirstRuntime";
-import { connectSyncServer, disableSync, fetchSyncSettings } from "../syncLocalApi";
+import { connectSyncServer, disableSync, fetchSyncSettings, forkConflict } from "../syncLocalApi";
 import { getLocalRepository } from "../localRepository";
 import { openNativeDatabase } from "../nativeDatabase";
 import { isMobileSyncEnabled } from "../mobileSyncStatus";
@@ -137,6 +137,26 @@ afterEach(() => {
 });
 
 describe.skipIf(!DatabaseSync)("Android sync switch with real SQLite, repository and engine", () => {
+  it("DCC-004: Android conflict center keeps both and resolves the original while offline", async () => {
+    await disableSync();
+    const db = await openNativeDatabase(accountId);
+    const repo = getLocalRepository()!;
+    const book = await repo.notebooks.create({ id: randomUUID(), name: "Book" });
+    const created = await repo.notes.create({ id: randomUUID(), notebookId: book.id, title: "Test", content: "phone", contentFormat: "markdown" });
+    const [note] = await db.query<{id:string}>("SELECT * FROM notes WHERE id=?", [created.id]);
+    const [{ id: profileId }] = await db.query<{id:string}>("SELECT id FROM sync_profiles");
+    const id = randomUUID();
+    await db.run(`INSERT INTO sync_conflicts (id,profileId,scopeKey,entityType,entityId,remoteVersion,localPayload,remotePayload,createdAt)
+      VALUES (?,?,'personal','note',?,12,?,?,'now')`, [id,profileId,note.id,JSON.stringify(note),JSON.stringify({...note,content:"computer",version:12})]);
+    const result = await forkConflict(id, "remote", undefined, true);
+    expect(result.resolvedOriginal).toBe(true);
+    expect((await repo.notes.get(result.noteId))?.content).toBe("computer");
+    expect(await repo.notes.get(note.id)).toMatchObject({ content:"phone", version:13 });
+    expect(await db.query("SELECT status FROM sync_conflicts WHERE id=?", [id])).toEqual([{status:"resolved"}]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
   it("keeps edits queued without network traffic across reinitialization, then uploads them on enable", async () => {
     await disableSync();
     const repo = getLocalRepository()!;

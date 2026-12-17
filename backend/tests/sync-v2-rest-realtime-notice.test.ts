@@ -568,3 +568,29 @@ test("consecutive Android saves that carry the version they were given never rai
   assert.ok(serverNote(id).content.includes("local save 4"));
   android.retire();
 });
+
+test("DCC-004: unchanged computer save does not invalidate the Android edit base or bypass access and version checks", async (t) => {
+  const android = await androidDevice("android-computer-noop");
+  t.after(android.retire);
+  const id = await openSharedNote(android, "Same body", "shared");
+  await android.quiesce();
+  const before = serverNote(id);
+  const body = { version: before.version, title: before.title, content: before.content, contentFormat: "markdown" };
+  const forbidden = await fetch(`${serverUrl}/api/notes/${id}`, {
+    method: "PUT", headers: { Authorization: "Bearer different-user", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  assert.equal(forbidden.status, 403);
+  assert.equal((await restSave(id, {...body, version: before.version - 1})).status, 409);
+  const response = await restSave(id, body);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json() as {version:number}).version, before.version);
+  assert.deepEqual(serverNote(id), before);
+  await android.repository.notes.update(id, { content: "new phone edit", version: before.version });
+  await pushUntilDrained(android,id);
+  assert.equal(serverNote(id).content, "new phone edit");
+  assert.equal((await noteConflicts(android,id)).length, 0);
+  const fresh = serverNote(id);
+  assert.equal((await restSave(id, {version:fresh.version, content:fresh.content, isPinned:1})).status, 200);
+  assert.equal(serverNote(id).version, fresh.version + 1);
+});

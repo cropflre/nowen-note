@@ -81,6 +81,25 @@ describe("EditorPane save safety", () => {
     expect(saveFailureFallback).toContain("contentFormat: currentNote.contentFormat");
   });
 
+  it("DCC-004: opening a synced native note requests a refresh without saving the rendering", () => {
+    const source = sourceBetween(editorPaneSource, "useEffect(function refreshNativeNoteOnOpen", "const { presenceUsers, isConnected");
+    const triggerSyncNow = vi.fn(async () => ({}));
+    const run = (activeNote: {id:string} | null, native: boolean, enabled: boolean) =>
+      runInNewContext(ts.transpile(source, { target: ts.ScriptTarget.ES2022 }), {
+        useEffect: (effect: () => void, deps: unknown[]) => {
+          expect(Array.from(deps)).toEqual([activeNote?.id]);
+          effect();
+        },
+        activeNote, triggerSyncNow, hasNativeSyncLocalAdminAdapter: () => native, isMobileSyncEnabled: () => enabled,
+      });
+    run(null, true, true);
+    run({id:"n"}, false, true);
+    run({id:"n"}, true, false);
+    expect(triggerSyncNow).not.toHaveBeenCalled();
+    run({id:"n"}, true, true);
+    expect(triggerSyncNow).toHaveBeenCalledTimes(1);
+  });
+
   it("DCC-004: native manual sync flushes pending edits without writing an untouched empty rendering over a newer body", async () => {
     const source = sourceBetween(editorPaneSource, "const handleManualSync = useCallback", "const toggleFavorite = useCallback");
     const old = { id: "n", version: 7, title: "Test", content: "{}", contentText: "", contentFormat: "tiptap-json" };

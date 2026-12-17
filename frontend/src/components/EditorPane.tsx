@@ -1973,6 +1973,13 @@ function OrdinaryEditorPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Catch missed notices when switching notes. Opening stays local-first, and
+  // the normal Apply handler above still protects edits made during the Pull.
+  useEffect(function refreshNativeNoteOnOpen() {
+    if (!activeNote?.id || !hasNativeSyncLocalAdminAdapter() || !isMobileSyncEnabled()) return;
+    void triggerSyncNow().catch(() => { /* Background sync retries on reconnect. */ });
+  }, [activeNote?.id]);
+
   const { presenceUsers, isConnected, setEditing: rtSetEditing } = useRealtimeNote({
     noteId: activeNote?.id ?? null,
     // ��ʽ���� selfUserId��EditorPane ������ selfUser��localStorage ���� + /api/me����

@@ -274,6 +274,10 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-004: Android conflict center keeps both and resolves the original while offline" },
+        { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: opening a synced native note requests a refresh without saving the rendering" },
+        { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "DCC-004: unchanged computer save does not invalidate the Android edit base or bypass access and version checks" },
+        { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-004: native keep both rolls back the copy on failure and rejects deleted or incomplete versions" },
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "安卓手动同步只提交待保存输入，空白笔记重新序列化后仍能接收电脑正文" },
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-004: 只打开富文本笔记或切换只读状态不会自动保存旧正文" },
         { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: native manual sync flushes pending edits without writing an untouched empty rendering over a newer body" },
@@ -997,6 +1001,8 @@
       "title": "Native independent SQLite clients preserve durable edits across sync failures",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-012: a delayed Pull cannot reopen a native keep both choice or unblock unrelated conflicts" },
+        { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-012: native keep both resumes the original and preserves the cloud copy across devices" },
         { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "DCC-012: unchanged Android saves do not block the last computer edit while the phone is behind" },
         { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-012: Migration Hub 100MiB ZIP converges across three native SQLite clients with bytes, restart, conflict and exact ACK" },
         { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "Web REST save reaches an open Android note through /ws, Pull and native SQLite without a manual refresh" },

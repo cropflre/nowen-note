@@ -432,7 +432,12 @@ function createNativeAdminAdapter(
       return {conflictId,reopened,alreadyOpen:!reopened,remainingConflicts:remaining,message:reopened?"已重新放回冲突中心，请重新选择要采用的版本。":"该冲突已在待处理列表中。"} as T;
     }
     const forkMatch=path.match(/^\/conflicts\/([^/]+)\/fork$/);
-    if(forkMatch&&method==="POST"){const body=parseBody(init);return {noteId:await engine.forkLocalConflict(decodeURIComponent(forkMatch[1]),body.side as "local"|"remote")} as T;}
+    if (forkMatch && method === "POST") {
+      const body = parseBody(init);
+      const resolveOriginal = body.resolveOriginal === true;
+      const noteId = await engine.forkLocalConflict(decodeURIComponent(forkMatch[1]), body.side as "local" | "remote", resolveOriginal);
+      return { noteId, resolvedOriginal: resolveOriginal } as T;
+    }
     const exportMatch=path.match(/^\/scopes\/([^/]+)\/export$/);
     if(exportMatch)return await repository.exportWorkspaceScope(decodeURIComponent(exportMatch[1])) as T;
     const copyMatch=path.match(/^\/scopes\/([^/]+)\/copy-to-personal$/);

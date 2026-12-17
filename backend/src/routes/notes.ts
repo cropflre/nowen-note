@@ -1129,11 +1129,33 @@ app.put("/:id", async (c) => {
     delete (body as Record<string, unknown>).workspaceId;
   }
 
+  // Y1: 返回值里 isFavorite 按当前用户动态计算（EXISTS favorites 表），
+  // 物理列 notes.isFavorite 已停止写入。
+  const readResponseNote = () => db.prepare(`
+    SELECT id, userId, notebookId, workspaceId, title, content, contentText, isPinned,
+      CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END AS isFavorite,
+      isLocked, isArchived, isTrashed, version, sortOrder, createdAt, updatedAt, trashedAt, contentFormat, note_type AS noteType, colorMark
+    FROM notes WHERE id = ?
+  `).get(userId, id);
+
   // Phase 3: 保存版本历史（仅在内容有实质变更时）
   const VERSION_MERGE_WINDOW_MS = 5 * 60 * 1000; // 5 分钟
   if (body.content !== undefined || body.contentText !== undefined || body.title !== undefined || body.contentFormat !== undefined) {
     const currentNote = db.prepare("SELECT title, content, contentText, contentFormat, version, userId FROM notes WHERE id = ?").get(id) as any;
     if (currentNote) {
+      // An editor can repeat the same save after reconnecting. Only short-circuit
+      // exact current-version content writes, after ACL, lock and Live checks.
+      // Mixed requests must still apply metadata, moves and favorite changes.
+      if (body.version === currentNote.version && typeof body.content === "string"
+        && body.content === currentNote.content
+        && (body.title === undefined || body.title === currentNote.title)
+        && (body.contentFormat === undefined || body.contentFormat === currentNote.contentFormat)
+        && Object.keys(body).every((key) => key === "version" || versionRequiredFields.includes(key))
+        && !/data:(?:image|audio)\//i.test(body.content)
+        && extractSearchableText(body.content, currentNote.contentFormat) === currentNote.contentText) {
+        const note = presentNoteForResponse(db, c, readResponseNote());
+        return c.json({ ...note, tags: noteTagsRepository.listTagsByNoteId(id) });
+      }
       const hasContentChange = (body.content !== undefined && body.content !== currentNote.content)
         || (body.contentText !== undefined && body.contentText !== currentNote.contentText)
         || (body.title !== undefined && body.title !== currentNote.title)
@@ -1420,14 +1442,7 @@ app.put("/:id", async (c) => {
     }
   }
 
-  // Y1: 返回值里 isFavorite 按当前用户动态计算（EXISTS favorites 表），
-  // 物理列 notes.isFavorite 已停止写入。
-  const note = db.prepare(`
-    SELECT id, userId, notebookId, workspaceId, title, content, contentText, isPinned,
-      CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END AS isFavorite,
-      isLocked, isArchived, isTrashed, version, sortOrder, createdAt, updatedAt, trashedAt, contentFormat, note_type AS noteType, colorMark
-    FROM notes WHERE id = ?
-  `).get(userId, id);
+  const note = readResponseNote();
 
   if (hasNoteColumnChange) {
     const newVersion = typeof (note as any)?.version === "number" ? (note as any).version : null;

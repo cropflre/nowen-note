@@ -1604,6 +1604,49 @@ function migrationAttachmentStore(name: string): NativeAttachmentStore {
   };
 }
 
+test("DCC-012: a delayed Pull cannot reopen a native keep both choice or unblock unrelated conflicts", async () => {
+  const computerFiles = migrationAttachmentStore("three-computer"), phoneFiles = migrationAttachmentStore("three-mobile");
+  const a = await client("three-computer", computerFiles), b = await client("three-mobile", phoneFiles);
+  const file = randomUUID();
+  const computerBody = `computer [file](/api/attachments/${file})`;
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  for (const id of ids) {
+    await a.repository.createPersonalTreeNote({ id, title: "Root", content: "base", contentFormat: "markdown" }, null);
+  }
+  await a.repository.attachments.save({id:file,noteId:ids[0],filename:"sample.txt",mimeType:"text/plain",blob:new Blob(["sample bytes"])});
+  await a.sync(); await b.sync();
+  for (const id of ids) {
+    await a.repository.notes.update(id, { content: id === ids[0] ? computerBody : "computer" });
+    await b.repository.notes.update(id, { content: "phone" });
+  }
+  await a.sync();
+  let choice: Promise<string> | undefined;
+  afterSnapshot = async (response) => {
+    const [row] = await b.db.query<{id:string}>(
+      "SELECT id FROM sync_conflicts WHERE profileId=? AND entityId=? AND status='unresolved'", [b.profileId,ids[0]]);
+    if (row && !choice) {
+      choice = b.engine.forkLocalConflict(row.id, "remote", true);
+      await choice;
+    }
+    return response;
+  };
+  try { await b.sync(); } finally { afterSnapshot = undefined; }
+  assert.ok(choice);
+  const copy = await choice;
+  assert.equal((await conflicts(b)).length, 2);
+  await b.sync(); await a.sync();
+  assert.equal((await a.repository.notes.get(copy))?.content, computerBody);
+  assert.equal((await b.repository.notes.get(copy))?.content, computerBody);
+  assert.equal(await (await phoneFiles.read(file,"text/plain")).text(), "sample bytes");
+  assert.equal(await (await computerFiles.read(file,"text/plain")).text(), "sample bytes");
+  assert.equal((await a.repository.notes.get(ids[0]))?.content, "phone");
+  for (const id of ids.slice(1)) {
+    assert.equal((await a.repository.notes.get(id))?.content, "computer");
+    assert.equal((await b.repository.notes.get(id))?.content, "phone");
+  }
+  assert.equal((await conflicts(b)).length, 2);
+});
+
 test("DCC-012: Migration Hub 100MiB ZIP converges across three native SQLite clients with bytes, restart, conflict and exact ACK", async () => {
   const started = performance.now(), migration = await import("../src/services/migrationService");
   (await import("../src/services/audit")).initAuditTables();
@@ -1677,4 +1720,60 @@ test("DCC-012: Migration Hub 100MiB ZIP converges across three native SQLite cli
   assert.equal((await readNativeNoteSyncReceipt(final.db, final.profileId, edited)).phase, "confirmed");
   assert.equal((serverDb.prepare("SELECT version FROM notes WHERE id=?").get(edited) as { version: number }).version, appliedVersion, "lost ACK retry must not apply the edit twice");
   console.log("[migration-multidevice]", JSON.stringify({ notes: count, assetBytes: assetCount * assetSize, zipBytes: fs.statSync(zipPath).size, nativeClients: 3, downloadedBytes: 3 * assetCount * assetSize, seconds: +((performance.now() - started) / 1000).toFixed(2), conflictsResolved: 1, duplicateMutations: 0 }));
+});
+
+async function conflictingNativeNotes(name: string) {
+  const a = await client(name + "-computer"), b = await client(name + "-android");
+  const book = randomUUID(), id = randomUUID();
+  await a.repository.notebooks.create({ id: book, name: "Book" });
+  await a.repository.notes.create({ id, notebookId: book, content: "base", contentFormat: "markdown" });
+  await a.sync(); await b.sync();
+  await a.repository.notes.update(id, { content: "computer" }); await a.sync();
+  await b.repository.notes.update(id, { content: "phone" }); await b.sync();
+  const [row] = await b.db.query<{id:string;remoteVersion:number;remotePayload:string}>(
+    "SELECT * FROM sync_conflicts WHERE profileId=? AND entityId=? AND status='unresolved'", [b.profileId,id]);
+  assert.ok(row);
+  await b.repository.notes.update(id, { content: "latest phone" });
+  return { a, b, id, row };
+}
+
+test("DCC-012: native keep both resumes the original and preserves the cloud copy across devices", async () => {
+  const { a, b, id, row } = await conflictingNativeNotes("fork-both");
+  const copy = await b.engine.forkLocalConflict(row.id, "remote", true);
+  assert.equal((await conflicts(b)).length, 0);
+  assert.equal((await b.repository.notes.get(copy))?.content, "computer");
+  assert.equal((await b.repository.notes.get(id))?.content, "latest phone");
+  const queued = await pending(b);
+  assert.equal(queued.length, 2);
+  assert.equal(queued.find(item => JSON.parse(item.payload).id === id)?.baseVersion, row.remoteVersion);
+  await assert.rejects(b.engine.forkLocalConflict(row.id, "remote", true));
+  assert.deepEqual(await pending(b), queued);
+  await b.sync(); await a.sync();
+  assert.equal((await a.repository.notes.get(copy))?.content, "computer");
+  assert.equal((await a.repository.notes.get(id))?.content, "latest phone");
+  assert.equal((await pending(b)).length, 0);
+  await b.repository.notes.update(id, { content: "phone after resolution" });
+  await b.sync(); await a.sync();
+  assert.equal((await conflicts(b)).length, 0);
+  assert.equal((await a.repository.notes.get(id))?.content, "phone after resolution");
+  assert.equal((await a.repository.notes.get(copy))?.content, "computer");
+});
+
+test("DCC-004: native keep both rolls back the copy on failure and rejects deleted or incomplete versions", async () => {
+  const { b, id, row } = await conflictingNativeNotes("fork-rollback");
+  const queued = await pending(b);
+  const notes = await b.db.query("SELECT id,version FROM notes ORDER BY id");
+  await b.db.run(`CREATE TRIGGER fail_original BEFORE INSERT ON sync_outbox WHEN NEW.entityId='${id}'
+    BEGIN SELECT RAISE(ABORT,'original unavailable'); END`);
+  await assert.rejects(b.engine.forkLocalConflict(row.id, "remote", true), /original unavailable/);
+  await b.db.run("DROP TRIGGER fail_original");
+  for (const payload of [{version:row.remoteVersion}, {__delete:true}, {...JSON.parse(row.remotePayload),id:randomUUID()},
+    {...JSON.parse(row.remotePayload),userId:"other-user"}, {...JSON.parse(row.remotePayload),scopeKey:"workspace:foreign"}]) {
+    await b.db.run("UPDATE sync_conflicts SET remotePayload=? WHERE id=?", [JSON.stringify(payload),row.id]);
+    await assert.rejects(b.engine.forkLocalConflict(row.id, "remote", true));
+  }
+  assert.deepEqual(await b.db.query("SELECT id,version FROM notes ORDER BY id"), notes);
+  assert.deepEqual(await pending(b), queued);
+  assert.equal((await conflicts(b)).length, 1);
+  assert.equal((await b.repository.notes.get(id))?.content, "latest phone");
 });
