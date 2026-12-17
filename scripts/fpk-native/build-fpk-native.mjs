@@ -118,83 +118,7 @@ function buildRuntimeBundle(spec, version, runtimeDest) {
 
 function verifyLifecycleInDebian(workDir, spec, appName, servicePort) {
     console.log(`[fpk-native] 在干净 debian:12-slim (${spec.dockerPlatform}) 容器中实测非 root 生命周期...`);
-    const smokeScript = `
-set -euo pipefail
-useradd -m -s /bin/bash testapp
-mkdir -p /tmp/pkgvar /tmp/share/${appName}/data
-chown -R testapp:testapp /tmp/pkgvar /tmp/share
-
-su -s /bin/bash testapp <<'INNER_EOF'
-set -euo pipefail
-export TRIM_APPNAME="${appName}"
-export TRIM_APPDEST="/opt/appdest"
-export TRIM_PKGVAR="/tmp/pkgvar"
-export TRIM_SERVICE_PORT="${servicePort}"
-export TRIM_DATA_SHARE_PATHS="/tmp/share/${appName}:/tmp/share/${appName}/data"
-
-# 初始状态应为未运行 (exit 3)
-set +e
-/opt/cmd/main status
-rc=$?
-set -e
-if [ "$rc" -ne 3 ]; then echo "Expected initial status 3, got $rc" >&2; exit 1; fi
-
-# 1. 启动服务并验证 /api/health、/api/version 与首页静态资源
-/opt/cmd/main start
-/opt/cmd/main status
-
-SMOKE_NODE="/opt/appdest/bin/node"
-if [ -x "/opt/appdest/bin/${spec.fileArch}/node" ]; then
-  SMOKE_NODE="/opt/appdest/bin/${spec.fileArch}/node"
-fi
-
-"$SMOKE_NODE" <<'NODE_EOF'
-(async () => {
-  const port = process.env.TRIM_SERVICE_PORT;
-  const health = await fetch(\`http://127.0.0.1:\${port}/api/health\`);
-  if (!health.ok) throw new Error("health failed: " + health.status);
-  const hJson = await health.json();
-  const ver = await fetch(\`http://127.0.0.1:\${port}/api/version\`);
-  if (!ver.ok) throw new Error("version failed: " + ver.status);
-  const vJson = await ver.json();
-  const home = await fetch(\`http://127.0.0.1:\${port}/\`);
-  if (!home.ok) throw new Error("home failed: " + home.status);
-  const html = await home.text();
-  if (!html.includes("<html")) throw new Error("unexpected home html");
-  console.log("[debian-smoke] health=", JSON.stringify(hJson), "version=", vJson.version || vJson.appVersion || "ok");
-})().catch((e) => { console.error(e); process.exit(1); });
-NODE_EOF
-
-# 2. 验证持久化数据落盘在 data-share 且密钥权限为 600、未泄露到日志
-test -s "/tmp/share/${appName}/data/.jwt_secret"
-test -s "/tmp/share/${appName}/data/nowen-note.db"
-SECRET_VAL="$(cat "/tmp/share/${appName}/data/.jwt_secret")"
-if grep -Fq "$SECRET_VAL" "/tmp/pkgvar/${appName}.log"; then
-  echo "ERROR: JWT_SECRET leaked to log file!" >&2
-  exit 1
-fi
-
-# 3. 优雅停止并确认状态归 3
-/opt/cmd/main stop
-set +e
-/opt/cmd/main status
-rc=$?
-set -e
-if [ "$rc" -ne 3 ]; then echo "Expected stopped status 3, got $rc" >&2; exit 1; fi
-
-# 4. 模拟升级后重启（删除 runtime 符号链接），确认密钥与数据库被复用的同时服务正常拉起
-/opt/cmd/upgrade_callback
-/opt/cmd/main start
-/opt/cmd/main status
-SECRET_AFTER="$(cat "/tmp/share/${appName}/data/.jwt_secret")"
-if [ "$SECRET_VAL" != "$SECRET_AFTER" ]; then
-  echo "ERROR: JWT_SECRET changed after restart!" >&2
-  exit 1
-fi
-/opt/cmd/main stop
-echo "[debian-smoke] all lifecycle checks passed!"
-INNER_EOF
-`;
+    const smokeScript = readFileSync(join(__dirname, 'verify-lifecycle.sh'), 'utf8');
     execFileSync(
         'docker',
         [
@@ -210,6 +134,10 @@ INNER_EOF
             'bash',
             '-c',
             smokeScript,
+            'verify-lifecycle',
+            appName,
+            spec.fileArch,
+            servicePort,
         ],
         { stdio: 'inherit' },
     );

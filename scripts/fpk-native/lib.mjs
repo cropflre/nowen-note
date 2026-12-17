@@ -169,6 +169,7 @@ export function assertStagedNativeFpkDir(workDir, expected) {
         'cmd/main',
         'cmd/install_init',
         'cmd/install_callback',
+        'cmd/migrate-state.cjs',
         'cmd/uninstall_init',
         'cmd/uninstall_callback',
         'cmd/upgrade_init',

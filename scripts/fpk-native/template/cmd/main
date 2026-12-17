@@ -42,6 +42,14 @@ DATA_DIR_CONF="${PKG_VAR}/data-dir.conf"
 UPDATER_STATE_DIR="${PKG_VAR}/updater"
 MAX_LOG_BYTES=$((10 * 1024 * 1024))
 
+startup_error() {
+    printf '%s\n' "$1" >&2
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "$1" > "$TRIM_TEMP_LOGFILE" || true
+    fi
+    exit 1
+}
+
 log_msg() {
     mkdir -p "$PKG_VAR"
     printf '[%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG_FILE"
@@ -61,54 +69,44 @@ rotate_log_if_needed() {
 # 确定持久化数据目录：
 #   1. 显式传入 NOWEN_DATA_DIR 时直接使用（测试或高级配置）
 #   2. 否则沿用首次启动写入的 data-dir.conf，防止升级后数据目录漂移
-#   3. 首次启动优先选择飞牛挂载的可写数据共享目录，否则回退到 ${TRIM_PKGVAR}/data
+#   3. 首次启动优先选择飞牛为本包声明的共享目录，未提供共享路径时使用 ${TRIM_PKGVAR}/data
 resolve_data_dir() {
     if [ -n "${NOWEN_DATA_DIR:-}" ]; then
         printf '%s' "$NOWEN_DATA_DIR"
         return 0
     fi
 
-    if [ -s "$DATA_DIR_CONF" ]; then
+    # 已记录的目录是权威位置。挂载丢失或权限异常时不能新建空库或覆盖配置。
+    if [ -e "$DATA_DIR_CONF" ] || [ -L "$DATA_DIR_CONF" ]; then
         local saved
-        saved="$(head -n 1 "$DATA_DIR_CONF" | tr -d '\r\n')"
-        if [ -n "$saved" ] && mkdir -p "$saved" 2>/dev/null && [ -w "$saved" ]; then
-            printf '%s' "$saved"
-            return 0
+        if [ -L "$DATA_DIR_CONF" ] || [ ! -f "$DATA_DIR_CONF" ] || [ ! -r "$DATA_DIR_CONF" ] ||
+            ! saved="$(head -n 1 "$DATA_DIR_CONF" | tr -d '\r\n')"; then
+            startup_error "无法读取原数据目录配置，请检查包用户权限后重试。"
         fi
+        if [[ "$saved" != /* ]] || [ ! -d "$saved" ] || [ ! -r "$saved" ] || [ ! -w "$saved" ] || [ ! -x "$saved" ]; then
+            startup_error "原数据目录不可用，请检查挂载和包用户读写权限后重试。"
+        fi
+        printf '%s' "$saved"
+        return 0
     fi
 
-    local chosen=""
+    local chosen="${PKG_VAR}/data"
     if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
-        local IFS=':'
+        local -a shares
         local share_path
-        for share_path in $TRIM_DATA_SHARE_PATHS; do
-            [ -n "$share_path" ] || continue
-            case "$share_path" in
-                */data)
-                    if mkdir -p "$share_path" 2>/dev/null && [ -w "$share_path" ]; then
-                        chosen="$share_path"
-                        break
-                    fi
-                    ;;
+        IFS=':' read -r -a shares <<< "$TRIM_DATA_SHARE_PATHS"
+        for share_path in "${shares[@]}"; do
+            case "${share_path%/}" in
+                */"$APP_NAME"/data) chosen="${share_path%/}"; break ;;
+                */"$APP_NAME") chosen="${share_path%/}/data" ;;
             esac
         done
-        if [ -z "$chosen" ]; then
-            for share_path in $TRIM_DATA_SHARE_PATHS; do
-                [ -n "$share_path" ] || continue
-                if mkdir -p "${share_path}/data" 2>/dev/null && [ -w "${share_path}/data" ]; then
-                    chosen="${share_path}/data"
-                    break
-                fi
-            done
-        fi
     fi
 
-    if [ -z "$chosen" ]; then
-        chosen="${PKG_VAR}/data"
+    if ! mkdir -p "$chosen" || [ ! -r "$chosen" ] || [ ! -w "$chosen" ] || [ ! -x "$chosen" ]; then
+        startup_error "应用数据目录不可用，请检查挂载和包用户权限后重试。"
     fi
-
-    mkdir -p "$chosen"
-    printf '%s\n' "$chosen" > "$DATA_DIR_CONF"
+    printf '%s\n' "$chosen" > "$DATA_DIR_CONF" || startup_error "无法保存数据目录配置，请检查包用户权限。"
     printf '%s' "$chosen"
 }
 
@@ -149,8 +147,11 @@ ensure_jwt_secret() {
         return 0
     fi
 
-    if [ -s "$secret_file" ] && [ "$(wc -c < "$secret_file")" -ge 16 ]; then
-        JWT_SECRET="$(tr -d '\r\n' < "$secret_file")"
+    if [ -e "$secret_file" ] || [ -L "$secret_file" ]; then
+        if [ -L "$secret_file" ] || [ ! -f "$secret_file" ] || [ ! -r "$secret_file" ] ||
+            ! JWT_SECRET="$(tr -d '\r\n' < "$secret_file")" || [ "${#JWT_SECRET}" -lt 16 ]; then
+            startup_error "原登录密钥不可读或不完整，已保留原文件。请检查权限或从备份恢复。"
+        fi
         export JWT_SECRET
         log_msg "JWT_SECRET loaded from persisted secret file"
         return 0
@@ -164,7 +165,7 @@ ensure_jwt_secret() {
     fi
 
     (
-        umask 077
+        set -C
         printf '%s' "$new_secret" > "$secret_file"
     )
     chmod 600 "$secret_file" 2>/dev/null || true
@@ -267,6 +268,12 @@ fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(1000) })
 }
 
 start_app() {
+    umask 077
+    if [ -L "$RUNTIME_DIR" ] || [ -L "$UPDATER_STATE_DIR" ] ||
+        [ ! -w "$PKG_VAR" ] || [ ! -x "$PKG_VAR" ] || [ ! -r "$PKG_VAR" ] ||
+        [ -L "$LOG_FILE" ] || { [ -e "$LOG_FILE" ] && [ ! -w "$LOG_FILE" ]; }; then
+        startup_error "应用运行目录或日志不可写，请先迁移旧数据权限。"
+    fi
     rotate_log_if_needed
 
     local existing_pid
@@ -283,6 +290,10 @@ start_app() {
 
     local data_dir
     data_dir="$(resolve_data_dir)"
+    if [ -L "$data_dir/nowen-note.db" ] || { [ -e "$data_dir/nowen-note.db" ] &&
+        { [ ! -r "$data_dir/nowen-note.db" ] || [ ! -w "$data_dir/nowen-note.db" ]; }; }; then
+        startup_error "旧数据库无法读写，请先迁移旧数据权限。"
+    fi
     prepare_runtime_workspace "$data_dir"
     ensure_jwt_secret "$data_dir"
 

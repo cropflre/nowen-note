@@ -74,10 +74,32 @@ scripts/fpk-native/
 ### 只读程序目录与持久化数据隔离
 
 - 程序本体位于 `${TRIM_APPDEST}`（只读，升级时由飞牛覆盖替换）。
-- 持久化数据优先写入飞牛分配的可写 `data-share`（`.../data`），否则回退到 `${TRIM_PKGVAR}/data`，并在首次启动后记录于 `${TRIM_PKGVAR}/data-dir.conf`，确保后续升级数据目录不会漂移。
+- 首次启动优先选择飞牛为本包声明的 `data-share`（`.../data`），没有声明共享路径时使用 `${TRIM_PKGVAR}/data`，并在首次启动后记录于 `${TRIM_PKGVAR}/data-dir.conf`，确保后续升级数据目录不会漂移。
 - 启动脚本在 `${TRIM_PKGVAR}/runtime` 下通过符号链接把 `data` 指向持久化目录，并把 `package.json`、`backend`、`frontend`、`packages` 指向 `${TRIM_APPDEST}/server/*`，让后端在完全保持 `server` 模式（不设置 `ELECTRON_USER_DATA`）下零侵入落盘。
 - 首次启动会自动生成高熵 `.jwt_secret`（权限 `0600`）并持久保存在数据目录，不写入日志。
 - 若检测到数据库 schema 版本高于当前安装包（降级保护，退出码 `78`），自动切换到 `startup-check.js --serve` 提示页，避免强行打开损坏数据。
+
+### 保留数据重装和升级（启动错误 10330）
+
+安装和升级回调共用 [migrate-state.cjs](template/cmd/migrate-state.cjs)，保持 [飞牛要求的包用户模式](https://developer.fnnas.com/docs/faq/)。先停止旧服务，备份配置、密钥、数据库和附件，确保迁移期间没有其他进程读写这些文件。
+
+- 自动迁移范围包括本包的 `etc`、`var` 下的目录配置、日志、PID、更新状态、私有数据，以及本包共享目录下的 `data`。运行目录只调整目录本身。不会根据 `data-dir.conf`、`NOWEN_DATA_DIR` 或用户授权路径递归修改外部目录。
+- 旧文件可读、父目录可写时，包用户通过同目录临时副本和原子替换接管文件。请至少预留最大旧文件大小的可用空间。目录及已有可执行文件权限为 `0700`，普通文件和登录密钥为 `0600`。系统持有的共享目录需要给包用户读写和进入权限。
+- 旧目录不可用、旧配置不可读或密钥损坏时，启动会停止，并通过 `TRIM_TEMP_LOGFILE` 提示原因。不要删除配置、密钥或数据库来绕过错误。
+
+#### 管理员一次性修复
+
+仅在包用户无法读取旧文件（如 root 独占的 `0600` 密钥）或不能写入旧目录时使用。该工具只支持正式包名 `nowen-note`，需要飞牛已创建同名包用户及应用目录。它从系统账户查询 UID/GID，只认 `/var/apps/nowen-note` 的标准目录和对应存储卷路径，拒绝数据树中的软链接、多重硬链接和特殊文件。它不会启动服务。
+
+1. 在应用中心停用弄文笔记，确认没有旧容器或进程占用该数据库，并完成备份。
+2. 将本仓库的 [migrate-state.cjs](template/cmd/migrate-state.cjs) 从可信来源复制到 NAS 仅管理员可写的目录。使用可信、仅管理员可写的 Node.js 24 运行时。不要以 root 执行包用户可改写的脚本或二进制。
+3. 在该目录中以管理员身份执行以下命令。根据实际位置替换 Node.js 路径。
+
+```bash
+sudo /usr/bin/node ./migrate-state.cjs --repair
+```
+
+4. 成功后在应用中心重试安装或升级，用包用户启动。打开 `http://NAS地址:3501/`，检查原账号、笔记正文和附件，编辑一篇测试笔记并重启复核。遇到挂载缺失、链接异常或包用户不存在时先检查系统目录和账户，切勿对整个共享目录执行递归改权。
 
 ## 三、测试验证
 
@@ -85,7 +107,7 @@ scripts/fpk-native/
 # 运行脚本与生命周期单元测试
 npm run test:fpk-native
 
-# 在纯净 debian:12-slim 容器中端到端模拟飞牛非 root 启停、健康检查、密钥保密与升级重启
+# 在 debian:12-slim 中验证包用户启停、旧数据重装、升级、管理员修复和链接拒绝
 npm run fpk:native -- --arch x86 --stage-only --verify-in-debian
 ```
 

@@ -1,9 +1,13 @@
 #!/bin/bash
 set -euo pipefail
+umask 077
 
-### Called after installation. Ensure runtime state directory exists.
-if [ -n "${TRIM_PKGVAR:-}" ]; then
-    mkdir -p "${TRIM_PKGVAR}/data" "${TRIM_PKGVAR}/updater"
-    chmod 700 "${TRIM_PKGVAR}/updater" 2>/dev/null || true
-fi
-exit 0
+# 保留数据重装与升级共用迁移逻辑，服务始终按 config/privilege 使用包用户。
+case "$(uname -m)" in
+    x86_64|amd64) arch=x86_64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) exit 1 ;;
+esac
+node_bin="${TRIM_APPDEST}/bin/${arch}/node"
+if [ ! -x "$node_bin" ]; then node_bin="${TRIM_APPDEST}/bin/node"; fi
+"$node_bin" "$(dirname "$0")/migrate-state.cjs"
