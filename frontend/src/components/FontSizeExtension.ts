@@ -35,12 +35,14 @@
  *   useEditor({ extensions: [..., ...TextStyleKit] })
  */
 import { Extension } from "@tiptap/core";
+import { DOMSerializer } from "@tiptap/pm/model";
 import {
   TextStyle,
   Color,
   FontFamily as FontFamilyBase,
   FontSize as FontSizeBase,
 } from "@tiptap/extension-text-style";
+import { hasLowContrastOnDark } from "@/lib/pasteForegroundColor";
 import { TableFidelityExtension } from "@/components/extensions/TableFidelityExtensions";
 import { RichTextLayoutExtensions } from "@/components/extensions/RichTextLayoutExtensions";
 
@@ -55,6 +57,19 @@ declare module "@tiptap/core" {
     };
   }
 }
+
+// 只标记编辑器视图，复制、导出和保存仍使用原来的颜色。
+const EditorTextStyle = TextStyle.extend({
+  addMarkView() {
+    return ({ mark, view, inline }) => {
+      const rendered = DOMSerializer.renderSpec(view.dom.ownerDocument, mark.type.spec.toDOM!(mark, inline));
+      if (hasLowContrastOnDark(rendered.dom.style.color)) {
+        rendered.dom.classList.add("low-contrast-on-dark");
+      }
+      return rendered;
+    };
+  },
+});
 
 /** 字体族值合法性校验：阻止 CSS 注入与超长属性，仅允许标准字体名与逗号分隔回退栈 */
 const FORBIDDEN_FONT_FAMILY_RE = /[;{}<>\\]|url\s*\(|expression\s*\(|import\b|[\r\n\t]/i;
@@ -166,7 +181,7 @@ const ClearInlineFormatHotkey = Extension.create({
  * `setHighlight({ color })` / `unsetHighlight()` 即可。
  */
 export const TextStyleKit = [
-  TextStyle,
+  EditorTextStyle,
   Color,
   FontFamily,
   FontSize,

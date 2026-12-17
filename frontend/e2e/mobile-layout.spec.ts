@@ -304,3 +304,50 @@ for (const scenario of navigationRailCases) {
     });
   });
 }
+
+test("mobile dark mode keeps rich text readable without changing saved colors", async ({ page, request }) => {
+  const headers = { Authorization: `Bearer ${tokens.token}` };
+  const paragraph = (text: string, color?: string, highlight?: string) => {
+    const marks = [];
+    if (color) marks.push({ type: "textStyle", attrs: { color } });
+    if (highlight) marks.push({ type: "highlight", attrs: { color: highlight } });
+    return { type: "paragraph", content: [{ type: "text", text, marks }] };
+  };
+  const content = JSON.stringify({ type: "doc", content: [
+    paragraph("深色文字", "#0f172a"),
+    paragraph("123456", "rgb(17, 24, 39)"),
+    paragraph("普通正文"),
+    paragraph("彩色标注", "#ef4444"),
+    paragraph("高亮文字", "#111827", "#fef9c3"),
+  ] });
+  const response = await request.post("/api/notes", { headers, data: {
+    notebookId: "assets-qa-notebook", title: "Mobile text contrast", contentFormat: "tiptap-json", content,
+  } });
+  expect(response.ok()).toBe(true);
+  const { id, content: savedContent } = await response.json();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(({ token, refreshToken }) => {
+    localStorage.setItem("nowen-token", token);
+    localStorage.setItem("nowen-refresh-token", refreshToken);
+    localStorage.setItem("nowen-note-theme", "dark");
+  }, tokens);
+  await page.goto(`/notes/${id}`);
+  const rich = page.locator(".note-theme-surface .ProseMirror");
+  const darkText = rich.getByText("深色文字", { exact: true });
+  await expect(darkText).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(darkText).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(rich.getByText("123456")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(rich.getByText("普通正文")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(rich.getByText("彩色标注")).toHaveCSS("color", "rgb(239, 68, 68)");
+  await expect(rich.getByText("高亮文字")).toHaveCSS("color", "rgb(17, 24, 39)");
+  await rich.screenshot({ path: test.info().outputPath("mobile-dark-text.png") });
+
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  await expect(darkText).toHaveCSS("color", "rgb(15, 23, 42)");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expect(darkText).toHaveCSS("color", "rgb(15, 23, 42)");
+  const saved = await request.get(`/api/notes/${id}`, { headers });
+  expect((await saved.json()).content).toBe(savedContent);
+});

@@ -125,6 +125,21 @@ html[data-note-theme]:not([data-note-theme="default"]) .note-theme-surface .nowe
 }
 
 @media (max-width: 767px) {
+  /* 默认暗色正文用白色，单独选择的笔记主题保留自己的正文色。 */
+  html.dark:is(:not([data-note-theme]), [data-note-theme="default"]) .note-theme-surface:not([data-note-theme]) .ProseMirror.prose,
+  html.dark .note-theme-surface[data-note-theme="default"] .ProseMirror.prose {
+    --pm-text: #fff;
+  }
+
+  /* 深色行内前景继承正文、标题或链接的颜色，不覆盖明亮的高亮底色上的深色字。 */
+  html.dark .note-theme-surface .ProseMirror.prose .low-contrast-on-dark:not(mark *) {
+    color: inherit !important;
+  }
+
+  html.dark .note-theme-surface .ProseMirror.prose .low-contrast-on-dark mark[data-color] {
+    color: #111827 !important;
+  }
+
   html[data-note-theme]:not([data-note-theme="default"]) .note-theme-surface .ProseMirror,
   html[data-note-theme]:not([data-note-theme="default"]) .note-theme-surface .nowen-md-preview,
   html[data-note-theme]:not([data-note-theme="default"]) .note-theme-surface .nowen-md-editor .cm-content,

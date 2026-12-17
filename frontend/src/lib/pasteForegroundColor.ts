@@ -123,6 +123,31 @@ export function parseCssForegroundColor(rawValue: string): RgbColor | null {
   return null;
 }
 
+function linearChannel(channel: number): number {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  return 0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b);
+}
+
+// Default dark note background (#0d1117). Composite translucent text before checking contrast.
+const darkBackground = { r: 13, g: 17, b: 23 };
+const darkLuminance = relativeLuminance(darkBackground.r, darkBackground.g, darkBackground.b);
+
+export function hasLowContrastOnDark(value: string): boolean {
+  const color = parseCssForegroundColor(value);
+  if (!color || color.a === 0) return false;
+  const { r, g, b, a } = color;
+  const foreground = relativeLuminance(
+    r * a + darkBackground.r * (1 - a),
+    g * a + darkBackground.g * (1 - a),
+    b * a + darkBackground.b * (1 - a),
+  );
+  return (foreground + 0.05) / (darkLuminance + 0.05) < 4.5;
+}
+
 /** Convert legacy <font color> into a span style before the paste sanitizer removes the tag. */
 export function normalizeLegacyFontColors(html: string): string {
   if (!html || typeof DOMParser === "undefined") return html;
