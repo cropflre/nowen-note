@@ -154,7 +154,7 @@ jobs:
       - name: V3 foundation tests
         working-directory: backend
         run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/application-v3-foundation.test.ts
-      - name: V3 1.5.3 runtime and isolation contracts
+      - name: V3 runtime and isolation contracts
         working-directory: backend
         run: |
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/application-v3-runtime.test.ts
@@ -227,7 +227,7 @@ jobs:
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
-      - name: 1.5.3 host browser acceptance
+      - name: Current host browser acceptance
         working-directory: frontend
         run: npx playwright test --config playwright.plugin-apps.config.ts --reporter=line
       - uses: actions/upload-artifact@v4

@@ -1,5 +1,7 @@
+import { version } from "../../package.json";
+
 export const PLUGIN_API_VERSION = 2;
-export const NOWEN_VERSION = "1.6.0";
+export const NOWEN_VERSION = version;
 export const EXTENSION_V21_TARGET_NOWEN_VERSION = "1.6.0";
 
 export interface ExtensionPlatformFeatureFlags {

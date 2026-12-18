@@ -1,4 +1,4 @@
-// Disposable 1.5.3 host using production version checks and defaults. Not a product entrypoint.
+// Disposable host using production version checks and defaults. Not a product entrypoint.
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";

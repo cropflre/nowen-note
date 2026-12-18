@@ -7,7 +7,7 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-test("1.5.3 host installs CLI package and runs an isolated, persistent app through production routes", async ({ page }) => {
+test("current host installs CLI package and runs an isolated, persistent app through production routes", async ({ page }) => {
   const root = path.resolve(".."), directory = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-v3-browser-"));
   expect(path.dirname(directory)).toBe(path.resolve(os.tmpdir()));
   const executable = process.env.NOWEN_QA_NODE || process.execPath;
@@ -28,12 +28,12 @@ test("1.5.3 host installs CLI package and runs an isolated, persistent app throu
     expect(registered.ok()).toBe(true); const account = await registered.json();
     const headers = { Authorization: `Bearer ${account.token}` };
     const features = await (await page.request.get(`${url}/api/plugins/features`, { headers })).json();
-    expect(features.currentNowenVersion).toBe("1.5.3");
+    const uiVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+    expect(features.currentNowenVersion).toBe(uiVersion);
     expect(features.applicationV3).toEqual({ core: true, appPages: true, dashboardWidgets: true, pluginData: true, inspectors: false });
-    expect(features.extensionsV21).toBe(false);
+    expect(features.extensionsV21).toBe(true);
     const artifact = path.join(root, "examples/plugins/hello-nowen-app/dist/nowenlab.hello-app-0.1.0.nowen-plugin");
     expect(fs.existsSync(artifact), "Pack Hello Nowen App with the existing CLI before running this test").toBe(true);
-    const uiVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
     await page.goto(url); await page.evaluate(version => { localStorage.setItem("i18nextLng", "en"); localStorage.setItem("nowen-seen-version", version); }, uiVersion); await page.reload();
     await page.getByPlaceholder("admin", { exact: true }).fill("v3_browser"); await page.locator("input[type=password]").fill("v3-browser-test-password"); await page.locator("button[type=submit]").click();
     await expect(page.getByRole("textbox", { name: "Note Title", exact: true })).toHaveValue("欢迎使用 Nowen Note");

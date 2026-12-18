@@ -72,7 +72,7 @@ test("editor actions run in both editors, save, undo and refuse stale results", 
     await page.keyboard.press("ControlOrMeta+z");
     await expect(markdown).not.toContainText("会议纪要");
     await expect.poll(() => saved(markdownNote.id), { timeout: 15000 }).not.toContain("会议纪要");
-    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+y");
     await expect(markdown).toContainText("会议纪要");
     await expect.poll(() => saved(markdownNote.id), { timeout: 15000 }).toContain("## 会议纪要");
 

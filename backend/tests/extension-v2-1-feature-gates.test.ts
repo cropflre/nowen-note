@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { nowenVersionSatisfies } from "../src/plugins/manifest";
 import { getExtensionPlatformFeatureFlags } from "../src/plugins/featureFlags";
 import { EXTENSION_V21_TARGET_NOWEN_VERSION, NOWEN_VERSION } from "../src/plugins/types";
 
@@ -84,7 +85,7 @@ test("dependent V2.1 gates cannot bypass their parent capability when parent is 
   });
 });
 
-test("1.6.0 host meets the V2.1 compatibility target", () => {
-  assert.equal(NOWEN_VERSION, "1.6.0");
+test("current host meets the V2.1 compatibility target", () => {
+  assert.ok(nowenVersionSatisfies(`>=${EXTENSION_V21_TARGET_NOWEN_VERSION}`, NOWEN_VERSION));
   assert.equal(EXTENSION_V21_TARGET_NOWEN_VERSION, "1.6.0");
 });
