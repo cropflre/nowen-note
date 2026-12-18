@@ -75,6 +75,7 @@ import {
   usesThreeColumnFolderNavigation,
   type NoteWorkspaceLayoutMode,
 } from "@/lib/noteWorkspaceLayout";
+import { useKnowledgeTreeReload } from "@/hooks/useKnowledgeTreeReload";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { APP_PATH_CHANGED_EVENT } from "@/lib/appPathNavigation";
 import { getCurrentExcelAppRoute, pushExcelAppPath } from "@/lib/excelDeepLink";
@@ -1675,7 +1676,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   const [folderScopeMode, setFolderScopeMode] = useState<ThreeColumnFolderScopeMode>(
     loadThreeColumnFolderScopeMode,
   );
-  const [folderTreeNodes, setFolderTreeNodes] = useState<KnowledgeTreeNode[]>([]);
+  const { nodes: folderTreeNodes } = useKnowledgeTreeReload(
+    "list", !isMobileLocalMode(), undefined, state.folderTreeRefreshToken,
+  );
   const [unlockedFolderIds, setUnlockedFolderIds] = useState<Set<string>>(
     loadUnlockedFolderIds,
   );
@@ -1725,48 +1728,6 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     window.addEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, syncUnlockedFolders);
     return () => window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, syncUnlockedFolders);
   }, []);
-
-  useEffect(() => {
-    if (isMobileLocalMode()) {
-      setFolderTreeNodes([]);
-      return;
-    }
-
-    let active = true;
-    const reload = async () => {
-      try {
-        const requestedWorkspace = getCurrentWorkspace();
-        const [ownedResult, sharedResult] = await Promise.allSettled([
-          knowledgeTreeApi.list(),
-          knowledgeTreeApi.listShared(),
-        ]);
-        if (requestedWorkspace !== getCurrentWorkspace()) return;
-        if (ownedResult.status === "rejected") throw ownedResult.reason;
-        const sharedNodes = sharedResult.status === "fulfilled" ? sharedResult.value.nodes : [];
-        const merged = Array.from(new Map(
-          [...ownedResult.value.nodes, ...sharedNodes].map((node) => [node.id, node]),
-        ).values());
-        if (active) setFolderTreeNodes(merged);
-      } catch (error) {
-        console.warn("[NoteList] load knowledge tree context failed", error);
-        if (active) setFolderTreeNodes([]);
-      }
-    };
-
-    const refresh = () => void reload();
-    const resetWorkspace = () => {
-      setFolderTreeNodes([]);
-      refresh();
-    };
-    void reload();
-    window.addEventListener("nowen:workspace-changed", resetWorkspace);
-    window.addEventListener("nowen:knowledge-tree-changed", refresh);
-    return () => {
-      active = false;
-      window.removeEventListener("nowen:workspace-changed", resetWorkspace);
-      window.removeEventListener("nowen:knowledge-tree-changed", refresh);
-    };
-  }, [state.notesRefreshToken]);
 
   const visibleFolderTreeNodes = useMemo(
     () => hideLockedFolderDescendants(folderTreeNodes, unlockedFolderIds),

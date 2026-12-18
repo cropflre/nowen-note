@@ -2,6 +2,7 @@ import React, { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import NoteList from "../NoteList";
+import { useKnowledgeTreeReload } from "@/hooks/useKnowledgeTreeReload";
 import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import type { Note, NoteListItem } from "@/types";
 
@@ -10,6 +11,8 @@ const mock = vi.hoisted(() => ({
   state: {} as ReturnType<typeof import("@/store/AppContext")["useApp"]>["state"],
   listeners: new Set<() => void>(),
   getNotes: vi.fn(),
+  tree: vi.fn(async () => ({ nodes: [] })),
+  shared: vi.fn(async () => ({ nodes: [] })),
   search: vi.fn(),
   t: (key: string) => key,
 }));
@@ -36,7 +39,7 @@ vi.mock("@/lib/api", () => ({
   isNativeCapacitor: () => false, isAndroidInvalidServerUrl: () => false, broadcastLogout: vi.fn(),
 }));
 vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: {
-  list: async () => ({ nodes: [] }), listShared: async () => ({ nodes: [] }),
+  list: mock.tree, listShared: mock.shared,
 } }));
 vi.mock("@/hooks/useUserPreferences", () => ({ useUserPreferences: () => ({
   prefs: { showNoteListUpdatedTime: true, showNoteListDividers: false, noteListTitleOnly: false }, setPref: vi.fn(),
@@ -97,6 +100,29 @@ describe("three-column note list reveal", () => {
     host.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("shares tree reads with the mobile drawer but refreshes the note list independently", async () => {
+    const loaded = vi.fn();
+    function Drawer() {
+      useKnowledgeTreeReload("mobile", true, loaded);
+      return null;
+    }
+    mock.getNotes.mockResolvedValue([]);
+    update({ folderTreeRefreshToken: 0 });
+    await act(async () => root.render(<><NoteList /><Drawer /></>));
+    expect(mock.tree).toHaveBeenCalledTimes(1);
+    expect(mock.shared).toHaveBeenCalledTimes(1);
+    await act(async () => window.dispatchEvent(new Event("nowen:knowledge-tree-changed")));
+    expect(loaded).toHaveBeenCalledTimes(2);
+    mock.getNotes.mockClear();
+    await act(async () => update({ notesRefreshToken: 1 }));
+    expect(mock.getNotes).toHaveBeenCalledOnce();
+    expect(mock.tree).toHaveBeenCalledTimes(2);
+    expect(mock.shared).toHaveBeenCalledTimes(2);
+    await act(async () => update({ notesRefreshToken: 2, folderTreeRefreshToken: 1 }));
+    expect(mock.tree).toHaveBeenCalledTimes(3);
+    expect(mock.shared).toHaveBeenCalledTimes(3);
   });
 
   it("waits for the selected directory response, then reveals once and allows explicit repeat reveal", async () => {

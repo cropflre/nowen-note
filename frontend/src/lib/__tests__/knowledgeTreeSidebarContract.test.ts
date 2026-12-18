@@ -32,8 +32,9 @@ describe("knowledge tree sidebar contract", () => {
     const panel = source("../../components/KnowledgeTreePanel.tsx");
     const mobilePanel = source("../../components/MobileKnowledgeTreePanel.tsx");
     expect(panel).toContain('data-nowen-knowledge-tree="embedded"');
-    expect(panel).toContain("loadKnowledgeTreeOnEntry(load)");
-    expect(mobilePanel).toContain("loadKnowledgeTreeOnEntry(load)");
+    expect(panel).toContain("useKnowledgeTreeReload(variant, surfaceActive, onTreeLoaded)");
+    expect(mobilePanel).toContain("useKnowledgeTreeReload(variant, surfaceActive, onTreeLoaded)");
+    expect(source("../../hooks/useKnowledgeTreeReload.ts")).toContain("loadKnowledgeTreeOnEntry(load)");
     expect(panel).toContain('{t("auditI18n.contentUnavailable")}');
     expect(panel).toContain('{t("auditI18n.reload")}');
     expect(zhAudit).toMatchObject({ contentUnavailable: "内容暂时未加载", reload: "重新加载" });

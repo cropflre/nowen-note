@@ -81,6 +81,8 @@ interface AppState {
   mobileSidebarOpen: boolean;
   /** 全局"笔记列表刷新"令牌：递增时 NoteList 会重新拉取当前视图的列表 */
   notesRefreshToken: number;
+  /** 普通列表刷新同时更新目录上下文，已广播目录变更的操作无需再读一次。 */
+  folderTreeRefreshToken: number;
   /** 顶部笔记标签页 V1：只保存元信息，不保存正文/编辑器状态。 */
   openNoteTabs: OpenNoteTab[];
   /** 桌面端编辑区分屏：V1 支持一个副分屏，主分屏仍跟随 activeNote。 */
@@ -126,7 +128,7 @@ type Action =
   | { type: "SET_LAST_SYNCED"; payload: string }
   | { type: "SET_MOBILE_VIEW"; payload: MobileView }
   | { type: "SET_MOBILE_SIDEBAR"; payload: boolean }
-  | { type: "TRIGGER_REFRESH_NOTES" }
+  | { type: "TRIGGER_REFRESH_NOTES"; treeNotified?: boolean }
   | { type: "OPEN_NOTE_TAB"; payload: OpenNoteTab }
   | { type: "CLOSE_NOTE_TAB"; payload: string }
   | { type: "UPDATE_NOTE_TAB"; payload: Partial<OpenNoteTab> & { id: string } }
@@ -228,6 +230,7 @@ const initialState: AppState = {
   mobileView: "list",
   mobileSidebarOpen: false,
   notesRefreshToken: 0,
+  folderTreeRefreshToken: 0,
   openNoteTabs: [],
   editorSplit: null,
 };
@@ -248,6 +251,7 @@ function reducer(state: AppState, action: Action): AppState {
         noteLoading: pendingLocked ? false : state.noteLoading,
         noteLoadingState: pendingLocked ? createIdleNoteLoadingState() : state.noteLoadingState,
         notesRefreshToken: state.notesRefreshToken + 1,
+        folderTreeRefreshToken: state.folderTreeRefreshToken + 1,
       };
     }
     case "INVALIDATE_CONVERTED_NOTE":
@@ -260,6 +264,7 @@ function reducer(state: AppState, action: Action): AppState {
         noteLoading: state.noteLoadingState.pendingNoteId === action.payload ? false : state.noteLoading,
         noteLoadingState: state.noteLoadingState.pendingNoteId === action.payload ? createIdleNoteLoadingState() : state.noteLoadingState,
         notesRefreshToken: state.notesRefreshToken + 1,
+        folderTreeRefreshToken: state.folderTreeRefreshToken + 1,
       };
     case "SET_NOTEBOOKS":
       return {
@@ -443,7 +448,11 @@ function reducer(state: AppState, action: Action): AppState {
     case "SET_MOBILE_SIDEBAR":
       return { ...state, mobileSidebarOpen: action.payload };
     case "TRIGGER_REFRESH_NOTES":
-      return { ...state, notesRefreshToken: state.notesRefreshToken + 1 };
+      return {
+        ...state,
+        notesRefreshToken: state.notesRefreshToken + 1,
+        folderTreeRefreshToken: action.treeNotified ? state.folderTreeRefreshToken : state.folderTreeRefreshToken + 1,
+      };
     case "OPEN_NOTE_TAB": {
       const incoming = action.payload;
       if (!isConversionMetadataSafe(incoming)) return state;
@@ -703,6 +712,7 @@ export function useAppActions() {
       }).catch(console.error);
     },
     /** 触发 NoteList 重新拉取当前视图的笔记列表 */
-    refreshNotes: () => dispatch({ type: "TRIGGER_REFRESH_NOTES" }),
+    refreshNotes: (options?: { treeNotified?: boolean }) =>
+      dispatch({ type: "TRIGGER_REFRESH_NOTES", treeNotified: options?.treeNotified }),
   }), [dispatch]);
 }

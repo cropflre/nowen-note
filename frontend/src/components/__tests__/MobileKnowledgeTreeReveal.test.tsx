@@ -8,7 +8,7 @@ import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const mock = vi.hoisted(() => ({
-  list: vi.fn(), createTemplate: vi.fn(), getNote: vi.fn(),
+  list: vi.fn(), listShared: vi.fn(async () => ({ nodes: [] })), createTemplate: vi.fn(), getNote: vi.fn(),
   actions: {
     setActiveNote: vi.fn(), setSelectedNotebook: vi.fn(), setSelectedKnowledgeTreeParent: vi.fn(),
     setSearchQuery: vi.fn(), setViewMode: vi.fn(), openNoteTab: vi.fn(), setMobileSidebar: vi.fn(),
@@ -17,7 +17,7 @@ const mock = vi.hoisted(() => ({
   state: { viewMode: "all", searchQuery: "", selectedNotebookId: null, activeNote: null, notebooks: [], noteListCollapsed: false },
 }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: mock.state }), useAppActions: () => mock.actions }));
-vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { list: mock.list, listShared: async () => ({ nodes: [] }) } }));
+vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { list: mock.list, listShared: mock.listShared } }));
 vi.mock("@/lib/noteTemplatesApi", () => ({ noteTemplatesApi: { createNote: mock.createTemplate } }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
@@ -113,6 +113,7 @@ describe("quick browse document reveal", () => {
   });
 
   it.each(["desktop", "mobile"] as const)("%s template creation selects its actual location and selects the title for rename", async (variant) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes(variant === "desktop" ? "min-width" : "max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const parent = node("parent", null, "编码3342");
     const created = node("created", "parent", "产品测试模板");
     let nodes = [parent];
@@ -130,6 +131,9 @@ describe("quick browse document reveal", () => {
     expect(input?.value).toBe(created.title);
     expect([input?.selectionStart, input?.selectionEnd]).toEqual([0, created.title.length]);
     expect(mock.createTemplate).toHaveBeenCalledWith("template-1", "parent");
+    // Initial mount and one refresh after creation, including the shared tree.
+    expect(mock.list).toHaveBeenCalledTimes(2);
+    expect(mock.listShared).toHaveBeenCalledTimes(2);
     if (variant === "mobile") expect(mock.actions.setMobileSidebar).toHaveBeenLastCalledWith(true);
   });
 

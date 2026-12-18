@@ -1,4 +1,3 @@
-import i18next from "i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -92,7 +91,7 @@ import {
   knowledgeTreeApi,
   type KnowledgeTreeNode,
 } from "@/lib/knowledgeTreeApi";
-import { loadKnowledgeTreeOnEntry } from "@/lib/knowledgeTreeInitialLoad";
+import { KNOWLEDGE_TREE_CHANGED_EVENT, useActiveSidebarSurface, useKnowledgeTreeReload } from "@/hooks/useKnowledgeTreeReload";
 import { isActiveKnowledgeTreeDocument } from "@/lib/knowledgeTreeModel";
 import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
 import {
@@ -158,8 +157,7 @@ import {
 import { useApp, useAppActions } from "@/store/AppContext";
 
 export const FOCUS_KNOWLEDGE_TREE_EVENT = "nowen:focus-knowledge-tree";
-export const KNOWLEDGE_TREE_CHANGED_EVENT = "nowen:knowledge-tree-changed";
-const KNOWLEDGE_TREE_LOADING_EVENT = "nowen:knowledge-tree-loading";
+export { KNOWLEDGE_TREE_CHANGED_EVENT };
 const DESKTOP_COMPACT_TOOLBAR_WIDTH = 280;
 
 function buildChildren(nodes: KnowledgeTreeNode[]) {
@@ -213,23 +211,6 @@ function descendantsOf(nodeId: string, children: Map<string | null, KnowledgeTre
 
 function emitTreeChanged(reason: string) {
   window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_CHANGED_EVENT, { detail: { reason } }));
-}
-
-function useActiveSidebarSurface(variant: "desktop" | "mobile") {
-  const mediaQuery = variant === "desktop" ? "(min-width: 768px)" : "(max-width: 767px)";
-  const [active, setActive] = useState(() =>
-    typeof window === "undefined" ? variant === "desktop" : window.matchMedia(mediaQuery).matches,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia(mediaQuery);
-    const update = () => setActive(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, [mediaQuery]);
-
-  return active;
 }
 
 function MovePanel({
@@ -446,10 +427,6 @@ export function KnowledgeTreePanel({
   const handledImportRequestRef = useRef<number | null>(null);
   const handledTemplateCreateRequestRef = useRef<number | null>(null);
   const mobileActionsButtonRef = useRef<HTMLButtonElement>(null);
-  const [nodes, setNodes] = useState<KnowledgeTreeNode[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sharedLoadError, setSharedLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState(() => state.viewMode === "search" ? state.searchQuery : "");
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const [searchDisclosure, setSearchDisclosure] = useState(() => ({
@@ -488,6 +465,21 @@ export function KnowledgeTreePanel({
   const selectionAnchorRef = useRef<string | null>(null);
   const { menu, menuRef, openMenu, openMenuAt, closeMenu } = useContextMenu();
   const longPressRef = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const onTreeLoaded = useCallback((merged: KnowledgeTreeNode[], scope: string, sharedComplete: boolean) => {
+    const activeDraftParentId = draftParentIdRef.current;
+    const expandableNodeIds = new Set(
+      merged
+        .filter((node) => node.nodeType === "folder" || node.childCount > 0 || node.id === activeDraftParentId)
+        .map((node) => node.id),
+    );
+    initializeKnowledgeTreeExpansion(
+      scope,
+      merged.filter((node) => expandableNodeIds.has(node.id) && Boolean(node.isExpanded)).map((node) => node.id),
+      expandableNodeIds,
+      sharedComplete,
+    );
+  }, []);
+  const { nodes, setNodes, loading, error, sharedLoadError, reload } = useKnowledgeTreeReload(variant, surfaceActive, onTreeLoaded);
   const menuNode = menu.targetId ? nodes.find((candidate) => candidate.id === menu.targetId) || null : null;
   const expansionScope = getKnowledgeTreeExpansionScope();
   const subscribeExpansion = useCallback(
@@ -519,58 +511,6 @@ export function KnowledgeTreePanel({
     saveKnowledgeTreeExpansion(expansionScope, next);
   }, [expansionScope]);
 
-  const reload = useCallback(async (onEntry = false) => {
-    const requestExpansionScope = getKnowledgeTreeExpansionScope();
-    setLoading(true);
-    window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: true, variant } }));
-    setError(null);
-    try {
-      const load = async () => {
-        const results = await Promise.allSettled([
-          knowledgeTreeApi.list(),
-          knowledgeTreeApi.listShared(),
-        ]);
-        if (results[0].status === "rejected") throw results[0].reason;
-        return [results[0].value, results[1]] as const;
-      };
-      const [owned, sharedResult] = onEntry
-        ? await loadKnowledgeTreeOnEntry(load)
-        : await load();
-      const shared = sharedResult.status === "fulfilled" ? sharedResult.value.nodes : [];
-      setSharedLoadError(
-        sharedResult.status === "rejected"
-          ? sharedResult.reason?.message || i18next.t("knowledgeTreeUi.loadSharedFailed")
-          : null,
-      );
-      const merged = Array.from(
-        new Map([...owned.nodes, ...shared].map((node) => [node.id, node])).values(),
-      );
-      if (requestExpansionScope !== getKnowledgeTreeExpansionScope()) return;
-      const activeDraftParentId = draftParentIdRef.current;
-      const expandableNodeIds = new Set(
-        merged
-          .filter((node) => node.nodeType === "folder" || node.childCount > 0 || node.id === activeDraftParentId)
-          .map((node) => node.id),
-      );
-      setNodes(merged);
-      initializeKnowledgeTreeExpansion(
-        requestExpansionScope,
-        merged.filter((node) => expandableNodeIds.has(node.id) && Boolean(node.isExpanded)).map((node) => node.id),
-        expandableNodeIds,
-        sharedResult.status === "fulfilled",
-      );
-    } catch (requestError: any) {
-      setError(requestError?.message || i18next.t("knowledgeTreeUi.loadFailed"));
-    } finally {
-      setLoading(false);
-      window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: false, variant } }));
-    }
-  }, [variant]);
-
-  useEffect(() => {
-    if (surfaceActive) void reload(true);
-  }, [reload, surfaceActive]);
-
   useEffect(() => {
     if (variant !== "desktop" || workspaceSurface === "web") {
       setCompactDesktopToolbar(false);
@@ -589,17 +529,6 @@ export function KnowledgeTreePanel({
     observer.observe(root);
     return () => observer.disconnect();
   }, [variant, workspaceSurface]);
-
-  useEffect(() => {
-    if (!surfaceActive) return;
-    const refresh = () => void reload();
-    window.addEventListener("nowen:workspace-changed", refresh);
-    window.addEventListener(KNOWLEDGE_TREE_CHANGED_EVENT, refresh);
-    return () => {
-      window.removeEventListener("nowen:workspace-changed", refresh);
-      window.removeEventListener(KNOWLEDGE_TREE_CHANGED_EVENT, refresh);
-    };
-  }, [reload, surfaceActive]);
 
   useEffect(() => {
     const syncSortMode = () => setCurrentSortMode(loadKnowledgeTreeSortMode());
@@ -1027,7 +956,7 @@ export function KnowledgeTreePanel({
       clearSelection();
       emitTreeChanged("nodes-batch-deleted");
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.trashedItems", { count: selectedCount }));
     } catch (requestError: any) {
       toast.error(requestError?.message || t("knowledgeTreeUi.trashItemsFailed"));
@@ -1132,7 +1061,7 @@ export function KnowledgeTreePanel({
           if (importedSheet.noteType === "excel") pushExcelAppPath(importedSheet.resourceId);
           else pushSheetAppPath(importedSheet.resourceId);
           emitTreeChanged("node-imported-plus-menu");
-          actions.refreshNotes();
+          actions.refreshNotes({ treeNotified: true });
           actions.refreshNotebooks();
           return;
         }
@@ -1151,7 +1080,7 @@ export function KnowledgeTreePanel({
         revealCreatedKnowledgeTreeNote(parent?.id || null);
         activateNote(imported, parent?.id || null);
         emitTreeChanged("node-imported-plus-menu");
-        actions.refreshNotes();
+        actions.refreshNotes({ treeNotified: true });
         actions.refreshNotebooks();
       } catch (requestError: any) {
         toast.error(requestError?.message || t("knowledgeTreeUi.importFailed"));
@@ -1199,7 +1128,7 @@ export function KnowledgeTreePanel({
         emitTreeChanged("node-created-from-template");
         await reload();
         actions.refreshNotebooks();
-        actions.refreshNotes();
+        actions.refreshNotes({ treeNotified: true });
         try {
           activateNote(await api.getNote(result.noteId), templateCreateRequest.parentId, true);
           if (variant === "mobile") actions.setMobileSidebar(true);
@@ -1265,7 +1194,7 @@ export function KnowledgeTreePanel({
     emitTreeChanged("node-created-inline");
     await reload();
     actions.refreshNotebooks();
-    actions.refreshNotes();
+    actions.refreshNotes({ treeNotified: true });
 
     if (snapshot.kind === "folder") {
       toast.success(t("mobileLite.directory.folderCreated"));
@@ -1343,7 +1272,7 @@ export function KnowledgeTreePanel({
       emitTreeChanged("node-deleted");
       await reload();
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.trashed"));
     } catch (requestError: any) {
       toast.error(requestError?.message || t("knowledgeTreeUi.trashFailed"));
@@ -1436,7 +1365,7 @@ export function KnowledgeTreePanel({
       await knowledgeTreeApi.reorder(plan.items);
       emitTreeChanged("node-reordered");
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.reordered"));
     } catch (requestError: any) {
       void reload();
@@ -1452,10 +1381,10 @@ export function KnowledgeTreePanel({
     try {
       await knowledgeTreeApi.move(sourceId, { parentId: target.id });
       setNodeExpanded(target.id, true);
-      await reload();
       emitTreeChanged("node-moved");
+      await reload();
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.moved"));
     } catch (requestError: any) {
       toast.error(requestError?.message || t("knowledgeTreeUi.moveFailed"));
@@ -1471,10 +1400,10 @@ export function KnowledgeTreePanel({
       await knowledgeTreeApi.batchMove(sourceIds, { parentId: target.id });
       setNodeExpanded(target.id, true);
       clearSelection();
-      await reload();
       emitTreeChanged("nodes-batch-moved");
+      await reload();
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.movedItems", { count: sourceIds.length }));
     } catch (requestError: any) {
       toast.error(requestError?.message || t("knowledgeTreeUi.moveItemsFailed"));
@@ -1497,10 +1426,10 @@ export function KnowledgeTreePanel({
     if (!canDropToRoot(sourceId)) return;
     try {
       await knowledgeTreeApi.move(sourceId, { parentId: null });
-      await reload();
       emitTreeChanged("node-moved-root");
+      await reload();
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.movedRoot"));
     } catch (caughtError: unknown) {
       const requestError = caughtError as Error & { code?: string };
@@ -1513,10 +1442,10 @@ export function KnowledgeTreePanel({
     try {
       await knowledgeTreeApi.batchMove(sourceIds, { parentId: null });
       clearSelection();
-      await reload();
       emitTreeChanged("nodes-batch-moved");
+      await reload();
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.movedItemsRoot", { count: sourceIds.length }));
     } catch (caughtError: unknown) {
       const requestError = caughtError as Error & { code?: string };

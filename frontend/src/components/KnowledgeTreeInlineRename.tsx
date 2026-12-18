@@ -60,7 +60,7 @@ export default function KnowledgeTreeInlineRename({ node, onSaved, onCancel }: K
       if (activeNote?.id === node.resourceId && !newerActive) actions.setActiveNote({ ...activeNote, ...metadata });
       actions.updateNoteInList(metadata);
       actions.updateNoteTab(metadata);
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
         detail: { reason: "node-renamed-inline", resourceId: node.resourceId, title: metadata.title },
       }));

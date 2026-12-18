@@ -12,7 +12,11 @@ describe("NoteList Android touch interaction", () => {
     expect(noteListSource).toContain(
       "shouldUseHtmlNoteDragging(canDragSort, isCoarsePointer())",
     );
-    expect(noteListSource.match(/draggable=\{useHtmlNoteDragging\}/g)).toHaveLength(2);
+    const cards = noteListSource.split(/<NoteCard\b/).slice(1);
+    expect(cards.length).toBeGreaterThanOrEqual(4);
+    for (const card of cards) {
+      expect(card.split("/>", 1)[0]).toContain("draggable={useHtmlNoteDragging}");
+    }
   });
 
   it("移动端触摸排序必须先进入排序模式，且仅通过固定拖动手柄触发", () => {

@@ -1,4 +1,3 @@
-import i18next from "i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -93,7 +92,7 @@ import {
   knowledgeTreeApi,
   type KnowledgeTreeNode,
 } from "@/lib/knowledgeTreeApi";
-import { loadKnowledgeTreeOnEntry } from "@/lib/knowledgeTreeInitialLoad";
+import { KNOWLEDGE_TREE_CHANGED_EVENT, useActiveSidebarSurface, useKnowledgeTreeReload } from "@/hooks/useKnowledgeTreeReload";
 import {
   consumePendingKnowledgeTreeReveal,
   KNOWLEDGE_TREE_CLEAR_SEARCH_EVENT,
@@ -142,8 +141,6 @@ import NoteColorMarkDot from "@/components/NoteColorMarkDot";
 import { useApp, useAppActions } from "@/store/AppContext";
 
 const FOCUS_KNOWLEDGE_TREE_EVENT = "nowen:focus-knowledge-tree";
-const KNOWLEDGE_TREE_CHANGED_EVENT = "nowen:knowledge-tree-changed";
-const KNOWLEDGE_TREE_LOADING_EVENT = "nowen:knowledge-tree-loading";
 
 type MobileView = "recent" | "browse";
 type QuickTreeVisibleDepth = 1 | 2 | 3 | "all";
@@ -351,10 +348,6 @@ export default function MobileKnowledgeTreePanel({
   const draftInputRef = useRef<HTMLInputElement>(null);
   const mobileActionsButtonRef = useRef<HTMLButtonElement>(null);
   const longPressRef = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
-  const [nodes, setNodes] = useState<KnowledgeTreeNode[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sharedLoadError, setSharedLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState(() => state.viewMode === "search" ? state.searchQuery : "");
   const [view, setView] = useState<MobileView>("browse");
   const [parentId, setParentId] = useState<string | null>(null);
@@ -382,6 +375,15 @@ export default function MobileKnowledgeTreePanel({
   const [compactDesktopToolbar, setCompactDesktopToolbar] = useState(false);
   const selectionAnchorRef = useRef<string | null>(null);
   const { menu, menuRef, openMenu, openMenuAt, closeMenu } = useContextMenu();
+  const surfaceActive = useActiveSidebarSurface(variant);
+  const onTreeLoaded = useCallback((merged: KnowledgeTreeNode[]) => {
+    setParentId((current) => {
+      if (!current) return null;
+      const visible = hideLockedFolderDescendants(merged, loadUnlockedFolderIds());
+      return visible.some((node) => node.id === current && node.isDeleted !== 1) ? current : null;
+    });
+  }, []);
+  const { nodes, setNodes, loading, error, sharedLoadError, reload } = useKnowledgeTreeReload(variant, surfaceActive, onTreeLoaded);
   const menuNode = menu.targetId ? nodes.find((candidate) => candidate.id === menu.targetId) || null : null;
   const compactToolbar = variant === "mobile"
     || workspaceSurface === "web"
@@ -451,63 +453,11 @@ export default function MobileKnowledgeTreePanel({
     return scheduleKnowledgeTreeTopAlignment(alignRenameRow);
   }, [inlineRenameNodeId, variant]);
 
-  const reload = useCallback(async (onEntry = false) => {
-    setLoading(true);
-    window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: true, variant } }));
-    setError(null);
-    try {
-      const load = async () => {
-        const results = await Promise.allSettled([
-          knowledgeTreeApi.list(),
-          knowledgeTreeApi.listShared(),
-        ]);
-        if (results[0].status === "rejected") throw results[0].reason;
-        return [results[0].value, results[1]] as const;
-      };
-      const [owned, sharedResult] = onEntry
-        ? await loadKnowledgeTreeOnEntry(load)
-        : await load();
-      const shared = sharedResult.status === "fulfilled" ? sharedResult.value.nodes : [];
-      setSharedLoadError(
-        sharedResult.status === "rejected"
-          ? sharedResult.reason?.message || i18next.t("knowledgeTreeUi.loadSharedFailed")
-          : null,
-      );
-      const merged = Array.from(
-        new Map([...owned.nodes, ...shared].map((node) => [node.id, node])).values(),
-      );
-      setNodes(merged);
-      setParentId((current) => {
-        if (!current) return null;
-        const visible = hideLockedFolderDescendants(merged, loadUnlockedFolderIds());
-        const parent = visible.find((node) => node.id === current && node.isDeleted !== 1);
-        return parent ? current : null;
-      });
-    } catch (requestError: any) {
-      setError(requestError?.message || i18next.t("knowledgeTreeUi.loadFailed"));
-    } finally {
-      setLoading(false);
-      window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_LOADING_EVENT, { detail: { loading: false, variant } }));
-    }
-  }, [variant]);
-
-  useEffect(() => { void reload(true); }, [reload]);
-
   useEffect(() => {
     const syncUnlockedFolders = () => setUnlockedFolderIds(loadUnlockedFolderIds());
     window.addEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, syncUnlockedFolders);
     return () => window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, syncUnlockedFolders);
   }, []);
-
-  useEffect(() => {
-    const refresh = () => void reload();
-    window.addEventListener("nowen:workspace-changed", refresh);
-    window.addEventListener(KNOWLEDGE_TREE_CHANGED_EVENT, refresh);
-    return () => {
-      window.removeEventListener("nowen:workspace-changed", refresh);
-      window.removeEventListener(KNOWLEDGE_TREE_CHANGED_EVENT, refresh);
-    };
-  }, [reload]);
 
   useEffect(() => {
     const revealCreatedNote = (event: Event) => {
@@ -890,7 +840,7 @@ export default function MobileKnowledgeTreePanel({
       emitTreeChanged("node-created-quick-browse");
       await reload();
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       if (snapshot.kind === "folder") {
         toast.success(t("mobileLite.directory.folderCreated"));
         return;
@@ -974,7 +924,7 @@ export default function MobileKnowledgeTreePanel({
         else pushSheetAppPath(importedSheet.resourceId);
         if (variant === "mobile") actions.setMobileSidebar(false);
         emitTreeChanged("node-imported-quick-browse");
-        actions.refreshNotes();
+        actions.refreshNotes({ treeNotified: true });
         actions.refreshNotebooks();
         return;
       }
@@ -992,7 +942,7 @@ export default function MobileKnowledgeTreePanel({
       if (!imported) return;
       activateNote(imported, parent?.id || null);
       emitTreeChanged("node-imported-quick-browse");
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       actions.refreshNotebooks();
     } catch (requestError: any) {
       toast.error(requestError?.message || t("knowledgeTreeUi.importFailed"));
@@ -1015,7 +965,7 @@ export default function MobileKnowledgeTreePanel({
     emitTreeChanged("node-created-from-template-quick-browse");
     await reload();
     actions.refreshNotebooks();
-    actions.refreshNotes();
+    actions.refreshNotes({ treeNotified: true });
     rememberOpened(result.node.id);
     try {
       activateNote(await api.getNote(result.noteId), targetParentId, true);
@@ -1029,7 +979,7 @@ export default function MobileKnowledgeTreePanel({
   const createFromPluginTemplate = useCallback(async (pluginId: string, templateId: string, values: Record<string, unknown>) => {
     const targetParentId = templatePicker?.parentId ?? null;
     const result = await pluginApi.createNoteFromTemplate(pluginId, templateId, { workspaceId: getCurrentWorkspace(), parentId: targetParentId, values });
-    emitTreeChanged("plugin-template-created-quick-browse"); await reload(); actions.refreshNotebooks(); actions.refreshNotes();
+    emitTreeChanged("plugin-template-created-quick-browse"); await reload(); actions.refreshNotebooks(); actions.refreshNotes({ treeNotified: true });
     const node = result.node as KnowledgeTreeNode; rememberOpened(node.id);
     try { activateNote(await api.getNote(result.noteId), targetParentId, true); } catch (caughtError: unknown) {
       const openError = caughtError as Error & { code?: string }; toast.error(openError?.message || t("knowledgeTreeUi.createdOpenFailed")); }
@@ -1085,7 +1035,7 @@ export default function MobileKnowledgeTreePanel({
       emitTreeChanged("node-deleted");
       await reload();
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.trashed"));
     } catch (requestError: any) {
       toast.error(requestError?.message || t("knowledgeTreeUi.trashFailed"));
@@ -1115,7 +1065,7 @@ export default function MobileKnowledgeTreePanel({
       clearSelection();
       emitTreeChanged("nodes-batch-deleted");
       actions.refreshNotebooks();
-      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
       toast.success(t("knowledgeTreeUi.trashedItems", { count: selectedCount }));
     } catch (requestError: any) {
       toast.error(requestError?.message || t("knowledgeTreeUi.trashItemsFailed"));

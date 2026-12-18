@@ -121,6 +121,7 @@ describe("knowledge tree native drag and drop", () => {
     await act(async () => root.render(<KnowledgeTreePanel />));
     await drag("level3-a", null, 120);
     expect(mock.move).toHaveBeenCalledWith("level3-a", { parentId: null });
+    expect(mock.list).toHaveBeenCalledTimes(2);
     expect(host.querySelector("[data-knowledge-tree-root-drop]")).toBeNull();
   });
 

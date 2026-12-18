@@ -4,14 +4,24 @@ on:
   push:
     branches:
       - "release/**"
-    paths:
-      - "frontend/src/lib/mobileLocalFirstBridge.ts"
-      - "frontend/src/lib/mobileLocalKnowledgeTreeBridge.ts"
-      - "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts"
-      - ".github/workflows/mobile-knowledge-tree-ci.yml"
-  pull_request:
-    paths:
+    paths: &tree_paths
       - "frontend/src/components/MobileKnowledgeTreePanel.tsx"
+      - "frontend/src/components/KnowledgeTreePanel.tsx"
+      - "frontend/src/hooks/useKnowledgeTreeReload.ts"
+      - "frontend/src/components/NoteList.tsx"
+      - "frontend/src/components/KnowledgeTreeInlineRename.tsx"
+      - "frontend/src/components/__tests__/NoteListReveal.test.tsx"
+      - "frontend/src/components/__tests__/NoteListMobileTouch.test.ts"
+      - "frontend/src/lib/noteManualSort.ts"
+      - "frontend/src/lib/__tests__/noteManualSort.test.ts"
+      - "frontend/src/store/__tests__/appContextRenderCost.test.tsx"
+      - "frontend/src/store/AppContext.tsx"
+      - "frontend/src/lib/knowledgeTreeInitialLoad.ts"
+      - "frontend/src/lib/__tests__/knowledgeTreeInitialLoad.test.ts"
+      - "frontend/src/lib/__tests__/knowledgeTreeSidebarContract.test.ts"
+      - "frontend/src/components/__tests__/KnowledgeTreeCreatedSelection.test.tsx"
+      - "frontend/src/components/__tests__/KnowledgeTreeDragDrop.test.tsx"
+      - "frontend/src/components/__tests__/MobileKnowledgeTreeReveal.test.tsx"
       - "frontend/src/components/Sidebar.tsx"
       - "frontend/src/components/SidebarSearchExperienceBridge.tsx"
       - "frontend/src/components/__tests__/MobileKnowledgeTreePanel.test.ts"
@@ -23,6 +33,8 @@ on:
       - "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts"
       - "frontend/src/lib/__tests__/mobileKnowledgeTree.test.ts"
       - ".github/workflows/mobile-knowledge-tree-ci.yml"
+  pull_request:
+    paths: *tree_paths
   workflow_dispatch:
 
 jobs:
@@ -45,6 +57,15 @@ jobs:
           npm run test:run --
           src/lib/__tests__/mobileKnowledgeTree.test.ts
           src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts
+          src/lib/__tests__/knowledgeTreeInitialLoad.test.ts
+          src/lib/__tests__/knowledgeTreeSidebarContract.test.ts
+          src/components/__tests__/KnowledgeTreeCreatedSelection.test.tsx
+          src/components/__tests__/KnowledgeTreeDragDrop.test.tsx
+          src/components/__tests__/MobileKnowledgeTreeReveal.test.tsx
+          src/components/__tests__/NoteListReveal.test.tsx
+          src/components/__tests__/NoteListMobileTouch.test.ts
+          src/lib/__tests__/noteManualSort.test.ts
+          src/store/__tests__/appContextRenderCost.test.tsx
           src/components/__tests__/MobileKnowledgeTreePanel.test.ts
           src/components/__tests__/MobileKnowledgeTreeModeSwitch.test.ts
       - name: Frontend typecheck

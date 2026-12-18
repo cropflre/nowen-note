@@ -14,6 +14,7 @@ if (!HTMLElement.prototype.scrollIntoView) HTMLElement.prototype.scrollIntoView 
 
 const mock = vi.hoisted(() => ({
   list: vi.fn(),
+  workspace: "personal",
   createTemplate: vi.fn(),
   getNote: vi.fn(),
   update: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: mock.state }), us
 vi.mock("@/lib/noteLoadSource", () => ({ loadNoteCacheFirst: ({ fetchRemote }: { fetchRemote: () => Promise<unknown> }) => fetchRemote() }));
 vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { list: mock.list, listShared: async () => ({ nodes: [] }), update: mock.update } }));
 vi.mock("@/lib/noteTemplatesApi", () => ({ noteTemplatesApi: { createNote: mock.createTemplate } }));
-vi.mock("@/lib/api", () => ({ api: { getNote: mock.getNote }, getCurrentWorkspace: () => "personal", getBaseUrl: () => "/api", getServerUrl: () => "" }));
+vi.mock("@/lib/api", () => ({ api: { getNote: mock.getNote }, getCurrentWorkspace: () => mock.workspace, getBaseUrl: () => "/api", getServerUrl: () => "" }));
 vi.mock("@/components/KnowledgeTreeCreateMenuRuntime", () => ({ KnowledgeTreeCreateDropdown: () => null }));
 vi.mock("@/components/KnowledgeTreeNodeMenu", () => ({ default: () => null }));
 vi.mock("@/components/KnowledgeTreePermissionsDialog", () => ({ default: () => null }));
@@ -51,13 +52,27 @@ describe("created knowledge tree note selection", () => {
   let host: HTMLDivElement;
   let scrolledIds: string[];
 
+  function setViewport(mobile: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes(mobile ? "max-width" : "min-width"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+  }
+
+  function renderSurface(surface: string) {
+    setViewport(surface === "mobile quick");
+    return act(async () => root.render(surface === "tree" ? <TreePanel /> : <QuickPanel variant={surface === "mobile quick" ? "mobile" : "desktop"} />));
+  }
+
   beforeEach(async () => {
     await i18n.changeLanguage("zh-CN");
     localStorage.clear();
     vi.clearAllMocks();
+    mock.workspace = "personal";
     mock.update.mockResolvedValue({ success: true });
     scrolledIds = [];
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    setViewport(false);
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
     vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
@@ -76,9 +91,71 @@ describe("created knowledge tree note selection", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["tree", "desktop quick", "mobile quick"])("%s ignores a stale response after a later refresh", async (surface) => {
+    let finishFirst!: (result: { nodes: KnowledgeTreeNode[] }) => void;
+    mock.list.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }))
+      .mockResolvedValueOnce({ nodes: [node("fresh", null, "新文档")] });
+    await renderSurface(surface);
+    await act(async () => window.dispatchEvent(new Event("nowen:knowledge-tree-changed")));
+    expect(host.textContent).toContain("新文档");
+    await act(async () => finishFirst({ nodes: [node("old", null, "旧文档")] }));
+    expect(host.textContent).toContain("新文档");
+    expect(host.textContent).not.toContain("旧文档");
+  });
+
+  it("clears the previous workspace while loading and ignores obsolete errors and loading events", async () => {
+    let failOld!: (error: Error) => void;
+    let finishNew!: (result: { nodes: KnowledgeTreeNode[] }) => void;
+    mock.list.mockResolvedValueOnce({ nodes: [node("old", null, "个人文档")] })
+      .mockImplementationOnce(() => new Promise((_, reject) => { failOld = reject; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishNew = resolve; }));
+    const loading: boolean[] = [];
+    const record = (event: Event) => loading.push((event as CustomEvent).detail.loading);
+    await renderSurface("mobile quick");
+    expect(host.textContent).toContain("个人文档");
+    window.addEventListener("nowen:knowledge-tree-loading", record);
+    try {
+      await act(async () => window.dispatchEvent(new Event("nowen:knowledge-tree-changed")));
+      mock.workspace = "team";
+      await act(async () => window.dispatchEvent(new Event("nowen:workspace-changed")));
+      await act(async () => failOld(new Error("旧工作区失败")));
+      expect(loading).not.toContain(false);
+      expect(host.textContent).not.toContain("个人文档");
+      await act(async () => finishNew({ nodes: [node("new", null, "团队文档")] }));
+      expect(loading.at(-1)).toBe(false);
+      expect(host.textContent).toContain("团队文档");
+      expect(host.textContent).not.toContain("旧工作区失败");
+    } finally {
+      window.removeEventListener("nowen:knowledge-tree-loading", record);
+    }
+  });
+
+  it("does not retry a failed initial load after the drawer closes", async () => {
+    vi.useFakeTimers();
+    try {
+      mock.list.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue({ nodes: [] });
+      await renderSurface("mobile quick");
+      expect(mock.list).toHaveBeenCalledTimes(1);
+      await act(async () => root.render(null));
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(mock.list).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fetch the CSS-hidden desktop quick tree on a phone", async () => {
+    setViewport(true);
+    mock.list.mockResolvedValue({ nodes: [] });
+    await act(async () => root.render(<><QuickPanel variant="desktop" /><QuickPanel variant="mobile" /></>));
+    expect(mock.list).toHaveBeenCalledTimes(1);
+    await act(async () => window.dispatchEvent(new Event("nowen:knowledge-tree-changed")));
+    expect(mock.list).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["tree", "desktop quick", "mobile quick"])("%s responds to display size changes without changing selection", async (surface) => {
     mock.list.mockResolvedValue({ nodes: [node("source", null, "目录文档")] });
-    await act(async () => root.render(surface === "tree" ? <TreePanel /> : <QuickPanel variant={surface === "mobile quick" ? "mobile" : "desktop"} />));
+    await renderSurface(surface);
     const panel = host.querySelector("[data-knowledge-tree-size]")!;
     expect(panel.getAttribute("data-knowledge-tree-size")).toBe("default");
     expect(panel.querySelector("[data-knowledge-tree-title]")?.textContent).toBe("目录文档");
@@ -94,7 +171,7 @@ describe("created knowledge tree note selection", () => {
 
   it.each(["tree", "desktop quick", "mobile quick"])("%s clears the local tree filter when opening all notes", async (surface) => {
     mock.list.mockResolvedValue({ nodes: [node("source", null, "目录文档")] });
-    await act(async () => root.render(surface === "tree" ? <TreePanel /> : <QuickPanel variant={surface === "mobile quick" ? "mobile" : "desktop"} />));
+    await renderSurface(surface);
     const input = host.querySelector<HTMLInputElement>('input[data-search-scope]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "not-found");
@@ -113,7 +190,7 @@ describe("created knowledge tree note selection", () => {
     mock.list.mockResolvedValueOnce({ nodes: [ancestor, source] });
     let finishReload!: (result: { nodes: KnowledgeTreeNode[] }) => void;
     mock.list.mockImplementationOnce(() => new Promise((resolve) => { finishReload = resolve; }));
-    await act(async () => root.render(surface === "tree" ? <TreePanel /> : <QuickPanel variant={surface === "mobile quick" ? "mobile" : "desktop"} />));
+    await renderSurface(surface);
     await act(async () => {
       revealCreatedKnowledgeTreeNote(source.id, copy.id);
       window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed"));

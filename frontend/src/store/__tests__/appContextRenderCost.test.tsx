@@ -6,7 +6,7 @@ vi.mock("@/lib/api", () => ({
   api: { getNotebooks: vi.fn(async () => []) },
 }));
 
-import { AppProvider, useApp } from "../AppContext";
+import { AppProvider, useApp, useAppActions } from "../AppContext";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -33,6 +33,24 @@ afterEach(() => {
  * 消费者里做未缓存的昂贵计算，或把 notes 派生结果的依赖写错，这里会失败。
  */
 describe("AppContext 消费者重渲染成本", () => {
+  it("目录已通知时只刷新笔记，常规刷新仍更新目录上下文", () => {
+    let actions!: ReturnType<typeof useAppActions>;
+    function Probe() {
+      actions = useAppActions();
+      const { state } = useApp();
+      return <span>{state.notesRefreshToken}/{state.folderTreeRefreshToken}</span>;
+    }
+    act(() => root.render(<AppProvider><Probe /></AppProvider>));
+    expect(container.textContent).toBe("0/0");
+    act(() => actions.refreshNotes({ treeNotified: true }));
+    expect(container.textContent).toBe("1/0");
+    act(() => {
+      actions.refreshNotes();
+      actions.refreshNotes({ treeNotified: true });
+    });
+    expect(container.textContent).toBe("3/1");
+  });
+
   it("无关 action 不得触发 notes 派生计算重算", () => {
     let derivationRuns = 0;
     let dispatchRef: ((action: any) => void) | null = null;
