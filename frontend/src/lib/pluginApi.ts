@@ -1,5 +1,6 @@
 import type { StudioApp, StudioSpec, StudioVersion } from "./personalApps";
-import { getBaseUrl } from "./api.impl";
+import { getBaseUrl, getCurrentWorkspace } from "./api.impl";
+import { sameTurnRead } from "./sameTurnRead";
 import { fetchWithAuthRefresh, getAccessToken } from "./authSession";
 
 export interface ExtensionPlatformFeatureFlags {
@@ -269,6 +270,10 @@ export interface RegistryIndexExtension {
 }
 export interface RegistryIndexDocument { extensions: RegistryIndexExtension[]; advisories?: Array<{ pluginId: string; state?: string; severity?: string; title?: string }> }
 
+function readExtensionMetadata<T>(path: string): Promise<T> {
+  return sameTurnRead(path, getBaseUrl(), getCurrentWorkspace(), getAccessToken(), () => request<T>(path));
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getAccessToken();
   const response = await fetchWithAuthRefresh(`${getBaseUrl()}${path}`, {
@@ -316,7 +321,7 @@ export const pluginApi = {
   createPersonalApp: (spec: StudioSpec) => request<StudioApp>("/plugins/personal-apps", { method: "POST", body: JSON.stringify(spec) }),
   updatePersonalApp: (id: string, expectedRevision: number, spec: StudioSpec) => request<StudioApp>(`/plugins/personal-apps/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ expectedRevision, spec }) }),
   deletePersonalApp: (id: string, expectedRevision: number) => request<{ success: true }>(`/plugins/personal-apps/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify({ expectedRevision }) }),
-  features: () => request<ExtensionPlatformFeatureFlags>("/plugins/features"),
+  features: () => readExtensionMetadata<ExtensionPlatformFeatureFlags>("/plugins/features"),
   widgets: (platform: string, workspaceId: string) => request<PluginDashboardWidget[]>(`/plugins/widgets?platform=${encodeURIComponent(platform)}&workspaceId=${encodeURIComponent(workspaceId)}`),
   widgetEvents: (workspaceId: string, signal: AbortSignal) => fetchWithAuthRefresh(`${getBaseUrl()}/plugins/widget-events`, { method: "POST", signal, headers: { Authorization: `Bearer ${getAccessToken() || ""}`, "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId }) }, getBaseUrl()),
   exportData: (id: string, workspaceId: string) => request<PluginDataSnapshot>(`/plugins/data/${encodeURIComponent(id)}/export?workspaceId=${encodeURIComponent(workspaceId)}`),
@@ -325,7 +330,7 @@ export const pluginApi = {
   bundled: () => request<BundledOfficialPlugin[]>("/plugins/bundled"),
   installBundled: (id: string) => contributionMutation(request<{ success: true; plugin: InstalledPlugin }>(`/plugins/bundled/${encodeURIComponent(id)}/install`, { method: "POST" })),
   actions: () => request<Array<PluginAction & { pluginId: string; actionId: string }>>("/plugins/actions"),
-  contributions: () => request<PluginContributionRecord[]>("/plugins/contributions"),
+  contributions: () => readExtensionMetadata<PluginContributionRecord[]>("/plugins/contributions"),
   imageUploadHandlers: () => request<PluginImageUploadHandlersResponse>("/plugins/image-upload-handlers"),
   setActiveImageUploadHandler: async (target: ActiveImageUploadHandler | null) => {
     const result = await request<{ success: true } & PluginImageUploadHandlersResponse>("/plugins/image-upload-handlers/active", {
@@ -352,7 +357,7 @@ export const pluginApi = {
   },
   runEditorAction: (pluginId: string, actionId: string, body: { noteId: string; editor: PluginEditorKind; text?: string }, signal?: AbortSignal) =>
     request<PluginEditorActionRunResult>(`/plugins/${encodeURIComponent(pluginId)}/editor-actions/${encodeURIComponent(actionId)}/run`, { method: "POST", body: JSON.stringify(body), signal }),
-  apps: (platform: string) => request<PluginAppPage[]>(`/plugins/apps?platform=${encodeURIComponent(platform)}`),
+  apps: (platform: string) => readExtensionMetadata<PluginAppPage[]>(`/plugins/apps?platform=${encodeURIComponent(platform)}`),
   inspectors: (platform: string, resourceType: PluginInspectorResource["type"], workspaceId: string) => request<PluginInspector[]>(`/plugins/inspectors?platform=${encodeURIComponent(platform)}&resourceType=${resourceType}&workspaceId=${encodeURIComponent(workspaceId)}`),
   appSession: (page: PluginAppPage, context: { workspaceId: string; platform: string; theme: string; inspector?: PluginInspectorContext }, signal?: AbortSignal) => request<PluginAppSession>(`/plugins/apps/${encodeURIComponent(page.pluginId)}/${encodeURIComponent(page.id)}/session`, { method: "POST", body: JSON.stringify(context), signal }),
   appCall: (id: string, message: unknown, signal?: AbortSignal) => request<{ protocol: "nowen.plugin-ui.v3"; kind: "response"; pluginId: string; instanceId: string; requestId: string; ok: boolean; data: unknown }>(`/plugins/app-sessions/${encodeURIComponent(id)}/call`, { method: "POST", body: JSON.stringify(message), signal }),

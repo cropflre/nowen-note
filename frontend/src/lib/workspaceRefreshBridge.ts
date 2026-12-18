@@ -1,3 +1,4 @@
+import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { realtime } from "@/lib/realtime";
 import {
   SYNC_SNAPSHOT_APPLIED_EVENT,
@@ -6,6 +7,7 @@ import {
 
 const INSTALL_KEY = "__NOWEN_WORKSPACE_REFRESH_BRIDGE__" as const;
 const BUTTON_ATTRIBUTE = "data-nowen-workspace-refresh";
+export const WORKSPACE_REFRESH_APPLIED_EVENT = "nowen:workspace-refresh-applied";
 const KNOWLEDGE_TREE_CHANGED_EVENT = "nowen:knowledge-tree-changed";
 const AUTO_REFRESH_COOLDOWN_MS = 4_000;
 const BACKGROUND_REFRESH_MIN_MS = 800;
@@ -21,7 +23,6 @@ type RefreshReason =
   | "manual"
   | "window-focus"
   | "visibility"
-  | "online"
   | "pageshow"
   | "poll"
   | "sync-snapshot";
@@ -75,16 +76,12 @@ export function emitKnowledgeTreeRefresh(reason: string): void {
 }
 
 function emitCollectionRefresh(reason: RefreshReason): void {
-  // NoteList already owns the authoritative filtered-list reload logic. Reuse its
-  // existing realtime invalidation path instead of duplicating view/search/tag
-  // query construction in this process-wide bridge.
-  const emit = (realtime as unknown as { emit?: (type: string, payload: unknown) => void }).emit;
-  if (typeof emit === "function") {
-    emit.call(realtime, "notes:imported", { reason, source: "workspace-refresh-bridge" });
-  }
-
-  window.dispatchEvent(new CustomEvent("nowen:workspace-refresh-applied", {
-    detail: { reason, at: Date.now() },
+  // OfflineSyncRuntime refreshes the filtered list once. A synthetic import
+  // would also trigger NoteList's real import listener and repeat the reads.
+  const treeNotified = reason !== "poll";
+  if (treeNotified) emitKnowledgeTreeRefresh(reason);
+  window.dispatchEvent(new CustomEvent(WORKSPACE_REFRESH_APPLIED_EVENT, {
+    detail: { reason, treeNotified, at: Date.now() },
   }));
 }
 
@@ -157,7 +154,7 @@ export async function refreshWorkspaceCollections(
 
 function scheduleAutomaticRefresh(reason: Exclude<RefreshReason, "manual" | "sync-snapshot">, delay = 180): void {
   if (!isMainAppRoute() || !isAuthenticated()) return;
-  if (document.visibilityState === "hidden") return;
+  if (isAndroidNativeRuntime() || document.visibilityState === "hidden") return;
   if (refreshTimer !== null) window.clearTimeout(refreshTimer);
   refreshTimer = window.setTimeout(() => {
     refreshTimer = null;
@@ -222,12 +219,8 @@ export function installWorkspaceRefreshBridge(): void {
   };
   const onNotesImported = (payload: unknown) => {
     const detail = typeof payload === "object" && payload !== null
-      ? payload as { reason?: unknown; source?: unknown }
+      ? payload as { reason?: unknown }
       : null;
-    // The desktop poll emits a synthetic notes:imported event so NoteList can
-    // reuse its existing invalidation path. It is not an actual import and must
-    // not make the knowledge tree visibly reload every polling interval.
-    if (detail?.source === "workspace-refresh-bridge" && detail.reason === "poll") return;
     const reason = detail && "reason" in detail
       ? String(detail.reason || "notes-imported")
       : "notes-imported";
@@ -250,7 +243,7 @@ export function installWorkspaceRefreshBridge(): void {
       scheduleAutomaticRefresh("visibility");
     }
   };
-  const onOnline = () => scheduleAutomaticRefresh("online", 60);
+  // useNetworkStatus owns online recovery after confirming reachability.
   const onPageShow = (event: PageTransitionEvent) => {
     if (event.persisted) scheduleAutomaticRefresh("pageshow", 60);
   };
@@ -272,7 +265,6 @@ export function installWorkspaceRefreshBridge(): void {
   window.addEventListener(SYNC_SNAPSHOT_APPLIED_EVENT, onSnapshotApplied);
   window.addEventListener("blur", onBlur);
   window.addEventListener("focus", onFocus);
-  window.addEventListener("online", onOnline);
   window.addEventListener("pageshow", onPageShow);
   document.addEventListener("visibilitychange", onVisibilityChange);
 
@@ -285,7 +277,6 @@ export function installWorkspaceRefreshBridge(): void {
     window.removeEventListener(SYNC_SNAPSHOT_APPLIED_EVENT, onSnapshotApplied);
     window.removeEventListener("blur", onBlur);
     window.removeEventListener("focus", onFocus);
-    window.removeEventListener("online", onOnline);
     window.removeEventListener("pageshow", onPageShow);
     document.removeEventListener("visibilitychange", onVisibilityChange);
     document.querySelectorAll(`button[${BUTTON_ATTRIBUTE}]`).forEach((button) => button.remove());

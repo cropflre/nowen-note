@@ -76,7 +76,7 @@ const POLL_INTERVAL_MS = 15_000;
  * Android 在本机保存完成、同步完成及网络切换时刷新，5 秒轮询兜底；
  * 其它端保留 15 秒轮询，不为状态灯维护额外的网络连接。
  */
-export function useSyncIndicator(refreshKey?: unknown): SyncIndicatorSnapshot {
+export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
   const [snapshot, setSnapshot] = useState<SyncIndicatorSnapshot>({
     state: "local-only",
     label: LABELS["local-only"],
@@ -145,7 +145,8 @@ export function useSyncIndicator(refreshKey?: unknown): SyncIndicatorSnapshot {
       }
     };
 
-    void tick();
+    // 保存开始时尚无新回执。完成后立即刷新，期间仍响应网络与同步事件。
+    if (!saving) void tick();
     const timer = setInterval(tick, isAndroidNativeRuntime() ? 5000 : POLL_INTERVAL_MS);
 
     // 网络恢复或桌面/移动端完成同步、解决冲突时立即刷新，让指示灯不必等下个周期。
@@ -163,7 +164,7 @@ export function useSyncIndicator(refreshKey?: unknown): SyncIndicatorSnapshot {
       window.removeEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, onOnline);
       window.removeEventListener(DESKTOP_SYNC_CHANGED_EVENT, onOnline);
     };
-  }, [refreshKey]);
+  }, [saving]);
 
   return snapshot;
 }

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { api } from "@/lib/api";
-import { SYNC_SNAPSHOT_APPLIED_EVENT } from "@/lib/syncEngine";
+import { WORKSPACE_REFRESH_APPLIED_EVENT } from "@/lib/workspaceRefreshBridge";
 import { installOfflineAttachmentRecoveryCapture } from "@/lib/offlineAttachmentRecovery";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useAppActions } from "@/store/AppContext";
@@ -22,15 +22,16 @@ function ServerOfflineSyncRuntime() {
   useEffect(() => installOfflineAttachmentRecoveryCapture(), []);
 
   useEffect(() => {
-    const handleSnapshot = () => {
-      actions.refreshNotes();
+    const handleSnapshot = (event: Event) => {
+      const { treeNotified } = (event as CustomEvent<{ treeNotified?: boolean }>).detail ?? {};
+      actions.refreshNotes({ treeNotified });
       actions.refreshNotebooks();
       api.getTags().then(actions.setTags).catch((error) => {
         console.warn("[OfflineSyncRuntime] refresh tags after sync failed:", error);
       });
     };
-    window.addEventListener(SYNC_SNAPSHOT_APPLIED_EVENT, handleSnapshot);
-    return () => window.removeEventListener(SYNC_SNAPSHOT_APPLIED_EVENT, handleSnapshot);
+    window.addEventListener(WORKSPACE_REFRESH_APPLIED_EVENT, handleSnapshot);
+    return () => window.removeEventListener(WORKSPACE_REFRESH_APPLIED_EVENT, handleSnapshot);
   }, [actions]);
 
   return null;
@@ -45,7 +46,8 @@ function NativeSyncRefresh() {
   const actions = useAppActions();
   useEffect(() => {
     const refresh = () => {
-      actions.refreshNotes(); actions.refreshNotebooks();
+      actions.refreshNotes({ treeNotified: true });
+      actions.refreshNotebooks();
       window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason: "native-sync" } }));
       void api.getTags().then(actions.setTags).catch((error) => {
         console.warn("[OfflineSyncRuntime] refresh tags after native sync failed:", error);

@@ -41,6 +41,8 @@ describe("workspace refresh button placement", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     (window as Window & { __NOWEN_WORKSPACE_REFRESH_BRIDGE__?: () => void })
       .__NOWEN_WORKSPACE_REFRESH_BRIDGE__?.();
     document.body.innerHTML = "";
@@ -84,5 +86,44 @@ describe("workspace refresh button placement", () => {
 
     expect(changed).not.toHaveBeenCalled();
     window.removeEventListener("nowen:knowledge-tree-changed", changed);
+  });
+
+  it("announces one snapshot without sending a second synthetic import", async () => {
+    const applied = vi.fn();
+    const changed = vi.fn();
+    window.addEventListener("nowen:workspace-refresh-applied", applied, { once: true });
+    window.addEventListener("nowen:knowledge-tree-changed", changed, { once: true });
+    await import("@/lib/workspaceRefreshBridge");
+    window.dispatchEvent(new Event("sync-snapshot-applied"));
+    expect(applied).toHaveBeenCalledOnce();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(realtimeHarness.emit).not.toHaveBeenCalled();
+  });
+
+  it("leaves recovery to useNetworkStatus but still refreshes after returning from background", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("nowen-token", "test-token");
+    await import("@/lib/workspaceRefreshBridge");
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(syncHarness.syncNow).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("blur"));
+    await vi.advanceTimersByTimeAsync(900);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(syncHarness.syncNow).toHaveBeenCalledOnce();
+  });
+
+  it("leaves native network recovery to the local-first engine", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("Capacitor", { platform: "android" });
+    localStorage.setItem("nowen-token", "test-token");
+    await import("@/lib/workspaceRefreshBridge");
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("blur"));
+    await vi.advanceTimersByTimeAsync(900);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(syncHarness.syncNow).not.toHaveBeenCalled();
   });
 });

@@ -71,6 +71,7 @@ import { clearFolderUnlockTokens, folderUnlockRequestHeaders } from "@/lib/knowl
 import { getServerTransportUrl, rememberServerInstanceId } from "./serverEndpointState";
 import { isRootDocumentNotebookId } from "@/lib/rootDocumentCreatePolicy";
 import { resolveUploadFetch, isNativeCapacitorUploadRuntime } from "@/lib/uploadRequest";
+import { sameTurnRead } from "./sameTurnRead";
 import { fileUploadProgressFetch } from "@/lib/fileUploadProgress";
 import {
   registerAttachmentAccessUrls,
@@ -817,6 +818,9 @@ async function request<T>(url: string, options?: RequestOptions): Promise<T> {
   const noteId = match ? decodeURIComponent(match[1]) : createsNote && typeof body?.id === "string" ? body.id : null;
   if (noteId) return withConversionRequestLease(noteId, body, () => requestInternal<T>(url, options));
   const scope = getOfflineQueueStorageKey();
+  if (!options && !isMobileLocalMode() && /^\/(?:me|user-preferences|notebooks|tags)(?:\?|$)/.test(url)) {
+    return sameTurnRead(url, getBaseUrl(), getCurrentWorkspace(), getToken(), () => requestInternal<T>(url));
+  }
   const result = await requestInternal<T>(url, options);
   if ((url === "/notes" || url.startsWith("/notes?")) && scope !== getOfflineQueueStorageKey()) {
     throw new ConversionCleanupError("scope_changed");
