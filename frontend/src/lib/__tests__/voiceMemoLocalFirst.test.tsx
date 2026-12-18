@@ -92,9 +92,12 @@ describe("Android Local-first voice memo sync", () => {
     const note = await api.createNote({ notebookId: "notebook", title: "语音", content, contentFormat });
     expect(notes.get(note.id)!.content).toContain(stableUrl);
     expect(notes.get(note.id)!.content).not.toContain("_capacitor_file_");
-    // 更新门面和确认保存别名也必须穿过同一个持久化边界。
+    // 相同快照不能重复入队，真正修改标题时仍须将本地音频地址转换为稳定引用。
     await api.updateNoteConfirmed(note.id, { content, contentFormat });
+    expect(outbox).toHaveLength(1);
+    await api.updateNoteConfirmed(note.id, { title: "更新语音", content, contentFormat });
     expect(outbox).toHaveLength(2);
+    expect(JSON.parse(String(outbox[1].payload)).title).toBe("更新语音");
     expect(outbox.every((row) => String(row.payload).includes(stableUrl) && !String(row.payload).includes(localUrl))).toBe(true);
     expect(getAttachmentRenderSource(stableUrl).resolvedSrc).toBe(localUrl);
 

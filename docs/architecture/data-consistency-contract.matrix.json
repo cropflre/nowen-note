@@ -666,6 +666,7 @@
       "title": "删除必须以明确的删除操作或墓碑同步",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-knowledge-tree-apply-local.test.ts", "case": "tree snapshot apply restores cross-type positions and tombstones without an outbox echo" },
         { "file": "backend/tests/note-transfer-hardening.test.ts", "case": "DCC-007: folder move preserves nested and empty folders, links and attachments and restores only moved nodes" },
         { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-007: parent filters and totals retain history without cascading category deletion" },
         { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-007: account balance follows expense, income, transfer, edit and soft delete" },

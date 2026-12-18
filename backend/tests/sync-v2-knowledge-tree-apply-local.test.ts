@@ -113,11 +113,21 @@ test("tree snapshot apply restores cross-type positions and tombstones without a
     .get() as { count: number };
   assert.equal(feedAfterIncrementalRow.count, feedBeforeIncrementalRow.count);
 
+  // 已删除的子节点可以随父节点在回收站内收敛，活动节点仍不能挂到已删除的父节点。
+  const movedTombstone = { ...mapSnapshot, operation: "upsert" as const,
+    payload: { ...mapSnapshot.payload, parentId: folder.id } };
+  applyKnowledgeTreeChangesLocal(db, [movedTombstone], { userId: "owner", workspaceId: null });
+  const readPosition = () => db.prepare("SELECT parentId, isDeleted FROM knowledge_tree_nodes WHERE id = 'mindmap:map'").get();
+  assert.deepEqual(readPosition(), { parentId: folder.id, isDeleted: 1 });
+  assert.deepEqual(db.prepare("SELECT isDeleted, deletedAt FROM knowledge_tree_nodes WHERE id = ?").get(folder.id),
+    { isDeleted: 1, deletedAt: "2026-09-27" });
   assert.throws(() => applyKnowledgeTreeChangesLocal(db, [{ ...mapSnapshot, operation: "upsert",
-    payload: { ...mapSnapshot.payload, parentId: folder.id } }],
+    payload: { ...mapSnapshot.payload, isDeleted: 0, deletedAt: null } }],
     { userId: "owner", workspaceId: null }),
   (error: { code: string }) => error.code === "MISSING_DEPENDENCY",
-  "不能把节点移动到已删除的父节点");
+  "不能把活动节点移动到已删除的父节点");
+  assert.deepEqual(readPosition(), { parentId: folder.id, isDeleted: 1 }, "拒绝后仍保留原墓碑");
+  applyKnowledgeTreeChangesLocal(db, [{ ...mapSnapshot, operation: "upsert" }], { userId: "owner", workspaceId: null });
   assert.throws(() => applyKnowledgeTreeChangesLocal(db, [{ entityId: note.id, operation: "delete" }],
     { userId: "owner", workspaceId: null }),
   (error: { code: string }) => error.code === "MISSING_DEPENDENCY",

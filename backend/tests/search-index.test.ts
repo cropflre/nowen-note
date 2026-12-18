@@ -124,7 +124,8 @@ test("repairSearchContentText fixes empty and stale historical rows without touc
       id TEXT PRIMARY KEY,
       content TEXT,
       contentText TEXT,
-      contentFormat TEXT
+      contentFormat TEXT,
+      note_type TEXT NOT NULL DEFAULT 'normal'
     );
     CREATE TABLE system_settings (
       key TEXT PRIMARY KEY,

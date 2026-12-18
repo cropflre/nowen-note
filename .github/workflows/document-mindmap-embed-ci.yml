@@ -110,7 +110,7 @@ jobs:
       - run: npm ci --silent
       - name: Shared mind-map permission and optimistic edit regression
         run: >-
-          node --import tsx --test
+          node --import tsx --import ./tests/setup-db-isolation.ts --test
           tests/shared-mindmap-snapshots.test.ts
           tests/mindmap-optimistic-update.test.ts
       - name: Backend typecheck

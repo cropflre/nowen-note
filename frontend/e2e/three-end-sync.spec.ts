@@ -28,7 +28,6 @@ const test = base.extend<{ server: string }>({
     let devServer: ViteDevServer | undefined;
     let logs = "";
     try {
-      // 用 Vite dev server 跑当前源码，避免 frontend/dist 里的旧版本构建掩盖本次改动。
       const port = await new Promise<number>(resolve => {
         const socket = net.createServer(); socket.listen(0, "127.0.0.1", () => {
           const port = (socket.address() as net.AddressInfo).port; socket.close(() => resolve(port));
@@ -43,6 +42,12 @@ const test = base.extend<{ server: string }>({
       backend.stdout?.on("data", chunk => { logs += chunk; });
       backend.stderr?.on("data", chunk => { logs += chunk; });
       await expect.poll(() => fetch(`${server}/api/health`).then(r => r.ok).catch(() => false), { timeout: 30000 }).toBe(true);
+      // CI 刚构建完当前提交，直接走生产静态资源和同源 WebSocket。
+      // 本地默认使用源码，避免读到上一次构建的 dist。
+      if (process.env.NOWEN_SYNC_TEST_STATIC === "1") {
+        await provide(server);
+        return;
+      }
       devServer = await createServer({
         configFile: path.join(root, "frontend/vite.config.ts"),
         server: { host: "127.0.0.1", port: 0, proxy: {
@@ -130,10 +135,12 @@ async function signIn(context: BrowserContext, server: string) {
     localStorage.setItem("nowen-seen-version", v);
   }, version);
   await page.goto(server);
-  await page.getByPlaceholder("admin", { exact: true }).fill(USERNAME);
+  const username = page.getByPlaceholder("admin", { exact: true });
+  await expect(username).toBeVisible({ timeout: 45000 });
+  await username.fill(USERNAME);
   await page.locator("input[type=password]").fill(PASSWORD);
   await page.locator("button[type=submit]").click();
-  await expect(page.getByPlaceholder("admin", { exact: true })).not.toBeVisible({ timeout: 30000 });
+  await expect(username).not.toBeVisible({ timeout: 30000 });
   return page;
 }
 
@@ -259,7 +266,7 @@ test("三端同时在线：Web 键入 → Android 落库；Android 编辑 → We
 });
 
 test("Web 与 PC 同时连续输入：两端正文一致，双方输入都不丢", async ({ browser, server }) => {
-  const { noteId } = await registerAndCreateNote(server);
+  const { headers, noteId } = await registerAndCreateNote(server);
   const webContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const pcContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const web = await signIn(webContext, server);
@@ -279,16 +286,24 @@ test("Web 与 PC 同时连续输入：两端正文一致，双方输入都不丢
     pc.keyboard.type(fromPc.repeat(6), { delay: 10 }),
   ]);
 
-  await waitForText(webSource, fromPc, 25000);
-  await waitForText(pcSource, fromWeb, 25000);
-  // innerText 里混着 y-codemirror 的协作光标装饰（对端用户名 + 零宽占位符），比较正文前剔除。
+  // 第一个远端标记可见时，其余按键可能仍在传输。核对两个编辑器和服务端的最终正文。
   const normalize = (raw: string) => raw.replace(/\s+/g, "").replaceAll(USERNAME, "").replace(/[\u2060\u200b\ufeff]/g, "");
-  const webText = normalize(await webSource.innerText());
-  const pcText = normalize(await pcSource.innerText());
-  expect(webText).toBe(pcText);
-  expect(webText.split(fromWeb).length - 1).toBe(6);
-  expect(webText.split(fromPc).length - 1).toBe(6);
-  console.log(`[result] 并发输入收敛一致，两端各 6 段标记均完整（正文 ${webText.length} 字符）`);
+  await expect.poll(async () => {
+    const [webValue, pcValue, response] = await Promise.all([
+      webSource.innerText(), pcSource.innerText(), fetch(server + "/api/notes/" + noteId, { headers }),
+    ]);
+    const stored = await response.json() as { content: string };
+    const webText = normalize(webValue);
+    return {
+      clientsMatch: webText === normalize(pcValue),
+      serverMatches: response.ok && webText === normalize(stored.content),
+      webMarkers: webText.split(fromWeb).length - 1,
+      pcMarkers: webText.split(fromPc).length - 1,
+      retainsOriginal: webText.includes("同步起点"),
+    };
+  }, { timeout: 25000 }).toEqual({
+    clientsMatch: true, serverMatches: true, webMarkers: 6, pcMarkers: 6, retainsOriginal: true,
+  });
   await webContext.close();
   await pcContext.close();
 });

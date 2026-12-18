@@ -47,6 +47,7 @@ jobs:
     timeout-minutes: 25
     env:
       NOWEN_SYNC_TEST_RUNTIME: node
+      NOWEN_SYNC_TEST_STATIC: "1"
       PLAYWRIGHT_CHANNEL: chromium
     defaults:
       run:
@@ -63,7 +64,7 @@ jobs:
       - run: npm ci --prefix ../backend --no-audit --no-fund
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - name: Build static assets for the upload recovery server
+      - name: Build static assets for both browser suites
         id: build
         run: |
           node ../scripts/generate-changelog.mjs --emit-json
