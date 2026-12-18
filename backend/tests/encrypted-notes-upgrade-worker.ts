@@ -71,18 +71,42 @@ async function main() {
       const { initAuditTables } = await load("services/audit.ts"); initAuditTables();
       const { default: notes } = await load("routes/notes.ts");
       const app = new Hono().route("/notes", notes);
+      const { applyMutation } = await load("sync/apply.ts");
+      const readNote = db.prepare("SELECT * FROM notes WHERE id = ?");
       for (const id of ["upgrade-md", "upgrade-rich", "upgrade-encrypted"]) {
-        const note = db.prepare("SELECT * FROM notes WHERE id = ?").get(id);
-        const response = await app.request("/notes/" + id, {
-          method: "PUT", headers: { "X-User-Id": owner, "Content-Type": "application/json" },
-          body: JSON.stringify({ content: note.content, contentText: note.contentText, contentFormat: note.contentFormat, version: note.version }),
-        });
-        assert.equal(response.status, 200, await response.clone().text());
-        assert.equal(db.prepare("SELECT version FROM notes WHERE id = ?").get(id).version, 2);
-        const updated = db.prepare("SELECT * FROM notes WHERE id = ?").get(id);
-        const { applyMutation } = await load("sync/apply.ts");
-        assert.equal(applyMutation(db, { mutationId: id + "-sync", deviceId: "upgrade-device", entityType: "note", entityId: id, userId: owner, operation: "upsert", baseVersion: updated.version, payload: updated }).status, "applied");
-        assert.equal(db.prepare("SELECT version FROM notes WHERE id = ?").get(id).version, 3);
+        const note = readNote.get(id);
+        // A public title edit is a real write even when the encrypted envelope stays opaque.
+        const title = "Saved after upgrade";
+        const save = async ({ content, version }: { content: string; version: number }) => {
+          const response = await app.request("/notes/" + id, {
+            method: "PUT", headers: { "X-User-Id": owner, "Content-Type": "application/json" },
+            body: JSON.stringify({ title, content, contentFormat: note.contentFormat, version }),
+          });
+          assert.equal(response.status, 200, id);
+          assert.equal((await response.json()).version, 2, id);
+        };
+        await save(note);
+        const updated = readNote.get(id);
+        assert.equal(updated.version, 2, id);
+        assert.equal(updated.title, title, id);
+        // First save may assign block IDs. Retry the persisted body, not the pre-upgrade representation.
+        if (id === "upgrade-md") {
+          assert.ok(updated.content.includes("## Ordinary Markdown") && updated.content.includes("![photo](/api/attachments/upgrade-photo)"), id);
+        } else if (id === "upgrade-rich") {
+          assert.equal(JSON.parse(updated.content).content[0].content[0].text, "Ordinary rich text");
+        } else {
+          assert.ok(updated.content === cipher && updated.contentText === "", id);
+        }
+        await save(updated);
+        assert.equal(readNote.get(id).version, updated.version, `${id}: identical save must not increment the version`);
+
+        const payload = { ...updated, title: "Synced after upgrade" };
+        assert.equal(applyMutation(db, { mutationId: id + "-sync", deviceId: "upgrade-device", entityType: "note", entityId: id, userId: owner, operation: "upsert", baseVersion: updated.version, payload }).status, "applied");
+        const synced = readNote.get(id);
+        assert.equal(synced.version, 3, id);
+        assert.equal(synced.title, payload.title, id);
+        assert.equal(synced.contentFormat, note.contentFormat, id);
+        assert.ok(synced.content === updated.content, id);
       }
       assert.throws(() => db.prepare("UPDATE notes SET content = 'must-never-persist' WHERE id = 'upgrade-encrypted'").run(), /INVALID_ENCRYPTED_NOTE/);
       assert.throws(() => db.prepare("UPDATE notes SET contentFormat = 'markdown' WHERE id = 'upgrade-encrypted'").run(), /INVALID_ENCRYPTED_NOTE/);
