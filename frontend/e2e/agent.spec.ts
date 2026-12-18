@@ -253,7 +253,8 @@ for (const format of ["markdown", "tiptap-json"] as const) test(`AI assistant en
   await page.keyboard.press("Escape"); await expect(panel).not.toBeVisible();
   await editable.click(); await page.keyboard.press("ControlOrMeta+a");
   await entry.click();
-  await expect(panel.getByText("Selected text", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^Selected text \([1-9]\d* 字\)$/ })).toBeVisible();
+  await expect(panel.getByRole("paragraph").filter({ hasText: "A new draft for review" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Polish selection", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath(`${format}-selection-dark.png`) });
   await panel.getByRole("button", { name: "Collapse", exact: true }).click();
@@ -263,9 +264,13 @@ for (const format of ["markdown", "tiptap-json"] as const) test(`AI assistant en
   await expect(panel.getByRole("button", { name: "Collapse", exact: true })).toBeInViewport();
   await expect(panel.getByLabel("What would you like to change?")).toBeInViewport();
   expect(await panel.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
-  await panel.getByRole("button", { name: "Collapse", exact: true }).focus();
+  // The auto-apply toggle now precedes Collapse. Check both edges of the mobile focus trap.
+  const firstControl = panel.getByRole("button").first();
+  await firstControl.focus();
   await page.keyboard.press("Shift+Tab");
   await expect(panel.locator("summary")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(firstControl).toBeFocused();
   await page.screenshot({ path: test.info().outputPath(`${format}-mobile-dark.png`) });
   await page.evaluate(() => { localStorage.setItem("i18nextLng", "zh-CN"); localStorage.setItem("nowen-note-theme", "dark"); });
   await page.reload();
