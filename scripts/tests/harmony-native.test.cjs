@@ -129,6 +129,31 @@ test('Harmony bridge isolates callbacks, forwards shared back events, and expose
   assert.equal(foreign.Capacitor, undefined);
 });
 
+test('Harmony serves the bundled PDF.js worker as a module without enabling .mjs attachments', () => {
+  class WebResourceResponse {
+    setResponseEncoding() {}
+    setReasonMessage() {}
+    setResponseHeader() {}
+    setResponseCode(code) { this.code = code; }
+    setResponseMimeType(type) { this.mime = type; }
+    setResponseData(data) { this.data = data; }
+  }
+  const { WebAssets } = loadAdapter('WebAssets.ets', {}, { WebResourceResponse });
+  const worker = new TextEncoder().encode('export {};');
+  const assets = new WebAssets({
+    resourceManager: { getRawFileContentSync(name) {
+      assert.equal(name, 'web/assets/pdf.worker-test.mjs');
+      return worker;
+    } },
+  }, { path: name => name, read: () => worker });
+
+  const response = assets.response('https://localhost/assets/pdf.worker-test.mjs?v=1');
+  assert.equal(response.code, 200);
+  assert.equal(response.mime, 'application/javascript');
+  assert.equal(response.data, worker.buffer);
+  assert.equal(assets.response('https://localhost/_nowen_file_/test.mjs').mime, 'application/octet-stream');
+});
+
 test('Harmony native filesystem rejects traversal and foreign sandbox paths', () => {
   const { HarmonyFiles } = loadAdapter('NativeFiles.ets', {
     '@kit.CoreFileKit': { fileIo: {} },

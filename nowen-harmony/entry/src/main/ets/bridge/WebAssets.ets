@@ -33,7 +33,9 @@ export class WebAssets {
         if (path.startsWith('api/')) throw new Error('No local HTTP API');
         const asset = !path || !path.split('/').pop()?.includes('.') ? 'index.html' : path;
         const bytes = this.context.resourceManager.getRawFileContentSync('web/' + asset);
-        response.setResponseMimeType(MIME[asset.split('.').pop() || ''] || 'application/octet-stream');
+        // ArkWeb 严格校验 PDF.js 模块的类型，仅将应用内置的 .mjs 作为脚本返回。
+        const extension = asset.split('.').pop() || '';
+        response.setResponseMimeType(MIME[extension === 'mjs' ? 'js' : extension] || 'application/octet-stream');
         response.setResponseData(bytes.buffer as ArrayBuffer);
       }
     } catch {
