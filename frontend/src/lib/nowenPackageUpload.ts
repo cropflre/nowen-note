@@ -7,6 +7,28 @@
  * 服务端还没有分片接口（旧版本）时返回 null，由调用方退回整包上传。
  */
 import { getBaseUrl } from "./api";
+import type { RoundTripPackagePreview } from "./roundTripImportReview";
+
+type PackageJobResult = RoundTripPackagePreview & { error?: string };
+
+interface PackageResponse {
+  status: number;
+  body: {
+    error?: string;
+    code?: string;
+    uploadId?: string;
+    offset?: number;
+    complete?: boolean;
+    jobId?: string;
+    percent?: number;
+    current?: number;
+    total?: number;
+  } & (
+    | { phase: "done"; result: PackageJobResult }
+    | { phase: "error"; result?: PackageJobResult }
+    | { phase?: NowenPackageJobProgress["phase"] }
+  );
+}
 
 const PACKAGE_PATH = "/settings/import-batches/package";
 const CHUNK_BYTES = 4 * 1024 * 1024;
@@ -44,7 +66,7 @@ function readToken(): string | null {
 async function requestJson(
   path: string,
   init: { method: string; json?: unknown; body?: Blob },
-): Promise<{ status: number; body: any }> {
+): Promise<PackageResponse> {
   const token = readToken();
   const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
   if (init.json !== undefined) headers["Content-Type"] = "application/json";
@@ -58,7 +80,7 @@ async function requestJson(
   return { status: response.status, body: await response.json().catch(() => ({})) };
 }
 
-function failure(result: { status: number; body: any }): Error {
+function failure(result: PackageResponse): Error {
   return new Error(result.body?.error || `HTTP ${result.status}`);
 }
 
@@ -90,13 +112,13 @@ export async function stageNowenPackage(
     });
     if (created.status === 404 || created.status === 405) return null;
     if (created.status !== 201 || typeof created.body?.uploadId !== "string") throw failure(created);
-    uploadId = created.body.uploadId as string;
+    uploadId = created.body.uploadId;
     stagedUploads.set(file, uploadId);
   }
 
   let failures = 0;
   while (offset < file.size) {
-    let result: { status: number; body: any } | null = null;
+    let result: PackageResponse | null = null;
     try {
       result = await requestJson(`/uploads/${uploadId}/chunks?offset=${offset}`, {
         method: "PUT",
@@ -138,14 +160,14 @@ export async function runStagedNowenPackageJob(
   uploadId: string,
   params: StagedNowenPackageJobParams,
   options: { onProgress?: (progress: NowenPackageJobProgress) => void; pollMs?: number } = {},
-): Promise<any> {
+): Promise<PackageJobResult> {
   const started = await requestJson("/jobs", { method: "POST", json: { uploadId, ...params } });
   if (started.status !== 202 || typeof started.body?.jobId !== "string") throw failure(started);
   const jobId = encodeURIComponent(started.body.jobId);
   let failures = 0;
   while (true) {
     await sleep(options.pollMs ?? 350);
-    let job: { status: number; body: any };
+    let job: PackageResponse;
     try {
       job = await requestJson(`/jobs/${jobId}`, { method: "GET" });
     } catch (error) {

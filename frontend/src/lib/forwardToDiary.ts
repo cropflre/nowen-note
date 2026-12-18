@@ -44,10 +44,10 @@ export async function forwardSelectionToDiary(
     window.dispatchEvent(new CustomEvent("nowen:diary-updated"));
     toast.success(i18n.t("tiptap.forwardToDiarySuccess", { defaultValue: "已转发到说说" }));
     return true;
-  } catch (err: any) {
+  } catch (err) {
     console.error("Failed to forward selection to diary:", err);
     toast.error(
-      err?.message || i18n.t("tiptap.forwardToDiaryFailed", { defaultValue: "转发到说说失败" }),
+      (err as { message?: string } | null)?.message || i18n.t("tiptap.forwardToDiaryFailed", { defaultValue: "转发到说说失败" }),
     );
     return false;
   }

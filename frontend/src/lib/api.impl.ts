@@ -1,3 +1,4 @@
+import type { RoundTripPackagePreview } from "./roundTripImportReview";
 import { getEffectiveTimeZone, getEffectiveTzOffsetForApi } from "./dateTime";
 import { readAiProvenance } from "./aiContentProvenance";
 import type { AssetFilters, AssetTag, AssetSmartFolder, AssetOrganization, AttachmentStorageDriver, SimilarImageResult, FileRenameItem } from "@/types";
@@ -3239,7 +3240,7 @@ export const api = {
     }
 
     onProgress({ phase: "uploading", percent: 5, loadedBytes: 0, totalBytes: file.size });
-    return await new Promise<any>((resolve, reject) => {
+    return await new Promise<RoundTripPackagePreview>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", url, true);
       xhr.withCredentials = true;
@@ -3317,7 +3318,7 @@ export const api = {
     }
 
     onProgress({ phase: "uploading", percent: 2, loadedBytes: 0, totalBytes: file.size });
-    const uploadJob = async (): Promise<{ status: number; data: any }> => {
+    const uploadJob = async (): Promise<{ status: number; data: { jobId?: string; error?: string } }> => {
       const form = new FormData();
       form.append("file", file);
       const url = `${getBaseUrl()}/export/import/nowen-package/jobs${qs}`;
@@ -3379,7 +3380,7 @@ export const api = {
         percent?: number;
         current?: number;
         total?: number;
-        result?: any;
+        result?: RoundTripPackagePreview;
         error?: string;
       };
       if (!statusRes.ok) {

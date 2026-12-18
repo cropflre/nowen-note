@@ -165,7 +165,7 @@ describe("markdownImportImages", () => {
     const tiptapJsonStr = convertToTiptapJson(myNote);
     const parsed = JSON.parse(tiptapJsonStr);
     const imgSrcs: string[] = [];
-    const walk = (node: any) => {
+    const walk = (node: import("@tiptap/core").JSONContent) => {
       if (!node || typeof node !== "object") return;
       if (node.type === "image" && typeof node.attrs?.src === "string") imgSrcs.push(node.attrs.src);
       if (Array.isArray(node.content)) node.content.forEach(walk);

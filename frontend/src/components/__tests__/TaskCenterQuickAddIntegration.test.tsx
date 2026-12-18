@@ -886,7 +886,7 @@ describe("TaskCenter quick-add integration", () => {
             grandchild: { ...grandchild, children: [] },
         } as Record<string, unknown>)[id]);
         let seq = 0;
-        apiMocks.createTask.mockImplementation(async (data: any) => makeTask({ ...data, id: `copy-${++seq}` }));
+        apiMocks.createTask.mockImplementation(async (data: Record<string, unknown>) => makeTask({ ...data, id: `copy-${++seq}` }));
         await renderTaskCenter(root);
         await openTaskMenu("task-1");
         await chooseCopyToNoProject();

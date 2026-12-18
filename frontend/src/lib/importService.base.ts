@@ -517,7 +517,7 @@ export async function readMarkdownFiles(
       const dataUri = `data:${mime};base64,${base64}`;
 
       // 键：文件名（不含路径），以及 webkitRelativePath 提供的相对路径
-      const rawRelPath = (file as any).webkitRelativePath as string | undefined;
+      const rawRelPath = file.webkitRelativePath;
       const relPath = rawRelPath
         ? rawRelPath.normalize("NFC").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "")
         : undefined;
@@ -544,7 +544,7 @@ export async function readMarkdownFiles(
   for (const file of fileArray) {
     if (!isSupportedFile(file.name)) continue;
 
-    const rawRelPath = (file as any).webkitRelativePath as string | undefined;
+    const rawRelPath = file.webkitRelativePath;
     const normalizedRelPath = rawRelPath
       ? rawRelPath.normalize("NFC").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "")
       : "";

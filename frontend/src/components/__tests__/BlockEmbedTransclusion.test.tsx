@@ -6,7 +6,7 @@ import { BlockEmbedCard, BlockEmbedDepthContext } from "@/components/BlockEmbedE
 import { api } from "@/lib/api";
 import { subscribeOpenInternalNoteLink } from "@/lib/blockNavigation";
 
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -63,7 +63,7 @@ describe("BlockEmbedCard transclusion", () => {
         headingLevel: 2,
         markdown: "## 核心设计\n\n这里有**重点内容**和列表：\n\n- 第一项\n- 第二项",
       },
-    } as any);
+    });
 
     await act(async () => root.render(<BlockEmbedCard href={BLOCK_HREF} />));
     await flush(6);
@@ -102,7 +102,7 @@ describe("BlockEmbedCard transclusion", () => {
       note: { id: NOTE_ID, title: "保密文档", notebookId: "nb-1", notebookName: null, version: 1, updatedAt: "", excerpt: "", contentFormat: "markdown" },
       block: { blockId: "blk_enc", blockType: "codeBlock", plainText: "" },
       embed: { scope: "block", markdown: "", isEncrypted: true },
-    } as any);
+    });
 
     await act(async () => root.render(<BlockEmbedCard href={`note:${NOTE_ID}#blk:blk_enc`} />));
     await flush(3);

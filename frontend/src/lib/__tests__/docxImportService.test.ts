@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
+import type { Note } from "@/types";
 import { api } from "@/lib/api";
 import { runManagedDocxImport } from "@/lib/docxImportProgress";
 import {
@@ -265,10 +266,18 @@ describe("DOCX import mobile/Harmony local-only resilience", () => {
     vi.stubGlobal("fetch", fetchSpy);
     vi.stubGlobal("Worker", undefined);
 
-    const stored = new Map<string, any>();
-    vi.spyOn(api, "createNoteConfirmed").mockImplementation(async (data: any) => {
-      const note = {
+    const stored = new Map<string, Note>();
+    vi.spyOn(api, "createNoteConfirmed").mockImplementation(async (data) => {
+      if (!data.id || !data.notebookId) throw new Error("Missing local note identifiers");
+      const note: Note = {
+        title: "",
+        content: "",
+        contentText: "",
+        trashedAt: null,
+        sortOrder: 0,
         ...data,
+        id: data.id,
+        notebookId: data.notebookId,
         userId: "android-local-user",
         workspaceId: null,
         isPinned: 0,
@@ -283,13 +292,13 @@ describe("DOCX import mobile/Harmony local-only resilience", () => {
       stored.set(note.id, note);
       return note;
     });
-    vi.spyOn(api, "updateNoteConfirmed").mockImplementation(async (id: string, patch: any) => {
-      const current = stored.get(id);
+    vi.spyOn(api, "updateNoteConfirmed").mockImplementation(async (id, patch) => {
+      const current = stored.get(id)!;
       const next = { ...current, ...patch, version: current.version + 1 };
       stored.set(id, next);
       return next;
     });
-    vi.spyOn(api, "getNote").mockImplementation(async (id: string) => stored.get(id));
+    vi.spyOn(api, "getNote").mockImplementation(async (id: string) => stored.get(id)!);
 
     const file = await makeMinimalDocxFile("鸿蒙本地模式导入测试正文");
     const result = await importDocxAsNoteSafe({ notebookId: "nb-local", file });

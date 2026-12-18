@@ -44,7 +44,7 @@ interface FakeServerOptions {
 
 function fakeServer(options: FakeServerOptions = {}) {
   const uploads = new Map<string, { size: number; data: Uint8Array; offset: number }>();
-  const jobBodies: any[] = [];
+  const jobBodies: Array<import("../nowenPackageUpload").StagedNowenPackageJobParams & { uploadId: string }> = [];
   const deleted: string[] = [];
   let creates = 0;
   let chunkWrites = 0;

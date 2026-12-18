@@ -53,12 +53,12 @@ describe("Excel copilot adapters", () => {
       ["合计", "=SUM(B2:B3)", "自动汇总"],
     ]);
 
-    const appended = applyMarkdownTableToExcelSnapshot(sampleWorkbook, rows, "append", "s1") as any;
+    const appended = applyMarkdownTableToExcelSnapshot(sampleWorkbook, rows, "append", "s1");
     expect(appended.sheets.s1.cellData["3"]["0"]).toEqual({ v: "项目" });
     expect(appended.sheets.s1.cellData["4"]["1"]).toEqual({ v: 150 });
     expect(appended.sheets.s1.cellData["5"]["1"]).toEqual({ f: "=SUM(B2:B3)" });
 
-    const withNewSheet = applyMarkdownTableToExcelSnapshot(sampleWorkbook, rows, "new_sheet") as any;
+    const withNewSheet = applyMarkdownTableToExcelSnapshot(sampleWorkbook, rows, "new_sheet");
     expect(withNewSheet.sheetOrder).toHaveLength(2);
     const createdId = withNewSheet.sheetOrder[1];
     expect(withNewSheet.sheets[createdId].cellData["2"]["1"]).toEqual({ f: "=SUM(B2:B3)" });

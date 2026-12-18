@@ -15,7 +15,7 @@ vi.mock("@/lib/pluginApi", () => ({ PLUGIN_CONTRIBUTIONS_CHANGED_EVENT: "plugins
 
 const url = "https://mp.weixin.qq.com/s/public";
 const root = { parent: null, nodes: [], fallbackNotebookId: null };
-const target = { ...root, parent: { id: "note:parent" } as any, fallbackNotebookId: "unused" };
+const target = { ...root, parent: { id: "note:parent" } as Parameters<typeof importArticle>[0]["parent"], fallbackNotebookId: "unused" };
 const unavailable = Object.assign(new Error("访问验证"), { code: "WECHAT_ARTICLE_UNAVAILABLE" });
 
 beforeEach(() => {

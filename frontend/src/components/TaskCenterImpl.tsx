@@ -943,7 +943,8 @@ export default function TaskCenter() {
             ? `已设为「${plan.targetTitle}」的子任务`
             : "已移出为独立任务",
         );
-      } catch (err: any) {
+      } catch (cause) {
+        const err = cause as { error?: string; message?: string } | null;
         const detail = err?.message || err?.error || "";
         toast.error(detail || "移动任务失败");
         loadTasks();

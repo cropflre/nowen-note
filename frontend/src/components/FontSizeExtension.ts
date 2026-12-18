@@ -34,7 +34,7 @@
  *   import { TextStyleKit } from "@/components/FontSizeExtension";
  *   useEditor({ extensions: [..., ...TextStyleKit] })
  */
-import { Extension } from "@tiptap/core";
+import { Extension, type CommandProps, type RawCommands } from "@tiptap/core";
 import { DOMSerializer } from "@tiptap/pm/model";
 import {
   TextStyle,
@@ -132,18 +132,17 @@ export function isValidFontSize(raw: string): boolean {
  */
 const FontSize = FontSizeBase.extend({
   addCommands() {
-    // Tiptap v3 的类型定义里 `this` 不再暴露 `parent`，但运行时仍存在；
-    // 这里用 any 断言获取父扩展的命令，保持与 v2 行为一致。
-    const parentCommands = (this as any).parent?.() ?? {};
+    // Tiptap 运行时注入父扩展命令，但此处的 this 类型未声明 parent。
+    const parentCommands = (this as typeof this & { parent?: () => Partial<RawCommands> }).parent?.() ?? {};
     return {
       ...parentCommands,
       setFontSize:
         (size: string) =>
-        ({ chain }: any) => {
+        ({ chain }: CommandProps) => {
           if (!isValidFontSize(size)) return false;
           return chain().setMark("textStyle", { fontSize: size }).run();
         },
-    } as any;
+    };
   },
 });
 

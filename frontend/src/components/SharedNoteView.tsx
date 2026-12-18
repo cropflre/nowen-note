@@ -714,7 +714,8 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       setSaveStatus("saved");
       if (savedIdleTimerRef.current) clearTimeout(savedIdleTimerRef.current);
       savedIdleTimerRef.current = setTimeout(() => setSaveStatus("idle"), 2000);
-    } catch (e: any) {
+    } catch (cause) {
+      const e = cause as { code?: string; message?: string } | null;
       setSaveStatus("error");
       if (e?.code === "VERSION_CONFLICT") {
         setSaveError("思维导图已被其他人更新，请点击顶部『刷新』后再编辑");

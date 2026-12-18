@@ -193,8 +193,8 @@ export default function DesktopQuickNoteWidget({
         if (!trimmedTitle) setTitle(persisted.title);
         setStatusMessage(t("quickNote.saved", { defaultValue: "已保存到笔记本" }));
       }
-    } catch (error: any) {
-      setErrorMessage(error?.message || t("quickNote.saveFailed", { defaultValue: "保存失败，草稿已保留在本机" }));
+    } catch (error) {
+      setErrorMessage((error as { message?: string } | null)?.message || t("quickNote.saveFailed", { defaultValue: "保存失败，草稿已保留在本机" }));
     } finally {
       savingRef.current = false;
       setSaving(false);

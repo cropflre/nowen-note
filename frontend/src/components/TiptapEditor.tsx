@@ -1547,7 +1547,7 @@ function rememberShortcutColor(kind: "text" | "highlight", color: string): void 
 }
 
 interface ColorPopoverProps {
-  editor: any;
+  editor: Editor;
   iconSize?: number;
   compact?: boolean;
 }

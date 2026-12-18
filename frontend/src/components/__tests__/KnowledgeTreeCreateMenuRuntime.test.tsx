@@ -29,7 +29,7 @@ vi.mock("../EncryptedNoteCreateDialog", () => ({ default: () => null }));
 vi.mock("../KnowledgeTreePanel", () => ({
   FOCUS_KNOWLEDGE_TREE_EVENT: "nowen:focus-knowledge-tree",
   KNOWLEDGE_TREE_CHANGED_EVENT: "nowen:knowledge-tree-changed",
-  default: ({ createRequest }: { createRequest?: KnowledgeTreeInlineCreateRequest }) => {
+  default: function MockKnowledgeTreePanel({ createRequest }: { createRequest?: KnowledgeTreeInlineCreateRequest }) {
     React.useEffect(() => {
       if (createRequest) mock.onCreateRequest(createRequest);
     }, [createRequest]);

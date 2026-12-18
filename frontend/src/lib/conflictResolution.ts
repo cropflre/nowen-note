@@ -290,9 +290,9 @@ function isNonRetryableConflictError(error: unknown): boolean {
 }
 
 async function resolveFallbackWritableNotebookId(excludedNotebookId?: string | null): Promise<string | null> {
-  if (typeof (api as any).getNotebooks !== "function") return null;
+  if (typeof api.getNotebooks !== "function") return null;
   try {
-    const notebooks = await (api as any).getNotebooks() as Array<{
+    const notebooks = await api.getNotebooks() as Array<{
       id: string;
       workspaceId?: string | null;
       isShared?: boolean;

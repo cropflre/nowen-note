@@ -391,7 +391,7 @@ function OrdinaryEditorPane({
     return () => window.cancelAnimationFrame(frame);
   }, [activeNote?.id]);
 
-  useEffect(() => realtime.on("note:deleted", (msg: any) => {
+  useEffect(() => realtime.on("note:deleted", (msg) => {
     if (msg?.id) pruneNoteFromHistory(String(msg.id));
   }), []);
 
@@ -4931,8 +4931,8 @@ const moveToTrash = useCallback(async () => {
                 actions.refreshNotebooks();
                 toast.success(t("editor.savedAsNew", { title: created.title || title }));
                 return true;
-              } catch (err: any) {
-                toast.error(err?.message || t("editor.saveNewFailed"));
+              } catch (err) {
+                toast.error((err as { message?: string } | null)?.message || t("editor.saveNewFailed"));
                 return false;
               }
             }}
@@ -4958,8 +4958,8 @@ const moveToTrash = useCallback(async () => {
                   isTrashed: updated.isTrashed,
                 });
                 return true;
-              } catch (err: any) {
-                toast.error(err?.message || t("editor.titleApplyFailed"));
+              } catch (err) {
+                toast.error((err as { message?: string } | null)?.message || t("editor.titleApplyFailed"));
                 return false;
               }
             }}
@@ -4977,8 +4977,8 @@ const moveToTrash = useCallback(async () => {
                 actions.setActiveNote(updatedNote);
                 api.getTags().then(actions.setTags).catch(console.error);
                 return true;
-              } catch (err: any) {
-                toast.error(err?.message || t("editor.tagsApplyFailed"));
+              } catch (err) {
+                toast.error((err as { message?: string } | null)?.message || t("editor.tagsApplyFailed"));
                 return false;
               }
             }}

@@ -7,8 +7,8 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { markdownLivePreviewExtension } from "@/lib/markdownLivePreview";
 
 beforeAll(() => {
-  if (!(globalThis as any).ResizeObserver) {
-    (globalThis as any).ResizeObserver = class ResizeObserver {
+  if (!globalThis.ResizeObserver) {
+    globalThis.ResizeObserver = class ResizeObserver {
       observe() {}
       unobserve() {}
       disconnect() {}

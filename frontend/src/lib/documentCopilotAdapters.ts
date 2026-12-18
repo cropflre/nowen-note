@@ -1,7 +1,7 @@
 import type { ExcelSnapshot } from "@/lib/excelSaveController";
 import type { MindMapNode } from "@/types";
 
-function isRecord(value: unknown): value is Record<string, any> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -14,7 +14,7 @@ export function summarizeExcelSnapshotForAi(
   maxCols = 15,
 ): string {
   if (!isRecord(snapshot) || !isRecord(snapshot.sheets)) return "";
-  const sheets = snapshot.sheets as Record<string, any>;
+  const sheets = snapshot.sheets;
   const order = Array.isArray(snapshot.sheetOrder) && snapshot.sheetOrder.length > 0
     ? snapshot.sheetOrder.filter((id: unknown): id is string => typeof id === "string" && id in sheets)
     : Object.keys(sheets);
@@ -50,7 +50,8 @@ export function summarizeExcelSnapshotForAi(
 
     const lines: string[] = [`### 工作表：${sheetName}`];
     rowIndices.forEach((r, idx) => {
-      const rowMap = isRecord(cellData[String(r)]) ? cellData[String(r)] : {};
+      const row = cellData[String(r)];
+      const rowMap = isRecord(row) ? row : {};
       const cells: string[] = [];
       for (let c = 0; c <= highestCol; c += 1) {
         const cell = rowMap[String(c)];
@@ -109,14 +110,26 @@ function toUniverCell(raw: string): { v?: string | number | boolean; f?: string 
   return { v: trimmed };
 }
 
+type EditableWorkbook = ExcelSnapshot & {
+  sheetOrder: string[];
+  sheets: Record<string, {
+    id: string;
+    name: string;
+    rowCount: number;
+    columnCount: number;
+    cellData: Record<string, Record<string, unknown>>;
+    mergeData: unknown[];
+  }>;
+};
+
 /** 将二维行数组写入 ExcelSnapshot（追加到活跃表 / 替换活跃表 / 新建工作表）。 */
 export function applyMarkdownTableToExcelSnapshot(
   current: ExcelSnapshot,
   rows: string[][],
   mode: "append" | "replace" | "new_sheet" = "append",
   activeSheetId?: string,
-): ExcelSnapshot {
-  const next = structuredClone(current) as Record<string, any>;
+): EditableWorkbook {
+  const next = structuredClone(current) as EditableWorkbook;
   if (!isRecord(next.sheets)) next.sheets = {};
   if (!Array.isArray(next.sheetOrder)) next.sheetOrder = Object.keys(next.sheets);
 
@@ -170,7 +183,7 @@ export function applyMarkdownTableToExcelSnapshot(
 
   sheet.rowCount = Math.max(Number(sheet.rowCount || 200), startRow + rows.length + 20);
   sheet.columnCount = Math.max(Number(sheet.columnCount || 30), maxCol + 5);
-  return next as ExcelSnapshot;
+  return next;
 }
 
 // ==================== 思维导图结构化适配器 ====================

@@ -432,8 +432,8 @@ function editorDocuments(editor?: InlineCommentEditor): EditorDocument[] {
   return [...exact, ...compatible];
 }
 
-function clearHighlightsForWindow(win: Window | null | undefined): void {
-  const highlights = (win as any)?.CSS?.highlights;
+function clearHighlightsForWindow(win: Document["defaultView"] | undefined): void {
+  const highlights = win?.CSS?.highlights;
   highlights?.delete?.(COMMENT_HIGHLIGHT);
   highlights?.delete?.(ACTIVE_COMMENT_HIGHLIGHT);
 }
@@ -492,8 +492,8 @@ function renderCommentHighlights(comments: ShareComment[], activeCommentId: stri
 
   for (const [ownerDoc, bucket] of grouped.entries()) {
     const win = ownerDoc.defaultView || window;
-    const highlights = (win as any)?.CSS?.highlights;
-    const HighlightCtor = (win as any)?.Highlight;
+    const highlights = win?.CSS?.highlights;
+    const HighlightCtor = win?.Highlight;
     if (!highlights || !HighlightCtor) continue;
     highlights.delete(COMMENT_HIGHLIGHT);
     highlights.delete(ACTIVE_COMMENT_HIGHLIGHT);
@@ -511,15 +511,17 @@ function caretOffsetFromPoint(documentInfo: EditorDocument, x: number, y: number
     }
   }
 
-  const doc = documentInfo.ownerDocument as any;
+  const doc = documentInfo.ownerDocument as Document & {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
   const caret = typeof doc.caretPositionFromPoint === "function"
     ? doc.caretPositionFromPoint(x, y)
     : typeof doc.caretRangeFromPoint === "function"
       ? doc.caretRangeFromPoint(x, y)
       : null;
   if (!caret) return null;
-  const node = caret.offsetNode || caret.startContainer;
-  const offset = caret.offset ?? caret.startOffset;
+  const node = "offsetNode" in caret ? caret.offsetNode : caret.startContainer;
+  const offset = "offset" in caret ? caret.offset : caret.startOffset;
   if (!node || !documentInfo.root.contains(node)) return null;
   return getTextOffset(documentInfo.root, node, offset);
 }

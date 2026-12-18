@@ -3501,8 +3501,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         try {
           await noteTemplatesApi.createFromNote(targetId, name.trim());
           toast.success(t("noteList.templateSaved"));
-        } catch (error: any) {
-          toast.error(error?.message || t("noteList.saveTemplateFailed"));
+        } catch (error) {
+          toast.error((error as { message?: string } | null)?.message || t("noteList.saveTemplateFailed"));
         }
         break;
       }
@@ -5349,8 +5349,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
                   emitKnowledgeTreeRefresh("mindmap-deleted-from-note-list");
                   toast.success(t("noteList.movedToTrash", "已移到回收站"));
                 }
-              } catch (err: any) {
-                toast.error(err?.message || t("common.operationFailed", "操作失败"));
+              } catch (err) {
+                toast.error((err as { message?: string } | null)?.message || t("common.operationFailed", "操作失败"));
               }
             }}
           />

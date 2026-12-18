@@ -1,3 +1,4 @@
+import type { api } from "@/lib/api";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
@@ -100,7 +101,7 @@ describe("数据管理首页和迁移范围", () => {
     expect(host.querySelector("select")).toBeNull();
   });
   it("Nowen 数据包导出使用流程中所选工作区，不受全局侧栏空间影响", async () => {
-    mocks.download.mockImplementation(async (opts: any) => {
+    mocks.download.mockImplementation(async (opts: Parameters<typeof api.downloadNowenPackage>[0]) => {
       opts?.onProgress?.({ phase: "packing", percent: 55, current: 11, total: 20 });
       opts?.onProgress?.({ phase: "done", percent: 100, stats: { notes: 20, attachments: 3, warnings: 0 } });
       return { blob: new Blob(["test"]), filename: "data.nowen.zip" };
@@ -137,7 +138,7 @@ describe("数据管理首页和迁移范围", () => {
   });
   it("Nowen 导入的预览与正式导入使用同一个所选工作区", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    mocks.import.mockImplementation(async (_file: File, opts: any) => {
+    mocks.import.mockImplementation(async (_file: File, opts: Parameters<typeof api.importNowenPackage>[1]) => {
       opts?.onProgress?.({ phase: "importing", percent: 78, current: 1, total: 1 });
       opts?.onProgress?.({ phase: "done", percent: 100, counts: { notes: 1, attachments: 1 } });
       return { success: true, counts: { notes: 1, attachments: 1 } };

@@ -15,7 +15,7 @@ const tree = [
   { id: "note:doc", resourceType: "note", parentId: "notebook:child", title: "草稿" },
 ];
 let root: Root;
-let requests: Record<string, any>[];
+let requests: Record<string, unknown>[];
 const button = (text: string) => Array.from(document.querySelectorAll("button")).find(b => b.textContent?.trim() === text)!;
 const checkbox = (path: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${path}"]`)!;
 const click = async (element: HTMLElement) => { await act(async () => element.click()); };
@@ -24,7 +24,7 @@ const open = async (notebookId?: string) => {
 };
 
 beforeEach(async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   requests = [];
   localStorage.setItem("nowen-token", "test");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {

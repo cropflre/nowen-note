@@ -385,7 +385,7 @@ export function installMobileLocalModuleBridge(
   target.deleteDiary = async (id: string) => { await db.run("DELETE FROM diaries WHERE id=?",[id]);await enqueue("diary",id,"delete");return {success:true}; };
 
   // Signed-in tree creation is server-side, so online reads and writes use the same authority.
-  const useRemoteMindMaps = () => !isMobileLocalMode() && navigator.onLine;
+  const shouldUseRemoteMindMaps = () => !isMobileLocalMode() && navigator.onLine;
   const assertLocalMindMapScope = (workspaceId: string | null = getCurrentWorkspace()) => {
     if (workspaceId && workspaceId !== "personal") throw new Error("本地脑图暂不支持工作区");
   };
@@ -409,7 +409,7 @@ export function installMobileLocalModuleBridge(
     return item;
   });
   target.getMindMaps = async (workspaceId?: string | null): Promise<MindMapListItem[]> => {
-    if (useRemoteMindMaps()) return originals.getMindMaps(workspaceId);
+    if (shouldUseRemoteMindMaps()) return originals.getMindMaps(workspaceId);
     assertLocalMindMapScope(workspaceId);
     if (isMobileLocalMode()) {
       await ensureMobileLocalMindMapTree(db);
@@ -422,16 +422,16 @@ export function installMobileLocalModuleBridge(
       ${mindMapFlagSource}
       FROM mindmaps WHERE scopeKey='personal' ORDER BY starred DESC,updatedAt DESC`);
   };
-  target.getMindMap = (id) => useRemoteMindMaps() ? originals.getMindMap(id) : readMindMap(id);
+  target.getMindMap = (id) => shouldUseRemoteMindMaps() ? originals.getMindMap(id) : readMindMap(id);
   target.createMindMap = async (data: { title?: string; data?: string }, workspaceId?: string | null): Promise<MindMap> => {
-    if (useRemoteMindMaps()) return originals.createMindMap(data, workspaceId);
+    if (shouldUseRemoteMindMaps()) return originals.createMindMap(data, workspaceId);
     assertLocalMindMapScope(workspaceId);
     const createdAt=now();const map:MindMap={id:newLocalId(),userId,workspaceId:null,title:data.title||"无标题导图",data:data.data||JSON.stringify({root:{id:"root",text:"中心主题",children:[]}}),createdAt,updatedAt:createdAt};
     await db.run("INSERT INTO mindmaps (id,scopeKey,workspaceId,userId,title,data,starred,folderId,createdAt,updatedAt) VALUES (?,'personal',NULL,?,?,?,0,NULL,?,?)",[map.id,userId,map.title,map.data,createdAt,createdAt]);
     await enqueue("mindmap",map.id,"upsert",map as unknown as Record<string, unknown>);return map;
   };
   target.updateMindMap = async (id, patch): Promise<MindMap> => {
-    if (useRemoteMindMaps()) return originals.updateMindMap(id, patch);
+    if (shouldUseRemoteMindMaps()) return originals.updateMindMap(id, patch);
     const {expectedUpdatedAt,...changes}=patch;
     const current=await readMindMap(id);
     // 和服务端同样的版本检查：编辑期间后台同步可能已经写入了别的设备的修改。
@@ -443,7 +443,7 @@ export function installMobileLocalModuleBridge(
     await enqueue("mindmap",id,"upsert",map as unknown as Record<string, unknown>,current.updatedAt);return map;
   };
   target.deleteMindMap = async (id:string)=>{
-    if (useRemoteMindMaps()) return originals.deleteMindMap(id);
+    if (shouldUseRemoteMindMaps()) return originals.deleteMindMap(id);
     if (isMobileLocalMode()) {
       await readMindMap(id);
       await db.run(`INSERT INTO mobile_local_mindmap_tree (mindmapId,isDeleted) VALUES (?,1)
@@ -466,7 +466,7 @@ export function installMobileLocalModuleBridge(
     return {success:true};
   };
   target.toggleStarMindMap = async (id: string) => {
-    if (useRemoteMindMaps()) return originals.toggleStarMindMap(id);
+    if (shouldUseRemoteMindMaps()) return originals.toggleStarMindMap(id);
     const current = await readMindMap(id);
     await db.run("UPDATE mindmaps SET starred=CASE starred WHEN 1 THEN 0 ELSE 1 END WHERE id=?", [id]);
     return { ...current, starred: (current as MindMap & { starred?: number }).starred ? 0 : 1 };
@@ -546,7 +546,7 @@ export function installMobileLocalModuleBridge(
   target.files.upload = async (file:File):Promise<FileItem>=>{assertPersonalFileScope();const notebooks=await repository.notebooks.list();let notebook=notebooks[0];if(!notebook){const id=newLocalId();await repository.notebooks.create({id,name:"本地文件",icon:"📁"});notebook=(await repository.notebooks.get(id))!;}let holder=(await repository.notes.list({includeArchived:true,includeTrashed:true})).find((note)=>note.title==="本地文件");if(!holder){const id=newLocalId();await repository.notes.create({id,notebookId:notebook.id,title:"本地文件",isArchived:1});holder=(await repository.notes.get(id))!;}const id=newLocalId();await repository.attachments.save({id,noteId:holder.id,filename:file.name,mimeType:file.type||"application/octet-stream",blob:file,uploadSource:"file_manager"});return target.files.get(id);};
   // 图在服务端时附件也走服务端；离线或只在本机使用时走本机文件库。
   // 换个名字调用，是因为 lint 会把 use 开头的普通函数当成 React Hook。
-  const diagramOnServer = useRemoteMindMaps;
+  const diagramOnServer = shouldUseRemoteMindMaps;
   const attachLocalFile = async (map: Pick<MindMap, "workspaceId">, id: string): Promise<FileItem> => {
     assertLocalMindMapScope(map.workspaceId);
     const row = (await fileRows()).find((item) => item.id === id && item.userId === userId);

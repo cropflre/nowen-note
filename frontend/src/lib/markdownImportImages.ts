@@ -643,7 +643,7 @@ export async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<F
   const collected: File[] = [];
   const attachRelativePath = (file: File, relPath: string): File => {
     const clean = relPath.replace(/^\/+/, "");
-    if (!clean || (file as any).webkitRelativePath) return file;
+    if (!clean || file.webkitRelativePath) return file;
     try {
       Object.defineProperty(file, "webkitRelativePath", {
         value: clean,

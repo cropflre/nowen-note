@@ -133,8 +133,8 @@ export default function SharedMindMapPreview({
         new Blob([exported.svgContent], { type: "image/svg+xml;charset=utf-8" }),
         `${draftTitle || title || "mindmap"}.svg`,
       );
-    } catch (error: any) {
-      toast.error(error?.message || "导出 SVG 失败");
+    } catch (error) {
+      toast.error((error as { message?: string } | null)?.message || "导出 SVG 失败");
     }
   };
 
@@ -144,8 +144,8 @@ export default function SharedMindMapPreview({
     try {
       const blob = await svgToPngBlob(exported, "mindmap-png", parseAiProvenance(parsed.mapData.aiProvenance));
       await saveExportFile(blob, `${draftTitle || title || "mindmap"}.png`);
-    } catch (error: any) {
-      toast.error(error?.message || "导出 PNG 失败");
+    } catch (error) {
+      toast.error((error as { message?: string } | null)?.message || "导出 PNG 失败");
     }
   };
 

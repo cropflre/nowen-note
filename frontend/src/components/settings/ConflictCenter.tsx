@@ -354,7 +354,7 @@ export function ConflictCenter({
   const handleResolve = async (id: string, resolution: TreeRepairStrategy) => {
     const isTree = items.some((item) => item.id === id && isTreeConflict(item.entityType));
     if (isTree) {
-      let treeDetail = selected?.id === id ? selected : null;
+      const treeDetail = selected?.id === id ? selected : null;
       if (!treeDetail) {
         // 无需先手动点「查看」，直接点击「保留本机/保留云端」时自动判断是普通结构冲突还是生命周期冲突
         await handleTreePreview(resolution, [id]);

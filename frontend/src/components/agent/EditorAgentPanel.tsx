@@ -360,8 +360,8 @@ export default function EditorAgentPanel({
       void api.getNotes({
         workspaceId: note.workspaceId || "personal",
         ...(refQuery.trim() ? { search: refQuery.trim() } : {}),
-        limit: 12,
-      } as any)
+        limit: "12",
+      })
         .then((items) => {
           if (!active) return;
           const filtered = (Array.isArray(items) ? items : [])
@@ -486,8 +486,8 @@ export default function EditorAgentPanel({
                   : "cursor";
         applyMessageToEditor({ ...assistantPlaceholder, content: finalContent }, autoMode, { isAuto: true });
       }
-    } catch (e: any) {
-      if (e?.name === "AbortError") return;
+    } catch (e) {
+      if ((e as { name?: string } | null)?.name === "AbortError") return;
       if (alive.current) {
         setError(errorText(e));
         setMessages((prev) => prev.filter((item) => !(item.id === assistantId && !item.content.trim())));
@@ -608,8 +608,9 @@ export default function EditorAgentPanel({
         );
       }
       toast.success(`已同步 ${createdCount} 条待办到任务中心`);
-    } catch (e: any) {
-      toast.error(createdCount > 0 ? `已创建 ${createdCount} 条，剩余同步失败：${e?.message || "未知错误"}` : e?.message || "同步任务失败");
+    } catch (e) {
+      const message = (e as { message?: string } | null)?.message;
+      toast.error(createdCount > 0 ? `已创建 ${createdCount} 条，剩余同步失败：${message || "未知错误"}` : message || "同步任务失败");
     } finally {
       if (alive.current) setSyncingTodosId(null);
     }
@@ -650,7 +651,7 @@ export default function EditorAgentPanel({
   async function handleApplyTitleAndTags(msg: CopilotMessage) {
     const suggestion = parseTitleAndTagsSuggestion(msg.content);
     if (!suggestion) return;
-    let appliedParts: string[] = [];
+    const appliedParts: string[] = [];
     if (suggestion.title && onApplyTitle) {
       const ok = await onApplyTitle(suggestion.title);
       if (ok) appliedParts.push("标题");
