@@ -174,7 +174,7 @@ async function waitForText(source: Locator, text: string, timeoutMs = 15000) {
   for (;;) {
     const current = await source.innerText().catch(() => "");
     if (current.includes(text)) return Date.now() - startedAt;
-    if (Date.now() > deadline) throw new Error(`对端在 ${timeoutMs}ms 内未出现 ${JSON.stringify(text)}；当前=${JSON.stringify(current.slice(0, 200))}`);
+    if (Date.now() > deadline) throw new Error(`对端在 ${timeoutMs}ms 内未收到预期输入，编辑器可见=${await source.isVisible()}，正文长度=${current.length}`);
     await new Promise(resolve => setTimeout(resolve, 50));
   }
 }
@@ -309,25 +309,43 @@ test("Web 与 PC 同时连续输入：两端正文一致，双方输入都不丢
 });
 
 test("PC 断网期间 Web 继续输入，网络恢复后 PC 自动补齐", async ({ browser, server }) => {
-  const { noteId } = await registerAndCreateNote(server);
+  const { noteId, headers } = await registerAndCreateNote(server);
   const webContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const pcContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const web = await signIn(webContext, server);
   const pc = await signIn(pcContext, server);
   const webSource = await openEditor(web, server, noteId);
   const pcSource = await openEditor(pc, server, noteId);
+  await expect(webSource).toContainText("同步起点");
   await expect(pcSource).toContainText("同步起点");
 
+  // 首次显示的 REST 正文可能早于协作编辑器挂载。先用真实键入确认两端已经连通。
+  const ready = `READY-${Date.now()}`;
+  await webSource.click();
+  await web.keyboard.press("Control+End");
+  await web.keyboard.type(ready, { delay: 30 });
+  await expect(pcSource).toContainText(ready, { timeout: 20000 });
+
   await pcContext.setOffline(true);
+  await expect.poll(() => pc.evaluate(() => navigator.onLine)).toBe(false);
   await webSource.click();
   await web.keyboard.press("Control+End");
   const marker = `OFFLINE-${Date.now()}`;
   await web.keyboard.type(marker, { delay: 30 });
   await expect(webSource).toContainText(marker);
-  await web.waitForTimeout(1500);
+  // 等实际持久化，避免慢机器在写入落库前恢复网络。
+  await expect.poll(async () => {
+    const response = await fetch(`${server}/api/notes/${noteId}`, { headers });
+    if (!response.ok) return false;
+    const { content } = await response.json() as { content: string };
+    return content.includes(ready) && content.includes(marker);
+  }, { timeout: 20000 }).toBe(true);
+  await expect(pcSource).not.toContainText(marker);
 
   await pcContext.setOffline(false);
   const caughtUp = await waitForText(pcSource, marker, 30000);
+  await expect(pcSource).toContainText(ready);
+  await expect(pcSource).toContainText("同步起点");
   console.log(`[latency] PC 断网恢复 → 补齐 Web 期间输入: ${caughtUp}ms（含重连）`);
   await webContext.close();
   await pcContext.close();
