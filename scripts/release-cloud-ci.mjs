@@ -1,6 +1,6 @@
 // Runner-only build helpers. Local entrypoints dispatch workflows; they never call this file.
 import { createHash } from 'node:crypto';
-import { createReadStream, mkdtempSync, rmSync } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { readdir, readFile, writeFile, mkdir, mkdtemp, rm, lstat, copyFile, chmod, appendFile } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -49,7 +49,7 @@ async function plan() {
   }
   if (input.targets.includes('ios') && e.RC_IOS_SIGNING_READY !== 'true') throw Error('iOS 签名 Secrets 不完整');
   if (input.targets.includes('macos') && e.RC_MAC_SIGNING_ENABLED === 'true' && e.RC_MAC_SIGNING_READY !== 'true') throw Error('macOS 签名/公证 Secrets 不完整');
-  if ((input.targets.includes('fpk') || input.targets.includes('fpk-native')) && (!/^https:\/\//.test(e.FNPACK_URL || '') || !/^[a-f0-9]{64}$/.test(e.FNPACK_SHA256 || ''))) throw Error('FPK 构建需要 FNPACK_URL 与 FNPACK_SHA256 仓库变量');
+  if (input.targets.includes('fpk') && (!/^https:\/\//.test(e.FNPACK_URL || '') || !/^[a-f0-9]{64}$/.test(e.FNPACK_SHA256 || ''))) throw Error('FPK 构建需要 FNPACK_URL 与 FNPACK_SHA256 仓库变量');
   if (input.targets.includes('hot')) {
     if (e.RC_HOT_UPDATE_SIGNING_READY !== 'true') throw Error('热更新构建需要 Secret NOWEN_HOT_UPDATE_PRIVATE_KEY（见 docs/architecture/hot-update.md）');
     if (!((await json('hot-update/public-keys.json')).keys?.length > 0)) throw Error('热更新构建需要先提交 hot-update/public-keys.json 里的公钥');
@@ -239,55 +239,6 @@ async function nas() {
     await stageFiles('dist-upk', 'release-upk', /\.upk$/);
   }
 }
-async function fpkNative() {
-  const { mergeStagedNativeFpkDirs } = await import('./fpk-native/lib.mjs');
-  const binary = await downloadVerifiedFnpack();
-  const cleanupSigning = await setupFnpackSigning(binary);
-  const stageBase = 'fpk-native-stages';
-  const workRoot = join(e.RUNNER_TEMP, 'fpk-native-pack');
-  await mkdir(workRoot, { recursive: true });
-  await mkdir('release-fpk-native', { recursive: true });
-
-  const specs = [
-    { key: 'x86', fileArch: 'x86_64' },
-    { key: 'arm', fileArch: 'arm64' },
-  ];
-  try {
-    const stagedDirs = {};
-    for (const spec of specs) {
-      const archive = join(stageBase, `fpk-native-stage-${spec.key}`, `stage-${spec.fileArch}.tar.gz`);
-      const extractRoot = join(workRoot, spec.fileArch);
-      await mkdir(extractRoot, { recursive: true });
-      run('tar', ['-xzf', archive, '-C', extractRoot]);
-      stagedDirs[spec.key] = join(extractRoot, `nowen-note-native-${e.RC_VERSION}-${spec.fileArch}`);
-    }
-
-    const universalDir = join(workRoot, `nowen-note-native-${e.RC_VERSION}-all`);
-    mergeStagedNativeFpkDirs({
-      x86Dir: stagedDirs.x86,
-      armDir: stagedDirs.arm,
-      outDir: universalDir,
-      appName: 'nowen-note',
-      version: e.RC_VERSION,
-      servicePort: '3501',
-    });
-
-    const packOut = join(workRoot, 'out-all');
-    await mkdir(packOut, { recursive: true });
-    run(binary, ['build', '-d', universalDir], { cwd: packOut });
-    const generated = [
-      ...(await readdir(packOut)).filter(f => f.toLowerCase().endsWith('.fpk')).map(f => join(packOut, f)),
-      ...(await readdir(universalDir)).filter(f => f.toLowerCase().endsWith('.fpk')).map(f => join(universalDir, f)),
-    ];
-    if (generated.length !== 1) throw Error(`通用原生 FPK 打包产物数量异常：${generated.length}`);
-    const dest = join('release-fpk-native', `nowen-note-native-${e.RC_VERSION}.fpk`);
-    await copyFile(generated[0], dest);
-  } finally {
-    await cleanupSigning();
-  }
-  const files = await artifactInventory('release-fpk-native');
-  verifyNativeFpk('release-fpk-native', files, e.RC_VERSION);
-}
 async function artifactInventory(directory) {
   const entries = await readdir(directory);
   const files = [];
@@ -313,92 +264,6 @@ function verifyFpk(directory, files, version) {
     throw Error('FPK 必须引用本版本的多架构镜像，并由 Docker 选择平台');
   }
 }
-function listNativeFpkMembers(archive) {
-  // tar -tf 仅列文件名，无法识别指向构建机的软链接。GNU tar 和 bsdtar 的详细列表均以文件类型开头。
-  const options = { maxBuffer: 64 * 1024 * 1024 };
-  const link = run('tar', ['-tvf', archive], options).split(/\r?\n/).find(line => /^[lh]/.test(line));
-  if (link) throw Error(`原生 FPK 不得包含链接：${link}`);
-  return run('tar', ['-tf', archive], options).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-}
-
-export function verifyNativeFpk(directory, files, version) {
-  const expectedName = `nowen-note-native-${version}.fpk`;
-  const actualNames = files.map(f => f.name).sort();
-  if (actualNames.length !== 1 || actualNames[0] !== expectedName) {
-    throw Error(`原生 FPK 产物必须为单架构合一通用包：${expectedName}`);
-  }
-  const archive = join(directory, expectedName);
-  const archiveMembers = listNativeFpkMembers(archive);
-  const resolveMember = target => {
-    const hit = archiveMembers.find(member => member.replace(/^\.\//, '') === target);
-    if (!hit) throw Error(`原生 FPK (${expectedName}) 缺少归档成员：${target}`);
-    return hit;
-  };
-  const manifest = run('tar', ['-xOf', archive, resolveMember('manifest')]);
-  const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (!new RegExp(`^version[ \\t]*=[ \\t]*${escapedVersion}[ \\t]*$`, 'm').test(manifest)) {
-    throw Error(`原生 FPK (${expectedName}) manifest 版本与 ${version} 不一致`);
-  }
-  if (!/^platform[ \t]*=[ \t]*all[ \t]*$/m.test(manifest) || /^arch[ \t]*=[ \t]*\S+/m.test(manifest)) {
-    throw Error(`原生 FPK (${expectedName}) platform 必须为 all 且不得固定 arch`);
-  }
-  if (!/^service_port[ \t]*=[ \t]*\d+[ \t]*$/m.test(manifest)) {
-    throw Error(`原生 FPK (${expectedName}) 缺少 service_port`);
-  }
-  const privilege = JSON.parse(run('tar', ['-xOf', archive, resolveMember('config/privilege')]));
-  if (privilege?.defaults?.['run-as'] !== 'package') {
-    throw Error(`原生 FPK (${expectedName}) 必须使用 run-as=package 最小权限`);
-  }
-  const resource = JSON.parse(run('tar', ['-xOf', archive, resolveMember('config/resource')]));
-  if (resource['docker-project']) {
-    throw Error(`原生 FPK (${expectedName}) 不得包含 docker-project`);
-  }
-  const appMember = resolveMember('app.tgz');
-  const inspectDir = mkdtempSync(join(tmpdir(), 'nowen-fpk-native-verify-'));
-  let appMembers;
-  try {
-    execFileSync('tar', ['-xf', archive, '-C', inspectDir, appMember], { stdio: 'inherit' });
-    appMembers = listNativeFpkMembers(join(inspectDir, appMember));
-  } finally {
-    rmSync(inspectDir, { recursive: true, force: true });
-  }
-  const entryList = appMembers.map(member => member.replace(/^\.\//, ''));
-  const entries = new Set(entryList);
-  if (entries.has('docker/docker-compose.yaml')) {
-    throw Error(`原生 FPK (${expectedName}) 不得包含 Docker Compose 文件`);
-  }
-  for (const required of [
-    'bin/x86_64/node',
-    'bin/x86_64/ffmpeg',
-    'bin/arm64/node',
-    'bin/arm64/ffmpeg',
-    'server/backend/dist/index.hardened.js',
-    'server/backend/dist/startup-check.js',
-    'server/frontend/dist/index.html',
-  ]) {
-    if (!entries.has(required)) {
-      throw Error(`原生 FPK (${expectedName}) 缺少运行时文件：${required}`);
-    }
-  }
-  if (entries.has('server/backend/node_modules/better-sqlite3/build/Release/better_sqlite3.node')) {
-    throw Error(`原生 FPK (${expectedName}) 不得残留单架构 better-sqlite3/build/Release/better_sqlite3.node`);
-  }
-  for (const archTag of ['x64', 'arm64']) {
-    const bindingRe = new RegExp(`^server/backend/node_modules/better-sqlite3/lib/binding/node-v\\d+-linux-${archTag}/better_sqlite3\\.node$`);
-    if (!entryList.some(line => bindingRe.test(line))) {
-      throw Error(`原生 FPK (${expectedName}) 缺少 better-sqlite3 (${archTag}) 原生绑定`);
-    }
-    for (const prefix of [
-      `server/backend/node_modules/@img/sharp-linux-${archTag}/`,
-      `server/backend/node_modules/@img/sharp-libvips-linux-${archTag}/`,
-      `server/backend/node_modules/sqlite-vec-linux-${archTag}/`,
-    ]) {
-      if (!entryList.some(line => line.startsWith(prefix))) {
-        throw Error(`原生 FPK (${expectedName}) 缺少原生依赖目录：${prefix}`);
-      }
-    }
-  }
-}
 export async function makeManifest(input, directory, source) {
   const names = expectedArtifacts(input);
   const actual = (await readdir(directory)).filter(n => n.startsWith('release-') && n !== 'release-manifest').sort();
@@ -414,7 +279,6 @@ export async function makeManifest(input, directory, source) {
     }
     const files = await artifactInventory(dir);
     if (name === 'release-fpk') verifyFpk(dir, files, input.version);
-    if (name === 'release-fpk-native') verifyNativeFpk(dir, files, input.version);
     artifacts.push({ name, files });
   }
   return { schema: 1, repository: CLOUD_REPO, ...input, ...source, artifacts };
@@ -486,7 +350,7 @@ async function verify() {
 }
 async function main(command) {
   requireRunner();
-  const commands = { plan, prepare, 'android-signing': androidSigning, 'android-stage': androidStage, 'docker-stage': dockerStage, nas, 'fpk-native': fpkNative, manifest, verify, 'mac-proof': macProof };
+  const commands = { plan, prepare, 'android-signing': androidSigning, 'android-stage': androidStage, 'docker-stage': dockerStage, nas, manifest, verify, 'mac-proof': macProof };
   if (!commands[command]) throw Error('未知 Actions 操作');
   await commands[command]();
 }

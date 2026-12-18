@@ -804,7 +804,6 @@
       "status": "covered",
       "checks": [
         { "file": "backend/tests/sync-v2-attachment-recovery.test.ts", "case": "DCC-012: interrupted attachment upload survives restart and full restore on a fresh device" },
-        { "file": "backend/tests/fpk-retained-state.test.ts", "case": "DCC-008: fnOS refuses missing retained storage and invalid secrets without initializing another database" },
         { "file": "backend/tests/backup-restore-large-archive.test.ts", "case": "DCC-008: restore through syncChangeNoticeMiddleware returns HTTP 200 with reopened DB instead of 500" },
         { "file": "backend/tests/backup-restore-large-archive.test.ts", "case": "DCC-008: concurrent restore is rejected with BACKUP_RESTORE_IN_PROGRESS and maintenance gate blocks getDb" },
         { "file": "backend/tests/backup-restore-large-archive.test.ts", "case": "DCC-008: full backup refuses to succeed when DB references missing attachment files" },

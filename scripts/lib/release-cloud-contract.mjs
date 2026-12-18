@@ -1,7 +1,7 @@
 export const CLOUD_REPO = 'cropflre/nowen-note';
 export const BUILD_WORKFLOW = 'release-build.yml';
 export const PUBLISH_WORKFLOW = 'release-publish.yml';
-export const BUILD_TARGETS = ['windows', 'macos', 'linux', 'android', 'ios', 'store', 'docker', 'fpk', 'fpk-native', 'upk', 'clipper', 'hot'];
+export const BUILD_TARGETS = ['windows', 'macos', 'linux', 'android', 'ios', 'store', 'docker', 'fpk', 'upk', 'clipper', 'hot'];
 export const PUBLISH_CHANNELS = ['github', 'docker', 'testflight'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function version(value) {
@@ -26,8 +26,7 @@ export function normalizeBuild(input) {
   if (!/^[a-f0-9]{40}$/.test(input.commit_sha || '')) throw Error('需要完整 Commit SHA');
   const notes = input.notes ?? '';
   if (typeof notes !== 'string' || notes.length > 10000) throw Error('发布说明最多 10000 字符');
-  // 官方发布只提供 Docker 版 FPK；原生 FPK 不随 all 构建，需要时显式选择 fpk-native。
-  const aliases = { pc: ['windows', 'macos', 'linux'], lite: ['windows'], 'linux-app': ['linux'], all: BUILD_TARGETS.filter(item => item !== 'fpk-native') };
+  const aliases = { pc: ['windows', 'macos', 'linux'], lite: ['windows'], 'linux-app': ['linux'], all: BUILD_TARGETS };
   const raw = selection(input.targets, [...BUILD_TARGETS, ...Object.keys(aliases)]);
   const selected = new Set(raw.flatMap(item => aliases[item] || [item]));
   if (selected.has('fpk') || selected.has('upk')) selected.add('docker');

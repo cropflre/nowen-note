@@ -1,8 +1,0 @@
-{
-    "defaults":
-    {
-        "run-as": "package"
-    },
-    "username": "{{APPNAME}}",
-    "groupname": "{{APPNAME}}"
-}

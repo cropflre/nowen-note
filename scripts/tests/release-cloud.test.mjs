@@ -86,92 +86,13 @@ test('the release inventory accepts a universal FPK and rejects architecture or 
     else assert.equal((await inventory()).artifacts.at(-1).files[0].name, 'nowen-note-1.6.2.fpk');
   }
 });
-test('all ships only the Docker FPK; the native FPK has to be selected explicitly', () => {
+test('all expands to every target, and the removed native FPK target is rejected', () => {
   const base = { version: '1.6.5', request_id: id, commit_sha: sha };
   const all = normalizeBuild({ ...base, targets: 'all' });
-  assert.equal(all.targets.includes('fpk-native'), false);
-  assert.deepEqual(all.targets, BUILD_TARGETS.filter(target => target !== 'fpk-native'));
+  assert.deepEqual(all.targets, BUILD_TARGETS);
   assert.ok(all.targets.includes('fpk'));
-  assert.equal(expectedArtifacts(all).includes('release-fpk-native'), false);
-  assert.deepEqual(normalizeBuild({ ...base, targets: 'all,fpk-native' }).targets, BUILD_TARGETS);
-});
-test('fpk-native is an independent target whose universal dual-arch archive is verified in the release inventory', async t => {
-  const request = normalizeBuild({ version: '1.6.4', request_id: id, commit_sha: sha, targets: 'fpk-native' });
-  assert.deepEqual(request.targets, ['fpk-native']);
-  assert.deepEqual(expectedArtifacts(request), ['release-fpk-native']);
-
-  const directory = await mkdtemp(join(tmpdir(), 'nowen-fpk-native-inventory-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  await mkdir(join(directory, 'release-fpk-native'));
-
-  const validAppEntries = [
-    'bin/x86_64/node',
-    'bin/x86_64/ffmpeg',
-    'bin/arm64/node',
-    'bin/arm64/ffmpeg',
-    'server/backend/dist/index.hardened.js',
-    'server/backend/dist/startup-check.js',
-    'server/frontend/dist/index.html',
-    'server/backend/node_modules/better-sqlite3/lib/binding/node-v137-linux-x64/better_sqlite3.node',
-    'server/backend/node_modules/better-sqlite3/lib/binding/node-v137-linux-arm64/better_sqlite3.node',
-    'server/backend/node_modules/@img/sharp-linux-x64/lib/sharp.node',
-    'server/backend/node_modules/@img/sharp-linux-arm64/lib/sharp.node',
-    'server/backend/node_modules/@img/sharp-libvips-linux-x64/lib/libvips.so',
-    'server/backend/node_modules/@img/sharp-libvips-linux-arm64/lib/libvips.so',
-    'server/backend/node_modules/sqlite-vec-linux-x64/vec0.so',
-    'server/backend/node_modules/sqlite-vec-linux-arm64/vec0.so',
-  ];
-
-  const buildArchive = async (fileName, {
-    manifestText,
-    privilegeObj = { defaults: { 'run-as': 'package' }, username: 'nowen-note', groupname: 'nowen-note' },
-    resourceObj = { 'data-share': { shares: [{ name: 'nowen-note/data', permission: { rw: ['nowen-note'] } }] } },
-    appEntries = validAppEntries,
-  }) => {
-    const stage = await mkdtemp(join(directory, 'stage-'));
-    const appDir = join(stage, 'app-content');
-    await mkdir(join(stage, 'config'), { recursive: true });
-    await writeFile(join(stage, 'manifest'), manifestText);
-    await writeFile(join(stage, 'config/privilege'), JSON.stringify(privilegeObj));
-    await writeFile(join(stage, 'config/resource'), JSON.stringify(resourceObj));
-    for (const rel of appEntries) {
-      const target = join(appDir, rel);
-      await mkdir(join(target, '..'), { recursive: true });
-      await writeFile(target, 'stub');
-    }
-    execFileSync('tar', ['-czf', join(stage, 'app.tgz'), '-C', appDir, '.']);
-    execFileSync('tar', ['-cf', join(directory, 'release-fpk-native', fileName), '-C', stage, 'manifest', 'config/privilege', 'config/resource', 'app.tgz']);
-  };
-
-  const validAll = 'appname = nowen-note\nversion = 1.6.4\nplatform = all\nservice_port = 3501\n';
-
-  // 旧双分包命名拒绝
-  await buildArchive('nowen-note-native-1.6.4-x86_64.fpk', { manifestText: validAll });
-  await assert.rejects(makeManifest(request, directory, { run_id: 101, run_attempt: 1 }), /单架构合一通用包/);
-  await rm(join(directory, 'release-fpk-native', 'nowen-note-native-1.6.4-x86_64.fpk'));
-
-  // 完整合并通用包通过
-  await buildArchive('nowen-note-native-1.6.4.fpk', { manifestText: validAll });
-  const ok = await makeManifest(request, directory, { run_id: 101, run_attempt: 1 });
-  assert.deepEqual(
-    ok.artifacts[0].files.map(f => f.name),
-    ['nowen-note-native-1.6.4.fpk'],
-  );
-
-  // 违规用例逐个拒绝
-  const badCases = [
-    [{ manifestText: validAll.replace('platform = all', 'platform = x86') }, /platform 必须为 all/],
-    [{ manifestText: validAll, privilegeObj: { defaults: { 'run-as': 'root' } } }, /run-as=package/],
-    [{ manifestText: validAll, resourceObj: { 'docker-project': { projects: [] } } }, /不得包含 docker-project/],
-    [{ manifestText: validAll, appEntries: [...validAppEntries, 'docker/docker-compose.yaml'] }, /不得包含 Docker Compose/],
-    [{ manifestText: validAll, appEntries: validAppEntries.filter(e => e !== 'bin/arm64/ffmpeg') }, /缺少运行时文件：bin\/arm64\/ffmpeg/],
-    [{ manifestText: validAll, appEntries: validAppEntries.filter(e => !e.includes('linux-arm64/better_sqlite3.node')) }, /缺少 better-sqlite3 \(arm64\) 原生绑定/],
-    [{ manifestText: validAll, appEntries: [...validAppEntries, 'server/backend/node_modules/better-sqlite3/build/Release/better_sqlite3.node'] }, /不得残留单架构 better-sqlite3/],
-  ];
-  for (const [opts, pattern] of badCases) {
-    await buildArchive('nowen-note-native-1.6.4.fpk', opts);
-    await assert.rejects(makeManifest(request, directory, { run_id: 101, run_attempt: 1 }), pattern);
-  }
+  assert.throws(() => normalizeBuild({ ...base, targets: 'fpk-native' }));
+  assert.throws(() => normalizeBuild({ ...base, targets: 'all,fpk-native' }));
 });
 test('remote CLI cannot accept local build flags or injected extra arguments', () => {
   assert.equal(parseArgs(['--target','pc,android','--wait']).wait,true);
