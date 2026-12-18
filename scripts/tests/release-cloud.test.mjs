@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeBuild, normalizePublish, expectedArtifacts, assertBuildRun } from "../lib/release-cloud-contract.mjs";
+import { BUILD_TARGETS, normalizeBuild, normalizePublish, expectedArtifacts, assertBuildRun } from "../lib/release-cloud-contract.mjs";
 
 const sha = "a".repeat(40);
 const id = "21ca8625-56db-467f-a27b-e2b2e5addcd9";
@@ -85,6 +85,15 @@ test('the release inventory accepts a universal FPK and rejects architecture or 
     if (error) await assert.rejects(inventory(), error);
     else assert.equal((await inventory()).artifacts.at(-1).files[0].name, 'nowen-note-1.6.2.fpk');
   }
+});
+test('all ships only the Docker FPK; the native FPK has to be selected explicitly', () => {
+  const base = { version: '1.6.5', request_id: id, commit_sha: sha };
+  const all = normalizeBuild({ ...base, targets: 'all' });
+  assert.equal(all.targets.includes('fpk-native'), false);
+  assert.deepEqual(all.targets, BUILD_TARGETS.filter(target => target !== 'fpk-native'));
+  assert.ok(all.targets.includes('fpk'));
+  assert.equal(expectedArtifacts(all).includes('release-fpk-native'), false);
+  assert.deepEqual(normalizeBuild({ ...base, targets: 'all,fpk-native' }).targets, BUILD_TARGETS);
 });
 test('fpk-native is an independent target whose universal dual-arch archive is verified in the release inventory', async t => {
   const request = normalizeBuild({ version: '1.6.4', request_id: id, commit_sha: sha, targets: 'fpk-native' });

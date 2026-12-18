@@ -119,8 +119,8 @@ npm run fpk:native -- --arch x86 --stage-only --verify-in-debian
 # 仅构建双架构原生 FPK（x86_64 在 ubuntu-latest，arm64 在 ubuntu-24.04-arm 原生并行构建并在 Debian 12 容器冒烟验证）
 bash scripts/release.sh --branch main --version 1.6.4 --target fpk-native --wait
 
-# 与全量发布一起构建（all 已包含 fpk-native）
-bash scripts/release.sh --branch release/v1.6.4 --version 1.6.4 --target all --wait
+# all 不再包含 fpk-native（官方发布只提供 Docker 版 FPK），需要时显式一起指定
+bash scripts/release.sh --branch release/v1.6.4 --version 1.6.4 --target all,fpk-native --wait
 ```
 
 - 产物名为 `release-fpk-native`，包含单包合一、自动适配 x86_64 / ARM64 的 `nowen-note-native-<version>.fpk`（`platform = all`）。
