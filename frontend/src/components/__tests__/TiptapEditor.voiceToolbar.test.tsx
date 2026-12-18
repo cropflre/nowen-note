@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TextSelection } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
 import type { Note } from "@/types";
 
@@ -100,8 +101,8 @@ describe("富文本工具栏：录音是独立按钮", () => {
     mocks.upload.mockResolvedValue({ id: "att-1", url: "/api/attachments/att-1", filename: "手册.pdf", mimeType: "application/pdf", size: 3_400_000, category: "file" });
     const success = vi.spyOn(toast, "success");
     const failure = vi.spyOn(toast, "error");
-    // 光标在空段落里：附件链接以 📎 开头，表情扩展的追加事务会把链接留在待用标记（storedMarks）里。
-    await render({ note: { ...note, content: JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] }), contentText: "" } as unknown as Note });
+    const onUpdate = vi.fn();
+    await render({ onUpdate, note: { ...note, content: JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] }), contentText: "" } as unknown as Note });
     const editor = (host.querySelector(".tiptap") as HTMLElement & { editor: Editor }).editor;
     // jsdom 不会聚焦 contenteditable；真实使用时点工具栏按钮不抢焦点，此刻编辑器就是聚焦的。
     vi.spyOn(editor.view, "hasFocus").mockReturnValue(true);
@@ -112,12 +113,23 @@ describe("富文本工具栏：录音是独立按钮", () => {
     await act(async () => { pickedInputs[0].dispatchEvent(new Event("change")); });
     await vi.waitFor(() => expect(success).toHaveBeenCalledWith(i18n.t("tiptap.attachmentUploaded")));
 
-    // 追加事务确实把链接留在了待用标记里：这正是光标处没有链接却被当作「在链接上」的状态。
+    // 显式复现光标移动后只留下待用链接标记的情况，不依赖表情扩展是否替换 📎。
+    await act(async () => {
+      const { state, view } = editor;
+      const cursor = TextSelection.atStart(state.doc);
+      const link = state.schema.marks.link.create({ href: "/api/attachments/att-1" });
+      view.dispatch(state.tr.setSelection(cursor).setStoredMarks([link]));
+    });
     expect(editor.state.storedMarks?.map((mark) => mark.type.name)).toEqual(["link"]);
     expect(editor.state.selection.$from.marks()).toEqual([]);
     expect(failure).not.toHaveBeenCalled();
     expect(mocks.upload).toHaveBeenCalledWith("voice-note", expect.objectContaining({ name: "手册.pdf" }));
     expect(editor.getHTML()).toContain('href="/api/attachments/att-1"');
+    await vi.waitFor(() => expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      _noteId: "voice-note",
+      content: expect.stringContaining("/api/attachments/att-1"),
+    })));
+    expect(onUpdate).toHaveBeenCalledOnce();
   });
 
   it.each([

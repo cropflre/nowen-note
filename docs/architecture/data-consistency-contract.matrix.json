@@ -46,6 +46,8 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 输入法组合超过自动保存延迟后，结束输入仍只保存一次完整正文" },
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 输入法结束后继续输入时仅提交最新一版" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-002 / DCC-006: 工作区新建笔记在切回个人空间后保留原目录与待同步归属" },
         { "file": "backend/tests/remote-image-localization-service.test.ts", "case": "批量转存超过 20 MiB 的图片后可完整读回，超限保留原链接 (DCC-002)" },
         { "file": "backend/tests/attachment-s3-direct.test.ts", "case": "DCC-002: S3 direct download preserves unmigrated local attachments" },

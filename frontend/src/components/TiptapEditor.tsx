@@ -1828,7 +1828,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     !presentationMode,
   );
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+  const pendingSave = useRef<{ timer?: NodeJS.Timeout; run: () => void } | null>(null);
   const derivedTimer = useRef<NodeJS.Timeout | null>(null);
   const analysisControllerRef = useRef<TiptapAnalysisController | null>(null);
   const analysisRequestRef = useRef<{ requestId: number; noteId: string; doc: object } | null>(null);
@@ -2435,6 +2435,15 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       //     直接 return false 放行浏览器默认行为，因此更需要在这里拦住。
       // 其他协议（http/https、相对路径等）不处理，保持默认。
       handleDOMEvents: {
+        compositionend: () => {
+          // ProseMirror 在 DOM 事件处理后才结束组合。若还有最终输入事务，
+          // 它会取消本次补存并按最新正文重新计时。
+          const pending = pendingSave.current;
+          if (pending && pending.timer === undefined) {
+            pending.timer = setTimeout(pending.run, 0);
+          }
+          return false;
+        },
         click: (_view, event) => {
           const target = event.target as HTMLElement | null;
           const anchor = target?.closest?.("a") as HTMLAnchorElement | null;
@@ -3295,15 +3304,23 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       }
 
       // P0: 调度时快照 noteId，防止 debounce 期间切换笔记导致写错目标
-      if (debounceTimer.current) clearTimeout(debounceTimer.current);
-      debounceTimer.current = setTimeout(() => {
-        debounceTimer.current = null;
-        // 再次校验 noteId 未变化（切换笔记时 debounce 会被清理，这里是双重保险）
-        if (editor.isDestroyed || editor.view.composing || !editorRevisionGuardRef.current.isCurrent(
+      clearTimeout(pendingSave.current?.timer);
+      const run = () => {
+        if (pendingSave.current?.run !== run) return;
+        if (editor.isDestroyed || !editorRevisionGuardRef.current.isCurrent(
           revisionToken,
           noteRef.current.id,
           editor,
-        )) return;
+        )) {
+          pendingSave.current = null;
+          return;
+        }
+        // 组合时间可能超过 500ms。结束时若没有新事务，仍须提交这次输入。
+        if (editor.view.composing) {
+          pendingSave.current.timer = undefined;
+          return;
+        }
+        pendingSave.current = null;
         const json = serializeEditorContentForPersistence(editor, scheduledNoteId);
         if (!json) return;
         const plainTextStartedAt = performance.now();
@@ -3320,7 +3337,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           _noteId: scheduledNoteId,
           _saveGeneration: ownContentRef.current.emit(scheduledNoteId, editor, json),
         });
-      }, 500);
+      };
+      pendingSave.current = { run, timer: setTimeout(run, 500) };
       recordPhaseAPerfEvent({ type: "tiptap-on-update", durationMs: performance.now() - onUpdateStartedAt });
     },
   });
@@ -3480,9 +3498,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     // 实现 flushSave：Ctrl/Cmd+S 触发，绕过 500ms debounce 立即保存
   flushSaveRef.current = () => {
     if (!editor) return;
-    if (debounceTimer.current) {
-      clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
+    if (pendingSave.current) {
+      clearTimeout(pendingSave.current.timer);
+      pendingSave.current = null;
     }
     const json = serializeEditorContentForPersistence(editor, noteRef.current.id);
     if (!json) return;
@@ -3696,16 +3714,16 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           ? noteRef.current.title
           : titleRef.current?.value || noteRef.current.title;
         const mode = resolveEditorLifecycleSave({
-          hasPendingContent: !!debounceTimer.current,
+          hasPendingContent: !!pendingSave.current,
           title,
           noteTitle: noteRef.current.title,
           lastEmittedTitle: lastEmittedTitleRef.current,
           isTitleComposing: isTitleComposingRef.current,
         });
         if (mode === "none") return;
-        if (debounceTimer.current) {
-          clearTimeout(debounceTimer.current);
-          debounceTimer.current = null;
+        if (pendingSave.current) {
+          clearTimeout(pendingSave.current.timer);
+          pendingSave.current = null;
         }
         if (mode === "title") {
           lastEmittedTitleRef.current = title;
@@ -3726,9 +3744,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       },
       discardPending: () => {
         // 切换编辑器时调用方已经自己 PUT 规范化内容，清掉 debounce 避免竞态
-        if (debounceTimer.current) {
-          clearTimeout(debounceTimer.current);
-          debounceTimer.current = null;
+        if (pendingSave.current) {
+          clearTimeout(pendingSave.current.timer);
+          pendingSave.current = null;
         }
         if (derivedTimer.current) {
           clearTimeout(derivedTimer.current);
@@ -3966,7 +3984,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     const staleEcho = !noteChanged && !!editor && ownContentRef.current.isStaleEcho(
       note,
       editor,
-      debounceTimer.current !== null || editor.view.composing,
+      pendingSave.current !== null || editor.view.composing,
     );
     if (editor && (matchingAck || staleEcho)) {
       if (titleRef.current && shouldSyncTitleValue({
@@ -3992,9 +4010,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     }
 
     // 切换笔记时立即清理旧的 debounce timer，防止旧笔记的保存请求泄漏
-    if (debounceTimer.current) {
-      clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
+    if (pendingSave.current) {
+      clearTimeout(pendingSave.current.timer);
+      pendingSave.current = null;
     }
     if (derivedTimer.current) {
       clearTimeout(derivedTimer.current);
@@ -4140,9 +4158,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   useEffect(() => {
     const revisionGuard = editorRevisionGuardRef.current;
     return () => {
-      if (debounceTimer.current) {
-        clearTimeout(debounceTimer.current);
-        debounceTimer.current = null;
+      if (pendingSave.current) {
+        clearTimeout(pendingSave.current.timer);
+        pendingSave.current = null;
       }
       if (derivedTimer.current) {
         clearTimeout(derivedTimer.current);

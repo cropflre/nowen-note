@@ -174,6 +174,44 @@ describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
     vi.unstubAllGlobals();
   });
 
+  it("DCC-002: 输入法组合超过自动保存延迟后，结束输入仍只保存一次完整正文", async () => {
+    await mount(makeNote("ime", bodyOf("")));
+    const { view } = editor();
+    await act(async () => {
+      view.dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      type("本机输入");
+    });
+    expect(view.composing).toBe(true);
+    await autosave();
+    expect(savedTexts()).toEqual([]);
+    // Android 键盘关闭时可能只发送 compositionend，不再产生正文变更事务。
+    await act(async () => {
+      view.dom.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    });
+    expect(view.composing).toBe(false);
+    await autosave();
+    await autosave();
+    expect(savedTexts()).toEqual(["本机输入"]);
+    expect(emitted[0]._noteId).toBe("ime");
+  });
+
+  it("DCC-002: 输入法结束后继续输入时仅提交最新一版", async () => {
+    await mount(makeNote("ime-next", bodyOf("")));
+    const { view } = editor();
+    await act(async () => {
+      view.dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      type("甲");
+    });
+    await autosave();
+    await act(async () => {
+      view.dom.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+      type("乙");
+    });
+    await autosave();
+    await autosave();
+    expect(savedTexts()).toEqual(["甲乙"]);
+  });
+
   describe("自己写出过的正文", () => {
     it("发出后、回声到达前输入的字留在屏幕上，并随下一次自动保存写出", async () => {
       await typeThroughAutosave("echo");
