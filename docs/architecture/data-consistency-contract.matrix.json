@@ -371,7 +371,8 @@
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: closing agreed conflicts does not release queued changes of a file that was already deleted" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a file trashed on the web can be restored from a desktop" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a desktop permanent delete does not destroy a file another device restored" },
-        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: removing an image on a desktop and then trashing it is not refused by the server reference index" }
+        { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: removing an image on a desktop and then trashing it is not refused by the server reference index" },
+        { "file": "backend/tests/sync-conflict-ux-reliability.test.ts", "case": "DCC-004: repeating keep-both on an already resolved conflict does not save a second copy" }
       ]
     },
     {

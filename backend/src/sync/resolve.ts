@@ -359,6 +359,10 @@ export function forkConflictVersion(
   if (row.entityType !== "note") {
     throw new SyncError("INVALID_PAYLOAD", "只有笔记支持另存为新条目");
   }
+  // 保留两份已经处理过这条冲突：再点一次或响应丢失后重试，都不能再存一份副本（与安卓一致）。
+  if (input.resolveOriginal && row.status === "resolved") {
+    throw new SyncError("INVALID_PAYLOAD", "该冲突已处理，请刷新列表");
+  }
 
   const payload = parse(input.side === "local" ? row.localPayload : row.remotePayload);
   if (!payload) throw new SyncError("INVALID_PAYLOAD", "该版本内容不存在");

@@ -130,6 +130,42 @@ test("DCC-004: keep-both fork fails cleanly without resolving conflict when remo
   assert.equal(countUnresolvedConflicts(db, profile.id), 1);
 });
 
+test("DCC-004: repeating keep-both on an already resolved conflict does not save a second copy", async () => {
+  const { db, userId, profile, device } = setupDesktopSyncFixture();
+  const conflictId = recordConflict(db, {
+    profileId: profile.id,
+    scopeKey: SYNC_PERSONAL_SCOPE_KEY,
+    entityType: "note",
+    entityId: "note-c1",
+    localVersion: 2,
+    remoteVersion: 3,
+    localPayload: { id: "note-c1", notebookId: "nb-1", title: "本机版本标题", content: '{"local":2}', contentText: "本机正文" },
+    remotePayload: { id: "note-c1", notebookId: "nb-1", title: "重复保留云端", content: '{"remote":2}', contentText: "云端正文二" },
+  });
+  const app = new Hono();
+  app.route("/api/sync/local", syncLocalRouter);
+  const keepBoth = () => app.request(`/api/sync/local/conflicts/${conflictId}/fork`, {
+    method: "POST",
+    headers: { "X-User-Id": userId, "Content-Type": "application/json" },
+    body: JSON.stringify({ side: "remote", deviceId: device.id, resolveOriginal: true }),
+  });
+
+  const first = await keepBoth();
+  assert.equal(first.status, 200);
+  const { noteId } = await first.json() as { noteId: string };
+
+  // A second tap, or a retry after the first response was lost, reaches the resolved conflict.
+  const repeated = await keepBoth();
+  assert.equal(repeated.status, 400);
+  assert.match((await repeated.json() as { error: string }).error, /已处理/);
+
+  const copies = db.prepare("SELECT id FROM notes WHERE title = '重复保留云端（服务器版本）'").all() as Array<{ id: string }>;
+  assert.deepEqual(copies.map((row) => row.id), [noteId]);
+  const queued = listPendingMutations(db, 50, profile.id).map((row) => row.entityId).sort();
+  assert.deepEqual(queued, [noteId, "note-c1"].sort());
+  assert.equal(getConflict(db, conflictId, profile.id)?.status, "resolved");
+});
+
 test("DCC-006: completed lite migration allows switching to a new server URL while rejecting same-server account switch", async () => {
   const { db, userId } = setupDesktopSyncFixture();
   resetLiteMigration(db);
