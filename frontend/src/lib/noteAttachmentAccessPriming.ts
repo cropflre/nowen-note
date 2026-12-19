@@ -1,6 +1,7 @@
 import { registerAttachmentAccessUrls } from "@/lib/noteAttachmentAccessBridge";
 import { fetchWithAuthRefresh } from "./authSession";
 import { getOfflineQueueStorageKey } from "./offlineScope";
+import { recordAttachmentAccessFailure } from "./attachmentLoadDiagnostics";
 
 const PERSISTED_ATTACHMENT_REF_RE = /\/api\/attachments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/image\.(?:jpg|png|gif|webp|avif|bmp|svg|tiff|ico|heic|heif))?(?:[?"'\\)\s]|$)/i;
 const DEFAULT_PRIME_TIMEOUT_MS = 4_000;
@@ -177,8 +178,10 @@ async function requestNoteAttachmentAccess(
   const allowNativeFallback = options.fetchImpl === undefined && isNativeCapacitorRuntime();
   const preferNative = allowNativeFallback && shouldPreferNativeHttpTransport(url);
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+  let timedOut = false;
   const timer = controller
-    ? setTimeout(() => controller.abort(), timeoutMs)
+    ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs)
     : null;
 
   try {
@@ -204,6 +207,9 @@ async function requestNoteAttachmentAccess(
 
     if (accountScope !== getOfflineQueueStorageKey()) return 0;
     return registerAttachmentAccessUrls(payload.urls, url);
+  } catch (error) {
+    recordAttachmentAccessFailure({ noteId, startedAt, timeoutMs, timedOut, error });
+    throw error;
   } finally {
     if (timer) clearTimeout(timer);
   }

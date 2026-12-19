@@ -35,9 +35,11 @@ import "./note-appearance.css";
 import { resolveCurrentAppPathname } from "./lib/appPathNavigation";
 import { observeBootSplashReadiness, reportBootStage, whenBootSplashDismissed } from "./lib/bootSplash";
 import { installGlobalClientErrorCapture, recordClientError } from "./lib/clientErrorLog";
+import { installAttachmentLoadDiagnostics } from "./lib/attachmentLoadDiagnostics";
 
 reportBootStage("runtime");
 installGlobalClientErrorCapture();
+installAttachmentLoadDiagnostics();
 
 // The image transform schema patch must run before either private or public note
 // surfaces evaluate their editor/import schemas, but it must not inflate the login entry.

@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 
 import { getBaseUrl, resolveAttachmentUrl } from "@/lib/api";
 import { extractNoteIdFromSignedAttachmentUrl } from "@/lib/attachmentSignedUrlRecovery";
+import { recordSlowAttachmentImage } from "@/lib/attachmentLoadDiagnostics";
 import {
   acquireAttachmentRenderUrl,
   extractAttachmentId,
@@ -100,9 +101,11 @@ export function useAttachmentImageRenderSource(
     imageLoaded: false,
   });
   const signedRetryAttemptedRef = useRef(false);
+  const shownAtRef = useRef(0);
 
   useEffect(() => {
     signedRetryAttemptedRef.current = false;
+    shownAtRef.current = performance.now();
   }, [rawSrc, noteId]);
 
   useEffect(() => {
@@ -219,7 +222,11 @@ export function useAttachmentImageRenderSource(
         ? { ...current, loading: false, error: null, imageLoaded: true }
         : current
     ));
-  }, [activeRenderSrc, requestKey]);
+    recordSlowAttachmentImage({
+      noteId, attachmentId: source.attachmentId, renderSrc: activeRenderSrc,
+      shownAt: shownAtRef.current, outcome: "load",
+    });
+  }, [activeRenderSrc, noteId, requestKey, source.attachmentId]);
 
   const onError = useCallback(() => {
     const recoveredOfflineUrl = invalidateOfflineAttachmentRenderUrl(activeRenderSrc);
@@ -272,6 +279,12 @@ export function useAttachmentImageRenderSource(
       return;
     }
 
+    if (!activeState.preparingAndroidBlob) {
+      recordSlowAttachmentImage({
+        noteId, attachmentId: source.attachmentId, renderSrc: activeRenderSrc,
+        shownAt: shownAtRef.current, outcome: "error",
+      });
+    }
     setState((current) => {
       if (current.requestKey !== requestKey || current.renderSrc !== activeRenderSrc) return current;
       // Android 的远程地址可能先触发 mixed-content 错误；blob fetch 尚在进行时不提前宣告失败。
