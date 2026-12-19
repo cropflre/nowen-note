@@ -958,4 +958,191 @@ describe("TaskCenter quick-add integration", () => {
         expect(apiMocks.archiveTask).not.toHaveBeenCalled();
     });
 
+    describe("calendar view", () => {
+        const createPanel = () => host.querySelector<HTMLElement>("#task-calendar-create-panel")!;
+        const createButton = () => host.querySelector<HTMLButtonElement>("button[aria-controls='task-calendar-create-panel']")!;
+        const titleInput = () => host.querySelector<HTMLInputElement>("input[aria-label='tasks.newTask']")!;
+        const isOpen = (element: HTMLElement) => !element.classList.contains("hidden");
+        const typeTitle = async (value: string) => {
+            await act(async () => {
+                setInputValue(titleInput(), value);
+                titleInput().dispatchEvent(new Event("input", { bubbles: true }));
+                await flush();
+            });
+        };
+        const submit = async () => {
+            await act(async () => {
+                host.querySelector<HTMLButtonElement>("[aria-label='tasks.add']")!.click();
+                await flush();
+            });
+        };
+
+        beforeEach(() => {
+            localStorage.setItem("nowen.taskCenter.viewMode.v1", "calendar");
+        });
+
+        it("puts search and tools in one toolbar and opens quick add only on demand", async () => {
+            await renderTaskCenter(root);
+
+            const toolbar = host.querySelector<HTMLElement>("[data-task-calendar-toolbar]")!;
+            expect(toolbar).not.toBeNull();
+            expect(toolbar.querySelector("input[aria-label='tasks.search']")).not.toBeNull();
+            expect(host.querySelectorAll("input[placeholder='tasks.searchPlaceholder']")).toHaveLength(1);
+            // The separate 「更多工具」 row is gone; its tools live in the toolbar menu.
+            expect(host.querySelector("details")).toBeNull();
+            expect(toolbar.querySelector("#task-calendar-more-tools")?.textContent).toContain("tasks.templates.button");
+
+            const panel = createPanel();
+            expect(panel.getAttribute("role")).toBe("dialog");
+            expect(panel.hasAttribute("data-task-create-popover")).toBe(true);
+            expect(isOpen(panel)).toBe(false);
+            expect(createButton().getAttribute("aria-expanded")).toBe("false");
+
+            await act(async () => { createButton().click(); await flush(); });
+            expect(isOpen(panel)).toBe(true);
+            expect(createButton().getAttribute("aria-expanded")).toBe("true");
+            expect(document.activeElement).toBe(titleInput());
+        });
+
+        it("keeps an unsent draft when the popover closes and returns focus to 「＋」", async () => {
+            await renderTaskCenter(root);
+            await act(async () => { createButton().click(); await flush(); });
+            await typeTitle("明天上午9点 写周报");
+
+            await act(async () => {
+                titleInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+                await flush();
+            });
+            expect(isOpen(createPanel())).toBe(false);
+            expect(document.activeElement).toBe(createButton());
+            expect(titleInput().value).toBe("明天上午9点 写周报");
+            expect(createButton().title).toBe("tasks.calendarCreateDraft");
+            expect(apiMocks.createTask).not.toHaveBeenCalled();
+
+            // A click elsewhere also closes it without dropping the draft.
+            await act(async () => { createButton().click(); await flush(); });
+            await act(async () => { document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })); await flush(); });
+            expect(isOpen(createPanel())).toBe(false);
+            expect(titleInput().value).toBe("明天上午9点 写周报");
+        });
+
+        it("ignores Escape while an input method is composing", async () => {
+            await renderTaskCenter(root);
+            await act(async () => { createButton().click(); await flush(); });
+            await act(async () => {
+                titleInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing: true }));
+                await flush();
+            });
+            expect(isOpen(createPanel())).toBe(true);
+        });
+
+        it("creates once, closes the popover and keeps the calendar context", async () => {
+            const { toast } = await import("@/lib/toast");
+            await renderTaskCenter(root);
+            await act(async () => { createButton().click(); await flush(); });
+            await typeTitle("明天上午9点 写周报");
+            await submit();
+
+            expect(apiMocks.createTask).toHaveBeenCalledOnce();
+            expect(apiMocks.createTask).toHaveBeenCalledWith(expect.objectContaining({
+                title: "写周报",
+                dueDate: "2026-07-09",
+                dueAt: "2026-07-09T09:00",
+            }));
+            expect(isOpen(createPanel())).toBe(false);
+            expect(document.activeElement).toBe(createButton());
+            expect(titleInput().value).toBe("");
+            expect(toast.success).toHaveBeenCalledWith("tasks.toast.created");
+            expect(localStorage.getItem("nowen.taskCenter.viewMode.v1")).toBe("calendar");
+            expect(host.querySelector("[data-task-calendar-toolbar]")).not.toBeNull();
+        });
+
+        it("keeps the input and says so when creating fails, then retries once", async () => {
+            await renderTaskCenter(root);
+            await act(async () => { createButton().click(); await flush(); });
+            await typeTitle("提交报销");
+            apiMocks.createTask.mockRejectedValueOnce(new Error("offline"));
+            const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+            try {
+                await submit();
+            } finally {
+                consoleError.mockRestore();
+            }
+
+            expect(isOpen(createPanel())).toBe(true);
+            expect(titleInput().value).toBe("提交报销");
+            expect(createPanel().querySelector("[role='alert']")?.textContent).toBe("tasks.calendarCreateFailed");
+
+            await submit();
+            expect(apiMocks.createTask).toHaveBeenCalledTimes(2);
+            expect(isOpen(createPanel())).toBe(false);
+            expect(createPanel().querySelector("[role='alert']")).toBeNull();
+        });
+
+        it("does not report a created task as failed when the stats refresh fails", async () => {
+            await renderTaskCenter(root);
+            await act(async () => { createButton().click(); await flush(); });
+            await typeTitle("提交报销");
+            apiMocks.getTaskStats.mockRejectedValueOnce(new Error("stats offline"));
+            const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+            try {
+                await submit();
+            } finally {
+                consoleError.mockRestore();
+            }
+
+            expect(apiMocks.createTask).toHaveBeenCalledOnce();
+            expect(isOpen(createPanel())).toBe(false);
+            expect(createPanel().querySelector("[role='alert']")).toBeNull();
+            expect(titleInput().value).toBe("");
+        });
+
+        it("opens the popover from the N shortcut", async () => {
+            await renderTaskCenter(root);
+            await act(async () => {
+                document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true }));
+                await flush();
+            });
+            expect(isOpen(createPanel())).toBe(true);
+            expect(document.activeElement).toBe(titleInput());
+        });
+
+        it("closes the tools menu with Escape and returns focus to its button", async () => {
+            await renderTaskCenter(root);
+            const menuButton = host.querySelector<HTMLButtonElement>("button[aria-controls='task-calendar-more-tools']")!;
+            const menu = host.querySelector<HTMLElement>("#task-calendar-more-tools")!;
+            await act(async () => { menuButton.click(); await flush(); });
+            expect(isOpen(menu)).toBe(true);
+            expect(menuButton.getAttribute("aria-expanded")).toBe("true");
+
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+                await flush();
+            });
+            expect(isOpen(menu)).toBe(false);
+            expect(document.activeElement).toBe(menuButton);
+        });
+
+        it("brings the inline quick add back, with its draft, after switching to the list view", async () => {
+            await renderTaskCenter(root);
+            await act(async () => { createButton().click(); await flush(); });
+            await typeTitle("整理发票");
+
+            const select = host.querySelector<HTMLSelectElement>("select")!;
+            await act(async () => {
+                select.value = "list";
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+                await flush();
+            });
+
+            expect(host.querySelector("[data-task-calendar-toolbar]")).toBeNull();
+            const section = host.querySelector<HTMLElement>("[data-task-quick-add]")!.parentElement!;
+            expect(section.hasAttribute("data-task-create-popover")).toBe(false);
+            expect(section.getAttribute("role")).toBeNull();
+            expect(section.classList.contains("hidden")).toBe(false);
+            expect(titleInput().value).toBe("整理发票");
+            expect(host.querySelector("details")).not.toBeNull();
+        });
+    });
+
 });

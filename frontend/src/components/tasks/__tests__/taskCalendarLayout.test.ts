@@ -18,9 +18,12 @@ describe("task calendar adaptive layout", () => {
 
   it("does not stretch an empty calendar row to equal busy rows", () => {
     expect(calendarSource).toContain('calendarWeeks.map((week)');
-    expect(calendarSource).toContain('className="grid grid-cols-7"');
+    // Weeks keep their content height and only share spare height (flex-grow from a
+    // content basis); flex-1 would force every week to the same height.
+    expect(calendarSource).toContain('className="grid grow grid-cols-7"');
     expect(calendarSource).toContain('min-h-[58px] md:min-h-[72px]');
     expect(calendarSource).not.toContain('className="grid grid-cols-7 flex-1"');
+    expect(calendarSource).not.toContain('className="grid flex-1 grid-cols-7"');
   });
 
   it("keeps full task titles, larger desktop labels and a compact mobile count", () => {

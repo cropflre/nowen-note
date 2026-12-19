@@ -33,7 +33,7 @@ export const TASK_ENTRY_HIERARCHY_CSS = `
   opacity: 0.78;
 }
 
-[data-task-create-section] {
+[data-task-create-section]:not([data-task-create-popover]) {
   margin: 10px 20px 12px;
   padding: 0 !important;
   border-bottom: 0 !important;
@@ -46,7 +46,7 @@ export const TASK_ENTRY_HIERARCHY_CSS = `
     margin: 8px 12px 0;
   }
 
-  [data-task-create-section] {
+  [data-task-create-section]:not([data-task-create-popover]) {
     margin: 8px 12px 10px;
   }
 }
@@ -57,6 +57,9 @@ export function annotateTaskEntrySurfaces(root: ParentNode = document): void {
     const createSection = quickAdd.parentElement;
     if (!(createSection instanceof HTMLElement)) return;
     createSection.setAttribute("data-task-create-section", "");
+    // The calendar view opens quick add as a popover under its toolbar; there is no
+    // search row before it, and the toolbar must keep its own layout.
+    if (createSection.hasAttribute("data-task-create-popover")) return;
 
     const searchSection = createSection.previousElementSibling;
     if (!(searchSection instanceof HTMLElement)) return;

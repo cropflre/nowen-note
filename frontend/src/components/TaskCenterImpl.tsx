@@ -69,6 +69,7 @@ import { consumePendingTaskNotificationTaskId } from "@/lib/taskNotifications";
 import { TASK_NOTIFICATION_OPEN_EVENT } from "@/lib/taskNotificationSchedule";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useContextMenu } from "@/hooks/useContextMenu";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import { SubtaskInput, type SubtaskSchedule } from "./tasks/SubtaskInput";
 import { isTaskCenterModuleVisible } from "@/lib/navigationVisibility";
 const TaskSaveNoteDialog = React.lazy(() => import("./tasks/TaskSaveNoteDialog").then(module => ({ default: module.TaskSaveNoteDialog })));
@@ -101,6 +102,14 @@ function getQuickAddCreatePatch(parsed: TaskQuickAddParseResult): Partial<Task> 
   }
   return patch as Partial<Task>;
 }
+
+// Calendar feed and export settings render their dialogs inside the calendar tools menu.
+// While one is open it owns clicks and Escape, and hiding the menu would hide it too.
+function hasOpenMenuDialog(menu: HTMLElement | null): boolean {
+  return Boolean(menu?.querySelector(".fixed"));
+}
+
+const CALENDAR_MENU_ITEM_CLASS = "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary";
 
 /* ===== Main Component ===== */
 export default function TaskCenter() {
@@ -244,6 +253,25 @@ export default function TaskCenter() {
     setViewMode(mode);
     saveTaskViewMode(mode);
   };
+
+  // Calendar view: one compact toolbar (search and tools inside it) and quick add on
+  // demand, so the month gets the height. Other views keep the inline quick add.
+  const isCalendarMode = centerMode === "tasks" && viewMode === "calendar" && filter !== "archived" && filter !== "completed-today";
+  const [calendarCreateOpen, setCalendarCreateOpen] = useState(false);
+  const [calendarCreateFailed, setCalendarCreateFailed] = useState(false);
+  const [calendarSearchOpen, setCalendarSearchOpen] = useState(false);
+  const [calendarMenuOpen, setCalendarMenuOpen] = useState(false);
+  const calendarCreateButtonRef = useRef<HTMLButtonElement>(null);
+  const calendarCreatePanelRef = useRef<HTMLDivElement>(null);
+  const calendarMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const calendarMenuPanelRef = useRef<HTMLDivElement>(null);
+  const calendarSearchButtonRef = useRef<HTMLButtonElement>(null);
+  const [calendarToolbarRef, calendarToolbarMeasured] = useElementWidth<HTMLDivElement>();
+  // Without a measurement (tests, first paint) every toolbar control keeps its label.
+  const calendarToolbarWidth = calendarToolbarMeasured ?? Number.POSITIVE_INFINITY;
+  const calendarSearchInline = calendarToolbarWidth >= 680;
+  const calendarSearchReturnFocus = useRef(false);
+  const calendarHasDraft = newTitle.trim().length > 0;
 
   // Phase 4: new project dialog
   const [showNewProject, setShowNewProject] = useState(false);
@@ -563,10 +591,82 @@ export default function TaskCenter() {
     toast.success(t("habits.toast.deleted"));
   };
 
+  // === Calendar toolbar popovers ===
+  // Leaving the calendar view closes them; the quick-add draft itself is kept.
+  useEffect(() => {
+    if (isCalendarMode) return;
+    setCalendarCreateOpen(false);
+    setCalendarCreateFailed(false);
+    setCalendarSearchOpen(false);
+    setCalendarMenuOpen(false);
+  }, [isCalendarMode]);
+
+  useEffect(() => {
+    if (calendarCreateOpen) inputRef.current?.focus();
+  }, [calendarCreateOpen]);
+
+  useEffect(() => {
+    if (calendarSearchOpen) {
+      searchRef.current?.focus();
+      return;
+    }
+    if (!calendarSearchReturnFocus.current) return;
+    calendarSearchReturnFocus.current = false;
+    calendarSearchButtonRef.current?.focus();
+  }, [calendarSearchOpen]);
+
+  useEffect(() => {
+    if (!calendarCreateOpen) return;
+    // Clicking elsewhere closes the popover and keeps the draft; the 「＋」 button shows it.
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target || calendarCreatePanelRef.current?.contains(target) || calendarCreateButtonRef.current?.contains(target)) return;
+      setCalendarCreateOpen(false);
+      setCalendarCreateFailed(false);
+    };
+    // Escape from inside the popover is handled (and stopped) there; this covers focus
+    // that has moved to the page body.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      setCalendarCreateOpen(false);
+      setCalendarCreateFailed(false);
+      calendarCreateButtonRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [calendarCreateOpen]);
+
+  useEffect(() => {
+    if (!calendarMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target || calendarMenuPanelRef.current?.contains(target) || calendarMenuButtonRef.current?.contains(target)) return;
+      if (hasOpenMenuDialog(calendarMenuPanelRef.current)) return;
+      setCalendarMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || hasOpenMenuDialog(calendarMenuPanelRef.current)) return;
+      setCalendarMenuOpen(false);
+      calendarMenuButtonRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [calendarMenuOpen]);
+
   // === Keyboard shortcuts ===
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (taskMenu.isOpen || contextChildTask || contextNoteTask) return;
+      // An open calendar popover handles its own keys (Escape closes it).
+      if (calendarCreateOpen || calendarMenuOpen) return;
       const tag = (e.target as HTMLElement)?.tagName;
       const isInput = tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable;
 
@@ -579,16 +679,19 @@ export default function TaskCenter() {
 
       if (e.key === "n" || e.key === "N") {
         e.preventDefault();
-        inputRef.current?.focus();
+        // The calendar view keeps quick add in a popover, so open it first.
+        if (isCalendarMode) setCalendarCreateOpen(true);
+        else inputRef.current?.focus();
       }
       if (e.key === "/") {
         e.preventDefault();
-        searchRef.current?.focus();
+        if (searchRef.current) searchRef.current.focus();
+        else if (isCalendarMode) setCalendarSearchOpen(true);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [selectMode, selectedTaskId, searchQuery, taskMenu.isOpen, contextChildTask, contextNoteTask]);
+  }, [selectMode, selectedTaskId, searchQuery, taskMenu.isOpen, contextChildTask, contextNoteTask, calendarCreateOpen, calendarMenuOpen, isCalendarMode]);
 
   useEffect(() => {
     closeTaskMenu(); setContextChildTask(null); setContextNoteTask(null);
@@ -641,14 +744,53 @@ export default function TaskCenter() {
           )
         );
       }
-      const s = await api.getTaskStats();
-      setStats(s);
+      // The task already exists: a failed stats refresh must not report the creation as
+      // failed, or a retry would create it twice.
+      try {
+        setStats(await api.getTaskStats());
+      } catch (err) {
+        console.error("Failed to refresh task stats:", err);
+      }
       refreshCounts();
       return true;
     } catch (err) {
       console.error("Failed to create task:", err);
       return false;
     }
+  };
+
+  // Calendar view: quick add sits in a popover. Success closes it and returns focus to
+  // 「＋」; failure keeps the draft and says so, so retrying is one more Enter.
+  const closeCalendarCreate = (returnFocus: boolean) => {
+    setCalendarCreateOpen(false);
+    setCalendarCreateFailed(false);
+    if (returnFocus) calendarCreateButtonRef.current?.focus();
+  };
+
+  const handleCalendarCreate = async (orphanIds: string[], manual: TaskQuickAddManualMeta): Promise<boolean> => {
+    setCalendarCreateFailed(false);
+    const created = await handleCreate(orphanIds, manual);
+    if (!created) {
+      setCalendarCreateFailed(true);
+      return false;
+    }
+    closeCalendarCreate(true);
+    toast.success(t("tasks.toast.created"));
+    return true;
+  };
+
+  const handleCalendarCreateKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    // Leave Escape alone while an input method is composing text.
+    if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeCalendarCreate(true);
+  };
+
+  const handleCalendarCreateBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget as Node | null;
+    if (!next || event.currentTarget.contains(next) || calendarCreateButtonRef.current?.contains(next)) return;
+    closeCalendarCreate(false);
   };
 
   const handleCreateChild = async (title: string, parentId: string, schedule?: SubtaskSchedule): Promise<void> => {
@@ -997,11 +1139,12 @@ export default function TaskCenter() {
   useEffect(() => {
     if (!taskFullscreen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTaskFullscreen(false);
+      // Escape first closes an open calendar popover, not the full-screen view.
+      if (e.key === "Escape" && !calendarCreateOpen && !calendarMenuOpen) setTaskFullscreen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [taskFullscreen]);
+  }, [taskFullscreen, calendarCreateOpen, calendarMenuOpen]);
 
   const getContextTaskTarget = (target: EventTarget | null) => {
     if (!(target instanceof Element) || isLoading || centerMode !== "tasks") return null;
@@ -1501,7 +1644,254 @@ export default function TaskCenter() {
         )}
 
         {/* Header desktop with batch controls */}
-        {centerMode === "tasks" ? (
+        {isCalendarMode ? (
+          // Calendar view: a single compact row (search and tools included) so the month
+          // gets the height. No backdrop blur here: the tools menu holds dialogs that use
+          // position: fixed, and a backdrop filter would trap them inside this row.
+          <div
+            key="calendar-toolbar"
+            ref={calendarToolbarRef}
+            data-task-calendar-toolbar=""
+            className="relative z-30 flex shrink-0 items-center gap-2 border-b border-app-border/75 bg-app-bg/95 px-3 py-2 md:px-5"
+          >
+            <div className="flex min-w-0 shrink items-center gap-2">
+              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/20 via-indigo-400/18 to-violet-500/20 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-300 [&_svg]:h-3.5 [&_svg]:w-3.5">
+                {selectedProjectId ? <FolderOpen size={14} /> : (FILTERS.find((f) => f.key === filter)?.icon || <Inbox size={14} />)}
+              </span>
+              <h1 className="truncate text-base font-bold tracking-tight text-tx-primary">
+                {selectedProjectId
+                  ? projects.find((p) => p.id === selectedProjectId)?.name || t("tasks.allTasks")
+                  : FILTERS.find((f) => f.key === filter)?.label || t("tasks.allTasks")}
+              </h1>
+              {calendarToolbarWidth >= 560 && (
+                <span className="inline-flex shrink-0 items-center rounded-full border border-sky-500/20 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-sky-700 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300">
+                  {t("tasks.visibleTaskCount", { count: displayTasks.length, defaultValue: `${displayTasks.length} 条任务` })}
+                </span>
+              )}
+            </div>
+            <div className="ml-auto flex flex-1 items-center justify-end gap-1.5">
+              {selectMode ? (
+                <>
+                  <span className="rounded-full bg-accent-primary/12 px-2.5 py-1 text-xs font-semibold text-accent-primary">{t("tasks.selectedCount", { count: selectedIds.size })}</span>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectMode(false); setSelectedIds(new Set()); }}
+                    className="rounded-xl px-2.5 py-1.5 text-xs text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+                  >
+                    {t("tasks.batchCancel")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {calendarSearchInline || calendarSearchOpen || searchQuery ? (
+                    <div className="relative flex w-full min-w-[8rem] max-w-60 items-center">
+                      <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-tx-tertiary" />
+                      <input
+                        ref={searchRef}
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onFocus={() => setCalendarSearchOpen(true)}
+                        onBlur={() => { if (!searchQuery) setCalendarSearchOpen(false); }}
+                        onKeyDown={(e) => {
+                          // On narrow toolbars Escape on an empty box folds it back to the icon.
+                          if (e.key !== "Escape" || searchQuery || calendarSearchInline || e.nativeEvent.isComposing) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          calendarSearchReturnFocus.current = true;
+                          setCalendarSearchOpen(false);
+                        }}
+                        placeholder={t("tasks.searchPlaceholder")}
+                        aria-label={t("tasks.search")}
+                        className="h-8 w-full rounded-xl border border-app-border/80 bg-app-elevated/85 pl-8 pr-7 text-sm text-tx-primary shadow-xs outline-none transition-colors placeholder:text-tx-tertiary focus:border-accent-primary/60 focus:ring-2 focus:ring-accent-primary/15"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => { setSearchQuery(""); searchRef.current?.focus(); }}
+                          aria-label={t("tasks.clearSearch")}
+                          title={t("tasks.clearSearch")}
+                          className="absolute right-1.5 rounded-full p-0.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+                        >
+                          <XIcon size={13} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      ref={calendarSearchButtonRef}
+                      type="button"
+                      onClick={() => setCalendarSearchOpen(true)}
+                      aria-label={t("tasks.search")}
+                      title={`${t("tasks.search")} (/)`}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-app-border/80 bg-app-elevated/85 text-tx-secondary shadow-xs transition-colors hover:border-accent-primary/35 hover:bg-app-surface hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+                    >
+                      <Search size={15} aria-hidden="true" />
+                    </button>
+                  )}
+                  {/* Below md the filter bar above already has the view switch. */}
+                  <label className="hidden h-8 shrink-0 items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-elevated/85 px-2.5 text-xs text-tx-secondary shadow-xs transition-colors focus-within:ring-2 focus-within:ring-accent-primary hover:border-accent-primary/35 md:flex">
+                    <span className={cn("text-tx-tertiary", calendarToolbarWidth < 900 && "sr-only")}>{t("tasks.view", { defaultValue: "视图" })}</span>
+                    <select
+                      value={viewMode}
+                      onChange={(event) => changeViewMode(event.target.value as TaskViewMode)}
+                      className="cursor-pointer bg-transparent text-xs font-medium text-tx-primary outline-none"
+                    >
+                      <option value="list">{t("tasks.listView")}</option>
+                      <option value="board">{t("tasks.boardView")}</option>
+                      <option value="calendar">{t("tasks.calendarView")}</option>
+                      <option value="timeline">{t("tasks.timelineView")}</option>
+                    </select>
+                  </label>
+                  <button
+                    ref={calendarCreateButtonRef}
+                    type="button"
+                    onClick={() => { setCalendarMenuOpen(false); setCalendarCreateOpen((open) => !open); }}
+                    aria-expanded={calendarCreateOpen}
+                    aria-controls="task-calendar-create-panel"
+                    aria-haspopup="dialog"
+                    aria-label={calendarToolbarWidth >= 420 ? undefined : t("tasks.newTask")}
+                    title={calendarHasDraft && !calendarCreateOpen ? t("tasks.calendarCreateDraft") : `${t("tasks.newTask")} (N)`}
+                    className="relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 px-2.5 text-xs font-semibold text-white shadow-sm shadow-sky-500/20 transition-all hover:from-sky-400 hover:to-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-app-bg"
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    {calendarToolbarWidth >= 420 && <span>{t("tasks.newTask")}</span>}
+                    {calendarHasDraft && !calendarCreateOpen && (
+                      <>
+                        <span aria-hidden="true" className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-app-bg bg-amber-400" />
+                        <span className="sr-only">{t("tasks.calendarCreateDraft")}</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTaskFullscreen((v) => !v)}
+                    aria-label={taskFullscreen ? t("tasks.exitFullscreen") : t("tasks.enterFullscreen")}
+                    title={taskFullscreen ? t("tasks.exitFullscreen") : t("tasks.enterFullscreen")}
+                    className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-app-border/80 bg-app-elevated/85 text-tx-secondary shadow-xs transition-colors hover:border-accent-primary/35 hover:bg-app-surface hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary md:flex"
+                  >
+                    {taskFullscreen ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+                  </button>
+                  <div className="relative shrink-0">
+                    <button
+                      ref={calendarMenuButtonRef}
+                      type="button"
+                      onClick={() => { setCalendarCreateOpen(false); setCalendarMenuOpen((open) => !open); }}
+                      aria-expanded={calendarMenuOpen}
+                      aria-controls="task-calendar-more-tools"
+                      aria-label={t("tasks.moreTools", { defaultValue: "更多工具" })}
+                      title={t("tasks.moreTools", { defaultValue: "更多工具" })}
+                      className={cn(
+                        "relative flex h-8 items-center justify-center gap-1.5 rounded-xl border bg-app-elevated/85 text-xs font-medium text-tx-secondary shadow-xs transition-colors hover:border-accent-primary/35 hover:bg-app-surface hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+                        calendarToolbarWidth >= 1040 ? "px-2.5" : "w-8",
+                        calendarMenuOpen ? "border-accent-primary/40 text-tx-primary" : "border-app-border/80",
+                      )}
+                    >
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                      {calendarToolbarWidth >= 1040 && <span>{t("tasks.moreTools", { defaultValue: "更多工具" })}</span>}
+                      {reminderBadgeCount > 0 && (
+                        <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-[16px] rounded-full bg-amber-500 px-1 text-center text-[9px] leading-4 text-white">
+                          {reminderBadgeCount}
+                        </span>
+                      )}
+                    </button>
+                    <div
+                      ref={calendarMenuPanelRef}
+                      id="task-calendar-more-tools"
+                      role="group"
+                      aria-label={t("tasks.moreTools", { defaultValue: "更多工具" })}
+                      onBlur={(event) => {
+                        const next = event.relatedTarget as Node | null;
+                        if (!next || event.currentTarget.contains(next) || calendarMenuButtonRef.current?.contains(next)) return;
+                        if (hasOpenMenuDialog(event.currentTarget)) return;
+                        setCalendarMenuOpen(false);
+                      }}
+                      className={cn(
+                        "absolute right-0 top-full z-40 mt-1.5 max-h-[calc(100vh-8rem)] w-60 max-w-[calc(100vw-1.5rem)] flex-col gap-0.5 overflow-y-auto rounded-2xl border border-app-border/80 bg-app-elevated p-1.5 shadow-2xl",
+                        calendarMenuOpen ? "flex" : "hidden",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => { setCalendarMenuOpen(false); openTaskQuickCapture({ sourceType: "manual" }); }}
+                        className={CALENDAR_MENU_ITEM_CLASS}
+                      >
+                        <ClipboardPlus size={14} aria-hidden="true" className="text-sky-500" />
+                        {t("tasks.quickCaptureToInbox", { defaultValue: "快速捕获" })}
+                      </button>
+                      {aiAvailable && (
+                        <button
+                          type="button"
+                          onClick={() => { setCalendarMenuOpen(false); setShowTaskComposer(true); }}
+                          className={CALENDAR_MENU_ITEM_CLASS}
+                        >
+                          <Sparkles size={14} aria-hidden="true" className="text-violet-500" />
+                          {t("taskComposer.entry")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { setCalendarMenuOpen(false); openTaskDataTransfer(); }}
+                        className={CALENDAR_MENU_ITEM_CLASS}
+                      >
+                        <Download size={14} aria-hidden="true" className="text-tx-tertiary" />
+                        {t("tasks.report.open")}
+                      </button>
+                      {taskWidgetBridge && (
+                        <button
+                          type="button"
+                          data-testid="open-desktop-task-widget"
+                          onClick={() => { setCalendarMenuOpen(false); void openTaskWidget(); }}
+                          className={CALENDAR_MENU_ITEM_CLASS}
+                        >
+                          <Pin size={14} aria-hidden="true" className="text-tx-tertiary" />
+                          {t("tasks.desktopWidget.open")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={toggleDueSort}
+                        aria-pressed={sortByDueTime}
+                        title={sortByDueTime ? t("tasks.backToManualOrder") : t("tasks.sortByDueTime")}
+                        className={cn(CALENDAR_MENU_ITEM_CLASS, sortByDueTime && "bg-accent-primary/10 text-accent-primary")}
+                      >
+                        <CalendarDays size={14} aria-hidden="true" className={sortByDueTime ? "text-accent-primary" : "text-tx-tertiary"} />
+                        {sortByDueTime ? t("tasks.dueSoonFirst") : t("tasks.sortByDueTime")}
+                      </button>
+                      <div className="my-1 border-t border-app-border/70" />
+                      <button
+                        type="button"
+                        onClick={() => { setCalendarMenuOpen(false); setShowTemplatePicker(true); }}
+                        className={CALENDAR_MENU_ITEM_CLASS}
+                      >
+                        <FileText size={14} aria-hidden="true" className="text-sky-500" />
+                        {t("tasks.templates.button")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setCalendarMenuOpen(false); setShowReminderCenter(true); }}
+                        className={CALENDAR_MENU_ITEM_CLASS}
+                      >
+                        <Bell size={14} aria-hidden="true" className="text-amber-500" />
+                        <span className="flex-1">{t("tasks.reminderCenter.open")}</span>
+                        {reminderBadgeCount > 0 && (
+                          <span className="min-w-[16px] rounded-full bg-amber-500 px-1 text-center text-[9px] leading-4 text-white">
+                            {reminderBadgeCount}
+                          </span>
+                        )}
+                      </button>
+                      <div className="mt-1 border-t border-app-border/70 pt-1">
+                        <TaskCalendarFeedSettings />
+                        <CalendarExportTargetSettings />
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        ) : centerMode === "tasks" ? (
           <div className="relative z-10 hidden shrink-0 flex-wrap items-center gap-3 border-b border-app-border/75 bg-app-bg/70 px-5 py-3.5 backdrop-blur-md md:flex">
             <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
               <motion.span
@@ -1665,8 +2055,8 @@ export default function TaskCenter() {
           </div>
         ) : null}
 
-        {/* Search bar */}
-        {centerMode === "tasks" ? (
+        {/* Search bar (the calendar toolbar has its own search box) */}
+        {isCalendarMode ? null : centerMode === "tasks" ? (
           <div className="relative z-10 flex shrink-0 items-center gap-2 px-4 md:px-5 py-1.5 border-b border-app-border/75">
             <Search size={14} className="text-tx-tertiary shrink-0" />
             <input
@@ -1727,16 +2117,43 @@ export default function TaskCenter() {
           <p className="mt-1 text-xs">{t(filter === "completed-today" ? "tasks.lifecycle.todayHint" : "tasks.lifecycle.archiveHint")}</p>
         </div>}
 
-        {/* Quick Add */}
+        {/* Quick Add. In the calendar view the same element becomes a popover under the
+            toolbar (opened by 「＋」); it stays mounted, so a closed popover keeps its draft. */}
         {centerMode === "tasks" && filter !== "archived" && filter !== "completed-today" && (
-          <div className="relative z-30 shrink-0 px-4 md:px-5 py-2 border-b border-app-border/70">
+          <div
+            ref={calendarCreatePanelRef}
+            id={isCalendarMode ? "task-calendar-create-panel" : undefined}
+            role={isCalendarMode ? "dialog" : undefined}
+            aria-label={isCalendarMode ? t("tasks.newTask") : undefined}
+            data-task-create-popover={isCalendarMode ? "" : undefined}
+            onKeyDown={isCalendarMode ? handleCalendarCreateKeyDown : undefined}
+            onBlur={isCalendarMode ? handleCalendarCreateBlur : undefined}
+            className={isCalendarMode
+              ? cn("relative z-40 h-0 shrink-0 flex-col items-end overflow-visible px-3 md:px-5", calendarCreateOpen ? "flex" : "hidden")
+              : "relative z-30 shrink-0 px-4 md:px-5 py-2 border-b border-app-border/70"}
+          >
             <TaskQuickAdd
               value={newTitle}
               onChange={setNewTitle}
-              onSubmit={handleCreate}
+              onSubmit={isCalendarMode ? handleCalendarCreate : handleCreate}
               defaults={getDefaultTaskPatchForFilter(filter)}
               inputRef={inputRef}
+              // shrink-0: the popover box itself is zero-height, and a scrolling flex item
+              // would otherwise shrink to nothing inside it.
+              className={isCalendarMode ? "mt-1.5 max-h-[calc(100vh-9rem)] w-full max-w-xl shrink-0 overflow-y-auto bg-app-elevated shadow-2xl focus-within:shadow-2xl" : undefined}
+              headerAction={isCalendarMode ? (
+                <button
+                  type="button"
+                  onClick={() => closeCalendarCreate(true)}
+                  aria-label={t("tasks.calendarCloseCreate")}
+                  title={t("tasks.calendarCloseCreate")}
+                  className="rounded-lg p-1 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+                >
+                  <XIcon size={14} aria-hidden="true" />
+                </button>
+              ) : undefined}
             />
+            {!isCalendarMode && (
             <div className="mt-2 flex items-center justify-between gap-2 md:justify-end">
               {/* In compact layouts the desktop sorting control is not visible. */}
               <button
@@ -1786,6 +2203,12 @@ export default function TaskCenter() {
                 </div>
               </details>
             </div>
+            )}
+            {isCalendarMode && calendarCreateFailed && (
+              <p role="alert" className="mt-1.5 w-full max-w-xl rounded-xl border border-rose-500/30 bg-app-elevated px-3 py-2 text-xs font-medium text-rose-600 shadow-lg dark:text-rose-300">
+                {t("tasks.calendarCreateFailed")}
+              </p>
+            )}
           </div>
         )}
 

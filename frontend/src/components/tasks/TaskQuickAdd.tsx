@@ -63,12 +63,18 @@ export function TaskQuickAdd({
   onSubmit,
   inputRef,
   defaults = {},
+  className,
+  headerAction,
 }: {
   value: string;
   onChange: (v: string) => void;
   onSubmit: (orphanIds: string[], manual: TaskQuickAddManualMeta) => Promise<boolean>;
   defaults?: Partial<Task>;
   inputRef: React.RefObject<HTMLInputElement | null>;
+  /** Extra classes for the card, e.g. when it is shown as a popover. */
+  className?: string;
+  /** Rendered at the end of the card header, e.g. a close button. */
+  headerAction?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -228,6 +234,7 @@ export function TaskQuickAdd({
         dragOver
           ? "border-sky-400 bg-sky-500/12 ring-2 ring-sky-400/25"
           : "border-app-border/80 bg-gradient-to-br from-sky-500/[0.06] via-app-elevated/90 to-violet-500/[0.05] hover:border-accent-primary/35 focus-within:border-accent-primary/50 focus-within:shadow-md focus-within:ring-2 focus-within:ring-accent-primary/12",
+        className,
       )}
       onDragEnter={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
@@ -272,9 +279,12 @@ export function TaskQuickAdd({
             </div>
           </div>
         </div>
-        <kbd className="hidden shrink-0 rounded-lg border border-app-border/80 bg-app-surface/90 px-2 py-0.5 font-mono text-[10px] text-tx-tertiary shadow-xs md:inline-flex">
-          Enter
-        </kbd>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <kbd className="hidden shrink-0 rounded-lg border border-app-border/80 bg-app-surface/90 px-2 py-0.5 font-mono text-[10px] text-tx-tertiary shadow-xs md:inline-flex">
+            Enter
+          </kbd>
+          {headerAction}
+        </div>
       </div>
 
       <div className="flex items-center gap-2 rounded-xl border border-app-border/80 bg-app-surface/95 px-3 py-2 shadow-xs transition-all focus-within:border-accent-primary/60 focus-within:ring-2 focus-within:ring-accent-primary/12">
