@@ -120,10 +120,10 @@ for (const { width, platform } of [
       // 协同文档同步完成后，EditorPane 会换 key（md-native-y-*）重建编辑器；等 data-collab-synced 就绪标记出现再操作，
       // 否则折叠、搜索可能落在马上被替换的旧编辑器上（CI 机器较慢时会偶发失败）。
       await expect(page.locator(`[data-note-id="${note.id}"][data-collab-synced="true"]`)).toBeAttached();
-      // 移动端打开笔记默认进入阅读模式（#727），需先切到编辑模式才会出现可折叠的源码编辑器。
-      if (width < 640) await page.getByRole("button", { name: "进入编辑模式" }).tap();
       const editor = page.locator(".cm-editor").filter({ visible: true });
       const source = editor.locator(".cm-content");
+      // 移动端打开可写笔记直接进入编辑，已没有单独的阅读模式和编辑切换。
+      await expect(source).toHaveAttribute("contenteditable", "true");
       await expect(source).toContainText("hidden target");
       const before = await (await page.request.get(`${server}/api/notes/${note.id}`, { headers })).json();
       const gutter = editor.locator(".cm-foldGutter");
