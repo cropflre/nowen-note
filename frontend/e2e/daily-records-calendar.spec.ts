@@ -76,7 +76,7 @@ for (const width of [320, 1440]) {
     await page.getByPlaceholder("admin", { exact: true }).fill("holiday_user");
     await page.locator("input[type=password]").fill(password);
     await page.locator("button[type=submit]").click();
-    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("nowen:onboarding-welcome-opened:v1:")))).toBe(true);
+    await expect(page.getByRole("textbox", { name: "笔记标题", exact: true })).toHaveValue("欢迎使用 Nowen Note");
     await page.getByRole("button", { name: "待办事项", exact: true }).click();
     await expect(page.locator("[data-calendar-date='2026-10-01']")).toBeVisible();
     expect(updateRequests).toBe(0);
@@ -133,8 +133,7 @@ for (const width of [320, 360, 393, 430, 1440]) {
     await page.locator("input[type=password]").fill("calendar-browser-test-password");
     await page.locator("button[type=submit]").click();
     // Finish the new-account welcome navigation before choosing another view.
-    await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
-      .some(key => key.startsWith("nowen:onboarding-welcome-opened:v1:")))).toBe(true);
+    await expect(page.getByRole("textbox", { name: "笔记标题", exact: true })).toHaveValue("欢迎使用 Nowen Note");
     await page.getByRole("button", { name: "每日记录", exact: true }).click();
     const hub = page.locator("[data-daily-records-hub]");
     await expect(hub).toBeVisible();
@@ -154,6 +153,11 @@ for (const width of [320, 360, 393, 430, 1440]) {
     const dateInput = hub.locator('input[type="date"]');
     // The date control must be usable without first scrolling the shortcut strip.
     const picker = dateInput.locator("..");
+    // Shrinking the window below sm animates the picker's padding (transition-all),
+    // so take the baseline once those transitions have finished.
+    await picker.evaluate(element => Promise.all(element.getAnimations()
+      .filter(animation => animation instanceof CSSTransition)
+      .map(animation => animation.finished.catch(() => undefined))));
     const pickerBox = (await picker.boundingBox())!;
     const headerBox = (await header.boundingBox())!;
     expect(pickerBox.x).toBeGreaterThanOrEqual(headerBox.x + 8);
@@ -234,8 +238,7 @@ test("moment calendar includes local month boundaries and excludes adjacent days
   await page.getByPlaceholder("admin", { exact: true }).fill("calendar_user");
   await page.locator("input[type=password]").fill("calendar-browser-test-password");
   await page.locator("button[type=submit]").click();
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
-    .some(key => key.startsWith("nowen:onboarding-welcome-opened:v1:")))).toBe(true);
+  await expect(page.getByRole("textbox", { name: "笔记标题", exact: true })).toHaveValue("欢迎使用 Nowen Note");
   await page.getByRole("button", { name: "每日记录", exact: true }).click();
   const hub = page.locator("[data-daily-records-hub]");
   const monthRequest = page.waitForRequest(request => request.url().includes("/diary/timeline?") && request.url().includes("from="));
@@ -279,8 +282,7 @@ for (const locale of ["zh-CN", "en"]) {
     await page.getByPlaceholder("admin", { exact: true }).fill("calendar_user");
     await page.locator("input[type=password]").fill("calendar-browser-test-password");
     await page.locator("button[type=submit]").click();
-    await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
-      .some(key => key.startsWith("nowen:onboarding-welcome-opened:v1:")))).toBe(true);
+    await expect(page.getByRole("textbox", { name: locale === "zh-CN" ? "笔记标题" : "Note Title", exact: true })).toHaveValue("欢迎使用 Nowen Note");
     await page.getByTitle("Calendar import", { exact: true }).click();
     await expect(page.locator("[data-note-list-card]")).toHaveCount(3);
     await page.getByRole("button", { name: locale === "zh-CN" ? "列表选项" : "List options", exact: true }).click();
