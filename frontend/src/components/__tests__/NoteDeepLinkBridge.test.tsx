@@ -242,6 +242,42 @@ describe("NoteDeepLinkBridge", () => {
     expect(mocks.actions.setViewMode).toHaveBeenCalledWith("all");
   });
 
+  it("DCC-002: browser Back/Forward lets the open editor save pending input before leaving its note", async () => {
+    mocks.state.activeNote = note(NOTE_A);
+    window.history.replaceState(null, "", `/notes/${NOTE_A}`);
+    const order: string[] = [];
+    const onBeforeSwitch = () => order.push("save");
+    window.addEventListener("nowen:before-note-switch", onBeforeSwitch);
+    try {
+      await act(async () => {
+        root.render(<NoteDeepLinkBridge />);
+      });
+      expect(order).toEqual([]);
+
+      mocks.loadNote.mockImplementationOnce(() => {
+        order.push("load");
+        return new Promise(() => {});
+      });
+      window.history.replaceState(null, "", `/notes/${NOTE_B}`);
+      await act(async () => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        await Promise.resolve();
+      });
+      expect(order).toEqual(["save", "load"]);
+
+      order.length = 0;
+      mocks.actions.setActiveNote.mockImplementationOnce(() => order.push("close"));
+      window.history.replaceState(null, "", "/");
+      await act(async () => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        await Promise.resolve();
+      });
+      expect(order).toEqual(["save", "close"]);
+    } finally {
+      window.removeEventListener("nowen:before-note-switch", onBeforeSwitch);
+    }
+  });
+
   it("does not overwrite another module route with a stale active note", async () => {
     mocks.state.activeNote = note(NOTE_A);
     mocks.state.viewMode = "mindmaps";

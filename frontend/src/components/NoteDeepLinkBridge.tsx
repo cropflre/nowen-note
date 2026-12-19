@@ -70,6 +70,12 @@ export default function NoteDeepLinkBridge() {
   useEffect(() => {
     let disposed = false;
 
+    // Same as NoteList/KnowledgeTree: let the open editor save input still waiting for autosave.
+    const saveOpenNoteBeforeLeaving = () => {
+      if (!activeNoteRef.current) return;
+      try { window.dispatchEvent(new CustomEvent("nowen:before-note-switch")); } catch { /* ignore */ }
+    };
+
     const applyRoute = (event?: Event) => {
       const pathname = resolveCurrentAppPathname();
       const route = parseNoteAppPath(pathname);
@@ -79,6 +85,7 @@ export default function NoteDeepLinkBridge() {
         pendingRouteNoteIdRef.current = null;
 
         if (event?.type === "popstate" && pathname === "/") {
+          saveOpenNoteBeforeLeaving();
           cancelNoteLoad();
           activeNoteRef.current = null;
           actions.setActiveNote(null);
@@ -108,6 +115,7 @@ export default function NoteDeepLinkBridge() {
         return;
       }
 
+      saveOpenNoteBeforeLeaving();
       pendingRouteNoteIdRef.current = noteId;
       const sequence = ++routeLoadSequenceRef.current;
       actions.setMobileView("editor");

@@ -168,7 +168,8 @@
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: comes back as the plugin's own node once the plugin is loaded again" },
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: a plugin node without a rule goes through Markdown as a placeholder and is restored on load" },
         { "file": "frontend/src/components/__tests__/PluginRichTextGate.test.tsx", "case": "DCC-002: offers a reload when plugin extensions change, and rebuilds only when nothing would be lost" },
-        { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-002: local attachment changes carry the upload source to the server" }
+        { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-002: local attachment changes carry the upload source to the server" },
+        { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward lets the open editor save pending input before leaving its note" }
       ]
     },
     {
