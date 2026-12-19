@@ -103,6 +103,17 @@ describe("Markdown slash commands (Issue #853)", () => {
     await setText("/nonexistent"); await key("Enter");
     expect(view.state.doc.toString()).toBe("/nonexistent\n");
   });
+  it("runs the command for what was typed when Enter comes before the menu refreshes", async () => {
+    await setText("/");
+    expect(menu()).not.toBeNull();
+    // The menu re-measures on the next frame, so it still lists "/" when this Enter arrives.
+    await act(async () => {
+      view.dispatch(view.state.replaceSelection("todo"));
+      view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(view.state.doc.toString()).toBe("- [ ] ");
+  });
   it("closes on read-only reconfiguration and cannot execute stale items", async () => {
     await setText("/H1");
     const staleItem = document.querySelector<HTMLElement>('[role="option"]');

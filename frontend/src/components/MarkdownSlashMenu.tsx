@@ -355,6 +355,17 @@ export function createSlashPlugin(onChange: (state: SlashState) => void) {
 // React 浮层
 // ---------------------------------------------------------------------------
 
+/** 按查询过滤命令；菜单列表和回车处理共用同一规则。 */
+function filterSlashItems(items: MdSlashItem[], query: string): MdSlashItem[] {
+  const q = query.toLowerCase();
+  if (!q) return items;
+  return items.filter((item) => {
+    if (item.label.toLowerCase().includes(q)) return true;
+    if (item.id.toLowerCase().includes(q)) return true;
+    return item.keywords.some((k) => k.toLowerCase().includes(q));
+  });
+}
+
 interface SlashMenuProps {
   state: SlashState;
   items: MdSlashItem[];
@@ -373,16 +384,10 @@ export const MarkdownSlashMenu: React.FC<SlashMenuProps> = ({ state, items, view
     onClose();
   }, [view, onClose]);
 
-  const filtered = useMemo(() => {
-    if (!state.active) return [];
-    const q = state.query.toLowerCase();
-    if (!q) return items;
-    return items.filter((item) => {
-      if (item.label.toLowerCase().includes(q)) return true;
-      if (item.id.toLowerCase().includes(q)) return true;
-      return item.keywords.some((k) => k.toLowerCase().includes(q));
-    });
-  }, [items, state.active, state.query]);
+  const filtered = useMemo(
+    () => (state.active ? filterSlashItems(items, state.query) : []),
+    [items, state.active, state.query],
+  );
 
   useLayoutEffect(() => {
     if (!state.active || !state.coords || !filtered.length) return;
@@ -435,14 +440,14 @@ export const MarkdownSlashMenu: React.FC<SlashMenuProps> = ({ state, items, view
   }, [activeIndex]);
 
   const execute = useCallback(
-    (item: MdSlashItem) => {
+    (item: MdSlashItem, from = state.from, query = state.query) => {
       if (!view || !view.dom.isConnected || view.composing || view.state.readOnly || !view.state.facet(EditorView.editable)) return;
       const current = detectSlash(view);
-      if (!current.active || current.from !== state.from || current.query !== state.query) return;
+      if (!current.active || current.from !== from || current.query !== query) return;
       // 1) 删除用户输入的 "/xxx"
-      const endPos = state.from + 1 + state.query.length;
+      const endPos = from + 1 + query.length;
       view.dispatch({
-        changes: { from: state.from, to: endPos, insert: "" },
+        changes: { from, to: endPos, insert: "" },
         annotations: isolateHistory.of("before"),
       });
       // 2) 执行命令
@@ -482,8 +487,17 @@ export const MarkdownSlashMenu: React.FC<SlashMenuProps> = ({ state, items, view
         e.preventDefault();
         setActiveIndex((i) => (i - 1 + filtered.length) % filtered.length);
       } else if (e.key === "Enter" || e.key === "Tab") {
+        // 菜单要等下一帧测量后才刷新。快速输入后立刻回车时，以编辑器里当前的 `/xxx` 为准，
+        // 执行它匹配的第一项（查询变化本来就会把选中项复位到第一项）；已不匹配任何命令时交给编辑器。
+        const current = detectSlash(view);
+        const item = !current.active
+          ? undefined
+          : current.from === state.from && current.query === state.query
+            ? filtered[activeIndex] ?? filtered[0]
+            : filterSlashItems(items, current.query)[0];
+        if (!item) return;
         e.preventDefault();
-        execute(filtered[activeIndex] ?? filtered[0]);
+        execute(item, current.from, current.query);
       } else if (e.key === "Escape") {
         e.preventDefault();
         close();
@@ -492,7 +506,7 @@ export const MarkdownSlashMenu: React.FC<SlashMenuProps> = ({ state, items, view
     const dom = view.dom;
     dom.addEventListener("keydown", handler, true);
     return () => dom.removeEventListener("keydown", handler, true);
-  }, [state.active, filtered, activeIndex, view, execute, close]);
+  }, [state.active, state.from, state.query, filtered, activeIndex, items, view, execute, close]);
 
   if (!state.active || !state.coords || filtered.length === 0) return null;
 
