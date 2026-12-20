@@ -65,6 +65,7 @@ interface ClientMessage {
 
 interface ServerMessage {
   type:
+    | "clipper:pair"
     | "connected"
     | "presence"
     | "note:updated"

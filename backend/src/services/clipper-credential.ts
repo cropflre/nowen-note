@@ -9,7 +9,7 @@ import type Database from "better-sqlite3";
  * 都会拿到一枚全权令牌，可以删用户、恢复备份、改安全设置。
  * 因此这里签发一枚**独立凭据**，只授予剪藏必需的能力。
  *
- * 授予：list notebooks / list tags / create note / upload attachment
+ * 授予：list personal notebooks / create a note with inline media and tags
  * 禁止：admin、删除用户、恢复备份、修改系统安全设置
  *
  * 存储方式：只存 SHA-256 摘要，不存明文。
@@ -18,9 +18,7 @@ import type Database from "better-sqlite3";
 
 export const CLIPPER_SCOPES = [
   "notebooks:list",
-  "tags:list",
   "note:create",
-  "attachment:upload",
 ] as const;
 
 export type ClipperScope = (typeof CLIPPER_SCOPES)[number];
@@ -106,8 +104,8 @@ export function verifyClipperCredential(
 
   const digest = hashToken(token);
   const rows = db.prepare(
-    "SELECT * FROM clipper_credentials WHERE revokedAt IS NULL",
-  ).all() as ClipperCredentialRow[];
+    "SELECT * FROM clipper_credentials WHERE tokenHash = ? AND revokedAt IS NULL",
+  ).all(digest) as ClipperCredentialRow[];
 
   for (const row of rows) {
     const a = Buffer.from(row.tokenHash, "hex");
@@ -118,7 +116,7 @@ export function verifyClipperCredential(
     db.prepare("UPDATE clipper_credentials SET lastUsedAt = datetime('now') WHERE id = ?")
       .run(row.id);
 
-    let scopes: ClipperScope[] = [...CLIPPER_SCOPES];
+    let scopes: ClipperScope[] = [];
     try {
       const parsed = JSON.parse(row.scopes);
       if (Array.isArray(parsed)) {
@@ -126,17 +124,17 @@ export function verifyClipperCredential(
           (CLIPPER_SCOPES as readonly string[]).includes(s));
       }
     } catch {
-      // 摘要已匹配，scopes 解析失败时退回默认最小集合而不是放行全部。
+      return null;
     }
     return { userId: row.userId, scopes };
   }
   return null;
 }
 
-export function revokeClipperCredential(db: Database.Database, id: string): void {
+export function revokeClipperCredential(db: Database.Database, id: string, userId: string): void {
   ensureClipperCredentialTable(db);
-  db.prepare("UPDATE clipper_credentials SET revokedAt = datetime('now') WHERE id = ?")
-    .run(id);
+  db.prepare("UPDATE clipper_credentials SET revokedAt = datetime('now') WHERE id = ? AND userId = ?")
+    .run(id, userId);
 }
 
 export function listClipperCredentials(

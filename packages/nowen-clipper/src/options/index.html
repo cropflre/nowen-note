@@ -8,10 +8,25 @@
   <body>
     <main class="container">
       <h1>Nowen Note Clipper 设置</h1>
-      <p class="sub">把这里填好，就可以用速记、正文和选区模式保存到你的 Nowen Note 实例。</p>
+      <p class="sub">选择剪藏的保存位置。每次只会保存到当前连接的账号。</p>
 
-      <section class="card">
-        <h2>1. 服务器地址</h2>
+      <section class="card local-card" id="local-card">
+        <h2>本机 Nowen Note</h2>
+        <p class="hint">在桌面完整版中进入本地模式，再核对两边的配对码。无需输入 desktop 密码。</p>
+        <div class="login-actions">
+          <button type="button" class="btn primary" id="connect-local">连接本机 Nowen Note</button>
+          <strong id="pair-code" aria-live="polite"></strong>
+        </div>
+        <p id="local-result" role="status" aria-live="polite"></p>
+        <details><summary>没有发现桌面端？</summary>
+          <label><span>从桌面端「设置 → 账号安全 → 本地账号与授权」复制本机地址</span>
+            <input id="local-address" type="url" placeholder="http://127.0.0.1:57892" />
+          </label>
+        </details>
+      </section>
+
+      <section class="card" id="server-card">
+        <h2>1. 连接远程服务器</h2>
         <label>
           <span>Server URL</span>
           <input id="serverUrl" type="url" placeholder="https://note.example.com 或 http://localhost:3001" />
@@ -50,9 +65,10 @@
       </section>
 
       <section class="card hidden" id="status-card">
-        <h2>2. 登录状态</h2>
+        <h2>当前连接</h2>
+        <p class="hint hidden" id="local-hint">剪藏保存到本机个人空间。团队空间、AI 增强、对话归档和微信收件箱需要登录服务器。请在桌面端「设置 → 账号安全 → 本地账号与授权」撤销授权。</p>
         <div class="status-info">
-          <span class="status-badge ok">✅ 已登录</span>
+          <span id="connection-status" class="status-badge ok">✅ 已登录</span>
           <span id="status-user"></span>
         </div>
         <div class="login-actions" style="margin-top: 10px;">

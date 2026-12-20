@@ -1,5 +1,6 @@
+import { pairDesktop } from "../lib/localChannel";
 import {
-  getConfig,
+  getConfig, getServerConfig, selectDesktop,
   normalizeBaseUrl,
   resetAccountState,
   setConfig,
@@ -14,7 +15,8 @@ let currentConfig: NowenClipperConfig;
 
 async function init() {
   currentConfig = await getConfig();
-  fillForm(currentConfig);
+  fillForm(await getServerConfig());
+  byId("connect-local").addEventListener("click", () => void connectLocal());
 
   byId("toggle-password").addEventListener("click", () => {
     const element = input("password");
@@ -27,6 +29,18 @@ async function init() {
   byId("save").addEventListener("click", () => void onSave());
   byId("reset-account-preferences").addEventListener("click", () => void onResetAccountPreferences());
 
+  if (currentConfig.localGrant) {
+    showLoggedIn("desktop", "正在检查本机授权…");
+    try {
+      await ping(currentConfig);
+      showLoggedIn("desktop", "本机个人空间");
+    } catch (error) {
+      showLoggedIn("desktop", error instanceof Error ? error.message : "暂时无法连接");
+      byId("connection-status").textContent = "未连接";
+      byId("local-card").classList.remove("hidden");
+    }
+    return;
+  }
   if (currentConfig.token) {
     try {
       const user = await ping(currentConfig);
@@ -73,12 +87,44 @@ function fillForm(config: NowenClipperConfig) {
   });
 }
 
+async function connectLocal() {
+  const result = byId("local-result");
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  const controls = document.querySelectorAll<HTMLButtonElement>("#login-btn,#twofa-btn,#logout-btn,#relogin-btn,#connect-local");
+  controls.forEach(control => control.disabled = true);
+  byId("pair-code").textContent = code;
+  result.textContent = "请在 60 秒内切到桌面端，核对配对码后允许连接。";
+  try {
+    const grant = await pairDesktop(code, input("local-address").value);
+    currentConfig = await selectDesktop(grant);
+    pending2FATicket = "";
+    byId("twofa-section").classList.add("hidden");
+    input("password").value = "";
+    result.textContent = "";
+    showLoggedIn("desktop", "本机个人空间");
+  } catch (error) {
+    result.textContent = error instanceof Error ? error.message : "连接失败，请重试";
+  } finally {
+    controls.forEach(control => control.disabled = false);
+    byId("pair-code").textContent = "";
+  }
+}
+
 function showLoginForm() {
+  byId("local-card").classList.remove("hidden");
+  byId("server-card").classList.remove("hidden");
   byId("login-card").classList.remove("hidden");
   byId("status-card").classList.add("hidden");
 }
 
 function showLoggedIn(username: string, role: string) {
+  const local = !!currentConfig.localGrant;
+  byId("connection-status").textContent = local ? "本机剪藏" : "已登录";
+  byId("local-card").classList.toggle("hidden", local);
+  byId("server-card").classList.add("hidden");
+  byId("local-hint").classList.toggle("hidden", !local);
+  byId("logout-btn").textContent = local ? "断开本机" : "退出登录";
+  byId("relogin-btn").textContent = local ? "登录远程服务器" : "重新登录";
   byId("login-card").classList.add("hidden");
   byId("status-card").classList.remove("hidden");
   byId("status-user").textContent = `${username}（${role}）`;
@@ -102,6 +148,7 @@ async function onLogin() {
   }
 
   try {
+    (byId("connect-local") as HTMLButtonElement).disabled = true;
     const response = await login(serverUrl, username, password);
     if (response.requires2FA && response.ticket) {
       pending2FATicket = response.ticket;
@@ -116,6 +163,8 @@ async function onLogin() {
     setInlineStatus(result, "✅ 登录成功", "ok");
   } catch (error: any) {
     setInlineStatus(result, `❌ ${String(error?.message || error)}`, "err");
+  } finally {
+    (byId("connect-local") as HTMLButtonElement).disabled = false;
   }
 }
 
@@ -129,6 +178,7 @@ async function on2FAVerify() {
   }
 
   try {
+    (byId("connect-local") as HTMLButtonElement).disabled = true;
     const response = await verify2FA(pending2FAServerUrl, pending2FATicket, code);
     const username = input("username").value.trim();
     await handleLoginSuccess(pending2FAServerUrl, username, response);
@@ -136,6 +186,8 @@ async function on2FAVerify() {
     byId("twofa-section").classList.add("hidden");
   } catch (error: any) {
     setInlineStatus(result, `❌ ${String(error?.message || error)}`, "err");
+  } finally {
+    (byId("connect-local") as HTMLButtonElement).disabled = false;
   }
 }
 
@@ -144,7 +196,7 @@ async function handleLoginSuccess(
   username: string,
   response: { token: string; refreshToken?: string; user: { id: string; role: string; displayName?: string | null } },
 ) {
-  currentConfig = await setConfig({
+  await setConfig({
     serverUrl,
     username,
     userId: response.user.id,
@@ -152,11 +204,21 @@ async function handleLoginSuccess(
     refreshToken: response.refreshToken || "",
     displayName: response.user.displayName || username,
   });
+  currentConfig = await selectDesktop(null);
   showLoggedIn(username, response.user.role);
   input("password").value = "";
 }
 
 async function onLogout() {
+  if (currentConfig.localGrant) {
+    const remote = await getServerConfig();
+    if (remote.token && !window.confirm("断开本机后，剪藏将切回 " + remote.username + "（" + remote.serverUrl + "）。继续吗？")) return;
+    currentConfig = await selectDesktop(null);
+    if (currentConfig.token) {
+      showLoggedIn(currentConfig.username, "已恢复此前的服务器连接");
+    } else showLoginForm();
+    return;
+  }
   currentConfig = await setConfig({ token: "", refreshToken: "", displayName: "", userId: "" });
   showLoginForm();
   setInlineStatus(byId("login-result"), "已退出登录", "ok");
@@ -184,7 +246,7 @@ function readForm(): Partial<NowenClipperConfig> {
   const imageTimeoutSeconds = clampInt(input("imageTimeoutSeconds").value, 10, 1, 30);
 
   return {
-    serverUrl: normalizeBaseUrl(input("serverUrl").value),
+
     defaultNotebook: input("defaultNotebook").value.trim(),
     defaultTags: input("defaultTags").value.trim(),
     imageMode: select("imageMode").value as NowenClipperConfig["imageMode"],
@@ -211,7 +273,7 @@ async function onSave() {
   setInlineStatus(result, "保存中...");
   try {
     currentConfig = await setConfig(readForm());
-    fillForm(currentConfig);
+    fillForm(await getServerConfig());
     setInlineStatus(result, "已保存", "ok");
     window.setTimeout(() => {
       result.textContent = "";

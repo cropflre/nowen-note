@@ -414,6 +414,7 @@ export interface NowenDesktopAPI {
   getLocalAuth?: () => Promise<{ token: string; refreshToken?: string; user: unknown } | null>;
   getLocalLoginHint?: () => Promise<DesktopLocalLoginHint | null>;
   completeLocalLoginHint?: (payload: { serverUrl: string; username: string }) => Promise<{ ok: boolean; reason?: string }>;
+  resumeLocalAuth?: () => Promise<{ serverUrl: string; token: string; refreshToken?: string; user: import("@/types").User } | { cancelled: true } | null>;
   clearLocalAuth?: () => Promise<{ ok: boolean }>;
   resetLocalAuth?: () => Promise<{ ok: boolean; cancelled?: boolean; token?: string; refreshToken?: string; user?: unknown; error?: string }>;
   startLiteMigration?: (serverUrl: string, token: string, refreshToken?: string | null) => Promise<LiteMigrationResult>;

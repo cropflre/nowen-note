@@ -31,6 +31,7 @@ let accountState: AccountCaptureState;
 let workspaces: WorkspaceSummary[] = [];
 let notebooks: NotebookSummary[] = [];
 let activeTab: chrome.tabs.Tab | undefined;
+let localConnectionError = "";
 
 async function init() {
   config = await getConfig();
@@ -41,7 +42,7 @@ async function init() {
   byId("open-options-footer").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
   [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
-  void initWechatInbox(activeTab);
+  if (!config.localGrant) void initWechatInbox(activeTab);
 
   if (!isConfigured(config)) {
     notConfigured.classList.remove("hidden");
@@ -53,7 +54,7 @@ async function init() {
   main.classList.remove("hidden");
   accountState = await getAccountState(config);
 
-  byId("server-preview").textContent = shortUrl(config.serverUrl);
+  byId("server-preview").textContent = config.localGrant ? "本机个人空间" : shortUrl(config.serverUrl);
   byId("account-preview").textContent = config.displayName || config.username || "已登录";
   input("tags").value = config.defaultTags || "";
   select("image-mode").value = accountState.imageMode;
@@ -73,7 +74,8 @@ async function init() {
   byId("page-title").setAttribute("title", pageTitle);
 
   await loadLocations();
-  initAIConversationPanel(activeTab);
+  if (!config.localGrant) initAIConversationPanel(activeTab);
+  else document.querySelector(".ai-box")?.classList.add("hidden");
   bindEvents();
   updateModeUi();
 }
@@ -151,6 +153,7 @@ async function loadNotebooksForWorkspace(workspaceValue: string, preferredNotebo
   const workspaceId = workspaceValue === "personal" ? null : workspaceValue;
   try {
     notebooks = await listNotebooks(config, workspaceId);
+    localConnectionError = "";
     notebookSelect.innerHTML = "";
     notebookSelect.append(new Option(`自动使用/创建「${config.defaultNotebook || "Web 剪藏"}」`, ""));
 
@@ -166,6 +169,7 @@ async function loadNotebooksForWorkspace(workspaceValue: string, preferredNotebo
     updatePermissionState();
   } catch (error: any) {
     notebooks = [];
+    if (config.localGrant) localConnectionError = String(error?.message || error);
     notebookSelect.innerHTML = "";
     notebookSelect.append(new Option("无法加载笔记本", ""));
     setPermissionHint(`笔记本加载失败：${String(error?.message || error)}`, "error");
@@ -251,7 +255,7 @@ async function save() {
       outputFormat: select("output-format").value as AccountCaptureState["outputFormat"],
       isPinned: checkbox("pin-note").checked,
     }),
-    setConfig({
+    config.localGrant ? undefined : setConfig({
       aiEnhanceEnabled: checkbox("ai-enhance").checked,
       aiEnhanceMode: select("ai-mode").value as AIEnhanceMode,
       aiEnhanceTasks: collectAiTasks(),
@@ -265,6 +269,7 @@ async function save() {
     }
     const legacy: ClipRequest = {
       type: "CLIP_REQUEST",
+      accountScope: getClipDestination(config),
       mode,
       tabId: activeTab.id,
       overrideNotebook: notebookName,
@@ -278,6 +283,7 @@ async function save() {
 
   const request: EnhancedClipRequest = {
     type: "ENHANCED_CLIP_REQUEST",
+    accountScope: getClipDestination(config),
     mode,
     tabId: activeTab?.id,
     targetWorkspaceId: workspaceValue === "personal" ? null : workspaceValue,
@@ -345,6 +351,13 @@ function updateModeUi() {
 function updatePermissionState() {
   const writable = canWriteSelectedWorkspace();
   const badge = byId("permission-badge");
+  if (localConnectionError) {
+    badge.textContent = "未连接";
+    badge.classList.add("readonly");
+    setPermissionHint(localConnectionError, "error");
+    (byId("clip") as HTMLButtonElement).disabled = true;
+    return;
+  }
   badge.textContent = writable ? "可写" : "只读";
   badge.classList.toggle("readonly", !writable);
 
@@ -354,7 +367,7 @@ function updatePermissionState() {
   } else if ((mode === "screenshot" || mode === "fullScreenshot") && select("workspace").value !== "personal") {
     setPermissionHint("截图模式暂只支持个人空间；正文、选区和速记支持工作区。", "warning");
   } else {
-    setPermissionHint("保存前会由服务器再次校验笔记本写权限。", "success");
+    setPermissionHint(config.localGrant ? "保存到本机个人空间，请保持桌面端运行。" : "保存前会由服务器再次校验笔记本写权限。", "success");
   }
   (byId("clip") as HTMLButtonElement).disabled = !writable;
 }
@@ -395,7 +408,7 @@ function showResult(response: EnhancedClipResponse, informational = false) {
   message.textContent = informational
     ? response.noteTitle || "已完成"
     : response.ok
-      ? `✅ 已保存「${response.noteTitle || "无标题"}」${response.images?.ok ? `，本地化 ${response.images.ok} 张图片` : ""}`
+      ? `✅ ${config.localGrant ? "已保存到本机" : "已保存"}「${response.noteTitle || "无标题"}」${response.images?.ok ? `，本地化 ${response.images.ok} 张图片` : ""}`
       : `❌ ${response.error || "保存失败"}`;
 
   if (response.noteUrl) {

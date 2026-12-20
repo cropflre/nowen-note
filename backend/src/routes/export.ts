@@ -526,13 +526,19 @@ app.post("/import/origins/register", async (c) => {
 //   - 默认按 personal（写入 notes.workspaceId = NULL，notebooks 也按 NULL 域查找/创建）
 //   - 传 ?workspaceId=<uuid> 时所有新笔记和新笔记本都落到该工作区
 app.post("/import", async (c) => {
-  const db = getDb();
   const userId = c.req.header("X-User-Id")!;
   const wsRaw = c.req.query("workspaceId") ?? undefined;
   // 工作区参数：personal/空 → null（写库时也是 NULL），否则保持字符串
   const targetWs: string | null =
     !wsRaw || wsRaw.trim() === "" || wsRaw.trim() === "personal" ? null : wsRaw.trim();
 
+  return importNotes(c, userId, targetWs, await c.req.json());
+});
+
+// Shared by the authenticated importer and the single-note desktop clipper.
+export function importNotes(c: Context, userId: string, targetWs: string | null, body: unknown,
+  clip?: { tags: string[]; pinned: boolean }) {
+  const db = getDb();
   // 闸门：个人空间导入——按当前用户的 users.personalImportEnabled 判定（方案 B）
   const denied = denyIfPersonalFeatureDisabled(
     userId,
@@ -541,7 +547,6 @@ app.post("/import", async (c) => {
   );
   if (denied) return c.json(denied, 403);
 
-  const body = await c.req.json();
   const { notes, notebookId, notebookName } = body as {
     notes: {
       title: string;
@@ -720,6 +725,16 @@ app.post("/import", async (c) => {
         insertDefault.run(id, userId, targetId, note.title, note.content, note.contentText, contentFormat, targetWs);
       }
 
+      if (clip) {
+        if (clip.pinned) db.prepare("UPDATE notes SET isPinned = 1 WHERE id = ?").run(id);
+        for (const name of clip.tags) {
+          const tag = db.prepare("SELECT id FROM tags WHERE userId = ? AND workspaceId IS NULL AND name = ?").get(userId, name) as { id: string } | undefined;
+          const tagId = tag?.id ?? uuid();
+          if (!tag) db.prepare("INSERT INTO tags (id, userId, name) VALUES (?, ?, ?)").run(tagId, userId, name);
+          db.prepare("INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(id, tagId);
+        }
+      }
+
       // 抽取 content 里的内联 base64 图片为 attachments：
       //   - 导入 zip 时前端 importService 会把图片编码进 data URI；若直接入库会把
       //     notes.content 撑大到 MB 级，后续 GET 性能崩塌（这是本次改造的根本目的）。
@@ -801,7 +816,7 @@ app.post("/import", async (c) => {
     notes: imported,
     ...(remoteImageLocalizationJobId ? { remoteImageLocalizationJobId } : {}),
   }, 201);
-});
+}
 
 // ====== 思源 .sy 数据包导入（流式上传 + 持久化后台任务） ======
 

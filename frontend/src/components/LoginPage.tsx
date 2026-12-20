@@ -34,7 +34,9 @@ import {
   completeDesktopLocalLoginHint,
   getDesktopLocalLoginHint,
   type DesktopLocalLoginHint,
+  type NowenDesktopAPI,
 } from "@/lib/desktopBridge";
+import { clearDesktopDirectRemote } from "@/lib/desktopLocalSession";
 
 interface LoginPageProps {
   onLogin: (token: string, user: any) => void;
@@ -112,20 +114,29 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   const showIcpBeian = !!icpBeianText && !isMobileNativeClientRuntime();
   const isRegister = mode === "register";
   const isTwoFactorStep = loginStep === "twoFactor";
-  const isDesktopClient = !!(window as any).nowenDesktop?.isDesktop;
+  const desktop = (window as Window & { nowenDesktop?: NowenDesktopAPI }).nowenDesktop;
+  const [localAddress, setLocalAddress] = useState("");
+  const isDesktopClient = !!desktop?.isDesktop;
   const isNativeMobileClient = isMobileNativeClientRuntime() && !isDesktopClient;
   const isMobileUgreenAddress = isNativeMobileClient && isUgreenRemoteAccessUrl(buildServerUrl(serverParts));
 
   useEffect(() => {
     if (!isClientMode || !isDesktopClient) return;
     let cancelled = false;
+    if (desktop?.resumeLocalAuth && desktop.getAppInfo) {
+      void desktop.getAppInfo().then(info => {
+        if (!cancelled && info.runtime === "local" && info.localRuntimeAvailable !== false && info.localServerUrl
+          && /^http:\/\/127\.0\.0\.1:\d+$/.test(info.localServerUrl)) setLocalAddress(info.localServerUrl);
+      }).catch(() => {});
+      return () => { cancelled = true; };
+    }
     void getDesktopLocalLoginHint().then((hint) => {
       if (!cancelled) setLocalLoginHint(hint);
     }).catch(() => {
       if (!cancelled) setLocalLoginHint(null);
     });
     return () => { cancelled = true; };
-  }, [isClientMode, isDesktopClient]);
+  }, [isClientMode, isDesktopClient, desktop]);
 
   useEffect(() => {
     const desktop = (window as any).nowenDesktop;
@@ -418,6 +429,32 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
     setUsername(localLoginHint.username);
     setPassword(localLoginHint.password);
     setError("");
+  };
+
+  const resumeDesktop = async () => {
+    if (submitInFlightRef.current || !desktop?.resumeLocalAuth || !localAddress) return;
+    submitInFlightRef.current = true;
+    setIsLoading(true);
+    setError("");
+    try {
+      const result = await desktop.resumeLocalAuth();
+      if (result && "cancelled" in result) return;
+      if (!result?.token || result.serverUrl !== localAddress || result.user.username !== "desktop") {
+        setError(t("clipper.resumeError"));
+        return;
+      }
+      serverProbeEpochRef.current++;
+      setServerUrl(result.serverUrl);
+      storeAuthTokens({ token: result.token, refreshToken: result.refreshToken ?? null });
+      clearDesktopDirectRemote();
+      localStorage.removeItem("nowen-prefer-cloud");
+      (onAccountLogin || onLogin)(result.token, result.user);
+    } catch {
+      setError(t("clipper.resumeError"));
+    } finally {
+      setIsLoading(false);
+      submitInFlightRef.current = false;
+    }
   };
 
   const handleAccountSwitched = (token: string, switchedUser: AuthUser) => {
@@ -1022,6 +1059,13 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
             </>
             )}
           </form>
+
+          {!isTwoFactorStep && !isRegister && localAddress && (
+            <button type="button" disabled={isLoading || isAuthorizingUgreen} onClick={resumeDesktop}
+              className="mt-4 w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:border-indigo-400 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200">
+              {t("clipper.localMode")}
+            </button>
+          )}
 
           {!isTwoFactorStep && onContinueLocal && (
             <div className="mt-5 border-t border-zinc-200/70 pt-4 dark:border-white/[0.08]">

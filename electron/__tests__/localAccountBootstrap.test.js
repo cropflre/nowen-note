@@ -56,3 +56,35 @@ test("bootstrap allows creation only when the database was absent before startup
   assert.equal(requests[1].headers["X-Nowen-Desktop-Allow-Create"], "1");
   assert.equal(requests[0].body, null);
 });
+
+test("return after logout checks the window, runtime and confirmation, without account creation", async () => {
+  const vm = require("node:vm");
+  const start = source.indexOf('  ipcMain.handle("desktop:resume-local-auth",');
+  const end = source.indexOf('\n  });', start);
+  let calls = 0, prompts = 0;
+  const context = {
+    ipcMain: { handle: (_, handler) => { context.resume = handler; } },
+    currentRuntime: "local", backendPort: 57892, mainWindow: {}, localAuthCache: null,
+    assertMainWindowSender: () => true, isLiteOnlyBuild: () => false,
+    getLocalLoginServerUrl: () => "http://127.0.0.1:57892", getLocalAccountSecret: () => "fake",
+    requestLocalAccountBootstrap, writeSettings() {},
+    dialog: { showMessageBox: async () => ({ response: prompts++ }) },
+    localApiRequest: async (route, body, headers) => {
+      calls++;
+      assert.equal(route, "/auth/desktop/bootstrap-local");
+      assert.equal(headers["X-Nowen-Desktop-Allow-Create"], "0");
+      return { status: 200, data: { user: { username: "desktop", role: "admin" }, token: "fresh" } };
+    },
+  };
+  vm.runInNewContext(source.slice(start, end + 6), context);
+  assert.equal(await context.resume({}), null);
+  context.assertMainWindowSender = () => null;
+  context.currentRuntime = "remote";
+  assert.equal(await context.resume({}), null);
+  context.currentRuntime = "local";
+  assert.equal((await context.resume({})).cancelled, true);
+  assert.equal(calls, 0);
+  assert.equal((await context.resume({})).token, "fresh");
+  assert.equal(context.localAuthCache.token, "fresh");
+  assert.equal(calls, 1);
+});

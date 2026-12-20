@@ -427,6 +427,8 @@ function getFreePort() {
       srv.unref();
       srv.once("error", (error) => {
         if (allowFallback && (error?.code === "EADDRINUSE" || error?.code === "EACCES")) {
+          // Keep the next three ports discoverable by the browser clipper.
+          if (port < PREFERRED_BACKEND_PORT + 3) return tryListen(port + 1, true);
           console.warn(
             `[Electron] Preferred backend port ${PREFERRED_BACKEND_PORT} is unavailable (${error.code}); using a random free port instead.`
           );
@@ -2802,6 +2804,27 @@ ipcMain.handle("task:notify-permission", () => {
     taskWidget.close();
     localAuthCache = null;
     return { ok: true };
+  });
+
+  // Explicit return after logout. Never create, unlock or reset an account here.
+  ipcMain.removeHandler("desktop:resume-local-auth");
+  ipcMain.handle("desktop:resume-local-auth", async (event) => {
+    if (assertMainWindowSender(event) || isLiteOnlyBuild() || currentRuntime !== "local" || !backendPort) return null;
+    const serverUrl = getLocalLoginServerUrl();
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: "question", title: "使用本地模式", message: "使用本机托管的 desktop 账号进入本地空间？",
+      buttons: ["取消", "进入本地空间"], defaultId: 0, cancelId: 0,
+    });
+    if (response !== 1) return { cancelled: true };
+    if (assertMainWindowSender(event) || currentRuntime !== "local" || getLocalLoginServerUrl() !== serverUrl) return null;
+    const result = await requestLocalAccountBootstrap(localApiRequest, getLocalAccountSecret(), false);
+    if (!result.account || result.account.user.username !== "desktop" || currentRuntime !== "local"
+      || getLocalLoginServerUrl() !== serverUrl || assertMainWindowSender(event)) return null;
+    localAuthCache = result.account;
+    localAuthBootstrapSucceeded = true;
+    localAuthBootstrapError = null;
+    writeSettings({ localLoginHintDismissed: true });
+    return { ...result.account, serverUrl };
   });
 
   ipcMain.removeHandler("desktop:reset-local-auth");

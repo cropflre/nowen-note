@@ -1,3 +1,4 @@
+import { ClipperPairDialog } from "@/components/settings/DesktopClipper";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { fetchWebUiEnabled } from "@/lib/webUiAccess";
 import WebUiDisabledPage from "@/components/WebUiDisabledPage";
@@ -2022,6 +2023,7 @@ function AuthGate() {
     <DesktopOfflineSyncGate key={`${getServerUrl()}:${user?.id}`}>
     <AppProvider>
       <SidebarSearchExperienceBridge />
+      {user?.username === "desktop" && <ClipperPairDialog />}
       {user && <WechatClipboardBridge key={`${getServerUrl() || "local"}:${user.id}`} />}
       <TooltipProvider>
         <NovelStudioHost>

@@ -146,3 +146,9 @@ input:focus, select:focus, textarea:focus { border-color: #3b82f6; }
   font-size: 12.5px;
 }
 .ai-tasks-grid label.checkbox input { width: 14px; height: 14px; accent-color: #7c3aed; }
+.local-card { border: 1px solid #bfdbfe; }
+.local-card details { margin-top: 12px; color: #475569; font-size: 12px; }
+.local-card summary { cursor: pointer; }
+.local-card label { margin: 10px 0 0; }
+#local-result:not(:empty) { margin-top: 10px; color: #334155; }
+#pair-code { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: .16em; color: #1d4ed8; }

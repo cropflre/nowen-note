@@ -102,6 +102,34 @@ describe("桌面端本地登录信息提示", () => {
     document.body.innerHTML = "";
   });
 
+  it("退出后仅在用户点击本地模式时恢复 desktop 会话，不提交密码或清空队列", async () => {
+    localStorage.setItem("nowen-prefer-cloud", "1");
+    localStorage.setItem("nowen-offline-queue", "pending");
+    const resumeLocalAuth = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
+      serverUrl: localHint.serverUrl, token: "fresh", user: { username: "desktop", id: "local" },
+    });
+    Object.assign(window, { nowenDesktop: { isDesktop: true, resumeLocalAuth,
+      getAppInfo: async () => ({ runtime: "local", localServerUrl: localHint.serverUrl }) } });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const onAccountLogin = vi.fn();
+    await act(async () => root?.render(<LoginPage isClientMode onLogin={vi.fn()} onAccountLogin={onAccountLogin} />));
+    const button = () => Array.from(host.querySelectorAll("button")).find(el => el.textContent === "clipper.localMode");
+    await waitFor(() => expect(button()).toBeDefined());
+    expect(resumeLocalAuth).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain(localHint.password);
+    await act(async () => button()!.click());
+    expect(localStorage.getItem("nowen-prefer-cloud")).toBe("1");
+    expect(onAccountLogin).not.toHaveBeenCalled();
+    await act(async () => button()!.click());
+    expect(onAccountLogin).toHaveBeenCalledWith("fresh", expect.objectContaining({ username: "desktop" }));
+    expect(setServerUrl).toHaveBeenCalledWith(localHint.serverUrl);
+    expect(localStorage.getItem("nowen-prefer-cloud")).toBeNull();
+    expect(localStorage.getItem("nowen-offline-queue")).toBe("pending");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("展示地址账号密码，一键填入并在登录成功后隐藏", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);

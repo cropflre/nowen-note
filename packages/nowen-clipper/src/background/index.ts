@@ -12,7 +12,7 @@
 // ⚠️ 必须在所有其他 import 之前！为 turndown 等依赖 DOM 的库提供 Service Worker polyfill。
 import "../lib/sw-polyfill";
 
-import { getConfig, isConfigured, normalizeBaseUrl } from "../lib/storage";
+import { getClipDestination, getConfig, isConfigured, normalizeBaseUrl } from "../lib/storage";
 import { importNote, enhanceClip, NowenApiError, type AIEnhanceResult } from "../lib/api";
 import { buildContentBundle, inlineImages } from "../lib/transform";
 import { requestExtractFromTab } from "../lib/content-script-bridge";
@@ -134,10 +134,11 @@ async function runClip(req: ClipRequest): Promise<ClipResult> {
   console.log("[nowen-clipper] runClip 开始, mode =", req.mode);
 
   const cfg = await getConfig();
+  if (req.accountScope && req.accountScope !== getClipDestination(cfg)) return { ok: false, error: "剪藏目标已切换，请重新打开弹窗" };
   if (!isConfigured(cfg)) {
     notify(
       "请先设置 Nowen Note",
-      "右键扩展图标 → 选项，填入服务器地址并登录账号。",
+      "右键扩展图标 → 选项，连接本机或登录服务器。",
     );
     try {
       await chrome.runtime.openOptionsPage();
@@ -150,7 +151,7 @@ async function runClip(req: ClipRequest): Promise<ClipResult> {
   // 截图模式走专门流程
   if (req.mode === "screenshot" || req.mode === "fullScreenshot") {
     console.log("[nowen-clipper] 进入截图流程, mode =", req.mode);
-    return runScreenshotClip(req);
+    return runScreenshotClip(req, cfg);
   }
 
   sendProgress({ type: "CLIP_PROGRESS", phase: "extract", message: "正在抽取页面内容..." });
@@ -208,6 +209,7 @@ async function runClip(req: ClipRequest): Promise<ClipResult> {
         title: data.title,
         content,
         contentText,
+        ...(cfg.localGrant ? { tags, contentFormat: "tiptap-json" as const } : {}),
         notebookName,
       });
       const noteId = resp.notes?.[0]?.id;
@@ -375,6 +377,7 @@ async function runClip(req: ClipRequest): Promise<ClipResult> {
       title: pageTitle,
       content,
       contentText,
+      ...(cfg.localGrant ? { tags, contentFormat: cfg.outputFormat === "markdown" ? "markdown" as const : "tiptap-json" as const } : {}),
       notebookName,
     });
     const noteId = resp.notes?.[0]?.id;
@@ -407,8 +410,7 @@ async function runClip(req: ClipRequest): Promise<ClipResult> {
 // ========== 截图流水线 ==========
 
 /** 截图剪藏：可视区域截图 或 全页截图 */
-async function runScreenshotClip(req: ClipRequest): Promise<ClipResult> {
-  const cfg = await getConfig();
+async function runScreenshotClip(req: ClipRequest, cfg: Awaited<ReturnType<typeof getConfig>>): Promise<ClipResult> {
 
   // 等待 popup 关闭 + 页面聚焦恢复，避免截到 popup 且避免触发 quota
   await sleep(800);
@@ -768,6 +770,7 @@ async function uploadScreenshot(
       title: pageTitle,
       content,
       contentText,
+      ...(cfg.localGrant ? { tags, contentFormat: cfg.outputFormat === "markdown" ? "markdown" as const : "tiptap-json" as const } : {}),
       notebookName,
     });
     const noteId = resp.notes?.[0]?.id;
@@ -810,6 +813,7 @@ async function clipLinkOnly(url: string, tab: chrome.tabs.Tab) {
       title,
       content: bundle.content,
       contentText: bundle.contentText,
+      ...(cfg.localGrant ? { tags: parseTags(cfg.defaultTags), contentFormat: cfg.outputFormat === "markdown" ? "markdown" as const : "tiptap-json" as const } : {}),
       notebookName: cfg.defaultNotebook || "Web 剪藏",
     });
     notify("链接已保存", title);

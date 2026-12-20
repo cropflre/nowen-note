@@ -1,6 +1,8 @@
+import type { LocalGrant } from "./localChannel";
 import type { AIEnhanceMode, AIEnhanceTasks, ClipMode } from "./protocol";
 
 export interface NowenClipperConfig {
+  localGrant?: LocalGrant;
   serverUrl: string;
   username: string;
   /** 登录用户稳定 id，用于跨账号隔离最近选择。老配置为空时回退 username。 */
@@ -105,11 +107,28 @@ export async function storeRefreshedCredentials(cfg: NowenClipperConfig, token: 
   if (key) await chrome.storage.local.set({ [key]: { token, revoked } });
 }
 
+const LOCAL_KEY = "nowenClipperLocalGrant";
+
+export async function selectDesktop(grant: LocalGrant | null) {
+  await chrome.storage.local.set({ [LOCAL_KEY]: grant });
+  return getConfig();
+}
+
 export async function getConfig(): Promise<NowenClipperConfig> {
+  const config = await getServerConfig();
+  const local = (await chrome.storage.local.get(LOCAL_KEY))[LOCAL_KEY] as LocalGrant | null;
+  if (!local) return config;
+  return { ...config, localGrant: local, serverUrl: "nowen-local://desktop",
+    username: "desktop", userId: local.userId, displayName: "本机 desktop",
+    token: "", refreshToken: "", aiEnhanceEnabled: false };
+}
+
+export async function getServerConfig(): Promise<NowenClipperConfig> {
   const store = chrome.storage.sync || chrome.storage.local;
   const data = (await store.get(CONFIG_KEY)) as Record<string, unknown>;
   const raw = (data[CONFIG_KEY] || {}) as Partial<NowenClipperConfig>;
   const merged = { ...DEFAULTS, ...raw } as NowenClipperConfig;
+  delete merged.localGrant;
   if (raw.aiEnhanceTasks) {
     merged.aiEnhanceTasks = { ...DEFAULTS.aiEnhanceTasks, ...raw.aiEnhanceTasks };
   }
@@ -123,7 +142,7 @@ export async function getConfig(): Promise<NowenClipperConfig> {
 }
 
 export async function setConfig(patch: Partial<NowenClipperConfig>): Promise<NowenClipperConfig> {
-  const current = await getConfig();
+  const current = await getServerConfig();
   const merged = {
     ...current,
     ...patch,
@@ -132,12 +151,13 @@ export async function setConfig(patch: Partial<NowenClipperConfig>): Promise<Now
       : current.aiEnhanceTasks,
   } as NowenClipperConfig;
   const store = chrome.storage.sync || chrome.storage.local;
+  delete merged.localGrant;
   await store.set({ [CONFIG_KEY]: merged });
-  return merged;
+  return getConfig();
 }
 
 export function isConfigured(cfg: NowenClipperConfig): boolean {
-  return !!cfg.serverUrl && !!cfg.token;
+  return !!cfg.localGrant || (!!cfg.serverUrl && !!cfg.token);
 }
 
 export function normalizeBaseUrl(url: string): string {

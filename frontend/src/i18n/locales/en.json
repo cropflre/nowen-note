@@ -1,4 +1,25 @@
 {
+  "clipper": {
+    "localMode": "Use local mode",
+    "resumeError": "Could not verify the local account. Check the desktop service and account status, then retry.",
+    "title": "Local account and access",
+    "confirm": "Allow browser clipping on this device?",
+    "scope": "The extension can list and create personal notebooks and save new notes with images and tags.",
+    "verify": "Allow only if you started this connection and the code matches the one in your extension.",
+    "deny": "Deny",
+    "allow": "Allow",
+    "failed": "Check your desktop connection and try again.",
+    "copy": "Copy address",
+    "copied": "Local address copied",
+    "help": "Choose Connect to local Nowen Note in the extension settings and verify the pairing code.",
+    "grants": "Authorized browsers",
+    "refresh": "Refresh permissions",
+    "empty": "No authorized browsers",
+    "used": "Last used",
+    "created": "Authorized",
+    "revoke": "Revoke",
+    "revokePrompt": "Revoke clipping access for {{label}}? Existing notes will be kept."
+  },
   "typography": {
     "title": "Note typography",
     "chinese": "Chinese writing",

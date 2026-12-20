@@ -32,7 +32,7 @@ import syncV2Router from "./routes/sync-v2";
 import syncV2BlobRouter from "./routes/sync-v2-blob";
 import syncV2DiaryBlobRouter from "./routes/sync-v2-diary-blob";
 import syncLocalRouter from "./routes/sync-local";
-import clipperLocalRouter from "./routes/clipper-local";
+import { createClipperRouters } from "./routes/clipper-local";
 import blocksRouter from "./routes/blocks";
 import tagsRouter from "./routes/tags";
 import searchRouter from "./routes/search";
@@ -428,6 +428,10 @@ app.route("/api/automation/webhooks", automationWebhookRouter);
 app.route("/api/plugin-inbound", pluginInboundRouter);
 app.route("/api/wechat-assistant", createWechatAssistantCallbackRouter());
 
+// Only the fixed clipper operations accept an independent, limited grant.
+const clipper = createClipperRouters();
+app.route("/api/local/clipper", clipper.channel);
+
 // JWT 鉴权中间件：保护所有 /api/* 路由（auth 和 health 已在上方注册，不受影响）
 //
 // 安全加固（C3）：
@@ -613,7 +617,7 @@ app.route("/api/sync/v2", syncV2Router);
 // 本地同步管理（同步设置 / 冲突中心 / 诊断），仅供 Desktop renderer 通过 localhost 调用。
 app.route("/api/sync/local", syncLocalRouter);
 // Clipper 本地通道：浏览器扩展经 127.0.0.1 保存到本机，无需服务器。
-app.route("/api/local/clipper", clipperLocalRouter);
+app.route("/api/local/clipper", clipper.management);
 app.route("/api/blocks", blocksRouter);
 app.route("/api/tags", tagsRouter);
 app.route("/api/search", searchRouter);

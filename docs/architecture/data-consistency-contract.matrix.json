@@ -50,6 +50,7 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/clipper-local.test.ts", "case": "DCC-002 / DCC-006: desktop approval, personal import, isolation and revocation" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-002 / DCC-003: a desktop retries offline task files after restart and a second device reads the bytes" },
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 输入法组合超过自动保存延迟后，结束输入仍只保存一次完整正文" },
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 输入法结束后继续输入时仅提交最新一版" },
@@ -459,6 +460,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/clipper-local.test.ts", "case": "DCC-002 / DCC-006: desktop approval, personal import, isolation and revocation" },
         { "file": "frontend/src/lib/__tests__/offlineNotePages.test.ts", "case": "DCC-006: 本地分页按工作区隔离并拒绝跨账号续页" },
         { "file": "backend/tests/knowledge-tree-folder-password-visibility.test.ts", "case": "locked folder notes stay hidden from note lists, direct reads and search until unlocked" },
         { "file": "backend/tests/knowledge-tree-restricted-access.test.ts", "case": "node member permissions become an allowlist and persist in the database" },

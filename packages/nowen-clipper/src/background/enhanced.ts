@@ -58,6 +58,7 @@ async function runWechatInboxSave(request: WechatInboxSaveRequest): Promise<Wech
 
 async function runEnhancedClip(req: EnhancedClipRequest): Promise<EnhancedClipResponse> {
   const cfg = await getConfig();
+  if (req.accountScope && req.accountScope !== getClipDestination(cfg)) return { ok: false, error: "剪藏目标已切换，请重新打开弹窗" };
   if (!isConfigured(cfg)) return { ok: false, error: "未配置服务器地址或登录已失效" };
 
   await setAccountState(cfg, {
@@ -249,6 +250,7 @@ async function saveNote(
       content: note.content,
       contentText: note.contentText,
       contentFormat: note.contentFormat,
+      tags: note.tags, pinned: req.isPinned,
       workspaceId: req.targetWorkspaceId,
       notebookId: req.targetNotebookId,
       notebookName: req.targetNotebookId ? undefined : (req.targetNotebookName || cfg.defaultNotebook || "Web 剪藏"),
@@ -257,7 +259,7 @@ async function saveNote(
     if (!noteId) return { ok: false, error: "服务器未返回新笔记 ID" };
 
     const warnings: string[] = [];
-    if (req.isPinned) {
+    if (req.isPinned && !cfg.localGrant) {
       try {
         await setNotePinned(cfg, noteId, true);
       } catch (error: any) {
@@ -265,7 +267,7 @@ async function saveNote(
       }
     }
 
-    const tagFailures = await ensureNoteTags(cfg, noteId, note.tags, req.targetWorkspaceId).catch((error: any) => [
+    const tagFailures = cfg.localGrant ? [] : await ensureNoteTags(cfg, noteId, note.tags, req.targetWorkspaceId).catch((error: any) => [
       String(error?.message || error),
     ]);
     if (tagFailures.length) warnings.push(`标签未完全保存：${tagFailures.join("；")}`);

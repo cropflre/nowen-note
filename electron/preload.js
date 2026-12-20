@@ -431,6 +431,10 @@ const desktopBridge = {
     return ipcRenderer.invoke("desktop:get-local-auth");
   },
 
+  resumeLocalAuth() {
+    return ipcRenderer.invoke("desktop:resume-local-auth");
+  },
+
   getLocalLoginHint() {
     return ipcRenderer.invoke("desktop:get-local-login-hint");
   },

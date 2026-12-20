@@ -45,6 +45,7 @@ export interface ImageProgressStats {
 
 /** 旧版 popup / 右键菜单协议，继续保留兼容。 */
 export interface ClipRequest {
+  accountScope?: string;
   type: "CLIP_REQUEST";
   mode: ClipMode;
   tabId: number;
@@ -58,6 +59,7 @@ export interface ClipRequest {
 
 /** Issue #217：统一的速记 / 网页剪藏请求。 */
 export interface EnhancedClipRequest {
+  accountScope?: string;
   type: "ENHANCED_CLIP_REQUEST";
   mode: ClipMode;
   tabId?: number;

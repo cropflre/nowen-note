@@ -1,3 +1,4 @@
+import { DesktopClipperSettings } from "@/components/settings/DesktopClipper";
 import type { TFunction } from "i18next";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
@@ -2078,6 +2079,7 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
             )}
             {activeTab === "automations" && <AutomationCenter />}
             {activeTab === "security" && <div className="space-y-6">
+              {isDesktop() && currentUser?.username === "desktop" && <DesktopClipperSettings />}
               {isAndroidNativeRuntime() && <MobileAccountSettings accountLabel={currentUser?.displayName || currentUser?.username} />}
               {!isMobileLocalMode() && <SecuritySettings />}
             </div>}
