@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const repository = {
+    backfillNoteTypesFromCachedTreeSnapshots: vi.fn(async () => 0),
     warmAttachmentUrls: vi.fn(async () => undefined),
     exportWorkspaceScope: vi.fn(async () => ({ version: 1 })),
   };
@@ -126,6 +127,7 @@ describe("Android 本地优先运行时与离线切换", () => {
     await initializeMobileLocalFirstRuntime();
     expect(mocks.endpoints.networkChanged).toHaveBeenCalledTimes(2);
     expect(mocks.createMobileSyncEngine).toHaveBeenCalledOnce();
+    expect(mocks.repository.backfillNoteTypesFromCachedTreeSnapshots).toHaveBeenCalledOnce();
     expect(mocks.engine.stop).not.toHaveBeenCalled();
     expect(mocks.db.close).toHaveBeenCalledTimes(1); // only the migration source database
   });
@@ -134,6 +136,7 @@ describe("Android 本地优先运行时与离线切换", () => {
     await initializeMobileLocalFirstRuntime();
 
     expect(mocks.openNativeDatabase).toHaveBeenCalledWith("android-device-local");
+    expect(mocks.repository.backfillNoteTypesFromCachedTreeSnapshots).toHaveBeenCalledOnce();
     expect(mocks.setCurrentUser).toHaveBeenCalledWith("android-local-user");
     expect(mocks.setCurrentWorkspace).toHaveBeenCalledWith("personal");
     expect(mocks.createNativeLocalRepository).toHaveBeenCalledWith(expect.objectContaining({
