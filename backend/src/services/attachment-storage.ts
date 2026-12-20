@@ -43,6 +43,7 @@ interface S3Config {
   accessKeyId: string;
   secretAccessKey: string;
   prefix: string;
+  publicBaseUrl: string;
 }
 
 export interface ObjectStorageConfigPublic {
@@ -54,6 +55,7 @@ export interface ObjectStorageConfigPublic {
   bucket: string;
   accessKeyId: string;
   prefix: string;
+  publicBaseUrl: string;
   secretAccessKeySet: boolean;
   source: "settings" | "env" | "default";
   updatedAt: string | null;
@@ -69,6 +71,7 @@ export interface WriteObjectStorageConfigInput {
   accessKeyId: string;
   secretAccessKey?: string;
   prefix?: string;
+  publicBaseUrl?: string;
 }
 
 export interface AttachmentStorageInfo {
@@ -82,6 +85,19 @@ export interface AttachmentStorageInfo {
 
 function env(name: string): string {
   return (process.env[name] || "").trim();
+}
+
+/** Public/CDN base URL used only for browser-facing direct attachment links. */
+export function normalizePublicBaseUrl(raw: unknown): string {
+  const trimmed = typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
+  if (!trimmed) return "";
+  try {
+    const url = new URL(trimmed);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return "";
+    return trimmed;
+  } catch {
+    return "";
+  }
 }
 
 // Avoid running synchronous scrypt for every image and every video seek on low-power hosts.
@@ -139,7 +155,8 @@ function getEnvS3Config(): (S3Config & { updatedAt: null }) | null {
   }
   const directDownload = /^(1|true|yes)$/i.test(env("S3_DIRECT_DOWNLOAD"));
   const directPreview = /^(1|true|yes)$/i.test(env("S3_DIRECT_PREVIEW"));
-  return { endpoint, region, bucket, accessKeyId, secretAccessKey, prefix, directDownload, directPreview, updatedAt: null };
+  const publicBaseUrl = normalizePublicBaseUrl(env("S3_PUBLIC_BASE_URL"));
+  return { endpoint, region, bucket, accessKeyId, secretAccessKey, prefix, directDownload, directPreview, publicBaseUrl, updatedAt: null };
 }
 
 function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; useEnvSecret: boolean; updatedAt: string | null }) | null {
@@ -167,6 +184,7 @@ function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; use
       accessKeyId: String(parsed.accessKeyId || "").trim(),
       secretAccessKey: useEnvSecret ? envCfg.secretAccessKey : decryptSecret(parsed.secretAccessKeyEnc || ""),
       prefix: String(parsed.prefix || "").trim().replace(/^\/+|\/+$/g, ""),
+      publicBaseUrl: normalizePublicBaseUrl(parsed.publicBaseUrl ?? (useEnvSecret ? envCfg?.publicBaseUrl : "")),
       updatedAt: row.updatedAt || null,
     };
   } catch (err) {
@@ -280,7 +298,7 @@ export function directAttachmentConnectOrigin(): string {
   const cfg = getRuntimeAttachmentStorage() ? null : getS3Config();
   if (!cfg || (!cfg.directPreview && !cfg.directDownload)) return "";
   try {
-    const url = new URL(cfg.endpoint);
+    const url = new URL(cfg.publicBaseUrl || cfg.endpoint);
     return /^https?:$/.test(url.protocol) && !url.username && !url.password && !url.search && !url.hash
       && /^[a-z0-9.:[\]-]+$/i.test(url.host) ? url.origin : "";
   } catch { return ""; }
@@ -301,15 +319,31 @@ export async function getDirectAttachmentUrl(
   // An ordinary file link is a preview entry point that triggers a file download.
   if (mode !== "download" && !cfg.directPreview) return null;
   if (mode !== "preview" && !cfg.directDownload) return null;
-  let url: URL;
-  try { url = objectUrl(relPath, cfg); } catch { return null; }
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
 
   // Migrations leave local copies. Only these need a HEAD before skipping the normal GET/404 fallback.
   if (localAttachmentFile(relPath)) {
     const remote = await signedFetch("HEAD", relPath, cfg).catch(() => null);
     if (!remote?.ok) return null;
   }
+
+  const responseParams: Record<string, string> = {
+    "response-cache-control": "private, no-store",
+    "response-content-disposition": disposition,
+    "response-content-type": contentType,
+  };
+  // A custom/CDN domain serves public or CDN-authorized objects. Presigned S3 signatures
+  // cannot be moved to a CDN host on providers that reject cross-host signatures.
+  if (cfg.publicBaseUrl) {
+    let publicUrl: URL;
+    try { publicUrl = new URL(`${cfg.publicBaseUrl}/${objectKey(relPath, cfg)}`); } catch { return null; }
+    if (!["http:", "https:"].includes(publicUrl.protocol) || publicUrl.username || publicUrl.password || publicUrl.search || publicUrl.hash) return null;
+    publicUrl.search = Object.keys(responseParams).sort().map(key => `${key}=${encodePathSegment(responseParams[key])}`).join("&");
+    return publicUrl.href;
+  }
+
+  let url: URL;
+  try { url = objectUrl(relPath, cfg); } catch { return null; }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
 
   const now = new Date();
   const date = yyyymmdd(now);
@@ -320,9 +354,7 @@ export async function getDirectAttachmentUrl(
     "X-Amz-Date": amzDate(now),
     "X-Amz-Expires": "60",
     "X-Amz-SignedHeaders": "host",
-    "response-cache-control": "private, no-store",
-    "response-content-disposition": disposition,
-    "response-content-type": contentType,
+    ...responseParams,
   };
   // SigV4 requires RFC 3986 escaping (%20, never '+') and the exact query sent on the wire.
   const query = Object.keys(params).sort().map(key => `${key}=${encodePathSegment(params[key])}`).join("&");
@@ -444,6 +476,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
       bucket: saved.bucket,
       accessKeyId: saved.accessKeyId,
       prefix: saved.prefix,
+      publicBaseUrl: saved.publicBaseUrl,
       secretAccessKeySet: !!saved.secretAccessKey,
       source: "settings",
       updatedAt: saved.updatedAt,
@@ -461,6 +494,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
       bucket: envCfg.bucket,
       accessKeyId: envCfg.accessKeyId,
       prefix: envCfg.prefix,
+      publicBaseUrl: envCfg.publicBaseUrl,
       secretAccessKeySet: !!envCfg.secretAccessKey,
       source: "env",
       updatedAt: null,
@@ -476,6 +510,7 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
     bucket: "",
     accessKeyId: "",
     prefix: "",
+    publicBaseUrl: "",
     secretAccessKeySet: false,
     source: "default",
     updatedAt: null,
@@ -504,6 +539,9 @@ export function writeObjectStorageConfig(input: WriteObjectStorageConfigInput): 
     accessKeyId: (input.accessKeyId || "").trim(),
     secretAccessKeyEnc: secretAccessKey ? encryptSecret(secretAccessKey) : "",
     prefix: (input.prefix || "").trim().replace(/^\/+|\/+$/g, ""),
+    publicBaseUrl: input.publicBaseUrl === undefined
+      ? (current?.publicBaseUrl || (useEnvSecret ? envCfg?.publicBaseUrl || "" : ""))
+      : normalizePublicBaseUrl(input.publicBaseUrl),
   });
 
   getDb()

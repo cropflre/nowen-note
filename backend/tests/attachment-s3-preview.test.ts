@@ -8,7 +8,7 @@ import { signLoginToken } from "../src/lib/auth-security";
 import attachments, { handleDownloadAttachment, handleShortFileShareAttachment } from "../src/routes/attachments";
 import { sharedRouter } from "../src/routes/shares";
 import { ensureNotebookPublicationTables } from "../src/runtime/notebook-publication";
-import { directAttachmentConnectOrigin, writeObjectStorageConfig } from "../src/services/attachment-storage";
+import { directAttachmentConnectOrigin, readObjectStorageConfigPublic, writeObjectStorageConfig } from "../src/services/attachment-storage";
 import { setAttachmentExternalAccessEnabled } from "../src/services/attachment-link-policy";
 
 const app = new Hono();
@@ -19,6 +19,7 @@ app.route("/api/shared", sharedRouter);
 const config = {
   enabled: true, endpoint: "https://storage.example:9443", bucket: "private", region: "auto",
   prefix: "notes", accessKeyId: "TESTKEY", secretAccessKey: "test-secret", directPreview: true, directDownload: false,
+  publicBaseUrl: "",
 };
 const methods: string[] = [];
 function signed(id: string, user = "owner", allow = true) {
@@ -141,4 +142,47 @@ test("the connection policy exposes only the configured origin and only with opt
   assert.equal(directAttachmentConnectOrigin(), "");
   writeObjectStorageConfig({ ...config, endpoint: "https://storage.example/path" });
   assert.equal(directAttachmentConnectOrigin(), "https://storage.example");
+});
+
+test("custom public base URL serves preview, file-link and download redirects without S3 signatures", async () => {
+  writeObjectStorageConfig({ ...config, directDownload: true, publicBaseUrl: "https://cdn.example.com/file-root///" });
+  assert.equal(readObjectStorageConfigPublic().publicBaseUrl, "https://cdn.example.com/file-root");
+  assert.equal(directAttachmentConnectOrigin(), "https://cdn.example.com");
+
+  const preview = await app.request(signed("png") + "&w=320");
+  assert.equal(preview.status, 302);
+  assert.match(preview.headers.get("cache-control")!, /no-store/);
+  assert.equal(preview.headers.get("referrer-policy"), "no-referrer");
+  const previewUrl = new URL(preview.headers.get("location")!);
+  assert.equal(previewUrl.origin, "https://cdn.example.com");
+  assert.equal(previewUrl.pathname, "/file-root/notes/file.png");
+  assert.equal(previewUrl.searchParams.get("response-content-disposition"), "inline");
+  assert.equal(previewUrl.searchParams.get("response-content-type"), "image/png");
+  assert.equal(previewUrl.searchParams.get("response-cache-control"), "private, no-store");
+  assert.equal(previewUrl.searchParams.has("X-Amz-Signature"), false);
+
+  const fileLink = await app.request(signed("zip"));
+  assert.equal(fileLink.status, 302);
+  const fileLinkUrl = new URL(fileLink.headers.get("location")!);
+  assert.equal(fileLinkUrl.pathname, "/file-root/notes/file.zip");
+  assert.match(fileLinkUrl.searchParams.get("response-content-disposition")!, /^attachment;/);
+  assert.equal(fileLinkUrl.searchParams.get("response-content-type"), "application/octet-stream");
+
+  const download = await app.request(signed("png") + "&download=1");
+  assert.equal(download.status, 302);
+  const downloadUrl = new URL(download.headers.get("location")!);
+  assert.equal(downloadUrl.origin, "https://cdn.example.com");
+  assert.equal(downloadUrl.pathname, "/file-root/notes/file.png");
+  assert.match(downloadUrl.searchParams.get("response-content-disposition")!, /^attachment;/);
+  assert.ok(!downloadUrl.href.includes("X-Amz-"));
+  assert.deepEqual(methods, []);
+});
+
+test("clearing the custom public base URL restores signed endpoint links", async () => {
+  writeObjectStorageConfig({ ...config, publicBaseUrl: "https://cdn.example.com" });
+  assert.equal(directAttachmentConnectOrigin(), "https://cdn.example.com");
+  writeObjectStorageConfig({ ...config, publicBaseUrl: "" });
+  assert.equal(readObjectStorageConfigPublic().publicBaseUrl, "");
+  assert.equal(directAttachmentConnectOrigin(), config.endpoint);
+  target(await app.request(signed("png")), "image/png", "file.png");
 });

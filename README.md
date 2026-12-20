@@ -310,6 +310,7 @@ Nowen Note 的 MCP Server 可连接 Claude Code、Cursor、VS Code 等客户端�
 | `ATTACHMENT_STORAGE` | `local` | 设为 `s3` 后可接入 S3 / R2 / MinIO |
 | `S3_DIRECT_PREVIEW` | `false` | [笔记、分享、笔记本发布和图床直连 S3 预览](./docs/s3-direct-preview.md) |
 | `S3_DIRECT_DOWNLOAD` | `false` | 允许下载原件时跳转至 S3，普通文件外链直读需同时开启预览和下载 |
+| `S3_PUBLIC_BASE_URL` | 空 | 自定义/CDN 直链域名，设置后预览与下载 302 指向该域名下的无签名地址；服务端读写仍走 `S3_ENDPOINT` |
 | `NOWEN_PLUGIN_OPEN_MODE` | `1` | [插件开放模式](./docs/plugin-platform/README.md#开放模式165-起默认开启)：管理员安装的插件直接授权并启用；设为 `0` 恢复逐项审批和原有限制 |
 | `NOWEN_UPDATER_TOKEN` | 空 | 启用 Docker 在线升级代理 |
 

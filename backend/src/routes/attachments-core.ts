@@ -75,6 +75,7 @@ import {
   getDirectAttachmentUrl,
   getAttachmentsDir as getStorageAttachmentsDir,
   getLocalAttachmentPath,
+  normalizePublicBaseUrl,
   readObjectStorageConfigPublic,
   readAttachmentObject,
   testObjectStorageConfig,
@@ -1758,12 +1759,19 @@ app.put("/_storage/config", async (c) => {
     accessKeyId?: string;
     secretAccessKey?: string;
     prefix?: string;
+    publicBaseUrl?: string;
   };
 
   if (body.enabled) {
     if (!String(body.endpoint || "").trim()) return c.json({ error: "endpoint is required" }, 400);
     if (!String(body.bucket || "").trim()) return c.json({ error: "bucket is required" }, 400);
     if (!String(body.accessKeyId || "").trim()) return c.json({ error: "accessKeyId is required" }, 400);
+  }
+  if (body.publicBaseUrl !== undefined && String(body.publicBaseUrl).trim() && !normalizePublicBaseUrl(body.publicBaseUrl)) {
+    return c.json({
+      error: "publicBaseUrl 必须是合法的 http(s) 地址，且不能包含查询参数、锚点或账号密码",
+      code: "INVALID_PUBLIC_BASE_URL",
+    }, 400);
   }
 
   const saved = writeObjectStorageConfig({
@@ -1776,6 +1784,7 @@ app.put("/_storage/config", async (c) => {
     accessKeyId: body.accessKeyId || "",
     secretAccessKey: body.secretAccessKey,
     prefix: body.prefix || "",
+    publicBaseUrl: body.publicBaseUrl,
   });
   return c.json(saved);
 });

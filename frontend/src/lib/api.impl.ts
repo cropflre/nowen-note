@@ -5619,6 +5619,7 @@ export const api = {
         bucket: string;
         accessKeyId: string;
         prefix: string;
+        publicBaseUrl: string;
         secretAccessKeySet: boolean;
         source: "settings" | "env" | "default";
         updatedAt: string | null;
@@ -5635,6 +5636,7 @@ export const api = {
         accessKeyId: string;
         secretAccessKey?: string;
         prefix?: string;
+        publicBaseUrl?: string;
       },
       sudoToken?: string,
     ) =>
@@ -5647,6 +5649,7 @@ export const api = {
         bucket: string;
         accessKeyId: string;
         prefix: string;
+        publicBaseUrl: string;
         secretAccessKeySet: boolean;
         source: "settings" | "env" | "default";
         updatedAt: string | null;
@@ -5662,6 +5665,7 @@ export const api = {
         bucket: string;
         accessKeyId: string;
         prefix: string;
+        publicBaseUrl: string;
         secretAccessKeySet: boolean;
         source: "settings" | "env" | "default";
         updatedAt: string | null;

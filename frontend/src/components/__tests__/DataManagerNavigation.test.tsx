@@ -63,7 +63,7 @@ const mount = async () => { await act(async () => root.render(<DataManager />));
 const click = async (text: string) => { const button = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === text)!; await act(async () => button.click()); };
 describe("数据管理首页和迁移范围", () => {
   it("仅启用对象存储后显示 S3 直链选项，保存后回显并允许关闭", async () => {
-    let config = { enabled: false, endpoint: "https://storage.example", region: "auto", bucket: "test", accessKeyId: "test", prefix: "", directDownload: false };
+    let config = { enabled: false, endpoint: "https://storage.example", region: "auto", bucket: "test", accessKeyId: "test", prefix: "", publicBaseUrl: "", directDownload: false };
     mocks.getStorageConfig.mockImplementation(async () => config);
     mocks.putStorageConfig.mockImplementation(async input => (config = { ...config, ...input }));
     await act(async () => root.render(<DataFileSection />));

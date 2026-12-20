@@ -111,6 +111,46 @@ test("switching on direct downloads for an environment setup keeps its key out o
   assert.equal(writeObjectStorageConfig({ ...current, endpoint: "https://different.example" }).secretAccessKeySet, false);
 });
 
+test("environment public base URL is preserved when saving direct options", async (t) => {
+  const env = {
+    ATTACHMENT_STORAGE: "s3", S3_ENDPOINT: config.endpoint, S3_BUCKET: config.bucket,
+    S3_ACCESS_KEY_ID: config.accessKeyId, S3_SECRET_ACCESS_KEY: config.secretAccessKey,
+    S3_PREFIX: config.prefix,
+    S3_DIRECT_DOWNLOAD: "false", S3_PUBLIC_BASE_URL: "https://cdn.example.com/root/",
+  };
+  for (const [name, value] of Object.entries(env)) {
+    const previous = process.env[name];
+    t.after(() => { if (previous === undefined) delete process.env[name]; else process.env[name] = previous; });
+    process.env[name] = value;
+  }
+  const current = readObjectStorageConfigPublic();
+  assert.equal(current.publicBaseUrl, "https://cdn.example.com/root");
+  const saved = writeObjectStorageConfig({ ...current, directDownload: true });
+  assert.equal(saved.publicBaseUrl, "https://cdn.example.com/root");
+  const row = getDb().prepare("SELECT value FROM system_settings WHERE key='attachmentStorage:config'").get() as { value: string };
+  assert.ok(!row.value.includes(config.secretAccessKey));
+  const res = await app.request(signed() + "&download=1");
+  assert.equal(res.status, 302);
+  const url = new URL(res.headers.get("location")!);
+  assert.equal(url.origin, "https://cdn.example.com");
+  assert.equal(decodeURIComponent(url.pathname), `/root/${config.prefix}/${key}`);
+  assert.equal(url.searchParams.has("X-Amz-Signature"), false);
+});
+
+test("rejects invalid public base URLs and normalizes saved custom domains", async () => {
+  const put = (publicBaseUrl: string) => app.request("/attachments/_storage/config", {
+    method: "PUT",
+    headers: { "X-User-Id": "owner", "X-Sudo-Token": signSudoToken("owner", 0) },
+    body: JSON.stringify({ ...config, directDownload: true, publicBaseUrl }),
+  });
+  for (const invalid of ["ftp://cdn.example.com", "https://cdn.example.com/?x=1", "https://user:pass@cdn.example.com"]) {
+    assert.equal((await put(invalid)).status, 400);
+  }
+  const saved = await put(" https://cdn.example.com/root/// ");
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json() as { publicBaseUrl: string }).publicBaseUrl, "https://cdn.example.com/root");
+});
+
 test("redirects an original without reading its bytes and signs the encoded path and filename", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-02T03:04:05Z") });
   writeObjectStorageConfig({ ...config, directDownload: true });

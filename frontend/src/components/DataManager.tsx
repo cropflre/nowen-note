@@ -2472,6 +2472,7 @@ export function DataFileSection() {
         accessKeyId: storageConfig.accessKeyId,
         secretAccessKey: storageSecret || undefined,
         prefix: storageConfig.prefix,
+        publicBaseUrl: storageConfig.publicBaseUrl || "",
       };
       const saved = await withSudo(
         (sudoToken) => api.attachmentsAdmin.putStorageConfig(input, sudoToken),
@@ -3108,6 +3109,20 @@ export function DataFileSection() {
                         <p className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                           两项均勾选并保存，可同时分流预览和下载。设备需能访问 S3，跨域读取需配置 CORS。无需公开存储桶。已签发的临时链接在 60 秒内仍可访问原件，撤销分享不会提前收回。
                         </p>
+                        <div className="space-y-1 pl-5">
+                          <input
+                            value={storageConfig.publicBaseUrl || ""}
+                            disabled={storageConfigBusy}
+                            aria-describedby="s3-public-base-url-help"
+                            onChange={(e) => setStorageConfig((s) => s ? { ...s, publicBaseUrl: e.target.value } : s)}
+                            placeholder="自定义直链域名（可选），例如 https://img.example.com"
+                            className="w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-xs"
+                          />
+                          <p id="s3-public-base-url-help" className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                            填写后，预览和下载直链改为该域名下的无签名地址（CDN 或公共读桶）；服务端读写仍走 Endpoint。需确保
+                            <code>域名/Prefix/对象路径</code> 可访问，且该地址不设过期时间，拿到链接的人可直接访问原件。
+                          </p>
+                        </div>
                       </div>
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
