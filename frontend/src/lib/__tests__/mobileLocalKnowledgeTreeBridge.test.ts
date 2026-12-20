@@ -252,6 +252,9 @@ describe("mobile local knowledge tree bridge", () => {
     const result = await knowledgeTreeApi.list();
     const shared = await knowledgeTreeApi.listShared();
 
+    expect(repository.listNotesForWorkspace).toHaveBeenCalledWith(
+      undefined, expect.objectContaining({ metadataOnly: true }),
+    );
     expect(result.nodes).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "notebook:folder-1", parentId: null, resourceId: "folder-1" }),
       expect.objectContaining({ id: "note:note-1", parentId: "notebook:folder-1", resourceId: "note-1" }),

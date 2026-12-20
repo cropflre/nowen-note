@@ -140,7 +140,6 @@ export default function TitleDuplicateAssistBridge({
   const activeNoteRef = useRef<Note | null>(state.activeNote);
   const cacheRef = useRef<Map<string, TitleDuplicateCandidate[]>>(new Map());
   const inflightRef = useRef<Map<string, Promise<TitleDuplicateCandidate[]>>>(new Map());
-  const requestVersionRef = useRef<Map<string, number>>(new Map());
   const sessionRef = useRef<Session | null>(null);
   const mirrorRef = useRef<Mirror | null>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
@@ -295,22 +294,19 @@ export default function TitleDuplicateAssistBridge({
     scheduleLayout();
   }, [clearMirror, ensureMirror, scheduleLayout]);
 
-  const loadCandidates = useCallback((notebookId: string, force = false) => {
-    if (!force && cacheRef.current.has(notebookId)) {
+  const loadCandidates = useCallback((notebookId: string) => {
+    if (cacheRef.current.has(notebookId)) {
       return Promise.resolve(cacheRef.current.get(notebookId)!);
     }
     const inflight = inflightRef.current.get(notebookId);
-    if (inflight && !force) return inflight;
-
-    const version = (requestVersionRef.current.get(notebookId) || 0) + 1;
-    requestVersionRef.current.set(notebookId, version);
+    if (inflight) return inflight;
 
     // Root-document notebooks are hidden internal containers. ACL-based
     // notebookId queries will 404; ask the knowledge-tree root scope instead.
     const params: Record<string, string> = isRootDocumentNotebookId(notebookId)
       ? { treeParentId: "root", includeDescendants: "0" }
       : { notebookId, includeDescendants: "1" };
-    const request = api.getNotes(params)
+    const request = api.getNotes({ ...params, projection: "metadata" })
       .then((notes) => {
         const candidates = notes
           .filter((note) => !note.isTrashed)
@@ -320,7 +316,7 @@ export default function TitleDuplicateAssistBridge({
             notebookId: note.notebookId,
             isTrashed: note.isTrashed,
           } satisfies TitleDuplicateCandidate));
-        if (requestVersionRef.current.get(notebookId) === version) {
+        if (inflightRef.current.get(notebookId) === request) {
           cacheRef.current.set(notebookId, candidates);
           return candidates;
         }
@@ -364,13 +360,15 @@ export default function TitleDuplicateAssistBridge({
     sessionRef.current = null;
   }, [clearMirror, rememberEditedTitle]);
 
-  // state.notes 不是可靠候选源：搜索、标签、日期以及“本目录搜索”都会把它缩成子集。
-  // 因此只在笔记本变化 / 明确列表刷新时，使用已有 notes list API 拉一次当前目录及子目录并缓存。
+  // 阅读时不预取整个目录。切换目录或刷新时使旧请求失效，只有正在编辑标题才立即重查。
   useEffect(() => {
+    cacheRef.current.clear();
+    inflightRef.current.clear();
     const note = state.activeNote;
-    if (!note?.notebookId) return;
-    void loadCandidates(note.notebookId, true).then(() => {
-      if (sessionRef.current?.notebookId === note.notebookId) renderMatch();
+    const session = sessionRef.current;
+    if (!note || !session || session.noteId !== note.id || session.notebookId !== note.notebookId) return;
+    void loadCandidates(note.notebookId).then(() => {
+      if (sessionRef.current === session) renderMatch();
     });
   }, [loadCandidates, renderMatch, state.activeNote?.notebookId, state.notesRefreshToken]);
 

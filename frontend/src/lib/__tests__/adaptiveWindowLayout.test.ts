@@ -98,3 +98,11 @@ describe("adaptive window layout", () => {
     expect(shouldShowMobileFocusToggle("expanded", true)).toBe(true);
   });
 });
+
+it("does not start a hidden desktop note list just because the mobile pane defaults to list", () => {
+  const desktop = {
+    windowClass: "expanded" as const, editorFullscreen: false, hasSplit: false, mobileView: "list" as const,
+  };
+  expect(resolveAdaptiveNoteWorkspacePanes({ ...desktop, showDesktopNoteList: false }).mountNoteList).toBe(false);
+  expect(resolveAdaptiveNoteWorkspacePanes({ ...desktop, showDesktopNoteList: true }).mountNoteList).toBe(true);
+});

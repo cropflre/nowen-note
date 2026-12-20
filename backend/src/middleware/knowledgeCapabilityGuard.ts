@@ -73,6 +73,24 @@ function notebookIdFromPath(path: string): string | null {
   return path.match(new RegExp(`^/api/notebooks/${UUID_SEGMENT}(?:/|$)`))?.[1] || null;
 }
 
+// 旧列表在返回前过滤，分页列表必须在确定页边界之前应用同一套可见性规则。
+export function collectionVisibility(c: Context, resourceType: GuardedResourceType) {
+  const userId = c.req.header("X-User-Id") || "";
+  const db = getDb();
+  const unlockedFolderNodeIds = resourceType === "note"
+    ? resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"))
+    : new Set<string>();
+  return (id: string, includeDeleted = false) => {
+    if (!resourceAccess(resourceType, id, userId, "canView", { includeDeleted }).allowed) return false;
+    return resourceType !== "note" || canViewNoteThroughFolderPasswords(
+      db,
+      id,
+      unlockedFolderNodeIds,
+      { includeDeleted },
+    );
+  };
+}
+
 /**
  * Legacy list routes query by workspace membership. Post-filter their JSON arrays
  * through the unified knowledge capability resolver so restricted descendants do
@@ -100,24 +118,14 @@ async function filterCollectionResponse(
   }
   if (!Array.isArray(payload)) return;
 
-  const userId = c.req.header("X-User-Id") || "";
-  const db = getDb();
-  const unlockedFolderNodeIds = resourceType === "note"
-    ? resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"))
-    : new Set<string>();
+  const canView = collectionVisibility(c, resourceType);
   const filtered = payload.filter((row) => {
     const id = row && typeof row === "object" && typeof (row as any).id === "string"
       ? (row as any).id
       : "";
     if (!id) return false;
     const includeDeleted = resourceType === "note" && Number((row as any).isTrashed) === 1;
-    if (!resourceAccess(resourceType, id, userId, "canView", { includeDeleted }).allowed) return false;
-    return resourceType !== "note" || canViewNoteThroughFolderPasswords(
-      db,
-      id,
-      unlockedFolderNodeIds,
-      { includeDeleted },
-    );
+    return canView(id, includeDeleted);
   });
 
   if (filtered.length === payload.length) return;

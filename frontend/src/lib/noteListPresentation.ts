@@ -16,13 +16,19 @@ export function noteListPreview(text: string, labels: { mindmap: string; diagram
 /** Use the shortest unambiguous path suffix, keeping the full path for tooltips. */
 export function compactNotebookLabels(paths: Map<string, string>): Map<string, { text: string; path: string }> {
   const entries = [...paths.entries()].map(([id, path]) => ({ id, path, parts: path.split(" / ") }));
-  return new Map(entries.map(({ id, path, parts }) => {
-    let depth = 1;
-    while (depth < parts.length && entries.some((other) =>
-      other.id !== id && other.parts.slice(-depth).join(" / ") === parts.slice(-depth).join(" / "))) {
-      depth += 1;
+  // 统计各级后缀后按需消歧，避免每个笔记本都扫描所有路径。
+  const counts = new Map<string, number>();
+  for (const { parts } of entries) {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const suffix = parts.slice(i).join(" / ");
+      counts.set(suffix, (counts.get(suffix) ?? 0) + 1);
     }
-    return [id, { text: parts.slice(-depth).join(" / "), path }];
+  }
+  return new Map(entries.map(({ id, path, parts }) => {
+    let start = parts.length - 1;
+    let text = parts[start];
+    while (start > 0 && counts.get(text)! > 1) text = parts[--start] + " / " + text;
+    return [id, { text, path }];
   }));
 }
 

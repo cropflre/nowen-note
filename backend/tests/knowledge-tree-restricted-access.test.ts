@@ -243,6 +243,23 @@ test("node member permissions become an allowlist and persist in the database", 
     { id: publicChild.resourceId, title: "公开说明" },
   ]);
 
+  // 第一条候选被拒绝时，仍要填满一页，游标也不能泄露隐藏行。
+  const { default: realNotes } = await import("../src/routes/notes.js");
+  const pages = new Hono();
+  pages.route("/api/notes", wrapKnowledgeRoute("/api/notes", realNotes));
+  db.prepare("UPDATE notes SET isPinned = 1 WHERE id = ?").run(child.resourceId);
+  const pageUrl = "http://localhost/api/notes?workspaceId=ws&sortBy=updatedAt&listPageSize=1";
+  const deniedPage = await pages.request(pageUrl, { headers: deniedHeaders });
+  assert.equal(deniedPage.status, 200);
+  const visible = await deniedPage.json() as { items: Array<{ id: string }>; nextCursor: string | null };
+  assert.deepEqual(visible.items.map(row => row.id), [publicChild.resourceId]);
+  assert.equal(visible.nextCursor, null);
+  const allowedPage = await pages.request(pageUrl, { headers: { "X-User-Id": "allowed" } });
+  const withAccess = await allowedPage.json() as typeof visible;
+  assert.equal(withAccess.items[0].id, child.resourceId);
+  assert.ok(withAccess.nextCursor);
+  db.prepare("UPDATE notes SET isPinned = 0 WHERE id = ?").run(child.resourceId);
+
   const allowedNotesResponse = await api.request("http://localhost/api/notes?workspaceId=ws", {
     headers: { "X-User-Id": "allowed" },
   });

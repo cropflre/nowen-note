@@ -106,11 +106,14 @@ import {
 import { KNOWLEDGE_TREE_REVEAL_NOTE_EVENT, revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { getCurrentMindMapAppId, pushMindMapAppPath, subscribeMindMapAppPath } from "@/lib/mindMapDeepLink";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { isMobileWebStartupBridgeInstalled } from "@/lib/mobileWebStartupBridge";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { compactNotebookLabels, noteListPreview, noteListRowHeight } from "@/lib/noteListPresentation";
 import { NOTE_VISUAL_META, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import {
   buildNoteParentMetaMap,
+  buildNotebookPathMap,
   findNotesMatchingParentPath,
   type NoteParentDisplayMeta,
 } from "@/lib/noteParentContext";
@@ -492,21 +495,6 @@ function buildNotebookTree(notebooks: Notebook[]): Notebook[] {
     }
   }
   return roots;
-}
-
-function getNotebookPathLabel(notebooks: Notebook[], notebookId: string): string | null {
-  const byId = new Map(notebooks.map((notebook) => [notebook.id, notebook]));
-  const path: string[] = [];
-  const visited = new Set<string>();
-  let cursor: string | null | undefined = notebookId;
-  while (cursor && !visited.has(cursor)) {
-    visited.add(cursor);
-    const notebook = byId.get(cursor);
-    if (!notebook) break;
-    path.unshift(notebook.name);
-    cursor = notebook.parentId ?? null;
-  }
-  return path.length > 0 ? path.join(" / ") : null;
 }
 
 function NotebookTreeItem({
@@ -1473,6 +1461,7 @@ export function VirtualNoteList({
   revealNoteId,
   onNoteRevealed,
   timeBucketLabels,
+  onNearEnd,
 }: {
   notes: NoteListItem[];
   scrollScopeKey: string;
@@ -1509,6 +1498,7 @@ export function VirtualNoteList({
   revealNoteId?: string | null;
   onNoteRevealed?: (noteId: string) => void;
   timeBucketLabels?: Record<RecentTimeBucketId, string>;
+  onNearEnd?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -1580,6 +1570,9 @@ export function VirtualNoteList({
   }, [containerHeight, itemHeight, notes, onNoteRevealed, revealNoteId]);
   const startIndex = Math.max(0, Math.floor(scrollTop / itemHeight) - OVERSCAN);
   const endIndex = Math.min(notes.length, Math.ceil((scrollTop + containerHeight) / itemHeight) + OVERSCAN);
+  useEffect(() => {
+    if (endIndex >= notes.length - 12) onNearEnd?.();
+  }, [endIndex, notes.length, onNearEnd]);
   const visibleNotes = notes.slice(startIndex, endIndex);
   const offsetY = startIndex * itemHeight;
   const topVisibleIndex = Math.max(0, Math.min(notes.length - 1, Math.floor(scrollTop / itemHeight)));
@@ -1969,14 +1962,31 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   const showAndroidLocalhostHint =
     isNativeCapacitor() && !!currentServerUrl && isAndroidInvalidServerUrl(currentServerUrl);
 
-  // Phase 2: 加载分享状态
-  useEffect(() => {
-    api.getSharedNoteIds().then((ids) => setSharedNoteIds(new Set(ids))).catch(() => {});
-  }, [state.notes]);
-
   const workspaceId = getCurrentWorkspace();
+  const accountScope = getOfflineQueueStorageKey();
+  // 分享状态接口返回整个账号的集合，翻页、自动保存和逐行更新不需要重新请求。
+  useEffect(() => {
+    setSharedNoteIds(new Set());
+  }, [accountScope, workspaceId]);
+
+  useEffect(() => {
+    if (contextShareNote) return;
+    let active = true;
+    api.getSharedNoteIds().then((ids) => {
+      if (active) setSharedNoteIds(new Set(ids));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [accountScope, workspaceId, state.notesRefreshToken, contextShareNote]);
+
+  // 原生端走本机仓库，移动 Web 已有包含列表摘要的合并启动请求。
+  const compactBootstrap = isMobileWebStartupBridgeInstalled();
+  const paged = !isNativeCapacitor() && !compactBootstrap && state.viewMode === "all" && !dateFilter
+    && (effectiveSortPref.by === "updatedAt" || effectiveSortPref.by === "createdAt");
+  const [pageCursor, setPageCursor] = useState<string | null>(null);
+  const [pageStatus, setPageStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const loadingPage = useRef(false);
   const notesQueryKey = useMemo(() => JSON.stringify({
-    workspaceId,
+    accountScope, workspaceId, paged, pinnedFirst: paged && pinnedFirst,
     viewMode: state.viewMode,
     selectedNotebookId: state.selectedNotebookId,
     selectedKnowledgeTreeParentId,
@@ -1990,7 +2000,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     unlockedFolderIds: [...unlockedFolderIds].sort(),
     folderPasswordSessionRevision,
   }), [
-    workspaceId,
+    accountScope, workspaceId, paged, pinnedFirst,
     state.viewMode,
     state.selectedNotebookId,
     selectedKnowledgeTreeParentId,
@@ -2010,7 +2020,13 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     notesQueryKeyRef.current = notesQueryKey;
     actions.setLoading(true);
     setNotesLoadError(null);
-    if (queryChanged) actions.setNotes([]);
+    if (queryChanged) {
+      actions.setNotes([]);
+      setPageCursor(null);
+    }
+    setPageStatus("idle");
+    loadingPage.current = false;
+    let nextPage: string | null = null;
     let notes: NoteListItem[] = [];
     try {
       // 通用排序参数：除"搜索"外的视图都附加。
@@ -2019,7 +2035,22 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         sortBy: effectiveSortPref.by,
         sortOrder: effectiveSortPref.dir,
       };
-      if (state.viewMode === "notebook" && state.selectedNotebookId) {
+      if (paged) {
+        const params = { sortBy: effectiveSortPref.by, sortOrder: effectiveSortPref.dir, pinnedFirst };
+        // 同一视图刷新时，保留用户已经滚动到的深度，一次性替换，避免滚动位置跳回首页。
+        const target = queryChanged ? 0 : notesRef.current.length;
+        const rows = new Map<string, NoteListItem>();
+        let cursor: string | undefined;
+        do {
+          const result = await api.getNotesPage(params, cursor);
+          if (requestSeq !== notesFetchSeqRef.current || workspaceId !== getCurrentWorkspace()
+            || accountScope !== getOfflineQueueStorageKey()) return;
+          for (const note of result.items) rows.set(note.id, note);
+          cursor = result.nextCursor || undefined;
+        } while (cursor && rows.size < target);
+        notes = [...rows.values()];
+        nextPage = cursor ?? null;
+      } else if (state.viewMode === "notebook" && state.selectedNotebookId) {
         const params: Record<string, string> = {
           ...(selectedKnowledgeTreeParentId !== undefined
             ? { treeParentId: selectedKnowledgeTreeParentId || "root" }
@@ -2085,21 +2116,21 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         }
       } else if (state.viewMode === "tag" && state.selectedTagIds.length > 0) {
         // TAG-FILTER-MULTI-01: 多标签联合筛选
-        const params: Record<string, string> = { ...sortParams };
+        const params: Record<string, string> = { ...sortParams, projection: "preview" };
         if (state.selectedTagIds.length === 1) {
           notes = await api.getNotesWithTag(state.selectedTagIds[0], params);
         } else {
           notes = await api.getNotesWithTags(state.selectedTagIds, params);
         }
       } else {
-        const params: Record<string, string> = { ...sortParams };
-        notes = await api.getNotes(params);
+        notes = await api.getNotes(compactBootstrap ? sortParams : { ...sortParams, projection: "preview" });
       }
       // Use the badge's local-day rule; older servers filter dateFrom/dateTo as UTC days.
       if (dateFilter && state.viewMode !== "search") {
         notes = notes.filter(note => noteLocalDayKey(note.updatedAt) === dateFilter);
       }
       if (requestSeq !== notesFetchSeqRef.current || workspaceId !== getCurrentWorkspace()) return;
+      setPageCursor(nextPage);
       actions.setNotes(notes);
       setLoadedNotesQueryKey(notesQueryKey);
     } catch (err: any) {
@@ -2120,12 +2151,39 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         actions.setLoading(false);
       }
     }
-  }, [actions, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.searchQuery, state.selectedTagIds, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t]);
+  }, [actions, accountScope, compactBootstrap, paged, pinnedFirst, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.searchQuery, state.selectedTagIds, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t]);
 
   useEffect(() => {
     void fetchNotes();
+    return () => { notesFetchSeqRef.current++; };
     // 追加依赖：notesRefreshToken 递增时强制刷新当前视图
   }, [fetchNotes, state.notesRefreshToken]);
+
+  const loadMore = useCallback(async () => {
+    if (!pageCursor || !paged || loadingPage.current || state.isLoading || notesQueryKey !== loadedNotesQueryKey) return;
+    const seq = notesFetchSeqRef.current;
+    const current = () => seq === notesFetchSeqRef.current && workspaceId === getCurrentWorkspace()
+      && accountScope === getOfflineQueueStorageKey();
+    if (!current()) return;
+    loadingPage.current = true;
+    setPageStatus("loading");
+    try {
+      const result = await api.getNotesPage({
+        sortBy: effectiveSortPref.by, sortOrder: effectiveSortPref.dir, pinnedFirst,
+      }, pageCursor);
+      if (!current()) return;
+      // 保留请求期间本地编辑的版本；一篇笔记跨过排序边界后也只显示一次。
+      const existing = new Set(notesRef.current.map(note => note.id));
+      const added = result.items.filter(note => !existing.has(note.id));
+      actions.setNotes([...notesRef.current, ...added]);
+      setPageCursor(result.nextCursor);
+      setPageStatus("idle");
+    } catch {
+      if (current()) setPageStatus("failed");
+    } finally {
+      if (current()) loadingPage.current = false;
+    }
+  }, [accountScope, actions, effectiveSortPref, loadedNotesQueryKey, notesQueryKey, pageCursor, paged, pinnedFirst, state.isLoading, workspaceId]);
 
   const handlePullRefresh = useCallback(async () => {
     try {
@@ -2160,7 +2218,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     if (!showCalendar) return;
     if (state.viewMode === "search") return;
     let cancelled = false;
-    const sortParams: Record<string, string> = { sortBy: effectiveSortPref.by, sortOrder: effectiveSortPref.dir };
+    const sortParams: Record<string, string> = { sortBy: effectiveSortPref.by, sortOrder: effectiveSortPref.dir, projection: "metadata" };
     const fetcher = async (): Promise<NoteListItem[]> => {
       if (state.viewMode === "notebook" && state.selectedNotebookId) {
         return api.getNotes({
@@ -2331,24 +2389,20 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     || state.viewMode === "search"
     || state.viewMode === "favorites"
     || state.viewMode === "tag";
+  const notebookPaths = useMemo(() => buildNotebookPathMap(state.notebooks), [state.notebooks]);
   const notebookLabels = useMemo(() => {
     const paths = new Map<string, string>();
     if (!showNotebookLabel) return compactNotebookLabels(paths);
-    for (const notebook of state.notebooks) {
-      paths.set(notebook.id, getNotebookPathLabel(state.notebooks, notebook.id) || notebook.name);
-    }
-    for (const note of sortedNotes) {
-      if (!paths.has(note.notebookId)) paths.set(note.notebookId, t("noteList.unknownNotebook"));
-    }
+    for (const [id, entry] of notebookPaths) paths.set(id, entry.path);
     return compactNotebookLabels(paths);
-  }, [showNotebookLabel, sortedNotes, state.notebooks, t]);
+  }, [showNotebookLabel, notebookPaths]);
 
   const noteParentMetaMap = useMemo(() => buildNoteParentMetaMap({
     notes: sortedNotes,
     visibleTreeNodes: visibleFolderTreeNodes,
-    notebooks: state.notebooks,
+    notebookPaths,
     unknownNotebookLabel: t("noteList.unknownNotebook"),
-  }), [sortedNotes, state.notebooks, t, visibleFolderTreeNodes]);
+  }), [sortedNotes, notebookPaths, t, visibleFolderTreeNodes]);
 
   const resolveNoteParentLabel = useCallback((note: NoteListItem): {
     label?: string;
@@ -4162,7 +4216,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
   const viewTitles: Record<string, string> = {
     all: t('noteList.allNotes'),
-    notebook: (mobileLiteActive && state.selectedNotebookId && getNotebookPathLabel(state.notebooks, state.selectedNotebookId))
+    notebook: (mobileLiteActive && state.selectedNotebookId && notebookPaths.get(state.selectedNotebookId)?.path)
       || state.notebooks.find((n) => n.id === state.selectedNotebookId)?.name || t('noteList.notebook'),
     favorites: t('noteList.favorite'),
     trash: t('sidebar.trash'),
@@ -4586,7 +4640,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         </div>
       ) : (
         <div className="shrink-0 border-b border-app-border/50 px-3 py-1.5">
-          <span className="text-xs text-tx-secondary" role="status">{t(hasActiveFilters || state.viewMode === "search" ? "noteList.matchCount" : "common.noteCount", { count: sortedNotes.length + visibleMindmaps.length })}</span>
+          <span className="text-xs text-tx-secondary" role="status">{t(hasActiveFilters || state.viewMode === "search" ? "noteList.matchCount" : "common.noteCount", { count: sortedNotes.length + visibleMindmaps.length })}{pageCursor ? "+" : ""}</span>
         </div>
       )}
 
@@ -4917,6 +4971,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
           <VirtualNoteList
             sidebarTextStyle={sidebarTextStyle}
             notes={mainListNotes}
+            onNearEnd={pageCursor && pageStatus === "idle" ? loadMore : undefined}
             scrollScopeKey={notesQueryKey}
             activeNoteId={activeListItemId}
             revealNoteId={readyRevealNoteId}
@@ -5223,6 +5278,12 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       </ScrollArea>
         )}
       </PullToRefresh>
+      {pageCursor && (mainListNotes.length <= 100 || pageStatus !== "idle") && (
+        <button type="button" className="shrink-0 py-2 text-xs text-tx-secondary hover:text-tx-primary"
+          disabled={pageStatus === "loading" || state.isLoading} onClick={loadMore}>
+          {pageStatus === "loading" ? t("common.loading") : pageStatus === "failed" ? t("noteList.retryLoad") : t("diary.loadMore")}
+        </button>
+      )}
       </div>
 
       {/* Mobile FAB - 新建笔记（精简模式下由底部操作栏中央"+ 新建"承接，避免重复按钮） */}

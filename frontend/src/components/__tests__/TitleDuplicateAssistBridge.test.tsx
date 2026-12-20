@@ -111,7 +111,7 @@ describe("TitleDuplicateAssistBridge", () => {
     field.value = title;
     await act(async () => field.focus());
     const mirror = document.querySelector<HTMLElement>("[data-title-duplicate-mirror]")!;
-    expect(mocks.getNotes).toHaveBeenCalledWith({ notebookId: "nb-1", includeDescendants: "1" });
+    expect(mocks.getNotes).toHaveBeenCalledWith({ notebookId: "nb-1", includeDescendants: "1", projection: "metadata" });
     expect(mirror.textContent).toBe(title);
     expect(Array.from(mirror.querySelectorAll("span.text-red-500")).map((span) => span.textContent)).toEqual(["CM-7023", "ABC_123456"]);
   });
@@ -124,10 +124,14 @@ describe("TitleDuplicateAssistBridge", () => {
     await act(async () => root.render(<Harness />));
     await act(async () => Promise.resolve());
 
-    expect(mocks.getNotes).toHaveBeenCalledWith({ treeParentId: "root", includeDescendants: "0" });
-    expect(mocks.getNotes).not.toHaveBeenCalledWith(expect.objectContaining({ notebookId: mocks.activeNote.notebookId }));
+    expect(mocks.getNotes).not.toHaveBeenCalled();
+    mocks.notesRefreshToken++;
+    await act(async () => root.render(<Harness />));
+    expect(mocks.getNotes).not.toHaveBeenCalled();
     const field = host.querySelector<HTMLTextAreaElement>("textarea")!;
     await act(async () => field.focus());
+    expect(mocks.getNotes).toHaveBeenCalledWith({ treeParentId: "root", includeDescendants: "0", projection: "metadata" });
+    expect(mocks.getNotes).not.toHaveBeenCalledWith(expect.objectContaining({ notebookId: mocks.activeNote.notebookId }));
     expect(document.querySelector("[data-title-duplicate-mirror]")).not.toBeNull();
   });
 

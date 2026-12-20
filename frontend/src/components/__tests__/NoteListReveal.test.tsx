@@ -11,6 +11,8 @@ const mock = vi.hoisted(() => ({
   state: {} as ReturnType<typeof import("@/store/AppContext")["useApp"]>["state"],
   listeners: new Set<() => void>(),
   getNotes: vi.fn(),
+  getNotesPage: vi.fn(),
+  sharedIds: vi.fn(async () => []),
   tree: vi.fn(async () => ({ nodes: [] })),
   shared: vi.fn(async () => ({ nodes: [] })),
   search: vi.fn(),
@@ -34,7 +36,7 @@ vi.mock("@/store/AppContext", () => ({
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mock.t }) }));
 vi.mock("@/lib/api", () => ({
-  api: { getNotes: mock.getNotes, search: mock.search, getSharedNoteIds: async () => [] },
+  api: { getNotes: mock.getNotes, getNotesPage: mock.getNotesPage, search: mock.search, getSharedNoteIds: mock.sharedIds },
   getCurrentWorkspace: () => "personal", getServerUrl: () => "", getBaseUrl: () => "",
   isNativeCapacitor: () => false, isAndroidInvalidServerUrl: () => false, broadcastLogout: vi.fn(),
 }));
@@ -100,6 +102,50 @@ describe("three-column note list reveal", () => {
     host.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("loads all-notes pages near the viewport edge, preserving edits and sharing status", async () => {
+    update({ viewMode: "all", selectedNotebookId: null, selectedKnowledgeTreeParentId: undefined });
+    const items = Array.from({ length: 150 }, (_, i) => note(i));
+    mock.getNotesPage.mockResolvedValueOnce({ items, nextCursor: "next" })
+      .mockResolvedValueOnce({ items: [note(149), note(150)], nextCursor: null });
+    await act(async () => root.render(<NoteList />));
+    expect(mock.getNotesPage).toHaveBeenCalledTimes(1);
+    expect(mock.state.notes).toHaveLength(150);
+    await act(async () => update({ notes: [...items.slice(0, 149), { ...note(149), title: "edited" }] }));
+    const viewport = host.querySelector<HTMLElement>('[data-note-list-scroll-viewport="virtual"]')!;
+    await act(async () => {
+      viewport.scrollTop = 11_390;
+      viewport.dispatchEvent(new Event("scroll"));
+      viewport.dispatchEvent(new Event("scroll"));
+    });
+    expect(mock.getNotesPage).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: "updatedAt" }), "next");
+    expect(mock.getNotesPage).toHaveBeenCalledTimes(2);
+    expect(mock.state.notes).toHaveLength(151);
+    expect(mock.state.notes[149].title).toBe("edited");
+    expect(mock.sharedIds).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the loaded page on failure and discards a late retry after changing views", async () => {
+    update({ viewMode: "all", selectedNotebookId: null, selectedKnowledgeTreeParentId: undefined });
+    const items = Array.from({ length: 150 }, (_, i) => note(i));
+    let resolve!: (page: unknown) => void;
+    mock.getNotesPage.mockResolvedValueOnce({ items, nextCursor: "more" })
+      .mockRejectedValueOnce(new Error("network"))
+      .mockImplementationOnce(() => new Promise(finish => { resolve = finish; }));
+    await act(async () => root.render(<NoteList />));
+    const viewport = host.querySelector<HTMLElement>('[data-note-list-scroll-viewport="virtual"]')!;
+    await act(async () => {
+      viewport.scrollTop = 11_390;
+      viewport.dispatchEvent(new Event("scroll"));
+    });
+    expect(mock.state.notes).toHaveLength(150);
+    const retry = [...host.querySelectorAll("button")].find(button => button.textContent === "noteList.retryLoad");
+    await act(async () => retry!.click());
+    mock.getNotes.mockResolvedValueOnce([note(550)]);
+    await act(async () => update({ viewMode: "favorites" }));
+    await act(async () => resolve({ items: [note(150)], nextCursor: null }));
+    expect(mock.state.notes.map(item => item.id)).toEqual(["note-550"]);
   });
 
   it("shares tree reads with the mobile drawer but refreshes the note list independently", async () => {
@@ -189,6 +235,7 @@ describe("three-column note list reveal", () => {
   it("scrolls to the explicitly located note when switching from all-notes view into notebook scope", async () => {
     mock.state.viewMode = "all";
     mock.state.activeNote = note(0) as Note;
+    mock.getNotesPage.mockResolvedValueOnce({ items: [note(0), note(40)], nextCursor: null });
     mock.getNotes.mockResolvedValue([note(0), note(40)]);
     await act(async () => root.render(<NoteList />));
     scrolled = [];

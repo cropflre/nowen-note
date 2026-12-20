@@ -49,7 +49,9 @@ export function resolveAdaptiveNoteWorkspacePanes(
   const persistentNoteList = input.showDesktopNoteList || mediumTwoPane;
   return {
     mediumTwoPane,
-    mountNoteList: !input.editorFullscreen && (input.mobileView === "list" || persistentNoteList),
+    // 桌面折叠时 md:hidden 仍会触发列表、分享状态与知识树请求，按实际可见性挂载。
+    mountNoteList: !input.editorFullscreen && (persistentNoteList
+      || (input.windowClass !== "expanded" && input.mobileView === "list")),
     showMobileNoteList: !input.editorFullscreen && (mediumTwoPane || input.mobileView === "list"),
     showEditorPane: mediumTwoPane || input.editorFullscreen || input.mobileView === "editor",
   };

@@ -634,8 +634,9 @@ export class NativeLocalRepository implements LocalRepository {
     if (query.favoriteOnly) where.push("n.isFavorite = 1");
     if (!query.includeArchived) where.push("n.isArchived = 0");
     values.push(Math.max(1, query.limit ?? 500), Math.max(0, query.offset ?? 0));
+    const columns = query.metadataOnly ? `${NOTE_LIST_METADATA_COLUMNS},'' AS contentText` : NOTE_LIST_COLUMNS;
     return await this.db.query<NoteListItem>(`
-      SELECT ${NOTE_LIST_COLUMNS} FROM notes n WHERE ${where.join(" AND ")}
+      SELECT ${columns} FROM notes n WHERE ${where.join(" AND ")}
       ORDER BY n.isPinned DESC, n.updatedAt DESC LIMIT ? OFFSET ?
     `, values);
   }

@@ -69,3 +69,36 @@ test("limits never widen the scope: trash, other users and foreign workspaces st
   assert.equal((await list("workspaceId=ws-private&sortBy=recent&limit=5")).status, 403);
   assert.deepEqual((await list("workspaceId=ws-private&sortBy=recent&limit=5", OTHER)).ids, ["other-workspace"]);
 });
+
+test("DCC-006: paged summaries stay in scope, preserve ties and never replace full list text", async () => {
+  const db = getDb();
+  const body = "中".repeat(6000) + "末尾";
+  db.prepare("UPDATE notes SET contentText=? WHERE id='old-pinned'").run(body);
+  const page = async (extra = "") => {
+    const response = await app.request("/notes?sortBy=updatedAt&listPageSize=2" + extra, { headers: { "X-User-Id": OWNER } });
+    assert.equal(response.status, 200);
+    return await response.json() as { items: { id: string; contentText: string }[]; nextCursor: string | null };
+  };
+  try {
+    db.prepare("UPDATE notes SET updatedAt='2026-11-09 08:00:00' WHERE id='middle'").run();
+    const first = await page();
+    assert.deepEqual(first.items.map(n => n.id), ["old-pinned", "middle"]);
+    assert.equal(first.items[0].contentText, body.slice(0, 2000));
+    assert.ok(first.nextCursor);
+    db.prepare("UPDATE notes SET isTrashed=1 WHERE id='old-pinned'").run();
+    const second = await page("&pageAfter=" + encodeURIComponent(first.nextCursor));
+    assert.deepEqual(second.items.map(n => n.id), ["newest"]);
+    assert.equal(second.nextCursor, null);
+    assert.equal((await list("workspaceId=ws-private&sortBy=updatedAt&listPageSize=2")).status, 403);
+    assert.equal((await list("sortBy=updatedAt&listPageSize=2&pageAfter=invalid")).status, 400);
+    db.prepare("UPDATE notes SET isTrashed=0 WHERE id='old-pinned'").run();
+    for (const [query, expected] of [["", body], ["projection=metadata", ""], ["projection=preview", body.slice(0, 2000)]]) {
+      const response = await app.request("/notes?" + query, { headers: { "X-User-Id": OWNER } });
+      const rows = await response.json() as { contentText: string }[];
+      assert.equal(rows[0].contentText, expected);
+    }
+  } finally {
+    db.prepare("UPDATE notes SET contentText='x', isTrashed=0 WHERE id='old-pinned'").run();
+    db.prepare("UPDATE notes SET updatedAt='2026-06-01 08:00:00' WHERE id='middle'").run();
+  }
+});

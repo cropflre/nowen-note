@@ -330,6 +330,9 @@ describe("native note list bridge payloads", () => {
       expect(note).toMatchObject({ notebookId:"book",contentFormat:"markdown",colorMark:"blue",isPinned:1,isFavorite:1,version:7,sortOrder:3,createdAt:"created",updatedAt:"updated" });
     }
     expect(JSON.stringify(bridgeResults[0]).length).toBeLessThan(160_000);
+    const tree = await repository.listNotesForWorkspace(undefined, { metadataOnly: true });
+    expect(tree.map(row => row.id)).toEqual(notes.map(row => row.id));
+    expect(tree.every(row => row.contentText === "" && !("content" in row))).toBe(true);
     const detail = await repository.notes.get("note-0");
     expect(detail?.content).toBe(body);
     expect(detail?.contentText).toBe(text);

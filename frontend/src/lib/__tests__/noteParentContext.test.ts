@@ -3,6 +3,7 @@ import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { hideLockedFolderDescendants } from "@/lib/knowledgeTreePassword";
 import {
   buildNoteParentMetaMap,
+  buildNotebookPathMap,
   findNotesMatchingParentPath,
 } from "../noteParentContext";
 import type { Notebook } from "@/types";
@@ -91,7 +92,7 @@ describe("buildNoteParentMetaMap", () => {
         { id: "note-offline-only", notebookId: "nb-a02" },
       ],
       visibleTreeNodes: treeNodes,
-      notebooks,
+      notebookPaths: buildNotebookPathMap(notebooks),
       unknownNotebookLabel: "未知笔记本",
     });
 

@@ -46,8 +46,11 @@ export function saveKnowledgeTreeSortMode(mode: KnowledgeTreeSortMode): void {
   window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason: "sort-mode-changed" } }));
 }
 
+// 对整棵树复用本地化数字排序规则，避免每次比较都重新初始化。
+const titleOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 function compareText(a: KnowledgeTreeNode, b: KnowledgeTreeNode): number {
-  return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
+  return titleOrder.compare(a.title, b.title);
 }
 
 function timestamp(value: string): number {
@@ -132,7 +135,6 @@ export function applyKnowledgeTreeSort(
   const displayOrder = new Map<string, number>();
   for (const group of siblings.values()) {
     group
-      .slice()
       .sort((a, b) => compareKnowledgeTreeNodes(a, b, mode))
       .forEach((node, index) => displayOrder.set(node.id, index));
   }

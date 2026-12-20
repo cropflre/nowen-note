@@ -12,6 +12,26 @@ describe("API 工作区参数", () => {
     localStorage.clear();
   });
 
+  it("分页带工作区与游标，兼容旧服务器返回的完整数组", async () => {
+    localStorage.setItem("nowen-current-workspace", "team");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ items: [{ id: "one" }], nextCursor: "next+中" }))
+      .mockResolvedValueOnce(Response.json({ items: [{ id: "two" }], nextCursor: null }))
+      .mockResolvedValueOnce(Response.json([{ id: "old" }]));
+    vi.stubGlobal("fetch", fetchMock);
+    const sort = { sortBy: "updatedAt", sortOrder: "desc", pinnedFirst: true };
+    const first = await api.getNotesPage(sort);
+    expect(first.items).toEqual([{ id: "one" }]);
+    const second = await api.getNotesPage(sort, first.nextCursor!);
+    expect(second.items).toEqual([{ id: "two" }]);
+    const params = new URL(String(fetchMock.mock.calls[1][0]), "http://localhost").searchParams;
+    expect(params.get("workspaceId")).toBe("team");
+    expect(params.get("pageAfter")).toBe("next+中");
+    expect(params.get("listPageSize")).toBe("150");
+    expect(params.has("limit")).toBe(false);
+    expect(await api.getNotesPage(sort)).toEqual({ items: [{ id: "old" }], nextCursor: null });
+  });
+
   it("个人空间不传 workspaceId，兼容旧服务端", async () => {
     localStorage.setItem("nowen-server-url", "https://note.example.com");
     const fetchMock = vi.fn(async (_url: RequestInfo | URL) => new Response("[]", {

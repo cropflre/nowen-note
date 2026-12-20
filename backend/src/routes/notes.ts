@@ -3,6 +3,7 @@ import encryptedNoteConversionRoutes from "./encrypted-note-conversion.js";
 import { inspectEncryptedNoteConversion } from "../services/encryptedNoteConversionPreflight.js";
 import { withEncryptedBlockWrite } from "../lib/encryptedBlockWrites.js";
 import { Hono } from "hono";
+import { collectionVisibility } from "../middleware/knowledgeCapabilityGuard.js";
 import { EncryptedNotePayloadError, guardEncryptedBlockWriter, guardEncryptedNoteMutation, isEncryptedNoteFormat, parseEncryptedNote } from "../lib/encryptedNotes.js";
 import { createKnowledgeChild, KnowledgeTreeError } from "../services/knowledgeTree.js";
 import { projectMarkdownNoteForUser } from "../lib/markdownUserContent";
@@ -159,6 +160,20 @@ app.get("/", (c) => {
   const limit = Number.isSafeInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : null;
   const tokenNotebookScope = tokenNotebookScopeFromHeader(c.req.header(TOKEN_NOTEBOOK_SCOPE_HEADER));
 
+  // 仅“所有笔记”的时间排序显式请求分页。旧客户端和同步快照仍取完整数组。
+  const pageSize = Number(c.req.query("listPageSize") || 0);
+  const after = c.req.query("pageAfter");
+  if (c.req.query("listPageSize") !== undefined || after !== undefined) {
+    if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 500 || limit !== null
+      || (sortBy !== "updatedAt" && sortBy !== "createdAt") || notebookId || hasKnowledgeTreeScope
+      || search || isTrashed === "1" || isFavorite === "1" || tagIds.length || dateFrom || dateTo) {
+      return c.json({ error: "Invalid note page" }, 400);
+    }
+  }
+  const projection = c.req.query("projection");
+  const textColumn = projection === "metadata" ? "''" :
+    pageSize || projection === "preview" ? "substr(notes.contentText, 1, 2000)" : "notes.contentText";
+
   // Phase 2/Y1: isFavorite 不再来自 notes 列，而是按"当前请求用户是否在 favorites 表中收藏"
   // 动态计算（EXISTS 子查询，结果仍是 0/1，前端契约 Note.isFavorite: number 不变）。
   // 这样同一条工作区笔记在不同成员视角下的收藏状态互不影响。
@@ -169,8 +184,8 @@ app.get("/", (c) => {
   //   - LEFT JOIN（而非 INNER JOIN）兜底"用户已被删除但 ON DELETE CASCADE 还没跑完"
   //     的极端窗口期 → 名字给 null，前端按"未知用户"渲染；
   //   - users.username 已有 UNIQUE 索引，单行 join 代价可忽略。
-  let query = `SELECT notes.id, notes.userId, notes.notebookId, notes.workspaceId, notes.title,
-    notes.contentText, notes.isPinned,
+  const selectNotes = `SELECT notes.id, notes.userId, notes.notebookId, notes.workspaceId, notes.title,
+    ${textColumn} AS contentText, notes.isPinned,
     CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END AS isFavorite,
     notes.isLocked, notes.isArchived, notes.isTrashed, notes.version, notes.sortOrder,
     notes.createdAt, notes.updatedAt,
@@ -182,9 +197,9 @@ app.get("/", (c) => {
       LIMIT 1) AS treeParentId,
     users.username AS creatorName
     FROM notes
-    LEFT JOIN users ON users.id = notes.userId
-    WHERE 1=1`;
-  const params: any[] = [userId];
+    LEFT JOIN users ON users.id = notes.userId`;
+  let query = " WHERE 1=1";
+  const params: unknown[] = [];
   const useKnowledgeTreeScope =
     hasKnowledgeTreeScope
     && !search
@@ -288,6 +303,49 @@ app.get("/", (c) => {
     params.push(dateTo + " 23:59:59");
   }
 
+  if (pageSize) {
+    // 游标仅提供排序边界。每一页重新应用上面的账号、工作区和 Token 授权。
+    const pinned = c.req.query("pinnedFirst") !== "0";
+    const order = ` ORDER BY ${pinned ? "notes.isPinned DESC, " : ""}notes.${sortBy} ${sortDir}, notes.id ASC`;
+    if (after !== undefined) {
+      let cursor: unknown;
+      try { cursor = JSON.parse(after); } catch { return c.json({ error: "Invalid note cursor" }, 400); }
+      if (!Array.isArray(cursor) || cursor.length !== 3 || ![0, 1].includes(cursor[0])
+        || typeof cursor[1] !== "string" || typeof cursor[2] !== "string") {
+        return c.json({ error: "Invalid note cursor" }, 400);
+      }
+      const [pin, time, id] = cursor;
+      const later = `(notes.${sortBy} ${sortDir === "ASC" ? ">" : "<"} ? OR (notes.${sortBy} = ? AND notes.id > ?))`;
+      query += pinned ? ` AND (notes.isPinned < ? OR (notes.isPinned = ? AND ${later}))` : ` AND ${later}`;
+      if (pinned) params.push(pin, pin);
+      params.push(time, time, id);
+    }
+
+    // 先检查候选 ID，隐藏行不占页、不出现在游标或计数中，也不读取正文。
+    const canView = collectionVisibility(c, "note");
+    const candidates = db.prepare(`SELECT notes.id FROM notes ${query} ${order} LIMIT ? OFFSET ?`);
+    const ids: string[] = [];
+    const batchSize = Math.max(pageSize + 1, 128);
+    for (let offset = 0; ids.length <= pageSize; offset += batchSize) {
+      const batch = candidates.all(...params, batchSize, offset) as Array<{ id: string }>;
+      for (const row of batch) {
+        if (canView(row.id)) ids.push(row.id);
+        if (ids.length > pageSize) break;
+      }
+      if (batch.length < batchSize) break;
+    }
+    if (!ids.length) return c.json({ items: [], nextCursor: null });
+    const more = ids.length > pageSize;
+    if (more) ids.pop();
+    const placeholders = ids.map(() => "?").join(",");
+    const items = db.prepare(`${selectNotes} WHERE notes.id IN (${placeholders}) ${order}`)
+      .all(userId, ...ids) as Array<Record<string, unknown>>;
+    const last = items[items.length - 1];
+    const nextCursor = more ? JSON.stringify([Number(last.isPinned), last[sortBy], last.id]) : null;
+    return c.json({ items, nextCursor });
+  }
+
+  query = selectNotes + query;
   // 拼接 ORDER BY：
   //   - 置顶笔记永远在最前（不参与按字段排序），符合"置顶=固定置顶"语义；
   //   - manual 模式回退到历史行为；
@@ -307,7 +365,7 @@ app.get("/", (c) => {
     query += " LIMIT ?";
     params.push(limit);
   }
-  const notes = db.prepare(query).all(...params) as Array<Record<string, unknown>>;
+  const notes = db.prepare(query).all(userId, ...params) as Array<Record<string, unknown>>;
   if (useKnowledgeTreeScope && !includeDescendants) {
     return c.json(notes.map((note) => ({ ...note, treeParentId })));
   }

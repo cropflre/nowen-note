@@ -455,6 +455,9 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/knowledge-tree-folder-password-visibility.test.ts", "case": "locked folder notes stay hidden from note lists, direct reads and search until unlocked" },
+        { "file": "backend/tests/knowledge-tree-restricted-access.test.ts", "case": "node member permissions become an allowlist and persist in the database" },
+        { "file": "backend/tests/note-list-recent-limit.test.ts", "case": "DCC-006: paged summaries stay in scope, preserve ties and never replace full list text" },
         { "file": "frontend/src/components/__tests__/TaskCenterQuickAddIntegration.test.tsx", "case": "retries hidden desktop task images and refreshes the open attachment list after sync" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-006: another profile never inherits pending task uploads and viewers cannot write" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-006: task file transfers reject another account and unsafe uploads" },

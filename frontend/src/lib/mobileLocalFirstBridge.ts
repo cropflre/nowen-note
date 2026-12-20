@@ -189,6 +189,7 @@ export function installMobileLocalFirstBridge(
     const workspaceId = params.workspaceId || currentWorkspace();
     const includeDescendants = params.includeDescendants !== "0";
     const query: NoteQuery = {
+      ...(params.projection === "metadata" ? { metadataOnly: true } : {}),
       notebookId: params.notebookId,
       includeDescendants,
       tagId: params.tagId,

@@ -183,6 +183,7 @@ export function installMobileLocalKnowledgeTreeBridge(
       repository.listNotesForWorkspace(workspaceId, {
         includeTrashed: includeDeleted,
         includeArchived: includeDeleted,
+        metadataOnly: true,
         limit: 10_000,
       }),
     ]);

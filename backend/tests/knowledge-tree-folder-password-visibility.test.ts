@@ -98,6 +98,17 @@ test("locked folder notes stay hidden from note lists, direct reads and search u
     "X-Folder-Unlock-Tokens": unlockToken,
   };
 
+  const { default: realNotes } = await import("../src/routes/notes.js");
+  const paged = new Hono();
+  paged.route("/api/notes", wrapKnowledgeRoute("/api/notes", realNotes));
+  const visiblePage = async (headers: Record<string, string>) => {
+    const response = await paged.request("/api/notes?sortBy=updatedAt&listPageSize=1", { headers });
+    assert.equal(response.status, 200);
+    return await response.json() as { items: Array<{ id: string }>; nextCursor: string | null };
+  };
+  assert.deepEqual(await visiblePage(lockedHeaders), { items: [], nextCursor: null });
+  assert.equal((await visiblePage(unlockedHeaders)).items[0]?.id, note.resourceId);
+
   const unlockedList = await app.request("http://localhost/api/notes", { headers: unlockedHeaders });
   assert.deepEqual(await unlockedList.json(), [{ id: note.resourceId, title: "加密笔记" }]);
 
@@ -125,6 +136,7 @@ test("locked folder notes stay hidden from note lists, direct reads and search u
   assert.equal(unlockedPayload.notes.some((n) => n.id === note.resourceId), true);
 
   db.prepare("UPDATE notebook_passwords SET passwordVersion = 4 WHERE notebookId = ?").run(folder.resourceId);
+  assert.deepEqual(await visiblePage(unlockedHeaders), { items: [], nextCursor: null });
   const staleSlim = await app.request(`http://localhost/api/notes/${note.resourceId}?slim=1`, {
     headers: unlockedHeaders,
   });

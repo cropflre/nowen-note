@@ -30,6 +30,8 @@ export interface NoteQuery {
   trashedOnly?: boolean;
   includeTrashed?: boolean;
   includeArchived?: boolean;
+  /** 目录、日历等仅读元数据，省去正文摘要的跨桥传输。 */
+  metadataOnly?: boolean;
   limit?: number;
   offset?: number;
 }

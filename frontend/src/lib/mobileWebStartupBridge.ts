@@ -248,6 +248,10 @@ export function isMobileWebStartupRuntime(): boolean {
   });
 }
 
+export function isMobileWebStartupBridgeInstalled(): boolean {
+  return typeof window !== "undefined" && Boolean((window as typeof window & Record<string, unknown>)[INSTALL_FLAG]);
+}
+
 export function clearMobileWebStartupCache(): void {
   bootstrapCache.clear();
   cacheRevision++;

@@ -12,7 +12,7 @@ export interface NoteParentDisplayMeta {
   parentNodeId: string | null;
 }
 
-function buildNotebookPathMap(notebooks: Notebook[]): Map<string, { name: string; path: string }> {
+export function buildNotebookPathMap(notebooks: Notebook[]): Map<string, { name: string; path: string }> {
   const byId = new Map(notebooks.map((nb) => [nb.id, nb]));
   const result = new Map<string, { name: string; path: string }>();
 
@@ -44,16 +44,15 @@ function buildNotebookPathMap(notebooks: Notebook[]): Map<string, { name: string
 export function buildNoteParentMetaMap({
   notes,
   visibleTreeNodes,
-  notebooks,
+  notebookPaths,
   unknownNotebookLabel,
 }: {
   notes: Pick<NoteListItem, "id" | "notebookId">[];
   visibleTreeNodes: KnowledgeTreeNode[];
-  notebooks: Notebook[];
+  notebookPaths: ReturnType<typeof buildNotebookPathMap>;
   unknownNotebookLabel: string;
 }): Map<string, NoteParentDisplayMeta> {
   const result = new Map<string, NoteParentDisplayMeta>();
-  const notebookPaths = buildNotebookPathMap(notebooks);
 
   const treeById = new Map<string, KnowledgeTreeNode>();
   const noteNodeByResourceId = new Map<string, KnowledgeTreeNode>();
