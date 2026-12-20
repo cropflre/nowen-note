@@ -92,6 +92,13 @@ export function localDateKey(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  if (!year || !month || !day) return dateKey;
+  const date = new Date(year, month - 1, day + deltaDays);
+  return localDateKey(date);
+}
+
 export function shiftMonthKey(monthKey: string, offset: number): string {
   const [year, month] = monthKey.split("-").map(Number);
   const total = year * 12 + (month - 1) + offset;

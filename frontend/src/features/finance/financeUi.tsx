@@ -79,6 +79,8 @@ export function financeErrorMessage(t: TFunction, error: unknown): string {
 export function Modal({
   open,
   title,
+  headerContent,
+  topGlowClassName,
   onClose,
   children,
   footer,
@@ -86,6 +88,8 @@ export function Modal({
 }: {
   open: boolean;
   title: string;
+  headerContent?: React.ReactNode;
+  topGlowClassName?: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -113,25 +117,34 @@ export function Modal({
             aria-modal="true"
             aria-label={title}
             className={cn(
-              "flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[26px] border border-app-border/80 bg-app-elevated shadow-2xl sm:rounded-[26px]",
+              "relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[26px] border border-app-border/80 bg-app-elevated shadow-2xl sm:rounded-[26px]",
               wide ? "sm:max-w-2xl" : "sm:max-w-md",
             )}
           >
-            <div className="flex items-center justify-between border-b border-app-border/70 px-5 py-3.5">
-              <h2 className="text-sm font-semibold text-tx-primary">{title}</h2>
+            {topGlowClassName && (
+              <div
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b transition-colors duration-300",
+                  topGlowClassName,
+                )}
+              />
+            )}
+            <div className="relative z-10 flex items-center justify-between gap-2 border-b border-app-border/60 px-5 py-3">
+              {headerContent ?? <h2 className="text-sm font-semibold text-tx-primary">{title}</h2>}
               <button
                 type="button"
                 onClick={onClose}
                 aria-label={t("finance.common.close")}
-                className="rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
+                className="shrink-0 rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
               >
                 <X size={16} />
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+            <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
             {footer && (
               <div
-                className="flex flex-wrap justify-end gap-2 border-t border-app-border/70 bg-app-surface/50 px-5 py-3"
+                className="relative z-10 flex flex-wrap items-center justify-end gap-2 border-t border-app-border/60 bg-app-surface/50 px-5 py-3"
                 style={{ paddingBottom: "calc(var(--safe-area-bottom, 0px) + 12px)" }}
               >
                 {footer}

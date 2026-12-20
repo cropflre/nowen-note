@@ -7881,7 +7881,21 @@
       "createAsset": "내 물품에도 추가",
       "assetName": "물품 이름",
       "assetCategory": "물품 카테고리",
-      "submitAndNew": "저장하고 다른 항목 추가"
+      "submitAndNew": "계속 기록",
+      "today": "오늘",
+      "yesterday": "어제",
+      "dayBeforeYesterday": "그저께",
+      "clearAmount": "금액 지우기",
+      "swapAccounts": "계좌 맞바꾸기",
+      "targetAccountPlaceholder": "입금 계좌",
+      "notePlaceholderExpense": "짧은 메모 (예: 커피, 택시…)",
+      "notePlaceholderIncome": "수입 출처 메모…",
+      "notePlaceholderTransfer": "이체 메모…",
+      "tagsPlaceholder": "태그 (공백으로 구분)",
+      "moreOptions": "더 많은 옵션",
+      "moreHintExpense": "태그 · 물품 추가",
+      "moreHintBasic": "태그",
+      "assetBadge": "물품"
     },
     "assets": {
       "new": "물품 추가",
@@ -7918,7 +7932,20 @@
       "editTitle": "항목 수정",
       "newTitle": "물품 추가",
       "deleteConfirm": "이 항목을 삭제하시겠습니까? 연결된 항목은 유지되지만 연결 해제됩니다.",
-      "perDay": "{{amount}}/일"
+      "perDay": "{{amount}}/일",
+      "namePlaceholder": "무엇을 샀나요? (예: 이어폰, 커피머신…)",
+      "clearName": "이름 지우기",
+      "moreHint": "가치평가 · 보증 · 메모",
+      "notePlaceholder": "모델명, 구매처 또는 짧은 메모…",
+      "badgeDepreciation": "감가 {{rate}}%",
+      "badgeManual": "수동 평가",
+      "badgeExtra": "추가 비용",
+      "badgeWarranty": "보증",
+      "presets": {
+        "oneYear": "1년",
+        "twoYears": "2년",
+        "threeYears": "3년"
+      }
     },
     "sell": {
       "title": "항목 판매",

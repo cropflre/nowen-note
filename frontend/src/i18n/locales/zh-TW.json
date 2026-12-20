@@ -7881,7 +7881,21 @@
       "createAsset": "同時加入我的物品",
       "assetName": "物品名稱",
       "assetCategory": "物品分類",
-      "submitAndNew": "儲存並再記一筆"
+      "submitAndNew": "再記一筆",
+      "today": "今天",
+      "yesterday": "昨天",
+      "dayBeforeYesterday": "前天",
+      "clearAmount": "清空金額",
+      "swapAccounts": "互換轉出與轉入賬戶",
+      "targetAccountPlaceholder": "選擇轉入賬戶",
+      "notePlaceholderExpense": "寫一句備註？例如：美式咖啡、搭車…",
+      "notePlaceholderIncome": "記一下這筆進賬來源…",
+      "notePlaceholderTransfer": "給這次轉賬留個言…",
+      "tagsPlaceholder": "加個標籤，空格分隔",
+      "moreOptions": "更多細節",
+      "moreHintExpense": "標籤 · 加入物品",
+      "moreHintBasic": "標籤",
+      "assetBadge": "同步物品"
     },
     "assets": {
       "new": "新增物品",
@@ -7918,7 +7932,20 @@
       "editTitle": "編輯物品",
       "newTitle": "新增物品",
       "deleteConfirm": "刪除這個物品？關聯的流水會保留，但不再與物品關聯。",
-      "perDay": "{{amount}}/天"
+      "perDay": "{{amount}}/天",
+      "namePlaceholder": "買了什麼好東西？例如：耳機、咖啡機…",
+      "clearName": "清空名稱",
+      "moreHint": "估值折舊 · 保固 · 備註",
+      "notePlaceholder": "型號、購買渠道或一點小故事…",
+      "badgeDepreciation": "折舊 {{rate}}%",
+      "badgeManual": "已改估值",
+      "badgeExtra": "含附加成本",
+      "badgeWarranty": "有保固",
+      "presets": {
+        "oneYear": "1年",
+        "twoYears": "2年",
+        "threeYears": "3年"
+      }
     },
     "sell": {
       "title": "賣出回血",

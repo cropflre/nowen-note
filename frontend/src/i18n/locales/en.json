@@ -7881,7 +7881,21 @@
       "createAsset": "Also add to my items",
       "assetName": "Item name",
       "assetCategory": "Item category",
-      "submitAndNew": "Save and add another"
+      "submitAndNew": "Save & add",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "dayBeforeYesterday": "2 days ago",
+      "clearAmount": "Clear amount",
+      "swapAccounts": "Swap accounts",
+      "targetAccountPlaceholder": "To account",
+      "notePlaceholderExpense": "Quick note, e.g. coffee, taxi…",
+      "notePlaceholderIncome": "Where is this income from…",
+      "notePlaceholderTransfer": "Add a note for this transfer…",
+      "tagsPlaceholder": "Tags, separated by spaces",
+      "moreOptions": "More details",
+      "moreHintExpense": "Tags · Add item",
+      "moreHintBasic": "Tags",
+      "assetBadge": "Item"
     },
     "assets": {
       "new": "Add item",
@@ -7918,7 +7932,20 @@
       "editTitle": "Edit item",
       "newTitle": "Add item",
       "deleteConfirm": "Delete this item? Linked entries are kept but unlinked.",
-      "perDay": "{{amount}}/day"
+      "perDay": "{{amount}}/day",
+      "namePlaceholder": "What did you get? e.g. headphones, coffee maker…",
+      "clearName": "Clear name",
+      "moreHint": "Valuation · Warranty · Note",
+      "notePlaceholder": "Model, store, or a little note…",
+      "badgeDepreciation": "Deprec. {{rate}}%",
+      "badgeManual": "Custom value",
+      "badgeExtra": "Extra cost",
+      "badgeWarranty": "Warranty",
+      "presets": {
+        "oneYear": "1y",
+        "twoYears": "2y",
+        "threeYears": "3y"
+      }
     },
     "sell": {
       "title": "Sell item",

@@ -7881,7 +7881,21 @@
       "createAsset": "また私の項目に追加",
       "assetName": "項目名",
       "assetCategory": "項目カテゴリ",
-      "submitAndNew": "保存して別の項目を追加"
+      "submitAndNew": "続けて記録",
+      "today": "今日",
+      "yesterday": "昨日",
+      "dayBeforeYesterday": "一昨日",
+      "clearAmount": "金額をクリア",
+      "swapAccounts": "口座を入れ替え",
+      "targetAccountPlaceholder": "振替先口座",
+      "notePlaceholderExpense": "ひとことメモ（例：コーヒー、移動…）",
+      "notePlaceholderIncome": "収入のメモ…",
+      "notePlaceholderTransfer": "振替のメモ…",
+      "tagsPlaceholder": "タグ（スペース区切り）",
+      "moreOptions": "詳細オプション",
+      "moreHintExpense": "タグ・アイテム追加",
+      "moreHintBasic": "タグ",
+      "assetBadge": "アイテム"
     },
     "assets": {
       "new": "項目を追加",
@@ -7918,7 +7932,20 @@
       "editTitle": "項目編集",
       "newTitle": "項目を追加",
       "deleteConfirm": "この項目を削除しますか？関連項目は保持されますが、リンクは解除されます。",
-      "perDay": "{{amount}}/日"
+      "perDay": "{{amount}}/日",
+      "namePlaceholder": "何を買いましたか？（例：イヤホン、コーヒーメーカー…）",
+      "clearName": "名前をクリア",
+      "moreHint": "評価・保証・メモ",
+      "notePlaceholder": "型番、購入先、ひとことメモ…",
+      "badgeDepreciation": "償却 {{rate}}%",
+      "badgeManual": "手動評価",
+      "badgeExtra": "追加費用",
+      "badgeWarranty": "保証あり",
+      "presets": {
+        "oneYear": "1年",
+        "twoYears": "2年",
+        "threeYears": "3年"
+      }
     },
     "sell": {
       "title": "項目を売却",

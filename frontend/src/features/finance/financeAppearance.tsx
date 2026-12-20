@@ -1,4 +1,29 @@
-import { Banknote, CreditCard, House, Landmark, Smartphone, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import {
+  Banknote,
+  Bike,
+  Bus,
+  Compass,
+  CreditCard,
+  Gamepad2,
+  Gem,
+  Gift,
+  GraduationCap,
+  HeartPulse,
+  House,
+  Lamp,
+  Landmark,
+  Laptop,
+  RefreshCw,
+  Shirt,
+  ShoppingBag,
+  Smartphone,
+  Sparkles,
+  Tag,
+  TrendingUp,
+  Utensils,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { FinanceAccount, FinanceAccountType, FinanceCategory } from "./financeTypes";
 
@@ -92,6 +117,109 @@ export function AccountIcon({
       <Glyph icon={resolveIcon(account.icon) ?? FINANCE_ICONS[fallback.icon]} size={size} />
     </span>
   );
+}
+
+export const SYSTEM_CATEGORY_STYLE: Record<string, { icon: LucideIcon; badge: string; active: string }> = {
+  food: {
+    icon: Utensils,
+    badge: "bg-amber-500/12 text-amber-600 dark:text-amber-300",
+    active: "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-200",
+  },
+  transport: {
+    icon: Bus,
+    badge: "bg-sky-500/12 text-sky-600 dark:text-sky-300",
+    active: "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-200",
+  },
+  shopping: {
+    icon: ShoppingBag,
+    badge: "bg-pink-500/12 text-pink-600 dark:text-pink-300",
+    active: "border-pink-500/50 bg-pink-500/15 text-pink-700 dark:text-pink-200",
+  },
+  housing: {
+    icon: House,
+    badge: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-300",
+    active: "border-indigo-500/50 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200",
+  },
+  entertainment: {
+    icon: Gamepad2,
+    badge: "bg-violet-500/12 text-violet-600 dark:text-violet-300",
+    active: "border-violet-500/50 bg-violet-500/15 text-violet-700 dark:text-violet-200",
+  },
+  medical: {
+    icon: HeartPulse,
+    badge: "bg-rose-500/12 text-rose-600 dark:text-rose-300",
+    active: "border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-200",
+  },
+  education: {
+    icon: GraduationCap,
+    badge: "bg-teal-500/12 text-teal-600 dark:text-teal-300",
+    active: "border-teal-500/50 bg-teal-500/15 text-teal-700 dark:text-teal-200",
+  },
+  digital: {
+    icon: Smartphone,
+    badge: "bg-cyan-500/12 text-cyan-600 dark:text-cyan-300",
+    active: "border-cyan-500/50 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200",
+  },
+  salary: {
+    icon: Wallet,
+    badge: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300",
+    active: "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200",
+  },
+  bonus: {
+    icon: Gift,
+    badge: "bg-amber-500/12 text-amber-600 dark:text-amber-300",
+    active: "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-200",
+  },
+  investment: {
+    icon: TrendingUp,
+    badge: "bg-violet-500/12 text-violet-600 dark:text-violet-300",
+    active: "border-violet-500/50 bg-violet-500/15 text-violet-700 dark:text-violet-200",
+  },
+  resale: {
+    icon: RefreshCw,
+    badge: "bg-teal-500/12 text-teal-600 dark:text-teal-300",
+    active: "border-teal-500/50 bg-teal-500/15 text-teal-700 dark:text-teal-200",
+  },
+  electronics: {
+    icon: Laptop,
+    badge: "bg-cyan-500/12 text-cyan-600 dark:text-cyan-300",
+    active: "border-cyan-500/50 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200",
+  },
+  home: {
+    icon: Lamp,
+    badge: "bg-amber-500/12 text-amber-600 dark:text-amber-300",
+    active: "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-200",
+  },
+  apparel: {
+    icon: Shirt,
+    badge: "bg-pink-500/12 text-pink-600 dark:text-pink-300",
+    active: "border-pink-500/50 bg-pink-500/15 text-pink-700 dark:text-pink-200",
+  },
+  vehicle: {
+    icon: Bike,
+    badge: "bg-sky-500/12 text-sky-600 dark:text-sky-300",
+    active: "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-200",
+  },
+  outdoor: {
+    icon: Compass,
+    badge: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300",
+    active: "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200",
+  },
+  collection: {
+    icon: Gem,
+    badge: "bg-violet-500/12 text-violet-600 dark:text-violet-300",
+    active: "border-violet-500/50 bg-violet-500/15 text-violet-700 dark:text-violet-200",
+  },
+  other: {
+    icon: Sparkles,
+    badge: "bg-slate-500/12 text-slate-600 dark:text-slate-300",
+    active: "border-slate-500/45 bg-slate-500/14 text-tx-primary",
+  },
+};
+
+export function systemCategoryStyle(systemKey: string | null | undefined) {
+  if (!systemKey) return undefined;
+  return Object.hasOwn(SYSTEM_CATEGORY_STYLE, systemKey) ? SYSTEM_CATEGORY_STYLE[systemKey] : undefined;
 }
 
 export function CategoryIcon({

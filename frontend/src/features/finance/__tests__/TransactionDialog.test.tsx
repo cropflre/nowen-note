@@ -60,13 +60,18 @@ describe("finance quick entry dialog", () => {
     changeToken: 0,
   };
 
-  const render = async (onClose = vi.fn()) => {
+  const render = async (onClose = vi.fn(), editing: Parameters<typeof TransactionDialog>[0]["editing"] = null) => {
     await act(async () => {
-      root.render(<FinanceContext.Provider value={context}><TransactionDialog open onClose={onClose} /></FinanceContext.Provider>);
+      root.render(
+        <FinanceContext.Provider value={context}>
+          <TransactionDialog open onClose={onClose} editing={editing} />
+        </FinanceContext.Provider>,
+      );
     });
     return onClose;
   };
   const button = (label: string) => [...document.body.querySelectorAll("button")].find((el) => el.textContent?.trim() === label)!;
+  const buttonContaining = (text: string) => [...document.body.querySelectorAll("button")].find((el) => el.textContent?.includes(text))!;
   const amountInput = () => document.body.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
 
   beforeEach(() => {
@@ -151,9 +156,16 @@ describe("finance quick entry dialog", () => {
     expect(mocks.createTransaction.mock.calls[0][0]).toMatchObject({ accountId: "bank" });
   });
 
-  it("sends createAssetItem only when the add-to-items switch is on", async () => {
+  it("keeps secondary options collapsed by default and sends createAssetItem only when enabled", async () => {
     await render();
+    expect(document.body.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label="标签"]')).toBeNull();
+
     await act(async () => { setInput(amountInput(), "6999"); });
+    await act(async () => { buttonContaining("更多细节").click(); });
+
+    const tagsInput = document.body.querySelector<HTMLInputElement>('input[aria-label="标签"]')!;
+    await act(async () => { setInput(tagsInput, "数码 办公"); });
     const toggle = [...document.body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')][0];
     await act(async () => { toggle.click(); });
     const nameInput = [...document.body.querySelectorAll<HTMLInputElement>("input")].find((el) => el.maxLength === 100)!;
@@ -163,17 +175,70 @@ describe("finance quick entry dialog", () => {
       assetCategory.value = "electronics";
       assetCategory.dispatchEvent(new Event("change", { bubbles: true }));
     });
+
+    // 折叠后仍应展示已填摘要，且保存时保留这些字段
+    await act(async () => { buttonContaining("更多细节").click(); });
+    expect(buttonContaining("更多细节").textContent).toContain("#2");
+    expect(buttonContaining("更多细节").textContent).toContain("同步物品");
+
     await act(async () => { button("保存").click(); });
     expect(mocks.createTransaction.mock.calls[0][0]).toMatchObject({
       type: "expense",
       amountCents: 699900,
+      tags: ["数码", "办公"],
       createAssetItem: { name: "笔记本电脑", categoryId: "electronics" },
     });
+  });
+
+  it("supports one-tap yesterday quick date and transfer account swap", async () => {
+    await render();
+    expect(buttonContaining("今天").textContent).toContain("今天");
+    await act(async () => { buttonContaining("今天").click(); });
+    await act(async () => { button("昨天").click(); });
+    expect(buttonContaining("昨天").textContent).toContain("昨天");
+
+    await act(async () => { button("转账").click(); });
+    const pickers = [...document.body.querySelectorAll("details")];
+    const targetOptions = [...pickers[1].querySelectorAll("button")];
+    await act(async () => { targetOptions.find((el) => el.textContent?.includes("银行卡"))!.click(); });
+
+    const swapBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="互换转出与转入账户"]')!;
+    await act(async () => { swapBtn.click(); });
+    await act(async () => { setInput(amountInput(), "88"); });
+    await act(async () => { button("保存").click(); });
+
+    expect(mocks.createTransaction.mock.calls[0][0]).toMatchObject({
+      type: "transfer",
+      amountCents: 8800,
+      accountId: "bank",
+      targetAccountId: "wallet",
+      occurredOn: "2026-11-28",
+    });
+  });
+
+  it("auto-expands more details when editing an entry with tags", async () => {
+    await render(vi.fn(), {
+      id: "tx-1",
+      type: "expense",
+      amountCents: 3500,
+      accountId: "wallet",
+      targetAccountId: null,
+      categoryId: "food",
+      occurredOn: "2026-11-29",
+      note: "冰美式",
+      tags: ["咖啡"],
+      assetItemId: null,
+      createdAt: "",
+      updatedAt: "",
+    });
+    const tagsInput = document.body.querySelector<HTMLInputElement>('input[aria-label="标签"]');
+    expect(tagsInput?.value).toBe("咖啡");
   });
 
   it("does not offer item creation for income", async () => {
     await render();
     await act(async () => { button("收入").click(); });
+    await act(async () => { buttonContaining("更多细节").click(); });
     expect(document.body.textContent).not.toContain("同时加入我的物品");
     expect(button("工资")).toBeDefined();
   });
