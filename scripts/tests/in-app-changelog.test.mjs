@@ -9,7 +9,10 @@ const good = JSON.parse(readFileSync(new URL("../../docs/releases/in-app-changel
 test("release notes are curated, current, correctly ordered, and match public asset", () => {
   assert.equal(verifyInAppChangelog().version, version);
   assert.equal(good.entries[0].version, version);
-  assert.deepEqual(good.entries.slice(-3).map(item => item.version), ["1.5.5", "1.5.4", "1.5.3"]);
+  // 应用内只保留最近十版，新增版本会自然淘汰最早的一条。
+  const versions = good.entries.map(item => item.version);
+  assert.equal(versions.length, 10);
+  assert.deepEqual(versions, [...new Set(versions)].sort((a, b) => b.localeCompare(a, "en", { numeric: true })));
   assert.doesNotMatch(good.entries.map(x => x.body).join("\n"), /studio:.*\([a-f0-9]{7}\)/i);
 });
 
