@@ -18,7 +18,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type Database from "better-sqlite3";
 
-import { SYNC_PERSONAL_SCOPE_KEY, SYNC_V2_BLOB_PATH, SYNC_V2_DIARY_BLOB_PATH } from "./constants";
+import { SYNC_PERSONAL_SCOPE_KEY, SYNC_V2_BLOB_PATH, SYNC_V2_DIARY_BLOB_PATH, SYNC_V2_TASK_BLOB_PATH } from "./constants";
 import { parseSyncScopeKey } from "./scope";
 import { SyncError, classifyHttpStatus } from "./errors";
 import { logSyncInfo, logSyncWarn } from "./log";
@@ -161,6 +161,16 @@ export class SyncBlobClient {
       }
     }
     return response;
+  }
+
+  taskRequest(
+    id: string,
+    method: "GET" | "PUT" | "DELETE",
+    scopeKey: string,
+    options: { headers?: Record<string, string>; body?: Uint8Array<ArrayBuffer> } = {},
+  ): Promise<Response> {
+    return this.request(id, { method, headers: this.headers(options.headers), body: options.body },
+      scopeKey, false, SYNC_V2_TASK_BLOB_PATH);
   }
 
   /** 说说附件通道（/diary-blobs），鉴权、超时和续期与笔记附件相同。 */

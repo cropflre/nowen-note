@@ -19,6 +19,7 @@ import {
   verifyAttachmentBlobs,
   type SyncBlobClient,
 } from "./blob";
+import { syncTaskBlobs } from "./taskBlobs";
 import { syncDiaryBlobs } from "./diaryBlobs";
 import { countWorkspaceUploadBacklog, hasUntouchedPendingDownloads } from "./attachments";
 import { parseSyncScopeKey, type SyncScopeDescriptor } from "./scope";
@@ -747,6 +748,14 @@ export class SyncEngine {
           upload: !workspaceId || scope.canWrite,
         });
         if (diary.progressed && diary.remaining) this.rerunRequested = true;
+      }
+      if (!this.stopped && scope.taskAttachments === "v1" && scope.features?.tasks !== false) {
+        const tasks = await syncTaskBlobs(this.db, this.blobClient, {
+          profileId: this.profileId, userId: this.userId, workspaceId, scopeKey: scope.scopeKey,
+          upload: !workspaceId || scope.canWrite, stopped: () => this.stopped,
+        });
+        if (tasks.changed.size) notifyLocalTasksChanged(this.userId, workspaceId, [...tasks.changed]);
+        if (tasks.remaining) this.rerunRequested = true;
       }
     } catch (error) {
       // 只记日志：附件是次要通道，不能污染整轮同步的状态判定。

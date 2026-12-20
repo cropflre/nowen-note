@@ -70,6 +70,7 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
+    getBaseUrl: () => "/api",
     getCurrentWorkspace: () => apiMocks.currentWorkspace,
     api: {
         getTasks: apiMocks.getTasks,
@@ -306,6 +307,33 @@ describe("TaskCenter quick-add integration", () => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
         vi.clearAllMocks();
+    });
+
+    it("retries hidden desktop task images and refreshes the open attachment list after sync", async () => {
+        vi.stubGlobal("nowenDesktop", { isDesktop: true });
+        await renderTaskCenter(root);
+        const panel = document.createElement("div");
+        panel.dataset.taskId = "image-task";
+        const image = document.createElement("img");
+        image.src = "/api/task-attachments/image";
+        image.style.display = "none";
+        panel.append(image);
+        host.append(panel);
+        const changed = vi.fn();
+        window.addEventListener("nowen:task-attachments-changed", changed);
+        try {
+            const notify = (workspaceId: string | null) => realtimeEvents.dispatchEvent(new CustomEvent("tasks:changed", {
+                detail: { workspaceId, attachmentTaskIds: ["image-task"] },
+            }));
+            await act(async () => { notify("other-workspace"); });
+            expect(changed).not.toHaveBeenCalled();
+            expect(image.style.display).toBe("none");
+            await act(async () => { notify(null); });
+            expect(changed).toHaveBeenCalledOnce();
+            expect(image.style.display).toBe("");
+        } finally {
+            window.removeEventListener("nowen:task-attachments-changed", changed);
+        }
     });
 
     it("refreshes open desktop projects, counts and filtered tasks after local sync", async () => {

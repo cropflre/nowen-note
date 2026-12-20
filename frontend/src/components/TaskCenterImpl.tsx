@@ -18,6 +18,7 @@ import { MOBILE_SYNC_APPLIED_EVENT, type MobileSyncAppliedDetail } from "@/lib/m
 import { MOTION_SPRING } from "@/lib/motion";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { onOtherDesktopTasksChanged } from "@/lib/desktopTaskEvents";
+import { emitTaskAttachmentsChanged } from "@/lib/taskAttachmentClient";
 import { realtime } from "@/lib/realtime";
 import { toast } from "@/lib/toast";
 import { Task, TaskFilter, TaskStats, TaskStatus, TaskProject, TaskDependency, Habit, HabitStats, HabitCheckinStatus, HabitCheckinListItem } from "@/types";
@@ -422,7 +423,21 @@ export default function TaskCenter() {
     const refresh = () => { void loadTasks(); void refreshCounts(); };
     const offChange = realtime.on("tasks:changed", (message) => {
       const workspaceId = getCurrentWorkspace();
-      if (message?.workspaceId === (workspaceId === "personal" ? null : workspaceId)) refresh();
+      if (message?.workspaceId !== (workspaceId === "personal" ? null : workspaceId)) return;
+      if (Array.isArray(message.attachmentTaskIds)) {
+        const ids = new Set<string>(message.attachmentTaskIds);
+        for (const id of ids) emitTaskAttachmentsChanged(id);
+        // 任务先于附件到达时，React 不会重新加载 src 没变的图片。保留正在编辑的内容和光标。
+        const prefix = new URL(`${getBaseUrl()}/task-attachments/`, document.baseURI).href;
+        for (const img of document.querySelectorAll<HTMLImageElement>('img[src*="/task-attachments/"]')) {
+          const owner = img.closest<HTMLElement>("[data-task-context-id], [data-task-id]");
+          const id = owner?.dataset.taskId || owner?.dataset.taskContextId;
+          if (!id || !ids.has(id) || !img.src.startsWith(prefix) || img.naturalWidth) continue;
+          img.style.display = "";
+          img.src = img.getAttribute("src")!;
+        }
+      }
+      refresh();
     });
     const offOpen = realtime.on("open", refresh);
     const offWindowChange = onOtherDesktopTasksChanged(refresh);

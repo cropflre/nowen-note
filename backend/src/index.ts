@@ -44,6 +44,7 @@ import settingsRouter from "./routes/settings";
 import fontsRouter from "./routes/fonts";
 import { directAttachmentConnectOrigin } from "./services/attachment-storage";
 import attachmentsRouter, { handleDownloadAttachment, handleNamedImageAttachment, handleShortFileShareAttachment } from "./routes/attachments";
+import taskBlobRouter from "./routes/sync-v2-task-blob";
 import taskAttachmentsRouter, { handleDownloadTaskAttachment } from "./routes/task-attachments";
 import taskRemindersRouter from "./routes/task-reminders";
 import taskProjectsRouter from "./routes/task-projects";
@@ -607,6 +608,7 @@ app.route("/api/offline-sync", offlineSyncRouter);
 // 附件二进制通道必须先挂载：/api/sync/v2 下的 :param 路由会吞掉 /blob/xxx。
 app.route("/api/sync/v2/blob", syncV2BlobRouter);
 app.route("/api/sync/v2/diary-blobs", syncV2DiaryBlobRouter);
+app.route("/api/sync/v2/task-blobs", taskBlobRouter);
 app.route("/api/sync/v2", syncV2Router);
 // 本地同步管理（同步设置 / 冲突中心 / 诊断），仅供 Desktop renderer 通过 localhost 调用。
 app.route("/api/sync/local", syncLocalRouter);

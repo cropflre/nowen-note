@@ -293,7 +293,7 @@ app.get("/scopes", (c) => {
   if (denied) return denied;
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
-  return c.json({ items: listAuthorizedScopes(db, userId).map(scope => ({...scope,noteDeletionLifecycle:"trash-before-delete-v1",taskRecurrenceLifecycle:"v1",assetOrganization:scope.workspaceId===null?"personal-v1":null,diaryAttachments:"v1"})) });
+  return c.json({ items: listAuthorizedScopes(db, userId).map(scope => ({...scope,noteDeletionLifecycle:"trash-before-delete-v1",taskRecurrenceLifecycle:"v1",assetOrganization:scope.workspaceId===null?"personal-v1":null,diaryAttachments:"v1",taskAttachments:"v1"})) });
 });
 
 // ---------------------------------------------------------------------------

@@ -44,9 +44,9 @@ export function hasSyncBroadcaster(): boolean {
 }
 
 /** 桌面端待办落库后，通知同一账号已打开的待办页面刷新。 */
-export function notifyLocalTasksChanged(userId: string, workspaceId: string | null): void {
+export function notifyLocalTasksChanged(userId: string, workspaceId: string | null, attachmentTaskIds?: string[]): void {
   try {
-    broadcaster?.(userId, { type: "tasks:changed", workspaceId });
+    broadcaster?.(userId, { type: "tasks:changed", workspaceId, ...(attachmentTaskIds && { attachmentTaskIds }) });
   } catch {
     // 通知失败不影响已提交的数据。
   }

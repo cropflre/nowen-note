@@ -19,6 +19,7 @@ export const SYNC_V2_BASE_PATH = "/api/sync/v2";
  * 二进制走这里的裸字节流。base64 会膨胀 33%，而附件是同步流量的主要来源。
  */
 export const SYNC_V2_BLOB_PATH = `${SYNC_V2_BASE_PATH}/blob`;
+export const SYNC_V2_TASK_BLOB_PATH = `${SYNC_V2_BASE_PATH}/task-blobs`;
 export const SYNC_V2_DIARY_BLOB_PATH = `${SYNC_V2_BASE_PATH}/diary-blobs`;
 
 /** Sync V2 端点（相对 SYNC_V2_BASE_PATH）。 */

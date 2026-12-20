@@ -7,6 +7,8 @@
       "title": "已同步的声明必须有服务端版本确认",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-001: a quick-add image bound after task sync is backfilled when the server upgrades" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-001: NAS task images and standalone files reach a desktop and remain readable offline" },
         { "file": "frontend/src/components/__tests__/FinanceAccountsAppearance.test.tsx", "case": "DCC-001: failed subcategory creation does not update the category list" },
         {"file": "backend/tests/ai-memory.test.ts", "case": "DCC-001 archive receipts are idempotent and require persisted matching operations"},
         { "file": "backend/tests/agent.test.ts", "case": "real tool loop preserves unsaved snapshot; approval never writes; receipt requires durable content" },
@@ -46,6 +48,7 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-002 / DCC-003: a desktop retries offline task files after restart and a second device reads the bytes" },
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 输入法组合超过自动保存延迟后，结束输入仍只保存一次完整正文" },
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 输入法结束后继续输入时仅提交最新一版" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-002 / DCC-006: 工作区新建笔记在切回个人空间后保留原目录与待同步归属" },
@@ -177,6 +180,8 @@
       "title": "断网、服务端失败或停止调度不得静默丢弃待同步修改",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-003: corrupt task file bytes are retried and missing local records recover" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-002 / DCC-003: a desktop retries offline task files after restart and a second device reads the bytes" },
         { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏恢复中断的保留记录并复用笔记 ID (DCC-003)" },
         { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信链接遭遇访问验证后用已打开的正文恢复原记录 (DCC-002/003)" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeMarkdownDrop.test.ts", "case": "recovers an HTML save when the first connection drops" },
@@ -450,6 +455,9 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/TaskCenterQuickAddIntegration.test.tsx", "case": "retries hidden desktop task images and refreshes the open attachment list after sync" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-006: another profile never inherits pending task uploads and viewers cannot write" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-006: task file transfers reject another account and unsafe uploads" },
         { "file": "backend/tests/note-transfer-hardening.test.ts", "case": "DCC-006: folder transfer denies foreign, protected and read-only scopes before disclosing descendants" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-002 / DCC-006: 工作区新建笔记在切回个人空间后保留原目录与待同步归属" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-006: 登录后按知识树实际父链筛选，离线快照不混入其他目录或受保护笔记" },
@@ -670,6 +678,8 @@
       "title": "删除必须以明确的删除操作或墓碑同步",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-007: deleting a downloaded file on the desktop reaches the NAS without a repeat download" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-007: only an explicit task attachment deletion removes a synced replica" },
         { "file": "backend/tests/sync-v2-knowledge-tree-apply-local.test.ts", "case": "tree snapshot apply restores cross-type positions and tombstones without an outbox echo" },
         { "file": "backend/tests/note-transfer-hardening.test.ts", "case": "DCC-007: folder move preserves nested and empty folders, links and attachments and restores only moved nodes" },
         { "file": "backend/tests/finance-routes.test.ts", "case": "DCC-007: parent filters and totals retain history without cascading category deletion" },

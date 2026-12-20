@@ -7,6 +7,7 @@
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { deleteTaskAttachment } from "../sync/taskAttachmentDeletion";
 import { getDb } from "../db/schema";
 import { v4 as uuid } from "uuid";
 import { directAttachmentDownload, ensureAttachmentsDir, encodeContentDispositionFilename } from "./attachments";
@@ -227,8 +228,7 @@ app.delete("/:id", async (c) => {
     return c.json({ error: "无权删除该附件", code: "FORBIDDEN" }, 403);
   }
 
-  try { await deleteAttachmentObject(row.path); } catch { /* DB record still must be removed */ }
-  taskAttachmentsRepository.delete(id);
+  await deleteTaskAttachment(db, row, userId);
   return c.json({ success: true });
 });
 

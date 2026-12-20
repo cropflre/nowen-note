@@ -13,6 +13,12 @@ import { ensureNormalizedSearchFts } from "../src/lib/searchIndex";
 import { installNotebookTreeIntegrityGuards } from "../src/runtime/notebook-tree-hardening";
 import syncV2Routes from "../src/routes/sync-v2";
 import taskProjectsRoutes from "../src/routes/task-projects";
+import taskBlobRouter from "../src/routes/sync-v2-task-blob";
+import taskAttachmentRoutes, { handleDownloadTaskAttachment } from "../src/routes/task-attachments";
+import { readAttachmentObject, writeAttachmentObject, deleteAttachmentObject } from "../src/services/attachment-storage";
+import { syncTaskBlobs } from "../src/sync/taskBlobs";
+import { deleteTaskAttachment } from "../src/sync/taskAttachmentDeletion";
+import { SyncBlobClient } from "../src/sync/blob";
 import tasksRoutes from "../src/routes/tasks";
 import { runBootstrap } from "../src/sync/bootstrap";
 import { listUnresolvedConflicts, recordConflict } from "../src/sync/conflict";
@@ -32,7 +38,7 @@ import { SyncRemoteClient, type FetchLike } from "../src/sync/remote";
  *   - NAS：真实的 SQLite（完整 schema、全部生产触发器）+ 真实的 /api/sync/v2 路由；
  *   - Windows 本机：另一份独立的真实 SQLite（同一份 schema 与触发器守卫）；
  *   - 两者之间走 SyncRemoteClient → 路由，只是把 HTTP 换成进程内的 app.request。
- * 没有覆盖的部分：真实网络、Electron 进程与 IPC、安装包、附件二进制通道。
+ * 没有覆盖的部分：真实网络、Electron 进程与 IPC、安装包、跨主机存储。
  */
 
 const NAS_USER = "nas-user";
@@ -69,12 +75,16 @@ before(() => {
     c.req.raw.headers.set("X-User-Id", user);
     await next();
   });
+  nasApp.route("/api/sync/v2/task-blobs", taskBlobRouter);
   nasApp.route("/api/sync/v2", syncV2Routes);
   nasApp.route("/api/task-projects", taskProjectsRoutes);
   nasApp.route("/api/tasks", tasksRoutes);
+  nasApp.get("/api/task-attachments/:id", handleDownloadTaskAttachment);
+  nasApp.route("/api/task-attachments", taskAttachmentRoutes);
 });
 
 let networkUp = true;
+let legacyTaskServer = false;
 /** 篡改 NAS 返回的快照条目，用来制造"同一份数据怎么重试都会失败"的结构性故障。 */
 let snapshotMutator: ((items: SnapshotItem[]) => void) | null = null;
 /** 拦截推送：返回结果数组就直接作为服务端响应（不转发给 NAS），用来制造"上传失败、修改留在 Outbox"。 */
@@ -98,6 +108,11 @@ const nasFetch: FetchLike = async (url, init) => {
     headers: init?.headers,
     body: init?.body,
   });
+  if (legacyTaskServer && target.pathname.endsWith("/scopes")) {
+    const body = await response.json() as { items: { taskAttachments?: string }[] };
+    for (const item of body.items) delete item.taskAttachments;
+    return Response.json(body);
+  }
   if (snapshotMutator && target.pathname.endsWith("/snapshot") && response.ok) {
     const body = await response.json() as { items: SnapshotItem[] };
     snapshotMutator(body.items);
@@ -128,12 +143,14 @@ function openLocalDb(name: string, userId: string): Database.Database {
 
 beforeEach(() => {
   networkUp = true;
+  legacyTaskServer = false;
   snapshotMutator = null;
   pushInterceptor = null;
   requestLog.length = 0;
   nas.exec(`
     DELETE FROM note_tags; DELETE FROM favorites; DELETE FROM attachments; DELETE FROM notes;
     DELETE FROM tags; DELETE FROM notebooks;
+    DELETE FROM task_attachments; DELETE FROM task_attachment_sync;
   `);
 });
 
@@ -244,10 +261,10 @@ async function downloadToWindows(local: Database.Database, pageSize?: number): P
   });
 }
 
-function engineFor(local: Database.Database, progress: LiteMigrationProgress, userId: string): SyncEngine {
+function engineFor(local: Database.Database, progress: LiteMigrationProgress, userId: string, blobClient?: SyncBlobClient): SyncEngine {
   const device = ensureDevice(local, { profileId: progress.profileId!, platform: "win32" });
   return new SyncEngine({
-    db: local, profileId: progress.profileId!, deviceId: device.id, userId, client: remoteClient(),
+    db: local, profileId: progress.profileId!, deviceId: device.id, userId, client: remoteClient(), blobClient,
     intervalMs: 0, scheduler: { setTimeout: () => 0, clearTimeout: () => undefined },
   });
 }
@@ -1023,4 +1040,230 @@ test("Web projects and tasks reach the desktop before refresh, with account isol
   assert.deepEqual(getProject.get(localId), { userId: WIN_USER, workspaceId: null, name: "本机项目" });
   assert.equal((await engine.syncOnce()).state, "idle");
   assert.deepEqual(notices, []);
+});
+
+function taskClient(fetchImpl: typeof fetch = nasFetch as unknown as typeof fetch) {
+  return new SyncBlobClient({ serverUrl: SERVER_URL, credential: { serverUrl: SERVER_URL, token: NAS_USER }, fetchImpl });
+}
+
+const imageBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0n0AAAAASUVORK5CYII=", "base64");
+
+async function seedTaskFiles(db: Database.Database, user: string) {
+  const task = randomUUID();
+  const image = randomUUID();
+  const file = randomUUID();
+  const title = `截图 ![截图](/api/task-attachments/${image})`;
+  db.prepare("INSERT INTO tasks(id,userId,title,description) VALUES (?,?,?,?)").run(task, user, title, title);
+  for (const [id, name, mime, bytes] of [[image, "截图.png", "image/png", imageBytes], [file, "独立.pdf", "application/pdf", Buffer.from("%PDF")]] as const) {
+    await writeAttachmentObject(id, bytes, mime);
+    db.prepare("INSERT INTO task_attachments(id,taskId,userId,filename,mimeType,size,path) VALUES (?,?,?,?,?,?,?)")
+      .run(id, task, user, name, mime, bytes.length, id);
+  }
+  return { task, image, file, title };
+}
+
+async function checkTaskFiles(db: Database.Database, user: string, sample: Awaited<ReturnType<typeof seedTaskFiles>>) {
+  assert.deepEqual(db.prepare("SELECT title,description FROM tasks WHERE id=? AND userId=?").get(sample.task, user),
+    { title: sample.title, description: sample.title });
+  for (const [id, filename, bytes] of [[sample.image, "截图.png", imageBytes], [sample.file, "独立.pdf", Buffer.from("%PDF")]] as const) {
+    const row = db.prepare("SELECT path,filename FROM task_attachments WHERE id=? AND taskId=? AND userId=?")
+      .get(id, sample.task, user) as { path: string; filename: string } | undefined;
+    assert.ok(row, "任务已同步，但附件记录不存在");
+    assert.equal(row.filename, filename);
+    assert.notEqual(row.path, id);
+    assert.deepEqual(await readAttachmentObject(row.path), bytes);
+  }
+}
+
+test("DCC-001: NAS task images and standalone files reach a desktop and remain readable offline", async (t) => {
+  const sample = await seedTaskFiles(nas, NAS_USER);
+  const win = openLocalDb("task-download", WIN_USER);
+  const engine = engineFor(win, await downloadToWindows(win), WIN_USER, taskClient());
+  t.after(() => engine.stop());
+  await engine.syncOnce();
+  networkUp = false;
+  await checkTaskFiles(win, WIN_USER, sample);
+  networkUp = true;
+  const local = win.prepare("SELECT path FROM task_attachments WHERE id=?").get(sample.image) as { path: string };
+  await deleteAttachmentObject(local.path);
+  await engine.syncOnce();
+  await checkTaskFiles(win, WIN_USER, sample);
+  // 旧库升级时可能只剩元数据，没有任何已确认传输记录。
+  const restored = win.prepare("SELECT path FROM task_attachments WHERE id=?").get(sample.image) as { path: string };
+  await deleteAttachmentObject(restored.path);
+  win.prepare("DELETE FROM task_attachment_sync WHERE id=?").run(sample.image);
+  await engine.syncOnce();
+  await checkTaskFiles(win, WIN_USER, sample);
+});
+
+test("DCC-002 / DCC-003: a desktop retries offline task files after restart and a second device reads the bytes", async (t) => {
+  const win = openLocalDb("task-upload", WIN_USER);
+  const progress = await downloadToWindows(win);
+  const sample = await seedTaskFiles(win, WIN_USER);
+  const broken = engineFor(win, progress, WIN_USER, taskClient(async (url, init) => {
+    if (init?.method === "PUT") throw new TypeError("offline");
+    return (nasFetch as unknown as typeof fetch)(url, init);
+  }));
+  await broken.syncOnce();
+  broken.stop();
+  assert.ok(nas.prepare("SELECT 1 FROM tasks WHERE id=?").get(sample.task));
+  assert.equal(nas.prepare("SELECT 1 FROM task_attachments WHERE id=?").get(sample.image), undefined);
+  assert.deepEqual(await readAttachmentObject(sample.image), imageBytes);
+  // 关闭并重新打开数据库，确认失败意图不依赖引擎内存。
+  const file = win.name;
+  win.close();
+  const restarted = new Database(file);
+  ensureNormalizedSearchFts(restarted);
+  installNotebookTreeIntegrityGuards(restarted);
+  const retry = engineFor(restarted, progress, WIN_USER, taskClient());
+  t.after(() => { retry.stop(); restarted.close(); });
+  await retry.syncOnce();
+  await checkTaskFiles(nas, NAS_USER, sample);
+  const response = await nasApp.request(`/api/task-attachments/${sample.image}`);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), imageBytes);
+  const second = await secondDevice();
+  second.engine.stop();
+  const engine = engineFor(second.db, second.progress, PHONE_USER, taskClient());
+  t.after(() => engine.stop());
+  await engine.syncOnce();
+  await checkTaskFiles(second.db, PHONE_USER, sample);
+});
+
+test("DCC-006: task file transfers reject another account and unsafe uploads", async () => {
+  const { image, task } = await seedTaskFiles(nas, NAS_USER);
+  const base = "/api/sync/v2/task-blobs/";
+  const other = { Authorization: `Bearer ${OTHER_NAS_USER}`, "X-Task-Id": task };
+  assert.equal((await nasApp.request(base + image)).status, 200);
+  assert.equal((await nasApp.request(base + image, { headers: other })).status, 404);
+  assert.equal((await nasApp.request(base + image, { method: "DELETE", headers: other })).status, 403);
+  const headers = { "X-Task-Id": task, "X-Blob-Filename": "bad.exe", "Content-Type": "application/octet-stream" };
+  assert.equal((await nasApp.request(base + randomUUID(), { method: "PUT", headers, body: "bad" })).status, 415);
+});
+
+test("DCC-007: only an explicit task attachment deletion removes a synced replica", async (t) => {
+  const sample = await seedTaskFiles(nas, NAS_USER);
+  const win = openLocalDb("task-delete", WIN_USER);
+  const engine = engineFor(win, await downloadToWindows(win), WIN_USER, taskClient());
+  t.after(() => engine.stop());
+  await engine.syncOnce();
+  await checkTaskFiles(win, WIN_USER, sample);
+  nas.prepare("DELETE FROM task_attachments WHERE id=?").run(sample.file);
+  const res = await nasApp.request(`/api/task-attachments/${sample.image}`, { method: "DELETE" });
+  assert.equal(res.status, 200);
+  await engine.syncOnce();
+  assert.ok(win.prepare("SELECT 1 FROM task_attachments WHERE id=?").get(sample.file));
+  assert.equal(win.prepare("SELECT 1 FROM task_attachments WHERE id=?").get(sample.image), undefined);
+  await engine.syncOnce();
+  assert.equal(nas.prepare("SELECT 1 FROM task_attachments WHERE id=?").get(sample.image), undefined);
+});
+
+test("DCC-006: another profile never inherits pending task uploads and viewers cannot write", async (t) => {
+  const win = openLocalDb("task-profile", WIN_USER);
+  const progress = await downloadToWindows(win);
+  const sample = await seedTaskFiles(win, WIN_USER);
+  const other = createProfile(win, { name: "other", serverUrl: "http://other.test", localUserId: WIN_USER });
+  switchActiveProfile(win, other.id);
+  const target = { profileId: other.id, userId: WIN_USER, workspaceId: null, scopeKey: "personal", upload: true, stopped: () => false };
+  await syncTaskBlobs(win, taskClient(), target);
+  assert.deepEqual(requestLog.filter(req => req.method === "PUT"), []);
+  assert.deepEqual(win.prepare("SELECT status,profileId FROM task_attachment_sync WHERE id=?").get(sample.image),
+    { status: "pending", profileId: progress.profileId });
+
+  const workspace = randomUUID();
+  const viewer = randomUUID();
+  nas.prepare("INSERT INTO users(id,username,passwordHash) VALUES (?,?,'x')").run(viewer, viewer);
+  nas.prepare("INSERT INTO workspaces(id,name,ownerId) VALUES (?,'Team',?)").run(workspace, viewer);
+  nas.prepare("INSERT INTO workspace_members(workspaceId,userId,role) VALUES (?,?,'viewer')").run(workspace, NAS_USER);
+  const team = await seedTaskFiles(nas, viewer);
+  nas.prepare("UPDATE tasks SET workspaceId=? WHERE id=?").run(workspace, team.task);
+  nas.prepare("UPDATE task_attachments SET workspaceId=? WHERE taskId=?").run(workspace, team.task);
+  t.after(() => { nas.prepare("DELETE FROM workspaces WHERE id=?").run(workspace); });
+  const client = taskClient();
+  const scope = `workspace:${workspace}`;
+  assert.equal((await client.taskRequest(team.image, "GET", "personal")).status, 404);
+  assert.equal((await client.taskRequest(team.image, "GET", scope)).status, 200);
+  for (const method of ["PUT", "DELETE"] as const) {
+    assert.equal((await client.taskRequest(team.image, method, scope, { headers: { "X-Task-Id": team.task } })).status, 403);
+  }
+  nas.prepare("UPDATE workspaces SET enabledFeatures=? WHERE id=?").run('{"tasks":false}', workspace);
+  assert.equal((await client.taskRequest("manifest", "GET", scope)).status, 403);
+  assert.equal((await client.taskRequest(team.image, "GET", scope)).status, 403);
+});
+
+test("DCC-003: corrupt task file bytes are retried and missing local records recover", async (t) => {
+  const sample = await seedTaskFiles(nas, NAS_USER);
+  const win = openLocalDb("task-corrupt", WIN_USER);
+  let corrupt = true;
+  const client = taskClient(async (url, init) => {
+    const result = await (nasFetch as unknown as typeof fetch)(url, init);
+    if (corrupt && String(url).includes(sample.image)) {
+      return new Response(new Uint8Array(imageBytes.length), { headers: result.headers });
+    }
+    return result;
+  });
+  const engine = engineFor(win, await downloadToWindows(win), WIN_USER, client);
+  t.after(() => engine.stop());
+  await engine.syncOnce();
+  assert.equal(win.prepare("SELECT 1 FROM task_attachments WHERE id=?").get(sample.image), undefined);
+  corrupt = false;
+  await engine.syncOnce();
+  await checkTaskFiles(win, WIN_USER, sample);
+  win.prepare("DELETE FROM task_attachments WHERE id=?").run(sample.image);
+  await engine.syncOnce();
+  await checkTaskFiles(win, WIN_USER, sample);
+});
+
+test("DCC-007: deleting a downloaded file on the desktop reaches the NAS without a repeat download", async (t) => {
+  const sample = await seedTaskFiles(nas, NAS_USER);
+  const win = openLocalDb("task-delete-local", WIN_USER);
+  const engine = engineFor(win, await downloadToWindows(win), WIN_USER, taskClient());
+  t.after(() => engine.stop());
+  await engine.syncOnce();
+  const row = win.prepare("SELECT id,taskId,path FROM task_attachments WHERE id=?").get(sample.image) as { id: string; taskId: string; path: string };
+  await deleteTaskAttachment(win, row, WIN_USER);
+  await engine.syncOnce();
+  await engine.syncOnce();
+  for (const db of [win, nas]) {
+    assert.equal(db.prepare("SELECT 1 FROM task_attachments WHERE id=?").get(sample.image), undefined);
+    assert.deepEqual(db.prepare("SELECT status FROM task_attachment_sync WHERE id=?").get(sample.image), { status: "deleted" });
+    assert.ok(db.prepare("SELECT 1 FROM task_attachments WHERE id=?").get(sample.file));
+  }
+});
+
+test("DCC-001: a quick-add image bound after task sync is backfilled when the server upgrades", async (t) => {
+  const form = new FormData();
+  form.append("file", new File([imageBytes], "截图.png", { type: "image/png" }));
+  const uploaded = await nasApp.request("/api/task-attachments", { method: "POST", body: form });
+  assert.equal(uploaded.status, 201);
+  const { id, url } = await uploaded.json() as { id: string; url: string };
+  const title = `截图 ![截图](${url})`;
+  const res = await nasApp.request("/api/tasks", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }),
+  });
+  assert.equal(res.status, 201);
+  const task = await res.json() as { id: string };
+  const win = openLocalDb("task-quick-add", WIN_USER);
+  const engine = engineFor(win, await downloadToWindows(win), WIN_USER, taskClient());
+  t.after(() => { setSyncBroadcaster(null); engine.stop(); });
+  const local = win.prepare("SELECT path FROM task_attachments WHERE id=? AND taskId=?");
+  await engine.syncOnce();
+  assert.deepEqual(win.prepare("SELECT title FROM tasks WHERE id=?").get(task.id), { title });
+  assert.equal(local.get(id, task.id), undefined);
+  const bind = await nasApp.request(`/api/task-attachments/${id}/bind`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskId: task.id }),
+  });
+  assert.equal(bind.status, 200);
+  legacyTaskServer = true;
+  requestLog.length = 0;
+  await engine.syncOnce();
+  assert.equal(requestLog.some(req => req.path.includes("/task-blobs/")), false);
+  legacyTaskServer = false;
+  const notices: unknown[] = [];
+  setSyncBroadcaster((userId, message) => {
+    if ((message as { attachmentTaskIds?: string[] }).attachmentTaskIds) notices.push({ userId, message });
+  });
+  await engine.syncOnce();
+  assert.deepEqual(notices, [{ userId: WIN_USER, message: { type: "tasks:changed", workspaceId: null, attachmentTaskIds: [task.id] } }]);
+  const row = local.get(id, task.id) as { path: string };
+  assert.deepEqual(await readAttachmentObject(row.path), imageBytes);
 });
