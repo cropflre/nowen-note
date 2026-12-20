@@ -5,6 +5,8 @@ import { UserPreferencesProvider, useUserPreferences } from "../useUserPreferenc
 import { DEFAULT_USER_PREFERENCES, readAccountPreferenceCache } from "@/lib/userPreferenceAccountCache";
 import { enterMobileLocalMode, requestMobileAccountLogin, MOBILE_LOCAL_USER_ID } from "@/lib/mobileLocalMode";
 import { setMobileSyncEnabled } from "@/lib/mobileSyncStatus";
+import { SERVER_ENDPOINT_CHANGED_EVENT } from "@/lib/serverEndpointState";
+import { SERVER_URL_CHANGED_EVENT } from "@/lib/api.impl";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: { getUserPreferences: mocks.get, updateUserPreferences: mocks.put } }));
@@ -131,5 +133,30 @@ describe("account preferences across Android device-only mode", () => {
     });
     await act(async () => finish(remote()));
     expect(preferences.prefs.codeBlockTheme).toBe("github-light");
+  });
+
+  it("re-syncs account preferences when server endpoint, server URL, or foreground visibility changes", async () => {
+    mocks.get.mockRejectedValueOnce(new Error("public proxy unreachable on LAN"));
+    await mount();
+    expect(preferences.prefs.timeZone).toBe(DEFAULT_USER_PREFERENCES.timeZone);
+
+    mocks.get.mockResolvedValueOnce({ ...remote(), timeZone: "Asia/Shanghai", revision: 9 });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(SERVER_ENDPOINT_CHANGED_EVENT, { detail: { serverUrl: "https://nas.test" } }));
+    });
+    expect(preferences.prefs.timeZone).toBe("Asia/Shanghai");
+
+    mocks.get.mockResolvedValueOnce({ ...remote(), timeZone: "Asia/Tokyo", revision: 10 });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(SERVER_URL_CHANGED_EVENT, { detail: { serverUrl: "http://192.168.1.2:3000" } }));
+    });
+    expect(preferences.prefs.timeZone).toBe("Asia/Tokyo");
+
+    mocks.get.mockResolvedValueOnce({ ...remote(), timeZone: "UTC", revision: 11 });
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(preferences.prefs.timeZone).toBe("UTC");
   });
 });

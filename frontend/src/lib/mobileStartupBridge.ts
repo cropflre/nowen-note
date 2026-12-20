@@ -317,6 +317,20 @@ async function getBootstrap(
   return entry.promise.catch(() => null);
 }
 
+export function isCompleteBootstrapPreferences(
+  preferences: unknown,
+): preferences is Record<string, unknown> {
+  if (!preferences || typeof preferences !== "object" || Array.isArray(preferences)) return false;
+  const candidate = preferences as Record<string, unknown>;
+  return (
+    typeof candidate.revision === "number"
+    && Number.isInteger(candidate.revision)
+    && candidate.revision >= 0
+    && typeof candidate.userId === "string"
+    && candidate.userId.length > 0
+  );
+}
+
 function dataForTarget(
   payload: MobileBootstrapPayload,
   target: BootstrapTarget,
@@ -331,7 +345,9 @@ function dataForTarget(
   }
   if (target === "shared-note-ids") return payload.sharedNoteIds;
   if (target === "shared-notebooks") return payload.sharedNotebooks;
-  if (target === "preferences") return payload.preferences;
+  if (target === "preferences") {
+    return isCompleteBootstrapPreferences(payload.preferences) ? payload.preferences : null;
+  }
   return null;
 }
 
@@ -371,6 +387,8 @@ export function installMobileStartupBridge(): (() => void) | null {
     "nowen:knowledge-tree-password-locked",
     "nowen:token-changed",
     "nowen:knowledge-tree-changed",
+    "nowen:server-url-changed",
+    "nowen:server-endpoint-changed",
   ];
   sessionEvents.forEach((event) => window.addEventListener(event, onPermissionChanged));
   const bridgedFetch: FetchFn = async (input, init) => {

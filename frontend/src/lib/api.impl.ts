@@ -933,10 +933,17 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
         return null;
       }
     };
+    const requestInit: RequestInit = {
+      ...restOptions,
+      ...(method === "GET" && url === "/user-preferences" && restOptions.cache === undefined
+        ? { cache: "no-store" }
+        : {}),
+      signal: linkedController.signal,
+    };
     try {
       res = await fetchWithAuthRefresh(
         fullUrl,
-        { ...restOptions, signal: linkedController.signal, headers: buildHeaders(true) },
+        { ...requestInit, headers: buildHeaders(true) },
         requestBaseUrl,
       );
     } catch (firstErr: any) {
@@ -952,7 +959,7 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
         try {
           res = await fetchWithAuthRefresh(
             fullUrl,
-            { ...restOptions, signal: linkedController.signal, headers: buildHeaders(false) },
+            { ...requestInit, headers: buildHeaders(false) },
             requestBaseUrl,
           );
           // eslint-disable-next-line no-console

@@ -207,6 +207,7 @@ const SCHEMA_V1_STATEMENTS = [
     content TEXT NOT NULL DEFAULT '{}',
     contentText TEXT NOT NULL DEFAULT '',
     contentFormat TEXT NOT NULL DEFAULT 'tiptap-json',
+    noteType TEXT NOT NULL DEFAULT 'normal',
     colorMark TEXT,
     isPinned INTEGER NOT NULL DEFAULT 0 CHECK (isPinned IN (0, 1)),
     isFavorite INTEGER NOT NULL DEFAULT 0 CHECK (isFavorite IN (0, 1)),
@@ -680,6 +681,18 @@ async function ensureDiaryAttachmentsColumn(raw: SQLiteDBConnection): Promise<vo
   }
 }
 
+/**
+ * 笔记业务类型（Excel / 轻量表格 / Word / PPT / 日记）。纯增量列且带安全默认值，
+ * 保持 user_version 不变，避免热更新回退时触发旧版库保护页（DCC-013）。
+ */
+async function ensureNoteTypeColumn(raw: SQLiteDBConnection): Promise<void> {
+  const rows = await raw.query("PRAGMA table_info(notes)");
+  const columns = new Set((rows.values || []).map((row) => String(row.name || "")));
+  if (columns.size > 0 && !columns.has("noteType")) {
+    await raw.execute("ALTER TABLE notes ADD COLUMN noteType TEXT NOT NULL DEFAULT 'normal'", false);
+  }
+}
+
 async function upgradeTaskRecurrence(raw: SQLiteDBConnection): Promise<void> {
   const rows = await raw.query("PRAGMA table_info(tasks)");
   const columns = new Set((rows.values || []).map(row => String(row.name)));
@@ -773,6 +786,7 @@ class NativeDatabaseImpl implements NativeDatabase {
           await executeSchemaStatements(this.raw, NATIVE_TASK_DELETION_STATEMENTS);
           for (const statement of NATIVE_ENCRYPTED_NOTE_GUARDS) await this.raw.execute(statement, false);
           await ensureDiaryAttachmentsColumn(this.raw);
+          await ensureNoteTypeColumn(this.raw);
           await this.raw.run(
             `INSERT INTO native_runtime_meta (key, value, updatedAt)
              VALUES ('accountHash', ?, datetime('now'))`,
@@ -837,6 +851,7 @@ class NativeDatabaseImpl implements NativeDatabase {
         }
         if (version < 12) await upgradeSignedTreeOrdering(this.raw);
         await ensureDiaryAttachmentsColumn(this.raw);
+        await ensureNoteTypeColumn(this.raw);
         await this.raw.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`, false);
       });
     });

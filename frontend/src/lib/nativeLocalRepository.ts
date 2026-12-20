@@ -20,8 +20,16 @@ import { nativeTreeLifecycleOverrides, writeNativePersonalTreeLifecycle } from "
 
 type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment" | "task";
 
-const NOTE_LIST_METADATA_COLUMNS = `n.id,n.userId,n.notebookId,n.workspaceId,n.title,n.contentFormat,n.colorMark,
+const NOTE_LIST_METADATA_COLUMNS = `n.id,n.userId,n.notebookId,n.workspaceId,n.title,n.contentFormat,n.noteType,n.colorMark,
   n.isPinned,n.isFavorite,n.isLocked,n.isArchived,n.isTrashed,n.version,n.sortOrder,n.createdAt,n.updatedAt`;
+
+const VALID_NOTE_TYPES = new Set<NonNullable<Note["noteType"]>>(["normal", "word", "ppt", "journal", "sheet", "excel"]);
+
+function normalizeNativeNoteType(value: unknown): NonNullable<Note["noteType"]> {
+  return typeof value === "string" && VALID_NOTE_TYPES.has(value as NonNullable<Note["noteType"]>)
+    ? (value as NonNullable<Note["noteType"]>)
+    : "normal";
+}
 // Bound previews in SQLite, before the native bridge serializes its query result.
 // Bulk AI tags also consume the first 2000 characters from list items.
 const NOTE_LIST_COLUMNS = `${NOTE_LIST_METADATA_COLUMNS},substr(n.contentText,1,2000) AS contentText`;
@@ -150,6 +158,58 @@ export class NativeLocalRepository implements LocalRepository {
 
   async listNotesForWorkspace(workspaceId: string | undefined, query: NoteQuery = {}): Promise<NoteListItem[]> {
     return this.listNotes(query, this.scopeFromWorkspace(workspaceId).scopeKey);
+  }
+
+  /**
+   * 仅用服务端已下发的目录元数据回补本地历史缺失的 noteType（如升级前已同步的 Excel/表格笔记），
+   * 不修改 version、updatedAt、正文或 Outbox，避免产生伪编辑或触发冲突。
+   */
+  async backfillRemoteNoteTypes(
+    workspaceId: string | undefined,
+    items: Array<{ noteId: string; noteType?: unknown }>,
+  ): Promise<number> {
+    const valid = items
+      .filter((item) => typeof item.noteId === "string" && item.noteId && typeof item.noteType === "string" && VALID_NOTE_TYPES.has(item.noteType as NonNullable<Note["noteType"]>))
+      .map((item) => ({ noteId: item.noteId, noteType: item.noteType as NonNullable<Note["noteType"]> }));
+    if (!valid.length) return 0;
+    const { scopeKey } = this.scopeFromWorkspace(workspaceId);
+    return this.db.transaction(async (tx) => {
+      let updated = 0;
+      for (const item of valid) {
+        const res = await tx.run(
+          "UPDATE notes SET noteType=? WHERE scopeKey=? AND id=? AND noteType<>?",
+          [item.noteType, scopeKey, item.noteId, item.noteType],
+        );
+        updated += res.changes;
+      }
+      return updated;
+    });
+  }
+
+  /** 启动时用已缓存的服务端目录快照回补升级前落库的 noteType，离线也能直接识别 Excel/表格。 */
+  async backfillNoteTypesFromCachedTreeSnapshots(): Promise<number> {
+    const rows = await this.db.query<{ key: string; value: string }>(
+      "SELECT key, value FROM native_runtime_meta WHERE key LIKE 'knowledgeTreeSnapshot:v1:%'",
+    );
+    if (!rows.length) return 0;
+    let total = 0;
+    for (const row of rows) {
+      const match = row.key.match(/^knowledgeTreeSnapshot:v1:([^:]+):[01]$/);
+      if (!match) continue;
+      const scopePart = match[1];
+      const workspaceId = scopePart.startsWith("workspace:") ? scopePart.slice("workspace:".length) : "personal";
+      try {
+        const nodes = JSON.parse(row.value) as Array<{ resourceType?: unknown; resourceId?: unknown; noteType?: unknown }>;
+        if (!Array.isArray(nodes)) continue;
+        const special = nodes
+          .filter((node) => node?.resourceType === "note" && typeof node.resourceId === "string" && typeof node.noteType === "string" && node.noteType !== "normal")
+          .map((node) => ({ noteId: node.resourceId as string, noteType: node.noteType }));
+        if (special.length) total += await this.backfillRemoteNoteTypes(workspaceId, special);
+      } catch {
+        // 损坏的缓存快照忽略即可；联机加载知识树时会刷新。
+      }
+    }
+    return total;
   }
 
   /** 快速新建的笔记可能还没有树节点，仅允许本机未发送标记对应的笔记按笔记本归类。 */
@@ -581,9 +641,10 @@ export class NativeLocalRepository implements LocalRepository {
       for(const row of notes){
         const id=noteMap.get(String(row.id))!;const notebookId=notebookMap.get(String(row.notebookId));if(!notebookId)continue;const createdAt=now();
         const content=relink(row["content"]),contentText=relink(row["contentText"]);
-        const payload: Record<string, unknown> & { id: string }={...row,id,scopeKey:"personal",workspaceId:null,userId:this.userId,notebookId,content,contentText,title:`${String(row.title||"无标题笔记")}（工作区副本）`,version:1,createdAt,updatedAt:createdAt};
-        await tx.run(`INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,colorMark,isPinned,isFavorite,isLocked,isArchived,isTrashed,trashedAt,version,sortOrder,createdAt,updatedAt)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,[id,"personal",null,this.userId,notebookId,payload.title,content,contentText,row["contentFormat"],row["colorMark"]??null,row["isPinned"],row["isFavorite"],row["isLocked"],row["isArchived"],row["isTrashed"],row["trashedAt"],1,row["sortOrder"],createdAt,createdAt]);
+        const noteType = normalizeNativeNoteType(row["noteType"]);
+        const payload: Record<string, unknown> & { id: string }={...row,id,scopeKey:"personal",workspaceId:null,userId:this.userId,notebookId,content,contentText,noteType,title:`${String(row.title||"无标题笔记")}（工作区副本）`,version:1,createdAt,updatedAt:createdAt};
+        await tx.run(`INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,noteType,colorMark,isPinned,isFavorite,isLocked,isArchived,isTrashed,trashedAt,version,sortOrder,createdAt,updatedAt)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,[id,"personal",null,this.userId,notebookId,payload.title,content,contentText,row["contentFormat"],noteType,row["colorMark"]??null,row["isPinned"],row["isFavorite"],row["isLocked"],row["isArchived"],row["isTrashed"],row["trashedAt"],1,row["sortOrder"],createdAt,createdAt]);
         await this.enqueue(tx,"note",id,"upsert",payload,undefined,"personal");
       }
       for(const row of noteTags){const noteId=noteMap.get(row.noteId),tagId=tagMap.get(row.tagId);if(!noteId||!tagId)continue;
@@ -666,16 +727,16 @@ export class NativeLocalRepository implements LocalRepository {
       id: input.id, scopeKey: scope.scopeKey, workspaceId: scope.workspaceId,
       userId: this.userId, notebookId: input.notebookId || "", title: input.title || "无标题笔记",
       content: input.content ?? "{}", contentText: input.contentText ?? "",
-      contentFormat: input.contentFormat || "tiptap-json", colorMark: input.colorMark ?? null, isPinned: bool(input.isPinned),
+      contentFormat: input.contentFormat || "tiptap-json", noteType: normalizeNativeNoteType(input.noteType), colorMark: input.colorMark ?? null, isPinned: bool(input.isPinned),
       isFavorite: bool(input.isFavorite), isLocked: bool(input.isLocked),
       isArchived: bool(input.isArchived), isTrashed: bool(input.isTrashed),
       trashedAt: input.trashedAt ?? null, version: Math.max(1, input.version || 1),
       sortOrder: input.sortOrder || 0, createdAt: input.createdAt || savedAt, updatedAt: savedAt,
     };
     await tx.run(`INSERT INTO notes (
-        id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,colorMark,
+        id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,noteType,colorMark,
         isPinned,isFavorite,isLocked,isArchived,isTrashed,trashedAt,version,sortOrder,createdAt,updatedAt
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, Object.values(row));
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, Object.values(row));
     if (localCreation) {
       await tx.run(`INSERT INTO native_runtime_meta (key,value,updatedAt) VALUES (?,'1',?)
         ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt`, [unsentLocalNoteKey(scope.scopeKey, input.id), savedAt]);
@@ -775,16 +836,16 @@ export class NativeLocalRepository implements LocalRepository {
       // An editor can flush the same snapshot twice while the device is behind.
       // A redundant upsert would conflict with (and block) the next remote body.
       const fields = [
-        "notebookId", "title", "content", "contentText", "contentFormat", "colorMark", "isPinned",
+        "notebookId", "title", "content", "contentText", "contentFormat", "noteType", "colorMark", "isPinned",
         "isFavorite", "isLocked", "isArchived", "isTrashed", "trashedAt", "sortOrder",
       ] as const;
       if (fields.every((field) => next[field] === current[field])) {
         return { id, savedAt: current.updatedAt };
       }
-      const changed = await tx.run(`UPDATE notes SET notebookId=?,title=?,content=?,contentText=?,contentFormat=?,colorMark=?,
+      const changed = await tx.run(`UPDATE notes SET notebookId=?,title=?,content=?,contentText=?,contentFormat=?,noteType=?,colorMark=?,
         isPinned=?,isFavorite=?,isLocked=?,isArchived=?,isTrashed=?,trashedAt=?,version=?,sortOrder=?,updatedAt=?
         WHERE scopeKey=? AND id=?${encrypted ? " AND version=?" : ""}`, [
-        next.notebookId, next.title, next.content, next.contentText, next.contentFormat || "tiptap-json", next.colorMark ?? null,
+        next.notebookId, next.title, next.content, next.contentText, next.contentFormat || "tiptap-json", normalizeNativeNoteType(next.noteType), next.colorMark ?? null,
         bool(next.isPinned), bool(next.isFavorite), bool(next.isLocked), bool(next.isArchived),
         bool(next.isTrashed), next.trashedAt, next.version, next.sortOrder || 0, next.updatedAt,
         scope.scopeKey, id, ...(encrypted ? [current.version] : []),

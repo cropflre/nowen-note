@@ -83,10 +83,11 @@ function noteNode(item: NoteListItem, deviceOnly: boolean): KnowledgeTreeNode {
     workspaceId: item.workspaceId,
     scopeKey: scopeKey(item.userId, item.workspaceId),
     parentId: `notebook:${item.notebookId}`,
-    nodeType: item.contentFormat === "markdown" ? "markdown" : "note",
+    nodeType: item.noteType === "word" ? "word" : item.contentFormat === "markdown" ? "markdown" : "note",
     resourceType: "note",
     resourceId: item.id,
     title: item.title,
+    noteType: item.noteType || "normal",
     isPinned: item.isPinned,
     isFavorite: item.isFavorite,
     isLocked: item.isLocked,
@@ -306,6 +307,14 @@ export function installMobileLocalKnowledgeTreeBridge(
       try {
         const result = await remote();
         if (!validNodes(result.nodes)) throw new Error("服务器知识树数据空间不匹配");
+        if (typeof repository.backfillRemoteNoteTypes === "function") {
+          const noteTypes = result.nodes
+            .filter((node) => node.resourceType === "note" && node.resourceId && node.noteType)
+            .map((node) => ({ noteId: node.resourceId, noteType: node.noteType }));
+          if (noteTypes.length) {
+            void repository.backfillRemoteNoteTypes(workspaceId, noteTypes).catch(() => undefined);
+          }
+        }
         if (db) {
           try {
             // 在线解锁确认不能进入离线快照；离线仍需逐篇服务端授权。
@@ -343,7 +352,17 @@ export function installMobileLocalKnowledgeTreeBridge(
           if (cached) {
             try {
               const nodes = JSON.parse(cached.value) as unknown;
-              if (validNodes(nodes)) return present({ nodes }, false);
+              if (validNodes(nodes)) {
+                if (typeof repository.backfillRemoteNoteTypes === "function") {
+                  const noteTypes = nodes
+                    .filter((node) => node.resourceType === "note" && node.resourceId && node.noteType)
+                    .map((node) => ({ noteId: node.resourceId, noteType: node.noteType }));
+                  if (noteTypes.length) {
+                    void repository.backfillRemoteNoteTypes(workspaceId, noteTypes).catch(() => undefined);
+                  }
+                }
+                return present({ nodes }, false);
+              }
             } catch { /* 损坏的快照不能证明目录没有密码。 */ }
           }
         }

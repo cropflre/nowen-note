@@ -31,6 +31,7 @@ import {
 } from "@/lib/userPreferenceAccountCache";
 import { isAndroidNativeRuntime, isMobileLocalMode, MOBILE_LOCAL_USER_ID, MOBILE_LOCAL_MODE_CHANGED_EVENT } from "@/lib/mobileLocalMode";
 import { isMobileSyncEnabled, MOBILE_SYNC_SETTINGS_CHANGED_EVENT } from "@/lib/mobileSyncStatus";
+import { SERVER_ENDPOINT_CHANGED_EVENT } from "@/lib/serverEndpointState";
 import { setCodeBlockCollapseMode } from "@/lib/codeBlockPresentation";
 import { setAppTimeZone } from "@/lib/dateTime";
 import { normalizeTimeZonePreference } from "@/lib/timeZones";
@@ -370,17 +371,26 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
 
   useEffect(() => {
     void syncFromServer();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void syncFromServer();
+    };
     window.addEventListener("nowen:token-changed", syncFromServer);
+    window.addEventListener("nowen:server-url-changed", syncFromServer);
+    window.addEventListener(SERVER_ENDPOINT_CHANGED_EVENT, syncFromServer);
     window.addEventListener(MOBILE_LOCAL_MODE_CHANGED_EVENT, syncFromServer);
     window.addEventListener(MOBILE_SYNC_SETTINGS_CHANGED_EVENT, syncFromServer);
     window.addEventListener("online", syncFromServer);
     window.addEventListener("focus", syncFromServer);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("nowen:token-changed", syncFromServer);
+      window.removeEventListener("nowen:server-url-changed", syncFromServer);
+      window.removeEventListener(SERVER_ENDPOINT_CHANGED_EVENT, syncFromServer);
       window.removeEventListener(MOBILE_LOCAL_MODE_CHANGED_EVENT, syncFromServer);
       window.removeEventListener(MOBILE_SYNC_SETTINGS_CHANGED_EVENT, syncFromServer);
       window.removeEventListener("online", syncFromServer);
       window.removeEventListener("focus", syncFromServer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [syncFromServer]);
 

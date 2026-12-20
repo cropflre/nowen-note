@@ -15,6 +15,7 @@ export interface ExcelDocument {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers || {});
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init?.body !== undefined) headers.set("Content-Type", "application/json");

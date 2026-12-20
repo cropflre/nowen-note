@@ -1,6 +1,7 @@
 import { isAndroidNativeRuntime } from "./androidNativeHttpBridge";
 import {
   classifyMobileBootstrapTarget,
+  isCompleteBootstrapPreferences,
   selectNotesFromBootstrap,
   type MobileBootstrapPayload,
 } from "./mobileStartupBridge";
@@ -119,7 +120,9 @@ function dataForTarget(
   }
   if (target === "shared-note-ids") return payload.sharedNoteIds;
   if (target === "shared-notebooks") return payload.sharedNotebooks;
-  if (target === "preferences") return payload.preferences;
+  if (target === "preferences") {
+    return isCompleteBootstrapPreferences(payload.preferences) ? payload.preferences : null;
+  }
   return null;
 }
 
@@ -284,6 +287,8 @@ export function installMobileWebStartupBridge(
     "nowen:knowledge-tree-password-locked",
     "nowen:token-changed",
     "nowen:knowledge-tree-changed",
+    "nowen:server-url-changed",
+    "nowen:server-endpoint-changed",
   ];
   sessionEvents.forEach((event) => window.addEventListener(event, onPermissionChanged));
   const bridgedFetch: FetchFn = async (input, init) => {

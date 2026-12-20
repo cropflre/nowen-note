@@ -215,15 +215,18 @@ async function importIndexedDbCache(
         [scope.scopeKey,note.notebookId],
       ))[0];
       if (!notebookExists) continue;
+      const noteType = note.noteType === "word" || note.noteType === "ppt" || note.noteType === "journal" || note.noteType === "sheet" || note.noteType === "excel"
+        ? note.noteType
+        : "normal";
       await tx.run(`INSERT INTO notes (
-        id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,isPinned,isFavorite,isLocked,isArchived,isTrashed,trashedAt,version,sortOrder,createdAt,updatedAt
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scopeKey,id) DO UPDATE SET
+        id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,noteType,isPinned,isFavorite,isLocked,isArchived,isTrashed,trashedAt,version,sortOrder,createdAt,updatedAt
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scopeKey,id) DO UPDATE SET
         notebookId=excluded.notebookId,title=excluded.title,content=excluded.content,contentText=excluded.contentText,
-        contentFormat=excluded.contentFormat,isPinned=excluded.isPinned,isFavorite=excluded.isFavorite,
+        contentFormat=excluded.contentFormat,noteType=excluded.noteType,isPinned=excluded.isPinned,isFavorite=excluded.isFavorite,
         isLocked=excluded.isLocked,isArchived=excluded.isArchived,isTrashed=excluded.isTrashed,
         trashedAt=excluded.trashedAt,version=excluded.version,sortOrder=excluded.sortOrder,updatedAt=excluded.updatedAt`, [
         note.id,scope.scopeKey,scope.workspaceId,note.userId || userId,note.notebookId,note.title || "无标题笔记",
-        note.content ?? "{}",note.contentText ?? "",note.contentFormat || "tiptap-json",note.isPinned || 0,
+        note.content ?? "{}",note.contentText ?? "",note.contentFormat || "tiptap-json",noteType,note.isPinned || 0,
         note.isFavorite || 0,note.isLocked || 0,note.isArchived || 0,note.isTrashed || 0,note.trashedAt || null,
         note.version || 1,note.sortOrder || 0,note.createdAt || now(),note.updatedAt || now(),
       ]);
@@ -540,6 +543,7 @@ async function configureRuntime(): Promise<void> {
         getScopeKey: () => "personal",
       });
       await repository.warmAttachmentUrls();
+    await repository.backfillNoteTypesFromCachedTreeSnapshots().catch(() => undefined);
       setLocalRepository(repository);
       setSyncLocalAdminAdapter(createDeviceOnlyAdminAdapter(repository));
       restoreBridge = installMobileLocalFirstBridge(repository,db,MOBILE_LOCAL_USER_ID);
@@ -617,6 +621,7 @@ async function configureRuntime(): Promise<void> {
       getScopeKey: () => getCurrentWorkspace(),requestSync: () => engine.requestSync(),
     });
     await repository.warmAttachmentUrls();
+    await repository.backfillNoteTypesFromCachedTreeSnapshots().catch(() => undefined);
     const [{ App }, { Network }] = await Promise.all([import("@capacitor/app"),import("@capacitor/network")]);
     endpoints = createMobileServerEndpointRuntime(serverUrl, Network, () => engine.requestSync(0));
     removeListeners.push(() => endpoints?.dispose());

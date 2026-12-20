@@ -1,9 +1,9 @@
-import { noteTypographySchema, type NoteTypography } from "../lib/noteTypography";
 import { Hono } from "hono";
 import { getDb } from "../db/schema";
 import { getUserWorkspaceRole } from "../middleware/acl";
 import { tagsRepository } from "../repositories";
 import { notebookRoleToPermission } from "../services/notebook-permissions";
+import { readPreferencePayload } from "./user-preferences-sync";
 import {
   canViewNoteThroughFolderPasswords,
   resolveUnlockedFolderNodeIds,
@@ -17,102 +17,8 @@ const app = new Hono();
 
 const NOTE_PREVIEW_CHARS = 280;
 
-type ReadingDensity = "cozy" | "compact";
-type EditorFontSize = 0 | 14 | 16 | 18 | 20 | 22 | 24;
-type MarkdownViewMode = "source" | "preview" | "split";
-type RemoteImagePasteMode = "localize" | "ask" | "keep-remote";
-
-type UserPreferences = {
-  noteTitleAsAppTitle: boolean;
-  outlineDefaultOpen: boolean;
-  lockOnOpen: boolean;
-  showNotesInNotebookTree: boolean;
-  readingDensity: ReadingDensity;
-  editorFontSize: EditorFontSize;
-  noteTypography: NoteTypography;
-  showNoteListUpdatedTime: boolean;
-  enableNoteTabs: boolean;
-  markdownDefaultViewMode: MarkdownViewMode;
-  remoteImagePasteMode: RemoteImagePasteMode;
-  showNoteListDividers: boolean;
-};
-
-const DEFAULT_PREFS: UserPreferences = {
-  noteTitleAsAppTitle: false,
-  outlineDefaultOpen: false,
-  lockOnOpen: false,
-  showNotesInNotebookTree: false,
-  readingDensity: "cozy",
-  editorFontSize: 0,
-  noteTypography: {},
-  showNoteListUpdatedTime: true,
-  enableNoteTabs: false,
-  markdownDefaultViewMode: "source",
-  remoteImagePasteMode: "localize",
-  showNoteListDividers: false,
-};
-
 function normalizeWorkspaceId(raw: string | null | undefined): string | null {
   return !raw || raw === "personal" ? null : raw;
-}
-
-function normalizePreferences(input: unknown): UserPreferences {
-  const raw = input && typeof input === "object" ? input as Partial<UserPreferences> : {};
-  return {
-    noteTitleAsAppTitle: typeof raw.noteTitleAsAppTitle === "boolean"
-      ? raw.noteTitleAsAppTitle
-      : DEFAULT_PREFS.noteTitleAsAppTitle,
-    outlineDefaultOpen: typeof raw.outlineDefaultOpen === "boolean"
-      ? raw.outlineDefaultOpen
-      : DEFAULT_PREFS.outlineDefaultOpen,
-    lockOnOpen: typeof raw.lockOnOpen === "boolean" ? raw.lockOnOpen : DEFAULT_PREFS.lockOnOpen,
-    showNotesInNotebookTree: typeof raw.showNotesInNotebookTree === "boolean"
-      ? raw.showNotesInNotebookTree
-      : DEFAULT_PREFS.showNotesInNotebookTree,
-    readingDensity: raw.readingDensity === "compact" || raw.readingDensity === "cozy"
-      ? raw.readingDensity
-      : DEFAULT_PREFS.readingDensity,
-    noteTypography: noteTypographySchema.safeParse(raw.noteTypography).data ?? {},
-    editorFontSize:
-      raw.editorFontSize === 0 || raw.editorFontSize === 14 || raw.editorFontSize === 16 ||
-      raw.editorFontSize === 18 || raw.editorFontSize === 20 || raw.editorFontSize === 22 ||
-      raw.editorFontSize === 24
-        ? raw.editorFontSize
-        : DEFAULT_PREFS.editorFontSize,
-    showNoteListUpdatedTime: typeof raw.showNoteListUpdatedTime === "boolean"
-      ? raw.showNoteListUpdatedTime
-      : DEFAULT_PREFS.showNoteListUpdatedTime,
-    enableNoteTabs: typeof raw.enableNoteTabs === "boolean"
-      ? raw.enableNoteTabs
-      : DEFAULT_PREFS.enableNoteTabs,
-    markdownDefaultViewMode:
-      raw.markdownDefaultViewMode === "source" ||
-      raw.markdownDefaultViewMode === "preview" ||
-      raw.markdownDefaultViewMode === "split"
-        ? raw.markdownDefaultViewMode
-        : DEFAULT_PREFS.markdownDefaultViewMode,
-    remoteImagePasteMode:
-      raw.remoteImagePasteMode === "localize" ||
-      raw.remoteImagePasteMode === "ask" ||
-      raw.remoteImagePasteMode === "keep-remote"
-        ? raw.remoteImagePasteMode
-        : DEFAULT_PREFS.remoteImagePasteMode,
-    showNoteListDividers: typeof raw.showNoteListDividers === "boolean"
-      ? raw.showNoteListDividers
-      : DEFAULT_PREFS.showNoteListDividers,
-  };
-}
-
-function readPreferences(userId: string): UserPreferences & { hasPreferences: boolean } {
-  const row = getDb()
-    .prepare("SELECT preferencesJson FROM user_preferences WHERE userId = ?")
-    .get(userId) as { preferencesJson: string } | undefined;
-  if (!row) return { ...DEFAULT_PREFS, hasPreferences: false };
-  try {
-    return { ...normalizePreferences(JSON.parse(row.preferencesJson)), hasPreferences: true };
-  } catch {
-    return { ...DEFAULT_PREFS, hasPreferences: true };
-  }
 }
 
 function listNotes(userId: string, workspaceId: string | null, unlockHeader?: string): any[] {
@@ -144,6 +50,7 @@ function listNotes(userId: string, workspaceId: string | null, unlockHeader?: st
       notes.createdAt,
       notes.updatedAt,
       notes.contentFormat,
+      notes.note_type AS noteType,
       users.username AS creatorName
     FROM notes
     LEFT JOIN users ON users.id = notes.userId
@@ -289,7 +196,7 @@ app.get("/", (c) => {
     tags,
     sharedNoteIds,
     sharedNotebooks: listSharedNotebooks(userId),
-    preferences: readPreferences(userId),
+    preferences: readPreferencePayload(userId),
   });
 });
 

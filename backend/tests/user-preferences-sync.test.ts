@@ -430,3 +430,43 @@ test("DCC-006: note typography is validated, isolated by account and resettable"
   assert.deepEqual((await requestJson("GET")).json.noteTypography, noteTypography);
   assert.deepEqual((await requestJson("PATCH", { noteTypography: {} })).json.noteTypography, {});
 });
+
+test("mobile-bootstrap returns complete synced preferences with revision and GET /user-preferences disables HTTP caching", async () => {
+  const saved = await requestJson("PUT", {
+    readingDensity: "compact",
+    hiddenNavigationModules: ["notifications", "finance", "apps"],
+    hiddenTaskCenterModules: ["habits", "stats"],
+    defaultEditorMode: "md",
+    codeBlockTheme: "dracula",
+    codeBlockCollapseMode: "collapsed",
+    codeBlockWordWrap: false,
+    noteListTitleOnly: true,
+    folderAutoLockMinutes: 30,
+    folderLockOnBackground: false,
+    journalLockOnEntry: true,
+    showTemplateManagement: false,
+    timeZone: "Asia/Shanghai",
+  });
+  assert.equal(saved.status, 200);
+
+  const directRes = await app.request("/user-preferences", {
+    method: "GET",
+    headers: { "X-User-Id": USER_ID },
+  });
+  assert.equal(directRes.status, 200);
+  assert.equal(directRes.headers.get("cache-control"), "private, no-store");
+  const directJson = await directRes.json() as Record<string, unknown>;
+
+  const bootstrapRes = await app.request("/user-preferences/mobile-bootstrap?workspaceId=personal", {
+    method: "GET",
+    headers: { "X-User-Id": USER_ID },
+  });
+  assert.equal(bootstrapRes.status, 200);
+  const bootstrapJson = await bootstrapRes.json() as { preferences: Record<string, unknown> };
+  assert.deepEqual(bootstrapJson.preferences, directJson);
+  assert.equal(bootstrapJson.preferences.revision, saved.json.revision);
+  assert.equal(bootstrapJson.preferences.userId, USER_ID);
+  assert.deepEqual(bootstrapJson.preferences.hiddenNavigationModules, ["notifications", "finance", "apps"]);
+  assert.equal(bootstrapJson.preferences.timeZone, "Asia/Shanghai");
+  assert.equal(bootstrapJson.preferences.codeBlockWordWrap, false);
+});

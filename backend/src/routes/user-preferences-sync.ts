@@ -385,7 +385,12 @@ function responsePayload(userId: string, state: PreferenceState, conflict = fals
   return { ...state.prefs, hasPreferences: state.hasPreferences, userId, revision: state.revision, fieldUpdatedAt: state.fieldUpdatedAt, updatedAt: state.updatedAt, conflict };
 }
 
+export function readPreferencePayload(userId: string) {
+  return responsePayload(userId, readPreferenceState(userId));
+}
+
 async function writePreferences(c: any) {
+  c.header("Cache-Control", "private, no-store");
   const userId = c.req.header("X-User-Id");
   if (!userId) return c.json({ error: "Unauthorized" }, 401);
   const body = await c.req.json().catch(() => ({}));
@@ -438,7 +443,8 @@ const app = new Hono();
 app.get("/", (c) => {
   const userId = c.req.header("X-User-Id");
   if (!userId) return c.json({ error: "Unauthorized" }, 401);
-  return c.json(responsePayload(userId, readPreferenceState(userId)));
+  c.header("Cache-Control", "private, no-store");
+  return c.json(readPreferencePayload(userId));
 });
 app.put("/", writePreferences);
 app.patch("/", writePreferences);

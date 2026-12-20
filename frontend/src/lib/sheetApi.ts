@@ -1,4 +1,5 @@
 import { getBaseUrl } from "@/lib/api";
+import { fetchWithAuthRefresh, getAccessToken } from "@/lib/authSession";
 import { normalizeSheetData, type SheetDataModel } from "@/lib/sheetModel";
 
 export interface SheetDocument {
@@ -11,15 +12,17 @@ export interface SheetDocument {
 }
 
 async function request<T>(noteId: string, init?: RequestInit): Promise<T> {
-  const token = localStorage.getItem("nowen-token") || "";
+  const token = getAccessToken();
   const headers = new Headers(init?.headers || {});
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init?.body !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${getBaseUrl()}/sheets/${encodeURIComponent(noteId)}`, {
+  const baseUrl = getBaseUrl();
+  const response = await fetchWithAuthRefresh(`${baseUrl}/sheets/${encodeURIComponent(noteId)}`, {
     ...init,
     headers,
     cache: "no-store",
-  });
+  }, baseUrl);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(payload?.error || `请求失败 (${response.status})`) as Error & { code?: string; payload?: unknown };

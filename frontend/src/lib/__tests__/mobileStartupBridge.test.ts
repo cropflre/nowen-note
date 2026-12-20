@@ -1,11 +1,30 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const capacitorState = vi.hoisted(() => ({
+  native: true,
+  platform: "android",
+}));
+
+vi.mock("@capacitor/core", () => ({
+  Capacitor: {
+    isNativePlatform: () => capacitorState.native,
+    getPlatform: () => capacitorState.platform,
+  },
+  CapacitorHttp: {
+    request: vi.fn(),
+  },
+}));
+
 import {
   classifyMobileBootstrapTarget,
+  clearMobileStartupCache,
+  installMobileStartupBridge,
   selectNotesFromBootstrap,
   type MobileBootstrapPayload,
 } from "@/lib/mobileStartupBridge";
+import { SERVER_ENDPOINT_CHANGED_EVENT } from "@/lib/serverEndpointState";
 
 const payload: MobileBootstrapPayload = {
   schemaVersion: 1,
@@ -101,5 +120,90 @@ describe("mobile startup bootstrap routing", () => {
       payload,
       new URL("https://nas.test/api/notes?workspaceId=workspace-1"),
     )).toBeNull();
+  });
+});
+
+describe("mobile startup preference fallback and endpoint invalidation", () => {
+  const originalFetch = window.fetch;
+
+  afterEach(() => {
+    clearMobileStartupCache();
+    window.fetch = originalFetch;
+    delete (window as typeof window & Record<string, unknown>).__nowenMobileStartupBridgeInstalled;
+    capacitorState.native = true;
+    capacitorState.platform = "android";
+    vi.restoreAllMocks();
+  });
+
+  it("falls through to /api/user-preferences when bootstrap preferences lack revision or userId", async () => {
+    const fullPreferences = {
+      readingDensity: "compact",
+      hiddenNavigationModules: ["finance"],
+      timeZone: "Asia/Shanghai",
+      hasPreferences: true,
+      userId: "user-1",
+      revision: 3,
+    };
+    const transport = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "https://nas.test/");
+      if (url.pathname === "/api/user-preferences/mobile-bootstrap") {
+        return new Response(JSON.stringify({
+          ...payload,
+          preferences: { readingDensity: "compact", hasPreferences: true },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.pathname === "/api/user-preferences") {
+        return new Response(JSON.stringify(fullPreferences), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`unexpected request: ${url.pathname}`);
+    });
+    window.fetch = transport as typeof fetch;
+
+    const cleanup = installMobileStartupBridge();
+    const res = await window.fetch("https://nas.test/api/user-preferences", {
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+    });
+    expect(await res.json()).toEqual(fullPreferences);
+    expect(transport).toHaveBeenCalledTimes(2);
+    cleanup?.();
+  });
+
+  it("invalidates startup cache when the resolved server endpoint changes", async () => {
+    let calls = 0;
+    const transport = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "https://nas.test/");
+      if (url.pathname === "/api/user-preferences/mobile-bootstrap") {
+        calls++;
+        return new Response(JSON.stringify({
+          ...payload,
+          preferences: {
+            readingDensity: calls === 1 ? "cozy" : "compact",
+            hasPreferences: true,
+            userId: "user-1",
+            revision: calls,
+          },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      throw new Error(`unexpected request: ${url.pathname}`);
+    });
+    window.fetch = transport as typeof fetch;
+
+    const cleanup = installMobileStartupBridge();
+    const first = await window.fetch("https://nas.test/api/user-preferences", {
+      headers: { Authorization: "Bearer token" },
+    });
+    expect((await first.json()).readingDensity).toBe("cozy");
+
+    window.dispatchEvent(new CustomEvent(SERVER_ENDPOINT_CHANGED_EVENT, { detail: { serverUrl: "https://nas.test" } }));
+
+    const second = await window.fetch("https://nas.test/api/user-preferences", {
+      headers: { Authorization: "Bearer token" },
+    });
+    expect((await second.json()).readingDensity).toBe("compact");
+    expect(calls).toBe(2);
+    cleanup?.();
   });
 });

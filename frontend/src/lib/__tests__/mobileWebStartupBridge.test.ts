@@ -30,7 +30,7 @@ const payload: MobileBootstrapPayload = {
   tags: [{ id: "tag-1", name: "Tag" }],
   sharedNoteIds: ["note-1"],
   sharedNotebooks: [],
-  preferences: { showNoteListUpdatedTime: true },
+  preferences: { showNoteListUpdatedTime: true, hasPreferences: true, userId: "user-1", revision: 1 },
 };
 
 const originalFetch = window.fetch;
@@ -195,6 +195,43 @@ describe("mobile web startup fetch coalescing", () => {
     });
 
     expect(await response.json()).toEqual([{ id: "legacy" }]);
+    expect(transport).toHaveBeenCalledTimes(2);
+    cleanup?.();
+  });
+
+  it("falls through to /api/user-preferences when bootstrap preferences omit revision or userId", async () => {
+    const fullPreferences = {
+      showNoteListUpdatedTime: true,
+      hiddenNavigationModules: ["finance"],
+      timeZone: "Asia/Shanghai",
+      hasPreferences: true,
+      userId: "user-1",
+      revision: 2,
+    };
+    const transport = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "https://nas.test/");
+      if (url.pathname === "/api/user-preferences/mobile-bootstrap") {
+        return new Response(JSON.stringify({
+          ...payload,
+          preferences: { showNoteListUpdatedTime: true, hasPreferences: true },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.pathname === "/api/user-preferences") {
+        return new Response(JSON.stringify(fullPreferences), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`unexpected request: ${url.pathname}`);
+    });
+    window.fetch = transport as typeof fetch;
+
+    const cleanup = installMobileWebStartupBridge({ force: true });
+    const response = await window.fetch("https://nas.test/api/user-preferences", {
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+    });
+
+    expect(await response.json()).toEqual(fullPreferences);
     expect(transport).toHaveBeenCalledTimes(2);
     cleanup?.();
   });
