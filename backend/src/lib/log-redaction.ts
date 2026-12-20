@@ -10,6 +10,7 @@ const SENSITIVE_KEY_PATTERN =
 
 const SENSITIVE_KEY_SUBSTRING_PATTERN =
   /(?:password|passwd|secret|token|apikey|api_key|private_key|passphrase|authorization|cookie|ciphertext|encrypted)/i;
+const NON_SECRET_IDENTIFIER_KEY_PATTERN = /^(?:tokenId|token_id|tokenVersion|token_version)$/i;
 
 const PEM_BLOCK_PATTERN = /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
@@ -82,7 +83,10 @@ function sanitizeValue(value: unknown, depth: number, seen: WeakSet<object>): un
     const output: Record<string, unknown> = {};
     const entries = Object.entries(value as Record<string, unknown>).slice(0, 40);
     for (const [key, entryValue] of entries) {
-      if (SENSITIVE_KEY_PATTERN.test(key) || SENSITIVE_KEY_SUBSTRING_PATTERN.test(key)) {
+      if (
+        !NON_SECRET_IDENTIFIER_KEY_PATTERN.test(key)
+        && (SENSITIVE_KEY_PATTERN.test(key) || SENSITIVE_KEY_SUBSTRING_PATTERN.test(key))
+      ) {
         output[key] = "[REDACTED]";
       } else {
         output[key] = sanitizeValue(entryValue, depth + 1, seen);
@@ -93,6 +97,29 @@ function sanitizeValue(value: unknown, depth: number, seen: WeakSet<object>): un
   return redactLogText(String(value), 200);
 }
 
+function finalizeJsonDetails(sanitized: unknown, maxLength: number): string {
+  const rawJson = JSON.stringify(sanitized);
+  const cleaned = redactLogText(rawJson, rawJson.length);
+  if (cleaned.length <= maxLength) {
+    return cleaned;
+  }
+  const minimal = "{\"_truncated\":true}";
+  if (maxLength < minimal.length) {
+    return redactLogText(cleaned, maxLength);
+  }
+  let budget = Math.max(0, maxLength - 36);
+  while (budget > 0) {
+    const preview = `${cleaned.slice(0, budget)}...`;
+    const wrapped = JSON.stringify({ _truncated: true, preview });
+    if (wrapped.length <= maxLength) {
+      return wrapped;
+    }
+    const overflow = wrapped.length - maxLength;
+    budget -= Math.max(1, overflow);
+  }
+  return minimal;
+}
+
 export function redactLogDetails(input: unknown, maxLength = 4000): string {
   if (input === null || input === undefined || input === "") return "";
   if (typeof input === "string") {
@@ -101,7 +128,7 @@ export function redactLogDetails(input: unknown, maxLength = 4000): string {
     if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
       try {
         const parsed = JSON.parse(trimmed);
-        return redactLogText(JSON.stringify(sanitizeValue(parsed, 0, new WeakSet())), maxLength);
+        return finalizeJsonDetails(sanitizeValue(parsed, 0, new WeakSet()), maxLength);
       } catch {
         return redactLogText(trimmed, maxLength);
       }
@@ -110,7 +137,7 @@ export function redactLogDetails(input: unknown, maxLength = 4000): string {
   }
   try {
     const sanitized = sanitizeValue(input, 0, new WeakSet());
-    return redactLogText(JSON.stringify(sanitized), maxLength);
+    return finalizeJsonDetails(sanitized, maxLength);
   } catch {
     return redactLogText(String(input), maxLength);
   }

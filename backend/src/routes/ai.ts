@@ -294,7 +294,11 @@ ai.post("/test", async (c) => {
       } catch { /* 回退也失败，返回原始错误 */ }
     }
 
-    return c.json({ success: false, error: msg }, 500);
+    const isTimeout = err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
+    const isUpstream = /fetch failed|^AI 服务错误\s*\(|^AI 服务返回了无法解析的 JSON|^共享模型服务连接失败/.test(msg);
+    const status = isTimeout ? 504 : isUpstream ? 502 : 500;
+    const code = isTimeout ? "AI_UPSTREAM_TIMEOUT" : isUpstream ? "AI_UPSTREAM_ERROR" : undefined;
+    return c.json({ success: false, error: msg, ...(code ? { code } : {}) }, status);
   }
 });
 

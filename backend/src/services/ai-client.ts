@@ -239,7 +239,7 @@ export async function requestAIChat(
   } catch (error) {
     if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) throw error;
     if (settings.shared_ai_user_id) throw new Error("共享模型服务连接失败，请联系管理员检查配置");
-    throw new Error(sanitizeError(redactAICredentials((error as Error)?.message || error, settings.ai_api_key, settings.ai_custom_headers)));
+    throw new Error(sanitizeError(redactAICredentials(formatAIFetchError(error), settings.ai_api_key, settings.ai_custom_headers)));
   }
 }
 
@@ -305,7 +305,7 @@ export async function* callAIChatStream(
       if (done) break;
     }
   } catch (error) {
-    throw new Error(sanitizeError(redactAICredentials((error as Error)?.message || error, settings.ai_api_key, settings.ai_custom_headers)));
+    throw new Error(sanitizeError(redactAICredentials(formatAIFetchError(error), settings.ai_api_key, settings.ai_custom_headers)));
   } finally {
     await reader.cancel().catch(() => {});
     reader.releaseLock();
@@ -419,12 +419,63 @@ function parseOpenAIStreamDelta(json: Record<string, unknown>): string {
 // ===== 错误处理 =====
 
 /**
- * 清理错误文本，移除可能的 API Key 片段。
+ * 提取 fetch/Undici 底层 cause（如 ECONNREFUSED、UND_ERR_CONNECT_TIMEOUT、TLS 错等），
+ * 避免日志和前端只看到泛化的 "fetch failed"。调用方仍需经过 redactAICredentials + sanitizeError。
+ */
+export function formatAIFetchError(error: unknown): string {
+  const base = error instanceof Error ? (error.message || error.name) : String(error || "");
+  if (!(error instanceof Error)) return base;
+
+  const seen = new Set<unknown>([error]);
+  let current: unknown = (error as Error & { cause?: unknown }).cause;
+  let code = "";
+  let causeMessage = "";
+
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth++) {
+    if (seen.has(current)) break;
+    seen.add(current);
+
+    const record = current as {
+      code?: unknown;
+      errno?: unknown;
+      message?: unknown;
+      cause?: unknown;
+      errors?: unknown;
+    };
+    if (!code && typeof record.code === "string" && record.code.trim()) {
+      code = record.code.trim();
+    }
+    if (!causeMessage && typeof record.message === "string" && record.message.trim()) {
+      const msg = record.message.trim();
+      if (msg !== base) causeMessage = msg;
+    }
+
+    if (record.cause && typeof record.cause === "object") {
+      current = record.cause;
+    } else if (Array.isArray(record.errors) && record.errors.length > 0) {
+      current = record.errors[0];
+    } else {
+      break;
+    }
+  }
+
+  if (!code && !causeMessage) return base;
+  const detail = code && causeMessage
+    ? (causeMessage.includes(code) ? causeMessage : `${code}: ${causeMessage}`)
+    : (code || causeMessage);
+  if (!base) return detail;
+  if (base.includes(detail)) return base;
+  return `${base} (${detail})`;
+}
+
+/**
+ * 清理错误文本，移除可能的 API Key 及 URL 认证凭据片段。
  */
 export function sanitizeError(text: unknown): string {
-  // 移除常见 API key 格式
+  // 移除常见 API key、Bearer token 及带密码的代理/目标 URL 凭据
   return String(text || "")
     .replace(/sk-[a-zA-Z0-9_-]{20,}/g, "sk-****")
-    .replace(/Bearer\s+[a-zA-Z0-9_.-]{20,}/g, "Bearer ****")
+    .replace(/Bearer\s+[a-zA-Z0-9_.-]{20,}/gi, "Bearer ****")
+    .replace(/(https?:\/\/)([^:/\s@]+):([^@/\s]+)@/gi, "$1****:****@")
     .slice(0, 300);
 }

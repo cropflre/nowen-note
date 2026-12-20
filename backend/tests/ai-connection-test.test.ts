@@ -133,7 +133,7 @@ test("a model-list response cannot satisfy a chat-only Ollama probe", async () =
   const init = { method: "POST", headers: { "X-User-Id": USER_ID } };
   try {
     const strict = await app.request("/ai/test?chatOnly=1", init);
-    assert.equal(strict.status, 500);
+    assert.equal(strict.status, 502);
     assert.equal((await strict.json()).success, false);
     assert.deepEqual(paths, ["/v1/chat/completions"]);
 
@@ -365,6 +365,77 @@ test("foreign personal profile probes are rejected without contacting the provid
       assert.equal(response.status, 404);
     }
     assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("connection test exposes redacted underlying fetch cause instead of bare 'fetch failed'", async () => {
+  const originalFetch = globalThis.fetch;
+  const cause = Object.assign(
+    new Error(`Connect Timeout Error via http://proxyUser:proxyPass@proxy.internal:8080 with ${API_KEY}`),
+    { code: "UND_ERR_CONNECT_TIMEOUT" },
+  );
+  globalThis.fetch = (async () => {
+    throw new TypeError("fetch failed", { cause });
+  }) as typeof fetch;
+  try {
+    const response = await app.request("/ai/test", {
+      method: "POST",
+      headers: { "X-User-Id": USER_ID },
+    });
+    const body = await response.json() as { success: boolean; code?: string; error?: string };
+    assert.equal(response.status, 502);
+    assert.equal(body.success, false);
+    assert.equal(body.code, "AI_UPSTREAM_ERROR");
+    assert.match(body.error || "", /fetch failed/);
+    assert.match(body.error || "", /UND_ERR_CONNECT_TIMEOUT/);
+    assert.ok(!(body.error || "").includes("proxyPass"));
+    assert.ok(!(body.error || "").includes(API_KEY));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("connection test extracts first error code from AggregateError fetch cause", async () => {
+  const originalFetch = globalThis.fetch;
+  const inner = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:11434"), { code: "ECONNREFUSED" });
+  const agg = new AggregateError([inner], "");
+  globalThis.fetch = (async () => {
+    throw new TypeError("fetch failed", { cause: agg });
+  }) as typeof fetch;
+  try {
+    const response = await app.request("/ai/test", {
+      method: "POST",
+      headers: { "X-User-Id": USER_ID },
+    });
+    const body = await response.json() as { success: boolean; code?: string; error?: string };
+    assert.equal(response.status, 502);
+    assert.equal(body.success, false);
+    assert.equal(body.code, "AI_UPSTREAM_ERROR");
+    assert.match(body.error || "", /ECONNREFUSED/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("connection test returns 504 AI_UPSTREAM_TIMEOUT when provider probe times out", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    const err = new Error("The operation was aborted due to timeout");
+    err.name = "TimeoutError";
+    throw err;
+  }) as typeof fetch;
+  try {
+    const response = await app.request("/ai/test", {
+      method: "POST",
+      headers: { "X-User-Id": USER_ID },
+    });
+    const body = await response.json() as { success: boolean; code?: string; error?: string };
+    assert.equal(response.status, 504);
+    assert.equal(body.success, false);
+    assert.equal(body.code, "AI_UPSTREAM_TIMEOUT");
+    assert.match(body.error || "", /timeout/i);
   } finally {
     globalThis.fetch = originalFetch;
   }

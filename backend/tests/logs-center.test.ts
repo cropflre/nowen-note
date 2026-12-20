@@ -71,6 +71,30 @@ test("log redaction strips tokens, passwords, signed URLs, and protected content
   assert.doesNotMatch(details, /私人笔记正文|Secret Body|ciphertext-abc|old-password|sk-123456789/);
   assert.match(details, /"noteId":"n1"/);
   assert.match(details, /"safeFlag":true/);
+
+  const tokenIdDetails = redactLogDetails({
+    tokenId: "0024f496-65c8-4bce-97bd-2bb32c0a501a",
+    apiToken: "nkn_supersecret1234567890",
+    nested: { tokenId: "nkn_accidentally_put_secret_here" },
+  });
+  assert.match(tokenIdDetails, /"tokenId":"0024f496-65c8-4bce-97bd-2bb32c0a501a"/);
+  assert.doesNotMatch(tokenIdDetails, /supersecret1234567890|accidentally_put_secret_here/);
+
+  const hugeDetails = redactLogDetails({
+    tokenId: "0024f496-65c8-4bce-97bd-2bb32c0a501a",
+    accessToken: "tok-secret-123",
+    password: "top-secret-password",
+    notebookResources: Array.from({ length: 30 }, (_, index) => ({
+      notebookId: `nb-${index}-${"x".repeat(60)}`,
+      permission: "write",
+      includeDescendants: false,
+    })),
+  }, 400);
+  assert.ok(hugeDetails.length <= 400);
+  assert.doesNotMatch(hugeDetails, /tok-secret-123|top-secret-password/);
+  const parsedHuge = JSON.parse(hugeDetails) as { _truncated?: boolean; preview?: string };
+  assert.equal(parsedHuge._truncated, true);
+  assert.equal(typeof parsedHuge.preview, "string");
 });
 
 test("logs API enforces strict permission isolation and rejection cases", async () => {
