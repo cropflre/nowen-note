@@ -126,9 +126,14 @@ export default function BackupCenter({ migration, advanced, danger }: { migratio
 
   useEffect(() => {
     const refresh = () => { void backupWebDavApi.config().then(setWebdav).catch(() => setWebdav(null)); };
+    const refreshBackups = () => { void reload(); };
     window.addEventListener("nowen-backup-webdav-config-changed", refresh);
-    return () => window.removeEventListener("nowen-backup-webdav-config-changed", refresh);
-  }, []);
+    window.addEventListener("nowen-backups-changed", refreshBackups);
+    return () => {
+      window.removeEventListener("nowen-backup-webdav-config-changed", refresh);
+      window.removeEventListener("nowen-backups-changed", refreshBackups);
+    };
+  }, [reload]);
 
   useEffect(() => {
     if (!restoreOpen || !webdav?.enabled || !webdav.configured) return;

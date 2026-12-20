@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BackupWebDavBridge from "../BackupWebDavBridge";
 import zh from "@/i18n/locales/zh-CN.json";
 
+import { confirm as confirmDialog } from "@/components/ui/confirm";
+import { withSudo } from "@/lib/api";
+
 const i18nMock = vi.hoisted(() => ({ value: null as null | { t: (key: string) => string; i18n: { language: string } } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => {
@@ -94,5 +97,60 @@ describe("WebDAV 手动上传下拉的备份时间", () => {
     expect(dbOnly.textContent).toContain(zh.dataManager.overview.databaseOnly);
     expect(full.value).toBe(rows[0].filename);
     expect(dbOnly.value).toBe(rows[1].filename);
+  });
+
+  it("支持直接删除当前选中的本地备份（即便未启用 WebDAV）并同步刷新列表", async () => {
+    let currentRows = [...rows];
+    const deleteCalls: Array<{ url: string; method?: string; sudoToken?: string | null }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        const headers = init.headers as Record<string, string> | undefined;
+        deleteCalls.push({ url, method: init.method, sudoToken: headers?.["X-Sudo-Token"] ?? null });
+        currentRows = currentRows.filter((row) => !url.endsWith(encodeURIComponent(row.filename)));
+        return { ok: true, status: 200, text: async () => JSON.stringify({ success: true }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify(
+          String(url).endsWith("/backups/webdav") ? { ...config, enabled: false } : currentRows,
+        ),
+      };
+    }));
+    vi.mocked(confirmDialog).mockResolvedValueOnce(true);
+    vi.mocked(withSudo).mockImplementationOnce(async (action) => ({
+      result: await action("sudo-tok-1"),
+      sudoToken: "sudo-tok-1",
+    }));
+
+    const changed = vi.fn();
+    window.addEventListener("nowen-backups-changed", changed);
+    try {
+      await mount();
+      const uploadButton = Array.from(document.querySelectorAll("button"))
+        .find((btn) => btn.textContent?.includes(zh.webdav.uploadToWebdav))!;
+      const deleteButton = Array.from(document.querySelectorAll("button"))
+        .find((btn) => btn.textContent?.includes(zh.webdav.deleteBackup))!;
+
+      expect(uploadButton.disabled).toBe(true);
+      expect(deleteButton.disabled).toBe(false);
+
+      await act(async () => { deleteButton.click(); });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+      expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({
+        title: zh.webdav.deleteBackupTitle,
+        danger: true,
+      }));
+      expect(deleteCalls).toEqual([{
+        url: `/backups/${encodeURIComponent(rows[0].filename)}`,
+        method: "DELETE",
+        sudoToken: "sudo-tok-1",
+      }]);
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(options().map((opt) => opt.value)).toEqual([rows[1].filename]);
+    } finally {
+      window.removeEventListener("nowen-backups-changed", changed);
+    }
   });
 });

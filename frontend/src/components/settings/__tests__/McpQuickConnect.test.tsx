@@ -279,6 +279,19 @@ describe("simple AI connection flow", () => {
     expect(mocks.probe).toHaveBeenCalledTimes(2);
     expect(button("复制给 Claude Code").disabled).toBe(false);
   });
+  it("shows a reachability notice when verified through the server across origins and surfaces crossOriginBlocked clearly", async () => {
+    const { McpConnectionError } = await import("@/lib/mcpConnections");
+    mocks.probe
+      .mockRejectedValueOnce(new McpConnectionError("crossOriginBlocked", "跨源拦截"))
+      .mockResolvedValueOnce({ mode: "server" });
+    await render(); await click("连接");
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain("当前页面地址与 AI 接入地址不同");
+    expect(button("复制给 Claude Code").disabled).toBe(true);
+    await click("重试");
+    expect(host.textContent).toContain("准备好了");
+    expect(host.textContent).toContain(status.publicUrl);
+    expect(button("复制给 Claude Code").disabled).toBe(false);
+  });
   it("retains a connection on revocation failure and removes its handoff only after revocation succeeds", async () => {
     await render(); await click("连接");
     mocks.revoke.mockRejectedValueOnce(new Error("Revoke failed"));

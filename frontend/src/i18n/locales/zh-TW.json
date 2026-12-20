@@ -5191,7 +5191,15 @@
     "clearFailed": "清除失敗：{{error}}",
     "uploadDetails": "檔案：{{filename}}\n大小：{{size}}\n\n系統會先保留本機備份，再將完整檔案上傳到遠端目錄。",
     "uploading": "正在上傳 {{filename}}，大檔案可能需要數分鐘…",
-    "uploadSuccess": "備份已上傳到 WebDAV。"
+    "uploadSuccess": "備份已上傳到 WebDAV。",
+    "deleteBackup": "刪除備份",
+    "deleteBackupTitle": "刪除本機備份？",
+    "deleteBackupDetails": "檔案：{{filename}}\n大小：{{size}}\n\n將永久刪除該本機備份檔案且無法復原，遠端 WebDAV 檔案不受影響。",
+    "deleteBackupConfirm": "確認刪除",
+    "deletingBackup": "正在刪除 {{filename}}…",
+    "deleteBackupSuccess": "本機備份已刪除。",
+    "deleteBackupFailed": "刪除失敗：{{error}}",
+    "backupNotFound": "備份檔案不存在或已被刪除"
   },
   "codeToolbar": {
     "switchLanguage": "切換語言",
@@ -7399,6 +7407,7 @@
     "disconnect": "斷開",
     "disconnectNamed": "斷開 {{client}}",
     "secretNotice": "接入資訊含存取授權，請勿公開分享。",
+    "serverVerifiedHint": "目前存取位址與 AI 接入位址不同，已由目前服務完成授權檢測。AI 助手將透過 {{url}} 連線，請確認該位址可正常存取。",
     "expiresOn": "有效期至 {{date}}。",
     "permanent": "永久有效。",
     "copied": "已複製，貼上給 {{client}} 即可",
@@ -7422,7 +7431,8 @@
       "grantCheckFailed": "筆記本授權檢測未透過，請檢查所選範圍",
       "noNotebook": "請至少選擇一個筆記本",
       "invalidExpiry": "有效期請填寫有效的正整數天數，留空為永久",
-      "credentialMissing": "未能獲取連線授權，請在授權管理中檢查後重試"
+      "credentialMissing": "未能獲取連線授權，請在授權管理中檢查後重試",
+      "crossOriginBlocked": "目前頁面位址與 AI 接入位址不同，瀏覽器攔截了跨位址檢測。請改用 AI 接入位址所在網域開啟頁面後重試。"
     }
   },
   "preferences": {

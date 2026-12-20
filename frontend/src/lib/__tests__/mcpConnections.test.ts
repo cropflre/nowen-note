@@ -178,6 +178,39 @@ describe("AI connection handoff", () => {
     try { await expect(createMcpConnectionSession().probe(connection, new AbortController().signal)).rejects.toThrow("授权检测未通过"); }
     finally { vi.unstubAllGlobals(); }
   });
+  it("uses the same-origin server probe when the active API origin differs from the MCP publicUrl origin", async () => {
+    mocks.apiBase = "http://192.168.1.1:3001/api";
+    mocks.request.mockResolvedValueOnce(Response.json({ ok: true, mode: "server", publicUrl: "https://nas.nowen.cn/mcp" }));
+    const http = vi.fn();
+    vi.stubGlobal("fetch", http);
+    try {
+      const result = await createMcpConnectionSession().probe({ ...connection, url: "https://nas.nowen.cn/mcp" }, new AbortController().signal);
+      expect(result).toEqual({ mode: "server" });
+      expect(http).not.toHaveBeenCalled();
+      expect(mocks.request).toHaveBeenCalledWith(
+        "http://192.168.1.1:3001/api/mcp/probe",
+        expect.objectContaining({
+          method: "POST",
+          credentials: "include",
+          body: JSON.stringify({ token: connection.token }),
+        }),
+        "http://192.168.1.1:3001/api",
+      );
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("maps legacy 404 and structured server probe errors into actionable error codes", async () => {
+    mocks.apiBase = "http://192.168.1.1:3001/api";
+    mocks.request.mockResolvedValueOnce(Response.json({ error: "Not Found" }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ error: "授权未通过", code: "grantCheckFailed" }, { status: 422 }));
+    const session = createMcpConnectionSession();
+    const target = { ...connection, url: "https://nas.nowen.cn/mcp" };
+    const blocked = await session.probe(target, new AbortController().signal).catch(err => err);
+    expect(blocked).toBeInstanceOf(McpConnectionError);
+    expect((blocked as McpConnectionError).code).toBe("crossOriginBlocked");
+    const denied = await session.probe(target, new AbortController().signal).catch(err => err);
+    expect(denied).toBeInstanceOf(McpConnectionError);
+    expect((denied as McpConnectionError).code).toBe("grantCheckFailed");
+  });
 });
 
 describe("team-space notebook authorization options", () => {

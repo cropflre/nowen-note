@@ -147,7 +147,7 @@ function BackupWebDavPanel() {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<"save" | "test" | "upload" | "clear" | null>(null);
+  const [busy, setBusy] = useState<"save" | "test" | "upload" | "delete" | "clear" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [config, setConfig] = useState<WebDavConfig | null>(null);
   const [endpoint, setEndpoint] = useState("");
@@ -302,6 +302,48 @@ function BackupWebDavPanel() {
       await reload();
     } catch (error) {
       setNotice({ type: "error", text: t("webdav.uploadFailed", { error: error instanceof Error ? error.message : String(error) }) });
+    } finally {
+      setBusy(null);
+    }
+  }, [askPassword, backups, reload, selectedBackup, t]);
+
+  const handleDeleteBackup = useCallback(async () => {
+    if (!selectedBackup) return;
+    const row = backups.find((item) => item.filename === selectedBackup);
+    const confirmed = await confirmDialog({
+      title: t("webdav.deleteBackupTitle"),
+      description: row
+        ? t("webdav.deleteBackupDetails", { filename: row.filename, size: formatBytes(row.size) })
+        : selectedBackup,
+      confirmText: t("webdav.deleteBackupConfirm"),
+      cancelText: t("webdav.cancel"),
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    setBusy("delete");
+    setNotice({ type: "info", text: t("webdav.deletingBackup", { filename: selectedBackup }) });
+    try {
+      const out = await withSudo(
+        (sudoToken) => requestJson<{ success: boolean }>(
+          `/backups/${encodeURIComponent(selectedBackup)}`,
+          { method: "DELETE" },
+          sudoToken,
+        ),
+        askPassword,
+        sudoTokenRef.current,
+      );
+      if (!out) { setNotice(null); return; }
+      sudoTokenRef.current = out.sudoToken;
+      if (!out.result?.success) {
+        throw new Error(t("webdav.backupNotFound"));
+      }
+      setNotice({ type: "success", text: t("webdav.deleteBackupSuccess") });
+      toast.success(t("webdav.deleteBackupSuccess"), 4000);
+      window.dispatchEvent(new Event("nowen-backups-changed"));
+      await reload();
+    } catch (error) {
+      setNotice({ type: "error", text: t("webdav.deleteBackupFailed", { error: error instanceof Error ? error.message : String(error) }) });
     } finally {
       setBusy(null);
     }
@@ -525,6 +567,15 @@ function BackupWebDavPanel() {
               >
                 {busy === "upload" ? <Loader2 size={13} className="animate-spin" /> : <UploadCloud size={13} />}
                 {t("webdav.uploadToWebdav")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteBackup()}
+                disabled={disabled || !selectedBackup}
+                className="inline-flex items-center justify-center gap-1.5 rounded-md border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:text-red-300 dark:hover:bg-red-500/10"
+              >
+                {busy === "delete" ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                {t("webdav.deleteBackup")}
               </button>
             </div>
           </div>

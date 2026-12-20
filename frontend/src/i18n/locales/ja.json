@@ -5191,7 +5191,15 @@
     "clearFailed": "クリア失敗: {{error}}",
     "uploadDetails": "ファイル: {{filename}}\nサイズ: {{size}}\n\n完全なファイルがリモートディレクトリにアップロードされる前に、ローカルバックアップはこのデバイス上に残ります。",
     "uploading": "{{filename}} をアップロード中です。大きなファイルは数分かかります…",
-    "uploadSuccess": "バックアップがWebDAVにアップロードされました。"
+    "uploadSuccess": "バックアップがWebDAVにアップロードされました。",
+    "deleteBackup": "バックアップを削除",
+    "deleteBackupTitle": "ローカルバックアップを削除しますか？",
+    "deleteBackupDetails": "ファイル: {{filename}}\nサイズ: {{size}}\n\nこのローカルバックアップファイルは完全に削除され、元に戻せません。リモートのWebDAVファイルには影響しません。",
+    "deleteBackupConfirm": "削除する",
+    "deletingBackup": "{{filename}} を削除中です…",
+    "deleteBackupSuccess": "ローカルバックアップを削除しました。",
+    "deleteBackupFailed": "削除に失敗しました: {{error}}",
+    "backupNotFound": "バックアップファイルが見つからないか、すでに削除されています"
   },
   "codeToolbar": {
     "switchLanguage": "言語を変更",
@@ -7399,6 +7407,7 @@
     "disconnect": "接続を解除",
     "disconnectNamed": "{{client}}を切断",
     "secretNotice": "連携情報にはアクセス認証情報が含まれています。公開してはいけません。",
+    "serverVerifiedHint": "現在のアクセス先と AI 接続先が異なるため、このサーバー経由で認証を確認しました。AI アシスタントは {{url}} に接続するため、このアドレスへアクセスできることを確認してください。",
     "expiresOn": "{{date}}まで有効です。",
     "permanent": "有効期限はありません。",
     "copied": "コピーしました。{{client}}に貼り付けてください。",
@@ -7422,7 +7431,8 @@
       "grantCheckFailed": "ノートブックの認可チェックが失敗しました。選択されたノートブックを確認してください。",
       "noNotebook": "1つ以上のノートブックを選択してください。",
       "invalidExpiry": "有効な日数の整数を入力してください。空欄のままにする場合、期限が切れません。",
-      "credentialMissing": "接続資格が返却されませんでした。トークン管理で確認し、再試行してください。"
+      "credentialMissing": "接続資格が返却されませんでした。トークン管理で確認し、再試行してください。",
+      "crossOriginBlocked": "このページのアドレスと AI 接続先が異なるため、ブラウザーがクロスオリジン確認をブロックしました。AI 接続先のドメインからページを開いて再試行してください。"
     }
   },
   "preferences": {

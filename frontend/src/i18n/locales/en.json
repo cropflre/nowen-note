@@ -5191,7 +5191,15 @@
     "clearFailed": "Clear failed: {{error}}",
     "uploadDetails": "File: {{filename}}\nSize: {{size}}\n\nThe local backup remains on this device before the full file is uploaded to the remote directory.",
     "uploading": "Uploading {{filename}}. Large files may take several minutes…",
-    "uploadSuccess": "Backup uploaded to WebDAV."
+    "uploadSuccess": "Backup uploaded to WebDAV.",
+    "deleteBackup": "Delete backup",
+    "deleteBackupTitle": "Delete local backup?",
+    "deleteBackupDetails": "File: {{filename}}\nSize: {{size}}\n\nThis permanently deletes the local backup file and cannot be undone. Remote WebDAV files are not affected.",
+    "deleteBackupConfirm": "Delete",
+    "deletingBackup": "Deleting {{filename}}…",
+    "deleteBackupSuccess": "Local backup deleted.",
+    "deleteBackupFailed": "Delete failed: {{error}}",
+    "backupNotFound": "Backup file not found or already deleted"
   },
   "codeToolbar": {
     "switchLanguage": "Change language",
@@ -7399,6 +7407,7 @@
     "disconnect": "Disconnect",
     "disconnectNamed": "Disconnect {{client}}",
     "secretNotice": "The connection details include an access credential. Do not share them publicly.",
+    "serverVerifiedHint": "Verified through this server because the current address differs from the AI connection address. Your assistant will connect via {{url}}; make sure it is reachable.",
     "expiresOn": "Valid until {{date}}.",
     "permanent": "Never expires.",
     "copied": "Copied. Paste it into {{client}}.",
@@ -7422,7 +7431,8 @@
       "grantCheckFailed": "The notebook authorization check failed. Check the selected notebooks.",
       "noNotebook": "Select at least one notebook.",
       "invalidExpiry": "Enter a valid whole number of days, or leave it empty to never expire.",
-      "credentialMissing": "No connection credential was returned. Check it in token management and retry."
+      "credentialMissing": "No connection credential was returned. Check it in token management and retry.",
+      "crossOriginBlocked": "The browser blocked the check because this page's address differs from the AI connection address. Open Nowen Note from that domain and retry."
     }
   },
   "preferences": {

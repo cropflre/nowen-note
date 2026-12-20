@@ -143,7 +143,7 @@ export const noteTransferApi = {
 
   async listNotebooks(workspaceId: string | null): Promise<TransferNotebook[]> {
     const query = new URLSearchParams({ workspaceId: workspaceQuery(workspaceId) });
-    const { nodes } = await request<KnowledgeTreeResponse>(`/knowledge-tree?${query.toString()}`);
+    const { nodes } = await request<KnowledgeTreeResponse>(`/knowledge-tree/?${query.toString()}`);
     const byId = new Map(nodes.map(node => [node.id, node]));
     const counts = new Map<string, number>();
     const folders: TransferNotebook[] = [];

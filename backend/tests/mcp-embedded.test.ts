@@ -55,7 +55,7 @@ test("DCC-006: embedded MCP isolates concurrent credentials, notebook grants and
       await next();
     });
     app.use("/api/*", enforceApiTokenAccess);
-    app.route("/api/mcp", createMcpSettingsRouter());
+    app.route("/api/mcp", createMcpSettingsRouter(request => app.fetch(request)));
     app.route("/api/notebooks", notebooks);
     app.route("/api/notes", notes);
     const { default: tokenRoutes } = await import("../src/routes/tokens");
@@ -124,6 +124,36 @@ test("DCC-006: embedded MCP isolates concurrent credentials, notebook grants and
     assert.equal(initialized.status, 200, await initialized.clone().text());
     assert.equal((await initialized.json() as any).result.serverInfo.name, "nowen-note");
     assert.equal((await rpc(tokens.a, "tools/list")).status, 200);
+    await t.test("server-side MCP probe validates same-user PAT across LAN/public origins without bypassing ACL", async () => {
+      const probe = (body: unknown, bearer = "admin-session", origin = "http://192.168.1.1:3001") => app.request("http://192.168.1.1:3001/api/mcp/probe", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${bearer}`,
+          "Content-Type": "application/json",
+          Origin: origin,
+        },
+        body: JSON.stringify(body),
+      });
+      const okRes = await probe({ token: tokens.a });
+      assert.equal(okRes.status, 200, await okRes.clone().text());
+      assert.deepEqual(await okRes.json(), { ok: true, mode: "server", publicUrl: settings.publicUrl });
+      // 子路径反代配置也能通过内部 /mcp 路由正常完成探测。
+      assert.equal((await configure({ ...settings, publicUrl: "https://note.example.com/notes/mcp" })).status, 200);
+      const subpathRes = await probe({ token: tokens.a });
+      assert.equal(subpathRes.status, 200, await subpathRes.clone().text());
+      assert.deepEqual(await subpathRes.json(), { ok: true, mode: "server", publicUrl: "https://note.example.com/notes/mcp" });
+      assert.equal((await configure(settings)).status, 200);
+      // 权限与安全拒绝用例：PAT 本身不能调用、不能越权探测他人 PAT、格式非法/无权限均被拒。
+      assert.equal((await probe({ token: tokens.a }, tokens.a)).status, 403);
+      assert.equal((await probe({ token: tokens.a }, "user-session")).status, 403);
+      assert.equal((await probe({ token: "not-a-pat" })).status, 400);
+      assert.equal((await probe({ token: "nkn_nonexistent-token-value-12345678" })).status, 403);
+      db.prepare("UPDATE api_tokens SET scopes='[]' WHERE id='mcp-token-a'").run();
+      const deniedGrant = await probe({ token: tokens.a });
+      assert.equal(deniedGrant.status, 422);
+      assert.equal((await deniedGrant.json() as any).code, "grantCheckFailed");
+      db.prepare("UPDATE api_tokens SET scopes=? WHERE id='mcp-token-a'").run(JSON.stringify(["notes:read", "notes:write", "notebooks:read", "notebooks:write"]));
+    });
     const calls = await Promise.all(Array.from({ length: 12 }, (_, i) => tool(i % 2 ? tokens.a : tokens.b, "nowen_list_notebooks")));
     calls.forEach((result, i) => {
       const output = JSON.stringify(result);
@@ -254,6 +284,13 @@ test("DCC-006: embedded MCP isolates concurrent credentials, notebook grants and
     assert.equal((await rpc(tokens.b, "tools/list")).status, 200, "configuration persists after DB reopen");
     assert.equal((await configure({ ...settings, enabled: false })).status, 200);
     assert.equal((await rpc(tokens.b, "tools/list")).status, 404);
+    const disabledProbe = await app.request("http://192.168.1.1:3001/api/mcp/probe", {
+      method: "POST",
+      headers: { Authorization: "Bearer user-session", "Content-Type": "application/json" },
+      body: JSON.stringify({ token: tokens.b }),
+    });
+    assert.equal(disabledProbe.status, 409);
+    assert.equal((await disabledProbe.json() as any).code, "unavailable");
   } finally {
     closeDb();
     fs.rmSync(dir, { recursive: true, force: true });

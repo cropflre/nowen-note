@@ -143,6 +143,14 @@ export function createWorkerApp(): Hono {
   app.route("/api/search", searchRouter);
   app.get("/api/me", handleCurrentUser);
   app.route("/api/tags", tagsRouter);
+  app.on(["GET", "HEAD"], "/api/knowledge-tree", (c) => {
+    const url = new URL(c.req.url);
+    url.pathname = "/";
+    return knowledgeTreeRouter.fetch(new Request(url.toString(), {
+      method: c.req.method,
+      headers: c.req.raw.headers,
+    }), c.env);
+  });
   app.route("/api/knowledge-tree/", knowledgeTreeRouter);
   app.route("/api/note-templates", noteTemplatesRouter);
   app.route("/api/workspaces", workspacesRouter);

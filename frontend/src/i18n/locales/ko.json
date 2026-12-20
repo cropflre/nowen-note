@@ -5191,7 +5191,15 @@
     "clearFailed": "삭제 실패: {{error}}",
     "uploadDetails": "파일: {{filename}}\n크기: {{size}}\n\n전체 파일이 원격 디렉터리에 업로드되기 전까지 로컬 백업은 이 장치에 남아 있습니다.",
     "uploading": "{{filename}}을 업로드 중입니다. 큰 파일은 몇 분 이상 걸릴 수 있습니다…",
-    "uploadSuccess": "백업이 WebDAV에 성공적으로 업로드되었습니다."
+    "uploadSuccess": "백업이 WebDAV에 성공적으로 업로드되었습니다.",
+    "deleteBackup": "백업 삭제",
+    "deleteBackupTitle": "로컬 백업을 삭제하시겠습니까?",
+    "deleteBackupDetails": "파일: {{filename}}\n크기: {{size}}\n\n이 로컬 백업 파일은 영구적으로 삭제되며 되돌릴 수 없습니다. 원격 WebDAV 파일은 영향을 받지 않습니다.",
+    "deleteBackupConfirm": "삭제",
+    "deletingBackup": "{{filename}}을 삭제하는 중…",
+    "deleteBackupSuccess": "로컬 백업이 삭제되었습니다.",
+    "deleteBackupFailed": "삭제 실패: {{error}}",
+    "backupNotFound": "백업 파일을 찾을 수 없거나 이미 삭제되었습니다"
   },
   "codeToolbar": {
     "switchLanguage": "언어 변경",
@@ -7399,6 +7407,7 @@
     "disconnect": "연결 해제",
     "disconnectNamed": "{{client}} 연결 해제",
     "secretNotice": "연결 정보는 접근 인증 정보를 포함합니다. 공개적으로 공유하지 마세요.",
+    "serverVerifiedHint": "현재 접속 주소와 AI 연결 주소가 달라 이 서버를 통해 권한을 확인했습니다. AI 어시스턴트는 {{url}} 주소로 연결되므로 해당 주소에 접근할 수 있는지 확인하세요.",
     "expiresOn": "{{date}}까지 유효합니다.",
     "permanent": "만료되지 않습니다.",
     "copied": "복사되었습니다. {{client}}에 붙여넣으세요.",
@@ -7422,7 +7431,8 @@
       "grantCheckFailed": "노트북 인증 검사가 실패했습니다. 선택한 노트북을 확인하세요.",
       "noNotebook": "최소한 하나의 노트북을 선택하세요.",
       "invalidExpiry": "유효한 일수를 입력하거나 만료되지 않도록 빈 값으로 남기세요.",
-      "credentialMissing": "연결 인증 정보가 반환되지 않았습니다. 토큰 관리에서 확인 후 다시 시도하세요."
+      "credentialMissing": "연결 인증 정보가 반환되지 않았습니다. 토큰 관리에서 확인 후 다시 시도하세요.",
+      "crossOriginBlocked": "현재 페이지 주소와 AI 연결 주소가 달라 브라우저가 교차 출처 확인을 차단했습니다. AI 연결 주소의 도메인으로 페이지를 열어 다시 시도하세요."
     }
   },
   "preferences": {

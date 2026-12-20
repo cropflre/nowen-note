@@ -596,8 +596,16 @@ app.use("/api/*", automationEventCaptureMiddleware);
 app.use("/api/*", syncChangeNoticeMiddleware);
 
 // API 路由（受 JWT 保护）
+app.on(["GET", "HEAD"], "/api/knowledge-tree", (c) => {
+  const url = new URL(c.req.url);
+  url.pathname = "/";
+  return knowledgeTreeRouter.fetch(new Request(url.toString(), {
+    method: c.req.method,
+    headers: c.req.raw.headers,
+  }), c.env);
+});
 app.route("/api/knowledge-tree/", knowledgeTreeRouter);
-app.route("/api/mcp", createMcpSettingsRouter());
+app.route("/api/mcp", createMcpSettingsRouter(request => app.fetch(request)));
 app.route("/api/notebooks", notebooksRouter);
 app.route("/api/notes", notesRouter);
 app.route("/api/html-attachment-notes", htmlAttachmentNotesRouter);

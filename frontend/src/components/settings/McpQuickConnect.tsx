@@ -42,6 +42,7 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
   const [connection, setConnection] = useState<McpConnection | null>(null);
   const [busy, setBusy] = useState("");
   const [verified, setVerified] = useState(false);
+  const [verifiedViaServer, setVerifiedViaServer] = useState(false);
   const [copiedFlash, setCopiedFlash] = useState(false);
   const [error, setError] = useState("");
   const operation = useRef<AbortController | null>(null);
@@ -55,10 +56,11 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
   const ready = (status: EmbeddedMcpStatus) => status.enabled && (!writable || status.allowWrite);
 
   useEffect(() => {
-    if (!service?.enabled) setVerified(false);
+    if (!service?.enabled) { setVerified(false); setVerifiedViaServer(false); }
     if (connection && service?.publicUrl && service.publicUrl !== connection.url) {
       setConnection(value => value ? { ...value, url: service.publicUrl } : null);
       setVerified(false);
+      setVerifiedViaServer(false);
     }
   }, [service?.enabled, service?.publicUrl, connection?.url]);
   useEffect(() => {
@@ -89,9 +91,12 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
   }, [loadOptions, service?.available]);
 
   const checkConnection = async (value: McpConnection, signal: AbortSignal) => {
-    if (active()) { setBusy(t("mcpConnect.connecting")); setVerified(false); }
-    await session.probe(value, signal);
-    if (active() && !signal.aborted) setVerified(true);
+    if (active()) { setBusy(t("mcpConnect.connecting")); setVerified(false); setVerifiedViaServer(false); }
+    const result = await session.probe(value, signal);
+    if (active() && !signal.aborted) {
+      setVerified(true);
+      setVerifiedViaServer(result?.mode === "server");
+    }
   };
   const run = async (action: (signal: AbortSignal) => Promise<void>) => {
     if (operation.current || !active()) return;
@@ -148,7 +153,7 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
     await session.revoke(id, signal);
     if (active()) {
       setSaved(values => values.filter(value => value.id !== id));
-      if (connection?.id === id) { setConnection(null); setVerified(false); }
+      if (connection?.id === id) { setConnection(null); setVerified(false); setVerifiedViaServer(false); }
       toast.success(t("mcpConnect.disconnected"));
     }
   });
@@ -425,6 +430,11 @@ export default function McpQuickConnect({ service, defaultUrl, onServiceChange, 
             {t("mcpConnect.secretNotice")}
             {connection.expiresAt ? t("mcpConnect.expiresOn", { date: formatAppDate(connection.expiresAt) }) : t("mcpConnect.permanent")}
           </p>
+          {verified && verifiedViaServer && (
+            <p role="note" className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.08] px-3 py-2 text-xs leading-5 text-tx-secondary">
+              {t("mcpConnect.serverVerifiedHint", { url: connection.url })}
+            </p>
+          )}
         </div>
       )}
 

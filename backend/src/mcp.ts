@@ -68,7 +68,9 @@ function validPublicUrl(value: string): boolean {
   } catch { return false; }
 }
 
-export function createMcpSettingsRouter(): Hono {
+type Dispatch = (request: Request) => Response | Promise<Response>;
+
+export function createMcpSettingsRouter(dispatch?: Dispatch): Hono {
   const router = new Hono();
   router.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -102,10 +104,79 @@ export function createMcpSettingsRouter(): Hono {
     }));
     return c.json(status(userId));
   });
+  router.post("/probe", bodyLimit({ maxSize: 4096 }), async c => {
+    if (!dispatch) {
+      return c.json({ error: "当前服务不支持服务端连接检测", code: "unavailable" }, 503);
+    }
+    let body: { token?: unknown } | null = null;
+    try { body = await c.req.json(); }
+    catch (error) {
+      if (error instanceof Error && error.name === "BodyLimitError") return c.json({ error: "MCP_REQUEST_TOO_LARGE", code: "probeFailed" }, 413);
+      return c.json({ error: "INVALID_JSON", code: "probeFailed" }, 400);
+    }
+    const token = typeof body?.token === "string" ? body.token.trim() : "";
+    if (!looksLikeApiToken(token)) {
+      return c.json({ error: "连接检测失败，请检查服务地址或授权后重试", code: "probeFailed" }, 400);
+    }
+    const settings = readSettings();
+    if (!settings.enabled || !existsSync(entry)) {
+      return c.json({ error: "暂时无法连接，请稍后重试", code: "unavailable" }, 409);
+    }
+    if (!validPublicUrl(settings.publicUrl)) {
+      return c.json({ error: "连接地址有误，请联系管理员检查", code: "invalidAddress" }, 400);
+    }
+    const userId = c.req.header("X-User-Id") || "";
+    const db = getDb();
+    const identity = resolveApiToken(db, token);
+    const user = identity && db.prepare("SELECT isDisabled FROM users WHERE id = ?").get(identity.userId) as { isDisabled: number } | undefined;
+    if (!identity || identity.userId !== userId || !user || user.isDisabled) {
+      return c.json({ error: "当前账号没有连接权限，请联系管理员", code: "forbidden" }, 403);
+    }
+    const target = new URL(settings.publicUrl);
+    const internalTarget = `${target.origin}/mcp`;
+    const rpc = async (method: string, params: unknown, id: number): Promise<{ ok: true; result: any } | { ok: false }> => {
+      const request = new Request(internalTarget, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "MCP-Protocol-Version": "2025-03-26",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      });
+      const response = await dispatch(request);
+      let payload: { result?: any; error?: unknown } | null = null;
+      try { payload = await response.json() as { result?: any; error?: unknown }; } catch { payload = null; }
+      if (!response.ok || !payload || payload.error) return { ok: false };
+      return { ok: true, result: payload.result };
+    };
+    try {
+      const initialized = await rpc("initialize", {
+        protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "nowen-quick-connect", version: "1" },
+      }, 1);
+      if (!initialized.ok) return c.json({ error: "连接检测失败，请检查服务地址或授权后重试", code: "probeFailed" }, 502);
+      if (initialized.result?.serverInfo?.name !== "nowen-note") {
+        return c.json({ error: "这个地址不是 Nowen Note MCP 服务", code: "notNowen" }, 422);
+      }
+      const listing = await rpc("tools/list", {}, 2);
+      if (!listing.ok) return c.json({ error: "连接检测失败，请检查服务地址或授权后重试", code: "probeFailed" }, 502);
+      if (!listing.result?.tools?.some((tool: { name: string }) => tool.name === "nowen_list_notebooks")) {
+        return c.json({ error: "服务尚未提供笔记工具", code: "toolsMissing" }, 422);
+      }
+      const listed = await rpc("tools/call", { name: "nowen_list_notebooks", arguments: {} }, 3);
+      if (!listed.ok) return c.json({ error: "连接检测失败，请检查服务地址或授权后重试", code: "probeFailed" }, 502);
+      if (!Array.isArray(listed.result?.content) || listed.result.isError) {
+        return c.json({ error: "笔记本授权检测未通过，请检查所选范围", code: "grantCheckFailed" }, 422);
+      }
+      return c.json({ ok: true, mode: "server", publicUrl: settings.publicUrl });
+    } catch {
+      return c.json({ error: "连接检测失败，请检查服务地址或授权后重试", code: "probeFailed" }, 502);
+    }
+  });
   return router;
 }
 
-type Dispatch = (request: Request) => Response | Promise<Response>;
 type EmbeddedHandler = (request: Request, options: {
   apiToken: string; fetch: typeof globalThis.fetch; allowWrite: boolean; restricted: boolean; parsedBody: unknown;
 }) => Promise<Response>;

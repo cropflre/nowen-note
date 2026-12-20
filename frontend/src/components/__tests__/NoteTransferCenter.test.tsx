@@ -29,7 +29,7 @@ beforeEach(async () => {
   localStorage.setItem("nowen-token", "test");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith("/workspaces")) return Response.json([{ id: "team", name: "团队" }]);
-    if (url.includes("/knowledge-tree")) return Response.json({ nodes: url.endsWith("personal") ? tree : [] });
+    if (url.includes("/knowledge-tree/?")) return Response.json({ nodes: url.endsWith("personal") ? tree : [] });
     if (url.includes("/notes?")) return Response.json([{ id: "doc", title: "草稿", notebookId: "child" }]);
     requests.push(JSON.parse(String(init.body)));
     if (url.endsWith("/preview")) return Response.json({
@@ -80,6 +80,26 @@ it("switches selection modes, deduplicates descendants and invalidates stale pre
   await click(button("按笔记"));
   expect(button("预检").disabled).toBe(true);
   expect(button("执行复制").disabled).toBe(true);
+});
+
+it("collapses secondary options by default and swaps source and target spaces", async () => {
+  await open("root");
+  const toggle = document.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(document.body.textContent).not.toContain("复制附件");
+  await click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(document.body.textContent).toContain("复制附件");
+
+  const sourceSelect = document.querySelector<HTMLSelectElement>('select[aria-label="源空间"]')!;
+  const targetSelect = document.querySelector<HTMLSelectElement>('select[aria-label="目标空间"]')!;
+  expect(sourceSelect.value).toBe("personal");
+  expect(targetSelect.value).toBe("team");
+
+  const swapBtn = document.querySelector<HTMLButtonElement>('button[aria-label="互换源空间与目标空间"]')!;
+  await click(swapBtn);
+  expect(sourceSelect.value).toBe("team");
+  expect(targetSelect.value).toBe("personal");
 });
 
 it("does not contact the account server in device-only mode with a retained token", async () => {

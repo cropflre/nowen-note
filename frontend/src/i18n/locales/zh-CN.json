@@ -5191,7 +5191,15 @@
     "clearFailed": "清除失败：{{error}}",
     "uploadDetails": "文件：{{filename}}\n大小：{{size}}\n\n系统会先保留本地备份，再将完整文件上传到远端目录。",
     "uploading": "正在上传 {{filename}}，大文件可能需要数分钟…",
-    "uploadSuccess": "备份已上传到 WebDAV。"
+    "uploadSuccess": "备份已上传到 WebDAV。",
+    "deleteBackup": "删除备份",
+    "deleteBackupTitle": "删除本地备份？",
+    "deleteBackupDetails": "文件：{{filename}}\n大小：{{size}}\n\n将永久删除该本地备份文件且无法恢复，远端 WebDAV 文件不受影响。",
+    "deleteBackupConfirm": "确认删除",
+    "deletingBackup": "正在删除 {{filename}}…",
+    "deleteBackupSuccess": "本地备份已删除。",
+    "deleteBackupFailed": "删除失败：{{error}}",
+    "backupNotFound": "备份文件不存在或已被删除"
   },
   "codeToolbar": {
     "switchLanguage": "切换语言",
@@ -7399,6 +7407,7 @@
     "disconnect": "断开",
     "disconnectNamed": "断开 {{client}}",
     "secretNotice": "接入信息含访问授权，请勿公开分享。",
+    "serverVerifiedHint": "当前访问地址与 AI 接入地址不同，已由当前服务完成授权检测。AI 助手将通过 {{url}} 连接，请确认该地址可正常访问。",
     "expiresOn": "有效期至 {{date}}。",
     "permanent": "永久有效。",
     "copied": "已复制，粘贴给 {{client}} 即可",
@@ -7422,7 +7431,8 @@
       "grantCheckFailed": "笔记本授权检测未通过，请检查所选范围",
       "noNotebook": "请至少选择一个笔记本",
       "invalidExpiry": "有效期请填写有效的正整数天数，留空为永久",
-      "credentialMissing": "未能获取连接授权，请在授权管理中检查后重试"
+      "credentialMissing": "未能获取连接授权，请在授权管理中检查后重试",
+      "crossOriginBlocked": "当前页面地址与 AI 接入地址不同，浏览器拦截了跨地址检测。请改用 AI 接入地址所在域名打开页面后重试。"
     }
   },
   "preferences": {

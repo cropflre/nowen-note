@@ -68,7 +68,11 @@ test("standard backend entry serves both knowledge tree listings", async () => {
     assert.equal(registration.status, 201, registrationBody);
     const { token } = JSON.parse(registrationBody) as { token: string };
 
+    const unauthorized = await fetch(`http://127.0.0.1:${port}/api/knowledge-tree?workspaceId=personal`);
+    assert.equal(unauthorized.status, 401, await unauthorized.text());
+
     for (const requestPath of [
+      "/api/knowledge-tree?workspaceId=personal",
       "/api/knowledge-tree/?workspaceId=personal",
       "/api/knowledge-tree/shared-with-me?workspaceId=personal",
     ]) {
