@@ -24,9 +24,8 @@
  *   - PDF 分页可能很多，我们只拼到 MAX_TEXT_CHARS（默认 200KB）就截断；
  *   - 路径严格在 ATTACHMENTS_DIR 下拼接，禁止上溯。
  */
-import fs from "fs";
 import path from "path";
-import { getAttachmentsDir } from "./attachment-storage";
+import { getAttachmentSize, readAttachmentObject } from "./attachment-storage";
 
 // 最大解析文件字节数（20MB）。更大的文件直接跳过，避免把内存打爆
 const MAX_PARSE_SIZE = 20 * 1024 * 1024;
@@ -404,23 +403,21 @@ export interface ExtractResult {
  */
 export async function extractAttachmentText(att: {
   id: string;
-  path: string;         // attachments.path（相对 ATTACHMENTS_DIR 的文件名）
+  path: string;         // attachments.path（相对附件存储根目录的 key）
   mimeType: string;
   filename: string;
   size: number;
+  buffer?: Buffer;
 }): Promise<ExtractResult> {
-  const abs = path.join(getAttachmentsDir(), att.path);
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(abs);
-  } catch {
+  const byteSize = att.buffer ? att.buffer.length : await getAttachmentSize(att.path);
+  if (byteSize === null) {
     return { text: "", size: 0, skipReason: "not-found" };
   }
-  if (stat.size === 0) {
+  if (byteSize === 0) {
     return { text: "", size: 0, skipReason: "empty" };
   }
-  if (stat.size > MAX_PARSE_SIZE) {
-    return { text: "", size: stat.size, skipReason: "too-large" };
+  if (byteSize > MAX_PARSE_SIZE) {
+    return { text: "", size: byteSize, skipReason: "too-large" };
   }
 
   const mime = (att.mimeType || "").toLowerCase();
@@ -435,10 +432,19 @@ export async function extractAttachmentText(att: {
     : guessByExt(att.filename);
 
   if (!kind) {
-    return { text: "", size: stat.size, skipReason: "unsupported" };
+    return { text: "", size: byteSize, skipReason: "unsupported" };
   }
 
-  const buf = fs.readFileSync(abs);
+  const buf = att.buffer ?? await readAttachmentObject(att.path);
+  if (!buf) {
+    return { text: "", size: 0, skipReason: "not-found" };
+  }
+  if (buf.length === 0) {
+    return { text: "", size: 0, skipReason: "empty" };
+  }
+  if (buf.length > MAX_PARSE_SIZE) {
+    return { text: "", size: buf.length, skipReason: "too-large" };
+  }
 
   let text = "";
   switch (kind) {
@@ -465,9 +471,9 @@ export async function extractAttachmentText(att: {
   // 统一清洗：塌空白、截长度
   text = text.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS);
   if (!text) {
-    return { text: "", size: stat.size, skipReason: "empty" };
+    return { text: "", size: buf.length, skipReason: "empty" };
   }
-  return { text, size: stat.size };
+  return { text, size: buf.length };
 }
 
 /**

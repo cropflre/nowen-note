@@ -1,6 +1,16 @@
 import type Database from "better-sqlite3";
 
-import { isFeatureEnabled, resolveWorkspaceFeatures } from "../middleware/acl";
+import { getUserWorkspaceRole, isFeatureEnabled, resolveWorkspaceFeatures } from "../middleware/acl";
+import { canViewNoteThroughFolderPasswords } from "../lib/knowledgeTreePasswordAccess";
+import { hasKnowledgeCapability, resolveResourceKnowledgeAccessForTombstone } from "./knowledgeCapabilities";
+
+export interface DiagramReference {
+  id: string;
+  title: string;
+  kind: "mindmap" | "flowchart";
+  isTrashed: number;
+  updatedAt: string;
+}
 
 /**
  * 脑图和流程图节点的附件只存在 mindmaps.data 里：节点的 attachments = [{ id, name, mimeType, size }]。
@@ -71,6 +81,103 @@ export function mindmapAttachmentIdsJson(db: Database.Database, workspaceId: str
   return JSON.stringify([...mindmapsByAttachment(db, { workspaceId, userId }).keys()]);
 }
 
+function tableExists(db: Database.Database, name: string): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
+}
+
+/**
+ * 列出引用指定附件的脑图 / 流程图（供文件详情页反向引用展示）。
+ * 严格按附件所属空间、知识树 ACL 与加密目录状态过滤，不泄露无权访问的图。
+ */
+export function listDiagramReferencesForAttachment(
+  db: Database.Database,
+  attachmentId: string,
+  scope: { workspaceId: string | null; userId: string },
+  unlockedFolderNodeIds: Set<string> = new Set(),
+): DiagramReference[] {
+  if (!attachmentId || !scope.userId) return [];
+  if (scope.workspaceId && !getUserWorkspaceRole(scope.workspaceId, scope.userId)) return [];
+  if (!tableExists(db, "mindmaps")) return [];
+
+  const hasTree = tableExists(db, "knowledge_tree_nodes");
+  const scopeSql = scope.workspaceId
+    ? "m.workspaceId = ?"
+    : "m.workspaceId IS NULL AND m.userId = ?";
+  const scopeParam = scope.workspaceId ?? scope.userId;
+
+  const rows = (hasTree
+    ? db.prepare(`
+        SELECT m.id, m.title, m.data, m.updatedAt,
+               COALESCE(MAX(CASE WHEN tree.isDeleted = 1 THEN 1 ELSE 0 END), 0) AS isTrashed,
+               COUNT(tree.id) AS treeCount
+        FROM mindmaps m
+        LEFT JOIN knowledge_tree_nodes tree
+          ON tree.resourceType = 'mindmap' AND tree.resourceId = m.id
+        WHERE ${scopeSql}
+          AND instr(m.data, '"attachments"') > 0
+          AND instr(m.data, ?) > 0
+        GROUP BY m.id
+        ORDER BY m.updatedAt DESC
+      `).all(scopeParam, attachmentId)
+    : db.prepare(`
+        SELECT m.id, m.title, m.data, m.updatedAt, 0 AS isTrashed, 0 AS treeCount
+        FROM mindmaps m
+        WHERE ${scopeSql}
+          AND instr(m.data, '"attachments"') > 0
+          AND instr(m.data, ?) > 0
+        ORDER BY m.updatedAt DESC
+      `).all(scopeParam, attachmentId)) as Array<{
+    id: string;
+    title: string;
+    data: string;
+    updatedAt: string;
+    isTrashed: number;
+    treeCount: number;
+  }>;
+
+  const results: DiagramReference[] = [];
+  for (const row of rows) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(row.data);
+    } catch {
+      continue;
+    }
+    let matched = false;
+    forEachObject(parsed, ({ attachments }) => {
+      if (matched || !Array.isArray(attachments)) return;
+      for (const item of attachments) {
+        if ((item as { id?: unknown } | null)?.id === attachmentId) {
+          matched = true;
+          return;
+        }
+      }
+    });
+    if (!matched) continue;
+
+    if (row.treeCount > 0) {
+      if (!hasKnowledgeCapability(resolveResourceKnowledgeAccessForTombstone("mindmap", row.id, scope.userId, db), "canView")) {
+        continue;
+      }
+      if (!canViewNoteThroughFolderPasswords(db, row.id, unlockedFolderNodeIds, { includeDeleted: true, resourceType: "mindmap" })) {
+        continue;
+      }
+    }
+
+    const kind = parsed && typeof parsed === "object" && (parsed as { kind?: unknown }).kind === "flowchart"
+      ? "flowchart"
+      : "mindmap";
+    results.push({
+      id: row.id,
+      title: row.title || "",
+      kind,
+      isTrashed: row.isTrashed ? 1 : 0,
+      updatedAt: row.updatedAt || "",
+    });
+  }
+  return results;
+}
+
 /** 公开页面的图数据：附件只留名称，有 id 就可能打开文件；节点对应的任务编号也不公开。 */
 export function publicMindmapData(raw: string): string {
   if (!raw.includes('"attachments"') && !raw.includes('"taskId"')) return raw;
@@ -89,19 +196,14 @@ export function publicMindmapData(raw: string): string {
   return JSON.stringify(data);
 }
 
-export type MindmapAttachmentBlock = "FEATURE_DISABLED" | "WORKSPACE_SYNC_UNSUPPORTED";
+export type MindmapAttachmentBlock = "FEATURE_DISABLED";
 
 /**
  * 这个空间的图能不能添加附件。
- * 桌面端同步团队空间时只传附件的登记信息，不传文件内容，别人会打不开，所以先不让添加。
+ * 团队空间附件已接入 Sync V2 元数据与二进制同步（v1.6.5），仅在空间关闭文件管理功能时禁止添加。
  */
-export function mindmapAttachmentBlock(db: Database.Database, workspaceId: string | null): MindmapAttachmentBlock | null {
+export function mindmapAttachmentBlock(_db: Database.Database, workspaceId: string | null): MindmapAttachmentBlock | null {
   if (!workspaceId) return null;
   if (!isFeatureEnabled(resolveWorkspaceFeatures(workspaceId), "files")) return "FEATURE_DISABLED";
-  const synced = db.prepare(`
-    SELECT 1 FROM sync_workspace_scopes scope
-    JOIN sync_profiles profile ON profile.id = scope.profileId AND profile.enabled = 1
-    WHERE scope.workspaceId = ? LIMIT 1
-  `).get(workspaceId);
-  return synced ? "WORKSPACE_SYNC_UNSUPPORTED" : null;
+  return null;
 }

@@ -28,6 +28,8 @@ import {
   ShieldCheck,
   ChevronDown,
   FileText,
+  BrainCircuit,
+  GitBranch,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, getCurrentWorkspace, resolveAttachmentUrl } from "@/lib/api";
@@ -101,6 +103,7 @@ export interface AttachmentDetailDrawerProps {
   attachmentId: string | null;
   onClose: () => void;
   onJumpToNote?: (noteId: string) => void;
+  onJumpToDiagram?: (diagramId: string) => void;
   onAfterDelete?: (id: string) => void;
   onAfterRename?: (id: string, newFilename: string) => void;
   onAfterMove?: (id: string, folderId: string | null, folderName: string | null) => void;
@@ -123,6 +126,7 @@ export default function AttachmentDetailDrawer({
   attachmentId,
   onClose,
   onJumpToNote,
+  onJumpToDiagram,
   onAfterDelete,
   onAfterRename,
   onAfterMove,
@@ -702,61 +706,127 @@ export default function AttachmentDetailDrawer({
                 </div>
               )}
 
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-xs font-semibold text-tx-primary">{t("attachmentDetail.referencedNotes")}</h4>
-                  <span className="text-[10px] text-tx-tertiary">{t("attachmentDetail.referenceCount", { count: detail.references.length })}</span>
-                </div>
-                {detail.references.length === 0 ? (
-                  <div className="text-xs text-tx-tertiary py-4 text-center border border-dashed border-app-border rounded-md">
-                    {t("attachmentDetail.noReferences")}
-                  </div>
-                ) : (
-                  <ul className="space-y-1">
-                    {detail.references.map((ref) => {
-                      const clickable = !!onJumpToNote;
-                      const Tag = clickable ? "button" : "div";
-                      return (
-                        <li key={ref.id}>
-                          <Tag
-                            className={cn(
-                              "w-full text-left px-2.5 py-2 rounded-md flex items-center gap-2 group",
-                              clickable && "hover:bg-app-hover cursor-pointer",
-                            )}
-                            onClick={
-                              clickable
-                                ? () => {
-                                    onJumpToNote!(ref.id);
-                                    onClose();
+              {(() => {
+                const diagramReferences = detail.diagramReferences ?? [];
+                const showNotesSection = detail.references.length > 0 || diagramReferences.length === 0;
+                return (
+                  <div className="space-y-4">
+                    {showNotesSection && (
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="text-xs font-semibold text-tx-primary">{t("attachmentDetail.referencedNotes")}</h4>
+                          <span className="text-[10px] text-tx-tertiary">{t("attachmentDetail.referenceCount", { count: detail.references.length })}</span>
+                        </div>
+                        {detail.references.length === 0 ? (
+                          <div className="text-xs text-tx-tertiary py-4 text-center border border-dashed border-app-border rounded-md">
+                            {t("attachmentDetail.noReferences")}
+                          </div>
+                        ) : (
+                          <ul className="space-y-1">
+                            {detail.references.map((ref) => {
+                              const clickable = !!onJumpToNote;
+                              const Tag = clickable ? "button" : "div";
+                              return (
+                                <li key={ref.id}>
+                                  <Tag
+                                    className={cn(
+                                      "w-full text-left px-2.5 py-2 rounded-md flex items-center gap-2 group",
+                                      clickable && "hover:bg-app-hover cursor-pointer",
+                                    )}
+                                    onClick={
+                                      clickable
+                                        ? () => {
+                                            onJumpToNote!(ref.id);
+                                            onClose();
+                                          }
+                                        : undefined
+                                    }
+                                  >
+                                    <span className="text-sm">{ref.notebookIcon || "📄"}</span>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="text-xs text-tx-primary truncate flex items-center gap-1.5">
+                                        <span className="truncate">{ref.title || t("attachmentDetail.untitled")}</span>
+                                        {ref.isPrimary && (
+                                          <span className="shrink-0 text-[9px] px-1 py-px rounded bg-accent-primary/15 text-accent-primary">{t("attachmentDetail.primary")}</span>
+                                        )}
+                                        {ref.isTrashed === 1 && (
+                                          <span className="shrink-0 text-[9px] px-1 py-px rounded bg-orange-500/15 text-orange-500">{t("attachmentDetail.trash")}</span>
+                                        )}
+                                      </div>
+                                      <div className="text-[10px] text-tx-tertiary truncate">
+                                        {ref.notebookName || "-"} · {formatLocalTime(ref.updatedAt)}
+                                      </div>
+                                    </div>
+                                    {clickable && (
+                                      <ExternalLink size={11} className="text-tx-tertiary group-hover:text-accent-primary shrink-0" />
+                                    )}
+                                  </Tag>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+
+                    {diagramReferences.length > 0 && (
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="text-xs font-semibold text-tx-primary">{t("attachmentDetail.referencedDiagrams")}</h4>
+                          <span className="text-[10px] text-tx-tertiary">{t("attachmentDetail.referenceCount", { count: diagramReferences.length })}</span>
+                        </div>
+                        <ul className="space-y-1">
+                          {diagramReferences.map((diagram) => {
+                            const clickable = !!onJumpToDiagram && diagram.isTrashed !== 1;
+                            const Tag = clickable ? "button" : "div";
+                            const kindLabel = t(
+                              diagram.kind === "flowchart"
+                                ? "attachmentDetail.diagramKindFlowchart"
+                                : "attachmentDetail.diagramKindMindmap",
+                            );
+                            return (
+                              <li key={diagram.id}>
+                                <Tag
+                                  className={cn(
+                                    "w-full text-left px-2.5 py-2 rounded-md flex items-center gap-2 group",
+                                    clickable && "hover:bg-app-hover cursor-pointer",
+                                  )}
+                                  onClick={
+                                    clickable
+                                      ? () => {
+                                          onJumpToDiagram!(diagram.id);
+                                          onClose();
+                                        }
+                                      : undefined
                                   }
-                                : undefined
-                            }
-                          >
-                            <span className="text-sm">{ref.notebookIcon || "📄"}</span>
-                            <div className="flex-1 min-w-0">
-                              <div className="text-xs text-tx-primary truncate flex items-center gap-1.5">
-                                <span className="truncate">{ref.title || t("attachmentDetail.untitled")}</span>
-                                {ref.isPrimary && (
-                                  <span className="shrink-0 text-[9px] px-1 py-px rounded bg-accent-primary/15 text-accent-primary">{t("attachmentDetail.primary")}</span>
-                                )}
-                                {ref.isTrashed === 1 && (
-                                  <span className="shrink-0 text-[9px] px-1 py-px rounded bg-orange-500/15 text-orange-500">{t("attachmentDetail.trash")}</span>
-                                )}
-                              </div>
-                              <div className="text-[10px] text-tx-tertiary truncate">
-                                {ref.notebookName || "-"} · {formatLocalTime(ref.updatedAt)}
-                              </div>
-                            </div>
-                            {clickable && (
-                              <ExternalLink size={11} className="text-tx-tertiary group-hover:text-accent-primary shrink-0" />
-                            )}
-                          </Tag>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
+                                >
+                                  <span className="shrink-0 text-accent-primary">
+                                    {diagram.kind === "flowchart" ? <GitBranch size={14} /> : <BrainCircuit size={14} />}
+                                  </span>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-xs text-tx-primary truncate flex items-center gap-1.5">
+                                      <span className="truncate">{diagram.title || t("attachmentDetail.untitled")}</span>
+                                      {diagram.isTrashed === 1 && (
+                                        <span className="shrink-0 text-[9px] px-1 py-px rounded bg-orange-500/15 text-orange-500">{t("attachmentDetail.trash")}</span>
+                                      )}
+                                    </div>
+                                    <div className="text-[10px] text-tx-tertiary truncate">
+                                      {kindLabel}{diagram.updatedAt ? ` · ${formatLocalTime(diagram.updatedAt)}` : ""}
+                                    </div>
+                                  </div>
+                                  {clickable && (
+                                    <ExternalLink size={11} className="text-tx-tertiary group-hover:text-accent-primary shrink-0" />
+                                  )}
+                                </Tag>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="pt-3 border-t border-app-border space-y-2 pb-4" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}>
                 {detail.canManage && (

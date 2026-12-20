@@ -407,8 +407,18 @@ export interface FileReference {
   isPrimary: boolean;
 }
 
+/** 引用该附件的一张脑图或流程图（反向关联）。 */
+export interface FileDiagramReference {
+  id: string;
+  title: string;
+  kind: "mindmap" | "flowchart";
+  isTrashed: number;
+  updatedAt: string;
+}
+
 export interface FileDetail extends FileItem {
   references: FileReference[];
+  diagramReferences?: FileDiagramReference[];
   /** 同步先带来文件登记、后带来内容；内容没到之前打不开。 */
   contentPending?: boolean;
 }

@@ -144,4 +144,34 @@ describe("file organization controls", () => {
     await act(async () => { complete({ externalAccessEnabled: false }); });
     expect((container.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(true);
   });
+
+  it("renders referencing mind maps and flowcharts and jumps to active diagrams", async () => {
+    const onJumpToDiagram = vi.fn();
+    const onClose = vi.fn();
+    mocks.get.mockResolvedValue({
+      ...detail,
+      references: [],
+      diagramReferences: [
+        { id: "map-1", title: "架构导图", kind: "mindmap", isTrashed: 0, updatedAt: "2026-12-20T00:00:00Z" },
+        { id: "flow-1", title: "审批流程", kind: "flowchart", isTrashed: 1, updatedAt: "2026-12-20T00:00:00Z" },
+      ],
+    });
+    await act(async () => {
+      root.render(<AttachmentDetailDrawer attachmentId="file-1" onClose={onClose} onJumpToDiagram={onJumpToDiagram} />);
+    });
+    expect(container.textContent).toContain("attachmentDetail.referencedDiagrams");
+    expect(container.textContent).toContain("架构导图");
+    expect(container.textContent).toContain("attachmentDetail.diagramKindMindmap");
+    expect(container.textContent).toContain("审批流程");
+    expect(container.textContent).toContain("attachmentDetail.diagramKindFlowchart");
+    expect(container.textContent).not.toContain("attachmentDetail.noReferences");
+
+    const mapButton = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("架构导图"));
+    const trashedFlowButton = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("审批流程"));
+    expect(mapButton).toBeTruthy();
+    expect(trashedFlowButton).toBeUndefined();
+    await act(async () => { mapButton!.click(); });
+    expect(onJumpToDiagram).toHaveBeenCalledWith("map-1");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

@@ -58,6 +58,7 @@ import { formatImageHostSnippet, type ImageHostFormat } from "@/lib/imageHostFor
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import type { FileItem, FileSortKey, AssetFilters, AssetOrganization, AssetSmartFolder } from "@/types";
 import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
 import FileMoveDialog from "@/components/FileMoveDialog";
 import FileFolderTree from "./FileFolderTree";
 import FileCard from "./FileCard";
@@ -403,6 +404,11 @@ function FileExplorerContent({ scope }: { scope: string }) {
       actions.setActiveNote(note); actions.setSelectedNotebook(note.notebookId); actions.setViewMode("all"); actions.setMobileView("editor");
     } catch (failure: unknown) { toast.error(failure instanceof Error ? failure.message : String(failure)); }
   }, [actions, scope]);
+  const jumpToDiagram = useCallback((id: string) => {
+    pushMindMapAppPath(id);
+    actions.setViewMode("mindmaps");
+    actions.setMobileView("editor");
+  }, [actions]);
   const select = (item: FileItem, event: React.MouseEvent | React.KeyboardEvent, explicitToggle = false) => {
     const { openedDetail } = handleSelectItem(item, {
       toggle: explicitToggle || event.ctrlKey || event.metaKey,
@@ -1190,6 +1196,7 @@ function FileExplorerContent({ scope }: { scope: string }) {
           attachmentId={detail}
           onClose={closeDetail}
           onJumpToNote={jumpToNote}
+          onJumpToDiagram={jumpToDiagram}
           showDelete
           onAfterDelete={refresh}
           onAfterRename={refresh}

@@ -3,11 +3,16 @@ import { getDb } from "../db/schema";
 import { v4 as uuid, v5 as uuidv5 } from "uuid";
 import { synchronizeLegacyNotebookHierarchy, synchronizeLegacyNoteHierarchy } from "../services/legacyKnowledgeHierarchy";
 import crypto from "crypto";
-import fs from "fs";
 import path from "path";
 import { resolveNotebookPermission, hasPermission } from "../middleware/acl";
 import { broadcastNoteUpdated } from "../services/realtime";
 import { extractAttachmentText } from "../services/attachment-indexer";
+import {
+  classifyAttachmentStorageError,
+  deleteAttachmentObject,
+  getUploadMonthPath,
+  writeAttachmentObject,
+} from "../services/attachment-storage";
 import { folderSyncFilesRepository } from "../repositories";
 import { syncReferences } from "../lib/attachmentRefs";
 import { buildFolderSyncAttachmentBaseContent } from "../lib/folderSyncAttachmentContent";
@@ -281,19 +286,9 @@ function broadcastChanged(noteId: string, userId: string, title: string, content
   } catch { /* realtime is best effort */ }
 }
 
-function getAttachmentBaseDir(): string {
-  if (process.env.ELECTRON_USER_DATA) return process.env.ELECTRON_USER_DATA;
-  if (process.env.NOWEN_DATA_DIR) return process.env.NOWEN_DATA_DIR;
-  if (process.env.DB_PATH) return path.dirname(process.env.DB_PATH);
-  return path.join(process.cwd(), "data");
-}
-
-function safeRemoveAttachmentFile(relativePath: string): void {
+async function safeRemoveAttachmentObject(relativePath: string): Promise<void> {
   if (!relativePath || path.isAbsolute(relativePath) || relativePath.replace(/\\/g, "/").split("/").includes("..")) return;
-  const root = path.resolve(getAttachmentBaseDir(), "attachments");
-  const full = path.resolve(root, relativePath);
-  if (!full.startsWith(`${root}${path.sep}`)) return;
-  try { fs.unlinkSync(full); } catch { /* best effort */ }
+  try { await deleteAttachmentObject(relativePath); } catch { /* best effort */ }
 }
 
 function resolveNoteForImport(userId: string, existingNoteId: string | undefined, row: SyncRow | undefined): {
@@ -537,15 +532,19 @@ app.post("/import-attachment", async (c) => {
   const noteId = note?.id || uuid();
   let conflictCopyNoteId: string | undefined;
 
-  const now = new Date();
-  const year = String(now.getFullYear());
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const directory = path.join(getAttachmentBaseDir(), "attachments", year, month);
-  fs.mkdirSync(directory, { recursive: true });
+  const monthPath = getUploadMonthPath();
   const fileNameOnDisk = `${attachmentId}${ext.replace(/[^a-z0-9.]/gi, "")}`;
-  const fullPath = path.join(directory, fileNameOnDisk);
-  const relativeAttachmentPath = `${year}/${month}/${fileNameOnDisk}`;
-  fs.writeFileSync(fullPath, fileBuffer);
+  const relativeAttachmentPath = `${monthPath}/${fileNameOnDisk}`;
+  const mimeType = file.type || "application/octet-stream";
+  try {
+    await writeAttachmentObject(relativeAttachmentPath, fileBuffer, mimeType);
+  } catch (error) {
+    const classified = classifyAttachmentStorageError(error);
+    return c.json(
+      { error: `写入附件失败: ${classified.message}`, code: classified.code },
+      classified.code === "ATTACHMENT_STORAGE_NO_SPACE" ? 507 : 500,
+    );
+  }
 
   const oldAttachments = getDb().prepare(`
     SELECT id, path FROM attachments
@@ -585,7 +584,7 @@ app.post("/import-attachment", async (c) => {
           id, "userId", "noteId", filename, "mimeType", size, path,
           "workspaceId", hash, "uploadSource"
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'folder_sync')
-      `).run(attachmentId, userId, noteId, filename, file.type || "application/octet-stream", fileBuffer.length, relativeAttachmentPath, destination.workspaceId, actualSha);
+      `).run(attachmentId, userId, noteId, filename, mimeType, fileBuffer.length, relativeAttachmentPath, destination.workspaceId, actualSha);
       syncReferences(getDb(), noteId, content);
       if (oldAttachments.length) {
         const placeholders = oldAttachments.map(() => "?").join(",");
@@ -599,14 +598,14 @@ app.post("/import-attachment", async (c) => {
       });
     })();
   } catch (error) {
-    try { fs.unlinkSync(fullPath); } catch { /* best effort */ }
+    await safeRemoveAttachmentObject(relativeAttachmentPath);
     if (error instanceof FolderSyncHierarchyError) {
       return c.json({ error: error.message, code: "HIERARCHY_CONFLICT" }, 409);
     }
     throw error;
   }
 
-  for (const previous of oldAttachments) safeRemoveAttachmentFile(previous.path);
+  for (const previous of oldAttachments) await safeRemoveAttachmentObject(previous.path);
   broadcastChanged(noteId, userId, title, baseContent);
 
   let extracted = false;
@@ -619,9 +618,10 @@ app.post("/import-attachment", async (c) => {
       const result = await extractAttachmentText({
         id: attachmentId,
         path: relativeAttachmentPath,
-        mimeType: file.type || "application/octet-stream",
+        mimeType,
         filename,
         size: fileBuffer.length,
+        buffer: fileBuffer,
       });
       if (result.skipReason) {
         noText = result.skipReason === "empty";

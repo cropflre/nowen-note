@@ -10,7 +10,9 @@ import { ATTACHMENT_REFERENCED_SQL, mindmapAttachmentIdsJson, mindmapsByAttachme
 import {
   hasKnowledgeCapability,
   resolveResourceKnowledgeAccess,
+  resolveResourceKnowledgeAccessForTombstone,
 } from "../services/knowledgeCapabilities.js";
+import { canViewNoteThroughFolderPasswords, resolveUnlockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess.js";
 import {
   isManualFileManagerUpload,
   resolveFileAttachmentAccess,
@@ -116,7 +118,7 @@ function filterAccessUrls(value: unknown, userId: string): Record<string, string
   ) as Record<string, string>;
 }
 
-function sanitizeFileRow(row: any, userId: string): any | null {
+function sanitizeFileRow(row: any, userId: string, unlockedFolderNodeIds: Set<string> = new Set()): any | null {
   if (!canViewFileRow(row, userId)) return null;
   const attachmentId = typeof row?.id === "string" ? row.id : "";
   const downloadable = attachmentId ? canDownloadAttachment(attachmentId, userId) : false;
@@ -128,9 +130,22 @@ function sanitizeFileRow(row: any, userId: string): any | null {
         return noteId && hasKnowledgeCapability(accessForNote(noteId, userId), "canView");
       })
     : row?.references;
+  const db = getDb();
+  const diagramReferences = Array.isArray(row?.diagramReferences)
+    ? row.diagramReferences.filter((reference: any) => {
+        const diagramId = typeof reference?.id === "string" ? reference.id : "";
+        if (!diagramId) return false;
+        const hasNode = Boolean(
+          db.prepare("SELECT 1 FROM knowledge_tree_nodes WHERE resourceType = 'mindmap' AND resourceId = ? LIMIT 1").get(diagramId),
+        );
+        if (!hasNode) return true;
+        return hasKnowledgeCapability(resolveResourceKnowledgeAccessForTombstone("mindmap", diagramId, userId, db), "canView")
+          && canViewNoteThroughFolderPasswords(db, diagramId, unlockedFolderNodeIds, { includeDeleted: true, resourceType: "mindmap" });
+      })
+    : row?.diagramReferences;
 
-  if (downloadable) return { ...row, references, downloadAllowed: true };
-  const sanitized = { ...row, references, downloadAllowed: false };
+  if (downloadable) return { ...row, references, ...(diagramReferences !== undefined ? { diagramReferences } : {}), downloadAllowed: true };
+  const sanitized = { ...row, references, ...(diagramReferences !== undefined ? { diagramReferences } : {}), downloadAllowed: false };
   delete sanitized.url;
   delete sanitized.thumbnailUrl;
   delete sanitized.downloadUrl;
@@ -466,9 +481,15 @@ export async function enforceKnowledgeFilesVisibility(c: Context, next: Next): P
     return;
   }
 
+  const unlockedFolderNodeIds = resolveUnlockedFolderNodeIds(
+    getDb(),
+    userId,
+    c.req.header("X-Folder-Unlock-Tokens"),
+  );
+
   if (Array.isArray(payload.items)) {
     const items = payload.items
-      .map((row: any) => sanitizeFileRow(row, userId))
+      .map((row: any) => sanitizeFileRow(row, userId, unlockedFolderNodeIds))
       .filter(Boolean);
     replaceJsonResponse(c, {
       ...payload,
@@ -480,7 +501,7 @@ export async function enforceKnowledgeFilesVisibility(c: Context, next: Next): P
   }
 
   if (typeof payload.id === "string") {
-    const sanitized = sanitizeFileRow(payload, userId);
+    const sanitized = sanitizeFileRow(payload, userId, unlockedFolderNodeIds);
     if (!sanitized) {
       replaceJsonResponse(c, { error: "文件不存在", code: "FILE_NOT_FOUND" }, 404);
       return;

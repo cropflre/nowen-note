@@ -347,7 +347,7 @@ test("team members can open a diagram's files; outsiders and removed members can
   db.prepare("INSERT INTO workspace_members (workspaceId, userId, role) VALUES (?, ?, 'viewer')").run(TEAM, VIEWER);
 });
 
-test("a diagram says when its space cannot take attachments, and the server enforces it", async () => {
+test("a diagram says when its space disables files, while synced team spaces allow node attachments", async () => {
   const db = schema.getDb();
   const file = await upload({ workspaceId: TEAM });
   const map = await createMap(treeData("none"), { workspaceId: TEAM });
@@ -361,14 +361,64 @@ test("a diagram says when its space cannot take attachments, and the server enfo
   assert.equal((await json(attach(file.id, map), 403)).code, "FEATURE_DISABLED");
   db.prepare("UPDATE workspaces SET enabledFeatures = ? WHERE id = ?").run(JSON.stringify({}), TEAM);
 
-  // A desktop that syncs this team space would keep the file to itself, so attaching is off there.
+  // Sync V2 now uploads team workspace attachment blobs, so synced team spaces allow attaching files
+  // and register newly copied library files for upload.
   db.prepare("INSERT INTO sync_profiles (id, name, serverUrl, remoteUserId, enabled) VALUES ('p', 'p', 'https://example.test', ?, 1)").run(OWNER);
-  db.prepare("INSERT INTO sync_workspace_scopes (profileId, scopeKey, workspaceId) VALUES ('p', ?, ?)").run(`workspace:${TEAM}`, TEAM);
-  assert.equal((await json(req(`/api/mindmaps/${map}`))).attachmentsUnavailable, "WORKSPACE_SYNC_UNSUPPORTED");
-  assert.equal((await json(attach(file.id, map), 409)).code, "WORKSPACE_SYNC_UNSUPPORTED");
+  db.prepare("INSERT INTO sync_workspace_scopes (profileId, scopeKey, workspaceId, canWrite) VALUES ('p', ?, ?, 1)").run(`workspace:${TEAM}`, TEAM);
+  assert.equal("attachmentsUnavailable" in await json(req(`/api/mindmaps/${map}`)), false);
   assert.equal("attachmentsUnavailable" in await json(req(`/api/mindmaps/${personal}`)), false);
-  db.prepare("UPDATE sync_profiles SET enabled = 0 WHERE id = 'p'").run();
   assert.equal((await attach(file.id, map)).status, 200);
+
+  const teamNote = await createNote("synced-team-note", OWNER, TEAM);
+  const noteFile = await uploadToNote(teamNote);
+  const copied = await json(attach(noteFile.id, map));
+  assert.notEqual(copied.id, noteFile.id);
+  const syncState = db.prepare("SELECT profileId, status, remoteOnly FROM attachment_sync_state WHERE attachmentId = ?")
+    .get(copied.id) as { profileId: string; status: string; remoteOnly: number } | undefined;
+  assert.deepEqual(syncState, { profileId: "p", status: "pending", remoteOnly: 0 });
+
+  db.prepare("UPDATE sync_profiles SET enabled = 0 WHERE id = 'p'").run();
+});
+
+test("file details list referencing mind maps and flowcharts while respecting scope, trash, and locked folders", async () => {
+  const { createKnowledgeChild } = await import("../src/services/knowledgeTree");
+  const db = schema.getDb();
+  const file = await upload();
+  const mindmapId = await createMap(treeData(file.id));
+  const flowId = await createMap(flowData(file.id));
+  // Plain text mentioning the attachment id without attaching it must not produce a false reference.
+  await createMap({ root: { id: "root", text: `mentions ${file.id}`, children: [] } });
+  // Another user's diagram referencing the same id must never appear.
+  await createMap(treeData(file.id), { userId: OUTSIDER });
+
+  // A diagram inside a password-locked folder must stay hidden from file detail references.
+  const lockedFolder = createKnowledgeChild({
+    actorUserId: OWNER, workspaceId: null, parentId: null, nodeType: "folder", title: "保密脑图目录", db,
+  });
+  const lockedMap = createKnowledgeChild({
+    actorUserId: OWNER, workspaceId: null, parentId: lockedFolder.id, nodeType: "mindmap", title: "保密脑图", db,
+  });
+  db.prepare("UPDATE mindmaps SET data = ? WHERE id = ?").run(JSON.stringify(treeData(file.id)), lockedMap.resourceId);
+  db.prepare("INSERT INTO notebook_passwords (notebookId, passwordHash) VALUES (?, 'unused-hash')").run(lockedFolder.resourceId);
+
+  let detail = await json(req(`/api/files/${file.id}`));
+  assert.equal(detail.diagramReferences.length, 2);
+  const byId = new Map<string, any>(detail.diagramReferences.map((item: any) => [item.id, item]));
+  assert.deepEqual(byId.get(mindmapId)?.kind, "mindmap");
+  assert.equal(byId.get(mindmapId)?.isTrashed, 0);
+  assert.deepEqual(byId.get(flowId)?.kind, "flowchart");
+  assert.equal(byId.get(flowId)?.isTrashed, 0);
+  assert.equal(byId.has(lockedMap.resourceId), false);
+
+  // Trashing a diagram keeps it visible as a trashed reference so users know why the file is still protected.
+  await json(req(`/api/mindmaps/${flowId}`, "DELETE"));
+  detail = await json(req(`/api/files/${file.id}`));
+  const trashedFlow = detail.diagramReferences.find((item: any) => item.id === flowId);
+  assert.equal(trashedFlow?.isTrashed, 1);
+
+  await json(req(`/api/mindmaps/${flowId}/permanent`, "DELETE"));
+  detail = await json(req(`/api/files/${file.id}`));
+  assert.equal(detail.diagramReferences.some((item: any) => item.id === flowId), false);
 });
 
 test("a file used by a diagram in a locked folder stays out of AI processing", async () => {

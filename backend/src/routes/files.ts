@@ -45,10 +45,12 @@ import { attachmentQueryService } from "../queries";
 import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
 import {
   ATTACHMENT_REFERENCED_SQL,
+  listDiagramReferencesForAttachment,
   mindmapAttachmentBlock,
   mindmapAttachmentIdsJson,
   mindmapsByAttachment,
 } from "../services/mindmapAttachments";
+import { resolveUnlockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess";
 import { fileExplorerFilters } from "../services/file-explorer-filters";
 import {
   createDeduplicatedAttachmentRow,
@@ -838,12 +840,25 @@ app.get("/:id", (c) => {
     isPrimary: r.id === base.noteId,
   }));
 
+  const unlockedFolderNodeIds = resolveUnlockedFolderNodeIds(
+    db,
+    userId,
+    c.req.header("X-Folder-Unlock-Tokens"),
+  );
+  const diagramReferences = listDiagramReferencesForAttachment(
+    db,
+    id,
+    { workspaceId: base.workspaceId ?? null, userId },
+    unlockedFolderNodeIds,
+  );
+
   return c.json({
     ...toFileOut(base),
     ...(isFileContentPending(base) ? { contentPending: true } : {}),
     canManage: base.userId === userId && canWriteManagedFile(base, userId),
     externalAccessEnabled: isAttachmentExternalAccessEnabled(id),
     references,
+    diagramReferences,
     accessUrls: createUserAttachmentAccessUrls(userId, [base]),
   });
 });
@@ -875,7 +890,6 @@ function prepareMindmapAttachment(c: Context, userId: string, mindmapId: string)
   if (!canManageResource(map.userId, map.workspaceId, userId)) return c.json({ error: "无权修改此导图", code: "FORBIDDEN" }, 403);
   const block = mindmapAttachmentBlock(db, map.workspaceId);
   if (block === "FEATURE_DISABLED") return c.json({ error: "该功能在当前工作区已被管理员关闭", code: block, feature: "files" }, 403);
-  if (block) return c.json({ error: "电脑端同步团队空间时暂不支持给图添加附件，请在网页端添加", code: block }, 409);
 
   const readFile = (id: string) => db.prepare("SELECT * FROM attachments WHERE id = ? AND trashedAt IS NULL").get(id) as (FileRow & FileAttachmentAccessRow) | undefined;
   let file = readFile(c.req.param("id") || "");
