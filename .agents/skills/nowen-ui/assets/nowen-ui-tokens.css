@@ -33,9 +33,22 @@
   --gradient-1: var(--color-primary);
   --gradient-2: var(--color-accent);
 
-  --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-editorial: 'Playfair Display', Georgia, serif;
-  --font-technical: 'JetBrains Mono', 'Fira Code', monospace;
+  --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --font-editorial: 'Playfair Display', Georgia, 'Songti SC', serif;
+  --font-technical: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  /* 灵动与俏皮动效 Token */
+  --motion-duration-instant: 80ms;
+  --motion-duration-fast: 140ms;
+  --motion-duration-normal: 200ms;
+  --motion-duration-slow: 300ms;
+
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-playful: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --motion-scale-press: 0.97;
 }
 
 [data-theme='daylight'] {
@@ -61,8 +74,8 @@
   --color-glass-border: rgba(0, 0, 0, 0.05);
   --color-glass-hover: rgba(255, 255, 255, 0.95);
 
-  --color-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 8px 30px rgba(0,0,0,0.04);
-  --color-shadow-hover: 0 4px 12px rgba(0,0,0,0.06), 0 20px 40px rgba(0,0,0,0.08);
+  --color-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 8px 30px rgba(0, 0, 0, 0.04);
+  --color-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.06), 0 20px 40px rgba(0, 0, 0, 0.08);
 
   --color-glow: rgba(59, 130, 246, 0.15);
   --color-glow-secondary: rgba(99, 102, 241, 0.1);
@@ -86,7 +99,7 @@ body {
   color: var(--color-text-primary);
   background: var(--color-bg-primary);
   -webkit-font-smoothing: antialiased;
-  transition: background-color 400ms cubic-bezier(0.4, 0, 0.2, 1), color 400ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 400ms var(--motion-ease-standard), color 400ms var(--motion-ease-standard);
 }
 
 body::before {
@@ -111,7 +124,11 @@ body::before {
   overflow: hidden;
   border-radius: 1rem;
   padding: 1.25rem;
-  transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1), background 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    transform var(--motion-duration-slow) var(--motion-ease-enter),
+    box-shadow var(--motion-duration-slow) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .nowen-card:hover {
@@ -119,20 +136,116 @@ body::before {
   box-shadow: var(--color-shadow-hover);
 }
 
+.nowen-card:active {
+  transform: translateY(-1px) scale(0.985);
+  transition-duration: var(--motion-duration-instant);
+}
+
+/* 灵动按压反馈（仅按需加在交互控件上） */
+.nowen-press {
+  transition-property: color, background-color, border-color, opacity, box-shadow, transform;
+  transition-duration: var(--motion-duration-fast);
+  transition-timing-function: var(--motion-ease-standard);
+}
+
+.nowen-press:not(:disabled):active {
+  transform: scale(var(--motion-scale-press));
+  transition-duration: var(--motion-duration-instant);
+}
+
+/* 俏皮图标微响应（随父级悬停轻抬微倾） */
+.nowen-icon-wink {
+  transition: transform var(--motion-duration-normal) var(--motion-ease-playful);
+}
+
+.group:hover .nowen-icon-wink {
+  transform: translateY(-2px) rotate(-4deg) scale(1.06);
+}
+
 .nowen-focus:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--color-bg-primary), 0 0 0 4px var(--color-primary);
 }
 
+/* 灵动与俏皮小剧场关键帧 */
+@keyframes nowen-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nowen-bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+
+@keyframes nowen-sparkle {
+  0%, 100% { transform: scale(0.78) rotate(0deg); opacity: 0.4; }
+  50% { transform: scale(1.16) rotate(16deg); opacity: 1; }
+}
+
+@keyframes nowen-sheen {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(260%); }
+}
+
+@keyframes nowen-pulse-ring {
+  0% { transform: scale(0.85); opacity: 0.55; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+
+.nowen-pop-in {
+  animation: nowen-pop-in var(--motion-duration-normal) var(--motion-ease-playful) both;
+}
+
+.nowen-bob {
+  animation: nowen-bob 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.nowen-sparkle {
+  animation: nowen-sparkle 2.6s ease-in-out infinite;
+}
+
+.nowen-sheen {
+  animation: nowen-sheen 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.nowen-pulse-ring {
+  animation: nowen-pulse-ring 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (max-width: 640px) {
-  html { font-size: 14px; }
+  html {
+    font-size: 14px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-instant: 0ms;
+    --motion-duration-fast: 0ms;
+    --motion-duration-normal: 0ms;
+    --motion-duration-slow: 0ms;
+    --motion-scale-press: 1;
+  }
+
   *, *::before, *::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .nowen-pop-in,
+  .nowen-bob,
+  .nowen-sparkle,
+  .nowen-sheen,
+  .nowen-pulse-ring {
+    animation: none !important;
   }
 }

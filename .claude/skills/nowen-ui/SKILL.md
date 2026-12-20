@@ -1,120 +1,178 @@
 ---
 name: nowen-ui
 description: >-
-  Recreate, extend, or audit the NOWEN whole-site UI language: Deep Space / Solar Clarity themes, semantic CSS tokens, aurora backgrounds, glass Bento cards, Spotlight lighting, energy-orb docks, liquid motion, responsive admin surfaces, and performance-aware mobile fallbacks.
+  设计、重构、扩展或审计 NOWEN 全站 UI 语言：深空暗色（Deep Space）与晴空白昼（Solar Clarity）双模式、语义化 CSS Token、极光氛围背景、玻璃 Bento 卡片、Spotlight 光效、能量球 Dock、灵动微物理动效（lively fluid motion）、俏皮微体验与小剧场（playful micro-delights & micro-scenes）、响应式管理端及性能感知的移动端/轻量模式降级。
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
   source_repository: cropflre/NOWEN
   source_commit: c2e0a631e2d78a1dfe0e81ff32a81e259631fe16
 ---
 
-# NOWEN Whole-Site UI Skill
+# NOWEN UI 设计与实现规范（灵动 · 俏皮 · 克制高级）
 
-Use this skill when designing, rebuilding, extending, or reviewing a page that should visually belong to the NOWEN product family.
+当你需要为 NOWEN 产品家族（个人起始页、知识库、笔记、桌面端/移动端工作台、管理后台或附属页面）设计、重做、扩展或审计界面时，使用本 Skill。
 
-The target is **not generic glassmorphism**. The visual identity combines:
+NOWEN 的目标**不是千篇一律的通用毛玻璃，也不是冰冷呆板的企业后台，更不是喧宾夺主的廉价卡通风**。它的核心美学公式是：
 
-- Deep, calm spatial backgrounds rather than flat black.
-- Bright paper-like daytime surfaces rather than plain white.
-- Semantic theme tokens instead of scattered hard-coded colors.
-- Bento information architecture with restrained density.
-- Glass surfaces with a clear hierarchy of background, border, blur, shadow, and glow.
-- Mouse-aware Spotlight lighting on desktop.
-- Liquid, spring-based motion that feels weighted rather than bouncy.
-- Energy-orb navigation on desktop and a safe-area mobile dock.
-- Strong typography contrast between time/data, editorial copy, and UI labels.
-- Graceful feature reduction on mobile, low-power devices, and lite mode.
+> **克制高级的视觉底色（Calm Craft） + 有生命力的灵动交互（Lively Fluidity） + 让人会心一笑的俏皮巧思（Playful Charm）**
 
-## 1. Required workflow
+具体体现在：
 
-When this skill is invoked, follow this order:
+- **深邃沉静的暗色空间**（Deep Space），拒绝纯黑死板。
+- **温润如纸的日间表面**（Solar Clarity），拒绝惨白刺眼。
+- **语义化 Token 优先**，严禁把硬编码色值散落进业务组件。
+- **呼吸感 Bento 信息架构**，紧凑高效地承载信息，但不压迫。
+- **层次分明的玻璃表面**，清晰区隔背景、边框、模糊、阴影与光晕。
+- **桌面端跟手 Spotlight 光影与微磁吸反馈**，让光标所至皆有回应。
+- **灵动的微物理动效**：高频操作脆爽利落，导航与切换如液体般顺滑，关键反馈带一点克制的弹性与呼吸感。
+- **俏皮的温度与巧思**：在空状态、加载过场、问候语、完成时刻、图标微动作中注入轻盈幽默与微叙事小剧场，让工具像一位聪明默契的伙伴。
+- **桌面能量球 Dock 与移动端安全区底部 Dock**，跨端一致且顺手。
+- **三角色排版对比**（时间/技术数据、叙事/编辑文案、UI 标签），一眼可读。
+- **性能与无障碍兜底**：移动端、低功耗设备、Lite 模式与 `prefers-reduced-motion` 均可优雅降级。
 
-1. Identify the target framework and preserve it unless the user explicitly asks for migration.
-2. Establish or map semantic design tokens before styling individual components.
-3. Build the page shell and background system.
-4. Build primitive surfaces: card, button, input, badge, divider, modal, tooltip.
-5. Assemble page-level layouts using Bento grids and restrained vertical rhythm.
-6. Add motion only after the static hierarchy works.
-7. Add desktop Spotlight/glow enhancements.
-8. Add mobile and lite-mode fallbacks.
-9. Verify dark, light, wallpaper, keyboard, mobile safe-area, and reduced-motion states.
-10. Report changed files and visual acceptance results.
+---
 
-Do not start by scattering Tailwind color literals across the page.
+## 1. 标准执行流程（Required Workflow）
 
-## 2. Visual direction
+触发本 Skill 时，按以下顺序推进：
 
-### 2.1 Brand personality
+1. **识别并保留目标技术栈**，除非用户明确要求迁移框架。
+2. **先立语义 Token**：建立或映射到标准 `--color-*`、`--motion-*` 变量契约，不要一上来就堆砌 Tailwind 颜色字面量。
+3. **搭建页面骨架与背景氛围层**（底色、主题渐变、可选极光/壁纸层）。
+4. **构建基础原语**：卡片、按钮、输入框、状态徽标、分隔线、弹窗、气泡提示。
+5. **用 Bento 网格与克制的纵向韵律拼装页面**，确保静态层级先成立。
+6. **规划「灵动与俏皮表达预算」**：明确哪些区域保持安静专注，哪些触点安排灵动微交互或俏皮小剧场/微文案。
+7. **叠加动效与微交互**：先做功能性过渡（Level A），再加精致跟手与灵动微弹（Level B），最后按需点缀氛围与微叙事（Level C）。
+8. **补齐移动端、Lite 模式与减弱动态兜底**。
+9. **完整校验**：暗色、亮色、壁纸模式、键盘导航、移动端安全区、短视口弹窗、`prefers-reduced-motion`。
+10. **按交付契约回报改动与视觉验收结果**。
 
-NOWEN should feel:
+---
 
-- Quiet, futuristic, and personal.
-- Technically capable without looking like an enterprise dashboard template.
-- Atmospheric without sacrificing legibility.
-- Premium through layering and motion, not through excessive decoration.
-- Compact enough for information tools, but never cramped.
+## 2. 品牌气质与视觉方向
 
-### 2.2 Core dual-mode model
+### 2.1 品牌人格（Brand Personality）
 
-**Deep Space — dark mode**
+NOWEN 应该让人感觉：
 
-- Near-black layered backgrounds.
-- Indigo/cyan or theme-specific energy colors.
-- Semi-transparent glass surfaces.
-- Thin luminous borders.
-- Spotlight, border beam, glow, and breathing indicators.
-- Shadows are minimized; light emission defines depth.
+- **安静、未来感、私人专属**：像一间有自然光和微光的个人书房/指挥台，而非冰冷的 SaaS 模板。
+- **灵动鲜活（Lively）**：界面不是凝固的静物，而是有触觉、有惯性、会呼吸、会回应你每一次靠近与点击的有机体。
+- **俏皮有温度（Playful）**：在恰当的缝隙里藏着机智与幽默——云端往书桌丢小包裹、按钮完成时轻轻一跳、深夜问候里的一句温柔调侃——不油腻、不幼稚、不打扰正事。
+- **专业克制（Restrained）**：精致来自层次、留白、光影与恰到好处的微动作，而非堆砌特效。
 
-**Solar Clarity — light mode**
+### 2.2 双模式核心模型
 
-- Warm or cool off-white paper bases.
-- White translucent cards.
-- Hairline neutral borders.
-- Multi-layer diffuse shadows.
-- Subtle colored atmospheric gradients.
-- Glow effects are replaced by elevation and soft shadow.
+**Deep Space — 深空暗色模式**
 
-Never produce a light mode that is simply the dark mode with colors inverted.
+- 近似炭黑的多层次背景（非纯 `#000000`）。
+- 靛蓝/青色或各主题专属的能量光色。
+- 半透明玻璃表面与纤细微光边框。
+- Spotlight 光斑、克制边缘流光（border beam）、光晕与呼吸指示点。
+- 阴影极简，以“微光层次”定义空间深度。
 
-## 3. Token-first implementation
+**Solar Clarity — 晴空白昼模式**
 
-Use the semantic variable contract in `assets/nowen-ui-tokens.css`.
+- 带暖意或清透感的类纸底色（非刺眼纯 `#ffffff`）。
+- 高透感白玻璃卡片与发丝级中性边框。
+- 多层柔和漫射阴影，搭配低饱和度彩色氛围渐变。
+- 用柔和抬升阴影与清透色块替代暗色霓虹光晕。
 
-Required groups:
+> 禁止通过简单反色生成浅色模式；两种模式必须在光影逻辑、卡片对比度和俏皮插画配色上各自成立。
 
-- Brand: `--color-primary`, `--color-primary-light`, `--color-primary-dark`.
-- Accent: `--color-accent`, `--color-accent-light`.
-- Background: `--color-bg-primary`, `--color-bg-secondary`, `--color-bg-tertiary`, `--color-bg-gradient`.
-- Text: `--color-text-primary`, `--color-text-secondary`, `--color-text-muted`.
-- Border: `--color-border`, `--color-border-light`.
-- Glass: `--color-glass`, `--color-glass-border`, `--color-glass-hover`.
-- Elevation: `--color-shadow`, `--color-shadow-hover`.
-- Energy: `--color-glow`, `--color-glow-secondary`.
+---
 
-Use semantic tokens in components. Hard-coded colors are acceptable only for meaningful states such as success, warning, danger, CPU load, or a deliberately fixed decorative effect.
+## 3. 灵动与俏皮设计准则（Lively & Playful System）
 
-## 4. Typography
+“灵动”负责让交互**有生命、跟手、顺滑**；“俏皮”负责让体验**有情绪、有记忆点、让人微笑**。两者必须服从**场景分层预算**，做到“该稳的地方稳如磐石，该活的地方眼前一亮”。
 
-Use three clearly separated type roles:
+### 3.1 场景表达预算（Playfulness Budget）
 
-- UI and body: `Inter`, then system sans-serif.
-- Editorial greeting, quote, or reflective copy: `Playfair Display`, then Georgia.
-- Time, telemetry, counters, hashes, shortcuts, and technical values: `JetBrains Mono`, then a monospace fallback.
+| 区域层级 | 典型场景 | 灵动表现 | 俏皮表现 | 纪律边界 |
+|---|---|---|---|---|
+| **高表达区** | Hero 问候、空状态、首次引导、离线同步/搬家过场、AI 魔法入口、能量球 Dock、里程碑完成 | 柔和漂浮光球、星光闪烁、弧线传递动画、进度扫光（sheen）、液态展开 | 语义化 SVG 微叙事小剧场、俏皮阶段小气泡文案、图标轻歪/轻跳 | 动画保持轻盈低对比，不遮挡进度与主操作 |
+| **中表达区** | Bento 卡片、侧边栏导航、标签/徽标、搜索胶囊、视图切换、Toast、Popover | Spotlight 跟手、共享布局液态胶囊、微磁吸（2–4px）、按压缩放 `0.97–0.98` | 悬停时图标微倾 `2–6deg` 或轻抬 `-2px`、完成态对勾果冻微弹 | 同一卡片悬停只选 1–2 种反馈，禁止大位移+大缩放+旋转叠满 |
+| **安静专注区** | 长文编辑器、密集数据表、代码/预览区、设置表单、错误诊断、危险删除弹窗、隐私鉴权 | 仅保留极速按压反馈（`80–140ms`）与平滑状态切换 | **不卖萌、不加戏**；报错/风险文案直白可靠，校验失败仅用克制水平摇头 | 绝不以趣味牺牲编辑流畅度、数据准确性或安全严肃性 |
 
-Rules:
+### 3.2 灵动四要素（How to Feel Lively）
 
-- Hero time: `text-3xl sm:text-4xl lg:text-5xl`, semibold, tight tracking, mono.
-- Date metadata: base size, uppercase, `tracking-[0.2em]`.
-- Section title: around `text-xl`, medium, slightly expanded tracking.
-- Card title: medium weight; truncate to one line.
-- Card description: small, muted, one or two lines.
-- Micro labels and counters: `text-xs`, muted, often mono or tabular numerals.
-- Avoid oversized marketing headings. NOWEN is a personal command center, not a landing page.
+1. **即刻触觉回应（Tactile Micro-Physics）**
+   - 按钮、胶囊、交互卡片具备清晰的“按下微缩（`0.97–0.98`，`80ms`）→ 释放回弹”手感，像按在润泽的物理按键上。
+   - 悬停态不仅变色，还伴随克制的空间微抬（`-2px` 到 `-4px`）、阴影/光晕变化或图标响应。
+2. **连续空间感（Shared-Layout Continuity）**
+   - 导航激活胶囊、分段控制器（Segmented Capsule）、视图切换器使用共享布局平滑滑移，而非生硬闪烁跳变。
+   - 主题切换优先采用从点击坐标圆形扩散的 `clip-path` 揭示效果（`600ms`）。
+3. **光标与方向感知（Directional & Pointer Awareness）**
+   - 桌面主卡片用 RAF 节流 + CSS 变量驱动 Spotlight 光斑。
+   - 侧边栏导航、能量球 Dock 可叠加 `2–3px` 微磁吸；弹出层（Popover/Menu）始终从触发源方向顺势生长。
+4. **活着的进度与状态（Alive Telemetry）**
+   - 进行中的任务使用带脉冲环（pulse ring）的状态微点、流光进度条（sheen）或细长顶部进度线，替代呆滞僵硬的居中大菊花。
+   - 状态切换（加载中 → 成功 / 警告）使用紧凑的图标缩放交换（swap pop）与色彩平滑过渡。
 
-## 5. Page shell and spatial rhythm
+### 3.3 俏皮四载体（How to Feel Playful）
 
-Default home shell:
+1. **轻量微叙事 SVG 小剧场（Micro-Scene Illustrations）**
+   - 用于同步等待、空列表、搜索无结果、欢迎引导、404 等非高频工作区。
+   - 风格要求：几何简洁、线条圆润、**完全绑定当前主题语义色与 `color-mix`**，亮暗模式自动融合，不使用割裂的外来位图贴纸。
+   - 动作编排示例：云朵轻柔上下浮晃（`-1deg ~ 1.5deg`）+ 数据包沿贝塞尔弧线（`offset-path` + 降级方案）飞向本地书桌 + 书桌接住包裹时轻快地挤压起跳（squash & stretch hop）+ 四角小星光错峰闪烁。
+2. **有温度的俏皮微文案（Playful Microcopy / Quips）**
+   - 在问候语、阶段进度气泡、空状态副标题、搜索提示中，使用简短、灵巧、带一点生活感或书房意象的句子（如“正在把云端书桌搬到你手边…”、“想法还没落纸，先记下一句？”、“嘘，这里空空如也，适合放第一个灵感”）。
+   - **双层文案原则**：俏皮文案负责情绪与陪伴，**下方必须保留一句直白清晰的事实说明**（阶段名、具体计数、可执行动作），避免用户看不懂当前发生了什么。
+   - **禁区**：错误告警、权限拒绝、冲突恢复、删除确认、同步失败等场景禁止开玩笑或推诿，必须诚实、清晰、给出口。
+3. **会“眨眼”的图标与状态（Expressive Icon Micro-Delights）**
+   - 卡片或按钮悬停时，关联图标可做极克制的语义小动作：
+     - 星标/收藏/AI Sparkles：微旋 `8–15deg` + 轻放大 `1.08`。
+     - 纸飞机/外部链接/箭头：朝指向方向轻探 `2px`。
+     - 刷新/同步：顺时针利落旋转一圈；成功时切为翠绿对勾并带一次轻快微弹。
+     - 锁/隐私徽标：解锁切换时轻微抬头/点头。
+4. **节制的弹性节奏（Gentle Overshoot）**
+   - 不同于纯严肃后台的完全过阻尼，徽标弹出、勾选完成、Toast 出现、能量球展开等点睛元素允许**轻微过冲（gentle overshoot，如 `cubic-bezier(0.34, 1.56, 0.64, 1)` 或阻尼比约 `0.72–0.85` 的弹簧）**——只弹一次、利落收尾，绝不来回晃荡像果冻失控。
+
+---
+
+## 4. 语义 Token 优先（Token-First Contract）
+
+所有样式优先消费 `assets/nowen-ui-tokens.css` 中的语义变量。
+
+必需分组：
+
+- **Brand**：`--color-primary`、`--color-primary-light`、`--color-primary-dark`
+- **Accent**：`--color-accent`、`--color-accent-light`
+- **Background**：`--color-bg-primary`、`--color-bg-secondary`、`--color-bg-tertiary`、`--color-bg-gradient`
+- **Text**：`--color-text-primary`、`--color-text-secondary`、`--color-text-muted`
+- **Border**：`--color-border`、`--color-border-light`
+- **Glass**：`--color-glass`、`--color-glass-border`、`--color-glass-hover`
+- **Elevation**：`--color-shadow`、`--color-shadow-hover`
+- **Energy**：`--color-glow`、`--color-glow-secondary`
+- **Motion**：`--motion-duration-instant`、`--motion-duration-fast`、`--motion-duration-normal`、`--motion-duration-slow`、`--motion-ease-standard`、`--motion-ease-enter`、`--motion-ease-playful`、`--motion-scale-press`
+
+> 业务组件内禁止硬编码主题色；仅允许在语义状态（成功/警告/危险/遥测负载）或刻意固定的装饰色中使用显式色值，且插画/小剧场也应尽量通过 `var(--color-primary)` / `color-mix()` 与主题联动。
+
+---
+
+## 5. 排版与字体层级（Typography）
+
+明确区分三种字体角色，形成节奏与反差：
+
+- **UI 与正文**：`Inter`，回退系统无衬线字体（中文环境自然衔接系统黑体）。
+- **叙事问候 / 语录 / 俏皮金句**：`Playfair Display`，回退 `Georgia` / 衬线体。
+- **时间 / 遥测 / 计数 / 快捷键 / 技术参数**：`JetBrains Mono`，回退等宽字体，开启 `tabular-nums`。
+
+关键规则：
+
+- Hero 时间：`text-3xl sm:text-4xl lg:text-5xl`，semibold，紧凑字距，mono。
+- 日期元信息：基础字号，大写，`tracking-[0.2em]`，可搭配轻量农历/节气胶囊。
+- 分区标题：约 `text-xl`，medium，微扩字距。
+- 卡片标题：medium，单行截断（必要时补 `title`/tooltip）。
+- 卡片描述与俏皮气泡：小字号、清晰对比，俏皮主句可用主题主色提亮，功能副文案用 muted 承托。
+- 微标签与计数器：`text-xs`，muted，等宽或等宽数字。
+- **避免营销落地页式的巨型标题**；NOWEN 是精致的个人指挥台与创作空间。
+
+---
+
+## 6. 页面骨架与空间韵律
+
+默认主页壳层：
 
 ```tsx
 <div className="min-h-screen px-4 sm:px-6 lg:px-8 pb-32">
@@ -122,53 +180,39 @@ Default home shell:
 </div>
 ```
 
-Default vertical rhythm:
+默认纵向节奏：
 
-- Hero: `pt-20 pb-16`.
-- Major sections: `mb-12`.
-- Section heading to content: `mb-6`.
-- Grid gaps: `gap-4` by default; `gap-3` for compact density; `gap-5` for comfortable density.
-- Card padding: 16 / 20 / 24 / 32px size scale.
-- Main radii: 12px for controls, 16px for normal cards, 24px for prominent shells.
+- Hero：`pt-20 pb-16`
+- 主区块间距：`mb-12`
+- 区块标题到内容：`mb-6`
+- 网格间距：默认 `gap-4`；紧凑 `gap-3`；舒展 `gap-5`
+- 卡片内边距：`16 / 20 / 24 / 32px` 阶梯
+- 核心圆角：`12px` 用于控件与输入框，`16px` 用于标准卡片，`24px` 用于重点面板/引导大卡，`9999px` 用于胶囊徽标与能量球
 
-Keep content centered and visually calm. Do not stretch core content edge-to-edge on wide screens.
+保持核心内容居中与呼吸感，宽屏下不无脑铺满边缘（仅数据密集型管理端可放宽至 `max-w-7xl`）。
 
-## 6. Background system
+---
 
-A full NOWEN page should have at least three background layers:
+## 7. 背景氛围系统
 
-1. Base color: `--color-bg-primary`.
-2. Theme atmosphere: `--color-bg-gradient`.
-3. Optional energy layers: mouse-following radial gradient, blurred floating orbs, meteors, beams, or wallpaper overlay.
+完整 NOWEN 页面至少包含三层背景：
 
-Desktop dark mode may use:
+1. **底色层**：`--color-bg-primary`
+2. **主题氛围层**：`--color-bg-gradient`
+3. **可选能量层**：鼠标跟随径向光斑、柔焦慢漂浮光球（`400–700px`，8–20s 缓慢呼吸）、稀疏流星/光束或壁纸蒙层
 
-- A primary radial gradient centered at mouse coordinates.
-- Two or three secondary radial gradients at fixed corners.
-- Slow scale and opacity breathing over 8–20 seconds.
-- Large 400–700px blurred orbs.
+模式差异与降级：
 
-Light mode should use stronger diffuse color but softer perceived contrast.
+- **桌面暗色**：主跟随径向光 + 2–3 个角落慢呼吸极光球，低对比度、不抢前景。
+- **浅色模式**：色彩更轻盈通透（如晴空蓝、樱花粉、薄荷绿柔光），保持纸面清爽感。
+- **移动端**：移除或冻结超大模糊动态光球，关闭持续鼠标跟随，保留静态主题渐变，优先可读性与续航。
+- **壁纸模式**：壁纸独立固定层 + 可调暗色遮罩 + Hero 文字双层柔和投影，严禁壁纸破坏可读性。
 
-Mobile rules:
+---
 
-- Remove or freeze large blurred animated orbs.
-- Avoid continuous mouse-following effects.
-- Keep a static theme gradient.
-- Preserve readability and battery life over spectacle.
+## 8. 核心表面与 Bento 网格
 
-Wallpaper mode:
-
-- Put the image on its own fixed layer.
-- Use a configurable dark overlay.
-- Apply text shadows to hero copy.
-- Never allow wallpaper contrast to destroy text legibility.
-
-## 7. Core surfaces
-
-### 7.1 Glass surface
-
-A standard glass surface uses:
+### 8.1 玻璃表面（Glass Surface）
 
 ```css
 background: var(--color-glass);
@@ -177,228 +221,145 @@ backdrop-filter: blur(24px) saturate(180%);
 box-shadow: var(--color-shadow);
 ```
 
-Light mode may increase blur to 40px and use a more opaque white.
+浅色模式可将模糊提高至 `32–40px` 并提升白色不透明度，避免灰脏感。不要在同一容器内连续嵌套多层同等强度的玻璃，应通过 `--color-bg-tertiary` 区分嵌套层级。
 
-### 7.2 Spotlight card
+### 8.2 Spotlight 灵动卡片
 
-Default card:
+- `relative overflow-hidden rounded-2xl backdrop-blur-xl`，默认 `p-5`。
+- 悬停轻抬 `-4px`，按下压缩 `scale(0.98)`；内部图标可配合轻抬或微倾。
+- 桌面暗色叠加 `600px` 鼠标跟随径向光斑与克制的边缘流光；浅色改用多层漫射抬升阴影。
+- **克制原则**：Spotlight 只给核心卡片和 Bento 磁贴，不要加到每个小按钮或表格行上。
 
-- `relative overflow-hidden rounded-2xl backdrop-blur-xl`.
-- Padding defaults to 20px.
-- Hover lifts by 4px.
-- Click/tap compresses to 0.98.
-- Dark desktop adds a 600px mouse-following radial spotlight.
-- Dark desktop may add a subtle border spotlight and animated border beam.
-- Light mode uses diffuse shadow rather than neon glow.
-
-Do not add Spotlight to every tiny control. Reserve it for primary cards and Bento tiles.
-
-### 7.3 Bento grid
-
-Canonical grid:
+### 8.3 Bento 网格
 
 ```tsx
 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 auto-rows-[minmax(60px,auto)]">
 ```
 
-Use 1–4 column spans and 1–3 row spans. Let meaningful widgets occupy more space; ordinary bookmarks stay at 1×1.
+跨度使用 1–4 列与 1–3 行：普通书签/条目保持 `1×1`，小组件占 `2×1` 或 `2×2`，仅当内容确实支撑时使用 `3–4` 列大卡。
 
-### 7.4 Status and energy cues
+### 8.4 状态与能量指示
 
-Use compact indicators:
+- `8–10px` 状态圆点 + 进行中/在线态脉冲环（pulse ring）。
+- 柔和呼吸周期 `2–5s`。
+- 成功绿、警告琥珀、危险红、信息青蓝，常规状态用胶囊徽标表达，避免笨重横幅。
 
-- 8–10px status dot.
-- Optional ping ring for online/loading.
-- Breathing animation around 2–5 seconds.
-- Success green, warning amber, danger red, informational cyan/blue.
-- Avoid large banners for routine status.
+---
 
-## 8. Component recipes
+## 9. 核心组件清单
 
-Detailed recipes live in `references/component-recipes.md`. At minimum, preserve these patterns:
+详细代码配方见 `references/component-recipes.md`，至少保持以下模式一致：
 
-- Hero time + date + optional lunar badge + weather + editorial greeting + Spotlight search trigger.
-- Section heading with icon, optional breathing dot, title, count, and right-aligned mode control.
-- Bookmark cards with compact, standard, and comfortable views.
-- Colored category icon wells using `categoryColor + 20` alpha.
-- Small semantic tag pills generated from a stable name hash.
-- Desktop draggable/collapsible Dock and mobile bottom Dock with an energy orb.
-- Admin sidebar with a translucent energy band and a shared-layout active capsule.
-- Centered modal with a dimmed backdrop, fixed header/footer, and independently scrolling body.
-- Responsive data management: desktop table, mobile card rows.
+- **Hero 区块**：时间 + 日期/节气徽标 + 天气 + 叙事/俏皮问候语 + 居中搜索命令胶囊（带 `⌘K`）。
+- **分区标题**：带微呼吸点的图标 + 标题 + 计数 + 右侧视图/尺寸切换胶囊。
+- **多密度书签/条目卡**：紧凑（compact）、标准（standard）、舒展（comfortable）三档，彩色分类图标井（`categoryColor + 20` alpha）与哈希稳定色标签胶囊。
+- **灵动小剧场与空状态卡**：主题联动 SVG 场景 + 俏皮气泡主句 + 清晰说明副句 + 胶囊分步条 + 扫光进度条。
+- **AI 魔法动作按钮**：克制的紫青渐变能量态 + 轻旋 Sparkles + 成功态切翠绿微弹。
+- **双端能量球 Dock**：桌面可拖拽折叠玻璃 Dock（记忆位置 + 视口防溢出）；移动端底部安全区栏 + 向上展开花瓣式菜单 + 轻量触觉反馈。
+- **管理端**：`256px` 半透明能量侧边栏 + 共享布局液态激活胶囊 + 桌面表格/移动卡片双布局 + 选中态才浮现批量操作。
+- **弹窗与表单**：`12px` 圆角玻璃输入框、聚焦能量环；居中弹窗固定头尾、正文独立滚动、短视口不溢出。
 
-## 9. Motion language
+---
 
-Use motion to communicate state and hierarchy.
+## 10. 动效语言（Motion Language）
 
-### 9.1 Preferred values
+用动效传递因果、空间与性格，而非炫技。详细预设见 `references/motion-responsive.md`。
 
-- Standard easing: `cubic-bezier(0.4, 0, 0.2, 1)`.
-- Premium entrance easing: `cubic-bezier(0.22, 1, 0.36, 1)`.
-- Card hover: 300–500ms.
-- Page/section entrance: 400–800ms.
-- Modal spring: stiffness around 300, damping around 25.
-- Dock expansion spring: stiffness 300–400, damping 25–28.
-- Active navigation capsule: stiffness around 180, damping around 35.
-- Stagger: 40–100ms, capped after roughly 12 items.
-- Theme circle reveal: 600ms.
+### 10.1 双轨节奏（沉稳基底 + 灵动点睛）
 
-### 9.2 Motion principles
+- **高频交互（即时、脆爽）**：
+  - 按压反馈 `80ms`（`scale 0.97`）
+  - 悬停/Tooltip/Popover/图标切换 `140ms`，进入曲线 `cubic-bezier(0.16, 1, 0.3, 1)`，退出更短 `100–120ms`
+  - 菜单/弹窗 `200ms`，侧边栏/抽屉 `300ms`
+- **空间与氛围交互（顺滑、有呼吸）**：
+  - 卡片悬停抬升 `300–400ms`
+  - 页面/区块入场 `400–800ms`，列表 stagger `20–50ms`，超过 8–12 项封顶不再递增
+  - 主题圆形揭示 `600ms`
+- **灵动俏皮点睛（微弹、克制）**：
+  - 徽标弹出、勾选完成、Toast 入场、图标欢呼：`cubic-bezier(0.34, 1.56, 0.64, 1)` 或轻弹弹簧（`stiffness: 420, damping: 24`）
+  - 弹窗弹簧 `stiffness: 300, damping: 25`；Dock 展开 `stiffness: 350, damping: 25`；液态激活胶囊 `stiffness: 220–320, damping: 28–35`
+  - 校验失败摇头：克制水平微晃 `±6~10px`，总时长约 `360–400ms`
 
-- Motion should feel viscous and weighted.
-- Prefer opacity + small Y translation.
-- Use scale sparingly.
-- Use shared-layout motion for active tabs and navigation capsules.
-- Long ambient animation should be slow and low contrast.
-- Disable decorative motion in lite mode.
-- Respect `prefers-reduced-motion`.
+### 10.2 动效原则
 
-## 10. Responsive behavior
+- 只动画化合成层属性（`transform`、`opacity`、`color`、`box-shadow`），避免高频触发布局属性（`width`/`height`/`top`/`left`）。
+- 进入快启缓落，退出干脆利落，绝不拖泥带水挡住下一步操作。
+- 俏皮微动画集中在**图标、徽标、小剧场与完成态**，主容器移动始终沉稳可靠。
+- Lite 模式保留功能性过渡（Level A），简化装饰性微弹与光效（Level B），关闭大部分氛围动画（Level C）。
+- 严格遵守 `prefers-reduced-motion`：保留所有状态变化与清晰语义，移除漂移、摇摆、抛物线、扫光与缩放位移。
 
-### Desktop, 768px and above
+---
 
-- Full Bento density.
-- Spotlight and border-beam effects allowed.
-- Draggable/collapsible floating Dock.
-- Persistent admin sidebar.
-- Hover-revealed secondary actions.
+## 11. 响应式、无障碍与性能门禁
 
-### Mobile, below 768px
+### 响应式核心
 
-- Reduce root type scale when needed.
-- Convert side navigation to overlay/drawer.
-- Convert tables to stacked cards.
-- Use a fixed bottom bar with `env(safe-area-inset-bottom)`.
-- Use an energy-orb button to open the menu vertically above it.
-- Keep tap targets at least 40–44px.
-- Always show essential row actions; do not rely on hover.
-- Reduce blur, animation count, and continuously moving effects.
+- **桌面端（`>= 768px`）**：完整 Bento 密度、Spotlight/边缘流光、可拖拽能量球 Dock、常驻侧边栏、悬停显现次级操作。
+- **移动端（`< 768px`）**：侧边栏转抽屉、表格转堆叠卡片、底部固定栏必须带 `env(safe-area-inset-bottom)`、点击热区 `>= 40–44px`、核心行操作始终可见（不依赖 hover）、精简大面积模糊与持续动效。
 
-### Card modes
+### 无障碍门禁
 
-- Compact: `grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3`; horizontal card internals; about 64px minimum height.
-- Standard: `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4`; vertical card internals; about 120px minimum height.
-- Comfortable: `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5`; more description space; about 140px minimum height.
+- 语义化按钮与链接；纯图标控件必须有 `aria-label`；可展开导航带 `aria-expanded`。
+- 装饰性 SVG 小剧场、光球、星光必须标记 `aria-hidden="true"`；进度条提供完整 `role="progressbar"` 与 `aria-valuetext`。
+- 弹窗、菜单、搜索、标签页均支持完整键盘操作，提供清晰可见的 `:focus-visible` 焦点环。
+- 壁纸、玻璃与俏皮主色文案均保持足够文字对比度。
 
-## 11. Forms and modal rules
+### 性能门禁
 
-Inputs:
+- 指针驱动光效使用 `requestAnimationFrame` + CSS 变量更新，禁止高频触发 React `setState`。
+- 及时清理 RAF、定时器、Observer 与事件监听；`will-change` 仅用于真实动画元素。
+- 为列表与低配设备提供不依赖 Framer Motion 与 Spotlight 的轻量卡片路径。
+- 骨架屏几何结构严格匹配最终卡片与内容形态。
 
-- 12px radius.
-- `px-4 py-3`.
-- Glass or tertiary background.
-- Quiet border at rest, clearer border and ring on focus.
-- Labels are small and secondary.
-- Loading indicators sit inside the right edge.
-- Optional sections expand with height + opacity animation.
+---
 
-Modal shell:
+## 12. 反模式（Anti-Patterns）
 
-```tsx
-className="fixed z-[100] inset-0 m-auto w-full max-w-lg h-[min(85vh,720px)] flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
-```
+禁止出现以下问题：
 
-Backdrop:
+- **过度呆板**：全站只用纯 `#000`/`#fff`、生硬跳变、千篇一律的等大卡片网格、冰冷的居中大菊花配“Loading...”。
+- **过度幼稚/花哨**：满屏高饱和彩虹色、每个元素都在浮晃/弹跳/旋转/闪光、在报错或危险删除框里卖萌抖机灵、塞入与主题色割裂的卡通贴纸。
+- **材质失衡**：把所有层都做成高不透明毛玻璃、浅色模式强加霓虹发光描边、重阴影与重外发光同时叠满。
+- **体验破坏**：移动端把必需操作藏在 hover 后、忽略底部安全区、给上百条列表项持续累加 stagger 延迟、在组件里硬编码主题色。
 
-```tsx
-className="fixed inset-0 z-[99] bg-black/50 backdrop-blur-sm"
-```
+---
 
-Modal motion:
+## 13. Coding Agent 交付契约
 
-- Enter: opacity 0 → 1, scale 0.95 → 1.
-- Exit: reverse.
-- Validation failure may use a restrained horizontal shake.
-- Header and footer are fixed; body scrolls.
+按本 Skill 完成 UI 改动时，交付说明应涵盖：
 
-## 12. Admin UI rules
+1. 变更文件清单
+2. 新增或复用的语义 Token（颜色 + 动效）
+3. 新增或调整的组件
+4. 暗色（Deep Space）与浅色（Solar Clarity）表现
+5. 灵动微交互与俏皮巧思落点（及为何不打扰安静专注区）
+6. 桌面端与移动端响应式表现
+7. Lite 模式与 `prefers-reduced-motion` 降级表现
+8. 无障碍与验证命令结果
+9. 若有偏离本规范之处及原因
 
-The admin area must remain part of the same product family.
+---
 
-- Desktop sidebar width: around 256px.
-- Sidebar background: dark translucent band with strong blur.
-- Active item: glass capsule, ghost border, slim energy bar, soft radial glow.
-- Navigation icons and labels use magnetic hover only on capable desktop devices.
-- Content panels use the same semantic surfaces as home cards.
-- Toolbar controls use grouped capsules rather than unrelated buttons.
-- Data tables use quiet separators and hover fills.
-- Bulk actions appear only when selection is active.
-- Mobile rows become cards with visible actions.
+## 14. 视觉与体验验收清单
 
-## 13. Accessibility and quality gates
+只有满足以下条件才算通过验收：
 
-Required:
+- [ ] Deep Space 与 Solar Clarity 两种模式下均自然协调、各自成立。
+- [ ] 核心内容符合 `max-w-6xl`（管理端可至 `max-w-7xl`）节奏，不拥挤也不空旷。
+- [ ] 表面与插画均消费语义变量，无散落硬编码主题色。
+- [ ] 卡片圆角、内边距、边框、模糊与层级严格统一。
+- [ ] 交互手感**灵动跟手**：按压、悬停、液态切换、状态交换有明确且利落的微物理反馈。
+- [ ] 在恰当触点具备**克制的俏皮感**（问候/空状态/过场/图标小动作），而核心编辑、密集数据与报错流程依然安静可靠。
+- [ ] 氛围光效与小剧场不抢占前景内容，壁纸模式下可读性完好。
+- [ ] 弹窗在短视口（约 `600px` 高）下仍可完整滚动与操作。
+- [ ] 移动端底部控件适配安全区，且不依赖 hover。
+- [ ] Lite 模式与 `prefers-reduced-motion` 完整可用且不丢状态信息。
 
-- Semantic buttons and links.
-- `aria-label` for icon-only controls.
-- `aria-expanded` for expandable navigation.
-- Keyboard-operable modal, menu, search, and tabs.
-- Visible focus ring; never rely only on browser outline removal.
-- Text contrast remains readable over wallpaper and glass.
-- Truncation includes a title/tooltip when full content matters.
-- Motion respects reduced-motion preference.
-- Touch interaction does not depend on hover.
-- Mobile bottom controls account for the device safe area.
+---
 
-## 14. Performance gates
+在进行较大范围 UI 改造前，请继续阅读配套参考文档：
 
-- Use `requestAnimationFrame` to throttle pointer-driven visual updates.
-- Pass pointer coordinates through CSS variables instead of React state when possible.
-- Clean up RAF, intervals, observers, and event listeners.
-- Use `will-change` only on elements that actually animate.
-- Stop adding stagger delay after the first visible group.
-- Avoid large blurred animated layers on mobile.
-- Provide a lightweight card path without Framer Motion or Spotlight.
-- Use skeletons matching the final card geometry.
-
-## 15. Anti-patterns
-
-Do not:
-
-- Turn every surface into high-opacity frosted glass.
-- Use neon borders in light mode.
-- Use heavy shadow and heavy glow simultaneously.
-- Mix unrelated radii across the same hierarchy.
-- Create a rainbow palette without semantic purpose.
-- Make every element float, pulse, shimmer, and rotate.
-- Use pure `#000` and `#fff` as the only dark/light backgrounds.
-- Replace the Bento hierarchy with a monotonous equal-card grid.
-- Hide required mobile actions behind hover.
-- animate hundreds of list items with growing delays.
-- hard-code theme colors inside feature components when a semantic token exists.
-
-## 16. Deliverable contract for coding agents
-
-When implementing a NOWEN-style task, return:
-
-1. Files changed.
-2. Tokens added or reused.
-3. Components added or changed.
-4. Dark/light behavior.
-5. Desktop/mobile behavior.
-6. Motion and lite-mode behavior.
-7. Accessibility checks.
-8. Validation commands run.
-9. Any visual deviations from this skill and why.
-
-## 17. Acceptance checklist
-
-A page is accepted only when:
-
-- It looks coherent in both Deep Space and Solar Clarity.
-- Main content fits the `max-w-6xl` visual rhythm unless a data-heavy page justifies more width.
-- Surfaces use semantic variables.
-- Card radii, padding, border, blur, and elevation follow the hierarchy.
-- Desktop hover feels polished but mobile remains fully usable.
-- Ambient effects do not overpower content.
-- Modal content is usable at short viewport heights.
-- Mobile navigation respects safe-area insets.
-- Reduced-motion and lite mode remain functional.
-- The result feels like NOWEN, not a generic Tailwind dashboard.
-
-Read the supporting references before making substantial UI changes:
-
-- `references/design-system.md`
-- `references/component-recipes.md`
-- `references/motion-responsive.md`
-- `references/source-map.md`
+- `references/design-system.md` — 语义 Token、16 套主题色板、排版、圆角、表面与俏皮视觉配色规则
+- `references/component-recipes.md` — 核心页面、Bento、Dock、小剧场、俏皮微交互与管理端组件配方
+- `references/motion-responsive.md` — 双轨动效预设、灵动俏皮编排、响应式断点、性能与无障碍降级矩阵
+- `references/source-map.md` — 规范演进来源与维护说明
