@@ -65,6 +65,10 @@ interface NowenCacheSchema extends DBSchema {
       "by-notebook": string;
       "by-updated": string;
       "by-trashed": number;
+      "page-updatedAt": IDBValidKey[];
+      "page-createdAt": IDBValidKey[];
+      "pinned-updatedAt": IDBValidKey[];
+      "pinned-createdAt": IDBValidKey[];
     };
   };
   tags: {
@@ -98,7 +102,7 @@ interface NowenCacheSchema extends DBSchema {
 }
 
 const DB_NAME_PREFIX = "nowen-cache-v2-";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let currentUserId: string | null = null;
 let currentCacheIdentity: string | null = null;
@@ -162,7 +166,7 @@ function getDb(): Promise<IDBPDatabase<NowenCacheSchema>> | null {
   if (!currentCacheIdentity) return null;
   if (!dbPromise) {
     dbPromise = openDB<NowenCacheSchema>(getDbName(currentCacheIdentity), DB_VERSION, {
-      upgrade(db) {
+      upgrade(db, oldVersion, _version, transaction) {
         if (!db.objectStoreNames.contains("notebooks")) {
           const store = db.createObjectStore("notebooks", { keyPath: "id" });
           store.createIndex("by-parent", "parentId");
@@ -173,6 +177,13 @@ function getDb(): Promise<IDBPDatabase<NowenCacheSchema>> | null {
           store.createIndex("by-notebook", "notebookId");
           store.createIndex("by-updated", "updatedAt");
           store.createIndex("by-trashed", "isTrashed");
+        }
+        if (oldVersion < 3) {
+          const notes = transaction.objectStore("notes");
+          for (const field of ["updatedAt", "createdAt"] as const) {
+            notes.createIndex(`page-${field}`, ["isTrashed", field, "id"]);
+            notes.createIndex(`pinned-${field}`, ["isTrashed", "isPinned", field, "id"]);
+          }
         }
         if (!db.objectStoreNames.contains("tags")) {
           db.createObjectStore("tags", { keyPath: "id" });
@@ -194,8 +205,9 @@ function getDb(): Promise<IDBPDatabase<NowenCacheSchema>> | null {
       blocked() {
         console.warn("[localStore] db blocked by another tab/version");
       },
-      blocking() {
-        console.warn("[localStore] db blocking newer version, will close");
+      blocking(_current, _next, event) {
+        (event.target as IDBDatabase).close();
+        dbPromise = null;
       },
     }).catch((error) => {
       console.warn("[localStore] openDB failed:", error);
@@ -391,6 +403,60 @@ export async function getAllNotes(): Promise<CachedNote[]> {
   const connection = getDb();
   if (!connection) return [];
   return safe(async () => (await (await connection).getAll("notes")).filter(isConversionNoteSafe), [], "getAllNotes");
+}
+
+export interface CachedPageQuery {
+  workspace: string;
+  sortBy: string;
+  sortOrder: string;
+  pinnedFirst: boolean;
+  size: number;
+}
+
+export const LOCAL_PAGE_PREFIX = "idb:";
+
+// 在同一只读事务里读取置顶组和普通组。时间相同的行用 ID 断开，不依赖上一条仍在库中。
+export async function getCachedNotePage(query: CachedPageQuery, cursor?: string) {
+  const connection = getDb();
+  if (!connection) throw new Error("Offline cache unavailable");
+  const field = query.sortBy === "createdAt" ? "createdAt" : "updatedAt";
+  const asc = query.sortOrder === "asc";
+  const scope = JSON.stringify([currentCacheIdentity, query.workspace, field, asc, query.pinnedFirst]);
+  const after = cursor ? JSON.parse(cursor.slice(LOCAL_PAGE_PREFIX.length)) : null;
+  if (cursor && after?.scope !== scope) throw new Error("Offline list scope changed");
+  const tx = (await connection).transaction("notes");
+  const index = tx.store.index(query.pinnedFirst ? `pinned-${field}` : `page-${field}`);
+  const items: NoteListItem[] = [];
+  let lastKey: IDBValidKey[] | undefined;
+  for (const pin of query.pinnedFirst ? [1, 0] : [null]) {
+    if (pin === 1 && after?.key[1] === 0) continue;
+    const prefix = pin === null ? [0] : [0, pin];
+    const resume = after && (pin === null || after.key[1] === pin);
+    const range = IDBKeyRange.bound(
+      resume && asc ? after.key : prefix,
+      resume && !asc ? after.key : [...prefix, []],
+      !!resume && asc, !!resume && !asc,
+    );
+    let row = await index.openCursor(range, asc ? "next" : "prev");
+    while (row) {
+      const note = row.value;
+      if ((note.workspaceId || "personal") === query.workspace && isConversionNoteSafe(note)) {
+        if (items.length === query.size) {
+          return { items, nextCursor: LOCAL_PAGE_PREFIX + JSON.stringify({ scope, key: lastKey }) };
+        }
+        const item: NoteListItem & { content?: string; __detailCached?: boolean } = {
+          ...note,
+          contentText: (note.contentText ?? "").slice(0, 2000),
+        };
+        delete item.content;
+        delete item.__detailCached;
+        items.push(item);
+        lastKey = row.key;
+      }
+      row = await row.continue();
+    }
+  }
+  return { items, nextCursor: null };
 }
 
 export async function getNotesByNotebook(notebookId: string): Promise<CachedNote[]> {

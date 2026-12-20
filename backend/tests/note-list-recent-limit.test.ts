@@ -49,6 +49,14 @@ async function list(query: string, user = OWNER): Promise<{ status: number; ids:
   return { status: response.status, ids: Array.isArray(body) ? body.map((note) => note.id) : [] };
 }
 
+test("personal page can read ordered candidates without sorting the complete collection", () => {
+  const plan = getDb().prepare(`EXPLAIN QUERY PLAN SELECT notes.id FROM notes
+    WHERE userId = ? AND workspaceId IS NULL AND isTrashed = 0
+    ORDER BY isPinned DESC, updatedAt DESC, id ASC LIMIT 151`).all(OWNER) as Array<{ detail: string }>;
+  assert.match(plan.map(row => row.detail).join("\n"), /COVERING INDEX idx_notes_personal_page/);
+  assert.ok(plan.every(row => !row.detail.includes("TEMP B-TREE")));
+});
+
 test("recent ordering ignores pin priority and limit trims the result", async () => {
   assert.deepEqual((await list("workspaceId=personal&sortBy=recent")).ids, ["newest", "middle", "old-pinned"]);
   assert.deepEqual((await list("workspaceId=personal&sortBy=recent&limit=2")).ids, ["newest", "middle"]);

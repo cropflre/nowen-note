@@ -4,6 +4,10 @@ import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination"
 import {
   getAllNotebooks,
   getAllNotes,
+  getNotesByNotebook,
+  getCachedNotePage,
+  LOCAL_PAGE_PREFIX,
+  type CachedPageQuery,
   getAllTags,
   getNote as localGetNote,
   getOfflineAttachmentsByNote,
@@ -199,13 +203,31 @@ export function readNotebooks(online: () => Promise<Notebook[]>): Promise<Notebo
   return withFallback(online, async () => (await getAllNotebooks()).filter(matchesActiveWorkspace));
 }
 
+export async function readNotesPage(
+  online: () => Promise<{ items: NoteListItem[]; nextCursor: string | null }>,
+  query: CachedPageQuery,
+  cursor?: string,
+) {
+  const scope = getOfflineQueueStorageKey();
+  // 同一轮翻页固定使用一个来源，避免断网或恢复联网后混合本地和云端数据。
+  const page = cursor?.startsWith(LOCAL_PAGE_PREFIX)
+    ? await getCachedNotePage(query, cursor)
+    : await withFallback(online, async () => {
+      if (cursor) throw new Error("Offline during pagination");
+      return getCachedNotePage(query);
+    });
+  if (scope !== getOfflineQueueStorageKey()) throw new ConversionCleanupError("scope_changed");
+  return { ...page, items: page.items.filter(isConversionNoteSafe) };
+}
+
 export function readNotesList(
   online: () => Promise<NoteListItem[]>,
   filter?: (note: Note) => boolean,
+  notebookId?: string,
 ): Promise<NoteListItem[]> {
   const scope = getOfflineQueueStorageKey();
   return withFallback(online, async () => {
-    const all = await getAllNotes();
+    const all = notebookId ? await getNotesByNotebook(notebookId) : await getAllNotes();
     const matched = filter ? all.filter(filter) : all;
     matched.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
     return matched.map(({ content, __detailCached, ...rest }) => rest as unknown as NoteListItem);

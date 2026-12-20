@@ -49,6 +49,7 @@ import {
 import {
   readNotebooks as _readNotebooks,
   readNotesList as _readNotesList,
+  readNotesPage,
   readTags as _readTags,
   readNote as _readNote,
 } from "@/lib/offlineRead";
@@ -1950,26 +1951,19 @@ export const api = {
   // 旧服务端忽略 listPageSize 并返回完整数组，不能发送会被旧版截断的 limit。
   getNotesPage: async (params: { sortBy: string; sortOrder: string; pinnedFirst: boolean }, cursor?: string) => {
     const workspace = getCurrentWorkspace();
+    const size = 150;
     const query = new URLSearchParams({
       sortBy: params.sortBy, sortOrder: params.sortOrder, pinnedFirst: params.pinnedFirst ? "1" : "0",
-      listPageSize: "150",
+      listPageSize: String(size),
     });
     if (workspace !== "personal") query.set("workspaceId", workspace);
     if (cursor) query.set("pageAfter", cursor);
-    let nextCursor: string | null = null;
-    let online = false;
-    const items = await _readNotesList(async () => {
+    return readNotesPage(async () => {
       const page = await request<NoteListItem[] | {
         items: NoteListItem[]; nextCursor: string | null;
       }>(`/notes?${query}`);
-      online = true;
-      if (Array.isArray(page)) return page;
-      nextCursor = page.nextCursor;
-      return page.items;
-    }, (note) => !note.isTrashed && (note.workspaceId || "personal") === workspace);
-    // 首屏离线时沿用完整缓存。续页断网时保留已显示的数据，不能把缓存当成下一页。
-    if (cursor && !online) throw new Error("Offline during pagination");
-    return { items, nextCursor };
+      return Array.isArray(page) ? { items: page, nextCursor: null } : page;
+    }, { ...params, workspace, size }, cursor);
   },
   getNotes: (params?: Record<string, string>) => {
     // 个人空间不传 workspaceId，兼容未支持 "personal" 标识的旧服务端。
@@ -2010,6 +2004,7 @@ export const api = {
     return _readNotesList(
       () => request<NoteListItem[]>(`/notes${qs}`),
       offlineFilter,
+      finalParams.treeParentId ? undefined : finalParams.notebookId,
     );
   },
   getEncryptionConversionPreflight: (id: string) => request<EncryptionConversionPreflight>(

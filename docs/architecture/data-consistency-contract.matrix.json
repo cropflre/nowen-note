@@ -459,6 +459,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/offlineNotePages.test.ts", "case": "DCC-006: 本地分页按工作区隔离并拒绝跨账号续页" },
         { "file": "backend/tests/knowledge-tree-folder-password-visibility.test.ts", "case": "locked folder notes stay hidden from note lists, direct reads and search until unlocked" },
         { "file": "backend/tests/knowledge-tree-restricted-access.test.ts", "case": "node member permissions become an allowlist and persist in the database" },
         { "file": "backend/tests/note-list-recent-limit.test.ts", "case": "DCC-006: paged summaries stay in scope, preserve ties and never replace full list text" },
@@ -921,6 +922,7 @@
       "title": "Web 离线队列失败和冲突均不得被误视为同步成功",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/offlineNotePages.test.ts", "case": "DCC-010: 摘要不覆盖完整正文，离线续页不会发送到服务端" },
         {
           "file": "frontend/src/lib/__tests__/offlineQueue.test.ts",
           "case": "keeps normal server errors retryable"

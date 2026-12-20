@@ -892,6 +892,9 @@ function initSchema(db: Database.Database) {
     db.prepare("ALTER TABLE notes ADD COLUMN workspaceId TEXT").run();
     db.exec("CREATE INDEX IF NOT EXISTS idx_notes_workspace ON notes(workspaceId);");
   }
+  // 默认列表先筛选可见 ID，再读取本页摘要。让 SQLite 从索引按置顶、更新时间和 ID 直接取候选行。
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_notes_personal_page
+    ON notes(userId, workspaceId, isTrashed, isPinned DESC, updatedAt DESC, id ASC)`);
 
   // tags 表增加 workspaceId 字段（NULL 表示归属于用户的个人空间）
   // -----------------------------------------------------------------
