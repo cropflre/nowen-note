@@ -155,7 +155,8 @@ function parseInitialWordContent(raw: string | null | undefined): Record<string,
     if (!hasSetup) {
       content.unshift({ type: "wordPageSetup", attrs: { ...DEFAULT_WORD_PAGE_SETUP } });
     }
-    if (!content.some((n) => n?.type !== "wordPageSetup")) {
+    // 与 StarterKit 的 TrailingNode 一致，避免首次移动光标时补段落并触发保存。
+    if (content.at(-1)?.type !== "paragraph") {
       content.push({ type: "paragraph" });
     }
     return { type: "doc", content };
@@ -402,10 +403,10 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     }, SAVE_DEBOUNCE_MS);
   }, [editable, flushSaveNow]);
 
-  // 同步 editable 状态
+  // 初始化和权限切换不算正文编辑，避免仅打开旧文档就写回修复后的内容。
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    editor.setEditable(editable);
+    editor.setEditable(editable, false);
   }, [editor, editable]);
 
   // 注册滚动跳转（大纲点击）

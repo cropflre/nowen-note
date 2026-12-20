@@ -39,7 +39,8 @@ const PluginBlockPlaceholder = Node.create({
   atom: true,
   selectable: true,
   draggable: true,
-  priority: 1000,
+  // Stay below Paragraph (1000) so schema filling and TrailingNode never choose this as the default block.
+  priority: 900,
   addAttributes: () => originalAttribute("data-nowen-plugin-node"),
   parseHTML: () => [{ tag: "div[data-nowen-plugin-node]" }],
   renderHTML: ({ HTMLAttributes, node }) => ["div", { ...HTMLAttributes, style: placeholderStyle, contenteditable: "false" }, `插件内容「${originalType(node.attrs.original)}」：对应插件未加载，内容已原样保留`],
@@ -139,7 +140,13 @@ export function preservePluginContent<T>(json: T, extensions: AnyExtension[], op
     }
     const next: JsonNode = { ...node };
     if (Array.isArray(node.marks)) next.marks = marks(node.marks);
-    if (Array.isArray(node.content)) next.content = node.content.map((child) => walk(child as JsonNode, type.inlineContent));
+    if (Array.isArray(node.content)) {
+      // Older Word editors appended empty blocks. Without an original, the HTML round-trip
+      // would convert their fallback message into ordinary document text.
+      next.content = (node.content as JsonNode[])
+        .filter((child) => child?.type !== PLUGIN_BLOCK_PLACEHOLDER || child.attrs?.original != null)
+        .map((child) => walk(child, type.inlineContent));
+    }
     return next;
   };
   return walk(json as JsonNode, false) as T;

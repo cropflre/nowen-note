@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import WordDocumentEditor from "@/components/WordDocumentEditor";
+import type { Editor, JSONContent } from "@tiptap/core";
+import type { NoteEditorHandle } from "@/components/editors/types";
 import type { Note } from "@/types";
 
 function makeWordNote(overrides: Partial<Note> = {}): Note {
@@ -50,6 +52,81 @@ function makeWordNote(overrides: Partial<Note> = {}): Note {
     ...overrides,
   };
 }
+
+async function mountWord(note: Note) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const ref = React.createRef<NoteEditorHandle>();
+  const onUpdate = vi.fn();
+  const onLocalUpdate = vi.fn();
+  await act(async () => {
+    root.render(<WordDocumentEditor ref={ref} note={note} onUpdate={onUpdate} onLocalUpdate={onLocalUpdate} />);
+  });
+  const body = container.querySelector<HTMLElement & { editor: Editor }>(".nowen-word-prosemirror")!;
+  return {
+    body, editor: body.editor, onUpdate, onLocalUpdate,
+    flush: () => ref.current!.flushSave(),
+    unmount: async () => {
+      await act(async () => { root.unmount(); });
+      container.remove();
+    },
+  };
+}
+
+describe("WordDocumentEditor 正文保存", () => {
+  it("DCC-002: 新建 Word 文档定位光标和输入后不追加空插件块", async () => {
+    const word = await mountWord(makeWordNote({ content: "", contentText: "" }));
+    try {
+      await act(async () => { word.editor.commands.setTextSelection(2); });
+      expect(word.body.textContent).toBe("");
+      word.flush();
+      expect(word.onUpdate).not.toHaveBeenCalled();
+      expect(word.onLocalUpdate).not.toHaveBeenCalled();
+
+      await act(async () => { word.editor.commands.insertContent("新正文"); });
+      word.flush();
+      expect(word.body.textContent).toBe("新正文");
+      const saved = word.onUpdate.mock.calls[0][0];
+      expect(JSON.parse(saved.content).content).toMatchObject([
+        { type: "wordPageSetup" },
+        { type: "paragraph", content: [{ type: "text", text: "新正文" }] },
+      ]);
+      expect(word.onLocalUpdate.mock.calls[0][0].content).toBe(saved.content);
+    } finally {
+      await word.unmount();
+    }
+  });
+
+  it("DCC-002: 旧 Word 文档仅在编辑保存时清除空插件块并保留真实插件数据", async () => {
+    const note = makeWordNote();
+    const doc = JSON.parse(note.content);
+    const original = JSON.stringify({ type: "widget", attrs: { count: 3 } });
+    doc.content.push(
+      { type: "nowenPluginBlock", attrs: { original } },
+      { type: "nowenPluginBlock", attrs: { original: null } },
+    );
+    const word = await mountWord({ ...note, content: JSON.stringify(doc) });
+    try {
+      expect(word.body.textContent).not.toContain("插件内容「?」");
+      expect(word.body.textContent).toContain("插件内容「widget」");
+      await act(async () => { word.editor.commands.setTextSelection(3); });
+      word.flush();
+      expect(word.onUpdate).not.toHaveBeenCalled();
+      await act(async () => { word.editor.commands.insertContentAt(2, "编辑"); });
+      word.flush();
+      const saved: JSONContent = JSON.parse(word.onUpdate.mock.calls[0][0].content);
+      expect(saved.content).toMatchObject([
+        { type: "wordPageSetup", attrs: { headerText: "顶部页眉" } },
+        { type: "paragraph", content: [{ type: "text", text: "编辑你好 Word" }] },
+        { type: "nowenPluginBlock", attrs: { original } },
+        { type: "paragraph" },
+      ]);
+    } finally {
+      await word.unmount();
+    }
+  });
+});
 
 describe("WordDocumentEditor 渲染与无障碍体验", () => {
   it("渲染工具栏、页眉页脚、状态播报区，并支持页面设置与无障碍增强模式切换", async () => {
