@@ -30,7 +30,7 @@
 
 </div>
 
-> **In short**: Nowen Note (v1.6.5) is far more than a note editor — it is a user-owned workspace combining **Rich Text, Markdown, Word / Excel / PPT, and Mind Maps** in one tree, with a built-in **Finance & Physical Asset Center**, an **all-document AI Writing Copilot**, **privacy-aware RAG**, and an **MCP Server**. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, and work offline across Web, Desktop (Windows / macOS / Linux), Android, and HarmonyOS.
+> **In short**: Nowen Note (v1.6.6) is far more than a note editor — it is a user-owned workspace combining **Rich Text, Markdown, Word / Excel / PPT, and Mind Maps** in one tree, with a built-in **Finance & Physical Asset Center**, an **all-document AI Writing Copilot**, **privacy-aware RAG**, and an **MCP Server**. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, and work offline across Web, Desktop (Windows / macOS / Linux), Android, and HarmonyOS.
 
 <p align="center">
   <img src="./docs/screenshots/v1.6.3/01-桌面端/00-笔记编辑.png" alt="Nowen Note desktop editor and knowledge tree" width="92%" />
@@ -46,7 +46,7 @@
 
 ## Why Nowen Note
 
-| The friction | How Nowen Note (v1.6.5) solves it |
+| The friction | How Nowen Note (v1.6.6) solves it |
 | --- | --- |
 | **Markdown, Rich Text & Office docs split across 4–5 apps** | **One tree + dual editors + native Office**: Switch freely between Tiptap 3 Rich Text (with 3-tier virtualized long-doc editing) and CodeMirror 6 Markdown, and manage **Word (DOCX), Excel (XLSX), PowerPoint (PPTX), TXT, and Mind Maps** directly in the same hierarchy — including one-click Markdown-to-PPT generation. |
 | **Expense trackers only show spending, never real asset value** | **Built-in Finance & Asset Center**: Track expenses, income, transfers, multi-account balances, budgets, and CSV exports alongside **My Assets (physical items)** — calculating holding days, depreciation, payback progress, and **daily cost**. Big purchases can auto-create items, and selling an item automatically logs resale income, with one-tap privacy masking. |
@@ -166,7 +166,7 @@ For an existing instance, retain its Compose project name and data mounts, back 
 
 Create a full backup first and confirm that both the database and attachment directory are persisted.
 
-To pin the image to v1.6.5, set `NOWEN_IMAGE_TAG=v1.6.5` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
+To pin the image to v1.6.6, set `NOWEN_IMAGE_TAG=v1.6.6` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
 
 ```bash
 docker compose pull
@@ -183,7 +183,7 @@ Managed updates only support the official [`docker-compose.yml`](./docker-compos
 ```bash
 cp .env.example .env
 printf '\nNOWEN_UPDATER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-NOWEN_IMAGE_TAG=v1.6.5 docker compose --profile updater up -d
+NOWEN_IMAGE_TAG=v1.6.6 docker compose --profile updater up -d
 ```
 
 Administrators can then run preflight checks, create a full backup, update, verify health, and roll back the image from Settings → About → Version.
@@ -201,10 +201,10 @@ docker run -d \
   -p 3001:3001 \
   -e TZ=Asia/Shanghai \
   -v /opt/nowen-note/data:/app/data \
-  cropflre/nowen-note:v1.6.5
+  cropflre/nowen-note:v1.6.6
 ```
 
-## Core capabilities (v1.6.5)
+## Core capabilities (v1.6.6)
 
 | Module | Current capabilities |
 | --- | --- |
@@ -233,22 +233,24 @@ The supported source-build launcher uses Node.js 24.22.1+ (24.x LTS) and `packag
 
 ## Recent releases
 
-### v1.6.5 highlights
+### v1.6.6 highlights
 
-- **Editor.** Markdown gains inline live preview, note back-navigation history, block and chapter embeds, and a line-start plus button. The selection toolbar can be pinned or dragged, and a single passage can be decrypted on its own.
-- **Mind maps and finance.** Mind maps add a flowchart editor, a template library, node attachments, and branch-to-task conversion. Finance supports second-level categories with first-level totals.
-- **Tasks.** Adds a pinnable desktop task window and Android and HarmonyOS home-screen task widgets.
-- **Extensions and imports.** The extension platform moves to API V4 with open mode on by default and a community submission entry. WeChat official-account articles can be clipped from the browser and grouped.
-- **Attachments and deployment.** Attachments can be downloaded directly through short-lived S3 presigned links. Adds a Docker-free native fnOS FPK package.
+- **Sync and saving.** Opening an unedited rich-text note no longer triggers a save, reducing false conflicts and duplicate copies. Late responses no longer replace the selected notebook.
+- **Editing and attachments.** Adds note typography settings, heading styles, Chinese first-line indents, cross-workspace notebook-tree moves and copies, and direct S3 attachment previews.
+- **Tasks and mobile.** A compact calendar toolbar fits smaller screens, simplified mobile mode can switch workspaces, and PDF attachment previews are fixed on HarmonyOS.
+- **Languages and MCP.** Adds Traditional Chinese, Japanese, and Korean. ChatGPT on the web can connect with OAuth and per-notebook access.
+- **NAS.** fnOS ships only the Docker FPK for AMD64 and ARM64. This release contains no native fnOS FPK or UGREEN UPK; UGREEN NAS users can deploy with Docker.
 
-[v1.6.5 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.5) · [Official download center](https://nowen.cn/#/note/download) · [Gitee release and download links](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.5)
+[v1.6.6 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.6) · [Official download center](https://nowen.cn/#/note/download) · [Docker Hub v1.6.6](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.6)
 
-The release page includes Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB files, the universal fnOS FPK, UGREEN UPKs for both architectures, and browser clipper ZIPs. Docker images support AMD64 and ARM64. [Docker Hub v1.6.5](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.5)
+GitHub offers Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB, the fnOS Docker FPK, and browser clipper ZIPs. HarmonyOS has its own AppGallery review and release schedule; v1.6.6 does not include an iOS installer.
 
 > [!IMPORTANT]
 > Back up the database, attachments, and deployment configuration before upgrading, and verify that you can restore them. **Rolling back the application or Docker image does not roll back persistent data.** GitHub's macOS packages lack Apple Developer ID signing and notarization. Direct Windows EXE downloads are unsigned.
 
 ### Earlier highlights
+
+- **v1.6.5** (2026-12-14) added Markdown inline preview, mind-map flowcharts, and desktop quick notes and tasks. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.5)
 
 - **v1.6.2** (2026-11-26) added Word, PowerPoint, and Excel editing and improved NAS sync, attachments, and team collaboration. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.2)
 

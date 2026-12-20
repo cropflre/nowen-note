@@ -30,7 +30,7 @@
 
 </div>
 
-> **一句话定位**：Nowen Note（v1.6.5）不只是编辑器，而是一套**数据真正属于你**的全能工作台——一棵知识树装下 **富文本、Markdown、Word / Excel / PPT、思维导图**，内置 **财务记账与实物资产中心**、**全文档 AI 写作副驾**、**RAG 问答** 与 **MCP Server**，支持 Docker 与 **飞牛 NAS（fnOS）/ 绿联 NAS（UGOS / UGOS Pro）** 私有部署，Web、桌面端（Win / macOS / Linux）、Android 与鸿蒙离线可用。
+> **一句话定位**：Nowen Note（v1.6.6）不只是编辑器，而是一套**数据真正属于你**的全能工作台——一棵知识树装下 **富文本、Markdown、Word / Excel / PPT、思维导图**，内置 **财务记账与实物资产中心**、**全文档 AI 写作副驾**、**RAG 问答** 与 **MCP Server**，支持 Docker 与 **飞牛 NAS（fnOS）/ 绿联 NAS（UGOS / UGOS Pro）** 私有部署，Web、桌面端（Win / macOS / Linux）、Android 与鸿蒙离线可用。
 
 <p align="center">
   <img src="./docs/screenshots/v1.6.3/03-桌面端-中文/00-笔记编辑.png" alt="Nowen Note 桌面笔记编辑器与知识树" width="92%" />
@@ -46,7 +46,7 @@
 
 ## 为什么选择 Nowen Note
 
-| 你痛恨的现状 | Nowen Note（v1.6.5）的解法 |
+| 你痛恨的现状 | Nowen Note（v1.6.6）的解法 |
 | --- | --- |
 | **Markdown、富文本、Office 分散在四五个软件** | **一棵知识树 + 全能编辑器 + 原生 Office**：Tiptap 3 富文本与 CodeMirror 6 Markdown 自由互转（超长文三层虚拟分段秒开），**Word（DOCX）、Excel（XLSX）、PPT（PPTX）、TXT 与思维导图**直接拖入目录树在线编辑、导入导出与分享；PPT 还支持 Markdown 大纲一键生成。 |
 | **记账只看花了多少，算不清物品值不值** | **全新「财务与资产中心」**：现金流记账（收支 / 转账 / 多账户余额校准 / 月预算 / CSV 导出）+ **我的物品（实物资产追踪）**，自动算持有天数、折旧估值、回本进度与**日均使用成本**；大额支出可一键入库物品，闲置卖出自动记入回血收入，支持一键隐私脱敏。 |
@@ -164,7 +164,7 @@ docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 
 升级前先在管理后台创建完整备份，并确认数据库与附件目录已经持久化。
 
-如需固定到 v1.6.5，请在 Compose 的 `.env` 文件中设置 `NOWEN_IMAGE_TAG=v1.6.5`，再执行以下命令。镜像标签可在 [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags) 查看。
+如需固定到 v1.6.6，请在 Compose 的 `.env` 文件中设置 `NOWEN_IMAGE_TAG=v1.6.6`，再执行以下命令。镜像标签可在 [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags) 查看。
 
 ```bash
 docker compose pull
@@ -181,7 +181,7 @@ docker compose up -d
 ```bash
 cp .env.example .env
 printf '\nNOWEN_UPDATER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-NOWEN_IMAGE_TAG=v1.6.5 docker compose --profile updater up -d
+NOWEN_IMAGE_TAG=v1.6.6 docker compose --profile updater up -d
 ```
 
 启用后，管理员可在「设置 → 关于 → 版本信息」执行升级前检查、完整备份、升级、健康验证和失败回滚。
@@ -197,10 +197,10 @@ docker run -d \
   -p 3001:3001 \
   -e TZ=Asia/Shanghai \
   -v /opt/nowen-note/data:/app/data \
-  cropflre/nowen-note:v1.6.5
+  cropflre/nowen-note:v1.6.6
 ```
 
-## 核心能力全景（v1.6.5）
+## 核心能力全景（v1.6.6）
 
 | 模块 | 核心能力 |
 | --- | --- |
@@ -242,22 +242,24 @@ Nowen Note 的 MCP Server 可连接 Claude Code、Cursor、VS Code 等客户端�
 
 ## 近期版本亮点
 
-### v1.6.5
+### v1.6.6
 
-- **编辑器。** Markdown 新增行内实时预览，支持笔记回跳历史、块与章节嵌入、行首加号插入。选区快捷栏可固定或拖动，可单独解除一段文字的加密。
-- **脑图与财务。** 脑图新增流程图编辑器、模板库、节点附件和分支转任务。财务支持二级分类与一级分类汇总。
-- **待办。** 新增可置顶的桌面待办小窗，以及安卓和鸿蒙桌面待办小组件。
-- **扩展与导入。** 扩展平台升级到 API V4，开放模式默认开启，并新增社区投稿入口。微信公众号文章支持浏览器剪藏和分组。
-- **附件与部署。** 附件支持通过短时 S3 预签名链接直连下载。新增免 Docker 的飞牛原生 FPK 安装包。
+- **同步与保存。** 不再因打开未编辑的富文本笔记而自动保存，减少误报冲突和多余副本；切换笔记时避免旧响应覆盖当前目录。
+- **编辑与附件。** 新增笔记排版、分级标题和中文首行缩进；支持按目录跨空间复制或移动完整笔记树，以及 S3 附件直链预览。
+- **待办与移动端。** 日历布局适配小屏，移动端精简模式支持切换工作区；修复鸿蒙 PDF 附件无法预览的问题。
+- **语言与 MCP。** 新增繁体中文、日语和韩语；ChatGPT 网页版可通过 OAuth 按笔记本授权。
+- **NAS。** 飞牛仅提供 AMD64 / ARM64 通用的 Docker FPK；本次没有飞牛原生 FPK 或绿联 UPK，绿联可使用 Docker 部署。
 
-[v1.6.5 发布说明与安装包](https://github.com/cropflre/nowen-note/releases/tag/v1.6.5) · [官网下载中心](https://nowen.cn/#/note/download) · [Gitee 发布页与下载链接](https://gitee.com/cropflre/nowen-note/releases/tag/v1.6.5)
+[v1.6.6 发布说明与安装包](https://github.com/cropflre/nowen-note/releases/tag/v1.6.6) · [官网下载中心](https://nowen.cn/#/note/download) · [Docker Hub v1.6.6](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.6)
 
-发布页提供 Windows 安装版和便携版、macOS Intel 和 Apple Silicon 安装包、Linux AppImage 与 DEB、Android APK 和 AAB、飞牛通用 FPK、绿联双架构 UPK 和剪藏扩展。Docker 镜像支持 AMD64 和 ARM64。[Docker Hub v1.6.5](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.5)
+GitHub 提供 Windows 安装版和便携版、macOS Intel 和 Apple Silicon 安装包、Linux AppImage 和 DEB、Android APK 和 AAB、飞牛 Docker FPK 与剪藏扩展。鸿蒙走华为应用市场独立审核，以上架版本为准；v1.6.6 未发布 iOS 安装包。
 
 > [!IMPORTANT]
 > 升级前备份数据库、附件和部署配置，并确认可以恢复。**回滚程序或 Docker 镜像不会回滚持久化数据库。** GitHub 发布的 macOS 安装包未做 Apple Developer ID 签名或公证，Windows 直接下载的 EXE 未签名。
 
 ### 近期历史版本
+
+- **v1.6.5**（2026-12-14）新增 Markdown 行内预览、脑图流程图、桌面速记和待办小窗。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.6.5)
 
 - **v1.6.2**（2026-11-26）新增 Word、PPT 和 Excel 编辑能力，改善 NAS 同步、附件和团队协作。[发布说明](https://github.com/cropflre/nowen-note/releases/tag/v1.6.2)
 
