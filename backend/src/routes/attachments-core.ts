@@ -78,6 +78,7 @@ import {
   readObjectStorageConfigPublic,
   readAttachmentObject,
   testObjectStorageConfig,
+  validateS3CustomDomain,
   writeObjectStorageConfig,
   writeAttachmentObject,
   getUploadMonthPath,
@@ -1752,6 +1753,8 @@ app.put("/_storage/config", async (c) => {
     enabled?: boolean;
     directDownload?: boolean;
     directPreview?: boolean;
+    customDomain?: string;
+    customDomainPublic?: boolean;
     endpoint?: string;
     region?: string;
     bucket?: string;
@@ -1759,6 +1762,11 @@ app.put("/_storage/config", async (c) => {
     secretAccessKey?: string;
     prefix?: string;
   };
+
+  if (body.customDomain !== undefined) {
+    const customDomainError = validateS3CustomDomain(body.customDomain);
+    if (customDomainError) return c.json({ error: customDomainError }, 400);
+  }
 
   if (body.enabled) {
     if (!String(body.endpoint || "").trim()) return c.json({ error: "endpoint is required" }, 400);
@@ -1770,6 +1778,8 @@ app.put("/_storage/config", async (c) => {
     enabled: body.enabled === true,
     directDownload: body.directDownload,
     directPreview: body.directPreview,
+    customDomain: body.customDomain,
+    customDomainPublic: body.customDomainPublic,
     endpoint: body.endpoint || "",
     region: body.region || "auto",
     bucket: body.bucket || "",

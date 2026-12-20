@@ -268,30 +268,38 @@ export default function RemoteImageLocalizationPanel() {
   return (
     <>
       <div
-        className="flex flex-col gap-3 rounded-2xl border border-app-border/80 bg-app-elevated/80 p-4.5 shadow-xs backdrop-blur-sm transition-all hover:border-sky-400/40 sm:flex-row sm:items-center sm:justify-between"
+        className="group flex items-center justify-between gap-3 rounded-2xl border border-app-border/75 bg-app-elevated/75 px-4 py-3 shadow-xs backdrop-blur-sm transition-all duration-150 hover:border-sky-400/45 hover:bg-app-elevated"
         data-settings-tool="remote-image-localization"
       >
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/20 via-blue-400/18 to-indigo-500/20 text-sky-600 shadow-xs ring-1 ring-sky-500/20 dark:text-sky-300">
-            <Image size={18} />
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/18 via-blue-400/15 to-indigo-500/18 text-sky-600 ring-1 ring-sky-500/20 transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-105 dark:text-sky-300 motion-reduce:transition-none">
+            <Image size={15} />
           </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sm font-bold text-tx-primary">
+            <div className="flex items-center gap-2 text-xs font-bold text-tx-primary">
               {tr("remoteImageLocalization.trigger", "网络图片转存", "Save remote images")}
               {job && isRemoteImageLocalizationJobActive(job) && (
-                <Loader2 size={13} className="animate-spin text-sky-500" aria-label={tr("remoteImageLocalization.running", "任务进行中", "Job in progress")} />
+                <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-600 dark:text-sky-300">
+                  <Loader2 size={11} className="animate-spin" aria-label={tr("remoteImageLocalization.running", "任务进行中", "Job in progress")} />
+                  {progress}%
+                </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs leading-relaxed text-tx-secondary">
+            <p className="mt-0.5 truncate text-[11px] text-tx-secondary">
               {tr(
                 "remoteImageLocalization.settingsDesc",
-                "一键保存笔记中的外链图片到 Nowen 附件库，防止源站关闭导致图片失效",
+                "把笔记里的外链图片收进本地附件库，不怕图床失效",
                 "Save remote images as local attachments to prevent broken images",
               )}
             </p>
           </div>
         </div>
-        <Button variant="outline" onClick={() => setOpen(true)} className="shrink-0 self-end rounded-xl sm:self-auto">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setOpen(true)}
+          className="h-8 shrink-0 rounded-xl px-3 text-xs font-semibold transition-transform active:scale-95"
+        >
           {job && isRemoteImageLocalizationJobActive(job)
             ? tr("remoteImageLocalization.viewProgress", "查看进度", "View progress")
             : tr("remoteImageLocalization.openTool", "打开工具", "Open tool")}

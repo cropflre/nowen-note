@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { CheckCircle, Loader2, AlertCircle, AlertTriangle, HardDrive, RefreshCw, Save, ShieldAlert, Lock, Eye, EyeOff, X, Mail, Send, Settings as SettingsIcon, ChevronDown, ChevronRight, BookOpen, ExternalLink } from "lucide-react";
+import { CheckCircle, Loader2, AlertCircle, AlertTriangle, HardDrive, RefreshCw, Save, ShieldAlert, Lock, Eye, EyeOff, X, Mail, Send, Settings as SettingsIcon, ChevronDown, ChevronRight, BookOpen, ExternalLink, Clock, FolderCog } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, withSudo, getServerUrl } from "@/lib/api";
 import { formatAppDateTime, getEffectiveTimeZone } from "@/lib/dateTime";
@@ -13,6 +13,7 @@ import { backupWebDavApi } from "@/lib/backupWebDavApi";
 import DataProtectionOverview from "./DataProtectionOverview";
 import RestoreCenter from "./RestoreCenter";
 import AdvancedDataManagement from "./AdvancedDataManagement";
+import CollapsibleCard from "./CollapsibleCard";
 
 function fmtBytes(n: number | undefined | null): string {
   if (!n) return "0 B";
@@ -26,7 +27,7 @@ type BackupStatus = Awaited<ReturnType<typeof api.backup.status>>;
 type BackupRow = Awaited<ReturnType<typeof api.backup.list>>[number];
 type RestoreDryRun = NonNullable<Awaited<ReturnType<typeof api.backup.restore>>["dryRun"]>;
 
-export default function BackupCenter({ migration, advanced }: { migration: React.ReactNode; advanced: React.ReactNode }) {
+export default function BackupCenter({ migration, advanced, danger }: { migration: React.ReactNode; advanced: React.ReactNode; danger?: React.ReactNode }) {
   const { t } = useTranslation();
   const locationLabel = t(isElectronFullLocalRuntime(getServerUrl(), isDesktop()) ? "dataManager.overview.local" : "dataManager.overview.server");
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -375,6 +376,15 @@ export default function BackupCenter({ migration, advanced }: { migration: React
     }
   };
 
+  const hasOffsiteBackup = Boolean(
+    (webdav?.enabled && webdav.configured) ||
+    (status?.autoBackupRunning && status.autoBackupEmailOnSuccess && status.autoBackupEmailTo),
+  );
+  const looksLikeDockerBackupPath = Boolean(
+    status?.backupDir && /^\/app(?:\/|$)/.test(status.backupDir) && !isElectronFullLocalRuntime(getServerUrl(), isDesktop()),
+  );
+  const showSameVolumeHint = Boolean(status?.sameVolume && !hasOffsiteBackup);
+
   return (
     <section className="space-y-4">
       <DataProtectionOverview
@@ -436,16 +446,18 @@ export default function BackupCenter({ migration, advanced }: { migration: React
               </div>
             )}
 
-            {/* 黄：同物理卷 —— 不挡正常运行，只是容灾削弱 */}
-            {status.sameVolume && (
-              <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-700/40">
-                <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                <div className="text-xs">
-                  <div className="font-semibold text-amber-700 dark:text-amber-400">
-                    {t("dataManager.backup.sameVolumeTitle")}
+            {/* 黄：同盘提醒 —— 已开启异地备份（WebDAV/邮件）时自动收起，不重复打扰 */}
+            {showSameVolumeHint && (
+              <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2.5">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="min-w-0 text-xs">
+                  <div className="font-semibold text-amber-800 dark:text-amber-300">
+                    本地备份与数据在同一磁盘
                   </div>
-                  <div className="text-amber-600 dark:text-amber-300 mt-0.5">
-                    {t("dataManager.backup.sameVolumeDesc")}
+                  <div className="mt-0.5 leading-relaxed text-amber-700/90 dark:text-amber-300/85">
+                    {looksLikeDockerBackupPath
+                      ? "单盘故障时会一起丢失。建议开启下方「WebDAV 远程备份」，或在部署配置中将 BACKUP_DIR 指向独立卷。"
+                      : "单盘故障时会一起丢失。建议开启下方「WebDAV 远程备份」，或把备份目录改到外接盘 / 其他分区。"}
                   </div>
                 </div>
               </div>
@@ -453,302 +465,307 @@ export default function BackupCenter({ migration, advanced }: { migration: React
           </div>
         )}
 
-        {/* ===== 备份目录配置区 ===== */}
-        {/*
-          为什么单独抽：sameVolume 警告/不可写错误已经在顶部横幅出现，
-          管理员看完应该有一个 "立刻能动手切换" 的入口，而不是去改 docker-compose
-          重启容器（那对生产环境而言是几分钟的不可用窗口）。
+        {/* ===== 优先展示：附件存储与数据维护 ===== */}
+        {advanced}
 
-          流程：
-            1. 输入候选路径 → 点 "校验" → 调 setDir(dryRun=true) →
-               显示 ok/reason/sameVolume/freeBytes；
-            2. 校验通过且管理员确认 → 点 "切换" → withSudo + setDir(dryRun=false)；
-               切换成功后旧目录文件不会迁移，前端 i18n 文案明确告知。
-        */}
-        <BackupDirSection
-          currentBackupDir={status?.backupDir ?? ""}
-          currentDataDir={status?.dataDir ?? ""}
-          currentSameVolume={status?.sameVolume ?? false}
-          askPassword={askPassword}
-          sudoTokenRef={sudoTokenRef}
-          onSwitched={() => {
-            // 切换成功后重新拉 status —— sameVolume 横幅、可用空间、目录都会更新
-            reload();
-          }}
-        />
+        {/* ===== WebDAV 远程备份桥接挂载点 ===== */}
+        <div data-nowen-backup-webdav-host="true" />
 
-        {/* ===== 自动备份配置区 ===== */}
-        {/*
-          字段持久化由后端 BackupManager 写到 system_settings.backup:auto；
-          重启后由 readEffectiveAutoConfig 读出。这里 UI 只负责暴露开关 + 间隔，
-          点 "保存" 才真正下发；改完不点保存离开页面则不生效（避免拖滑杆误触发）。
-        */}
-        <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-3 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
-              <RefreshCw size={14} className="text-emerald-500" />
-              {t("dataManager.backup.autoConfigTitle")}
-            </div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoEnabled}
-                onChange={(e) => setAutoEnabled(e.target.checked)}
-                className="w-4 h-4 accent-emerald-600"
-              />
-              <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                {autoEnabled ? t("dataManager.backup.autoEnabledLabel") : t("dataManager.backup.autoDisabledLabel")}
-              </span>
-            </label>
-          </div>
-
-          <div className={autoEnabled ? "space-y-3" : "opacity-50 pointer-events-none space-y-3"}>
-            {/* 调度模式切换：interval（每 N 小时） / daily（每天 HH:mm）。
-                旧版本只有 interval，daily 是新增——能精确落在低峰时段，
-                避免重启服务后调度被踢出固定节奏。 */}
-            <div className="flex items-center gap-3 text-xs text-zinc-600 dark:text-zinc-400">
-              <span className="whitespace-nowrap">{t("dataManager.backup.scheduleModeLabel")}</span>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="auto-backup-mode"
-                  value="interval"
-                  checked={autoMode === "interval"}
-                  onChange={() => setAutoMode("interval")}
-                  className="accent-emerald-600"
-                  disabled={!autoEnabled}
-                />
-                <span>{t("dataManager.backup.scheduleModeInterval")}</span>
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="auto-backup-mode"
-                  value="daily"
-                  checked={autoMode === "daily"}
-                  onChange={() => setAutoMode("daily")}
-                  className="accent-emerald-600"
-                  disabled={!autoEnabled}
-                />
-                <span>{t("dataManager.backup.scheduleModeDaily")}</span>
-              </label>
-            </div>
-
-            {/* interval 模式：滑块 + 数字 */}
-            {autoMode === "interval" && (
-              <div>
-                <div className="flex items-center gap-3">
-                  <label className="text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
-                    {t("dataManager.backup.intervalLabel")}
-                  </label>
-                  <input
-                    type="range"
-                    min={1}
-                    max={168}
-                    step={1}
-                    value={Math.min(autoIntervalHours, 168)}
-                    onChange={(e) => setAutoIntervalHours(Number(e.target.value))}
-                    className="flex-1 accent-emerald-600"
-                    disabled={!autoEnabled}
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    max={720}
-                    value={autoIntervalHours}
-                    onChange={(e) => {
-                      const n = Number(e.target.value);
-                      if (Number.isFinite(n)) setAutoIntervalHours(Math.max(1, Math.min(720, Math.round(n))));
-                    }}
-                    className="w-16 px-2 py-1 text-xs text-right rounded border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200"
-                    disabled={!autoEnabled}
-                  />
-                  <span className="text-xs text-zinc-500 whitespace-nowrap">
-                    {t("dataManager.backup.intervalUnit")}
-                  </span>
-                </div>
-                <div className="text-[11px] text-zinc-400 mt-1">
-                  {t("dataManager.backup.intervalHint")}
-                </div>
-              </div>
-            )}
-
-            {/* 显式时间 + IANA 时区，避免 Docker 的 UTC 与管理员本地时间混淆。 */}
-            {autoMode === "daily" && (
-              <div>
-                <div className="flex items-center gap-3">
-                  <label className="text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
-                    {t("dataManager.backup.dailyAtLabel")}
-                  </label>
-                  <input
-                    type="time"
-                    value={autoDailyAt}
-                    onChange={(e) => setAutoDailyAt(e.target.value || "03:00")}
-                    className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200"
-                    disabled={!autoEnabled}
-                  />
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-                  <label htmlFor="backup-daily-timezone">{t("dataManager.backup.timeZoneLabel")}</label>
-                  <input
-                    id="backup-daily-timezone"
-                    type="text"
-                    list="backup-timezone-suggestions"
-                    value={autoTimeZone}
-                    onChange={(e) => setAutoTimeZone(e.target.value)}
-                    className="w-48 rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-                    disabled={!autoEnabled}
-                    placeholder="Asia/Shanghai"
-                  />
-                  <datalist id="backup-timezone-suggestions">
-                    {[browserTimeZone, "Asia/Shanghai", "UTC", "Asia/Tokyo", "Europe/London", "America/New_York", "Australia/Sydney"]
-                      .filter((value, index, all) => all.indexOf(value) === index)
-                      .map((value) => <option key={value} value={value} />)}
-                  </datalist>
-                </div>
-                {status?.autoBackupTimeZone == null && status?.autoBackupRunning && (
-                  <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
-                    {t("dataManager.backup.legacyTimeZoneHint", { timeZone: status.autoBackupServerTimeZone || "UTC" })}
-                  </p>
-                )}
-                {status?.autoBackupNextRunAt && (
-                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {t("dataManager.backup.nextRunLabel")}: {new Date(status.autoBackupNextRunAt).toLocaleString(undefined, {
-                      timeZone: status.autoBackupTimeZone || status.autoBackupServerTimeZone || "UTC",
-                    })} ({status.autoBackupTimeZone || status.autoBackupServerTimeZone || "UTC"})
-                  </p>
-                )}
-                <div className="text-[11px] text-zinc-400 mt-1">
-                  {t("dataManager.backup.dailyAtHint")}
-                </div>
-              </div>
-            )}
-
-            {/* 自动备份按类型保留；手动创建仍只统一清理 db-only，不删除手动 full */}
-            <div className="flex items-center gap-3">
-              <label className="text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
-                {t("dataManager.backup.keepCountLabel")}
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={autoKeepCount}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (Number.isFinite(n)) setAutoKeepCount(Math.max(1, Math.min(100, Math.round(n))));
-                }}
-                className="w-20 px-2 py-1 text-xs text-right rounded border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200"
-              />
-              <span className="text-[11px] text-zinc-400">
-                {t("dataManager.backup.keepCountHint")}
-              </span>
-            </div>
-
-            {/* 自动发邮件：勾选后必须填合法邮箱；后端在 SMTP 未启用时会静默 skip */}
-            <div className="border-t border-zinc-200 dark:border-zinc-700 pt-3 space-y-2">
+        {/* ===== 低频折叠：自动备份计划 & 仅库备份 ===== */}
+        <CollapsibleCard
+          icon={<Clock size={15} />}
+          iconClassName="bg-emerald-500/12 text-emerald-600 ring-emerald-500/20 dark:text-emerald-300"
+          title={t("dataManager.backup.autoConfigTitle")}
+          subtitle={
+            autoEnabled
+              ? autoMode === "daily"
+                ? `${t("dataManager.overview.daily", { time: autoDailyAt })} · 保留 ${autoKeepCount} 份`
+                : `${t("dataManager.overview.interval", { hours: autoIntervalHours })} · 保留 ${autoKeepCount} 份`
+              : "调整备份频率、时区、保留份数或手动仅备数据库"
+          }
+          badge={
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                autoEnabled
+                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                  : "bg-app-elevated text-tx-tertiary ring-1 ring-app-border/70"
+              }`}
+            >
+              {autoEnabled ? t("dataManager.backup.autoEnabledLabel") : t("dataManager.backup.autoDisabledLabel")}
+            </span>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-tx-secondary">{t("dataManager.backup.autoConfigTitle")}</span>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={autoEmailOnSuccess}
-                  onChange={(e) => setAutoEmailOnSuccess(e.target.checked)}
+                  checked={autoEnabled}
+                  onChange={(e) => setAutoEnabled(e.target.checked)}
                   className="w-4 h-4 accent-emerald-600"
-                  disabled={!autoEnabled}
                 />
-                <span className="text-xs text-zinc-700 dark:text-zinc-300">
-                  {t("dataManager.backup.autoEmailLabel")}
+                <span className="text-xs text-tx-secondary">
+                  {autoEnabled ? t("dataManager.backup.autoEnabledLabel") : t("dataManager.backup.autoDisabledLabel")}
                 </span>
               </label>
-              {autoEmailOnSuccess && (
-                <div className="flex items-center gap-2 pl-6">
+            </div>
+
+            <div className={autoEnabled ? "space-y-3" : "opacity-50 pointer-events-none space-y-3"}>
+              <div className="flex items-center gap-3 text-xs text-tx-secondary">
+                <span className="whitespace-nowrap">{t("dataManager.backup.scheduleModeLabel")}</span>
+                <label className="flex items-center gap-1.5 cursor-pointer">
                   <input
-                    type="email"
-                    value={autoEmailTo}
-                    onChange={(e) => setAutoEmailTo(e.target.value)}
-                    placeholder={t("dataManager.backup.autoEmailPlaceholder")}
-                    className="flex-1 px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200"
+                    type="radio"
+                    name="auto-backup-mode"
+                    value="interval"
+                    checked={autoMode === "interval"}
+                    onChange={() => setAutoMode("interval")}
+                    className="accent-emerald-600"
                     disabled={!autoEnabled}
                   />
+                  <span>{t("dataManager.backup.scheduleModeInterval")}</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="auto-backup-mode"
+                    value="daily"
+                    checked={autoMode === "daily"}
+                    onChange={() => setAutoMode("daily")}
+                    className="accent-emerald-600"
+                    disabled={!autoEnabled}
+                  />
+                  <span>{t("dataManager.backup.scheduleModeDaily")}</span>
+                </label>
+              </div>
+
+              {autoMode === "interval" && (
+                <div>
+                  <div className="flex items-center gap-3">
+                    <label className="text-xs text-tx-secondary whitespace-nowrap">
+                      {t("dataManager.backup.intervalLabel")}
+                    </label>
+                    <input
+                      type="range"
+                      min={1}
+                      max={168}
+                      step={1}
+                      value={Math.min(autoIntervalHours, 168)}
+                      onChange={(e) => setAutoIntervalHours(Number(e.target.value))}
+                      className="flex-1 accent-emerald-600"
+                      disabled={!autoEnabled}
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={autoIntervalHours}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n)) setAutoIntervalHours(Math.max(1, Math.min(720, Math.round(n))));
+                      }}
+                      className="w-16 px-2 py-1 text-xs text-right rounded-lg border border-app-border bg-app-elevated text-tx-primary"
+                      disabled={!autoEnabled}
+                    />
+                    <span className="text-xs text-tx-tertiary whitespace-nowrap">
+                      {t("dataManager.backup.intervalUnit")}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-tx-tertiary mt-1">
+                    {t("dataManager.backup.intervalHint")}
+                  </div>
                 </div>
               )}
-              <div className="text-[11px] text-zinc-400 pl-6">
-                {t("dataManager.backup.autoEmailHint")}
+
+              {autoMode === "daily" && (
+                <div>
+                  <div className="flex items-center gap-3">
+                    <label className="text-xs text-tx-secondary whitespace-nowrap">
+                      {t("dataManager.backup.dailyAtLabel")}
+                    </label>
+                    <input
+                      type="time"
+                      value={autoDailyAt}
+                      onChange={(e) => setAutoDailyAt(e.target.value || "03:00")}
+                      className="px-2 py-1 text-xs rounded-lg border border-app-border bg-app-elevated text-tx-primary"
+                      disabled={!autoEnabled}
+                    />
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-tx-secondary">
+                    <label htmlFor="backup-daily-timezone">{t("dataManager.backup.timeZoneLabel")}</label>
+                    <input
+                      id="backup-daily-timezone"
+                      type="text"
+                      list="backup-timezone-suggestions"
+                      value={autoTimeZone}
+                      onChange={(e) => setAutoTimeZone(e.target.value)}
+                      className="w-48 rounded-lg border border-app-border bg-app-elevated px-2 py-1 text-xs text-tx-primary"
+                      disabled={!autoEnabled}
+                      placeholder="Asia/Shanghai"
+                    />
+                    <datalist id="backup-timezone-suggestions">
+                      {[browserTimeZone, "Asia/Shanghai", "UTC", "Asia/Tokyo", "Europe/London", "America/New_York", "Australia/Sydney"]
+                        .filter((value, index, all) => all.indexOf(value) === index)
+                        .map((value) => <option key={value} value={value} />)}
+                    </datalist>
+                  </div>
+                  {status?.autoBackupTimeZone == null && status?.autoBackupRunning && (
+                    <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                      {t("dataManager.backup.legacyTimeZoneHint", { timeZone: status.autoBackupServerTimeZone || "UTC" })}
+                    </p>
+                  )}
+                  {status?.autoBackupNextRunAt && (
+                    <p className="mt-1 text-[11px] text-tx-secondary">
+                      {t("dataManager.backup.nextRunLabel")}: {new Date(status.autoBackupNextRunAt).toLocaleString(undefined, {
+                        timeZone: status.autoBackupTimeZone || status.autoBackupServerTimeZone || "UTC",
+                      })} ({status.autoBackupTimeZone || status.autoBackupServerTimeZone || "UTC"})
+                    </p>
+                  )}
+                  <div className="text-[11px] text-tx-tertiary mt-1">
+                    {t("dataManager.backup.dailyAtHint")}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-3">
+                <label className="text-xs text-tx-secondary whitespace-nowrap">
+                  {t("dataManager.backup.keepCountLabel")}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={autoKeepCount}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n)) setAutoKeepCount(Math.max(1, Math.min(100, Math.round(n))));
+                  }}
+                  className="w-20 px-2 py-1 text-xs text-right rounded-lg border border-app-border bg-app-elevated text-tx-primary"
+                />
+                <span className="text-[11px] text-tx-tertiary">
+                  {t("dataManager.backup.keepCountHint")}
+                </span>
+              </div>
+
+              <div className="border-t border-app-border/60 pt-3 space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoEmailOnSuccess}
+                    onChange={(e) => setAutoEmailOnSuccess(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-600"
+                    disabled={!autoEnabled}
+                  />
+                  <span className="text-xs text-tx-primary">
+                    {t("dataManager.backup.autoEmailLabel")}
+                  </span>
+                </label>
+                {autoEmailOnSuccess && (
+                  <div className="flex items-center gap-2 pl-6">
+                    <input
+                      type="email"
+                      value={autoEmailTo}
+                      onChange={(e) => setAutoEmailTo(e.target.value)}
+                      placeholder={t("dataManager.backup.autoEmailPlaceholder")}
+                      className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-app-border bg-app-elevated text-tx-primary"
+                      disabled={!autoEnabled}
+                    />
+                  </div>
+                )}
+                <div className="text-[11px] text-tx-tertiary pl-6">
+                  {t("dataManager.backup.autoEmailHint")}
+                </div>
               </div>
             </div>
-          </div>
 
-          {autoMsg && (
-            <div className={`text-xs flex items-start gap-1 ${autoMsg.type === "ok" ? "text-green-600" : "text-red-500"}`}>
-              {autoMsg.type === "ok" ? <CheckCircle size={12} className="mt-0.5" /> : <AlertCircle size={12} className="mt-0.5" />}
-              <span>{autoMsg.text}</span>
-            </div>
-          )}
-
-          <div className="flex justify-end">
-            <button
-              onClick={() => void handleSaveAuto()}
-              disabled={
-                autoSaving ||
-                // 没变化就禁用，避免无意义 sudo 弹框：所有可编辑字段都要纳入比对
-                (status !== null &&
-                  status.autoBackupRunning === autoEnabled &&
-                  status.autoBackupIntervalHours === autoIntervalHours &&
-                  (status.autoBackupMode ?? "interval") === autoMode &&
-                  (status.autoBackupDailyAt ?? "03:00") === autoDailyAt &&
-                  (autoMode !== "daily" || status.autoBackupTimeZone === autoTimeZone) &&
-                  (status.autoBackupKeepCount ?? 15) === autoKeepCount &&
-                  (status.autoBackupEmailOnSuccess ?? false) === autoEmailOnSuccess &&
-                  (status.autoBackupEmailTo ?? "") === autoEmailTo.trim())
-              }
-              className={`flex items-center justify-center py-1.5 px-3 rounded-lg text-xs font-medium transition-all ${autoSaving
-                ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed"
-                : "bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-                }`}
-            >
-              {autoSaving ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  {t("dataManager.backup.savingAuto")}
-                </>
-              ) : (
-                t("dataManager.backup.saveAuto")
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* ===== 立即备份按钮 =====
-            布局取舍：
-              - 之前用 grid-cols-3 等宽，导致中文最长的"立即备份（仅数据库）"被强制换行，
-                整行按钮变成两倍高、视觉破败。
-              - 改成 flex-wrap：每个按钮按内容自适应宽度（min-w-0 + flex-1 让它们尽量分摊宽度），
-                文字加 whitespace-nowrap 严禁换行；窄屏（<sm）回退为竖排堆叠。
-              - 统一固定按钮高度 h-9，避免 loading/正常态切换时高度跳动。 */}
-        <div className="flex flex-col sm:flex-row flex-wrap gap-2">
-          <button
-            onClick={() => handleCreate("db-only")}
-            disabled={creating !== null}
-            className={`flex-1 min-w-0 sm:min-w-[10rem] h-9 flex items-center justify-center px-3 rounded-lg font-medium text-sm whitespace-nowrap transition-all ${creating !== null
-              ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed"
-              : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
-              }`}
-          >
-            {creating === "db-only" ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-1.5 animate-spin flex-shrink-0" />
-                <span className="truncate">{t("dataManager.backup.creating")}</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4 mr-1.5 flex-shrink-0" />
-                <span className="truncate">{t("dataManager.backup.createDb")}</span>
-              </>
+            {autoMsg && (
+              <div className={`text-xs flex items-start gap-1 ${autoMsg.type === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`}>
+                {autoMsg.type === "ok" ? <CheckCircle size={12} className="mt-0.5" /> : <AlertCircle size={12} className="mt-0.5" />}
+                <span>{autoMsg.text}</span>
+              </div>
             )}
-          </button>
-        </div>
-        <div data-nowen-backup-webdav-host="true" />
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-app-border/60">
+              <button
+                onClick={() => handleCreate("db-only")}
+                disabled={creating !== null}
+                className="inline-flex h-8 items-center justify-center rounded-xl border border-app-border bg-app-elevated px-3 text-xs font-medium text-tx-primary transition-all hover:border-emerald-400/50 hover:text-emerald-600 active:scale-95 disabled:opacity-50 dark:hover:text-emerald-300"
+              >
+                {creating === "db-only" ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin flex-shrink-0" />
+                    <span>{t("dataManager.backup.creating")}</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-3.5 h-3.5 mr-1.5 flex-shrink-0" />
+                    <span>{t("dataManager.backup.createDb")}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={() => void handleSaveAuto()}
+                disabled={
+                  autoSaving ||
+                  (status !== null &&
+                    status.autoBackupRunning === autoEnabled &&
+                    status.autoBackupIntervalHours === autoIntervalHours &&
+                    (status.autoBackupMode ?? "interval") === autoMode &&
+                    (status.autoBackupDailyAt ?? "03:00") === autoDailyAt &&
+                    (autoMode !== "daily" || status.autoBackupTimeZone === autoTimeZone) &&
+                    (status.autoBackupKeepCount ?? 15) === autoKeepCount &&
+                    (status.autoBackupEmailOnSuccess ?? false) === autoEmailOnSuccess &&
+                    (status.autoBackupEmailTo ?? "") === autoEmailTo.trim())
+                }
+                className="inline-flex h-8 items-center justify-center rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-all hover:bg-emerald-700 active:scale-95 disabled:opacity-50"
+              >
+                {autoSaving ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    {t("dataManager.backup.savingAuto")}
+                  </>
+                ) : (
+                  t("dataManager.backup.saveAuto")
+                )}
+              </button>
+            </div>
+          </div>
+        </CollapsibleCard>
+
+        {/* ===== 低频折叠：备份目录配置 ===== */}
+        <CollapsibleCard
+          icon={<FolderCog size={15} />}
+          iconClassName="bg-amber-500/12 text-amber-600 ring-amber-500/20 dark:text-amber-300"
+          title="备份存放目录"
+          subtitle={status?.backupDir || "调整备份文件写入路径"}
+          defaultOpen={Boolean(status && !status.backupDirWritable)}
+          badge={
+            showSameVolumeHint ? (
+              <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                同盘提醒
+              </span>
+            ) : undefined
+          }
+        >
+          <BackupDirSection
+            currentBackupDir={status?.backupDir ?? ""}
+            currentDataDir={status?.dataDir ?? ""}
+            currentSameVolume={status?.sameVolume ?? false}
+            askPassword={askPassword}
+            sudoTokenRef={sudoTokenRef}
+            onSwitched={() => {
+              reload();
+            }}
+          />
+        </CollapsibleCard>
+
+        {/* ===== 低频折叠：邮件通知通道 (SMTP) ===== */}
         {isAdmin && <SmtpConfigSection askPassword={askPassword} sudoTokenRef={sudoTokenRef} />}
-        {advanced}
+
+        {/* ===== 垫底：危险操作区 ===== */}
+        {danger}
       </AdvancedDataManagement>
 
       {restoreOpen && <RestoreCenter
@@ -2025,43 +2042,33 @@ function SmtpConfigSection(props: {
   };
 
   return (
-    <section>
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-800/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition"
-      >
-        {expanded ? (
-          <ChevronDown size={14} className="text-zinc-500" />
-        ) : (
-          <ChevronRight size={14} className="text-zinc-500" />
-        )}
-        <SettingsIcon size={14} className="text-sky-500" />
-        <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-          {t("dataManager.smtp.title")}
-        </span>
-        <span className="ml-auto flex items-center gap-2">
-          {loaded && (
-            <span
-              className={`text-[11px] px-1.5 py-0.5 rounded ${enabled
-                ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                : "bg-zinc-200 dark:bg-zinc-700/50 text-zinc-600 dark:text-zinc-400"
-                }`}
-            >
-              {enabled ? t("dataManager.smtp.enabled") : t("dataManager.smtp.disabled")}
-            </span>
-          )}
-          {updatedAt && (
-            <span className="text-[11px] text-zinc-400">
-              {formatAppDateTime(updatedAt)}
-            </span>
-          )}
-        </span>
-      </button>
-
-      {expanded && (
-        <div className="mt-2 p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 space-y-3">
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+    <CollapsibleCard
+      icon={<Mail size={15} />}
+      iconClassName="bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:text-sky-300"
+      title={t("dataManager.smtp.title")}
+      subtitle={
+        loaded && host
+          ? `${host}:${port}${updatedAt ? ` · ${formatAppDateTime(updatedAt)}` : ""}`
+          : "配置发件邮箱，支持自动或手动发送备份邮件"
+      }
+      open={expanded}
+      onOpenChange={setExpanded}
+      badge={
+        loaded ? (
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+              enabled
+                ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                : "bg-app-elevated text-tx-tertiary ring-1 ring-app-border/70"
+            }`}
+          >
+            {enabled ? t("dataManager.smtp.enabled") : t("dataManager.smtp.disabled")}
+          </span>
+        ) : undefined
+      }
+    >
+      <div className="space-y-3">
+          <p className="text-xs text-tx-secondary leading-relaxed">
             {t("dataManager.smtp.description")}
           </p>
 
@@ -2284,8 +2291,7 @@ function SmtpConfigSection(props: {
               </div>
             </>
           )}
-        </div>
-      )}
-    </section>
+      </div>
+    </CollapsibleCard>
   );
 }

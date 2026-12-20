@@ -63,30 +63,71 @@ const mount = async () => { await act(async () => root.render(<DataManager />));
 const click = async (text: string) => { const button = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === text)!; await act(async () => button.click()); };
 describe("数据管理首页和迁移范围", () => {
   it("仅启用对象存储后显示 S3 直链选项，保存后回显并允许关闭", async () => {
-    let config = { enabled: false, endpoint: "https://storage.example", region: "auto", bucket: "test", accessKeyId: "test", prefix: "", directDownload: false };
+    let config = {
+      enabled: false,
+      endpoint: "https://storage.example",
+      region: "auto",
+      bucket: "test",
+      accessKeyId: "test",
+      prefix: "",
+      directDownload: false,
+      directPreview: false,
+      customDomain: "",
+      customDomainPublic: false,
+    };
     mocks.getStorageConfig.mockImplementation(async () => config);
     mocks.putStorageConfig.mockImplementation(async input => (config = { ...config, ...input }));
     await act(async () => root.render(<DataFileSection />));
+    const storageToggle = Array.from(host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))
+      .find(b => b.textContent?.includes("附件存储"))!;
+    expect(storageToggle.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => storageToggle.click());
     const checkbox = (label: string) => Array.from(host.querySelectorAll("label"))
       .find(el => el.textContent?.trim() === label)?.querySelector("input");
     const direct = () => checkbox("使用 S3 直链下载附件");
     const preview = () => checkbox("使用 S3 直链预览附件");
+    const customDomainPublic = () => checkbox("自定义域名为公开 / CDN 域名（不附带 S3 签名）");
+    const customDomainInput = () => host.querySelector<HTMLInputElement>('input[aria-label="S3 自定义域名"]');
     expect(preview()).toBeUndefined();
     expect(direct()).toBeUndefined();
+    expect(customDomainPublic()).toBeUndefined();
+    expect(customDomainInput()).not.toBeNull();
     await act(async () => checkbox("启用")!.click());
     expect(preview()?.checked).toBe(false);
+    expect(customDomainPublic()).toBeUndefined();
     await act(async () => preview()!.click());
     await click("保存配置");
-    expect(mocks.putStorageConfig).toHaveBeenCalledWith(expect.objectContaining({ directPreview: true, directDownload: false }), "sudo");
+    expect(mocks.putStorageConfig).toHaveBeenCalledWith(expect.objectContaining({
+      directPreview: true,
+      directDownload: false,
+      customDomain: "",
+      customDomainPublic: false,
+    }), "sudo");
     expect(direct()?.checked).toBe(false);
     await act(async () => direct()!.click());
+    const nativeInputValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      nativeInputValueSetter.call(customDomainInput()!, "https://cdn.example.com");
+      customDomainInput()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(customDomainPublic()?.checked).toBe(false);
+    await act(async () => customDomainPublic()!.click());
     await click("保存配置");
-    expect(mocks.putStorageConfig).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, directDownload: true, secretAccessKey: undefined }), "sudo");
+    expect(mocks.putStorageConfig).toHaveBeenCalledWith(expect.objectContaining({
+      enabled: true,
+      directDownload: true,
+      customDomain: "https://cdn.example.com",
+      customDomainPublic: true,
+      secretAccessKey: undefined,
+    }), "sudo");
     expect(direct()?.checked).toBe(true);
+    expect(customDomainPublic()?.checked).toBe(true);
     await act(async () => direct()!.click());
     await click("保存配置");
     expect(config.directDownload).toBe(false);
     expect(preview()?.checked).toBe(true);
+    expect(config.customDomain).toBe("https://cdn.example.com");
+    expect(config.customDomainPublic).toBe(true);
   });
   it("首页只给出备份、恢复、导入、导出入口；范围在进入迁移流程后出现", async () => {
     await mount();

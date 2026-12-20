@@ -106,4 +106,19 @@ describe("数据管理目标入口", () => {
     expect(host.textContent).toContain("尚无备份");
     expect(host.textContent).not.toContain("已有完整备份");
   });
+  it("同盘提醒按运行环境给出清晰建议，开启 WebDAV 异地备份后自动收起", async () => {
+    mocks.status.mockResolvedValue({ ...status, sameVolume: true, backupDir: "/Users/me/nowen/data/backups" });
+    await mount();
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
+    expect(host.textContent).toContain("本地备份与数据在同一磁盘");
+    expect(host.textContent).toContain("外接盘");
+    expect(host.textContent).not.toContain("docker-compose");
+
+    mocks.config.mockResolvedValue({ enabled: true, configured: true });
+    await act(async () => {
+      window.dispatchEvent(new Event("nowen-backup-webdav-config-changed"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(host.textContent).not.toContain("本地备份与数据在同一磁盘");
+  });
 });

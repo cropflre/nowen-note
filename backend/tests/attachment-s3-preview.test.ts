@@ -135,10 +135,53 @@ test("direct preview keeps proxy, HEAD, active content and explicit download sep
 
 test("the connection policy exposes only the configured origin and only with opt-in", () => {
   assert.equal(directAttachmentConnectOrigin(), config.endpoint);
+  writeObjectStorageConfig({ ...config, customDomain: "https://cdn.example.com/bucket-path" });
+  assert.equal(directAttachmentConnectOrigin(), "https://cdn.example.com");
+  writeObjectStorageConfig({ ...config, customDomain: "https://user:password@cdn.example.com" });
+  assert.equal(directAttachmentConnectOrigin(), "");
+  writeObjectStorageConfig({ ...config, customDomain: "" });
+  assert.equal(directAttachmentConnectOrigin(), config.endpoint);
   writeObjectStorageConfig({ ...config, directPreview: false });
   assert.equal(directAttachmentConnectOrigin(), "");
   writeObjectStorageConfig({ ...config, endpoint: "https://user:password@storage.example" });
   assert.equal(directAttachmentConnectOrigin(), "");
   writeObjectStorageConfig({ ...config, endpoint: "https://storage.example/path" });
   assert.equal(directAttachmentConnectOrigin(), "https://storage.example");
+});
+
+test("DCC-006: S3 custom domain redirects direct previews in signed and public CDN modes while keeping restricted previews on the server", async () => {
+  writeObjectStorageConfig({ ...config, customDomain: "https://cdn.example.com/", customDomainPublic: false });
+  const signedImg = await app.request(signed("png") + "&w=320");
+  assert.equal(signedImg.status, 302);
+  const signedImgUrl = new URL(signedImg.headers.get("location")!);
+  assert.equal(signedImgUrl.origin, "https://cdn.example.com");
+  assert.equal(signedImgUrl.pathname, "/notes/file.png");
+  assert.equal(signedImgUrl.searchParams.get("response-content-disposition"), "inline");
+  assert.equal(signedImgUrl.searchParams.get("response-content-type"), "image/png");
+  assert.match(signedImgUrl.searchParams.get("X-Amz-Signature")!, /^[a-f0-9]{64}$/);
+
+  writeObjectStorageConfig({ ...config, customDomain: "https://cdn.example.com", customDomainPublic: true });
+  for (const [reqUrl, expectedPath] of [
+    [signed("png") + "&w=320", "/notes/file.png"],
+    [signed("mp4") + "&inline=1", "/notes/file.mp4"],
+    [signed("pdf") + "&inline=1", "/notes/file.pdf"],
+  ]) {
+    const res = await app.request(reqUrl);
+    assert.equal(res.status, 302);
+    assert.match(res.headers.get("cache-control")!, /no-store/);
+    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+    const url = new URL(res.headers.get("location")!);
+    assert.equal(url.origin, "https://cdn.example.com");
+    assert.equal(url.pathname, expectedPath);
+    assert.equal(url.search, "");
+  }
+  assert.deepEqual(methods, []);
+
+  // Restricted previews and explicit proxy still stay on server even when customDomainPublic is enabled.
+  for (const reqUrl of [signed("png", "owner", false), signed("png") + "&proxy=1", signed("svg"), signed("html") + "&inline=1"]) {
+    const res = await app.request(reqUrl);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("location"), null);
+  }
+  assert.equal((await app.request(signed("png"), { method: "HEAD" })).status, 200);
 });

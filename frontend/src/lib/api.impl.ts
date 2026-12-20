@@ -5620,6 +5620,7 @@ export const api = {
           localDir: string;
           bucket?: string;
           endpoint?: string;
+          customDomain?: string;
           prefix?: string;
           migrationCommand?: string;
         };
@@ -5640,6 +5641,8 @@ export const api = {
         enabled: boolean;
         directDownload: boolean;
         directPreview: boolean;
+        customDomain: string;
+        customDomainPublic: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5655,6 +5658,8 @@ export const api = {
         enabled: boolean;
         directDownload?: boolean;
         directPreview?: boolean;
+        customDomain?: string;
+        customDomainPublic?: boolean;
         endpoint: string;
         region?: string;
         bucket: string;
@@ -5668,6 +5673,8 @@ export const api = {
         enabled: boolean;
         directDownload: boolean;
         directPreview: boolean;
+        customDomain: string;
+        customDomainPublic: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5683,6 +5690,8 @@ export const api = {
         enabled: boolean;
         directDownload: boolean;
         directPreview: boolean;
+        customDomain: string;
+        customDomainPublic: boolean;
         endpoint: string;
         region: string;
         bucket: string;
@@ -5706,6 +5715,7 @@ export const api = {
           localDir: string;
           bucket?: string;
           endpoint?: string;
+          customDomain?: string;
           prefix?: string;
           migrationCommand?: string;
         };

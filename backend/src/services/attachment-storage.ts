@@ -37,6 +37,8 @@ class AttachmentStorageError extends Error {
 interface S3Config {
   directDownload: boolean;
   directPreview: boolean;
+  customDomain: string;
+  customDomainPublic: boolean;
   endpoint: string;
   region: string;
   bucket: string;
@@ -48,6 +50,8 @@ interface S3Config {
 export interface ObjectStorageConfigPublic {
   directDownload: boolean;
   directPreview: boolean;
+  customDomain: string;
+  customDomainPublic: boolean;
   enabled: boolean;
   endpoint: string;
   region: string;
@@ -62,6 +66,8 @@ export interface ObjectStorageConfigPublic {
 export interface WriteObjectStorageConfigInput {
   directDownload?: boolean;
   directPreview?: boolean;
+  customDomain?: string;
+  customDomainPublic?: boolean;
   enabled: boolean;
   endpoint: string;
   region?: string;
@@ -76,8 +82,44 @@ export interface AttachmentStorageInfo {
   localDir: string;
   bucket?: string;
   endpoint?: string;
+  customDomain?: string;
   prefix?: string;
   migrationCommand?: string;
+}
+
+export function normalizeS3CustomDomain(raw: string | undefined | null): string {
+  return String(raw || "").trim().replace(/\/+$/, "");
+}
+
+export function validateS3CustomDomain(raw: string | undefined | null): string | null {
+  const normalized = normalizeS3CustomDomain(raw);
+  if (!normalized) return null;
+  if (/\s/.test(normalized)) {
+    return "自定义域名不能包含空白字符";
+  }
+  let url: URL;
+  try {
+    url = new URL(normalized);
+  } catch {
+    return "自定义域名必须是有效的 http:// 或 https:// 地址";
+  }
+  if (!["http:", "https:"].includes(url.protocol)) {
+    return "自定义域名仅支持 http:// 或 https:// 协议";
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    return "自定义域名不能包含凭据、查询参数或锚点";
+  }
+  if (!/^[a-z0-9.:[\]-]+$/i.test(url.host)) {
+    return "自定义域名主机名格式无效";
+  }
+  const pathStart = normalized.indexOf("/", normalized.indexOf("://") + 3);
+  if (pathStart >= 0) {
+    const rawPath = normalized.slice(pathStart);
+    if (rawPath.includes("//") || rawPath.split("/").some((part) => part === "." || part === "..")) {
+      return "自定义域名路径格式无效";
+    }
+  }
+  return null;
 }
 
 function env(name: string): string {
@@ -139,7 +181,21 @@ function getEnvS3Config(): (S3Config & { updatedAt: null }) | null {
   }
   const directDownload = /^(1|true|yes)$/i.test(env("S3_DIRECT_DOWNLOAD"));
   const directPreview = /^(1|true|yes)$/i.test(env("S3_DIRECT_PREVIEW"));
-  return { endpoint, region, bucket, accessKeyId, secretAccessKey, prefix, directDownload, directPreview, updatedAt: null };
+  const customDomain = normalizeS3CustomDomain(env("S3_CUSTOM_DOMAIN"));
+  const customDomainPublic = /^(1|true|yes)$/i.test(env("S3_CUSTOM_DOMAIN_PUBLIC"));
+  return {
+    endpoint,
+    region,
+    bucket,
+    accessKeyId,
+    secretAccessKey,
+    prefix,
+    directDownload,
+    directPreview,
+    customDomain,
+    customDomainPublic,
+    updatedAt: null,
+  };
 }
 
 function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; useEnvSecret: boolean; updatedAt: string | null }) | null {
@@ -161,6 +217,8 @@ function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; use
       enabled: parsed.enabled === true,
       directDownload: parsed.directDownload === true,
       directPreview: parsed.directPreview === true,
+      customDomain: normalizeS3CustomDomain(parsed.customDomain),
+      customDomainPublic: parsed.customDomainPublic === true,
       endpoint: String(parsed.endpoint || "").trim().replace(/\/+$/, ""),
       region: String(parsed.region || "auto").trim() || "auto",
       bucket: String(parsed.bucket || "").trim(),
@@ -252,6 +310,16 @@ function objectUrl(relPath: string, cfg: S3Config): URL {
   return new URL(`${cfg.endpoint}/${encodePathSegment(cfg.bucket)}/${objectKey(relPath, cfg)}`);
 }
 
+function directObjectUrl(relPath: string, cfg: S3Config): URL {
+  if (cfg.customDomain) {
+    if (validateS3CustomDomain(cfg.customDomain)) {
+      throw new Error("Invalid customDomain");
+    }
+    return new URL(`${cfg.customDomain}/${objectKey(relPath, cfg)}`);
+  }
+  return objectUrl(relPath, cfg);
+}
+
 async function sha256Hex(data: Buffer | string): Promise<string> {
   return crypto.createHash("sha256").update(data).digest("hex");
 }
@@ -279,8 +347,9 @@ function signingKey(secret: string, date: string, region: string): Buffer {
 export function directAttachmentConnectOrigin(): string {
   const cfg = getRuntimeAttachmentStorage() ? null : getS3Config();
   if (!cfg || (!cfg.directPreview && !cfg.directDownload)) return "";
+  if (cfg.customDomain && validateS3CustomDomain(cfg.customDomain)) return "";
   try {
-    const url = new URL(cfg.endpoint);
+    const url = new URL(cfg.customDomain || cfg.endpoint);
     return /^https?:$/.test(url.protocol) && !url.username && !url.password && !url.search && !url.hash
       && /^[a-z0-9.:[\]-]+$/i.test(url.host) ? url.origin : "";
   } catch { return ""; }
@@ -302,13 +371,18 @@ export async function getDirectAttachmentUrl(
   if (mode !== "download" && !cfg.directPreview) return null;
   if (mode !== "preview" && !cfg.directDownload) return null;
   let url: URL;
-  try { url = objectUrl(relPath, cfg); } catch { return null; }
+  try { url = directObjectUrl(relPath, cfg); } catch { return null; }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
 
   // Migrations leave local copies. Only these need a HEAD before skipping the normal GET/404 fallback.
   if (localAttachmentFile(relPath)) {
     const remote = await signedFetch("HEAD", relPath, cfg).catch(() => null);
     if (!remote?.ok) return null;
+  }
+
+  // Public / CDN custom domains serve the bucket directly without S3 SigV4 query authentication.
+  if (cfg.customDomain && cfg.customDomainPublic) {
+    return url.href;
   }
 
   const now = new Date();
@@ -427,6 +501,7 @@ export function getAttachmentStorageInfo(): AttachmentStorageInfo {
     localDir: ATTACHMENTS_DIR,
     bucket: cfg.bucket,
     endpoint: cfg.endpoint,
+    ...(cfg.customDomain ? { customDomain: cfg.customDomain } : {}),
     prefix: cfg.prefix,
     migrationCommand: "npm run migrate:attachments:object -- --dry-run",
   };
@@ -439,6 +514,8 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
       enabled: saved.enabled,
       directDownload: saved.directDownload,
       directPreview: saved.directPreview,
+      customDomain: saved.customDomain,
+      customDomainPublic: saved.customDomainPublic,
       endpoint: saved.endpoint,
       region: saved.region,
       bucket: saved.bucket,
@@ -456,6 +533,8 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
       enabled: true,
       directDownload: envCfg.directDownload,
       directPreview: envCfg.directPreview,
+      customDomain: envCfg.customDomain,
+      customDomainPublic: envCfg.customDomainPublic,
       endpoint: envCfg.endpoint,
       region: envCfg.region,
       bucket: envCfg.bucket,
@@ -471,6 +550,8 @@ export function readObjectStorageConfigPublic(): ObjectStorageConfigPublic {
     enabled: false,
     directDownload: false,
     directPreview: false,
+    customDomain: "",
+    customDomainPublic: false,
     endpoint: "",
     region: "auto",
     bucket: "",
@@ -498,6 +579,12 @@ export function writeObjectStorageConfig(input: WriteObjectStorageConfigInput): 
     directPreview: input.directPreview === undefined
       ? current?.directPreview ?? (useEnvSecret ? envCfg.directPreview : false)
       : input.directPreview === true,
+    customDomain: input.customDomain === undefined
+      ? current?.customDomain ?? (useEnvSecret ? envCfg.customDomain : "")
+      : normalizeS3CustomDomain(input.customDomain),
+    customDomainPublic: input.customDomainPublic === undefined
+      ? current?.customDomainPublic ?? (useEnvSecret ? envCfg.customDomainPublic : false)
+      : input.customDomainPublic === true,
     endpoint: (input.endpoint || "").trim().replace(/\/+$/, ""),
     region: (input.region || "auto").trim() || "auto",
     bucket: (input.bucket || "").trim(),

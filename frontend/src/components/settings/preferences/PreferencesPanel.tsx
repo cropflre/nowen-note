@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { AppWindow, Bot, Globe, PanelLeft, PenLine, Search, Settings2, ShieldCheck, X } from "lucide-react";
+import { motion } from "framer-motion";
+import { AppWindow, Bot, Globe, PanelLeft, PenLine, Search, Settings2, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useUserPreferences, type UserPreferences } from "@/hooks/useUserPreferences";
@@ -17,9 +18,11 @@ import {
   useTaskCenterModuleLabels,
 } from "./navigationModules";
 import {
+  CategoryTile,
   DisclosureRow,
   LinkRow,
   PreferenceGroup,
+  PreferenceSubSectionLabel,
   SegmentedRow,
   SelectRow,
   SubpageHeader,
@@ -435,49 +438,61 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
 
   const renderHome = () => (
     <>
-      <header className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/20 via-cyan-400/18 to-indigo-500/20 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-300">
-          <Settings2 size={18} aria-hidden="true" />
-        </span>
-        <div>
-          <h3 ref={headingRef} tabIndex={-1} className="text-base font-bold tracking-tight text-tx-primary outline-none">
-            {t("preferences.title")}
-          </h3>
-          <p className="mt-0.5 text-xs leading-5 text-tx-secondary">{t("preferences.description")}</p>
+      <header className="relative overflow-hidden rounded-2xl border border-app-border/80 bg-gradient-to-br from-sky-500/[0.08] via-app-elevated/90 to-indigo-500/[0.06] px-4 py-3.5 shadow-xs backdrop-blur-sm">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-sky-400/15 blur-2xl" />
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <motion.span
+              whileHover={{ rotate: [0, -10, 10, -4, 0], scale: 1.08 }}
+              transition={{ duration: 0.45 }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/20 via-cyan-400/18 to-indigo-500/20 text-sky-600 shadow-xs ring-1 ring-sky-500/25 dark:text-sky-300"
+            >
+              <Settings2 size={17} aria-hidden="true" />
+            </motion.span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h3 ref={headingRef} tabIndex={-1} className="text-sm font-bold tracking-tight text-tx-primary outline-none">
+                  {t("preferences.title")}
+                </h3>
+                <Sparkles size={12} className="text-sky-500/80" aria-hidden="true" />
+              </div>
+              <p className="mt-0.5 text-xs text-tx-secondary">{t("preferences.description")}</p>
+            </div>
+          </div>
+
+          <div className="relative w-full shrink-0 sm:w-48 sm:focus-within:w-60 sm:transition-all sm:duration-200">
+            <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-tx-tertiary" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              placeholder={t("preferences.searchPlaceholder")}
+              aria-label={t("preferences.searchLabel")}
+              aria-controls={trimmedQuery ? resultsId : undefined}
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              data-preferences-search=""
+              className="h-8 w-full rounded-full border border-app-border/80 bg-app-surface/90 pl-8 pr-8 text-xs text-tx-primary shadow-2xs outline-none transition-all placeholder:text-tx-tertiary hover:border-accent-primary/40 focus:border-accent-primary focus:bg-app-elevated focus:ring-2 focus:ring-accent-primary/15 [&::-webkit-search-cancel-button]:appearance-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  searchRef.current?.focus();
+                }}
+                aria-label={t("preferences.clearSearch")}
+                className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              >
+                <X size={12} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </header>
-
-      <div className="relative">
-        <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-tx-tertiary" />
-        <input
-          ref={searchRef}
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={handleSearchKeyDown}
-          placeholder={t("preferences.searchPlaceholder")}
-          aria-label={t("preferences.searchLabel")}
-          aria-controls={trimmedQuery ? resultsId : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          data-preferences-search=""
-          className="h-10 w-full rounded-2xl border border-app-border/80 bg-app-elevated/90 pl-10 pr-10 text-base text-tx-primary shadow-xs outline-none transition-all placeholder:text-tx-tertiary hover:border-accent-primary/35 focus:border-accent-primary focus:bg-app-surface focus:ring-2 focus:ring-accent-primary/15 sm:text-sm [&::-webkit-search-cancel-button]:appearance-none"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => {
-              setQuery("");
-              searchRef.current?.focus();
-            }}
-            aria-label={t("preferences.clearSearch")}
-            className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        )}
-      </div>
       <p className="sr-only" aria-live="polite">
         {trimmedQuery ? t("preferences.resultCount", { count: results.length }) : ""}
       </p>
@@ -505,9 +520,14 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
               ))}
             </PreferenceGroup>
           ) : (
-            <p className="px-1 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-              {t("preferences.noResults", { query: trimmedQuery })}
-            </p>
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-app-border/80 bg-app-surface/50 px-4 py-10 text-center">
+              <span className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-500 ring-1 ring-sky-500/20">
+                <Search size={18} aria-hidden="true" />
+              </span>
+              <p className="text-xs font-medium text-tx-secondary">
+                {t("preferences.noResults", { query: trimmedQuery })}
+              </p>
+            </div>
           )}
         </div>
       ) : (
@@ -518,42 +538,51 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
             {pasteRow}
           </PreferenceGroup>
 
-          <PreferenceGroup title={t("preferences.more")}>
-            <LinkRow
-              anchorId="category-navigation"
-              icon={PanelLeft}
-              title={categoryTitles.navigation}
-              description={t("preferences.categories.navigation.summary", {
-                visible: navigationModules.filter((id) => !prefs.hiddenNavigationModules.includes(id)).length,
-                total: navigationModules.length,
-              })}
-              trailing={t("preferences.manage")}
-              onClick={() => navigate("navigation", { from: "category-navigation" })}
-            />
-            <LinkRow
-              anchorId="category-editing"
-              icon={PenLine}
-              title={categoryTitles.editing}
-              description={t("preferences.categories.editing.summary")}
-              onClick={() => navigate("editing", { from: "category-editing" })}
-            />
-            <LinkRow
-              anchorId="category-layout"
-              icon={AppWindow}
-              title={categoryTitles.layout}
-              description={t("preferences.categories.layout.summary")}
-              onClick={() => navigate("layout", { from: "category-layout" })}
-            />
-            {showAdvanced && (
-              <LinkRow
-                anchorId="category-advanced"
-                icon={Settings2}
-                title={categoryTitles.advanced}
-                description={t("preferences.categories.advanced.summary")}
-                onClick={() => navigate("advanced", { from: "category-advanced" })}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <h4 className="text-xs font-semibold tracking-tight text-tx-secondary">{t("preferences.more")}</h4>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <CategoryTile
+                anchorId="category-navigation"
+                icon={PanelLeft}
+                tone="sky"
+                title={categoryTitles.navigation}
+                description={t("preferences.categories.navigation.summary", {
+                  visible: navigationModules.filter((id) => !prefs.hiddenNavigationModules.includes(id)).length,
+                  total: navigationModules.length,
+                })}
+                trailing={t("preferences.manage")}
+                onClick={() => navigate("navigation", { from: "category-navigation" })}
               />
-            )}
-          </PreferenceGroup>
+              <CategoryTile
+                anchorId="category-editing"
+                icon={PenLine}
+                tone="emerald"
+                title={categoryTitles.editing}
+                description={t("preferences.categories.editing.summary")}
+                onClick={() => navigate("editing", { from: "category-editing" })}
+              />
+              <CategoryTile
+                anchorId="category-layout"
+                icon={AppWindow}
+                tone="violet"
+                title={categoryTitles.layout}
+                description={t("preferences.categories.layout.summary")}
+                onClick={() => navigate("layout", { from: "category-layout" })}
+              />
+              {showAdvanced && (
+                <CategoryTile
+                  anchorId="category-advanced"
+                  icon={Settings2}
+                  tone="amber"
+                  title={categoryTitles.advanced}
+                  description={t("preferences.categories.advanced.summary")}
+                  onClick={() => navigate("advanced", { from: "category-advanced" })}
+                />
+              )}
+            </div>
+          </section>
         </>
       )}
     </>
@@ -562,6 +591,8 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
   const renderNavigation = () => (
     <>
       <SubpageHeader
+        icon={PanelLeft}
+        tone="sky"
         title={categoryTitles.navigation}
         description={t("preferences.categories.navigation.description")}
         scope={accountScope}
@@ -576,6 +607,8 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
   const renderEditing = () => (
     <>
       <SubpageHeader
+        icon={PenLine}
+        tone="emerald"
         title={categoryTitles.editing}
         description={t("preferences.categories.editing.description")}
         scope={accountScope}
@@ -600,6 +633,7 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
           open={editingMoreOpen}
           onOpenChange={setEditingMoreOpen}
         >
+          <PreferenceSubSectionLabel>代码块与保护</PreferenceSubSectionLabel>
           <SwitchRow
             anchorId="codeBlockWordWrap"
             title={copy.codeBlockWordWrap.title}
@@ -622,6 +656,7 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
             checked={prefs.lockOnOpen}
             onChange={(checked) => setPref("lockOnOpen", checked)}
           />
+          <PreferenceSubSectionLabel>工具栏与编辑手感</PreferenceSubSectionLabel>
           <SwitchRow
             anchorId="showBlockHandle"
             title={t("editorExperience.showBlockHandle")}
@@ -697,6 +732,8 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
   const renderLayout = () => (
     <>
       <SubpageHeader
+        icon={AppWindow}
+        tone="violet"
         title={categoryTitles.layout}
         description={t("preferences.categories.layout.description")}
         onBack={goHome}
@@ -795,6 +832,8 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
   const renderAdvanced = () => (
     <>
       <SubpageHeader
+        icon={Settings2}
+        tone="amber"
         title={categoryTitles.advanced}
         description={t("preferences.categories.advanced.description")}
         onBack={goHome}
@@ -843,12 +882,20 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
   );
 
   return (
-    <div ref={rootRef} data-preferences-page={page} className="space-y-5">
+    <motion.div
+      key={page}
+      ref={rootRef}
+      data-preferences-page={page}
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+      className="space-y-4"
+    >
       {page === "home" && renderHome()}
       {page === "navigation" && renderNavigation()}
       {page === "editing" && renderEditing()}
       {page === "layout" && renderLayout()}
       {page === "advanced" && renderAdvanced()}
-    </div>
+    </motion.div>
   );
 }

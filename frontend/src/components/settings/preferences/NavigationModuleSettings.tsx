@@ -22,10 +22,9 @@ import {
 } from "./navigationModules";
 
 const iconButton = cn(
-  "flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors",
-  "hover:bg-zinc-200/70 hover:text-zinc-700 disabled:pointer-events-none disabled:opacity-25",
+  "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-tx-tertiary transition-all active:scale-90",
+  "hover:bg-app-hover hover:text-tx-primary disabled:pointer-events-none disabled:opacity-25",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50",
-  "dark:hover:bg-zinc-800 dark:hover:text-zinc-200",
 );
 
 function NavigationModuleRow({
@@ -71,22 +70,22 @@ function NavigationModuleRow({
         onDrop();
       }}
       className={cn(
-        "flex min-h-[3.25rem] items-center gap-1.5 py-1.5 pl-2 pr-4 transition-colors hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40",
-        dragging && "bg-accent-primary/5 opacity-60",
+        "group/mod flex min-h-[3rem] items-center gap-1.5 py-1.5 pl-2.5 pr-4 transition-colors hover:bg-app-hover/55",
+        dragging && "bg-accent-primary/8 opacity-60",
       )}
     >
       <span
         title={t("preferences.navigation.dragHandle", { name: label })}
-        className="flex h-8 w-6 shrink-0 cursor-grab items-center justify-center text-zinc-400 active:cursor-grabbing [@media(pointer:coarse)]:hidden"
+        className="flex h-7 w-6 shrink-0 cursor-grab items-center justify-center text-tx-tertiary transition-colors group-hover/mod:text-tx-secondary active:cursor-grabbing [@media(pointer:coarse)]:hidden"
         aria-hidden="true"
       >
-        <GripVertical size={15} />
+        <GripVertical size={14} />
       </span>
       <label
         htmlFor={switchId}
         className={cn(
-          "min-w-0 flex-1 cursor-pointer truncate px-1 text-sm font-medium [@media(pointer:coarse)]:pl-2",
-          visible ? "text-zinc-800 dark:text-zinc-100" : "text-zinc-400 dark:text-zinc-500",
+          "min-w-0 flex-1 cursor-pointer truncate px-1 text-xs font-semibold transition-colors sm:text-[13px] [@media(pointer:coarse)]:pl-2",
+          visible ? "text-tx-primary" : "text-tx-tertiary line-through decoration-tx-tertiary/50",
         )}
       >
         {label}
@@ -99,7 +98,7 @@ function NavigationModuleRow({
         title={t("preferences.navigation.moveUp", { name: label })}
         aria-label={t("preferences.navigation.moveUp", { name: label })}
       >
-        <ArrowUp size={14} />
+        <ArrowUp size={13} />
       </button>
       <button
         type="button"
@@ -109,16 +108,20 @@ function NavigationModuleRow({
         title={t("preferences.navigation.moveDown", { name: label })}
         aria-label={t("preferences.navigation.moveDown", { name: label })}
       >
-        <ArrowDown size={14} />
+        <ArrowDown size={13} />
       </button>
-      <input
-        id={switchId}
-        type="checkbox"
-        role="switch"
-        checked={visible}
-        onChange={(event) => onVisibleChange(event.target.checked)}
-        className="accent-indigo-600 ml-1.5"
-      />
+      <label className="relative ml-1.5 inline-flex shrink-0 cursor-pointer items-center">
+        <input
+          id={switchId}
+          type="checkbox"
+          role="switch"
+          checked={visible}
+          onChange={(event) => onVisibleChange(event.target.checked)}
+          className="peer sr-only"
+        />
+        <span className="h-5 w-9 rounded-full bg-app-border/90 transition-all duration-200 peer-checked:bg-gradient-to-r peer-checked:from-sky-500 peer-checked:to-indigo-500 peer-focus-visible:ring-2 peer-focus-visible:ring-accent-primary peer-focus-visible:ring-offset-1" />
+        <span className="pointer-events-none absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] peer-checked:translate-x-4 motion-reduce:transition-none" />
+      </label>
     </div>
   );
 }
@@ -146,7 +149,7 @@ export function NavigationModulesGroup({ modules, scope }: { modules: readonly N
 
   return (
     <PreferenceGroup title={t("preferences.sections.navigationModules")} scope={scope} footer={t("preferences.sections.navigationHint")}>
-      <div data-navigation-module-order-list="" data-preference-id="navigation-modules" className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+      <div data-navigation-module-order-list="" data-preference-id="navigation-modules" className="divide-y divide-app-border/60">
         {order.map((id, index) => (
           <NavigationModuleRow
             key={id}

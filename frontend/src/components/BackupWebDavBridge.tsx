@@ -5,8 +5,6 @@ import { formatAppDateTime } from "@/lib/dateTime";
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Cloud,
   Eye,
   EyeOff,
@@ -19,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { confirm as confirmDialog, prompt as promptDialog } from "@/components/ui/confirm";
+import CollapsibleCard from "@/components/dataManagement/CollapsibleCard";
 import { getBaseUrl, withSudo } from "@/lib/api";
 import { toast } from "@/lib/toast";
 
@@ -146,7 +145,7 @@ function NoticeBox({ notice }: { notice: Notice }) {
 
 function BackupWebDavPanel() {
   const { t, i18n } = useTranslation();
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"save" | "test" | "upload" | "clear" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -339,24 +338,26 @@ function BackupWebDavPanel() {
   const disabled = busy !== null || loading;
 
   return (
-    <div className="rounded-lg border border-sky-200 bg-white p-3 dark:border-sky-900/60 dark:bg-zinc-900/60">
-      <button
-        type="button"
-        className="flex w-full items-center gap-2 text-left"
-        onClick={() => setExpanded((value) => !value)}
-      >
-        {expanded ? <ChevronDown size={14} className="text-zinc-400" /> : <ChevronRight size={14} className="text-zinc-400" />}
-        <Cloud size={15} className="text-sky-500" />
-        <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">{t("webdav.panelTitle")}</span>
-        <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-medium ${config?.enabled
-          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
-          : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"}`}>
+    <CollapsibleCard
+      icon={<Cloud size={15} />}
+      iconClassName="bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:text-sky-300"
+      title={t("webdav.panelTitle")}
+      subtitle={config?.endpoint || "同步备份到坚果云、Nextcloud 或自建 WebDAV"}
+      open={expanded}
+      onOpenChange={setExpanded}
+      badge={
+        <span
+          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+            config?.enabled
+              ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+              : "bg-app-elevated text-tx-tertiary ring-1 ring-app-border/70"
+          }`}
+        >
           {config?.enabled ? t("webdav.enabled") : t("webdav.disabled")}
         </span>
-      </button>
-
-      {expanded && (
-        <div className="mt-3 space-y-3 border-t border-zinc-200 pt-3 dark:border-zinc-700">
+      }
+    >
+      <div className="space-y-3">
           <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] leading-5 text-blue-700 dark:border-blue-900/50 dark:bg-blue-500/10 dark:text-blue-300">
             <ShieldCheck size={14} className="mt-0.5 shrink-0" />
             <span>{t("webdav.safetyHint")}</span>
@@ -529,9 +530,8 @@ function BackupWebDavPanel() {
           </div>
 
           <NoticeBox notice={notice} />
-        </div>
-      )}
-    </div>
+      </div>
+    </CollapsibleCard>
   );
 }
 

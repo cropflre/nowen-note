@@ -26,6 +26,8 @@ S3_SECRET_ACCESS_KEY=...
 S3_PREFIX=attachments
 S3_DIRECT_DOWNLOAD=false
 S3_DIRECT_PREVIEW=false
+S3_CUSTOM_DOMAIN=
+S3_CUSTOM_DOMAIN_PUBLIC=false
 ```
 
 `S3_PREFIX` is optional. Keep it stable after migration because object keys are derived from it.
@@ -53,7 +55,17 @@ For explicit original downloads (`?download=1`), the attachment route checks acc
 
 Enable **使用 S3 直链预览附件** or set `S3_DIRECT_PREVIEW=true` to offload images, audio, video and inline PDFs in notes, single-note shares, published notebooks and public file links. Enable both switches for ordinary file links and downloads. Both default to off. The existing signed Nowen URL or revocable public link remains the entry point. Each authorized GET can redirect to a 60-second S3 URL. Video players can request byte ranges directly from storage.
 
-Width-limited images load the original and scale on the device, trading client bandwidth for less server work. Viewers without download permission, HEIF conversion, motion photo analysis and derived media still use the server. Allow GET and range requests from the application in the bucket CORS policy for Fetch-based previews. Refresh the page after changing the endpoint so the document's connection policy updates. Use `proxy=1` to request server delivery, or turn off both options without disabling storage. See the [deployment and verification guide in Chinese](./s3-direct-preview.md).
+Width-limited images load the original and scale on the device, trading client bandwidth for less server work. Viewers without download permission, HEIF conversion, motion photo analysis and derived media still use the server. Allow GET and range requests from the application in the bucket CORS policy for Fetch-based previews. Refresh the page after changing the endpoint or custom domain so the document's connection policy updates. Use `proxy=1` to request server delivery, or turn off both options without disabling storage. See the [deployment and verification guide in Chinese](./s3-direct-preview.md).
+
+## Custom Domain for Direct Links
+
+Some S3 providers restrict inline previews or file types on their default endpoint domain (or require a CDN custom domain). You can configure an optional **S3 自定义域名** (`S3_CUSTOM_DOMAIN`, e.g. `https://cdn.example.com`) for direct download and direct preview redirects:
+
+- Server-side uploads, reads, deletes, connection tests, and migration scripts continue to use `S3_ENDPOINT`.
+- When `S3_CUSTOM_DOMAIN` is empty, direct links use `S3_ENDPOINT/<bucket>/<prefix>/<key>` with 60-second SigV4 query authentication.
+- When `S3_CUSTOM_DOMAIN` is set, direct links are constructed as `<S3_CUSTOM_DOMAIN>/<prefix>/<key>` without automatically appending `<bucket>` (matching bucket-bound custom domains on Bitiful CDN, Cloudflare R2, Aliyun OSS, Tencent COS, and CloudFront; for a path-style reverse proxy such as MinIO, include the bucket path like `https://s3.example.com/my-bucket`).
+- By default (`S3_CUSTOM_DOMAIN_PUBLIC=false`), direct links on the custom domain still use 60-second SigV4 presigned URLs signed against the custom domain host.
+- If your custom domain is a public/CDN domain that does not support S3 SigV4 query signing (such as Cloudflare R2 custom domains or Bitiful static CDN domains), enable **自定义域名为公开/CDN 域名（不附带 S3 签名）** (`S3_CUSTOM_DOMAIN_PUBLIC=true`) to redirect to clean unsigned URLs. Note that public/CDN domains do not provide temporary signature protection and may not support `response-content-disposition` download filename overrides.
 
 ## Migrating Existing Local Attachments
 

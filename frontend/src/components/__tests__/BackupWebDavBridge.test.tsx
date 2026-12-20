@@ -67,6 +67,10 @@ afterEach(async () => {
 const mount = async () => {
   await act(async () => { root.render(<BackupWebDavBridge />); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const toggle = document.querySelector<HTMLButtonElement>('[data-nowen-backup-webdav-host] button[aria-expanded]');
+  if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
+    await act(async () => { toggle.click(); });
+  }
 };
 const options = () => Array.from(document.querySelectorAll<HTMLOptionElement>("select option"));
 

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Download, Upload, CheckCircle, Loader2, FileText, AlertCircle, Trash2, FileUp, FolderDown, AlertTriangle, Database, HardDrive, RefreshCw, Eraser, Minimize2, Save, ShieldAlert, Lock, X, ChevronRight, BookOpen, ExternalLink, ServerCog, Package, Smartphone, FolderOpen, Heart, ListTodo } from "lucide-react";
+import { Download, Upload, CheckCircle, Loader2, FileText, AlertCircle, Trash2, FileUp, FolderDown, AlertTriangle, Database, HardDrive, RefreshCw, Eraser, Minimize2, Save, ShieldAlert, Lock, X, ChevronRight, ChevronDown, BookOpen, ExternalLink, ServerCog, Package, Smartphone, FolderOpen, Heart, ListTodo, Sparkles, Wrench, HelpCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { exportAllNotes, ExportProgress } from "@/lib/exportService";
 import {
@@ -53,6 +53,7 @@ import type { User, Workspace } from "@/types";
 import { openTaskDataTransfer } from "@/lib/taskDataTransferBridge";
 import BackupCenter from "./dataManagement/BackupCenter";
 import DataTransferCenter from "./dataManagement/DataTransferCenter";
+import CollapsibleCard from "./dataManagement/CollapsibleCard";
 import MigrationHub from "./MigrationHub";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 
@@ -199,33 +200,28 @@ function DesktopDataSafetyCard({ currentUser }: { currentUser: Pick<User, "id" |
   };
 
   return (
-    <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/30 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center">
-            <HardDrive className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
-          </div>
-          <div className="min-w-0">
-            <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t("desktopSafety.dataLocation")}</h4>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 break-all">{currentDataDir}</p>
-            <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">
-              {isFullLocal
-                ? t("desktopSafety.dbAndLogs", { path: info.logDir })
-                : t("desktopSafety.remoteLite")}
-              {dataDirInfo?.isCustom ? t("desktopSafety.customDirectory") : ""}
-            </p>
-            {isFullLocal && currentUser && (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 break-all">
-                {t("desktopSafety.currentAccount", { username: currentUser.username, id: currentUser.id })}
-              </p>
-            )}
-          </div>
-        </div>
+    <CollapsibleCard
+      icon={<HardDrive size={15} />}
+      title={t("desktopSafety.dataLocation")}
+      subtitle={currentDataDir}
+    >
+      <div className="space-y-2.5">
+        <p className="text-[11px] text-tx-secondary break-all">
+          {isFullLocal
+            ? t("desktopSafety.dbAndLogs", { path: info.logDir })
+            : t("desktopSafety.remoteLite")}
+          {dataDirInfo?.isCustom ? t("desktopSafety.customDirectory") : ""}
+        </p>
+        {isFullLocal && currentUser && (
+          <p className="text-[11px] text-tx-tertiary break-all">
+            {t("desktopSafety.currentAccount", { username: currentUser.username, id: currentUser.id })}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={handleOpenDataDir}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-900 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-app-border bg-app-elevated text-xs font-medium text-tx-primary hover:bg-app-hover transition-colors active:scale-95"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             {t("desktopSafety.openFolder")}
@@ -235,7 +231,7 @@ function DesktopDataSafetyCard({ currentUser }: { currentUser: Pick<User, "id" |
               type="button"
               onClick={handleChangeDataDir}
               disabled={migrating}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 dark:border-blue-900/50 text-xs font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 disabled:opacity-60 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 text-xs font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-500/15 disabled:opacity-60 transition-colors active:scale-95"
             >
               {migrating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderDown className="w-3.5 h-3.5" />}
               {t("desktopSafety.changeLocation")}
@@ -246,16 +242,16 @@ function DesktopDataSafetyCard({ currentUser }: { currentUser: Pick<User, "id" |
               type="button"
               onClick={handleResetLocalAuth}
               disabled={resetting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-900/50 text-xs font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:opacity-60 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 disabled:opacity-60 transition-colors active:scale-95"
             >
               {resetting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
               {t("desktopSafety.restoreLocalAuth")}
             </button>
           )}
         </div>
+        {message && <p className="text-xs text-tx-secondary">{message}</p>}
       </div>
-      {message && <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{message}</p>}
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -1039,46 +1035,48 @@ export default function DataManager() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="relative overflow-hidden rounded-2xl border border-app-border/80 bg-gradient-to-br from-emerald-500/[0.07] via-app-elevated/85 to-teal-500/[0.07] p-5 shadow-xs backdrop-blur-sm">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-teal-400/15 blur-2xl" />
-        <div className="relative flex items-start gap-3.5">
+    <div className="space-y-3.5">
+      <div className="relative overflow-hidden rounded-2xl border border-app-border/80 bg-gradient-to-br from-emerald-500/[0.07] via-app-elevated/85 to-teal-500/[0.06] px-4 py-3.5 shadow-xs backdrop-blur-sm">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-teal-400/15 blur-2xl" />
+        <div className="relative flex items-center gap-3">
           <motion.span
-            whileHover={{ rotate: [0, -10, 10, 0], scale: 1.08 }}
+            whileHover={{ rotate: [0, -10, 10, -4, 0], scale: 1.08 }}
             transition={{ duration: 0.45 }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500/20 via-teal-400/18 to-sky-500/20 text-emerald-600 shadow-xs ring-1 ring-emerald-500/25 dark:text-emerald-300"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500/20 via-teal-400/18 to-sky-500/20 text-emerald-600 shadow-xs ring-1 ring-emerald-500/25 dark:text-emerald-300"
           >
-            <HardDrive size={20} />
+            <HardDrive size={18} />
           </motion.span>
-          <div className="min-w-0">
-            <h3 className="text-base font-bold tracking-tight text-tx-primary">{t('dataManager.title')}</h3>
-            <p className="mt-1 text-xs leading-relaxed text-tx-secondary">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <h3 className="text-sm font-bold tracking-tight text-tx-primary">{t('dataManager.title')}</h3>
+              <Sparkles size={12} className="text-teal-500/80" aria-hidden="true" />
+            </div>
+            <p className="mt-0.5 text-xs text-tx-secondary">
               {t('dataManager.description')}
             </p>
           </div>
         </div>
       </div>
-      {activeSubTab === null && !isMobileLocalMode() && <RemoteImageLocalizationPanel />}
       {activeSubTab === null ? (isAdmin && !isMobileLocalMode() ? (
         <BackupCenter
           migration={<DataTransferCenter onImport={() => setActiveSubTab("migration")} onExport={() => setActiveSubTab("export")} />}
-          advanced={<><DesktopDataSafetyCard currentUser={currentUser} /><DataFileSection />        <section className="mt-6 rounded-2xl border border-dashed border-rose-400/45 bg-rose-500/[0.05] p-5">
-          <div className="mb-2 flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500/15 text-rose-500">
-              <AlertTriangle size={16} />
-            </span>
-            <h4 className="text-sm font-bold text-rose-600 dark:text-rose-400">{t('dataManager.dangerZone')}</h4>
-          </div>
-          <p className="mb-4 text-xs leading-relaxed text-tx-secondary">
-            {t('dataManager.dangerDescription')}
-          </p>
-
-          <button
-            onClick={() => { setShowResetModal(true); setConfirmText(""); setResetError(""); setSudoPwd(""); }}
-            className="rounded-xl border border-rose-400/45 bg-app-elevated px-4 py-2 text-xs font-semibold text-rose-600 transition-all hover:bg-rose-500/10 dark:text-rose-400"
+          advanced={<><DataFileSection /><DesktopDataSafetyCard currentUser={currentUser} /></>}
+          danger={<><CollapsibleCard
+            tone="danger"
+            icon={<AlertTriangle size={15} />}
+            title={t('dataManager.dangerZone')}
+            subtitle="清空所有笔记与附件并恢复初始状态"
           >
-            {t('dataManager.factoryReset')}
-          </button>
+            <p className="mb-3 text-xs leading-relaxed text-tx-secondary">
+              {t('dataManager.dangerDescription')}
+            </p>
+            <button
+              onClick={() => { setShowResetModal(true); setConfirmText(""); setResetError(""); setSudoPwd(""); }}
+              className="rounded-xl border border-rose-400/45 bg-app-elevated px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition-all hover:bg-rose-500/10 active:scale-95 dark:text-rose-400"
+            >
+              {t('dataManager.factoryReset')}
+            </button>
+          </CollapsibleCard>
 
           {/* 二次确认模态框 */}
           <AnimatePresence>
@@ -1187,8 +1185,7 @@ export default function DataManager() {
                 </motion.div>
               </div>
             )}
-          </AnimatePresence>
-        </section></>}
+          </AnimatePresence></>}
         />
       ) : <DataTransferCenter onImport={() => setActiveSubTab("migration")} onExport={() => setActiveSubTab("export")} />) : (
         <div className="space-y-3.5">
@@ -1230,6 +1227,7 @@ export default function DataManager() {
 
         </div>
       )}
+      {activeSubTab === null && !isMobileLocalMode() && <RemoteImageLocalizationPanel />}
 
       {activeSubTab === "migration" && <MigrationHub
         key={`migration-${currentUser?.id}-${effectiveWorkspaceId}`}
@@ -2381,6 +2379,7 @@ export function DataFileSection() {
   const [remoteCheck, setRemoteCheck] = useState<AttachmentRemoteCheck | null>(null);
   const [remoteCheckLoading, setRemoteCheckLoading] = useState(false);
   const [remoteCheckError, setRemoteCheckError] = useState("");
+  const [storageDetailsOpen, setStorageDetailsOpen] = useState(false);
 
   // 导出
   const [isExporting, setIsExporting] = useState(false);
@@ -2466,6 +2465,8 @@ export function DataFileSection() {
         enabled: storageConfig.enabled,
         directDownload: storageConfig.directDownload === true,
         directPreview: storageConfig.directPreview === true,
+        customDomain: storageConfig.customDomain || "",
+        customDomainPublic: storageConfig.customDomainPublic === true,
         endpoint: storageConfig.endpoint,
         region: storageConfig.region || "auto",
         bucket: storageConfig.bucket,
@@ -2881,43 +2882,427 @@ export function DataFileSection() {
     }
   };
 
+  const storageModeLabel = storageStatus
+    ? storageStatus.storage.driver === "do-sqlite"
+      ? "Cloudflare SQLite"
+      : storageStatus.storage.driver === "r2"
+        ? "Cloudflare R2"
+        : storageStatus.storage.driver === "s3"
+          ? "对象存储"
+          : "本地存储"
+    : "";
+
+  const storageSummarySubtitle = storageStatus
+    ? storageStatus.storage.driver === "s3"
+      ? `${storageStatus.storage.bucket || "S3"}${storageStatus.storage.customDomain ? ` · ${storageStatus.storage.customDomain}` : ""} · ${storageStatus.db.rows} 个附件 (${fmtBytes(storageStatus.db.bytes)})`
+      : `${storageStatus.db.rows} 个附件 · ${fmtBytes(storageStatus.db.bytes)}（可切换对象存储）`
+    : "正在读取附件存储状态...";
+
   return (
-    <section>
-      <div className="flex items-center gap-2 mb-3">
-        <Database size={18} className="text-violet-500" />
-        <h4 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-          {t("dataManager.dataFile.title")}
-        </h4>
-      </div>
-
-      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30 p-4 space-y-4">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          {t("dataManager.dataFile.description")}
-        </p>
-
-        <div
-          role="note"
-          className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-300"
-        >
-          自托管存储提示：SQLite（WAL）运行目录请保留在宿主机本地磁盘或 Docker 本地卷，切勿直接挂载到 NFS / SMB 网络盘或网盘同步目录；异地容灾请使用下方 `.data` 导出或 WebDAV / 邮件自动备份。
-        </div>
-
-        {/* ===== 占用统计卡片 ===== */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <HardDrive size={14} className="text-zinc-500" />
-              <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                {t("dataManager.dataFile.usageSectionTitle")}
+    <section className="space-y-3">
+      {/* ===== 附件存储 & S3 对象存储（统一折叠样式） ===== */}
+      {isAdmin && (storageStatus || storageStatusLoading) && (
+        <CollapsibleCard
+          icon={<ServerCog size={15} />}
+          iconClassName="bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:text-sky-300"
+          title="附件存储"
+          subtitle={storageSummarySubtitle}
+          badge={
+            storageStatus ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  storageStatus.storage.driver === "local"
+                    ? "bg-app-elevated text-tx-tertiary ring-1 ring-app-border/70"
+                    : "bg-sky-500/12 text-sky-700 ring-1 ring-sky-500/20 dark:text-sky-300"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    storageStatus.storage.driver === "local" ? "bg-zinc-400" : "bg-sky-500"
+                  }`}
+                />
+                {storageModeLabel}
               </span>
+            ) : undefined
+          }
+        >
+          {storageStatus ? (
+            <div className="space-y-3 text-xs text-tx-secondary">
+              {/* 一行核心指标胶囊 + 刷新 + 路径与体检 */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {storageStatus.storage.driver === "s3" && storageStatus.storage.bucket && (
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-app-border/70 bg-app-elevated px-2 py-1 font-mono text-tx-primary">
+                    <span className="font-sans text-tx-tertiary">Bucket</span>
+                    {storageStatus.storage.bucket}
+                  </span>
+                )}
+                {storageStatus.storage.driver === "s3" && storageStatus.storage.customDomain && (
+                  <span className="inline-flex max-w-full items-center gap-1 rounded-lg border border-sky-500/25 bg-sky-500/[0.06] px-2 py-1 font-mono text-sky-700 dark:text-sky-300">
+                    <span className="font-sans text-sky-600/80 dark:text-sky-400/80">自定义域名</span>
+                    <span className="truncate">{storageStatus.storage.customDomain}</span>
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 rounded-lg border border-app-border/70 bg-app-elevated px-2 py-1 font-mono tabular-nums text-tx-primary">
+                  <span className="font-sans text-tx-tertiary">数据库附件</span>
+                  {storageStatus.db.rows} 个 · {fmtBytes(storageStatus.db.bytes)}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg border border-app-border/70 bg-app-elevated px-2 py-1 font-mono tabular-nums text-tx-primary">
+                  <span className="font-sans text-tx-tertiary">本地文件</span>
+                  {storageStatus.local.files} 个 · {fmtBytes(storageStatus.local.bytes)}
+                </span>
+                <div className="ml-auto flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={loadStorageStatus}
+                    disabled={storageStatusLoading}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-tx-secondary transition-colors hover:bg-app-hover hover:text-sky-600 disabled:opacity-50 dark:hover:text-sky-300"
+                  >
+                    <RefreshCw size={12} className={storageStatusLoading ? "animate-spin" : ""} />
+                    刷新
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStorageDetailsOpen((v) => !v)}
+                    aria-expanded={storageDetailsOpen}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary"
+                  >
+                    路径与体检
+                    <ChevronDown size={12} className={`transition-transform duration-200 ${storageDetailsOpen ? "rotate-180" : ""}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* 低频信息（目录 / Endpoint / 迁移命令 / 远端检查）折叠收纳 */}
+              <AnimatePresence initial={false}>
+                {storageDetailsOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div className="space-y-2 rounded-xl border border-app-border/70 bg-app-elevated/80 p-3 text-[11px]">
+                      {storageStatus.storage.driver === "s3" && (
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                          <div className="flex justify-between gap-2">
+                            <span className="text-tx-tertiary">Endpoint</span>
+                            <span className="font-mono text-right break-all text-tx-primary">{storageStatus.storage.endpoint || "-"}</span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-tx-tertiary">Prefix</span>
+                            <span className="font-mono text-right break-all text-tx-primary">{storageStatus.storage.prefix || "-"}</span>
+                          </div>
+                        </div>
+                      )}
+                      <div>
+                        <span className="text-tx-tertiary">本地目录：</span>
+                        <span className="font-mono break-all text-tx-primary">{storageStatus.local.dir}</span>
+                      </div>
+                      {storageStatus.migrationCommand && (
+                        <div className="pt-1.5 border-t border-app-border/60">
+                          <div className="text-tx-tertiary mb-1">迁移检查</div>
+                          <code className="block rounded-lg bg-app-surface px-2 py-1 font-mono text-[11px] text-tx-primary overflow-x-auto">
+                            {storageStatus.migrationCommand}
+                          </code>
+                        </div>
+                      )}
+                      {storageStatus.storage.driver !== "local" && (
+                        <div className="pt-1.5 border-t border-app-border/60 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="font-medium text-tx-primary">远端对象检查</div>
+                              <div className="text-tx-tertiary">默认抽样检查 50 个数据库附件路径</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleRemoteStorageCheck}
+                              disabled={remoteCheckLoading}
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition-all hover:bg-sky-500/15 active:scale-95 disabled:opacity-50 dark:text-sky-300"
+                            >
+                              {remoteCheckLoading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                              检查远端
+                            </button>
+                          </div>
+                          {remoteCheckError && (
+                            <div className="rounded-lg bg-rose-500/10 px-2.5 py-1.5 text-rose-600 dark:text-rose-300">
+                              {remoteCheckError}
+                            </div>
+                          )}
+                          {remoteCheck && (
+                            <div className={`rounded-lg px-2.5 py-1.5 ${remoteCheck.ok
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              : "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                              }`}>
+                              <div>
+                                已检查 {remoteCheck.checked}/{remoteCheck.total} 个，存在 {remoteCheck.exists} 个，缺失 {remoteCheck.missing.length} 个，错误 {remoteCheck.errors.length} 个
+                              </div>
+                              {remoteCheck.missing.slice(0, 5).map((x) => (
+                                <div key={`missing-${x.path}`} className="mt-1 font-mono break-all">
+                                  缺失: {x.path}
+                                </div>
+                              ))}
+                              {remoteCheck.errors.slice(0, 5).map((x) => (
+                                <div key={`error-${x.path}`} className="mt-1 font-mono break-all">
+                                  错误: {x.path} {x.status ? `(${x.status})` : ""} {x.error}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* ===== 对象存储表单（带清晰标签，傻瓜式填完即用） ===== */}
+              {storageConfig && (storageStatus.storage.driver === "local" || storageStatus.storage.driver === "s3") && (
+                <div className="space-y-3 rounded-xl border border-app-border/70 bg-app-elevated/90 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-tx-primary">对象存储配置</span>
+                      <span className="rounded-full bg-app-surface px-2 py-0.5 text-[10px] font-medium text-tx-tertiary ring-1 ring-app-border/60">
+                        来源：{storageConfig.source === "settings" ? "系统设置" : storageConfig.source === "env" ? "环境变量" : "默认本地"}
+                      </span>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-app-border/80 bg-app-surface px-2.5 py-1 text-[11px] font-semibold text-tx-primary transition-colors hover:border-sky-400/50">
+                      <input
+                        type="checkbox"
+                        checked={storageConfig.enabled}
+                        onChange={(e) => setStorageConfig((s) => s ? { ...s, enabled: e.target.checked } : s)}
+                        className="h-3.5 w-3.5 accent-sky-600"
+                      />
+                      启用
+                    </label>
+                  </div>
+
+                  {/* 基础连接参数 */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="block space-y-1">
+                      <span className="block text-[10px] font-medium text-tx-tertiary">Endpoint（S3 接口地址）</span>
+                      <input
+                        value={storageConfig.endpoint}
+                        onChange={(e) => setStorageConfig((s) => s ? { ...s, endpoint: e.target.value } : s)}
+                        placeholder="https://account.r2.cloudflarestorage.com"
+                        className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="block text-[10px] font-medium text-tx-tertiary">Bucket（存储桶）</span>
+                      <input
+                        value={storageConfig.bucket}
+                        onChange={(e) => setStorageConfig((s) => s ? { ...s, bucket: e.target.value } : s)}
+                        placeholder="bucket"
+                        className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="block text-[10px] font-medium text-tx-tertiary">Region（区域）</span>
+                      <input
+                        value={storageConfig.region}
+                        onChange={(e) => setStorageConfig((s) => s ? { ...s, region: e.target.value } : s)}
+                        placeholder="auto"
+                        className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="block text-[10px] font-medium text-tx-tertiary">Prefix（目录前缀，选填）</span>
+                      <input
+                        value={storageConfig.prefix}
+                        onChange={(e) => setStorageConfig((s) => s ? { ...s, prefix: e.target.value } : s)}
+                        placeholder="NowenNote"
+                        className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="block text-[10px] font-medium text-tx-tertiary">Access Key ID</span>
+                      <input
+                        value={storageConfig.accessKeyId}
+                        onChange={(e) => setStorageConfig((s) => s ? { ...s, accessKeyId: e.target.value } : s)}
+                        placeholder="Access Key ID"
+                        className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="block text-[10px] font-medium text-tx-tertiary">Secret Access Key</span>
+                      <input
+                        value={storageSecret}
+                        onChange={(e) => setStorageSecret(e.target.value)}
+                        type="password"
+                        placeholder={storageConfig.secretAccessKeySet ? "Secret 已保存，留空不修改" : "Secret Access Key"}
+                        className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
+                      />
+                    </label>
+                    <div className="sm:col-span-2 space-y-1">
+                      <span className="block text-[10px] font-medium text-tx-tertiary">S3 自定义域名（选填 · 仅直链使用）</span>
+                      <input
+                        value={storageConfig.customDomain || ""}
+                        onChange={(e) => setStorageConfig((s) => s ? { ...s, customDomain: e.target.value } : s)}
+                        disabled={storageConfigBusy}
+                        aria-label="S3 自定义域名"
+                        aria-describedby="s3-custom-domain-help"
+                        placeholder="自定义域名（可选，如 https://cdn.example.com）"
+                        className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
+                      />
+                      <p id="s3-custom-domain-help" className="text-[11px] text-tx-tertiary">
+                        填了直链就走自定义域名（不拼 Bucket），留空走 Endpoint；服务端上传/读写仍走 Endpoint。
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 直链加速区：启用后才显示，一句话看懂 */}
+                  {storageConfig.enabled && (
+                    <div className="space-y-2 rounded-xl border border-sky-500/20 bg-sky-500/[0.04] p-2.5">
+                      <div className="space-y-1.5">
+                        <div>
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-tx-primary">
+                            <input
+                              type="checkbox"
+                              checked={storageConfig.directDownload === true}
+                              disabled={storageConfigBusy}
+                              aria-describedby="s3-direct-download-help"
+                              onChange={(e) => setStorageConfig((s) => s ? { ...s, directDownload: e.target.checked } : s)}
+                              className="h-3.5 w-3.5 accent-sky-600"
+                            />
+                            使用 S3 直链下载附件
+                          </label>
+                          <p id="s3-direct-download-help" className="pl-5 text-[11px] text-tx-tertiary">
+                            鉴权后直接跳 S3 下载，省服务器流量。
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-tx-primary">
+                            <input
+                              type="checkbox"
+                              checked={storageConfig.directPreview === true}
+                              disabled={storageConfigBusy}
+                              aria-describedby="s3-direct-preview-help"
+                              onChange={(e) => setStorageConfig((s) => s ? { ...s, directPreview: e.target.checked } : s)}
+                              className="h-3.5 w-3.5 accent-sky-600"
+                            />
+                            使用 S3 直链预览附件
+                          </label>
+                          <p id="s3-direct-preview-help" className="pl-5 text-[11px] text-tx-tertiary">
+                            图片、音视频与 PDF 直读 S3；禁下载或需转码仍走服务器。
+                          </p>
+                        </div>
+
+                        {Boolean((storageConfig.customDomain || "").trim()) && (
+                          <div className="pt-1 border-t border-sky-500/15">
+                            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-tx-primary">
+                              <input
+                                type="checkbox"
+                                checked={storageConfig.customDomainPublic === true}
+                                disabled={storageConfigBusy}
+                                aria-describedby="s3-custom-domain-public-help"
+                                onChange={(e) => setStorageConfig((s) => s ? { ...s, customDomainPublic: e.target.checked } : s)}
+                                className="h-3.5 w-3.5 accent-sky-600"
+                              />
+                              自定义域名为公开 / CDN 域名（不附带 S3 签名）
+                            </label>
+                            <p id="s3-custom-domain-public-help" className="pl-5 text-[11px] text-tx-tertiary">
+                              缤纷云 CDN / Cloudflare R2 请勾选；私有桶 CNAME 保持不勾选。
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <details className="pt-1 text-[11px] text-tx-tertiary">
+                        <summary className="inline-flex cursor-pointer select-none items-center gap-1 font-medium text-tx-secondary hover:text-sky-600 dark:hover:text-sky-300">
+                          <HelpCircle size={12} />
+                          直链小贴士（CORS / 有效期 / 规则）
+                        </summary>
+                        <ul className="mt-1.5 list-disc space-y-1 pl-4 leading-relaxed">
+                          <li>两项均勾选可同时分流预览与下载；浏览器跨域读取 PDF 等需在桶中配置 CORS。</li>
+                          <li>默认使用 60 秒 SigV4 临时签名（无需公开桶），已签发链接在 60 秒内有效、撤销分享不会提前收回。</li>
+                          <li>勾选「公开 / CDN 域名」后输出干净直链，不再受 60 秒签名保护，且可能无法覆盖下载文件名；若为 MinIO 反代需带桶名，可填 <code className="font-mono">https://host/bucket</code>。</li>
+                        </ul>
+                      </details>
+                    </div>
+                  )}
+
+                  {storageConfigMsg && (
+                    <div className={`rounded-xl px-2.5 py-1.5 text-[11px] font-medium ${storageConfigMsg.type === "ok"
+                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      : "bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                      }`}>
+                      {storageConfigMsg.text}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveStorageConfig(false)}
+                      disabled={storageConfigBusy}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:shadow-sm active:scale-95 disabled:opacity-50"
+                    >
+                      {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+                      保存配置
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveStorageConfig(true)}
+                      disabled={storageConfigBusy}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-all hover:bg-sky-500/15 active:scale-95 disabled:opacity-50 dark:text-sky-300"
+                    >
+                      {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                      保存并测试
+                    </button>
+                    {storageConfig.source === "settings" && (
+                      <button
+                        type="button"
+                        onClick={() => void handleResetStorageConfig()}
+                        disabled={storageConfigBusy}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-surface px-3 py-1.5 text-xs font-medium text-tx-secondary transition-all hover:bg-app-hover hover:text-tx-primary active:scale-95 disabled:opacity-50"
+                      >
+                        {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <Eraser size={12} />}
+                        恢复默认来源
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
+          ) : (
+            <div className="rounded-xl border border-app-border/70 bg-app-elevated/70 p-3 text-xs text-tx-secondary">
+              正在读取附件存储状态...
+            </div>
+          )}
+        </CollapsibleCard>
+      )}
+
+      {/* ===== 折叠收纳：空间占用概览 ===== */}
+      <CollapsibleCard
+        icon={<HardDrive size={15} />}
+        iconClassName="bg-violet-500/12 text-violet-600 ring-violet-500/20 dark:text-violet-300"
+        title={t("dataManager.dataFile.usageSectionTitle")}
+        subtitle={
+          info
+            ? `我的 ${fmtBytes(info.user.totalBytes)} · 数据库 ${fmtBytes(info.dbFile.total)}`
+            : "查看笔记、附件与数据库体积明细"
+        }
+        badge={
+          info ? (
+            <span className="rounded-full bg-app-elevated px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-tx-secondary ring-1 ring-app-border/70">
+              {info.system.noteCount} 篇
+            </span>
+          ) : undefined
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] text-tx-secondary">{t("dataManager.dataFile.description")}</p>
             <button
+              type="button"
               onClick={() => {
                 void reload();
                 if (isAdmin) void loadStorageStatus();
               }}
               disabled={loadingInfo}
-              className="flex items-center gap-1 text-xs text-zinc-500 hover:text-indigo-500 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-tx-secondary transition-colors hover:bg-app-hover hover:text-violet-600 disabled:opacity-50 dark:hover:text-violet-300"
             >
               <RefreshCw size={12} className={loadingInfo ? "animate-spin" : ""} />
               {loadingInfo ? t("dataManager.dataFile.refreshing") : t("dataManager.dataFile.refresh")}
@@ -2925,673 +3310,438 @@ export function DataFileSection() {
           </div>
 
           {infoError && (
-            <div className="text-xs text-red-500 mb-2 flex items-center gap-1">
+            <div className="text-xs text-rose-500 flex items-center gap-1">
               <AlertCircle size={12} /> {infoError}
             </div>
           )}
 
           {info && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {/* 我的数据 */}
-              <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-3">
-                <div className="text-xs font-medium text-zinc-500 mb-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-app-border/70 bg-app-elevated p-3">
+                <div className="text-[11px] font-medium text-tx-tertiary mb-1">
                   {t("dataManager.dataFile.myData")}
                 </div>
-                <div className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-1.5">
+                <div className="text-base font-bold font-mono tabular-nums text-tx-primary mb-1.5">
                   {fmtBytes(info.user.totalBytes)}
                 </div>
-                <div className="space-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="space-y-1 text-xs text-tx-secondary">
                   <div className="flex justify-between">
                     <span>{t("dataManager.dataFile.myNotes")}</span>
-                    <span className="font-mono">{info.user.notes.count} · {fmtBytes(info.user.notes.bytes)}</span>
+                    <span className="font-mono tabular-nums">{info.user.notes.count} · {fmtBytes(info.user.notes.bytes)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>{t("dataManager.dataFile.myAttachments")}</span>
-                    <span className="font-mono">{info.user.attachments.count} · {fmtBytes(info.user.attachments.bytes)}</span>
+                    <span className="font-mono tabular-nums">{info.user.attachments.count} · {fmtBytes(info.user.attachments.bytes)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>{t("dataManager.dataFile.myNotebooks")}</span>
-                    <span className="font-mono">{info.user.notebookCount}</span>
+                    <span className="font-mono tabular-nums">{info.user.notebookCount}</span>
                   </div>
                 </div>
               </div>
 
-              {/* 系统合计 */}
-              <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-3">
-                <div className="text-xs font-medium text-zinc-500 mb-2">
+              <div className="rounded-xl border border-app-border/70 bg-app-elevated p-3">
+                <div className="text-[11px] font-medium text-tx-tertiary mb-1">
                   {t("dataManager.dataFile.systemTotal")}
                 </div>
-                <div className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-1.5">
+                <div className="text-base font-bold font-mono tabular-nums text-tx-primary mb-1.5">
                   {fmtBytes(info.dbFile.total)}
                 </div>
-                <div className="space-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="space-y-1 text-xs text-tx-secondary">
                   <div className="flex justify-between">
                     <span>{t("dataManager.dataFile.dbFileMain")}</span>
-                    <span className="font-mono">{fmtBytes(info.dbFile.main)}</span>
+                    <span className="font-mono tabular-nums">{fmtBytes(info.dbFile.main)}</span>
                   </div>
                   {info.dbFile.wal > 0 && (
                     <div className="flex justify-between">
                       <span>{t("dataManager.dataFile.dbFileWal")}</span>
-                      <span className="font-mono">{fmtBytes(info.dbFile.wal)}</span>
+                      <span className="font-mono tabular-nums">{fmtBytes(info.dbFile.wal)}</span>
                     </div>
                   )}
                   {info.dbFile.shm > 0 && (
                     <div className="flex justify-between">
                       <span>{t("dataManager.dataFile.dbFileShm")}</span>
-                      <span className="font-mono">{fmtBytes(info.dbFile.shm)}</span>
+                      <span className="font-mono tabular-nums">{fmtBytes(info.dbFile.shm)}</span>
                     </div>
                   )}
                   {typeof info.system.dataDirBytes === "number" && (
                     <div className="flex justify-between">
                       <span>{t("dataManager.dataFile.dataDirSize")}</span>
-                      <span className="font-mono">{fmtBytes(info.system.dataDirBytes)}</span>
+                      <span className="font-mono tabular-nums">{fmtBytes(info.system.dataDirBytes)}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <span>{t("dataManager.dataFile.noteCount")}</span>
-                    <span className="font-mono">{info.system.noteCount}</span>
+                    <span className="font-mono tabular-nums">{info.system.noteCount}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>{t("dataManager.dataFile.userCount")}</span>
-                    <span className="font-mono">{info.system.userCount}</span>
+                    <span className="font-mono tabular-nums">{info.system.userCount}</span>
                   </div>
                 </div>
               </div>
             </div>
           )}
         </div>
+      </CollapsibleCard>
 
-        {/* ===== 导出 ===== */}
-        {isAdmin && (storageStatus || storageStatusLoading) && (
-          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-700">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-2">
-                <ServerCog size={14} className="text-sky-500" />
-                <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  附件存储
-                </span>
-              </div>
-              <button
-                onClick={loadStorageStatus}
-                disabled={storageStatusLoading}
-                className="flex items-center gap-1 text-xs text-zinc-500 hover:text-sky-500 disabled:opacity-50"
-              >
-                <RefreshCw size={12} className={storageStatusLoading ? "animate-spin" : ""} />
-                刷新
-              </button>
-            </div>
-
-            {storageStatus ? (
-              <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-3 space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
-                <div className="flex justify-between gap-3">
-                  <span>当前模式</span>
-                  <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                    {storageStatus.storage.driver === "do-sqlite" ? "Cloudflare SQLite"
-                      : storageStatus.storage.driver === "r2" ? "Cloudflare R2"
-                      : storageStatus.storage.driver === "s3" ? "对象存储" : "本地存储"}
-                  </span>
-                </div>
-                {storageStatus.storage.driver === "s3" && (
-                  <>
-                    <div className="flex justify-between gap-3">
-                      <span>Bucket</span>
-                      <span className="font-mono text-right break-all">{storageStatus.storage.bucket || "-"}</span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span>Endpoint</span>
-                      <span className="font-mono text-right break-all">{storageStatus.storage.endpoint || "-"}</span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span>Prefix</span>
-                      <span className="font-mono text-right break-all">{storageStatus.storage.prefix || "-"}</span>
-                    </div>
-                  </>
-                )}
-                <div className="flex justify-between gap-3">
-                  <span>数据库附件</span>
-                  <span className="font-mono">{storageStatus.db.rows} 个 · {fmtBytes(storageStatus.db.bytes)}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span>本地文件</span>
-                  <span className="font-mono">{storageStatus.local.files} 个 · {fmtBytes(storageStatus.local.bytes)}</span>
-                </div>
-                <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                  <div className="text-zinc-500 dark:text-zinc-400 mb-1">本地目录</div>
-                  <div className="font-mono break-all text-zinc-700 dark:text-zinc-300">{storageStatus.local.dir}</div>
-                </div>
-                {storageConfig && (storageStatus.storage.driver === "local" || storageStatus.storage.driver === "s3") && (
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-zinc-500 dark:text-zinc-400">对象存储配置</div>
-                        <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                          来源：{storageConfig.source === "settings" ? "系统设置" : storageConfig.source === "env" ? "环境变量" : "默认本地"}
-                        </div>
-                      </div>
-                      <label className="inline-flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
-                        <input
-                          type="checkbox"
-                          checked={storageConfig.enabled}
-                          onChange={(e) => setStorageConfig((s) => s ? { ...s, enabled: e.target.checked } : s)}
-                        />
-                        启用
-                      </label>
-                    </div>
-                    {storageConfig.enabled && (
-                      <div className="space-y-1">
-                        <label className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300">
-                          <input
-                            type="checkbox"
-                            checked={storageConfig.directDownload === true}
-                            disabled={storageConfigBusy}
-                            aria-describedby="s3-direct-download-help"
-                            onChange={(e) => setStorageConfig((s) => s ? { ...s, directDownload: e.target.checked } : s)}
-                          />
-                          使用 S3 直链下载附件
-                        </label>
-                        <p id="s3-direct-download-help" className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                          点击下载时，服务器校验权限后跳转到 S3 原件。图床复制的公开链接保持不变。
-                        </p>
-                        <label className="flex items-center gap-2 pt-1 text-zinc-700 dark:text-zinc-300">
-                          <input
-                            type="checkbox"
-                            checked={storageConfig.directPreview === true}
-                            disabled={storageConfigBusy}
-                            aria-describedby="s3-direct-preview-help"
-                            onChange={(e) => setStorageConfig((s) => s ? { ...s, directPreview: e.target.checked } : s)}
-                          />
-                          使用 S3 直链预览附件
-                        </label>
-                        <p id="s3-direct-preview-help" className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                          笔记、单篇分享、笔记本发布和图床可直接从 S3 加载图片、音视频和内嵌 PDF。缩略图会加载原图，可能增加设备流量。禁止下载或需要转码时仍由服务器处理。
-                        </p>
-                        <p className="pl-5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                          两项均勾选并保存，可同时分流预览和下载。设备需能访问 S3，跨域读取需配置 CORS。无需公开存储桶。已签发的临时链接在 60 秒内仍可访问原件，撤销分享不会提前收回。
-                        </p>
-                      </div>
-                    )}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        value={storageConfig.endpoint}
-                        onChange={(e) => setStorageConfig((s) => s ? { ...s, endpoint: e.target.value } : s)}
-                        placeholder="https://account.r2.cloudflarestorage.com"
-                        className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-xs"
-                      />
-                      <input
-                        value={storageConfig.bucket}
-                        onChange={(e) => setStorageConfig((s) => s ? { ...s, bucket: e.target.value } : s)}
-                        placeholder="bucket"
-                        className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-xs"
-                      />
-                      <input
-                        value={storageConfig.region}
-                        onChange={(e) => setStorageConfig((s) => s ? { ...s, region: e.target.value } : s)}
-                        placeholder="auto"
-                        className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-xs"
-                      />
-                      <input
-                        value={storageConfig.prefix}
-                        onChange={(e) => setStorageConfig((s) => s ? { ...s, prefix: e.target.value } : s)}
-                        placeholder="prefix"
-                        className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-xs"
-                      />
-                      <input
-                        value={storageConfig.accessKeyId}
-                        onChange={(e) => setStorageConfig((s) => s ? { ...s, accessKeyId: e.target.value } : s)}
-                        placeholder="Access Key ID"
-                        className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-xs"
-                      />
-                      <input
-                        value={storageSecret}
-                        onChange={(e) => setStorageSecret(e.target.value)}
-                        type="password"
-                        placeholder={storageConfig.secretAccessKeySet ? "Secret 已保存，留空不修改" : "Secret Access Key"}
-                        className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-xs"
-                      />
-                    </div>
-                    {storageConfigMsg && (
-                      <div className={`rounded-md px-2 py-1 text-[11px] ${storageConfigMsg.type === "ok"
-                        ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        : "bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-300"
-                        }`}>
-                        {storageConfigMsg.text}
-                      </div>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        onClick={() => void handleSaveStorageConfig(false)}
-                        disabled={storageConfigBusy}
-                        className="inline-flex items-center gap-1 rounded-md bg-sky-600 hover:bg-sky-700 text-white px-2 py-1 text-[11px] font-medium disabled:opacity-50"
-                      >
-                        {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-                        保存配置
-                      </button>
-                      <button
-                        onClick={() => void handleSaveStorageConfig(true)}
-                        disabled={storageConfigBusy}
-                        className="inline-flex items-center gap-1 rounded-md border border-sky-200 dark:border-sky-900/50 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/10 disabled:opacity-50"
-                      >
-                        {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-                        保存并测试
-                      </button>
-                      {storageConfig.source === "settings" && (
-                        <button
-                          onClick={() => void handleResetStorageConfig()}
-                          disabled={storageConfigBusy}
-                          className="inline-flex items-center gap-1 rounded-md border border-zinc-200 dark:border-zinc-700 px-2 py-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
-                        >
-                          {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <Eraser size={12} />}
-                          恢复默认来源
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-                {storageStatus.migrationCommand && (
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                    <div className="text-zinc-500 dark:text-zinc-400 mb-1">迁移检查</div>
-                    <code className="block rounded-md bg-zinc-100 dark:bg-zinc-950 px-2 py-1 text-[11px] text-zinc-700 dark:text-zinc-300 overflow-x-auto">
-                      {storageStatus.migrationCommand}
-                    </code>
-                  </div>
-                )}
-                {storageStatus.storage.driver !== "local" && (
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-zinc-500 dark:text-zinc-400">远端对象检查</div>
-                        <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                          默认抽样检查 50 个数据库附件路径
-                        </div>
-                      </div>
-                      <button
-                        onClick={handleRemoteStorageCheck}
-                        disabled={remoteCheckLoading}
-                        className="inline-flex items-center gap-1 rounded-md border border-sky-200 dark:border-sky-900/50 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/10 disabled:opacity-50"
-                      >
-                        {remoteCheckLoading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-                        检查远端
-                      </button>
-                    </div>
-                    {remoteCheckError && (
-                      <div className="rounded-md bg-red-50 dark:bg-red-500/10 px-2 py-1 text-[11px] text-red-600 dark:text-red-300">
-                        {remoteCheckError}
-                      </div>
-                    )}
-                    {remoteCheck && (
-                      <div className={`rounded-md px-2 py-1 text-[11px] ${remoteCheck.ok
-                        ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                        }`}>
-                        <div>
-                          已检查 {remoteCheck.checked}/{remoteCheck.total} 个，存在 {remoteCheck.exists} 个，缺失 {remoteCheck.missing.length} 个，错误 {remoteCheck.errors.length} 个
-                        </div>
-                        {remoteCheck.missing.slice(0, 5).map((x) => (
-                          <div key={`missing-${x.path}`} className="mt-1 font-mono break-all">
-                            缺失: {x.path}
-                          </div>
-                        ))}
-                        {remoteCheck.errors.slice(0, 5).map((x) => (
-                          <div key={`error-${x.path}`} className="mt-1 font-mono break-all">
-                            错误: {x.path} {x.status ? `(${x.status})` : ""} {x.error}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-3 text-xs text-zinc-500">
-                正在读取附件存储状态...
-              </div>
-            )}
+      {/* ===== 折叠收纳：数据维护与 .data 原始库 ===== */}
+      <CollapsibleCard
+        icon={<Wrench size={15} />}
+        iconClassName="bg-indigo-500/12 text-indigo-600 ring-indigo-500/20 dark:text-indigo-300"
+        title={t("dataManager.dataFile.title")}
+        subtitle="附件体检、孤儿清理、压缩数据库与 .data 原始库导入导出"
+      >
+        <div className="space-y-4">
+          <div
+            role="note"
+            className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-[11px] leading-5 text-amber-800 dark:text-amber-300"
+          >
+            自托管提示：SQLite（WAL）目录请保留在本机磁盘或 Docker 本地卷，勿直接挂载到网络盘；异地容灾请用自动备份或 `.data` 导出。
           </div>
-        )}
 
-        {isAdmin && (
-          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-700">
-            <div className="flex items-center gap-2 mb-2">
-              <FolderDown size={14} className="text-indigo-500" />
-              <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                {t("dataManager.dataFile.exportSectionTitle")}
+          {/* 维护工具 */}
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Eraser size={14} className="text-rose-500" />
+              <span className="text-xs font-semibold text-tx-primary">
+                {t("dataManager.dataFile.maintenanceSectionTitle")}
               </span>
             </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-              {t("dataManager.dataFile.exportDescription")}
-            </p>
-            {exportMsg && (
-              <div className={`text-xs mb-2 flex items-start gap-1 ${exportMsg.type === "ok" ? "text-green-600" : "text-red-500"}`}>
-                {exportMsg.type === "ok" ? <CheckCircle size={12} className="mt-0.5" /> : <AlertCircle size={12} className="mt-0.5" />}
-                <span>{exportMsg.text}</span>
-              </div>
-            )}
-            <button
-              onClick={handleExport}
-              disabled={isExporting}
-              className={`flex items-center justify-center w-full py-2 px-3 rounded-lg font-medium text-sm transition-all ${isExporting
-                ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed"
-                : "bg-violet-600 hover:bg-violet-700 text-white shadow-sm"
-                }`}
-            >
-              {isExporting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  {t("dataManager.dataFile.exporting")}
-                </>
-              ) : (
-                <>
-                  <Download className="w-4 h-4 mr-2" />
-                  {t("dataManager.dataFile.exportButton")}
-                </>
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* ===== 导入 ===== */}
-        {isAdmin && (
-          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-700">
-            <div className="flex items-center gap-2 mb-2">
-              <FileUp size={14} className="text-amber-500" />
-              <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                {t("dataManager.dataFile.importSectionTitle")}
-              </span>
-            </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-              {t("dataManager.dataFile.importDescription")}
+            <p className="text-[11px] text-tx-secondary">
+              {t("dataManager.dataFile.maintenanceDescription")}
             </p>
 
-            {importSuccess && (
-              <div className="text-xs text-green-600 mb-2 flex items-start gap-1">
-                <CheckCircle size={12} className="mt-0.5" />
-                <span>{importSuccess}</span>
-              </div>
-            )}
-            {importError && !showConfirm && (
-              <div className="text-xs text-red-500 mb-2 flex items-start gap-1">
-                <AlertCircle size={12} className="mt-0.5" />
-                <span>{importError}</span>
+            {maintenanceMsg && (
+              <div className={`text-xs flex items-start gap-1 ${maintenanceMsg.type === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`}>
+                {maintenanceMsg.type === "ok" ? <CheckCircle size={12} className="mt-0.5" /> : <AlertCircle size={12} className="mt-0.5" />}
+                <span>{maintenanceMsg.text}</span>
               </div>
             )}
 
             <input
-              ref={fileRef}
+              ref={repairUploadRef}
               type="file"
-              accept=".data,.db,.sqlite,.sqlite3,application/octet-stream"
-              onChange={handlePickFile}
               className="hidden"
+              onChange={handleReplacementSelected}
             />
 
-            {!selectedFile ? (
-              <button
-                onClick={() => fileRef.current?.click()}
-                className="flex items-center justify-center w-full py-2 px-3 rounded-lg font-medium text-sm border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:border-amber-400 hover:text-amber-600 transition-colors"
-              >
-                <Upload className="w-4 h-4 mr-2" />
-                {t("dataManager.dataFile.importButton")}
-              </button>
-            ) : (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-700/30">
-                  <FileText size={14} className="text-amber-600 flex-shrink-0" />
-                  <span className="text-sm text-zinc-700 dark:text-zinc-300 truncate flex-1">
-                    {t("dataManager.dataFile.importSelected", {
-                      name: selectedFile.name,
-                      size: fmtBytes(selectedFile.size),
-                    })}
-                  </span>
-                  <button
-                    onClick={() => { setSelectedFile(null); if (fileRef.current) fileRef.current.value = ""; }}
-                    className="text-xs text-zinc-500 hover:text-red-500"
-                  >
-                    {t("dataManager.dataFile.importChange")}
-                  </button>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {isAdmin && (
                 <button
-                  onClick={handleOpenConfirm}
-                  className="flex items-center justify-center w-full py-2 px-3 rounded-lg font-medium text-sm bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+                  onClick={handleCheckAttachmentHealth}
+                  disabled={isRepairingAttachment || isCheckingHealth || isScanningOrphans || isCleaningOrphans || isVacuuming}
+                  className={`flex items-center justify-center py-2 px-3 rounded-xl font-medium text-xs transition-all active:scale-95 ${isRepairingAttachment || isCheckingHealth || isScanningOrphans || isCleaningOrphans || isVacuuming
+                    ? "bg-app-hover text-tx-tertiary cursor-not-allowed"
+                    : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                    }`}
                 >
-                  <AlertTriangle className="w-4 h-4 mr-2" />
-                  {t("dataManager.dataFile.importConfirm")}
+                  {isCheckingHealth ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      {t("dataManager.dataFile.checkingHealth")}
+                    </>
+                  ) : (
+                    <>
+                      <ShieldAlert className="w-3.5 h-3.5 mr-1.5" />
+                      {t("dataManager.dataFile.healthCheckButton")}
+                    </>
+                  )}
+                </button>
+              )}
+
+              {isAdmin && (
+                <button
+                  onClick={handleScanOrphans}
+                  disabled={isRepairingAttachment || isCheckingHealth || isScanningOrphans || isCleaningOrphans || isVacuuming}
+                  className={`flex items-center justify-center py-2 px-3 rounded-xl font-medium text-xs transition-all active:scale-95 ${isRepairingAttachment || isCheckingHealth || isScanningOrphans || isCleaningOrphans || isVacuuming
+                    ? "bg-app-hover text-tx-tertiary cursor-not-allowed"
+                    : "bg-app-elevated hover:bg-app-hover text-tx-primary border border-app-border"
+                    }`}
+                >
+                  {isScanningOrphans ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      {t("dataManager.dataFile.scanningOrphans")}
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                      {t("dataManager.dataFile.scanOrphansButton")}
+                    </>
+                  )}
+                </button>
+              )}
+
+              <button
+                onClick={handleCleanupOrphans}
+                disabled={isCheckingHealth || isCleaningOrphans || isVacuuming || isScanningOrphans}
+                className={`flex items-center justify-center py-2 px-3 rounded-xl font-medium text-xs transition-all active:scale-95 ${isCheckingHealth || isCleaningOrphans || isVacuuming || isScanningOrphans
+                  ? "bg-app-hover text-tx-tertiary cursor-not-allowed"
+                  : "bg-rose-600 hover:bg-rose-700 text-white shadow-xs"
+                  }`}
+              >
+                {isCleaningOrphans ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    {t("dataManager.dataFile.cleaningOrphans")}
+                  </>
+                ) : (
+                  <>
+                    <Eraser className="w-3.5 h-3.5 mr-1.5" />
+                    {t("dataManager.dataFile.cleanupOrphansButton")}
+                  </>
+                )}
+              </button>
+
+              {isAdmin && (
+                <button
+                  onClick={handleVacuum}
+                  disabled={isRepairingAttachment || isCheckingHealth || isVacuuming || isCleaningOrphans || isScanningOrphans}
+                  className={`flex items-center justify-center py-2 px-3 rounded-xl font-medium text-xs transition-all active:scale-95 ${isRepairingAttachment || isCheckingHealth || isVacuuming || isCleaningOrphans || isScanningOrphans
+                    ? "bg-app-hover text-tx-tertiary cursor-not-allowed"
+                    : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
+                    }`}
+                >
+                  {isVacuuming ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      {t("dataManager.dataFile.vacuuming")}
+                    </>
+                  ) : (
+                    <>
+                      <Minimize2 className="w-3.5 h-3.5 mr-1.5" />
+                      {t("dataManager.dataFile.vacuumButton")}
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {isAdmin && healthReport && (
+              <div className="mt-2 rounded-xl border border-app-border/75 bg-app-elevated/80 p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {healthReport.ok ? (
+                      <CheckCircle size={15} className="text-emerald-500" />
+                    ) : (
+                      <AlertTriangle size={15} className="text-amber-500" />
+                    )}
+                    <span className="text-xs font-semibold text-tx-primary">
+                      {t("dataManager.dataFile.healthReportTitle")}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono text-tx-tertiary">
+                    {formatAppDateTime(healthReport.checkedAt)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="rounded-lg bg-app-surface border border-app-border/70 p-2">
+                    <div className="text-[11px] text-tx-tertiary">{t("dataManager.dataFile.healthMissingFiles")}</div>
+                    <div className="mt-0.5 font-mono font-semibold text-tx-primary">{healthReport.missingPhysicalFiles.length}</div>
+                  </div>
+                  <div className="rounded-lg bg-app-surface border border-app-border/70 p-2">
+                    <div className="text-[11px] text-tx-tertiary">{t("dataManager.dataFile.healthDanglingRefs")}</div>
+                    <div className="mt-0.5 font-mono font-semibold text-tx-primary">{healthReport.danglingReferences.length}</div>
+                  </div>
+                  <div className="rounded-lg bg-app-surface border border-app-border/70 p-2">
+                    <div className="text-[11px] text-tx-tertiary">{t("dataManager.dataFile.healthSharedFiles")}</div>
+                    <div className="mt-0.5 font-mono font-semibold text-tx-primary">{healthReport.sharedPhysicalFiles.length}</div>
+                  </div>
+                  <div className="rounded-lg bg-app-surface border border-app-border/70 p-2">
+                    <div className="text-[11px] text-tx-tertiary">{t("dataManager.dataFile.healthReclaimable")}</div>
+                    <div className="mt-0.5 font-mono font-semibold text-tx-primary">{fmtBytes(healthReport.orphans.reclaimableBytes)}</div>
+                  </div>
+                </div>
+
+                {healthReport.missingPhysicalFiles.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                      {t("dataManager.dataFile.healthMissingFilesTitle")}
+                    </div>
+                    <div className="max-h-36 overflow-auto rounded-lg border border-amber-200/60 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-500/5 divide-y divide-amber-200/50 dark:divide-amber-900/40">
+                      {healthReport.missingPhysicalFiles.slice(0, 8).map((x) => (
+                        <div key={x.id} className="px-2 py-1.5 text-[11px] text-amber-900 dark:text-amber-100 flex items-center gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-mono truncate">{x.id}</div>
+                            <div className="truncate opacity-80">
+                              {x.noteTitle || x.noteId} · {x.filename} · {fmtBytes(x.size)} · {t("dataManager.dataFile.healthReferencedBy", { count: x.referencedBy })}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isRepairingAttachment}
+                            onClick={() => handlePickReplacementFile(x)}
+                            className="shrink-0 px-2 py-1 rounded border border-amber-300/70 dark:border-amber-700/60 bg-white/70 dark:bg-zinc-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/30 disabled:opacity-50"
+                          >
+                            {t("dataManager.dataFile.repairUploadButton")}
+                          </button>
+                        </div>
+                      ))}
+                      {healthReport.missingPhysicalFiles.length > 8 && (
+                        <div className="px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                          {t("dataManager.dataFile.healthMore", { count: healthReport.missingPhysicalFiles.length - 8 })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {healthReport.danglingReferences.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-medium text-red-700 dark:text-red-300">
+                        {t("dataManager.dataFile.healthDanglingRefsTitle")}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isRepairingAttachment}
+                        onClick={handleRemoveDanglingReferences}
+                        className="text-[11px] px-2 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
+                      >
+                        {isRepairingAttachment ? t("dataManager.dataFile.repairing") : t("dataManager.dataFile.repairDanglingButton")}
+                      </button>
+                    </div>
+                    <div className="max-h-32 overflow-auto rounded-lg border border-red-200/60 dark:border-red-900/50 bg-red-50/40 dark:bg-red-500/5 divide-y divide-red-200/50 dark:divide-red-900/40">
+                      {healthReport.danglingReferences.slice(0, 8).map((x, idx) => (
+                        <div key={`${x.noteId}-${x.attachmentId}-${idx}`} className="px-2 py-1.5 text-[11px] text-red-900 dark:text-red-100">
+                          <div className="font-mono truncate">{x.attachmentId}</div>
+                          <div className="truncate opacity-80">{x.noteTitle || x.noteId}</div>
+                        </div>
+                      ))}
+                      {healthReport.danglingReferences.length > 8 && (
+                        <div className="px-2 py-1.5 text-[11px] text-red-700 dark:text-red-300">
+                          {t("dataManager.dataFile.healthMore", { count: healthReport.danglingReferences.length - 8 })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-[11px] text-tx-tertiary">
+                  {t("dataManager.dataFile.healthHint")}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* .data 导出 / 导入 */}
+          {isAdmin ? (
+            <div className="grid grid-cols-1 gap-3 pt-3 border-t border-app-border/60 sm:grid-cols-2">
+              <div className="space-y-2 rounded-xl border border-app-border/70 bg-app-elevated p-3">
+                <div className="flex items-center gap-1.5">
+                  <FolderDown size={14} className="text-indigo-500" />
+                  <span className="text-xs font-semibold text-tx-primary">
+                    {t("dataManager.dataFile.exportSectionTitle")}
+                  </span>
+                </div>
+                <p className="text-[11px] text-tx-secondary">
+                  {t("dataManager.dataFile.exportDescription")}
+                </p>
+                {exportMsg && (
+                  <div className={`text-xs flex items-start gap-1 ${exportMsg.type === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`}>
+                    {exportMsg.type === "ok" ? <CheckCircle size={12} className="mt-0.5" /> : <AlertCircle size={12} className="mt-0.5" />}
+                    <span>{exportMsg.text}</span>
+                  </div>
+                )}
+                <button
+                  onClick={handleExport}
+                  disabled={isExporting}
+                  className={`flex items-center justify-center w-full py-2 px-3 rounded-xl font-medium text-xs transition-all active:scale-95 ${isExporting
+                    ? "bg-app-hover text-tx-tertiary cursor-not-allowed"
+                    : "bg-violet-600 hover:bg-violet-700 text-white shadow-xs"
+                    }`}
+                >
+                  {isExporting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      {t("dataManager.dataFile.exporting")}
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5 mr-1.5" />
+                      {t("dataManager.dataFile.exportButton")}
+                    </>
+                  )}
                 </button>
               </div>
-            )}
-          </div>
-        )}
 
-        {!isAdmin && (
-          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-700 text-xs text-zinc-400">
-            {t("dataManager.dataFile.adminOnly")}
-          </div>
-        )}
-
-        {/* ===== 维护：清理孤儿附件 / 压缩数据库 ===== */}
-        <div className="pt-3 border-t border-zinc-200 dark:border-zinc-700">
-          <div className="flex items-center gap-2 mb-2">
-            <Eraser size={14} className="text-rose-500" />
-            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              {t("dataManager.dataFile.maintenanceSectionTitle")}
-            </span>
-          </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-            {t("dataManager.dataFile.maintenanceDescription")}
-          </p>
-
-          {maintenanceMsg && (
-            <div className={`text-xs mb-2 flex items-start gap-1 ${maintenanceMsg.type === "ok" ? "text-green-600" : "text-red-500"}`}>
-              {maintenanceMsg.type === "ok" ? <CheckCircle size={12} className="mt-0.5" /> : <AlertCircle size={12} className="mt-0.5" />}
-              <span>{maintenanceMsg.text}</span>
-            </div>
-          )}
-
-          <input
-            ref={repairUploadRef}
-            type="file"
-            className="hidden"
-            onChange={handleReplacementSelected}
-          />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {isAdmin && (
-              <button
-                onClick={handleCheckAttachmentHealth}
-                disabled={isRepairingAttachment || isCheckingHealth || isScanningOrphans || isCleaningOrphans || isVacuuming}
-                className={`flex items-center justify-center py-2 px-3 rounded-lg font-medium text-sm transition-all ${isRepairingAttachment || isCheckingHealth || isScanningOrphans || isCleaningOrphans || isVacuuming
-                  ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed"
-                  : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
-                  }`}
-              >
-                {isCheckingHealth ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    {t("dataManager.dataFile.checkingHealth")}
-                  </>
-                ) : (
-                  <>
-                    <ShieldAlert className="w-4 h-4 mr-2" />
-                    {t("dataManager.dataFile.healthCheckButton")}
-                  </>
-                )}
-              </button>
-            )}
-
-            {isAdmin && (
-              <button
-                onClick={handleScanOrphans}
-                disabled={isRepairingAttachment || isCheckingHealth || isScanningOrphans || isCleaningOrphans || isVacuuming}
-                className={`flex items-center justify-center py-2 px-3 rounded-lg font-medium text-sm transition-all ${isRepairingAttachment || isCheckingHealth || isScanningOrphans || isCleaningOrphans || isVacuuming
-                  ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed"
-                  : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700"
-                  }`}
-              >
-                {isScanningOrphans ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    {t("dataManager.dataFile.scanningOrphans")}
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="w-4 h-4 mr-2" />
-                    {t("dataManager.dataFile.scanOrphansButton")}
-                  </>
-                )}
-              </button>
-            )}
-
-            <button
-              onClick={handleCleanupOrphans}
-              disabled={isCheckingHealth || isCleaningOrphans || isVacuuming || isScanningOrphans}
-              className={`flex items-center justify-center py-2 px-3 rounded-lg font-medium text-sm transition-all ${isCheckingHealth || isCleaningOrphans || isVacuuming || isScanningOrphans
-                ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed"
-                : "bg-rose-600 hover:bg-rose-700 text-white shadow-sm"
-                }`}
-            >
-              {isCleaningOrphans ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  {t("dataManager.dataFile.cleaningOrphans")}
-                </>
-              ) : (
-                <>
-                  <Eraser className="w-4 h-4 mr-2" />
-                  {t("dataManager.dataFile.cleanupOrphansButton")}
-                </>
-              )}
-            </button>
-
-            {isAdmin && (
-              <button
-                onClick={handleVacuum}
-                disabled={isRepairingAttachment || isCheckingHealth || isVacuuming || isCleaningOrphans || isScanningOrphans}
-                className={`flex items-center justify-center py-2 px-3 rounded-lg font-medium text-sm transition-all ${isRepairingAttachment || isCheckingHealth || isVacuuming || isCleaningOrphans || isScanningOrphans
-                  ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed"
-                  : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
-                  }`}
-              >
-                {isVacuuming ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    {t("dataManager.dataFile.vacuuming")}
-                  </>
-                ) : (
-                  <>
-                    <Minimize2 className="w-4 h-4 mr-2" />
-                    {t("dataManager.dataFile.vacuumButton")}
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-
-          {isAdmin && healthReport && (
-            <div className="mt-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-900/40 p-3 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {healthReport.ok ? (
-                    <CheckCircle size={16} className="text-emerald-500" />
-                  ) : (
-                    <AlertTriangle size={16} className="text-amber-500" />
-                  )}
-                  <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">
-                    {t("dataManager.dataFile.healthReportTitle")}
+              <div className="space-y-2 rounded-xl border border-app-border/70 bg-app-elevated p-3">
+                <div className="flex items-center gap-1.5">
+                  <FileUp size={14} className="text-amber-500" />
+                  <span className="text-xs font-semibold text-tx-primary">
+                    {t("dataManager.dataFile.importSectionTitle")}
                   </span>
                 </div>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {formatAppDateTime(healthReport.checkedAt)}
-                </span>
-              </div>
+                <p className="text-[11px] text-tx-secondary">
+                  {t("dataManager.dataFile.importDescription")}
+                </p>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                <div className="rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-2">
-                  <div className="text-zinc-500 dark:text-zinc-400">{t("dataManager.dataFile.healthMissingFiles")}</div>
-                  <div className="mt-1 font-semibold text-zinc-900 dark:text-zinc-100">{healthReport.missingPhysicalFiles.length}</div>
-                </div>
-                <div className="rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-2">
-                  <div className="text-zinc-500 dark:text-zinc-400">{t("dataManager.dataFile.healthDanglingRefs")}</div>
-                  <div className="mt-1 font-semibold text-zinc-900 dark:text-zinc-100">{healthReport.danglingReferences.length}</div>
-                </div>
-                <div className="rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-2">
-                  <div className="text-zinc-500 dark:text-zinc-400">{t("dataManager.dataFile.healthSharedFiles")}</div>
-                  <div className="mt-1 font-semibold text-zinc-900 dark:text-zinc-100">{healthReport.sharedPhysicalFiles.length}</div>
-                </div>
-                <div className="rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-2">
-                  <div className="text-zinc-500 dark:text-zinc-400">{t("dataManager.dataFile.healthReclaimable")}</div>
-                  <div className="mt-1 font-semibold text-zinc-900 dark:text-zinc-100">{fmtBytes(healthReport.orphans.reclaimableBytes)}</div>
-                </div>
-              </div>
-
-              {healthReport.missingPhysicalFiles.length > 0 && (
-                <div className="space-y-1">
-                  <div className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                    {t("dataManager.dataFile.healthMissingFilesTitle")}
+                {importSuccess && (
+                  <div className="text-xs text-emerald-600 dark:text-emerald-400 flex items-start gap-1">
+                    <CheckCircle size={12} className="mt-0.5" />
+                    <span>{importSuccess}</span>
                   </div>
-                  <div className="max-h-36 overflow-auto rounded-md border border-amber-200/60 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-500/5 divide-y divide-amber-200/50 dark:divide-amber-900/40">
-                    {healthReport.missingPhysicalFiles.slice(0, 8).map((x) => (
-                      <div key={x.id} className="px-2 py-1.5 text-[11px] text-amber-900 dark:text-amber-100 flex items-center gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="font-mono truncate">{x.id}</div>
-                          <div className="truncate opacity-80">
-                            {x.noteTitle || x.noteId} · {x.filename} · {fmtBytes(x.size)} · {t("dataManager.dataFile.healthReferencedBy", { count: x.referencedBy })}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={isRepairingAttachment}
-                          onClick={() => handlePickReplacementFile(x)}
-                          className="shrink-0 px-2 py-1 rounded border border-amber-300/70 dark:border-amber-700/60 bg-white/70 dark:bg-zinc-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/30 disabled:opacity-50"
-                        >
-                          {t("dataManager.dataFile.repairUploadButton")}
-                        </button>
-                      </div>
-                    ))}
-                    {healthReport.missingPhysicalFiles.length > 8 && (
-                      <div className="px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
-                        {t("dataManager.dataFile.healthMore", { count: healthReport.missingPhysicalFiles.length - 8 })}
-                      </div>
-                    )}
+                )}
+                {importError && !showConfirm && (
+                  <div className="text-xs text-rose-500 flex items-start gap-1">
+                    <AlertCircle size={12} className="mt-0.5" />
+                    <span>{importError}</span>
                   </div>
-                </div>
-              )}
+                )}
 
-              {healthReport.danglingReferences.length > 0 && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-medium text-red-700 dark:text-red-300">
-                      {t("dataManager.dataFile.healthDanglingRefsTitle")}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".data,.db,.sqlite,.sqlite3,application/octet-stream"
+                  onChange={handlePickFile}
+                  className="hidden"
+                />
+
+                {!selectedFile ? (
+                  <button
+                    onClick={() => fileRef.current?.click()}
+                    className="flex items-center justify-center w-full py-2 px-3 rounded-xl font-medium text-xs border border-dashed border-app-border text-tx-secondary hover:border-amber-400 hover:text-amber-600 transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5 mr-1.5" />
+                    {t("dataManager.dataFile.importButton")}
+                  </button>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25">
+                      <FileText size={13} className="text-amber-600 flex-shrink-0" />
+                      <span className="text-xs text-tx-primary truncate flex-1">
+                        {t("dataManager.dataFile.importSelected", {
+                          name: selectedFile.name,
+                          size: fmtBytes(selectedFile.size),
+                        })}
+                      </span>
+                      <button
+                        onClick={() => { setSelectedFile(null); if (fileRef.current) fileRef.current.value = ""; }}
+                        className="text-[11px] text-tx-tertiary hover:text-rose-500"
+                      >
+                        {t("dataManager.dataFile.importChange")}
+                      </button>
                     </div>
                     <button
-                      type="button"
-                      disabled={isRepairingAttachment}
-                      onClick={handleRemoveDanglingReferences}
-                      className="text-[11px] px-2 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
+                      onClick={handleOpenConfirm}
+                      className="flex items-center justify-center w-full py-2 px-3 rounded-xl font-medium text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-xs active:scale-95"
                     >
-                      {isRepairingAttachment ? t("dataManager.dataFile.repairing") : t("dataManager.dataFile.repairDanglingButton")}
+                      <AlertTriangle className="w-3.5 h-3.5 mr-1.5" />
+                      {t("dataManager.dataFile.importConfirm")}
                     </button>
                   </div>
-                  <div className="max-h-32 overflow-auto rounded-md border border-red-200/60 dark:border-red-900/50 bg-red-50/40 dark:bg-red-500/5 divide-y divide-red-200/50 dark:divide-red-900/40">
-                    {healthReport.danglingReferences.slice(0, 8).map((x, idx) => (
-                      <div key={`${x.noteId}-${x.attachmentId}-${idx}`} className="px-2 py-1.5 text-[11px] text-red-900 dark:text-red-100">
-                        <div className="font-mono truncate">{x.attachmentId}</div>
-                        <div className="truncate opacity-80">{x.noteTitle || x.noteId}</div>
-                      </div>
-                    ))}
-                    {healthReport.danglingReferences.length > 8 && (
-                      <div className="px-2 py-1.5 text-[11px] text-red-700 dark:text-red-300">
-                        {t("dataManager.dataFile.healthMore", { count: healthReport.danglingReferences.length - 8 })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                {t("dataManager.dataFile.healthHint")}
-              </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="pt-2 border-t border-app-border/60 text-xs text-tx-tertiary">
+              {t("dataManager.dataFile.adminOnly")}
             </div>
           )}
         </div>
-      </div>
+      </CollapsibleCard>
 
       {/* 导入二次确认弹窗 */}
       <AnimatePresence>
