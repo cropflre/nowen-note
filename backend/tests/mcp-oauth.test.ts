@@ -160,6 +160,57 @@ test("DCC-006: ChatGPT OAuth binds PKCE, account, resource, notebook grants and 
     const last = await (await exchange(await codeFor())).json() as any;
     assert.equal((await form(server.revocation_endpoint, { token: last.refresh_token, client_id })).status, 200);
     assert.equal((await rpc(last.access_token)).status, 401);
+    const geminiRedirect = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-fixture";
+    const otherGemini = geminiRedirect + "-different";
+    const register = (redirect: string) => json(server.registration_endpoint, { redirect_uris: [redirect] });
+    assert.equal((await register(geminiRedirect)).status, 400);
+    process.env.NOWEN_MCP_GEMINI_REDIRECT_URI = geminiRedirect;
+    try {
+      assert.equal((await register(otherGemini)).status, 400);
+      assert.equal((await register("https://oauth-redirect.googleusercontent.com.evil.test/r/user_bound_custom-mcp-fixture")).status, 400);
+      assert.equal((await authorize({ redirect_uri: geminiRedirect })).status, 400);
+      const proposal = ["", "-sandbox", "-test"].flatMap(env => ["r", "a"].map(mode =>
+        `https://oauth-redirect${env}.googleusercontent.com/${mode}/user_bound_custom-mcp-fixture`));
+      assert.equal((await json(server.registration_endpoint, { redirect_uris: [...proposal.slice(0, 5), otherGemini] })).status, 400);
+      assert.equal((await json(server.registration_endpoint, { redirect_uris: proposal.slice(1) })).status, 400);
+      const response = await json(server.registration_endpoint, { redirect_uris: proposal });
+      assert.equal(response.status, 201);
+      const { client_id: geminiClient, client_name: geminiName, redirect_uris: actualRedirects } = await response.json() as any;
+      assert.deepEqual(actualRedirects, [geminiRedirect]);
+      assert.equal(geminiName, "Gemini");
+      const geminiParams = new URLSearchParams({
+        ...params, client_id: geminiClient, redirect_uri: geminiRedirect,
+      });
+      geminiParams.delete("resource");
+      const page = await app.request(server.authorization_endpoint + "?" + geminiParams);
+      assert.equal(page.status, 302);
+      const geminiRequest = new URL(page.headers.get("location")!).hash.slice(1);
+      const approval = await consent({ request: geminiRequest });
+      assert.equal(approval.status, 200);
+      const result = new URL((await approval.json() as any).redirect);
+      assert.equal(result.origin + result.pathname, geminiRedirect);
+      assert.equal(result.searchParams.get("state"), params.state);
+      const code = result.searchParams.get("code")!;
+      const geminiExchange = (extra: Record<string, string> = {}) => form(server.token_endpoint, {
+        grant_type: "authorization_code", client_id: geminiClient, code, code_verifier: verifier,
+        redirect_uri: geminiRedirect, ...extra,
+      });
+      assert.equal((await geminiExchange({ redirect_uri: otherGemini })).status, 400);
+      assert.equal((await geminiExchange({ client_id })).status, 400);
+      assert.equal((await geminiExchange({ resource: origin })).status, 400);
+      const tokenResponse = await geminiExchange();
+      assert.equal(tokenResponse.status, 200);
+      const pair = await tokenResponse.json() as any;
+      const listing = await (await rpc(pair.access_token, "nowen_list_notebooks")).text();
+      assert.match(listing, /Allowed/);
+      assert.doesNotMatch(listing, /Hidden|Private/);
+      assert.equal((await geminiExchange()).status, 400);
+      delete process.env.NOWEN_MCP_GEMINI_REDIRECT_URI;
+      assert.equal((await rpc(pair.access_token)).status, 401);
+      assert.equal((await refresh(pair.refresh_token, { client_id: geminiClient })).status, 400);
+    } finally {
+      delete process.env.NOWEN_MCP_GEMINI_REDIRECT_URI;
+    }
     configure(false);
     assert.equal((await app.request(metadata)).status, 404);
     configure(true, true, "http://note.example.com/mcp");

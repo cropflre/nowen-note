@@ -116,4 +116,56 @@ describe("revoked token deletion", () => {
     }));
     expect(mocks.success).toHaveBeenCalledWith("Token “Token revoked” has been deleted");
   });
+  it.each([
+    ["zh-CN", "读取日记", "管理个人日记"],
+    ["zh-TW", "讀取日記", "管理個人日記"],
+    ["en", "Read diary entries", "Manage diary entries"],
+    ["ja", "日記を読む", "日記を管理"],
+    ["ko", "일기 읽기", "일기 관리"],
+  ])("localizes diary permissions in %s without changing submitted scope IDs", async (locale, readLabel, writeLabel) => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => ({
+      ok: true, json: async () => url.endsWith("/notebook-options")
+        ? { notebooks: [] } : { name: "Example", token: "test-token" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      mocks.list.mockResolvedValue({ tokens: rows, availableScopes: ["diary:read", "diary:write"] });
+      await act(async () => { await i18n.changeLanguage(locale); });
+      await act(async () => root.render(<TokenManagement key={locale} />));
+      await act(async () => button(i18n.t("tokens.createAction")).click());
+      expect(host.textContent).toContain(i18n.t("tokens.resource.allowlist"));
+      expect(host.textContent).toContain(i18n.t("tokens.resource.emptyAllowlist"));
+      expect(host.textContent).not.toContain("diary:read");
+      expect(host.textContent).not.toContain("diary:write");
+      await act(async () => { button(readLabel).click(); });
+      await act(async () => { button(writeLabel).click(); });
+      const input = host.querySelector("input");
+      expect(input).not.toBeNull();
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Example");
+        input!.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => button(i18n.t("common.save")).click());
+      const call = fetchMock.mock.calls.find(([url, init]) => url === "/api/tokens" && init?.method === "POST");
+      expect(JSON.parse(call?.[1].body).scopes).toEqual(["diary:read", "diary:write"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("updates labels in the open dialog when the language changes without resetting checkboxes", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ notebooks: [] }) }));
+    try {
+      mocks.list.mockResolvedValue({ tokens: rows, availableScopes: ["diary:read", "diary:write"] });
+      await act(async () => root.render(<TokenManagement key="switch-language" />));
+      await act(async () => button(i18n.t("tokens.createAction")).click());
+      await act(async () => button("读取日记").click());
+      await act(async () => { await i18n.changeLanguage("en"); });
+      expect(button("Read diary entries").getAttribute("aria-pressed")).toBe("true");
+      expect(button("Manage diary entries").getAttribute("aria-pressed")).toBe("false");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
 });

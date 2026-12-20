@@ -8,6 +8,8 @@ export default function McpOAuthConsent({ userId, username }: { userId: string; 
   const { t } = useTranslation();
   const session = useMemo(() => createMcpConnectionSession(), []);
   const [request] = useState(() => window.location.hash.slice(1));
+  const provider = new URLSearchParams(request).get("redirect_uri")?.startsWith("https://oauth-redirect.googleusercontent.com/")
+    ? "Gemini" : "ChatGPT";
   const [books, setBooks] = useState<McpNotebookOption[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [allowWrite, setAllowWrite] = useState(false);
@@ -49,7 +51,11 @@ export default function McpOAuthConsent({ userId, username }: { userId: string; 
           ? books.filter(book => book.canWrite && selected.includes(book.id)).map(book => book.id) : [] }, controller.signal);
       if (controller.signal.aborted) return;
       const url = new URL(result.redirect);
-      if (!session.current() || url.origin !== "https://chatgpt.com" || url.pathname !== "/connector_platform_oauth_redirect") {
+      const redirect = url.origin + url.pathname;
+      const requested = new URLSearchParams(request).get("redirect_uri");
+      const knownProvider = redirect === "https://chatgpt.com/connector_platform_oauth_redirect"
+        || /^https:\/\/oauth-redirect\.googleusercontent\.com\/[ra]\/[A-Za-z0-9_-]+$/.test(redirect);
+      if (!session.current() || !knownProvider || redirect !== requested || url.username || url.password || url.hash) {
         throw new Error("Invalid callback");
       }
       window.location.replace(url.href);
@@ -62,11 +68,11 @@ export default function McpOAuthConsent({ userId, username }: { userId: string; 
   return <main className="flex h-dvh items-start justify-center overflow-y-auto bg-app-bg p-4 text-tx-primary sm:py-12">
     <section className="w-full max-w-lg rounded-2xl border border-app-border bg-app-surface p-6 shadow-sm">
       <div className="flex items-center gap-2 text-sm font-semibold text-teal-700 dark:text-teal-400"><ShieldCheck size={20}/>Nowen Note</div>
-      <h1 className="mt-4 text-xl font-semibold">{t("mcpConnect.oauth.title")}</h1>
+      <h1 className="mt-4 text-xl font-semibold">{t("mcpConnect.oauth.title", { provider })}</h1>
       <p className="mt-2 break-words text-sm leading-6 text-tx-secondary">{t("mcpConnect.oauth.account", { name: username })}</p>
-      {failed ? <p className="mt-4 text-sm text-red-600" role="alert">{t("mcpConnect.oauth.failed")}</p> :
+      {failed ? <p className="mt-4 text-sm text-red-600" role="alert">{t("mcpConnect.oauth.failed", { provider })}</p> :
         !books ? <p role="status">{t("mcpConnect.loadingNotebooks")}</p> : <>
-          <p className="my-4 text-sm leading-6">{t("mcpConnect.oauth.read")}</p>
+          <p className="my-4 text-sm leading-6">{t("mcpConnect.oauth.read", { provider })}</p>
           <fieldset disabled={busy} className="max-h-[40vh] overflow-y-auto rounded-xl border border-app-border p-3">
             {!books.length && <p className="text-sm">{t("mcpConnect.noNotebooks")}</p>}
             {spaces.map(space => <div key={space.key}>
@@ -88,12 +94,12 @@ export default function McpOAuthConsent({ userId, username }: { userId: string; 
             <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">{t("mcpConnect.teamWarning")}</p>}
           {canWrite && <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm leading-6">
             <input type="checkbox" disabled={busy} checked={write} onChange={e => setWrite(e.target.checked)} className="mt-1 accent-teal-600"/>
-            {t("mcpConnect.oauth.write")}
+            {t("mcpConnect.oauth.write", { provider })}
           </label>}
           <div className="mt-6 flex flex-wrap justify-end gap-3 text-sm">
             <button disabled={busy} onClick={() => decide(false)} className="rounded-xl border border-app-border px-4 py-2">{t("mcpConnect.oauth.deny")}</button>
             <button disabled={busy || !selected.length} onClick={() => decide(true)} className="rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-40">
-              {t("mcpConnect.oauth.allow")}
+              {t("mcpConnect.oauth.allow", { provider })}
             </button>
           </div>
         </>}

@@ -38,6 +38,17 @@
 
 当前支持 [OpenAI 官方的稳定回调](https://developers.openai.com/plugins/build/auth) `https://chatgpt.com/connector_platform_oauth_redirect`。如果出现旧回调地址，请刷新发现信息并重新创建连接。授权码 2 分钟内一次有效，访问令牌最长 1 小时，刷新令牌每次换新，整条授权最长 30 天。
 
+## 在 Gemini 网页版连接 Nowen Note
+
+需要支持 Gemini OAuth 的构建。保持内置 MCP 已启用，公网地址为 `https://你的域名/mcp`。
+
+1. 在 Gemini 网页版的「关联应用」添加自定义 MCP，输入 MCP 地址，点「复制重定向 URI」。
+2. 管理员将复制到的正式 Google 回调完整设为服务器环境变量 `NOWEN_MCP_GEMINI_REDIRECT_URI`，并重新创建应用容器，保留原有数据挂载。只接受主机 `oauth-redirect.googleusercontent.com` 下单条 `/r/…` 或 `/a/…` 回调，不支持通配符。
+3. 返回 Gemini 重新添加应用，使用动态客户端注册，不把个人令牌、Google API Key 或站点密码填入 OAuth Client ID / Secret。登录 Nowen Note 后，只选择要授权的测试笔记本，先验证只读。
+4. 需要撤销时，在弄文笔记吊销该连接；移除环境变量也会阻止现有 Gemini 授权继续使用。ChatGPT 和个人令牌连接不受该开关影响。
+
+参考 [Gemini 关联应用](https://support.google.com/gemini/answer/17209137) 和 [Google OAuth 接入规范](https://developers.google.com/connected-apps/mcp/oauth)。
+
 ## 5 分钟快速接入
 
 ### 1. 确认 Nowen Note 可以访问

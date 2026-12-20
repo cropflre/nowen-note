@@ -85,31 +85,14 @@ async function tokenJson<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "永不过期";
+function formatDate(t: TFunction, value: string | null): string {
+  if (!value) return t("tokens.neverExpires");
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : formatAppDateTime(date, undefined, "—");
 }
 
-function scopeLabel(scope: string): string {
-  const labels: Record<string, string> = {
-    "tasks:read": "读取个人任务",
-    "tasks:write": "创建、更新和删除个人任务",
-    "diary:publish": "发布个人说说及上传媒体",
-    "automations:read": "读取个人自动化工作流",
-    "automations:write": "管理个人自动化工作流",
-    "finance:read": "读取个人财务与资产",
-    "finance:write": "记账及管理个人财务与资产",
-    "notes:read": "读取笔记",
-    "notes:write": "写入笔记",
-    "notebooks:read": "读取笔记本",
-    "notebooks:write": "管理笔记本",
-    "attachments:write": "写入附件",
-    "tags:read": "读取标签",
-    "tags:write": "管理标签",
-    "export:import": "导入导出",
-  };
-  return labels[scope] || scope;
+function scopeLabel(t: TFunction, scope: string): string {
+  return t(`tokens.scopeLabels.${scope.replace(":", "_")}`, { defaultValue: scope });
 }
 
 export default function TokenManagement(): React.JSX.Element {
@@ -130,20 +113,20 @@ export default function TokenManagement(): React.JSX.Element {
       setTokens(result.tokens || []);
       setAvailableScopes(result.availableScopes || []);
     } catch (error: any) {
-      toast.error(error?.message || "加载访问令牌失败");
+      toast.error(error?.message || t("tokens.loadFail"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadNotebooks = useCallback(async () => {
     try {
       const result = await tokenJson<{ notebooks: NotebookOption[] }>("/tokens/notebook-options");
       setNotebooks(result.notebooks || []);
     } catch (error: any) {
-      toast.error(error?.message || "加载笔记本列表失败");
+      toast.error(error?.message || t("tokens.resource.notebooksLoadFail"));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => {
@@ -152,19 +135,19 @@ export default function TokenManagement(): React.JSX.Element {
 
   const revoke = async (item: ApiTokenListItem) => {
     const ok = await confirm({
-      title: "吊销访问令牌",
-      description: `「${item.name}」将立即失效，此操作不可撤销。`,
-      confirmText: "吊销",
-      cancelText: t("common.cancel", { defaultValue: "取消" }),
+      title: t("tokens.revokeConfirmTitle"),
+      description: t("tokens.revokeConfirmDesc", { name: item.name }),
+      confirmText: t("tokens.revoke"),
+      cancelText: t("common.cancel"),
       danger: true,
     });
     if (!ok) return;
     try {
       await api.tokens.revoke(item.id);
-      toast.success("令牌已吊销");
+      toast.success(t("tokens.revokeSuccess", { name: item.name }));
       await reload();
     } catch (error: any) {
-      toast.error(error?.message || "吊销失败");
+      toast.error(error?.message || t("tokens.revokeFail"));
     }
   };
 
@@ -199,9 +182,9 @@ export default function TokenManagement(): React.JSX.Element {
             <Key className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">个人访问令牌</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">{t("tokens.title")}</h2>
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              为 MCP、CLI 和自动化 Agent 创建独立令牌，并限制其可访问的笔记本。
+              {t("tokens.resource.subtitle")}
             </p>
           </div>
         </div>
@@ -210,26 +193,26 @@ export default function TokenManagement(): React.JSX.Element {
           onClick={() => setShowCreate(true)}
           className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-500/25 transition-all hover:brightness-105 active:scale-[0.98]"
         >
-          <Plus className="h-4 w-4" />创建令牌
+          <Plus className="h-4 w-4" />{t("tokens.createAction")}
         </button>
       </div>
 
       <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/60 bg-amber-50/75 p-3.5 text-xs leading-relaxed text-amber-800 backdrop-blur-sm dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-        <span>restricted 模式采用服务端强制校验。即使绕过 MCP 直接调用 REST API，也不能访问未授权笔记本。</span>
+        <span>{t("tokens.resource.banner")}</span>
       </div>
 
       {tokens.length > 0 && <TokenUsageStats refreshKey={tokens.map((item) => item.id).join(",")} />}
 
       {loading ? (
-        <div className="flex justify-center rounded-2xl border border-app-border/70 bg-app-surface/70 py-12 text-sm text-zinc-500 backdrop-blur-sm"><Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-500" />加载中...</div>
+        <div className="flex justify-center rounded-2xl border border-app-border/70 bg-app-surface/70 py-12 text-sm text-zinc-500 backdrop-blur-sm"><Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-500" />{t("tokens.loading")}</div>
       ) : tokens.length === 0 ? (
         <div className="rounded-[24px] border border-dashed border-zinc-300/90 bg-app-surface/65 p-10 text-center backdrop-blur-sm dark:border-zinc-700/80">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-500 ring-1 ring-indigo-500/20">
             <Key className="h-6 w-6" />
           </div>
-          <p className="mt-3 text-sm font-semibold text-zinc-700 dark:text-zinc-200">尚未创建访问令牌</p>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">建议为每个 Agent 单独创建 restricted Token。</p>
+          <p className="mt-3 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{t("tokens.empty.title")}</p>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t("tokens.resource.emptyHint")}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -241,7 +224,7 @@ export default function TokenManagement(): React.JSX.Element {
 
       {showCreate && (
         <TokenDialog
-          title="创建访问令牌"
+          title={t("tokens.create.title")}
           availableScopes={availableScopes}
           notebooks={notebooks}
           initial={{
@@ -266,7 +249,7 @@ export default function TokenManagement(): React.JSX.Element {
 
       {editing && (
         <TokenDialog
-          title={`编辑资源范围 · ${editing.name}`}
+          title={t("tokens.resource.editTitle", { name: editing.name })}
           resourceOnly
           availableScopes={availableScopes}
           notebooks={notebooks}
@@ -286,7 +269,7 @@ export default function TokenManagement(): React.JSX.Element {
                 notebookResources: value.notebookResources,
               }),
             });
-            toast.success("资源授权已更新");
+            toast.success(t("tokens.resource.updated"));
             setEditing(null);
             await reload();
           }}
@@ -327,32 +310,32 @@ function TokenRow({
             </span>
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">{item.name}</span>
             <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${active ? "bg-emerald-500/12 text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300" : "bg-zinc-200/80 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}>
-              {revoked ? "已吊销" : expired ? "已过期" : "有效"}
+              {revoked ? t("tokens.status.revoked") : expired ? t("tokens.status.expired") : t("tokens.status.active")}
             </span>
             <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${item.resourceMode === "restricted" ? "bg-indigo-500/12 text-indigo-700 ring-1 ring-indigo-500/20 dark:text-indigo-300" : "bg-amber-500/12 text-amber-700 ring-1 ring-amber-500/20 dark:text-amber-300"}`}>
-              {item.resourceMode === "restricted" ? "限定笔记本" : "全部可访问资源"}
+              {item.resourceMode === "restricted" ? t("tokens.resource.restricted") : t("tokens.resource.unrestricted")}
             </span>
           </div>
           <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {item.scopes.map((scope) => <span key={scope} className="rounded-lg border border-zinc-200/80 bg-zinc-100/80 px-2 py-0.5 text-[11px] text-zinc-600 dark:border-zinc-700/70 dark:bg-zinc-800/80 dark:text-zinc-300">{scopeLabel(scope)}</span>)}
+            {item.scopes.map((scope) => <span key={scope} className="rounded-lg border border-zinc-200/80 bg-zinc-100/80 px-2 py-0.5 text-[11px] text-zinc-600 dark:border-zinc-700/70 dark:bg-zinc-800/80 dark:text-zinc-300">{scopeLabel(t, scope)}</span>)}
           </div>
           {item.resourceMode === "restricted" && (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {(item.notebookResources || []).length === 0 ? (
-                <span className="text-xs text-red-500">空白名单：所有笔记本请求都会被拒绝</span>
+                <span className="text-xs text-red-500">{t("tokens.resource.emptyAllowlist")}</span>
               ) : item.notebookResources.map((resource) => (
                 <span key={resource.notebookId} className="inline-flex items-center gap-1 rounded-xl border border-indigo-200/80 bg-indigo-50/80 px-2.5 py-1 text-[11px] text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/12 dark:text-indigo-200">
                   <FolderTree className="h-3 w-3" />
                   {resource.notebookName || resource.notebookId}
                   {resource.workspaceId ? ` · ${resource.workspaceName || t("mcpConnect.spaces.teams")}` : ""}
-                  · {resource.permission === "write" ? "读写" : "只读"}
-                  {resource.includeDescendants ? " · 含子笔记本" : ""}
+                  · {resource.permission === "write" ? t("tokens.resource.write") : t("tokens.resource.read")}
+                  {resource.includeDescendants ? ` · ${t("tokens.resource.includesChildren")}` : ""}
                 </span>
               ))}
             </div>
           )}
           <div className="mt-3 text-[11px] tabular-nums text-zinc-400">
-            创建：{formatDate(item.createdAt)} · 过期：{formatDate(item.expiresAt)} · 最近使用：{item.lastUsedAt ? formatDate(item.lastUsedAt) : "—"}
+            {t("tokens.row.created")}: {formatDate(t, item.createdAt)} · {t("tokens.row.expires")}: {formatDate(t, item.expiresAt)} · {t("tokens.row.lastUsed")}: {item.lastUsedAt ? formatDate(t, item.lastUsedAt) : "—"}
             {item.lastUsedIp ? ` · ${item.lastUsedIp}` : ""}
           </div>
         </div>
@@ -364,10 +347,10 @@ function TokenRow({
         ) : (
           <div className="flex shrink-0 items-center gap-2">
             <button type="button" onClick={onEdit} className="inline-flex items-center gap-1 rounded-xl border border-zinc-200/90 bg-white/80 px-3 py-1.5 text-xs font-medium text-zinc-700 shadow-xs transition-all hover:border-indigo-300 hover:bg-indigo-50/50 active:scale-[0.98] dark:border-zinc-700 dark:bg-zinc-900/70 dark:text-zinc-200 dark:hover:bg-zinc-800">
-              <Edit3 className="h-3.5 w-3.5" />授权
+              <Edit3 className="h-3.5 w-3.5" />{t("tokens.resource.editAction")}
             </button>
             <button type="button" onClick={onRevoke} className="inline-flex items-center gap-1 rounded-xl border border-red-200/90 bg-red-50/60 px-3 py-1.5 text-xs font-medium text-red-600 transition-all hover:bg-red-50 active:scale-[0.98] dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/15">
-              <Trash2 className="h-3.5 w-3.5" />吊销
+              <Trash2 className="h-3.5 w-3.5" />{t("tokens.revoke")}
             </button>
           </div>
         )}
@@ -423,13 +406,13 @@ function TokenDialog({
 
   const submit = async () => {
     setError("");
-    if (!resourceOnly && !value.name.trim()) return setError("请填写令牌名称");
-    if (!resourceOnly && value.scopes.length === 0) return setError("请至少选择一个 scope");
+    if (!resourceOnly && !value.name.trim()) return setError(t("tokens.create.errName"));
+    if (!resourceOnly && value.scopes.length === 0) return setError(t("tokens.create.errScopes"));
     setSubmitting(true);
     try {
       await onSubmit({ ...value, name: value.name.trim() });
     } catch (submitError: any) {
-      setError(submitError?.message || "保存失败");
+      setError(submitError?.message || t("tokens.resource.saveFail"));
     } finally {
       setSubmitting(false);
     }
@@ -441,17 +424,17 @@ function TokenDialog({
         {!resourceOnly && (
           <>
             <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">名称</span>
-              <input value={value.name} onChange={(event) => setValue({ ...value, name: event.target.value })} maxLength={64} autoFocus className="w-full rounded-xl border border-zinc-200/90 bg-white/90 px-3.5 py-2.5 text-sm outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-900/80" placeholder="例如：投资助理 MCP" />
+              <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">{t("tokens.create.nameLabel")}</span>
+              <input value={value.name} onChange={(event) => setValue({ ...value, name: event.target.value })} maxLength={64} autoFocus className="w-full rounded-xl border border-zinc-200/90 bg-white/90 px-3.5 py-2.5 text-sm outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-900/80" placeholder={t("tokens.resource.placeholder")} />
             </label>
             <div>
-              <span className="mb-2 block text-xs font-medium text-zinc-700 dark:text-zinc-300">能力 scopes</span>
+              <span className="mb-2 block text-xs font-medium text-zinc-700 dark:text-zinc-300">{t("tokens.create.scopesLabel")}</span>
               <div className="grid grid-cols-2 gap-2">
                 {availableScopes.map((scope) => {
                   const checked = value.scopes.includes(scope);
-                  return <button key={scope} type="button" onClick={() => setValue({ ...value, scopes: checked ? value.scopes.filter((item) => item !== scope) : [...value.scopes, scope] })} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-all active:scale-[0.99] ${checked ? "border-indigo-400/80 bg-indigo-50/85 text-indigo-700 shadow-xs dark:bg-indigo-500/15 dark:text-indigo-200" : "border-zinc-200/90 bg-white/60 text-zinc-600 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900/40 dark:text-zinc-300"}`}>
+                  return <button key={scope} type="button" aria-pressed={checked} onClick={() => setValue({ ...value, scopes: checked ? value.scopes.filter((item) => item !== scope) : [...value.scopes, scope] })} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-all active:scale-[0.99] ${checked ? "border-indigo-400/80 bg-indigo-50/85 text-indigo-700 shadow-xs dark:bg-indigo-500/15 dark:text-indigo-200" : "border-zinc-200/90 bg-white/60 text-zinc-600 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900/40 dark:text-zinc-300"}`}>
                     <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md border transition-colors ${checked ? "border-indigo-600 bg-indigo-600 text-white" : "border-zinc-300 dark:border-zinc-600"}`}>{checked && <Check className="h-3 w-3" />}</span>
-                    {scopeLabel(scope)}
+                    {scopeLabel(t, scope)}
                   </button>;
                 })}
               </div>
@@ -460,22 +443,22 @@ function TokenDialog({
         )}
 
         <div>
-          <span className="mb-2 block text-xs font-medium text-zinc-700 dark:text-zinc-300">资源范围</span>
+          <span className="mb-2 block text-xs font-medium text-zinc-700 dark:text-zinc-300">{t("tokens.resource.label")}</span>
           <div className="grid grid-cols-2 gap-2.5">
             <button type="button" onClick={() => setValue({ ...value, resourceMode: "restricted" })} className={`rounded-2xl border p-3.5 text-left transition-all ${value.resourceMode === "restricted" ? "border-indigo-400/80 bg-indigo-50/80 ring-1 ring-indigo-500/20 dark:bg-indigo-500/12" : "border-zinc-200/90 hover:border-zinc-300 dark:border-zinc-700"}`}>
-              <ShieldCheck className="mb-1.5 h-4 w-4 text-indigo-500" /><div className="text-sm font-semibold">限定笔记本</div><div className="mt-1 text-[11px] text-zinc-500">推荐用于 MCP 与 Agent</div>
+              <ShieldCheck className="mb-1.5 h-4 w-4 text-indigo-500" /><div className="text-sm font-semibold">{t("tokens.resource.restricted")}</div><div className="mt-1 text-[11px] text-zinc-500">{t("tokens.resource.recommended")}</div>
             </button>
             <button type="button" onClick={() => setValue({ ...value, resourceMode: "unrestricted" })} className={`rounded-2xl border p-3.5 text-left transition-all ${value.resourceMode === "unrestricted" ? "border-amber-400/80 bg-amber-50/80 ring-1 ring-amber-500/20 dark:bg-amber-500/12" : "border-zinc-200/90 hover:border-zinc-300 dark:border-zinc-700"}`}>
-              <Key className="mb-1.5 h-4 w-4 text-amber-500" /><div className="text-sm font-semibold">全部可访问资源</div><div className="mt-1 text-[11px] text-zinc-500">兼容旧 Token 行为</div>
+              <Key className="mb-1.5 h-4 w-4 text-amber-500" /><div className="text-sm font-semibold">{t("tokens.resource.unrestricted")}</div><div className="mt-1 text-[11px] text-zinc-500">{t("tokens.resource.legacy")}</div>
             </button>
           </div>
         </div>
 
         {value.resourceMode === "restricted" && (
           <div>
-            <div className="mb-2 flex items-center justify-between"><span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">笔记本白名单</span><span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-300">已选 {value.notebookResources.length}</span></div>
+            <div className="mb-2 flex items-center justify-between"><span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">{t("tokens.resource.allowlist")}</span><span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-300">{t("tokens.resource.selected", { n: value.notebookResources.length })}</span></div>
             <div className="max-h-64 space-y-2 overflow-y-auto rounded-2xl border border-zinc-200/90 bg-zinc-50/60 p-2.5 dark:border-zinc-700/80 dark:bg-zinc-900/40">
-              {notebooks.length === 0 ? <div className="py-6 text-center text-xs text-zinc-500">暂无可授权笔记本</div> : notebooks.map((option) => {
+              {notebooks.length === 0 ? <div className="py-6 text-center text-xs text-zinc-500">{t("tokens.resource.noNotebooks")}</div> : notebooks.map((option) => {
                 const resource = selected.get(option.id);
                 return (
                   <div key={option.id} className={`rounded-xl border p-2.5 transition-colors ${resource ? "border-indigo-300/90 bg-indigo-50/75 dark:border-indigo-500/40 dark:bg-indigo-500/10" : "border-zinc-200/80 bg-white/80 dark:border-zinc-800 dark:bg-zinc-900/60"}`}>
@@ -484,47 +467,48 @@ function TokenDialog({
                       <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-700 dark:text-zinc-200">{option.name}</span>
                       <span className="max-w-[40%] shrink-0 truncate text-[11px] text-zinc-400" title={notebookSpaceLabel(t, option)}>{notebookSpaceLabel(t, option)}</span>
                       {resource && <select value={resource.permission} onChange={(event) => patchResource(option.id, { permission: event.target.value as ResourcePermission })} className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-900">
-                        <option value="read">只读</option>
-                        {option.canWrite && <option value="write">读写</option>}
+                        <option value="read">{t("tokens.resource.read")}</option>
+                        {option.canWrite && <option value="write">{t("tokens.resource.write")}</option>}
                       </select>}
                     </div>
-                    {resource && <label className="mt-2 flex items-center gap-2 pl-6 text-[11px] text-zinc-500"><input type="checkbox" checked={resource.includeDescendants} onChange={(event) => patchResource(option.id, { includeDescendants: event.target.checked })} />自动包含子笔记本</label>}
+                    {resource && <label className="mt-2 flex items-center gap-2 pl-6 text-[11px] text-zinc-500"><input type="checkbox" checked={resource.includeDescendants} onChange={(event) => patchResource(option.id, { includeDescendants: event.target.checked })} />{t("tokens.resource.autoIncludeChildren")}</label>}
                   </div>
                 );
               })}
             </div>
-            {value.notebookResources.length === 0 && <p className="mt-2 flex items-center gap-1 text-[11px] text-red-500"><AlertTriangle className="h-3 w-3" />空白名单会拒绝所有笔记本访问。</p>}
+            {value.notebookResources.length === 0 && <p className="mt-2 flex items-center gap-1 text-[11px] text-red-500"><AlertTriangle className="h-3 w-3" />{t("tokens.resource.emptyAllowlist")}</p>}
           </div>
         )}
 
         {!resourceOnly && (
           <div>
-            <span className="mb-2 block text-xs font-medium text-zinc-700 dark:text-zinc-300">有效期</span>
-            <div className="flex flex-wrap gap-2">{[30, 90, 180, 365].map((days) => <button key={days} type="button" onClick={() => setValue({ ...value, expiresInDays: days })} className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${value.expiresInDays === days ? "border-indigo-400/80 bg-indigo-50/90 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200" : "border-zinc-200/90 hover:border-zinc-300 dark:border-zinc-700"}`}>{days} 天</button>)}<button type="button" onClick={() => setValue({ ...value, expiresInDays: null })} className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${value.expiresInDays === null ? "border-amber-400/80 bg-amber-50/90 text-amber-700 dark:bg-amber-500/15 dark:text-amber-200" : "border-zinc-200/90 hover:border-zinc-300 dark:border-zinc-700"}`}>永不过期</button></div>
+            <span className="mb-2 block text-xs font-medium text-zinc-700 dark:text-zinc-300">{t("tokens.create.expiresLabel")}</span>
+            <div className="flex flex-wrap gap-2">{[30, 90, 180, 365].map((days) => <button key={days} type="button" onClick={() => setValue({ ...value, expiresInDays: days })} className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${value.expiresInDays === days ? "border-indigo-400/80 bg-indigo-50/90 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200" : "border-zinc-200/90 hover:border-zinc-300 dark:border-zinc-700"}`}>{t("tokens.create.daysPreset", { n: days })}</button>)}<button type="button" onClick={() => setValue({ ...value, expiresInDays: null })} className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${value.expiresInDays === null ? "border-amber-400/80 bg-amber-50/90 text-amber-700 dark:bg-amber-500/15 dark:text-amber-200" : "border-zinc-200/90 hover:border-zinc-300 dark:border-zinc-700"}`}>{t("tokens.neverExpires")}</button></div>
           </div>
         )}
 
         {error && <div className="rounded-xl border border-red-200/90 bg-red-50/85 p-3 text-xs text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
       </div>
       <div className="mt-6 flex justify-end gap-2 border-t border-zinc-200/80 pt-4 dark:border-zinc-800/80">
-        <button type="button" onClick={onClose} disabled={submitting} className="rounded-xl px-4 py-2 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">取消</button>
-        <button type="button" onClick={() => void submit()} disabled={submitting} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-500/25 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50">{submitting && <Loader2 className="h-4 w-4 animate-spin" />}保存</button>
+        <button type="button" onClick={onClose} disabled={submitting} className="rounded-xl px-4 py-2 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">{t("common.cancel")}</button>
+        <button type="button" onClick={() => void submit()} disabled={submitting} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-500/25 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50">{submitting && <Loader2 className="h-4 w-4 animate-spin" />}{t("common.save")}</button>
       </div>
     </DialogShell>
   );
 }
 
 function CreatedTokenDialog({ value, onClose }: { value: { name: string; token: string }; onClose: () => void }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(value.token);
     setCopied(true);
-    toast.success("令牌已复制");
+    toast.success(t("tokens.created.copied"));
   };
-  return <DialogShell title={`保存令牌 · ${value.name}`} onClose={onClose}>
-    <div className="rounded-2xl border border-amber-300/70 bg-amber-50/80 p-3.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">明文只显示这一次。请立即复制到 MCP 配置或密码管理器。</div>
-    <div className="mt-4 flex items-center gap-2 rounded-2xl border border-zinc-200/90 bg-zinc-50/85 p-3.5 dark:border-zinc-700/80 dark:bg-zinc-900/75"><code className="min-w-0 flex-1 break-all font-mono text-xs">{value.token}</code><button type="button" onClick={() => void copy()} className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 text-xs font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]">{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}复制</button></div>
-    <div className="mt-5 flex justify-end"><button type="button" onClick={onClose} className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-all hover:opacity-90 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900">我已保存</button></div>
+  return <DialogShell title={t("tokens.resource.copyTitle", { name: value.name })} onClose={onClose}>
+    <div className="rounded-2xl border border-amber-300/70 bg-amber-50/80 p-3.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">{t("tokens.created.warningDesc")}</div>
+    <div className="mt-4 flex items-center gap-2 rounded-2xl border border-zinc-200/90 bg-zinc-50/85 p-3.5 dark:border-zinc-700/80 dark:bg-zinc-900/75"><code className="min-w-0 flex-1 break-all font-mono text-xs">{value.token}</code><button type="button" onClick={() => void copy()} className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 text-xs font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]">{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{t(copied ? "tokens.created.copied" : "tokens.created.copy")}</button></div>
+    <div className="mt-5 flex justify-end"><button type="button" onClick={onClose} className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-all hover:opacity-90 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900">{t("tokens.resource.saved")}</button></div>
   </DialogShell>;
 }
 

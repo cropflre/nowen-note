@@ -8,7 +8,21 @@ import { hashApiToken, recordTokenUsage, type ResolvedApiToken } from "./lib/api
 import { resolveTokenNotebookAccess } from "./services/apiTokenNotebookAccess";
 import { logAudit } from "./services/audit";
 
-const callback = "https://chatgpt.com/connector_platform_oauth_redirect";
+const chatGptCallback = "https://chatgpt.com/connector_platform_oauth_redirect";
+
+function configuredGeminiCallback(): string | undefined {
+  const redirect = process.env.NOWEN_MCP_GEMINI_REDIRECT_URI?.trim();
+  return redirect && /^https:\/\/oauth-redirect\.googleusercontent\.com\/[ra]\/[A-Za-z0-9_-]+$/.test(redirect)
+    ? redirect : undefined;
+}
+
+function clientName(redirect: string): "ChatGPT" | "Gemini" {
+  return redirect === chatGptCallback ? "ChatGPT" : "Gemini";
+}
+
+function callbackAllowed(redirect: string): boolean {
+  return redirect === chatGptCallback || redirect === configuredGeminiCallback();
+}
 const metadata = "/.well-known/oauth-protected-resource/mcp";
 const accessSeconds = 3600;
 const grantDays = 30;
@@ -43,10 +57,22 @@ function initTables() {
   `);
 }
 
-// One fixed public client profile. Authenticate the random registration ID without storing anonymous registrations.
-function clientId(origin: string, nonce: string) {
+// Authenticate each public registration against its exact redirect URI; no anonymous registrations are stored.
+function clientId(origin: string, nonce: string, callback: string) {
   const signature = createHmac("sha256", JWT_SECRET).update(`mcp-dcr-v1\n${origin}\n${callback}\n${nonce}`).digest("base64url");
   return nonce + "." + signature;
+}
+
+function registeredCallback(origin: string, id: string): string | undefined {
+  if (!/^[\w-]{43}\.[\w-]{43}$/.test(id)) return;
+  return [chatGptCallback, configuredGeminiCallback()].find(redirect =>
+    redirect !== undefined && id === clientId(origin, id.slice(0, 43), redirect));
+}
+
+// Gemini's flow may omit the RFC 8707 parameter. This server exposes exactly one
+// resource and still binds the grant and issued tokens to that canonical URL.
+function validResource(p: URLSearchParams, service: Service, redirect?: string) {
+  return p.get("resource") === service.resource || Boolean(redirect && redirect !== chatGptCallback && !p.has("resource"));
 }
 
 function uniqueParams(value: string) {
@@ -65,12 +91,12 @@ function authorization(value: string, service: Service) {
   if (!p) return null;
   const id = p.get("client_id") || "";
   const challenge = p.get("code_challenge") || "";
-  if (!/^[\w-]{43}\.[\w-]{43}$/.test(id) || id !== clientId(service.origin, id.slice(0, 43))
-    || p.get("redirect_uri") !== callback || p.get("resource") !== service.resource
+  const callback = registeredCallback(service.origin, id);
+  if (!callback || p.get("redirect_uri") !== callback || !validResource(p, service, callback)
     || p.get("code_challenge_method") !== "S256" || !/^[\w-]{43}$/.test(challenge)
     || p.get("response_type") !== "code" || (p.has("scope") && p.get("scope") !== "mcp")
     || !p.get("state") || p.has("request") || p.has("request_uri")) return null;
-  return { id, challenge, state: p.get("state")! };
+  return { id, challenge, callback, state: p.get("state")! };
 }
 
 const consentSchema = z.object({
@@ -91,7 +117,7 @@ export function consentHandler(getService: GetService): MiddlewareHandler {
     const { request, approved, writableIds, notebookIds } = parsed.data;
     const auth = authorization(request, service);
     if (!auth) return c.json({ error: "invalid_request" }, 400);
-    const url = new URL(callback);
+    const url = new URL(auth.callback);
     url.searchParams.set("iss", service.origin);
     url.searchParams.set("state", auth.state);
     if (!approved) {
@@ -133,7 +159,8 @@ function revoke(tokenId: string) {
 
 function redeemCode(p: URLSearchParams, service: Service, client: string) {
   const verifier = p.get("code_verifier") || "";
-  if (!/^[a-zA-Z0-9._~-]{43,128}$/.test(verifier) || p.get("redirect_uri") !== callback || p.get("resource") !== service.resource) return;
+  const callback = registeredCallback(service.origin, client);
+  if (!callback || !/^[a-zA-Z0-9._~-]{43,128}$/.test(verifier) || p.get("redirect_uri") !== callback || !validResource(p, service, callback)) return;
   const db = getDb();
   const hash = hashApiToken(p.get("code") || "");
   const code = db.prepare(`SELECT c.userId,c.userVersion,c.books FROM mcp_oauth_codes c JOIN users u ON c.userId=u.id
@@ -149,7 +176,7 @@ function redeemCode(p: URLSearchParams, service: Service, client: string) {
   const id = "oauth-" + randomUUID();
   const expires = new Date(Date.now() + grantDays * 86400_000).toISOString();
   db.prepare(`INSERT INTO api_tokens(id,userId,name,tokenHash,scopes,resourceMode,expiresAt)
-    VALUES (?,?,'MCP · ChatGPT (OAuth)',?,?,'restricted',?)`).run(id, code.userId, hashApiToken(random()),
+    VALUES (?,?,?,?,?,'restricted',?)`).run(id, code.userId, `MCP · ${clientName(callback)} (OAuth)`, hashApiToken(random()),
       JSON.stringify(write ? writeScopes : readScopes), expires);
   const insert = db.prepare("INSERT INTO api_token_resources(id,tokenId,resourceId,permission) VALUES (?,?,?,?)");
   for (const book of books) insert.run(randomUUID(), id, book.id, book.write ? "write" : "read");
@@ -181,6 +208,7 @@ function redeemRefresh(p: URLSearchParams, service: Service, client: string) {
 function exchange(p: URLSearchParams, service: Service) {
   const db = getDb();
   const client = p.get("client_id") || "";
+  if (!registeredCallback(service.origin, client)) return;
   return db.transaction(() => {
     const id = p.get("grant_type") === "authorization_code" ? redeemCode(p, service, client) : redeemRefresh(p, service, client);
     if (!id) return;
@@ -196,11 +224,11 @@ function exchange(p: URLSearchParams, service: Service) {
 export function resolveOAuthAccess(raw: string, service: Service | null): ResolvedApiToken | null {
   if (!service || !/^nko_[\w-]{43}$/.test(raw)) return null;
   const db = getDb();
-  const row = db.prepare(`SELECT t.id,t.userId,t.scopes FROM api_tokens t JOIN mcp_oauth_grants g ON g.tokenId=t.id
+  const row = db.prepare(`SELECT t.id,t.userId,t.scopes,g.clientId FROM api_tokens t JOIN mcp_oauth_grants g ON g.tokenId=t.id
     JOIN users u ON u.id=t.userId WHERE t.tokenHash=? AND g.resource=? AND g.accessExpires>?
     AND t.revokedAt IS NULL AND t.expiresAt>? AND t.resourceMode='restricted' AND u.isDisabled=0 AND u.tokenVersion=g.userVersion`)
-    .get(hashApiToken(raw), service.resource, Date.now(), new Date().toISOString()) as {id:string;userId:string;scopes:string} | undefined;
-  if (!row) return null;
+    .get(hashApiToken(raw), service.resource, Date.now(), new Date().toISOString()) as {id:string;userId:string;scopes:string;clientId:string} | undefined;
+  if (!row || !registeredCallback(service.origin, row.clientId)) return null;
   recordTokenUsage(db, row.id);
   db.prepare("UPDATE api_tokens SET lastUsedAt=datetime('now') WHERE id=? AND (lastUsedAt IS NULL OR lastUsedAt<datetime('now','-1 minute'))").run(row.id);
   return { tokenId: row.id, userId: row.userId, scopes: JSON.parse(row.scopes), resourceMode: "restricted" };
@@ -241,15 +269,29 @@ export function oauthRouter(getService: GetService) {
     if (c.req.header("Content-Type")?.split(";")[0].trim() !== "application/json")
       return c.json({ error: "invalid_client_metadata" }, 400);
     const data = await c.req.json().catch(() => null);
-    if (!Array.isArray(data?.redirect_uris) || data.redirect_uris.length !== 1 || data.redirect_uris[0] !== callback)
-      return c.json({ error: "invalid_redirect_uri" }, 400);
+    const requested: unknown = data?.redirect_uris;
+    const gemini = configuredGeminiCallback();
+    let callback: string | undefined;
+    if (Array.isArray(requested) && requested.length === 1 &&
+        typeof requested[0] === "string" && callbackAllowed(requested[0])) {
+      callback = requested[0];
+    } else if (gemini && Array.isArray(requested) && requested.length >= 2 && requested.length <= 6 &&
+        requested.includes(gemini)) {
+      // Gemini may submit production, sandbox, and test relay URLs together.
+      // Validate the proposal but only register and return the configured production callback.
+      const suffix = new URL(gemini).pathname.slice(3);
+      const proposal = new Set(["", "-sandbox", "-test"].flatMap(env => ["r", "a"].map(mode =>
+        `https://oauth-redirect${env}.googleusercontent.com/${mode}/${suffix}`)));
+      if (new Set(requested).size === requested.length && requested.every(uri => proposal.has(uri))) callback = gemini;
+    }
+    if (!callback) return c.json({ error: "invalid_redirect_uri" }, 400);
     if ((data.token_endpoint_auth_method !== undefined && data.token_endpoint_auth_method !== "none")
       || (data.grant_types !== undefined && (!Array.isArray(data.grant_types) || !data.grant_types.includes("authorization_code")
         || data.grant_types.some((g: unknown) => g !== "authorization_code" && g !== "refresh_token")))
       || (data.response_types !== undefined && (!Array.isArray(data.response_types)
         || data.response_types.length !== 1 || data.response_types[0] !== "code")))
       return c.json({ error: "invalid_client_metadata" }, 400);
-    return c.json({ client_id: clientId(c.get("service").origin, random()), client_name: "ChatGPT", redirect_uris: [callback],
+    return c.json({ client_id: clientId(c.get("service").origin, random(), callback), client_name: clientName(callback), redirect_uris: [callback],
       token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }, 201);
   });
   router.get("/oauth/authorize", guard, c => {
