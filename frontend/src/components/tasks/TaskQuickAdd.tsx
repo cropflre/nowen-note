@@ -63,6 +63,7 @@ export function TaskQuickAdd({
   onSubmit,
   inputRef,
   defaults = {},
+  compact = false,
   className,
   headerAction,
 }: {
@@ -71,6 +72,8 @@ export function TaskQuickAdd({
   onSubmit: (orphanIds: string[], manual: TaskQuickAddManualMeta) => Promise<boolean>;
   defaults?: Partial<Task>;
   inputRef: React.RefObject<HTMLInputElement | null>;
+  /** Render as a sleek single-line bar at rest that expands metadata chips on focus or draft input. */
+  compact?: boolean;
   /** Extra classes for the card, e.g. when it is shown as a popover. */
   className?: string;
   /** Rendered at the end of the card header, e.g. a close button. */
@@ -79,6 +82,7 @@ export function TaskQuickAdd({
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [focused, setFocused] = useState(false);
   // 拖拽态：把整条输入框做成 dropzone，与 onPaste 粘贴图片体验对齐。
   // 用 counter 处理 enter/leave 的子节点冒泡（缩略图、按钮等）抖动问题。
   const [dragOver, setDragOver] = useState(false);
@@ -123,6 +127,14 @@ export function TaskQuickAdd({
   const recognizedPreviewParts = hasRecognizedRanges
     ? buildRecognizedPreviewParts(value, recognizedRanges)
     : [];
+  const hasDraftOrMeta =
+    value.trim().length > 0 ||
+    Boolean(dueDate || dueTime) ||
+    reminderOffsets.length > 0 ||
+    metaPanel !== null ||
+    orphans.length > 0 ||
+    dragOver;
+  const showMetaRow = !compact || Boolean(headerAction) || focused || hasDraftOrMeta;
 
   // 把附件 markdown 插入到 input 当前光标处；如果焦点不在 input，就追加到末尾。
   const insertAtCaret = (snippet: string) => {
@@ -229,11 +241,21 @@ export function TaskQuickAdd({
   return (
     <div
       data-task-quick-add=""
+      data-compact={compact ? "true" : undefined}
+      data-expanded={showMetaRow ? "true" : "false"}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={(e) => {
+        const next = e.relatedTarget as Node | null;
+        if (!next || !e.currentTarget.contains(next)) setFocused(false);
+      }}
       className={cn(
-        "rounded-2xl border px-3.5 py-3.5 shadow-xs backdrop-blur-md transition-all md:px-4",
+        "rounded-2xl border shadow-xs backdrop-blur-md transition-all",
+        compact ? "px-3 py-2 md:px-3.5" : "px-3.5 py-3.5 md:px-4",
         dragOver
           ? "border-sky-400 bg-sky-500/12 ring-2 ring-sky-400/25"
-          : "border-app-border/80 bg-gradient-to-br from-sky-500/[0.06] via-app-elevated/90 to-violet-500/[0.05] hover:border-accent-primary/35 focus-within:border-accent-primary/50 focus-within:shadow-md focus-within:ring-2 focus-within:ring-accent-primary/12",
+          : compact
+            ? "border-app-border/80 bg-app-surface/95 hover:border-accent-primary/40 focus-within:border-accent-primary/55 focus-within:shadow-md focus-within:ring-2 focus-within:ring-accent-primary/12"
+            : "border-app-border/80 bg-gradient-to-br from-sky-500/[0.06] via-app-elevated/90 to-violet-500/[0.05] hover:border-accent-primary/35 focus-within:border-accent-primary/50 focus-within:shadow-md focus-within:ring-2 focus-within:ring-accent-primary/12",
         className,
       )}
       onDragEnter={(e) => {
@@ -265,29 +287,44 @@ export function TaskQuickAdd({
         if (files.length > 0) void uploadFiles(files);
       }}
     >
-      <div className="mb-2.5 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-sm shadow-sky-500/20 transition-transform duration-200 hover:rotate-90">
-            <Plus size={15} strokeWidth={2.5} />
-          </span>
-          <div className="min-w-0">
-            <div className="text-xs font-bold tracking-tight text-tx-primary">
-              {t("tasks.newTask", { defaultValue: "新建任务" })}
-            </div>
-            <div className="hidden text-[11px] text-tx-tertiary sm:block">
-              {t("tasks.newTaskHint", { defaultValue: "输入任务内容，按 Enter 快速创建" })}
+      {(!compact || headerAction) && (
+        <div className="mb-2.5 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-sm shadow-sky-500/20 transition-transform duration-200 hover:rotate-90">
+              <Plus size={15} strokeWidth={2.5} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold tracking-tight text-tx-primary">
+                {t("tasks.newTask", { defaultValue: "新建任务" })}
+              </div>
+              <div className="hidden text-[11px] text-tx-tertiary sm:block">
+                {t("tasks.newTaskHint", { defaultValue: "输入任务内容，按 Enter 快速创建" })}
+              </div>
             </div>
           </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <kbd className="hidden shrink-0 rounded-lg border border-app-border/80 bg-app-surface/90 px-2 py-0.5 font-mono text-[10px] text-tx-tertiary shadow-xs md:inline-flex">
+              Enter
+            </kbd>
+            {headerAction}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <kbd className="hidden shrink-0 rounded-lg border border-app-border/80 bg-app-surface/90 px-2 py-0.5 font-mono text-[10px] text-tx-tertiary shadow-xs md:inline-flex">
-            Enter
-          </kbd>
-          {headerAction}
-        </div>
-      </div>
+      )}
 
-      <div className="flex items-center gap-2 rounded-xl border border-app-border/80 bg-app-surface/95 px-3 py-2 shadow-xs transition-all focus-within:border-accent-primary/60 focus-within:ring-2 focus-within:ring-accent-primary/12">
+      <div
+        className={cn(
+          "flex items-center gap-2 transition-all",
+          !compact && "rounded-xl border border-app-border/80 bg-app-surface/95 px-3 py-2 shadow-xs focus-within:border-accent-primary/60 focus-within:ring-2 focus-within:ring-accent-primary/12",
+        )}
+      >
+        {compact && !headerAction && (
+          <span
+            aria-hidden="true"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-xs shadow-sky-500/20"
+          >
+            <Plus size={14} strokeWidth={2.5} />
+          </span>
+        )}
         <div className="relative min-w-0 flex-1">
           {hasRecognizedRanges && (
             <div
@@ -314,11 +351,33 @@ export function TaskQuickAdd({
             placeholder={t("tasks.addTaskPlaceholder")}
             aria-label={t("tasks.newTask", { defaultValue: "新建任务" })}
             className={cn(
-              "relative z-10 w-full bg-transparent text-sm text-tx-primary placeholder:text-tx-tertiary focus:outline-none",
+              "relative z-10 w-full bg-transparent py-0.5 text-sm text-tx-primary placeholder:text-tx-tertiary focus:outline-none",
               hasRecognizedRanges && "text-transparent caret-tx-primary",
             )}
           />
         </div>
+        {compact && !showMetaRow && (
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => { setFocused(true); setMetaPanel("deadline"); }}
+              title={t("tasks.dueDate")}
+              aria-label={t("tasks.dueDate")}
+              className="rounded-lg p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-sky-600 dark:hover:text-sky-300"
+            >
+              <CalendarDays size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => { setFocused(true); setMetaPanel("reminder"); }}
+              title={t("tasks.reminder.title")}
+              aria-label={t("tasks.reminder.title")}
+              className="rounded-lg p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-amber-600 dark:hover:text-amber-300"
+            >
+              <Bell size={15} />
+            </button>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
@@ -353,35 +412,49 @@ export function TaskQuickAdd({
         />
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className={cn(chipClass, dueDate && activeChipClass)}
-          onClick={() => togglePanel("deadline")}
-          aria-expanded={metaPanel === "deadline"}
+      {showMetaRow && (
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-2",
+            compact ? "mt-2 border-t border-app-border/60 pt-2" : "mt-2.5",
+          )}
         >
-          <CalendarDays size={13} className={dueDate ? "text-sky-500 dark:text-sky-300" : "text-sky-500/80"} />
-          {dueDate || t("tasks.dueDate")}
-        </button>
-        <button
-          type="button"
-          className={cn(chipClass, dueTime && activeChipClass)}
-          onClick={() => togglePanel("deadline")}
-          aria-expanded={metaPanel === "deadline"}
-        >
-          <Clock size={13} className={dueTime ? "text-indigo-500 dark:text-indigo-300" : "text-indigo-500/80"} />
-          {dueTime || t("tasks.dueAt")}
-        </button>
-        <button
-          type="button"
-          className={cn(chipClass, "max-w-full", reminderOffsets.length > 0 && "border-amber-500/35 bg-amber-500/12 text-amber-700 hover:bg-amber-500/18 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-300")}
-          onClick={() => togglePanel("reminder")}
-          aria-expanded={metaPanel === "reminder"}
-        >
-          <Bell size={13} className="shrink-0 text-amber-500" />
-          <span className="truncate">{reminderOffsets.length ? reminderOffsets.map(reminderLabel).join(" · ") : t("tasks.reminder.title")}</span>
-        </button>
-      </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={cn(chipClass, dueDate && activeChipClass)}
+              onClick={() => togglePanel("deadline")}
+              aria-expanded={metaPanel === "deadline"}
+            >
+              <CalendarDays size={13} className={dueDate ? "text-sky-500 dark:text-sky-300" : "text-sky-500/80"} />
+              {dueDate || t("tasks.dueDate")}
+            </button>
+            <button
+              type="button"
+              className={cn(chipClass, dueTime && activeChipClass)}
+              onClick={() => togglePanel("deadline")}
+              aria-expanded={metaPanel === "deadline"}
+            >
+              <Clock size={13} className={dueTime ? "text-indigo-500 dark:text-indigo-300" : "text-indigo-500/80"} />
+              {dueTime || t("tasks.dueAt")}
+            </button>
+            <button
+              type="button"
+              className={cn(chipClass, "max-w-full", reminderOffsets.length > 0 && "border-amber-500/35 bg-amber-500/12 text-amber-700 hover:bg-amber-500/18 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-300")}
+              onClick={() => togglePanel("reminder")}
+              aria-expanded={metaPanel === "reminder"}
+            >
+              <Bell size={13} className="shrink-0 text-amber-500" />
+              <span className="truncate">{reminderOffsets.length ? reminderOffsets.map(reminderLabel).join(" · ") : t("tasks.reminder.title")}</span>
+            </button>
+          </div>
+          {compact && !headerAction && (
+            <kbd className="hidden shrink-0 rounded-md border border-app-border/75 bg-app-elevated/80 px-1.5 py-0.5 font-mono text-[10px] text-tx-tertiary sm:inline-flex">
+              Enter
+            </kbd>
+          )}
+        </div>
+      )}
       {metaPanel === "deadline" && (
         <div className="mt-2.5 flex flex-wrap items-end gap-2.5 rounded-xl border border-app-border/80 bg-app-bg/85 p-3 shadow-xs">
           <label className="flex flex-col gap-1 text-xs font-medium text-tx-secondary">

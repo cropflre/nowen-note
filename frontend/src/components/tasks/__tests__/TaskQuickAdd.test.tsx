@@ -132,4 +132,39 @@ describe("TaskQuickAdd", () => {
     const tokens = Array.from(host.querySelectorAll<HTMLElement>("[data-recognized-token='true']"));
     expect(tokens.map((token) => token.textContent)).toEqual(["tomorrow", "12:50", "remind me to"]);
   });
+
+  it("stays single-line at rest in compact mode and expands on focus or quick shortcut click", async () => {
+    function CompactHarness() {
+      const inputRef = React.useRef<HTMLInputElement>(null);
+      const [title, setTitle] = React.useState("");
+      return (
+        <TaskQuickAdd
+          value={title}
+          onChange={setTitle}
+          onSubmit={vi.fn().mockResolvedValue(true)}
+          inputRef={inputRef}
+          compact
+        />
+      );
+    }
+
+    await act(async () => {
+      root.render(<CompactHarness />);
+    });
+
+    const card = host.querySelector<HTMLElement>("[data-task-quick-add]")!;
+    expect(card.getAttribute("data-compact")).toBe("true");
+    expect(card.getAttribute("data-expanded")).toBe("false");
+    expect(card.textContent).not.toContain("tasks.newTaskHint");
+
+    // Clicking the inline due-date shortcut expands the bar and opens the deadline panel immediately.
+    const quickDateButton = card.querySelector<HTMLButtonElement>("button[aria-label='tasks.dueDate']")!;
+    expect(quickDateButton).not.toBeNull();
+    await act(async () => {
+      quickDateButton.click();
+    });
+
+    expect(card.getAttribute("data-expanded")).toBe("true");
+    expect(card.querySelector("input[type='date']")).not.toBeNull();
+  });
 });

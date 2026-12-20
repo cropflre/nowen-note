@@ -1164,12 +1164,73 @@ describe("TaskCenter quick-add integration", () => {
             });
 
             expect(host.querySelector("[data-task-calendar-toolbar]")).toBeNull();
+            expect(host.querySelector("[data-task-toolbar]")).not.toBeNull();
             const section = host.querySelector<HTMLElement>("[data-task-quick-add]")!.parentElement!;
             expect(section.hasAttribute("data-task-create-popover")).toBe(false);
             expect(section.getAttribute("role")).toBeNull();
             expect(section.classList.contains("hidden")).toBe(false);
             expect(titleInput().value).toBe("整理发票");
-            expect(host.querySelector("details")).not.toBeNull();
+            expect(host.querySelector("details")).toBeNull();
+            expect(host.querySelector("#task-more-tools")).not.toBeNull();
+        });
+    });
+
+    describe("unified toolbar and quick filters", () => {
+        it("renders search and grouped tools in a single toolbar in list view without legacy rows", async () => {
+            await renderTaskCenter(root);
+
+            const toolbar = host.querySelector<HTMLElement>("[data-task-toolbar]")!;
+            expect(toolbar).not.toBeNull();
+            expect(toolbar.querySelector("input[aria-label='tasks.search']")).not.toBeNull();
+            expect(host.querySelectorAll("input[placeholder='tasks.searchPlaceholder']")).toHaveLength(1);
+            expect(host.querySelector("details")).toBeNull();
+
+            const menuButton = toolbar.querySelector<HTMLButtonElement>("button[aria-controls='task-more-tools']")!;
+            const menu = toolbar.querySelector<HTMLElement>("#task-more-tools")!;
+            expect(menu.textContent).toContain("tasks.quickCaptureToInbox");
+            expect(menu.textContent).toContain("tasks.templates.button");
+            expect(menu.textContent).toContain("tasks.selectMode");
+            expect(menu.textContent).toContain("tasks.report.open");
+
+            await act(async () => { menuButton.click(); await flush(); });
+            expect(menu.classList.contains("hidden")).toBe(false);
+            expect(menuButton.getAttribute("aria-expanded")).toBe("true");
+
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+                await flush();
+            });
+            expect(menu.classList.contains("hidden")).toBe(true);
+            expect(document.activeElement).toBe(menuButton);
+        });
+
+        it("filters the task list with the contextual quick-filter strip and resets cleanly", async () => {
+            apiMocks.getTasks.mockResolvedValue([
+                makeTask({ id: "t-high", title: "紧急发布", priority: 3, dueDate: "2026-07-09", projectId: "p1" }),
+                makeTask({ id: "t-plain", title: "普通整理", priority: 2, dueDate: null, projectId: null }),
+            ]);
+            await renderTaskCenter(root);
+
+            const bar = host.querySelector<HTMLElement>("[data-task-quick-filter-bar]")!;
+            expect(bar).not.toBeNull();
+            expect(host.querySelectorAll("[data-task-context-id]")).toHaveLength(2);
+
+            const highButton = Array.from(bar.querySelectorAll<HTMLButtonElement>("button"))
+                .find((button) => button.textContent?.includes("tasks.toolbar.filterHighPriority"))!;
+            await act(async () => { highButton.click(); await flush(); });
+            expect(host.querySelectorAll("[data-task-context-id]")).toHaveLength(1);
+            expect(host.querySelector('[data-task-context-id="t-high"]')).not.toBeNull();
+
+            const unassignedButton = Array.from(bar.querySelectorAll<HTMLButtonElement>("button"))
+                .find((button) => button.textContent?.includes("tasks.toolbar.filterUnassigned"))!;
+            await act(async () => { unassignedButton.click(); await flush(); });
+            expect(host.querySelectorAll("[data-task-context-id]")).toHaveLength(1);
+            expect(host.querySelector('[data-task-context-id="t-plain"]')).not.toBeNull();
+
+            const allButton = Array.from(bar.querySelectorAll<HTMLButtonElement>("button"))
+                .find((button) => button.textContent?.includes("tasks.toolbar.filterAll"))!;
+            await act(async () => { allButton.click(); await flush(); });
+            expect(host.querySelectorAll("[data-task-context-id]")).toHaveLength(2);
         });
     });
 

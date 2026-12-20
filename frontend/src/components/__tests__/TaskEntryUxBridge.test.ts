@@ -52,6 +52,25 @@ describe("TaskEntryUxBridge", () => {
     expect(TASK_ENTRY_HIERARCHY_CSS).toContain("[data-task-create-section]:not([data-task-create-popover])");
   });
 
+  it("leaves the unified task toolbar alone when quick add sits directly below it", () => {
+    document.body.innerHTML = `
+      <main>
+        <div id="toolbar" data-task-toolbar>
+          <svg class="lucide lucide-search"></svg>
+          <input type="text" aria-label="搜索任务" />
+        </div>
+        <div id="create-section">
+          <div data-task-quick-add></div>
+        </div>
+      </main>
+    `;
+
+    annotateTaskEntrySurfaces(document);
+
+    expect(document.querySelector("#create-section")?.hasAttribute("data-task-create-section")).toBe(true);
+    expect(document.querySelector("#toolbar")?.hasAttribute("data-task-search-section")).toBe(false);
+  });
+
   it("keeps search secondary and quick add visually primary", () => {
     expect(TASK_ENTRY_HIERARCHY_CSS).toContain("width: min(360px, calc(100% - 40px))");
     expect(TASK_ENTRY_HIERARCHY_CSS).toContain("align-self: flex-end");

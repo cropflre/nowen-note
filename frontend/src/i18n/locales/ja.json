@@ -2183,6 +2183,18 @@
     "visibleTaskCount": "タスク {{count}} 件",
     "taskCount": "タスク {{count}} 件",
     "moreTools": "その他ツール",
+    "toolbar": {
+      "sortShort": "期限順",
+      "groupQuickCreate": "クイック作成",
+      "groupManage": "管理と表示",
+      "groupSync": "データと同期",
+      "filterAll": "すべて",
+      "filterHighPriority": "高優先度",
+      "filterScheduled": "期限あり",
+      "filterUnassigned": "プロジェクトなし",
+      "filterEmpty": "このフィルターに一致するタスクはありません",
+      "clearQuickFilter": "すべて表示"
+    },
     "high": "高い",
     "medium": "中",
     "low": "低い",

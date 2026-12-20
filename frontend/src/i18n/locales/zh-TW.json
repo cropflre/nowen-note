@@ -2182,6 +2182,18 @@
     "view": "檢視",
     "visibleTaskCount": "{{count}} 條任務",
     "moreTools": "更多工具",
+    "toolbar": {
+      "sortShort": "截止排序",
+      "groupQuickCreate": "快速建立",
+      "groupManage": "管理與檢視",
+      "groupSync": "資料與同步",
+      "filterAll": "全部",
+      "filterHighPriority": "高優先級",
+      "filterScheduled": "有截止日",
+      "filterUnassigned": "未歸專案",
+      "filterEmpty": "目前篩選條件下暫無任務",
+      "clearQuickFilter": "顯示全部"
+    },
     "taskCount": "{{count}} 個任務",
     "high": "高",
     "medium": "中",

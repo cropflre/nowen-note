@@ -2183,6 +2183,18 @@
     "visibleTaskCount": "{{count}} tasks",
     "taskCount": "{{count}} tasks",
     "moreTools": "More tools",
+    "toolbar": {
+      "sortShort": "Due sort",
+      "groupQuickCreate": "Quick create",
+      "groupManage": "Manage & view",
+      "groupSync": "Data & sync",
+      "filterAll": "All",
+      "filterHighPriority": "High priority",
+      "filterScheduled": "Scheduled",
+      "filterUnassigned": "No project",
+      "filterEmpty": "No tasks match this filter",
+      "clearQuickFilter": "Show all"
+    },
     "high": "High",
     "medium": "Medium",
     "low": "Low",

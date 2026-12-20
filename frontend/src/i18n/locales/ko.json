@@ -2183,6 +2183,18 @@
     "visibleTaskCount": "할 일 {{count}}개",
     "taskCount": "할 일 {{count}}개",
     "moreTools": "더 많은 도구",
+    "toolbar": {
+      "sortShort": "마감순",
+      "groupQuickCreate": "빠른 생성",
+      "groupManage": "관리 및 보기",
+      "groupSync": "데이터 및 동기화",
+      "filterAll": "전체",
+      "filterHighPriority": "높은 우선순위",
+      "filterScheduled": "마감일 있음",
+      "filterUnassigned": "프로젝트 없음",
+      "filterEmpty": "이 필터와 일치하는 작업이 없습니다",
+      "clearQuickFilter": "전체 보기"
+    },
     "high": "높음",
     "medium": "보통",
     "low": "낮음",

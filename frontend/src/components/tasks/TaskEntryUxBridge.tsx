@@ -34,7 +34,7 @@ export const TASK_ENTRY_HIERARCHY_CSS = `
 }
 
 [data-task-create-section]:not([data-task-create-popover]) {
-  margin: 10px 20px 12px;
+  margin: 12px 20px 8px;
   padding: 0 !important;
   border-bottom: 0 !important;
 }
@@ -47,7 +47,7 @@ export const TASK_ENTRY_HIERARCHY_CSS = `
   }
 
   [data-task-create-section]:not([data-task-create-popover]) {
-    margin: 8px 12px 10px;
+    margin: 8px 16px 6px;
   }
 }
 `;
@@ -63,6 +63,8 @@ export function annotateTaskEntrySurfaces(root: ParentNode = document): void {
 
     const searchSection = createSection.previousElementSibling;
     if (!(searchSection instanceof HTMLElement)) return;
+    // The unified task toolbar embeds search directly; never treat the toolbar as a legacy search row.
+    if (searchSection.hasAttribute("data-task-toolbar") || searchSection.hasAttribute("data-task-calendar-toolbar")) return;
     const searchInput = searchSection.querySelector<HTMLInputElement>('input[type="text"]');
     const searchIcon = searchSection.querySelector("svg.lucide-search");
     if (!searchInput || !searchIcon) return;

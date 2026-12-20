@@ -2182,6 +2182,18 @@
     "view": "视图",
     "visibleTaskCount": "{{count}} 条任务",
     "moreTools": "更多工具",
+    "toolbar": {
+      "sortShort": "截止排序",
+      "groupQuickCreate": "快速创建",
+      "groupManage": "管理与视图",
+      "groupSync": "数据与同步",
+      "filterAll": "全部",
+      "filterHighPriority": "高优先级",
+      "filterScheduled": "有截止日",
+      "filterUnassigned": "未归项目",
+      "filterEmpty": "当前筛选条件下暂无任务",
+      "clearQuickFilter": "显示全部"
+    },
     "taskCount": "{{count}} 个任务",
     "high": "高",
     "medium": "中",
