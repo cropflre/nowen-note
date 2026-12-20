@@ -1765,7 +1765,7 @@ app.put("/_storage/config", async (c) => {
 
   if (body.customDomain !== undefined) {
     const customDomainError = validateS3CustomDomain(body.customDomain);
-    if (customDomainError) return c.json({ error: customDomainError }, 400);
+    if (customDomainError) return c.json({ error: customDomainError, code: "INVALID_CUSTOM_DOMAIN" }, 400);
   }
 
   if (body.enabled) {

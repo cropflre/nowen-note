@@ -231,18 +231,23 @@ test("DCC-006: S3 custom domain supports signed and public direct downloads whil
     body: JSON.stringify(body),
   });
 
-  // Invalid custom domains fail closed with 400.
+  // Invalid custom domains fail closed with 400 and structured error code.
   for (const bad of [
     "cdn.example.com",
     "ftp://cdn.example.com",
     "https://user:pass@cdn.example.com",
     "https://cdn.example.com?foo=1",
+    "https://cdn.example.com/?",
     "https://cdn.example.com#hash",
+    "https://cdn.example.com/#",
+    "https://cdn.example.com/a b",
     "https://cdn.example.com/a/../b",
     "https://cdn.example.com//bucket",
   ]) {
     const res = await putConfig({ ...config, directDownload: true, customDomain: bad });
     assert.equal(res.status, 400, `expected 400 for customDomain=${bad}`);
+    const errBody = await res.json() as { code?: string };
+    assert.equal(errBody.code, "INVALID_CUSTOM_DOMAIN", `expected INVALID_CUSTOM_DOMAIN for customDomain=${bad}`);
   }
 
   // Save valid customDomain (trailing slash normalized) with default signed mode.
@@ -367,4 +372,40 @@ test("environment variables S3_CUSTOM_DOMAIN and S3_CUSTOM_DOMAIN_PUBLIC load cl
   assert.equal(updated.secretAccessKeySet, true);
   assert.equal(updated.customDomain, "https://new-cdn.example.com");
   assert.equal(updated.customDomainPublic, false);
+  const row = getDb().prepare("SELECT value FROM system_settings WHERE key='attachmentStorage:config'").get() as { value: string };
+  assert.ok(!row.value.includes(config.secretAccessKey));
+
+  // Clearing customDomain explicitly must not silently resurrect S3_CUSTOM_DOMAIN on subsequent partial saves.
+  const cleared = writeObjectStorageConfig({ ...current, customDomain: "", customDomainPublic: false });
+  assert.equal(cleared.customDomain, "");
+  assert.equal(cleared.customDomainPublic, false);
+  const partialAfterClear = writeObjectStorageConfig({
+    enabled: true,
+    endpoint: current.endpoint,
+    region: current.region,
+    bucket: current.bucket,
+    accessKeyId: current.accessKeyId,
+    prefix: current.prefix,
+    directDownload: true,
+  });
+  assert.equal(partialAfterClear.customDomain, "");
+  assert.equal(partialAfterClear.customDomainPublic, false);
+
+  // Legacy persisted settings with useEnvSecret=true and missing customDomain fields inherit env defaults on read.
+  const legacyValue = JSON.stringify({
+    enabled: true,
+    useEnvSecret: true,
+    directDownload: true,
+    directPreview: false,
+    endpoint: config.endpoint,
+    region: "auto",
+    bucket: config.bucket,
+    accessKeyId: config.accessKeyId,
+    secretAccessKeyEnc: "",
+    prefix: "",
+  });
+  getDb().prepare("UPDATE system_settings SET value = ? WHERE key = 'attachmentStorage:config'").run(legacyValue);
+  const inherited = readObjectStorageConfigPublic();
+  assert.equal(inherited.customDomain, "https://env-cdn.example.com");
+  assert.equal(inherited.customDomainPublic, true);
 });

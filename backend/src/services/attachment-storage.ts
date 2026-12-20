@@ -106,7 +106,7 @@ export function validateS3CustomDomain(raw: string | undefined | null): string |
   if (!["http:", "https:"].includes(url.protocol)) {
     return "自定义域名仅支持 http:// 或 https:// 协议";
   }
-  if (url.username || url.password || url.search || url.hash) {
+  if (url.username || url.password || url.search || url.hash || normalized.includes("?") || normalized.includes("#")) {
     return "自定义域名不能包含凭据、查询参数或锚点";
   }
   if (!/^[a-z0-9.:[\]-]+$/i.test(url.host)) {
@@ -217,8 +217,12 @@ function readPersistedObjectStorageConfig(): (S3Config & { enabled: boolean; use
       enabled: parsed.enabled === true,
       directDownload: parsed.directDownload === true,
       directPreview: parsed.directPreview === true,
-      customDomain: normalizeS3CustomDomain(parsed.customDomain),
-      customDomainPublic: parsed.customDomainPublic === true,
+      customDomain: parsed.customDomain === undefined
+        ? (useEnvSecret ? envCfg.customDomain : "")
+        : normalizeS3CustomDomain(parsed.customDomain),
+      customDomainPublic: parsed.customDomainPublic === undefined
+        ? (useEnvSecret ? envCfg.customDomainPublic : false)
+        : parsed.customDomainPublic === true,
       endpoint: String(parsed.endpoint || "").trim().replace(/\/+$/, ""),
       region: String(parsed.region || "auto").trim() || "auto",
       bucket: String(parsed.bucket || "").trim(),

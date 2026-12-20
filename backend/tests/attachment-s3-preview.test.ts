@@ -150,21 +150,31 @@ test("the connection policy exposes only the configured origin and only with opt
 });
 
 test("DCC-006: S3 custom domain redirects direct previews in signed and public CDN modes while keeping restricted previews on the server", async () => {
-  writeObjectStorageConfig({ ...config, customDomain: "https://cdn.example.com/", customDomainPublic: false });
+  writeObjectStorageConfig({ ...config, directDownload: true, customDomain: "https://cdn.example.com/file-root///", customDomainPublic: false });
+  assert.equal(directAttachmentConnectOrigin(), "https://cdn.example.com");
   const signedImg = await app.request(signed("png") + "&w=320");
   assert.equal(signedImg.status, 302);
   const signedImgUrl = new URL(signedImg.headers.get("location")!);
   assert.equal(signedImgUrl.origin, "https://cdn.example.com");
-  assert.equal(signedImgUrl.pathname, "/notes/file.png");
+  assert.equal(signedImgUrl.pathname, "/file-root/notes/file.png");
   assert.equal(signedImgUrl.searchParams.get("response-content-disposition"), "inline");
   assert.equal(signedImgUrl.searchParams.get("response-content-type"), "image/png");
   assert.match(signedImgUrl.searchParams.get("X-Amz-Signature")!, /^[a-f0-9]{64}$/);
 
-  writeObjectStorageConfig({ ...config, customDomain: "https://cdn.example.com", customDomainPublic: true });
+  const signedFileLink = await app.request(signed("zip"));
+  assert.equal(signedFileLink.status, 302);
+  const signedFileLinkUrl = new URL(signedFileLink.headers.get("location")!);
+  assert.equal(signedFileLinkUrl.origin, "https://cdn.example.com");
+  assert.equal(signedFileLinkUrl.pathname, "/file-root/notes/file.zip");
+  assert.match(signedFileLinkUrl.searchParams.get("response-content-disposition")!, /^attachment;/);
+  assert.match(signedFileLinkUrl.searchParams.get("X-Amz-Signature")!, /^[a-f0-9]{64}$/);
+
+  writeObjectStorageConfig({ ...config, directDownload: true, customDomain: "https://cdn.example.com", customDomainPublic: true });
   for (const [reqUrl, expectedPath] of [
     [signed("png") + "&w=320", "/notes/file.png"],
     [signed("mp4") + "&inline=1", "/notes/file.mp4"],
     [signed("pdf") + "&inline=1", "/notes/file.pdf"],
+    [signed("zip"), "/notes/file.zip"],
   ]) {
     const res = await app.request(reqUrl);
     assert.equal(res.status, 302);
