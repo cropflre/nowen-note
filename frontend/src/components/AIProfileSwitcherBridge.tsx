@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { Bot, ChevronDown, Loader2 } from "lucide-react";
 import { aiProfiles, emitAIProfilesChanged, getAIProfilesScope, type AvailableAIProfiles, type AIProfileSelection } from "@/lib/aiProfiles";
+import { getPortalHostKey, removeOwnedPortalHostSafely } from "@/lib/safePortalHost";
 
 function getCopy() {
   const language = (localStorage.getItem("i18nextLng") || navigator.language || "").toLowerCase();
@@ -91,6 +92,8 @@ export default function AIProfileSwitcherBridge() {
       window.removeEventListener("nowen:mobile-local-mode-changed", reset);
       window.removeEventListener("storage", reset);
       if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+      removeOwnedPortalHostSafely(previousHostRef.current);
+      previousHostRef.current = null;
     };
   }, [reconcile, reload]);
 
@@ -115,7 +118,7 @@ export default function AIProfileSwitcherBridge() {
     }
   }, [selectedValue, switching, available, reload]);
 
-  if (!host) return null;
+  if (!host || !host.isConnected) return null;
 
   return createPortal(
     <label className="relative flex min-w-0 max-w-[220px] items-center">
@@ -144,5 +147,6 @@ export default function AIProfileSwitcherBridge() {
         : <ChevronDown size={12} className="pointer-events-none absolute right-2 text-tx-tertiary" />}
     </label>,
     host,
+    getPortalHostKey(host),
   );
 }

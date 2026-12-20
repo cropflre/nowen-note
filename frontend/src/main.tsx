@@ -34,7 +34,11 @@ import "./loading-experience.css";
 import "./note-appearance.css";
 import { resolveCurrentAppPathname } from "./lib/appPathNavigation";
 import { observeBootSplashReadiness, reportBootStage, whenBootSplashDismissed } from "./lib/bootSplash";
-import { installGlobalClientErrorCapture, recordClientError } from "./lib/clientErrorLog";
+import {
+  buildReactBoundaryErrorDetails,
+  installGlobalClientErrorCapture,
+  recordClientError,
+} from "./lib/clientErrorLog";
 import { installAttachmentLoadDiagnostics } from "./lib/attachmentLoadDiagnostics";
 
 reportBootStage("runtime");
@@ -85,14 +89,14 @@ class ApplicationBootErrorBoundary extends React.Component<
     return { failed: true };
   }
 
-  componentDidCatch(error: unknown) {
+  componentDidCatch(error: unknown, info?: React.ErrorInfo) {
     reportBootError("react-render", error, true);
     recordClientError({
       level: "error",
       source: "react_boundary",
       module: "app-root",
       message: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
-      details: error instanceof Error && error.stack ? { stack: error.stack.split(/\r?\n/).slice(0, 8).join("\n") } : undefined,
+      details: buildReactBoundaryErrorDetails(error, info?.componentStack),
     });
   }
 

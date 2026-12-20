@@ -14,6 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import { api, getBaseUrl, withSudo } from "@/lib/api";
+import { getPortalHostKey, removeOwnedPortalHostSafely } from "@/lib/safePortalHost";
 import { confirm as confirmDialog, prompt as promptDialog } from "@/components/ui/confirm";
 import { toast } from "@/lib/toast";
 import { runFullBackupJob } from "@/lib/fullBackupJobClient";
@@ -154,11 +155,15 @@ function findLegacyTransferSections(): {
 
 function restoreLegacySections(binding: ReturnType<typeof findLegacyTransferSections>): void {
   if (!binding) return;
-  binding.exportSection.style.display = binding.exportSection.dataset.nowenOriginalDisplay || "";
-  binding.importSection.style.display = binding.importSection.dataset.nowenOriginalDisplay || "";
-  delete binding.exportSection.dataset.nowenOriginalDisplay;
-  delete binding.importSection.dataset.nowenOriginalDisplay;
-  binding.host.remove();
+  if (binding.exportSection.isConnected) {
+    binding.exportSection.style.display = binding.exportSection.dataset.nowenOriginalDisplay || "";
+    delete binding.exportSection.dataset.nowenOriginalDisplay;
+  }
+  if (binding.importSection.isConnected) {
+    binding.importSection.style.display = binding.importSection.dataset.nowenOriginalDisplay || "";
+    delete binding.importSection.dataset.nowenOriginalDisplay;
+  }
+  removeOwnedPortalHostSafely(binding.host);
 }
 
 function useTransferHost(): HTMLElement | null {
@@ -496,5 +501,7 @@ function FullDataTransferPanel() {
 
 export default function SystemFullDataTransferBridge() {
   const host = useTransferHost();
-  return host ? createPortal(<FullDataTransferPanel />, host) : null;
+  return host && host.isConnected
+    ? createPortal(<FullDataTransferPanel />, host, getPortalHostKey(host))
+    : null;
 }

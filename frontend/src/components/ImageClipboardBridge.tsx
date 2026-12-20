@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardPaste, Copy, Scissors, X } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { getPortalHostKey, removeOwnedPortalHostSafely } from "@/lib/safePortalHost";
 import {
   buildImageClipboardPasteTransaction,
   createImageClipboardPayload,
@@ -81,6 +82,7 @@ export default function ImageClipboardBridge() {
   const [selectedEditor, setSelectedEditor] = useState<TiptapEditorLike | null>(null);
   const [clipboard, setClipboard] = useState<RuntimeClipboard | null>(null);
   const clipboardRef = useRef<RuntimeClipboard | null>(null);
+  const ownedHostRef = useRef<HTMLElement | null>(null);
   const applyingRef = useRef(false);
   const [bottomInset, setBottomInset] = useState(() => keyboardInset());
 
@@ -95,6 +97,7 @@ export default function ImageClipboardBridge() {
       frame = 0;
       const nextEditor = selectedImageEditor();
       const nextHost = nextEditor ? ensureClipboardHost() : null;
+      ownedHostRef.current = nextHost;
       setSelectedEditor((current) => current === nextEditor ? current : nextEditor);
       setHost((current) => current === nextHost ? current : nextHost);
 
@@ -115,7 +118,8 @@ export default function ImageClipboardBridge() {
       if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", schedule);
-      document.querySelectorAll<HTMLElement>(`[${CLIPBOARD_HOST_ATTR}="true"]`).forEach((node) => node.remove());
+      removeOwnedPortalHostSafely(ownedHostRef.current);
+      ownedHostRef.current = null;
     };
   }, [updateClipboard]);
 
@@ -233,7 +237,7 @@ export default function ImageClipboardBridge() {
     }
   }, [updateClipboard]);
 
-  const menu = host && selectedEditor
+  const menu = host && host.isConnected && selectedEditor
     ? createPortal(
         <div
           className="mt-2 grid grid-cols-2 gap-1.5"
@@ -256,6 +260,7 @@ export default function ImageClipboardBridge() {
           </button>
         </div>,
         host,
+        getPortalHostKey(host),
       )
     : null;
 

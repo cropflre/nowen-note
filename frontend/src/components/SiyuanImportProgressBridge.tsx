@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, CheckCircle, Loader2 } from "lucide-react";
+import { getPortalHostKey, removeOwnedPortalHostSafely } from "@/lib/safePortalHost";
 
 const NORMALIZED_INPUT_FLAG = "nowenSiyuanPackageNormalized";
 const PROGRESS_HOST_ATTRIBUTE = "data-nowen-siyuan-import-progress-host";
@@ -270,15 +271,16 @@ export default function SiyuanImportProgressBridge() {
     return () => {
       document.removeEventListener("change", onChangeCapture, true);
       clearHideTimer();
-      hostRef.current?.remove();
+      removeOwnedPortalHostSafely(hostRef.current);
       hostRef.current = null;
       panelRef.current = null;
     };
   }, []);
 
-  if (typeof document === "undefined" || !portalHost) return null;
+  if (typeof document === "undefined" || !portalHost || !portalHost.isConnected) return null;
   return createPortal(
     <AnimatePresence>{feedback ? <ProgressCard key="siyuan-package-inspection" state={feedback} /> : null}</AnimatePresence>,
     portalHost,
+    getPortalHostKey(portalHost),
   );
 }

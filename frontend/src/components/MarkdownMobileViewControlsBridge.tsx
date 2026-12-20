@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, FileCode } from "lucide-react";
+import { getPortalHostKey, removeOwnedPortalHostSafely } from "@/lib/safePortalHost";
 import { cn } from "@/lib/utils";
 
 interface MobileViewControlsTarget {
@@ -151,12 +152,14 @@ function sameTarget(a: MobileViewControlsTarget | null, b: MobileViewControlsTar
 
 export default function MarkdownMobileViewControlsBridge() {
   const [target, setTarget] = useState<MobileViewControlsTarget | null>(null);
+  const ownedHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let frame = 0;
     const reconcile = () => {
       frame = 0;
       const next = resolveTarget();
+      ownedHostRef.current = next?.host || null;
       setTarget((current) => sameTarget(current, next) ? current : next);
     };
     const schedule = () => {
@@ -178,12 +181,13 @@ export default function MarkdownMobileViewControlsBridge() {
       if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", schedule);
-      document.querySelectorAll<HTMLElement>(`[${HOST_ATTR}]`).forEach((host) => host.remove());
+      removeOwnedPortalHostSafely(ownedHostRef.current);
+      ownedHostRef.current = null;
       restoreOriginalGroups();
     };
   }, []);
 
-  if (!target) return null;
+  if (!target || !target.host.isConnected) return null;
 
   const buttonClass = (active: boolean) => cn(
     "flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors",
@@ -231,5 +235,6 @@ export default function MarkdownMobileViewControlsBridge() {
       </button>
     </>,
     target.host,
+    getPortalHostKey(target.host),
   );
 }

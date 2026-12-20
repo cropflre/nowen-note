@@ -130,6 +130,33 @@ function createId(): string {
   return `cerr-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+export function buildReactBoundaryErrorDetails(
+  error: unknown,
+  componentStack?: string | null,
+): Record<string, string> | undefined {
+  const details: Record<string, string> = {};
+  if (error instanceof Error && error.stack) {
+    const stack = error.stack
+      .split(/\r?\n/)
+      .slice(0, 8)
+      .join("\n")
+      .trim()
+      .slice(0, 900);
+    if (stack) details.stack = stack;
+  }
+  if (typeof componentStack === "string" && componentStack.trim()) {
+    const formatted = componentStack
+      .split(/\r?\n/)
+      .map((line) => line.trimEnd())
+      .filter((line) => line.trim().length > 0)
+      .slice(0, 12)
+      .join("\n")
+      .slice(0, 800);
+    if (formatted) details.componentStack = formatted;
+  }
+  return Object.keys(details).length > 0 ? details : undefined;
+}
+
 export function recordClientError(input: RecordClientErrorInput): ClientErrorLogEntry | null {
   try {
     const message = redactClientLogText(input.message, 600).trim();

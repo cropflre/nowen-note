@@ -19,6 +19,7 @@ import {
 import { confirm as confirmDialog, prompt as promptDialog } from "@/components/ui/confirm";
 import CollapsibleCard from "@/components/dataManagement/CollapsibleCard";
 import { getBaseUrl, withSudo } from "@/lib/api";
+import { getPortalHostKey } from "@/lib/safePortalHost";
 import { toast } from "@/lib/toast";
 
 const HOST_ATTR = "data-nowen-backup-webdav-host";
@@ -588,5 +589,7 @@ function BackupWebDavPanel() {
 
 export default function BackupWebDavBridge() {
   const host = useBackupHost();
-  return host ? createPortal(<BackupWebDavPanel />, host) : null;
+  return host && host.isConnected
+    ? createPortal(<BackupWebDavPanel />, host, getPortalHostKey(host))
+    : null;
 }

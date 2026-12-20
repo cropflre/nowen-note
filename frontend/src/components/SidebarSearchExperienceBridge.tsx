@@ -19,7 +19,13 @@ import {
   type MobileKnowledgeTreeViewMode,
 } from "@/lib/mobileKnowledgeTreeViewMode";
 
+import {
+  getPortalHostKey,
+  removeOwnedPortalHostSafely,
+} from "@/lib/safePortalHost";
+
 const SORT_SLOT_ATTRIBUTE = "data-knowledge-tree-sort-slot";
+const SORT_SLOT_OWNED_ATTRIBUTE = "data-knowledge-tree-sort-slot-owned";
 const MOBILE_TREE_SLOT_ATTRIBUTE = "data-mobile-knowledge-tree-classic-slot";
 const MOBILE_NAVIGATOR_SELECTOR = '[data-sidebar-variant="mobile"] [data-nowen-mobile-knowledge-tree="flat-navigation"]';
 let sortSlotSequence = 0;
@@ -119,7 +125,14 @@ function collectSortSlots(): HTMLElement[] {
     const treePanel = input.closest<HTMLElement>('[data-nowen-knowledge-tree="embedded"]');
     const compactToolbar = treePanel?.dataset.knowledgeTreeCompactToolbar === "true";
     if (compactToolbar) {
-      toolbar.querySelector<HTMLElement>(`[${SORT_SLOT_ATTRIBUTE}]`)?.remove();
+      // 仅对 Bridge 自建的槽位做延迟回收，绝不同步移除 React 托管或 Portal 仍在使用的 DOM 节点。
+      const ownedSlot = toolbar.querySelector<HTMLElement>(
+        `[${SORT_SLOT_ATTRIBUTE}][${SORT_SLOT_OWNED_ATTRIBUTE}="true"]`,
+      );
+      if (ownedSlot) {
+        ownedSlot.style.display = "none";
+        removeOwnedPortalHostSafely(ownedSlot);
+      }
       continue;
     }
     let slot = treePanel?.querySelector<HTMLElement>(
@@ -129,8 +142,11 @@ function collectSortSlots(): HTMLElement[] {
     if (!slot) {
       slot = document.createElement("span");
       slot.setAttribute(SORT_SLOT_ATTRIBUTE, "");
+      slot.setAttribute(SORT_SLOT_OWNED_ATTRIBUTE, "true");
       slot.className = "contents";
       toolbar.insertBefore(slot, filterSurface.nextSibling);
+    } else if (slot.hasAttribute(SORT_SLOT_OWNED_ATTRIBUTE)) {
+      slot.style.display = "";
     }
     if (!slot.dataset.knowledgeTreeSortSlotId) {
       slot.dataset.knowledgeTreeSortSlotId = `sort-slot-${++sortSlotSequence}`;
@@ -330,10 +346,10 @@ export default function SidebarSearchExperienceBridge() {
       <style data-mobile-markdown-keyboard-layout="">{MOBILE_MARKDOWN_KEYBOARD_LAYOUT_CSS}</style>
       <NoteAppearanceBridge />
       <TaskQuickCaptureBridge />
-      {sortSlots.map((slot) => createPortal(
+      {sortSlots.filter((slot) => slot.isConnected).map((slot) => createPortal(
         <KnowledgeTreeSortButton />,
         slot,
-        slot.dataset.knowledgeTreeSortSlotId,
+        slot.dataset.knowledgeTreeSortSlotId || getPortalHostKey(slot),
       ))}
       {mobileModeSurfaces.map((surface) => (
         <MobileKnowledgeTreeModeSurface key={surface.id} surface={surface} />

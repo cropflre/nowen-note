@@ -14,8 +14,9 @@
  *   - resetKey 变化时自动重置（用 activeNote.id 作 key，切笔记自动重置）；
  *   - 把 error 与诊断窗口对象一起暴露到 console，方便排查。
  */
-import { Component, type ReactNode } from "react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
 
 interface Props {
   /** 切换它会让 boundary 自动重置；通常传 activeNote.id */
@@ -111,9 +112,15 @@ export class EditorErrorBoundary extends Component<Props, State> {
     return { error };
   }
 
-  componentDidCatch(error: Error, info: any) {
-    // 这里只打日志，不上报；正式监控可以后续接入
+  componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[EditorErrorBoundary] caught:", error, info);
+    recordClientError({
+      level: "error",
+      source: "react_boundary",
+      module: "editor",
+      message: `${error.name || "Error"}: ${error.message || "Editor render failed"}`,
+      details: buildReactBoundaryErrorDetails(error, info?.componentStack),
+    });
     // 把脏 doc 也提示一下，便于 console 里直接 inspect
     try {
       const dirty = (window as any).__lastDirtyDoc;

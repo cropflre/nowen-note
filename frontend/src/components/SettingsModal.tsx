@@ -53,7 +53,7 @@ import { detectShortcutSurface } from "@/lib/shortcutRegistry";
 import HotUpdateStatusCard from "./settings/HotUpdateStatusCard";
 import NowenEcosystemPanel from "./settings/NowenEcosystemPanel";
 import LogsSettingsPanel from "./settings/LogsSettingsPanel";
-import { recordClientError } from "@/lib/clientErrorLog";
+import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
 import {
   PlayfulSegmentedControl,
   SettingsBentoCard,
@@ -107,10 +107,7 @@ class PanelErrorBoundary extends React.Component<
       source: "react_boundary",
       module: "settings-modal",
       message: `${error.name || "Error"}: ${error.message || "Settings panel render failed"}`,
-      details: {
-        stack: error.stack ? error.stack.split(/\r?\n/).slice(0, 8).join("\n") : undefined,
-        componentStack: info.componentStack ? info.componentStack.slice(0, 600) : undefined,
-      },
+      details: buildReactBoundaryErrorDetails(error, info.componentStack),
     });
   }
   render() {
