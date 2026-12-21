@@ -18,6 +18,7 @@ on:
       - frontend/src/components/tasks/TaskDetailPanel.tsx
       - frontend/src/components/tasks/useReminderNotifier.ts
       - frontend/src/lib/api.impl.ts
+      - frontend/src/lib/api/**
       - frontend/src/lib/taskNotificationSchedule.ts
       - frontend/src/lib/taskNotifications.ts
       - frontend/src/lib/__tests__/taskNotificationSchedule.test.ts
@@ -42,6 +43,7 @@ on:
       - frontend/src/components/tasks/TaskDetailPanel.tsx
       - frontend/src/components/tasks/useReminderNotifier.ts
       - frontend/src/lib/api.impl.ts
+      - frontend/src/lib/api/**
       - frontend/src/lib/taskNotificationSchedule.ts
       - frontend/src/lib/taskNotifications.ts
       - frontend/src/lib/__tests__/taskNotificationSchedule.test.ts

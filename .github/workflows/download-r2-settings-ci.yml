@@ -9,6 +9,7 @@ on:
       - 'frontend/src/components/DownloadPanel.tsx'
       - 'frontend/src/components/__tests__/DownloadPanel.r2.test.tsx'
       - 'frontend/src/lib/api.impl.ts'
+      - 'frontend/src/lib/api/**'
       - 'frontend/src/i18n/**'
       - '.github/workflows/download-r2-settings-ci.yml'
   push:
@@ -20,6 +21,7 @@ on:
       - 'frontend/src/components/DownloadPanel.tsx'
       - 'frontend/src/components/__tests__/DownloadPanel.r2.test.tsx'
       - 'frontend/src/lib/api.impl.ts'
+      - 'frontend/src/lib/api/**'
       - 'frontend/src/i18n/**'
       - '.github/workflows/download-r2-settings-ci.yml'
 

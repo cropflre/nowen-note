@@ -36,6 +36,7 @@ on:
       - "frontend/src/components/__tests__/AutomationCenter.i18n.test.tsx"
       - "frontend/src/lib/__tests__/taskComposerApi.test.ts"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/api/**"
       - "frontend/src/i18n/locales/*.json"
       - "frontend/e2e/agent.spec.ts"
       - "frontend/playwright.agent.config.ts"

@@ -17,6 +17,8 @@ on:
       - "frontend/src/lib/bootSplash.ts"
       - "frontend/src/lib/authSession.ts"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/api/**"
+      - "frontend/src/lib/__tests__/apiComposition.test.ts"
       - "frontend/src/lib/pluginApi.ts"
       - "frontend/src/lib/sameTurnRead.ts"
       - "frontend/src/lib/useSyncIndicator.ts"
@@ -65,6 +67,8 @@ on:
       - "frontend/src/lib/bootSplash.ts"
       - "frontend/src/lib/authSession.ts"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/api/**"
+      - "frontend/src/lib/__tests__/apiComposition.test.ts"
       - "frontend/src/lib/pluginApi.ts"
       - "frontend/src/lib/sameTurnRead.ts"
       - "frontend/src/lib/useSyncIndicator.ts"
@@ -130,6 +134,7 @@ jobs:
         run: >-
           npm run test:run --
           src/lib/__tests__/startupReads.test.ts
+          src/lib/__tests__/apiComposition.test.ts
           src/lib/__tests__/useSyncIndicator.refresh.test.tsx
           src/lib/__tests__/workspaceRefreshBridge.test.ts
           src/components/__tests__/NativeSyncRefresh.test.tsx

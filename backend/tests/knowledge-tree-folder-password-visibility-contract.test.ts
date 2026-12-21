@@ -4,7 +4,7 @@ import test from "node:test";
 
 const noteGuard = readFileSync(new URL("../src/middleware/knowledgeCapabilityGuard.ts", import.meta.url), "utf8");
 const searchGuard = readFileSync(new URL("../src/middleware/knowledgeSearchCapabilityGuard.ts", import.meta.url), "utf8");
-const frontendApi = readFileSync(new URL("../../frontend/src/lib/api.impl.ts", import.meta.url), "utf8");
+const frontendApi = readFileSync(new URL("../../frontend/src/lib/api/client.ts", import.meta.url), "utf8");
 
 test("folder password visibility is enforced by note and search guards", () => {
   assert.match(noteGuard, /canViewNoteThroughFolderPasswords/);

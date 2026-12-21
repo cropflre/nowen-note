@@ -19,6 +19,7 @@ on:
       - "frontend/src/components/__tests__/FileManagerPublicOriginContract.test.ts"
       - "frontend/src/hooks/useSiteSettings.tsx"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/api/**"
       - "docker-compose.yml"
       - ".env.example"
       - ".github/workflows/file-public-origin-ci.yml"
@@ -36,6 +37,7 @@ on:
       - "frontend/src/components/__tests__/FileManagerPublicOriginContract.test.ts"
       - "frontend/src/hooks/useSiteSettings.tsx"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/api/**"
       - ".github/workflows/file-public-origin-ci.yml"
 
 # Targeted regressions plus full typechecks keep public-link changes from hiding unrelated branch breakage.

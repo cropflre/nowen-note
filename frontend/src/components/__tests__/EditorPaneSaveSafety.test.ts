@@ -25,7 +25,7 @@ const tiptapEditorSource = readFileSync(
 );
 
 const apiSource = readFileSync(
-  path.resolve(__dirname, "../../lib/api.impl.ts"),
+  path.resolve(__dirname, "../../lib/api/sharing.ts"),
   "utf8",
 );
 

@@ -9,6 +9,7 @@ on:
       - 'backend/tests/journal-archive-tree.test.ts'
       - 'backend/tests/journal-archive-routes.test.ts'
       - 'frontend/src/lib/api.impl.ts'
+      - 'frontend/src/lib/api/**'
       - 'frontend/src/components/daily-records/**'
       - '.github/workflows/journal-archive-ci.yml'
   workflow_dispatch:

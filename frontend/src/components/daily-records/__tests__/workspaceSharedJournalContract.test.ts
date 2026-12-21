@@ -7,7 +7,7 @@ function source(relativeUrl: string): string {
 
 describe("workspace shared journal contract", () => {
   it("exposes workspace check and resolve APIs", () => {
-    const api = source("../../../lib/api.impl.ts");
+    const api = source("../../../lib/api/journals.ts");
     expect(api).toContain("getOrCreateWorkspace:");
     expect(api).toContain("checkWorkspace:");
     expect(api).toContain("/journals/workspace/");

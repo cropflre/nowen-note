@@ -17,6 +17,7 @@ on:
       - "backend/scripts/files-assets-qa-server.mjs"
       - "scripts/run-files-assets-qa-server.mjs"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/api/**"
       - "frontend/src/lib/attachmentUpload*"
       - "frontend/src/lib/mobileSync*"
       - "frontend/src/lib/nativeLocal*"

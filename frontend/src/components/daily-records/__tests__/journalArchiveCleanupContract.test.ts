@@ -7,7 +7,7 @@ function source(relativeUrl: string): string {
 
 describe("journal archive cleanup contract", () => {
   it("exposes preview, apply and restore APIs", () => {
-    const api = source("../../../lib/api.impl.ts");
+    const api = source("../../../lib/api/journals.ts");
     expect(api).toContain("previewArchiveCleanup:");
     expect(api).toContain('"/journals/cleanup-preview"');
     expect(api).toContain("cleanupArchive:");

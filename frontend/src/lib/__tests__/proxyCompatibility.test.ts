@@ -7,7 +7,7 @@ import {
   getResolvedWebSocketUrl,
 } from "../serverUrl";
 
-const apiSource = fs.readFileSync(path.resolve(__dirname, "../api.impl.ts"), "utf8");
+const apiSource = fs.readFileSync(path.resolve(__dirname, "../api/serverProbe.ts"), "utf8");
 const loginSource = fs.readFileSync(path.resolve(__dirname, "../../components/LoginPage.tsx"), "utf8");
 const loginRequestSource = fs.readFileSync(path.resolve(__dirname, "../loginRequest.ts"), "utf8");
 const backendSource = fs.readFileSync(path.resolve(__dirname, "../../../../backend/src/index.ts"), "utf8");

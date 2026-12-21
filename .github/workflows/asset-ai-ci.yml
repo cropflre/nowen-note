@@ -20,6 +20,7 @@ on:
       - "frontend/src/components/attachmentDetail/**"
       - "frontend/src/lib/assetAI.ts"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/api/**"
       - "frontend/src/lib/mobileLocalModuleBridge.ts"
       - "frontend/src/hooks/useFileToolDialog.ts"
       - "frontend/playwright.files-assets.config.ts"

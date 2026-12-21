@@ -8,7 +8,7 @@ function source(relativeUrl: string): string {
 describe("journal enhancement contract", () => {
   it("keeps journals on note storage while exposing a lightweight filterable archive", () => {
     const archive = source("../../JournalArchive.tsx");
-    const api = source("../../../lib/api.impl.ts");
+    const api = source("../../../lib/api/journals.ts");
     expect(archive).toContain("api.journals.list({");
     expect(archive).toContain('placeholder="搜索日记"');
     expect(archive).toContain("全部心情");

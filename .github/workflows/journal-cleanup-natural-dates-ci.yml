@@ -18,6 +18,7 @@ on:
       - frontend/src/components/daily-records/__tests__/markdownDailyRecordSlashCommands.test.tsx
       - frontend/src/components/daily-records/__tests__/journalArchiveCleanupContract.test.ts
       - frontend/src/lib/api.impl.ts
+      - frontend/src/lib/api/**
       - frontend/src/lib/dailyRecordCommandDefinitions.ts
       - frontend/src/lib/__tests__/dailyRecordCommandDefinitions.test.ts
       - .github/workflows/journal-cleanup-natural-dates-ci.yml

@@ -18,6 +18,7 @@ on:
       - backend/tests/journal-archive-cleanup.test.ts
       - backend/tests/journal-archive-cleanup-routes.test.ts
       - frontend/src/lib/api.impl.ts
+      - frontend/src/lib/api/**
       - frontend/src/lib/journalScope.ts
       - frontend/src/lib/__tests__/journalScope.test.ts
       - frontend/src/components/daily-records/DailyRecordsHub.tsx

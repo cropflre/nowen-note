@@ -46,6 +46,7 @@ on:
       - "backend/tests/request-error-contract.test.ts"
       - "frontend/src/lib/httpError.ts"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/lib/api/**"
       - "frontend/src/lib/fullBackupJobClient.ts"
       - "frontend/src/lib/supportError.ts"
       - "frontend/src/lib/uploadRequest.ts"
