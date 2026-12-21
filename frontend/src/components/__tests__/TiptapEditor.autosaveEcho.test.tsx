@@ -174,6 +174,31 @@ describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([10_000, 100_000])("长文 %i 字连续输入复用未修改段落，自动保存一次后可切换笔记", async (size) => {
+    const lines = Array.from({ length: size / 100 }, (_, index) => String(index).padEnd(100, "文"));
+    await mount(makeNote("long", bodyOf(...lines)));
+    const firstParagraph = editor().state.doc.firstChild;
+    const firstElement = editor().view.dom.querySelector("p");
+    expect(firstElement).not.toBeNull();
+
+    const suffix = "连续输入测试";
+    for (const character of suffix) {
+      await act(async () => { type(character); });
+      expect(editor().state.doc.firstChild).toBe(firstParagraph);
+      expect(editor().view.dom.querySelector("p")).toBe(firstElement);
+    }
+    expect(emitted).toHaveLength(0);
+    await autosave();
+    expect(savedTexts()).toEqual([lines.join("\n") + suffix]);
+
+    await act(async () => { setNote(makeNote("short", bodyOf("下一篇"))); });
+    await nextFrame();
+    await autosave();
+    expect(text()).toBe("下一篇");
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]._noteId).toBe("long");
+  });
+
   it("DCC-002: 输入法组合超过自动保存延迟后，结束输入仍只保存一次完整正文", async () => {
     await mount(makeNote("ime", bodyOf("")));
     const { view } = editor();

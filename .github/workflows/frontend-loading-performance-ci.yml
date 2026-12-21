@@ -20,6 +20,17 @@ on:
       - "frontend/src/components/NoteList.tsx"
       - "frontend/src/components/noteList/**"
       - "frontend/src/lib/offlineRead.ts"
+      - "frontend/src/lib/localStore.ts"
+      - "frontend/src/lib/knowledgeTreeModel.ts"
+      - "frontend/src/lib/knowledgeTreeSort.ts"
+      - "frontend/src/lib/sharedKnowledgeTree.ts"
+      - "frontend/src/lib/__tests__/knowledgeTreePerformance.test.ts"
+      - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
+      - "frontend/src/components/EditorPane.tsx"
+      - "frontend/src/components/editorPane/**"
+      - "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx"
+      - "frontend/src/components/__tests__/EditorPaneRuntimeLayout.test.tsx"
       - "frontend/src/components/__tests__/NoteListReveal.test.tsx"
       - "frontend/src/components/__tests__/VirtualNoteListViewport.test.ts"
       - "frontend/src/lib/__tests__/offlineNotePages.test.ts"
@@ -51,6 +62,9 @@ on:
       - "frontend/src/lib/__tests__/pasteRouting*.test.ts"
       - "frontend/src/lib/__tests__/startupChunkingContract.test.ts"
       - "backend/src/index.ts"
+      - "backend/src/db/schema.ts"
+      - "backend/src/routes/notes.ts"
+      - "backend/tests/note-list-recent-limit.test.ts"
       - "backend/src/index.hardened.ts"
       - "backend/src/lib/static-asset-response.ts"
       - "backend/src/runtime/static-precompressed-assets.ts"
@@ -76,6 +90,17 @@ on:
       - "frontend/src/components/NoteList.tsx"
       - "frontend/src/components/noteList/**"
       - "frontend/src/lib/offlineRead.ts"
+      - "frontend/src/lib/localStore.ts"
+      - "frontend/src/lib/knowledgeTreeModel.ts"
+      - "frontend/src/lib/knowledgeTreeSort.ts"
+      - "frontend/src/lib/sharedKnowledgeTree.ts"
+      - "frontend/src/lib/__tests__/knowledgeTreePerformance.test.ts"
+      - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
+      - "frontend/src/components/EditorPane.tsx"
+      - "frontend/src/components/editorPane/**"
+      - "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx"
+      - "frontend/src/components/__tests__/EditorPaneRuntimeLayout.test.tsx"
       - "frontend/src/components/__tests__/NoteListReveal.test.tsx"
       - "frontend/src/components/__tests__/VirtualNoteListViewport.test.ts"
       - "frontend/src/lib/__tests__/offlineNotePages.test.ts"
@@ -107,6 +132,9 @@ on:
       - "frontend/src/lib/__tests__/pasteRouting*.test.ts"
       - "frontend/src/lib/__tests__/startupChunkingContract.test.ts"
       - "backend/src/index.ts"
+      - "backend/src/db/schema.ts"
+      - "backend/src/routes/notes.ts"
+      - "backend/tests/note-list-recent-limit.test.ts"
       - "backend/src/index.hardened.ts"
       - "backend/src/lib/static-asset-response.ts"
       - "backend/src/runtime/static-precompressed-assets.ts"
@@ -142,14 +170,11 @@ jobs:
       - run: npm ci
       - name: Startup chunking and iOS WebKit contracts
         run: npm run test:run -- src/lib/__tests__/startupChunkingContract.test.ts src/lib/__tests__/iosWebKitStartupContract.test.ts src/lib/__tests__/runtimePrelude.test.ts src/lib/__tests__/remoteWebStartup.test.ts src/lib/__tests__/authSession.test.ts
-      - name: Login, note lists, autosave and reconnect request counts
+      - name: Startup, note lists, knowledge tree and long document baselines
+        run: npm run perf:baseline -- --reporter=default --reporter=json --outputFile=performance-baseline.json
+      - name: Autosave and reconnect request counts
         run: >-
           npm run test:run --
-          src/lib/__tests__/startupReads.test.ts
-          src/lib/__tests__/apiComposition.test.ts
-          src/components/__tests__/NoteListReveal.test.tsx
-          src/components/__tests__/VirtualNoteListViewport.test.ts
-          src/lib/__tests__/offlineNotePages.test.ts
           src/lib/__tests__/useSyncIndicator.refresh.test.tsx
           src/lib/__tests__/workspaceRefreshBridge.test.ts
           src/components/__tests__/NativeSyncRefresh.test.tsx
@@ -217,6 +242,7 @@ jobs:
         with:
           name: frontend-loading-report-${{ github.sha }}
           path: |
+            frontend/performance-baseline.json
             frontend/dist/.vite/manifest.json
             frontend/dist/bundle-report.json
           if-no-files-found: warn
@@ -238,6 +264,8 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - name: Note page index, projection and cursor checks
+        run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/note-list-recent-limit.test.ts
       - name: Static delivery tests
         run: node --import tsx --test tests/static-asset-response.test.ts tests/static-precompressed-assets.test.ts
       - name: Backend typecheck

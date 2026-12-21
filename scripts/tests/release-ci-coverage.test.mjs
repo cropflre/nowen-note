@@ -36,7 +36,12 @@ test("release pushes exercise core paths even when only one source file changes"
     ],
     "backup-restore-integrity-ci.yml": ["backend/src/runtime/backup-restore-large-archive.ts"],
     "android-local-first-ci.yml": ["frontend/src/lib/nativeLocalRepository.ts"],
-    "frontend-loading-performance-ci.yml": ["frontend/src/main.tsx"],
+    "frontend-loading-performance-ci.yml": [
+      "frontend/src/main.tsx", "frontend/src/lib/api/client.ts", "frontend/src/lib/localStore.ts",
+      "frontend/src/components/noteList/useNoteListQuery.ts", "frontend/src/lib/knowledgeTreeSort.ts",
+      "frontend/src/components/tiptap/editorContent.ts", "frontend/src/components/editorPane/useEditorSave.ts",
+      "backend/src/db/schema.ts", "backend/src/routes/notes.ts",
+    ],
     "issue-577-note-switch-performance-ci.yml": ["frontend/src/components/EditorPaneRuntime.tsx"],
   };
   for (const [name, files] of Object.entries(examples)) {
