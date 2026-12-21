@@ -201,6 +201,8 @@ export interface FinanceSubscription {
   cycle: FinanceSubscriptionCycle;
   cycleDays: number | null;
   startedOn: string | null;
+  endedOn?: string | null;
+  totalCount?: number | null;
   nextDueOn: string | null;
   daysUntilDue: number | null;
   autoRenew: boolean;
@@ -260,6 +262,8 @@ export interface FinanceSubscriptionInput {
   cycle?: FinanceSubscriptionCycle;
   cycleDays?: number | null;
   startedOn?: string | null;
+  endedOn?: string | null;
+  totalCount?: number | null;
   nextDueOn?: string | null;
   autoRenew?: boolean;
   accountId?: string | null;

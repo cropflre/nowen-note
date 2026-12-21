@@ -413,6 +413,16 @@ function SubscriptionDetailModal({
                 {detail.accountName}
               </span>
             )}
+            {detail.endedOn && (
+              <span className="rounded-full bg-app-hover px-2.5 py-0.5 text-[11px] tabular-nums text-tx-secondary">
+                {t("finance.subscriptions.card.endedOnTag", { date: detail.endedOn })}
+              </span>
+            )}
+            {detail.totalCount && (
+              <span className="rounded-full bg-app-hover px-2.5 py-0.5 text-[11px] tabular-nums text-tx-secondary">
+                {t("finance.subscriptions.card.totalCountProgress", { done: detail.stats.count, total: detail.totalCount })}
+              </span>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -586,7 +596,9 @@ function SubscriptionCard({
               <Money cents={stats?.totalCents ?? 0} />
             </div>
             <div className="text-[10px] text-tx-tertiary">
-              {t("finance.subscriptions.card.count", { count: stats?.count ?? 0 })}
+              {sub.totalCount
+                ? t("finance.subscriptions.card.totalCountProgress", { done: stats?.count ?? 0, total: sub.totalCount })
+                : t("finance.subscriptions.card.count", { count: stats?.count ?? 0 })}
             </div>
           </div>
         </div>
@@ -598,6 +610,7 @@ function SubscriptionCard({
               ? t("finance.subscriptions.card.lastPaid", { date: stats.lastOn, amount: format(stats.lastAmountCents) })
               : [
                   sub.autoRenew ? t("finance.subscriptions.card.autoRenewTag") : t("finance.subscriptions.card.manualRenewTag"),
+                  sub.endedOn ? t("finance.subscriptions.card.endedOnTag", { date: sub.endedOn }) : null,
                   sub.accountName,
                   sub.keywords.length > 0 ? sub.keywords.slice(0, 2).join(" / ") : null,
                 ].filter(Boolean).join(" · ")}

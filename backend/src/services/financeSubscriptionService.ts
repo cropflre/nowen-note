@@ -36,6 +36,8 @@ interface SubscriptionRow {
   cycle: SubscriptionCycle;
   cycleDays: number | null;
   startedOn: string | null;
+  endedOn: string | null;
+  totalCount: number | null;
   nextDueOn: string | null;
   autoRenew: number;
   accountId: string | null;
@@ -124,6 +126,8 @@ export interface SubscriptionPublic {
   cycle: SubscriptionCycle;
   cycleDays: number | null;
   startedOn: string | null;
+  endedOn: string | null;
+  totalCount: number | null;
   nextDueOn: string | null;
   daysUntilDue: number | null;
   autoRenew: boolean;
@@ -212,6 +216,20 @@ function parseRemindDays(raw: unknown): number | null {
   return raw;
 }
 
+function parseTotalCount(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 1 || raw > 999) {
+    throw bad("BAD_REQUEST", "totalCount must be an integer between 1 and 999");
+  }
+  return raw;
+}
+
+function assertValidDateRange(startedOn: string | null, endedOn: string | null): void {
+  if (startedOn && endedOn && endedOn < startedOn) {
+    throw bad("INVALID_DATE", "endedOn cannot be earlier than startedOn");
+  }
+}
+
 function publicPayment(row: PaymentRow): SubscriptionPaymentPublic {
   return {
     id: row.id,
@@ -236,6 +254,8 @@ function publicSubscription(row: SubscriptionRow, today: string, stats?: Subscri
     cycle: row.cycle,
     cycleDays: row.cycleDays ?? null,
     startedOn: row.startedOn ?? null,
+    endedOn: row.endedOn ?? null,
+    totalCount: row.totalCount ?? null,
     nextDueOn: row.nextDueOn ?? null,
     daysUntilDue,
     autoRenew: Boolean(row.autoRenew),
@@ -539,6 +559,9 @@ export class FinanceSubscriptionService {
     const cycleDays = parseCycleDays(cycle, body.cycleDays);
 
     const startedOn = optionalDate(body.startedOn, "startedOn");
+    const endedOn = optionalDate(body.endedOn, "endedOn");
+    assertValidDateRange(startedOn, endedOn);
+    const totalCount = parseTotalCount(body.totalCount);
     const nextDueOn = optionalDate(body.nextDueOn, "nextDueOn");
     const autoRenew = body.autoRenew ? 1 : 0;
     const accountId = this.assertOwnedAccount(typeof body.accountId === "string" && body.accountId.trim() ? body.accountId.trim() : null);
@@ -557,12 +580,12 @@ export class FinanceSubscriptionService {
     this.db.prepare(`
       INSERT INTO finance_subscriptions (
         id, userId, name, kind, amountCents, cycle, cycleDays,
-        startedOn, nextDueOn, autoRenew, accountId, categoryId,
+        startedOn, endedOn, totalCount, nextDueOn, autoRenew, accountId, categoryId,
         matchKeywords, remindDaysBefore, status, note, tagsJson, sortOrder
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, this.userId, name, kind, amountCents, cycle, cycleDays,
-      startedOn, nextDueOn, autoRenew, accountId, categoryId,
+      startedOn, endedOn, totalCount, nextDueOn, autoRenew, accountId, categoryId,
       matchKeywords, remindDaysBefore, status, note, JSON.stringify(tags), sortOrder,
     );
 
@@ -589,6 +612,9 @@ export class FinanceSubscriptionService {
       : null;
 
     const startedOn = body.startedOn !== undefined ? optionalDate(body.startedOn, "startedOn") : existing.startedOn;
+    const endedOn = body.endedOn !== undefined ? optionalDate(body.endedOn, "endedOn") : existing.endedOn;
+    assertValidDateRange(startedOn, endedOn);
+    const totalCount = body.totalCount !== undefined ? parseTotalCount(body.totalCount) : existing.totalCount;
     const nextDueOn = body.nextDueOn !== undefined ? optionalDate(body.nextDueOn, "nextDueOn") : existing.nextDueOn;
     const autoRenew = body.autoRenew !== undefined ? (body.autoRenew ? 1 : 0) : existing.autoRenew;
     const accountId = body.accountId !== undefined
@@ -612,13 +638,13 @@ export class FinanceSubscriptionService {
     this.db.prepare(`
       UPDATE finance_subscriptions
       SET name = ?, kind = ?, amountCents = ?, cycle = ?, cycleDays = ?,
-          startedOn = ?, nextDueOn = ?, autoRenew = ?, accountId = ?, categoryId = ?,
+          startedOn = ?, endedOn = ?, totalCount = ?, nextDueOn = ?, autoRenew = ?, accountId = ?, categoryId = ?,
           matchKeywords = ?, remindDaysBefore = ?, status = ?, note = ?, tagsJson = ?,
           sortOrder = ?, updatedAt = datetime('now')
       WHERE id = ? AND userId = ? AND deletedAt IS NULL
     `).run(
       name, kind, amountCents, cycle, cycleDays,
-      startedOn, nextDueOn, autoRenew, accountId, categoryId,
+      startedOn, endedOn, totalCount, nextDueOn, autoRenew, accountId, categoryId,
       matchKeywords, remindDaysBefore, status, note, tagsJson,
       sortOrder, id, this.userId,
     );
@@ -678,9 +704,23 @@ export class FinanceSubscriptionService {
     }
 
     const baseDate = existing.nextDueOn && isDateKey(existing.nextDueOn) ? existing.nextDueOn : paidOn;
-    const nextDueOn = explicitNextDueOn !== undefined
+    let nextDueOn: string | null = explicitNextDueOn !== undefined
       ? explicitNextDueOn
       : advanceSubscriptionDate(baseDate, existing.cycle, existing.cycleDays);
+    let nextStatus: SubscriptionStatus = existing.status;
+
+    const existingPaymentCount = (this.db.prepare(
+      "SELECT COUNT(*) AS count FROM finance_subscription_payments WHERE subscriptionId = ? AND userId = ? AND deletedAt IS NULL",
+    ).get(id, this.userId) as { count: number }).count;
+
+    if (explicitNextDueOn === undefined) {
+      const reachedCount = existing.totalCount !== null && existingPaymentCount + 1 >= existing.totalCount;
+      const passedEnd = existing.endedOn !== null && nextDueOn !== null && nextDueOn > existing.endedOn;
+      if (reachedCount || passedEnd) {
+        nextStatus = "ended";
+        nextDueOn = null;
+      }
+    }
 
     const paymentId = crypto.randomUUID();
     let createdTx: unknown = null;
@@ -709,9 +749,9 @@ export class FinanceSubscriptionService {
 
       this.db.prepare(`
         UPDATE finance_subscriptions
-        SET nextDueOn = ?, updatedAt = datetime('now')
+        SET nextDueOn = ?, status = ?, updatedAt = datetime('now')
         WHERE id = ? AND userId = ? AND deletedAt IS NULL
-      `).run(nextDueOn, id, this.userId);
+      `).run(nextDueOn, nextStatus, id, this.userId);
     });
     runTx();
 

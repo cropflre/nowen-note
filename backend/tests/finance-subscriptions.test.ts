@@ -212,3 +212,65 @@ test("subscription CRUD, grouped ended status, withStats reconciliation, renew a
   assert.equal(delRes.status, 200);
   assert.equal((await alice("GET", `/finance/subscriptions/${subId}`)).status, 404);
 });
+
+test("subscription endedOn and totalCount validation and auto-ending on renewal", async () => {
+  // 结束日期早于开始日期时拒绝
+  const badRange = await alice("POST", "/finance/subscriptions", {
+    name: "非法范围",
+    startedOn: "2026-12-21",
+    endedOn: "2026-12-01",
+  });
+  assert.equal(badRange.status, 400);
+
+  // 非法次数拒绝
+  const badCount = await alice("POST", "/finance/subscriptions", {
+    name: "非法次数",
+    totalCount: 0,
+  });
+  assert.equal(badCount.status, 400);
+
+  // 按次数订阅：共 2 次，第 2 次续费后自动结束
+  const countSubRes = await alice("POST", `/finance/subscriptions?today=${TODAY}`, {
+    name: "限时连包",
+    amountCents: 1500,
+    cycle: "monthly",
+    startedOn: "2026-12-01",
+    endedOn: "2027-02-01",
+    totalCount: 2,
+    nextDueOn: "2027-01-01",
+  });
+  assert.equal(countSubRes.status, 201);
+  assert.equal(countSubRes.json.endedOn, "2027-02-01");
+  assert.equal(countSubRes.json.totalCount, 2);
+
+  const firstRenew = await alice("POST", `/finance/subscriptions/${countSubRes.json.id}/renew?today=${TODAY}`, {
+    paidOn: "2027-01-01",
+  });
+  assert.equal(firstRenew.status, 200);
+  assert.equal(firstRenew.json.subscription.status, "active");
+  assert.equal(firstRenew.json.subscription.nextDueOn, "2027-02-01");
+
+  const secondRenew = await alice("POST", `/finance/subscriptions/${countSubRes.json.id}/renew?today=${TODAY}`, {
+    paidOn: "2027-02-01",
+  });
+  assert.equal(secondRenew.status, 200);
+  assert.equal(secondRenew.json.subscription.status, "ended");
+  assert.equal(secondRenew.json.subscription.nextDueOn, null);
+
+  // 按结束日期订阅：推进后超出 endedOn 时自动结束
+  const endDateSubRes = await alice("POST", `/finance/subscriptions?today=${TODAY}`, {
+    name: "季卡会员",
+    amountCents: 3000,
+    cycle: "monthly",
+    startedOn: "2026-12-01",
+    endedOn: "2027-01-15",
+    nextDueOn: "2027-01-01",
+  });
+  assert.equal(endDateSubRes.status, 201);
+  const finalRenew = await alice("POST", `/finance/subscriptions/${endDateSubRes.json.id}/renew?today=${TODAY}`, {
+    paidOn: "2027-01-01",
+  });
+  assert.equal(finalRenew.status, 200);
+  assert.equal(finalRenew.json.subscription.status, "ended");
+  assert.equal(finalRenew.json.subscription.nextDueOn, null);
+});

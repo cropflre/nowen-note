@@ -38,6 +38,7 @@ import { taskComposerMigration } from "./taskComposerMigration.js";
 import { financeCategoryParentMigration } from "./financeCategoryParentMigration.js";
 import { financeMigration } from "./financeMigration.js";
 import { financeSubscriptionsMigration } from "./financeSubscriptionsMigration.js";
+import { financeSubscriptionEndMigration } from "./financeSubscriptionEndMigration.js";
 import { financeBillImportsMigration } from "./financeBillImportsMigration.js";
 import { financeStatementImportsMigration } from "./financeStatementImportsMigration.js";
 import { novelStudioMigration } from "./novelStudioMigration.js";
@@ -500,6 +501,7 @@ export const MIGRATIONS: Migration[] = [
   copiedAttachmentRepairMigration,
   diaryAttachmentSyncMigration,
   taskAttachmentSyncMigration,
+  financeSubscriptionEndMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

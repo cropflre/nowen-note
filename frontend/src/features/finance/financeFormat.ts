@@ -2,7 +2,7 @@
  * 财务前端纯函数：元 ↔ 分的精确转换（只做字符串解析，不做浮点乘法）、脱敏、分组。
  * 物品折旧/日均成本等指标由后端统一计算并随响应返回，前端不重复实现。
  */
-import type { FinanceCategory, FinanceTransaction } from "./financeTypes";
+import type { FinanceCategory, FinanceSubscriptionCycle, FinanceTransaction } from "./financeTypes";
 
 export const MONEY_MASK = "****";
 const MAX_CENTS = 99_999_999_999;
@@ -97,6 +97,41 @@ export function shiftDateKey(dateKey: string, deltaDays: number): string {
   if (!year || !month || !day) return dateKey;
   const date = new Date(year, month - 1, day + deltaDays);
   return localDateKey(date);
+}
+
+/** 按自然月顺延，月末/闰日封顶在目标月最后一天。 */
+export function addMonthsDateKey(dateKey: string, months: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  if (!year || !month || !day) return dateKey;
+  const totalMonths = year * 12 + (month - 1) + months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  return localDateKey(new Date(targetYear, targetMonth, Math.min(day, maxDay)));
+}
+
+/** 根据开始日期、扣费周期与次数计算预计结束日期。 */
+export function computeSubscriptionEndByCount(
+  startDateKey: string,
+  cycle: FinanceSubscriptionCycle,
+  count: number,
+  cycleDays?: number | null,
+): string | null {
+  if (!startDateKey || !Number.isInteger(count) || count < 1) return null;
+  switch (cycle) {
+    case "weekly":
+      return shiftDateKey(startDateKey, 7 * count);
+    case "monthly":
+      return addMonthsDateKey(startDateKey, count);
+    case "quarterly":
+      return addMonthsDateKey(startDateKey, 3 * count);
+    case "yearly":
+      return addMonthsDateKey(startDateKey, 12 * count);
+    case "custom": {
+      const days = cycleDays && Number.isInteger(cycleDays) && cycleDays > 0 ? cycleDays : 30;
+      return shiftDateKey(startDateKey, days * count);
+    }
+  }
 }
 
 export function shiftMonthKey(monthKey: string, offset: number): string {
