@@ -7,6 +7,16 @@ import { fileURLToPath } from 'node:url';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+test('飞牛包复用内置 bridge，3501 端口仅发布到 IPv4', () => {
+    const yaml = createRequire(import.meta.url)('js-yaml');
+    const template = readFileSync(join(PROJECT_ROOT, 'scripts/fpk/template/app/docker/docker-compose.yaml'), 'utf8');
+    const compose = yaml.load(template.replace('{{DOCKERHUB_REPO}}:{{IMAGE_TAG}}', 'cropflre/nowen-note:test'));
+    const service = compose.services['nowen-note'];
+    assert.equal(service.network_mode, 'bridge');
+    assert.equal(compose.networks, undefined);
+    assert.deepEqual(service.ports, ['0.0.0.0:3501:3001']);
+});
+
 test('发布工作流只构建 Docker 版飞牛 FPK，并带着签名证书打包', () => {
     const yaml = createRequire(import.meta.url)('js-yaml');
     const loadWorkflow = (name) =>

@@ -3,8 +3,9 @@ services:
     image: {{DOCKERHUB_REPO}}:{{IMAGE_TAG}}
     container_name: nowen-note
     restart: unless-stopped
+    network_mode: bridge
     ports:
-      - "3501:3001"
+      - "0.0.0.0:3501:3001"
     volumes:
       - "/var/apps/nowen-note/shares/nowen-note/data:/app/data"
     environment:
