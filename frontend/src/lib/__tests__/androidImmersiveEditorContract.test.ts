@@ -91,7 +91,7 @@ describe("Android immersive editor contract", () => {
     expect(compact).toContain("<Film size={16} />");
     expect(compact).toContain("flex-nowrap");
     expect(compact).toContain("overflow-x-auto");
-    expect(source).toContain('compact ? "shrink-0 p-1');
+    expect(read("src/components/tiptap/ToolbarButton.tsx")).toContain('compact ? "shrink-0 p-1');
     expect(compact).toContain('<MobileEditorToolbarSlot location="leading" />');
     expect(compact).toContain('<MobileEditorToolbarSlot location="trailing" />');
     expect(compact).toContain('data-mobile-editor-format-strip');

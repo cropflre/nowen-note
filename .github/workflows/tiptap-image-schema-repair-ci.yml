@@ -8,6 +8,7 @@ on:
       - "frontend/src/lib/tiptapSchemaRepair.ts"
       - "frontend/src/lib/__tests__/tiptapSchemaRepair.test.ts"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/src/components/ResizableImageView.tsx"
       - ".github/workflows/tiptap-image-schema-repair-ci.yml"
   pull_request:
@@ -15,6 +16,7 @@ on:
       - "frontend/src/lib/tiptapSchemaRepair.ts"
       - "frontend/src/lib/__tests__/tiptapSchemaRepair.test.ts"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/src/components/ResizableImageView.tsx"
       - ".github/workflows/tiptap-image-schema-repair-ci.yml"
 

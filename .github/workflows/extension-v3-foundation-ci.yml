@@ -79,6 +79,7 @@ on:
       - "frontend/src/hooks/__tests__/useEditorActions.test.tsx"
       - "frontend/src/i18n/editorActionTranslations.ts"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/src/components/MarkdownEditorImpl.tsx"
       - "frontend/e2e/editor-actions.spec.ts"
       - "frontend/e2e/create-app.spec.ts"

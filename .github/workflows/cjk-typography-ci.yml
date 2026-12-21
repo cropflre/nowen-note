@@ -10,6 +10,7 @@ on:
       - "frontend/src/components/CjkTypographyMenuActions.tsx"
       - "frontend/src/components/MarkdownEditorImpl.tsx"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/src/components/TiptapEditorRuntime.tsx"
       - "frontend/src/components/EditorPane.tsx"
       - "frontend/src/components/editors/types.ts"

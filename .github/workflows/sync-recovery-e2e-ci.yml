@@ -27,6 +27,7 @@ on:
       - "frontend/src/components/NoteAttachmentsPanel.tsx"
       - "frontend/src/components/MarkdownEditorImpl.tsx"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/e2e/three-end-sync.spec.ts"
       - "frontend/e2e/attachment-upload-recovery.spec.ts"
       - "frontend/playwright.three-end-sync.config.ts"

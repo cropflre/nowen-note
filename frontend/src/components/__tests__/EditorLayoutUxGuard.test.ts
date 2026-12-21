@@ -6,6 +6,8 @@ const source = readFileSync(
   path.resolve(__dirname, "../TiptapEditor.tsx"),
   "utf8",
 );
+const extensions = readFileSync(path.resolve(__dirname, "../tiptap/editorExtensions.ts"), "utf8");
+const table = readFileSync(path.resolve(__dirname, "../tiptap/TableControls.tsx"), "utf8");
 const css = readFileSync(
   path.resolve(__dirname, "../../index.css"),
   "utf8",
@@ -21,24 +23,25 @@ describe("editor layout UX guards (#772)", () => {
   });
 
   it("keeps desktop table resize and whole-table layout controls", () => {
-    expect(source).toContain("resizable: true");
-    expect(source).toContain("cellMinWidth: 60");
-    expect(source).toContain('setTableLayoutAlign("left")');
-    expect(source).toContain('setTableLayoutAlign("center")');
-    expect(source).toContain('setTableLayoutAlign("right")');
-    expect(source).toContain('setTableWidthMode("auto")');
-    expect(source).toContain('setTableWidthMode("full")');
+    expect(source).toContain("<TableControls");
+    expect(extensions).toContain("resizable: true");
+    expect(extensions).toContain("cellMinWidth: 60");
+    expect(table).toContain('setTableLayoutAlign("left")');
+    expect(table).toContain('setTableLayoutAlign("center")');
+    expect(table).toContain('setTableLayoutAlign("right")');
+    expect(table).toContain('setTableWidthMode("auto")');
+    expect(table).toContain('setTableWidthMode("full")');
     expect(css).toContain(".column-resize-handle");
     expect(css).toContain("cursor: col-resize");
   });
 
   it("offers touch-friendly column width presets instead of a tiny resize handle", () => {
-    expect(source).toContain("setCurrentTableColumnWidth");
-    expect(source).toContain('["narrow", t("tiptap.tableWidthNarrow"');
-    expect(source).toContain('["medium", t("tiptap.tableWidthMedium"');
-    expect(source).toContain('["wide", t("tiptap.tableWidthWide"');
-    expect(source).toContain("TableMap.get(tableNode)");
-    expect(source).toContain("setCellSelection({ anchorCell, headCell })");
+    expect(table).toContain("setCurrentTableColumnWidth");
+    expect(table).toContain('["narrow", t("tiptap.tableWidthNarrow"');
+    expect(table).toContain('["medium", t("tiptap.tableWidthMedium"');
+    expect(table).toContain('["wide", t("tiptap.tableWidthWide"');
+    expect(table).toContain("TableMap.get(tableNode)");
+    expect(table).toContain("setCellSelection({ anchorCell, headCell })");
   });
 
   it("lets oversized resized tables scroll instead of stretching the editor", () => {

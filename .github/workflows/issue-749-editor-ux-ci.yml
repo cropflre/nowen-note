@@ -7,6 +7,7 @@ on:
     paths:
       - "frontend/src/components/EditorPane.tsx"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/src/components/CodeBlockView.tsx"
       - "frontend/src/components/MarkdownCodeBlock.tsx"
       - "frontend/src/components/HtmlCodeBlockRunButton.tsx"
@@ -77,6 +78,7 @@ on:
     paths:
       - "frontend/src/components/EditorPane.tsx"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/src/components/CodeBlockView.tsx"
       - "frontend/src/components/MarkdownCodeBlock.tsx"
       - "frontend/src/components/HtmlCodeBlockRunButton.tsx"

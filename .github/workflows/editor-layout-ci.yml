@@ -8,6 +8,7 @@ on:
       - "release/**"
     paths:
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/src/components/FontSizeExtension.ts"
       - "frontend/src/components/extensions/RichTextLayoutExtensions.ts"
       - "frontend/src/index.css"
@@ -27,6 +28,7 @@ on:
   pull_request:
     paths:
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
       - "frontend/src/components/FontSizeExtension.ts"
       - "frontend/src/components/extensions/RichTextLayoutExtensions.ts"
       - "frontend/src/index.css"

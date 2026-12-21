@@ -62,18 +62,21 @@ describe("shared note read-only permissions", () => {
 
   it("does not bind format painter DOM listeners for an unmounted read-only guest editor", () => {
     // 只在格式刷激活时绑定；未挂载的编辑器读取 view.dom 会抛错，由 try/catch 兜底后直接返回
-    expect(tiptapSource).toContain(
+    const painter = readFileSync(path.resolve(__dirname, "../tiptap/useFormatPainter.ts"), "utf8");
+    expect(tiptapSource).toContain("useFormatPainter(");
+    expect(painter).toContain(
       "if (!formatPainterArmed || !editor || !editable || isGuest || editor.isDestroyed) return;",
     );
-    expect(tiptapSource).toMatch(/try \{\s*editorDom = editor\.view\.dom;\s*\} catch \{\s*return;\s*\}/);
-    expect(tiptapSource).toContain(
+    expect(painter).toMatch(/try \{\s*editorDom = editor\.view\.dom;\s*\} catch \{\s*return;\s*\}/);
+    expect(painter).toContain(
       'editorDom.removeEventListener("pointerdown", handlePointerDown);',
     );
   });
 
   it("registers underline only once", () => {
-    expect(tiptapSource).toContain("underline: false,");
-    expect(tiptapSource).toContain("      Underline,");
+    const extensions = readFileSync(path.resolve(__dirname, "../tiptap/editorExtensions.ts"), "utf8");
+    expect(extensions).toContain("underline: false,");
+    expect(extensions).toMatch(/^\s*Underline,$/m);
   });
 
   it("does not request comments when the publication is read-only with comments disabled", () => {

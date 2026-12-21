@@ -119,7 +119,9 @@ describe("TiptapEditor line-height guardrails", () => {
   const source = readFileSync(resolve(process.cwd(), "src/components/TiptapEditor.tsx"), "utf8");
 
   it("registers the extension and exposes toolbar and bubble menu controls", () => {
-    expect(source).toContain("LineHeightExtension");
+    const extensions = readFileSync(resolve(process.cwd(), "src/components/tiptap/editorExtensions.ts"), "utf8");
+    expect(source).toContain("createEditorExtensions(");
+    expect(extensions).toContain("LineHeightExtension");
     expect(source).toContain("<LineHeightPopover editor={editor} iconSize={iconSize} />");
     expect(source).toContain("<LineHeightPopover editor={editor} iconSize={14} compact />");
   });

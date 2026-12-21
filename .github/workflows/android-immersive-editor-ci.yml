@@ -8,6 +8,7 @@ on:
       - 'frontend/index.html'
       - 'frontend/src/components/EditorPane.tsx'
       - 'frontend/src/components/TiptapEditor.tsx'
+      - 'frontend/src/components/tiptap/**'
       - 'frontend/src/components/MarkdownEditorImpl.tsx'
       - 'frontend/src/components/CollapsibleEditorToolbar.tsx'
       - 'frontend/src/components/TagInput.tsx'
@@ -29,6 +30,7 @@ on:
     paths:
       - 'frontend/src/components/EditorPane.tsx'
       - 'frontend/src/components/TiptapEditor.tsx'
+      - 'frontend/src/components/tiptap/**'
       - 'frontend/src/components/MarkdownEditorImpl.tsx'
       - 'frontend/src/components/CollapsibleEditorToolbar.tsx'
       - 'frontend/src/components/TagInput.tsx'

@@ -39,6 +39,8 @@ on:
       - "frontend/src/components/MarkdownCodeBlock.tsx"
       - "frontend/src/components/CodeBlockView.tsx"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
+      - "frontend/src/components/__tests__/TiptapEditor.*.test.tsx"
       - "frontend/src/components/BlockEmbedExtension.tsx"
       - "frontend/src/components/TiptapEditorRuntime.tsx"
       - "frontend/src/components/LargeMarkdownSafeEditor.tsx"
@@ -113,6 +115,8 @@ on:
       - "frontend/src/components/MarkdownCodeBlock.tsx"
       - "frontend/src/components/CodeBlockView.tsx"
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/tiptap/**"
+      - "frontend/src/components/__tests__/TiptapEditor.*.test.tsx"
       - "frontend/src/components/BlockEmbedExtension.tsx"
       - "frontend/src/components/TiptapEditorRuntime.tsx"
       - "frontend/src/components/LargeMarkdownSafeEditor.tsx"
@@ -182,6 +186,9 @@ jobs:
       - name: Tiptap initialization and flushSync regression
         if: always()
         run: npm run test:run -- src/components/__tests__/TiptapInitializationFlushSync.test.tsx
+      - name: Tiptap editing, autosave, paste and drop regressions
+        if: always()
+        run: npm run test:run -- src/components/__tests__/TiptapEditor.*.test.tsx
       - name: Focused runtime tests
         if: always()
         run: >-

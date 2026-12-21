@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/src/components/TiptapEditor.tsx'
+      - 'frontend/src/components/tiptap/**'
       - 'frontend/src/components/FontSizeExtension.ts'
       - 'frontend/src/components/LineHeightExtension.ts'
       - 'frontend/src/lib/formatPainter.ts'

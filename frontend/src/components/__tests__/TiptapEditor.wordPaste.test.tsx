@@ -128,4 +128,51 @@ describe("Word photo paste", () => {
     expect(mocks.editor!.state.doc.firstChild?.firstChild?.attrs.src).toBe("/api/attachments/single.png");
     expect(host.textContent).not.toContain("正在上传");
   });
+
+  function drop(file: File, moved = false) {
+    // jsdom 的 Blob 缺少 arrayBuffer，补上拖放时读取文件头所需的浏览器接口。
+    const header = file.slice(0, 128);
+    if (!header.arrayBuffer) {
+      Object.defineProperty(header, "arrayBuffer", { value: async () => new TextEncoder().encode("data").buffer });
+      vi.spyOn(file, "slice").mockReturnValue(header);
+    }
+    const view = mocks.editor!.view;
+    const event = new Event("drop", { cancelable: true }) as DragEvent;
+    Object.defineProperty(event, "dataTransfer", { value: { files: [file] } });
+    const handled = view.props.handleDrop!(view, event, view.state.selection.content(), moved);
+    return { handled, prevented: event.defaultPrevented };
+  }
+
+  it("leaves internal node moves to ProseMirror without uploading files", async () => {
+    const file = new File(["data"], "internal.pdf", { type: "application/pdf" });
+    await act(async () => {
+      expect(drop(file, true)).toEqual({ handled: false, prevented: false });
+    });
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  it("inserts the dropped attachment in the current note", async () => {
+    const file = new File(["data"], "report.pdf", { type: "application/pdf" });
+    mocks.upload.mockResolvedValueOnce({ filename: file.name, size: file.size, url: "/api/attachments/report" });
+    await act(async () => {
+      expect(drop(file)).toEqual({ handled: true, prevented: true });
+    });
+    expect(mocks.upload).toHaveBeenCalledWith(note.id, file);
+    expect(mocks.editor!.getText()).toContain(file.name);
+    expect(mocks.editor!.getHTML()).toContain("/api/attachments/report");
+  });
+
+  it("ignores a dropped attachment that finishes uploading after switching notes", async () => {
+    const file = new File(["data"], "old-note.pdf", { type: "application/pdf" });
+    let finish!: () => void;
+    mocks.upload.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ filename: file.name, size: file.size, url: "/api/attachments/old-note" });
+    }));
+    await act(async () => { drop(file); });
+    expect(mocks.upload).toHaveBeenCalledWith(note.id, file);
+    await render({ ...note, id: "next-note" });
+    await act(async () => finish());
+    expect(mocks.editor!.getText()).not.toContain(file.name);
+    expect(mocks.editor!.getHTML()).not.toContain("/api/attachments/old-note");
+  });
 });
