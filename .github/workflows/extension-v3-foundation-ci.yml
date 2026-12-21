@@ -89,6 +89,7 @@ on:
       - "frontend/src/components/PluginDataActions.tsx"
       - "frontend/src/components/PluginInspector.tsx"
       - "frontend/src/components/EditorPane.tsx"
+      - "frontend/src/components/editorPane/**"
       - "frontend/src/components/tasks/TaskDetailPanel.tsx"
       - "frontend/src/components/attachmentDetail/AttachmentDetailDrawer.tsx"
       - "backend/src/plugins/inspectorV3.ts"

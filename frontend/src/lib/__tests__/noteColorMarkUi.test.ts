@@ -25,7 +25,7 @@ describe("note color marks (#749)", () => {
 
   it("uses the canonical colorMark mutation path", () => {
     const list = source("../../components/NoteList.tsx");
-    const editor = source("../../components/EditorPane.tsx");
+    const editor = source("../../components/editorPane/useNoteActions.ts");
     expect(list).toContain("api.updateNote(targetId, { colorMark: nextColor }");
     expect(editor).toContain("api.updateNote(activeNote.id, { colorMark }");
     expect(list).toContain('emitKnowledgeTreeRefresh("note-color-mark-changed")');

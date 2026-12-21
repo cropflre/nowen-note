@@ -8,6 +8,9 @@ const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
   "utf8",
 );
+const saveSource = readFileSync(path.resolve(__dirname, "../editorPane/useEditorSave.ts"), "utf8");
+const noteAiSource = readFileSync(path.resolve(__dirname, "../editorPane/useNoteAI.ts"), "utf8");
+const indicatorSource = readFileSync(path.resolve(__dirname, "../editorPane/SyncIndicator.tsx"), "utf8");
 
 const sharedNoteViewSource = readFileSync(
   path.resolve(__dirname, "../SharedNoteView.tsx"),
@@ -52,14 +55,15 @@ function sourceBetween(source: string, startNeedle: string, endNeedle: string) {
 
 describe("EditorPane save safety", () => {
   it("sends contentFormat with normal editor content saves", () => {
+    expect(editorPaneSource).toContain("useEditorSave(");
     const sendOnce = sourceBetween(
-      editorPaneSource,
+      saveSource,
       "const sendOnce = (version: number) => {",
       "return api.updateNote(currentNote.id, payload);",
     );
 
     // 大文档安全模式会把 contentFormat 替换为展示格式，保存时必须写回原始格式
-    expect(editorPaneSource).toContain(
+    expect(saveSource).toContain(
       "const persistContentFormat = getLargeDocumentOriginalFormat(currentNote) || currentNote.contentFormat;",
     );
     expect(sendOnce).toContain("payload.contentFormat = persistContentFormat");
@@ -72,7 +76,7 @@ describe("EditorPane save safety", () => {
       "const onPageHide = () => flushToLocal();",
     );
     const saveFailureFallback = sourceBetween(
-      editorPaneSource,
+      saveSource,
       "const snap = editorHandleRef.current?.getSnapshot?.();",
       "console.warn(\"[EditorPane] enqueue offline fallback failed:\"",
     );
@@ -101,7 +105,7 @@ describe("EditorPane save safety", () => {
   });
 
   it("DCC-004: native manual sync flushes pending edits without writing an untouched empty rendering over a newer body", async () => {
-    const source = sourceBetween(editorPaneSource, "const handleManualSync = useCallback", "const toggleFavorite = useCallback");
+    const source = sourceBetween(saveSource, "const handleManualSync = useCallback", "return { handleManualSync, handleUpdate };");
     const old = { id: "n", version: 7, title: "Test", content: "{}", contentText: "", contentFormat: "tiptap-json" };
     const latest = { ...old, version: 12, content: "latest body" };
     const editor = {
@@ -147,9 +151,9 @@ describe("EditorPane save safety", () => {
 
   it("manually syncs the live editor snapshot with the latest server version", () => {
     const manualSync = sourceBetween(
-      editorPaneSource,
+      saveSource,
       "const handleManualSync = useCallback(async () => {",
-      "const toggleFavorite = useCallback",
+      "return { handleManualSync, handleUpdate };",
     );
 
     expect(manualSync).toContain("editorHandleRef.current?.getSnapshot?.()");
@@ -175,9 +179,9 @@ describe("EditorPane save safety", () => {
 
   it("does not silently retry AI title writes with latest version after a 409", () => {
     const aiTitle = sourceBetween(
-      editorPaneSource,
+      noteAiSource,
       "const handleAITitle = useCallback(async () => {",
-      "// AI �Ƽ���ǩ",
+      "const [aiTagsLoading",
     );
 
     expect(aiTitle).not.toContain("getNoteSlim");
@@ -204,7 +208,7 @@ describe("EditorPane save safety", () => {
 
   it("skips unchanged title-only editor updates before entering saving state", () => {
     const handleUpdatePrefix = sourceBetween(
-      editorPaneSource,
+      saveSource,
       "const handleUpdate = useCallback(async",
       "actions.setSyncStatus(\"saving\");",
     );
@@ -278,7 +282,7 @@ describe("EditorPane save safety", () => {
   });
 
   it("labels the Android idle save indicator as saved on this device, not synced", () => {
-    const indicator = sourceBetween(editorPaneSource, "function SyncIndicator(", "</button>");
+    const indicator = sourceBetween(indicatorSource, "function SyncIndicator(", "</button>");
     // lastSyncedAt is the last local save; on Android it is not a cloud sync time.
     expect(indicator).toMatch(
       /displayStatus === "idle" && \(\s*lastSyncedAt\s*\?\s*<>\{android \? "已保存到本机" : t\('editor\.synced'\)\}/,

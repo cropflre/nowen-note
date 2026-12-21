@@ -10,6 +10,7 @@ const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
   "utf8",
 );
+const conversionSource = readFileSync(path.resolve(__dirname, "../editorPane/useNoteFormatConversion.ts"), "utf8");
 const useYDocSource = readFileSync(
   path.resolve(__dirname, "../../hooks/useYDoc.ts"),
   "utf8",
@@ -102,7 +103,11 @@ describe("EditorPane native Markdown collaboration", () => {
     // Leaving the preview converts and saves on the server; it no longer just flips a local flag.
     const confirm = editorPaneSource.indexOf("setShowHtmlEditWarning(false);\n                    void convertHtmlNoteToRichText();");
     expect(confirm).toBeGreaterThan(-1);
-    const convert = editorPaneSource.slice(editorPaneSource.indexOf("const convertHtmlNoteToRichText = useCallback"));
+    expect(editorPaneSource).toContain("useNoteFormatConversion(");
+    const start = conversionSource.indexOf("const convertHtmlNoteToRichText = useCallback");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const convert = conversionSource.slice(start);
+    expect(convert).toContain("await api.getNote(noteId)");
     expect(convert.indexOf("await api.getNote(noteId)")).toBeLessThan(convert.indexOf("htmlNoteRichTextPayload(persisted)"));
     expect(convert.indexOf("htmlNoteRichTextPayload(persisted)")).toBeLessThan(convert.indexOf("await api.updateNoteConfirmed(noteId, payload)"));
     // Converting HTML to tiptap-json must switch editorMode to tiptap so a prior md preference doesn't dump raw HTML tags.

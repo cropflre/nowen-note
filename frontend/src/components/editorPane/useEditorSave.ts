@@ -1,0 +1,405 @@
+import React, { useCallback, useEffect } from "react";
+import type { NoteEditorUpdatePayload, NoteEditorHandle } from "@/components/editors/types";
+import type { useAppActions, SyncStatus } from "@/store/AppContext";
+import { api } from "@/lib/api";
+import { confirmMediaNotePersistence } from "@/lib/mediaInsertionCommit";
+import { fetchNoteSyncReceipt, hasNativeSyncLocalAdminAdapter, triggerSyncNow } from "@/lib/syncLocalApi";
+import { isMobileSyncEnabled, type MobileSyncAppliedDetail } from "@/lib/mobileSyncStatus";
+import { applyEditorUpdateToNote } from "@/lib/editorSplitMirror";
+import type { Note } from "@/types";
+import { toast } from "@/lib/toast";
+import { emitEditorEvent } from "@/lib/editorPluginRegistry";
+import type { EditorMode } from "@/lib/editorMode";
+import { getLargeDocumentOriginalFormat } from "@/lib/largeRichTextSafeMode";
+import { putWithReconcile, makeFetchLatestNoteVersion, is409Error, isAborted } from "@/lib/optimisticLockApi";
+import { enqueue as enqueueOfflineMutation } from "@/lib/offlineQueue";
+import { saveDraft, clearDraft } from "@/lib/draftStorage";
+import { reportTransientNoteImageSource, stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
+import { resolveConfirmedTiptapContent, shouldSkipUnchangedTitleOnlyUpdate } from "@/lib/editorSyncGuards";
+import type { TFunction } from "i18next";
+import { getCurrentEditorSnapshot } from "./editorSnapshot";
+
+interface EditorSaveOptions {
+  activeNoteRef: React.MutableRefObject<Note | null>;
+  viewLockedIdsRef: React.MutableRefObject<Set<string>>;
+  actions: ReturnType<typeof useAppActions>;
+  editorModeRef: React.MutableRefObject<EditorMode>;
+  flagEditing: () => void;
+  editorHandleRef: React.MutableRefObject<NoteEditorHandle | null>;
+  savedTimerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
+  saveInflightRef: React.MutableRefObject<Promise<void> | null>;
+  handleUpdateRef: React.MutableRefObject<((data: NoteEditorUpdatePayload) => Promise<void>) | null>;
+  syncStatus: SyncStatus;
+  t: TFunction;
+  reconcileActiveNoteFromStore: (reason: string, resolved?: MobileSyncAppliedDetail["resolvedNote"]) => Promise<void>;
+}
+
+export function useEditorSave({
+  activeNoteRef,
+  viewLockedIdsRef,
+  actions,
+  editorModeRef,
+  flagEditing,
+  editorHandleRef,
+  savedTimerRef,
+  saveInflightRef,
+  handleUpdateRef,
+  syncStatus,
+  t,
+  reconcileActiveNoteFromStore,
+}: EditorSaveOptions) {
+  const handleUpdate = useCallback(async (data: NoteEditorUpdatePayload) => {
+    const currentNote = activeNoteRef.current;
+    if (!currentNote || currentNote.isLocked || viewLockedIdsRef.current.has(currentNote.id)) return;
+
+    const persistContentFormat = getLargeDocumentOriginalFormat(currentNote) || currentNote.contentFormat;
+
+    if (typeof data.content === "string") {
+      try {
+        const content = stabilizeNoteContentForPersistence(data.content, persistContentFormat);
+        if (content !== data.content) data = { ...data, content };
+      } catch (error) {
+        reportTransientNoteImageSource(error, {
+          operation: "handleEditorUpdate",
+          noteId: currentNote.id,
+        });
+        return;
+      }
+    }
+
+    // P0: 如果调度时的 noteId 与当前 activeNote 不一致，说明已切换笔记，跳过保存
+    if (data._noteId && data._noteId !== currentNote.id) {
+      console.warn("[handleUpdate] noteId mismatch, skipping save", { scheduled: data._noteId, current: currentNote.id });
+      return;
+    }
+
+    if (shouldSkipUnchangedTitleOnlyUpdate(currentNote.title, data)) {
+      return;
+    }
+
+    // Keep the app state on the editor's latest local snapshot. The duplicate split pane uses
+    // this state as its live read-only mirror, and a remounted primary editor must never
+    // initialize from the last server acknowledgement while a newer save is still in flight.
+    const localNote = applyEditorUpdateToNote(currentNote, data);
+    if (localNote !== currentNote) {
+      activeNoteRef.current = localNote;
+      actions.setActiveNote(localNote);
+    }
+
+    // P0: 空内容防护已移至后端（notes.ts suspicious_empty_update 拦截）。
+    // 前端不拦截空内容保存，因为：
+    //   1. Tiptap 空文档 JSON 不是空字符串，前端 guard 实际上不拦截 RTE 模式
+    //   2. Markdown 空文档是空字符串，前端 guard 会错误拦截用户主动清空
+    //   3. 后端 guard 同时检查 content 和 contentText，更准确
+
+    if (data.content !== undefined) {
+      emitEditorEvent("before.save", { noteId: currentNote.id, content: data.content, contentText: data.contentText || "" });
+      try {
+        saveDraft({
+          noteId: currentNote.id,
+          editorMode: editorModeRef.current,
+          ...(currentNote.contentFormat === "plaintext" ? { contentFormat: "plaintext" as const } : {}),
+          content: data.content,
+          contentText: data.contentText || "",
+          title: data.title,
+          baseVersion: currentNote.version,
+          savedAt: Date.now(),
+        });
+      } catch { /* 本地存储不可用时继续保存 */ }
+    }
+
+    try { flagEditing(); } catch {}
+    actions.setSyncStatus("saving");
+
+    // 重试时若有更新的编辑器快照，优先提交该快照。
+    let attemptCount = 0;
+    let lastSentData: { content?: string; contentText?: string; title: string } = data;
+    const sendOnce = (version: number) => {
+      attemptCount++;
+      let effectiveData = data;
+      if (data.content !== undefined && attemptCount > 1) {
+        try {
+          const snap = editorHandleRef.current?.getSnapshot?.();
+          if (snap && typeof snap.content === "string") {
+            effectiveData = {
+              title: data.title,
+              content: snap.content,
+              contentText: snap.contentText,
+            };
+          }
+        } catch {
+          // 编辑器可能已经卸载，沿用本次提交的数据。
+        }
+      }
+      lastSentData = effectiveData;
+      const payload: any = { title: effectiveData.title, version };
+      payload.writeSource = "live-autosave";
+      payload.contentFormat = persistContentFormat;
+      if (effectiveData.content !== undefined) payload.content = effectiveData.content;
+      if (effectiveData.contentText !== undefined) payload.contentText = effectiveData.contentText;
+      return api.updateNote(currentNote.id, payload);
+    };
+
+    const inflight = (async () => {
+      try {
+        let updated;
+        if (data.content !== undefined) {
+          try {
+            updated = await sendOnce(currentNote.version);
+          } catch (err: any) {
+            // 正文冲突时保留本地草稿，不能用新版本号静默覆盖远端。
+            if (!is409Error(err)) throw err;
+            if (activeNoteRef.current?.id !== currentNote.id) return;
+            let latestVersion = typeof err?.currentVersion === "number" ? err.currentVersion : undefined;
+            try {
+              const fresh = await api.getNote(currentNote.id);
+              latestVersion = fresh.version;
+              actions.updateNoteInList({
+                id: fresh.id,
+                title: fresh.title,
+                contentText: fresh.contentText,
+                updatedAt: fresh.updatedAt,
+                version: fresh.version,
+              } as any);
+            } catch {
+              // 刷新失败时仍用已知版本保留下方的本地草稿。
+            }
+            const snap = getCurrentEditorSnapshot(editorHandleRef);
+            if (snap) {
+              try {
+                saveDraft({
+                  noteId: currentNote.id,
+                  editorMode: editorModeRef.current,
+                  ...(currentNote.contentFormat === "plaintext" ? { contentFormat: "plaintext" as const } : {}),
+                  content: snap.content,
+                  contentText: snap.contentText,
+                  title: data.title,
+                  baseVersion: latestVersion ?? currentNote.version,
+                  savedAt: Date.now(),
+                });
+              } catch { /* ignore */ }
+            }
+            actions.setSyncStatus("error");
+            return;
+          }
+        } else {
+          updated = await putWithReconcile({
+            initialVersion: currentNote.version,
+            send: sendOnce,
+            fetchLatestVersion: makeFetchLatestNoteVersion(currentNote.id),
+            onAbort: () => activeNoteRef.current?.id !== currentNote.id,
+          });
+        }
+
+        if (updated && typeof lastSentData.content === "string") {
+          const committedContent = typeof updated.content === "string" ? updated.content : lastSentData.content;
+          confirmMediaNotePersistence(
+            currentNote.id,
+            committedContent,
+            (updated as Note & { __offlineQueued?: boolean }).__offlineQueued ? "queued" : "saved",
+          );
+        }
+
+        if (activeNoteRef.current?.id === updated.id) {
+          let nextContent = activeNoteRef.current.content;
+          let nextContentText = activeNoteRef.current.contentText;
+          let preserveLocalEditor = false;
+          if (lastSentData.content !== undefined) {
+            let editorSnap: { content: string; contentText: string } | null = null;
+            try {
+              const snap = editorHandleRef.current?.getSnapshot?.();
+              if (snap && typeof snap.content === "string") editorSnap = snap as any;
+            } catch { /* ignore */ }
+            const confirmed = resolveConfirmedTiptapContent({
+              serverContent: typeof updated.content === "string" ? updated.content : undefined,
+              serverContentText: typeof updated.contentText === "string" ? updated.contentText : undefined,
+              sentContent: lastSentData.content,
+              sentContentText: lastSentData.contentText,
+              editorSnapshot: editorSnap,
+              fallbackContentText: activeNoteRef.current.contentText,
+            });
+            nextContent = confirmed.content;
+            nextContentText = confirmed.contentText;
+            preserveLocalEditor = confirmed.preserveLocalEditor;
+          }
+          const activeNoteForAck = activeNoteRef.current;
+          if (!activeNoteForAck) return;
+          if (data._saveGeneration && lastSentData.content !== undefined) {
+            editorHandleRef.current?.acknowledgeSave?.({
+              noteId: updated.id,
+              version: updated.version,
+              content: nextContent,
+              saveGeneration: data._saveGeneration,
+              preserveLocalEditor,
+            });
+          }
+          actions.setActiveNote({
+            ...activeNoteForAck,
+            version: updated.version,
+            updatedAt: updated.updatedAt,
+            title: data.title,
+            content: nextContent,
+            contentText: nextContentText,
+          });
+          actions.updateNoteInList({ id: updated.id, title: updated.title, contentText: updated.contentText, updatedAt: updated.updatedAt });
+          actions.updateNoteTab({
+            id: updated.id,
+            title: updated.title,
+            updatedAt: updated.updatedAt,
+            contentFormat: persistContentFormat,
+            isLocked: currentNote.isLocked,
+            isTrashed: currentNote.isTrashed,
+          });
+          actions.setSyncStatus("saved");
+          actions.setLastSynced(new Date().toISOString());
+          if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+          savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
+
+          try { clearDraft(currentNote.id); } catch { /* ignore */ }
+        }
+      } catch (err) {
+        if (isAborted(err)) return;
+        console.warn("[EditorPane] save failed:", err);
+
+        try {
+          const snap = editorHandleRef.current?.getSnapshot?.();
+          if (snap && typeof snap.content === "string") {
+            enqueueOfflineMutation({
+              type: "updateNote",
+              noteId: currentNote.id,
+              url: `/notes/${currentNote.id}`,
+              method: "PUT",
+              body: {
+                title: data.title,
+                content: snap.content,
+                contentText: snap.contentText,
+                contentFormat: currentNote.contentFormat,
+                version: currentNote.version,
+              },
+            });
+            confirmMediaNotePersistence(currentNote.id, snap.content, "queued");
+          }
+        } catch (queueErr) {
+          console.warn("[EditorPane] enqueue offline fallback failed:", queueErr);
+        }
+
+        actions.setSyncStatus("error");
+      }
+    })();
+
+    saveInflightRef.current = inflight;
+    try {
+      await inflight;
+    } finally {
+      if (saveInflightRef.current === inflight) {
+        saveInflightRef.current = null;
+      }
+    }
+  }, [
+    actions,
+    flagEditing,
+    activeNoteRef,
+    editorHandleRef,
+    editorModeRef,
+    saveInflightRef,
+    savedTimerRef,
+    viewLockedIdsRef,
+  ]);
+
+  useEffect(() => {
+    handleUpdateRef.current = handleUpdate;
+  }, [handleUpdate, handleUpdateRef]);
+
+  const handleManualSync = useCallback(async () => {
+    const currentNote = activeNoteRef.current;
+    if (!currentNote || syncStatus === "saving") return;
+
+    if (hasNativeSyncLocalAdminAdapter()) {
+      // Native getNote reads SQLite. Never write a stale rendering back against
+      // a newer SQLite version just because the user requested a Pull.
+      try {
+        editorHandleRef.current?.flushSave();
+        if (saveInflightRef.current) await saveInflightRef.current;
+        if (!isMobileSyncEnabled() || !hasNativeSyncLocalAdminAdapter()) return;
+        const [, receipt] = await Promise.all([
+          triggerSyncNow(),
+          fetchNoteSyncReceipt(currentNote.id).catch(() => null),
+        ]);
+        if (activeNoteRef.current?.id !== currentNote.id) return;
+        if (receipt?.phase === "conflict") toast.warning(t("syncBadge.conflictHint"));
+        else toast.info(t("mobileSync.requestingSync"));
+        // A previous Apply may have finished before the editor mounted.
+        await reconcileActiveNoteFromStore("manual-sync");
+      } catch {
+        toast.error(t("mobileSync.startFailed"));
+      }
+      return;
+    }
+
+    // Manual sync must submit what is visible in the editor. In CRDT mode the live
+    // Markdown resides in CodeMirror/Y.Doc and activeNote.content can still be the
+    // previous server acknowledgement, which used to overwrite the second edit.
+    const snapshot = editorHandleRef.current?.getSnapshot?.();
+    editorHandleRef.current?.discardPending?.();
+    const title = snapshot?.title ?? currentNote.title;
+    const content = snapshot?.content ?? currentNote.content;
+    const contentText = snapshot?.contentText ?? currentNote.contentText;
+
+    actions.setSyncStatus("saving");
+    try {
+      // GET flushes an active server-side Y.Doc first and gives this explicit save the
+      // current optimistic-lock version. If the Y update already arrived, avoid a
+      // redundant PUT/version bump; otherwise persist the editor snapshot and align Y.Doc.
+      const persisted = await api.getNote(currentNote.id);
+      const alreadyPersisted = persisted.title === title
+        && persisted.content === content
+        && persisted.contentText === contentText
+        && persisted.contentFormat === currentNote.contentFormat;
+      const updated = alreadyPersisted
+        ? persisted
+        : await api.updateNoteConfirmed(currentNote.id, {
+          title,
+          content,
+          contentText,
+          contentFormat: currentNote.contentFormat,
+          version: persisted.version,
+          syncToYjs: true,
+          writeSource: "manual-save",
+        } as any);
+      // 请求期间可能又有输入：让编辑器认出服务端返回的正文，别用它覆盖。代次 0 不对应任何自动保存。
+      editorHandleRef.current?.acknowledgeSave?.({
+        noteId: updated.id,
+        version: updated.version,
+        content: updated.content,
+        saveGeneration: 0,
+        preserveLocalEditor: false,
+      });
+      activeNoteRef.current = updated;
+      actions.setActiveNote(updated);
+      actions.updateNoteInList({
+        id: updated.id,
+        title: updated.title,
+        contentText: updated.contentText,
+        updatedAt: updated.updatedAt,
+        version: updated.version,
+      });
+      actions.updateNoteTab({
+        id: updated.id,
+        title: updated.title,
+        updatedAt: updated.updatedAt,
+        contentFormat: updated.contentFormat,
+        isLocked: updated.isLocked,
+        isTrashed: updated.isTrashed,
+      });
+      actions.setSyncStatus("saved");
+      actions.setLastSynced(new Date().toISOString());
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
+    } catch (error) {
+      console.warn("[EditorPane] manual sync failed:", error);
+      actions.setSyncStatus("error");
+    }
+  }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, saveInflightRef, savedTimerRef]);
+
+  return { handleManualSync, handleUpdate };
+}

@@ -6,6 +6,7 @@ on:
     branches: [main, "release/**"]
     paths:
       - "frontend/src/components/EditorPane.tsx"
+      - "frontend/src/components/editorPane/**"
       - "frontend/src/components/TiptapEditor.tsx"
       - "frontend/src/components/tiptap/**"
       - "frontend/src/components/CodeBlockView.tsx"
@@ -77,6 +78,7 @@ on:
   pull_request:
     paths:
       - "frontend/src/components/EditorPane.tsx"
+      - "frontend/src/components/editorPane/**"
       - "frontend/src/components/TiptapEditor.tsx"
       - "frontend/src/components/tiptap/**"
       - "frontend/src/components/CodeBlockView.tsx"

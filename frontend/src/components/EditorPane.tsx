@@ -1,9 +1,6 @@
-import AiGeneratedNotice from "@/components/aiCollaboration/AiGeneratedNotice";
-import { aiClipboardText, createAiProvenance, markAiMarkdown } from "@/lib/aiContentProvenance";
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
 import ReadAloudBar from "@/components/ReadAloudBar";
 import { isReadAloudSupported } from "@/lib/readAloud";
-import type { EditorCopilotAction, ExternalCopilotRequest } from "@/lib/editorCopilot";
 import React, { useCallback, useRef, useState, useEffect, useMemo } from "react";
 import PluginInspector from "./PluginInspector";
 import EncryptedConversionEditorGuard from "./EncryptedConversionEditorGuard";
@@ -12,16 +9,52 @@ import EncryptedNoteConversionDialog from "./EncryptedNoteConversionDialog";
 import { firstPendingConversion, CONVERSION_PENDING_EVENT } from "@/lib/encryptedNotes/conversionPending";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { Capacitor } from "@capacitor/core";
-import { isEncryptedNoteFormat, sameConversionContent } from "@/lib/encryptedNotes/noteDocument";
+import { isEncryptedNoteFormat } from "@/lib/encryptedNotes/noteDocument";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
-import { Star, Pin, Trash2, Cloud, RefreshCw, Check, Loader2, ArrowLeft, ArrowRight, ChevronLeft, FolderInput, Crosshair, ChevronRight, ChevronDown, X, ListTree, Lock, Unlock, Tag as TagIcon, Type, MoreHorizontal, Share2, History, MessageCircle, FileCode, FileText, Eye, Pencil, Paperclip, Search, Sparkles, Network, Maximize2, Minimize2, Image, Link2, Printer, Scissors, FilePlus2, FolderPlus, LayoutTemplate, Volume2 } from "lucide-react";
+import { formatAppDateTime } from "@/lib/dateTime";
+import {
+  Star,
+  Pin,
+  Trash2,
+  Loader2,
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  FolderInput,
+  Crosshair,
+  ChevronRight,
+  ChevronDown,
+  ListTree,
+  Lock,
+  Unlock,
+  Tag as TagIcon,
+  Type,
+  MoreHorizontal,
+  Share2,
+  History,
+  MessageCircle,
+  FileCode,
+  FileText,
+  Eye,
+  Pencil,
+  Paperclip,
+  Search,
+  Sparkles,
+  Network,
+  Maximize2,
+  Minimize2,
+  Image,
+  Link2,
+  Printer,
+  Scissors,
+  FilePlus2,
+  FolderPlus,
+  LayoutTemplate,
+  Volume2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { confirm, prompt } from "@/components/ui/confirm";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { confirm } from "@/components/ui/confirm";
 import TiptapEditor from "@/components/TiptapEditor";
-const WordDocumentEditor = React.lazy(() => import("@/components/WordDocumentEditor"));
-const PptDocumentEditor = React.lazy(() => import("@/components/PptDocumentEditor"));
 import NoteReadingPositionBridge from "@/components/NoteReadingPositionBridge";
 import { PhaseAPerfProfiler } from "@/components/PhaseAPerfProfiler";
 import type { NoteEditorHeading, NoteEditorUpdatePayload } from "@/components/editors/types";
@@ -29,60 +62,24 @@ import PlainTextEditor from "@/components/PlainTextEditor";
 import MarkdownEditor from "@/components/MarkdownEditor";
 import HtmlPreviewPane, { opensInHtmlPreview } from "@/components/HtmlPreviewPane";
 import type { NoteEditorHandle } from "@/components/editors/types";
-import { useApp, useAppActions, SyncStatus } from "@/store/AppContext";
+import { useApp, useAppActions } from "@/store/AppContext";
 import { api, getCurrentWorkspace } from "@/lib/api";
-import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
-import { isFolderUnlocked, loadUnlockedFolderIds } from "@/lib/knowledgeTreePassword";
-import { revealCreatedKnowledgeTreeNote, revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
-import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
+import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
 import { pluginApi } from "@/lib/pluginApi";
-import { cancelNewNoteTitleFocus, requestNewNoteTitleFocus } from "@/lib/noteTitleFocus";
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
-import { confirmMediaNotePersistence } from "@/lib/mediaInsertionCommit";
-import { parseMermaidMindmap, normalizeMindMapData } from "@/lib/mindmapTransform";
 import { cn } from "@/lib/utils";
 import SyncStatusBadge from "@/components/SyncStatusBadge";
 import { isAndroidNativeRuntime, isMobileLocalMode } from "@/lib/mobileLocalMode";
-import { fetchNoteSyncReceipt, hasNativeSyncLocalAdminAdapter, triggerSyncNow } from "@/lib/syncLocalApi";
+import { hasNativeSyncLocalAdminAdapter, triggerSyncNow } from "@/lib/syncLocalApi";
 import { isMobileSyncEnabled, MOBILE_SYNC_APPLIED_EVENT, type MobileSyncAppliedDetail } from "@/lib/mobileSyncStatus";
-import {
-  applyEditorUpdateToNote,
-  PREPARE_EDITOR_SPLIT_CLOSE_EVENT,
-  publishEditorSplitMirrorUpdate,
-  readEditorSplitCloseNoteId,
-  REQUEST_EDITOR_SPLIT_MIRROR_EVENT,
-} from "@/lib/editorSplitMirror";
-import { Tag, Notebook, MindMapData, MindMapNode, type Note } from "@/types";
+import { publishEditorSplitMirrorUpdate } from "@/lib/editorSplitMirror";
+import { Tag, type Note } from "@/types";
 import { useTranslation } from "react-i18next";
 import { haptic } from "@/hooks/useCapacitor";
 import { toast } from "@/lib/toast";
-import { exportNoteAsImage, printNote } from "@/lib/exportService";
-import { requestBlockNavigation, subscribeOpenInternalNoteLink } from "@/lib/blockNavigation";
-import {
-  findActiveEditorScrollContainer,
-  getNoteHistorySnapshot,
-  pruneNoteFromHistory,
-  recordNoteVisit,
-  revertPendingNoteHistory,
-  stepNoteHistory,
-  updateCurrentNoteHistoryScroll,
-  updateNoteHistoryTitle,
-  useNoteNavigationHistory,
-} from "@/lib/noteNavigationHistory";
-import {
-  detectShortcutPlatform,
-  detectShortcutSurface,
-  formatShortcutForCommand,
-  isShortcutAllowedInTarget,
-  shortcutMatchesEvent,
-} from "@/lib/shortcutRegistry";
-import { isImeKeyEvent } from "@/lib/ime";
+import { formatShortcutForCommand } from "@/lib/shortcutRegistry";
 import { mightContainHtmlAttachmentLinks, requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
-
-import { extractFinalAnswer, parseAiTags } from "@/lib/aiOutput";
-
-import { buildAiContext } from "@/lib/aiContextBuilder";
 import ShareModal from "@/components/ShareModal";
 import VersionHistoryPanel from "@/components/VersionHistoryPanel";
 import CommentPanel from "@/components/CommentPanel";
@@ -92,13 +89,8 @@ import BacklinksPanel from "@/components/BacklinksPanel";
 import { BookOpenText } from "lucide-react";
 import { NovelStudioSlot, useNovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
 import { PluginEditorPanelButtons, PluginEditorPanelSlot } from "@/components/PluginEditorSidebarHost";
-import { emitEditorEvent } from "@/lib/editorPluginRegistry";
 import { PluginRichTextGate } from "@/components/PluginRichTextGate";
-import MermaidView from "@/components/MermaidView";
-import {
-  EditingLockBanner,
-  PresenceBar,
-} from "@/components/PresenceBar";
+import { EditingLockBanner, PresenceBar } from "@/components/PresenceBar";
 import { EditorErrorBoundary } from "@/components/EditorErrorBoundary";
 import NoteTabsBar from "@/components/NoteTabsBar";
 import { EditorToolbarHost, EditorToolbarExpandSlot, MobileEditorToolbarPortal } from "@/components/CollapsibleEditorToolbar";
@@ -116,24 +108,9 @@ import {
   type EditorMode,
 } from "@/lib/editorMode";
 import { getLargeDocumentOriginalFormat, isLargeRichTextSafeNote } from "@/lib/largeRichTextSafeMode";
-import {
-  putWithReconcile,
-  makeFetchLatestNoteVersion,
-  is409Error,
-  isAborted,
-} from "@/lib/optimisticLockApi";
+import { is409Error, isAborted } from "@/lib/optimisticLockApi";
 import { enqueue as enqueueOfflineMutation } from "@/lib/offlineQueue";
-import {
-  saveDraft,
-  loadDraft,
-  clearDraft,
-  shouldOfferRestore,
-  type NoteDraft,
-} from "@/lib/draftStorage";
-import {
-  reportTransientNoteImageSource,
-  stabilizeNoteContentForPersistence,
-} from "@/lib/noteContentPersistence";
+import { saveDraft, clearDraft, type NoteDraft } from "@/lib/draftStorage";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
@@ -148,37 +125,37 @@ import {
   isFetchedRemoteNoteNewer,
   isNoteVersionRebase,
   isRemoteVersionNewer,
-  resolveConfirmedTiptapContent,
-  shouldSkipUnchangedTitleOnlyUpdate,
   type EditorCleanBaseline,
 } from "@/lib/editorSyncGuards";
 import { canWriteNote } from "@/lib/notePermissions";
-import {
-  DEFAULT_OUTLINE_WIDTH,
-  clampOutlineWidth,
-  getSavedOutlineWidth,
-  persistOutlineWidth,
-} from "@/lib/outlinePanelWidth";
-import { preserveNoteSyncConflictSnapshot } from "@/lib/noteSyncSafety";
-import {
-  NOTE_CONFLICT_AUTO_RESOLVED_EVENT,
-  shouldPersistPendingConflictSnapshot,
-  type NoteConflictAutoResolvedDetail,
-} from "@/lib/conflictResolution";
-import {
-  convertNoteContent,
-  REQUEST_NOTE_FORMAT_CONVERSION_EVENT,
-  type NoteFormatConversionRequest,
-} from "@/lib/noteFormatConversion";
-import { isProtectedNotePayload } from "@/lib/encryptedNotes/blockDocument";
+import { DEFAULT_OUTLINE_WIDTH, clampOutlineWidth, getSavedOutlineWidth, persistOutlineWidth } from "@/lib/outlinePanelWidth";
 import NoteThemeMenuSelect from "@/components/NoteThemeMenuSelect";
 import CjkTypographyMenuActions from "@/components/CjkTypographyMenuActions";
 import type { CjkTypographyAction } from "@/lib/cjkTypography";
 import NoteColorMarkPicker from "@/components/NoteColorMarkPicker";
-import type { NoteColorMark } from "@/types";
-import MindMapEmbedInsertDialog from "@/components/MindMapEmbedInsertDialog";
 import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
-import { markNewNoteForImmediateEdit, shouldApplyDefaultViewLock } from "@/lib/newNoteImmediateEdit";
+import { shouldApplyDefaultViewLock } from "@/lib/newNoteImmediateEdit";
+import { usePaneNavigation } from "./editorPane/usePaneNavigation";
+import { useChildNoteActions } from "./editorPane/useChildNoteActions";
+import { useAgentRequests } from "./editorPane/useAgentRequests";
+import { useNoteFormatConversion } from "./editorPane/useNoteFormatConversion";
+import { useDraftRecovery } from "./editorPane/useDraftRecovery";
+import { getCurrentEditorSnapshot } from "./editorPane/editorSnapshot";
+import { useEditorSave } from "./editorPane/useEditorSave";
+import { useNoteActions } from "./editorPane/useNoteActions";
+import { useNoteExport } from "./editorPane/useNoteExport";
+import { useNoteAI } from "./editorPane/useNoteAI";
+import { useNoteOrganization } from "./editorPane/useNoteOrganization";
+import { NoteAIDialogs } from "./editorPane/NoteAIDialogs";
+import { DeleteNoteDialog } from "./editorPane/DeleteNoteDialog";
+import { MobileOutlinePanel } from "./editorPane/MobileOutlinePanel";
+import { OutlinePanel } from "./editorPane/OutlinePanel";
+import { getNotebookIcon } from "./editorPane/notebookTree";
+import { MoveTreeItem } from "./editorPane/MoveTreeItem";
+import { SyncIndicator } from "./editorPane/SyncIndicator";
+
+const WordDocumentEditor = React.lazy(() => import("@/components/WordDocumentEditor"));
+const PptDocumentEditor = React.lazy(() => import("@/components/PptDocumentEditor"));
 
 // ---------------------------------------------------------------------------
 // 编辑器模式切换（MD vs Tiptap）
@@ -320,150 +297,7 @@ function OrdinaryEditorPane({
     setOutlineWidth(DEFAULT_OUTLINE_WIDTH);
     persistOutlineWidth(DEFAULT_OUTLINE_WIDTH);
   }, []);
-  const navHistory = useNoteNavigationHistory();
-  const pendingHistoryScrollRef = useRef<{ noteId: string; scrollTop: number } | null>(null);
-
-  const captureCurrentNoteScroll = useCallback(() => {
-    const currentId = activeNote?.id;
-    if (!currentId) return;
-    const scroller = findActiveEditorScrollContainer();
-    if (scroller) {
-      updateCurrentNoteHistoryScroll(currentId, scroller.scrollTop);
-    }
-  }, [activeNote?.id]);
-
-  const navigateNoteHistory = useCallback(async (direction: "back" | "forward") => {
-    const prevSnapshot = getNoteHistorySnapshot();
-    captureCurrentNoteScroll();
-    const targetEntry = stepNoteHistory(direction);
-    if (!targetEntry) return;
-    if (targetEntry.blockId) {
-      requestBlockNavigation(targetEntry.noteId, targetEntry.blockId);
-    } else if (typeof targetEntry.scrollTop === "number") {
-      pendingHistoryScrollRef.current = { noteId: targetEntry.noteId, scrollTop: targetEntry.scrollTop };
-    }
-    await loadNote({
-      noteId: targetEntry.noteId,
-      summary: { title: targetEntry.title || t("editor.noteLoading"), notebookId: "" },
-      request: () => api.getNote(targetEntry.noteId),
-      onSuccess: (target) => {
-        actions.setActiveNote(target);
-        if (userPrefs.enableNoteTabs) {
-          actions.openNoteTab({
-            id: target.id,
-            title: target.title,
-            notebookId: target.notebookId,
-            workspaceId: target.workspaceId,
-            contentFormat: target.contentFormat,
-            isLocked: target.isLocked,
-            isTrashed: target.isTrashed,
-            updatedAt: target.updatedAt,
-          });
-        }
-      },
-      onError: () => {
-        pendingHistoryScrollRef.current = null;
-        pruneNoteFromHistory(targetEntry.noteId);
-        revertPendingNoteHistory(prevSnapshot.index);
-        toast.info(t("noteList.routeUnavailableHint"));
-      },
-    });
-  }, [actions, captureCurrentNoteScroll, loadNote, t, userPrefs.enableNoteTabs]);
-
-  useEffect(() => {
-    if (!activeNote?.id) return;
-    recordNoteVisit({ noteId: activeNote.id, title: activeNote.title });
-  }, [activeNote?.id]);
-
-  useEffect(() => {
-    if (!activeNote?.id) return;
-    updateNoteHistoryTitle(activeNote.id, activeNote.title);
-  }, [activeNote?.id, activeNote?.title]);
-
-  useEffect(() => {
-    const pending = pendingHistoryScrollRef.current;
-    if (!pending || !activeNote?.id || pending.noteId !== activeNote.id) return;
-    pendingHistoryScrollRef.current = null;
-    const frame = window.requestAnimationFrame(() => {
-      const scroller = findActiveEditorScrollContainer();
-      if (scroller) scroller.scrollTop = pending.scrollTop;
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeNote?.id]);
-
-  useEffect(() => realtime.on("note:deleted", (msg) => {
-    if (msg?.id) pruneNoteFromHistory(String(msg.id));
-  }), []);
-
-  useEffect(() => {
-    const platform = detectShortcutPlatform();
-    const surface = detectShortcutSurface();
-    if (surface === "android") return;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isImeKeyEvent(event) || event.defaultPrevented) return;
-      if (
-        isShortcutAllowedInTarget("navigate-back", event.target)
-        && shortcutMatchesEvent("navigate-back", event, platform, surface)
-      ) {
-        if (!getNoteHistorySnapshot().canGoBack) return;
-        event.preventDefault();
-        event.stopPropagation();
-        void navigateNoteHistory("back");
-        return;
-      }
-      if (
-        isShortcutAllowedInTarget("navigate-forward", event.target)
-        && shortcutMatchesEvent("navigate-forward", event, platform, surface)
-      ) {
-        if (!getNoteHistorySnapshot().canGoForward) return;
-        event.preventDefault();
-        event.stopPropagation();
-        void navigateNoteHistory("forward");
-      }
-    };
-
-    const onMouseUp = (event: MouseEvent) => {
-      if (event.button === 3 && getNoteHistorySnapshot().canGoBack) {
-        event.preventDefault();
-        void navigateNoteHistory("back");
-      } else if (event.button === 4 && getNoteHistorySnapshot().canGoForward) {
-        event.preventDefault();
-        void navigateNoteHistory("forward");
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("mouseup", onMouseUp);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("mouseup", onMouseUp);
-    };
-  }, [navigateNoteHistory]);
-
-  useEffect(() => subscribeOpenInternalNoteLink(async ({ noteId }) => {
-    captureCurrentNoteScroll();
-    await loadNote({
-      noteId,
-      summary: { title: t("editor.noteLoading"), notebookId: "" },
-      request: () => api.getNote(noteId),
-      onSuccess: (target) => {
-        actions.setActiveNote(target);
-        if (userPrefs.enableNoteTabs) {
-          actions.openNoteTab({
-            id: target.id,
-            title: target.title,
-            notebookId: target.notebookId,
-            workspaceId: target.workspaceId,
-            contentFormat: target.contentFormat,
-            isLocked: target.isLocked,
-            isTrashed: target.isTrashed,
-            updatedAt: target.updatedAt,
-          });
-        }
-      },
-    });
-  }), [actions, captureCurrentNoteScroll, loadNote, t, userPrefs.enableNoteTabs]);
+  const { navHistory, navigateNoteHistory } = usePaneNavigation({ activeNote, loadNote, t, actions, userPrefs });
 
   // 只在打开笔记时应用偏好，避免中途切换设置影响正在编辑的笔记。
   useEffect(() => {
@@ -521,120 +355,17 @@ function OrdinaryEditorPane({
   const noteMenuViewport = useVisibleViewport(showMobileMenu || showDesktopMoreMenu);
   const [showMobileMoveMenu, setShowMobileMoveMenu] = useState(false);
   const [showMobileOutline, setShowMobileOutline] = useState(false);
-  const [childTemplateParentId, setChildTemplateParentId] = useState<string | null>(null);
-  const [childCreateBusy, setChildCreateBusy] = useState(false);
-
-  const resolveCurrentNoteTreeNode = useCallback(async (): Promise<KnowledgeTreeNode | null> => {
-    const note = activeNoteRef.current;
-    if (!note) return null;
-    try {
-      const [owned, shared] = await Promise.allSettled([
-        knowledgeTreeApi.list(),
-        knowledgeTreeApi.listShared(),
-      ]);
-      if (owned.status === "rejected") throw owned.reason;
-      const allNodes = [
-        ...owned.value.nodes,
-        ...(shared.status === "fulfilled" ? shared.value.nodes : []),
-      ];
-      const node = allNodes.find((item) => item.resourceType === "note" && item.resourceId === note.id) || null;
-      if (!node) {
-        toast.warning(t("mobileLite.editorChildCreate.nodeMissing"));
-        return null;
-      }
-      if (!node.access.capabilities.canCreate) {
-        toast.warning(t("mobileLite.editorChildCreate.noPermission"));
-        return null;
-      }
-      if (!isFolderUnlocked(node, loadUnlockedFolderIds())) {
-        toast.warning(t("mobileLite.editorChildCreate.lockedParent"));
-        return null;
-      }
-      return node;
-    } catch (error) {
-      toast.error((error instanceof Error && error.message) || t("noteList.createFailed"));
-      return null;
-    }
-  }, [t]);
-
-  const openCreatedChildNote = useCallback(async (noteId: string, parentNodeId: string, createdNodeId?: string) => {
-    revealCreatedKnowledgeTreeNote(parentNodeId, createdNodeId);
-    emitKnowledgeTreeRefresh("editor-child-note-created");
-    actions.refreshNotes();
-    actions.refreshNotebooks();
-    const createdNote = await api.getNote(noteId);
-    markNewNoteForImmediateEdit(createdNote.id);
-    actions.setActiveNote(createdNote);
-    actions.addNoteToList(createdNote);
-    actions.setMobileView("editor");
-  }, [actions]);
-
-  const handleCreateChildFromTemplate = useCallback(async () => {
-    if (childCreateBusy) return;
-    setShowMobileMenu(false);
-    setChildCreateBusy(true);
-    try {
-      const node = await resolveCurrentNoteTreeNode();
-      if (!node) return;
-      setChildTemplateParentId(node.id);
-    } finally {
-      setChildCreateBusy(false);
-    }
-  }, [childCreateBusy, resolveCurrentNoteTreeNode]);
-
-  const handleCreateChildNote = useCallback(async () => {
-    if (childCreateBusy) return;
-    setShowMobileMenu(false);
-    setChildCreateBusy(true);
-    const focusRequestId = requestNewNoteTitleFocus();
-    try {
-      const node = await resolveCurrentNoteTreeNode();
-      if (!node) {
-        cancelNewNoteTitleFocus(focusRequestId);
-        return;
-      }
-      const created = await knowledgeTreeApi.create({
-        parentId: node.id,
-        nodeType: "note",
-        title: t("common.untitledNote"),
-      });
-      await openCreatedChildNote(created.resourceId, node.id, created.id);
-    } catch (error) {
-      cancelNewNoteTitleFocus(focusRequestId);
-      toast.error((error instanceof Error && error.message) || t("noteList.createFailed"));
-    } finally {
-      setChildCreateBusy(false);
-    }
-  }, [childCreateBusy, openCreatedChildNote, resolveCurrentNoteTreeNode, t]);
-
-  const handleCreateChildFolder = useCallback(async () => {
-    if (childCreateBusy) return;
-    setShowMobileMenu(false);
-    const node = await resolveCurrentNoteTreeNode();
-    if (!node) return;
-    const entered = await prompt({
-      title: t("mobileLite.editorChildCreate.folderPromptTitle"),
-      placeholder: t("mobileLite.editorChildCreate.folderPromptPlaceholder"),
-      confirmText: t("common.confirm"),
-    });
-    if (!entered?.trim()) return;
-    setChildCreateBusy(true);
-    try {
-      const created = await knowledgeTreeApi.create({
-        parentId: node.id,
-        nodeType: "folder",
-        title: entered.trim(),
-      });
-      revealCreatedKnowledgeTreeNote(node.id, created.id);
-      emitKnowledgeTreeRefresh("editor-child-folder-created");
-      actions.refreshNotebooks();
-      toast.success(t("mobileLite.editorChildCreate.folderCreated"));
-    } catch (error) {
-      toast.error((error instanceof Error && error.message) || t("noteList.createFailed"));
-    } finally {
-      setChildCreateBusy(false);
-    }
-  }, [actions, childCreateBusy, resolveCurrentNoteTreeNode, t]);
+  const activeNoteRef = useRef(activeNote);
+  activeNoteRef.current = activeNote;
+  const {
+    handleCreateChildFromTemplate,
+    childCreateBusy,
+    handleCreateChildNote,
+    handleCreateChildFolder,
+    childTemplateParentId,
+    setChildTemplateParentId,
+    openCreatedChildNote,
+  } = useChildNoteActions({ activeNoteRef, t, actions, setShowMobileMenu });
 
   useEffect(() => {
     if (!showMobileMenu) return;
@@ -677,45 +408,13 @@ function OrdinaryEditorPane({
   useEffect(() => {
     setReadAloudOpen(false);
   }, [activeNote?.id]);
-  const [pendingAgentRequest, setPendingAgentRequest] = useState<ExternalCopilotRequest | null>(null);
-  useEffect(() => {
-    if (!aiAvailable) {
-      setShowAgent(false);
-      setPendingAgentRequest(null);
-      return;
-    }
-    const open = (event: Event) => {
-      const detail = (event as CustomEvent<{ quickAction?: EditorCopilotAction; prompt?: string; focusInput?: boolean }>)?.detail;
-      setShowAgent(true);
-      if (detail && (detail.quickAction || detail.prompt || detail.focusInput)) {
-        setPendingAgentRequest({
-          id: Date.now() + Math.random(),
-          quickAction: detail.quickAction,
-          prompt: detail.prompt,
-          focusInput: detail.focusInput,
-        });
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "j") {
-        if (!canEditActiveNote || effectiveLocked || isTrashed) return;
-        event.preventDefault();
-        setShowAgent((prev) => {
-          const next = !prev;
-          if (next) {
-            setPendingAgentRequest({ id: Date.now() + Math.random(), focusInput: true });
-          }
-          return next;
-        });
-      }
-    };
-    window.addEventListener("nowen:open-editor-agent", open);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("nowen:open-editor-agent", open);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [aiAvailable, canEditActiveNote, effectiveLocked, isTrashed]);
+  const { pendingAgentRequest, setPendingAgentRequest } = useAgentRequests({
+    aiAvailable,
+    setShowAgent,
+    canEditActiveNote,
+    effectiveLocked,
+    isTrashed,
+  });
   const [showAttachmentsPanel, setShowAttachmentsPanel] = useState(false);
   const [showBacklinksPanel, setShowBacklinksPanel] = useState(false);
   const [backlinksCount, setBacklinksCount] = useState<number | null>(null);
@@ -804,7 +503,7 @@ function OrdinaryEditorPane({
     const note = activeNoteRef.current;
     const unsaved = !!saveInflightRef.current || (!!note && hasUnsavedEditorChanges({
       note,
-      snapshot: getCurrentEditorSnapshot(),
+      snapshot: getCurrentEditorSnapshot(editorHandleRef),
       baseline: editorCleanBaselineRef.current,
       editorMode: editorModeRef.current,
     }));
@@ -1193,221 +892,29 @@ function OrdinaryEditorPane({
   }, []);
 
   // ʹ�� ref ׷�����µ� activeNote������ handleUpdate �հ����ù���
-  const activeNoteRef = useRef(activeNote);
-  activeNoteRef.current = activeNote;
+
   const syncStatusRef = useRef(syncStatus);
   syncStatusRef.current = syncStatus;
 
-  const convertActiveNoteFormat = useCallback(async ({
-    noteId,
-    targetFormat,
-  }: NoteFormatConversionRequest) => {
-    const initialNote = activeNoteRef.current;
-    if (!initialNote || initialNote.id !== noteId || initialNote.contentFormat === "plaintext" || modeSwitchInflightRef.current) return;
-    if (initialNote.isLocked || viewLockedIdsRef.current.has(noteId)) {
-      toast.warning(t("editorOps.convertLocked"));
-      return;
-    }
-
-    modeSwitchInflightRef.current = true;
-    setModeSwitching(true);
-    let snapshot: { content: string; contentText: string } | null = null;
-
-    try {
-      snapshot = editorHandleRef.current?.getSnapshot?.() ?? {
-        content: initialNote.content,
-        contentText: initialNote.contentText,
-      };
-      if (targetFormat === "html" && isProtectedNotePayload({ content: snapshot.content, contentFormat: initialNote.contentFormat })) {
-        toast.warning(t("htmlNoteFormat.encryptedBlocks"));
-        return;
-      }
-      editorHandleRef.current?.discardPending?.();
-
-      if (saveInflightRef.current) {
-        try { await saveInflightRef.current; } catch { /* 使用当前编辑器快照继续转换 */ }
-      }
-      if (activeNoteRef.current?.id !== noteId) return;
-
-      const persisted = await api.getNote(noteId);
-      const converted = convertNoteContent(
-        snapshot.content,
-        snapshot.contentText,
-        targetFormat,
-        initialNote.title,
-      );
-      actions.setSyncStatus("saving");
-      const updated = await api.updateNoteConfirmed(noteId, {
-        ...converted,
-        version: persisted.version,
-        ...(targetFormat === "markdown" ? { syncToYjs: true } : {}),
-        writeSource: "manual-save",
-      } as any);
-
-      activeNoteRef.current = updated;
-      actions.setActiveNote(updated);
-      actions.updateNoteInList({
-        id: updated.id,
-        contentText: updated.contentText,
-        contentFormat: updated.contentFormat,
-        updatedAt: updated.updatedAt,
-        version: updated.version,
-      });
-      actions.updateNoteTab({
-        id: updated.id,
-        contentFormat: updated.contentFormat,
-        updatedAt: updated.updatedAt,
-      });
-
-      const nextMode: EditorMode = targetFormat === "markdown" ? "md" : "tiptap";
-      persistEditorMode(nextMode);
-      clearForcedModeFromUrl();
-      setEditorMode(nextMode);
-      editorModeRef.current = nextMode;
-      try { clearDraft(noteId); } catch { /* ignore */ }
-
-      if (targetFormat !== "markdown") {
-        try { await api.releaseYjsRoom(noteId); } catch { /* 下次打开时会重新建立房间 */ }
-      }
-
-      actions.setSyncStatus("saved");
-      actions.setLastSynced(new Date().toISOString());
-      actions.refreshNotes();
-      window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
-        detail: { reason: "note-format-converted", noteId },
-      }));
-      toast.success(targetFormat === "html"
-        ? t("htmlNoteFormat.convertedToHtml")
-        : targetFormat === "markdown" ? t("editorOps.convertedMarkdown") : t("editorOps.convertedRichText"));
-    } catch (error) {
-      console.error("[EditorPane] convert note format failed:", error);
-      const current = activeNoteRef.current;
-      if (snapshot && current?.id === noteId) {
-        const restored = {
-          ...current,
-          content: snapshot.content,
-          contentText: snapshot.contentText,
-        };
-        activeNoteRef.current = restored;
-        actions.setActiveNote(restored);
-        try {
-          saveDraft({
-            noteId,
-            editorMode: editorModeRef.current,
-            content: snapshot.content,
-            contentText: snapshot.contentText,
-            title: restored.title,
-            baseVersion: restored.version,
-            savedAt: Date.now(),
-          });
-        } catch { /* ignore */ }
-      }
-      actions.setSyncStatus("error");
-      toast.error(t("editorOps.convertFailed"));
-    } finally {
-      modeSwitchInflightRef.current = false;
-      setModeSwitching(false);
-    }
-  }, [actions, t]);
-
-  useEffect(() => {
-    const handleRequest = (event: Event) => {
-      const detail = (event as CustomEvent<NoteFormatConversionRequest>).detail;
-      if (!detail?.noteId || !detail.targetFormat) return;
-      void convertActiveNoteFormat(detail);
-    };
-    window.addEventListener(REQUEST_NOTE_FORMAT_CONVERSION_EVENT, handleRequest);
-    return () => window.removeEventListener(REQUEST_NOTE_FORMAT_CONVERSION_EVENT, handleRequest);
-  }, [convertActiveNoteFormat]);
-
-  const requestConvertToHtml = async () => {
-    const note = activeNoteRef.current;
-    if (!note) return;
-    const ok = await confirm({
-      title: t("htmlNoteFormat.convertToHtmlTitle"),
-      description: t("htmlNoteFormat.convertToHtmlDesc"),
-      confirmText: t("htmlNoteFormat.convertToHtmlConfirm"),
-    });
-    if (ok) await convertActiveNoteFormat({ noteId: note.id, targetFormat: "html" });
-  };
-
-  // HTML 笔记（含历史剪藏的整页网页）转为富文本：按服务端当前正文与版本整篇转换并保存，成功后才交给富文本编辑器。
-  const convertHtmlNoteToRichText = useCallback(async () => {
-    const initialNote = activeNoteRef.current;
-    if (!initialNote || modeSwitchInflightRef.current) return;
-    const noteId = initialNote.id;
-    if (initialNote.isLocked || viewLockedIdsRef.current.has(noteId)) {
-      toast.warning(t("editorOps.convertLocked"));
-      return;
-    }
-
-    modeSwitchInflightRef.current = true;
-    setModeSwitching(true);
-    try {
-      if (saveInflightRef.current) {
-        try { await saveInflightRef.current; } catch { /* 以服务端当前版本为准 */ }
-      }
-      const persisted = await api.getNote(noteId);
-      if (activeNoteRef.current?.id !== noteId) return;
-      const { htmlNoteRichTextPayload } = await import("@/lib/htmlNoteFormat");
-      const payload = htmlNoteRichTextPayload(persisted);
-      if (!payload) {
-        // 正文已是富文本（旧剪藏在编辑器里保存过，或别处已转换）：按服务端版本回到编辑器，不再转换。
-        activeNoteRef.current = persisted;
-        setHtmlPreviewMode(false);
-        if (persisted.contentFormat !== "markdown") {
-          persistEditorMode("tiptap");
-          clearForcedModeFromUrl();
-          setEditorMode("tiptap");
-          editorModeRef.current = "tiptap";
-        }
-        actions.setActiveNote(persisted);
-        return;
-      }
-      actions.setSyncStatus("saving");
-      const updated = await api.updateNoteConfirmed(noteId, payload);
-
-      activeNoteRef.current = updated;
-      setNoteIsHtml(false);
-      setNoteIsFullHtmlDoc(false);
-      setHtmlPreviewMode(false);
-      // 转为 tiptap-json 后必须切到富文本编辑器，避免沿用全局 md 模式把内联样式与合并表格吐成原始 HTML 标签。
-      persistEditorMode("tiptap");
-      clearForcedModeFromUrl();
-      setEditorMode("tiptap");
-      editorModeRef.current = "tiptap";
-      actions.setActiveNote(updated);
-      actions.updateNoteInList({
-        id: updated.id,
-        contentText: updated.contentText,
-        contentFormat: updated.contentFormat,
-        updatedAt: updated.updatedAt,
-        version: updated.version,
-      });
-      actions.updateNoteTab({
-        id: updated.id,
-        contentFormat: updated.contentFormat,
-        updatedAt: updated.updatedAt,
-      });
-      try { clearDraft(noteId); } catch { /* ignore */ }
-      actions.setSyncStatus("saved");
-      actions.setLastSynced(new Date().toISOString());
-      actions.refreshNotes();
-      window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
-        detail: { reason: "note-format-converted", noteId },
-      }));
-      toast.success(t("htmlNoteFormat.convertedToRichText"));
-    } catch (error) {
-      console.error("[EditorPane] convert HTML note to rich text failed:", error);
-      actions.setSyncStatus("error");
-      toast.error(t("editorOps.convertFailed"));
-    } finally {
-      modeSwitchInflightRef.current = false;
-      setModeSwitching(false);
-    }
-  }, [actions, t]);
-
-
+  const {
+    requestConvertToHtml,
+    convertActiveNoteFormat,
+    convertHtmlNoteToRichText,
+  } = useNoteFormatConversion({
+    activeNoteRef,
+    modeSwitchInflightRef,
+    viewLockedIdsRef,
+    t,
+    setModeSwitching,
+    editorHandleRef,
+    saveInflightRef,
+    actions,
+    setEditorMode,
+    editorModeRef,
+    setHtmlPreviewMode,
+    setNoteIsHtml,
+    setNoteIsFullHtmlDoc,
+  });
 
   // ---------------------------------------------------------------------------
   // Phase 2: ʵʱЭ�� ���� Presence / ���� / Զ�̸�����ʾ
@@ -1447,164 +954,18 @@ function OrdinaryEditorPane({
     publishEditorSplitMirrorUpdate(current.id, data);
   }, []);
 
-  const persistPendingConflictSnapshot = useCallback((detail: NoteConflictAutoResolvedDetail): boolean => {
-    const current = activeNoteRef.current;
-    if (!current || current.id !== detail.note.id) return false;
-
-    const editorHandle = editorHandleRef.current;
-    if (editorHandle) {
-      let snapshot: ReturnType<NonNullable<NoteEditorHandle["getSnapshot"]>> = null;
-      try {
-        snapshot = editorHandle.getSnapshot?.() ?? null;
-      } catch {
-        return false;
-      }
-      if (!snapshot) return false;
-
-      const snapshotTitle = snapshot.title ?? current.title;
-      if (shouldPersistPendingConflictSnapshot(snapshot, current.title, detail)) {
-        preserveNoteSyncConflictSnapshot(current.id, {
-          version: current.version,
-          title: snapshotTitle,
-          content: snapshot.content,
-          contentText: snapshot.contentText,
-          contentFormat: current.contentFormat,
-        }, current.version, detail.note);
-        editorHandle.discardPending?.();
-        const localNote = {
-          ...current,
-          title: snapshotTitle,
-          content: snapshot.content,
-          contentText: snapshot.contentText,
-        };
-        activeNoteRef.current = localNote;
-        actions.setActiveNote(localNote);
-        return false;
-      }
-      editorHandle.discardPending?.();
-    }
-
-    activeNoteRef.current = detail.note;
-    actions.setActiveNote(detail.note);
-    return true;
-  }, [actions]);
-
-  useEffect(() => {
-    const handleAutoResolvedConflict = (event: Event) => {
-      const detail = (event as CustomEvent<NoteConflictAutoResolvedDetail>).detail;
-      if (!detail?.note || !detail.resolvedLocal) return;
-      persistPendingConflictSnapshot(detail);
-    };
-    window.addEventListener(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, handleAutoResolvedConflict);
-    return () => window.removeEventListener(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, handleAutoResolvedConflict);
-  }, [persistPendingConflictSnapshot]);
-
-  useEffect(() => {
-    const prepareSplitClose = (event: Event) => {
-      const noteId = readEditorSplitCloseNoteId(event);
-      const current = activeNoteRef.current;
-      if (!current || (noteId && current.id !== noteId)) return;
-
-      persistCurrentEditorSnapshotDraft();
-      try {
-        const snapshot = editorHandleRef.current?.getSnapshot?.();
-        if (snapshot && typeof snapshot.content === "string") {
-          const next = {
-            ...current,
-            title: snapshot.title ?? current.title,
-            content: snapshot.content,
-            contentText: snapshot.contentText,
-          };
-          activeNoteRef.current = next;
-          actions.setActiveNote(next);
-        }
-      } catch {
-        /* flushSave below remains the fallback when a snapshot is unavailable. */
-      }
-
-      try { editorHandleRef.current?.flushSave(); } catch { /* ignore */ }
-    };
-
-    const publishRequestedMirror = (event: Event) => {
-      const noteId = readEditorSplitCloseNoteId(event);
-      const current = activeNoteRef.current;
-      if (!noteId || !current || current.id !== noteId) return;
-      const snapshot = editorHandleRef.current?.getSnapshot?.();
-      if (!snapshot) return;
-      publishEditorSplitMirrorUpdate(noteId, {
-        title: snapshot.title ?? current.title,
-        content: snapshot.content,
-        contentText: snapshot.contentText,
-        _noteId: noteId,
-      });
-    };
-
-    window.addEventListener(PREPARE_EDITOR_SPLIT_CLOSE_EVENT, prepareSplitClose);
-    window.addEventListener(REQUEST_EDITOR_SPLIT_MIRROR_EVENT, publishRequestedMirror);
-    return () => {
-      window.removeEventListener(PREPARE_EDITOR_SPLIT_CLOSE_EVENT, prepareSplitClose);
-      window.removeEventListener(REQUEST_EDITOR_SPLIT_MIRROR_EVENT, publishRequestedMirror);
-    };
-  }, [actions]);
-
-  // �л��ʼ�ʱ��Ȿ�زݸ�
-  useEffect(() => {
-    setPendingDraft(null);
-    // �����ʼǣ������򱾻Ựƫ�����������ݸ�ָ���ʾ������Ȼ���뼴ֻ����
-    // û��"�ָ�δ��������"�����壬���������û�����Ϊ��ʧЧ��
-    if (!activeNote || activeNote.isLocked || viewLockedIdsRef.current.has(activeNote.id)) return;
-    let draft: NoteDraft | null = null;
-    try { draft = loadDraft(activeNote.id); } catch { draft = null; }
-    if (!draft) return;
-    if (
-      shouldOfferRestore(
-        draft,
-        activeNote.version,
-        activeNote.updatedAt,
-        activeNote.content,
-        activeNote.title,
-      )
-    ) {
-      setPendingDraft(draft);
-    } else {
-      // ʵ��������һ�£������˸��£� �� ֱ������ݸ�����´λ���ʾ
-      try { clearDraft(activeNote.id); } catch { /* ignore */ }
-    }
-  }, [activeNote?.id, activeNote?.version, activeNote?.updatedAt]);
-
-  /** �ָ��ݸ壺�ѱ��زݸ�����д�� activeNote���ñ༭������װ�ز����� PUT */
-  const handleRestoreDraft = useCallback(async () => {
-    const draft = pendingDraft;
-    const note = activeNoteRef.current;
-    if (!draft || !note || draft.noteId !== note.id) return;
-    setPendingDraft(null);
-    // ֱ�ӰѲݸ�д�� activeNote���༭�����ȡ note.content ����װ��
-    actions.setActiveNote({
-      ...note,
-      content: draft.content,
-      contentText: draft.contentText,
-      title: draft.title,
-    });
-    // �����������棨������ putWithReconcile ·�������Զ�������ͻ��
-    try {
-      await handleUpdateRef.current?.({
-        title: draft.title,
-        content: draft.content,
-        contentText: draft.contentText,
-      });
-    try { toast.success(t("editor.draftRestored") || "已恢复未保存的修改"); } catch {}
-    } catch {
-      // handleUpdate �ڲ��Ѵ�������
-    }
-  }, [pendingDraft, actions, t]);
-
-  /** �����ݸ� */
-  const handleDiscardDraft = useCallback(() => {
-    const draft = pendingDraft;
-    if (!draft) return;
-    setPendingDraft(null);
-    try { clearDraft(draft.noteId); } catch { /* ignore */ }
-  }, [pendingDraft]);
+  const { handleRestoreDraft, handleDiscardDraft } = useDraftRecovery({
+    activeNoteRef,
+    editorHandleRef,
+    actions,
+    persistCurrentEditorSnapshotDraft,
+    setPendingDraft,
+    activeNote,
+    viewLockedIdsRef,
+    pendingDraft,
+    handleUpdateRef,
+    t,
+  });
 
   // ---------------------------------------------------------------------------
   // ��ǰ��¼�û���Ϣ
@@ -1638,19 +999,10 @@ function OrdinaryEditorPane({
     return () => { cancelled = true; };
   }, [selfUser]);
 
-  function getCurrentEditorSnapshot(): { content: string; contentText: string; title?: string } | null {
-    try {
-      const snap = editorHandleRef.current?.getSnapshot?.();
-      return snap && typeof snap.content === "string" ? snap : null;
-    } catch {
-      return null;
-    }
-  }
-
   function persistCurrentEditorSnapshotDraft(): void {
     const current = activeNoteRef.current;
     if (!current || current.isLocked || viewLockedIdsRef.current.has(current.id)) return;
-    const snapshot = getCurrentEditorSnapshot();
+    const snapshot = getCurrentEditorSnapshot(editorHandleRef);
     if (!snapshot) return;
     const title = snapshot.title ?? current.title;
     if (
@@ -1683,7 +1035,7 @@ function OrdinaryEditorPane({
     // not block remote updates forever.
     return hasUnsavedEditorChanges({
       note: cur,
-      snapshot: getCurrentEditorSnapshot(),
+      snapshot: getCurrentEditorSnapshot(editorHandleRef),
       baseline: editorCleanBaselineRef.current,
       editorMode: editorModeRef.current,
     });
@@ -1705,7 +1057,7 @@ function OrdinaryEditorPane({
       if (!cur || cur.id !== noteId) return;
       const saving = syncStatusRef.current === "saving" || !!saveInflightRef.current;
       const ready = !saving && editorHandleRef.current?.isReady?.() !== false;
-      const snapshot = ready && cur.content === noteContent ? getCurrentEditorSnapshot() : null;
+      const snapshot = ready && cur.content === noteContent ? getCurrentEditorSnapshot(editorHandleRef) : null;
       if (!snapshot) {
         // Editors mount lazily, the body may not be rendered yet or a previous
         // save may still be in flight; retry briefly instead of guessing.
@@ -2350,543 +1702,44 @@ function OrdinaryEditorPane({
     if (!applied) toast.info(t("cjkTypography.noChanges"));
   };
 
-  const handleUpdate = useCallback(async (data: NoteEditorUpdatePayload) => {
-    const currentNote = activeNoteRef.current;
-    if (!currentNote || currentNote.isLocked || viewLockedIdsRef.current.has(currentNote.id)) return;
+  const { handleManualSync, handleUpdate } = useEditorSave({
+    activeNoteRef,
+    viewLockedIdsRef,
+    actions,
+    editorModeRef,
+    flagEditing,
+    editorHandleRef,
+    savedTimerRef,
+    saveInflightRef,
+    handleUpdateRef,
+    syncStatus,
+    t,
+    reconcileActiveNoteFromStore,
+  });
 
-    const persistContentFormat = getLargeDocumentOriginalFormat(currentNote) || currentNote.contentFormat;
+  const {
+    beginEncryption,
+    toggleFavorite,
+    toggleLock,
+    togglePin,
+    setNoteColorMark,
+  } = useNoteActions({
+    activeNote,
+    actions,
+    activeNoteRef,
+    effectiveLocked,
+    canEditActiveNote,
+    saveInflightRef,
+    editorHandleRef,
+    editorModeRef,
+    setShowMobileMenu,
+    setShowDesktopMoreMenu,
+    onEncryptNote,
+    viewLockedIds,
+    setViewLockedIds,
+  });
 
-    if (typeof data.content === "string") {
-      try {
-        const content = stabilizeNoteContentForPersistence(data.content, persistContentFormat);
-        if (content !== data.content) data = { ...data, content };
-      } catch (error) {
-        reportTransientNoteImageSource(error, {
-          operation: "handleEditorUpdate",
-          noteId: currentNote.id,
-        });
-        return;
-      }
-    }
-
-    // P0: 如果调度时的 noteId 与当前 activeNote 不一致，说明已切换笔记，跳过保存
-    if (data._noteId && data._noteId !== currentNote.id) {
-      console.warn("[handleUpdate] noteId mismatch, skipping save", { scheduled: data._noteId, current: currentNote.id });
-      return;
-    }
-
-    if (shouldSkipUnchangedTitleOnlyUpdate(currentNote.title, data)) {
-      return;
-    }
-
-    // Keep the app state on the editor's latest local snapshot. The duplicate split pane uses
-    // this state as its live read-only mirror, and a remounted primary editor must never
-    // initialize from the last server acknowledgement while a newer save is still in flight.
-    const localNote = applyEditorUpdateToNote(currentNote, data);
-    if (localNote !== currentNote) {
-      activeNoteRef.current = localNote;
-      actions.setActiveNote(localNote);
-    }
-
-    // P0: 空内容防护已移至后端（notes.ts suspicious_empty_update 拦截）。
-    // 前端不拦截空内容保存，因为：
-    //   1. Tiptap 空文档 JSON 不是空字符串，前端 guard 实际上不拦截 RTE 模式
-    //   2. Markdown 空文档是空字符串，前端 guard 会错误拦截用户主动清空
-    //   3. 后端 guard 同时检查 content 和 contentText，更准确
-
-    // ������ P2-5: ���زݸ�˫���� ����������������������������
-    // ÿ�� onUpdate fire ��**ͬ��**дһ�ݲݸ嵽 localStorage��ֻҪ�����κλ���
-    // ��PUT ʧ�� / fetch ���� / ҳ�汻ɱ�����ˣ��´δ�ͬһ�ʼ����ܴӲݸ�ָ���
-    if (data.content !== undefined) {
-      emitEditorEvent("before.save", { noteId: currentNote.id, content: data.content, contentText: data.contentText || "" });
-      try {
-        saveDraft({
-          noteId: currentNote.id,
-          editorMode: editorModeRef.current,
-          ...(currentNote.contentFormat === "plaintext" ? { contentFormat: "plaintext" as const } : {}),
-          content: data.content,
-          contentText: data.contentText || "",
-          title: data.title,
-          baseVersion: currentNote.version,
-          savedAt: Date.now(),
-        });
-      } catch { /* ignore quota �ȴ��� */ }
-    }
-
-    // Phase 2: �㲥"�����ڱ༭"��1.5s �������������Զ�ȡ����
-    try { flagEditing(); } catch {}
-    actions.setSyncStatus("saving");
-
-    // ��װ��С�����Ա� 409 ���� server ���ص� currentVersion �ط�һ�Ρ�
-    //
-    // P0-4: 409 �ط�ʱ���ȴӱ༭�������� snapshot ���¹��� payload��
-    //   ������ԭʵ�� sendOnce ��Զ���ó��ν��� handleUpdate ʱ�� data �հ���
-    //   �� data �� 500ms ǰ debounce ʱ�̵����ݡ���� 409 �ȴ� + �ط��ڼ��û�
-    //   �������֣��طžͻ���"��ʱ������"���Ƿ�������°汾����һ�ε� debounce
-    //   PUT �ֻ��� 409������ͬ����ʱ�����ݸ���һ�Σ��� �û��о�"�Ҹ��õ���
-    //   ������ / �༭���Զ�����"��
-    //
-    //   �ķ���ÿ�� sendOnce ����ʱ�����׷� + 409 �طţ������ȳ��Դ�
-    //   editorHandleRef ȡһ������ snapshot���õ��򸲸� content/contentText��
-    //   �׷�ʱ snapshot �� data ����һ�£�����룩�������ÿɺ��ԣ��ط�ʱ
-    //   ��ȷ�����͵���"�û����������ڱ༭���￴��������"��
-    //
-    //   ���� data.content !== undefined������ CRDT-only ������ʱ�Ÿ��ǣ�
-    //   CRDT ģʽ data ���� content���� yjs ͨ��д�أ�������������͵͵����
-    let attemptCount = 0;
-    // ʵ�ʷ��͵����һ�� payload�������� 409 �طű��������� snapshot����
-    // �·� setActiveNote ���� content ʱ���������ǳ�ʼ data������ activeNote
-    // ��������ʵ�洢���ݲ�һ�¡�
-    let lastSentData: { content?: string; contentText?: string; title: string } = data;
-    const sendOnce = (version: number) => {
-      attemptCount++;
-      let effectiveData = data;
-      if (data.content !== undefined && attemptCount > 1) {
-        try {
-          const snap = editorHandleRef.current?.getSnapshot?.();
-          if (snap && typeof snap.content === "string") {
-            effectiveData = {
-              title: data.title,
-              content: snap.content,
-              contentText: snap.contentText,
-            };
-          }
-        } catch {
-          /* getSnapshot ʧ��ʱ���˵�ԭ data������������ */
-        }
-      }
-      lastSentData = effectiveData;
-      // P0-#2 �޸���CRDT ģʽ�� content δ�� �� ֻͬ�� meta��title����
-      // ���� REST PUT ������ yjs ��д notes.content ������̬����
-      const payload: any = { title: effectiveData.title, version };
-      payload.writeSource = "live-autosave";
-      payload.contentFormat = persistContentFormat;
-      if (effectiveData.content !== undefined) payload.content = effectiveData.content;
-      if (effectiveData.contentText !== undefined) payload.contentText = effectiveData.contentText;
-      return api.updateNote(currentNote.id, payload);
-    };
-
-    // �ѱ��� PUT ע��Ϊ "inflight"���� toggleEditorMode ���л�ǰ await��
-    // ���л�����"���������� REST PUT"�����漰 yjs update ����
-    //
-    // ������ε���ʱ�����ֱ�Ӹ��� ref����һ�ε� handleUpdate Ҳ���� await ���
-    // inflight ���������� FIFO ���У�toggleEditorMode ֻ����"�л��㵱�»�δ���
-    // ����һ�� PUT"��
-    const inflight = (async () => {
-    try {
-      // �ֹ�����ͻ reconcile������˷��� { status: 409, currentVersion: N }��
-      // ������һ���Ļ������� activeNote.version ��Զͣ���ھ�ֵ��֮��ÿ�� debounce
-      // �Զ����涼���ٴ� 409���γ�"409 �籩"�������־���ܿ�����ʮ������ 409����
-      //
-      // putWithReconcile �Ĳ��ԣ��� toggleEditorMode �Ĺ淶�� PUT ����ͬһ��ʵ�֣���
-      //   1) ��ѡ�� err.currentVersion �ط�һ�Σ�
-      //   2) �����û�����汾��ʱ�ٶ����� fetchLatestVersion��GET /notes/:id����
-      //   3) �ڼ��бʼǣ�onAbort���� abort �طţ���ֹ�Ѿɱʼ�����д���±ʼǡ�
-      let updated;
-      if (data.content !== undefined) {
-        // ���ı������� 409 ʱ�����١������� version ä�طž����ġ�������Ḳ��
-        // PC/Web �ձ�������ݡ�����ĳ���ȡԶ�����°棬�������زݸ壬�������ͻ�����
-        try {
-          updated = await sendOnce(currentNote.version);
-        } catch (err: any) {
-          if (!is409Error(err)) throw err;
-          if (activeNoteRef.current?.id !== currentNote.id) return;
-          let latestVersion = typeof err?.currentVersion === "number" ? err.currentVersion : undefined;
-          try {
-            const fresh = await api.getNote(currentNote.id);
-            latestVersion = fresh.version;
-            actions.updateNoteInList({
-              id: fresh.id,
-              title: fresh.title,
-              contentText: fresh.contentText,
-              updatedAt: fresh.updatedAt,
-              version: fresh.version,
-            } as any);
-          } catch {
-            /* ��ȫ��ʧ��Ҳ�������زݸ壬�Ժ����û����� */
-          }
-          const snap = getCurrentEditorSnapshot();
-          if (snap) {
-            try {
-              saveDraft({
-                noteId: currentNote.id,
-                editorMode: editorModeRef.current,
-                ...(currentNote.contentFormat === "plaintext" ? { contentFormat: "plaintext" as const } : {}),
-                content: snap.content,
-                contentText: snap.contentText,
-                title: data.title,
-                baseVersion: latestVersion ?? currentNote.version,
-                savedAt: Date.now(),
-              });
-            } catch { /* ignore */ }
-          }
-          actions.setSyncStatus("error");
-          return;
-        }
-      } else {
-        updated = await putWithReconcile({
-          initialVersion: currentNote.version,
-          send: sendOnce,
-          fetchLatestVersion: makeFetchLatestNoteVersion(currentNote.id),
-          onAbort: () => activeNoteRef.current?.id !== currentNote.id,
-        });
-      }
-
-      if (updated && typeof lastSentData.content === "string") {
-        const committedContent = typeof updated.content === "string" ? updated.content : lastSentData.content;
-        confirmMediaNotePersistence(
-          currentNote.id,
-          committedContent,
-          (updated as Note & { __offlineQueued?: boolean }).__offlineQueued ? "queued" : "saved",
-        );
-      }
-
-      // ���ڱ���ıʼ����ǵ�ǰ����ʼ�ʱ����״̬����ֹ�����л�ʱ���Ǵ���ʼǣ�
-      if (activeNoteRef.current?.id === updated.id) {
-        // �ؼ�������Ѹձ���� content / contentText Ҳ��� activeNote��
-        //
-        // ������Ϊʲô֮ǰֻ����Ԫ���ݣ����������� content ������� activeNote
-        // ���ñ仯 �� TiptapEditor �� useEffect([note.content]) ���� setContent
-        // �� ���/���뱻��ϡ�����֮ǰֻ���� version/updatedAt/title��
-        //
-        // ������"�л��༭�� (MD ? RTE)"������������ bug��
-        //   - MD �༭������ �� activeNote.content ���Ǿ� Tiptap JSON��δˢ�£�
-        //   - �е� Tiptap �� TiptapEditor �� note.content �� �������Ǿ� JSON
-        //     �� �û��� MD �����������޸���ȫ"��ʧ"
-        //   - ����ͬ��
-        // ����Ϊ"�����л��Ͷ����ݡ������޸�Ҳ�����"��
-        //
-        // ����취������������༭����ͨ�� lastEmittedContentRef ������
-        // �Ƚ� note.content �Ƿ�����Լ��ϴ��ɳ�ȥ���Ƿݣ��Ǿ����� setContent��
-        // �����궶�������ǣ�������һ���༭����汾�ָ���������ͬ����
-        //
-        // P1-5: content �ֶ�������"ʵ�ʷ��͸�����˵���һ��"��lastSentData��
-        // ������ 409 �ط�ʱȡ������ snapshot���������Ǳհ���ĳ�ʼ data��
-        // ��һ����"�ֹ���д����"���� PUT �ڼ��û��������֣��༭����ǰ snapshot
-        // �� lastSentData ������ȡ�����ʱ����**���� activeNote.content ����**
-        // ���������û��������ݣ���ֻ����Ԫ���ݣ���һ�� debounce �Զ������
-        // �Ѻ�����������ȥ���������Ա����� activeNote ���û��˵��Ծɵİ汾��
-        // �������� TiptapEditor effect ���ؽ��༭�� DOM ����������ˡ�
-        let nextContent = activeNoteRef.current.content;
-        let nextContentText = activeNoteRef.current.contentText;
-        let preserveLocalEditor = false;
-        if (lastSentData.content !== undefined) {
-          let editorSnap: { content: string; contentText: string } | null = null;
-          try {
-            const snap = editorHandleRef.current?.getSnapshot?.();
-            if (snap && typeof snap.content === "string") editorSnap = snap as any;
-          } catch { /* ignore */ }
-          const confirmed = resolveConfirmedTiptapContent({
-            serverContent: typeof updated.content === "string" ? updated.content : undefined,
-            serverContentText: typeof updated.contentText === "string" ? updated.contentText : undefined,
-            sentContent: lastSentData.content,
-            sentContentText: lastSentData.contentText,
-            editorSnapshot: editorSnap,
-            fallbackContentText: activeNoteRef.current.contentText,
-          });
-          nextContent = confirmed.content;
-          nextContentText = confirmed.contentText;
-          preserveLocalEditor = confirmed.preserveLocalEditor;
-        }
-        const activeNoteForAck = activeNoteRef.current;
-        if (!activeNoteForAck) return;
-        if (data._saveGeneration && lastSentData.content !== undefined) {
-          editorHandleRef.current?.acknowledgeSave?.({
-            noteId: updated.id,
-            version: updated.version,
-            content: nextContent,
-            saveGeneration: data._saveGeneration,
-            preserveLocalEditor,
-          });
-        }
-        actions.setActiveNote({
-          ...activeNoteForAck,
-          version: updated.version,
-          updatedAt: updated.updatedAt,
-          title: data.title,
-          content: nextContent,
-          contentText: nextContentText,
-        });
-        actions.updateNoteInList({ id: updated.id, title: updated.title, contentText: updated.contentText, updatedAt: updated.updatedAt });
-        actions.updateNoteTab({
-          id: updated.id,
-          title: updated.title,
-          updatedAt: updated.updatedAt,
-          contentFormat: persistContentFormat,
-          isLocked: currentNote.isLocked,
-          isTrashed: currentNote.isTrashed,
-        });
-        actions.setSyncStatus("saved");
-        actions.setLastSynced(new Date().toISOString());
-        // 2���ָ� idle
-        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-        savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
-
-        // P2-5: ����ɹ� �� ������زݸ�
-        try { clearDraft(currentNote.id); } catch { /* ignore */ }
-      }
-    } catch (err) {
-      // �бʼ��жϣ�putWithReconcile �ڲ����Ϊ aborted�����������Ĵ���
-      if (isAborted(err)) return;
-      console.warn("[EditorPane] save failed:", err);
-
-      // ������ P0-1 ������ӣ����� / ����˲��ɴ�ʹ save �״�ʱ�� ����������������������������
-      // �ѱ༭����ǰ���� snapshot �������߶��У�������ָ����Զ� flush��
-      // ��һ��ʹ�û�"�������¼������������"������Ϊ saveInflight ��������
-      // ������������ �� ��ʹ api.ts ����������δ���� handleOfflineEnqueue
-      // ������ fetch ���� 4xx ������ retryable �����У�Ҳ���ṩһ��������
-      try {
-        const snap = editorHandleRef.current?.getSnapshot?.();
-        if (snap && typeof snap.content === "string") {
-          enqueueOfflineMutation({
-            type: "updateNote",
-            noteId: currentNote.id,
-            url: `/notes/${currentNote.id}`,
-            method: "PUT",
-            body: {
-              title: data.title,
-              content: snap.content,
-              contentText: snap.contentText,
-              contentFormat: currentNote.contentFormat,
-              version: currentNote.version,
-            },
-          });
-          confirmMediaNotePersistence(currentNote.id, snap.content, "queued");
-        }
-      } catch (queueErr) {
-        console.warn("[EditorPane] enqueue offline fallback failed:", queueErr);
-      }
-
-      actions.setSyncStatus("error");
-    }
-    })();
-
-    saveInflightRef.current = inflight;
-    try {
-      await inflight;
-    } finally {
-      // ֻ���"�Լ�"ע����Ƿݣ����ڼ������� PUT ע���� promise����������
-      if (saveInflightRef.current === inflight) {
-        saveInflightRef.current = null;
-      }
-    }
-  }, [actions, flagEditing]);
-
-  // ���� handleUpdateRef ����ָ������ handleUpdate���� P2-5 �ݸ�ָ����ã�
-  useEffect(() => {
-    handleUpdateRef.current = handleUpdate;
-  }, [handleUpdate]);
-
-  // �ֶ�����ͬ�������±��浱ǰ�༭������
-  const handleManualSync = useCallback(async () => {
-    const currentNote = activeNoteRef.current;
-    if (!currentNote || syncStatus === "saving") return;
-
-    if (hasNativeSyncLocalAdminAdapter()) {
-      // Native getNote reads SQLite. Never write a stale rendering back against
-      // a newer SQLite version just because the user requested a Pull.
-      try {
-        editorHandleRef.current?.flushSave();
-        if (saveInflightRef.current) await saveInflightRef.current;
-        if (!isMobileSyncEnabled() || !hasNativeSyncLocalAdminAdapter()) return;
-        const [, receipt] = await Promise.all([
-          triggerSyncNow(),
-          fetchNoteSyncReceipt(currentNote.id).catch(() => null),
-        ]);
-        if (activeNoteRef.current?.id !== currentNote.id) return;
-        if (receipt?.phase === "conflict") toast.warning(t("syncBadge.conflictHint"));
-        else toast.info(t("mobileSync.requestingSync"));
-        // A previous Apply may have finished before the editor mounted.
-        await reconcileActiveNoteFromStore("manual-sync");
-      } catch {
-        toast.error(t("mobileSync.startFailed"));
-      }
-      return;
-    }
-
-    // Manual sync must submit what is visible in the editor. In CRDT mode the live
-    // Markdown resides in CodeMirror/Y.Doc and activeNote.content can still be the
-    // previous server acknowledgement, which used to overwrite the second edit.
-    const snapshot = editorHandleRef.current?.getSnapshot?.();
-    editorHandleRef.current?.discardPending?.();
-    const title = snapshot?.title ?? currentNote.title;
-    const content = snapshot?.content ?? currentNote.content;
-    const contentText = snapshot?.contentText ?? currentNote.contentText;
-
-    actions.setSyncStatus("saving");
-    try {
-      // GET flushes an active server-side Y.Doc first and gives this explicit save the
-      // current optimistic-lock version. If the Y update already arrived, avoid a
-      // redundant PUT/version bump; otherwise persist the editor snapshot and align Y.Doc.
-      const persisted = await api.getNote(currentNote.id);
-      const alreadyPersisted = persisted.title === title
-        && persisted.content === content
-        && persisted.contentText === contentText
-        && persisted.contentFormat === currentNote.contentFormat;
-      const updated = alreadyPersisted
-        ? persisted
-        : await api.updateNoteConfirmed(currentNote.id, {
-          title,
-          content,
-          contentText,
-          contentFormat: currentNote.contentFormat,
-          version: persisted.version,
-          syncToYjs: true,
-          writeSource: "manual-save",
-        } as any);
-      // 请求期间可能又有输入：让编辑器认出服务端返回的正文，别用它覆盖。代次 0 不对应任何自动保存。
-      editorHandleRef.current?.acknowledgeSave?.({
-        noteId: updated.id,
-        version: updated.version,
-        content: updated.content,
-        saveGeneration: 0,
-        preserveLocalEditor: false,
-      });
-      activeNoteRef.current = updated;
-      actions.setActiveNote(updated);
-      actions.updateNoteInList({
-        id: updated.id,
-        title: updated.title,
-        contentText: updated.contentText,
-        updatedAt: updated.updatedAt,
-        version: updated.version,
-      });
-      actions.updateNoteTab({
-        id: updated.id,
-        title: updated.title,
-        updatedAt: updated.updatedAt,
-        contentFormat: updated.contentFormat,
-        isLocked: updated.isLocked,
-        isTrashed: updated.isTrashed,
-      });
-      actions.setSyncStatus("saved");
-      actions.setLastSynced(new Date().toISOString());
-      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-      savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
-    } catch (error) {
-      console.warn("[EditorPane] manual sync failed:", error);
-      actions.setSyncStatus("error");
-    }
-  }, [syncStatus, actions, t]);
-
-  const toggleFavorite = useCallback(async () => {
-    if (!activeNote || activeNote.isTrashed) return;
-    haptic.light();
-    const updated = await api.updateNote(activeNote.id, { isFavorite: activeNote.isFavorite ? 0 : 1 } as any);
-    actions.setActiveNote(updated);
-    actions.updateNoteInList({ id: updated.id, isFavorite: updated.isFavorite });
-  }, [activeNote, actions]);
-
-  const beginEncryption = () => {
-    const currentNote = activeNoteRef.current;
-    if (!currentNote || effectiveLocked || !canEditActiveNote || Capacitor.isNativePlatform() || saveInflightRef.current) return;
-    const snapshot = editorHandleRef.current?.getSnapshot?.();
-    const source = { ...currentNote, content: snapshot?.content ?? currentNote.content, contentText: snapshot?.contentText ?? currentNote.contentText, title: snapshot?.title ?? currentNote.title };
-    if (!sameConversionContent(source.content, currentNote.content, currentNote.contentFormat) || source.title !== currentNote.title) {
-      saveDraft({ noteId: source.id, editorMode: editorModeRef.current, content: source.content, contentText: source.contentText, title: source.title, baseVersion: source.version, savedAt: Date.now() });
-    }
-    setShowMobileMenu(false); setShowDesktopMoreMenu(false);
-    onEncryptNote(source);
-  };
-
-  const togglePin = useCallback(async () => {
-    if (!activeNote || activeNote.isTrashed) return;
-    haptic.light();
-    const updated = await api.updateNote(activeNote.id, { isPinned: activeNote.isPinned ? 0 : 1 } as any);
-    actions.setActiveNote(updated);
-    actions.updateNoteInList({ id: updated.id, isPinned: updated.isPinned });
-  }, [activeNote, actions]);
-
-  const setNoteColorMark = useCallback(async (colorMark: NoteColorMark | null) => {
-    if (!activeNote || activeNote.isTrashed || !canWriteNote(activeNote)) return;
-    haptic.light();
-    const updated = await api.updateNote(activeNote.id, { colorMark });
-    const nextColor = updated.colorMark ?? colorMark;
-    const nextNote = { ...updated, colorMark: nextColor };
-    activeNoteRef.current = nextNote;
-    actions.setActiveNote(nextNote);
-    actions.updateNoteInList({ id: updated.id, colorMark: nextColor });
-    actions.updateNoteTab({ id: updated.id, colorMark: nextColor } as unknown as Partial<import("@/store/AppContext").OpenNoteTab> & { id: string; });
-    try {
-      window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason: "note-color-mark-changed" } }));
-    } catch { /* A notification failure must not interrupt editing. */ }
-  }, [activeNote, actions]);
-
-  const toggleLock = useCallback(async () => {
-    if (!activeNote || activeNote.isTrashed) return;
-    haptic.medium();
-    // ���Ƚ��"�Ự��"���û�ƫ��"�򿪼�����"��ɵ���ʱֻ������
-    //   - ���ﱾ�� isLocked=1���Ǿ������߼��� DB��
-    //   - ���� isLocked=0 �����Ự��ƫ����ס��ֻ�Ƴ����ؼ��ϼ��ɣ���д��ˣ�
-    //     ����һ��"��ʱ����"�����ó־û�Ϊ�ñʼǵĿ�״̬��
-    if (!activeNote.isLocked && viewLockedIds.has(activeNote.id)) {
-      setViewLockedIds((prev) => {
-        if (!prev.has(activeNote.id)) return prev;
-        const next = new Set(prev);
-        next.delete(activeNote.id);
-        return next;
-      });
-      return;
-    }
-    const updated = await api.updateNote(activeNote.id, { isLocked: activeNote.isLocked ? 0 : 1 } as any);
-    actions.setActiveNote(updated);
-    actions.updateNoteInList({ id: updated.id, isLocked: updated.isLocked });
-    actions.updateNoteTab({ id: updated.id, isLocked: updated.isLocked, updatedAt: updated.updatedAt });
-    // ���հѿ����е� 1�����������Ͳ����ٶ���ά�ֱ��ػỰ�����������Ѿ����ǡ�
-    // ���ѿ����е� 0����������ͬʱ������Ự�ĻỰ��������У�����֤ UI һ�ν�����λ��
-    if (!updated.isLocked) {
-      setViewLockedIds((prev) => {
-        if (!prev.has(activeNote.id)) return prev;
-        const next = new Set(prev);
-        next.delete(activeNote.id);
-        return next;
-      });
-    }
-  }, [activeNote, actions, viewLockedIds]);
-
-    // NOTE-IMAGE-EXPORT-01: 导出笔记为图片
-  const handleExportNoteImage = useCallback(async (format: "png" | "jpg") => {
-    if (!activeNote) return;
-    const toastId = toast.info(t("note.exportImageExporting"), 0);
-    try {
-      const snapshot = editorHandleRef.current?.getSnapshot?.();
-      const ok = await exportNoteAsImage(
-        {
-          id: activeNote.id,
-          title: activeNote.title,
-          content: snapshot?.content ?? activeNote.content,
-          contentText: snapshot?.contentText ?? activeNote.contentText,
-          contentFormat: activeNote.contentFormat,
-          updatedAt: activeNote.updatedAt,
-        },
-        { format }
-      );
-      toast.dismiss(toastId);
-      ok ? toast.success(t("note.exportImageSuccess")) : toast.error(t("note.exportImageFailed"));
-    } catch {
-      toast.dismiss(toastId);
-      toast.error(t("note.exportImageFailed"));
-    }
-  }, [activeNote, t]);
-
-  const handlePrintNote = useCallback(async () => {
-    if (!activeNote) return;
-    haptic.medium();
-    try {
-      const snapshot = editorHandleRef.current?.getSnapshot?.();
-      const result = await printNote({
-        title: activeNote.title,
-        content: snapshot?.content ?? activeNote.content,
-        contentText: snapshot?.contentText ?? activeNote.contentText,
-        contentFormat: activeNote.contentFormat,
-        createdAt: activeNote.createdAt,
-        updatedAt: activeNote.updatedAt,
-      });
-      if (!result.ok) toast.error(t("note.printFailed"));
-    } catch {
-      toast.error(t("note.printFailed"));
-    }
-  }, [activeNote, t]);
+  const { handlePrintNote, handleExportNoteImage } = useNoteExport({ activeNote, t, editorHandleRef });
 const moveToTrash = useCallback(async () => {
     // ������������Ự�����ʼǲ�����������վ������"�������ʼ�"����ɾ��
     if (!activeNote || activeNote.isLocked || activeNote.isTrashed || viewLockedIdsRef.current.has(activeNote.id)) return;
@@ -2955,375 +1808,37 @@ const moveToTrash = useCallback(async () => {
   handleTagsChangeRef.current = handleTagsChange;
   const handleEditorTagsChange = useCallback((tags: Tag[]) => handleTagsChangeRef.current(tags), []);
 
-  // AI ���ɱ���
-  const [aiTitleLoading, setAiTitleLoading] = useState(false);
-  const handleAITitle = useCallback(async () => {
-    if (!aiAvailable || !activeNote || !activeNote.contentText || aiTitleLoading) return;
-    setAiTitleLoading(true);
-    try {
-      // 1) �Ȱѱ༭���� pending �� debounce �Ķ� flush ��ȥ�����⣺
-      //    - AI ���ڹ��ڵ� contentText ���ɱ���
-      //    - �Ժ� updateNote �� version ��󱻺�˷��� 409 "Version conflict"
-      //      ���±�������Ĭʧ�ܣ�֮ǰֻ console.error���û��������κη�������
-      try { editorHandleRef.current?.flushSave(); } catch { /* ignore */ }
+  const noteAI = useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions, state });
+  const {
+    setShowSummaryDialog,
+    setShowMermaidDialog,
+    handleAITitle,
+    aiTitleLoading,
+    handleAITags,
+    aiTagsLoading,
+    handleAISummary,
+    aiSummaryLoading,
+    handleAIMermaid,
+    aiMermaidLoading,
+  } = noteAI;
 
-      // 2) AI ����
-      const titleCtx = buildAiContext({ action: "title", title: activeNote.title, contentText: activeNote.contentText, maxInputTokens: 1500 });
-      if (titleCtx.notice) toast.info(titleCtx.notice);
-      const rawTitle = await api.aiChat("title", titleCtx.promptText);
-      const cleaned = extractFinalAnswer(rawTitle).replace(/^["‘’“”'']+|["‘’“”'']+$/g, "").trim()
-      if (!cleaned) {
-      toast.error(t("editor.aiTitleFailed") || "AI 未返回有效标题");
-        return;
-      }
-
-      // 3) д����⣺���ֹ�����ͻ��һ�������ԡ�
-      //    MD �༭�� debounce ��Ȼ�� flush���� AI �����ʱ���û��Կ��ܼ�������
-      //    �� ���� �� version ������������� 409�������������±ʼ����� version ���ԡ�
-      const doUpdate = async (version: number) =>
-        api.updateNote(activeNote.id, { title: `${t("ai.generatedTitlePrefix")}${cleaned}`, contentFormat: activeNote.contentFormat, version });
-
-      let updated;
-      try {
-        updated = await doUpdate(activeNote.version);
-      } catch (err: any) {
-        if (is409Error(err)) {
-          actions.setSyncStatus("error");
-          toast.error(t("editor.versionConflict") || "内容已被其他设备更新，请刷新或打开版本历史处理");
-          return;
-        }
-        throw err;
-      }
-
-      // 4) ͬ��ǰ��״̬��MarkdownEditor ���ж����� [note.title] effect
-      //    ��ѷ��ܿ� title input �� DOM ֵˢ�³��±��⡣
-      actions.setActiveNote(updated);
-      actions.updateNoteInList({ id: updated.id, title: updated.title, updatedAt: updated.updatedAt });
-      actions.updateNoteTab({
-        id: updated.id,
-        title: updated.title,
-        updatedAt: updated.updatedAt,
-        contentFormat: updated.contentFormat,
-        isLocked: updated.isLocked,
-        isTrashed: updated.isTrashed,
-      });
-      toast.success(t("editor.aiTitleApplied") || "已应用 AI 生成的标题");
-    } catch (e: any) {
-      console.error("AI title error:", e);
-      toast.error(e?.message || t("editor.aiTitleFailed") || "AI 生成标题失败");
-    } finally {
-      setAiTitleLoading(false);
-    }
-  }, [activeNote, actions, aiAvailable, aiTitleLoading, t]);
-
-  // AI �Ƽ���ǩ
-  const [aiTagsLoading, setAiTagsLoading] = useState(false);
-  const handleAITags = useCallback(async () => {
-    if (!aiAvailable || !activeNote || !activeNote.contentText || aiTagsLoading) return;
-    setAiTagsLoading(true);
-    try {
-      const tagsCtx = buildAiContext({ action: "tags", title: activeNote.title, contentText: activeNote.contentText, maxInputTokens: 1800 });
-      if (tagsCtx.notice) toast.info(tagsCtx.notice);
-      const raw = await api.aiChat("tags", tagsCtx.promptText);
-      const tagNames = parseAiTags(raw, 5);
-      if (tagNames.length === 0) {
-        toast.error(t("editor.aiTagsFailed") || "AI 未返回有效标签");
-        setAiTagsLoading(false);
-        return;
-      }
-      for (const name of tagNames) {
-        // ����Ƿ��Ѵ���
-        const existing = state.tags.find(t => t.name === name);
-        let tagId: string;
-        if (existing) {
-          tagId = existing.id;
-        } else {
-          const newTag = await api.createTag({ name });
-          tagId = newTag.id;
-        }
-        // ����Ƿ��ѹ���
-        const noteTags = activeNote.tags || [];
-        if (!noteTags.find(t => t.id === tagId)) {
-          await api.addTagToNote(activeNote.id, tagId);
-        }
-      }
-      // ���»�ȡ�ʼǺͱ�ǩ
-      const updatedNote = await api.getNote(activeNote.id);
-      actions.setActiveNote(updatedNote);
-      api.getTags().then(actions.setTags).catch(console.error);
-    } catch (e: any) { console.error("AI tags error:", e); toast.error(e?.message || t("editor.aiTagsFailed") || "AI 推荐标签失败"); }
-    setAiTagsLoading(false);
-  }, [activeNote, actions, state.tags, aiAvailable, aiTagsLoading]);
-
-  // AI �ܽ�
-  const [aiSummaryLoading, setAiSummaryLoading] = useState(false);
-  const [aiSummaryResult, setAiSummaryResult] = useState("");
-  const [showSummaryDialog, setShowSummaryDialog] = useState(false);
-
-  const handleAISummary = useCallback(async () => {
-    if (!aiAvailable || !activeNote || aiSummaryLoading) return;
-    const snap = editorHandleRef.current?.getSnapshot?.();
-    const text = (snap?.contentText || activeNote.contentText || "").trim();
-    if (!text) {
-      toast.error(t("editor.aiSummaryEmptyContent") || "当前笔记内容为空，无法总结");
-      return;
-    }
-    setAiSummaryLoading(true);
-    setAiSummaryResult("");
-    setShowSummaryDialog(true);
-    try {
-      const summaryCtx = buildAiContext({ action: "summarize", title: activeNote.title, contentText: text, maxInputTokens: 1800 });
-      if (summaryCtx.notice) toast.info(summaryCtx.notice);
-      let result: string;
-      if (summaryCtx.strategy === "chunked" && summaryCtx.chunks && summaryCtx.chunks.length > 1) {
-        const partials: string[] = [];
-        for (const chunk of summaryCtx.chunks) {
-          const partial = await api.aiChat("summarize", chunk.text);
-          partials.push(partial.trim());
-        }
-        result = await api.aiChat("summarize", partials.join("\n\n---\n\n"));
-      } else {
-        result = await api.aiChat("summarize", summaryCtx.promptText);
-      }
-      result = extractFinalAnswer(result)
-      if (!result.trim()) {
-      toast.error(t("editor.aiSummaryEmptyResult") || "AI 未返回有效总结");
-        setShowSummaryDialog(false);
-        return;
-      }
-      setAiSummaryResult(result.trim());
-    } catch (e: any) {
-      console.error("AI summary error:", e);
-      toast.error(e?.message || t("editorOps.summaryFailed"));
-      setShowSummaryDialog(false);
-    } finally {
-      setAiSummaryLoading(false);
-    }
-  }, [activeNote, aiAvailable, aiSummaryLoading, t]);
-
-  const handleSummaryCopy = useCallback(async () => {
-    if (!aiSummaryResult) return;
-    try {
-      await navigator.clipboard.writeText(aiClipboardText(aiSummaryResult, true, t("ai.generatedLabel")));
-      toast.success(t("editor.aiSummaryCopied") || "已复制");
-    } catch {
-      toast.error(t("common.copyFailed"));
-    }
-  }, [aiSummaryResult, t]);
-
-  const handleSummaryAppend = useCallback(async () => {
-    if (!activeNote || !aiSummaryResult) return;
-      const md = "\n\n" + markAiMarkdown("## AI 总结\n\n" + aiSummaryResult, undefined, t("ai.generatedLabel")) + "\n";
-    const appended = editorHandleRef.current?.appendMarkdown?.(md);
-    if (!appended) {
-      // �༭����֧�� appendMarkdown��fallback ��������
-      try {
-        await navigator.clipboard.writeText(aiClipboardText(aiSummaryResult, true, t("ai.generatedLabel")));
-      toast.success(t("editor.aiSummaryCopied") || "已复制到剪贴板，请手动粘贴");
-      } catch {
-      toast.error(t("editorOps.appendFailed"));
-      }
-      return;
-    }
-    // ��������
-    try { editorHandleRef.current?.flushSave(); } catch { /* ignore */ }
-      toast.success(t("editor.aiSummaryAppended") || "已追加到笔记末尾");
-    setShowSummaryDialog(false);
-  }, [activeNote, aiSummaryResult, t]);
-
-  // AI ���� Mermaid
-  const [aiMermaidLoading, setAiMermaidLoading] = useState(false);
-  const [aiMermaidResult, setAiMermaidResult] = useState("");
-  const [aiMermaidType, setAiMermaidType] = useState<"mermaid_mindmap" | "mermaid_flowchart">("mermaid_mindmap");
-  const [showMermaidDialog, setShowMermaidDialog] = useState(false);
-  const [showMindMapInsertDialog, setShowMindMapInsertDialog] = useState(false);
-
-
-  useEffect(() => {
-    const openMindMapInsert = () => setShowMindMapInsertDialog(true);
-    window.addEventListener("nowen:open-mindmap-insert", openMindMapInsert);
-    return () => window.removeEventListener("nowen:open-mindmap-insert", openMindMapInsert);
-  }, []);
-
-  const handleAIMermaid = useCallback(async (type: "mermaid_mindmap" | "mermaid_flowchart") => {
-    if (!aiAvailable || !activeNote || aiMermaidLoading) return;
-    const snap = editorHandleRef.current?.getSnapshot?.();
-    const text = (snap?.contentText || activeNote.contentText || "").trim();
-    if (!text) {
-      toast.error(t("editor.aiSummaryEmptyContent") || "当前笔记内容为空");
-      return;
-    }
-    setAiMermaidLoading(true);
-    setAiMermaidResult("");
-    setAiMermaidType(type);
-    setShowMermaidDialog(true);
-    try {
-      const mermaidCtx = buildAiContext({ action: type, title: activeNote.title, contentText: text, maxInputTokens: 3000 });
-      if (mermaidCtx.notice) toast.info(mermaidCtx.notice);
-      let result = await api.aiChat(type, mermaidCtx.promptText)
-      // ��ϴ��ȥ��Χ��
-      result = result.replace(/^```mermaid\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```\s*$/, "").trim();
-      // 从 AI 返回文本中提取 mermaid 源码（AI 可能返回思考过程 + 源码）
-      const mindmapMatch = result.match(/^(mindmap[\s\S]*)/m);
-      const flowchartMatch = result.match(/^(flowchart\s+TD[\s\S]*)/m);
-      if (mindmapMatch) {
-        result = mindmapMatch[1].trimEnd();
-      } else if (flowchartMatch) {
-        result = flowchartMatch[1].trimEnd();
-      }
-      // Sanitize: strip chars that break Mermaid mindmap parsing
-      result = result.replace(/^(\s*\S+\s+)(.*?)(\s*)$/gm, (_m: string, prefix: string, body: string, tail: string) => {
-        return prefix + body.replace(/[[\]{}:|]/g, " ") + tail;
-      });
-      if (!result) {
-      toast.error(t("editor.aiSummaryEmptyResult") || "AI 未返回有效思维导图");
-        setShowMermaidDialog(false);
-        return;
-      }
-      setAiMermaidResult(result);
-    } catch (e: any) {
-      console.error("AI mermaid error:", e);
-      toast.error(e?.message || t("editorOps.generateFailed"));
-      setShowMermaidDialog(false);
-    } finally {
-      setAiMermaidLoading(false);
-    }
-  }, [activeNote, aiAvailable, aiMermaidLoading, t]);
-
-  const handleMermaidInsert = useCallback(() => {
-    if (!activeNote || !aiMermaidResult) return;
-    const md = "\n\n" + markAiMarkdown("```mermaid\n" + aiMermaidResult + "\n```", undefined, t("ai.generatedLabel")) + "\n";
-    const appended = editorHandleRef.current?.appendMarkdown?.(md);
-    if (!appended) {
-      try {
-        navigator.clipboard.writeText(aiClipboardText("```mermaid\n" + aiMermaidResult + "\n```", true, t("ai.generatedLabel")));
-      toast.success(t("editor.aiSummaryCopied") || "已复制到剪贴板，请手动粘贴");
-    } catch { toast.error(t("common.copyFailed")); }
-      return;
-    }
-    try { editorHandleRef.current?.flushSave(); } catch {}
-      toast.success(t("editorOps.inserted"));
-    setShowMermaidDialog(false);
-  }, [activeNote, aiMermaidResult, t]);
-  /** 将 Mermaid mindmap 源码解析为 MindMapData */
-  const parseMermaidToMindMap = useCallback((source: string): MindMapData | null => {
-    try {
-      const data = parseMermaidMindmap(source);
-      return normalizeMindMapData(data);
-    } catch {
-      return null;
-    }
-  }, []);
-
-  const [mermaidSavingMindMap, setMermaidSavingMindMap] = useState(false);
-  const handleMermaidSaveAsMindMap = useCallback(async () => {
-    if (!aiMermaidResult) return;
-    const data = parseMermaidToMindMap(aiMermaidResult);
-    if (!data) {
-      toast.error(t("editorOps.mindmapConversionFailed"));
-      return;
-    }
-    setMermaidSavingMindMap(true);
-    try {
-      const title = data.root.text.slice(0, 50) || t("editorOps.mindmapDefaultTitle");
-      data.aiProvenance = createAiProvenance();
-      const created = await api.createMindMap({ title, data: JSON.stringify(data) });
-      toast.success(t("editorOps.mindmapSaved"));
-      setShowMermaidDialog(false);
-      pushMindMapAppPath(created.id);
-    } catch (e: any) {
-      console.error("Save mindmap error:", e);
-      toast.error(e?.message || t("editorOps.saveFailed"));
-    } finally {
-      setMermaidSavingMindMap(false);
-    }
-  }, [aiMermaidResult, parseMermaidToMindMap]);
-
-  const handleMoveToNotebook = useCallback(async (notebookId: string) => {
-    if (!activeNote || notebookId === activeNote.notebookId) return;
-    // ���� try/catch����˶Կ繤�����ƶ��᷵�� 400 CROSS_WORKSPACE_MOVE_FORBIDDEN��
-    // ���������ð�ݳ� "Uncaught (in promise)" ����������ʶ������������ȷ��ʾ��
-    try {
-      const updated = await api.updateNote(activeNote.id, { notebookId } as any);
-      actions.setActiveNote(updated);
-      actions.updateNoteInList({ id: updated.id, notebookId: updated.notebookId });
-      actions.updateNoteTab({ id: updated.id, notebookId: updated.notebookId, updatedAt: updated.updatedAt });
-      setShowMoveDropdown(false);
-      actions.refreshNotebooks();
-    } catch (e: any) {
-      const msg = String(e?.message || "");
-      if (/CROSS_WORKSPACE_MOVE_FORBIDDEN/.test(msg)) {
-      toast.error(t("editorOps.crossSpaceMove"));
-      } else {
-      toast.error(msg || t("editorOps.moveFailed"));
-      }
-      setShowMoveDropdown(false);
-    }
-  }, [activeNote, actions]);
-
-  // ---- P3��AI �Զ����ཨ�� ----
-  // ���"AI �������"��һ�� /ai/classify���� top-3 ������Ⱦ����������ڡ�
-  // ��������ڼ䰴ť disabled��ʧ��ʱ�� toast ��ʾ���������û���ѡ��
-  // ÿ�� activeNote �仯��ս��飬���⿴����һ���ʼǵľɽ����
-  const [aiSuggestions, setAiSuggestions] = useState<{
-    notebookId: string;
-    notebookName: string;
-    path: string;
-    confidence: number;
-    reason: string;
-  }[] | null>(null);
-  const [aiClassifyLoading, setAiClassifyLoading] = useState(false);
-
-  useEffect(() => {
-    setAiSuggestions(null);
-  }, [activeNote?.id]);
-
-  const handleAiClassify = useCallback(async () => {
-    if (!aiAvailable || !activeNote || aiClassifyLoading) return;
-    setAiClassifyLoading(true);
-    try {
-      const res = await api.aiClassify({ noteId: activeNote.id });
-      // ���˵�"���ǵ�ǰ�ʼǱ�"�Ľ��顪��û������
-      const filtered = res.suggestions.filter(
-        (s) => s.notebookId !== activeNote.notebookId,
-      );
-      setAiSuggestions(filtered);
-      if (filtered.length === 0) {
-      toast.info(t("editor.aiClassifyNoSuggestion") || "AI 未找到合适的工作笔记本");
-      }
-    } catch (e: any) {
-      toast.error(e?.message || t("editor.aiClassifyFailed") || "AI 自动分类失败");
-    } finally {
-      setAiClassifyLoading(false);
-    }
-  }, [activeNote, aiAvailable, aiClassifyLoading, t]);
-
-  useEffect(() => {
-    if (!aiAvailable) {
-      setShowSummaryDialog(false);
-      setShowMermaidDialog(false);
-      setAiSuggestions(null);
-    }
-  }, [aiAvailable]);
-
-  // ���������������ȫһ�µıʼǱ���
-  //
-  // ��"�ƶ����ʼǱ�"�ĺ�ѡ�����ϸ�������**��ǰ�ʼ����ڵ� workspace**��
-  // ��� PUT /notes/:id ��ǿ��Դ/Ŀ��ͬ workspace��������ǰ���� guard����
-  // �û������������Ǹɾ���ͬ�ռ���������㵽��Ȼ�ᱻ 400 �ܾ��ıʼǱ���
-  // workspaceId ��һ��undefined/"" ������ null��= ���˿ռ䣩��
-  const notebookTree = useMemo(() => {
-    const srcWs = (activeNote?.workspaceId || null) as string | null;
-    const sameWsNotebooks = activeNote
-      ? state.notebooks.filter((nb) => (nb.workspaceId || null) === srcWs)
-      : state.notebooks;
-    return buildTree(sameWsNotebooks);
-  }, [state.notebooks, activeNote]);
-  // ��ǰ�ʼ������ʼǱ�������·�������м��
-  const currentPath = useMemo(
-    () => findPathById(state.notebooks, activeNote?.notebookId),
-    [state.notebooks, activeNote?.notebookId]
-  );
+  const {
+    currentPath,
+    notebookTree,
+    handleMoveToNotebook,
+    handleAiClassify,
+    aiClassifyLoading,
+    aiSuggestions,
+  } = useNoteOrganization({
+    activeNote,
+    actions,
+    setShowMoveDropdown,
+    t,
+    aiAvailable,
+    setShowSummaryDialog,
+    setShowMermaidDialog,
+    state,
+  });
 
   // ���� �ʼǼ����йǼ��� ����
   // �ڵ���ʼ��б������ݻ�û����ǰ��ʾ����̬
@@ -4006,67 +2521,14 @@ const moveToTrash = useCallback(async () => {
             </AnimatePresence>
           </div>
 
-      {/* Mobile Outline Panel (ȫ������) */}
-      <AnimatePresence>
-        {showMobileOutline && (
-          <motion.div
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: "spring", damping: 25, stiffness: 300 }}
-            className="fixed inset-0 z-40 bg-app-surface flex flex-col md:hidden"
-            style={{ paddingTop: 'var(--safe-area-top)' }}
-          >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-app-border">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-tx-primary">
-                <ListTree size={16} className="text-accent-primary" />
-                <span>{t('editor.outline')}</span>
-              </div>
-              <button
-                onClick={() => setShowMobileOutline(false)}
-                className="p-1.5 rounded-md hover:bg-app-hover text-tx-secondary transition-colors"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <ScrollArea className="flex-1">
-              <div className="py-2 px-2">
-                {headings.length === 0 ? (
-                  <div className="px-3 py-12 text-center">
-                    <p className="text-sm text-tx-tertiary">{t('editor.noHeadings')}</p>
-                    <p className="text-xs text-tx-tertiary mt-1">{t('editor.noHeadingsHint')}</p>
-                  </div>
-                ) : (
-                  headings.map((h) => (
-                    <button
-                      key={h.id}
-                      onClick={() => {
-                        scrollToRef.current?.(h.pos);
-                        setShowMobileOutline(false);
-                      }}
-                      className={cn(
-                        "w-full text-left px-4 py-2.5 text-sm transition-colors active:bg-app-hover rounded-lg",
-                        h.level === 1 && "font-medium text-tx-primary",
-                        h.level === 2 && "text-tx-secondary",
-                        h.level === 3 && "text-tx-tertiary",
-                      )}
-                      style={{ paddingLeft: `${(h.level - 1) * 16 + 16}px` }}
-                    >
-                      <span className={cn(
-                        "inline-block w-2 h-2 rounded-full mr-2.5 shrink-0 align-middle",
-                        h.level === 1 && "bg-accent-primary",
-                        h.level === 2 && "bg-accent-primary/50",
-                        h.level === 3 && "bg-tx-tertiary/50",
-                      )} />
-                      {h.text || t('editor.untitled')}
-                    </button>
-                  ))
-                )}
-              </div>
-            </ScrollArea>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Mobile Outline Panel */}
+      <MobileOutlinePanel
+        showMobileOutline={showMobileOutline}
+        t={t}
+        setShowMobileOutline={setShowMobileOutline}
+        headings={headings}
+        scrollToRef={scrollToRef}
+      />
 
       {/* Desktop Editor Header */}
       <div className="hidden md:flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 xl:px-4 py-2 border-b border-app-border bg-app-surface/30 transition-colors">
@@ -5081,202 +3543,25 @@ const moveToTrash = useCallback(async () => {
         />
       )}
 
-      {/* Delete ��ɾ��ȷ�ϵ��� */}
-      <AnimatePresence>
-        {showDeleteConfirm && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-            onClick={() => setShowDeleteConfirm(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-app-surface border border-app-border rounded-xl shadow-2xl p-6 max-w-sm mx-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center">
-                  <Trash2 size={18} className="text-red-500" />
-                </div>
-                <h3 className="text-base font-semibold text-tx-primary">{t('sidebar.deleteNoteTitle')}</h3>
-              </div>
-              <p className="text-sm text-tx-secondary mb-5">{t('sidebar.deleteNoteConfirm')}</p>
-              <div className="flex justify-end gap-2">
-                <button
-                  onClick={() => setShowDeleteConfirm(false)}
-                  className="px-4 py-2 text-sm rounded-lg bg-app-hover text-tx-secondary hover:bg-app-active transition-colors"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowDeleteConfirm(false);
-                    moveToTrash();
-                  }}
-                  className="px-4 py-2 text-sm rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors"
-                >
-                  {t('sidebar.confirmDeleteNote')}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-
-      {/* AI �ܽᵯ�� */}
-      <AnimatePresence>
-        {aiAvailable && showSummaryDialog && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-            onClick={() => { if (!aiSummaryLoading) setShowSummaryDialog(false); }}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-app-surface border border-app-border rounded-xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col"
-            >
-              {/* ������ */}
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-app-border">
-                <div className="flex items-center gap-2">
-                  <Sparkles size={16} className="text-violet-500" />
-<h3 className="text-sm font-semibold text-tx-primary">{t("editor.aiSummaryTitle") || "单篇笔记总结"}</h3>
-                </div>
-                <button
-                  onClick={() => { if (!aiSummaryLoading) setShowSummaryDialog(false); }}
-                  className="p-1 rounded hover:bg-app-hover text-tx-secondary transition-colors"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              {/* ������ */}
-              <div className="flex-1 overflow-y-auto px-5 py-4">
-                {aiSummaryLoading ? (
-                  <div className="flex flex-col items-center justify-center py-10 gap-3">
-                    <Loader2 size={24} className="animate-spin text-violet-500" />
-                    <span className="text-sm text-tx-secondary">{t("editor.aiSummaryGenerating") || "正在生成总结..."}</span>
-                  </div>
-                ) : (
-                  <div className="text-sm text-tx-primary whitespace-pre-wrap leading-relaxed">
-                    <AiGeneratedNotice />
-                    {aiSummaryResult}
-                  </div>
-                )}
-              </div>
-              {/* ������ */}
-              {!aiSummaryLoading && aiSummaryResult && (
-                <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-app-border">
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={handleSummaryCopy}>
-                      {t("editor.aiSummaryCopy") || "复制"}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleSummaryAppend}>
-                      {t("editor.aiSummaryAppend") || "追加到文末"}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleAISummary}>
-                      {t("editor.aiSummaryRegenerate") || "重新生成"}
-                    </Button>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => setShowSummaryDialog(false)}>
-                    {t("editor.aiSummaryClose") || "关闭"}
-                  </Button>
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* AI Mermaid Ԥ������ */}
-      <MindMapEmbedInsertDialog
-        open={showMindMapInsertDialog && !!activeNote && !effectiveLocked && !isTrashed && !noteIsFullHtmlDoc && canEditActiveNote}
-        workspaceId={activeNote?.workspaceId ?? null}
-        onClose={() => setShowMindMapInsertDialog(false)}
-        onInsert={(id) => {
-          if (!activeNote || activeNoteRef.current?.id !== activeNote.id || effectiveLocked || isTrashed || noteIsFullHtmlDoc || !canEditActiveNote) return false;
-          const markdown = `\n\n![[mindmap:${id}]]\n\n`;
-          const editorHandle = editorHandleRef.current;
-          const insertedAtCursor = editorHandle?.insertMarkdownAtCursor?.(markdown) === true;
-          const inserted = insertedAtCursor || editorHandle?.appendMarkdown?.(markdown) === true;
-          if (inserted) {
-            editorHandle?.flushSave?.();
-            toast.success(t("editor.mindMapInserted"));
-          }
-          return inserted;
-        }}
+      <DeleteNoteDialog
+        showDeleteConfirm={showDeleteConfirm}
+        setShowDeleteConfirm={setShowDeleteConfirm}
+        t={t}
+        moveToTrash={moveToTrash}
       />
-      <AnimatePresence>
-        {aiAvailable && showMermaidDialog && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-            onClick={() => { if (!aiMermaidLoading) setShowMermaidDialog(false); }}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-app-surface border border-app-border rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col"
-            >
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-app-border">
-                <div className="flex items-center gap-2">
-                  <Network size={16} className="text-violet-500" />
-                  <h3 className="text-sm font-semibold text-tx-primary">{aiMermaidType === "mermaid_mindmap" ? t("editor.aiMindMap") : t("editor.aiFlowchart")}</h3>
-                </div>
-                <button onClick={() => { if (!aiMermaidLoading) setShowMermaidDialog(false); }} className="p-1 rounded hover:bg-app-hover text-tx-secondary transition-colors">
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto px-5 py-4">
-                {aiMermaidLoading ? (
-                  <div className="flex flex-col items-center justify-center py-10 gap-3">
-                    <Loader2 size={24} className="animate-spin text-violet-500" />
-                    <span className="text-sm text-tx-secondary">{t("editor.generating")}</span>
-                  </div>
-                ) : aiMermaidResult ? (
-                  <div className="rounded-lg border border-app-border overflow-hidden">
-                    <AiGeneratedNotice />
-                    <MermaidView source={aiMermaidResult} debounceMs={0} />
-                  </div>
-                ) : null}
-              </div>
-              {!aiMermaidLoading && aiMermaidResult && (
-                <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-app-border">
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(aiClipboardText(aiMermaidResult, true, t("ai.generatedLabel"))); toast.success(t("common.copied")); }}>
-                      {t("slash.mermaidCopySource")}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleMermaidInsert}>
-                      {t("editor.insertIntoNote")}
-                    </Button>
-                    {aiMermaidType === "mermaid_mindmap" && (
-                      <Button variant="outline" size="sm" onClick={handleMermaidSaveAsMindMap} disabled={mermaidSavingMindMap}>
-                        {mermaidSavingMindMap ? t("common.saving") : t("editor.saveAsMindMap")}
-                      </Button>
-                    )}
-                    <Button variant="outline" size="sm" onClick={() => handleAIMermaid(aiMermaidType)}>
-                      {t("editor.aiSummaryRegenerate")}
-                    </Button>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => setShowMermaidDialog(false)}>{t("common.close")}</Button>
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+
+      <NoteAIDialogs
+        noteAI={noteAI}
+        aiAvailable={aiAvailable}
+        t={t}
+        activeNote={activeNote}
+        effectiveLocked={effectiveLocked}
+        isTrashed={isTrashed}
+        noteIsFullHtmlDoc={noteIsFullHtmlDoc}
+        canEditActiveNote={canEditActiveNote}
+        activeNoteRef={activeNoteRef}
+        editorHandleRef={editorHandleRef}
+      />
       {/* HTML Ԥ�� �� �༭ģʽ�л�ȷ�ϵ��� */}
       <AnimatePresence>
         {showHtmlEditWarning && (
@@ -5341,312 +3626,5 @@ const moveToTrash = useCallback(async () => {
     </motion.div>
     </>
     </EditorToolbarHost>
-  );
-}
-
-/* ===== ������ ===== */
-function OutlinePanel({
-  headings,
-  width,
-  onSelect,
-  onClose,
-  onResizeStart,
-  onResetWidth,
-}: {
-  headings: NoteEditorHeading[];
-  width: number;
-  onSelect: (pos: number) => void;
-  onClose: () => void;
-  onResizeStart: (event: React.MouseEvent) => void;
-  onResetWidth: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      className="relative hidden md:flex flex-none flex-col border-l border-app-border bg-app-surface/50 transition-colors"
-      style={{ width: `${width}px` }}
-    >
-      <div
-        onMouseDown={onResizeStart}
-        onDoubleClick={onResetWidth}
-        className="absolute inset-y-0 left-0 z-10 flex w-1 -translate-x-1/2 cursor-col-resize items-center justify-center hover:bg-accent-primary/30 active:bg-accent-primary/50 transition-colors group"
-        title={t("editor.resizeOutline")}
-      >
-        <div className="h-8 w-[2px] rounded-full bg-transparent group-hover:bg-accent-primary/60 transition-colors" />
-      </div>
-      <div className="flex items-center justify-between px-3 py-2 border-b border-app-border">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-tx-secondary">
-          <ListTree size={13} className="text-accent-primary" />
-          <span>{t('editor.outline')}</span>
-        </div>
-        <button
-          onClick={onClose}
-          className="p-0.5 rounded hover:bg-app-hover text-tx-tertiary hover:text-tx-secondary transition-colors"
-        >
-          <X size={13} />
-        </button>
-      </div>
-      <ScrollArea className="flex-1">
-        <div className="py-1">
-          {headings.length === 0 ? (
-            <div className="px-3 py-6 text-center">
-              <p className="text-[11px] text-tx-tertiary">{t('editor.noHeadings')}</p>
-              <p className="text-[10px] text-tx-tertiary mt-1">{t('editor.noHeadingsHint')}</p>
-            </div>
-          ) : (
-            headings.map((h) => (
-              <button
-                key={h.id}
-                onClick={() => onSelect(h.pos)}
-                className={cn(
-                  "w-full text-left px-3 py-1.5 text-xs transition-colors hover:bg-app-hover truncate",
-                  h.level === 1 && "font-medium text-tx-primary",
-                  h.level === 2 && "text-tx-secondary",
-                  h.level === 3 && "text-tx-tertiary",
-                )}
-                style={{ paddingLeft: `${(h.level - 1) * 12 + 12}px` }}
-                title={h.text}
-              >
-                <span className={cn(
-                  "inline-block w-1.5 h-1.5 rounded-full mr-2 shrink-0 align-middle",
-                  h.level === 1 && "bg-accent-primary",
-                  h.level === 2 && "bg-accent-primary/50",
-                  h.level === 3 && "bg-tx-tertiary/50",
-                )} />
-                {h.text || t('editor.untitled')}
-              </button>
-            ))
-          )}
-        </div>
-      </ScrollArea>
-    </div>
-  );
-}
-
-/* ===== �ʼǱ����������� Sidebar.tsx �� buildTree ��ȫһ�£� ===== */
-function buildTree(notebooks: Notebook[]): Notebook[] {
-  const map = new Map<string, Notebook>();
-  const roots: Notebook[] = [];
-  notebooks.forEach((nb) => map.set(nb.id, { ...nb, children: [] }));
-  notebooks.forEach((nb) => {
-    const node = map.get(nb.id)!;
-    if (nb.parentId && map.has(nb.parentId)) {
-      map.get(nb.parentId)!.children!.push(node);
-    } else {
-      roots.push(node);
-    }
-  });
-  // �� sortOrder �ȶ�����ȷ����ק�����˳��������ӳ�� UI
-  const byOrder = (a: Notebook, b: Notebook) =>
-    (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
-  const sortRecursive = (list: Notebook[]) => {
-    list.sort(byOrder);
-    list.forEach((n) => {
-      if (n.children && n.children.length > 0) sortRecursive(n.children);
-    });
-  };
-  sortRecursive(roots);
-  return roots;
-}
-
-/* �Ӹ���ָ�� id ������·���������������������мչʾ */
-function findPathById(notebooks: Notebook[], id: string | null | undefined): Notebook[] {
-  if (!id) return [];
-  const byId = new Map(notebooks.map((n) => [n.id, n]));
-  const path: Notebook[] = [];
-  let cursor: string | null | undefined = id;
-  const visited = new Set<string>();
-  while (cursor) {
-    if (visited.has(cursor)) break;
-    visited.add(cursor);
-    const nb = byId.get(cursor);
-    if (!nb) break;
-    path.unshift(nb);
-    cursor = nb.parentId ?? null;
-  }
-  return path;
-}
-
-function getNotebookIcon(icon?: string | null): string {
-  const value = (icon ?? "").trim();
-  if (!value || value === "??" || value.includes("\uFFFD")) return "📒";
-  return value;
-}
-
-/* ===== �༭������"�ƶ��ʼǱ�"������Ŀ��������Ŀ¼�ṹ����һ�£� ===== */
-function MoveTreeItem({
-  notebook, depth, currentId, onSelect,
-}: {
-  notebook: Notebook;
-  depth: number;
-  currentId: string;
-  onSelect: (id: string) => void;
-}) {
-  const hasChildren = !!notebook.children && notebook.children.length > 0;
-  // Ĭ��չ�����������������а�����ǰ�ʼǣ���չ���������۵�
-  const containsCurrent = useMemo(() => {
-    const stack: Notebook[] = [notebook];
-    while (stack.length) {
-      const n = stack.pop()!;
-      if (n.id === currentId) return true;
-      if (n.children) stack.push(...n.children);
-    }
-    return false;
-  }, [notebook, currentId]);
-  const [expanded, setExpanded] = useState(containsCurrent || depth === 0);
-  const isCurrent = notebook.id === currentId;
-  const { t } = useTranslation();
-
-  return (
-    <div>
-      <button
-        disabled={isCurrent}
-        onClick={() => !isCurrent && onSelect(notebook.id)}
-        className={cn(
-          "w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md text-sm transition-colors",
-          isCurrent
-            ? "opacity-40 cursor-not-allowed text-tx-tertiary"
-            : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
-        )}
-        style={{ paddingLeft: `${depth * 14 + 8}px` }}
-      >
-        {hasChildren ? (
-          <span
-            onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}
-            className="w-4 h-4 flex items-center justify-center shrink-0 cursor-pointer hover:text-tx-primary"
-          >
-            {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          </span>
-        ) : (
-          <span className="w-4 h-4 shrink-0" />
-        )}
-        <span className="text-base shrink-0">{getNotebookIcon(notebook.icon)}</span>
-        <span className="truncate flex-1 text-left">{notebook.name}</span>
-        {isCurrent && (
-          <span className="ml-auto text-[10px] text-tx-tertiary shrink-0">{t('common.current')}</span>
-        )}
-      </button>
-      {hasChildren && expanded && notebook.children!.map((child) => (
-        <MoveTreeItem
-          key={child.id}
-          notebook={child}
-          depth={depth + 1}
-          currentId={currentId}
-          onSelect={onSelect}
-        />
-      ))}
-    </div>
-  );
-}
-
-/* ===== ͬ��״ָ̬ʾ�� ===== */
-function SyncIndicator({
-  syncStatus,
-  lastSyncedAt,
-  onManualSync,
-}: {
-  syncStatus: SyncStatus;
-  lastSyncedAt: string | null;
-  onManualSync: () => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const android = isAndroidNativeRuntime();
-  // 失败、排队和离线状态继续保留在同步状态机中，但不再主动展示为失败提示。
-  // 手动同步入口仍保持可见，真正冲突继续走独立的冲突处理流程。
-  const displayStatus: SyncStatus =
-    syncStatus === "error" || syncStatus === "queued" || syncStatus === "offline"
-      ? "idle"
-      : syncStatus;
-  const formatFullTime = (ts: string) => {
-    return formatAppDateTime(ts, undefined, ts, i18n.resolvedLanguage);
-  };
-
-  const getTooltip = () => {
-    switch (displayStatus) {
-      case "saving": return t('editor.saving');
-      case "saved":
-        return lastSyncedAt
-          ? `${t('editor.allSaved')}：${formatFullTime(lastSyncedAt)}`
-          : t('editor.allSaved');
-      default:
-        if (lastSyncedAt) {
-          const diff = Date.now() - new Date(lastSyncedAt).getTime();
-          if (diff < 10_000) return t('editor.justSaved');
-          if (diff < 60_000) return t('editor.savedSecondsAgo', { count: Math.floor(diff / 1000) });
-          if (diff < 3600_000) return t('editor.savedMinutesAgo', { count: Math.floor(diff / 60_000) });
-          return t('editor.savedHoursAgo', { count: Math.floor(diff / 3600_000) });
-        }
-        return t('editor.clickToSync');
-    }
-  };
-
-  return (
-    <button
-      onClick={onManualSync}
-      disabled={syncStatus === "saving" || syncStatus === "offline"}
-      title={getTooltip()}
-      className="flex min-w-0 md:shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-1 rounded-md text-[11px] transition-colors hover:bg-app-hover group"
-    >
-      <AnimatePresence mode="wait">
-        {displayStatus === "saving" && (
-          <motion.div
-            key="saving"
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: 1, rotate: 360 }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            transition={{ rotate: { repeat: Infinity, duration: 1, ease: "linear" }, opacity: { duration: 0.15 } }}
-          >
-            <RefreshCw size={13} className="text-accent-primary" />
-          </motion.div>
-        )}
-        {displayStatus === "saved" && (
-          <motion.div
-            key="saved"
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: [1.3, 1] }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            transition={{ duration: 0.25 }}
-          >
-            <Check size={13} className="text-green-500" />
-          </motion.div>
-        )}
-        {displayStatus === "idle" && (
-          <motion.div
-            key="idle"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-          >
-            <Cloud size={13} className="text-tx-tertiary group-hover:text-tx-secondary transition-colors" />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <span className={cn(
-        "truncate transition-colors",
-        !android && "hidden sm:inline",
-        displayStatus === "saving" && "text-accent-primary",
-        displayStatus === "saved" && "text-green-500",
-        displayStatus === "idle" && "text-tx-tertiary group-hover:text-tx-secondary",
-      )}>
-        {displayStatus === "saving" && t('editor.savingStatus')}
-        {displayStatus === "saved" && (
-          <>
-            {android ? "已保存到本机" : t('editor.savedStatus')}
-            {!android && lastSyncedAt && (
-              <span className="ml-1 hidden opacity-70 2xl:inline">
-                · {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}
-              </span>
-            )}
-          </>
-        )}
-        {displayStatus === "idle" && (
-          lastSyncedAt
-            ? <>{android ? "已保存到本机" : t('editor.synced')}<span className="ml-1 hidden sm:inline opacity-70">· {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}</span></>
-            : t('editor.sync')
-        )}
-      </span>
-    </button>
   );
 }

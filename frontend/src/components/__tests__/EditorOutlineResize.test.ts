@@ -15,6 +15,7 @@ const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
   "utf8",
 );
+const outlineSource = readFileSync(path.resolve(__dirname, "../editorPane/OutlinePanel.tsx"), "utf8");
 
 beforeEach(() => {
   localStorage.clear();
@@ -39,8 +40,8 @@ describe("大纲栏宽度", () => {
   it("桌面大纲提供左边缘拖动和双击恢复默认交互", () => {
     expect(editorPaneSource).toContain("handleOutlineResizeStart");
     expect(editorPaneSource).toContain("onResetWidth={handleOutlineWidthReset}");
-    expect(editorPaneSource).toContain("onDoubleClick={onResetWidth}");
-    expect(editorPaneSource).toContain("editor.resizeOutline");
-    expect(editorPaneSource).toContain('style={{ width: `${width}px` }}');
+    expect(outlineSource).toContain("onDoubleClick={onResetWidth}");
+    expect(outlineSource).toContain("editor.resizeOutline");
+    expect(outlineSource).toContain('style={{ width: `${width}px` }}');
   });
 });

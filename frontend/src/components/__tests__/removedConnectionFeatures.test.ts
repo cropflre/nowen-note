@@ -51,6 +51,7 @@ describe("已移除的连接与迁移功能", () => {
   it("版本冲突不再出现在数据管理同步卡片中", () => {
     const dataManagerSource = readSource("src/components/DataManager.tsx");
     const editorSource = readSource("src/components/EditorPane.tsx");
+    const draftSource = readSource("src/components/editorPane/useDraftRecovery.ts");
     const syncRuntimeSource = readSource("src/components/OfflineSyncRuntime.tsx");
     const syncEngineSource = readSource("src/lib/syncEngine.ts");
 
@@ -67,11 +68,14 @@ describe("已移除的连接与迁移功能", () => {
     expect(syncRuntimeSource).not.toContain("处理冲突");
     expect(syncRuntimeSource).not.toContain("请选择保留此设备内容");
     expect(syncRuntimeSource).not.toContain("NOTE_CONFLICT_AUTO_RESOLVED_EVENT");
-    expect(editorSource).toContain("NOTE_CONFLICT_AUTO_RESOLVED_EVENT");
-    expect(editorSource).toContain("handleAutoResolvedConflict");
-    expect(editorSource).toContain("persistPendingConflictSnapshot");
-    expect(editorSource).toContain("editorHandle.discardPending?.()");
-    expect(editorSource).toContain("preserveNoteSyncConflictSnapshot");
+    expect(editorSource).toContain("useDraftRecovery(");
+    expect(draftSource).not.toContain("offlineQueue:conflict");
+    expect(draftSource).not.toContain("offlineVersionConflict");
+    expect(draftSource).toContain("NOTE_CONFLICT_AUTO_RESOLVED_EVENT");
+    expect(draftSource).toContain("handleAutoResolvedConflict");
+    expect(draftSource).toContain("persistPendingConflictSnapshot");
+    expect(draftSource).toContain("editorHandle.discardPending?.()");
+    expect(draftSource).toContain("preserveNoteSyncConflictSnapshot");
     expect(syncEngineSource).not.toContain("请在同步状态面板处理");
   });
 

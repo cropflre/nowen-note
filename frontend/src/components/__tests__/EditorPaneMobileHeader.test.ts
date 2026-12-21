@@ -6,6 +6,7 @@ const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
   "utf8",
 );
+const indicatorSource = readFileSync(path.resolve(__dirname, "../editorPane/SyncIndicator.tsx"), "utf8");
 
 function mobileHeaderSource() {
   const start = editorPaneSource.indexOf("{/* Mobile Editor Header");
@@ -50,7 +51,7 @@ function desktopMoreMenuSource() {
 describe("EditorPane mobile header", () => {
   it("reserves room for the menu when the saved time and cloud receipt arrive", () => {
     const header = mobileHeaderSource().split("</header>")[0];
-    const indicator = editorPaneSource.split("function SyncIndicator(")[1].split("</button>")[0];
+    const indicator = indicatorSource.split("function SyncIndicator(")[1].split("</button>")[0];
     expect(header).toMatch(/<SyncStatusBadge[^>]*className="min-w-0 shrink /);
     expect(indicator).toContain("min-w-0 md:shrink-0");
     expect(indicator).toMatch(/hidden sm:inline[^"]*">· \{formatAppTime/);
