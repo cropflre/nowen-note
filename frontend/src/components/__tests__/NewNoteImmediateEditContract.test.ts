@@ -13,7 +13,7 @@ describe("new note lock-on-open contract", () => {
   });
 
   it("marks quick create, note list create, and tab create before opening", () => {
-    for (const name of ["../App.tsx", "NoteList.tsx", "NoteTabsBar.tsx"]) {
+    for (const name of ["../App.tsx", "noteList/useListNoteCreation.ts", "NoteTabsBar.tsx"]) {
       expect(component(name)).toMatch(/markNewNoteForImmediateEdit\(note\.id\);\s+actions\.setActiveNote\(note\)/);
     }
   });

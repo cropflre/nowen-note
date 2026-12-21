@@ -190,6 +190,23 @@ describe("three-column note list reveal", () => {
     expect(scrolled).toEqual(["note-40", "note-40"]);
   });
 
+  it.each([10_000, 50_000])("keeps rendering bounded while revealing the last of %i notes", async (count) => {
+    const notes = Array.from({ length: count }, (_, index) => note(index));
+    mock.getNotes.mockResolvedValue(notes);
+    const renderedRows = () => host.querySelectorAll("[data-note-list-note-id]").length;
+    await act(async () => root.render(<NoteList />));
+    expect(mock.state.notes).toHaveLength(count);
+    expect(host.querySelector('[data-note-list-note-id="note-0"]')).not.toBeNull();
+    // A 600px viewport and the overscan rows should stay small regardless of collection size.
+    expect(renderedRows()).toBeLessThanOrEqual(32);
+    const last = notes[count - 1];
+    await act(async () => update({ activeNote: last as Note }));
+    expect(host.querySelector(`[data-note-list-note-id="${last.id}"]`)).not.toBeNull();
+    expect(renderedRows()).toBeLessThanOrEqual(32);
+    expect(mock.getNotes).toHaveBeenCalledTimes(1);
+    expect(mock.sharedIds).toHaveBeenCalledTimes(1);
+  });
+
   it("reveals an offscreen virtual row and preserves manual scroll during saves and refreshes", async () => {
     const notes = Array.from({ length: 200 }, (_, index) => note(index));
     mock.getNotes.mockResolvedValue(notes);

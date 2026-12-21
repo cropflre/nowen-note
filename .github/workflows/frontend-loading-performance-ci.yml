@@ -17,6 +17,12 @@ on:
       - "frontend/src/lib/bootSplash.ts"
       - "frontend/src/lib/authSession.ts"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/components/NoteList.tsx"
+      - "frontend/src/components/noteList/**"
+      - "frontend/src/lib/offlineRead.ts"
+      - "frontend/src/components/__tests__/NoteListReveal.test.tsx"
+      - "frontend/src/components/__tests__/VirtualNoteListViewport.test.ts"
+      - "frontend/src/lib/__tests__/offlineNotePages.test.ts"
       - "frontend/src/lib/api/**"
       - "frontend/src/lib/__tests__/apiComposition.test.ts"
       - "frontend/src/lib/pluginApi.ts"
@@ -67,6 +73,12 @@ on:
       - "frontend/src/lib/bootSplash.ts"
       - "frontend/src/lib/authSession.ts"
       - "frontend/src/lib/api.impl.ts"
+      - "frontend/src/components/NoteList.tsx"
+      - "frontend/src/components/noteList/**"
+      - "frontend/src/lib/offlineRead.ts"
+      - "frontend/src/components/__tests__/NoteListReveal.test.tsx"
+      - "frontend/src/components/__tests__/VirtualNoteListViewport.test.ts"
+      - "frontend/src/lib/__tests__/offlineNotePages.test.ts"
       - "frontend/src/lib/api/**"
       - "frontend/src/lib/__tests__/apiComposition.test.ts"
       - "frontend/src/lib/pluginApi.ts"
@@ -130,11 +142,14 @@ jobs:
       - run: npm ci
       - name: Startup chunking and iOS WebKit contracts
         run: npm run test:run -- src/lib/__tests__/startupChunkingContract.test.ts src/lib/__tests__/iosWebKitStartupContract.test.ts src/lib/__tests__/runtimePrelude.test.ts src/lib/__tests__/remoteWebStartup.test.ts src/lib/__tests__/authSession.test.ts
-      - name: Login, autosave and reconnect request counts
+      - name: Login, note lists, autosave and reconnect request counts
         run: >-
           npm run test:run --
           src/lib/__tests__/startupReads.test.ts
           src/lib/__tests__/apiComposition.test.ts
+          src/components/__tests__/NoteListReveal.test.tsx
+          src/components/__tests__/VirtualNoteListViewport.test.ts
+          src/lib/__tests__/offlineNotePages.test.ts
           src/lib/__tests__/useSyncIndicator.refresh.test.tsx
           src/lib/__tests__/workspaceRefreshBridge.test.ts
           src/components/__tests__/NativeSyncRefresh.test.tsx

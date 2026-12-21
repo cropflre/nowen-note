@@ -103,7 +103,10 @@ describe("three-column folder contents", () => {
     );
 
     expect(noteList).toContain("data-three-column-child-folders");
-    expect(noteList).toContain('currentFolderOnly ? { includeDescendants: "0" } : {}');
+    for (const file of ["useNoteListQuery.ts", "useNoteCalendarCounts.ts"]) {
+      const source = readFileSync(resolve(process.cwd(), "src/components/noteList", file), "utf8");
+      expect(source).toContain('currentFolderOnly ? { includeDescendants: "0" } : {}');
+    }
     expect(noteList).toContain("requestKnowledgeTreeFolderOpen(folder.node)");
     expect(noteList).toContain("saveThreeColumnFolderScopeMode(nextMode)");
     expect(treePanel).toContain("KNOWLEDGE_TREE_OPEN_FOLDER_EVENT");

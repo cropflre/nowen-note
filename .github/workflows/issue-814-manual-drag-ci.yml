@@ -5,6 +5,7 @@ on:
     branches: ["release/**"]
     paths:
       - "frontend/src/components/NoteList.tsx"
+      - "frontend/src/components/noteList/**"
       - "frontend/src/components/__tests__/NoteListPresentation.test.tsx"
       - "frontend/src/lib/noteManualSort.ts"
       - "frontend/src/lib/__tests__/noteManualSort.test.ts"
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - "frontend/src/components/NoteList.tsx"
+      - "frontend/src/components/noteList/**"
       - "frontend/src/components/__tests__/NoteListPresentation.test.tsx"
       - "frontend/src/lib/noteManualSort.ts"
       - "frontend/src/lib/__tests__/noteManualSort.test.ts"

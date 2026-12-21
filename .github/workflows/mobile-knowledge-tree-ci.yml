@@ -9,6 +9,7 @@ on:
       - "frontend/src/components/KnowledgeTreePanel.tsx"
       - "frontend/src/hooks/useKnowledgeTreeReload.ts"
       - "frontend/src/components/NoteList.tsx"
+      - "frontend/src/components/noteList/**"
       - "frontend/src/components/KnowledgeTreeInlineRename.tsx"
       - "frontend/src/components/__tests__/NoteListReveal.test.tsx"
       - "frontend/src/components/__tests__/NoteListMobileTouch.test.ts"

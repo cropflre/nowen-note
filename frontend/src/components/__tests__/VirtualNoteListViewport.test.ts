@@ -6,15 +6,13 @@ const noteListSource = readFileSync(
   path.resolve(__dirname, "../NoteList.tsx"),
   "utf8",
 );
+const virtualListSource = readFileSync(path.resolve(__dirname, "../noteList/VirtualNoteList.tsx"), "utf8");
+const querySource = readFileSync(path.resolve(__dirname, "../noteList/useNoteListQuery.ts"), "utf8");
 
 describe("VirtualNoteList scroll viewport", () => {
-  const start = noteListSource.indexOf("function VirtualNoteList");
-  const end = noteListSource.indexOf("function NoteList", start);
-  const virtualListSource = noteListSource.slice(start, end);
-
   it("给虚拟列表滚动容器标记专用 viewport", () => {
-    expect(start).toBeGreaterThanOrEqual(0);
-    expect(end).toBeGreaterThan(start);
+    expect(virtualListSource).toContain("export function VirtualNoteList(");
+    expect(noteListSource).toContain("<VirtualNoteList");
     expect(virtualListSource).toContain('data-note-list-scroll-viewport="virtual"');
   });
 
@@ -27,7 +25,7 @@ describe("VirtualNoteList scroll viewport", () => {
 
   it("普通列表与虚拟列表共用 notesQueryKey 滚动复位语义", () => {
     expect(noteListSource).toContain("}, [notesQueryKey]);");
-    expect(noteListSource).toContain('folderScope: currentFolderOnly ? "current" : "recursive"');
-    expect(noteListSource).toContain("selectedKnowledgeTreeParentId,");
+    expect(querySource).toContain('folderScope: currentFolderOnly ? "current" : "recursive"');
+    expect(querySource).toContain("selectedKnowledgeTreeParentId,");
   });
 });

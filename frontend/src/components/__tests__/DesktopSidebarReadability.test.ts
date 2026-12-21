@@ -17,7 +17,8 @@ describe("desktop sidebar readability", () => {
 
   it("uses larger desktop rail labels and more legible note previews", () => {
     const rail = source("NavRail.tsx");
-    const notes = source("NoteList.tsx");
+    const notes = source("noteList/NoteCard.tsx");
+    const viewport = source("noteList/VirtualNoteList.tsx");
 
     expect(rail).toContain('classicText ? "text-[10px] leading-none"');
     expect(rail).toContain('"text-[11px] font-medium leading-tight"');
@@ -25,7 +26,7 @@ describe("desktop sidebar readability", () => {
     // Row sizes are shared by cards and the virtual viewport; numerical layout
     // cases are verified in noteListPresentation.test.ts.
     expect(notes).toContain('minHeight: (rowHeight ?? noteListRowHeight(titleOnly, searchQuery)) - 4');
-    expect(notes).toContain('rowHeight={itemHeight}');
-    expect(notes).toContain('const itemHeight = noteListRowHeight(titleOnly, searchQuery, textScale)');
+    expect(viewport).toContain('rowHeight={itemHeight}');
+    expect(viewport).toContain('const itemHeight = noteListRowHeight(titleOnly, searchQuery, textScale)');
   });
 });

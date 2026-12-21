@@ -16,7 +16,7 @@ describe("note color marks (#749)", () => {
   });
 
   it("renders marks in list, both knowledge-tree surfaces, tabs, and editor header", () => {
-    expect(source("../../components/NoteList.tsx")).toContain("<NoteColorMarkDot value={note.colorMark}");
+    expect(source("../../components/noteList/NoteCard.tsx")).toContain("<NoteColorMarkDot value={note.colorMark}");
     expect(source("../../components/KnowledgeTreePanel.tsx")).toContain("<NoteColorMarkDot value={node.colorMark}");
     expect(source("../../components/MobileKnowledgeTreePanel.tsx")).toContain("<NoteColorMarkDot value={node.colorMark}");
     expect(source("../../components/NoteTabsBar.tsx")).toContain("<NoteColorMarkDot value={colorMark}");
@@ -24,7 +24,7 @@ describe("note color marks (#749)", () => {
   });
 
   it("uses the canonical colorMark mutation path", () => {
-    const list = source("../../components/NoteList.tsx");
+    const list = source("../../components/noteList/useNoteContextActions.ts");
     const editor = source("../../components/editorPane/useNoteActions.ts");
     expect(list).toContain("api.updateNote(targetId, { colorMark: nextColor }");
     expect(editor).toContain("api.updateNote(activeNote.id, { colorMark }");
@@ -32,7 +32,7 @@ describe("note color marks (#749)", () => {
   });
 
   it("preserves colorMark across realtime list updates, deep-link reload, and cache revalidation", () => {
-    const list = source("../../components/NoteList.tsx");
+    const list = source("../../components/noteList/useNoteListRealtime.ts");
     const editor = source("../../components/EditorPane.tsx");
     const deepLink = source("../../components/NoteDeepLinkBridge.tsx");
     const loader = source("../../hooks/useNoteLoader.ts");

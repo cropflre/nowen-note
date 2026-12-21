@@ -8,13 +8,14 @@ function source(relativeUrl: string) {
 describe("settings preferences contract", () => {
   it("exposes an account-synced note-list divider switch without changing the updated-time placement", () => {
     const settings = source("../../components/settings/preferences/PreferencesPanel.tsx");
+    const noteCard = source("../../components/noteList/NoteCard.tsx");
     const noteList = source("../../components/NoteList.tsx");
 
     expect(settings).toContain('setPref("showNoteListDividers", checked)');
     expect(noteList).toContain("userPrefs.prefs.showNoteListDividers");
-    expect(noteList).toContain('data-note-list-divider={showDivider ? "on" : "off"}');
-    expect(noteList).toContain("border-b-app-border/70");
-    expect(noteList).toContain('t("noteList.showDividers")');
+    expect(noteCard).toContain('data-note-list-divider={showDivider ? "on" : "off"}');
+    expect(noteCard).toContain("border-b-app-border/70");
+    expect(source("../../components/noteList/SortMenu.tsx")).toContain('t("noteList.showDividers")');
     for (const language of ["zh-CN", "en"]) {
       expect(JSON.parse(source(`../../i18n/locales/${language}.json`)).preferences.items.showNoteListDividers.title).toBeTruthy();
     }

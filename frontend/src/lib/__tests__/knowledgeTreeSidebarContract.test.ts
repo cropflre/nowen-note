@@ -58,7 +58,7 @@ describe("knowledge tree sidebar contract", () => {
 
   it("separates folder selection from the disclosure arrow in three-column navigation", () => {
     const panel = source("../../components/KnowledgeTreePanel.tsx");
-    const noteList = source("../../components/NoteList.tsx");
+    const noteList = source("../../components/noteList/useNoteListQuery.ts");
 
     expect(panel).toContain('action: "select" | "toggle"');
     expect(panel).toContain('setPendingFolderAction({ nodeId: node.id, action: "select" })');
