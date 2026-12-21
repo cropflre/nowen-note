@@ -430,6 +430,20 @@ export function getAttachmentRenderSource(raw: string | null | undefined): Attac
   };
 }
 
+/** 仅淘汰与本次失败请求 sig 一致的缓存签名，避免并发刚刷新好的新签名被旧响应误删。 */
+export function invalidateStaleAttachmentAccessUrl(value: string): boolean {
+  const id = extractAttachmentId(value);
+  if (!id) return false;
+  const current = accessUrls.get(id);
+  if (!current) return false;
+  const targetSig = asAbsoluteUrl(value)?.searchParams.get("sig") || "";
+  const currentSig = asAbsoluteUrl(current)?.searchParams.get("sig") || "";
+  if (targetSig && currentSig && targetSig !== currentSig) return false;
+  accessUrls.delete(id);
+  notifyAttachmentAccessChanged();
+  return true;
+}
+
 /** 仅在当前 active offline URL 加载失败时移除它，让订阅者回退到签名/网络 URL。 */
 export function invalidateOfflineAttachmentRenderUrl(value: string): boolean {
   const entry = offlineObjectUrlEntries.get(value);
@@ -641,17 +655,42 @@ function rewriteFetchInput(
   ];
 }
 
-async function showAttachmentDenied(response: Response): Promise<void> {
-  if (response.status !== 401 && response.status !== 403 && response.status !== 410) return;
+const EVICTABLE_ATTACHMENT_DENIAL_CODES = new Set([
+  "ATTACHMENT_ACCESS_REVOKED",
+  "ATTACHMENT_NOTE_MISMATCH",
+  "ATTACHMENT_NOT_FOUND",
+  "INVALID_SIGNATURE",
+]);
+
+function isSilentMediaInfoProbe(value: string): boolean {
+  return asAbsoluteUrl(value)?.searchParams.get("media") === "info";
+}
+
+async function handleAttachmentDeniedResponse(response: Response, requestTargetUrl: string): Promise<void> {
+  if (response.status !== 401 && response.status !== 403 && response.status !== 404 && response.status !== 410) return;
+
+  let payload: { error?: string; code?: string } | null = null;
+  try {
+    payload = await response.clone().json() as { error?: string; code?: string };
+  } catch {
+    payload = null;
+  }
+
+  // 403 ATTACHMENT_DOWNLOAD_FORBIDDEN 表示禁止下载但仍允许预览，不应清除有效预览签名。
+  const shouldEvictSignature = response.status === 404
+    || response.status === 410
+    || (response.status === 403 && EVICTABLE_ATTACHMENT_DENIAL_CODES.has(payload?.code || ""));
+  if (shouldEvictSignature) {
+    invalidateStaleAttachmentAccessUrl(requestTargetUrl);
+  }
+
+  // 后台静默探测动态照片元数据时，不弹全局权限错误 Toast，避免打开笔记误报。
+  if (response.status === 404 || isSilentMediaInfoProbe(requestTargetUrl)) return;
+
   const now = Date.now();
   if (now - lastDeniedToastAt < 2000) return;
   lastDeniedToastAt = now;
-  try {
-    const payload = await response.clone().json() as { error?: string; code?: string };
-    toast.error(payload.error || "附件访问权限已失效，请刷新笔记后重试");
-  } catch {
-    toast.error("附件访问权限已失效，请刷新笔记后重试");
-  }
+  toast.error(payload?.error || "附件访问权限已失效，请刷新笔记后重试");
 }
 
 /**
@@ -695,7 +734,7 @@ export function installNoteAttachmentAccessBridge(): void {
           || (input instanceof Request && input.signal.aborted)) throw error;
         response = await originalFetch(...rewriteFetchInput(input, init, proxy));
       }
-      void showAttachmentDenied(response);
+      void handleAttachmentDeniedResponse(response, mapped);
       return response;
     }
 
@@ -722,7 +761,7 @@ export function installNoteAttachmentAccessBridge(): void {
     const response = await originalFetch(input, init);
     if (accessPromise) await accessPromise;
     if (response.ok && (noteMatch || shareMatch)) queueDomScan();
-    if (extractAttachmentId(url.toString())) void showAttachmentDenied(response);
+    if (extractAttachmentId(url.toString())) void handleAttachmentDeniedResponse(response, url.toString());
     return response;
   };
 }

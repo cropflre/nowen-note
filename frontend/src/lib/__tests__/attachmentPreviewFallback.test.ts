@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { installNoteAttachmentAccessBridge, registerAttachmentAccessUrls, resetAttachmentAccessStateForTests } from "../noteAttachmentAccessBridge";
+import {
+  getAttachmentRenderSource,
+  installNoteAttachmentAccessBridge,
+  invalidateStaleAttachmentAccessUrl,
+  registerAttachmentAccessUrls,
+  resetAttachmentAccessStateForTests,
+} from "../noteAttachmentAccessBridge";
+import { toast } from "@/lib/toast";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 const id = "123e4567-e89b-42d3-a456-426614174216";
@@ -13,6 +20,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   transport.mockReset();
+  vi.mocked(toast.error).mockReset();
   resetAttachmentAccessStateForTests();
   registerAttachmentAccessUrls({ [id]: signed });
 });
@@ -54,4 +62,43 @@ it("retries signed image and media elements at most once, keeping the canonical 
     expect(el.src).toBe(retry);
     el.remove();
   }
+});
+
+it("evicts stale cached signatures on silent media=info 403 without popping a global toast", async () => {
+  transport.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({ error: "附件所属笔记已变更，请刷新笔记后重试", code: "ATTACHMENT_NOTE_MISMATCH" }),
+      { status: 403, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  const response = await window.fetch(path + "?media=info");
+  expect(response.status).toBe(403);
+  await vi.waitFor(() => {
+    expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(false);
+  });
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it("keeps valid preview signatures when download is forbidden, and pops toast on explicit denial", async () => {
+  transport.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({ error: "当前分享不允许下载附件", code: "ATTACHMENT_DOWNLOAD_FORBIDDEN" }),
+      { status: 403, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  const response = await window.fetch(path + "?download=1");
+  expect(response.status).toBe(403);
+  await vi.waitFor(() => {
+    expect(toast.error).toHaveBeenCalledWith("当前分享不允许下载附件");
+  });
+  expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(true);
+});
+
+it("does not evict a newer signature when an older failed request finishes late", () => {
+  const newer = window.location.origin + path + "?sig=newer-sig&exp=2000000000&scope=v2.scope";
+  registerAttachmentAccessUrls({ [id]: newer });
+  expect(invalidateStaleAttachmentAccessUrl(signed)).toBe(false);
+  expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(true);
+  expect(invalidateStaleAttachmentAccessUrl(newer)).toBe(true);
+  expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(false);
 });

@@ -271,3 +271,53 @@ test("mindmap share tokens cannot exchange for note attachment signed URLs", asy
   const payload = await responseJson<{ code: string }>(access);
   assert.equal(payload.code, "SHARE_NOTE_NOT_FOUND");
 });
+
+test("signed URL for a deleted attachment returns 404 instead of misleading revocation error", async () => {
+  const { createAttachmentSignedUrl, createUserAttachmentScope } = await import(
+    "../src/lib/attachment-signed-url"
+  );
+  const deletedId = "00000000-0000-4000-8000-000000000404";
+  const signed = createAttachmentSignedUrl(
+    `/api/attachments/${deletedId}`,
+    deletedId,
+    createUserAttachmentScope(OWNER_ID, NOTE_ID),
+  );
+
+  const response = await app.request(signedRoute(signed));
+  assert.equal(response.status, 404);
+  const payload = await responseJson<{ code: string; reason: string; error: string }>(response);
+  assert.equal(payload.code, "ATTACHMENT_NOT_FOUND");
+  assert.equal(payload.reason, "attachment_not_found");
+  assert.doesNotMatch(payload.error, /分享可能已撤销/);
+});
+
+test("signed URL with mismatched noteId returns ATTACHMENT_NOTE_MISMATCH instead of revocation error", async () => {
+  const { createAttachmentSignedUrl, createUserAttachmentScope } = await import(
+    "../src/lib/attachment-signed-url"
+  );
+  const otherNoteId = "attachment-other-note";
+  db()
+    .prepare(
+      `INSERT INTO notes (id, userId, notebookId, title, content, contentText)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(otherNoteId, OWNER_ID, NOTEBOOK_ID, "Other note", "{}", "Other note");
+  const mismatched = createAttachmentSignedUrl(
+    `/api/attachments/${attachmentId}`,
+    attachmentId,
+    createUserAttachmentScope(OWNER_ID, otherNoteId),
+  );
+
+  const response = await app.request(signedRoute(mismatched));
+  assert.equal(response.status, 403);
+  const payload = await responseJson<{ code: string; reason: string; error: string }>(response);
+  assert.equal(payload.code, "ATTACHMENT_NOTE_MISMATCH");
+  assert.equal(payload.reason, "note_mismatch");
+  assert.doesNotMatch(payload.error, /分享可能已撤销/);
+});
+
+test("createUserAttachmentAccessUrls omits attachments whose owning note is unreadable", async () => {
+  const { createUserAttachmentAccessUrls } = await import("../src/lib/attachment-signed-url");
+  const urls = createUserAttachmentAccessUrls(STRANGER_ID, [{ id: attachmentId, noteId: NOTE_ID }]);
+  assert.deepEqual(urls, {});
+});

@@ -401,29 +401,91 @@ export function ResizableImageView(props: NodeViewProps) {
       ref={setWrapperElement}
     >
       {shouldRenderHeavyContent ? (
-        <img
-          key={imageRender.renderKey}
-          ref={imgRef}
-          src={finalSrc || undefined}
-          alt={alt ?? ""}
-          title={title ?? undefined}
-          data-image-border={showBorder ? "show" : "none"}
-          loading="lazy"
-          decoding="async"
-          className={showBorder ? "rounded-lg max-w-full shadow-md" : "rounded-lg max-w-full"}
-          width={displayWidth ?? undefined}
-          style={{
-            display: "block",
-            width: displayWidth != null ? `${displayWidth}px` : undefined,
-            height: "auto",
-            maxWidth: "100%",
-            outline: showBorder ? "1px solid rgba(0, 0, 0, 0.18)" : "none",
-            outlineOffset: 0,
-          }}
-          draggable={false}
-          onLoad={imageRender.onLoad}
-          onError={imageRender.onError}
-        />
+        imgError ? (
+          <span
+            contentEditable={false}
+            data-image-load-error="true"
+            role="status"
+            style={{
+              display: "inline-flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              width: displayWidth != null ? `${Math.max(displayWidth, 160)}px` : undefined,
+              minWidth: 160,
+              maxWidth: "100%",
+              minHeight: 72,
+              padding: "12px 16px",
+              borderRadius: 8,
+              border: "1px dashed rgba(128,128,128,0.32)",
+              background: "rgba(128,128,128,0.06)",
+              color: "#6b7280",
+              fontSize: 12,
+              lineHeight: 1.5,
+              textAlign: "center",
+              whiteSpace: "normal",
+              wordBreak: "break-word",
+              verticalAlign: "middle",
+            }}
+          >
+            <span style={{ fontWeight: 500 }}>图片加载失败</span>
+            {alt ? (
+              <span
+                title={alt}
+                style={{
+                  maxWidth: "100%",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  fontSize: 11,
+                  opacity: 0.78,
+                }}
+              >
+                {alt}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                void downloadAttachment(src || "", alt || "photo").catch(() => {});
+              }}
+              style={{
+                lineHeight: 1.5,
+                textDecoration: "underline",
+                whiteSpace: "nowrap",
+                cursor: "pointer",
+              }}
+            >
+              下载原件
+            </button>
+          </span>
+        ) : (
+          <img
+            key={imageRender.renderKey}
+            ref={imgRef}
+            src={finalSrc || undefined}
+            alt={alt ?? ""}
+            title={title ?? undefined}
+            data-image-border={showBorder ? "show" : "none"}
+            loading="lazy"
+            decoding="async"
+            className={showBorder ? "rounded-lg max-w-full shadow-md" : "rounded-lg max-w-full"}
+            width={displayWidth ?? undefined}
+            style={{
+              display: "block",
+              width: displayWidth != null ? `${displayWidth}px` : undefined,
+              height: "auto",
+              maxWidth: "100%",
+              outline: showBorder ? "1px solid rgba(0, 0, 0, 0.18)" : "none",
+              outlineOffset: 0,
+            }}
+            draggable={false}
+            onLoad={imageRender.onLoad}
+            onError={imageRender.onError}
+          />
+        )
       ) : (
         <span
           contentEditable={false}
@@ -469,29 +531,6 @@ export function ResizableImageView(props: NodeViewProps) {
       )}
 
       {shouldRenderHeavyContent && !imgError && !!finalSrc && <MotionPhotoOverlay source={src || ""} />}
-      {shouldRenderHeavyContent && imgError && (
-        <span
-          contentEditable={false}
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "rgba(0,0,0,0.04)",
-            borderRadius: 8,
-            color: "#888",
-            fontSize: 12,
-            padding: "8px 12px",
-            textAlign: "center",
-            wordBreak: "break-all",
-          }}
-        >
-          图片加载失败
-          <br />
-          <button type="button" onClick={(event) => { event.stopPropagation(); void downloadAttachment(src || "", alt || "photo"); }} style={{ lineHeight: 1.5, textDecoration: "underline" }}>下载原件</button>
-        </span>
-      )}
 
       {shouldRenderHeavyContent && selected && editable && (
         <span contentEditable={false} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>

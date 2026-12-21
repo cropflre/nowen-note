@@ -336,8 +336,10 @@ export function createUserAttachmentAccessUrls(
       continue;
     }
 
-    const capabilities = resolveEffectiveNoteCapabilities(attachment.noteId, userId);
-    const scope = createUserAttachmentScope(userId, attachment.noteId, capabilities.download);
+    const targetNoteId = stored?.noteId || attachment.noteId;
+    const capabilities = resolveEffectiveNoteCapabilities(targetNoteId, userId);
+    if (!capabilities.read) continue;
+    const scope = createUserAttachmentScope(userId, targetNoteId, capabilities.download);
     urls[attachment.id] = createAttachmentSignedUrl(
       `/api/attachments/${attachment.id}`,
       attachment.id,

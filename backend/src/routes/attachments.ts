@@ -53,12 +53,12 @@ interface ShareAccessRow {
 }
 
 const ACCESS_REVOKED_REASONS = new Set([
-  "attachment_not_found",
-  "note_mismatch",
   "user_access_revoked",
   "file_access_revoked",
   "share_access_revoked",
   "share_expired",
+  "publication_access_revoked",
+  "publication_expired",
 ]);
 
 function isExpiredDate(value: unknown): boolean {
@@ -473,12 +473,32 @@ export async function handleDownloadAttachment(c: Context): Promise<Response> {
     const verification = verifyAttachmentSignature(id, exp!, sig!, scope!);
     signatureVerification = verification;
     if (!verification.valid) {
-      const revoked = ACCESS_REVOKED_REASONS.has(verification.reason || "");
       console.warn("[attachment.access.denied]", {
         id,
         reason: verification.reason,
         accessKind: verification.accessKind,
       });
+      if (verification.reason === "attachment_not_found") {
+        return c.json(
+          {
+            error: "附件不存在或已被删除",
+            code: "ATTACHMENT_NOT_FOUND",
+            reason: verification.reason,
+          },
+          404,
+        );
+      }
+      if (verification.reason === "note_mismatch") {
+        return c.json(
+          {
+            error: "附件所属笔记已变更，请刷新笔记后重试",
+            code: "ATTACHMENT_NOTE_MISMATCH",
+            reason: verification.reason,
+          },
+          403,
+        );
+      }
+      const revoked = ACCESS_REVOKED_REASONS.has(verification.reason || "");
       return c.json(
         revoked
           ? {
