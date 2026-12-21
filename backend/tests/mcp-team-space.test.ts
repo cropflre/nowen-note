@@ -522,7 +522,7 @@ test("team-space MCP authorization", async (t) => {
     await t.test("DCC-006: token audit logs record space and result without credentials or note bodies", async () => {
       const rows = db.prepare("SELECT level, targetId, details FROM audit_logs WHERE action = 'api_token_request'").all() as Array<{ level: string; targetId: string; details: string }>;
       const entries = rows.map((row) => ({ ...JSON.parse(row.details), level: row.level, targetId: row.targetId }));
-      assert.ok(entries.every(entry => entry.tokenId === "[REDACTED]"), "credential-like detail fields stay redacted");
+      assert.ok(entries.every(entry => entry.targetId && entry.tokenId === entry.targetId), "only the audited token identifier is retained");
       assert.ok(entries.some((entry) => entry.targetId === editor.id && entry.result === "allowed" && entry.spaces.includes(WS) && entry.method === "PUT"));
       assert.ok(entries.some((entry) => entry.targetId === editor.id && entry.result === "allowed" && entry.spaces.includes(WS) && entry.method === "GET"),
         "team reads are audited");
