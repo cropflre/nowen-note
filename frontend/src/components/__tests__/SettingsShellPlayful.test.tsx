@@ -53,7 +53,7 @@ vi.mock("@/components/settings/McpConnectionPanel", () => ({ default: () => <div
 import zhCNMessages from "@/i18n/locales/zh-CN.json";
 
 function lookupSettingsKey(key: string): unknown {
-  if (!key.startsWith("ecosystem.") && !key.startsWith("settingsNav.")) return undefined;
+  if (key !== "settings.cheer" && !key.startsWith("ecosystem.") && !key.startsWith("settingsNav.")) return undefined;
   return key
     .split(".")
     .reduce<unknown>(

@@ -71,6 +71,12 @@ jobs:
         run: npm run i18n:check
       - name: I18n release regression tests
         run: npm run test:run -- src/i18n/__tests__/releaseI18nCoverage.test.ts src/lib/__tests__/aiTaskIntent.test.ts src/components/__tests__/MobileSyncSettings.test.tsx src/components/__tests__/EditorErrorBoundary.test.ts src/components/diary/__tests__/SayMarkdownToolbar.test.ts
+      - name: Localized settings, sidebar sorting and statistics
+        run: >-
+          npm run test:run --
+          src/components/__tests__/SettingsShellPlayful.test.tsx
+          src/components/__tests__/SidebarNotebookSortControls.test.ts
+          src/components/__tests__/StatsCenter.test.tsx
       - name: Frontend typecheck
         if: always()
         run: npx tsc -b

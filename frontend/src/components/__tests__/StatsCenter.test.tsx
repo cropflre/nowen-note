@@ -232,7 +232,7 @@ describe("StatsCenter", () => {
     await clickButton(host, "stats.habit.tabs.month");
 
     expect(host.textContent).toContain("stats.habit.monthTitle");
-    expect(host.textContent).toContain("2026 July");
+    expect(host.textContent).toContain("July 2026");
     expect(host.querySelector('[title="2026-07-07 · 1"]')).not.toBeNull();
     expect(host.querySelector('[title="2026-07-08 · 1"]')).not.toBeNull();
 
