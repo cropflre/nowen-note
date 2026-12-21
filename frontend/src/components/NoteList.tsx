@@ -517,11 +517,10 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
   const {
     handleCreateNote,
+    creating,
     pickerOpen,
-    setPickerOpen,
-    createNoteInNotebook,
-    pendingNoteType,
-    setPendingNoteType,
+    closePicker,
+    pickNotebook,
   } = useListNoteCreation({ state, actions, t, selectedKnowledgeTreeParentId });
 
   const {
@@ -1630,9 +1629,11 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
 
                 <button
                   onClick={() => handleCreateNote("normal")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent-primary text-white text-xs font-medium hover:bg-accent-primary/90 active:scale-95 transition-all shadow-sm"
+                  disabled={creating}
+                  aria-busy={creating}
+                  className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-lg bg-accent-primary text-tx-inverse text-sm font-medium hover:bg-accent-primary/90 motion-safe:active:scale-95 transition-interactive shadow-sm md:min-h-0 md:text-xs"
                 >
-                  <Plus size={14} />
+                  {creating ? <Loader2 size={14} className="motion-safe:animate-spin" /> : <Plus size={14} />}
                   {t('common.newNote')}
                 </button>
 
@@ -1673,6 +1674,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       {!mobileLiteActive && (
         <button
           ref={createMenuAnchorFabRef}
+          disabled={creating}
+          aria-busy={creating}
           aria-label={t("note.contextMenu.create")}
           onClick={() => handleCreateNote("normal")}
           onContextMenu={(e) => {
@@ -1680,9 +1683,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             setCreateNoteMenuSource("fab");
             setCreateNoteMenuOpen(true);
           }}
-          className="md:hidden absolute bottom-6 right-6 w-14 h-14 bg-accent-primary rounded-2xl shadow-lg shadow-accent-primary/30 flex items-center justify-center text-white active:scale-95 transition-transform z-10"
+          className="md:hidden absolute bottom-[max(1.5rem,var(--safe-area-bottom))] right-6 w-14 h-14 bg-accent-primary rounded-2xl shadow-lg shadow-accent-primary/30 flex items-center justify-center text-tx-inverse motion-safe:active:scale-95 transition-transform z-10"
         >
-          <Plus size={24} />
+          {creating ? <Loader2 size={24} className="motion-safe:animate-spin" /> : <Plus size={24} />}
         </button>
       )}
 
@@ -1833,15 +1836,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       <NotebookPickerModal
         isOpen={pickerOpen}
         notebooks={state.notebooks}
-        onPick={async (nbId) => {
-          setPickerOpen(false);
-          await createNoteInNotebook(nbId, pendingNoteType);
-          setPendingNoteType("normal"); // 用完归位，避免下次默认到 word
-        }}
-        onClose={() => {
-          setPickerOpen(false);
-          setPendingNoteType("normal");
-        }}
+        onPick={pickNotebook}
+        onClose={closePicker}
       />
 
       {/* 保持挂载，菜单关闭后模板和加密对话框仍可继续操作。 */}

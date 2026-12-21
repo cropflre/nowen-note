@@ -617,8 +617,9 @@ export function useNoteContextActions({
         /CROSS_WORKSPACE_MOVE_FORBIDDEN/.test(String((r as PromiseRejectedResult).reason?.message || "")),
     ).length;
 
-    // 同步 activeNote（若它也在被移动的列表里）
-    if (state.activeNote && ids.includes(state.activeNote.id)) {
+    // 批量移动允许部分成功，失败的笔记仍留在原目录。
+    const activeIndex = state.activeNote ? ids.indexOf(state.activeNote.id) : -1;
+    if (state.activeNote && results[activeIndex]?.status === "fulfilled") {
       actions.setActiveNote({ ...state.activeNote, notebookId: targetNotebookId });
     }
 

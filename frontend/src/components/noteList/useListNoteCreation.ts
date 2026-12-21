@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { requestNewNoteTitleFocus } from "@/lib/noteTitleFocus";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
 import type { NoteListItem } from "@/types";
 import { haptic } from "@/hooks/useCapacitor";
@@ -10,6 +11,8 @@ import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import type { TFunction } from "i18next";
 import type { ListState, ListActions } from "./types";
 
+type NoteKind = "normal" | "markdown" | "plaintext" | "word";
+
 interface ListNoteCreationOptions {
   state: ListState;
   actions: ListActions;
@@ -18,13 +21,30 @@ interface ListNoteCreationOptions {
 }
 
 export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreeParentId }: ListNoteCreationOptions) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pendingNoteType, setPendingNoteType] = useState<NoteKind | null>(null);
+  const [creating, setCreating] = useState(false);
+  const inFlight = useRef(false);
 
-  // picker 模式下记住即将创建的笔记类型；用户选 notebook 后据此分支。
-  const [pendingNoteType, setPendingNoteType] = useState<"normal" | "markdown" | "plaintext" | "word">("normal");
+  // 两个新建入口和目录确认共用同一个锁，避免首次连点重复创建默认目录。
+  const handleCreateNote = async (noteType: NoteKind | "journal" = "normal", targetId?: string) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setCreating(true);
+    try {
+      if (targetId && noteType !== "journal") {
+        setPendingNoteType(null);
+        await createNoteInNotebook(targetId, noteType);
+      } else {
+        haptic.light();
+        await startCreation(noteType);
+      }
+    } finally {
+      inFlight.current = false;
+      setCreating(false);
+    }
+  };
 
-  const handleCreateNote = async (noteType: "normal" | "markdown" | "plaintext" | "word" | "journal" = "normal") => {
-    haptic.light();
+  const startCreation = async (noteType: NoteKind | "journal") => {
     // 今日日记：不需要选择笔记本，直接调用 API
     if (noteType === "journal") {
       await handleOpenTodayJournal();
@@ -60,7 +80,6 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
       } else {
         // 多个笔记本，弹选择器让用户决定
         setPendingNoteType(noteType);
-        setPickerOpen(true);
         return;
       }
     }
@@ -105,7 +124,7 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
   // noteType="word" 时：弹文件选择器，走 importDocxAsNote（解析 .docx 为富文本笔记）。
   const createNoteInNotebook = async (
     notebookId: string,
-    noteType: "normal" | "markdown" | "plaintext" | "word" | "journal" = "normal",
+    noteType: NoteKind,
   ) => {
     try {
       let note: any;
@@ -144,6 +163,7 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
         }
       }
 
+      if (isMobileLocalMode() && noteType !== "word") requestNewNoteTitleFocus();
       markNewNoteForImmediateEdit(note.id);
       actions.setActiveNote(note);
       actions.addNoteToList({
@@ -185,10 +205,9 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
 
   return {
     handleCreateNote,
-    pickerOpen,
-    setPickerOpen,
-    createNoteInNotebook,
-    pendingNoteType,
-    setPendingNoteType,
+    creating,
+    pickerOpen: pendingNoteType !== null,
+    closePicker: () => setPendingNoteType(null),
+    pickNotebook: (id: string) => pendingNoteType ? handleCreateNote(pendingNoteType, id) : undefined,
   };
 }

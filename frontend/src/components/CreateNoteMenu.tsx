@@ -92,12 +92,13 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
 
   async function create(kind: KnowledgeTreeInlineCreateKind) {
     onClose();
+    // 本机模式需要先选目录。实际创建成功后再请求标题焦点，取消时不会遗留请求。
+    if (isMobileLocalMode() && (kind === "note" || kind === "markdown" || kind === "plaintext")) {
+      await onPick(kind === "note" ? "normal" : kind);
+      return;
+    }
     const focusRequestId = kind === "note" || kind === "markdown" || kind === "plaintext" || kind === "word" || kind === "ppt" ? requestNewNoteTitleFocus() : null;
     try {
-      if (isMobileLocalMode() && (kind === "note" || kind === "markdown" || kind === "plaintext")) {
-        await onPick(kind === "note" ? "normal" : kind);
-        return;
-      }
       const target = await resolveTarget();
       let title = defaultInlineCreateTitle(kind);
       if (kind === "folder" || kind === "mindmap" || kind === "sheet" || kind === "excel") {
