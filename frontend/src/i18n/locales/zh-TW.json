@@ -5135,6 +5135,7 @@
     "confirmChange": "確認修改"
   },
   "webdav": {
+    "panelSubtitle": "同步備份到堅果雲、Nextcloud 或自架 WebDAV",
     "neverExecuted": "尚未執行",
     "verifyAdmin": "驗證管理員身份",
     "credentialHint": "WebDAV 配置包含遠端儲存憑據，儲存、測試和上傳備份前需要驗證當前管理員密碼。",
@@ -7436,6 +7437,8 @@
     }
   },
   "preferences": {
+    "codeAndProtection": "程式碼區塊與保護",
+    "toolbarAndEditing": "工具列與編輯體驗",
     "title": "使用偏好",
     "description": "常用設定放在首頁，其餘按場景分類，修改後立即生效。",
     "searchPlaceholder": "搜尋設定，例如：標籤頁、程式碼塊",

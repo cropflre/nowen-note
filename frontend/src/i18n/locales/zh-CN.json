@@ -5135,6 +5135,7 @@
     "confirmChange": "确认修改"
   },
   "webdav": {
+    "panelSubtitle": "同步备份到坚果云、Nextcloud 或自建 WebDAV",
     "neverExecuted": "尚未执行",
     "verifyAdmin": "验证管理员身份",
     "credentialHint": "WebDAV 配置包含远程存储凭据，保存、测试和上传备份前需要验证当前管理员密码。",
@@ -7436,6 +7437,8 @@
     }
   },
   "preferences": {
+    "codeAndProtection": "代码块与保护",
+    "toolbarAndEditing": "工具栏与编辑手感",
     "title": "使用偏好",
     "description": "常用设置放在首页，其余按场景分类，修改后立即生效。",
     "searchPlaceholder": "搜索设置，例如：标签页、代码块",

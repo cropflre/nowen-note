@@ -5135,6 +5135,7 @@
     "confirmChange": "パスワードを変更"
   },
   "webdav": {
+    "panelSubtitle": "バックアップを Nutstore、Nextcloud、または自分の WebDAV サーバーに同期",
     "neverExecuted": "終了しない",
     "verifyAdmin": "管理者としての身分を確認",
     "credentialHint": "WebDAVはリモートストレージの認証情報を保存します。設定を保存、接続テスト、バックアップのアップロード前に管理者パスワードを確認してください。",
@@ -7436,6 +7437,8 @@
     }
   },
   "preferences": {
+    "codeAndProtection": "コードブロックと保護",
+    "toolbarAndEditing": "ツールバーと編集操作",
     "title": "環境設定",
     "description": "共通設定が最初に表示されます。以降はタスクごとにグループ化されています。変更は即座に反映されます。",
     "searchPlaceholder": "検索設定（タブ、コードブロックなど）を検索",

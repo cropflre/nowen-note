@@ -212,8 +212,8 @@ export function createMcpConnectionSession() {
         body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
       });
       check(signal);
-      let body: { result?: any; error?: unknown } | null = null;
-      try { body = await response.json() as { result?: any; error?: unknown }; } catch { body = null; }
+      let body: { result?: { serverInfo?: { name?: string }; tools?: { name?: string }[]; content?: unknown; isError?: boolean }; error?: unknown } | null;
+      try { body = await response.json(); } catch { body = null; }
       check(signal);
       if (!response.ok || !body || body.error) throw new McpConnectionError("probeFailed", "连接检测失败，请检查服务地址或授权后重试");
       return body.result;
@@ -221,7 +221,7 @@ export function createMcpConnectionSession() {
     const initialized = await call("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "nowen-quick-connect", version: "1" } }, 1);
     if (initialized?.serverInfo?.name !== "nowen-note") throw new McpConnectionError("notNowen", "这个地址不是 Nowen Note MCP 服务");
     const listing = await call("tools/list", {}, 2);
-    if (!listing?.tools?.some((tool: { name: string }) => tool.name === "nowen_list_notebooks")) throw new McpConnectionError("toolsMissing", "服务尚未提供笔记工具");
+    if (!Array.isArray(listing?.tools) || !listing.tools.some(tool => tool?.name === "nowen_list_notebooks")) throw new McpConnectionError("toolsMissing", "服务尚未提供笔记工具");
     const result = await call("tools/call", { name: "nowen_list_notebooks", arguments: {} }, 3);
     if (!Array.isArray(result?.content) || result.isError) throw new McpConnectionError("grantCheckFailed", "笔记本授权检测未通过，请检查所选范围");
     return { mode: "direct" };

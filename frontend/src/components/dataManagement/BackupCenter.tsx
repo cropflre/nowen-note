@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { CheckCircle, Loader2, AlertCircle, AlertTriangle, HardDrive, RefreshCw, Save, ShieldAlert, Lock, Eye, EyeOff, X, Mail, Send, Settings as SettingsIcon, ChevronDown, ChevronRight, BookOpen, ExternalLink, Clock, FolderCog } from "lucide-react";
+import { CheckCircle, Loader2, AlertCircle, AlertTriangle, HardDrive, Save, ShieldAlert, Lock, Eye, EyeOff, X, Mail, Send, ChevronDown, ChevronRight, BookOpen, ExternalLink, Clock, FolderCog } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, withSudo, getServerUrl } from "@/lib/api";
 import { formatAppDateTime, getEffectiveTimeZone } from "@/lib/dateTime";

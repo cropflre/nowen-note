@@ -5135,6 +5135,7 @@
     "confirmChange": "Change password"
   },
   "webdav": {
+    "panelSubtitle": "Sync backups to Nutstore, Nextcloud, or your own WebDAV server",
     "neverExecuted": "Never",
     "verifyAdmin": "Verify administrator identity",
     "credentialHint": "WebDAV stores remote storage credentials. Verify the administrator password before saving settings, testing connections or uploading backups.",
@@ -7436,6 +7437,8 @@
     }
   },
   "preferences": {
+    "codeAndProtection": "Code blocks and protection",
+    "toolbarAndEditing": "Toolbar and editing behavior",
     "title": "Preferences",
     "description": "Common settings come first; the rest are grouped by task. Changes apply right away.",
     "searchPlaceholder": "Search settings, e.g. tabs, code blocks",

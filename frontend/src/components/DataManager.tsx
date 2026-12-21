@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Download, Upload, CheckCircle, Loader2, FileText, AlertCircle, Trash2, FileUp, FolderDown, AlertTriangle, Database, HardDrive, RefreshCw, Eraser, Minimize2, Save, ShieldAlert, Lock, X, ChevronRight, ChevronDown, BookOpen, ExternalLink, ServerCog, Package, Smartphone, FolderOpen, Heart, ListTodo, Sparkles, Wrench, HelpCircle } from "lucide-react";
+import { Download, Upload, CheckCircle, Loader2, FileText, AlertCircle, Trash2, FileUp, FolderDown, AlertTriangle, HardDrive, RefreshCw, Eraser, Minimize2, Save, ShieldAlert, Lock, X, ChevronRight, ChevronDown, BookOpen, ExternalLink, ServerCog, Package, Smartphone, FolderOpen, Heart, ListTodo, Sparkles, Wrench, HelpCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { exportAllNotes, ExportProgress } from "@/lib/exportService";
 import {

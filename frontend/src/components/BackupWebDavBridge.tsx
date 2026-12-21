@@ -385,7 +385,7 @@ function BackupWebDavPanel() {
       icon={<Cloud size={15} />}
       iconClassName="bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:text-sky-300"
       title={t("webdav.panelTitle")}
-      subtitle={config?.endpoint || "同步备份到坚果云、Nextcloud 或自建 WebDAV"}
+      subtitle={config?.endpoint || t("webdav.panelSubtitle")}
       open={expanded}
       onOpenChange={setExpanded}
       badge={

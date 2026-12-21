@@ -5135,6 +5135,7 @@
     "confirmChange": "비밀번호 변경"
   },
   "webdav": {
+    "panelSubtitle": "Nutstore, Nextcloud 또는 자체 WebDAV 서버에 백업 동기화",
     "neverExecuted": "종료 안 함",
     "verifyAdmin": "관리자 식별 확인",
     "credentialHint": "WebDAV은 원격 저장소 인증 정보를 저장합니다. 설정 저장, 연결 테스트 또는 백업 업로드 전에 관리자 비밀번호를 확인하세요.",
@@ -7436,6 +7437,8 @@
     }
   },
   "preferences": {
+    "codeAndProtection": "코드 블록 및 보호",
+    "toolbarAndEditing": "도구 모음 및 편집 환경",
     "title": "환경 설정",
     "description": "일반 설정이 먼저 나와, 나머지는 할 일별로 그룹화되어 있습니다. 변경 사항은 즉시 적용됩니다.",
     "searchPlaceholder": "검색 설정(탭, 코드 블록 등)을 확인하세요.",

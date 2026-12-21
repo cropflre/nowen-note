@@ -633,7 +633,7 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
           open={editingMoreOpen}
           onOpenChange={setEditingMoreOpen}
         >
-          <PreferenceSubSectionLabel>代码块与保护</PreferenceSubSectionLabel>
+          <PreferenceSubSectionLabel>{t("preferences.codeAndProtection")}</PreferenceSubSectionLabel>
           <SwitchRow
             anchorId="codeBlockWordWrap"
             title={copy.codeBlockWordWrap.title}
@@ -656,7 +656,7 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
             checked={prefs.lockOnOpen}
             onChange={(checked) => setPref("lockOnOpen", checked)}
           />
-          <PreferenceSubSectionLabel>工具栏与编辑手感</PreferenceSubSectionLabel>
+          <PreferenceSubSectionLabel>{t("preferences.toolbarAndEditing")}</PreferenceSubSectionLabel>
           <SwitchRow
             anchorId="showBlockHandle"
             title={t("editorExperience.showBlockHandle")}
