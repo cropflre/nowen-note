@@ -677,7 +677,7 @@ export async function runBootstrap(
           for (const entityType of BOOTSTRAP_ENTITY_ORDER) {
             const batch = effectiveToApply.filter((i) => i.entityType === entityType);
             if (batch.length === 0) continue;
-            const result = applyRemoteChanges(db, batch, { userId });
+            const result = applyRemoteChanges(db, batch, { userId, profileId });
             pulled += result.applied;
           }
         });
@@ -865,7 +865,7 @@ export async function runBootstrap(
           for (const entityType of BOOTSTRAP_ENTITY_ORDER) {
             const batch = effectiveWindowItems.filter((i) => i.entityType === entityType);
             if (batch.length === 0) continue;
-            const result = applyRemoteChanges(db, batch, { userId });
+            const result = applyRemoteChanges(db, batch, { userId, profileId });
             for (const item of result.pendingConflicts) {
               const local = readLocalState(db, userId, item.entityType).find(row => row.entityId === item.entityId);
               recordConflict(db, { profileId, entityType: item.entityType, entityId: item.entityId,

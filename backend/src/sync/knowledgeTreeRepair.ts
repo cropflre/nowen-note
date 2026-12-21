@@ -274,7 +274,7 @@ export function previewTreeRepair(
       }
       applyKnowledgeTreeSnapshotLocal(db, request.strategy === "keep-remote" ? plan.ordered
         : orderedRepairs(plan.localGraph, plan.selected), {
-        userId: request.userId, workspaceId: null, allowMissingProjection: request.strategy === "keep-remote",
+        userId: request.userId, workspaceId: null, profileId: request.profileId, allowMissingProjection: request.strategy === "keep-remote",
       });
       prepareKnowledgeTreeSnapshot(db, request.userId, null);
       throw previewRollback;
@@ -298,7 +298,7 @@ export function applyTreeRepair(
     }
     if (request.strategy === "keep-remote") {
       applyKnowledgeTreeSnapshotLocal(db, plan.ordered, {
-        userId: request.userId, workspaceId: null, allowMissingProjection: true,
+        userId: request.userId, workspaceId: null, profileId: request.profileId, allowMissingProjection: true,
       });
     } else {
       for (const { entityId, payload } of plan.ordered) {

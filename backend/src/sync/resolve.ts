@@ -166,7 +166,7 @@ export function applyConflictResolution(
   const remote = parse(row.remotePayload);
   if (row.entityType === "note" && input.resolution === "manual" && [parse(row.basePayload), local, remote].some(isProtectedNotePayload)) throw new SyncError("INVALID_PAYLOAD", "加密内容冲突只能选择完整版本，不能手动合并密文");
   const workspaceId=workspaceIdFromScope(row.scopeKey);
-  const applyOptions={userId:input.userId,scopeKey:row.scopeKey,workspaceId};
+  const applyOptions={userId:input.userId,scopeKey:row.scopeKey,workspaceId,profileId:row.profileId};
 
   const run = db.transaction(() => {
     // 冲突台账已经接管该实体；旧 Outbox 不能继续重放，否则“保留服务器”
@@ -236,7 +236,7 @@ export function applyConflictResolution(
           operation: "upsert",
           payload: chosen,
         }],
-        { userId: input.userId, workspaceId },
+        { userId: input.userId, workspaceId, profileId: row.profileId },
       );
 
       if (input.resolution !== "keep-remote") {

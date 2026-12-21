@@ -11,7 +11,7 @@ import {
   syncSnapshotMaxPages,
 } from "./constants";
 import { SyncError, isRetryableSyncError, isSyncErrorCode, type SyncFailureDiagnostic } from "./errors";
-import { classifyApplyFailure, diagnosticLogFields } from "./diagnostics";
+import { classifyApplyFailure, diagnosticLogFields, redactEntityId } from "./diagnostics";
 import { relinkNotebookParents } from "./notebookApply";
 import {
   pullAttachmentBlobs,
@@ -1087,7 +1087,7 @@ export class SyncEngine {
     for (const noteId of noteIds) flushLocalNote(noteId);
     const notesBefore = this.readNoteFingerprints(noteIds, scope);
     const result = applyRemoteChanges(this.db,effectiveBusinessPayloads,{
-      userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId,
+      userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId,profileId:this.profileId,
     });
     const notesAfter = this.readNoteFingerprints(noteIds, scope);
     this.restoreParentLinks(effectiveBusinessPayloads,scope);
@@ -1316,6 +1316,12 @@ export class SyncEngine {
           throw new SyncError(
             "VERSION_CONFLICT",
             "知识树删除与本机待同步删除发生竞争，禁止推进同步游标",
+            {
+              step: "knowledge_tree_node",
+              entityType: "knowledge_tree_node",
+              entityId: redactEntityId(item.entityId),
+              reason: "TREE_DELETE_RACE",
+            },
           );
         }
         // 本机与远端结构字段完全一致（如刚推上去的业务实体触发了服务端树投影回声，仅 userId / updatedAt 不同）
@@ -1350,6 +1356,7 @@ export class SyncEngine {
       applyKnowledgeTreeChangesLocal(this.db, applicable, {
         userId: this.userId,
         workspaceId: scope.workspaceId,
+        profileId: this.profileId,
       });
     }
     return { applied: applicable.length, conflicts };
@@ -1495,7 +1502,7 @@ export class SyncEngine {
         const result = applyRemoteChanges(
           this.db,
           pageBatch,
-          { userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId },
+          { userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId,profileId:this.profileId },
         );
         applied += result.applied;
         tasksApplied ||= result.tasksApplied;
@@ -1511,7 +1518,7 @@ export class SyncEngine {
       const result = applyRemoteChanges(
         this.db,
         heldNotebooks,
-        { userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId },
+        { userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId,profileId:this.profileId },
       );
       applied += result.applied;
     }
@@ -1557,8 +1564,8 @@ export class SyncEngine {
         // 有未上传改动的目录已被 applyRemoteChanges 跳过（交冲突流程），这里同样不能重新挂父目录，
         // 否则用户尚未上传的"移动"会被远端的父目录悄悄覆盖。
         const pendingNotebooks=new Set((this.db.prepare(`SELECT DISTINCT entityId FROM sync_outbox
-          WHERE entityType='notebook' AND scopeKey=? AND status IN ('pending','inflight','failed')`)
-          .all(scope.scopeKey) as Array<{entityId:string}>).map((row)=>row.entityId));
+          WHERE profileId=? AND entityType='notebook' AND scopeKey=? AND status IN ('pending','inflight','failed')`)
+          .all(this.profileId,scope.scopeKey) as Array<{entityId:string}>).map((row)=>row.entityId));
         relinkNotebookParents(this.db,links.filter((item)=>item.entityType === "notebook")
           .map((item)=>({id:item.entityId,parentId:String(item.payload!.parentId)})),
         {userId:this.userId,workspaceId:scope.workspaceId},failure,pendingNotebooks);

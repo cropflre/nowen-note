@@ -103,7 +103,16 @@ function getPendingLocalChange(
   entityType: SyncEntityType,
   entityId: string,
   scopeKey: string,
+  profileId?: string | null,
 ): { baseVersion: number | null } | undefined {
+  if (profileId) {
+    return db.prepare(`
+      SELECT baseVersion FROM sync_outbox
+      WHERE profileId = ? AND entityType = ? AND entityId = ? AND scopeKey = ?
+        AND status IN ('pending', 'inflight', 'failed')
+      ORDER BY createdAt ASC, rowid ASC LIMIT 1
+    `).get(profileId, entityType, entityId, scopeKey) as { baseVersion: number | null } | undefined;
+  }
   const row = db.prepare(`
     SELECT baseVersion FROM sync_outbox
     WHERE entityType = ? AND entityId = ? AND scopeKey = ?
@@ -147,18 +156,27 @@ function localTagWithSameName(
   name: string,
   userId: string,
   workspaceId: string | null,
+  scopeKey: string,
+  profileId?: string | null,
 ): string | null {
   const row = db.prepare(`
     SELECT id FROM tags
     WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?) AND lower(trim(name)) = lower(trim(?)) AND id <> ?
   `).get(workspaceId, workspaceId, userId, name, remoteId) as { id: string } | undefined;
   if (!row) return null;
-  const pending = db.prepare(`
-    SELECT 1 FROM sync_outbox
-    WHERE status IN ('pending', 'inflight', 'failed')
-      AND ((entityType = 'tag' AND entityId = ?) OR (entityType = 'note_tag' AND entityId LIKE ?))
-    LIMIT 1
-  `).get(row.id, `%:${row.id}`);
+  const pending = profileId
+    ? db.prepare(`
+        SELECT 1 FROM sync_outbox
+        WHERE profileId = ? AND scopeKey = ? AND status IN ('pending', 'inflight', 'failed')
+          AND ((entityType = 'tag' AND entityId = ?) OR (entityType = 'note_tag' AND entityId LIKE ?))
+        LIMIT 1
+      `).get(profileId, scopeKey, row.id, `%:${row.id}`)
+    : db.prepare(`
+        SELECT 1 FROM sync_outbox
+        WHERE scopeKey = ? AND status IN ('pending', 'inflight', 'failed')
+          AND ((entityType = 'tag' AND entityId = ?) OR (entityType = 'note_tag' AND entityId LIKE ?))
+        LIMIT 1
+      `).get(scopeKey, row.id, `%:${row.id}`);
   if (pending) {
     throw new SyncError("DATA_STRUCTURE", structureFailureMessage("TAG_NAME_COLLISION"), {
       step: "tag", entityType: "tag", entityId: redactEntityId(remoteId), reason: "TAG_NAME_COLLISION",
@@ -176,7 +194,8 @@ function applyTagLocal(db: Database.Database, item: RemoteEntityPayload, options
   }
   const p = item.payload || {};
   const name = str(p.name, "未命名标签");
-  const merged = localTagWithSameName(db, item.entityId, name, userId, workspaceId);
+  const scopeKey = options.scopeKey || (workspaceId ? `workspace:${workspaceId}` : "personal");
+  const merged = localTagWithSameName(db, item.entityId, name, userId, workspaceId, scopeKey, options.profileId);
   // 先把本机标签的名称让出来，服务器上的标签才能以原名写入。
   if (merged) db.prepare("UPDATE tags SET name = ? WHERE id = ?").run(`__merging__:${merged}`, merged);
   db.prepare(`
@@ -602,7 +621,7 @@ export function applyRemoteChanges(
 
   /** 本地有未推送的修改 → 不覆盖，交冲突流程。返回 true 表示可以应用。 */
   const mayApply = (item: RemoteEntityPayload): boolean => {
-    const pending = getPendingLocalChange(db,item.entityType,item.entityId,scopeKey);
+    const pending = getPendingLocalChange(db,item.entityType,item.entityId,scopeKey,applyOptions.profileId);
     if (!pending) return true;
     // The remote note still equals the base of the unsent edits (including
     // our own Push echo). Preserve local content without inventing a conflict.

@@ -273,6 +273,7 @@ export async function adoptKnowledgeTreeOnCleanDownload(
       applyKnowledgeTreeSnapshotLocal(options.db, remoteSnapshot.items, {
         userId: options.userId,
         workspaceId: options.workspaceId,
+        profileId: options.profileId,
         allowMissingProjection: true,
       });
     }

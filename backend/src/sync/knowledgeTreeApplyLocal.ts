@@ -1,8 +1,25 @@
 import type Database from "better-sqlite3";
 import { runWithOutboxSuppressed } from "./context.js";
+import { redactEntityId } from "./diagnostics.js";
 import { SyncError } from "./errors.js";
 import { runChangeFeedSuppressed } from "./suppression.js";
 import type { KnowledgeTreeSnapshotItem } from "./knowledgeTreeSnapshot.js";
+
+function hasPendingLocalTreeMutation(
+  db: Database.Database,
+  scopeKey: string,
+  entityId: string,
+  profileId?: string | null,
+): boolean {
+  if (profileId) {
+    return Boolean(db.prepare(`SELECT 1 FROM sync_outbox
+      WHERE profileId = ? AND scopeKey = ? AND entityType = 'knowledge_tree_node' AND entityId = ?
+        AND status IN ('pending', 'inflight', 'failed') LIMIT 1`).get(profileId, scopeKey, entityId));
+  }
+  return Boolean(db.prepare(`SELECT 1 FROM sync_outbox
+    WHERE scopeKey = ? AND entityType = 'knowledge_tree_node' AND entityId = ?
+      AND status IN ('pending', 'inflight', 'failed') LIMIT 1`).get(scopeKey, entityId));
+}
 
 interface TreeStructure {
   id: string;
@@ -26,7 +43,7 @@ const ALLOWED_NODE_TYPES: Record<string, string[]> = {
 export function applyKnowledgeTreeSnapshotLocal(
   db: Database.Database,
   items: KnowledgeTreeSnapshotItem[],
-  options: { userId: string; workspaceId: string | null; allowMissingProjection?: boolean },
+  options: { userId: string; workspaceId: string | null; profileId?: string | null; allowMissingProjection?: boolean },
 ): void {
   const { userId, workspaceId } = options;
   const scopeKey = workspaceId ? `workspace:${workspaceId}` : "personal";
@@ -65,10 +82,14 @@ export function applyKnowledgeTreeSnapshotLocal(
 
   runWithOutboxSuppressed(() => db.transaction(() => runChangeFeedSuppressed(db, () => {
     for (const item of parsed) {
-      const pending = db.prepare(`SELECT 1 FROM sync_outbox
-        WHERE scopeKey = ? AND entityType = 'knowledge_tree_node' AND entityId = ?
-          AND status IN ('pending', 'inflight', 'failed') LIMIT 1`).get(scopeKey, item.id);
-      if (pending) throw new SyncError("VERSION_CONFLICT", "本地知识树位置仍有待同步修改");
+      if (hasPendingLocalTreeMutation(db, scopeKey, item.id, options.profileId)) {
+        throw new SyncError("VERSION_CONFLICT", "本地知识树位置仍有待同步修改", {
+          step: "knowledge_tree_node",
+          entityType: "knowledge_tree_node",
+          entityId: redactEntityId(item.id),
+          reason: "PENDING_LOCAL_TREE_OUTBOX",
+        });
+      }
 
       const tables: Partial<Record<TreeStructure["resourceType"], string>> = {
         notebook: "notebooks", note: "notes", mindmap: "mindmaps",
@@ -156,7 +177,7 @@ export function applyKnowledgeTreeChangesLocal(
   db: Database.Database,
   changes: Array<(KnowledgeTreeSnapshotItem & { operation: "upsert" })
     | { entityId: string; operation: "delete" }>,
-  options: { userId: string; workspaceId: string | null },
+  options: { userId: string; workspaceId: string | null; profileId?: string | null },
 ): void {
   const scopeKey = options.workspaceId ? `workspace:${options.workspaceId}` : "personal";
   const treeScopeKey = options.workspaceId ? scopeKey : `personal:${options.userId}`;
@@ -178,10 +199,14 @@ export function applyKnowledgeTreeChangesLocal(
         if (child) {
           throw new SyncError("MISSING_DEPENDENCY", "删除知识树父节点前必须先同步子节点结构");
         }
-        const pending = db.prepare(`SELECT 1 FROM sync_outbox
-          WHERE scopeKey = ? AND entityType = 'knowledge_tree_node' AND entityId = ?
-            AND status IN ('pending', 'inflight', 'failed') LIMIT 1`).get(scopeKey, item.entityId);
-        if (pending) throw new SyncError("VERSION_CONFLICT", "本地知识树位置仍有待同步修改");
+        if (hasPendingLocalTreeMutation(db, scopeKey, item.entityId, options.profileId)) {
+          throw new SyncError("VERSION_CONFLICT", "本地知识树位置仍有待同步修改", {
+            step: "knowledge_tree_node",
+            entityType: "knowledge_tree_node",
+            entityId: redactEntityId(item.entityId),
+            reason: "PENDING_LOCAL_TREE_OUTBOX",
+          });
+        }
         db.prepare("DELETE FROM knowledge_tree_nodes WHERE id = ? AND scopeKey = ?")
           .run(item.entityId, treeScopeKey);
         remaining.delete(item.entityId);
