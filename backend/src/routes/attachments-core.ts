@@ -542,6 +542,7 @@ export async function handleDownloadAttachment(
   dependencies: {
     readAttachmentObject?: typeof readAttachmentObject;
     getOrCreateThumbnailFromBufferAsync?: typeof getOrCreateThumbnailFromBufferAsync;
+    pullPendingAttachment?: (attachmentId: string) => Promise<string | null>;
   } = {},
 ): Promise<Response> {
   const id = c.req.param("id");
@@ -583,10 +584,28 @@ export async function handleDownloadAttachment(
     }
   }
 
-  // Sync V2 先同步元数据，二进制随后由设备 PUT；到达前 path 为空。
-  // 明确返回"尚未上传"，与文件丢失、附件删除区分开。
-  if (!row.path) {
-    return c.json({ error: "附件内容尚未上传到服务器", code: "ATTACHMENT_BLOB_NOT_READY" }, 409);
+  // Sync V2 先同步元数据，二进制随后由设备上传或下载；到达前服务端 path 为空，
+  // 桌面本地优先模式下为 `pending-sync:<id>` 占位。打开笔记遇到本地待下载占位时，
+  // 优先按需从活跃同步服务端拉取；仍未就绪则明确返回 409，与物理文件丢失（404）区分。
+  const isPendingSyncPlaceholder = typeof row.path === "string" && row.path.startsWith("pending-sync:");
+  if (!row.path || isPendingSyncPlaceholder) {
+    if (isPendingSyncPlaceholder) {
+      const pullPending = dependencies.pullPendingAttachment
+        ?? (async (attachmentId: string) => {
+          const { tryPullAttachmentBlobOnDemand } = await import("../sync/runtime");
+          return tryPullAttachmentBlobOnDemand(db, attachmentId);
+        });
+      const syncedPath = await pullPending(row.id);
+      if (syncedPath) {
+        row.path = syncedPath;
+      }
+    }
+    if (!row.path || row.path.startsWith("pending-sync:")) {
+      return c.json({
+        error: isPendingSyncPlaceholder ? "附件内容正在同步，请稍后重试" : "附件内容尚未上传到服务器",
+        code: "ATTACHMENT_BLOB_NOT_READY",
+      }, 409);
+    }
   }
 
   // ?inline=1 —— 显式声明"用于浏览器内联预览（如 <video>/<audio>/<iframe>）"。

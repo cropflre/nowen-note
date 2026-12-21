@@ -382,6 +382,136 @@ export async function verifyAttachmentBlobs(
   }
 }
 
+export type SingleBlobDownloadResult =
+  | { ok: true; path: string }
+  | { ok: false; reason: "skipped" | "not_ready" | "failed"; code?: string };
+
+const singleBlobDownloadsInFlight = new WeakMap<
+  Database.Database,
+  Map<string, Promise<SingleBlobDownloadResult>>
+>();
+
+async function downloadAttachmentBlobCore(
+  db: Database.Database,
+  client: SyncBlobClient,
+  attachmentId: string,
+  options: { scopeKey?: string; profileId?: string | null; expectedWorkspace?: string | null } = {},
+): Promise<SingleBlobDownloadResult> {
+  const meta = loadMeta(db, attachmentId);
+  if (!meta) return { ok: false, reason: "skipped" };
+  const expectedWorkspace = options.expectedWorkspace !== undefined
+    ? options.expectedWorkspace
+    : parseSyncScopeKey(options.scopeKey || "personal").workspaceId;
+  if (meta.workspaceId !== expectedWorkspace) return { ok: false, reason: "skipped" };
+  if (meta.path && !meta.path.startsWith("pending-sync:")) {
+    const existing = await readAttachmentObject(meta.path).catch(() => null);
+    if (existing && existing.length > 0) {
+      return { ok: true, path: meta.path };
+    }
+  }
+
+  try {
+    const { buffer, hash } = await client.download(attachmentId, options.scopeKey);
+
+    // 完整性校验：元数据或响应头带 hash 就必须对得上。
+    // 宁可重试也不写入损坏内容 —— 坏文件无法自愈，而重试是免费的。
+    const expected = meta.hash || hash;
+    if (expected) {
+      const actual = crypto.createHash("sha256").update(buffer).digest("hex");
+      if (actual !== expected) {
+        markUploadFailed(db, attachmentId, "CHECKSUM_MISMATCH");
+        return { ok: false, reason: "failed", code: "CHECKSUM_MISMATCH" };
+      }
+      // 与上传端（sync-v2-blob.ts）保持一致：hash 已证明字节完整时，历史 size 偏差仅告警并回填真实大小。
+      if (meta.size !== null && meta.size > 0 && meta.size !== buffer.length) {
+        logSyncWarn("blob.size-mismatch", { entityId: attachmentId });
+      }
+    } else if (meta.size !== null && meta.size > 0 && meta.size !== buffer.length) {
+      markUploadFailed(db, attachmentId, "SIZE_MISMATCH");
+      return { ok: false, reason: "failed", code: "SIZE_MISMATCH" };
+    }
+
+    // path 可能为空或 pending-sync 占位（元数据先于二进制同步过来），此时分配本地路径。
+    let relPath = meta.path;
+    if (!relPath || relPath.startsWith("pending-sync:")) {
+      const dot = (meta.filename || "").lastIndexOf(".");
+      const rawExt = dot > 0 ? (meta.filename as string).slice(dot + 1) : "bin";
+      const ext = /^[A-Za-z0-9]{1,16}$/.test(rawExt) ? rawExt : "bin";
+      const safeId = /^[A-Za-z0-9_-]{1,128}$/.test(attachmentId)
+        ? attachmentId
+        : crypto.createHash("sha256").update(attachmentId).digest("hex");
+      relPath = `${getUploadMonthPath()}/${safeId}.${ext}`;
+    }
+
+    ensureAttachmentsDir();
+    if (getAttachmentStorageInfo().driver === "local") {
+      const target = getLocalAttachmentPath(relPath);
+      const root = path.resolve(getAttachmentStorageInfo().localDir);
+      if (!path.resolve(target).startsWith(`${root}${path.sep}`)) throw new Error("Invalid attachment path");
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      const temporary = `${target}.${crypto.randomUUID()}.tmp`;
+      try {
+        await fs.writeFile(temporary, buffer, { flag: "wx" });
+        await fs.rename(temporary, target);
+      } finally { await fs.rm(temporary, { force: true }); }
+    } else await writeAttachmentObject(relPath, buffer, meta.mimeType || undefined);
+
+    // 落盘成功后才更新元数据与状态，顺序不能颠倒：
+    // 先置 available 再写盘，中途崩溃会让 UI 以为图片已就绪。
+    // 回填本地 path/size/hash 属于下行同步落地，必须抑制触发器，避免再次进入 Outbox。
+    db.transaction(() => {
+      runChangeFeedSuppressed(db, () => {
+        db.prepare(`
+          UPDATE attachments
+             SET path = ?, size = ?, hash = COALESCE(hash, ?)
+           WHERE id = ?
+        `).run(
+          relPath,
+          buffer.length,
+          crypto.createHash("sha256").update(buffer).digest("hex"),
+          attachmentId,
+        );
+        markAttachmentDownloaded(db, attachmentId, options.profileId);
+      });
+    })();
+    return { ok: true, path: relPath };
+  } catch (error) {
+    const code = error instanceof SyncError ? error.code : "SERVER_ERROR";
+    if (code === "BLOB_NOT_READY") {
+      // 对端还没上传，不算失败；轮转到下载队尾，避免队头少数未就绪附件长期饿死后续已就绪附件。
+      markAttachmentDownloadDeferred(db, attachmentId);
+      return { ok: false, reason: "not_ready", code };
+    }
+    markUploadFailed(db, attachmentId, code);
+    logSyncWarn("blob.download-failed", { entityId: attachmentId, errorCode: code });
+    return { ok: false, reason: "failed", code };
+  }
+}
+
+/**
+ * 按附件 ID 立即下载单个待同步二进制（供桌面端打开笔记时按需优先拉取，内置单飞去重）。
+ */
+export function downloadAttachmentBlobById(
+  db: Database.Database,
+  client: SyncBlobClient,
+  attachmentId: string,
+  options: { scopeKey?: string; profileId?: string | null } = {},
+): Promise<SingleBlobDownloadResult> {
+  let inFlight = singleBlobDownloadsInFlight.get(db);
+  if (!inFlight) {
+    inFlight = new Map();
+    singleBlobDownloadsInFlight.set(db, inFlight);
+  }
+  const existing = inFlight.get(attachmentId);
+  if (existing) return existing;
+  const task = downloadAttachmentBlobCore(db, client, attachmentId, options)
+    .finally(() => {
+      if (inFlight!.get(attachmentId) === task) inFlight!.delete(attachmentId);
+    });
+  inFlight.set(attachmentId, task);
+  return task;
+}
+
 /**
  * 拉取远端已有、本地缺失的附件二进制。
  *
@@ -398,92 +528,13 @@ export async function pullAttachmentBlobs(
   if (rows.length === 0) return result;
 
   await runLimited(rows, options.concurrency ?? DEFAULT_CONCURRENCY, async (row) => {
-    const meta = loadMeta(db, row.attachmentId);
-    if (!meta) {
-      result.skipped += 1;
-      return;
-    }
-    if (meta.workspaceId !== expectedWorkspace) {
-      result.skipped += 1;
-      return;
-    }
-
-    try {
-      const { buffer, hash } = await client.download(row.attachmentId, options.scopeKey);
-
-      // 完整性校验：元数据带 hash 就必须对得上。
-      // 宁可重试也不写入损坏内容 —— 坏文件无法自愈，而重试是免费的。
-      const expected = meta.hash || hash;
-      if (expected) {
-        const actual = crypto.createHash("sha256").update(buffer).digest("hex");
-        if (actual !== expected) {
-          markUploadFailed(db, row.attachmentId, "CHECKSUM_MISMATCH");
-          result.failed += 1;
-          return;
-        }
-      }
-      if (meta.size !== null && meta.size !== buffer.length) {
-        markUploadFailed(db, row.attachmentId, 'SIZE_MISMATCH');
-        result.failed += 1;
-        return;
-      }
-
-      // path 可能为空（元数据先于二进制同步过来），此时分配本地路径。
-      let relPath = meta.path;
-      if (!relPath || relPath.startsWith('pending-sync:')) {
-        const dot = (meta.filename || "").lastIndexOf(".");
-        const rawExt = dot > 0 ? (meta.filename as string).slice(dot + 1) : "bin";
-        const ext = /^[A-Za-z0-9]{1,16}$/.test(rawExt) ? rawExt : "bin";
-        const safeId = /^[A-Za-z0-9_-]{1,128}$/.test(row.attachmentId)
-          ? row.attachmentId
-          : crypto.createHash("sha256").update(row.attachmentId).digest("hex");
-        relPath = `${getUploadMonthPath()}/${safeId}.${ext}`;
-      }
-
-      ensureAttachmentsDir();
-      if (getAttachmentStorageInfo().driver === 'local') {
-        const target = getLocalAttachmentPath(relPath);
-        const root = path.resolve(getAttachmentStorageInfo().localDir);
-        if (!path.resolve(target).startsWith(`${root}${path.sep}`)) throw new Error('Invalid attachment path');
-        await fs.mkdir(path.dirname(target), { recursive: true });
-        const temporary = `${target}.${crypto.randomUUID()}.tmp`;
-        try {
-          await fs.writeFile(temporary, buffer, { flag: 'wx' });
-          await fs.rename(temporary, target);
-        } finally { await fs.rm(temporary, { force: true }); }
-      } else await writeAttachmentObject(relPath, buffer, meta.mimeType || undefined);
-
-      // 落盘成功后才更新元数据与状态，顺序不能颠倒：
-      // 先置 available 再写盘，中途崩溃会让 UI 以为图片已就绪。
-      // 回填本地 path/size/hash 属于下行同步落地，必须抑制触发器，避免再次进入 Outbox。
-      db.transaction(() => {
-        runChangeFeedSuppressed(db, () => {
-          db.prepare(`
-            UPDATE attachments
-               SET path = ?, size = ?, hash = COALESCE(hash, ?)
-             WHERE id = ?
-          `).run(
-            relPath,
-            buffer.length,
-            crypto.createHash("sha256").update(buffer).digest("hex"),
-            row.attachmentId,
-          );
-          markAttachmentDownloaded(db, row.attachmentId, options.profileId);
-        });
-      })();
-      result.downloaded += 1;
-    } catch (error) {
-      const code = error instanceof SyncError ? error.code : "SERVER_ERROR";
-      if (code === "BLOB_NOT_READY") {
-        // 对端还没上传，不算失败；轮转到下载队尾，避免队头少数未就绪附件长期饿死后续已就绪附件。
-        markAttachmentDownloadDeferred(db, row.attachmentId);
-        result.skipped += 1;
-        return;
-      }
-      markUploadFailed(db, row.attachmentId, code);
-      result.failed += 1;
-      logSyncWarn("blob.download-failed", { entityId: row.attachmentId, errorCode: code });
-    }
+    const outcome = await downloadAttachmentBlobById(db, client, row.attachmentId, {
+      scopeKey: options.scopeKey,
+      profileId: options.profileId,
+    });
+    if (outcome.ok) result.downloaded += 1;
+    else if (outcome.reason === "failed") result.failed += 1;
+    else result.skipped += 1;
   });
 
   if (result.downloaded > 0 || result.failed > 0) {

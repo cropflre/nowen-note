@@ -226,6 +226,7 @@ export function createRemoteClientForProfile(
 export function createBlobClientForProfile(
   profileId: string,
   serverUrl: string,
+  options: { timeoutMs?: number } = {},
 ): SyncBlobClient | null {
   const stored = getRemoteCredential(profileId);
   if (!stored) return null;
@@ -235,6 +236,7 @@ export function createBlobClientForProfile(
       serverUrl: serverUrl.replace(/\/+$/, ""),
       token: stored.token,
     },
+    timeoutMs: options.timeoutMs,
     getToken: () => getRemoteCredential(profileId)?.token ?? stored.token,
     refreshToken: () => refreshRemoteCredential(profileId),
   });

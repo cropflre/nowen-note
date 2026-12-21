@@ -42,7 +42,8 @@
         { "file": "backend/tests/sync-v2-diary-attachment-server.test.ts", "case": "DCC-001: a diary attachment is stored only for a synced diary that references it, and is never overwritten" },
         { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-001: a desktop uploads its diary files after the diary change has been pushed, once" },
         { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-001: missing diary files are downloaded; ones the server lacks are retried later" },
-        { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" }
+        { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" },
+        { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and returns ATTACHMENT_BLOB_NOT_READY instead of 404 when unavailable" }
       ]
     },
     {
@@ -279,7 +280,8 @@
         { "file": "frontend/src/components/__tests__/MindMapEditor.tasks.test.tsx", "case": "lists what failed and retries only that" },
         { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: a refused team upload backs off instead of resending the file in every cycle" },
         { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: team uploads interrupted by the network are retried until the server has the content" },
-        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: a team attachment whose local file is gone is reported as failed without endless retries" }
+        { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: a team attachment whose local file is gone is reported as failed without endless retries" },
+        { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and returns ATTACHMENT_BLOB_NOT_READY instead of 404 when unavailable" }
       ]
     },
     {
@@ -684,7 +686,8 @@
         { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-006: a download that does not match its declared type is not stored" },
         { "file": "backend/tests/diary-file-attachments.test.ts", "case": "diary downloads need a signed address or a login, and the signature is rechecked on every request" },
         { "file": "backend/tests/diary-file-attachments.test.ts", "case": "workspace diary attachments follow membership and the diaries switch" },
-        { "file": "frontend/src/lib/__tests__/diaryMediaAccess.test.ts", "case": "时间线下发的地址用于展示，退出登录后丢弃" }
+        { "file": "frontend/src/lib/__tests__/diaryMediaAccess.test.ts", "case": "时间线下发的地址用于展示，退出登录后丢弃" },
+        { "file": "backend/tests/sync-v2-profile-outbox-isolation.test.ts", "case": "DCC-006: disabled profile outbox mutations do not block active profile tree apply, note pull, tag merge, or engine sync" }
       ]
     },
     {

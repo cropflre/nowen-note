@@ -411,7 +411,7 @@ const INLINE_MEDIA = new Set([
 type PreviewRow = FileAttachmentAccessRow & { path: string; filename: string; mimeType: string };
 
 async function tryDirectPreview(c: Context, row: PreviewRow, bearerUser: string | null): Promise<Response | null> {
-  if (!row.path || c.req.method !== "GET" || c.req.query("proxy") === "1" || c.req.query("variant") || c.req.query("media")) return null;
+  if (!row.path || row.path.startsWith("pending-sync:") || c.req.method !== "GET" || c.req.query("proxy") === "1" || c.req.query("variant") || c.req.query("media")) return null;
   const storedMime = (row.mimeType || "").split(";")[0].trim().toLowerCase();
   const mime = !storedMime || storedMime === "application/octet-stream" ? inferVideoMime(row.filename) || storedMime : storedMime;
   if (isHighRiskMime(mime) || isHeifMime(mime) || /\.hei[cf]$/i.test(row.filename) || /\.hei[cf]$/i.test(row.path)) return null;

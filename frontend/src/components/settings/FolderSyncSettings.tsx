@@ -231,11 +231,11 @@ function ConfigCard({
               <span className="rounded-full bg-app-surface px-2.5 py-0.5 font-medium text-tx-secondary ring-1 ring-app-border/60">
                 {INTERVALS.find((item) => item.value === (config.intervalMinutes ?? null))?.label || "自定义"}
               </span>
-              <span className="rounded-full bg-amber-500/12 px-2.5 py-0.5 font-medium text-amber-700 dark:text-amber-300">
-                冲突：{conflictPolicyLabel(preferences.conflictPolicy)}
+              <span className="rounded-full bg-app-surface px-2.5 py-0.5 font-medium text-tx-secondary ring-1 ring-app-border/60">
+                冲突策略：{conflictPolicyLabel(preferences.conflictPolicy)}
               </span>
-              <span className="rounded-full bg-sky-500/12 px-2.5 py-0.5 font-medium text-sky-700 dark:text-sky-300">
-                删除：{preferences.deletionPolicy === "keep" ? "保留笔记" : preferences.deletionPolicy === "trash" ? "移入回收站" : "停止跟踪"}
+              <span className="rounded-full bg-app-surface px-2.5 py-0.5 font-medium text-tx-secondary ring-1 ring-app-border/60">
+                删除策略：{preferences.deletionPolicy === "keep" ? "保留笔记" : preferences.deletionPolicy === "trash" ? "移入回收站" : "停止跟踪"}
               </span>
             </div>
           </div>

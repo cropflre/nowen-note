@@ -30,6 +30,7 @@ import {
   refreshRemoteCredential,
 } from "./credentials";
 import { promoteLocalAttachments } from "./attachments";
+import { downloadAttachmentBlobById } from "./blob";
 import { isBootstrapReady } from "./bootstrap";
 import { SyncRealtimeSubscription } from "./realtime";
 
@@ -318,4 +319,38 @@ export async function triggerSyncNow(): Promise<SyncEngineStatus | null> {
 /** 网络恢复时立刻补一轮，不必等周期到点。 */
 export function notifyNetworkOnline(): void {
   getActiveEngine()?.notifyNetworkOnline();
+}
+
+const ON_DEMAND_BLOB_TIMEOUT_MS = 15_000;
+
+/**
+ * 桌面本地优先模式下读取待下载附件（`pending-sync:<id>`）时，优先按需向活跃同步服务端拉取该文件。
+ * 仅在同步已启用、存在活跃 Profile 且已授权时生效；失败不抛出、不删本地记录，交由调用方回退到 409 BLOB_NOT_READY。
+ */
+export async function tryPullAttachmentBlobOnDemand(
+  db: Database.Database,
+  attachmentId: string,
+): Promise<string | null> {
+  if (!isLocalFirstSyncV2Enabled()) return null;
+  const enabled = getActiveProfile(db);
+  if (!enabled) return null;
+  const row = db.prepare(`
+    SELECT a.path, n.workspaceId
+    FROM attachments a
+    JOIN notes n ON n.id = a.noteId
+    WHERE a.id = ?
+  `).get(attachmentId) as { path: string | null; workspaceId: string | null } | undefined;
+  if (!row || (row.path && !row.path.startsWith("pending-sync:"))) return null;
+
+  const client = createBlobClientForProfile(enabled.id, enabled.serverUrl, {
+    timeoutMs: ON_DEMAND_BLOB_TIMEOUT_MS,
+  });
+  if (!client) return null;
+
+  const scopeKey = row.workspaceId ? `workspace:${row.workspaceId}` : "personal";
+  const outcome = await downloadAttachmentBlobById(db, client, attachmentId, {
+    scopeKey,
+    profileId: enabled.id,
+  });
+  return outcome.ok ? outcome.path : null;
 }

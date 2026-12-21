@@ -39,7 +39,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { api, getBaseUrl, getServerUrl, getCurrentWorkspace, resolveAttachmentUrl } from "@/lib/api";
+import { api, getServerUrl, getCurrentWorkspace, resolveAttachmentUrl } from "@/lib/api";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import { FILE_BATCH_CHUNK_LIMIT, FILE_SELECT_ALL_MATCHES_LIMIT, folderPath, type AssetCategory, type AssetFolder, type AssetView } from "@/lib/fileExplorerModel";
@@ -1290,7 +1290,7 @@ function FileExplorerContent({ scope }: { scope: string }) {
                     <MenuAction disabled={!folderSupport} onClick={() => setMoveIds([menu.file!.id])} close={() => setMenu(null)}>{t("fileManager.moveFiles")}</MenuAction>
                   </>
                 )}
-                <MenuAction onClick={async () => { const link = new URL(`${getBaseUrl().replace(/\/+$/, "")}/attachments/${encodeURIComponent(menu.file!.id)}`, window.location.href).href; if (await copyText(link)) toast.success(t("fileExplorer.privateLinkCopied")); }} close={() => setMenu(null)}>{t("fileExplorer.copyPrivateLink")}</MenuAction>
+                <MenuAction onClick={async () => { const link = `/api/attachments/${encodeURIComponent(menu.file!.id)}`; if (await copyText(link)) toast.success(t("fileExplorer.privateLinkCopied")); }} close={() => setMenu(null)}>{t("fileExplorer.copyPrivateLink")}</MenuAction>
                 {menu.file.category === "image" && (
                   <>
                     <MenuAction onClick={() => void copyPublicImageLink(menu.file!, "markdown")} close={() => setMenu(null)}>{t("fileExplorer.copyPublicMarkdownLink")}</MenuAction>
