@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { getOfflineQueueStorageKey } from "@/lib/offlineQueue";
 import { useAppActions } from "@/store/AppContext";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { runEncryptedContentOperation } from "@/lib/encryptedNotes/workerClient";
 import { ENCRYPTED_NOTE_FORMAT } from "@/lib/encryptedNotes/noteDocument";
 import type { EncryptedContentIdentity } from "@/lib/encryptedNotes/envelope";
@@ -27,6 +28,7 @@ export default function EncryptedNoteCreateDialog({ parentId, onClose }: { paren
   useEncryptedAutoLock(Boolean(passphrase || confirmation || busy), () => {
     operation.current?.abort("auto-lock"); setPassphrase(""); setConfirmation(""); onClose();
   });
+  useMobileBackClose(true, () => { if (!busy) onClose(); });
   useEffect(() => {
     mounted.current = true;
     const scope = getOfflineQueueStorageKey();

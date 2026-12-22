@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { FileCode, FileText, LayoutTemplate, Loader2, Paperclip, RefreshCw, Trash2, X } from "lucide-react";
 
 import { confirm } from "@/components/ui/confirm";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { noteTemplatesApi, type NoteTemplateSummary } from "@/lib/noteTemplatesApi";
 import PluginNoteTemplatePickerSection from "@/components/PluginNoteTemplatePickerSection";
 import { cn } from "@/lib/utils";
@@ -84,6 +85,7 @@ export default function NoteTemplatePickerDialog({
     window.addEventListener("keydown", closeFromKeyboard, true);
     return () => window.removeEventListener("keydown", closeFromKeyboard, true);
   }, [creatingId, deletingId, onClose, open]);
+  useMobileBackClose(open, () => { if (!creatingId && !deletingId) onClose(); });
 
   if (!open || typeof document === "undefined") return null;
 

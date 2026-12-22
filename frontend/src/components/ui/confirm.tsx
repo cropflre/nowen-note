@@ -26,6 +26,7 @@ import { motion, AnimatePresence, useIsPresent } from "framer-motion";
 import { AlertTriangle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { dialogMotion, overlayMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -285,6 +286,7 @@ function DialogShell({
   const shellRef = React.useRef<HTMLDivElement | null>(null);
   // 退出动画期间（已从栈移除但仍在 DOM 中）不再拦截点击，避免吞掉紧随其后的操作。
   const isPresent = useIsPresent();
+  useMobileBackClose(isPresent, onCancel);
   // 记录弹窗出现前的焦点（自动聚焦在 30ms 后才执行，挂载时仍是触发元素 / 编辑器）。
   const [returnFocusTarget] = React.useState<HTMLElement | null>(() =>
     typeof document !== "undefined" && document.activeElement instanceof HTMLElement

@@ -16,8 +16,10 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { contextMenuRowClassName } from "@/components/contextMenuRow";
 import { useApp, useAppActions } from "@/store/AppContext";
 import { getLatestContextMenuState } from "@/hooks/useContextMenu";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { api } from "@/lib/api";
 import { exportSingleNote, exportSingleNoteAsImage, exportSingleNoteAsPDF } from "@/lib/exportService";
 import { toast } from "@/lib/toast";
@@ -48,8 +50,6 @@ interface ContextMenuProps {
   header?: string;
 }
 
-const contextMenuRowClassName =
-  "mx-1 w-[calc(100%-8px)] h-8 flex items-center gap-2 px-2.5 rounded-md text-[13px] transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-accent-primary focus-visible:outline-offset-[-1px]";
 const contextMenuIconClassName = "w-4 h-4 flex items-center justify-center shrink-0";
 
 function DesktopContextMenuItems({
@@ -379,6 +379,7 @@ function MoveContextNoteModal({
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [noteId, onClose]);
+  useMobileBackClose(!!noteId, () => { if (!moving) onClose(); });
 
   if (!noteId) return null;
 
@@ -580,6 +581,9 @@ export default function ContextMenu({
     t,
   ]);
   const mobileMenu = resolveMobileMenu(displayItems, mobileMenuPath);
+  const leaveMobileSubmenu = () => setMobileMenuPath((current) => current.slice(0, -1));
+  // 整个菜单由 useContextMenu 响应返回键；进入二级菜单后先退回上一级。
+  useMobileBackClose(isOpen && mobileMenuPath.length > 0, leaveMobileSubmenu);
 
   useEffect(() => {
     if (!isOpen || !menuRef || !("current" in menuRef)) return;
@@ -593,10 +597,9 @@ export default function ContextMenu({
   }, [isOpen, menuRef]);
 
   useEffect(() => {
-    if (!isOpen) return;
-    const frame = requestAnimationFrame(() => {
-      const el = internalRef.current;
-      if (!el) return;
+    const el = internalRef.current;
+    if (!isOpen || !el) return;
+    const place = () => {
       // 用布局尺寸而不是 getBoundingClientRect：进入动画的 scale 会让后者偏小，
       // 贴近视口边缘时菜单会被少推回几个像素。
       const rect = { width: el.offsetWidth, height: el.offsetHeight };
@@ -613,8 +616,15 @@ export default function ContextMenu({
           ? current
           : { x: newX, y: newY }
       ));
-    });
-    return () => cancelAnimationFrame(frame);
+    };
+    const frame = requestAnimationFrame(place);
+    // “设置图标”等行会在菜单打开后才插入；变高后要重新贴合，否则末项落到屏幕外。
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    observer?.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
   }, [isOpen, x, y, displayItems, mobileMenuPath, viewport]);
 
   useEffect(() => {
@@ -797,7 +807,7 @@ export default function ContextMenu({
                 onMouseDown={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  setMobileMenuPath((current) => current.slice(0, -1));
+                  leaveMobileSubmenu();
                 }}
                 className={cn(
                   contextMenuRowClassName,

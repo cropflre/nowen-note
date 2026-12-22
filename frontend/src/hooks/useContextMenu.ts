@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
+import { swallowTapClick } from "@/lib/swallowTapClick";
 
 export interface ContextMenuState {
   isOpen: boolean;
@@ -23,6 +25,15 @@ let latestContextMenuState: ContextMenuState = CLOSED_MENU_STATE;
 
 export function getLatestContextMenuState() {
   return latestContextMenuState;
+}
+
+function isInsideMenu(root: HTMLElement | null, target: EventTarget | null) {
+  if (!root || !(target instanceof Node)) return false;
+  if (root.contains(target)) return true;
+  // 桌面子菜单通过 portal 避免被滚动容器裁剪，仍属于同一菜单。
+  const element = target instanceof Element ? target : target.parentElement;
+  const menuId = root.getAttribute("data-context-menu-id");
+  return !!menuId && element?.closest("[data-context-menu-id]")?.getAttribute("data-context-menu-id") === menuId;
 }
 
 export function useContextMenu() {
@@ -67,22 +78,26 @@ export function useContextMenu() {
     );
   }, []);
 
+  useMobileBackClose(menu.isOpen, closeMenu);
+
   useEffect(() => {
-    const isInsideMenu = (target: EventTarget | null) => {
-      const root = menuRef.current;
-      if (!root || !(target instanceof Node)) return false;
-      if (root.contains(target)) return true;
-      // 桌面子菜单通过 portal 避免被滚动容器裁剪，仍属于同一菜单。
-      const element = target instanceof Element ? target : target.parentElement;
-      const menuId = root.getAttribute("data-context-menu-id");
-      return !!menuId && element?.closest("[data-context-menu-id]")?.getAttribute("data-context-menu-id") === menuId;
+    if (!menu.isOpen) return;
+    const handleTouchOutside = (e: PointerEvent) => {
+      if (e.pointerType === "mouse" || isInsideMenu(menuRef.current, e.target)) return;
+      swallowTapClick();
+      closeMenu();
     };
+    document.addEventListener("pointerdown", handleTouchOutside, true);
+    return () => document.removeEventListener("pointerdown", handleTouchOutside, true);
+  }, [closeMenu, menu.isOpen]);
+
+  useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (isInsideMenu(e.target)) return;
+      if (isInsideMenu(menuRef.current, e.target)) return;
       closeMenu();
     };
     const handleScroll = (e: Event) => {
-      if (isInsideMenu(e.target)) return;
+      if (isInsideMenu(menuRef.current, e.target)) return;
       closeMenu();
     };
     const handleKeyDown = (e: KeyboardEvent) => {

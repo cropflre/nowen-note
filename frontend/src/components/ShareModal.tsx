@@ -23,6 +23,7 @@ import {
 import { toast } from "@/lib/toast";
 import type { Share, SharePermission } from "@/types";
 import { cn } from "@/lib/utils";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 
 interface ShareModalProps {
@@ -130,6 +131,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  useMobileBackClose(true, onClose);
 
   const savePublicOrigin = async () => {
     if (originSaving) return;

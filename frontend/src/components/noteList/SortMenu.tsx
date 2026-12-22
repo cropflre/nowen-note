@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, CalendarDays, GripVertical, ArrowUp, ArrowDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import type { SortBy, SortDir } from "./preferences";
 
 /* ===== 排序下拉菜单 =====
@@ -80,6 +81,7 @@ export function SortMenu({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  useMobileBackClose(true, onClose);
 
   const options: { id: SortBy; label: string }[] = [
     ...(allowManualSort ? [{ id: "manual" as const, label: t("noteList.sortManual") }] : []),

@@ -13,6 +13,8 @@ import {
   refreshNoteIcons,
   subscribeNoteIcons,
 } from "@/lib/noteIcons";
+import { cn } from "@/lib/utils";
+import { contextMenuRowClassName } from "@/components/contextMenuRow";
 import NoteIconPickerModal from "@/components/NoteIconPickerModal";
 
 const SNAPSHOT_LIMIT = 12;
@@ -378,7 +380,10 @@ export default function NoteIconBridge() {
               document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
             }, 0);
           }}
-          className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-700 dark:text-zinc-300 transition-colors duration-150 ease-out hover:bg-black/[0.04] dark:hover:bg-white/[0.06] hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-40"
+          className={cn(
+            contextMenuRowClassName,
+            "text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-40",
+          )}
         >
           <span className="flex h-4 w-4 items-center justify-center">
             <SmilePlus size={14} />

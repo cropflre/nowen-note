@@ -25,6 +25,8 @@ import { duplicateKnowledgeTreeNoteAsChild, resolveDuplicableKnowledgeTreeNote }
 import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { toast } from "@/lib/toast";
 import { isExcelCreationEnabled } from "@/lib/excelApi";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
+import { swallowTapClick } from "@/lib/swallowTapClick";
 
 const KNOWLEDGE_TREE_CHANGED_EVENT = "nowen:knowledge-tree-changed";
 
@@ -154,6 +156,7 @@ export function KnowledgeTreeCreateDropdown({
     const closeFromPointer = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof Node && menuRef.current?.contains(target)) return;
+      if (event.pointerType !== "mouse") swallowTapClick();
       onClose();
     };
     const closeFromKeyboard = (event: KeyboardEvent) => {
@@ -172,6 +175,8 @@ export function KnowledgeTreeCreateDropdown({
       window.removeEventListener("scroll", onClose, true);
     };
   }, [menu, onClose]);
+
+  useMobileBackClose(!!menu, onClose);
 
   const duplicateAsChild = useCallback(async () => {
     const sourceNodeId = menu?.parentId;

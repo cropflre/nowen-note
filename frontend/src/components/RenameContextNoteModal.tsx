@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { useApp, useAppActions } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -107,6 +108,7 @@ export default function RenameContextNoteModal({
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [noteId, saving, onClose]);
+  useMobileBackClose(!!noteId, () => { if (!saving) onClose(); });
 
   if (!noteId) return null;
 

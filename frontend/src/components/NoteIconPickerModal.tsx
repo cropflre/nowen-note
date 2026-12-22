@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ImageIcon, Search, SmilePlus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { toast } from "@/lib/toast";
 import { isImageIcon } from "@/lib/iconValue";
 import { getCachedNoteIcon, refreshNoteIcons, setNoteIcon } from "@/lib/noteIcons";
@@ -113,6 +114,7 @@ export default function NoteIconPickerModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [noteId, onClose, saving]);
+  useMobileBackClose(!!noteId, () => { if (!saving) onClose(); });
 
   const filteredIcons = useMemo(() => searchNoteIcons(iconQuery), [iconQuery]);
   const iconWindow = getVirtualIconRows(filteredIcons.length, iconScrollTop, 224);

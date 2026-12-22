@@ -2,6 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useContextMenu } from "@/hooks/useContextMenu";
+import { consumeMobileBack } from "@/lib/mobileBackNavigation";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
 
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: { notebooks: [] } }), useAppActions: () => ({}) }));
@@ -16,12 +17,25 @@ const items: ContextMenuItem[] = [
   { id: "more", label: "更多", children: [{ id: "export", label: "导出原件" }] },
 ];
 const action = vi.fn();
+const openCard = vi.fn();
+let resizeObservers: Array<{ callback: () => void; targets: Element[] }> = [];
 function Harness() {
   const { menu, menuRef, openMenuAt, closeMenu } = useContextMenu();
   return <>
     <button id="open" onClick={() => openMenuAt(370, 700, "notebook", "notebook")}>打开</button>
+    <button id="card" onClick={openCard}>另一篇笔记</button>
     <ContextMenu {...menu} items={items} menuRef={menuRef} onAction={(id) => { action(id); closeMenu(); }} />
   </>;
+}
+
+/** 浏览器一次点按依次派发的事件。 */
+function tap(target: Element, pointerType: "touch" | "mouse") {
+  const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true });
+  Object.defineProperty(down, "pointerType", { value: pointerType });
+  target.dispatchEvent(down);
+  for (const type of ["mousedown", "mouseup", "click"]) {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }));
+  }
 }
 
 describe("笔记管理菜单的可视区域与滚动", () => {
@@ -30,6 +44,9 @@ describe("笔记管理菜单的可视区域与滚动", () => {
   let viewport: EventTarget & { height: number; width: number; offsetTop: number; offsetLeft: number };
   async function settle() { await act(async () => { await vi.advanceTimersByTimeAsync(20); }); }
   function menu() { return document.querySelector<HTMLElement>('[data-context-menu-id]'); }
+  function mobileRow(label: string) {
+    return Array.from(menu()!.querySelectorAll<HTMLButtonElement>(".sm\\:hidden button")).find((button) => button.textContent === label)!;
+  }
 
   beforeEach(async () => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,7 +57,16 @@ describe("笔记管理菜单的可视区域与滚动", () => {
     vi.stubGlobal("innerWidth", 390);
     viewport = Object.assign(new EventTarget(), { height: 800, width: 390, offsetTop: 0, offsetLeft: 0 });
     vi.stubGlobal("visualViewport", viewport);
+    resizeObservers = [];
+    vi.stubGlobal("ResizeObserver", class {
+      entry: { callback: () => void; targets: Element[] };
+      constructor(callback: () => void) { this.entry = { callback, targets: [] }; resizeObservers.push(this.entry); }
+      observe(target: Element) { this.entry.targets.push(target); }
+      unobserve() {}
+      disconnect() { this.entry.targets = []; }
+    });
     action.mockClear();
+    openCard.mockClear();
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -100,5 +126,73 @@ describe("笔记管理菜单的可视区域与滚动", () => {
     expect(menu()).not.toBeNull();
     await act(async () => submenu.querySelector("button")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
     expect(action).toHaveBeenCalledWith("export");
+  });
+
+  it("手机返回键先退出二级菜单，再收起菜单，之后不再拦截返回", async () => {
+    await act(async () => mobileRow("更多").dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+    expect(mobileRow("导出原件")).toBeDefined();
+    await act(async () => { expect(consumeMobileBack()).toBe(true); });
+    expect(menu()).not.toBeNull();
+    expect(mobileRow("操作 0")).toBeDefined();
+    await act(async () => { expect(consumeMobileBack()).toBe(true); });
+    expect(menu()).toBeNull();
+    expect(consumeMobileBack()).toBe(false);
+  });
+
+  it("触摸菜单外的笔记只收起菜单，下一次点按才打开", async () => {
+    const card = host.querySelector("#card")!;
+    await act(async () => tap(card, "touch"));
+    expect(menu()).toBeNull();
+    expect(openCard).not.toHaveBeenCalled();
+    await act(async () => tap(card, "touch"));
+    expect(openCard).toHaveBeenCalledOnce();
+  });
+
+  it("滑动收起菜单后不影响下一次点按，鼠标点外面仍沿用原来的行为", async () => {
+    const card = host.querySelector("#card")!;
+    await act(async () => {
+      const down = new MouseEvent("pointerdown", { bubbles: true });
+      Object.defineProperty(down, "pointerType", { value: "touch" });
+      card.dispatchEvent(down);
+      card.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+    });
+    expect(menu()).toBeNull();
+    await act(async () => { card.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
+    expect(openCard).toHaveBeenCalledOnce();
+
+    await act(async () => host.querySelector<HTMLButtonElement>("#open")!.click());
+    await act(async () => tap(card, "mouse"));
+    expect(menu()).toBeNull();
+    expect(openCard).toHaveBeenCalledTimes(2);
+  });
+
+  it("触摸收起菜单时，不拦截脚本触发的点击（例如导出完成后的下载）", async () => {
+    const card = host.querySelector<HTMLButtonElement>("#card")!;
+    await act(async () => {
+      const down = new MouseEvent("pointerdown", { bubbles: true });
+      Object.defineProperty(down, "pointerType", { value: "touch" });
+      card.dispatchEvent(down);
+      card.click();
+    });
+    expect(openCard).toHaveBeenCalledOnce();
+    await act(async () => { card.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
+    expect(openCard).toHaveBeenCalledOnce();
+  });
+
+  it("触摸菜单项仍会执行对应操作", async () => {
+    await act(async () => tap(mobileRow("操作 3"), "touch"));
+    expect(action).toHaveBeenCalledWith("item-3");
+  });
+
+  it("菜单打开后变高时重新贴合可视区域，末项不会落到屏幕外", async () => {
+    const element = menu()!;
+    Object.defineProperty(element, "offsetHeight", { configurable: true, value: 500 });
+    await act(async () => resizeObservers.filter((entry) => entry.targets.includes(element)).forEach((entry) => entry.callback()));
+    await settle();
+    expect(Number.parseFloat(menu()!.style.top) + 500).toBeLessThanOrEqual(792);
+  });
+
+  it("手机上的菜单行保留足够的触摸高度", () => {
+    for (const label of ["操作 0", "更多"]) expect(mobileRow(label).className).toContain("max-sm:h-11");
   });
 });

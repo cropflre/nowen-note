@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, Loader2, Search, ShieldCheck, Stethoscope, Trash2, UserPlus, Users, X } from "lucide-react";
 
 import { confirm } from "@/components/ui/confirm";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { api } from "@/lib/api";
 import {
   knowledgeTreeApi,
@@ -171,6 +172,7 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [onClose]);
+  useMobileBackClose(true, onClose);
 
   useEffect(() => {
     if (!showAddMember || selectedUser || !candidateOpen) return;
