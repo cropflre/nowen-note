@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import NoteList from "../NoteList";
 import { useKnowledgeTreeReload } from "@/hooks/useKnowledgeTreeReload";
 import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
+import { MOBILE_LITE_SCROLL_LIST_TOP_EVENT } from "@/lib/mobileLiteMode";
 import type { Note, NoteListItem } from "@/types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -25,7 +26,7 @@ function update(patch: Partial<typeof mock.state>) {
 const actions = {
   setNotes: (notes: NoteListItem[]) => update({ notes }),
   setLoading: (isLoading: boolean) => update({ isLoading }),
-  refreshNotes: vi.fn(), refreshNotebooks: vi.fn(),
+  refreshNotes: vi.fn(), refreshNotebooks: vi.fn(), setMobileView: vi.fn(),
 };
 vi.mock("@/store/AppContext", () => ({
   useApp: () => ({ state: useSyncExternalStore(
@@ -263,5 +264,136 @@ describe("three-column note list reveal", () => {
     });
 
     expect(scrolled).toEqual(["note-40"]);
+  });
+
+  describe("手机上打开笔记会卸载整个列表", () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => note(index));
+    const viewport = () => host.querySelector<HTMLElement>(
+      '[data-note-list-scroll-viewport="virtual"], [data-radix-scroll-area-viewport]',
+    )!;
+    const mountList = (props: React.ComponentProps<typeof NoteList> = {}) => act(async () => {
+      root = createRoot(host);
+      root.render(<NoteList {...props} />);
+    });
+    const scrollTo = (top: number) => act(async () => {
+      viewport().scrollTop = top;
+      viewport().dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+    /** 点开一篇笔记：列表卸载，编辑器接管。 */
+    const openNote = async (index: number) => {
+      const card = host.querySelector<HTMLElement>(`[data-note-list-note-id="note-${index}"]`)!;
+      await act(async () => { card.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+      await act(async () => root.unmount());
+      update({ activeNote: note(index) as Note });
+    };
+
+    beforeEach(async () => {
+      await act(async () => root.unmount());
+      vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    });
+
+    it.each([200, 60])("%i 篇的列表返回后停在原来的位置，后台刷新时不清空", async (count) => {
+      mock.getNotes.mockResolvedValue(rows(count));
+      await mountList();
+      await scrollTo(1500);
+      await openNote(20);
+
+      let finish!: (notes: NoteListItem[]) => void;
+      mock.getNotes.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+      await mountList();
+      expect(viewport().scrollTop).toBe(1500);
+      expect(host.querySelector('[data-note-list-note-id="note-20"]')).not.toBeNull();
+      await act(async () => finish(rows(count)));
+      expect(mock.state.notes).toHaveLength(count);
+      expect(viewport().scrollTop).toBe(1500);
+    });
+
+    it("换了目录再返回，或在返回后切换目录，都从顶部开始", async () => {
+      mock.getNotes.mockResolvedValue(rows(200));
+      await mountList();
+      await scrollTo(1500);
+      await openNote(20);
+      update({ selectedKnowledgeTreeParentId: "another" });
+      await mountList();
+      expect(viewport().scrollTop).toBe(0);
+
+      await scrollTo(1500);
+      await openNote(20);
+      await mountList();
+      expect(viewport().scrollTop).toBe(1500);
+      for (const parent of ["parent", "another"]) {
+        await act(async () => update({ selectedKnowledgeTreeParentId: parent }));
+        expect(viewport().scrollTop).toBe(0);
+      }
+    });
+
+    it.each([false, true])("刚新建的笔记返回后要看得到，从顶部开始（离开前已刷进列表：%s）", async (listed) => {
+      mock.getNotes.mockResolvedValue(rows(200));
+      await mountList();
+      await scrollTo(1500);
+      const created = { ...note(999), sortOrder: -1 };
+      if (listed) await act(async () => update({ notes: [created, ...rows(200)] }));
+      await act(async () => root.unmount());
+      update({ activeNote: created as Note, notes: [created, ...rows(200)] });
+      mock.getNotes.mockResolvedValue([created, ...rows(200)]);
+      await mountList();
+      expect(viewport().scrollTop).toBe(0);
+      expect(host.querySelector('[data-note-list-note-id="note-999"]')).not.toBeNull();
+    });
+
+    it("当前笔记本来就不在这个列表里时，去别的页面再回来仍停在原处", async () => {
+      update({ activeNote: note(999) as Note });
+      mock.getNotes.mockResolvedValue(rows(200));
+      await mountList();
+      await scrollTo(1500);
+      await act(async () => root.unmount());
+      await mountList();
+      expect(viewport().scrollTop).toBe(1500);
+    });
+
+    it("在笔记里跳到同一列表的另一篇，或删掉当前笔记再返回，仍停在原处", async () => {
+      mock.getNotes.mockResolvedValue(rows(200));
+      for (const activeNote of [note(150) as Note, null]) {
+        await mountList();
+        await scrollTo(1500);
+        await openNote(20);
+        update({ activeNote });
+        await mountList();
+        expect(viewport().scrollTop).toBe(1500);
+        await act(async () => root.unmount());
+      }
+    });
+
+    it("只剩本目录搜索结果，或列表还没加载完就离开，不沿用位置", async () => {
+      mock.getNotes.mockResolvedValue(rows(200));
+      await mountList({ directorySearchActive: true });
+      await scrollTo(1500);
+      await openNote(20);
+      await mountList();
+      expect(viewport().scrollTop).toBe(0);
+
+      await scrollTo(1500);
+      mock.getNotes.mockImplementationOnce(() => new Promise(() => undefined));
+      await act(async () => update({ selectedKnowledgeTreeParentId: "slow" }));
+      await act(async () => root.unmount());
+      update({ notes: rows(200) });
+      await mountList();
+      expect(viewport().scrollTop).toBe(0);
+    });
+
+    it("精简模式点“笔记”时，长列表也能回到顶部", async () => {
+      const scrollToTop = vi.fn();
+      Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: scrollToTop });
+      for (const count of [200, 60]) {
+        mock.getNotes.mockResolvedValue(rows(count));
+        await mountList();
+        window.dispatchEvent(new Event(MOBILE_LITE_SCROLL_LIST_TOP_EVENT));
+        expect(scrollToTop.mock.instances.at(-1)).toBe(viewport());
+        await act(async () => root.unmount());
+        update({ notes: [] });
+      }
+      expect(scrollToTop).toHaveBeenCalledTimes(2);
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+    });
   });
 });

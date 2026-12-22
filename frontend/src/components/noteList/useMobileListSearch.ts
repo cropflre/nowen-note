@@ -6,6 +6,7 @@ import {
   MOBILE_LITE_SCROLL_LIST_TOP_EVENT,
   MOBILE_LITE_SEARCH_FOCUS_CHANGED_EVENT,
 } from "@/lib/mobileLiteMode";
+import { findNoteListViewport } from "./listPosition";
 import type { ListState, ListActions } from "./types";
 
 interface MobileListSearchOptions {
@@ -54,8 +55,7 @@ export function useMobileListSearch({ mobileLiteActive, state, actions, scrollAr
       window.dispatchEvent(new CustomEvent(MOBILE_LITE_SEARCH_FOCUS_CHANGED_EVENT, { detail: { focused: false } }));
     };
     const onScrollTop = () => {
-      const viewport = scrollAreaRef.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
-      viewport?.scrollTo({ top: 0, behavior: "smooth" });
+      findNoteListViewport(scrollAreaRef.current)?.scrollTo({ top: 0, behavior: "smooth" });
     };
     window.addEventListener(MOBILE_LITE_OPEN_SEARCH_EVENT, onOpenSearch);
     window.addEventListener(MOBILE_LITE_CLOSE_SEARCH_EVENT, onCloseSearch);

@@ -343,6 +343,59 @@ describe("MobileLiteBottomBar", () => {
     );
     expect(host.querySelector("[data-mobile-lite-bottom-bar]")).toBeNull();
   });
+
+  it("安卓长按时计时器和系统长按只触发一次，之后的点按与右键照常", () => {
+    vi.useFakeTimers();
+    const onTapNotes = vi.fn();
+    const onLongPressNotes = vi.fn();
+    renderNode(
+      <MobileLiteBottomBar
+        activeTab="notes"
+        onTapNotes={onTapNotes}
+        onLongPressNotes={onLongPressNotes}
+        onTapDirectory={vi.fn()}
+        onQuickCreate={vi.fn()}
+        onLongPressCreate={vi.fn()}
+        onTapSearch={vi.fn()}
+        onTapMore={vi.fn()}
+      />,
+    );
+    const notes = host.querySelector<HTMLButtonElement>('[data-mobile-lite-tab="notes"]')!;
+    const send = (type: string, button = 0) => act(() => {
+      notes.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button }));
+    });
+
+    // 手指按住：先到 480ms 计时器，系统随后再派发 contextmenu，松手时没有 click。
+    send("pointerdown");
+    act(() => { vi.advanceTimersByTime(500); });
+    send("contextmenu");
+    send("pointerup");
+    expect(onLongPressNotes).toHaveBeenCalledTimes(1);
+
+    // 有的机型系统长按先到，同样只算一次。
+    send("pointerdown");
+    act(() => { vi.advanceTimersByTime(400); });
+    send("contextmenu");
+    act(() => { vi.advanceTimersByTime(500); });
+    send("pointerup");
+    expect(onLongPressNotes).toHaveBeenCalledTimes(2);
+
+    send("pointerdown");
+    send("pointerup");
+    send("click");
+    expect(onTapNotes).toHaveBeenCalledTimes(1);
+
+    // 触发过长按以后，鼠标右键每次都算一次。
+    send("pointerdown");
+    act(() => { vi.advanceTimersByTime(500); });
+    send("pointerup");
+    expect(onLongPressNotes).toHaveBeenCalledTimes(3);
+    for (const times of [4, 5]) {
+      send("pointerdown", 2);
+      send("contextmenu", 2);
+      expect(onLongPressNotes).toHaveBeenCalledTimes(times);
+    }
+  });
 });
 
 describe("MobileLiteMoreSheet", () => {

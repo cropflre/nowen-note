@@ -1,6 +1,6 @@
 import { openAICollaboration } from "@/lib/aiCollaboration";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
-import React, { useEffect, useCallback, useState, useRef, useMemo } from "react";
+import React, { useEffect, useCallback, useLayoutEffect, useState, useRef, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import {
   Plus,
@@ -83,6 +83,7 @@ import { PullToRefresh } from "./noteList/PullToRefresh";
 import { formatTime } from "./noteList/formatTime";
 import { NoteCard } from "./noteList/NoteCard";
 import { VirtualNoteList } from "./noteList/VirtualNoteList";
+import { findNoteListViewport, rememberNoteListPosition } from "./noteList/listPosition";
 import { useListFolderScope } from "./noteList/useListFolderScope";
 import { useMobileListSearch } from "./noteList/useMobileListSearch";
 import { useNoteListQuery } from "./noteList/useNoteListQuery";
@@ -196,9 +197,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   const [showSortMenu, setShowSortMenu] = useState(false);
   const sortBtnRef = useRef<HTMLButtonElement | null>(null);
   const { active: mobileLiteActive } = useMobileLiteMode();
-  // 非虚拟列表分支用 Radix ScrollArea 包裹，需要在切换筛选条件时把内部 viewport
-  // 滚动复位。Radix 的 ScrollArea forwardRef 暴露的是 Root 节点，真正的滚动容器
-  // 是它内部带 data-radix-scroll-area-viewport 的子节点。
+  // 包住普通列表（Radix ScrollArea）与虚拟列表的外层；真正的滚动容器用 findNoteListViewport 查找。
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const {
     isMobileInlineSearchActive,
@@ -235,6 +234,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     workspaceId,
     notesQueryKey,
     loadedNotesQueryKey,
+    restoredScrollTop,
     fetchNotes,
     pageCursor,
     sharedNoteIds,
@@ -332,12 +332,30 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
   }, [state.viewMode, state.selectedNotebookId, state.searchQuery, state.selectedTagIds, dateFilter]);
 
   // 普通列表与虚拟列表共用 notesQueryKey 作为滚动 scope；同 scope 数据刷新不改变滚动位置。
-  useEffect(() => {
-    const root = scrollAreaRef.current;
-    if (!root) return;
-    const viewport = root.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
-    if (viewport) viewport.scrollTop = 0;
+  // 首次挂载时停在上次离开的位置，之后切换 scope 一律回到顶部。
+  const restoredScrollTopRef = useRef(restoredScrollTop);
+  const scrollScopeRef = useRef(notesQueryKey);
+  useLayoutEffect(() => {
+    const top = scrollScopeRef.current === notesQueryKey ? restoredScrollTopRef.current : 0;
+    scrollScopeRef.current = notesQueryKey;
+    const viewport = findNoteListViewport(scrollAreaRef.current);
+    if (viewport) viewport.scrollTop = top;
   }, [notesQueryKey]);
+
+  // 手机上打开笔记会卸载整个列表，离开时记下位置。本目录搜索只剩子集、或列表还没加载完时不记。
+  const openedFromListRef = useRef(false);
+  const rememberPositionRef = useRef<() => void>(() => undefined);
+  rememberPositionRef.current = () => {
+    const viewport = findNoteListViewport(scrollAreaRef.current);
+    const settled = loadedNotesQueryKey === notesQueryKey && !directorySearchActive;
+    rememberNoteListPosition(viewport && settled ? {
+      queryKey: notesQueryKey,
+      scrollTop: viewport.scrollTop,
+      activeNoteId: state.activeNote?.id,
+      noteIds: openedFromListRef.current ? state.notes.map((note) => note.id) : [],
+    } : null);
+  };
+  useLayoutEffect(() => () => rememberPositionRef.current(), []);
 
   useEffect(() => {
     if (!directNotebookScope) {
@@ -431,6 +449,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       // 这里选择"先退出多选、再正常打开"：更直观
     }
 
+    openedFromListRef.current = true;
     const activeSearchQuery = state.viewMode === "search" ? state.searchQuery.trim() : "";
     if (activeSearchQuery) {
       requestSearchLocate(noteId, activeSearchQuery);
@@ -1217,6 +1236,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
           视觉反馈：isFileDragging 为真时在列表上覆一层高亮边框 + 中央提示卡片，
           让用户明确“此区域可以接收文件”。overlay 用 pointer-events:none 以免吃事件。 */}
       <div
+        ref={scrollAreaRef}
         className={cn(
           "flex-1 min-h-0 min-w-0 flex flex-col relative transition-colors duration-150",
           isFileDragging && "bg-accent-primary/5",
@@ -1355,6 +1375,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             notes={mainListNotes}
             onNearEnd={pageCursor && pageStatus === "idle" ? loadMore : undefined}
             scrollScopeKey={notesQueryKey}
+            initialScrollTop={restoredScrollTop}
             activeNoteId={activeListItemId}
             revealNoteId={readyRevealNoteId}
             onNoteRevealed={finishNoteReveal}
@@ -1395,7 +1416,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             timeBucketLabels={showAllNotesTimeGroups ? timeBucketLabels : undefined}
           />
         ) : (
-        <ScrollArea ref={scrollAreaRef} className="flex-1 min-h-0 min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:w-full">
+        <ScrollArea className="flex-1 min-h-0 min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:w-full">
         <div className="min-w-0 w-full px-2 pb-2 space-y-1">
           {showAllNotesTimeGroups && groupedMainListNotes.length > 0 ? (
             groupedMainListNotes.map((group) => (

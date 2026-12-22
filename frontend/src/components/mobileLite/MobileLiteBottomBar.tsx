@@ -37,8 +37,8 @@ function useLongPress(onShortPress: () => void, onLongPress: () => void) {
 
   return {
     onPointerDown: (event: React.PointerEvent) => {
-      if (event.button !== 0) return;
       firedRef.current = false;
+      if (event.button !== 0) return;
       startPointRef.current = { x: event.clientX, y: event.clientY };
       clearTimer();
       timerRef.current = setTimeout(() => {
@@ -72,8 +72,9 @@ function useLongPress(onShortPress: () => void, onLongPress: () => void) {
     },
     onContextMenu: (event: React.MouseEvent) => {
       event.preventDefault();
+      // 安卓长按在计时器触发之后还会再派发一次 contextmenu，同一次按压只算一次。
+      if (firedRef.current) return;
       clearTimer();
-      firedRef.current = false;
       haptic.medium();
       onLongPress();
     },

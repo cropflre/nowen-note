@@ -2,13 +2,12 @@ import React, { useCallback, useState, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import { findNoteListViewport } from "./listPosition";
 
 /* ===== P6: 下拉刷新组件 ===== */
 function findPullRefreshScrollViewport(container: HTMLElement | null): HTMLElement | null {
   if (!container) return null;
-  const explicitViewport =
-    container.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]") ||
-    container.querySelector<HTMLElement>('[data-note-list-scroll-viewport="virtual"]');
+  const explicitViewport = findNoteListViewport(container);
   if (explicitViewport) return explicitViewport;
 
   const candidates = Array.from(container.querySelectorAll<HTMLElement>("*"));
@@ -31,25 +30,38 @@ export function PullToRefresh({
   const [pulling, setPulling] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const touchStartY = useRef(0);
-  const isAtTop = useRef(false);
+  const touchStart = useRef({ x: 0, y: 0 });
+  // 当前手势能否下拉：按下时列表在顶部；判定为横滑或长按后就放弃，直到下次按下。
+  const canPull = useRef(false);
+  const directionKnown = useRef(false);
   const { t } = useTranslation();
 
   const THRESHOLD = 70; // 触发刷新的下拉距离
   const MAX_PULL = 120; // 最大下拉距离
+  const DIRECTION_SLOP = 8; // 移动超过该距离才判断是下拉还是横滑
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    canPull.current = false;
     if (disabled || refreshing) return;
     const scrollContainer = findPullRefreshScrollViewport(containerRef.current);
-    isAtTop.current = !scrollContainer || scrollContainer.scrollTop <= 0;
-    if (isAtTop.current) {
-      touchStartY.current = e.touches[0].clientY;
-    }
+    canPull.current = !scrollContainer || scrollContainer.scrollTop <= 0;
+    directionKnown.current = false;
+    touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   }, [disabled, refreshing]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (disabled || !isAtTop.current || refreshing) return;
-    const deltaY = e.touches[0].clientY - touchStartY.current;
+    if (disabled || !canPull.current || refreshing) return;
+    const deltaY = e.touches[0].clientY - touchStart.current.y;
+    if (!directionKnown.current) {
+      const horizontal = Math.abs(e.touches[0].clientX - touchStart.current.x);
+      const vertical = Math.abs(deltaY);
+      if (Math.max(horizontal, vertical) < DIRECTION_SLOP) return;
+      if (horizontal > vertical) {
+        canPull.current = false;
+        return;
+      }
+      directionKnown.current = true;
+    }
     if (deltaY > 0) {
       // 应用阻尼效果：越往下拉越难拉
       const dampedDistance = Math.min(MAX_PULL, deltaY * 0.45);
@@ -62,7 +74,7 @@ export function PullToRefresh({
   }, [disabled, refreshing]);
 
   const handleTouchEnd = useCallback(async () => {
-    if (!pulling) return;
+    if (!pulling || refreshing) return;
 
     if (pullDistance >= THRESHOLD) {
       setRefreshing(true);
@@ -78,7 +90,15 @@ export function PullToRefresh({
 
     setPulling(false);
     setPullDistance(0);
-  }, [pulling, pullDistance, onRefresh]);
+  }, [pulling, pullDistance, refreshing, onRefresh]);
+
+  // 触摸被系统中断，或长按已经弹出菜单：放弃这次下拉，列表归位。
+  const abandonPull = useCallback(() => {
+    canPull.current = false;
+    if (refreshing) return;
+    setPulling(false);
+    setPullDistance(0);
+  }, [refreshing]);
 
   return (
     <div
@@ -86,6 +106,8 @@ export function PullToRefresh({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={abandonPull}
+      onContextMenuCapture={abandonPull}
       className="relative flex-1 flex flex-col overflow-hidden"
     >
       {/* 下拉刷新指示器 */}

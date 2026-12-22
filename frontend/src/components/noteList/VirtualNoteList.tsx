@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useState, useRef } from "react";
+import React, { useEffect, useCallback, useLayoutEffect, useState, useRef } from "react";
 import type { SidebarTextStyle } from "@/hooks/useSidebarTextStyle";
 import { classifyRecentTimeBucket, type RecentTimeBucketId } from "@/lib/noteListGrouping";
 import type { NoteListItem } from "@/types";
@@ -9,10 +9,13 @@ import { NoteCard } from "./NoteCard";
 
 /* ===== 虚拟滚动笔记列表 ===== */
 const OVERSCAN = 8; // 上下额外渲染的条目数
+// 上次量到的文字缩放。系统放大字体时，重新挂载的首帧就按正确行高计算，滚动位置才对得上。
+let measuredTextScale = 1;
 
 export function VirtualNoteList({
   notes,
   scrollScopeKey,
+  initialScrollTop = 0,
   activeNoteId,
   menuState,
   sharedNoteIds,
@@ -50,6 +53,7 @@ export function VirtualNoteList({
 }: {
   notes: NoteListItem[];
   scrollScopeKey: string;
+  initialScrollTop?: number;
   activeNoteId: string | undefined;
   menuState: { isOpen: boolean; targetId: string | null };
   sharedNoteIds: Set<string>;
@@ -86,18 +90,23 @@ export function VirtualNoteList({
   onNearEnd?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  const initialScrollTopRef = useRef(initialScrollTop);
+  const scrollScopeRef = useRef(scrollScopeKey);
+  const [scrollTop, setScrollTop] = useState(initialScrollTop);
   const [containerHeight, setContainerHeight] = useState(600);
   const textMeasureRef = useRef<HTMLSpanElement>(null);
-  const [textScale, setTextScale] = useState(1);
+  const [textScale, setTextScale] = useState(measuredTextScale);
 
   // 只在列表语义 scope 真正变化时复位。自动保存、realtime、后台同步、
   // notesRefreshToken 等同 scope 刷新会替换 notes 引用，但不能打断用户浏览位置。
-  useEffect(() => {
+  // 首次挂载则停在要恢复的位置，赶在首帧之前设置，不先闪一下顶部。
+  useLayoutEffect(() => {
+    const top = scrollScopeRef.current === scrollScopeKey ? initialScrollTopRef.current : 0;
+    scrollScopeRef.current = scrollScopeKey;
     if (containerRef.current) {
-      containerRef.current.scrollTop = 0;
+      containerRef.current.scrollTop = top;
     }
-    setScrollTop(0);
+    setScrollTop(top);
   }, [scrollScopeKey]);
 
   // 监听容器尺寸变化
@@ -110,7 +119,8 @@ export function VirtualNoteList({
         if (entry.target === textMeasure) {
           // 14px × 1.5 at the default size. Measure layout rather than device pixels:
           // Android text zoom can enlarge glyphs without enlarging fixed px boxes.
-          setTextScale(Math.max(1, entry.contentRect.height / 21));
+          measuredTextScale = Math.max(1, entry.contentRect.height / 21);
+          setTextScale(measuredTextScale);
         } else {
           setContainerHeight(entry.contentRect.height);
         }

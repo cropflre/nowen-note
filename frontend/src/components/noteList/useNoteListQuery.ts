@@ -10,6 +10,7 @@ import { isMobileWebStartupBridgeInstalled } from "@/lib/mobileWebStartupBridge"
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { findNotesMatchingParentPath } from "@/lib/noteParentContext";
 import type { TFunction } from "i18next";
+import { recallNoteListPosition } from "./listPosition";
 import type { ListState, ListActions, ShareTarget } from "./types";
 import type { SortPreference } from "./preferences";
 
@@ -45,10 +46,8 @@ export function useNoteListQuery({
   t,
 }: NoteListQueryOptions) {
   const [notesLoadError, setNotesLoadError] = useState<string | null>(null);
-  const [loadedNotesQueryKey, setLoadedNotesQueryKey] = useState<string | null>(null);
 
   const notesFetchSeqRef = useRef(0);
-  const notesQueryKeyRef = useRef("");
 
   const [sharedNoteIds, setSharedNoteIds] = useState<Set<string>>(new Set());
 
@@ -103,6 +102,12 @@ export function useNoteListQuery({
     unlockedFolderIds,
     folderPasswordSessionRevision,
   ]);
+  // 回到刚离开的列表：沿用已有内容并恢复滚动位置，只在后台刷新，不清空重来。
+  const [restoredScrollTop, setRestoredScrollTop] = useState(() => (
+    state.notes.length > 0 ? recallNoteListPosition(notesQueryKey, state.activeNote?.id) : null
+  ));
+  const [loadedNotesQueryKey, setLoadedNotesQueryKey] = useState(restoredScrollTop === null ? null : notesQueryKey);
+  const notesQueryKeyRef = useRef(restoredScrollTop === null ? "" : notesQueryKey);
 
   const fetchNotes = useCallback(async () => {
     const requestSeq = ++notesFetchSeqRef.current;
@@ -110,6 +115,7 @@ export function useNoteListQuery({
     notesQueryKeyRef.current = notesQueryKey;
     actions.setLoading(true);
     setNotesLoadError(null);
+    setRestoredScrollTop(null); // 只用于首次挂载，之后切换范围仍从顶部开始
     if (queryChanged) {
       actions.setNotes([]);
       setPageCursor(null);
@@ -297,6 +303,7 @@ export function useNoteListQuery({
     workspaceId,
     notesQueryKey,
     loadedNotesQueryKey,
+    restoredScrollTop: restoredScrollTop ?? 0,
     fetchNotes,
     pageCursor,
     sharedNoteIds,
