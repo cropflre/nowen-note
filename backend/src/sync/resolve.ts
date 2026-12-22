@@ -14,6 +14,7 @@ import { enqueueMutation } from "./outbox";
 import { applyRemoteChanges } from "./applyLocal";
 import { applyKnowledgeTreeChangesLocal } from "./knowledgeTreeApplyLocal";
 import { logSyncInfo } from "./log";
+import { syncReferencesFromSync } from "../lib/attachmentRefs";
 import type { SyncConflictRow, SyncNegotiatedEntityType } from "./types";
 
 /**
@@ -390,6 +391,8 @@ export function forkConflictVersion(
       typeof payload.contentText === "string" ? payload.contentText : "",
       typeof payload.contentFormat === "string" ? payload.contentFormat : "richtext",
     );
+    syncReferencesFromSync(db, newId, typeof payload.content === "string" ? payload.content : "{}",
+      typeof payload.contentFormat === "string" ? payload.contentFormat : "richtext");
 
     // 新笔记是本地新建，正常入队同步。
     enqueueMutation(db, {

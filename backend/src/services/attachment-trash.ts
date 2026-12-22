@@ -19,11 +19,11 @@ export function retainAttachmentInTrash(id: string, userId: string, originalFold
   setAttachmentExternalAccessEnabled(id, false);
 }
 
-/** 同步推送不维护引用索引（只有网页保存会），判断风险前先去掉明文笔记里已经不存在的引用。 */
+/** 旧版同步没有维护引用索引，判断风险前先去掉明文笔记里已经不存在的引用。 */
 export function syncedDeletionRisk(db: Database.Database, id: string, options: { allowTrashed?: boolean } = {}) {
   db.prepare(`DELETE FROM attachment_references WHERE attachmentId=? AND noteId IN (SELECT id FROM notes
     WHERE contentFormat NOT LIKE 'encrypted-%' AND instr(lower(content),'nowen-encrypted')=0 AND instr(lower(content),lower(?))=0)`)
-    .run(id, `/api/attachments/${id}`);
+    .run(id, id);
   return attachmentDeletionRisk(id, options);
 }
 

@@ -37,7 +37,7 @@ import {
   SubdocumentGenerationConflictError,
 } from "../services/yjs-subdocuments";
 import { deleteAttachmentFilesByNoteIds, extractInlineBase64Images } from "./attachments";
-import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
+import { mayReferenceAttachments, syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
 import { syncNoteLinks, getBacklinks } from "../lib/noteLinks";
 import { syncNoteBlocks } from "../lib/noteBlocks";
 import {
@@ -892,7 +892,7 @@ app.post("/", async (c) => {
   // v11: 维护 attachment_references 倒排索引（写时维护）。
   // 失败仅打日志，不阻断笔记创建——倒排表行缺失只会让"反查引用"暂时不准，
   // 不影响主流程；下次该笔记 PUT 时会被重新 sync。
-  if (typeof finalContent === "string" && finalContent.indexOf("/api/attachments/") >= 0) {
+  if (typeof finalContent === "string" && mayReferenceAttachments(finalContent)) {
     try {
       syncAttachmentReferences(db, id, finalContent);
     } catch (e) {

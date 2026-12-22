@@ -1382,7 +1382,7 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
     WHERE kind = 'original-motion' AND variantAttachmentId IS NOT NULL`).all() as Array<{ sourceAttachmentId: string; variantAttachmentId: string }>;
   const usedByMaps = mindmapsByAttachment(db);
   const protectedCompanions = new Set(companionReferences
-    .filter((relation) => haystack.includes(`/api/attachments/${relation.sourceAttachmentId}`) || usedByMaps.has(relation.sourceAttachmentId))
+    .filter((relation) => haystack.includes(relation.sourceAttachmentId) || usedByMaps.has(relation.sourceAttachmentId))
     .map((relation) => relation.variantAttachmentId));
 
   const cutoff = Date.now() - graceHours * 3600 * 1000;
@@ -1394,8 +1394,8 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
     // 仅扫描宽限期之外的附件
     const created = new Date(r.createdAt).getTime();
     if (Number.isFinite(created) && created > cutoff) continue;
-    // 引用判定：搜 `/api/attachments/<id>`（uuid 不会与其他随机字符串混淆）
-    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0 || usedByMaps.has(r.id)) continue;
+    // 引用判定只找附件编号：旧版手机写进正文的是本机路径，不含 `/api/attachments/`。uuid 误判的后果只是少删一个文件。
+    if (haystack.includes(r.id) || usedByMaps.has(r.id)) continue;
     if (protectedCompanions.has(r.id)) continue;
     contentOrphans.push({
       id: r.id,

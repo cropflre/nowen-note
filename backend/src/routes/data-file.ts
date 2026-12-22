@@ -459,8 +459,8 @@ app.post("/cleanup-orphans", (c) => {
       r.createdAt && r.createdAt.includes("T") ? r.createdAt : (r.createdAt || "").replace(" ", "T") + "Z",
     ).getTime();
     if (Number.isFinite(created) && created > cutoffMs) continue;
-    // 引用判定：搜 `/api/attachments/<id>`（uuid 本身不会与其他随机字符串冲突）
-    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0) continue;
+    // 引用判定只找附件编号：旧版手机写进正文的是本机路径，不含 `/api/attachments/`。uuid 误判的后果只是少删一个文件。
+    if (haystack.includes(r.id)) continue;
     contentOrphanRows.push({ id: r.id, path: r.path, size: r.size || 0 });
   }
 

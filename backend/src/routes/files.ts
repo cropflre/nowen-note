@@ -382,7 +382,7 @@ function buildUnreferencedSet(
         : (r.createdAt || "").replace(" ", "T") + "Z",
     ).getTime();
     if (Number.isFinite(created) && created > cutoffMs) continue;
-    if (haystack.indexOf(`/api/attachments/${r.id}`) >= 0 || usedByMaps.has(r.id)) continue;
+    if (haystack.includes(r.id) || usedByMaps.has(r.id)) continue;
     orphanIds.add(r.id);
   }
   return orphanIds;

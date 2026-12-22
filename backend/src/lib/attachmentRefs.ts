@@ -39,18 +39,31 @@
  *     当前仅扫 `/api/attachments/<uuid>` 单一前缀。
  *
  * 正则设计：
- *   - 仅匹配 `/api/attachments/` 前缀 + 标准 UUID v4 形态（8-4-4-4-12 hex）。
+ *   - 匹配 `/api/attachments/` 前缀 + 标准 UUID v4 形态（8-4-4-4-12 hex）。
  *     避免误匹配类似 `/api/attachments/_orphans/scan` 之类的非 uuid 路径。
  *   - 不分定界（引号 / 括号 / 反引号），uuid 严格匹配本身已经足够防误。
+ *   - 旧版手机把本机文件路径写进了正文，形如
+ *     `https://localhost/_capacitor_file_/…/attachments/<16 位账号哈希>/<uuid>`，
+ *     编号只取账号哈希后面那一段（iOS 的应用目录里本身就有 uuid）。
+ *     与 frontend/src/lib/nativeAttachmentPath.ts 是同一条规则，改动时两边一起改。
  */
 
 import type Database from "better-sqlite3";
 import { attachmentReferencesRepository } from "../repositories";
+import { logSyncWarn } from "../sync/log";
+import { isEncryptedNoteFormat } from "./encryptedNotes";
 
 // 严格 UUID v4 形态：8-4-4-4-12 hex
 // 大小写不敏感（部分客户端可能小写化，但生成端是小写，这里兼顾）。
 const ATTACHMENT_ID_RE =
   /\/api\/attachments\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/g;
+const NATIVE_ATTACHMENT_PATH_RE =
+  /(?:https?|capacitor):\/\/localhost(?::\d+)?\/_(?:capacitor_file|app_file)_\/[^\s"'<>()\\]*?\/attachments\/[0-9a-f]{16}\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![\w-])/gi;
+
+/** 廉价预检：正文里是否可能有附件引用（稳定地址或旧的手机本机路径）。 */
+export function mayReferenceAttachments(content: string): boolean {
+  return content.includes("/api/attachments/") || /\/_(?:capacitor_file|app_file)_\//.test(content);
+}
 
 /**
  * 从 note.content 字符串里解析出所有 attachment id（去重）。
@@ -68,14 +81,10 @@ export function extractAttachmentIdsFromContent(
 ): Set<string> {
   const out = new Set<string>();
   if (!content || typeof content !== "string") return out;
-  // 快速预检：没有 `/api/attachments/` 字面量直接返回，零分配
-  if (content.indexOf("/api/attachments/") < 0) return out;
+  if (!mayReferenceAttachments(content)) return out;
 
-  // 必须每次新建 RegExp 实例（带 g 的正则共享 lastIndex 在并发下不安全）。
-  const re = new RegExp(ATTACHMENT_ID_RE.source, "g");
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(content)) !== null) {
-    out.add(m[1].toLowerCase());
+  for (const pattern of [ATTACHMENT_ID_RE, NATIVE_ATTACHMENT_PATH_RE]) {
+    for (const match of content.matchAll(pattern)) out.add(match[1].toLowerCase());
   }
   return out;
 }
@@ -119,4 +128,45 @@ export function syncReferences(
   const removed = attachmentReferencesRepository.removeReferences(noteId, toDel);
 
   return { added: toAdd.length, removed };
+}
+
+const ADD_REFERENCE_SQL = `INSERT OR IGNORE INTO attachment_references (attachmentId, noteId)
+  SELECT a.id, n.id FROM attachments a, notes n WHERE a.id = ? AND n.id = ?`;
+
+/** 同步写入不能因为索引失败而回滚；清理前仍会直接扫描正文，这里只记一条不含正文的日志。 */
+function indexWithoutBlockingSync(entityId: string, work: () => void): void {
+  try { work(); }
+  catch (error) { logSyncWarn("attachment-references.failed", { entityId, sqliteCode: (error as { code?: string }).code }); }
+}
+
+/**
+ * 同步路径（推送、拉取、冲突副本）写完笔记后登记引用。
+ * 整篇加密的正文解析不出编号，保持原样；含加密块时只增不删，避免误丢仍在使用的引用。
+ */
+export function syncReferencesFromSync(
+  db: Database.Database,
+  noteId: string,
+  content: string,
+  contentFormat: string,
+): void {
+  if (isEncryptedNoteFormat(contentFormat)) return;
+  indexWithoutBlockingSync(noteId, () => {
+    const current = extractAttachmentIdsFromContent(content);
+    const add = db.prepare(ADD_REFERENCE_SQL);
+    for (const id of current) add.run(id, noteId);
+    if (/nowen-encrypted/i.test(content)) return;
+    const remove = db.prepare("DELETE FROM attachment_references WHERE attachmentId = ? AND noteId = ?");
+    const stored = db.prepare("SELECT attachmentId FROM attachment_references WHERE noteId = ?").all(noteId) as { attachmentId: string }[];
+    for (const { attachmentId } of stored) if (!current.has(attachmentId.toLowerCase())) remove.run(attachmentId, noteId);
+  });
+}
+
+/** 正文可能比附件记录先到。附件写入后，所属笔记确实引用了它才补登记。 */
+export function indexLateAttachment(db: Database.Database, attachmentId: string, noteId: string): void {
+  indexWithoutBlockingSync(attachmentId, () => {
+    const note = db.prepare("SELECT content, contentFormat FROM notes WHERE id = ? AND instr(lower(content), lower(?)) > 0")
+      .get(noteId, attachmentId) as { content: string; contentFormat: string } | undefined;
+    if (!note || isEncryptedNoteFormat(note.contentFormat)) return;
+    if (extractAttachmentIdsFromContent(note.content).has(attachmentId.toLowerCase())) db.prepare(ADD_REFERENCE_SQL).run(attachmentId, noteId);
+  });
 }
