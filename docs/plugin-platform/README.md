@@ -6,13 +6,21 @@ V1 只支持服务端 Action 插件。Web、Desktop、Mobile、MCP 和 AI 都调
 
 ## 五分钟开始
 
+`create-nowen-plugin`、`nowen-plugin` 和 `@nowen/plugin-sdk` 目前没有发布到 npm，工具要从仓库取得。需要 Node.js 24.22.1 或更高的 24.x、Git；下面的命令在 macOS、Linux 和 Windows PowerShell 里都可以逐行运行：
+
 ```bash
-npm create nowen-plugin
+git clone --depth 1 https://github.com/cropflre/nowen-note.git
+npm ci --prefix nowen-note/packages/nowen-plugin-sdk
+npm run build --prefix nowen-note/packages/nowen-plugin-sdk
+npm ci --prefix nowen-note/packages/nowen-plugin-cli
+node nowen-note/packages/create-nowen-plugin/bin/create-nowen-plugin.mjs my-plugin
 cd my-plugin
 npm install
 npm run dev
 npm run pack
 ```
+
+生成的项目通过本地路径引用上面克隆的仓库，请不要移动或删除它。
 
 `npm run pack` 生成 `.nowen-plugin` 文件。管理员在“应用 → 应用管理”选择该文件，阅读第三方代码警告和权限说明后安装。[开放模式](#开放模式165-起默认开启)（默认）下安装后直接启用；关闭开放模式时，新插件先进入 `quarantined`，管理员确认权限后才能启用。
 
@@ -67,7 +75,7 @@ export async function register(ctx) {
 - **路由**：挂在 `/api/ext/<插件 ID>/` 下，需要登录，API Token 不能访问。`/api/ext/<插件 ID>/public/` 下的路由不需要登录，也没有用户身份，供第三方回调使用，签名由插件自己校验。
 - **静态文件**：`assets` 目录和前端入口所在目录通过 `/api/ext-assets/<插件 ID>/` 提供，**任何人都能读取**，不要放密钥。服务端代码和 `manifest.json` 不会被提供。
 - **核心数据**：笔记、笔记本、任务、标签、附件等必须通过 `ctx.api.fetch` 读写，这样才会经过权限检查、版本号和多端同步。直接改主数据库会让其他设备的数据不一致。
-- **插件自己的数据**：`ctx.db`（SQLite）和 `ctx.dataDir` 存放在数据目录的 `plugins-data/<插件 ID>/`，不参与多端同步，也**不在完整备份里**，需要时请一起复制这个目录。卸载时可以选择保留。
+- **插件自己的数据**：`ctx.db`（SQLite）和 `ctx.dataDir` 存放在数据目录的 `plugins-data/<插件 ID>/`，不参与多端同步，但包含在完整备份里，恢复备份时一起恢复。卸载时可以选择保留。
 - **其他能力**：`ctx.events` 订阅笔记、任务等事件，`ctx.scheduler` 定时执行，`ctx.logger` 写日志，`ctx.onDispose` 清理资源。类型定义见 `@nowen/plugin-sdk` 的 `UnrestrictedServerContext`（与 `backend/src/plugins/unrestrictedHost.ts` 由测试互相校验）。
 - **故障**：插件路由、事件和定时任务里的错误只记入日志，不会让 Nowen 退出；启动失败的插件显示为错误状态，修好后在扩展中心重新启用，或在「设置 › 扩展管理」点重新加载。死循环和同步的长时间计算仍会卡住整个后端，这类工作请放进子进程或 Worker。
 
@@ -77,7 +85,7 @@ export async function register(ctx) {
 - 单包不超过 20MB，解压后不超过 50MB、500 个文件（开放模式下更大，见上表）；输入 256KB、输出 1MB。
 - 每个插件一个子进程，单插件串行、全局最多两个执行；交互 Action 默认 10 秒，后台 Action 最多 30 秒。超时会终止 Worker。
 - Community 插件仍是受信任代码模型。子进程提供故障隔离，不是安全沙箱；插件理论上仍可使用 Node 内置模块。只安装可信来源。
-- 完整备份只包含 `plugins/installed`。恢复后所有插件进入 quarantine，授权清零；`plugins/runtime`、`plugins-dev`、执行日志不进入备份。
+- 完整备份包含已安装的插件包和 `plugins-data`。恢复后所有插件进入 quarantine，授权清零；`plugins/runtime`、`plugins-dev`、执行日志不进入备份。
 
 参见 [Manifest V1](./manifest-v1.md)、[权限与 Host API](./permissions.md) 和 [社区贡献指南](./community.md)。
 

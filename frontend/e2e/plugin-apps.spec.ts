@@ -38,6 +38,7 @@ test("current host installs CLI package and runs an isolated, persistent app thr
     await page.getByPlaceholder("admin", { exact: true }).fill("v3_browser"); await page.locator("input[type=password]").fill("v3-browser-test-password"); await page.locator("button[type=submit]").click();
     await expect(page.getByRole("textbox", { name: "Note Title", exact: true })).toHaveValue("欢迎使用 Nowen Note");
     await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
+    await expect(page.locator("[data-swipe-blocker=settings-modal]")).toBeVisible();
     await expect(page.getByRole("button", { name: "Plugins", exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("button", { name: "Plugins", exact: true })).toHaveCount(0);
@@ -110,7 +111,7 @@ test("current host installs CLI package and runs an isolated, persistent app thr
     await page.getByRole("button", { name: "Apps", exact: true }).filter({ visible: true }).click();
     await page.getByRole("button", { name: "More actions · Hello Nowen App", exact: true }).click();
     await page.getByRole("menuitem", { name: "Pin to sidebar", exact: true }).click();
-    await page.getByRole("button", { name: "Hello Nowen App", exact: true }).filter({ visible: true }).first().click();
+    await page.locator("[data-mobile-drawer-rail-item]").and(page.getByRole("button", { name: "Hello Nowen App", exact: true })).filter({ visible: true }).click();
     const iframe = page.frameLocator('iframe[title="Hello Nowen App"]');
     await expect(iframe.locator("#status")).toHaveText("Saved data loaded");
     await iframe.getByLabel("Message", { exact: true }).fill("kept across app restarts"); await iframe.getByRole("button", { name: "Save", exact: true }).click();
@@ -150,7 +151,7 @@ test("current host installs CLI package and runs an isolated, persistent app thr
       await expect(page.locator('iframe[title="Hello Nowen App"]')).toHaveCount(0);
       await page.waitForTimeout(1000);
       expect(leaks).toEqual([]);
-    } finally { await new Promise(resolve => sink.close(resolve)); }
+    } finally { sink.closeAllConnections(); await new Promise(resolve => sink.close(resolve)); }
     await page.getByRole("button", { name: "Reopen", exact: true }).click();
     await expect(iframe.getByLabel("Message", { exact: true })).toHaveValue("kept across app restarts");
     await iframe.getByRole("button", { name: "Back to notes", exact: true }).click();

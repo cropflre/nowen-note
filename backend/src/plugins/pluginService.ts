@@ -34,6 +34,7 @@ import { PluginSecrets } from "./secrets.js";
 import { PluginUpdateCoordinator } from "./pluginUpdateCoordinator.js";
 import { CONTRIBUTIONS_NOT_IN_V4, isDeclarativePluginManifest, pluginManifestActions, pluginManifestConnections, pluginManifestPermissions, pluginManifestPublisher, type PluginManifest, type PluginRegistryRecord } from "./types.js";
 import { createNoteFromPluginTemplate } from "./contributions/noteTemplateContribution.js";
+import { readInstalledImage, type ExtensionImage } from "./extensionImages.js";
 import { getExtensionPlatformFeatureFlags, isPluginOpenMode } from "./featureFlags.js";
 import { buildAppRegistryV3, type AppPlatformV3 } from "./applicationV3.js";
 import { removeInboundWebhook } from "./inboundWebhooks.js";
@@ -111,6 +112,13 @@ export class PluginService {
     return this.registry.list()
       .filter((record) => includeDisabled || record.status === "enabled")
       .map((record) => this.publicRecord(record));
+  }
+
+  /** Slot 0 is the icon, 1 and up are the screenshots of the installed package. */
+  image(pluginId: string, slot: number): ExtensionImage {
+    const record = this.requireRecord(pluginId);
+    const manifest = manifestOf(record);
+    return readInstalledImage(record.installedPath, { icon: manifest.icon, screenshots: manifest.apiVersion === 4 ? undefined : manifest.screenshots }, slot);
   }
 
   get(pluginId: string): Record<string, unknown> {
@@ -298,6 +306,7 @@ export class PluginService {
     const index = await this.ecosystem.index(sourceId);
     await this.enforceCriticalAdvisories();
     const updates: Array<Record<string, unknown>> = [];
+    const compare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
     for (const record of this.registry.list()) {
       const extension = index.extensions.find((item) => item.id === record.id); if (!extension) continue;
       const candidates = [...extension.versions]
@@ -328,7 +337,14 @@ export class PluginService {
         currentVersion: record.version,
         availableVersion: candidate.version,
         advisoryState: evaluated!.advisory.state,
-        permissionDiff: { added, addedHosts },
+        permissionDiff: { added, addedHosts, removed: [...oldPermissions].filter((permission) => !candidate.permissions.includes(permission)) },
+        // Everything the user skipped, newest first.
+        changelog: extension.versions
+          .filter((version) => typeof version.changelog === "string" && version.changelog.trim()
+            && compare(version.version, record.version) > 0 && compare(version.version, candidate.version) <= 0)
+          .sort((a, b) => compare(b.version, a.version))
+          .slice(0, 20)
+          .map((version) => ({ version: version.version, text: version.changelog!.trim().slice(0, 4000) })),
         confirmationRequired,
       });
     }
@@ -821,6 +837,7 @@ export class PluginService {
       repository: metadata?.repository,
       homepage: metadata?.homepage,
       license: metadata?.license,
+      nowenRange: manifest.engines?.nowen,
       icon: manifest.icon,
       screenshots: metadata?.screenshots || [],
       signatureState: record.signatureState || "unsigned",

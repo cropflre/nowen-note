@@ -14,8 +14,10 @@
 
 ## 1. 快速开始
 
+先按[插件作者指南](./plugin-author-guide-v16.md#开发流程)从仓库准备工具，然后：
+
 ```bash
-npm create nowen-plugin -- my-plugin --template unrestricted --id dev.my-plugin --name "My Plugin"
+node nowen-note/packages/create-nowen-plugin/bin/create-nowen-plugin.mjs my-plugin --template unrestricted --id dev.my-plugin --name "My Plugin"
 ```
 
 生成的项目不需要构建：

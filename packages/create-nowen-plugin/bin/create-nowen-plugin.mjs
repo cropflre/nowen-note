@@ -33,8 +33,9 @@ const templates = {
 };
 const selected = templates[template] || templates.hello;
 
-const directoryName = directoryArg || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const target = path.resolve(directoryName);
+const target = path.resolve(directoryArg || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "nowen-plugin");
+// The project may be created elsewhere (../my-plugin); package.json only takes a plain name.
+const directoryName = path.basename(target).toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-._]+/, "") || "nowen-plugin";
 const localSdk = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "nowen-plugin-sdk");
 const localCli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "nowen-plugin-cli");
 const sdkDependency = fs.existsSync(path.join(localSdk, "package.json")) ? `file:${localSdk.replace(/\\/g, "/")}` : "^2.0.0";
@@ -74,7 +75,7 @@ for (const [relative, contents] of Object.entries(files)) {
 }
 stdout.write(template === "unrestricted"
   ? `\nCreated ${name} in ${target}\nNext: copy the folder into plugins-dev/ of the Nowen data directory and scan it, or cd ${directoryName} && npm install && npm run pack\n`
-  : `\nCreated ${name} in ${target}\nNext: cd ${directoryName} && npm install && npm run pack\n`);
+  : `\nCreated ${name} in ${target}\nNext: cd ${path.relative(process.cwd(), target) || "."} && npm install && npm run pack\n`);
 
 /** API V4 full-stack plugin: native ES modules, no build step; JSDoc gives SDK types to editors and `npm run check`. */
 function unrestrictedFiles() {

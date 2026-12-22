@@ -5598,7 +5598,10 @@
     "issue_mentioned": "課題であなたをメンションしました",
     "issue_closed": "件を閉じました",
     "issue_reopened": "トラブルが再開されました",
-    "task_assigned": "チームタスクが担当者に割り当てられました"
+    "task_assigned": "チームタスクが担当者に割り当てられました",
+    "plugin_install_requested": "プラグインのインストールを申請しました",
+    "plugin_install_approved": "プラグインの申請を承認しました",
+    "plugin_install_rejected": "プラグインの申請を却下しました"
   },
   "voice": {
     "title": "音声メモ",
@@ -6547,7 +6550,10 @@
       "loading": "プラグインの詳細を読み込んでいます…",
       "settingsSaved": "設定が保存されました",
       "secretSaved": "安全に保存されました。変更して入力",
-      "secretHint": "セクレットはサーバー上で暗号化され、以降表示されません。"
+      "secretHint": "セクレットはサーバー上で暗号化され、以降表示されません。",
+      "changelog": "更新履歴",
+      "screenshots": "スクリーンショット",
+      "screenshot": "スクリーンショット {{number}}"
     },
     "confirm": {
       "installTitle": "「{{name}}」をインストールしますか？",
@@ -6578,7 +6584,8 @@
       "uninstallRetainBody": "すべてのユーザーおよびワークスペースのアプリデータは、同じ発行者からの同じプラグインの再インストール時に保持され、復元されます。",
       "uninstallDeleteTitle": "「{{name}}」のデータを削除してアンインストールしますか？",
       "uninstallDeleteBody": "これはすべてのユーザーおよびワークスペースのアプリデータを削除し、元に戻せません。",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "removedPermissions": "不要になった権限"
     },
     "toast": {
       "installed": "「{{name}}」がインストールされました。そのアクセス許可を承認して有効にします。",
@@ -6587,7 +6594,8 @@
       "updated": "「{{name}}」が更新されました",
       "uninstalled": "「{{name}}」がアンインストールされました",
       "granted": "「{{name}}」へのアクセス許可を付与しました",
-      "noUpdate": "更新が利用できません、またはバージョンが固定されています。"
+      "noUpdate": "更新が利用できません、またはバージョンが固定されています。",
+      "updateRolledBack": "「{{name}}」を更新できませんでした。引き続き {{version}} を使用しています：{{reason}}"
     },
     "error": {
       "generic": "エラーが発生しました: {{message}}",
@@ -6887,6 +6895,19 @@
           }
         }
       }
+    },
+    "request": {
+      "heading": "インストール申請（{{count}}）",
+      "from": "{{name}} が {{date}} に申請",
+      "review": "確認してインストール",
+      "reject": "却下",
+      "missing": "現在のカタログにこのプラグインはありません",
+      "hint": "プラグインをインストールできるのは管理者だけです。申請すると、対応後に通知が届きます。",
+      "send": "インストールを申請",
+      "sent": "「{{name}}」のインストールを申請しました",
+      "pending": "申請済みです。管理者の対応を待っています",
+      "rejected": "前回の申請は却下されました",
+      "rejectedToast": "「{{name}}」のインストール申請を却下しました"
     }
   },
   "editorActions": {

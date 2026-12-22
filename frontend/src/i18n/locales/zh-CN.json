@@ -5598,7 +5598,10 @@
     "issue_mentioned": "在议题中 @ 了你",
     "issue_closed": "关闭了议题",
     "issue_reopened": "重新打开了议题",
-    "task_assigned": "向你指派了团队任务"
+    "task_assigned": "向你指派了团队任务",
+    "plugin_install_requested": "申请安装插件",
+    "plugin_install_approved": "已同意你的插件安装申请",
+    "plugin_install_rejected": "未通过你的插件安装申请"
   },
   "voice": {
     "title": "语音记录",
@@ -6547,7 +6550,10 @@
       "loading": "正在读取插件信息…",
       "settingsSaved": "设置已保存",
       "secretSaved": "已安全保存；输入新值以替换",
-      "secretHint": "密钥只会加密保存在服务器，不会回显。"
+      "secretHint": "密钥只会加密保存在服务器，不会回显。",
+      "changelog": "更新日志",
+      "screenshots": "截图",
+      "screenshot": "截图 {{number}}"
     },
     "confirm": {
       "installTitle": "安装「{{name}}」？",
@@ -6578,7 +6584,8 @@
       "uninstallRetainBody": "所有用户和工作区的应用数据会被保留，重新安装相同发布者的同一插件后恢复。",
       "uninstallDeleteTitle": "删除「{{name}}」的数据并卸载？",
       "uninstallDeleteBody": "将删除所有用户和工作区中该应用的数据，且无法撤销。",
-      "cancel": "取消"
+      "cancel": "取消",
+      "removedPermissions": "不再需要的权限"
     },
     "toast": {
       "installed": "已安装「{{name}}」，确认权限后即可启用",
@@ -6587,7 +6594,8 @@
       "updated": "「{{name}}」已更新",
       "uninstalled": "已卸载「{{name}}」",
       "granted": "已授予「{{name}}」的权限",
-      "noUpdate": "没有可用更新，或版本已固定。"
+      "noUpdate": "没有可用更新，或版本已固定。",
+      "updateRolledBack": "「{{name}}」更新失败，仍在使用 {{version}}：{{reason}}"
     },
     "error": {
       "generic": "操作未完成：{{message}}",
@@ -6887,6 +6895,19 @@
           }
         }
       }
+    },
+    "request": {
+      "heading": "待处理的安装申请（{{count}}）",
+      "from": "{{name}} 于 {{date}} 申请",
+      "review": "审核并安装",
+      "reject": "拒绝",
+      "missing": "当前扩展目录中找不到这个插件",
+      "hint": "只有管理员可以安装插件。你可以提交申请，管理员处理后会通知你。",
+      "send": "申请安装",
+      "sent": "已提交「{{name}}」的安装申请",
+      "pending": "已申请，等待管理员处理",
+      "rejected": "上次申请未通过",
+      "rejectedToast": "已拒绝「{{name}}」的安装申请"
     }
   },
   "editorActions": {

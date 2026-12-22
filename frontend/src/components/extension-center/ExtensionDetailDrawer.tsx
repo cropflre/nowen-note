@@ -6,13 +6,14 @@ import { formatAppDate } from "@/lib/dateTime";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { overlayMotion, MOTION_SPRING } from "@/lib/motion";
-import { NOVEL_STUDIO_PLUGIN_ID, pluginApi, type InstalledPlugin, type PluginExecution } from "@/lib/pluginApi";
+import { NOVEL_STUDIO_PLUGIN_ID, pluginApi, type InstalledPlugin, type PluginExecution, type PluginInstallRequest } from "@/lib/pluginApi";
 import type { ExtensionListing } from "@/lib/extensionCatalog";
 import { pushNoteAppPath } from "@/lib/noteDeepLink";
 import PluginDataActions from "@/components/PluginDataActions";
 import { WechatCaptureSettings } from "@/components/settings/plugins/WechatCaptureSettings";
 import { toast } from "@/lib/toast";
-import { Chip, describeExtensionError, ExtensionIcon, PermissionList, runtimeLabel, statusChips, trustBadge, unavailableText } from "./extensionCenterUi";
+import { Changelog, Chip, describeExtensionError, ExtensionIcon, PermissionList, runtimeLabel, statusChips, trustBadge, unavailableText } from "./extensionCenterUi";
+import { ExtensionPicture } from "./ExtensionPicture";
 
 export type DrawerAction =
   | "open" | "open-app" | "install" | "review-enable" | "disable" | "update" | "grant"
@@ -87,8 +88,10 @@ function RecentRuns({ pluginId }: { pluginId: string }) {
   </li>)}</ul>;
 }
 
-export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailable, onClose, onAction }: {
+export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailable, installRequest, onClose, onAction }: {
   listing: ExtensionListing; isAdmin: boolean; busy: boolean; appPagesAvailable: boolean;
+  /** Present when this member may ask for the plugin; `status` is the outcome of the latest request. */
+  installRequest?: { status?: PluginInstallRequest["status"]; busy: boolean; send: () => void };
   onClose: () => void; onAction: (listing: ExtensionListing, action: DrawerAction) => void;
 }) {
   const { t } = useTranslation();
@@ -100,6 +103,10 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
     closeButton.current?.focus({ preventScroll: true });
     return () => { if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true }); };
   }, [returnFocus]);
+
+  // The request button goes away once it is sent; keep the keyboard inside the drawer.
+  const requestStatus = installRequest?.status;
+  useEffect(() => { if (requestStatus === "pending" && !panel.current?.contains(document.activeElement)) closeButton.current?.focus({ preventScroll: true }); }, [requestStatus]);
 
   const keyDown = (event: React.KeyboardEvent) => {
     if (event.key === "Escape") { event.stopPropagation(); onClose(); return; }
@@ -160,10 +167,23 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" style={{ paddingBottom: "calc(var(--safe-area-bottom, 0px) + 24px)" }}>
         {listing.description && <p className="rounded-2xl border border-app-border/60 bg-app-bg/45 px-4 py-3 text-sm leading-relaxed text-tx-secondary">{listing.description}</p>}
 
+        {!!listing.pictures?.screenshots.length && <div role="group" aria-label={t("extensionCenter.detail.screenshots")} tabIndex={0} className="flex gap-2 overflow-x-auto rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/40">
+          {listing.pictures.screenshots.map((path, index) => <ExtensionPicture key={path} path={path}
+            alt={t("extensionCenter.detail.screenshot", { number: index + 1 })} className="h-44 w-auto max-w-full shrink-0 rounded-xl border border-app-border/75 object-contain" />)}
+        </div>}
+
         <Section title={t("extensionCenter.detail.status")}>
           <div className="flex flex-wrap gap-1.5">{statusChips(listing, t).map((chip) => <Chip key={chip.key} tone={chip.tone}>{chip.label}</Chip>)}</div>
           {reason && <p className="text-sm text-amber-700 dark:text-amber-300">{reason}</p>}
-          {!isAdmin && listing.kind === "plugin" && listing.primaryAction === "needs-admin" && <p role="note" className="rounded-xl border border-app-border/70 bg-app-surface/80 p-3 text-sm text-tx-secondary">{t("extensionCenter.needsAdmin")}</p>}
+          {!isAdmin && listing.kind === "plugin" && listing.primaryAction === "needs-admin" && <p role="note" className="rounded-xl border border-app-border/70 bg-app-surface/80 p-3 text-sm text-tx-secondary">{t(installRequest ? "extensionCenter.request.hint" : "extensionCenter.needsAdmin")}</p>}
+          {installRequest && <div className="flex flex-wrap items-center gap-2">
+            {installRequest.status === "pending"
+              ? <p role="status" className="text-sm text-tx-secondary">{t("extensionCenter.request.pending")}</p>
+              : <>
+                {installRequest.status === "rejected" && <p className="text-sm text-amber-700 dark:text-amber-300">{t("extensionCenter.request.rejected")}</p>}
+                <Button size="sm" className={touch} disabled={installRequest.busy} onClick={installRequest.send}>{t("extensionCenter.request.send")}</Button>
+              </>}
+          </div>}
           {!!actions.length && <div className="flex flex-wrap items-center gap-2">{actions}{busy && <Loader2 size={14} className="animate-spin text-tx-tertiary" aria-hidden />}</div>}
         </Section>
 
@@ -180,10 +200,13 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
           </>}
         </Section>}
 
+        {!!listing.changelog?.length && <Section title={t("extensionCenter.detail.changelog")}><Changelog entries={listing.changelog} /></Section>}
+
         {listing.kind === "plugin" && <Section title={t("extensionCenter.detail.info")}>
           <dl className="space-y-1.5">
             {plugin && <InfoRow label={t("extensionCenter.detail.version")}>v{plugin.version}</InfoRow>}
             {listing.latestVersion && <InfoRow label={t("extensionCenter.detail.latest")}>v{listing.latestVersion}</InfoRow>}
+            <InfoRow label={t("extensionCenter.detail.nowenRange")}>{listing.requiredNowen || t("extensionCenter.detail.unknown")}</InfoRow>
             {listing.publisher && <InfoRow label={t("extensionCenter.detail.publisher")}>{listing.publisher}</InfoRow>}
             <InfoRow label={t("extensionCenter.detail.sources")}>{listing.sources.length ? listing.sources.map((source) => source.sourceName).join(", ") : t("extensionCenter.badge.package")}</InfoRow>
             <InfoRow label={t("extensionCenter.detail.uiPlatforms")}>{listing.uiPlatforms?.length ? listing.uiPlatforms.join(", ") : t("extensionCenter.detail.unknown")}</InfoRow>
@@ -198,7 +221,6 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
             <dl className="mt-2 space-y-1.5">
               <InfoRow label={t("extensionCenter.detail.pluginId")}><span className="font-mono text-xs">{listing.id}</span></InfoRow>
               <InfoRow label={t("extensionCenter.detail.runtime")}>{runtimeLabel(listing, t)}</InfoRow>
-              <InfoRow label={t("extensionCenter.detail.nowenRange")}>{listing.requiredNowen || t("extensionCenter.detail.unknown")}</InfoRow>
               {!!listing.permissions.length && <InfoRow label={t("extensionCenter.detail.permissionCodes")}><span className="font-mono text-xs">{listing.permissions.join(", ")}</span></InfoRow>}
             </dl>
           </details>

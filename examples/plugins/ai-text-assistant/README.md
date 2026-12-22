@@ -19,4 +19,4 @@
 node ../../../packages/nowen-plugin-cli/bin/nowen-plugin.mjs pack
 ```
 
-服务器需要设置 `NOWEN_EDITOR_ACTIONS=1`。说明见 [编辑器扩展动作](../../../docs/plugin-platform/editor-actions.md)。
+编辑器动作默认可用（服务器设置 `NOWEN_EDITOR_ACTIONS=0` 会关闭）。说明见 [编辑器扩展动作](../../../docs/plugin-platform/editor-actions.md)。

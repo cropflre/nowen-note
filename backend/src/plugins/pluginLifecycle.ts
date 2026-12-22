@@ -73,7 +73,8 @@ export class PluginLifecycle {
         throw Object.assign(new Error("候选插件版本文件不存在"), { code: "PLUGIN_VERSION_FILES_MISSING" });
       }
       const timestamp = now();
-      const previousStableVersion = record.lifecycleState === "stable" && fs.existsSync(record.installedPath)
+      // 试运行中的版本已通过启动检查并在使用，更新失败时同样要能退回它。
+      const previousStableVersion = ["stable", "probation"].includes(record.lifecycleState) && fs.existsSync(record.installedPath)
         ? record.version
         : null;
       db.prepare(`UPDATE plugin_registry SET
@@ -223,7 +224,7 @@ export class PluginLifecycle {
         const current = this.requirePlugin(pluginId);
         const target = this.requireVersion(pluginId, operation.targetVersion);
         const timestamp = now();
-        if (current.lifecycleState === "stable" && fs.existsSync(current.installedPath)) {
+        if (["stable", "probation"].includes(current.lifecycleState) && fs.existsSync(current.installedPath)) {
           db.prepare(`UPDATE plugin_registry SET
             previousStableVersion=NULL,activeOperationId=NULL,stateUpdatedAt=?,updatedAt=?,lastError=NULL
             WHERE id=?`).run(timestamp, timestamp, pluginId);
@@ -276,7 +277,7 @@ export class PluginLifecycle {
       const previousVersion = current.previousStableVersion;
       const previous = previousVersion ? this.getVersion(pluginId, previousVersion) : undefined;
       const timestamp = now();
-      if (!previous || previous.status !== "stable" || !previous.verifiedAt || !fs.existsSync(previous.installedPath)) {
+      if (!previous || !["stable", "probation"].includes(previous.status) || !previous.verifiedAt || !fs.existsSync(previous.installedPath)) {
         this.transitionInTransaction(pluginId, "disabled", timestamp);
         db.prepare(`UPDATE plugin_registry SET
           lifecycleState='disabled',status='disabled',previousStableVersion=NULL,activeOperationId=NULL,

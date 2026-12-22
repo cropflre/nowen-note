@@ -49,9 +49,12 @@ export interface WorkspaceNotification {
     | "note_commented"
     | "note_comment_replied"
     | "note_comment_mentioned"
-    | "task_assigned";
+    | "task_assigned"
+    | "plugin_install_requested"
+    | "plugin_install_approved"
+    | "plugin_install_rejected";
   actorName: string | null;
-  resourceType: "workspace_issue" | "note_comment" | "workspace_task";
+  resourceType: "workspace_issue" | "note_comment" | "workspace_task" | "plugin_install_request";
   noteId?: string;
   commentId?: string;
   resourceId: string;

@@ -14,7 +14,7 @@ const knownPermissions = new Set([
   "notes:read", "notes:write", "notebooks:read", "notebooks:write", "tags:read", "tags:write",
   "tasks:read", "tasks:write", "attachments:read", "attachments:write", "diary:read", "diary:write",
   "mindmaps:read", "mindmaps:write", "plugin-storage:read", "plugin-storage:write", "external:fetch", "secrets:use",
-  "capture:write",
+  "capture:write", "ai:invoke", "editor:write",
 ]);
 
 function fail(message) { throw new Error(message); }
@@ -66,6 +66,7 @@ function readManifest() {
       contributions.noteThemes,
       contributions.noteTemplates,
       contributions.promptPacks,
+      contributions.uiComponents,
     ]
       .some((items) => Array.isArray(items) && items.length > 0)) fail("declarative plugin requires a static contribution");
   } else {
@@ -95,7 +96,11 @@ function validate(requireMain = true) {
   }
   if (requireMain && isUnrestricted(manifest)) {
     for (const file of unrestrictedEntries(manifest)) if (!fs.existsSync(path.resolve(cwd, file))) fail(`entry not found: ${file}`);
-  } else if (requireMain && !isDeclarative(manifest) && !isApp(manifest) && !fs.existsSync(path.resolve(cwd, manifest.main))) fail(`main not found: ${manifest.main}`);
+  } else if (requireMain && !isDeclarative(manifest) && !isApp(manifest) && !fs.existsSync(path.resolve(cwd, manifest.main))) {
+    // A fresh project has only sources; `validate` is documented as the step before `build`.
+    if (command !== "validate" || !sourceEntry()) fail(`main not found: ${manifest.main}`);
+    process.stdout.write(`${manifest.main} is not built yet: run nowen-plugin build\n`);
+  }
   process.stdout.write(`valid ${manifest.id}@${manifest.version}\n`);
   return manifest;
 }
@@ -136,6 +141,7 @@ async function doctor() {
   process.stdout.write(`doctor ok (${manifest.actions.length} actions)\n`);
 }
 
+function sourceEntry() { return ["src/index.ts", "src/index.js"].find((file) => fs.existsSync(path.join(cwd, file))); }
 function build() {
   const manifest = validate(false);
   if (isApp(manifest)) { process.stdout.write("V3 UI must be built before packing; validate its uiAssets hashes after building\n"); return; }
@@ -143,8 +149,8 @@ function build() {
   if (isDeclarative(manifest)) {
     process.stdout.write("declarative plugin requires no build\n"); return;
   }
-  const source = fs.existsSync(path.join(cwd, "src", "index.ts")) ? "src/index.ts" : "src/index.js";
-  if (!fs.existsSync(path.join(cwd, source))) fail("src/index.ts or src/index.js not found");
+  const source = sourceEntry();
+  if (!source) fail("src/index.ts or src/index.js not found");
   fs.mkdirSync(path.dirname(path.resolve(cwd, manifest.main)), { recursive: true });
   const arguments_ = manifest.runtime === "sandbox-js"
     ? [source, "--bundle", "--platform=browser", "--format=iife", "--global-name=__nowenPluginModule", "--footer:js=globalThis.__nowenPluginModule=__nowenPluginModule;", `--outfile=${manifest.main}`]

@@ -217,6 +217,8 @@ test("Extension Center installs Registry and local plugin packages for admins an
     await expect(page.getByRole("heading", { name: "扩展中心", level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: "上传插件包", exact: true })).toBeVisible();
     await expect(writer).toContainText("已启用");
+    // The installed package brings its own icon, served by Nowen; a custom source's catalogue picture is never used.
+    await expect(writer.locator("img")).toHaveJSProperty("naturalWidth", 1);
     await expect(page.getByText("暂无标签", { exact: true })).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("extension-center-zh.png") });
     await page.evaluate(() => localStorage.setItem("i18nextLng", "en"));
@@ -231,8 +233,25 @@ test("Extension Center installs Registry and local plugin packages for admins an
       await expect(memberUpload).toHaveCount(0);
       const memberTampered = member.locator('[data-extension-card="plugin:fixture.tampered"]');
       await memberTampered.getByRole("button", { name: "Admin required", exact: true }).click();
-      await expect(member.getByRole("dialog", { name: "Tampered Package" })).toContainText("Only server administrators can install");
+      await expect(member.getByRole("dialog", { name: "Tampered Package" })).toContainText("Only administrators can install");
+      await member.getByRole("dialog", { name: "Tampered Package" }).getByRole("button", { name: "Request install", exact: true }).click();
+      await expect(member.getByRole("dialog", { name: "Tampered Package" })).toContainText("Waiting for an administrator");
+      await member.screenshot({ path: test.info().outputPath("install-request-member.png") });
       await member.keyboard.press("Escape");
+      // The administrator accepts through the ordinary confirmation, which still refuses tampered bytes.
+      await page.evaluate(() => localStorage.setItem("i18nextLng", "en"));
+      await page.goto(`${url}/apps/discover`);
+      const requests = page.getByRole("region", { name: "Install requests (1)" });
+      await expect(requests).toContainText("Tampered Package");
+      await page.screenshot({ path: test.info().outputPath("install-request-admin.png") });
+      await requests.getByRole("button", { name: "Review and install", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Continue install", exact: true }).click();
+      await expect.poll(() => pluginStatus("fixture.tampered")).toBeUndefined();
+      await expect(requests).toBeVisible();
+      await requests.getByRole("button", { name: "Decline", exact: true }).click();
+      await expect(requests).toHaveCount(0);
+      const outcome = await member.request.get(`${url}/api/notifications`, { headers: { Authorization: `Bearer ${await login("v3_member", "v3-member-test-password")}` } });
+      expect((await outcome.json()).items.map((item: { type: string }) => item.type)).toContain("plugin_install_rejected");
       const memberHeaders = { Authorization: `Bearer ${await login("v3_member", "v3-member-test-password")}` };
       expect((await member.request.post(`${url}/api/plugins/ecosystem/install`, { headers: memberHeaders, data: { sourceId: "fixture-registry", pluginId: "fixture.tampered" } })).status()).toBe(403);
       expect((await member.request.post(`${url}/api/plugins/install`, { headers: memberHeaders, multipart: { file: packageFile } })).status()).toBe(403);

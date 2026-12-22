@@ -5598,7 +5598,10 @@
     "issue_mentioned": "在議題中 @ 了你",
     "issue_closed": "關閉了議題",
     "issue_reopened": "重新開啟了議題",
-    "task_assigned": "向你指派了團隊任務"
+    "task_assigned": "向你指派了團隊任務",
+    "plugin_install_requested": "申請安裝外掛",
+    "plugin_install_approved": "已同意你的外掛安裝申請",
+    "plugin_install_rejected": "未通過你的外掛安裝申請"
   },
   "voice": {
     "title": "語音記錄",
@@ -6547,7 +6550,10 @@
       "loading": "正在讀取外掛資訊…",
       "settingsSaved": "設定已儲存",
       "secretSaved": "已安全儲存；輸入新值以替換",
-      "secretHint": "金鑰只會加密儲存在伺服器，不會回顯。"
+      "secretHint": "金鑰只會加密儲存在伺服器，不會回顯。",
+      "changelog": "更新日誌",
+      "screenshots": "截圖",
+      "screenshot": "截圖 {{number}}"
     },
     "confirm": {
       "installTitle": "安裝「{{name}}」？",
@@ -6578,7 +6584,8 @@
       "uninstallRetainBody": "所有使用者和工作區的應用資料會被保留，重新安裝相同釋出者的同一外掛後恢復。",
       "uninstallDeleteTitle": "刪除「{{name}}」的資料並解除安裝？",
       "uninstallDeleteBody": "將刪除所有使用者和工作區中該應用的資料，且無法撤銷。",
-      "cancel": "取消"
+      "cancel": "取消",
+      "removedPermissions": "不再需要的權限"
     },
     "toast": {
       "installed": "已安裝「{{name}}」，確認許可權後即可啟用",
@@ -6587,7 +6594,8 @@
       "updated": "「{{name}}」已更新",
       "uninstalled": "已解除安裝「{{name}}」",
       "granted": "已授予「{{name}}」的許可權",
-      "noUpdate": "沒有可用更新，或版本已固定。"
+      "noUpdate": "沒有可用更新，或版本已固定。",
+      "updateRolledBack": "「{{name}}」更新失敗，仍在使用 {{version}}：{{reason}}"
     },
     "error": {
       "generic": "操作未完成：{{message}}",
@@ -6887,6 +6895,19 @@
           }
         }
       }
+    },
+    "request": {
+      "heading": "待處理的安裝申請（{{count}}）",
+      "from": "{{name}} 於 {{date}} 申請",
+      "review": "審核並安裝",
+      "reject": "拒絕",
+      "missing": "目前擴充目錄中找不到這個外掛",
+      "hint": "只有管理員可以安裝外掛。你可以提交申請，管理員處理後會通知你。",
+      "send": "申請安裝",
+      "sent": "已提交「{{name}}」的安裝申請",
+      "pending": "已申請，等待管理員處理",
+      "rejected": "上次申請未通過",
+      "rejectedToast": "已拒絕「{{name}}」的安裝申請"
     }
   },
   "editorActions": {

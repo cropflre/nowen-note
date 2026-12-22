@@ -10,6 +10,18 @@ The endpoint is compiled into the client together with the public Ed25519 Regist
 
 The [source repository](https://github.com/cropflre/nowen-plugin-registry) contains Publisher public keys, immutable version metadata, advisory drafts, public JSON Schemas and protected GitHub Actions for validation and Pages deployment.
 
+## Display metadata
+
+These index fields are optional. Clients without them, and extensions that omit them, keep the category icon.
+
+| Field | Where | Rule |
+| --- | --- | --- |
+| `icon` | extension | `{ "url": "media/<id>/icon.png", "sha256": "<64 hex>" }`, at most 256 KiB |
+| `screenshots` | extension | up to 6 of the same objects, at most 2 MiB each |
+| `changelog` | version | plain text, up to 4000 characters are shown |
+
+Images must be PNG, JPEG or WebP and must resolve below the directory of `index.json`; the server downloads them, compares the SHA-256 from the signed index and serves them itself, so a client never contacts another host. Only official sources may supply images. An installed package shows the `icon` and `screenshots` of its own manifest instead.
+
 ## Release operations
 
 Registry private keys never enter this repository or Nowen application builds. The static Registry repository keeps local keys under ignored `.secrets/` and GitHub deployment reads the private PEM from the protected `NOWEN_REGISTRY_SIGNING_PRIVATE_KEY` Secret.

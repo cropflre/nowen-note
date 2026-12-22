@@ -33,5 +33,13 @@ export function visibleNotifications(userId: string, unlockedFolderNodeIds = new
     JOIN workspace_members m ON m.workspaceId = n.workspaceId AND m.userId = n.userId
     JOIN tasks t ON t.id = n.resourceId AND t.workspaceId = n.workspaceId AND t.archivedAt IS NULL
     WHERE n.userId = ? AND n.resourceType = 'workspace_task'`).all(userId) as NotificationRow[];
-  return [...issues, ...readable, ...taskNotifications].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  // 申请通知只给仍是管理员的人看，结果通知只给申请人看。
+  const installRequests = db.prepare(`SELECT n.*,
+    (SELECT COALESCE(NULLIF(u.displayName, ''), u.username) FROM users u WHERE u.id = n.actorUserId) AS actorName,
+    NULL AS workspaceName
+    FROM notifications n JOIN plugin_install_requests r ON r.id = n.resourceId
+    WHERE n.userId = ? AND n.resourceType = 'plugin_install_request' AND (
+      (n.type = 'plugin_install_requested' AND EXISTS (SELECT 1 FROM users me WHERE me.id = n.userId AND me.role = 'admin'))
+      OR (n.type <> 'plugin_install_requested' AND r.requestedBy = n.userId))`).all(userId) as NotificationRow[];
+  return [...issues, ...readable, ...taskNotifications, ...installRequests].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
 }

@@ -1,6 +1,13 @@
 # create-nowen-plugin
 
-Run `npm create nowen-plugin` to scaffold a Nowen Extension Platform V2 `sandbox-js` plugin.
+Scaffolds a Nowen Extension Platform V2 `sandbox-js` plugin. The package is not on npm; run it from a clone of this repository:
+
+```bash
+npm ci --prefix packages/nowen-plugin-sdk
+npm run build --prefix packages/nowen-plugin-sdk
+npm ci --prefix packages/nowen-plugin-cli
+node packages/create-nowen-plugin/bin/create-nowen-plugin.mjs ../my-plugin
+```
 
 Templates: `hello`, `content`, `ai`, `importer`, `exporter`, `connector`, and `automation`.
 Generated projects include `dev`, `validate`, `build`, `test`, `doctor`, and `pack` scripts. Pass `--publisher` and `--repository` for non-interactive CI scaffolding.

@@ -104,10 +104,13 @@ Rename-Item my-plugin-1.0.0.zip my-plugin-1.0.0.nowen-plugin
 ```
 
 ### 使用官方 CLI（适合需要 TypeScript 构建与本地沙箱测试的开发者）
+工具要从仓库取得，准备和创建命令见[插件作者指南](./plugin-author-guide-v16.md#开发流程)。在项目目录里：
+
 ```bash
-npm create nowen-plugin
-cd my-plugin && npm install
-npx nowen-plugin validate && npx nowen-plugin build && npx nowen-plugin pack
+npm install
+npx nowen-plugin validate
+npx nowen-plugin build
+npx nowen-plugin pack
 ```
 
 ---
@@ -117,7 +120,7 @@ npx nowen-plugin validate && npx nowen-plugin build && npx nowen-plugin pack
 | 提示 / 现象 | 原因与解决方法 |
 | --- | --- |
 | 上传提示找不到 `manifest.json` | 压缩时多套了一层外层文件夹。请**进入文件夹内部**全选 `manifest.json` 等文件再压缩，不要右键压缩整个外层文件夹。 |
-| 编辑器里看不到新增的选区动作 | 需确认：① 插件已在扩展中心「启用」；② 服务器环境变量已开启 `NOWEN_EDITOR_ACTIONS=1`。 |
+| 编辑器里看不到新增的选区动作 | 需确认：① 插件已在扩展中心「启用」；② 服务器没有设置 `NOWEN_EDITOR_ACTIONS=0`。 |
 | V3 应用提示 `uiAssets` 校验失败 | 修改 `ui/` 下的 HTML/JS/CSS 后需要重新计算对应文件的 SHA-256 并更新 `manifest.json` 的 `contributes.uiAssets`。 |
 | 沙箱代码报错 `fetch is not defined` | QuickJS 沙箱禁用浏览器 `fetch`。如需请求外部接口，请声明 `external:fetch` 与 `permissionConfig.externalFetchHosts`，改用宿主提供的 `external.fetch`。 |
 

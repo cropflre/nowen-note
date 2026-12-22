@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { pushAppPathState } from "@/lib/appPathNavigation";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -130,11 +131,13 @@ export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpen
         window.dispatchEvent(new CustomEvent("nowen:workspace-changed", { detail: { workspaceId: notification.workspaceId } }));
       }
       window.dispatchEvent(new CustomEvent("nowen:open-task-center", { detail: { taskId: notification.resourceId } }));
+    } else if (notification.resourceType === "plugin_install_request") {
+      pushAppPathState("/apps/discover");
     } else onOpenIssue(notification.resourceId, notification.workspaceId!);
     setOpen(false);
   });
 
-  const DIRECT_TYPES = new Set(["issue_mentioned", "note_comment_mentioned", "task_assigned"]);
+  const DIRECT_TYPES = new Set(["issue_mentioned", "note_comment_mentioned", "task_assigned", "plugin_install_approved", "plugin_install_rejected"]);
   const visibleItems = directOnly
     ? data.items.filter((item) => DIRECT_TYPES.has(item.type))
     : data.items;

@@ -8,12 +8,13 @@ const mocks = vi.hoisted(() => ({
   api: {
     features: vi.fn(), list: vi.fn(), registrySources: vi.fn(), registryIndex: vi.fn(), getRuntimePolicy: vi.fn(),
     installFromRegistry: vi.fn(), grant: vi.fn(), enable: vi.fn(), disable: vi.fn(), checkUpdates: vi.fn(), applyUpdate: vi.fn(),
+    installRequests: vi.fn(), requestInstall: vi.fn(), rejectInstallRequest: vi.fn(), image: vi.fn(),
     uninstall: vi.fn(), settings: vi.fn(), setSettings: vi.fn(), executions: vi.fn(),
   },
 }));
 vi.mock("@/lib/aiConnection", () => ({ useAIConnectionAvailable: mocks.aiAvailable }));
 vi.mock("@/lib/api", () => ({ api: { getMe: mocks.getMe } }));
-vi.mock("@/lib/pluginApi", () => ({ pluginApi: mocks.api, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT: "nowen:plugin-contributions-changed" }));
+vi.mock("@/lib/pluginApi", () => ({ pluginApi: mocks.api, NOVEL_STUDIO_PLUGIN_ID: "nowenlab.novel-studio", PLUGIN_CONTRIBUTIONS_CHANGED_EVENT: "nowen:plugin-contributions-changed" }));
 vi.mock("@/components/ui/confirm", () => ({ confirm: mocks.confirm }));
 vi.mock("@/lib/toast", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError, info: mocks.toastInfo, warning: vi.fn() } }));
 vi.mock("@/lib/appPathNavigation", () => ({ pushAppPathState: mocks.push }));
@@ -43,6 +44,7 @@ beforeEach(() => {
   mocks.getMe.mockResolvedValue({ role: "admin" });
   mocks.api.features.mockResolvedValue({ currentNowenVersion: "1.5.3", runtimePlatform: "server", applicationV3: { dashboardWidgets: true } });
   mocks.api.list.mockResolvedValue([]);
+  mocks.api.executions.mockResolvedValue([]);
   mocks.api.registrySources.mockResolvedValue([official, mirror]);
   mocks.api.registryIndex.mockImplementation(async (source: string) => {
     if (source === "mirror") throw Object.assign(new Error("offline mirror"), { code: "REGISTRY_FETCH_FAILED" });
@@ -95,6 +97,74 @@ describe("Extension Center discover", () => {
     await click(buttons("extensionCenter.action.install")[0]);
     expect(mocks.toastError).toHaveBeenCalledWith("extensionCenter.error.signature");
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  const askable = { currentNowenVersion: "1.5.3", runtimePlatform: "server", installRequests: true, applicationV3: { dashboardWidgets: true } };
+  const requestRow = { id: "r1", pluginId: "nowenlab.writer", pluginName: "Writer", requestedBy: "ann", requesterName: "Ann", status: "pending", decidedAt: null, createdAt: "2026-12-22T00:00:00.000Z" };
+
+  it("lets a member request a plugin once and shows the outcome", async () => {
+    mocks.getMe.mockResolvedValue({ role: "user" });
+    mocks.api.features.mockResolvedValue(askable);
+    mocks.api.installRequests.mockResolvedValueOnce([]).mockResolvedValue([requestRow]);
+    mocks.api.requestInstall.mockResolvedValue(requestRow);
+    await render();
+    await click(buttons("extensionCenter.action.needsAdmin")[0]);
+    const dialog = () => document.body.querySelector('[role="dialog"]')!;
+    const send = () => [...dialog().querySelectorAll("button")].find((button) => button.textContent === "extensionCenter.request.send");
+    await click(send()!);
+    expect(mocks.api.requestInstall).toHaveBeenCalledWith("nowenlab.writer");
+    expect(dialog().textContent).toContain("extensionCenter.request.pending");
+    expect(send()).toBeUndefined();
+    expect(mocks.api.installFromRegistry).not.toHaveBeenCalled();
+  });
+
+  it("sends an accepted request through the ordinary permission confirmation", async () => {
+    mocks.api.features.mockResolvedValue(askable);
+    mocks.api.installRequests.mockResolvedValue([requestRow]);
+    mocks.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await render();
+    await click(buttons("extensionCenter.request.review")[0]);
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(mocks.api.installFromRegistry).not.toHaveBeenCalled();
+    await click(buttons("extensionCenter.request.review")[0]);
+    expect(mocks.api.installFromRegistry).toHaveBeenCalledWith("official-v2", "nowenlab.writer", "1.0.0");
+    await click(buttons("extensionCenter.request.reject")[0]);
+    expect(mocks.api.rejectInstallRequest).toHaveBeenCalledWith("r1");
+  });
+
+  it("shows pictures from the official source only, and release notes as plain text", async () => {
+    const image = { url: "media/a.png", sha256: "0".repeat(64) };
+    const described = { ...writer, icon: image, screenshots: [image], versions: [{ ...writer.versions[0], changelog: "<b>Faster</b>" }] };
+    mocks.api.registrySources.mockResolvedValue([official, mirror]);
+    mocks.api.registryIndex.mockImplementation(async (source: string) => ({ extensions: [source === "mirror" ? { ...described, id: "mirror.tool", publisher: "mirror", name: "Mirrored" } : described] }));
+    mocks.api.image.mockRejectedValue(new Error("offline"));
+    await render();
+    await click(buttons("Writer")[0]);
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("<b>Faster</b>");
+    expect(dialog.textContent).toContain(">=1.5.0 <2.0.0");
+    const paths = mocks.api.image.mock.calls.map(([path]) => path);
+    expect(paths).toContain("/plugins/ecosystem/images/official-v2/nowenlab.writer/0");
+    expect(paths).toContain("/plugins/ecosystem/images/official-v2/nowenlab.writer/1");
+    expect(paths.some((path) => path.includes("mirror"))).toBe(false);
+    // A picture that cannot be loaded leaves the category icon in place.
+    expect(host.querySelector('[data-extension-card="plugin:nowenlab.writer"] svg')).not.toBeNull();
+  });
+
+  it("says a failed update went back only when the server confirms the old version is running", async () => {
+    const installed = { id: "nowenlab.writer", name: "Writer", description: "", version: "0.9.0", runtime: "sandbox-js", source: "registry", trustLevel: "official", status: "enabled", checksum: "x", actions: [], permissions: [{ permission: "notes:read", configJson: "{}", granted: 1 }] };
+    mocks.api.list.mockResolvedValue([installed]);
+    mocks.api.checkUpdates.mockResolvedValue([{ pluginId: "nowenlab.writer", currentVersion: "0.9.0", availableVersion: "1.0.0", permissionDiff: { added: [], removed: [] }, changelog: [{ version: "1.0.0", text: "notes" }], confirmationRequired: false }]);
+    mocks.api.applyUpdate.mockRejectedValue(new Error("broken"));
+    mocks.confirm.mockResolvedValue(true);
+    await render();
+    await click(buttons("Writer")[0]);
+    const update = () => [...document.body.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === "extensionCenter.action.update")!;
+    await click(update());
+    expect(mocks.toastError).toHaveBeenLastCalledWith("extensionCenter.toast.updateRolledBack|Writer");
+    mocks.api.list.mockResolvedValue([{ ...installed, status: "disabled" }]);
+    await click(update());
+    expect(mocks.toastError.mock.lastCall![0]).not.toContain("updateRolledBack");
   });
 
   it("tells members to ask an administrator and never calls admin routes", async () => {

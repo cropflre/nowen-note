@@ -5598,7 +5598,10 @@
     "issue_mentioned": "mentioned you in an issue",
     "issue_closed": "closed an issue",
     "issue_reopened": "reopened an issue",
-    "task_assigned": "assigned a team task to you"
+    "task_assigned": "assigned a team task to you",
+    "plugin_install_requested": "requested a plugin installation",
+    "plugin_install_approved": "approved your plugin request",
+    "plugin_install_rejected": "declined your plugin request"
   },
   "voice": {
     "title": "Voice memo",
@@ -6547,7 +6550,10 @@
       "loading": "Loading plugin details…",
       "settingsSaved": "Settings saved",
       "secretSaved": "Saved securely; type to replace",
-      "secretHint": "Secrets are stored encrypted on the server and never shown again."
+      "secretHint": "Secrets are stored encrypted on the server and never shown again.",
+      "changelog": "Release notes",
+      "screenshots": "Screenshots",
+      "screenshot": "Screenshot {{number}}"
     },
     "confirm": {
       "installTitle": "Install “{{name}}”?",
@@ -6578,7 +6584,8 @@
       "uninstallRetainBody": "App data for all users and workspaces is kept and restored when the same plugin from the same publisher is reinstalled.",
       "uninstallDeleteTitle": "Delete “{{name}}” data and uninstall?",
       "uninstallDeleteBody": "This deletes the app's data for all users and workspaces and cannot be undone.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "removedPermissions": "Permissions no longer needed"
     },
     "toast": {
       "installed": "Installed “{{name}}”. Approve its permissions to enable it.",
@@ -6587,7 +6594,8 @@
       "updated": "“{{name}}” was updated",
       "uninstalled": "Uninstalled “{{name}}”",
       "granted": "Granted permissions for “{{name}}”",
-      "noUpdate": "No update is available, or the version is pinned."
+      "noUpdate": "No update is available, or the version is pinned.",
+      "updateRolledBack": "“{{name}}” could not be updated and still runs {{version}}: {{reason}}"
     },
     "error": {
       "generic": "Action failed: {{message}}",
@@ -6887,6 +6895,19 @@
           }
         }
       }
+    },
+    "request": {
+      "heading": "Install requests ({{count}})",
+      "from": "Requested by {{name}} on {{date}}",
+      "review": "Review and install",
+      "reject": "Decline",
+      "missing": "This plugin is not in the current catalog",
+      "hint": "Only administrators can install plugins. Send a request and you will be notified when it is handled.",
+      "send": "Request install",
+      "sent": "Install request for “{{name}}” sent",
+      "pending": "Requested. Waiting for an administrator",
+      "rejected": "Your last request was declined",
+      "rejectedToast": "Declined the install request for “{{name}}”"
     }
   },
   "editorActions": {

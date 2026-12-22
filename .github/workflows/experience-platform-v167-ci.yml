@@ -21,6 +21,13 @@ on:
       - "backend/src/runtime/backup-restore-large-archive.ts"
       - "backend/tests/*plugin*.test.ts"
       - "packages/nowen-mcp/**"
+      - "packages/create-nowen-plugin/**"
+      - "packages/nowen-plugin-cli/**"
+      - "packages/nowen-plugin-sdk/**"
+      - "examples/plugins/**"
+      - "backend/tests/helpers/signedRegistryFixture.ts"
+      - "backend/src/services/notificationListing.ts"
+      - "frontend/src/components/extension-center/**"
       - "frontend/src/lib/*lugin*.ts"
       - "frontend/src/lib/draftStorage.ts"
       - "frontend/src/components/*Plugin*.tsx"
@@ -64,6 +71,7 @@ jobs:
           src/components/__tests__/PluginRichTextGate.test.tsx
           src/components/__tests__/MarkdownPluginContextMenu.test.tsx
           src/components/__tests__/EditorPanePersistence.test.tsx
+          src/components/extension-center
 
   backend:
     runs-on: ubuntu-latest
@@ -86,6 +94,22 @@ jobs:
         run: npm ci && npm run build
       - name: Plugin platform
         run: |
-          for file in plugin-backup-restore unrestricted-plugin-host unrestricted-plugin-mcp plugin-platform-routes plugin-template-unrestricted; do
+          for file in plugin-backup-restore unrestricted-plugin-host unrestricted-plugin-mcp plugin-platform-routes plugin-template-unrestricted plugin-install-requests plugin-update-recovery-matrix; do
             node --import tsx --import ./tests/setup-db-isolation.ts --test "tests/$file.test.ts"
           done
+      - name: Prepare the plugin tools as documented
+        run: |
+          npm ci --prefix ../packages/nowen-plugin-sdk
+          npm run build --prefix ../packages/nowen-plugin-sdk
+          npm ci --prefix ../packages/nowen-plugin-cli
+      - name: Every example packs, installs and runs
+        run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/plugin-examples.test.ts
+      - name: Documented plugin project from scratch
+        run: |
+          project="$RUNNER_TEMP/my-plugin"
+          node ../packages/create-nowen-plugin/bin/create-nowen-plugin.mjs "$project" --name "My Plugin" --id dev.my-plugin --description demo --author ci --template hello < /dev/null
+          cd "$project"
+          npm install --no-audit --no-fund
+          for step in validate build test pack; do npx nowen-plugin "$step"; done
+          npx tsc --noEmit
+          test -f dist/dev.my-plugin-1.0.0.nowen-plugin

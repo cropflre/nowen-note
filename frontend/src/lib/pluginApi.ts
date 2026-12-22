@@ -20,6 +20,13 @@ export interface ExtensionPlatformFeatureFlags {
   editorActions?: boolean;
   /** Installed plugins get their permissions and start at once, without a review step; absent on older servers. */
   openMode?: boolean;
+  /** Members can ask an administrator to install a plugin; absent on older servers. */
+  installRequests?: boolean;
+}
+
+export interface PluginInstallRequest {
+  id: string; pluginId: string; pluginName: string; requestedBy: string; requesterName: string | null;
+  status: "pending" | "approved" | "rejected"; decidedAt: string | null; createdAt: string;
 }
 
 export interface PluginAppPage {
@@ -195,6 +202,10 @@ export interface InstalledPlugin {
   lastError?: string | null;
   previousVersion?: string | null;
   publisher?: string | null;
+  nowenRange?: string;
+  /** Paths inside the package; shown through the server, see `ExtensionListing.pictures`. */
+  icon?: string;
+  screenshots?: string[];
   signatureState?: string;
   advisoryState?: string;
   nodeRuntimeConfirmedAt?: string | null;
@@ -256,17 +267,17 @@ export interface RegistryPlugin {
   trustLevel?: string;
   repository?: string;
 }
-export interface PluginUpdate { pluginId: string; currentVersion: string; availableVersion: string; permissionDiff: { added: string[]; addedHosts?: string[] }; confirmationRequired: boolean; advisoryState?: string }
+export interface PluginUpdate { pluginId: string; currentVersion: string; availableVersion: string; permissionDiff: { added: string[]; addedHosts?: string[]; removed?: string[] }; changelog?: Array<{ version: string; text: string }>; confirmationRequired: boolean; advisoryState?: string }
 /** Signed V2 Registry index as verified and returned by the server (optional display fields may be absent). */
 export interface RegistryIndexVersion {
   version: string; apiVersion?: number; runtime?: InstalledPlugin["runtime"]; nowen?: string; permissions?: string[];
   permissionConfig?: { externalFetchHosts?: string[] }; platforms?: string[]; runtimePlatform?: string[]; uiPlatform?: string[];
-  channel?: string; publishedAt?: string;
+  channel?: string; publishedAt?: string; changelog?: string;
 }
 export interface RegistryIndexExtension {
   author?: string;
   id: string; publisher: string; name: string; description?: string; trustLevel?: string; category?: string; categories?: string[];
-  keywords?: string[]; repository?: string; homepage?: string; license?: string; versions: RegistryIndexVersion[];
+  keywords?: string[]; repository?: string; homepage?: string; license?: string; icon?: unknown; screenshots?: unknown[]; versions: RegistryIndexVersion[];
 }
 export interface RegistryIndexDocument { extensions: RegistryIndexExtension[]; advisories?: Array<{ pluginId: string; state?: string; severity?: string; title?: string }> }
 
@@ -327,6 +338,14 @@ export const pluginApi = {
   exportData: (id: string, workspaceId: string) => request<PluginDataSnapshot>(`/plugins/data/${encodeURIComponent(id)}/export?workspaceId=${encodeURIComponent(workspaceId)}`),
   importData: (id: string, workspaceId: string, snapshot: PluginDataSnapshot, expectedDigest: string) => contributionMutation(request(`/plugins/data/${encodeURIComponent(id)}/import`, { method: "POST", body: JSON.stringify({ workspaceId, snapshot, expectedDigest }) })),
   list: () => request<InstalledPlugin[]>("/plugins"),
+  installRequests: () => request<PluginInstallRequest[]>("/plugins/install-requests"),
+  requestInstall: (pluginId: string) => request<PluginInstallRequest>("/plugins/install-requests", { method: "POST", body: JSON.stringify({ pluginId }) }),
+  rejectInstallRequest: (id: string) => request<{ success: true }>(`/plugins/install-requests/${encodeURIComponent(id)}/reject`, { method: "POST" }),
+  image: async (path: string, signal?: AbortSignal) => {
+    const response = await fetchWithAuthRefresh(`${getBaseUrl()}${path}`, { signal, headers: { Authorization: `Bearer ${getAccessToken() || ""}` } }, getBaseUrl());
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.blob();
+  },
   bundled: () => request<BundledOfficialPlugin[]>("/plugins/bundled"),
   installBundled: (id: string) => contributionMutation(request<{ success: true; plugin: InstalledPlugin }>(`/plugins/bundled/${encodeURIComponent(id)}/install`, { method: "POST" })),
   actions: () => request<Array<PluginAction & { pluginId: string; actionId: string }>>("/plugins/actions"),

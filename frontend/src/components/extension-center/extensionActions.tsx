@@ -7,7 +7,7 @@ import { pluginApi, type InstalledPlugin } from "@/lib/pluginApi";
 import { sortPermissionsByRisk, type ExtensionListing } from "@/lib/extensionCatalog";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { toast } from "@/lib/toast";
-import { describeExtensionError, PermissionList } from "./extensionCenterUi";
+import { Changelog, describeExtensionError, PermissionList } from "./extensionCenterUi";
 
 type RuntimeInfo = { runtime?: string | null; apiVersion?: number };
 
@@ -148,19 +148,31 @@ export async function updateExtension(listing: ExtensionListing, t: TFunction): 
   if (!update) { toast.info(t("extensionCenter.toast.noUpdate")); return false; }
   const added = update.permissionDiff.added || [];
   const hosts = update.permissionDiff.addedHosts || [];
+  const removed = update.permissionDiff.removed || [];
   const accepted = await confirm({
     title: t("extensionCenter.confirm.updateTitle", { name: listing.name, version: update.availableVersion }),
-    description: <div className="space-y-3 text-sm">
+    description: <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1 text-sm">
       <p className="text-tx-secondary">{update.confirmationRequired ? t("extensionCenter.confirm.updateWidened") : t("extensionCenter.confirm.updatePlain")}</p>
       {!!added.length && <div><h4 className="mb-1.5 text-xs font-semibold text-tx-primary">{t("extensionCenter.confirm.addedPermissions")}</h4>
         <PermissionList permissions={sortPermissionsByRisk(added)} highlight={new Set(added)} t={t} /></div>}
       {!!hosts.length && <p className="text-xs text-tx-secondary">{t("extensionCenter.confirm.addedHosts", { hosts: hosts.join(", ") })}</p>}
+      {!!removed.length && <div><h4 className="mb-1.5 text-xs font-semibold text-tx-primary">{t("extensionCenter.confirm.removedPermissions")}</h4>
+        <PermissionList permissions={sortPermissionsByRisk(removed)} t={t} /></div>}
+      {!!update.changelog?.length && <div><h4 className="mb-1.5 text-xs font-semibold text-tx-primary">{t("extensionCenter.detail.changelog")}</h4>
+        <Changelog entries={update.changelog} /></div>}
     </div>,
     confirmText: t("extensionCenter.confirm.updateConfirm"),
     cancelText: t("extensionCenter.confirm.cancel"),
   });
   if (!accepted) return false;
-  await pluginApi.applyUpdate(sourceId, listing.id, update.availableVersion, update.confirmationRequired);
+  try { await pluginApi.applyUpdate(sourceId, listing.id, update.availableVersion, update.confirmationRequired); }
+  catch (error) {
+    // Say "back on the old version" only when the server confirms that is what runs now.
+    const now = (await pluginApi.list().catch(() => [])).find((plugin) => plugin.id === listing.id);
+    if (now?.status !== "enabled" || now.version !== listing.installed.version) throw error;
+    toast.error(t("extensionCenter.toast.updateRolledBack", { name: listing.name, version: now.version, reason: describeExtensionError(error, t) }));
+    return false;
+  }
   toast.success(t("extensionCenter.toast.updated", { name: listing.name }));
   return true;
 }
