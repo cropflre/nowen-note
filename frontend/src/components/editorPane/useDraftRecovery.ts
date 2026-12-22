@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import type { NoteEditorUpdatePayload, NoteEditorHandle } from "@/components/editors/types";
 import type { useAppActions } from "@/store/AppContext";
 import {
@@ -9,7 +9,9 @@ import {
 } from "@/lib/editorSplitMirror";
 import type { Note } from "@/types";
 import { toast } from "@/lib/toast";
-import { loadDraft, clearDraft, shouldOfferRestore, type NoteDraft } from "@/lib/draftStorage";
+import { discardDraft, newestKeptDraft, removeKeptDraft, reviewDraftsOnOpen, type NoteDraft } from "@/lib/draftStorage";
+import { getQueue } from "@/lib/offlineQueue";
+import { copyText } from "@/lib/clipboard";
 import { preserveNoteSyncConflictSnapshot } from "@/lib/noteSyncSafety";
 import {
   NOTE_CONFLICT_AUTO_RESOLVED_EVENT,
@@ -144,26 +146,31 @@ export function useDraftRecovery({
     };
   }, [actions, activeNoteRef, editorHandleRef]);
 
+  // Drafts are judged when a note opens. The editor writes one with every edit, so later ones belong to this session.
+  const reviewedNoteIdRef = useRef<string | null>(null);
   useEffect(() => {
-    setPendingDraft(null);
-    if (!activeNote || activeNote.isLocked || viewLockedIdsRef.current.has(activeNote.id)) return;
-    let draft: NoteDraft | null = null;
-    try { draft = loadDraft(activeNote.id); } catch { draft = null; }
-    if (!draft) return;
-    if (
-      shouldOfferRestore(
-        draft,
-        activeNote.version,
-        activeNote.updatedAt,
-        activeNote.content,
-        activeNote.title,
-      )
-    ) {
-      setPendingDraft(draft);
-    } else {
-      try { clearDraft(activeNote.id); } catch { /* ignore */ }
+    if (!activeNote || activeNote.isLocked || viewLockedIdsRef.current.has(activeNote.id) || typeof activeNote.content !== "string") {
+      reviewedNoteIdRef.current = null;
+      setPendingDraft(null);
+      return;
     }
+    const opening = reviewedNoteIdRef.current !== activeNote.id;
+    reviewedNoteIdRef.current = activeNote.id;
+    try {
+      setPendingDraft(opening
+        ? reviewDraftsOnOpen(activeNote, getQueue().some((item) => item.noteId === activeNote.id))
+        : newestKeptDraft(activeNote));
+    } catch { setPendingDraft(null); }
   }, [activeNote?.id, activeNote?.version, activeNote?.updatedAt, setPendingDraft, viewLockedIdsRef]);
+
+  /** The editor rewrites older bodies in its own form; a draft that is just that form of the note holds no edits. */
+  const dismissDraftWithoutEdits = useCallback((noteId: string, rendered: { title: string; content: string }) => {
+    setPendingDraft((draft) => {
+      if (!draft || draft.noteId !== noteId || draft.content !== rendered.content || draft.title !== rendered.title) return draft;
+      removeKeptDraft(draft);
+      return null;
+    });
+  }, [setPendingDraft]);
 
   /** 恢复本地草稿。 */
   const handleRestoreDraft = useCallback(async () => {
@@ -183,6 +190,7 @@ export function useDraftRecovery({
         content: draft.content,
         contentText: draft.contentText,
       });
+      removeKeptDraft(draft); // The save flow has it now, as a draft of its own until the server confirms.
       try { toast.success(t("editor.draftRestored") || "已恢复未保存的修改"); } catch {}
     } catch {
       // 恢复写入失败时保留草稿，由保存流程处理错误。
@@ -194,8 +202,22 @@ export function useDraftRecovery({
     const draft = pendingDraft;
     if (!draft) return;
     setPendingDraft(null);
-    try { clearDraft(draft.noteId); } catch { /* ignore */ }
-  }, [pendingDraft, setPendingDraft]);
+    try { discardDraft(draft); } catch { /* ignore */ }
+    const note = activeNoteRef.current;
+    if (note?.id === draft.noteId) setPendingDraft(newestKeptDraft(note));
+  }, [activeNoteRef, pendingDraft, setPendingDraft]);
 
-  return { handleRestoreDraft, handleDiscardDraft };
+  /** 复制草稿文字；格式与笔记不同的草稿不能直接恢复。 */
+  const handleCopyDraft = useCallback(async () => {
+    if (!pendingDraft) return;
+    if (await copyText(pendingDraft.contentText || pendingDraft.content)) toast.success(t("common.copied"));
+    else toast.error(t("common.copyFailed"));
+  }, [pendingDraft, t]);
+
+  const isRichText = (format: string | undefined) => !format || format === "tiptap-json";
+  const canRestoreDraft = !!pendingDraft && !!activeNote
+    && isRichText(activeNote.contentFormat) === (pendingDraft.contentFormat !== "plaintext" && pendingDraft.editorMode === "tiptap")
+    && (activeNote.contentFormat === "plaintext") === (pendingDraft.contentFormat === "plaintext");
+
+  return { handleRestoreDraft, handleDiscardDraft, handleCopyDraft, canRestoreDraft, dismissDraftWithoutEdits };
 }

@@ -68,7 +68,8 @@ export function installNoteUpdateSerialQueue(): void {
 
     // A pending conflict is locally durable but is not a server acknowledgement of this body.
     // Never let the editor clear the only recoverable draft for that state.
-    if ((saved.result as Note & { __syncPending?: boolean }).__syncPending !== true) {
+    const { __syncPending, __offlineQueued } = saved.result as Note & { __syncPending?: boolean; __offlineQueued?: boolean };
+    if (__syncPending !== true && __offlineQueued !== true) {
       // EditorPane and other callers historically clear drafts by noteId after their Promise
       // resolves. All coalesced callers receive this same latest result, so record the exact
       // authoritative body first. draftStorage will refuse a late caller's cleanup if a newer

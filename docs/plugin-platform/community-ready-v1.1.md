@@ -14,8 +14,9 @@ V1.1 的 Node Action 是 **Trusted Plugin Runtime**。子进程隔离负责崩�
 
 ## 开发工具
 
+创建项目见[插件作者指南](./plugin-author-guide-v16.md#开发流程)，之后在项目目录里运行：
+
 ```bash
-npm create nowen-plugin
 npx nowen-plugin validate
 npx nowen-plugin build
 npx nowen-plugin doctor

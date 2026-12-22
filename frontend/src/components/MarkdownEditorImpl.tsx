@@ -241,6 +241,7 @@ import {
   getDefaultMdSlashItems,
 } from "@/components/MarkdownSlashMenu";
 import { useMarkdownEditorActions } from "@/components/editor-actions/markdownEditorActions";
+import MarkdownPluginContextMenu, { type MarkdownPluginContextMenuHandle } from "@/components/MarkdownPluginContextMenu";
 import { useAIAssistantAnchor, type AIApplyOutcome } from "@/hooks/useAIAssistantAnchor";
 import { createMarkdownEditorActionAdapter } from "@/lib/editorActions/markdownAdapter";
 import { applyCodeMirrorLineEdits, revealCodeMirrorLines, revealPreviewLines } from "@/lib/codeMirrorLineEdits";
@@ -921,6 +922,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const editorActions = useMarkdownEditorActions(viewRef, { noteId: note.id, editable, guest: isGuest, trashed: Boolean(note.isTrashed), aiAvailable });
 
   const pluginSlashCommands = usePluginSlashCommands();
+  const pluginContextMenuRef = useRef<MarkdownPluginContextMenuHandle | null>(null);
   const slashItems: MdSlashItem[] = useMemo(
     () => [
       ...getDefaultMdSlashItems(tr as unknown as (key: string) => string, {
@@ -1744,6 +1746,10 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
         // ͼƬ / ���� ճ�� & ��ק���� TiptapEditor ��Ϊ����
         EditorView.domEventHandlers({
+          contextmenu(event, view) {
+            if (!view.state.facet(EditorView.editable) || window.matchMedia("(max-width: 767px)").matches) return false;
+            return pluginContextMenuRef.current?.open(event, view) ?? false;
+          },
           click(event, view) {
             if (!editable) return false;
             const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
@@ -3221,6 +3227,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         view={viewRef.current}
         onClose={() => setSlashState(emptySlashState)}
       />
+      {!isGuest && <MarkdownPluginContextMenu ref={pluginContextMenuRef} />}
 
       <AttachmentLibraryPicker
         key={note.id}

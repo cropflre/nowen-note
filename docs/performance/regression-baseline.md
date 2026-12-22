@@ -19,3 +19,14 @@ node --test scripts/tests/release-ci-coverage.test.mjs
 | 编辑器 | 首屏同步运行拆分分析，1 万或 10 万字长文末尾连续输入重建首段，或自动保存重复、丢字、串到另一篇笔记 |
 
 在 Actions 的 `frontend-loading-report-<提交 SHA>` 归档中查看 `performance-baseline.json` 和构建报告，保留 14 天。用例耗时包含测试环境和断言开销，比较时请使用相同运行环境并多次复测。列表和长文用例在 jsdom 中运行，检查渲染工作量和数据正确性。真实输入延迟、磁盘升级和整库遍历需按[性能验收记录](../releases/v1.6.7-performance.md)另行测量。
+
+## 启动实际下载的脚本
+
+`verify:bundle` 只统计入口文件的静态引用。启动真正下载的脚本用生产构建和真实浏览器测量，上限写在 `frontend/e2e/startup-scripts-budget.json`：
+
+```sh
+npm --prefix frontend run build
+(cd frontend && npx playwright test --config playwright.startup-scripts.config.ts)
+```
+
+同一份用例还会逐个打开 15 个内置模块，并确认隐藏的模块在启动时不下载代码、不请求接口。模块清单在 `frontend/src/lib/builtinModules.ts`。

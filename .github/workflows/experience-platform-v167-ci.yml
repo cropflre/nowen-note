@@ -1,0 +1,125 @@
+name: Experience and Platform 1.6.7 CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "release/**"]
+    paths: &paths
+      - ".github/workflows/experience-platform-v167-ci.yml"
+      - "backend/src/routes/system-diagnostics.ts"
+      - "backend/src/services/database-check.ts"
+      - "backend/tests/system-diagnostics.test.ts"
+      - "frontend/src/lib/systemDiagnostics.ts"
+      - "frontend/src/lib/syncLocalApi.ts"
+      - "frontend/src/lib/navigationVisibility.ts"
+      - "frontend/src/lib/appAppearance.ts"
+      - "frontend/src/index.css"
+      - "frontend/tailwind.config.cjs"
+      - "frontend/src/lib/__tests__/systemDiagnostics.test.ts"
+      - "frontend/src/components/settings/**"
+      - "frontend/src/components/__tests__/PreferencesPanel.test.tsx"
+      - "backend/src/plugins/**"
+      - "backend/src/routes/plugins.ts"
+      - "backend/src/services/backup*.ts"
+      - "backend/src/runtime/backup-restore-large-archive.ts"
+      - "backend/tests/*plugin*.test.ts"
+      - "packages/nowen-mcp/**"
+      - "packages/create-nowen-plugin/**"
+      - "packages/nowen-plugin-cli/**"
+      - "packages/nowen-plugin-sdk/**"
+      - "examples/plugins/**"
+      - "backend/tests/helpers/signedRegistryFixture.ts"
+      - "backend/src/services/notificationListing.ts"
+      - "frontend/src/components/extension-center/**"
+      - "frontend/src/lib/*lugin*.ts"
+      - "frontend/src/lib/draftStorage.ts"
+      - "frontend/src/components/*Plugin*.tsx"
+      - "frontend/src/components/editorPane/**"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Sidebar presets, diagnostics, text contrast and keyboard use
+        run: >-
+          npx vitest run
+          src/lib/__tests__/navigationVisibility.test.ts
+          src/lib/__tests__/systemDiagnostics.test.ts
+          src/lib/__tests__/appAppearanceContrast.test.ts
+          src/components/__tests__/PreferencesPanel.test.tsx
+          src/components/__tests__/NewNoteImmediateEditContract.test.ts
+          src/components/__tests__/LazyCommandPaletteRuntime.test.tsx
+          src/components/__tests__/KnowledgeTreeDragDrop.test.tsx
+          src/hooks/__tests__/useContextMenu.keyboard.test.tsx
+          src/components/settings/__tests__/DiagnosticsPanel.test.tsx
+      - name: Plugin host, plugin UI and draft recovery
+        run: >-
+          npx vitest run
+          src/lib/__tests__/unrestrictedPluginHost.test.ts
+          src/lib/__tests__/pluginUiRegistry.test.ts
+          src/lib/__tests__/pluginEditorContent.test.ts
+          src/lib/__tests__/draftStorage.conflict.test.ts
+          src/components/__tests__/PluginSlotRenderer.test.tsx
+          src/components/__tests__/PluginRichTextGate.test.tsx
+          src/components/__tests__/MarkdownPluginContextMenu.test.tsx
+          src/components/__tests__/EditorPanePersistence.test.tsx
+          src/components/__tests__/SyncIndicator.test.tsx
+          src/lib/__tests__/noteSyncSafety.integration.test.ts
+          src/components/extension-center
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Administrator diagnostics
+        run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/system-diagnostics.test.ts
+      - name: Build the embedded MCP server
+        working-directory: packages/nowen-mcp
+        run: npm ci && npm run build
+      - name: Plugin platform
+        run: |
+          for file in plugin-backup-restore unrestricted-plugin-host unrestricted-plugin-mcp plugin-platform-routes plugin-template-unrestricted plugin-install-requests plugin-update-recovery-matrix; do
+            node --import tsx --import ./tests/setup-db-isolation.ts --test "tests/$file.test.ts"
+          done
+      - name: Prepare the plugin tools as documented
+        run: |
+          npm ci --prefix ../packages/nowen-plugin-sdk
+          npm run build --prefix ../packages/nowen-plugin-sdk
+          npm ci --prefix ../packages/nowen-plugin-cli
+      - name: Every example packs, installs and runs
+        run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/plugin-examples.test.ts
+      - name: Documented plugin project from scratch
+        run: |
+          project="$RUNNER_TEMP/my-plugin"
+          node ../packages/create-nowen-plugin/bin/create-nowen-plugin.mjs "$project" --name "My Plugin" --id dev.my-plugin --description demo --author ci --template hello < /dev/null
+          cd "$project"
+          npm install --no-audit --no-fund
+          for step in validate build test pack; do npx nowen-plugin "$step"; done
+          npx tsc --noEmit
+          test -f dist/dev.my-plugin-1.0.0.nowen-plugin

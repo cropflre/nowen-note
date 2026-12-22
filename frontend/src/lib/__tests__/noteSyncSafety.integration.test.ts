@@ -7,7 +7,7 @@ import {
   installNoteSyncSafety,
   NOTE_SYNC_PENDING_EVENT,
 } from "@/lib/noteSyncSafety";
-import { getQueue } from "@/lib/offlineQueue";
+import { enqueue, getQueue } from "@/lib/offlineQueue";
 
 const INSTALL_KEY = "__NOWEN_NOTE_SYNC_SAFETY_V1__";
 const realGetNote = api.getNote;
@@ -54,6 +54,45 @@ afterEach(() => {
 });
 
 describe("installed note sync safety", () => {
+  const transport = api as unknown as Record<"getNote" | "updateNote", unknown>;
+  const queued = (body: Record<string, unknown>) => enqueue({
+    type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT", body,
+  });
+  const save = () => api.updateNote("note-1", {
+    version: 4, title: "Title", content: "AB", contentText: "AB", contentFormat: "markdown",
+  });
+
+  it("DCC-004: a confirmed save drops the older failed upload it contains, so replay cannot invent a conflict copy", async () => {
+    transport.getNote = vi.fn();
+    transport.updateNote = vi.fn().mockResolvedValue(note(5, "AB"));
+    installNoteSyncSafety();
+    queued({ version: 4, title: "Title", content: "A", contentText: "A", writeSource: "live-autosave", encryptedBlocksVersion: 1 });
+    await save();
+    expect(getQueue()).toEqual([]);
+  });
+
+  it("DCC-004: a confirmed save keeps queued changes it does not contain", async () => {
+    transport.getNote = vi.fn();
+    transport.updateNote = vi.fn().mockImplementation(async () => {
+      queued({ version: 4, title: "Title", content: "ABC", contentText: "ABC" });
+      return note(5, "AB");
+    });
+    installNoteSyncSafety();
+    queued({ version: 4, title: "Title", content: "A", contentText: "A", writeSource: "live-autosave", encryptedBlocksVersion: 1 });
+    await save();
+    expect(getQueue()).toHaveLength(1);
+    expect(getQueue()[0].body).toMatchObject({ content: "ABC" });
+  });
+
+  it("DCC-004: a confirmed save keeps a queued pin change", async () => {
+    transport.getNote = vi.fn();
+    transport.updateNote = vi.fn().mockResolvedValue(note(5, "AB"));
+    installNoteSyncSafety();
+    queued({ version: 4, title: "Title", content: "A", isPinned: 1 });
+    await save();
+    expect(getQueue()).toHaveLength(1);
+  });
+
   it("returns a complete local-pending note instead of reporting an optimistic response as saved", async () => {
     const transportUpdate = vi.fn().mockResolvedValue(note(4, "local body"));
     (api as any).getNote = vi.fn().mockResolvedValue(note(4));

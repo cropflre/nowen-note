@@ -1,4 +1,14 @@
 {
+  "builtinModules": {
+    "loading": "Loading {{name}}…",
+    "failed": "{{name}} could not be opened",
+    "failedHint": "Other pages keep working and changes that have not synced yet are still here. Try again; if it keeps failing, reload the page or reopen the app.",
+    "retry": "Try again",
+    "reload": "Reload page"
+  },
+  "markdownPluginMenu": {
+    "pasteBlocked": "The browser does not allow reading the clipboard. Paste with Ctrl/⌘+V."
+  },
   "clipper": {
     "localMode": "Use local mode",
     "resumeError": "Could not verify the local account. Check the desktop service and account status, then retry.",
@@ -798,12 +808,16 @@
     "savingStatus": "Saving...",
     "savedStatus": "Saved",
     "saveFailedStatus": "Save failed",
+    "queuedStatus": "Saved here, not uploaded",
+    "queuedHint": "Your changes are saved on this device but not uploaded to the server yet. Click to retry now.",
+    "conflictHint": "This note was also changed on another device. Click to resolve: the server version is kept and yours is saved as a conflict copy.",
+    "conflictCopySaved": "Another device changed this note. The server version is now shown and yours was saved as a conflict copy.",
+    "conflictUnresolved": "The conflict is not resolved yet. Your content is still saved on this device. Try again later.",
     "saveFailedDraftKept": "Network unstable. Your changes are saved locally and will be synced when network recovers.",
     "draftFound": "Unsaved changes detected",
     "draftRestore": "Restore",
     "draftDiscard": "Discard",
     "draftRestored": "Unsaved changes restored",
-    "queuedStatus": "Queued",
     "offlineStatus": "Offline",
     "queued": "Saved locally, will sync when online",
     "offline": "Currently offline",
@@ -5589,7 +5603,10 @@
     "issue_mentioned": "mentioned you in an issue",
     "issue_closed": "closed an issue",
     "issue_reopened": "reopened an issue",
-    "task_assigned": "assigned a team task to you"
+    "task_assigned": "assigned a team task to you",
+    "plugin_install_requested": "requested a plugin installation",
+    "plugin_install_approved": "approved your plugin request",
+    "plugin_install_rejected": "declined your plugin request"
   },
   "voice": {
     "title": "Voice memo",
@@ -6538,7 +6555,10 @@
       "loading": "Loading plugin details…",
       "settingsSaved": "Settings saved",
       "secretSaved": "Saved securely; type to replace",
-      "secretHint": "Secrets are stored encrypted on the server and never shown again."
+      "secretHint": "Secrets are stored encrypted on the server and never shown again.",
+      "changelog": "Release notes",
+      "screenshots": "Screenshots",
+      "screenshot": "Screenshot {{number}}"
     },
     "confirm": {
       "installTitle": "Install “{{name}}”?",
@@ -6560,7 +6580,7 @@
       "nodeConfirm": "Accept the Node risk and install",
       "unrestrictedWarning": "An open plugin runs directly inside Nowen without a sandbox or permission limits and can reach all data on the server. Only use sources you fully trust.",
       "declarativeNote": "This is a declarative no-code extension: it runs no code and cannot request data permissions.",
-      "appNote": "This is an isolated app: its UI runs in a sandboxed frame and reaches granted data only through controlled APIs.",
+      "appNote": "This is an isolated app: its UI runs in a sandboxed frame and reaches granted data only through controlled APIs. Its UI can still send the data it can read to outside servers through the browser's peer-to-peer connections (WebRTC). Nowen cannot block this, so install only from sources you trust.",
       "sandboxNote": "The plugin code runs in a sandbox and can only call host APIs you grant.",
       "disableTitle": "Disable “{{name}}”?",
       "disableBody": "Disabling removes its features from the interface. Data and layouts are kept, and you can enable it again anytime.",
@@ -6569,7 +6589,8 @@
       "uninstallRetainBody": "App data for all users and workspaces is kept and restored when the same plugin from the same publisher is reinstalled.",
       "uninstallDeleteTitle": "Delete “{{name}}” data and uninstall?",
       "uninstallDeleteBody": "This deletes the app's data for all users and workspaces and cannot be undone.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "removedPermissions": "Permissions no longer needed"
     },
     "toast": {
       "installed": "Installed “{{name}}”. Approve its permissions to enable it.",
@@ -6578,7 +6599,8 @@
       "updated": "“{{name}}” was updated",
       "uninstalled": "Uninstalled “{{name}}”",
       "granted": "Granted permissions for “{{name}}”",
-      "noUpdate": "No update is available, or the version is pinned."
+      "noUpdate": "No update is available, or the version is pinned.",
+      "updateRolledBack": "“{{name}}” could not be updated and still runs {{version}}: {{reason}}"
     },
     "error": {
       "generic": "Action failed: {{message}}",
@@ -6878,6 +6900,19 @@
           }
         }
       }
+    },
+    "request": {
+      "heading": "Install requests ({{count}})",
+      "from": "Requested by {{name}} on {{date}}",
+      "review": "Review and install",
+      "reject": "Decline",
+      "missing": "This plugin is not in the current catalog",
+      "hint": "Only administrators can install plugins. Send a request and you will be notified when it is handled.",
+      "send": "Request install",
+      "sent": "Install request for “{{name}}” sent",
+      "pending": "Requested. Waiting for an administrator",
+      "rejected": "Your last request was declined",
+      "rejectedToast": "Declined the install request for “{{name}}”"
     }
   },
   "editorActions": {
@@ -7437,6 +7472,35 @@
     }
   },
   "preferences": {
+    "presets": {
+      "title": "Sidebar presets",
+      "hint": "Presets only change which entries the sidebar shows. Order and data stay the same, and hidden features still open from search, links and notifications.",
+      "current": "Current: {{name}}",
+      "undo": "Undo switch",
+      "custom": {
+        "name": "Custom"
+      },
+      "minimal": {
+        "name": "Minimal notes",
+        "description": "Just notes, favorites and trash"
+      },
+      "knowledge": {
+        "name": "Knowledge",
+        "description": "Adds files, mind maps and AI chat"
+      },
+      "office": {
+        "name": "Office",
+        "description": "Adds tasks, issues, files, shares and notifications"
+      },
+      "personal": {
+        "name": "Personal life",
+        "description": "Adds daily records, tasks and finance"
+      },
+      "full": {
+        "name": "Everything",
+        "description": "Shows all 15 entries"
+      }
+    },
     "codeAndProtection": "Code blocks and protection",
     "toolbarAndEditing": "Toolbar and editing behavior",
     "title": "Preferences",
@@ -8261,6 +8325,113 @@
       "revertConfirm": "Revert {{count}} entries from \"{{filename}}\"? They will be soft-deleted, balances rolled back, and you can re-import later.",
       "revertedToast": "Batch reverted ({{count}} entries rolled back)",
       "batchStats": "{{imported}} imported · {{dup}} dup · {{neutral}} skipped"
+    }
+  },
+  "diagnostics": {
+    "tab": "Diagnostics",
+    "checking": "Checking…",
+    "loadFailed": "The check did not finish. Please check again",
+    "summaryOk": "No problems found",
+    "summaryProblems": "{{count}} item(s) need attention",
+    "refresh": "Check again",
+    "adminTitle": "Server (administrators only)",
+    "syncRequested": "Sync started. Results update in a few seconds",
+    "actionFailed": "That did not work. Please try again later",
+    "checkRateLimited": "Just checked. Please try again in a minute",
+    "status": {
+      "ok": "OK",
+      "attention": "Attention",
+      "error": "Problem",
+      "unknown": "Unknown"
+    },
+    "items": {
+      "version": "Version",
+      "login": "Sign-in",
+      "server": "Server connection",
+      "localDatabase": "Local data",
+      "pending": "Changes waiting to upload",
+      "attachments": "Attachments",
+      "conflicts": "Unresolved conflicts",
+      "lastSync": "Last sync",
+      "databaseCheck": "Database check",
+      "dataDir": "Free space in data folder",
+      "attachmentStorage": "Attachment storage",
+      "backup": "Latest backup"
+    },
+    "actions": {
+      "syncNow": "Sync now",
+      "retryAttachments": "Retry attachments",
+      "relogin": "Sign in again",
+      "openConflicts": "Open conflicts",
+      "runDatabaseCheck": "Start check"
+    },
+    "report": {
+      "open": "Export report",
+      "title": "Report preview",
+      "privacy": "Contains only versions, states, counts and times. Note text, titles, file names, email addresses, passwords, tokens and server addresses are not included.",
+      "save": "Save file",
+      "copy": "Copy",
+      "saved": "Saved {{name}}",
+      "saveFailed": "Could not save. Use Copy instead"
+    },
+    "messages": {
+      "versionOk": "App {{client}}, server {{server}}",
+      "versionClientOnly": "App {{client}}. The server version is not available right now",
+      "versionMismatch": "App {{client}}, server {{server}}. The versions are far apart; update both to the same version",
+      "loginOk": "Signed in",
+      "loginExpired": "Your sign-in has expired. Sync continues after you sign in again, and local changes are kept",
+      "loginLocal": "Using this device only, not signed in to a server",
+      "loginUnknown": "The server cannot be reached, so this cannot be confirmed",
+      "serverOk": "Connected, responded in {{ms}} ms",
+      "serverSlow": "Connected, but slow to respond ({{ms}} ms)",
+      "serverNotConfigured": "No sync server is set. Notes are kept on this device only",
+      "deviceOffline": "This device is offline. Changes are saved here and sync once you are back online",
+      "serverBadResponse": "Connected, but the reply was not valid (status {{status}}). Check the server address or reverse proxy",
+      "serverTimeout": "The server did not respond in time. It may be restarting or overloaded",
+      "serverUnreachable": "This device is online but cannot reach the server. Check that the server is running and its address has not changed",
+      "localDatabaseOk": "Opens normally, using {{size}}",
+      "localDatabaseOkNoSize": "Opens normally",
+      "localDatabaseError": "The local database cannot be opened. Do not clear app data; export a report first",
+      "browserCacheUnavailable": "The browser offers no offline cache, so notes are unavailable offline. This happens in private windows or when site data is blocked",
+      "notAvailable": "Not available right now",
+      "pendingNone": "Everything is uploaded",
+      "pendingSome": "{{count}} change(s) waiting to upload",
+      "pendingPaused": "Sync is off. {{count}} change(s) are kept on this device and upload when sync is turned on again",
+      "attachmentsNone": "No attachments waiting or failed",
+      "attachmentsWaiting": "{{upload}} waiting to upload, {{download}} waiting to download",
+      "attachmentsFailed": "{{failed}} attachment(s) failed; {{upload}} waiting to upload and {{download}} to download",
+      "conflictsNone": "No conflicts",
+      "conflictsSome": "{{count}} conflict(s) need you to choose a version",
+      "syncOff": "Sync is off",
+      "syncFailed": "The latest sync did not finish: {{reason}}. Last success: {{time}}",
+      "syncFailedNever": "Sync has not succeeded yet: {{reason}}",
+      "lastSyncAt": "Last successful sync: {{time}}",
+      "webLive": "The web app works directly on the server, so no separate sync is needed",
+      "neverSynced": "No sync has finished yet",
+      "databaseCheckIdle": "Start a check to scan the database. Large databases take a while",
+      "databaseCheckOk": "The database is healthy. The check took {{ms}} ms",
+      "databaseCheckCorrupt": "The database may be damaged. Stop writing, make a copy, then restore the latest backup",
+      "databaseCheckIncomplete": "The check did not finish. Please try again later",
+      "dataDirOk": "{{size}} free",
+      "dataDirLow": "Only {{size}} left. Free up space soon; saving fails once it is full",
+      "attachmentStorageOk": "Reading and writing work",
+      "attachmentStorageError": "Attachment storage cannot be read or written, so uploads fail. Check disk permissions or object storage settings",
+      "backupOk": "Last successful backup: {{time}}",
+      "backupStale": "Last success was {{time}}, which is past the scheduled backup time",
+      "backupNever": "No backup yet. Turn on automatic backups in Data Management",
+      "backupFailed": "The latest backup failed: {{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "no network",
+      "SERVER_ERROR": "server error",
+      "AUTH_EXPIRED": "sign-in expired",
+      "VERSION_CONFLICT": "the same content changed on both sides",
+      "ACCESS_REVOKED": "workspace access was removed",
+      "SCOPE_FORBIDDEN": "no write permission",
+      "DATA_STRUCTURE": "the folder structures do not match",
+      "VALIDATION_FAILED": "content verification failed",
+      "PUSH_FAILED": "some changes could not be uploaded",
+      "UNKNOWN": "unknown cause"
     }
   },
   "logs": {
@@ -9135,6 +9306,7 @@
       "users": "Manage members, roles, and registration access",
       "workspaces": "Organize shared workspaces and team collaboration",
       "extensions": "Control extension sources, runtime policies, and recovery",
+      "diagnostics": "Check connection, sign-in, sync, attachments and local data, with the cause and next step when something is wrong",
       "logs": "Inspect redacted error logs, operation history, and client diagnostics in one place",
       "download": "Grab desktop & mobile installers with fast mirrors",
       "ecosystem": "Nowen Video, NowenReader, NOWEN Bookmarks & WeChat Mini Program",

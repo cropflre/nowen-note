@@ -8,6 +8,7 @@ import { pushAppPathState } from "@/lib/appPathNavigation";
 import type { BuiltinNavigation, ExtensionCategory, ExtensionListing, PermissionRisk } from "@/lib/extensionCatalog";
 import { permissionRisk } from "@/lib/extensionCatalog";
 import { cn } from "@/lib/utils";
+import { ExtensionPicture } from "./ExtensionPicture";
 import type { ViewMode } from "@/types";
 
 /** i18next treats ":" as a namespace separator, so permission IDs are keyed with underscores. */
@@ -96,15 +97,24 @@ const BUILTIN_ICON: Record<string, React.ComponentType<{ size?: number }>> = {
   dashboard: LayoutDashboard, studio: WandSparkles, tasks: CheckSquare, diary: CalendarDays, mindmaps: BrainCircuit, "ai-chat": Sparkles, finance: Wallet,
 };
 
-export function ExtensionIcon({ listing, size = "md" }: { listing: Pick<ExtensionListing, "kind" | "id" | "category">; size?: "sm" | "md" | "lg" }) {
+export function ExtensionIcon({ listing, size = "md" }: { listing: Pick<ExtensionListing, "kind" | "id" | "category" | "pictures">; size?: "sm" | "md" | "lg" }) {
   const Icon = (listing.kind === "builtin" && BUILTIN_ICON[listing.id]) || CATEGORY_ICON[listing.category];
   return <span aria-hidden className={cn(
     "inline-flex shrink-0 items-center justify-center ring-1 ring-inset",
     size === "lg" ? "h-12 w-12 rounded-xl" : size === "sm" ? "h-9 w-9 rounded-xl" : "h-10 w-10 rounded-xl",
     CATEGORY_TONE[listing.category],
   )}>
-    <Icon size={size === "lg" ? 22 : size === "sm" ? 16 : 18} />
+    <ExtensionPicture path={listing.pictures?.icon} alt="" className="h-full w-full rounded-[inherit] object-cover"
+      fallback={<Icon size={size === "lg" ? 22 : size === "sm" ? 16 : 18} />} />
   </span>;
+}
+
+/** Release notes are third-party text: always plain, never rendered as HTML or Markdown. */
+export function Changelog({ entries }: { entries: ReadonlyArray<{ version: string; text: string }> }) {
+  return <ul className="space-y-2.5">{entries.map((entry) => <li key={entry.version}>
+    <p className="text-xs font-semibold text-tx-primary">v{entry.version}</p>
+    <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-tx-secondary">{entry.text}</p>
+  </li>)}</ul>;
 }
 
 export function runtimeLabel(listing: Pick<ExtensionListing, "kind" | "runtime" | "apiVersion">, t: TFunction): string {

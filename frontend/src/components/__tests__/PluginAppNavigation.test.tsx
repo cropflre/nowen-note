@@ -2,7 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PluginAppNavigation } from "../PluginApps";
+import { PluginAppNavigation } from "../PluginAppNavigation";
 
 const pinnedPages = vi.hoisted(() => ({ current: [] as Array<{ runtimeId: string; title: string; route: string }> }));
 

@@ -186,6 +186,22 @@ describe("knowledge tree native drag and drop", () => {
     expect(mock.reorder).not.toHaveBeenCalled();
   });
 
+  it("takes the focus into the move panel, closes on Escape and returns the focus", async () => {
+    nodes = [node("folder", null, 0, true), node("doc", null, 1, false)];
+    if (!host.isConnected) document.body.appendChild(host);
+    await act(async () => root.render(<KnowledgeTreePanel />));
+    const opener = host.querySelector<HTMLButtonElement>("[data-knowledge-tree-node-id] button")!;
+    opener.focus();
+    await act(async () => { mock.onMove?.(nodes[1]); });
+    const panel = host.querySelector<HTMLElement>("[data-knowledge-tree-move-panel]")!;
+    expect(document.activeElement).toBe(panel);
+    // Inside the scrolling list the panel would sit above the visible area once the tree is scrolled.
+    expect(panel.closest(".overflow-y-auto")).toBeNull();
+    await act(async () => { panel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(host.querySelector("[data-knowledge-tree-move-panel]")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("sorts MovePanel with folders first, reacts to sort mode changes, supports search and shrink-0 icons", async () => {
     nodes = [
       { ...node("root-a", null, 0, true), title: "A01-包工包料", createdAt: "2025-01-01T00:00:00.000Z" },

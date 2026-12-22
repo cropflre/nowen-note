@@ -930,8 +930,12 @@ app.get("/diagnostics", async (c) => {
   }
   const activePendingDownloads = Math.max(0, offline.attachments.pendingDownloads - offline.attachments.deferredDownloads);
   const activeFailedDownloads = Math.max(0, offline.attachments.failedDownloads - offline.attachments.deferredFailedDownloads);
+  const localDatabase = {
+    sizeBytes: Number(db.pragma("page_count", { simple: true })) * Number(db.pragma("page_size", { simple: true })),
+  };
   return c.json({
     offline,
+    localDatabase,
     attachmentUploads,
     pendingAttachments: pendingUploads + (attachmentUploads?.unconfirmed ?? 0) + activePendingDownloads + activeFailedDownloads + offline.attachments.missingFiles,
     profileId: active?.id ?? null,

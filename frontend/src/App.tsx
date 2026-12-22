@@ -14,13 +14,12 @@ import { openAIMemory } from "@/lib/aiMemory";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { useTranslation } from "react-i18next";
 import Sidebar from "@/components/Sidebar";
-import WorkspaceIssues from "@/components/issues/WorkspaceIssues";
-import NotificationCenter from "@/components/issues/NotificationCenter";
+import NotificationCenterHost from "@/components/issues/NotificationCenterHost";
 import CommentManagementCenter from "@/components/CommentManagementCenter";
 import { openNoteComment } from "@/lib/noteCommentNavigation";
 import { openWorkspaceIssue, parseIssueAppPath } from "@/lib/workspaceIssueNavigation";
 import NavRail from "@/components/NavRail";
-import SettingsModal from "@/components/SettingsModal";
+import type { SettingsModalProps } from "@/components/SettingsModal";
 import { useRailMode } from "@/hooks/useRailMode";
 import { useMobileRailHidden } from "@/hooks/useMobileRailHidden";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
@@ -44,17 +43,13 @@ import { NovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
 import { PluginEditorSidebarHost } from "@/components/PluginEditorSidebarHost";
 import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
-import TaskCenter from "@/components/TaskCenter";
-import TrashPage from "@/features/trash/TrashPage";
-import MindMapCenter from "@/components/MindMapEditor";
+import BuiltinModuleView, { LoadOnDemand } from "@/components/BuiltinModuleView";
+import type { MindMapCenterProps } from "@/components/MindMapEditor";
 import SheetEditor from "@/components/SheetEditor";
+// 设置包含备份、同步、AI 等全部管理页面，是启动包里最大的一块，打开时才加载。
+const loadSettings = () => import("@/components/SettingsModal");
 // Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
 const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
-const FinancePage = React.lazy(() => import("@/features/finance/FinancePage"));
-import AIChatPanel from "@/components/AIChatPanel";
-import DiaryCenter from "@/components/DiaryCenter";
-import FileManager from "@/components/FileManager";
-import ShareManagementPage from "@/components/ShareManagementPage";
 import SharedNoteView from "@/components/SharedNoteView";
 import NotebookShareJoinView from "@/components/NotebookShareJoinView";
 import McpOAuthConsent from "@/components/McpOAuthConsent";
@@ -74,6 +69,7 @@ import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { listenForMobileTaskWidgetOpen } from "@/lib/mobileTaskWidget";
 import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
+import { requestNewNoteTitleFocus } from "@/lib/noteTitleFocus";
 import {
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
   type KnowledgeTreeRevealNoteDetail,
@@ -113,7 +109,6 @@ import { isAccountLoginHistorySupported, saveAccountLoginHistory } from "@/lib/a
 import SidebarSearchExperienceBridge from "@/components/SidebarSearchExperienceBridge";
 import FloatingLayerHost from "@/components/FloatingLayerHost";
 import HtmlAttachmentConvertHost from "@/components/HtmlAttachmentConvertHost";
-import PluginApps from "@/components/PluginApps";
 import { parsePluginAppPath } from "@/lib/pluginApps";
 import { isNativeClientRuntime, stripServerBasePath } from "@/lib/serverUrl";
 import { reportBootStage } from "@/lib/bootSplash";
@@ -734,14 +729,17 @@ function AppLayout() {
     return () => window.removeEventListener("nowen:open-settings", onOpen);
   }, []);
 
+  const activeNoteId = state.activeNote?.id;
   // 离线队列入队事件 → 把 syncStatus 切到 "queued"（让 UI 展示"已暂存"而非"已同步"）
   useEffect(() => {
-    const onQueued = () => {
+    const onQueued = (event: Event) => {
+      const noteId = (event as CustomEvent<{ noteId?: string } | undefined>).detail?.noteId;
+      if (noteId && noteId !== activeNoteId) return;
       actions.setSyncStatus("queued");
     };
     window.addEventListener("nowen:offline-queued", onQueued);
     return () => window.removeEventListener("nowen:offline-queued", onQueued);
-  }, [actions]);
+  }, [actions, activeNoteId]);
 
   useEffect(() => {
     const off = realtime.on("open", () => {
@@ -912,6 +910,7 @@ function AppLayout() {
     try {
       const { api } = await import("@/lib/api");
       const note = await api.createNote({ notebookId, title: t('common.untitledNote') });
+      requestNewNoteTitleFocus();
       markNewNoteForImmediateEdit(note.id);
       actions.setActiveNote(note);
       actions.setSelectedNotebook(notebookId);
@@ -1228,41 +1227,40 @@ function AppLayout() {
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden md:pt-[var(--safe-area-top)]"
       >
       {state.viewMode === "plugin-apps" ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><BuiltinModuleView id="apps" dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
       ) : state.viewMode === "trash" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
-          <TrashPage />
+          <BuiltinModuleView id="trash" />
         </div>
       ) : state.viewMode === "finance" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
-          <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">{t("finance.common.loading")}</div>}>
-            <FinancePage />
-          </React.Suspense>
+          <BuiltinModuleView id="finance" />
         </div>
       ) : isIssuesView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
-          <WorkspaceIssues key={issueRoute.issueId ?? "issues-list"} issueId={issueRoute.issueId} />
+          <BuiltinModuleView id="issues" key={issueRoute.issueId ?? "issues-list"} issueId={issueRoute.issueId} />
         </div>
       ) : isTaskView ? (
         <div className={TASK_VIEW_SHELL_CLASS}>
           {/* 移动端顶栏 */}
           <MobileTopBar />
-          <TaskCenter />
+          <BuiltinModuleView id="tasks" />
         </div>
       ) : isMindMapView ? (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <MobileTopBar />
-          <MindMapCenter routeMindMapId={null} />
+          <BuiltinModuleView<MindMapCenterProps> id="mindmaps" routeMindMapId={null} />
         </div>
       ) : isAIChatView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
-          <AIChatPanel
+          <BuiltinModuleView
+            id="ai-chat"
             onClose={() => actions.setViewMode("all")}
-            onNavigateToNote={async (noteId) => {
+            onNavigateToNote={async (noteId: string) => {
               try {
                 const { api } = await import("@/lib/api");
                 const note = await api.getNote(noteId);
@@ -1280,17 +1278,17 @@ function AppLayout() {
       ) : isDiaryView ? (
         <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
           <MobileTopBar />
-          <DiaryCenter />
+          <BuiltinModuleView id="diary" />
         </div>
       ) : isFilesView ? (
         <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
           <MobileTopBar />
-          <FileManager />
+          <BuiltinModuleView id="files" />
         </div>
       ) : isSharesView ? (
         <div className="flex-1 min-h-0 flex min-w-0 flex-col overflow-hidden">
           <MobileTopBar />
-          <ShareManagementPage />
+          <BuiltinModuleView id="shares" />
         </div>
       ) : (
         <div
@@ -1337,7 +1335,8 @@ function AppLayout() {
             {isMindMapDocumentView ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <MobileTopBar />
-                <MindMapCenter
+                <BuiltinModuleView<MindMapCenterProps>
+                  id="mindmaps"
                   documentMode
                   routeMindMapId={mindMapRoute.mindMapId}
                   onRequestClose={closeRoutedDocument}
@@ -1425,7 +1424,7 @@ function AppLayout() {
       {aiAvailable && <AICollaborationCenter />}
       {aiAvailable && siteConfig.aiMemoryEnabled && <AIMemoryCenter />}
       <CommentManagementCenter onOpenComment={handleOpenComment} />
-      <NotificationCenter onUnreadChange={setNotificationCount} onOpenComment={handleOpenComment} onOpenIssue={(issueId, workspaceId) => { openWorkspaceIssue(issueId, workspaceId); actions.setViewMode("issues"); actions.setMobileSidebar(false); }} />
+      <NotificationCenterHost onUnreadChange={setNotificationCount} onOpenComment={handleOpenComment} onOpenIssue={(issueId, workspaceId) => { openWorkspaceIssue(issueId, workspaceId); actions.setViewMode("issues"); actions.setMobileSidebar(false); }} />
 
       {/* 全局命令面板（Cmd-K / 菜单搜索 / Dock 搜索统一入口） */}
       <FloatingLayerHost />
@@ -1448,7 +1447,11 @@ function AppLayout() {
 
       <AnimatePresence>
         {settingsOpen && (
-          <SettingsModal
+          <LoadOnDemand<SettingsModalProps>
+            id="settings"
+            name={t("sidebar.settings")}
+            load={loadSettings}
+            dialog
             defaultTab={settingsTab}
             defaultPreferencesPage={settingsPreferencesPage}
             onClose={() => { setSettingsOpen(false); setSettingsPreferencesPage(undefined); }}

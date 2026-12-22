@@ -73,7 +73,8 @@ export function resolveExtensionCompatibility(input: ExtensionCompatibilityInput
 
   const signatureRequired = input.source === "registry"
     || input.source === "official"
-    || input.source === "restore"
+    // A V4 package from a backup is off until an admin enables it, who could install the same package unsigned as well.
+    || (input.source === "restore" && manifest.apiVersion !== 4)
     || input.trustLevel === "official"
     || input.trustLevel === "verified";
   if (signatureRequired && signatureState !== "verified") return denied("PLUGIN_SIGNATURE_INVALID", "V2 Registry、Official 或 Verified 插件必须通过签名验证");

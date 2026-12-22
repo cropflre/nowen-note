@@ -10,8 +10,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-accent-primary text-tx-inverse hover:bg-accent-primary/90 motion-safe:active:scale-[0.97]",
-        destructive: "bg-accent-danger text-tx-primary hover:bg-accent-danger/90 motion-safe:active:scale-[0.97]",
+        default: "bg-accent-primary text-white hover:bg-accent-primary/90 motion-safe:active:scale-[0.97]",
+        destructive: "bg-accent-danger text-white hover:bg-accent-danger/90 motion-safe:active:scale-[0.97]",
         outline: "border border-app-border bg-transparent hover:bg-app-hover text-tx-primary motion-safe:active:scale-[0.97]",
         secondary: "bg-app-elevated text-tx-primary hover:bg-app-hover motion-safe:active:scale-[0.97]",
         ghost: "hover:bg-app-hover text-tx-secondary hover:text-tx-primary motion-safe:active:scale-[0.97]",

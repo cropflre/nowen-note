@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getDb } from "../db/schema.js";
+import { checkExtensionImage, EXTENSION_IMAGE_LIMITS, extensionImageError, type ExtensionImage } from "./extensionImages.js";
 import { nowenVersionSatisfies } from "./manifest.js";
 import {
   OFFICIAL_REGISTRY_TRUST_ROOTS,
@@ -15,8 +16,10 @@ import { isEd25519PublicKey, verifyArtifactSignature } from "./signatures.js";
 import type { PluginTrustLevel } from "./types.js";
 
 export interface EcosystemSource { id: string; name: string; indexUrl: string; official: boolean; enabled: boolean; registryKeyId: string | null; registryPublicKey: string | null }
-export interface EcosystemVersion { version: string; apiVersion: 2; runtime: "sandbox-js" | "node-action" | "declarative"; artifactUrl: string; sha256: string; publisherKeyId: string; signature: string; nowen: string; permissions: string[]; permissionConfig?: { externalFetchHosts?: string[] }; platforms?: string[]; runtimePlatform?: string[]; uiPlatform?: string[]; channel?: string; publishedAt?: string }
-export interface EcosystemExtension { id: string; publisher: string; name: string; description?: string; trustLevel?: PluginTrustLevel; versions: EcosystemVersion[] }
+export interface EcosystemVersion { version: string; apiVersion: 2; runtime: "sandbox-js" | "node-action" | "declarative"; artifactUrl: string; sha256: string; publisherKeyId: string; signature: string; nowen: string; permissions: string[]; permissionConfig?: { externalFetchHosts?: string[] }; platforms?: string[]; runtimePlatform?: string[]; uiPlatform?: string[]; channel?: string; publishedAt?: string; changelog?: string }
+/** A picture listed in the signed index: `url` is below the index directory and `sha256` pins its bytes. */
+export interface EcosystemImage { url: string; sha256: string }
+export interface EcosystemExtension { id: string; publisher: string; name: string; description?: string; trustLevel?: PluginTrustLevel; icon?: EcosystemImage; screenshots?: EcosystemImage[]; versions: EcosystemVersion[] }
 export interface EcosystemIndex extends GuardedRegistryDocument {
   protocolVersion: 2;
   rootRotations?: RegistryRootRotation[];
@@ -45,6 +48,8 @@ export class EcosystemRegistry {
   private readonly metadataGuard = new RegistryMetadataGuard();
   /** In-process test harnesses may replace the network transport; production always uses the pinned HTTPS fetch. */
   transport: RegistryTransport = fetchSignedRegistry;
+  /** Recently shown catalogue pictures by digest, so scrolling does not download them again. */
+  private readonly images = new Map<string, ExtensionImage>();
 
   listSources(): EcosystemSource[] {
     const official = new Map<string, EcosystemSource>();
@@ -152,6 +157,30 @@ export class EcosystemRegistry {
     this.metadataGuard.assertCurrent(verifiedMetadata);
     this.advisories.apply(sourceId, parsed.advisories || [], trust.chain);
     return parsed;
+  }
+
+  /** Slot 0 is the icon, 1 and up are the screenshots. Official sources only; the verified index pins the bytes. */
+  async image(sourceId: string, extensionId: string, slot: number): Promise<ExtensionImage> {
+    const source = this.listSources().find((item) => item.id === sourceId && item.enabled && item.official);
+    const row = source && getDb().prepare("SELECT metadataJson FROM marketplace_cache WHERE sourceId=? AND extensionId=?")
+      .get(sourceId, extensionId) as { metadataJson: string } | undefined;
+    const extension = row ? JSON.parse(row.metadataJson) as EcosystemExtension : undefined;
+    const image = slot === 0 ? extension?.icon : Array.isArray(extension?.screenshots) ? extension.screenshots.slice(0, EXTENSION_IMAGE_LIMITS.screenshots)[slot - 1] : undefined;
+    if (!source || !image || typeof image.url !== "string" || !/^[a-f0-9]{64}$/.test(image.sha256)) throw extensionImageError("图片不存在", "PLUGIN_IMAGE_NOT_FOUND");
+    let url: URL;
+    const base = new URL(".", source.indexUrl);
+    try { url = new URL(image.url, source.indexUrl); } catch { throw extensionImageError("图片地址无效", "PLUGIN_IMAGE_NOT_FOUND"); }
+    if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.username || url.password) {
+      throw extensionImageError("图片必须来自扩展源自己的目录", "PLUGIN_IMAGE_SOURCE_DENIED");
+    }
+    const cached = this.images.get(image.sha256);
+    if (cached) return cached;
+    const bytes = await this.transport(url.href, slot === 0 ? EXTENSION_IMAGE_LIMITS.iconBytes : EXTENSION_IMAGE_LIMITS.screenshotBytes);
+    if (sha256(bytes) !== image.sha256) throw extensionImageError("图片与签名目录不一致", "REGISTRY_CHECKSUM_MISMATCH");
+    const verified = checkExtensionImage(bytes, slot);
+    if (this.images.size >= 32) this.images.delete(this.images.keys().next().value!);
+    this.images.set(image.sha256, verified);
+    return verified;
   }
 
   async download(sourceId: string, extensionId: string, requestedVersion?: string): Promise<{

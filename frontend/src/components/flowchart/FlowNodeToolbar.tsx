@@ -96,7 +96,7 @@ function NoteForm({ value, label, isMobile, onSave }: {
             {t("common.delete")}
           </button>
         )}
-        <button type="submit" className={cn("rounded-md bg-accent-primary px-3 font-medium text-tx-inverse hover:opacity-90", isMobile ? "h-10 text-sm" : "h-7 text-xs")}>
+        <button type="submit" className={cn("rounded-md bg-accent-primary px-3 font-medium text-white hover:opacity-90", isMobile ? "h-10 text-sm" : "h-7 text-xs")}>
           {t("common.save")}
         </button>
       </div>

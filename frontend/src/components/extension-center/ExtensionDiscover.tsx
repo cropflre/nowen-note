@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { ExtensionCard } from "./ExtensionCard";
 import { ExtensionCenterLayout } from "./ExtensionCenterLayout";
 import { ExtensionDetailDrawer } from "./ExtensionDetailDrawer";
+import { InstallRequestList, useInstallRequests } from "./InstallRequests";
 import { useExtensionActionRunner } from "./useExtensionActionRunner";
 import { useExtensionCatalog } from "./useExtensionCatalog";
 
@@ -104,6 +105,8 @@ export default function ExtensionDiscover({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const runner = useExtensionActionRunner(useCallback((listing: ExtensionListing) => setSelectedKey(listing.key), []));
   const online = useOnline();
+  const requesting = role.status === "ready" && state.features?.installRequests === true;
+  const installRequests = useInstallRequests(requesting);
   const listings = useMemo(
     () => (aiAvailable ? state.listings : state.listings.filter((listing) => listing.kind !== "builtin" || listing.id !== "ai-chat")),
     [aiAvailable, state.listings],
@@ -221,6 +224,16 @@ export default function ExtensionDiscover({
           ))}
         </div>
       </section>
+
+      {isAdmin && (
+        <InstallRequestList
+          requests={installRequests.requests}
+          listings={listings}
+          busy={installRequests.busy || runner.busyKey !== null}
+          onReview={(listing) => runner.run(listing, listing.primaryAction === "install" || listing.primaryAction === "review-enable" ? listing.primaryAction : "details")}
+          onReject={installRequests.reject}
+        />
+      )}
 
       {!online && <Notice tone="warning" icon={WifiOff}>{t("extensionCenter.discover.offline")}</Notice>}
       {state.sourceErrors.map((item) => (
@@ -351,6 +364,11 @@ export default function ExtensionDiscover({
             isAdmin={isAdmin}
             appPagesAvailable={appPagesAvailable}
             busy={runner.busyKey === selected.key}
+            installRequest={requesting && !isAdmin && selected.installState === "not-installed" && selected.primaryAction === "needs-admin" ? {
+              status: installRequests.requests.find((row) => row.pluginId === selected.id)?.status,
+              busy: installRequests.busy,
+              send: () => installRequests.request(selected),
+            } : undefined}
             onClose={() => setSelectedKey(null)}
             onAction={runner.run}
           />

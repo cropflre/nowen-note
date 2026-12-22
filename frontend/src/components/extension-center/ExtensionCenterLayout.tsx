@@ -10,9 +10,17 @@ import { cn } from "@/lib/utils";
 const OFFICIAL_TUTORIAL_URL = "https://nowen.cn/#/note/tutorials";
 const PLUGIN_AUTHOR_GUIDE_URL =
   "https://github.com/cropflre/nowen-note/blob/main/docs/plugin-platform/plugin-author-guide-v16.md";
-const QUICKSTART_COMMANDS = `npm create nowen-plugin
-cd my-plugin && npm install
-npx nowen-plugin validate && npx nowen-plugin build && npx nowen-plugin pack`;
+// The tools are not published to npm: unclaimed package names must not be suggested here.
+const QUICKSTART_COMMANDS = `git clone --depth 1 https://github.com/cropflre/nowen-note.git
+npm ci --prefix nowen-note/packages/nowen-plugin-sdk
+npm run build --prefix nowen-note/packages/nowen-plugin-sdk
+npm ci --prefix nowen-note/packages/nowen-plugin-cli
+node nowen-note/packages/create-nowen-plugin/bin/create-nowen-plugin.mjs my-plugin
+cd my-plugin
+npm install
+npx nowen-plugin validate
+npx nowen-plugin build
+npx nowen-plugin pack`;
 
 export type ExtensionCenterSection = "discover" | "mine" | "dashboard" | "create";
 

@@ -121,7 +121,7 @@ export default function FlowPalette({ isMobile, onAdd, onArrange, onFit }: {
                 )}
               />
             </label>
-            <button type="submit" className={cn("w-full rounded-md bg-accent-primary font-medium text-tx-inverse hover:opacity-90", isMobile ? "h-10 text-sm" : "h-7 text-xs")}>
+            <button type="submit" className={cn("w-full rounded-md bg-accent-primary font-medium text-white hover:opacity-90", isMobile ? "h-10 text-sm" : "h-7 text-xs")}>
               {t("diagram.flow.arrange")}
             </button>
           </form>

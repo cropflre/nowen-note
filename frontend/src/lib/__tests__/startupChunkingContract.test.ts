@@ -10,22 +10,23 @@ describe("startup chunking contract", () => {
     const config = source("../../../vite.config.ts");
 
     for (const runtime of [
-      "LazyAIChatPanelRuntime.tsx",
       "LazySharedNoteViewRuntime.tsx",
       "LazyCommandPaletteRuntime.tsx",
       "LazySidebarRuntime.tsx",
       "LazyNavRailRuntime.tsx",
       "LazyNoteListRuntime.tsx",
       "LazyEditorSplitViewRuntime.tsx",
-      "LazyTaskCenterRuntime.tsx",
-      "LazyMindMapEditorRuntime.tsx",
-      "LazyDiaryCenterRuntime.tsx",
-      "LazyFileManagerRuntime.tsx",
-      "LazyShareManagementPageRuntime.tsx",
       "LazyNotebookShareJoinViewRuntime.tsx",
     ]) {
       expect(config).toContain(runtime);
     }
+  });
+
+  it("loads built-in modules only through the module registry", () => {
+    const app = source("../../App.tsx");
+    const pages = [...source("../builtinModules.ts").matchAll(/import\("([^"]+)"\)/g)].map((match) => match[1]);
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages) expect(app).not.toMatch(new RegExp(`import (?!type )[^;]*"${page}"`));
   });
 
   it("does not combine first-screen UI with archive and Markdown export vendors", () => {
@@ -50,10 +51,9 @@ describe("startup chunking contract", () => {
   });
 
   it("keeps AI and public sharing implementations outside the login chunk", () => {
-    const aiRuntime = source("../../components/LazyAIChatPanelRuntime.tsx");
     const sharedRuntime = source("../../components/LazySharedNoteViewRuntime.tsx");
 
-    expect(aiRuntime).toContain('React.lazy(() => import("./AIChatReliabilityShell"))');
+    expect(source("../builtinModules.ts")).toContain('import("@/components/AIChatReliabilityShell")');
     expect(sharedRuntime).toContain('React.lazy(() => import("./SharedNoteCommentDisplayRuntime"))');
   });
 

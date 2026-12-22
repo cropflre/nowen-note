@@ -79,7 +79,7 @@ export default function FlowTextEditor({ value, frame, zoom, isMobile, onSubmit,
     return (
       <div {...isolatePointerEvents} className="absolute left-2 right-2 top-2 z-40 flex items-end rounded-xl border border-app-border bg-app-elevated p-1.5 shadow-lg" data-flow-text-editor="true">
         {textarea}
-        <button type="button" aria-label={t("common.confirm")} onClick={submit} className="ml-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-primary text-tx-inverse">
+        <button type="button" aria-label={t("common.confirm")} onClick={submit} className="ml-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-primary text-white">
           <Check size={18} />
         </button>
       </div>

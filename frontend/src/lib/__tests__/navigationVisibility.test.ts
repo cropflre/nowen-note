@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  NAVIGATION_MODULE_IDS,
+  NAVIGATION_PRESET_IDS,
+  hiddenModulesForNavigationPreset,
   isNavigationModuleVisible,
   isTaskCenterModuleVisible,
+  matchNavigationPreset,
   moveNavigationModule,
   moveNavigationModuleByOffset,
   normalizeHiddenNavigationModules,
@@ -54,5 +58,25 @@ describe("navigation visibility", () => {
     expect(hidden).toEqual(["habits", "stats"]);
     expect(isTaskCenterModuleVisible("habits", hidden)).toBe(false);
     expect(isTaskCenterModuleVisible("tasks", hidden)).toBe(true);
+  });
+});
+
+describe("sidebar presets", () => {
+  it.each([
+    ["minimal", ["all", "favorites", "trash"]],
+    ["knowledge", ["all", "favorites", "files", "mindmaps", "ai-chat", "trash"]],
+    ["office", ["all", "favorites", "tasks", "issues", "files", "shares", "notifications", "trash"]],
+    ["personal", ["all", "favorites", "diary", "tasks", "finance", "trash"]],
+    ["full", [...NAVIGATION_MODULE_IDS]],
+  ] as const)("%s shows exactly its modules", (id, expected) => {
+    const hidden = hiddenModulesForNavigationPreset(id);
+    expect(NAVIGATION_MODULE_IDS.filter((moduleId) => isNavigationModuleVisible(moduleId, hidden)).sort()).toEqual([...expected].sort());
+  });
+
+  it("recognizes each preset regardless of hidden order, and anything else as custom", () => {
+    for (const id of NAVIGATION_PRESET_IDS) {
+      expect(matchNavigationPreset(hiddenModulesForNavigationPreset(id).reverse())).toBe(id);
+    }
+    expect(matchNavigationPreset(["notifications"])).toBeNull();
   });
 });

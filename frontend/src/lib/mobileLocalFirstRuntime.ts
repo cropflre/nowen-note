@@ -310,6 +310,11 @@ async function migrateLegacyOfflineQueue(
   clearQueue();
 }
 
+async function readDatabaseSize(db:NativeDatabase):Promise<{sizeBytes:number}|undefined> {
+  const row=(await db.query<{sizeBytes:number}>("SELECT page_count*page_size AS sizeBytes FROM pragma_page_count(),pragma_page_size()"))[0];
+  return Number.isFinite(row?.sizeBytes) ? {sizeBytes:row.sizeBytes} : undefined;
+}
+
 function createNativeAdminAdapter(
   db:NativeDatabase,
   engine:MobileSyncEngine,
@@ -366,7 +371,10 @@ function createNativeAdminAdapter(
       const pendingCount=(await db.query<{count:number}>("SELECT COUNT(*) AS count FROM sync_outbox WHERE profileId=? AND status IN ('pending','failed')",[profileId]))[0]?.count||0;
       const pendingAttachments=(await db.query<{count:number}>("SELECT COUNT(*) AS count FROM attachments WHERE transferStatus IN ('pending_upload','uploading','pending_download','downloading','failed')"))[0]?.count||0;
       const conflictCount=(await db.query<{count:number}>("SELECT COUNT(*) AS count FROM sync_conflicts WHERE profileId=? AND status='unresolved'",[profileId]))[0]?.count||0;
-      return {profileId,serverUrl,deviceId,lastSeenAt:null,localCursor:state?.lastSequence||0,lastSyncAt:state?.lastSyncAt||null,lastError:state?.lastError||null,pendingMutations:pendingCount,pendingAttachments,conflictCount,pendingSample:pending,offline:await readMobileOfflineReadiness(db,attachmentStore,profileId,userId)} as T;
+      const uploads=(await db.query<{pending:number|null;failed:number|null}>("SELECT SUM(transferStatus IN ('pending_upload','uploading')) AS pending,SUM(transferStatus='failed') AS failed FROM attachments WHERE available=1"))[0];
+      const attachmentUploads={pending:uploads?.pending||0,failed:uploads?.failed||0,unconfirmed:0};
+      const localDatabase=await readDatabaseSize(db);
+      return {profileId,serverUrl,deviceId,lastSeenAt:null,localDatabase,attachmentUploads,localCursor:state?.lastSequence||0,lastSyncAt:state?.lastSyncAt||null,lastError:state?.lastError||null,pendingMutations:pendingCount,pendingAttachments,conflictCount,pendingSample:pending,offline:await readMobileOfflineReadiness(db,attachmentStore,profileId,userId)} as T;
     }
     if(path==="/scopes"){
       const rows=await db.query<Record<string,unknown>>("SELECT * FROM sync_workspace_scopes WHERE profileId=? ORDER BY workspaceName",[profileId]);

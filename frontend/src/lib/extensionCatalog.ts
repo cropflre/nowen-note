@@ -157,6 +157,10 @@ export interface ExtensionListing {
   homepage?: string;
   license?: string;
   publishedAt?: string;
+  /** Server paths of pictures from the installed package or the official source; empty keeps the category icon. */
+  pictures?: { icon?: string; screenshots: string[] };
+  /** Notes of the newest versions, newest first. */
+  changelog?: Array<{ version: string; text: string; publishedAt?: string }>;
   navigation?: BuiltinNavigation;
 }
 
@@ -236,6 +240,26 @@ function installStateOf(record?: InstalledPlugin): ExtensionInstallState {
   }
 }
 
+const MAX_SCREENSHOTS = 6;
+/** Pictures of the package that is installed win over the catalogue; other sources never supply any. */
+function picturesOf(installed?: InstalledPlugin, extension?: RegistryIndexExtension, source?: ExtensionSourceRef): ExtensionListing["pictures"] {
+  const slots = (base: string, icon: unknown, screenshots: unknown) => ({
+    icon: icon ? `${base}/0` : undefined,
+    screenshots: Array.isArray(screenshots) ? screenshots.slice(0, MAX_SCREENSHOTS).map((_item, index) => `${base}/${index + 1}`) : [],
+  });
+  if (installed && (installed.icon || installed.screenshots?.length)) return slots(`/plugins/${encodeURIComponent(installed.id)}/images`, installed.icon, installed.screenshots);
+  if (extension && source?.official && (extension.icon || extension.screenshots?.length)) {
+    return slots(`/plugins/ecosystem/images/${encodeURIComponent(source.sourceId)}/${encodeURIComponent(extension.id)}`, extension.icon, extension.screenshots);
+  }
+  return undefined;
+}
+
+function changelogOf(versions: readonly RegistryIndexVersion[]): ExtensionListing["changelog"] {
+  return versions.filter((version) => typeof version.changelog === "string" && version.changelog.trim())
+    .sort((a, b) => compareExtensionVersions(b.version, a.version)).slice(0, 5)
+    .map((version) => ({ version: version.version, text: version.changelog!.trim().slice(0, 4000), publishedAt: version.publishedAt }));
+}
+
 /** Merge verified catalogs, installed records and built-in features into one de-duplicated listing set. */
 export function buildExtensionListings(input: BuildCatalogInput): ExtensionListing[] {
   const installedById = new Map(input.installed.map((plugin) => [plugin.id, plugin]));
@@ -307,6 +331,8 @@ export function buildExtensionListings(input: BuildCatalogInput): ExtensionListi
       homepage: entry.extension.homepage || installed?.homepage,
       license: entry.extension.license || installed?.license,
       publishedAt: shown?.publishedAt,
+      pictures: picturesOf(installed, entry.extension, entry.refs[0]),
+      changelog: changelogOf(entry.extension.versions),
     });
   }
 
@@ -341,6 +367,8 @@ export function buildExtensionListings(input: BuildCatalogInput): ExtensionListi
       repository: installed.repository,
       homepage: installed.homepage,
       license: installed.license,
+      requiredNowen: installed.nowenRange,
+      pictures: picturesOf(installed),
     });
   }
 

@@ -1,4 +1,14 @@
 {
+  "builtinModules": {
+    "loading": "正在加载{{name}}…",
+    "failed": "{{name}}没能打开",
+    "failedHint": "其他页面不受影响，没有同步的修改也还在。可以重试；一直打不开时，请刷新页面或重新打开应用。",
+    "retry": "重试",
+    "reload": "刷新页面"
+  },
+  "markdownPluginMenu": {
+    "pasteBlocked": "浏览器不允许读取剪贴板，请用 Ctrl/⌘+V 粘贴。"
+  },
   "clipper": {
     "localMode": "使用本地模式",
     "resumeError": "无法验证本机账号。请检查本地服务和账号状态后重试。",
@@ -798,12 +808,16 @@
     "savingStatus": "保存中...",
     "savedStatus": "已保存",
     "saveFailedStatus": "保存失败",
+    "queuedStatus": "已存本机，待上传",
+    "queuedHint": "修改已存在这台设备上，还没有上传到服务器。点击立即重试。",
+    "conflictHint": "这篇笔记在其他设备上也被修改了。点击处理：保留服务器版本，你的内容另存为冲突副本。",
+    "conflictCopySaved": "其他设备改过这篇笔记。已换成服务器版本，你的内容另存为冲突副本。",
+    "conflictUnresolved": "冲突还没有处理完，你的内容仍保存在这台设备上，请稍后重试。",
     "saveFailedDraftKept": "网络不稳，内容已暂存本地，等网络恢复后会自动上传",
     "draftFound": "检测到未保存的修改",
     "draftRestore": "恢复",
     "draftDiscard": "丢弃",
     "draftRestored": "已恢复未保存的修改",
-    "queuedStatus": "已暂存",
     "offlineStatus": "离线",
     "queued": "已暂存，等待网络恢复后同步",
     "offline": "当前离线",
@@ -5589,7 +5603,10 @@
     "issue_mentioned": "在议题中 @ 了你",
     "issue_closed": "关闭了议题",
     "issue_reopened": "重新打开了议题",
-    "task_assigned": "向你指派了团队任务"
+    "task_assigned": "向你指派了团队任务",
+    "plugin_install_requested": "申请安装插件",
+    "plugin_install_approved": "已同意你的插件安装申请",
+    "plugin_install_rejected": "未通过你的插件安装申请"
   },
   "voice": {
     "title": "语音记录",
@@ -6538,7 +6555,10 @@
       "loading": "正在读取插件信息…",
       "settingsSaved": "设置已保存",
       "secretSaved": "已安全保存；输入新值以替换",
-      "secretHint": "密钥只会加密保存在服务器，不会回显。"
+      "secretHint": "密钥只会加密保存在服务器，不会回显。",
+      "changelog": "更新日志",
+      "screenshots": "截图",
+      "screenshot": "截图 {{number}}"
     },
     "confirm": {
       "installTitle": "安装「{{name}}」？",
@@ -6560,7 +6580,7 @@
       "nodeConfirm": "确认 Node 风险并安装",
       "unrestrictedWarning": "开放插件的代码直接运行在 Nowen 内部，不受沙箱和权限限制，可以访问服务器上的全部数据。请只使用你完全信任的来源。",
       "declarativeNote": "这是声明式零代码扩展：不运行代码，也不能请求数据权限。",
-      "appNote": "这是隔离应用：界面在沙箱框架中运行，只能通过受控接口访问已授权的数据。",
+      "appNote": "这是隔离应用：界面在沙箱框架中运行，只能通过受控接口访问已授权的数据。界面仍可能通过浏览器的点对点连接（WebRTC）把它能读到的数据发到外部，Nowen 无法拦截，请只安装你信任的来源。",
       "sandboxNote": "插件代码在沙箱中运行，只能调用已授权的宿主接口。",
       "disableTitle": "停用「{{name}}」？",
       "disableBody": "停用后相关功能会从界面移除，数据与布局保留，可以随时重新启用。",
@@ -6569,7 +6589,8 @@
       "uninstallRetainBody": "所有用户和工作区的应用数据会被保留，重新安装相同发布者的同一插件后恢复。",
       "uninstallDeleteTitle": "删除「{{name}}」的数据并卸载？",
       "uninstallDeleteBody": "将删除所有用户和工作区中该应用的数据，且无法撤销。",
-      "cancel": "取消"
+      "cancel": "取消",
+      "removedPermissions": "不再需要的权限"
     },
     "toast": {
       "installed": "已安装「{{name}}」，确认权限后即可启用",
@@ -6578,7 +6599,8 @@
       "updated": "「{{name}}」已更新",
       "uninstalled": "已卸载「{{name}}」",
       "granted": "已授予「{{name}}」的权限",
-      "noUpdate": "没有可用更新，或版本已固定。"
+      "noUpdate": "没有可用更新，或版本已固定。",
+      "updateRolledBack": "「{{name}}」更新失败，仍在使用 {{version}}：{{reason}}"
     },
     "error": {
       "generic": "操作未完成：{{message}}",
@@ -6878,6 +6900,19 @@
           }
         }
       }
+    },
+    "request": {
+      "heading": "待处理的安装申请（{{count}}）",
+      "from": "{{name}} 于 {{date}} 申请",
+      "review": "审核并安装",
+      "reject": "拒绝",
+      "missing": "当前扩展目录中找不到这个插件",
+      "hint": "只有管理员可以安装插件。你可以提交申请，管理员处理后会通知你。",
+      "send": "申请安装",
+      "sent": "已提交「{{name}}」的安装申请",
+      "pending": "已申请，等待管理员处理",
+      "rejected": "上次申请未通过",
+      "rejectedToast": "已拒绝「{{name}}」的安装申请"
     }
   },
   "editorActions": {
@@ -7437,6 +7472,35 @@
     }
   },
   "preferences": {
+    "presets": {
+      "title": "侧栏预设",
+      "hint": "只改变侧栏显示哪些入口，不改顺序，也不删除数据；隐藏的功能仍可从搜索、链接和通知打开。",
+      "current": "当前：{{name}}",
+      "undo": "撤销切换",
+      "custom": {
+        "name": "自定义"
+      },
+      "minimal": {
+        "name": "极简笔记",
+        "description": "只留笔记、收藏和回收站"
+      },
+      "knowledge": {
+        "name": "知识管理",
+        "description": "加上文件、思维导图和 AI 问答"
+      },
+      "office": {
+        "name": "办公协作",
+        "description": "加上待办事项、议题、文件、分享和通知"
+      },
+      "personal": {
+        "name": "个人生活",
+        "description": "加上每日记录、待办事项和财务"
+      },
+      "full": {
+        "name": "全部功能",
+        "description": "显示全部 15 个入口"
+      }
+    },
     "codeAndProtection": "代码块与保护",
     "toolbarAndEditing": "工具栏与编辑手感",
     "title": "使用偏好",
@@ -8261,6 +8325,113 @@
       "revertConfirm": "确定撤销「{{filename}}」导入的 {{count}} 笔流水？这些流水会被软删除且账户余额自动回滚，撤销后可重新导入。",
       "revertedToast": "已撤销批次，回滚 {{count}} 笔流水",
       "batchStats": "入账 {{imported}} · 重复 {{dup}} · 跳过 {{neutral}}"
+    }
+  },
+  "diagnostics": {
+    "tab": "诊断",
+    "checking": "正在检查…",
+    "loadFailed": "检查没有完成，请重新检查",
+    "summaryOk": "没有发现问题",
+    "summaryProblems": "有 {{count}} 项需要留意",
+    "refresh": "重新检查",
+    "adminTitle": "服务器（仅管理员可见）",
+    "syncRequested": "已开始同步，结果会在几秒后更新",
+    "actionFailed": "操作没有成功，请稍后再试",
+    "checkRateLimited": "刚检查过，请一分钟后再试",
+    "status": {
+      "ok": "正常",
+      "attention": "注意",
+      "error": "异常",
+      "unknown": "未知"
+    },
+    "items": {
+      "version": "版本",
+      "login": "登录状态",
+      "server": "服务器连接",
+      "localDatabase": "本机数据",
+      "pending": "待推送的修改",
+      "attachments": "附件",
+      "conflicts": "未处理的冲突",
+      "lastSync": "上次同步",
+      "databaseCheck": "数据库检查",
+      "dataDir": "数据目录剩余空间",
+      "attachmentStorage": "附件存储",
+      "backup": "最近一次备份"
+    },
+    "actions": {
+      "syncNow": "立即同步",
+      "retryAttachments": "重试附件",
+      "relogin": "重新登录",
+      "openConflicts": "打开冲突中心",
+      "runDatabaseCheck": "开始检查"
+    },
+    "report": {
+      "open": "导出诊断报告",
+      "title": "诊断报告预览",
+      "privacy": "只包含版本、状态、数量和时间，不含笔记正文、标题、文件名、邮箱、密码、令牌和服务器地址。",
+      "save": "保存文件",
+      "copy": "复制内容",
+      "saved": "已保存 {{name}}",
+      "saveFailed": "保存失败，可以改用「复制内容」"
+    },
+    "messages": {
+      "versionOk": "客户端 {{client}}，服务器 {{server}}",
+      "versionClientOnly": "客户端 {{client}}，暂时拿不到服务器版本",
+      "versionMismatch": "客户端 {{client}}，服务器 {{server}}，版本相差较大，建议升级到相同版本",
+      "loginOk": "登录有效",
+      "loginExpired": "登录已过期。重新登录后会继续同步，本机的修改不会丢",
+      "loginLocal": "当前只使用本机，没有登录服务器",
+      "loginUnknown": "连不上服务器，暂时无法确认",
+      "serverOk": "连接正常，响应用时 {{ms}} 毫秒",
+      "serverSlow": "能连上，但响应较慢（{{ms}} 毫秒）",
+      "serverNotConfigured": "没有设置同步服务器，笔记只保存在这台设备",
+      "deviceOffline": "这台设备没有连接网络。修改会先保存在本机，联网后再同步",
+      "serverBadResponse": "能连上，但返回的内容不对（状态码 {{status}}）。请检查服务器地址或反向代理",
+      "serverTimeout": "服务器没有在规定时间内回应。可能正在重启或负载过高",
+      "serverUnreachable": "设备有网络，但连不上服务器。请确认服务器正在运行、地址没有变化",
+      "localDatabaseOk": "可以正常打开，占用 {{size}}",
+      "localDatabaseOkNoSize": "可以正常打开",
+      "localDatabaseError": "本机数据库打不开。请不要清除应用数据，先导出诊断报告",
+      "browserCacheUnavailable": "浏览器没有提供离线缓存，断网时看不到笔记。无痕模式或关闭了网站数据时会这样",
+      "notAvailable": "暂时读取不到",
+      "pendingNone": "全部已推送",
+      "pendingSome": "还有 {{count}} 处修改等待推送",
+      "pendingPaused": "同步已关闭，{{count}} 处修改保存在本机，重新开启后会推送",
+      "attachmentsNone": "没有等待或失败的附件",
+      "attachmentsWaiting": "等待上传 {{upload}} 个，等待下载 {{download}} 个",
+      "attachmentsFailed": "{{failed}} 个附件传输失败，另有 {{upload}} 个等待上传、{{download}} 个等待下载",
+      "conflictsNone": "没有冲突",
+      "conflictsSome": "{{count}} 处冲突需要你选择保留哪个版本",
+      "syncOff": "同步已关闭",
+      "syncFailed": "最近一次同步没有完成：{{reason}}。上次成功是 {{time}}",
+      "syncFailedNever": "同步还没有成功过：{{reason}}",
+      "lastSyncAt": "上次成功同步：{{time}}",
+      "webLive": "网页直接读写服务器，不需要另外同步",
+      "neverSynced": "还没有完成过同步",
+      "databaseCheckIdle": "点「开始检查」扫描一遍数据库，数据较多时需要一些时间",
+      "databaseCheckOk": "数据库完好，检查用时 {{ms}} 毫秒",
+      "databaseCheckCorrupt": "数据库可能已损坏。请先停止写入并备份，再从最近的备份恢复",
+      "databaseCheckIncomplete": "检查没有完成，请稍后再试",
+      "dataDirOk": "剩余 {{size}}",
+      "dataDirLow": "只剩 {{size}}，请尽快清理，空间用尽后将无法保存",
+      "attachmentStorageOk": "读写正常",
+      "attachmentStorageError": "附件存储不能读写，上传会失败。请检查磁盘权限或对象存储设置",
+      "backupOk": "上次备份成功：{{time}}",
+      "backupStale": "上次成功是 {{time}}，已经超过预定的备份时间",
+      "backupNever": "还没有备份过，建议在「数据管理」里开启自动备份",
+      "backupFailed": "最近一次备份失败：{{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "网络不通",
+      "SERVER_ERROR": "服务器出错",
+      "AUTH_EXPIRED": "登录已过期",
+      "VERSION_CONFLICT": "两边都改过同一内容",
+      "ACCESS_REVOKED": "工作区的访问权限已被收回",
+      "SCOPE_FORBIDDEN": "没有写入权限",
+      "DATA_STRUCTURE": "两边的目录结构对不上",
+      "VALIDATION_FAILED": "内容校验没有通过",
+      "PUSH_FAILED": "有修改没有推送成功",
+      "UNKNOWN": "未知原因"
     }
   },
   "logs": {
@@ -9135,6 +9306,7 @@
       "users": "管理站点成员、角色权限与注册准入策略",
       "workspaces": "规划团队共享空间与成员协作边界",
       "extensions": "管理扩展来源、运行时策略与隔离恢复工具",
+      "diagnostics": "逐项检查连接、登录、同步、附件和本机数据，出问题时告诉你原因和下一步",
       "logs": "一站查看脱敏报错日志、操作审计与客户端异常，排查问题无需再翻 Docker 日志",
       "download": "获取桌面端与移动端安装包，支持多线路极速换源",
       "ecosystem": "弄文影视、弄文阅读、弄文书签与微信小程序，一起搭起私有数字生活",

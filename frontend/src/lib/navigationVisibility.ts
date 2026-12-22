@@ -1,22 +1,8 @@
-export const NAVIGATION_MODULE_IDS = [
-  "issues",
-  "ai-collaboration",
-  "ai-memory",
-  "all",
-  "notifications",
-  "favorites",
-  "files",
-  "diary",
-  "tasks",
-  "mindmaps",
-  "ai-chat",
-  "shares",
-  "finance",
-  "apps",
-  "trash",
-] as const;
+import { BUILTIN_MODULES, type BuiltinModuleId } from "@/lib/builtinModules";
 
-export type NavigationModuleId = typeof NAVIGATION_MODULE_IDS[number];
+export type NavigationModuleId = BuiltinModuleId;
+
+export const NAVIGATION_MODULE_IDS = Object.keys(BUILTIN_MODULES) as NavigationModuleId[];
 
 export const TASK_CENTER_OPTIONAL_MODULE_IDS = [
   "inbox",
@@ -109,4 +95,21 @@ export function isNavigationModuleVisible(moduleId: string, hidden: readonly Nav
 
 export function isTaskCenterModuleVisible(moduleId: string, hidden: readonly TaskCenterOptionalModuleId[]): boolean {
   return !TASK_CENTER_OPTIONAL_MODULE_SET.has(moduleId) || !hidden.includes(moduleId as TaskCenterOptionalModuleId);
+}
+
+export const NAVIGATION_PRESET_IDS = ["minimal", "knowledge", "office", "personal", "full"] as const;
+
+export type NavigationPresetId = typeof NAVIGATION_PRESET_IDS[number];
+
+export function hiddenModulesForNavigationPreset(id: NavigationPresetId): NavigationModuleId[] {
+  if (id === "full") return [];
+  return NAVIGATION_MODULE_IDS.filter((moduleId) => !BUILTIN_MODULES[moduleId].presets.includes(id));
+}
+
+/** The preset whose visible modules match exactly, or null when the user customized them. */
+export function matchNavigationPreset(hidden: readonly NavigationModuleId[]): NavigationPresetId | null {
+  return NAVIGATION_PRESET_IDS.find((id) => {
+    const presetHidden = hiddenModulesForNavigationPreset(id);
+    return presetHidden.length === hidden.length && presetHidden.every((moduleId) => hidden.includes(moduleId));
+  }) ?? null;
 }

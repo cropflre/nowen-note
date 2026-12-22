@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 
+import { BUILTIN_MODULES } from "@/lib/builtinModules";
 import {
+  NAVIGATION_MODULE_IDS,
   TASK_CENTER_OPTIONAL_MODULE_IDS,
   type NavigationModuleId,
   type TaskCenterOptionalModuleId,
@@ -8,23 +10,9 @@ import {
 
 export function useNavigationModuleLabels(): Record<NavigationModuleId, string> {
   const { t } = useTranslation();
-  return {
-    issues: t("sidebar.issues"),
-    "ai-collaboration": t("aiCollaboration.entry"),
-    "ai-memory": t("aiMemory.navLabel"),
-    all: t("sidebar.allNotes"),
-    notifications: t("sidebar.notifications"),
-    favorites: t("sidebar.favorites"),
-    files: t("sidebar.fileManager"),
-    diary: t("sidebar.dailyRecords"),
-    tasks: t("sidebar.tasks"),
-    mindmaps: t("sidebar.mindMaps"),
-    "ai-chat": t("sidebar.aiChat"),
-    shares: t("sidebar.shareManagement"),
-    finance: t("sidebar.finance"),
-    apps: t("pluginApps.title"),
-    trash: t("sidebar.trash"),
-  };
+  return Object.fromEntries(
+    NAVIGATION_MODULE_IDS.map((id) => [id, t(BUILTIN_MODULES[id].labelKey)]),
+  ) as Record<NavigationModuleId, string>;
 }
 
 export function useTaskCenterModuleLabels(): Record<TaskCenterOptionalModuleId, string> {

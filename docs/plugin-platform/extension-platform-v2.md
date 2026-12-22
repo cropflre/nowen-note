@@ -48,8 +48,9 @@ Manifest V2 supports commands, safe menu locations, generated settings and Autom
 
 ## Developer workflow
 
+See the [author guide](./plugin-author-guide-v16.md#开发流程) for creating a project from the repository; the tools are not on npm. Then, inside the project:
+
 ```bash
-npx nowen-plugin create
 npx nowen-plugin dev
 npx nowen-plugin validate
 npx nowen-plugin doctor

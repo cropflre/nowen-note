@@ -221,6 +221,9 @@ const api: NowenFrontendHostApi["api"] = {
 
 // ---------- loading ----------
 
+const ONLOAD_TIMEOUT_MS = 10_000;
+const ONUNLOAD_TIMEOUT_MS = 5_000;
+
 const plugins = new Map<string, LoadedPlugin>();
 let importModule = (url: string): Promise<PluginModule> => import(/* @vite-ignore */ url);
 let modalSequence = 0;
@@ -229,12 +232,22 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Waits for a plugin's lifecycle hook, but only so long: plugins load one after the other, so one that hangs would stop all. */
+async function withinTime(hook: void | Promise<void>, ms: number, name: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${name} 在 ${ms / 1000} 秒内没有完成`)), ms); });
+  try { await Promise.race([hook, expired]); }
+  finally { clearTimeout(timer); }
+}
+
 function publishPlugins(): void {
   updateSlots({ plugins: [...plugins.values()].map(({ id, name, version, error }) => ({ id, name, version, error })) });
 }
 
 function createScopedHost(record: LoadedPlugin): NowenFrontendHostApi {
   const own = (dispose: () => void): (() => void) => {
+    // An onload that timed out may still be running; nothing would ever clean up what it adds now.
+    if (record.disposed) { dispose(); throw new Error(`插件 ${record.id} 已卸载，不能再注册界面`); }
     let done = false;
     const disposer = () => {
       if (done) return;
@@ -331,7 +344,7 @@ async function loadPlugin(item: FrontendPluginManifestItem): Promise<void> {
   try {
     if (item.frontendUrl) {
       record.module = await importModule(pluginAssetUrl(item.frontendUrl));
-      await record.module.onload?.(createScopedHost(record));
+      await withinTime(record.module.onload?.(createScopedHost(record)), ONLOAD_TIMEOUT_MS, "onload()");
     }
   } catch (error) {
     record.error = messageOf(error);
@@ -346,7 +359,7 @@ async function unloadPlugin(pluginId: string): Promise<void> {
   if (!record) return;
   plugins.delete(pluginId);
   if (record.module && !record.error) {
-    try { await record.module.onunload?.(); } catch (error) { console.error(`[plugin:${pluginId}] onunload 出错:`, error); }
+    try { await withinTime(record.module.onunload?.(), ONUNLOAD_TIMEOUT_MS, "onunload()"); } catch (error) { console.error(`[plugin:${pluginId}] onunload 出错:`, error); }
   }
   cleanUp(record);
 }

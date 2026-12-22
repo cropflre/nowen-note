@@ -147,7 +147,7 @@ export default function BranchTasksDialog({ map, data, nodeId, isMobile, onSaveT
     isMobile ? "h-11 text-base" : "h-9 text-sm",
   );
   const buttonClass = cn("ml-2 flex shrink-0 items-center justify-center rounded-md px-3.5 text-sm font-medium disabled:opacity-50", isMobile ? "h-11" : "h-9");
-  const primaryClass = cn(buttonClass, "bg-accent-primary text-tx-inverse hover:opacity-90");
+  const primaryClass = cn(buttonClass, "bg-accent-primary text-white hover:opacity-90");
   const secondaryClass = cn(buttonClass, "border border-app-border text-tx-secondary hover:bg-app-hover");
   const noteClass = "mt-2 text-xs leading-5 text-tx-secondary";
 

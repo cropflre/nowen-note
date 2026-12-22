@@ -1,28 +1,30 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
-import { Cloud, RefreshCw, Check } from "lucide-react";
+import { AlertTriangle, Check, Cloud, CloudOff, RefreshCw } from "lucide-react";
 import { SyncStatus } from "@/store/AppContext";
 import { cn } from "@/lib/utils";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
+import { hasPendingNoteSyncConflict } from "@/lib/noteSyncSafety";
 import { useTranslation } from "react-i18next";
 
 export function SyncIndicator({
   syncStatus,
   lastSyncedAt,
   onManualSync,
+  noteId,
 }: {
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
   onManualSync: () => void;
+  noteId: string;
 }) {
   const { t, i18n } = useTranslation();
   const android = isAndroidNativeRuntime();
-  // 失败、排队和离线状态继续保留在同步状态机中，但不再主动展示为失败提示。
-  // 手动同步入口仍保持可见，真正冲突继续走独立的冲突处理流程。
-  const displayStatus: SyncStatus =
-    syncStatus === "error" || syncStatus === "queued" || syncStatus === "offline"
-      ? "idle"
-      : syncStatus;
+  // Android 的修改先写入本机数据库，排队上传由 SyncStatusBadge 说明，这里仍是“已保存到本机”。
+  // 其它端没有这一层，服务器还没收到的修改不能显示成“已同步”。
+  const waiting = syncStatus === "queued" || syncStatus === "offline";
+  const displayStatus: SyncStatus = waiting ? (android ? "idle" : "queued") : syncStatus;
+  const conflict = displayStatus === "queued" && hasPendingNoteSyncConflict(noteId);
   const formatFullTime = (ts: string) => {
     return formatAppDateTime(ts, undefined, ts, i18n.resolvedLanguage);
   };
@@ -30,6 +32,8 @@ export function SyncIndicator({
   const getTooltip = () => {
     switch (displayStatus) {
       case "saving": return t('editor.saving');
+      case "error": return t('editor.saveFailed');
+      case "queued": return conflict ? t('editor.conflictHint') : t('editor.queuedHint');
       case "saved":
         return lastSyncedAt
           ? `${t('editor.allSaved')}：${formatFullTime(lastSyncedAt)}`
@@ -76,6 +80,19 @@ export function SyncIndicator({
             <Check size={13} className="text-green-500" />
           </motion.div>
         )}
+        {(displayStatus === "error" || displayStatus === "queued") && (
+          <motion.div
+            key={displayStatus}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+          >
+            {displayStatus === "error" || conflict
+              ? <AlertTriangle size={13} className={displayStatus === "error" ? "text-accent-danger" : "text-amber-700 dark:text-amber-400"} />
+              : <CloudOff size={13} className="text-amber-700 dark:text-amber-400" />}
+          </motion.div>
+        )}
         {displayStatus === "idle" && (
           <motion.div
             key="idle"
@@ -94,9 +111,13 @@ export function SyncIndicator({
         !android && "hidden sm:inline",
         displayStatus === "saving" && "text-accent-primary",
         displayStatus === "saved" && "text-green-500",
+        displayStatus === "error" && "text-accent-danger",
+        displayStatus === "queued" && "text-amber-700 dark:text-amber-400",
         displayStatus === "idle" && "text-tx-tertiary group-hover:text-tx-secondary",
       )}>
         {displayStatus === "saving" && t('editor.savingStatus')}
+        {displayStatus === "error" && t('editor.saveFailedStatus')}
+        {displayStatus === "queued" && (conflict ? t('syncBadge.receipt.conflict') : t('editor.queuedStatus'))}
         {displayStatus === "saved" && (
           <>
             {android ? "已保存到本机" : t('editor.savedStatus')}

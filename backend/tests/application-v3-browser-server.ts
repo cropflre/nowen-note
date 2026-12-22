@@ -25,7 +25,8 @@ async function start() {
     getDb().prepare("INSERT OR IGNORE INTO users(id,username,passwordHash,role) VALUES ('v3-browser-member','v3_member',?,'user')").run(await bcrypt.hash("v3-member-test-password", 10));
     const [{ createSignedRegistryFixture }, { getPluginService }] = await Promise.all([import("./helpers/signedRegistryFixture.js"), import("../src/plugins/pluginService.js")]);
     const fixture = await createSignedRegistryFixture();
-    await fixture.addExtension({ id: "fixture.writer", name: "Fixture Writer", description: "Markdown writing helpers from a signed test registry", category: "editor", keywords: ["markdown"], versions: [{ version: "1.0.0", permissions: ["notes:read"] }] });
+    const icon = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    await fixture.addExtension({ id: "fixture.writer", name: "Fixture Writer", description: "Markdown writing helpers from a signed test registry", category: "editor", keywords: ["markdown"], icon: { path: "media/writer.png", bytes: icon }, versions: [{ version: "1.0.0", permissions: ["notes:read"], changelog: "First signed release" }] });
     await fixture.addExtension({ id: "fixture.tampered", name: "Tampered Package", description: "Serves bytes that do not match the signed digest", category: "productivity", versions: [{ version: "1.0.0" }] });
     fixture.tamperArtifact("fixture.tampered", "1.0.0");
     fixture.publish();

@@ -187,12 +187,12 @@
 
 :root[data-app-appearance]:not([data-app-appearance="default"]) .bg-indigo-500,
 :root[data-app-appearance]:not([data-app-appearance="default"]) .bg-indigo-600 {
-  background-color: var(--color-accent-primary) !important;
+  background-color: var(--color-accent-fill) !important;
 }
 
 :root[data-app-appearance]:not([data-app-appearance="default"]) .hover\:bg-indigo-600:hover,
 :root[data-app-appearance]:not([data-app-appearance="default"]) .hover\:bg-indigo-700:hover {
-  background-color: var(--color-accent-primary) !important;
+  background-color: var(--color-accent-fill) !important;
   filter: brightness(0.94);
 }
 

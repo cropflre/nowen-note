@@ -9,6 +9,9 @@ export interface FixtureVersion {
   version: string;
   permissions?: string[];
   externalFetchHosts?: string[];
+  changelog?: string;
+  /** Module body; replaces the working one, for versions that must fail to start. */
+  code?: string;
   /** Sign the artifact with an unrelated key: install must fail with PLUGIN_SIGNATURE_INVALID. */
   forgedSignature?: boolean;
 }
@@ -20,6 +23,9 @@ export interface FixtureExtension {
   category?: string;
   keywords?: string[];
   trustLevel?: "official" | "verified" | "community";
+  /** Files published next to the index, by path; the index lists their digests. */
+  icon?: { path: string; bytes: Buffer };
+  screenshots?: Array<{ path: string; bytes: Buffer }>;
   versions: FixtureVersion[];
 }
 
@@ -45,11 +51,13 @@ async function buildPackage(extension: FixtureExtension, version: FixtureVersion
     license: "MIT",
     permissions: version.permissions || [],
     ...(version.externalFetchHosts?.length ? { permissionConfig: { externalFetchHosts: version.externalFetchHosts } } : {}),
+    ...(extension.icon ? { icon: "icon.png" } : {}),
     actions: [{ id: "hello", name: "Hello" }],
   };
   const zip = new JSZip();
   zip.file("manifest.json", JSON.stringify(manifest));
-  zip.file("index.js", "globalThis.__nowenPluginModule={actions:{hello:async()=>({text:'ok'})}};");
+  zip.file("index.js", version.code ?? "globalThis.__nowenPluginModule={actions:{hello:async()=>({text:'ok'})}};");
+  if (extension.icon) zip.file("icon.png", extension.icon.bytes);
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }
 
@@ -85,6 +93,7 @@ export async function createSignedRegistryFixture(options: { host?: string; sour
       ...(version.externalFetchHosts?.length ? { permissionConfig: { externalFetchHosts: version.externalFetchHosts } } : {}),
       uiPlatform: ["web", "desktop"],
       publishedAt: new Date().toISOString(),
+      changelog: version.changelog,
     };
   }
 
@@ -125,6 +134,10 @@ export async function createSignedRegistryFixture(options: { host?: string; sour
     async addExtension(extension: FixtureExtension): Promise<void> {
       if (!extension.id.startsWith("fixture.")) throw new Error("fixture extensions use the fixture publisher");
       const versions = [];
+      const image = (item: { path: string; bytes: Buffer }) => {
+        artifacts.set(new URL(item.path, indexUrl).href, item.bytes);
+        return { url: item.path, sha256: crypto.createHash("sha256").update(item.bytes).digest("hex") };
+      };
       for (const version of extension.versions) versions.push(await versionEntry(extension, version));
       extensions.push({
         id: extension.id,
@@ -136,6 +149,8 @@ export async function createSignedRegistryFixture(options: { host?: string; sour
         keywords: extension.keywords,
         repository: "https://github.com/nowen-fixtures/registry",
         license: "MIT",
+        icon: extension.icon && image(extension.icon),
+        screenshots: extension.screenshots?.map(image),
         versions,
       });
     },

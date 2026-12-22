@@ -14,8 +14,10 @@
 
 ## 1. 快速开始
 
+先按[插件作者指南](./plugin-author-guide-v16.md#开发流程)从仓库准备工具，然后：
+
 ```bash
-npm create nowen-plugin -- my-plugin --template unrestricted --id dev.my-plugin --name "My Plugin"
+node nowen-note/packages/create-nowen-plugin/bin/create-nowen-plugin.mjs my-plugin --template unrestricted --id dev.my-plugin --name "My Plugin"
 ```
 
 生成的项目不需要构建：
@@ -192,9 +194,9 @@ export function onunload() { … }   // 可选
 |---|---|---|
 | `note`、`notebook`、`attachment` | 知识树 | `{ id, nodeId, title, resourceType, workspaceId }` |
 | `task` | 待办 | `{ id, title, projectId }` |
-| `editor` | 富文本编辑器 | `{ noteId, selectionText, from, to }` |
+| `editor` | 富文本编辑器、Markdown 编辑器 | `{ noteId, selectionText, from, to }`，`from` / `to` 是当前编辑器的文档位置 |
 
-Markdown 编辑器的右键菜单尚未接入。
+Markdown 编辑器只在有插件菜单项时显示这个菜单，否则保留浏览器自带菜单；按住 Shift 右键始终是浏览器菜单。`onload()` 超过 10 秒、`onunload()` 超过 5 秒没有完成时，Nowen 不再等待：前者把插件标为异常并清理它注册的内容，两者都不影响其他插件。
 
 ### 请求与上下文
 

@@ -20,6 +20,12 @@ function varColor(variable) {
   };
 }
 
+/** Solid (or nearly solid) fills carry white text; light tints keep the accent itself. */
+function fillColor(accent, fill) {
+  return ({ opacityValue }) =>
+    varColor(opacityValue !== undefined && Number(opacityValue) < 0.5 ? accent : fill)({ opacityValue });
+}
+
 module.exports = {
   darkMode: "class",
   content: [
@@ -111,6 +117,12 @@ module.exports = {
         border: varColor("--color-border"),
         input: varColor("--color-border"),
         ring: varColor("--color-accent-primary"),
+      },
+      backgroundColor: {
+        accent: {
+          primary: fillColor("--color-accent-primary", "--color-accent-fill"),
+          danger: fillColor("--color-accent-danger", "--color-accent-danger-fill"),
+        },
       },
       fontFamily: {
         sans: ['Inter', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', 'system-ui', '-apple-system', 'sans-serif'],

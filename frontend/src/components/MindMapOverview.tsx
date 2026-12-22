@@ -358,7 +358,7 @@ export default function MindMapOverview({
               whileHover={{ scale: 1.03, y: -1 }}
               whileTap={{ scale: 0.96 }}
               onClick={() => onCreate(selectedParentId)}
-              className="group/new inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-3.5 py-1.5 text-sm font-medium text-tx-inverse shadow-sm transition-opacity hover:opacity-95"
+              className="group/new inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-3.5 py-1.5 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-95"
             >
               <Plus size={16} className="transition-transform duration-200 group-hover/new:rotate-90" />
               <span>{isZh ? "新建脑图" : "New mind map"}</span>
@@ -518,7 +518,7 @@ export default function MindMapOverview({
                   whileHover={{ scale: 1.03, y: -1 }}
                   whileTap={{ scale: 0.96 }}
                   onClick={() => onCreate(selectedParentId)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-4 py-2 text-sm font-medium text-tx-inverse shadow-sm"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-4 py-2 text-sm font-medium text-white shadow-sm"
                 >
                   <Plus size={16} />
                   <span>{isZh ? "创建第一张脑图" : "Create first mind map"}</span>

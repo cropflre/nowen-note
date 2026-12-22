@@ -25,9 +25,22 @@
 
 ## 开发流程
 
+`create-nowen-plugin`、`nowen-plugin` 和 `@nowen/plugin-sdk` 目前没有发布到 npm，工具要从仓库取得，准备步骤只做一次：
+
 ```bash
-npm create nowen-plugin        # TypeScript + @nowen/plugin-sdk 的 Action 插件骨架
-cd my-plugin && npm install
+git clone --depth 1 https://github.com/cropflre/nowen-note.git
+npm ci --prefix nowen-note/packages/nowen-plugin-sdk
+npm run build --prefix nowen-note/packages/nowen-plugin-sdk
+npm ci --prefix nowen-note/packages/nowen-plugin-cli
+```
+
+然后创建、检查和打包插件：
+
+```bash
+# TypeScript + @nowen/plugin-sdk 的 Action 插件骨架
+node nowen-note/packages/create-nowen-plugin/bin/create-nowen-plugin.mjs my-plugin
+cd my-plugin
+npm install
 npx nowen-plugin validate      # 校验 manifest
 npx nowen-plugin build         # src/index.ts → manifest.main（sandbox-js 打成 IIFE）
 npx nowen-plugin test          # 构建并在本地沙箱里试加载
@@ -38,7 +51,7 @@ npx nowen-plugin pack          # 生成 dist/<id>-<version>.nowen-plugin
 
 1. 管理员在扩展中心顶部点「上传插件包」，或把单个 `.nowen-plugin` 文件拖进页面，然后确认安装。
 2. 在「审核并启用」中确认权限，然后启用。
-3. 编辑器动作还需要服务器设置 `NOWEN_EDITOR_ACTIONS=1`。
+3. 编辑器动作默认可用；服务器设置了 `NOWEN_EDITOR_ACTIONS=0` 时会拒绝安装。
 
 发布到 Registry 前请阅读 [Registry V1](./registry-v1.md)、[GitHub 静态源](./github-static-registry.md) 和 [社区贡献指南](./community.md)。包需要 Publisher 签名，并通过 Registry 签名与哈希校验。
 
@@ -138,8 +151,8 @@ export default definePlugin({
 
 ## 兼容与开关
 
-- **`engines.nowen`**：当前插件宿主报告的版本仍是 1.5.3（D1，发版时决定是否与产品版本对齐），所以请写 `>=1.5.3 <2.0.0`，与样例插件一致。
-- **编辑器动作**：受 `NOWEN_EDITOR_ACTIONS` 控制，默认关闭。
+- **`engines.nowen`**：插件宿主报告的版本就是 Nowen Note 的版本。请写插件实际需要的最低版本，例如 `>=1.6.0 <2.0.0`。
+- **编辑器动作**：受 `NOWEN_EDITOR_ACTIONS` 控制，默认开启，设为 `0` 关闭。
   - 关闭时，含 `editorActions` 的包安装会被拒绝（`PLUGIN_EDITOR_ACTIONS_DISABLED`）；
   - 已安装的插件在关闭后菜单消失、执行被拒绝，插件和数据保留。
 - **V3 开关**：应用页面、Widget 和插件数据默认开启，检查器默认关闭。
@@ -152,4 +165,4 @@ export default definePlugin({
 - [ ] 同一个编辑器动作在富文本和 Markdown 中都试过：替换、插入、撤销、重做，以及运行中改动选区后被拒绝。
 - [ ] 可能大段改写用户内容的动作，开启了 `requiresConfirmation` 或使用 `open-preview`。
 - [ ] V3 UI 不依赖任何网络请求；在深色主题和 390px 宽度下可用；所有控件都有可读的名称。
-- [ ] `nowen-plugin validate`、`test`、`pack` 都通过，并在开启相关开关的测试服务器上装过一遍。
+- [ ] `nowen-plugin validate`、`test`、`pack` 都通过，并在测试服务器上装过一遍。

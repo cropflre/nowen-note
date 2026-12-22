@@ -190,6 +190,9 @@
       "title": "断网、服务端失败或停止调度不得静默丢弃待同步修改",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/draftStorage.conflict.test.ts", "case": "frees full storage from confirmed drafts only" },
+        { "file": "frontend/src/lib/__tests__/draftStorage.conflict.test.ts", "case": "keeps several differing drafts until each is discarded, and drops one the note has caught up with" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "keeps the draft when the save was only queued on this device" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-003: corrupt task file bytes are retried and missing local records recover" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-002 / DCC-003: a desktop retries offline task files after restart and a second device reads the bytes" },
         { "file": "backend/tests/wechat-simple-capture.test.ts", "case": "微信浏览器剪藏恢复中断的保留记录并复用笔记 ID (DCC-003)" },
@@ -297,6 +300,22 @@
         { "file": "backend/tests/note-transfer-hardening.test.ts", "case": "DCC-004: folder execution rejects missing versions and any subtree change after preview" },
         { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-004: Android conflict center keeps both and resolves the original while offline" },
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-004: preserves the latest editor snapshot instead of overwriting a conflicting body" },
+        {
+          "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx",
+          "case": "DCC-004: manual save hands a conflict to conflict handling instead of overwriting the other device"
+        },
+        {
+          "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx",
+          "case": "DCC-004: manual save outside collaboration notices a newer remote body it never loaded"
+        },
+        {
+          "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts",
+          "case": "DCC-004: a confirmed save drops the older failed upload it contains, so replay cannot invent a conflict copy"
+        },
+        {
+          "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts",
+          "case": "DCC-004: a confirmed save keeps queued changes it does not contain"
+        },
         { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: opening a synced native note requests a refresh without saving the rendering" },
         { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "DCC-004: unchanged computer save does not invalidate the Android edit base or bypass access and version checks" },
         { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-004: native keep both rolls back the copy on failure and rejects deleted or incomplete versions" },
@@ -841,6 +860,9 @@
       "title": "不完整备份不可直接覆盖线上数据，失败要回滚",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/plugin-backup-restore.test.ts", "case": "package and data survive backup and restore, and the plugin waits for an admin" },
+        { "file": "backend/tests/plugin-backup-restore.test.ts", "case": "a backup from before plugin data was included leaves packages and data on disk" },
+        { "file": "backend/tests/plugin-backup-restore.test.ts", "case": "a restore that fails starts the plugins again with their data" },
         { "file": "backend/tests/sync-v2-attachment-recovery.test.ts", "case": "DCC-012: interrupted attachment upload survives restart and full restore on a fresh device" },
         { "file": "backend/tests/backup-restore-large-archive.test.ts", "case": "DCC-008: restore through syncChangeNoticeMiddleware returns HTTP 200 with reopened DB instead of 500" },
         { "file": "backend/tests/backup-restore-large-archive.test.ts", "case": "DCC-008: concurrent restore is rejected with BACKUP_RESTORE_IN_PROGRESS and maintenance gate blocks getDb" },

@@ -23,6 +23,7 @@ import { getCurrentMindMapAppRoute, pushMindMapAppPath } from "@/lib/mindMapDeep
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import { isMobileLocalMode, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 import { MOTION_SPRING, overlayMotion } from "@/lib/motion";
+import { BUILTIN_MODULES } from "@/lib/builtinModules";
 import { isNavigationModuleVisible, type NavigationModuleId } from "@/lib/navigationVisibility";
 import { openWorkspaceIssue, parseIssueAppPath } from "@/lib/workspaceIssueNavigation";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
@@ -41,9 +42,7 @@ interface MoreModuleItem {
   mode: ViewMode;
   labelKey: string;
   icon: React.ReactNode;
-  feature?: keyof WorkspaceFeatures;
-  navModuleId?: NavigationModuleId;
-  cloudOnly?: boolean;
+  navModuleId: NavigationModuleId;
   danger?: boolean;
 }
 
@@ -123,28 +122,29 @@ export default function MobileLiteMoreSheet({
   };
 
   const candidateModules: MoreModuleItem[] = [
-    { id: "favorites", mode: "favorites", labelKey: "mobileLite.more.favorites", icon: <Star size={20} className="text-amber-400" />, feature: "favorites", navModuleId: "favorites" },
-    { id: "tasks", mode: "tasks", labelKey: "mobileLite.more.tasks", icon: <ListTodo size={20} className="text-sky-500" />, feature: "tasks", navModuleId: "tasks" },
-    { id: "mindmaps", mode: "mindmaps", labelKey: "mobileLite.more.mindmaps", icon: <BrainCircuit size={20} className="text-violet-500" />, feature: "mindmaps", navModuleId: "mindmaps" },
-    { id: "diary", mode: "diary", labelKey: "mobileLite.more.diary", icon: <NotebookPen size={20} className="text-emerald-500" />, feature: "diaries", navModuleId: "diary" },
-    { id: "files", mode: "files", labelKey: "mobileLite.more.files", icon: <FolderOpen size={20} className="text-amber-500" />, feature: "files", navModuleId: "files" },
+    { id: "favorites", mode: "favorites", labelKey: "mobileLite.more.favorites", icon: <Star size={20} className="text-amber-400" />, navModuleId: "favorites" },
+    { id: "tasks", mode: "tasks", labelKey: "mobileLite.more.tasks", icon: <ListTodo size={20} className="text-sky-500" />, navModuleId: "tasks" },
+    { id: "mindmaps", mode: "mindmaps", labelKey: "mobileLite.more.mindmaps", icon: <BrainCircuit size={20} className="text-violet-500" />, navModuleId: "mindmaps" },
+    { id: "diary", mode: "diary", labelKey: "mobileLite.more.diary", icon: <NotebookPen size={20} className="text-emerald-500" />, navModuleId: "diary" },
+    { id: "files", mode: "files", labelKey: "mobileLite.more.files", icon: <FolderOpen size={20} className="text-amber-500" />, navModuleId: "files" },
     ...(aiAvailable
-      ? [{ id: "ai-chat", mode: "ai-chat" as ViewMode, labelKey: "mobileLite.more.aiChat", icon: <Sparkles size={20} className="text-accent-primary" />, navModuleId: "ai-chat" as NavigationModuleId, cloudOnly: true }]
+      ? [{ id: "ai-chat", mode: "ai-chat" as ViewMode, labelKey: "mobileLite.more.aiChat", icon: <Sparkles size={20} className="text-accent-primary" />, navModuleId: "ai-chat" as NavigationModuleId }]
       : []),
     ...(!localDeviceMode
       ? [
-        { id: "shares", mode: "shares" as ViewMode, labelKey: "mobileLite.more.shares", icon: <Link2 size={20} className="text-teal-500" />, navModuleId: "shares" as NavigationModuleId, cloudOnly: true },
-        { id: "finance", mode: "finance" as ViewMode, labelKey: "mobileLite.more.finance", icon: <Wallet size={20} className="text-indigo-500" />, navModuleId: "finance" as NavigationModuleId, cloudOnly: true },
+        { id: "shares", mode: "shares" as ViewMode, labelKey: "mobileLite.more.shares", icon: <Link2 size={20} className="text-teal-500" />, navModuleId: "shares" as NavigationModuleId },
+        { id: "finance", mode: "finance" as ViewMode, labelKey: "mobileLite.more.finance", icon: <Wallet size={20} className="text-indigo-500" />, navModuleId: "finance" as NavigationModuleId },
       ]
       : []),
     ...(!localDeviceMode && workspaceId !== "personal"
-      ? [{ id: "issues", mode: "issues" as ViewMode, labelKey: "mobileLite.more.issues", icon: <CircleDot size={20} className="text-indigo-500" />, navModuleId: "issues" as NavigationModuleId, cloudOnly: true }]
+      ? [{ id: "issues", mode: "issues" as ViewMode, labelKey: "mobileLite.more.issues", icon: <CircleDot size={20} className="text-indigo-500" />, navModuleId: "issues" as NavigationModuleId }]
       : []),
   ];
 
   const modules = candidateModules.filter((item) => {
-    if (!localDeviceMode && features && item.feature && features[item.feature] === false) return false;
-    if (item.navModuleId && !isNavigationModuleVisible(item.navModuleId, userPrefs.hiddenNavigationModules)) return false;
+    const { feature } = BUILTIN_MODULES[item.navModuleId];
+    if (!localDeviceMode && features && feature && features[feature] === false) return false;
+    if (!isNavigationModuleVisible(item.navModuleId, userPrefs.hiddenNavigationModules)) return false;
     return true;
   });
 
@@ -206,7 +206,7 @@ export default function MobileLiteMoreSheet({
                           key={item.id}
                           type="button"
                           data-mobile-lite-more-item={item.id}
-                          onClick={() => navigateToMode(item.mode, item.cloudOnly)}
+                          onClick={() => navigateToMode(item.mode, !BUILTIN_MODULES[item.navModuleId].offline)}
                           className={cn(
                             "flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl border p-2.5 text-xs font-medium transition-colors active:scale-95",
                             active

@@ -1,4 +1,14 @@
 {
+  "builtinModules": {
+    "loading": "{{name}}を読み込んでいます…",
+    "failed": "{{name}}を開けませんでした",
+    "failedHint": "ほかのページには影響せず、未同期の変更も残っています。再試行してください。何度も失敗する場合は、ページを再読み込みするかアプリを開き直してください。",
+    "retry": "再試行",
+    "reload": "ページを再読み込み"
+  },
+  "markdownPluginMenu": {
+    "pasteBlocked": "ブラウザがクリップボードの読み取りを許可していません。Ctrl/⌘+V で貼り付けてください。"
+  },
   "clipper": {
     "localMode": "ローカルモードを使用",
     "resumeError": "ローカルアカウントとサービスの状態を確認し、再試行してください。",
@@ -798,12 +808,16 @@
     "savingStatus": "保存中…",
     "savedStatus": "保存済み",
     "saveFailedStatus": "保存失敗",
+    "queuedStatus": "端末に保存済み・未送信",
+    "queuedHint": "変更はこの端末に保存されていますが、まだサーバーに送信されていません。クリックすると再試行します。",
+    "conflictHint": "このノートは別の端末でも変更されています。クリックすると、サーバー版を残し、あなたの内容を競合コピーとして保存します。",
+    "conflictCopySaved": "別の端末でこのノートが変更されました。サーバー版を表示し、あなたの内容は競合コピーとして保存しました。",
+    "conflictUnresolved": "競合はまだ解決していません。内容はこの端末に保存されています。後でもう一度お試しください。",
     "saveFailedDraftKept": "接続が不安定です。変更はこの端末に保存され、接続回復後に同期されます。",
     "draftFound": "未保存の変更があります",
     "draftRestore": "復元",
     "draftDiscard": "破棄",
     "draftRestored": "未保存の変更を復元しました",
-    "queuedStatus": "待機中",
     "offlineStatus": "オフライン",
     "queued": "端末に保存しました。オンラインになると同期します",
     "offline": "現在オフラインです",
@@ -5589,7 +5603,10 @@
     "issue_mentioned": "課題であなたをメンションしました",
     "issue_closed": "件を閉じました",
     "issue_reopened": "トラブルが再開されました",
-    "task_assigned": "チームタスクが担当者に割り当てられました"
+    "task_assigned": "チームタスクが担当者に割り当てられました",
+    "plugin_install_requested": "プラグインのインストールを申請しました",
+    "plugin_install_approved": "プラグインの申請を承認しました",
+    "plugin_install_rejected": "プラグインの申請を却下しました"
   },
   "voice": {
     "title": "音声メモ",
@@ -6538,7 +6555,10 @@
       "loading": "プラグインの詳細を読み込んでいます…",
       "settingsSaved": "設定が保存されました",
       "secretSaved": "安全に保存されました。変更して入力",
-      "secretHint": "セクレットはサーバー上で暗号化され、以降表示されません。"
+      "secretHint": "セクレットはサーバー上で暗号化され、以降表示されません。",
+      "changelog": "更新履歴",
+      "screenshots": "スクリーンショット",
+      "screenshot": "スクリーンショット {{number}}"
     },
     "confirm": {
       "installTitle": "「{{name}}」をインストールしますか？",
@@ -6560,7 +6580,7 @@
       "nodeConfirm": "Nodeのリスクを承認してインストールする",
       "unrestrictedWarning": "オープンプラグインのコードは Nowen 内で直接実行されます。サンドボックスや権限の制限がなく、サーバー上のすべてのデータにアクセスできます。完全に信頼できる提供元のものだけを使用してください。",
       "declarativeNote": "これは宣言型ノーコード拡張です。コードは実行されず、データアクセス許可を要求できません。",
-      "appNote": "これは隔離されたアプリです：UIはサンドボックス内で実行され、データは制御されたAPIを通じてのみ取得できます。",
+      "appNote": "これは隔離されたアプリです：UIはサンドボックス内で実行され、データは制御されたAPIを通じてのみ取得できます。ただし UI は、ブラウザのピアツーピア接続（WebRTC）を使って、読み取れるデータを外部に送信できます。Nowen では遮断できないため、信頼できる提供元のものだけをインストールしてください。",
       "sandboxNote": "プラグインコードはサンドボックス内で実行され、ホストAPIの呼び出しはユーザーが許可した範囲に限ります。",
       "disableTitle": "「{{name}}」を無効にしますか？",
       "disableBody": "無効化により機能がインターフェイスから削除されます。データとレイアウトは保持され、いつでも再有効にできます。",
@@ -6569,7 +6589,8 @@
       "uninstallRetainBody": "すべてのユーザーおよびワークスペースのアプリデータは、同じ発行者からの同じプラグインの再インストール時に保持され、復元されます。",
       "uninstallDeleteTitle": "「{{name}}」のデータを削除してアンインストールしますか？",
       "uninstallDeleteBody": "これはすべてのユーザーおよびワークスペースのアプリデータを削除し、元に戻せません。",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "removedPermissions": "不要になった権限"
     },
     "toast": {
       "installed": "「{{name}}」がインストールされました。そのアクセス許可を承認して有効にします。",
@@ -6578,7 +6599,8 @@
       "updated": "「{{name}}」が更新されました",
       "uninstalled": "「{{name}}」がアンインストールされました",
       "granted": "「{{name}}」へのアクセス許可を付与しました",
-      "noUpdate": "更新が利用できません、またはバージョンが固定されています。"
+      "noUpdate": "更新が利用できません、またはバージョンが固定されています。",
+      "updateRolledBack": "「{{name}}」を更新できませんでした。引き続き {{version}} を使用しています：{{reason}}"
     },
     "error": {
       "generic": "エラーが発生しました: {{message}}",
@@ -6878,6 +6900,19 @@
           }
         }
       }
+    },
+    "request": {
+      "heading": "インストール申請（{{count}}）",
+      "from": "{{name}} が {{date}} に申請",
+      "review": "確認してインストール",
+      "reject": "却下",
+      "missing": "現在のカタログにこのプラグインはありません",
+      "hint": "プラグインをインストールできるのは管理者だけです。申請すると、対応後に通知が届きます。",
+      "send": "インストールを申請",
+      "sent": "「{{name}}」のインストールを申請しました",
+      "pending": "申請済みです。管理者の対応を待っています",
+      "rejected": "前回の申請は却下されました",
+      "rejectedToast": "「{{name}}」のインストール申請を却下しました"
     }
   },
   "editorActions": {
@@ -7437,6 +7472,35 @@
     }
   },
   "preferences": {
+    "presets": {
+      "title": "サイドバーのプリセット",
+      "hint": "サイドバーに表示する項目だけを変更します。順序やデータは変わらず、非表示の機能も検索、リンク、通知から開けます。",
+      "current": "現在：{{name}}",
+      "undo": "切り替えを元に戻す",
+      "custom": {
+        "name": "カスタム"
+      },
+      "minimal": {
+        "name": "ミニマルノート",
+        "description": "ノート、お気に入り、ゴミ箱のみ"
+      },
+      "knowledge": {
+        "name": "ナレッジ管理",
+        "description": "ファイル、マインドマップ、AI チャットを追加"
+      },
+      "office": {
+        "name": "オフィス",
+        "description": "タスク、課題、ファイル、共有、通知を追加"
+      },
+      "personal": {
+        "name": "プライベート",
+        "description": "日々の記録、タスク、家計簿を追加"
+      },
+      "full": {
+        "name": "すべての機能",
+        "description": "15 項目すべてを表示"
+      }
+    },
     "codeAndProtection": "コードブロックと保護",
     "toolbarAndEditing": "ツールバーと編集操作",
     "title": "環境設定",
@@ -8261,6 +8325,113 @@
       "revertConfirm": "'{{filename}}' の {{count}} 個の項目を元に戻しますか？ソフト削除され、残高は元に戻され、以降再インポート可能です。",
       "revertedToast": "バッチ復元（{{count}} 個の項目が元に戻されました）",
       "batchStats": "{{imported}} 個インポート · {{dup}} 個重複 · {{neutral}} 個スキップ"
+    }
+  },
+  "diagnostics": {
+    "tab": "診断",
+    "checking": "確認しています…",
+    "loadFailed": "確認が完了しませんでした。もう一度お試しください",
+    "summaryOk": "問題は見つかりませんでした",
+    "summaryProblems": "{{count}} 件の確認が必要です",
+    "refresh": "再確認",
+    "adminTitle": "サーバー（管理者のみ）",
+    "syncRequested": "同期を開始しました。数秒後に結果が更新されます",
+    "actionFailed": "操作に失敗しました。しばらくしてからお試しください",
+    "checkRateLimited": "確認したばかりです。1 分後にお試しください",
+    "status": {
+      "ok": "正常",
+      "attention": "注意",
+      "error": "異常",
+      "unknown": "不明"
+    },
+    "items": {
+      "version": "バージョン",
+      "login": "ログイン状態",
+      "server": "サーバー接続",
+      "localDatabase": "端末のデータ",
+      "pending": "送信待ちの変更",
+      "attachments": "添付ファイル",
+      "conflicts": "未解決の競合",
+      "lastSync": "前回の同期",
+      "databaseCheck": "データベース検査",
+      "dataDir": "データフォルダーの空き容量",
+      "attachmentStorage": "添付ファイルの保存先",
+      "backup": "最新のバックアップ"
+    },
+    "actions": {
+      "syncNow": "今すぐ同期",
+      "retryAttachments": "添付を再試行",
+      "relogin": "再ログイン",
+      "openConflicts": "競合センターを開く",
+      "runDatabaseCheck": "確認を開始"
+    },
+    "report": {
+      "open": "診断レポートを書き出す",
+      "title": "診断レポートのプレビュー",
+      "privacy": "バージョン、状態、件数、日時だけを含みます。本文、タイトル、ファイル名、メールアドレス、パスワード、トークン、サーバーアドレスは含みません。",
+      "save": "ファイルに保存",
+      "copy": "コピー",
+      "saved": "{{name}} を保存しました",
+      "saveFailed": "保存できませんでした。「コピー」をご利用ください"
+    },
+    "messages": {
+      "versionOk": "アプリ {{client}}、サーバー {{server}}",
+      "versionClientOnly": "アプリ {{client}}。サーバーのバージョンは現在取得できません",
+      "versionMismatch": "アプリ {{client}}、サーバー {{server}}。差が大きいため、同じバージョンへの更新をおすすめします",
+      "loginOk": "ログインは有効です",
+      "loginExpired": "ログインの期限が切れました。再ログインすると同期を再開します。端末の変更は失われません",
+      "loginLocal": "この端末だけで使用中です。サーバーにはログインしていません",
+      "loginUnknown": "サーバーに接続できないため確認できません",
+      "serverOk": "接続は正常です。応答時間 {{ms}} ミリ秒",
+      "serverSlow": "接続できますが応答が遅くなっています（{{ms}} ミリ秒）",
+      "serverNotConfigured": "同期サーバーが未設定です。ノートはこの端末にのみ保存されます",
+      "deviceOffline": "この端末はオフラインです。変更は端末に保存され、接続後に同期されます",
+      "serverBadResponse": "接続できますが応答が正しくありません（ステータス {{status}}）。サーバーアドレスまたはリバースプロキシを確認してください",
+      "serverTimeout": "サーバーが時間内に応答しませんでした。再起動中か高負荷の可能性があります",
+      "serverUnreachable": "端末はオンラインですがサーバーに接続できません。サーバーの稼働とアドレスを確認してください",
+      "localDatabaseOk": "正常に開けます。使用量 {{size}}",
+      "localDatabaseOkNoSize": "正常に開けます",
+      "localDatabaseError": "端末のデータベースを開けません。アプリのデータを消去せず、先に診断レポートを書き出してください",
+      "browserCacheUnavailable": "ブラウザーのオフラインキャッシュが使えないため、オフラインではノートを表示できません。プライベートウィンドウやサイトデータのブロック時に発生します",
+      "notAvailable": "現在取得できません",
+      "pendingNone": "すべて送信済みです",
+      "pendingSome": "{{count}} 件の変更が送信待ちです",
+      "pendingPaused": "同期はオフです。{{count}} 件の変更は端末に保存され、再開後に送信されます",
+      "attachmentsNone": "待機中または失敗した添付ファイルはありません",
+      "attachmentsWaiting": "アップロード待ち {{upload}} 件、ダウンロード待ち {{download}} 件",
+      "attachmentsFailed": "{{failed}} 件の転送に失敗しました。ほかにアップロード待ち {{upload}} 件、ダウンロード待ち {{download}} 件",
+      "conflictsNone": "競合はありません",
+      "conflictsSome": "{{count}} 件の競合で、残すバージョンの選択が必要です",
+      "syncOff": "同期はオフです",
+      "syncFailed": "最新の同期が完了しませんでした：{{reason}}。前回の成功：{{time}}",
+      "syncFailedNever": "同期はまだ成功していません：{{reason}}",
+      "lastSyncAt": "前回の同期成功：{{time}}",
+      "webLive": "Web 版はサーバーを直接読み書きするため、別途同期は不要です",
+      "neverSynced": "まだ同期が完了していません",
+      "databaseCheckIdle": "「確認を開始」でデータベースを検査します。データが多いと時間がかかります",
+      "databaseCheckOk": "データベースは正常です。検査時間 {{ms}} ミリ秒",
+      "databaseCheckCorrupt": "データベースが破損している可能性があります。書き込みを止めてコピーを取り、最新のバックアップから復元してください",
+      "databaseCheckIncomplete": "検査が完了しませんでした。しばらくしてからお試しください",
+      "dataDirOk": "空き容量 {{size}}",
+      "dataDirLow": "残り {{size}} です。いっぱいになると保存できなくなるため、早めに空きを確保してください",
+      "attachmentStorageOk": "読み書きは正常です",
+      "attachmentStorageError": "添付ファイルの保存先を読み書きできず、アップロードに失敗します。ディスクの権限またはオブジェクトストレージの設定を確認してください",
+      "backupOk": "前回のバックアップ成功：{{time}}",
+      "backupStale": "前回の成功は {{time}} で、予定時刻を過ぎています",
+      "backupNever": "バックアップがまだありません。「データ管理」で自動バックアップを有効にしてください",
+      "backupFailed": "最新のバックアップに失敗しました：{{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "ネットワークに接続できません",
+      "SERVER_ERROR": "サーバーエラー",
+      "AUTH_EXPIRED": "ログインの期限切れ",
+      "VERSION_CONFLICT": "両方で同じ内容が変更されています",
+      "ACCESS_REVOKED": "ワークスペースへのアクセス権が取り消されました",
+      "SCOPE_FORBIDDEN": "書き込み権限がありません",
+      "DATA_STRUCTURE": "フォルダー構造が一致しません",
+      "VALIDATION_FAILED": "内容の検証に失敗しました",
+      "PUSH_FAILED": "送信できなかった変更があります",
+      "UNKNOWN": "原因不明"
     }
   },
   "logs": {
@@ -9135,6 +9306,7 @@
       "users": "メンバーや役割、登録設定を管理",
       "workspaces": "共有ワークスペースとチームの権限を管理",
       "extensions": "拡張機能の提供元、実行ポリシー、復旧設定を管理",
+      "diagnostics": "接続、ログイン、同期、添付ファイル、端末のデータを確認し、問題の原因と次の手順を表示します",
       "logs": "匿名化したエラーログ、操作履歴、診断情報を確認",
       "download": "デスクトップ版とモバイル版をダウンロード",
       "ecosystem": "Nowen Video、NowenReader、NOWEN Bookmarks、WeChat ミニプログラム",

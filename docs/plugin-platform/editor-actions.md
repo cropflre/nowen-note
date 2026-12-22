@@ -11,12 +11,12 @@
 
 ## 开关与兼容
 
-- **开关**：`NOWEN_EDITOR_ACTIONS=1` 开启，默认关闭（D3）。关闭时：
+- **开关**：默认开启，`NOWEN_EDITOR_ACTIONS=0` 关闭。关闭时：
   - 安装带 `editorActions` 的包会被拒绝（`PLUGIN_EDITOR_ACTIONS_DISABLED`）。
   - `/api/plugins/contributions` 不返回该字段。
   - 运行接口一律拒绝。
 - **插件类型**：只有可执行的 V2 插件（`sandbox-js` / `node-action`）可以声明。不依赖 `NOWEN_EXTENSIONS_V21`，声明式插件不能声明。
-- **宿主版本**：不额外要求 `engines.nowen >=1.6.0`，因为插件宿主版本仍为 1.5.3（D1）。旧宿主对 `contributes` 做严格校验，带 `editorActions` 的包在旧宿主上安装会直接失败（fail closed）。
+- **宿主版本**：不额外要求 `engines.nowen >=1.6.0`。旧宿主对 `contributes` 做严格校验，带 `editorActions` 的包在旧宿主上安装会直接失败（fail closed）。
 - **平台**：Web 与桌面端可用；Capacitor 原生端本阶段不显示（P2）。
 
 ## 声明

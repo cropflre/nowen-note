@@ -1,8 +1,8 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import BuiltinModuleView from "@/components/BuiltinModuleView";
 import { collaborationScope, OPEN_AI_COLLABORATION } from "@/lib/aiCollaboration";
 
-const Dialog = lazy(() => import("./aiCollaboration/AICollaborationDialog"));
 export default function AICollaborationCenter() {
   const [scope, setScope] = useState<string | null>(null);
   useEffect(() => {
@@ -13,5 +13,5 @@ export default function AICollaborationCenter() {
     events.forEach(event => window.addEventListener(event, changed));
     return () => { window.removeEventListener(OPEN_AI_COLLABORATION, open); events.forEach(event => window.removeEventListener(event, changed)); };
   }, []);
-  return scope ? createPortal(<Suspense fallback={null}><Dialog key={scope} scope={scope} onClose={() => setScope(null)} /></Suspense>, document.body) : null;
+  return scope ? createPortal(<BuiltinModuleView id="ai-collaboration" dialog key={scope} scope={scope} onClose={() => setScope(null)} />, document.body) : null;
 }

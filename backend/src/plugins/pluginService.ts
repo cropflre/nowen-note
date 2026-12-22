@@ -26,7 +26,7 @@ import {
   type ImageUploadHandlerResult,
 } from "./imageUploadHandlers.js";
 import { nowenVersionSatisfies, validateActionInput } from "./manifest.js";
-import { getPluginDevRoot, PluginPackageInstaller } from "./packageInstaller.js";
+import { getPluginDevRoot, PluginPackageInstaller, readPackageIntegrity } from "./packageInstaller.js";
 import { PluginLifecycle } from "./pluginLifecycle.js";
 import { PluginPermissions } from "./permissions.js";
 import { PluginRegistry } from "./registry.js";
@@ -34,6 +34,7 @@ import { PluginSecrets } from "./secrets.js";
 import { PluginUpdateCoordinator } from "./pluginUpdateCoordinator.js";
 import { CONTRIBUTIONS_NOT_IN_V4, isDeclarativePluginManifest, pluginManifestActions, pluginManifestConnections, pluginManifestPermissions, pluginManifestPublisher, type PluginManifest, type PluginRegistryRecord } from "./types.js";
 import { createNoteFromPluginTemplate } from "./contributions/noteTemplateContribution.js";
+import { readInstalledImage, type ExtensionImage } from "./extensionImages.js";
 import { getExtensionPlatformFeatureFlags, isPluginOpenMode } from "./featureFlags.js";
 import { buildAppRegistryV3, type AppPlatformV3 } from "./applicationV3.js";
 import { removeInboundWebhook } from "./inboundWebhooks.js";
@@ -111,6 +112,13 @@ export class PluginService {
     return this.registry.list()
       .filter((record) => includeDisabled || record.status === "enabled")
       .map((record) => this.publicRecord(record));
+  }
+
+  /** Slot 0 is the icon, 1 and up are the screenshots of the installed package. */
+  image(pluginId: string, slot: number): ExtensionImage {
+    const record = this.requireRecord(pluginId);
+    const manifest = manifestOf(record);
+    return readInstalledImage(record.installedPath, { icon: manifest.icon, screenshots: manifest.apiVersion === 4 ? undefined : manifest.screenshots }, slot);
   }
 
   get(pluginId: string): Record<string, unknown> {
@@ -298,6 +306,7 @@ export class PluginService {
     const index = await this.ecosystem.index(sourceId);
     await this.enforceCriticalAdvisories();
     const updates: Array<Record<string, unknown>> = [];
+    const compare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
     for (const record of this.registry.list()) {
       const extension = index.extensions.find((item) => item.id === record.id); if (!extension) continue;
       const candidates = [...extension.versions]
@@ -328,7 +337,14 @@ export class PluginService {
         currentVersion: record.version,
         availableVersion: candidate.version,
         advisoryState: evaluated!.advisory.state,
-        permissionDiff: { added, addedHosts },
+        permissionDiff: { added, addedHosts, removed: [...oldPermissions].filter((permission) => !candidate.permissions.includes(permission)) },
+        // Everything the user skipped, newest first.
+        changelog: extension.versions
+          .filter((version) => typeof version.changelog === "string" && version.changelog.trim()
+            && compare(version.version, record.version) > 0 && compare(version.version, candidate.version) <= 0)
+          .sort((a, b) => compare(b.version, a.version))
+          .slice(0, 20)
+          .map((version) => ({ version: version.version, text: version.changelog!.trim().slice(0, 4000) })),
         confirmationRequired,
       });
     }
@@ -821,6 +837,7 @@ export class PluginService {
       repository: metadata?.repository,
       homepage: metadata?.homepage,
       license: metadata?.license,
+      nowenRange: manifest.engines?.nowen,
       icon: manifest.icon,
       screenshots: metadata?.screenshots || [],
       signatureState: record.signatureState || "unsigned",
@@ -899,6 +916,21 @@ export function getPluginService(): PluginService {
   return singleton;
 }
 
+/**
+ * Resident plugins keep plugin.db and their files open, so they stop before a restore replaces those. The returned function
+ * starts them again; it is for a restore that failed, because after a successful one an admin enables each plugin anew.
+ */
+export async function stopPluginsForRestore(): Promise<() => void> {
+  await unrestrictedHost.disposeAll();
+  return () => {
+    try {
+      for (const { id } of getDb().prepare("SELECT id FROM plugin_registry WHERE apiVersion=4").all() as Array<{ id: string }>) {
+        void unrestrictedHost.reconcile(id).catch((error) => console.error("[plugins] 恢复失败后重新启动插件出错:", error));
+      }
+    } catch (error) { console.error("[plugins] 恢复失败后重新启动插件出错:", error); }
+  };
+}
+
 export function quarantineRestoredPlugins(): void {
   // Resident plugins still run the code and registry state from before the restore.
   void unrestrictedHost.disposeAll().catch((error) => console.error("[plugins] 恢复备份后停止常驻插件失败:", error));
@@ -906,7 +938,12 @@ export function quarantineRestoredPlugins(): void {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('plugin_registry','plugin_permissions')").all() as Array<{ name: string }>;
   if (tables.length < 2) return;
   const dataDir = process.env.ELECTRON_USER_DATA || path.join(process.cwd(), "data");
-  const records = db.prepare("SELECT id,version FROM plugin_registry").all() as Array<{ id: string; version: string }>;
+  const records = db.prepare("SELECT id,version,checksum FROM plugin_registry").all() as Array<{ id: string; version: string; checksum: string }>;
+  // A package in plugins/versions stays there: its status keeps it off, and an admin can enable it again from that place.
+  const versionPath = (id: string, version: string, checksum: string): string | null => {
+    const directory = path.join(dataDir, "plugins", "versions", id, version);
+    return readPackageIntegrity(directory)?.checksum === checksum ? directory : null;
+  };
   const registryColumns = new Set((db.prepare("PRAGMA table_info(plugin_registry)").all() as Array<{ name: string }>).map((column) => column.name));
   const rc1Assignments = [
     registryColumns.has("nodeRuntimeConfirmedAt") ? "nodeRuntimeConfirmedAt=NULL" : null,
@@ -927,10 +964,18 @@ export function quarantineRestoredPlugins(): void {
         fs.renameSync(restored, quarantined);
       }
       const timestamp = new Date().toISOString();
-      update.run(...(registryColumns.has("stateUpdatedAt") ? [timestamp] : []), quarantined, timestamp, record.id);
+      const installedPath = versionPath(record.id, record.version, record.checksum) || quarantined;
+      update.run(...(registryColumns.has("stateUpdatedAt") ? [timestamp] : []), installedPath, timestamp, record.id);
     }
     db.prepare("UPDATE plugin_permissions SET granted=0,grantedBy=NULL,grantedAt=NULL").run();
     const hasVersions = db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='plugin_versions'").get();
-    if (hasVersions) db.prepare("UPDATE plugin_versions SET status='quarantined',verifiedAt=NULL").run();
+    if (hasVersions) {
+      db.prepare("UPDATE plugin_versions SET status='quarantined',verifiedAt=NULL").run();
+      const relocate = db.prepare("UPDATE plugin_versions SET installedPath=? WHERE pluginId=? AND version=?");
+      for (const { pluginId, version, checksum } of db.prepare("SELECT pluginId,version,checksum FROM plugin_versions").all() as Array<{ pluginId: string; version: string; checksum: string }>) {
+        const directory = versionPath(pluginId, version, checksum);
+        if (directory) relocate.run(directory, pluginId, version);
+      }
+    }
   })();
 }

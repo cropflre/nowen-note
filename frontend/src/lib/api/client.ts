@@ -530,7 +530,7 @@ function handleOfflineEnqueue<T>(url: string, method: string, bodyStr: string | 
   });
 
   // 派发自定义事件通知 UI（syncStatus = offline）
-  window.dispatchEvent(new CustomEvent("nowen:offline-queued"));
+  window.dispatchEvent(new CustomEvent("nowen:offline-queued", { detail: { noteId } }));
 
   // Phase D: 离线写也要立刻反映到 localStore，否则用户离线创建的笔记
   //   在重启后会消失（offlineQueue 在 localStorage、笔记本身却没在 IDB 中）。

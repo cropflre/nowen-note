@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, Upload, Type, Check, ChevronDown, Globe, Bot, Users, Info, ExternalLink, Heart, Sparkles, RefreshCw, ZoomIn, Key, Keyboard, Building2, BookOpen, SlidersHorizontal, Download, FolderSync, Mail, Workflow, Blocks, Star, Share2, Copy, Server, WifiOff, Layers, Compass, ArrowUpRight, FileText, Rocket, Clock, ScrollText } from "lucide-react";
+import { Activity, Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, Upload, Type, Check, ChevronDown, Globe, Bot, Users, Info, ExternalLink, Heart, Sparkles, RefreshCw, ZoomIn, Key, Keyboard, Building2, BookOpen, SlidersHorizontal, Download, FolderSync, Mail, Workflow, Blocks, Star, Share2, Copy, Server, WifiOff, Layers, Compass, ArrowUpRight, FileText, Rocket, Clock, ScrollText } from "lucide-react";
 import PluginManagementPanel from "@/components/PluginManagementPanel";
 import LanguageSelect from "@/components/LanguageSelect";
 import { useTranslation } from "react-i18next";
@@ -53,6 +53,7 @@ import { detectShortcutSurface } from "@/lib/shortcutRegistry";
 import HotUpdateStatusCard from "./settings/HotUpdateStatusCard";
 import NowenEcosystemPanel from "./settings/NowenEcosystemPanel";
 import LogsSettingsPanel from "./settings/LogsSettingsPanel";
+import DiagnosticsPanel from "./settings/DiagnosticsPanel";
 import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
 import {
   PlayfulSegmentedControl,
@@ -70,7 +71,7 @@ import {
 
 type TabId = SettingsTabId;
 
-interface SettingsModalProps {
+export interface SettingsModalProps {
   onClose: () => void;
   defaultTab?: TabId;
   defaultPreferencesPage?: "navigation";
@@ -1902,6 +1903,8 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
     ...(isAdmin ? [{ id: "workspaces" as const, label: t('settings.workspaces'), icon: Building2 }] : []),
     // 扩展的管理员工具（来源、运行时策略、调试与恢复）；日常使用入口在扩展中心。
     ...(isAdmin ? [{ id: "extensions" as const, label: t("extensionCenter.advanced.tab"), icon: Blocks }] : []),
+    // 诊断：所有用户看连接与同步状态，管理员额外看到服务器检查。
+    { id: "diagnostics" as const, label: t("diagnostics.tab"), icon: Activity },
     // 运行日志与排查中心：普通用户看自己的操作/报错与客户端异常，管理员可切换查看全站与系统运行日志。
     { id: "logs" as const, label: t("logs.tab", { defaultValue: "运行日志" }), icon: ScrollText },
     // 三端共用数据管理：先呈现备份/恢复/导入/导出目标，再按权限展示范围及高级操作。
@@ -2092,6 +2095,7 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
                   {activeTab === "users" && isAdmin && <UserManagement currentUserId={currentUser?.id ?? null} />}
                   {activeTab === "workspaces" && isAdmin && <WorkspaceManagement />}
                   {activeTab === "extensions" && isAdmin && <PluginManagementPanel />}
+                  {activeTab === "diagnostics" && <DiagnosticsPanel isAdmin={isAdmin} onOpenSync={() => handleSelectTab("sync")} />}
                   {activeTab === "logs" && <LogsSettingsPanel isAdmin={isAdmin} />}
                   {/* DataManager 内部保留管理员与个人导入/导出的权限限制。 */}
                   {activeTab === "data" && <DataManager />}

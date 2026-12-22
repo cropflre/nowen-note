@@ -1,5 +1,4 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Blocks } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAppActions } from "@/store/AppContext";
 import { usePluginApps } from "@/hooks/usePluginApps";
@@ -10,40 +9,13 @@ import { pluginApi, pluginAppDocumentUrl, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT, ty
 import { currentUiPlatform } from "@/lib/pluginUiRegistry";
 import { connectPluginAppFrame } from "@/lib/pluginAppChannel";
 import type { ViewMode } from "@/types";
-// Loaded on demand: the navigation rail imports this module, the workbench is only needed on /apps/dashboard.
+// The workbench is only needed on /apps/dashboard.
 const PluginDashboard = lazy(() => import("./PluginDashboard"));
 import { PersonalStudio, PersonalStudioRuntime } from "./PersonalStudio";
 import { ExtensionCenterLayout } from "./extension-center/ExtensionCenterLayout";
 import ExtensionDiscover from "./extension-center/ExtensionDiscover";
 import MyPlugins from "./extension-center/MyPlugins";
 import { PluginExtPage } from "./PluginSlotRenderer";
-
-export function PluginAppNavigation({
-  showLabel,
-  mode = "all",
-}: {
-  showLabel: boolean;
-  mode?: "all" | "center" | "pinned";
-}) {
-  const { enabled, centerEnabled, pages, pinned } = usePluginApps();
-  const { t } = useTranslation();
-  const actions = useAppActions();
-  if (!centerEnabled) return null;
-  const open = (path: string) => { pushAppPathState(path); actions.setMobileSidebar(false); };
-  // One entry for the whole Extension Center. The workbench is its "Dashboard" tab, so it has no second rail entry:
-  // two entries opening the same page under the same title made users ask what the difference was.
-  const centerEntry = mode === "pinned" ? [] : [{ runtimeId: "apps", title: t("pluginApps.title"), route: "/apps" }];
-  const pinnedEntries = mode === "center" ? [] : (enabled ? pages.filter(pinned) : []);
-  const entries = [...centerEntry, ...pinnedEntries];
-  if (entries.length === 0) return null;
-  return <>
-    {entries.map(page => (
-      <button key={page.runtimeId} data-mobile-drawer-rail-item="" type="button" title={page.title} aria-label={page.title} onClick={() => open(page.route)} className="flex w-10 min-h-10 flex-col items-center justify-center rounded-lg text-tx-secondary hover:bg-app-hover">
-        <Blocks size={17} />{showLabel && <span className="max-w-full truncate text-[10px]">{page.title}</span>}
-      </button>
-    ))}
-  </>;
-}
 
 export function PluginAppFrame({ page, compact = false, inspector, workspaceId }: { page: PluginAppPage; compact?: boolean; inspector?: PluginInspectorContext; workspaceId?: string }) {
   const { t } = useTranslation();

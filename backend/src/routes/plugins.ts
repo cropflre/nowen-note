@@ -18,6 +18,8 @@ import { currentPluginRuntimePlatform } from "../plugins/ecosystemRegistry.js";
 import { packageArchiveLimits } from "../plugins/packageValidator.js";
 import { PLUGIN_DATA_TRANSFER_BYTES } from "../plugins/pluginDataV3.js";
 import { unrestrictedHost } from "../plugins/unrestrictedHost.js";
+import type { ExtensionImage } from "../plugins/extensionImages.js";
+import { listInstallRequests, rejectInstallRequest, requestInstall, settleInstallRequests } from "../plugins/installRequests.js";
 
 const pluginsRouter = new Hono();
 
@@ -37,7 +39,7 @@ function errorResponse(c: any, error: unknown) {
     : coded.code === "STUDIO_AI_NOT_CONFIGURED" || coded.code === "STUDIO_AI_UNAVAILABLE" ? 409
     : coded.code === "STUDIO_AI_INVALID_OUTPUT" || coded.code === "STUDIO_AI_DESTRUCTIVE_CHANGE" ? 422
     : coded.code === "STUDIO_CONFLICT" || coded.code === "STUDIO_APP_LIMIT" ? 409
-    : coded.code === "PLUGIN_NOT_FOUND" || coded.code === "PLUGIN_ACTION_NOT_FOUND" || coded.code === "PLUGIN_EDITOR_ACTION_NOT_FOUND"
+    : coded.code === "PLUGIN_NOT_FOUND" || coded.code === "PLUGIN_IMAGE_NOT_FOUND" || coded.code === "PLUGIN_INSTALL_REQUEST_NOT_FOUND" || coded.code === "PLUGIN_ACTION_NOT_FOUND" || coded.code === "PLUGIN_EDITOR_ACTION_NOT_FOUND"
       || coded.code === "PLUGIN_IMAGE_UPLOAD_HANDLER_NOT_FOUND" ? 404
     : coded.code === "RESOURCE_FORBIDDEN" || coded.code === "PLUGIN_PERMISSION_DENIED" || coded.code === "PLUGIN_EDITOR_ACTIONS_DISABLED"
       || coded.code === "PLUGIN_EDITOR_NOTE_FORBIDDEN" || coded.code === "PLUGIN_EDITOR_NOTE_PROTECTED"
@@ -49,7 +51,8 @@ function errorResponse(c: any, error: unknown) {
     : coded.code === "PLUGIN_EDITOR_ACTION_BUSY" || coded.code === "PLUGIN_IMAGE_UPLOAD_BUSY" ? 429
     : coded.code === "PLUGIN_EDITOR_AI_FAILED" || coded.code === "PLUGIN_IMAGE_UPLOAD_FAILED" ? 502
       : coded.code === "PLUGIN_TIMEOUT" ? 408
-        : coded.code === "PLUGIN_NODE_RUNTIME_CONFIRMATION_REQUIRED" || coded.code === "PLUGIN_DATA_CONFLICT" ? 409
+        : coded.code === "PLUGIN_NODE_RUNTIME_CONFIRMATION_REQUIRED" || coded.code === "PLUGIN_DATA_CONFLICT"
+          || coded.code === "PLUGIN_INSTALL_REQUEST_EXISTS" || coded.code === "PLUGIN_ALREADY_ENABLED" ? 409
           : 400;
   return c.json({
     success: false,
@@ -73,6 +76,7 @@ pluginsRouter.get("/features", (c) => c.json({
   currentNowenVersion: NOWEN_VERSION,
   targetNowenVersion: EXTENSION_V21_TARGET_NOWEN_VERSION,
   runtimePlatform: currentPluginRuntimePlatform(),
+  installRequests: true,
 }));
 pluginsRouter.get("/actions", (c) => c.json(getPluginService().listActions()));
 pluginsRouter.get("/frontend-manifest", async (c) => {
@@ -302,6 +306,36 @@ pluginsRouter.post("/app-sessions/:id/events", bodyLimit({ maxSize: 2048 }), asy
     });
   });
 });
+function imageResponse(image: ExtensionImage): Response {
+  return new Response(new Uint8Array(image.bytes), { headers: {
+    "Content-Type": image.type,
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Cache-Control": "private, max-age=3600",
+  } });
+}
+const imageSlot = (value: string | undefined) => (/^[0-6]$/.test(value || "") ? Number(value) : -1);
+
+/** Requests belong to a signed-in person; API tokens cannot ask for or refuse software. */
+pluginsRouter.use("/install-requests/*", async (c, next) => {
+  if (!appActor(c).userId) return c.json({ error: "申请安装需要账号登录", code: "RESOURCE_FORBIDDEN" }, 403);
+  await next();
+});
+pluginsRouter.get("/install-requests", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json(listInstallRequests(userId(c)));
+});
+pluginsRouter.post("/install-requests", bodyLimit({ maxSize: 4096 }), async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({})) as { pluginId?: unknown };
+    return c.json(requestInstall(typeof body.pluginId === "string" ? body.pluginId : "", userId(c)), 201);
+  } catch (error) { return errorResponse(c, error); }
+});
+pluginsRouter.post("/install-requests/:requestId/reject", requireAdmin, (c) => {
+  try { rejectInstallRequest(c.req.param("requestId")!, userId(c)); return c.json({ success: true }); }
+  catch (error) { return errorResponse(c, error); }
+});
+
 pluginsRouter.get("/bundled", (c) => {
   c.header("Cache-Control", "no-store");
   return c.json(getPluginService().listBundledPlugins());
@@ -309,6 +343,7 @@ pluginsRouter.get("/bundled", (c) => {
 pluginsRouter.post("/bundled/:id/install", requireAdmin, async (c) => {
   try {
     const plugin = await getPluginService().installBundledPlugin(c.req.param("id"), userId(c));
+    settleInstallRequests(c.req.param("id"), userId(c));
     return c.json({ success: true, plugin }, 201);
   } catch (error) {
     return errorResponse(c, error);
@@ -351,11 +386,20 @@ pluginsRouter.put("/ecosystem/sources", requireAdmin, async (c) => {
 pluginsRouter.get("/ecosystem/catalog", async (c) => {
   try { return c.json(await getPluginService().ecosystemCatalog(String(c.req.query("source") || "official-v2"))); } catch (error) { return errorResponse(c, error); }
 });
+pluginsRouter.get("/ecosystem/images/:sourceId/:id/:slot", async (c) => {
+  try { return imageResponse(await getPluginService().ecosystem.image(c.req.param("sourceId"), c.req.param("id"), imageSlot(c.req.param("slot")))); }
+  catch (error) { return errorResponse(c, error); }
+});
 pluginsRouter.get("/ecosystem/advisories", requireAdmin, (c) => {
   try { return c.json(getPluginService().securityAdvisories(c.req.query("source") || undefined)); } catch (error) { return errorResponse(c, error); }
 });
 pluginsRouter.post("/ecosystem/install", requireAdmin, async (c) => {
-  try { const body = await c.req.json() as any; return c.json({ success: true, plugin: await getPluginService().installFromEcosystem(String(body.sourceId || "official-v2"), String(body.pluginId || ""), body.version, userId(c)) }, 201); } catch (error) { return errorResponse(c, error); }
+  try {
+    const body = await c.req.json() as any;
+    const plugin = await getPluginService().installFromEcosystem(String(body.sourceId || "official-v2"), String(body.pluginId || ""), body.version, userId(c));
+    settleInstallRequests(String(body.pluginId || ""), userId(c));
+    return c.json({ success: true, plugin }, 201);
+  } catch (error) { return errorResponse(c, error); }
 });
 pluginsRouter.get("/ecosystem/updates", requireAdmin, async (c) => {
   try { return c.json(await getPluginService().checkUpdates(String(c.req.query("source") || "official-v2"))); } catch (error) { return errorResponse(c, error); }
@@ -386,6 +430,7 @@ pluginsRouter.post("/install", requireAdmin, (c, next) => {
     if (!upload.name.endsWith(".nowen-plugin")) return c.json({ error: "文件扩展名必须是 .nowen-plugin" }, 400);
     const confirmNodeRuntime = body.confirmNodeRuntime === "true";
     const record = await getPluginService().install(Buffer.from(await upload.arrayBuffer()), userId(c), confirmNodeRuntime);
+    settleInstallRequests(String(record.id), userId(c));
     return c.json({ success: true, plugin: record }, 201);
   } catch (error) {
     return errorResponse(c, error);
@@ -437,6 +482,7 @@ pluginsRouter.post("/registry/install", requireAdmin, async (c) => {
     const plugin = await getPluginService().installFromRegistry(
       String(body.sourceId || "official"), String(body.pluginId || ""), body.version, userId(c),
     );
+    settleInstallRequests(String(body.pluginId || ""), userId(c));
     return c.json({ success: true, plugin }, 201);
   } catch (error) { return errorResponse(c, error); }
 });
@@ -484,6 +530,14 @@ pluginsRouter.post("/:id/rollback", requireAdmin, async (c) => {
   } catch (error) { return errorResponse(c, error); }
 });
 
+pluginsRouter.get("/:id/images/:slot", (c) => {
+  try {
+    const plugin = getPluginService().get(c.req.param("id"));
+    if (!isSystemAdmin(userId(c)) && plugin.status !== "enabled") return c.json({ error: "插件不可用", code: "PLUGIN_NOT_ENABLED" }, 404);
+    return imageResponse(getPluginService().image(c.req.param("id"), imageSlot(c.req.param("slot"))));
+  } catch (error) { return errorResponse(c, error); }
+});
+
 pluginsRouter.get("/:id", (c) => {
   try {
     const plugin = getPluginService().get(c.req.param("id"));
@@ -509,7 +563,11 @@ for (const [action, handler] of [
   ["reload", (id: string) => getPluginService().reload(id)],
 ] as const) {
   pluginsRouter.post(`/:id/${action}`, requireAdmin, async (c) => {
-    try { return c.json({ success: true, plugin: await handler(c.req.param("id")) }); }
+    try {
+      const plugin = await handler(c.req.param("id"));
+      settleInstallRequests(c.req.param("id"), userId(c));
+      return c.json({ success: true, plugin });
+    }
     catch (error) { return errorResponse(c, error); }
   });
 }

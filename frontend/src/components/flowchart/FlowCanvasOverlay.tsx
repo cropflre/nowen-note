@@ -93,7 +93,7 @@ export default function FlowCanvasOverlay({
             title={label}
             onClick={(event) => { event.stopPropagation(); onAddNext(side); }}
             className={cn(
-              "absolute z-30 flex items-center justify-center rounded-full border border-accent-primary/40 bg-app-elevated text-accent-primary shadow-sm transition-colors duration-150 ease-out hover:bg-accent-primary hover:text-tx-inverse",
+              "absolute z-30 flex items-center justify-center rounded-full border border-accent-primary/40 bg-app-elevated text-accent-primary shadow-sm transition-colors duration-150 ease-out hover:bg-accent-primary hover:text-white",
             )}
             style={{
               width: plusSize,
