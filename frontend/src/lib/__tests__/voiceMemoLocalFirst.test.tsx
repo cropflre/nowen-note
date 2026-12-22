@@ -65,7 +65,7 @@ function createDatabase() {
         return (row?.scopeKey === values[0] ? [row] : []) as T[];
       }
       if (sql.includes("FROM notes WHERE id")) return (notes.has(String(values[0])) ? [notes.get(String(values[0]))!] : []) as T[];
-      if (sql.includes("FROM tags")) return [];
+      if (sql.includes("FROM tags") || sql.includes("FROM favorites")) return [];
       throw new Error(`未覆盖的查询: ${sql}`);
     },
     transaction: async (work) => work(db),
@@ -74,7 +74,9 @@ function createDatabase() {
   return { db, notes, outbox };
 }
 let restore: (() => void) | undefined;
-beforeEach(() => localStorage.clear());
+// 引擎每次发请求前都会核对当前登录的就是这个账号。
+const token = `h.${btoa(JSON.stringify({ userId: "user" }))}.s`;
+beforeEach(() => { localStorage.clear(); localStorage.setItem("nowen-server-url", "https://server.example"); localStorage.setItem("nowen-token", token); });
 afterEach(() => { restore?.(); restore = undefined; resetAttachmentAccessStateForTests(); vi.unstubAllGlobals(); });
 
 describe("Android Local-first voice memo sync", () => {
@@ -108,7 +110,7 @@ describe("Android Local-first voice memo sync", () => {
         mutationId: mutation.mutationId, status: "applied", version: mutation.baseVersion == null ? mutation.payload.version : mutation.baseVersion + 1,
       })) }) };
     }));
-    const engine = new MobileSyncEngine({ db, attachments, serverUrl: "https://server.example", token: "test", userId: "user", profileId: "profile", deviceId: "device" });
+    const engine = new MobileSyncEngine({ db, attachments, serverUrl: "https://server.example", token, userId: "user", profileId: "profile", deviceId: "device" });
     await (engine as unknown as { push: (value: typeof scope) => Promise<void> }).push(scope);
     expect(fetch).toHaveBeenCalledWith("https://server.example/api/sync/v2/push?scopeKey=personal", expect.objectContaining({ method: "POST" }));
     expect(outbox).toHaveLength(0);
