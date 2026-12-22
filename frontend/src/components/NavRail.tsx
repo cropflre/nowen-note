@@ -3,27 +3,19 @@ import "./NavRail.css";
 import { motion } from "framer-motion";
 import type { TFunction } from "i18next";
 import {
-  BrainCircuit,
   Archive,
   CircleDot,
   Bell,
   Cloud,
   CloudOff,
-  FolderOpen,
-  Files,
-  ListTodo,
-  Link2,
   LogIn,
   LogOut,
-  NotebookPen,
   PanelLeft,
   PanelLeftClose,
   Settings,
   Sparkles,
-  Star,
-  Trash2,
   UsersRound,
-  Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PluginAppNavigation } from "./PluginApps";
@@ -46,8 +38,8 @@ import { KNOWLEDGE_TREE_CLEAR_SEARCH_EVENT, type KnowledgeTreeClearSearchDetail 
 import { useSidebarTextStyle } from "@/hooks/useSidebarTextStyle";
 import { useMobileRailHidden } from "@/hooks/useMobileRailHidden";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
+import { BUILTIN_MODULES } from "@/lib/builtinModules";
 import {
-  NAVIGATION_MODULE_IDS,
   isNavigationModuleVisible,
   normalizeNavigationModuleOrder,
   type NavigationModuleId,
@@ -76,14 +68,10 @@ import {
 import { connectSyncServer, disableSync, fetchSyncDiagnostics, fetchSyncSettings } from "@/lib/syncLocalApi";
 import { toast } from "@/lib/toast";
 
-type NavGroup = "workspace" | "modules" | "tools";
-
 interface NavConfigItem {
-  icon: React.ReactNode;
+  icon: LucideIcon;
   labelKey: string;
   mode: ViewMode;
-  feature?: keyof WorkspaceFeatures;
-  group: NavGroup;
 }
 
 const RAIL_ICON_SIZE = 18;
@@ -99,26 +87,8 @@ const NON_NOTE_WORKSPACE_VIEWS = new Set<ViewMode>([
   "finance",
 ]);
 
-// Keep the return to all notes fixed and available independently of optional modules.
-const ALL_NOTES_ITEM: NavConfigItem = {
-  icon: <Files size={RAIL_ICON_SIZE} />, labelKey: "sidebar.allNotes", mode: "all", group: "workspace",
-};
-
-// 财务是纯个人数据（不随工作区切换），连接服务器时始终可用。
-const FINANCE_ITEM: NavConfigItem = {
-  icon: <Wallet size={RAIL_ICON_SIZE} />, labelKey: "sidebar.finance", mode: "finance", group: "modules",
-};
-
-const NAV_CONFIG: NavConfigItem[] = [
-  { icon: <Star size={RAIL_ICON_SIZE} />, labelKey: "sidebar.favorites", mode: "favorites", feature: "favorites", group: "workspace" },
-  { icon: <FolderOpen size={RAIL_ICON_SIZE} />, labelKey: "sidebar.fileManager", mode: "files", feature: "files", group: "workspace" },
-  { icon: <Trash2 size={RAIL_ICON_SIZE} />, labelKey: "sidebar.trash", mode: "trash", group: "workspace" },
-  { icon: <NotebookPen size={RAIL_ICON_SIZE} />, labelKey: "sidebar.diary", mode: "diary", feature: "diaries", group: "modules" },
-  { icon: <ListTodo size={RAIL_ICON_SIZE} />, labelKey: "sidebar.tasks", mode: "tasks", feature: "tasks", group: "modules" },
-  { icon: <BrainCircuit size={RAIL_ICON_SIZE} />, labelKey: "sidebar.mindMaps", mode: "mindmaps", feature: "mindmaps", group: "modules" },
-  { icon: <Sparkles size={RAIL_ICON_SIZE} />, labelKey: "sidebar.aiChat", mode: "ai-chat", group: "tools" },
-  { icon: <Link2 size={RAIL_ICON_SIZE} />, labelKey: "sidebar.shareManagement", mode: "shares", group: "tools" },
-];
+// Modules opened as a page through a plain rail button. The others have their own button below.
+const RAIL_PAGE_IDS = ["all", "favorites", "files", "trash", "diary", "tasks", "mindmaps", "ai-chat", "shares", "finance"] as const;
 
 /**
  * 安卓/鸿蒙的「切回本地」：优先在当前账号库里暂停同步，已同步的笔记照常离线可用；
@@ -267,22 +237,20 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
     && (usingDesktopLiteMode || !isLoopbackUrl(serverUrl) || (!!currentOrigin && normalizeUrl(serverUrl) !== normalizeUrl(currentOrigin)));
   const canSwitchBackToLocal = isDesktopApp() && (usingRemoteServer || usingDesktopLiteMode);
 
-  const availableItems = features ? NAV_CONFIG.filter((item) => !item.feature || features[item.feature] !== false) : NAV_CONFIG;
-  const capabilityItems = localDeviceMode ? NAV_CONFIG : availableItems;
   const configurableItemById = new Map<NavigationModuleId, NavConfigItem>();
-  configurableItemById.set("all", ALL_NOTES_ITEM);
-  if (!localDeviceMode) configurableItemById.set("finance", FINANCE_ITEM);
-  for (const item of capabilityItems) {
-    if (item.mode === "ai-chat" && !aiAvailable) continue;
-    if (NAVIGATION_MODULE_IDS.includes(item.mode as NavigationModuleId)) {
-      configurableItemById.set(item.mode as NavigationModuleId, item);
-    }
+  for (const id of RAIL_PAGE_IDS) {
+    const { icon, labelKey, feature } = BUILTIN_MODULES[id];
+    if (!localDeviceMode && features && feature && features[feature] === false) continue;
+    if (id === "ai-chat" && !aiAvailable) continue;
+    // 财务是纯个人数据（不随工作区切换），连接服务器时始终可用。
+    if (id === "finance" && localDeviceMode) continue;
+    configurableItemById.set(id, { icon, labelKey, mode: id });
   }
   const orderedNavigationModuleIds = normalizeNavigationModuleOrder(userPrefs.navigationModuleOrder)
     .filter((id) => isNavigationModuleVisible(id, userPrefs.hiddenNavigationModules));
 
   const handleClick = useCallback((mode: ViewMode) => {
-    if (localDeviceMode && (mode === "ai-chat" || mode === "shares")) {
+    if (localDeviceMode && RAIL_PAGE_IDS.some((id) => id === mode && !BUILTIN_MODULES[id].offline)) {
       requestMobileAccountLogin();
       window.location.reload();
       return;
@@ -401,9 +369,7 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
     const active = state.viewMode === item.mode && (item.mode !== "all" || (
       state.selectedNotebookId === null && state.selectedTagIds.length === 0 && !state.searchQuery.trim()
     ));
-    const label = item.mode === "diary"
-      ? t("sidebar.dailyRecords", { defaultValue: "每日记录" })
-      : t(item.labelKey);
+    const label = t(item.labelKey);
     return (
       <button
         key={item.mode}
@@ -427,7 +393,7 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
             aria-hidden
           />
         )}
-        {item.icon}
+        <item.icon size={RAIL_ICON_SIZE} />
         {showLabel && <span className={cn("mt-0.5 max-w-full truncate px-1", classicText ? "text-[10px] leading-none" : isMobile ? "text-[10px] leading-tight" : "text-[11px] font-medium leading-tight")}>{label}</span>}
       </button>
     );

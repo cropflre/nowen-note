@@ -44,13 +44,13 @@ import { NovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
 import { PluginEditorSidebarHost } from "@/components/PluginEditorSidebarHost";
 import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
+import BuiltinModuleView from "@/components/BuiltinModuleView";
 import TaskCenter from "@/components/TaskCenter";
 import TrashPage from "@/features/trash/TrashPage";
 import MindMapCenter from "@/components/MindMapEditor";
 import SheetEditor from "@/components/SheetEditor";
 // Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
 const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
-const FinancePage = React.lazy(() => import("@/features/finance/FinancePage"));
 import AIChatPanel from "@/components/AIChatPanel";
 import DiaryCenter from "@/components/DiaryCenter";
 import FileManager from "@/components/FileManager";
@@ -1237,9 +1237,7 @@ function AppLayout() {
       ) : state.viewMode === "finance" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
-          <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">{t("finance.common.loading")}</div>}>
-            <FinancePage />
-          </React.Suspense>
+          <BuiltinModuleView id="finance" />
         </div>
       ) : isIssuesView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

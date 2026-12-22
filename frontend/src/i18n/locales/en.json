@@ -1,4 +1,10 @@
 {
+  "builtinModules": {
+    "loading": "Loading {{name}}…",
+    "failed": "{{name}} could not be opened",
+    "failedHint": "Other pages keep working and changes that have not synced yet are still here. Try again; if it keeps failing, reload the page or reopen the app.",
+    "retry": "Try again"
+  },
   "markdownPluginMenu": {
     "pasteBlocked": "The browser does not allow reading the clipboard. Paste with Ctrl/⌘+V."
   },

@@ -1,4 +1,10 @@
 {
+  "builtinModules": {
+    "loading": "{{name}} 불러오는 중…",
+    "failed": "{{name}}을(를) 열지 못했습니다",
+    "failedHint": "다른 페이지에는 영향이 없으며 아직 동기화되지 않은 변경 사항도 그대로 있습니다. 다시 시도해 주세요. 계속 실패하면 페이지를 새로 고치거나 앱을 다시 여세요.",
+    "retry": "다시 시도"
+  },
   "markdownPluginMenu": {
     "pasteBlocked": "브라우저에서 클립보드를 읽을 수 없습니다. Ctrl/⌘+V로 붙여넣으세요."
   },

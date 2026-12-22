@@ -1,4 +1,10 @@
 {
+  "builtinModules": {
+    "loading": "正在載入{{name}}…",
+    "failed": "{{name}}沒能開啟",
+    "failedHint": "其他頁面不受影響，尚未同步的修改也還在。可以重試；一直打不開時，請重新整理頁面或重新開啟應用程式。",
+    "retry": "重試"
+  },
   "markdownPluginMenu": {
     "pasteBlocked": "瀏覽器不允許讀取剪貼簿，請用 Ctrl/⌘+V 貼上。"
   },
