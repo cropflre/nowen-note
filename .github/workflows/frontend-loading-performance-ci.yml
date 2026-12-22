@@ -71,6 +71,8 @@ on:
       - "backend/tests/static-asset-response.test.ts"
       - "backend/tests/static-precompressed-assets.test.ts"
       - "scripts/analyze-frontend-bundle.mjs"
+      - "frontend/e2e/startup-scripts*"
+      - "frontend/playwright.startup-scripts.config.ts"
       - "scripts/precompress-frontend.mjs"
       - ".github/workflows/frontend-loading-performance-ci.yml"
   pull_request:
@@ -141,6 +143,8 @@ on:
       - "backend/tests/static-asset-response.test.ts"
       - "backend/tests/static-precompressed-assets.test.ts"
       - "scripts/analyze-frontend-bundle.mjs"
+      - "frontend/e2e/startup-scripts*"
+      - "frontend/playwright.startup-scripts.config.ts"
       - "scripts/precompress-frontend.mjs"
       - ".github/workflows/frontend-loading-performance-ci.yml"
 
@@ -191,6 +195,11 @@ jobs:
         # 直接使用 package-lock 里的 @playwright/test（1.63.x）。此前钉死 1.48.2，
         # 其浏览器与 --with-deps 系统依赖包在 2026 的 ubuntu runner 镜像上已失效。
         run: npx playwright install --with-deps webkit chromium
+      - name: Install backend for the startup download check
+        run: npm ci
+        working-directory: backend
+      - name: Scripts a real browser downloads before the note list is usable
+        run: npx playwright test --config playwright.startup-scripts.config.ts --reporter=line
       - name: iPhone WebKit cold-start smoke
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/nowen-vite-preview.log 2>&1 &
