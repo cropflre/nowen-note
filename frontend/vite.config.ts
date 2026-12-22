@@ -145,10 +145,6 @@ export default defineConfig(({ mode }) => ({
         replacement: path.resolve(__dirname, "./src/components/LazyTaskCenterRuntime.tsx"),
       },
       {
-        find: /^@\/components\/MindMapEditor$/,
-        replacement: path.resolve(__dirname, "./src/components/LazyMindMapEditorRuntime.tsx"),
-      },
-      {
         find: /^@\/components\/DiaryCenter$/,
         replacement: path.resolve(__dirname, "./src/components/LazyDiaryCenterRuntime.tsx"),
       },

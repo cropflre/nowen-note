@@ -18,7 +18,6 @@ describe("startup chunking contract", () => {
       "LazyNoteListRuntime.tsx",
       "LazyEditorSplitViewRuntime.tsx",
       "LazyTaskCenterRuntime.tsx",
-      "LazyMindMapEditorRuntime.tsx",
       "LazyDiaryCenterRuntime.tsx",
       "LazyFileManagerRuntime.tsx",
       "LazyShareManagementPageRuntime.tsx",
@@ -26,6 +25,13 @@ describe("startup chunking contract", () => {
     ]) {
       expect(config).toContain(runtime);
     }
+  });
+
+  it("loads built-in modules only through the module registry", () => {
+    const app = source("../../App.tsx");
+    const pages = [...source("../builtinModules.ts").matchAll(/import\("([^"]+)"\)/g)].map((match) => match[1]);
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages) expect(app).not.toMatch(new RegExp(`import (?!type )[^;]*"${page}"`));
   });
 
   it("does not combine first-screen UI with archive and Markdown export vendors", () => {

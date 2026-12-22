@@ -47,7 +47,7 @@ import EditorSplitView from "@/components/EditorSplitView";
 import BuiltinModuleView from "@/components/BuiltinModuleView";
 import TaskCenter from "@/components/TaskCenter";
 import TrashPage from "@/features/trash/TrashPage";
-import MindMapCenter from "@/components/MindMapEditor";
+import type { MindMapCenterProps } from "@/components/MindMapEditor";
 import SheetEditor from "@/components/SheetEditor";
 // Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
 const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
@@ -1253,7 +1253,7 @@ function AppLayout() {
       ) : isMindMapView ? (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <MobileTopBar />
-          <MindMapCenter routeMindMapId={null} />
+          <BuiltinModuleView<MindMapCenterProps> id="mindmaps" routeMindMapId={null} />
         </div>
       ) : isAIChatView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -1335,7 +1335,8 @@ function AppLayout() {
             {isMindMapDocumentView ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <MobileTopBar />
-                <MindMapCenter
+                <BuiltinModuleView<MindMapCenterProps>
+                  id="mindmaps"
                   documentMode
                   routeMindMapId={mindMapRoute.mindMapId}
                   onRequestClose={closeRoutedDocument}
