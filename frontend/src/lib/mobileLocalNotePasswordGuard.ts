@@ -1,6 +1,9 @@
+import i18n from "i18next";
 import { getCurrentWorkspace } from "./api";
 import { knowledgeTreeApi, type KnowledgeTreeNode, type KnowledgeTreeResponse } from "./knowledgeTreeApi";
+import { isKnowledgeTreeSnapshot } from "./mobileLocalKnowledgeTreeBridge";
 import type { NativeDatabase } from "./nativeDatabase";
+import { settledWithin } from "./nativeServerFirst";
 import { unsentLocalNoteKey } from "./nativeLocalNoteOrigin";
 import {
   KNOWLEDGE_TREE_PASSWORD_NOTES_LOCKED_EVENT,
@@ -8,6 +11,9 @@ import {
   loadUnlockedFolderIds,
   createNoteFolderPasswordResolver,
 } from "./knowledgeTreePassword";
+
+const LIST_CONFIRM_MS = 2_000;
+const OPEN_CONFIRM_MS = 5_000;
 
 type LocalNote = { id: string; notebookId: string; workspaceId?: string | null };
 
@@ -81,7 +87,11 @@ export function createMobileLocalNotePasswordGuard(authorizeRemote: (id: string)
     const unlocked = loadUnlockedFolderIds();
     if (revision !== sessionRevision || folderIds.some((id) => !unlocked.has(id))) throw lockedError();
     // 密码版本/绑定改变后旧令牌必须由服务器拒绝。
-    await authorizeRemote(note.id);
+    const confirmation = authorizeRemote(note.id);
+    if (!await settledWithin(confirmation, OPEN_CONFIRM_MS)) {
+      throw Object.assign(new Error(i18n.t("mobileSync.protectedNoteUnreachable")), { code: "FOLDER_CONFIRM_TIMEOUT" });
+    }
+    await confirmation;
     const current = loadUnlockedFolderIds();
     if (revision !== sessionRevision || folderIds.some((id) => !current.has(id))) throw lockedError();
   };
@@ -92,7 +102,10 @@ export function createMobileLocalNotePasswordGuard(authorizeRemote: (id: string)
   ): Promise<T[]> => {
     if (Array.isArray(source) && !source.length) return source;
     const revision = sessionRevision;
+    const startedAt = Date.now();
     const tree = await readTree(workspaceId);
+    // 用快照说明服务器没有回应，逐篇确认不能再拖住整个列表。
+    const remaining = () => isKnowledgeTreeSnapshot(tree) ? startedAt + LIST_CONFIRM_MS - Date.now() : Infinity;
     // 目录范围与密码校验必须使用同一次读取的树，避免两次请求之间节点移动或重新上锁。
     const notes = typeof source === "function" ? await source(tree.nodes) : source;
     const access = treeAccess(tree);
@@ -106,8 +119,12 @@ export function createMobileLocalNotePasswordGuard(authorizeRemote: (id: string)
       const unlocked = loadUnlockedFolderIds();
       if (revision !== sessionRevision || folderIds.some((id) => !unlocked.has(id))) return false;
       if (access.verified) return access.verified.has(note.id);
+      const time = remaining();
+      if (time <= 0) return false;
       try {
-        await authorizeRemote(note.id);
+        const confirmation = authorizeRemote(note.id);
+        if (time !== Infinity && !await settledWithin(confirmation, time)) return false;
+        await confirmation;
         const current = loadUnlockedFolderIds();
         return revision === sessionRevision && folderIds.every((id) => current.has(id));
       } catch {

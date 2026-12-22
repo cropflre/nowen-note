@@ -12,7 +12,8 @@ const local = { id: "note-a", scopeKey: "personal", version: 4, title: "RACE NEW
 const ownAck = JSON.stringify({ mutationId: "mutation-old", serverVersion: 3 });
 const pending = { baseVersion: 3, payload: JSON.stringify(local) };
 
-beforeEach(() => { localStorage.clear(); });
+// 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+beforeEach(() => { localStorage.clear(); localStorage.setItem("nowen-token", "test"); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("PR #821 Android receipt ACK and in-flight pull regressions", () => {

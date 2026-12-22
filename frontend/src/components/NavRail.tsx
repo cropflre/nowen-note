@@ -67,6 +67,7 @@ import {
 } from "@/lib/mobileLocalMode";
 import { connectSyncServer, disableSync, fetchSyncDiagnostics, fetchSyncSettings } from "@/lib/syncLocalApi";
 import { toast } from "@/lib/toast";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 interface NavConfigItem {
   icon: LucideIcon;
@@ -130,7 +131,7 @@ async function chooseMobileOfflineMode(t: TFunction): Promise<void> {
     });
     if (!confirmed) return;
     enterMobileLocalMode();
-    window.location.reload();
+    void reloadApp();
     return;
   }
 
@@ -141,7 +142,7 @@ async function chooseMobileOfflineMode(t: TFunction): Promise<void> {
     } else if (choice === "resume") {
       if (!settings?.authorized) {
         requestMobileAccountLogin();
-        window.location.reload();
+        void reloadApp();
         return;
       }
       await connectSyncServer({ serverUrl: settings.profiles[0]?.serverUrl || getServerUrl() });
@@ -252,7 +253,7 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
   const handleClick = useCallback((mode: ViewMode) => {
     if (localDeviceMode && RAIL_PAGE_IDS.some((id) => id === mode && !BUILTIN_MODULES[id].offline)) {
       requestMobileAccountLogin();
-      window.location.reload();
+      void reloadApp();
       return;
     }
 
@@ -321,7 +322,7 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
     } catch {
       // ignore storage failures
     }
-    window.location.reload();
+    void reloadApp();
   }, [canSwitchBackToLocal, t]);
 
   const handleLogout = useCallback(async () => {
@@ -342,17 +343,17 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
     } else {
       await broadcastLogout("user_logout");
     }
-    window.location.reload();
+    void reloadApp();
   }, [canSwitchBackToLocal]);
 
   const handleAccountLogin = useCallback(() => {
     requestMobileAccountLogin();
-    window.location.reload();
+    void reloadApp();
   }, []);
 
   const handleResumeAccount = useCallback(() => {
     if (!resumeMobileAccountMode()) requestMobileAccountLogin();
-    window.location.reload();
+    void reloadApp();
   }, []);
 
   // 本机保留着账号会话时，「登录」只用于换成其他账号；回到原账号走单独的按钮。

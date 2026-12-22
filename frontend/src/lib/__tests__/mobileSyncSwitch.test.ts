@@ -79,7 +79,8 @@ vi.mock("../api", () => ({ getBaseUrl: () => "/api", api: { attachments: {}, fil
 // transport. Mode-switch tests are about SQLite/outbox lifecycle, not refresh
 // itself (covered by mobileSyncEndpoint.test.ts), so delegate to the passed
 // fetch implementation rather than silently dropping transport requests.
-vi.mock("../authSession", () => ({
+vi.mock("../authSession", async (original) => ({
+  isSameAuthSession: (await original<typeof import("../authSession")>()).isSameAuthSession,
   getAccessToken: () => localStorage.getItem("nowen-token"),
   fetchWithAuthRefresh: (url: string, init: RequestInit, _apiBase: string, fetchImpl: typeof fetch) =>
     fetchImpl(url, init),

@@ -109,6 +109,10 @@ async function androidDevice(name: string) {
   await db.run("INSERT INTO sync_devices (profileId,deviceId,platform,createdAt) VALUES (?,?,'android','now')", [profileId, name]);
   const applied: MobileSyncAppliedDetail[] = [];
   const waiters: Array<() => void> = [];
+  // 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => key === "nowen-token" ? token : null, setItem: () => undefined, removeItem: () => undefined,
+  } });
   const engine = new MobileSyncEngine({
     db, attachments: { remove: async () => undefined } as never, profileId, deviceId: name, serverUrl, token, userId: USER,
     onApplied: (detail) => { applied.push(detail); for (const wake of waiters.splice(0)) wake(); },

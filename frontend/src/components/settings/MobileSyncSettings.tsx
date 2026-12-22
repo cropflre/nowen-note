@@ -5,6 +5,7 @@ import { getServerUrl } from "@/lib/api";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { hasSavedMobileAccountSession, isMobileLocalMode, requestMobileAccountLogin, resumeMobileAccountMode } from "@/lib/mobileLocalMode";
 import { OfflineAvailability } from "./OfflineAvailability";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 export default function MobileSyncSettings() {
   const { t, i18n } = useTranslation();
@@ -33,11 +34,11 @@ export default function MobileSyncSettings() {
   const savedAccount = localSpace && hasSavedMobileAccountSession();
   const resumeAccount = () => {
     if (!resumeMobileAccountMode()) requestMobileAccountLogin();
-    window.location.reload();
+    void reloadApp();
   };
   const loginOtherAccount = () => {
     requestMobileAccountLogin();
-    window.location.reload();
+    void reloadApp();
   };
   const changeMode = async (enabled: boolean) => {
     if (enabled && savedAccount) {
@@ -46,7 +47,7 @@ export default function MobileSyncSettings() {
     }
     if (enabled && (localSpace || !settings?.authorized)) {
       requestMobileAccountLogin();
-      window.location.reload();
+      void reloadApp();
       return;
     }
     setBusy(true); setError(null);
@@ -93,7 +94,7 @@ export default function MobileSyncSettings() {
     <OfflineAvailability offline={diagnostics?.offline} />
     {settings?.authorizationState === "expired" && <div className="space-y-2.5 rounded-2xl border border-amber-400/40 bg-amber-500/[0.08] p-4 text-xs backdrop-blur-sm">
       <p className="font-medium text-amber-800 dark:text-amber-200">{t("offlineAvailability.authExpired")}</p>
-      <button type="button" className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]" onClick={() => { requestMobileAccountLogin(); window.location.reload(); }}>{t("auth.loginButton")}</button>
+      <button type="button" className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]" onClick={() => { requestMobileAccountLogin(); void reloadApp(); }}>{t("auth.loginButton")}</button>
     </div>}
     {syncEnabled &&
     <section className="space-y-3 rounded-2xl border border-app-border/80 bg-app-surface/85 p-4 shadow-sm backdrop-blur-md">

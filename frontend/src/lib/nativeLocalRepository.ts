@@ -140,11 +140,20 @@ export class NativeLocalRepository implements LocalRepository {
     if(url)this.attachmentUrls.set(id,url);
   }
 
-  async warmAttachmentUrls(): Promise<void> {
-    const rows = await this.db.query<{ id: string }>("SELECT id FROM attachments WHERE available=1");
-    await Promise.all(rows.map(async ({ id }) => {
-      const url = await this.attachmentStore.resolveUrl(id);
-      if (url) this.attachmentUrls.set(id, url);
+  /** 界面用到还没准备好的附件时单独准备；没有完整下载到本机的不处理。 */
+  async prepareAttachmentUrl(id: string): Promise<void> {
+    if ((await this.db.query("SELECT id FROM attachments WHERE id=? AND available=1 LIMIT 1", [id])).length) await this.refreshAttachmentUrl(id);
+  }
+
+  /** 后台准备附件地址：最近修改的在前，同时最多 4 个；换账号后立即停下。 */
+  async warmAttachmentUrls(isCurrent: () => boolean = () => true): Promise<void> {
+    const rows = await this.db.query<{ id: string }>("SELECT id FROM attachments WHERE available=1 ORDER BY updatedAt DESC");
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(4, rows.length) }, async () => {
+      while (next < rows.length && isCurrent()) {
+        const { id } = rows[next++];
+        if (!this.attachmentUrls.has(id)) await this.refreshAttachmentUrl(id).catch(() => undefined);
+      }
     }));
   }
 

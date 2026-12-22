@@ -23,6 +23,7 @@ import {
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { SettingsBentoCard } from "./shell/SettingsVisualKit";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 const STATUS_STYLE: Record<DiagnosticStatus, { icon: typeof CheckCircle2; className: string }> = {
   ok: { icon: CheckCircle2, className: "text-emerald-700 dark:text-emerald-300" },
@@ -96,7 +97,7 @@ export default function DiagnosticsPanel({ isAdmin, onOpenSync }: { isAdmin: boo
     if (action === "relogin" && snapshot?.runtime === "desktop") { onOpenSync(); return; }
     if (action === "relogin" && snapshot?.runtime === "mobile") {
       requestMobileAccountLogin();
-      window.location.reload();
+      void reloadApp();
       return;
     }
     setBusyAction(action);

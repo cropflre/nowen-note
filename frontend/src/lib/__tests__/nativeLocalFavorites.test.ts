@@ -49,6 +49,8 @@ const conflicts = () => db.query("SELECT id FROM sync_conflicts WHERE status='un
 const synced = (id: string, legacy = 0) => db.run(
   "INSERT INTO notes (id,userId,notebookId,title,content,contentText,isFavorite,version,createdAt,updatedAt) VALUES (?,'user','book',?,'{}','正文',?,7,'created','updated')", [id, id, legacy]);
 
+// 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+beforeEach(() => { localStorage.setItem("nowen-token", "token"); });
 beforeAll(async () => { SQLite = await initSqlJs({ wasmBinary: readFileSync(require.resolve("sql.js/dist/sql-wasm.wasm")) }); });
 beforeEach(async () => {
   db = connect();

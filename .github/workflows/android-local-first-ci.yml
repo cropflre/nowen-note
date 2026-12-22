@@ -25,6 +25,14 @@ on:
       - "frontend/src/lib/__tests__/mobileNativeTreeWritesBridge.test.ts"
       - "frontend/src/lib/__tests__/nativeTreeSchemaMigration.test.ts"
       - "frontend/src/lib/nativeDatabase.ts"
+      - "frontend/src/lib/nativeRuntimeReload.ts"
+      - "frontend/src/lib/nativeServerFirst.ts"
+      - "frontend/src/lib/tokenRenewalSchedule.ts"
+      - "frontend/src/lib/authTokenIdentity.ts"
+      - "frontend/src/lib/noteAttachmentAccessBridge.ts"
+      - "frontend/src/lib/nativeLegacyFavorites.ts"
+      - "frontend/src/lib/__tests__/nativeDatabaseRecovery.test.ts"
+      - "frontend/src/lib/__tests__/mobileRuntimeSession.test.ts"
       - "frontend/src/lib/__tests__/mobileNativeTreeSubscription.test.ts"
       - "frontend/src/lib/encryptedNotes/__tests__/nativeDatabaseInitialization.test.ts"
       - "frontend/src/lib/__tests__/mobileSyncUnexpectedFailure.test.ts"
@@ -68,6 +76,14 @@ on:
       - "frontend/src/lib/__tests__/mobileNativeTreeWritesBridge.test.ts"
       - "frontend/src/lib/__tests__/nativeTreeSchemaMigration.test.ts"
       - "frontend/src/lib/nativeDatabase.ts"
+      - "frontend/src/lib/nativeRuntimeReload.ts"
+      - "frontend/src/lib/nativeServerFirst.ts"
+      - "frontend/src/lib/tokenRenewalSchedule.ts"
+      - "frontend/src/lib/authTokenIdentity.ts"
+      - "frontend/src/lib/noteAttachmentAccessBridge.ts"
+      - "frontend/src/lib/nativeLegacyFavorites.ts"
+      - "frontend/src/lib/__tests__/nativeDatabaseRecovery.test.ts"
+      - "frontend/src/lib/__tests__/mobileRuntimeSession.test.ts"
       - "frontend/src/lib/__tests__/mobileNativeTreeSubscription.test.ts"
       - "frontend/src/lib/encryptedNotes/__tests__/nativeDatabaseInitialization.test.ts"
       - "frontend/src/lib/__tests__/mobileSyncUnexpectedFailure.test.ts"
@@ -128,6 +144,13 @@ jobs:
           src/lib/__tests__/mobileSyncUnexpectedFailure.test.ts
           src/lib/__tests__/mobileSyncEndpoint.test.ts
           src/lib/__tests__/mobileAttachmentTransfer.test.ts
+          src/lib/__tests__/mobileRuntimeSession.test.ts
+          src/lib/__tests__/nativeDatabaseRecovery.test.ts
+          src/lib/__tests__/nativeRuntimeReload.test.ts
+          src/lib/__tests__/nativeAttachmentWarmup.test.ts
+          src/lib/__tests__/tokenRenewalSchedule.test.ts
+          src/lib/__tests__/noteAttachmentAccessBridge.test.ts
+          src/lib/__tests__/nativeLocalFavorites.test.ts
           src/lib/__tests__/mobileAttachmentDownloadRetry.test.ts
           src/lib/__tests__/mobileAttachmentUploadTransport.test.ts
           src/lib/__tests__/mobileAttachmentStableUrl.test.ts

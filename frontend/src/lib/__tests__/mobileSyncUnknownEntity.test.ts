@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { assertMobileSyncItems, MobileSyncEngine } from "../mobileSyncEngine";
 import fixture from "../encryptedNotes/__tests__/fixtures/envelope-v1.json";
 
@@ -24,6 +24,8 @@ function createEngine() {
   } };
 }
 
+// 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+beforeEach(() => { localStorage.setItem("nowen-token", "test"); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("mobile Sync V2 protocol safety", () => {

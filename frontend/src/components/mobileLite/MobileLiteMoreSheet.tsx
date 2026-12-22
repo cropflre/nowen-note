@@ -30,6 +30,7 @@ import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { cn } from "@/lib/utils";
 import { useApp, useAppActions } from "@/store/AppContext";
 import type { ViewMode, WorkspaceFeatures } from "@/types";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 export interface MobileLiteMoreSheetProps {
   open: boolean;
@@ -100,7 +101,7 @@ export default function MobileLiteMoreSheet({
     onClose();
     if (localDeviceMode && cloudOnly) {
       requestMobileAccountLogin();
-      window.location.reload();
+      void reloadApp();
       return;
     }
     if (mode === "issues") {

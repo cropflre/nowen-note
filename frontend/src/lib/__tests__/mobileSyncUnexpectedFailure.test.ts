@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { MobileSyncEngine } from "../mobileSyncEngine";
 
+// 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+beforeEach(() => { localStorage.setItem("nowen-token", "expired"); });
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();

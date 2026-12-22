@@ -14,10 +14,13 @@ import {
   getPersistentAttachmentUrl,
   mergeSignedAttachmentUrl,
   registerAttachmentAccessUrls,
+  registerNativeAttachmentUrl,
   registerOfflineAttachmentBlob,
   rememberAttachmentApiOrigin,
   resetAttachmentAccessStateForTests,
   resolveAttachmentAccessUrl,
+  setNativeAttachmentResolver,
+  subscribeAttachmentAccess,
   unregisterOfflineAttachmentObjectUrl,
 } from "@/lib/noteAttachmentAccessBridge";
 
@@ -192,5 +195,32 @@ describe("noteAttachmentAccessBridge", () => {
       offlineObjectUrlHit: true,
       signedUrlPresent: false,
     });
+  });
+
+  it("DCC-003: 手机续期不清空本机附件地址，退出登录才清空", () => {
+    const local = "https://localhost/_capacitor_file_/photo";
+    registerNativeAttachmentUrl(ATTACHMENT_ID, local);
+    window.dispatchEvent(new CustomEvent("nowen:token-changed", { detail: { authenticated: true } }));
+    expect(resolveAttachmentAccessUrl(`/api/attachments/${ATTACHMENT_ID}`)).toBe(local);
+    window.dispatchEvent(new CustomEvent("nowen:token-changed", { detail: { authenticated: false } }));
+    expect(resolveAttachmentAccessUrl(`/api/attachments/${ATTACHMENT_ID}`)).not.toBe(local);
+  });
+
+  it("DCC-003: 显示到还没准备好的附件时单独准备一次，好了通知界面；没人在等的不打扰界面", () => {
+    const prepare = vi.fn();
+    setNativeAttachmentResolver(prepare);
+    const changed = vi.fn();
+    const unsubscribe = subscribeAttachmentAccess(changed);
+    const stable = `/api/attachments/${ATTACHMENT_ID}`;
+    expect(resolveAttachmentAccessUrl(stable)).toBe(stable);
+    resolveAttachmentAccessUrl(stable);
+    expect(prepare.mock.calls).toEqual([[ATTACHMENT_ID]]);
+
+    registerNativeAttachmentUrl("223e4567-e89b-42d3-a456-426614174216", "https://localhost/_capacitor_file_/other");
+    expect(changed).not.toHaveBeenCalled();
+    registerNativeAttachmentUrl(ATTACHMENT_ID, "https://localhost/_capacitor_file_/photo");
+    expect(changed).toHaveBeenCalledOnce();
+    expect(resolveAttachmentAccessUrl(stable)).toBe("https://localhost/_capacitor_file_/photo");
+    unsubscribe();
   });
 });

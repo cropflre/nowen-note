@@ -1,7 +1,7 @@
 import { getAttachmentTransferPlugin } from "./attachmentTransferPlugin";
 import { rememberAttachmentLimit } from "./attachmentLimitMemory";
-import { fetchWithAuthRefresh, getAccessToken } from "./authSession";
-import { belongsToAccount } from "./authTokenIdentity";
+import { fetchWithAuthRefresh, getAccessToken, isSameAuthSession } from "./authSession";
+import { isActiveAccount } from "./authTokenIdentity";
 import { newLocalId } from "./localRepository";
 import { notifyMobileSyncStatusChanged } from "./mobileSyncStatus";
 import type { NativeAttachmentStore } from "./nativeAttachmentStore";
@@ -124,16 +124,20 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
    * 登记会保留到它真正结束，之后成功的上传直接记为已上传。
    */
   const send = async (direction: Direction, row: TransferRow, transport: typeof fetch, init: RequestInit, onAbort?: () => void) => {
-    if (!belongsToAccount(getAccessToken(), options)) throw new TransferError("AUTH_SESSION_CHANGED");
+    if (!isActiveAccount(options)) throw new TransferError("AUTH_SESSION_CHANGED");
+    const sessionToken = getAccessToken()!;
     const key = keyOf(direction, row.id);
     const controller = new AbortController();
     const cancel = () => controller.abort();
     const endpointChanged = (event: Event) => {
       if ((event as CustomEvent<{ serverUrl: string }>).detail.serverUrl === options.serverUrl) cancel();
     };
+    // 续期不打断正在传的附件，换了会话才取消。
+    const tokenChanged = () => { if (!isSameAuthSession(sessionToken, getAccessToken() || "")) cancel(); };
     const timeout = setTimeout(cancel, init.method === "HEAD" ? PROBE_TIMEOUT_MS : getAttachmentUploadTimeoutMs(row.size));
     lifetime.signal.addEventListener("abort", cancel, { once: true });
     window.addEventListener(SERVER_ENDPOINT_CHANGED_EVENT, endpointChanged);
+    window.addEventListener("nowen:token-changed", tokenChanged);
     const aborted = new Promise<never>((_resolve, reject) => {
       controller.signal.addEventListener("abort", () => { onAbort?.(); reject(new TransferError("TRANSFER_TIMEOUT")); }, { once: true });
     });
@@ -141,7 +145,7 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
     const apiBaseUrl = getResolvedApiBaseUrl(options.serverUrl);
     const request = fetchWithAuthRefresh(
       `${apiBaseUrl}/sync/v2/blob/${encodeURIComponent(row.id)}?scopeKey=${encodeURIComponent(row.scopeKey)}`,
-      { ...init, signal: controller.signal, headers: { Authorization: `Bearer ${getAccessToken() || options.token}`, ...init.headers } },
+      { ...init, signal: controller.signal, headers: { Authorization: `Bearer ${sessionToken}`, ...init.headers } },
       apiBaseUrl, transport,
     );
     if (init.method !== "HEAD") {
@@ -156,6 +160,7 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
       clearTimeout(timeout);
       lifetime.signal.removeEventListener("abort", cancel);
       window.removeEventListener(SERVER_ENDPOINT_CHANGED_EVENT, endpointChanged);
+      window.removeEventListener("nowen:token-changed", tokenChanged);
     }
   };
 

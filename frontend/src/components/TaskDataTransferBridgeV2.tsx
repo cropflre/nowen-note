@@ -37,6 +37,7 @@ import {
 import { OPEN_TASK_DATA_TRANSFER_EVENT } from "@/lib/taskDataTransferBridge";
 import { exportTaskReport } from "@/lib/taskReportExport";
 import { cn } from "@/lib/utils";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 type ExportFormat = "zip" | "json" | "csv" | "xlsx" | "md";
 type ImportResult = TaskImportResult | TaskArchiveImportResult;
@@ -460,7 +461,7 @@ export default function TaskDataTransferBridgeV2() {
               <button type="button" onClick={resetImport} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs text-tx-secondary hover:bg-app-hover">
                 <RefreshCw size={13} /> 继续导入
               </button>
-              <button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-accent-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90">
+              <button type="button" onClick={() => { void reloadApp(); }} className="rounded-lg bg-accent-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90">
                 完成并刷新待办
               </button>
             </>

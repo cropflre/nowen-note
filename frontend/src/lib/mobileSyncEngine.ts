@@ -4,7 +4,8 @@ import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeAttachmentStore } from "./nativeAttachmentStore";
 import { newLocalId } from "./localRepository";
 import { getResolvedApiBaseUrl } from "./serverUrl";
-import { fetchWithAuthRefresh, getAccessToken } from "./authSession";
+import { fetchWithAuthRefresh, getAccessToken, isSameAuthSession } from "./authSession";
+import { isActiveAccount } from "./authTokenIdentity";
 import { SERVER_ENDPOINT_CHANGED_EVENT } from "./serverEndpointState";
 import { forgetUnsentLocalNotes } from "./nativeLocalNoteOrigin";
 import { notifyMobileSyncStatusChanged, type MobileSyncAppliedDetail } from "./mobileSyncStatus";
@@ -310,6 +311,9 @@ export class MobileSyncEngine {
       // Proxy and network errors must not discard local notes or pending writes.
       if ((error as { code?: string })?.code !== "NETWORK_UNAVAILABLE") throw error;
       this.networkFailed = true;
+      // 下一轮拉取成功后由 advance 清掉。
+      await this.options.db.run("INSERT OR IGNORE INTO sync_state (profileId,scopeKey) VALUES (?,'personal')", [this.options.profileId]);
+      await this.options.db.run("UPDATE sync_state SET lastError='NETWORK_UNAVAILABLE' WHERE profileId=? AND accessStatus<>'access_revoked'", [this.options.profileId]);
       this.requestSync(30_000);
     } finally {
       this.running = false;
@@ -671,12 +675,14 @@ export class MobileSyncEngine {
     const syncSignal = this.syncAbort?.signal;
     syncSignal?.throwIfAborted();
     // Never send this native profile's queued writes under another login.
-    const activeToken = getAccessToken();
-    if (activeToken && activeToken !== this.options.token) {
+    if (!isActiveAccount(this.options)) {
       throw syncFailure("AUTH_SESSION_CHANGED", "登录状态已更新，等待同步引擎重新初始化");
     }
+    // 令牌每次现取：续期后继续用原来的引擎，不取消进行中的请求。
+    const sessionToken = getAccessToken()!;
     const controller = new AbortController();
     const cancel = () => controller.abort();
+    const tokenChanged = () => { if (!isSameAuthSession(sessionToken, getAccessToken() || "")) cancel(); };
     const endpointChanged = (event: Event) => {
       if ((event as CustomEvent<{ serverUrl: string }>).detail.serverUrl === this.options.serverUrl) cancel();
     };
@@ -689,7 +695,7 @@ export class MobileSyncEngine {
     init.signal?.addEventListener("abort", cancel, { once: true });
     syncSignal?.addEventListener("abort", cancel, { once: true });
     window.addEventListener(SERVER_ENDPOINT_CHANGED_EVENT, endpointChanged);
-    if (syncSignal) window.addEventListener("nowen:token-changed", cancel);
+    if (syncSignal) window.addEventListener("nowen:token-changed", tokenChanged);
     if (init.signal?.aborted) cancel();
     try {
       // Capacitor 的原生 POST/PUT fetch 不消费 AbortSignal；仍须释放同步循环，
@@ -701,7 +707,7 @@ export class MobileSyncEngine {
         ...init,
         signal: controller.signal,
         headers: {
-          Authorization: `Bearer ${this.options.token}`,
+          Authorization: `Bearer ${sessionToken}`,
           ...(init.body ? { "Content-Type": "application/json" } : {}),
           ...(init.headers || {}),
         },
@@ -719,7 +725,7 @@ export class MobileSyncEngine {
       init.signal?.removeEventListener("abort", cancel);
       syncSignal?.removeEventListener("abort", cancel);
       window.removeEventListener(SERVER_ENDPOINT_CHANGED_EVENT, endpointChanged);
-      if (syncSignal) window.removeEventListener("nowen:token-changed", cancel);
+      if (syncSignal) window.removeEventListener("nowen:token-changed", tokenChanged);
     }
   }
 
@@ -747,7 +753,7 @@ export class MobileSyncEngine {
       );
     }
     signal?.throwIfAborted();
-    if (getAccessToken() !== responseToken) {
+    if (!isSameAuthSession(responseToken || "", getAccessToken() || "")) {
       throw syncFailure("AUTH_SESSION_CHANGED", "登录状态已更新，旧同步响应已隔离");
     }
     return payload;

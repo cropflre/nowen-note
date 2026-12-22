@@ -21,6 +21,7 @@ import { installMobileSyncRealtime } from "./mobileSyncRealtime";
 import { createNativeAttachmentStore, type NativeAttachmentStore } from "./nativeAttachmentStore";
 import { openNativeDatabase, type NativeDatabase } from "./nativeDatabase";
 import { createNativeLocalRepository } from "./nativeLocalRepository";
+import { setBeforeReload } from "./nativeRuntimeReload";
 import { newLocalId, setLocalRepository } from "./localRepository";
 import { clearQueue, getQueue } from "./offlineQueue";
 import { setSyncLocalAdminAdapter, SYNC_CONFLICT_ENTITY_TYPES } from "./syncLocalApi";
@@ -44,6 +45,7 @@ const TOKEN_PREFIX = "nowen.localFirst.token.";
 
 interface RuntimeHandle {
   identity: string;
+  profileId?: string;
   db: NativeDatabase;
   engine?: MobileSyncEngine;
   restoreBridge: () => void;
@@ -53,6 +55,13 @@ interface RuntimeHandle {
 let active: RuntimeHandle | null = null;
 let lifecycle = Promise.resolve();
 let globalListenersInstalled = false;
+/** 已经收尾准备重载页面，不再打开新的本机库。 */
+let reloading = false;
+/** 本次运行中刚拿到的令牌。手机时钟偏快时它看起来像过期了，但服务器才刚签发。 */
+let receivedToken: string | null = null;
+
+/** 只按手机时钟判断启动时留下的旧令牌；刚拿到的令牌是否有效由服务器决定。 */
+const sessionExpired = (token: string | null) => token !== receivedToken && isExpiredNativeSession(token);
 
 export function hasMobileBoundLocalAccount(): boolean {
   return !!active?.engine;
@@ -63,7 +72,7 @@ function currentRuntimeIdentity(): string | null {
   const token = getAccessToken();
   const userId = token ? decodeUserId(token) : null;
   const serverUrl = getServerUrl().replace(/\/+$/, "");
-  return token && userId && serverUrl ? `${serverUrl}\n${userId}\n${token}` : null;
+  return token && userId && serverUrl ? `${serverUrl}\n${userId}` : null;
 }
 
 export async function readMobileTaskWidgetRows(today: string): Promise<Array<{ title: string; dueDay: string | null }> | null> {
@@ -351,7 +360,7 @@ function createNativeAdminAdapter(
       return {mode:"device-only",retainedPendingMutations:count,message:"已停止同步，此设备中的全部笔记仍完整保留。"} as T;
     }
     if(path==="/settings/server"&&method==="POST"){
-      if (isExpiredNativeSession(getAccessToken()) || active?.authStatus !== 'ready') throw new Error('请先重新登录服务器以恢复同步');
+      if (sessionExpired(getAccessToken()) || active?.authStatus !== 'ready') throw new Error('请先重新登录服务器以恢复同步');
       const body=parseBody(init);if(String(body.serverUrl||"").replace(/\/+$/,"")!==serverUrl)throw new Error("移动端请先在登录页切换服务器");
       await db.run("UPDATE sync_profiles SET enabled=1,authStatus='ready',updatedAt=? WHERE id=?",[now(),profileId]);
       setMobileSyncEnabled(true);engine.start();
@@ -531,8 +540,32 @@ async function disposeActive(): Promise<void> {
   await current.db.close();
 }
 
+/** 附件地址在后台准备，附件再多也不拖慢启动；失败的等界面用到时再单独解析。 */
+function warmAttachments(repository: NativeLocalRepository, db: NativeDatabase): void {
+  void repository.warmAttachmentUrls(() => active?.db === db).catch(() => undefined);
+}
+
+/** 同一账号重新登录：只恢复因登录过期停下的同步，用户手动暂停的保持暂停。 */
+async function resumeAfterLogin(runtime: RuntimeHandle): Promise<void> {
+  const profile = (await runtime.db.query<{ enabled: number; authStatus: string }>(
+    "SELECT enabled,authStatus FROM sync_profiles WHERE id=?", [runtime.profileId],
+  ))[0];
+  if (!profile || profile.authStatus === "ready") return;
+  await runtime.db.run("UPDATE sync_profiles SET authStatus='ready',updatedAt=? WHERE id=?", [now(), runtime.profileId]);
+  if (profile.enabled === 1) runtime.engine?.start();
+  notifyMobileSyncStatusChanged();
+}
+
+async function closeForReload(): Promise<void> {
+  reloading = true;
+  active?.engine?.stop();
+  await lifecycle;
+  active?.engine?.stop();
+  await active?.db.close();
+}
+
 async function configureRuntime(): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
+  if (!Capacitor.isNativePlatform() || reloading) return;
   if (isMobileLocalMode()) {
     setMobileSyncEnabled(false);
     const identity = `local\n${MOBILE_LOCAL_ACCOUNT_ID}`;
@@ -552,12 +585,12 @@ async function configureRuntime(): Promise<void> {
         userId: MOBILE_LOCAL_USER_ID,
         getScopeKey: () => "personal",
       });
-      await repository.warmAttachmentUrls();
-    await repository.backfillNoteTypesFromCachedTreeSnapshots().catch(() => undefined);
+      await repository.backfillNoteTypesFromCachedTreeSnapshots().catch(() => undefined);
       setLocalRepository(repository);
       setSyncLocalAdminAdapter(createDeviceOnlyAdminAdapter(repository));
       restoreBridge = installMobileLocalFirstBridge(repository,db,MOBILE_LOCAL_USER_ID);
       active = { identity, db, restoreBridge, removeListeners: [] };
+      warmAttachments(repository, db);
     } catch (error) {
       restoreBridge();
       setLocalRepository(null);
@@ -575,8 +608,12 @@ async function configureRuntime(): Promise<void> {
     await disposeActive();
     return;
   }
-  const identity = `${serverUrl}\n${userId}\n${token}`;
-  if (active?.identity === identity) return;
+  // 续期只换令牌，不关库、不重建；换用户或换服务器才彻底重来。
+  const identity = `${serverUrl}\n${userId}`;
+  if (active?.identity === identity) {
+    if (!sessionExpired(token)) await resumeAfterLogin(active);
+    return;
+  }
   await disposeActive();
 
   const ids = await ensureIdentity(serverUrl,userId,token);
@@ -600,7 +637,7 @@ async function configureRuntime(): Promise<void> {
       ]);
     });
     const mobileLocalDb = await openNativeDatabase(MOBILE_LOCAL_ACCOUNT_ID);
-    await db.run("UPDATE sync_profiles SET authStatus=? WHERE id=?", [isExpiredNativeSession(token) ? 'auth_required' : 'ready', ids.profileId]);
+    await db.run("UPDATE sync_profiles SET authStatus=? WHERE id=?", [sessionExpired(token) ? 'auth_required' : 'ready', ids.profileId]);
     try {
       // 先转入仅此设备的旧收藏，导入账号时才会一起带过去。
       await prepareLegacyFavorites(mobileLocalDb, { userId: MOBILE_LOCAL_USER_ID, deviceOnly: true });
@@ -633,7 +670,6 @@ async function configureRuntime(): Promise<void> {
       db,attachments:attachmentStore,accountId:ids.accountId,userId,
       getScopeKey: () => getCurrentWorkspace(),requestSync: () => engine.requestSync(),
     });
-    await repository.warmAttachmentUrls();
     await repository.backfillNoteTypesFromCachedTreeSnapshots().catch(() => undefined);
     const [{ App }, { Network }] = await Promise.all([import("@capacitor/app"),import("@capacitor/network")]);
     endpoints = createMobileServerEndpointRuntime(serverUrl, Network, () => engine.requestSync(0));
@@ -645,11 +681,12 @@ async function configureRuntime(): Promise<void> {
     setLocalRepository(repository);
     setSyncLocalAdminAdapter(createNativeAdminAdapter(db,engine,repository,ids.profileId,ids.deviceId,serverUrl,attachmentStore,userId));
     const restoreBridge = installMobileLocalFirstBridge(repository,db,userId);
-    active = {identity,db,engine,restoreBridge,removeListeners};
+    active = {identity,profileId:ids.profileId,db,engine,restoreBridge,removeListeners};
     const profile = (await db.query<{ enabled: number }>("SELECT enabled FROM sync_profiles WHERE id=?",[ids.profileId]))[0];
     setMobileSyncEnabled(profile?.enabled === 1);
     removeListeners.push(installMobileSyncRealtime(engine));
-    if (profile?.enabled === 1 && !isExpiredNativeSession(token)) engine.start();
+    if (profile?.enabled === 1 && !sessionExpired(token)) engine.start();
+    warmAttachments(repository, db);
   } catch (error) {
     for (const remove of removeListeners) await Promise.resolve(remove()).catch(() => undefined);
     await db.close().catch(() => undefined);
@@ -668,14 +705,22 @@ export async function initializeMobileLocalFirstRuntime(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   if (!globalListenersInstalled) {
     globalListenersInstalled = true;
-    window.addEventListener("nowen:token-changed",scheduleConfigure);
+    setBeforeReload(closeForReload);
+    window.addEventListener("nowen:token-changed", (event) => {
+      if ((event as CustomEvent<{ authenticated?: boolean } | null>).detail?.authenticated === true) receivedToken = getAccessToken();
+      scheduleConfigure();
+    });
     window.addEventListener(SERVER_URL_CHANGED_EVENT,scheduleConfigure);
     window.addEventListener(MOBILE_LOCAL_MODE_CHANGED_EVENT,scheduleConfigure);
     window.addEventListener(MOBILE_SYNC_AUTH_REQUIRED_EVENT, () => {
       const current = active;
       current?.engine?.stop();
-      if (current?.engine) void current.db.run("UPDATE sync_profiles SET authStatus='auth_required' WHERE enabled=1")
-        .then(() => notifyMobileSyncStatusChanged());
+      // 放进同一个队列：随后重新登录时，恢复一定排在它后面。
+      if (current?.engine) lifecycle = lifecycle.then(async () => {
+        if (active !== current) return;
+        await current.db.run("UPDATE sync_profiles SET authStatus='auth_required' WHERE id=?", [current.profileId]);
+        notifyMobileSyncStatusChanged();
+      }).catch(() => undefined);
     });
   }
   scheduleConfigure();

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { navigateToAppPath } from "@/lib/appPathNavigation";
 import { isMobileLocalMode, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 const LEGACY_TRANSFER_TRIGGER = 'button[aria-label="跨空间转移笔记"]';
 const RAIL_MOUNT_ATTRIBUTE = "data-nowen-space-actions-mount";
@@ -230,7 +231,7 @@ export default function PublicSpaceLauncher() {
         onClick={(event) => {
           if (isMobileLocalMode()) {
             requestMobileAccountLogin();
-            window.location.reload();
+            void reloadApp();
             return;
           }
           const anchor = event.currentTarget.getBoundingClientRect();

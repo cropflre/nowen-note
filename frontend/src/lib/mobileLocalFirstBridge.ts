@@ -19,6 +19,7 @@ import { stabilizeNoteMutationPayload } from "./noteContentPersistence";
 import { createMobileLocalNotePasswordGuard } from "./mobileLocalNotePasswordGuard";
 import { decideLegacyFavorites, listLegacyFavoriteIds } from "./nativeLegacyFavorites";
 import { setLegacyFavoritesSource } from "./legacyFavoritesPrompt";
+import { setNativeAttachmentResolver } from "./noteAttachmentAccessBridge";
 
 let installed = false;
 
@@ -385,8 +386,14 @@ export function installMobileLocalFirstBridge(
       pendingUpload: !deviceOnlyMode,
     };
   };
-  target.attachments.urlFor = (id: string) =>
-    repository.getCachedAttachmentUrl(id) || (isMobileLocalMode() ? "about:blank" : originals.attachmentUrlFor(id));
+  const prepareAttachment = (id: string) => { void repository.prepareAttachmentUrl(id).catch(() => undefined); };
+  setNativeAttachmentResolver(prepareAttachment);
+  target.attachments.urlFor = (id: string) => {
+    const cached = repository.getCachedAttachmentUrl(id);
+    if (cached) return cached;
+    prepareAttachment(id);
+    return isMobileLocalMode() ? "about:blank" : originals.attachmentUrlFor(id);
+  };
   target.attachments.remove = async (id: string) => {
     await repository.attachments.remove(id);
     return { success: true };
@@ -395,6 +402,7 @@ export function installMobileLocalFirstBridge(
   return () => {
     active = false;
     setLegacyFavoritesSource(null);
+    setNativeAttachmentResolver(null);
     passwordGuard.dispose();
     // 子 Bridge 按安装的逆序恢复，避免 wrapper 恢复到另一个 wrapper 上。
     restoreNoteRelationsBridge();

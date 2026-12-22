@@ -1,3 +1,10 @@
+import { getAccessToken } from "./authSession";
+import { normalizeServerBaseUrl } from "./serverUrl";
+
+function currentServerUrl(): string {
+  try { return normalizeServerBaseUrl(localStorage.getItem("nowen-server-url") || "").replace(/\/+$/, ""); } catch { return ""; }
+}
+
 /** 只读出令牌里的用户编号，用来防止把一个账号的本机数据用另一个账号的身份发出去；真伪由服务端验证。 */
 export function tokenUserId(token: string | null | undefined): string | null {
   try {
@@ -8,7 +15,13 @@ export function tokenUserId(token: string | null | undefined): string | null {
   } catch { return null; }
 }
 
-/** 续期后令牌不同但用户相同，仍是同一个账号。 */
-export function belongsToAccount(activeToken: string | null, account: { token: string; userId: string }): boolean {
-  return activeToken === account.token || tokenUserId(activeToken) === account.userId;
+/**
+ * 当前登录的还是不是这个账号。续期后令牌不同但用户相同，仍是同一个账号；
+ * 退出登录、换用户或换服务器后，本机队列里的内容不能再用现在的身份发出去。
+ */
+export function isActiveAccount(account: { token: string; userId: string; serverUrl: string }): boolean {
+  const token = getAccessToken();
+  if (!token || (token !== account.token && tokenUserId(token) !== account.userId)) return false;
+  const serverUrl = currentServerUrl();
+  return !serverUrl || serverUrl === account.serverUrl;
 }

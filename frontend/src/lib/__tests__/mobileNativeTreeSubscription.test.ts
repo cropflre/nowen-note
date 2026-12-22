@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { MobileSyncEngine, assertMobileSyncItems } from "../mobileSyncEngine";
 import { NATIVE_TREE_ENTITY_SET, NATIVE_TREE_PENDING_SUBSCRIPTION } from "../nativeKnowledgeTreeSync";
 
@@ -12,6 +12,8 @@ function fixture(bound=false) {
   }};
 }
 const response = (body:unknown,status=200) => ({ok:status===200,status,json:async()=>body});
+// 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+beforeEach(() => { localStorage.setItem("nowen-token", "test"); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("native personal tree subscription", () => {

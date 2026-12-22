@@ -56,6 +56,7 @@ import DataTransferCenter from "./dataManagement/DataTransferCenter";
 import CollapsibleCard from "./dataManagement/CollapsibleCard";
 import MigrationHub from "./MigrationHub";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 // Scope is selected only inside import/export workflows.
 type Scope = "personal" | "workspace";
@@ -193,7 +194,7 @@ function DesktopDataSafetyCard({ currentUser }: { currentUser: Pick<User, "id" |
     if (res.ok && res.token) {
       storeAuthTokens({ token: res.token, refreshToken: res.refreshToken ?? null });
       setMessage(t("desktopSafety.authRestored"));
-      window.setTimeout(() => window.location.reload(), 400);
+      window.setTimeout(() => { void reloadApp(); }, 400);
     } else {
       setMessage(t("desktopSafety.restoreFailed", { error: res.error || res.reason || "unknown" }));
     }
@@ -911,7 +912,7 @@ export default function DataManager() {
       }
       localStorage.clear();
       sessionStorage.clear();
-      window.location.reload();
+      void reloadApp();
     } catch (err: any) {
       setResetError(err.message || t('dataManager.resetFailed'));
       setIsResetting(false);

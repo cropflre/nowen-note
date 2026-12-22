@@ -5025,7 +5025,8 @@
       "confirmLocalSpace": "切换",
       "paused": "已暂停同步。当前账号的笔记仍在本机，可离线查看和编辑；随时可在「设置 → 数据与同步」恢复同步。",
       "resumed": "已恢复同步"
-    }
+    },
+    "protectedNoteUnreachable": "服务器没有响应，受密码保护的笔记需要联网验证"
   },
   "serverConnection": {
     "title": "服务器连接",

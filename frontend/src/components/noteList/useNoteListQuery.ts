@@ -14,6 +14,7 @@ import { recallNoteListPosition } from "./listPosition";
 import { countSearchFilters, narrowSearchResults, type MobileSearchFilters } from "./mobileSearchFilters";
 import type { ListState, ListActions, ShareTarget } from "./types";
 import type { SortPreference } from "./preferences";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 interface NoteListQueryOptions {
   contextShareNote: ShareTarget | null;
@@ -304,7 +305,7 @@ export function useNoteListQuery({
       .then((m) => m.clearRememberedCredentials())
       .catch(() => {});
     await broadcastLogout("android_server_unreachable");
-    window.location.reload();
+    void reloadApp();
   }, []);
 
   return {

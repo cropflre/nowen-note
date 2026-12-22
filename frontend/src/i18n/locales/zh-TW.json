@@ -5025,7 +5025,8 @@
       "confirmLocalSpace": "切換",
       "paused": "已暫停同步。當前帳號的筆記仍在本機，可離線檢視和編輯；隨時可在「設定 → 資料與同步」恢復同步。",
       "resumed": "已恢復同步"
-    }
+    },
+    "protectedNoteUnreachable": "伺服器沒有回應，受密碼保護的筆記需要連網驗證"
   },
   "serverConnection": {
     "title": "伺服器連線",

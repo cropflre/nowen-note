@@ -5025,7 +5025,8 @@
       "confirmLocalSpace": "Switch",
       "paused": "Sync paused. This account's notes stay on this device for offline viewing and editing. Resume anytime in Settings → Data & Sync.",
       "resumed": "Sync resumed"
-    }
+    },
+    "protectedNoteUnreachable": "The server did not respond. Password-protected notes need to be verified online."
   },
   "serverConnection": {
     "title": "Server connection",

@@ -11,6 +11,7 @@ import type { NativeDatabase } from "../../frontend/src/lib/nativeDatabase";
 import type { NativeAttachmentStore } from "../../frontend/src/lib/nativeAttachmentStore";
 import { NATIVE_TASK_DELETION_STATEMENTS } from "../../frontend/src/lib/nativeTaskRecurrenceDeletion";
 import { createHash } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 // The real native schema, with independent on-disk SQLite databases. The adapter
 // serializes transactions just like NativeDatabaseImpl; no shared client state.
@@ -52,13 +53,13 @@ function openClientDb(file: string): NativeDatabase {
   };
 }
 
-/** 附件只在当前登录身份与本机数据所属账号一致时才传输；只在同步期间登录，不影响其他用例。 */
-async function signedInAs(token: string, work: () => Promise<void>): Promise<void> {
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
-    getItem: (key: string) => key === "nowen-token" ? token : null, setItem: () => undefined, removeItem: () => undefined,
-  } });
-  try { await work(); } finally { Reflect.deleteProperty(globalThis, "localStorage"); }
-}
+/** 引擎只在当前登录身份与本机数据所属账号一致时才发请求；每台设备在自己的请求里登录，互不影响。 */
+const signedIn = new AsyncLocalStorage<string>();
+Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => {
+  const token = signedIn.getStore();
+  return token === undefined ? undefined
+    : { getItem: (key: string) => key === "nowen-token" ? token : null, setItem: () => undefined, removeItem: () => undefined };
+} });
 
 export interface Client {
   db: NativeDatabase;
@@ -83,10 +84,15 @@ export async function openSyncClient(
   const repository = new NativeLocalRepository({ db, attachments: attachmentStore || {} as never, accountId: name, userId, getScopeKey: () => "personal" });
   const removedFiles: string[] = [];
   const engine = new MobileSyncEngine({ db, attachments: attachmentStore || { remove: async (id: string) => { removedFiles.push(id); } } as never, profileId, deviceId: name, serverUrl, token: userId, userId });
+  const requests = engine as unknown as Record<"request" | "fetchResponse", (...args: unknown[]) => Promise<unknown>>;
+  for (const name of ["request", "fetchResponse"] as const) {
+    const send = requests[name].bind(engine);
+    requests[name] = (...args) => signedIn.run(userId, () => send(...args));
+  }
   const result = { db, file, repository, engine, profileId, removedFiles, async sync() {
     engine.start();
     try {
-      await signedInAs(userId, async () => {
+      await signedIn.run(userId, async () => {
         await engine.syncOnce();
         // 附件由独立队列传输，不占用同步周期；这里等它做完，才能核对文件。
         await (engine as unknown as { transfers: { idle(): Promise<void> } | null }).transfers?.idle();

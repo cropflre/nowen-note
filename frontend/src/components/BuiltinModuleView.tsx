@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import LazyWorkspaceFallback from "@/components/LazyWorkspaceFallback";
 import { BUILTIN_MODULES, type BuiltinModuleId } from "@/lib/builtinModules";
 import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 // Kept across mounts, so returning to a module does not show the placeholder again.
 type Load = () => Promise<{ default: ComponentType<never> }>;
@@ -67,7 +68,7 @@ export function LoadOnDemand<Props extends object = object>({ id, name, load, di
             {t("builtinModules.retry")}
           </button>
           {/* Some browsers remember a failed module download until the page is reloaded. */}
-          {attempt > 0 && <button type="button" onClick={() => window.location.reload()} className="rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-sm text-tx-primary hover:bg-app-hover">
+          {attempt > 0 && <button type="button" onClick={() => { void reloadApp(); }} className="rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-sm text-tx-primary hover:bg-app-hover">
             {t("builtinModules.reload")}
           </button>}
           {onClose && <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-tx-secondary hover:bg-app-hover">{t("common.close")}</button>}

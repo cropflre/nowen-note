@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { readFileSync } from "node:fs";
@@ -16,6 +16,8 @@ const entity = (id: string, parentId: string | null, sortOrder: number) => ({
   createdAt: "2026-11-02", updatedAt: "2026-11-02",
 });
 const open = new Set<DatabaseSync>();
+// 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+beforeEach(() => { localStorage.setItem("nowen-token", "test"); });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
