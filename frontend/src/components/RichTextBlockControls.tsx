@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
+import { Selection } from "@tiptap/pm/state";
 import { dropPoint } from "@tiptap/pm/transform";
 import type { Editor } from "@tiptap/react";
 import { GripVertical, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ColumnToolbar } from "./ColumnToolbar";
 import { getSlashEditorId } from "./extensions/SlashCommandExtension";
+import { foldedHeadingSection } from "./extensions/HeadingFoldExtension";
 import { addBlockBelow, convertBlock, copyBlock, cutBlock, deleteBlock, pasteBlock, type AddBelowType, type BlockTarget } from "./blockMenuActions";
 import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { toast } from "@/lib/toast";
@@ -50,6 +52,7 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
   const hovered = useRef<{ pos: number; leaf: boolean } | null>(null);
   const draggingBlock = useRef(false);
   const popup = useRef<HTMLDivElement>(null);
+  const grip = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ from: number; top: number; left: number; doc: typeof editor.state.doc } | null>(null);
   const [panel, setPanel] = useState<"main" | "convert" | "insert">("main");
 
@@ -180,10 +183,20 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
           nested={{ edgeDetection: "none" }}
           onNodeChange={({ node, pos }) => {
             hovered.current = node && pos >= 0 ? { pos, leaf: node.isLeaf } : null;
+            // 标题左侧有折叠箭头时手柄往左让位；手柄随后才量尺寸定位，必须现在就改。
+            const block = hovered.current ? editor.view.nodeDOM(pos) : null;
+            const handle = grip.current?.parentElement;
+            if (handle) handle.dataset.besideFold = String(block instanceof HTMLElement && block.hasAttribute("data-heading-fold"));
           }}
           onElementDragStart={(event) => {
             draggingBlock.current = true;
             setMenu(null);
+            // 折叠的标题连同收起的内容一起拖走：先选中整节，手柄插件会按它自带的多块选区拖动。
+            const section = hovered.current && foldedHeadingSection(editor.state, hovered.current.pos);
+            if (section) {
+              const { doc, tr } = editor.state;
+              editor.view.dispatch(tr.setSelection(Selection.fromJSON(doc, { type: "nodeRange", anchor: section.pos, head: section.to, depth: 0 })));
+            }
             document.body.classList.add("editor-dragging-active");
             if (event.dataTransfer) {
               event.dataTransfer.effectAllowed = "move";
@@ -224,6 +237,7 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
             <Plus size={14} strokeWidth={2.2} />
           </button>
           <div
+            ref={grip}
             role="button"
             tabIndex={0}
             data-testid="rich-text-block-grip"

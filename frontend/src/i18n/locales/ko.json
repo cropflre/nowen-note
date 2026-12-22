@@ -889,6 +889,8 @@
     "heading4": "제목 4",
     "heading5": "제목 5",
     "heading6": "제목 6",
+    "collapseHeading": "접기",
+    "expandHeading": "펼치기",
     "bold": "굵게",
     "italic": "기울임꼴",
     "underline": "밑줄",

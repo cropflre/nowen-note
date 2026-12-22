@@ -6,6 +6,7 @@ import RichTextContextMenu, { type RichTextContextMenuState } from "./RichTextCo
 import RichTextToolbarCustomizer from "./RichTextToolbarCustomizer";
 import { useEditorExperiencePrefs, type SelectionMenuGroupId, type ToolbarGroupId } from "@/lib/editorExperiencePreferences";
 import { getSlashEditorId } from "./extensions/SlashCommandExtension";
+import { HeadingFoldExtension, rememberHeadingFolds, revealFoldedContent, revealFoldedPosition } from "./extensions/HeadingFoldExtension";
 import "./dragHandle.css";
 import React, {
   forwardRef,
@@ -594,7 +595,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     // the initial null editor, while note text/loading stays independent of this work.
     immediatelyRender: false,
     shouldRerenderOnTransaction: false,
-    extensions: createEditorExtensions(keyboardExtension.current, slashExtension.current, t),
+    extensions: [
+      ...createEditorExtensions(keyboardExtension.current, slashExtension.current, t),
+      // 分窗时一章会拆到几个编辑器里，折叠只能收起其中一段，因此不提供。
+      ...(useParentScrollContainer ? [] : [HeadingFoldExtension]),
+    ],
     content: initialEditorContent,
     editable,
     editorProps: {
@@ -1246,6 +1251,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       const targetEl = container.querySelector(`[data-block-id="${blockId}"]`);
 
       if (targetEl) {
+        revealFoldedContent(targetEl);
         // 找到目标元素，滚动到视图中
         targetEl.scrollIntoView({
           behavior: "smooth",
@@ -1396,6 +1402,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   //   1) 本编辑器打字保存：回声或 ACK 是旧内容 → 不重放。
   //   2) 对侧编辑器保存后切回来：没有本地 ACK 令牌 → 正常 setContent。
   //   3) 版本恢复 / 切换笔记 / 外部修改：同上，走正常 setContent。
+
+  // 恢复这篇笔记在本机的标题折叠。须排在正文同步之后：切换笔记时先换正文，再恢复折叠。
+  useEffect(() => (editor ? rememberHeadingFolds(editor, note.id) : undefined), [editor, note.id]);
 
   // ---------- 标题单独同步 ----------
   //
@@ -1965,6 +1974,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         const st = searchReplacePluginKey.getState(view.state);
         const m = st?.matches?.[0];
         if (!m) return;
+        revealFoldedPosition(view, m.from);
         const top = scrollSearchMatchIntoView({
           view,
           match: m,

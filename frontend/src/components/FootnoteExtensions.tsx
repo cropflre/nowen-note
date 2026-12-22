@@ -26,6 +26,7 @@ import { Node, mergeAttributes, InputRule } from "@tiptap/core";
 import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewProps } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import React, { useCallback, useEffect, useRef, useState, useMemo } from "react";
+import { revealFoldedContent } from "@/components/extensions/HeadingFoldExtension";
 
 // ---------------------------------------------------------------------------
 // 工具：扫描整个文档，按出现顺序为每个 identifier 分配显示序号
@@ -120,6 +121,7 @@ const FootnoteRefView: React.FC<NodeViewProps> = ({
           `[data-footnote-def="${cssEscape(identifier)}"]`
         );
         if (def) {
+          revealFoldedContent(def);
           def.scrollIntoView({ behavior: "smooth", block: "center" });
           // 临时高亮
           def.classList.add("footnote-flash");
@@ -249,6 +251,7 @@ const FootnoteDefView: React.FC<NodeViewProps> = ({
         `[data-footnote-ref="${cssEscape(identifier)}"]`
       );
       if (ref) {
+        revealFoldedContent(ref);
         ref.scrollIntoView({ behavior: "smooth", block: "center" });
         ref.classList.add("footnote-flash");
         window.setTimeout(() => ref.classList.remove("footnote-flash"), 1200);

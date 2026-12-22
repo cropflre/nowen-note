@@ -37,6 +37,7 @@ import {
   isSearchNavigationUpdate,
   scrollSearchMatchIntoView,
 } from "@/lib/searchMatchScroll";
+import { revealFoldedPosition } from "@/components/extensions/HeadingFoldExtension";
 
 // ---------------------------------------------------------------------------
 // ProseMirror 装饰扩展
@@ -260,6 +261,7 @@ export function SearchReplacePanel({
     if (!s || s.activeIndex < 0) return;
     const m = s.matches[s.activeIndex];
     if (!m) return;
+    revealFoldedPosition(editor.view, m.from);
     const top = scrollSearchMatchIntoView({
       view: editor.view,
       match: m,

@@ -96,6 +96,62 @@
   outline-offset: 1px;
 }
 
+/* 可以折叠的标题：手柄再往左让一格，紧挨文字的位置留给折叠箭头。
+ * 箭头属于标题本身，正好接住鼠标，不再需要透明桥接区。 */
+.tiptap-drag-handle[data-beside-fold="true"] {
+  margin-left: -20px;
+  padding-right: 0;
+}
+
+/* ===== 标题折叠（HeadingFoldExtension）=====
+ * 箭头是标题的伪元素，画在左边界之外：标题里没有多余的 DOM，不影响光标和输入法。
+ * 点击由扩展按坐标判断，折叠状态由扩展写在 data-heading-fold 上。 */
+.ProseMirror > [data-heading-fold-hidden] {
+  display: none !important;
+}
+
+.ProseMirror > [data-heading-fold] {
+  position: relative;
+}
+
+/* 长文优化会裁掉画在标题框外的内容，箭头就看不见了。 */
+.nowen-tiptap-viewport-opt .ProseMirror > [data-heading-fold] {
+  content-visibility: visible;
+}
+
+.ProseMirror > [data-heading-fold]::before {
+  /* 零宽字符让箭头与标题首行等高，跟着字号和行距居中。 */
+  content: "\200b";
+  position: absolute;
+  top: 0;
+  left: -20px;
+  width: 20px;
+  background-color: var(--color-text-tertiary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / 16px no-repeat;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast, 140ms) var(--motion-ease-enter, ease-out);
+}
+
+.ProseMirror > [data-heading-fold]:hover::before,
+.ProseMirror > [data-heading-fold="closed"]::before {
+  opacity: 1;
+}
+
+/* 收起后箭头朝右并一直显示，提醒这里还有内容。 */
+.ProseMirror > [data-heading-fold="closed"]::before {
+  background-color: var(--color-accent-primary, #3b82f6);
+  transform: rotate(-90deg);
+}
+
+/* 触屏没有悬停，箭头一直显示。 */
+@media (hover: none) {
+  .ProseMirror > [data-heading-fold]::before {
+    opacity: 1;
+  }
+}
+
 .prosemirror-dropcursor-block {
   border-radius: 9999px;
 }

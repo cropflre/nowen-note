@@ -43,6 +43,7 @@ import {
   type OpenInlineCommentPanelDetail,
 } from "@/lib/inlineCommentEvents";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { revealFoldedContent } from "@/components/extensions/HeadingFoldExtension";
 import { useVisibleViewport } from "@/hooks/useVisibleViewport";
 
 type SelectionDraft = {
@@ -546,6 +547,7 @@ function focusCommentAnchor(comment: ShareComment): boolean {
     }
     const range = createDomRange(documentInfo.root, resolved.start, resolved.end);
     if (!range) continue;
+    revealFoldedContent(range.startContainer);
     const selection = documentInfo.ownerDocument.defaultView?.getSelection() || window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);

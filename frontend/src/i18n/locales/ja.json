@@ -889,6 +889,8 @@
     "heading4": "見出し4",
     "heading5": "見出し5",
     "heading6": "見出し6",
+    "collapseHeading": "折りたたむ",
+    "expandHeading": "展開する",
     "bold": "太字",
     "italic": "斜体",
     "underline": "下線",

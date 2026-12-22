@@ -889,6 +889,8 @@
     "heading4": "标题 4",
     "heading5": "标题 5",
     "heading6": "标题 6",
+    "collapseHeading": "折叠",
+    "expandHeading": "展开",
     "bold": "加粗",
     "italic": "斜体",
     "underline": "下划线",
