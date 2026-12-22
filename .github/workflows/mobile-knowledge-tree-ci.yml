@@ -11,11 +11,20 @@ on:
       - "frontend/src/hooks/useVisibleViewport.ts"
       - "frontend/src/components/NoteList.tsx"
       - "frontend/src/components/noteList/**"
+      - "frontend/src/components/ContextMenu.tsx"
+      - "frontend/src/components/mobileLite/MobileLiteBottomBar.tsx"
+      - "frontend/src/hooks/useContextMenu.ts"
+      - "frontend/src/hooks/useMobileBackClose.ts"
+      - "frontend/src/lib/swallowTapClick.ts"
       - "frontend/src/components/KnowledgeTreeInlineRename.tsx"
       - "frontend/src/components/__tests__/NoteListReveal.test.tsx"
       - "frontend/src/components/__tests__/NoteListMobileTouch.test.ts"
       - "frontend/src/components/__tests__/NoteListMobileWrites.test.tsx"
       - "frontend/src/components/__tests__/NoteListNotebookPicker.test.tsx"
+      - "frontend/src/components/__tests__/ContextMenu.viewport.test.tsx"
+      - "frontend/src/components/__tests__/MobileBackOverlays.test.tsx"
+      - "frontend/src/components/__tests__/MobileLiteMode.test.tsx"
+      - "frontend/src/components/__tests__/PullToRefresh.test.tsx"
       - "frontend/src/lib/noteManualSort.ts"
       - "frontend/src/lib/__tests__/noteManualSort.test.ts"
       - "frontend/src/store/__tests__/appContextRenderCost.test.tsx"
@@ -71,6 +80,9 @@ jobs:
           src/components/__tests__/NoteListMobileWrites.test.tsx
           src/components/__tests__/NoteListNotebookPicker.test.tsx
           src/components/__tests__/ContextMenu.viewport.test.tsx
+          src/components/__tests__/MobileBackOverlays.test.tsx
+          src/components/__tests__/MobileLiteMode.test.tsx
+          src/components/__tests__/PullToRefresh.test.tsx
           src/components/__tests__/InlineCommentBridge.viewport.test.tsx
           src/components/issues/__tests__/WorkspaceIssues.test.tsx
           src/lib/__tests__/noteManualSort.test.ts
