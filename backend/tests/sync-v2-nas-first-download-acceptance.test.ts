@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,6 +13,8 @@ import { ensureNormalizedSearchFts } from "../src/lib/searchIndex";
 import { installNotebookTreeIntegrityGuards } from "../src/runtime/notebook-tree-hardening";
 import syncV2Routes from "../src/routes/sync-v2";
 import taskProjectsRoutes from "../src/routes/task-projects";
+import blobRouter from "../src/routes/sync-v2-blob";
+import { personalUploadSummary, promoteLocalAttachments, registerRemoteAttachment } from "../src/sync/attachments";
 import taskBlobRouter from "../src/routes/sync-v2-task-blob";
 import taskAttachmentRoutes, { handleDownloadTaskAttachment } from "../src/routes/task-attachments";
 import { readAttachmentObject, writeAttachmentObject, deleteAttachmentObject } from "../src/services/attachment-storage";
@@ -75,6 +77,7 @@ before(() => {
     c.req.raw.headers.set("X-User-Id", user);
     await next();
   });
+  nasApp.route("/api/sync/v2/blob", blobRouter);
   nasApp.route("/api/sync/v2/task-blobs", taskBlobRouter);
   nasApp.route("/api/sync/v2", syncV2Routes);
   nasApp.route("/api/task-projects", taskProjectsRoutes);
@@ -1266,4 +1269,57 @@ test("DCC-001: a quick-add image bound after task sync is backfilled when the se
   assert.deepEqual(notices, [{ userId: WIN_USER, message: { type: "tasks:changed", workspaceId: null, attachmentTaskIds: [task.id] } }]);
   const row = local.get(id, task.id) as { path: string };
   assert.deepEqual(await readAttachmentObject(row.path), imageBytes);
+});
+
+test("DCC-001: desktop originals reach NAS and a second device after metadata-only bootstrap", async () => {
+  const win = openLocalDb("originals", WIN_USER);
+  const book = localNotebook(win, WIN_USER, randomUUID(), null, "本机");
+  const note = localNote(win, WIN_USER, book, "带图片的笔记");
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  const body = "正文\n" + ids.map(id => `![图](/api/attachments/${id})`).join("\n");
+  win.prepare("UPDATE notes SET content=?,contentFormat='markdown' WHERE id=?").run(body, note);
+  const hash = createHash("sha256").update(imageBytes).digest("hex");
+  for (const id of ids) {
+    const file = `originals/${id}.png`;
+    await writeAttachmentObject(file, imageBytes, "image/png");
+    win.prepare("INSERT INTO attachments(id,noteId,userId,filename,mimeType,size,path,hash) VALUES (?,?,?,'photo.png','image/png',?,?,?)")
+      .run(id, note, WIN_USER, imageBytes.length, file, hash);
+  }
+  const writer = await bootstrapInto(win, WIN_USER);
+  win.prepare("DELETE FROM attachment_sync_state WHERE attachmentId=?").run(ids[0]);
+  assert.equal(promoteLocalAttachments(win, writer.profileId, WIN_USER), 3);
+  assert.equal(promoteLocalAttachments(win, writer.profileId, WIN_USER), 0);
+  // 模拟旧库中已回流的元数据和误入下载队列的本机原件。服务端还没有任何图片。
+  win.prepare("UPDATE attachment_sync_state SET status='synced',remoteConfirmed=0 WHERE attachmentId=?").run(ids[1]);
+  registerRemoteAttachment(win, ids[2], writer.profileId);
+  const summary = () => personalUploadSummary(win, { profileId: writer.profileId, userId: WIN_USER });
+  assert.deepEqual(summary(), { pending: 1, failed: 0, unconfirmed: 1 });
+  assert.equal(countPendingMutations(win, writer.profileId), 0);
+  assert.equal(nas.prepare("SELECT count(*) FROM attachments WHERE noteId=? AND path=''").pluck().get(note), 3);
+  const makeEngine = (db: Database.Database, userId: string, peer: typeof writer) => new SyncEngine({
+    db, userId, profileId: peer.profileId, deviceId: peer.deviceId, client: remoteClient(), blobClient: taskClient(),
+    intervalMs: 0, scheduler: { setTimeout: () => 0, clearTimeout: () => undefined },
+  });
+  const engine = makeEngine(win, WIN_USER, writer);
+  for (let i = 0; i < 3; i++) assert.equal((await engine.syncOnce()).state, "idle");
+  engine.stop();
+  const verify = async (db: Database.Database) => {
+    assert.equal(db.prepare("SELECT content FROM notes WHERE id=?").pluck().get(note), body);
+    for (const id of ids) {
+      const file = db.prepare("SELECT path FROM attachments WHERE id=?").pluck().get(id) as string;
+      assert.ok(file && !file.startsWith("pending-sync:"));
+      assert.deepEqual(await readAttachmentObject(file), imageBytes);
+    }
+  };
+  await verify(nas);
+  await verify(win);
+  assert.deepEqual(summary(), { pending: 0, failed: 0, unconfirmed: 0 });
+  assert.equal(win.prepare("SELECT count(*) FROM attachment_sync_state WHERE remoteOnly=0 AND remoteConfirmed=1").pluck().get(), 3);
+  const second = openLocalDb("reader", PHONE_USER);
+  const reader = makeEngine(second, PHONE_USER, await bootstrapInto(second, PHONE_USER));
+  requestLog.length = 0;
+  assert.equal((await reader.syncOnce()).state, "idle");
+  reader.stop();
+  for (const id of ids) assert.ok(requestLog.some(req => req.method === "GET" && req.path === `/api/sync/v2/blob/${id}`));
+  await verify(second);
 });

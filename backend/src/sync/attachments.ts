@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { EnabledFeaturesConfig } from "../middleware/acl";
+import { isSyncErrorCode } from "./errors";
 import { syncRetryDelayMs } from "./constants";
 import { logSyncInfo, logSyncWarn } from "./log";
 
@@ -182,12 +183,19 @@ export function hasUntouchedPendingDownloads(
 export function promoteLocalAttachments(
   db: Database.Database,
   profileId: string,
+  userId: string,
 ): number {
+  // 旧库或导入时可能只有附件行。仅接管当前本机用户、未绑定其他服务器的个人原件。
   const result = db.prepare(`
-    UPDATE attachment_sync_state
-    SET status = 'pending', profileId = ?, updatedAt = datetime('now')
-    WHERE status = 'local'
-  `).run(profileId);
+    INSERT INTO attachment_sync_state (attachmentId, profileId, status, remoteOnly)
+    SELECT a.id, @profileId, 'pending', 0 FROM attachments a JOIN notes n ON n.id=a.noteId
+    LEFT JOIN attachment_sync_state s ON s.attachmentId=a.id
+    WHERE a.userId=@userId AND n.userId=@userId AND a.workspaceId IS NULL AND n.workspaceId IS NULL
+      AND a.path<>'' AND a.path NOT LIKE 'pending-sync:%'
+      AND (s.attachmentId IS NULL OR (s.status='local' AND s.remoteOnly=0 AND (s.profileId IS NULL OR s.profileId=@profileId)))
+    ON CONFLICT(attachmentId) DO UPDATE SET
+      status='pending', profileId=excluded.profileId, updatedAt=datetime('now')
+  `).run({ profileId, userId });
   if (result.changes > 0) {
     logSyncInfo("attachment.promoted", {
       profileId,
@@ -230,7 +238,7 @@ export function listPendingUploads(
 }
 
 // ---------------------------------------------------------------------------
-// 团队空间的上传
+// 按当前账号和空间筛选附件
 // ---------------------------------------------------------------------------
 
 export interface WorkspaceUploadTarget {
@@ -251,6 +259,45 @@ const DUE_UPLOAD_SQL = `s.status IN ('pending','failed') AND NOT (
   AND datetime(COALESCE(s.lastAttemptAt, '1970-01-01'), '+' || MIN(s.retryCount, 6) || ' hours') > datetime('now'))`;
 
 const UNCONFIRMED_SQL = "s.status = 'synced' AND s.remoteConfirmed = 0";
+
+export interface PersonalTransferTarget {
+  profileId: string;
+  userId: string;
+}
+
+const PERSONAL_FILES = `
+  FROM attachment_sync_state s
+  JOIN attachments a ON a.id=s.attachmentId JOIN notes n ON n.id=a.noteId
+  WHERE s.profileId=@profileId AND a.userId=@userId AND n.userId=@userId
+    AND a.workspaceId IS NULL AND n.workspaceId IS NULL`;
+
+// 已回流的元数据不证明服务器收到过文件。没有确认的原件也进入 HEAD → 必要时 PUT 的通道。
+export function listPersonalTransfers(
+  db: Database.Database, target: PersonalTransferTarget, direction: "upload" | "download", limit: number,
+): AttachmentSyncRow[] {
+  const filter = direction === "download" ? "s.remoteOnly=1" : `
+    s.remoteOnly=0 AND ((${DUE_UPLOAD_SQL}) OR (${UNCONFIRMED_SQL}))
+    AND a.path<>'' AND a.path NOT LIKE 'pending-sync:%'
+    AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.profileId=s.profileId
+      AND o.entityType='attachment' AND o.entityId=s.attachmentId AND o.status IN ('pending','inflight','failed'))
+    AND NOT EXISTS (SELECT 1 FROM sync_conflicts c WHERE c.profileId=s.profileId
+      AND c.entityType='attachment' AND c.entityId=s.attachmentId AND c.status='unresolved')`;
+  return db.prepare(`SELECT s.* ${PERSONAL_FILES} AND ${filter}
+    ORDER BY s.retryCount, s.updatedAt LIMIT @limit`).all({ ...target, limit }) as AttachmentSyncRow[];
+}
+
+export function personalUploadSummary(db: Database.Database, target: PersonalTransferTarget) {
+  const counts = db.prepare(`SELECT
+    COUNT(*) FILTER (WHERE s.status IN ('pending','uploading')) AS pending,
+    COUNT(*) FILTER (WHERE s.status='failed') AS failed,
+    COUNT(*) FILTER (WHERE ${UNCONFIRMED_SQL}) AS unconfirmed
+    ${PERSONAL_FILES} AND s.remoteOnly=0`).get(target) as { pending: number; failed: number; unconfirmed: number };
+  if (!counts.failed) return counts;
+  const code = db.prepare(`SELECT s.lastError ${PERSONAL_FILES} AND s.remoteOnly=0 AND s.status='failed'
+    ORDER BY s.updatedAt DESC LIMIT 1`).pluck().get(target);
+  // 复制诊断只包含已知错误码，不携带路径、正文或代理返回的原文。
+  return { ...counts, lastError: isSyncErrorCode(code) || code === "LOCAL_BLOB_MISSING" ? code : "UNKNOWN" };
+}
 
 /** 本 Profile 登记、属于该团队空间、空间功能开着、元数据已推送完的本机附件。 */
 function selectWorkspaceUploads(
@@ -348,7 +395,7 @@ export function markUploading(db: Database.Database, attachmentId: string): void
 export function markUploaded(db: Database.Database, attachmentId: string): void {
   db.prepare(`
     UPDATE attachment_sync_state
-    SET status = 'synced', remoteConfirmed = 1, lastError = NULL, updatedAt = datetime('now')
+    SET status = 'synced', remoteConfirmed = 1, retryCount = 0, lastError = NULL, updatedAt = datetime('now')
     WHERE attachmentId = ?
   `).run(attachmentId);
 }

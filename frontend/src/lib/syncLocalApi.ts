@@ -90,6 +90,7 @@ export interface SyncDiagnostics {
   lastErrorDiagnostic?: SyncErrorDiagnostic | null;
   pendingMutations: number;
   pendingAttachments?: number;
+  attachmentUploads?: { pending: number; failed: number; unconfirmed: number; lastError?: string };
   conflictCount: number;
   pendingSample: Array<{
     scopeKey?: string;

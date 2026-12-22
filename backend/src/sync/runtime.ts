@@ -154,7 +154,7 @@ export function reconcileSyncEngine(
   // 不做这一步，用户开启同步前插入的图片永远不会上传，
   // 其他设备上会全是破图 —— 而且笔记正文同步成功，问题极难定位。
   try {
-    const promoted = promoteLocalAttachments(db, enabled.id);
+    const promoted = promoteLocalAttachments(db, enabled.id, userId);
     if (promoted > 0) {
       logSyncInfo("runtime.promoted-attachments", {
         profileId: enabled.id,

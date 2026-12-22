@@ -338,6 +338,8 @@ export function SyncSettingsPanel() {
       deviceId: diagnostics.deviceId,
       localCursor: diagnostics.localCursor,
       pendingMutations: diagnostics.pendingMutations,
+      attachmentUploads: diagnostics.attachmentUploads,
+      offlineAttachments: diagnostics.offline?.attachments,
       conflictCount: diagnostics.conflictCount,
       lastSyncAt: diagnostics.lastSyncAt,
       lastSeenAt: diagnostics.lastSeenAt,
@@ -398,6 +400,13 @@ export function SyncSettingsPanel() {
       : action === "resume" ? "正在恢复同步…"
         : action === "sync" ? "正在同步…" : "正在关闭同步…";
 
+  const uploads = diagnostics?.attachmentUploads;
+  const uploadSummary = [
+    diagnostics?.pendingMutations ? `${diagnostics.pendingMutations} 条修改待上传` : "",
+    uploads?.pending ? `${uploads.pending} 个附件待上传` : "",
+    uploads?.failed ? `${uploads.failed} 个上传失败` : "",
+    uploads?.unconfirmed ? `${uploads.unconfirmed} 个待核对` : "",
+  ].filter(Boolean).join(" · ");
   const hasSyncError = Boolean(mode === "server" && diagnostics?.lastError);
   const formattedLastSync = diagnostics?.lastSyncAt
     ? formatAppDateTime(diagnostics.lastSyncAt, undefined, undefined, i18n.language)
@@ -532,7 +541,7 @@ export function SyncSettingsPanel() {
               <div className="rounded-lg bg-muted/40 px-3 py-2">
                 <p className="text-[11px] text-muted-foreground">待上传修改</p>
                 <p className="mt-0.5 text-xs font-medium">
-                  {diagnostics.pendingMutations > 0 ? `${diagnostics.pendingMutations} 条等待上传` : "已全部上传"}
+                  {uploadSummary || "暂无待上传修改"}
                 </p>
               </div>
               {diagnostics.conflictCount > 0 ? (

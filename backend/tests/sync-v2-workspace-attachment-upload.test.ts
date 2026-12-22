@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
+import { personalUploadSummary } from "../src/sync/attachments";
 
 process.env.NOWEN_LOCAL_FIRST_SYNC_V2 = "1";
 
@@ -476,24 +477,72 @@ test("DCC-006: another account's queued team upload is never sent, and changing 
   assert.deepEqual(server.blobs.get(confirmed.id), confirmed.bytes, "旧服务器的确认不能当作新服务器也有");
 });
 
-test("personal attachments keep their existing upload behaviour", async () => {
-  const server = new FakeServer();
+async function personalNote(server: FakeServer) {
   await connectDevice(server);
   const notebookId = randomUUID();
   const noteId = randomUUID();
   db.prepare("INSERT INTO notebooks (id, userId, name) VALUES (?, ?, '个人')").run(notebookId, USER);
   db.prepare("INSERT INTO notes (id, userId, notebookId, title, content, contentText) VALUES (?, ?, ?, '个人', '{}', '')").run(noteId, USER, notebookId);
+  return noteId;
+}
+
+test("DCC-001: a personal attachment backlog continues immediately and stops once confirmed", async () => {
+  const server = new FakeServer();
+  const noteId = await personalNote(server);
   const synced = await addLocal(noteId, { workspaceId: null });
-  db.prepare("UPDATE attachment_sync_state SET status='synced' WHERE attachmentId=?").run(synced.id);
+  db.prepare("UPDATE attachment_sync_state SET status='synced', remoteConfirmed=1 WHERE attachmentId=?").run(synced.id);
   const files = [];
   for (let index = 0; index < 5; index += 1) files.push(await addLocal(noteId, { workspaceId: null }));
   const scheduled: number[] = [];
   const engine = engineFor(server, scheduled);
   await engine.syncOnce();
   assert.equal(uploads(server.requests).length, 4, "每轮仍是 4 个");
-  assert.deepEqual(scheduled, [], "不因个人附件上传额外安排下一轮");
+  assert.deepEqual(scheduled.splice(0), [0]);
   await engine.syncOnce();
   engine.stop();
+  assert.deepEqual(scheduled, []);
   assert.equal(files.every((file) => server.blobs.get(file.id)?.equals(file.bytes)), true);
   assert.equal(server.requests.some((item) => item.endsWith(synced.id)), false, "已同步的个人附件不重新探测");
+});
+
+test("DCC-006: personal blob recovery skips other profiles and local accounts", async () => {
+  const server = new FakeServer();
+  const note = await personalNote(server);
+  const foreign = await addLocal(note, { workspaceId: null });
+  const other = await addLocal(note, { workspaceId: null });
+  db.prepare("UPDATE attachment_sync_state SET profileId='old-profile' WHERE attachmentId=?").run(foreign.id);
+  db.prepare("INSERT INTO users (id,username,passwordHash) VALUES ('other-owner','other-owner','x')").run();
+  db.prepare("UPDATE attachments SET userId='other-owner' WHERE id=?").run(other.id);
+  await cycle(server);
+  assert.deepEqual(server.requests, []);
+  assert.equal(state(foreign.id)?.status, "pending");
+});
+
+test("DCC-003: personal file recovery rejects stale bytes and does not spin on download or upload failures", async () => {
+  const server = new FakeServer();
+  const note = await personalNote(server);
+  const stale = await addLocal(note, { workspaceId: null });
+  db.prepare("UPDATE attachments SET hash=? WHERE id=?").run(sha256(randomBytes(64)), stale.id);
+  sync.registerRemoteAttachment(db, stale.id, profileId);
+  const file = await addLocal(note, { workspaceId: null });
+  server.uploadOffline = true;
+  const scheduled: number[] = [];
+  const engine = engineFor(server, scheduled);
+  await engine.syncOnce();
+  assert.deepEqual(scheduled, []);
+  assert.equal(state(stale.id)?.remoteOnly, 1);
+  assert.deepEqual(personalUploadSummary(db, { profileId, userId: USER }), {
+    pending: 0, failed: 1, unconfirmed: 0, lastError: "NETWORK_UNAVAILABLE",
+  });
+  assert.equal(state(file.id)?.status, "failed");
+  server.uploadOffline = false;
+  const invalid = await addLocal(note, { workspaceId: null });
+  db.prepare("UPDATE attachments SET hash=? WHERE id=?").run(sha256(randomBytes(64)), invalid.id);
+  db.prepare("UPDATE attachment_sync_state SET status='synced',remoteConfirmed=0 WHERE attachmentId=?").run(invalid.id);
+  await engine.syncOnce();
+  engine.stop();
+  assert.deepEqual(server.blobs.get(file.id), file.bytes);
+  assert.equal(server.blobs.has(stale.id), false);
+  assert.equal(server.blobs.has(invalid.id), false);
+  assert.equal(state(invalid.id)?.lastError, "VALIDATION_FAILED");
 });

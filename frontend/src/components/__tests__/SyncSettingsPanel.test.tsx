@@ -186,6 +186,25 @@ describe("desktop sync settings actions", () => {
     expect(host.textContent).toContain("已开启");
   });
 
+  it("DCC-001: an empty outbox does not hide personal attachment uploads from the summary or diagnostics", async () => {
+    enable();
+    const attachmentUploads = { pending: 7, failed: 1, unconfirmed: 3 };
+    mocks.diagnostics.mockResolvedValue({ pendingMutations: 0, conflictCount: 0, pendingSample: [], attachmentUploads });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    try {
+      await mount();
+      expect(host.textContent).not.toContain("已全部上传");
+      expect(host.textContent).toContain("7 个附件待上传");
+      expect(host.textContent).toContain("1 个上传失败");
+      expect(host.textContent).toContain("3 个待核对");
+      await click("复制诊断");
+      expect(JSON.parse(writeText.mock.calls[0][0]).attachmentUploads).toEqual(attachmentUploads);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("provides one-click manual sync and keeps active attachment downloads ahead of minor failures", async () => {
     enable();
     mocks.diagnostics.mockResolvedValue({

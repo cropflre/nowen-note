@@ -27,6 +27,7 @@ import type { RemoteCredentials } from "./remote";
 import {
   listPendingDownloads,
   listPendingUploads,
+  listPersonalTransfers,
   listUnconfirmedUploads,
   listWorkspaceUploads,
   markAttachmentDownloadDeferred,
@@ -37,6 +38,7 @@ import {
   markUploadFailed,
   markUploaded,
   markUploading,
+  type PersonalTransferTarget,
   type WorkspaceUploadTarget,
 } from "./attachments";
 import {
@@ -292,12 +294,14 @@ function loadMeta(db: Database.Database, attachmentId: string): AttachmentMetaRo
 export async function pushAttachmentBlobs(
   db: Database.Database,
   client: SyncBlobClient,
-  options: { batchSize?: number; concurrency?: number; scopeKey?: string; workspace?: WorkspaceUploadTarget } = {},
+  options: { batchSize?: number; concurrency?: number; scopeKey?: string; workspace?: WorkspaceUploadTarget; personal?: PersonalTransferTarget } = {},
 ): Promise<BlobTransferResult> {
   const expectedWorkspace = parseSyncScopeKey(options.scopeKey || "personal").workspaceId;
   const rows = options.workspace
     ? listWorkspaceUploads(db, options.workspace, options.batchSize ?? DEFAULT_BATCH)
-    : listPendingUploads(db,options.batchSize ?? DEFAULT_BATCH,expectedWorkspace);
+    : options.personal
+      ? listPersonalTransfers(db, options.personal, "upload", options.batchSize ?? DEFAULT_BATCH)
+      : listPendingUploads(db,options.batchSize ?? DEFAULT_BATCH,expectedWorkspace);
   const result: BlobTransferResult = { uploaded: 0, downloaded: 0, failed: 0, skipped: 0 };
   if (rows.length === 0) return result;
 
@@ -327,6 +331,12 @@ export async function pushAttachmentBlobs(
       if (!buffer || buffer.length === 0) {
         // 本地文件不见了：标失败保留记录，不静默丢弃。
         markUploadFailed(db, row.attachmentId, "LOCAL_BLOB_MISSING");
+        result.failed += 1;
+        return;
+      }
+
+      if (options.personal && meta.hash && crypto.createHash("sha256").update(buffer).digest("hex") !== meta.hash) {
+        markUploadFailed(db, row.attachmentId, "VALIDATION_FAILED");
         result.failed += 1;
         return;
       }
@@ -403,10 +413,31 @@ async function downloadAttachmentBlobCore(
     ? options.expectedWorkspace
     : parseSyncScopeKey(options.scopeKey || "personal").workspaceId;
   if (meta.workspaceId !== expectedWorkspace) return { ok: false, reason: "skipped" };
+  let preserveExisting = false;
   if (meta.path && !meta.path.startsWith("pending-sync:")) {
     const existing = await readAttachmentObject(meta.path).catch(() => null);
     if (existing && existing.length > 0) {
-      return { ok: true, path: meta.path };
+      // 元数据回流或磁盘复核可能把原件送进下载队列。存在不等于内容正确，也不等于服务器已有。
+      const state = db.prepare("SELECT remoteOnly,status,lastError FROM attachment_sync_state WHERE attachmentId=?")
+        .get(attachmentId) as { remoteOnly: number; status: string; lastError: string | null } | undefined;
+      if (!state?.remoteOnly) return { ok: true, path: meta.path };
+      const matches = meta.hash
+        ? crypto.createHash("sha256").update(existing).digest("hex") === meta.hash
+        : existing.length === meta.size && (state.status === "pending" || state.lastError === "LOCAL_FILE_MISSING");
+      if (matches) {
+        db.transaction(() => {
+          if (meta.size !== existing.length) {
+            runChangeFeedSuppressed(db, () => {
+              db.prepare("UPDATE attachments SET size=? WHERE id=?").run(existing.length, attachmentId);
+            });
+          }
+          db.prepare(`UPDATE attachment_sync_state SET remoteOnly=0, status='pending', remoteConfirmed=0,
+            retryCount=0, lastError=NULL, updatedAt=datetime('now') WHERE attachmentId=? AND remoteOnly=1`).run(attachmentId);
+        })();
+        return { ok: true, path: meta.path };
+      }
+      // 旧文件可能仍被其他附件引用，下载新版本时保留原件。
+      preserveExisting = true;
     }
   }
 
@@ -432,7 +463,7 @@ async function downloadAttachmentBlobCore(
     }
 
     // path 可能为空或 pending-sync 占位（元数据先于二进制同步过来），此时分配本地路径。
-    let relPath = meta.path;
+    let relPath = preserveExisting ? null : meta.path;
     if (!relPath || relPath.startsWith("pending-sync:")) {
       const dot = (meta.filename || "").lastIndexOf(".");
       const rawExt = dot > 0 ? (meta.filename as string).slice(dot + 1) : "bin";
@@ -440,7 +471,7 @@ async function downloadAttachmentBlobCore(
       const safeId = /^[A-Za-z0-9_-]{1,128}$/.test(attachmentId)
         ? attachmentId
         : crypto.createHash("sha256").update(attachmentId).digest("hex");
-      relPath = `${getUploadMonthPath()}/${safeId}.${ext}`;
+      relPath = `${getUploadMonthPath()}/${preserveExisting ? crypto.randomUUID() : safeId}.${ext}`;
     }
 
     ensureAttachmentsDir();
@@ -520,10 +551,12 @@ export function downloadAttachmentBlobById(
 export async function pullAttachmentBlobs(
   db: Database.Database,
   client: SyncBlobClient,
-  options: { batchSize?: number; concurrency?: number; scopeKey?: string; profileId?: string | null } = {},
+  options: { batchSize?: number; concurrency?: number; scopeKey?: string; profileId?: string | null; personal?: PersonalTransferTarget } = {},
 ): Promise<BlobTransferResult> {
   const expectedWorkspace = parseSyncScopeKey(options.scopeKey || "personal").workspaceId;
-  const rows = listPendingDownloads(db,options.batchSize ?? DEFAULT_BATCH,expectedWorkspace);
+  const rows = options.personal
+    ? listPersonalTransfers(db, options.personal, "download", options.batchSize ?? DEFAULT_BATCH)
+    : listPendingDownloads(db,options.batchSize ?? DEFAULT_BATCH,expectedWorkspace);
   const result: BlobTransferResult = { uploaded: 0, downloaded: 0, failed: 0, skipped: 0 };
   if (rows.length === 0) return result;
 

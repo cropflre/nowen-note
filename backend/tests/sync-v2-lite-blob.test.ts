@@ -482,7 +482,7 @@ test("本地附件先落地即可读；仅此设备不上传，开启同步后�
 
   // 阶段二：开启同步后，关闭期间产生的附件必须被补传，
   // 否则其他设备上永远是破图。
-  const promoted = promoteLocalAttachments(db(), "p1");
+  const promoted = promoteLocalAttachments(db(), "p1", USER_ID);
   assert.equal(promoted, 1, "历史 local 附件必须被提升为待上传");
 
   const result = await pushAttachmentBlobs(db(), blob as never);

@@ -21,7 +21,7 @@ import {
 } from "./blob";
 import { syncTaskBlobs } from "./taskBlobs";
 import { syncDiaryBlobs } from "./diaryBlobs";
-import { countWorkspaceUploadBacklog, hasUntouchedPendingDownloads } from "./attachments";
+import { countWorkspaceUploadBacklog, hasUntouchedPendingDownloads, listPersonalTransfers } from "./attachments";
 import { parseSyncScopeKey, type SyncScopeDescriptor } from "./scope";
 import { logSyncError, logSyncInfo, logSyncWarn } from "./log";
 import {
@@ -731,14 +731,25 @@ export class SyncEngine {
     this.phase = "applying";
     try {
       const workspaceId = parseSyncScopeKey(scope.scopeKey).workspaceId;
-      if (!workspaceId) await pushAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey });
+      const personal = workspaceId ? undefined : { profileId: this.profileId, userId: this.userId };
+      if (personal) {
+        const pushed = await pushAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey, personal });
+        // 个人库也要连续清空多批原件。只剩本轮失败项时回到正常周期，避免断网时空转。
+        if (pushed.uploaded || pushed.skipped || pushed.failed) {
+          const next = listPersonalTransfers(this.db, personal, "upload", 1)[0];
+          if (next && (next.retryCount === 0 || pushed.uploaded > 0 || pushed.skipped > 0)) this.rerunRequested = true;
+        }
+      }
       // 只读成员不核对也不上传；撤权的空间在上层就跳过了。待上传记录原样保留，权限恢复后继续。
-      else if (scope.canWrite) await this.uploadWorkspaceBlobs(this.blobClient, scope, workspaceId);
+      else if (workspaceId && scope.canWrite) await this.uploadWorkspaceBlobs(this.blobClient, scope, workspaceId);
       if (this.stopped) return;
-      const result = await pullAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey });
+      const result = await pullAttachmentBlobs(this.db, this.blobClient, { scopeKey: scope.scopeKey, personal });
       // Drain another bounded batch promptly when blobs downloaded, or when head-of-line BLOB_NOT_READY/failed items
       // were rotated past untouched (retryCount=0) pending downloads; all-failed/deferred retries use normal backoff.
-      if (result.downloaded > 0 || ((result.skipped > 0 || result.failed > 0) && hasUntouchedPendingDownloads(this.db, workspaceId))) {
+      if (result.downloaded > 0 || ((result.skipped > 0 || result.failed > 0) && (
+        personal ? listPersonalTransfers(this.db, personal, "download", 1)[0]?.retryCount === 0
+          : hasUntouchedPendingDownloads(this.db, workspaceId)
+      ))) {
         this.rerunRequested = true;
       }
       // 说说附件排在笔记附件之后。旧版服务端没有这条通道：本机文件保留，升级后自动补传。
