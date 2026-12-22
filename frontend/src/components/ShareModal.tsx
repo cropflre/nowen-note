@@ -23,6 +23,7 @@ import {
 import { toast } from "@/lib/toast";
 import type { Share, SharePermission } from "@/types";
 import { cn } from "@/lib/utils";
+import { SHARE_UNLOCK_HINT, useFolderUnlock } from "@/hooks/useFolderUnlock";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 
@@ -49,6 +50,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
   const [shares, setShares] = useState<Share[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const { withFolderUnlock, folderUnlockDialog } = useFolderUnlock(SHARE_UNLOCK_HINT);
   const [copied, setCopied] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [permission, setPermission] = useState<SharePermission>("view");
@@ -181,21 +183,21 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
         maxViews: parsedMax,
       };
       if (editingId) {
-        const updated = await api.updateShare(editingId, {
+        const updated = await withFolderUnlock(() => api.updateShare(editingId, {
           ...common,
           ...(password.trim() ? { password: password.trim() } : {}),
-        });
+        }));
         if (password.trim()) copySessionRef.current.remember(updated, password);
         else if (!updated.hasPassword) copySessionRef.current.forget(updated.id);
         toast.success(t("shareUi.shareUpdated"));
       } else {
-        const created = await api.createShare({
+        const created = await withFolderUnlock(() => api.createShare({
           ...(resourceType === "mindmap" ? { mindmapId: noteId } : { noteId }),
           permission,
           password: password.trim() || undefined,
           expiresAt: common.expiresAt || undefined,
           maxViews: parsedMax || undefined,
-        });
+        }));
         if (password.trim()) copySessionRef.current.remember(created, password);
         if (publicOrigin.requiresAnonymousCheck) {
           toast.warning(t("shareUi.createdVerify"));
@@ -248,7 +250,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
   };
 
   const mutate = async (action: () => Promise<unknown>, success: string): Promise<boolean> => {
-    try { await action(); toast.success(success); await loadShares(); return true; }
+    try { await withFolderUnlock(action); toast.success(success); await loadShares(); return true; }
     catch (error: unknown) { toast.error(error instanceof Error ? error.message : t("shareUi.operationFailed")); return false; }
   };
 
@@ -274,6 +276,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
     : t("shareUi.domainRisk");
 
   return (
+    <>
     <AnimatePresence>
       <motion.div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 px-3 py-5 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
         <motion.div ref={modalRef} className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[26px] border border-app-border/80 bg-app-surface/95 shadow-2xl backdrop-blur-2xl max-sm:overflow-y-auto" initial={{ y: 18, scale: .98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 18, scale: .98 }}>
@@ -415,5 +418,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
         </motion.div>
       </motion.div>
     </AnimatePresence>
+    {folderUnlockDialog}
+    </>
   );
 }

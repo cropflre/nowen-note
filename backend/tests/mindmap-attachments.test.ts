@@ -474,7 +474,7 @@ async function publicPages(map: string): Promise<string[]> {
   db.prepare("UPDATE knowledge_tree_nodes SET parentId = 'notebook:public-root' WHERE resourceType = 'mindmap' AND resourceId = ?").run(map);
   return [
     collectSharedMindMapSnapshots(db, {
-      content: `![[mindmap:${map}]]`, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null,
+      noteId: "embedding-note", content: `![[mindmap:${map}]]`, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null,
     })[map].data,
     getPublishedKnowledgeResource(db, "public-root", `mindmap:${map}`)!.data!,
   ];

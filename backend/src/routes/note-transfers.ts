@@ -6,6 +6,7 @@ import {
   type NoteTransferRequest,
 } from "../services/noteTransfer.js";
 import { executeNoteTransferSafe } from "../services/noteTransferSafety.js";
+import { unlockedFoldersOf } from "../services/folderUnlockRequirement.js";
 
 const app = new Hono();
 
@@ -52,6 +53,7 @@ function parseRequest(c: any, body: any): NoteTransferRequest {
     includeAttachments: body?.includeAttachments !== false,
     includeTags: body?.includeTags !== false,
     expectedVersions,
+    unlockedFolderNodeIds: unlockedFoldersOf(c),
   };
 }
 

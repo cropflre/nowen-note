@@ -1,5 +1,7 @@
 import type { Context, Next } from "hono";
 import { getDb } from "../db/schema";
+import { canViewNoteThroughFolderPasswords } from "../lib/knowledgeTreePasswordAccess";
+import { unlockedFoldersOf } from "../services/folderUnlockRequirement";
 import { listKnowledgeTree } from "../services/knowledgeTree.js";
 import { createHash } from "node:crypto";
 import { canManageResource, hasPermission, resolveNotePermission, resolveNotebookPermission } from "./acl";
@@ -1409,7 +1411,11 @@ function resolveMindmapAncestorNotebook(mindmapId: string): string | null {
   return null;
 }
 
-function listGrantedMindmaps(ctx: TokenAccessContext, workspaceFilter?: string): Array<Record<string, unknown>> {
+function listGrantedMindmaps(
+  ctx: TokenAccessContext,
+  unlockedFolderNodeIds: Set<string>,
+  workspaceFilter?: string,
+): Array<Record<string, unknown>> {
   const levels = effectiveNotebookLevels(ctx);
   if (levels.size === 0) return [];
   const db = getDb();
@@ -1436,6 +1442,7 @@ function listGrantedMindmaps(ctx: TokenAccessContext, workspaceFilter?: string):
     if (!notebookId) continue;
     const level = levels.get(notebookId) || 0;
     if (level < 1) continue;
+    if (!canViewNoteThroughFolderPasswords(db, String(row.id), unlockedFolderNodeIds, { resourceType: "mindmap" })) continue;
     ctx.spaces.add(row.workspaceId || "personal");
     result.push({
       ...row,
@@ -1486,7 +1493,7 @@ async function handleTokenMindmaps(c: Context, next: Next, ctx: TokenAccessConte
   if (path === "/api/mindmaps") {
     if (method === "GET") {
       if (ctx.resourceMode === "restricted") {
-        c.res = jsonResponse(listGrantedMindmaps(ctx, requestedWorkspace || undefined), 200);
+        c.res = jsonResponse(listGrantedMindmaps(ctx, unlockedFoldersOf(c), requestedWorkspace || undefined), 200);
         return;
       }
       await next();

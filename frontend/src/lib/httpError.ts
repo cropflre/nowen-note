@@ -11,6 +11,8 @@ export type HttpRequestError = Error & {
   retryable: boolean;
   currentVersion?: number;
   manifest?: Record<string, unknown>;
+  /** 服务端返回的原始内容，例如需要先解锁的目录。 */
+  payload?: unknown;
 };
 
 export function createHttpRequestError(response: Response, payload: unknown, fallback: string): HttpRequestError {
@@ -20,6 +22,7 @@ export function createHttpRequestError(response: Response, payload: unknown, fal
   const error = new Error(typeof record?.error === "string" && record.error ? record.error : fallback) as HttpRequestError;
   error.name = "HttpRequestError";
   error.status = response.status;
+  error.payload = payload;
   if (typeof record?.code === "string") error.code = record.code;
   // Server header wins over JSON: it remains accessible on older error payloads.
   const headerId = response.headers.get("X-Request-Id");

@@ -8,8 +8,10 @@ on:
     paths:
       - "backend/src/routes/shares.ts"
       - "backend/src/services/share-management.ts"
+      - "backend/src/repositories/notebookShareLinksRepository.ts"
       - "backend/tests/share-management.test.ts"
       - "backend/tests/share-management-route.test.ts"
+      - "backend/tests/share-management-notebook-links.test.ts"
       - "frontend/src/App.tsx"
       - "frontend/src/components/NavRail.tsx"
       - "frontend/src/components/ShareManagementPage.tsx"
@@ -27,8 +29,10 @@ on:
     paths:
       - "backend/src/routes/shares.ts"
       - "backend/src/services/share-management.ts"
+      - "backend/src/repositories/notebookShareLinksRepository.ts"
       - "backend/tests/share-management.test.ts"
       - "backend/tests/share-management-route.test.ts"
+      - "backend/tests/share-management-notebook-links.test.ts"
       - "frontend/src/App.tsx"
       - "frontend/src/components/NavRail.tsx"
       - "frontend/src/components/ShareManagementPage.tsx"
@@ -64,7 +68,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/share-management.test.ts tests/share-management-route.test.ts > /tmp/share-management-backend.log 2>&1
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/share-management.test.ts tests/share-management-route.test.ts tests/share-management-notebook-links.test.ts > /tmp/share-management-backend.log 2>&1
           status=$?
           cat /tmp/share-management-backend.log
           echo "status=$status" >> "$GITHUB_OUTPUT"

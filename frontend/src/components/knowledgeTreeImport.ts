@@ -2,6 +2,7 @@ import i18n from "i18next";
 import { prompt as appPrompt } from "@/components/ui/confirm";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
+import { hideLockedFolderDescendants, isFolderUnlocked, loadUnlockedFolderIds } from "@/lib/knowledgeTreePassword";
 import {
   formatMarkdownImportFailures,
   importHtmlFileIntoKnowledgeTree,
@@ -53,10 +54,14 @@ async function resolvePhysicalNotebookId({
       return (await api.getNote(parent.resourceId)).notebookId;
     }
   }
-  if (fallbackNotebookId) return fallbackNotebookId;
-  const notebooks = await api.getNotebooks();
-  if (notebooks[0]?.id) return notebooks[0].id;
-  throw new Error("请先创建一个目录，再导入内容");
+  // 导入到根目录要先借一个目录落脚再移出来；没解锁的密码目录移不出来，不能借。
+  const unlockedIds = loadUnlockedFolderIds();
+  const open = new Set(hideLockedFolderDescendants(nodes, unlockedIds).filter((node) => isFolderUnlocked(node, unlockedIds)));
+  const locked = new Set(nodes.filter((node) => !open.has(node)).map((node) => node.resourceId));
+  if (fallbackNotebookId && !locked.has(fallbackNotebookId)) return fallbackNotebookId;
+  const notebook = (await api.getNotebooks()).find((candidate) => !locked.has(candidate.id));
+  if (notebook) return notebook.id;
+  throw new Error("请先新建或解锁一个目录，再导入内容");
 }
 
 async function moveImportedNote(

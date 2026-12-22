@@ -56,6 +56,7 @@ import {
 } from "@/components/knowledgeTreeImport";
 import { choose, confirm, prompt } from "@/components/ui/confirm";
 import { useContextMenu } from "@/hooks/useContextMenu";
+import { useFolderUnlock } from "@/hooks/useFolderUnlock";
 import { useNoteLoader } from "@/hooks/useNoteLoader";
 import { useMobileSidebarControlsCollapsed } from "@/hooks/useMobileSidebarControlsCollapsed";
 import { useSidebarTextStyle } from "@/hooks/useSidebarTextStyle";
@@ -468,6 +469,7 @@ export function KnowledgeTreePanel({
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [unlockedFolderIds, setUnlockedFolderIds] = useState<Set<string>>(() => loadUnlockedFolderIds());
   const [passwordDialog, setPasswordDialog] = useState<{ node: KnowledgeTreeNode; mode: "unlock" | "manage" } | null>(null);
+  const { withFolderUnlock, folderUnlockDialog } = useFolderUnlock(t("knowledgeTreeUi.unlockBeforePromote"));
   const [pendingFolderAction, setPendingFolderAction] = useState<{
     nodeId: string;
     action: "select" | "toggle";
@@ -1282,7 +1284,7 @@ export function KnowledgeTreePanel({
       if (!ok) return;
     }
     try {
-      const deleted = await knowledgeTreeApi.remove(node.id, mode);
+      const deleted = await withFolderUnlock(() => knowledgeTreeApi.remove(node.id, mode));
       const deletedNoteIds = affectedKnowledgeNoteIds(nodes, deleted.affectedNodeIds);
       for (const noteId of deletedNoteIds) {
         actions.removeNoteFromList(noteId);
@@ -2164,6 +2166,7 @@ export function KnowledgeTreePanel({
             onClose={() => setPermissionsNode(null)}
           />
         )}
+        {folderUnlockDialog}
         {passwordDialog && (
           <FolderPasswordDialog
             node={passwordDialog.node}

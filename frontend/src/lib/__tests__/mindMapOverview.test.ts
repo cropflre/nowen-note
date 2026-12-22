@@ -35,4 +35,51 @@ describe("mind map overview", () => {
       { id: nested.id, path: "当前空间 / 项目 / 设计" },
     ]);
   });
+
+  it("hides locked password-protected folders and their descendants from creation locations and overview items", () => {
+    const secretFolder = {
+      ...folder,
+      id: "notebook:secret",
+      title: "机密",
+      isPasswordProtected: 1,
+    } as KnowledgeTreeNode;
+    const secretChild = {
+      ...nested,
+      id: "notebook:secret-child",
+      parentId: secretFolder.id,
+      title: "子目录",
+      isPasswordProtected: 0,
+    } as KnowledgeTreeNode;
+    const secretMapNode = {
+      id: "mindmap:map-secret",
+      parentId: secretChild.id,
+      resourceType: "mindmap",
+      resourceId: "map-secret",
+    } as KnowledgeTreeNode;
+    const allNodes = [folder, secretFolder, secretChild, mapNode, secretMapNode];
+    const allMaps = [
+      ...maps,
+      { id: "map-secret", title: "机密图", updatedAt: "2026-09-28T10:00:00Z", starred: 0 } as MindMapListItem,
+    ];
+    const recent = [
+      { nodeId: secretMapNode.id, openedAt: 30 },
+      { nodeId: "mindmap:map-b", openedAt: 20 },
+    ];
+
+    expect(getMindMapCreationLocations(allNodes, new Set())).toEqual([
+      { id: folder.id, path: "当前空间 / 项目" },
+    ]);
+    expect(getMindMapCreationLocations(allNodes, new Set([secretFolder.id]))).toEqual([
+      { id: secretFolder.id, path: "当前空间 / 机密" },
+      { id: secretChild.id, path: "当前空间 / 机密 / 子目录" },
+      { id: folder.id, path: "当前空间 / 项目" },
+    ]);
+
+    expect(buildMindMapOverviewItems(allMaps, allNodes, recent, "", "recent", new Set()).map((r) => r.map.id))
+      .toEqual(["map-b"]);
+    expect(buildMindMapOverviewItems(allMaps, allNodes, recent, "", "all", new Set()).map((r) => r.map.id))
+      .toEqual(["map-a", "map-b"]);
+    expect(buildMindMapOverviewItems(allMaps, allNodes, recent, "", "recent", new Set([secretFolder.id])).map((r) => r.map.id))
+      .toEqual(["map-secret", "map-b"]);
+  });
 });

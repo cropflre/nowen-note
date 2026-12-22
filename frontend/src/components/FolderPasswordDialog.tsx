@@ -2,17 +2,21 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Eye, EyeOff, KeyRound, Loader2, X } from "lucide-react";
 
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 
 export default function FolderPasswordDialog({
   node,
   mode,
+  unlockHint = "输入密码后可在本次会话中查看此文件夹。",
   onClose,
   onUnlocked,
   onChanged,
 }: {
   node: Pick<KnowledgeTreeNode, "id" | "title" | "isPasswordProtected">;
   mode: "unlock" | "manage";
+  /** 解锁时标题下方的说明；解锁后还会接着做别的事时，用它讲清楚。 */
+  unlockHint?: string;
   onClose: () => void;
   onUnlocked: (nodeId: string, unlockToken: string) => void;
   onChanged: (nodeId: string, isPasswordProtected: boolean) => void;
@@ -26,13 +30,17 @@ export default function FolderPasswordDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  // 密码框会叠在分享等弹窗上，Escape 和手机返回键只关掉它自己。
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) onClose();
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      if (!saving) onClose();
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [onClose, saving]);
+  useMobileBackClose(true, () => { if (!saving) onClose(); });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -105,7 +113,7 @@ export default function FolderPasswordDialog({
             <h2 id="folder-password-dialog-title" className="truncate text-sm font-semibold text-tx-primary">{title}</h2>
             <p className="mt-1 text-xs leading-5 text-tx-tertiary">
               {mode === "unlock"
-                ? "输入密码后可在本次会话中查看此文件夹。"
+                ? unlockHint
                 : protectedFolder ? "可修改或取消此文件夹及其全部子内容的密码保护。" : "密码将保护此文件夹及其全部子内容。"}
             </p>
           </div>

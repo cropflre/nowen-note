@@ -9,6 +9,7 @@ import {
 import { ensureMindmapSchema } from "../lib/mindmap-schema";
 import { mindmapFoldersRepository } from "../repositories";
 import { MINDMAP_LEGACY_NOTEBOOK_PREFIX } from "../db/knowledgeTreeMindmapFolderMigration.js";
+import { requireUnlockedBeforeMove } from "../services/folderUnlockRequirement.js";
 
 const app = new Hono();
 
@@ -25,6 +26,9 @@ interface FolderRow {
   createdAt: string;
   updatedAt: string;
 }
+
+/** 旧文件夹在统一目录树里对应的节点。改动旧文件夹的层级时，触发器会同步移动这个节点。 */
+const treeNodeId = (folderId: string) => `notebook:${MINDMAP_LEGACY_NOTEBOOK_PREFIX}${folderId}`;
 
 function normalizeFolderName(value: unknown): { name?: string; error?: string } {
   if (value === undefined || value === null) return { name: "未命名文件夹" };
@@ -223,6 +227,10 @@ app.patch("/:id", async (c) => {
     if (newDepth + folderSubtreeHeight(id) > 3) {
       return c.json({ error: "最多支持三级文件夹", code: "MINDMAP_FOLDER_DEPTH_LIMIT" }, 400);
     }
+    const locked = nextParentId === existing.parentId
+      ? null
+      : requireUnlockedBeforeMove(c, [treeNodeId(id)], nextParentId && treeNodeId(nextParentId));
+    if (locked) return locked;
   }
 
   const nextNameResult = body.name === undefined
@@ -260,6 +268,14 @@ app.delete("/:id", (c) => {
   if (!canManageResource(existing.userId, existing.workspaceId, userId)) {
     return c.json({ error: "无权删除此文件夹", code: "FORBIDDEN" }, 403);
   }
+
+  const moving = db.prepare(`
+    SELECT 'mindmap:' || id AS nodeId FROM mindmaps WHERE folderId = ?
+    UNION ALL
+    SELECT 'notebook:${MINDMAP_LEGACY_NOTEBOOK_PREFIX}' || id FROM mindmap_folders WHERE parentId = ?
+  `).all(id, id) as Array<{ nodeId: string }>;
+  const locked = requireUnlockedBeforeMove(c, moving.map((row) => row.nodeId), null);
+  if (locked) return locked;
 
   // 把文件夹内的导图移到未分类
   db.prepare("UPDATE mindmaps SET folderId = NULL, updatedAt = datetime('now') WHERE folderId = ?").run(id);

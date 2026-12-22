@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { confirm } from "@/components/ui/confirm";
 import UserPickerCombobox from "@/components/UserPickerCombobox";
+import { SHARE_UNLOCK_HINT, useFolderUnlock } from "@/hooks/useFolderUnlock";
 import { api } from "@/lib/api";
 import {
   formatAppDateTime,
@@ -49,7 +50,7 @@ import {
 import type { Notebook, NotebookMember, NotebookShareLink, User, UserPublicInfo } from "@/types";
 
 interface Props {
-  notebook: Notebook;
+  notebook: Pick<Notebook, "id" | "name" | "workspaceId"> & Partial<Pick<Notebook, "icon">>;
   onClose: () => void;
 }
 
@@ -157,6 +158,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
     allowEdit: false,
     allowReshare: false,
   });
+  const { withFolderUnlock, folderUnlockDialog } = useFolderUnlock(SHARE_UNLOCK_HINT);
 
   const [aclSelectedUser, setAclSelectedUser] = useState<UserPublicInfo | null>(null);
   const [aclPermission, setAclPermission] = useState<NotebookDirectoryPermission>("read");
@@ -457,7 +459,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
     }
     setSaving(true);
     try {
-      const next = await notebookPublicationApi.savePublication(notebook.id, {
+      const next = await withFolderUnlock(() => notebookPublicationApi.savePublication(notebook.id, {
         accessMode: publicationDraft.accessMode,
         permission: publicationDraft.permission,
         secret: publicationDraft.secret.trim() || undefined,
@@ -468,7 +470,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
         allowComment: publicationDraft.allowComment,
         allowEdit: publicationDraft.allowEdit,
         allowReshare: publicationDraft.allowReshare,
-      });
+      }));
       applyPublication(next);
       toast.success("公开访问设置已保存");
     } catch (error: any) {
@@ -773,7 +775,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
               <section className={cn("rounded-xl border p-4", scopeMode === "public" ? "border-accent-primary bg-accent-primary/[0.04]" : "border-app-border")}>
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-app-hover"><ShieldCheck size={19} /></div>
-                  <div><h3 className="text-sm font-semibold">通过公开链接访问</h3><p className="mt-1 text-xs text-tx-tertiary">适合对外发布，可设置访问凭证和细粒度能力。</p></div>
+                  <div><h3 className="text-sm font-semibold">通过公开链接访问</h3><p className="mt-1 text-xs text-tx-tertiary">适合对外发布，可设置访问凭证和细粒度能力。本目录和子目录里的笔记都会公开，锁定的也会显示，只是不能编辑；带密码的子目录和加密笔记不会公开。</p></div>
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1"><span className="text-xs text-tx-secondary">访问方式</span><select value={publicationDraft.accessMode} onChange={(event) => setPublicationDraft((draft) => ({ ...draft, accessMode: event.target.value as NotebookPublicationAccessMode }))} className="h-10 w-full rounded-lg border border-app-border bg-app-bg px-3 text-sm"><option value="public">任何人可访问</option><option value="link">持链接访问</option><option value="code">访问码</option><option value="password">密码保护</option></select></label>
@@ -855,6 +857,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
           </div>
         )}
       </div>
+      {folderUnlockDialog}
     </div>
   );
 }

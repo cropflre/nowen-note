@@ -13,6 +13,9 @@ on:
       - "frontend/src/components/NotebookShareDialog.tsx"
       - "frontend/src/components/__tests__/NotebookPermissionManagement.test.ts"
       - "frontend/src/components/__tests__/NotebookShareDialogClipboard.test.ts"
+      - "frontend/src/components/FolderPasswordDialog.tsx"
+      - "frontend/src/components/__tests__/NotebookShareDialogUnlock.test.tsx"
+      - "frontend/src/lib/notebookPublicationApi.ts"
       - "frontend/src/lib/notebookPermissionManagementApi.ts"
       - ".github/workflows/notebook-permission-management-ci.yml"
   workflow_dispatch:
@@ -69,7 +72,7 @@ jobs:
         run: npm ci
       - name: Permission management regression
         working-directory: frontend
-        run: npm run test:run -- src/components/__tests__/NotebookPermissionManagement.test.ts src/components/__tests__/NotebookShareDialogClipboard.test.ts
+        run: npm run test:run -- src/components/__tests__/NotebookPermissionManagement.test.ts src/components/__tests__/NotebookShareDialogClipboard.test.ts src/components/__tests__/NotebookShareDialogUnlock.test.tsx
       - name: Frontend production build
         working-directory: frontend
         run: npm run build

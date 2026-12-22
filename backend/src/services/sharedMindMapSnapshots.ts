@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 
+import { canViewNoteThroughFolderPasswords, listLockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess.js";
 import { publicMindmapData } from "./mindmapAttachments.js";
 
 const MINDMAP_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,10 +96,13 @@ function canOwnerReadMap(
  * Public shares never call the authenticated mindmap endpoint.
  * Only explicitly embedded IDs are resolved, using the note owner current access
  * and the same personal/workspace boundary. Payload size is bounded.
+ * 访客不会输入目录密码，所以密码目录里的脑图只随同一目录里的笔记公开；
+ * 否则在外面的笔记里写上脑图编号再分享，就能绕过密码读到它。
  */
 export function collectSharedMindMapSnapshots(
   db: Database.Database,
   options: {
+    noteId: string;
     content: string;
     contentFormat?: string | null;
     noteOwnerId: string;
@@ -108,6 +112,7 @@ export function collectSharedMindMapSnapshots(
   const ids = extractSharedMindMapIds(options.content, options.contentFormat);
   if (ids.length === 0) return {};
 
+  const noteFolders = new Set(listLockedFolderNodeIds(db, options.noteId, new Set()));
   const snapshots: Record<string, SharedMindMapSnapshot> = {};
   let totalBytes = 0;
 
@@ -128,6 +133,7 @@ export function collectSharedMindMapSnapshots(
     if (!row) continue;
     if (!isSameResourceScope(row.workspaceId, options.noteWorkspaceId)) continue;
     if (!canOwnerReadMap(db, row, options.noteOwnerId)) continue;
+    if (!canViewNoteThroughFolderPasswords(db, row.id, noteFolders, { resourceType: "mindmap" })) continue;
 
     const bytes = Buffer.byteLength(row.data || "", "utf8");
     if (bytes <= 0 || bytes > MAX_SINGLE_DATA_BYTES || totalBytes + bytes > MAX_TOTAL_DATA_BYTES) continue;

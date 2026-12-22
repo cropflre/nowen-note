@@ -24,7 +24,7 @@ import { toast } from "@/lib/toast";
 import { confirm } from "@/components/ui/confirm";
 import { MOTION_EASE, MOTION_SPRING, staggerDelay } from "@/lib/motion";
 import { useTrash } from "./useTrash";
-import { permanentSelection, type TrashResourceType } from "./trashTypes";
+import { isPermanentlyDeletable, permanentSelection, type TrashResourceType } from "./trashTypes";
 
 const RESOURCE_TYPES = ["all", "note", "notebook", "mindmap", "sheet"] as const;
 type TrashFilter = (typeof RESOURCE_TYPES)[number];
@@ -182,10 +182,14 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
       : action === "permanent"
         ? permanentSelection(trash.items, ids)
         : trash.items.filter((item) => ids.includes(item.id));
+    const lockedCount = action === "restore" ? 0 : targets.filter((item) => item.canDeleteLocked).length;
     if (action !== "restore") {
       if (!await confirm({
         title: t(action === "empty" ? "trashCenter.empty" : "trashCenter.permanent"),
-        description: t("trashCenter.deleteConfirm", { count: targets.length }),
+        description: [
+          t("trashCenter.deleteConfirm", { count: targets.length }),
+          ...(lockedCount ? [t("trashCenter.lockedDeleteConfirm", { count: lockedCount })] : []),
+        ].join("\n\n"),
         confirmText: t("trashCenter.permanent"),
         danger: true,
       })) return;
@@ -197,7 +201,7 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
       })) return;
     }
     try {
-      const result = await trash.mutate(action, ids);
+      const result = await trash.mutate(action, ids, lockedCount > 0);
       if (getCurrentWorkspace() !== workspaceId) return;
       setSelected((current) => current.filter((id) => !result.succeededIds.includes(id)));
       if (result.failures.length) toast.warning(t("trashCenter.partial", { count: result.succeededIds.length, failed: result.failures.length }));
@@ -423,7 +427,7 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
                     <button
                       type="button"
                       aria-label={t("trashCenter.permanent")}
-                      disabled={disabled || !selectedItems.every((item) => item.canDeletePermanently) || selectedItems.length > 500}
+                      disabled={disabled || !selectedItems.every(isPermanentlyDeletable) || selectedItems.length > 500}
                       onClick={() => void operate("permanent", selectedItems.map((item) => item.id))}
                       className="inline-flex items-center gap-1 rounded-lg bg-accent-danger/10 px-2.5 py-1 text-xs font-medium text-accent-danger transition-all hover:bg-accent-danger/18 disabled:cursor-not-allowed disabled:opacity-40"
                     >
@@ -601,8 +605,8 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
                         </motion.button>
                         <motion.button
                           type="button"
-                          whileTap={disabled || !item.canDeletePermanently ? undefined : { scale: 0.95 }}
-                          disabled={disabled || !item.canDeletePermanently}
+                          whileTap={disabled || !isPermanentlyDeletable(item) ? undefined : { scale: 0.95 }}
+                          disabled={disabled || !isPermanentlyDeletable(item)}
                           onClick={() => void operate("permanent", [item.id])}
                           aria-label={t("trashCenter.deleteItem", { title: item.title })}
                           className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-app-border bg-app-bg/70 px-3 py-1.5 text-xs font-medium text-accent-danger transition-all hover:border-accent-danger/40 hover:bg-accent-danger/10 disabled:cursor-not-allowed disabled:opacity-40"

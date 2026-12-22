@@ -14,7 +14,7 @@
  *   - 不允许通过 PUT 修改 workspaceId——导图一旦落到一个空间就不迁移，
  *     避免权限与附件归属的连带错位。
  */
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { getDb, runAtBoot } from "../db/schema";
 import { v4 as uuidv4 } from "uuid";
 import {
@@ -26,8 +26,10 @@ import {
   resolveNotebookPermission,
   resolveWorkspaceFeatures,
 } from "../middleware/acl";
+import { canViewNoteThroughFolderPasswords } from "../lib/knowledgeTreePasswordAccess";
 import { ensureMindmapSchema } from "../lib/mindmap-schema";
 import { MINDMAP_LIST_FLAGS_SQL, wouldDropFlowchart } from "../lib/flowchartData";
+import { unlockedFoldersOf } from "../services/folderUnlockRequirement";
 import { mindmapAttachmentBlock } from "../services/mindmapAttachments";
 import { createKnowledgeChild, deleteKnowledgeNode, KnowledgeTreeError } from "../services/knowledgeTree.js";
 import { synchronizeLegacyNotebookHierarchy } from "../services/legacyKnowledgeHierarchy.js";
@@ -70,6 +72,13 @@ function resolveMindmapScope(
 function canReadMindmap(row: MindmapRow, userId: string): boolean {
   if (!row.workspaceId) return row.userId === userId;
   return getUserWorkspaceRole(row.workspaceId, userId) !== null;
+}
+
+/** 脑图所在的每一级密码目录是否都已解锁。没解锁时按不存在处理，和笔记一致。 */
+function folderPasswordCheck(c: Context): (mindmapId: string) => boolean {
+  const db = getDb();
+  const unlocked = unlockedFoldersOf(c);
+  return (mindmapId) => canViewNoteThroughFolderPasswords(db, mindmapId, unlocked, { resourceType: "mindmap" });
 }
 
 // The knowledge-tree tombstone is the canonical trash state for mindmaps. A legacy map
@@ -147,8 +156,9 @@ app.get("/", requireWorkspaceFeature("mindmaps"), (c) => {
          FROM mindmaps m LEFT JOIN users u ON u.id = m.userId
          WHERE m.userId = ? AND m.workspaceId IS NULL AND ${ACTIVE_MINDMAP} ORDER BY m.starred DESC, m.updatedAt DESC`;
   const param = scope.scope === "workspace" ? scope.workspaceId : userId;
-  const rows = db.prepare(sql).all(param);
-  return c.json(rows);
+  const rows = db.prepare(sql).all(param) as Array<{ id: string }>;
+  const unlocked = folderPasswordCheck(c);
+  return c.json(rows.filter((row) => unlocked(row.id)));
 });
 
 // ---------- 单个读取 ----------
@@ -162,6 +172,7 @@ app.get("/:id", (c) => {
   if (!canReadMindmap(row, userId)) {
     return c.json({ error: "无权访问该导图", code: "FORBIDDEN" }, 403);
   }
+  if (!folderPasswordCheck(c)(id)) return c.json({ error: "思维导图不存在" }, 404);
   return c.json(toMindmapResponse(db, row, userId));
 });
 
@@ -335,7 +346,9 @@ app.put("/:id", async (c) => {
   }
 
   const row = db.prepare("SELECT * FROM mindmaps WHERE id = ?").get(id) as MindmapRow;
-  return c.json(toMindmapResponse(db, row, userId));
+  const response = toMindmapResponse(db, row, userId);
+  // 目录可能在编辑途中重新锁上。这时没存完的修改仍要收下，拒绝就会丢失；只是不再返回内容。
+  return c.json(folderPasswordCheck(c)(id) ? response : { ...response, data: undefined });
 });
 
 // ---------- 删除 ----------
@@ -388,6 +401,7 @@ app.patch("/:id/star", async (c) => {
   if (!canManageResource(existing.userId, existing.workspaceId, userId)) {
     return c.json({ error: "无权修改此导图", code: "FORBIDDEN" }, 403);
   }
+  if (!folderPasswordCheck(c)(id)) return c.json({ error: "思维导图不存在" }, 404);
 
   const newStarred = existing.starred ? 0 : 1;
   db.prepare("UPDATE mindmaps SET starred = ?, updatedAt = datetime('now') WHERE id = ?").run(newStarred, id);
@@ -407,6 +421,7 @@ app.patch("/:id/move", async (c) => {
   if (!canManageResource(existing.userId, existing.workspaceId, userId)) {
     return c.json({ error: "???????", code: "FORBIDDEN" }, 403);
   }
+  if (!folderPasswordCheck(c)(id)) return c.json({ error: "思维导图不存在" }, 404);
 
   const folderId = body.folderId || null;
   if (folderId) {

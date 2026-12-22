@@ -3,8 +3,10 @@ import {
   compactShareToken,
   formatShareDate,
   normalizeShareManagementResponse,
+  sharePath,
   sharePermissionLabel,
   shareStatusMeta,
+  shareUsageText,
 } from "@/lib/shareManagement";
 import {
   buildTextCommentAnchor,
@@ -22,6 +24,21 @@ describe("share management presentation", () => {
   it("formats optional dates and compact tokens", () => {
     expect(formatShareDate(null)).toBe("无限制");
     expect(compactShareToken("abcdefghijklmnopqr")).toBe("abcdefg…nopqr");
+  });
+
+  it("uses the matching public page and usage meaning for every kind of share", () => {
+    const share = { shareToken: "tok", viewCount: 2, maxViews: null };
+    const note = { ...share, resourceType: undefined, shareType: "link" };
+    const mindmap = { ...share, resourceType: "mindmap" as const, shareType: "link" };
+    const publication = { ...share, resourceType: "notebook" as const, shareType: "publication" };
+    const invite = { ...share, resourceType: "notebook" as const, shareType: "invite", maxViews: 5 };
+
+    expect([note, mindmap, publication, invite].map(sharePath)).toEqual([
+      "/share/tok", "/share/tok", "/public/tok", "/notebook-share/tok",
+    ]);
+    expect([note, mindmap, publication, invite].map(shareUsageText)).toEqual([
+      "2 / 不限", "2 / 不限", null, "已加入 2 / 5",
+    ]);
   });
 
   it("normalizes legacy array and missing-items responses", () => {

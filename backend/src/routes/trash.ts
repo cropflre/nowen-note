@@ -23,10 +23,11 @@ app.get("/", (c) => c.json({ items: listTrash(scopeOf(c)) }));
 app.post("/batch", async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body || !["restore", "permanent"].includes(body.action) || !Array.isArray(body.ids)
-    || body.ids.length === 0 || body.ids.length > 500 || body.ids.some((id: unknown) => typeof id !== "string" || !id || id.length > 256)) {
+    || body.ids.length === 0 || body.ids.length > 500 || body.ids.some((id: unknown) => typeof id !== "string" || !id || id.length > 256)
+    || (body.includeLocked !== undefined && typeof body.includeLocked !== "boolean")) {
     return c.json({ error: "无效的回收站操作", code: "INVALID_TRASH_OPERATION" }, 400);
   }
-  return c.json(mutateTrash(scopeOf(c), body.action, [...new Set(body.ids)] as string[]));
+  return c.json(mutateTrash(scopeOf(c), body.action, [...new Set(body.ids)] as string[], { includeLocked: body.includeLocked }));
 });
-app.delete("/", (c) => c.json(emptyTrash(scopeOf(c))));
+app.delete("/", (c) => c.json(emptyTrash(scopeOf(c), { includeLocked: c.req.query("includeLocked") === "1" })));
 export default app;

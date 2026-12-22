@@ -6,7 +6,7 @@ import zhCNMessages from "@/i18n/locales/zh-CN.json";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(), getMe: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(),
-  updateOrigin: vi.fn(), copy: vi.fn(), scrollTo: vi.fn(),
+  updateOrigin: vi.fn(), copy: vi.fn(), scrollTo: vi.fn(), unlockFolder: vi.fn(), close: vi.fn(),
   success: vi.fn(), warning: vi.fn(), info: vi.fn(), error: vi.fn(),
 }));
 const originState = vi.hoisted(() => ({ requiresAnonymousCheck: true }));
@@ -15,6 +15,7 @@ vi.mock("@/lib/api", () => ({ api: {
   getSharesByNote: mocks.list, getMe: mocks.getMe,
   createShare: mocks.create, updateShare: mocks.update, deleteShare: mocks.remove,
 } }));
+vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { unlockFolder: mocks.unlockFolder } }));
 vi.mock("@/lib/clipboard", () => ({ copyText: mocks.copy }));
 vi.mock("@/lib/toast", () => ({ toast: {
   success: mocks.success, warning: mocks.warning, info: mocks.info, error: mocks.error,
@@ -67,7 +68,7 @@ let rows: Share[];
 async function render() {
   root = createRoot(host);
   await act(async () => root.render(
-    <ShareModal noteId="note-a" noteTitle="Welcome" onClose={() => undefined} />,
+    <ShareModal noteId="note-a" noteTitle="Welcome" onClose={mocks.close} />,
   ));
 }
 const buttons = () => [...host.querySelectorAll<HTMLButtonElement>("button")];
@@ -257,5 +258,51 @@ describe("ShareModal below the sm breakpoint", () => {
     expect(grid.className).toContain("flex-1");
     expect(header.className).toContain("px-5");
     expect(header.className).toContain("py-4");
+  });
+});
+
+describe("分享所在目录没解锁", () => {
+  const locked = Object.assign(new Error("目录“战略规划”设有密码，请先解锁"), {
+    code: "FOLDER_UNLOCK_REQUIRED", payload: { folder: { id: "notebook:plan", title: "战略规划" } },
+  });
+  const dialog = () => document.querySelector("[aria-labelledby='folder-password-dialog-title']");
+  const unlock = async () => {
+    await type(dialog()!.querySelector("input")!, "folder-secret");
+    await click([...dialog()!.querySelectorAll("button")].find((button) => button.textContent?.trim() === "解锁")!);
+  };
+  beforeEach(() => { mocks.unlockFolder.mockResolvedValue({ unlockToken: "h.e30=.s" }); });
+
+  it("重新启用和创建分享时就地要密码，解锁后接着做", async () => {
+    rows = [{ ...baseShare, isActive: 0 }];
+    mocks.create.mockRejectedValueOnce(locked);
+    mocks.update.mockRejectedValueOnce(locked).mockResolvedValue(baseShare);
+    await render();
+    await click(host.querySelector<HTMLButtonElement>(`article button[aria-label="${ui.enable}"]`)!);
+    await unlock();
+    expect(mocks.update).toHaveBeenCalledTimes(2);
+    expect(mocks.update).toHaveBeenLastCalledWith("share-1", { isActive: 1 });
+    expect(mocks.success).toHaveBeenLastCalledWith(ui.enabledMessage);
+
+    await type(host.querySelector<HTMLInputElement>('input[type="password"]')!, "abcd1234");
+    await click(buttonWithText(ui.createLink));
+    expect(dialog()?.textContent).toContain("解锁“战略规划”");
+    expect(dialog()?.textContent).toContain("访客打开链接不需要这个密码");
+    await unlock();
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({ noteId: "note-a", password: "abcd1234" }));
+    expect(dialog()).toBeNull();
+    expect(mocks.error).not.toHaveBeenCalled();
+  });
+
+  it("按 Escape 只关掉密码框，分享弹窗和填好的内容还在", async () => {
+    mocks.create.mockRejectedValueOnce(locked);
+    await render();
+    await type(host.querySelector<HTMLInputElement>('input[type="number"]')!, "5");
+    await click(buttonWithText(ui.createLink));
+    await act(async () => dialog()!.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(dialog()).toBeNull();
+    expect(mocks.close).not.toHaveBeenCalled();
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(host.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe("5");
   });
 });

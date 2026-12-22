@@ -337,10 +337,10 @@ function markBlockedFailure(
   item: OfflineQueueItem,
   errorCode: string,
   message: string,
-  options: { retryable: boolean; status?: number; retryCount?: number },
+  options: { blocked?: boolean; retryable: boolean; status?: number; retryCount?: number },
 ): void {
   updateItem(item.id, {
-    blocked: true,
+    blocked: options.blocked ?? true,
     retryable: options.retryable,
     errorCode,
     message,
@@ -547,8 +547,11 @@ async function flushQueueInternal(fetchFn: OfflineQueueFetch): Promise<FlushResu
 
         if (response.status >= 400 && response.status < 500) {
           const code = String(response.data?.code || `HTTP_${response.status}`);
+          // 移动时目录恰好锁上了：解锁后再发就能成功，所以继续自动重试。
+          const waitingForUnlock = code === "FOLDER_UNLOCK_REQUIRED";
           markBlockedFailure(item, code, messageFromResponse(response.status, response.data), {
-            retryable: false,
+            blocked: !waitingForUnlock,
+            retryable: waitingForUnlock,
             status: response.status,
           });
           result.failed += 1;

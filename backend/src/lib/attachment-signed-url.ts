@@ -225,7 +225,7 @@ export function verifyAttachmentAccessScope(
   if (!isAttachmentExternalAccessEnabled(attachmentId)) {
     return { valid: false, reason: "file_external_access_disabled", accessKind: scope.kind };
   }
-  // 锁定笔记、回收站笔记和已删除目录不允许通过旧签名继续访问。
+  // 回收站笔记、已删除目录和带密码的子目录不允许通过旧签名继续访问；锁定笔记只是只读，图片仍随正文公开。
   try {
     const publication = db.prepare(`
       WITH RECURSIVE published_tree(id) AS (
@@ -238,6 +238,7 @@ export function verifyAttachmentAccessScope(
         FROM notebooks child
         JOIN published_tree tree ON child.parentId = tree.id
         WHERE child.isDeleted = 0
+          AND NOT EXISTS (SELECT 1 FROM notebook_passwords password WHERE password.notebookId = child.id)
       )
       SELECT p.isActive, p.expiresAt, p.allowDownload
       FROM notebook_publications p
@@ -245,7 +246,6 @@ export function verifyAttachmentAccessScope(
       WHERE p.id = ?
         AND n.notebookId IN (SELECT id FROM published_tree)
         AND n.isTrashed = 0
-        AND n.isLocked = 0
     `).get(scope.subjectId, scope.noteId, scope.subjectId) as
       | { isActive: number; expiresAt: string | null; allowDownload: number }
       | undefined;

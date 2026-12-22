@@ -148,3 +148,15 @@ it("preserves the server's hidden-path and restore permission decisions for ackn
   f.remoteTrash.mockResolvedValue({items:[item]});
   expect((await api.trash.list("personal")).items[0]).toEqual(item);
 });
+it("offers a locked note for confirmed deletion only after the server acknowledged its trash state, and forwards the confirmation",async()=>{
+  const remoteMutate=vi.spyOn(api.trash,"mutate").mockResolvedValue({succeededIds:["note:n"],noteIds:["n"],failures:[]});
+  const f=setup(),note={...f.a,id:"note:n",resourceId:"n",resourceType:"note",nodeType:"markdown",isDeleted:1,isLocked:1} as KnowledgeTreeNode;
+  const item={id:note.id,resourceId:"n",resourceType:"note",title:"Locked",contentFormat:"markdown",deletedAt:"now",originalParentId:null,
+    originalPath:[] as string[],originalPathHidden:false,canRestore:true,canDeletePermanently:false,canDeleteLocked:true,isLocked:true,restoreIncludesAncestors:false} as const;
+  f.remoteList.mockResolvedValue({nodes:[note]});f.remoteTrash.mockImplementation(async()=>({items:[{...item,originalPath:[]}]}));
+  expect((await api.trash.list("personal")).items[0]).toEqual(item);
+  f.overrides.mockResolvedValue([note as unknown as Record<string,unknown>]);
+  expect((await api.trash.list("personal")).items[0]).toMatchObject({isLocked:true,canDeletePermanently:false,canDeleteLocked:false});
+  await api.trash.mutate("personal","permanent",[note.id],{includeLocked:true});
+  expect(remoteMutate).toHaveBeenCalledWith("personal","permanent",[note.id],{includeLocked:true});
+});

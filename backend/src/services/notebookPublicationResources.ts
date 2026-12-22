@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
+import { isEncryptedNoteFormat } from "../lib/encryptedNotes.js";
 import { collectFlowchartTexts, isFlowchartData } from "../lib/flowchartData.js";
 import { publicMindmapData } from "./mindmapAttachments.js";
 
@@ -42,7 +43,6 @@ type ResourceRow = {
   noteType: string | null;
   notePinned: number | null;
   noteUpdatedAt: string | null;
-  noteLocked: number | null;
   noteTrashed: number | null;
   mindmapTitle: string | null;
   mindmapData: string | null;
@@ -138,6 +138,11 @@ function listRows(db: Database.Database, rootNotebookId: string): ResourceRow[] 
       FROM knowledge_tree_nodes child
       JOIN subtree ON child.parentId = subtree.nodeId
       WHERE child.isDeleted = 0
+        -- 带密码的子目录要先解锁才能看，连同其中全部内容都不公开
+        AND NOT EXISTS (
+          SELECT 1 FROM notebook_passwords password
+          WHERE child.resourceType = 'notebook' AND password.notebookId = child.resourceId
+        )
     )
     SELECT
       node.id AS nodeId,
@@ -154,7 +159,6 @@ function listRows(db: Database.Database, rootNotebookId: string): ResourceRow[] 
       note.note_type AS noteType,
       note.isPinned AS notePinned,
       note.updatedAt AS noteUpdatedAt,
-      note.isLocked AS noteLocked,
       note.isTrashed AS noteTrashed,
       mm.title AS mindmapTitle,
       mm.data AS mindmapData,
@@ -174,7 +178,7 @@ function listRows(db: Database.Database, rootNotebookId: string): ResourceRow[] 
       ON node.resourceType = 'note' AND note.note_type = 'sheet' AND sheet.noteId = node.resourceId
     WHERE node.resourceType IN ('notebook', 'note', 'mindmap')
       AND (node.resourceType <> 'notebook' OR nb.id IS NOT NULL AND nb.isDeleted = 0)
-      AND (node.resourceType <> 'note' OR note.id IS NOT NULL AND note.isTrashed = 0 AND note.isLocked = 0)
+      AND (node.resourceType <> 'note' OR note.id IS NOT NULL AND note.isTrashed = 0)
       AND (node.resourceType <> 'mindmap' OR mm.id IS NOT NULL)
     ORDER BY
       subtree.depth ASC,
@@ -204,7 +208,8 @@ export function listPublishedKnowledgeResources(
     return null;
   };
 
-  return rows.map((row) => {
+  // 加密笔记不公开。放在归属计算之后再去掉，它下面的普通子笔记仍能归到所在目录。
+  return rows.filter((row) => !isEncryptedNoteFormat(row.noteContentFormat)).map((row) => {
     const resourceType = classify(row);
     const contentText = resourceType === "mindmap"
       ? mindMapText(row.mindmapData)
@@ -260,7 +265,7 @@ export function getPublishedKnowledgeResource(
   const row = db.prepare(`
     SELECT content, version
     FROM notes
-    WHERE id = ? AND isTrashed = 0 AND isLocked = 0
+    WHERE id = ? AND isTrashed = 0
   `).get(summary.resourceId) as { content: string; version: number } | undefined;
   return row ? { ...summary, content: row.content, version: row.version } : null;
 }

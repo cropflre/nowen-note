@@ -1,5 +1,6 @@
 import { ensureNotebookAclOverridesTable } from "../queries/memberQueryService";
 import { ensureMindmapShareSchema } from "../lib/mindmap-share-schema";
+import { hasPermission, resolveNotebookPermission } from "../middleware/acl";
 
 export type ShareEffectiveStatus = "active" | "disabled" | "expired" | "exhausted";
 
@@ -16,7 +17,7 @@ export interface ShareManagementQuery {
 
 export interface ShareManagementRawRow {
   id: string;
-  resourceType?: "note" | "mindmap";
+  resourceType?: "note" | "mindmap" | "notebook";
   noteId: string | null;
   mindmapId?: string | null;
   ownerId: string;
@@ -43,6 +44,8 @@ export interface ShareManagementAccessContext {
   notebookRoleById: Map<string, string>;
   notePermissionById: Map<string, string>;
   workspaceRoleById: Map<string, string>;
+  /** 当前用户有管理权的目录；目录链接只看这一项，创建者失去管理权后也不再可见。 */
+  manageableNotebookIds?: Set<string>;
 }
 
 const STATUS_VALUES = new Set<ShareEffectiveStatus>(["active", "disabled", "expired", "exhausted"]);
@@ -102,6 +105,9 @@ function canManageShare(
   userId: string,
   access: ShareManagementAccessContext,
 ): boolean {
+  if (row.resourceType === "notebook") {
+    return Boolean(row.notebookId && access.manageableNotebookIds?.has(row.notebookId));
+  }
   if (row.ownerId === userId) return true;
   if (!row.noteOwnerId) return false;
   if (row.noteOwnerId === userId) return true;
@@ -184,6 +190,52 @@ export function buildShareManagementResult(
   return { items, total, page, pageSize, stats };
 }
 
+/**
+ * 目录的两种分享链接：公开链接（publication）和登录后加入的邀请链接（invite）。
+ *
+ * - 只列还开着的链接（含已过期、人数已满）：关闭后重新开启会换新链接，旧链接不会恢复，留着只是一条删不掉的记录。
+ * - 目录在回收站时两种链接都打不开，也不能管理，恢复后再列出。
+ * - 邀请链接的 maxViews / viewCount 是人数上限和已加入人数；公开链接没有访问计数。
+ */
+function listNotebookShareRows(db: any): ShareManagementRawRow[] {
+  const location = `
+    nb.name AS noteTitle, nb.userId AS noteOwnerId, nb.id AS notebookId, nb.workspaceId AS workspaceId,
+    0 AS noteIsTrashed, parent.name AS notebookName, w.name AS workspaceName`;
+  const joins = `
+    LEFT JOIN notebooks parent ON parent.id = nb.parentId
+    LEFT JOIN workspaces w ON w.id = nb.workspaceId`;
+  const invites = db.prepare(`
+    SELECT
+      l.id, 'notebook' AS resourceType, NULL AS noteId, NULL AS mindmapId, l.createdBy AS ownerId,
+      l.token AS shareToken, 'invite' AS shareType,
+      CASE WHEN l.role = 'editor' THEN 'edit_auth' ELSE 'view' END AS permission,
+      NULL AS password, l.expiresAt, l.maxUses AS maxViews, l.useCount AS viewCount,
+      l.enabled AS isActive, l.createdAt, l.updatedAt, ${location}
+    FROM notebook_share_links l
+    JOIN notebooks nb ON nb.id = l.notebookId AND nb.isDeleted = 0 ${joins}
+    WHERE l.enabled = 1
+  `).all() as ShareManagementRawRow[];
+
+  // 发布表由目录发布运行时按需创建，从未加载过它的数据库里没有这张表。
+  const hasPublications = db.prepare(
+    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'notebook_publications'",
+  ).get();
+  if (!hasPublications) return invites;
+  const publications = db.prepare(`
+    SELECT
+      p.id, 'notebook' AS resourceType, NULL AS noteId, NULL AS mindmapId, p.ownerId,
+      p.token AS shareToken, 'publication' AS shareType,
+      CASE WHEN p.allowEdit = 1 THEN 'edit_auth'
+        WHEN p.allowComment = 1 OR p.permission <> 'read' THEN 'comment' ELSE 'view' END AS permission,
+      p.accessSecret AS password, p.expiresAt, NULL AS maxViews, 0 AS viewCount,
+      p.isActive, p.createdAt, p.updatedAt, ${location}
+    FROM notebook_publications p
+    JOIN notebooks nb ON nb.id = p.notebookId AND nb.isDeleted = 0 ${joins}
+    WHERE p.isActive = 1
+  `).all() as ShareManagementRawRow[];
+  return [...publications, ...invites];
+}
+
 export function queryShareManagement(
   db: any,
   userId: string,
@@ -227,6 +279,12 @@ export function queryShareManagement(
     LEFT JOIN workspaces w ON w.id = m.workspaceId
   `).all() as ShareManagementRawRow[];
 
+  const notebookRows = listNotebookShareRows(db);
+  const manageableNotebookIds = new Set(
+    [...new Set(notebookRows.map((row) => row.notebookId as string))]
+      .filter((id) => hasPermission(resolveNotebookPermission(id, userId).permission, "manage")),
+  );
+
   const notebookRoles = db.prepare(`
     WITH RECURSIVE ancestors(targetNotebookId, id, parentId, depth) AS (
       SELECT id, id, parentId, 0
@@ -265,12 +323,13 @@ export function queryShareManagement(
   ).all(userId) as Array<{ workspaceId: string; role: string }>;
 
   return buildShareManagementResult(
-    rows,
+    [...rows, ...notebookRows],
     userId,
     {
       notebookRoleById: new Map(notebookRoles.map((row) => [row.targetNotebookId, row.role])),
       notePermissionById: new Map(notePermissions.map((row) => [row.noteId, row.permission])),
       workspaceRoleById: new Map(workspaceRoles.map((row) => [row.workspaceId, row.role])),
+      manageableNotebookIds,
     },
     query,
     nowMs,

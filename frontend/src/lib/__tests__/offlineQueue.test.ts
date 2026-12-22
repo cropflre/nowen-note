@@ -75,6 +75,24 @@ describe("offlineQueue reliability", () => {
     expect(conflictEvents).not.toHaveBeenCalled();
   });
 
+  it("目录重新锁上时被拒绝的移动会留着，解锁后自动发出去", async () => {
+    enqueue({ type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT", body: { notebookId: "target" } });
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false, status: 403,
+        data: { code: "FOLDER_UNLOCK_REQUIRED", error: "目录“战略规划”设有密码，请先解锁" },
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200, data: {} });
+
+    expect(await flushQueue(fetchFn)).toEqual({ success: 0, failed: 1, remaining: 1 });
+    expect(getQueue()[0]).toMatchObject({
+      body: { notebookId: "target" }, retryable: true, retryCount: 0,
+      errorCode: "FOLDER_UNLOCK_REQUIRED", message: "HTTP 403: 目录“战略规划”设有密码，请先解锁",
+    });
+
+    expect(await flushQueue(fetchFn)).toEqual({ success: 1, failed: 0, remaining: 0 });
+  });
+
   it("does not automatically process an existing conflict item", async () => {
     enqueueUpdate("note-2", 2);
     await flushQueue(vi.fn().mockResolvedValueOnce({

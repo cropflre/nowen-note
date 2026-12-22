@@ -20,6 +20,7 @@ describe("unified HTTP error adapter", () => {
       retryable: false,
       currentVersion: 4,
       manifest: { rootGuid: "root" },
+      payload: expect.objectContaining({ error: "版本冲突" }),
     });
   });
 

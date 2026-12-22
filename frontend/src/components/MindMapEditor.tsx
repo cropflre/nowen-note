@@ -23,6 +23,12 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/lib/api";
 import MindMapOverview from "@/components/MindMapOverview";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
+import {
+  KNOWLEDGE_TREE_PASSWORD_LOCKED_EVENT,
+  KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT,
+  hideLockedFolderDescendants,
+  loadUnlockedFolderIds,
+} from "@/lib/knowledgeTreePassword";
 import { loadMobileKnowledgeTreeRecentEntries, saveMobileKnowledgeTreeRecentEntries, upsertMobileKnowledgeTreeRecentEntry } from "@/lib/mobileKnowledgeTree";
 import { MindMap, MindMapListItem, MindMapNode, MindMapData, MindMapRelation, MindMapBoundary, MindMapViewport } from "@/types";
 import type { DiagramAttachment, FlowNode } from "@/types";
@@ -1240,15 +1246,24 @@ export default function MindMapCenter({
 
   const [maps, setMaps] = useState<MindMapListItem[]>([]);
   const [treeNodes, setTreeNodes] = useState<KnowledgeTreeNode[]>([]);
+  const treeNodesRef = useRef<KnowledgeTreeNode[]>([]);
   const treeLoadRequestRef = useRef(0);
-  const loadTree = useCallback(async () => {
+  const loadTree = useCallback(async (): Promise<KnowledgeTreeNode[] | null> => {
     const requestId = ++treeLoadRequestRef.current;
     try {
       const result = await knowledgeTreeApi.list();
-      if (requestId === treeLoadRequestRef.current) setTreeNodes(result.nodes);
+      if (requestId === treeLoadRequestRef.current) {
+        treeNodesRef.current = result.nodes;
+        setTreeNodes(result.nodes);
+      }
+      return result.nodes;
     } catch (error) {
-      if (requestId === treeLoadRequestRef.current) setTreeNodes([]);
+      if (requestId === treeLoadRequestRef.current) {
+        treeNodesRef.current = [];
+        setTreeNodes([]);
+      }
       console.error("Failed to load knowledge tree for mind maps:", error);
+      return null;
     }
   }, []);
   const [activeMap, setActiveMap] = useState<MindMap | null>(null);
@@ -1572,9 +1587,12 @@ export default function MindMapCenter({
         }
 
         try {
-          const updated = isFlow
+          const rawUpdated = isFlow
             ? await saveFlowchart(mapId, payload, flowServerDataByMapIdRef.current.get(mapId) ?? [])
             : await api.updateMindMap(mapId, payload);
+          const updated: MindMap = rawUpdated.data !== undefined
+            ? rawUpdated
+            : { ...rawUpdated, data: payload.data };
           embeddedRetrySaveByMapIdRef.current.delete(mapId);
           flowServerDataByMapIdRef.current.set(mapId, [updated.data]);
           applySavedMindMap(updated);
@@ -1671,11 +1689,15 @@ export default function MindMapCenter({
   useEffect(() => {
     if (embeddedMode) return;
     const onTreeChanged = () => {
-      void loadTree();
       const observedId = activeMapRef.current?.id;
-      void loadMaps().then((current) => {
+      void Promise.all([loadTree(), loadMaps()]).then(([nodes, current]) => {
         if (observedId && activeMapRef.current?.id === observedId && current && !current.some((map) => map.id === observedId)) {
-          clearActiveMap({ flushPending: false });
+          const latestNodes = nodes ?? treeNodesRef.current;
+          const stillInTree = latestNodes.some(
+            (node) => node.resourceType === "mindmap" && node.resourceId === observedId && node.isDeleted !== 1,
+          );
+          clearActiveMap({ flushPending: stillInTree });
+          replaceMindMapAppPath(null);
         }
       });
     };
@@ -1683,10 +1705,53 @@ export default function MindMapCenter({
     return () => window.removeEventListener("nowen:knowledge-tree-changed", onTreeChanged);
   }, [clearActiveMap, embeddedMode, loadMaps, loadTree]);
 
+  // 目录密码解锁/重新锁定时，检查当前打开或正在加载的脑图并刷新列表。
+  useEffect(() => {
+    if (embeddedMode) return;
+    let previousUnlocked = loadUnlockedFolderIds();
+    const resolveLockState = (mapId: string, unlocked: Set<string>): "locked" | "unlocked" | "unknown" => {
+      const nodes = treeNodesRef.current;
+      const node = nodes.find((item) => item.resourceType === "mindmap" && item.resourceId === mapId && item.isDeleted !== 1);
+      if (!node) return "unknown";
+      const visible = hideLockedFolderDescendants(nodes, unlocked);
+      return visible.some((item) => item.id === node.id) ? "unlocked" : "locked";
+    };
+    const onPasswordSessionChanged = () => {
+      const unlocked = loadUnlockedFolderIds();
+      const lockedSomeFolder = Array.from(previousUnlocked).some((id) => !unlocked.has(id));
+      previousUnlocked = unlocked;
+      const currentId = activeMapRef.current?.id ?? loadingMapIdRef.current;
+      if (currentId) {
+        const state = resolveLockState(currentId, unlocked);
+        if (state === "locked" || (state === "unknown" && lockedSomeFolder)) {
+          clearActiveMap();
+          replaceMindMapAppPath(null);
+        }
+      }
+      void loadMaps();
+    };
+    const onPasswordLocked = () => {
+      const unlocked = loadUnlockedFolderIds();
+      previousUnlocked = unlocked;
+      const currentId = activeMapRef.current?.id ?? loadingMapIdRef.current;
+      if (currentId && resolveLockState(currentId, unlocked) !== "unlocked") {
+        clearActiveMap();
+        replaceMindMapAppPath(null);
+      }
+    };
+    window.addEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, onPasswordSessionChanged);
+    window.addEventListener(KNOWLEDGE_TREE_PASSWORD_LOCKED_EVENT, onPasswordLocked);
+    return () => {
+      window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, onPasswordSessionChanged);
+      window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_LOCKED_EVENT, onPasswordLocked);
+    };
+  }, [clearActiveMap, embeddedMode, loadMaps]);
+
   // 工作区切换：清空当前打开的导图 + 重拉列表，避免显示其他 scope 的图
   useEffect(() => {
     const onWs = () => {
       clearActiveMap();
+      treeNodesRef.current = [];
       setTreeNodes([]);
       loadMaps();
       void loadTree();
@@ -1799,7 +1864,7 @@ export default function MindMapCenter({
       loadingMapIdRef.current = null;
       console.error("Failed to load mindmap:", err);
       if (!embeddedMode) {
-        toast.error("思维导图不存在、已删除或当前账号无权访问");
+        toast.error("思维导图不存在、所在目录未解锁或当前账号无权访问");
         replaceMindMapAppPath(null);
       }
       return false;
@@ -1902,7 +1967,10 @@ export default function MindMapCenter({
         data: JSON.stringify(conflict.localData),
       };
       if (conflict.title !== undefined) payload.title = conflict.title;
-      const updated = await api.updateMindMap(currentMap.id, payload);
+      const rawUpdated = await api.updateMindMap(currentMap.id, payload);
+      const updated: MindMap = rawUpdated.data !== undefined
+        ? rawUpdated
+        : { ...rawUpdated, data: payload.data };
       if (embeddedSaveConflictMapIdRef.current === currentMap.id) {
         embeddedSaveConflictMapIdRef.current = null;
       }

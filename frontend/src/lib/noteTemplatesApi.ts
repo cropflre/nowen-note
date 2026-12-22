@@ -1,5 +1,6 @@
 import { getBaseUrl, getCurrentWorkspace } from "@/lib/api";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
+import { folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 
 export type NoteTemplateFormat = "tiptap-json" | "markdown";
 
@@ -40,13 +41,13 @@ function workspaceQuery(context: NoteTemplateContext = {}): string {
   return params.toString();
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers || {});
+async function request<T>(path: string, init: Omit<RequestInit, "headers"> = {}): Promise<T> {
+  const headers = new Headers(folderUnlockRequestHeaders());
   const baseUrl = getBaseUrl();
   const currentWorkspace = getCurrentWorkspace();
   const token = localStorage.getItem("nowen-token") || "";
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (init.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (init.body !== undefined) headers.set("Content-Type", "application/json");
   const response = await fetch(`${baseUrl}/note-templates${path}`, { ...init, headers, cache: "no-store" });
   const payload = await response.json().catch(() => ({}));
   if (baseUrl !== getBaseUrl() || currentWorkspace !== getCurrentWorkspace() || token !== (localStorage.getItem("nowen-token") || "")) {

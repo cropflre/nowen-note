@@ -48,6 +48,27 @@ export function normalizeShareManagementResponse(
   };
 }
 
+type ShareLinkIdentity = Pick<ShareManagementItem, "resourceType" | "shareType">;
+
+/** 目录的邀请链接：登录后加入目录，没有密码，统计的是加入人数。 */
+export function isNotebookInvite(item: ShareLinkIdentity): boolean {
+  return item.resourceType === "notebook" && item.shareType === "invite";
+}
+
+export function sharePath(item: ShareLinkIdentity & Pick<ShareManagementItem, "shareToken">): string {
+  if (isNotebookInvite(item)) return `/notebook-share/${item.shareToken}`;
+  return item.resourceType === "notebook" ? `/public/${item.shareToken}` : `/share/${item.shareToken}`;
+}
+
+/** 目录公开链接没有访问计数，返回 null，界面不能把它显示成 0 次。 */
+export function shareUsageText(
+  item: ShareLinkIdentity & Pick<ShareManagementItem, "viewCount" | "maxViews">,
+): string | null {
+  if (item.resourceType === "notebook" && !isNotebookInvite(item)) return null;
+  const usage = `${item.viewCount} / ${item.maxViews ?? "不限"}`;
+  return isNotebookInvite(item) ? `已加入 ${usage}` : usage;
+}
+
 export function sharePermissionLabel(permission: SharePermission): string {
   if (permission === "comment") return "可评论";
   if (permission === "edit") return "访客可编辑";

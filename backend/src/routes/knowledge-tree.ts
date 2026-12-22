@@ -11,6 +11,7 @@ import { syncChangeNoticeMiddleware } from "../sync/feedNotifier";
 import { isExcelWorkbookCreationEnabled } from "../services/excelData.js";
 import { ensureKnowledgeTreePasswordTable } from "../db/knowledgeTreePasswordMigration.js";
 import { resolvePasswordAuthorizedNotes, resolveUnlockedFolderNodeIds, signFolderUnlockToken } from "../lib/knowledgeTreePasswordAccess.js";
+import { requireUnlockedBeforeMove } from "../services/folderUnlockRequirement.js";
 import {
   clearKnowledgeNodeRole,
   hasKnowledgeCapability,
@@ -30,6 +31,7 @@ import {
   listKnowledgeTreeHistory,
   moveKnowledgeNode,
   moveKnowledgeNodesBatch,
+  reduceKnowledgeTreeSelection,
   reorderKnowledgeNodes,
   restoreKnowledgeNode,
 } from "../services/knowledgeTree.js";
@@ -485,10 +487,13 @@ app.put("/nodes/:nodeId/move", async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const conflict = verifyTreePreconditions(c, c.req.param("nodeId"), body, true);
     if (conflict) return conflict;
+    const parentId = typeof body.parentId === "string" && body.parentId ? body.parentId : null;
+    const locked = requireUnlockedBeforeMove(c, [c.req.param("nodeId")], parentId);
+    if (locked) return locked;
     const node = yFollowVersionOnlyWrite(() => moveKnowledgeNode({
       actorUserId: userIdOf(c),
       nodeId: c.req.param("nodeId"),
-      parentId: typeof body.parentId === "string" && body.parentId ? body.parentId : null,
+      parentId,
       sortOrder: typeof body.sortOrder === "number" ? body.sortOrder : undefined,
     }));
     return c.json(node);
@@ -504,6 +509,8 @@ app.put("/batch/move", async (c) => {
       return c.json({ error: "parentId 必须是非空字符串或 null", code: "KNOWLEDGE_BATCH_PARENT_INVALID" }, 400);
     }
     const parentId = body.parentId === null ? null : body.parentId.trim();
+    const locked = requireUnlockedBeforeMove(c, reduceKnowledgeTreeSelection(body.nodeIds), parentId);
+    if (locked) return locked;
     return c.json(yFollowVersionOnlyWrite(() => moveKnowledgeNodesBatch({
       actorUserId: userIdOf(c),
       nodeIds: body.nodeIds,
@@ -533,6 +540,18 @@ app.delete("/nodes/:nodeId", async (c) => {
     const actorUserId = userIdOf(c);
     const nodeId = c.req.param("nodeId");
     const db = getDb();
+    if (mode === "promote") {
+      // 保留子内容就是把它们移到上一级。它们的来源和去向都一样，查一个就够。
+      const child = db.prepare(`
+        SELECT child.id, node.parentId AS toParentId
+        FROM knowledge_tree_nodes child
+        JOIN knowledge_tree_nodes node ON node.id = child.parentId
+        WHERE node.id = ? AND child.isDeleted = 0
+        LIMIT 1
+      `).get(nodeId) as { id: string; toParentId: string | null } | undefined;
+      const locked = child && requireUnlockedBeforeMove(c, [child.id], child.toParentId);
+      if (locked) return locked;
+    }
     const result = yFollowVersionOnlyWrite(() => deleteKnowledgeNode({
       actorUserId,
       nodeId,

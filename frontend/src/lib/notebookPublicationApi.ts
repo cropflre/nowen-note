@@ -1,4 +1,5 @@
 import { getBaseUrl } from "@/lib/api";
+import { folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 import { registerAttachmentAccessUrls } from "@/lib/noteAttachmentAccessBridge";
 import { normalizeShareCommentTimestamp } from "@/lib/shareCommentTime";
 
@@ -211,7 +212,8 @@ export const notebookPublicationApi = {
   }) {
     return request<NotebookPublication>(
       `/notebooks/${encodeURIComponent(notebookId)}/publication`,
-      { method: "PUT", body: JSON.stringify(input) },
+      // 带密码的目录要先解锁才能公开，服务端靠这些令牌确认。
+      { method: "PUT", headers: folderUnlockRequestHeaders(), body: JSON.stringify(input) },
       { authenticated: true },
     );
   },

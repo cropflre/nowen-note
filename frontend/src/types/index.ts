@@ -914,7 +914,8 @@ export type SharePermission = "view" | "comment" | "edit" | "edit_auth";
 
 export interface Share {
   id: string;
-  resourceType?: "note" | "mindmap";
+  /** notebook 只出现在分享管理里，shareType 为 publication（公开链接）或 invite（邀请链接）。 */
+  resourceType?: "note" | "mindmap" | "notebook";
   noteId: string | null;
   mindmapId?: string | null;
   ownerId: string;

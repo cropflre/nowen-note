@@ -32,10 +32,13 @@ on:
       - "backend/src/db/lightweightSheetsMigration.ts"
       - "backend/src/routes/sheets.ts"
       - "backend/src/services/knowledge*.ts"
+      - "backend/src/services/folderUnlockRequirement.ts"
       - "backend/src/services/notebook-permissions.ts"
       - "backend/src/middleware/knowledgeCapabilityGuard.ts"
       - "backend/src/index.hardened.ts"
       - "backend/tests/knowledge-tree*.test.ts"
+      - "backend/tests/mindmap-folder-password.test.ts"
+      - "backend/tests/folder-password-exits.test.ts"
       - "backend/tests/mindmap-folder-route.test.ts"
       - "backend/tests/sync-v2-knowledge-tree*.test.ts"
       - "backend/tests/sync-v2-entity-readiness.test.ts"
@@ -80,10 +83,13 @@ on:
       - "backend/src/db/lightweightSheetsMigration.ts"
       - "backend/src/routes/sheets.ts"
       - "backend/src/services/knowledge*.ts"
+      - "backend/src/services/folderUnlockRequirement.ts"
       - "backend/src/services/notebook-permissions.ts"
       - "backend/src/middleware/knowledgeCapabilityGuard.ts"
       - "backend/src/index.hardened.ts"
       - "backend/tests/knowledge-tree*.test.ts"
+      - "backend/tests/mindmap-folder-password.test.ts"
+      - "backend/tests/folder-password-exits.test.ts"
       - "backend/tests/mindmap-folder-route.test.ts"
       - "backend/tests/sync-v2-knowledge-tree*.test.ts"
       - "backend/tests/sync-v2-entity-readiness.test.ts"
@@ -132,6 +138,8 @@ jobs:
           node --import tsx --import ./tests/setup-db-isolation.ts --test \
             tests/knowledge-tree.test.ts \
             tests/knowledge-tree-folder-password-visibility.test.ts \
+            tests/mindmap-folder-password.test.ts \
+            tests/folder-password-exits.test.ts \
             tests/knowledge-tree-mindmap.test.ts \
             tests/knowledge-tree-mindmap-folders.test.ts \
             tests/knowledge-tree-mindmap-lifecycle.test.ts \
@@ -239,6 +247,14 @@ jobs:
           src/lib/__tests__/knowledgeTreePerformance.test.ts
           src/lib/__tests__/sharedKnowledgeTree.test.ts
           src/lib/__tests__/knowledgeTreeSort.test.ts
+          src/lib/__tests__/folderUnlockHeaders.test.ts
+          src/lib/__tests__/mindMapsApi.test.ts
+          src/lib/__tests__/mindMapOverview.test.ts
+          src/lib/__tests__/mobileLocalMindMapModuleBridge.test.ts
+          src/components/__tests__/MindMapEditor.folderPassword.test.tsx
+          src/components/__tests__/MindMapEmbedCard.edit.test.tsx
+          src/components/__tests__/KnowledgeTreePromoteUnlock.test.tsx
+          src/components/__tests__/knowledgeTreeRootImport.test.ts
           src/components/__tests__/MindMapMoveNodes.test.ts
           src/components/__tests__/MindMapUxGuards.test.ts
           src/components/__tests__/MindMapOutlineKeyboard.test.ts

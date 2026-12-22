@@ -37,11 +37,12 @@ export function useTrash(workspaceId: string, refreshToken: number) {
       offs.forEach((off) => off());
     };
   }, [reload, refreshToken]);
-  const mutate = async (action: "restore" | "permanent" | "empty", ids: string[]) => {
+  const mutate = async (action: "restore" | "permanent" | "empty", ids: string[], includeLocked = false) => {
     setBusy(true);
     setResult(null);
+    const options = includeLocked ? [{ includeLocked }] : [];
     try {
-      const response = action === "empty" ? await trashApi.empty(workspaceId) : await trashApi.mutate(workspaceId, action, ids);
+      const response = action === "empty" ? await trashApi.empty(workspaceId, ...options) : await trashApi.mutate(workspaceId, action, ids, ...options);
       setResult(response);
       await reload();
       return response;

@@ -22,6 +22,8 @@ import { api } from "./api";
 import { getCurrentWorkspace } from "./api.impl";
 import { isFlowchartData } from "./diagram/flowData";
 import { assetFileKind } from "./fileExplorerModel";
+import { knowledgeTreeApi } from "./knowledgeTreeApi";
+import { hideLockedFolderDescendants } from "./knowledgeTreePassword";
 import { newLocalId } from "./localRepository";
 import { parseMindMapDocument } from "./mindMapAppearance";
 import { isMobileLocalMode } from "./mobileLocalMode";
@@ -408,6 +410,67 @@ export function installMobileLocalModuleBridge(
     if (data?.isTemplate === true) item.isTemplate = 1;
     return item;
   });
+  const listUnsentLocalMindMapIds = async (): Promise<Set<string>> => {
+    const rows = await db.query<{ entityId: string; payload?: string | null }>(
+      "SELECT entityId, payload FROM sync_outbox WHERE scopeKey='personal' AND entityType='mindmap' AND operation='upsert'",
+    );
+    const created = new Set<string>();
+    for (const row of rows) {
+      if (!row.entityId) continue;
+      if (!row.payload) {
+        created.add(row.entityId);
+        continue;
+      }
+      try {
+        const parsed = JSON.parse(row.payload) as { baseUpdatedAt?: unknown };
+        if (!parsed || typeof parsed !== "object" || !parsed.baseUpdatedAt) {
+          created.add(row.entityId);
+        }
+      } catch {
+        // 无法解析载荷时不放行。
+      }
+    }
+    return created;
+  };
+  const createOfflineMindMapAccessChecker = async () => {
+    const [treeNodes, unsentCreatedIds] = await Promise.all([
+      knowledgeTreeApi.listForWorkspace("personal", true).then((res) => res.nodes).catch(() => null),
+      listUnsentLocalMindMapIds(),
+    ]);
+    const byId = treeNodes ? new Map(treeNodes.map((node) => [node.id, node])) : null;
+    const byResourceId = treeNodes
+      ? new Map(
+        treeNodes
+          .filter((node) => node.resourceType === "mindmap" && node.isDeleted !== 1)
+          .map((node) => [node.resourceId, node]),
+      )
+      : null;
+    const visibleNodeIds = treeNodes
+      ? new Set(hideLockedFolderDescendants(treeNodes, new Set()).map((node) => node.id))
+      : null;
+
+    return (mindmapId: string): "allowed" | "locked" | "unknown" => {
+      if (!treeNodes || !byId || !byResourceId || !visibleNodeIds) {
+        return unsentCreatedIds.has(mindmapId) ? "allowed" : "unknown";
+      }
+      const node = byResourceId.get(mindmapId);
+      if (!node) return unsentCreatedIds.has(mindmapId) ? "allowed" : "unknown";
+      const visited = new Set<string>([node.id]);
+      let parentId = node.parentId;
+      while (parentId) {
+        if (visited.has(parentId)) return "unknown";
+        visited.add(parentId);
+        const parent = byId.get(parentId);
+        if (!parent) return "unknown";
+        if ((parent.resourceType === "notebook" || parent.nodeType === "folder")
+          && parent.isPasswordProtected !== 0 && parent.isPasswordProtected !== 1) {
+          return "unknown";
+        }
+        parentId = parent.parentId;
+      }
+      return visibleNodeIds.has(node.id) ? "allowed" : "locked";
+    };
+  };
   target.getMindMaps = async (workspaceId?: string | null): Promise<MindMapListItem[]> => {
     if (shouldUseRemoteMindMaps()) return originals.getMindMaps(workspaceId);
     assertLocalMindMapScope(workspaceId);
@@ -418,11 +481,31 @@ export function installMobileLocalModuleBridge(
         FROM mindmaps m LEFT JOIN mobile_local_mindmap_tree t ON t.mindmapId=m.id
         WHERE m.scopeKey='personal' AND COALESCE(t.isDeleted,0)=0 ORDER BY m.starred DESC,m.updatedAt DESC`);
     }
-    return listMindMaps(`SELECT id,userId,workspaceId,title,starred,folderId,createdAt,updatedAt,
-      ${mindMapFlagSource}
-      FROM mindmaps WHERE scopeKey='personal' ORDER BY starred DESC,updatedAt DESC`);
+    const [maps, checkAccess] = await Promise.all([
+      listMindMaps(`SELECT id,userId,workspaceId,title,starred,folderId,createdAt,updatedAt,
+        ${mindMapFlagSource}
+        FROM mindmaps WHERE scopeKey='personal' ORDER BY starred DESC,updatedAt DESC`),
+      createOfflineMindMapAccessChecker(),
+    ]);
+    return maps.filter((item) => checkAccess(item.id) === "allowed");
   };
-  target.getMindMap = (id) => shouldUseRemoteMindMaps() ? originals.getMindMap(id) : readMindMap(id);
+  target.getMindMap = async (id) => {
+    if (shouldUseRemoteMindMaps()) return originals.getMindMap(id);
+    const map = await readMindMap(id);
+    if (isMobileLocalMode()) return map;
+    const checkAccess = await createOfflineMindMapAccessChecker();
+    const verdict = checkAccess(id);
+    if (verdict === "locked") {
+      throw Object.assign(new Error("请先联网并在目录中解锁思维导图所在的密码文件夹"), {
+        status: 403,
+        code: "FOLDER_UNLOCK_REQUIRED",
+      });
+    }
+    if (verdict === "unknown") {
+      throw new Error("目录密码状态无法确认，请联网刷新目录后重试");
+    }
+    return map;
+  };
   target.createMindMap = async (data: { title?: string; data?: string }, workspaceId?: string | null): Promise<MindMap> => {
     if (shouldUseRemoteMindMaps()) return originals.createMindMap(data, workspaceId);
     assertLocalMindMapScope(workspaceId);

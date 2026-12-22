@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import { getDb } from "../db/schema";
 import { getUserWorkspaceRole, hasPermission, hasRole, resolveNotebookPermission } from "../middleware/acl";
 import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
+import { listLockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess";
 import { syncNoteLinks } from "../lib/noteLinks";
 import { ensureAttachmentsDir, getAttachmentsDir, getUploadMonthPath } from "./attachment-storage";
 import { logAudit } from "./audit";
@@ -247,6 +248,10 @@ export function copyPersonalNotebookToWorkspace(input: CopyPersonalNotebookInput
       }
 
       const notebookTree = collectNotebookTree(db, source);
+      // 每个目录都往上查到顶，所以它的上级、自己和所有子目录都会查到。
+      if (notebookTree.some((nb) => listLockedFolderNodeIds(db, nb.id, new Set(), { resourceType: "notebook" }).length > 0)) {
+        fail(403, "FOLDER_PROTECTED", "不能跨空间转移密码保护的目录或其子目录");
+      }
       const notebookIdMap = new Map<string, string>();
       const noteIdMap = new Map<string, string>();
       const attachmentIdMap = new Map<string, string>();

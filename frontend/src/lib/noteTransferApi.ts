@@ -1,4 +1,5 @@
 import type { KnowledgeTreeResponse } from "@/lib/knowledgeTreeApi";
+import { folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { getBaseUrl } from "@/lib/api.impl";
 
@@ -111,6 +112,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...folderUnlockRequestHeaders(),
       ...(init?.headers || {}),
     },
   });

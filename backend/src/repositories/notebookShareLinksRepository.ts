@@ -21,6 +21,8 @@ export interface NotebookShareLinkRecord {
 
 const RECORD_COLUMNS = `id, "notebookId", token, role, enabled, "expiresAt", "maxUses", "useCount", "createdBy", "createdAt", "updatedAt"`;
 
+// expiresAt 存的是 ISO 时间（2026-12-21T09:00:00.000Z），必须先转成 SQLite 时间再比较；
+// 直接按字符串比较时「T」大于空格，过期链接会一直可用到 UTC 当天结束。
 export const notebookShareLinksRepository = {
   getByTokenWithDetails(token: string): (NotebookShareLinkRecord & {
     name: string; icon: string; color: string | null; ownerUsername: string; ownerDisplayName: string | null;
@@ -33,7 +35,7 @@ export const notebookShareLinksRepository = {
       JOIN notebooks nb ON nb.id = l."notebookId"
       JOIN users u ON u.id = nb."userId"
       WHERE l.token = ? AND l.enabled = 1 AND nb."isDeleted" = 0
-        AND (l."expiresAt" IS NULL OR l."expiresAt" > datetime('now'))
+        AND (l."expiresAt" IS NULL OR datetime(l."expiresAt") > datetime('now'))
     `).get(token) as any;
   },
 
@@ -44,7 +46,7 @@ export const notebookShareLinksRepository = {
       FROM notebook_share_links l
       JOIN notebooks nb ON nb.id = l."notebookId"
       WHERE l.token = ? AND l.enabled = 1 AND nb."isDeleted" = 0
-        AND (l."expiresAt" IS NULL OR l."expiresAt" > datetime('now'))
+        AND (l."expiresAt" IS NULL OR datetime(l."expiresAt") > datetime('now'))
     `).get(token) as any;
   },
 
@@ -101,7 +103,7 @@ export const notebookShareLinksRepository = {
       FROM notebook_share_links l JOIN notebooks nb ON nb.id = l."notebookId"
       JOIN users u ON u.id = nb."userId"
       WHERE l.token = ? AND l.enabled = 1 AND nb."isDeleted" = 0
-        AND (l."expiresAt" IS NULL OR l."expiresAt" > datetime('now'))`, [token]);
+        AND (l."expiresAt" IS NULL OR datetime(l."expiresAt") > datetime('now'))`, [token]);
   },
 
   async getEnabledByTokenAsync(token: string): Promise<any | undefined> {
@@ -110,7 +112,7 @@ export const notebookShareLinksRepository = {
              l."createdBy", l."createdAt", l."updatedAt", nb."userId" AS "ownerId"
       FROM notebook_share_links l JOIN notebooks nb ON nb.id = l."notebookId"
       WHERE l.token = ? AND l.enabled = 1 AND nb."isDeleted" = 0
-        AND (l."expiresAt" IS NULL OR l."expiresAt" > datetime('now'))`, [token]);
+        AND (l."expiresAt" IS NULL OR datetime(l."expiresAt") > datetime('now'))`, [token]);
   },
 
   async getByIdAsync(linkId: string): Promise<NotebookShareLinkRecord | undefined> {

@@ -25,10 +25,7 @@ import { collectSharedMindMapSnapshots } from "../services/sharedMindMapSnapshot
 import { publicMindmapData } from "../services/mindmapAttachments";
 import { ensureMindmapShareSchema } from "../lib/mindmap-share-schema";
 import { wouldDropFlowchart } from "../lib/flowchartData";
-import {
-  canViewNoteThroughFolderPasswords,
-  resolveUnlockedFolderNodeIds,
-} from "../lib/knowledgeTreePasswordAccess";
+import { requireUnlocked, unlockedFoldersOf } from "../services/folderUnlockRequirement";
 
 // H3: 使用密码学安全的随机源生成分享 token。
 //     原实现用 Math.random()，理论上可被预测；改用 crypto.randomBytes。
@@ -90,20 +87,6 @@ function checkRateLimit(key: string): boolean {
   return true;
 }
 
-function requireUnlockedNoteForShare(c: any, noteId: string, userId: string): Response | null {
-  const db = getDb();
-  const unlockedFolderNodeIds = resolveUnlockedFolderNodeIds(
-    db,
-    userId,
-    c.req.header("X-Folder-Unlock-Tokens"),
-  );
-  if (canViewNoteThroughFolderPasswords(db, noteId, unlockedFolderNodeIds)) return null;
-  return c.json({
-    error: "受密码保护的目录尚未解锁",
-    code: "FOLDER_UNLOCK_REQUIRED",
-  }, 403);
-}
-
 // ===== 需要 JWT 认证的管理路由 =====
 const sharesRouter = new Hono();
 sharesRouter.get("/comments", (c) => {
@@ -114,7 +97,7 @@ sharesRouter.get("/comments", (c) => {
     const page = pageParams(c.req.query("limit"), c.req.query("offset"));
     return c.json(listManagedNoteComments(userId, {
       ...page, status: c.req.query("status") || "all", query: (c.req.query("q") || "").trim(),
-      unlockedFolderNodeIds: resolveUnlockedFolderNodeIds(getDb(), userId, c.req.header("X-Folder-Unlock-Tokens")),
+      unlockedFolderNodeIds: unlockedFoldersOf(c),
     }));
   } catch (error) {
     if (error instanceof IssueError) return c.json({ error: error.message }, error.status);
@@ -193,6 +176,8 @@ sharesRouter.post("/", async (c) => {
   if (mindmapId && !noteId) {
     const access = canAccessMindmapForShare(db, mindmapId, userId);
     if (!access.ok) return c.json({ error: access.error }, access.status);
+    const folderPasswordError = requireUnlocked(c, "mindmap", mindmapId);
+    if (folderPasswordError) return folderPasswordError;
 
     const id = uuid();
     const shareToken = generateShareToken();
@@ -213,7 +198,7 @@ sharesRouter.post("/", async (c) => {
   const note = db.prepare("SELECT id, userId, title, contentFormat, note_type FROM notes WHERE id = ?").get(noteId) as any;
   if (!note) return c.json({ error: "笔记不存在" }, 404);
   if (note.contentFormat?.startsWith("encrypted-")) return c.json({ error: "加密笔记暂不支持公开分享", code: "ENCRYPTED_NOTE_SHARING_FORBIDDEN" }, 400);
-  const folderPasswordError = requireUnlockedNoteForShare(c, noteId!, userId);
+  const folderPasswordError = requireUnlocked(c, "note", noteId!);
   if (folderPasswordError) return folderPasswordError;
   const capabilities = resolveEffectiveNoteCapabilities(noteId!, userId);
   if (!capabilities.reshare) {
@@ -286,6 +271,8 @@ sharesRouter.get("/mindmap/:mindmapId", (c) => {
 
   const access = canAccessMindmapForShare(db, mindmapId, userId);
   if (!access.ok) return c.json({ error: access.error }, access.status);
+  const folderPasswordError = requireUnlocked(c, "mindmap", mindmapId);
+  if (folderPasswordError) return folderPasswordError;
   const isManager = access.row.userId === userId
     || (access.row.workspaceId ? ["owner", "admin"].includes(getUserWorkspaceRole(access.row.workspaceId, userId) || "") : false);
   const shares = isManager
@@ -305,7 +292,7 @@ sharesRouter.get("/note/:noteId", (c) => {
   const userId = c.req.header("X-User-Id") || "";
   const noteId = c.req.param("noteId");
 
-  const folderPasswordError = requireUnlockedNoteForShare(c, noteId, userId);
+  const folderPasswordError = requireUnlocked(c, "note", noteId);
   if (folderPasswordError) return folderPasswordError;
   const capabilities = resolveEffectiveNoteCapabilities(noteId, userId);
   const shares = capabilities.manage
@@ -368,6 +355,13 @@ sharesRouter.put("/:id", async (c) => {
       return c.json({ error: "无权管理此分享", code: "FORBIDDEN" }, 403);
     }
     resourceType = "mindmap";
+  }
+
+  // 关闭分享随时可以；重新启用、改密码、换链接等都会让内容重新可读，要先解锁目录。
+  const closingOnly = body.isActive !== undefined && !body.isActive && Object.keys(body).length === 1;
+  if (!closingOnly) {
+    const folderPasswordError = requireUnlocked(c, resourceType, share.noteId ?? share.mindmapId);
+    if (folderPasswordError) return folderPasswordError;
   }
 
   const fields: string[] = [];
@@ -655,6 +649,7 @@ sharedRouter.get("/:token/content", (c) => {
   // Resolve only explicitly embedded maps, under the note owner's current access and
   // the same personal/workspace boundary, then ship a bounded read-only snapshot.
   const mindMapSnapshots = collectSharedMindMapSnapshots(db, {
+    noteId: share.noteId,
     content: share.content || "",
     contentFormat: share.contentFormat,
     noteOwnerId: share.noteOwnerId,
@@ -1076,7 +1071,7 @@ export function handleNoteComments(c: Context) {
   const noteId = c.req.param("noteId") || "";
   const capabilities = resolveEffectiveNoteCapabilities(noteId, userId);
   if (!capabilities.read) return c.json({ error: "无权读取评论", code: "FORBIDDEN" }, 403);
-  const locked = requireUnlockedNoteForShare(c, noteId, userId);
+  const locked = requireUnlocked(c, "note", noteId);
   if (locked) return locked;
   return c.json(shareCommentsRepository.listByNoteIdWithUser(noteId));
 }
@@ -1088,7 +1083,7 @@ sharesRouter.post("/note/:noteId/comments", async (c) => {
   const noteId = c.req.param("noteId");
   const capabilities = resolveEffectiveNoteCapabilities(noteId, userId);
   if (!capabilities.comment) return c.json({ error: "无权发表评论", code: "FORBIDDEN" }, 403);
-  const locked = requireUnlockedNoteForShare(c, noteId, userId);
+  const locked = requireUnlocked(c, "note", noteId);
   if (locked) return locked;
   const body = await c.req.json().catch(() => ({}));
   const content = String(body.content || "").trim();
@@ -1118,7 +1113,7 @@ sharesRouter.delete("/note/:noteId/comments/:commentId", (c) => {
   if (!comment || comment.noteId !== noteId) return c.json({ error: "评论不存在" }, 404);
   const capabilities = resolveEffectiveNoteCapabilities(noteId, userId);
   if (!capabilities.read) return c.json({ error: "无权读取评论", code: "FORBIDDEN" }, 403);
-  const locked = requireUnlockedNoteForShare(c, noteId, userId);
+  const locked = requireUnlocked(c, "note", noteId);
   if (locked) return locked;
   if (comment.userId !== userId && !capabilities.manage) {
     return c.json({ error: "只能删除自己的评论或由管理员删除" }, 403);
@@ -1133,7 +1128,7 @@ sharesRouter.patch("/note/:noteId/comments/:commentId/resolve", (c) => {
   const commentId = c.req.param("commentId");
   const capabilities = resolveEffectiveNoteCapabilities(noteId, userId);
   if (!capabilities.manage) return c.json({ error: "无权操作", code: "FORBIDDEN" }, 403);
-  const locked = requireUnlockedNoteForShare(c, noteId, userId);
+  const locked = requireUnlocked(c, "note", noteId);
   if (locked) return locked;
   const comment = shareCommentsRepository.getResolved(commentId);
   if (!comment || comment.noteId !== noteId) return c.json({ error: "评论不存在" }, 404);

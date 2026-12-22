@@ -3,6 +3,7 @@
  * the normal API wrapper so a failed replay cannot enqueue itself again.
  */
 import { getBaseUrl } from "@/lib/api";
+import { folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 import {
   reportTransientNoteImageSource,
   stabilizeNoteMutationPayload,
@@ -38,6 +39,7 @@ export async function offlineQueueFetch(
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...folderUnlockRequestHeaders(),
     },
     body: stableBody ? JSON.stringify(stableBody) : undefined,
   });

@@ -14,7 +14,7 @@ const CROSS_WORKSPACE_MAP = "44444444-4444-4444-8444-444444444444";
 
 function createDb() {
   const db = new Database(":memory:");
-  db.exec("CREATE TABLE mindmaps (id TEXT PRIMARY KEY, userId TEXT NOT NULL, workspaceId TEXT, title TEXT NOT NULL, data TEXT NOT NULL, updatedAt TEXT NOT NULL); CREATE TABLE workspace_members (workspaceId TEXT NOT NULL, userId TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY (workspaceId, userId));");
+  db.exec("CREATE TABLE mindmaps (id TEXT PRIMARY KEY, userId TEXT NOT NULL, workspaceId TEXT, title TEXT NOT NULL, data TEXT NOT NULL, updatedAt TEXT NOT NULL); CREATE TABLE workspace_members (workspaceId TEXT NOT NULL, userId TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY (workspaceId, userId)); CREATE TABLE knowledge_tree_nodes (id TEXT PRIMARY KEY, parentId TEXT, resourceType TEXT, resourceId TEXT, isDeleted INTEGER DEFAULT 0); CREATE TABLE notebook_passwords (notebookId TEXT PRIMARY KEY);");
   return db;
 }
 
@@ -36,7 +36,7 @@ test("personal shared note only exposes maps owned by the note owner in personal
     const insert = db.prepare("INSERT INTO mindmaps (id, userId, workspaceId, title, data, updatedAt) VALUES (?, ?, ?, ?, ?, ?)");
     insert.run(PERSONAL_MAP, OWNER, null, "Owner map", data("owner"), "2026-09-24 10:00:00");
     insert.run(OTHER_MAP, OTHER, null, "Other map", data("other"), "2026-09-24 10:00:00");
-    const snapshots = collectSharedMindMapSnapshots(db, { content: "![[mindmap:" + PERSONAL_MAP + "]]\n\n![[mindmap:" + OTHER_MAP + "]]", contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null });
+    const snapshots = collectSharedMindMapSnapshots(db, { noteId: "note", content: "![[mindmap:" + PERSONAL_MAP + "]]\n\n![[mindmap:" + OTHER_MAP + "]]", contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null });
     assert.deepEqual(Object.keys(snapshots), [PERSONAL_MAP]);
     assert.equal(snapshots[PERSONAL_MAP]?.title, "Owner map");
     assert.equal(snapshots[PERSONAL_MAP]?.data, data("owner"));
@@ -52,10 +52,10 @@ test("workspace shared note exposes same-workspace maps only while owner remains
     insert.run(WORKSPACE_MAP, OTHER, "ws-a", "Team map", data("team"), "2026-09-24 10:00:00");
     insert.run(CROSS_WORKSPACE_MAP, OTHER, "ws-b", "Other workspace", data("cross"), "2026-09-24 10:00:00");
     const content = "![[mindmap:" + WORKSPACE_MAP + "]]\n![[mindmap:" + CROSS_WORKSPACE_MAP + "]]";
-    const visible = collectSharedMindMapSnapshots(db, { content, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: "ws-a" });
+    const visible = collectSharedMindMapSnapshots(db, { noteId: "note", content, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: "ws-a" });
     assert.deepEqual(Object.keys(visible), [WORKSPACE_MAP]);
     db.prepare("DELETE FROM workspace_members WHERE workspaceId = ? AND userId = ?").run("ws-a", OWNER);
-    const revoked = collectSharedMindMapSnapshots(db, { content, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: "ws-a" });
+    const revoked = collectSharedMindMapSnapshots(db, { noteId: "note", content, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: "ws-a" });
     assert.deepEqual(revoked, {});
   } finally { db.close(); }
 });
@@ -66,7 +66,7 @@ test("oversized or malformed map payloads are not exposed", () => {
     const insert = db.prepare("INSERT INTO mindmaps (id, userId, workspaceId, title, data, updatedAt) VALUES (?, ?, NULL, ?, ?, ?)");
     insert.run(PERSONAL_MAP, OWNER, "Broken", "{bad json", "2026-09-24 10:00:00");
     insert.run(OTHER_MAP, OWNER, "Huge", data("x".repeat(600 * 1024)), "2026-09-24 10:00:00");
-    const snapshots = collectSharedMindMapSnapshots(db, { content: "![[mindmap:" + PERSONAL_MAP + "]]\n![[mindmap:" + OTHER_MAP + "]]", contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null });
+    const snapshots = collectSharedMindMapSnapshots(db, { noteId: "note", content: "![[mindmap:" + PERSONAL_MAP + "]]\n![[mindmap:" + OTHER_MAP + "]]", contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null });
     assert.deepEqual(snapshots, {});
   } finally { db.close(); }
 });
@@ -82,8 +82,8 @@ test("flowcharts pass through shared snapshots unchanged", () => {
     db.prepare("INSERT INTO mindmaps (id, userId, workspaceId, title, data, updatedAt) VALUES (?, ?, NULL, ?, ?, ?)")
       .run(PERSONAL_MAP, OWNER, "工艺流程", flowchart, "2026-12-12 10:00:00");
     const content = "![[mindmap:" + PERSONAL_MAP + "]]";
-    const snapshots = collectSharedMindMapSnapshots(db, { content, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null });
+    const snapshots = collectSharedMindMapSnapshots(db, { noteId: "note", content, contentFormat: "markdown", noteOwnerId: OWNER, noteWorkspaceId: null });
     assert.equal(snapshots[PERSONAL_MAP]?.data, flowchart);
-    assert.deepEqual(collectSharedMindMapSnapshots(db, { content, contentFormat: "markdown", noteOwnerId: OTHER, noteWorkspaceId: null }), {});
+    assert.deepEqual(collectSharedMindMapSnapshots(db, { noteId: "note", content, contentFormat: "markdown", noteOwnerId: OTHER, noteWorkspaceId: null }), {});
   } finally { db.close(); }
 });

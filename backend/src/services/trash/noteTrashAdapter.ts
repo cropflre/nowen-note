@@ -12,10 +12,17 @@ import { KnowledgeTreeError } from "../knowledgeTree.js";
 import { NOTE_FILES_IN_USE_ERROR, notesOwnMindmapAttachments } from "../mindmapAttachments.js";
 
 // Shared by the legacy note endpoint and the unified trash lifecycle.
-export function permanentlyDeleteNote(id: string, userId: string, deferReclaim = false): number {
+// includeLocked: the user confirmed in trash that a locked note may be deleted as well.
+export function permanentlyDeleteNote(id: string, userId: string, deferReclaim = false, includeLocked = false): number {
   const db = getDb();
   // Hold the SQLite write lock from lifecycle/ACL validation through deletion.
-  const { freedBytesEstimate, removedFiles } = db.transaction(() => deleteTrashedNoteData(id, userId)).immediate();
+  const { freedBytesEstimate, removedFiles } = db.transaction(() => {
+    // Unlock first so Sync pushes the unlock before the deletion; servers of any version
+    // refuse to delete a locked note. A failed check below rolls the unlock back.
+    if (includeLocked) db.prepare(`UPDATE notes SET isLocked = 0, version = version + 1, updatedAt = datetime('now')
+      WHERE id = ? AND isLocked = 1 AND isTrashed = 1`).run(id);
+    return deleteTrashedNoteData(id, userId);
+  }).immediate();
   try { yDestroyDoc(id); } catch {}
   if (!deferReclaim) reclaimSpace(db, { freedBytesEstimate, tag: "notes.delete" });
   emitWebhook("note.deleted", userId, { noteId: id, removedFiles });

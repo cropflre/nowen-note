@@ -5,13 +5,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const MAP_ID = "11111111-1111-4111-8111-111111111111";
-const { loadDocumentMindMap } = vi.hoisted(() => ({
+const { loadDocumentMindMap, invalidateDocumentMindMapCache } = vi.hoisted(() => ({
   loadDocumentMindMap: vi.fn(),
+  invalidateDocumentMindMapCache: vi.fn(async () => {}),
 }));
 
 vi.mock("@/lib/documentMindMapRuntime", () => ({
   DOCUMENT_MINDMAP_CHANGED_EVENT: "nowen:mindmap-changed",
-  invalidateDocumentMindMapCache: vi.fn(async () => {}),
+  invalidateDocumentMindMapCache,
   loadDocumentMindMap,
 }));
 
@@ -121,5 +122,82 @@ describe("MindMapEmbedCard embedded editor", () => {
       ),
     ).toBe(false);
     expect(host.textContent).toContain("打开编辑器");
+  });
+
+  it("closes embedded editing, hides preview with unlock hint, and refreshes on password session changes", async () => {
+    loadDocumentMindMap.mockResolvedValueOnce({
+      map: map(true),
+      source: "network",
+    });
+
+    await act(async () => {
+      root.render(<MindMapEmbedCard href={`mindmap:${MAP_ID}`} />);
+    });
+    await flushEffects();
+
+    const editButton = Array.from(host.querySelectorAll("button")).find(
+      (button) => button.textContent?.includes("文档内编辑"),
+    ) as HTMLButtonElement | undefined;
+    await act(async () => {
+      editButton?.click();
+      await Promise.resolve();
+    });
+    await flushEffects();
+    expect(document.querySelector('[data-document-mindmap-editor-dialog="true"]')).not.toBeNull();
+
+    // 目录重新锁定后，服务端返回 404
+    const notFound = Object.assign(new Error("思维导图不存在"), { status: 404 });
+    loadDocumentMindMap.mockRejectedValueOnce(notFound);
+    await act(async () => {
+      window.dispatchEvent(new Event("nowen:knowledge-tree-password-session-changed"));
+      await Promise.resolve();
+    });
+    await flushEffects();
+
+    expect(document.querySelector('[data-document-mindmap-editor-dialog="true"]')).toBeNull();
+    expect(host.textContent).toContain("所在目录未解锁");
+
+    // 再次解锁后自动恢复
+    loadDocumentMindMap.mockResolvedValueOnce({
+      map: map(true),
+      source: "network",
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event("nowen:knowledge-tree-password-session-changed"));
+      await Promise.resolve();
+    });
+    await flushEffects();
+    expect(host.textContent).toContain("产品脑图");
+  });
+
+  it("invalidates cache and hides preview when locked while offline", async () => {
+    invalidateDocumentMindMapCache.mockClear();
+    loadDocumentMindMap.mockResolvedValueOnce({
+      map: map(true),
+      source: "cache",
+      cachedAt: Date.now(),
+    });
+
+    await act(async () => {
+      root.render(<MindMapEmbedCard href={`mindmap:${MAP_ID}`} />);
+    });
+    await flushEffects();
+    expect(host.textContent).toContain("产品脑图");
+
+    const onLineSpy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-password-locked", {
+          detail: { reason: "manual", folderIds: ["notebook:secret"] },
+        }));
+        await Promise.resolve();
+      });
+      await flushEffects();
+
+      expect(invalidateDocumentMindMapCache).toHaveBeenCalledWith(MAP_ID);
+      expect(host.textContent).toContain("所在目录未解锁");
+    } finally {
+      onLineSpy.mockRestore();
+    }
   });
 });

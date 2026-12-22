@@ -14,6 +14,7 @@ import {
 } from "../lib/attachment-signed-url.js";
 import { resolvePublicOrigin } from "../lib/shareUrlRewrite.js";
 import { logAudit } from "../services/audit.js";
+import { requireUnlocked } from "../services/folderUnlockRequirement.js";
 import { allowAnonymousAction, checkCredentialAttempt, getClientIp, hashClientIp, recordCredentialFailure, recordCredentialSuccess } from "../lib/share-credential-rate-limit.js";
 import {
   getPublishedKnowledgeResource,
@@ -149,6 +150,9 @@ function noStore(c: any): void {
   c.header("Pragma", "no-cache");
 }
 
+// 锁定只表示「只读、防误改」，不代表不公开：目录发布与单篇分享一样，锁定笔记可读、可评论。
+// 真正受保护的内容不进公开目录：带密码的子目录要先解锁才能看，加密笔记不允许公开分享。
+// 新增公开目录查询时两个条件都要带上；加密笔记不能有附件，附件签名复核只需判断目录密码。
 function noteBelongsToPublication(publicationId: string, noteId: string): boolean {
   const row = getDb().prepare(`
     WITH RECURSIVE published_tree(id) AS (
@@ -158,13 +162,14 @@ function noteBelongsToPublication(publicationId: string, noteId: string): boolea
       FROM notebooks child
       JOIN published_tree parent ON child.parentId = parent.id
       WHERE child.isDeleted = 0
+        AND NOT EXISTS (SELECT 1 FROM notebook_passwords password WHERE password.notebookId = child.id)
     )
     SELECT 1 AS ok
     FROM notes
     WHERE id = ?
       AND notebookId IN (SELECT id FROM published_tree)
       AND isTrashed = 0
-      AND isLocked = 0
+      AND contentFormat NOT LIKE 'encrypted-%'
     LIMIT 1
   `).get(publicationId, noteId) as { ok: number } | undefined;
   return !!row;
@@ -232,17 +237,18 @@ sharedRouter.get("/notebook-public/index", (c) => {
       WHERE p.accessMode = 'public'
         AND p.isActive = 1
         AND root.isDeleted = 0
-        AND (p.expiresAt IS NULL OR p.expiresAt > datetime('now'))
+        AND (p.expiresAt IS NULL OR datetime(p.expiresAt) > datetime('now'))
       UNION ALL
       SELECT tree.publicationId, child.id
       FROM tree
       JOIN notebooks child ON child.parentId = tree.notebookId
       WHERE child.isDeleted = 0
+        AND NOT EXISTS (SELECT 1 FROM notebook_passwords password WHERE password.notebookId = child.id)
     )
     SELECT p.token, p.notebookId, p.permission, p.allowDownload, p.allowComment,
            p.updatedAt, nb.name, nb.icon, nb.color,
            u.username AS ownerUsername, u.displayName AS ownerDisplayName,
-           COUNT(DISTINCT CASE WHEN n.isTrashed = 0 AND n.isLocked = 0 THEN n.id END) AS noteCount
+           COUNT(DISTINCT CASE WHEN n.isTrashed = 0 AND n.contentFormat NOT LIKE 'encrypted-%' THEN n.id END) AS noteCount
     FROM notebook_publications p
     JOIN notebooks nb ON nb.id = p.notebookId
     JOIN users u ON u.id = p.ownerId
@@ -251,7 +257,7 @@ sharedRouter.get("/notebook-public/index", (c) => {
     WHERE p.accessMode = 'public'
       AND p.isActive = 1
       AND nb.isDeleted = 0
-      AND (p.expiresAt IS NULL OR p.expiresAt > datetime('now'))
+      AND (p.expiresAt IS NULL OR datetime(p.expiresAt) > datetime('now'))
     GROUP BY p.id
     ORDER BY p.updatedAt DESC
     LIMIT 100
@@ -335,6 +341,7 @@ sharedRouter.get("/notebook-public/:token/tree", (c) => {
       FROM notebooks child
       JOIN tree ON child.parentId = tree.id
       WHERE child.isDeleted = 0
+        AND NOT EXISTS (SELECT 1 FROM notebook_passwords password WHERE password.notebookId = child.id)
     )
     SELECT nb.id, nb.parentId, nb.name, nb.icon, nb.color, nb.sortOrder, tree.depth
     FROM tree JOIN notebooks nb ON nb.id = tree.id
@@ -346,12 +353,13 @@ sharedRouter.get("/notebook-public/:token/tree", (c) => {
       SELECT id FROM notebooks WHERE id = ? AND isDeleted = 0
       UNION ALL
       SELECT child.id FROM notebooks child JOIN tree ON child.parentId = tree.id WHERE child.isDeleted = 0
+        AND NOT EXISTS (SELECT 1 FROM notebook_passwords password WHERE password.notebookId = child.id)
     )
     SELECT id, notebookId, title, contentText, contentFormat, isPinned, sortOrder, updatedAt
     FROM notes
     WHERE notebookId IN (SELECT id FROM tree)
       AND isTrashed = 0
-      AND isLocked = 0
+      AND contentFormat NOT LIKE 'encrypted-%'
     ORDER BY isPinned DESC, sortOrder ASC, updatedAt DESC, id ASC
   `).all(p.notebookId);
 
@@ -538,6 +546,9 @@ notebooksRouter.put("/:id/publication", async (c) => {
   const notebookId = c.req.param("id");
   const access = requireManageNotebook(c, notebookId);
   if (!access.ok) return access.response;
+  // 公开链接不要求目录密码，所以目录自身和各级上级只要带密码，就要先解锁才能公开。
+  const folderPasswordError = requireUnlocked(c, "notebook", notebookId);
+  if (folderPasswordError) return folderPasswordError;
   const body = await c.req.json().catch(() => ({}));
   const accessMode = parseAccessMode(body.accessMode);
   const permission = parsePublicationPermission(body.permission);

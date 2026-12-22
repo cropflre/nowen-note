@@ -1,5 +1,6 @@
 import type { Note } from "@/types";
 import { getBaseUrl } from "@/lib/api.impl";
+import { folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 import type { NoteSplitHeadingLevel } from "@/lib/noteSplit";
 
 export interface SplitNoteResult {
@@ -40,6 +41,7 @@ async function splitJson<T>(path: string, body: unknown): Promise<T> {
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...folderUnlockRequestHeaders(),
       },
       body: JSON.stringify(body),
     });

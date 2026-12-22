@@ -29,14 +29,18 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import "./ShareManagementPage.css";
+import NotebookShareDialog from "@/components/NotebookShareDialog";
 import ShareModal from "@/components/ShareModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { confirm } from "@/components/ui/confirm";
+import { SHARE_UNLOCK_HINT, useFolderUnlock } from "@/hooks/useFolderUnlock";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
-import { api } from "@/lib/api";
+import { api, getCurrentWorkspace, setCurrentWorkspace } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { MOTION_EASE, MOTION_SPRING, staggerDelay } from "@/lib/motion";
+import { notebookPublicationApi } from "@/lib/notebookPublicationApi";
 import {
   buildPublicWebUrl,
   getPublicWebOriginSourceLabel,
@@ -46,9 +50,12 @@ import {
 import {
   compactShareToken,
   formatShareDate,
+  isNotebookInvite,
   normalizeShareManagementResponse,
+  sharePath,
   sharePermissionLabel,
   shareStatusMeta,
+  shareUsageText,
 } from "@/lib/shareManagement";
 import { toast } from "@/lib/toast";
 import { openCommentCenter } from "@/lib/noteCommentNavigation";
@@ -123,10 +130,26 @@ function getStatusDotClass(status: "all" | ShareEffectiveStatus) {
   }
 }
 
-function renderPermissionIcon(permission: SharePermission) {
+function renderShareIcon({ resourceType, permission }: ShareManagementItem) {
+  if (resourceType === "notebook") return <Folder size={17} />;
   if (permission === "comment") return <MessageCircle size={17} />;
   if (permission === "edit" || permission === "edit_auth") return <Pencil size={16} />;
   return <Eye size={17} />;
+}
+
+/** 同一个目录可以同时有公开链接和邀请链接，标题相同，要能一眼分清。 */
+function DirectoryLinkTag({ item }: { item: ShareManagementItem }) {
+  if (item.resourceType !== "notebook") return null;
+  return (
+    <span className="shrink-0 rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+      {isNotebookInvite(item) ? "目录 · 邀请链接" : "目录 · 公开链接"}
+    </span>
+  );
+}
+
+function shareProtectionLabel(item: ShareManagementItem): string {
+  if (isNotebookInvite(item)) return "登录后加入";
+  return item.hasPassword ? "已设密码" : "无密码";
 }
 
 function StatusBadge({ status }: { status: ShareEffectiveStatus }) {
@@ -642,6 +665,7 @@ export default function ShareManagementPage() {
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<ShareManagementItem | null>(null);
+  const { withFolderUnlock, folderUnlockDialog } = useFolderUnlock(SHARE_UNLOCK_HINT);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [boopIndex, setBoopIndex] = useState<number | null>(null);
   const requestSequence = useRef(0);
@@ -733,7 +757,7 @@ export default function ShareManagementPage() {
     setSearchDraft(""); setQuery(""); setStatus("all"); setPermission("all"); setPassword("all"); setPage(1);
   };
 
-  const shareUrl = (item: ShareManagementItem) => buildPublicWebUrl(`/share/${item.shareToken}`, originOptions);
+  const shareUrl = (item: ShareManagementItem) => buildPublicWebUrl(sharePath(item), originOptions);
 
   const copyLink = async (item: ShareManagementItem) => {
     const ok = await copyText(shareUrl(item));
@@ -751,7 +775,7 @@ export default function ShareManagementPage() {
 
   const mutate = async (action: () => Promise<unknown>, success: string) => {
     try {
-      await action();
+      await withFolderUnlock(action);
       toast.success(success);
       await load(true);
     } catch (mutationError: any) {
@@ -804,7 +828,47 @@ export default function ShareManagementPage() {
     await mutate(() => api.deleteShare(item.id), "分享已删除");
   };
 
+  const closeDirectoryLink = async (item: ShareManagementItem) => {
+    const notebookId = item.notebookId;
+    if (!notebookId) return;
+    const invite = isNotebookInvite(item);
+    const accepted = await confirm({
+      title: invite ? "关闭邀请链接？" : "关闭公开访问？",
+      description: `${invite
+        ? "仅通过该链接加入的成员会被移除，直接添加的协作者不受影响。"
+        : "公开链接、附件签名和通过公开发布加入的成员会立即失效。"}重新开启时会生成新链接。`,
+      confirmText: "关闭链接",
+      danger: true,
+    });
+    if (!accepted) return;
+    await mutate(
+      () => invite ? api.deleteNotebookShareLink(notebookId) : notebookPublicationApi.revokePublication(notebookId),
+      invite ? "邀请链接已关闭" : "公开访问已关闭",
+    );
+  };
+
+  const openDirectory = (item: ShareManagementItem) => {
+    if (!item.notebookId) return;
+    const workspaceId = item.workspaceId || "personal";
+    if (workspaceId !== (getCurrentWorkspace() || "personal")) {
+      setCurrentWorkspace(workspaceId);
+      window.dispatchEvent(new CustomEvent("nowen:workspace-changed", { detail: { workspaceId } }));
+    }
+    const nodeId = `notebook:${item.notebookId}`;
+    actions.setSelectedNotebook(item.notebookId);
+    actions.setSelectedKnowledgeTreeParent(nodeId);
+    actions.clearSelectedTags();
+    actions.setSearchQuery("");
+    actions.setViewMode("notebook");
+    actions.setMobileView("list");
+    revealCreatedKnowledgeTreeNote(nodeId, nodeId);
+  };
+
   const openNote = async (item: ShareManagementItem) => {
+    if (item.resourceType === "notebook") {
+      openDirectory(item);
+      return;
+    }
     if (item.noteMissing || item.noteIsTrashed) {
       toast.warning(item.noteMissing ? "原内容已不存在" : "原内容位于回收站中");
       return;
@@ -834,11 +898,17 @@ export default function ShareManagementPage() {
       onEdit={() => setEditing(item)}
       items={[
         { label: "打开分享", icon: <ExternalLink size={15} />, onClick: () => { window.open(shareUrl(item), "_blank", "noopener,noreferrer"); } },
-        { label: "打开原笔记", icon: <FileText size={15} />, onClick: () => void openNote(item) },
-        { label: item.isActive ? "停用分享" : "启用分享", icon: item.isActive ? <PowerOff size={15} /> : <Power size={15} />, onClick: () => void toggleShare(item) },
-        { label: "重置访问次数", icon: <RefreshCw size={15} />, onClick: () => void resetViews(item) },
-        { label: "轮换链接", icon: <RotateCcw size={15} />, onClick: () => void rotateShare(item) },
-        { label: "删除分享", icon: <Trash2 size={15} />, danger: true, onClick: () => void removeShare(item) },
+        // 目录链接关闭后不能恢复，也没有访问计数，因此没有停用/启用、重置和轮换。
+        ...(item.resourceType === "notebook" ? [
+          { label: "打开原目录", icon: <Folder size={15} />, onClick: () => openDirectory(item) },
+          { label: "关闭链接", icon: <PowerOff size={15} />, danger: true, onClick: () => void closeDirectoryLink(item) },
+        ] : [
+          { label: "打开原笔记", icon: <FileText size={15} />, onClick: () => void openNote(item) },
+          { label: item.isActive ? "停用分享" : "启用分享", icon: item.isActive ? <PowerOff size={15} /> : <Power size={15} />, onClick: () => void toggleShare(item) },
+          { label: "重置访问次数", icon: <RefreshCw size={15} />, onClick: () => void resetViews(item) },
+          { label: "轮换链接", icon: <RotateCcw size={15} />, onClick: () => void rotateShare(item) },
+          { label: "删除分享", icon: <Trash2 size={15} />, danger: true, onClick: () => void removeShare(item) },
+        ]),
       ]}
     />
   );
@@ -1002,7 +1072,7 @@ export default function ShareManagementPage() {
                 aria-label="搜索分享"
                 value={searchDraft}
                 onChange={(event) => setSearchDraft(event.target.value)}
-                placeholder="搜索笔记标题或链接标识..."
+                placeholder="搜索标题、目录或链接标识..."
                 className="h-10 rounded-xl border-app-border/70 bg-app-surface/85 pl-9 pr-8 text-sm shadow-none transition-all focus-visible:border-accent-primary/50 focus-visible:bg-app-surface"
               />
               {searchDraft && (
@@ -1226,7 +1296,7 @@ export default function ShareManagementPage() {
             <p className="mt-1.5 max-w-md text-xs leading-5 text-tx-secondary">
               {boopIndex !== null
                 ? PORTAL_BOOP_LINES[boopIndex]
-                : "打开任意笔记并点击“分享”，创建后的链接会统一显示在这里。"}
+                : "打开任意笔记或目录并点击“分享”，创建后的链接会统一显示在这里。"}
             </p>
             {hasFilters && (
               <Button
@@ -1255,7 +1325,7 @@ export default function ShareManagementPage() {
                 </colgroup>
                 <thead className="border-b border-app-border/75 bg-app-bg/50 text-xs text-tx-secondary">
                   <tr>
-                    <th className="px-4 py-3 font-medium">笔记</th>
+                    <th className="px-4 py-3 font-medium">分享内容</th>
                     <th className="px-2 py-3 font-medium">状态</th>
                     <th className="px-3 py-3 font-medium">权限 / 保护</th>
                     <th className="px-2 py-3 font-medium">访问</th>
@@ -1287,16 +1357,19 @@ export default function ShareManagementPage() {
                                 palette.wellClass,
                               )}
                             >
-                              {renderPermissionIcon(item.permission)}
+                              {renderShareIcon(item)}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <button
-                                title={item.noteTitle || "原笔记已删除"}
-                                className="block max-w-full truncate rounded text-left font-semibold text-tx-primary transition-colors hover:text-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
-                                onClick={() => void openNote(item)}
-                              >
-                                {item.noteTitle || "原笔记已删除"}
-                              </button>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <button
+                                  title={item.noteTitle || "原笔记已删除"}
+                                  className="block min-w-0 truncate rounded text-left font-semibold text-tx-primary transition-colors hover:text-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+                                  onClick={() => void openNote(item)}
+                                >
+                                  {item.noteTitle || "原笔记已删除"}
+                                </button>
+                                <DirectoryLinkTag item={item} />
+                              </div>
                               <p
                                 className="mt-0.5 flex items-center gap-1 truncate text-xs text-tx-tertiary"
                                 title={locationLabel}
@@ -1326,13 +1399,11 @@ export default function ShareManagementPage() {
                               : "bg-app-hover/80 text-tx-tertiary",
                           )}>
                             {item.hasPassword && <KeyRound size={11} />}
-                            {item.hasPassword ? "已设密码" : "无密码"}
+                            {shareProtectionLabel(item)}
                           </p>
                         </td>
                         <td className="px-2 py-2.5 text-xs tabular-nums text-tx-secondary">
-                          <div className="font-medium">
-                            {item.viewCount} / {item.maxViews ?? "不限"}
-                          </div>
+                          <div className="font-medium">{shareUsageText(item) ?? "不统计"}</div>
                           {viewPercent !== null && (
                             <div className="mt-1.5 h-1.5 w-16 overflow-hidden rounded-full bg-app-hover">
                               <div
@@ -1390,16 +1461,19 @@ export default function ShareManagementPage() {
                             palette.wellClass,
                           )}
                         >
-                          {renderPermissionIcon(item.permission)}
+                          {renderShareIcon(item)}
                         </span>
                         <div className="min-w-0">
-                          <button
-                            title={item.noteTitle || "原笔记已删除"}
-                            className="block max-w-full truncate rounded text-left text-[15px] font-semibold text-tx-primary transition-colors hover:text-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
-                            onClick={() => void openNote(item)}
-                          >
-                            {item.noteTitle || "原笔记已删除"}
-                          </button>
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <button
+                              title={item.noteTitle || "原笔记已删除"}
+                              className="block max-w-full truncate rounded text-left text-[15px] font-semibold text-tx-primary transition-colors hover:text-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+                              onClick={() => void openNote(item)}
+                            >
+                              {item.noteTitle || "原笔记已删除"}
+                            </button>
+                            <DirectoryLinkTag item={item} />
+                          </div>
                           <p className="mt-1 flex items-center gap-1 truncate text-xs text-tx-tertiary">
                             <Folder size={12} className="shrink-0 opacity-75" />
                             <span className="truncate">{locationLabel}</span>
@@ -1424,11 +1498,11 @@ export default function ShareManagementPage() {
                         )}
                       >
                         {item.hasPassword && <KeyRound size={12} />}
-                        {item.hasPassword ? "已设密码" : "无密码"}
+                        {shareProtectionLabel(item)}
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-app-hover/70 px-2.5 py-1 text-tx-secondary tabular-nums">
                         <Eye size={12} className="text-tx-tertiary" />
-                        <span>访问 {item.viewCount} / {item.maxViews ?? "不限"}</span>
+                        <span>{isNotebookInvite(item) ? shareUsageText(item) : `访问 ${shareUsageText(item) ?? "不统计"}`}</span>
                         {viewPercent !== null && (
                           <span className="ml-0.5 inline-block h-1.5 w-10 overflow-hidden rounded-full bg-app-border/70">
                             <span
@@ -1499,7 +1573,13 @@ export default function ShareManagementPage() {
         )}
       </div>
 
-      {editing && (
+      {editing?.resourceType === "notebook" && editing.notebookId && (
+        <NotebookShareDialog
+          notebook={{ id: editing.notebookId, name: editing.noteTitle || "", workspaceId: editing.workspaceId }}
+          onClose={() => { setEditing(null); void load(true); }}
+        />
+      )}
+      {editing && editing.resourceType !== "notebook" && (
         <ShareModal
           resourceType={editing.resourceType === "mindmap" ? "mindmap" : "note"}
           noteId={(editing.resourceType === "mindmap" ? editing.mindmapId : editing.noteId) || ""}
@@ -1508,6 +1588,7 @@ export default function ShareManagementPage() {
           onClose={() => { setEditing(null); void load(true); }}
         />
       )}
+      {folderUnlockDialog}
     </div>
   );
 }

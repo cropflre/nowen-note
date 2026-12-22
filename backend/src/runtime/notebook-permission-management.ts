@@ -2,6 +2,7 @@ import notebooksRouter from "../routes/notebooks.js";
 import { getDb } from "../db/schema.js";
 import { hasPermission, resolveNotebookPermission } from "../middleware/acl.js";
 import { notebookMembersRepository } from "../repositories/index.js";
+import { requireUnlockedBeforeMove } from "../services/folderUnlockRequirement.js";
 import {
   NotebookOwnershipTransferError,
   transferNotebookOwnership,
@@ -79,6 +80,9 @@ if (!runtime[INSTALL_KEY]) {
     const actorUserId = c.req.header("X-User-Id") || "";
     const notebookId = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
+    // 转交后目录会脱离上级，成为新所有者的顶层目录。
+    const locked = requireUnlockedBeforeMove(c, [`notebook:${notebookId}`], null);
+    if (locked) return locked;
 
     try {
       return c.json(transferNotebookOwnership({

@@ -126,34 +126,66 @@ export function resolvePasswordAuthorizedNotes(
   return authorized;
 }
 
+/** 从起点节点往上，由外到内列出各级带密码的目录节点（含起点自己）。 */
+function listProtectedFolderNodeIds(db: Database.Database, startWhere: string, ...params: unknown[]): string[] {
+  const folders = db.prepare(`
+    WITH RECURSIVE ancestors(id, parentId, resourceType, resourceId) AS (
+      SELECT id, parentId, resourceType, resourceId
+        FROM knowledge_tree_nodes
+       WHERE ${startWhere}
+      UNION
+      SELECT parent.id, parent.parentId, parent.resourceType, parent.resourceId
+        FROM knowledge_tree_nodes parent
+        JOIN ancestors child ON child.parentId = parent.id
+    )
+    SELECT ancestors.id AS nodeId
+      FROM ancestors
+     WHERE ancestors.resourceType = 'notebook'
+       AND EXISTS (SELECT 1 FROM notebook_passwords password WHERE password.notebookId = ancestors.resourceId)
+  `).all(...params) as Array<{ nodeId: string }>;
+  return folders.map((folder) => folder.nodeId).reverse();
+}
+
 /**
- * 笔记只有在其每一级加密祖先目录都已解锁时才可见。
+ * 列出资源自身和各级上级里带密码、但当前还没解锁的目录节点。
  * 没有统一知识树节点的旧数据继续按原权限规则处理，避免升级后误隐藏历史笔记。
  */
+export function listLockedFolderNodeIds(
+  db: Database.Database,
+  resourceId: string,
+  unlockedFolderNodeIds: Set<string>,
+  options: { includeDeleted?: boolean; resourceType?: "note" | "mindmap" | "notebook" } = {},
+): string[] {
+  return listProtectedFolderNodeIds(
+    db,
+    "resourceId = ? AND resourceType = ? AND (? = 1 OR isDeleted = 0)",
+    resourceId,
+    options.resourceType ?? "note",
+    options.includeDeleted ? 1 : 0,
+  ).filter((nodeId) => !unlockedFolderNodeIds.has(nodeId));
+}
+
+/**
+ * 内容移到 toParentId 下面之前还要解锁哪些目录：它会离开、但还没解锁的密码目录。
+ * 自己带的密码会跟着走，新位置同样在里面的那几级也没有离开，都不用解锁。
+ */
+export function listFoldersToUnlockBeforeMove(
+  db: Database.Database,
+  nodeId: string,
+  toParentId: string | null,
+  unlockedFolderNodeIds: Set<string>,
+): string[] {
+  const staying = new Set(toParentId ? listProtectedFolderNodeIds(db, "id = ?", toParentId) : []);
+  return listProtectedFolderNodeIds(db, "id = (SELECT parentId FROM knowledge_tree_nodes WHERE id = ?)", nodeId)
+    .filter((folderId) => !staying.has(folderId) && !unlockedFolderNodeIds.has(folderId));
+}
+
+/** 笔记只有在其每一级加密祖先目录都已解锁时才可见。 */
 export function canViewNoteThroughFolderPasswords(
   db: Database.Database,
   noteId: string,
   unlockedFolderNodeIds: Set<string>,
   options: { includeDeleted?: boolean; resourceType?: "note" | "mindmap" } = {},
 ): boolean {
-  const protectedAncestors = db.prepare(`
-    WITH RECURSIVE ancestors(id, parentId, resourceType, resourceId) AS (
-      SELECT id, parentId, resourceType, resourceId
-        FROM knowledge_tree_nodes
-       WHERE resourceId = ?
-         AND resourceType = ?
-         AND (? = 1 OR isDeleted = 0)
-      UNION
-      SELECT parent.id, parent.parentId, parent.resourceType, parent.resourceId
-        FROM knowledge_tree_nodes parent
-        JOIN ancestors child ON child.parentId = parent.id
-    )
-    SELECT DISTINCT ancestors.id AS nodeId
-      FROM ancestors
-      JOIN notebook_passwords password
-        ON ancestors.resourceType = 'notebook'
-       AND password.notebookId = ancestors.resourceId
-  `).all(noteId, options.resourceType ?? "note", options.includeDeleted ? 1 : 0) as Array<{ nodeId: string }>;
-
-  return protectedAncestors.every((folder) => unlockedFolderNodeIds.has(folder.nodeId));
+  return listLockedFolderNodeIds(db, noteId, unlockedFolderNodeIds, options).length === 0;
 }

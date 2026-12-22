@@ -9,6 +9,12 @@ on:
       - 'backend/src/services/notebookPublicationResources.ts'
       - 'backend/src/runtime/notebook-publication.ts'
       - 'backend/tests/notebook-publication-resources.test.ts'
+      - 'backend/tests/notebook-publication-locked-notes.test.ts'
+      - 'backend/src/lib/knowledgeTreePasswordAccess.ts'
+      - 'backend/src/services/folderUnlockRequirement.ts'
+      - 'backend/tests/notebook-publication-folder-unlock.test.ts'
+      - 'backend/tests/mindmap-folder-password.test.ts'
+      - 'backend/tests/folder-password-exits.test.ts'
       - 'frontend/src/lib/notebookPublicationApi.ts'
       - 'frontend/src/components/PublicNotebookView.tsx'
       - 'frontend/src/components/PublicKnowledgeResourceRenderer.tsx'
@@ -31,6 +37,12 @@ on:
       - 'backend/src/services/notebookPublicationResources.ts'
       - 'backend/src/runtime/notebook-publication.ts'
       - 'backend/tests/notebook-publication-resources.test.ts'
+      - 'backend/tests/notebook-publication-locked-notes.test.ts'
+      - 'backend/src/lib/knowledgeTreePasswordAccess.ts'
+      - 'backend/src/services/folderUnlockRequirement.ts'
+      - 'backend/tests/notebook-publication-folder-unlock.test.ts'
+      - 'backend/tests/mindmap-folder-password.test.ts'
+      - 'backend/tests/folder-password-exits.test.ts'
       - 'backend/tests/shared-knowledge-tree*.test.ts'
       - 'backend/tests/knowledge-tree.test.ts'
       - 'backend/tests/recycle-bin-capability-guard.test.ts'
@@ -69,6 +81,10 @@ jobs:
           node --import tsx --test tests/shared-knowledge-tree.test.ts
           node --import tsx --test tests/shared-knowledge-tree-boundary.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/notebook-publication-resources.test.ts
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/notebook-publication-locked-notes.test.ts
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/notebook-publication-folder-unlock.test.ts
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/mindmap-folder-password.test.ts
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/folder-password-exits.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/knowledge-tree.test.ts
           node --import tsx --test tests/recycle-bin-capability-guard.test.ts
 

@@ -7,6 +7,7 @@ import {
   listNoteTemplates,
   NoteTemplateError,
 } from "../services/noteTemplates.js";
+import { requireUnlocked } from "../services/folderUnlockRequirement.js";
 import { KnowledgeTreeError } from "../services/knowledgeTree.js";
 
 const app = new Hono();
@@ -48,6 +49,8 @@ app.get("/", (c) => {
 
 app.post("/from-note/:noteId", async (c) => {
   try {
+    const locked = requireUnlocked(c, "note", c.req.param("noteId"));
+    if (locked) return locked;
     const body = await c.req.json().catch(() => ({}));
     const template = await createNoteTemplateFromNote({
       userId: userIdOf(c),

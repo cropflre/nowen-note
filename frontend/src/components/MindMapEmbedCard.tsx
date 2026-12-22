@@ -21,6 +21,10 @@ import {
 } from "@/lib/mindMapSnapshot";
 import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
 import {
+  KNOWLEDGE_TREE_PASSWORD_LOCKED_EVENT,
+  KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT,
+} from "@/lib/knowledgeTreePassword";
+import {
   DOCUMENT_MINDMAP_CHANGED_EVENT,
   invalidateDocumentMindMapCache,
   loadDocumentMindMap,
@@ -134,6 +138,8 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
       if (alive) {
         setMap(null);
         setError(true);
+        setEditing(false);
+        setFullscreen(false);
         setCacheState({ source: "network" });
       }
     }).finally(() => {
@@ -157,11 +163,32 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
       }
       refresh();
     };
+    const onPasswordSessionChanged = () => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      refresh();
+    };
+    const onPasswordLocked = () => {
+      if (!mapId) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        void invalidateDocumentMindMapCache(mapId);
+        setMap(null);
+        setError(true);
+        setEditing(false);
+        setFullscreen(false);
+        setCacheState({ source: "network" });
+        return;
+      }
+      refresh();
+    };
     window.addEventListener("focus", refresh);
     window.addEventListener(DOCUMENT_MINDMAP_CHANGED_EVENT, onMindMapChanged as EventListener);
+    window.addEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, onPasswordSessionChanged);
+    window.addEventListener(KNOWLEDGE_TREE_PASSWORD_LOCKED_EVENT, onPasswordLocked);
     return () => {
       window.removeEventListener("focus", refresh);
       window.removeEventListener(DOCUMENT_MINDMAP_CHANGED_EVENT, onMindMapChanged as EventListener);
+      window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, onPasswordSessionChanged);
+      window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_LOCKED_EVENT, onPasswordLocked);
     };
   }, [mapId, visible]);
 
@@ -280,7 +307,7 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
   );
 
   const body = !mapId || error
-    ? <p role="status" className="flex items-center gap-2 text-sm text-tx-tertiary"><AlertTriangle size={15} />导图不存在、无权访问或数据无法读取</p>
+    ? <p role="status" className="flex items-center gap-2 text-sm text-tx-tertiary"><AlertTriangle size={15} />导图不存在、所在目录未解锁或无权访问</p>
     : loading || !visible
       ? <p className="text-sm text-tx-tertiary">正在加载思维导图…</p>
       : snapshot

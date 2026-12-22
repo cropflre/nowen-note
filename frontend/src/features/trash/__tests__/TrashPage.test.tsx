@@ -86,6 +86,46 @@ describe("independent trash center", () => {
     expect(host.querySelector('li [role="alert"]')?.textContent).toContain("内容已锁定");
   });
 
+  describe("locked notes the current user may delete", () => {
+    const locked = (id: string, extra: Partial<TrashItem> = {}) => item(id, "note", { isLocked: true, canDeletePermanently: false, canDeleteLocked: true, ...extra });
+    const description = () => String(mocks.confirm.mock.calls.at(-1)?.[0].description);
+
+    it("names the locked note in the confirmation and deletes it only after confirming", async () => {
+      mocks.list.mockResolvedValue({ items: [locked("锁定笔记")] });
+      mocks.confirm.mockResolvedValueOnce(false);
+      await render();
+      await click("永久删除 锁定笔记");
+      expect(description()).toContain("1 项已锁定");
+      expect(mocks.mutate).not.toHaveBeenCalled();
+      await click("永久删除 锁定笔记");
+      expect(mocks.mutate).toHaveBeenCalledWith("personal", "permanent", ["锁定笔记"], { includeLocked: true });
+    });
+
+    it("counts locked notes inside a selected folder and leaves other deletions unflagged", async () => {
+      mocks.list.mockResolvedValue({ items: [item("目录", "notebook"), locked("锁定子笔记", { originalParentId: "目录" }), item("普通笔记", "note")] });
+      await render();
+      await click("永久删除 目录");
+      expect(description()).toContain("2 项");
+      expect(description()).toContain("1 项已锁定");
+      expect(mocks.mutate).toHaveBeenLastCalledWith("personal", "permanent", ["目录"], { includeLocked: true });
+      await click("永久删除 普通笔记");
+      expect(description()).not.toContain("已锁定");
+      expect(mocks.mutate).toHaveBeenLastCalledWith("personal", "permanent", ["普通笔记"]);
+    });
+
+    it("allows locked notes in a batch and when emptying the trash", async () => {
+      mocks.list.mockResolvedValue({ items: [locked("锁定甲"), locked("锁定乙"), item("普通笔记", "note")] });
+      await render();
+      await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
+      await click("永久删除");
+      expect(description()).toContain("2 项已锁定");
+      expect(mocks.mutate).toHaveBeenCalledWith("personal", "permanent", ["锁定甲", "锁定乙", "普通笔记"], { includeLocked: true });
+      await click("清空回收站");
+      expect(description()).toContain("2 项已锁定");
+      expect(mocks.empty).toHaveBeenCalledWith("personal", { includeLocked: true });
+    });
+  });
+
   it("selects visible items and performs batch restore", async () => {
     await render();
     await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());

@@ -10,7 +10,9 @@ import {
 } from "../middleware/acl.js";
 import { NoteTransferError } from "./noteTransferError.js";
 import { buildFolderPlan, createTransferFolders, applyTransferHierarchy, trashTransferFolders } from "./noteTransferFolders.js";
+import { describeLockedFolder } from "./folderUnlockRequirement.js";
 import { resolveResourceKnowledgeAccess } from "./knowledgeCapabilities.js";
+import { listLockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess.js";
 import { isProtectedNotePayload } from "../lib/encryptedNotes.js";
 import { logAudit } from "./audit.js";
 import {
@@ -49,6 +51,8 @@ export interface NoteTransferRequest {
   includeTags?: boolean;
   expectedVersions?: Record<string, number>;
   actorConnectionId?: string;
+  /** 操作者已经解锁的密码目录；不传就当作都没解锁。 */
+  unlockedFolderNodeIds?: Set<string>;
 }
 
 export interface NoteTransferPreview {
@@ -346,6 +350,11 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
     }
     if (input.mode === "move" && note.isLocked) {
       addBlocker(blockers, "SOURCE_NOTE_LOCKED", "锁定笔记不能移动，请先解锁", note.id);
+    }
+    const [lockedFolder] = listLockedFolderNodeIds(db, note.id, input.unlockedFolderNodeIds ?? new Set());
+    if (lockedFolder) {
+      const { code, error } = describeLockedFolder(db, lockedFolder, input.actorUserId);
+      addBlocker(blockers, code, error, note.id);
     }
     const expectedVersion = input.expectedVersions?.[note.id];
     if (typeof expectedVersion === "number" && expectedVersion !== note.version) {

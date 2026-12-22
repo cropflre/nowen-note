@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -19,6 +19,10 @@ import {
 import { useTranslation } from "react-i18next";
 import { formatAppDate } from "@/lib/dateTime";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
+import {
+  KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT,
+  loadUnlockedFolderIds,
+} from "@/lib/knowledgeTreePassword";
 import { buildMindMapOverviewItems, getMindMapCreationLocations, type MindMapOverviewFilter } from "@/lib/mindMapOverview";
 import { loadMobileKnowledgeTreeRecentEntries } from "@/lib/mobileKnowledgeTree";
 import { MOTION_EASE, MOTION_SPRING, staggerDelay } from "@/lib/motion";
@@ -262,19 +266,29 @@ export default function MindMapOverview({
   const [parentId, setParentId] = useState<string | null>(null);
   const [boopHint, setBoopHint] = useState(false);
   const [recentEntries] = useState(() => loadMobileKnowledgeTreeRecentEntries());
+  const [unlockedFolderIds, setUnlockedFolderIds] = useState<Set<string>>(() => loadUnlockedFolderIds());
 
-  const locations = useMemo(() => getMindMapCreationLocations(treeNodes), [treeNodes]);
+  useEffect(() => {
+    const syncUnlocked = () => setUnlockedFolderIds(loadUnlockedFolderIds());
+    window.addEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, syncUnlocked);
+    return () => window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, syncUnlocked);
+  }, []);
+
+  const locations = useMemo(
+    () => getMindMapCreationLocations(treeNodes, unlockedFolderIds),
+    [treeNodes, unlockedFolderIds],
+  );
   const selectedParentId = parentId && locations.some((location) => location.id === parentId) ? parentId : null;
   const rows = useMemo(
-    () => buildMindMapOverviewItems(maps, treeNodes, recentEntries, query, filter),
-    [maps, treeNodes, recentEntries, query, filter],
+    () => buildMindMapOverviewItems(maps, treeNodes, recentEntries, query, filter, unlockedFolderIds),
+    [maps, treeNodes, recentEntries, query, filter, unlockedFolderIds],
   );
 
   const filterCounts = useMemo(() => ({
-    all: maps.length,
-    recent: buildMindMapOverviewItems(maps, treeNodes, recentEntries, "", "recent").length,
-    starred: maps.filter((m) => m.starred).length,
-  }), [maps, treeNodes, recentEntries]);
+    all: buildMindMapOverviewItems(maps, treeNodes, recentEntries, "", "all", unlockedFolderIds).length,
+    recent: buildMindMapOverviewItems(maps, treeNodes, recentEntries, "", "recent", unlockedFolderIds).length,
+    starred: buildMindMapOverviewItems(maps, treeNodes, recentEntries, "", "starred", unlockedFolderIds).length,
+  }), [maps, treeNodes, recentEntries, unlockedFolderIds]);
 
   const filterOptions: Array<{ value: MindMapOverviewFilter; label: string; icon: typeof Sparkles }> = [
     { value: "all", label: isZh ? "全部" : "All", icon: Sparkles },

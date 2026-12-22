@@ -11,6 +11,8 @@ export interface TrashItem {
   originalPathHidden: boolean;
   canRestore: boolean;
   canDeletePermanently: boolean;
+  /** 已锁定但有权删除，需用户确认后带 includeLocked 请求；旧服务端不返回此字段，仍按不可删处理。 */
+  canDeleteLocked?: boolean;
   isLocked: boolean;
   restoreIncludesAncestors: boolean;
 }
@@ -19,6 +21,8 @@ export interface TrashBatchResult {
   noteIds: string[];
   failures: Array<{ id: string; code: string; error: string }>;
 }
+
+export const isPermanentlyDeletable = (item: TrashItem): boolean => item.canDeletePermanently || item.canDeleteLocked === true;
 
 export function permanentSelection(items: TrashItem[], ids: string[]): TrashItem[] {
   const byId = new Map(items.map((item) => [item.id, item]));

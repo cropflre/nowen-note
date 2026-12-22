@@ -83,6 +83,58 @@ await t.test("locked descendants survive empty trash and prevent notebook FK cas
   assert.equal(result.failures.find((item) => item.id === parent.id)?.code, "TRASH_CONTAINER_NOT_EMPTY");
 });
 
+const lock = (note: { resourceId: string }) => db.prepare("UPDATE notes SET isLocked = 1 WHERE id = ?").run(note.resourceId);
+const lockState = (note: { resourceId: string }) => db.prepare("SELECT isLocked, isTrashed, version FROM notes WHERE id = ?").get(note.resourceId);
+const listed = (id: string, owner: Parameters<typeof listTrash>[0] = scope) => listTrash(owner).find((item) => item.id === id)!;
+
+await t.test("a confirmed permanent deletion removes locked notes together with their folder", () => {
+  const parent = create("Confirmed parent");
+  const note = create("Confirmed locked", "note", parent.id);
+  const sibling = create("Unlocked sibling", "note", parent.id);
+  const active = create("Active locked", "note");
+  lock(note);
+  lock(active);
+  trash(parent.id);
+  assert.deepEqual([listed(note.id).canDeletePermanently, listed(note.id).canDeleteLocked], [false, true]);
+  assert.deepEqual([listed(sibling.id).canDeletePermanently, listed(sibling.id).canDeleteLocked], [true, false]);
+
+  assert.equal(mutateTrash(scope, "permanent", [note.id]).failures[0]?.code, "TRASH_DELETE_FORBIDDEN");
+  assert.equal((lockState(note) as { isLocked: number }).isLocked, 1);
+
+  const result = mutateTrash(scope, "permanent", [parent.id, active.id], { includeLocked: true });
+  assert.deepEqual(result.failures.map((item) => [item.id, item.code]), [[active.id, "TRASH_ITEM_NOT_FOUND"]]);
+  assert.deepEqual(new Set(result.noteIds), new Set([note.resourceId, sibling.resourceId]));
+  assert.equal(deleted(parent.id), undefined);
+  assert.equal(lockState(note), undefined);
+  assert.deepEqual({ ...(lockState(active) as object), version: 0 }, { isLocked: 1, isTrashed: 0, version: 0 });
+});
+
+await t.test("confirmation never widens permissions and a refused deletion leaves the note locked", () => {
+  db.prepare("INSERT INTO workspaces (id, name, ownerId) VALUES ('locked-ws', 'Locked team', ?)").run(scope.userId);
+  for (const [id, role] of [[scope.userId, "owner"], ["trash-member", "editor"]]) {
+    db.prepare("INSERT INTO workspace_members (workspaceId, userId, role) VALUES ('locked-ws', ?, ?)").run(id, role);
+  }
+  const shared = create("Team locked", "note", null, "locked-ws");
+  lock(shared);
+  trash(shared.id);
+  const before = lockState(shared);
+  const member = { userId: "trash-member", workspaceId: "locked-ws" };
+  assert.deepEqual([listed(shared.id, member).canDeletePermanently, listed(shared.id, member).canDeleteLocked], [false, false]);
+  assert.equal(mutateTrash(member, "permanent", [shared.id], { includeLocked: true }).failures[0]?.code, "TRASH_DELETE_FORBIDDEN");
+  assert.deepEqual(lockState(shared), before);
+  assert.deepEqual(emptyTrash({ userId: scope.userId, workspaceId: "locked-ws" }, { includeLocked: true }).failures, []);
+  assert.equal(lockState(shared), undefined);
+
+  const retained = create("Locked with trashed file", "note");
+  lock(retained);
+  trash(retained.id);
+  db.prepare("INSERT INTO attachments (id, noteId, userId, filename, path, mimeType, size, trashedAt) VALUES ('locked-file', ?, ?, 'a.png', 'a.png', 'image/png', 1, datetime('now'))")
+    .run(retained.resourceId, scope.userId);
+  const retainedBefore = lockState(retained);
+  assert.equal(mutateTrash(scope, "permanent", [retained.id], { includeLocked: true }).failures[0]?.code, "ATTACHMENT_TRASH_RETAINED");
+  assert.deepEqual(lockState(retained), retainedBefore);
+});
+
 await t.test("scope and tombstone ACL checks block cross-user, cross-workspace and explicit-deny mutations", () => {
   db.prepare("INSERT INTO workspaces (id, name, ownerId) VALUES ('trash-ws', 'Trash team', ?)").run(scope.userId);
   for (const [id, role] of [[scope.userId, "owner"], ["trash-member", "editor"]]) {
@@ -129,6 +181,23 @@ await t.test("API validates batch requests, requires identity and never permanen
   assert.equal(response.status, 200);
   assert.equal((await response.json() as { failures: unknown[] }).failures.length, 1);
   assert.equal(deleted(active.id), 0);
+});
+
+await t.test("API deletes locked notes only with an explicit flag from a signed-in session", async () => {
+  const headers = { "X-User-Id": scope.userId, "Content-Type": "application/json" };
+  const batch = (body: object, extra: Record<string, string> = {}) => app.request("/api/trash/batch", { method: "POST", headers: { ...headers, ...extra }, body: JSON.stringify(body) });
+  const [first, second] = [create("API locked", "note"), create("API locked empty", "note")];
+  for (const note of [first, second]) { lock(note); trash(note.id); }
+  assert.equal((await batch({ action: "permanent", ids: [first.id], includeLocked: "1" })).status, 400);
+  assert.equal((await batch({ action: "permanent", ids: [first.id], includeLocked: true }, { "X-Auth-Mode": "api-token" })).status, 403);
+  assert.equal((await (await batch({ action: "permanent", ids: [first.id] })).json() as { failures: unknown[] }).failures.length, 1);
+  assert.equal(deleted(first.id), 1);
+  assert.deepEqual((await (await batch({ action: "permanent", ids: [first.id], includeLocked: true })).json() as { noteIds: string[] }).noteIds, [first.resourceId]);
+
+  await app.request("/api/trash", { method: "DELETE", headers });
+  assert.equal(deleted(second.id), 1);
+  await app.request("/api/trash?includeLocked=1", { method: "DELETE", headers });
+  assert.equal(deleted(second.id), undefined);
 });
 
 await t.test("folder deletion cannot cascade across a hidden descendant ACL", () => {

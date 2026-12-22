@@ -73,6 +73,22 @@ describe("API deletion queue reconciliation", () => {
     else await api.trash.empty("personal");
     expect(getQueue().map((item) => item.noteId)).toEqual(["protected-b"]);
   });
+
+  it("asks the server to delete locked notes only when the user confirmed it", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse({ succeededIds: [], noteIds: [], failures: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await api.trash.mutate("personal", "permanent", ["note:a"]);
+    await api.trash.mutate("personal", "permanent", ["note:a"], { includeLocked: true });
+    await api.trash.empty("personal");
+    await api.trash.empty("personal", { includeLocked: true });
+    const calls = fetchMock.mock.calls.map(([url, init]) => [new URL(url).search, init.body && JSON.parse(init.body)]);
+    expect(calls).toEqual([
+      ["?workspaceId=personal", { action: "permanent", ids: ["note:a"] }],
+      ["?workspaceId=personal", { action: "permanent", ids: ["note:a"], includeLocked: true }],
+      ["?workspaceId=personal", undefined],
+      ["?workspaceId=personal&includeLocked=1", undefined],
+    ]);
+  });
   beforeEach(() => {
     Object.assign(window, { nowenDesktop: { isDesktop: true } });
     localStorage.clear();

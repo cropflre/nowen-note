@@ -11,6 +11,7 @@ import {
   resolveResourceKnowledgeAccessForTombstone,
   type KnowledgeCapabilityName,
 } from "../services/knowledgeCapabilities.js";
+import { requireUnlocked, requireUnlockedBeforeMove } from "../services/folderUnlockRequirement.js";
 import { repairKnowledgeResourceProjectionIfStale } from "../services/knowledgeCapabilityProjectionRepair.js";
 
 const UUID_SEGMENT = "([0-9a-fA-F-]{36})";
@@ -195,7 +196,10 @@ export async function enforceKnowledgeNoteCapabilities(c: Context, next: Next) {
   if (method === "POST") {
     // Y.js, block-related and room lifecycle writes all mutate the note or its collaboration state.
     const checked = resourceAccess("note", noteId, userId, "canEdit");
-    return checked.allowed ? next() : forbidden(c, "canEdit", checked.access.nodeId);
+    if (!checked.allowed) return forbidden(c, "canEdit", checked.access.nodeId);
+    // 副本和拆分会把正文带进别的笔记。协同编辑的写入不拦，否则会丢掉没存完的修改。
+    const copiesContent = /\/(?:duplicate|split)(?:\/|$)/.test(path);
+    return (copiesContent && requireUnlocked(c, "note", noteId)) || next();
   }
 
   if (method !== "PUT" && method !== "PATCH") return next();
@@ -222,6 +226,8 @@ export async function enforceKnowledgeNoteCapabilities(c: Context, next: Next) {
   if (typeof body.notebookId === "string" && body.notebookId) {
     const target = resourceAccess("notebook", body.notebookId, userId, "canCreate");
     if (!target.allowed) return forbidden(c, "canCreate", target.access.nodeId);
+    const locked = requireUnlockedBeforeMove(c, [`note:${noteId}`], target.access.nodeId);
+    if (locked) return locked;
   }
   return next();
 }
@@ -285,9 +291,14 @@ export async function enforceKnowledgeNotebookCapabilities(c: Context, next: Nex
   const capability: KnowledgeCapabilityName = moving ? "canMove" : "canEdit";
   const checked = resourceAccess("notebook", notebookId, userId, capability);
   if (!checked.allowed) return forbidden(c, capability, checked.access.nodeId);
+  let toParentId: string | null | undefined;
   if (moving && typeof body.parentId === "string" && body.parentId) {
     const target = resourceAccess("notebook", body.parentId, userId, "canCreate");
     if (!target.allowed) return forbidden(c, "canCreate", target.access.nodeId);
+    toParentId = target.access.nodeId;
+  } else if (body.parentId === null && /\/move\/?$/.test(path)) {
+    toParentId = null; // 移到最外层；普通修改接口里的 null 表示不改位置
   }
-  return next();
+  const locked = toParentId === undefined ? null : requireUnlockedBeforeMove(c, [checked.access.nodeId], toParentId);
+  return locked || next();
 }

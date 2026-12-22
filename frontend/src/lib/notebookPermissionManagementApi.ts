@@ -1,4 +1,5 @@
 import { getBaseUrl } from "@/lib/api.impl";
+import { folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 import type { NotebookMember } from "@/types";
 
 export interface NotebookPermissionSummary {
@@ -32,6 +33,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...folderUnlockRequestHeaders(),
       ...(init.headers || {}),
     },
   });

@@ -17,11 +17,15 @@ export const mindMapsApi = {
     const qs = ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : "";
     return request<MindMap>(`/mindmaps${qs}`, { method: "POST", body: JSON.stringify(data) });
   },
-  updateMindMap: (
+  updateMindMap: async (
     id: string,
     data: { title?: string; data?: string; expectedUpdatedAt?: string },
-  ) =>
-    request<MindMap>(`/mindmaps/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  ) => {
+    const saved = await request<MindMap>(`/mindmaps/${id}`, { method: "PUT", body: JSON.stringify(data) });
+    return data.data !== undefined && saved.data === undefined
+      ? { ...saved, data: data.data }
+      : saved;
+  },
   deleteMindMap: (id: string) => request(`/mindmaps/${id}`, { method: "DELETE" }),
   deleteMindMapPermanently: (id: string) => request(`/mindmaps/${id}/permanent`, { method: "DELETE" }),
   toggleStarMindMap: (id: string) => request<MindMap>(`/mindmaps/${id}/star`, { method: "PATCH" }),

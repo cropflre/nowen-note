@@ -120,6 +120,8 @@ Desktop uses the embedded backend Sync V2 engine; Android uses its native SQLite
 
 ### 5.2 永久删除
 
+> 回收站页面使用 `/api/trash`，用户确认后可以连同锁定笔记一起删除，见 [统一回收站](./developer/trash-center.md)。以下为旧接口流程，仍保护锁定笔记。
+
 **后端流程：**
 
 1. 前端发送 `DELETE /api/notes/:id`

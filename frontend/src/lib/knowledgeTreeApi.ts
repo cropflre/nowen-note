@@ -111,11 +111,11 @@ function token(): string {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers || {});
+async function request<T>(path: string, init: Omit<RequestInit, "headers"> = {}): Promise<T> {
+  const headers = new Headers(folderUnlockRequestHeaders());
   const bearer = token();
   if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
-  if (init.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (init.body !== undefined) headers.set("Content-Type", "application/json");
   const response = await fetch(`${apiBase()}${path}`, { ...init, headers, cache: "no-store" });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -145,16 +145,11 @@ function withDisplaySort(result: KnowledgeTreeResponse): KnowledgeTreeResponse {
 
 export const knowledgeTreeApi = {
   list(includeDeleted = false) {
-    return request<KnowledgeTreeResponse>(`/?${workspaceQuery(includeDeleted)}`, {
-      headers: folderUnlockRequestHeaders(),
-    }).then(withDisplaySort);
+    return request<KnowledgeTreeResponse>(`/?${workspaceQuery(includeDeleted)}`).then(withDisplaySort);
   },
 
   listForWorkspace(workspaceId: string, includeDeleted = false) {
-    return request<KnowledgeTreeResponse>(
-      `/?${workspaceQuery(includeDeleted, workspaceId)}`,
-      { headers: folderUnlockRequestHeaders() },
-    ).then(withDisplaySort);
+    return request<KnowledgeTreeResponse>(`/?${workspaceQuery(includeDeleted, workspaceId)}`).then(withDisplaySort);
   },
 
   listShared() {

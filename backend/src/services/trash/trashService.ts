@@ -22,10 +22,14 @@ export interface TrashItem {
   originalPathHidden: boolean;
   canRestore: boolean;
   canDeletePermanently: boolean;
+  /** 笔记被手动锁定，但当前用户有权永久删除：需在请求里带 includeLocked 确认。旧客户端只看上一个字段，仍按不可删处理。 */
+  canDeleteLocked: boolean;
   isLocked: boolean;
   restoreIncludesAncestors: boolean;
 }
 type Scope = { userId: string; workspaceId: string | null };
+/** includeLocked：用户已确认连同锁定笔记一起永久删除。只跳过锁定保护，不放宽任何权限。 */
+type PermanentDeleteOptions = { includeLocked?: boolean };
 
 function readNodes(scope: Scope): KnowledgeTreeNode[] {
   return listKnowledgeTree({ ...scope, includeDeleted: true });
@@ -58,12 +62,13 @@ export function listTrash(scope: Scope): TrashItem[] {
       actualAncestors.push(parent);
     }
     const deletedAncestors = actualAncestors.filter((parent) => parent.isDeleted);
-    let canDeletePermanently = node.access.capabilities.canDelete;
+    let hasDeletePermission = node.access.capabilities.canDelete;
     if (node.resourceType === "note") {
-      canDeletePermanently &&= !node.isLocked && hasPermission(resolveTrashedNotePermission(node.resourceId, scope.userId).permission, "manage");
+      hasDeletePermission &&= hasPermission(resolveTrashedNotePermission(node.resourceId, scope.userId).permission, "manage");
     } else if (node.resourceType === "mindmap") {
-      canDeletePermanently &&= canManageResource(node.userId, node.workspaceId, scope.userId);
+      hasDeletePermission &&= canManageResource(node.userId, node.workspaceId, scope.userId);
     }
+    const lockedNote = node.resourceType === "note" && !!node.isLocked;
     return {
       id: node.id, resourceId: node.resourceId,
       resourceType: node.noteType === "sheet" ? "sheet" : node.resourceType as TrashResourceType,
@@ -71,7 +76,9 @@ export function listTrash(scope: Scope): TrashItem[] {
       originalParentId: node.parentId, originalPath: path.map((parent) => parent.title),
       originalPathHidden: actualAncestors.some((parent) => !byId.has(parent.id) && !parent.id.startsWith("notebook:__nowen_root_documents__:")),
       canRestore: node.access.capabilities.canDelete && deletedAncestors.every((parent) => resolveKnowledgeNodeAccess(parent.id, scope.userId, getDb(), { includeDeleted: true }).capabilities.canDelete),
-      canDeletePermanently, isLocked: !!node.isLocked,
+      canDeletePermanently: hasDeletePermission && !lockedNote,
+      canDeleteLocked: hasDeletePermission && lockedNote,
+      isLocked: !!node.isLocked,
       restoreIncludesAncestors: deletedAncestors.length > 0,
     };
   }).sort((a, b) => (b.deletedAt || "").localeCompare(a.deletedAt || "") || a.id.localeCompare(b.id));
@@ -123,15 +130,15 @@ export function permanentlyDeleteTrashItem(scope: Scope, id: string): void {
   deleteTrashedNode(scope, node, item);
 }
 
-function deleteTrashedNode(scope: Scope, node: KnowledgeTreeNode, item: TrashItem, deferReclaim = false): number {
-  if (!item.canDeletePermanently) throw new KnowledgeTreeError("TRASH_DELETE_FORBIDDEN", 403, "内容已锁定或没有永久删除权限");
+function deleteTrashedNode(scope: Scope, node: KnowledgeTreeNode, item: TrashItem, deferReclaim = false, includeLocked = false): number {
+  if (!item.canDeletePermanently && !(includeLocked && item.canDeleteLocked)) throw new KnowledgeTreeError("TRASH_DELETE_FORBIDDEN", 403, "内容已锁定或没有永久删除权限");
   const db = getDb();
   // Never let legacy notebook FK cascades bypass a descendant's ACL or lock.
   // Children must pass their own lifecycle operation before a container is removed.
   if (db.prepare("SELECT 1 FROM knowledge_tree_nodes WHERE parentId = ? LIMIT 1").get(node.id)) {
     throw new KnowledgeTreeError("TRASH_CONTAINER_NOT_EMPTY", 409, "请先永久删除其中的内容；受保护内容将保留所在目录");
   }
-  if (node.resourceType === "note") return permanentlyDeleteNote(node.resourceId, scope.userId, deferReclaim);
+  if (node.resourceType === "note") return permanentlyDeleteNote(node.resourceId, scope.userId, deferReclaim, includeLocked);
   else if (node.resourceType === "mindmap") permanentlyDeleteMindmap(node.resourceId, scope.userId);
   else {
     if (db.prepare("SELECT 1 FROM notebooks WHERE parentId = ? UNION ALL SELECT 1 FROM notes WHERE notebookId = ? LIMIT 1")
@@ -150,7 +157,7 @@ export interface TrashBatchResult {
   failures: Array<{ id: string; code: string; error: string }>;
 }
 
-export function mutateTrash(scope: Scope, action: "restore" | "permanent", requestedIds: string[]): TrashBatchResult {
+export function mutateTrash(scope: Scope, action: "restore" | "permanent", requestedIds: string[], options: PermanentDeleteOptions = {}): TrashBatchResult {
   const nodes = readNodes(scope);
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const itemsById = new Map(listTrash(scope).map((item) => [item.id, item]));
@@ -174,7 +181,7 @@ export function mutateTrash(scope: Scope, action: "restore" | "permanent", reque
       if (!node || !item) throw new KnowledgeTreeError("TRASH_ITEM_NOT_FOUND", 404, "内容不在当前回收站或无访问权限");
       if (action === "restore") {
         if (!restored.has(id)) restoreTrashedNode(scope, node, byId).forEach((value) => restored.add(value));
-      } else freedBytesEstimate += deleteTrashedNode(scope, node, item, true);
+      } else freedBytesEstimate += deleteTrashedNode(scope, node, item, true, options.includeLocked === true);
       result.succeededIds.push(id);
       if (action === "permanent" && byId.get(id)?.resourceType === "note") result.noteIds.push(byId.get(id)!.resourceId);
     } catch (error) {
@@ -186,6 +193,6 @@ export function mutateTrash(scope: Scope, action: "restore" | "permanent", reque
   return result;
 }
 
-export function emptyTrash(scope: Scope): TrashBatchResult {
-  return mutateTrash(scope, "permanent", listTrash(scope).map((item) => item.id));
+export function emptyTrash(scope: Scope, options: PermanentDeleteOptions = {}): TrashBatchResult {
+  return mutateTrash(scope, "permanent", listTrash(scope).map((item) => item.id), options);
 }

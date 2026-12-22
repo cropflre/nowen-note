@@ -461,13 +461,14 @@ export function installMobileLocalKnowledgeTreeBridge(
         const item:TrashItem={id:node.id,resourceId:node.resourceId,resourceType:node.resourceType as "note"|"notebook",title:node.title,
           contentFormat:node.contentFormat||null,deletedAt:(node as KnowledgeTreeNode & {deletedAt?:string|null}).deletedAt||null,originalParentId:node.parentId,originalPath:path.map((item)=>item.title),
           originalPathHidden:false,canRestore:!!node.access?.capabilities.canDelete,canDeletePermanently:existing?.canDeletePermanently===true && !pending,
+          canDeleteLocked:existing?.canDeleteLocked===true && !pending,
           isLocked:!!node.isLocked,restoreIncludesAncestors:path.some((item)=>!!item.isDeleted)};
         if(existing) Object.assign(existing,item);else items.push(item);
       }
       return {items};
     };
-    api.trash.mutate=async(workspaceId,action,ids)=>{
-      if(workspaceId!=="personal" || action!=="restore" || !db || getCurrentWorkspace()!=="personal") return originalTrash.mutate(workspaceId,action,ids);
+    api.trash.mutate=async(workspaceId,action,ids,options)=>{
+      if(workspaceId!=="personal" || action!=="restore" || !db || getCurrentWorkspace()!=="personal") return originalTrash.mutate(workspaceId,action,ids,options);
       const succeededIds:string[]=[],restored=new Set<string>(),failures:Array<{id:string;code:string;error:string}>=[];
       const {nodes}=await target.listForWorkspace("personal",true),byId=new Map(nodes.map((node)=>[node.id,node]));
       for(const id of [...new Set(ids)]) {
