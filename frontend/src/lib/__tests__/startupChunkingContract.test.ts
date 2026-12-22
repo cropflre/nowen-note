@@ -17,7 +17,6 @@ describe("startup chunking contract", () => {
       "LazyNavRailRuntime.tsx",
       "LazyNoteListRuntime.tsx",
       "LazyEditorSplitViewRuntime.tsx",
-      "LazyTaskCenterRuntime.tsx",
       "LazyFileManagerRuntime.tsx",
       "LazyNotebookShareJoinViewRuntime.tsx",
     ]) {

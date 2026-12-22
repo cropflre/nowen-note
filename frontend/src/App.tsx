@@ -45,7 +45,6 @@ import { PluginEditorSidebarHost } from "@/components/PluginEditorSidebarHost";
 import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
 import BuiltinModuleView from "@/components/BuiltinModuleView";
-import TaskCenter from "@/components/TaskCenter";
 import TrashPage from "@/features/trash/TrashPage";
 import type { MindMapCenterProps } from "@/components/MindMapEditor";
 import SheetEditor from "@/components/SheetEditor";
@@ -1245,7 +1244,7 @@ function AppLayout() {
         <div className={TASK_VIEW_SHELL_CLASS}>
           {/* 移动端顶栏 */}
           <MobileTopBar />
-          <TaskCenter />
+          <BuiltinModuleView id="tasks" />
         </div>
       ) : isMindMapView ? (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">

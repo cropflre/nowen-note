@@ -141,10 +141,6 @@ export default defineConfig(({ mode }) => ({
         replacement: path.resolve(__dirname, "./src/components/LazyEditorSplitViewRuntime.tsx"),
       },
       {
-        find: /^@\/components\/TaskCenter$/,
-        replacement: path.resolve(__dirname, "./src/components/LazyTaskCenterRuntime.tsx"),
-      },
-      {
         find: /^@\/components\/FileManager$/,
         replacement: path.resolve(__dirname, "./src/components/LazyFileManagerRuntime.tsx"),
       },
