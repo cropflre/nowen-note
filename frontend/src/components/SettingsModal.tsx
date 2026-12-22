@@ -71,7 +71,7 @@ import {
 
 type TabId = SettingsTabId;
 
-interface SettingsModalProps {
+export interface SettingsModalProps {
   onClose: () => void;
   defaultTab?: TabId;
   defaultPreferencesPage?: "navigation";

@@ -6,15 +6,16 @@ import { BUILTIN_MODULES, type BuiltinModuleId } from "@/lib/builtinModules";
 import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
 
 // Kept across mounts, so returning to a module does not show the placeholder again.
-const loaded = new Map<BuiltinModuleId, LazyExoticComponent<ComponentType<any>>>();
+type Load = () => Promise<{ default: ComponentType<any> }>;
+const loaded = new Map<Load, LazyExoticComponent<ComponentType<any>>>();
 
-function moduleComponent(id: BuiltinModuleId) {
-  let component = loaded.get(id);
-  if (!component) loaded.set(id, component = lazy(BUILTIN_MODULES[id].load!));
+function lazyComponent(load: Load) {
+  let component = loaded.get(load);
+  if (!component) loaded.set(load, component = lazy(load));
   return component;
 }
 
-class ModuleErrorBoundary extends React.Component<{ id: BuiltinModuleId; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class ModuleErrorBoundary extends React.Component<{ id: string; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
@@ -38,18 +39,22 @@ function DialogFrame({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-/** Opens a built-in module: downloads it on first use, and keeps a failure inside its own page with a retry. */
-export default function BuiltinModuleView<Props extends object = object>({ id, dialog = false, ...props }: {
-  id: BuiltinModuleId;
+interface LoadOptions {
   /** "background" loads a dialog nobody has opened yet, so it stays silent. */
   dialog?: boolean | "background";
-} & Props) {
+}
+
+/** Downloads a page or dialog on first use, and keeps a failure inside its own place with a retry. */
+export function LoadOnDemand<Props extends object = object>({ id, name, load, dialog = false, ...props }: {
+  id: string;
+  name: string;
+  load: Load;
+} & LoadOptions & Props) {
   const { t } = useTranslation();
   const [attempt, setAttempt] = useState(0);
-  const name = t(BUILTIN_MODULES[id].labelKey);
-  const Module = moduleComponent(id);
+  const Module = lazyComponent(load);
   // React keeps a failed lazy component failed, so a retry has to start from a new one.
-  const retry = () => { loaded.delete(id); setAttempt((value) => value + 1); };
+  const retry = () => { loaded.delete(load); setAttempt((value) => value + 1); };
   const onClose = (props as { onClose?: () => void }).onClose;
   const framed = (content: ReactNode) => dialog === "background" ? null : dialog ? <DialogFrame label={name}>{content}</DialogFrame> : content;
   return (
@@ -70,4 +75,11 @@ export default function BuiltinModuleView<Props extends object = object>({ id, d
       </Suspense>
     </ModuleErrorBoundary>
   );
+}
+
+/** Opens a built-in module from the registry. */
+export default function BuiltinModuleView<Props extends object = object>({ id, ...props }: { id: BuiltinModuleId } & LoadOptions & Props) {
+  const { t } = useTranslation();
+  const { labelKey, load } = BUILTIN_MODULES[id];
+  return <LoadOnDemand key={id} id={id} name={t(labelKey)} load={load!} {...props} />;
 }

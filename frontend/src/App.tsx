@@ -19,7 +19,7 @@ import CommentManagementCenter from "@/components/CommentManagementCenter";
 import { openNoteComment } from "@/lib/noteCommentNavigation";
 import { openWorkspaceIssue, parseIssueAppPath } from "@/lib/workspaceIssueNavigation";
 import NavRail from "@/components/NavRail";
-import SettingsModal from "@/components/SettingsModal";
+import type { SettingsModalProps } from "@/components/SettingsModal";
 import { useRailMode } from "@/hooks/useRailMode";
 import { useMobileRailHidden } from "@/hooks/useMobileRailHidden";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
@@ -43,9 +43,11 @@ import { NovelStudioHost } from "@/components/novel-studio/NovelStudioHost";
 import { PluginEditorSidebarHost } from "@/components/PluginEditorSidebarHost";
 import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
-import BuiltinModuleView from "@/components/BuiltinModuleView";
+import BuiltinModuleView, { LoadOnDemand } from "@/components/BuiltinModuleView";
 import type { MindMapCenterProps } from "@/components/MindMapEditor";
 import SheetEditor from "@/components/SheetEditor";
+// 设置包含备份、同步、AI 等全部管理页面，是启动包里最大的一块，打开时才加载。
+const loadSettings = () => import("@/components/SettingsModal");
 // Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
 const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
 import SharedNoteView from "@/components/SharedNoteView";
@@ -1440,7 +1442,11 @@ function AppLayout() {
 
       <AnimatePresence>
         {settingsOpen && (
-          <SettingsModal
+          <LoadOnDemand<SettingsModalProps>
+            id="settings"
+            name={t("sidebar.settings")}
+            load={loadSettings}
+            dialog
             defaultTab={settingsTab}
             defaultPreferencesPage={settingsPreferencesPage}
             onClose={() => { setSettingsOpen(false); setSettingsPreferencesPage(undefined); }}

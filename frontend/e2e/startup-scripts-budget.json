@@ -1,5 +1,5 @@
 {
   "description": "真实浏览器从打开应用到笔记列表可用实际下载的脚本。baseline 是 v1.6.7 按需加载之前的数值，max 是现在不能超过的上限。",
   "baseline": { "files": 116, "rawBytes": 10231781, "gzipBytes": 3088355 },
-  "max": { "files": 120, "rawBytes": 10436000, "gzipBytes": 3150000 }
+  "max": { "files": 160, "rawBytes": 9250000, "gzipBytes": 2860000 }
 }
