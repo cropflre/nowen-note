@@ -157,7 +157,8 @@ function build() {
     : [source, "--bundle", "--platform=node", "--format=esm", `--outfile=${manifest.main}`];
   const localEsbuild = path.join(cwd, "node_modules", "esbuild", "bin", "esbuild");
   const result = fs.existsSync(localEsbuild)
-    ? spawnSync(process.execPath, [localEsbuild, ...arguments_], { cwd, stdio: "inherit" })
+    // esbuild's installer replaces this script with the native binary, except on Windows.
+    ? spawnSync(...(process.platform === "win32" ? [process.execPath, [localEsbuild, ...arguments_]] : [localEsbuild, arguments_]), { cwd, stdio: "inherit" })
     : spawnSync(process.platform === "win32" ? "npx.cmd" : "npx", ["esbuild", ...arguments_], { cwd, stdio: "inherit", shell: process.platform === "win32" });
   if (result.error) fail(`build failed: ${result.error.message}`);
   if (result.status !== 0) process.exit(result.status || 1);
