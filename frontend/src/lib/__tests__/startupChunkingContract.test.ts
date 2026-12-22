@@ -20,7 +20,6 @@ describe("startup chunking contract", () => {
       "LazyTaskCenterRuntime.tsx",
       "LazyDiaryCenterRuntime.tsx",
       "LazyFileManagerRuntime.tsx",
-      "LazyShareManagementPageRuntime.tsx",
       "LazyNotebookShareJoinViewRuntime.tsx",
     ]) {
       expect(config).toContain(runtime);

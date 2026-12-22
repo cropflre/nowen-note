@@ -54,7 +54,6 @@ const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
 import AIChatPanel from "@/components/AIChatPanel";
 import DiaryCenter from "@/components/DiaryCenter";
 import FileManager from "@/components/FileManager";
-import ShareManagementPage from "@/components/ShareManagementPage";
 import SharedNoteView from "@/components/SharedNoteView";
 import NotebookShareJoinView from "@/components/NotebookShareJoinView";
 import McpOAuthConsent from "@/components/McpOAuthConsent";
@@ -1287,7 +1286,7 @@ function AppLayout() {
       ) : isSharesView ? (
         <div className="flex-1 min-h-0 flex min-w-0 flex-col overflow-hidden">
           <MobileTopBar />
-          <ShareManagementPage />
+          <BuiltinModuleView id="shares" />
         </div>
       ) : (
         <div

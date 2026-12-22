@@ -36,7 +36,7 @@ export const BUILTIN_MODULES = defineModules({
   tasks: { labelKey: "sidebar.tasks", icon: ListTodo, feature: "tasks", offline: true, presets: ["office", "personal"] },
   mindmaps: { labelKey: "sidebar.mindMaps", icon: BrainCircuit, load: () => import("@/components/MindMapEditor"), feature: "mindmaps", offline: true, presets: ["knowledge"] },
   "ai-chat": { labelKey: "sidebar.aiChat", icon: Sparkles, offline: false, presets: ["knowledge"] },
-  shares: { labelKey: "sidebar.shareManagement", icon: Link2, offline: false, presets: ["office"] },
+  shares: { labelKey: "sidebar.shareManagement", icon: Link2, load: () => import("@/components/ShareManagementPage"), offline: false, presets: ["office"] },
   finance: { labelKey: "sidebar.finance", icon: Wallet, load: () => import("@/features/finance/FinancePage"), offline: false, presets: ["personal"] },
   apps: { labelKey: "pluginApps.title", icon: Blocks, load: () => import("@/components/PluginApps"), offline: false, presets: [] },
   trash: { labelKey: "sidebar.trash", icon: Trash2, offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
