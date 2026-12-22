@@ -51,7 +51,6 @@ import SheetEditor from "@/components/SheetEditor";
 // Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
 const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
 import AIChatPanel from "@/components/AIChatPanel";
-import FileManager from "@/components/FileManager";
 import SharedNoteView from "@/components/SharedNoteView";
 import NotebookShareJoinView from "@/components/NotebookShareJoinView";
 import McpOAuthConsent from "@/components/McpOAuthConsent";
@@ -1279,7 +1278,7 @@ function AppLayout() {
       ) : isFilesView ? (
         <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
           <MobileTopBar />
-          <FileManager />
+          <BuiltinModuleView id="files" />
         </div>
       ) : isSharesView ? (
         <div className="flex-1 min-h-0 flex min-w-0 flex-col overflow-hidden">

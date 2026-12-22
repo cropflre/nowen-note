@@ -141,10 +141,6 @@ export default defineConfig(({ mode }) => ({
         replacement: path.resolve(__dirname, "./src/components/LazyEditorSplitViewRuntime.tsx"),
       },
       {
-        find: /^@\/components\/FileManager$/,
-        replacement: path.resolve(__dirname, "./src/components/LazyFileManagerRuntime.tsx"),
-      },
-      {
         find: /^@\/components\/NotebookShareJoinView$/,
         replacement: path.resolve(__dirname, "./src/components/LazyNotebookShareJoinViewRuntime.tsx"),
       },
