@@ -14,6 +14,7 @@ export type SettingsTabId =
   | "users"
   | "workspaces"
   | "extensions"
+  | "diagnostics"
   | "logs"
   | "download"
   | "ecosystem"
@@ -181,6 +182,15 @@ export const SETTINGS_TAB_META: Record<SettingsTabId, SettingsTabMeta> = {
     activeBar: "bg-purple-500",
     heroGlow: "from-purple-500/12 via-pink-500/6 to-transparent",
     keywords: ["扩展", "插件", "运行时", "策略", "extensions", "plugins", "runtime"],
+  },
+  diagnostics: {
+    group: "system",
+    motion: "bounce",
+    badgeTone: "from-emerald-500/20 to-sky-500/20 text-emerald-600 ring-emerald-500/25 dark:text-emerald-300",
+    activeText: "text-emerald-600 dark:text-emerald-300",
+    activeBar: "bg-emerald-500",
+    heroGlow: "from-emerald-500/12 via-sky-500/6 to-transparent",
+    keywords: ["诊断", "故障", "检查", "连接", "健康", "报告", "diagnostics", "health", "report", "troubleshoot"],
   },
   logs: {
     group: "system",

@@ -80,6 +80,8 @@ export interface SyncErrorDiagnostic {
 
 export interface SyncDiagnostics {
   offline?: OfflineReadiness;
+  /** 本机数据库占用；旧版后端不返回。 */
+  localDatabase?: { sizeBytes: number };
   profileId: string | null;
   serverUrl: string | null;
   deviceId: string | null;

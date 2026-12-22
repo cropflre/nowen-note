@@ -7455,11 +7455,11 @@
       },
       "office": {
         "name": "辦公協作",
-        "description": "加上任務、事項、檔案、分享和通知"
+        "description": "加上待辦事項、議題、檔案、分享和通知"
       },
       "personal": {
         "name": "個人生活",
-        "description": "加上日記、任務和財務"
+        "description": "加上每日記錄、待辦事項和財務"
       },
       "full": {
         "name": "全部功能",
@@ -8290,6 +8290,113 @@
       "revertConfirm": "確定撤銷「{{filename}}」匯入的 {{count}} 筆流水？這些流水會被軟刪除且賬戶餘額自動回滾，撤銷後可重新匯入。",
       "revertedToast": "已撤銷批次，回滾 {{count}} 筆流水",
       "batchStats": "入賬 {{imported}} · 重複 {{dup}} · 跳過 {{neutral}}"
+    }
+  },
+  "diagnostics": {
+    "tab": "診斷",
+    "checking": "正在檢查…",
+    "loadFailed": "檢查沒有完成，請重新檢查",
+    "summaryOk": "沒有發現問題",
+    "summaryProblems": "有 {{count}} 項需要留意",
+    "refresh": "重新檢查",
+    "adminTitle": "伺服器（僅管理員可見）",
+    "syncRequested": "已開始同步，結果會在幾秒後更新",
+    "actionFailed": "操作沒有成功，請稍後再試",
+    "checkRateLimited": "剛檢查過，請一分鐘後再試",
+    "status": {
+      "ok": "正常",
+      "attention": "注意",
+      "error": "異常",
+      "unknown": "未知"
+    },
+    "items": {
+      "version": "版本",
+      "login": "登入狀態",
+      "server": "伺服器連線",
+      "localDatabase": "本機資料",
+      "pending": "待推送的修改",
+      "attachments": "附件",
+      "conflicts": "未處理的衝突",
+      "lastSync": "上次同步",
+      "databaseCheck": "資料庫檢查",
+      "dataDir": "資料目錄剩餘空間",
+      "attachmentStorage": "附件儲存",
+      "backup": "最近一次備份"
+    },
+    "actions": {
+      "syncNow": "立即同步",
+      "retryAttachments": "重試附件",
+      "relogin": "重新登入",
+      "openConflicts": "開啟衝突中心",
+      "runDatabaseCheck": "開始檢查"
+    },
+    "report": {
+      "open": "匯出診斷報告",
+      "title": "診斷報告預覽",
+      "privacy": "只包含版本、狀態、數量和時間，不含筆記正文、標題、檔名、信箱、密碼、權杖和伺服器位址。",
+      "save": "儲存檔案",
+      "copy": "複製內容",
+      "saved": "已儲存 {{name}}",
+      "saveFailed": "儲存失敗，可以改用「複製內容」"
+    },
+    "messages": {
+      "versionOk": "用戶端 {{client}}，伺服器 {{server}}",
+      "versionClientOnly": "用戶端 {{client}}，暫時取不到伺服器版本",
+      "versionMismatch": "用戶端 {{client}}，伺服器 {{server}}，版本相差較大，建議升級到相同版本",
+      "loginOk": "登入有效",
+      "loginExpired": "登入已過期。重新登入後會繼續同步，本機的修改不會遺失",
+      "loginLocal": "目前只使用本機，沒有登入伺服器",
+      "loginUnknown": "連不上伺服器，暫時無法確認",
+      "serverOk": "連線正常，回應用時 {{ms}} 毫秒",
+      "serverSlow": "能連上，但回應較慢（{{ms}} 毫秒）",
+      "serverNotConfigured": "沒有設定同步伺服器，筆記只儲存在這台裝置",
+      "deviceOffline": "這台裝置沒有連接網路。修改會先儲存在本機，連網後再同步",
+      "serverBadResponse": "能連上，但回傳的內容不對（狀態碼 {{status}}）。請檢查伺服器位址或反向代理",
+      "serverTimeout": "伺服器沒有在規定時間內回應。可能正在重新啟動或負載過高",
+      "serverUnreachable": "裝置有網路，但連不上伺服器。請確認伺服器正在執行、位址沒有變更",
+      "localDatabaseOk": "可以正常開啟，佔用 {{size}}",
+      "localDatabaseOkNoSize": "可以正常開啟",
+      "localDatabaseError": "本機資料庫無法開啟。請不要清除應用程式資料，先匯出診斷報告",
+      "browserCacheUnavailable": "瀏覽器沒有提供離線快取，斷網時看不到筆記。無痕模式或關閉網站資料時會這樣",
+      "notAvailable": "暫時讀取不到",
+      "pendingNone": "全部已推送",
+      "pendingSome": "還有 {{count}} 處修改等待推送",
+      "pendingPaused": "同步已關閉，{{count}} 處修改儲存在本機，重新開啟後會推送",
+      "attachmentsNone": "沒有等待或失敗的附件",
+      "attachmentsWaiting": "等待上傳 {{upload}} 個，等待下載 {{download}} 個",
+      "attachmentsFailed": "{{failed}} 個附件傳輸失敗，另有 {{upload}} 個等待上傳、{{download}} 個等待下載",
+      "conflictsNone": "沒有衝突",
+      "conflictsSome": "{{count}} 處衝突需要你選擇保留哪個版本",
+      "syncOff": "同步已關閉",
+      "syncFailed": "最近一次同步沒有完成：{{reason}}。上次成功是 {{time}}",
+      "syncFailedNever": "同步還沒有成功過：{{reason}}",
+      "lastSyncAt": "上次成功同步：{{time}}",
+      "webLive": "網頁直接讀寫伺服器，不需要另外同步",
+      "neverSynced": "還沒有完成過同步",
+      "databaseCheckIdle": "點「開始檢查」掃描一遍資料庫，資料較多時需要一些時間",
+      "databaseCheckOk": "資料庫完好，檢查用時 {{ms}} 毫秒",
+      "databaseCheckCorrupt": "資料庫可能已損壞。請先停止寫入並備份，再從最近的備份還原",
+      "databaseCheckIncomplete": "檢查沒有完成，請稍後再試",
+      "dataDirOk": "剩餘 {{size}}",
+      "dataDirLow": "只剩 {{size}}，請盡快清理，空間用盡後將無法儲存",
+      "attachmentStorageOk": "讀寫正常",
+      "attachmentStorageError": "附件儲存不能讀寫，上傳會失敗。請檢查磁碟權限或物件儲存設定",
+      "backupOk": "上次備份成功：{{time}}",
+      "backupStale": "上次成功是 {{time}}，已經超過預定的備份時間",
+      "backupNever": "還沒有備份過，建議在「資料管理」裡開啟自動備份",
+      "backupFailed": "最近一次備份失敗：{{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "網路不通",
+      "SERVER_ERROR": "伺服器出錯",
+      "AUTH_EXPIRED": "登入已過期",
+      "VERSION_CONFLICT": "兩邊都改過同一內容",
+      "ACCESS_REVOKED": "工作區的存取權限已被收回",
+      "SCOPE_FORBIDDEN": "沒有寫入權限",
+      "DATA_STRUCTURE": "兩邊的目錄結構對不上",
+      "VALIDATION_FAILED": "內容校驗沒有通過",
+      "PUSH_FAILED": "有修改沒有推送成功",
+      "UNKNOWN": "未知原因"
     }
   },
   "logs": {
@@ -9164,6 +9271,7 @@
       "users": "管理站點成員、角色許可權與註冊准入策略",
       "workspaces": "規劃團隊共享空間與成員協作邊界",
       "extensions": "管理擴充套件來源、執行時策略與隔離恢復工具",
+      "diagnostics": "逐項檢查連線、登入、同步、附件和本機資料，出問題時告訴你原因和下一步",
       "logs": "一站檢視脫敏報錯日誌、操作審計與客戶端異常，排查問題無需再翻 Docker 日誌",
       "download": "獲取桌面端與移動端安裝包，支援多線路極速換源",
       "ecosystem": "弄文影視、弄文閱讀、弄文書籤與微信小程式，一起搭起私有數字生活",
