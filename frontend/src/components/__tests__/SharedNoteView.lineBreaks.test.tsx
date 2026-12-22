@@ -86,6 +86,14 @@ describe("分享页保留 Markdown 源码里的单个换行", () => {
     expect(body.querySelectorAll("br")).toHaveLength(2);
   });
 
+  it("Markdown 里的 HTML 表格保留合并单元格", async () => {
+    const body = await renderShared('<table><tr><th colspan="2">宽</th><td rowspan="2" onclick="alert(1)">高</td></tr><tr><td>a</td><td>b</td></tr></table>');
+    const [wide, tall] = Array.from(body.querySelectorAll<HTMLTableCellElement>("th, td"));
+    expect(wide.colSpan).toBe(2);
+    expect(tall.rowSpan).toBe(2);
+    expect(tall.hasAttribute("onclick")).toBe(false);
+  });
+
   it("行尾手写 <br> 与硬换行不会重复换行", async () => {
     const body = await renderShared(["显式 br<br>", "下一行", "", "两个空格  ", "下一行"].join("\n"));
 

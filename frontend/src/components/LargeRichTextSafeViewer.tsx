@@ -30,6 +30,7 @@ import type {
 } from "@/components/editors/types";
 import VirtualRichTextSectionEditor from "@/components/VirtualRichTextSectionEditor";
 import { formatEditorByteSize } from "@/lib/editorComplexityProfile";
+import { tableCellBackgroundCss, tableCellTextColor } from "@/lib/tableCellBackground";
 import {
   getEditorRuntimeDecisionForNote,
   getLargeDocumentOriginalFormat,
@@ -351,6 +352,12 @@ const VirtualRichTextBlock = React.memo(function VirtualRichTextBlock({
                       return (
                         <CellTag
                           key={cIdx}
+                          colSpan={Number(cell.attrs?.colspan) || undefined}
+                          rowSpan={Number(cell.attrs?.rowspan) || undefined}
+                          style={{
+                            backgroundColor: tableCellBackgroundCss(cell.attrs?.backgroundColor) ?? undefined,
+                            color: tableCellTextColor(cell.attrs?.backgroundColor) ?? undefined,
+                          }}
                           className={cn(
                             "border-r border-app-border/60 px-3 py-2 align-top last:border-r-0",
                             isHeader && "bg-app-hover/65 font-semibold text-tx-primary",

@@ -129,18 +129,19 @@ function rowResizePlugin(): Plugin {
     // 找到鼠标点下方所属的 <tr>：先看 elementFromPoint，再向上回溯
     const node = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
     if (!node) return null;
-    const tr = node.closest("tr") as HTMLTableRowElement | null;
+    // 手柄显示后会盖在指针下方；命中它仍算停在原来那一行，否则会反复显示 / 隐藏
+    const tr = node === handleEl
+      ? (handleEl as unknown as { _rowEl?: HTMLTableRowElement })._rowEl ?? null
+      : node.closest("tr") as HTMLTableRowElement | null;
     if (!tr) return null;
     if (!target.contains(tr)) return null;
     return tr;
   }
   function getRowDocPos(view: EditorView, rowEl: HTMLTableRowElement): number | null {
     // 让 prosemirror 帮我们算 <tr> 节点在 doc 中的位置
-    // 取 <tr> 第一个文本子节点的 posAtDOM 然后回溯到 row 起点
-    const rect = rowEl.getBoundingClientRect();
-    const posAtCoords = view.posAtCoords({ left: rect.left + 1, top: rect.top + 1 });
-    if (!posAtCoords) return null;
-    const $pos = view.state.doc.resolve(posAtCoords.pos);
+    // 从 DOM 推算而不是屏幕坐标：横向滚动后行首可能不在可视区内
+    if (!view.dom.contains(rowEl)) return null;
+    const $pos = view.state.doc.resolve(view.posAtDOM(rowEl, 0));
     // 向上找 tableRow 节点
     for (let depth = $pos.depth; depth >= 0; depth--) {
       const node = $pos.node(depth);
@@ -177,8 +178,11 @@ function rowResizePlugin(): Plugin {
         const parentRect = parent.getBoundingClientRect();
         handle.style.display = "block";
         handle.style.top = `${rect.bottom - parentRect.top - ROW_RESIZE_HANDLE_HEIGHT / 2}px`;
-        handle.style.left = `${rect.left - parentRect.left}px`;
-        handle.style.width = `${rect.width}px`;
+        // 横向滚动时裁剪到可视区域，避免挡住表外的行列手柄
+        const visibleRect = rowEl.closest(".tableWrapper")?.getBoundingClientRect() ?? rect;
+        const left = Math.max(rect.left, visibleRect.left);
+        handle.style.left = `${left - parentRect.left}px`;
+        handle.style.width = `${Math.max(0, Math.min(rect.right, visibleRect.right) - left)}px`;
         (handle as unknown as { _rowEl: HTMLTableRowElement })._rowEl = rowEl;
       };
       const onMouseMove = (e: MouseEvent) => {
@@ -214,6 +218,11 @@ function rowResizePlugin(): Plugin {
       };
       const onMouseDown = (e: MouseEvent) => {
         if (!handleEl || handleEl.style.display === "none") return;
+        if (e.button !== 0) {
+          // 右键要落到手柄下方的单元格，才能打开单元格菜单
+          hideHandle();
+          return;
+        }
         const rowEl = (handleEl as unknown as { _rowEl?: HTMLTableRowElement })._rowEl;
         if (!rowEl) return;
         // 仅当鼠标在手柄区域内才开始拖拽

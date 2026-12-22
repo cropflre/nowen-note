@@ -1,8 +1,15 @@
 import { Extension } from "@tiptap/core";
+import {
+  isTableCellBackgroundToken,
+  normalizeTableCellBackground,
+  parseTableCellBackground,
+  tableCellBackgroundStyle,
+} from "@/lib/tableCellBackground";
 
 const TABLE_ALIGNS_ATTR = "data-nowen-table-aligns";
 const TABLE_COLGROUP_ATTR = "data-nowen-table-colgroup";
 const CELL_ALIGN_ATTR = "data-nowen-cell-align";
+const CELL_BACKGROUND_ATTR = "data-nowen-cell-bg";
 const MAX_METADATA_DEPTH = 4;
 const MAX_METADATA_ITEMS = 128;
 const MAX_METADATA_STRING = 256;
@@ -145,6 +152,18 @@ export const TableFidelityExtension = Extension.create({
                 [CELL_ALIGN_ATTR]: align,
                 style: `text-align: ${align}`,
               };
+            },
+          },
+          backgroundColor: {
+            default: null,
+            parseHTML: (element: HTMLElement) => parseTableCellBackground(element),
+            renderHTML: (attributes: Record<string, unknown>) => {
+              const background = normalizeTableCellBackground(attributes.backgroundColor);
+              const style = tableCellBackgroundStyle(background);
+              if (!style) return {};
+              return isTableCellBackgroundToken(background)
+                ? { [CELL_BACKGROUND_ATTR]: background, style }
+                : { style };
             },
           },
         },

@@ -4,13 +4,14 @@ export type Setter<T> = React.Dispatch<React.SetStateAction<T>>;
 
 export type BubblePosition = { open: boolean; top: number; left: number };
 
-export type TableBubble = { open: boolean; top: number; left: number; cellText: string };
+/** 位置由悬浮栏自己按整张表计算，这里只记录是否展示。 */
+export type TableBubble = { open: boolean };
 
 export type LinkBubble = {
   open: boolean; top: number; left: number; href: string; filename: string;
   source: "caret" | "hover"; from: number; to: number;
 };
 
-export type TableSheet = "row" | "col" | "more" | null;
+export type TableSheet = "style" | "more" | null;
 
 export type TableSizeDialog = { open: boolean; rows: number; cols: number };

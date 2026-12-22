@@ -142,4 +142,29 @@ describe("Word 文档 OOXML 双向 Round-Trip（Tiptap ↔ DocxIR ↔ .docx）",
     expect(ir.warnings?.some((w) => w.includes("修订"))).toBe(true);
     expect(ir.warnings?.some((w) => w.includes("批注"))).toBe(true);
   });
+
+  it("单元格背景色经 docx 往返后保留", async () => {
+    const cell = (text: string, backgroundColor?: string) => ({ type: "tableCell", attrs: { colspan: 1, rowspan: 1, backgroundColor: backgroundColor ?? null }, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    const source = { type: "doc", content: [{ type: "table", content: [
+      { type: "tableRow", content: [cell("甲"), cell("乙")] },
+      { type: "tableRow", content: [cell("丙", "blue"), cell("丁", "#fff2cc")] },
+    ] }] };
+    const blob = await createDocx(await tiptapToIr(source, { title: "表格" }), { title: "表格" });
+    const { doc } = await irToTiptap(await parseDocx(await blobToUint8Array(blob)));
+    const row = doc.content?.find((node) => node.type === "table")?.content?.[1];
+    expect(row?.content?.map((node) => node.attrs?.backgroundColor)).toEqual(["blue", "#fff2cc"]);
+  });
+
+  it("首行只有个别单元格带底色时不当作表头，整行底色或默认表头底纹仍是表头", async () => {
+    const cell = (type: string, text: string, backgroundColor: string | null = null) => ({ type, attrs: { colspan: 1, rowspan: 1, backgroundColor }, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    const firstRow = async (...content: ReturnType<typeof cell>[]) => {
+      const source = { type: "doc", content: [{ type: "table", content: [{ type: "tableRow", content }, { type: "tableRow", content: [cell("tableCell", "x"), cell("tableCell", "y")] }] }] };
+      const blob = await createDocx(await tiptapToIr(source, { title: "表格" }), { title: "表格" });
+      const { doc } = await irToTiptap(await parseDocx(await blobToUint8Array(blob)));
+      return doc.content?.find((node) => node.type === "table")?.content?.[0].content?.map((node) => [node.type, node.attrs?.backgroundColor ?? null]);
+    };
+    expect(await firstRow(cell("tableCell", "a", "red"), cell("tableCell", "b"))).toEqual([["tableCell", "red"], ["tableCell", null]]);
+    expect(await firstRow(cell("tableHeader", "a", "red"), cell("tableHeader", "b"))).toEqual([["tableHeader", "red"], ["tableHeader", null]]);
+    expect(await firstRow(cell("tableHeader", "a"), cell("tableCell", "b"))).toEqual([["tableHeader", null], ["tableCell", null]]);
+  });
 });

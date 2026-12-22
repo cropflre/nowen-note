@@ -1,0 +1,28 @@
+/* 表格单元格语义背景色。浅色值需与 src/lib/tableCellBackground.ts 的回退色一致。 */
+:root {
+  --nowen-cell-bg-gray: #eceef1;
+  --nowen-cell-bg-red: #fde4e3;
+  --nowen-cell-bg-orange: #feead2;
+  --nowen-cell-bg-yellow: #fdf6c3;
+  --nowen-cell-bg-green: #ddf3dc;
+  --nowen-cell-bg-teal: #d5f3ef;
+  --nowen-cell-bg-blue: #dfeaff;
+  --nowen-cell-bg-purple: #ebe3fd;
+}
+
+.dark {
+  --nowen-cell-bg-gray: #2e343d;
+  --nowen-cell-bg-red: #4a2529;
+  --nowen-cell-bg-orange: #4a3020;
+  --nowen-cell-bg-yellow: #443c1a;
+  --nowen-cell-bg-green: #1f3d29;
+  --nowen-cell-bg-teal: #193d3c;
+  --nowen-cell-bg-blue: #1f3557;
+  --nowen-cell-bg-purple: #37295a;
+}
+
+/* 语义底色上统一用主文字色，保证深浅主题下的对比度。 */
+.ProseMirror [data-nowen-cell-bg],
+.shared-note-content [data-nowen-cell-bg] {
+  color: var(--color-text-primary);
+}

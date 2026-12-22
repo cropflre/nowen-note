@@ -1,3 +1,5 @@
+import { isStoredTableCellBackground } from "@/lib/tableCellBackground";
+
 const BLOCK_ID_RE = /^blk_[A-Za-z0-9_-]{6,}$/;
 const BLOCK_TYPES = new Set(["paragraph", "heading", "codeBlock", "table", "video", "blockEmbed", "mathBlock"]);
 const SIMPLE_MARKS = new Set(["bold", "italic", "underline", "strike", "code"]);
@@ -402,7 +404,7 @@ function normalizeTable(raw: Record<string, unknown>, expectedBlockId: string): 
     const cells: TiptapPatchTableCellNode[] = [];
     for (const cell of row.content) {
       if (!isRecord(cell) || typeof cell.type !== "string" || !["tableCell", "tableHeader"].includes(cell.type) || !hasOnlyKeys(cell, NODE_KEYS)) return null;
-      if (!isRecord(cell.attrs) || !hasOnlyKeys(cell.attrs, new Set(["colspan", "rowspan", "colwidth", "align"]))) return null;
+      if (!isRecord(cell.attrs) || !hasOnlyKeys(cell.attrs, new Set(["colspan", "rowspan", "colwidth", "align", "backgroundColor"]))) return null;
       const colspan = cell.attrs.colspan;
       const rowspan = cell.attrs.rowspan;
       if (typeof colspan !== "number" || !Number.isInteger(colspan) || colspan < 1 || colspan > 200
@@ -415,6 +417,10 @@ function normalizeTable(raw: Record<string, unknown>, expectedBlockId: string): 
       if (cell.attrs.align != null && (
         typeof cell.attrs.align !== "string" || !["left", "center", "right"].includes(cell.attrs.align)
       )) return null;
+      const { backgroundColor, ...cellAttrs } = cell.attrs;
+      if (backgroundColor != null && !isStoredTableCellBackground(backgroundColor)) return null;
+      // 没有背景色时不发送该键，旧版服务端仍可接受这张表的增量补丁。
+      if (backgroundColor != null) cellAttrs.backgroundColor = backgroundColor;
       if (!Array.isArray(cell.content) || cell.content.length < 1 || cell.content.length > 100) return null;
 
       const paragraphs: TiptapPatchTextBlockNode[] = [];
@@ -427,7 +433,7 @@ function normalizeTable(raw: Record<string, unknown>, expectedBlockId: string): 
         if (!normalized) return null;
         paragraphs.push(normalized);
       }
-      cells.push({ type: cell.type as "tableCell" | "tableHeader", attrs: { ...cell.attrs }, content: paragraphs });
+      cells.push({ type: cell.type as "tableCell" | "tableHeader", attrs: cellAttrs, content: paragraphs });
     }
     rows.push({ type: "tableRow", attrs: { ...rowAttrs }, content: cells });
   }

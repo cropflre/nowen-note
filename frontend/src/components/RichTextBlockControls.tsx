@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { Selection } from "@tiptap/pm/state";
@@ -14,6 +14,20 @@ import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { toast } from "@/lib/toast";
 
 const dragHandlePosition = { placement: "left-start" as const };
+
+/** 表格内部不再逐段落显示手柄（会盖住左侧单元格），统一归到整张表。 */
+const nestedDragOptions: ComponentProps<typeof DragHandle>["nested"] = {
+  edgeDetection: "none",
+  rules: [{
+    id: "tableAsWhole",
+    evaluate: ({ $pos, depth }) => {
+      for (let current = Math.min(depth - 1, $pos.depth); current > 0; current -= 1) {
+        if ($pos.node(current).type.name === "table") return 1000;
+      }
+      return 0;
+    },
+  }],
+};
 
 const targets: { key: string; target: BlockTarget; insert: AddBelowType }[] = [
   { key: "paragraph", target: { type: "paragraph" }, insert: "paragraph" },
@@ -180,13 +194,15 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
           editor={editor}
           className="tiptap-drag-handle"
           computePositionConfig={dragHandlePosition}
-          nested={{ edgeDetection: "none" }}
+          nested={nestedDragOptions}
           onNodeChange={({ node, pos }) => {
             hovered.current = node && pos >= 0 ? { pos, leaf: node.isLeaf } : null;
             // 标题左侧有折叠箭头时手柄往左让位；手柄随后才量尺寸定位，必须现在就改。
             const block = hovered.current ? editor.view.nodeDOM(pos) : null;
             const handle = grip.current?.parentElement;
             if (handle) handle.dataset.besideFold = String(block instanceof HTMLElement && block.hasAttribute("data-heading-fold"));
+            // 悬停表格时同样往左让出行手柄。
+            handle?.toggleAttribute("data-over-table", node?.type.name === "table");
           }}
           onElementDragStart={(event) => {
             draggingBlock.current = true;

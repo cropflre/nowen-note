@@ -33,6 +33,14 @@ describe("web image paste recovery", () => {
     expect(extractRemoteImageUrls(result.html).map((image) => image.originalUrl)).toEqual([expected]);
   });
 
+  it("keeps merged table cells when pasting web, Word or Excel tables", () => {
+    const { root } = prepare('<table><tr><td colspan="2" onclick="alert(1)">wide</td><td rowspan="3">tall</td></tr></table>');
+    const [wide, tall] = [...root.querySelectorAll("td")];
+    expect(wide.colSpan).toBe(2);
+    expect(wide.hasAttribute("onclick")).toBe(false);
+    expect(tall.rowSpan).toBe(3);
+  });
+
   it("keeps valid source images instead of replacing them with alternate addresses", () => {
     const result = prepare('<img src="https://cdn.test/image.png" data-src="https://cdn.test/other.png">');
     expect(result.root.querySelector("img")?.getAttribute("src")).toBe("https://cdn.test/image.png");

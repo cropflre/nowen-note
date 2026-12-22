@@ -32,6 +32,7 @@ import "./knowledge-tree-markdown-drop.css";
 import "./inline-comments.css";
 import "./loading-experience.css";
 import "./note-appearance.css";
+import "./table-cell-colors.css";
 import { resolveCurrentAppPathname } from "./lib/appPathNavigation";
 import { observeBootSplashReadiness, reportBootStage, whenBootSplashDismissed } from "./lib/bootSplash";
 import {

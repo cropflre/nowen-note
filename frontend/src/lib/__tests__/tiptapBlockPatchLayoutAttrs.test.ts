@@ -73,4 +73,19 @@ describe("client block patch layout attrs (#772)", () => {
       "blk_table773",
     )).toBeNull();
   });
+
+  it("keeps safe cell backgrounds, omits empty ones and rejects unsafe values", () => {
+    const withBackground = (backgroundColor: unknown) => {
+      const node = table("blk_table7720", "left", "auto");
+      Object.assign(node.content[0].content[0].attrs, { backgroundColor });
+      return normalizeSafeTiptapReplacementNode(node, "blk_table7720") as import("@tiptap/core").JSONContent | null;
+    };
+    const attrs = (node: import("@tiptap/core").JSONContent | null) => node?.content?.[0].content?.[0].attrs;
+    expect(attrs(withBackground("red"))?.backgroundColor).toBe("red");
+    expect(attrs(withBackground("#fff2cc"))?.backgroundColor).toBe("#fff2cc");
+    // 旧版服务端不认识该键，没有背景色时不能发送。
+    expect(attrs(withBackground(null))).not.toHaveProperty("backgroundColor");
+    expect(withBackground("url(https://example.com)")).toBeNull();
+    expect(withBackground("#FFF")).toBeNull();
+  });
 });

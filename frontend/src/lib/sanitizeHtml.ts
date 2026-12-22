@@ -76,6 +76,7 @@ interface SanitizeConfig {
   ALLOW_DATA_ATTR: boolean;
   ALLOWED_URI_REGEXP: RegExp;
   ADD_ATTR?: string[];
+  ADD_URI_SAFE_ATTR: string[];
   FORBID_TAGS?: string[];
   FORBID_ATTR?: string[];
 }
@@ -86,6 +87,8 @@ const BASE_CONFIG: SanitizeConfig = {
   ALLOWED_ATTR,
   ALLOW_DATA_ATTR: true,
   ALLOWED_URI_REGEXP,
+  // ALLOWED_URI_REGEXP 会检查所有属性值，纯数字的合并跨度不是 URL，需要豁免才不会被删掉。
+  ADD_URI_SAFE_ATTR: ["colspan", "rowspan"],
 };
 
 // ── 清洗函数 ────────────────────────────────────────────────────────────────
