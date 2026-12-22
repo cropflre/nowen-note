@@ -12,6 +12,9 @@ on:
       - "frontend/src/lib/systemDiagnostics.ts"
       - "frontend/src/lib/syncLocalApi.ts"
       - "frontend/src/lib/navigationVisibility.ts"
+      - "frontend/src/lib/appAppearance.ts"
+      - "frontend/src/index.css"
+      - "frontend/tailwind.config.cjs"
       - "frontend/src/lib/__tests__/systemDiagnostics.test.ts"
       - "frontend/src/components/settings/**"
       - "frontend/src/components/__tests__/PreferencesPanel.test.tsx"
@@ -53,11 +56,12 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - name: Sidebar presets and diagnostics
+      - name: Sidebar presets, diagnostics and text contrast
         run: >-
           npx vitest run
           src/lib/__tests__/navigationVisibility.test.ts
           src/lib/__tests__/systemDiagnostics.test.ts
+          src/lib/__tests__/appAppearanceContrast.test.ts
           src/components/__tests__/PreferencesPanel.test.tsx
           src/components/settings/__tests__/DiagnosticsPanel.test.tsx
       - name: Plugin host, plugin UI and draft recovery

@@ -52,14 +52,16 @@
   --color-active: #e0e7ff;
 
   --color-text-primary: #111827;
-  --color-text-secondary: #6b7280;
-  --color-text-tertiary: #9ca3af;
+  --color-text-secondary: #5b606c;
+  --color-text-tertiary: #677080;
   --color-text-inverse: #ffffff;
 
-  --color-accent-primary: #3b82f6;
+  --color-accent-primary: #0a5add;
+  --color-accent-fill: #0a5add;
   --color-accent-secondary: #22c55e;
   --color-accent-warning: #f59e0b;
-  --color-accent-danger: #ef4444;
+  --color-accent-danger: #cf1212;
+  --color-accent-danger-fill: #cf1212;
   --color-accent-muted: #9ca3af;
 
   /* ProseMirror 缂栬緫鍣ㄨ壊鍊?*/
@@ -73,8 +75,8 @@
   --pm-blockquote-border: #3b82f6;
   --pm-blockquote-text: #6b7280;
   --pm-hr: #e5e7eb;
-  --pm-placeholder: #9ca3af;
-  --pm-task-done: #9ca3af;
+  --pm-placeholder: #6a7484;
+  --pm-task-done: #6a7484;
   --pm-scrollbar: #d1d5db;
   --pm-scrollbar-hover: #9ca3af;
   --pm-selection: rgba(59, 130, 246, 0.2);
@@ -91,14 +93,16 @@
   --color-active: #253040;
 
   --color-text-primary: #e6edf3;
-  --color-text-secondary: #8b949e;
-  --color-text-tertiary: #6e7681;
+  --color-text-secondary: #9aa2ab;
+  --color-text-tertiary: #88909a;
   --color-text-inverse: #0d1117;
 
   --color-accent-primary: #58a6ff;
+  --color-accent-fill: #0071f2;
   --color-accent-secondary: #7ee787;
   --color-accent-warning: #f0883e;
-  --color-accent-danger: #f85149;
+  --color-accent-danger: #f96058;
+  --color-accent-danger-fill: #eb1309;
   --color-accent-muted: #8b949e;
 
   --pm-text: #c9d1d9;
@@ -111,8 +115,8 @@
   --pm-blockquote-border: #58a6ff;
   --pm-blockquote-text: #8b949e;
   --pm-hr: #30363d;
-  --pm-placeholder: #6e7681;
-  --pm-task-done: #6e7681;
+  --pm-placeholder: #7c848f;
+  --pm-task-done: #7c848f;
   --pm-scrollbar: #30363d;
   --pm-scrollbar-hover: #484f58;
   --pm-selection: rgba(88, 166, 255, 0.25);
@@ -2441,15 +2445,17 @@ body.density-compact {
   --color-active: #B4D8FF;
 
   --color-text-primary: #000000;
-  --color-text-secondary: rgba(0, 0, 0, 0.60);
-  --color-text-tertiary: rgba(0, 0, 0, 0.40);
+  --color-text-secondary: rgba(0, 0, 0, 0.63);
+  --color-text-tertiary: rgba(0, 0, 0, 0.56);
   --color-text-quaternary: rgba(0, 0, 0, 0.20);
   --color-text-inverse: #ffffff;
 
-  --color-accent-primary: #007AFF;
+  --color-accent-primary: #0059ba;
+  --color-accent-fill: #0059ba;
   --color-accent-secondary: #34C759;
   --color-accent-warning: #FF9500;
-  --color-accent-danger: #FF3B30;
+  --color-accent-danger: #c00a00;
+  --color-accent-danger-fill: #c00a00;
   --color-accent-muted: rgba(0, 0, 0, 0.40);
 
   /* 缂栬緫鍣ㄤ笌榛樿鐨偆瑙ｈ€︼細macOS 鐨偆涓嬬紪杈戝櫒姝ｆ枃鐢ㄧ櫧搴?+ SF 鐏?*/
@@ -2463,8 +2469,8 @@ body.density-compact {
   --pm-blockquote-border: #007AFF;
   --pm-blockquote-text: rgba(0, 0, 0, 0.55);
   --pm-hr: rgba(0, 0, 0, 0.10);
-  --pm-placeholder: rgba(0, 0, 0, 0.30);
-  --pm-task-done: rgba(0, 0, 0, 0.30);
+  --pm-placeholder: rgba(0, 0, 0, 0.55);
+  --pm-task-done: rgba(0, 0, 0, 0.55);
   --pm-scrollbar: rgba(0, 0, 0, 0.20);
   --pm-scrollbar-hover: rgba(0, 0, 0, 0.35);
   --pm-selection: rgba(0, 122, 255, 0.20);
@@ -2483,15 +2489,17 @@ body.density-compact {
   --color-active: rgba(10, 132, 255, 0.30);
 
   --color-text-primary: #FFFFFF;
-  --color-text-secondary: rgba(255, 255, 255, 0.60);
-  --color-text-tertiary: rgba(255, 255, 255, 0.40);
+  --color-text-secondary: rgba(255, 255, 255, 0.72);
+  --color-text-tertiary: rgba(255, 255, 255, 0.60);
   --color-text-quaternary: rgba(255, 255, 255, 0.20);
   --color-text-inverse: #1E1E1E;
 
-  --color-accent-primary: #0A84FF;
+  --color-accent-primary: #89c4ff;
+  --color-accent-fill: #0073e8;
   --color-accent-secondary: #30D158;
   --color-accent-warning: #FF9F0A;
-  --color-accent-danger: #FF453A;
+  --color-accent-danger: #ff9791;
+  --color-accent-danger-fill: #ec0d00;
   --color-accent-muted: rgba(255, 255, 255, 0.40);
 
   --pm-text: #E8E8E8;
@@ -2504,8 +2512,8 @@ body.density-compact {
   --pm-blockquote-border: #0A84FF;
   --pm-blockquote-text: rgba(255, 255, 255, 0.55);
   --pm-hr: rgba(255, 255, 255, 0.10);
-  --pm-placeholder: rgba(255, 255, 255, 0.30);
-  --pm-task-done: rgba(255, 255, 255, 0.30);
+  --pm-placeholder: rgba(255, 255, 255, 0.50);
+  --pm-task-done: rgba(255, 255, 255, 0.50);
   --pm-scrollbar: rgba(255, 255, 255, 0.20);
   --pm-scrollbar-hover: rgba(255, 255, 255, 0.35);
   --pm-selection: rgba(10, 132, 255, 0.30);

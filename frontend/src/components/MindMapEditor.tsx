@@ -970,7 +970,7 @@ function FloatingToolbar({
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <button className={cn("flex items-center gap-1 rounded-full border border-accent-primary bg-accent-primary text-tx-inverse font-medium shadow-md transition-opacity duration-150 ease-out hover:opacity-90 active:opacity-80", isMobile ? "px-3.5 py-2 text-xs" : "px-3 py-1.5 text-[11px]")}
+      <button className={cn("flex items-center gap-1 rounded-full border border-accent-primary bg-accent-primary text-white font-medium shadow-md transition-opacity duration-150 ease-out hover:opacity-90 active:opacity-80", isMobile ? "px-3.5 py-2 text-xs" : "px-3 py-1.5 text-[11px]")}
         onClick={(e) => { e.stopPropagation(); onAddChild(); }}>
         <Plus size={isMobile ? 14 : 10} />
         <span className="hidden sm:inline">{t("mindMap.addChild")}</span>
@@ -4345,7 +4345,7 @@ export default function MindMapCenter({
             {!documentMode && (
               <button
                 onClick={() => handleCreate()}
-                className="mt-4 flex items-center gap-2 rounded-[10px] bg-accent-primary px-4 py-2 text-sm font-medium text-tx-inverse transition-opacity duration-150 ease-out hover:opacity-90"
+                className="mt-4 flex items-center gap-2 rounded-[10px] bg-accent-primary px-4 py-2 text-sm font-medium text-white transition-opacity duration-150 ease-out hover:opacity-90"
               >
                 <Plus size={16} />
                 {t("mindMap.create")}

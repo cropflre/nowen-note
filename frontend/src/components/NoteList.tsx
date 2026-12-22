@@ -1652,7 +1652,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
                   onClick={() => handleCreateNote("normal")}
                   disabled={creating}
                   aria-busy={creating}
-                  className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-lg bg-accent-primary text-tx-inverse text-sm font-medium hover:bg-accent-primary/90 motion-safe:active:scale-95 transition-interactive shadow-sm md:min-h-0 md:text-xs"
+                  className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-lg bg-accent-primary text-white text-sm font-medium hover:bg-accent-primary/90 motion-safe:active:scale-95 transition-interactive shadow-sm md:min-h-0 md:text-xs"
                 >
                   {creating ? <Loader2 size={14} className="motion-safe:animate-spin" /> : <Plus size={14} />}
                   {t('common.newNote')}
@@ -1704,7 +1704,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             setCreateNoteMenuSource("fab");
             setCreateNoteMenuOpen(true);
           }}
-          className="md:hidden absolute bottom-[max(1.5rem,var(--safe-area-bottom))] right-6 w-14 h-14 bg-accent-primary rounded-2xl shadow-lg shadow-accent-primary/30 flex items-center justify-center text-tx-inverse motion-safe:active:scale-95 transition-transform z-10"
+          className="md:hidden absolute bottom-[max(1.5rem,var(--safe-area-bottom))] right-6 w-14 h-14 bg-accent-primary rounded-2xl shadow-lg shadow-accent-primary/30 flex items-center justify-center text-white motion-safe:active:scale-95 transition-transform z-10"
         >
           {creating ? <Loader2 size={24} className="motion-safe:animate-spin" /> : <Plus size={24} />}
         </button>

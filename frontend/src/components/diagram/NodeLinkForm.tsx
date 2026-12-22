@@ -115,7 +115,7 @@ export default function NodeLinkForm({ value, workspaceId, isMobile, onSave, onO
               {t("common.delete")}
             </button>
           )}
-          <button type="submit" disabled={!url.trim()} className={cn(buttonClass, "bg-accent-primary font-medium text-tx-inverse hover:opacity-90 disabled:opacity-50")}>
+          <button type="submit" disabled={!url.trim()} className={cn(buttonClass, "bg-accent-primary font-medium text-white hover:opacity-90 disabled:opacity-50")}>
             {t("common.save")}
           </button>
         </div>
