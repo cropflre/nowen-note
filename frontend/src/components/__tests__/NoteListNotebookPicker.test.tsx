@@ -15,6 +15,7 @@ const folder = (id: string, name: string, parentId?: string, workspaceId?: strin
 const folders = [folder("a", "Alpha"), folder("b", "Beta"), folder("one", "草稿", "a"), folder("two", "草稿", "b")];
 
 describe("笔记列表的目录选择", () => {
+  const dialogMethods = Object.getOwnPropertyDescriptors(HTMLDialogElement.prototype);
   let host: HTMLDivElement;
   let root: Root;
   const close = vi.fn();
@@ -37,9 +38,10 @@ describe("笔记列表的目录选择", () => {
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal() { this.open = true; },
-      close() { this.open = false; },
+    // jsdom 尚未实现 dialog 的顶层显示，模拟方法仅作用于本用例。
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
     });
     host = document.createElement("div");
     document.body.append(host);
@@ -50,6 +52,10 @@ describe("笔记列表的目录选择", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
+    for (const key of ["showModal", "close"] as const) {
+      if (dialogMethods[key]) Object.defineProperty(HTMLDialogElement.prototype, key, dialogMethods[key]);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, key);
+    }
     localStorage.clear();
     vi.unstubAllGlobals();
     expect(consumeMobileBack()).toBe(false);
