@@ -87,6 +87,7 @@ import { yCollab } from "y-codemirror.next";
 import * as Y from "yjs";
 
 import { useTranslation } from "react-i18next";
+import { isImeKeyEvent } from "@/lib/ime";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
@@ -2516,14 +2517,15 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const handleTitleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === "Enter") {
+        if (isImeKeyEvent(e.nativeEvent, isTitleComposingRef.current)) return;
         e.preventDefault();
-        viewRef.current?.focus();
+        if (editable && effectiveViewMode !== "preview" && !e.repeat) viewRef.current?.focus();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         flushSave();
       }
     },
-    [flushSave]
+    [editable, effectiveViewMode, flushSave]
   );
 
   const handleSplitResizerPointerDown = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
@@ -2744,6 +2746,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           el.style.height = "auto";
           el.style.height = `${el.scrollHeight}px`;
         }}
+        enterKeyHint={editable && isMobile && effectiveViewMode !== "preview" ? "next" : undefined}
         onKeyDown={handleTitleKeyDown}
         spellCheck={false}
         readOnly={!editable}
@@ -3132,7 +3135,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           effectiveViewMode === "split" ? "flex overflow-hidden" : "flex flex-col overflow-auto",
         )}
         ref={splitContainerRef}
-        style={{ paddingBottom: effectiveViewMode !== "split" ? "var(--keyboard-height, 0px)" : undefined }}
+        style={{ marginBottom: "var(--editor-keyboard-inset, 0px)" }}
       >
         {effectiveViewMode !== "split" && titleBlock}
         {/* CodeMirror host - always mounted in the same tree slot, hidden in preview mode */}

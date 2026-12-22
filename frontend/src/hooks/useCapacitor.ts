@@ -246,50 +246,97 @@ export function useKeyboardLayout() {
   useEffect(() => {
     if (!isNativePlatform()) return;
 
-    // 键盘弹出策略（重要 —— 别再回退到旧版做法）
-    // ------------------------------------------------------------------
-    // 之前的做法是：键盘弹起时把 `document.body.style.height` 压缩成
-    // `innerHeight - keyboardHeight`，并对光标 `scrollIntoView({block:"center"})`。
-    // 这会整体把 App 容器（含 `h-[100dvh]` 根 div）顶高变小，然后 scrollIntoView
-    // 为把光标推到"中央"只能把整个页面向上滚 —— 用户看到的现象就是
-    // **编辑器顶栏（返回/云/锁/三点）和格式化工具栏（H1/B/I/...）在打字时
-    // 被顶出视口**。业务上编辑时最需要随手能点到的就是工具栏，体验灾难。
-    //
-    // 新策略：
-    //   1) 不动 body/html 尺寸。只把 keyboardHeight 暴露为 CSS 变量
-    //      `--keyboard-height`，由内部滚动容器（MarkdownEditor 的
-    //      `.flex-1 .overflow-auto`）通过 `padding-bottom` 避让。
-    //      这样顶栏/工具栏仍然稳稳 sticky 在最外层 flex 顶部，不会被挤走。
-    //   2) scrollIntoView 从 `center` 改为 `nearest`：光标已经在视口里
-    //      就什么都不做；只在被键盘盖住时才最小程度滚动，避免整页上移。
-    //
-    // 注：Android AndroidManifest 未显式声明 windowSoftInputMode，Capacitor 默认
-    // 走 adjustResize；但无论是 resize 还是 pan 模式，我们都以 JS 侧的 CSS 变量
-    // 为单一事实来源，不依赖原生布局调整。
-    const showHandler = Keyboard.addListener("keyboardWillShow", (info) => {
-      const height = info.keyboardHeight;
-      document.documentElement.style.setProperty("--keyboard-height", `${height}px`);
-      // 给 html 打标记，便于编辑器容器条件添加 padding-bottom
-      document.documentElement.setAttribute("data-keyboard", "open");
+    const html = document.documentElement;
+    let width = window.innerWidth;
+    let heightBeforeFocus = window.innerHeight;
+    let keyboardHeight = 0;
+    let frame = 0;
+    let scroll: HTMLElement | null = null;
 
-      // 最小程度滚动：仅当光标被键盘遮挡才滚
-      requestAnimationFrame(() => {
-        const activeEl = document.activeElement;
-        if (activeEl && "scrollIntoView" in activeEl) {
-          (activeEl as HTMLElement).scrollIntoView({
-            behavior: "smooth",
-            block: "nearest",
-          });
-        }
-      });
+    // 只滚动正文容器。对整个 contenteditable 调用 scrollIntoView 会把长文首尾
+    // 当作定位目标，还可能带动页面和固定工具栏一起移动。
+    const revealCaret = () => {
+      const active = document.activeElement;
+      if (!scroll || !active?.matches(".ProseMirror, .cm-content") || !scroll.contains(active)) return;
+      const selection = window.getSelection();
+      if (!selection?.isCollapsed || !selection.rangeCount || !active.contains(selection.anchorNode)) return;
+      const caret = selection.getRangeAt(0).getBoundingClientRect();
+      if (!caret.height) return;
+      const bounds = scroll.getBoundingClientRect();
+      const gap = 12;
+      if (caret.bottom > bounds.bottom - gap) scroll.scrollTop += caret.bottom - bounds.bottom + gap;
+      else if (caret.top < bounds.top + gap) scroll.scrollTop -= bounds.top + gap - caret.top;
+    };
+
+    const scheduleCaret = () => {
+      if (!keyboardHeight || !scroll) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(revealCaret);
+    };
+    // 展开格式栏会缩小正文，但不会触发窗口 resize。仅在键盘打开时观察当前编辑区。
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleCaret);
+    const trackEditor = () => {
+      const active = document.activeElement;
+      observer?.disconnect();
+      scroll = active?.matches(".ProseMirror, .cm-content")
+        ? active.closest<HTMLElement>("[data-windowed-tiptap-editor]")
+          ?? active.closest<HTMLElement>('[data-note-reading-scroll="richtext"], .cm-scroller')
+        : null;
+      if (scroll) observer?.observe(scroll);
+    };
+
+    const update = () => {
+      if (width !== window.innerWidth) {
+        width = window.innerWidth;
+        heightBeforeFocus = window.innerHeight;
+      }
+      heightBeforeFocus = Math.max(heightBeforeFocus, window.innerHeight);
+      if (!keyboardHeight) return;
+      // 系统可能在原生键盘通知之前或之后缩小 WebView。仅为仍被遮挡的部分留出空间。
+      const inset = Math.max(0, keyboardHeight - (heightBeforeFocus - window.innerHeight));
+      html.style.setProperty("--editor-keyboard-inset", `${inset}px`);
+      scheduleCaret();
+    };
+    const onFocus = () => {
+      if (!keyboardHeight) heightBeforeFocus = window.innerHeight;
+      else {
+        trackEditor();
+        scheduleCaret();
+      }
+    };
+    document.addEventListener("focusin", onFocus);
+    window.addEventListener("resize", update);
+
+    const showHandler = Keyboard.addListener("keyboardWillShow", (info) => {
+      keyboardHeight = info.keyboardHeight;
+      html.style.setProperty("--keyboard-height", `${keyboardHeight}px`);
+      html.dataset.keyboard = "open";
+      trackEditor();
+      update();
+      const active = document.activeElement;
+      if (active && !scroll) {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          if (active === document.activeElement) active.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        });
+      }
     });
 
     const hideHandler = Keyboard.addListener("keyboardWillHide", () => {
-      document.documentElement.style.setProperty("--keyboard-height", "0px");
-      document.documentElement.removeAttribute("data-keyboard");
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      scroll = null;
+      keyboardHeight = 0;
+      html.style.setProperty("--keyboard-height", "0px");
+      html.style.setProperty("--editor-keyboard-inset", "0px");
+      delete html.dataset.keyboard;
     });
 
     return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      document.removeEventListener("focusin", onFocus);
+      window.removeEventListener("resize", update);
       showHandler.then((h) => h.remove());
       hideHandler.then((h) => h.remove());
     };

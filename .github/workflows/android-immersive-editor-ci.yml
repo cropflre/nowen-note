@@ -16,6 +16,12 @@ on:
       - 'frontend/src/components/__tests__/MobileToolbarDeduplication.test.ts'
       - 'frontend/src/components/__tests__/TagInputMobileCompact.test.ts'
       - 'frontend/src/hooks/useKeyboardVisible.ts'
+      - 'frontend/src/hooks/useCapacitor.ts'
+      - 'frontend/src/components/WindowedTiptapEditor.tsx'
+      - 'frontend/src/lib/ime.ts'
+      - 'frontend/src/hooks/__tests__/useKeyboardLayout.test.tsx'
+      - 'frontend/src/components/__tests__/TiptapEditor.imeComposition.test.tsx'
+      - 'frontend/src/components/__tests__/MarkdownEditor.autosaveEcho.test.tsx'
       - 'frontend/src/lib/__tests__/androidImmersiveEditorContract.test.ts'
       - 'frontend/src/main.tsx'
       - 'frontend/vite.config.ts'
@@ -41,6 +47,12 @@ on:
       - 'frontend/index.html'
       - 'frontend/src/components/PublicSpaceLauncher.tsx'
       - 'frontend/src/hooks/useKeyboardVisible.ts'
+      - 'frontend/src/hooks/useCapacitor.ts'
+      - 'frontend/src/components/WindowedTiptapEditor.tsx'
+      - 'frontend/src/lib/ime.ts'
+      - 'frontend/src/hooks/__tests__/useKeyboardLayout.test.tsx'
+      - 'frontend/src/components/__tests__/TiptapEditor.imeComposition.test.tsx'
+      - 'frontend/src/components/__tests__/MarkdownEditor.autosaveEcho.test.tsx'
       - 'frontend/src/lib/__tests__/androidImmersiveEditorContract.test.ts'
       - 'frontend/src/main.tsx'
       - 'frontend/vite.config.ts'
@@ -75,6 +87,9 @@ jobs:
           src/lib/__tests__/androidImmersiveEditorContract.test.ts
           src/components/__tests__/MobileToolbarDeduplication.test.ts
           src/components/__tests__/TagInputMobileCompact.test.ts
+          src/hooks/__tests__/useKeyboardLayout.test.tsx
+          src/components/__tests__/TiptapEditor.imeComposition.test.tsx
+          src/components/__tests__/MarkdownEditor.autosaveEcho.test.tsx
       - name: Frontend typecheck
         working-directory: frontend
         run: npx tsc -b

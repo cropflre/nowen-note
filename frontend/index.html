@@ -178,14 +178,12 @@
           align-content: flex-start;
         }
 
-        /* adjustNothing + Keyboard.resize:none 下 CSS 视口仍是全屏高度，因此键盘打开时
-           不能继续只用 vh 判断展开面板。减去原生上报的键盘高度和顶部区域预算，
-           让面板始终停留在输入法上方；空间不足时由面板自身纵向滚动。 */
+        /* 窗口已缩小时只扣除仍被键盘覆盖的高度，展开的工具栏自行滚动。 */
         html[data-keyboard="open"] [data-mobile-editor-toolbar="expanded"],
         html[data-keyboard="open"] [data-markdown-mobile-toolbar="expanded"] {
           /* 这段内联样式不经过 PostCSS：先写 vh 给不认识 dvh 的旧 WebView。 */
-          max-height: max(8rem, calc(100vh - var(--keyboard-height, 0px) - var(--safe-area-top, 0px) - 10rem)) !important;
-          max-height: max(8rem, calc(100dvh - var(--keyboard-height, 0px) - var(--safe-area-top, 0px) - 10rem)) !important;
+          max-height: max(8rem, calc(100vh - var(--editor-keyboard-inset, 0px) - var(--safe-area-top, 0px) - 10rem)) !important;
+          max-height: max(8rem, calc(100dvh - var(--editor-keyboard-inset, 0px) - var(--safe-area-top, 0px) - 10rem)) !important;
           overflow-y: auto !important;
           overflow-x: hidden !important;
         }

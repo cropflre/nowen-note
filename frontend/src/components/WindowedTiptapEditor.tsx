@@ -545,6 +545,7 @@ const WindowedTiptapEditor = forwardRef<NoteEditorHandle, WindowedTiptapEditorPr
         <div
           ref={windowedHostRef}
           data-windowed-tiptap-editor="true"
+          style={{ height: "calc(100% - var(--editor-keyboard-inset, 0px))" }}
           className="h-full overflow-y-auto"
           onScroll={handleWindowedScroll}
           onDragStartCapture={handleDragStart}
@@ -602,7 +603,7 @@ const WindowedTiptapEditor = forwardRef<NoteEditorHandle, WindowedTiptapEditorPr
             title="回到顶部"
             aria-label="回到顶部"
             className="absolute right-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-app-border bg-app-elevated text-tx-secondary shadow-lg backdrop-blur-sm transition-colors hover:border-accent-primary/50 hover:text-accent-primary md:right-6"
-            style={{ bottom: "calc(1rem + var(--keyboard-height, 0px))" }}
+            style={{ bottom: "calc(1rem + var(--editor-keyboard-inset, 0px))" }}
           >
             <ArrowUp size={16} />
           </button>

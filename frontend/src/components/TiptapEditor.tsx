@@ -176,6 +176,7 @@ import { normalizeAdjacentLists, toggleBulletListSmart, toggleOrderedListSmart }
 import { mapAsyncInsertAnchors, type AsyncInsertAnchor } from "@/lib/asyncEditorInsert";
 import { clearOutlineScrollReserve, scrollOutlineTargetIntoView } from "@/lib/outlineScroll";
 import { useTranslation } from "react-i18next";
+import { isImeKeyEvent } from "@/lib/ime";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
 import { getActiveListType, type ActiveListType } from "@/lib/activeListType";
@@ -3306,15 +3307,15 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         setTableBubble={setTableBubble}
         resizeDialog={resizeDialog}
       />
-      {/* Editor content
-          paddingBottom 仅吃键盘高度即可（避光标被键盘遮）。
-          v2026-05-18 起移除底部移动浮动工具栏，由顶部 sticky 主工具栏统一承担
-          所有格式化命令。 */}
+      {/* 窗口化章节共用父滚动区，键盘空间只在父容器预留一次。 */}
       <div
         ref={setScrollContainerRef}
         data-note-reading-scroll="richtext"
         className={cn(scrollLayout.content, "pb-12")}
-        style={{ paddingBottom: "calc(3rem + var(--keyboard-height, 0px) + var(--outline-scroll-reserve, 0px))" }}
+        style={{
+          paddingBottom: "calc(3rem + var(--outline-scroll-reserve, 0px))",
+          marginBottom: useParentScrollContainer ? undefined : "var(--editor-keyboard-inset, 0px)",
+        }}
         onContextMenu={(event) => {
           if (!editable || isMobile || !editorExperience.enableEditorContextMenu || event.shiftKey) return;
           const targetEl = event.target as HTMLElement | null;
@@ -3350,8 +3351,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 el.style.height = "auto";
                 el.style.height = `${el.scrollHeight}px`;
               }}
+              enterKeyHint={editable && isMobile ? "next" : undefined}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !isTitleComposingRef.current) event.preventDefault();
+                if (event.key !== "Enter" || isImeKeyEvent(event.nativeEvent, isTitleComposingRef.current)) return;
+                event.preventDefault();
+                if (editable && isMobile && !event.repeat) editor.commands.focus();
               }}
               placeholder={t('tiptap.titlePlaceholder')}
               spellCheck={false}
@@ -3492,7 +3496,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             title={t("tiptap.backToTop", "回到顶部")}
             aria-label={t("tiptap.backToTop", "回到顶部")}
             className="absolute right-4 md:right-6 z-30 w-9 h-9 flex items-center justify-center rounded-full bg-app-elevated border border-app-border text-tx-secondary hover:text-accent-primary hover:border-accent-primary/50 shadow-lg backdrop-blur-sm transition-colors"
-            style={{ bottom: "calc(1rem + var(--keyboard-height, 0px))" }}
+            style={{ bottom: "calc(1rem + var(--editor-keyboard-inset, 0px))" }}
           >
             <ArrowUp size={16} />
           </motion.button>

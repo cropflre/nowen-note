@@ -140,6 +140,27 @@ describe.each([
     vi.unstubAllGlobals();
   });
 
+  if (Component === MarkdownEditor) {
+    it("标题输入法候选回车不触发失焦保存，完成后再回车进入正文", async () => {
+      await mount(makeNote("ime-title", "原文"));
+      const title = container.querySelector<HTMLTextAreaElement>("[data-markdown-mobile-title] textarea")!;
+      const enter = () => new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      await act(async () => {
+        title.focus();
+        title.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+        title.dispatchEvent(enter());
+      });
+      expect(document.activeElement).toBe(title);
+      expect(emitted).toHaveLength(0);
+      await act(async () => {
+        title.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+        title.dispatchEvent(enter());
+      });
+      expect(document.activeElement).toBe(view().contentDOM);
+      expect(text()).toBe("原文");
+    });
+  }
+
   it("发出后、回声到达前输入的字留在屏幕上，并随下一次自动保存写出", async () => {
     await typeThroughAutosave("echo");
 
