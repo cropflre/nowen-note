@@ -6,7 +6,7 @@ import {
 
 const DRAFT_KEY_PREFIX = "nowen-draft-";
 const DRAFT_INDEX_KEY = "nowen-draft-index";
-const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const KEPT_KEY_PREFIX = "nowen-draft-kept-";
 /**
  * A successful request may resolve while the editor already contains a newer debounce generation.
  * Keep the acknowledged draft briefly and delete it only if no newer local snapshot replaces it.
@@ -26,6 +26,8 @@ export interface NoteDraft {
   /** A conflict must be explicitly resolved; later autosaves cannot silently clear it. */
   conflicted?: boolean;
   serverVersion?: number;
+  /** The server confirmed exactly this body as this version, so nothing is left to recover from the draft. */
+  confirmedVersion?: number;
 }
 
 export interface DraftAcknowledgement {
@@ -83,13 +85,31 @@ function readRawDraft(noteId: string): NoteDraft | null {
   }
 }
 
+/** Drafts set aside because they differ from the note; the editor's next autosave would overwrite them under the main key. */
+export function keptDrafts(noteId: string): NoteDraft[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEPT_KEY_PREFIX + noteId) || "[]");
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+
+export function hasStoredDraft(noteId: string): boolean {
+  return localStorage.getItem(keyOf(noteId)) !== null || localStorage.getItem(KEPT_KEY_PREFIX + noteId) !== null;
+}
+
+function setKeptDrafts(noteId: string, drafts: NoteDraft[]): void {
+  if (drafts.length) localStorage.setItem(KEPT_KEY_PREFIX + noteId, JSON.stringify(drafts));
+  else localStorage.removeItem(KEPT_KEY_PREFIX + noteId);
+}
+
+type DraftBody = Pick<NoteDraft, "title" | "content">;
+const sameBody = (left: DraftBody, right: DraftBody) => left.content === right.content && left.title === right.title;
+
 function mergeDraft(previous: NoteDraft | null, incoming: NoteDraft): NoteDraft {
   if (!previous) return incoming;
-  const sameBody =
-    previous.content === incoming.content &&
-    previous.contentText === incoming.contentText &&
-    previous.title === incoming.title;
-  if (!sameBody) return incoming;
+  if (!sameBody(previous, incoming) || previous.contentText !== incoming.contentText) return incoming;
 
   const attemptedRebase = incoming.baseVersion > previous.baseVersion;
   return {
@@ -154,7 +174,7 @@ export function saveDraft(draft: NoteDraft): void {
     addToIndex(stableDraft.noteId);
   } catch (error) {
     try {
-      pruneOldest();
+      pruneConfirmed();
       localStorage.setItem(keyOf(stableDraft.noteId), JSON.stringify(merged));
       addToIndex(stableDraft.noteId);
     } catch {
@@ -177,13 +197,7 @@ export function markDraftAcknowledged(input: DraftAcknowledgement): void {
 export function loadDraft(noteId: string): NoteDraft | null {
   if (convertedNoteVersion(noteId) !== null) return null;
   if (!noteId) return null;
-  const draft = readRawDraft(noteId);
-  if (!draft) return null;
-  if (Date.now() - draft.savedAt > MAX_AGE_MS) {
-    forceClearDraft(noteId);
-    return null;
-  }
-  return draft;
+  return readRawDraft(noteId);
 }
 
 /**
@@ -212,6 +226,9 @@ export function clearDraft(noteId: string): boolean {
     return false;
   }
   if (pendingClearTimers.has(noteId)) return true;
+  // Written down at once: the page may close before the grace period ends.
+  try { localStorage.setItem(keyOf(noteId), JSON.stringify({ ...draft, confirmedVersion: acknowledgement.serverVersion })); }
+  catch { /* the timer below still clears it */ }
 
   const expectedSavedAt = draft.savedAt;
   const expectedVersion = acknowledgement.serverVersion;
@@ -234,16 +251,58 @@ export function forceClearDraft(noteId: string): void {
   removeDraftNow(noteId);
 }
 
+/**
+ * Looks at the drafts of a note that is being opened and returns the newest one that still has to be offered to the user.
+ * A draft is deleted only when the server confirmed exactly its body, or when it is the note's body and nothing for the
+ * note waits to be sent. Any other draft is set aside, where neither autosaves nor its age can remove it.
+ */
+export function reviewDraftsOnOpen(note: DraftBody & { id: string }, hasPendingWrites: boolean): NoteDraft | null {
+  const draft = loadDraft(note.id);
+  if (draft) {
+    const settled = !draft.conflicted && !hasPendingWrites;
+    if (settled && (draft.confirmedVersion !== undefined || sameBody(draft, note))) removeDraftNow(note.id);
+    else if (!sameBody(draft, note)) {
+      const kept = keptDrafts(note.id);
+      if (!kept.some((other) => sameBody(other, draft))) {
+        try { setKeptDrafts(note.id, [...kept, draft]); }
+        catch (error) { console.warn("[draftStorage] keeping a draft failed:", error); return draft; }
+      }
+    }
+  }
+  return newestKeptDraft(note);
+}
+
+/** Drops kept drafts that by now are the note's body, e.g. after the server's version arrived. */
+export function newestKeptDraft(note: DraftBody & { id: string }): NoteDraft | null {
+  if (convertedNoteVersion(note.id) !== null) return null;
+  const kept = keptDrafts(note.id);
+  const open = kept.filter((draft) => !sameBody(draft, note));
+  if (open.length !== kept.length) setKeptDrafts(note.id, open);
+  return open.sort((left, right) => right.savedAt - left.savedAt)[0] ?? null;
+}
+
+export function removeKeptDraft(draft: NoteDraft): void {
+  setKeptDrafts(draft.noteId, keptDrafts(draft.noteId).filter((other) => !sameBody(other, draft)));
+}
+
+/** The user does not want this draft any more. A conflict is still settled in its own dialog. */
+export function discardDraft(draft: NoteDraft): void {
+  removeKeptDraft(draft);
+  const main = readRawDraft(draft.noteId);
+  if (main && !main.conflicted && sameBody(main, draft)) removeDraftNow(draft.noteId);
+}
+
 /** Conversion-only discard: propagate storage failures and remove in-memory ACKs. */
 export function clearDraftForEncryptionConversion(noteId: string): void {
   const ids = inspectDraftIndexForEncryptionConversion();
   cancelPendingClear(noteId);
   acknowledgements.delete(noteId);
   localStorage.removeItem(keyOf(noteId));
+  localStorage.removeItem(KEPT_KEY_PREFIX + noteId);
   const remaining = ids.filter((id) => id !== noteId);
   if (remaining.length) localStorage.setItem(DRAFT_INDEX_KEY, JSON.stringify(remaining));
   else localStorage.removeItem(DRAFT_INDEX_KEY);
-  if (localStorage.getItem(keyOf(noteId)) !== null || inspectDraftIndexForEncryptionConversion().includes(noteId)) throw new Error("DRAFT_CLEANUP_FAILED");
+  if (hasStoredDraft(noteId) || inspectDraftIndexForEncryptionConversion().includes(noteId)) throw new Error("DRAFT_CLEANUP_FAILED");
 }
 
 /** Validate before deleting any storage; unlike getIndex, corruption is an error. */
@@ -254,47 +313,12 @@ export function inspectDraftIndexForEncryptionConversion(): string[] {
   return ids;
 }
 
-function pruneOldest(): void {
-  const ids = getIndex();
-  if (ids.length === 0) return;
-  let oldestId = ids[0];
-  let oldestAt = Number.MAX_SAFE_INTEGER;
-  for (const id of ids) {
-    const draft = loadDraft(id);
-    if (draft && draft.savedAt < oldestAt) {
-      oldestAt = draft.savedAt;
-      oldestId = id;
-    }
+/** Frees space by removing drafts the server has confirmed; one that may hold unsaved work is never given up for another. */
+function pruneConfirmed(): void {
+  for (const id of getIndex()) {
+    const draft = readRawDraft(id);
+    if (draft && !draft.conflicted && draft.confirmedVersion !== undefined) removeDraftNow(id);
   }
-  forceClearDraft(oldestId);
-}
-
-export function shouldOfferRestore(
-  draft: NoteDraft,
-  serverVersion: number,
-  serverUpdatedAt: string | undefined,
-  serverContent: string | undefined,
-  serverTitle?: string,
-): boolean {
-  if (!draft) return false;
-  if (draft.conflicted) return true;
-  if (draft.baseVersion > serverVersion) return false;
-
-  // Content equality is authoritative. A server timestamp can be newer because
-  // of clock skew, metadata-only edits, another device, or a delayed projection.
-  // It must never suppress a local body that is observably different.
-  if (typeof serverContent === "string") {
-    const sameBody = serverContent === draft.content;
-    const sameTitle = serverTitle === undefined || serverTitle === draft.title;
-    return !(sameBody && sameTitle);
-  }
-
-  // Timestamp is only a fallback when the caller cannot provide server content.
-  if (serverUpdatedAt) {
-    const serverTs = new Date(serverUpdatedAt).getTime();
-    if (!Number.isNaN(serverTs) && serverTs >= draft.savedAt) return false;
-  }
-  return true;
 }
 
 export function listDrafts(): NoteDraft[] {
@@ -308,6 +332,7 @@ export function listDrafts(): NoteDraft[] {
 
 export function clearAllDrafts(): void {
   for (const id of getIndex()) forceClearDraft(id);
+  for (const key of Object.keys(localStorage)) if (key.startsWith(KEPT_KEY_PREFIX)) localStorage.removeItem(key);
   for (const timer of pendingClearTimers.values()) clearTimeout(timer);
   pendingClearTimers.clear();
   acknowledgements.clear();

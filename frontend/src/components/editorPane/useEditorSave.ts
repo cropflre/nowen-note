@@ -255,7 +255,10 @@ export function useEditorSave({
           if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
           savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
 
-          try { clearDraft(currentNote.id); } catch { /* ignore */ }
+          // Queued on this device is not confirmed by the server: the draft stays until it is.
+          if (!(updated as Note & { __offlineQueued?: boolean }).__offlineQueued) {
+            try { clearDraft(currentNote.id); } catch { /* ignore */ }
+          }
         }
       } catch (err) {
         if (isAborted(err)) return;

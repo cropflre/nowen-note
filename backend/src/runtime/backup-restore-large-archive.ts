@@ -15,7 +15,8 @@ import {
 } from "../db/schema.js";
 import { BackupManager, type RestoreResult } from "../services/backup.js";
 import { requireSqliteVecForStoredTables } from "../db/sqlite-vec-extension.js";
-import { quarantineRestoredPlugins } from "../plugins/pluginService.js";
+import { quarantineRestoredPlugins, stopPluginsForRestore } from "../plugins/pluginService.js";
+import { pluginDirectoriesInArchive } from "../services/backup-archive.js";
 import { quarantineRestoredAutomations } from "../automation/recovery.js";
 import { resetSyncChangeWatermark } from "../sync/feedNotifier.js";
 import {
@@ -444,6 +445,8 @@ async function restoreZipStreaming(
     const attachmentCount = await extractDirectoryStreaming(directory, "attachments", stagedAttachments);
     const fontCount = await extractDirectoryStreaming(directory, "fonts", stagedFonts);
     const pluginCount = await extractDirectoryStreaming(directory, hasInstalledLayout ? "plugins/installed" : "plugins", stagedPlugins);
+    const pluginDirectories = pluginDirectoriesInArchive(directory.files.map((entry) => normalizeZipPath(entry.path)));
+    for (const { archiveDir, stagedName } of pluginDirectories) await extractDirectoryStreaming(directory, archiveDir, path.join(stagingRoot, stagedName));
     attachmentAudit = verifyStagedAttachmentStats(stagedAttachments, attachmentAudit);
 
     const secretEntry = findZipEntry(directory, ".jwt_secret");
@@ -457,6 +460,7 @@ async function restoreZipStreaming(
     const safetyBak = curDbPath + `.before-restore.${Date.now()}.bak`;
 
     // 维护门闩：从关闭连接到替换/校验/重建连接完成，阻止任何后台任务或并发请求重开旧库。
+    const resumePlugins = await stopPluginsForRestore();
     beginDbMaintenance();
     try {
       // Closing the connection checkpoints WAL before the pre-restore copy is taken.
@@ -474,6 +478,7 @@ async function restoreZipStreaming(
           { stagedDir: stagedAttachments, destDir: path.join(manager.dataDir, "attachments") },
           { stagedDir: stagedFonts, destDir: path.join(manager.dataDir, "fonts") },
           { stagedDir: stagedPlugins, destDir: hasInstalledLayout ? path.join(manager.dataDir, "plugins", "installed") : path.join(manager.dataDir, "plugins") },
+          ...pluginDirectories.map(({ stagedName, destination }) => ({ stagedDir: path.join(stagingRoot, stagedName), destDir: path.join(manager.dataDir, ...destination) })),
         ], restoreId, async () => {
           const health = await withDbMaintenanceBypassAsync(() => probeAttachmentStorage());
           if (!health.ok) {
@@ -492,6 +497,9 @@ async function restoreZipStreaming(
         getDb();
       });
       resetSyncChangeWatermark();
+    } catch (error) {
+      setImmediate(resumePlugins); // Once the maintenance window is over.
+      throw error;
     } finally {
       endDbMaintenance();
     }

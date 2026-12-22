@@ -37,7 +37,7 @@ function normalizeCompatibilityValidationError(error: unknown): never {
 
 const PACKAGE_INTEGRITY_FILE = ".nowen-package.json";
 
-function readPackageIntegrity(directory: string): { id?: string; version?: string; checksum?: string } | null {
+export function readPackageIntegrity(directory: string): { id?: string; version?: string; checksum?: string } | null {
   try {
     return JSON.parse(fs.readFileSync(path.join(directory, PACKAGE_INTEGRITY_FILE), "utf8")) as { id?: string; version?: string; checksum?: string };
   } catch {

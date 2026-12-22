@@ -46,6 +46,7 @@ import {
   createBackupFilename,
   createFullBackupArchive,
   hashFileSha256,
+  pluginDirectoriesInArchive,
   scrubPluginStudioProjectsFromBackup,
 } from "./backup-archive.js";
 import {
@@ -55,7 +56,7 @@ import {
   type AttachmentRestoreAudit,
 } from "./backup-restore-integrity.js";
 import { probeAttachmentStorage } from "./attachment-storage.js";
-import { quarantineRestoredPlugins } from "../plugins/pluginService.js";
+import { quarantineRestoredPlugins, stopPluginsForRestore } from "../plugins/pluginService.js";
 import { quarantineRestoredAutomations } from "../automation/recovery.js";
 
 // ===== 常量 =====
@@ -1525,10 +1526,13 @@ export class BackupManager {
     const attCount = await extractDirFromZip(zip, "attachments", stagedAttDir);
     const fntCount = await extractDirFromZip(zip, "fonts", stagedFontsDir);
     const plgCount = await extractDirFromZip(zip, hasInstalledLayout ? "plugins/installed" : "plugins", stagedPluginsDir);
+    const pluginDirectories = pluginDirectoriesInArchive(Object.keys(zip.files));
+    for (const { archiveDir, stagedName } of pluginDirectories) await extractDirFromZip(zip, archiveDir, path.join(stagingRoot, stagedName));
     attachmentAudit = verifyStagedAttachmentStats(stagedAttDir, attachmentAudit);
 
     const curDbPath = getDbPath();
     const safetyBak = curDbPath + `.before-restore.${Date.now()}.bak`;
+    const resumePlugins = await stopPluginsForRestore();
     beginDbMaintenance();
     try {
       closeDb();
@@ -1548,6 +1552,7 @@ export class BackupManager {
           { stagedDir: stagedAttDir, destDir: path.join(this.dataDir, "attachments") },
           { stagedDir: stagedFontsDir, destDir: path.join(this.dataDir, "fonts") },
           { stagedDir: stagedPluginsDir, destDir: hasInstalledLayout ? path.join(this.dataDir, "plugins", "installed") : path.join(this.dataDir, "plugins") },
+          ...pluginDirectories.map(({ stagedName, destination }) => ({ stagedDir: path.join(stagingRoot, stagedName), destDir: path.join(this.dataDir, ...destination) })),
         ], restoreId, async () => {
           const health = await withDbMaintenanceBypassAsync(() => probeAttachmentStorage());
           if (!health.ok) {
@@ -1564,6 +1569,9 @@ export class BackupManager {
         getDb();
       });
       resetSyncChangeWatermark();
+    } catch (error) {
+      setImmediate(resumePlugins); // Once the maintenance window is over.
+      throw error;
     } finally {
       endDbMaintenance();
       try { if (fs.existsSync(tmpDb)) fs.unlinkSync(tmpDb); } catch { /* ignore */ }

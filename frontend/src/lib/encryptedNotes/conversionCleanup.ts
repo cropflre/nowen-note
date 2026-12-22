@@ -1,4 +1,4 @@
-import { clearDraftForEncryptionConversion, inspectDraftIndexForEncryptionConversion } from "../draftStorage";
+import { clearDraftForEncryptionConversion, hasStoredDraft, inspectDraftIndexForEncryptionConversion } from "../draftStorage";
 import { clearCachedNoteForEncryptionConversion, getCurrentUserId, inspectCachedNotePresence } from "../localStore";
 import { getOfflineQueueStorageKey, isOfflineQueueFlushing } from "../offlineQueue";
 import { getYjsPersistenceName } from "../yjsProvider";
@@ -102,7 +102,7 @@ export async function cleanupConvertedNoteCopies(
       assertNoPendingConversionWrites(input.noteId, queueKey);
       if (await inspectCachedNotePresence(input.noteId, input.userId) !== false) throw new ConversionCleanupError("storage_failed");
       assertScope();
-      if (localStorage.getItem(`nowen-draft-${input.noteId}`) !== null || remaining.some((database) => database.name === collaboration)) {
+      if (hasStoredDraft(input.noteId) || remaining.some((database) => database.name === collaboration)) {
         throw new ConversionCleanupError("storage_failed");
       }
       return { noteId: input.noteId, localCleanup: true as const, physicalErasure: "not_verified" as const };

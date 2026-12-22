@@ -26,7 +26,7 @@ import {
   type ImageUploadHandlerResult,
 } from "./imageUploadHandlers.js";
 import { nowenVersionSatisfies, validateActionInput } from "./manifest.js";
-import { getPluginDevRoot, PluginPackageInstaller } from "./packageInstaller.js";
+import { getPluginDevRoot, PluginPackageInstaller, readPackageIntegrity } from "./packageInstaller.js";
 import { PluginLifecycle } from "./pluginLifecycle.js";
 import { PluginPermissions } from "./permissions.js";
 import { PluginRegistry } from "./registry.js";
@@ -899,6 +899,21 @@ export function getPluginService(): PluginService {
   return singleton;
 }
 
+/**
+ * Resident plugins keep plugin.db and their files open, so they stop before a restore replaces those. The returned function
+ * starts them again; it is for a restore that failed, because after a successful one an admin enables each plugin anew.
+ */
+export async function stopPluginsForRestore(): Promise<() => void> {
+  await unrestrictedHost.disposeAll();
+  return () => {
+    try {
+      for (const { id } of getDb().prepare("SELECT id FROM plugin_registry WHERE apiVersion=4").all() as Array<{ id: string }>) {
+        void unrestrictedHost.reconcile(id).catch((error) => console.error("[plugins] 恢复失败后重新启动插件出错:", error));
+      }
+    } catch (error) { console.error("[plugins] 恢复失败后重新启动插件出错:", error); }
+  };
+}
+
 export function quarantineRestoredPlugins(): void {
   // Resident plugins still run the code and registry state from before the restore.
   void unrestrictedHost.disposeAll().catch((error) => console.error("[plugins] 恢复备份后停止常驻插件失败:", error));
@@ -906,7 +921,12 @@ export function quarantineRestoredPlugins(): void {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('plugin_registry','plugin_permissions')").all() as Array<{ name: string }>;
   if (tables.length < 2) return;
   const dataDir = process.env.ELECTRON_USER_DATA || path.join(process.cwd(), "data");
-  const records = db.prepare("SELECT id,version FROM plugin_registry").all() as Array<{ id: string; version: string }>;
+  const records = db.prepare("SELECT id,version,checksum FROM plugin_registry").all() as Array<{ id: string; version: string; checksum: string }>;
+  // A package in plugins/versions stays there: its status keeps it off, and an admin can enable it again from that place.
+  const versionPath = (id: string, version: string, checksum: string): string | null => {
+    const directory = path.join(dataDir, "plugins", "versions", id, version);
+    return readPackageIntegrity(directory)?.checksum === checksum ? directory : null;
+  };
   const registryColumns = new Set((db.prepare("PRAGMA table_info(plugin_registry)").all() as Array<{ name: string }>).map((column) => column.name));
   const rc1Assignments = [
     registryColumns.has("nodeRuntimeConfirmedAt") ? "nodeRuntimeConfirmedAt=NULL" : null,
@@ -927,10 +947,18 @@ export function quarantineRestoredPlugins(): void {
         fs.renameSync(restored, quarantined);
       }
       const timestamp = new Date().toISOString();
-      update.run(...(registryColumns.has("stateUpdatedAt") ? [timestamp] : []), quarantined, timestamp, record.id);
+      const installedPath = versionPath(record.id, record.version, record.checksum) || quarantined;
+      update.run(...(registryColumns.has("stateUpdatedAt") ? [timestamp] : []), installedPath, timestamp, record.id);
     }
     db.prepare("UPDATE plugin_permissions SET granted=0,grantedBy=NULL,grantedAt=NULL").run();
     const hasVersions = db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='plugin_versions'").get();
-    if (hasVersions) db.prepare("UPDATE plugin_versions SET status='quarantined',verifiedAt=NULL").run();
+    if (hasVersions) {
+      db.prepare("UPDATE plugin_versions SET status='quarantined',verifiedAt=NULL").run();
+      const relocate = db.prepare("UPDATE plugin_versions SET installedPath=? WHERE pluginId=? AND version=?");
+      for (const { pluginId, version, checksum } of db.prepare("SELECT pluginId,version,checksum FROM plugin_versions").all() as Array<{ pluginId: string; version: string; checksum: string }>) {
+        const directory = versionPath(pluginId, version, checksum);
+        if (directory) relocate.run(directory, pluginId, version);
+      }
+    }
   })();
 }

@@ -5,10 +5,14 @@ import {
   ACKNOWLEDGED_DRAFT_CLEAR_GRACE_MS,
   clearAllDrafts,
   clearDraft,
+  clearDraftForEncryptionConversion,
+  discardDraft,
+  hasStoredDraft,
   loadDraft,
   markDraftAcknowledged,
+  newestKeptDraft,
+  reviewDraftsOnOpen,
   saveDraft,
-  shouldOfferRestore,
 } from "@/lib/draftStorage";
 
 describe("draft conflict preservation", () => {
@@ -53,27 +57,6 @@ describe("draft conflict preservation", () => {
     }));
   });
 
-  it("keeps conflicted drafts visible even when the server timestamp is newer", () => {
-    const draft = {
-      noteId: "note-1",
-      editorMode: "md" as const,
-      title: "Title",
-      content: "local",
-      contentText: "local",
-      baseVersion: 3,
-      savedAt: Date.now(),
-      conflicted: true,
-      serverVersion: 9,
-    };
-
-    expect(shouldOfferRestore(
-      draft,
-      9,
-      "2099-01-01T00:00:00.000Z",
-      "server",
-    )).toBe(true);
-  });
-
   it("never lets generic save-success cleanup delete an unresolved conflicted draft", () => {
     saveDraft({
       noteId: "note-conflicted-clear",
@@ -92,84 +75,6 @@ describe("draft conflict preservation", () => {
       content: "local unresolved body",
       conflicted: true,
     }));
-  });
-
-  it("offers a divergent local body even when the server clock is ahead", () => {
-    const draft = {
-      noteId: "note-clock-skew",
-      editorMode: "md" as const,
-      title: "Title",
-      content: "two days of local writing",
-      contentText: "two days of local writing",
-      baseVersion: 7,
-      savedAt: Date.now(),
-    };
-
-    expect(shouldOfferRestore(
-      draft,
-      8,
-      "2099-01-01T00:00:00.000Z",
-      "old server body",
-    )).toBe(true);
-  });
-
-  it("does not offer a draft whose body is already on the server", () => {
-    const draft = {
-      noteId: "note-equal",
-      editorMode: "md" as const,
-      title: "Title",
-      content: "already persisted",
-      contentText: "already persisted",
-      baseVersion: 7,
-      savedAt: Date.now(),
-    };
-
-    expect(shouldOfferRestore(
-      draft,
-      8,
-      "2020-01-01T00:00:00.000Z",
-      "already persisted",
-    )).toBe(false);
-  });
-
-  it("offers restore for a title-only draft when the server body matches", () => {
-    const draft = {
-      noteId: "note-title-only",
-      editorMode: "tiptap" as const,
-      title: "Unsaved title",
-      content: "same body",
-      contentText: "same body",
-      baseVersion: 4,
-      savedAt: Date.now(),
-    };
-
-    expect(shouldOfferRestore(
-      draft,
-      4,
-      "2099-01-01T00:00:00.000Z",
-      "same body",
-      "Persisted title",
-    )).toBe(true);
-  });
-
-  it("does not offer restore when both title and body already match", () => {
-    const draft = {
-      noteId: "note-title-persisted",
-      editorMode: "md" as const,
-      title: "Persisted title",
-      content: "same body",
-      contentText: "same body",
-      baseVersion: 4,
-      savedAt: Date.now(),
-    };
-
-    expect(shouldOfferRestore(
-      draft,
-      5,
-      "2020-01-01T00:00:00.000Z",
-      "same body",
-      "Persisted title",
-    )).toBe(false);
   });
 
   it("allows a genuinely changed local body to start a new draft lineage", () => {
@@ -287,5 +192,77 @@ describe("draft conflict preservation", () => {
     expect(clearDraft("note-mismatch")).toBe(false);
     vi.advanceTimersByTime(ACKNOWLEDGED_DRAFT_CLEAR_GRACE_MS * 2);
     expect(loadDraft("note-mismatch")?.content).toBe("new local body");
+  });
+
+  const draftOf = (content: string, extra: Partial<Parameters<typeof saveDraft>[0]> = {}) => ({
+    noteId: "note-open", editorMode: "md" as const, title: "Title", content, contentText: content, baseVersion: 4, savedAt: Date.now(), ...extra,
+  });
+  const note = (content: string) => ({ id: "note-open", title: "Title", content });
+
+  it.each([
+    ["is conflicted", { conflicted: true, serverVersion: 9 }],
+    ["is based on a newer version than the note shown", { baseVersion: 9 }],
+    ["is two years old", { savedAt: Date.parse("2024-08-02T12:00:00.000Z") }],
+    ["differs only in its title", { title: "Local title", content: "server" }],
+  ])("offers a differing draft that %s, and later edits cannot overwrite it", (_what, extra) => {
+    const draft = draftOf("local", extra);
+    saveDraft(draft);
+    expect(reviewDraftsOnOpen(note("server"), false)).toMatchObject(extra);
+
+    saveDraft(draftOf("typed after opening"));
+    expect(newestKeptDraft(note("typed after opening"))).toMatchObject({ content: draft.content, title: draft.title });
+  });
+
+  it("deletes a draft that is the note's body, but not while a change of the note still waits to be sent", () => {
+    saveDraft(draftOf("same"));
+    expect(reviewDraftsOnOpen(note("same"), true)).toBeNull();
+    expect(loadDraft("note-open")).not.toBeNull();
+    expect(reviewDraftsOnOpen(note("same"), false)).toBeNull();
+    expect(loadDraft("note-open")).toBeNull();
+  });
+
+  it("does not offer text the server confirmed before the page was closed, although another device changed the note since", () => {
+    saveDraft(draftOf("confirmed"));
+    markDraftAcknowledged({ noteId: "note-open", title: "Title", content: "confirmed", serverVersion: 5 });
+    clearDraft("note-open"); // The page closes within the grace period.
+    expect(reviewDraftsOnOpen(note("newer from the phone"), false)).toBeNull();
+    expect(hasStoredDraft("note-open")).toBe(false);
+  });
+
+  it("keeps several differing drafts until each is discarded, and drops one the note has caught up with", () => {
+    saveDraft(draftOf("first"));
+    reviewDraftsOnOpen(note("server"), false);
+    vi.advanceTimersByTime(1000);
+    saveDraft(draftOf("second"));
+    const newest = reviewDraftsOnOpen(note("server"), false)!;
+    expect(newest.content).toBe("second");
+    discardDraft(newest);
+    expect(newestKeptDraft(note("server"))?.content).toBe("first");
+    expect(newestKeptDraft(note("first"))).toBeNull();
+    expect(newestKeptDraft(note("server"))).toBeNull();
+  });
+
+  it("frees full storage from confirmed drafts only", () => {
+    saveDraft(draftOf("confirmed", { noteId: "note-done" }));
+    markDraftAcknowledged({ noteId: "note-done", title: "Title", content: "confirmed", serverVersion: 5 });
+    clearDraft("note-done");
+    saveDraft(draftOf("unsaved work", { noteId: "note-old", savedAt: 1 }));
+    const original = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === "nowen-draft-note-open" && localStorage.getItem("nowen-draft-note-done")) throw new DOMException("full", "QuotaExceededError");
+      original.call(this, key, value);
+    });
+    saveDraft(draftOf("new"));
+    setItem.mockRestore();
+    expect(loadDraft("note-open")?.content).toBe("new");
+    expect(loadDraft("note-old")?.content).toBe("unsaved work");
+  });
+
+  it("removes kept plain text when a note is encrypted", () => {
+    saveDraft(draftOf("secret"));
+    reviewDraftsOnOpen(note("server"), false);
+    clearDraftForEncryptionConversion("note-open");
+    expect(hasStoredDraft("note-open")).toBe(false);
+    expect(Object.keys(localStorage).filter((key) => key.includes("note-open"))).toEqual([]);
   });
 });

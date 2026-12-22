@@ -4,7 +4,7 @@ import { fetchWithAuthRefresh, getAccessToken } from "../authSession";
 import { folderUnlockRequestHeaders } from "../knowledgeTreePassword";
 import { getOfflineQueueStorageKey } from "../offlineScope";
 import { getCurrentUserId, inspectCachedNoteSource } from "../localStore";
-import { inspectDraftIndexForEncryptionConversion } from "../draftStorage";
+import { inspectDraftIndexForEncryptionConversion, keptDrafts } from "../draftStorage";
 import { cleanupConvertedNoteCopies, assertNoPendingConversionWrites } from "./conversionCleanup";
 import { withConversionCleanupLease, ConversionCleanupError } from "./conversionCoordination";
 import { clearPendingConversion, readPendingConversion, storePendingConversion } from "./conversionPending";
@@ -63,6 +63,7 @@ export async function cancelNoteConversion(noteId: string, signal: AbortSignal):
 
 function assertDraftMatches(note: Note) {
   inspectDraftIndexForEncryptionConversion();
+  if (keptDrafts(note.id).some((draft) => !sameConversionContent(draft.content, note.content, note.contentFormat) || draft.title !== note.title)) throw new ConversionCleanupError("pending_writes");
   const raw = localStorage.getItem(`nowen-draft-${note.id}`);
   if (raw !== null) {
     let draft: { noteId?: unknown; conflicted?: unknown; content?: unknown; title?: unknown } | null;

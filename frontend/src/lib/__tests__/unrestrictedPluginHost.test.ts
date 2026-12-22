@@ -16,7 +16,7 @@ vi.mock("@/lib/appPathNavigation", () => ({ pushAppPathState: mocks.navigate }))
 
 import {
   __unrestrictedPluginHostTesting as testing, getPluginSlots, matchesShortcut, pluginMenuEntries, runPluginMenuAction,
-  syncUnrestrictedPlugins, type NowenFrontendHostApi,
+  syncUnrestrictedPlugins, updateHostContext, type NowenFrontendHostApi,
 } from "../unrestrictedPluginHost";
 
 type Module = { onload?: (host: NowenFrontendHostApi) => void | Promise<void>; onunload?: () => void | Promise<void> };
@@ -92,6 +92,58 @@ describe("loading API V4 plugin frontends", () => {
     expect(getPluginSlots().statusBarItems).toHaveLength(1);
 
     expect(() => oldHost.ui.registerCommand({ id: "late", title: "Late", run: () => {} })).toThrow(/已卸载/);
+  });
+
+  it("gives up on an onload that never settles after 10 seconds, marks the plugin and loads the others", async () => {
+    vi.useFakeTimers();
+    try {
+      let host: NowenFrontendHostApi | undefined;
+      modules.set("dev.stuck", {
+        onload: (given) => {
+          host = given;
+          given.ui.registerNavItem({ id: "half", label: "Half", route: "/half", render: dom });
+          return new Promise<void>(() => {});
+        },
+      });
+      modules.set("dev.fine", { onload: (given) => { given.ui.registerNavItem({ id: "ok", label: "OK", route: "/ok", render: dom }); } });
+      mocks.manifest.mockResolvedValue([item("dev.stuck"), item("dev.fine")]);
+      const synced = syncUnrestrictedPlugins();
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(getPluginSlots().ready).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await synced;
+
+      expect(getPluginSlots().ready).toBe(true);
+      expect(getPluginSlots().navItems.map((nav) => nav.key)).toEqual(["dev.fine:ok"]);
+      expect(getPluginSlots().plugins.find((plugin) => plugin.id === "dev.stuck")?.error).toContain("10");
+      expect(() => host!.ui.registerCommand({ id: "late", title: "Late", run: () => {} })).toThrow(/已卸载/);
+      const late = vi.fn();
+      expect(() => host!.context.subscribe(late)).toThrow(/已卸载/);
+      updateHostContext({ activeNoteId: "late-note" });
+      expect(late).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not wait for an onunload that never settles longer than 5 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      modules.set("dev.sticky", {
+        onload: (given) => { given.ui.registerNavItem({ id: "home", label: "Home", route: "/home", render: dom }); },
+        onunload: () => new Promise<void>(() => {}),
+      });
+      modules.set("dev.next", { onload: (given) => { given.ui.registerNavItem({ id: "ok", label: "OK", route: "/ok", render: dom }); } });
+      mocks.manifest.mockResolvedValue([item("dev.sticky")]);
+      await syncUnrestrictedPlugins();
+      mocks.manifest.mockResolvedValue([item("dev.next")]);
+      const synced = syncUnrestrictedPlugins();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await synced;
+      expect(getPluginSlots().navItems.map((nav) => nav.key)).toEqual(["dev.next:ok"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a plugin that fails to start leaves nothing behind and does not stop the others", async () => {

@@ -1,4 +1,7 @@
 {
+  "markdownPluginMenu": {
+    "pasteBlocked": "The browser does not allow reading the clipboard. Paste with Ctrl/⌘+V."
+  },
   "clipper": {
     "localMode": "Use local mode",
     "resumeError": "Could not verify the local account. Check the desktop service and account status, then retry.",
@@ -6560,7 +6563,7 @@
       "nodeConfirm": "Accept the Node risk and install",
       "unrestrictedWarning": "An open plugin runs directly inside Nowen without a sandbox or permission limits and can reach all data on the server. Only use sources you fully trust.",
       "declarativeNote": "This is a declarative no-code extension: it runs no code and cannot request data permissions.",
-      "appNote": "This is an isolated app: its UI runs in a sandboxed frame and reaches granted data only through controlled APIs.",
+      "appNote": "This is an isolated app: its UI runs in a sandboxed frame and reaches granted data only through controlled APIs. Its UI can still send the data it can read to outside servers through the browser's peer-to-peer connections (WebRTC). Nowen cannot block this, so install only from sources you trust.",
       "sandboxNote": "The plugin code runs in a sandbox and can only call host APIs you grant.",
       "disableTitle": "Disable “{{name}}”?",
       "disableBody": "Disabling removes its features from the interface. Data and layouts are kept, and you can enable it again anytime.",

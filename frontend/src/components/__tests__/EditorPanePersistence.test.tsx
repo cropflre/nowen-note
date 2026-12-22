@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
   updateNote: vi.fn(), updateNoteConfirmed: vi.fn(), getNote: vi.fn(),
 }));
 const drafts = vi.hoisted(() => ({
-  loadDraft: vi.fn(), saveDraft: vi.fn(), clearDraft: vi.fn(), shouldOfferRestore: vi.fn(),
+  saveDraft: vi.fn(), clearDraft: vi.fn(), reviewDraftsOnOpen: vi.fn(), newestKeptDraft: vi.fn(), removeKeptDraft: vi.fn(), discardDraft: vi.fn(),
 }));
 vi.mock("@/lib/api", () => ({ api }));
 vi.mock("@/lib/draftStorage", () => drafts);
@@ -133,6 +133,13 @@ describe("EditorPane persistence", () => {
     expect(api.updateNote).toHaveBeenCalledWith(initial.id, expect.objectContaining({ content: "edited", version: 7 }));
     expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("saved");
     expect(drafts.clearDraft).toHaveBeenCalledWith(initial.id);
+  });
+
+  it("keeps the draft when the save was only queued on this device", async () => {
+    const pane = mountPane();
+    api.updateNote.mockResolvedValueOnce({ ...initial, ...edit, version: 7, __offlineQueued: true });
+    await pane.save(edit);
+    expect(drafts.clearDraft).not.toHaveBeenCalled();
   });
 
   it("abandons HTML conversion if a different note opens during the read", async () => {

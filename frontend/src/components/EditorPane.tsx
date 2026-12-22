@@ -838,7 +838,9 @@ function OrdinaryEditorPane({
         snap = editorHandleRef.current?.getSnapshot?.() ?? null;
       } catch { /* ignore */ }
       if (!snap || typeof snap.content !== "string") return;
-      if (snap.content === note.content) return;
+      if (!hasUnsavedEditorChanges({
+        note, snapshot: snap, baseline: editorCleanBaselineRef.current, editorMode: editorModeRef.current,
+      })) return;
       // 1) �ݸ壨ͬ����������������
       try {
         saveDraft({
@@ -954,7 +956,7 @@ function OrdinaryEditorPane({
     publishEditorSplitMirrorUpdate(current.id, data);
   }, []);
 
-  const { handleRestoreDraft, handleDiscardDraft } = useDraftRecovery({
+  const { handleRestoreDraft, handleDiscardDraft, handleCopyDraft, canRestoreDraft, dismissDraftWithoutEdits } = useDraftRecovery({
     activeNoteRef,
     editorHandleRef,
     actions,
@@ -1005,11 +1007,9 @@ function OrdinaryEditorPane({
     const snapshot = getCurrentEditorSnapshot(editorHandleRef);
     if (!snapshot) return;
     const title = snapshot.title ?? current.title;
-    if (
-      snapshot.content === current.content
-      && snapshot.contentText === current.contentText
-      && title === current.title
-    ) return;
+    if (!hasUnsavedEditorChanges({
+      note: current, snapshot, baseline: editorCleanBaselineRef.current, editorMode: editorModeRef.current,
+    })) return;
     try {
       saveDraft({
         noteId: current.id,
@@ -1066,6 +1066,7 @@ function OrdinaryEditorPane({
         return;
       }
       editorCleanBaselineRef.current = captureEditorCleanBaseline(cur, snapshot, editorModeRef.current);
+      dismissDraftWithoutEdits(noteId, { title: snapshot.title ?? cur.title, content: snapshot.content });
     };
     if (typeof requestAnimationFrame === "function") {
       frame = requestAnimationFrame(() => { frame = requestAnimationFrame(capture); });
@@ -3144,7 +3145,7 @@ const moveToTrash = useCallback(async () => {
       <div className="flex-1 flex overflow-hidden">
         <div className="note-theme-surface flex-1 overflow-hidden relative" data-note-id={activeNote.id} data-collab-synced={collabYDoc ? "true" : "false"}>
           {/* Phase 2: ʵʱЭ����������� / Զ�̸��� / Զ��ɾ�������� absolute ���㣬��ռ�ĵ���������ҳ�涶�� */}
-          {false && pendingDraft ? (
+          {pendingDraft ? (
             <div
               className="absolute top-2 left-2 right-2 z-30 px-3 py-2 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100 shadow-sm flex items-center justify-between gap-2"
               role="alert"
@@ -3152,17 +3153,20 @@ const moveToTrash = useCallback(async () => {
               <div className="text-sm leading-snug">
 {t("editor.draftFound") || "检测到未保存的修改"}
                 <span className="ml-2 opacity-70">
-                  ({formatAppDateTime(pendingDraft?.savedAt ?? Date.now())})
+                  ({formatAppDateTime(pendingDraft.savedAt)})
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <Button
+                {canRestoreDraft && <Button
                   size="sm"
                   variant="default"
                   className="h-7 px-2 text-xs"
                   onClick={handleRestoreDraft}
                 >
 {t("editor.draftRestore") || "恢复"}
+                </Button>}
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={handleCopyDraft}>
+                  {t("common.copy")}
                 </Button>
                 <Button
                   size="sm"

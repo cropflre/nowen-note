@@ -15,6 +15,16 @@ on:
       - "frontend/src/lib/__tests__/systemDiagnostics.test.ts"
       - "frontend/src/components/settings/**"
       - "frontend/src/components/__tests__/PreferencesPanel.test.tsx"
+      - "backend/src/plugins/**"
+      - "backend/src/routes/plugins.ts"
+      - "backend/src/services/backup*.ts"
+      - "backend/src/runtime/backup-restore-large-archive.ts"
+      - "backend/tests/*plugin*.test.ts"
+      - "packages/nowen-mcp/**"
+      - "frontend/src/lib/*lugin*.ts"
+      - "frontend/src/lib/draftStorage.ts"
+      - "frontend/src/components/*Plugin*.tsx"
+      - "frontend/src/components/editorPane/**"
   pull_request:
     paths: *paths
 
@@ -43,6 +53,17 @@ jobs:
           src/lib/__tests__/systemDiagnostics.test.ts
           src/components/__tests__/PreferencesPanel.test.tsx
           src/components/settings/__tests__/DiagnosticsPanel.test.tsx
+      - name: Plugin host, plugin UI and draft recovery
+        run: >-
+          npx vitest run
+          src/lib/__tests__/unrestrictedPluginHost.test.ts
+          src/lib/__tests__/pluginUiRegistry.test.ts
+          src/lib/__tests__/pluginEditorContent.test.ts
+          src/lib/__tests__/draftStorage.conflict.test.ts
+          src/components/__tests__/PluginSlotRenderer.test.tsx
+          src/components/__tests__/PluginRichTextGate.test.tsx
+          src/components/__tests__/MarkdownPluginContextMenu.test.tsx
+          src/components/__tests__/EditorPanePersistence.test.tsx
 
   backend:
     runs-on: ubuntu-latest
@@ -60,3 +81,11 @@ jobs:
       - run: npm ci
       - name: Administrator diagnostics
         run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/system-diagnostics.test.ts
+      - name: Build the embedded MCP server
+        working-directory: packages/nowen-mcp
+        run: npm ci && npm run build
+      - name: Plugin platform
+        run: |
+          for file in plugin-backup-restore unrestricted-plugin-host unrestricted-plugin-mcp plugin-platform-routes plugin-template-unrestricted; do
+            node --import tsx --import ./tests/setup-db-isolation.ts --test "tests/$file.test.ts"
+          done
