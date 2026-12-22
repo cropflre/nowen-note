@@ -774,7 +774,7 @@ export default function SubscriptionDialog({ open, editing, onClose }: Subscript
                               : "bg-app-hover/80 text-tx-secondary hover:text-tx-primary",
                           )}
                         >
-                          {t("finance.subscriptions.dialog.timesPreset", { count: preset })}
+                          {t("finance.subscriptions.dialog.timesPreset", { count: Number(preset) })}
                         </button>
                       ))}
                     </div>
