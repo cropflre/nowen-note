@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "@/lib/api";
 import { formatAppDateTime } from "@/lib/dateTime";
-import { requestMobileAccountLogin } from "@/lib/mobileLocalMode";
-import { triggerSyncNow } from "@/lib/syncLocalApi";
+import { isAndroidNativeRuntime, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
+import { retryAttachmentUploads, triggerSyncNow } from "@/lib/syncLocalApi";
 import {
   buildAdminDiagnosticItems,
   buildDiagnosticItems,
@@ -108,6 +108,8 @@ export default function DiagnosticsPanel({ isAdmin, onOpenSync }: { isAdmin: boo
       } else if (action === "runDatabaseCheck") {
         setCheck(await runDatabaseCheck());
       } else {
+        // 手机上已经停止自动重试的附件，只请求同步不会再传。
+        if (action === "retryAttachments" && isAndroidNativeRuntime()) await retryAttachmentUploads();
         await triggerSyncNow();
         toast.success(t("diagnostics.syncRequested"));
         await refresh();

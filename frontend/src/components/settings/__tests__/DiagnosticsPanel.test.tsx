@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ collect: vi.fn(), admin: vi.fn(), check: vi.fn(), sync: vi.fn() }));
+const calls = vi.hoisted(() => ({ collect: vi.fn(), admin: vi.fn(), check: vi.fn(), sync: vi.fn(), retry: vi.fn() }));
 vi.mock("@/lib/systemDiagnostics", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/systemDiagnostics")>(),
   collectDiagnostics: calls.collect,
@@ -14,6 +14,7 @@ vi.mock("@/lib/systemDiagnostics", async (importOriginal) => ({
 vi.mock("@/lib/syncLocalApi", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/syncLocalApi")>(),
   triggerSyncNow: calls.sync,
+  retryAttachmentUploads: calls.retry,
 }));
 
 import i18n from "@/i18n";
@@ -54,8 +55,19 @@ it("explains problems in plain words and uses the existing safe entries", async 
   expect(host.textContent).not.toMatch(/diagnostics\./);
   await click('[data-diagnostic-action="retryAttachments"]');
   expect(calls.sync).toHaveBeenCalledTimes(1);
+  expect(calls.retry).not.toHaveBeenCalled();
   await click('[data-diagnostic-action="openConflicts"]');
   expect(onOpenSync).toHaveBeenCalledTimes(1);
+});
+
+it("手机上的重试会把已经停止自动重试的附件重新排队", async () => {
+  Object.assign(window, { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } });
+  try {
+    await render(false);
+    await click('[data-diagnostic-action="retryAttachments"]');
+    expect(calls.retry).toHaveBeenCalledOnce();
+    expect(calls.sync).toHaveBeenCalledOnce();
+  } finally { Reflect.deleteProperty(window, "Capacitor"); }
 });
 
 it("never requests or shows server checks for ordinary users", async () => {
