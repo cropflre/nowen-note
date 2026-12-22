@@ -26,7 +26,7 @@ const defineModules = <Id extends string>(modules: Record<Id, BuiltinModule>) =>
 /** Every built-in module once, in default sidebar order. The sidebar, settings and presets all read this table. */
 export const BUILTIN_MODULES = defineModules({
   issues: { labelKey: "sidebar.issues", icon: CircleDot, offline: false, presets: ["office"] },
-  "ai-collaboration": { labelKey: "aiCollaboration.entry", icon: Sparkles, offline: false, presets: [] },
+  "ai-collaboration": { labelKey: "aiCollaboration.entry", icon: Sparkles, load: () => import("@/components/aiCollaboration/AICollaborationDialog"), offline: false, presets: [] },
   "ai-memory": { labelKey: "aiMemory.navLabel", icon: Archive, offline: false, presets: [] },
   all: { labelKey: "sidebar.allNotes", icon: Files, offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
   notifications: { labelKey: "sidebar.notifications", icon: Bell, offline: false, presets: ["office"] },
