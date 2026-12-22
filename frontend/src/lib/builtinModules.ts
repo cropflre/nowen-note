@@ -27,7 +27,7 @@ const defineModules = <Id extends string>(modules: Record<Id, BuiltinModule>) =>
 export const BUILTIN_MODULES = defineModules({
   issues: { labelKey: "sidebar.issues", icon: CircleDot, offline: false, presets: ["office"] },
   "ai-collaboration": { labelKey: "aiCollaboration.entry", icon: Sparkles, load: () => import("@/components/aiCollaboration/AICollaborationDialog"), offline: false, presets: [] },
-  "ai-memory": { labelKey: "aiMemory.navLabel", icon: Archive, offline: false, presets: [] },
+  "ai-memory": { labelKey: "aiMemory.navLabel", icon: Archive, load: () => import("@/components/AIMemoryHub"), offline: false, presets: [] },
   all: { labelKey: "sidebar.allNotes", icon: Files, offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
   notifications: { labelKey: "sidebar.notifications", icon: Bell, offline: false, presets: ["office"] },
   favorites: { labelKey: "sidebar.favorites", icon: Star, feature: "favorites", offline: true, presets: ["minimal", "knowledge", "office", "personal"] },

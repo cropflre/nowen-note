@@ -1,10 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { OPEN_AI_MEMORY, type AIMemoryImportFile } from "@/lib/aiMemory";
+import BuiltinModuleView from "@/components/BuiltinModuleView";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
-const Hub = lazy(() => import("./AIMemoryHub"));
 function Dialog({ scope, tab, importFile, close }: { scope: string; tab: "archive" | "connections"; importFile?: AIMemoryImportFile; close: () => void }) {
   const { t } = useTranslation();
   const element = useRef<HTMLDivElement>(null);
@@ -23,7 +23,7 @@ function Dialog({ scope, tab, importFile, close }: { scope: string; tab: "archiv
       if (!first) { event.preventDefault(); return; }
       if (event.shiftKey && (document.activeElement === first || document.activeElement === element.current)) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && (document.activeElement === last || document.activeElement === element.current)) { event.preventDefault(); first.focus(); }
-    }}><div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500/70 via-violet-500/70 to-sky-400/70" /><Suspense fallback={null}><Hub scope={scope} initialTab={tab} importFile={importFile} onClose={close}/></Suspense></div>
+    }}><div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500/70 via-violet-500/70 to-sky-400/70" /><BuiltinModuleView id="ai-memory" scope={scope} initialTab={tab} importFile={importFile} onClose={close}/></div>
   </div>;
 }
 export default function AIMemoryCenter() {
