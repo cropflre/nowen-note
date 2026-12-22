@@ -9393,5 +9393,14 @@
     "replaceNotFound": "New video inserted, but the old one was not found. Delete it manually.",
     "replaceKeepOld": "New video inserted. Delete the old one manually.",
     "deleteFailed": "Could not delete the video. Select it again and retry."
+  },
+  "mobileSearch": {
+    "clearFilters": "Clear filters",
+    "currentFolder": "This folder",
+    "all": "All types",
+    "note": "Notes",
+    "diagram": "Mind maps & diagrams",
+    "noResults": "No matches found",
+    "noResultsHint": "Try another keyword or fewer filters"
   }
 }

@@ -9393,5 +9393,14 @@
     "replaceNotFound": "새 동영상을 삽입했지만 이전 동영상을 찾을 수 없습니다. 직접 삭제하세요",
     "replaceKeepOld": "새 동영상을 삽입했습니다. 이전 동영상은 직접 삭제하세요",
     "deleteFailed": "동영상을 삭제할 수 없습니다. 다시 선택한 후 시도하세요"
+  },
+  "mobileSearch": {
+    "clearFilters": "필터 지우기",
+    "currentFolder": "현재 폴더",
+    "all": "모든 유형",
+    "note": "노트",
+    "diagram": "마인드맵·다이어그램",
+    "noResults": "일치하는 내용이 없습니다",
+    "noResultsHint": "다른 검색어를 사용하거나 필터를 줄여 보세요"
   }
 }

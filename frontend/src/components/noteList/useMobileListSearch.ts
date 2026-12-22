@@ -6,7 +6,10 @@ import {
   MOBILE_LITE_SCROLL_LIST_TOP_EVENT,
   MOBILE_LITE_SEARCH_FOCUS_CHANGED_EVENT,
 } from "@/lib/mobileLiteMode";
+import { getCurrentWorkspace } from "@/lib/api";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { findNoteListViewport } from "./listPosition";
+import { EMPTY_SEARCH_FILTERS, recallMobileSearch, rememberMobileSearch, type MobileSearchFilters, type ViewBeforeSearch } from "./mobileSearchFilters";
 import type { ListState, ListActions } from "./types";
 
 interface MobileListSearchOptions {
@@ -17,10 +20,14 @@ interface MobileListSearchOptions {
 }
 
 export function useMobileListSearch({ mobileLiteActive, state, actions, scrollAreaRef }: MobileListSearchOptions) {
-  const [liteSearchOpen, setLiteSearchOpen] = useState(false);
-  const [liteSearchText, setLiteSearchText] = useState("");
+  const sessionScope = `${getOfflineQueueStorageKey()}|${getCurrentWorkspace()}`;
+  // 从结果打开笔记再返回时列表会重新挂载，接着刚才的搜索继续。
+  const [resumed] = useState(() => state.viewMode === "search" ? recallMobileSearch(sessionScope) : null);
+  const [liteSearchOpen, setLiteSearchOpen] = useState(!!resumed);
+  const [liteSearchText, setLiteSearchText] = useState(resumed ? state.searchQuery : "");
+  const [searchFilters, setSearchFilters] = useState<MobileSearchFilters>(resumed?.filters ?? EMPTY_SEARCH_FILTERS);
   const liteSearchInputRef = useRef<HTMLInputElement | null>(null);
-  const previousViewBeforeLiteSearchRef = useRef<"all" | "notebook" | "favorites" | "tag">("all");
+  const previousViewBeforeLiteSearchRef = useRef<ViewBeforeSearch>(resumed?.previousView ?? "all");
   const isMobileInlineSearchActive = liteSearchOpen || (mobileLiteActive && state.viewMode === "search");
 
   const openMobileInlineSearch = useCallback(() => {
@@ -37,6 +44,7 @@ export function useMobileListSearch({ mobileLiteActive, state, actions, scrollAr
   const closeLiteSearch = useCallback(() => {
     setLiteSearchOpen(false);
     setLiteSearchText("");
+    setSearchFilters(EMPTY_SEARCH_FILTERS);
     window.dispatchEvent(new CustomEvent(MOBILE_LITE_SEARCH_FOCUS_CHANGED_EVENT, { detail: { focused: false } }));
     if (state.viewMode === "search" || state.searchQuery) {
       actions.setSearchQuery("");
@@ -52,6 +60,7 @@ export function useMobileListSearch({ mobileLiteActive, state, actions, scrollAr
     const onCloseSearch = () => {
       setLiteSearchOpen(false);
       setLiteSearchText("");
+      setSearchFilters(EMPTY_SEARCH_FILTERS);
       window.dispatchEvent(new CustomEvent(MOBILE_LITE_SEARCH_FOCUS_CHANGED_EVENT, { detail: { focused: false } }));
     };
     const onScrollTop = () => {
@@ -75,6 +84,34 @@ export function useMobileListSearch({ mobileLiteActive, state, actions, scrollAr
     });
   }, [closeLiteSearch, isMobileInlineSearchActive]);
 
+  // 精简模式里从目录面板发起的搜索也显示在同一个输入框里，否则框是空的，输入也不生效。
+  useEffect(() => {
+    if (liteSearchOpen || !isMobileInlineSearchActive) return;
+    setLiteSearchText(state.searchQuery);
+    setLiteSearchOpen(true);
+  }, [isMobileInlineSearchActive, liteSearchOpen, state.searchQuery]);
+
+  useEffect(() => {
+    rememberMobileSearch(liteSearchOpen ? { scope: sessionScope, previousView: previousViewBeforeLiteSearchRef.current, filters: searchFilters } : null);
+  }, [liteSearchOpen, searchFilters, sessionScope]);
+
+  // 目录和标签只属于当前空间，换空间后不沿用。
+  const filterScopeRef = useRef(sessionScope);
+  useEffect(() => {
+    if (filterScopeRef.current === sessionScope) return;
+    filterScopeRef.current = sessionScope;
+    setSearchFilters(EMPTY_SEARCH_FILTERS);
+  }, [sessionScope]);
+
+  // 没输入关键字时，选了筛选条件也直接列出符合的内容。
+  const changeSearchFilters = useCallback((filters: MobileSearchFilters) => {
+    setSearchFilters(filters);
+    if (state.viewMode !== "search") {
+      actions.setSearchQuery(liteSearchText.trim());
+      actions.setViewMode("search");
+    }
+  }, [actions, liteSearchText, state.viewMode]);
+
   useEffect(() => {
     if (!liteSearchOpen) return;
     const trimmed = liteSearchText.trim();
@@ -96,5 +133,7 @@ export function useMobileListSearch({ mobileLiteActive, state, actions, scrollAr
     setLiteSearchText,
     closeLiteSearch,
     openMobileInlineSearch,
+    searchFilters: liteSearchOpen && state.viewMode === "search" ? searchFilters : EMPTY_SEARCH_FILTERS,
+    changeSearchFilters,
   };
 }

@@ -9393,5 +9393,14 @@
     "replaceNotFound": "新视频已插入，但无法定位旧视频，请手动删除旧节点",
     "replaceKeepOld": "新视频已插入，请手动删除旧视频",
     "deleteFailed": "无法删除视频节点，请重新选中后重试"
+  },
+  "mobileSearch": {
+    "clearFilters": "清空筛选",
+    "currentFolder": "当前目录",
+    "all": "全部类型",
+    "note": "笔记",
+    "diagram": "脑图与流程图",
+    "noResults": "没有找到匹配的内容",
+    "noResultsHint": "换个关键字，或减少筛选条件"
   }
 }

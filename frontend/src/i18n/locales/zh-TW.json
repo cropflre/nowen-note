@@ -9393,5 +9393,14 @@
     "replaceNotFound": "新影片已插入，但找不到舊影片，請手動刪除",
     "replaceKeepOld": "新影片已插入，請手動刪除舊影片",
     "deleteFailed": "無法刪除影片，請重新選取後重試"
+  },
+  "mobileSearch": {
+    "clearFilters": "清空篩選",
+    "currentFolder": "目前目錄",
+    "all": "全部類型",
+    "note": "筆記",
+    "diagram": "心智圖與流程圖",
+    "noResults": "找不到符合的內容",
+    "noResultsHint": "換個關鍵字，或減少篩選條件"
   }
 }

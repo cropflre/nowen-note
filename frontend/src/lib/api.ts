@@ -68,6 +68,8 @@ type SearchRequestOptions = {
   signal?: AbortSignal;
   /** Internal escape hatch for explicit callers that already debounce short terms. */
   skipProgressiveDelay?: boolean;
+  /** 只对手机本机库有效：先取多少条再筛选。服务器有自己的上限。 */
+  localLimit?: number;
 };
 
 type EnhancedApi = typeof baseApi & {

@@ -9393,5 +9393,14 @@
     "replaceNotFound": "新しい動画を挿入しましたが、古い動画が見つかりません。手動で削除してください",
     "replaceKeepOld": "新しい動画を挿入しました。古い動画は手動で削除してください",
     "deleteFailed": "動画を削除できません。選択し直して再試行してください"
+  },
+  "mobileSearch": {
+    "clearFilters": "絞り込みを解除",
+    "currentFolder": "このフォルダー",
+    "all": "すべての種類",
+    "note": "ノート",
+    "diagram": "マインドマップ・図",
+    "noResults": "一致する内容がありません",
+    "noResultsHint": "別のキーワードを試すか、絞り込みを減らしてください"
   }
 }

@@ -11,6 +11,7 @@ import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { findNotesMatchingParentPath } from "@/lib/noteParentContext";
 import type { TFunction } from "i18next";
 import { recallNoteListPosition } from "./listPosition";
+import { countSearchFilters, narrowSearchResults, type MobileSearchFilters } from "./mobileSearchFilters";
 import type { ListState, ListActions, ShareTarget } from "./types";
 import type { SortPreference } from "./preferences";
 
@@ -27,6 +28,7 @@ interface NoteListQueryOptions {
   actions: ListActions;
   notesRef: React.RefObject<NoteListItem[]>;
   visibleFolderTreeNodesRef: React.RefObject<KnowledgeTreeNode[]>;
+  searchFilters: MobileSearchFilters;
   t: TFunction;
 }
 
@@ -43,6 +45,7 @@ export function useNoteListQuery({
   actions,
   notesRef,
   visibleFolderTreeNodesRef,
+  searchFilters,
   t,
 }: NoteListQueryOptions) {
   const [notesLoadError, setNotesLoadError] = useState<string | null>(null);
@@ -82,6 +85,7 @@ export function useNoteListQuery({
     // RV1: 排序确保 A+B 和 B+A 产生相同 queryKey
     selectedTagIds: [...state.selectedTagIds].sort(),
     searchQuery: state.searchQuery,
+    ...(countSearchFilters(searchFilters) ? { searchFilters } : {}),
     dateFilter,
     sortBy: effectiveSortPref.by,
     sortDir: effectiveSortPref.dir,
@@ -95,6 +99,7 @@ export function useNoteListQuery({
     selectedKnowledgeTreeParentId,
     state.selectedTagIds,
     state.searchQuery,
+    searchFilters,
     dateFilter,
     effectiveSortPref.by,
     effectiveSortPref.dir,
@@ -160,7 +165,7 @@ export function useNoteListQuery({
         notes = await api.getNotes(params);
       } else if (state.viewMode === "search" && state.searchQuery) {
         // 这里是笔记列表，脑图结果只在搜索中心展示。
-        const results = (await api.search(state.searchQuery)).filter((r) => r.resourceType !== "mindmap");
+        const results = (await api.search(state.searchQuery, countSearchFilters(searchFilters) ? { localLimit: 1000 } : undefined)).filter((r) => r.resourceType !== "mindmap");
         notes = results.map((r) => ({
           id: r.id,
           userId: r.userId || "",
@@ -221,6 +226,9 @@ export function useNoteListQuery({
       } else {
         notes = await api.getNotes(compactBootstrap ? sortParams : { ...sortParams, projection: "preview" });
       }
+      if (state.viewMode === "search" && countSearchFilters(searchFilters)) {
+        notes = await narrowSearchResults(notes, searchFilters, { treeParentId: selectedKnowledgeTreeParentId, notebookId: state.selectedNotebookId });
+      }
       // Use the badge's local-day rule; older servers filter dateFrom/dateTo as UTC days.
       if (dateFilter && state.viewMode !== "search") {
         notes = notes.filter(note => noteLocalDayKey(note.updatedAt) === dateFilter);
@@ -247,7 +255,7 @@ export function useNoteListQuery({
         actions.setLoading(false);
       }
     }
-  }, [actions, accountScope, compactBootstrap, paged, pinnedFirst, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.searchQuery, state.selectedTagIds, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t, notesRef, visibleFolderTreeNodesRef]);
+  }, [actions, accountScope, compactBootstrap, paged, pinnedFirst, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.searchQuery, state.selectedTagIds, searchFilters, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t, notesRef, visibleFolderTreeNodesRef]);
 
   useEffect(() => {
     void fetchNotes();

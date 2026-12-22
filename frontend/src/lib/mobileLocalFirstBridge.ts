@@ -342,7 +342,7 @@ export function installMobileLocalFirstBridge(
     const notes = await repository.searchNotes(query, limit);
     return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
   };
-  target.search = (query: string) => searchNotes(query);
+  target.search = (query: string, options?: { localLimit?: number }) => searchNotes(query, options?.localLimit);
   target.searchNotes = async (query: string, limit = 10) => (await searchNotes(query, limit))
     .map(({ id, title, notebookId, updatedAt }) => ({ id, title, notebookId, updatedAt }));
 

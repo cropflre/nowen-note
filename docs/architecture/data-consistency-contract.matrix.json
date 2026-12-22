@@ -520,6 +520,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/NoteListMobileSearch.test.tsx", "case": "DCC-006: 换账号或空间后不沿用上一次的搜索和筛选" },
         { "file": "frontend/src/lib/__tests__/androidDownloadBridge.test.ts", "case": "DCC-006: 断网且文件还没下载到手机时说明原因，不当成保存成功" },
         { "file": "backend/tests/sync-attachment-references.test.ts", "case": "引用登记不能变成授权：写上别人的附件编号仍读不到别人的文件" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-006: 当前令牌属于另一个用户时一个请求都不发；同一账号续期后用新令牌继续" },
@@ -974,6 +975,7 @@
       "title": "Android Native 关闭同步后重启仍保留未发出修改",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/NoteListMobileSearch.test.tsx", "case": "DCC-009: 某个条件读取失败时报错，不展示没筛过的结果" },
         { "file": "frontend/src/lib/__tests__/mobileLocalAccountMigration.test.ts", "case": "DCC-009: 旧本机路径里的附件编号也换成账号里的新编号" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-009: 停止队列时真正取消原生传输" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-009: 停止之后迟到的结果不写数据库" },
