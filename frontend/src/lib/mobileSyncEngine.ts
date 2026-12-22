@@ -8,6 +8,7 @@ import { fetchWithAuthRefresh, getAccessToken, isSameAuthSession } from "./authS
 import { isActiveAccount } from "./authTokenIdentity";
 import { SERVER_ENDPOINT_CHANGED_EVENT } from "./serverEndpointState";
 import { forgetUnsentLocalNotes } from "./nativeLocalNoteOrigin";
+import type { SyncDiagnostics } from "./syncLocalApi";
 import { notifyMobileSyncStatusChanged, type MobileSyncAppliedDetail } from "./mobileSyncStatus";
 import { nativeReceiptKey } from "./mobileNoteSyncReceipt";
 import { offlineBaselineKey } from "./mobileOfflineReadiness";
@@ -163,6 +164,9 @@ export class MobileSyncEngine {
   private treeSubscribed = false;
   private transfers: AttachmentTransferQueue | null = null;
   private networkFailed = false;
+  private progress: SyncDiagnostics["bootstrap"] = null;
+  private progressRun = 0;
+  private progressTimer: ReturnType<typeof setTimeout> | null = null;
   private treeRepairPreview: { token: string; fingerprint: string } | null = null;
 
   constructor(private readonly options: MobileSyncOptions) {}
@@ -181,6 +185,26 @@ export class MobileSyncEngine {
   /** 网络变化或回到前台：等待重试的附件不用等满退避时间。 */
   retryAttachments(networkChanged = false): void {
     this.transfers?.retryNow(networkChanged);
+  }
+
+  /** 用户点了“重试”的附件，不管之前失败过几次。 */
+  retryUploads(ids: string[]): void {
+    if (this.stopped || !ids.length) return;
+    this.transfers?.allow(ids);
+    this.requestSync(0);
+  }
+
+  currentUpload(): { id: string; done: number } | null { return this.transfers?.currentUpload() ?? null; }
+
+  bootstrapProgress(): SyncDiagnostics["bootstrap"] { return this.progress; }
+
+  /** 进度只用来显示，最多每 500 毫秒通知一次界面。 */
+  private setProgress(next: NonNullable<SyncDiagnostics["bootstrap"]> | null): void {
+    this.progress = next;
+    this.progressTimer ??= setTimeout(() => {
+      this.progressTimer = null;
+      if (!this.stopped) notifyMobileSyncStatusChanged();
+    }, 500);
   }
 
   private wakeTransfers(scopeKey: string): void {
@@ -208,6 +232,9 @@ export class MobileSyncEngine {
     this.transfers = null;
     if (this.debounce) clearTimeout(this.debounce);
     this.debounce = null;
+    if (this.progressTimer) clearTimeout(this.progressTimer);
+    this.progressTimer = null;
+    this.progress = null;
   }
 
   requestSync(delayMs = 800): void {
@@ -275,7 +302,7 @@ export class MobileSyncEngine {
           const assetBinding = !this.assetSubscribed || (await this.options.db.query<{value:string}>("SELECT value FROM native_runtime_meta WHERE key=?",[nativeAssetBindingKey(this.options.profileId)]))[0]?.value===NATIVE_ASSET_ENTITY_SET;
           const baseline = (await this.options.db.query("SELECT value FROM native_runtime_meta WHERE key=?", [offlineBaselineKey(this.options.profileId, scope.scopeKey)]))[0];
           if (!state || state.lastSequence === 0 || state.accessStatus === "replan_required" || !treeBinding || !assetBinding || (this.hasTreeSubscription(scope) && !baseline)) {
-            await this.bootstrap(scope);
+            await this.bootstrapWithProgress(scope);
             if (this.hasTreeSubscription(scope)) await this.push(scope);
           }
           if (this.stopped) return;
@@ -898,6 +925,31 @@ export class MobileSyncEngine {
       WHERE profileId=? AND scopeKey=?`, [now(),this.options.profileId,scopeKey]);
   }
 
+  /** 中断后会从头再来，所以不留旧的数字。 */
+  private async bootstrapWithProgress(scope: ScopeDescriptor): Promise<void> {
+    const run = ++this.progressRun;
+    this.setProgress({ phase: "downloading", notes: 0, total: null });
+    // 总数只用来显示：不等它，取不到也不影响同步。
+    void this.request<{ noteCount?: unknown }>(`/plan?${this.subscriptionParams(scope)}`).then(({ noteCount }) => {
+      if (run === this.progressRun && this.progress?.phase === "downloading" && Number.isSafeInteger(noteCount)) {
+        this.setProgress({ ...this.progress, total: Math.max(Number(noteCount), this.progress.notes) });
+      }
+    }).catch(() => undefined);
+    try {
+      await this.bootstrap(scope);
+      this.setProgress(null);
+    } catch (error) {
+      if (!this.stopped) this.setProgress({ phase: "interrupted" });
+      throw error;
+    }
+  }
+
+  private countDownloadedNotes(added: number): void {
+    if (this.progress?.phase !== "downloading" || !added) return;
+    const { total } = this.progress, notes = this.progress.notes + added;
+    this.setProgress({ phase: "downloading", notes, total: total === null ? null : Math.max(total, notes) });
+  }
+
   private async bootstrap(scope: ScopeDescriptor): Promise<void> {
     let cursor: string | null = null;
     let sequence = 0;
@@ -919,6 +971,7 @@ export class MobileSyncEngine {
       tree.push(...page.items.filter((entry) => entry.entityType === "knowledge_tree_node"));
       assets.push(...page.items.filter(entry=>entry.entityType==="attachment_organization"));
       await this.applyEntries(scope,page.items.filter((entry) => entry.entityType !== "knowledge_tree_node" && entry.entityType !== "attachment_organization"),true);
+      this.countDownloadedNotes(page.items.filter((entry) => entry.entityType === "note").length);
       cursor = page.nextCursor;
     } while (cursor);
     await this.restoreNotebookParents(scope,notebookParents);
@@ -1268,7 +1321,7 @@ export class MobileSyncEngine {
       `/changes?${this.subscriptionParams(scope,{after:String(after)})}`,
     );
     assertMobileSyncItems(changes.items,"changes",this.hasTreeSubscription(scope),this.assetSubscribed && !scope.workspaceId);
-    if (changes.resetRequired) { await this.bootstrap(scope); return; }
+    if (changes.resetRequired) { await this.bootstrapWithProgress(scope); return; }
     // Snapshot contains current entities, so intermediate upserts of an entity
     // already deleted in this feed page must not be requested.
     const latest = [...new Map(changes.items.map((item) => [`${item.entityType}\0${item.entityId}`, item])).values()];

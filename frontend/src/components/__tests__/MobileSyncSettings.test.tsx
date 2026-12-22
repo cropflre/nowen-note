@@ -3,14 +3,19 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MobileSyncSettings from "../settings/MobileSyncSettings";
 import i18n from "@/i18n";
+import { MOBILE_SYNC_STATUS_CHANGED_EVENT } from "@/lib/mobileSyncStatus";
+import { resetMobileSyncStatusForTests } from "@/lib/useMobileSyncStatus";
 const mocks = vi.hoisted(() => ({
   settings: vi.fn(), disable: vi.fn(), connect: vi.fn(), diagnostics: vi.fn(),
+  readiness: vi.fn(), uploads: vi.fn(), retry: vi.fn(), syncNow: vi.fn(), openNote: vi.fn(),
   localSpace: false, savedSession: false, resume: vi.fn(), login: vi.fn(), reload: vi.fn(),
 }));
 vi.mock("@/lib/syncLocalApi", () => ({
   fetchSyncSettings: mocks.settings, disableSync: mocks.disable, connectSyncServer: mocks.connect,
-  fetchSyncDiagnostics: mocks.diagnostics, triggerSyncNow: vi.fn(),
+  fetchSyncDiagnostics: mocks.diagnostics, triggerSyncNow: mocks.syncNow,
+  fetchOfflineReadiness: mocks.readiness, fetchAttachmentUploads: mocks.uploads, retryAttachmentUploads: mocks.retry,
 }));
+vi.mock("@/lib/blockNavigation", () => ({ openInternalNoteLink: mocks.openNote }));
 vi.mock("@/lib/api", () => ({ getServerUrl: () => "https://notes.example.com" }));
 vi.mock("@/lib/mobileLocalMode", () => ({
   isMobileLocalMode: () => mocks.localSpace,
@@ -23,7 +28,10 @@ let root: Root, host: HTMLElement;
 let mode: "server" | "device-only";
 beforeEach(async () => {
   await i18n.changeLanguage("zh-CN");
-  vi.clearAllMocks(); mode = "server";
+  vi.clearAllMocks(); mode = "server"; resetMobileSyncStatusForTests();
+  mocks.uploads.mockResolvedValue({ uploading: null, failed: { total: 0, items: [] }, maxSizeBytes: null });
+  mocks.retry.mockImplementation(async (ids?: string[]) => ({ retried: ids?.length ?? 1 }));
+  mocks.readiness.mockResolvedValue(null);
   mocks.localSpace = false; mocks.savedSession = false; mocks.resume.mockReturnValue(true);
   const realWindow = window;
   vi.stubGlobal("window", new Proxy(realWindow, {
@@ -129,5 +137,81 @@ describe("Android simple sync choices", () => {
     await mount();
     expect(choices()).toHaveLength(0);
     expect(host.textContent).toContain("暂时无法读取同步设置");
+  });
+});
+
+describe("同步设置页说明状态并处理失败的附件", () => {
+  const healthy = { pendingMutations: 0, conflictCount: 0, lastError: null, lastSyncAt: "2026-12-21T00:00:00Z", attachmentUploads: { pending: 0, failed: 0 }, attachmentDownloads: { pending: 0, failed: 0 } };
+  const button = (label: string) => [...host.querySelectorAll("button")].find((item) => item.textContent === label || item.getAttribute("aria-label") === label);
+  const status = () => host.querySelector("[data-mobile-sync-state]")!.textContent;
+  const failed = [
+    { id: "a", code: "PAYLOAD_TOO_LARGE", filename: "会议录像.mp4", noteId: "n-1", noteTitle: "周会" },
+    { id: "b", code: "LOCAL_FILE_MISSING", filename: "合同.pdf", noteId: "n-2", noteTitle: "合同归档" },
+    { id: "c", code: "HTTP_502", filename: "照片.jpg", noteId: "n-3", noteTitle: "旅行" },
+    { id: "secret", code: "HTTP_502", filename: null, noteId: null, noteTitle: null },
+  ];
+
+  it("DCC-011: 列出失败附件的文件名、笔记和原因，锁着的笔记只显示数量", async () => {
+    mocks.diagnostics.mockResolvedValue({ ...healthy, attachmentUploads: { pending: 0, failed: 60 } });
+    mocks.uploads.mockResolvedValue({ uploading: null, failed: { total: 60, items: failed }, maxSizeBytes: 50 * 1024 * 1024 });
+    await mount();
+    expect(status()).toBe("60 个附件上传失败");
+    const list = host.querySelector("[data-attachment-uploads]")!.textContent!;
+    expect(list).toContain("会议录像.mp4文件超过服务器允许的大小（上限 50 MB）周会");
+    expect(list).toContain("合同.pdf手机里的原文件不见了，无法上传");
+    expect(list).toContain("照片.jpg上传失败，可以重试");
+    expect(list).toContain("1 个受保护笔记里的附件");
+    expect(list).toContain("还有 56 个没有列出");
+    expect(host.innerHTML).not.toContain("secret");
+
+    await act(async () => button("旅行")!.click());
+    expect(mocks.openNote).toHaveBeenCalledWith("note:n-3");
+  });
+
+  it("可以重试一个，也可以全部重试", async () => {
+    mocks.diagnostics.mockResolvedValue({ ...healthy, attachmentUploads: { pending: 0, failed: 4 } });
+    mocks.uploads.mockResolvedValue({ uploading: null, failed: { total: 4, items: failed }, maxSizeBytes: null });
+    await mount();
+    await act(async () => button("重试 照片.jpg")!.click());
+    expect(mocks.retry).toHaveBeenLastCalledWith(["c"]);
+    await act(async () => [...host.querySelectorAll("button")].filter((item) => item.textContent === "重试").at(-1)!.click());
+    expect(mocks.retry).toHaveBeenLastCalledWith(["secret"]);
+    mocks.uploads.mockResolvedValue({ uploading: { filename: "照片.jpg", index: 1, total: 3 }, failed: { total: 0, items: [] }, maxSizeBytes: null });
+    await act(async () => button("全部重试")!.click());
+    expect(mocks.retry).toHaveBeenLastCalledWith(undefined);
+    expect(host.querySelector("[data-attachment-uploads]")!.textContent).toBe("正在上传 照片.jpg，第 1 个，共 3 个");
+  });
+
+  it("首次同步显示下载进度，待下载的附件单独说明", async () => {
+    mocks.diagnostics.mockResolvedValue({ ...healthy, lastSyncAt: null, bootstrap: { phase: "downloading", notes: 1200, total: 3400 } });
+    await mount();
+    expect(status()).toBe("正在下载笔记 1200 / 3400");
+    vi.useFakeTimers();
+    try {
+      mocks.diagnostics.mockResolvedValue({ ...healthy, attachmentDownloads: { pending: 3, failed: 1 } });
+      await act(async () => { window.dispatchEvent(new Event(MOBILE_SYNC_STATUS_CHANGED_EVENT)); await vi.advanceTimersByTimeAsync(300); });
+    } finally { vi.useRealTimers(); }
+    expect(status()).toBe("已同步");
+    expect(host.textContent).toContain("4 个附件还没下载到手机");
+  });
+
+  it("连不上服务器时可以立即重试，登录过期时去登录", async () => {
+    mocks.diagnostics.mockResolvedValue({ ...healthy, lastError: "NETWORK_UNAVAILABLE" });
+    await mount();
+    expect(status()).toBe("连不上服务器，会自动重试");
+    mocks.settings.mockResolvedValue({ mode: "server", authorized: false, authorizationState: "expired", profiles: [], activeProfile: null });
+    await act(async () => button("立即重试")!.click());
+    expect(mocks.syncNow).toHaveBeenCalledOnce();
+    expect(status()).toBe("登录已过期，修改都保存在手机里");
+    await act(async () => button("去登录")!.click());
+    expect(mocks.login).toHaveBeenCalledOnce();
+  });
+
+  it("DCC-011: 展开“离线可用”之前不核对附件文件", async () => {
+    mocks.diagnostics.mockResolvedValue(healthy);
+    await mount();
+    expect(mocks.readiness).not.toHaveBeenCalled();
+    await act(async () => button("检查离线可用情况")!.click());
+    expect(mocks.readiness).toHaveBeenCalledOnce();
   });
 });

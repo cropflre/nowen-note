@@ -28,6 +28,9 @@ on:
       - "frontend/src/lib/nativeRuntimeReload.ts"
       - "frontend/src/lib/nativeServerFirst.ts"
       - "frontend/src/lib/tokenRenewalSchedule.ts"
+      - "frontend/src/lib/mobileSyncState.ts"
+      - "frontend/src/lib/mobileSyncOverview.ts"
+      - "frontend/src/lib/useMobileSyncStatus.ts"
       - "frontend/src/lib/authTokenIdentity.ts"
       - "frontend/src/lib/noteAttachmentAccessBridge.ts"
       - "frontend/src/lib/nativeLegacyFavorites.ts"
@@ -79,6 +82,9 @@ on:
       - "frontend/src/lib/nativeRuntimeReload.ts"
       - "frontend/src/lib/nativeServerFirst.ts"
       - "frontend/src/lib/tokenRenewalSchedule.ts"
+      - "frontend/src/lib/mobileSyncState.ts"
+      - "frontend/src/lib/mobileSyncOverview.ts"
+      - "frontend/src/lib/useMobileSyncStatus.ts"
       - "frontend/src/lib/authTokenIdentity.ts"
       - "frontend/src/lib/noteAttachmentAccessBridge.ts"
       - "frontend/src/lib/nativeLegacyFavorites.ts"
@@ -149,6 +155,11 @@ jobs:
           src/lib/__tests__/nativeRuntimeReload.test.ts
           src/lib/__tests__/nativeAttachmentWarmup.test.ts
           src/lib/__tests__/tokenRenewalSchedule.test.ts
+          src/lib/__tests__/mobileSyncState.test.ts
+          src/lib/__tests__/mobileSyncSwitch.test.ts
+          src/lib/__tests__/useSyncIndicator.refresh.test.tsx
+          src/components/__tests__/MobileSyncStatusRow.test.tsx
+          src/components/__tests__/MobileSyncSettings.test.tsx
           src/lib/__tests__/noteAttachmentAccessBridge.test.ts
           src/lib/__tests__/nativeLocalFavorites.test.ts
           src/lib/__tests__/mobileAttachmentDownloadRetry.test.ts

@@ -28,6 +28,8 @@ import { setSyncLocalAdminAdapter, SYNC_CONFLICT_ENTITY_TYPES } from "./syncLoca
 import { readNativeNoteSyncReceipt } from "./mobileNoteSyncReceipt";
 import type { NativeLocalRepository } from "./nativeLocalRepository";
 import { readMobileOfflineReadiness } from "./mobileOfflineReadiness";
+import { readAttachmentUploads, readMobileSyncCounts, restoreFailedUploads } from "./mobileSyncOverview";
+import { getResolvedApiBaseUrl } from "./serverUrl";
 import { isExpiredNativeSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from './nativeOfflineSession';
 import {
   MOBILE_LOCAL_ACCOUNT_ID,
@@ -376,15 +378,20 @@ function createNativeAdminAdapter(
       return await readNativeNoteSyncReceipt(db, profileId, noteId) as T;
     }
     if(path==="/diagnostics"){
-      const state=(await db.query<{lastSequence:number;lastSyncAt:string|null;lastError:string|null}>("SELECT lastSequence,lastSyncAt,lastError FROM sync_state WHERE profileId=? AND scopeKey='personal'",[profileId]))[0];
+      const state=(await db.query<{lastSequence:number;lastSyncAt:string|null}>("SELECT lastSequence,lastSyncAt FROM sync_state WHERE profileId=? AND scopeKey='personal'",[profileId]))[0];
       const pending=await db.query<Record<string,unknown>>("SELECT scopeKey,entityType,entityId,operation,status,retryCount,lastError,createdAt FROM sync_outbox WHERE profileId=? AND status IN ('pending','failed') ORDER BY createdAt LIMIT 20",[profileId]);
-      const pendingCount=(await db.query<{count:number}>("SELECT COUNT(*) AS count FROM sync_outbox WHERE profileId=? AND status IN ('pending','failed')",[profileId]))[0]?.count||0;
-      const pendingAttachments=(await db.query<{count:number}>("SELECT COUNT(*) AS count FROM attachments WHERE transferStatus IN ('pending_upload','uploading','pending_download','downloading','failed')"))[0]?.count||0;
-      const conflictCount=(await db.query<{count:number}>("SELECT COUNT(*) AS count FROM sync_conflicts WHERE profileId=? AND status='unresolved'",[profileId]))[0]?.count||0;
-      const uploads=(await db.query<{pending:number|null;failed:number|null}>("SELECT SUM(transferStatus IN ('pending_upload','uploading')) AS pending,SUM(transferStatus='failed') AS failed FROM attachments WHERE available=1"))[0];
-      const attachmentUploads={pending:uploads?.pending||0,failed:uploads?.failed||0,unconfirmed:0};
       const localDatabase=await readDatabaseSize(db);
-      return {profileId,serverUrl,deviceId,lastSeenAt:null,localDatabase,attachmentUploads,localCursor:state?.lastSequence||0,lastSyncAt:state?.lastSyncAt||null,lastError:state?.lastError||null,pendingMutations:pendingCount,pendingAttachments,conflictCount,pendingSample:pending,offline:await readMobileOfflineReadiness(db,attachmentStore,profileId,userId)} as T;
+      return {profileId,serverUrl,deviceId,lastSeenAt:null,localDatabase,localCursor:state?.lastSequence||0,lastSyncAt:state?.lastSyncAt||null,...await readMobileSyncCounts(db,profileId),pendingSample:pending,bootstrap:engine.bootstrapProgress()} as T;
+    }
+    if(path==="/offline-readiness")return await readMobileOfflineReadiness(db,attachmentStore,profileId,userId) as T;
+    if(path==="/attachments/uploads"&&method==="GET"){
+      return await readAttachmentUploads({db,userId,apiBaseUrl:getResolvedApiBaseUrl(serverUrl),current:engine.currentUpload()}) as T;
+    }
+    if(path==="/attachments/uploads/retry"&&method==="POST"){
+      const ids=parseBody(init).ids;
+      const restored=await restoreFailedUploads(db,attachmentStore,userId,Array.isArray(ids)?ids.map(String):undefined);
+      engine.retryUploads(restored);
+      return {retried:restored.length} as T;
     }
     if(path==="/scopes"){
       const rows=await db.query<Record<string,unknown>>("SELECT * FROM sync_workspace_scopes WHERE profileId=? ORDER BY workspaceName",[profileId]);
@@ -513,6 +520,10 @@ function createDeviceOnlyAdminAdapter(repository: NativeLocalRepository) {
         conflictCount: 0,
         pendingSample: [],
       } as T;
+    }
+    if (path === "/offline-readiness") return null as T;
+    if (path === "/attachments/uploads") {
+      return { uploading: null, failed: { total: 0, items: [] }, maxSizeBytes: null } as T;
     }
     if (path === "/scopes") return { items: [] } as T;
     if (path === "/conflicts") return { total: 0, items: [] } as T;

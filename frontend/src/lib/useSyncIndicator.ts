@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { isAndroidNativeRuntime } from "./mobileLocalMode";
 import { MOBILE_SYNC_STATUS_CHANGED_EVENT } from "./mobileSyncStatus";
+import type { MobileSyncState } from "./mobileSyncState";
+import { useMobileSyncStatus } from "./useMobileSyncStatus";
 import { DESKTOP_SYNC_CHANGED_EVENT } from "./desktopSyncEvents";
 import {
   fetchSyncDiagnostics,
@@ -36,20 +38,13 @@ export type SyncIndicatorState =
 
 export interface SyncIndicatorSnapshot {
   state: SyncIndicatorState;
-  label: string;
   pendingMutations: number;
   conflictCount: number;
   /** Sync V2 未启用或纯本地模式时为 false，UI 可隐藏同步相关入口。 */
   syncEnabled: boolean;
+  /** 手机的完整状态，文字和操作以它为准。 */
+  mobile?: MobileSyncState;
 }
-
-const LABELS: Record<SyncIndicatorState, string> = {
-  "local-only": "已保存",
-  synced: "已同步",
-  syncing: "同步中…",
-  offline: "离线 · 已保存到本机",
-  problem: "同步遇到问题",
-};
 
 function resolveState(input: {
   syncEnabled: boolean;
@@ -68,24 +63,31 @@ function resolveState(input: {
   return "synced";
 }
 
+const MOBILE_STATES: Partial<Record<MobileSyncState["kind"], SyncIndicatorState>> = {
+  synced: "synced", syncing: "syncing", firstSync: "syncing", offline: "offline", unreachable: "offline",
+};
+
 const POLL_INTERVAL_MS = 15_000;
 
 /**
  * 轮询同步状态。
  *
- * Android 在本机保存完成、同步完成及网络切换时刷新，5 秒轮询兜底；
+ * Android 用 useMobileSyncStatus，靠本机保存、同步完成、网络切换和回到前台的事件刷新；
  * 其它端保留 15 秒轮询，不为状态灯维护额外的网络连接。
  */
 export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
   const [snapshot, setSnapshot] = useState<SyncIndicatorSnapshot>({
     state: "local-only",
-    label: LABELS["local-only"],
     pendingMutations: 0,
     conflictCount: 0,
     syncEnabled: false,
   });
 
+  const android = isAndroidNativeRuntime();
+  const mobile = useMobileSyncStatus(android);
+
   useEffect(() => {
+    if (android) return;
     let cancelled = false;
     let refreshing = false;
 
@@ -100,7 +102,6 @@ export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
           if (!cancelled) {
             setSnapshot({
               state: "local-only",
-              label: LABELS["local-only"],
               pendingMutations: 0,
               conflictCount: 0,
               syncEnabled: false,
@@ -122,7 +123,6 @@ export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
         if (!cancelled) {
           setSnapshot({
             state,
-            label: state === "syncing" && pending === 0 ? "等待首次同步" : LABELS[state],
             pendingMutations: pending,
             conflictCount: diagnostics.conflictCount,
             syncEnabled: true,
@@ -133,7 +133,6 @@ export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
         if (!cancelled && error instanceof SyncV2DisabledError) {
           setSnapshot({
             state: "local-only",
-            label: LABELS["local-only"],
             pendingMutations: 0,
             conflictCount: 0,
             syncEnabled: false,
@@ -147,7 +146,7 @@ export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
 
     // 保存开始时尚无新回执。完成后立即刷新，期间仍响应网络与同步事件。
     if (!saving) void tick();
-    const timer = setInterval(tick, isAndroidNativeRuntime() ? 5000 : POLL_INTERVAL_MS);
+    const timer = setInterval(tick, POLL_INTERVAL_MS);
 
     // 网络恢复或桌面/移动端完成同步、解决冲突时立即刷新，让指示灯不必等下个周期。
     const onOnline = () => { void tick(); };
@@ -164,11 +163,15 @@ export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
       window.removeEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, onOnline);
       window.removeEventListener(DESKTOP_SYNC_CHANGED_EVENT, onOnline);
     };
-  }, [saving]);
+  }, [saving, android]);
 
-  return snapshot;
-}
-
-export function syncIndicatorLabel(state: SyncIndicatorState): string {
-  return LABELS[state];
+  if (!android) return snapshot;
+  const { state, diagnostics } = mobile;
+  return {
+    state: !state || state.kind === "localOnly" ? "local-only" : MOBILE_STATES[state.kind] ?? "problem",
+    pendingMutations: (diagnostics?.pendingMutations ?? 0) + (diagnostics?.attachmentUploads?.pending ?? 0),
+    conflictCount: diagnostics?.conflictCount ?? 0,
+    syncEnabled: !!state && state.kind !== "localOnly",
+    mobile: state ?? undefined,
+  };
 }

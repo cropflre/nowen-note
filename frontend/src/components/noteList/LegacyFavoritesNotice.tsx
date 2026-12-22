@@ -49,7 +49,7 @@ export function LegacyFavoritesNotice({ scope, refreshToken, onAdded }: {
 
   return (
     <section data-legacy-favorites="" className="shrink-0 border-b border-app-border bg-accent-primary/5 px-4 py-3">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="flex min-h-11 w-full items-center gap-2 text-left text-sm text-tx-primary">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="flex min-h-[44px] w-full items-center gap-2 text-left text-sm text-tx-primary">
         <Star size={16} className="shrink-0 text-accent-primary" />
         <span className="min-w-0 flex-1">{t("legacyFavorites.message", { count: notes.length })}</span>
         <ChevronDown size={16} className={cn("shrink-0 text-tx-tertiary transition-transform", open && "rotate-180")} />
@@ -60,8 +60,8 @@ export function LegacyFavoritesNotice({ scope, refreshToken, onAdded }: {
         </ul>
       )}
       <div className="mt-2 flex gap-2">
-        <button type="button" disabled={busy} onClick={() => void decide(true)} className="min-h-11 rounded-lg bg-accent-primary px-4 text-sm font-medium text-white disabled:opacity-60">{t("legacyFavorites.addAll")}</button>
-        <button type="button" disabled={busy} onClick={() => void decide(false)} className="min-h-11 rounded-lg px-4 text-sm text-tx-secondary active:bg-app-hover disabled:opacity-60">{t("legacyFavorites.ignore")}</button>
+        <button type="button" disabled={busy} onClick={() => void decide(true)} className="min-h-[44px] rounded-lg bg-accent-primary px-4 text-sm font-medium text-white disabled:opacity-60">{t("legacyFavorites.addAll")}</button>
+        <button type="button" disabled={busy} onClick={() => void decide(false)} className="min-h-[44px] rounded-lg px-4 text-sm text-tx-secondary active:bg-app-hover disabled:opacity-60">{t("legacyFavorites.ignore")}</button>
       </div>
     </section>
   );

@@ -77,6 +77,8 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
   const lifetime = new AbortController();
   const stopped = () => lifetime.signal.aborted;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** 这一轮已经传完的个数，用来说明“第几个”；队列停下后归零。 */
+  let uploadedCount = 0;
 
   const keyOf = (direction: Direction, id: string) => `${options.serverUrl}\n${options.userId}\n${id}\n${direction}`;
 
@@ -304,10 +306,12 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
         const row = (await select(direction, candidate.id)).find((item) => item.scopeKey === candidate.scopeKey);
         if (!row || stopped()) continue;
         lane.current = row.id;
+        if (direction === "upload") notifyMobileSyncStatusChanged();
         const key = keyOf(direction, row.id);
         try {
           await (direction === "upload" ? upload(row) : download(row));
           waits.delete(key); strikes.delete(key); settledFailures.delete(key);
+          if (direction === "upload") uploadedCount++;
         } catch (error) {
           if (stopped()) return;
           await recordFailure(direction, row, error);
@@ -330,7 +334,7 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
     if (lane.running || stopped()) return;
     lane.running = drain(direction).catch((error: unknown) => {
       if (!stopped()) console.error("[mobile-sync] attachment transfer failed", error instanceof Error ? error.name : "Error");
-    }).finally(() => { lane.running = null; if (lane.dirty) run(direction); else schedule(); });
+    }).finally(() => { lane.running = null; if (direction === "upload") uploadedCount = 0; if (lane.dirty) run(direction); else schedule(); });
   };
 
   function wake(): void { run("upload"); run("download"); }
@@ -357,7 +361,7 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
       }
       wake();
     },
-    currentUploadId: () => lanes.upload.current,
+    currentUpload: () => lanes.upload.current ? { id: lanes.upload.current, done: uploadedCount } : null,
     /** 等当前两条队列都停下来，只用于测试。 */
     async idle(): Promise<void> {
       while (lanes.upload.running || lanes.download.running) await Promise.all([lanes.upload.running, lanes.download.running]);

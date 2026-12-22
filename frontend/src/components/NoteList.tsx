@@ -88,6 +88,7 @@ import { useListFolderScope } from "./noteList/useListFolderScope";
 import { useMobileListSearch } from "./noteList/useMobileListSearch";
 import { MobileSearchFilterBar } from "./noteList/MobileSearchFilterBar";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { MobileSyncStatusRow } from "./noteList/MobileSyncStatusRow";
 import { LegacyFavoritesNotice } from "./noteList/LegacyFavoritesNotice";
 import { useNoteListQuery } from "./noteList/useNoteListQuery";
 import { useNoteCalendarCounts } from "./noteList/useNoteCalendarCounts";
@@ -823,6 +824,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         </div>
       </header>
       )}
+      <MobileSyncStatusRow />
 
       {/* Desktop Header */}
       <div

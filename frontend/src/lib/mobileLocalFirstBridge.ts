@@ -19,6 +19,7 @@ import { stabilizeNoteMutationPayload } from "./noteContentPersistence";
 import { createMobileLocalNotePasswordGuard } from "./mobileLocalNotePasswordGuard";
 import { decideLegacyFavorites, listLegacyFavoriteIds } from "./nativeLegacyFavorites";
 import { setLegacyFavoritesSource } from "./legacyFavoritesPrompt";
+import { setReadableNotes } from "./mobileSyncOverview";
 import { setNativeAttachmentResolver } from "./noteAttachmentAccessBridge";
 
 let installed = false;
@@ -127,6 +128,7 @@ export function installMobileLocalFirstBridge(
 
   const deviceOnlyMode = isMobileLocalMode();
   const passwordGuard = createMobileLocalNotePasswordGuard(originals.getNoteSlim, db);
+  setReadableNotes(passwordGuard.filterReadable);
   const restoreKnowledgeTreeBridge = installMobileLocalKnowledgeTreeBridge(repository, { deviceOnly: deviceOnlyMode }, db);
   const restoreModuleBridge = installMobileLocalModuleBridge(repository, db, userId);
   // ModuleBridge 为模板/依赖/习惯提供兼容空实现，同时为待办项目提供本地读取与远端写透镜像。
@@ -403,6 +405,7 @@ export function installMobileLocalFirstBridge(
     active = false;
     setLegacyFavoritesSource(null);
     setNativeAttachmentResolver(null);
+    setReadableNotes(null);
     passwordGuard.dispose();
     // 子 Bridge 按安装的逆序恢复，避免 wrapper 恢复到另一个 wrapper 上。
     restoreNoteRelationsBridge();

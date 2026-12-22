@@ -93,6 +93,10 @@ export interface SyncDiagnostics {
   pendingMutations: number;
   pendingAttachments?: number;
   attachmentUploads?: { pending: number; failed: number; unconfirmed: number; lastError?: string };
+  /** 以下两项只有手机本机接口返回。 */
+  attachmentDownloads?: { pending: number; failed: number };
+  /** 首次下载的进度；取不到总数时 total 为 null。 */
+  bootstrap?: { phase: "downloading"; notes: number; total: number | null } | { phase: "interrupted" } | null;
   conflictCount: number;
   pendingSample: Array<{
     scopeKey?: string;
@@ -105,6 +109,17 @@ export interface SyncDiagnostics {
     createdAt: string;
   }>;
   scopes?: SyncScopeStatus[];
+}
+
+/** 手机上的附件上传情况。锁着的笔记不返回文件名、标题和笔记编号。 */
+export interface AttachmentUploadOverview {
+  uploading: { filename: string | null; index: number; total: number } | null;
+  failed: {
+    total: number;
+    items: Array<{ id: string; code: string | null; filename: string | null; noteId: string | null; noteTitle: string | null }>;
+  };
+  /** 服务器给过的单个文件上限。 */
+  maxSizeBytes: number | null;
 }
 
 export interface SyncScopeStatus {
@@ -360,6 +375,21 @@ export function fetchNoteSyncReceipt(noteId: string): Promise<import("./mobileNo
 
 export function fetchSyncDiagnostics(): Promise<SyncDiagnostics> {
   return request<SyncDiagnostics>("/diagnostics");
+}
+
+/** 仅手机：逐个核对本机附件文件，只在用户查看“离线可用”时调用。 */
+export function fetchOfflineReadiness(): Promise<OfflineReadiness | null> {
+  return request<OfflineReadiness | null>("/offline-readiness");
+}
+
+/** 仅手机：正在上传和传不上去的附件。 */
+export function fetchAttachmentUploads(): Promise<AttachmentUploadOverview> {
+  return request<AttachmentUploadOverview>("/attachments/uploads");
+}
+
+/** 仅手机：重试传不上去的附件，不给编号就是全部。 */
+export function retryAttachmentUploads(ids?: string[]): Promise<{ retried: number }> {
+  return request<{ retried: number }>("/attachments/uploads/retry", { method: "POST", body: JSON.stringify({ ids }) });
 }
 
 export function fetchSyncScopes(): Promise<{ items: SyncScopeStatus[] }> {
