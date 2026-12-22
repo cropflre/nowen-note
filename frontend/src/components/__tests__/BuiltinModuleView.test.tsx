@@ -53,3 +53,13 @@ it("shows a placeholder, keeps a failed download inside the module and opens it 
   await act(async () => root.render(view(true)));
   expect(load).toHaveBeenCalledTimes(2);
 });
+
+it("offers to reload the page once a retry failed too", async () => {
+  // Older Chromium (seen in 149) remembers a failed module download, so there only a reload helps.
+  BUILTIN_MODULES.finance.load = vi.fn().mockRejectedValue(new TypeError("Failed to fetch dynamically imported module"));
+  const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('[role="alert"] button')];
+  await act(async () => root.render(<BuiltinModuleView id="finance" />));
+  expect(buttons()).toHaveLength(1);
+  await act(async () => buttons()[0].click());
+  expect(buttons()).toHaveLength(2);
+});

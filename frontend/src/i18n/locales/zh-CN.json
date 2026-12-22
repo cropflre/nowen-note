@@ -3,7 +3,8 @@
     "loading": "正在加载{{name}}…",
     "failed": "{{name}}没能打开",
     "failedHint": "其他页面不受影响，没有同步的修改也还在。可以重试；一直打不开时，请刷新页面或重新打开应用。",
-    "retry": "重试"
+    "retry": "重试",
+    "reload": "刷新页面"
   },
   "markdownPluginMenu": {
     "pasteBlocked": "浏览器不允许读取剪贴板，请用 Ctrl/⌘+V 粘贴。"

@@ -66,6 +66,10 @@ export function LoadOnDemand<Props extends object = object>({ id, name, load, di
           <button type="button" onClick={retry} className="rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-sm text-tx-primary hover:bg-app-hover">
             {t("builtinModules.retry")}
           </button>
+          {/* Some browsers remember a failed module download until the page is reloaded. */}
+          {attempt > 0 && <button type="button" onClick={() => window.location.reload()} className="rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-sm text-tx-primary hover:bg-app-hover">
+            {t("builtinModules.reload")}
+          </button>}
           {onClose && <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-tx-secondary hover:bg-app-hover">{t("common.close")}</button>}
         </div>
       </div>,

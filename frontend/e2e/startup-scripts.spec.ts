@@ -109,7 +109,7 @@ test("each built-in module opens on demand, and hidden ones neither download nor
 
   await start([]);
   const failed = page.getByText(/could not be opened/), loading = page.getByRole("status").filter({ hasText: /^Loading / });
-  // The diary cannot be downloaded at first; the rest of the app stays, and a retry opens it.
+  // The diary cannot be downloaded at first; the rest of the app stays, and a retry or a reload opens it.
   let reachable = false;
   await page.route("**/assets/DiaryCenter-*.js", route => reachable ? route.continue() : route.abort());
   const rail = (name: string) => page.locator("[data-nav-rail-navigation]").getByRole("button", { name, exact: true }).filter({ visible: true });
@@ -118,8 +118,15 @@ test("each built-in module opens on demand, and hidden ones neither download nor
   await expect(rail("Tasks")).toBeVisible();
   reachable = true;
   await page.getByRole("button", { name: "Try again" }).click();
+  await page.waitForTimeout(1000);
+  // Older Chromium remembers the failed download, so the retry fails too and offers a reload.
+  const reload = page.getByRole("button", { name: "Reload page" });
+  if (await reload.count()) {
+    await reload.click();
+    await rail("Daily records").click();
+  }
+  await expect(loading).toHaveCount(0, { timeout: 15000 });
   await expect(failed).toHaveCount(0);
-  await expect(loading).toHaveCount(0);
 
   for (const name of ["Issues", "AI capture", "Chat archive", "All Notes", "Notifications", "Favorites", "Files", "Daily records", "Tasks", "Mind Maps", "AI Chat", "Share management", "Finance", "Apps", "Trash"]) {
     await rail(name).click();
