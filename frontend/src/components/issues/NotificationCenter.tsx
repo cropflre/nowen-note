@@ -13,13 +13,16 @@ import type { NotificationListResponse, WorkspaceNotification } from "@/types/wo
 
 const buttonClass = "rounded-xl border border-app-border/85 bg-app-surface/80 px-3 py-1.5 text-xs font-medium text-tx-primary shadow-xs transition-all hover:border-indigo-400/40 hover:bg-app-hover active:scale-[0.98] disabled:opacity-50 aria-pressed:border-indigo-500/45 aria-pressed:bg-indigo-500/12 aria-pressed:text-indigo-600 dark:aria-pressed:text-indigo-300";
 
-export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpenComment }: {
+export interface NotificationCenterProps {
   onUnreadChange: (count: number) => void;
   onOpenIssue: (issueId: string, workspaceId: string) => void;
   onOpenComment?: (noteId: string, commentId: string) => Promise<void>;
-}) {
+  defaultOpen?: boolean;
+}
+
+export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpenComment, defaultOpen = false }: NotificationCenterProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [directOnly, setDirectOnly] = useState(false);
   const [data, setData] = useState<NotificationListResponse>({ items: [], total: 0, unreadCount: 0 });

@@ -25,21 +25,21 @@ const defineModules = <Id extends string>(modules: Record<Id, BuiltinModule>) =>
 
 /** Every built-in module once, in default sidebar order. The sidebar, settings and presets all read this table. */
 export const BUILTIN_MODULES = defineModules({
-  issues: { labelKey: "sidebar.issues", icon: CircleDot, offline: false, presets: ["office"] },
+  issues: { labelKey: "sidebar.issues", icon: CircleDot, load: () => import("@/components/issues/WorkspaceIssues"), offline: false, presets: ["office"] },
   "ai-collaboration": { labelKey: "aiCollaboration.entry", icon: Sparkles, load: () => import("@/components/aiCollaboration/AICollaborationDialog"), offline: false, presets: [] },
   "ai-memory": { labelKey: "aiMemory.navLabel", icon: Archive, load: () => import("@/components/AIMemoryHub"), offline: false, presets: [] },
   all: { labelKey: "sidebar.allNotes", icon: Files, offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
-  notifications: { labelKey: "sidebar.notifications", icon: Bell, offline: false, presets: ["office"] },
+  notifications: { labelKey: "sidebar.notifications", icon: Bell, load: () => import("@/components/issues/NotificationCenter"), offline: false, presets: ["office"] },
   favorites: { labelKey: "sidebar.favorites", icon: Star, feature: "favorites", offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
   files: { labelKey: "sidebar.fileManager", icon: FolderOpen, load: () => import("@/components/FileManager"), feature: "files", offline: true, presets: ["knowledge", "office"] },
   diary: { labelKey: "sidebar.dailyRecords", icon: NotebookPen, load: () => import("@/components/DiaryCenter"), feature: "diaries", offline: true, presets: ["personal"] },
   tasks: { labelKey: "sidebar.tasks", icon: ListTodo, load: () => import("@/components/TaskCenter"), feature: "tasks", offline: true, presets: ["office", "personal"] },
   mindmaps: { labelKey: "sidebar.mindMaps", icon: BrainCircuit, load: () => import("@/components/MindMapEditor"), feature: "mindmaps", offline: true, presets: ["knowledge"] },
-  "ai-chat": { labelKey: "sidebar.aiChat", icon: Sparkles, offline: false, presets: ["knowledge"] },
+  "ai-chat": { labelKey: "sidebar.aiChat", icon: Sparkles, load: () => import("@/components/AIChatReliabilityShell"), offline: false, presets: ["knowledge"] },
   shares: { labelKey: "sidebar.shareManagement", icon: Link2, load: () => import("@/components/ShareManagementPage"), offline: false, presets: ["office"] },
   finance: { labelKey: "sidebar.finance", icon: Wallet, load: () => import("@/features/finance/FinancePage"), offline: false, presets: ["personal"] },
   apps: { labelKey: "pluginApps.title", icon: Blocks, load: () => import("@/components/PluginApps"), offline: false, presets: [] },
-  trash: { labelKey: "sidebar.trash", icon: Trash2, offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
+  trash: { labelKey: "sidebar.trash", icon: Trash2, load: () => import("@/features/trash/TrashPage"), offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
 });
 
 export type BuiltinModuleId = keyof typeof BUILTIN_MODULES;

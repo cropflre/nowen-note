@@ -41,7 +41,8 @@ function DialogFrame({ label, children }: { label: string; children: ReactNode }
 /** Opens a built-in module: downloads it on first use, and keeps a failure inside its own page with a retry. */
 export default function BuiltinModuleView<Props extends object = object>({ id, dialog = false, ...props }: {
   id: BuiltinModuleId;
-  dialog?: boolean;
+  /** "background" loads a dialog nobody has opened yet, so it stays silent. */
+  dialog?: boolean | "background";
 } & Props) {
   const { t } = useTranslation();
   const [attempt, setAttempt] = useState(0);
@@ -50,7 +51,7 @@ export default function BuiltinModuleView<Props extends object = object>({ id, d
   // React keeps a failed lazy component failed, so a retry has to start from a new one.
   const retry = () => { loaded.delete(id); setAttempt((value) => value + 1); };
   const onClose = (props as { onClose?: () => void }).onClose;
-  const framed = (content: ReactNode) => dialog ? <DialogFrame label={name}>{content}</DialogFrame> : content;
+  const framed = (content: ReactNode) => dialog === "background" ? null : dialog ? <DialogFrame label={name}>{content}</DialogFrame> : content;
   return (
     <ModuleErrorBoundary key={`${id}:${attempt}`} id={id} fallback={framed(
       <div role="alert" className="flex h-full min-h-[160px] w-full flex-1 flex-col items-center justify-center gap-3 bg-app-bg p-6 text-center">

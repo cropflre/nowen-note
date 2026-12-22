@@ -10,7 +10,6 @@ describe("startup chunking contract", () => {
     const config = source("../../../vite.config.ts");
 
     for (const runtime of [
-      "LazyAIChatPanelRuntime.tsx",
       "LazySharedNoteViewRuntime.tsx",
       "LazyCommandPaletteRuntime.tsx",
       "LazySidebarRuntime.tsx",
@@ -52,10 +51,9 @@ describe("startup chunking contract", () => {
   });
 
   it("keeps AI and public sharing implementations outside the login chunk", () => {
-    const aiRuntime = source("../../components/LazyAIChatPanelRuntime.tsx");
     const sharedRuntime = source("../../components/LazySharedNoteViewRuntime.tsx");
 
-    expect(aiRuntime).toContain('React.lazy(() => import("./AIChatReliabilityShell"))');
+    expect(source("../builtinModules.ts")).toContain('import("@/components/AIChatReliabilityShell")');
     expect(sharedRuntime).toContain('React.lazy(() => import("./SharedNoteCommentDisplayRuntime"))');
   });
 

@@ -14,8 +14,7 @@ import { openAIMemory } from "@/lib/aiMemory";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { useTranslation } from "react-i18next";
 import Sidebar from "@/components/Sidebar";
-import WorkspaceIssues from "@/components/issues/WorkspaceIssues";
-import NotificationCenter from "@/components/issues/NotificationCenter";
+import NotificationCenterHost from "@/components/issues/NotificationCenterHost";
 import CommentManagementCenter from "@/components/CommentManagementCenter";
 import { openNoteComment } from "@/lib/noteCommentNavigation";
 import { openWorkspaceIssue, parseIssueAppPath } from "@/lib/workspaceIssueNavigation";
@@ -45,12 +44,10 @@ import { PluginEditorSidebarHost } from "@/components/PluginEditorSidebarHost";
 import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
 import BuiltinModuleView from "@/components/BuiltinModuleView";
-import TrashPage from "@/features/trash/TrashPage";
 import type { MindMapCenterProps } from "@/components/MindMapEditor";
 import SheetEditor from "@/components/SheetEditor";
 // Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
 const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
-import AIChatPanel from "@/components/AIChatPanel";
 import SharedNoteView from "@/components/SharedNoteView";
 import NotebookShareJoinView from "@/components/NotebookShareJoinView";
 import McpOAuthConsent from "@/components/McpOAuthConsent";
@@ -1227,7 +1224,7 @@ function AppLayout() {
       ) : state.viewMode === "trash" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
-          <TrashPage />
+          <BuiltinModuleView id="trash" />
         </div>
       ) : state.viewMode === "finance" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -1237,7 +1234,7 @@ function AppLayout() {
       ) : isIssuesView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
-          <WorkspaceIssues key={issueRoute.issueId ?? "issues-list"} issueId={issueRoute.issueId} />
+          <BuiltinModuleView id="issues" key={issueRoute.issueId ?? "issues-list"} issueId={issueRoute.issueId} />
         </div>
       ) : isTaskView ? (
         <div className={TASK_VIEW_SHELL_CLASS}>
@@ -1253,9 +1250,10 @@ function AppLayout() {
       ) : isAIChatView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
-          <AIChatPanel
+          <BuiltinModuleView
+            id="ai-chat"
             onClose={() => actions.setViewMode("all")}
-            onNavigateToNote={async (noteId) => {
+            onNavigateToNote={async (noteId: string) => {
               try {
                 const { api } = await import("@/lib/api");
                 const note = await api.getNote(noteId);
@@ -1419,7 +1417,7 @@ function AppLayout() {
       {aiAvailable && <AICollaborationCenter />}
       {aiAvailable && siteConfig.aiMemoryEnabled && <AIMemoryCenter />}
       <CommentManagementCenter onOpenComment={handleOpenComment} />
-      <NotificationCenter onUnreadChange={setNotificationCount} onOpenComment={handleOpenComment} onOpenIssue={(issueId, workspaceId) => { openWorkspaceIssue(issueId, workspaceId); actions.setViewMode("issues"); actions.setMobileSidebar(false); }} />
+      <NotificationCenterHost onUnreadChange={setNotificationCount} onOpenComment={handleOpenComment} onOpenIssue={(issueId, workspaceId) => { openWorkspaceIssue(issueId, workspaceId); actions.setViewMode("issues"); actions.setMobileSidebar(false); }} />
 
       {/* 全局命令面板（Cmd-K / 菜单搜索 / Dock 搜索统一入口） */}
       <FloatingLayerHost />
