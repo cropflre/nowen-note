@@ -12,7 +12,6 @@ import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
 import { EmptyEditorPlaceholder } from "./extensions/EmptyEditorPlaceholder";
-import Image from "@tiptap/extension-image";
 import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
 import TaskList from "@tiptap/extension-task-list";
@@ -59,6 +58,7 @@ import type {
 import { TableRowWithHeight } from "@/components/extensions/TableRowResizable";
 import {
   DEFAULT_WORD_PAGE_SETUP,
+  WordImage,
   normalizeWordPageSetup,
   resolvePaperDimensionsPt,
   type WordOrientation,
@@ -286,7 +286,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       EmptyEditorPlaceholder.configure({
         placeholder: "在这里开始输入 Word 文档内容…（支持 Ctrl+Enter 插入分页符）",
       }),
-      Image.configure({ inline: true, allowBase64: true }),
+      WordImage.configure({ inline: true, allowBase64: true }),
       Underline,
       Highlight.configure({ multicolor: true }),
       TaskList,

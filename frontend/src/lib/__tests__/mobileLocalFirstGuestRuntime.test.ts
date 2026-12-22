@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
     run,
     transaction: vi.fn(async (callback: (tx: { run: typeof run }) => Promise<void>) => callback({ run })),
   };
-  const engine = { start: vi.fn(), stop: vi.fn(), requestSync: vi.fn() };
+  const engine = { start: vi.fn(), stop: vi.fn(), requestSync: vi.fn(), syncNow: vi.fn(), retryAttachments: vi.fn() };
   const secureValues = new Map<string, string>();
   const secureApi = {
     setKeyPrefix: vi.fn(async () => undefined),

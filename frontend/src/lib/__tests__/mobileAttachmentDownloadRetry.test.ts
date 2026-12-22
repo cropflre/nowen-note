@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MobileSyncEngine } from '../mobileSyncEngine';
+import { createAttachmentTransferQueue, resetAttachmentTransferStateForTests } from '../mobileAttachmentTransfer';
 vi.mock('../authSession', () => ({ getAccessToken: () => 'token', fetchWithAuthRefresh: (...args: Parameters<typeof fetch>) => fetch(...args) }));
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); resetAttachmentTransferStateForTests(); });
 
 describe('offline attachment recovery', () => {
   it('DCC-003: retries a failed remote download with GET after engine recreation', async () => {
-    const row = { id: 'a1', mimeType: 'image/png', size: 3, hash: null, transferStatus: 'pending_download', available: 0, localPath: null };
+    const row = { id: 'a1', mimeType: 'image/png', size: 3, hash: null, transferStatus: 'pending_download', transferError: null as unknown, scopeKey: 'personal', available: 0, localPath: null };
     const db = {
-      query: vi.fn(async () => [row]),
-      run: vi.fn(async (sql: string) => {
-        if (sql.includes("transferStatus='failed'")) row.transferStatus = 'failed';
+      query: vi.fn(async (sql: string) => sql.includes("'pending_download'") && row.transferStatus !== 'ready' ? [row] : []),
+      run: vi.fn(async (sql: string, params: unknown[] = []) => {
+        if (sql.includes("transferStatus='pending_download'")) { row.transferStatus = 'pending_download'; row.transferError = params[0]; }
         if (sql.includes("transferStatus='ready'")) { row.transferStatus = 'ready'; row.available = 1; }
         return { changes: 1 };
       }),
@@ -18,18 +18,15 @@ describe('offline attachment recovery', () => {
     const fetchImpl = vi.fn().mockResolvedValueOnce(new Response('', { status: 503 })).mockResolvedValueOnce(new Response('png'));
     vi.stubGlobal('fetch', fetchImpl);
     const options = { db: db as never, attachments: attachments as never, serverUrl: 'https://nas.test', token: 'token', userId: 'u', profileId: 'p', deviceId: 'd' };
-    const scope = { scopeKey: 'personal', workspaceId: null };
     const transfer = async () => {
-      const engine = new MobileSyncEngine(options);
-      const retry = vi.spyOn(engine, 'requestSync');
-      const internal = engine as unknown as { stopped: boolean; transferAttachments: (scope: unknown) => Promise<void> };
-      internal.stopped = false;
-      await internal.transferAttachments(scope);
-      if (row.transferStatus === 'failed') expect(retry).toHaveBeenCalledWith(1000);
-      engine.stop();
+      const queue = createAttachmentTransferQueue(options);
+      queue.wake('personal');
+      await queue.idle();
+      queue.stop();
     };
     await transfer();
-    expect(row.transferStatus).toBe('failed');
+    // 5xx 是临时故障：保持待下载并记下错误码，由队列按退避自动重试。
+    expect(row).toMatchObject({ transferStatus: 'pending_download', transferError: 'HTTP_503' });
     await transfer();
     expect(row.transferStatus).toBe('ready');
     expect(attachments.save).toHaveBeenCalledOnce();

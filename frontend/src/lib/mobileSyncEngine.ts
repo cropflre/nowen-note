@@ -19,6 +19,7 @@ import {
 } from "./nativeTreeConflictRepair";
 import { applyNativeTreeLifecycleProjection, nativeTreeLifecycleKey, nativeTreeLifecycleOverrides, readNativeTreeLifecycleIntents, writeNativePersonalTreeLifecycle } from "./nativePersonalTreeTrash";
 import { fetchSnapshotEntities } from "./mobileSnapshotSeek";
+import { createAttachmentTransferQueue, type AttachmentTransferQueue } from "./mobileAttachmentTransfer";
 
 type ScopeStatus = "active" | "replan_required" | "access_revoked";
 type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment"
@@ -158,7 +159,8 @@ export class MobileSyncEngine {
   private assetSubscribed = false;
   private treeNegotiated = false;
   private treeSubscribed = false;
-  private attachmentRetryDelayMs = 1000;
+  private transfers: AttachmentTransferQueue | null = null;
+  private networkFailed = false;
   private treeRepairPreview: { token: string; fingerprint: string } | null = null;
 
   constructor(private readonly options: MobileSyncOptions) {}
@@ -168,11 +170,40 @@ export class MobileSyncEngine {
     this.requestSync(0);
   }
 
+  /** 用户点「立即同步」：等待重试的附件也马上再试。 */
+  syncNow(): void {
+    this.transfers?.retryNow(true);
+    this.requestSync(0);
+  }
+
+  /** 网络变化或回到前台：等待重试的附件不用等满退避时间。 */
+  retryAttachments(networkChanged = false): void {
+    this.transfers?.retryNow(networkChanged);
+  }
+
+  private wakeTransfers(scopeKey: string): void {
+    if (this.stopped) return;
+    this.transfers ??= createAttachmentTransferQueue({
+      ...this.options,
+      onAuthExpired: () => { void this.markAuthRequired().catch(() => undefined); },
+    });
+    this.transfers.wake(scopeKey);
+  }
+
+  private async markAuthRequired(): Promise<void> {
+    if (this.stopped) return;
+    await this.options.db.run("UPDATE sync_profiles SET authStatus='auth_required',updatedAt=? WHERE id=?", [now(), this.options.profileId]);
+    this.options.onAuthRequired?.();
+    notifyMobileSyncStatusChanged();
+  }
+
   stop(): void {
     this.stopped = true;
     this.treeRepairPreview = null;
     this.rerun = false;
     this.syncAbort?.abort();
+    this.transfers?.stop();
+    this.transfers = null;
     if (this.debounce) clearTimeout(this.debounce);
     this.debounce = null;
   }
@@ -218,6 +249,8 @@ export class MobileSyncEngine {
       if (this.stopped) return;
       const scopes = await this.fetchScopes();
       if (this.stopped) return;
+      // 服务器刚恢复：断网期间失败的附件不用再等退避。
+      if (this.networkFailed) { this.networkFailed = false; this.transfers?.retryNow(true); }
       await this.refreshScopes(scopes);
       for (const scope of scopes) {
         if (this.stopped) return;
@@ -232,6 +265,7 @@ export class MobileSyncEngine {
           // lost ACK, the server already has our create; bootstrap alone cannot
           // distinguish that state from a competing creation on another device.
           await this.push(scope);
+          this.wakeTransfers(scope.scopeKey);
           if (this.stopped) return;
           const treeBinding = !this.hasTreeSubscription(scope) ? true : (await this.options.db.query<{value:string}>(
             "SELECT value FROM native_runtime_meta WHERE key=?", [nativeTreeSubscriptionKey(this.options.profileId)],
@@ -247,7 +281,7 @@ export class MobileSyncEngine {
           if (this.stopped) return;
           if (scope.scopeKey === "personal") await this.syncTaskProjects();
           if (this.stopped) return;
-          await this.transferAttachments(scope);
+          this.wakeTransfers(scope.scopeKey);
         } catch (error) {
           if (this.stopped || this.syncAbort.signal.aborted) return;
           const code = (error as Error & { code?: string }).code;
@@ -256,8 +290,7 @@ export class MobileSyncEngine {
             continue;
           }
           if (code === "AUTH_EXPIRED") {
-            await this.options.db.run("UPDATE sync_profiles SET authStatus='auth_required',updatedAt=? WHERE id=?", [now(),this.options.profileId]);
-            this.options.onAuthRequired?.();
+            await this.markAuthRequired();
             return;
           }
           await this.options.db.run(`UPDATE sync_state SET lastError=?
@@ -270,16 +303,12 @@ export class MobileSyncEngine {
       // The first /scopes request happens outside the per-scope error handler.
       // Report an expired login rather than silently leaving Native SQLite stale.
       if ((error as { code?: string })?.code === "AUTH_EXPIRED") {
-        await this.options.db.run(
-          "UPDATE sync_profiles SET authStatus='auth_required',updatedAt=? WHERE id=?",
-          [now(), this.options.profileId],
-        );
-        this.options.onAuthRequired?.();
-        notifyMobileSyncStatusChanged();
+        await this.markAuthRequired();
         return;
       }
       // Proxy and network errors must not discard local notes or pending writes.
       if ((error as { code?: string })?.code !== "NETWORK_UNAVAILABLE") throw error;
+      this.networkFailed = true;
       this.requestSync(30_000);
     } finally {
       this.running = false;
@@ -855,6 +884,7 @@ export class MobileSyncEngine {
   }
 
   private async freezeScope(scopeKey: string, code: string, db: NativeDatabase = this.options.db): Promise<void> {
+    this.transfers?.forget(scopeKey);
     await db.run(`UPDATE sync_state SET accessStatus='access_revoked',lastError=?,accessChangedAt=?
       WHERE profileId=? AND scopeKey=?`, [code,now(),this.options.profileId,scopeKey]);
     await db.run(`UPDATE sync_workspace_scopes SET accessStatus='access_revoked',canWrite=0,updatedAt=?
@@ -1548,51 +1578,6 @@ export class MobileSyncEngine {
       const metadata=await readNativeAssetMetadata(db,`file:${entry.entityId}`,this.options.userId);
       if(metadata) await applyNativeAssetMetadata(db,[metadata],this.options.userId);
     }
-  }
-
-  private async transferAttachments(scope:ScopeDescriptor):Promise<void>{
-    const rows=await this.options.db.query<{id:string;mimeType:string;size:number;hash:string|null;transferStatus:string;available:number;localPath:string|null}>(`
-      SELECT id,mimeType,size,hash,transferStatus,available,localPath FROM attachments WHERE scopeKey=?
-        AND transferStatus IN ('pending_upload','failed','pending_download') ORDER BY updatedAt LIMIT 4`,[scope.scopeKey]);
-    let completed = 0;
-    for(const row of rows){
-      if(this.stopped)return;
-      const path=`/blob/${encodeURIComponent(row.id)}?scopeKey=${encodeURIComponent(scope.scopeKey)}`;
-      try{
-        const needsDownload = row.transferStatus === "pending_download"
-          || (row.transferStatus === "failed" && (!row.available || !await this.options.attachments.exists(row.id)));
-        if(needsDownload){
-          const response=await this.fetchResponse(path);
-          if(response.status===409)continue;if(!response.ok)throw new Error(`HTTP ${response.status}`);
-          const blob=await response.blob();
-          const stored=await this.options.attachments.save({attachmentId:row.id,data:blob,expectedSize:row.size||undefined,expectedHash:row.hash||undefined});
-          await this.options.db.run("UPDATE attachments SET localPath=?,hash=?,size=?,available=1,transferStatus='ready',transferError=NULL,updatedAt=? WHERE scopeKey=? AND id=?",[stored.path,stored.sha256,stored.size,now(),scope.scopeKey,row.id]);
-          this.options.onAttachmentReady?.(row.id);
-        }else{
-          // 只在重试时探测：JS 超时后原生 PUT 仍可能已落地。Android 读不到非 2xx 的 HEAD，
-          // 探测失败只表示"未确认存在"，照常上传；PUT 幂等，服务端按元数据 hash 校验。
-          const exists=row.transferStatus==="failed"&&await this.fetchResponse(path,{method:"HEAD"},true).then((response)=>response.ok,()=>false);
-          if(exists){await this.options.db.run("UPDATE attachments SET transferStatus='uploaded',transferError=NULL,updatedAt=? WHERE scopeKey=? AND id=?",[now(),scope.scopeKey,row.id]);completed++;continue;}
-          const blob=await this.options.attachments.read(row.id,row.mimeType);
-          this.syncAbort?.signal.throwIfAborted();
-          // Capacitor 原生 fetch 只把 File 按原字节转交，普通 Blob 会被序列化成 "{}"。
-          // MIME 以元数据为准；用 octet-stream，避免 JSON 附件被原生层按文本写出。
-          const body=new File([blob],row.id,{type:"application/octet-stream"});
-          const uploaded=await this.fetchResponse(path,{method:"PUT",headers:{"Content-Type":"application/octet-stream"},body});
-          if(!uploaded.ok)throw new Error(`HTTP ${uploaded.status}`);
-          await this.options.db.run("UPDATE attachments SET transferStatus='uploaded',transferError=NULL,updatedAt=? WHERE scopeKey=? AND id=?",[now(),scope.scopeKey,row.id]);
-        }
-        completed++;
-      }catch(error){
-        if(this.syncAbort?.signal.aborted)return;
-        await this.options.db.run("UPDATE attachments SET transferStatus='failed',transferError=?,updatedAt=? WHERE scopeKey=? AND id=?",[error instanceof Error?error.message:"SERVER_ERROR",now(),scope.scopeKey,row.id]);
-      }
-    }
-    if(rows.length === 4 && completed > 0)this.rerun = true;
-    if (completed < rows.length) {
-      this.requestSync(this.attachmentRetryDelayMs);
-      this.attachmentRetryDelayMs = Math.min(this.attachmentRetryDelayMs * 2, 60_000);
-    } else this.attachmentRetryDelayMs = 1000;
   }
 }
 

@@ -14,6 +14,7 @@ import { installMobileLocalAttachmentFolderBridge } from "./mobileLocalAttachmen
 import { installMobileLocalNoteRelationsBridge } from "./mobileLocalNoteRelationsBridge";
 import type { NativeDatabase } from "./nativeDatabase";
 import { resolvePhotoUploadMime } from "./photoUploadMime";
+import { assertNativeAttachmentSize } from "./attachmentUploadPolicy";
 import { stabilizeNoteMutationPayload } from "./noteContentPersistence";
 import { createMobileLocalNotePasswordGuard } from "./mobileLocalNotePasswordGuard";
 
@@ -346,6 +347,7 @@ export function installMobileLocalFirstBridge(
     .map(({ id, title, notebookId, updatedAt }) => ({ id, title, notebookId, updatedAt }));
 
   target.attachments.upload = async (noteId: string, file: File) => {
+    if (!deviceOnlyMode) await assertNativeAttachmentSize(file.size);
     const id = newLocalId();
     const record = await repository.attachments.save({
       id,
@@ -354,10 +356,11 @@ export function installMobileLocalFirstBridge(
       mimeType: await resolvePhotoUploadMime(file),
       blob: file,
     });
-    const url = await repository.attachments.resolveUrl(id);
+    // 登记「附件编号对应哪个本机文件」，界面靠它显示；正文只写稳定地址。
+    await repository.attachments.resolveUrl(id);
     return {
       ...record,
-      url: url || (isMobileLocalMode() ? "about:blank" : `/api/attachments/${id}`),
+      url: `/api/attachments/${id}`,
       category: record.mimeType.startsWith("image/") ? "image" : "file",
     };
   };

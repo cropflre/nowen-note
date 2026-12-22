@@ -8,6 +8,14 @@ on:
       - "frontend/src/lib/mobileLocal*.ts"
       - "frontend/src/lib/realtime.ts"
       - "frontend/src/lib/mobileSyncEngine.ts"
+      - "frontend/src/lib/mobileAttachmentTransfer.ts"
+      - "frontend/src/lib/mobileOfflineReadiness.ts"
+      - "frontend/src/lib/attachmentTransferPlugin.ts"
+      - "frontend/src/lib/nativeAttachmentStore.ts"
+      - "frontend/src/lib/nativeAttachmentPath.ts"
+      - "frontend/src/lib/noteContentPersistence.ts"
+      - "frontend/android/app/src/main/java/com/nowen/note/AttachmentTransfer*.java"
+      - "frontend/src/lib/__tests__/mobileAttachment*.test.ts"
       - "frontend/src/lib/nativeKnowledgeTreeSync.ts"
       - "frontend/src/lib/nativePersonalTreeWrites.ts"
       - "frontend/src/lib/nativeLocalRepository.ts"
@@ -40,6 +48,14 @@ on:
       - "frontend/src/lib/mobileLocal*.ts"
       - "frontend/src/lib/realtime.ts"
       - "frontend/src/lib/mobileSyncEngine.ts"
+      - "frontend/src/lib/mobileAttachmentTransfer.ts"
+      - "frontend/src/lib/mobileOfflineReadiness.ts"
+      - "frontend/src/lib/attachmentTransferPlugin.ts"
+      - "frontend/src/lib/nativeAttachmentStore.ts"
+      - "frontend/src/lib/nativeAttachmentPath.ts"
+      - "frontend/src/lib/noteContentPersistence.ts"
+      - "frontend/android/app/src/main/java/com/nowen/note/AttachmentTransfer*.java"
+      - "frontend/src/lib/__tests__/mobileAttachment*.test.ts"
       - "frontend/src/lib/nativeKnowledgeTreeSync.ts"
       - "frontend/src/lib/nativePersonalTreeWrites.ts"
       - "frontend/src/lib/nativeLocalRepository.ts"
@@ -105,6 +121,13 @@ jobs:
           src/lib/__tests__/mobileLocalRealtimeGuard.test.ts
           src/lib/__tests__/mobileSyncUnexpectedFailure.test.ts
           src/lib/__tests__/mobileSyncEndpoint.test.ts
+          src/lib/__tests__/mobileAttachmentTransfer.test.ts
+          src/lib/__tests__/mobileAttachmentDownloadRetry.test.ts
+          src/lib/__tests__/mobileAttachmentUploadTransport.test.ts
+          src/lib/__tests__/mobileAttachmentStableUrl.test.ts
+          src/lib/__tests__/attachmentTransferPlugin.test.ts
+          src/lib/__tests__/nativeAttachmentStore.test.ts
+          src/lib/__tests__/noteContentPersistence.test.ts
           src/lib/__tests__/mobileNativeTreeSubscription.test.ts
           src/lib/__tests__/nativeTreeSchemaMigration.test.ts
           src/lib/__tests__/mobileNativeTreeWritesBridge.test.ts

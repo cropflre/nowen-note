@@ -1,6 +1,7 @@
 import { registerAttachmentAccessUrls } from "@/lib/noteAttachmentAccessBridge";
 import { fetchWithAuthRefresh } from "./authSession";
 import { getOfflineQueueStorageKey } from "./offlineScope";
+import { replaceNativeAttachmentUrls } from "./nativeAttachmentPath";
 import { recordAttachmentAccessFailure } from "./attachmentLoadDiagnostics";
 
 const PERSISTED_ATTACHMENT_REF_RE = /\/api\/attachments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/image\.(?:jpg|png|gif|webp|avif|bmp|svg|tiff|ico|heic|heif))?(?:[?"'\\)\s]|$)/i;
@@ -18,7 +19,7 @@ export interface PrimeNoteAttachmentAccessOptions {
 }
 
 export function hasPersistentNoteAttachmentReference(content: string | null | undefined): boolean {
-  return typeof content === "string" && PERSISTED_ATTACHMENT_REF_RE.test(content);
+  return typeof content === "string" && PERSISTED_ATTACHMENT_REF_RE.test(replaceNativeAttachmentUrls(content));
 }
 
 function readStoredToken(): string | null {

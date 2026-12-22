@@ -1,5 +1,6 @@
 import { api, getServerUrl } from "./api";
 import { getAccessToken } from "./authSession";
+import { getLocalRepository } from "./localRepository";
 import { isMobileLocalMode } from "./mobileLocalMode";
 import {
   PLUGIN_CONTRIBUTIONS_CHANGED_EVENT,
@@ -154,7 +155,8 @@ export async function uploadImage(options: ImageUploadOptions): Promise<ImageUpl
     }
   }
 
-  if (shouldRejectRemoteOffline(online, fullLocalRuntime)) {
+  // 手机的本机库就绪时，图片先存本机，联网后由附件队列上传。
+  if (shouldRejectRemoteOffline(online, fullLocalRuntime || getLocalRepository() !== null)) {
     return {
       success: false,
       error: "当前处于离线状态，图片尚未上传；请恢复网络后重试",

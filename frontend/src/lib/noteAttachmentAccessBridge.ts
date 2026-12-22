@@ -1,5 +1,6 @@
 import { toast } from "@/lib/toast";
 import { getShareSessionId } from "@/lib/shareSession";
+import { extractNativeAttachmentId } from "@/lib/nativeAttachmentPath";
 import { getOfflineAttachmentsByNote, markOfflineAttachmentsAccessed } from "@/lib/localStore";
 
 const INSTALL_KEY = "__NOWEN_NOTE_ATTACHMENT_ACCESS_BRIDGE_V1__";
@@ -150,7 +151,10 @@ function moveUrlToOrigin(url: URL, origin: string): URL {
 }
 
 export function extractAttachmentId(value: string | null | undefined): string | null {
-  if (!value || !/\/(?:api|publicapi)\/attachments\//i.test(value)) return null;
+  if (!value) return null;
+  const nativeId = extractNativeAttachmentId(value);
+  if (nativeId) return nativeId;
+  if (!/\/(?:api|publicapi)\/attachments\//i.test(value)) return null;
   const parsed = asAbsoluteUrl(value);
   if (!parsed) return null;
   const match = parsed.pathname.match(/\/(?:api|publicapi)\/attachments\/([^/]+)(?:\/image\.(?:jpg|png|gif|webp|avif|bmp|svg|tiff|ico|heic|heif))?$/i);
@@ -379,7 +383,7 @@ export function resolveAttachmentAccessUrl(raw: string): string {
     || (params?.has("download") ? native?.original : native?.preview);
   if (offline) return offline;
   const signed = accessUrls.get(id);
-  const stableSource = extractAttachmentId(raw) ? raw : persistent!;
+  const stableSource = extractAttachmentId(raw) && !extractNativeAttachmentId(raw) ? raw : persistent!;
   if (signed) return mergeSignedAttachmentUrl(stableSource, signed);
 
   // 旧正文可能已被污染为 http://127.0.0.1:3001/api/attachments/...

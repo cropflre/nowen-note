@@ -11,6 +11,7 @@ import {
 import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeAttachmentStore } from "./nativeAttachmentStore";
 import { newLocalId } from "./localRepository";
+import { replaceNativeAttachmentUrls } from "./nativeAttachmentPath";
 import { unsentLocalNoteKey } from "./nativeLocalNoteOrigin";
 import { notifyMobileSyncStatusChanged } from "./mobileSyncStatus";
 import { isEncryptedNoteFormat, validateEncryptedNoteWrite } from "./encryptedNotes/noteDocument";
@@ -296,7 +297,7 @@ export class NativeLocalRepository implements LocalRepository {
     const existing = await readReceipt(this.db);
     if (existing) return existing;
     const copied: Array<{ id: string; sourceId: string; filename: string; mimeType: string; size: number; localPath: string; hash: string; task: boolean }> = [];
-    let content = data.description;
+    let content = replaceNativeAttachmentUrls(data.description);
     let committed = false;
     try {
       const taskIds = Array.from(content.matchAll(/\/api\/task-attachments\/([A-Za-z0-9_-]+)/g),(match) => match[1]);

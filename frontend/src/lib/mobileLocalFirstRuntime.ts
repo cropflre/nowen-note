@@ -357,7 +357,7 @@ function createNativeAdminAdapter(
       return {mode:"server",profile:{id:profileId,name:"当前账号",serverUrl,enabled:true},deviceId,authorized:true,engineRunning:true,message:"已恢复同步"} as T;
     }
     if(path==="/engine"){const state=await repository.sync.getState();return {running:active?.enabled===1,state:state.mode==="server"?(state.conflictCount?"conflict":state.lastError?"error":"idle"):"disabled",pendingCount:state.mode==="server"?state.pendingMutations:0,conflictCount:state.mode==="server"?state.conflictCount:0,lastError:state.mode==="server"?state.lastError:null,localAuthoritative:true} as T;}
-    if(path==="/sync-now"&&method==="POST"){engine.requestSync(0);return {engineRunning:active?.enabled===1,message:"已请求立即同步"} as T;}
+    if(path==="/sync-now"&&method==="POST"){engine.syncNow();return {engineRunning:active?.enabled===1,message:"已请求立即同步"} as T;}
     if (method === "GET" && path.startsWith("/receipts/")) {
       const noteId = decodeURIComponent(path.slice("/receipts/".length));
       if (!noteId || active?.enabled !== 1) {
@@ -633,9 +633,9 @@ async function configureRuntime(): Promise<void> {
     const [{ App }, { Network }] = await Promise.all([import("@capacitor/app"),import("@capacitor/network")]);
     endpoints = createMobileServerEndpointRuntime(serverUrl, Network, () => engine.requestSync(0));
     removeListeners.push(() => endpoints?.dispose());
-    const appHandle = await App.addListener("appStateChange", ({ isActive }) => { if (isActive) void endpoints?.refresh(); });
+    const appHandle = await App.addListener("appStateChange", ({ isActive }) => { if (isActive) { engine.retryAttachments(); void endpoints?.refresh(); } });
     removeListeners.push(() => appHandle.remove());
-    const networkHandle = await Network.addListener("networkStatusChange", (status) => { void endpoints?.networkChanged(status); notifyMobileSyncStatusChanged(); });
+    const networkHandle = await Network.addListener("networkStatusChange", (status) => { if (status.connected) engine.retryAttachments(true); void endpoints?.networkChanged(status); notifyMobileSyncStatusChanged(); });
     removeListeners.push(() => networkHandle.remove());
     setLocalRepository(repository);
     setSyncLocalAdminAdapter(createNativeAdminAdapter(db,engine,repository,ids.profileId,ids.deviceId,serverUrl,attachmentStore,userId));

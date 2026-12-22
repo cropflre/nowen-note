@@ -169,6 +169,17 @@ describe.skipIf(!DatabaseSync)("Android incremental device-only import with real
     await targetDb.run("DROP TRIGGER fail_note"); await migrate();
     expect(await all("notes")).toHaveLength(1); expect(await all("sync_outbox")).toHaveLength(2);
   });
+  it("DCC-009: 旧本机路径里的附件编号也换成账号里的新编号", async () => {
+    const oldId = randomUUID();
+    await note("n1", `@[video](https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/0123456789abcdef/${oldId} "a.mp4")`);
+    await sourceDb.run("INSERT INTO attachments (id,noteId,userId,filename,mimeType,size,hash,localPath,available,createdAt,updatedAt) VALUES (?,'n1','guest','a.mp4','video/mp4',5,'hash','source/a1',1,?,?)", [oldId,stamp,stamp]);
+    await migrate();
+    const [file] = await all("attachments"), [saved] = await all("notes");
+    expect(file.id).not.toBe(oldId);
+    expect(saved.content).toBe(`@[video](/api/attachments/${file.id} "a.mp4")`);
+    const queued = (await all("sync_outbox")).find((row) => row.entityType === "note")!;
+    expect(JSON.parse(String(queued.payload)).content).toBe(saved.content);
+  });
   it("keeps the account note's attachments when importing a divergent device copy", async () => {
     await note("n1", "![image](/api/attachments/a1)");
     await sourceDb.run("INSERT INTO attachments (id,noteId,userId,filename,mimeType,size,hash,localPath,available,createdAt,updatedAt) VALUES ('a1','n1','guest','image','image/png',5,'hash','source/a1',1,?,?)", [stamp,stamp]);

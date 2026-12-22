@@ -1089,8 +1089,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       })
       .catch((err: any) => {
         console.error("Video upload failed:", err);
-        const msg = String(err?.message || "");
-        if (/���|max\s+\d+\s*MB/i.test(msg)) {
+        if (err?.code === "ATTACHMENT_TOO_LARGE") {
           toast.error(tr("tiptap.attachmentTooLarge") || "File too large");
         } else {
           toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
@@ -1159,7 +1158,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             .replace(/\]/g, "\\]")
             .replace(/\|/g, "\\|");
           const sizeLabel = formatBytesMd(res.size);
-          replaceSelection(v, `[?? ${label}${sizeLabel ? ` (${sizeLabel})` : ""}](${res.url})`);
+          replaceSelection(v, `[📎 ${label}${sizeLabel ? ` (${sizeLabel})` : ""}](${res.url})`);
         }
         if (options?.anchor) {
           const end = v.state.selection.main.to;
@@ -1170,8 +1169,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       })
       .catch((err: any) => {
         console.error("Attachment upload failed:", err);
-        const msg = String(err?.message || "");
-        if (/���|max\s+\d+\s*MB/i.test(msg)) {
+        if (err?.code === "ATTACHMENT_TOO_LARGE") {
           toast.error(tr("tiptap.attachmentTooLarge") || "File too large");
         } else {
           toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");

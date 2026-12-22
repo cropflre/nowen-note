@@ -114,6 +114,23 @@ describe("native attachment file input", () => {
     expect([...filesystem.files.entries()]).toEqual([[stablePath, previous]]);
   });
 
+  it("DCC-008: 原生下载好的临时文件校验通过才替换旧文件，不符时保留旧文件", async () => {
+    const previous = Buffer.from("previous attachment"), next = Buffer.from("downloaded attachment");
+    filesystem.files.set(stablePath, previous);
+    const store = createNativeAttachmentStoreForAccountHash(accountHash);
+    const adopt = (expectedHash: string, size = next.length) => {
+      const temporaryPath = store.temporaryPathFor("selected-file");
+      filesystem.files.set(temporaryPath, next);
+      return store.adopt({ attachmentId: "selected-file", temporaryPath, size, sha256: sha256(next), expectedSize: size, expectedHash });
+    };
+    await expect(adopt("0".repeat(64))).rejects.toThrow("附件下载内容与记录不一致");
+    await expect(adopt(sha256(next), 5)).rejects.toThrow("附件落盘大小与下载内容不一致");
+    expect([...filesystem.files.entries()]).toEqual([[stablePath, previous]]);
+    expect(await adopt(sha256(next))).toMatchObject({ path: stablePath, size: next.length, sha256: sha256(next) });
+    expect([...filesystem.files.entries()]).toEqual([[stablePath, next]]);
+    expect(filesystem.readFileInChunks).not.toHaveBeenCalled();
+  });
+
   it("reads foreign-realm Blob chunks and their empty completion marker", async () => {
     const bytes = Buffer.from("native bridge blob chunk");
     filesystem.files.set(stablePath, bytes);

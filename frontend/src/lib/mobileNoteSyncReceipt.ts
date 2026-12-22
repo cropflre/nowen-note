@@ -33,7 +33,7 @@ export async function readNativeNoteSyncReceipt(
   // mean the server already has the bytes, so they do not block confirmation.
   const upload = (await db.query<{ transferStatus: string }>(
     `SELECT transferStatus FROM attachments WHERE transferStatus IN ('local','pending_upload','uploading','failed')
-      AND noteId=? AND (transferStatus<>'failed' OR available=1) ORDER BY transferStatus='failed' DESC LIMIT 1`,
+      AND noteId=? AND (transferStatus<>'failed' OR available=1 OR transferError='LOCAL_FILE_MISSING') ORDER BY transferStatus='failed' DESC LIMIT 1`,
     [noteId],
   ))[0];
   if (upload?.transferStatus === "failed" || pending.some((row) => row.status === "failed" || !!row.lastError))

@@ -1,4 +1,24 @@
 import { Extension, Node, mergeAttributes } from "@tiptap/core";
+import Image from "@tiptap/extension-image";
+import { resolveAttachmentAccessUrl, subscribeAttachmentAccess } from "@/lib/noteAttachmentAccessBridge";
+
+/** 正文只存稳定附件地址；显示时换成本机文件或签名地址，不写回文档。 */
+export const WordImage = Image.extend({
+  addNodeView() {
+    return ({ node, HTMLAttributes }) => {
+      const dom = document.createElement("img");
+      for (const [name, value] of Object.entries(mergeAttributes(this.options.HTMLAttributes, HTMLAttributes))) {
+        if (name !== "src" && value != null) dom.setAttribute(name, String(value));
+      }
+      const render = () => {
+        const src = resolveAttachmentAccessUrl(String(node.attrs.src || ""));
+        if (dom.getAttribute("src") !== src) dom.setAttribute("src", src);
+      };
+      render();
+      return { dom, ignoreMutation: () => true, destroy: subscribeAttachmentAccess(render) };
+    };
+  },
+});
 
 export type WordPaperSize = "A4" | "A5" | "Letter";
 export type WordOrientation = "portrait" | "landscape";

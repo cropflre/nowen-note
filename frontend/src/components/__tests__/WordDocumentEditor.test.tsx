@@ -98,6 +98,25 @@ describe("WordDocumentEditor 正文保存", () => {
     }
   });
 
+  it("DCC-011: 打开带旧手机本机路径的 Word 文档不触发保存，编辑后保存成稳定地址", async () => {
+    const note = makeWordNote();
+    const doc = JSON.parse(note.content);
+    doc.content.push({ type: "paragraph", content: [{ type: "image", attrs: { src: "https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/0123456789abcdef/123e4567-e89b-42d3-a456-426614174216" } }] });
+    const word = await mountWord({ ...note, content: JSON.stringify(doc) });
+    try {
+      expect(word.body.querySelector("img:not(.ProseMirror-separator)")?.getAttribute("src")).toContain("/api/attachments/123e4567-e89b-42d3-a456-426614174216");
+      word.flush();
+      expect(word.onUpdate).not.toHaveBeenCalled();
+      await act(async () => { word.editor.commands.insertContentAt(2, "编辑"); });
+      word.flush();
+      const saved = word.onUpdate.mock.calls[0][0].content;
+      expect(saved).toContain('"/api/attachments/123e4567-e89b-42d3-a456-426614174216"');
+      expect(saved).not.toContain("_capacitor_file_");
+    } finally {
+      await word.unmount();
+    }
+  });
+
   it("DCC-002: 旧 Word 文档仅在编辑保存时清除空插件块并保留真实插件数据", async () => {
     const note = makeWordNote();
     const doc = JSON.parse(note.content);

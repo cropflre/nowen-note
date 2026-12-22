@@ -1,6 +1,8 @@
 import { extractAttachmentId, getPersistentAttachmentUrl } from "@/lib/noteAttachmentAccessBridge";
 import { isEncryptedNoteFormat, readEncryptedNoteEnvelope } from "./encryptedNotes/noteDocument";
 import { encryptedBlocksInContent } from "./encryptedNotes/blockDocument";
+import { extractNativeAttachmentId, replaceNativeAttachmentUrls } from "./nativeAttachmentPath";
+import { toInlineAttachmentUrl } from "./inlineAttachmentUrl";
 
 type NoteContentFormat = "tiptap-json" | "markdown" | "html" | string | undefined;
 
@@ -57,6 +59,30 @@ function stabilizeAudioSource(source: string, attachmentId?: unknown): string {
   return source;
 }
 
+const NATIVE_FILE_URL_RE = /\/_(?:capacitor_file|app_file)_\//;
+
+/** 只处理旧手机写进正文的本机路径，结果与 createVideoFileAttrs 相同；其他视频原样返回。 */
+function stabilizeNativeVideo(attrs: Record<string, unknown>): Record<string, unknown> | null {
+  if (![attrs.src, attrs.originalUrl].some((value) => typeof value === "string" && NATIVE_FILE_URL_RE.test(value))) return null;
+  const id = extractAttachmentId(String(attrs.src || "")) || extractAttachmentId(String(attrs.originalUrl || ""))
+    || extractAttachmentId(`/api/attachments/${attrs.attachmentId}`);
+  if (!id) return null;
+  const url = `/api/attachments/${id}`;
+  return { ...attrs, src: toInlineAttachmentUrl(url), originalUrl: url, attachmentId: id };
+}
+
+function stabilizeNativeLinkMarks(marks: unknown[]): unknown[] | null {
+  let changed = false;
+  const next = marks.map((mark) => {
+    const link = mark as { type?: unknown; attrs?: { href?: unknown } } | null;
+    const id = link?.type === "link" && typeof link.attrs?.href === "string" ? extractNativeAttachmentId(link.attrs.href) : null;
+    if (!id) return mark;
+    changed = true;
+    return { ...link, attrs: { ...link!.attrs, href: `/api/attachments/${id}` } };
+  });
+  return changed ? next : null;
+}
+
 function normalizeTiptapNode(node: unknown): { value: unknown; changed: boolean } {
   if (!node || typeof node !== "object" || Array.isArray(node)) return { value: node, changed: false };
   const current = node as Record<string, unknown>;
@@ -74,6 +100,15 @@ function normalizeTiptapNode(node: unknown): { value: unknown; changed: boolean 
         changed = true;
       }
     }
+  }
+
+  if (current.type === "video" && current.attrs && typeof current.attrs === "object") {
+    const attrs = stabilizeNativeVideo(current.attrs as Record<string, unknown>);
+    if (attrs) { next = { ...next, attrs }; changed = true; }
+  }
+  if (Array.isArray(current.marks)) {
+    const marks = stabilizeNativeLinkMarks(current.marks);
+    if (marks) { next = { ...next, marks }; changed = true; }
   }
 
   if (Array.isArray(current.content)) {
@@ -151,7 +186,7 @@ export function stabilizeNoteContentForPersistence(
       // 历史内容格式标记可能不准确；非 JSON 内容继续走 Markdown/HTML 附件边界。
     }
   }
-  return stabilizeMarkupAudio(stabilizeMarkupImages(content));
+  return replaceNativeAttachmentUrls(stabilizeMarkupAudio(stabilizeMarkupImages(content)));
 }
 
 export function stabilizeNoteMutationPayload<T extends {
