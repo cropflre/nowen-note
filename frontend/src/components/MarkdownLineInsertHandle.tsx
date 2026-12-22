@@ -31,10 +31,43 @@ export function triggerMarkdownLineInsert(view: EditorView, lineNumber: number):
   return true;
 }
 
-interface HandlePosition {
+export const MARKDOWN_LINE_HANDLE_SIZE = 22;
+export const MARKDOWN_LINE_HANDLE_FOLD_GAP = 4;
+
+export interface HandlePosition {
   lineNumber: number;
   x: number;
   y: number;
+}
+
+export function computeMarkdownLineHandlePosition(params: {
+  lineNumber: number;
+  lineCoords: { top: number; bottom: number; left: number };
+  containerRect: Pick<DOMRect, "top" | "left" | "height">;
+  containerScroll?: { top: number; left: number };
+  foldGutterRect?: Pick<DOMRect, "left" | "width"> | null;
+}): HandlePosition | null {
+  const { lineNumber, lineCoords, containerRect, foldGutterRect } = params;
+  const scrollTop = params.containerScroll?.top ?? 0;
+  const scrollLeft = params.containerScroll?.left ?? 0;
+
+  const lineHeight = Math.max(20, lineCoords.bottom - lineCoords.top);
+  const viewportY = Math.round(
+    lineCoords.top - containerRect.top + (lineHeight - MARKDOWN_LINE_HANDLE_SIZE) / 2,
+  );
+
+  // Hide when scrolled outside visible container bounds
+  if (viewportY < -12 || viewportY > containerRect.height + 12) return null;
+
+  // Keep the `+` handle cleanly to the left of `.cm-foldGutter` so it never overlaps fold toggles.
+  const rawViewportX =
+    foldGutterRect && foldGutterRect.width > 0
+      ? foldGutterRect.left - containerRect.left - MARKDOWN_LINE_HANDLE_SIZE - MARKDOWN_LINE_HANDLE_FOLD_GAP
+      : lineCoords.left - containerRect.left - 30;
+
+  const x = Math.max(2, Math.round(rawViewportX + scrollLeft));
+  const y = Math.round(viewportY + scrollTop);
+  return { lineNumber, x, y };
 }
 
 interface MarkdownLineInsertHandleProps {
@@ -70,13 +103,16 @@ export default function MarkdownLineInsertHandle({
     if (!coords) return null;
 
     const containerRect = container.getBoundingClientRect();
-    const lineHeight = Math.max(20, coords.bottom - coords.top);
-    const y = Math.round(coords.top - containerRect.top + (lineHeight - 22) / 2);
-    const x = Math.max(2, Math.round(coords.left - containerRect.left - 30));
+    const foldGutterEl = view.dom.querySelector<HTMLElement>(".cm-foldGutter");
+    const foldGutterRect = foldGutterEl ? foldGutterEl.getBoundingClientRect() : null;
 
-    // Hide when scrolled outside visible container bounds
-    if (y < -12 || y > containerRect.height + 12) return null;
-    return { lineNumber, x, y };
+    return computeMarkdownLineHandlePosition({
+      lineNumber,
+      lineCoords: coords,
+      containerRect,
+      containerScroll: { top: container.scrollTop, left: container.scrollLeft },
+      foldGutterRect,
+    });
   }, [containerRef, viewRef]);
 
   const syncToActiveEmptyLine = useCallback(() => {
@@ -100,6 +136,7 @@ export default function MarkdownLineInsertHandle({
 
   useEffect(() => {
     if (!enabled || suppressed) {
+      pointerOnHandleRef.current = false;
       setPos(null);
       return;
     }
@@ -158,6 +195,7 @@ export default function MarkdownLineInsertHandle({
     container.addEventListener("mouseup", onCursorOrScroll);
     container.addEventListener("focusin", onCursorOrScroll);
     container.addEventListener("scroll", onCursorOrScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onCursorOrScroll, { passive: true });
 
     return () => {
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
@@ -167,6 +205,7 @@ export default function MarkdownLineInsertHandle({
       container.removeEventListener("mouseup", onCursorOrScroll);
       container.removeEventListener("focusin", onCursorOrScroll);
       container.removeEventListener("scroll", onCursorOrScroll, true);
+      window.removeEventListener("resize", onCursorOrScroll);
     };
   }, [computePositionForLine, containerRef, enabled, suppressed, syncToActiveEmptyLine, viewRef]);
 
@@ -189,6 +228,7 @@ export default function MarkdownLineInsertHandle({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
+        pointerOnHandleRef.current = false;
         const view = viewRef.current;
         if (!view) return;
         triggerMarkdownLineInsert(view, pos.lineNumber);
