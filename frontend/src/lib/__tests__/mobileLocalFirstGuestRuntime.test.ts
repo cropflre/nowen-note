@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
     close: vi.fn(async () => undefined),
     query: vi.fn(async () => [{ value: "complete", enabled: 1 }]),
     run,
-    transaction: vi.fn(async (callback: (tx: { run: typeof run }) => Promise<void>) => callback({ run })),
+    transaction: vi.fn(async (callback: (tx: { run: typeof run; query: () => Promise<unknown[]> }) => Promise<void>) => callback({ run, query: async () => [{ value: "[]" }] })),
   };
   const engine = { start: vi.fn(), stop: vi.fn(), requestSync: vi.fn(), syncNow: vi.fn(), retryAttachments: vi.fn() };
   const secureValues = new Map<string, string>();

@@ -136,6 +136,11 @@ export function isFetchedRemoteNoteNewer(
     || tagIdentity(fresh.tags) !== tagIdentity(local.tags);
 }
 
+/** 收藏不改版本号：只换星标，正文和其他字段保持当前编辑器里的，不会重新载入。没有变化时返回 null。 */
+export function withFetchedFavorite<T extends { isFavorite?: number }>(local: T, fresh: { isFavorite?: number }): T | null {
+  return (fresh.isFavorite || 0) === (local.isFavorite || 0) ? null : { ...local, isFavorite: fresh.isFavorite || 0 };
+}
+
 export type TiptapSaveAckToken = {
   noteId: string;
   version: number;

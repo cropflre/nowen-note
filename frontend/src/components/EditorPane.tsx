@@ -122,7 +122,7 @@ import { useVisibleViewport } from "@/hooks/useVisibleViewport";
 import {
   captureEditorCleanBaseline,
   hasUnsavedEditorChanges,
-  isFetchedRemoteNoteNewer,
+  withFetchedFavorite, isFetchedRemoteNoteNewer,
   isNoteVersionRebase,
   isRemoteVersionNewer,
   type EditorCleanBaseline,
@@ -1281,6 +1281,11 @@ function OrdinaryEditorPane({
       const latest = activeNoteRef.current;
       if (!latest || latest.id !== cur.id) return;
       if (!isFetchedRemoteNoteNewer(latest, fresh, resolved)) {
+        const starred = withFetchedFavorite(latest, fresh);
+        if (starred) {
+          actions.setActiveNote(starred);
+          actions.updateNoteInList({ id: starred.id, isFavorite: starred.isFavorite });
+        }
         if (deferredRemoteRef.current?.noteId === cur.id) clearDeferredRemote();
         return;
       }

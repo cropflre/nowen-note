@@ -87,6 +87,8 @@ import { findNoteListViewport, rememberNoteListPosition } from "./noteList/listP
 import { useListFolderScope } from "./noteList/useListFolderScope";
 import { useMobileListSearch } from "./noteList/useMobileListSearch";
 import { MobileSearchFilterBar } from "./noteList/MobileSearchFilterBar";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { LegacyFavoritesNotice } from "./noteList/LegacyFavoritesNotice";
 import { useNoteListQuery } from "./noteList/useNoteListQuery";
 import { useNoteCalendarCounts } from "./noteList/useNoteCalendarCounts";
 import { useNoteListOrder } from "./noteList/useNoteListOrder";
@@ -943,6 +945,14 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
           onChange={changeSearchFilters}
           tags={state.tags}
           folderAvailable={selectedKnowledgeTreeParentId !== undefined || !!state.selectedNotebookId}
+        />
+      )}
+
+      {state.viewMode === "favorites" && (
+        <LegacyFavoritesNotice
+          scope={`${getOfflineQueueStorageKey()}|${workspaceId}`}
+          refreshToken={state.notesRefreshToken}
+          onAdded={actions.refreshNotes}
         />
       )}
 

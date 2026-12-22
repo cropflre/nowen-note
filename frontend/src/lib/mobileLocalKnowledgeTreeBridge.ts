@@ -290,6 +290,16 @@ export function installMobileLocalKnowledgeTreeBridge(
       for (const node of nodes) if (node.parentId) counts.set(node.parentId, (counts.get(node.parentId) || 0) + 1);
       return { ...result, nodes: applyKnowledgeTreeSort(nodes.map((node) => ({ ...node, childCount: counts.get(node.id) || 0 }))) };
     };
+    /** 目录来自服务器或离线快照，收藏以本机为准，刚点的星标不用等推送。 */
+    const withLocalFavorites = async (result: KnowledgeTreeResponse, workspaceId: string | undefined, online: boolean): Promise<KnowledgeTreeResponse> => {
+      if (typeof repository.listFavoriteState !== "function") return result;
+      const { noteIds, removed } = await repository.listFavoriteState(workspaceId);
+      return { ...result, nodes: result.nodes.map((node) => {
+        if (node.resourceType !== "note") return node;
+        const isFavorite = noteIds.has(node.resourceId) || (online && node.isFavorite === 1 && !removed.has(node.resourceId)) ? 1 : 0;
+        return isFavorite === (node.isFavorite || 0) ? node : { ...node, isFavorite };
+      }) };
+    };
     const serverFirstList = async (
       workspaceId: string | undefined,
       includeDeleted: boolean,
@@ -298,7 +308,7 @@ export function installMobileLocalKnowledgeTreeBridge(
       const key = snapshotKey(workspaceId, includeDeleted);
       const scope = syncScopeKey(workspaceId);
       const present=async(result:KnowledgeTreeResponse,online:boolean)=>{
-        const projected=await withLocalDrafts(result,scope,online);
+        const projected=await withLocalFavorites(await withLocalDrafts(result,scope,online),workspaceId,online);
         return includeDeleted?projected:{...projected,nodes:projected.nodes.filter((node)=>!node.isDeleted)};
       };
       const validNodes = (nodes: unknown): nodes is KnowledgeTreeNode[] => Array.isArray(nodes)

@@ -17,6 +17,8 @@ import { resolvePhotoUploadMime } from "./photoUploadMime";
 import { assertNativeAttachmentSize } from "./attachmentUploadPolicy";
 import { stabilizeNoteMutationPayload } from "./noteContentPersistence";
 import { createMobileLocalNotePasswordGuard } from "./mobileLocalNotePasswordGuard";
+import { decideLegacyFavorites, listLegacyFavoriteIds } from "./nativeLegacyFavorites";
+import { setLegacyFavoritesSource } from "./legacyFavoritesPrompt";
 
 let installed = false;
 
@@ -308,6 +310,23 @@ export function installMobileLocalFirstBridge(
   target.getTrashSummary = async () => repository.trashSummary();
   target.emptyTrash = async () => repository.emptyTrash();
 
+  if (!deviceOnlyMode) {
+    const scopeOf = (workspaceId: string) => workspaceId === "personal" ? "personal" : `workspace:${workspaceId}`;
+    setLegacyFavoritesSource({
+      list: async () => {
+        const workspaceId = currentWorkspace(), scopeKey = scopeOf(workspaceId);
+        // 只读空间不能改收藏，提示了也加不进去。
+        if (scopeKey !== "personal" && !(await db.query("SELECT 1 FROM sync_workspace_scopes WHERE scopeKey=? AND canWrite=1 AND accessStatus='active' LIMIT 1", [scopeKey])).length) return [];
+        const noteIds = await listLegacyFavoriteIds(db, userId, scopeKey);
+        if (!noteIds.length) return [];
+        const notes = await repository.listNotesForWorkspace(workspaceId, { noteIds, includeArchived: true, metadataOnly: true, limit: noteIds.length });
+        // 锁着的目录不露出标题，解锁后再提示。
+        return (await passwordGuard.filterReadable(notes, workspaceId)).map(({ id, title }) => ({ id, title }));
+      },
+      decide: (noteIds, add) => decideLegacyFavorites(db, repository, scopeOf(currentWorkspace()), noteIds, add),
+    });
+  }
+
   target.getTags = async (workspaceId = currentWorkspace()): Promise<Tag[]> => repository.listTagsForWorkspace(workspaceId);
   target.createTag = async (data: Partial<Tag>): Promise<Tag> => {
     const id = data.id || newLocalId();
@@ -375,6 +394,7 @@ export function installMobileLocalFirstBridge(
 
   return () => {
     active = false;
+    setLegacyFavoritesSource(null);
     passwordGuard.dispose();
     // 子 Bridge 按安装的逆序恢复，避免 wrapper 恢复到另一个 wrapper 上。
     restoreNoteRelationsBridge();

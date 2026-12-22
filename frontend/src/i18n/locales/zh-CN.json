@@ -9402,5 +9402,11 @@
     "diagram": "脑图与流程图",
     "noResults": "没有找到匹配的内容",
     "noResultsHint": "换个关键字，或减少筛选条件"
+  },
+  "legacyFavorites": {
+    "message": "有 {{count}} 篇笔记在旧版手机里标了收藏，还没有同步到账号",
+    "addAll": "全部加入收藏",
+    "ignore": "忽略",
+    "failed": "没有全部处理完，请重试"
   }
 }

@@ -9402,5 +9402,11 @@
     "diagram": "心智圖與流程圖",
     "noResults": "找不到符合的內容",
     "noResultsHint": "換個關鍵字，或減少篩選條件"
+  },
+  "legacyFavorites": {
+    "message": "有 {{count}} 篇筆記在舊版手機裡標了收藏，還沒有同步到帳號",
+    "addAll": "全部加入收藏",
+    "ignore": "忽略",
+    "failed": "沒有全部處理完，請重試"
   }
 }

@@ -13,6 +13,7 @@ import {
 } from "./localStore";
 import { installMobileLocalFirstBridge } from "./mobileLocalFirstBridge";
 import { migrateMobileLocalAccount } from "./mobileLocalAccountMigration";
+import { prepareLegacyFavorites } from "./nativeLegacyFavorites";
 import { notifyMobileSyncStatusChanged, setMobileSyncEnabled, MOBILE_SYNC_APPLIED_EVENT } from "./mobileSyncStatus";
 import { createMobileSyncEngine, type MobileSyncEngine } from "./mobileSyncEngine";
 import { createMobileServerEndpointRuntime } from "./mobileServerEndpointRuntime";
@@ -328,7 +329,7 @@ function createNativeAdminAdapter(
   const parseBody=(init?:RequestInit)=>init?.body?JSON.parse(String(init.body)) as Record<string,unknown>:{};
   const json=(value:string|null)=>{try{return value?JSON.parse(value) as Record<string,unknown>:null;}catch{return null;}};
   const diff=(local:Record<string,unknown>|null,remote:Record<string,unknown>|null)=>local&&remote
-    ? [...new Set([...Object.keys(local),...Object.keys(remote)])].filter((key)=>!["version","updatedAt"].includes(key)&&JSON.stringify(local[key])!==JSON.stringify(remote[key])).sort()
+    ? [...new Set([...Object.keys(local),...Object.keys(remote)])].filter((key)=>!["version","updatedAt","isFavorite"].includes(key)&&JSON.stringify(local[key])!==JSON.stringify(remote[key])).sort()
     : [];
   return async<T>(path:string,init?:RequestInit):Promise<T>=>{
     const method=(init?.method||"GET").toUpperCase();
@@ -542,6 +543,7 @@ async function configureRuntime(): Promise<void> {
     const db = await openNativeDatabase(MOBILE_LOCAL_ACCOUNT_ID);
     let restoreBridge: () => void = () => undefined;
     try {
+      await prepareLegacyFavorites(db, { userId: MOBILE_LOCAL_USER_ID, deviceOnly: true });
       const attachmentStore = await createNativeAttachmentStore(MOBILE_LOCAL_ACCOUNT_ID);
       const repository = createNativeLocalRepository({
         db,
@@ -600,6 +602,9 @@ async function configureRuntime(): Promise<void> {
     const mobileLocalDb = await openNativeDatabase(MOBILE_LOCAL_ACCOUNT_ID);
     await db.run("UPDATE sync_profiles SET authStatus=? WHERE id=?", [isExpiredNativeSession(token) ? 'auth_required' : 'ready', ids.profileId]);
     try {
+      // 先转入仅此设备的旧收藏，导入账号时才会一起带过去。
+      await prepareLegacyFavorites(mobileLocalDb, { userId: MOBILE_LOCAL_USER_ID, deviceOnly: true });
+      await prepareLegacyFavorites(db, { userId, deviceOnly: false });
       await migrateMobileLocalAccount({
         sourceDb: mobileLocalDb,
         sourceAttachments: await createNativeAttachmentStore(MOBILE_LOCAL_ACCOUNT_ID),

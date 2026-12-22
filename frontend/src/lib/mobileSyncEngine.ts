@@ -80,7 +80,8 @@ function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.entries(value as Record<string, unknown>)
-      .filter(([key]) => !["updatedAt", "createdAt", "version"].includes(key))
+      // isFavorite 是笔记上停用的旧列，收藏有自己的同步实体。
+      .filter(([key]) => !["updatedAt", "createdAt", "version", "isFavorite"].includes(key))
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, item]) => `${JSON.stringify(key)}:${stable(item)}`).join(",")}}`;
   }
@@ -1222,6 +1223,10 @@ export class MobileSyncEngine {
             JSON.stringify(result.serverPayload||{version:result.serverVersion}),now(),
           ]);
           await tx.run("DELETE FROM sync_outbox WHERE mutationId=?",[result.mutationId]);
+        } else if (source?.entityType === "favorite" && result.code === "MISSING_DEPENDENCY" && !await this.noteAwaitsServer(tx, scope.scopeKey, source.entityId)) {
+          // 笔记在服务器上已经不存在，这条收藏没有可以挂的地方。
+          await tx.run("DELETE FROM sync_outbox WHERE mutationId=?",[result.mutationId]);
+          await tx.run("DELETE FROM favorites WHERE scopeKey=? AND userId=? AND noteId=?",[scope.scopeKey,this.options.userId,source.entityId.split(":").at(-1)]);
         } else {
           await tx.run(`UPDATE sync_outbox SET status='failed',retryCount=retryCount+1,
             lastAttemptAt=?,lastError=? WHERE mutationId=?`,[now(),result.code||"SERVER_ERROR",result.mutationId]);
@@ -1237,6 +1242,14 @@ export class MobileSyncEngine {
       }
     }
 
+  }
+
+  /** 收藏所属的笔记是否还有待推送的修改或未处理的冲突。 */
+  private async noteAwaitsServer(tx: NativeDatabase, scopeKey: string, favoriteId: string): Promise<boolean> {
+    const noteId = favoriteId.split(":").at(-1);
+    return (await tx.query(`SELECT 1 FROM sync_outbox WHERE profileId=? AND scopeKey=? AND entityType='note' AND entityId=?
+      UNION ALL SELECT 1 FROM sync_conflicts WHERE profileId=? AND scopeKey=? AND entityType='note' AND entityId=? AND status='unresolved' LIMIT 1`,
+    [this.options.profileId,scopeKey,noteId,this.options.profileId,scopeKey,noteId])).length > 0;
   }
 
   private async pull(scope: ScopeDescriptor): Promise<void> {
@@ -1365,6 +1378,8 @@ export class MobileSyncEngine {
           profileId=? AND scopeKey=? AND entityType=? AND entityId=? AND status IN ('pending','failed','inflight') ORDER BY createdAt DESC,rowid DESC LIMIT 1`,
         [this.options.profileId,scope.scopeKey,entry.entityType,entry.entityId]))[0];
         if(pending){
+          // 收藏只有“有”和“没有”，本机最后一次操作稍后会推上去，不需要用户选择。
+          if(entry.entityType==="favorite") continue;
           const local=await this.readEntity(tx,scope.scopeKey,entry.entityType,entry.entityId);
           if (entry.entityType === "note" && local && !entry.payload.__delete) {
             // A previous mutation from THIS profile was already acknowledged,
@@ -1409,7 +1424,8 @@ export class MobileSyncEngine {
       scopeKey: scope.scopeKey,
       // Tag links change the open note's visible metadata without a note row change.
       noteIds: [...new Set(applied.flatMap((entry) => entry.entityType === "note" && !entry.payload.__delete ? [entry.entityId]
-        : entry.entityType === "note_tag" ? [String(entry.payload.noteId || entry.entityId.split(":")[0])] : []))],
+        : entry.entityType === "note_tag" ? [String(entry.payload.noteId || entry.entityId.split(":")[0])]
+        : entry.entityType === "favorite" ? [String(entry.payload.noteId || entry.entityId.split(":").at(-1))] : []))],
       deletedNoteIds: applied.filter((entry) => entry.entityType === "note" && entry.payload.__delete).map((entry) => entry.entityId),
       tasksChanged: applied.some((entry) => entry.entityType === "task" || entry.entityType === "task_reminder"),
     });
@@ -1480,7 +1496,8 @@ export class MobileSyncEngine {
     if(entry.entityType==="favorite"){
       const noteId=String(p.noteId||entry.entityId.split(":").at(-1));
       if(deleting)await db.run("DELETE FROM favorites WHERE scopeKey=? AND userId=? AND noteId=?",[key,this.options.userId,noteId]);
-      else await db.run("INSERT OR IGNORE INTO favorites (scopeKey,workspaceId,userId,noteId,createdAt) VALUES (?,?,?,?,?)",[key,ws,this.options.userId,noteId,p.createdAt||now()]);
+      // 笔记可能刚在本机删除、还没推上去。外键失败会让整轮同步停住。
+      else if((await db.query("SELECT 1 FROM notes WHERE scopeKey=? AND id=?",[key,noteId])).length) await db.run("INSERT OR IGNORE INTO favorites (scopeKey,workspaceId,userId,noteId,createdAt) VALUES (?,?,?,?,?)",[key,ws,this.options.userId,noteId,p.createdAt||now()]);
       return;
     }
     if(entry.entityType==="task_reminder"){
