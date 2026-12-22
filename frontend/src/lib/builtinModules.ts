@@ -38,7 +38,7 @@ export const BUILTIN_MODULES = defineModules({
   "ai-chat": { labelKey: "sidebar.aiChat", icon: Sparkles, offline: false, presets: ["knowledge"] },
   shares: { labelKey: "sidebar.shareManagement", icon: Link2, offline: false, presets: ["office"] },
   finance: { labelKey: "sidebar.finance", icon: Wallet, load: () => import("@/features/finance/FinancePage"), offline: false, presets: ["personal"] },
-  apps: { labelKey: "pluginApps.title", icon: Blocks, offline: false, presets: [] },
+  apps: { labelKey: "pluginApps.title", icon: Blocks, load: () => import("@/components/PluginApps"), offline: false, presets: [] },
   trash: { labelKey: "sidebar.trash", icon: Trash2, offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
 });
 

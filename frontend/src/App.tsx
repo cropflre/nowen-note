@@ -113,7 +113,6 @@ import { isAccountLoginHistorySupported, saveAccountLoginHistory } from "@/lib/a
 import SidebarSearchExperienceBridge from "@/components/SidebarSearchExperienceBridge";
 import FloatingLayerHost from "@/components/FloatingLayerHost";
 import HtmlAttachmentConvertHost from "@/components/HtmlAttachmentConvertHost";
-import PluginApps from "@/components/PluginApps";
 import { parsePluginAppPath } from "@/lib/pluginApps";
 import { isNativeClientRuntime, stripServerBasePath } from "@/lib/serverUrl";
 import { reportBootStage } from "@/lib/bootSplash";
@@ -1228,7 +1227,7 @@ function AppLayout() {
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden md:pt-[var(--safe-area-top)]"
       >
       {state.viewMode === "plugin-apps" ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><PluginApps dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><BuiltinModuleView id="apps" dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
       ) : state.viewMode === "trash" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />

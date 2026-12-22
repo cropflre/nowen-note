@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { PluginAppNavigation } from "./PluginApps";
+import { PluginAppNavigation } from "./PluginAppNavigation";
 import { PluginNavRailItems } from "./PluginSlotRenderer";
 import { useApp, useAppActions } from "@/store/AppContext";
 import { api, broadcastLogout, clearServerUrl, getCurrentWorkspace, getServerUrl } from "@/lib/api";
