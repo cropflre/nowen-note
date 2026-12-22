@@ -9,6 +9,7 @@ import { VoiceRecorderSession, recordedVoiceFile, formatVoiceDuration, type Reco
 import { voiceRecordingExtension } from "@/lib/voiceRecordingMime";
 import { createVoiceMemoDraft, voiceMemoDraftStore, type VoiceMemoDraft } from "@/lib/voiceMemoDraftStore";
 import { voiceMemoScope, type VoiceMemoRequest } from "@/lib/voiceMemo";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 export default function VoiceRecorderSheet() {
   const { t } = useTranslation();
@@ -148,6 +149,10 @@ export default function VoiceRecorderSheet() {
   }, []);
 
   const active = state === "recording" || state === "paused" || state === "requesting-permission";
+  useMobileBackClose(visible, () => {
+    if (active || state === "processing" || state === "uploading" || busyRef.current) toast.info(t("voice.busy"));
+    else close();
+  });
   const button = "rounded-lg border border-app-border px-4 py-2 text-sm hover:bg-app-hover disabled:opacity-50";
   if ((active || current) && scopeRef.current && scopeRef.current !== voiceMemoScope()) return null;
   if (!visible) return (active || current || drafts.length > 0) ? createPortal(<button type="button" className="fixed bottom-20 right-4 z-[100] flex items-center gap-2 rounded-xl border border-app-border bg-app-surface px-4 py-3 text-sm shadow-lg" onClick={() => setVisible(true)}><Mic size={16} />{active ? `${t("voice.recording")} ${formatVoiceDuration(duration)}` : t("voice.drafts", { count: drafts.length || 1 })}</button>, document.body) : null;

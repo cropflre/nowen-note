@@ -362,6 +362,8 @@ export function installMobileLocalFirstBridge(
       ...record,
       url: `/api/attachments/${id}`,
       category: record.mimeType.startsWith("image/") ? "image" : "file",
+      // 只存进了手机，由附件队列在后台上传。
+      pendingUpload: !deviceOnlyMode,
     };
   };
   target.attachments.urlFor = (id: string) =>

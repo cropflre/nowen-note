@@ -520,6 +520,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/androidDownloadBridge.test.ts", "case": "DCC-006: 断网且文件还没下载到手机时说明原因，不当成保存成功" },
         { "file": "backend/tests/sync-attachment-references.test.ts", "case": "引用登记不能变成授权：写上别人的附件编号仍读不到别人的文件" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-006: 当前令牌属于另一个用户时一个请求都不发；同一账号续期后用新令牌继续" },
         { "file": "backend/tests/locked-folder-realtime.test.ts", "case": "DCC-006: saving a note under a password-protected folder sends its title and text to no connection" },
@@ -771,6 +772,8 @@
       "title": "删除必须以明确的删除操作或墓碑同步",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/mobileNoteAttachmentList.test.ts", "case": "DCC-007: 附件面板只列归属当前笔记或被正文引用的附件，旧本机路径也算引用" },
+        { "file": "frontend/src/lib/__tests__/androidDownloadBridge.test.ts", "case": "DCC-007: 本机附件按路径交给原生复制，不把内容读进页面" },
         { "file": "backend/tests/attachment-native-path-cleanup.test.ts", "case": "文件列表的未引用筛选和彻底删除保护都识别旧路径" },
         { "file": "backend/tests/attachment-native-path-cleanup.test.ts", "case": "清理预演和孤儿扫描不列出旧路径仍在引用的附件" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-007: deleting a downloaded file on the desktop reaches the NAS without a repeat download" },
@@ -1045,6 +1048,7 @@
       "title": "逐笔记同步收据以当前修改的版本/Mutation ACK 为依据",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/mediaInsertionCommit.test.ts", "case": "DCC-011: 只存进手机的视频不显示为已上传" },
         { "file": "backend/tests/sync-attachment-references.test.ts", "case": "附件记录比正文晚到时会补登记引用" },
         { "file": "backend/tests/sync-attachment-references.test.ts", "case": "推送新建和更新笔记都会登记稳定地址与旧本机路径的引用" },
         { "file": "frontend/src/lib/__tests__/noteContentPersistence.test.ts", "case": "DCC-011: Markdown 和 HTML 只替换匹配上的那一段" },

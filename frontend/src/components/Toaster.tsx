@@ -52,6 +52,15 @@ const ToastCard = React.forwardRef<HTMLDivElement, { item: ToastItem }>(function
         {ICONS[item.type]}
       </motion.span>
       <span className="flex-1 break-words">{item.message}</span>
+      {item.action && (
+        <button
+          type="button"
+          onClick={() => { toast.dismiss(item.id); item.action!.onClick(); }}
+          className="shrink-0 rounded px-2 py-1 font-medium text-accent-primary hover:bg-app-hover"
+        >
+          {item.action.label}
+        </button>
+      )}
       <button
         onClick={() => toast.dismiss(item.id)}
         className="p-0.5 rounded hover:bg-app-hover text-tx-tertiary hover:text-tx-secondary transition-colors"

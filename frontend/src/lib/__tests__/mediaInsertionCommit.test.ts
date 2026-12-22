@@ -55,6 +55,12 @@ describe("media insertion persistence commit", () => {
     expect(emitMediaUploadLifecycle).toHaveBeenCalledWith(expect.objectContaining({ phase: "success", file, result }));
   });
 
+  it("DCC-011: 只存进手机的视频不显示为已上传", () => {
+    scheduleMediaInsertionCommit({ noteId: "note-a", file: new Blob(["v"]), filename: "clip.mp4", result: { ...result, pendingUpload: true } });
+    confirmMediaNotePersistence("note-a", markdownContent, "saved");
+    expect(emitMediaUploadLifecycle).toHaveBeenCalledWith(expect.objectContaining({ phase: "success", queued: true }));
+  });
+
   it("marks a queued save as pending sync, not a server save", () => {
     const file = new File(["video"], "clip.mp4", { type: "video/mp4" });
     scheduleMediaInsertionCommit({ noteId: "note-a", file, filename: file.name, result });

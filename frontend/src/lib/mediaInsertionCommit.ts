@@ -5,6 +5,7 @@ export interface MediaInsertionResult {
   url: string;
   previewUrl?: string;
   filename?: string;
+  pendingUpload?: boolean;
 }
 
 type PendingCommit = {
@@ -82,7 +83,7 @@ export function confirmMediaNotePersistence(noteId: string, content: string, dis
       mediaType: "video",
       noteId,
       result: pending.result,
-      queued: disposition === "queued",
+      queued: disposition === "queued" || pending.result.pendingUpload === true,
     });
   }
 }

@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
 import {
   emitMediaUploadLifecycle,
+  isPendingUpload,
   resolveMediaUploadLifecycleFile,
 } from "@/lib/mediaUploadLifecycle";
 import { scheduleMediaInsertionCommit } from "@/lib/mediaInsertionCommit";
@@ -26,6 +27,8 @@ export interface MediaUploadResult {
   mimeType: string;
   size: number;
   source: "editor" | "markdown" | "paste" | "drag-drop";
+  /** 已存到手机，还没传到服务器。 */
+  pendingUpload?: boolean;
 }
 
 function getFileExtension(filename: string): string {
@@ -109,6 +112,7 @@ export async function uploadMediaAttachment({
       mimeType: uploaded.mimeType,
       size: uploaded.size,
       source,
+      ...(isPendingUpload(uploaded) ? { pendingUpload: true } : {}),
     };
 
     // ISSUE-780: 上传附件成功只是中间态。让调用方继续走现有 Tiptap / Markdown

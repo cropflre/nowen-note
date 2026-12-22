@@ -9,9 +9,11 @@ interface ToolbarButtonProps {
   title?: string;
   compact?: boolean;
   className?: string;
+  /** 标明这是编辑器的图片/视频按钮，手机上改为打开媒体面板；"link" 不接管。 */
+  editorMedia?: "image" | "video" | "link";
 }
 
-export function ToolbarButton({ onClick, isActive, disabled, children, title, compact, className }: ToolbarButtonProps) {
+export function ToolbarButton({ onClick, isActive, disabled, children, title, compact, className, editorMedia }: ToolbarButtonProps) {
   return (
     <button
       type="button"
@@ -19,6 +21,7 @@ export function ToolbarButton({ onClick, isActive, disabled, children, title, co
       onMouseDown={(event) => event.preventDefault()}
       disabled={disabled}
       title={title}
+      data-editor-media={editorMedia}
       className={cn(
         // nowen-press：按下轻微缩放；onMouseDown 已 preventDefault，不影响编辑器选区。
         compact ? "shrink-0 p-1 rounded-md nowen-press" : "shrink-0 p-1.5 rounded-md nowen-press",

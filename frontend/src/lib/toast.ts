@@ -8,6 +8,12 @@ export interface ToastItem {
   type: ToastType;
   message: string;
   duration: number;
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
 }
 
 type Listener = (items: ToastItem[]) => void;
@@ -42,7 +48,7 @@ function remove(id: number) {
   emit();
 }
 
-function push(type: ToastType, message: string, duration = 2800): number {
+function push(type: ToastType, message: string, duration = 2800, action?: ToastAction): number {
   const now = Date.now();
   const key = toastKey(type, message);
   const recent = recentByKey.get(key);
@@ -59,7 +65,7 @@ function push(type: ToastType, message: string, duration = 2800): number {
   }
 
   const id = seq++;
-  items = [...items, { id, type, message, duration }];
+  items = [...items, { id, type, message, duration, ...(action ? { action } : {}) }];
   recentByKey.set(key, { id, createdAt: now });
   emit();
   if (duration > 0) {
@@ -69,10 +75,10 @@ function push(type: ToastType, message: string, duration = 2800): number {
 }
 
 export const toast = {
-  success: (message: string, duration?: number) => push("success", message, duration),
-  error: (message: string, duration?: number) => push("error", message, duration),
-  info: (message: string, duration?: number) => push("info", message, duration),
-  warning: (message: string, duration?: number) => push("warning", message, duration),
+  success: (message: string, duration?: number, action?: ToastAction) => push("success", message, duration, action),
+  error: (message: string, duration?: number, action?: ToastAction) => push("error", message, duration, action),
+  info: (message: string, duration?: number, action?: ToastAction) => push("info", message, duration, action),
+  warning: (message: string, duration?: number, action?: ToastAction) => push("warning", message, duration, action),
   dismiss: (id: number) => remove(id),
 };
 

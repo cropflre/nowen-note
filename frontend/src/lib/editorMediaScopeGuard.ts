@@ -17,6 +17,8 @@ const EDITOR_CONTEXT_SELECTOR = [
   "[data-editor-toolbar]",
   ".note-editor",
   ".editor-toolbar-scroll-fade",
+  "[data-mobile-editor-toolbar]",
+  "[data-mobile-editor-format-strip]",
 ].join(", ");
 const MARKDOWN_EDITOR_SHELL_SELECTOR = ".flex.flex-col.h-full.overflow-hidden";
 
@@ -26,7 +28,10 @@ export function shouldShieldNonEditorMediaButton(scope: EditorMediaButtonScope):
   return !scope.insideEditorContext && !scope.insideMarkdownEditorShell;
 }
 
-function resolveButtonKind(button: HTMLButtonElement): EditorMediaButtonKind | null {
+/** 编辑器工具栏用 data-editor-media 标明；其余入口仍按图标识别。 */
+export function resolveMediaButtonKind(button: HTMLButtonElement): EditorMediaButtonKind | null {
+  const marked = button.dataset.editorMedia;
+  if (marked) return marked === "image" || marked === "video" ? marked : null;
   if (button.querySelector("svg.lucide-image-plus")) return "image";
   if (button.querySelector("svg.lucide-film")) return "video";
   return null;
@@ -38,8 +43,9 @@ function isInsideMarkdownEditorShell(button: HTMLButtonElement): boolean {
 }
 
 export function shouldShieldMediaButton(button: HTMLButtonElement): boolean {
+  if (button.dataset.editorMedia) return false;
   return shouldShieldNonEditorMediaButton({
-    kind: resolveButtonKind(button),
+    kind: resolveMediaButtonKind(button),
     label: `${button.title || ""} ${button.getAttribute("aria-label") || ""} ${button.textContent || ""}`,
     insideMediaSheet: Boolean(button.closest(`[${MEDIA_SHEET_ATTRIBUTE}]`)),
     insideEditorContext: Boolean(button.closest(EDITOR_CONTEXT_SELECTOR)),

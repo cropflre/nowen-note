@@ -40,6 +40,7 @@ import { toast } from "@/lib/toast";
 import { copyText } from "@/lib/clipboard";
 import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
 import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface Props {
   noteId: string;
@@ -145,6 +146,7 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
   const [activeCategory, setActiveCategory] = useState<CategoryKey>("all");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  useMobileBackClose(true, onClose);
 
   // 拉本笔记附件（一次拉满，UI 端做分类/搜索过滤——单笔记附件量级有限，无需分页）
   useEffect(() => {

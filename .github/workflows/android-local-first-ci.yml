@@ -11,6 +11,9 @@ on:
       - "frontend/src/lib/mobileAttachmentTransfer.ts"
       - "frontend/src/lib/mobileOfflineReadiness.ts"
       - "frontend/src/lib/attachmentTransferPlugin.ts"
+      - "frontend/src/lib/androidDownloadBridge.ts"
+      - "frontend/src/lib/androidFileActions.ts"
+      - "frontend/src/lib/editorMediaScopeGuard.ts"
       - "frontend/src/lib/nativeAttachmentStore.ts"
       - "frontend/src/lib/nativeAttachmentPath.ts"
       - "frontend/src/lib/noteContentPersistence.ts"
@@ -51,6 +54,9 @@ on:
       - "frontend/src/lib/mobileAttachmentTransfer.ts"
       - "frontend/src/lib/mobileOfflineReadiness.ts"
       - "frontend/src/lib/attachmentTransferPlugin.ts"
+      - "frontend/src/lib/androidDownloadBridge.ts"
+      - "frontend/src/lib/androidFileActions.ts"
+      - "frontend/src/lib/editorMediaScopeGuard.ts"
       - "frontend/src/lib/nativeAttachmentStore.ts"
       - "frontend/src/lib/nativeAttachmentPath.ts"
       - "frontend/src/lib/noteContentPersistence.ts"
@@ -125,6 +131,9 @@ jobs:
           src/lib/__tests__/mobileAttachmentDownloadRetry.test.ts
           src/lib/__tests__/mobileAttachmentUploadTransport.test.ts
           src/lib/__tests__/mobileAttachmentStableUrl.test.ts
+          src/lib/__tests__/androidDownloadBridge.test.ts
+          src/lib/__tests__/mobileNoteAttachmentList.test.ts
+          src/components/__tests__/MobileOverlayBack.test.tsx
           src/lib/__tests__/attachmentTransferPlugin.test.ts
           src/lib/__tests__/nativeAttachmentStore.test.ts
           src/lib/__tests__/noteContentPersistence.test.ts

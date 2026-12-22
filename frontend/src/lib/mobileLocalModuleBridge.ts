@@ -26,6 +26,7 @@ import { assetFileKind } from "./fileExplorerModel";
 import { knowledgeTreeApi } from "./knowledgeTreeApi";
 import { hideLockedFolderDescendants } from "./knowledgeTreePassword";
 import { newLocalId } from "./localRepository";
+import { replaceNativeAttachmentUrls } from "./nativeAttachmentPath";
 import { parseMindMapDocument } from "./mindMapAppearance";
 import { isMobileLocalMode } from "./mobileLocalMode";
 import { notifyMobileTaskWidgetChanged } from "./mobileTaskWidgetEvents";
@@ -564,16 +565,21 @@ export function installMobileLocalModuleBridge(
   const assertPersonalFileScope = () => {
     if (getCurrentWorkspace() !== "personal") throw Object.assign(new Error("Native 文件中心暂不支持工作区文件，请切回个人空间或在网页端操作"), { code: "MOBILE_WORKSPACE_FILES_UNSUPPORTED" });
   };
-  const fileRows = async (): Promise<Array<Record<string, unknown>>> => {
+  /** 默认只列手机上有内容的；includeMissing 时带上还没下载到手机的。 */
+  const fileRows = async (includeMissing = false): Promise<Array<Record<string, unknown>>> => {
     assertPersonalFileScope();
     return db.query(`SELECT a.*,n.title AS noteTitle,n.notebookId,n.isTrashed,b.name AS notebookName,b.icon AS notebookIcon
     FROM attachments a LEFT JOIN notes n ON n.scopeKey=a.scopeKey AND n.id=a.noteId
     LEFT JOIN notebooks b ON b.scopeKey=n.scopeKey AND b.id=n.notebookId
-    WHERE a.scopeKey='personal' AND a.available=1 AND a.assetTrashedAt IS NULL`);
+    WHERE a.scopeKey='personal' ${includeMissing ? "" : "AND a.available=1 "}AND a.assetTrashedAt IS NULL`);
+  };
+  const noteReferences = async (noteId: string): Promise<Set<string>> => {
+    const note = (await db.query<{ content: string | null }>("SELECT content FROM notes WHERE scopeKey='personal' AND id=?", [noteId]))[0];
+    return new Set(Array.from(replaceNativeAttachmentUrls(note?.content || "").matchAll(/\/(?:api|publicapi)\/attachments\/([\w-]+)/g), (match) => match[1].toLowerCase()));
   };
   const toFileItem = async (row:Record<string,unknown>):Promise<FileItem> => ({
     id:String(row.id),filename:String(row.filename),mimeType:String(row.mimeType),size:Number(row.size)||0,createdAt:String(row.createdAt),
-    category:String(row.mimeType).startsWith("image/")?"image":"file",url:await repository.attachments.resolveUrl(String(row.id)) || "about:blank",
+    category:String(row.mimeType).startsWith("image/")?"image":"file",url:await repository.attachments.resolveUrl(String(row.id)) || (Number(row.available) === 0 ? `/api/attachments/${row.id}` : "about:blank"),
     hash:typeof row.hash === "string"?row.hash:null,folderId:null,folderName:null,
     primaryNote:row.noteId?{id:String(row.noteId),title:String(row.noteTitle||""),notebookId:row.notebookId?String(row.notebookId):null,notebookName:row.notebookName?String(row.notebookName):null,notebookIcon:row.notebookIcon?String(row.notebookIcon):null,isTrashed:Number(row.isTrashed)||0}:null,
   });
@@ -607,7 +613,8 @@ export function installMobileLocalModuleBridge(
   target.files.stats = async ():Promise<FileStats>=>{const rows=await fileRows();const images=rows.filter((row)=>String(row.mimeType).startsWith("image/"));const files=rows.filter((row)=>!String(row.mimeType).startsWith("image/"));const sum=(items:Array<Record<string,unknown>>)=>items.reduce((total,row)=>total+(Number(row.size)||0),0);const byMime=[...new Set(rows.map((row)=>String(row.mimeType)))].map((mime)=>{const items=rows.filter((row)=>row.mimeType===mime);return {mime,count:items.length,bytes:sum(items)};});return {total:rows.length,totalBytes:sum(rows),images:{count:images.length,bytes:sum(images)},files:{count:files.length,bytes:sum(files)},unreferenced:{count:0,bytes:0},myUploads:{total:rows.length,referenced:rows.length,unreferenced:0},storage:{mode:"local",driver:"local",source:"default"},byMime};};
   target.files.list = async (params:Record<string,unknown>={}):Promise<FileListResponse>=>{
     if (["tagIds", "minSize", "maxSize", "createdBefore", "referenceState", "duplicateOnly"].some((key) => params[key] !== undefined)) await unsupportedOrganization();
-    let rows=await fileRows();
+    let rows=await fileRows(!!params.noteId);
+    if(params.noteId){const noteId=String(params.noteId),referenced=await noteReferences(noteId);rows=rows.filter((row)=>row.noteId===noteId||referenced.has(String(row.id).toLowerCase()));}
     if(params.category)rows=rows.filter((row)=>(String(row.mimeType).startsWith("image/")?"image":"file")===params.category);
     if(params.fileKind)rows=rows.filter((row)=>assetFileKind(String(row.mimeType))===params.fileKind);
     if(params.q)rows=rows.filter((row)=>String(row.filename).toLowerCase().includes(String(params.q).toLowerCase()));
@@ -626,7 +633,7 @@ export function installMobileLocalModuleBridge(
     const items=await Promise.all(rows.slice(start,start+pageSize).map(toFileItem));
     return {items,total:rows.length,page,pageSize};
   };
-  target.files.get = async (id:string):Promise<FileDetail>=>{const row=(await fileRows()).find((item)=>item.id===id);if(!row)throw new Error("文件不存在");const item=await toFileItem(row);return {...item,references:item.primaryNote?[{...item.primaryNote,updatedAt:String(row.updatedAt),isPrimary:true}]:[]};};
+  target.files.get = async (id:string):Promise<FileDetail>=>{const row=(await fileRows(true)).find((item)=>item.id===id);if(!row)throw new Error("文件不存在");const item=await toFileItem(row);return {...item,references:item.primaryNote?[{...item.primaryNote,updatedAt:String(row.updatedAt),isPrimary:true}]:[]};};
   target.files.upload = async (file:File):Promise<FileItem>=>{assertPersonalFileScope();if(!isMobileLocalMode())await assertNativeAttachmentSize(file.size);const notebooks=await repository.notebooks.list();let notebook=notebooks[0];if(!notebook){const id=newLocalId();await repository.notebooks.create({id,name:"本地文件",icon:"📁"});notebook=(await repository.notebooks.get(id))!;}let holder=(await repository.notes.list({includeArchived:true,includeTrashed:true})).find((note)=>note.title==="本地文件");if(!holder){const id=newLocalId();await repository.notes.create({id,notebookId:notebook.id,title:"本地文件",isArchived:1});holder=(await repository.notes.get(id))!;}const id=newLocalId();await repository.attachments.save({id,noteId:holder.id,filename:file.name,mimeType:file.type||"application/octet-stream",blob:file,uploadSource:"file_manager"});return target.files.get(id);};
   // 图在服务端时附件也走服务端；离线或只在本机使用时走本机文件库。
   // 换个名字调用，是因为 lint 会把 use 开头的普通函数当成 React Hook。

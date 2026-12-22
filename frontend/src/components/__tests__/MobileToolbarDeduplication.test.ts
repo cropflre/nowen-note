@@ -38,6 +38,15 @@ for (const { file, marker, actions } of editors) {
         expect(compactButton).not.toContain("max-md:hidden");
         expect(expandedButton).toBeDefined();
 
+        // v1.6.7：Markdown 展开面板也要有图片和视频，由手机媒体面板接管。
+        if (file === "MarkdownEditorImpl.tsx" && (action === "insertImage" || action === "uploadLocalVideo")) {
+          const editorMedia = `editorMedia="${action === "insertImage" ? "image" : "video"}"`;
+          expect(compactButton).toContain(editorMedia);
+          expect(expandedButton).toContain(editorMedia);
+          expect(expandedButton).not.toContain("max-md:hidden");
+          return;
+        }
+
         if (action === "heading2" || action === "uploadLocalVideo" || action === "firstLineIndent2") {
           expect(compact.slice(0, compact.indexOf(compactButton!))).toMatch(/\{!mobileLiteActive && \(\s*$/);
           if (action === "firstLineIndent2") {

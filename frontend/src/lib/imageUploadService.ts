@@ -11,6 +11,7 @@ import {
 import { toast } from "./toast";
 import {
   emitMediaUploadLifecycle,
+  isPendingUpload,
   resolveMediaUploadLifecycleFile,
 } from "./mediaUploadLifecycle";
 import {
@@ -41,6 +42,8 @@ export interface ImageUploadResult {
   target?: "local" | "plugin";
   /** 附件 ID（仅内置附件返回） */
   attachmentId?: string;
+  /** 已存到手机，还没传到服务器。 */
+  pendingUpload?: boolean;
   error?: string;
   errorCode?: UploadErrorCode;
   retryable?: boolean;
@@ -182,6 +185,7 @@ export async function uploadImage(options: ImageUploadOptions): Promise<ImageUpl
       filename: result.filename || filename,
       target: "local",
       attachmentId: result.id,
+      ...(isPendingUpload(result) ? { pendingUpload: true } : {}),
     };
   } catch (error) {
     return failedResult("附件上传失败", error);
@@ -242,6 +246,7 @@ export async function uploadAndInsertImage(
         filename,
         mediaType: "image",
         result,
+        ...(result.pendingUpload ? { queued: true } : {}),
       });
       return;
     }

@@ -1,3 +1,4 @@
+import { canUseAndroidFiles, saveAndroidFile } from "@/lib/androidFileActions";
 import { extractAttachmentId, getPersistentAttachmentUrl, resolveAttachmentAccessUrl } from "@/lib/noteAttachmentAccessBridge";
 import {
   normalizePublicWebOrigin,
@@ -69,6 +70,12 @@ export function resolveAttachmentDownloadUrl(url: string, publicOrigin = ""): st
 
 export async function downloadAttachment(url: string, filename: string): Promise<void> {
   if (!url) throw new Error("缺少下载链接");
+
+  // 安卓直接交给原生复制，大文件不读进页面。
+  if (canUseAndroidFiles() && getPersistentAttachmentUrl(url)) {
+    await saveAndroidFile({ url: getPersistentAttachmentUrl(url)!, filename });
+    return;
+  }
 
   const mobile = isMobileDevice();
   // 只使用“显式配置”的公开地址：把 currentOrigin 置空可阻止 resolvePublicWebOrigin
