@@ -6,6 +6,7 @@ import crypto from "crypto";
 import path from "path";
 import { resolveNotebookPermission, hasPermission } from "../middleware/acl";
 import { broadcastNoteUpdated } from "../services/realtime";
+import { yFollowVersionOnlyWrite } from "../services/yjs";
 import { extractAttachmentText } from "../services/attachment-indexer";
 import {
   classifyAttachmentStorageError,
@@ -351,7 +352,7 @@ app.post("/organize-file", async (c) => {
 
   let destinationId = rootId;
   try {
-    getDb().transaction(() => {
+    yFollowVersionOnlyWrite(() => getDb().transaction(() => {
       const target = ensureFolderSyncNotebookHierarchy({
         userId, targetNotebookId: rootId,
         sourceFolderId: body.sourceFolderId as string, relativePath,
@@ -367,7 +368,7 @@ app.post("/organize-file", async (c) => {
           db: getDb(), noteId: note.id, actorUserId: userId, reason: "move", parentMode: "resource",
         });
       }
-    })();
+    })());
   } catch (error) {
     return c.json({ error: error instanceof Error ? error.message : "知识树目录迁移失败", code: "HIERARCHY_CONFLICT" }, 409);
   }
@@ -670,7 +671,7 @@ app.post("/source-deleted", async (c) => {
   if (note && note.userId !== userId) return c.json({ error: "无权处理该同步笔记", code: "FORBIDDEN" }, 403);
   if (note && !resolveTargetNotebook(note.notebookId, userId)) return c.json({ error: "目标笔记本无写权限", code: "FORBIDDEN" }, 403);
 
-  getDb().transaction(() => {
+  const applyDeletion = getDb().transaction(() => {
     if (note && policy === "trash") {
       getDb().prepare(`UPDATE notes SET "isTrashed" = 1, version = version + 1, "updatedAt" = datetime('now') WHERE id = ?`).run(note.id);
     } else if (note && policy === "detach") {
@@ -682,7 +683,10 @@ app.post("/source-deleted", async (c) => {
       `).run(stripAllSyncMetadata(note.content), stripAllSyncMetadata(note.contentText), note.id);
     }
     folderSyncFilesRepository.delete(syncRow.id);
-  })();
+  });
+  // 解除同步会改写正文，不能让协同房间只跟上版本号。
+  if (policy === "trash") yFollowVersionOnlyWrite(applyDeletion);
+  else applyDeletion();
 
   if (note && policy !== "keep") {
     broadcastChanged(note.id, userId, note.title, policy === "detach" ? stripAllSyncMetadata(note.contentText) : note.contentText);

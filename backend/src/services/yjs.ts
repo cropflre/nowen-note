@@ -619,6 +619,23 @@ export function yAdvanceRoomBaseVersion(
 }
 
 /**
+ * 执行一段只改目录、标题、回收站状态等元数据、不改正文的写入，并让活动房间跟上随之推进的版本号。
+ * 不跟上的话，房间会被当成过期副本，之后写的正文再也存不进 notes。
+ * run 须是最外层的同步写入：返回即已提交，抛错即已回滚，基线保持不动。
+ * 写入前就落后的房间说明正文在别处改过，不跟进，仍由落盘时拒绝。
+ */
+export function yFollowVersionOnlyWrite<T>(run: () => T): T {
+  const readVersion = getDb().prepare("SELECT version FROM notes WHERE id = ?").pluck();
+  const before = Array.from(rooms.keys(), (noteId) => [noteId, readVersion.get(noteId)] as const);
+  const result = run();
+  for (const [noteId, previous] of before) {
+    const next = readVersion.get(noteId);
+    if (typeof previous === "number" && typeof next === "number") yAdvanceRoomBaseVersion(noteId, previous, next);
+  }
+  return result;
+}
+
+/**
  * 桌面端同步推送确认后，本机笔记的版本号被改成服务端版本号（正文不变，可能变大也可能变小）。
  * 房间若仍以改号前的版本为乐观锁基线，之后的落盘都会因 stale-yjs-room 被拒绝，
  * Markdown 修改从此不再写入 notes、也不再同步。只在基线正是改号前版本时跟随。

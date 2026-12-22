@@ -31,6 +31,7 @@ import {
   rewriteAttachmentUrls,
   rewriteInternalNoteLinks,
 } from "./workspaceNotebookTransfer.js";
+import { yFollowVersionOnlyWrite } from "./yjs.js";
 
 export { NoteTransferError };
 
@@ -606,7 +607,8 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
       }
     }
 
-    const result = db.transaction(() => {
+    // 转走后原件进回收站，正文没动；恢复后还要能接着写。
+    const result = yFollowVersionOnlyWrite(() => db.transaction(() => {
       const revalidated = analyzeStatic(guardedInput, db);
       assertExecutable(revalidated);
       assertFolderPreview(input, revalidated);
@@ -768,7 +770,7 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
         omitted: OMITTED_FEATURES,
         items,
       } satisfies NoteTransferResult;
-    })();
+    })());
 
     for (const item of result.items) {
       safeBroadcast(() => broadcastToUser(input.actorUserId, {

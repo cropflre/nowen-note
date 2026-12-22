@@ -311,3 +311,67 @@ describe("installed note sync safety", () => {
     expect(localStorage.getItem("nowen-note-sync-conflicts:v1")).toBeNull();
   });
 });
+
+describe("title edits while live collaboration saves the body", () => {
+  const titleEdit = { version: 4, title: "Renamed", baseTitle: "Title", contentFormat: "markdown" };
+  const versionConflict = () => Object.assign(new Error("conflict"), {
+    status: 409,
+    code: "VERSION_CONFLICT",
+    currentVersion: 6,
+  });
+
+  it("DCC-004: sends a title edit from an offline-cached note when only the body moved on", async () => {
+    const transportUpdate = vi.fn().mockResolvedValue({ ...note(7, "typed body"), title: "Renamed" });
+    Object.assign(api, { getNote: vi.fn().mockResolvedValue(note(6, "typed body")), updateNote: transportUpdate });
+    markOfflineNoteSnapshot(note(4, "cached body"));
+    installNoteSyncSafety();
+
+    await expect(api.updateNote("note-1", titleEdit)).resolves.toMatchObject({ version: 7, title: "Renamed" });
+
+    // 原版本号和标题基线一起交给服务端判断。
+    expect(transportUpdate.mock.calls).toEqual([["note-1", titleEdit]]);
+    expect(getQueue()).toHaveLength(0);
+    expect(localStorage.getItem("nowen-note-sync-conflicts:v1")).toBeNull();
+  });
+
+  it("DCC-004: replays a title edit on the current version when an older server rejects it", async () => {
+    // 刚新建的笔记没有经过 getNote，安全层手里没有任何已确认的旧版本。
+    const transportUpdate = vi.fn()
+      .mockRejectedValueOnce(versionConflict())
+      .mockResolvedValueOnce({ ...note(7, "typed body"), title: "Renamed" });
+    Object.assign(api, { getNote: vi.fn().mockResolvedValue(note(6, "typed body")), updateNote: transportUpdate });
+    installNoteSyncSafety();
+
+    const saved = await api.updateNote("note-1", titleEdit);
+
+    expect(saved).toMatchObject({ version: 7, title: "Renamed", content: "typed body" });
+    expect(saved).not.toHaveProperty("__syncPending");
+    expect(transportUpdate).toHaveBeenNthCalledWith(2, "note-1", expect.objectContaining({ title: "Renamed", version: 6 }));
+    expect(transportUpdate.mock.calls[1][1]).not.toHaveProperty("content");
+    expect(getQueue()).toHaveLength(0);
+    expect(localStorage.getItem("nowen-note-sync-conflicts:v1")).toBeNull();
+  });
+
+  it("DCC-004: keeps both sides when a title edit is contested, carries a body or names no base", async () => {
+    const cases: Array<{ label: string; remote?: Record<string, unknown>; local?: Record<string, unknown> }> = [
+      { label: "title changed elsewhere", remote: { title: "Other device" } },
+      { label: "format changed elsewhere", remote: { contentFormat: "tiptap-json" } },
+      { label: "edit also carries an old body", local: { content: "old body", contentText: "old body" } },
+      { label: "edit does not say which title it replaced", local: { baseTitle: undefined } },
+    ];
+    for (const { label, remote, local } of cases) {
+      localStorage.clear();
+      const transportUpdate = vi.fn().mockRejectedValue(versionConflict());
+      Object.assign(api, { getNote: vi.fn().mockResolvedValue({ ...note(6, "typed body"), ...remote }), updateNote: transportUpdate });
+      installNoteSyncSafety();
+
+      await expect(api.updateNote("note-1", { ...titleEdit, ...local }), label)
+        .resolves.toMatchObject({ title: "Renamed", __syncPending: true });
+
+      expect(transportUpdate, label).toHaveBeenCalledTimes(1);
+      expect(getQueue(), label).toEqual([expect.objectContaining({ noteId: "note-1", conflict: true })]);
+      expect(localStorage.getItem("nowen-note-sync-conflicts:v1"), label).toContain("typed body");
+      (window as unknown as Record<string, () => void>)[INSTALL_KEY]();
+    }
+  });
+});

@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import { markDraftAcknowledged } from "@/lib/draftStorage";
 import { hasPendingNoteSyncConflict } from "@/lib/noteSyncSafety";
 import { LatestOnlyVersionedSaveQueue } from "@/lib/latestOnlyVersionedSaveQueue";
+import { keepEarliestTitleBase } from "@/lib/noteTitleBase";
 
 const INSTALL_KEY = "__NOWEN_NOTE_UPDATE_SERIAL_QUEUE_V1__" as const;
 const VERSIONED_FIELDS = ["title", "content", "contentText", "contentFormat"] as const;
@@ -25,7 +26,7 @@ export function mergeDefinedNoteUpdates(
   for (const [key, value] of Object.entries(next)) {
     if (key !== "version" && value !== undefined) merged[key] = value;
   }
-  return merged;
+  return keepEarliestTitleBase(previous, merged);
 }
 
 /**

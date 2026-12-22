@@ -11,6 +11,7 @@ import type { IncomingMessage } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { URL } from "url";
 import { verifyLoginToken } from "../lib/auth-security";
+import { canViewNoteThroughFolderPasswords } from "../lib/knowledgeTreePasswordAccess";
 import { getDb } from "../db/schema";
 import {
   getUserAccessibleWorkspaceIds,
@@ -69,6 +70,8 @@ interface ServerMessage {
     | "connected"
     | "presence"
     | "note:updated"
+    | "note:list-updated"
+    | "note:list-stale"
     | "note:deleted"
     | "notes:deleted"
     | "workspace:updated"
@@ -591,6 +594,35 @@ function cleanupClient(connectionId: string) {
   if (info.activeNoteId) broadcastPresence(info.activeNoteId);
 }
 
+/**
+ * 任一上级目录加了密码的笔记，标题和正文摘要不能经广播发出：实时连接只带登录凭证，分不清对方解锁过没有。
+ * 移入回收站的仍按原来的目录判断；判断不了就当作加了密码，不能让已经提交的写入因此报错。
+ */
+function hidesNoteText(noteId: string): boolean {
+  try {
+    return !canViewNoteThroughFolderPasswords(getDb(), noteId, new Set(), { includeDeleted: true });
+  } catch (error) {
+    console.warn("[realtime] folder password check failed:", (error as Error)?.message || error);
+    return true;
+  }
+}
+
+/**
+ * 列表消息带着标题和正文摘要。已发布的客户端会把没带的标题写成空，加了密码的不能发缺字段的同类消息，
+ * 换成它们会忽略的 note:list-stale：只说哪篇笔记到了哪个版本，解锁过的页面自己带着凭证重读。
+ */
+function hideLockedNoteText(msg: ServerMessage): ServerMessage {
+  const note = msg.type === "note:list-updated" ? msg.note : null;
+  if (!note || (note.title === undefined && note.contentText === undefined) || !hidesNoteText(note.id)) return msg;
+  return {
+    type: "note:list-stale",
+    noteId: note.id,
+    version: note.version,
+    actorUserId: msg.actorUserId,
+    actorConnectionId: msg.actorConnectionId,
+  };
+}
+
 export function broadcastNoteUpdated(
   noteId: string,
   payload: {
@@ -605,13 +637,16 @@ export function broadcastNoteUpdated(
   },
   actorConnectionId?: string,
 ) {
+  const room = `note:${noteId}`;
+  if (!rooms.has(room)) return;
+  const { version, updatedAt, actorUserId, actorUsername, rebasedFromVersion } = payload;
   broadcastRoom(
-    `note:${noteId}`,
+    room,
     {
       type: "note:updated",
       noteId,
       actorConnectionId: actorConnectionId || null,
-      ...payload,
+      ...(hidesNoteText(noteId) ? { version, updatedAt, actorUserId, actorUsername, rebasedFromVersion } : payload),
     },
     actorConnectionId,
   );
@@ -713,8 +748,11 @@ export function broadcastWorkspaceUpdated(
 }
 
 export function broadcastToUser(userId: string, msg: ServerMessage) {
+  let outgoing: ServerMessage | null = null;
   for (const [, client] of clients.entries()) {
-    if (client.info.userId === userId) send(client.ws, msg);
+    if (client.info.userId !== userId) continue;
+    outgoing ??= hideLockedNoteText(msg);
+    send(client.ws, outgoing);
   }
 }
 

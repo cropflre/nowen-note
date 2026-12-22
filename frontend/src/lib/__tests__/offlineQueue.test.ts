@@ -116,6 +116,24 @@ describe("offlineQueue reliability", () => {
     ]);
   });
 
+  it("DCC-002: an offline change without a body keeps the body still waiting to be sent", async () => {
+    const body = { title: "旧标题", content: "断网时写的正文", contentText: "断网时写的正文", contentFormat: "tiptap-json", version: 3 };
+    const changes: Array<Record<string, unknown>> = [
+      { title: "新标题", contentFormat: "tiptap-json", version: 5 },
+      { isPinned: 1 },
+      { notebookId: "book-2" },
+    ];
+    for (const change of changes) {
+      for (const payload of [body, change]) {
+        enqueue({ type: "updateNote", noteId: "note-offline", url: "/notes/note-offline", method: "PUT", body: payload });
+      }
+      const send = vi.fn().mockResolvedValue({ ok: true, status: 200, data: { version: 4 } });
+      await flushQueue(send);
+      // 正文是照着第 3 版写的：换成更新的版本号去交，会盖掉别处在第 4、5 版写的正文。
+      expect(send.mock.calls.map((call) => call[2])).toEqual([{ ...body, ...change, version: 3 }]);
+    }
+  });
+
   it("lets a later trash intent replace an earlier conflicted update", async () => {
     enqueueUpdate("note-trash", 2);
     await flushQueue(vi.fn().mockResolvedValueOnce({

@@ -5,7 +5,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { getDb } from "../db/schema.js";
 import { MINDMAP_LEGACY_NOTEBOOK_PREFIX } from "../db/knowledgeTreeMindmapFolderMigration.js";
 import { getUserWorkspaceRole, hasRole, isFeatureEnabled, isSystemAdmin, resolveWorkspaceFeatures } from "../middleware/acl.js";
-import { broadcastNotesDeleted } from "../services/realtime.js";
+import { broadcastNoteUpdated, broadcastNotesDeleted, broadcastToUser } from "../services/realtime.js";
+import { yFollowVersionOnlyWrite } from "../services/yjs.js";
 import { syncChangeNoticeMiddleware } from "../sync/feedNotifier";
 import { isExcelWorkbookCreationEnabled } from "../services/excelData.js";
 import { ensureKnowledgeTreePasswordTable } from "../db/knowledgeTreePasswordMigration.js";
@@ -139,6 +140,29 @@ function broadcastDeletedKnowledgeNotes(affectedNodeIds: string[], actorUserId: 
   } catch (error) {
     // 删除事务已经提交，实时通知失败只能记录，不能把成功删除误报成请求失败。
     console.error("[knowledge-tree] deleted-note broadcast failed:", error);
+  }
+}
+
+/**
+ * 目录树改名不经过笔记保存接口，也要照那里的做法通知打开着的编辑器和列表。
+ * 否则编辑器会拿着旧标题、旧版本号继续保存，改名之后写的正文全被判成冲突。
+ */
+function broadcastRenamedKnowledgeNote(noteId: string, actorUserId: string): void {
+  try {
+    const db = getDb();
+    // 已发布的前端用 note:list-updated 整体覆盖列表项和标签页，少带一个字段就会抹掉星标或锁定标记。
+    const note = db.prepare(`
+      SELECT id, notebookId, workspaceId, title, contentText, version, updatedAt, isPinned, isLocked, isTrashed, colorMark,
+        CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END AS isFavorite
+      FROM notes WHERE id = ?
+    `).get(actorUserId, noteId) as { title: string; contentText: string; version: number; updatedAt: string } | undefined;
+    if (!note) return;
+    const { version, updatedAt, title, contentText } = note;
+    broadcastNoteUpdated(noteId, { version, updatedAt, title, contentText, actorUserId });
+    broadcastToUser(actorUserId, { type: "note:list-updated", note, actorUserId, actorConnectionId: null } as never);
+  } catch (error) {
+    // 改名已经提交，实时通知失败只能记录，不能把成功改名误报成请求失败。
+    console.error("[knowledge-tree] renamed-note broadcast failed:", error);
   }
 }
 
@@ -417,7 +441,8 @@ app.patch("/nodes/:nodeId", async (c) => {
     const node = db.prepare("SELECT resourceType, resourceId FROM knowledge_tree_nodes WHERE id = ? AND isDeleted = 0")
       .get(nodeId) as { resourceType: string; resourceId: string } | undefined;
     if (!node) return c.json({ error: "内容节点不存在", code: "KNOWLEDGE_NODE_NOT_FOUND" }, 404);
-    db.transaction(() => {
+    let renamedNote = false;
+    yFollowVersionOnlyWrite(() => db.transaction(() => {
       if (title !== undefined) {
         if (!title) throw new KnowledgeTreeError("KNOWLEDGE_TITLE_REQUIRED", 400, "名称不能为空");
         if (node.resourceType === "notebook") {
@@ -428,6 +453,7 @@ app.patch("/nodes/:nodeId", async (c) => {
           }
         } else if (node.resourceType === "note") {
           db.prepare("UPDATE notes SET title = ?, version = version + 1, updatedAt = datetime('now') WHERE id = ?").run(title, node.resourceId);
+          renamedNote = true;
         } else if (node.resourceType === "mindmap") {
           db.prepare("UPDATE mindmaps SET title = ?, updatedAt = datetime('now') WHERE id = ?").run(title, node.resourceId);
         } else if (node.resourceType === "file") {
@@ -444,7 +470,8 @@ app.patch("/nodes/:nodeId", async (c) => {
           db.prepare("UPDATE notebooks SET isExpanded = ? WHERE id = ?").run(isExpanded, node.resourceId);
         }
       }
-    })();
+    })());
+    if (renamedNote) broadcastRenamedKnowledgeNote(node.resourceId, userIdOf(c));
     const refreshed = listKnowledgeTree({ userId: userIdOf(c), workspaceId: workspaceIdOf(c) })
       .find((entry) => entry.id === nodeId);
     return c.json(refreshed || { success: true });
@@ -458,12 +485,12 @@ app.put("/nodes/:nodeId/move", async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const conflict = verifyTreePreconditions(c, c.req.param("nodeId"), body, true);
     if (conflict) return conflict;
-    const node = moveKnowledgeNode({
+    const node = yFollowVersionOnlyWrite(() => moveKnowledgeNode({
       actorUserId: userIdOf(c),
       nodeId: c.req.param("nodeId"),
       parentId: typeof body.parentId === "string" && body.parentId ? body.parentId : null,
       sortOrder: typeof body.sortOrder === "number" ? body.sortOrder : undefined,
-    });
+    }));
     return c.json(node);
   } catch (error) {
     return mapError(c, error);
@@ -477,11 +504,11 @@ app.put("/batch/move", async (c) => {
       return c.json({ error: "parentId 必须是非空字符串或 null", code: "KNOWLEDGE_BATCH_PARENT_INVALID" }, 400);
     }
     const parentId = body.parentId === null ? null : body.parentId.trim();
-    return c.json(moveKnowledgeNodesBatch({
+    return c.json(yFollowVersionOnlyWrite(() => moveKnowledgeNodesBatch({
       actorUserId: userIdOf(c),
       nodeIds: body.nodeIds,
       parentId,
-    }));
+    })));
   } catch (error) {
     return mapError(c, error);
   }
@@ -506,12 +533,12 @@ app.delete("/nodes/:nodeId", async (c) => {
     const actorUserId = userIdOf(c);
     const nodeId = c.req.param("nodeId");
     const db = getDb();
-    const result = deleteKnowledgeNode({
+    const result = yFollowVersionOnlyWrite(() => deleteKnowledgeNode({
       actorUserId,
       nodeId,
       mode,
       db,
-    });
+    }));
 
     // DELETE /knowledge-tree returns tree-node ids. Resolve the affected
     // note resource ids after the soft delete (tree rows intentionally

@@ -209,8 +209,8 @@ function descendantsOf(nodeId: string, children: Map<string | null, KnowledgeTre
   return result;
 }
 
-function emitTreeChanged(reason: string) {
-  window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_CHANGED_EVENT, { detail: { reason } }));
+function emitTreeChanged(reason: string, resourceId?: string) {
+  window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_CHANGED_EVENT, { detail: { reason, resourceId } }));
 }
 
 function MovePanel({
@@ -1252,7 +1252,7 @@ export function KnowledgeTreePanel({
     if (title == null || !title.trim() || title.trim() === node.title) return;
     try {
       await knowledgeTreeApi.update(node.id, { title: title.trim() });
-      emitTreeChanged("node-renamed");
+      emitTreeChanged("node-renamed", node.resourceId);
       await reload();
       actions.refreshNotebooks();
       toast.success(t("knowledgeTreeUi.renamed"));

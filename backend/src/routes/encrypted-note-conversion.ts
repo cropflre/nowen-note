@@ -6,7 +6,7 @@ import { inspectEncryptedNoteConversion } from "../services/encryptedNoteConvers
 import { convertEncryptedNoteStorage, EncryptedNoteConversionError, isTextOnlySource } from "../services/encryptedNoteConversion.js";
 import { encryptedBlocksInContent, EncryptedNotePayloadError, isEncryptedNoteFormat } from "../lib/encryptedNotes.js";
 import { ENCRYPTED_NOTE_V2_FORMAT, isEncryptedHistoryId } from "../lib/encryptedContentV2.js";
-import { canRetireRoomForEncryption, yDestroyDoc } from "../services/yjs.js";
+import { canRetireRoomForEncryption, yDestroyDoc, yFollowVersionOnlyWrite } from "../services/yjs.js";
 import { broadcastNoteUpdated, getRealtimeStats } from "../services/realtime.js";
 import { canViewNoteThroughFolderPasswords, resolveUnlockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess.js";
 import { decryptEncryptedNoteStorage, readNoteDecryptionSource } from "../services/encryptedNoteDecryption.js";
@@ -78,14 +78,14 @@ app.post("/cancel", async (c) => {
     const { version } = await c.req.json();
     if (!Number.isSafeInteger(version) || version < 1) return c.json({ code: "INVALID_CONVERSION" }, 400);
     const id = c.req.param("id")!; const db = getDb();
-    const cancelled = db.transaction(() => {
+    const cancelled = yFollowVersionOnlyWrite(() => db.transaction(() => {
       const note = db.prepare("SELECT version,contentFormat FROM notes WHERE id = ?").get(id) as { version: number; contentFormat: string };
       if (isEncryptedNoteFormat(note.contentFormat)) return false;
       if (note.version < version) return false;
       // Advance only the revision: any delayed original conversion must fail CAS.
       if (note.version === version) db.prepare("UPDATE notes SET version = version + 1 WHERE id = ? AND version = ?").run(id, version);
       return true;
-    }).immediate();
+    }).immediate());
     return cancelled ? c.json({ cancelled: true }) : c.json({ code: "not_committed" }, 409);
   } catch { return c.json({ code: "CONVERSION_FAILED" }, 500); }
 });

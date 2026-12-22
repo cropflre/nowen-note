@@ -8,10 +8,12 @@ import type { NoteDraft } from "@/lib/draftStorage";
 import type { NoteEditorHandle, NoteEditorUpdatePayload } from "../editors/types";
 import { useEditorSave } from "../editorPane/useEditorSave";
 import { useDraftRecovery } from "../editorPane/useDraftRecovery";
+import { useNoteAI } from "../editorPane/useNoteAI";
 import { useNoteFormatConversion } from "../editorPane/useNoteFormatConversion";
+import { useRenamedNoteRefresh } from "../editorPane/useRenamedNoteRefresh";
 
 const api = vi.hoisted(() => ({
-  updateNote: vi.fn(), updateNoteConfirmed: vi.fn(), getNote: vi.fn(),
+  updateNote: vi.fn(), updateNoteConfirmed: vi.fn(), getNote: vi.fn(), aiChat: vi.fn(),
 }));
 const drafts = vi.hoisted(() => ({
   saveDraft: vi.fn(), clearDraft: vi.fn(), reviewDraftsOnOpen: vi.fn(), newestKeptDraft: vi.fn(), removeKeptDraft: vi.fn(), discardDraft: vi.fn(),
@@ -48,7 +50,13 @@ const initial = {
 const next = { ...initial, id: "second", content: "other", contentText: "other" };
 const edit = { title: "Title", content: "edited", contentText: "edited", _noteId: initial.id };
 
-function mountPane(note = initial, pendingDraft: NoteDraft | null = null, initialStatus: SyncStatus = "idle") {
+function mountPane(
+  note = initial,
+  pendingDraft: NoteDraft | null = null,
+  initialStatus: SyncStatus = "idle",
+  liveDocument: object | null = null,
+) {
+  dispose?.();
   const activeNoteRef = { current: note };
   const editor = { getSnapshot: vi.fn(() => edit), acknowledgeSave: vi.fn(), discardPending: vi.fn(), flushSave: vi.fn() };
   const actions = {
@@ -58,20 +66,24 @@ function mountPane(note = initial, pendingDraft: NoteDraft | null = null, initia
   const handleUpdateRef = { current: null as null | ((data: NoteEditorUpdatePayload) => Promise<void>) };
   const savedTimerRef = { current: null as ReturnType<typeof setTimeout> | null };
   const setEditorMode = vi.fn();
+  const reconcile = vi.fn();
   const options = {
     activeNoteRef, handleUpdateRef, savedTimerRef,
     actions: actions as unknown as Parameters<typeof useEditorSave>[0]["actions"],
     editorHandleRef: { current: editor as unknown as NoteEditorHandle },
     editorModeRef: { current: "md" as "md" | "tiptap" },
     saveInflightRef: { current: null },
+    collabYDocRef: { current: liveDocument },
     viewLockedIdsRef: { current: new Set<string>() },
     t: ((key: string) => key) as TFunction,
   };
   let restore!: () => Promise<void>;
   let convert!: () => Promise<void>;
   let manualSync!: () => Promise<void>;
+  let aiTitle!: () => Promise<void>;
   let view = { status: initialStatus, noteId: note.id };
   function Pane() {
+    useRenamedNoteRefresh(activeNoteRef, reconcile);
     manualSync = useEditorSave({
       ...options, activeNoteId: view.noteId, flagEditing: vi.fn(), syncStatus: view.status, reconcileActiveNoteFromStore: vi.fn(),
     }).handleManualSync;
@@ -82,6 +94,9 @@ function mountPane(note = initial, pendingDraft: NoteDraft | null = null, initia
       ...options, modeSwitchInflightRef: { current: false }, setModeSwitching: vi.fn(), setEditorMode,
       setHtmlPreviewMode: vi.fn(), setNoteIsHtml: vi.fn(), setNoteIsFullHtmlDoc: vi.fn(),
     }).convertHtmlNoteToRichText;
+    aiTitle = useNoteAI({
+      ...options, aiAvailable: true, activeNote: note, state: { tags: [] } as unknown as Parameters<typeof useNoteAI>[0]["state"],
+    }).handleAITitle;
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -94,7 +109,10 @@ function mountPane(note = initial, pendingDraft: NoteDraft | null = null, initia
     view = { ...view, ...nextView };
     act(() => root.render(<Pane />));
   };
-  return { activeNoteRef, actions, editor, save: handleUpdateRef.current!, restore, convert, manualSync, setEditorMode, editorModeRef: options.editorModeRef, show };
+  return {
+    activeNoteRef, actions, editor, save: handleUpdateRef.current!, restore, convert,
+    manualSync, aiTitle, setEditorMode, editorModeRef: options.editorModeRef, reconcile, show,
+  };
 }
 
 let dispose: (() => void) | undefined;
@@ -147,6 +165,51 @@ describe("EditorPane persistence", () => {
     }));
     expect(drafts.clearDraft).not.toHaveBeenCalled();
     expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("error");
+  });
+
+  it("DCC-004: only a title edit on a live document tells the server which title it replaced", async () => {
+    const titleOnly = { title: "Renamed", _noteId: initial.id };
+    const sentPayload = async (data: NoteEditorUpdatePayload, liveDocument: object | null) => {
+      const pane = mountPane(initial, null, "idle", liveDocument);
+      api.updateNote.mockResolvedValueOnce({ ...initial, ...data, version: 9 });
+      await pane.save(data);
+      return api.updateNote.mock.lastCall![1];
+    };
+
+    expect(await sentPayload(titleOnly, {})).toMatchObject({ title: "Renamed", baseTitle: "Title", version: 7 });
+    // 正文没绑定协同文档时，采用新版本号会让本机旧正文盖掉别处的新正文，必须保留完整的版本检查。
+    expect(await sentPayload(titleOnly, null)).not.toHaveProperty("baseTitle");
+    expect(await sentPayload(edit, {})).not.toHaveProperty("baseTitle");
+  });
+
+  it("DCC-004: an AI title on a live document also states the title it replaced", async () => {
+    const sentPayload = async (liveDocument: object | null) => {
+      const pane = mountPane(initial, null, "idle", liveDocument);
+      api.aiChat.mockResolvedValueOnce("生成的标题");
+      api.updateNote.mockResolvedValueOnce({ ...initial, title: "生成的标题", version: 9 });
+      await act(() => pane.aiTitle());
+      return api.updateNote.mock.lastCall![1];
+    };
+
+    expect(await sentPayload({})).toMatchObject({ title: expect.stringContaining("生成的标题"), baseTitle: "Title", version: 7 });
+    expect(await sentPayload(null)).not.toHaveProperty("baseTitle");
+  });
+
+  it("DCC-004: renaming the open note in the directory re-reads it before the next save", () => {
+    const { reconcile } = mountPane();
+    const treeChanged = (reason: string, resourceId?: string) =>
+      window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason, resourceId } }));
+    treeChanged("node-renamed", next.id);
+    treeChanged("nodes-batch-moved");
+    window.dispatchEvent(new Event("nowen:knowledge-tree-changed"));
+    expect(reconcile).not.toHaveBeenCalled();
+
+    treeChanged("node-renamed", initial.id);
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    dispose!();
+    dispose = undefined;
+    treeChanged("node-renamed", initial.id);
+    expect(reconcile).toHaveBeenCalledTimes(1);
   });
 
   it("restores a matching draft through the normal save callback", async () => {

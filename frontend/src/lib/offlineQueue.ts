@@ -12,6 +12,7 @@ export { getOfflineQueueStorageKey } from "./offlineScope";
 import { assertConversionMutation } from "./encryptedNotes/conversionBarrier";
 import { CONVERSION_REPLAY_LOCK, ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
 import { getNoteSyncReceipt, acknowledgeRestNoteReceipt } from "./noteSyncReceipt";
+import { keepEarliestTitleBase } from "./noteTitleBase";
 
 export type OfflineMutationType = "createNote" | "updateNote" | "deleteNote";
 
@@ -143,6 +144,18 @@ function clearFailureState(item: OfflineQueueItem): OfflineQueueItem {
   return next;
 }
 
+/** 同一篇笔记还没送达的两次更新合成一次。 */
+function mergePendingUpdate(
+  previous: Record<string, unknown> | null,
+  next: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged = keepEarliestTitleBase(previous, next);
+  if (next.content !== undefined || previous?.content === undefined) return merged;
+  // 改标题、置顶、移动这类请求不带正文，不能把没送达的正文顶掉。
+  // 版本号跟着正文走：拿更新的版本号去交旧正文，会盖掉别处刚写的内容。
+  return { ...previous, ...merged, version: previous.version };
+}
+
 export function enqueue(item: Omit<OfflineQueueItem, "id" | "enqueuedAt" | "retryCount">): void {
   assertConversionMutation(item.noteId, item.body);
   const queue = getQueue();
@@ -190,7 +203,7 @@ export function enqueue(item: Omit<OfflineQueueItem, "id" | "enqueuedAt" | "retr
         ...existing,
         url: newItem.url,
         method: newItem.method,
-        body: newItem.body,
+        body: newItem.body && mergePendingUpdate(existing.body, newItem.body),
         retryCount: 0,
       };
       persistQueue(queue);

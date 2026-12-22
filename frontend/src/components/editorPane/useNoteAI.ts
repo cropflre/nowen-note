@@ -19,9 +19,11 @@ interface NoteAIOptions {
   t: TFunction;
   actions: ReturnType<typeof useAppActions>;
   state: ReturnType<typeof useApp>["state"];
+  /** 编辑器绑定的协同文档；为空时正文走 REST 保存。 */
+  collabYDocRef: React.MutableRefObject<object | null>;
 }
 
-export function useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions, state }: NoteAIOptions) {
+export function useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions, state, collabYDocRef }: NoteAIOptions) {
   const [aiTitleLoading, setAiTitleLoading] = useState(false);
   const handleAITitle = useCallback(async () => {
     if (!aiAvailable || !activeNote || !activeNote.contentText || aiTitleLoading) return;
@@ -39,7 +41,13 @@ export function useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions
       }
 
       const doUpdate = async (version: number) =>
-        api.updateNote(activeNote.id, { title: `${t("ai.generatedTitlePrefix")}${cleaned}`, contentFormat: activeNote.contentFormat, version });
+        api.updateNote(activeNote.id, {
+          title: `${t("ai.generatedTitlePrefix")}${cleaned}`,
+          contentFormat: activeNote.contentFormat,
+          version,
+          // 协同写回正文会推进版本号，见 useEditorSave。
+          ...(collabYDocRef.current ? { baseTitle: activeNote.title } : {}),
+        });
 
       let updated;
       try {
@@ -70,7 +78,7 @@ export function useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions
     } finally {
       setAiTitleLoading(false);
     }
-  }, [activeNote, actions, aiAvailable, aiTitleLoading, t, editorHandleRef]);
+  }, [activeNote, actions, aiAvailable, aiTitleLoading, t, editorHandleRef, collabYDocRef]);
 
   // 根据正文推荐标签。
   const [aiTagsLoading, setAiTagsLoading] = useState(false);

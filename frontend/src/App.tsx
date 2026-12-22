@@ -84,6 +84,7 @@ import {
 import { useAdaptiveWindowLayout } from "@/hooks/useAdaptiveWindowLayout";
 import { bootstrap as syncBootstrap, teardown as syncTeardown, syncNow } from "@/lib/syncEngine";
 import { realtime } from "@/lib/realtime";
+import { installLockedNoteListRefresh } from "@/lib/lockedNoteListRefresh";
 import { deleteNotes as deleteLocalNotes } from "@/lib/localStore";
 import { useBackButton, hideSplashScreen, useStatusBarSync, useKeyboardLayout, isNativePlatform } from "@/hooks/useCapacitor";
 import { useDesktopMenuBridge } from "@/hooks/useDesktopMenuBridge";
@@ -750,6 +751,9 @@ function AppLayout() {
     });
     return off;
   }, []);
+
+  // 加密码目录里的笔记在别处保存后，服务端不推送标题；解锁过的页面自己重读。
+  useEffect(() => installLockedNoteListRefresh(), []);
 
   // SYNC-DELETE-01-B: 当前打开的笔记被其它端删除/回收时，关闭编辑器并提示
   useEffect(() => {

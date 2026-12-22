@@ -142,6 +142,7 @@ import { useNoteFormatConversion } from "./editorPane/useNoteFormatConversion";
 import { useDraftRecovery } from "./editorPane/useDraftRecovery";
 import { getCurrentEditorSnapshot } from "./editorPane/editorSnapshot";
 import { useEditorSave } from "./editorPane/useEditorSave";
+import { useRenamedNoteRefresh } from "./editorPane/useRenamedNoteRefresh";
 import { useNoteActions } from "./editorPane/useNoteActions";
 import { useNoteExport } from "./editorPane/useNoteExport";
 import { useNoteAI } from "./editorPane/useNoteAI";
@@ -1326,6 +1327,8 @@ function OrdinaryEditorPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useRenamedNoteRefresh(activeNoteRef, reconcileActiveNoteFromStore);
+
   // Catch missed notices when switching notes. Opening stays local-first, and
   // the normal Apply handler above still protects edits made during the Pull.
   useEffect(function refreshNativeNoteOnOpen() {
@@ -1717,6 +1720,7 @@ function OrdinaryEditorPane({
     syncStatus,
     t,
     reconcileActiveNoteFromStore,
+    collabYDocRef,
   });
 
   const {
@@ -1810,7 +1814,7 @@ const moveToTrash = useCallback(async () => {
   handleTagsChangeRef.current = handleTagsChange;
   const handleEditorTagsChange = useCallback((tags: Tag[]) => handleTagsChangeRef.current(tags), []);
 
-  const noteAI = useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions, state });
+  const noteAI = useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions, state, collabYDocRef });
   const {
     setShowSummaryDialog,
     setShowMermaidDialog,

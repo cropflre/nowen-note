@@ -28,6 +28,7 @@ import {
   organizeJournalArchive,
   parseJournalDateKey,
 } from "../services/journalArchiveTree.js";
+import { yFollowVersionOnlyWrite } from "../services/yjs.js";
 import { canViewNoteThroughFolderPasswords, resolveUnlockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess.js";
 import { resolveResourceKnowledgeAccessForTombstone } from "../services/knowledgeCapabilities.js";
 import { synchronizeLegacyNoteHierarchy } from "../services/legacyKnowledgeHierarchy.js";
@@ -219,7 +220,7 @@ app.post("/today", async (c) => {
     return c.json({ error: "日期格式无效，请使用 YYYY-MM-DD" }, 400);
   }
 
-  const openExisting = (note: any) => db.transaction(() => {
+  const openExisting = (note: any) => yFollowVersionOnlyWrite(() => db.transaction(() => {
     if (note.isTrashed) {
       if (note.workspaceId !== null) {
         return c.json({ error: "该日记已属于工作区，请在工作区中恢复", code: "JOURNAL_NOT_PERSONAL" }, 409);
@@ -256,7 +257,7 @@ app.post("/today", async (c) => {
       WHERE id = ?
     `).get(note.id);
     return c.json({ ...refreshed as any, existed: true, archive });
-  })();
+  })());
 
   // 回收站里的日记也占用唯一键；显式打开时恢复，/check 继续只读且隐藏回收站。
   const existing = db.prepare(`

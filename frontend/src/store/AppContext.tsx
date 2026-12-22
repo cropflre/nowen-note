@@ -237,6 +237,12 @@ const initialState: AppState = {
 
 export { MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, MIN_NOTELIST_WIDTH, MAX_NOTELIST_WIDTH, DEFAULT_NOTELIST_WIDTH };
 
+/** 实时消息往往只带一部分字段。没带的（undefined）保持原值，不能把标题、星标盖成空；要清空须明确传空值。 */
+function mergeKnownFields<T extends object>(current: T, patch: Partial<T>): T {
+  const known = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+  return { ...current, ...known };
+}
+
 function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "LOCK_FOLDER_NOTES": {
@@ -421,9 +427,11 @@ function reducer(state: AppState, action: Action): AppState {
     case "UPDATE_NOTE_IN_LIST":
       return {
         ...state,
-        notes: state.notes.map((n) =>
-          n.id === action.payload.id && isConversionNoteSafe({ ...n, ...action.payload }) ? { ...n, ...action.payload } : n
-        ),
+        notes: state.notes.map((n) => {
+          if (n.id !== action.payload.id) return n;
+          const next = mergeKnownFields(n, action.payload);
+          return isConversionNoteSafe(next) ? next : n;
+        }),
       };
     case "REMOVE_NOTE_FROM_LIST":
       return {
@@ -475,9 +483,11 @@ function reducer(state: AppState, action: Action): AppState {
     case "UPDATE_NOTE_TAB":
       return {
         ...state,
-        openNoteTabs: sortOpenNoteTabs(state.openNoteTabs.map((tab) =>
-          tab.id === action.payload.id && isConversionMetadataSafe({ ...tab, ...action.payload }) ? { ...tab, ...action.payload } : tab
-        )),
+        openNoteTabs: sortOpenNoteTabs(state.openNoteTabs.map((tab) => {
+          if (tab.id !== action.payload.id) return tab;
+          const next = mergeKnownFields(tab, action.payload);
+          return isConversionMetadataSafe(next) ? next : tab;
+        })),
       };
     case "CLEAR_NOTE_TABS":
       return { ...state, openNoteTabs: [], editorSplit: null };

@@ -381,7 +381,8 @@ class RealtimeClient {
     }
   }
 
-  private emit(type: string, payload: any) {
+  /** 分发一条消息。服务端没带全内容、由本页自己读到后，也用它按原类型补发（见 lockedNoteListRefresh）。 */
+  emit(type: string, payload: unknown) {
     const set = this.listeners.get(type);
     if (!set) return;
     for (const l of set) {

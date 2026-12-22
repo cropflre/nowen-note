@@ -8,8 +8,9 @@ import {
   isOfflineNoteSnapshot,
   markOfflineNoteSnapshot,
 } from "@/lib/offlineRead";
-import { dequeue, enqueue, getQueue, updateItem, type OfflineQueueItem } from "@/lib/offlineQueue";
+import { dequeue, discardResolvedQueueItems, enqueue, getQueue, updateItem, type OfflineQueueItem } from "@/lib/offlineQueue";
 import { saveDraft } from "@/lib/draftStorage";
+import { isUntouchedTitleWrite, keepEarliestTitleBase } from "@/lib/noteTitleBase";
 import { beginNoteReceiptWrite, acknowledgeRestNoteReceipt, markNoteReceiptPending, markNoteReceiptError } from "@/lib/noteSyncReceipt";
 
 const INSTALL_KEY = "__NOWEN_NOTE_SYNC_SAFETY_V1__" as const;
@@ -410,7 +411,7 @@ export function installNoteSyncSafety(): void {
     return note;
   };
 
-  (api as any).updateNote = async (noteId: string, data: NoteMutation): Promise<Note> => {
+  async function updateNoteSafely(noteId: string, data: NoteMutation): Promise<Note> {
     const versioned = isVersionedNoteMutation(data);
     const baseVersion = Number(data.version);
 
@@ -465,7 +466,7 @@ export function installNoteSyncSafety(): void {
         offlineBase?.contentFingerprint
         && fingerprintNoteContent(fresh.content) !== offlineBase.contentFingerprint
       );
-      if (fresh.version !== baseVersion || baseContentMismatch) {
+      if ((fresh.version !== baseVersion || baseContentMismatch) && !isUntouchedTitleWrite(fresh, data)) {
         if (mutationMatchesNote(fresh, data)) {
           clearResolvedConflictArtifacts(noteId);
           rememberConfirmedNote(fresh, noteId);
@@ -518,7 +519,8 @@ export function installNoteSyncSafety(): void {
         if (receiptRevision != null) acknowledgeRestNoteReceipt(noteId, receiptRevision, fresh.version, typeof data.content === "string");
         return fresh;
       }
-      if (fresh && previousConfirmed && noteBodiesEqual(fresh, previousConfirmed)) {
+      if (fresh && (isUntouchedTitleWrite(fresh, data)
+        || (previousConfirmed && noteBodiesEqual(fresh, previousConfirmed)))) {
         const retried = await retryOnFreshVersion(noteId, data, fresh, receiptRevision);
         if (retried) return retried;
       }
@@ -538,6 +540,19 @@ export function installNoteSyncSafety(): void {
       }
       throw syncError("REMOTE_BASE_UNVERIFIED", "无法确认服务端最新版本，已保留本地草稿并阻止覆盖。");
     }
+  }
+
+  (api as any).updateNote = async (noteId: string, data: NoteMutation): Promise<Note> => {
+    // 用户眼前的标题可能还在离线队列里没送达，服务器认识的是那一次的基线。
+    // 用它发送，成功后移除被取代的旧标题，否则重放时会变成一条假冲突。
+    const queuedTitle = typeof data.baseTitle === "string"
+      ? getQueue().find((item) => item.noteId === noteId && item.type === "updateNote"
+        && !isConflictQueueItem(item) && item.body?.content === undefined && item.body?.title === data.baseTitle)
+      : undefined;
+    if (!queuedTitle) return updateNoteSafely(noteId, data);
+    const saved = await updateNoteSafely(noteId, keepEarliestTitleBase(queuedTitle.body, data));
+    if ((saved as PendingNote).__syncPending !== true) discardResolvedQueueItems(queuedTitle);
+    return saved;
   };
 
   guardedWindow[INSTALL_KEY] = () => {

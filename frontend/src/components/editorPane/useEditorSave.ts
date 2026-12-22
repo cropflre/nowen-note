@@ -47,6 +47,8 @@ interface EditorSaveOptions {
   syncStatus: SyncStatus;
   t: TFunction;
   reconcileActiveNoteFromStore: (reason: string, resolved?: MobileSyncAppliedDetail["resolvedNote"]) => Promise<void>;
+  /** 编辑器绑定的协同文档；为空时正文走 REST 保存。 */
+  collabYDocRef: React.MutableRefObject<object | null>;
 }
 
 export function useEditorSave({
@@ -63,6 +65,7 @@ export function useEditorSave({
   syncStatus,
   t,
   reconcileActiveNoteFromStore,
+  collabYDocRef,
 }: EditorSaveOptions) {
   const handleUpdate = useCallback(async (data: NoteEditorUpdatePayload) => {
     const currentNote = activeNoteRef.current;
@@ -127,6 +130,9 @@ export function useEditorSave({
     try { flagEditing(); } catch {}
     actions.setSyncStatus("saving");
 
+    // 协同写回正文会推进版本号而不通知编辑器；带上改之前的标题，才不会把自己的正文误判成别人的改动。
+    const titleBase = data.content === undefined && collabYDocRef.current ? currentNote.title : undefined;
+
     // 重试时若有更新的编辑器快照，优先提交该快照。
     let attemptCount = 0;
     let lastSentData: { content?: string; contentText?: string; title: string } = data;
@@ -149,6 +155,7 @@ export function useEditorSave({
       }
       lastSentData = effectiveData;
       const payload: any = { title: effectiveData.title, version };
+      if (titleBase !== undefined) payload.baseTitle = titleBase;
       payload.writeSource = "live-autosave";
       payload.contentFormat = persistContentFormat;
       if (effectiveData.content !== undefined) payload.content = effectiveData.content;
@@ -324,6 +331,7 @@ export function useEditorSave({
     saveInflightRef,
     savedTimerRef,
     viewLockedIdsRef,
+    collabYDocRef,
   ]);
 
   useEffect(() => {

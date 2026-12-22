@@ -967,6 +967,9 @@ app.put("/:id", async (c) => {
   const body = await c.req.json();
   const writeSource = normalizeNoteWriteSource(body.writeSource);
   delete body.writeSource;
+  // 只改标题的客户端可以带上改之前看到的标题；只供下面的版本检查使用，不落库。
+  const baseTitle = body.baseTitle;
+  delete body.baseTitle;
 
   // 权限校验。恢复操作发生时知识树节点已经是 tombstone，必须显式使用
   // 删除生命周期权限桥；其它编辑/软删仍保持普通严格权限。
@@ -1060,9 +1063,18 @@ app.put("/:id", async (c) => {
   // 乐观锁：检查版本号（body.version 存在时始终校验；内容类变更已在上面强制带上）
   // 桌面端同步推送确认会把本机版本号改成服务端版本号（正文不变）；编辑器收到改号通知前
   // 仍带着改号前的版本号保存，只要笔记此后没再被改过，两者是同一份正文，放行。
+  // 协同房间写回正文时版本号会自己往前走（上面的 yFlush 也可能刚推进一次），只改标题的编辑器并不知道。
+  // 标题仍是它改之前看到的那一份、格式也没变，说明没人动过标题，只写标题不会盖掉任何改动，同样放行。
   if (body.version !== undefined) {
-    const current = db.prepare("SELECT version FROM notes WHERE id = ?").get(id) as { version: number } | undefined;
-    if (current && current.version !== body.version && !isRebasedNoteVersion(db, id, body.version, current.version)) {
+    const current = db.prepare("SELECT version, title, contentFormat FROM notes WHERE id = ?").get(id) as
+      | { version: number; title: string; contentFormat: string }
+      | undefined;
+    const untouchedTitleWrite = typeof baseTitle === "string" && typeof body.title === "string"
+      && body.content === undefined && body.contentText === undefined
+      && current?.title === baseTitle
+      && (body.contentFormat === undefined || body.contentFormat === current.contentFormat);
+    if (current && current.version !== body.version && !untouchedTitleWrite
+      && !isRebasedNoteVersion(db, id, body.version, current.version)) {
       logNoteWrite({
         noteId: id,
         source: writeSource,
@@ -1386,11 +1398,12 @@ app.put("/:id", async (c) => {
   // 切换 favorites 属于 per-user 操作，不应该 bump notes.version（会误触发其他协作者
   // 的乐观锁刷新），也不应广播 note.updated。因此仅当确有 notes 列要改时才 UPDATE。
   const hasNoteColumnChange = fields.length > 0;
-  const oldVersion = hasNoteColumnChange
-    ? (db.prepare("SELECT version FROM notes WHERE id = ?").get(id) as
-        | { version: number }
-        | undefined)?.version ?? null
-    : null;
+  const beforeUpdate = hasNoteColumnChange
+    ? db.prepare("SELECT version, contentFormat FROM notes WHERE id = ?").get(id) as
+        | { version: number; contentFormat: string }
+        | undefined
+    : undefined;
+  const oldVersion = beforeUpdate?.version ?? null;
 
   const needsLegacyHierarchySync = body.notebookId !== undefined
     || body.sortOrder !== undefined
@@ -1512,11 +1525,14 @@ app.put("/:id", async (c) => {
       newVersion,
       outcome: "committed",
     });
+    // 不能看 body.contentText：客户端存标题总会带 contentFormat，上面会据此重算它，
+    // 房间基线就再也跟不上，之后写的正文都会被当成过期房间丢在 notes 之外。
+    // 换了格式的不推进：旧房间手里还是 Markdown，不能写进转换后的笔记。
     if (
       typeof oldVersion === "number"
       && typeof newVersion === "number"
       && body.content === undefined
-      && body.contentText === undefined
+      && (note as any)?.contentFormat === beforeUpdate?.contentFormat
     ) {
       yAdvanceRoomBaseVersion(id, oldVersion, newVersion);
     }

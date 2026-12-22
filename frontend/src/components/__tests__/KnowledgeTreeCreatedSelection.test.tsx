@@ -18,6 +18,7 @@ const mock = vi.hoisted(() => ({
   createTemplate: vi.fn(),
   getNote: vi.fn(),
   update: vi.fn(),
+  prompt: vi.fn(),
   actions: { setSearchQuery: vi.fn(), setViewMode: vi.fn(), clearSelectedTags: vi.fn(), setActiveNote: vi.fn(),
     setSelectedNotebook: vi.fn(), setSelectedKnowledgeTreeParent: vi.fn(), openNoteTab: vi.fn(),
     setMobileView: vi.fn(), setMobileSidebar: vi.fn(), refreshNotebooks: vi.fn(), refreshNotes: vi.fn(),
@@ -31,7 +32,11 @@ vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { list: mock.list, 
 vi.mock("@/lib/noteTemplatesApi", () => ({ noteTemplatesApi: { createNote: mock.createTemplate } }));
 vi.mock("@/lib/api", () => ({ api: { getNote: mock.getNote }, getCurrentWorkspace: () => mock.workspace, getBaseUrl: () => "/api", getServerUrl: () => "" }));
 vi.mock("@/components/KnowledgeTreeCreateMenuRuntime", () => ({ KnowledgeTreeCreateDropdown: () => null }));
-vi.mock("@/components/KnowledgeTreeNodeMenu", () => ({ default: () => null }));
+vi.mock("@/components/KnowledgeTreeNodeMenu", () => ({
+  default: ({ node, onRename }: { node: KnowledgeTreeNode | null; onRename: (node: KnowledgeTreeNode) => void }) =>
+    node ? <button data-test-rename="" onClick={() => onRename(node)} /> : null,
+}));
+vi.mock("@/components/ui/confirm", () => ({ prompt: mock.prompt, confirm: vi.fn(), choose: vi.fn() }));
 vi.mock("@/components/KnowledgeTreePermissionsDialog", () => ({ default: () => null }));
 vi.mock("@/components/NoteTemplatePickerDialog", () => ({ default: () => null }));
 vi.mock("@/components/FolderPasswordDialog", () => ({ default: () => null }));
@@ -101,6 +106,33 @@ describe("created knowledge tree note selection", () => {
     await act(async () => finishFirst({ nodes: [node("old", null, "旧文档")] }));
     expect(host.textContent).toContain("新文档");
     expect(host.textContent).not.toContain("旧文档");
+  });
+
+  it.each(["tree", "desktop quick", "mobile quick"])("%s names the renamed note so an open editor can refresh its title", async (surface) => {
+    mock.list.mockResolvedValue({ nodes: [node("renamed", null, "旧标题")] });
+    const renamed: unknown[] = [];
+    const onChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ reason?: string; resourceId?: string }>).detail;
+      if (detail?.reason === "node-renamed") renamed.push(detail.resourceId);
+    };
+    const rename = async () => {
+      await act(async () => host.querySelector('[data-knowledge-tree-select-id="renamed"]')!
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+      await act(async () => host.querySelector<HTMLButtonElement>("[data-test-rename]")!.click());
+    };
+    window.addEventListener("nowen:knowledge-tree-changed", onChanged);
+    try {
+      await renderSurface(surface);
+      mock.prompt.mockResolvedValue(" 新标题 ");
+      mock.update.mockRejectedValueOnce(new Error("没有权限"));
+      await rename();
+      expect(renamed).toEqual([]);
+      await rename();
+      expect(mock.update).toHaveBeenLastCalledWith("renamed", { title: "新标题" });
+      expect(renamed).toEqual(["renamed"]);
+    } finally {
+      window.removeEventListener("nowen:knowledge-tree-changed", onChanged);
+    }
   });
 
   it("clears the previous workspace while loading and ignores obsolete errors and loading events", async () => {
