@@ -1704,6 +1704,7 @@ function OrdinaryEditorPane({
   };
 
   const { handleManualSync, handleUpdate } = useEditorSave({
+    activeNoteId: activeNote?.id ?? null,
     activeNoteRef,
     viewLockedIdsRef,
     actions,
@@ -2061,7 +2062,7 @@ const moveToTrash = useCallback(async () => {
             )}
           </button>
           {/* 窄屏或大字体时让状态文字收缩，保留右侧菜单入口。 */}
-          <SyncIndicator syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} onManualSync={handleManualSync} />
+          <SyncIndicator syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} onManualSync={handleManualSync} noteId={activeNote.id} />
           {/* 多设备同步状态：与上面的"保存状态"分开显示。
               本地写入成功就是"已保存"，同步失败只叫"等待同步"，
               绝不能让一次网络抖动显示成"保存失败"。
@@ -2747,6 +2748,7 @@ const moveToTrash = useCallback(async () => {
             syncStatus={syncStatus}
             lastSyncedAt={lastSyncedAt}
             onManualSync={handleManualSync}
+            noteId={activeNote.id}
           />
 
           <div className="h-4 w-px shrink-0 bg-app-border" />

@@ -231,6 +231,17 @@ function MovePanel({
   const { t } = useTranslation();
   const [filterQuery, setFilterQuery] = useState("");
   const [foldersOnly, setFoldersOnly] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // 面板盖住目录树：焦点要跟进来，关闭后回到原来的节点。聚焦面板本身，手机上不会弹出键盘。
+  useEffect(() => {
+    const opener = document.activeElement;
+    panelRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, []);
   const blocked = useMemo(() => {
     const result = descendantsOf(node.id, children);
     result.add(node.id);
@@ -276,7 +287,18 @@ function MovePanel({
   };
 
   return (
-    <div data-knowledge-tree-move-panel="" className="absolute inset-0 z-30 flex flex-col bg-app-sidebar">
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-label={t("knowledgeTreeUi.moveTitle", { title: node.title })}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
+      }}
+      data-knowledge-tree-move-panel="" className="absolute inset-0 z-30 flex flex-col bg-app-sidebar outline-none"
+    >
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-app-border px-3">
         <Folder size={16} className="shrink-0 text-amber-500" />
         <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{t("knowledgeTreeUi.moveTitle", { title: node.title })}</div>
@@ -2180,30 +2202,31 @@ export function KnowledgeTreePanel({
             }}
           />
         )}
-        {movingNode && (
-          <MovePanel
-            node={movingNode}
-            nodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
-            children={allChildren}
-            sortMode={currentSortMode}
-            onMoved={() => void reload()}
-            onClose={() => setMovingNode(null)}
-          />
-        )}
-        {batchMoving && (
-          <KnowledgeTreeBatchMovePanel
-            selectedNodes={selectedNodes}
-            nodes={visibleNodes}
-            targetNodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
-            sortMode={currentSortMode}
-            onMoved={() => {
-              clearSelection();
-              emitTreeChanged("nodes-batch-moved");
-            }}
-            onClose={() => setBatchMoving(false)}
-          />
-        )}
       </div>
+      {/* 放在滚动区外面：放在里面时，目录滚动后面板会停在可视区上方，看起来像没有反应。 */}
+      {movingNode && (
+        <MovePanel
+          node={movingNode}
+          nodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
+          children={allChildren}
+          sortMode={currentSortMode}
+          onMoved={() => void reload()}
+          onClose={() => setMovingNode(null)}
+        />
+      )}
+      {batchMoving && (
+        <KnowledgeTreeBatchMovePanel
+          selectedNodes={selectedNodes}
+          nodes={visibleNodes}
+          targetNodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
+          sortMode={currentSortMode}
+          onMoved={() => {
+            clearSelection();
+            emitTreeChanged("nodes-batch-moved");
+          }}
+          onClose={() => setBatchMoving(false)}
+        />
+      )}
       {/* Keep the root target outside the scroll flow so starting a child drag never shifts its source. */}
       {(() => {
         const activeDraggedIds = draggedTreeNodeIds.length > 0

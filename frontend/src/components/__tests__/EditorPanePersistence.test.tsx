@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 import type { Note } from "@/types";
+import type { SyncStatus } from "@/store/AppContext";
 import type { NoteDraft } from "@/lib/draftStorage";
 import type { NoteEditorHandle, NoteEditorUpdatePayload } from "../editors/types";
 import { useEditorSave } from "../editorPane/useEditorSave";
@@ -17,7 +18,19 @@ const drafts = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api", () => ({ api }));
 vi.mock("@/lib/draftStorage", () => drafts);
-vi.mock("@/lib/noteSyncSafety", () => ({ preserveNoteSyncConflictSnapshot: vi.fn() }));
+const safety = vi.hoisted(() => ({
+  preserveNoteSyncConflictSnapshot: vi.fn(), hasPendingNoteSyncConflict: vi.fn(),
+  getConfirmedServerNote: vi.fn(), noteBodiesEqual: vi.fn(),
+  getQueuedNoteUpdates: vi.fn(() => []), discardSupersededNoteUpdates: vi.fn(),
+}));
+const syncNow = vi.hoisted(() => vi.fn());
+const queue = vi.hoisted(() => ({ items: [] as Array<{ noteId: string }>, listeners: new Set<() => void>() }));
+vi.mock("@/lib/noteSyncSafety", () => safety);
+vi.mock("@/lib/syncEngine", () => ({ syncNow }));
+vi.mock("@/lib/offlineQueue", () => ({
+  enqueue: vi.fn(), getQueue: () => queue.items,
+  subscribe: (listener: () => void) => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); },
+}));
 vi.mock("@/lib/conflictResolution", () => ({
   NOTE_CONFLICT_AUTO_RESOLVED_EVENT: "test:conflict", shouldPersistPendingConflictSnapshot: vi.fn(),
 }));
@@ -26,7 +39,7 @@ vi.mock("@/lib/noteFormatConversion", () => ({
 }));
 vi.mock("@/lib/editorPluginRegistry", () => ({ emitEditorEvent: vi.fn() }));
 vi.mock("@/lib/mediaInsertionCommit", () => ({ confirmMediaNotePersistence: vi.fn() }));
-vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 const initial = {
   id: "first", title: "Title", content: "before", contentText: "before", version: 7,
@@ -35,7 +48,7 @@ const initial = {
 const next = { ...initial, id: "second", content: "other", contentText: "other" };
 const edit = { title: "Title", content: "edited", contentText: "edited", _noteId: initial.id };
 
-function mountPane(note = initial, pendingDraft: NoteDraft | null = null) {
+function mountPane(note = initial, pendingDraft: NoteDraft | null = null, initialStatus: SyncStatus = "idle") {
   const activeNoteRef = { current: note };
   const editor = { getSnapshot: vi.fn(() => edit), acknowledgeSave: vi.fn(), discardPending: vi.fn(), flushSave: vi.fn() };
   const actions = {
@@ -49,15 +62,19 @@ function mountPane(note = initial, pendingDraft: NoteDraft | null = null) {
     activeNoteRef, handleUpdateRef, savedTimerRef,
     actions: actions as unknown as Parameters<typeof useEditorSave>[0]["actions"],
     editorHandleRef: { current: editor as unknown as NoteEditorHandle },
-    editorModeRef: { current: "md" as const },
+    editorModeRef: { current: "md" as "md" | "tiptap" },
     saveInflightRef: { current: null },
     viewLockedIdsRef: { current: new Set<string>() },
     t: ((key: string) => key) as TFunction,
   };
   let restore!: () => Promise<void>;
   let convert!: () => Promise<void>;
+  let manualSync!: () => Promise<void>;
+  let view = { status: initialStatus, noteId: note.id };
   function Pane() {
-    useEditorSave({ ...options, flagEditing: vi.fn(), syncStatus: "idle", reconcileActiveNoteFromStore: vi.fn() });
+    manualSync = useEditorSave({
+      ...options, activeNoteId: view.noteId, flagEditing: vi.fn(), syncStatus: view.status, reconcileActiveNoteFromStore: vi.fn(),
+    }).handleManualSync;
     restore = useDraftRecovery({
       ...options, activeNote: note, pendingDraft, setPendingDraft: vi.fn(), persistCurrentEditorSnapshotDraft: vi.fn(),
     }).handleRestoreDraft;
@@ -73,13 +90,19 @@ function mountPane(note = initial, pendingDraft: NoteDraft | null = null) {
     act(() => root.unmount());
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
   };
-  return { activeNoteRef, actions, editor, save: handleUpdateRef.current!, restore, convert, setEditorMode };
+  const show = (nextView: Partial<typeof view>) => {
+    view = { ...view, ...nextView };
+    act(() => root.render(<Pane />));
+  };
+  return { activeNoteRef, actions, editor, save: handleUpdateRef.current!, restore, convert, manualSync, setEditorMode, editorModeRef: options.editorModeRef, show };
 }
 
 let dispose: (() => void) | undefined;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.resetAllMocks();
+  queue.items = [];
+  queue.listeners.clear();
 });
 afterEach(() => {
   dispose?.();
@@ -140,6 +163,72 @@ describe("EditorPane persistence", () => {
     api.updateNote.mockResolvedValueOnce({ ...initial, ...edit, version: 7, __offlineQueued: true });
     await pane.save(edit);
     expect(drafts.clearDraft).not.toHaveBeenCalled();
+  });
+
+  it.each(["__offlineQueued", "__syncPending"])("DCC-004: never reports a %s save as synced", async (flag) => {
+    const pane = mountPane();
+    api.updateNote.mockResolvedValueOnce({ ...initial, ...edit, version: 7, [flag]: true });
+    await pane.save(edit);
+    expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("queued");
+    expect(pane.actions.setSyncStatus).not.toHaveBeenCalledWith("saved");
+    expect(pane.actions.setLastSynced).not.toHaveBeenCalled();
+    expect(drafts.clearDraft).not.toHaveBeenCalled();
+  });
+
+  it("shows the waiting state while this note is queued and leaves it once the upload is confirmed", () => {
+    queue.items = [{ noteId: initial.id }];
+    const pane = mountPane();
+    expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("queued");
+    pane.show({ status: "queued" });
+    queue.items = [];
+    act(() => queue.listeners.forEach((listener) => listener()));
+    expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("idle");
+    expect(pane.actions.setLastSynced).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not carry a failure over to the next note", () => {
+    const pane = mountPane(initial, null, "error");
+    expect(pane.actions.setSyncStatus).not.toHaveBeenCalled();
+    pane.show({ noteId: next.id });
+    expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("idle");
+    expect(pane.actions.setLastSynced).not.toHaveBeenCalled();
+  });
+
+  it("DCC-004: manual save hands a conflict to conflict handling instead of overwriting the other device", async () => {
+    const pane = mountPane();
+    const remote = { ...initial, version: 8, content: "remote", contentText: "remote" };
+    api.getNote.mockResolvedValueOnce(remote);
+    safety.hasPendingNoteSyncConflict.mockReturnValueOnce(true).mockReturnValue(false);
+    await pane.manualSync();
+    expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
+    expect(safety.preserveNoteSyncConflictSnapshot).toHaveBeenCalledWith(
+      initial.id, expect.objectContaining({ content: "edited" }), 7, remote,
+    );
+    expect(syncNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("DCC-004: manual save outside collaboration notices a newer remote body it never loaded", async () => {
+    const pane = mountPane();
+    pane.editorModeRef.current = "tiptap";
+    api.getNote.mockResolvedValueOnce({ ...initial, version: 8, content: "remote", contentText: "remote" });
+    safety.getConfirmedServerNote.mockReturnValue(initial);
+    safety.noteBodiesEqual.mockReturnValue(false);
+    await pane.manualSync();
+    expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
+    expect(safety.preserveNoteSyncConflictSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it("manual save still writes when only the version moved on, and drops the superseded queue item", async () => {
+    const pane = mountPane();
+    pane.editorModeRef.current = "tiptap";
+    api.getNote.mockResolvedValueOnce({ ...initial, version: 8 });
+    safety.getConfirmedServerNote.mockReturnValue(initial);
+    safety.noteBodiesEqual.mockReturnValue(true);
+    api.updateNoteConfirmed.mockResolvedValueOnce({ ...initial, ...edit, version: 9 });
+    await pane.manualSync();
+    expect(api.updateNoteConfirmed).toHaveBeenCalledWith(initial.id, expect.objectContaining({ version: 8, content: "edited" }));
+    expect(safety.discardSupersededNoteUpdates).toHaveBeenCalledWith(undefined, expect.objectContaining({ content: "edited" }), 8);
+    expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("saved");
   });
 
   it("abandons HTML conversion if a different note opens during the read", async () => {

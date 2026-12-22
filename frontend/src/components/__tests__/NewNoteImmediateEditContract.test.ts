@@ -18,6 +18,12 @@ describe("new note lock-on-open contract", () => {
     }
   });
 
+  it("moves the keyboard to the title after quick create and tab create, so typing never lands in the control used before", () => {
+    for (const name of ["../App.tsx", "NoteTabsBar.tsx"]) {
+      expect(component(name)).toMatch(/requestNewNoteTitleFocus\(\);\s+markNewNoteForImmediateEdit\(note\.id\);\s+actions\.setActiveNote\(note\)/);
+    }
+  });
+
   it("marks inline and template creation in both knowledge tree views", () => {
     for (const name of ["KnowledgeTreePanel.tsx", "MobileKnowledgeTreePanel.tsx"]) {
       const tree = component(name);

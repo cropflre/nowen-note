@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useApp, useAppActions, type OpenNoteTab } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
+import { requestNewNoteTitleFocus } from "@/lib/noteTitleFocus";
 import { cn } from "@/lib/utils";
 import { MOTION_SPRING } from "@/lib/motion";
 import { toast } from "@/lib/toast";
@@ -340,6 +341,7 @@ export default function NoteTabsBar() {
         contentFormat,
         ...(contentFormat === "markdown" || contentFormat === "plaintext" ? { content: "", contentText: "" } : {}),
       });
+      requestNewNoteTitleFocus();
       markNewNoteForImmediateEdit(note.id);
       actions.setActiveNote(note);
       actions.setMobileView("editor");

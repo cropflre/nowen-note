@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import type { NoteEditorUpdatePayload, NoteEditorHandle } from "@/components/editors/types";
 import type { useAppActions, SyncStatus } from "@/store/AppContext";
 import { api } from "@/lib/api";
@@ -12,14 +12,29 @@ import { emitEditorEvent } from "@/lib/editorPluginRegistry";
 import type { EditorMode } from "@/lib/editorMode";
 import { getLargeDocumentOriginalFormat } from "@/lib/largeRichTextSafeMode";
 import { putWithReconcile, makeFetchLatestNoteVersion, is409Error, isAborted } from "@/lib/optimisticLockApi";
-import { enqueue as enqueueOfflineMutation } from "@/lib/offlineQueue";
+import { enqueue as enqueueOfflineMutation, getQueue, subscribe as subscribeOfflineQueue } from "@/lib/offlineQueue";
+import {
+  discardSupersededNoteUpdates,
+  getConfirmedServerNote,
+  getQueuedNoteUpdates,
+  hasPendingNoteSyncConflict,
+  noteBodiesEqual,
+  preserveNoteSyncConflictSnapshot,
+} from "@/lib/noteSyncSafety";
 import { saveDraft, clearDraft } from "@/lib/draftStorage";
 import { reportTransientNoteImageSource, stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import { resolveConfirmedTiptapContent, shouldSkipUnchangedTitleOnlyUpdate } from "@/lib/editorSyncGuards";
 import type { TFunction } from "i18next";
 import { getCurrentEditorSnapshot } from "./editorSnapshot";
 
+/** The change is safe on this device, but the server has not confirmed it. */
+function isUnconfirmedSave(note: Note): boolean {
+  const { __offlineQueued, __syncPending } = note as Note & { __offlineQueued?: boolean; __syncPending?: boolean };
+  return __offlineQueued === true || __syncPending === true;
+}
+
 interface EditorSaveOptions {
+  activeNoteId: string | null;
   activeNoteRef: React.MutableRefObject<Note | null>;
   viewLockedIdsRef: React.MutableRefObject<Set<string>>;
   actions: ReturnType<typeof useAppActions>;
@@ -35,6 +50,7 @@ interface EditorSaveOptions {
 }
 
 export function useEditorSave({
+  activeNoteId,
   activeNoteRef,
   viewLockedIdsRef,
   actions,
@@ -196,7 +212,7 @@ export function useEditorSave({
           confirmMediaNotePersistence(
             currentNote.id,
             committedContent,
-            (updated as Note & { __offlineQueued?: boolean }).__offlineQueued ? "queued" : "saved",
+            isUnconfirmedSave(updated) ? "queued" : "saved",
           );
         }
 
@@ -250,13 +266,14 @@ export function useEditorSave({
             isLocked: currentNote.isLocked,
             isTrashed: currentNote.isTrashed,
           });
-          actions.setSyncStatus("saved");
-          actions.setLastSynced(new Date().toISOString());
           if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-          savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
-
-          // Queued on this device is not confirmed by the server: the draft stays until it is.
-          if (!(updated as Note & { __offlineQueued?: boolean }).__offlineQueued) {
+          // Queued on this device is not confirmed by the server: say so, and keep the draft until it is.
+          if (isUnconfirmedSave(updated)) {
+            actions.setSyncStatus("queued");
+          } else {
+            actions.setSyncStatus("saved");
+            actions.setLastSynced(new Date().toISOString());
+            savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
             try { clearDraft(currentNote.id); } catch { /* ignore */ }
           }
         }
@@ -313,6 +330,33 @@ export function useEditorSave({
     handleUpdateRef.current = handleUpdate;
   }, [handleUpdate, handleUpdateRef]);
 
+  // The queue, not the last request, knows whether this note still waits for upload.
+  const queuedNoteIdRef = useRef<string | null>(null);
+  const shownNoteIdRef = useRef(activeNoteId);
+  useEffect(() => {
+    if (shownNoteIdRef.current !== activeNoteId) {
+      // The status is shared by all notes: a failure or wait belongs to the note that was left.
+      shownNoteIdRef.current = activeNoteId;
+      queuedNoteIdRef.current = null;
+      if (syncStatus === "error" || syncStatus === "queued") actions.setSyncStatus("idle");
+    }
+    if (!activeNoteId) return;
+    const showQueueState = () => {
+      if (getQueue().some((item) => item.noteId === activeNoteId)) {
+        queuedNoteIdRef.current = activeNoteId;
+        if (syncStatus === "idle" || syncStatus === "saved") actions.setSyncStatus("queued");
+      } else if (queuedNoteIdRef.current === activeNoteId) {
+        queuedNoteIdRef.current = null;
+        if (syncStatus === "queued") {
+          actions.setSyncStatus("idle");
+          actions.setLastSynced(new Date().toISOString());
+        }
+      }
+    };
+    showQueueState();
+    return subscribeOfflineQueue(showQueueState);
+  }, [activeNoteId, syncStatus, actions]);
+
   const handleManualSync = useCallback(async () => {
     const currentNote = activeNoteRef.current;
     if (!currentNote || syncStatus === "saving") return;
@@ -350,6 +394,8 @@ export function useEditorSave({
 
     actions.setSyncStatus("saving");
     try {
+      const confirmedBefore = getConfirmedServerNote(currentNote.id);
+      const queuedBeforeSave = getQueuedNoteUpdates(currentNote.id);
       // GET flushes an active server-side Y.Doc first and gives this explicit save the
       // current optimistic-lock version. If the Y update already arrived, avoid a
       // redundant PUT/version bump; otherwise persist the editor snapshot and align Y.Doc.
@@ -358,6 +404,30 @@ export function useEditorSave({
         && persisted.content === content
         && persisted.contentText === contentText
         && persisted.contentFormat === currentNote.contentFormat;
+      // Taking over the server's version number below is only right when nobody else changed the body.
+      // In Markdown collaboration the server version legitimately runs ahead of this page.
+      const collaborative = editorModeRef.current === "md" && currentNote.contentFormat !== "plaintext";
+      const changedElsewhere = !collaborative && persisted.version > currentNote.version
+        && !(confirmedBefore && noteBodiesEqual(persisted, confirmedBefore));
+      if (!alreadyPersisted && (hasPendingNoteSyncConflict(currentNote.id) || changedElsewhere)) {
+        preserveNoteSyncConflictSnapshot(currentNote.id, {
+          title,
+          content,
+          contentText,
+          contentFormat: currentNote.contentFormat,
+          version: currentNote.version,
+        }, currentNote.version, persisted);
+        const { syncNow } = await import("@/lib/syncEngine");
+        await syncNow();
+        if (hasPendingNoteSyncConflict(currentNote.id)) {
+          if (activeNoteRef.current?.id === currentNote.id) actions.setSyncStatus("queued");
+          toast.warning(t("editor.conflictUnresolved"));
+        } else {
+          if (activeNoteRef.current?.id === currentNote.id) actions.setSyncStatus("idle");
+          toast.info(t("editor.conflictCopySaved"));
+        }
+        return;
+      }
       const updated = alreadyPersisted
         ? persisted
         : await api.updateNoteConfirmed(currentNote.id, {
@@ -369,6 +439,7 @@ export function useEditorSave({
           syncToYjs: true,
           writeSource: "manual-save",
         } as any);
+      discardSupersededNoteUpdates(queuedBeforeSave, { title, content, contentText, contentFormat: currentNote.contentFormat }, persisted.version);
       // 请求期间可能又有输入：让编辑器认出服务端返回的正文，别用它覆盖。代次 0 不对应任何自动保存。
       editorHandleRef.current?.acknowledgeSave?.({
         noteId: updated.id,
@@ -402,7 +473,7 @@ export function useEditorSave({
       console.warn("[EditorPane] manual sync failed:", error);
       actions.setSyncStatus("error");
     }
-  }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, saveInflightRef, savedTimerRef]);
+  }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, editorModeRef, saveInflightRef, savedTimerRef]);
 
   return { handleManualSync, handleUpdate };
 }

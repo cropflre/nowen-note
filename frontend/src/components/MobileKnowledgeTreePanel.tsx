@@ -1878,29 +1878,30 @@ export default function MobileKnowledgeTreePanel({
             }}
           />
         )}
-        {movingNode && (
-          <MovePanel
-            node={movingNode}
-            nodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
-            sortMode={sortMode}
-            onMoved={() => void reload()}
-            onClose={() => setMovingNode(null)}
-          />
-        )}
-        {batchMoving && (
-          <KnowledgeTreeBatchMovePanel
-            selectedNodes={selectedNodes}
-            nodes={visibleNodes}
-            targetNodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
-            sortMode={sortMode}
-            onMoved={() => {
-              clearSelection();
-              emitTreeChanged("nodes-batch-moved");
-            }}
-            onClose={() => setBatchMoving(false)}
-          />
-        )}
       </div>
+      {/* 放在滚动区外面：放在里面时，目录滚动后面板会停在可视区上方，看起来像没有反应。 */}
+      {movingNode && (
+        <MovePanel
+          node={movingNode}
+          nodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
+          sortMode={sortMode}
+          onMoved={() => void reload()}
+          onClose={() => setMovingNode(null)}
+        />
+      )}
+      {batchMoving && (
+        <KnowledgeTreeBatchMovePanel
+          selectedNodes={selectedNodes}
+          nodes={visibleNodes}
+          targetNodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
+          sortMode={sortMode}
+          onMoved={() => {
+            clearSelection();
+            emitTreeChanged("nodes-batch-moved");
+          }}
+          onClose={() => setBatchMoving(false)}
+        />
+      )}
 
       <KnowledgeTreeNodeMenu
         menu={menu}

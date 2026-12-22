@@ -69,6 +69,7 @@ import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { listenForMobileTaskWidgetOpen } from "@/lib/mobileTaskWidget";
 import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
+import { requestNewNoteTitleFocus } from "@/lib/noteTitleFocus";
 import {
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
   type KnowledgeTreeRevealNoteDetail,
@@ -728,14 +729,17 @@ function AppLayout() {
     return () => window.removeEventListener("nowen:open-settings", onOpen);
   }, []);
 
+  const activeNoteId = state.activeNote?.id;
   // 离线队列入队事件 → 把 syncStatus 切到 "queued"（让 UI 展示"已暂存"而非"已同步"）
   useEffect(() => {
-    const onQueued = () => {
+    const onQueued = (event: Event) => {
+      const noteId = (event as CustomEvent<{ noteId?: string } | undefined>).detail?.noteId;
+      if (noteId && noteId !== activeNoteId) return;
       actions.setSyncStatus("queued");
     };
     window.addEventListener("nowen:offline-queued", onQueued);
     return () => window.removeEventListener("nowen:offline-queued", onQueued);
-  }, [actions]);
+  }, [actions, activeNoteId]);
 
   useEffect(() => {
     const off = realtime.on("open", () => {
@@ -906,6 +910,7 @@ function AppLayout() {
     try {
       const { api } = await import("@/lib/api");
       const note = await api.createNote({ notebookId, title: t('common.untitledNote') });
+      requestNewNoteTitleFocus();
       markNewNoteForImmediateEdit(note.id);
       actions.setActiveNote(note);
       actions.setSelectedNotebook(notebookId);

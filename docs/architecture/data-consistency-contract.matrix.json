@@ -300,6 +300,22 @@
         { "file": "backend/tests/note-transfer-hardening.test.ts", "case": "DCC-004: folder execution rejects missing versions and any subtree change after preview" },
         { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-004: Android conflict center keeps both and resolves the original while offline" },
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-004: preserves the latest editor snapshot instead of overwriting a conflicting body" },
+        {
+          "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx",
+          "case": "DCC-004: manual save hands a conflict to conflict handling instead of overwriting the other device"
+        },
+        {
+          "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx",
+          "case": "DCC-004: manual save outside collaboration notices a newer remote body it never loaded"
+        },
+        {
+          "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts",
+          "case": "DCC-004: a confirmed save drops the older failed upload it contains, so replay cannot invent a conflict copy"
+        },
+        {
+          "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts",
+          "case": "DCC-004: a confirmed save keeps queued changes it does not contain"
+        },
         { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: opening a synced native note requests a refresh without saving the rendering" },
         { "file": "backend/tests/sync-v2-rest-realtime-notice.test.ts", "case": "DCC-004: unchanged computer save does not invalidate the Android edit base or bypass access and version checks" },
         { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-004: native keep both rolls back the copy on failure and rejects deleted or incomplete versions" },

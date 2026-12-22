@@ -8,7 +8,7 @@ import {
   isOfflineNoteSnapshot,
   markOfflineNoteSnapshot,
 } from "@/lib/offlineRead";
-import { dequeue, enqueue, getQueue, updateItem } from "@/lib/offlineQueue";
+import { dequeue, enqueue, getQueue, updateItem, type OfflineQueueItem } from "@/lib/offlineQueue";
 import { saveDraft } from "@/lib/draftStorage";
 import { beginNoteReceiptWrite, acknowledgeRestNoteReceipt, markNoteReceiptPending, markNoteReceiptError } from "@/lib/noteSyncReceipt";
 
@@ -69,11 +69,45 @@ function rememberConfirmedNote(note: unknown, noteId?: string): note is Note {
   return true;
 }
 
-function noteBodiesEqual(left: Partial<Note>, right: Partial<Note>): boolean {
+export function noteBodiesEqual(left: Partial<Note>, right: Partial<Note>): boolean {
   return left.title === right.title
     && left.content === right.content
     && left.contentText === right.contentText
     && left.contentFormat === right.contentFormat;
+}
+
+/** The last version this page knows the server had. */
+export function getConfirmedServerNote(noteId: string): Note | null {
+  return confirmedNotes.get(noteId) || null;
+}
+
+export function getQueuedNoteUpdates(noteId: string): OfflineQueueItem[] {
+  return getQueue().filter((item) => item.noteId === noteId && item.type === "updateNote");
+}
+
+// Added to every request on its way out; they are not part of what the user changed.
+const TRANSPORT_FIELDS = new Set(["version", "writeSource", "encryptedBlocksVersion"]);
+
+/**
+ * A confirmed whole-body save contains the older failed uploads of the same note. Replaying them later
+ * would only hit a version conflict and leave a conflict copy the user never made. An item that changed
+ * while the save was in flight, or that carries a field the save did not send, stays queued.
+ */
+export function discardSupersededNoteUpdates(
+  queuedBeforeSave: readonly OfflineQueueItem[],
+  data: NoteMutation,
+  baseVersion: number,
+): void {
+  if (typeof data.content !== "string" || queuedBeforeSave.length === 0) return;
+  const current = new Map(getQueue().map((item) => [item.id, item]));
+  for (const item of queuedBeforeSave) {
+    const now = current.get(item.id);
+    if (!now || !item.body || JSON.stringify(now.body) !== JSON.stringify(item.body)) continue;
+    if (!(Number(item.body.version) <= baseVersion)) continue;
+    const contained = Object.keys(item.body).every((field) =>
+      TRANSPORT_FIELDS.has(field) || data[field] !== undefined);
+    if (contained) dequeue(item.id);
+  }
 }
 
 function mutationMatchesNote(note: Partial<Note>, data: NoteMutation): boolean {
@@ -449,6 +483,7 @@ export function installNoteSyncSafety(): void {
     }
 
     const previousConfirmed = confirmedNotes.get(noteId) || null;
+    const queuedBeforeSave = getQueuedNoteUpdates(noteId);
     try {
       const updated = await originalUpdateNote(noteId, data as Partial<Note>);
       if (versioned && !isServerConfirmedNoteWrite(baseVersion, updated?.version)) {
@@ -465,6 +500,7 @@ export function installNoteSyncSafety(): void {
 
       clearOfflineNoteSnapshot(noteId);
       clearResolvedConflictArtifacts(noteId);
+      discardSupersededNoteUpdates(queuedBeforeSave, data, baseVersion);
       rememberConfirmedNote(updated, noteId);
       if (receiptRevision != null) acknowledgeRestNoteReceipt(noteId, receiptRevision, updated.version, typeof data.content === "string");
       return updated;
