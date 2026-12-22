@@ -32,7 +32,7 @@ export const BUILTIN_MODULES = defineModules({
   notifications: { labelKey: "sidebar.notifications", icon: Bell, offline: false, presets: ["office"] },
   favorites: { labelKey: "sidebar.favorites", icon: Star, feature: "favorites", offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
   files: { labelKey: "sidebar.fileManager", icon: FolderOpen, feature: "files", offline: true, presets: ["knowledge", "office"] },
-  diary: { labelKey: "sidebar.dailyRecords", icon: NotebookPen, feature: "diaries", offline: true, presets: ["personal"] },
+  diary: { labelKey: "sidebar.dailyRecords", icon: NotebookPen, load: () => import("@/components/DiaryCenter"), feature: "diaries", offline: true, presets: ["personal"] },
   tasks: { labelKey: "sidebar.tasks", icon: ListTodo, feature: "tasks", offline: true, presets: ["office", "personal"] },
   mindmaps: { labelKey: "sidebar.mindMaps", icon: BrainCircuit, load: () => import("@/components/MindMapEditor"), feature: "mindmaps", offline: true, presets: ["knowledge"] },
   "ai-chat": { labelKey: "sidebar.aiChat", icon: Sparkles, offline: false, presets: ["knowledge"] },

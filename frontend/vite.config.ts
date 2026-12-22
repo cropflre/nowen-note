@@ -145,10 +145,6 @@ export default defineConfig(({ mode }) => ({
         replacement: path.resolve(__dirname, "./src/components/LazyTaskCenterRuntime.tsx"),
       },
       {
-        find: /^@\/components\/DiaryCenter$/,
-        replacement: path.resolve(__dirname, "./src/components/LazyDiaryCenterRuntime.tsx"),
-      },
-      {
         find: /^@\/components\/FileManager$/,
         replacement: path.resolve(__dirname, "./src/components/LazyFileManagerRuntime.tsx"),
       },
