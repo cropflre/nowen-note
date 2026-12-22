@@ -8,6 +8,7 @@ on:
       - "frontend/src/components/MobileKnowledgeTreePanel.tsx"
       - "frontend/src/components/KnowledgeTreePanel.tsx"
       - "frontend/src/hooks/useKnowledgeTreeReload.ts"
+      - "frontend/src/hooks/useVisibleViewport.ts"
       - "frontend/src/components/NoteList.tsx"
       - "frontend/src/components/noteList/**"
       - "frontend/src/components/KnowledgeTreeInlineRename.tsx"
@@ -69,6 +70,9 @@ jobs:
           src/components/__tests__/NoteListMobileTouch.test.ts
           src/components/__tests__/NoteListMobileWrites.test.tsx
           src/components/__tests__/NoteListNotebookPicker.test.tsx
+          src/components/__tests__/ContextMenu.viewport.test.tsx
+          src/components/__tests__/InlineCommentBridge.viewport.test.tsx
+          src/components/issues/__tests__/WorkspaceIssues.test.tsx
           src/lib/__tests__/noteManualSort.test.ts
           src/store/__tests__/appContextRenderCost.test.tsx
           src/components/__tests__/MobileKnowledgeTreePanel.test.ts

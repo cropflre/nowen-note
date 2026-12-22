@@ -163,7 +163,13 @@ describe("工作区议题界面", () => {
 
   it("Android 覆盖键盘时议题滚动区域使用可见高度", async () => {
     vi.stubGlobal("innerHeight", 800); await render(issue.id);
-    await act(async () => { document.documentElement.dataset.keyboard = "open"; document.documentElement.style.setProperty("--keyboard-height", "300px"); await new Promise((resolve) => setTimeout(resolve, 30)); });
+    await act(async () => {
+      document.documentElement.dataset.keyboard = "open";
+      document.documentElement.style.setProperty("--keyboard-height", "300px");
+      // 等待 MutationObserver 安排的下一帧，避免并发测试下固定延时先于布局更新结束。
+      await Promise.resolve();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    });
     expect(host.querySelector<HTMLElement>('[data-testid="workspace-issues"]')!.style.maxHeight).toBe("500px");
     expect(host.querySelector("textarea")).not.toBeNull();
   });

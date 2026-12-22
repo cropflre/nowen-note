@@ -27,18 +27,18 @@ export function NotebookTreeItem({
             aria-label={`${t(expanded ? "tasks.collapse" : "tasks.expand")} ${notebook.name}`}
             aria-expanded={expanded}
             onClick={() => setExpanded(value => !value)}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-tx-secondary hover:bg-app-hover focus-visible:ring-2 focus-visible:ring-accent-primary md:size-8"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-tx-secondary hover:bg-app-hover focus-visible:ring-2 focus-visible:ring-accent-primary md:[@media(pointer:fine)]:size-8"
           >
             {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           </button>
-        ) : parentPath === undefined && <span className="w-11 shrink-0 md:w-8" />}
+        ) : parentPath === undefined && <span className="w-11 shrink-0 md:[@media(pointer:fine)]:w-8" />}
         <button
           type="button"
           onClick={() => onSelect(notebook.id)}
           disabled={isCurrent}
           aria-pressed={isSelected}
           className={cn(
-            "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-accent-primary md:min-h-8",
+            "flex !min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-accent-primary md:[@media(pointer:fine)]:!min-h-8",
             isCurrent
               ? "opacity-50 cursor-not-allowed"
               : isSelected

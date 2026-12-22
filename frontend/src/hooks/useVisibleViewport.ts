@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 
-function readVisibleViewport() {
+function readVisibleViewport(layoutHeight = window.innerHeight) {
   const viewport = window.visualViewport;
   const top = viewport?.offsetTop ?? 0;
   const html = document.documentElement;
   const keyboardHeight = html.dataset.keyboard === "open"
     ? Math.max(0, Number.parseFloat(html.style.getPropertyValue("--keyboard-height")) || 0)
     : 0;
-  // 浏览器使用可视视口；Android adjustNothing 模式还需扣除覆盖在 WebView 上的键盘。
-  // 两者取较小的底边，避免原生事件与视口事件同时到达时重复避让。
-  const bottom = Math.min(top + (viewport?.height ?? window.innerHeight), window.innerHeight - keyboardHeight);
+  // 部分 Android WebView 已随键盘缩小 innerHeight。用聚焦前的高度计算键盘上沿，
+  // 再与实际视口取交集，兼容键盘覆盖、窗口缩小和仅 visualViewport 缩小三种情况。
+  const bottom = Math.min(
+    top + (viewport?.height ?? window.innerHeight),
+    keyboardHeight ? Math.min(window.innerHeight, layoutHeight - keyboardHeight) : window.innerHeight,
+  );
   return {
     top,
     left: viewport?.offsetLeft ?? 0,
@@ -24,8 +27,20 @@ export function useVisibleViewport(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let frame = 0;
+    let layoutWidth = window.innerWidth;
+    let layoutHeight = window.innerHeight;
+    const captureLayout = () => {
+      if (document.documentElement.dataset.keyboard !== "open") layoutHeight = window.innerHeight;
+    };
     const update = () => {
-      const next = readVisibleViewport();
+      // 旋转后不能复用旧方向的高度。仅高度缩小时保留基准，resize 可能早于键盘通知。
+      if (layoutWidth !== window.innerWidth) {
+        layoutWidth = window.innerWidth;
+        layoutHeight = window.innerHeight;
+      } else if (window.innerHeight > layoutHeight) {
+        layoutHeight = window.innerHeight;
+      }
+      const next = readVisibleViewport(layoutHeight);
       setBounds((previous) => previous.top === next.top && previous.left === next.left
         && previous.width === next.width && previous.height === next.height ? previous : next);
     };
@@ -36,6 +51,7 @@ export function useVisibleViewport(enabled: boolean) {
     const viewport = window.visualViewport;
     const observer = new MutationObserver(schedule);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-keyboard"] });
+    document.addEventListener("focusin", captureLayout);
     window.addEventListener("resize", schedule);
     viewport?.addEventListener("resize", schedule);
     viewport?.addEventListener("scroll", schedule);
@@ -43,6 +59,7 @@ export function useVisibleViewport(enabled: boolean) {
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      document.removeEventListener("focusin", captureLayout);
       window.removeEventListener("resize", schedule);
       viewport?.removeEventListener("resize", schedule);
       viewport?.removeEventListener("scroll", schedule);

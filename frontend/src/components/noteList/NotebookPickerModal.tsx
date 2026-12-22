@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Folder, FolderInput, Loader2, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useVisibleViewport } from "@/hooks/useVisibleViewport";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import type { Notebook } from "@/types";
@@ -67,6 +68,8 @@ function NotebookPicker({ notebooks, onPick, onClose, move }: PickerProps) {
   }, []);
 
   const title = move?.title ?? t("common.selectNotebook");
+  // 横屏键盘可能只留下一两行高度，将关闭、搜索和确认合并到一行，保留可滚动的目录区。
+  const compact = viewport.height < 300;
   const Icon = move ? FolderInput : Folder;
   const rowProps = { selectedId, currentNotebookId: move?.currentNotebookId, onSelect: setSelectedId };
   return (
@@ -83,31 +86,38 @@ function NotebookPicker({ notebooks, onPick, onClose, move }: PickerProps) {
       <div
         className="pointer-events-none flex h-full items-end justify-center pt-[var(--safe-area-top)] md:items-center md:p-4"
       >
-        <div className="pointer-events-auto flex max-h-full w-full flex-col overflow-hidden rounded-t-2xl border border-app-border bg-app-elevated pb-[var(--safe-area-bottom)] shadow-2xl md:max-w-[380px] md:rounded-xl md:pb-0">
-          <div className="flex shrink-0 items-center gap-2 px-4 py-1">
-            <Icon size={18} className="shrink-0 text-accent-primary" />
-            <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
+        <div className={cn(
+          "pointer-events-auto max-h-full w-full overflow-hidden rounded-t-2xl border border-app-border bg-app-elevated pb-[var(--safe-area-bottom)] shadow-2xl md:max-w-[380px] md:rounded-xl md:pb-0",
+          compact ? "grid grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)]" : "flex flex-col",
+        )}>
+          <div className={cn("flex shrink-0 items-center gap-2 py-1", compact ? "pl-1" : "px-4")}>
+            {!compact && <>
+              <Icon size={18} className="shrink-0 text-accent-primary" />
+              <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
+            </>}
             <button type="button" aria-label={t("common.close")} disabled={submitting} onClick={onClose}
-              className="flex size-11 shrink-0 items-center justify-center rounded-lg text-tx-secondary hover:bg-app-hover focus-visible:ring-2 focus-visible:ring-accent-primary md:size-8">
+              className="flex size-11 shrink-0 items-center justify-center rounded-lg text-tx-secondary hover:bg-app-hover focus-visible:ring-2 focus-visible:ring-accent-primary md:[@media(pointer:fine)]:size-8">
               <X size={18} />
             </button>
           </div>
           {viewport.height >= 360 && (
             <p className="shrink-0 truncate px-4 pb-2 text-xs text-tx-secondary">{move?.description ?? t("common.selectNotebookHint")}</p>
           )}
-          <div className="mx-3 mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-app-border bg-app-bg pl-3 focus-within:border-accent-primary">
+          <div className={cn("flex shrink-0 items-center gap-2 rounded-lg border border-app-border bg-app-bg pl-3 focus-within:border-accent-primary",
+            compact ? "my-auto" : "mx-3 mb-2")}>
             <Search size={16} className="shrink-0 text-tx-tertiary" />
             <input type="search" value={query} onChange={event => setQuery(event.target.value)}
               aria-label={t("fileExplorer.searchFolders")} placeholder={t("fileExplorer.searchFolders")}
-              className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none md:h-9 md:text-sm [&::-webkit-search-cancel-button]:hidden" />
+              className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none md:[@media(pointer:fine)]:h-9 md:[@media(pointer:fine)]:text-sm [&::-webkit-search-cancel-button]:hidden" />
             {query && (
               <button type="button" aria-label={t("auditI18n.clearSearch")} onClick={() => setQuery("")}
-                className="flex size-11 shrink-0 items-center justify-center text-tx-secondary md:size-9">
+                className="flex size-11 shrink-0 items-center justify-center text-tx-secondary md:[@media(pointer:fine)]:size-9">
                 <X size={16} />
               </button>
             )}
           </div>
-          <div className="min-h-0 overflow-y-auto overscroll-contain border-y border-app-border p-2">
+          <div className={cn("min-h-0 overflow-y-auto overscroll-contain border-y border-app-border px-2",
+            compact ? "col-span-full row-start-2" : "py-2")}>
             {results ? results.map(({ notebook, parentPath }) => (
               <NotebookTreeItem key={notebook.id} notebook={notebook} parentPath={parentPath} depth={0} {...rowProps} />
             )) : tree.map(notebook => (
@@ -119,11 +129,11 @@ function NotebookPicker({ notebooks, onPick, onClose, move }: PickerProps) {
               </p>
             )}
           </div>
-          <div className="flex shrink-0 justify-end gap-2 px-4 py-2">
-            <Button variant="ghost" size="sm" className="min-h-11 flex-1 md:min-h-8 md:flex-none" disabled={submitting} onClick={onClose}>
+          <div className={cn("flex shrink-0 justify-end gap-2", compact ? "col-start-3 row-start-1 items-center px-2" : "px-4 py-2")}>
+            {!compact && <Button variant="ghost" size="sm" className="h-11 flex-1 md:[@media(pointer:fine)]:h-8 md:flex-none" disabled={submitting} onClick={onClose}>
               {t("common.cancel")}
-            </Button>
-            <Button size="sm" className="min-h-11 flex-1 gap-2 md:min-h-8 md:flex-none" disabled={!canSubmit}
+            </Button>}
+            <Button size="sm" className="h-11 flex-1 gap-2 md:[@media(pointer:fine)]:h-8 md:flex-none" disabled={!canSubmit}
               onClick={async () => {
                 if (!canSubmit) return;
                 setSubmitting(true);

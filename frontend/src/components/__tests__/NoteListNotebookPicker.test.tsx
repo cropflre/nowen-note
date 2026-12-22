@@ -113,6 +113,56 @@ describe("笔记列表的目录选择", () => {
     expect(pick).not.toHaveBeenCalled();
   });
 
+  it("横屏键盘压缩空间时收起标题行，保留搜索、关闭与确认，恢复后仍选中原目录", async () => {
+    const viewport = Object.assign(new EventTarget(), { width: 720, height: 360, offsetTop: 0, offsetLeft: 0 });
+    vi.stubGlobal("visualViewport", viewport);
+    const resize = (height: number) => act(async () => {
+      viewport.height = height;
+      viewport.dispatchEvent(new Event("resize"));
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    });
+    await move(folders);
+    const input = host.querySelector("input")!;
+    input.focus();
+    await search("beta / 草稿");
+    await resize(180);
+    expect(host.querySelector("h2")).toBeNull();
+    expect(host.querySelector("dialog")?.getAttribute("aria-label")).toBe("noteList.moveNote");
+    expect(host.querySelector('button[aria-label="common.close"]')).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    await act(async () => host.querySelector<HTMLButtonElement>("button[aria-pressed]")!.click());
+    expect(submit().disabled).toBe(false);
+    await resize(360);
+    expect(host.querySelector("h2")?.textContent).toBe("noteList.moveNote");
+    expect(input.value).toBe("beta / 草稿");
+    await act(async () => submit().click());
+    expect(pick).toHaveBeenCalledWith("two");
+  });
+
+  it("Android 先缩小 WebView 再通知键盘高度时，弹窗用满剩余高度", async () => {
+    const viewport = Object.assign(new EventTarget(), { width: 411, height: 905, offsetTop: 0, offsetLeft: 0 });
+    vi.stubGlobal("visualViewport", viewport);
+    vi.stubGlobal("innerHeight", 905);
+    const html = document.documentElement;
+    const settle = () => act(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    });
+    try {
+      await move(folders);
+      vi.stubGlobal("innerHeight", 608);
+      viewport.height = 608;
+      window.dispatchEvent(new Event("resize"));
+      await settle();
+      html.dataset.keyboard = "open";
+      html.style.setProperty("--keyboard-height", "297px");
+      await settle();
+      expect(host.querySelector("dialog")?.style.height).toBe("608px");
+    } finally {
+      delete html.dataset.keyboard;
+      html.style.removeProperty("--keyboard-height");
+    }
+  });
+
   it("键盘弹出时以可见视口定位，不重复扣除键盘高度", async () => {
     vi.stubGlobal("visualViewport", Object.assign(new EventTarget(), {
       width: 360, height: 320, offsetTop: 20, offsetLeft: 0,
