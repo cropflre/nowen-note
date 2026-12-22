@@ -6,12 +6,12 @@ import { BUILTIN_MODULES, type BuiltinModuleId } from "@/lib/builtinModules";
 import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
 
 // Kept across mounts, so returning to a module does not show the placeholder again.
-type Load = () => Promise<{ default: ComponentType<any> }>;
-const loaded = new Map<Load, LazyExoticComponent<ComponentType<any>>>();
+type Load = () => Promise<{ default: ComponentType<never> }>;
+const loaded = new Map<Load, LazyExoticComponent<ComponentType<object>>>();
 
 function lazyComponent(load: Load) {
   let component = loaded.get(load);
-  if (!component) loaded.set(load, component = lazy(load));
+  if (!component) loaded.set(load, component = lazy(load as () => Promise<{ default: ComponentType<object> }>));
   return component;
 }
 

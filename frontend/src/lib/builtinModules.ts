@@ -12,7 +12,7 @@ export interface BuiltinModule {
    * Downloads the page or dialog when it is first opened. It ships with the app, so Android and desktop read it
    * from the device. Modules without a loader are part of the note workspace, which is always loaded.
    */
-  load?: () => Promise<{ default: ComponentType<any> }>;
+  load?: () => Promise<{ default: ComponentType<never> }>;
   /** Workspace switch on the server that can turn the module off. */
   feature?: keyof WorkspaceFeatures;
   /** Works with the data on this device; the others need the server. */

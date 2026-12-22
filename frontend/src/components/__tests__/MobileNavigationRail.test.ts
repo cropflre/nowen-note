@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { BUILTIN_MODULES } from "@/lib/builtinModules";
+
 const source = (relativePath: string) => readFileSync(path.resolve(__dirname, relativePath), "utf8");
 
 describe("mobile navigation rail contract", () => {
@@ -47,10 +49,11 @@ describe("mobile navigation rail contract", () => {
   });
 
   it("shows the complete labeled shortcut rail in Android local mode", () => {
-    expect(railSource).toContain("const capabilityItems = localDeviceMode ? NAV_CONFIG : availableItems");
+    // 模块清单在 builtinModules.ts，侧栏只按用户的顺序登记和渲染。
+    expect(railSource).toContain("configurableItemById.set(id, { icon, labelKey, mode: id });");
     expect(railSource).not.toContain('item.mode === "favorites" || item.mode === "trash"');
     for (const mode of ["favorites", "files", "trash", "diary", "tasks", "mindmaps", "ai-chat", "shares"]) {
-      expect(railSource).toContain(`mode: "${mode}"`);
+      expect(BUILTIN_MODULES).toHaveProperty([mode]);
     }
     expect(railSource).toContain('t("sidebar.loginAndSync")');
   });
@@ -62,7 +65,7 @@ describe("mobile navigation rail contract", () => {
     expect(sidebarSource).toContain('window.dispatchEvent(new CustomEvent("nowen:open-settings"))');
     expect(appSource).toContain('window.addEventListener("nowen:open-settings", onOpen)');
     // 9618598c9 给设置弹窗加了直达「导航与模块」的参数，JSX 拆成多行；这里只守住打开与关闭。
-    expect(appSource).toMatch(/\{settingsOpen && \(?\s*<SettingsModal\s+defaultTab=\{settingsTab\}/);
+    expect(appSource).toMatch(/\{settingsOpen && \(?\s*<LoadOnDemand<SettingsModalProps>\s+id="settings"/);
     expect(appSource).toMatch(/onClose=\{\(\) => \{?\s*setSettingsOpen\(false\)/);
   });
 });

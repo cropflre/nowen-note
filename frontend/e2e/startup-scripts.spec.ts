@@ -33,7 +33,7 @@ test.beforeAll(async () => {
   expect(note.ok).toBe(true);
 });
 
-test.afterEach(({}, info) => { if (info.status !== info.expectedStatus) console.error(logs.slice(-4000)); });
+test.afterEach(() => { const info = test.info(); if (info.status !== info.expectedStatus) console.error(logs.slice(-4000)); });
 
 test.afterAll(async () => {
   server.kill();
