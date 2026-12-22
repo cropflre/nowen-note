@@ -2120,6 +2120,10 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         clearTimeout(debounceTimer.current);
         debounceTimer.current = null;
       }
+      if (previewDebounceRef.current !== null) {
+        clearTimeout(previewDebounceRef.current);
+        previewDebounceRef.current = null;
+      }
       view.destroy();
       collabUndoManagerRef.current?.destroy(); collabUndoManagerRef.current = null;
       viewRef.current = null;

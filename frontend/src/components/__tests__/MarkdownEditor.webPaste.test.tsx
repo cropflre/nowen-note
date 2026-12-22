@@ -186,6 +186,18 @@ describe("MarkdownEditor 网页图文粘贴", () => {
     vi.unstubAllGlobals();
   });
 
+  it("粘贴后立即退出编辑器会取消待执行的预览更新", async () => {
+    const scheduled = vi.spyOn(globalThis, "setTimeout");
+    const cancelled = vi.spyOn(globalThis, "clearTimeout");
+    await dispatchPaste({ text: "测试正文", html: "<p>测试正文</p>" });
+    const previews = scheduled.mock.calls.flatMap(([, delay], index) =>
+      delay === 200 ? [scheduled.mock.results[index].value] : [],
+    );
+    expect(previews.length).toBeGreaterThan(0);
+    await act(async () => root.render(null));
+    expect(cancelled).toHaveBeenCalledWith(previews.at(-1));
+  });
+
   it("粘贴整篇网页图文时同时保留正文排版与所有图片，并按默认设置本地化远端图", async () => {
     const event = await dispatchPaste({ text: ARTICLE_PLAIN, html: ARTICLE_HTML });
 
