@@ -7437,6 +7437,35 @@
     }
   },
   "preferences": {
+    "presets": {
+      "title": "Sidebar presets",
+      "hint": "Presets only change which entries the sidebar shows. Order and data stay the same, and hidden features still open from search, links and notifications.",
+      "current": "Current: {{name}}",
+      "undo": "Undo switch",
+      "custom": {
+        "name": "Custom"
+      },
+      "minimal": {
+        "name": "Minimal notes",
+        "description": "Just notes, favorites and trash"
+      },
+      "knowledge": {
+        "name": "Knowledge",
+        "description": "Adds files, mind maps and AI chat"
+      },
+      "office": {
+        "name": "Office",
+        "description": "Adds tasks, issues, files, shares and notifications"
+      },
+      "personal": {
+        "name": "Personal life",
+        "description": "Adds diary, tasks and finance"
+      },
+      "full": {
+        "name": "Everything",
+        "description": "Shows all 15 entries"
+      }
+    },
     "codeAndProtection": "Code blocks and protection",
     "toolbarAndEditing": "Toolbar and editing behavior",
     "title": "Preferences",

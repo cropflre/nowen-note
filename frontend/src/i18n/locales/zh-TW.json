@@ -7437,6 +7437,35 @@
     }
   },
   "preferences": {
+    "presets": {
+      "title": "側欄預設",
+      "hint": "只改變側欄顯示哪些入口，不改順序，也不刪除資料；隱藏的功能仍可從搜尋、連結和通知開啟。",
+      "current": "目前：{{name}}",
+      "undo": "復原切換",
+      "custom": {
+        "name": "自訂"
+      },
+      "minimal": {
+        "name": "極簡筆記",
+        "description": "只留筆記、收藏和回收站"
+      },
+      "knowledge": {
+        "name": "知識管理",
+        "description": "加上檔案、心智圖和 AI 問答"
+      },
+      "office": {
+        "name": "辦公協作",
+        "description": "加上任務、事項、檔案、分享和通知"
+      },
+      "personal": {
+        "name": "個人生活",
+        "description": "加上日記、任務和財務"
+      },
+      "full": {
+        "name": "全部功能",
+        "description": "顯示全部 15 個入口"
+      }
+    },
     "codeAndProtection": "程式碼區塊與保護",
     "toolbarAndEditing": "工具列與編輯體驗",
     "title": "使用偏好",

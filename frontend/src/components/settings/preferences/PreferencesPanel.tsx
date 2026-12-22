@@ -11,6 +11,7 @@ import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { NAVIGATION_MODULE_IDS, TASK_CENTER_OPTIONAL_MODULE_IDS } from "@/lib/navigationVisibility";
 import { formatTimeZonePreview, getTimeZoneSelectOptions } from "@/lib/timeZones";
 import { NavigationModulesGroup, TaskCenterModulesGroup } from "./NavigationModuleSettings";
+import { NavigationPresets, type NavigationPresetUndo } from "./NavigationPresets";
 import {
   navigationModuleAnchor,
   taskCenterModuleAnchor,
@@ -198,6 +199,7 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
   const [query, setQuery] = useState("");
   const [editingMoreOpen, setEditingMoreOpen] = useState(false);
   const [taskCenterOpen, setTaskCenterOpen] = useState(false);
+  const [presetUndo, setPresetUndo] = useState<NavigationPresetUndo | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -532,6 +534,8 @@ export default function PreferencesPanel({ isAdmin, relatedTabLabels, onOpenRela
         </div>
       ) : (
         <>
+          <NavigationPresets scope={accountScope} undo={presetUndo} onUndoChange={setPresetUndo} />
+
           <PreferenceGroup title={t("preferences.common")} scope={accountScope}>
             {noteTabsRow}
             {markdownRow}

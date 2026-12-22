@@ -7437,6 +7437,35 @@
     }
   },
   "preferences": {
+    "presets": {
+      "title": "사이드바 프리셋",
+      "hint": "사이드바에 표시할 항목만 바뀝니다. 순서와 데이터는 그대로이며, 숨긴 기능도 검색, 링크, 알림에서 열 수 있습니다.",
+      "current": "현재: {{name}}",
+      "undo": "전환 취소",
+      "custom": {
+        "name": "사용자 지정"
+      },
+      "minimal": {
+        "name": "미니멀 노트",
+        "description": "노트, 즐겨찾기, 휴지통만 표시"
+      },
+      "knowledge": {
+        "name": "지식 관리",
+        "description": "파일, 마인드맵, AI 채팅 추가"
+      },
+      "office": {
+        "name": "업무 협업",
+        "description": "작업, 이슈, 파일, 공유, 알림 추가"
+      },
+      "personal": {
+        "name": "개인 생활",
+        "description": "일기, 작업, 가계부 추가"
+      },
+      "full": {
+        "name": "모든 기능",
+        "description": "15개 항목 모두 표시"
+      }
+    },
     "codeAndProtection": "코드 블록 및 보호",
     "toolbarAndEditing": "도구 모음 및 편집 환경",
     "title": "환경 설정",

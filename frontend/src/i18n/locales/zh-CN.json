@@ -7437,6 +7437,35 @@
     }
   },
   "preferences": {
+    "presets": {
+      "title": "侧栏预设",
+      "hint": "只改变侧栏显示哪些入口，不改顺序，也不删除数据；隐藏的功能仍可从搜索、链接和通知打开。",
+      "current": "当前：{{name}}",
+      "undo": "撤销切换",
+      "custom": {
+        "name": "自定义"
+      },
+      "minimal": {
+        "name": "极简笔记",
+        "description": "只留笔记、收藏和回收站"
+      },
+      "knowledge": {
+        "name": "知识管理",
+        "description": "加上文件、思维导图和 AI 问答"
+      },
+      "office": {
+        "name": "办公协作",
+        "description": "加上任务、事项、文件、分享和通知"
+      },
+      "personal": {
+        "name": "个人生活",
+        "description": "加上日记、任务和财务"
+      },
+      "full": {
+        "name": "全部功能",
+        "description": "显示全部 15 个入口"
+      }
+    },
     "codeAndProtection": "代码块与保护",
     "toolbarAndEditing": "工具栏与编辑手感",
     "title": "使用偏好",

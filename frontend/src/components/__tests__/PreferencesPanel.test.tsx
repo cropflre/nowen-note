@@ -361,6 +361,44 @@ describe("导航与模块", () => {
   });
 });
 
+describe("侧栏预设", () => {
+  const current = () => query("[data-navigation-preset-current]")?.getAttribute("data-navigation-preset-current");
+  const preset = (id: string) => query(`[data-navigation-preset="${id}"]`);
+  const undo = () => query("[data-navigation-preset-undo]");
+
+  it("switches only visibility and restores the exact previous choice on undo", () => {
+    app.viewMode = "files";
+    const before = { ...DEFAULT_USER_PREFERENCES, hiddenNavigationModules: ["tasks", "notifications", "ai-memory"] as UserPreferences["hiddenNavigationModules"] };
+    store.set(before);
+    render();
+    expect(current()).toBe("custom");
+    expect(undo()).toBeNull();
+
+    click(preset("minimal"));
+    expect(store.setPref.mock.calls.map(([name]) => name)).toEqual(["hiddenNavigationModules"]);
+    expect(current()).toBe("minimal");
+    expect(app.setViewMode).toHaveBeenCalledWith("all");
+
+    openCategory("navigation");
+    click(query("[data-preferences-back]"));
+    click(undo());
+    expect(store.get()).toEqual(before);
+    expect(current()).toBe("custom");
+    expect(undo()).toBeNull();
+  });
+
+  it("shows custom after a manual change and no longer offers a stale undo", () => {
+    render();
+    click(preset("full"));
+    expect(undo()).not.toBeNull();
+    openCategory("navigation");
+    click(switchOf("navigation-module-finance"));
+    click(query("[data-preferences-back]"));
+    expect(current()).toBe("custom");
+    expect(undo()).toBeNull();
+  });
+});
+
 describe("编辑与阅读", () => {
   it("puts frequent options first and folds the rest", () => {
     render();

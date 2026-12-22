@@ -7437,6 +7437,35 @@
     }
   },
   "preferences": {
+    "presets": {
+      "title": "サイドバーのプリセット",
+      "hint": "サイドバーに表示する項目だけを変更します。順序やデータは変わらず、非表示の機能も検索、リンク、通知から開けます。",
+      "current": "現在：{{name}}",
+      "undo": "切り替えを元に戻す",
+      "custom": {
+        "name": "カスタム"
+      },
+      "minimal": {
+        "name": "ミニマルノート",
+        "description": "ノート、お気に入り、ゴミ箱のみ"
+      },
+      "knowledge": {
+        "name": "ナレッジ管理",
+        "description": "ファイル、マインドマップ、AI チャットを追加"
+      },
+      "office": {
+        "name": "オフィス",
+        "description": "タスク、課題、ファイル、共有、通知を追加"
+      },
+      "personal": {
+        "name": "プライベート",
+        "description": "日記、タスク、家計を追加"
+      },
+      "full": {
+        "name": "すべての機能",
+        "description": "15 項目すべてを表示"
+      }
+    },
     "codeAndProtection": "コードブロックと保護",
     "toolbarAndEditing": "ツールバーと編集操作",
     "title": "環境設定",
