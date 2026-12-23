@@ -4,6 +4,7 @@ import { v4 as uuid } from "uuid";
 import { getDb } from "../db/schema";
 import { syncReferences } from "../lib/attachmentRefs";
 import { createDeduplicatedAttachmentRow, findExistingDedupAttachment } from "../routes/attachments-core";
+import { unusedReplacedAttachments } from "./attachment-deletion-safety";
 import { deleteAttachmentObject, getUploadMonthPath, writeAttachmentObject } from "./attachment-storage";
 import { enqueueAttachment } from "./embedding-worker";
 import {
@@ -923,7 +924,7 @@ export async function importWeChatFavoritesPackageFromZipFile(
 
       if (origin && strategy === "update" && oldAttachments.length) {
         const newSet = new Set(createdAttachmentIds);
-        await removeAttachments(oldAttachments.filter((row) => !newSet.has(row.id)));
+        await removeAttachments(unusedReplacedAttachments(getDb(), oldAttachments.filter((row) => !newSet.has(row.id))));
         counts.updated++;
       } else {
         counts.imported++;

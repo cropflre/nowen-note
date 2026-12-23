@@ -9,6 +9,7 @@ import {
   getUploadMonthPath,
   writeAttachmentObject,
 } from "./attachment-storage";
+import { unusedReplacedAttachments } from "./attachment-deletion-safety";
 import { synchronizeRecoveredBlockAuthority } from "./blockAuthorityRecovery";
 import { ensureRoundTripImportLinksSchema } from "../db/roundtripImportLinksMigration";
 import {
@@ -1218,10 +1219,6 @@ export async function importRoundTripPackageSync(
       );
     }
 
-    for (const row of staleAttachmentRows) {
-      db.prepare("DELETE FROM attachments WHERE id = ?").run(row.id);
-    }
-
     for (const relation of model.noteTags) {
       const notePlan = notePlanBySource.get(relation.noteId);
       const tagId = tagIdMap.get(relation.tagId);
@@ -1229,8 +1226,9 @@ export async function importRoundTripPackageSync(
       db.prepare("INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(notePlan.targetId, tagId);
     }
 
-    for (const [noteId, content] of rewrittenByNote) {
-      if (content.includes("/api/attachments/")) syncAttachmentReferences(db, noteId, content);
+    for (const [noteId, content] of rewrittenByNote) syncAttachmentReferences(db, noteId, content);
+    for (const row of unusedReplacedAttachments(db, staleAttachmentRows)) {
+      db.prepare("DELETE FROM attachments WHERE id = ?").run(row.id);
     }
 
     const recovery = synchronizeRecoveredBlockAuthority(db, rewrittenByNote.keys());

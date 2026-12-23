@@ -969,7 +969,14 @@
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: a desktop permanent delete keeps a file the server still references" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: the recycle bin purge marks its sync delete as explicit" },
         { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" },
-        { "file": "backend/tests/attachment-interrupted-write.test.ts", "case": "DCC-007: 重写附件时磁盘写满，原来完好的文件保持不变，也不留下半截文件" }
+        { "file": "backend/tests/attachment-interrupted-write.test.ts", "case": "DCC-007: 重写附件时磁盘写满，原来完好的文件保持不变，也不留下半截文件" },
+        { "file": "backend/tests/folder-sync-attachment-replace.test.ts", "case": "DCC-007: 别的笔记正在引用旧附件时保留，不会变成打不开的文件" },
+        { "file": "backend/tests/folder-sync-attachment-replace.test.ts", "case": "DCC-007: 重复上传的附件共用一个文件，删掉旧记录时不能删文件" },
+        { "file": "backend/tests/folder-sync-attachment-replace.test.ts", "case": "DCC-007: 这篇笔记的历史版本还引用旧附件时保留，恢复旧版本后仍能打开" },
+        { "file": "backend/tests/roundtrip-import-batches.test.ts", "case": "DCC-007: 导入的附件已被别的笔记使用时不能撤销导入" },
+        { "file": "backend/tests/roundtrip-import-batches.test.ts", "case": "DCC-007: 撤销导入时，与别的附件共用的文件保留" },
+        { "file": "backend/tests/roundtrip-import-batches.test.ts", "case": "DCC-007: 备份包再次同步时，来源已去掉、但别的笔记正在用的附件保留" },
+        { "file": "backend/tests/wechat-favorites-import.test.ts", "case": "DCC-007: 重新导入更新收藏时，别的笔记正在用的旧附件保留" }
       ]
     },
     {

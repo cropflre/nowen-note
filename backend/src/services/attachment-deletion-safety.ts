@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { getDb } from "../db/schema";
-import { mindmapIdsUsingAttachment } from "./mindmapAttachments";
+import { extractAttachmentIdsFromContent } from "../lib/attachmentRefs";
+import { mindmapIdsUsingAttachment, mindmapsByAttachment } from "./mindmapAttachments";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const COPY_PAGE_SIZE = 20;
@@ -49,6 +50,35 @@ export function attachmentsKeptFromCleanup(db: Database.Database, candidates: st
     if (!candidateIds.has(photo) || kept.has(photo) || attachmentDeletionRisk(photo)) kept.add(video);
   }
   return kept;
+}
+
+/**
+ * 重新导入或重新同步同一篇笔记时，被新文件替换下来的旧附件里可以删的那些。写好新正文和引用登记之后调用。
+ * 别的笔记、脑图、分享还在用的留下，这篇笔记的历史版本要用的也留下。
+ */
+export function unusedReplacedAttachments<T extends { id: string }>(db: Database.Database, replaced: T[]): T[] {
+  const inHistory = db.prepare(`SELECT 1 FROM note_versions v JOIN attachments a ON a.noteId = v.noteId
+    WHERE a.id = ? AND instr(v.content, a.id) > 0 LIMIT 1`);
+  return replaced.filter(({ id }) => !attachmentDeletionRisk(id) && !inHistory.get(id));
+}
+
+/** 整批核对：这些附件里，除 ownNotes 以外还被笔记、脑图、流程图或有效分享使用的。 */
+export function attachmentsUsedOutside(db: Database.Database, ids: string[], ownNotes: ReadonlySet<string>): Set<string> {
+  const used = new Set<string>();
+  if (!ids.length) return used;
+  for (const { id, content } of db.prepare("SELECT id, content FROM notes WHERE instr(content, '/attachments/') > 0").iterate() as Iterable<{ id: string; content: string }>) {
+    if (!ownNotes.has(id)) for (const attachment of extractAttachmentIdsFromContent(content)) used.add(attachment);
+  }
+  // 加密笔记的正文看不到附件编号，只能看引用登记。
+  for (const { id, note } of db.prepare("SELECT attachmentId AS id, noteId AS note FROM attachment_references").iterate() as Iterable<{ id: string; note: string }>) {
+    if (!ownNotes.has(note)) used.add(id);
+  }
+  for (const id of mindmapsByAttachment(db).keys()) used.add(id);
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'file_shares'").get()) {
+    for (const { id } of db.prepare(`SELECT attachmentId AS id FROM file_shares WHERE isActive = 1
+      AND (expiresAt IS NULL OR datetime(expiresAt) > datetime('now'))`).all() as { id: string }[]) used.add(id);
+  }
+  return new Set(ids.filter((id) => used.has(id) || used.has(id.toLowerCase())));
 }
 
 /** Recheck inside the deletion transaction, including trashed and inaccessible notes and diagrams. */

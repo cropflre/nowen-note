@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -236,4 +237,54 @@ test("undo refuses to remove a note edited after the import", async () => {
     (db.prepare("SELECT COUNT(*) AS count FROM notes WHERE id = ?").get(importedNote!.id) as { count: number }).count,
     1,
   );
+});
+
+/** 来源笔记带一个附件，导出后作为副本导入；返回副本里的附件。 */
+async function importWithAttachment() {
+  await seed();
+  const { createNowenPackageExport, getDb, importNowenPackage } = await modules(), db = getDb();
+  const { writeAttachmentObject, readAttachmentObject } = await import("../src/services/attachment-storage");
+  const source = "11111111-1111-4111-8111-111111111111", content = "附件内容";
+  await writeAttachmentObject("2026/07/source.txt", Buffer.from(content), "text/plain");
+  db.prepare("INSERT INTO attachments (id, noteId, userId, filename, mimeType, size, path, hash) VALUES (?, 'batch-note', 'batch-user', '说明.txt', 'text/plain', ?, '2026/07/source.txt', ?)")
+    .run(source, Buffer.byteLength(content), createHash("sha256").update(content).digest("hex"));
+  db.prepare("UPDATE notes SET content = ? WHERE id = 'batch-note'").run(`[说明](/api/attachments/${source})`);
+  const pack = async () => (await createNowenPackageExport({ userId: "batch-user", workspaceId: null, packageKind: "nowen" })).buffer;
+  const imported = await importNowenPackage(await pack(), { userId: "batch-user", workspaceId: null, importMode: "new-root" });
+  assert.equal(imported.success, true, imported.errors?.join("; "));
+  const copy = db.prepare("SELECT a.id, a.path, a.noteId FROM attachments a JOIN notes n ON n.id = a.noteId WHERE n.notebookId = ?").get(imported.rootNotebookId) as { id: string; path: string; noteId: string };
+  const quote = () => db.prepare("INSERT INTO notes (id, userId, notebookId, title, content, contentFormat) VALUES ('quoting', 'batch-user', 'batch-root', '引用', ?, 'markdown')").run(`[说明](/api/attachments/${copy.id})`);
+  return { db, source, content, pack, imported, copy, quote, read: async (file: string) => (await readAttachmentObject(file))?.toString() };
+}
+
+test("DCC-007: 导入的附件已被别的笔记使用时不能撤销导入", async () => {
+  const { undoRoundTripImportBatchWithLinks } = await modules();
+  const { db, imported, copy, quote, content, read } = await importWithAttachment();
+  quote();
+  await assert.rejects(undoRoundTripImportBatchWithLinks("batch-user", imported.importBatch.id), (error: { code?: string }) => error.code === "IMPORT_BATCH_UNDO_CONFLICT");
+  assert.ok(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(copy.id));
+  assert.equal(await read(copy.path), content);
+});
+
+test("DCC-007: 撤销导入时，与别的附件共用的文件保留", async () => {
+  const { undoRoundTripImportBatchWithLinks } = await modules();
+  const { db, imported, copy, content, read } = await importWithAttachment();
+  db.prepare("INSERT INTO attachments (id, noteId, userId, filename, mimeType, size, path) VALUES ('shared-row', 'batch-note', 'batch-user', '说明.txt', 'text/plain', ?, ?)").run(Buffer.byteLength(content), copy.path);
+  assert.equal((await undoRoundTripImportBatchWithLinks("batch-user", imported.importBatch.id)).status, "undone");
+  assert.equal(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(copy.id), undefined);
+  assert.equal(await read(copy.path), content, "共用同一个文件的附件会打不开");
+});
+
+test("DCC-007: 备份包再次同步时，来源已去掉、但别的笔记正在用的附件保留", async () => {
+  const { importNowenPackage } = await modules();
+  const { db, source, pack, copy, quote, content, read } = await importWithAttachment();
+  quote();
+  db.prepare("DELETE FROM attachments WHERE id = ?").run(source);
+  db.prepare("UPDATE notes SET content = '去掉附件后的正文', contentText = '去掉附件后的正文' WHERE id = 'batch-note'").run();
+  const synced = await importNowenPackage(await pack(), { userId: "batch-user", workspaceId: null, importMode: "sync" });
+  assert.equal(synced.success, true, synced.errors?.join("; "));
+  assert.ok(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(copy.id), "引用它的笔记会打不开附件");
+  assert.equal(await read(copy.path), content);
+
+  db.prepare("DELETE FROM notes WHERE id = 'quoting'").run();
 });

@@ -6,6 +6,7 @@ import { v4 as uuid } from "uuid";
 import { getDb } from "../db/schema";
 import { ensureRoundTripImportBatchesSchema } from "../db/roundtripImportBatchesMigration";
 import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
+import { attachmentsUsedOutside } from "./attachment-deletion-safety";
 import {
   deleteAttachmentObject,
   readAttachmentObject,
@@ -599,6 +600,12 @@ async function validateUndoState(state: UndoState): Promise<string[]> {
     if (current && current !== expected) conflicts.push(`标签已在导入后发生变化：${id}`);
   }
 
+  const importedNotes = new Set([...state.created.noteIds, ...state.updated.notes.map((note) => String(note.row.id))]);
+  const attachmentNames = new Map(state.created.attachmentRows.map((row) => [String(row.id), String(row.filename)]));
+  for (const id of attachmentsUsedOutside(getDb(), [...attachmentNames.keys()], importedNotes)) {
+    conflicts.push(`导入的附件已被其他笔记、脑图或分享使用：${attachmentNames.get(id)}`);
+  }
+
   const createdNotebookSet = new Set(state.created.notebookIds);
   const createdNoteSet = new Set(state.created.noteIds);
   if (state.created.notebookIds.length) {
@@ -703,9 +710,12 @@ export async function undoRoundTripImportBatch(userId: string, batchId: string):
       const noteId = String(note.row.id || "");
       if (!noteId) continue;
       getDb().prepare("DELETE FROM note_tags WHERE noteId = ?").run(noteId);
-      getDb().prepare("DELETE FROM attachments WHERE noteId = ?").run(noteId);
+      const previous = new Set(note.attachments.map((attachment) => attachment.row.id));
+      const current = new Set((getDb().prepare("SELECT id FROM attachments WHERE noteId = ?").all(noteId) as { id: string }[]).map((row) => row.id));
+      for (const id of current) if (!previous.has(id)) getDb().prepare("DELETE FROM attachments WHERE id = ?").run(id);
       updateDynamic("notes", note.row);
-      for (const attachment of note.attachments) insertDynamic("attachments", attachment.row);
+      // 还在的附件只更新：删掉重建会连带删掉它的分享，以及别的笔记的引用登记。
+      for (const { row } of note.attachments) (current.has(String(row.id)) ? updateDynamic : insertDynamic)("attachments", row);
       for (const tagId of note.tagIds) getDb().prepare("INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(noteId, tagId);
     }
     for (const notebook of state.updated.notebooks) updateDynamic("notebooks", notebook);
@@ -733,7 +743,10 @@ export async function undoRoundTripImportBatch(userId: string, batchId: string):
     throw new RoundTripImportUndoError(`撤销失败：${message}`, "IMPORT_BATCH_UNDO_FAILED", 409);
   }
 
-  await Promise.all([...new Set(objectsToDelete)].map((item) => deleteAttachmentObject(item).catch(() => undefined)));
+  // 重复上传的附件共用同一个文件，还有记录在用就不能删。
+  const inUse = getDb().prepare("SELECT 1 FROM attachments WHERE path = ?");
+  const unused = [...new Set(objectsToDelete)].filter((item) => !inUse.get(item));
+  await Promise.all(unused.map((item) => deleteAttachmentObject(item).catch(() => undefined)));
   for (const note of state.updated.notes) {
     const noteId = String(note.row.id || "");
     if (noteId) syncAttachmentReferences(getDb(), noteId, String(note.row.content || ""));
