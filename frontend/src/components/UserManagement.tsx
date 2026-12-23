@@ -502,6 +502,7 @@ export default function UserManagement({ currentUserId }: { currentUserId: strin
             <ul className="divide-y divide-app-border/60">
               {users.map((u) => {
                 const isSelf = u.id === currentUserId;
+                const isOtherAdmin = u.role === "admin" && !isSelf;
                 return (
                   <li
                     key={u.id}
@@ -581,14 +582,15 @@ export default function UserManagement({ currentUserId }: { currentUserId: strin
                               personalImportEnabled: u.personalImportEnabled !== false,
                             })
                           }
-                          className="rounded-xl p-2 text-tx-secondary transition-all hover:bg-blue-500/12 hover:text-blue-600 dark:hover:text-blue-300"
+                          disabled={isOtherAdmin}
+                          className="rounded-xl p-2 text-tx-secondary transition-all hover:bg-blue-500/12 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:text-blue-300"
                           title={t("userManagement.edit")}
                         >
                           <Save className="h-3.5 w-3.5" />
                         </button>
                         <button
                           onClick={() => setResetPwd({ user: u, password: "", confirm: "" })}
-                          disabled={isSelf}
+                          disabled={isSelf || isOtherAdmin}
                           className="rounded-xl p-2 text-tx-secondary transition-all hover:bg-amber-500/12 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:text-amber-300"
                           title={t("userManagement.resetPassword")}
                         >
@@ -596,7 +598,7 @@ export default function UserManagement({ currentUserId }: { currentUserId: strin
                         </button>
                         <button
                           onClick={() => handleToggleDisabled(u)}
-                          disabled={isSelf}
+                          disabled={isSelf || isOtherAdmin}
                           className="rounded-xl p-2 text-tx-secondary transition-all hover:bg-app-hover hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-40"
                           title={u.isDisabled ? t("userManagement.enable") : t("userManagement.disable")}
                         >
@@ -604,7 +606,7 @@ export default function UserManagement({ currentUserId }: { currentUserId: strin
                         </button>
                         <button
                           onClick={() => openDeleteDialog(u)}
-                          disabled={isSelf}
+                          disabled={isSelf || isOtherAdmin}
                           className="rounded-xl p-2 text-tx-secondary transition-all hover:bg-rose-500/12 hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-40"
                           title={t("userManagement.delete")}
                         >

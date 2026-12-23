@@ -249,6 +249,9 @@ users.patch("/:id", requireAdmin, async (c) => {
     | { id: string; username: string; role: string; isDisabled: number }
     | undefined;
   if (!target) return c.json({ error: "用户不存在" }, 404);
+  if (target.role === "admin" && targetId !== currentUserId) {
+    return c.json({ error: "不能修改其他管理员的账号信息" }, 403);
+  }
 
   // H2: 高危字段变更（role、isDisabled）要求 sudo
   const isHighRisk = body.role !== undefined || body.isDisabled !== undefined;
@@ -437,9 +440,12 @@ users.post("/:id/reset-password", requireAdmin, async (c) => {
     return c.json({ error: "新密码长度至少为 6 位" }, 400);
   }
   const target = db
-    .prepare("SELECT id, username FROM users WHERE id = ?")
-    .get(targetId) as { id: string; username: string } | undefined;
+    .prepare("SELECT id, username, role FROM users WHERE id = ?")
+    .get(targetId) as { id: string; username: string; role: string } | undefined;
   if (!target) return c.json({ error: "用户不存在" }, 404);
+  if (target.role === "admin") {
+    return c.json({ error: "不能重置其他管理员的密码" }, 403);
+  }
 
   const hash = await bcrypt.hash(newPassword, 10);
   // C3: 改密后 bump tokenVersion，清理登录失败计数与账号锁
@@ -485,11 +491,15 @@ users.post("/:id/reset-password", requireAdmin, async (c) => {
  */
 users.get("/:id/data-summary", requireAdmin, (c) => {
   const db = getDb();
+  const currentUserId = c.req.header("X-User-Id") || "";
   const targetId = c.req.param("id");
-  const target = db.prepare("SELECT id, username FROM users WHERE id = ?").get(targetId) as
-    | { id: string; username: string }
+  const target = db.prepare("SELECT id, username, role FROM users WHERE id = ?").get(targetId) as
+    | { id: string; username: string; role: string }
     | undefined;
   if (!target) return c.json({ error: "用户不存在" }, 404);
+  if (target.role === "admin" && targetId !== currentUserId) {
+    return c.json({ error: "不能查看或删除其他管理员账号" }, 403);
+  }
 
   const count = (sql: string, ...p: any[]) =>
     (db.prepare(sql).get(...p) as { c: number }).c;
@@ -779,12 +789,7 @@ users.delete("/:id", requireAdmin, async (c) => {
   if (!target) return c.json({ error: "用户不存在" }, 404);
 
   if (target.role === "admin") {
-    const { c: adminCount } = db
-      .prepare("SELECT COUNT(*) as c FROM users WHERE role = 'admin'")
-      .get() as { c: number };
-    if (adminCount <= 1) {
-      return c.json({ error: "至少需要保留一个管理员" }, 400);
-    }
+    return c.json({ error: "不能删除其他管理员账号" }, 403);
   }
 
   // L3: 校验 transferTo 合法性

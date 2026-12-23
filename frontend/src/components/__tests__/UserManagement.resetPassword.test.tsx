@@ -120,4 +120,29 @@ describe("admin password reset", () => {
     expect(resetButton("boss").disabled).toBe(true);
     expect(resetButton("alice").disabled).toBe(false);
   });
+
+  it("disables all peer management actions for other admin accounts", async () => {
+    const peerAdmin = { id: "admin-2", username: "second_boss", role: "admin", isDisabled: 0 };
+    mocks.adminListUsers.mockResolvedValue([admin, peerAdmin, member]);
+    await render();
+
+    const rowOf = (username: string) => {
+      const row = [...host.querySelectorAll("li")].find((item) => item.textContent?.includes(`@${username}`));
+      expect(row).toBeDefined();
+      return row!;
+    };
+    const btn = (username: string, title: string) =>
+      rowOf(username).querySelector<HTMLButtonElement>(`button[title="${title}"]`)!;
+
+    expect(btn("second_boss", text.edit).disabled).toBe(true);
+    expect(btn("second_boss", text.resetPassword).disabled).toBe(true);
+    expect(btn("second_boss", text.disable).disabled).toBe(true);
+    expect(btn("second_boss", text.delete).disabled).toBe(true);
+
+    expect(btn("boss", text.edit).disabled).toBe(false);
+    expect(btn("alice", text.edit).disabled).toBe(false);
+    expect(btn("alice", text.resetPassword).disabled).toBe(false);
+    expect(btn("alice", text.disable).disabled).toBe(false);
+    expect(btn("alice", text.delete).disabled).toBe(false);
+  });
 });

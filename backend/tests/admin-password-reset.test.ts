@@ -3,6 +3,7 @@ import test from "node:test";
 import bcrypt from "bcryptjs";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../src/db/schema";
+import { signSudoToken } from "../src/lib/auth-security";
 import auth from "../src/routes/auth";
 import users from "../src/routes/users";
 
@@ -111,4 +112,55 @@ test("second verification stays rate limited, but only for the user guessing the
 
   const allowed = await postAuth("/sudo", { password: "admin-pass-other" }, { ...network, Authorization: `Bearer ${other}` });
   assert.equal(allowed.status, 200, await allowed.clone().text());
+});
+
+test("peer admins cannot reset password, edit profile/role/status, inspect delete summary, or delete another admin", async () => {
+  const adminA = addUser("peer_admin_a", "admin-a-pass", "admin");
+  const adminB = addUser("peer_admin_b", "admin-b-pass", "admin");
+  const sudoToken = signSudoToken(adminA, 0);
+  const before = getDb().prepare(`
+    SELECT username, email, displayName, role, isDisabled, passwordHash, tokenVersion FROM users WHERE id = ?
+  `).get(adminB);
+
+  const resetRes = await resetPassword(adminA, adminB, "hijacked-pass");
+  assert.equal(resetRes.status, 403);
+
+  const patchProfileRes = await users.request(`/${adminB}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-User-Id": adminA },
+    body: JSON.stringify({ username: "hijacked_admin_b", email: "hijack@example.com", displayName: "Hijacked" }),
+  });
+  assert.equal(patchProfileRes.status, 403);
+
+  const patchRoleRes = await users.request(`/${adminB}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-User-Id": adminA, "X-Sudo-Token": sudoToken },
+    body: JSON.stringify({ role: "user", isDisabled: true }),
+  });
+  assert.equal(patchRoleRes.status, 403);
+
+  const summaryRes = await users.request(`/${adminB}/data-summary`, {
+    method: "GET",
+    headers: { "X-User-Id": adminA },
+  });
+  assert.equal(summaryRes.status, 403);
+
+  const deleteRes = await users.request(`/${adminB}`, {
+    method: "DELETE",
+    headers: { "X-User-Id": adminA, "X-Sudo-Token": sudoToken },
+  });
+  assert.equal(deleteRes.status, 403);
+
+  const after = getDb().prepare(`
+    SELECT username, email, displayName, role, isDisabled, passwordHash, tokenVersion FROM users WHERE id = ?
+  `).get(adminB);
+  assert.deepEqual(after, before);
+
+  // Admin can still update their own display name
+  const selfPatchRes = await users.request(`/${adminA}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-User-Id": adminA },
+    body: JSON.stringify({ displayName: "Admin A Updated" }),
+  });
+  assert.equal(selfPatchRes.status, 200, await selfPatchRes.clone().text());
 });
