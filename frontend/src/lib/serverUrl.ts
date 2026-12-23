@@ -84,6 +84,14 @@ export function isLoopbackServerHostname(hostname: string): boolean {
 }
 
 /**
+ * 地址是否指向桌面端内置服务。它优先监听 57892，被占用时依次顺延到 57895（见 electron/main.js 的 getFreePort）；
+ * 浏览器插件也只在这几个端口上自动查找桌面端，与 packages/nowen-clipper/src/lib/localChannel.ts 保持一致。
+ */
+export function isDesktopServiceUrl(url: string | null | undefined): boolean {
+  return /^http:\/\/127\.0\.0\.1:5789[2-5]$/.test(normalizeServerBaseUrl(url));
+}
+
+/**
  * 目标是明文 HTTP 且不在本机时返回 true：密码、登录令牌和笔记正文都会以明文经过网络。
  * 本机回环地址（含 *.localhost）的流量不离开设备，不算在内。
  */

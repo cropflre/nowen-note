@@ -99,6 +99,27 @@ describe("账号登录历史列表", () => {
     expect(host.textContent).toContain("auth.loginHistory.reauth");
   });
 
+  it("登录页已有本机入口时，不再列出内置 desktop 账号和它的回环地址", async () => {
+    const account = { userId: "u", displayName: "", avatarUrl: "", lastUsedAt: 1, requiresReauth: false };
+    const bridge = (window as unknown as { nowenDesktop: { accountHistory: DesktopAccountHistoryAPI } }).nowenDesktop;
+    bridge.accountHistory.list = vi.fn(async () => [
+      { ...account, id: "built-in", serverUrl: "http://127.0.0.1:57892", username: "desktop" },
+      { ...account, id: "old-port", serverUrl: "http://127.0.0.1:57893", username: "desktop" },
+      { ...account, id: "local-other", serverUrl: "http://127.0.0.1:57892", username: "alice" },
+      { ...account, id: "remote", serverUrl: "https://nas.example.com", username: "desktop" },
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const names = () => Array.from(host.querySelectorAll("[data-account-login-history] .text-xs.text-tx-tertiary")).map((el) => el.textContent);
+
+    await act(async () => root?.render(<AccountLoginHistoryList hideLocalDesktopAccount />));
+    expect(names()).toEqual(["@alice · 127.0.0.1:57892", "@desktop · nas.example.com"]);
+
+    await act(async () => root?.render(<AccountLoginHistoryList />));
+    expect(names()).toHaveLength(4);
+  });
+
   it("可单独删除一条历史记录", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const host = document.createElement("div");

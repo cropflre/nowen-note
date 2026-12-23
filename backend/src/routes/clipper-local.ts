@@ -45,7 +45,14 @@ export function createClipperRouters(notify: (id: string, message: PairMessage) 
   const channel = new Hono();
   const management = new Hono();
   let pending:
-    { requestId: string; userId: string; expiresAt: number; finish: (approved: boolean) => void } | undefined;
+    | {
+        requestId: string;
+        userId: string;
+        expiresAt: number;
+        message: PairMessage;
+        finish: (approved: boolean) => void;
+      }
+    | undefined;
 
   channel.post("/discover", async (c) => {
     const userId = desktopUser(c);
@@ -87,10 +94,11 @@ export function createClipperRouters(notify: (id: string, message: PairMessage) 
         if (pending?.requestId === requestId) pending = undefined;
         resolve(approved);
       }
-      pending = { requestId, userId, expiresAt, finish };
+      const message: PairMessage = { type: "clipper:pair", requestId, code: body.code, origin, expiresAt };
+      pending = { requestId, userId, expiresAt, message, finish };
       if (signal.aborted) return cancel();
       signal.addEventListener("abort", cancel, { once: true });
-      notify(userId, { type: "clipper:pair", requestId, code: body.code, origin, expiresAt });
+      notify(userId, message);
     });
     if (!accepted || Date.now() >= expiresAt || userId !== desktopUser(c)) {
       return c.json({ error: "未获授权或配对已超时，请在桌面端登录本地账号后重试" }, 403);
@@ -108,6 +116,12 @@ export function createClipperRouters(notify: (id: string, message: PairMessage) 
       return c.json({ error: "需要本机 desktop 账号登录" }, 403);
     }
     await next();
+  });
+  // The event is pushed once. A page that was still loading or reconnecting reads the request it missed here.
+  management.get("/pair", (c) => {
+    const waiting = pending && pending.userId === c.req.header("X-User-Id") && Date.now() < pending.expiresAt;
+    c.header("Cache-Control", "no-store");
+    return c.json({ request: waiting ? pending?.message : null });
   });
   management.post("/pair/:id", async (c) => {
     const body = await c.req.json().catch(() => null);

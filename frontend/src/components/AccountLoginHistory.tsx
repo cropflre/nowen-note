@@ -73,6 +73,7 @@ export function AccountLoginHistoryList({
   onRequiresReauth,
   onOpenSyncSettings,
   title,
+  hideLocalDesktopAccount = false,
 }: {
   className?: string;
   onBusyChange?: (busy: boolean) => void;
@@ -80,9 +81,14 @@ export function AccountLoginHistoryList({
   onRequiresReauth?: (account: AccountLoginHistoryItem, message?: string) => void;
   onOpenSyncSettings?: () => void;
   title?: string;
+  /** 登录页已有「直接在本机使用」入口时，不再把内置 desktop 账号和它的回环地址列出来。 */
+  hideLocalDesktopAccount?: boolean;
 }) {
   const { t } = useTranslation();
-  const [items, setItems] = useState<AccountLoginHistoryItem[]>([]);
+  const [savedItems, setItems] = useState<AccountLoginHistoryItem[]>([]);
+  const items = hideLocalDesktopAccount
+    ? savedItems.filter((item) => item.username !== "desktop" || !isLoopbackServerUrl(item.serverUrl))
+    : savedItems;
   const [activeSyncProfile, setActiveSyncProfile] = useState<SyncProfileSummary | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);

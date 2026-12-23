@@ -27,6 +27,7 @@ const { createTaskWidgetWindow } = require("./task-widget-window");
 const { createQuickNoteWindow } = require("./quick-note-window");
 const { attachEncryptedAutoLock } = require("./encrypted-notes-auto-lock");
 const { requestLocalAccountBootstrap } = require("./localAccountBootstrap");
+const { bringWindowToFront, clipperLaunchMode, withoutClipperArgs } = require("./clipper-launch");
 const { isPdfBufferValid, isPdfRenderReady } = require("./pdfExportGuard");
 const {
   setCredentialsPath,
@@ -152,12 +153,21 @@ if (!gotTheLock) {
   app.quit();
   process.exit(0);
 }
+
+// 浏览器剪藏的 Native Host 用 --clipper-background（只需要本地服务）或 --clipper-pair（要用户确认配对）启动本程序。
+const clipperLaunch = clipperLaunchMode(process.argv);
+// 后台启动时主窗口只加载不显示，直到用户或配对请求第一次把它带到前台。
+let keepMainWindowHidden = clipperLaunch === "background";
+
+/** 窗口还没创建时只取消后台启动，由 createWindow 在就绪后正常显示。 */
+function showMainWindow() {
+  keepMainWindowHidden = false;
+  return bringWindowToFront(mainWindow, app);
+}
+
 app.on("second-instance", (_event, argv) => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  }
+  // 本地服务随首个实例启动，后台唤起时不打断用户，也不能在同一数据库上再起一个后端
+  if (clipperLaunchMode(argv) !== "background") showMainWindow();
   // 二次启动时传入的 .md 文件转发给现有窗口
   handleArgv(argv, () => mainWindow);
 });
@@ -1256,15 +1266,27 @@ function createWindow() {
   registerTextContextMenu(mainWindow, Menu, {
     getLocale: () => (typeof app.getLocale === "function" ? app.getLocale() : "zh-CN"),
   });
-  if (restoredWindowState.maximized) mainWindow.maximize();
-  attachWindowStatePersistence(mainWindow, (windowState) => {
-    try {
-      writeSettings({ windowState });
-    } catch (error) {
-      console.warn("[window-state] persist failed:", error?.message || error);
-    }
-  });
+  const restoreWindowState = () => {
+    if (restoredWindowState.maximized) mainWindow.maximize();
+    attachWindowStatePersistence(mainWindow, (windowState) => {
+      try {
+        writeSettings({ windowState });
+      } catch (error) {
+        console.warn("[window-state] persist failed:", error?.message || error);
+      }
+    });
+  };
   let hasShownMainWindow = false;
+  if (keepMainWindowHidden) {
+    // maximize() 会让隐藏的窗口直接显示出来，推迟到托盘、Dock 或配对请求首次显示窗口时再恢复
+    mainWindow.once("show", () => {
+      keepMainWindowHidden = false;
+      hasShownMainWindow = true;
+      restoreWindowState();
+    });
+  } else {
+    restoreWindowState();
+  }
   let loadingErrorPage = false;
   let recoveringRenderer = false;
   const rendererRecoveryGate = createRendererRecoveryGate({
@@ -1273,12 +1295,17 @@ function createWindow() {
   });
   const revealMainWindow = (reason) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (hasShownMainWindow) return;
+    if (hasShownMainWindow || keepMainWindowHidden) return;
     hasShownMainWindow = true;
     closeSplash();
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+    if (clipperLaunch) {
+      // 由浏览器拉起的进程不在前台，普通的 show/focus 带不到最前面
+      bringWindowToFront(mainWindow, app);
+    } else {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
     console.log(
       `[main-window] reveal reason=${reason} url=${mainWindow.webContents.getURL()}`
     );
@@ -1787,7 +1814,9 @@ async function relaunchApp() {
   try { await stopBackend(); } catch { /* ignore */ }
   try { destroyTray(); } catch { /* ignore */ }
 
-  app.relaunch();
+  // 重启由用户在界面里触发，不能沿用剪藏启动参数，否则新进程会一直停在后台
+  if (clipperLaunch) app.relaunch({ args: withoutClipperArgs(process.argv.slice(1)) });
+  else app.relaunch();
   app.exit(0);
 }
 
@@ -2420,7 +2449,8 @@ function registerAppIpc() {
       mode: currentMode,
       runtime: currentRuntime,
       directRemote: Boolean(readSettings().directRemote),
-      localRuntimeAvailable: !isLiteOnlyBuild(),
+      // 外置开发后端没有本机托管的 desktop 账号，内置后端未启动时不能提供本地入口
+      localRuntimeAvailable: !isLiteOnlyBuild() && !(getDevelopmentBackendUrl() && !backendPort),
       localMigrationComplete: readSettings().liteMigrationStatus === "complete",
       localServerUrl: currentRuntime === "local" ? (getDevelopmentBackendUrl() || (backendPort ? `http://127.0.0.1:${backendPort}` : null)) : null,
       hideMenuBar: currentHideMenuBar,
@@ -2806,25 +2836,47 @@ ipcMain.handle("task:notify-permission", () => {
     return { ok: true };
   });
 
+  // 收到浏览器剪藏的配对请求时由页面调用：窗口可能在托盘、最小化或被浏览器挡住，用户看不到确认弹窗。
+  ipcMain.removeHandler("desktop:bring-to-front-for-pairing");
+  ipcMain.handle("desktop:bring-to-front-for-pairing", (event) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const raised = event.senderFrame === event.sender.mainFrame && !getIsQuitting() && showMainWindow();
+    return raised ? { ok: true } : { ok: false, error: "MAIN_WINDOW_UNAVAILABLE" };
+  });
+
   // Explicit return after logout. Never create, unlock or reset an account here.
+  // 失败时返回错误码，登录页据此说明原因，并决定是否提供「恢复本机账号」。
   ipcMain.removeHandler("desktop:resume-local-auth");
   ipcMain.handle("desktop:resume-local-auth", async (event) => {
-    if (assertMainWindowSender(event) || isLiteOnlyBuild() || currentRuntime !== "local" || !backendPort) return null;
     const serverUrl = getLocalLoginServerUrl();
+    // 等待确认和请求期间，窗口、运行时或端口都可能已经变化，每一步之后都要重新检查
+    const refuse = () => {
+      const reject = assertMainWindowSender(event);
+      if (reject) return reject;
+      if (isLiteOnlyBuild() || currentRuntime !== "local") return { ok: false, error: "LOCAL_RUNTIME_UNAVAILABLE" };
+      if (!serverUrl || getLocalLoginServerUrl() !== serverUrl) return { ok: false, error: "BACKEND_UNAVAILABLE" };
+      return null;
+    };
+    let refused = refuse();
+    if (refused) return refused;
     const { response } = await dialog.showMessageBox(mainWindow, {
-      type: "question", title: "使用本地模式", message: "使用本机托管的 desktop 账号进入本地空间？",
+      type: "question", title: "直接在本机使用", message: "使用本机托管的 desktop 账号进入本地空间？",
       buttons: ["取消", "进入本地空间"], defaultId: 0, cancelId: 0,
     });
     if (response !== 1) return { cancelled: true };
-    if (assertMainWindowSender(event) || currentRuntime !== "local" || getLocalLoginServerUrl() !== serverUrl) return null;
-    const result = await requestLocalAccountBootstrap(localApiRequest, getLocalAccountSecret(), false);
-    if (!result.account || result.account.user.username !== "desktop" || currentRuntime !== "local"
-      || getLocalLoginServerUrl() !== serverUrl || assertMainWindowSender(event)) return null;
-    localAuthCache = result.account;
+    refused = refuse();
+    if (refused) return refused;
+    const { account, reason } = await requestLocalAccountBootstrap(localApiRequest, getLocalAccountSecret(), false);
+    refused = refuse();
+    if (refused) return refused;
+    if (!account) return { ok: false, error: reason };
+    if (account.user.username !== "desktop") return { ok: false, error: "LOCAL_ACCOUNT_UNAVAILABLE" };
+    localAuthCache = account;
     localAuthBootstrapSucceeded = true;
     localAuthBootstrapError = null;
     writeSettings({ localLoginHintDismissed: true });
-    return { ...result.account, serverUrl };
+    return { ...account, serverUrl };
   });
 
   ipcMain.removeHandler("desktop:reset-local-auth");
@@ -3109,7 +3161,8 @@ app.whenReady().then(async () => {
       (currentMode === "lite" ? ` remoteUrl=${currentRemoteUrl}` : "")
   );
 
-  createSplash(
+  // 后台启动不弹闪屏，避免打断用户正在用的窗口
+  if (!keepMainWindowHidden) createSplash(
     currentRuntime === "remote"
       ? `正在连接 ${safeHost(currentRemoteUrl)}`
       : getDevelopmentBackendUrl()

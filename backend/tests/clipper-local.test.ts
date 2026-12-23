@@ -60,15 +60,32 @@ test("DCC-002 / DCC-006: desktop approval, personal import, isolation and revoca
   ]) {
     assert.equal((await connect(extra)).status, 403);
   }
+  const waitingRequest = async () => ((await (await manage("/pair", "GET")).json()) as any).request;
   const pair = async (approved: boolean) => {
+    assert.equal(await waitingRequest(), null);
     const waiting = connect();
     await new Promise((resolve) => setImmediate(resolve));
     assert.ok(requestId);
     const path = "/pair/" + requestId;
+    // The event is pushed once; a page that was not connected yet reads the same request here.
+    const { expiresAt, ...request } = await waitingRequest();
+    assert.deepEqual(request, { type: "clipper:pair", requestId, code: "123456", origin: headers.origin });
+    assert.ok(expiresAt > Date.now() && expiresAt <= Date.now() + 60_000);
+    for (const extra of [
+      { "X-Auth-Mode": "api-token" },
+      { "X-User-Id": "other" },
+      { host: "localhost.evil" },
+      { "x-forwarded-for": "127.0.0.1" },
+    ]) {
+      const refused = await manage("/pair", "GET", undefined, extra);
+      assert.equal(refused.status, 403);
+      assert.doesNotMatch(await refused.text(), /123456/);
+    }
     assert.equal((await manage(path, "POST", true, { "X-Auth-Mode": "api-token" })).status, 403);
     assert.equal((await manage(path, "POST", true, { "X-User-Id": "other" })).status, 403);
     assert.equal((await manage(path, "POST", approved)).status, 200);
     assert.equal((await manage(path, "POST", true)).status, 404);
+    assert.equal(await waitingRequest(), null);
     return waiting;
   };
   assert.equal((await pair(false)).status, 403);
@@ -85,6 +102,7 @@ test("DCC-002 / DCC-006: desktop approval, personal import, isolation and revoca
       env,
     );
   assert.equal((await scoped("/credentials")).status, 404);
+  assert.equal((await scoped("/pair")).status, 404);
   assert.equal((await scoped("/clip", { workspaceId: "team", content: "x" })).status, 400);
   const profile = createProfile(db, { name: "test", serverUrl: "https://sync.test" });
   switchActiveProfile(db, profile.id);

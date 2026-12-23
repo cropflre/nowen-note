@@ -57,34 +57,123 @@ test("bootstrap allows creation only when the database was absent before startup
   assert.equal(requests[0].body, null);
 });
 
-test("return after logout checks the window, runtime and confirmation, without account creation", async () => {
+// Runs the real resume handler; only the window checks, the dialog and the local HTTP call are replaced.
+function resumeHarness(overrides = {}) {
   const vm = require("node:vm");
   const start = source.indexOf('  ipcMain.handle("desktop:resume-local-auth",');
   const end = source.indexOf('\n  });', start);
-  let calls = 0, prompts = 0;
+  assert.ok(start >= 0 && end > start);
   const context = {
+    calls: 0, prompts: 0, settings: [],
     ipcMain: { handle: (_, handler) => { context.resume = handler; } },
     currentRuntime: "local", backendPort: 57892, mainWindow: {}, localAuthCache: null,
-    assertMainWindowSender: () => true, isLiteOnlyBuild: () => false,
-    getLocalLoginServerUrl: () => "http://127.0.0.1:57892", getLocalAccountSecret: () => "fake",
-    requestLocalAccountBootstrap, writeSettings() {},
-    dialog: { showMessageBox: async () => ({ response: prompts++ }) },
+    assertMainWindowSender: () => null, isLiteOnlyBuild: () => false,
+    getLocalLoginServerUrl: () => (context.backendPort ? `http://127.0.0.1:${context.backendPort}` : ""),
+    getLocalAccountSecret: () => "fake",
+    requestLocalAccountBootstrap, writeSettings: (patch) => context.settings.push(patch),
+    dialog: { showMessageBox: async () => { context.prompts++; return { response: 1 }; } },
     localApiRequest: async (route, body, headers) => {
-      calls++;
-      assert.equal(route, "/auth/desktop/bootstrap-local");
-      assert.equal(headers["X-Nowen-Desktop-Allow-Create"], "0");
+      context.calls++;
+      assert.equal(route, "/auth/desktop/bootstrap-local", "resuming must never reset the account");
+      assert.equal(headers["X-Nowen-Desktop-Allow-Create"], "0", "resuming must never create the account");
       return { status: 200, data: { user: { username: "desktop", role: "admin" }, token: "fresh" } };
     },
+    ...overrides,
   };
   vm.runInNewContext(source.slice(start, end + 6), context);
-  assert.equal(await context.resume({}), null);
+  return context;
+}
+
+test("return after logout checks the window, runtime and confirmation, without account creation", async () => {
+  const context = resumeHarness({
+    assertMainWindowSender: () => ({ ok: false, error: "UNTRUSTED_SENDER" }),
+    dialog: { showMessageBox: async () => ({ response: context.prompts++ }) },
+  });
+  assert.equal((await context.resume({})).error, "UNTRUSTED_SENDER");
   context.assertMainWindowSender = () => null;
   context.currentRuntime = "remote";
-  assert.equal(await context.resume({}), null);
+  assert.equal((await context.resume({})).error, "LOCAL_RUNTIME_UNAVAILABLE");
+  assert.equal(context.prompts, 0, "nothing is asked before the window and runtime are accepted");
   context.currentRuntime = "local";
   assert.equal((await context.resume({})).cancelled, true);
-  assert.equal(calls, 0);
-  assert.equal((await context.resume({})).token, "fresh");
+  assert.equal(context.calls, 0);
+  const resumed = await context.resume({});
+  assert.equal(resumed.token, "fresh");
+  assert.equal(resumed.serverUrl, "http://127.0.0.1:57892");
   assert.equal(context.localAuthCache.token, "fresh");
-  assert.equal(calls, 1);
+  assert.equal(context.calls, 1);
+});
+
+test("a refused return to the local account tells the login page why", async () => {
+  for (const [status, data, expected] of [
+    [409, { code: "LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN" }, "LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN"],
+    [409, { code: "LOCAL_ACCOUNT_NOT_FOUND" }, "LOCAL_ACCOUNT_NOT_FOUND"],
+    [403, { code: "LOCAL_ACCOUNT_DISABLED" }, "LOCAL_ACCOUNT_DISABLED"],
+    [423, { code: "ACCOUNT_LOCKED" }, "ACCOUNT_LOCKED"],
+    [403, { error: "forbidden" }, "HTTP_403"],
+    [200, { user: { username: "someone", role: "admin" }, token: "other" }, "LOCAL_ACCOUNT_UNAVAILABLE"],
+  ]) {
+    const context = resumeHarness({ localApiRequest: async () => ({ status, data }) });
+    const result = await context.resume({});
+    assert.deepEqual({ ...result }, { ok: false, error: expected });
+    assert.equal(context.localAuthCache, null);
+    assert.deepEqual(context.settings, []);
+  }
+  const offline = resumeHarness({ localApiRequest: async () => { throw new Error("connect ECONNREFUSED"); } });
+  assert.equal((await offline.resume({})).error, "BACKEND_UNAVAILABLE");
+  const stopped = resumeHarness({ backendPort: 0 });
+  assert.equal((await stopped.resume({})).error, "BACKEND_UNAVAILABLE");
+  assert.equal(stopped.prompts, 0);
+  const lite = resumeHarness({ isLiteOnlyBuild: () => true });
+  assert.equal((await lite.resume({})).error, "LOCAL_RUNTIME_UNAVAILABLE");
+});
+
+test("a session obtained while the window, runtime or port changed is never handed over", async () => {
+  const changes = {
+    UNTRUSTED_SENDER: (context) => { context.assertMainWindowSender = () => ({ ok: false, error: "UNTRUSTED_SENDER" }); },
+    LOCAL_RUNTIME_UNAVAILABLE: (context) => { context.currentRuntime = "remote"; },
+    BACKEND_UNAVAILABLE: (context) => { context.backendPort = 57893; },
+  };
+  for (const [expected, change] of Object.entries(changes)) {
+    const duringPrompt = resumeHarness();
+    duringPrompt.dialog = { showMessageBox: async () => { change(duringPrompt); return { response: 1 }; } };
+    assert.equal((await duringPrompt.resume({})).error, expected);
+    assert.equal(duringPrompt.calls, 0);
+
+    const duringRequest = resumeHarness();
+    duringRequest.localApiRequest = async () => {
+      change(duringRequest);
+      return { status: 200, data: { user: { username: "desktop", role: "admin" }, token: "fresh" } };
+    };
+    const result = await duringRequest.resume({});
+    assert.equal(result.error, expected);
+    assert.equal("token" in result, false);
+    assert.equal(duringRequest.localAuthCache, null);
+  }
+});
+
+test("the local entry is offered only when this process can run the local service", () => {
+  const vm = require("node:vm");
+  const start = source.indexOf('  ipcMain.handle("app:info",');
+  const end = source.indexOf('\n  });', start);
+  assert.ok(start >= 0 && end > start);
+  const info = ({ developmentUrl = "", lite = false, ...state }) => {
+    const context = {
+      ipcMain: { handle: (_, handler) => { context.info = handler; } },
+      assertMainWindowSender: () => null, isLiteOnlyBuild: () => lite, getDevelopmentBackendUrl: () => developmentUrl,
+      app: { getVersion: () => "1.6.7", getName: () => "Nowen Note" }, process: { platform: "darwin", arch: "arm64" },
+      isMicrosoftStorePackage: () => false, readSettings: () => ({}),
+      currentMode: "full", currentRuntime: "local", currentHideMenuBar: false, backendPort: 0, ...state,
+    };
+    vm.runInNewContext(source.slice(start, end + 6), context);
+    return context.info({});
+  };
+  const external = info({ developmentUrl: "http://127.0.0.1:3001" });
+  assert.equal(external.localRuntimeAvailable, false, "an external development backend has no managed desktop account");
+  assert.equal(external.localServerUrl, "http://127.0.0.1:3001");
+  assert.equal(info({ developmentUrl: "http://127.0.0.1:3001", backendPort: 57892 }).localRuntimeAvailable, true);
+  assert.equal(info({ backendPort: 57892 }).localRuntimeAvailable, true);
+  // A full build connected to a NAS has not started its backend yet and must still offer the first download.
+  assert.equal(info({ currentMode: "lite", currentRuntime: "remote" }).localRuntimeAvailable, true);
+  assert.equal(info({ lite: true, currentRuntime: "remote" }).localRuntimeAvailable, false);
 });

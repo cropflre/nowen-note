@@ -414,7 +414,15 @@ export interface NowenDesktopAPI {
   getLocalAuth?: () => Promise<{ token: string; refreshToken?: string; user: unknown } | null>;
   getLocalLoginHint?: () => Promise<DesktopLocalLoginHint | null>;
   completeLocalLoginHint?: (payload: { serverUrl: string; username: string }) => Promise<{ ok: boolean; reason?: string }>;
-  resumeLocalAuth?: () => Promise<{ serverUrl: string; token: string; refreshToken?: string; user: import("@/types").User } | { cancelled: true } | null>;
+  /** 失败时返回错误码，例如 LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN、BACKEND_UNAVAILABLE；旧版本主进程只返回 null。 */
+  resumeLocalAuth?: () => Promise<
+    | { serverUrl: string; token: string; refreshToken?: string; user: import("@/types").User }
+    | { cancelled: true }
+    | { ok: false; error: string }
+    | null
+  >;
+  /** 收到浏览器剪藏的配对请求时，把主窗口带到前台。旧版本 preload 没有此方法。 */
+  bringToFrontForPairing?: () => Promise<{ ok: boolean; error?: string }>;
   clearLocalAuth?: () => Promise<{ ok: boolean }>;
   resetLocalAuth?: () => Promise<{ ok: boolean; cancelled?: boolean; token?: string; refreshToken?: string; user?: unknown; error?: string }>;
   startLiteMigration?: (serverUrl: string, token: string, refreshToken?: string | null) => Promise<LiteMigrationResult>;
@@ -796,6 +804,10 @@ export async function resetDesktopLocalAuth(): Promise<{ ok: boolean; cancelled?
   const bridge = getBridge();
   if (!bridge?.resetLocalAuth) return { ok: false, reason: "not-supported" };
   return bridge.resetLocalAuth();
+}
+
+export async function bringToFrontForPairing(): Promise<void> {
+  await getBridge()?.bringToFrontForPairing?.();
 }
 
 export async function clearDesktopLocalAuth(): Promise<{ ok: boolean; reason?: string }> {

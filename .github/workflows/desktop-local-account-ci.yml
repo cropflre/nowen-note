@@ -18,6 +18,15 @@ on:
       - "frontend/src/lib/loginRequestDiagnostics.ts"
       - "frontend/src/lib/__tests__/loginRequestDiagnostics.test.ts"
       - "frontend/src/components/__tests__/LoginPageLocalDesktopLogin.test.tsx"
+      - "backend/src/routes/clipper-local.ts"
+      - "backend/tests/clipper-local.test.ts"
+      - "electron/clipper-launch.js"
+      - "electron/preload.js"
+      - "electron/__tests__/clipperLaunch.test.js"
+      - "frontend/src/components/settings/DesktopClipper.tsx"
+      - "frontend/src/components/__tests__/DesktopClipper.test.tsx"
+      - "frontend/src/lib/realtime.ts"
+      - "frontend/src/lib/__tests__/realtimeEndpoint.test.ts"
       - "frontend/src/i18n/locales/zh-CN.json"
       - "frontend/src/i18n/locales/en.json"
       - ".github/workflows/desktop-local-account-ci.yml"
@@ -36,6 +45,15 @@ on:
       - "frontend/src/lib/loginRequestDiagnostics.ts"
       - "frontend/src/lib/__tests__/loginRequestDiagnostics.test.ts"
       - "frontend/src/components/__tests__/LoginPageLocalDesktopLogin.test.tsx"
+      - "backend/src/routes/clipper-local.ts"
+      - "backend/tests/clipper-local.test.ts"
+      - "electron/clipper-launch.js"
+      - "electron/preload.js"
+      - "electron/__tests__/clipperLaunch.test.js"
+      - "frontend/src/components/settings/DesktopClipper.tsx"
+      - "frontend/src/components/__tests__/DesktopClipper.test.tsx"
+      - "frontend/src/lib/realtime.ts"
+      - "frontend/src/lib/__tests__/realtimeEndpoint.test.ts"
       - "frontend/src/i18n/locales/zh-CN.json"
       - "frontend/src/i18n/locales/en.json"
       - ".github/workflows/desktop-local-account-ci.yml"
@@ -59,11 +77,11 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --silent
       - name: Isolated local-account regression
-        run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/desktop-local-account-bootstrap.test.ts
+        run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/desktop-local-account-bootstrap.test.ts tests/clipper-local.test.ts
       - name: Backend typecheck
         run: npm run build:tsc
       - name: Electron startup contract
-        run: node --test ../electron/__tests__/localAccountBootstrap.test.js ../electron/__tests__/dataDir.test.js
+        run: node --test ../electron/__tests__/localAccountBootstrap.test.js ../electron/__tests__/dataDir.test.js ../electron/__tests__/clipperLaunch.test.js
 
   frontend:
     runs-on: ubuntu-latest
@@ -80,6 +98,6 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --silent
       - name: Login request diagnostic regression
-        run: npm run test:run -- src/lib/__tests__/loginRequestDiagnostics.test.ts src/components/__tests__/LoginPageLocalDesktopLogin.test.tsx
+        run: npm run test:run -- src/lib/__tests__/loginRequestDiagnostics.test.ts src/components/__tests__/LoginPageLocalDesktopLogin.test.tsx src/components/__tests__/DesktopClipper.test.tsx src/lib/__tests__/realtimeEndpoint.test.ts
       - name: Frontend production build
         run: npm run build

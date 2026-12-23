@@ -2,8 +2,10 @@ import React, { act } from "react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { discoverNowenApiPath, resolveWebSocketPathAfterLogin, setServerUrl } from "@/lib/api";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { consumePendingAccountReauth } from "@/lib/accountLoginHistory";
+import { discoverNowenApiPath, getServerUrl, resolveWebSocketPathAfterLogin, setServerUrl } from "@/lib/api";
+import { loadRememberedCredentials } from "@/lib/rememberLogin";
 import LoginPage from "../LoginPage";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -33,7 +35,7 @@ vi.mock("@/hooks/useSiteSettings", () => ({
 vi.mock("@/hooks/useCapacitor", () => ({ useKeyboardLayout: () => {} }));
 vi.mock("@/hooks/useKeyboardVisible", () => ({ useKeyboardVisible: () => ({ height: 0 }) }));
 vi.mock("@/components/AccountLoginHistory", () => ({ AccountLoginHistoryList: () => null }));
-vi.mock("@/lib/accountLoginHistory", () => ({ consumePendingAccountReauth: () => null }));
+vi.mock("@/lib/accountLoginHistory", () => ({ consumePendingAccountReauth: vi.fn(() => null) }));
 vi.mock("@/lib/rememberLogin", () => ({
   canPersistPassword: vi.fn(async () => false),
   loadRememberedCredentials: vi.fn(async () => null),
@@ -105,7 +107,7 @@ describe("桌面端本地登录信息提示", () => {
   it("退出后仅在用户点击本地模式时恢复 desktop 会话，不提交密码或清空队列", async () => {
     localStorage.setItem("nowen-prefer-cloud", "1");
     localStorage.setItem("nowen-offline-queue", "pending");
-    const resumeLocalAuth = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
+    const resumeLocalAuth = vi.fn().mockResolvedValueOnce({ ok: false, error: "BACKEND_UNAVAILABLE" }).mockResolvedValueOnce({
       serverUrl: localHint.serverUrl, token: "fresh", user: { username: "desktop", id: "local" },
     });
     Object.assign(window, { nowenDesktop: { isDesktop: true, resumeLocalAuth,
@@ -115,11 +117,12 @@ describe("桌面端本地登录信息提示", () => {
     root = createRoot(host);
     const onAccountLogin = vi.fn();
     await act(async () => root?.render(<LoginPage isClientMode onLogin={vi.fn()} onAccountLogin={onAccountLogin} />));
-    const button = () => Array.from(host.querySelectorAll("button")).find(el => el.textContent === "clipper.localMode");
-    await waitFor(() => expect(button()).toBeDefined());
+    const button = () => host.querySelector<HTMLButtonElement>("[data-local-desktop-entry] button");
+    await waitFor(() => expect(button()).not.toBeNull());
     expect(resumeLocalAuth).not.toHaveBeenCalled();
     expect(host.textContent).not.toContain(localHint.password);
     await act(async () => button()!.click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("auth.localEntry.unavailable");
     expect(localStorage.getItem("nowen-prefer-cloud")).toBe("1");
     expect(onAccountLogin).not.toHaveBeenCalled();
     await act(async () => button()!.click());
@@ -434,5 +437,342 @@ describe("桌面端本地登录信息提示", () => {
     expect(setServerUrl).not.toHaveBeenCalled();
     expect(localStorage.getItem("nowen-token")).toBe("previous-access-token");
     expect(localStorage.getItem("nowen-refresh-token")).toBe("previous-refresh-token");
+  });
+});
+
+describe("桌面完整版登录页：本机入口优先", () => {
+  const address = localHint.serverUrl;
+  const localSession = { serverUrl: address, token: "fresh", refreshToken: "fresh-refresh", user: { username: "desktop", id: "local" } };
+  let root: Root | null = null;
+  let host: HTMLElement;
+  let resumeLocalAuth: Mock;
+  let resetLocalAuth: Mock;
+  let onAccountLogin: Mock;
+  let onLogin: Mock;
+
+  const byText = (text: string) => Array.from(host.querySelectorAll("button")).find((el) => el.textContent?.includes(text));
+  const card = () => host.querySelector<HTMLButtonElement>("[data-local-desktop-entry] button");
+  const serverInput = () => host.querySelector<HTMLInputElement>('input[aria-label="server.addressLabel"]');
+  const field = (name: string) => host.querySelector<HTMLInputElement>(`input[autocomplete="${name}"]`);
+  const alertText = () => host.querySelector('[role="alert"]')?.textContent || "";
+  const click = (element: HTMLElement | null | undefined) => act(async () => element!.click());
+
+  async function type(input: HTMLInputElement, value: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  async function renderPage(info: Record<string, unknown> = {}) {
+    Object.assign(window, { nowenDesktop: { isDesktop: true, resumeLocalAuth, resetLocalAuth,
+      getAppInfo: async () => ({ runtime: "local", localRuntimeAvailable: true, localServerUrl: address, ...info }) } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root?.render(<LoginPage isClientMode onLogin={onLogin} onAccountLogin={onAccountLogin} />));
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    // 退出本机账号后就是这个状态：当前服务器仍是本机地址，并且不再自动登录
+    localStorage.setItem("nowen-prefer-cloud", "1");
+    localStorage.setItem("nowen-offline-queue", "pending");
+    vi.mocked(getServerUrl).mockReturnValue(address);
+    vi.mocked(setServerUrl).mockClear();
+    vi.mocked(consumePendingAccountReauth).mockReset().mockReturnValue(null);
+    vi.mocked(loadRememberedCredentials).mockReset().mockResolvedValue(null);
+    resumeLocalAuth = vi.fn(async () => localSession);
+    resetLocalAuth = vi.fn(async () => ({ ok: true, token: "recovered", refreshToken: "recovered-refresh", user: localSession.user }));
+    onAccountLogin = vi.fn();
+    onLogin = vi.fn();
+    vi.stubGlobal("scrollTo", vi.fn());
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      token: "token-password", user: { id: "local", username: "desktop" },
+    }), { status: 200, headers: { "Content-Type": "application/json" } })));
+  });
+
+  afterEach(() => {
+    if (root) act(() => root?.unmount());
+    root = null;
+    vi.mocked(getServerUrl).mockReturnValue("");
+    Reflect.deleteProperty(window, "nowenDesktop");
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    document.body.innerHTML = "";
+  });
+
+  it("首屏只突出本机入口，不显示本机地址，也不要求填写登录表单", async () => {
+    await renderPage();
+    expect(card()?.textContent).toContain("auth.localEntry.title");
+    expect(card()?.textContent).toContain("auth.localEntry.description");
+    expect(host.querySelector("form")).toBeNull();
+    expect(host.innerHTML).not.toContain("127.0.0.1");
+    // 只和远程服务器有关的提示不出现在首屏
+    for (const key of ["auth.clientNote", "auth.resetServer", "auth.defaultCredentials", "auth.registerTab"]) {
+      expect(host.textContent).not.toContain(key);
+    }
+    expect(byText("auth.localEntry.remoteTitle")?.getAttribute("aria-expanded")).toBe("false");
+    await click(card());
+    expect(onAccountLogin).toHaveBeenCalledWith("fresh", expect.objectContaining({ username: "desktop" }));
+    expect(localStorage.getItem("nowen-refresh-token")).toBe("fresh-refresh");
+  });
+
+  it("展开远程登录时不带入本机地址和本机账号密码", async () => {
+    vi.mocked(loadRememberedCredentials).mockResolvedValue({
+      serverUrl: address, username: "desktop", password: "local-only-password", hasPassword: true, autoLogin: false,
+    });
+    const { canPersistPassword } = await import("@/lib/rememberLogin");
+    vi.mocked(canPersistPassword).mockResolvedValueOnce(true);
+    await renderPage();
+    await click(byText("auth.localEntry.remoteTitle"));
+    expect(byText("auth.localEntry.remoteTitle")?.getAttribute("aria-expanded")).toBe("true");
+    expect(serverInput()?.value).toBe("");
+    expect(field("username")?.value).toBe("");
+    expect(field("current-password")?.value).toBe("");
+    // 远程登录仍走原来的提交流程
+    await type(serverInput()!, "https://nas.example.com");
+    await type(field("username")!, "alice");
+    await type(field("current-password")!, "remote-password");
+    await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await waitFor(() => expect(onLogin).toHaveBeenCalled());
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe("https://nas.example.com/api/auth/login");
+    // 可以再收起，回到只有本机入口的状态
+    await click(byText("auth.localEntry.remoteTitle"));
+    expect(host.querySelector("form")).toBeNull();
+  });
+
+  it("记住的是远程服务器时，展开后保留它的地址和账号", async () => {
+    const { canPersistPassword } = await import("@/lib/rememberLogin");
+    vi.mocked(canPersistPassword).mockResolvedValueOnce(true);
+    vi.mocked(loadRememberedCredentials).mockResolvedValue({
+      serverUrl: "https://nas.example.com", username: "alice", password: "remote-password", hasPassword: true, autoLogin: false,
+    });
+    await renderPage();
+    expect(host.querySelector("form")).toBeNull();
+    await click(byText("auth.localEntry.remoteTitle"));
+    expect(serverInput()?.value).toBe("https://nas.example.com");
+    expect(field("username")?.value).toBe("alice");
+    expect(field("current-password")?.value).toBe("remote-password");
+  });
+
+  it.each([
+    ["LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN", "auth.localEntry.requiresManualLogin"],
+    ["LOCAL_ACCOUNT_NOT_FOUND", "auth.localEntry.notFound"],
+    ["LOCAL_ACCOUNT_DISABLED", "auth.localEntry.disabled"],
+    ["ACCOUNT_LOCKED", "auth.localEntry.locked"],
+  ])("%s 说明原因并可原地恢复，恢复成功后直接进入工作台", async (error, message) => {
+    resumeLocalAuth.mockResolvedValue({ ok: false, error });
+    await renderPage();
+    expect(byText("auth.localEntry.recover")).toBeUndefined();
+    await click(card());
+    expect(alertText()).toContain(message);
+    expect(resetLocalAuth).not.toHaveBeenCalled();
+    expect(onAccountLogin).not.toHaveBeenCalled();
+
+    // 主进程弹窗里选了取消：什么都不改，仍可再次恢复
+    resetLocalAuth.mockResolvedValueOnce({ ok: false, cancelled: true });
+    await click(byText("auth.localEntry.recover"));
+    expect(onAccountLogin).not.toHaveBeenCalled();
+    expect(alertText()).toContain(message);
+    expect(localStorage.getItem("nowen-prefer-cloud")).toBe("1");
+
+    await click(byText("auth.localEntry.recover"));
+    expect(resetLocalAuth).toHaveBeenCalledTimes(2);
+    expect(onAccountLogin).toHaveBeenCalledWith("recovered", expect.objectContaining({ username: "desktop" }));
+    expect(setServerUrl).toHaveBeenLastCalledWith(address);
+    expect(localStorage.getItem("nowen-token")).toBe("recovered");
+    expect(localStorage.getItem("nowen-prefer-cloud")).toBeNull();
+    expect(localStorage.getItem("nowen-offline-queue")).toBe("pending");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("恢复失败时说明结果并保留重试入口和待处理写入，不显示内部错误或地址", async () => {
+    resumeLocalAuth.mockResolvedValue({ ok: false, error: "LOCAL_ACCOUNT_DISABLED" });
+    resetLocalAuth.mockResolvedValue({ ok: false, error: "connect ECONNREFUSED 127.0.0.1:43127" });
+    await renderPage();
+    await click(card());
+    await click(byText("auth.localEntry.recover"));
+    expect(alertText()).toContain("auth.localEntry.recoverFailed");
+    expect(host.innerHTML).not.toContain("127.0.0.1");
+    expect(byText("auth.localEntry.recover")).toBeDefined();
+    expect(onAccountLogin).not.toHaveBeenCalled();
+    expect(localStorage.getItem("nowen-offline-queue")).toBe("pending");
+  });
+
+  it.each(["BACKEND_UNAVAILABLE", "HTTP_403", "LOCAL_RUNTIME_UNAVAILABLE"])(
+    "%s 不是账号问题，不提供恢复按钮", async (error) => {
+      resumeLocalAuth.mockResolvedValue({ ok: false, error });
+      await renderPage();
+      await click(card());
+      expect(alertText()).toContain("auth.localEntry.unavailable");
+      expect(byText("auth.localEntry.recover")).toBeUndefined();
+      expect(card()?.disabled).toBe(false);
+    },
+  );
+
+  it("取消进入本地空间时不提示错误", async () => {
+    resumeLocalAuth.mockResolvedValue({ cancelled: true });
+    await renderPage();
+    await click(card());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(onAccountLogin).not.toHaveBeenCalled();
+  });
+
+  it("返回的不是当前本机服务的 desktop 会话时拒绝进入", async () => {
+    for (const session of [{ ...localSession, serverUrl: "http://127.0.0.1:9" }, { ...localSession, user: { id: "x", username: "someone" } }]) {
+      resumeLocalAuth.mockResolvedValueOnce(session);
+      await renderPage();
+      await click(card());
+      expect(alertText()).toContain("clipper.resumeError");
+      expect(onAccountLogin).not.toHaveBeenCalled();
+      expect(localStorage.getItem("nowen-token")).toBeNull();
+      act(() => root?.unmount());
+      root = null;
+      host.remove();
+    }
+  });
+
+  it("改过密码或开启两步验证的本机账号仍可用密码登录，不必恢复，也不用填地址", async () => {
+    resumeLocalAuth.mockResolvedValue({ ok: false, error: "LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN" });
+    await renderPage();
+    await click(card());
+    await click(byText("auth.localEntry.passwordLogin"));
+    expect(card()).toBeNull();
+    expect(serverInput()).toBeNull();
+    expect(host.innerHTML).not.toContain("127.0.0.1");
+    expect(field("username")?.value).toBe("desktop");
+    await type(field("current-password")!, "my-own-password");
+    await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await waitFor(() => expect(onLogin).toHaveBeenCalledWith("token-password", expect.any(Object)));
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`${address}/api/auth/login`);
+    expect(resetLocalAuth).not.toHaveBeenCalled();
+  });
+
+  it("本机密码不会带进远程登录，返回后远程表单保持原样", async () => {
+    const { canPersistPassword } = await import("@/lib/rememberLogin");
+    vi.mocked(canPersistPassword).mockResolvedValueOnce(true);
+    vi.mocked(loadRememberedCredentials).mockResolvedValue({
+      serverUrl: "https://nas.example.com", username: "alice", password: "remote-password", hasPassword: true, autoLogin: false,
+    });
+    await renderPage();
+    await click(byText("auth.localEntry.passwordLogin"));
+    expect(field("username")?.value).toBe("desktop");
+    expect(field("current-password")?.value).toBe("");
+    await type(field("current-password")!, "local-only-password");
+    await click(byText("common.back"));
+    expect(card()).not.toBeNull();
+    expect(host.querySelector("form")).toBeNull();
+    await click(byText("auth.localEntry.remoteTitle"));
+    expect(serverInput()?.value).toBe("https://nas.example.com");
+    expect(field("username")?.value).toBe("alice");
+    expect(field("current-password")?.value).toBe("remote-password");
+  });
+
+  it("用密码登录本机账号时，只回填这台电脑上记住的账号", async () => {
+    vi.mocked(loadRememberedCredentials).mockResolvedValue({
+      serverUrl: address, username: "alice", password: "alice-local", hasPassword: true, autoLogin: false,
+    });
+    await renderPage();
+    await click(byText("auth.localEntry.passwordLogin"));
+    expect(field("username")?.value).toBe("alice");
+    expect(field("current-password")?.value).toBe("alice-local");
+  });
+
+  it("本机数据里没有 desktop 账号时，不预填不存在的用户名", async () => {
+    resumeLocalAuth.mockResolvedValue({ ok: false, error: "LOCAL_ACCOUNT_NOT_FOUND" });
+    await renderPage();
+    await click(card());
+    await click(byText("auth.localEntry.passwordLogin"));
+    expect(field("username")?.value).toBe("");
+  });
+
+  it("端口变化后，旧端口上记住的 desktop 密码也不会填进远程表单", async () => {
+    const { canPersistPassword } = await import("@/lib/rememberLogin");
+    vi.mocked(canPersistPassword).mockResolvedValueOnce(true);
+    vi.mocked(loadRememberedCredentials).mockResolvedValue({
+      serverUrl: "http://127.0.0.1:57893", username: "desktop", password: "local-only-password", hasPassword: true, autoLogin: false,
+    });
+    await renderPage();
+    await click(byText("auth.localEntry.remoteTitle"));
+    expect(serverInput()?.value).toBe("");
+    expect(field("current-password")?.value).toBe("");
+  });
+
+  it("页面存储不随端口变化，上次的本机端口不会预填进远程表单", async () => {
+    localStorage.setItem("nowen-server-url-last", "http://127.0.0.1:57892");
+    await renderPage();
+    await click(byText("auth.localEntry.remoteTitle"));
+    expect(serverInput()?.value).toBe("");
+    expect(host.innerHTML).not.toContain("57892");
+  });
+
+  it("这台电脑上自己部署的服务不是内置服务，仍按远程服务器预填", async () => {
+    localStorage.setItem("nowen-server-url-last", "http://127.0.0.1:3001");
+    await renderPage();
+    await click(byText("auth.localEntry.remoteTitle"));
+    expect(serverInput()?.value).toBe("http://127.0.0.1:3001");
+  });
+
+  it("端口变化后，本机其他账号重新登录时用当前的本机地址", async () => {
+    vi.mocked(consumePendingAccountReauth).mockReturnValueOnce({ id: "a", serverUrl: "http://127.0.0.1:57892", username: "alice" });
+    await renderPage();
+    expect(serverInput()).toBeNull();
+    expect(field("username")?.value).toBe("alice");
+    await type(field("current-password")!, "alice-local");
+    await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await waitFor(() => expect(onLogin).toHaveBeenCalled());
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`${address}/api/auth/login`);
+  });
+
+  it("需要重新登录远程账号时直接展开远程表单", async () => {
+    vi.mocked(consumePendingAccountReauth).mockReturnValueOnce({ id: "a", serverUrl: "https://nas.example.com", username: "alice" });
+    await renderPage();
+    expect(card()).not.toBeNull();
+    expect(serverInput()?.value).toBe("https://nas.example.com");
+    expect(field("username")?.value).toBe("alice");
+    expect(alertText()).toContain("auth.loginHistory.sessionExpired");
+  });
+
+  it("需要重新登录的是本机 desktop 账号时，只提示从本机入口重新进入", async () => {
+    vi.mocked(consumePendingAccountReauth).mockReturnValueOnce({ id: "a", serverUrl: address, username: "desktop" });
+    await renderPage();
+    expect(host.querySelector("form")).toBeNull();
+    expect(alertText()).toContain("auth.localEntry.sessionExpired");
+    expect(byText("auth.localEntry.recover")).toBeUndefined();
+    expect(host.innerHTML).not.toContain("127.0.0.1");
+  });
+
+  it("需要重新登录的是本机其他账号时，直接进入本机密码登录且不显示地址", async () => {
+    vi.mocked(consumePendingAccountReauth).mockReturnValueOnce({ id: "a", serverUrl: address, username: "alice" });
+    await renderPage();
+    expect(serverInput()).toBeNull();
+    expect(field("username")?.value).toBe("alice");
+    expect(alertText()).toContain("auth.loginHistory.sessionExpired");
+    expect(host.innerHTML).not.toContain("127.0.0.1");
+  });
+
+  it.each([
+    ["外置开发后端没有托管账号", { localRuntimeAvailable: false }],
+    ["当前直接连接远程服务器", { runtime: "remote", localServerUrl: null }],
+  ])("%s 时不显示本机入口，保留原来的登录表单", async (_label, info) => {
+    await renderPage(info);
+    expect(card()).toBeNull();
+    expect(host.querySelector("form")).not.toBeNull();
+    expect(byText("auth.localEntry.remoteTitle")).toBeUndefined();
+  });
+
+  it("确认本机服务是否可用之前不闪现远程表单", async () => {
+    let resolve!: (info: unknown) => void;
+    Object.assign(window, { nowenDesktop: { isDesktop: true, resumeLocalAuth, resetLocalAuth,
+      getAppInfo: () => new Promise((done) => { resolve = done; }) } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root?.render(<LoginPage isClientMode onLogin={onLogin} />));
+    expect(host.querySelector("form")).toBeNull();
+    expect(card()).toBeNull();
+    await act(async () => resolve({ runtime: "remote", localRuntimeAvailable: true, localServerUrl: null }));
+    expect(host.querySelector("form")).not.toBeNull();
   });
 });

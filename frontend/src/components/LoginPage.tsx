@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Eye, EyeOff, Info, Loader2, Lock, Mail, User } from "lucide-react";
+import { ChevronDown, ChevronRight, HardDrive } from "lucide-react";
 import LanguageSelect from "@/components/LanguageSelect";
 import { useTranslation } from "react-i18next";
 import {
@@ -12,7 +13,14 @@ import {
   resolveWebSocketPathAfterLogin,
   setServerUrl,
 } from "@/lib/api";
-import { buildServerUrl, getResolvedApiBaseUrl, parseServerUrl, type ServerAddressParts } from "@/lib/serverUrl";
+import {
+  buildServerUrl,
+  getResolvedApiBaseUrl,
+  isDesktopServiceUrl,
+  isLoopbackServerHostname,
+  parseServerUrl,
+  type ServerAddressParts,
+} from "@/lib/serverUrl";
 import { fetchLoginRequest, LOGIN_ATTEMPT_TIMEOUT_MS, submitPasswordLogin } from "@/lib/loginRequest";
 import ServerAddressInput from "@/components/ServerAddressInput";
 import { useKeyboardLayout } from "@/hooks/useCapacitor";
@@ -36,7 +44,11 @@ import {
   type DesktopLocalLoginHint,
   type NowenDesktopAPI,
 } from "@/lib/desktopBridge";
-import { clearDesktopDirectRemote } from "@/lib/desktopLocalSession";
+import {
+  clearDesktopDirectRemote,
+  isLocalAccountBootstrapFailure,
+  needsLocalAccountRecovery,
+} from "@/lib/desktopLocalSession";
 
 interface LoginPageProps {
   onLogin: (token: string, user: any) => void;
@@ -52,6 +64,28 @@ type Mode = "login" | "register";
 type LoginStep = "password" | "twoFactor";
 /** 失败提示旁的唯一操作：连接故障重试，或打开原地址完成代理网关验证。 */
 type FailureAction = "retry" | "openWeb";
+/** 完整版桌面端登录页：首屏只有本机入口，远程登录在其下方展开，本机密码登录单独一屏。 */
+type DesktopLoginView = "home" | "remote" | "localPassword";
+
+/** 本机账号无法自动进入时，各错误码对应的说明。 */
+const LOCAL_ACCOUNT_FAILURE_KEYS: Record<string, string> = {
+  LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN: "auth.localEntry.requiresManualLogin",
+  LOCAL_ACCOUNT_NOT_FOUND: "auth.localEntry.notFound",
+  LOCAL_ACCOUNT_DISABLED: "auth.localEntry.disabled",
+  ACCOUNT_LOCKED: "auth.localEntry.locked",
+};
+
+/** 是否指向内置本地服务。端口被占用时会顺延，以前保存的端口可能和这次不同。 */
+function isLocalServiceUrl(url: string | null | undefined, localAddress: string | null): boolean {
+  if (!url || !localAddress) return false;
+  return isDesktopServiceUrl(url) || url.replace(/\/+$/, "").toLowerCase() === localAddress.toLowerCase();
+}
+
+/** 记住的账号是否属于内置本地服务；用过随机端口的旧记录只能靠 desktop 这个账号名识别。 */
+function belongsToLocalService(saved: { serverUrl: string; username: string }, localAddress: string | null): boolean {
+  return isLocalServiceUrl(saved.serverUrl, localAddress)
+    || (!!localAddress && saved.username === "desktop" && isLoopbackServerHostname(parseServerUrl(saved.serverUrl).host));
+}
 
 function isMobileNativeClientRuntime(): boolean {
   try {
@@ -115,8 +149,18 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   const isRegister = mode === "register";
   const isTwoFactorStep = loginStep === "twoFactor";
   const desktop = (window as Window & { nowenDesktop?: NowenDesktopAPI }).nowenDesktop;
-  const [localAddress, setLocalAddress] = useState("");
   const isDesktopClient = !!desktop?.isDesktop;
+  // null：正在确认内置本地服务是否可用；""：没有本机入口，沿用普通登录表单。
+  const [localAddress, setLocalAddress] = useState<string | null>(
+    () => (isClientMode && isDesktopClient && !!desktop?.resumeLocalAuth && !!desktop.getAppInfo ? null : ""),
+  );
+  const [desktopView, setDesktopView] = useState<DesktopLoginView>("home");
+  const [localBusy, setLocalBusy] = useState(false);
+  const [localFailure, setLocalFailure] = useState<{ message: string; code?: string } | null>(null);
+  const remoteCredentialsRef = useRef({ username: "", password: "" });
+  const isLocalPasswordLogin = !!localAddress && desktopView === "localPassword";
+  /** 普通登录表单：网页端、移动端、连接远程的桌面端，以及展开后的「连接远程服务器」。 */
+  const showServerLogin = localAddress === "" || (!!localAddress && desktopView === "remote");
   const isNativeMobileClient = isMobileNativeClientRuntime() && !isDesktopClient;
   const isMobileUgreenAddress = isNativeMobileClient && isUgreenRemoteAccessUrl(buildServerUrl(serverParts));
 
@@ -125,9 +169,12 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
     let cancelled = false;
     if (desktop?.resumeLocalAuth && desktop.getAppInfo) {
       void desktop.getAppInfo().then(info => {
-        if (!cancelled && info.runtime === "local" && info.localRuntimeAvailable !== false && info.localServerUrl
-          && /^http:\/\/127\.0\.0\.1:\d+$/.test(info.localServerUrl)) setLocalAddress(info.localServerUrl);
-      }).catch(() => {});
+        if (cancelled) return;
+        const address = info.runtime === "local" && info.localRuntimeAvailable !== false ? info.localServerUrl || "" : "";
+        setLocalAddress(/^http:\/\/127\.0\.0\.1:\d+$/.test(address) ? address : "");
+      }).catch(() => {
+        if (!cancelled) setLocalAddress("");
+      });
       return () => { cancelled = true; };
     }
     void getDesktopLocalLoginHint().then((hint) => {
@@ -167,6 +214,10 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   }, [setError, t]);
 
   const handleHistoryReauth = (account: AccountLoginHistoryItem, message?: string) => {
+    if (isLocalServiceUrl(account.serverUrl, localAddress)) {
+      openLocalPassword({ username: account.username, message: message || t("auth.loginHistory.sessionExpired") });
+      return;
+    }
     pendingReauthRef.current = { serverUrl: account.serverUrl, username: account.username };
     setServerParts(parseServerUrl(account.serverUrl));
     setServerUrl(account.serverUrl);
@@ -188,34 +239,48 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   };
 
   useEffect(() => {
-    if (!isClientMode) return;
-    const saved = getServerUrl() || localStorage.getItem("nowen-server-url-last") || "";
+    if (!isClientMode || localAddress === null) return;
+    // 本机地址由「直接在本机使用」负责，不预填进远程登录表单。
+    const saved = [getServerUrl(), localStorage.getItem("nowen-server-url-last")]
+      .find((url) => url && !isLocalServiceUrl(url, localAddress));
     if (saved) {
       setServerParts(parseServerUrl(saved));
       setRegisterConfigRefresh((n) => n + 1);
       return;
     }
     const isElectron = !!(window as any).nowenDesktop?.isDesktop;
-    if (isElectron && window.location.origin.startsWith("http")) {
+    if (!localAddress && isElectron && window.location.origin.startsWith("http")) {
       setServerParts(parseServerUrl(window.location.origin));
     }
-  }, [isClientMode]);
+  }, [isClientMode, localAddress]);
 
   useEffect(() => {
-    if (!isClientMode) return;
+    if (!isClientMode || localAddress === null) return;
     const pending = consumePendingAccountReauth();
     if (!pending) return;
+    const isLocal = isLocalServiceUrl(pending.serverUrl, localAddress);
+    if (isLocal && pending.username === "desktop") {
+      setLocalFailure({ message: t("auth.localEntry.sessionExpired") });
+      return;
+    }
     pendingReauthRef.current = pending;
+    if (isLocal) {
+      setDesktopView("localPassword");
+      setUsername(pending.username);
+      setError(t("auth.loginHistory.sessionExpired"));
+      return;
+    }
+    setDesktopView("remote");
     setServerParts(parseServerUrl(pending.serverUrl));
     setServerUrl(pending.serverUrl);
     setRegisterConfigRefresh((n) => n + 1);
     setUsername(pending.username);
     setMode("login");
     setError(t("auth.loginHistory.sessionExpired"));
-  }, [isClientMode, setError, t]);
+  }, [isClientMode, localAddress, setError, t]);
 
   useEffect(() => {
-    if (!isClientMode) return;
+    if (!isClientMode || localAddress === null) return;
     let cancelled = false;
     const serverEpochAtLoad = serverProbeEpochRef.current;
     void Promise.all([canPersistPassword(), loadRememberedCredentials()]).then(([supported, saved]) => {
@@ -233,14 +298,16 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
         saved?.serverUrl.replace(/\/+$/, "").toLowerCase() === pending.serverUrl.replace(/\/+$/, "").toLowerCase()
         && saved?.username === pending.username
       );
-      if (!saved || !matchesPending || serverEpochAtLoad !== serverProbeEpochRef.current) {
+      const isLocal = !!saved && belongsToLocalService(saved, localAddress);
+      if (!saved || !matchesPending || serverEpochAtLoad !== serverProbeEpochRef.current || (isLocal && !pending)) {
         // A user has started entering a different server while secure storage was loading.
         // Never silently replace their current address and associated credentials.
+        // 本机账号的密码也不会填进远程登录表单。
         setRememberMe(true);
         return;
       }
 
-      if (saved.serverUrl) {
+      if (saved.serverUrl && !isLocal) {
         setServerParts(parseServerUrl(saved.serverUrl));
         setServerUrl(saved.serverUrl);
         setRegisterConfigRefresh((n) => n + 1);
@@ -252,7 +319,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
       if (!cancelled) setRememberMe(false);
     });
     return () => { cancelled = true; };
-  }, [isClientMode]);
+  }, [isClientMode, localAddress]);
 
   useEffect(() => {
     let cancelled = false;
@@ -298,14 +365,14 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   }, []);
 
   const submitDisabled = useMemo(() => {
-    if (isLoading || isAuthorizingUgreen) return true;
+    if (isLoading || isAuthorizingUgreen || localBusy) return true;
     if (isTwoFactorStep) return false;
     // 绿联远程域名需要先在绿联网关页面完成认证；本地表单账号不会提交给网关。
     if (!isRegister && isMobileUgreenAddress) return false;
     if (!username.trim() || !password) return true;
     if (isRegister && !confirmPassword) return true;
     return false;
-  }, [confirmPassword, isAuthorizingUgreen, isLoading, isMobileUgreenAddress, isRegister, isTwoFactorStep, password, username]);
+  }, [confirmPassword, isAuthorizingUgreen, isLoading, isMobileUgreenAddress, isRegister, isTwoFactorStep, localBusy, password, username]);
 
   // 失焦只读取该服务器的注册开关，不做连接探测；提交登录不等待它。
   const handleServerBlur = (resolved: ServerAddressParts) => {
@@ -374,6 +441,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   const resolveBaseUrl = async (): Promise<string | null> => {
     if (!isClientMode) return getServerUrl();
     serverProbeEpochRef.current += 1;
+    if (isLocalPasswordLogin) return localAddress;
     const url = buildServerUrl(serverParts);
     if (!url) {
       setError(t("auth.serverAddressInvalid"));
@@ -431,30 +499,71 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
     setError("");
   };
 
-  const resumeDesktop = async () => {
+  const describeLocalFailure = (code?: string) => {
+    if (code && LOCAL_ACCOUNT_FAILURE_KEYS[code]) return t(LOCAL_ACCOUNT_FAILURE_KEYS[code]);
+    if (code && (code === "LOCAL_RUNTIME_UNAVAILABLE" || isLocalAccountBootstrapFailure(code))) return t("auth.localEntry.unavailable");
+    return t("clipper.resumeError");
+  };
+
+  /** 进入本机工作台。recover 会先由主进程弹窗确认，再把 desktop 账号恢复为本机托管，不删除笔记和附件。 */
+  const enterLocalWorkspace = async (recover = false) => {
     if (submitInFlightRef.current || !desktop?.resumeLocalAuth || !localAddress) return;
+    if (recover && !desktop.resetLocalAuth) return;
     submitInFlightRef.current = true;
-    setIsLoading(true);
+    setLocalBusy(true);
     setError("");
+    if (!recover) setLocalFailure(null);
+    const fail = (code?: string) => setLocalFailure((previous) => (recover
+      ? { code: previous?.code, message: t("auth.localEntry.recoverFailed") }
+      : { code, message: describeLocalFailure(code) }));
     try {
-      const result = await desktop.resumeLocalAuth();
-      if (result && "cancelled" in result) return;
-      if (!result?.token || result.serverUrl !== localAddress || result.user.username !== "desktop") {
-        setError(t("clipper.resumeError"));
+      const result = recover ? await desktop.resetLocalAuth!() : await desktop.resumeLocalAuth();
+      if (result && "cancelled" in result && result.cancelled) return;
+      if (!result || !("token" in result) || !result.token) {
+        fail(result && "error" in result ? result.error : undefined);
+        return;
+      }
+      const user = result.user as AuthUser | undefined;
+      if (user?.username !== "desktop" || ("serverUrl" in result && result.serverUrl !== localAddress)) {
+        fail();
         return;
       }
       serverProbeEpochRef.current++;
-      setServerUrl(result.serverUrl);
+      setServerUrl(localAddress);
       storeAuthTokens({ token: result.token, refreshToken: result.refreshToken ?? null });
       clearDesktopDirectRemote();
       localStorage.removeItem("nowen-prefer-cloud");
-      (onAccountLogin || onLogin)(result.token, result.user);
+      (onAccountLogin || onLogin)(result.token, user);
     } catch {
-      setError(t("clipper.resumeError"));
+      fail();
     } finally {
-      setIsLoading(false);
+      setLocalBusy(false);
       submitInFlightRef.current = false;
     }
+  };
+
+  /** 用密码登录本机账号：地址由桌面端提供，不需要填写；远程表单里已有的内容先收起来，返回时还原。 */
+  const openLocalPassword = (account?: { username: string; message: string }) => {
+    const epoch = ++serverProbeEpochRef.current;
+    remoteCredentialsRef.current = { username, password };
+    setDesktopView("localPassword");
+    switchMode("login");
+    setError(account?.message ?? "");
+    setUsername(account?.username ?? (localFailure?.code === "LOCAL_ACCOUNT_NOT_FOUND" ? "" : "desktop"));
+    void loadRememberedCredentials().then((saved) => {
+      if (!saved || epoch !== serverProbeEpochRef.current || !belongsToLocalService(saved, localAddress)) return;
+      if (account && saved.username !== account.username) return;
+      setUsername(saved.username);
+      setPassword(saved.password);
+    }).catch(() => {});
+  };
+
+  const closeLocalPassword = () => {
+    serverProbeEpochRef.current++;
+    setDesktopView("home");
+    setError("");
+    setUsername(remoteCredentialsRef.current.username);
+    setPassword(remoteCredentialsRef.current.password);
   };
 
   const handleAccountSwitched = (token: string, switchedUser: AuthUser) => {
@@ -779,20 +888,84 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
             <p className="mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
               {isTwoFactorStep
                 ? t("auth.twoFactor.prompt", { username: twoFactorUsername || username.trim() })
-                : isRegister ? t("auth.registerSubtitle") : isClientMode ? t("auth.subtitleClient") : t("auth.subtitle")}
+                : isRegister && showServerLogin ? t("auth.registerSubtitle")
+                : isLocalPasswordLogin ? t("auth.localEntry.passwordLogin")
+                : isClientMode && !localAddress ? t("auth.subtitleClient") : t("auth.subtitle")}
             </p>
           </div>
 
-          {!isTwoFactorStep && !isRegister && isClientMode && (
+          {!isTwoFactorStep && !isLocalPasswordLogin && localAddress && (
+            <div data-local-desktop-entry className="mb-5 space-y-3">
+              <button
+                type="button"
+                onClick={() => void enterLocalWorkspace()}
+                disabled={isLoading || isAuthorizingUgreen || localBusy}
+                className="group flex w-full items-center gap-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-4 text-left text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-6px_rgba(99,102,241,0.5)] transition-all hover:-translate-y-[1px] hover:from-indigo-500 hover:to-violet-500 active:translate-y-[0.5px] active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 dark:focus-visible:ring-offset-zinc-900"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-inset ring-white/20" aria-hidden="true">
+                  {localBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <HardDrive className="h-5 w-5" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{t("auth.localEntry.title")}</span>
+                  <span className="mt-0.5 block text-xs leading-5 text-white/90">{t("auth.localEntry.description")}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </button>
+
+              {localFailure && (
+                <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] px-3.5 py-3 text-sm leading-6 text-zinc-700 dark:text-zinc-200">
+                  <Info className="mt-1 h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words">{localFailure.message}</p>
+                    {desktop?.resetLocalAuth && needsLocalAccountRecovery(localFailure.code ?? "") && (
+                      <button
+                        type="button"
+                        onClick={() => void enterLocalWorkspace(true)}
+                        disabled={isLoading || isAuthorizingUgreen || localBusy}
+                        className="mt-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-zinc-900"
+                      >
+                        {t("auth.localEntry.recover")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                aria-expanded={desktopView === "remote"}
+                onClick={() => setDesktopView(desktopView === "remote" ? "home" : "remote")}
+                disabled={isLoading || isAuthorizingUgreen || localBusy}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-zinc-200/85 bg-white/60 px-4 py-2.5 text-left text-sm font-medium text-zinc-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 dark:border-white/[0.1] dark:bg-zinc-900/50 dark:text-zinc-300 dark:hover:border-indigo-400/50 dark:hover:text-indigo-300"
+              >
+                {t("auth.localEntry.remoteTitle")}
+                <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${desktopView === "remote" ? "rotate-180" : ""}`} aria-hidden="true" />
+              </button>
+
+              {desktopView === "home" && (
+                <button
+                  type="button"
+                  onClick={() => openLocalPassword()}
+                  disabled={localBusy}
+                  className="mx-auto block rounded-lg px-2 py-1 text-xs font-medium text-zinc-500 transition-colors hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 dark:text-zinc-400 dark:hover:text-indigo-300"
+                >
+                  {t("auth.localEntry.passwordLogin")}
+                </button>
+              )}
+            </div>
+          )}
+
+          {!isTwoFactorStep && !isRegister && isClientMode && showServerLogin && (
             <AccountLoginHistoryList
               className="mb-5"
               title={t("auth.loginHistory.recentAccounts")}
+              hideLocalDesktopAccount={!!localAddress}
               onSwitched={handleAccountSwitched}
               onRequiresReauth={handleHistoryReauth}
             />
           )}
 
-          {!isTwoFactorStep && (
+          {!isTwoFactorStep && showServerLogin && (
           <div className="relative mb-5 grid grid-cols-2 gap-1 rounded-2xl border border-zinc-200/70 bg-zinc-100/80 p-1 shadow-inner shadow-black/[0.03] dark:border-white/[0.07] dark:bg-black/30">
             <button
               type="button"
@@ -869,6 +1042,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
             )}
           </AnimatePresence>
 
+          {(isTwoFactorStep || showServerLogin || isLocalPasswordLogin) && (
           <form ref={formRef} onSubmit={isTwoFactorStep ? handleTwoFactorSubmit : handleSubmit} className="space-y-4">
             {isTwoFactorStep ? (
               <>
@@ -911,7 +1085,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
             ) : (
             <>
             <AnimatePresence>
-              {isClientMode && (
+              {isClientMode && !isLocalPasswordLogin && (
                 <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="space-y-1.5">
                   <label className="text-xs font-semibold tracking-wide text-zinc-600 dark:text-zinc-300">{t("auth.serverAddress")}</label>
                   <ServerAddressInput
@@ -942,6 +1116,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
                   className={`${inputClass} pl-10 pr-3`}
                   placeholder="admin"
                   autoComplete="username"
+                  autoFocus={isLocalPasswordLogin && !username}
                   required
                 />
               </div>
@@ -989,6 +1164,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
                   className={`${inputClass} pl-10 pr-10`}
                   placeholder="••••••••"
                   autoComplete={isRegister ? "new-password" : "current-password"}
+                  autoFocus={isLocalPasswordLogin && !!username}
                   required
                 />
                 <button type="button" onClick={() => setShowPassword((v) => !v)} tabIndex={-1} className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors">
@@ -1056,15 +1232,20 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
                     : t("auth.loginButton")}
               {isAuthorizingUgreen && <span className="ml-2">{t("auth.ugreenAccess.authorizing")}</span>}
             </button>
+
+            {isLocalPasswordLogin && (
+              <button
+                type="button"
+                onClick={closeLocalPassword}
+                disabled={isLoading}
+                className="w-full rounded-xl py-1.5 text-xs font-medium text-zinc-500 transition-colors hover:text-indigo-600 disabled:opacity-50 dark:text-zinc-400 dark:hover:text-indigo-300"
+              >
+                {t("common.back")}
+              </button>
+            )}
             </>
             )}
           </form>
-
-          {!isTwoFactorStep && !isRegister && localAddress && (
-            <button type="button" disabled={isLoading || isAuthorizingUgreen} onClick={resumeDesktop}
-              className="mt-4 w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:border-indigo-400 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200">
-              {t("clipper.localMode")}
-            </button>
           )}
 
           {!isTwoFactorStep && onContinueLocal && (
@@ -1082,15 +1263,15 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
             </div>
           )}
 
-          {!isTwoFactorStep && !serviceUnavailable && <p className="mt-6 text-center text-xs text-zinc-400 dark:text-zinc-500">
+          {!isTwoFactorStep && showServerLogin && !serviceUnavailable && <p className="mt-6 text-center text-xs text-zinc-400 dark:text-zinc-500">
             {isRegister ? t("auth.registerHint") : (hasUsers ? null : t("auth.defaultCredentials"))}
           </p>}
 
-          {!isTwoFactorStep && !allowRegistration && !isRegister && (
+          {!isTwoFactorStep && showServerLogin && !allowRegistration && !isRegister && (
             <p className="mt-1.5 text-center text-[11px] text-zinc-400 dark:text-zinc-500">{t("auth.registerClosed")}</p>
           )}
 
-          {!isTwoFactorStep && isClientMode && getServerUrl() && (
+          {!isTwoFactorStep && isClientMode && showServerLogin && getServerUrl() && !isLocalServiceUrl(getServerUrl(), localAddress) && (
             <div className="mt-3 flex justify-center">
               <button type="button" onClick={handleDisconnect} className="rounded-lg px-2 py-1 text-xs font-medium text-zinc-400 transition-colors hover:bg-rose-500/8 hover:text-rose-500 dark:text-zinc-500 dark:hover:text-rose-400">
                 {t("auth.resetServer")}
@@ -1099,7 +1280,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
           )}
         </div>
 
-        {isClientMode && (
+        {isClientMode && showServerLogin && (
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 }} className="mt-4 px-4 text-center text-[11px] text-zinc-500/80 dark:text-zinc-500">
             {t("auth.clientNote")}
           </motion.p>
