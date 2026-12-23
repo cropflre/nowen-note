@@ -794,9 +794,15 @@ export async function writeAttachmentObject(
   const cfg = getS3Config();
   if (!cfg) {
     ensureAttachmentsDir();
+    const target = getLocalAttachmentPath(relPath);
     // 子目录路径（如 2026/06/xxx.jpg）需确保父目录存在
-    fs.mkdirSync(path.dirname(getLocalAttachmentPath(relPath)), { recursive: true });
-    fs.writeFileSync(getLocalAttachmentPath(relPath), buffer);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    // 写完再改名：磁盘写满或断电时，原来的文件不会被截断，也不会留下看似完整的半截文件。
+    const temporary = `${target}.${crypto.randomUUID()}.tmp`;
+    try {
+      fs.writeFileSync(temporary, buffer, { flag: "wx" });
+      fs.renameSync(temporary, target);
+    } finally { fs.rmSync(temporary, { force: true }); }
     return;
   }
   const res = await signedFetch("PUT", relPath, cfg, buffer, contentType);

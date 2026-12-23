@@ -33,7 +33,7 @@ import {
   getUploadMonthPath,
   readAttachmentObject,
   writeAttachmentObject,
-  checkAttachmentObjectExists,
+  getAttachmentSize,
 } from "../services/attachment-storage";
 import { resolveAuthorizedScope, type SyncScopeDescriptor } from "../sync/scope";
 import {
@@ -126,6 +126,18 @@ async function blobExists(relPath: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * 对端收到 200 就不再上传，所以半截文件不能算已收到。
+ * 旧记录的大小可能不准，大小对不上时再用哈希判断；没有哈希的无从判断，按已收到处理。
+ */
+async function isBlobComplete(row: AttachmentRow): Promise<boolean> {
+  const size = await getAttachmentSize(row.path);
+  if (!size) return false;
+  if (size === row.size || !row.hash) return true;
+  const stored = await readAttachmentObject(row.path);
+  return !!stored && crypto.createHash("sha256").update(stored).digest("hex") === row.hash;
 }
 
 // ---------------------------------------------------------------------------
@@ -282,10 +294,9 @@ app.get("/:attachmentId", async (c) => {
   // Hono dispatches HEAD through GET, so the explicit HEAD registration above
   // cannot carry this metadata on the real HTTP path.
   if (c.req.method === "HEAD") {
-    const exists = row!.path ? await checkAttachmentObjectExists(row!.path) : { exists: false };
     c.header("X-Blob-Size", String(row!.size));
     if (row!.hash) c.header("X-Blob-Hash", row!.hash);
-    return c.body(null, exists.exists ? 200 : 404);
+    return c.body(null, await isBlobComplete(row!) ? 200 : 404);
   }
 
   let buffer: Buffer | null = null;

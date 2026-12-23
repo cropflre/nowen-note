@@ -324,7 +324,11 @@
         { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: a refused team upload backs off instead of resending the file in every cycle" },
         { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: team uploads interrupted by the network are retried until the server has the content" },
         { "file": "backend/tests/sync-v2-workspace-attachment-upload.test.ts", "case": "DCC-003: a team attachment whose local file is gone is reported as failed without endless retries" },
-        { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and returns ATTACHMENT_BLOB_NOT_READY instead of 404 when unavailable" }
+        { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and returns ATTACHMENT_BLOB_NOT_READY instead of 404 when unavailable" },
+        { "file": "backend/tests/attachment-interrupted-write.test.ts", "case": "DCC-003: 服务器上只有半截文件时探测回答没有收到，重传后修复" },
+        { "file": "backend/tests/attachment-interrupted-write.test.ts", "case": "DCC-003: 旧记录的大小不准但内容正确时，探测仍回答已收到，不引起重传" },
+        { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 传到一半应用被关掉，服务器其实已经收到时不再重传" },
+        { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 传到一半应用被关掉，服务器没有收到时重新传完" }
       ]
     },
     {
@@ -964,7 +968,8 @@
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: a file trashed and permanently deleted before the next sync is removed from the server" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: a desktop permanent delete keeps a file the server still references" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-007: the recycle bin purge marks its sync delete as explicit" },
-        { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" }
+        { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" },
+        { "file": "backend/tests/attachment-interrupted-write.test.ts", "case": "DCC-007: 重写附件时磁盘写满，原来完好的文件保持不变，也不留下半截文件" }
       ]
     },
     {

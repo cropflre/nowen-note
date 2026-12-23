@@ -154,14 +154,18 @@ test("keeps intact local objects on the normal dedup path", async () => {
 
 test("does not report success or change metadata when local repair cannot be written", async (context) => {
   const fixture = seed({ legacyMime: true });
-  const originalWrite = fs.writeFileSync;
+  const originalWrite = fs.writeFileSync, target = storage.getLocalAttachmentPath(fixture.originalPath);
+  let refused = 0;
   context.mock.method(fs, "writeFileSync", (filename: fs.PathOrFileDescriptor, ...args: any[]) => {
-    if (filename === storage.getLocalAttachmentPath(fixture.originalPath)) throw Object.assign(new Error("test disk full"), { code: "ENOSPC" });
+    // The object is written next to its final path and renamed afterwards.
+    if (String(filename).startsWith(target)) { refused += 1; throw Object.assign(new Error("test disk full"), { code: "ENOSPC" }); }
     return (originalWrite as any)(filename, ...args);
   });
   const result = await upload(fixture);
+  assert.equal(refused, 1);
   assert.equal(result.status, 500);
   assert.equal(result.body.code, "ATTACHMENT_STORAGE_NO_SPACE");
+  assert.deepEqual(fs.readdirSync(path.dirname(target)).filter((name) => name.startsWith(path.basename(target))), []);
   assert.deepEqual(db.prepare("SELECT mimeType, size, uploadSource FROM attachments WHERE id = ?").get(fixture.id), {
     mimeType: "application/octet-stream", size: 0, uploadSource: null,
   });
