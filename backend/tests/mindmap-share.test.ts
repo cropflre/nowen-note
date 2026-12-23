@@ -84,7 +84,7 @@ test("mindmap share supports creation, password protection, public read-only con
   assert.equal(edited.title, "产品规划导图 V2");
   assert.ok(edited.mindmapData.includes("已协作更新"));
 
-  // 切换为 edit_auth 后未登录禁止编辑
+  // 切换为 edit_auth 后未登录禁止编辑；路由单独挂载、外层没有删除身份头时，自带的身份头也不算登录
   const toEditAuthRes = await app.request(`/shares/${editShare.id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", "X-User-Id": "owner" },
@@ -93,7 +93,7 @@ test("mindmap share supports creation, password protection, public read-only con
   assert.equal(toEditAuthRes.status, 200);
   const unauthEditRes = await app.request(`/shared/${editShare.shareToken}/content`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-User-Id": "owner" },
     body: JSON.stringify({ mindmapData: updatedMapData, guestName: "匿名人" }),
   });
   assert.equal(unauthEditRes.status, 401);

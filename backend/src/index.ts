@@ -137,6 +137,11 @@ const app = new Hono();
 
 // Preserve legacy route-level error payloads; normalize only uncaught exceptions.
 app.onError(handleUnhandledRequestError);
+// 身份头只能由鉴权写入。最外层先删掉请求自带的同名头，登录前的公开接口和错误日志都读不到伪造的身份。
+app.use("*", async (c, next) => {
+  for (const name of IDENTITY_HEADERS) c.req.raw.headers.delete(name);
+  await next();
+});
 app.use("*", requestErrorTracing);
 
 function normalizeProxyCompatibilityPath(pathname: string): string {
@@ -194,7 +199,7 @@ const corsMiddleware = cors({
     return resolveCorsOrigin({ origin, isProd, corsOrigins });
   },
   allowMethods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-  allowHeaders: ["Content-Type", "X-User-Id", "Authorization", "X-Sudo-Token", "X-Folder-Unlock-Tokens", "X-Connection-Id", "X-Share-Session", "X-Requested-With", "X-Request-Id", "X-Export-Filename"],
+  allowHeaders: ["Content-Type", "X-User-Id", "Authorization", "X-Login-Token", "X-Sudo-Token", "X-Folder-Unlock-Tokens", "X-Connection-Id", "X-Share-Session", "X-Requested-With", "X-Request-Id", "X-Export-Filename"],
   exposeHeaders: [
     "X-Nowen-Proxy-Compatibility-Path",
     "X-Request-Id",

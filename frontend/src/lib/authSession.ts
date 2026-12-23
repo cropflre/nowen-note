@@ -151,9 +151,12 @@ export async function refreshAccessToken(
   }
 }
 
-function withBearer(init: RequestInit | undefined, token: string): RequestInit {
+/** 登录令牌所在的请求头。公开分享接口的 Authorization 放的是访问令牌，登录令牌走 X-Login-Token。 */
+export type LoginTokenHeader = "Authorization" | "X-Login-Token";
+
+function withLoginToken(init: RequestInit | undefined, token: string, loginHeader: LoginTokenHeader): RequestInit {
   const headers = new Headers(init?.headers || {});
-  headers.set("Authorization", `Bearer ${token}`);
+  headers.set(loginHeader, loginHeader === "Authorization" ? `Bearer ${token}` : token);
   return { ...init, headers };
 }
 
@@ -162,12 +165,13 @@ export async function fetchWithAuthRefresh(
   init: RequestInit | undefined,
   apiBaseUrl: string,
   fetchImpl: typeof globalThis.fetch = fetch,
+  loginHeader: LoginTokenHeader = "Authorization",
 ): Promise<Response> {
   const accountScope = getOfflineQueueStorageKey();
   const initialHeaders = new Headers(init?.headers || {});
-  const usesLoginToken = initialHeaders.has("Authorization");
+  const usesLoginToken = initialHeaders.has(loginHeader);
   const requestToken = getAccessToken();
-  const first = await fetchImpl(input, usesLoginToken && requestToken ? withBearer(init, requestToken) : init);
+  const first = await fetchImpl(input, usesLoginToken && requestToken ? withLoginToken(init, requestToken, loginHeader) : init);
   if (first.status !== 401 || !usesLoginToken || !requestToken) return first;
 
   // A response belonging to the previous account must never replay its body
@@ -176,7 +180,7 @@ export async function fetchWithAuthRefresh(
   const latestToken = getAccessToken();
   if (!latestToken || !isSameAuthSession(requestToken, latestToken)) return first;
   if (latestToken !== requestToken) {
-    return fetchImpl(input, withBearer(init, latestToken));
+    return fetchImpl(input, withLoginToken(init, latestToken, loginHeader));
   }
 
   let refreshed: string | null;
@@ -189,5 +193,5 @@ export async function fetchWithAuthRefresh(
   const currentToken = getAccessToken();
   if (!refreshed || !currentToken || getOfflineQueueStorageKey() !== accountScope
     || (currentToken !== refreshed && !isSameAuthSession(requestToken, currentToken))) return first;
-  return fetchImpl(input, withBearer(init, refreshed));
+  return fetchImpl(input, withLoginToken(init, refreshed, loginHeader));
 }

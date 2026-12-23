@@ -18,6 +18,15 @@ export const fetch: typeof globalThis.fetch = (input, init) => {
   return fetchWithAuthRefresh(input, init, getBaseUrl());
 };
 
+// 公开分享接口（/shared/*）专用：Authorization 是密码换来的访问令牌，不能替换成登录令牌；
+// 需要登录的请求带 X-Login-Token，刷新与重试规则同上。
+export const sharedFetch: typeof globalThis.fetch = (input, init) => {
+  if (isMobileLocalMode()) {
+    return Promise.reject(new MobileLocalModeRemoteRequestError(String(input)));
+  }
+  return fetchWithAuthRefresh(input, init, getBaseUrl(), undefined, "X-Login-Token");
+};
+
 // 服务器地址管理
 const SERVER_URL_KEY = "nowen-server-url";
 export const SERVER_URL_CHANGED_EVENT = "nowen:server-url-changed";

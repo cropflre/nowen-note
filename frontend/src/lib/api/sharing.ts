@@ -1,4 +1,5 @@
 import { getOfflineQueueStorageKey } from "../offlineScope";
+import { getAccessToken } from "@/lib/authSession";
 import { withShareSessionHeader } from "@/lib/shareSession";
 import type {
   Share,
@@ -10,7 +11,7 @@ import type {
   SharedNoteContent,
 } from "@/types";
 import { request } from "./client";
-import { fetch, getBaseUrl } from "./connection";
+import { getBaseUrl, sharedFetch } from "./connection";
 
 export const sharingApi = {
   // Shares (分享管理)
@@ -70,7 +71,7 @@ export const sharingApi = {
 
   // Shared (公开访问，无需 JWT)
   getShareInfo: async (token: string): Promise<ShareInfo> => {
-    const res = await fetch(`${getBaseUrl()}/shared/${token}`, {
+    const res = await sharedFetch(`${getBaseUrl()}/shared/${token}`, {
       headers: withShareSessionHeader(),
       cache: "no-store",
     });
@@ -81,7 +82,7 @@ export const sharingApi = {
     return res.json();
   },
   verifySharePassword: async (token: string, password: string): Promise<{ success: boolean; accessToken: string }> => {
-    const res = await fetch(`${getBaseUrl()}/shared/${token}/verify`, {
+    const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/verify`, {
       method: "POST",
       headers: withShareSessionHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({ password }),
@@ -94,7 +95,7 @@ export const sharingApi = {
   },
   getSharedContent: async (token: string, accessToken?: string): Promise<SharedNoteContent> => {
     const headers = withShareSessionHeader(accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined);
-    const res = await fetch(`${getBaseUrl()}/shared/${token}/content`, { headers, cache: "no-store" });
+    const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/content`, { headers, cache: "no-store" });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || `请求失败: ${res.status}`);
@@ -115,12 +116,15 @@ export const sharingApi = {
       expectedUpdatedAt?: string;
     },
     accessToken?: string,
+    requiresLogin = false,
   ): Promise<{ success?: true; noteId?: string; mindmapId?: string; title: string; mindmapData?: string; contentFormat?: string | null; version: number; updatedAt: string; guestName?: string }> => {
+    const loginToken = requiresLogin ? getAccessToken() : null;
     const headers = withShareSessionHeader({
       "Content-Type": "application/json",
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(loginToken ? { "X-Login-Token": loginToken } : {}),
     });
-    const res = await fetch(`${getBaseUrl()}/shared/${token}/content`, {
+    const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/content`, {
       method: "PUT", headers, body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -136,7 +140,7 @@ export const sharingApi = {
 
   pollSharedNote: async (token: string, accessToken?: string): Promise<{ version: number; updatedAt: string }> => {
     const headers = withShareSessionHeader(accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined);
-    const res = await fetch(`${getBaseUrl()}/shared/${token}/poll`, { headers, cache: "no-store" });
+    const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/poll`, { headers, cache: "no-store" });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || `请求失败: ${res.status}`);
@@ -146,7 +150,7 @@ export const sharingApi = {
 
   getSharedComments: async (token: string, accessToken?: string): Promise<ShareComment[]> => {
     const headers = withShareSessionHeader(accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined);
-    const res = await fetch(`${getBaseUrl()}/shared/${token}/comments`, { headers, cache: "no-store" });
+    const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/comments`, { headers, cache: "no-store" });
     if (!res.ok) return [];
     return res.json();
   },
@@ -155,7 +159,7 @@ export const sharingApi = {
       "Content-Type": "application/json",
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     });
-    const res = await fetch(`${getBaseUrl()}/shared/${token}/comments`, {
+    const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/comments`, {
       method: "POST", headers, body: JSON.stringify(data),
     });
     if (!res.ok) {

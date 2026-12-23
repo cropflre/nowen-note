@@ -641,6 +641,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           guestName: guestNameRef.current.trim(),
         },
         accessTokenRef.current || undefined,
+        content.permission === "edit_auth",
       );
       latestVersionRef.current = result.version;
       setCurrentVersion(result.version);
@@ -704,6 +705,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           guestName: guestNameRef.current.trim(),
         },
         accessTokenRef.current || undefined,
+        content.permission === "edit_auth",
       );
       setContent((prev) => prev ? {
         ...prev,

@@ -3,7 +3,7 @@ import { getDb } from "../db/schema";
 import { v4 as uuid } from "uuid";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
-import { signShareAccessToken, verifyShareAccessToken } from "../lib/auth-security";
+import { IDENTITY_HEADERS, signShareAccessToken, verifyLoginToken, verifyShareAccessToken } from "../lib/auth-security";
 import { resolvePublicOrigin, rewriteRelativeAttachmentUrls } from "../lib/shareUrlRewrite";
 import { resolveNotePermission, hasPermission, getUserWorkspaceRole } from "../middleware/acl";
 import { broadcastNoteUpdated, broadcastToUser } from "../services/realtime";
@@ -13,7 +13,7 @@ import { syncNoteBlocks } from "../lib/noteBlocks";
 import { rebuildBlockAuthorityStore } from "../lib/blockAuthorityStore";
 import { rebuildYjsSubdocumentsIfEnabled } from "../services/yjs-subdocuments";
 import { logAudit } from "../services/audit";
-import { noteVersionsRepository, shareCommentsRepository, noteYsnapshotsRepository, noteYupdatesRepository } from "../repositories";
+import { noteVersionsRepository, shareCommentsRepository, noteYsnapshotsRepository, noteYupdatesRepository, userSessionsRepository } from "../repositories";
 import { resolveEffectiveNoteCapabilities } from "../services/share-capabilities";
 import { createNoteCommentWithNotifications, listManagedNoteComments } from "../services/noteCommentManagement.js";
 import { IssueError } from "../services/workspaceIssues.js";
@@ -467,6 +467,35 @@ sharesRouter.delete("/:id", (c) => {
 
 // ===== 无需 JWT 认证的公开访问路由 =====
 const sharedRouter = new Hono();
+
+/** 登录令牌有效时返回账号 ID，校验项与 index.ts 的登录中间件一致。 */
+function resolveLoginUserId(token: string): string | null {
+  const payload = verifyLoginToken(token);
+  if (!payload?.userId) return null;
+  const user = getDb().prepare("SELECT tokenVersion, isDisabled FROM users WHERE id = ?")
+    .get(payload.userId) as { tokenVersion: number; isDisabled: number } | undefined;
+  if (!user || user.isDisabled || (payload.tver ?? 0) !== (user.tokenVersion ?? 0)) return null;
+  if (payload.jti) {
+    const session = userSessionsRepository.getByIdAndUser(payload.jti, payload.userId);
+    if (!session || session.revokedAt) return null;
+    if (session.expiresAt && Date.parse(session.expiresAt) <= Date.now()) return null;
+  }
+  return payload.userId;
+}
+
+// 这组路由挂在登录中间件之前，访客身份要自己确认：先删掉请求自带的身份头，只有登录令牌
+// 验证通过才写入 X-User-Id。Authorization 已经用来放密码分享的访问令牌，登录令牌走 X-Login-Token。
+// 带了令牌但无效时返回 401，由前端续期后重试，不悄悄当成访客处理。
+sharedRouter.use("*", async (c, next) => {
+  for (const name of IDENTITY_HEADERS) c.req.raw.headers.delete(name);
+  const loginToken = c.req.header("X-Login-Token");
+  if (loginToken) {
+    const userId = resolveLoginUserId(loginToken);
+    if (!userId) return c.json({ error: "登录已失效，请重新登录", code: "LOGIN_REQUIRED" }, 401);
+    c.req.raw.headers.set("X-User-Id", userId);
+  }
+  await next();
+});
 installSingleShareGuard(sharedRouter);
 
 // 获取分享信息（判断是否需要密码等）
@@ -702,7 +731,7 @@ sharedRouter.get("/:token/content", (c) => {
 // 访客更新分享笔记内容（permission ∈ {'edit', 'edit_auth'}）
 // 设计原则：
 //   - permission='edit'      ：不需要 JWT 登录态，访客填昵称即可写入；密码分享额外校验 accessToken
-//   - permission='edit_auth' ：必须有 JWT（X-User-Id header）；未登录返 401 + code='LOGIN_REQUIRED'，
+//   - permission='edit_auth' ：必须已登录（X-Login-Token 验证通过）；未登录返 401 + code='LOGIN_REQUIRED'，
 //                              前端引导用户跳 /login?redirect=/share/<token>，登录回来再次提交。
 //                              登录后的请求依然可以走访客昵称兜底 —— 但实际上前端会用真实
 //                              用户名作为 guestName，方便审计；后端不强制。
@@ -807,8 +836,7 @@ sharedRouter.put("/:token/content", async (c) => {
   }
 
   // 2.1) edit_auth 额外校验：必须已登录
-  // 前端调用 updateSharedContent 时若用户已登录，api.ts 会自动带 X-User-Id header
-  // （见 src/lib/api.ts 的 fetchWithAuth）。后端直接读 header 判断登录态。
+  // 这里读到的 X-User-Id 由上面的身份中间件在验证登录令牌后写入，不是请求自带的。
   // 注意：这里不做"用户必须是笔记主"的校验——edit_auth 的语义是"任何登录用户
   // 都可以编辑"，与笔记主的私人分享场景区分；私人分享应走带密码 + 短期 token 的链路。
   if (share.permission === "edit_auth") {
@@ -1266,7 +1294,7 @@ sharedRouter.get("/:token/comments", (c) => {
 // 公开访问 - 添加评论（需要 comment / edit / edit_auth 权限）
 //
 // 鉴权策略：
-//   - 已登录用户（X-User-Id header 有值且对应用户存在）：写真实 userId，guestName=NULL
+//   - 已登录用户（X-Login-Token 验证通过）：写真实 userId，guestName=NULL
 //   - 未登录访客：写 userId=NULL，guestName=访客昵称（必填，最长 32）
 //
 // 反垃圾基础措施（最小可用）：
@@ -1308,13 +1336,8 @@ sharedRouter.post("/:token/comments", async (c) => {
     if (!checkRateLimit(`${token}:${ipHash}`)) {
       return c.json({ error: "评论过于频繁，请稍后再试" }, 429);
     }
-    const authUserId = c.req.header("X-User-Id") || "";
-    let userId: string | null = null;
+    const userId = c.req.header("X-User-Id") || null;
     let storedGuestName: string | null = null;
-    if (authUserId) {
-      const userRow = db.prepare("SELECT id FROM users WHERE id = ?").get(authUserId) as { id: string } | undefined;
-      if (userRow) userId = userRow.id;
-    }
     if (!userId) {
       const trimmedName = typeof guestName === "string" ? guestName.trim() : "";
       if (!trimmedName) return c.json({ error: "请填写昵称后再评论", code: "GUEST_NAME_REQUIRED" }, 400);
@@ -1370,17 +1393,8 @@ sharedRouter.post("/:token/comments", async (c) => {
   }
 
   // 鉴权识别：已登录 → 真实 userId；未登录 → NULL + guestName
-  const authUserId = c.req.header("X-User-Id") || "";
-  let userId: string | null = null;
+  const userId = c.req.header("X-User-Id") || null;
   let storedGuestName: string | null = null;
-
-  if (authUserId) {
-    // 校验用户确实存在（避免伪造 header）
-    const userRow = db.prepare("SELECT id FROM users WHERE id = ?").get(authUserId) as { id: string } | undefined;
-    if (userRow) {
-      userId = userRow.id;
-    }
-  }
 
   if (!userId) {
     // 未登录访客必须填昵称
