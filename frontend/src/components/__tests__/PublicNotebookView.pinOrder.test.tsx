@@ -150,20 +150,60 @@ describe("PublicNotebookView pinned and manual order", () => {
     });
     await flush();
 
-    // 桌面侧边栏目录按钮顺序
-    const sidebarButtons = Array.from(host.querySelectorAll("aside button[title]"));
-    expect(sidebarButtons.map((button) => button.textContent?.trim())).toEqual([
+    // 目录默认收起，仅第一个目录（根目录）默认展开；二级目录默认收起
+    const folderButtons = () => Array.from(host.querySelectorAll<HTMLButtonElement>("aside button[aria-expanded]"));
+    const folderButton = (name: string) => folderButtons().find((button) => button.textContent?.includes(name));
+    const noteButtons = () => Array.from(host.querySelectorAll("aside button[title]"));
+    expect(folderButton("根目录")?.getAttribute("aria-expanded")).toBe("true");
+    expect(folderButton("子目录")?.getAttribute("aria-expanded")).toBe("false");
+    expect(noteButtons().map((button) => button.textContent?.trim())).toEqual([
+      "置顶公告",
+      "普通文档",
+    ]);
+
+    // 置顶项显示置顶标记，普通项不显示
+    expect(noteButtons()[0]?.querySelector("[data-public-resource-pinned]")).not.toBeNull();
+    expect(noteButtons()[1]?.querySelector("[data-public-resource-pinned]")).toBeNull();
+
+    // 展开二级目录后显示其笔记，并可按置顶顺序排列
+    await act(async () => {
+      folderButton("子目录")?.click();
+    });
+    expect(folderButton("子目录")?.getAttribute("aria-expanded")).toBe("true");
+    expect(noteButtons().map((button) => button.textContent?.trim())).toEqual([
       "置顶公告",
       "普通文档",
       "子目录置顶",
     ]);
+    expect(noteButtons()[2]?.querySelector("[data-public-resource-pinned]")).not.toBeNull();
 
-    // 置顶项显示置顶标记，普通项不显示
-    expect(sidebarButtons[0]?.querySelector("[data-public-resource-pinned]")).not.toBeNull();
-    expect(sidebarButtons[1]?.querySelector("[data-public-resource-pinned]")).toBeNull();
-    expect(sidebarButtons[2]?.querySelector("[data-public-resource-pinned]")).not.toBeNull();
+    // 二级目录可以再次收起
+    await act(async () => {
+      folderButton("子目录")?.click();
+    });
+    expect(folderButton("子目录")?.getAttribute("aria-expanded")).toBe("false");
+    expect(noteButtons().map((button) => button.textContent?.trim())).toEqual([
+      "置顶公告",
+      "普通文档",
+    ]);
 
-    // 移动端 select 顺序与桌面一致，且置顶项带 📌 前缀
+    // 一级目录同样可以收起和展开
+    await act(async () => {
+      folderButton("根目录")?.click();
+    });
+    expect(folderButton("根目录")?.getAttribute("aria-expanded")).toBe("false");
+    expect(noteButtons()).toHaveLength(0);
+
+    await act(async () => {
+      folderButton("根目录")?.click();
+    });
+    expect(folderButton("根目录")?.getAttribute("aria-expanded")).toBe("true");
+    expect(noteButtons().map((button) => button.textContent?.trim())).toEqual([
+      "置顶公告",
+      "普通文档",
+    ]);
+
+    // 移动端 select 顺序保持不变，且置顶项带 📌 前缀
     const options = Array.from(host.querySelectorAll("select option")).map((option) => option.textContent);
     expect(options).toEqual([
       "📌 [文档] 置顶公告",
