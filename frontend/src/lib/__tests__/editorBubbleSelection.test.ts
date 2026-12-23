@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { resolveEditorBubbleKind, resolveEditorBubblePosition } from "../editorBubbleSelection";
+import {
+  resolveEditorBubbleKind,
+  resolveEditorBubblePosition,
+  resolveVerticalSelectionMenuPosition,
+} from "../editorBubbleSelection";
 
 describe("resolveEditorBubbleKind", () => {
   it("keeps text selected inside a table text-only", () => {
@@ -71,5 +75,103 @@ describe("resolveEditorBubblePosition", () => {
       viewportHeight: 640,
       touchLayout: false,
     })).toEqual({ top: 256, left: 70 });
+  });
+});
+
+describe("resolveVerticalSelectionMenuPosition", () => {
+  const viewport = { viewportTop: 0, viewportLeft: 0, viewportWidth: 1280, viewportHeight: 800 };
+
+  it("places the vertical menu below the selection aligned to anchorLeft without overlapping text", () => {
+    const pos = resolveVerticalSelectionMenuPosition({
+      anchorTop: 180,
+      anchorBottom: 204,
+      anchorLeft: 320,
+      anchorRight: 680,
+      menuWidth: 208,
+      menuHeight: 360,
+      ...viewport,
+    });
+    expect(pos.top).toBe(212);
+    expect(pos.left).toBe(320);
+    expect(pos.maxHeight).toBe(360);
+    // 绝不遮挡选区文字
+    expect(pos.top).toBeGreaterThanOrEqual(204 + 8);
+  });
+
+  it("flips above the selection when space below is insufficient", () => {
+    const pos = resolveVerticalSelectionMenuPosition({
+      anchorTop: 620,
+      anchorBottom: 644,
+      anchorLeft: 320,
+      anchorRight: 680,
+      menuWidth: 208,
+      menuHeight: 340,
+      ...viewport,
+    });
+    expect(pos.top).toBe(620 - 340 - 8);
+    expect(pos.top + pos.maxHeight).toBeLessThanOrEqual(620 - 8);
+    expect(pos.left).toBe(320);
+  });
+
+  it("moves to the right of a tall multi-line selection when neither below nor above fits", () => {
+    const pos = resolveVerticalSelectionMenuPosition({
+      anchorTop: 180,
+      anchorBottom: 620,
+      anchorLeft: 260,
+      anchorRight: 720,
+      menuWidth: 208,
+      menuHeight: 360,
+      ...viewport,
+    });
+    expect(pos.left).toBe(728);
+    expect(pos.top).toBe(180);
+    expect(pos.maxHeight).toBe(360);
+  });
+
+  it("moves to the left of a tall selection near the right edge", () => {
+    const pos = resolveVerticalSelectionMenuPosition({
+      anchorTop: 180,
+      anchorBottom: 620,
+      anchorLeft: 560,
+      anchorRight: 1180,
+      menuWidth: 208,
+      menuHeight: 360,
+      ...viewport,
+    });
+    expect(pos.left).toBe(560 - 208 - 8);
+    expect(pos.top).toBe(180);
+  });
+
+  it("shrinks maxHeight on the roomier vertical side instead of overlapping when side space is unavailable", () => {
+    const pos = resolveVerticalSelectionMenuPosition({
+      anchorTop: 180,
+      anchorBottom: 260,
+      anchorLeft: 40,
+      anchorRight: 460,
+      menuWidth: 208,
+      menuHeight: 360,
+      viewportTop: 0,
+      viewportLeft: 0,
+      viewportWidth: 500,
+      viewportHeight: 540,
+    });
+    // 下方可用空间 540 - 8 - (260 + 8) = 264 >= 160，贴下方并收紧 maxHeight，零遮挡
+    expect(pos.top).toBe(268);
+    expect(pos.maxHeight).toBe(264);
+    expect(pos.left).toBe(40);
+  });
+
+  it("clamps left inside the viewport when the selection starts near the right edge", () => {
+    const pos = resolveVerticalSelectionMenuPosition({
+      anchorTop: 180,
+      anchorBottom: 204,
+      anchorLeft: 1180,
+      anchorRight: 1240,
+      menuWidth: 208,
+      menuHeight: 320,
+      ...viewport,
+    });
+    expect(pos.top).toBe(212);
+    expect(pos.left).toBe(1280 - 208 - 8);
   });
 });

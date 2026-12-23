@@ -243,7 +243,12 @@ export function useSelectionBubbles({
         setSelectedTextAction(findTextAction(text));
         const rect = posToDOMRect(view, from, to);
         const { top, left } = placeBubble(rect, 40, 600);
-        setBubble({ open: true, top, left });
+        setBubble({
+          open: true,
+          top,
+          left,
+          anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+        });
       }
     };
 

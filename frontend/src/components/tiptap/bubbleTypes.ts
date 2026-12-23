@@ -2,7 +2,9 @@ import React from "react";
 
 export type Setter<T> = React.Dispatch<React.SetStateAction<T>>;
 
-export type BubblePosition = { open: boolean; top: number; left: number };
+export type BubbleAnchorRect = { top: number; bottom: number; left: number; right: number };
+
+export type BubblePosition = { open: boolean; top: number; left: number; anchor?: BubbleAnchorRect };
 
 /** 位置由悬浮栏自己按整张表计算，这里只记录是否展示。 */
 export type TableBubble = { open: boolean };

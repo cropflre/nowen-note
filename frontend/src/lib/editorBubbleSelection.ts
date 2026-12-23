@@ -21,6 +21,27 @@ export interface EditorBubblePositionInput {
   touchLayout: boolean;
 }
 
+export interface VerticalSelectionMenuPositionInput {
+  anchorTop: number;
+  anchorBottom: number;
+  anchorLeft: number;
+  anchorRight: number;
+  menuWidth: number;
+  menuHeight: number;
+  viewportTop: number;
+  viewportLeft: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  gap?: number;
+  margin?: number;
+}
+
+export interface VerticalSelectionMenuPosition {
+  top: number;
+  left: number;
+  maxHeight: number;
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
@@ -47,6 +68,64 @@ export function resolveEditorBubblePosition(input: EditorBubblePositionInput): {
     viewportRight - visibleBubbleWidth - 8,
   );
   return { top, left };
+}
+
+const VERTICAL_MENU_MIN_COMPACT_HEIGHT = 160;
+
+/**
+ * 竖排划词菜单定位：始终优先避开选区本身，避免遮挡选中文本。
+ * 顺序：选区下方 → 选区上方 → 选区右侧 → 选区左侧 → 上下空间较大侧收紧高度 → 视口内兜底。
+ */
+export function resolveVerticalSelectionMenuPosition(
+  input: VerticalSelectionMenuPositionInput,
+): VerticalSelectionMenuPosition {
+  const gap = input.gap ?? 8;
+  const margin = input.margin ?? 8;
+  const viewportTop = input.viewportTop;
+  const viewportLeft = input.viewportLeft;
+  const viewportRight = viewportLeft + input.viewportWidth;
+  const viewportBottom = viewportTop + input.viewportHeight;
+  const maxAllowedHeight = Math.max(0, input.viewportHeight - margin * 2);
+  const desiredHeight = Math.min(input.menuHeight, maxAllowedHeight);
+  const minLeft = viewportLeft + margin;
+  const maxLeft = Math.max(minLeft, viewportRight - input.menuWidth - margin);
+  const alignedLeft = clamp(input.anchorLeft, minLeft, maxLeft);
+
+  const spaceBelow = viewportBottom - margin - (input.anchorBottom + gap);
+  const spaceAbove = input.anchorTop - gap - (viewportTop + margin);
+
+  if (spaceBelow >= desiredHeight) {
+    return { top: input.anchorBottom + gap, left: alignedLeft, maxHeight: desiredHeight };
+  }
+
+  if (spaceAbove >= desiredHeight) {
+    return { top: input.anchorTop - desiredHeight - gap, left: alignedLeft, maxHeight: desiredHeight };
+  }
+
+  const sideTop = clamp(
+    input.anchorTop,
+    viewportTop + margin,
+    Math.max(viewportTop + margin, viewportBottom - desiredHeight - margin),
+  );
+  const spaceRight = viewportRight - margin - (input.anchorRight + gap);
+  if (spaceRight >= input.menuWidth) {
+    return { top: sideTop, left: input.anchorRight + gap, maxHeight: desiredHeight };
+  }
+
+  const spaceLeft = input.anchorLeft - gap - minLeft;
+  if (spaceLeft >= input.menuWidth) {
+    return { top: sideTop, left: input.anchorLeft - input.menuWidth - gap, maxHeight: desiredHeight };
+  }
+
+  if (spaceBelow >= spaceAbove && spaceBelow >= VERTICAL_MENU_MIN_COMPACT_HEIGHT) {
+    return { top: input.anchorBottom + gap, left: alignedLeft, maxHeight: Math.floor(spaceBelow) };
+  }
+  if (spaceAbove >= VERTICAL_MENU_MIN_COMPACT_HEIGHT) {
+    const compactHeight = Math.floor(spaceAbove);
+    return { top: input.anchorTop - compactHeight - gap, left: alignedLeft, maxHeight: compactHeight };
+  }
+
+  return { top: sideTop, left: alignedLeft, maxHeight: desiredHeight };
 }
 
 /** Resolve exactly one editor bubble for the current ProseMirror selection. */

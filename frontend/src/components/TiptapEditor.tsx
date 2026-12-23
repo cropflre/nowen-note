@@ -220,6 +220,7 @@ import { useFormatPainter } from "./tiptap/useFormatPainter";
 import { TableControls } from "./tiptap/TableControls";
 import { TableContextMenu } from "./tiptap/TableContextMenu";
 import { TableEdgeControls } from "./tiptap/TableEdgeControls";
+import { VerticalSelectionMenu } from "./tiptap/VerticalSelectionMenu";
 import { createDropHandler } from "./tiptap/dropHandler";
 import { type NoteLinkMenuState, createPasteHandler } from "./tiptap/pasteHandler";
 
@@ -2703,15 +2704,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
       {editor && editable && !presentationMode && (
         editorExperience.selectionMenuStyle === "vertical" && !isMobile ? bubble.open && (
-          <div
-            role="menu"
-            aria-label={t("editorExperience.selectionMenuStyleTitle")}
-            className="fixed z-50 w-52 max-h-[380px] overflow-y-auto rounded-xl border border-app-border bg-app-elevated/98 p-1.5 shadow-2xl backdrop-blur-md space-y-0.5"
-            style={{
-              top: Math.max(8, Math.min(bubble.top, window.innerHeight - 340)),
-              left: Math.max(8, Math.min(bubble.left, window.innerWidth - 216)),
-            }}
-            onMouseDown={(e) => e.preventDefault()}
+          <VerticalSelectionMenu
+            bubble={bubble}
+            ariaLabel={t("editorExperience.selectionMenuStyleTitle")}
           >
             {aiAvailable && !isGuest && !note.isTrashed && !isMenuGroupHidden("ai") && (
               <>
@@ -2811,7 +2806,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 </button>
               </>
             )}
-          </div>
+          </VerticalSelectionMenu>
         ) : (
         <SelectionToolbar
           selection={bubble}
