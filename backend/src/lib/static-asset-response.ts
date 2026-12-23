@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 import type { Stats } from "node:fs";
 
@@ -36,6 +37,17 @@ export function createStaticAssetHeaders(
     ETag: `W/\"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}\"`,
     "Last-Modified": stat.mtime.toUTCString(),
   };
+}
+
+/**
+ * CSP sources that allow exactly the inline scripts of a served HTML document, so index.html's
+ * startup scripts run without 'unsafe-inline'. Browsers normalize CRLF to LF before hashing.
+ */
+export function inlineScriptSources(html: string): string[] {
+  const scripts = html.replace(/\r\n?/g, "\n").matchAll(/<script\b[^>]*>([\s\S]*?)<\/script/gi);
+  return Array.from(scripts, ([, script]) => script)
+    .filter(Boolean)
+    .map((script) => `'sha256-${createHash("sha256").update(script).digest("base64")}'`);
 }
 
 function parseAcceptedEncodings(value: string | null | undefined): Map<string, number> {

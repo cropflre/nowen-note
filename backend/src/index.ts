@@ -129,6 +129,7 @@ import { getPluginService } from "./plugins/pluginService";
 import { unrestrictedHost } from "./plugins/unrestrictedHost";
 import {
   createStaticAssetHeaders,
+  inlineScriptSources,
   isStaticAssetNotModified,
 } from "./lib/static-asset-response";
 
@@ -884,15 +885,14 @@ if (process.env.NODE_ENV === "production") {
       const stat = await fs.promises.stat(indexPath);
       const assetHeaders = createStaticAssetHeaders(c.req.path, indexPath, stat);
       for (const [name, value] of Object.entries(assetHeaders)) c.header(name, value);
-      if (isStaticAssetNotModified(c.req.raw.headers, assetHeaders)) {
-        return c.body(null, 304);
-      }
-      // SEC-XSS-01-C-RV1: CSP 必须加在 HTML document 响应上才对浏览器生效
+      const html = await fs.promises.readFile(indexPath, "utf-8");
+      // SEC-XSS-01-C-RV1: CSP 必须加在 HTML document 响应上才对浏览器生效。
+      // 304 也要带上：浏览器沿用缓存的页面，升级后的策略只能靠它更新。
       c.header(
         "Content-Security-Policy",
         [
           "default-src 'self'",
-          "script-src 'self' 'wasm-unsafe-eval'",
+          ["script-src 'self' 'wasm-unsafe-eval'", ...inlineScriptSources(html)].join(" "),
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob: https:",
           "font-src 'self' data:",
@@ -904,7 +904,10 @@ if (process.env.NODE_ENV === "production") {
           "frame-ancestors 'none'",
         ].join("; "),
       );
-      return c.html(await fs.promises.readFile(indexPath, "utf-8"));
+      if (isStaticAssetNotModified(c.req.raw.headers, assetHeaders)) {
+        return c.body(null, 304);
+      }
+      return c.html(html);
     }
     return c.json({ error: "Not Found" }, 404);
   });

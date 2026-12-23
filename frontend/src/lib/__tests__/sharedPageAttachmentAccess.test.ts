@@ -68,4 +68,12 @@ describe("shared page attachment access bootstrap", () => {
     expect(mocks.installBridge).not.toHaveBeenCalled();
     expect(mocks.renderRoot).toHaveBeenCalledOnce();
   });
+
+  it("marks the untranslated page as Chinese even when the startup script chose the browser language", async () => {
+    document.documentElement.lang = "en";
+    const { renderSharedPage } = await import("../../sharedPage");
+    await renderSharedPage("share-token-123");
+
+    expect(document.documentElement.lang).toBe("zh-CN");
+  });
 });

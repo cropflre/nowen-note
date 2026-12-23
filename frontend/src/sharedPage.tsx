@@ -42,6 +42,8 @@ class SharedPageErrorBoundary extends React.Component<
 }
 
 export async function renderSharedPage(shareToken: string): Promise<void> {
+  // 分享页界面只有中文，而启动脚本按浏览器语言标记页面；标错后浏览器不会提示翻译。
+  document.documentElement.lang = "zh-CN";
   const webUiAllowed = await fetchWebUiEnabled();
   if (webUiAllowed) {
     captureAttachmentAccessUpstreamFetch();

@@ -51,6 +51,8 @@ async function openNote(page: Page, content: JsonNode[], options: { locked?: boo
   }, { token, version, dark: !!options.dark, prefs: options.prefs });
   await page.goto(`/notes/${note.id}`);
   await expect(rich(page).locator("table")).toBeVisible({ timeout: 45_000 });
+  // 加载画面撤下前会挡住鼠标，下面的用例直接发原始鼠标事件。
+  await expect(page.locator("#app-boot-splash")).toHaveCount(0);
   const saved = async () => (JSON.parse(String((await (await page.request.get(`${api}/api/notes/${note.id}`, { headers })).json()).content)) as JsonNode).content!;
   return {
     saved,
@@ -108,8 +110,7 @@ async function dragSelect(page: Page, from: string, to: string) {
 
 test.afterEach(async ({ page }) => {
   // local.adguard.org：本机广告拦截软件向页面注入的脚本被 CSP 拦下，与应用无关。
-  // 内联脚本：后端托管页面时，CSP 会拦下 index.html 的两段内联启动脚本，每次打开都报，与编辑器无关。
-  const known = /Failed to load resource|WebSocket|local\.adguard\.org|inline script (because it )?violates the following Content Security Policy/;
+  const known = /Failed to load resource|WebSocket|local\.adguard\.org/;
   expect(errors.get(page)?.filter((text) => !known.test(text))).toEqual([]);
 });
 
