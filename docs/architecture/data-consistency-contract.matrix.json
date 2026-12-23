@@ -826,6 +826,8 @@
         { "file": "backend/tests/attachment-reference-backfill-migration.test.ts", "case": "迁移为新旧两种写法补登记引用，重复执行不变且不改正文" },
         { "file": "backend/tests/attachment-native-path-cleanup.test.ts", "case": "文件列表的未引用筛选和彻底删除保护都识别旧路径" },
         { "file": "backend/tests/attachment-native-path-cleanup.test.ts", "case": "清理预演和孤儿扫描不列出旧路径仍在引用的附件" },
+        { "file": "backend/tests/attachment-history-cleanup.test.ts", "case": "DCC-007: 预演、孤儿扫描和正式清理都保留历史版本与冲突记录里的附件" },
+        { "file": "backend/tests/attachment-history-cleanup.test.ts", "case": "DCC-007: 照片还在用或还在历史版本里时，实况照片的视频不会被清理" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-007: deleting a downloaded file on the desktop reaches the NAS without a repeat download" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-007: only an explicit task attachment deletion removes a synced replica" },
         { "file": "backend/tests/sync-v2-knowledge-tree-apply-local.test.ts", "case": "tree snapshot apply restores cross-type positions and tombstones without an outbox echo" },

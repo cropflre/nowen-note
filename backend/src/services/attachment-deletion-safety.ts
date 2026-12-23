@@ -1,5 +1,55 @@
+import type Database from "better-sqlite3";
 import { getDb } from "../db/schema";
 import { mindmapIdsUsingAttachment } from "./mindmapAttachments";
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const COPY_PAGE_SIZE = 20;
+
+/** 笔记正文之外还存着内容的地方：历史版本、冲突记录里的几份内容、还没同步出去的改动。 */
+const NOTE_COPIES = [
+  "SELECT rowid AS seq, content AS text FROM note_versions WHERE rowid > ?",
+  `SELECT rowid AS seq, COALESCE(basePayload, '') || COALESCE(localPayload, '') || COALESCE(remotePayload, '') AS text
+    FROM sync_conflicts WHERE entityType = 'note' AND rowid > ?`,
+  "SELECT rowid AS seq, payload AS text FROM sync_outbox WHERE entityType = 'note' AND rowid > ?",
+];
+
+/**
+ * 批量清理前，从候选附件里挑出不能删的：
+ * - 只剩历史版本、冲突记录或待同步改动在用的：恢复旧版本、改选另一份内容时还要用到；
+ * - 实况照片的视频：它是单独的附件，正文里只有照片的编号，照片留着它就要留着。
+ *
+ * 一次遍历核对整批编号：历史版本往往比正文大得多，不能逐个附件去扫。
+ * 只用于批量清理。用户明确删除某个文件时，不因为旧版本用过它而拒绝。
+ */
+export function attachmentsKeptFromCleanup(db: Database.Database, candidates: string[]): Set<string> {
+  const kept = new Set<string>();
+  if (!candidates.length) return kept;
+  const pending = new Map(candidates.map((id) => [id.toLowerCase(), id]));
+  for (const copies of NOTE_COPIES) {
+    // 分页读取，避免把几 GB 的历史一次读进内存。
+    const page = db.prepare(`SELECT seq, CASE WHEN instr(text, 'attachment') > 0 THEN text ELSE '' END AS text
+      FROM (${copies} ORDER BY rowid LIMIT ${COPY_PAGE_SIZE})`);
+    for (let after = 0, more = true; more;) {
+      const rows = page.all(after) as { seq: number; text: string }[];
+      for (const row of rows) {
+        for (const [id] of row.text.matchAll(UUID)) {
+          const candidate = pending.get(id.toLowerCase());
+          if (candidate) kept.add(candidate);
+        }
+        after = row.seq;
+      }
+      more = rows.length === COPY_PAGE_SIZE;
+    }
+  }
+  const motions = db.prepare(`SELECT sourceAttachmentId AS photo, variantAttachmentId AS video FROM attachment_media_variants
+    WHERE kind = 'original-motion' AND variantAttachmentId IS NOT NULL`).all() as { photo: string; video: string }[];
+  const candidateIds = new Set(candidates);
+  for (const { photo, video } of motions) {
+    if (!candidateIds.has(video)) continue;
+    if (!candidateIds.has(photo) || kept.has(photo) || attachmentDeletionRisk(photo)) kept.add(video);
+  }
+  return kept;
+}
 
 /** Recheck inside the deletion transaction, including trashed and inaccessible notes and diagrams. */
 export function attachmentDeletionRisk(id: string, options: { allowTrashed?: boolean } = {}): {
