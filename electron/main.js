@@ -154,6 +154,28 @@ if (!gotTheLock) {
   process.exit(0);
 }
 
+// ---------- Windows AppUserModelID（对齐 NSIS 快捷方式 appId） ----------
+// NSIS 安装版创建的开始菜单/桌面快捷方式绑定了 builder.base.config.js 的 appId；
+// 若运行时不显式设置相同 AUMID，Windows 11 任务栏固定/分组/通知归属会出现异常或双图标。
+// Microsoft Store (AppX/MSIX) 包由系统自动分配基于 Package Family Name 的 AUMID，不能覆盖。
+const WINDOWS_APP_USER_MODEL_ID = "com.nowen.note";
+
+function configureWindowsAppUserModelId({
+  electronApp = app,
+  platform = process.platform,
+  windowsStore = process.windowsStore,
+} = {}) {
+  if (platform !== "win32") return false;
+  if (isMicrosoftStorePackage({ platform, packaged: Boolean(electronApp?.isPackaged), windowsStore })) {
+    return false;
+  }
+  if (typeof electronApp?.setAppUserModelId !== "function") return false;
+  electronApp.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
+  return true;
+}
+
+configureWindowsAppUserModelId();
+
 // 浏览器剪藏的 Native Host 用 --clipper-background（只需要本地服务）或 --clipper-pair（要用户确认配对）启动本程序。
 const clipperLaunch = clipperLaunchMode(process.argv);
 // 后台启动时主窗口只加载不显示，直到用户或配对请求第一次把它带到前台。
