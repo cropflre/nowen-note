@@ -362,23 +362,14 @@ function PublicNotebookReader({ token }: { token: string }) {
     return visible;
   }, [filteredResources, notebooks, query]);
 
+  // 展开匹配笔记的整条上级路径：目录自身已展开时，它的上级仍可能被手动收起
   useEffect(() => {
-    if (!query.trim()) return;
-    const parentById = new Map(notebooks.map((notebook) => [notebook.id, notebook.parentId]));
+    if (!searchVisibleNotebookIds) return;
     setExpandedNotebookIds((current) => {
-      const next = new Set(current);
-      let changed = false;
-      for (const resource of filteredResources) {
-        let notebookId = resource.notebookId;
-        while (notebookId && parentById.has(notebookId) && !next.has(notebookId)) {
-          next.add(notebookId);
-          changed = true;
-          notebookId = parentById.get(notebookId) || null;
-        }
-      }
-      return changed ? next : current;
+      const next = new Set([...current, ...searchVisibleNotebookIds]);
+      return next.size === current.size ? current : next;
     });
-  }, [filteredResources, notebooks, query]);
+  }, [searchVisibleNotebookIds]);
 
   const notebookTree = useMemo(() => buildPublicNotebookTree(notebooks), [notebooks]);
 

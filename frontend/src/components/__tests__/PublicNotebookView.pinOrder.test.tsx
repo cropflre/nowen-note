@@ -214,4 +214,76 @@ describe("PublicNotebookView pinned and manual order", () => {
     // 默认打开第一条置顶笔记
     expect(getPublicResource).toHaveBeenCalledWith("pub-token", "note:pinned-1", undefined);
   });
+
+  describe("searching a collapsible tree", () => {
+    const folderButton = (name: string) => Array.from(host.querySelectorAll<HTMLButtonElement>("aside button[aria-expanded]"))
+      .find((button) => button.textContent?.includes(name));
+    const noteTitles = () => Array.from(host.querySelectorAll("aside button[title]")).map((button) => button.textContent?.trim());
+    const toggleFolder = async (name: string) => {
+      await act(async () => {
+        folderButton(name)?.click();
+      });
+    };
+    const search = async (keyword: string) => {
+      const input = host.querySelector<HTMLInputElement>("aside input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, keyword);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    beforeEach(async () => {
+      const note = (id: string, notebookId: string, title: string, depth: number) => ({
+        nodeId: `note:${id}`,
+        parentNodeId: `notebook:${notebookId}`,
+        resourceType: "note",
+        resourceId: id,
+        notebookId,
+        title,
+        contentText: "",
+        contentFormat: "markdown",
+        updatedAt: "2026-12-01 08:00:00",
+        isPinned: 0,
+        sortOrder: 0,
+        depth,
+      });
+      getPublicTree.mockResolvedValue({
+        notebooks: [
+          { id: "nb-root", parentId: null, name: "产品手册", icon: "📚", color: null, sortOrder: 0, depth: 0 },
+          { id: "nb-guide", parentId: "nb-root", name: "入门指南", icon: "📁", color: null, sortOrder: 0, depth: 1 },
+          { id: "nb-install", parentId: "nb-guide", name: "安装部署", icon: "📁", color: null, sortOrder: 0, depth: 2 },
+        ],
+        notes: [],
+        resources: [note("intro", "nb-root", "手册说明", 1), note("docker", "nb-install", "Docker 安装", 3)],
+      });
+      await act(async () => {
+        root.render(createElement(PublicNotebookView, { token: "pub-token" }));
+      });
+      await flush();
+    });
+
+    it("re-expands a collapsed ancestor so matches stay visible", async () => {
+      // 子目录保持展开、只收起根目录，搜索时必须把根目录重新展开
+      await toggleFolder("入门指南");
+      await toggleFolder("安装部署");
+      await toggleFolder("产品手册");
+      expect(noteTitles()).toEqual([]);
+
+      await search("Docker");
+
+      expect(folderButton("产品手册")?.getAttribute("aria-expanded")).toBe("true");
+      expect(noteTitles()).toEqual(["Docker 安装"]);
+    });
+
+    it("keeps a manual collapse until the keyword changes, then shows matches again", async () => {
+      await search("Dock");
+      expect(noteTitles()).toEqual(["Docker 安装"]);
+
+      await toggleFolder("入门指南");
+      expect(noteTitles()).toEqual([]);
+
+      await search("Docker");
+      expect(noteTitles()).toEqual(["Docker 安装"]);
+    });
+  });
 });
