@@ -176,6 +176,11 @@ sharesRouter.post("/", async (c) => {
   if (mindmapId && !noteId) {
     const access = canAccessMindmapForShare(db, mindmapId, userId);
     if (!access.ok) return c.json({ error: access.error }, access.status);
+    // 创建公开分享属于管理行为：仅思维导图所有者与工作区 owner/admin 可创建，
+    // 普通成员（editor/commenter/viewer）不得为他人导图创建任何权限的公开链接。
+    if (!canManageMindmapShare(db, mindmapId, access.row.userId, userId)) {
+      return c.json({ error: "无权分享该思维导图" }, 403);
+    }
     const folderPasswordError = requireUnlocked(c, "mindmap", mindmapId);
     if (folderPasswordError) return folderPasswordError;
 

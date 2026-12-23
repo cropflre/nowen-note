@@ -200,4 +200,38 @@ test("mindmap share supports creation, password protection, public read-only con
 
   const afterDel = await app.request(`/shared/${created.shareToken}`);
   assert.equal(afterDel.status, 404);
+
+  // 工作区思维导图：仅所有者与工作区 owner/admin 可创建分享，
+  // editor/viewer 等普通成员创建任何权限的公开链接都应被拒
+  for (const id of ["ws-admin", "ws-editor", "ws-viewer"]) {
+    db.prepare("INSERT INTO users (id, username, passwordHash) VALUES (?, ?, 'hash')").run(id, id);
+  }
+  db.prepare("INSERT INTO workspaces (id, name, ownerId) VALUES ('ws-1', '团队空间', 'owner')").run();
+  db.prepare(`
+    INSERT INTO workspace_members (workspaceId, userId, role) VALUES
+      ('ws-1', 'owner', 'owner'),
+      ('ws-1', 'ws-admin', 'admin'),
+      ('ws-1', 'ws-editor', 'editor'),
+      ('ws-1', 'ws-viewer', 'viewer')
+  `).run();
+  db.prepare(`
+    INSERT INTO mindmaps (id, userId, workspaceId, title, data, updatedAt)
+    VALUES ('map-ws', 'owner', 'ws-1', '团队导图', ?, '2026-12-14 00:00:00')
+  `).run(mapData);
+
+  const createWsShare = (userId: string, permission: string) => app.request("/shares", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": userId },
+    body: JSON.stringify({ mindmapId: "map-ws", permission }),
+  });
+
+  assert.equal((await createWsShare("ws-viewer", "edit")).status, 403);
+  assert.equal((await createWsShare("ws-viewer", "view")).status, 403);
+  assert.equal((await createWsShare("ws-editor", "edit")).status, 403);
+  assert.equal((await createWsShare("ws-editor", "view")).status, 403);
+  const deniedCount = db.prepare("SELECT COUNT(*) AS c FROM mindmap_shares WHERE mindmapId = 'map-ws'").get() as any;
+  assert.equal(deniedCount.c, 0);
+
+  assert.equal((await createWsShare("owner", "edit")).status, 201);
+  assert.equal((await createWsShare("ws-admin", "view")).status, 201);
 });
