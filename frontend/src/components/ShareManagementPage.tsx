@@ -669,6 +669,8 @@ export default function ShareManagementPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [boopIndex, setBoopIndex] = useState<number | null>(null);
   const requestSequence = useRef(0);
+  const foregroundPendingRef = useRef(false);
+  const lastFocusRefreshRef = useRef(0);
   const copiedTimerRef = useRef<number | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterId = useId();
@@ -697,11 +699,15 @@ export default function ShareManagementPage() {
     return () => window.clearTimeout(timer);
   }, [searchDraft]);
 
-  const load = useCallback(async (silent = false) => {
+  // background 用于切回窗口时的自动刷新：不显示加载状态，失败时页面保持原样。
+  const load = useCallback(async (silent = false, background = false) => {
     const sequence = ++requestSequence.current;
-    if (silent) setRefreshing(true);
-    else setLoading(true);
-    setError("");
+    if (!background) {
+      foregroundPendingRef.current = true;
+      if (silent) setRefreshing(true);
+      else setLoading(true);
+      setError("");
+    }
     try {
       const response = await api.getShareManagement({
         q: query || undefined,
@@ -715,13 +721,16 @@ export default function ShareManagementPage() {
       });
       if (sequence === requestSequence.current) {
         setData(normalizeShareManagementResponse(response, page, PAGE_SIZE));
+        setError("");
       }
     } catch (loadError: any) {
-      if (sequence === requestSequence.current) {
+      // 自动刷新顶替了还没返回的加载时，用户仍在等结果，失败也要报错。
+      if (sequence === requestSequence.current && (!background || foregroundPendingRef.current)) {
         setError(loadError?.message || "加载分享列表失败");
       }
     } finally {
       if (sequence === requestSequence.current) {
+        foregroundPendingRef.current = false;
         setLoading(false);
         setRefreshing(false);
       }
@@ -736,6 +745,25 @@ export default function ShareManagementPage() {
     };
     window.addEventListener("nowen:workspace-changed", onWorkspaceChanged);
     return () => window.removeEventListener("nowen:workspace-changed", onWorkspaceChanged);
+  }, [load]);
+
+  useEffect(() => {
+    const refreshOnReturn = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 500) return;
+      lastFocusRefreshRef.current = now;
+      void load(true, true);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshOnReturn();
+    };
+    window.addEventListener("focus", refreshOnReturn);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", refreshOnReturn);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [load]);
 
   const pageCount = Math.max(1, Math.ceil((data?.total || 0) / PAGE_SIZE));

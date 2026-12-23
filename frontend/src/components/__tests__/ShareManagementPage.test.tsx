@@ -355,6 +355,24 @@ describe("ShareManagementPage", () => {
       expect(host.querySelector('[data-testid="share-modal"]')).toBeNull();
     });
 
+    it("窗口重新获得焦点时刷新刚分享的目录和链接", async () => {
+      mocks.getShareManagement.mockResolvedValue({
+        ...directoryResponse,
+        items: [
+          { ...directoryRow, id: "publication-new", noteTitle: "新分享目录", shareType: "publication", shareToken: "new-token" },
+          ...directoryResponse.items,
+        ],
+        total: 3,
+        stats: { ...directoryResponse.stats, total: 3, active: 3 },
+      });
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await flushEffects();
+      expect(mocks.getShareManagement).toHaveBeenCalledTimes(2);
+      expect(tableRow(0).textContent).toContain("新分享目录");
+      expect(tableRow(0).textContent).toContain("目录 · 公开链接");
+      expect(tableRow(0).querySelector<HTMLButtonElement>('[aria-label="复制链接"]')).not.toBeNull();
+    });
+
     it("点标题打开原目录，目录在别的空间时先切换空间", async () => {
       const switched = vi.fn();
       window.addEventListener("nowen:workspace-changed", switched);
@@ -375,6 +393,79 @@ describe("ShareManagementPage", () => {
       expect(mocks.setCurrentWorkspace.mock.invocationCallOrder[0])
         .toBeLessThan(mocks.actions.setSelectedNotebook.mock.invocationCallOrder[1]);
       window.removeEventListener("nowen:workspace-changed", switched);
+    });
+  });
+
+  describe("切回窗口时自动刷新", () => {
+    let now = 0;
+    beforeEach(() => {
+      now = Date.now();
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+    });
+    afterEach(() => { vi.mocked(Date.now).mockRestore(); });
+
+    const openPage = async () => {
+      await act(async () => { root.render(<ShareManagementPage />); });
+      await flushEffects();
+    };
+    // 每次切回都隔 1 秒，避免被当成同一次切换合并掉
+    const returnToWindow = async () => {
+      now += 1000;
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await flushEffects();
+    };
+
+    it("刷新失败时保留原来的列表，下次切回再更新", async () => {
+      await openPage();
+      mocks.getShareManagement.mockRejectedValueOnce(new Error("Failed to fetch"));
+      await returnToWindow();
+      expect(mocks.getShareManagement).toHaveBeenCalledTimes(2);
+      expect(host.textContent).toContain("我的公开笔记");
+      expect(host.textContent).not.toContain("Failed to fetch");
+
+      mocks.getShareManagement.mockResolvedValueOnce({
+        ...response, items: [{ ...response.items[0], noteTitle: "刚分享的笔记" }],
+      });
+      await returnToWindow();
+      expect(host.textContent).toContain("刚分享的笔记");
+    });
+
+    it("首次加载失败后切回，等待时仍显示报错，成功后换成列表", async () => {
+      mocks.getShareManagement.mockRejectedValueOnce(new Error("Failed to fetch"));
+      await openPage();
+      let finish!: (value: unknown) => void;
+      mocks.getShareManagement.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+      await returnToWindow();
+      expect(host.textContent).toContain("Failed to fetch");
+      expect(host.textContent).not.toContain("还没有符合条件的分享链接");
+
+      await act(async () => { finish(response); });
+      await flushEffects();
+      expect(host.textContent).toContain("我的公开笔记");
+      expect(host.textContent).not.toContain("Failed to fetch");
+    });
+
+    it("自动刷新顶替了还没返回的加载时，失败要报错，不能显示成没有分享", async () => {
+      mocks.getShareManagement
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockRejectedValueOnce(new Error("Failed to fetch"));
+      await openPage();
+      await returnToWindow();
+      expect(host.textContent).toContain("Failed to fetch");
+      expect(host.textContent).not.toContain("还没有符合条件的分享链接");
+    });
+
+    it("自动刷新期间仍能手动刷新，手动刷新失败会报错", async () => {
+      await openPage();
+      mocks.getShareManagement
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockRejectedValueOnce(new Error("Failed to fetch"));
+      await returnToWindow();
+      const refresh = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.trim() === "刷新");
+      await act(async () => refresh!.click());
+      await flushEffects();
+      expect(mocks.getShareManagement).toHaveBeenCalledTimes(3);
+      expect(host.textContent).toContain("Failed to fetch");
     });
   });
 
