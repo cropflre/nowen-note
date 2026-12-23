@@ -46,3 +46,37 @@ describe("WebSocket endpoint selection", () => {
     expect(Socket.all).toHaveLength(1);
   });
 });
+
+describe("桌面端实时通道与 REST 使用同一个地址", () => {
+  const inject = (url: string) => window.history.replaceState({}, "", `/?serverUrl=${encodeURIComponent(url)}`);
+  beforeEach(() => {
+    localStorage.removeItem("nowen-server-url");
+    (window as unknown as { nowenDesktop?: unknown }).nowenDesktop = { isDesktop: true };
+  });
+  afterEach(() => {
+    delete (window as unknown as { nowenDesktop?: unknown }).nowenDesktop;
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("首次打开直接进入本机空间时没有保存过地址，使用主进程注入的本机地址", () => {
+    inject("http://127.0.0.1:57892");
+    realtime.connect();
+    expect(Socket.all.map((socket) => socket.url)).toEqual(["ws://127.0.0.1:57892/ws?token=same-token"]);
+    // 离线队列和本地缓存按这个键区分作用域，连接实时通道不能顺手改写它
+    expect(localStorage.getItem("nowen-server-url")).toBeNull();
+  });
+
+  it("本机端口变化后不再连接上次的端口", () => {
+    localStorage.setItem("nowen-server-url", "http://127.0.0.1:57892");
+    inject("http://127.0.0.1:57893");
+    realtime.connect();
+    expect(Socket.all.map((socket) => socket.url)).toEqual(["ws://127.0.0.1:57893/ws?token=same-token"]);
+  });
+
+  it("用户手动连接远程服务器时不会被注入的本机地址覆盖", () => {
+    localStorage.setItem("nowen-server-url", publicUrl);
+    inject("http://127.0.0.1:57892");
+    realtime.connect();
+    expect(Socket.all.map((socket) => socket.url)).toEqual(["wss://notes.example.com/ws?token=same-token"]);
+  });
+});

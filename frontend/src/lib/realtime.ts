@@ -13,10 +13,12 @@
  *   - Presence 走服务端权威（Hub 汇总后广播），客户端只发 intent
  */
 
+import { getServerUrl } from "@/lib/api/connection";
 import { clearAuthTokens } from "@/lib/authSession";
 import {
   getResolvedWebSocketUrl,
   inferBrowserServerBaseUrl,
+  isNativeClientRuntime,
   normalizeServerBaseUrl,
 } from "@/lib/serverUrl";
 import { SERVER_ENDPOINT_CHANGED_EVENT } from "@/lib/serverEndpointState";
@@ -59,6 +61,8 @@ class RealtimeClient {
    * 解析 WebSocket URL：
    *   - Android 设备本地模式：明确禁用实时协作网络层；即使保留了账号 token，
    *     也不能因为旧 token 仍在 localStorage 就偷偷连回服务器。
+   *   - 客户端与 REST 请求用同一个地址：桌面端的本机地址由主进程随页面注入，
+   *     直接进入本机空间的用户从未保存过地址，端口变化后保存的也只是上次的端口
    *   - 其他模式优先用自定义 server URL（nowen-server-url）
    *   - 否则根据当前页面 origin 推断
    */
@@ -69,8 +73,9 @@ class RealtimeClient {
     const token = localStorage.getItem("nowen-token");
     if (!token) return null;
 
-    const serverUrl = normalizeServerBaseUrl(localStorage.getItem("nowen-server-url"))
-      || inferBrowserServerBaseUrl();
+    const serverUrl = isNativeClientRuntime()
+      ? getServerUrl()
+      : normalizeServerBaseUrl(localStorage.getItem("nowen-server-url")) || inferBrowserServerBaseUrl();
     let origin: string;
     if (serverUrl) {
       origin = serverUrl.replace(/\/+$/, "");
