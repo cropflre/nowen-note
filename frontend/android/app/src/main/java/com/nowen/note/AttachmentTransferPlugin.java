@@ -69,6 +69,8 @@ public final class AttachmentTransferPlugin extends Plugin {
           value.put("sha256", result.sha256);
         }
         call.resolve(value);
+      } catch (AttachmentTransferClient.DownloadFailure error) {
+        call.reject("Attachment transfer failed", error.code);
       } catch (Exception error) {
         // 异常信息里可能带服务器地址，只回传类型。
         call.reject("Attachment transfer failed: " + error.getClass().getSimpleName());

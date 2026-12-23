@@ -161,6 +161,28 @@ describe("resolveVerticalSelectionMenuPosition", () => {
     expect(pos.left).toBe(40);
   });
 
+  it("上下都只差一点时收紧高度贴着选区，不移到两侧", () => {
+    // 屏幕中部跨两行的选区：上下各剩 357，菜单要 380
+    const pos = resolveVerticalSelectionMenuPosition({
+      anchorTop: 373,
+      anchorBottom: 427,
+      anchorLeft: 560,
+      anchorRight: 1040,
+      menuWidth: 208,
+      menuHeight: 380,
+      ...viewport,
+    });
+    expect(pos).toEqual({ top: 435, left: 560, maxHeight: 357 });
+  });
+
+  it("上下放时对齐首尾光标，左右放时避开整个选区", () => {
+    // 从第一行中间选到最后一行中间：光标在 700，但中间各行从 560 占到 1000
+    const selection = { anchorLeft: 560, anchorRight: 1000, alignLeft: 700, menuWidth: 208, menuHeight: 360, ...viewport };
+    expect(resolveVerticalSelectionMenuPosition({ ...selection, anchorTop: 180, anchorBottom: 230 }).left).toBe(700);
+    expect(resolveVerticalSelectionMenuPosition({ ...selection, anchorTop: 100, anchorBottom: 700 }).left).toBe(1008);
+    expect(resolveVerticalSelectionMenuPosition({ ...selection, anchorRight: 1200, anchorTop: 100, anchorBottom: 700 }).left).toBe(560 - 208 - 8);
+  });
+
   it("clamps left inside the viewport when the selection starts near the right edge", () => {
     const pos = resolveVerticalSelectionMenuPosition({
       anchorTop: 180,

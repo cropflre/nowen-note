@@ -3,10 +3,12 @@ package com.nowen.note;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.SyncFailedException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +34,18 @@ final class AttachmentTransferClient {
       this.body = body;
       this.size = size;
       this.sha256 = sha256;
+    }
+  }
+
+  /** 马上再下载一次也不会成功的失败。错误码回传给页面，页面据此停止自动重试；网络中断仍是普通的 IOException。 */
+  static final class DownloadFailure extends IOException {
+    static final String CONTENT_MISMATCH = "DOWNLOAD_INVALID";
+    static final String STORAGE = "STORAGE_WRITE_FAILED";
+    final String code;
+
+    DownloadFailure(String code, Throwable cause) {
+      super(code, cause);
+      this.code = code;
     }
   }
 
@@ -96,13 +110,18 @@ final class AttachmentTransferClient {
       int status = http.getResponseCode();
       if (status != HttpURLConnection.HTTP_OK) return new Result(status, readBody(http), 0, null);
       File parent = target.getParentFile();
-      if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) throw new IOException("Unable to create attachment directory");
+      if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) throw new DownloadFailure(DownloadFailure.STORAGE, null);
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       long declared = http.getContentLengthLong();
+      // 放不下就不读正文，免得每次重试都白费流量。读不到剩余空间时返回 0，照常下载。
+      long usable = parent.getUsableSpace();
+      if (usable > 0 && usable < Math.max(expectedSize, declared)) throw new DownloadFailure(DownloadFailure.STORAGE, null);
       long size;
       try (InputStream input = http.getInputStream(); FileOutputStream output = new FileOutputStream(target)) {
         size = copy(input, output, digest, expectedSize > 0 ? expectedSize : -1, deadline);
         output.getFD().sync();
+      } catch (FileNotFoundException | SyncFailedException error) {
+        throw new DownloadFailure(DownloadFailure.STORAGE, error);
       }
       if (cancelled) throw new IOException("Transfer cancelled");
       if (declared >= 0 && size != declared) throw new IOException("Attachment download is incomplete");
@@ -145,9 +164,14 @@ final class AttachmentTransferClient {
       if (cancelled) throw new IOException("Transfer cancelled");
       if (System.currentTimeMillis() > deadline) throw new IOException("Transfer timed out");
       total += count;
-      if (limit >= 0 && total > limit) throw new IOException("Attachment is larger than expected");
+      if (limit >= 0 && total > limit) throw new DownloadFailure(DownloadFailure.CONTENT_MISMATCH, null);
       if (digest != null) digest.update(buffer, 0, count);
-      output.write(buffer, 0, count);
+      try {
+        output.write(buffer, 0, count);
+      } catch (IOException error) {
+        // 只有下载才计算哈希，这时写的是本机文件；上传写的是网络。
+        throw digest != null ? new DownloadFailure(DownloadFailure.STORAGE, error) : error;
+      }
     }
     return total;
   }

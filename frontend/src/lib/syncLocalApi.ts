@@ -129,8 +129,8 @@ export interface SyncDiagnostics {
   engineRunning?: boolean;
   engineStatus?: SyncEngineStatusSummary | null;
   authorized?: boolean;
-  /** 以下两项只有手机本机接口返回。 */
-  attachmentDownloads?: { pending: number; failed: number };
+  /** 以下两项只有手机本机接口返回。noSpace 是因手机空间不足下载不了的个数。 */
+  attachmentDownloads?: { pending: number; failed: number; noSpace?: number };
   /** 首次下载的进度；取不到总数时 total 为 null。 */
   bootstrap?: { phase: "downloading"; notes: number; total: number | null } | { phase: "interrupted" } | null;
   conflictCount: number;

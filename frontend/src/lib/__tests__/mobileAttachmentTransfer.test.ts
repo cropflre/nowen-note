@@ -17,6 +17,7 @@ vi.mock("../authSession", () => ({
   fetchWithAuthRefresh: (input: string, init: RequestInit, _base: string, transport: typeof fetch) => transport(input, init),
 }));
 
+import { getAttachmentTransferPlugin } from "../attachmentTransferPlugin";
 import { createAttachmentTransferQueue, resetAttachmentTransferStateForTests, type AttachmentTransferQueue } from "../mobileAttachmentTransfer";
 import { MobileSyncEngine } from "../mobileSyncEngine";
 import { readMobileOfflineReadiness } from "../mobileOfflineReadiness";
@@ -53,7 +54,7 @@ function add(id: string, status = "pending_upload", extra: { available?: number;
 const row = (id: string) => ({ ...sqlite.prepare("SELECT transferStatus AS status,transferError AS error,available FROM attachments WHERE id=?").get(id) });
 const puts = () => requests.filter((item) => item.method === "PUT").map((item) => item.id);
 function open(overrides: Record<string, unknown> = {}) {
-  const queue = createAttachmentTransferQueue({ db, attachments: attachments as never, serverUrl: "https://nas.test", token: jwt("u"), userId: "u", profileId: "p", ...overrides });
+  const queue = createAttachmentTransferQueue({ db, attachments: attachments as never, serverUrl: "https://nas.test", token: jwt("u"), userId: "u", profileId: "p", transferPlugin: getAttachmentTransferPlugin, ...overrides });
   queues.push(queue);
   return queue;
 }
@@ -221,6 +222,37 @@ describe.skipIf(!DatabaseSync)("手机附件传输队列", () => {
     expect(upload).toHaveBeenCalledWith(expect.objectContaining({ path: "attachments/hash/up", token: jwt("u"), url: expect.stringMatching(/^https:\/\/nas\.test\/api\/sync\/v2\/blob\/up\?scopeKey=personal$/) }));
     expect(download).toHaveBeenCalledWith(expect.objectContaining({ path: "attachments/hash/.down.tmp-1", expectedSize: 4 }));
     expect(attachments.read).not.toHaveBeenCalled(); expect(attachments.save).not.toHaveBeenCalled(); expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("DCC-003: 手机空间不足或内容对不上时，原生下载试 3 次就停，点“立即同步”再试", async () => {
+    for (const code of ["STORAGE_WRITE_FAILED", "DOWNLOAD_INVALID"]) {
+      add(code, "pending_download", { available: 0 });
+      const download = vi.fn(async (): Promise<unknown> => { throw Object.assign(new Error("Attachment transfer failed"), { code }); });
+      mocks.plugin = { download, cancel: vi.fn(async () => undefined) };
+      const queue = await round();
+      await vi.advanceTimersByTimeAsync(60 * 60_000); await flush();
+      expect(download).toHaveBeenCalledTimes(3);
+      expect(row(code)).toEqual({ status: "failed", error: code, available: 0 });
+      queue.retryNow(); await flush();
+      expect(download).toHaveBeenCalledTimes(3);
+      download.mockImplementation(async () => ({ status: 200, body: "", size: 4, sha256: sha("data") }));
+      queue.retryNow(true); await flush();
+      expect(row(code)).toEqual({ status: "ready", error: null, available: 1 });
+      queue.stop();
+    }
+  });
+
+  it("DCC-003: 原生下载只是网络中断时一直按退避重试，恢复后下载完成", async () => {
+    add("down", "pending_download", { available: 0 });
+    const download = vi.fn(async (): Promise<unknown> => { throw new Error("Attachment transfer failed: SocketTimeoutException"); });
+    mocks.plugin = { download, cancel: vi.fn(async () => undefined) };
+    await round();
+    await vi.advanceTimersByTimeAsync(60 * 60_000); await flush();
+    expect(download.mock.calls.length).toBeGreaterThan(10);
+    expect(row("down")).toEqual({ status: "pending_download", error: "TRANSFER_FAILED", available: 0 });
+    download.mockImplementation(async () => ({ status: 200, body: "", size: 4, sha256: sha("data") }));
+    await vi.advanceTimersByTimeAsync(5 * 60_000); await flush();
+    expect(row("down").status).toBe("ready");
   });
 
   it("DCC-009: 停止队列时真正取消原生传输", async () => {

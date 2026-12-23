@@ -9465,6 +9465,7 @@
     "syncing": "동기화 중. {{count}}개 남음",
     "synced": "동기화됨",
     "pendingDownloads": "아직 휴대폰에 없는 첨부 파일 {{count}}개",
+    "downloadsNoSpace": "휴대폰 저장 공간이 부족해 첨부 파일을 내려받을 수 없습니다. 공간을 확보한 뒤 “{{action}}”을 누르세요",
     "login": "로그인",
     "viewConflicts": "확인하기",
     "retry": "지금 다시 시도",

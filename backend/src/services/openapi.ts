@@ -399,7 +399,20 @@ export function generateOpenAPISpec(): Record<string, any> {
 
       // ===== 搜索 =====
       "/api/search": {
-        get: { tags: ["搜索"], summary: "全文搜索笔记", parameters: [{ name: "q", in: "query", required: true, schema: { type: "string" } }], responses: { "200": { description: "搜索结果" } } },
+        get: {
+          tags: ["搜索"],
+          summary: "全文搜索笔记",
+          description: "最多返回 100 条。目录、收藏和标签条件同时生效，并在条数上限之前收窄；带任一条件时只返回笔记，不含脑图。",
+          parameters: [
+            { name: "q", in: "query", required: true, schema: { type: "string" } },
+            { name: "workspaceId", in: "query", schema: { type: "string" }, description: "团队空间 ID；不传为个人空间" },
+            { name: "treeParentId", in: "query", schema: { type: "string" }, description: "只搜索该目录及其子目录；root 表示整个目录树" },
+            { name: "notebookId", in: "query", schema: { type: "string" }, description: "只搜索该笔记本及其子笔记本；同时传 treeParentId 时忽略" },
+            { name: "isFavorite", in: "query", schema: { type: "string", enum: ["1"] }, description: "只搜索当前用户收藏的笔记" },
+            { name: "tagIds", in: "query", schema: { type: "string" }, description: "逗号分隔的标签 ID，笔记须带有全部标签" },
+          ],
+          responses: { "200": { description: "搜索结果" }, "403": { description: "无权访问该工作区" } },
+        },
       },
 
       // ===== AI =====

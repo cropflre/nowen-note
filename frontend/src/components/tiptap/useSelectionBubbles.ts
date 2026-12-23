@@ -3,6 +3,7 @@ import { Editor } from "@tiptap/react";
 import { posToDOMRect } from "@tiptap/core";
 import { TextSelection, NodeSelection } from "@tiptap/pm/state";
 import { CellSelection } from "@tiptap/pm/tables";
+import type { EditorView } from "@tiptap/pm/view";
 import { getImageToolbarPosition, shouldKeepImageActionsOpenOnBlur } from "@/lib/imageToolbar";
 import {
   resolveEditorBubbleKind,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/editorBubbleSelection";
 import { findTextAction, type TextAction } from "@/lib/textActions";
 import { type CapturedTextFormat } from "@/lib/formatPainter";
-import type { Setter, BubblePosition, TableBubble, LinkBubble } from "./bubbleTypes";
+import type { Setter, BubbleAnchorRect, BubblePosition, TableBubble, LinkBubble } from "./bubbleTypes";
 
 interface SelectionBubblesOptions {
   editor: Editor | null;
@@ -23,6 +24,25 @@ interface SelectionBubblesOptions {
   formatPainterRef: React.MutableRefObject<CapturedTextFormat | null>;
   setSelectedTextAction: Setter<TextAction | null>;
   linkHoverCloseTimer: React.MutableRefObject<NodeJS.Timeout | null>;
+}
+
+/**
+ * 选区实际占用的矩形。posToDOMRect 只看首尾两个光标，选区跨行时会漏掉伸到两侧的整行文字。
+ */
+function getSelectionBounds(view: EditorView, from: number, to: number, carets: DOMRect): BubbleAnchorRect {
+  const start = view.domAtPos(from);
+  const end = view.domAtPos(to);
+  const range = document.createRange();
+  range.setStart(start.node, start.offset);
+  range.setEnd(end.node, end.offset);
+  const text = range.getBoundingClientRect();
+  if (!text.width && !text.height) return carets;
+  return {
+    top: Math.min(carets.top, text.top),
+    bottom: Math.max(carets.bottom, text.bottom),
+    left: Math.min(carets.left, text.left),
+    right: Math.max(carets.right, text.right),
+  };
 }
 
 export function useSelectionBubbles({
@@ -247,7 +267,7 @@ export function useSelectionBubbles({
           open: true,
           top,
           left,
-          anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+          anchor: { ...getSelectionBounds(view, from, to, rect), alignLeft: rect.left },
         });
       }
     };

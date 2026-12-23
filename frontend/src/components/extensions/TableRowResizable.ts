@@ -7,7 +7,7 @@
  *   2) 注册一个 ProseMirror plugin，给每个 <tr> 底边加一个透明 5px 的拖拽热区：
  *        - hover 时 cursor 变 row-resize，并显示一条蓝色横线
  *        - mousedown → mousemove 实时算 newHeight = startHeight + dy
- *        - mouseup 一次性写入 transaction，避免拖拽过程产生大量 history
+ *        - 拖拽过程不进撤销历史，mouseup 时把整次拖拽记成一步
  *
  * 注意点：
  *   - 行高存在 <tr> 上，浏览器会让该行所有 td 同步撑高（td 默认 vertical-align: top）
@@ -22,6 +22,7 @@
  *   - TableRowWithHeight: 仅 attribute schema（用于旁路 generateHTML/JSON）
  */
 import { TableRow } from "@tiptap/extension-table";
+import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 const ROW_RESIZE_HANDLE_HEIGHT = 12; // 拖拽热区高度（px），稍微放宽一点，更好命中
@@ -78,6 +79,7 @@ function rowResizePlugin(): Plugin {
     rowPos: number; // <tr> 在 doc 中的位置
     startY: number;
     startHeight: number;
+    originalHeight: number | null; // 拖拽前保存的行高，松手时先退回它再记撤销
     rowTopAtStart: number; // 拖拽开始时该行 top（视口坐标），用来算参考线 Y
     cells: HTMLTableCellElement[]; // 缓存该行所有 td/th，拖拽中直接改它们的 height
     view: EditorView;
@@ -151,6 +153,15 @@ function rowResizePlugin(): Plugin {
     }
     return null;
   }
+  /** record 为 false 时只更新显示，不进撤销历史。 */
+  function setRowHeight(height: number | null, record: boolean) {
+    if (!dragging) return;
+    const { rowPos, view } = dragging;
+    const node = view.state.doc.nodeAt(rowPos);
+    if (node?.type.name !== "tableRow" || node.attrs.height === height) return;
+    const tr = view.state.tr.setNodeMarkup(rowPos, undefined, { ...node.attrs, height });
+    view.dispatch(record ? closeHistory(tr) : tr.setMeta("addToHistory", false));
+  }
   return new Plugin({
     key: new PluginKey("tableRowResize"),
     view: (view) => {
@@ -192,16 +203,7 @@ function rowResizePlugin(): Plugin {
           const dy = e.clientY - dragging.startY;
           const next = Math.max(MIN_ROW_HEIGHT, Math.round(dragging.startHeight + dy));
           // 通过 transaction 实时更新行高，避免 inline style 被 ProseMirror 重渲染覆盖
-          const { rowPos, view: v } = dragging;
-          const node = v.state.doc.nodeAt(rowPos);
-          if (node && node.type.name === "tableRow" && (node.attrs as any).height !== next) {
-            const tr = v.state.tr.setNodeMarkup(rowPos, undefined, {
-              ...node.attrs,
-              height: next,
-            });
-            tr.setMeta("addToHistory", false);
-            v.dispatch(tr);
-          }
+          setRowHeight(next, false);
           // 参考线跟随鼠标 Y
           const minBottomY = dragging.rowTopAtStart + MIN_ROW_HEIGHT;
           const guideY = Math.max(minBottomY, e.clientY);
@@ -247,6 +249,7 @@ function rowResizePlugin(): Plugin {
           rowPos: pos,
           startY: e.clientY,
           startHeight: rect.height,
+          originalHeight: view.state.doc.nodeAt(pos)!.attrs.height,
           rowTopAtStart: rect.top,
           cells,
           view,
@@ -271,16 +274,9 @@ function rowResizePlugin(): Plugin {
         if (!dragging) return;
         const dy = e.clientY - dragging.startY;
         const finalHeight = Math.max(MIN_ROW_HEIGHT, Math.round(dragging.startHeight + dy));
-        const { rowPos, view: v } = dragging;
-        // 一次性写 transaction
-        const node = v.state.doc.nodeAt(rowPos);
-        if (node && node.type.name === "tableRow") {
-          const tr = v.state.tr.setNodeMarkup(rowPos, undefined, {
-            ...node.attrs,
-            height: finalHeight,
-          });
-          v.dispatch(tr);
-        }
+        // 拖拽中的行高没进撤销历史：先退回原行高，再把最终行高记成一步，撤销才能回到拖拽前
+        setRowHeight(dragging.originalHeight, false);
+        if (finalHeight !== Math.round(dragging.startHeight)) setRowHeight(finalHeight, true);
         // 清掉行内 inline style，让 schema 渲染接管
         dragging = null;
         document.body.style.cursor = "";

@@ -20,6 +20,11 @@ describe("附件原生传输插件的约束", () => {
     expect(client).not.toMatch(/readAllBytes|Base64/);
   });
 
+  it("空间不足和内容对不上用单独的错误码回传，与网络中断分开", () => {
+    expect(plugin).toContain('call.reject("Attachment transfer failed", error.code)');
+    for (const code of ["DOWNLOAD_INVALID", "STORAGE_WRITE_FAILED"]) expect(client).toContain(`"${code}"`);
+  });
+
   it("令牌和服务器地址不进日志，也不进回传给页面的错误", () => {
     for (const source of [client, plugin]) expect(source).not.toMatch(/\bLog\.|Logger|System\.out|printStackTrace|getMessage\(\)/);
   });

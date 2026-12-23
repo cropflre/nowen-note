@@ -11,6 +11,13 @@ on:
       - "frontend/src/components/tiptap/**"
       - "frontend/src/components/FontSizeExtension.ts"
       - "frontend/src/components/extensions/RichTextLayoutExtensions.ts"
+      - "frontend/src/components/extensions/Table*.ts"
+      - "frontend/src/components/extensions/__tests__/TableRowResizable.test.ts"
+      - "frontend/src/components/TableGridPicker.tsx"
+      - "frontend/src/components/SharedNoteView.tsx"
+      - "frontend/src/lib/editorBubbleSelection.ts"
+      - "frontend/src/lib/tableCellBackground.ts"
+      - "frontend/src/table-cell-colors.css"
       - "frontend/src/index.css"
       - "frontend/src/office/ir/document.ts"
       - "frontend/src/office/serializers/tiptap-to-ir.ts"
@@ -22,6 +29,13 @@ on:
       - "frontend/src/lib/__tests__/richTextLayoutExtensions.test.ts"
       - "frontend/src/lib/__tests__/tiptapBlockPatchLayoutAttrs.test.ts"
       - "frontend/src/components/__tests__/EditorLayoutUxGuard.test.ts"
+      - "frontend/src/components/__tests__/TableResizeDialog.test.tsx"
+      - "frontend/src/components/__tests__/TiptapEditor.tableControls.test.tsx"
+      - "frontend/src/lib/__tests__/editorBubbleSelection.test.ts"
+      - "frontend/src/lib/__tests__/tableCellBackground.test.ts"
+      - "frontend/e2e/table-editing.*"
+      - "frontend/playwright.table-editing.config.ts"
+      - "backend/tests/application-v3-browser-server.ts"
       - "backend/src/lib/tiptapBlockPatchNode.ts"
       - "backend/tests/tiptap-block-patch-v2.test.ts"
       - ".github/workflows/editor-layout-ci.yml"
@@ -31,6 +45,13 @@ on:
       - "frontend/src/components/tiptap/**"
       - "frontend/src/components/FontSizeExtension.ts"
       - "frontend/src/components/extensions/RichTextLayoutExtensions.ts"
+      - "frontend/src/components/extensions/Table*.ts"
+      - "frontend/src/components/extensions/__tests__/TableRowResizable.test.ts"
+      - "frontend/src/components/TableGridPicker.tsx"
+      - "frontend/src/components/SharedNoteView.tsx"
+      - "frontend/src/lib/editorBubbleSelection.ts"
+      - "frontend/src/lib/tableCellBackground.ts"
+      - "frontend/src/table-cell-colors.css"
       - "frontend/src/index.css"
       - "frontend/src/office/ir/document.ts"
       - "frontend/src/office/serializers/tiptap-to-ir.ts"
@@ -42,6 +63,13 @@ on:
       - "frontend/src/lib/__tests__/richTextLayoutExtensions.test.ts"
       - "frontend/src/lib/__tests__/tiptapBlockPatchLayoutAttrs.test.ts"
       - "frontend/src/components/__tests__/EditorLayoutUxGuard.test.ts"
+      - "frontend/src/components/__tests__/TableResizeDialog.test.tsx"
+      - "frontend/src/components/__tests__/TiptapEditor.tableControls.test.tsx"
+      - "frontend/src/lib/__tests__/editorBubbleSelection.test.ts"
+      - "frontend/src/lib/__tests__/tableCellBackground.test.ts"
+      - "frontend/e2e/table-editing.*"
+      - "frontend/playwright.table-editing.config.ts"
+      - "backend/tests/application-v3-browser-server.ts"
       - "backend/src/lib/tiptapBlockPatchNode.ts"
       - "backend/tests/tiptap-block-patch-v2.test.ts"
       - ".github/workflows/editor-layout-ci.yml"
@@ -73,8 +101,48 @@ jobs:
           src/office/serializers/editorLayoutDocx.test.ts
           src/lib/__tests__/tiptapSchemaRepair.test.ts
           src/lib/__tests__/tableFidelityExtensions.test.ts
+          src/lib/__tests__/tableCellBackground.test.ts
+          src/lib/__tests__/editorBubbleSelection.test.ts
+          src/components/extensions/__tests__/TableRowResizable.test.ts
+          src/components/tiptap/__tests__/tableCommands.test.ts
+          src/components/tiptap/__tests__/tableGeometry.test.ts
+          src/components/tiptap/__tests__/VerticalSelectionMenu.test.tsx
+          src/components/__tests__/TableResizeDialog.test.tsx
+          src/components/__tests__/TiptapEditor.tableControls.test.tsx
       - name: Frontend typecheck
         run: npx tsc -b
+
+  # Handles, menus, drag resizing and paste depend on real layout, which jsdom does not have.
+  table-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+      - run: npm ci
+      - name: Install isolated browser backend dependencies
+        run: npm ci --prefix ../backend
+      - name: Production frontend build
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Table editing and selection menu in a real browser
+        run: npx playwright test --config playwright.table-editing.config.ts --workers=2 --output=test-results/table-editing
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: table-editing-browser-evidence
+          path: frontend/test-results/table-editing
+          if-no-files-found: ignore
 
   backend:
     runs-on: ubuntu-latest

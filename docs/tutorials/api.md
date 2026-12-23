@@ -138,7 +138,7 @@ curl -X PUT http://localhost:3001/api/notes/$NOTE_ID \
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/search?q=关键词` | 全文搜索 |
+| GET | `/api/search?q=关键词` | 全文搜索；可加 `treeParentId` 或 `notebookId`、`isFavorite=1`、`tagIds=a,b` 缩小范围 |
 | GET / POST | `/api/tags` | 获取或创建标签 |
 | PUT / DELETE | `/api/tags/:id` | 更新或删除标签 |
 | GET / POST | `/api/tasks` | 获取或创建任务 |

@@ -193,6 +193,14 @@ describe("同步设置页说明状态并处理失败的附件", () => {
     } finally { vi.useRealTimers(); }
     expect(status()).toBe("已同步");
     expect(host.textContent).toContain("4 个附件还没下载到手机");
+    expect(host.textContent).not.toContain("手机存储空间不足");
+  });
+
+  it("手机空间不足下载不了附件时说明原因和下一步", async () => {
+    mocks.diagnostics.mockResolvedValue({ ...healthy, attachmentDownloads: { pending: 0, failed: 2, noSpace: 2 } });
+    await mount();
+    expect(host.textContent).toContain("2 个附件还没下载到手机");
+    expect(host.textContent).toContain("手机存储空间不足，附件下载不了。腾出空间后点“立即同步”");
   });
 
   it("连不上服务器时可以立即重试，登录过期时去登录", async () => {

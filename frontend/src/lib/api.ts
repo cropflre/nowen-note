@@ -64,12 +64,14 @@ type TaskActivityQuery = {
   limit?: number;
 };
 
-type SearchRequestOptions = {
+export type SearchRequestOptions = {
   signal?: AbortSignal;
   /** Internal escape hatch for explicit callers that already debounce short terms. */
   skipProgressiveDelay?: boolean;
-  /** 只对手机本机库有效：先取多少条再筛选。服务器有自己的上限。 */
+  /** 只对手机本机库有效：最多返回多少条。服务器有自己的上限。 */
   localLimit?: number;
+  /** 列表接口的目录、收藏和标签参数，在条数上限之前生效。旧服务器会忽略它，调用方仍要核对结果。 */
+  filter?: Record<string, string>;
 };
 
 type EnhancedApi = typeof baseApi & {
@@ -203,6 +205,7 @@ function executeSearch(
   params.set("q", normalized);
   const workspace = getCurrentWorkspace();
   if (workspace && workspace !== "personal") params.set("workspaceId", workspace);
+  for (const [name, value] of Object.entries(options.filter ?? {})) params.set(name, value);
 
   const path = `/search?${params.toString()}`;
   return authenticatedJson<SearchResult[]>(path, {

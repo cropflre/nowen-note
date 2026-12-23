@@ -21,7 +21,7 @@ import {
 } from "./nativeTreeConflictRepair";
 import { applyNativeTreeLifecycleProjection, nativeTreeLifecycleKey, nativeTreeLifecycleOverrides, readNativeTreeLifecycleIntents, writeNativePersonalTreeLifecycle } from "./nativePersonalTreeTrash";
 import { fetchSnapshotEntities } from "./mobileSnapshotSeek";
-import { createAttachmentTransferQueue, type AttachmentTransferQueue } from "./mobileAttachmentTransfer";
+import { createAttachmentTransferQueue, type AttachmentTransferOptions, type AttachmentTransferQueue } from "./mobileAttachmentTransfer";
 
 type ScopeStatus = "active" | "replan_required" | "access_revoked";
 type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment"
@@ -59,6 +59,7 @@ interface MobileSyncOptions {
   userId: string;
   profileId: string;
   deviceId: string;
+  transferPlugin?: AttachmentTransferOptions["transferPlugin"];
   onAuthRequired?: () => void;
   onAttachmentReady?: (attachmentId:string) => void;
   beforeSync?: () => Promise<void>;

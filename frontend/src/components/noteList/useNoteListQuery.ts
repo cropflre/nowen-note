@@ -8,10 +8,11 @@ import { hideLockedFolderDescendants, loadUnlockedFolderIds } from "@/lib/knowle
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { isMobileWebStartupBridgeInstalled } from "@/lib/mobileWebStartupBridge";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { getLocalRepository } from "@/lib/localRepository";
 import { findNotesMatchingParentPath } from "@/lib/noteParentContext";
 import type { TFunction } from "i18next";
 import { recallNoteListPosition } from "./listPosition";
-import { countSearchFilters, narrowSearchResults, type MobileSearchFilters } from "./mobileSearchFilters";
+import { countSearchFilters, narrowSearchResults, searchFilterParams, type MobileSearchFilters } from "./mobileSearchFilters";
 import type { ListState, ListActions, ShareTarget } from "./types";
 import type { SortPreference } from "./preferences";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
@@ -130,6 +131,10 @@ export function useNoteListQuery({
     loadingPage.current = false;
     let nextPage: string | null = null;
     let notes: NoteListItem[] = [];
+    const searchFolder = { treeParentId: selectedKnowledgeTreeParentId, notebookId: state.selectedNotebookId };
+    const filtering = state.viewMode === "search" && countSearchFilters(searchFilters) > 0;
+    // 条件要在条数上限之前生效，否则较旧的匹配会被截掉。
+    const searchFilter = filtering ? searchFilterParams(searchFilters, searchFolder) : undefined;
     try {
       // 通用排序参数：除"搜索"外的视图都附加。
       // - 搜索：后端走 FTS rowid IN(...)，排序由命中相关性决定，强行覆盖会破坏体验。
@@ -166,7 +171,7 @@ export function useNoteListQuery({
         notes = await api.getNotes(params);
       } else if (state.viewMode === "search" && state.searchQuery) {
         // 这里是笔记列表，脑图结果只在搜索中心展示。
-        const results = (await api.search(state.searchQuery, countSearchFilters(searchFilters) ? { localLimit: 1000 } : undefined)).filter((r) => r.resourceType !== "mindmap");
+        const results = (await api.search(state.searchQuery, filtering ? { localLimit: 1000, filter: searchFilter } : undefined)).filter((r) => r.resourceType !== "mindmap");
         notes = results.map((r) => ({
           id: r.id,
           userId: r.userId || "",
@@ -225,11 +230,11 @@ export function useNoteListQuery({
           notes = await api.getNotesWithTags(state.selectedTagIds, params);
         }
       } else {
-        notes = await api.getNotes(compactBootstrap ? sortParams : { ...sortParams, projection: "preview" });
+        // 服务器的列表一次只认一个条件，但没有条数上限，留到下面再求交集。
+        const params = searchFilter && getLocalRepository() ? { ...sortParams, ...searchFilter } : sortParams;
+        notes = await api.getNotes(compactBootstrap ? params : { ...params, projection: "preview" });
       }
-      if (state.viewMode === "search" && countSearchFilters(searchFilters)) {
-        notes = await narrowSearchResults(notes, searchFilters, { treeParentId: selectedKnowledgeTreeParentId, notebookId: state.selectedNotebookId });
-      }
+      if (filtering) notes = await narrowSearchResults(notes, searchFilters, searchFolder);
       // Use the badge's local-day rule; older servers filter dateFrom/dateTo as UTC days.
       if (dateFilter && state.viewMode !== "search") {
         notes = notes.filter(note => noteLocalDayKey(note.updatedAt) === dateFilter);

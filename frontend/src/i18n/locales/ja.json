@@ -9465,6 +9465,7 @@
     "syncing": "同期中。残り {{count}} 件",
     "synced": "同期済み",
     "pendingDownloads": "まだスマホにない添付ファイル：{{count}} 件",
+    "downloadsNoSpace": "スマホの空き容量が足りず、添付ファイルをダウンロードできません。空き容量を確保してから「{{action}}」をタップしてください",
     "login": "ログイン",
     "viewConflicts": "確認する",
     "retry": "今すぐ再試行",

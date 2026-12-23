@@ -5,6 +5,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
 
 import org.junit.After;
 import org.junit.Before;
@@ -148,6 +149,44 @@ public class AttachmentTransferClientTest {
     response = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nshort".getBytes(StandardCharsets.US_ASCII);
     try { new AttachmentTransferClient().download(url(), "secret", target, 100, 10_000); fail(); } catch (IOException expected) { /* 预期 */ }
     assertFalse(target.exists());
+  }
+
+  private String failureCode(File target, long expectedSize) throws Exception {
+    try {
+      new AttachmentTransferClient().download(url(), "secret", target, expectedSize, 10_000);
+    } catch (AttachmentTransferClient.DownloadFailure error) {
+      return error.code;
+    } catch (IOException error) {
+      return null;
+    }
+    throw new AssertionError("download should fail");
+  }
+
+  @Test
+  public void separatesFailuresThatRetryingCannotFix() throws Exception {
+    respond("200 OK", "", bytes(5000));
+    assertEquals("DOWNLOAD_INVALID", failureCode(file("." + ID + ".tmp-1"), 10));
+    // 剩余空间放不下时不读正文，也不留下临时文件。
+    assertEquals("STORAGE_WRITE_FAILED", failureCode(file("." + ID + ".tmp-2"), Long.MAX_VALUE));
+    assertFalse(file("." + ID + ".tmp-2").exists());
+    // 本机文件打不开。
+    File blocked = file("." + ID + ".tmp-3");
+    assertTrue(new File(blocked, "child").mkdirs());
+    assertEquals("STORAGE_WRITE_FAILED", failureCode(blocked, 5000));
+    // 网络中断仍然可以重试。
+    response = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nshort".getBytes(StandardCharsets.US_ASCII);
+    assertEquals(null, failureCode(file("." + ID + ".tmp-4"), 100));
+  }
+
+  @Test
+  public void reportsFullStorageWhileWriting() throws Exception {
+    // Linux 的 /dev/full 每次写入都返回空间不足；其他系统没有它，跳过。用链接指过去，失败后清理的只是链接。
+    assumeTrue(new File("/dev/full").exists());
+    File target = file("." + ID + ".tmp-1");
+    assertTrue(target.getParentFile().mkdirs());
+    Files.createSymbolicLink(target.toPath(), new File("/dev/full").toPath());
+    respond("200 OK", "", bytes(5000));
+    assertEquals("STORAGE_WRITE_FAILED", failureCode(target, 5000));
   }
 
   @Test

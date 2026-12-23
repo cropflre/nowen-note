@@ -24,6 +24,8 @@ import { ensureSearchNotebookExclusionsTable } from "../services/searchNotebookE
 import { TOKEN_NOTEBOOK_SCOPE_HEADER, tokenNotebookScopeFromHeader } from "../services/apiTokenNotebookAccess";
 import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "../services/knowledgeTreeRootDocuments";
 import { collectFlowchartTexts, isFlowchartData } from "../lib/flowchartData";
+import { resolveKnowledgeTreeNoteScopeIds } from "../lib/knowledgeTreeNoteScope";
+import { resolveNotebookNoteScopeIds } from "../lib/notebookNoteScope";
 import searchExclusionsRouter from "./search-exclusions";
 
 const app = new Hono();
@@ -289,6 +291,44 @@ function buildTokenSearchScope(
     sql: `${workspaceId === "personal" ? "(n.workspaceId IS NULL) AND " : ""}${notebooks} AND (${exclusion.sql})`,
     params: [...notebookIds, ...exclusion.params],
   };
+}
+
+/**
+ * 目录（含子目录）、收藏和标签条件，参数与 GET /api/notes 同名，这里要求同时满足。
+ * 只会缩小已有范围；在收集候选之前生效，较旧的匹配才不会先被条数上限截掉。
+ */
+function buildListFilterScope(c: Context, db: Database.Database, userId: string): SearchScope | null {
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  const treeParentId = c.req.query("treeParentId");
+  const notebookId = c.req.query("notebookId");
+  if (treeParentId !== undefined) {
+    const workspaceId = c.req.query("workspaceId");
+    // 目录不存在或无权查看时得到 null，按没有匹配处理。
+    const noteIds = resolveKnowledgeTreeNoteScopeIds(
+      db,
+      userId,
+      workspaceId && workspaceId !== "personal" ? workspaceId : null,
+      treeParentId === "root" ? null : treeParentId || null,
+      true,
+    ) ?? [];
+    conditions.push("n.id IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(noteIds));
+  } else if (notebookId) {
+    conditions.push("n.notebookId IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(resolveNotebookNoteScopeIds(db, notebookId, true)));
+  }
+  if (c.req.query("isFavorite") === "1") {
+    conditions.push("EXISTS (SELECT 1 FROM favorites fav WHERE fav.noteId = n.id AND fav.userId = ?)");
+    params.push(userId);
+  }
+  const tagIds = [...new Set((c.req.query("tagIds") || "").split(",").map((id) => id.trim()).filter(Boolean))];
+  if (tagIds.length > 0) {
+    conditions.push(`(SELECT COUNT(*) FROM note_tags ft
+      WHERE ft.noteId = n.id AND ft.tagId IN (SELECT value FROM json_each(?))) = ?`);
+    params.push(JSON.stringify(tagIds), tagIds.length);
+  }
+  return conditions.length > 0 ? { sql: conditions.join(" AND "), params } : null;
 }
 
 function getUserRole(db: Database.Database, userId: string): string | null {
@@ -1151,21 +1191,25 @@ app.get("/", (c) => {
   ensureSearchNotebookExclusionsTable(db);
   const tokenNotebookScope = tokenNotebookScopeFromHeader(c.req.header(TOKEN_NOTEBOOK_SCOPE_HEADER));
   if (tokenNotebookScope && tokenNotebookScope.length === 0) return c.json([]);
-  const scope = tokenNotebookScope
+  const baseScope = tokenNotebookScope
     ? buildTokenSearchScope(workspaceId, userId, includeExcluded, tokenNotebookScope)
     : buildSearchScope(workspaceId, userId, includeExcluded);
-  if (!scope) return c.json({ error: "无权访问该工作区" }, 403);
+  if (!baseScope) return c.json({ error: "无权访问该工作区" }, 403);
 
   const terms = splitSearchTerms(q);
   if (terms.length === 0) return c.json([]);
+  const filter = buildListFilterScope(c, db, userId);
+  const scope = filter
+    ? { sql: `${baseScope.sql} AND ${filter.sql}`, params: [...baseScope.params, ...filter.params] }
+    : baseScope;
   const normalizedQuery = normalizeSearchText(q);
 
   const candidateStarted = performance.now();
   const candidate = collectCandidates(db, terms, scope, userId);
   candidate.ids = filterVisibleCandidates(db, candidate.ids, userId);
   const candidateDurationMs = performance.now() - candidateStarted;
-  // 思维导图不属于任何笔记本，restricted Token 的笔记本授权不覆盖它们。
-  const mindMapResults = tokenNotebookScope ? [] : fetchMindMapResults(
+  // 思维导图不属于任何笔记本，restricted Token 的笔记本授权不覆盖它们；带筛选条件时只找笔记。
+  const mindMapResults = tokenNotebookScope || filter ? [] : fetchMindMapResults(
     db,
     userId,
     workspaceId,

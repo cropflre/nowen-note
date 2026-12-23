@@ -22,10 +22,13 @@ export interface EditorBubblePositionInput {
 }
 
 export interface VerticalSelectionMenuPositionInput {
+  /** 选区实际占用的矩形；跨行时左右边界要包含中间整行的文字。 */
   anchorTop: number;
   anchorBottom: number;
   anchorLeft: number;
   anchorRight: number;
+  /** 放在上方或下方时对齐的位置，默认是选区左边界。 */
+  alignLeft?: number;
   menuWidth: number;
   menuHeight: number;
   viewportTop: number;
@@ -70,11 +73,13 @@ export function resolveEditorBubblePosition(input: EditorBubblePositionInput): {
   return { top, left };
 }
 
+/** 收紧到这个高度仍能看到大半菜单，比移到选区两侧更近。 */
+const VERTICAL_MENU_COMFORTABLE_HEIGHT = 200;
 const VERTICAL_MENU_MIN_COMPACT_HEIGHT = 160;
 
 /**
  * 竖排划词菜单定位：始终优先避开选区本身，避免遮挡选中文本。
- * 顺序：选区下方 → 选区上方 → 选区右侧 → 选区左侧 → 上下空间较大侧收紧高度 → 视口内兜底。
+ * 顺序：选区下方 → 选区上方 → 上下空间较大侧略微收紧 → 选区右侧 → 选区左侧 → 上下空间较大侧收到最小高度 → 视口内兜底。
  */
 export function resolveVerticalSelectionMenuPosition(
   input: VerticalSelectionMenuPositionInput,
@@ -89,18 +94,20 @@ export function resolveVerticalSelectionMenuPosition(
   const desiredHeight = Math.min(input.menuHeight, maxAllowedHeight);
   const minLeft = viewportLeft + margin;
   const maxLeft = Math.max(minLeft, viewportRight - input.menuWidth - margin);
-  const alignedLeft = clamp(input.anchorLeft, minLeft, maxLeft);
+  const alignedLeft = clamp(input.alignLeft ?? input.anchorLeft, minLeft, maxLeft);
 
   const spaceBelow = viewportBottom - margin - (input.anchorBottom + gap);
   const spaceAbove = input.anchorTop - gap - (viewportTop + margin);
 
-  if (spaceBelow >= desiredHeight) {
-    return { top: input.anchorBottom + gap, left: alignedLeft, maxHeight: desiredHeight };
-  }
+  const placeVertically = (minHeight: number): VerticalSelectionMenuPosition | null => {
+    const below = spaceBelow >= Math.min(desiredHeight, spaceAbove);
+    const height = Math.min(desiredHeight, Math.floor(below ? spaceBelow : spaceAbove));
+    if (height < Math.min(desiredHeight, minHeight)) return null;
+    return { top: below ? input.anchorBottom + gap : input.anchorTop - gap - height, left: alignedLeft, maxHeight: height };
+  };
 
-  if (spaceAbove >= desiredHeight) {
-    return { top: input.anchorTop - desiredHeight - gap, left: alignedLeft, maxHeight: desiredHeight };
-  }
+  const nearby = placeVertically(VERTICAL_MENU_COMFORTABLE_HEIGHT);
+  if (nearby) return nearby;
 
   const sideTop = clamp(
     input.anchorTop,
@@ -117,15 +124,8 @@ export function resolveVerticalSelectionMenuPosition(
     return { top: sideTop, left: input.anchorLeft - input.menuWidth - gap, maxHeight: desiredHeight };
   }
 
-  if (spaceBelow >= spaceAbove && spaceBelow >= VERTICAL_MENU_MIN_COMPACT_HEIGHT) {
-    return { top: input.anchorBottom + gap, left: alignedLeft, maxHeight: Math.floor(spaceBelow) };
-  }
-  if (spaceAbove >= VERTICAL_MENU_MIN_COMPACT_HEIGHT) {
-    const compactHeight = Math.floor(spaceAbove);
-    return { top: input.anchorTop - compactHeight - gap, left: alignedLeft, maxHeight: compactHeight };
-  }
-
-  return { top: sideTop, left: alignedLeft, maxHeight: desiredHeight };
+  return placeVertically(VERTICAL_MENU_MIN_COMPACT_HEIGHT)
+    ?? { top: sideTop, left: alignedLeft, maxHeight: desiredHeight };
 }
 
 /** Resolve exactly one editor bubble for the current ProseMirror selection. */

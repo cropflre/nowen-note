@@ -1,11 +1,11 @@
 import { getCurrentWorkspace } from "./api.impl";
-import { api, getBaseUrl } from "./api";
+import { api, getBaseUrl, type SearchRequestOptions } from "./api";
 import { newLocalId, type NoteQuery } from "./localRepository";
 import { knowledgeTreeDescendantIds } from "./knowledgeTreeMultiSelect";
 import type { KnowledgeTreeNode } from "./knowledgeTreeApi";
 import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "./rootDocumentCreatePolicy";
 import type { NativeLocalRepository } from "./nativeLocalRepository";
-import type { Note, Notebook, Tag, Workspace } from "@/types";
+import type { Note, NoteListItem, Notebook, Tag, Workspace } from "@/types";
 import { getMobileLocalUser, isMobileLocalMode } from "./mobileLocalMode";
 import { installMobileLocalKnowledgeTreeBridge } from "./mobileLocalKnowledgeTreeBridge";
 import { installMobileLocalModuleBridge } from "./mobileLocalModuleBridge";
@@ -191,14 +191,18 @@ export function installMobileLocalFirstBridge(
     return (await repository.notebooks.get(id))!;
   };
 
-  target.getNotes = async (params: Record<string, string> = {}) => {
-    const workspaceId = params.workspaceId || currentWorkspace();
+  /** 列表和搜索共用：把列表参数换成本机查询。目录和密码目录对着同一次读取的树判断。 */
+  const readNotes = async <T extends Pick<NoteListItem, "id" | "notebookId" | "workspaceId">>(
+    params: Record<string, string>, workspaceId: string, read: (query: NoteQuery) => Promise<T[]>,
+  ): Promise<T[]> => {
     const includeDescendants = params.includeDescendants !== "0";
     const query: NoteQuery = {
       ...(params.projection === "metadata" ? { metadataOnly: true } : {}),
       notebookId: params.notebookId,
       includeDescendants,
       tagId: params.tagId,
+      ...(params.tagIds ? { tagIds: params.tagIds.split(",") } : {}),
+      ...(params.noteIds ? { noteIds: JSON.parse(params.noteIds) as string[] } : {}),
       keyword: params.q || params.keyword,
       favoriteOnly: params.isFavorite === "1" || params.isFavorite === "true",
       trashedOnly: params.isTrashed === "1" || params.isTrashed === "true",
@@ -220,13 +224,18 @@ export function installMobileLocalFirstBridge(
       } else {
         return passwordGuard.filterReadable(async (nodes) => {
           assertActive();
-          const noteIds = await resolveTreeNoteIds(repository, workspaceId, nodes, parentId, includeDescendants);
-          return repository.listNotesForWorkspace(workspaceId, { ...query, noteIds });
+          const inFolder = await resolveTreeNoteIds(repository, workspaceId, nodes, parentId, includeDescendants);
+          const wanted = query.noteIds && new Set(query.noteIds);
+          return read({ ...query, notebookId: undefined, noteIds: wanted ? inFolder.filter((id) => wanted.has(id)) : inFolder });
         }, workspaceId);
       }
     }
-    const notes = await repository.listNotesForWorkspace(workspaceId, query);
+    const notes = await read(query);
     return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
+  };
+  target.getNotes = async (params: Record<string, string> = {}) => {
+    const workspaceId = params.workspaceId || currentWorkspace();
+    return readNotes(params, workspaceId, (query) => repository.listNotesForWorkspace(workspaceId, query));
   };
   // Advanced tree operations still create on the server before native Pull.
   // Read missing content through live authorization, then persist personal
@@ -359,12 +368,10 @@ export function installMobileLocalFirstBridge(
     const notes = await repository.listNotesWithTags(tagIds, workspaceId, params.limit ? Number(params.limit) : undefined);
     return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
   };
-  const searchNotes = async (query: string, limit?: number) => {
-    const workspaceId = currentWorkspace();
-    const notes = await repository.searchNotes(query, limit);
-    return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
-  };
-  target.search = (query: string, options?: { localLimit?: number }) => searchNotes(query, options?.localLimit);
+  const searchNotes = (text: string, limit?: number, filter?: Record<string, string>) =>
+    readNotes(filter ?? {}, currentWorkspace(), (query) => repository.searchNotes(text, limit, filter && query));
+  target.search = (query: string, options?: Pick<SearchRequestOptions, "localLimit" | "filter">) =>
+    searchNotes(query, options?.localLimit, options?.filter);
   target.searchNotes = async (query: string, limit = 10) => (await searchNotes(query, limit))
     .map(({ id, title, notebookId, updatedAt }) => ({ id, title, notebookId, updatedAt }));
 

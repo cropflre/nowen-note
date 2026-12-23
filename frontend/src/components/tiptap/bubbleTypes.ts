@@ -2,7 +2,8 @@ import React from "react";
 
 export type Setter<T> = React.Dispatch<React.SetStateAction<T>>;
 
-export type BubbleAnchorRect = { top: number; bottom: number; left: number; right: number };
+/** 选区实际占用的矩形；alignLeft 是首尾光标中靠左的位置，竖排菜单放在上下时对齐它。 */
+export type BubbleAnchorRect = { top: number; bottom: number; left: number; right: number; alignLeft?: number };
 
 export type BubblePosition = { open: boolean; top: number; left: number; anchor?: BubbleAnchorRect };
 

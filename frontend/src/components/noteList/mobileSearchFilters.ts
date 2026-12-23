@@ -1,5 +1,6 @@
 import type { NoteListItem } from "@/types";
 import { api } from "@/lib/api";
+import { getLocalRepository } from "@/lib/localRepository";
 
 export type MobileSearchResource = "all" | "note" | "diagram";
 
@@ -31,6 +32,19 @@ let session: MobileSearchSession | null = null;
 export const rememberMobileSearch = (next: MobileSearchSession | null): void => { session = next; };
 export const recallMobileSearch = (scope: string): MobileSearchSession | null => session?.scope === scope ? session : null;
 
+interface SearchFolder { treeParentId: string | null | undefined; notebookId: string | null }
+
+/** 目录、收藏和标签条件换成列表接口的参数；一个条件都没有时返回 undefined。 */
+export function searchFilterParams(filters: MobileSearchFilters, folder: SearchFolder): Record<string, string> | undefined {
+  const params: Record<string, string> = {
+    ...(filters.currentFolder && folder.treeParentId !== undefined ? { treeParentId: folder.treeParentId || "root" }
+      : filters.currentFolder && folder.notebookId ? { notebookId: folder.notebookId } : {}),
+    ...(filters.favorite ? { isFavorite: "1" } : {}),
+    ...(filters.tagIds.length ? { tagIds: [...filters.tagIds].sort().join(",") } : {}),
+  };
+  return Object.keys(params).length ? params : undefined;
+}
+
 /**
  * 按筛选条件收窄搜索结果。
  *
@@ -40,9 +54,19 @@ export const recallMobileSearch = (scope: string): MobileSearchSession | null =>
 export async function narrowSearchResults(
   notes: NoteListItem[],
   filters: MobileSearchFilters,
-  folder: { treeParentId: string | null | undefined; notebookId: string | null },
+  folder: SearchFolder,
 ): Promise<NoteListItem[]> {
   if (filters.resource === "diagram") return [];
+  const params = searchFilterParams(filters, folder);
+  if (!params || !notes.length) return notes;
+  if (getLocalRepository()) {
+    // 手机本机库的列表有条数上限，取整个范围会漏掉较旧的笔记，所以只核对已经找到的这些。
+    const range = await api.getNotes({
+      ...params, noteIds: JSON.stringify(notes.map((note) => note.id)), projection: "metadata", limit: String(notes.length),
+    });
+    const allowed = new Set(range.map((note) => note.id));
+    return notes.filter((note) => allowed.has(note.id));
+  }
   const projection = { projection: "preview" };
   const ranges: Array<Promise<NoteListItem[]>> = [];
   if (filters.currentFolder && folder.treeParentId !== undefined) {
@@ -53,7 +77,6 @@ export async function narrowSearchResults(
   if (filters.favorite) ranges.push(api.getNotes({ isFavorite: "1", ...projection }));
   if (filters.tagIds.length === 1) ranges.push(api.getNotesWithTag(filters.tagIds[0], projection));
   else if (filters.tagIds.length > 1) ranges.push(api.getNotesWithTags(filters.tagIds, projection));
-  if (!ranges.length) return notes;
   const allowed = (await Promise.all(ranges)).map((range) => new Set(range.map((note) => note.id)));
   return notes.filter((note) => allowed.every((ids) => ids.has(note.id)));
 }

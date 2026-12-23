@@ -22,16 +22,17 @@ export async function readMobileSyncCounts(db: NativeDatabase, profileId: string
   const count = async (sql: string, values: string[] = []) => (await db.query<{ count: number }>(sql, values))[0]?.count || 0;
   const pendingMutations = await count("SELECT COUNT(*) AS count FROM sync_outbox WHERE profileId=? AND status IN ('pending','inflight','failed')", [profileId]);
   const conflictCount = await count("SELECT COUNT(*) AS count FROM sync_conflicts WHERE profileId=? AND status='unresolved'", [profileId]);
-  const files = (await db.query<Record<"pendingUploads" | "failedUploads" | "pendingDownloads" | "failedDownloads", number | null>>(`SELECT
+  const files = (await db.query<Record<"pendingUploads" | "failedUploads" | "pendingDownloads" | "failedDownloads" | "noSpaceDownloads", number | null>>(`SELECT
     SUM(${PENDING_UPLOAD}) AS pendingUploads, SUM(${FAILED_UPLOAD}) AS failedUploads,
     SUM(a.available=0 AND a.transferStatus IN ('remote','pending_download','downloading')) AS pendingDownloads,
-    SUM(a.available=0 AND a.transferStatus='failed' AND COALESCE(a.transferError,'')<>'LOCAL_FILE_MISSING') AS failedDownloads
+    SUM(a.available=0 AND a.transferStatus='failed' AND COALESCE(a.transferError,'')<>'LOCAL_FILE_MISSING') AS failedDownloads,
+    SUM(a.available=0 AND a.transferError='STORAGE_WRITE_FAILED') AS noSpaceDownloads
     FROM attachments a`))[0];
   return {
     pendingMutations, conflictCount,
     pendingAttachments: (files?.pendingUploads || 0) + (files?.pendingDownloads || 0),
     attachmentUploads: { pending: files?.pendingUploads || 0, failed: files?.failedUploads || 0, unconfirmed: 0 },
-    attachmentDownloads: { pending: files?.pendingDownloads || 0, failed: files?.failedDownloads || 0 },
+    attachmentDownloads: { pending: files?.pendingDownloads || 0, failed: files?.failedDownloads || 0, noSpace: files?.noSpaceDownloads || 0 },
     lastError: await readMobileSyncError(db, profileId),
   };
 }

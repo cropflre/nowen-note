@@ -9465,6 +9465,7 @@
     "syncing": "正在同步，還剩 {{count}} 項",
     "synced": "已同步",
     "pendingDownloads": "{{count}} 個附件還沒下載到手機",
+    "downloadsNoSpace": "手機儲存空間不足，附件下載不了。騰出空間後點「{{action}}」",
     "login": "去登入",
     "viewConflicts": "去查看",
     "retry": "立即重試",

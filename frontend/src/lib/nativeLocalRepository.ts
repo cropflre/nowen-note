@@ -252,7 +252,8 @@ export class NativeLocalRepository implements LocalRepository {
       ORDER BY n.isPinned DESC,n.updatedAt DESC LIMIT ?`,[scopeKey,...uniqueTagIds,uniqueTagIds.length,Math.max(1,limit)]);
   }
 
-  async searchNotes(query:string,limit=100):Promise<Array<{
+  /** filter 与列表的筛选条件相同，在条数上限之前生效；不筛选时归档的笔记也能搜到。 */
+  async searchNotes(query:string,limit=100,filter:NoteQuery={includeArchived:true}):Promise<Array<{
     id:string;title:string;notebookId:string;updatedAt:string;isFavorite:number;isPinned:number;
     snippet:string;userId:string;workspaceId:string|null;matchedField:string;
   }>> {
@@ -260,11 +261,12 @@ export class NativeLocalRepository implements LocalRepository {
     const needle=`%${query.trim()}%`;
     if(!query.trim())return [];
     const normalized=query.trim().toLocaleLowerCase();
+    const {where,values}=this.noteConditions(scopeKey,filter);
     const rows=await this.db.query<NoteListItem & {snippet:string;matchIndex:number}>(`
       WITH matching_notes AS (
         SELECT ${this.noteColumns},n.contentText,
           instr(lower(n.contentText),lower(?)) AS matchIndex
-        FROM notes n WHERE n.scopeKey=? AND n.isTrashed=0
+        FROM notes n WHERE ${where}
           AND (n.title LIKE ? OR n.contentText LIKE ?)
         ORDER BY n.updatedAt DESC LIMIT ?
       )
@@ -273,7 +275,7 @@ export class NativeLocalRepository implements LocalRepository {
           ELSE substr(n.contentText,MAX(1,n.matchIndex-60),MIN(2000,MIN(60,n.matchIndex-1)+?+100))
         END AS snippet
       FROM matching_notes n ORDER BY n.updatedAt DESC
-    `,[query.trim(),scopeKey,needle,needle,Math.max(1,limit),normalized.length]);
+    `,[query.trim(),...values,needle,needle,Math.max(1,limit),normalized.length]);
     return rows.map((row)=>{
       const titleMatch=row.title.toLocaleLowerCase().includes(normalized);
       return {id:row.id,title:row.title,notebookId:row.notebookId,updatedAt:row.updatedAt,snippet:row.snippet,
@@ -677,16 +679,16 @@ export class NativeLocalRepository implements LocalRepository {
     return {notebooks:notebookMap.size,notes:noteMap.size,attachments:attachmentMap.size,tasks:0};
   }
 
-  private async listNotes(query: NoteQuery = {}, requestedScopeKey?: string): Promise<NoteListItem[]> {
-    const scopeKey = requestedScopeKey || this.scope().scopeKey;
+  /** 列表和搜索共用的筛选条件，字段都来自别名 n。 */
+  private noteConditions(scopeKey: string, query: NoteQuery): { where: string; values: unknown[] } {
     const where = ["n.scopeKey = ?"];
     const values: unknown[] = [scopeKey];
     if (query.noteIds) {
-      if (!query.noteIds.length) return [];
       // 用单个绑定参数避开 SQLite 变量数限制，先限定目录再分页。
       where.push("n.id IN (SELECT value FROM json_each(?))");
       values.push(JSON.stringify(query.noteIds));
-    } else if (query.notebookId && query.includeDescendants) {
+    }
+    if (query.notebookId && query.includeDescendants) {
       where.push(`n.notebookId IN (
         WITH RECURSIVE folders(id) AS (
           SELECT id FROM notebooks WHERE scopeKey=? AND id=? AND isDeleted=0
@@ -700,9 +702,9 @@ export class NativeLocalRepository implements LocalRepository {
       where.push("n.notebookId = ?");
       values.push(query.notebookId);
     }
-    if (query.tagId) {
+    for (const tagId of query.tagIds ?? (query.tagId ? [query.tagId] : [])) {
       where.push("EXISTS (SELECT 1 FROM note_tags nt WHERE nt.scopeKey=n.scopeKey AND nt.noteId=n.id AND nt.tagId=?)");
-      values.push(query.tagId);
+      values.push(tagId);
     }
     if (query.keyword) {
       where.push("(n.title LIKE ? OR n.contentText LIKE ?)");
@@ -712,10 +714,16 @@ export class NativeLocalRepository implements LocalRepository {
     else if (!query.includeTrashed) where.push("n.isTrashed = 0");
     if (query.favoriteOnly) where.push(favoriteSql(this.userId));
     if (!query.includeArchived) where.push("n.isArchived = 0");
+    return { where: where.join(" AND "), values };
+  }
+
+  private async listNotes(query: NoteQuery = {}, requestedScopeKey?: string): Promise<NoteListItem[]> {
+    const { where, values } = this.noteConditions(requestedScopeKey || this.scope().scopeKey, query);
+    if (query.noteIds && !query.noteIds.length) return [];
     values.push(Math.max(1, query.limit ?? 500), Math.max(0, query.offset ?? 0));
     const columns = `${this.noteColumns},${query.metadataOnly ? "'' AS contentText" : NOTE_PREVIEW_COLUMN}`;
     return await this.db.query<NoteListItem>(`
-      SELECT ${columns} FROM notes n WHERE ${where.join(" AND ")}
+      SELECT ${columns} FROM notes n WHERE ${where}
       ORDER BY n.isPinned DESC, n.updatedAt DESC LIMIT ? OFFSET ?
     `, values);
   }

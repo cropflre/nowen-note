@@ -1,4 +1,4 @@
-import { getAttachmentTransferPlugin } from "./attachmentTransferPlugin";
+import type { AttachmentTransferPlugin } from "./attachmentTransferPlugin";
 import { rememberAttachmentLimit } from "./attachmentLimitMemory";
 import { fetchWithAuthRefresh, getAccessToken, isSameAuthSession } from "./authSession";
 import { isActiveAccount } from "./authTokenIdentity";
@@ -30,6 +30,8 @@ export interface AttachmentTransferOptions {
   token: string;
   userId: string;
   profileId: string;
+  /** 安卓的原生流式传输，由运行时传入。这里不能直接引用 Capacitor：后端的契约测试也会加载本文件。 */
+  transferPlugin?: () => AttachmentTransferPlugin | null;
   onAttachmentReady?: (attachmentId: string) => void;
   onAuthExpired?: () => void;
 }
@@ -39,6 +41,8 @@ const RETRY_MAX_MS = 5 * 60_000;
 const PROBE_TIMEOUT_MS = 15_000;
 /** 没有原生传输插件时大文件可能每次都内存不足，下载内容也可能一直校验不过；连续失败这么多次就不再自动重试。 */
 const MAX_STRIKES = 3;
+/** 马上再下载一次也没用的失败：收到的内容和记录对不上，或手机空间不足写不进去。原生插件用同样的错误码回传。 */
+const LIMITED_DOWNLOAD_FAILURES = new Set(["DOWNLOAD_INVALID", "STORAGE_WRITE_FAILED"]);
 /** 旧安装包的原生请求取消不了，也可能永远不返回；超过这个时间就当它已经结束。 */
 const IN_FLIGHT_MAX_MS = 15 * 60_000;
 
@@ -66,7 +70,7 @@ function isPermanentFailure(status: number, code: string | undefined): boolean {
 const FALLBACK_CODES: Record<number, string> = { 400: "INVALID_PAYLOAD", 404: "NOT_FOUND", 413: "PAYLOAD_TOO_LARGE" };
 
 export function createAttachmentTransferQueue(options: AttachmentTransferOptions) {
-  const { db, attachments } = options;
+  const { db, attachments, transferPlugin = () => null } = options;
   const scopes = new Set<string>();
   const waits = new Map<string, { failures: number; at: number }>();
   const following = new Set<string>();
@@ -198,7 +202,7 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
       return;
     }
     if (stopped()) return;
-    const native = getAttachmentTransferPlugin();
+    const native = transferPlugin();
     let response: Response;
     try {
       if (native) {
@@ -241,7 +245,7 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
       }
     }
     if (stopped()) return;
-    const native = getAttachmentTransferPlugin();
+    const native = transferPlugin();
     let stored: { path: string; size: number; sha256: string };
     if (native) {
       const transferId = newLocalId(), temporaryPath = attachments.temporaryPathFor(row.id);
@@ -274,12 +278,13 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
 
   const recordFailure = async (direction: Direction, row: TransferRow, error: unknown) => {
     const key = keyOf(direction, row.id);
-    const code = error instanceof TransferError ? error.code : "TRANSFER_FAILED";
+    const given = (error as { code?: string } | null)?.code ?? "";
+    const code = error instanceof TransferError || LIMITED_DOWNLOAD_FAILURES.has(given) ? given : "TRANSFER_FAILED";
     let permanent = error instanceof TransferError && error.permanent;
     let reported = code;
     // 服务器有回应的失败不计数；页面里传大文件时，内存不足和断网看起来一样，只能按次数判断。
-    const legacyFailure = !getAttachmentTransferPlugin() && navigator.onLine !== false && (code === "TRANSFER_FAILED" || code === "TRANSFER_TIMEOUT");
-    if (legacyFailure || code === "DOWNLOAD_INVALID") {
+    const legacyFailure = !transferPlugin() && navigator.onLine !== false && (code === "TRANSFER_FAILED" || code === "TRANSFER_TIMEOUT");
+    if (legacyFailure || LIMITED_DOWNLOAD_FAILURES.has(code)) {
       const count = (strikes.get(key) || 0) + 1;
       strikes.set(key, count);
       if (count >= MAX_STRIKES) { permanent = true; if (legacyFailure) reported = "APP_UPDATE_REQUIRED"; }

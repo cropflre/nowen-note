@@ -2,6 +2,7 @@ import { nativeTreeResourceTitle, readNativeTreeRepairBackup, rejectNativeTreeRe
 import { Capacitor } from "@capacitor/core";
 import { getCurrentWorkspace, getServerUrl, setCurrentWorkspace, SERVER_URL_CHANGED_EVENT } from "./api.impl";
 import { getAccessToken } from "./authSession";
+import { getAttachmentTransferPlugin } from "./attachmentTransferPlugin";
 import {
   getAllNotebooks,
   getAllNotes,
@@ -670,6 +671,7 @@ async function configureRuntime(): Promise<void> {
     let repository!:NativeLocalRepository;
     const engine = createMobileSyncEngine({
       db,attachments:attachmentStore,serverUrl,token,userId,profileId:ids.profileId,deviceId:ids.deviceId,
+      transferPlugin: getAttachmentTransferPlugin,
       beforeSync: () => endpoints?.beforeSync() || Promise.resolve(),
       onNetworkUnavailable: () => endpoints?.recover(),
       onAttachmentReady:(id)=>{void repository?.refreshAttachmentUrl(id);},

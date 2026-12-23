@@ -24,6 +24,7 @@ function computeMenuStyle(bubble: BubblePosition, menuWidth: number, menuHeight:
     right: bubble.left,
   };
   return resolveVerticalSelectionMenuPosition({
+    alignLeft: bubble.anchor?.alignLeft,
     anchorTop: anchor.top,
     anchorBottom: anchor.bottom,
     anchorLeft: anchor.left,

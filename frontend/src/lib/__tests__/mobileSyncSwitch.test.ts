@@ -351,9 +351,10 @@ describe.skipIf(!DatabaseSync)("Android sync switch with real SQLite, repository
       const add = (id: string, status: string, available: number) => db.run(`INSERT INTO attachments(id,scopeKey,noteId,userId,filename,mimeType,size,localPath,available,transferStatus,createdAt,updatedAt)
         VALUES(?,'personal',?,?,'f','text/plain',5,'x',?,?,'now','now')`, [id,open.id,userId,available,status]);
       await add("up", "pending_upload", 1); await add("down-1", "pending_download", 0); await add("down-2", "remote", 0); await add("bad-down", "failed", 0); await add("bad-up", "failed", 1);
+      await db.run("UPDATE attachments SET transferError='STORAGE_WRITE_FAILED' WHERE id='bad-down'");
       const result = await fetchSyncDiagnostics();
       expect(result.attachmentUploads).toMatchObject({ pending: 1, failed: 1 });
-      expect(result.attachmentDownloads).toEqual({ pending: 2, failed: 1 });
+      expect(result.attachmentDownloads).toEqual({ pending: 2, failed: 1, noSpace: 1 });
       expect(result.offline).toBeUndefined();
     });
 

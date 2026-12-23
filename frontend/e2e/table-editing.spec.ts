@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Editor } from "@tiptap/core";
 import fs from "node:fs";
 
 type JsonNode = { type: string; attrs?: Record<string, unknown>; content?: JsonNode[]; text?: string };
@@ -24,7 +25,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 const errors = new WeakMap<Page, string[]>();
 
-async function openNote(page: Page, content: JsonNode[], options: { locked?: boolean; dark?: boolean } = {}) {
+async function openNote(page: Page, content: JsonNode[], options: { locked?: boolean; dark?: boolean; prefs?: Record<string, unknown> } = {}) {
   const collected: string[] = [];
   errors.set(page, collected);
   page.on("pageerror", (error) => collected.push(error.message));
@@ -41,12 +42,13 @@ async function openNote(page: Page, content: JsonNode[], options: { locked?: boo
   expect(created.status(), await created.text()).toBe(201);
   const note = await created.json() as { id: string; version: number };
   if (options.locked) await page.request.put(`${api}/api/notes/${note.id}`, { headers, data: { isLocked: 1, version: note.version } });
-  await page.addInitScript(({ token: value, version: seen, dark }) => {
+  await page.addInitScript(({ token: value, version: seen, dark, prefs }) => {
     localStorage.setItem("nowen-token", value);
     localStorage.setItem("i18nextLng", "zh-CN");
     localStorage.setItem("nowen-seen-version", seen);
     localStorage.setItem("nowen-note-theme", dark ? "dark" : "light");
-  }, { token, version, dark: !!options.dark });
+    if (prefs) localStorage.setItem("nowen.editor-experience-prefs.v1", JSON.stringify(prefs));
+  }, { token, version, dark: !!options.dark, prefs: options.prefs });
   await page.goto(`/notes/${note.id}`);
   await expect(rich(page).locator("table")).toBeVisible({ timeout: 45_000 });
   const saved = async () => (JSON.parse(String((await (await page.request.get(`${api}/api/notes/${note.id}`, { headers })).json()).content)) as JsonNode).content!;
@@ -75,7 +77,9 @@ async function dragSelect(page: Page, from: string, to: string) {
 
 test.afterEach(async ({ page }) => {
   // local.adguard.org：本机广告拦截软件向页面注入的脚本被 CSP 拦下，与应用无关。
-  expect(errors.get(page)?.filter((text) => !/Failed to load resource|WebSocket|local\.adguard\.org/.test(text))).toEqual([]);
+  // 内联脚本：后端托管页面时，CSP 会拦下 index.html 的两段内联启动脚本，每次打开都报，与编辑器无关。
+  const known = /Failed to load resource|WebSocket|local\.adguard\.org|inline script (because it )?violates the following Content Security Policy/;
+  expect(errors.get(page)?.filter((text) => !known.test(text))).toEqual([]);
 });
 
 test("光标打字不弹悬浮栏，框选后悬浮栏在整张表上方", async ({ page }) => {
@@ -303,6 +307,11 @@ test("分享页保留合并单元格与背景色", async ({ page }) => {
 test("粘贴带合并单元格的表格，保存后仍保留合并", async ({ page }) => {
   const { saved } = await openNote(page, [...filler(1), table(2, 2), { type: "paragraph" }]);
   await rich(page).locator("p").last().click();
+  // 点击后编辑器稍晚才更新选区，没等到就粘贴会插到别处。
+  await expect.poll(() => rich(page).evaluate((element) => {
+    const { selection, doc } = (element as unknown as { editor: Editor }).editor.state;
+    return selection.$from.index(0) === doc.childCount - 1;
+  })).toBe(true);
   await rich(page).evaluate((element) => {
     const data = new DataTransfer();
     data.setData("text/html", '<table><tr><th colspan="2">宽</th><td rowspan="2" style="background:#FFF2CC">高</td></tr><tr><td>甲</td><td>乙</td></tr></table>');
@@ -316,7 +325,7 @@ test("粘贴带合并单元格的表格，保存后仍保留合并", async ({ pa
   await expect(rich(page).locator("table").nth(1).locator("th").first()).toHaveAttribute("colspan", "2", { timeout: 20_000 });
 });
 
-test("横向滚动后仍能拖动行高", async ({ page }) => {
+test("横向滚动后仍能拖动行高，撤销一次恢复原高度", async ({ page }) => {
   await openNote(page, [...filler(1), table(3, 12, 160), ...filler(1)]);
   await rich(page).locator(".tableWrapper").evaluate((element) => { element.scrollLeft = 500; });
   const target = await box(cell(page, "R2C6"));
@@ -327,7 +336,30 @@ test("横向滚动后仍能拖动行高", async ({ page }) => {
   await page.mouse.move(target.x + 60, target.y + target.height + 40, { steps: 6 });
   await page.mouse.up();
   await expect.poll(async () => (await box(cell(page, "R2C6"))).height).toBeGreaterThan(target.height + 30);
+  await rich(page).focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => Math.abs((await box(cell(page, "R2C6"))).height - target.height)).toBeLessThan(1);
 });
+
+for (const [name, start, end] of [["屏幕中部的几行", 340, 340], ["几乎占满屏幕的多段", 160, 560]] as const) {
+  test(`竖排划词菜单不遮挡选中的文字：${name}`, async ({ page }) => {
+    const long = (index: number) => paragraph(`第 ${index + 1} 段：${"这是一段比较长的正文，用来占满整行宽度。".repeat(6)}`);
+    await openNote(page, [...Array.from({ length: 14 }, (_, index) => long(index)), table(2, 2)], { prefs: { selectionMenuStyle: "vertical" } });
+    const paragraphs = await Promise.all((await rich(page).locator(":scope > p").all()).map(box));
+    const [from, to] = [start, end].map((top) => paragraphs.find((item) => item.y >= top)!);
+    await page.mouse.move(from.x + 300, from.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 300, to.y + to.height - 12, { steps: 10 });
+    await page.mouse.up();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await expect.poll(() => menu.evaluate((element) => {
+      const area = element.getBoundingClientRect();
+      return Array.from(getSelection()!.getRangeAt(0).getClientRects()).filter((line) =>
+        Math.min(line.right, area.right) - Math.max(line.left, area.left) > 1 && Math.min(line.bottom, area.bottom) - Math.max(line.top, area.top) > 1).length;
+    }), { message: "被菜单压住的行数" }).toBe(0);
+  });
+}
 
 test("只读笔记不显示任何表格编辑控件", async ({ page }) => {
   await openNote(page, [...filler(3), table(3, 3)], { locked: true });

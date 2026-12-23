@@ -29,13 +29,21 @@ test("release pushes exercise core paths even when only one source file changes"
       "backend/src/services/backup.ts", "backend/tests/sync-v2-mobile-multidevice.test.ts",
       "backend/tests/sync-v2-attachment-recovery.test.ts", "backend/tests/sync-v2-native-client.ts",
       "frontend/src/lib/mobileSyncEngine.ts", "frontend/src/lib/nativeAttachmentStore.ts",
+      "frontend/src/lib/mobileAttachmentTransfer.ts", "backend/src/routes/search.ts",
     ],
     "sync-recovery-e2e-ci.yml": [
       "frontend/e2e/three-end-sync.spec.ts", "frontend/e2e/attachment-upload-recovery.spec.ts",
       "frontend/src/lib/mobileSyncEngine.ts", "backend/src/routes/attachments-core.ts",
     ],
     "backup-restore-integrity-ci.yml": ["backend/src/runtime/backup-restore-large-archive.ts"],
-    "android-local-first-ci.yml": ["frontend/src/lib/nativeLocalRepository.ts"],
+    "android-local-first-ci.yml": [
+      "frontend/src/lib/nativeLocalRepository.ts",
+      "frontend/android/app/src/main/java/com/nowen/note/MediaStoreSavePlugin.java",
+    ],
+    "editor-layout-ci.yml": [
+      "frontend/src/components/extensions/TableRowResizable.ts", "frontend/src/lib/editorBubbleSelection.ts",
+      "frontend/e2e/table-editing.spec.ts",
+    ],
     "frontend-loading-performance-ci.yml": [
       "frontend/src/main.tsx", "frontend/src/lib/api/client.ts", "frontend/src/lib/localStore.ts",
       "frontend/src/components/noteList/useNoteListQuery.ts", "frontend/src/lib/knowledgeTreeSort.ts",

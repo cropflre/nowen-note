@@ -28,6 +28,21 @@ describe("行高拖拽手柄", () => {
     await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
   };
 
+  const heights = () => {
+    const values: unknown[] = [];
+    editor.state.doc.descendants((node) => { if (node.type.name === "tableRow") values.push(node.attrs.height); });
+    return values;
+  };
+  const mouse = (type: string, y: number) =>
+    window.dispatchEvent(new MouseEvent(type, { button: 0, clientX: 150, clientY: y, bubbles: true, cancelable: true }));
+  /** 从第二行底边按下，依次经过各个位置，在最后一个位置松开。 */
+  const drag = async (...path: number[]) => {
+    await move(150, 176);
+    mouse("mousedown", 176);
+    for (const y of path) mouse("mousemove", y);
+    mouse("mouseup", path[path.length - 1] ?? 176);
+  };
+
   beforeEach(() => {
     wrapper = new DOMRect(50, 100, 300, 80);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -97,12 +112,31 @@ describe("行高拖拽手柄", () => {
     // 坐标定位在被滚出的区域会失败，行位置只能从 DOM 推出。
     vi.spyOn(editor.view, "posAtCoords").mockReturnValue(null);
     wrapper = new DOMRect(120, 100, 150, 80);
-    await move(150, 176);
-    window.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 150, clientY: 176, bubbles: true, cancelable: true }));
-    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 150, clientY: 206, bubbles: true }));
-    window.dispatchEvent(new MouseEvent("mouseup", { clientX: 150, clientY: 206, bubbles: true }));
-    const heights: unknown[] = [];
-    editor.state.doc.descendants((node) => { if (node.type.name === "tableRow") heights.push(node.attrs.height); });
-    expect(heights).toEqual([null, ROW_HEIGHT + 30]);
+    await drag(206);
+    expect(heights()).toEqual([null, ROW_HEIGHT + 30]);
+  });
+
+  it("一次拖动可以撤销和重做，不影响之前的输入", async () => {
+    editor.commands.insertContentAt(3, "新");
+    const typed = editor.getText();
+    await drag(186, 196, 206);
+    expect(heights()).toEqual([null, ROW_HEIGHT + 30]);
+    editor.commands.undo();
+    expect(heights()).toEqual([null, null]);
+    expect(editor.getText()).toBe(typed);
+    editor.commands.redo();
+    expect(heights()).toEqual([null, ROW_HEIGHT + 30]);
+
+    await drag(196);
+    expect(heights()).toEqual([null, ROW_HEIGHT + 20]);
+    editor.commands.undo();
+    expect(heights()).toEqual([null, ROW_HEIGHT + 30]);
+  });
+
+  it("没有拖动或拖回原处时不改行高，也不留下撤销记录", async () => {
+    await drag();
+    await drag(206, 176);
+    expect(heights()).toEqual([null, null]);
+    expect(editor.can().undo()).toBe(false);
   });
 });

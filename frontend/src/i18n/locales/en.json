@@ -9465,6 +9465,7 @@
     "syncing": "Syncing. Remaining: {{count}}",
     "synced": "Synced",
     "pendingDownloads": "Attachments not yet on this phone: {{count}}",
+    "downloadsNoSpace": "Not enough storage on this phone to download attachments. Free up space, then tap “{{action}}”",
     "login": "Sign in",
     "viewConflicts": "View",
     "retry": "Retry now",

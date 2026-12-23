@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => {
     /** 每个账号库里的 sync_profiles，关库重开后仍在。 */
     profiles: new Map<string, Profile>(),
     databases: [] as Array<{ accountId: string; close: unknown }>,
-    engines: [] as Array<{ options: { serverUrl: string; userId: string }; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }>,
+    engines: [] as Array<{ options: { serverUrl: string; userId: string; transferPlugin?: unknown }; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }>,
     warm: vi.fn<[() => boolean], Promise<void>>(async () => undefined),
   };
   const openNativeDatabase = vi.fn(async (accountId: string) => {
@@ -63,6 +63,7 @@ vi.mock("@/lib/nativeLocalRepository", () => ({ createNativeLocalRepository: () 
 vi.mock("@/lib/syncLocalApi", () => ({ setSyncLocalAdminAdapter: vi.fn(), SYNC_CONFLICT_ENTITY_TYPES: [] }));
 vi.mock("@/lib/offlineQueue", () => ({ clearQueue: vi.fn(), getQueue: () => [] }));
 
+import { getAttachmentTransferPlugin } from "@/lib/attachmentTransferPlugin";
 import { initializeMobileLocalFirstRuntime } from "@/lib/mobileLocalFirstRuntime";
 import { MOBILE_SYNC_AUTH_REQUIRED_EVENT } from "@/lib/nativeOfflineSession";
 
@@ -99,6 +100,11 @@ describe("手机运行时只在换账号时重建", () => {
     expect(state.engines).toHaveLength(1);
     expect(state.engines[0].start).toHaveBeenCalledOnce();
     expect(state.engines[0].stop).not.toHaveBeenCalled();
+  });
+
+  it("同步引擎拿到安装包里的原生附件传输，不会退回页面内存传输", async () => {
+    await signIn("user-1");
+    expect(state.engines[0].options.transferPlugin).toBe(getAttachmentTransferPlugin);
   });
 
   it("DCC-006: 换用户或换服务器会先停掉旧的再建新的", async () => {

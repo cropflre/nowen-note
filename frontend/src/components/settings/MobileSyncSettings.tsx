@@ -89,6 +89,7 @@ export default function MobileSyncSettings() {
     finally { setBusy(false); }
   };
   const waitingDownloads = (diagnostics?.attachmentDownloads?.pending ?? 0) + (diagnostics?.attachmentDownloads?.failed ?? 0);
+  const syncLabel = state?.action === "retry" ? t("mobileSyncState.retry") : t("mobileSync.syncNow");
   const primaryButton = "min-h-[44px] rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]";
   return <div className="space-y-4">
     <section className="space-y-3">
@@ -133,12 +134,13 @@ export default function MobileSyncSettings() {
         {state?.kind === "problem" && <p className="break-words text-xs text-tx-tertiary">{diagnostics?.lastError === "WORKSPACE_READ_ONLY"
           ? t("mobileSyncState.readOnlyWorkspace") : t("mobileSyncState.errorCode", { code: diagnostics?.lastError })}</p>}
         {waitingDownloads > 0 && <p className="text-xs text-tx-tertiary">{t("mobileSyncState.pendingDownloads", { count: waitingDownloads })}</p>}
+        {!!diagnostics?.attachmentDownloads?.noSpace && <p className="text-xs text-amber-700 dark:text-amber-400">{t("mobileSyncState.downloadsNoSpace", { action: syncLabel })}</p>}
         <p className="text-xs text-tx-tertiary tabular-nums">{t("mobileSync.lastSync", { time: diagnostics?.lastSyncAt ? formatAppDateTime(diagnostics.lastSyncAt, undefined, undefined, i18n.language) : t("mobileSync.neverSynced") })}</p>
         <div className="flex flex-wrap gap-2">
           {state?.kind === "authExpired" && <button type="button" className={primaryButton} onClick={loginOtherAccount}>{t("mobileSyncState.login")}</button>}
           {state?.kind === "conflicts" && <button type="button" className={primaryButton} onClick={() => document.querySelector("[data-sync-conflict-center]")?.scrollIntoView({ behavior: "smooth" })}>{t("mobileSyncState.viewConflicts")}</button>}
           {state?.kind !== "authExpired" && <button type="button" disabled={busy} className="min-h-[44px] rounded-xl border border-app-border/90 bg-app-bg/80 px-4 py-2 text-sm font-medium shadow-xs transition-all hover:border-indigo-400/50 hover:bg-indigo-500/[0.06] active:scale-[0.98] disabled:opacity-50" onClick={() => void syncNow()}>
-            {busy ? t("mobileSync.requestingSync") : state?.action === "retry" ? t("mobileSyncState.retry") : t("mobileSync.syncNow")}
+            {busy ? t("mobileSync.requestingSync") : syncLabel}
           </button>}
         </div>
       </section>
