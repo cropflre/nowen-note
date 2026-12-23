@@ -97,4 +97,38 @@ describe("shared page rich-text blocks", () => {
     expect(callout.dataset.float).toBeUndefined();
     expect(callout.textContent).toBe("Safe");
   });
+
+  it("renders table cell background and alignment, dropping unsafe values", () => {
+    const cell = (type: string, attrs: Record<string, unknown>) => ({ type, attrs, content: [paragraph("x")] });
+    const host = render([{ type: "table", content: [{ type: "tableRow", content: [
+      cell("tableHeader", { backgroundColor: "blue", align: "center" }),
+      cell("tableCell", { backgroundColor: "#fff2cc" }),
+      cell("tableCell", { backgroundColor: '"><img src=x onerror=alert(1)>', align: "x;position:fixed" }),
+    ] }] }]);
+    const [header, custom, unsafe] = [...host.querySelectorAll<HTMLElement>("th, td")];
+    expect(header.getAttribute("style")).toContain("--nowen-cell-bg-blue");
+    expect(header.style.textAlign).toBe("center");
+    expect(custom.getAttribute("style")).toMatch(/#fff2cc|rgb\(255, 242, 204\)/);
+    expect(unsafe.getAttribute("style") ?? "").not.toMatch(/background|position/);
+    expect(host.querySelector("img")).toBeNull();
+  });
+
+  it("keeps merged table cells and ignores invalid spans", () => {
+    const cell = (type: string, text: string, attrs: Record<string, unknown> = {}) => ({ type, attrs, content: [paragraph(text)] });
+    const row = (...content: unknown[]) => ({ type: "tableRow", content });
+    const host = render([{ type: "table", content: [
+      row(cell("tableHeader", "wide", { colspan: 2, rowspan: 1, backgroundColor: "blue" }), cell("tableHeader", "tall", { colspan: 1, rowspan: 2 })),
+      row(cell("tableCell", "a"), cell("tableCell", "b", { colspan: 1, rowspan: 1 })),
+      row(...['2" onclick="alert(1)', 0, -1, 1.5, 1e9, null].map((span) => cell("tableCell", "bad", { colspan: span, rowspan: span }))),
+    ] }]);
+    const [wide, tall, ...rest] = [...host.querySelectorAll<HTMLTableCellElement>("th, td")];
+    expect([wide.colSpan, wide.rowSpan]).toEqual([2, 1]);
+    expect(wide.getAttribute("style")).toContain("--nowen-cell-bg-blue");
+    expect([tall.colSpan, tall.rowSpan]).toEqual([1, 2]);
+    for (const plain of rest) {
+      expect(plain.hasAttribute("colspan")).toBe(false);
+      expect(plain.hasAttribute("rowspan")).toBe(false);
+      expect(plain.hasAttribute("onclick")).toBe(false);
+    }
+  });
 });

@@ -140,6 +140,42 @@ describe("InlineCommentBridge HTML & Markdown preview surfaces", () => {
     expect(mainHighlights.get("nowen-comment-active")?.ranges).toHaveLength(1);
   });
 
+  it("hides the add-comment button while table cells are selected, but keeps it for text inside a cell", async () => {
+    const note = {
+      id: "table-cells-1", title: "表格", content: "<table><tbody><tr><td>甲方单位</td><td>乙方单位</td></tr></tbody></table>",
+      contentText: "甲方单位乙方单位", contentFormat: "html", permission: "write",
+    } as Note;
+    mocks.getNote.mockResolvedValue(note);
+    mocks.getNoteComments.mockResolvedValue([]);
+    const surface = document.createElement("div");
+    surface.setAttribute("data-inline-comment-surface", "html");
+    surface.setAttribute("data-inline-comment-note-id", note.id);
+    surface.innerHTML = note.content;
+    document.body.appendChild(surface);
+    await act(async () => { root.render(<InlineCommentBridge />); });
+    const { api } = await import("@/lib/api");
+    await act(async () => { await api.getNote(note.id); });
+    await flushFrames();
+
+    const cell = surface.querySelector("td")!;
+    const range = document.createRange();
+    range.selectNodeContents(cell.firstChild!);
+    range.getBoundingClientRect = () => new DOMRect(100, 120, 100, 20);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    const addButton = () => document.querySelector('button[aria-label="添加批注"]');
+
+    cell.classList.add("selectedCell");
+    document.dispatchEvent(new Event("selectionchange"));
+    await flushFrames();
+    expect(addButton()).toBeNull();
+
+    cell.classList.remove("selectedCell");
+    document.dispatchEvent(new Event("selectionchange"));
+    await flushFrames();
+    expect(addButton()).not.toBeNull();
+  });
+
   it("supports selection, coordinate offset, style injection, and highlight rendering inside same-origin HTML iframe", async () => {
     const htmlNote = {
       id: "html-full-1",

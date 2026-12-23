@@ -15,6 +15,7 @@ import type { Setter, BubblePosition, TableBubble, LinkBubble } from "./bubbleTy
 
 interface SelectionBubblesOptions {
   editor: Editor | null;
+  isMobile: boolean;
   setBubble: Setter<BubblePosition>;
   setImageBubble: Setter<BubblePosition>;
   setLinkBubble: Setter<LinkBubble>;
@@ -26,6 +27,7 @@ interface SelectionBubblesOptions {
 
 export function useSelectionBubbles({
   editor,
+  isMobile,
   setBubble,
   setImageBubble,
   setLinkBubble,
@@ -136,28 +138,10 @@ export function useSelectionBubbles({
         setBubble(b => b.open ? { ...b, open: false } : b);
         setImageBubble(b => b.open ? { ...b, open: false } : b);
 
-        // 光标在表格里 → 显示表格操作气泡（独立于 link 气泡，因为表格里基本不会有 link）
-        if (bubbleKind === "table") {
-          // 用当前光标位置所在 <td>/<th> 的 DOM 作为锚定矩形
-          let cellEl: HTMLElement | null = null;
-          try {
-            const dom = view.domAtPos(from).node as Node | null;
-            const el = dom instanceof Element ? dom : dom?.parentElement ?? null;
-            cellEl = el?.closest?.("td, th") as HTMLElement | null;
-          } catch { /* ignore */ }
-          if (cellEl) {
-            const cellRect = cellEl.getBoundingClientRect();
-            const { top } = placeBubble(cellRect, 40, 360);
-            const cx = cellRect.left + cellRect.width / 2;
-            const left = Math.max(8, Math.min(cx - 180, window.innerWidth - 370));
-            const cellText = cellEl.textContent?.trim() || "";
-            setTableBubble({ open: true, top, left, cellText });
-          } else {
-            setTableBubble(b => b.open ? { ...b, open: false } : b);
-          }
-        } else {
-          setTableBubble(b => b.open ? { ...b, open: false } : b);
-        }
+        // 桌面端光标停在单元格里打字不弹悬浮栏，结构操作交给表外轨道和右键菜单；
+        // 移动端的底部工具栏不遮挡正文，仍随光标出现。
+        const showTableBar = bubbleKind === "table" && isMobile;
+        setTableBubble(b => b.open === showTableBar ? b : { open: showTableBar });
 
         if (bubbleKind === "table") {
           setLinkBubble(b => (b.open && b.source === "caret") ? { ...b, open: false } : b);
@@ -227,19 +211,7 @@ export function useSelectionBubbles({
       if (bubbleKind === "table") {
         setBubble(b => b.open ? { ...b, open: false } : b);
         setImageBubble(b => b.open ? { ...b, open: false } : b);
-        const rect = posToDOMRect(view, from, to);
-        const { top } = placeBubble(rect, 40, 360);
-        const cx = rect.left + rect.width / 2;
-        const left = Math.max(8, Math.min(cx - 180, window.innerWidth - 370));
-        // TABLE-CELL-SMART-ACTIONS-01: 提取选区所在单元格文本
-        let cellText = "";
-        try {
-          const dom = view.domAtPos(from).node as Node | null;
-          const el = dom instanceof Element ? dom : dom?.parentElement ?? null;
-          const cell = el?.closest?.("td, th") as HTMLElement | null;
-          cellText = cell?.textContent?.trim() || "";
-        } catch { /* ignore */ }
-        setTableBubble({ open: true, top, left, cellText });
+        setTableBubble(b => b.open ? b : { open: true });
         return;
       } else {
         setTableBubble(b => b.open ? { ...b, open: false } : b);
@@ -382,5 +354,5 @@ export function useSelectionBubbles({
         linkHoverCloseTimer.current = null;
       }
     };
-  }, [editor, formatPainterRef, linkHoverCloseTimer, setBubble, setImageBubble, setLinkBubble, setSelectedTextAction, setTableBubble]);
+  }, [editor, isMobile, formatPainterRef, linkHoverCloseTimer, setBubble, setImageBubble, setLinkBubble, setSelectedTextAction, setTableBubble]);
 }

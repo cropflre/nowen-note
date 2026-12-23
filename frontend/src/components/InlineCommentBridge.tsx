@@ -358,6 +358,8 @@ function readSelectionDraftFromDocument(doc: Document, iframe?: HTMLIFrameElemen
   const range = selection.getRangeAt(0);
   const root = findEditorRoot(range.commonAncestorContainer, iframe);
   if (!root) return null;
+  // 框选单元格是表格操作，由表格悬浮栏接管；批注按钮会压住相邻单元格。
+  if (root.querySelector(".selectedCell")) return null;
   const documentInfo = getEditorDocument(root, iframe);
   if (!documentInfo) return null;
 

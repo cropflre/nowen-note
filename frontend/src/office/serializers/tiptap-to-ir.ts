@@ -1,4 +1,5 @@
 import { readAiProvenance } from "@/lib/aiContentProvenance";
+import { tableCellBackgroundToHex } from "@/lib/tableCellBackground";
 // office/serializers/tiptap-to-ir.ts —— Tiptap JSON → DocxIR
 //
 // 阶段 W2 配套：把笔记编辑器（Tiptap StarterKit + 业务扩展）的 JSON
@@ -668,8 +669,8 @@ async function tableFromTip(node: TipNode, ctx: BuildCtx): Promise<TableNode> {
         gridSpan: clampInt(c.attrs?.colspan, 1, 32, 1),
         rowSpan: clampInt(c.attrs?.rowspan, 1, 32, 1),
         body: cellBody.length ? cellBody : [{ type: "paragraph", runs: [] }],
-        // tableHeader：浅灰底纹做区分
-        shading: c.type === "tableHeader" ? "EEEEEE" : undefined,
+        // 优先保留单元格背景色；tableHeader 默认浅灰底纹做区分
+        shading: tableCellBackgroundToHex(c.attrs?.backgroundColor) ?? (c.type === "tableHeader" ? "EEEEEE" : undefined),
       });
     }
     rows.push({ type: "row", cells });

@@ -218,6 +218,8 @@ import { useLinkActions } from "./tiptap/useLinkActions";
 import { useDesktopFormatMenu } from "./tiptap/useDesktopFormatMenu";
 import { useFormatPainter } from "./tiptap/useFormatPainter";
 import { TableControls } from "./tiptap/TableControls";
+import { TableContextMenu } from "./tiptap/TableContextMenu";
+import { TableEdgeControls } from "./tiptap/TableEdgeControls";
 import { createDropHandler } from "./tiptap/dropHandler";
 import { type NoteLinkMenuState, createPasteHandler } from "./tiptap/pasteHandler";
 
@@ -334,10 +336,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const [replacingImage, setReplacingImage] = useState(false);
   const [localizingSelectedImage, setLocalizingSelectedImage] = useState(false);
   const [imageEditDialog, setImageEditDialog] = useState<ImageEditDialogState | null>(null);
-  // 光标在表格内时的表格操作气泡（合并/拆分/增删行列等）
-  // 与文本/图片气泡互斥：选中图片或选中非空文本时不显示表格气泡
+  // 表格操作栏：桌面端在框选单元格或点击“表格设置”时出现，移动端随光标出现
+  // 与文本/图片气泡互斥：选中图片或选中非空文本时不显示表格操作栏
   const [tableBubble, setTableBubble] = useState<TableBubble>({
-    open: false, top: 0, left: 0, cellText: "",
+    open: false,
   });
   // MOBILE-TABLE-EDITING-UX-01: 移动端底部 Sheet 二级菜单
   const [tableSheet, setTableSheet] = useState<TableSheet>(null);
@@ -1536,6 +1538,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
   useSelectionBubbles({
     editor,
+    isMobile,
     setBubble,
     setImageBubble,
     setLinkBubble,
@@ -3414,9 +3417,22 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               : "[&_.ProseMirror]:md:pl-[48px]",
           )}
         >
+          <TableEdgeControls
+            editor={editor}
+            editable={editable}
+            isMobile={isMobile}
+            t={t}
+            onOpenSettings={() => setTableBubble((current) => ({ open: !current.open }))}
+          />
           <AttachmentNoteContext.Provider value={isGuest ? null : note.id}>
             <EditorContent editor={editor} />
           </AttachmentNoteContext.Provider>
+          <TableContextMenu
+            editor={editor}
+            enabled={editable && !isMobile && editorExperience.enableEditorContextMenu}
+            t={t}
+            onOpenTextMenu={(position) => setContextMenu({ open: true, ...position })}
+          />
           <RichTextBlockControls editor={editor} editable={editable} isMobile={isMobile} />
           <RichTextContextMenu
             editor={editor}

@@ -508,3 +508,21 @@ test("accepts safe first-line indent and whole-table layout attrs while rejectin
     (error: unknown) => error instanceof TiptapBlockPatchError && error.code === "INVALID_BLOCK_NODE",
   );
 });
+
+test("accepts safe table cell backgrounds and rejects anything else", () => {
+  const tableId = "blk_tablebg00";
+  const replace = (backgroundColor: unknown) => {
+    const node = table(tableId, "After");
+    Object.assign(node.content[0].content[0].attrs, { backgroundColor });
+    return applyTiptapBlockPatch(
+      doc([table(tableId, "Before")]),
+      validateTiptapBlockPatchOperations([{ type: "replace", blockId: tableId, node }]),
+    );
+  };
+  for (const color of ["blue", "#fff2cc", "#ff000080"]) {
+    assert.equal(JSON.parse(replace(color).content).content[0].content[0].content[0].attrs.backgroundColor, color);
+  }
+  for (const color of ["url(https://example.com/x)", "red;position:fixed", "#FFF", "pink", 1, {}]) {
+    assert.throws(() => replace(color), TiptapBlockPatchError);
+  }
+});

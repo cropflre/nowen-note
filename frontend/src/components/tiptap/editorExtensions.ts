@@ -18,6 +18,7 @@ import { Table, TableHeader, TableCell } from "@tiptap/extension-table";
 // 之所以从 @tiptap/extension-table 解构里去掉 TableRow，是因为下面要用扩展过的版本，
 // 同名导出会冲突。行高语义为"min-height"——内容超出仍会撑开。
 import { TableRowResizable } from "../extensions/TableRowResizable";
+import { TableLayoutView } from "../extensions/TableLayoutView";
 import { AlignmentShortcuts } from "../extensions/AlignmentShortcuts";
 import TextAlign from "@tiptap/extension-text-align";
 import { common, createLowlight } from "lowlight";
@@ -220,6 +221,7 @@ export function createEditorExtensions(keyboard: Extension, slash: Extension, t:
       handleWidth: 5,
       cellMinWidth: 60,
       lastColumnResizable: true,
+      View: TableLayoutView,
       HTMLAttributes: { class: 'tiptap-table' },
     }),
     // TableRowResizable: 替换原 TableRow，新增行高拖拽能力（rowHeight 存在 <tr style="height">）

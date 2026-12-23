@@ -1,0 +1,211 @@
+/* 桌面端表外操控轨道与悬浮栏。构建目标含 chrome64 / safari13：不使用 inset、:has()、lh。 */
+
+.nowen-table-edge-layer {
+  position: relative;
+  height: 0;
+  /* 高于块拖拽手柄（10），低于吸顶工具栏（20 起） */
+  z-index: 11;
+}
+
+.nowen-table-handle,
+.nowen-table-corner,
+.nowen-table-insert,
+.nowen-table-append,
+.nowen-table-settings,
+.nowen-table-guide {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.nowen-table-edge-layer button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* 行 / 列手柄：点击区占满轨道，可见部分是贴着表格的细条 */
+.nowen-table-handle__bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.nowen-table-handle__bar::before,
+.nowen-table-corner::before {
+  content: "";
+  position: absolute;
+  border-radius: 3px;
+  background-color: var(--color-border);
+  transition: background-color 0.12s ease;
+}
+
+.nowen-table-handle[data-axis="column"] .nowen-table-handle__bar::before {
+  left: 1px;
+  right: 1px;
+  bottom: 4px;
+  height: 10px;
+}
+
+.nowen-table-handle[data-axis="row"] .nowen-table-handle__bar::before {
+  top: 1px;
+  bottom: 1px;
+  right: 4px;
+  width: 10px;
+}
+
+.nowen-table-corner::before {
+  right: 4px;
+  bottom: 4px;
+  width: 10px;
+  height: 10px;
+}
+
+.nowen-table-handle:hover .nowen-table-handle__bar::before,
+.nowen-table-corner:hover::before {
+  background-color: var(--color-accent-muted);
+}
+
+.nowen-table-handle.is-selected .nowen-table-handle__bar::before {
+  background-color: var(--color-accent-primary);
+}
+
+.nowen-table-edge-layer .nowen-table-handle__menu {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-inverse);
+  opacity: 0;
+}
+
+.nowen-table-handle[data-axis="column"] .nowen-table-handle__menu {
+  left: 50%;
+  bottom: 4px;
+  width: 18px;
+  height: 10px;
+  margin-left: -9px;
+}
+
+.nowen-table-handle[data-axis="row"] .nowen-table-handle__menu {
+  top: 50%;
+  right: 4px;
+  width: 10px;
+  height: 14px;
+  margin-top: -7px;
+}
+
+.nowen-table-handle:hover .nowen-table-handle__menu,
+.nowen-table-handle.is-selected .nowen-table-handle__menu,
+.nowen-table-handle__menu:focus-visible {
+  opacity: 1;
+}
+
+/* 行 / 列交界处的精确插入点：平时是小圆点，悬停时变成加号 */
+.nowen-table-edge-layer .nowen-table-insert {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nowen-table-insert__dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: var(--color-accent-muted);
+  color: #ffffff;
+}
+
+.nowen-table-insert__dot svg {
+  display: none;
+}
+
+.nowen-table-insert:hover .nowen-table-insert__dot,
+.nowen-table-insert:focus-visible .nowen-table-insert__dot {
+  width: 16px;
+  height: 16px;
+  background-color: var(--color-accent-primary);
+}
+
+.nowen-table-insert:hover svg,
+.nowen-table-insert:focus-visible svg {
+  display: block;
+}
+
+.nowen-table-guide {
+  background-color: var(--color-accent-primary);
+  pointer-events: none;
+}
+
+/* 末尾追加条：指针靠近表格边缘才出现 */
+.nowen-table-edge-layer .nowen-table-append {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background-color: var(--color-hover);
+  color: var(--color-text-secondary);
+  opacity: 0;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.nowen-table-append[data-axis="row"] { height: 14px; }
+.nowen-table-append[data-axis="column"] { width: 14px; }
+
+.nowen-table-append.is-near,
+.nowen-table-append:hover,
+.nowen-table-append:focus-visible {
+  opacity: 1;
+}
+
+.nowen-table-edge-layer .nowen-table-append:hover {
+  background-color: var(--color-accent-primary);
+  color: #ffffff;
+}
+
+.nowen-table-edge-layer .nowen-table-settings {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--color-text-secondary);
+}
+
+.nowen-table-edge-layer .nowen-table-settings:hover {
+  background-color: var(--color-hover);
+  color: var(--color-accent-primary);
+}
+
+/* 给表外轨道留出安全边距，避免压住相邻段落 */
+@media (min-width: 768px) {
+  .ProseMirror[contenteditable="true"] .tableWrapper {
+    margin-top: 1.75rem;
+    margin-bottom: 1.75rem;
+  }
+}
+
+/* 单元格有内联背景色时，.selectedCell 自身的底色会被盖住，用覆盖层表示选中 */
+.ProseMirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(59, 130, 246, 0.16);
+  pointer-events: none;
+}
+
+/* 悬停表格时块手柄左移，让出行轨道 */
+.tiptap-drag-handle[data-over-table] {
+  margin-left: -10px;
+}

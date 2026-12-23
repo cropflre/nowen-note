@@ -27,6 +27,7 @@ import { renderKatex } from "@/lib/katexRenderer";
 import { projectMarkdownForUser } from "@/lib/markdownUserContent";
 import { remarkPreserveLineBreaks } from "@/lib/markdownLineBreaks";
 import { normalizeIndentValue } from "@/lib/indentValue";
+import { isTableCellBackgroundToken, tableCellBackgroundStyle } from "@/lib/tableCellBackground";
 import { renderSharedRichBlock } from "@/lib/sharedRichBlocks";
 import "./sharedRichBlocks.css";
 import type { FullscreenImageItem } from "@/components/FullscreenImageViewer";
@@ -1358,8 +1359,9 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                       "video": ["src", "controls", "width", "height", "preload", "poster"],
                       "source": ["src", "type"],
                       "audio": ["src", "controls", "preload"],
-                      "td": ["colspan", "rowspan"],
-                      "th": ["colspan", "rowspan", "scope"],
+                      // rehype 使用驼峰属性名，写成小写不会匹配
+                      "td": ["colSpan", "rowSpan"],
+                      "th": ["colSpan", "rowSpan", "scope"],
                       "blockquote": ["cite"],
                       "code": ["className"],
                       "time": ["datetime"],
@@ -1671,6 +1673,23 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
 export function renderSharedIndentAttribute(node: any): string {
   const indent = normalizeIndentValue(node?.attrs?.indent);
   return indent > 0 ? ` data-indent="${indent}"` : "";
+}
+
+/** 单元格合并、背景色与对齐；取值都经过校验，不会把任意字符串写进属性。 */
+export function renderSharedCellAttributes(node: { attrs?: Record<string, unknown> | null }): string {
+  // 上限与块补丁校验一致
+  const span = (name: "colspan" | "rowspan", max: number) => {
+    const value = node?.attrs?.[name];
+    return typeof value === "number" && Number.isInteger(value) && value > 1 && value <= max ? ` ${name}="${value}"` : "";
+  };
+  const background = node?.attrs?.backgroundColor;
+  const align = node?.attrs?.align;
+  const styles = [
+    tableCellBackgroundStyle(background),
+    align === "left" || align === "center" || align === "right" ? `text-align: ${align}` : null,
+  ].filter(Boolean);
+  const token = isTableCellBackgroundToken(background) ? ` data-nowen-cell-bg="${background}"` : "";
+  return `${span("colspan", 200)}${span("rowspan", 500)}${token}${styles.length ? ` style="${styles.join("; ")}"` : ""}`;
 }
 
 /**
@@ -2045,9 +2064,9 @@ function renderNode(node: any): string {
     case "tableRow":
       return `<tr>${renderChildren(node)}</tr>`;
     case "tableHeader":
-      return `<th>${renderChildren(node)}</th>`;
+      return `<th${renderSharedCellAttributes(node)}>${renderChildren(node)}</th>`;
     case "tableCell":
-      return `<td>${renderChildren(node)}</td>`;
+      return `<td${renderSharedCellAttributes(node)}>${renderChildren(node)}</td>`;
     case "text": {
       let text = escapeHtml(node.text || "");
       if (node.marks) {

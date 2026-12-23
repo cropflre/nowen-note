@@ -1,4 +1,6 @@
 const BLOCK_ID_RE = /^blk_[A-Za-z0-9_-]{6,}$/;
+// 与前端 src/lib/tableCellBackground.ts 的存储值一致：语义色 token 或规范化 hex。
+const CELL_BACKGROUND_RE = /^(?:gray|red|orange|yellow|green|teal|blue|purple|#(?:[0-9a-f]{6}|[0-9a-f]{8}))$/;
 const BLOCK_TYPES = new Set(["paragraph", "heading", "codeBlock", "table", "video", "blockEmbed", "mathBlock"]);
 const SIMPLE_MARKS = new Set(["bold", "italic", "underline", "strike", "code"]);
 const NODE_KEYS = new Set(["type", "attrs", "content"]);
@@ -527,7 +529,7 @@ function validateTable(raw: Record<string, unknown>, expectedBlockId: string): T
       }
       assertOnlyKeys(cell, NODE_KEYS, cellLabel);
       if (!isRecord(cell.attrs)) throw new TiptapBlockNodeValidationError(`${cellLabel}.attrs 必须是对象`);
-      assertOnlyKeys(cell.attrs, new Set(["colspan", "rowspan", "colwidth", "align"]), `${cellLabel}.attrs`);
+      assertOnlyKeys(cell.attrs, new Set(["colspan", "rowspan", "colwidth", "align", "backgroundColor"]), `${cellLabel}.attrs`);
       const colspan = cell.attrs.colspan;
       const rowspan = cell.attrs.rowspan;
       if (typeof colspan !== "number" || !Number.isInteger(colspan) || colspan < 1 || colspan > 200
@@ -545,6 +547,11 @@ function validateTable(raw: Record<string, unknown>, expectedBlockId: string): T
         typeof cell.attrs.align !== "string" || !["left", "center", "right"].includes(cell.attrs.align)
       )) {
         throw new TiptapBlockNodeValidationError(`${cellLabel}.attrs.align 无效`);
+      }
+      if (cell.attrs.backgroundColor != null && (
+        typeof cell.attrs.backgroundColor !== "string" || !CELL_BACKGROUND_RE.test(cell.attrs.backgroundColor)
+      )) {
+        throw new TiptapBlockNodeValidationError(`${cellLabel}.attrs.backgroundColor 无效`);
       }
       if (!Array.isArray(cell.content) || cell.content.length < 1 || cell.content.length > 100) {
         throw new TiptapBlockNodeValidationError(`${cellLabel}.content 无效`);

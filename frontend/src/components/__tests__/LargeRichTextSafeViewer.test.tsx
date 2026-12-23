@@ -175,6 +175,23 @@ describe("LargeRichTextSafeViewer (Tier 2 virtual rich text & Tier 3 virtual pla
     expect(ref.current?.getSnapshot?.()?.content).toBe(note.content);
   });
 
+  it("keeps merged cells and cell backgrounds in tables", () => {
+    const cell = (text: string, attrs: Record<string, unknown> = {}) => ({ type: "tableCell", attrs, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    const base = buildLargeRichTextNote(1_500);
+    const doc = JSON.parse(base.content) as { content: unknown[] };
+    doc.content.splice(1, 0, { type: "table", content: [
+      { type: "tableRow", content: [cell("wide", { colspan: 2, rowspan: 1, backgroundColor: "#fff2cc" }), cell("tall", { colspan: 1, rowspan: 2 })] },
+      { type: "tableRow", content: [cell("a"), cell("b")] },
+    ] });
+    const note = { ...base, content: JSON.stringify(doc) };
+    act(() => { root.render(<LargeRichTextSafeViewer note={note} onUpdate={vi.fn()} editable={true} />); });
+    const [wide, tall] = [...container.querySelectorAll<HTMLTableCellElement>("td")];
+    expect([wide.colSpan, wide.rowSpan]).toEqual([2, 1]);
+    expect(wide.style.backgroundColor).toBe("rgb(255, 242, 204)");
+    expect(wide.style.color).toBe("rgb(31, 35, 41)");
+    expect([tall.colSpan, tall.rowSpan]).toEqual([1, 2]);
+  });
+
   it("toggles a task checkbox directly in virtual mode and emits valid updated tiptap-json", () => {
     const note = buildLargeRichTextNote(1_500);
     const onUpdate = vi.fn();

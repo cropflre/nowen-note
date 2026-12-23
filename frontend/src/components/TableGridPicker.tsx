@@ -190,8 +190,11 @@ export function TableResizeDialog({
   onConfirm,
 }: TableResizeDialogProps) {
   const { t } = useTranslation();
-  const [rows, setRows] = useState(initialRows);
-  const [cols, setCols] = useState(initialCols);
+  // 编辑过程中允许清空；留空确认时保持原尺寸
+  const [rows, setRows] = useState<number | "">(initialRows);
+  const [cols, setCols] = useState<number | "">(initialCols);
+  const confirm = () => onConfirm(rows || initialRows, cols || initialCols);
+  const parseSize = (value: string, max: number) => (value === "" ? "" : Math.max(1, Math.min(max, Number(value) || 1)));
 
   // 每次打开时重置默认值
   useEffect(() => {
@@ -206,11 +209,11 @@ export function TableResizeDialog({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCancel();
-      if (e.key === "Enter") onConfirm(rows, cols);
+      if (e.key === "Enter") onConfirm(rows || initialRows, cols || initialCols);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, rows, cols, onCancel, onConfirm]);
+  }, [open, rows, cols, initialRows, initialCols, onCancel, onConfirm]);
 
   if (!open) return null;
 
@@ -234,7 +237,7 @@ export function TableResizeDialog({
               min={1}
               max={50}
               value={rows}
-              onChange={(e) => setRows(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
+              onChange={(e) => setRows(parseSize(e.target.value, 50))}
               className="flex-1 px-2 py-1 bg-app-bg border border-app-border rounded text-tx-primary text-sm focus:outline-none focus:border-accent-primary"
             />
           </label>
@@ -245,7 +248,7 @@ export function TableResizeDialog({
               min={1}
               max={20}
               value={cols}
-              onChange={(e) => setCols(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+              onChange={(e) => setCols(parseSize(e.target.value, 20))}
               className="flex-1 px-2 py-1 bg-app-bg border border-app-border rounded text-tx-primary text-sm focus:outline-none focus:border-accent-primary"
             />
           </label>
@@ -260,7 +263,7 @@ export function TableResizeDialog({
           </button>
           <button
             type="button"
-            onClick={() => onConfirm(rows, cols)}
+            onClick={confirm}
             className="px-3 py-1 text-sm rounded bg-accent-primary text-white hover:opacity-90"
           >
             {t("common.confirm")}

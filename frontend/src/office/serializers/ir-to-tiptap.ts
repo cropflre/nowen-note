@@ -4,6 +4,7 @@
 // 与 tiptap-to-ir.ts 共享同一套 DocxIR 语义，保留字号、字体、颜色、高亮、对齐、
 // 首行缩进、块缩进、行距、多级列表、合并表格、分页符以及页面设置（尺寸/方向/边距/页眉页脚）。
 
+import { normalizeTableCellBackground } from "@/lib/tableCellBackground";
 import type {
   BlockNode,
   DocxIR,
@@ -266,11 +267,18 @@ async function convertTable(
       if (cellParagraphs.length === 0) {
         cellParagraphs.push({ type: "paragraph" });
       }
-      const isHeader = rIdx === 0 && Boolean(cell.shading);
+      // docx 没有表头单元格的概念：首行整行带底纹，或带导出时的默认表头底纹，才认作表头。
+      const isHeader = rIdx === 0 && Boolean(cell.shading)
+        && (cell.shading?.toUpperCase() === "EEEEEE" || row.cells.every((item) => item.shading));
       const attrs: Record<string, unknown> = {
         colspan: Math.max(1, cell.gridSpan || 1),
         rowspan: Math.max(1, cell.rowSpan || 1),
       };
+      // EEEEEE 是导出时表头的默认底纹，不当作用户设置的背景色。
+      const background = isHeader && cell.shading?.toUpperCase() === "EEEEEE"
+        ? null
+        : normalizeTableCellBackground(cell.shading ? `#${cell.shading}` : null);
+      if (background) attrs.backgroundColor = background;
       cells.push({
         type: isHeader ? "tableHeader" : "tableCell",
         attrs,
