@@ -669,6 +669,7 @@ export default function ShareManagementPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [boopIndex, setBoopIndex] = useState<number | null>(null);
   const requestSequence = useRef(0);
+  const lastFocusRefreshRef = useRef(0);
   const copiedTimerRef = useRef<number | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterId = useId();
@@ -736,6 +737,25 @@ export default function ShareManagementPage() {
     };
     window.addEventListener("nowen:workspace-changed", onWorkspaceChanged);
     return () => window.removeEventListener("nowen:workspace-changed", onWorkspaceChanged);
+  }, [load]);
+
+  useEffect(() => {
+    const refreshOnReturn = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 500) return;
+      lastFocusRefreshRef.current = now;
+      void load(true);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshOnReturn();
+    };
+    window.addEventListener("focus", refreshOnReturn);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", refreshOnReturn);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [load]);
 
   const pageCount = Math.max(1, Math.ceil((data?.total || 0) / PAGE_SIZE));

@@ -355,6 +355,24 @@ describe("ShareManagementPage", () => {
       expect(host.querySelector('[data-testid="share-modal"]')).toBeNull();
     });
 
+    it("窗口重新获得焦点时刷新刚分享的目录和链接", async () => {
+      mocks.getShareManagement.mockResolvedValue({
+        ...directoryResponse,
+        items: [
+          { ...directoryRow, id: "publication-new", noteTitle: "新分享目录", shareType: "publication", shareToken: "new-token" },
+          ...directoryResponse.items,
+        ],
+        total: 3,
+        stats: { ...directoryResponse.stats, total: 3, active: 3 },
+      });
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await flushEffects();
+      expect(mocks.getShareManagement).toHaveBeenCalledTimes(2);
+      expect(tableRow(0).textContent).toContain("新分享目录");
+      expect(tableRow(0).textContent).toContain("目录 · 公开链接");
+      expect(tableRow(0).querySelector<HTMLButtonElement>('[aria-label="复制链接"]')).not.toBeNull();
+    });
+
     it("点标题打开原目录，目录在别的空间时先切换空间", async () => {
       const switched = vi.fn();
       window.addEventListener("nowen:workspace-changed", switched);
