@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Nowen Note Web Clipper",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "速记、网页正文、选区和图片一键保存到 Nowen Note。",
   "permissions": [
     "activeTab",
@@ -13,7 +13,9 @@
     "debugger",
     "declarativeNetRequestWithHostAccess"
   ],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "action": {
     "default_popup": "popup/index.html",
     "default_icon": {
@@ -33,8 +35,12 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }
