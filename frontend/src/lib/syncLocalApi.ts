@@ -78,6 +78,38 @@ export interface SyncErrorDiagnostic {
   parentState?: string;
 }
 
+export interface PersonalAttachmentDiagnostics {
+  totalNotes: number;
+  totalAttachments: number;
+  untracked: number;
+  otherProfile: number;
+  placeholderPaths: number;
+  storageDriver: "local" | "s3" | "do-sqlite" | "other";
+  byState: {
+    localOnly: number;
+    localPending: number;
+    localUploading: number;
+    localFailed: number;
+    localUnconfirmed: number;
+    localConfirmed: number;
+    remotePending: number;
+    remoteDeferred: number;
+    remoteFailed: number;
+    remoteLocalMissing: number;
+    remoteSynced: number;
+  };
+  errorBreakdown: Record<string, number>;
+}
+
+export interface SyncEngineStatusSummary {
+  state?: string;
+  phase?: string;
+  remoteSequence?: number | null;
+  retryCount?: number;
+  lastPushAt?: string | null;
+  lastPullAt?: string | null;
+}
+
 export interface SyncDiagnostics {
   offline?: OfflineReadiness;
   /** 本机数据库占用；旧版后端不返回。 */
@@ -93,6 +125,10 @@ export interface SyncDiagnostics {
   pendingMutations: number;
   pendingAttachments?: number;
   attachmentUploads?: { pending: number; failed: number; unconfirmed: number; lastError?: string };
+  attachmentDiagnostics?: PersonalAttachmentDiagnostics;
+  engineRunning?: boolean;
+  engineStatus?: SyncEngineStatusSummary | null;
+  authorized?: boolean;
   /** 以下两项只有手机本机接口返回。 */
   attachmentDownloads?: { pending: number; failed: number };
   /** 首次下载的进度；取不到总数时 total 为 null。 */

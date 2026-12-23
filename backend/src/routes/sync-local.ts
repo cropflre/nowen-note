@@ -63,7 +63,7 @@ import { SyncError, isRetryableSyncError, isSyncErrorCode, classifyHttpStatus } 
 import { describeSyncFailure } from "../sync/diagnostics";
 import { SYNC_PERSONAL_SCOPE_KEY } from "../sync/constants";
 import { logSyncInfo } from "../sync/log";
-import { personalUploadSummary } from "../sync/attachments";
+import { personalAttachmentDiagnostics, personalUploadSummary } from "../sync/attachments";
 import { readOfflineReadiness } from "../sync/offlineReadiness";
 import {
   applyTreeRepair, fetchTreeRepairSnapshot, previewTreeRepair, treeRepairTitle,
@@ -911,9 +911,14 @@ app.get("/diagnostics", async (c) => {
     c.req.header("X-User-Id") as string,
     { batchSize: 512 },
   );
+  const userId = c.req.header("X-User-Id") as string;
   const attachmentUploads = active
-    ? personalUploadSummary(db, { profileId: active.id, userId: c.req.header("X-User-Id") as string })
+    ? personalUploadSummary(db, { profileId: active.id, userId })
     : undefined;
+  const attachmentDiagnostics = personalAttachmentDiagnostics(db, {
+    profileId: active?.id ?? lastProfile?.id ?? null,
+    userId,
+  });
   const pendingUploads = (db.prepare(`SELECT COUNT(*) AS count FROM attachment_sync_state s JOIN attachments a ON a.id=s.attachmentId
     WHERE s.profileId=? AND a.userId=? AND s.remoteOnly=0 AND s.status IN ('pending','failed','uploading')`).get(active?.id ?? null,c.req.header("X-User-Id")) as {count:number}).count;
   const engineStatus = getActiveEngine()?.getStatus() ?? null;
@@ -937,6 +942,7 @@ app.get("/diagnostics", async (c) => {
     offline,
     localDatabase,
     attachmentUploads,
+    attachmentDiagnostics,
     pendingAttachments: pendingUploads + (attachmentUploads?.unconfirmed ?? 0) + activePendingDownloads + activeFailedDownloads + offline.attachments.missingFiles,
     profileId: active?.id ?? null,
     serverUrl: active?.serverUrl ?? null,

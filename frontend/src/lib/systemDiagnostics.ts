@@ -7,7 +7,8 @@ import { isAndroidNativeRuntime, isMobileLocalMode } from "./mobileLocalMode";
 import { getFailedQueueItems, getQueueLength } from "./offlineQueue";
 import { getResolvedApiBaseUrl, isLoopbackServerHostname } from "./serverUrl";
 import { getLastSyncAt, getSyncSummary } from "./syncEngine";
-import { fetchSyncDiagnostics, fetchSyncSettings } from "./syncLocalApi";
+import { fetchSyncDiagnostics, fetchSyncSettings, type PersonalAttachmentDiagnostics } from "./syncLocalApi";
+import { sanitizeAttachmentDiagnostics } from "./syncDiagnosticReport";
 
 /** 设置 → 诊断：只读采集。这里的任何函数都不写业务数据，也不触发同步。 */
 
@@ -53,7 +54,12 @@ export interface DiagnosticSnapshot {
     lastSyncAt: string | null;
     lastErrorCode: string | null;
   };
-  attachments: { pendingUpload: number | null; pendingDownload: number | null; failed: number | null } | null;
+  attachments: {
+    pendingUpload: number | null;
+    pendingDownload: number | null;
+    failed: number | null;
+    diagnostics?: PersonalAttachmentDiagnostics;
+  } | null;
 }
 
 const KNOWN_ERROR_CODES = new Set([
@@ -200,6 +206,7 @@ export async function collectDiagnostics(): Promise<DiagnosticSnapshot> {
       pendingUpload: safeCount(value.attachmentUploads?.pending),
       pendingDownload: safeCount(files?.pendingDownloads ?? value.attachmentDownloads?.pending),
       failed: failedDownloads === null && failedUploads === null ? null : (failedDownloads ?? 0) + (failedUploads ?? 0),
+      ...(value.attachmentDiagnostics ? { diagnostics: value.attachmentDiagnostics } : {}),
     };
   } else {
     snapshot.localDatabase = { state: "error", usedBytes: null };
@@ -398,6 +405,9 @@ export function buildDiagnosticReport(
       pendingUpload: safeCount(snapshot.attachments.pendingUpload),
       pendingDownload: safeCount(snapshot.attachments.pendingDownload),
       failed: safeCount(snapshot.attachments.failed),
+      ...(snapshot.attachments.diagnostics
+        ? { breakdown: sanitizeAttachmentDiagnostics(snapshot.attachments.diagnostics) }
+        : {}),
     },
     results: items.map(({ id, status, message }) => ({ id, status, message })),
     ...(admin ? {

@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { EnabledFeaturesConfig } from "../middleware/acl";
+import { getAttachmentStorageInfo } from "../services/attachment-storage";
 import { isSyncErrorCode } from "./errors";
 import { syncRetryDelayMs } from "./constants";
 import { logSyncInfo, logSyncWarn } from "./log";
@@ -297,6 +298,150 @@ export function personalUploadSummary(db: Database.Database, target: PersonalTra
     ORDER BY s.updatedAt DESC LIMIT 1`).pluck().get(target);
   // 复制诊断只包含已知错误码，不携带路径、正文或代理返回的原文。
   return { ...counts, lastError: isSyncErrorCode(code) || code === "LOCAL_BLOB_MISSING" ? code : "UNKNOWN" };
+}
+
+export interface PersonalAttachmentDiagnostics {
+  totalNotes: number;
+  totalAttachments: number;
+  untracked: number;
+  otherProfile: number;
+  placeholderPaths: number;
+  storageDriver: "local" | "s3" | "do-sqlite" | "other";
+  byState: {
+    localOnly: number;
+    localPending: number;
+    localUploading: number;
+    localFailed: number;
+    localUnconfirmed: number;
+    localConfirmed: number;
+    remotePending: number;
+    remoteDeferred: number;
+    remoteFailed: number;
+    remoteLocalMissing: number;
+    remoteSynced: number;
+  };
+  errorBreakdown: Record<string, number>;
+}
+
+const DEFERRED_DOWNLOAD_RETRY_THRESHOLD = 3;
+
+function sanitizeAttachmentErrorCode(raw: unknown): string {
+  if (typeof raw !== "string" || !raw) return "UNKNOWN";
+  if (isSyncErrorCode(raw) || raw === "LOCAL_FILE_MISSING" || raw === "LOCAL_BLOB_MISSING") {
+    return raw;
+  }
+  return "UNKNOWN";
+}
+
+/**
+ * 个人空间附件全量状态分布（纯统计、脱敏错误码，绝不暴露文件名、路径或正文）。
+ * 用于一键诊断，快速定位“为何有附件未上传/为何卡在某百分比/是否重复记录”。
+ */
+export function personalAttachmentDiagnostics(
+  db: Database.Database,
+  target: { profileId: string | null; userId: string },
+): PersonalAttachmentDiagnostics {
+  const totalNotes = Number((db.prepare(`
+    SELECT COUNT(*) AS count FROM notes
+    WHERE userId = ? AND workspaceId IS NULL AND COALESCE(isTrashed, 0) = 0
+  `).get(target.userId) as { count: number } | undefined)?.count ?? 0);
+
+  const rows = db.prepare(`
+    SELECT a.path, s.attachmentId AS trackedId, s.profileId, s.status, s.remoteOnly,
+           s.remoteConfirmed, s.retryCount, s.lastError
+    FROM attachments a
+    JOIN notes n ON n.id = a.noteId
+    LEFT JOIN attachment_sync_state s ON s.attachmentId = a.id
+    WHERE a.userId = ? AND n.userId = ?
+      AND a.workspaceId IS NULL AND n.workspaceId IS NULL
+      AND COALESCE(n.isTrashed, 0) = 0
+  `).all(target.userId, target.userId) as Array<{
+    path: string | null;
+    trackedId: string | null;
+    profileId: string | null;
+    status: string | null;
+    remoteOnly: number | null;
+    remoteConfirmed: number | null;
+    retryCount: number | null;
+    lastError: string | null;
+  }>;
+
+  const byState = {
+    localOnly: 0,
+    localPending: 0,
+    localUploading: 0,
+    localFailed: 0,
+    localUnconfirmed: 0,
+    localConfirmed: 0,
+    remotePending: 0,
+    remoteDeferred: 0,
+    remoteFailed: 0,
+    remoteLocalMissing: 0,
+    remoteSynced: 0,
+  };
+  let untracked = 0;
+  let otherProfile = 0;
+  let placeholderPaths = 0;
+  const errorCounts = new Map<string, number>();
+
+  for (const row of rows) {
+    if (!row.path || row.path.startsWith("pending-sync:")) {
+      placeholderPaths += 1;
+    }
+    if (!row.trackedId) {
+      untracked += 1;
+      continue;
+    }
+    if (target.profileId && row.profileId && row.profileId !== target.profileId) {
+      otherProfile += 1;
+      continue;
+    }
+    if (row.lastError) {
+      const code = sanitizeAttachmentErrorCode(row.lastError);
+      errorCounts.set(code, (errorCounts.get(code) ?? 0) + 1);
+    }
+    if (row.remoteOnly === 1) {
+      if (row.status === "failed") {
+        if (row.lastError === "LOCAL_FILE_MISSING") byState.remoteLocalMissing += 1;
+        else byState.remoteFailed += 1;
+      } else if (row.status === "synced") {
+        byState.remoteSynced += 1;
+      } else if ((row.retryCount ?? 0) >= DEFERRED_DOWNLOAD_RETRY_THRESHOLD) {
+        byState.remoteDeferred += 1;
+      } else {
+        byState.remotePending += 1;
+      }
+    } else if (row.status === "local") {
+      byState.localOnly += 1;
+    } else if (row.status === "pending") {
+      byState.localPending += 1;
+    } else if (row.status === "uploading") {
+      byState.localUploading += 1;
+    } else if (row.status === "failed") {
+      byState.localFailed += 1;
+    } else if (row.status === "synced") {
+      if (row.remoteConfirmed === 1) byState.localConfirmed += 1;
+      else byState.localUnconfirmed += 1;
+    }
+  }
+
+  const errorBreakdown: Record<string, number> = {};
+  for (const [code, count] of [...errorCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)) {
+    errorBreakdown[code] = count;
+  }
+  const rawDriver = getAttachmentStorageInfo().driver;
+  const storageDriver = rawDriver === "local" || rawDriver === "s3" || rawDriver === "do-sqlite" ? rawDriver : "other";
+
+  return {
+    totalNotes,
+    totalAttachments: rows.length,
+    untracked,
+    otherProfile,
+    placeholderPaths,
+    storageDriver,
+    byState,
+    errorBreakdown,
+  };
 }
 
 /** 本 Profile 登记、属于该团队空间、空间功能开着、元数据已推送完的本机附件。 */

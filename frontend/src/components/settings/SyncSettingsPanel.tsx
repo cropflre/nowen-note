@@ -17,6 +17,9 @@ import {
 import { OfflineAvailability } from "./OfflineAvailability";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { DESKTOP_SYNC_CHANGED_EVENT, notifyDesktopSyncChanged } from "@/lib/desktopSyncEvents";
+import { isDesktop } from "@/lib/desktopBridge";
+import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
+import { buildSyncDiagnosticReport } from "@/lib/syncDiagnosticReport";
 import * as syncLocalApi from "@/lib/syncLocalApi";
 import {
   connectSyncServer,
@@ -334,18 +337,17 @@ export function SyncSettingsPanel() {
 
   const handleCopyDiagnostic = async () => {
     if (!diagnostics) return;
-    const payload = JSON.stringify({
-      deviceId: diagnostics.deviceId,
-      localCursor: diagnostics.localCursor,
-      pendingMutations: diagnostics.pendingMutations,
-      attachmentUploads: diagnostics.attachmentUploads,
-      offlineAttachments: diagnostics.offline?.attachments,
-      conflictCount: diagnostics.conflictCount,
-      lastSyncAt: diagnostics.lastSyncAt,
-      lastSeenAt: diagnostics.lastSeenAt,
-      lastError: diagnostics.lastError,
-      diagnostic: diagnostics.lastErrorDiagnostic ?? null,
-    }, null, 2);
+    const timezone = (() => {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
+    })();
+    const payload = JSON.stringify(buildSyncDiagnosticReport({
+      diagnostics,
+      settings,
+      appVersion: typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : null,
+      runtime: isAndroidNativeRuntime() ? "mobile" : isDesktop() ? "desktop" : "web",
+      online: typeof navigator === "undefined" ? true : navigator.onLine !== false,
+      timezone,
+    }), null, 2);
     try {
       await navigator.clipboard.writeText(payload);
       setCopiedDiagnostic(true);
