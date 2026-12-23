@@ -39,10 +39,43 @@ interface PublicNotebookViewProps {
   token?: string;
 }
 
+interface PublicNotebookTreeItem {
+  notebook: PublicNotebookNode;
+  children: PublicNotebookTreeItem[];
+}
+
 interface OutlineItem {
   id: string;
   level: number;
   text: string;
+}
+
+function buildPublicNotebookTree(notebooks: PublicNotebookNode[]): PublicNotebookTreeItem[] {
+  const byId = new Map(notebooks.map((notebook) => [notebook.id, notebook]));
+  const childrenByParent = new Map<string, PublicNotebookNode[]>();
+  const roots: PublicNotebookNode[] = [];
+  for (const notebook of notebooks) {
+    if (notebook.parentId && byId.has(notebook.parentId)) {
+      const children = childrenByParent.get(notebook.parentId) || [];
+      children.push(notebook);
+      childrenByParent.set(notebook.parentId, children);
+    } else {
+      roots.push(notebook);
+    }
+  }
+  const visited = new Set<string>();
+  const buildItem = (notebook: PublicNotebookNode): PublicNotebookTreeItem => {
+    visited.add(notebook.id);
+    const children = (childrenByParent.get(notebook.id) || [])
+      .filter((child) => !visited.has(child.id))
+      .map(buildItem);
+    return { notebook, children };
+  };
+  const tree = roots.filter((notebook) => !visited.has(notebook.id)).map(buildItem);
+  for (const notebook of notebooks) {
+    if (!visited.has(notebook.id)) tree.push(buildItem(notebook));
+  }
+  return tree;
 }
 
 function publicationAccessKey(token: string): string {
@@ -176,6 +209,7 @@ function PublicNotebookReader({ token }: { token: string }) {
   const [resourceLoading, setResourceLoading] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [expandedNotebookIds, setExpandedNotebookIds] = useState<Set<string>>(() => new Set());
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [comments, setComments] = useState<PublicComment[]>([]);
   const [nickname, setNickname] = useState(() => {
@@ -215,6 +249,17 @@ function PublicNotebookReader({ token }: { token: string }) {
       setNotebooks(tree.notebooks);
       setResources(orderedUnified);
       setNeedsSecret(false);
+      const parentById = new Map(tree.notebooks.map((notebook) => [notebook.id, notebook.parentId]));
+      const firstNotebook = tree.notebooks.find((notebook) => !notebook.parentId || !parentById.has(notebook.parentId)) || tree.notebooks[0];
+      const defaultExpanded = new Set<string>();
+      if (firstNotebook) defaultExpanded.add(firstNotebook.id);
+      const firstResource = orderedUnified[0];
+      let parentNotebookId = firstResource?.notebookId || null;
+      while (parentNotebookId && parentById.has(parentNotebookId) && !defaultExpanded.has(parentNotebookId)) {
+        defaultExpanded.add(parentNotebookId);
+        parentNotebookId = parentById.get(parentNotebookId) || null;
+      }
+      setExpandedNotebookIds(defaultExpanded);
       setActiveNodeId((current) => current && orderedUnified.some((resource) => resource.nodeId === current)
         ? current
         : orderedUnified[0]?.nodeId || "");
@@ -303,6 +348,40 @@ function PublicNotebookReader({ token }: { token: string }) {
       : resources;
   }, [resources, query]);
 
+  const searchVisibleNotebookIds = useMemo(() => {
+    if (!query.trim()) return null;
+    const parentById = new Map(notebooks.map((notebook) => [notebook.id, notebook.parentId]));
+    const visible = new Set<string>();
+    for (const resource of filteredResources) {
+      let notebookId = resource.notebookId;
+      while (notebookId && !visible.has(notebookId)) {
+        visible.add(notebookId);
+        notebookId = parentById.get(notebookId) || null;
+      }
+    }
+    return visible;
+  }, [filteredResources, notebooks, query]);
+
+  // 展开匹配笔记的整条上级路径：目录自身已展开时，它的上级仍可能被手动收起
+  useEffect(() => {
+    if (!searchVisibleNotebookIds) return;
+    setExpandedNotebookIds((current) => {
+      const next = new Set([...current, ...searchVisibleNotebookIds]);
+      return next.size === current.size ? current : next;
+    });
+  }, [searchVisibleNotebookIds]);
+
+  const notebookTree = useMemo(() => buildPublicNotebookTree(notebooks), [notebooks]);
+
+  const toggleNotebookExpanded = useCallback((notebookId: string) => {
+    setExpandedNotebookIds((current) => {
+      const next = new Set(current);
+      if (next.has(notebookId)) next.delete(notebookId);
+      else next.add(notebookId);
+      return next;
+    });
+  }, []);
+
   const resourcesByNotebook = useMemo(() => {
     const grouped = new Map<string, PublicKnowledgeResourceSummary[]>();
     for (const resource of filteredResources) {
@@ -313,6 +392,60 @@ function PublicNotebookReader({ token }: { token: string }) {
     }
     return grouped;
   }, [filteredResources]);
+
+  const renderNotebookTree = (items: PublicNotebookTreeItem[], level = 0): React.ReactNode => (
+    <>
+      {items.map((item) => {
+        const { notebook } = item;
+        if (searchVisibleNotebookIds && !searchVisibleNotebookIds.has(notebook.id)) return null;
+        const children = resourcesByNotebook.get(notebook.id) || [];
+        const expanded = expandedNotebookIds.has(notebook.id);
+        return (
+          <div key={notebook.id} className="mb-1.5">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => toggleNotebookExpanded(notebook.id)}
+              className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-tx-secondary transition-colors hover:bg-app-hover/70 hover:text-tx-primary"
+              style={{ paddingLeft: `${8 + level * 14}px` }}
+            >
+              <ChevronRight size={12} className={cn("shrink-0 transition-transform", expanded && "rotate-90")} />
+              <span>{notebook.icon || "📁"}</span>
+              <span className="truncate">{notebook.name}</span>
+            </button>
+            {expanded && (
+              <>
+                {children.map((resource) => (
+                  <button
+                    key={resource.nodeId}
+                    type="button"
+                    onClick={() => setActiveNodeId(resource.nodeId)}
+                    className={cn("mb-0.5 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-all", activeNodeId === resource.nodeId ? "bg-gradient-to-r from-indigo-500/14 to-violet-500/8 font-semibold text-accent-primary ring-1 ring-inset ring-accent-primary/20" : "text-tx-secondary hover:bg-app-hover/80 hover:text-tx-primary")}
+                    style={{ paddingLeft: `${30 + level * 14}px` }}
+                    title={resourceLabel(resource.resourceType)}
+                  >
+                    <ResourceIcon type={resource.resourceType} />
+                    <span className="min-w-0 flex-1 truncate">{resource.title || "无标题内容"}</span>
+                    {resource.isPinned === 1 && (
+                      <span
+                        className="flex shrink-0 items-center text-accent-primary"
+                        title="已置顶"
+                        aria-label="已置顶"
+                        data-public-resource-pinned=""
+                      >
+                        <Pin size={11} className="fill-current" aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                ))}
+                {renderNotebookTree(item.children, level + 1)}
+              </>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
 
   const verifySecret = async () => {
     if (!info || !secret.trim()) return;
@@ -432,38 +565,7 @@ function PublicNotebookReader({ token }: { token: string }) {
           </div>
         </div>
         <div className="flex-1 overflow-y-auto p-2.5">
-          {notebooks.map((notebook) => {
-            const children = resourcesByNotebook.get(notebook.id) || [];
-            if (query.trim() && children.length === 0) return null;
-            return (
-              <div key={notebook.id} className="mb-1.5">
-                <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-tx-secondary" style={{ paddingLeft: `${8 + notebook.depth * 14}px` }}><span>{notebook.icon || "📁"}</span><span className="truncate">{notebook.name}</span></div>
-                {children.map((resource) => (
-                  <button
-                    key={resource.nodeId}
-                    type="button"
-                    onClick={() => setActiveNodeId(resource.nodeId)}
-                    className={cn("mb-0.5 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-all", activeNodeId === resource.nodeId ? "bg-gradient-to-r from-indigo-500/14 to-violet-500/8 font-semibold text-accent-primary ring-1 ring-inset ring-accent-primary/20" : "text-tx-secondary hover:bg-app-hover/80 hover:text-tx-primary")}
-                    style={{ paddingLeft: `${22 + notebook.depth * 14}px` }}
-                    title={resourceLabel(resource.resourceType)}
-                  >
-                    <ResourceIcon type={resource.resourceType} />
-                    <span className="min-w-0 flex-1 truncate">{resource.title || "无标题内容"}</span>
-                    {resource.isPinned === 1 && (
-                      <span
-                        className="flex shrink-0 items-center text-accent-primary"
-                        title="已置顶"
-                        aria-label="已置顶"
-                        data-public-resource-pinned=""
-                      >
-                        <Pin size={11} className="fill-current" aria-hidden="true" />
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            );
-          })}
+          {renderNotebookTree(notebookTree)}
         </div>
         <div className="border-t border-app-border/70 p-3">
           <Button variant="outline" className="w-full rounded-xl border-app-border/80 bg-app-surface/90 shadow-sm hover:-translate-y-[1px] hover:border-accent-primary/40 hover:text-accent-primary" onClick={join} disabled={joining}>

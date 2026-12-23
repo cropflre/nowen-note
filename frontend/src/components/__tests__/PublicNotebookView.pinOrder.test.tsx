@@ -150,20 +150,60 @@ describe("PublicNotebookView pinned and manual order", () => {
     });
     await flush();
 
-    // 桌面侧边栏目录按钮顺序
-    const sidebarButtons = Array.from(host.querySelectorAll("aside button[title]"));
-    expect(sidebarButtons.map((button) => button.textContent?.trim())).toEqual([
+    // 目录默认收起，仅第一个目录（根目录）默认展开；二级目录默认收起
+    const folderButtons = () => Array.from(host.querySelectorAll<HTMLButtonElement>("aside button[aria-expanded]"));
+    const folderButton = (name: string) => folderButtons().find((button) => button.textContent?.includes(name));
+    const noteButtons = () => Array.from(host.querySelectorAll("aside button[title]"));
+    expect(folderButton("根目录")?.getAttribute("aria-expanded")).toBe("true");
+    expect(folderButton("子目录")?.getAttribute("aria-expanded")).toBe("false");
+    expect(noteButtons().map((button) => button.textContent?.trim())).toEqual([
+      "置顶公告",
+      "普通文档",
+    ]);
+
+    // 置顶项显示置顶标记，普通项不显示
+    expect(noteButtons()[0]?.querySelector("[data-public-resource-pinned]")).not.toBeNull();
+    expect(noteButtons()[1]?.querySelector("[data-public-resource-pinned]")).toBeNull();
+
+    // 展开二级目录后显示其笔记，并可按置顶顺序排列
+    await act(async () => {
+      folderButton("子目录")?.click();
+    });
+    expect(folderButton("子目录")?.getAttribute("aria-expanded")).toBe("true");
+    expect(noteButtons().map((button) => button.textContent?.trim())).toEqual([
       "置顶公告",
       "普通文档",
       "子目录置顶",
     ]);
+    expect(noteButtons()[2]?.querySelector("[data-public-resource-pinned]")).not.toBeNull();
 
-    // 置顶项显示置顶标记，普通项不显示
-    expect(sidebarButtons[0]?.querySelector("[data-public-resource-pinned]")).not.toBeNull();
-    expect(sidebarButtons[1]?.querySelector("[data-public-resource-pinned]")).toBeNull();
-    expect(sidebarButtons[2]?.querySelector("[data-public-resource-pinned]")).not.toBeNull();
+    // 二级目录可以再次收起
+    await act(async () => {
+      folderButton("子目录")?.click();
+    });
+    expect(folderButton("子目录")?.getAttribute("aria-expanded")).toBe("false");
+    expect(noteButtons().map((button) => button.textContent?.trim())).toEqual([
+      "置顶公告",
+      "普通文档",
+    ]);
 
-    // 移动端 select 顺序与桌面一致，且置顶项带 📌 前缀
+    // 一级目录同样可以收起和展开
+    await act(async () => {
+      folderButton("根目录")?.click();
+    });
+    expect(folderButton("根目录")?.getAttribute("aria-expanded")).toBe("false");
+    expect(noteButtons()).toHaveLength(0);
+
+    await act(async () => {
+      folderButton("根目录")?.click();
+    });
+    expect(folderButton("根目录")?.getAttribute("aria-expanded")).toBe("true");
+    expect(noteButtons().map((button) => button.textContent?.trim())).toEqual([
+      "置顶公告",
+      "普通文档",
+    ]);
+
+    // 移动端 select 顺序保持不变，且置顶项带 📌 前缀
     const options = Array.from(host.querySelectorAll("select option")).map((option) => option.textContent);
     expect(options).toEqual([
       "📌 [文档] 置顶公告",
@@ -173,5 +213,77 @@ describe("PublicNotebookView pinned and manual order", () => {
 
     // 默认打开第一条置顶笔记
     expect(getPublicResource).toHaveBeenCalledWith("pub-token", "note:pinned-1", undefined);
+  });
+
+  describe("searching a collapsible tree", () => {
+    const folderButton = (name: string) => Array.from(host.querySelectorAll<HTMLButtonElement>("aside button[aria-expanded]"))
+      .find((button) => button.textContent?.includes(name));
+    const noteTitles = () => Array.from(host.querySelectorAll("aside button[title]")).map((button) => button.textContent?.trim());
+    const toggleFolder = async (name: string) => {
+      await act(async () => {
+        folderButton(name)?.click();
+      });
+    };
+    const search = async (keyword: string) => {
+      const input = host.querySelector<HTMLInputElement>("aside input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, keyword);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    beforeEach(async () => {
+      const note = (id: string, notebookId: string, title: string, depth: number) => ({
+        nodeId: `note:${id}`,
+        parentNodeId: `notebook:${notebookId}`,
+        resourceType: "note",
+        resourceId: id,
+        notebookId,
+        title,
+        contentText: "",
+        contentFormat: "markdown",
+        updatedAt: "2026-12-01 08:00:00",
+        isPinned: 0,
+        sortOrder: 0,
+        depth,
+      });
+      getPublicTree.mockResolvedValue({
+        notebooks: [
+          { id: "nb-root", parentId: null, name: "产品手册", icon: "📚", color: null, sortOrder: 0, depth: 0 },
+          { id: "nb-guide", parentId: "nb-root", name: "入门指南", icon: "📁", color: null, sortOrder: 0, depth: 1 },
+          { id: "nb-install", parentId: "nb-guide", name: "安装部署", icon: "📁", color: null, sortOrder: 0, depth: 2 },
+        ],
+        notes: [],
+        resources: [note("intro", "nb-root", "手册说明", 1), note("docker", "nb-install", "Docker 安装", 3)],
+      });
+      await act(async () => {
+        root.render(createElement(PublicNotebookView, { token: "pub-token" }));
+      });
+      await flush();
+    });
+
+    it("re-expands a collapsed ancestor so matches stay visible", async () => {
+      // 子目录保持展开、只收起根目录，搜索时必须把根目录重新展开
+      await toggleFolder("入门指南");
+      await toggleFolder("安装部署");
+      await toggleFolder("产品手册");
+      expect(noteTitles()).toEqual([]);
+
+      await search("Docker");
+
+      expect(folderButton("产品手册")?.getAttribute("aria-expanded")).toBe("true");
+      expect(noteTitles()).toEqual(["Docker 安装"]);
+    });
+
+    it("keeps a manual collapse until the keyword changes, then shows matches again", async () => {
+      await search("Dock");
+      expect(noteTitles()).toEqual(["Docker 安装"]);
+
+      await toggleFolder("入门指南");
+      expect(noteTitles()).toEqual([]);
+
+      await search("Docker");
+      expect(noteTitles()).toEqual(["Docker 安装"]);
+    });
   });
 });
