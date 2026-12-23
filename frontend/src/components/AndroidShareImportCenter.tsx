@@ -20,6 +20,8 @@ import { toast } from "@/lib/toast";
 import { confirm } from "@/components/ui/confirm";
 import { cn } from "@/lib/utils";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
+import { openInternalNoteLink } from "@/lib/blockNavigation";
+import { getCurrentNoteAppRoute, openNoteAppPath } from "@/lib/noteDeepLink";
 import {
   cancelAndroidShareUpload,
   completeAndroidShareItems,
@@ -363,7 +365,10 @@ export default function AndroidShareImportCenter() {
 
       if (note) {
         await completeAndroidShareItems(current.id, completed, true);
-        window.dispatchEvent(new CustomEvent("nowen:open-note", { detail: { noteId: note.id } }));
+        window.dispatchEvent(new CustomEvent("nowen:close-settings"));
+        // 笔记本来就开着时重新读取，编辑器才会显示刚导入的内容。
+        if (getCurrentNoteAppRoute().noteId === note.id) openInternalNoteLink(`note:${note.id}`);
+        openNoteAppPath(note.id);
         window.dispatchEvent(new CustomEvent("nowen:notes-changed", { detail: { noteId: note.id } }));
         if (createdNew) emitKnowledgeTreeRefresh("android-share-note-created");
         toast.success(`${createdNew ? "已新建笔记并导入" : "已插入笔记"}${failed ? `，${failed} 个文件失败可重试` : ""}`);

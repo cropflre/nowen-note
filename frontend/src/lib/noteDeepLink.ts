@@ -66,6 +66,12 @@ export function pushNoteAppPath(noteId: string): void {
   pushAppPathState(buildNoteAppPath(noteId));
 }
 
+/** 从笔记界面以外的地方打开笔记；地址已经是这篇时路径不会变化，需要重新通知一次。 */
+export function openNoteAppPath(noteId: string): void {
+  if (getCurrentNoteAppRoute().noteId === noteId) window.dispatchEvent(new CustomEvent(APP_PATH_CHANGED_EVENT));
+  else pushNoteAppPath(noteId);
+}
+
 export function replaceNoteAppPath(noteId: string): void {
   replaceAppPathState(buildNoteAppPath(noteId));
 }

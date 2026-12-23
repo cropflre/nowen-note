@@ -61,6 +61,7 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 import NoteDeepLinkBridge from "@/components/NoteDeepLinkBridge";
+import { openNoteAppPath } from "@/lib/noteDeepLink";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
   .IS_REACT_ACT_ENVIRONMENT = true;
@@ -219,6 +220,34 @@ describe("NoteDeepLinkBridge", () => {
 
     expect(window.location.pathname).toBe(`/notes/${NOTE_B}`);
     // The path event sees the already active note and must not fetch it again.
+    expect(mocks.loadNote).not.toHaveBeenCalled();
+  });
+
+  it("在任务等页面打开当前笔记时会重新读取并切回笔记界面", async () => {
+    mocks.state.activeNote = note(NOTE_A);
+    mocks.state.viewMode = "tasks";
+    window.history.replaceState(null, "", `/notes/${NOTE_A}`);
+    await act(async () => { root.render(<NoteDeepLinkBridge />); });
+    // 只是停留在任务页，没有要求打开笔记，不能把用户拉走。
+    expect(mocks.loadNote).not.toHaveBeenCalled();
+    expect(mocks.actions.setViewMode).not.toHaveBeenCalled();
+
+    await act(async () => { openNoteAppPath(NOTE_A); });
+
+    expect(mocks.loadNote).toHaveBeenCalledOnce();
+    expect(mocks.actions.setViewMode).toHaveBeenCalledWith("notebook");
+    expect(mocks.actions.setMobileView).toHaveBeenLastCalledWith("editor");
+  });
+
+  it("笔记界面里再次打开当前笔记只切到编辑器，不重复读取", async () => {
+    mocks.state.activeNote = note(NOTE_A);
+    window.history.replaceState(null, "", `/notes/${NOTE_A}`);
+    await act(async () => { root.render(<NoteDeepLinkBridge />); });
+    mocks.actions.setMobileView.mockClear();
+
+    await act(async () => { openNoteAppPath(NOTE_A); });
+
+    expect(mocks.actions.setMobileView).toHaveBeenCalledWith("editor");
     expect(mocks.loadNote).not.toHaveBeenCalled();
   });
 
