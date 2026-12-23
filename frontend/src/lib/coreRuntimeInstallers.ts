@@ -8,6 +8,7 @@ import { captureAttachmentAccessUpstreamFetch } from "./attachmentAccessUpstream
 import { installNoteAttachmentAccessBridge } from "./noteAttachmentAccessBridge";
 import { installNonBlockingNoteFetch } from "./nonBlockingNoteFetch";
 import { installReliableExportDownloadBridge } from "./reliableExportDownloadBridge";
+import { installAndroidDownloadBridge } from "./androidDownloadBridge";
 import { installNoteSyncSafety } from "./noteSyncSafety";
 import { installNoteUpdateResponseGuard } from "./noteUpdateResponseGuard";
 import { installNoteUpdateSerialQueue } from "./noteUpdateSerialQueue";
@@ -71,6 +72,8 @@ export function installCoreRuntime(
   installOptionalRuntime("knowledge-tree-note-load-recovery", installKnowledgeTreeNoteLoadRecovery);
   installOptionalRuntime("task-attachment-export-fallback", installTaskAttachmentExportFallback);
   installOptionalRuntime("task-update-safety", installTaskUpdateSafetyBridge);
+  // 必须先于 reliable-export-download：接管后不再把导出内容多传一遍服务器。
+  installOptionalRuntime("android-download", installAndroidDownloadBridge);
   installOptionalRuntime("reliable-export-download", installReliableExportDownloadBridge);
   installOptionalRuntime("round-trip-import-review", installRoundTripImportReviewBridge);
   installOptionalRuntime("round-trip-permission-export", installRoundTripPermissionExportBridge);

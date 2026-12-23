@@ -1,8 +1,10 @@
 import { getBaseUrl } from "@/lib/api.impl";
+import { normalizeAttachmentLimit, readRememberedAttachmentLimit, rememberAttachmentLimit } from "@/lib/attachmentLimitMemory";
 import { fetchWithAuthRefresh, getAccessToken } from "@/lib/authSession";
+import { UploadRequestError } from "@/lib/uploadRequest";
 
+export { MAX_ATTACHMENT_LIMIT_BYTES } from "@/lib/attachmentLimitMemory";
 export const DEFAULT_ATTACHMENT_LIMIT_BYTES = 100 * 1024 * 1024;
-export const MAX_ATTACHMENT_LIMIT_BYTES = 10_240 * 1024 * 1024;
 
 export interface AttachmentUploadPolicy {
   maxAttachmentSizeBytes: number;
@@ -18,10 +20,9 @@ let cachedPolicy: AttachmentUploadPolicy = {
 };
 let pendingPolicy: Promise<AttachmentUploadPolicy> | null = null;
 
-function normalizeLimit(value: unknown): number | null {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > MAX_ATTACHMENT_LIMIT_BYTES) return null;
-  return Math.floor(parsed);
+function readRememberedPolicy(baseUrl: string): AttachmentUploadPolicy | null {
+  const limit = readRememberedAttachmentLimit(baseUrl);
+  return limit ? { maxAttachmentSizeBytes: limit, authoritative: true, source: "server" } : null;
 }
 
 export function formatAttachmentLimit(bytes: number): string {
@@ -66,8 +67,9 @@ async function fetchPolicy(baseUrl: string): Promise<AttachmentUploadPolicy> {
     }, baseUrl);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json() as { maxAttachmentSizeBytes?: unknown };
-    const limit = normalizeLimit(payload.maxAttachmentSizeBytes);
+    const limit = normalizeAttachmentLimit(payload.maxAttachmentSizeBytes);
     if (!limit) throw new Error("invalid attachment upload policy");
+    rememberAttachmentLimit(limit, baseUrl);
     return {
       maxAttachmentSizeBytes: limit,
       authoritative: true,
@@ -102,6 +104,27 @@ export function loadAttachmentUploadPolicy(force = false): Promise<AttachmentUpl
     pendingPolicy = null;
   });
   return pendingPolicy;
+}
+
+/**
+ * 手机把文件存进本机之前的大小检查。从来没拿到过服务器上限就不拦，由服务器在上传时判定。
+ * 看起来超限时先问一次最新上限（可能已调大），问不到再用上次的值。
+ */
+export async function assertNativeAttachmentSize(fileSize: number): Promise<void> {
+  const remembered = readRememberedPolicy(getBaseUrl().replace(/\/+$/, ""));
+  if (!remembered) {
+    void loadAttachmentUploadPolicy();
+    return;
+  }
+  if (validateAttachmentSize(fileSize, remembered).ok) return;
+  const latest = await loadAttachmentUploadPolicy(true);
+  const result = validateAttachmentSize(fileSize, latest.authoritative ? latest : remembered);
+  if (!result.ok) {
+    throw new UploadRequestError(result.message, {
+      code: "ATTACHMENT_TOO_LARGE", status: 413, retryable: false,
+      maxSizeBytes: result.maxSizeBytes, actualSizeBytes: result.actualSizeBytes,
+    });
+  }
 }
 
 export function warmAttachmentUploadPolicy(): void {

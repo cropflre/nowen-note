@@ -12,7 +12,7 @@ function createEngine(options: { beforeSync?: () => Promise<void>; onNetworkUnav
   const internal = engine as unknown as { request: (path: string) => Promise<unknown>; fetchResponse: (path: string, options?: RequestInit) => Promise<Response> };
   return { engine, internal, db };
 }
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("nowen-token", "same-token"); });
 afterEach(() => {
   setServerTransportEndpoint(url, url);
   clearResolvedServerConnection();
@@ -161,7 +161,54 @@ describe("mobile sync transport rerouting", () => {
     complete(); await pending;
     engine.stop();
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(db.run).not.toHaveBeenCalled(); expect(db.transaction).not.toHaveBeenCalled();
+    // 只记下连不上服务器，不动任何内容、游标或待上传修改。
+    const written = vi.mocked(db.run).mock.calls.map(([sql]) => sql);
+    expect(written).toHaveLength(2);
+    expect(written.every((sql) => /^(INSERT OR IGNORE INTO|UPDATE) sync_state /.test(sql) && !/lastSequence/.test(sql))).toBe(true);
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
+
+  it("DCC-006: sends nothing when the current login belongs to another user, even with queued writes", async () => {
+    const { internal } = createEngine();
+    localStorage.setItem("nowen-token", `h.${btoa(JSON.stringify({ userId: "mallory", jti: "s2", tver: 0 }))}.s`);
+    const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
+    await expect(internal.fetchResponse("/push", { method: "POST", body: "{}" })).rejects.toMatchObject({ code: "AUTH_SESSION_CHANGED" });
+    localStorage.removeItem("nowen-token");
+    await expect(internal.request("/scopes")).rejects.toMatchObject({ code: "AUTH_SESSION_CHANGED" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("DCC-009: a renewal in the same session neither cancels the running request nor needs a new engine", async () => {
+    const session = (jti: string, part: string) => `h.${btoa(JSON.stringify({ userId: "alice", jti, tver: 0, part }))}.s`;
+    vi.useFakeTimers();
+    localStorage.setItem("nowen-token", session("s1", "old"));
+    const { engine, internal } = createEngine();
+    const requests: Array<{ auth: string | null; signal: AbortSignal; finish: (response: Response) => void }> = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise<Response>((resolve) => {
+      requests.push({ auth: new Headers(init.headers).get("Authorization"), signal: init.signal!, finish: resolve });
+    })));
+    engine.start();
+    const pending = engine.syncOnce();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests).toHaveLength(1);
+    localStorage.setItem("nowen-token", session("s1", "renewed"));
+    window.dispatchEvent(new CustomEvent("nowen:token-changed", { detail: { authenticated: true } }));
+    expect(requests[0].signal.aborted).toBe(false);
+    requests[0].finish(new Response(JSON.stringify({ items: [] })));
+    await pending;
+    const next = internal.request("/scopes");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests[1].auth).toBe(`Bearer ${session("s1", "renewed")}`);
+    requests[1].finish(new Response(JSON.stringify({ items: [] })));
+    await next;
+
+    const interrupted = engine.syncOnce();
+    await vi.advanceTimersByTimeAsync(0);
+    localStorage.setItem("nowen-token", session("s2", "other-login"));
+    window.dispatchEvent(new CustomEvent("nowen:token-changed", { detail: { authenticated: true } }));
+    expect(requests[2].signal.aborted).toBe(true);
+    engine.stop();
+    await interrupted;
   });
 
   it("does not resume synchronization if disabled during endpoint selection", async () => {

@@ -174,6 +174,21 @@ describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
     vi.unstubAllGlobals();
   });
 
+  it("DCC-011: 打开带旧手机本机路径的笔记不触发保存，编辑后保存成稳定地址", async () => {
+    const content = JSON.stringify({ type: "doc", content: [
+      { type: "image", attrs: { src: "https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/0123456789abcdef/123e4567-e89b-42d3-a456-426614174216" } },
+      { type: "paragraph", attrs: { blockId: "blk_autosave0" }, content: [{ type: "text", text: "甲" }] },
+    ] });
+    await mount(makeNote("old-path", content));
+    await autosave(); await autosave();
+    expect(emitted).toHaveLength(0);
+    await act(async () => { type("乙"); });
+    await autosave();
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0].content).toContain('"/api/attachments/123e4567-e89b-42d3-a456-426614174216"');
+    expect(emitted[0].content).not.toContain("_capacitor_file_");
+  });
+
   it.each([10_000, 100_000])("长文 %i 字连续输入复用未修改段落，自动保存一次后可切换笔记", async (size) => {
     const lines = Array.from({ length: size / 100 }, (_, index) => String(index).padEnd(100, "文"));
     await mount(makeNote("long", bodyOf(...lines)));

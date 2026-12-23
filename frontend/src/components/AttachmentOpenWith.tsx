@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppWindow, Loader2 } from "lucide-react";
+import { AppWindow, Loader2, Share2 } from "lucide-react";
 import { api, getBaseUrl, getCurrentWorkspace } from "@/lib/api";
+import { canUseAndroidFiles, handOverAndroidFile, type AndroidFileRequest } from "@/lib/androidFileActions";
 import { getDesktopAttachmentOpener, type DesktopAttachmentKind } from "@/lib/desktopBridge";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { toast } from "@/lib/toast";
@@ -66,5 +67,30 @@ export function AttachmentOpenWith({ id, kind, showLabel, className }: {
       {busy ? <Loader2 size={14} className="motion-safe:animate-spin" /> : <AppWindow size={14} />}
       {showLabel && label}
     </button>
+  );
+}
+
+/** 安卓：用其他应用打开、分享。其他平台不显示。 */
+export function AndroidFileHandOver({ file, className }: { file: AndroidFileRequest; className?: string }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  // blob: 是加密笔记等只在页面里解开的内容，不交给其他应用。
+  if (!canUseAndroidFiles() || /^(?:blob|data):/i.test(file.url)) return null;
+  const run = (action: "open" | "share") => {
+    setBusy(true);
+    void handOverAndroidFile(action, file).finally(() => setBusy(false));
+  };
+  const button = "inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-md border border-app-border px-3 text-xs text-tx-secondary hover:bg-app-hover disabled:opacity-50";
+  return (
+    <div className={cn("flex gap-2", className)}>
+      <button type="button" disabled={busy} className={button} onClick={() => run("open")}>
+        {busy ? <Loader2 size={14} className="motion-safe:animate-spin" /> : <AppWindow size={14} />}
+        {t("androidFiles.openWith")}
+      </button>
+      <button type="button" disabled={busy} className={button} onClick={() => run("share")}>
+        <Share2 size={14} />
+        {t("androidFiles.share")}
+      </button>
+    </div>
   );
 }

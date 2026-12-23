@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import type { MindMapListItem, NoteListItem, Notebook } from "@/types";
 import { api, getCurrentWorkspace } from "./api";
 import {
@@ -13,7 +14,17 @@ import { ensureMobileLocalMindMapTree } from "./mobileLocalMindMapTree";
 import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeLocalRepository } from "./nativeLocalRepository";
 import { createNoteFolderPasswordResolver } from "./knowledgeTreePassword";
+import { getAccessToken, isSameAuthSession } from "./authSession";
+import { createServerFirstReads, isServerUnavailable } from "./nativeServerFirst";
 import type { TrashItem } from "@/features/trash/trashTypes";
+
+export const KNOWLEDGE_TREE_SNAPSHOT_REFRESHED = "snapshot-refreshed";
+const snapshotTrees = new WeakSet<KnowledgeTreeResponse>();
+
+/** 这份目录来自手机里的快照，不是服务器刚给的；受密码保护的笔记要另行确认。 */
+export function isKnowledgeTreeSnapshot(tree: KnowledgeTreeResponse): boolean {
+  return snapshotTrees.has(tree);
+}
 
 function ownerAccess(
   nodeId: string,
@@ -290,6 +301,27 @@ export function installMobileLocalKnowledgeTreeBridge(
       for (const node of nodes) if (node.parentId) counts.set(node.parentId, (counts.get(node.parentId) || 0) + 1);
       return { ...result, nodes: applyKnowledgeTreeSort(nodes.map((node) => ({ ...node, childCount: counts.get(node.id) || 0 }))) };
     };
+    /** 目录来自服务器或离线快照，收藏以本机为准，刚点的星标不用等推送。 */
+    const withLocalFavorites = async (result: KnowledgeTreeResponse, workspaceId: string | undefined, online: boolean): Promise<KnowledgeTreeResponse> => {
+      if (typeof repository.listFavoriteState !== "function") return result;
+      const { noteIds, removed } = await repository.listFavoriteState(workspaceId);
+      return { ...result, nodes: result.nodes.map((node) => {
+        if (node.resourceType !== "note") return node;
+        const isFavorite = noteIds.has(node.resourceId) || (online && node.isFavorite === 1 && !removed.has(node.resourceId)) ? 1 : 0;
+        return isFavorite === (node.isFavorite || 0) ? node : { ...node, isFavorite };
+      }) };
+    };
+    let disposed = false;
+    const reads = createServerFirstReads(() => window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
+      detail: { reason: KNOWLEDGE_TREE_SNAPSHOT_REFRESHED },
+    })));
+    /** 请求期间退出、换账号或拆除本机数据层后，结果不能再写进这个库。 */
+    const captureSession = () => {
+      const token = getAccessToken() || "";
+      return () => !disposed && isSameAuthSession(token, getAccessToken() || "");
+    };
+    const latestSaved = new Map<string, number>();
+    let requestOrder = 0;
     const serverFirstList = async (
       workspaceId: string | undefined,
       includeDeleted: boolean,
@@ -298,74 +330,80 @@ export function installMobileLocalKnowledgeTreeBridge(
       const key = snapshotKey(workspaceId, includeDeleted);
       const scope = syncScopeKey(workspaceId);
       const present=async(result:KnowledgeTreeResponse,online:boolean)=>{
-        const projected=await withLocalDrafts(result,scope,online);
-        return includeDeleted?projected:{...projected,nodes:projected.nodes.filter((node)=>!node.isDeleted)};
+        const projected=await withLocalFavorites(await withLocalDrafts(result,scope,online),workspaceId,online);
+        const tree=includeDeleted?projected:{...projected,nodes:projected.nodes.filter((node)=>!node.isDeleted)};
+        if(!online) snapshotTrees.add(tree);
+        return tree;
       };
       const validNodes = (nodes: unknown): nodes is KnowledgeTreeNode[] => Array.isArray(nodes)
         && nodes.every((node) => node && typeof node.id === "string"
           && (scope === "personal" ? node.workspaceId == null : syncScopeKey(node.workspaceId || undefined) === scope));
-      try {
-        const result = await remote();
-        if (!validNodes(result.nodes)) throw new Error("服务器知识树数据空间不匹配");
-        if (typeof repository.backfillRemoteNoteTypes === "function") {
-          const noteTypes = result.nodes
-            .filter((node) => node.resourceType === "note" && node.resourceId && node.noteType)
-            .map((node) => ({ noteId: node.resourceId, noteType: node.noteType }));
-          if (noteTypes.length) {
-            void repository.backfillRemoteNoteTypes(workspaceId, noteTypes).catch(() => undefined);
+      const backfillNoteTypes = (nodes: KnowledgeTreeNode[]) => {
+        if (typeof repository.backfillRemoteNoteTypes !== "function") return;
+        const noteTypes = nodes
+          .filter((node) => node.resourceType === "note" && node.resourceId && node.noteType)
+          .map((node) => ({ noteId: node.resourceId, noteType: node.noteType }));
+        if (noteTypes.length) void repository.backfillRemoteNoteTypes(workspaceId, noteTypes).catch(() => undefined);
+      };
+      const readValue = async (storedKey: string) => (await db!.query<{ value: string }>(
+        "SELECT value FROM native_runtime_meta WHERE key=?", [storedKey],
+      ))[0]?.value;
+      const accessActive = async () => scope === "personal" || (await db!.query<{ accessStatus: string }>(
+        "SELECT accessStatus FROM sync_workspace_scopes WHERE scopeKey=? LIMIT 1", [scope],
+      ))[0]?.accessStatus === "active";
+      const load = async () => {
+        const isCurrent = captureSession(), order = ++requestOrder;
+        try {
+          const result = await remote();
+          if (!validNodes(result.nodes)) throw new Error("服务器知识树数据空间不匹配");
+          let changed = false;
+          // 先发出的请求可能后回来，不能用旧目录盖掉新目录。
+          if (isCurrent() && order > (latestSaved.get(key) || 0)) {
+            latestSaved.set(key, order);
+            backfillNoteTypes(result.nodes);
+            if (db) {
+              try {
+                // 在线解锁确认不能进入离线快照；离线仍需逐篇服务端授权。
+                const value = JSON.stringify(result.nodes);
+                changed = await readValue(key) !== value;
+                if (changed) await db.run(`INSERT INTO native_runtime_meta (key,value,updatedAt) VALUES (?,?,?)
+                  ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt`,
+                [key, value, new Date().toISOString()]);
+              } catch (error) {
+                console.warn("[mobile knowledge tree] snapshot cache write failed", error);
+              }
+            }
           }
-        }
-        if (db) {
-          try {
-            // 在线解锁确认不能进入离线快照；离线仍需逐篇服务端授权。
-            await db.run(`INSERT INTO native_runtime_meta (key,value,updatedAt) VALUES (?,?,?)
-              ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt`,
-            [key, JSON.stringify(result.nodes), new Date().toISOString()]);
-          } catch (error) {
-            console.warn("[mobile knowledge tree] snapshot cache write failed", error);
-          }
-        }
-        return present(result, true);
-      } catch (error) {
-        if (db && error && typeof error === "object" && "status" in error && error.status === 403) {
-          if (scope !== "personal") {
+          return { value: result, changed };
+        } catch (error) {
+          if (db && scope !== "personal" && isCurrent() && (error as { status?: number } | null)?.status === 403) {
             try {
               await db.run("UPDATE sync_workspace_scopes SET accessStatus='access_revoked' WHERE scopeKey=?", [scope]);
             } catch (accessError) {
               console.warn("[mobile knowledge tree] offline access freeze failed", accessError);
             }
           }
+          throw error;
         }
-        if (!(error instanceof TypeError) || !/failed to fetch|network request failed|load failed/i.test(error.message)) throw error;
-        if (db) {
-          if (scope !== "personal") {
-            const access = (await db.query<{ accessStatus: string }>(
-              "SELECT accessStatus FROM sync_workspace_scopes WHERE scopeKey=? LIMIT 1", [scope],
-            ))[0];
-            if (access?.accessStatus !== "active") throw new Error("当前工作区的离线访问权未确认");
-          }
-          const cached = (await db.query<{ value: string }>(
-            "SELECT value FROM native_runtime_meta WHERE key=?", [key],
-          ))[0] || (includeDeleted ? (await db.query<{ value: string }>(
-            "SELECT value FROM native_runtime_meta WHERE key=?", [snapshotKey(workspaceId, false)],
-          ))[0] : undefined);
-          if (cached) {
-            try {
-              const nodes = JSON.parse(cached.value) as unknown;
-              if (validNodes(nodes)) {
-                if (typeof repository.backfillRemoteNoteTypes === "function") {
-                  const noteTypes = nodes
-                    .filter((node) => node.resourceType === "note" && node.resourceId && node.noteType)
-                    .map((node) => ({ noteId: node.resourceId, noteType: node.noteType }));
-                  if (noteTypes.length) {
-                    void repository.backfillRemoteNoteTypes(workspaceId, noteTypes).catch(() => undefined);
-                  }
-                }
-                return present({ nodes }, false);
-              }
-            } catch { /* 损坏的快照不能证明目录没有密码。 */ }
-          }
-        }
+      };
+      /** 缺失、损坏或已撤权的快照都不能证明目录没有密码。 */
+      const saved = async (): Promise<KnowledgeTreeResponse | null> => {
+        if (!db || !await accessActive()) return null;
+        const value = await readValue(key) ?? (includeDeleted ? await readValue(snapshotKey(workspaceId, false)) : undefined);
+        if (value === undefined) return null;
+        try {
+          const nodes = JSON.parse(value) as unknown;
+          if (!validNodes(nodes)) return null;
+          backfillNoteTypes(nodes);
+          return { nodes };
+        } catch { return null; }
+      };
+      try {
+        const { value, online } = await reads.read(key, { load, saved });
+        return await present(value, online);
+      } catch (error) {
+        if (!isServerUnavailable(error)) throw error;
+        if (db && !await accessActive()) throw new Error("当前工作区的离线访问权未确认");
         // A locally created root has no inherited folder protection. This does
         // not authorize any cached remote body or project other Native rows.
         const drafts = await present({ nodes: [] }, false);
@@ -382,6 +420,26 @@ export function installMobileLocalKnowledgeTreeBridge(
       workspaceId, includeDeleted,
       () => originals.listForWorkspace(workspaceId, includeDeleted),
     );
+    // 与我共享的目录和回收站没有落库的快照，只记住本次打开后服务器给过的结果，避免一直占着界面等。
+    const remembered = new Map<string, string>();
+    const remember = <T>(key: string, remote: () => Promise<T>, missing: () => T | Error) => ({
+      load: async () => {
+        const isCurrent = captureSession(), order = ++requestOrder;
+        const value = await remote();
+        const text = JSON.stringify(value);
+        const changed = isCurrent() && order > (latestSaved.get(key) || 0) && remembered.get(key) !== text;
+        if (changed) { latestSaved.set(key, order); remembered.set(key, text); }
+        return { value: value as T | Error, changed };
+      },
+      saved: async () => remembered.has(key) ? JSON.parse(remembered.get(key)!) as T : missing(),
+    });
+    target.listShared = async () => {
+      const key = `shared:${getCurrentWorkspace()}`;
+      const { value } = await reads.read(key, remember(key, originals.listShared,
+        () => new Error(i18n.t("knowledgeTreeUi.loadSharedFailed"))));
+      if (value instanceof Error) throw value;
+      return value;
+    };
     const createPersonal = async (workspaceId: string, input: Parameters<typeof originals.create>[0]) => {
       if (workspaceId !== "personal" || !db) {
         return originals.createForWorkspace(workspaceId, input);
@@ -446,9 +504,9 @@ export function installMobileLocalKnowledgeTreeBridge(
     };
     api.trash.list=async(workspaceId)=>{
       if(workspaceId!=="personal" || !db) return originalTrash.list(workspaceId);
-      let remote:TrashItem[]=[];
-      try{remote=(await originalTrash.list(workspaceId)).items;}
-      catch(error){if(!(error instanceof TypeError) || !/failed to fetch|network request failed|load failed/i.test(error.message)) throw error;}
+      const {value}=await reads.read("trash",remember("trash",()=>originalTrash.list(workspaceId),()=>({items:[] as TrashItem[]})));
+      if(value instanceof Error) throw value;
+      const remote=value.items;
       const {nodes}=await target.listForWorkspace("personal",true), overrides=await repository.listPersonalTreeOverrides();
       const items=remote.filter((item)=>!overrides.some((node)=>node.id===item.id && !node.isDeleted));
       for(const node of nodes.filter((node)=>node.isDeleted && (node.resourceType==="notebook" || node.resourceType==="note"))) {
@@ -486,7 +544,20 @@ export function installMobileLocalKnowledgeTreeBridge(
       // noteIds means permanently removed bodies in the existing trash contract.
       return {succeededIds,noteIds:[],failures};
     };
-    return () => { Object.assign(target, originals);Object.assign(api.trash,originalTrash); };
+    for (const name of ["create","createForWorkspace","linkFile","update","move","batchMove","reorder","remove","batchRemove","restore",
+      "unlockFolder","setFolderPassword","removeFolderPassword","setPermission","clearPermission","setAccessMode"] as const) {
+      const write = target[name] as (...args: unknown[]) => Promise<unknown>;
+      Object.assign(target, { [name]: async (...args: unknown[]) => {
+        const result = await write(...args);
+        reads.expectChange();
+        return result;
+      } });
+    }
+    return () => {
+      disposed = true;
+      reads.dispose();
+      Object.assign(target, originals);Object.assign(api.trash,originalTrash);
+    };
   }
 
   target.list = (includeDeleted = false) => list(undefined, includeDeleted);

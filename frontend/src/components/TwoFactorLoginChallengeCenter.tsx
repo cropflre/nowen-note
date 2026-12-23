@@ -12,18 +12,19 @@ import {
   TWO_FACTOR_LOGIN_CHALLENGE_EVENT,
   type TwoFactorLoginChallenge,
 } from "@/lib/twoFactorLoginChallenge";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 function finishLoginNavigation(): void {
   try {
     const raw = new URLSearchParams(window.location.search).get("redirect");
     if (raw && /^\/[A-Za-z0-9_\-./?&=%#]*$/.test(raw) && !raw.startsWith("//")) {
-      window.location.replace(raw);
+      void reloadApp(() => window.location.replace(raw));
       return;
     }
   } catch {
     /* fall through to a normal reload */
   }
-  window.location.reload();
+  void reloadApp();
 }
 
 export default function TwoFactorLoginChallengeCenter() {
@@ -88,7 +89,7 @@ export default function TwoFactorLoginChallengeCenter() {
     const delay = Math.max(0, challenge.expiresAt - Date.now());
     const expiryTimer = window.setTimeout(() => {
       clearTwoFactorLoginChallenge();
-      window.location.reload();
+      void reloadApp();
     }, delay + 25);
     const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 0);
     return () => {
@@ -103,7 +104,7 @@ export default function TwoFactorLoginChallengeCenter() {
       if (event.key !== "Escape" || loading) return;
       event.preventDefault();
       clearTwoFactorLoginChallenge();
-      window.location.reload();
+      void reloadApp();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -112,7 +113,7 @@ export default function TwoFactorLoginChallengeCenter() {
   const returnToPassword = useCallback(() => {
     if (loading) return;
     clearTwoFactorLoginChallenge();
-    window.location.reload();
+    void reloadApp();
   }, [loading]);
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -123,7 +124,7 @@ export default function TwoFactorLoginChallengeCenter() {
     if (!current || !challenge || current.ticket !== challenge.ticket) {
       clearTwoFactorLoginChallenge();
       setError(copy.expired);
-      window.location.reload();
+      void reloadApp();
       return;
     }
 
@@ -157,7 +158,7 @@ export default function TwoFactorLoginChallengeCenter() {
         if (data?.code === "TFA_TICKET_EXPIRED" || data?.code === "TFA_NOT_ENABLED") {
           clearTwoFactorLoginChallenge();
           setError(copy.expired);
-          window.setTimeout(() => window.location.reload(), 300);
+          window.setTimeout(() => { void reloadApp(); }, 300);
           return;
         }
         if (data?.code === "TFA_INVALID_CODE") {

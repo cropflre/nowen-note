@@ -2194,7 +2194,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           <MobileEditorToolbarSlot location="leading" />
           <div
             data-mobile-editor-format-strip=""
-            className="hide-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-x-auto touch-pan-x px-1"
+            className="hide-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-x-auto touch-pan-x pl-1 pr-8"
           >
             <ToolbarButton compact onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title={t('tiptap.undo')}>
               <Undo size={16} />
@@ -2228,11 +2228,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             <ToolbarButton compact onClick={() => toggleBulletListSmart(editor)} isActive={activeListType === "bulletList"} title={t('tiptap.bulletList')}>
               <List size={16} />
             </ToolbarButton>
-            <ToolbarButton compact onClick={handleImageUpload} title={t('tiptap.insertImage')}>
+            <ToolbarButton compact editorMedia="image" onClick={handleImageUpload} title={t('tiptap.insertImage')}>
               <ImagePlus size={16} />
             </ToolbarButton>
             {!mobileLiteActive && (
-              <ToolbarButton compact onClick={handleVideoUpload} title={t('tiptap.uploadLocalVideo')}>
+              <ToolbarButton compact editorMedia="video" onClick={handleVideoUpload} title={t('tiptap.uploadLocalVideo')}>
                 <Film size={16} />
               </ToolbarButton>
             )}
@@ -2454,16 +2454,16 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
         {showToolbarGroup("media") && (
           <>
-            <ToolbarButton className="max-md:hidden" onClick={handleImageUpload} title={t('tiptap.insertImage')}>
+            <ToolbarButton className="max-md:hidden" editorMedia="image" onClick={handleImageUpload} title={t('tiptap.insertImage')}>
               <ImagePlus size={iconSize} />
             </ToolbarButton>
             <ToolbarButton onClick={handleImageUrlInsert} title={t('tiptap.insertImageUrl')}>
               <ExternalLink size={iconSize} />
             </ToolbarButton>
-            <ToolbarButton onClick={handleVideoUrlInsert} title={t('tiptap.insertVideoLink')}>
+            <ToolbarButton editorMedia="link" onClick={handleVideoUrlInsert} title={t('tiptap.insertVideoLink')}>
               <Film size={iconSize} />
             </ToolbarButton>
-            <ToolbarButton className={mobileLiteActive ? undefined : "max-md:hidden"} onClick={handleVideoUpload} title={t('tiptap.uploadLocalVideo')}>
+            <ToolbarButton className={mobileLiteActive ? undefined : "max-md:hidden"} editorMedia="video" onClick={handleVideoUpload} title={t('tiptap.uploadLocalVideo')}>
               <Upload size={iconSize} />
             </ToolbarButton>
             <ToolbarButton

@@ -6,6 +6,7 @@ import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useAppActions } from "@/store/AppContext";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { MOBILE_SYNC_APPLIED_EVENT } from "@/lib/mobileSyncStatus";
+import { KNOWLEDGE_TREE_SNAPSHOT_REFRESHED } from "@/lib/mobileLocalKnowledgeTreeBridge";
 
 /**
  * Web / Electron 使用的旧离线队列 Runtime。
@@ -53,8 +54,18 @@ function NativeSyncRefresh() {
         console.warn("[OfflineSyncRuntime] refresh tags after native sync failed:", error);
       });
     };
+    // 目录晚到时权限或密码可能变了，列表要按新目录重新过滤。
+    const onTreeChanged = (event: Event) => {
+      if ((event as CustomEvent<{ reason?: string } | null>).detail?.reason === KNOWLEDGE_TREE_SNAPSHOT_REFRESHED) {
+        actions.refreshNotes({ treeNotified: true });
+      }
+    };
     window.addEventListener(MOBILE_SYNC_APPLIED_EVENT, refresh);
-    return () => window.removeEventListener(MOBILE_SYNC_APPLIED_EVENT, refresh);
+    window.addEventListener("nowen:knowledge-tree-changed", onTreeChanged);
+    return () => {
+      window.removeEventListener(MOBILE_SYNC_APPLIED_EVENT, refresh);
+      window.removeEventListener("nowen:knowledge-tree-changed", onTreeChanged);
+    };
   }, [actions]);
   return null;
 }

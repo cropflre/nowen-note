@@ -50,6 +50,8 @@ const personalScope = {
   accessFingerprint: "fp-personal",
 };
 
+// 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+beforeEach(() => { localStorage.setItem("nowen-token", "sync-token"); });
 describe("Android synced task projects bridge & sync notifications", () => {
   let db: NativeDatabase;
   let restoreBridge: (() => void) | null = null;

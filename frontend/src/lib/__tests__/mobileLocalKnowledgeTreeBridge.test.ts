@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { knowledgeTreeApi } from "@/lib/knowledgeTreeApi";
 import { api } from "@/lib/api";
@@ -375,5 +375,177 @@ describe("mobile local knowledge tree bridge", () => {
     await knowledgeTreeApi.restore(created.id);
     expect((await knowledgeTreeApi.list()).nodes.find((node) => node.id === created.id)?.parentId).toBe("notebook:folder-2");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("服务器没有回应时先用手机里的目录", () => {
+  const node = (id: string, title = id) => ({ id: `note:${id}`, workspaceId: null, parentId: null, resourceType: "note", resourceId: id, title });
+  const key = "knowledgeTreeSnapshot:v1:personal:0";
+  const never = () => new Promise<never>(() => undefined);
+
+  function setup(snapshot?: unknown, workspaceStatus = "active") {
+    const { repository } = createRepository();
+    const metadata = new Map<string, string>(snapshot === undefined ? [] : [[key, typeof snapshot === "string" ? snapshot : JSON.stringify(snapshot)]]);
+    const access = { status: workspaceStatus };
+    const writes: string[] = [];
+    const db = {
+      run: vi.fn(async (sql: string, values: unknown[]) => {
+        if (sql.includes("UPDATE sync_workspace_scopes")) access.status = "access_revoked";
+        else { writes.push(String(values[0])); metadata.set(String(values[0]), String(values[1])); }
+        return { changes: 1 };
+      }),
+      query: vi.fn(async (sql: string, values: unknown[] = []) => {
+        if (sql.includes("sync_workspace_scopes")) return [{ accessStatus: access.status }];
+        return sql.includes("native_runtime_meta") && metadata.has(String(values[0])) ? [{ value: metadata.get(String(values[0])) }] : [];
+      }),
+    } as unknown as NativeDatabase;
+    const remote = vi.spyOn(knowledgeTreeApi, "listForWorkspace");
+    const refreshed = vi.fn();
+    const onChange = (event: Event) => refreshed((event as CustomEvent).detail.reason);
+    window.addEventListener("nowen:knowledge-tree-changed", onChange);
+    const install = () => {
+      const restore = installMobileLocalKnowledgeTreeBridge(repository, { deviceOnly: false }, db);
+      restoreBridge = () => { restore(); window.removeEventListener("nowen:knowledge-tree-changed", onChange); };
+      return restore;
+    };
+    return { metadata, access, writes, remote, refreshed, install };
+  }
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("最多等 1.5 秒就用快照，30 秒内不再逐次等待，后台请求同时只有一个", async () => {
+    const { remote, install } = setup([node("saved")]);
+    remote.mockImplementation(never);
+    install();
+    let first: unknown;
+    void knowledgeTreeApi.listForWorkspace("personal").then((tree) => { first = tree.nodes; });
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(first).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(first).toEqual([node("saved")]);
+
+    const started = Date.now();
+    for (let index = 0; index < 5; index++) expect((await knowledgeTreeApi.listForWorkspace("personal")).nodes).toEqual([node("saved")]);
+    expect(Date.now()).toBe(started);
+    await vi.advanceTimersByTimeAsync(28_000);
+    expect(remote).toHaveBeenCalledTimes(1);
+  });
+
+  it("晚到的结果更新快照并通知界面刷新；内容没变时既不重写也不通知", async () => {
+    const { remote, install, metadata, writes, refreshed } = setup([node("saved")]);
+    const answers: Array<(value: unknown) => void> = [];
+    remote.mockImplementation(() => new Promise((resolve) => { answers.push(resolve as never); }));
+    install();
+    const pending = knowledgeTreeApi.listForWorkspace("personal");
+    await vi.advanceTimersByTimeAsync(1_500);
+    await pending;
+    answers[0]({ nodes: [node("saved"), node("added")], passwordAuthorizedNotes: [{ noteId: "added", folderIds: ["locked"] }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refreshed.mock.calls).toEqual([["snapshot-refreshed"]]);
+    expect(metadata.get(key)).toBe(JSON.stringify([node("saved"), node("added")]));
+    expect(writes).toEqual([key]);
+
+    expect((await knowledgeTreeApi.listForWorkspace("personal")).nodes).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(remote).toHaveBeenCalledTimes(2);
+    answers[1]({ nodes: [node("saved"), node("added")] });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(writes).toEqual([key]);
+    expect(refreshed).toHaveBeenCalledOnce();
+    expect(remote).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([502, 503, 504])("网关返回 %s 时和断网一样用快照", async (status) => {
+    const { remote, install } = setup([node("saved")]);
+    remote.mockRejectedValue(Object.assign(new Error("bad gateway"), { status }));
+    install();
+    expect((await knowledgeTreeApi.listForWorkspace("personal")).nodes).toEqual([node("saved")]);
+  });
+
+  it("500 是服务器的答复，不能当作断网去用快照", async () => {
+    const { remote, install } = setup([node("saved")]);
+    remote.mockRejectedValue(Object.assign(new Error("server error"), { status: 500 }));
+    install();
+    await expect(knowledgeTreeApi.listForWorkspace("personal")).rejects.toThrow("server error");
+  });
+
+  it.each([["没有快照", undefined], ["快照损坏", "{broken"], ["快照属于别的空间", [{ id: "note:x", workspaceId: "ws-b" }]]])(
+    "%s时仍然等服务器，失败就报错，不当作没有密码", async (_name, snapshot) => {
+      const { remote, install } = setup(snapshot);
+      let fail!: (error: Error) => void;
+      remote.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+      install();
+      let settled = false;
+      const pending = knowledgeTreeApi.listForWorkspace("personal").finally(() => { settled = true; });
+      const rejected = expect(pending).rejects.toThrow("目录权限和密码信息尚未缓存");
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(settled).toBe(false);
+      fail(new TypeError("Failed to fetch"));
+      await rejected;
+    },
+  );
+
+  it("晚到的 403 冻结团队空间并刷新界面，之后不再给出旧目录", async () => {
+    const { remote, install, access, refreshed, metadata } = setup();
+    metadata.set("knowledgeTreeSnapshot:v1:workspace:ws-a:0", JSON.stringify([{ ...node("team"), workspaceId: "ws-a" }]));
+    let fail!: (error: Error) => void;
+    remote.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+    install();
+    const pending = knowledgeTreeApi.listForWorkspace("ws-a");
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect((await pending).nodes).toHaveLength(1);
+    fail(Object.assign(new Error("forbidden"), { status: 403 }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(access.status).toBe("access_revoked");
+    expect(refreshed).toHaveBeenCalledOnce();
+    remote.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(knowledgeTreeApi.listForWorkspace("ws-a")).rejects.toThrow("离线访问权未确认");
+  });
+
+  it("个人空间晚到的 403 也只通知一次，之后重新等服务器答复", async () => {
+    const { remote, install, refreshed } = setup([node("saved")]);
+    const denied = Object.assign(new Error("forbidden"), { status: 403 });
+    remote.mockImplementation(() => new Promise((_resolve, reject) => { setTimeout(() => reject(denied), 3_000); }));
+    install();
+    const pending = knowledgeTreeApi.listForWorkspace("personal");
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect((await pending).nodes).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(refreshed).toHaveBeenCalledOnce();
+    const again = expect(knowledgeTreeApi.listForWorkspace("personal")).rejects.toBe(denied);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await again;
+    expect(refreshed).toHaveBeenCalledOnce();
+  });
+
+  it("拆除本机数据层之后才回来的目录不写进原来的库", async () => {
+    const { remote, install, writes, refreshed } = setup([node("saved")]);
+    let answer!: (value: never) => void;
+    remote.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const restore = install();
+    const pending = knowledgeTreeApi.listForWorkspace("personal");
+    await vi.advanceTimersByTimeAsync(1_500);
+    await pending;
+    restore();
+    answer({ nodes: [node("other-account")] } as never);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writes).toEqual([]);
+    expect(refreshed).not.toHaveBeenCalled();
+  });
+
+  it("共享目录和回收站也不会一直占着界面等服务器", async () => {
+    const shared = vi.spyOn(knowledgeTreeApi, "listShared").mockImplementation(never);
+    vi.spyOn(api.trash, "list").mockImplementation(never);
+    const { remote, install } = setup([{ ...node("deleted"), isDeleted: 1, access: { capabilities: { canDelete: true } } }]);
+    remote.mockImplementation(never);
+    install();
+    const results = Promise.allSettled([knowledgeTreeApi.listShared(), api.trash.list("personal")]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    const [sharedResult, trashResult] = await results;
+    expect(sharedResult.status).toBe("rejected");
+    expect(trashResult).toMatchObject({ status: "fulfilled", value: { items: [{ resourceId: "deleted" }] } });
+    await expect(knowledgeTreeApi.listShared()).rejects.toThrow();
+    expect(shared).toHaveBeenCalledOnce();
   });
 });

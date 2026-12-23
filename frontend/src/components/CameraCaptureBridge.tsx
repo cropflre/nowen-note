@@ -18,6 +18,7 @@ import {
   stopCameraStream,
   type CameraCaptureErrorInfo,
 } from "@/lib/mediaCapture";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 type CaptureState = "idle" | "starting" | "preview" | "captured" | "error";
 
@@ -75,6 +76,8 @@ export default function CameraCaptureBridge() {
     if (removePendingInput) pendingInputRef.current?.remove();
     pendingInputRef.current = null;
   }, [releaseStream, revokeCapturedUrl]);
+
+  useMobileBackClose(open, () => resetCapture(true));
 
   const startCamera = useCallback(async (deviceId?: string) => {
     const requestSequence = ++cameraRequestSequenceRef.current;

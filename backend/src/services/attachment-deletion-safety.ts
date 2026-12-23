@@ -12,11 +12,12 @@ export function attachmentDeletionRisk(id: string, options: { allowTrashed?: boo
     return { code: "FILE_TRASHED", error: "文件已在回收站中，请恢复或从回收站明确永久删除" };
   }
   // 用 instr 而非 LIKE：Durable Object 的 SQLite 限制 LIKE 模式长度（约 50 字节）。
+  // 只找附件编号：旧版手机写进正文的是本机路径，不含 `/api/attachments/`。
   const references = db.prepare(`SELECT COUNT(*) AS count FROM (
     SELECT noteId FROM attachment_references WHERE attachmentId = ?
     UNION
     SELECT id FROM notes WHERE instr(lower(content), lower(?)) > 0
-  )`).get(id, `/api/attachments/${id}`) as { count: number };
+  )`).get(id, id) as { count: number };
   if (references.count) {
     return { code: "FILE_IN_USE", error: "文件仍被笔记使用，请先移除引用（包括回收站中的笔记）", referenceCount: references.count };
   }

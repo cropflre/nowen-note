@@ -21,6 +21,7 @@ vi.mock("@/lib/pluginApi", () => ({
     runImageUploadHandler: mocks.runImageUploadHandler,
   },
 }));
+import { setLocalRepository, type LocalRepository } from "../localRepository";
 import {
   invalidateActiveImageUploadHandlerCache,
   uploadImage,
@@ -114,5 +115,22 @@ describe("Markdown image upload URLs", () => {
     expect(offlineResult.success).toBe(false);
     expect(offlineResult.errorCode).toBe("OFFLINE");
     expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  it("DCC-003: 手机本机库就绪时断网也能插入图片，启用图床插件时仍拒绝", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    const insert = () => uploadImage({ file: new File(["png"], "a.png"), filename: "a.png", noteId: "note", source: "paste" });
+    expect(await insert()).toMatchObject({ success: false, errorCode: "OFFLINE" });
+    setLocalRepository({} as LocalRepository);
+    try {
+      expect(await insert()).toMatchObject({ success: true, url: "/api/attachments/image-id" });
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+      mocks.imageUploadHandlers.mockResolvedValue({ handlers: [], active: { pluginId: "p", handlerId: "h" } });
+      mocks.runImageUploadHandler.mockResolvedValue({ url: "https://img.example/a.png" });
+      await insert();
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+      expect(await insert()).toMatchObject({ success: false, errorCode: "OFFLINE" });
+      expect(mocks.upload).toHaveBeenCalledTimes(1);
+    } finally { setLocalRepository(null); }
   });
 });

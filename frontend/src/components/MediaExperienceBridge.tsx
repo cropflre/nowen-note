@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { Capacitor } from "@capacitor/core";
 import { Keyboard } from "@capacitor/keyboard";
 import {
@@ -26,7 +27,8 @@ import { resolveAttachmentUrl } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
-import { shouldShieldMediaButton } from "@/lib/editorMediaScopeGuard";
+import { resolveMediaButtonKind, shouldShieldMediaButton } from "@/lib/editorMediaScopeGuard";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import {
   appendDownloadFlag,
   dispatchMediaFilesToEditor,
@@ -222,6 +224,7 @@ function VideoOverlay({
   onOpenActions: (entry: VideoEntry) => void;
   onStateChange: () => void;
 }) {
+  const { t } = useTranslation();
   const { video, wrapper } = entry;
   const failed = Boolean(video.error);
   const playing = !video.paused && !video.ended;
@@ -233,7 +236,7 @@ function VideoOverlay({
       else await video.play();
       onStateChange();
     } catch {
-      toast.error("无法播放该视频，请检查编码格式或网络连接");
+      toast.error(t("mediaSheet.playFailed"));
     }
   };
 
@@ -245,8 +248,8 @@ function VideoOverlay({
       {failed ? (
         <div className="pointer-events-auto absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-black/70 px-4 text-center text-white">
           <AlertTriangle size={24} />
-          <div className="text-sm font-medium">视频加载失败</div>
-          <div className="text-xs text-white/70">可能是文件编码不受支持、链接失效或网络中断</div>
+          <div className="text-sm font-medium">{t("mediaSheet.loadFailed")}</div>
+          <div className="text-xs text-white/70">{t("mediaSheet.loadFailedHint")}</div>
           <button
             type="button"
             onClick={(event) => {
@@ -257,7 +260,7 @@ function VideoOverlay({
             }}
             className="mt-1 flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-xs hover:bg-white/25"
           >
-            <RefreshCw size={14} /> 重试加载
+            <RefreshCw size={14} /> {t("mediaSheet.reload")}
           </button>
         </div>
       ) : (
@@ -265,7 +268,7 @@ function VideoOverlay({
           {!playing && (
             <button
               type="button"
-              aria-label="播放视频"
+              aria-label={t("mediaSheet.play")}
               onClick={(event) => { event.stopPropagation(); void play(); }}
               className="pointer-events-auto absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur transition-transform active:scale-95"
             >
@@ -279,7 +282,7 @@ function VideoOverlay({
           )}
           <button
             type="button"
-            aria-label="全屏播放"
+            aria-label={t("mediaSheet.fullscreen")}
             onClick={(event) => { event.stopPropagation(); void requestVideoFullscreen(video); }}
             className="pointer-events-auto absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-lg bg-black/55 text-white backdrop-blur hover:bg-black/70"
           >
@@ -287,17 +290,17 @@ function VideoOverlay({
           </button>
           <button
             type="button"
-            aria-label="视频操作"
+            aria-label={t("mediaSheet.videoActions")}
             onClick={(event) => { event.stopPropagation(); onOpenActions(entry); }}
             className="pointer-events-auto absolute right-2 top-2 flex h-9 items-center gap-1.5 rounded-lg bg-black/55 px-2.5 text-xs text-white backdrop-blur hover:bg-black/70 md:hidden"
           >
-            <Video size={15} /> 操作
+            <Video size={15} /> {t("mediaSheet.actions")}
           </button>
         </>
       )}
       <button
         type="button"
-        aria-label={playing ? "暂停" : "播放"}
+        aria-label={playing ? t("mediaSheet.pause") : t("mediaSheet.play")}
         onDoubleClick={(event) => { event.stopPropagation(); void requestVideoFullscreen(video); }}
         onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); onOpenActions(entry); }}
         className="pointer-events-auto absolute inset-0 -z-10 rounded-xl bg-transparent"
@@ -309,6 +312,7 @@ function VideoOverlay({
 }
 
 export default function MediaExperienceBridge() {
+  const { t } = useTranslation();
   const [isMobile, setIsMobile] = useState(isMobileMediaViewport);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [requestedKind, setRequestedKind] = useState<MediaKind>("image");
@@ -345,6 +349,9 @@ export default function MediaExperienceBridge() {
     void hideKeyboard();
   }, [clearQueueFiles]);
 
+  useMobileBackClose(pickerOpen, closePicker);
+  useMobileBackClose(!!activeVideo, () => setActiveVideo(null));
+
   const openPickerSheet = useCallback((kind: MediaKind) => {
     if (!isMobile) return;
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
@@ -365,7 +372,7 @@ export default function MediaExperienceBridge() {
     clearQueueFiles();
     const prepared = prepareMediaFiles(files);
     if (files.length > prepared.length) {
-      toast.info(`一次最多插入 ${prepared.length} 个媒体文件，其余文件未加入队列`);
+      toast.info(t("mediaSheet.tooMany", { count: prepared.length }));
     }
     setItems(prepared.map((item) => ({
       ...item,
@@ -375,7 +382,7 @@ export default function MediaExperienceBridge() {
     setQueuePhase("preflight");
     setPickerOpen(true);
     void hideKeyboard();
-  }, [clearQueueFiles]);
+  }, [clearQueueFiles, t]);
 
   const chooseFiles = useCallback((source: "gallery" | "camera" | "files") => {
     const capture = source === "camera" ? "environment" as const : undefined;
@@ -406,7 +413,7 @@ export default function MediaExperienceBridge() {
       || findActiveEditorDropTarget(document);
     if (!dispatchMediaFilesToEditor(selected.map((item) => item.file), { target, preserveSelection: true })) {
       setItems((previous) => previous.map((item) => selected.some((candidate) => candidate.id === item.id)
-        ? { ...item, status: "error", error: "没有找到可编辑的笔记正文" }
+        ? { ...item, status: "error", error: t("mediaSheet.noEditor") }
         : item));
       setQueuePhase("done");
       return;
@@ -416,12 +423,12 @@ export default function MediaExperienceBridge() {
     watchdogRef.current = window.setTimeout(() => {
       setItems((previous) => previous.map((item) =>
         item.status === "ready" || item.status === "uploading"
-          ? { ...item, status: "error", error: "上传等待超时，请检查网络后重试" }
+          ? { ...item, status: "error", error: t("mediaSheet.timeout") }
           : item));
       setQueuePhase("done");
     }, 120_000);
     void hideKeyboard();
-  }, [items]);
+  }, [items, t]);
 
   const finishReplacement = useCallback((detail: MediaUploadLifecycleDetail, context: ReplacementContext) => {
     const result = detail.result as { attachmentId?: string; url?: string } | undefined;
@@ -440,16 +447,16 @@ export default function MediaExperienceBridge() {
         return;
       }
       if (!replacement) {
-        toast.info("新视频已插入，但无法定位旧视频，请手动删除旧节点");
+        toast.info(t("mediaSheet.replaceNotFound"));
         return;
       }
       const removed = await deleteVideoNode(context.wrapper);
-      if (removed) toast.success("视频已替换");
-      else toast.info("新视频已插入，请手动删除旧视频");
+      if (removed) toast.success(t("mediaSheet.replaced"));
+      else toast.info(t("mediaSheet.replaceKeepOld"));
       setActiveVideo(null);
     };
     window.setTimeout(() => { void locate(); }, 80);
-  }, []);
+  }, [t]);
 
   useEffect(() => listenMediaUploadLifecycle((detail) => {
     setItems((previous) => previous.map((item) => {
@@ -460,9 +467,9 @@ export default function MediaExperienceBridge() {
         status: "success",
         error: undefined,
         queued: detail.queued,
-        warning: detail.queued ? "已插入，等待离线同步" : undefined,
+        warning: detail.queued ? t(Capacitor.isNativePlatform() ? "mediaSheet.savedOnPhone" : "mediaSheet.queued") : undefined,
       };
-      return { ...item, status: "error", error: detail.error || "上传失败" };
+      return { ...item, status: "error", error: detail.error || t("mediaSheet.uploadFailed") };
     }));
 
     const replacement = replacementRef.current.get(detail.file);
@@ -470,7 +477,7 @@ export default function MediaExperienceBridge() {
       replacementRef.current.delete(detail.file);
       if (detail.phase === "success") finishReplacement(detail, replacement);
     }
-  }), [finishReplacement]);
+  }), [finishReplacement, t]);
 
   useEffect(() => {
     if (!pickerOpen || queuePhase !== "uploading") return;
@@ -481,8 +488,8 @@ export default function MediaExperienceBridge() {
     if (watchdogRef.current) window.clearTimeout(watchdogRef.current);
     watchdogRef.current = null;
     setQueuePhase("done");
-    if (uploadable.every((item) => item.status === "success" && !item.queued)) {
-      closeTimerRef.current = window.setTimeout(closePicker, 1400);
+    if (uploadable.every((item) => item.status === "success" && (!item.queued || Capacitor.isNativePlatform()))) {
+      closeTimerRef.current = window.setTimeout(closePicker, uploadable.some((item) => item.queued) ? 2500 : 1400);
     }
   }, [items, pickerOpen, queuePhase, closePicker]);
 
@@ -526,10 +533,9 @@ export default function MediaExperienceBridge() {
         || button.closest("[data-nowen-media-sheet], [data-nowen-media-owner]")
         || shouldShieldMediaButton(button)
       ) return;
-      const imageIcon = button.querySelector("svg.lucide-image-plus");
-      const videoIcon = button.querySelector("svg.lucide-film");
-      if (!imageIcon && !videoIcon) return;
-      if (!button.closest(".ProseMirror, .cm-editor, [data-editor-toolbar], .note-editor")) {
+      const kind = resolveMediaButtonKind(button);
+      if (!kind) return;
+      if (!button.dataset.editorMedia && !button.closest(".ProseMirror, .cm-editor, [data-editor-toolbar], .note-editor")) {
         // Toolbar buttons are sometimes siblings of the content root; their title is a safe fallback.
         const label = `${button.title || ""} ${button.getAttribute("aria-label") || ""}`;
         if (!/图片|image|视频|video/i.test(label)) return;
@@ -537,7 +543,7 @@ export default function MediaExperienceBridge() {
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      openPickerSheet(videoIcon ? "video" : "image");
+      openPickerSheet(kind);
     };
     document.addEventListener("click", intercept, true);
     return () => document.removeEventListener("click", intercept, true);
@@ -644,7 +650,7 @@ export default function MediaExperienceBridge() {
         if (!file) return;
         const prepared = prepareMediaFiles([file])[0];
         if (!prepared || prepared.kind !== "video" || prepared.error) {
-          toast.error(prepared?.error || "请选择视频文件");
+          toast.error(prepared?.error || t("mediaSheet.chooseVideo"));
           return;
         }
         replacementRef.current.set(file, { wrapper: entry.wrapper, video: entry.video });
@@ -662,21 +668,21 @@ export default function MediaExperienceBridge() {
           setItems((previous) => previous.map((item) => ({
             ...item,
             status: "error",
-            error: "没有找到可编辑的笔记正文",
+            error: t("mediaSheet.noEditor"),
           })));
           setQueuePhase("done");
         }
         setActiveVideo(null);
       },
     });
-  }, [activeVideo, clearQueueFiles]);
+  }, [activeVideo, clearQueueFiles, t]);
 
   const deleteActiveVideo = useCallback(async () => {
     if (!activeVideo) return;
     const removed = await deleteVideoNode(activeVideo.wrapper);
-    if (!removed) toast.error("无法删除视频节点，请重新选中后重试");
+    if (!removed) toast.error(t("mediaSheet.deleteFailed"));
     setActiveVideo(null);
-  }, [activeVideo]);
+  }, [activeVideo, t]);
 
   const queueSummary = useMemo(() => {
     const valid = items.filter((item) => item.kind && !item.validationError);
@@ -715,16 +721,16 @@ export default function MediaExperienceBridge() {
                 {requestedKind === "video" ? <Video size={20} /> : <ImageIcon size={20} />}
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="font-semibold text-tx-primary">插入图片与视频</h2>
+                <h2 className="font-semibold text-tx-primary">{t("mediaSheet.title")}</h2>
                 <p className="text-xs text-tx-tertiary">
-                  {queuePhase === "choose" ? "从相册、相机或文件管理器选择" : `${queueSummary.valid.length} 项 · ${formatMediaBytes(queueSummary.totalBytes)}`}
+                  {queuePhase === "choose" ? t("mediaSheet.subtitle") : t("mediaSheet.selection", { count: queueSummary.valid.length, size: formatMediaBytes(queueSummary.totalBytes) })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={closePicker}
                 className="rounded-lg p-2 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
-                title={queuePhase === "uploading" ? "上传将在后台继续" : "关闭"}
+                title={queuePhase === "uploading" ? t("mediaSheet.closeWhileUploading") : t("common.close")}
               >
                 <X size={18} />
               </button>
@@ -735,18 +741,18 @@ export default function MediaExperienceBridge() {
                 <div className="grid grid-cols-3 gap-3">
                   <button type="button" onClick={() => chooseFiles("gallery")} className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
                     <ImageIcon size={26} className="text-accent-primary" />
-                    <span className="font-medium text-tx-primary">系统相册</span>
-                    <span className="text-[11px] text-tx-tertiary">支持多选</span>
+                    <span className="font-medium text-tx-primary">{t("mediaSheet.gallery")}</span>
+                    <span className="text-[11px] text-tx-tertiary">{t("mediaSheet.galleryHint")}</span>
                   </button>
                   <button type="button" onClick={() => chooseFiles("camera")} className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
                     <Camera size={26} className="text-accent-primary" />
-                    <span className="font-medium text-tx-primary">{requestedKind === "video" ? "拍视频" : "拍照"}</span>
-                    <span className="text-[11px] text-tx-tertiary">调用系统相机</span>
+                    <span className="font-medium text-tx-primary">{requestedKind === "video" ? t("mediaSheet.recordVideo") : t("mediaSheet.takePhoto")}</span>
+                    <span className="text-[11px] text-tx-tertiary">{t("mediaSheet.cameraHint")}</span>
                   </button>
                   <button type="button" onClick={() => chooseFiles("files")} className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
                     <FolderOpen size={26} className="text-accent-primary" />
-                    <span className="font-medium text-tx-primary">选择文件</span>
-                    <span className="text-[11px] text-tx-tertiary">图片或视频</span>
+                    <span className="font-medium text-tx-primary">{t("mediaSheet.files")}</span>
+                    <span className="text-[11px] text-tx-tertiary">{t("mediaSheet.filesHint")}</span>
                   </button>
                 </div>
               ) : (
@@ -767,16 +773,16 @@ export default function MediaExperienceBridge() {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-tx-primary">{item.file.name || "未命名媒体"}</p>
+                          <p className="truncate text-sm font-medium text-tx-primary">{item.file.name || t("mediaSheet.unnamed")}</p>
                           <p className="mt-0.5 text-[11px] text-tx-tertiary">
-                            {item.kind === "video" ? "视频" : item.kind === "image" ? "图片" : "不支持"} · {formatMediaBytes(item.file.size)}
+                            {item.kind === "video" ? t("mediaSheet.video") : item.kind === "image" ? t("mediaSheet.image") : t("mediaSheet.unsupported")} · {formatMediaBytes(item.file.size)}
                           </p>
                           {(item.error || item.warning) && (
                             <p className={cn("mt-1 text-xs", item.error ? "text-red-500" : "text-amber-500")}>{item.error || item.warning}</p>
                           )}
                         </div>
                         <div className="shrink-0">
-                          {item.status === "ready" && <span className="text-xs text-tx-tertiary">等待</span>}
+                          {item.status === "ready" && <span className="text-xs text-tx-tertiary">{t("mediaSheet.waiting")}</span>}
                           {item.status === "uploading" && <Loader2 size={18} className="animate-spin text-accent-primary" />}
                           {item.status === "success" && <CheckCircle2 size={19} className="text-emerald-500" />}
                           {item.status === "error" && !item.validationError && <RefreshCw size={18} className="text-red-500" />}
@@ -796,16 +802,16 @@ export default function MediaExperienceBridge() {
             {queuePhase !== "choose" && (
               <footer className="border-t border-app-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <div className="mb-2 flex items-center justify-between text-xs text-tx-tertiary">
-                  <span>成功 {queueSummary.success} · 待同步 {queueSummary.queued} · 失败 {queueSummary.failed} · 上传中 {queueSummary.active}</span>
-                  <button type="button" onClick={() => chooseFiles("gallery")} disabled={queuePhase === "uploading"} className="text-accent-primary disabled:opacity-40">重新选择</button>
+                  <span>{t("mediaSheet.summary", { success: queueSummary.success, queued: queueSummary.queued, failed: queueSummary.failed, active: queueSummary.active })}</span>
+                  <button type="button" onClick={() => chooseFiles("gallery")} disabled={queuePhase === "uploading"} className="text-accent-primary disabled:opacity-40">{t("mediaSheet.chooseAgain")}</button>
                 </div>
                 <div className="flex gap-2">
                   <button type="button" onClick={closePicker} className="h-11 flex-1 rounded-xl border border-app-border text-sm text-tx-secondary active:bg-app-hover">
-                    {queuePhase === "uploading" ? "后台继续" : "取消"}
+                    {queuePhase === "uploading" ? t("mediaSheet.background") : t("common.cancel")}
                   </button>
                   {queuePhase === "done" && queueSummary.failed > 0 ? (
                     <button type="button" onClick={() => startUpload(true)} className="flex h-11 flex-[1.5] items-center justify-center gap-2 rounded-xl bg-accent-primary text-sm font-medium text-white">
-                      <RefreshCw size={16} /> 重试失败项
+                      <RefreshCw size={16} /> {t("mediaSheet.retryFailed")}
                     </button>
                   ) : (
                     <button
@@ -815,7 +821,7 @@ export default function MediaExperienceBridge() {
                       className="flex h-11 flex-[1.5] items-center justify-center gap-2 rounded-xl bg-accent-primary text-sm font-medium text-white disabled:opacity-45"
                     >
                       {queuePhase === "uploading" ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                      {queuePhase === "uploading" ? "正在上传" : `插入 ${queueSummary.valid.length} 项`}
+                      {queuePhase === "uploading" ? t("mediaSheet.uploading") : t("mediaSheet.insert", { count: queueSummary.valid.length })}
                     </button>
                   )}
                 </div>
@@ -831,20 +837,20 @@ export default function MediaExperienceBridge() {
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-app-border" />
             <div className="mb-3 flex items-center justify-between">
               <div className="min-w-0">
-                <h3 className="font-semibold text-tx-primary">视频操作</h3>
+                <h3 className="font-semibold text-tx-primary">{t("mediaSheet.videoActions")}</h3>
                 <p className="max-w-[75vw] truncate text-xs text-tx-tertiary">{filenameForVideo(activeVideo.wrapper)}</p>
               </div>
               <button type="button" onClick={() => setActiveVideo(null)} className="rounded-lg p-2 text-tx-tertiary active:bg-app-hover"><X size={18} /></button>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <button type="button" onClick={() => { activeVideo.video.paused ? void activeVideo.video.play() : activeVideo.video.pause(); setVideoVersion((value) => value + 1); }} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover">
-                {activeVideo.video.paused ? <Play size={19} /> : <Pause size={19} />} {activeVideo.video.paused ? "播放" : "暂停"}
+                {activeVideo.video.paused ? <Play size={19} /> : <Pause size={19} />} {activeVideo.video.paused ? t("mediaSheet.play") : t("mediaSheet.pause")}
               </button>
-              <button type="button" onClick={() => void requestVideoFullscreen(activeVideo.video)} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Maximize2 size={19} /> 全屏</button>
-              <button type="button" onClick={replaceActiveVideo} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><RotateCcw size={19} /> 替换</button>
-              <button type="button" onClick={() => triggerVideoDownload(activeVideo.video, activeVideo.wrapper)} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Download size={19} /> 下载</button>
-              <button type="button" onClick={() => { void copyText(sourceForVideo(activeVideo.video, activeVideo.wrapper)).then((ok) => toast[ok ? "success" : "error"](ok ? "视频地址已复制" : "复制失败")); }} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Clipboard size={19} /> 复制地址</button>
-              <button type="button" onClick={() => void deleteActiveVideo()} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-red-500/25 bg-red-500/5 text-xs text-red-500 active:bg-red-500/10"><Trash2 size={19} /> 删除</button>
+              <button type="button" onClick={() => void requestVideoFullscreen(activeVideo.video)} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Maximize2 size={19} /> {t("mediaSheet.fullscreen")}</button>
+              <button type="button" onClick={replaceActiveVideo} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><RotateCcw size={19} /> {t("mediaSheet.replace")}</button>
+              <button type="button" onClick={() => triggerVideoDownload(activeVideo.video, activeVideo.wrapper)} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Download size={19} /> {t("mediaSheet.download")}</button>
+              <button type="button" onClick={() => { void copyText(sourceForVideo(activeVideo.video, activeVideo.wrapper)).then((ok) => toast[ok ? "success" : "error"](t(ok ? "mediaSheet.linkCopied" : "mediaSheet.copyFailed"))); }} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Clipboard size={19} /> {t("mediaSheet.copyLink")}</button>
+              <button type="button" onClick={() => void deleteActiveVideo()} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-red-500/25 bg-red-500/5 text-xs text-red-500 active:bg-red-500/10"><Trash2 size={19} /> {t("mediaSheet.delete")}</button>
             </div>
           </section>
         </div>

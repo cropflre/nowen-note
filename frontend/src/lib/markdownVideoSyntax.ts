@@ -1,4 +1,5 @@
 import { toInlineAttachmentUrl } from "@/lib/mediaUploadService";
+import { extractNativeAttachmentId, replaceNativeAttachmentUrls } from "@/lib/nativeAttachmentPath";
 
 export interface MarkdownVideoToken {
   src: string;
@@ -38,7 +39,7 @@ export function isSafeVideoPreviewUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed || FORBIDDEN_PROTOCOLS.test(trimmed)) return false;
 
-  if (trimmed.startsWith("/api/attachments/")) return true;
+  if (trimmed.startsWith("/api/attachments/") || extractNativeAttachmentId(trimmed)) return true;
 
   let parsed: URL;
   try {
@@ -60,7 +61,7 @@ export function parseMarkdownVideoLine(line: string): MarkdownVideoToken | null 
 
   const title = match[2] ? unescapeMarkdownTitle(match[2]) : undefined;
   return {
-    src: toInlineAttachmentUrl(src),
+    src: toInlineAttachmentUrl(replaceNativeAttachmentUrls(src)),
     title,
   };
 }

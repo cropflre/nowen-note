@@ -1,15 +1,19 @@
 package com.nowen.note;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.webkit.MimeTypeMap;
 
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
@@ -25,10 +29,16 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Android export bridge:
@@ -292,5 +302,193 @@ public class MediaStoreSavePlugin extends Plugin {
         } catch (Exception error) {
             call.reject("Unable to open exported file: " + error.getMessage(), error);
         }
+    }
+
+    private static final ExecutorService FILE_EXECUTOR = Executors.newCachedThreadPool();
+    private static final long SHARED_COPY_TTL_MS = 24L * 60L * 60L * 1000L;
+
+    /** 只接受应用自己目录里的文件。 */
+    private File resolveOwnFile(PluginCall call) throws IOException {
+        String path = call.getString("path", "");
+        File file = new File(path == null ? "" : path).getCanonicalFile();
+        String files = getContext().getFilesDir().getCanonicalPath() + File.separator;
+        String cache = getContext().getCacheDir().getCanonicalPath() + File.separator;
+        if (!(file.getPath().startsWith(files) || file.getPath().startsWith(cache)) || !file.isFile()) {
+            throw new IOException("Source file is not available");
+        }
+        return file;
+    }
+
+    /** 类型以扩展名为准：两者对不上时系统会擅自给文件名追加扩展名。 */
+    private static String mimeTypeFor(String fileName, String declared) {
+        int dot = fileName.lastIndexOf('.');
+        String extension = dot >= 0 ? fileName.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+        String known = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+        if (known != null) return known;
+        return extension.isEmpty() && declared != null && !declared.isEmpty() ? declared : "application/octet-stream";
+    }
+
+    private static void copy(File source, OutputStream output) throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        try (InputStream input = new FileInputStream(source)) {
+            int count;
+            while ((count = input.read(buffer)) >= 0) output.write(buffer, 0, count);
+        }
+        output.flush();
+    }
+
+    private static void rejectFileError(PluginCall call, Exception error) {
+        String message = String.valueOf(error.getMessage());
+        if (error instanceof ActivityNotFoundException) call.reject("No application can open this file", "NO_APP");
+        else if (message.contains("ENOSPC") || message.contains("No space left")) call.reject("Not enough storage space", "NO_SPACE");
+        else call.reject("File operation failed: " + error.getClass().getSimpleName(), "FILE_FAILED");
+    }
+
+    /** 从路径流式复制到「下载/Nowen Note」；安卓 9 及以下改用系统的保存窗口。 */
+    @PluginMethod
+    public void saveToDownloads(PluginCall call) {
+        String fileName = AttachmentFileName.sanitize(call.getString("displayName"));
+        String mimeType = mimeTypeFor(fileName, call.getString("mimeType"));
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            try {
+                resolveOwnFile(call);
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(mimeType);
+                intent.putExtra(Intent.EXTRA_TITLE, fileName);
+                startActivityForResult(call, intent, "saveToDownloadsResult");
+            } catch (Exception error) {
+                rejectFileError(call, error);
+            }
+            return;
+        }
+        FILE_EXECUTOR.execute(() -> {
+            ContentResolver resolver = getContext().getContentResolver();
+            Uri uri = null;
+            try {
+                File source = resolveOwnFile(call);
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Nowen Note");
+                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new IOException("Failed to create download entry");
+                try (OutputStream output = resolver.openOutputStream(uri)) {
+                    if (output == null) throw new IOException("Failed to open download entry");
+                    copy(source, output);
+                }
+                values.clear();
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                resolver.update(uri, values, null, null);
+                resolveSaved(call, uri, fileName, mimeType);
+            } catch (Exception error) {
+                if (uri != null) {
+                    try { resolver.delete(uri, null, null); } catch (Exception ignored) {}
+                }
+                rejectFileError(call, error);
+            }
+        });
+    }
+
+    @ActivityCallback
+    private void saveToDownloadsResult(PluginCall call, ActivityResult activityResult) {
+        if (call == null) return;
+        Intent data = activityResult.getData();
+        Uri uri = data == null ? null : data.getData();
+        if (activityResult.getResultCode() != Activity.RESULT_OK || uri == null) {
+            JSObject canceled = new JSObject();
+            canceled.put("success", false);
+            canceled.put("canceled", true);
+            canceled.put("uri", "");
+            call.resolve(canceled);
+            return;
+        }
+        FILE_EXECUTOR.execute(() -> {
+            try {
+                String fileName = AttachmentFileName.sanitize(call.getString("displayName"));
+                try (OutputStream output = getContext().getContentResolver().openOutputStream(uri, "w")) {
+                    if (output == null) throw new IOException("Unable to open selected document");
+                    copy(resolveOwnFile(call), output);
+                }
+                resolveSaved(call, uri, fileName, mimeTypeFor(fileName, call.getString("mimeType")));
+            } catch (Exception error) {
+                // 不留下写了一半的文件。
+                try { DocumentsContract.deleteDocument(getContext().getContentResolver(), uri); } catch (Exception ignored) {}
+                rejectFileError(call, error);
+            }
+        });
+    }
+
+    private void resolveSaved(PluginCall call, Uri uri, String fileName, String mimeType) {
+        JSObject result = new JSObject();
+        result.put("success", true);
+        result.put("canceled", false);
+        result.put("uri", uri.toString());
+        result.put("displayName", resolveDisplayName(uri, fileName));
+        result.put("mimeType", mimeType);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openPath(PluginCall call) { handOver(call, Intent.ACTION_VIEW); }
+
+    @PluginMethod
+    public void sharePath(PluginCall call) { handOver(call, Intent.ACTION_SEND); }
+
+    /** 本机附件没有扩展名，先复制成原文件名放进缓存目录，再只给临时读权限。 */
+    private void handOver(PluginCall call, String action) {
+        FILE_EXECUTOR.execute(() -> {
+            File folder = null;
+            try {
+                File source = resolveOwnFile(call);
+                String fileName = AttachmentFileName.sanitize(call.getString("displayName"));
+                String mimeType = mimeTypeFor(fileName, call.getString("mimeType"));
+                File root = new File(getContext().getCacheDir(), "shared-attachments");
+                cleanupSharedCopies(root);
+                folder = new File(root, UUID.randomUUID().toString());
+                if (!folder.mkdirs()) throw new IOException("Unable to create share cache directory");
+                File target = new File(folder, fileName);
+                try (FileOutputStream output = new FileOutputStream(target)) { copy(source, output); }
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", target);
+
+                Intent intent = new Intent(action);
+                if (Intent.ACTION_VIEW.equals(action)) intent.setDataAndType(uri, mimeType);
+                else {
+                    intent.setType(mimeType);
+                    intent.putExtra(Intent.EXTRA_STREAM, uri);
+                    intent.setClipData(ClipData.newRawUri(fileName, uri));
+                }
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                File copy = folder;
+                getActivity().runOnUiThread(() -> {
+                    try {
+                        getActivity().startActivity(Intent.ACTION_SEND.equals(action) ? Intent.createChooser(intent, fileName) : intent);
+                        JSObject result = new JSObject();
+                        result.put("success", true);
+                        call.resolve(result);
+                    } catch (Exception error) {
+                        deleteFolder(copy);
+                        rejectFileError(call, error);
+                    }
+                });
+            } catch (Exception error) {
+                if (folder != null) deleteFolder(folder);
+                rejectFileError(call, error);
+            }
+        });
+    }
+
+    private static void cleanupSharedCopies(File root) {
+        File[] folders = root.listFiles();
+        if (folders == null) return;
+        long cutoff = System.currentTimeMillis() - SHARED_COPY_TTL_MS;
+        for (File folder : folders) if (folder.lastModified() < cutoff) deleteFolder(folder);
+    }
+
+    private static void deleteFolder(File folder) {
+        File[] files = folder.listFiles();
+        if (files != null) for (File file : files) file.delete();
+        folder.delete();
     }
 }

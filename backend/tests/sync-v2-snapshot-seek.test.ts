@@ -214,6 +214,10 @@ test("DCC-005: seeking finds composite ids and tree nodes, and a deleted entity 
 });
 
 test("DCC-005: a phone pull of one desktop edit downloads only that note from a large library", async () => {
+  // 引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => key === "nowen-token" ? USER : null, setItem: () => undefined, removeItem: () => undefined,
+  } });
   const db = openClientDb(path.join(tmpDir, "phone.db"));
   await db.run(`INSERT INTO sync_profiles (id,name,serverUrl,remoteUserId,enabled,createdAt,updatedAt)
     VALUES ('phone','phone',?,?,1,'now','now')`, [serverUrl, USER]);

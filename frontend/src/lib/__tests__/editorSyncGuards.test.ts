@@ -5,6 +5,7 @@ import {
   isRemoteVersionNewer,
   resolveConfirmedTiptapContent,
   shouldSkipUnchangedTitleOnlyUpdate,
+  withFetchedFavorite,
 } from "../editorSyncGuards";
 
 describe("editor sync guards", () => {
@@ -126,6 +127,12 @@ describe("editor sync guards", () => {
     expect(
       shouldSkipUnchangedTitleOnlyUpdate("Title", { title: "New title" }),
     ).toBe(false);
+  });
+
+  it("DCC-004: 电脑改了收藏只换星标，正在编辑的正文和版本保持不变", () => {
+    const editing = { id: "note-1", version: 2, content: "正在输入", isFavorite: 0 };
+    expect(withFetchedFavorite(editing, { isFavorite: 1 })).toEqual({ ...editing, isFavorite: 1 });
+    expect(withFetchedFavorite(editing, { isFavorite: 0 })).toBeNull();
   });
 
   it("detects newer remote versions for the active note only", () => {

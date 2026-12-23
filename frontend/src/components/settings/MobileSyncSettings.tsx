@@ -1,43 +1,67 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { connectSyncServer, disableSync, fetchSyncDiagnostics, fetchSyncSettings, triggerSyncNow, type SyncDiagnostics, type SyncSettingsResponse } from "@/lib/syncLocalApi";
+import { ChevronDown } from "lucide-react";
+import { connectSyncServer, disableSync, fetchOfflineReadiness, triggerSyncNow, type OfflineReadiness, type SyncDiagnostics } from "@/lib/syncLocalApi";
 import { getServerUrl } from "@/lib/api";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { hasSavedMobileAccountSession, isMobileLocalMode, requestMobileAccountLogin, resumeMobileAccountMode } from "@/lib/mobileLocalMode";
 import { OfflineAvailability } from "./OfflineAvailability";
+import { AttachmentUploads } from "./AttachmentUploads";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
+import { openInternalNoteLink } from "@/lib/blockNavigation";
+import { refreshMobileSyncStatus, useMobileSyncStatus } from "@/lib/useMobileSyncStatus";
+
+/** 逐个核对附件文件，展开后才做；没核对完就接着核对下一批。 */
+function OfflineCheck({ diagnostics }: { diagnostics: SyncDiagnostics | null }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [offline, setOffline] = useState<OfflineReadiness | null>(null);
+  const downloads = diagnostics?.attachmentDownloads;
+  const version = `${downloads?.pending}/${downloads?.failed}/${diagnostics?.lastSyncAt}`;
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const check = async () => {
+      const next = await fetchOfflineReadiness().catch(() => null);
+      if (!active) return;
+      if (next) setOffline(next);
+      if (next?.verificationPending) timer = setTimeout(() => { void check(); }, 1000);
+    };
+    void check();
+    return () => { active = false; if (timer) clearTimeout(timer); };
+  }, [open, version]);
+  return <div className="space-y-2">
+    <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-1 text-left text-sm font-medium active:bg-app-hover">
+      {t("mobileSyncState.checkOffline")}
+      <ChevronDown size={16} aria-hidden="true" className={`shrink-0 text-tx-tertiary transition-transform ${open ? "rotate-180" : ""}`} />
+    </button>
+    {open && <OfflineAvailability offline={offline ?? undefined} />}
+  </div>;
+}
+
+const openNote = (noteId: string) => {
+  window.dispatchEvent(new CustomEvent("nowen:close-settings"));
+  openInternalNoteLink(`note:${noteId}`);
+};
 
 export default function MobileSyncSettings() {
   const { t, i18n } = useTranslation();
-  const [diagnostics, setDiagnostics] = useState<SyncDiagnostics | null>(null);
-  const [settings, setSettings] = useState<SyncSettingsResponse | null>(null);
+  const { settings, diagnostics, state, readFailed } = useMobileSyncStatus();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? (readFailed ? "mobileSync.settingsReadFailed" : null);
   const syncEnabled = settings?.mode === "server";
-  const reload = useCallback(async () => {
-    try {
-      const next = await fetchSyncSettings();
-      setSettings(next);
-      setDiagnostics(await fetchSyncDiagnostics());
-      setError(null);
-    } catch {
-      setError("mobileSync.settingsReadFailed");
-    }
-  }, []);
-  useEffect(() => {
-    void reload();
-    const timer = window.setInterval(() => { void reload(); }, 5000);
-    return () => window.clearInterval(timer);
-  }, [reload]);
   // 独立的「仅此设备」空间与账号库是两份数据；在账号库里关掉同步只是暂停，笔记都还在。
   const localSpace = isMobileLocalMode();
   const savedAccount = localSpace && hasSavedMobileAccountSession();
   const resumeAccount = () => {
     if (!resumeMobileAccountMode()) requestMobileAccountLogin();
-    window.location.reload();
+    void reloadApp();
   };
   const loginOtherAccount = () => {
     requestMobileAccountLogin();
-    window.location.reload();
+    void reloadApp();
   };
   const changeMode = async (enabled: boolean) => {
     if (enabled && savedAccount) {
@@ -46,18 +70,26 @@ export default function MobileSyncSettings() {
     }
     if (enabled && (localSpace || !settings?.authorized)) {
       requestMobileAccountLogin();
-      window.location.reload();
+      void reloadApp();
       return;
     }
     setBusy(true); setError(null);
     try {
       if (enabled) await connectSyncServer({ serverUrl: settings?.profiles[0]?.serverUrl || getServerUrl() });
       else await disableSync();
-      await reload();
+      await refreshMobileSyncStatus();
     } catch {
       setError("mobileSync.settingsChangeFailed");
     } finally { setBusy(false); }
   };
+  const syncNow = async () => {
+    setBusy(true); setError(null);
+    try { await triggerSyncNow(); await refreshMobileSyncStatus(); }
+    catch { setError("mobileSync.startFailed"); }
+    finally { setBusy(false); }
+  };
+  const waitingDownloads = (diagnostics?.attachmentDownloads?.pending ?? 0) + (diagnostics?.attachmentDownloads?.failed ?? 0);
+  const primaryButton = "min-h-[44px] rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]";
   return <div className="space-y-4">
     <section className="space-y-3">
       <h3 className="text-sm font-semibold tracking-tight">{t("mobileSync.title")}</h3>
@@ -90,27 +122,29 @@ export default function MobileSyncSettings() {
         <p className="text-xs text-tx-tertiary">{t("mobileSync.devicesHint")}</p>
       </> : <p className="rounded-2xl border border-app-border/70 bg-app-surface/70 px-4 py-3 text-sm text-tx-tertiary backdrop-blur-sm">{error ? t(error) : t("mobileSync.loadingSettings")}</p>}
     </section>
-    <OfflineAvailability offline={diagnostics?.offline} />
-    {settings?.authorizationState === "expired" && <div className="space-y-2.5 rounded-2xl border border-amber-400/40 bg-amber-500/[0.08] p-4 text-xs backdrop-blur-sm">
+    {!syncEnabled && settings?.authorizationState === "expired" && <div className="space-y-2.5 rounded-2xl border border-amber-400/40 bg-amber-500/[0.08] p-4 text-xs backdrop-blur-sm">
       <p className="font-medium text-amber-800 dark:text-amber-200">{t("offlineAvailability.authExpired")}</p>
-      <button type="button" className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]" onClick={() => { requestMobileAccountLogin(); window.location.reload(); }}>{t("auth.loginButton")}</button>
+      <button type="button" className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:brightness-105 active:scale-[0.98]" onClick={() => { requestMobileAccountLogin(); void reloadApp(); }}>{t("auth.loginButton")}</button>
     </div>}
-    {syncEnabled &&
-    <section className="space-y-3 rounded-2xl border border-app-border/80 bg-app-surface/85 p-4 shadow-sm backdrop-blur-md">
-      <h3 className="text-sm font-semibold tracking-tight">{t("mobileSync.statusTitle")}</h3>
-      <p className="text-sm font-medium text-tx-secondary">{diagnostics?.lastError ? t("mobileSync.waitingRecovery") : diagnostics ? t("mobileSync.enabled") : t("mobileSync.loadingStatus")}</p>
-      <div className="space-y-1 rounded-xl border border-app-border/60 bg-app-bg/60 p-3 tabular-nums">
-        <p className="text-xs text-tx-tertiary">{t("mobileSync.pendingChanges", { pending: diagnostics?.pendingMutations ?? "—" })}</p>
-        <p className="text-xs text-tx-tertiary">{t("mobileSync.pendingAttachments", { pending: diagnostics?.pendingAttachments ?? "—" })}</p>
-        <p className="text-xs text-tx-tertiary">{t("mobileSync.lastSync", { time: diagnostics?.lastSyncAt ? formatAppDateTime(diagnostics.lastSyncAt, undefined, undefined, i18n.language) : t("mobileSync.neverSynced") })}</p>
-      </div>
-      <button type="button" disabled={busy} className="rounded-xl border border-app-border/90 bg-app-bg/80 px-4 py-2 text-sm font-medium shadow-xs transition-all hover:border-indigo-400/50 hover:bg-indigo-500/[0.06] active:scale-[0.98] disabled:opacity-50" onClick={async () => {
-        setBusy(true);
-        try { await triggerSyncNow(); await reload(); }
-        catch { setError("mobileSync.startFailed"); }
-        finally { setBusy(false); }
-      }}>{busy ? t("mobileSync.requestingSync") : t("mobileSync.syncNow")}</button>
-    </section>}
+    {syncEnabled && <>
+      <section className="space-y-3 rounded-2xl border border-app-border/80 bg-app-surface/85 p-4 shadow-sm backdrop-blur-md">
+        <h3 className="text-sm font-semibold tracking-tight">{t("mobileSync.statusTitle")}</h3>
+        <p data-mobile-sync-state={state?.kind} className="text-sm font-medium text-tx-secondary">{state ? t(`mobileSyncState.${state.text}`, state.values) : t("mobileSyncState.loading")}</p>
+        {state?.kind === "problem" && <p className="break-words text-xs text-tx-tertiary">{diagnostics?.lastError === "WORKSPACE_READ_ONLY"
+          ? t("mobileSyncState.readOnlyWorkspace") : t("mobileSyncState.errorCode", { code: diagnostics?.lastError })}</p>}
+        {waitingDownloads > 0 && <p className="text-xs text-tx-tertiary">{t("mobileSyncState.pendingDownloads", { count: waitingDownloads })}</p>}
+        <p className="text-xs text-tx-tertiary tabular-nums">{t("mobileSync.lastSync", { time: diagnostics?.lastSyncAt ? formatAppDateTime(diagnostics.lastSyncAt, undefined, undefined, i18n.language) : t("mobileSync.neverSynced") })}</p>
+        <div className="flex flex-wrap gap-2">
+          {state?.kind === "authExpired" && <button type="button" className={primaryButton} onClick={loginOtherAccount}>{t("mobileSyncState.login")}</button>}
+          {state?.kind === "conflicts" && <button type="button" className={primaryButton} onClick={() => document.querySelector("[data-sync-conflict-center]")?.scrollIntoView({ behavior: "smooth" })}>{t("mobileSyncState.viewConflicts")}</button>}
+          {state?.kind !== "authExpired" && <button type="button" disabled={busy} className="min-h-[44px] rounded-xl border border-app-border/90 bg-app-bg/80 px-4 py-2 text-sm font-medium shadow-xs transition-all hover:border-indigo-400/50 hover:bg-indigo-500/[0.06] active:scale-[0.98] disabled:opacity-50" onClick={() => void syncNow()}>
+            {busy ? t("mobileSync.requestingSync") : state?.action === "retry" ? t("mobileSyncState.retry") : t("mobileSync.syncNow")}
+          </button>}
+        </div>
+      </section>
+      <AttachmentUploads version={diagnostics} onOpenNote={openNote} />
+    </>}
+    {settings && !localSpace && <OfflineCheck diagnostics={diagnostics} />}
     {settings && error && <p className="text-xs text-tx-tertiary">{t(error)}</p>}
   </div>;
 }

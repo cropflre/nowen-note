@@ -22,6 +22,7 @@ import {
 import { SERVER_ENDPOINT_CHANGED_EVENT } from "@/lib/serverEndpointState";
 import { isAndroidNativeRuntime, isMobileLocalMode, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 import { isMobileSyncEnabled, MOBILE_SYNC_SETTINGS_CHANGED_EVENT } from "@/lib/mobileSyncStatus";
+import { reloadApp } from "./nativeRuntimeReload";
 
 type Listener = (payload: any) => void;
 
@@ -151,9 +152,7 @@ class RealtimeClient {
               localStorage.removeItem("nowen-logout-broadcast");
             } catch {}
             // 给 UI 一点时间显示 toast（业务层订阅 force-logout 可展示原因）
-            setTimeout(() => {
-              try { window.location.reload(); } catch {}
-            }, 300);
+            setTimeout(() => void reloadApp(), 300);
           }
           return;
         }

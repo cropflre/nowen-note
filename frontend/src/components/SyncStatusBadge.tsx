@@ -89,13 +89,11 @@ export default function SyncStatusBadge({ className, saving = false, noteId, rem
   const stateLabel = sync.state === "syncing" && sync.pendingMutations === 0
     ? t("syncBadge.waitingFirst")
     : t(`syncBadge.state.${sync.state}`);
-  const label = isConflict
+  const label = sync.mobile ? t(`mobileSyncState.${sync.mobile.text}`, sync.mobile.values) : isConflict
     ? t("syncBadge.conflicts", { count: sync.conflictCount })
-    : android && sync.pendingMutations > 0
-      ? t("syncBadge.pending", { count: sync.pendingMutations })
-      : sync.state === "syncing" && sync.pendingMutations > 0
-        ? t("syncBadge.syncing", { count: sync.pendingMutations })
-        : stateLabel;
+    : sync.state === "syncing" && sync.pendingMutations > 0
+      ? t("syncBadge.syncing", { count: sync.pendingMutations })
+      : stateLabel;
 
   return (
     <button
@@ -104,7 +102,7 @@ export default function SyncStatusBadge({ className, saving = false, noteId, rem
       title={
         isConflict
           ? t("syncBadge.conflictHint")
-          : t("syncBadge.savedHint", { status: stateLabel })
+          : t("syncBadge.savedHint", { status: sync.mobile ? label : stateLabel })
       }
       className={cn(
         "flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-1 rounded-md text-[11px] transition-colors hover:bg-app-hover cursor-pointer",

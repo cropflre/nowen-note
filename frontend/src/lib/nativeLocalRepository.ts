@@ -11,17 +11,22 @@ import {
 import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeAttachmentStore } from "./nativeAttachmentStore";
 import { newLocalId } from "./localRepository";
+import { replaceNativeAttachmentUrls } from "./nativeAttachmentPath";
 import { unsentLocalNoteKey } from "./nativeLocalNoteOrigin";
 import { notifyMobileSyncStatusChanged } from "./mobileSyncStatus";
 import { isEncryptedNoteFormat, validateEncryptedNoteWrite } from "./encryptedNotes/noteDocument";
 import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "./rootDocumentCreatePolicy";
 import { listNativePersonalTreeFolderDrafts, listNativePersonalTreeOverrides, writeNativePersonalTreeFolder, writeNativePersonalTreeMoves, type NativeTreeMove } from "./nativePersonalTreeWrites";
+import { forgetLegacyFavorites } from "./nativeLegacyFavorites";
 import { nativeTreeLifecycleOverrides, writeNativePersonalTreeLifecycle } from "./nativePersonalTreeTrash";
 
 type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment" | "task";
 
-const NOTE_LIST_METADATA_COLUMNS = `n.id,n.userId,n.notebookId,n.workspaceId,n.title,n.contentFormat,n.noteType,n.colorMark,
-  n.isPinned,n.isFavorite,n.isLocked,n.isArchived,n.isTrashed,n.version,n.sortOrder,n.createdAt,n.updatedAt`;
+/** 收藏按用户记在 favorites 表；notes.isFavorite 是停用的旧列，界面不读它。 */
+const favoriteSql = (userId: string) =>
+  `EXISTS(SELECT 1 FROM favorites f WHERE f.scopeKey=n.scopeKey AND f.noteId=n.id AND f.userId='${userId.replace(/'/g, "''")}')`;
+const noteListMetadataColumns = (userId: string) => `n.id,n.userId,n.notebookId,n.workspaceId,n.title,n.contentFormat,n.noteType,n.colorMark,
+  n.isPinned,${favoriteSql(userId)} AS isFavorite,n.isLocked,n.isArchived,n.isTrashed,n.version,n.sortOrder,n.createdAt,n.updatedAt`;
 
 const VALID_NOTE_TYPES = new Set<NonNullable<Note["noteType"]>>(["normal", "word", "ppt", "journal", "sheet", "excel"]);
 
@@ -32,7 +37,7 @@ function normalizeNativeNoteType(value: unknown): NonNullable<Note["noteType"]> 
 }
 // Bound previews in SQLite, before the native bridge serializes its query result.
 // Bulk AI tags also consume the first 2000 characters from list items.
-const NOTE_LIST_COLUMNS = `${NOTE_LIST_METADATA_COLUMNS},substr(n.contentText,1,2000) AS contentText`;
+const NOTE_PREVIEW_COLUMN = "substr(n.contentText,1,2000) AS contentText";
 
 interface NativeRepositoryOptions {
   db: NativeDatabase;
@@ -74,6 +79,7 @@ export class NativeLocalRepository implements LocalRepository {
   private readonly db: NativeDatabase;
   private readonly attachmentStore: NativeAttachmentStore;
   private readonly userId: string;
+  private readonly noteColumns: string;
   private readonly getScopeKey: () => string;
   private readonly requestSyncCallback?: () => void;
   private readonly attachmentUrls = new Map<string, string>();
@@ -82,6 +88,7 @@ export class NativeLocalRepository implements LocalRepository {
     this.db = options.db;
     this.attachmentStore = options.attachments;
     this.userId = options.userId;
+    this.noteColumns = noteListMetadataColumns(options.userId);
     this.getScopeKey = options.getScopeKey;
     this.requestSyncCallback = options.requestSync;
     this.notes = {
@@ -133,11 +140,20 @@ export class NativeLocalRepository implements LocalRepository {
     if(url)this.attachmentUrls.set(id,url);
   }
 
-  async warmAttachmentUrls(): Promise<void> {
-    const rows = await this.db.query<{ id: string }>("SELECT id FROM attachments WHERE available=1");
-    await Promise.all(rows.map(async ({ id }) => {
-      const url = await this.attachmentStore.resolveUrl(id);
-      if (url) this.attachmentUrls.set(id, url);
+  /** 界面用到还没准备好的附件时单独准备；没有完整下载到本机的不处理。 */
+  async prepareAttachmentUrl(id: string): Promise<void> {
+    if ((await this.db.query("SELECT id FROM attachments WHERE id=? AND available=1 LIMIT 1", [id])).length) await this.refreshAttachmentUrl(id);
+  }
+
+  /** 后台准备附件地址：最近修改的在前，同时最多 4 个；换账号后立即停下。 */
+  async warmAttachmentUrls(isCurrent: () => boolean = () => true): Promise<void> {
+    const rows = await this.db.query<{ id: string }>("SELECT id FROM attachments WHERE available=1 ORDER BY updatedAt DESC");
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(4, rows.length) }, async () => {
+      while (next < rows.length && isCurrent()) {
+        const { id } = rows[next++];
+        if (!this.attachmentUrls.has(id)) await this.refreshAttachmentUrl(id).catch(() => undefined);
+      }
     }));
   }
 
@@ -229,7 +245,7 @@ export class NativeLocalRepository implements LocalRepository {
     if(!uniqueTagIds.length)return this.listNotesForWorkspace(workspaceId,{limit});
     const scopeKey=this.scopeFromWorkspace(workspaceId).scopeKey;
     const placeholders=uniqueTagIds.map(()=>"?").join(",");
-    return this.db.query<NoteListItem>(`SELECT ${NOTE_LIST_COLUMNS} FROM notes n JOIN note_tags nt
+    return this.db.query<NoteListItem>(`SELECT ${this.noteColumns},${NOTE_PREVIEW_COLUMN} FROM notes n JOIN note_tags nt
       ON nt.scopeKey=n.scopeKey AND nt.noteId=n.id
       WHERE n.scopeKey=? AND n.isTrashed=0 AND n.isArchived=0 AND nt.tagId IN (${placeholders})
       GROUP BY n.scopeKey,n.id HAVING COUNT(DISTINCT nt.tagId)=?
@@ -246,13 +262,13 @@ export class NativeLocalRepository implements LocalRepository {
     const normalized=query.trim().toLocaleLowerCase();
     const rows=await this.db.query<NoteListItem & {snippet:string;matchIndex:number}>(`
       WITH matching_notes AS (
-        SELECT ${NOTE_LIST_METADATA_COLUMNS},n.contentText,
+        SELECT ${this.noteColumns},n.contentText,
           instr(lower(n.contentText),lower(?)) AS matchIndex
         FROM notes n WHERE n.scopeKey=? AND n.isTrashed=0
           AND (n.title LIKE ? OR n.contentText LIKE ?)
         ORDER BY n.updatedAt DESC LIMIT ?
       )
-      SELECT ${NOTE_LIST_METADATA_COLUMNS},n.matchIndex,
+      SELECT n.id,n.title,n.notebookId,n.updatedAt,n.isFavorite,n.isPinned,n.userId,n.workspaceId,n.matchIndex,
         CASE WHEN n.matchIndex=0 THEN substr(n.contentText,1,160)
           ELSE substr(n.contentText,MAX(1,n.matchIndex-60),MIN(2000,MIN(60,n.matchIndex-1)+?+100))
         END AS snippet
@@ -296,7 +312,7 @@ export class NativeLocalRepository implements LocalRepository {
     const existing = await readReceipt(this.db);
     if (existing) return existing;
     const copied: Array<{ id: string; sourceId: string; filename: string; mimeType: string; size: number; localPath: string; hash: string; task: boolean }> = [];
-    let content = data.description;
+    let content = replaceNativeAttachmentUrls(data.description);
     let committed = false;
     try {
       const taskIds = Array.from(content.matchAll(/\/api\/task-attachments\/([A-Za-z0-9_-]+)/g),(match) => match[1]);
@@ -606,6 +622,7 @@ export class NativeLocalRepository implements LocalRepository {
     const notes=await this.db.query<Record<string,unknown>>("SELECT * FROM notes WHERE scopeKey=? ORDER BY createdAt",[scopeKey]);
     const tags=await this.db.query<Record<string,unknown>>("SELECT * FROM tags WHERE scopeKey=? ORDER BY createdAt",[scopeKey]);
     const noteTags=await this.db.query<{noteId:string;tagId:string}>("SELECT noteId,tagId FROM note_tags WHERE scopeKey=?",[scopeKey]);
+    const favorites=new Set((await this.db.query<{noteId:string}>("SELECT noteId FROM favorites WHERE scopeKey=? AND userId=?",[scopeKey,this.userId])).map((row)=>row.noteId));
     const attachments=await this.db.query<Record<string,unknown>>("SELECT * FROM attachments WHERE scopeKey=? AND available=1",[scopeKey]);
     const notebookMap=new Map(notebooks.map((row)=>[String(row.id),newLocalId()]));
     const noteMap=new Map(notes.map((row)=>[String(row.id),newLocalId()]));
@@ -642,10 +659,11 @@ export class NativeLocalRepository implements LocalRepository {
         const id=noteMap.get(String(row.id))!;const notebookId=notebookMap.get(String(row.notebookId));if(!notebookId)continue;const createdAt=now();
         const content=relink(row["content"]),contentText=relink(row["contentText"]);
         const noteType = normalizeNativeNoteType(row["noteType"]);
-        const payload: Record<string, unknown> & { id: string }={...row,id,scopeKey:"personal",workspaceId:null,userId:this.userId,notebookId,content,contentText,noteType,title:`${String(row.title||"无标题笔记")}（工作区副本）`,version:1,createdAt,updatedAt:createdAt};
+        const payload: Record<string, unknown> & { id: string }={...row,id,scopeKey:"personal",workspaceId:null,userId:this.userId,notebookId,content,contentText,noteType,isFavorite:0,title:`${String(row.title||"无标题笔记")}（工作区副本）`,version:1,createdAt,updatedAt:createdAt};
         await tx.run(`INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,noteType,colorMark,isPinned,isFavorite,isLocked,isArchived,isTrashed,trashedAt,version,sortOrder,createdAt,updatedAt)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,[id,"personal",null,this.userId,notebookId,payload.title,content,contentText,row["contentFormat"],noteType,row["colorMark"]??null,row["isPinned"],row["isFavorite"],row["isLocked"],row["isArchived"],row["isTrashed"],row["trashedAt"],1,row["sortOrder"],createdAt,createdAt]);
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,[id,"personal",null,this.userId,notebookId,payload.title,content,contentText,row["contentFormat"],noteType,row["colorMark"]??null,row["isPinned"],0,row["isLocked"],row["isArchived"],row["isTrashed"],row["trashedAt"],1,row["sortOrder"],createdAt,createdAt]);
         await this.enqueue(tx,"note",id,"upsert",payload,undefined,"personal");
+        if(favorites.has(String(row.id)))await this.setFavorite(tx,{scopeKey:"personal",workspaceId:null},id,true);
       }
       for(const row of noteTags){const noteId=noteMap.get(row.noteId),tagId=tagMap.get(row.tagId);if(!noteId||!tagId)continue;
         await tx.run("INSERT OR IGNORE INTO note_tags (scopeKey,workspaceId,noteId,tagId,createdAt) VALUES ('personal',NULL,?,?,?)",[noteId,tagId,now()]);
@@ -692,10 +710,10 @@ export class NativeLocalRepository implements LocalRepository {
     }
     if (query.trashedOnly) where.push("n.isTrashed = 1");
     else if (!query.includeTrashed) where.push("n.isTrashed = 0");
-    if (query.favoriteOnly) where.push("n.isFavorite = 1");
+    if (query.favoriteOnly) where.push(favoriteSql(this.userId));
     if (!query.includeArchived) where.push("n.isArchived = 0");
     values.push(Math.max(1, query.limit ?? 500), Math.max(0, query.offset ?? 0));
-    const columns = query.metadataOnly ? `${NOTE_LIST_METADATA_COLUMNS},'' AS contentText` : NOTE_LIST_COLUMNS;
+    const columns = `${this.noteColumns},${query.metadataOnly ? "'' AS contentText" : NOTE_PREVIEW_COLUMN}`;
     return await this.db.query<NoteListItem>(`
       SELECT ${columns} FROM notes n WHERE ${where.join(" AND ")}
       ORDER BY n.isPinned DESC, n.updatedAt DESC LIMIT ? OFFSET ?
@@ -713,7 +731,8 @@ export class NativeLocalRepository implements LocalRepository {
         ON nt.scopeKey=t.scopeKey AND nt.tagId=t.id
       WHERE nt.scopeKey=? AND nt.noteId=? ORDER BY t.name
     `, [scopeKey, id]);
-    return { ...rows[0], tags };
+    const favorite = await db.query("SELECT 1 FROM favorites WHERE scopeKey=? AND userId=? AND noteId=?", [scopeKey, this.userId, id]);
+    return { ...rows[0], isFavorite: favorite.length ? 1 : 0, tags };
   }
 
   private async insertNote(tx: NativeDatabase, input: Partial<Note> & { id: string }, localCreation: boolean): Promise<WriteResult> {
@@ -728,7 +747,7 @@ export class NativeLocalRepository implements LocalRepository {
       userId: this.userId, notebookId: input.notebookId || "", title: input.title || "无标题笔记",
       content: input.content ?? "{}", contentText: input.contentText ?? "",
       contentFormat: input.contentFormat || "tiptap-json", noteType: normalizeNativeNoteType(input.noteType), colorMark: input.colorMark ?? null, isPinned: bool(input.isPinned),
-      isFavorite: bool(input.isFavorite), isLocked: bool(input.isLocked),
+      isFavorite: 0, isLocked: bool(input.isLocked),
       isArchived: bool(input.isArchived), isTrashed: bool(input.isTrashed),
       trashedAt: input.trashedAt ?? null, version: Math.max(1, input.version || 1),
       sortOrder: input.sortOrder || 0, createdAt: input.createdAt || savedAt, updatedAt: savedAt,
@@ -742,7 +761,31 @@ export class NativeLocalRepository implements LocalRepository {
         ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt`, [unsentLocalNoteKey(scope.scopeKey, input.id), savedAt]);
       await this.enqueue(tx, "note", input.id, "upsert", row, undefined, scope.scopeKey);
     }
+    // 笔记先入队，收藏后入队。从服务器补回来的笔记只记本机，不再推一次。
+    if (input.isFavorite) await this.setFavorite(tx, scope, input.id, true, localCreation);
     return { id: input.id, savedAt };
+  }
+
+  /** 收藏只属于当前用户，不改笔记的版本号和修改时间，也不产生笔记修改。 */
+  private async setFavorite(tx: NativeDatabase, scope: { scopeKey: string; workspaceId: string | null }, noteId: string, favorite: boolean, enqueue = true): Promise<void> {
+    const changed = favorite
+      ? await tx.run("INSERT OR IGNORE INTO favorites (scopeKey,workspaceId,userId,noteId,createdAt) VALUES (?,?,?,?,?)",
+        [scope.scopeKey, scope.workspaceId, this.userId, noteId, now()])
+      : await tx.run("DELETE FROM favorites WHERE scopeKey=? AND userId=? AND noteId=?", [scope.scopeKey, this.userId, noteId]);
+    if (!changed.changes || !enqueue) return;
+    await forgetLegacyFavorites(tx, scope.scopeKey, [noteId]);
+    await this.enqueue(tx, "favorite", `${this.userId}:${noteId}`, favorite ? "upsert" : "delete",
+      favorite ? { userId: this.userId, noteId, workspaceId: scope.workspaceId } : undefined, undefined, scope.scopeKey);
+  }
+
+  /** 登录后的目录来自服务器，尚未推送的收藏要以本机为准。 */
+  async listFavoriteState(workspaceId?: string): Promise<{ noteIds: Set<string>; removed: Set<string> }> {
+    const { scopeKey } = this.scopeFromWorkspace(workspaceId);
+    const [favorites, pending] = await Promise.all([
+      this.db.query<{ noteId: string }>("SELECT noteId FROM favorites WHERE scopeKey=? AND userId=?", [scopeKey, this.userId]),
+      this.db.query<{ entityId: string }>("SELECT entityId FROM sync_outbox WHERE scopeKey=? AND entityType='favorite' AND operation='delete'", [scopeKey]),
+    ]);
+    return { noteIds: new Set(favorites.map((row) => row.noteId)), removed: new Set(pending.map((row) => row.entityId.slice(this.userId.length + 1))) };
   }
 
   private async createNote(input: Partial<Note> & { id: string }): Promise<WriteResult> {
@@ -787,7 +830,7 @@ export class NativeLocalRepository implements LocalRepository {
   }
 
   async listLocalTreeDrafts(): Promise<Array<NoteListItem & { treeParentId: string | null }>> {
-    const rows = await this.db.query<NoteListItem & { treeParent: string }>(`SELECT ${NOTE_LIST_METADATA_COLUMNS},'' AS contentText,m.value AS treeParent
+    const rows = await this.db.query<NoteListItem & { treeParent: string }>(`SELECT ${this.noteColumns},'' AS contentText,m.value AS treeParent
       FROM notes n JOIN native_runtime_meta m ON m.key='localTreeDraft:personal:' || n.id
       WHERE n.scopeKey='personal' AND n.userId=? AND n.isTrashed=0`, [this.userId]);
     return rows.map(({ treeParent, ...note }) => ({ ...note, treeParentId: JSON.parse(treeParent) as string | null }));
@@ -822,10 +865,17 @@ export class NativeLocalRepository implements LocalRepository {
     });
   }
 
-  private async updateNote(id: string, patch: Partial<Note>): Promise<WriteResult> {
+  private async updateNote(id: string, input: Partial<Note>): Promise<WriteResult> {
     const result = await this.db.transaction(async (tx) => {
       const current = await this.getNote(id, tx);
       if (!current) throw new Error("笔记不存在");
+      const { isFavorite, ...patch } = input;
+      if (isFavorite !== undefined) {
+        const favoriteScope = this.scopeFromWorkspace(current.workspaceId);
+        await this.assertWritable(favoriteScope.scopeKey, tx);
+        await this.setFavorite(tx, favoriteScope, id, Boolean(isFavorite));
+        if (Object.keys(patch).every((key) => key === "version")) return { id, savedAt: current.updatedAt };
+      }
       validateEncryptedNoteWrite(patch as Record<string, unknown>, current as unknown as Record<string, unknown>);
       if (isEncryptedNoteFormat(current.contentFormat) && patch.version !== undefined && patch.version !== current.version) throw Object.assign(new Error("笔记版本已改变"), { status: 409, code: "VERSION_CONFLICT" });
       const encrypted = isEncryptedNoteFormat(current.contentFormat);
@@ -837,16 +887,16 @@ export class NativeLocalRepository implements LocalRepository {
       // A redundant upsert would conflict with (and block) the next remote body.
       const fields = [
         "notebookId", "title", "content", "contentText", "contentFormat", "noteType", "colorMark", "isPinned",
-        "isFavorite", "isLocked", "isArchived", "isTrashed", "trashedAt", "sortOrder",
+        "isLocked", "isArchived", "isTrashed", "trashedAt", "sortOrder",
       ] as const;
       if (fields.every((field) => next[field] === current[field])) {
         return { id, savedAt: current.updatedAt };
       }
       const changed = await tx.run(`UPDATE notes SET notebookId=?,title=?,content=?,contentText=?,contentFormat=?,noteType=?,colorMark=?,
-        isPinned=?,isFavorite=?,isLocked=?,isArchived=?,isTrashed=?,trashedAt=?,version=?,sortOrder=?,updatedAt=?
+        isPinned=?,isLocked=?,isArchived=?,isTrashed=?,trashedAt=?,version=?,sortOrder=?,updatedAt=?
         WHERE scopeKey=? AND id=?${encrypted ? " AND version=?" : ""}`, [
         next.notebookId, next.title, next.content, next.contentText, next.contentFormat || "tiptap-json", normalizeNativeNoteType(next.noteType), next.colorMark ?? null,
-        bool(next.isPinned), bool(next.isFavorite), bool(next.isLocked), bool(next.isArchived),
+        bool(next.isPinned), bool(next.isLocked), bool(next.isArchived),
         bool(next.isTrashed), next.trashedAt, next.version, next.sortOrder || 0, next.updatedAt,
         scope.scopeKey, id, ...(encrypted ? [current.version] : []),
       ]);
@@ -857,7 +907,9 @@ export class NativeLocalRepository implements LocalRepository {
       const editedVersion = Number(patch.version);
       const baseVersion = patch.content !== undefined && Number.isSafeInteger(editedVersion) && editedVersion < current.version
         ? editedVersion : current.version;
-      await this.enqueue(tx, "note", id, "upsert", next as unknown as Record<string, unknown>, baseVersion, scope.scopeKey);
+      // 旧列原样带上：没升级的手机还在读它，推送里缺了会被服务端清成 0。
+      const legacy = (await tx.query<{ isFavorite: number }>("SELECT isFavorite FROM notes WHERE scopeKey=? AND id=?", [scope.scopeKey, id]))[0];
+      await this.enqueue(tx, "note", id, "upsert", { ...next, isFavorite: legacy?.isFavorite ?? 0 } as unknown as Record<string, unknown>, baseVersion, scope.scopeKey);
       return { id, savedAt: next.updatedAt };
     });
     // Refresh per-note receipt from committed Outbox, even while a push is in flight.

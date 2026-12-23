@@ -157,6 +157,8 @@ import DesktopOfflineSyncGate from '@/components/DesktopOfflineSyncGate';
 import { shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from '@/lib/nativeOfflineSession';
 import { hasMobileBoundLocalAccount } from '@/lib/mobileLocalFirstRuntime';
 import { getOfflineQueueStorageKey } from '@/lib/offlineScope';
+import { reloadApp } from "@/lib/nativeRuntimeReload";
+import { tokenRenewalDelay } from "@/lib/tokenRenewalSchedule";
 
 const AUTH_USER_CACHE_PREFIX = "nowen-auth-user:";
 
@@ -245,16 +247,6 @@ function isVerifyNetworkFailure(err: any): boolean {
     || err?.name === "AbortError"
     || err instanceof TypeError
     || (err instanceof Error && typeof (err as { status?: unknown }).status !== "number");
-}
-
-function getTokenExpiresAt(token: string): number | null {
-  try {
-    const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
-    return typeof payload?.exp === "number" ? payload.exp * 1000 : null;
-  } catch {
-    return null;
-  }
 }
 
 function SidebarResizeHandle() {
@@ -1763,24 +1755,24 @@ function AuthGate() {
     if (!isAuthenticated || isMobileLocalMode()) return;
     let cancelled = false;
     let timer: number | undefined;
+    let scheduledToken = getAccessToken();
+    let receivedAt: number | null = null;
+    let lastAttemptAt: number | null = null;
 
     const schedule = () => {
       if (cancelled) return;
       if (timer) window.clearTimeout(timer);
-      const token = getAccessToken();
-      const expiresAt = token ? getTokenExpiresAt(token) : null;
-      const delay = expiresAt ? Math.max(0, expiresAt - Date.now() - 60_000) : 0;
-      timer = window.setTimeout(renew, Math.min(delay, 2_147_000_000));
+      timer = window.setTimeout(renew, tokenRenewalDelay(getAccessToken(), Date.now(), { receivedAt, lastAttemptAt }));
     };
 
     const renew = async () => {
       if (cancelled) return;
+      lastAttemptAt = Date.now();
       const baseUrl = getBaseUrl();
       const renewalScope = getOfflineQueueStorageKey();
       try {
-        const token = await refreshAccessToken(baseUrl);
-        if (!token) return;
-        schedule();
+        // 拿到新令牌会派发 nowen:token-changed，由下面的监听安排下一次。
+        await refreshAccessToken(baseUrl);
       } catch (error: any) {
         if (cancelled || getOfflineQueueStorageKey() !== renewalScope) return;
         if (error?.terminal) {
@@ -1801,18 +1793,24 @@ function AuthGate() {
 
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
+      schedule();
+    };
+    const onTokenChanged = (event: Event) => {
       const token = getAccessToken();
-      const expiresAt = token ? getTokenExpiresAt(token) : null;
-      if (!expiresAt || expiresAt - Date.now() <= 60_000) void renew();
-      else schedule();
+      if ((event as CustomEvent<{ authenticated?: boolean } | null>).detail?.authenticated !== true || token === scheduledToken) return;
+      scheduledToken = token;
+      receivedAt = Date.now();
+      schedule();
     };
 
     schedule();
+    window.addEventListener("nowen:token-changed", onTokenChanged);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
       cancelled = true;
       if (timer) window.clearTimeout(timer);
+      window.removeEventListener("nowen:token-changed", onTokenChanged);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
@@ -1845,7 +1843,7 @@ function AuthGate() {
           if (ev.oldValue && ev.newValue && getDesktopTaskWidgetBridge()
             && isSameAuthSession(ev.oldValue, ev.newValue)) return;
           // token 被替换（换账号 / factory-reset 下发新 token）→ 重新验证并重载应用
-          window.location.reload();
+          void reloadApp();
         } else if (!oldHad && nowHas) {
           // 其他 tab 刚登录成功 → 本 tab 去走一遍 verify，无感进入已登录态
           checkAuth();
@@ -1864,7 +1862,7 @@ function AuthGate() {
         // 服务器地址改了，接下来的 API 调用需要刷新页面才能命中新 base URL
         // 只有已登录（或正在展示列表）才需要 reload，未登录状态本身就在输服务器地址那一步，不用动
         if (isAuthenticated) {
-          window.location.reload();
+          void reloadApp();
         }
       }
     };
@@ -1974,7 +1972,7 @@ function AuthGate() {
 
   const handleContinueLocal = () => {
     continueMobileLocalMode();
-    window.location.reload();
+    void reloadApp();
   };
 
   // 加载中

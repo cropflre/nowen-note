@@ -308,9 +308,10 @@ interface ToolbarButtonProps {
   children: React.ReactNode;
   title?: string;
   className?: string;
+  editorMedia?: "image" | "video";
 }
 
-function ToolbarButton({ onClick, disabled, children, title, className }: ToolbarButtonProps) {
+function ToolbarButton({ onClick, disabled, children, title, className, editorMedia }: ToolbarButtonProps) {
   return (
     <button
       type="button"
@@ -318,6 +319,7 @@ function ToolbarButton({ onClick, disabled, children, title, className }: Toolba
       onMouseDown={(event) => event.preventDefault()}
       disabled={disabled}
       title={title}
+      data-editor-media={editorMedia}
       className={cn(
         "p-1.5 rounded-md transition-colors",
         "text-tx-secondary hover:bg-app-hover hover:text-tx-primary",
@@ -1089,8 +1091,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       })
       .catch((err: any) => {
         console.error("Video upload failed:", err);
-        const msg = String(err?.message || "");
-        if (/���|max\s+\d+\s*MB/i.test(msg)) {
+        if (err?.code === "ATTACHMENT_TOO_LARGE") {
           toast.error(tr("tiptap.attachmentTooLarge") || "File too large");
         } else {
           toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
@@ -1159,7 +1160,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             .replace(/\]/g, "\\]")
             .replace(/\|/g, "\\|");
           const sizeLabel = formatBytesMd(res.size);
-          replaceSelection(v, `[?? ${label}${sizeLabel ? ` (${sizeLabel})` : ""}](${res.url})`);
+          replaceSelection(v, `[📎 ${label}${sizeLabel ? ` (${sizeLabel})` : ""}](${res.url})`);
         }
         if (options?.anchor) {
           const end = v.state.selection.main.to;
@@ -1170,8 +1171,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       })
       .catch((err: any) => {
         console.error("Attachment upload failed:", err);
-        const msg = String(err?.message || "");
-        if (/���|max\s+\d+\s*MB/i.test(msg)) {
+        if (err?.code === "ATTACHMENT_TOO_LARGE") {
           toast.error(tr("tiptap.attachmentTooLarge") || "File too large");
         } else {
           toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
@@ -2803,7 +2803,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             <MobileEditorToolbarSlot location="leading" />
             <div
               data-mobile-editor-format-strip=""
-              className="hide-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-x-auto touch-pan-x px-1 [&>button]:shrink-0 [&>button]:p-1"
+              className="hide-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-x-auto touch-pan-x pl-1 pr-8 [&>button]:shrink-0 [&>button]:p-1"
             >
               <ToolbarButton onClick={() => withView((view) => undo(view))} title={tr("tiptap.undo") || "撤销"}>
                 <Undo size={16} />
@@ -2826,17 +2826,17 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
               <ToolbarButton onClick={() => withView((view) => toggleBulletList(view))} title={tr("tiptap.bulletList") || "无序列表"}>
                 <List size={16} />
               </ToolbarButton>
-              <ToolbarButton onClick={triggerImagePicker} title={tr("tiptap.insertImage") || "插入图片"}>
+              <ToolbarButton editorMedia="image" onClick={triggerImagePicker} title={tr("tiptap.insertImage") || "插入图片"}>
                 <ImagePlus size={16} />
               </ToolbarButton>
               {!mobileLiteActive && (
-                <ToolbarButton onClick={triggerVideoPicker} title={tr("tiptap.uploadLocalVideo") || "插入本地视频"}>
+                <ToolbarButton editorMedia="video" onClick={triggerVideoPicker} title={tr("tiptap.uploadLocalVideo") || "插入本地视频"}>
                   <Film size={16} />
                 </ToolbarButton>
               )}
             </div>
             <MobileEditorToolbarSlot location="trailing" />
-            <ToolbarButton onClick={() => setMobileToolbarExpanded((value) => !value)} title={tr("common.more") || "更多"}>
+            <ToolbarButton className="shrink-0" onClick={() => setMobileToolbarExpanded((value) => !value)} title={tr("common.more") || "更多"}>
               <ChevronDown size={16} className={cn("transition-transform", mobileToolbarExpanded && "rotate-180")} />
             </ToolbarButton>
           </div>
@@ -3029,10 +3029,10 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           >
             <LinkIcon size={iconSize} />
           </ToolbarButton>
-          <ToolbarButton className="max-md:hidden" onClick={triggerImagePicker} title={tr("tiptap.insertImage") || "����ͼƬ"}>
+          <ToolbarButton editorMedia="image" onClick={triggerImagePicker} title={tr("tiptap.insertImage") || "����ͼƬ"}>
             <ImagePlus size={iconSize} />
           </ToolbarButton>
-          <ToolbarButton className={mobileLiteActive ? undefined : "max-md:hidden"} onClick={triggerVideoPicker} title={tr("tiptap.uploadLocalVideo") || "插入本地视频"}>
+          <ToolbarButton editorMedia="video" onClick={triggerVideoPicker} title={tr("tiptap.uploadLocalVideo") || "插入本地视频"}>
             <Film size={iconSize} />
           </ToolbarButton>
           <ToolbarButton

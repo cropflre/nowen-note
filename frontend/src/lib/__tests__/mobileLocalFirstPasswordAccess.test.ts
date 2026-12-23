@@ -476,6 +476,30 @@ describe("signed-in Android folder password access", () => {
     await expect(api.getNote("private")).rejects.toThrow("Failed to fetch");
   });
 
+  it("DCC-006: 服务器不回应时，受保护的笔记不出现在列表和搜索里，普通笔记 2 秒内可用，打开受保护的笔记有明确提示", async () => {
+    const { remoteTree, authorize } = setup();
+    await api.getNotes();
+    for (const id of ["outer", "inner"]) rememberUnlockedFolder(id, token({ userId: "user" }));
+    vi.useFakeTimers();
+    try {
+      remoteTree.mockImplementation(() => new Promise(() => undefined));
+      authorize.mockImplementation(() => new Promise(() => undefined));
+      const within = async <T,>(work: Promise<T>, ms: number) => {
+        let done = false;
+        const result = work.finally(() => { done = true; });
+        result.catch(() => undefined);
+        await vi.advanceTimersByTimeAsync(ms);
+        expect(done).toBe(true);
+        return result;
+      };
+      expect((await within(api.getNotes(), 2_000)).map(({ id }) => id)).toEqual(["ordinary"]);
+      expect((await within(api.search("private") as Promise<Array<{ id: string }>>, 2_000)).map(({ id }) => id)).toEqual(["ordinary"]);
+      expect((await within(api.getNotesWithTag("tag"), 2_000)).map(({ id }) => id)).toEqual(["ordinary"]);
+      expect((await within(api.getNote("ordinary"), 2_000)).id).toBe("ordinary");
+      await expect(within(api.getNote("private"), 6_500)).rejects.toMatchObject({ code: "FOLDER_CONFIRM_TIMEOUT" });
+    } finally { vi.useRealTimers(); }
+  });
+
   it("does not replace missing password metadata with an unprotected local projection", async () => {
     const { remoteTree } = setup();
     remoteTree.mockRejectedValue(new TypeError("Failed to fetch"));

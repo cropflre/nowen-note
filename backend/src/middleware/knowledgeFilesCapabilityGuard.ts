@@ -282,7 +282,8 @@ function buildUnreferencedSet(scope: FileScope, userId: string): Set<string> {
         : `${(row.createdAt || "").replace(" ", "T")}Z`,
     ).getTime();
     if (Number.isFinite(timestamp) && timestamp > cutoffMs) continue;
-    if (haystack.includes(`/api/attachments/${row.id}`) || usedByMaps.has(row.id)) continue;
+    // 只找附件编号：旧版手机写进正文的是本机路径，不含 `/api/attachments/`。
+    if (haystack.includes(row.id) || usedByMaps.has(row.id)) continue;
     ids.add(row.id);
   }
   return ids;

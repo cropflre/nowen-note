@@ -33,6 +33,7 @@ import {
   confirm as confirmDialog,
   prompt as promptDialog,
 } from "@/components/ui/confirm";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 const SHIELD_BOOP_LINES = [
   "小盾牌正在认真站岗，你的笔记和账号都安安心心 🛡️",
@@ -351,7 +352,7 @@ function PasswordSection() {
         setTimeout(() => {
           // 改密成功 → 通知其他 tab 重新登录，当前 tab 保持登录态 reload
           broadcastAuthChanged("password_changed");
-          window.location.reload();
+          void reloadApp();
         }, 1200);
       } else {
         loadProfile();

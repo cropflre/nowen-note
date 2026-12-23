@@ -4,9 +4,11 @@ import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeAttachmentStore } from "./nativeAttachmentStore";
 import { newLocalId } from "./localRepository";
 import { getResolvedApiBaseUrl } from "./serverUrl";
-import { fetchWithAuthRefresh, getAccessToken } from "./authSession";
+import { fetchWithAuthRefresh, getAccessToken, isSameAuthSession } from "./authSession";
+import { isActiveAccount } from "./authTokenIdentity";
 import { SERVER_ENDPOINT_CHANGED_EVENT } from "./serverEndpointState";
 import { forgetUnsentLocalNotes } from "./nativeLocalNoteOrigin";
+import type { SyncDiagnostics } from "./syncLocalApi";
 import { notifyMobileSyncStatusChanged, type MobileSyncAppliedDetail } from "./mobileSyncStatus";
 import { nativeReceiptKey } from "./mobileNoteSyncReceipt";
 import { offlineBaselineKey } from "./mobileOfflineReadiness";
@@ -19,6 +21,7 @@ import {
 } from "./nativeTreeConflictRepair";
 import { applyNativeTreeLifecycleProjection, nativeTreeLifecycleKey, nativeTreeLifecycleOverrides, readNativeTreeLifecycleIntents, writeNativePersonalTreeLifecycle } from "./nativePersonalTreeTrash";
 import { fetchSnapshotEntities } from "./mobileSnapshotSeek";
+import { createAttachmentTransferQueue, type AttachmentTransferQueue } from "./mobileAttachmentTransfer";
 
 type ScopeStatus = "active" | "replan_required" | "access_revoked";
 type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment"
@@ -79,7 +82,8 @@ function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.entries(value as Record<string, unknown>)
-      .filter(([key]) => !["updatedAt", "createdAt", "version"].includes(key))
+      // isFavorite 是笔记上停用的旧列，收藏有自己的同步实体。
+      .filter(([key]) => !["updatedAt", "createdAt", "version", "isFavorite"].includes(key))
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, item]) => `${JSON.stringify(key)}:${stable(item)}`).join(",")}}`;
   }
@@ -158,7 +162,11 @@ export class MobileSyncEngine {
   private assetSubscribed = false;
   private treeNegotiated = false;
   private treeSubscribed = false;
-  private attachmentRetryDelayMs = 1000;
+  private transfers: AttachmentTransferQueue | null = null;
+  private networkFailed = false;
+  private progress: SyncDiagnostics["bootstrap"] = null;
+  private progressRun = 0;
+  private progressTimer: ReturnType<typeof setTimeout> | null = null;
   private treeRepairPreview: { token: string; fingerprint: string } | null = null;
 
   constructor(private readonly options: MobileSyncOptions) {}
@@ -168,13 +176,65 @@ export class MobileSyncEngine {
     this.requestSync(0);
   }
 
+  /** 用户点「立即同步」：等待重试的附件也马上再试。 */
+  syncNow(): void {
+    this.transfers?.retryNow(true);
+    this.requestSync(0);
+  }
+
+  /** 网络变化或回到前台：等待重试的附件不用等满退避时间。 */
+  retryAttachments(networkChanged = false): void {
+    this.transfers?.retryNow(networkChanged);
+  }
+
+  /** 用户点了“重试”的附件，不管之前失败过几次。 */
+  retryUploads(ids: string[]): void {
+    if (this.stopped || !ids.length) return;
+    this.transfers?.allow(ids);
+    this.requestSync(0);
+  }
+
+  currentUpload(): { id: string; done: number } | null { return this.transfers?.currentUpload() ?? null; }
+
+  bootstrapProgress(): SyncDiagnostics["bootstrap"] { return this.progress; }
+
+  /** 进度只用来显示，最多每 500 毫秒通知一次界面。 */
+  private setProgress(next: NonNullable<SyncDiagnostics["bootstrap"]> | null): void {
+    this.progress = next;
+    this.progressTimer ??= setTimeout(() => {
+      this.progressTimer = null;
+      if (!this.stopped) notifyMobileSyncStatusChanged();
+    }, 500);
+  }
+
+  private wakeTransfers(scopeKey: string): void {
+    if (this.stopped) return;
+    this.transfers ??= createAttachmentTransferQueue({
+      ...this.options,
+      onAuthExpired: () => { void this.markAuthRequired().catch(() => undefined); },
+    });
+    this.transfers.wake(scopeKey);
+  }
+
+  private async markAuthRequired(): Promise<void> {
+    if (this.stopped) return;
+    await this.options.db.run("UPDATE sync_profiles SET authStatus='auth_required',updatedAt=? WHERE id=?", [now(), this.options.profileId]);
+    this.options.onAuthRequired?.();
+    notifyMobileSyncStatusChanged();
+  }
+
   stop(): void {
     this.stopped = true;
     this.treeRepairPreview = null;
     this.rerun = false;
     this.syncAbort?.abort();
+    this.transfers?.stop();
+    this.transfers = null;
     if (this.debounce) clearTimeout(this.debounce);
     this.debounce = null;
+    if (this.progressTimer) clearTimeout(this.progressTimer);
+    this.progressTimer = null;
+    this.progress = null;
   }
 
   requestSync(delayMs = 800): void {
@@ -218,6 +278,8 @@ export class MobileSyncEngine {
       if (this.stopped) return;
       const scopes = await this.fetchScopes();
       if (this.stopped) return;
+      // 服务器刚恢复：断网期间失败的附件不用再等退避。
+      if (this.networkFailed) { this.networkFailed = false; this.transfers?.retryNow(true); }
       await this.refreshScopes(scopes);
       for (const scope of scopes) {
         if (this.stopped) return;
@@ -232,6 +294,7 @@ export class MobileSyncEngine {
           // lost ACK, the server already has our create; bootstrap alone cannot
           // distinguish that state from a competing creation on another device.
           await this.push(scope);
+          this.wakeTransfers(scope.scopeKey);
           if (this.stopped) return;
           const treeBinding = !this.hasTreeSubscription(scope) ? true : (await this.options.db.query<{value:string}>(
             "SELECT value FROM native_runtime_meta WHERE key=?", [nativeTreeSubscriptionKey(this.options.profileId)],
@@ -239,7 +302,7 @@ export class MobileSyncEngine {
           const assetBinding = !this.assetSubscribed || (await this.options.db.query<{value:string}>("SELECT value FROM native_runtime_meta WHERE key=?",[nativeAssetBindingKey(this.options.profileId)]))[0]?.value===NATIVE_ASSET_ENTITY_SET;
           const baseline = (await this.options.db.query("SELECT value FROM native_runtime_meta WHERE key=?", [offlineBaselineKey(this.options.profileId, scope.scopeKey)]))[0];
           if (!state || state.lastSequence === 0 || state.accessStatus === "replan_required" || !treeBinding || !assetBinding || (this.hasTreeSubscription(scope) && !baseline)) {
-            await this.bootstrap(scope);
+            await this.bootstrapWithProgress(scope);
             if (this.hasTreeSubscription(scope)) await this.push(scope);
           }
           if (this.stopped) return;
@@ -247,7 +310,7 @@ export class MobileSyncEngine {
           if (this.stopped) return;
           if (scope.scopeKey === "personal") await this.syncTaskProjects();
           if (this.stopped) return;
-          await this.transferAttachments(scope);
+          this.wakeTransfers(scope.scopeKey);
         } catch (error) {
           if (this.stopped || this.syncAbort.signal.aborted) return;
           const code = (error as Error & { code?: string }).code;
@@ -256,8 +319,7 @@ export class MobileSyncEngine {
             continue;
           }
           if (code === "AUTH_EXPIRED") {
-            await this.options.db.run("UPDATE sync_profiles SET authStatus='auth_required',updatedAt=? WHERE id=?", [now(),this.options.profileId]);
-            this.options.onAuthRequired?.();
+            await this.markAuthRequired();
             return;
           }
           await this.options.db.run(`UPDATE sync_state SET lastError=?
@@ -270,16 +332,15 @@ export class MobileSyncEngine {
       // The first /scopes request happens outside the per-scope error handler.
       // Report an expired login rather than silently leaving Native SQLite stale.
       if ((error as { code?: string })?.code === "AUTH_EXPIRED") {
-        await this.options.db.run(
-          "UPDATE sync_profiles SET authStatus='auth_required',updatedAt=? WHERE id=?",
-          [now(), this.options.profileId],
-        );
-        this.options.onAuthRequired?.();
-        notifyMobileSyncStatusChanged();
+        await this.markAuthRequired();
         return;
       }
       // Proxy and network errors must not discard local notes or pending writes.
       if ((error as { code?: string })?.code !== "NETWORK_UNAVAILABLE") throw error;
+      this.networkFailed = true;
+      // 下一轮拉取成功后由 advance 清掉。
+      await this.options.db.run("INSERT OR IGNORE INTO sync_state (profileId,scopeKey) VALUES (?,'personal')", [this.options.profileId]);
+      await this.options.db.run("UPDATE sync_state SET lastError='NETWORK_UNAVAILABLE' WHERE profileId=? AND accessStatus<>'access_revoked'", [this.options.profileId]);
       this.requestSync(30_000);
     } finally {
       this.running = false;
@@ -641,12 +702,14 @@ export class MobileSyncEngine {
     const syncSignal = this.syncAbort?.signal;
     syncSignal?.throwIfAborted();
     // Never send this native profile's queued writes under another login.
-    const activeToken = getAccessToken();
-    if (activeToken && activeToken !== this.options.token) {
+    if (!isActiveAccount(this.options)) {
       throw syncFailure("AUTH_SESSION_CHANGED", "登录状态已更新，等待同步引擎重新初始化");
     }
+    // 令牌每次现取：续期后继续用原来的引擎，不取消进行中的请求。
+    const sessionToken = getAccessToken()!;
     const controller = new AbortController();
     const cancel = () => controller.abort();
+    const tokenChanged = () => { if (!isSameAuthSession(sessionToken, getAccessToken() || "")) cancel(); };
     const endpointChanged = (event: Event) => {
       if ((event as CustomEvent<{ serverUrl: string }>).detail.serverUrl === this.options.serverUrl) cancel();
     };
@@ -659,7 +722,7 @@ export class MobileSyncEngine {
     init.signal?.addEventListener("abort", cancel, { once: true });
     syncSignal?.addEventListener("abort", cancel, { once: true });
     window.addEventListener(SERVER_ENDPOINT_CHANGED_EVENT, endpointChanged);
-    if (syncSignal) window.addEventListener("nowen:token-changed", cancel);
+    if (syncSignal) window.addEventListener("nowen:token-changed", tokenChanged);
     if (init.signal?.aborted) cancel();
     try {
       // Capacitor 的原生 POST/PUT fetch 不消费 AbortSignal；仍须释放同步循环，
@@ -671,7 +734,7 @@ export class MobileSyncEngine {
         ...init,
         signal: controller.signal,
         headers: {
-          Authorization: `Bearer ${this.options.token}`,
+          Authorization: `Bearer ${sessionToken}`,
           ...(init.body ? { "Content-Type": "application/json" } : {}),
           ...(init.headers || {}),
         },
@@ -689,7 +752,7 @@ export class MobileSyncEngine {
       init.signal?.removeEventListener("abort", cancel);
       syncSignal?.removeEventListener("abort", cancel);
       window.removeEventListener(SERVER_ENDPOINT_CHANGED_EVENT, endpointChanged);
-      if (syncSignal) window.removeEventListener("nowen:token-changed", cancel);
+      if (syncSignal) window.removeEventListener("nowen:token-changed", tokenChanged);
     }
   }
 
@@ -717,7 +780,7 @@ export class MobileSyncEngine {
       );
     }
     signal?.throwIfAborted();
-    if (getAccessToken() !== responseToken) {
+    if (!isSameAuthSession(responseToken || "", getAccessToken() || "")) {
       throw syncFailure("AUTH_SESSION_CHANGED", "登录状态已更新，旧同步响应已隔离");
     }
     return payload;
@@ -855,10 +918,36 @@ export class MobileSyncEngine {
   }
 
   private async freezeScope(scopeKey: string, code: string, db: NativeDatabase = this.options.db): Promise<void> {
+    this.transfers?.forget(scopeKey);
     await db.run(`UPDATE sync_state SET accessStatus='access_revoked',lastError=?,accessChangedAt=?
       WHERE profileId=? AND scopeKey=?`, [code,now(),this.options.profileId,scopeKey]);
     await db.run(`UPDATE sync_workspace_scopes SET accessStatus='access_revoked',canWrite=0,updatedAt=?
       WHERE profileId=? AND scopeKey=?`, [now(),this.options.profileId,scopeKey]);
+  }
+
+  /** 中断后会从头再来，所以不留旧的数字。 */
+  private async bootstrapWithProgress(scope: ScopeDescriptor): Promise<void> {
+    const run = ++this.progressRun;
+    this.setProgress({ phase: "downloading", notes: 0, total: null });
+    // 总数只用来显示：不等它，取不到也不影响同步。
+    void this.request<{ noteCount?: unknown }>(`/plan?${this.subscriptionParams(scope)}`).then(({ noteCount }) => {
+      if (run === this.progressRun && this.progress?.phase === "downloading" && Number.isSafeInteger(noteCount)) {
+        this.setProgress({ ...this.progress, total: Math.max(Number(noteCount), this.progress.notes) });
+      }
+    }).catch(() => undefined);
+    try {
+      await this.bootstrap(scope);
+      this.setProgress(null);
+    } catch (error) {
+      if (!this.stopped) this.setProgress({ phase: "interrupted" });
+      throw error;
+    }
+  }
+
+  private countDownloadedNotes(added: number): void {
+    if (this.progress?.phase !== "downloading" || !added) return;
+    const { total } = this.progress, notes = this.progress.notes + added;
+    this.setProgress({ phase: "downloading", notes, total: total === null ? null : Math.max(total, notes) });
   }
 
   private async bootstrap(scope: ScopeDescriptor): Promise<void> {
@@ -882,6 +971,7 @@ export class MobileSyncEngine {
       tree.push(...page.items.filter((entry) => entry.entityType === "knowledge_tree_node"));
       assets.push(...page.items.filter(entry=>entry.entityType==="attachment_organization"));
       await this.applyEntries(scope,page.items.filter((entry) => entry.entityType !== "knowledge_tree_node" && entry.entityType !== "attachment_organization"),true);
+      this.countDownloadedNotes(page.items.filter((entry) => entry.entityType === "note").length);
       cursor = page.nextCursor;
     } while (cursor);
     await this.restoreNotebookParents(scope,notebookParents);
@@ -1192,6 +1282,10 @@ export class MobileSyncEngine {
             JSON.stringify(result.serverPayload||{version:result.serverVersion}),now(),
           ]);
           await tx.run("DELETE FROM sync_outbox WHERE mutationId=?",[result.mutationId]);
+        } else if (source?.entityType === "favorite" && result.code === "MISSING_DEPENDENCY" && !await this.noteAwaitsServer(tx, scope.scopeKey, source.entityId)) {
+          // 笔记在服务器上已经不存在，这条收藏没有可以挂的地方。
+          await tx.run("DELETE FROM sync_outbox WHERE mutationId=?",[result.mutationId]);
+          await tx.run("DELETE FROM favorites WHERE scopeKey=? AND userId=? AND noteId=?",[scope.scopeKey,this.options.userId,source.entityId.split(":").at(-1)]);
         } else {
           await tx.run(`UPDATE sync_outbox SET status='failed',retryCount=retryCount+1,
             lastAttemptAt=?,lastError=? WHERE mutationId=?`,[now(),result.code||"SERVER_ERROR",result.mutationId]);
@@ -1209,6 +1303,14 @@ export class MobileSyncEngine {
 
   }
 
+  /** 收藏所属的笔记是否还有待推送的修改或未处理的冲突。 */
+  private async noteAwaitsServer(tx: NativeDatabase, scopeKey: string, favoriteId: string): Promise<boolean> {
+    const noteId = favoriteId.split(":").at(-1);
+    return (await tx.query(`SELECT 1 FROM sync_outbox WHERE profileId=? AND scopeKey=? AND entityType='note' AND entityId=?
+      UNION ALL SELECT 1 FROM sync_conflicts WHERE profileId=? AND scopeKey=? AND entityType='note' AND entityId=? AND status='unresolved' LIMIT 1`,
+    [this.options.profileId,scopeKey,noteId,this.options.profileId,scopeKey,noteId])).length > 0;
+  }
+
   private async pull(scope: ScopeDescriptor): Promise<void> {
     const state = (await this.options.db.query<{ lastSequence:number }>(
       "SELECT lastSequence FROM sync_state WHERE profileId=? AND scopeKey=?",
@@ -1219,7 +1321,7 @@ export class MobileSyncEngine {
       `/changes?${this.subscriptionParams(scope,{after:String(after)})}`,
     );
     assertMobileSyncItems(changes.items,"changes",this.hasTreeSubscription(scope),this.assetSubscribed && !scope.workspaceId);
-    if (changes.resetRequired) { await this.bootstrap(scope); return; }
+    if (changes.resetRequired) { await this.bootstrapWithProgress(scope); return; }
     // Snapshot contains current entities, so intermediate upserts of an entity
     // already deleted in this feed page must not be requested.
     const latest = [...new Map(changes.items.map((item) => [`${item.entityType}\0${item.entityId}`, item])).values()];
@@ -1335,6 +1437,8 @@ export class MobileSyncEngine {
           profileId=? AND scopeKey=? AND entityType=? AND entityId=? AND status IN ('pending','failed','inflight') ORDER BY createdAt DESC,rowid DESC LIMIT 1`,
         [this.options.profileId,scope.scopeKey,entry.entityType,entry.entityId]))[0];
         if(pending){
+          // 收藏只有“有”和“没有”，本机最后一次操作稍后会推上去，不需要用户选择。
+          if(entry.entityType==="favorite") continue;
           const local=await this.readEntity(tx,scope.scopeKey,entry.entityType,entry.entityId);
           if (entry.entityType === "note" && local && !entry.payload.__delete) {
             // A previous mutation from THIS profile was already acknowledged,
@@ -1379,7 +1483,8 @@ export class MobileSyncEngine {
       scopeKey: scope.scopeKey,
       // Tag links change the open note's visible metadata without a note row change.
       noteIds: [...new Set(applied.flatMap((entry) => entry.entityType === "note" && !entry.payload.__delete ? [entry.entityId]
-        : entry.entityType === "note_tag" ? [String(entry.payload.noteId || entry.entityId.split(":")[0])] : []))],
+        : entry.entityType === "note_tag" ? [String(entry.payload.noteId || entry.entityId.split(":")[0])]
+        : entry.entityType === "favorite" ? [String(entry.payload.noteId || entry.entityId.split(":").at(-1))] : []))],
       deletedNoteIds: applied.filter((entry) => entry.entityType === "note" && entry.payload.__delete).map((entry) => entry.entityId),
       tasksChanged: applied.some((entry) => entry.entityType === "task" || entry.entityType === "task_reminder"),
     });
@@ -1450,7 +1555,8 @@ export class MobileSyncEngine {
     if(entry.entityType==="favorite"){
       const noteId=String(p.noteId||entry.entityId.split(":").at(-1));
       if(deleting)await db.run("DELETE FROM favorites WHERE scopeKey=? AND userId=? AND noteId=?",[key,this.options.userId,noteId]);
-      else await db.run("INSERT OR IGNORE INTO favorites (scopeKey,workspaceId,userId,noteId,createdAt) VALUES (?,?,?,?,?)",[key,ws,this.options.userId,noteId,p.createdAt||now()]);
+      // 笔记可能刚在本机删除、还没推上去。外键失败会让整轮同步停住。
+      else if((await db.query("SELECT 1 FROM notes WHERE scopeKey=? AND id=?",[key,noteId])).length) await db.run("INSERT OR IGNORE INTO favorites (scopeKey,workspaceId,userId,noteId,createdAt) VALUES (?,?,?,?,?)",[key,ws,this.options.userId,noteId,p.createdAt||now()]);
       return;
     }
     if(entry.entityType==="task_reminder"){
@@ -1548,51 +1654,6 @@ export class MobileSyncEngine {
       const metadata=await readNativeAssetMetadata(db,`file:${entry.entityId}`,this.options.userId);
       if(metadata) await applyNativeAssetMetadata(db,[metadata],this.options.userId);
     }
-  }
-
-  private async transferAttachments(scope:ScopeDescriptor):Promise<void>{
-    const rows=await this.options.db.query<{id:string;mimeType:string;size:number;hash:string|null;transferStatus:string;available:number;localPath:string|null}>(`
-      SELECT id,mimeType,size,hash,transferStatus,available,localPath FROM attachments WHERE scopeKey=?
-        AND transferStatus IN ('pending_upload','failed','pending_download') ORDER BY updatedAt LIMIT 4`,[scope.scopeKey]);
-    let completed = 0;
-    for(const row of rows){
-      if(this.stopped)return;
-      const path=`/blob/${encodeURIComponent(row.id)}?scopeKey=${encodeURIComponent(scope.scopeKey)}`;
-      try{
-        const needsDownload = row.transferStatus === "pending_download"
-          || (row.transferStatus === "failed" && (!row.available || !await this.options.attachments.exists(row.id)));
-        if(needsDownload){
-          const response=await this.fetchResponse(path);
-          if(response.status===409)continue;if(!response.ok)throw new Error(`HTTP ${response.status}`);
-          const blob=await response.blob();
-          const stored=await this.options.attachments.save({attachmentId:row.id,data:blob,expectedSize:row.size||undefined,expectedHash:row.hash||undefined});
-          await this.options.db.run("UPDATE attachments SET localPath=?,hash=?,size=?,available=1,transferStatus='ready',transferError=NULL,updatedAt=? WHERE scopeKey=? AND id=?",[stored.path,stored.sha256,stored.size,now(),scope.scopeKey,row.id]);
-          this.options.onAttachmentReady?.(row.id);
-        }else{
-          // 只在重试时探测：JS 超时后原生 PUT 仍可能已落地。Android 读不到非 2xx 的 HEAD，
-          // 探测失败只表示"未确认存在"，照常上传；PUT 幂等，服务端按元数据 hash 校验。
-          const exists=row.transferStatus==="failed"&&await this.fetchResponse(path,{method:"HEAD"},true).then((response)=>response.ok,()=>false);
-          if(exists){await this.options.db.run("UPDATE attachments SET transferStatus='uploaded',transferError=NULL,updatedAt=? WHERE scopeKey=? AND id=?",[now(),scope.scopeKey,row.id]);completed++;continue;}
-          const blob=await this.options.attachments.read(row.id,row.mimeType);
-          this.syncAbort?.signal.throwIfAborted();
-          // Capacitor 原生 fetch 只把 File 按原字节转交，普通 Blob 会被序列化成 "{}"。
-          // MIME 以元数据为准；用 octet-stream，避免 JSON 附件被原生层按文本写出。
-          const body=new File([blob],row.id,{type:"application/octet-stream"});
-          const uploaded=await this.fetchResponse(path,{method:"PUT",headers:{"Content-Type":"application/octet-stream"},body});
-          if(!uploaded.ok)throw new Error(`HTTP ${uploaded.status}`);
-          await this.options.db.run("UPDATE attachments SET transferStatus='uploaded',transferError=NULL,updatedAt=? WHERE scopeKey=? AND id=?",[now(),scope.scopeKey,row.id]);
-        }
-        completed++;
-      }catch(error){
-        if(this.syncAbort?.signal.aborted)return;
-        await this.options.db.run("UPDATE attachments SET transferStatus='failed',transferError=?,updatedAt=? WHERE scopeKey=? AND id=?",[error instanceof Error?error.message:"SERVER_ERROR",now(),scope.scopeKey,row.id]);
-      }
-    }
-    if(rows.length === 4 && completed > 0)this.rerun = true;
-    if (completed < rows.length) {
-      this.requestSync(this.attachmentRetryDelayMs);
-      this.attachmentRetryDelayMs = Math.min(this.attachmentRetryDelayMs * 2, 60_000);
-    } else this.attachmentRetryDelayMs = 1000;
   }
 }
 

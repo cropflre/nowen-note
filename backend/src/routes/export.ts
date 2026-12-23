@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { getDb } from "../db/schema";
 import { extractInlineBase64Images } from "./attachments";
-import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
+import { mayReferenceAttachments, syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
 import { scanRemoteImages } from "../lib/remote-image-localization";
 import { createLocalizationJob } from "../services/remote-image-localization";
 import { projectMarkdownNoteForUser } from "../lib/markdownUserContent";
@@ -755,8 +755,8 @@ export function importNotes(c: Context, userId: string, targetWs: string | null,
       }
 
       // v11: 维护 attachment_references 倒排（在事务内）。
-      // 仅当最终 content 含 `/api/attachments/` 才走，避免无意义查询。
-      if (finalContent && finalContent.indexOf("/api/attachments/") >= 0) {
+      // 仅当最终 content 可能引用附件才走，避免无意义查询。
+      if (finalContent && mayReferenceAttachments(finalContent)) {
         try {
           syncAttachmentReferences(db, id, finalContent);
         } catch (e) {

@@ -127,3 +127,39 @@ describe("noteContentPersistence", () => {
     expect(JSON.parse(stabilizeNoteContentForPersistence(content, "tiptap-json")).content[0].attrs.src).toBe(`/api/attachments/${ATTACHMENT_ID}`);
   });
 });
+
+describe("旧手机写进正文的本机路径", () => {
+  const native = (id = ATTACHMENT_ID) => `https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/0123456789abcdef/${id}`;
+  const stable = `/api/attachments/${ATTACHMENT_ID}`;
+
+  it("DCC-011: 富文本视频和文件链接保存为稳定附件地址", () => {
+    const doc = { type: "doc", content: [
+      { type: "video", attrs: { src: native(), originalUrl: native(), attachmentId: ATTACHMENT_ID, platform: "file", kind: "file", size: 3 } },
+      { type: "paragraph", content: [{ type: "text", text: "📎 a.pdf", marks: [{ type: "bold" }, { type: "link", attrs: { href: native(), target: "_blank" } }] }] },
+    ] };
+    const [video, paragraph] = JSON.parse(stabilizeNoteContentForPersistence(JSON.stringify(doc), "tiptap-json")).content;
+    expect(video.attrs).toEqual({ src: `${stable}?inline=1`, originalUrl: stable, attachmentId: ATTACHMENT_ID, platform: "file", kind: "file", size: 3 });
+    expect(paragraph.content[0].marks).toEqual([{ type: "bold" }, { type: "link", attrs: { href: stable, target: "_blank" } }]);
+  });
+
+  it("DCC-011: 本机地址认不出编号时用视频节点的附件编号恢复", () => {
+    const content = JSON.stringify({ type: "doc", content: [{ type: "video", attrs: { src: "https://localhost/_capacitor_file_/x/cache/tmp.mp4", attachmentId: ATTACHMENT_ID } }] });
+    expect(JSON.parse(stabilizeNoteContentForPersistence(content, "tiptap-json")).content[0].attrs)
+      .toMatchObject({ src: `${stable}?inline=1`, originalUrl: stable });
+  });
+
+  it("DCC-011: Markdown 和 HTML 只替换匹配上的那一段", () => {
+    const markdown = (url: string) => `# 标题  \n@[video](${url} "a.mp4")\r\n[?? b.pdf (34 B)](${url})\n\t尾部 `;
+    expect(stabilizeNoteContentForPersistence(markdown(native()), "markdown")).toBe(markdown(stable));
+    const html = (url: string) => `<video src="${url}"><source src='${url}'></video><a href="${url}">b</a>`;
+    expect(stabilizeNoteContentForPersistence(html(native()), "html")).toBe(html(stable));
+  });
+
+  it("没有旧路径、外站链接和纯文本都原样返回", () => {
+    const external = JSON.stringify({ type: "doc", content: [{ type: "video", attrs: { src: "https://v.example/a.mp4", originalUrl: "https://v.example/a.mp4", attachmentId: "" } }] });
+    expect(stabilizeNoteContentForPersistence(external, "tiptap-json")).toBe(external);
+    const other = `https://evil.example/_capacitor_file_/attachments/0123456789abcdef/${ATTACHMENT_ID}`;
+    expect(stabilizeNoteContentForPersistence(`[a](${other})`, "markdown")).toBe(`[a](${other})`);
+    expect(stabilizeNoteContentForPersistence(native(), "plaintext")).toBe(native());
+  });
+});

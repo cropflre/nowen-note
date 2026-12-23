@@ -32,6 +32,7 @@ import {
   nativeHttpFetch,
 } from "./connection";
 import type { YjsSubdocumentManifest } from "./notes";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 /**
  * 安全解析响应体为 JSON。
@@ -455,7 +456,7 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
       // L10: session 被后端吊销 → 广播给其他 tab 一起下线
       // 桌面端必须等主进程清除本地认证缓存后再刷新，避免旧 token 被重新注入形成循环。
       await broadcastLogout("session_revoked");
-      window.location.reload();
+      void reloadApp();
       throw createHttpRequestError(res, errBody, "未授权");
     }
     if (res.status === 401) {

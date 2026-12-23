@@ -25,6 +25,7 @@ import { recordMediaAnalysis } from "../services/modern-media";
 import { getDb } from "../db/schema";
 import { MANUAL_UPLOAD_SOURCE } from "../lib/attachmentUploadSource";
 import { isFeatureEnabled, resolveWorkspaceFeatures } from "../middleware/acl";
+import { getConfiguredMaxAttachmentSizeBytes } from "../runtime/attachment-upload-policy";
 import { isLocalFirstSyncV2Enabled } from "../sync/flag";
 import { logSyncInfo, logSyncWarn } from "../sync/log";
 import {
@@ -41,9 +42,6 @@ import {
 } from "../services/knowledgeCapabilities";
 
 const app = new Hono();
-
-/** 单个附件上限，与业务上传保持一致语义（防止同步通道成为绕过限制的后门）。 */
-const MAX_BLOB_SIZE = 100 * 1024 * 1024;
 
 interface AttachmentRow {
   id: string;
@@ -203,8 +201,10 @@ app.put("/:attachmentId", async (c) => {
   if (buffer.length === 0) {
     return c.json({ error: "上传内容为空", code: "INVALID_PAYLOAD" }, 400);
   }
-  if (buffer.length > MAX_BLOB_SIZE) {
-    return c.json({ error: "附件超出大小上限", code: "PAYLOAD_TOO_LARGE" }, 413);
+  // 与业务上传同一个上限（MAX_ATTACHMENT_SIZE_MB），防止同步通道成为绕过限制的后门。
+  const maxSizeBytes = getConfiguredMaxAttachmentSizeBytes();
+  if (buffer.length > maxSizeBytes) {
+    return c.json({ error: "附件超出大小上限", code: "PAYLOAD_TOO_LARGE", maxSizeBytes }, 413);
   }
 
   // 完整性校验：元数据里有 hash 就必须对得上。

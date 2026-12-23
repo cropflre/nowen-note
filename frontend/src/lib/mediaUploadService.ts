@@ -1,9 +1,11 @@
 import { api } from "@/lib/api";
 import {
   emitMediaUploadLifecycle,
+  isPendingUpload,
   resolveMediaUploadLifecycleFile,
 } from "@/lib/mediaUploadLifecycle";
 import { scheduleMediaInsertionCommit } from "@/lib/mediaInsertionCommit";
+import { toInlineAttachmentUrl } from "@/lib/inlineAttachmentUrl";
 
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "ogg", "ogv", "m4v", "mov"]);
 const uploadedButNotCommitted = new WeakMap<File | Blob, {
@@ -25,6 +27,8 @@ export interface MediaUploadResult {
   mimeType: string;
   size: number;
   source: "editor" | "markdown" | "paste" | "drag-drop";
+  /** 已存到手机，还没传到服务器。 */
+  pendingUpload?: boolean;
 }
 
 function getFileExtension(filename: string): string {
@@ -39,16 +43,7 @@ export function isVideoFile(file: Pick<File, "name" | "type">): boolean {
   return VIDEO_EXTENSIONS.has(getFileExtension(file.name || ""));
 }
 
-export function toInlineAttachmentUrl(url: string): string {
-  if (!url.startsWith("/api/attachments/")) return url;
-  if (/[?&]inline=1\b/.test(url)) return url;
-
-  const hashIndex = url.indexOf("#");
-  const base = hashIndex >= 0 ? url.slice(0, hashIndex) : url;
-  const hash = hashIndex >= 0 ? url.slice(hashIndex) : "";
-  const sep = base.includes("?") ? "&" : "?";
-  return `${base}${sep}inline=1${hash}`;
-}
+export { toInlineAttachmentUrl };
 
 function scheduleCommit(
   noteId: string,
@@ -117,6 +112,7 @@ export async function uploadMediaAttachment({
       mimeType: uploaded.mimeType,
       size: uploaded.size,
       source,
+      ...(isPendingUpload(uploaded) ? { pendingUpload: true } : {}),
     };
 
     // ISSUE-780: 上传附件成功只是中间态。让调用方继续走现有 Tiptap / Markdown

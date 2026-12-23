@@ -86,6 +86,10 @@ import { VirtualNoteList } from "./noteList/VirtualNoteList";
 import { findNoteListViewport, rememberNoteListPosition } from "./noteList/listPosition";
 import { useListFolderScope } from "./noteList/useListFolderScope";
 import { useMobileListSearch } from "./noteList/useMobileListSearch";
+import { MobileSearchFilterBar } from "./noteList/MobileSearchFilterBar";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { MobileSyncStatusRow } from "./noteList/MobileSyncStatusRow";
+import { LegacyFavoritesNotice } from "./noteList/LegacyFavoritesNotice";
 import { useNoteListQuery } from "./noteList/useNoteListQuery";
 import { useNoteCalendarCounts } from "./noteList/useNoteCalendarCounts";
 import { useNoteListOrder } from "./noteList/useNoteListOrder";
@@ -206,6 +210,8 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     setLiteSearchText,
     closeLiteSearch,
     openMobileInlineSearch,
+    searchFilters,
+    changeSearchFilters,
   } = useMobileListSearch({ mobileLiteActive, state, actions, scrollAreaRef });
 
   const [touchReorderMode, setTouchReorderMode] = useState(false);
@@ -256,6 +262,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     actions,
     notesRef,
     visibleFolderTreeNodesRef,
+    searchFilters,
     t,
   });
 
@@ -315,6 +322,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
     directorySearchActive,
     t,
     selectedKnowledgeTreeParentId,
+    searchFilters,
   });
 
   useNoteListRealtime({ actions, notesRef });
@@ -816,6 +824,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         </div>
       </header>
       )}
+      <MobileSyncStatusRow />
 
       {/* Desktop Header */}
       <div
@@ -930,6 +939,23 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
             {t("noteList.reorderDone")}
           </button>
         </div>
+      )}
+
+      {isMobileInlineSearchActive && (
+        <MobileSearchFilterBar
+          filters={searchFilters}
+          onChange={changeSearchFilters}
+          tags={state.tags}
+          folderAvailable={selectedKnowledgeTreeParentId !== undefined || !!state.selectedNotebookId}
+        />
+      )}
+
+      {state.viewMode === "favorites" && (
+        <LegacyFavoritesNotice
+          scope={`${getOfflineQueueStorageKey()}|${workspaceId}`}
+          refreshToken={state.notesRefreshToken}
+          onAdded={actions.refreshNotes}
+        />
       )}
 
       {/* TAG-FILTER-MULTI-01: 已选标签 chip 区域 */}
@@ -1637,7 +1663,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
               <p className="text-sm font-medium text-tx-secondary mb-1">
                 {state.viewMode === "tag" && state.selectedTagIds.length > 1
                   ? (t('noteList.noNotesForTagCombo') || "当前标签组合下没有笔记")
-                  : t('common.noNotes')}
+                  : t(state.viewMode === "search" ? "mobileSearch.noResults" : 'common.noNotes')}
               </p>
               <p className={cn(
                 "text-xs text-tx-tertiary max-w-[200px] leading-relaxed",
@@ -1645,10 +1671,10 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
               )}>
                 {state.viewMode === "tag" && state.selectedTagIds.length > 1
                   ? (t('noteList.noNotesForTagComboHint') || "尝试减少标签筛选条件")
-                  : t('common.noNotesHint')}
+                  : t(state.viewMode === "search" ? "mobileSearch.noResultsHint" : 'common.noNotesHint')}
               </p>
 
-                <button
+                {state.viewMode !== "search" && <button
                   onClick={() => handleCreateNote("normal")}
                   disabled={creating}
                   aria-busy={creating}
@@ -1656,7 +1682,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
                 >
                   {creating ? <Loader2 size={14} className="motion-safe:animate-spin" /> : <Plus size={14} />}
                   {t('common.newNote')}
-                </button>
+                </button>}
 
             </div>
           )}

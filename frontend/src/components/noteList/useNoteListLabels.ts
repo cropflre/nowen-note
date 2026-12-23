@@ -5,6 +5,7 @@ import { buildThreeColumnFolderContents } from "@/lib/threeColumnFolderContents"
 import { compactNotebookLabels } from "@/lib/noteListPresentation";
 import { buildNoteParentMetaMap, buildNotebookPathMap } from "@/lib/noteParentContext";
 import type { TFunction } from "i18next";
+import { countSearchFilters, type MobileSearchFilters } from "./mobileSearchFilters";
 import type { ListState } from "./types";
 
 interface NoteListLabelsOptions {
@@ -17,6 +18,7 @@ interface NoteListLabelsOptions {
   directorySearchActive: boolean;
   t: TFunction;
   selectedKnowledgeTreeParentId: string | null | undefined;
+  searchFilters: MobileSearchFilters;
 }
 
 export function useNoteListLabels({
@@ -29,12 +31,15 @@ export function useNoteListLabels({
   directorySearchActive,
   t,
   selectedKnowledgeTreeParentId,
+  searchFilters,
 }: NoteListLabelsOptions) {
   const visibleMindmaps = useMemo(() => {
     if (dateFilter || state.selectedTagIds.length > 0) return [];
+    // 脑图没有标签，收藏也不在这个列表里。
+    if (searchFilters.resource === "note" || searchFilters.favorite || searchFilters.tagIds.length) return [];
     let list: KnowledgeTreeNode[] = [];
-    if (state.viewMode === "notebook") {
-      list = currentFolderOnly
+    if (state.viewMode === "notebook" || (state.viewMode === "search" && searchFilters.currentFolder)) {
+      list = currentFolderOnly && state.viewMode === "notebook"
         ? threeColumnFolderContents.directMindmaps
         : threeColumnFolderContents.recursiveMindmaps;
     } else if (state.viewMode === "all" || state.viewMode === "search") {
@@ -50,6 +55,7 @@ export function useNoteListLabels({
   }, [
     currentFolderOnly,
     dateFilter,
+    searchFilters,
     state.searchQuery,
     state.selectedTagIds.length,
     state.viewMode,
@@ -71,7 +77,7 @@ export function useNoteListLabels({
       )
     : sortedNotes.length + visibleMindmaps.length;
 
-  const hasActiveFilters = directorySearchActive || !!dateFilter || state.selectedTagIds.length > 0;
+  const hasActiveFilters = directorySearchActive || !!dateFilter || countSearchFilters(searchFilters) > 0 || state.selectedTagIds.length > 0;
   const showNotebookLabel = state.viewMode === "all"
     || state.viewMode === "search"
     || state.viewMode === "favorites"

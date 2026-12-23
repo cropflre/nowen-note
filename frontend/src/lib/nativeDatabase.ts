@@ -29,6 +29,8 @@ interface NativeDatabaseGlobalState {
   connection: SQLiteConnection;
   databases: Map<string, CachedDatabase>;
   lifecycleQueue: Promise<void>;
+  /** 本次页面加载是否已经回滚过上一个页面残留的事务。 */
+  leftoversRolledBack?: boolean;
 }
 
 type NativeDatabaseGlobal = typeof globalThis & {
@@ -1018,9 +1020,26 @@ class NativeDatabaseImpl implements NativeDatabase {
   }
 }
 
+/**
+ * 原生连接不随页面销毁：上一个页面在事务中途重载时，没提交的事务仍占着写锁，
+ * 之后每次打开都会报 database is locked。检查一致性之前先回滚；没提交的写入本来就没有生效。
+ */
+async function rollbackLeftoverTransactions(state: NativeDatabaseGlobalState): Promise<void> {
+  if (state.leftoversRolledBack) return;
+  state.leftoversRolledBack = true;
+  let names: string[] = [];
+  try { names = (await state.connection.getDatabaseList()).values ?? []; } catch { /* 还没有任何本机库 */ }
+  for (const name of names) {
+    if (!name.startsWith(DATABASE_PREFIX)) continue;
+    try { await CapacitorSQLite.rollbackTransaction({ database: name.replace(/SQLite\.db$/, "") }); }
+    catch { /* 没有连接或没有残留事务，正是我们要的状态。 */ }
+  }
+}
+
 async function ensureConnectionsConsistent(
   state: NativeDatabaseGlobalState,
 ): Promise<void> {
+  await rollbackLeftoverTransactions(state);
   const result = await state.connection.checkConnectionsConsistency();
   if (result.result === true) return;
 

@@ -117,6 +117,17 @@
         </provider>
     </application>
 
+    <!-- 安卓 11 起不声明就查不到系统相机，「拍照」会退回相册。
+         不要声明 CAMERA 权限：声明了却没有授权时，调起系统相机会直接抛异常。 -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

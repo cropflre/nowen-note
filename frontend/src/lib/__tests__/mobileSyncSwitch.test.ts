@@ -3,10 +3,11 @@ import type { SQLInputValue } from "node:sqlite";
 import { randomUUID, webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initializeMobileLocalFirstRuntime } from "../mobileLocalFirstRuntime";
-import { connectSyncServer, disableSync, fetchSyncSettings, forkConflict } from "../syncLocalApi";
+import { connectSyncServer, disableSync, fetchAttachmentUploads, fetchSyncDiagnostics, fetchSyncSettings, forkConflict, retryAttachmentUploads, triggerSyncNow } from "../syncLocalApi";
+import { setReadableNotes } from "../mobileSyncOverview";
 import { getLocalRepository } from "../localRepository";
 import { openNativeDatabase } from "../nativeDatabase";
-import { isMobileSyncEnabled } from "../mobileSyncStatus";
+import { isMobileSyncEnabled, MOBILE_SYNC_STATUS_CHANGED_EVENT } from "../mobileSyncStatus";
 import { installMobileLocalModuleBridge } from "../mobileLocalModuleBridge";
 import { api } from "../api";
 import {
@@ -79,7 +80,8 @@ vi.mock("../api", () => ({ getBaseUrl: () => "/api", api: { attachments: {}, fil
 // transport. Mode-switch tests are about SQLite/outbox lifecycle, not refresh
 // itself (covered by mobileSyncEndpoint.test.ts), so delegate to the passed
 // fetch implementation rather than silently dropping transport requests.
-vi.mock("../authSession", () => ({
+vi.mock("../authSession", async (original) => ({
+  isSameAuthSession: (await original<typeof import("../authSession")>()).isSameAuthSession,
   getAccessToken: () => localStorage.getItem("nowen-token"),
   fetchWithAuthRefresh: (url: string, init: RequestInit, _apiBase: string, fetchImpl: typeof fetch) =>
     fetchImpl(url, init),
@@ -95,6 +97,7 @@ vi.mock("../nativeAttachmentStore", () => ({ createNativeAttachmentStore: async 
   resolveUrl: async () => null,
   save: async ({ attachmentId }: { attachmentId: string }) => ({ path: attachmentId, size: 5, sha256: "hash" }),
   read: async () => new Blob(["image"]),
+  exists: async (id: string) => !id.startsWith("gone"),
 }) }));
 
 let accountId: string;
@@ -282,5 +285,144 @@ describe.skipIf(!DatabaseSync)("Android sync switch with real SQLite, repository
       expect(JSON.parse(push![1].body).mutations.map((item: any) => item.payload.title)).toContain("Edited task");
       expect(await db.query("SELECT * FROM sync_outbox")).toHaveLength(0);
     } finally { restore(); }
+  });
+
+  describe("同步状态与失败附件", () => {
+    const failUpload = async (db: Awaited<ReturnType<typeof openNativeDatabase>>, id: string, noteId: string, code: string, owner = userId) => {
+      await db.run(`INSERT INTO attachments(id,scopeKey,noteId,userId,filename,mimeType,size,localPath,available,transferStatus,transferError,createdAt,updatedAt)
+        VALUES(?,'personal',?,?,?,'text/plain',5,?,?,'failed',?,'now','now')`, [id,noteId,owner,`${id}.txt`,id,code === "LOCAL_FILE_MISSING" ? 0 : 1,code]);
+    };
+    const prepare = async () => {
+      const db = await openNativeDatabase(accountId), repo = getLocalRepository()!;
+      const book = await repo.notebooks.create({ id: randomUUID(), name: "Book" });
+      const open = await repo.notes.create({ id: randomUUID(), notebookId: book.id, title: "公开笔记", content: "a" });
+      const locked = await repo.notes.create({ id: randomUUID(), notebookId: book.id, title: "秘密标题", content: "b" });
+      await vi.advanceTimersByTimeAsync(2000);
+      setReadableNotes(async (notes) => notes.filter((note) => note.id !== locked.id));
+      return { db, open, locked };
+    };
+    const blobs = () => mocks.fetch.mock.calls.map(([url, init]) => `${init?.method} ${/blob\/([^?]+)/.exec(String(url))?.[1]}`).filter((call) => call.startsWith("PUT"));
+    afterEach(() => setReadableNotes(null));
+
+    it("DCC-011: 失败附件只列当前账号的，锁着的笔记不给文件名、标题和笔记编号", async () => {
+      const { db, open, locked } = await prepare();
+      await failUpload(db, "visible", open.id, "PAYLOAD_TOO_LARGE");
+      await failUpload(db, "hidden", locked.id, "NOT_FOUND");
+      await failUpload(db, "other-account", open.id, "NOT_FOUND", "someone-else");
+      const { failed } = await fetchAttachmentUploads();
+      expect(failed.total).toBe(2);
+      expect(failed.items).toEqual(expect.arrayContaining([
+        { id: "visible", code: "PAYLOAD_TOO_LARGE", filename: "visible.txt", noteId: open.id, noteTitle: "公开笔记" },
+        { id: "hidden", code: "NOT_FOUND", filename: null, noteId: null, noteTitle: null },
+      ]));
+      expect(failed.items).toHaveLength(2);
+      expect(JSON.stringify(failed)).not.toMatch(/秘密标题|hidden\.txt/);
+      // 目录密码确认不了时全部按锁着处理。
+      setReadableNotes(async () => { throw new Error("offline"); });
+      expect((await fetchAttachmentUploads()).failed.items.every((item) => item.filename === null)).toBe(true);
+    });
+
+    it("DCC-011: 重试把附件改回待传并叫醒队列，手机里没有原文件的保持失败", async () => {
+      const { db, open } = await prepare();
+      for (const id of ["one", "two"]) await failUpload(db, id, open.id, "PAYLOAD_TOO_LARGE");
+      await failUpload(db, "gone", open.id, "LOCAL_FILE_MISSING");
+      // 服务器再次拒绝后，这次启动内不再自动重试。
+      const accept = mocks.fetch.getMockImplementation()!;
+      mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => url.includes("/blob/")
+        ? { ok: false, status: init?.method === "HEAD" ? 404 : 413, json: async () => ({ code: "PAYLOAD_TOO_LARGE" }) } : accept(url, init));
+      await triggerSyncNow(); await vi.advanceTimersByTimeAsync(2000);
+      expect(blobs()).toHaveLength(2);
+      mocks.fetch.mockClear(); mocks.fetch.mockImplementation(accept);
+      expect((await fetchSyncDiagnostics()).attachmentUploads).toMatchObject({ pending: 0, failed: 3 });
+      expect(await retryAttachmentUploads(["one", "gone"])).toEqual({ retried: 1 });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(blobs()).toEqual(["PUT one"]);
+      expect(await db.query("SELECT id,transferStatus FROM attachments ORDER BY id")).toEqual([
+        { id: "gone", transferStatus: "failed" }, { id: "one", transferStatus: "uploaded" }, { id: "two", transferStatus: "failed" },
+      ]);
+      expect(await retryAttachmentUploads()).toEqual({ retried: 1 });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(blobs()).toEqual(["PUT one", "PUT two"]);
+      expect((await fetchSyncDiagnostics()).attachmentUploads).toMatchObject({ pending: 0, failed: 1 });
+    });
+
+    it("DCC-001: 诊断把待上传、待下载和失败分开计数，不读附件文件", async () => {
+      const { db, open } = await prepare();
+      const add = (id: string, status: string, available: number) => db.run(`INSERT INTO attachments(id,scopeKey,noteId,userId,filename,mimeType,size,localPath,available,transferStatus,createdAt,updatedAt)
+        VALUES(?,'personal',?,?,'f','text/plain',5,'x',?,?,'now','now')`, [id,open.id,userId,available,status]);
+      await add("up", "pending_upload", 1); await add("down-1", "pending_download", 0); await add("down-2", "remote", 0); await add("bad-down", "failed", 0); await add("bad-up", "failed", 1);
+      const result = await fetchSyncDiagnostics();
+      expect(result.attachmentUploads).toMatchObject({ pending: 1, failed: 1 });
+      expect(result.attachmentDownloads).toEqual({ pending: 2, failed: 1 });
+      expect(result.offline).toBeUndefined();
+    });
+
+    it("DCC-011: 工作区改成只读后，没同步的修改要说明，不能一直显示正在同步", async () => {
+      const { db } = await prepare();
+      const [{ id, deviceId }] = await db.query<{ id: string; deviceId: string }>("SELECT p.id,d.deviceId FROM sync_profiles p,sync_devices d");
+      await db.run("UPDATE sync_state SET lastError=NULL");
+      expect((await fetchSyncDiagnostics()).lastError).toBeNull();
+      await db.run(`INSERT INTO sync_workspace_scopes(profileId,scopeKey,workspaceId,workspaceName,role,canWrite,accessStatus,accessFingerprint,updatedAt)
+        VALUES(?,'workspace:w','w','W','viewer',0,'active','f','now')`, [id]);
+      await db.run(`INSERT INTO sync_outbox(id,mutationId,profileId,deviceId,scopeKey,entityType,entityId,operation,status,createdAt)
+        VALUES('o','m',?,?,'workspace:w','note','n','upsert','pending','now')`, [id,deviceId]);
+      expect((await fetchSyncDiagnostics()).lastError).toBe("WORKSPACE_READ_ONLY");
+    });
+
+    const firstSync = async (plan: () => unknown) => {
+      const { db } = await prepare();
+      const base = mocks.fetch.getMockImplementation()!;
+      const note = (id: string) => ({ entityType: "note", entityId: id, payload: { id, userId, notebookId: "cloud", workspaceId: null, title: id, content: "", contentText: "", contentFormat: "markdown", version: 1, createdAt: "now", updatedAt: "now" } });
+      const book = { entityType: "notebook", entityId: "cloud", payload: { id: "cloud", userId, workspaceId: null, parentId: null, name: "Cloud", createdAt: "now", updatedAt: "now" } };
+      let releasePage!: (result: "ok" | "broken") => void;
+      const gate = new Promise<"ok" | "broken">((resolve) => { releasePage = resolve; });
+      mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url.includes("/snapshot?") && !url.includes("cursor=")) return { ok: true, json: async () => ({ snapshotSequence: 1, nextCursor: "p2", items: [book, note("c-1"), note("c-2")] }) };
+        if (url.includes("/snapshot?")) {
+          if (await gate === "broken") throw new TypeError("offline");
+          return { ok: true, json: async () => ({ snapshotSequence: 1, nextCursor: null, items: [note("c-3")] }) };
+        }
+        if (url.includes("/plan?")) return plan();
+        return base(url, init);
+      });
+      await db.run("DELETE FROM sync_state");
+      await triggerSyncNow();
+      await vi.advanceTimersByTimeAsync(0);
+      return { db, releasePage };
+    };
+
+    it("DCC-011: 首次同步按写入的笔记数显示进度，完成后收起，通知不超过每 500 毫秒一次", async () => {
+      const { releasePage } = await firstSync(() => ({ ok: true, json: async () => ({ entityTypes: ["notebook","note","tag","note_tag","favorite","attachment","task","task_reminder","diary","mindmap"], noteCount: 3 }) }));
+      const notified = vi.fn();
+      window.addEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, notified);
+      try {
+        await vi.advanceTimersByTimeAsync(499);
+        expect(notified).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(notified).toHaveBeenCalledOnce();
+      } finally { window.removeEventListener(MOBILE_SYNC_STATUS_CHANGED_EVENT, notified); }
+      expect(await fetchSyncDiagnostics()).toMatchObject({ lastSyncAt: null, bootstrap: { phase: "downloading", notes: 2, total: 3 } });
+      releasePage("ok");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await fetchSyncDiagnostics()).toMatchObject({ bootstrap: null, lastSyncAt: expect.any(String) });
+    });
+
+    it("取不到总数不影响首次同步，只显示已下载多少篇", async () => {
+      const plan = vi.fn(() => ({ ok: false, status: 500, json: async () => ({ code: "SERVER_ERROR" }) }));
+      const { db, releasePage } = await firstSync(plan);
+      expect(plan).toHaveBeenCalledOnce();
+      expect((await fetchSyncDiagnostics()).bootstrap).toEqual({ phase: "downloading", notes: 2, total: null });
+      releasePage("ok");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await db.query("SELECT id FROM notes WHERE id LIKE 'c-%' ORDER BY id")).toHaveLength(3);
+      expect(await fetchSyncDiagnostics()).toMatchObject({ bootstrap: null, lastError: null, lastSyncAt: expect.any(String) });
+    });
+
+    it("DCC-011: 首次下载中断后不留旧数字，也不算同步过", async () => {
+      const { releasePage } = await firstSync(() => ({ ok: true, json: async () => ({ entityTypes: ["notebook","note","tag","note_tag","favorite","attachment","task","task_reminder","diary","mindmap"], noteCount: 3 }) }));
+      releasePage("broken");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await fetchSyncDiagnostics()).toMatchObject({ bootstrap: { phase: "interrupted" }, lastError: "NETWORK_UNAVAILABLE", lastSyncAt: null });
+    });
   });
 });

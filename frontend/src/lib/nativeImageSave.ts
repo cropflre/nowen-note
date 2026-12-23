@@ -19,9 +19,15 @@ interface MediaStoreSavePlugin {
   saveFile(options: NativeExportFilePayload): Promise<NativeSavedFileResult>;
   shareFiles(options: { files: NativeExportFilePayload[]; title?: string }): Promise<{ success: boolean; count: number }>;
   openUri(options: { uri: string; mimeType?: string }): Promise<{ success: boolean }>;
+  saveToDownloads(options: NativeFilePath): Promise<NativeSavedFileResult & { mimeType?: string }>;
+  openPath(options: NativeFilePath): Promise<{ success: boolean }>;
+  sharePath(options: NativeFilePath): Promise<{ success: boolean }>;
 }
 
-const MediaStoreSave = registerPlugin<MediaStoreSavePlugin>("MediaStoreSave");
+/** 应用自己目录里的文件；内容由原生直接读取，不经过页面。 */
+export interface NativeFilePath { path: string; displayName: string; mimeType: string }
+
+export const MediaStoreSave = registerPlugin<MediaStoreSavePlugin>("MediaStoreSave");
 
 interface HarmonyFileBridge {
   request(plugin: "FileExport", method: "saveFile", options: NativeExportFilePayload): Promise<NativeSavedFileResult>;

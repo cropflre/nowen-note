@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@capacitor/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@capacitor/core")>()),
-  Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" },
+  Capacitor: { isNativePlatform: () => true, getPlatform: () => "android", isPluginAvailable: () => false },
   // Production plugin proxies end in the injected bridge's nativePromise.
   CapacitorHttp: {
     request: (options: unknown) => (window as unknown as NativeWindow).Capacitor.nativePromise("CapacitorHttp", "request", options),
@@ -17,7 +17,7 @@ vi.mock("../authSession", () => ({
 }));
 
 import { installAndroidNativeHttpBridge } from "../androidNativeHttpBridge";
-import { MobileSyncEngine } from "../mobileSyncEngine";
+import { createAttachmentTransferQueue, resetAttachmentTransferStateForTests } from "../mobileAttachmentTransfer";
 
 /**
  * Android upload transport with the real Capacitor 8 JavaScript bridge.
@@ -127,7 +127,7 @@ function blobServer(expected: Uint8Array, mimeType: string, missingHeadStatus: n
 }
 
 let cleanup: (() => void) | null = null;
-afterEach(() => { cleanup?.(); cleanup = null; localStorage.clear(); });
+afterEach(() => { cleanup?.(); cleanup = null; localStorage.clear(); resetAttachmentTransferStateForTests(); });
 
 /** Runs one Android attachment transfer round against the emulated native runtime. */
 async function transferOnce(options: {
@@ -143,15 +143,14 @@ async function transferOnce(options: {
     id: ATTACHMENT_ID, mimeType, size: bytes.length, hash: sha256(bytes),
     transferStatus: options.transferStatus || "pending_upload",
     transferError: (options.transferStatus === "failed" ? "网络不可用" : null) as unknown,
-    available: 1, localPath: `files/${ATTACHMENT_ID}`,
+    scopeKey: "personal", available: 1, localPath: `files/${ATTACHMENT_ID}`,
   };
   const db = {
-    query: vi.fn(async () => [row]),
+    query: vi.fn(async (sql: string) => sql.includes("'pending_upload'") && row.transferStatus !== "uploaded" ? [row] : []),
     run: vi.fn(async (sql: string, params: unknown[] = []) => {
       const status = sql.match(/transferStatus='(\w+)'/)?.[1];
       if (status) row.transferStatus = status;
-      if (status === "failed") row.transferError = params[0];
-      if (status === "uploaded") row.transferError = null;
+      row.transferError = status === "uploaded" ? null : params[0];
       return { changes: 1 };
     }),
   };
@@ -161,13 +160,12 @@ async function transferOnce(options: {
     save: vi.fn(),
   };
   const onNetworkUnavailable = vi.fn();
-  const engine = new MobileSyncEngine({
+  const queue = createAttachmentTransferQueue({
     db, attachments, serverUrl: SERVER, token: "token", userId: "u", profileId: "p", deviceId: "d", onNetworkUnavailable,
   } as never);
-  const internal = engine as unknown as { stopped: boolean; transferAttachments(scope: unknown): Promise<void> };
-  internal.stopped = false;
-  await internal.transferAttachments({ scopeKey: "personal", workspaceId: null });
-  engine.stop();
+  queue.wake("personal");
+  await queue.idle();
+  queue.stop();
   return { row, server, onNetworkUnavailable, attachments };
 }
 

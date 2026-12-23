@@ -20,6 +20,7 @@ import type { User } from "@/types";
 import { clearAuthTokens } from "@/lib/authSession";
 import { clearDesktopDirectRemote } from "@/lib/desktopLocalSession";
 import { isAndroidNativeRuntime, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 function serverLabel(serverUrl: string): string {
   try {
@@ -163,7 +164,7 @@ export function AccountLoginHistoryList({
       }
       // 工作台内切换账号需要重建所有用户级 store；登录页则通过 onSwitched
       // 直接建立认证态，避免整页白闪和启动阶段的重复鉴权。
-      window.location.reload();
+      void reloadApp();
       return;
     }
     if (result.status === "requires_reauth") {
@@ -173,7 +174,7 @@ export function AccountLoginHistoryList({
         refresh();
         return;
       }
-      window.location.reload();
+      void reloadApp();
       return;
     }
     toast.error(result.status === "storage_error"
@@ -242,7 +243,7 @@ export function AccountLoginHistoryList({
         try { localStorage.setItem(CURRENT_ACCOUNT_HISTORY_ID_KEY, result.id); } catch { /* ignore */ }
       }
       setEditing(null);
-      window.location.reload();
+      void reloadApp();
       return;
     }
 
@@ -461,7 +462,7 @@ export function AccountLoginHistoryDialog({ open, onClose }: { open: boolean; on
       localStorage.setItem("nowen-prefer-cloud", "1");
       window.dispatchEvent(new CustomEvent("nowen:token-changed"));
     } catch { /* ignore */ }
-    window.location.reload();
+    void reloadApp();
   };
 
   const handleOpenSyncSettings = () => {

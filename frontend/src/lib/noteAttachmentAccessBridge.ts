@@ -1,5 +1,6 @@
 import { toast } from "@/lib/toast";
 import { getShareSessionId } from "@/lib/shareSession";
+import { extractNativeAttachmentId } from "@/lib/nativeAttachmentPath";
 import { getOfflineAttachmentsByNote, markOfflineAttachmentsAccessed } from "@/lib/localStore";
 
 const INSTALL_KEY = "__NOWEN_NOTE_ATTACHMENT_ACCESS_BRIDGE_V1__";
@@ -8,6 +9,9 @@ const ACCESS_QUERY_KEYS = new Set(["exp", "sig", "scope"]);
 const accessUrls = new Map<string, string>();
 const offlineObjectUrls = new Map<string, string>();
 const nativeAttachmentUrls = new Map<string, { preview: string; original: string }>();
+/** 界面要过、但本机地址还没准备好的附件；准备好后只为它们刷新界面。 */
+const awaitedNativeAttachments = new Set<string>();
+let prepareNativeAttachment: ((id: string) => void) | null = null;
 const offlineObjectBlobMetadata = new Map<string, { size: number; type: string }>();
 const objectUrlAttachmentIds = new Map<string, string>();
 const offlineObjectUrlEntries = new Map<string, {
@@ -150,7 +154,10 @@ function moveUrlToOrigin(url: URL, origin: string): URL {
 }
 
 export function extractAttachmentId(value: string | null | undefined): string | null {
-  if (!value || !/\/(?:api|publicapi)\/attachments\//i.test(value)) return null;
+  if (!value) return null;
+  const nativeId = extractNativeAttachmentId(value);
+  if (nativeId) return nativeId;
+  if (!/\/(?:api|publicapi)\/attachments\//i.test(value)) return null;
   const parsed = asAbsoluteUrl(value);
   if (!parsed) return null;
   const match = parsed.pathname.match(/\/(?:api|publicapi)\/attachments\/([^/]+)(?:\/image\.(?:jpg|png|gif|webp|avif|bmp|svg|tiff|ico|heic|heif))?$/i);
@@ -267,6 +274,7 @@ function forceRevokeAllOfflineObjectUrls(): void {
 
 function resetAttachmentAccessForSessionChange(): void {
   nativeAttachmentUrls.clear();
+  awaitedNativeAttachments.clear();
   const changed = accessUrls.size > 0 || offlineObjectUrls.size > 0 || !!attachmentApiOrigin;
   accessUrls.clear();
   attachmentApiOrigin = "";
@@ -288,14 +296,26 @@ export function getPersistentAttachmentUrl(value: string | null | undefined): st
   return id ? `/api/attachments/${id}` : null;
 }
 
+/** 手机本机数据层就绪后登记；界面用到还没准备好的附件时，立即单独准备那一个。 */
+export function setNativeAttachmentResolver(prepare: ((id: string) => void) | null): void {
+  prepareNativeAttachment = prepare;
+  awaitedNativeAttachments.clear();
+  // 登记之前已经显示的内容也要重新取一次地址。
+  if (prepare) { notifyAttachmentAccessChanged(); queueDomScan(); }
+}
+
 /** 原生文件 URI 只用于渲染；文档与派生请求仍使用稳定附件 ID。 */
 export function registerNativeAttachmentUrl(id: string, url: string, original = url): void {
   if (!ATTACHMENT_ID_RE.test(id) || !url) return;
-  const changed = nativeAttachmentUrls.get(id)?.preview !== url;
+  const previous = nativeAttachmentUrls.get(id)?.preview;
+  const changed = previous !== url;
   nativeAttachmentUrls.set(id, { preview: url, original });
   objectUrlAttachmentIds.set(url, id);
   objectUrlAttachmentIds.set(original, id);
-  if (changed) notifyAttachmentAccessChanged();
+  // 后台成批准备时没人在等的不通知，免得几百个附件让界面刷新几百次。
+  if (!changed || (prepareNativeAttachment && !previous && !awaitedNativeAttachments.delete(id))) return;
+  notifyAttachmentAccessChanged();
+  queueDomScan();
 }
 
 /**
@@ -375,11 +395,15 @@ export function resolveAttachmentAccessUrl(raw: string): string {
   if (!id) return raw;
   const params = asAbsoluteUrl(raw)?.searchParams;
   const native = nativeAttachmentUrls.get(id);
+  if (!native && prepareNativeAttachment && !awaitedNativeAttachments.has(id)) {
+    awaitedNativeAttachments.add(id);
+    prepareNativeAttachment(id);
+  }
   const offline = params?.has("variant") || params?.has("media") ? undefined : offlineObjectUrls.get(id)
     || (params?.has("download") ? native?.original : native?.preview);
   if (offline) return offline;
   const signed = accessUrls.get(id);
-  const stableSource = extractAttachmentId(raw) ? raw : persistent!;
+  const stableSource = extractAttachmentId(raw) && !extractNativeAttachmentId(raw) ? raw : persistent!;
   if (signed) return mergeSignedAttachmentUrl(stableSource, signed);
 
   // 旧正文可能已被污染为 http://127.0.0.1:3001/api/attachments/...
@@ -457,6 +481,8 @@ export function invalidateOfflineAttachmentRenderUrl(value: string): boolean {
 /** 测试隔离；生产代码无需调用。 */
 export function resetAttachmentAccessStateForTests(): void {
   nativeAttachmentUrls.clear();
+  awaitedNativeAttachments.clear();
+  prepareNativeAttachment = null;
   const hadEntries = accessUrls.size > 0 || offlineObjectUrls.size > 0 || !!attachmentApiOrigin;
   accessUrls.clear();
   forceRevokeAllOfflineObjectUrls();

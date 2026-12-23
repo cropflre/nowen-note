@@ -42,6 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { RefreshCw, X, AlertTriangle, ExternalLink } from "lucide-react";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 // 编译期常量兜底：开发态走 HMR / 旧构建可能没注入，统一给"取不到"的哨兵值。
 const CLIENT_VERSION: string = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
@@ -304,7 +305,7 @@ export default function UpdateNotifier() {
     const key = computeDismissKey();
     if (key) writeDismissed(key);
     try {
-      window.location.reload();
+      void reloadApp();
     } catch {
       /* ignore */
     }

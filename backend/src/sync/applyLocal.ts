@@ -15,6 +15,7 @@ import { normalizeDiaryFileAttachments } from "../lib/diary-file-attachments";
 import { rebindAttachmentProfile, registerRemoteAttachment } from './attachments';
 import { getActiveProfile } from './profile';
 import { KEEP_EXISTING_UPLOAD_SOURCE_SQL, syncedUploadSource } from "../lib/attachmentUploadSource";
+import { indexLateAttachment, syncReferencesFromSync } from "../lib/attachmentRefs";
 import { EncryptedNotePayloadError, guardEncryptedNoteMutation, guardEncryptedBlockWriter } from "../lib/encryptedNotes.js";
 import { normalizeNoteType, upsertExcelDocumentFromSync } from "../services/excelData.js";
 
@@ -300,6 +301,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
     .get(item.entityId, workspaceId) as { notebookId: string } | undefined;
   if (!placed || placed.notebookId !== str(p.notebookId)) withNotebookLive(db, { userId, workspaceId }, str(p.notebookId), write);
   else write();
+  syncReferencesFromSync(db, item.entityId, str(p.content, "{}"), str(p.contentFormat, "richtext"));
 }
 
 function applyNoteTagLocal(db: Database.Database, item: RemoteEntityPayload, options: ApplyLocalOptions): void {
@@ -384,6 +386,7 @@ function applyAttachmentLocal(db: Database.Database, item: RemoteEntityPayload, 
     typeof p.hash === "string" ? p.hash : null,
     syncedUploadSource(p),
   );
+  indexLateAttachment(db, item.entityId, noteId);
   // Metadata can arrive before bytes, including during the initial automatic
   // download. Preserve a completed local file when replaying unchanged metadata,
   // while still rebinding its sync profile when switching servers.

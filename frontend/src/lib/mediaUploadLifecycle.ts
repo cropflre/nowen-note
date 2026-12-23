@@ -12,6 +12,11 @@ export interface MediaUploadLifecycleDetail {
   queued?: boolean;
 }
 
+/** 手机先存本机的附件，上传结果里带这个标记。 */
+export function isPendingUpload(uploaded: object): boolean {
+  return (uploaded as { pendingUpload?: boolean }).pendingUpload === true;
+}
+
 export const MEDIA_UPLOAD_LIFECYCLE_EVENT = "nowen:media-upload-lifecycle";
 
 const pendingOriginalFiles = new Map<string, File[]>();

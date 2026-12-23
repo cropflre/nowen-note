@@ -88,7 +88,10 @@ test("DCC-012: interrupted attachment upload survives restart and full restore o
   assert.ok(rejected > 0);
   const snapshot = serverNote();
   assert.ok(snapshot.content === body, "server body must match the original");
-  assert.equal((await receipt(writer)).phase, "error");
+  // 503 会自动重试，仍是“待上传”，不能显示成已完成；原因留在附件上。
+  assert.equal((await receipt(writer)).phase, "pending");
+  assert.deepEqual((await writer.db.query<Record<string, unknown>>("SELECT transferStatus,transferError FROM attachments WHERE id=?", [file])).map((row) => ({ ...row })),
+    [{ transferStatus: "pending_upload", transferError: "HTTP_503" }]);
   const reader = await open("reader");
   await reader.sync();
   assert.ok((await reader.repository.notes.get(id))?.content === body);
@@ -101,7 +104,7 @@ test("DCC-012: interrupted attachment upload survives restart and full restore o
   clients.delete(writer);
   const reopened = await open("writer");
   await verifyDevice(reopened);
-  assert.equal((await receipt(reopened)).phase, "error");
+  assert.equal((await receipt(reopened)).phase, "pending");
   interruptUpload = false;
   await reopened.sync();
   const ack = await receipt(reopened);

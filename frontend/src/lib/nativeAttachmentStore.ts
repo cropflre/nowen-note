@@ -19,6 +19,15 @@ export interface NativeAttachmentSaveInput {
   expectedHash?: string;
 }
 
+export interface NativeAttachmentAdoptInput {
+  attachmentId: string;
+  temporaryPath: string;
+  size: number;
+  sha256: string;
+  expectedSize?: number;
+  expectedHash?: string;
+}
+
 export interface NativeAttachmentFileInfo {
   attachmentId: string;
   path: string;
@@ -31,6 +40,11 @@ export interface NativeAttachmentFileInfo {
 export interface NativeAttachmentStore {
   readonly accountHash: string;
   save(input: NativeAttachmentSaveInput): Promise<NativeAttachmentFileInfo>;
+  /** 相对 Directory.Data 的路径，供原生传输直接读写文件。 */
+  pathFor(attachmentId: string): string;
+  temporaryPathFor(attachmentId: string): string;
+  /** 把原生下载好的临时文件换到正式位置；大小和哈希由下载时边收边算。 */
+  adopt(input: NativeAttachmentAdoptInput): Promise<NativeAttachmentFileInfo>;
   read(attachmentId: string, mimeType?: string): Promise<Blob>;
   exists(attachmentId: string): Promise<boolean>;
   stat(attachmentId: string): Promise<NativeAttachmentFileInfo | null>;
@@ -744,6 +758,33 @@ class NativeAttachmentStoreImpl implements NativeAttachmentStore {
     return this.enqueue(() => this.saveDirect(input));
   }
 
+  pathFor(attachmentId: string): string {
+    return attachmentPath(this.accountHash, validateAttachmentId(attachmentId));
+  }
+
+  temporaryPathFor(attachmentId: string): string {
+    return createSiblingPath(this.accountHash, validateAttachmentId(attachmentId), "tmp");
+  }
+
+  adopt(input: NativeAttachmentAdoptInput): Promise<NativeAttachmentFileInfo> {
+    return this.enqueue(async () => {
+      const attachmentId = validateAttachmentId(input.attachmentId);
+      const expectedSize = normalizeExpectedSize(input.expectedSize);
+      const expectedHash = normalizeExpectedHash(input.expectedHash);
+      return this.install(attachmentId, input.temporaryPath, async () => {
+        if (!SHA256_PATTERN.test(input.sha256)
+          || (expectedSize != null && expectedSize !== input.size)
+          || (expectedHash != null && expectedHash !== input.sha256)) throw new Error("附件下载内容与记录不一致");
+        return { size: input.size, sha256: input.sha256 };
+      }, async (path) => {
+        // 不再把整个文件读进页面重算哈希，只确认落盘大小。
+        const stat = await Filesystem.stat({ path, directory: Directory.Data });
+        if (stat.type !== "file" || stat.size !== input.size) throw new Error("附件落盘大小与下载内容不一致");
+        return { stat, size: input.size, sha256: input.sha256 };
+      });
+    });
+  }
+
   read(attachmentId: string, mimeType = "application/octet-stream"): Promise<Blob> {
     return this.enqueue(async () => {
       const id = validateAttachmentId(attachmentId);
@@ -817,16 +858,7 @@ class NativeAttachmentStoreImpl implements NativeAttachmentStore {
       throw new Error(`附件大小校验失败：预期 ${expectedSize}，实际 ${inputSize}`);
     }
 
-    const stablePath = attachmentPath(this.accountHash, attachmentId);
-    const temporaryPath = createSiblingPath(this.accountHash, attachmentId, "tmp");
-    const backupPath = createSiblingPath(this.accountHash, attachmentId, "backup");
-    const failedPath = createSiblingPath(this.accountHash, attachmentId, "failed");
-    let temporaryPresent = false;
-    let backupPresent = false;
-    let stableInstalled = false;
-
-    try {
-      temporaryPresent = true;
+    return this.install(attachmentId, createSiblingPath(this.accountHash, attachmentId, "tmp"), async (temporaryPath) => {
       const written = await writeFileByChunks(temporaryPath, input.data);
       if (written.size !== inputSize) {
         throw new Error(`附件流式写入大小不一致：输入 ${inputSize}，写入 ${written.size}`);
@@ -836,7 +868,28 @@ class NativeAttachmentStoreImpl implements NativeAttachmentStore {
           `附件 SHA-256 校验失败：预期 ${expectedHash}，实际 ${written.sha256}`,
         );
       }
-      await verifyFile(temporaryPath, written.size, written.sha256);
+      return written;
+    }, (path, written) => verifyFile(path, written.size, written.sha256));
+  }
+
+  /** 临时文件写好并校验后再替换正式文件；任何一步失败都恢复旧文件。 */
+  private async install(
+    attachmentId: string,
+    temporaryPath: string,
+    prepare: (temporaryPath: string) => Promise<{ size: number; sha256: string }>,
+    verify: (path: string, written: { size: number; sha256: string }) => Promise<StreamedFileInfo>,
+  ): Promise<NativeAttachmentFileInfo> {
+    const stablePath = attachmentPath(this.accountHash, attachmentId);
+    const backupPath = createSiblingPath(this.accountHash, attachmentId, "backup");
+    const failedPath = createSiblingPath(this.accountHash, attachmentId, "failed");
+    let temporaryPresent = false;
+    let backupPresent = false;
+    let stableInstalled = false;
+
+    try {
+      temporaryPresent = true;
+      const written = await prepare(temporaryPath);
+      await verify(temporaryPath, written);
 
       const existing = await statOrNull(stablePath);
       if (existing && existing.type !== "file") {
@@ -861,7 +914,7 @@ class NativeAttachmentStoreImpl implements NativeAttachmentStore {
       temporaryPresent = false;
       stableInstalled = true;
 
-      const persisted = await verifyFile(stablePath, written.size, written.sha256);
+      const persisted = await verify(stablePath, written);
       if (backupPresent) {
         try {
           await deleteIfPresent(backupPath);

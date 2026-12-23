@@ -18,6 +18,7 @@ import AttachmentMediaPreview from "./AttachmentMediaPreview";
 import AttachmentPdfPreview from "./AttachmentPdfPreview";
 import { detectAttachmentPreviewKind } from "@/lib/attachmentOpenStrategy";
 import { AttachmentPhotoPreview } from "./AttachmentPhotoPreview";
+import { AndroidFileHandOver } from "@/components/AttachmentOpenWith";
 export { AttachmentPhotoPreview } from "./AttachmentPhotoPreview";
 
 // docx 解析器有 ~80KB 的运行时（fflate + 自研 OOXML 解析），与图片/视频路径无关
@@ -110,6 +111,7 @@ export default function AttachmentPreview({
       <div className="text-accent-primary mb-2"><FileText size={20} /></div>
       <span className="text-xs">{mimeType || "未知类型"}</span>
       <span className="text-[10px] text-tx-tertiary/70 mt-1">该格式不支持内联预览</span>
+      <AndroidFileHandOver className="mt-3" file={{ url, filename, mimeType }} />
     </div>
   );
 }

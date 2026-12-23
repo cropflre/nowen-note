@@ -193,11 +193,12 @@ export async function collectDiagnostics(): Promise<DiagnosticSnapshot> {
     snapshot.sync.lastSyncAt = safeTime(value.lastSyncAt);
     snapshot.sync.lastErrorCode = safeErrorCode(value.lastError);
     const files = value.offline?.attachments;
-    const failedDownloads = safeCount(files?.failedDownloads);
+    // 手机的诊断不再附带离线校验，下载数量单独给出。
+    const failedDownloads = safeCount(files?.failedDownloads ?? value.attachmentDownloads?.failed);
     const failedUploads = safeCount(value.attachmentUploads?.failed);
     snapshot.attachments = {
       pendingUpload: safeCount(value.attachmentUploads?.pending),
-      pendingDownload: safeCount(files?.pendingDownloads),
+      pendingDownload: safeCount(files?.pendingDownloads ?? value.attachmentDownloads?.pending),
       failed: failedDownloads === null && failedUploads === null ? null : (failedDownloads ?? 0) + (failedUploads ?? 0),
     };
   } else {

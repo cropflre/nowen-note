@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { toast } from "@/lib/toast";
+import { reloadApp } from "@/lib/nativeRuntimeReload";
 import {
   createHotUpdateController,
   HotUpdateHttpError,
@@ -67,7 +68,11 @@ export function loadLiveUpdateBridge(): Promise<LiveUpdateBridge> {
     clearBlockedBundles: () => LiveUpdate.clearBlockedBundles(),
     downloadBundle: (options) => LiveUpdate.downloadBundle(options),
     setNextBundle: (options) => LiveUpdate.setNextBundle(options),
-    reload: () => LiveUpdate.reload(),
+    reload: () => reloadApp(() => LiveUpdate.reload().catch((error: unknown) => {
+      // 本机库已经关了，切换失败也要重载回当前版本。
+      window.location.reload();
+      throw error;
+    })),
     reset: () => LiveUpdate.reset(),
   }));
   return bridgePromise;

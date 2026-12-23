@@ -14,8 +14,13 @@ import { installMobileLocalAttachmentFolderBridge } from "./mobileLocalAttachmen
 import { installMobileLocalNoteRelationsBridge } from "./mobileLocalNoteRelationsBridge";
 import type { NativeDatabase } from "./nativeDatabase";
 import { resolvePhotoUploadMime } from "./photoUploadMime";
+import { assertNativeAttachmentSize } from "./attachmentUploadPolicy";
 import { stabilizeNoteMutationPayload } from "./noteContentPersistence";
 import { createMobileLocalNotePasswordGuard } from "./mobileLocalNotePasswordGuard";
+import { decideLegacyFavorites, listLegacyFavoriteIds } from "./nativeLegacyFavorites";
+import { setLegacyFavoritesSource } from "./legacyFavoritesPrompt";
+import { setReadableNotes } from "./mobileSyncOverview";
+import { setNativeAttachmentResolver } from "./noteAttachmentAccessBridge";
 
 let installed = false;
 
@@ -123,6 +128,7 @@ export function installMobileLocalFirstBridge(
 
   const deviceOnlyMode = isMobileLocalMode();
   const passwordGuard = createMobileLocalNotePasswordGuard(originals.getNoteSlim, db);
+  setReadableNotes(passwordGuard.filterReadable);
   const restoreKnowledgeTreeBridge = installMobileLocalKnowledgeTreeBridge(repository, { deviceOnly: deviceOnlyMode }, db);
   const restoreModuleBridge = installMobileLocalModuleBridge(repository, db, userId);
   // ModuleBridge 为模板/依赖/习惯提供兼容空实现，同时为待办项目提供本地读取与远端写透镜像。
@@ -307,6 +313,23 @@ export function installMobileLocalFirstBridge(
   target.getTrashSummary = async () => repository.trashSummary();
   target.emptyTrash = async () => repository.emptyTrash();
 
+  if (!deviceOnlyMode) {
+    const scopeOf = (workspaceId: string) => workspaceId === "personal" ? "personal" : `workspace:${workspaceId}`;
+    setLegacyFavoritesSource({
+      list: async () => {
+        const workspaceId = currentWorkspace(), scopeKey = scopeOf(workspaceId);
+        // 只读空间不能改收藏，提示了也加不进去。
+        if (scopeKey !== "personal" && !(await db.query("SELECT 1 FROM sync_workspace_scopes WHERE scopeKey=? AND canWrite=1 AND accessStatus='active' LIMIT 1", [scopeKey])).length) return [];
+        const noteIds = await listLegacyFavoriteIds(db, userId, scopeKey);
+        if (!noteIds.length) return [];
+        const notes = await repository.listNotesForWorkspace(workspaceId, { noteIds, includeArchived: true, metadataOnly: true, limit: noteIds.length });
+        // 锁着的目录不露出标题，解锁后再提示。
+        return (await passwordGuard.filterReadable(notes, workspaceId)).map(({ id, title }) => ({ id, title }));
+      },
+      decide: (noteIds, add) => decideLegacyFavorites(db, repository, scopeOf(currentWorkspace()), noteIds, add),
+    });
+  }
+
   target.getTags = async (workspaceId = currentWorkspace()): Promise<Tag[]> => repository.listTagsForWorkspace(workspaceId);
   target.createTag = async (data: Partial<Tag>): Promise<Tag> => {
     const id = data.id || newLocalId();
@@ -341,11 +364,12 @@ export function installMobileLocalFirstBridge(
     const notes = await repository.searchNotes(query, limit);
     return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
   };
-  target.search = (query: string) => searchNotes(query);
+  target.search = (query: string, options?: { localLimit?: number }) => searchNotes(query, options?.localLimit);
   target.searchNotes = async (query: string, limit = 10) => (await searchNotes(query, limit))
     .map(({ id, title, notebookId, updatedAt }) => ({ id, title, notebookId, updatedAt }));
 
   target.attachments.upload = async (noteId: string, file: File) => {
+    if (!deviceOnlyMode) await assertNativeAttachmentSize(file.size);
     const id = newLocalId();
     const record = await repository.attachments.save({
       id,
@@ -354,15 +378,24 @@ export function installMobileLocalFirstBridge(
       mimeType: await resolvePhotoUploadMime(file),
       blob: file,
     });
-    const url = await repository.attachments.resolveUrl(id);
+    // 登记「附件编号对应哪个本机文件」，界面靠它显示；正文只写稳定地址。
+    await repository.attachments.resolveUrl(id);
     return {
       ...record,
-      url: url || (isMobileLocalMode() ? "about:blank" : `/api/attachments/${id}`),
+      url: `/api/attachments/${id}`,
       category: record.mimeType.startsWith("image/") ? "image" : "file",
+      // 只存进了手机，由附件队列在后台上传。
+      pendingUpload: !deviceOnlyMode,
     };
   };
-  target.attachments.urlFor = (id: string) =>
-    repository.getCachedAttachmentUrl(id) || (isMobileLocalMode() ? "about:blank" : originals.attachmentUrlFor(id));
+  const prepareAttachment = (id: string) => { void repository.prepareAttachmentUrl(id).catch(() => undefined); };
+  setNativeAttachmentResolver(prepareAttachment);
+  target.attachments.urlFor = (id: string) => {
+    const cached = repository.getCachedAttachmentUrl(id);
+    if (cached) return cached;
+    prepareAttachment(id);
+    return isMobileLocalMode() ? "about:blank" : originals.attachmentUrlFor(id);
+  };
   target.attachments.remove = async (id: string) => {
     await repository.attachments.remove(id);
     return { success: true };
@@ -370,6 +403,9 @@ export function installMobileLocalFirstBridge(
 
   return () => {
     active = false;
+    setLegacyFavoritesSource(null);
+    setNativeAttachmentResolver(null);
+    setReadableNotes(null);
     passwordGuard.dispose();
     // 子 Bridge 按安装的逆序恢复，避免 wrapper 恢复到另一个 wrapper 上。
     restoreNoteRelationsBridge();

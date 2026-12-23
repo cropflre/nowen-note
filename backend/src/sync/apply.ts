@@ -16,6 +16,7 @@ import { normalizeNoteThemeId } from "../lib/noteThemeId";
 import { normalizeNoteColorMark } from "../lib/noteColorMark";
 import { normalizeDiaryFileAttachments } from "../lib/diary-file-attachments";
 import { KEEP_EXISTING_UPLOAD_SOURCE_SQL, syncedUploadSource } from "../lib/attachmentUploadSource";
+import { indexLateAttachment, syncReferencesFromSync } from "../lib/attachmentRefs";
 import { applyKnowledgeTreeStructureMutation } from "./knowledgeTreeStructure.js";
 import { SERVER_PUSH_MODE, applyNotebookUpserts, withNotebookLive } from "./notebookApply";
 
@@ -294,6 +295,7 @@ function applyNote(db: Database.Database, input: ApplyMutationInput): number | n
         throw new SyncError("INVALID_PAYLOAD", "Excel 工作簿同步数据格式无效");
       }
     }
+    syncReferencesFromSync(db, input.entityId, effective.content, effective.contentFormat);
     return nextVersion;
   }
 
@@ -351,6 +353,7 @@ function applyNote(db: Database.Database, input: ApplyMutationInput): number | n
       throw new SyncError("INVALID_PAYLOAD", "Excel 工作簿同步数据格式无效");
     }
   }
+  syncReferencesFromSync(db, input.entityId, effective.content, effective.contentFormat);
   return version;
 }
 
@@ -487,6 +490,7 @@ function applyAttachment(db: Database.Database, input: ApplyMutationInput): numb
     typeof p.hash === "string" ? p.hash : null,
     syncedUploadSource(p),
   );
+  indexLateAttachment(db, input.entityId, noteId);
   return null;
 }
 

@@ -49,7 +49,8 @@ import {
   type ImageHostFormat,
 } from "@/lib/imageHostFormats";
 import AttachmentPreview from "@/components/attachmentPreview/AttachmentPreview";
-import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
+import { AndroidFileHandOver, AttachmentOpenWith } from "@/components/AttachmentOpenWith";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import FileMoveDialog from "@/components/FileMoveDialog";
 
 function humanSize(bytes: number): string {
@@ -177,6 +178,7 @@ export default function AttachmentDetailDrawer({
   const [renameSubmitting, setRenameSubmitting] = useState(false);
   const [moving, setMoving] = useState(false);
   const [accessSubmitting, setAccessSubmitting] = useState(false);
+  useMobileBackClose(!!attachmentId, onClose);
   // Only the server-issued stable link is ever shown; the 12-hour runtime URL never is.
   const [publicLink, setPublicLink] = useState<string | null>(null);
   const [copyingFormat, setCopyingFormat] = useState<ImageHostFormat | null>(null);
@@ -845,6 +847,7 @@ export default function AttachmentDetailDrawer({
                   <Download size={14} className="mr-1" />
                   {t("attachmentDetail.downloadFile")}
                 </Button>
+                <AndroidFileHandOver file={{ url: detail.url, filename: detail.filename, mimeType: detail.mimeType }} />
                 {showDelete && (
                   <Button
                     variant="outline"

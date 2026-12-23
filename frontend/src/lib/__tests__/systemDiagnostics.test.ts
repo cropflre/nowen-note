@@ -121,6 +121,13 @@ describe("诊断判断", () => {
     });
   });
 
+  it("手机的诊断不附带离线校验时，用单独的下载计数", async () => {
+    env.diagnostics.mockResolvedValue(diagnostics({
+      offline: undefined, attachmentUploads: { pending: 1, failed: 2, unconfirmed: 0 }, attachmentDownloads: { pending: 4, failed: 1 },
+    }));
+    expect((await inspect()).item("attachments")).toMatchObject({ message: "attachmentsFailed", values: { failed: 3, upload: 1, download: 4 } });
+  });
+
   it("reports a local database that cannot be opened", async () => {
     env.diagnostics.mockRejectedValue(new Error("database locked"));
     const { item } = await inspect();

@@ -9,6 +9,7 @@ import { syncAttachmentGapsMigration } from "./syncAttachmentGapsMigration.js";
 import { copiedAttachmentRepairMigration } from "./copiedAttachmentRepairMigration.js";
 import { taskAttachmentSyncMigration } from "./taskAttachmentSyncMigration.js";
 import { pluginInstallRequestsMigration } from "./pluginInstallRequestsMigration.js";
+import { attachmentReferenceBackfillMigration } from "./attachmentReferenceBackfillMigration.js";
 import { diaryAttachmentSyncMigration } from "./diaryAttachmentSyncMigration.js";
 import { migrationHubMigration, migrationHubRecoveryLedgerMigration } from "./migrationHubMigration.js";
 import { migrationDecisionsMigration } from "./migrationDecisionsMigration.js";
@@ -504,6 +505,7 @@ export const MIGRATIONS: Migration[] = [
   taskAttachmentSyncMigration,
   financeSubscriptionEndMigration,
   pluginInstallRequestsMigration,
+  attachmentReferenceBackfillMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

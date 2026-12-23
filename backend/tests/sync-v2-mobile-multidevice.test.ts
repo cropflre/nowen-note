@@ -60,7 +60,12 @@ test('DCC-005: native offline availability checks actual files without treating 
   const missing = await readMobileOfflineReadiness(c.db,{stat:async()=>null} as never,c.profileId,USER);
   assert.equal(missing.fullyAvailable,false);
   assert.equal(missing.attachments.missingFiles,1);
-  assert.equal((await c.db.query<{transferStatus:string}>('SELECT transferStatus FROM attachments WHERE id=?',[attachment]))[0].transferStatus,'pending_download');
+  // 还没传上去的文件服务器上没有，改成“待下载”永远下不来，要如实记为本机文件丢失。
+  const lost = () => c.db.query<{transferStatus:string;transferError:string|null}>('SELECT transferStatus,transferError FROM attachments WHERE id=?',[attachment]);
+  assert.deepEqual((await lost()).map(row => ({...row})),[{transferStatus:'failed',transferError:'LOCAL_FILE_MISSING'}]);
+  await c.db.run("UPDATE attachments SET available=1,transferStatus='uploaded',transferError=NULL WHERE id=?",[attachment]);
+  await readMobileOfflineReadiness(c.db,{stat:async()=>null} as never,c.profileId,USER);
+  assert.equal((await lost())[0].transferStatus,'pending_download');
   assert.equal((await c.repository.notes.get(note))?.content,'local unsent body');
 });
 

@@ -8,6 +8,8 @@ import { NativeLocalRepository } from "../nativeLocalRepository";
 import { MOBILE_SYNC_STATUS_CHANGED_EVENT } from "../mobileSyncStatus";
 import { readNativeNoteSyncReceipt, nativeReceiptKey } from "../mobileNoteSyncReceipt";
 import type { NativeDatabase } from "../nativeDatabase";
+import { listLegacyFavoriteIds, prepareLegacyFavorites } from "../nativeLegacyFavorites";
+import { getLegacyFavoritesSource } from "../legacyFavoritesPrompt";
 
 interface SqliteDatabase {
   run(sql: string, values?: unknown[]): void;
@@ -56,7 +58,8 @@ afterEach(async () => { await db.close(); });
 
 async function insertNote(id: string, content = "full body", contentText = "preview", title = id) {
   await db.run(`INSERT INTO notes (id,userId,notebookId,title,content,contentText,contentFormat,colorMark,isPinned,isFavorite,version,sortOrder,createdAt,updatedAt)
-    VALUES (?,'user','book',?,?,?,'markdown','blue',1,1,7,3,'created','updated')`, [id,title,content,contentText]);
+    VALUES (?,'user','book',?,?,?,'markdown','blue',1,0,7,3,'created','updated')`, [id,title,content,contentText]);
+  await db.run("INSERT INTO favorites (userId,noteId,createdAt) VALUES ('user',?,'now')", [id]);
 }
 
 describe("PR #821 native committed-write receipt notifications", () => {
@@ -250,6 +253,46 @@ describe("移动端目录筛选", () => {
     expect(await ids({ treeParentId: "empty" })).toEqual([]);
   });
 
+  it("DCC-002: 目录里的星标以本机收藏为准，不用等推送", async () => {
+    localStorage.setItem("nowen-token", "test");
+    await db.run("DELETE FROM favorites WHERE noteId='direct'");
+    const nodes = [node("folder", null, "book", "notebook"), node("a", "folder", "direct"), { ...node("b", "folder", "nested"), isFavorite: 1 }];
+    const remote = vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockResolvedValue({ nodes });
+    vi.spyOn(knowledgeTreeApi, "list").mockResolvedValue({ nodes });
+    await db.run("INSERT INTO sync_profiles (id,name,serverUrl,remoteUserId,enabled,createdAt,updatedAt) VALUES ('profile','A','https://example.com','user',1,'now','now')");
+    await db.run("INSERT INTO sync_devices (profileId,deviceId,platform,createdAt) VALUES ('profile','device','android','now')");
+    restore = installMobileLocalFirstBridge(repository, db, "user");
+    await api.updateNote("direct", { isFavorite: 1 });
+    await api.updateNote("nested", { isFavorite: 0 });
+    const stars = async () => Object.fromEntries((await knowledgeTreeApi.listForWorkspace("personal")).nodes.filter((item) => item.resourceType === "note").map((item) => [item.resourceId, item.isFavorite]));
+    expect(await stars()).toEqual({ direct: 1, nested: 0 });
+    remote.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect(await stars()).toEqual({ direct: 1, nested: 0 });
+  });
+
+  it("DCC-009: 旧版收藏提示不露出锁着的目录里的标题，换空间后只看当前空间", async () => {
+    localStorage.setItem("nowen-token", "test");
+    await db.run("DELETE FROM favorites");
+    await db.run("UPDATE notes SET isFavorite=1 WHERE id IN ('direct','nested')");
+    await prepareLegacyFavorites(db, { userId: "user", deviceOnly: false });
+    vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockResolvedValue({ nodes: [
+      node("folder", null, "book", "notebook"), node("a", "folder", "direct"),
+      { ...node("locked", "folder", "child", "notebook"), isPasswordProtected: 1 }, node("b", "locked", "nested"),
+    ] });
+    restore = installMobileLocalFirstBridge(repository, db, "user");
+    const source = getLegacyFavoritesSource()!;
+    expect(await source.list()).toEqual([{ id: "direct", title: "direct" }]);
+    localStorage.setItem("nowen-current-workspace", "team");
+    expect(await source.list()).toEqual([]);
+    localStorage.setItem("nowen-current-workspace", "personal");
+    await source.decide(["direct"], true);
+    expect(await source.list()).toEqual([]);
+    // 锁着的那篇没有替用户决定，解锁后还会提示。
+    expect(await listLegacyFavoriteIds(db, "user", "personal")).toEqual(["nested"]);
+    restore(); restore = undefined;
+    expect(getLegacyFavoritesSource()).toBeNull();
+  });
+
   async function prepareTeam() {
     localStorage.setItem("nowen-token", "test");
     localStorage.setItem("nowen-current-workspace", "team");
@@ -261,7 +304,8 @@ describe("移动端目录筛选", () => {
 
   it("DCC-006: 精简模式切换后目录、新建候选与收藏跟随当前工作区", async () => {
     await prepareTeam();
-    await db.run("INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,isFavorite,createdAt,updatedAt) VALUES ('star','workspace:team','team','user','team-book',1,'now','now')");
+    await db.run("INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,createdAt,updatedAt) VALUES ('star','workspace:team','team','user','team-book','now','now')");
+    await db.run("INSERT INTO favorites (scopeKey,workspaceId,userId,noteId,createdAt) VALUES ('workspace:team','team','user','star','now')");
     const remote = vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockImplementation(async (workspaceId) => ({
       nodes: workspaceId === "team"
         ? [node("folder", null, "team-book", "notebook"), node("doc", "folder", "star")].map(item => ({ ...item, workspaceId: "team" }))

@@ -1,4 +1,5 @@
 import { newLocalId } from "./localRepository";
+import { replaceNativeAttachmentUrls } from "./nativeAttachmentPath";
 import type { NativeAttachmentStore } from "./nativeAttachmentStore";
 import type { NativeDatabase } from "./nativeDatabase";
 
@@ -220,7 +221,7 @@ export async function migrateMobileLocalAccount(options: MigrationOptions): Prom
     // in this transaction, keeping both their local document and Outbox consistent.
     for (const { sourceId, payload, mutationId } of importedNotes) {
       if (typeof payload.content !== "string") continue;
-      const content = payload.content.replace(/\/(?:api|publicapi)\/attachments\/([\w-]+)/g,
+      const content = replaceNativeAttachmentUrls(payload.content).replace(/\/(?:api|publicapi)\/attachments\/([\w-]+)/g,
         (reference, id: string) => mapping.attachments[id] ? `/api/attachments/${mapping.attachments[id]}` : reference);
       if (content === payload.content) continue;
       payload.content = content;

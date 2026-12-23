@@ -46,5 +46,11 @@ test("Sync V2 binary HTTP uses valid framing and preserves every attachment byte
     const head = await fetch(url, { method: "HEAD", headers: { Authorization: "Bearer fixture-user" } });
     assert.equal(head.status, 200); assert.equal(head.headers.get("x-blob-size"), String(bytes.length)); assert.equal(head.headers.get("x-blob-hash"), hash);
     assert.equal((await fetch(url, { headers: { Authorization: "Bearer other-user" } })).status, 404);
+    // 上限跟随 MAX_ATTACHMENT_SIZE_MB，而不是写死的 100MB；413 带上限供手机提示和停止重试。
+    process.env.MAX_ATTACHMENT_SIZE_MB = "1";
+    const tooLarge = await fetch(url, { method: "PUT", headers: { Authorization: "Bearer fixture-user" }, body: new Uint8Array(1024 * 1024 + 1) });
+    assert.equal(tooLarge.status, 413);
+    assert.deepEqual(await tooLarge.json(), { error: "附件超出大小上限", code: "PAYLOAD_TOO_LARGE", maxSizeBytes: 1024 * 1024 });
+    delete process.env.MAX_ATTACHMENT_SIZE_MB;
   } finally { await new Promise<void>((resolve) => server.close(() => resolve())); schema.closeDb(); fs.rmSync(directory, { recursive: true, force: true }); }
 });

@@ -21,6 +21,10 @@ import type { NativeDatabase } from "../../frontend/src/lib/nativeDatabase";
 const serverUrl = process.argv[2];
 const token = process.argv[3];
 if (!serverUrl || !token) throw new Error("usage: three-end-android-client <serverUrl> <token>");
+// 本进程就是一台已登录的手机；引擎只在当前登录身份与本机数据所属账号一致时才发请求。
+Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+  getItem: (key: string) => key === "nowen-token" ? token : null, setItem: () => undefined, removeItem: () => undefined,
+} });
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-android-client-"));
 process.env.ELECTRON_USER_DATA = tmpDir;
