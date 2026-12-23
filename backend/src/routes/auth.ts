@@ -342,11 +342,14 @@ function issueDesktopLocalAuth(c: Context, userId: string) {
 
 function createManagedDesktopUser(userId: string, passwordHash: string): void {
   const db = getDb();
+  const email = "desktop@nowen-note.local";
   db.transaction(() => {
+    // 旧版本里改过名的本机账号仍占用这个邮箱，而邮箱不能重复：新账号留空，不改动那个账号。
+    const emailTaken = db.prepare("SELECT 1 FROM users WHERE email = ?").get(email);
     db.prepare(`
       INSERT INTO users (id, username, email, passwordHash, role, displayName)
-      VALUES (?, 'desktop', 'desktop@nowen-note.local', ?, 'admin', 'Local Desktop User')
-    `).run(userId, passwordHash);
+      VALUES (?, 'desktop', ?, ?, 'admin', 'Local Desktop User')
+    `).run(userId, emailTaken ? null : email, passwordHash);
     // This per-install identity can later bind an existing cloud account.
     markOnboardingHandled(db, userId);
   })();

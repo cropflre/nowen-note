@@ -186,3 +186,36 @@ test("desktop recovery re-enables, unlocks and re-promotes the managed account w
     "keep this note",
   );
 });
+
+test("desktop recovery recreates a missing account while a renamed one still holds the managed email", async () => {
+  const db = getDb();
+  const renamedId = desktop()!.id;
+  const recover = (header: string) => auth.request("/desktop/reset-local", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Nowen-Desktop-Secret": header },
+    body: JSON.stringify({ username: "desktop", password: secret }),
+  });
+  // Older versions let the managed account be renamed; its email stayed behind.
+  db.prepare("UPDATE users SET username = 'desktop-renamed', email = 'desktop@nowen-note.local' WHERE id = ?").run(renamedId);
+  const renamed = () => db.prepare("SELECT username, email, role, passwordHash, tokenVersion FROM users WHERE id = ?").get(renamedId);
+  const before = renamed();
+  const missing = await bootstrap();
+  assert.equal(missing.status, 409);
+  assert.equal((await missing.json() as any).code, "LOCAL_ACCOUNT_NOT_FOUND");
+
+  assert.equal((await recover("wrong-secret")).status, 403);
+  assert.equal(desktop(), undefined);
+
+  const recovery = await recover(secret);
+  assert.equal(recovery.status, 200);
+  assert.equal((await recovery.json() as any).user.username, "desktop");
+  assert.notEqual(desktop()?.id, renamedId);
+  assert.equal((await bootstrap()).status, 200);
+
+  // The renamed account keeps its identity, password, email and notes.
+  assert.deepEqual(renamed(), before);
+  assert.deepEqual(
+    db.prepare("SELECT userId, contentText FROM notes WHERE id = ?").get("issue-787-note"),
+    { userId: renamedId, contentText: "keep this note" },
+  );
+});
