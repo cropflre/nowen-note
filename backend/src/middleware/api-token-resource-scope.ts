@@ -1,5 +1,6 @@
 import type { Context, Next } from "hono";
 import { getDb } from "../db/schema";
+import { isEncryptedNoteFormat } from "../lib/encryptedNotes";
 import { canViewNoteThroughFolderPasswords } from "../lib/knowledgeTreePasswordAccess";
 import { unlockedFoldersOf } from "../services/folderUnlockRequirement";
 import { listKnowledgeTree } from "../services/knowledgeTree.js";
@@ -7,17 +8,14 @@ import { createHash } from "node:crypto";
 import { canManageResource, hasPermission, resolveNotePermission, resolveNotebookPermission } from "./acl";
 import { logAudit } from "../services/audit";
 import {
+  loadNotebookGrants,
   resolveTokenNotebookAccess,
   TOKEN_NOTEBOOK_SCOPE_HEADER,
   type TokenNotebookAccess,
 } from "../services/apiTokenNotebookAccess";
+import { attachmentNotebookIds, findUnreadableAttachment } from "../services/apiTokenAttachmentAccess";
 
 export type ApiTokenResourcePermission = "read" | "write";
-
-interface NotebookGrant {
-  notebookId: string;
-  level: number;
-}
 
 interface TokenAccessContext {
   tokenId: string;
@@ -47,33 +45,6 @@ class ApiTokenAccessError extends Error {
 
 function parseScopes(value: string | undefined): Set<string> {
   return new Set((value || "").split(",").map((item) => item.trim()).filter(Boolean));
-}
-
-function loadNotebookGrants(tokenId: string, includeDeleted = false): Map<string, number> {
-  const db = getDb();
-  const rows = db.prepare(`
-    WITH RECURSIVE scoped(id, level, recurse) AS (
-      SELECT
-        r.resourceId,
-        CASE WHEN r.permission = 'write' THEN 2 ELSE 1 END,
-        r.includeDescendants
-      FROM api_token_resources r
-      WHERE r.tokenId = ? AND r.resourceType = 'notebook'
-      UNION
-      SELECT
-        n.id,
-        scoped.level,
-        scoped.recurse
-      FROM notebooks n
-      JOIN scoped ON n.parentId = scoped.id
-      WHERE scoped.recurse = 1 AND (? = 1 OR n.isDeleted = 0)
-    )
-    SELECT id AS notebookId, MAX(level) AS level
-    FROM scoped
-    GROUP BY id
-  `).all(tokenId, includeDeleted ? 1 : 0) as NotebookGrant[];
-
-  return new Map(rows.map((row) => [row.notebookId, Number(row.level) || 1]));
 }
 
 function getContext(c: Context): TokenAccessContext | null {
@@ -194,37 +165,28 @@ function resolveNoteNotebookId(noteId: string): string | null {
   return row?.notebookId || null;
 }
 
-function resolveAttachmentNotebookIds(attachmentId: string): string[] {
-  const db = getDb();
-  const ids = new Set<string>();
-  const primary = db.prepare(`
-    SELECT n.notebookId
-    FROM attachments a
-    LEFT JOIN notes n ON n.id = a.noteId
-    WHERE a.id = ?
-  `).get(attachmentId) as { notebookId?: string | null } | undefined;
-  if (primary?.notebookId) ids.add(primary.notebookId);
-
-  try {
-    const refs = db.prepare(`
-      SELECT DISTINCT n.notebookId
-      FROM attachment_references ar
-      JOIN notes n ON n.id = ar.noteId
-      WHERE ar.attachmentId = ?
-    `).all(attachmentId) as Array<{ notebookId?: string | null }>;
-    for (const row of refs) if (row.notebookId) ids.add(row.notebookId);
-  } catch {
-    // 老数据库尚无 attachment_references 时，退回首次归属笔记。
-  }
-  return Array.from(ids);
-}
-
 function assertAttachment(ctx: TokenAccessContext, attachmentId: string, write = false): void {
-  const notebookIds = resolveAttachmentNotebookIds(attachmentId);
+  const notebookIds = attachmentNotebookIds(attachmentId);
   const allowed = write
     ? notebookIds.length > 0 && notebookIds.every((id) => canWrite(ctx, id))
     : notebookIds.some((id) => canRead(ctx, id));
   if (!allowed) throw new ApiTokenAccessError("附件不属于当前 API Token 的笔记本范围");
+}
+
+/** 写入的正文不能引入 Token 读不到的附件；stored 是目标笔记已有的正文。 */
+function assertMentionedAttachments(ctx: TokenAccessContext, text: string, stored = ""): void {
+  const attachmentId = findUnreadableAttachment(text, (notebookId) => canRead(ctx, notebookId), stored);
+  if (attachmentId) {
+    throw new ApiTokenAccessError(`正文引用了当前 API Token 无权读取的附件: ${attachmentId}`);
+  }
+}
+
+/** 笔记与块接口的请求体核对。直接检查原文，避免逐个接口解析字段时漏掉写入正文的字段。 */
+async function assertNoteBodyAttachments(c: Context, ctx: TokenAccessContext, noteId?: string): Promise<void> {
+  const stored = noteId
+    ? getDb().prepare("SELECT content FROM notes WHERE id = ?").pluck().get(noteId) as string | null | undefined
+    : "";
+  assertMentionedAttachments(ctx, await c.req.raw.clone().text(), stored || "");
 }
 
 function jsonResponse(body: unknown, status: number, source?: Headers): Response {
@@ -469,8 +431,15 @@ async function handleNotes(c: Context, next: Next, ctx: TokenAccessContext): Pro
         : body);
       return;
     }
-    const body = await c.req.raw.clone().json().catch(() => ({})) as { notebookId?: string };
+    const body = await c.req.raw.clone().json().catch(() => ({})) as {
+      notebookId?: string; workspaceId?: unknown; treeParentId?: unknown; contentFormat?: string;
+    };
     assertNotebook(ctx, body.notebookId, true);
+    if (isEncryptedNoteFormat(body.contentFormat)) {
+      // 加密笔记不看 notebookId，按 treeParentId 落位，没给就放到根目录。
+      assertTreeNodeForToken(ctx, String(body.treeParentId || ""), typeof body.workspaceId === "string" ? body.workspaceId : null, true);
+    }
+    await assertNoteBodyAttachments(c, ctx);
     await next();
     return;
   }
@@ -481,9 +450,16 @@ async function handleNotes(c: Context, next: Next, ctx: TokenAccessContext): Pro
   const noteId = decodeURIComponent(segments[2] || "");
   const write = method !== "GET" && method !== "HEAD";
   assertNotebook(ctx, resolveNoteNotebookId(noteId), write);
+  if (write && segments[3] === "yjs" && segments[4] === "subdocuments") {
+    // 协同增量是二进制，无法核对里面引用了哪些附件；Token 应使用普通的笔记或块接口。
+    throw new ApiTokenAccessError("restricted Token 不允许提交协同增量", "API_TOKEN_ENDPOINT_DENIED");
+  }
   if (write && method !== "DELETE") {
-    const body = await c.req.raw.clone().json().catch(() => ({})) as { notebookId?: string };
+    const body = await c.req.raw.clone().json().catch(() => ({})) as { notebookId?: string; targetNotebookId?: string };
     if (body.notebookId) assertNotebook(ctx, body.notebookId, true);
+    // 拆分笔记时，新笔记放进 targetNotebookId。
+    if (body.targetNotebookId) assertNotebook(ctx, body.targetNotebookId, true);
+    await assertNoteBodyAttachments(c, ctx, noteId);
   }
   await next();
   if (method === "GET" && segments[3] === "backlinks" && c.res.status >= 200 && c.res.status < 300) {
@@ -518,7 +494,9 @@ async function handleBlocks(c: Context, next: Next, ctx: TokenAccessContext): Pr
   }
   const noteId = segments[2] === "note" ? decodeURIComponent(segments[3] || "") : decodeURIComponent(segments[2] || "");
   if (!noteId) throw new ApiTokenAccessError("块接口缺少 noteId");
-  assertNotebook(ctx, resolveNoteNotebookId(noteId), !["GET", "HEAD"].includes(method));
+  const write = !["GET", "HEAD"].includes(method);
+  assertNotebook(ctx, resolveNoteNotebookId(noteId), write);
+  if (write) await assertNoteBodyAttachments(c, ctx, noteId);
   await next();
   if (method === "GET" && segments[4] === "backlinks" && c.res.status >= 200 && c.res.status < 300) {
     await replaceFilteredResponse(c, (body) => body && Array.isArray(body.backlinks)
@@ -653,7 +631,10 @@ async function handleFiles(c: Context, next: Next, ctx: TokenAccessContext): Pro
     await replaceFilteredResponse(c, (body) => {
       if (!body || !Array.isArray(body.items)) return body;
       const items = body.items.filter((item: any) => fileBelongsToScope(ctx, item));
-      return { ...body, items, total: items.length };
+      // 临时地址不用登录就能下载，必须跟着列表一起收窄。
+      const visible = new Set(items.map((item: any) => item.id));
+      const accessUrls = Object.fromEntries(Object.entries(body.accessUrls ?? {}).filter(([id]) => visible.has(id)));
+      return { ...body, items, accessUrls, total: items.length };
     });
     return;
   }
@@ -671,8 +652,11 @@ async function handleFiles(c: Context, next: Next, ctx: TokenAccessContext): Pro
       const references = Array.isArray(body.references)
         ? body.references.filter((item: any) => canRead(ctx, item?.notebookId))
         : body.references;
+      const diagramReferences = Array.isArray(body.diagramReferences)
+        ? body.diagramReferences.filter((item: any) => canRead(ctx, resolveMindmapAncestorNotebook(String(item?.id))))
+        : body.diagramReferences;
       const primaryNote = canRead(ctx, body.primaryNote?.notebookId) ? body.primaryNote : null;
-      return { ...body, primaryNote, references };
+      return { ...body, primaryNote, references, diagramReferences };
     });
   }
 }
@@ -695,6 +679,37 @@ async function handleAttachments(c: Context, next: Next, ctx: TokenAccessContext
     return;
   }
   throw new ApiTokenAccessError("restricted Token 不允许此附件操作");
+}
+
+/** 导入导出接口按整个账号工作；限定范围的 Token 只开放能落到授权笔记本的两个，其余一律拒绝。 */
+async function handleExport(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
+  const path = c.req.path.replace(/\/$/, "");
+  const method = c.req.method.toUpperCase();
+  if (path === "/api/export/notes" && method === "GET") {
+    await next();
+    await replaceFilteredResponse(c, (body) => Array.isArray(body)
+      ? body.filter((item) => canRead(ctx, item?.notebookId) && noteReadableByUser(ctx, item?.id))
+      : body);
+    return;
+  }
+  if (path === "/api/export/import" && method === "POST") {
+    const body = await c.req.raw.clone().json().catch(() => ({})) as { notebookId?: unknown; notebookName?: unknown };
+    let target = body.notebookId;
+    if (!target && typeof body.notebookName === "string" && body.notebookName.trim()) {
+      // 剪藏扩展没选笔记本时只传名称；与导入接口用同一条查询，找到的必须是已授权的那一个。
+      const workspaceId = (c.req.query("workspaceId") || "").trim();
+      target = getDb().prepare("SELECT id FROM notebooks WHERE userId = ? AND name = ? AND workspaceId IS ? AND isDeleted = 0")
+        .pluck().get(ctx.userId, body.notebookName.trim(), !workspaceId || workspaceId === "personal" ? null : workspaceId);
+    }
+    if (typeof target !== "string" || !target) {
+      throw new ApiTokenAccessError("restricted Token 导入笔记必须指定已授权的笔记本");
+    }
+    assertNotebook(ctx, target, true);
+    await assertNoteBodyAttachments(c, ctx);
+    await next();
+    return;
+  }
+  throw new ApiTokenAccessError("restricted Token 不允许整库导入导出", "API_TOKEN_ENDPOINT_DENIED");
 }
 
 async function handleTags(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
@@ -989,6 +1004,8 @@ async function handleTokenKnowledgeTree(c: Context, next: Next, ctx: TokenAccess
       assertTreeNodeForToken(ctx, body.parentId, workspaceId, true);
     }
     if (body.nodeType !== "folder") requireScope(ctx, "notes:write");
+    // 新建 Markdown 时标题会原样写进正文。
+    if (ctx.resourceMode === "restricted") assertMentionedAttachments(ctx, String(body.title ?? ""));
     if (typeof body.parentId === "string") {
       assertTreeMutationPrecondition(ctx, body.parentId, body, workspaceId);
     } else if ("expectedUpdatedAt" in body) {
@@ -1013,6 +1030,7 @@ async function handleTokenKnowledgeTree(c: Context, next: Next, ctx: TokenAccess
   if (method === "PATCH" && (typeof body.title !== "string" || !body.title.trim() || body.isExpanded !== undefined)) {
     throw new ApiTokenAccessError("MCP 仅允许修改非空目录标题", "API_TOKEN_ENDPOINT_DENIED");
   }
+  if (method === "PATCH" && ctx.resourceMode === "restricted") assertMentionedAttachments(ctx, String(body.title));
   if (method === "DELETE" && c.req.query("mode") === "promote") {
     throw new ApiTokenAccessError("MCP 禁止提升子节点的删除模式", "API_TOKEN_ENDPOINT_DENIED");
   }
@@ -1288,6 +1306,8 @@ async function handleTokenTasks(c: Context, next: Next, ctx: TokenAccessContext)
       || body.expectedTaskDescription !== (source.description || "")) {
       throw new ApiTokenAccessError("任务内容已变化，请重新预览详情", "MCP_TASK_VERSION_CONFLICT", 409);
     }
+    // 保存时会把正文提到的附件复制到目标笔记；请求里还带着任务原文用于比对，所以只查真正写入的正文。
+    if (ctx.resourceMode === "restricted") assertMentionedAttachments(ctx, String(body.description ?? ""));
     await next();
     return;
   }
@@ -1745,5 +1765,6 @@ async function dispatchTokenRequest(c: Context, next: Next, ctx: TokenAccessCont
   else if (c.req.path.startsWith("/api/attachments")) await handleAttachments(c, next, ctx);
   else if (c.req.path.startsWith("/api/tags")) await handleTags(c, next, ctx);
   else if (c.req.path === "/api/ai/ask" || c.req.path === "/api/ai/chat") await handleAi(c, next, ctx);
+  else if (c.req.path.startsWith("/api/export")) await handleExport(c, next, ctx);
   else await next();
 }

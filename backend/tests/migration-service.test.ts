@@ -230,6 +230,45 @@ test("a second token cannot borrow creator attachment/tag scopes or a target wit
   service.controlMigration(owner, job.id, "cancel");
 });
 
+test("DCC-006 a notebook-scoped token cannot import notes that link files it cannot read", async () => {
+  const tree = await import("../src/services/knowledgeTree");
+  const folder = (title: string) => tree.createKnowledgeChild({ actorUserId: owner.userId, workspaceId: null, parentId: null, nodeType: "folder", title, db });
+  const target = folder("Granted files"), hiddenFolder = folder("Hidden files"), tokenId = crypto.randomUUID();
+  const addFile = (notebookId: string) => {
+    const id = crypto.randomUUID(), noteId = crypto.randomUUID();
+    db.prepare("INSERT INTO notes(id,userId,notebookId,title,content,contentText) VALUES (?,?,?,'file owner','','')").run(noteId, owner.userId, notebookId);
+    db.prepare("INSERT INTO attachments(id,noteId,userId,filename,mimeType,size,path) VALUES (?,?,?,'file.pdf','application/pdf',1,?)").run(id, noteId, owner.userId, id);
+    return id;
+  };
+  const hidden = `[file](/api/attachments/${addFile(hiddenFolder.resourceId)})`, readable = `[file](/api/attachments/${addFile(target.resourceId)})`;
+  db.prepare("INSERT INTO api_tokens(id,userId,name,tokenHash,scopes,resourceMode) VALUES (?,?,?,? ,?,'restricted')").run(tokenId, owner.userId, "file boundary", crypto.randomUUID(), JSON.stringify(["export:import", "notes:read", "notes:write", "notebooks:write"]));
+  db.prepare("INSERT INTO api_token_resources(id,tokenId,resourceId,permission,includeDescendants) VALUES (?,?,?,'write',1)").run(crypto.randomUUID(), tokenId, target.resourceId);
+  const actor = { ...owner, tokenId }, targetNotebookId = target.resourceId;
+  const upload = (jobId: string) => {
+    const relative = `sources/${crypto.randomUUID()}/upload.md`, filename = path.join(service.migrationJobDirectory(jobId), relative);
+    fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, `# Uploaded\n\n${hidden}\n`);
+    service.beginMigrationUpload(actor, jobId);
+    service.finishMigrationUpload(actor, jobId, { filename: "upload.md", path: relative });
+  };
+
+  // The token's own job and a job the user created are both checked, whichever way the content arrives.
+  const own = service.createMigration(actor, { operationId: crypto.randomUUID(), source, targetNotebookId });
+  const users = create("Created by the user", { targetNotebookId });
+  for (const job of [own, users]) {
+    await assert.rejects(service.stageMigrationItems(actor, job.id, [note("hidden-file", hidden)]), { code: "API_TOKEN_RESOURCE_DENIED" });
+    assert.equal(service.getMigration(owner, job.id).counts.total, 0);
+    await service.stageMigrationItems(actor, job.id, [note("readable-file", readable)]);
+  }
+  assert.throws(() => upload(users.id), { code: "API_TOKEN_RESOURCE_DENIED" });
+  const uploaded = service.createMigration(actor, { operationId: crypto.randomUUID(), source: { platform: "files", exportId: crypto.randomUUID() }, targetNotebookId });
+  upload(uploaded.id);
+  const failed = await wait(uploaded.id); assert.equal(failed.status, "FAILED"); assert.equal(failed.error, "API_TOKEN_RESOURCE_DENIED"); assert.equal(failed.counts.total, 0);
+  // Users keep importing links to their own files.
+  const personal = create("User import");
+  await service.stageMigrationItems(owner, personal.id, [note("own-file", hidden)]);
+  for (const job of [own, users, personal]) service.controlMigration(owner, job.id, "cancel");
+});
+
 test("human preview preserves the creator token boundary for duplicate mappings (DCC-006)", async () => {
   const content = `outside duplicate ${crypto.randomUUID()}`;
   const existing = await run([note("outside-token", content)]);

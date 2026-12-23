@@ -9,6 +9,7 @@ import { deleteAttachmentObject, writeAttachmentObject } from "../services/attac
 import { sanitizeForImport } from "../lib/sanitizeHtml";
 import { createKnowledgeChild, KnowledgeTreeError } from "../services/knowledgeTree";
 import { canViewNoteThroughFolderPasswords, resolveUnlockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess";
+import { findAttachmentOutsideToken } from "../services/apiTokenAttachmentAccess";
 import { isWeixinVerificationPage, wechatArticleUrl, extractWeixinTitle, extractWeixinAuthor, extractWeixinPublishDate, extractWeixinContent, stripTags } from "../services/wechat-article-extractor.js";
 
 const app = new Hono();
@@ -357,6 +358,10 @@ app.post("/", async (c) => {
   const db = getDb();
   const noteId = uuid();
   const initialContent = header + sanitizedContent;
+  // 文章正文由外部网页决定，限定范围的 Token 不能借它引入自己读不到的附件。
+  if (findAttachmentOutsideToken(c.req.header("X-Api-Token-Id"), userId, initialContent)) {
+    return c.json({ error: "文章引用了 Token 无权读取的附件", code: "API_TOKEN_RESOURCE_DENIED" }, 403);
+  }
   try {
     db.transaction(() => {
       // 加号菜单显式传 null 表示根目录。旧版数据管理和 MCP 仍可按笔记本导入。

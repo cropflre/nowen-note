@@ -86,3 +86,31 @@ export function tokenNotebookScopeFromHeader(value: string | undefined): string[
   if (value == null) return undefined;
   return value.split(",").map((item) => item.trim()).filter(Boolean);
 }
+
+/** Token 授权表里保存的笔记本（含按授权展开的子笔记本）及级别；生效前还要与用户当前权限求交。 */
+export function loadNotebookGrants(tokenId: string, includeDeleted = false): Map<string, number> {
+  const db = getDb();
+  const rows = db.prepare(`
+    WITH RECURSIVE scoped(id, level, recurse) AS (
+      SELECT
+        r.resourceId,
+        CASE WHEN r.permission = 'write' THEN 2 ELSE 1 END,
+        r.includeDescendants
+      FROM api_token_resources r
+      WHERE r.tokenId = ? AND r.resourceType = 'notebook'
+      UNION
+      SELECT
+        n.id,
+        scoped.level,
+        scoped.recurse
+      FROM notebooks n
+      JOIN scoped ON n.parentId = scoped.id
+      WHERE scoped.recurse = 1 AND (? = 1 OR n.isDeleted = 0)
+    )
+    SELECT id AS notebookId, MAX(level) AS level
+    FROM scoped
+    GROUP BY id
+  `).all(tokenId, includeDeleted ? 1 : 0) as Array<{ notebookId: string; level: number }>;
+
+  return new Map(rows.map((row) => [row.notebookId, Number(row.level) || 1]));
+}

@@ -91,6 +91,26 @@ test("DCC-006 archive source and conversation access rejects foreign users, note
   assert.throws(() => service.ingestAIConversation(actor, capture(binding)), code("AI_SOURCE_NOT_AUTHORIZED"));
 });
 
+test("DCC-006 a notebook-scoped token cannot archive a conversation that links a file it cannot read", () => {
+  const binding = source(), tokenId = crypto.randomUUID(), hidden = crypto.randomUUID(), readable = crypto.randomUUID();
+  const addFile = (id: string, notebookId: string) => {
+    const noteId = crypto.randomUUID();
+    db.prepare("INSERT INTO notes(id,userId,notebookId,title,content,contentText) VALUES (?,?,?,'file owner','','')").run(noteId, actor.userId, notebookId);
+    db.prepare("INSERT INTO attachments(id,noteId,userId,filename,mimeType,size,path) VALUES (?,?,?,'file.pdf','application/pdf',1,?)").run(id, noteId, actor.userId, id);
+  };
+  const privateNotebook = crypto.randomUUID();
+  db.prepare("INSERT INTO notebooks(id,userId,name) VALUES (?,?,'not granted')").run(privateNotebook, actor.userId);
+  addFile(hidden, privateNotebook); addFile(readable, binding.notebookId);
+  db.prepare("INSERT INTO api_tokens(id,userId,name,tokenHash,scopes,resourceMode) VALUES (?,?,'fixture',?,?,'restricted')")
+    .run(tokenId, actor.userId, crypto.randomUUID(), JSON.stringify(["notes:read", "notes:write", "export:import"]));
+  db.prepare("INSERT INTO api_token_resources(tokenId,resourceType,resourceId,permission,includeDescendants) VALUES (?,'notebook',?,'write',0)").run(tokenId, binding.notebookId);
+  const linking = (id: string) => capture(binding, [message("msg-file", `[file](/api/attachments/${id})`)], { mode: "import" });
+  assert.throws(() => service.ingestAIConversation({ ...actor, tokenId }, linking(hidden)), code("API_TOKEN_RESOURCE_DENIED"));
+  assert.equal(service.listAIConversations(actor, { sourceId: binding.id }).total, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) FROM attachment_references WHERE attachmentId=?").pluck().get(hidden), 0);
+  assert.equal(service.ingestAIConversation({ ...actor, tokenId }, linking(readable)).persisted, true);
+});
+
 test("DCC-004 edited projection remains unchanged while raw revisions persist and rebuild creates a copy", () => {
   const binding = source(), first = service.ingestAIConversation(actor, capture(binding));
   db.prepare("UPDATE notes SET content='User edits remain',version=version+1 WHERE id=?").run(first.noteId);

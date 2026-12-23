@@ -19,6 +19,7 @@ import { authorizeSingleShareRequest, findSingleShareByToken } from "../services
 import { verifyLoginToken, verifyShareAccessToken } from "../lib/auth-security";
 import { hasScope, looksLikeApiToken, resolveApiToken } from "../lib/api-tokens";
 import { userSessionsRepository } from "../repositories";
+import { canTokenReadAttachment } from "../services/apiTokenAttachmentAccess";
 import {
   ensureStableFileShare,
   FileShareError,
@@ -162,6 +163,7 @@ function resolveVerifiedAttachmentUser(c: Context): string {
   if (looksLikeApiToken(token)) {
     const resolved = resolveApiToken(db, token, readClientIp(c));
     if (!resolved || !hasScope(resolved, "notes:read")) return "";
+    if (!canTokenReadAttachment(resolved.tokenId, resolved.userId, c.req.param("id") || "")) return "";
     const user = db
       .prepare("SELECT isDisabled FROM users WHERE id = ?")
       .get(resolved.userId) as { isDisabled: number } | undefined;

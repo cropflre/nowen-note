@@ -17,6 +17,7 @@ import { extractSearchableText } from "../lib/searchIndex.js";
 import { sanitizeForImport } from "../lib/sanitizeHtml.js";
 import { writeAttachmentObjectFromFile, deleteAttachmentObject, probeAttachmentStorage, readAttachmentRange, getAttachmentStorageInfo, ensureAttachmentsDir } from "./attachment-storage.js";
 import { notifySyncChanged } from "../sync/notify.js";
+import { findAttachmentOutsideToken, isRestrictedToken } from "./apiTokenAttachmentAccess.js";
 import { broadcastToUser } from "./realtime.js";
 import { logAudit } from "./audit.js";
 import { yFlush, yDestroyDoc } from "./yjs.js";
@@ -282,6 +283,10 @@ async function stage(actor: MigrationActor, job: JobRow, input: unknown[], fromA
     if (note.source.platform !== source.platform || note.source.exportId !== source.exportId) throw new MigrationError("MIGRATION_SOURCE_MISMATCH", "笔记来源与迁移任务不一致");
     if (note.contentFormat === "html") note.content = sanitizeForImport(note.content);
     requireExtraScopes(job, note, actor);
+    // 批准迁移的人在预览里看不到附件编号，限定范围的 Token 不能借导入引入它读不到的附件。
+    if ([job.tokenId, actor.tokenId].some((tokenId) => findAttachmentOutsideToken(tokenId, job.userId, note.content))) {
+      throw new MigrationError("API_TOKEN_RESOURCE_DENIED", "正文引用了 Token 无权读取的附件", 403);
+    }
     if (note.contentFormat === "html" || Object.keys(note.metadata).length) warnings(readJob(job.id), [
       ...(note.contentFormat === "html" ? ["HTML_SANITIZED; 已移除危险脚本与不支持的组件"] : []),
       ...(Object.keys(note.metadata).length ? ["SOURCE_METADATA_REPORTED_ONLY; 特殊属性不写入笔记，未迁移字段名列在报告中"] : []),
@@ -808,6 +813,10 @@ export function beginMigrationUpload(actor: MigrationActor, id: string): void {
 }
 export function finishMigrationUpload(actor: MigrationActor, id: string, upload: { filename: string; path: string; uploadId?: string }): void {
   const job = owned(actor, id, true); assertState(job, ["UPLOADING"]);
+  // 来源文件稍后按任务创建者的权限解析，限定范围的 Token 往别人的任务里上传会借到更大的权限。
+  if (actor.tokenId !== job.tokenId && isRestrictedToken(actor.tokenId)) {
+    throw new MigrationError("API_TOKEN_RESOURCE_DENIED", "Token 只能向自己创建的迁移任务上传来源文件", 403);
+  }
   fileFor(job, upload.path);
   prepare("INSERT INTO migration_uploads(id,jobId,filename,path) VALUES (?,?,?,?)").run(upload.uploadId || crypto.randomUUID(), id, upload.filename, upload.path);
   status(id, "SCANNING", ["UPLOADING"]); queueMigration(id);

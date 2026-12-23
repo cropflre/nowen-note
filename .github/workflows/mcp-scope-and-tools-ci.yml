@@ -27,6 +27,9 @@ on:
       - "frontend/src/components/TokenManagement.tsx"
       - "backend/src/middleware/api-token-resource-scope.ts"
       - "backend/tests/api-token-resource-scope.test.ts"
+      - "backend/src/services/apiTokenAttachmentAccess.ts"
+      - "backend/src/routes/attachments.ts"
+      - "backend/tests/api-token-attachment-boundary.test.ts"
       - "backend/tests/mcp-knowledge-tree-p0.test.ts"
       - "backend/tests/mcp-automation-p2.test.ts"
       - "backend/src/automation/workflowService.ts"
@@ -77,6 +80,9 @@ on:
       - "frontend/src/components/TokenManagement.tsx"
       - "backend/src/middleware/api-token-resource-scope.ts"
       - "backend/tests/api-token-resource-scope.test.ts"
+      - "backend/src/services/apiTokenAttachmentAccess.ts"
+      - "backend/src/routes/attachments.ts"
+      - "backend/tests/api-token-attachment-boundary.test.ts"
       - "backend/tests/mcp-knowledge-tree-p0.test.ts"
       - "backend/tests/mcp-automation-p2.test.ts"
       - "backend/src/automation/workflowService.ts"
@@ -168,7 +174,7 @@ jobs:
         env:
           NODE_ENV: test
       - name: Test PAT resource and task boundaries
-        run: node --import tsx --test tests/api-token-resource-scope.test.ts
+        run: node --import tsx --test tests/api-token-resource-scope.test.ts tests/api-token-attachment-boundary.test.ts
         working-directory: backend
         env:
           NODE_ENV: test

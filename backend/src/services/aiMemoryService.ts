@@ -10,6 +10,7 @@ import { syncReferences } from "../lib/attachmentRefs.js";
 import { rebuildBlockAuthorityStore } from "../lib/blockAuthorityStore.js";
 import { rebuildYjsSubdocumentsIfEnabled } from "./yjs-subdocuments.js";
 import { notifySyncChanged } from "../sync/notify.js";
+import { findAttachmentOutsideToken } from "./apiTokenAttachmentAccess.js";
 import { getYjsStats } from "./yjs.js";
 
 export type AIMemoryActor = { userId: string; tokenId?: string | null };
@@ -278,6 +279,8 @@ export function ingestAIConversation(actor: AIMemoryActor, input: unknown) {
   if (source.provider !== snapshot.provider || source.accountScope !== snapshot.accountScope) throw new AIMemoryError("AI_SOURCE_NOT_AUTHORIZED", "来源账号与当前授权不一致", 403);
   if (request.mode === "import") assertAIMemoryImportAccess(actor, source.id, true);
   else if (actor.tokenId && !isAIAssistantSource(source)) throw new AIMemoryError("AI_SOURCE_NOT_FOR_ASSISTANTS", "这个来源没有授权 AI 助手保存对话；请在「对话归档 → 连接与同步」中创建「AI 助手（MCP）」来源", 403);
+  // The archived text becomes a note that registers attachment links, so a scoped token must not smuggle in files it cannot read.
+  if (findAttachmentOutsideToken(actor.tokenId, actor.userId, JSON.stringify(snapshot))) throw new AIMemoryError("API_TOKEN_RESOURCE_DENIED", "对话中引用了 Token 无权读取的附件", 403);
   const entries = snapshot.messages.filter((message) => message.captureState !== "streaming").sort((a, b) => a.localSequence - b.localSequence);
   if (!entries.length) throw new AIMemoryError("AI_MESSAGE_PARSE_FAILED", "尚无稳定消息可保存");
   const seen = new Set<string>(), sequences = new Set<number>(), occurrences = new Map<string, number>();
