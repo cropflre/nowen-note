@@ -21,7 +21,7 @@
  *  - Enter 键：空高亮块内回车直接跳出到新段落（Umo addKeyboardShortcuts 逻辑）。
  */
 
-import { Node, mergeAttributes, wrappingInputRule } from "@tiptap/core";
+import { Node, mergeAttributes, wrappingInputRule, type NodeViewRenderer } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CalloutNodeView } from "./CalloutView";
 import type { CalloutType } from "./calloutTypes";
@@ -39,6 +39,29 @@ declare module "@tiptap/core" {
       insertCallout: (options?: { type?: CalloutType; icon?: string }) => ReturnType;
     };
   }
+}
+
+/** React mounts the wrapper and then relocates Tiptap's managed contentDOM. On mobile
+ * the default Tiptap childList heuristic mistakes this for a document edit and remounts
+ * the Callout repeatedly. Ignore only managed wrapper/content relocation, never actual
+ * editing, composition, selection or detached content. */
+export function createCalloutNodeView(): NodeViewRenderer {
+  const render = ReactNodeViewRenderer(CalloutNodeView, { attrs: ({ node }) => textBoxNodeViewAttrs(node) });
+  return props => {
+    const nodeView = render(props);
+    const ignoreMutation = nodeView.ignoreMutation?.bind(nodeView);
+    nodeView.ignoreMutation = mutation => {
+      const content = nodeView.contentDOM;
+      if (mutation.type === "childList" && content && nodeView.dom.contains(content)
+        && !content.contains(mutation.target)) {
+        const changed = [...mutation.addedNodes, ...mutation.removedNodes];
+        if (changed.length > 0 && changed.every(node => node === content
+          || (node instanceof HTMLElement && node.hasAttribute("data-node-view-wrapper")))) return true;
+      }
+      return ignoreMutation?.(mutation) ?? false;
+    };
+    return nodeView;
+  };
 }
 
 const Callout = Node.create({
@@ -194,7 +217,7 @@ const Callout = Node.create({
     // 交互式视图：左上角 emoji 可点击 → 弹出样式选择器（换色），
     // 内容区仍是可编辑的 ProseMirror 内容（NodeViewContent）。
     // 文本框在外层元素上浮动（ProseMirror 用外层元素计算光标与选中框）。
-    return ReactNodeViewRenderer(CalloutNodeView, { attrs: ({ node }) => textBoxNodeViewAttrs(node) });
+    return createCalloutNodeView();
   },
 });
 

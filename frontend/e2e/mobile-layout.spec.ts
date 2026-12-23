@@ -28,6 +28,51 @@ test.beforeAll(async ({ request }) => {
   tokens = await response.json();
 });
 
+// Mobile React NodeView regression: a collapsed/expanded toolbar was responsive, but
+// inserting the floating text box caused ProseMirror's mobile DOM observer to remount
+// the callout repeatedly and starved the JS event loop (including on Android WebView).
+test.describe("rich-text text box mobile interaction", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  for (const withTaskList of [false, true]) {
+    test(`text box inserts and stays editable (${withTaskList ? "after task list" : "empty paragraph"})`, async ({ page, request }) => {
+      const paragraph = { type: "paragraph" };
+      const content = withTaskList
+        ? [{ type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [{ type: "paragraph", content: [{ type: "text", text: "Keep task" }] }] }] }, paragraph]
+        : [paragraph];
+      const headers = { Authorization: `Bearer ${tokens.token}` };
+      const created = await request.post("/api/notes", { headers, data: {
+        title: "Text box regression", notebookId: "assets-qa-notebook", contentFormat: "tiptap-json", content: JSON.stringify({ type: "doc", content }),
+      } });
+      expect(created.status()).toBe(201);
+      const note = await created.json();
+      const version = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
+      await page.addInitScript(({ tokens, version }) => {
+        localStorage.setItem("nowen-token", tokens.token);
+        localStorage.setItem("nowen-refresh-token", tokens.refreshToken);
+        localStorage.setItem("i18nextLng", "zh-CN");
+        localStorage.setItem("nowen-seen-version", version);
+      }, { tokens, version });
+      await page.goto(`/notes/${note.id}`);
+      const editor = page.locator(".ProseMirror").filter({ visible: true });
+      await expect(editor).toBeVisible();
+      await editor.locator("p").last().tap();
+      const compact = page.locator('[data-mobile-editor-toolbar="compact"]');
+      await compact.getByRole("button", { name: "更多", exact: true }).tap();
+      const expanded = page.locator('[data-mobile-editor-toolbar="expanded"]');
+      const textBoxButton = expanded.locator("button").filter({ has: page.locator("svg.lucide-layout-panel-top") });
+      await textBoxButton.tap({ timeout: 5000 });
+      const box = editor.locator('[data-text-box="right"]');
+      await expect(box).toHaveCount(1, { timeout: 5000 });
+      await box.locator("[data-node-view-content-react] p").tap({ timeout: 5000 });
+      await page.keyboard.type("editable text box");
+      await expect(box).toContainText("editable text box");
+      if (withTaskList) await expect(editor).toContainText("Keep task");
+      // Require persistence, not merely a painted node: the managed content must still reparse real edits.
+      await expect.poll(async () => String((await (await request.get(`/api/notes/${note.id}`, { headers })).json()).content), { timeout: 15000 }).toContain("editable text box");
+    });
+  }
+});
+
 for (const width of [1600, 1024, 768, 800, 839]) {
   test(`All Notes honors standard layout and restores three columns (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
