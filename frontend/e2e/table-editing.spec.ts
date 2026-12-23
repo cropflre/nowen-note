@@ -67,6 +67,37 @@ async function openNote(page: Page, content: JsonNode[], options: { locked?: boo
 const grid = (page: Page) => rich(page).locator("table").evaluate((element) =>
   Array.from((element as HTMLTableElement).rows, (row) => Array.from(row.cells, (item) => item.textContent)));
 
+/** 正文里的各个块：表格写成二维数组，其余取文字。 */
+const blocks = (page: Page) => rich(page).evaluate((element) =>
+  (element as unknown as { editor: Editor }).editor.state.doc.content.content.map((node) => node.type.name === "table"
+    ? node.content.content.map((row) => row.content.content.map((item) => item.textContent))
+    : node.textContent));
+
+/** 点到这段文字的第 offset 个字后面。点击后编辑器稍晚才更新选区，没等到就粘贴会插到别处。 */
+async function clickText(page: Page, text: string, offset: number) {
+  const point = await rich(page).evaluate((element, target) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode() && walker.currentNode.textContent !== target.text);
+    const range = document.createRange();
+    range.setStart(walker.currentNode, target.offset);
+    const { x, y, height } = range.getClientRects()[0];
+    return { x, y: y + height / 2 };
+  }, { text, offset });
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(() => rich(page).evaluate((element) => {
+    const { empty, $from } = (element as unknown as { editor: Editor }).editor.state.selection;
+    return [empty, $from.parent.textContent, $from.parentOffset];
+  })).toEqual([true, text, offset]);
+}
+
+/** 用合成事件粘贴，不碰系统剪贴板。 */
+const paste = (page: Page, html: string, text: string) => rich(page).evaluate((element, content) => {
+  const data = new DataTransfer();
+  data.setData("text/html", content.html);
+  data.setData("text/plain", content.text);
+  element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+}, { html, text });
+
 async function dragSelect(page: Page, from: string, to: string) {
   const [a, b] = [await box(cell(page, from)), await box(cell(page, to))];
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
@@ -312,17 +343,49 @@ test("粘贴带合并单元格的表格，保存后仍保留合并", async ({ pa
     const { selection, doc } = (element as unknown as { editor: Editor }).editor.state;
     return selection.$from.index(0) === doc.childCount - 1;
   })).toBe(true);
-  await rich(page).evaluate((element) => {
-    const data = new DataTransfer();
-    data.setData("text/html", '<table><tr><th colspan="2">宽</th><td rowspan="2" style="background:#FFF2CC">高</td></tr><tr><td>甲</td><td>乙</td></tr></table>');
-    data.setData("text/plain", "宽\t高\n甲\t乙");
-    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  });
+  await paste(page, '<table><tr><th colspan="2">宽</th><td rowspan="2" style="background:#FFF2CC">高</td></tr><tr><td>甲</td><td>乙</td></tr></table>', "宽\t高\n甲\t乙");
   await expect(rich(page).locator("table")).toHaveCount(2);
   await expect.poll(async () => (await saved()).filter((node) => node.type === "table")[1]?.content![0].content!.map((item) => [item.attrs?.colspan, item.attrs?.rowspan, item.attrs?.backgroundColor ?? null]), { timeout: 15_000 })
     .toEqual([[2, 1, null], [1, 2, "#fff2cc"]]);
   await page.reload();
   await expect(rich(page).locator("table").nth(1).locator("th").first()).toHaveAttribute("colspan", "2", { timeout: 20_000 });
+});
+
+const PASTED = [["一", "二"], ["三", "四"]];
+const pasteGrid = (page: Page) => paste(page, "<table><tr><td>一</td><td>二</td></tr><tr><td>三</td><td>四</td></tr></table>", "一\t二\n三\t四");
+
+test("在段落里粘贴表格，光标后面的文字留在表格外，撤销一次恢复", async ({ page }) => {
+  const { saved } = await openNote(page, [paragraph("甲乙丙丁"), paragraph("下一段"), table(2, 2), paragraph("")]);
+  const [before, ...rest] = await blocks(page);
+  for (const [offset, expected] of [
+    [0, [PASTED, "甲乙丙丁"]],
+    [4, ["甲乙丙丁", PASTED]],
+    [2, ["甲乙", PASTED, "丙丁"]],
+  ] as const) {
+    await clickText(page, "甲乙丙丁", offset);
+    await pasteGrid(page);
+    await expect.poll(() => blocks(page)).toEqual([...expected, ...rest]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => blocks(page)).toEqual([before, ...rest]);
+  }
+
+  await clickText(page, "甲乙丙丁", 2);
+  await pasteGrid(page);
+  await page.keyboard.type("续");
+  await expect.poll(() => blocks(page)).toEqual(["甲乙", PASTED, "续丙丁", ...rest]);
+  await page.screenshot({ path: test.info().outputPath("paste-inside-paragraph.png") });
+  await expect.poll(async () => (await saved()).slice(0, 3).map((node) => node.type === "table" ? "table" : node.content?.[0].text), { timeout: 15_000 })
+    .toEqual(["甲乙", "table", "续丙丁"]);
+});
+
+test("光标在单元格里粘贴表格，从这一格起按格填入，不够时加行加列", async ({ page }) => {
+  await openNote(page, [...filler(1), table(2, 2), paragraph("")]);
+  await clickText(page, "R2C2", 2);
+  await pasteGrid(page);
+  await expect.poll(() => grid(page)).toEqual([["R1C1", "R1C2", ""], ["R2C1", "一", "二"], ["", "三", "四"]]);
+  await page.screenshot({ path: test.info().outputPath("paste-into-cells.png") });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => grid(page)).toEqual([["R1C1", "R1C2"], ["R2C1", "R2C2"]]);
 });
 
 test("横向滚动后仍能拖动行高，撤销一次恢复原高度", async ({ page }) => {

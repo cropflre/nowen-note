@@ -28,6 +28,7 @@ import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model";
 import { parseVideoUrl } from "@/components/VideoExtension";
 import { markdownToHtml } from "@/lib/contentFormat";
 import { sanitizeForPaste } from "@/lib/sanitizeHtml";
+import { closeTables, pasteIntoCells } from "@/components/tiptap/pasteTable";
 
 /* -------------------------------------------------------------------------- */
 /*  内联 mark 的 input / paste rule                                           */
@@ -319,10 +320,10 @@ export const InternalRichTextPasteHandler = Extension.create({
 
                 const parser = view.someProp("clipboardParser", (value: any) => value)
                   || ProseMirrorDOMParser.fromSchema(view.state.schema);
-                const slice = parser.parseSlice(dom, { preserveWhitespace: false });
-                if (!slice || slice.content.size === 0) return false;
+                const slice = closeTables(parser.parseSlice(dom, { preserveWhitespace: false }));
+                if (slice.content.size === 0) return false;
 
-                view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
+                if (!pasteIntoCells(view, event, slice)) view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
                 event.preventDefault();
                 return true;
               } catch (error) {

@@ -182,6 +182,7 @@ import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";
 import { getActiveListType, type ActiveListType } from "@/lib/activeListType";
 import { looksLikeMarkdown } from "./tiptap/pasteHtml";
+import { closeTables } from "./tiptap/pasteTable";
 import { toggleHeadingSmart } from "./tiptap/headingCommands";
 import { createKeyboardExtension } from "./tiptap/keyboardExtension";
 import { ToolbarButton, ToolbarDivider } from "./tiptap/ToolbarButton";
@@ -1846,7 +1847,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         const parser = ProseMirrorDOMParser.fromSchema(view.state.schema);
         const tempDiv = document.createElement("div");
         tempDiv.innerHTML = convertedHtml;
-        const slice = parser.parseSlice(tempDiv);
+        const slice = closeTables(parser.parseSlice(tempDiv));
         const docSize = view.state.doc.content.size;
         const safeFrom = Math.min(from, docSize);
         const safeTo = Math.min(to, docSize);
@@ -1888,7 +1889,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       const parser = ProseMirrorDOMParser.fromSchema(editor.state.schema);
       const tempDiv = document.createElement("div");
       tempDiv.innerHTML = convertedHtml;
-      const slice = parser.parseSlice(tempDiv);
+      const slice = closeTables(parser.parseSlice(tempDiv));
       const tr = editor.state.tr.replaceRange(from, to, slice).scrollIntoView();
       editor.view.dispatch(tr);
       editor.chain().focus().run();

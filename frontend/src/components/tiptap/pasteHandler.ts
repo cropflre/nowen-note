@@ -42,6 +42,7 @@ import {
   looksLikeMarkdown,
 } from "./pasteHtml";
 import { buildAttachmentLinkHtml } from "./attachmentLink";
+import { closeTables, pasteIntoCells } from "./pasteTable";
 import type { Setter } from "./bubbleTypes";
 
 export type NoteLinkMenuState = {
@@ -433,7 +434,7 @@ export function createPasteHandler({
                 console.log("[paste-diag] rtf-rescue normalized <img>=", finalImgs,
                   " stats=", normalized.imageStats);
               } catch {}
-              const slice = parser.parseSlice(tempDiv);
+              const slice = closeTables(parser.parseSlice(tempDiv));
               try {
                 let cnt = 0;
                 slice.content.descendants((n) => {
@@ -441,7 +442,7 @@ export function createPasteHandler({
                 });
                 console.log("[paste-diag] rtf-rescue PM slice image nodes=", cnt);
               } catch {}
-              dispatch(state.tr.replaceSelection(slice));
+              if (!pasteIntoCells(view, event, slice)) dispatch(view.state.tr.replaceSelection(slice));
 
               // 4) 插入已完成 —— 此刻先告诉用户"图片已粘贴"，随后
               //    进入后台上传阶段。分两条 toast 比挤在一条里流畅。
@@ -570,7 +571,7 @@ export function createPasteHandler({
               const parser = ProseMirrorDOMParser.fromSchema(view.state.schema);
               const tempDiv = document.createElement("div");
               tempDiv.innerHTML = convertedHtml;
-              const slice = parser.parseSlice(tempDiv);
+              const slice = closeTables(parser.parseSlice(tempDiv));
               const docSize = view.state.doc.content.size;
               view.dispatch(view.state.tr.replaceRange(Math.min(insertFrom, docSize), Math.min(insertTo, docSize), slice).scrollIntoView());
               showPasteToast("success", t("tiptap.markdownConvertSuccess"));
@@ -631,7 +632,7 @@ export function createPasteHandler({
               " stats=", normalized.imageStats,
               " firstSrcHead=", firstSrc.slice(0, 80));
           } catch {}
-          const slice = parser.parseSlice(tempDiv);
+          const slice = closeTables(parser.parseSlice(tempDiv));
           try {
             let imgCountInSlice = 0;
             slice.content.descendants((node) => {
@@ -639,7 +640,7 @@ export function createPasteHandler({
             });
             console.log("[paste-diag] PM slice image nodes=", imgCountInSlice);
           } catch {}
-          view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
+          if (!pasteIntoCells(view, event, slice)) view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
           const failedImages = normalized.imageStats.failed;
           if (failedImages > 0) {
             const msgKey = pastedHtmlIsWordSource || normalized.isWordSource

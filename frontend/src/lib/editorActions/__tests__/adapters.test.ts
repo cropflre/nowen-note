@@ -208,6 +208,13 @@ describe.each(editors)("%s editor action adapter", (_kind, create) => {
   });
 });
 
+it("tiptap keeps the text after a replaced selection out of the table that replaces it", () => {
+  const harness = tiptapHarness([{ type: "paragraph", text: "Hello wide world" }]);
+  harness.select("wide");
+  expect(captured(harness).apply("| A | B |\n| --- | --- |\n| 1 | 2 |", "replace")).toBe("applied");
+  expect(harness.text()).toBe("Hello \nA\nB\n1\n2\n world");
+});
+
 describe("encrypted regions are never sent or overwritten", () => {
   it("markdown refuses selections and insertion points inside an encrypted block", () => {
     const harness = markdownHarness(`Before\n\n${encryptedFence}\n\nAfter`);

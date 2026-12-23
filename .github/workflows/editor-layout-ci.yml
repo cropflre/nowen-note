@@ -8,6 +8,7 @@ on:
       - "release/**"
     paths:
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/MarkdownEnhancements.ts"
       - "frontend/src/components/tiptap/**"
       - "frontend/src/components/FontSizeExtension.ts"
       - "frontend/src/components/extensions/RichTextLayoutExtensions.ts"
@@ -30,7 +31,8 @@ on:
       - "frontend/src/lib/__tests__/tiptapBlockPatchLayoutAttrs.test.ts"
       - "frontend/src/components/__tests__/EditorLayoutUxGuard.test.ts"
       - "frontend/src/components/__tests__/TableResizeDialog.test.tsx"
-      - "frontend/src/components/__tests__/TiptapEditor.tableControls.test.tsx"
+      - "frontend/src/components/__tests__/TiptapEditor.aiAnchor.test.tsx"
+      - "frontend/src/components/__tests__/TiptapEditor.table*.test.tsx"
       - "frontend/src/lib/__tests__/editorBubbleSelection.test.ts"
       - "frontend/src/lib/__tests__/tableCellBackground.test.ts"
       - "frontend/e2e/table-editing.*"
@@ -42,6 +44,7 @@ on:
   pull_request:
     paths:
       - "frontend/src/components/TiptapEditor.tsx"
+      - "frontend/src/components/MarkdownEnhancements.ts"
       - "frontend/src/components/tiptap/**"
       - "frontend/src/components/FontSizeExtension.ts"
       - "frontend/src/components/extensions/RichTextLayoutExtensions.ts"
@@ -64,7 +67,8 @@ on:
       - "frontend/src/lib/__tests__/tiptapBlockPatchLayoutAttrs.test.ts"
       - "frontend/src/components/__tests__/EditorLayoutUxGuard.test.ts"
       - "frontend/src/components/__tests__/TableResizeDialog.test.tsx"
-      - "frontend/src/components/__tests__/TiptapEditor.tableControls.test.tsx"
+      - "frontend/src/components/__tests__/TiptapEditor.aiAnchor.test.tsx"
+      - "frontend/src/components/__tests__/TiptapEditor.table*.test.tsx"
       - "frontend/src/lib/__tests__/editorBubbleSelection.test.ts"
       - "frontend/src/lib/__tests__/tableCellBackground.test.ts"
       - "frontend/e2e/table-editing.*"
@@ -109,6 +113,8 @@ jobs:
           src/components/tiptap/__tests__/VerticalSelectionMenu.test.tsx
           src/components/__tests__/TableResizeDialog.test.tsx
           src/components/__tests__/TiptapEditor.tableControls.test.tsx
+          src/components/__tests__/TiptapEditor.tablePaste.test.tsx
+          src/components/__tests__/TiptapEditor.aiAnchor.test.tsx
       - name: Frontend typecheck
         run: npx tsc -b
 

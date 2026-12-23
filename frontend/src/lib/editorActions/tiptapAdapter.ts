@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { DOMParser as ProseMirrorDOMParser, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import { closeTables } from "@/components/tiptap/pasteTable";
 import { markdownToHtml, tiptapJsonToMarkdown } from "@/lib/contentFormat";
 import { isEncryptedBlockLanguage } from "@/lib/encryptedNotes/blockDocument";
 import { projectMarkdownForUser } from "@/lib/markdownUserContent";
@@ -117,7 +118,7 @@ export function createTiptapEditorActionAdapter(editor: Editor, getNoteId: () =>
               end = $from.after();
               tr.replaceRange(start, end, new Slice(parser.parse(body).content, 0, 0));
             } else {
-              tr.replaceRange(from, to, parser.parseSlice(body));
+              tr.replaceRange(from, to, closeTables(parser.parseSlice(body)));
             }
           }
           const caret = Math.min(tr.mapping.map(end, 1), tr.doc.content.size);

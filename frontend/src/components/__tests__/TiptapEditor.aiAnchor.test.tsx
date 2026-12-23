@@ -50,14 +50,14 @@ describe("Tiptap editor AI assistant writes only where it was opened", () => {
   const panel = () => document.body.querySelector(`[role="dialog"][aria-label="${i18n.t("ai.assistant")}"]`);
   const click = async (element: Element | undefined) => { expect(element).toBeDefined(); await act(async () => (element as HTMLElement).click()); await flush(); };
 
-  async function openAssistantOn(value: string) {
+  async function openAssistantOn(value: string, answer = "planet") {
     // jsdom does not focus contenteditable; the selection toolbar only opens for a focused editor.
     vi.spyOn(editor().view, "hasFocus").mockReturnValue(true);
     await act(async () => { editor().commands.setTextSelection({ from: find(value), to: find(value) + value.length }); });
     await flush();
     await click(button((element) => element.getAttribute("title") === i18n.t("agent.quickRewrite")));
     expect(panel()).not.toBeNull();
-    mocks.aiChat.mockImplementation(async (_action: string, _selected: string, _prompt: string, onChunk: (chunk: string) => void) => { onChunk("planet"); });
+    mocks.aiChat.mockImplementation(async (_action: string, _selected: string, _prompt: string, onChunk: (chunk: string) => void) => { onChunk(answer); });
     // 选区气泡里也有「润色」快捷按钮（转交编辑器 Agent），这里只点 AI 写作助手面板内的动作
     await click([...panel()!.querySelectorAll("button")].find((element) => element.textContent?.trim() === i18n.t("ai.actionPolish")));
     expect(byText(i18n.t("ai.replace"))).toBeDefined();
@@ -120,5 +120,11 @@ describe("Tiptap editor AI assistant writes only where it was opened", () => {
     const text = docText();
     expect(text).toMatch(/^Intro line\nHello.*planet.* world\nOutro line$/s);
     await vi.waitFor(() => expect(panel()).toBeNull());
+  });
+
+  it("keeps the text after the selection out of a generated table", async () => {
+    await openAssistantOn("Hello", "| A | B |\n| --- | --- |\n| 1 | 2 |");
+    await click(byText(i18n.t("ai.replace")));
+    expect(docText()).toMatch(/\nA\nB\n1\n2\n world\nOutro line$/);
   });
 });
