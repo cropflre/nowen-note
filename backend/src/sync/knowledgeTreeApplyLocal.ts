@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { prepareCached } from "../lib/preparedStatements.js";
 import { runWithOutboxSuppressed } from "./context.js";
 import { redactEntityId } from "./diagnostics.js";
 import { SyncError } from "./errors.js";
@@ -12,11 +13,11 @@ function hasPendingLocalTreeMutation(
   profileId?: string | null,
 ): boolean {
   if (profileId) {
-    return Boolean(db.prepare(`SELECT 1 FROM sync_outbox
+    return Boolean(prepareCached(db, `SELECT 1 FROM sync_outbox
       WHERE profileId = ? AND scopeKey = ? AND entityType = 'knowledge_tree_node' AND entityId = ?
         AND status IN ('pending', 'inflight', 'failed') LIMIT 1`).get(profileId, scopeKey, entityId));
   }
-  return Boolean(db.prepare(`SELECT 1 FROM sync_outbox
+  return Boolean(prepareCached(db, `SELECT 1 FROM sync_outbox
     WHERE scopeKey = ? AND entityType = 'knowledge_tree_node' AND entityId = ?
       AND status IN ('pending', 'inflight', 'failed') LIMIT 1`).get(scopeKey, entityId));
 }
@@ -96,16 +97,16 @@ export function applyKnowledgeTreeSnapshotLocal(
       };
       const table = tables[item.resourceType];
       const resource = item.resourceType === "file"
-        ? db.prepare(`SELECT 1 FROM attachments a JOIN notes n ON n.id = a.noteId
+        ? prepareCached(db, `SELECT 1 FROM attachments a JOIN notes n ON n.id = a.noteId
             WHERE a.id = ? AND a.workspaceId IS ? AND n.workspaceId IS ?
               AND (? IS NOT NULL OR a.userId = ?)`)
             .get(item.resourceId, workspaceId, workspaceId, workspaceId, userId)
-        : table && db.prepare(`SELECT 1 FROM ${table}
+        : table && prepareCached(db, `SELECT 1 FROM ${table}
             WHERE id = ? AND workspaceId IS ? AND (? IS NOT NULL OR userId = ?)`)
             .get(item.resourceId, workspaceId, workspaceId, userId);
       if (!resource) throw new SyncError("MISSING_DEPENDENCY", "知识树对应的业务资源尚未同步");
 
-      const existing = db.prepare(`SELECT resourceType, resourceId, scopeKey FROM knowledge_tree_nodes WHERE id = ?`)
+      const existing = prepareCached(db, `SELECT resourceType, resourceId, scopeKey FROM knowledge_tree_nodes WHERE id = ?`)
         .get(item.id) as { resourceType: string; resourceId: string; scopeKey: string } | undefined;
       if (existing && (existing.resourceType !== item.resourceType || existing.resourceId !== item.resourceId
         || existing.scopeKey !== treeScopeKey)) {
@@ -115,7 +116,7 @@ export function applyKnowledgeTreeSnapshotLocal(
         if (item.resourceType !== "file" && !options.allowMissingProjection) {
           throw new SyncError("MISSING_DEPENDENCY", "知识树业务投影尚未创建");
         }
-        db.prepare(`INSERT INTO knowledge_tree_nodes
+        prepareCached(db, `INSERT INTO knowledge_tree_nodes
           (id, userId, workspaceId, scopeKey, parentId, nodeType, resourceType,
            resourceId, sortOrder, isDeleted, deletedAt, createdAt, updatedAt)
           VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 0, 0, NULL, ?, ?)`).run(
@@ -123,7 +124,7 @@ export function applyKnowledgeTreeSnapshotLocal(
           item.createdAt, item.updatedAt,
         );
       }
-      db.prepare("UPDATE knowledge_tree_nodes SET isDeleted = 0, deletedAt = NULL WHERE id = ?")
+      prepareCached(db, "UPDATE knowledge_tree_nodes SET isDeleted = 0, deletedAt = NULL WHERE id = ?")
         .run(item.id);
     }
 
@@ -131,12 +132,12 @@ export function applyKnowledgeTreeSnapshotLocal(
     const tempRestoredIds = new Set<string>();
     for (const item of parsed) {
       if (item.isDeleted === 1 && item.parentId && !seen.has(item.parentId) && !tempRestoredIds.has(item.parentId)) {
-        const parent = db.prepare(`SELECT id, scopeKey, isDeleted, deletedAt FROM knowledge_tree_nodes WHERE id = ?`)
+        const parent = prepareCached(db, `SELECT id, scopeKey, isDeleted, deletedAt FROM knowledge_tree_nodes WHERE id = ?`)
           .get(item.parentId) as { id: string; scopeKey: string; isDeleted: number; deletedAt: string | null } | undefined;
         if (parent && parent.scopeKey === treeScopeKey && parent.isDeleted === 1) {
           tempRestoredIds.add(parent.id);
           tempRestoredDeletedParents.push({ id: parent.id, deletedAt: parent.deletedAt });
-          db.prepare("UPDATE knowledge_tree_nodes SET isDeleted = 0, deletedAt = NULL WHERE id = ?")
+          prepareCached(db, "UPDATE knowledge_tree_nodes SET isDeleted = 0, deletedAt = NULL WHERE id = ?")
             .run(parent.id);
         }
       }
@@ -145,7 +146,7 @@ export function applyKnowledgeTreeSnapshotLocal(
     const placed = new Set<string>();
     for (const item of parsed) {
       if (item.parentId) {
-        const parent = db.prepare(`SELECT scopeKey, isDeleted FROM knowledge_tree_nodes WHERE id = ?`)
+        const parent = prepareCached(db, `SELECT scopeKey, isDeleted FROM knowledge_tree_nodes WHERE id = ?`)
           .get(item.parentId) as { scopeKey: string; isDeleted: number } | undefined;
         const allowsDeletedParent = item.isDeleted === 1;
         if (!parent || parent.scopeKey !== treeScopeKey
@@ -154,19 +155,19 @@ export function applyKnowledgeTreeSnapshotLocal(
           throw new SyncError("MISSING_DEPENDENCY", "知识树快照父节点未就绪或顺序错误");
         }
       }
-      db.prepare(`UPDATE knowledge_tree_nodes
+      prepareCached(db, `UPDATE knowledge_tree_nodes
         SET parentId = ?, sortOrder = ?, nodeType = ?, updatedAt = ? WHERE id = ?`)
         .run(item.parentId, item.sortOrder, item.nodeType, item.updatedAt, item.id);
       placed.add(item.id);
     }
     for (const item of [...parsed].reverse()) {
       if (item.isDeleted) {
-        db.prepare("UPDATE knowledge_tree_nodes SET isDeleted = 1, deletedAt = ? WHERE id = ?")
+        prepareCached(db, "UPDATE knowledge_tree_nodes SET isDeleted = 1, deletedAt = ? WHERE id = ?")
           .run(item.deletedAt, item.id);
       }
     }
     for (const parent of tempRestoredDeletedParents) {
-      db.prepare("UPDATE knowledge_tree_nodes SET isDeleted = 1, deletedAt = ? WHERE id = ?")
+      prepareCached(db, "UPDATE knowledge_tree_nodes SET isDeleted = 1, deletedAt = ? WHERE id = ?")
         .run(parent.deletedAt, parent.id);
     }
   }))());
@@ -193,7 +194,7 @@ export function applyKnowledgeTreeChangesLocal(
     while (remaining.size > 0) {
       let progressed = false;
       for (const item of remaining.values()) {
-        const child = db.prepare("SELECT id FROM knowledge_tree_nodes WHERE parentId = ? LIMIT 1")
+        const child = prepareCached(db, "SELECT id FROM knowledge_tree_nodes WHERE parentId = ? LIMIT 1")
           .get(item.entityId) as { id: string } | undefined;
         if (child && remaining.has(child.id)) continue;
         if (child) {
@@ -207,7 +208,7 @@ export function applyKnowledgeTreeChangesLocal(
             reason: "PENDING_LOCAL_TREE_OUTBOX",
           });
         }
-        db.prepare("DELETE FROM knowledge_tree_nodes WHERE id = ? AND scopeKey = ?")
+        prepareCached(db, "DELETE FROM knowledge_tree_nodes WHERE id = ? AND scopeKey = ?")
           .run(item.entityId, treeScopeKey);
         remaining.delete(item.entityId);
         progressed = true;

@@ -242,20 +242,40 @@ export function markBootstrapReady(
  *
  * 只读个人空间（workspaceId IS NULL）—— 与 Sync V2 第一版范围一致。
  * 分实体类型返回，便于按依赖顺序上传。
+ *
+ * entityIds：只读这些实体。首次下载每页都要核对本机状态，每次读整张表会让总耗时按篇数的平方增长。
  */
 export function readLocalState(
   db: Database.Database,
   userId: string,
   entityType: SyncEntityType,
+  entityIds?: readonly string[],
+): RemoteEntityPayload[] {
+  const wanted = entityIds && new Set(entityIds);
+  // 标签关联和收藏的 ID 由两段拼成，按其中的笔记 ID 取出后再核对完整 ID。
+  const keys = entityType === "note_tag" ? entityIds?.map((id) => id.split(":")[0])
+    : entityType === "favorite" ? entityIds?.map((id) => id.split(":").at(-1)!)
+      : entityIds;
+  const only = (column: string) => keys ? `AND ${column} IN (SELECT value FROM json_each(?))` : "";
+  const args = keys ? [userId, JSON.stringify(keys)] : [userId];
+  const items = readLocalRows(db, entityType, only, args);
+  return wanted ? items.filter((item) => wanted.has(item.entityId)) : items;
+}
+
+function readLocalRows(
+  db: Database.Database,
+  entityType: SyncEntityType,
+  only: (column: string) => string,
+  args: string[],
 ): RemoteEntityPayload[] {
   switch (entityType) {
     case "notebook":
       return (db.prepare(`
         SELECT id, parentId, name, description, icon, color, sortOrder,
                isExpanded, isDeleted, deletedAt, createdAt
-        FROM notebooks WHERE userId = ? AND workspaceId IS NULL
+        FROM notebooks WHERE userId = ? AND workspaceId IS NULL ${only("id")}
         ORDER BY createdAt ASC
-      `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
+      `).all(...args) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "notebook" as const,
         operation: "upsert" as const,
         entityId: String(r.id),
@@ -265,9 +285,9 @@ export function readLocalState(
     case "tag":
       return (db.prepare(`
         SELECT id, name, color, createdAt
-        FROM tags WHERE userId = ? AND workspaceId IS NULL
+        FROM tags WHERE userId = ? AND workspaceId IS NULL ${only("id")}
         ORDER BY createdAt ASC
-      `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
+      `).all(...args) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "tag" as const,
         operation: "upsert" as const,
         entityId: String(r.id),
@@ -279,9 +299,9 @@ export function readLocalState(
         SELECT id, notebookId, title, content, contentText, contentFormat, note_type,
                isPinned, isFavorite, isLocked, isArchived, isTrashed,
                trashedAt, themeId, sortOrder, version, createdAt
-        FROM notes WHERE userId = ? AND workspaceId IS NULL
+        FROM notes WHERE userId = ? AND workspaceId IS NULL ${only("id")}
         ORDER BY createdAt ASC
-      `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
+      `).all(...args) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "note" as const,
         operation: "upsert" as const,
         entityId: String(r.id),
@@ -293,8 +313,8 @@ export function readLocalState(
       return (db.prepare(`
         SELECT nt.noteId, nt.tagId FROM note_tags nt
         JOIN notes n ON n.id = nt.noteId
-        WHERE n.userId = ? AND n.workspaceId IS NULL
-      `).all(userId) as Array<{ noteId: string; tagId: string }>).map((r) => ({
+        WHERE n.userId = ? AND n.workspaceId IS NULL ${only("nt.noteId")}
+      `).all(...args) as Array<{ noteId: string; tagId: string }>).map((r) => ({
         entityType: "note_tag" as const,
         operation: "upsert" as const,
         entityId: `${r.noteId}:${r.tagId}`,
@@ -304,8 +324,8 @@ export function readLocalState(
     case "favorite":
       return (db.prepare(`
         SELECT userId, noteId FROM favorites
-        WHERE userId = ? AND workspaceId IS NULL
-      `).all(userId) as Array<{ userId: string; noteId: string }>).map((r) => ({
+        WHERE userId = ? AND workspaceId IS NULL ${only("noteId")}
+      `).all(...args) as Array<{ userId: string; noteId: string }>).map((r) => ({
         entityType: "favorite" as const,
         operation: "upsert" as const,
         entityId: `${r.userId}:${r.noteId}`,
@@ -316,8 +336,8 @@ export function readLocalState(
       // 只上传元数据，绝不含 path（服务器本机路径对其他设备无意义）。
       return (db.prepare(`
         SELECT id, noteId, filename, mimeType, size, hash, uploadSource
-        FROM attachments WHERE userId = ? AND workspaceId IS NULL
-      `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
+        FROM attachments WHERE userId = ? AND workspaceId IS NULL ${only("id")}
+      `).all(...args) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "attachment" as const,
         operation: "upsert" as const,
         entityId: String(r.id),
@@ -328,9 +348,9 @@ export function readLocalState(
       return (db.prepare(`
         SELECT id, title, isCompleted, completedAt, archivedAt, description, dueAt, startDate, projectId, status, priority, dueDate,
                noteId, parentId, sortOrder, createdAt, updatedAt, repeatRule, repeatInterval, repeatEndDate, repeatGroupId, repeatGeneratedFromId, repeatNextGeneratedId, repeatEndCount, repeatSequenceIndex, repeatRuleJson
-        FROM tasks WHERE userId = ? AND workspaceId IS NULL
+        FROM tasks WHERE userId = ? AND workspaceId IS NULL ${only("id")}
         ORDER BY createdAt ASC
-      `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
+      `).all(...args) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "task" as const,
         operation: "upsert" as const,
         entityId: String(r.id),
@@ -342,9 +362,9 @@ export function readLocalState(
         SELECT r.id, r.taskId, r.offsetMinutes, r.enabled, r.createdAt
         FROM task_reminders r
         JOIN tasks t ON t.id = r.taskId
-        WHERE r.userId = ? AND t.workspaceId IS NULL
+        WHERE r.userId = ? AND t.workspaceId IS NULL ${only("r.id")}
         ORDER BY r.createdAt ASC
-      `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
+      `).all(...args) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "task_reminder" as const,
         operation: "upsert" as const,
         entityId: String(r.id),
@@ -354,9 +374,9 @@ export function readLocalState(
     case "diary":
       return (db.prepare(`
         SELECT id, contentText, mood, images, media, attachments, createdAt
-        FROM diaries WHERE userId = ? AND workspaceId IS NULL
+        FROM diaries WHERE userId = ? AND workspaceId IS NULL ${only("id")}
         ORDER BY createdAt ASC
-      `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
+      `).all(...args) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "diary" as const,
         operation: "upsert" as const,
         entityId: String(r.id),
@@ -366,9 +386,9 @@ export function readLocalState(
     case "mindmap":
       return (db.prepare(`
         SELECT id, title, data, createdAt, updatedAt
-        FROM mindmaps WHERE userId = ? AND workspaceId IS NULL
+        FROM mindmaps WHERE userId = ? AND workspaceId IS NULL ${only("id")}
         ORDER BY createdAt ASC
-      `).all(userId) as Array<Record<string, unknown>>).map((r) => ({
+      `).all(...args) as Array<Record<string, unknown>>).map((r) => ({
         entityType: "mindmap" as const,
         operation: "upsert" as const,
         entityId: String(r.id),
@@ -378,6 +398,24 @@ export function readLocalState(
     default:
       return [];
   }
+}
+
+const LOCAL_ID_SOURCES: Record<SyncEntityType, string> = {
+  notebook: "id FROM notebooks WHERE userId = ? AND workspaceId IS NULL",
+  tag: "id FROM tags WHERE userId = ? AND workspaceId IS NULL",
+  note: "id FROM notes WHERE userId = ? AND workspaceId IS NULL",
+  note_tag: "nt.noteId || ':' || nt.tagId AS id FROM note_tags nt JOIN notes n ON n.id = nt.noteId WHERE n.userId = ? AND n.workspaceId IS NULL",
+  favorite: "userId || ':' || noteId AS id FROM favorites WHERE userId = ? AND workspaceId IS NULL",
+  attachment: "id FROM attachments WHERE userId = ? AND workspaceId IS NULL",
+  task: "id FROM tasks WHERE userId = ? AND workspaceId IS NULL",
+  task_reminder: "r.id FROM task_reminders r JOIN tasks t ON t.id = r.taskId WHERE r.userId = ? AND t.workspaceId IS NULL",
+  diary: "id FROM diaries WHERE userId = ? AND workspaceId IS NULL",
+  mindmap: "id FROM mindmaps WHERE userId = ? AND workspaceId IS NULL",
+};
+
+/** 本机个人空间里某类实体的全部 ID。只为找出少数几条时，不必把整库正文读进内存。 */
+export function listLocalIds(db: Database.Database, userId: string, entityType: SyncEntityType): string[] {
+  return (db.prepare(`SELECT ${LOCAL_ID_SOURCES[entityType]}`).all(userId) as Array<{ id: string }>).map((row) => row.id);
 }
 
 /** 本地个人空间是否为空 —— 决定走"下载"还是"合并"。 */
@@ -867,7 +905,7 @@ export async function runBootstrap(
             if (batch.length === 0) continue;
             const result = applyRemoteChanges(db, batch, { userId, profileId });
             for (const item of result.pendingConflicts) {
-              const local = readLocalState(db, userId, item.entityType).find(row => row.entityId === item.entityId);
+              const [local] = readLocalState(db, userId, item.entityType, [item.entityId]);
               recordConflict(db, { profileId, entityType: item.entityType, entityId: item.entityId,
                 localPayload: local?.payload ?? null, remotePayload: item.payload ?? { __delete: true }, basePayload: null,
                 localVersion: Number(local?.payload?.version) || null, remoteVersion: Number(item.payload?.version) || null });

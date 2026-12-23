@@ -52,6 +52,7 @@ import type Database from "better-sqlite3";
 import { attachmentReferencesRepository } from "../repositories";
 import { logSyncWarn } from "../sync/log";
 import { isEncryptedNoteFormat } from "./encryptedNotes";
+import { prepareCached } from "./preparedStatements";
 
 // 严格 UUID v4 形态：8-4-4-4-12 hex
 // 大小写不敏感（部分客户端可能小写化，但生成端是小写，这里兼顾）。
@@ -152,11 +153,11 @@ export function syncReferencesFromSync(
   if (isEncryptedNoteFormat(contentFormat)) return;
   indexWithoutBlockingSync(noteId, () => {
     const current = extractAttachmentIdsFromContent(content);
-    const add = db.prepare(ADD_REFERENCE_SQL);
+    const add = prepareCached(db, ADD_REFERENCE_SQL);
     for (const id of current) add.run(id, noteId);
     if (/nowen-encrypted/i.test(content)) return;
-    const remove = db.prepare("DELETE FROM attachment_references WHERE attachmentId = ? AND noteId = ?");
-    const stored = db.prepare("SELECT attachmentId FROM attachment_references WHERE noteId = ?").all(noteId) as { attachmentId: string }[];
+    const remove = prepareCached(db, "DELETE FROM attachment_references WHERE attachmentId = ? AND noteId = ?");
+    const stored = prepareCached(db, "SELECT attachmentId FROM attachment_references WHERE noteId = ?").all(noteId) as { attachmentId: string }[];
     for (const { attachmentId } of stored) if (!current.has(attachmentId.toLowerCase())) remove.run(attachmentId, noteId);
   });
 }

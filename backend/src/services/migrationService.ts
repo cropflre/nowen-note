@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import type Database from "better-sqlite3";
 import { getDb } from "../db/schema.js";
+import { prepareCached } from "../lib/preparedStatements.js";
 import { hasPermission, resolveNotebookPermission, getUserWorkspaceRole, hasRole, isSystemAdmin } from "../middleware/acl.js";
 import { createKnowledgeChild, deleteKnowledgeNode } from "./knowledgeTree.js";
 import { resolveKnowledgeNodeAccess } from "./knowledgeCapabilities.js";
@@ -61,15 +61,7 @@ const hash = (value: string) => crypto.createHash("sha256").update(value).digest
 const stagingBytes = new Map<string, number>();
 function parse<T>(value: string): T { return JSON.parse(value) as T; }
 // Thousands of short-lived native SQLite statements otherwise outlive their tiny JS wrappers.
-const queryCache = new WeakMap<Database.Database, Map<string, Database.Statement<unknown[]>>>();
-function prepare(sql: string) {
-  const connection = getDb();
-  let cache = queryCache.get(connection);
-  if (!cache) { cache = new Map(); queryCache.set(connection, cache); }
-  let statement = cache.get(sql);
-  if (!statement) { statement = connection.prepare<unknown[]>(sql); cache.set(sql, statement); }
-  return statement;
-}
+const prepare = (sql: string) => prepareCached(getDb(), sql);
 const LOCAL_SOURCE_MANIFEST = ".desktop-local-source.json";
 
 export function isDesktopLocalImportEnabled(): boolean {

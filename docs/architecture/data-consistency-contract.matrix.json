@@ -196,7 +196,8 @@
         { "file": "frontend/src/lib/__tests__/pluginEditorContent.test.ts", "case": "DCC-002: a plugin node without a rule goes through Markdown as a placeholder and is restored on load" },
         { "file": "frontend/src/components/__tests__/PluginRichTextGate.test.tsx", "case": "DCC-002: offers a reload when plugin extensions change, and rebuilds only when nothing would be lost" },
         { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-002: local attachment changes carry the upload source to the server" },
-        { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward lets the open editor save pending input before leaving its note" }
+        { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward lets the open editor save pending input before leaving its note" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-002: favourites downloaded from another account id are not queued for upload again" }
       ]
     },
     {
@@ -474,7 +475,8 @@
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a file trashed on the web can be restored from a desktop" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a desktop permanent delete does not destroy a file another device restored" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: removing an image on a desktop and then trashing it is not refused by the server reference index" },
-        { "file": "backend/tests/sync-conflict-ux-reliability.test.ts", "case": "DCC-004: repeating keep-both on an already resolved conflict does not save a second copy" }
+        { "file": "backend/tests/sync-conflict-ux-reliability.test.ts", "case": "DCC-004: repeating keep-both on an already resolved conflict does not save a second copy" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-004: a note edited on both sides before the folders are bound keeps the local text and one conflict" }
       ]
     },
     {
@@ -543,7 +545,12 @@
         { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: workspace restricted folder never leaks to unauthorized member and child-allow note does not crash SyncEngine with FOREIGN KEY" },
         { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005: incremental runPull resolves missing notebook and parent chain when a note in changes page 1 moves to a notebook created in page 2" },
         { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005: client tolerates legacy <=1.6.4 server omitting workspace root container while still failing closed on genuinely missing notebooks with sanitized parentId diagnostic" },
-        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: legacy POST/PUT /api/notes keeps personal shared notebook ownership aligned and blocks cross-owner personal moves" }
+        { "file": "backend/tests/sync-v2-note-foreign-key-integrity.test.ts", "case": "DCC-005 / DCC-006: legacy POST/PUT /api/notes keeps personal shared notebook ownership aligned and blocks cross-owner personal moves" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: the first download fetches each note body once and still binds the tree and attachment folders" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: notes added or deleted on the server during the first download do not fail its completeness check" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: a note that never arrived still fails the completeness check" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: attachment folders are bound only at a position whose changes are already saved locally" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: a larger page of notes compiles no extra statements, and one failing note undoes the whole page" }
       ]
     },
     {
@@ -819,7 +826,8 @@
         { "file": "backend/tests/diary-file-attachments.test.ts", "case": "workspace diary attachments follow membership and the diaries switch" },
         { "file": "frontend/src/lib/__tests__/diaryMediaAccess.test.ts", "case": "时间线下发的地址用于展示，退出登录后丢弃" },
         { "file": "backend/tests/sync-v2-profile-outbox-isolation.test.ts", "case": "DCC-006: disabled profile outbox mutations do not block active profile tree apply, note pull, tag merge, or engine sync" },
-        { "file": "frontend/src/components/__tests__/RecoveredPhotoPrompt.test.tsx", "case": "DCC-006: 换了账号不显示上一个人拍的照片，换回来才显示；网页版不询问原生插件" }
+        { "file": "frontend/src/components/__tests__/RecoveredPhotoPrompt.test.tsx", "case": "DCC-006: 换了账号不显示上一个人拍的照片，换回来才显示；网页版不询问原生插件" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-006: asking for ids only returns the same entities as the full snapshot and hides what a member may not see" }
       ]
     },
     {
@@ -978,7 +986,8 @@
         { "file": "backend/tests/roundtrip-import-batches.test.ts", "case": "DCC-007: 导入的附件已被别的笔记使用时不能撤销导入" },
         { "file": "backend/tests/roundtrip-import-batches.test.ts", "case": "DCC-007: 撤销导入时，与别的附件共用的文件保留" },
         { "file": "backend/tests/roundtrip-import-batches.test.ts", "case": "DCC-007: 备份包再次同步时，来源已去掉、但别的笔记正在用的附件保留" },
-        { "file": "backend/tests/wechat-favorites-import.test.ts", "case": "DCC-007: 重新导入更新收藏时，别的笔记正在用的旧附件保留" }
+        { "file": "backend/tests/wechat-favorites-import.test.ts", "case": "DCC-007: 重新导入更新收藏时，别的笔记正在用的旧附件保留" },
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-007: a note deleted on the server during the first download is not uploaded again as a new note" }
       ]
     },
     {

@@ -71,6 +71,25 @@ export function prepareKnowledgeTreeSnapshot(
     }
     return true;
   };
+  // 分页时每一页都要重新核对整棵树：按类型一次取回本作用域的业务 ID，不逐节点编译和执行语句。
+  const resourceIds = new Map<string, Set<string>>();
+  const fileResource = db.prepare(`SELECT 1 FROM attachments a JOIN notes n ON n.id = a.noteId
+    WHERE a.id = ? AND a.workspaceId IS ? AND n.workspaceId IS ?
+      AND (? IS NOT NULL OR a.userId = ?)`);
+  const resourceExists = (row: TreeRow): boolean => {
+    if (row.resourceType === "file") {
+      return Boolean(fileResource.get(row.resourceId, workspaceId, workspaceId, workspaceId, userId));
+    }
+    const table = { notebook: "notebooks", note: "notes", mindmap: "mindmaps" }[row.resourceType];
+    if (!table) return false;
+    let ids = resourceIds.get(table);
+    if (!ids) {
+      ids = new Set((db.prepare(`SELECT id FROM ${table} WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?)`)
+        .all(workspaceId, workspaceId, userId) as Array<{ id: string }>).map((resource) => resource.id));
+      resourceIds.set(table, ids);
+    }
+    return ids.has(row.resourceId);
+  };
   const ordered: TreeRow[] = [];
   const state = new Map<string, "visiting" | "done">();
   const visit = (row: TreeRow): void => {
@@ -86,16 +105,7 @@ export function prepareKnowledgeTreeSnapshot(
       }
       visit(parent);
     }
-    const table = { notebook: "notebooks", note: "notes", mindmap: "mindmaps" }[row.resourceType];
-    const resourceExists = row.resourceType === "file"
-        ? db.prepare(`SELECT 1 FROM attachments a JOIN notes n ON n.id = a.noteId
-          WHERE a.id = ? AND a.workspaceId IS ? AND n.workspaceId IS ?
-            AND (? IS NOT NULL OR a.userId = ?)`)
-          .get(row.resourceId, workspaceId, workspaceId, workspaceId, userId)
-      : table && db.prepare(`SELECT 1 FROM ${table}
-          WHERE id = ? AND workspaceId IS ? AND (? IS NOT NULL OR userId = ?)`)
-          .get(row.resourceId, workspaceId, workspaceId, userId);
-    if (!resourceExists) {
+    if (!resourceExists(row)) {
       throw new SyncError("MISSING_DEPENDENCY", "知识树业务资源缺失，不能生成结构快照");
     }
     state.set(row.id, "done");

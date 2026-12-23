@@ -1,15 +1,20 @@
 import type Database from "better-sqlite3";
 import { EncryptedNotePayloadError, encryptedBlocksInContent, guardEncryptedNoteMutation } from "./encryptedNotes.js";
+import { prepareCached } from "./preparedStatements.js";
 
 /** Only explicit whole-save/Sync writers may change envelopes; derived writers retain every copy. */
 export function withEncryptedBlockWrite<T>(
   db: Database.Database, noteId: string, content: string, contentFormat: string,
   write: () => T, encryptedBlocksVersion?: unknown,
 ): T {
+  const read = () => prepareCached(db, "SELECT content, contentFormat FROM notes WHERE id = ?").get(noteId) as
+    { content: string; contentFormat: string } | undefined;
+  const isPlain = (current: ReturnType<typeof read>) => !/nowen-encrypted/i.test(content) && !/nowen-encrypted/i.test(current?.content || "");
+  // 已在外层事务里时，保存点会让全文索引每写一篇就落盘一次；普通笔记没有写入许可要回收，直接写。
+  if (db.inTransaction && isPlain(read())) return write();
   return db.transaction(() => {
-    const current = db.prepare("SELECT content, contentFormat FROM notes WHERE id = ?").get(noteId) as
-      { content: string; contentFormat: string } | undefined;
-    if (!/nowen-encrypted/i.test(content) && !/nowen-encrypted/i.test(current?.content || "")) return write();
+    const current = read();
+    if (isPlain(current)) return write();
     guardEncryptedNoteMutation({ content, contentFormat }, current);
     if (encryptedBlocksVersion !== 1) {
       const signatures = (body: string, format: string) => encryptedBlocksInContent(body, format).map((block) => block.serialized).sort();

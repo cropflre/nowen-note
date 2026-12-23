@@ -1,6 +1,7 @@
 import { TASK_SYNC_FIELDS, taskSyncValues } from "./taskFields.js";
 import { removeTaskOccurrences } from "../lib/taskRecurrenceDeletion.js";
 import { withEncryptedBlockWrite } from "../lib/encryptedBlockWrites.js";
+import { prepareCached } from "../lib/preparedStatements.js";
 import type Database from "better-sqlite3";
 import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
@@ -67,7 +68,7 @@ export function validateEncryptedRemoteNotes(db: Database.Database, items: Reado
   for (const item of items) {
     if (item.entityType !== "note" || item.operation !== "upsert") continue;
     const workspaceId = options.workspaceId ?? null;
-    const current = db.prepare(`SELECT content, contentFormat FROM notes WHERE id = ? AND workspaceId IS ?
+    const current = prepareCached(db, `SELECT content, contentFormat FROM notes WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)`).get(item.entityId, workspaceId, workspaceId, options.userId) as
       { content: string; contentFormat: string } | undefined;
     try {
@@ -107,14 +108,14 @@ function getPendingLocalChange(
   profileId?: string | null,
 ): { baseVersion: number | null } | undefined {
   if (profileId) {
-    return db.prepare(`
+    return prepareCached(db, `
       SELECT baseVersion FROM sync_outbox
       WHERE profileId = ? AND entityType = ? AND entityId = ? AND scopeKey = ?
         AND status IN ('pending', 'inflight', 'failed')
       ORDER BY createdAt ASC, rowid ASC LIMIT 1
     `).get(profileId, entityType, entityId, scopeKey) as { baseVersion: number | null } | undefined;
   }
-  const row = db.prepare(`
+  const row = prepareCached(db, `
     SELECT baseVersion FROM sync_outbox
     WHERE entityType = ? AND entityId = ? AND scopeKey = ?
       AND status IN ('pending', 'inflight', 'failed')
@@ -236,7 +237,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
   const hasNoteType = Object.prototype.hasOwnProperty.call(p, "note_type") || Object.prototype.hasOwnProperty.call(p, "noteType");
   const resolvedNoteType = normalizeNoteType(p.note_type ?? p.noteType, "normal");
   const write = () => withEncryptedBlockWrite(db, item.entityId, str(p.content, "{}"), str(p.contentFormat, "richtext"), () => {
-    db.prepare(`
+    prepareCached(db, `
       INSERT INTO notes (
         id, userId, notebookId, workspaceId, title, content, contentText, contentFormat, note_type,
         isPinned, isFavorite, isLocked, isArchived, isTrashed, trashedAt,
@@ -297,7 +298,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
   }, p.encryptedBlocksVersion);
   // 新笔记或换了目录的笔记，若目标目录已删除（已删子树里的笔记），要让目录临时可用，
   // 笔记的知识树父节点才会与服务端一致；目录没变的更新不会重算树父节点，直接写。
-  const placed = db.prepare("SELECT notebookId FROM notes WHERE id = ? AND workspaceId IS ?")
+  const placed = prepareCached(db, "SELECT notebookId FROM notes WHERE id = ? AND workspaceId IS ?")
     .get(item.entityId, workspaceId) as { notebookId: string } | undefined;
   if (!placed || placed.notebookId !== str(p.notebookId)) withNotebookLive(db, { userId, workspaceId }, str(p.notebookId), write);
   else write();
@@ -319,10 +320,10 @@ function applyNoteTagLocal(db: Database.Database, item: RemoteEntityPayload, opt
   }
   // 父实体可能还没拉下来（分页顺序或部分失败）；此时跳过，
   // 下一轮 Pull 会重新带上这条变更。硬插会违反外键。
-  const ready = db.prepare("SELECT 1 FROM notes WHERE id = ? AND workspaceId IS ?").get(noteId,workspaceId)
-    && db.prepare("SELECT 1 FROM tags WHERE id = ? AND workspaceId IS ?").get(tagId,workspaceId);
+  const ready = prepareCached(db, "SELECT 1 FROM notes WHERE id = ? AND workspaceId IS ?").get(noteId,workspaceId)
+    && prepareCached(db, "SELECT 1 FROM tags WHERE id = ? AND workspaceId IS ?").get(tagId,workspaceId);
   if (!ready) return;
-  db.prepare("INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(noteId, tagId);
+  prepareCached(db, "INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(noteId, tagId);
 }
 
 function applyFavoriteLocal(db: Database.Database, item: RemoteEntityPayload, options: ApplyLocalOptions): void {
@@ -661,7 +662,7 @@ export function applyRemoteChanges(
         if (!nbId) {
           failure.parentState = "missing";
         } else {
-          const nbRow = db.prepare("SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
+          const nbRow = prepareCached(db, "SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
             .get(nbId) as { userId: string; workspaceId: string | null; isDeleted: number } | undefined;
           if (!nbRow) {
             failure.parentState = "missing";

@@ -28,7 +28,7 @@ import { SyncError, isRetryableSyncError, isSyncErrorCode, type SyncFailureDiagn
 import { describeSyncFailure, diagnosticLogFields } from "./diagnostics";
 import type { SyncRemoteClient } from "./remote";
 import type { SyncBlobClient } from "./blob";
-import type { RemoteSnapshotPage } from './remote';
+import type { RemoteSnapshotOutline } from './remote';
 import { hasUntouchedPendingDownloads } from "./attachments";
 import { pullAttachmentBlobs } from "./blob";
 import { runWithOutboxSuppressed } from "./context";
@@ -37,12 +37,17 @@ import { applyRemoteChanges, type RemoteEntityPayload } from "./applyLocal";
 import { resolveMissingNoteNotebooks } from "./missingNotebooks";
 import { createProfile, findProfileByServer, getProfile, setProfileLocalUser, switchActiveProfile } from "./profile";
 import { ensureDevice } from "./device";
-import { SYNC_PERSONAL_SCOPE_KEY, SYNC_SNAPSHOT_REBUILD_PAGE_SIZE } from "./constants";
-import { markBootstrapReady, readLocalState, reconcile, validateBootstrapPage } from "./bootstrap";
+import {
+  SYNC_CHANGES_PAGE_SIZE,
+  SYNC_PERSONAL_SCOPE_KEY,
+  SYNC_SNAPSHOT_MAX_PAGE_SIZE,
+  SYNC_SNAPSHOT_REBUILD_PAGE_SIZE,
+} from "./constants";
+import { listLocalIds, markBootstrapReady, readLocalState, reconcile, validateBootstrapPage } from "./bootstrap";
 import { adoptKnowledgeTreeOnCleanDownload } from "./knowledgeTreeBaseline";
 import { recordConflict } from './conflict';
 import { enqueueMutation } from './outbox';
-import type { SyncEntityType } from "./types";
+import type { SyncEntityType, SyncOperation } from "./types";
 
 /**
  * 迁移阶段。
@@ -441,7 +446,7 @@ export async function runLiteMigration(
           for (const entityType of ENTITY_ORDER) {
             const batch = byType.get(entityType);
             if (!batch || batch.length === 0) continue;
-            const comparison = reconcile(readLocalState(db, userId, entityType), batch);
+            const comparison = reconcile(readLocalState(db, userId, entityType, batch.map((item) => item.entityId)), batch);
             for (const { local, remote } of comparison.conflicts) {
               const alreadyOpen = db.prepare(`
                 SELECT 1 FROM sync_conflicts
@@ -512,22 +517,6 @@ export async function runLiteMigration(
       if (!page.hasMore) break;
     }
 
-    // 补齐 snapshot 期间产生的远端变更。
-    // 缺这一步会丢掉下载过程中（可能持续几分钟）其他设备的修改。
-    let tailCursor = snapshotSequence;
-    for (;;) {
-      const changes = await client.changes(tailCursor, pageSize);
-      if (changes.items.length === 0 && !changes.hasMore) {
-        tailCursor = changes.nextSequence;
-        break;
-      }
-      // 窗口期变更的内容仍需从 snapshot 取（Change Feed 不带 payload）。
-      // 这里直接用一次全量补拉：窗口期变更通常极少，
-      // 复杂的按需拉取留给 Bootstrap（下面会跑）统一收敛。
-      tailCursor = changes.nextSequence;
-      if (!changes.hasMore) break;
-    }
-
     logSyncInfo("lite-migration.applied", { applyCount: applied, state: "applying" });
 
     // ---------------- attachments ----------------
@@ -560,9 +549,9 @@ export async function runLiteMigration(
     }
 
     // ---------------- verifying ----------------
-    // 完整性校验：数量 + 实体 ID 集合抽样。
+    // 完整性校验：数量 + 全部实体 ID。
     // 只比数量会漏掉"数量对但内容是别人的"这种极端情况，
-    // 因此额外抽查 ID 是否真的存在于本地。
+    // 因此还要逐个核对 ID 是否真的存在于本地。
     writeState(db, { stage: "verifying" });
     phase = "verifying";
 
@@ -595,15 +584,15 @@ export async function runLiteMigration(
     const device = ensureDevice(db, { profileId: profile.id, platform: process.platform });
 
     // 基线：游标落在 snapshot 高水位，并置 ready 让触发器开始记录增量。
-    // The tail feed above is only inspected, not applied. Let the incremental
-    // engine replay it; acknowledging tailCursor here would lose those edits.
+    // 下载期间服务器上的变更只在校验时看过、没有落库：游标停在快照序号，由增量引擎补拉，
+    // 在这里推进到最新序号会丢掉那些修改。
     db.transaction(() => {
       switchActiveProfile(db, profile.id);
       markBootstrapReady(db, profile.id, snapshotSequence);
       // Preserve local-only data as durable intent when the migration binds it
       // to this account. Imported remote entities must never be echoed back.
-      for (const entityType of ENTITY_ORDER) for (const item of readLocalState(db, userId, entityType)) {
-        if (remoteIds.has(`${entityType}:${item.entityId}`)) continue;
+      for (const entityType of ENTITY_ORDER) for (const item of readLocalState(db, userId, entityType,
+        listLocalIds(db, userId, entityType).filter((id) => !remoteIds.has(entityKey(entityType, id))))) {
         const pending = db.prepare('SELECT 1 FROM sync_outbox WHERE profileId=? AND entityType=? AND entityId=? LIMIT 1').get(profile.id, entityType, item.entityId);
         // 笔记在服务器上还不存在，这是新建，不能带 baseVersion：服务端把"带 baseVersion 的不存在笔记"
         // 判为"远端笔记已删除"的版本冲突（防止旧设备复活已删除笔记），本机已有笔记就永远传不上去。
@@ -669,40 +658,67 @@ async function verifyMigration(
     tag: plan.tagCount ?? 0,
   };
 
-  const mismatched: string[] = [];
-  for (const key of Object.keys(remote)) {
-    // 本地允许**多于**远端：用户可能在迁移前就在本机建过笔记
-    // （例如先装了 Full 版试用）。少于远端才是数据丢失。
-    if (local[key] < remote[key]) mismatched.push(key);
-  }
-
-  // Verify every page. A count or first-page sample cannot prove completeness.
-  const missingSample: string[] = [];
+  // 逐页核对全部 ID：只比数量或只抽第一页都证明不了完整。内容已经下载过，这里只要 ID。
+  const missing: string[] = [];
+  const lookups = new Map(Object.entries({
+    notebook: "notebooks",
+    note: "notes",
+    tag: "tags",
+    attachment: "attachments",
+  }).map(([type, table]) => [type, db.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND userId = ?`)] as const));
   let cursor: string | null = null;
+  let pageSize = SYNC_SNAPSHOT_REBUILD_PAGE_SIZE;
   do {
-    const page: RemoteSnapshotPage = await client.snapshot(cursor, snapshotSequence, SYNC_SNAPSHOT_REBUILD_PAGE_SIZE);
-    validateBootstrapPage(page.items);
+    const page: RemoteSnapshotOutline = await client.snapshot(
+      cursor, snapshotSequence, pageSize, SYNC_PERSONAL_SCOPE_KEY, undefined, [],
+    );
     for (const item of page.items) {
-      remoteIds.add(`${item.entityType}:${item.entityId}`);
-      const table = ({
-        notebook: "notebooks",
-        note: "notes",
-        tag: "tags",
-        attachment: "attachments",
-      } as Record<string, string>)[item.entityType];
-      if (!table) continue;
-      const hit = db.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND userId = ?`).get(item.entityId, userId);
-      if (!hit && missingSample.length < 20) missingSample.push(`${item.entityType}:${item.entityId}`);
+      const key = entityKey(item.entityType, item.entityId);
+      remoteIds.add(key);
+      const lookup = lookups.get(item.entityType);
+      if (lookup && !lookup.get(item.entityId, userId)) missing.push(key);
+      // 服务端支持只回 ID，每页都很小，改用最大页减少往返。
+      if (!item.payload) pageSize = SYNC_SNAPSHOT_MAX_PAGE_SIZE;
     }
     cursor = page.nextCursor;
     if (!page.hasMore) break;
   } while (true);
 
-  if (missingSample.length > 0 && !mismatched.includes("sample")) {
-    mismatched.push("sample");
+  // 下载可能持续几分钟，其间服务器上新增、删除的实体不算下载不完整：增量引擎会从快照序号补拉。
+  // 已经在服务器上删除的也要记入 remoteIds，否则会被当成"只在本机有"再传回去。
+  const changed = await listChangedSince(client, snapshotSequence);
+  for (const key of changed.keys()) remoteIds.add(key);
+  const missingSample = missing.filter((key) => !changed.has(key)).slice(0, 20);
+
+  const mismatched: string[] = [];
+  for (const key of Object.keys(remote)) {
+    const deleted = [...changed].filter(([entity, operation]) => operation === "delete" && entity.startsWith(`${key}:`)).length;
+    // 本地允许**多于**远端：用户可能在迁移前就在本机建过笔记
+    // （例如先装了 Full 版试用）。少于远端才是数据丢失。
+    if (local[key] < remote[key] - deleted) mismatched.push(key);
   }
+  if (missingSample.length > 0) mismatched.push("sample");
 
   return { ok: mismatched.length === 0, remote, local, mismatched, missingSample };
+}
+
+/** 收藏的 ID 前半段是账号，本机账号与服务器账号不同，只能按笔记认作同一条。 */
+function entityKey(entityType: string, entityId: string): string {
+  return entityType === "favorite"
+    ? `favorite:${entityId.slice(entityId.lastIndexOf(":") + 1)}`
+    : `${entityType}:${entityId}`;
+}
+
+/** 快照序号之后服务器上变过的实体，以及它最后一次是写入还是删除。 */
+async function listChangedSince(client: SyncRemoteClient, sequence: number): Promise<Map<string, SyncOperation>> {
+  const changed = new Map<string, SyncOperation>();
+  let after = sequence;
+  for (;;) {
+    const page = await client.changes(after, SYNC_CHANGES_PAGE_SIZE);
+    for (const item of page.items) changed.set(entityKey(item.entityType, item.entityId), item.operation);
+    if (!page.hasMore || page.nextSequence <= after) return changed;
+    after = page.nextSequence;
+  }
 }
 
 /**

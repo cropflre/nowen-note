@@ -69,6 +69,12 @@ export interface RemoteSnapshotPage<T extends SyncNegotiatedEntityType = SyncEnt
   }>;
 }
 
+/** 只要求部分类型带内容的快照页：其余类型可能只有 ID。旧服务端不认识这个要求，会照常带上全部内容。 */
+export type RemoteSnapshotOutline<T extends SyncNegotiatedEntityType = SyncEntityType> =
+  Omit<RemoteSnapshotPage<T>, "items"> & {
+    items: Array<{ entityType: T; entityId: string; payload?: Record<string, unknown> }>;
+  };
+
 export interface PushMutationPayload {
   mutationId: string;
   entityType: SyncNegotiatedEntityType;
@@ -105,6 +111,7 @@ function assertSupportedItems(
   items: unknown,
   kind: "changes" | "snapshot",
   subscription?: SyncProtocolSubscription,
+  payloadTypes?: readonly string[],
 ): void {
   if (!Array.isArray(items)) throw new SyncError("SERVER_ERROR", "远端同步条目格式无效");
   for (const item of items) {
@@ -125,6 +132,8 @@ function assertSupportedItems(
     if (kind === "changes" && !isSyncOperation(entry.operation)) {
       throw new SyncError("SERVER_ERROR", "远端同步操作无效");
     }
+    if (kind === "snapshot" && entry.payload === undefined
+      && payloadTypes && !payloadTypes.includes(entry.entityType as string)) continue;
     if (kind === "snapshot" && (!entry.payload || typeof entry.payload !== "object" || Array.isArray(entry.payload))) {
       throw new SyncError("SERVER_ERROR", "远端同步快照载荷无效");
     }
@@ -386,17 +395,38 @@ export class SyncRemoteClient {
       });
   }
 
+  /**
+   * 取一页快照。给出 payloadTypes 时只有这些类型必须带内容，其余类型只核对 ID，
+   * 大库核对完整性、取目录结构时不必再下载一遍正文。
+   */
+  snapshot<T extends SyncNegotiatedEntityType = SyncEntityType>(
+    cursor: string | null,
+    snapshotSequence: number,
+    limit?: number,
+    scopeKey?: string,
+    subscription?: SyncProtocolSubscription,
+  ): Promise<RemoteSnapshotPage<T>>;
+  snapshot<T extends SyncNegotiatedEntityType = SyncEntityType>(
+    cursor: string | null,
+    snapshotSequence: number,
+    limit: number,
+    scopeKey: string,
+    subscription: SyncProtocolSubscription | undefined,
+    payloadTypes: readonly SyncNegotiatedEntityType[],
+  ): Promise<RemoteSnapshotOutline<T>>;
   async snapshot<T extends SyncNegotiatedEntityType = SyncEntityType>(
     cursor: string | null,
     snapshotSequence: number,
     limit?: number,
     scopeKey = SYNC_PERSONAL_SCOPE_KEY,
     subscription?: SyncProtocolSubscription,
+    payloadTypes?: readonly SyncNegotiatedEntityType[],
   ): Promise<RemoteSnapshotPage<T>> {
     const query = this.query(scopeKey, {
       cursor: cursor || undefined,
       snapshotSequence: snapshotSequence > 0 ? snapshotSequence : undefined,
       limit,
+      payloads: payloadTypes?.join(","),
     }, subscription);
     let dropped: SyncError | null = null;
     for (let attempt = 0; ; attempt += 1) {
@@ -423,7 +453,7 @@ export class SyncRemoteClient {
         await new Promise<void>((resolve) => setTimeout(resolve, this.snapshotRetryDelaysMs[attempt]));
         continue;
       }
-      assertSupportedItems(response.items, "snapshot", subscription);
+      assertSupportedItems(response.items, "snapshot", subscription, payloadTypes);
       return response;
     }
   }

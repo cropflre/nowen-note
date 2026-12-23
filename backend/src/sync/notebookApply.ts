@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 
+import { prepareCached } from "../lib/preparedStatements.js";
 import { isRootDocumentNotebookId } from "../services/knowledgeTreeRootDocuments.js";
 import { redactEntityId, structureFailureMessage } from "./diagnostics";
 import { SyncError, type SyncFailureDiagnostic } from "./errors";
@@ -332,7 +333,7 @@ export function withNotebookLive<T>(
   write: () => T,
 ): T {
   if (!notebookId || isRootDocumentNotebookId(notebookId)) return write();
-  const row = db.prepare(
+  const row = prepareCached(db,
     "SELECT id, userId, workspaceId, parentId, isDeleted, deletedAt FROM notebooks WHERE id = ?",
   ).get(notebookId) as NotebookRow | undefined;
   const inScope = row && (row.workspaceId ?? null) === scope.workspaceId
