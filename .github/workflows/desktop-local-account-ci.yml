@@ -23,6 +23,8 @@ on:
       - "electron/clipper-launch.js"
       - "electron/preload.js"
       - "electron/__tests__/clipperLaunch.test.js"
+      - "electron/__tests__/backendShutdown.test.js"
+      - "electron/__tests__/htmlFullscreen.test.js"
       - "frontend/src/components/settings/DesktopClipper.tsx"
       - "frontend/src/components/__tests__/DesktopClipper.test.tsx"
       - "frontend/src/lib/realtime.ts"
@@ -50,6 +52,8 @@ on:
       - "electron/clipper-launch.js"
       - "electron/preload.js"
       - "electron/__tests__/clipperLaunch.test.js"
+      - "electron/__tests__/backendShutdown.test.js"
+      - "electron/__tests__/htmlFullscreen.test.js"
       - "frontend/src/components/settings/DesktopClipper.tsx"
       - "frontend/src/components/__tests__/DesktopClipper.test.tsx"
       - "frontend/src/lib/realtime.ts"
@@ -81,7 +85,7 @@ jobs:
       - name: Backend typecheck
         run: npm run build:tsc
       - name: Electron startup contract
-        run: node --test ../electron/__tests__/localAccountBootstrap.test.js ../electron/__tests__/dataDir.test.js ../electron/__tests__/clipperLaunch.test.js
+        run: node --test ../electron/__tests__/localAccountBootstrap.test.js ../electron/__tests__/dataDir.test.js ../electron/__tests__/clipperLaunch.test.js ../electron/__tests__/backendShutdown.test.js ../electron/__tests__/htmlFullscreen.test.js
 
   frontend:
     runs-on: ubuntu-latest
