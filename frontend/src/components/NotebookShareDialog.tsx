@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   ChevronRight,
   Copy,
   Crown,
@@ -23,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { confirm } from "@/components/ui/confirm";
 import UserPickerCombobox from "@/components/UserPickerCombobox";
+import PermissionEmptyScene from "@/components/PermissionEmptyScene";
+import "@/components/permission-dialog-playful.css";
 import { SHARE_UNLOCK_HINT, useFolderUnlock } from "@/hooks/useFolderUnlock";
 import { api } from "@/lib/api";
 import {
@@ -87,9 +90,9 @@ function memberSource(member: NotebookMember): string {
 function Avatar({ member }: { member: NotebookMember }) {
   const name = memberName(member);
   return member.avatarUrl ? (
-    <img src={member.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+    <img src={member.avatarUrl} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
   ) : (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent-primary/10 text-sm font-semibold text-accent-primary">
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-primary/10 text-sm font-semibold text-accent-primary">
       {name.slice(0, 1).toUpperCase()}
     </div>
   );
@@ -126,6 +129,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
   const [view, setView] = useState<View>("overview");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [me, setMe] = useState<User | null>(null);
   const [summary, setSummary] = useState<NotebookPermissionSummary | null>(null);
   const [members, setMembers] = useState<NotebookMember[]>([]);
@@ -204,6 +208,11 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
     : scopeMode === "invite"
       ? `新成员加入后${invite?.role === "editor" ? "可编辑" : "仅查看"}`
       : "未被添加的用户无法访问此目录";
+  const scopeTone = scopeMode === "public"
+    ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+    : scopeMode === "invite"
+      ? "bg-accent-primary/10 text-accent-primary"
+      : "bg-app-hover text-tx-secondary";
   const copyUrl = publicationUrl || inviteUrl;
   const canTransfer = !notebook.workspaceId && owner?.userId === me?.id && collaborators.length > 0;
   const memberDisabledUserLabels = useMemo(() => {
@@ -269,13 +278,30 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
     return () => { cancelled = true; };
   }, [notebook.id]);
 
-  async function copyLink(value: string) {
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (transferOpen) setTransferOpen(false);
+      else onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, transferOpen]);
+
+  async function copyLink(value: string, key = "overview") {
     if (!value) {
       toast.warning("请先在分享范围中开启链接访问");
       return;
     }
-    if (await copyText(value)) toast.success("链接已复制");
-    else toast.error("复制失败");
+    if (await copyText(value)) {
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((current) => (current === key ? null : current));
+      }, 1600);
+      toast.success("链接已复制");
+    } else {
+      toast.error("复制失败");
+    }
   }
 
   async function addMember() {
@@ -577,70 +603,103 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
   const headerTitle = view === "overview" ? "权限管理" : view === "scope" ? "分享范围" : "权限配置";
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 px-3 py-5 backdrop-blur-sm">
-      <div className="relative flex max-h-[94vh] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-app-border bg-app-surface shadow-2xl">
-        <header className="flex items-center justify-between px-6 py-5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {view !== "overview" && (
-              <button onClick={() => setView("overview")} className="rounded-lg p-1.5 text-tx-secondary hover:bg-app-hover" aria-label="返回">
+    <div
+      className="nowen-perm-backdrop fixed inset-0 z-[100] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:px-3 sm:py-5"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notebook-share-dialog-title"
+        className="nowen-perm-panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border sm:max-h-[92vh] sm:max-w-[640px] sm:rounded-3xl"
+      >
+        <header className="nowen-perm-header flex items-center justify-between gap-3 px-5 pb-3 pt-5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            {view !== "overview" ? (
+              <button onClick={() => setView("overview")} className="nowen-perm-pill rounded-xl p-2 text-tx-secondary hover:bg-app-hover" aria-label="返回">
                 <ArrowLeft size={18} />
               </button>
+            ) : (
+              <div className="nowen-perm-emblem flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-lg text-accent-primary">
+                {notebook.icon || <ShieldCheck size={19} />}
+              </div>
             )}
             <div className="min-w-0">
-              <h2 className="text-xl font-semibold text-tx-primary">{headerTitle}</h2>
-              <p className="mt-0.5 truncate text-xs text-tx-tertiary">
-                {notebook.icon} {notebook.name} · 权限包含全部子目录
+              <h2 id="notebook-share-dialog-title" className="text-lg font-semibold text-tx-primary">{headerTitle}</h2>
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-tx-tertiary">
+                <span className="truncate">{notebook.name}</span>
+                <span className="shrink-0 rounded-full bg-app-hover px-1.5 py-px text-[10px]">含子目录</span>
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-tx-secondary hover:bg-app-hover" aria-label="关闭">
-            <X size={20} />
+          <button onClick={onClose} className="nowen-perm-close rounded-full p-2 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary" aria-label="关闭">
+            <X size={18} />
           </button>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+        <main className="min-h-0 flex-1 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
           {loading ? (
             <div className="py-24 text-center text-sm text-tx-tertiary">正在加载权限信息...</div>
           ) : view === "overview" ? (
-            <div className="space-y-7">
+            <div className="space-y-5 pt-1">
               <section>
-                <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-base font-medium text-tx-secondary">分享范围</h3>
-                  <button onClick={() => copyLink(copyUrl)} className="flex items-center gap-1.5 text-sm font-medium text-accent-primary">
-                    <Link2 size={17} />复制链接
+                <h3 className="mb-2 text-xs font-medium text-tx-tertiary">分享范围</h3>
+                <div className="flex items-stretch gap-2">
+                  <button onClick={() => setView("scope")} className="nowen-perm-card flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-app-border bg-app-hover/30 px-4 py-3 text-left">
+                    <div className={cn("nowen-perm-tilt flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", scopeTone)}>
+                      {scopeMode === "private" ? <LockKeyhole size={18} /> : scopeMode === "invite" ? <Users size={18} /> : <ShieldCheck size={18} />}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-tx-primary">{scopeTitle}</div>
+                      <div className="mt-0.5 truncate text-xs text-tx-tertiary">{scopeDescription}</div>
+                    </div>
+                    <span className="hidden text-xs text-tx-tertiary sm:inline">修改</span>
+                    <ChevronRight size={16} className="nowen-perm-nudge shrink-0 text-tx-tertiary" />
                   </button>
+                  {copyUrl && (
+                    <button
+                      onClick={() => copyLink(copyUrl, "overview")}
+                      className={cn(
+                        "nowen-perm-pill flex w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-xs font-medium",
+                        copiedKey === "overview"
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : "bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15",
+                      )}
+                    >
+                      {copiedKey === "overview" ? (
+                        <>
+                          <Check size={17} className="nowen-perm-badge" />已复制
+                        </>
+                      ) : (
+                        <>
+                          <Link2 size={17} className="nowen-perm-tilt" />复制链接
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
-                <button onClick={() => setView("scope")} className="flex w-full items-center gap-3 rounded-lg border border-app-border bg-app-hover/35 px-4 py-3 text-left hover:bg-app-hover">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-app-surface text-tx-secondary shadow-sm">
-                    {scopeMode === "private" ? <LockKeyhole size={18} /> : scopeMode === "invite" ? <Users size={18} /> : <ShieldCheck size={18} />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-tx-primary">{scopeTitle}</div>
-                    <div className="mt-0.5 truncate text-xs text-tx-tertiary">{scopeDescription}</div>
-                  </div>
-                  <ChevronRight size={18} className="text-tx-tertiary" />
-                </button>
               </section>
 
               <section>
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-medium text-tx-secondary">所有协作者</h3>
-                    <span className="rounded-full bg-app-hover px-2 py-0.5 text-[11px] text-tx-tertiary">{members.length}</span>
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-xs font-medium text-tx-tertiary">所有协作者</h3>
+                    <span key={members.length} className="nowen-perm-badge rounded-full bg-accent-primary/10 px-1.5 font-mono text-[11px] tabular-nums text-accent-primary">{members.length}</span>
                   </div>
                   <button
                     onClick={() => {
                       setMemberSelectedUser(null);
                       setShowAddMember((current) => !current);
                     }}
-                    className="flex items-center gap-1 text-sm font-medium text-accent-primary"
+                    aria-expanded={showAddMember}
+                    className="nowen-perm-pill flex items-center gap-1 rounded-full bg-accent-primary px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-accent-primary/90"
                   >
-                    <UserPlus size={17} />添加协作者
+                    <UserPlus size={14} className="nowen-perm-tilt" />添加协作者
                   </button>
                 </div>
 
                 {showAddMember && (
-                  <div className="mb-3 rounded-xl border border-accent-primary/25 bg-accent-primary/[0.04] p-3">
+                  <div className="nowen-perm-drop mb-3 rounded-2xl border border-accent-primary/25 bg-accent-primary/[0.04] p-3">
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <div className="min-w-0 flex-1">
                         <UserPickerCombobox
@@ -652,7 +711,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
                           idPrefix="notebook-member-user"
                         />
                       </div>
-                      <select value={newMemberRole} onChange={(event) => setNewMemberRole(event.target.value as MemberRole)} className="h-10 rounded-lg border border-app-border bg-app-bg px-3 text-sm sm:w-28">
+                      <select value={newMemberRole} onChange={(event) => setNewMemberRole(event.target.value as MemberRole)} className="h-10 rounded-xl border border-app-border bg-app-bg px-3 text-sm sm:w-28">
                         <option value="viewer">可查看</option>
                         <option value="editor">可编辑</option>
                       </select>
@@ -663,133 +722,183 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
                   </div>
                 )}
 
-                <div className="overflow-hidden rounded-xl border border-app-border">
-                  <div className="flex h-12 items-center gap-3 border-b border-app-border px-4">
-                    <input
-                      type="checkbox"
-                      checked={filteredCollaborators.length > 0 && filteredCollaborators.every((member) => selectedIds.has(member.userId))}
-                      onChange={toggleVisibleMembers}
-                      aria-label="全选协作者"
-                    />
-                    <span className="text-sm font-medium text-tx-primary">全选</span>
-                    <div className="ml-auto flex w-52 items-center gap-2 rounded-lg bg-app-hover/50 px-2.5 py-1.5">
-                      <Search size={15} className="text-tx-tertiary" />
-                      <input value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} placeholder="搜索协作者" className="min-w-0 flex-1 bg-transparent text-xs outline-none" />
+                <div className="overflow-hidden rounded-2xl border border-app-border">
+                  {owner && (
+                    <div className="flex items-center gap-3 px-4 py-3">
+                      <Avatar member={owner} />
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <span className="truncate text-sm font-medium text-tx-primary">{memberName(owner)}</span>
+                        {owner.userId === me?.id && <span className="shrink-0 text-xs text-tx-tertiary">我自己</span>}
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                          <Crown size={11} />所有者
+                        </span>
+                      </div>
+                      {canTransfer && (
+                        <button onClick={openTransfer} className="shrink-0 text-xs font-medium text-tx-tertiary hover:text-accent-primary">转交所有者</button>
+                      )}
                     </div>
-                  </div>
+                  )}
+
+                  {collaborators.length > 0 && (
+                    <div className="flex h-10 items-center gap-3 border-t border-app-border bg-app-hover/25 px-4">
+                      <input
+                        type="checkbox"
+                        checked={filteredCollaborators.length > 0 && filteredCollaborators.every((member) => selectedIds.has(member.userId))}
+                        onChange={toggleVisibleMembers}
+                        aria-label="全选协作者"
+                      />
+                      <span className="text-xs text-tx-secondary">协作者</span>
+                      {collaborators.length >= 5 && (
+                        <div className="ml-auto flex w-44 items-center gap-2 rounded-full bg-app-surface px-2.5 py-1">
+                          <Search size={13} className="text-tx-tertiary" />
+                          <input value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} placeholder="搜索协作者" className="min-w-0 flex-1 bg-transparent text-xs outline-none" />
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {selectedIds.size > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 border-b border-app-border bg-accent-primary/[0.04] px-4 py-2">
-                      <span className="mr-auto text-xs text-tx-secondary">已选择 {selectedIds.size} 人</span>
+                    <div className="nowen-perm-drop flex flex-wrap items-center gap-2 border-t border-app-border bg-accent-primary/[0.05] px-4 py-2">
+                      <span className="mr-auto text-xs text-tx-secondary">已选 <b className="font-mono tabular-nums">{selectedIds.size}</b> 人</span>
                       <Button size="sm" variant="outline" disabled={saving} onClick={() => batchSetRole("viewer")}>设为可查看</Button>
                       <Button size="sm" variant="outline" disabled={saving} onClick={() => batchSetRole("editor")}>设为可编辑</Button>
                       <Button size="sm" variant="outline" disabled={saving} className="text-red-500" onClick={batchRemove}>移除</Button>
                     </div>
                   )}
 
-                  {owner && (
-                    <div>
-                      <div className="px-4 pb-1 pt-4 text-xs text-tx-tertiary">所有者</div>
-                      <div className="flex items-center gap-3 px-4 py-3">
-                        <input type="checkbox" disabled aria-label="所有者不可选择" />
-                        <Avatar member={owner} />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-sm font-medium text-tx-primary">{memberName(owner)}</span>
-                            {owner.userId === me?.id && <span className="text-xs text-tx-tertiary">我自己</span>}
-                            <span className="rounded border border-accent-primary/35 bg-accent-primary/5 px-1.5 py-0.5 text-[11px] text-accent-primary">所有者</span>
-                          </div>
-                          <div className="mt-0.5 text-xs text-tx-tertiary">拥有全部权限，可管理协作者与分享范围</div>
-                        </div>
-                        {canTransfer ? (
-                          <button onClick={openTransfer} className="shrink-0 text-sm font-medium text-accent-primary">转交所有者</button>
-                        ) : (
-                          <span className="shrink-0 text-xs text-tx-tertiary">可管理</span>
-                        )}
-                      </div>
+                  {collaborators.length === 0 ? (
+                    <div className="border-t border-app-border">
+                      <PermissionEmptyScene
+                        title="还没有协作者，先拉个伙伴进来？"
+                        hint="添加后对方可访问此目录及全部子目录"
+                      />
                     </div>
-                  )}
-
-                  <div className="px-4 pb-1 pt-3 text-xs text-tx-tertiary">协作者</div>
-                  {filteredCollaborators.length === 0 ? (
-                    <div className="px-4 py-10 text-center text-sm text-tx-tertiary">
-                      {collaborators.length === 0 ? "暂时没有其他协作者" : "没有匹配的协作者"}
-                    </div>
-                  ) : filteredCollaborators.map((member) => (
-                    <div key={member.userId} className="flex items-center gap-3 border-t border-app-border px-4 py-3">
+                  ) : filteredCollaborators.length === 0 ? (
+                    <div className="border-t border-app-border px-4 py-8 text-center text-sm text-tx-tertiary">没有匹配的协作者</div>
+                  ) : filteredCollaborators.map((member, index) => (
+                    <div
+                      key={member.userId}
+                      className="nowen-perm-row flex items-center gap-3 border-t border-app-border px-4 py-2.5 hover:bg-app-hover/30"
+                      style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}
+                    >
                       <input type="checkbox" checked={selectedIds.has(member.userId)} onChange={() => toggleMember(member.userId)} aria-label={`选择 ${memberName(member)}`} />
                       <Avatar member={member} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium text-tx-primary">{memberName(member)}</div>
-                        <div className="mt-0.5 truncate text-xs text-tx-tertiary">{memberSource(member)}{member.email ? ` · ${member.email}` : ""}</div>
+                        <div className="mt-0.5 truncate text-[11px] text-tx-tertiary">{member.email || memberSource(member)}</div>
                       </div>
-                      <select value={member.role} onChange={(event) => setMemberRole(member, event.target.value as MemberRole)} className="h-8 rounded-md border border-app-border bg-app-bg px-2 text-xs">
+                      <select value={member.role} onChange={(event) => setMemberRole(member, event.target.value as MemberRole)} className="h-8 rounded-full border border-app-border bg-app-bg px-2.5 text-xs">
                         <option value="viewer">可查看</option>
                         <option value="editor">可编辑</option>
                       </select>
-                      <button onClick={() => removeMember(member)} className="rounded-md p-1.5 text-tx-tertiary hover:bg-red-500/10 hover:text-red-500" title="移除协作者"><Trash2 size={15} /></button>
+                      <button onClick={() => removeMember(member)} className="rounded-full p-1.5 text-tx-tertiary hover:bg-red-500/10 hover:text-red-500" title="移除协作者" aria-label={`移除 ${memberName(member)}`}><Trash2 size={14} /></button>
                     </div>
                   ))}
                 </div>
               </section>
 
-              <button onClick={() => setView("permissions")} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-app-hover">
-                <Settings2 size={20} className="text-tx-secondary" />
-                <div className="flex-1">
-                  <div className="text-base font-medium text-tx-primary">权限配置</div>
-                  <div className="mt-0.5 text-xs text-tx-tertiary">设置目录继承、用户覆盖、下载与二次分享权限</div>
-                </div>
-                <ChevronRight size={18} className="text-tx-tertiary" />
+              <button onClick={() => setView("permissions")} className="nowen-perm-card flex w-full items-center gap-2.5 rounded-xl border border-dashed border-app-border px-3.5 py-2.5 text-left">
+                <Settings2 size={16} className="nowen-perm-tilt shrink-0 text-tx-tertiary" />
+                <span className="shrink-0 text-sm text-tx-secondary">权限配置</span>
+                <span className="truncate text-xs text-tx-tertiary">继承 · 独立权限 · 下载与二次分享</span>
+                <ChevronRight size={15} className="nowen-perm-nudge ml-auto shrink-0 text-tx-tertiary" />
               </button>
             </div>
           ) : view === "scope" ? (
             <div className="space-y-4">
-              <section className={cn("rounded-xl border p-4", scopeMode === "private" ? "border-accent-primary bg-accent-primary/[0.04]" : "border-app-border")}>
+              <section className={cn("nowen-perm-row rounded-2xl border p-4 transition-colors", scopeMode === "private" ? "border-accent-primary bg-accent-primary/[0.04]" : "border-app-border")}>
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-app-hover"><LockKeyhole size={19} /></div>
                   <div className="min-w-0 flex-1">
                     <h3 className="text-sm font-semibold">仅协作者可访问</h3>
-                    <p className="mt-1 text-xs text-tx-tertiary">只有协作者列表中的用户可以打开，安全性最高。</p>
+                    <p className="mt-1 text-xs text-tx-tertiary">只有协作者能打开，最安全。</p>
                   </div>
                   {scopeMode !== "private" && <Button size="sm" variant="outline" onClick={setPrivateScope} disabled={saving}>设为当前范围</Button>}
                 </div>
               </section>
 
-              <section className={cn("rounded-xl border p-4", scopeMode === "invite" ? "border-accent-primary bg-accent-primary/[0.04]" : "border-app-border")}>
+              <section className={cn("nowen-perm-row rounded-2xl border p-4 transition-colors", scopeMode === "invite" ? "border-accent-primary bg-accent-primary/[0.04]" : "border-app-border")}>
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-app-hover"><Users size={19} /></div>
-                  <div><h3 className="text-sm font-semibold">登录后持链接加入</h3><p className="mt-1 text-xs text-tx-tertiary">适合团队内部快速加入，加入后会出现在协作者列表。</p></div>
+                  <div><h3 className="text-sm font-semibold">登录后持链接加入</h3><p className="mt-1 text-xs text-tx-tertiary">团队内部快速加入，加入后出现在协作者列表。</p></div>
                 </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  <label className="space-y-1"><span className="text-xs text-tx-secondary">加入权限</span><select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as MemberRole)} className="h-9 w-full rounded-lg border border-app-border bg-app-bg px-2 text-sm"><option value="viewer">可查看</option><option value="editor">可编辑</option></select></label>
-                  <label className="space-y-1"><span className="text-xs text-tx-secondary">最大加入人数</span><Input type="number" min={1} value={inviteMaxUses} onChange={(event) => setInviteMaxUses(event.target.value)} placeholder="不限" className="h-9" /></label>
-                  <label className="space-y-1"><span className="text-xs text-tx-secondary">有效期</span><Input type="datetime-local" value={inviteExpiresAt} onChange={(event) => setInviteExpiresAt(event.target.value)} className="h-9" /></label>
-                </div>
-                {invite && <div className="mt-3"><div className="flex gap-2"><Input readOnly value={inviteUrl} className="h-9 text-xs" /><Button variant="outline" onClick={() => copyLink(inviteUrl)}><Copy size={14} className="mr-1" />复制</Button></div><p className="mt-1 text-[11px] text-tx-tertiary">已加入 {invite.useCount || 0}{invite.maxUses ? ` / ${invite.maxUses}` : ""} 人</p></div>}
-                <div className="mt-3 flex flex-wrap justify-end gap-2">
-                  {invite && <><Button variant="outline" onClick={resetInviteUses}><RotateCcw size={13} className="mr-1" />清零</Button><Button variant="outline" onClick={rotateInvite}><RefreshCw size={13} className="mr-1" />换链接</Button><Button variant="outline" className="text-red-500" onClick={revokeInvite}><Unlink size={13} className="mr-1" />关闭</Button></>}
+                <div className="mt-4 flex flex-wrap items-end gap-3">
+                  <label className="min-w-[140px] flex-1 space-y-1">
+                    <span className="text-xs text-tx-secondary">加入权限</span>
+                    <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as MemberRole)} className="h-9 w-full rounded-xl border border-app-border bg-app-bg px-2.5 text-sm">
+                      <option value="viewer">可查看</option>
+                      <option value="editor">可编辑</option>
+                    </select>
+                  </label>
                   <Button onClick={saveInvite} disabled={saving}>{invite ? "保存邀请设置" : "开启邀请链接"}</Button>
                 </div>
+                <details className="nowen-perm-details mt-3 rounded-xl border border-dashed border-app-border">
+                  <summary className="flex cursor-pointer select-none items-center gap-1.5 px-3 py-2 text-xs text-tx-secondary hover:text-tx-primary">
+                    <ChevronRight size={13} className="nowen-perm-caret text-tx-tertiary" />
+                    更多限制
+                    <span className="text-tx-tertiary">人数上限 · 有效期</span>
+                  </summary>
+                  <div className="nowen-perm-drop grid gap-3 px-3 pb-3 sm:grid-cols-2">
+                    <label className="space-y-1"><span className="text-xs text-tx-secondary">最大加入人数</span><Input type="number" min={1} value={inviteMaxUses} onChange={(event) => setInviteMaxUses(event.target.value)} placeholder="不限" className="h-9" /></label>
+                    <label className="space-y-1"><span className="text-xs text-tx-secondary">有效期</span><Input type="datetime-local" value={inviteExpiresAt} onChange={(event) => setInviteExpiresAt(event.target.value)} className="h-9" /></label>
+                  </div>
+                </details>
+                {invite && (
+                  <div className="mt-3">
+                    <div className="flex gap-2">
+                      <Input readOnly value={inviteUrl} className="h-9 text-xs" />
+                      <Button variant="outline" onClick={() => copyLink(inviteUrl, "invite")}>
+                        {copiedKey === "invite" ? <Check size={14} className="mr-1 text-emerald-500" /> : <Copy size={14} className="mr-1" />}
+                        {copiedKey === "invite" ? "已复制" : "复制"}
+                      </Button>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] text-tx-tertiary">已加入 <span className="font-mono tabular-nums">{invite.useCount || 0}{invite.maxUses ? ` / ${invite.maxUses}` : ""}</span> 人</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button size="sm" variant="outline" onClick={resetInviteUses}><RotateCcw size={13} className="mr-1" />清零</Button>
+                        <Button size="sm" variant="outline" onClick={rotateInvite}><RefreshCw size={13} className="mr-1" />换链接</Button>
+                        <Button size="sm" variant="outline" className="text-red-500" onClick={revokeInvite}><Unlink size={13} className="mr-1" />关闭</Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </section>
 
-              <section className={cn("rounded-xl border p-4", scopeMode === "public" ? "border-accent-primary bg-accent-primary/[0.04]" : "border-app-border")}>
+              <section className={cn("nowen-perm-row rounded-2xl border p-4 transition-colors", scopeMode === "public" ? "border-accent-primary bg-accent-primary/[0.04]" : "border-app-border")}>
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-app-hover"><ShieldCheck size={19} /></div>
-                  <div><h3 className="text-sm font-semibold">通过公开链接访问</h3><p className="mt-1 text-xs text-tx-tertiary">适合对外发布，可设置访问凭证和细粒度能力。本目录和子目录里的笔记都会公开，锁定的也会显示，只是不能编辑；带密码的子目录和加密笔记不会公开。</p></div>
+                  <div><h3 className="text-sm font-semibold">通过公开链接访问</h3><p className="mt-1 text-xs text-tx-tertiary">对外发布，可设访问码或密码。子目录笔记一并公开（锁定的只读）；带密码的子目录和加密笔记不公开。</p></div>
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1"><span className="text-xs text-tx-secondary">访问方式</span><select value={publicationDraft.accessMode} onChange={(event) => setPublicationDraft((draft) => ({ ...draft, accessMode: event.target.value as NotebookPublicationAccessMode }))} className="h-10 w-full rounded-lg border border-app-border bg-app-bg px-3 text-sm"><option value="public">任何人可访问</option><option value="link">持链接访问</option><option value="code">访问码</option><option value="password">密码保护</option></select></label>
                   <label className="space-y-1"><span className="text-xs text-tx-secondary">基础权限</span><select value={publicationDraft.permission} onChange={(event) => { const permission = event.target.value as NotebookPublicationPermission; setPublicationDraft((draft) => ({ ...draft, permission, allowComment: permission !== "read", allowEdit: permission === "write" })); }} className="h-10 w-full rounded-lg border border-app-border bg-app-bg px-3 text-sm"><option value="read">可查看</option><option value="comment">可查看、评论</option><option value="write">登录后可编辑</option></select></label>
                 </div>
                 {(publicationDraft.accessMode === "code" || publicationDraft.accessMode === "password") && <label className="mt-3 block space-y-1"><span className="text-xs text-tx-secondary">{publicationDraft.accessMode === "code" ? "访问码" : "密码"}</span><Input type={publicationDraft.accessMode === "password" ? "password" : "text"} value={publicationDraft.secret} onChange={(event) => setPublicationDraft((draft) => ({ ...draft, secret: event.target.value }))} placeholder={publication?.hasSecret ? "留空保持原凭证" : "设置访问凭证"} /></label>}
-                <label className="mt-3 block space-y-1"><span className="text-xs text-tx-secondary">有效期</span><Input type="datetime-local" value={publicationDraft.expiresAt} onChange={(event) => setPublicationDraft((draft) => ({ ...draft, expiresAt: event.target.value }))} /></label>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <CapabilityToggle checked={publicationDraft.allowDownload} label="允许附件下载" onChange={(checked) => setPublicationDraft((draft) => ({ ...draft, allowDownload: checked }))} />
-                  <CapabilityToggle checked={publicationDraft.allowComment} label="允许游客评论" onChange={(checked) => setPublicationDraft((draft) => ({ ...draft, allowComment: checked }))} />
-                  <CapabilityToggle checked={publicationDraft.allowEdit} disabled={publicationDraft.permission !== "write"} label="登录后加入编辑" onChange={(checked) => setPublicationDraft((draft) => ({ ...draft, allowEdit: checked }))} />
-                  <CapabilityToggle checked={publicationDraft.allowReshare} label="允许二次分享" onChange={(checked) => setPublicationDraft((draft) => ({ ...draft, allowReshare: checked }))} />
-                </div>
-                {publicationUrl && <div className="mt-3 flex gap-2"><Input readOnly value={publicationUrl} className="text-xs" /><Button variant="outline" onClick={() => copyLink(publicationUrl)}><Copy size={14} className="mr-1" />复制</Button></div>}
+                <details className="nowen-perm-details mt-3 rounded-xl border border-dashed border-app-border">
+                  <summary className="flex cursor-pointer select-none items-center gap-1.5 px-3 py-2 text-xs text-tx-secondary hover:text-tx-primary">
+                    <ChevronRight size={13} className="nowen-perm-caret text-tx-tertiary" />
+                    更多选项
+                    <span className="text-tx-tertiary">有效期 · 下载 · 评论 · 二次分享</span>
+                  </summary>
+                  <div className="nowen-perm-drop space-y-3 px-3 pb-3">
+                    <label className="block space-y-1"><span className="text-xs text-tx-secondary">有效期</span><Input type="datetime-local" value={publicationDraft.expiresAt} onChange={(event) => setPublicationDraft((draft) => ({ ...draft, expiresAt: event.target.value }))} /></label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <CapabilityToggle checked={publicationDraft.allowDownload} label="允许附件下载" onChange={(checked) => setPublicationDraft((draft) => ({ ...draft, allowDownload: checked }))} />
+                      <CapabilityToggle checked={publicationDraft.allowComment} label="允许游客评论" onChange={(checked) => setPublicationDraft((draft) => ({ ...draft, allowComment: checked }))} />
+                      <CapabilityToggle checked={publicationDraft.allowEdit} disabled={publicationDraft.permission !== "write"} label="登录后加入编辑" onChange={(checked) => setPublicationDraft((draft) => ({ ...draft, allowEdit: checked }))} />
+                      <CapabilityToggle checked={publicationDraft.allowReshare} label="允许二次分享" onChange={(checked) => setPublicationDraft((draft) => ({ ...draft, allowReshare: checked }))} />
+                    </div>
+                  </div>
+                </details>
+                {publicationUrl && (
+                  <div className="mt-3 flex gap-2">
+                    <Input readOnly value={publicationUrl} className="text-xs" />
+                    <Button variant="outline" onClick={() => copyLink(publicationUrl, "public")}>
+                      {copiedKey === "public" ? <Check size={14} className="mr-1 text-emerald-500" /> : <Copy size={14} className="mr-1" />}
+                      {copiedKey === "public" ? "已复制" : "复制"}
+                    </Button>
+                  </div>
+                )}
                 <div className="mt-4 flex justify-end gap-2">{publicationActive && <Button variant="outline" className="text-red-500" onClick={revokePublication}>关闭公开访问</Button>}<Button onClick={savePublication} disabled={saving}>{publicationActive ? "保存公开设置" : "开启公开访问"}</Button></div>
               </section>
 

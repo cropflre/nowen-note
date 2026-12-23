@@ -1,0 +1,225 @@
+/*
+ * 权限弹窗灵动层（nowen-ui）
+ * 供 NotebookShareDialog / KnowledgeTreePermissionsDialog 共用。
+ * - 只动画 transform / opacity / color / box-shadow
+ * - 俏皮动作集中在图标、空状态小剧场与徽标；危险操作保持安静
+ * - prefers-reduced-motion 下关闭全部位移与循环动画
+ */
+
+@keyframes nowen-perm-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes nowen-perm-panel-in {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  60% { opacity: 1; transform: translateY(-2px) scale(1.006); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes nowen-perm-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  70% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes nowen-perm-drop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes nowen-perm-bob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-4px) rotate(2deg); }
+}
+
+@keyframes nowen-perm-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.7); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+@keyframes nowen-perm-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-10deg) scale(1.06); }
+  65% { transform: rotate(7deg) scale(1.04); }
+}
+
+.nowen-perm-backdrop {
+  animation: nowen-perm-backdrop-in var(--motion-duration-normal) var(--motion-ease-standard) both;
+}
+
+.nowen-perm-panel {
+  box-shadow: var(--shadow-dialog);
+  animation: nowen-perm-panel-in 320ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+  background:
+    radial-gradient(520px circle at 0% 0%, color-mix(in srgb, var(--color-accent-primary) 7%, transparent), transparent 60%),
+    var(--color-surface);
+}
+
+/* 标题徽章：悬停头部时轻轻歪头 */
+.nowen-perm-emblem {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 2px 0 0 color-mix(in srgb, var(--color-accent-primary) 18%, transparent),
+    0 6px 14px -6px color-mix(in srgb, var(--color-accent-primary) 45%, transparent);
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dark .nowen-perm-emblem {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 0 0 rgba(0, 0, 0, 0.45),
+    0 8px 18px -8px color-mix(in srgb, var(--color-accent-primary) 60%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-perm-header:hover .nowen-perm-emblem {
+    animation: nowen-perm-wiggle 520ms ease-in-out;
+  }
+}
+
+.nowen-perm-close {
+  transition:
+    transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color var(--motion-duration-fast) ease,
+    color var(--motion-duration-fast) ease;
+}
+
+.nowen-perm-close:hover { transform: rotate(90deg); }
+.nowen-perm-close:active { transform: rotate(90deg) scale(0.9); }
+
+/* 可点卡片：微抬 + 按压 + 箭头前探 */
+.nowen-perm-card {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1.35, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.nowen-perm-card .nowen-perm-nudge {
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-perm-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--color-accent-primary) 35%, var(--color-border));
+    box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--color-accent-primary) 55%, transparent);
+  }
+
+  .nowen-perm-card:hover .nowen-perm-nudge { transform: translateX(3px); }
+  .nowen-perm-card:hover .nowen-perm-tilt { transform: rotate(-8deg) scale(1.08); }
+}
+
+.nowen-perm-card:active { transform: translateY(0) scale(0.985); }
+
+.nowen-perm-tilt {
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 胶囊按钮：主操作 */
+.nowen-perm-pill {
+  transition:
+    transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    color 160ms ease;
+}
+
+.nowen-perm-pill:hover:not(:disabled) { transform: translateY(-1px); }
+.nowen-perm-pill:active:not(:disabled) { transform: scale(0.96); }
+.nowen-perm-pill:hover:not(:disabled) .nowen-perm-tilt { transform: rotate(-10deg) scale(1.1); }
+
+/* 计数徽标弹一下 */
+.nowen-perm-badge {
+  animation: nowen-perm-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* 展开区（添加成员、高级设置） */
+.nowen-perm-drop {
+  animation: nowen-perm-drop var(--motion-duration-normal) var(--motion-ease-enter) both;
+  transform-origin: top center;
+}
+
+/* 分段胶囊：液态滑块 */
+.nowen-perm-segment {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  isolation: isolate;
+}
+
+.nowen-perm-segment::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 9999px;
+  background: var(--color-surface);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.08),
+    0 4px 12px -6px color-mix(in srgb, var(--color-accent-primary) 50%, transparent);
+  transition:
+    transform 320ms cubic-bezier(0.34, 1.3, 0.64, 1),
+    background-color 200ms ease;
+}
+
+.nowen-perm-segment[data-active="1"]::before {
+  transform: translateX(100%);
+  background: color-mix(in srgb, #f59e0b 16%, var(--color-surface));
+}
+
+/* 空状态小剧场 */
+.nowen-perm-scene-bob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nowen-perm-bob 3.2s ease-in-out infinite;
+}
+
+.nowen-perm-scene-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nowen-perm-twinkle 2.4s ease-in-out infinite;
+}
+
+.nowen-perm-scene-star--late { animation-delay: 1.1s; }
+
+/* 列表行错峰入场 */
+.nowen-perm-row {
+  animation: nowen-perm-drop var(--motion-duration-normal) var(--motion-ease-enter) backwards;
+}
+
+/* 折叠详情箭头 */
+.nowen-perm-details > summary { list-style: none; }
+.nowen-perm-details > summary::-webkit-details-marker { display: none; }
+.nowen-perm-details .nowen-perm-caret { transition: transform 200ms var(--motion-ease-enter); }
+.nowen-perm-details[open] .nowen-perm-caret { transform: rotate(90deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nowen-perm-backdrop,
+  .nowen-perm-panel,
+  .nowen-perm-badge,
+  .nowen-perm-drop,
+  .nowen-perm-row,
+  .nowen-perm-scene-bob,
+  .nowen-perm-scene-star,
+  .nowen-perm-header:hover .nowen-perm-emblem {
+    animation: none !important;
+  }
+
+  .nowen-perm-card:hover,
+  .nowen-perm-card:active,
+  .nowen-perm-pill:hover,
+  .nowen-perm-pill:active,
+  .nowen-perm-close:hover,
+  .nowen-perm-close:active,
+  .nowen-perm-card:hover .nowen-perm-nudge,
+  .nowen-perm-card:hover .nowen-perm-tilt,
+  .nowen-perm-pill:hover .nowen-perm-tilt {
+    transform: none !important;
+  }
+}
