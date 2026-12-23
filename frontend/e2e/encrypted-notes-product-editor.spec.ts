@@ -41,7 +41,10 @@ for (const format of ["Markdown", "富文本", "Markdown 协作"]) {
       await page.getByRole("button", { name: "手动保存编辑器", exact: true }).click();
       await expect(page.getByRole("status")).toHaveText("实际编辑器保存已确认");
     }
-    await main.focus(); await main.press("ControlOrMeta+a"); await main.press("ArrowLeft");
+    // 富文本编辑器获得焦点后会用一个 20ms 的定时器把自己记录的选区写回页面，合成按键比它快就会被改掉几格；
+    // 不带点击的聚焦还会在光标到达开头时恢复旧选区。所以先点进去，等那个定时器跑完再用键盘选择。
+    await main.click(); await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await main.press("ControlOrMeta+a"); await main.press("ArrowLeft");
     for (let i = 0; i < before.length; i++) await main.press("ArrowRight");
     for (let i = 0; i < selected.length; i++) await main.press("Shift+ArrowRight");
     await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(selected);
