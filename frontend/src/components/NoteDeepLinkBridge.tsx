@@ -109,7 +109,8 @@ export default function NoteDeepLinkBridge() {
       }
 
       const noteId = route.noteId;
-      if (activeNoteRef.current?.id === noteId) {
+      // 停在任务、文件等页面时，明确要求打开当前笔记也要重新读取并切回笔记界面。
+      if (activeNoteRef.current?.id === noteId && (!event || NOTE_WORKSPACE_VIEWS.has(viewModeRef.current))) {
         pendingRouteNoteIdRef.current = null;
         actions.setMobileView("editor");
         return;

@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { confirm } from "@/components/ui/confirm";
 import { runFolderSyncOnce } from "@/lib/folderSyncRunner";
+import { openNoteAppPath } from "@/lib/noteDeepLink";
 import {
   getFolderSyncPreferences,
   pushFolderSyncPreferences,
@@ -701,7 +702,10 @@ export default function FolderSyncSettings() {
               onRun={() => runNow(config.folderId)}
               onRemove={() => remove(config.folderId)}
               onSave={(basic, preferences) => save(config.folderId, basic, preferences)}
-              onOpenNote={(noteId) => window.dispatchEvent(new CustomEvent("nowen:open-note", { detail: { noteId } }))}
+              onOpenNote={(noteId) => {
+                window.dispatchEvent(new CustomEvent("nowen:close-settings"));
+                openNoteAppPath(noteId);
+              }}
             />
           ))}
         </div>
