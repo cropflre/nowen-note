@@ -613,6 +613,7 @@ export default function NoteTabsBar() {
 
   return (
     <div
+      data-desktop-drag-region=""
       className="relative hidden md:flex h-9 shrink-0 items-stretch border-b border-app-border bg-app-surface/60 overflow-hidden"
       aria-label={t("editorTabs.openedTabs")}
     >

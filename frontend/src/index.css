@@ -2764,6 +2764,30 @@ html[data-electron="darwin"][data-fullscreen="1"] main::before {
   display: none;
 }
 
+/* macOS desktop top bar empty spaces support dragging the window while keeping controls interactive. */
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] {
+  -webkit-app-region: drag;
+}
+
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] button,
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] a,
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] input,
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] textarea,
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] select,
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [role="button"],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [role="menuitem"],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [role="menu"],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [role="listbox"],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [role="dialog"],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [role="tab"],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [contenteditable="true"],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [draggable="true"],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] [data-no-drag],
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] .fixed,
+html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-region] .absolute {
+  -webkit-app-region: no-drag;
+}
+
 
 
 /* ============================================================================

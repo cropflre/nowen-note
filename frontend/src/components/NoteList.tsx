@@ -830,6 +830,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       <div
         className="hidden md:flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 px-3 py-2 border-b border-app-border relative z-40"
         data-note-list-desktop-header
+        data-desktop-drag-region=""
         data-note-workspace-layout={layoutMode}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
