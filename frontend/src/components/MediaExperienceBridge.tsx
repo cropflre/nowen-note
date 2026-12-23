@@ -29,6 +29,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { resolveMediaButtonKind, shouldShieldMediaButton } from "@/lib/editorMediaScopeGuard";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
+import RecoveredPhotoPrompt from "@/components/RecoveredPhotoPrompt";
+import { rememberCaptureOwner } from "@/lib/recoveredPhotos";
 import {
   appendDownloadFlag,
   dispatchMediaFilesToEditor,
@@ -100,7 +102,10 @@ function openNativePicker(options: {
   input.type = "file";
   input.accept = options.accept;
   input.multiple = options.multiple;
-  if (options.capture) input.setAttribute("capture", options.capture);
+  if (options.capture) {
+    input.setAttribute("capture", options.capture);
+    rememberCaptureOwner();
+  }
   input.style.position = "fixed";
   input.style.left = "-9999px";
   input.style.opacity = "0";
@@ -706,6 +711,8 @@ export default function MediaExperienceBridge() {
           onStateChange={() => setVideoVersion((value) => value + 1)}
         />
       ))}
+
+      <RecoveredPhotoPrompt onInsert={(file) => receiveFiles([file])} />
 
       {pickerOpen && (
         <div

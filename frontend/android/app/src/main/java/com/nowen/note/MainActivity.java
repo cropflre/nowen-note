@@ -15,10 +15,12 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(EditorPerformancePlugin.class);
     registerPlugin(AttachmentMediaPlugin.class);
     registerPlugin(AttachmentTransferPlugin.class);
+    registerPlugin(CaptureRecoveryPlugin.class);
     registerPlugin(EncryptedContentGuardPlugin.class);
     registerPlugin(ServerTlsDiagnosticsPlugin.class);
     registerPlugin(HotUpdateRuntimePlugin.class);
     registerPlugin(TaskWidgetPlugin.class);
+    CaptureRecoveryPlugin.collect(this);
     super.onCreate(savedInstanceState);
 
     // Keep Android WebView's native long-press selection / ActionMode path enabled.
@@ -33,6 +35,18 @@ public class MainActivity extends BridgeActivity {
     }
 
     ShareImportPlugin.captureIntent(this, getIntent());
+  }
+
+  @Override
+  public void onPause() {
+    CaptureRecoveryPlugin.markActive(this);
+    super.onPause();
+  }
+
+  @Override
+  public void onResume() {
+    super.onResume();
+    CaptureRecoveryPlugin.markActive(this);
   }
 
   @Override

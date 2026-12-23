@@ -9455,7 +9455,14 @@
     "replaced": "视频已替换",
     "replaceNotFound": "新视频已插入，但无法定位旧视频，请手动删除旧节点",
     "replaceKeepOld": "新视频已插入，请手动删除旧视频",
-    "deleteFailed": "无法删除视频节点，请重新选中后重试"
+    "deleteFailed": "无法删除视频节点，请重新选中后重试",
+    "recoverTitle": "有 {{count}} 张拍好的照片还没插入",
+    "recoverHint": "拍照时应用被系统关闭了，照片还留在手机里。打开要插入的笔记或说说后点“恢复插入”。",
+    "recoverInsert": "恢复插入",
+    "recoverDelete": "删除照片",
+    "recoverDeleteHint": "删除后无法找回这张照片。",
+    "recoverOpenNote": "请先打开要插入照片的笔记，或打开说说",
+    "recoverFailed": "照片读取失败，已为你保留，请稍后重试"
   },
   "mobileSearch": {
     "clearFilters": "清空筛选",

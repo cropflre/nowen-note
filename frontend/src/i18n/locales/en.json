@@ -9455,7 +9455,14 @@
     "replaced": "Video replaced",
     "replaceNotFound": "New video inserted, but the old one was not found. Delete it manually.",
     "replaceKeepOld": "New video inserted. Delete the old one manually.",
-    "deleteFailed": "Could not delete the video. Select it again and retry."
+    "deleteFailed": "Could not delete the video. Select it again and retry.",
+    "recoverTitle": "{{count}} photo(s) not inserted yet",
+    "recoverHint": "The system closed the app while you were taking a photo. The photo is still on this phone. Open a note or Moments, then tap Insert photo.",
+    "recoverInsert": "Insert photo",
+    "recoverDelete": "Delete photo",
+    "recoverDeleteHint": "This photo can't be recovered after it is deleted.",
+    "recoverOpenNote": "Open the note for this photo, or Moments, first",
+    "recoverFailed": "Couldn't read the photo. It has been kept, please try again later"
   },
   "mobileSearch": {
     "clearFilters": "Clear filters",

@@ -9455,7 +9455,14 @@
     "replaced": "동영상을 교체했습니다",
     "replaceNotFound": "새 동영상을 삽입했지만 이전 동영상을 찾을 수 없습니다. 직접 삭제하세요",
     "replaceKeepOld": "새 동영상을 삽입했습니다. 이전 동영상은 직접 삭제하세요",
-    "deleteFailed": "동영상을 삭제할 수 없습니다. 다시 선택한 후 시도하세요"
+    "deleteFailed": "동영상을 삭제할 수 없습니다. 다시 선택한 후 시도하세요",
+    "recoverTitle": "아직 삽입하지 않은 사진이 {{count}}장 있습니다",
+    "recoverHint": "촬영 중 시스템이 앱을 종료했지만 사진은 휴대폰에 남아 있습니다. 삽입할 노트나 순간을 연 뒤 ‘사진 삽입’을 누르세요.",
+    "recoverInsert": "사진 삽입",
+    "recoverDelete": "사진 삭제",
+    "recoverDeleteHint": "삭제한 사진은 복구할 수 없습니다.",
+    "recoverOpenNote": "먼저 사진을 넣을 노트나 순간을 열어 주세요",
+    "recoverFailed": "사진을 읽지 못했습니다. 사진은 보관되어 있으니 나중에 다시 시도하세요"
   },
   "mobileSearch": {
     "clearFilters": "필터 지우기",

@@ -41,6 +41,8 @@ import SayCalendarView from "@/components/diary/SayCalendarView";
 import DiarySidebar from "@/components/diary/DiarySidebar";
 import DiaryAttachmentList, { type DiaryAttachmentViewItem } from "@/components/diary/DiaryAttachmentList";
 import { loadAttachmentUploadPolicy, validateAttachmentSize } from "@/lib/attachmentUploadPolicy";
+import { emitMediaUploadLifecycle } from "@/lib/mediaUploadLifecycle";
+import { RECOVERED_PHOTO_EVENT, rememberCaptureOwner } from "@/lib/recoveredPhotos";
 import { useApp } from "@/store/AppContext";
 import {
   formatDateKeyInTimeZone,
@@ -274,7 +276,10 @@ function openDiaryMediaPicker(
   // file：任意文件附件，不限制类型（服务端负责拦截可执行/脚本类）。
   if (source !== "file") input.accept = imageSource ? "image/*" : "video/*";
   input.multiple = source === "image-library" || source === "file";
-  if (source === "camera" || source === "record") input.setAttribute("capture", "environment");
+  if (source === "camera" || source === "record") {
+    input.setAttribute("capture", "environment");
+    rememberCaptureOwner();
+  }
   input.style.position = "fixed";
   input.style.left = "-9999px";
   input.style.opacity = "0";
@@ -301,13 +306,14 @@ function uploadPendingDiaryMedia(
   setItems: React.Dispatch<React.SetStateAction<PendingMedia[]>>,
   onError: (error: unknown) => void,
 ): void {
-  if (!item.file) return;
+  const { file } = item;
+  if (!file) return;
   setItems((previous) => previous.map((candidate) => (
     candidate.localKey === item.localKey
       ? { ...candidate, status: "uploading", errorMessage: undefined }
       : candidate
   )));
-  api.diaryImages.upload(item.file)
+  api.diaryImages.upload(file)
     .then((result) => {
       setItems((previous) => previous.map((candidate) => (
         candidate.localKey === item.localKey
@@ -322,6 +328,7 @@ function uploadPendingDiaryMedia(
             }
           : candidate
       )));
+      emitMediaUploadLifecycle({ phase: "success", file, filename: file.name, mediaType: item.type });
     })
     .catch((error) => {
       console.error("Diary media upload failed:", error);
@@ -766,6 +773,15 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
     },
     [diaryLimits, t],
   );
+
+  useEffect(() => {
+    const receive = (event: Event) => {
+      event.preventDefault();
+      void addFiles([(event as CustomEvent<File>).detail]);
+    };
+    window.addEventListener(RECOVERED_PHOTO_EVENT, receive);
+    return () => window.removeEventListener(RECOVERED_PHOTO_EVENT, receive);
+  }, [addFiles]);
 
   const retryMedia = useCallback((localKey: string) => {
     const item = pendingMediaRef.current.find((candidate) => candidate.localKey === localKey);
