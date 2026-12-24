@@ -151,7 +151,7 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
           <h2 className="text-base font-semibold text-tx-primary">{initialContent ? t("encryptedBlock.selectedText") : !source ? t("encryptedBlock.insert") : unlocked ? t("encryptedBlock.edit") : t("encryptedBlock.unlockContent")}</h2>
           <p className="mt-0.5 text-xs leading-5 text-tx-tertiary">{t(source && !unlocked && onRemoveEncryption ? "encryptedBlock.unlockHint" : "encryptedUi.forgotPassword")}</p>
         </div>
-        <button type="button" disabled={busy} onClick={close} className="rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-40" aria-label={t("encryptedUi.close")}>
+        <button type="button" disabled={busy} onClick={close} className="rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-40" aria-label={`${t("encryptedUi.close")} ${t("encryptedBlock.ariaDialog")}`}>
           <X size={16} />
         </button>
       </header>

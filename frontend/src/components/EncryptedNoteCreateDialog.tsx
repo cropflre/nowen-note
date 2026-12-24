@@ -78,7 +78,7 @@ export default function EncryptedNoteCreateDialog({ parentId, onClose }: { paren
           <h2 id="encrypted-note-create-title" className="text-base font-semibold text-tx-primary">{t("encryptedCreate.title")}</h2>
           <p className="mt-0.5 text-xs leading-5 text-tx-tertiary">{t("encryptedCreate.subtitle")}</p>
         </div>
-        <button type="button" disabled={busy} onClick={onClose} className="rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-40" aria-label={t("encryptedCreate.cancel")}>
+        <button type="button" disabled={busy} onClick={onClose} className="rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-40" aria-label={t("encryptedUi.close")}>
           <X size={16} />
         </button>
       </header>
