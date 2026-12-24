@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import { EditorView } from "@codemirror/view";
-import { formatAppDateTime } from "@/lib/dateTime";
+import { formatAppDateTime, parseServerTime } from "@/lib/dateTime";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -562,7 +562,7 @@ function focusCommentAnchor(comment: ShareComment): boolean {
 }
 
 function formatCommentTime(value: string, t: TFunction, language: string): string {
-  const date = new Date(value);
+  const date = parseServerTime(value) ?? new Date();
   const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
   if (seconds < 60) return t("editorExtra.justNow");
   if (seconds < 3600) return t("editorExtra.minutesAgo", { count: Math.floor(seconds / 60) });

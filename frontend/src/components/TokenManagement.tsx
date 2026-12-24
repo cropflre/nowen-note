@@ -87,8 +87,7 @@ async function tokenJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 function formatDate(t: TFunction, value: string | null): string {
   if (!value) return t("tokens.neverExpires");
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : formatAppDateTime(date, undefined, "—");
+  return formatAppDateTime(value, undefined, "—");
 }
 
 function scopeLabel(t: TFunction, scope: string): string {

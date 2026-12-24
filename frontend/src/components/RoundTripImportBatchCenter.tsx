@@ -38,9 +38,7 @@ type ImportConflict = { sourceId?: string; originalName?: string; importedName?:
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return formatAppDateTime(date, undefined, value);
+  return formatAppDateTime(value, undefined, value);
 }
 
 function modeLabel(mode: string): string {

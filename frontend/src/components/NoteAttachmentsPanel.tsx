@@ -39,6 +39,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { copyText } from "@/lib/clipboard";
+import { parseServerTime } from "@/lib/dateTime";
 import { AttachmentDetailDrawer } from "@/components/lazyDialogs";
 import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
@@ -78,9 +79,8 @@ function humanSize(bytes: number): string {
 }
 
 function formatTime(iso: string, t: AttachmentTranslator): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
+  const d = parseServerTime(iso);
+  if (!d) return "";
   const now = new Date();
   const sameDay =
     d.getFullYear() === now.getFullYear() &&

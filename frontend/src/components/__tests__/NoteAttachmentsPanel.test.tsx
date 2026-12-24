@@ -24,6 +24,9 @@ vi.mock("@/components/ui/scroll-area", () => ({
   ScrollArea: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
+// 服务器存的是 UTC 时间，不带时区。
+const UPLOADED_AT = new Date().toISOString().slice(0, 19).replace("T", " ");
+
 describe("NoteAttachmentsPanel", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -38,7 +41,7 @@ describe("NoteAttachmentsPanel", () => {
         filename: "新样式链.dotx",
         mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
         size: 18 * 1024,
-        createdAt: "2026-07-21 00:00:00",
+        createdAt: UPLOADED_AT,
         url: "/api/attachments/attachment-1",
       }],
       total: 1,
@@ -57,6 +60,11 @@ describe("NoteAttachmentsPanel", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+  });
+
+  it("上传时间按当地时间显示，不差出时区", () => {
+    const local = new Date(`${UPLOADED_AT.replace(" ", "T")}Z`);
+    expect(container.textContent).toContain(`今天 ${String(local.getHours()).padStart(2, "0")}:${String(local.getMinutes()).padStart(2, "0")}`);
   });
 
   it("复制可写入笔记的相对附件地址，而不是当前后端的绝对地址", async () => {

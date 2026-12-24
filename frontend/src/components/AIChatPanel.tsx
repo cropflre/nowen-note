@@ -1,6 +1,6 @@
 import AiGeneratedNotice from "@/components/aiCollaboration/AiGeneratedNotice";
 import { aiClipboardText } from "@/lib/aiContentProvenance";
-import { formatAppDate, formatAppDateTime, formatAppTime, formatDateKeyInTimeZone } from "@/lib/dateTime";
+import { formatAppDate, formatAppDateTime, formatAppTime, formatDateKeyInTimeZone, parseServerTime } from "@/lib/dateTime";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -109,9 +109,8 @@ function formatMessageTime(value?: string): string {
 }
 
 function formatConversationTime(value?: string): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
+  const date = parseServerTime(value);
+  if (!date) return "";
   const now = new Date();
   if (formatDateKeyInTimeZone(date) === formatDateKeyInTimeZone(now)) {
     return formatAppTime(date, { hour: "2-digit", minute: "2-digit" }, "", []);

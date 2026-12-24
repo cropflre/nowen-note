@@ -54,9 +54,7 @@ const MODE_OPTIONS: Array<{
 
 function formatTime(value: string | null | undefined, fallback: string): string {
   if (!value) return fallback;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return formatAppDateTime(date, undefined, value);
+  return formatAppDateTime(value, undefined, value);
 }
 
 function StatusPill({ status }: { status: ReliableStatus | null }) {
