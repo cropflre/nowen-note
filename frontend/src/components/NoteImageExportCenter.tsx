@@ -52,7 +52,7 @@ function optionClass(active: boolean, disabled = false): string {
   );
 }
 
-const COPY_KEYS = ["title","subtitle","format","destination","layout","theme","png","pngHint","jpg","jpgHint","svg","svgHint","gallery","galleryHint","files","filesHint","share","shareHint","download","downloadHint","auto","autoHint","long","longHint","pages","pagesHint","current","light","dark","quality","export","exportAgain","cancel","close","open","copyPath","pdf","pdfHint","resultTitle","savedAt","pagesCount","warnings","failedAssets","canceled","failed"] as const;
+const COPY_KEYS = ["title","subtitle","format","destination","layout","theme","png","pngHint","jpg","jpgHint","svg","svgHint","gallery","galleryHint","files","filesHint","share","shareHint","download","downloadHint","auto","autoHint","long","longHint","pages","pagesHint","current","light","dark","quality","export","exportAgain","cancel","close","open","copyPath","pdf","pdfHint","resultTitle","savedAt","pagesCount","warnings","failedAssets","canceled","failed","deviceFolder"] as const;
 function useLanguageCopy() { const { t } = useTranslation(); return Object.fromEntries(COPY_KEYS.map(key => [key,t(`noteImageExportUi.${key}`)])) as Record<(typeof COPY_KEYS)[number], string>; }
 
 export default function NoteImageExportCenter() {
@@ -194,7 +194,8 @@ export default function NoteImageExportCenter() {
           warnings: [],
           failedResources: [],
           paginated: true,
-          displayPath: pdf.mode === "desktop" ? (pdf.path || "已保存 PDF") : "浏览器下载目录",
+          displayPath: pdf.mode === "desktop" ? (pdf.path || "已保存 PDF")
+            : pdf.mode === "device" ? (android ? copy.deviceFolder : undefined) : "浏览器下载目录",
         });
       } else if (pdf.mode !== "canceled") {
         toast.error((pdf as { error?: string }).error || copy.failed);

@@ -208,3 +208,20 @@ describe("Android attachment upload through Capacitor native HTTP", () => {
     expect(onNetworkUnavailable).not.toHaveBeenCalled();
   });
 });
+
+describe("Android raw Blob request bodies through Capacitor native HTTP", () => {
+  it("DCC-008: Android import chunks and generated documents reach the server with their original bytes", async () => {
+    const received: Uint8Array[] = [];
+    localStorage.setItem("nowen-token", "token");
+    installAndroidRuntime(({ body }) => { received.push(body); return json(200, { offset: body.length }); });
+    cleanup = installAndroidNativeHttpBridge();
+    const send = (body: Blob, contentType: string) =>
+      fetch(`${SERVER}/api/uploads/chunks?offset=0`, { method: "PUT", headers: { "Content-Type": contentType }, body });
+
+    // 导入数据包的分片是 file.slice()，导出的 PDF / Word 是 new Blob()，两者都不是 File。
+    await send(new File([JPEG], "backup.zip").slice(2, 9), "application/octet-stream");
+    await send(new Blob([JPEG], { type: "application/pdf" }), "application/pdf");
+
+    expect(received).toEqual([JPEG.slice(2, 9), JPEG]);
+  });
+});

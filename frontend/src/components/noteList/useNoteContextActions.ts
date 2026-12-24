@@ -404,7 +404,7 @@ export function useNoteContextActions({
         try {
           const res = await exportSingleNoteAsPDF(targetId);
           toast.dismiss(toastId);
-          if (res.ok && (res.mode === "desktop" || res.mode === "web")) {
+          if (res.ok) {
             toast.success(t('export.exportComplete'));
           } else if (!res.ok && res.mode === "canceled") {
             // 用户主动取消保存对话框，不提示错误

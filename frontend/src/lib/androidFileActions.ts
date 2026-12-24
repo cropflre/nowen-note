@@ -140,7 +140,8 @@ async function saveWithOldInstaller(file: PreparedFile): Promise<{ canceled?: bo
   return saveBlobToSystemFile({ blob, fileName: file.filename, mimeType: file.mimeType || "application/octet-stream" });
 }
 
-async function save(request: AndroidFileRequest, content?: Promise<Blob>): Promise<void> {
+/** 用户取消时返回 false，失败时抛错。 */
+async function store(request: AndroidFileRequest, content?: Promise<Blob>): Promise<boolean> {
   let file: PreparedFile | null = null;
   try {
     file = await prepare(request, content);
@@ -151,15 +152,21 @@ async function save(request: AndroidFileRequest, content?: Promise<Blob>): Promi
       if (file!.size > LEGACY_SAVE_LIMIT) throw new FileActionError("UPDATE_REQUIRED");
       return saveWithOldInstaller(file!);
     });
-    if (result.canceled) return;
+    if (result.canceled) return false;
     const saved = result as { uri: string; mimeType?: string };
     toast.success(i18n.t("androidFiles.saved"), 5000, {
       label: i18n.t("androidFiles.open"),
       onClick: () => { void plugin.openUri({ uri: saved.uri, mimeType: saved.mimeType || mimeType || "*/*" }).catch(() => report(new FileActionError("NO_APP"))); },
     });
-  } catch (error) {
-    report(error);
+    return true;
   } finally { await file?.dispose(); }
+}
+
+/** 保存页面里生成的文档。用户取消时返回 false，失败时抛出可以直接显示的原因。 */
+export async function saveGeneratedAndroidFile(blob: Blob, filename: string, mimeType: string): Promise<boolean> {
+  try {
+    return await store({ url: "blob:generated", filename, mimeType }, Promise.resolve(blob));
+  } catch (error) { throw new Error(i18n.t(`androidFiles.${errorCode(error)}`)); }
 }
 
 /** 存到「下载/Nowen Note」。同一个文件正在保存时，重复点击不再发起第二次。 */
@@ -167,7 +174,7 @@ export function saveAndroidFile(request: AndroidFileRequest, content?: Promise<B
   const key = extractAttachmentId(request.url) || request.url;
   const running = saving.get(key);
   if (running) return running;
-  const task = save(request, content).finally(() => saving.delete(key));
+  const task = store(request, content).then(() => undefined, (error) => report(error)).finally(() => saving.delete(key));
   saving.set(key, task);
   return task;
 }

@@ -127,6 +127,21 @@ describe("安卓下载接管", () => {
     expect(mocks.deleted).toHaveLength(1);
   });
 
+  it("页面里生成的文档分块写到手机再保存，失败时抛出可以直接显示的原因", async () => {
+    const { saveGeneratedAndroidFile } = await import("../androidFileActions");
+    const document = new Blob([new Uint8Array(1024 * 1024 + 5)], { type: "application/pdf" });
+    await expect(saveGeneratedAndroidFile(document, "笔记.pdf", "application/pdf")).resolves.toBe(true);
+    expect(mocks.writes).toHaveLength(2);
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ displayName: "笔记.pdf", mimeType: "application/pdf" });
+    expect(mocks.toast.success).toHaveBeenCalledTimes(1);
+    mocks.save.mockResolvedValueOnce({ success: false, canceled: true, uri: "" });
+    await expect(saveGeneratedAndroidFile(document, "笔记.pdf", "application/pdf")).resolves.toBe(false);
+    mocks.save.mockRejectedValueOnce(Object.assign(new Error("full"), { code: "NO_SPACE" }));
+    await expect(saveGeneratedAndroidFile(document, "笔记.pdf", "application/pdf")).rejects.toThrow("androidFiles.NO_SPACE");
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+    expect(mocks.deleted).toHaveLength(3);
+  });
+
   it("旧安装包没有新方法时，小文件走原来的保存，大文件提示更新", async () => {
     const { saveAndroidFile } = await import("../androidFileActions");
     mocks.save.mockRejectedValue(Object.assign(new Error("not implemented on android"), { code: "UNIMPLEMENTED" }));

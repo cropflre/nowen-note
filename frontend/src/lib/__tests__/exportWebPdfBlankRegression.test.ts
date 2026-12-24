@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { exportSingleNoteAsPDF } from "@/lib/exportServiceCore";
+import * as androidFiles from "@/lib/androidFileActions";
+import * as nativeSave from "@/lib/nativeImageSave";
 
 const mocks = vi.hoisted(() => ({ html2canvas: vi.fn() }));
 vi.mock("html2canvas", () => ({ default: mocks.html2canvas }));
@@ -81,5 +83,28 @@ describe("Web PDF blank export regression", () => {
     await expect(exportSingleNoteAsPDF("note-777")).resolves.toEqual({ ok: true, mode: "web" });
     expect(stage).toHaveBeenCalledOnce();
     expect(download).toHaveBeenCalledWith("token", "正常导出.pdf");
+  });
+
+  it("saves the PDF on the phone instead of sending it through the server, and reports why it failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(api, "getNote").mockResolvedValue({
+      id: "note-777", title: "手机导出", content: "# 正文", contentText: "正文", contentFormat: "markdown",
+      createdAt: "2026-09-24 10:00:00", updatedAt: "2026-09-24 12:00:00",
+    } as Awaited<ReturnType<typeof api.getNote>>);
+    const stage = vi.spyOn(api, "stageGeneratedExport");
+    mocks.html2canvas.mockResolvedValue(renderedCanvas(true));
+
+    vi.spyOn(androidFiles, "canUseAndroidFiles").mockReturnValue(true);
+    const save = vi.spyOn(androidFiles, "saveGeneratedAndroidFile")
+      .mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("手机存储空间不足"));
+    await expect(exportSingleNoteAsPDF("note-777")).resolves.toEqual({ ok: true, mode: "device" });
+    expect(save).toHaveBeenCalledWith(expect.any(Blob), "手机导出.pdf", "application/pdf");
+    await expect(exportSingleNoteAsPDF("note-777")).resolves.toEqual({ ok: false, mode: "canceled" });
+    await expect(exportSingleNoteAsPDF("note-777")).resolves.toEqual({ ok: false, mode: "error", error: "手机存储空间不足" });
+
+    vi.spyOn(nativeSave, "isHarmonyNative").mockReturnValue(true);
+    vi.spyOn(nativeSave, "saveBlobToSystemFile").mockResolvedValueOnce({ success: true, uri: "file://saved" });
+    await expect(exportSingleNoteAsPDF("note-777")).resolves.toEqual({ ok: true, mode: "device" });
+    expect(stage).not.toHaveBeenCalled();
   });
 });

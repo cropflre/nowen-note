@@ -683,7 +683,7 @@ export default function ContextMenu({
       try {
         const res = await exportSingleNoteAsPDF(currentTargetId);
         toast.dismiss(toastId);
-        if (res.ok && (res.mode === "desktop" || res.mode === "web")) {
+        if (res.ok) {
           toast.success(t("export.exportComplete"));
         } else if (!res.ok && res.mode !== "canceled") {
           toast.error(t("export.exportFailed", { error: (res as { error?: string }).error || "" }));

@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -13,6 +14,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
@@ -33,6 +35,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -43,6 +46,7 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 
 /**
  * Android export bridge:
@@ -90,6 +94,36 @@ public class MediaStoreSavePlugin extends Plugin {
         return fallback;
     }
 
+    /** 系统给重名文件的编号：a.pdf、a (1).pdf。 */
+    static boolean isSameOrNumbered(String saved, String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        String name = dot > 0 ? fileName.substring(0, dot) : fileName;
+        String extension = dot > 0 ? fileName.substring(dot) : "";
+        return saved != null && saved.matches(Pattern.quote(name) + "( \\(\\d+\\))?" + Pattern.quote(extension));
+    }
+
+    /**
+     * 存过的文件被其他程序直接删掉后，系统媒体库可能还留着那条记录，再存同名文件会因重名失败。
+     * 这里只查得到本应用自己的记录，确认文件已经不在才删。
+     */
+    private void forgetMissingFiles(Uri collection, String folder, String fileName) {
+        ContentResolver resolver = getContext().getContentResolver();
+        String[] columns = { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME };
+        try (Cursor saved = resolver.query(collection, columns, MediaStore.MediaColumns.RELATIVE_PATH + "=?", new String[] { folder + "/" }, null)) {
+            while (saved != null && saved.moveToNext()) {
+                if (!isSameOrNumbered(saved.getString(1), fileName)) continue;
+                Uri entry = ContentUris.withAppendedId(collection, saved.getLong(0));
+                try (ParcelFileDescriptor ignored = resolver.openFileDescriptor(entry, "r")) {
+                    // 文件还在，保留。
+                } catch (FileNotFoundException missing) {
+                    resolver.delete(entry, null, null);
+                }
+            }
+        } catch (Exception ignored) {
+            // 清理不成功不影响这次保存。
+        }
+    }
+
     @PluginMethod
     public void saveImage(PluginCall call) {
         String fileName = safeFileName(call.getString("fileName"), "image.png");
@@ -107,6 +141,7 @@ public class MediaStoreSavePlugin extends Plugin {
             values.put(MediaStore.Images.Media.MIME_TYPE, mimeType);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                forgetMissingFiles(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, relativePath, fileName);
                 values.put(MediaStore.Images.Media.RELATIVE_PATH, relativePath);
                 values.put(MediaStore.Images.Media.IS_PENDING, 1);
             }
@@ -390,10 +425,12 @@ public class MediaStoreSavePlugin extends Plugin {
             Uri uri = null;
             try {
                 File source = resolveOwnFile(call);
+                String folder = Environment.DIRECTORY_DOWNLOADS + "/Nowen Note";
+                forgetMissingFiles(MediaStore.Downloads.EXTERNAL_CONTENT_URI, folder, fileName);
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Nowen Note");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, folder);
                 values.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                 if (uri == null) throw new IOException("Failed to create download entry");

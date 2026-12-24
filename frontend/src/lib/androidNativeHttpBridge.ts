@@ -56,6 +56,14 @@ function bodyToNativeData(body: BodyInit | null | undefined): unknown {
   }
 }
 
+/** Capacitor 发送请求时只认得 File；文件分片、生成的文档等普通 Blob 会变成两个字节的 `{}`。 */
+function withFileBody(input: FetchInput, init?: FetchInit): FetchInit {
+  const body = init?.body;
+  return body instanceof Blob && !(body instanceof File)
+    ? { ...init, body: new File([body], "blob", { type: body.type || mergeRequestHeaders(input, init)["content-type"] }) }
+    : init;
+}
+
 function normalizeResponseHeaders(headers: unknown): Headers {
   const result = new Headers();
   if (!headers || typeof headers !== "object") return result;
@@ -266,7 +274,7 @@ export function installAndroidNativeHttpBridge(
       }
     }
     if (!shouldUseAndroidNativeHttp(input, init)) {
-      return originalFetch(input, init);
+      return originalFetch(input, withFileBody(input, init));
     }
 
     try {

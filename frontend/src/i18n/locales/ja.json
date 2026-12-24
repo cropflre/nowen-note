@@ -116,6 +116,7 @@
     "warnings": "エクスポートの注意",
     "failedAssets": "読み込めなかった画像・リソース",
     "canceled": "保存をキャンセルしました",
+    "deviceFolder": "ダウンロード/Nowen Note",
     "failed": "エクスポート失敗"
   },
   "mindMapAppearanceUi": {

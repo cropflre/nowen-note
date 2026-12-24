@@ -44,6 +44,7 @@
     "warnings": "导出提示",
     "failedAssets": "加载失败的图片/资源",
     "canceled": "已取消保存",
+    "deviceFolder": "下载/Nowen Note",
     "failed": "导出失败"
   },
   "platformUi": {

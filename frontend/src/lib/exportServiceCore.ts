@@ -4,6 +4,7 @@ import { AiProvenanceMark, addAiProvenanceMarkdownRule } from "@/components/exte
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { isAndroidNative, saveImageToGallery } from "./nativeImageSave";
+import { downloadGeneratedFile, savesGeneratedFilesOnDevice } from "./generatedFileDownload";
 import { isHarmonyNative, saveBlobToSystemFile } from "./nativeImageSave";
 import { stripActiveHtmlContent } from "./attachmentHtmlPreview";
 import { wrapNoteHtmlDocument } from "./noteFormatConversion";
@@ -1816,12 +1817,14 @@ async function renderPrintableHtmlToPdfBlob(docHtml: string, provenance: AiProve
  * 返回值：
  *   { ok: true,  mode: 'desktop' }  — 桌面端已写入文件
  *   { ok: true,  mode: 'web'     }  — 浏览器端已触发 PDF 下载
- *   { ok: false, mode: 'canceled' } — 桌面端用户取消保存
+ *   { ok: true,  mode: 'device'  }  — 已存到手机
+ *   { ok: false, mode: 'canceled' } — 用户取消保存
  *   { ok: false, mode: 'error' }   — 失败
  */
 export type ExportPdfResult =
   | { ok: true; mode: "desktop"; path?: string }
   | { ok: true; mode: "web" }
+  | { ok: true; mode: "device" }
   | { ok: false; mode: "canceled" }
   | { ok: false; mode: "error"; error?: string };
 
@@ -1852,12 +1855,11 @@ export async function exportSingleNoteAsPDF(noteId: string): Promise<ExportPdfRe
     // —— Web 直接下载 PDF ——
     const blob = await renderPrintableHtmlToPdfBlob(docHtml, provenance);
     const filename = `${sanitizeFilename(note.title) || "note"}.pdf`;
-    const staged = await api.stageGeneratedExport(blob, filename);
-    api.downloadMarkdownExport(staged.downloadToken, staged.filename);
-    return { ok: true, mode: "web" };
+    if (!await downloadGeneratedFile(blob, filename, "application/pdf")) return { ok: false, mode: "canceled" };
+    return { ok: true, mode: savesGeneratedFilesOnDevice() ? "device" : "web" };
   } catch (error) {
     console.error("导出 PDF 失败:", error);
-    return { ok: false, mode: "error", error: String(error) };
+    return { ok: false, mode: "error", error: error instanceof Error ? error.message : String(error) };
   }
 }
 

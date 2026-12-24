@@ -44,6 +44,7 @@
     "warnings": "내보내기 안내",
     "failedAssets": "불러오지 못한 이미지/리소스",
     "canceled": "저장이 취소됨",
+    "deviceFolder": "다운로드/Nowen Note",
     "failed": "내보내기 실패"
   },
   "platformUi": {

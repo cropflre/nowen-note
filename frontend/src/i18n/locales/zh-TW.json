@@ -116,6 +116,7 @@
     "warnings": "匯出提示",
     "failedAssets": "載入失敗的圖片/資源",
     "canceled": "已取消儲存",
+    "deviceFolder": "下載/Nowen Note",
     "failed": "匯出失敗"
   },
   "mindMapAppearanceUi": {

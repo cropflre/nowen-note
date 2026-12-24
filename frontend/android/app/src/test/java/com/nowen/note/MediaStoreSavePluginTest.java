@@ -16,4 +16,14 @@ public class MediaStoreSavePluginTest {
     assertFalse(MediaStoreSavePlugin.hasOtherApp(OWN, List.of(OWN, OWN)));
     assertFalse(MediaStoreSavePlugin.hasOtherApp(OWN, List.of()));
   }
+
+  @Test
+  public void recognisesEarlierCopiesOfTheSameFileByTheSystemNumbering() {
+    assertTrue(MediaStoreSavePlugin.isSameOrNumbered("笔记 (终稿).pdf", "笔记 (终稿).pdf"));
+    assertTrue(MediaStoreSavePlugin.isSameOrNumbered("笔记 (终稿) (12).pdf", "笔记 (终稿).pdf"));
+    assertTrue(MediaStoreSavePlugin.isSameOrNumbered("README (1)", "README"));
+    assertFalse(MediaStoreSavePlugin.isSameOrNumbered("笔记 (终稿).docx", "笔记 (终稿).pdf"));
+    assertFalse(MediaStoreSavePlugin.isSameOrNumbered("笔记 (终稿)2.pdf", "笔记 (终稿).pdf"));
+    assertFalse(MediaStoreSavePlugin.isSameOrNumbered(null, "笔记.pdf"));
+  }
 }

@@ -823,7 +823,11 @@ export default function KnowledgeTreeNodeMenu({
         if (!ok) throw new Error(t("knowledgeTreeMenu.exportFailed"));
       } else if (actionId === "export_note_pdf") {
         const result = await exportSingleNoteAsPDF(noteId);
-        if (!result.ok && result.mode !== "canceled") throw new Error((result as { error?: string }).error || t("knowledgeTreeMenu.exportFailed"));
+        if (!result.ok) {
+          if (result.mode !== "canceled") throw new Error((result as { error?: string }).error || t("knowledgeTreeMenu.exportFailed"));
+          toast.dismiss(toastId);
+          return;
+        }
       } else if (actionId === "export_note_png" || actionId === "export_note_jpg") {
         const fresh = await api.getNote(noteId);
         const ok = await exportNoteAsImage({

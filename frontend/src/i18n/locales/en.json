@@ -116,6 +116,7 @@
     "warnings": "Export notes",
     "failedAssets": "Images/resources that failed to load",
     "canceled": "Save canceled",
+    "deviceFolder": "Download/Nowen Note",
     "failed": "Export failed"
   },
   "mindMapAppearanceUi": {
