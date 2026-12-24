@@ -271,6 +271,20 @@ describe("NoteDeepLinkBridge", () => {
     expect(mocks.actions.setViewMode).toHaveBeenCalledWith("all");
   });
 
+  it("从搜索结果打开笔记后按浏览器后退，回到那份搜索结果而不是全部笔记", async () => {
+    mocks.state.activeNote = note(NOTE_A);
+    mocks.state.viewMode = "search";
+    window.history.replaceState(null, "", `/notes/${NOTE_A}`);
+    await act(async () => root.render(<NoteDeepLinkBridge />));
+
+    window.history.replaceState(null, "", "/");
+    await act(async () => { window.dispatchEvent(new PopStateEvent("popstate")); });
+
+    expect(mocks.actions.setActiveNote).toHaveBeenCalledWith(null);
+    expect(mocks.actions.setMobileView).toHaveBeenCalledWith("list");
+    expect(mocks.actions.setViewMode).not.toHaveBeenCalled();
+  });
+
   it("DCC-002: browser Back/Forward lets the open editor save pending input before leaving its note", async () => {
     mocks.state.activeNote = note(NOTE_A);
     window.history.replaceState(null, "", `/notes/${NOTE_A}`);

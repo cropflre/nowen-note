@@ -541,7 +541,8 @@ function AppLayout() {
       } else if (pathname === "/" && event?.type === "popstate") {
         // Browser Back/Forward owns navigation intent. Internal root-path normalization must
         // not clobber a concurrent legacy viewMode transition such as tasks/AI/files.
-        actions.setViewMode("all");
+        // 从搜索结果里打开的笔记、导图和表格，后退回到那份结果。
+        if (viewModeRef.current !== "search") actions.setViewMode("all");
       }
       setAppPathReady(true);
     };

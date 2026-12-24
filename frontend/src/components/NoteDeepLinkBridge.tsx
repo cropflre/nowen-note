@@ -90,7 +90,8 @@ export default function NoteDeepLinkBridge() {
           activeNoteRef.current = null;
           actions.setActiveNote(null);
           actions.setMobileView("list");
-          actions.setViewMode("all");
+          // 从搜索结果里打开的，后退要回到那份结果。
+          if (viewModeRef.current !== "search") actions.setViewMode("all");
           return;
         }
 
