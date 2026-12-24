@@ -13,7 +13,7 @@ interface LazyCommandPaletteRuntimeProps {
   onClose: () => void;
 }
 
-/** SearchCenter and command-search helpers are not needed until the palette is actually opened. */
+/** Command-search helpers are not needed until the palette is actually opened. */
 export default function LazyCommandPaletteRuntime(props: LazyCommandPaletteRuntimeProps) {
   const { open } = props;
   // Read before the palette focuses its input; closing it would otherwise drop the focus on the page body.

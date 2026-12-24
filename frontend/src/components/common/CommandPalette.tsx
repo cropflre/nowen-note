@@ -32,7 +32,6 @@ import {
 import type { NoteListItem, SearchResult } from "@/types";
 import { formatAppDate, parseServerTime } from "@/lib/dateTime";
 import { sortNotesByRecentUpdatedAt } from "@/lib/noteListGrouping";
-import SearchCenter from "@/components/SearchCenter";
 import MobileDrawerUxBridge from "@/components/MobileDrawerUxBridge";
 import { pluginApi } from "@/lib/pluginApi";
 import { runPluginCallback, usePluginSlots } from "@/lib/unrestrictedPluginHost";
@@ -609,7 +608,6 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   return (
     <>
       <MobileDrawerUxBridge />
-      <SearchCenter />
       {typeof document !== "undefined" && paletteBody ? createPortal(paletteBody, document.body) : null}
     </>
   );
