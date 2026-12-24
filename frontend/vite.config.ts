@@ -26,6 +26,18 @@ function reactFlowWithoutBigInt(): Plugin {
   }
 }
 
+/** Mermaid 引用的 elkjs 改用按需加载的独立脚本，原因见 elkLayoutEngine.ts。 */
+function elkAsStandaloneScript(): Plugin {
+  return {
+    name: "nowen:elk-as-standalone-script",
+    apply: "build",
+    enforce: "pre",
+    resolveId(id) {
+      return id === "elkjs/lib/elk.bundled.js" ? path.resolve(__dirname, "./src/lib/elkLayoutEngine.ts") : null
+    },
+  }
+}
+
 /**
  * The aggregate locale JSON files are compatibility/test fixtures only.
  * Detect accidental imports before rendering chunks as tree shaking happens
@@ -56,6 +68,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     reactFlowWithoutBigInt(),
+    elkAsStandaloneScript(),
     productionLocaleGraphGuard(),
     { name: "nowen:boot-locales", transformIndexHtml: inlineBootLocales },
   ],
@@ -164,6 +177,8 @@ export default defineConfig(({ mode }) => ({
       { find: "@", replacement: path.resolve(__dirname, "./src") },
     ],
   },
+  // 五种语言的文案接近 4 MB。整串交给 JSON.parse，浏览器加载语言包更快，构建时也不用为它们生成语法树。
+  json: { stringify: true },
   optimizeDeps: {
     esbuildOptions: {
       keepNames: true,
@@ -194,7 +209,6 @@ export default defineConfig(({ mode }) => ({
           'vendor-ui': [
             'framer-motion',
             'lucide-react',
-            'react-icons',
           ],
           'vendor-i18n': [
             'i18next',
