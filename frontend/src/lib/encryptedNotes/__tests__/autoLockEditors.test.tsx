@@ -440,7 +440,8 @@ it("解除局部加密须先解锁并确认，取消和失败都保留草稿", a
   const remove = vi.fn().mockImplementationOnce(() => { throw new Error("区域已更改"); });
   const commit = vi.fn(); const close = vi.fn();
   act(() => root.render(<EncryptedBlockDialog source={JSON.stringify(block)} onCommit={commit} onRemoveEncryption={remove} onClose={close} />));
-  expect(document.querySelector("button")?.textContent).toBe("解锁");
+  expect(document.querySelector('button[type="submit"]')?.textContent).toBe("解锁");
+  expect([...document.querySelectorAll("button")].some((button) => button.textContent === "解除加密")).toBe(false);
   await unlockNote();
   await fill("区域临时正文", "修改后的内容");
   await click("解除加密");
