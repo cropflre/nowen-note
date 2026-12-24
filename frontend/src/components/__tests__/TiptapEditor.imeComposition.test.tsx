@@ -114,15 +114,20 @@ describe("TiptapEditor 中文输入法回车后首字符保护", () => {
     expect(editor.getText()).toBe("甲乙");
   });
 
-  it("桌面端标题回车仍保留焦点，不触发正文编辑", async () => {
-    await renderEditor({ type: "doc", content: [{ type: "paragraph" }] });
+  it("桌面端标题回车也进入正文，按住不放不会在正文里继续换行", async () => {
+    const editor = await renderEditor({ type: "doc", content: [{ type: "paragraph" }] });
     const title = host.querySelector<HTMLTextAreaElement>("[data-mobile-editor-title] textarea")!;
     await act(async () => {
       title.focus();
+      const held = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, repeat: true });
+      title.dispatchEvent(held);
+      expect(held.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(title);
       title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     });
-    expect(document.activeElement).toBe(title);
+    expect(document.activeElement).toBe(editor.view.dom);
+    expect(editor.getText()).toBe("");
   });
 
   it("空文档保留 is-editor-empty 占位提示；非空文档回车产生的新空段落不挂载 is-empty / data-placeholder", async () => {

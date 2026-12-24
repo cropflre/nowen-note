@@ -42,6 +42,7 @@ import { copyText } from "@/lib/clipboard";
 import { AttachmentDetailDrawer } from "@/components/lazyDialogs";
 import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 interface Props {
   noteId: string;
@@ -149,6 +150,7 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
   const [detailId, setDetailId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   useMobileBackClose(true, onClose);
+  const panelRef = useOverlayEscape<HTMLDivElement>(true, onClose);
 
   // 拉本笔记附件（一次拉满，UI 端做分类/搜索过滤——单笔记附件量级有限，无需分页）
   useEffect(() => {
@@ -229,11 +231,16 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
         }}
       >
         <motion.div
+          ref={panelRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal
+          aria-label={t("attachmentUi.attachmentDirectory")}
           initial={{ opacity: 0, scale: 0.95, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95 }}
           transition={{ duration: 0.2 }}
-          className="w-full max-w-2xl mx-4 bg-app-elevated rounded-xl shadow-2xl border border-app-border overflow-hidden max-h-[85vh] flex flex-col"
+          className="w-full max-w-2xl mx-4 bg-app-elevated rounded-xl shadow-2xl border border-app-border overflow-hidden max-h-[85vh] flex flex-col outline-none"
         >
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-4 border-b border-app-border">

@@ -75,6 +75,32 @@ it("opens from the folder menu and confirms the server's recursive counts and re
   expect(document.body.textContent).toContain("操作完成");
 });
 
+it("按 Esc 关闭窗口并把焦点还给原处，正在预检时不关", async () => {
+  const opener = document.body.appendChild(document.createElement("button"));
+  opener.focus();
+  const escape = () => act(async () => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  await open("root");
+  expect(document.activeElement).toBe(document.querySelector("[role=dialog]"));
+
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  let finish = () => undefined as void;
+  vi.mocked(fetch).mockImplementationOnce(async (...args) => {
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return respond(...args);
+  });
+  await click(button("预检"));
+  await escape();
+  expect(document.querySelector("[role=dialog]")).not.toBeNull();
+  await act(async () => finish());
+
+  await escape();
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+  opener.remove();
+});
+
 it("switches selection modes, deduplicates descendants and invalidates stale previews", async () => {
   await open();
   expect(document.body.textContent).toContain("草稿");

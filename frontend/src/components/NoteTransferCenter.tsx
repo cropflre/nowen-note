@@ -31,6 +31,7 @@ import {
   type TransferSpace,
 } from "@/lib/noteTransferApi";
 import { isMobileLocalMode, MOBILE_LOCAL_MODE_CHANGED_EVENT } from "@/lib/mobileLocalMode";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -112,6 +113,7 @@ export default function NoteTransferCenter() {
   const [result, setResult] = useState<NoteTransferResult | null>(null);
   const [error, setError] = useState<{ message: string; code?: string; key?: string } | null>(null);
 
+  const panelRef = useOverlayEscape<HTMLDivElement>(open, () => { if (!executing && !previewing) setOpen(false); });
   const requestId = useRef(0);
   const selectedTarget = useRef<string | null>(null);
   const feedback = useRef<HTMLDivElement>(null);
@@ -375,7 +377,7 @@ export default function NoteTransferCenter() {
             if (event.target === event.currentTarget && !executing && !previewing) setOpen(false);
           }}
         >
-          <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-app-border/90 bg-app-elevated shadow-2xl animate-nowen-rise-in">
+          <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal aria-label={t("noteTransfer.dialogTitle")} className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-app-border/90 bg-app-elevated shadow-2xl outline-none animate-nowen-rise-in">
             {/* 顶部精简标题栏 */}
             <header className="relative flex shrink-0 items-center gap-3 px-5 pb-3 pt-4">
               <div

@@ -85,9 +85,13 @@ test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", asyn
     const focusedInEditor = (target: Page) => target.evaluate(() => !!document.activeElement?.closest(".ProseMirror"));
     // ProseMirror reads the caret from the DOM shortly after a click; wait for it before pressing keys.
     const caretParent = () => page.evaluate(() => {
-      const { state } = (document.querySelector(".ProseMirror") as unknown as { editor: { state: { doc: { textBetween(from: number, to: number): string }; selection: { from: number; to: number; $from: { parent: { textContent: string } } } } } }).editor;
-      return { text: state.selection.$from.parent.textContent, selected: state.doc.textBetween(state.selection.from, state.selection.to) };
+      const { state } = (document.querySelector(".ProseMirror") as unknown as { editor: { state: { doc: { textBetween(from: number, to: number): string }; selection: { from: number; to: number; $from: { parentOffset: number; parent: { textContent: string } } } } } }).editor;
+      return { text: state.selection.$from.parent.textContent, offset: state.selection.$from.parentOffset, selected: state.doc.textBetween(state.selection.from, state.selection.to) };
     });
+    const moveCaret = async (key: "Home" | "End") => {
+      await page.keyboard.press(key);
+      await expect.poll(async () => { const caret = await caretParent(); return caret.offset === (key === "Home" ? 0 : caret.text.length); }).toBe(true);
+    };
     const placeCaret = async (text: string) => {
       await rich.getByText(text, { exact: true }).last().click();
       await expect.poll(async () => (await caretParent()).text.includes(text)).toBe(true);
@@ -95,21 +99,21 @@ test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", asyn
     // Select the first characters of a paragraph; Shift+End is platform-specific (macOS extends to the document end).
     const selectStart = async (text: string, length: number) => {
       await placeCaret(text);
-      await page.keyboard.press("Home");
+      await moveCaret("Home");
       for (let index = 0; index < length; index++) await page.keyboard.press("Shift+ArrowRight");
       await expect.poll(async () => (await caretParent()).selected).toBe(text.slice(0, length));
     };
 
     // Tab inserts four non-breaking spaces at the cursor and keeps focus; Shift+Tab removes them.
     await placeCaret("Alpha paragraph");
-    await page.keyboard.press("Home");
+    await moveCaret("Home");
     await page.keyboard.press("Tab");
     expect(await focusedInEditor(page)).toBe(true);
     await expect.poll(async () => top(await saved())[0].content?.[0]?.text, { timeout: 15000 }).toBe(`${NBSP4}Alpha paragraph`);
-    await page.keyboard.press("End");
+    await moveCaret("End");
     await page.keyboard.press("Shift+Tab");
     await expect.poll(async () => top(await saved())[0].content?.[0]?.text, { timeout: 15000 }).toBe("Alpha paragraph");
-    await page.keyboard.press("Home");
+    await moveCaret("Home");
     await page.keyboard.press("Tab");
     await expect.poll(async () => top(await saved())[0].content?.[0]?.text, { timeout: 15000 }).toBe(`${NBSP4}Alpha paragraph`);
 

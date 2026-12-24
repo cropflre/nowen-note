@@ -3408,7 +3408,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || isImeKeyEvent(event.nativeEvent, isTitleComposingRef.current)) return;
                 event.preventDefault();
-                if (editable && isMobile && !event.repeat) editor.commands.focus();
+                if (editable && !event.repeat) editor.commands.focus();
               }}
               placeholder={t('tiptap.titlePlaceholder')}
               spellCheck={false}

@@ -51,6 +51,7 @@ import {
 import AttachmentPreview from "@/components/attachmentPreview/AttachmentPreview";
 import { AndroidFileHandOver, AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 import FileMoveDialog from "@/components/FileMoveDialog";
 
 function humanSize(bytes: number): string {
@@ -183,6 +184,12 @@ export default function AttachmentDetailDrawer({
   const [publicLink, setPublicLink] = useState<string | null>(null);
   const [copyingFormat, setCopyingFormat] = useState<ImageHostFormat | null>(null);
   const [expanded, setExpanded] = useState(false);
+  // 宽屏的文件管理页里它是右侧的一栏，不是浮层，不能从文件列表抢走焦点；放大后才是。
+  const sideColumn = embedded && !expanded && window.matchMedia("(min-width: 1280px)").matches;
+  const panelRef = useOverlayEscape<HTMLDivElement>(!!attachmentId && !sideColumn, () => {
+    if (embedded && expanded) setExpanded(false);
+    else onClose();
+  });
   const [isMobile, setIsMobile] = useState(() => (
     typeof window !== "undefined" ? window.matchMedia("(max-width: 639px)").matches : false
   ));
@@ -496,12 +503,17 @@ export default function AttachmentDetailDrawer({
         onClick={onClose}
       />
       <motion.div
+        ref={panelRef}
+        tabIndex={-1}
+        role={sideColumn ? undefined : "dialog"}
+        aria-modal={sideColumn ? undefined : true}
+        aria-label={t("attachmentDetail.title")}
         initial={embedded ? false : { x: "100%" }}
         animate={{ x: 0 }}
         exit={{ x: "100%" }}
         transition={embedded ? { duration: 0 } : { type: "spring", bounce: 0, duration: 0.3 }}
         className={cn(
-          "fixed right-0 top-0 bottom-0 z-50 bg-app-surface border-l border-app-border shadow-2xl flex flex-col transition-[width] duration-200",
+          "fixed right-0 top-0 bottom-0 z-50 bg-app-surface border-l border-app-border shadow-2xl flex flex-col transition-[width] duration-200 outline-none",
           expanded
             ? "w-full sm:w-[90vw] md:w-[90vw]"
             : "w-full sm:w-[480px] md:w-[520px]",
