@@ -355,8 +355,7 @@ function armLegacyConfirmResult(result: boolean): void {
   timer = window.setTimeout(restore, 2_000);
 }
 
-function currentWorkspaceId(): string | undefined {
-  const value = getCurrentWorkspace();
+function normalizeWorkspaceId(value: string | null | undefined): string | undefined {
   return value && value !== "personal" ? value : undefined;
 }
 
@@ -370,8 +369,9 @@ export function installRoundTripImportReviewBridge(): void {
 
   const nativeImport = api.importNowenPackage.bind(api);
 
-  api.dryRunNowenPackage = (async (file: File, opts?: { onProgress?: (progress: RoundTripPackageProgress) => void }) => {
-    const workspaceId = currentWorkspaceId();
+  api.dryRunNowenPackage = (async (file: File, opts?: { workspaceId?: string; onProgress?: (progress: RoundTripPackageProgress) => void }) => {
+    // 数据管理里选的范围和侧栏当前空间是两回事，预览必须针对真正要导入的那个。
+    const workspaceId = normalizeWorkspaceId(opts?.workspaceId ?? getCurrentWorkspace());
     let preview: RoundTripPackagePreview;
     try {
       preview = await submitRoundTripPackage(file, {

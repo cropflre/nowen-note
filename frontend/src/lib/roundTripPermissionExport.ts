@@ -1,4 +1,7 @@
+import { AndroidSaveError, canUseAndroidFiles, saveServerAndroidFile } from "./androidFileActions";
 import { api, getBaseUrl, getCurrentWorkspace } from "./api";
+import { PACKAGE_BUILD_WAIT_MS } from "./api/exports";
+import { filenameFromDisposition } from "./contentDisposition";
 import { clearFolderUnlockTokens, folderUnlockRequestHeaders } from "./knowledgeTreePassword";
 
 export interface RoundTripPermissionExportRequest {
@@ -24,48 +27,24 @@ function readToken(): string | null {
   catch { return null; }
 }
 
-function decodeFilename(value: string): string {
-  try { return decodeURIComponent(value); }
-  catch { return value; }
-}
-
-function filenameFromDisposition(value: string | null): string | null {
-  if (!value) return null;
-  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(value);
-  if (utf8?.[1]) return decodeFilename(utf8[1].trim().replace(/^"|"$/g, ""));
-  const plain = /filename="?([^";]+)"?/i.exec(value);
-  return plain?.[1] ? decodeFilename(plain[1].trim()) : null;
-}
-
-/**
- * DataManager intentionally keeps its export scope separate from the sidebar's current workspace.
- * Its stable accessibility contract (`aria-label="data scope"`) lets the bridge read that explicit
- * choice without coupling the large component to another export implementation.
- */
-export function resolveRoundTripExportWorkspaceFromUi(fallback = getCurrentWorkspace()): string {
-  if (typeof document === "undefined") return fallback || "personal";
-  const tablist = document.querySelector<HTMLElement>('[role="tablist"][aria-label="data scope"]');
-  if (!tablist || tablist.closest('[hidden], [aria-hidden="true"]')) return fallback || "personal";
-  const tabs = Array.from(tablist.querySelectorAll<HTMLElement>('[role="tab"]'));
-  const activeIndex = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
-  if (activeIndex === 0) return "personal";
-  if (activeIndex === 1) {
-    const root = tablist.parentElement;
-    const selected = root?.querySelector<HTMLSelectElement>("select");
-    if (selected?.value) return selected.value;
-  }
-  return fallback || "personal";
-}
-
 export async function downloadRoundTripPermissionPackage(options: {
   workspaceId?: string;
   includePermissions?: boolean;
-}): Promise<{ blob: Blob; filename: string }> {
+}): Promise<{ blob: Blob; filename: string } | { saved: boolean }> {
   const params = new URLSearchParams();
   if (options.workspaceId && options.workspaceId !== "personal") params.set("workspaceId", options.workspaceId);
   if (options.includePermissions) params.set("includePermissions", "true");
+  const address = `${getBaseUrl()}/settings/import-batches/package?${params.toString()}`;
+  if (canUseAndroidFiles()) {
+    try {
+      return { saved: await saveServerAndroidFile({ url: address, headers: folderUnlockRequestHeaders(), waitMs: PACKAGE_BUILD_WAIT_MS }) };
+    } catch (error) {
+      if (error instanceof AndroidSaveError && error.code === "FOLDER_UNLOCK_REQUIRED") clearFolderUnlockTokens();
+      throw error;
+    }
+  }
   const token = readToken();
-  const response = await fetch(`${getBaseUrl()}/settings/import-batches/package?${params.toString()}`, {
+  const response = await fetch(address, {
     credentials: "include",
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...folderUnlockRequestHeaders() },
   });
@@ -106,14 +85,14 @@ export function installRoundTripPermissionExportBridge(): void {
   if (installed) return;
   installed = true;
   const nativeDownload = api.downloadNowenPackage.bind(api);
-  api.downloadNowenPackage = (async (...args: any[]) => {
-    const workspace = resolveRoundTripExportWorkspaceFromUi();
-    if (!workspace || workspace === "personal") {
-      try { return await downloadRoundTripPermissionPackage({}); }
-      catch { return nativeDownload(...args); }
+  api.downloadNowenPackage = (async (options) => {
+    // 数据管理里选的范围和侧栏当前空间是两回事，以调用方明确传入的为准。
+    const workspace = options?.workspaceId ?? getCurrentWorkspace() ?? "personal";
+    // 只有带成员与权限的包要走专用接口；其余走后台任务，才有实时进度，也不用让一个请求等到打包结束。
+    if (workspace === "personal" || !(await requestRoundTripPermissionExport(workspace))) {
+      return nativeDownload({ ...options, workspaceId: workspace });
     }
-    const includePermissions = await requestRoundTripPermissionExport(workspace);
-    return downloadRoundTripPermissionPackage({ workspaceId: workspace, includePermissions });
+    return downloadRoundTripPermissionPackage({ workspaceId: workspace, includePermissions: true });
   }) as typeof api.downloadNowenPackage;
 }
 

@@ -736,7 +736,6 @@
     "exportAsPng": "匯出為 PNG",
     "exportAsJpg": "匯出為 JPG",
     "exportImageExporting": "正在匯出圖片…",
-    "exportImageSuccess": "圖片匯出成功",
     "exportImageFailed": "圖片匯出失敗",
     "exportImageLongConfirm": "當前筆記較長，匯出圖片可能較慢或失敗，是否繼續？",
     "format": {

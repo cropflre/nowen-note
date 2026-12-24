@@ -670,6 +670,7 @@ export default function ContextMenu({
           forceZip: actionId === "export_md_zip",
         });
         toast.dismiss(toastId);
+        if (ok === "canceled") return;
         ok ? toast.success(t("export.exportComplete")) : toast.error(t("export.exportFailed", { error: "" }));
       } catch (err: any) {
         toast.dismiss(toastId);
@@ -698,9 +699,8 @@ export default function ContextMenu({
     if (actionId === "export_image") {
       const toastId = toast.info(t("export.exportingNote", { name: header || t("common.untitledNote") }), 0);
       try {
-        const ok = await exportSingleNoteAsImage(currentTargetId);
+        await exportSingleNoteAsImage(currentTargetId);
         toast.dismiss(toastId);
-        ok ? toast.success(t("export.exportComplete")) : toast.error(t("export.exportFailed", { error: "" }));
       } catch (err: any) {
         toast.dismiss(toastId);
         toast.error(err?.message || t("export.exportFailed", { error: String(err) }));
@@ -743,7 +743,7 @@ export default function ContextMenu({
       const toastId = toast.info(t("note.exportImageExporting") || "导出中...", 0);
       try {
         const fullNote = await api.getNote(currentTargetId);
-        const ok = await exportNoteAsImage(
+        await exportNoteAsImage(
           {
             id: fullNote.id,
             title: fullNote.title,
@@ -755,9 +755,6 @@ export default function ContextMenu({
           { format },
         );
         toast.dismiss(toastId);
-        ok
-          ? toast.success(t("note.exportImageSuccess") || "导出成功")
-          : toast.error(t("note.exportImageFailed") || "导出失败");
       } catch (err: any) {
         toast.dismiss(toastId);
         toast.error(err?.message || t("note.exportImageFailed") || "导出失败");

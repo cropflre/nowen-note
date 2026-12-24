@@ -6158,7 +6158,6 @@
     "exportAsPng": "PNG로 내보내기",
     "exportAsJpg": "JPG로 내보내기",
     "exportImageExporting": "이미지 내보내는 중…",
-    "exportImageSuccess": "이미지를 내보냈습니다",
     "exportImageFailed": "이미지 내보내기 실패",
     "exportImageLongConfirm": "긴 노트는 이미지 내보내기가 오래 걸리거나 실패할 수 있습니다. 계속할까요?",
     "format": {

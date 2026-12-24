@@ -3,6 +3,9 @@ import { folderUnlockRequestHeaders, clearFolderUnlockTokens } from "@/lib/knowl
 import { request, getToken } from "./client";
 import { getCurrentWorkspace, getBaseUrl, fetch } from "./connection";
 
+/** 旧接口和带权限的包由服务器边打包边回答，第一个字节可能要等几分钟。 */
+export const PACKAGE_BUILD_WAIT_MS = 10 * 60 * 1000;
+
 export const exportsApi = {
   // Export / Import
   // 与其它集合接口（notes / notebooks / tasks 等）保持一致：
@@ -103,7 +106,10 @@ export const exportsApi = {
     }
     return res.json() as Promise<{ downloadToken: string; filename: string; size: number }>;
   },
-  /** 导出 Nowen 数据包（.nowen.zip），支持真实打包、压缩与下载进度回调 */
+  /**
+   * 导出 Nowen 数据包（.nowen.zip），支持真实打包、压缩与下载进度回调。
+   * 手机上直接存到本机，只返回 saved（用户取消时为 false），不把内容交给页面。
+   */
   downloadNowenPackage: async (opts?: {
     workspaceId?: string;
     notebookId?: string;
@@ -124,6 +130,24 @@ export const exportsApi = {
     const onProgress = opts?.onProgress;
     const token = getToken();
     const authHeaders = { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...folderUnlockRequestHeaders() };
+
+    /** 手机把包直接写到本机，几百 MB 也不经过页面内存；其他平台返回 null，由页面读取。 */
+    const saveOnPhone = async (address: string, basePercent: number, spanPercent: number, waitMs?: number) => {
+      const { canUseAndroidFiles, saveServerAndroidFile } = await import("@/lib/androidFileActions");
+      if (!canUseAndroidFiles()) return null;
+      const saved = await saveServerAndroidFile({
+        url: address,
+        headers: folderUnlockRequestHeaders(),
+        waitMs,
+        onProgress: (loadedBytes, totalBytes) => onProgress?.({
+          phase: "downloading",
+          percent: Math.min(99, Math.round(basePercent + (totalBytes ? loadedBytes / totalBytes : 0.5) * spanPercent)),
+          loadedBytes,
+          totalBytes: totalBytes || undefined,
+        }),
+      });
+      return { saved };
+    };
 
     const readResponseWithProgress = async (res: Response, basePercent: number, spanPercent: number) => {
       const contentDisp = res.headers.get("Content-Disposition") || "";
@@ -168,7 +192,13 @@ export const exportsApi = {
       if (opts?.includeTrashed) params.set("includeTrashed", "true");
       const qs = params.toString() ? `?${params.toString()}` : "";
       onProgress?.({ phase: "preparing", percent: 15 });
-      const res = await fetch(`${getBaseUrl()}/export/nowen-package${qs}`, {
+      const address = `${getBaseUrl()}/export/nowen-package${qs}`;
+      const onPhone = await saveOnPhone(address, 50, 49, PACKAGE_BUILD_WAIT_MS);
+      if (onPhone) {
+        if (onPhone.saved) onProgress?.({ phase: "done", percent: 100 });
+        return onPhone;
+      }
+      const res = await fetch(address, {
         credentials: "include",
         headers: authHeaders,
       });
@@ -253,7 +283,13 @@ export const exportsApi = {
       });
     }
 
-    const dlRes = await fetch(`${getBaseUrl()}/export/nowen-package/jobs/${encodeURIComponent(started.jobId)}/download`, {
+    const address = `${getBaseUrl()}/export/nowen-package/jobs/${encodeURIComponent(started.jobId)}/download`;
+    const onPhone = await saveOnPhone(address, 88, 12);
+    if (onPhone) {
+      if (onPhone.saved) onProgress({ phase: "done", percent: 100, stats: finalStats });
+      return onPhone;
+    }
+    const dlRes = await fetch(address, {
       credentials: "include",
       headers: authHeaders,
     });

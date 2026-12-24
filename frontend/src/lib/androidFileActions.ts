@@ -2,7 +2,9 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import i18n from "i18next";
 import { attachmentMediaPlugin } from "./attachmentMediaPlugin";
+import { getAttachmentTransferPlugin } from "./attachmentTransferPlugin";
 import { getAccessToken } from "./authSession";
+import { filenameFromDisposition } from "./contentDisposition";
 import { isDeviceStorageFull } from "./deviceStorage";
 import { getLocalRepository, newLocalId } from "./localRepository";
 import { isAndroidNative, isHarmonyNative, MediaStoreSave as plugin, saveBlobToSystemFile } from "./nativeImageSave";
@@ -14,6 +16,12 @@ export interface AndroidFileRequest {
   url: string;
   filename?: string;
   mimeType?: string;
+  /** 除登录信息外还要带给笔记服务器的请求头。 */
+  headers?: Record<string, string>;
+  /** 服务器最多停多久不传数据；边打包边回答的接口要放宽。 */
+  waitMs?: number;
+  /** 从服务器取回的进度，total 为 0 表示服务器没有说明大小。 */
+  onProgress?: (loaded: number, total: number) => void;
 }
 
 interface PreparedFile { path: string; size: number; filename: string; mimeType: string; dispose: () => Promise<void> }
@@ -21,6 +29,7 @@ interface PreparedFile { path: string; size: number; filename: string; mimeType:
 const CHUNK_BYTES = 1024 * 1024;
 /** 旧安装包只能把整个文件转成 base64 交给系统，再大就可能内存不足。 */
 const LEGACY_SAVE_LIMIT = 10 * 1024 * 1024;
+const SERVER_WAIT_MS = 60_000;
 
 const saving = new Map<string, Promise<void>>();
 
@@ -28,9 +37,17 @@ class FileActionError extends Error {
   constructor(readonly code: "NOT_DOWNLOADED" | "NETWORK" | "UPDATE_REQUIRED" | "NO_SPACE" | "NO_APP" | "FAILED") { super(code); }
 }
 
+/** 没能存到手机，message 可以直接显示给用户。 */
+export class AndroidSaveError extends Error {
+  constructor(message: string, readonly code?: string) { super(message); }
+}
+
 export const canUseAndroidFiles = (): boolean => isAndroidNative() && !isHarmonyNative();
 
 const uriToPath = (uri: string) => decodeURIComponent(uri.replace(/^file:\/\//, ""));
+
+/** 系统按类型决定扩展名，不认识带 charset 等参数的写法。 */
+const plainMimeType = (type: string | undefined): string => (type || "").split(";")[0].trim();
 
 /** Capacitor 把 file:// 换成 https://localhost/_capacitor_file_/…，这里换回磁盘路径。 */
 export function localFilePath(url: string): string | null {
@@ -84,28 +101,66 @@ async function prepareAttachment(id: string, request: AndroidFileRequest): Promi
     return { path: uriToPath(cached.uri), size: cached.size, filename, mimeType, dispose: keep };
   } catch {
     // 带路径前缀的服务器或超过缓存上限时，退回带登录信息取回。
-    return prepareBlob(await fetchFromServer(resolved), filename, mimeType);
+    return fetchFromServer(resolved, { ...request, filename, mimeType });
   }
 }
 
-async function fetchFromServer(url: string): Promise<Blob> {
+/** 原生直接把响应写进缓存目录。旧安装包没有这个方法、或服务器要求跳转时返回 null。 */
+async function streamFromServer(url: string, headers: Record<string, string>, request: AndroidFileRequest): Promise<PreparedFile | null> {
+  const transfer = getAttachmentTransferPlugin();
+  if (!transfer) return null;
+  const transferId = newLocalId(), { onProgress } = request;
+  const listener = onProgress && await transfer.addListener("progress", (event) => {
+    if (event.transferId === transferId) onProgress(event.loaded, event.total);
+  });
+  try {
+    const { status, body, path, size = 0, contentType, contentDisposition } =
+      await transfer.downloadExport({ transferId, url, headers, timeoutMs: request.waitMs ?? SERVER_WAIT_MS });
+    // 原生不跟随跳转，免得把登录信息带到别的主机。
+    if (status >= 300 && status < 400) return null;
+    if (status !== 200 || !path) throw refusal(status, body);
+    return {
+      path, size,
+      filename: request.filename || filenameFromDisposition(contentDisposition) || "download",
+      mimeType: request.mimeType || plainMimeType(contentType),
+      dispose: () => Filesystem.deleteFile({ path: `downloads/${transferId}`, directory: Directory.Cache }).catch(() => undefined),
+    };
+  } catch (error) {
+    if (notImplemented(error)) return null;
+    if (error instanceof AndroidSaveError) throw error;
+    throw new FileActionError((error as { code?: string } | null)?.code === "STORAGE_WRITE_FAILED" ? "NO_SPACE" : "NETWORK");
+  } finally { await listener?.remove(); }
+}
+
+/** 服务器拒绝时保留它给的原因和错误码。 */
+function refusal(status: number, body: string): Error {
+  let payload: { error?: unknown; code?: unknown } | null = null;
+  try { payload = JSON.parse(body); } catch { /* 反向代理返回的可能是网页 */ }
+  if (typeof payload?.error !== "string" || !payload.error) return new FileActionError("FAILED");
+  return new AndroidSaveError(payload.error, typeof payload.code === "string" ? payload.code : `HTTP_${status}`);
+}
+
+async function fetchFromServer(url: string, request: AndroidFileRequest): Promise<PreparedFile> {
   const { getBaseUrl } = await import("./api");
   const target = new URL(url, window.location.href), api = new URL(getBaseUrl(), window.location.href);
   // 相对地址在安装包里会指向 https://localhost，要换成真正的服务器。
   if (target.origin === window.location.origin && target.pathname.startsWith("/api/")) {
     target.href = `${api.href.replace(/\/+$/, "")}${target.pathname.slice(4)}${target.search}`;
   }
-  const token = getAccessToken();
+  const token = getAccessToken(), own = target.origin === api.origin;
+  const headers: Record<string, string> = own ? { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...request.headers } : {};
+  const streamed = await streamFromServer(target.href, headers, request);
+  if (streamed) return streamed;
   let response: Response;
   try {
-    response = await fetch(target.href, target.origin === api.origin && token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+    response = await fetch(target.href, { headers });
   } catch { throw new FileActionError("NETWORK"); }
-  if (!response.ok) throw new FileActionError("FAILED");
-  return response.blob();
+  if (!response.ok) throw refusal(response.status, await response.text().catch(() => ""));
+  return prepareBlob(await response.blob(), request.filename || filenameFromDisposition(response.headers.get("Content-Disposition")) || "download", request.mimeType || "");
 }
 
 async function prepareBlob(blob: Blob, filename: string, mimeType: string): Promise<PreparedFile> {
-  return { ...await writeTemporary(blob), size: blob.size, filename, mimeType: mimeType || blob.type };
+  return { ...await writeTemporary(blob), size: blob.size, filename, mimeType: plainMimeType(mimeType || blob.type) };
 }
 
 async function prepare(request: AndroidFileRequest, content?: Promise<Blob>): Promise<PreparedFile> {
@@ -113,7 +168,7 @@ async function prepare(request: AndroidFileRequest, content?: Promise<Blob>): Pr
   if (id) return prepareAttachment(id, request);
   const local = localFilePath(request.url);
   if (local) return { path: local, size: 0, filename: request.filename || "attachment", mimeType: request.mimeType || "", dispose: keep };
-  return prepareBlob(await (content ?? fetchFromServer(request.url)), request.filename || "download", request.mimeType || "");
+  return content ? prepareBlob(await content, request.filename || "download", request.mimeType || "") : fetchFromServer(request.url, request);
 }
 
 function errorCode(error: unknown): FileActionError["code"] {
@@ -130,7 +185,7 @@ const notImplemented = (error: unknown) => {
 
 function report(error: unknown, retrySave?: () => void): void {
   const code = errorCode(error);
-  toast.error(i18n.t(`androidFiles.${code}`), code === "NO_APP" ? 6000 : 4000,
+  toast.error(error instanceof AndroidSaveError ? error.message : i18n.t(`androidFiles.${code}`), code === "NO_APP" ? 6000 : 4000,
     code === "NO_APP" && retrySave ? { label: i18n.t("androidFiles.save"), onClick: retrySave } : undefined);
 }
 
@@ -162,12 +217,22 @@ async function store(request: AndroidFileRequest, content?: Promise<Blob>): Prom
   } finally { await file?.dispose(); }
 }
 
-/** 保存页面里生成的文档。用户取消时返回 false，失败时抛出可以直接显示的原因。 */
-export async function saveGeneratedAndroidFile(blob: Blob, filename: string, mimeType: string): Promise<boolean> {
+async function storeOrExplain(request: AndroidFileRequest, content?: Promise<Blob>): Promise<boolean> {
   try {
-    return await store({ url: "blob:generated", filename, mimeType }, Promise.resolve(blob));
-  } catch (error) { throw new Error(i18n.t(`androidFiles.${errorCode(error)}`)); }
+    return await store(request, content);
+  } catch (error) {
+    if (error instanceof AndroidSaveError) throw error;
+    const code = errorCode(error);
+    throw new AndroidSaveError(i18n.t(`androidFiles.${code}`), code);
+  }
 }
+
+/** 保存页面里生成的文档。用户取消时返回 false，失败时抛出 AndroidSaveError。 */
+export const saveGeneratedAndroidFile = (blob: Blob, filename: string, mimeType: string): Promise<boolean> =>
+  storeOrExplain({ url: "blob:generated", filename, mimeType }, Promise.resolve(blob));
+
+/** 把服务器上现成的文件存到手机，几百 MB 也不经过页面内存。用户取消时返回 false，失败时抛出 AndroidSaveError。 */
+export const saveServerAndroidFile = (request: AndroidFileRequest): Promise<boolean> => storeOrExplain(request);
 
 /** 存到「下载/Nowen Note」。同一个文件正在保存时，重复点击不再发起第二次。 */
 export function saveAndroidFile(request: AndroidFileRequest, content?: Promise<Blob>): Promise<void> {

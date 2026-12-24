@@ -736,7 +736,6 @@
     "exportAsPng": "PNG でエクスポート",
     "exportAsJpg": "JPG でエクスポート",
     "exportImageExporting": "画像をエクスポート中…",
-    "exportImageSuccess": "画像をエクスポートしました",
     "exportImageFailed": "画像のエクスポートに失敗しました",
     "exportImageLongConfirm": "長いノートのため、画像の書き出しに時間がかかったり、失敗したりする場合があります。続けますか？",
     "format": {

@@ -19,7 +19,7 @@ export function useNoteExport({ activeNote, t, editorHandleRef }: NoteExportOpti
     const toastId = toast.info(t("note.exportImageExporting"), 0);
     try {
       const snapshot = editorHandleRef.current?.getSnapshot?.();
-      const ok = await exportNoteAsImage(
+      await exportNoteAsImage(
         {
           id: activeNote.id,
           title: activeNote.title,
@@ -31,7 +31,6 @@ export function useNoteExport({ activeNote, t, editorHandleRef }: NoteExportOpti
         { format }
       );
       toast.dismiss(toastId);
-      ok ? toast.success(t("note.exportImageSuccess")) : toast.error(t("note.exportImageFailed"));
     } catch {
       toast.dismiss(toastId);
       toast.error(t("note.exportImageFailed"));

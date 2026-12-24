@@ -17,6 +17,7 @@ import { useApp, useAppActions } from "@/store/AppContext";
 import { api, withSudo, getCurrentWorkspace, setCurrentWorkspace } from "@/lib/api";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { toast } from "@/lib/toast";
+import { AndroidSaveError } from "@/lib/androidFileActions";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { storeAuthTokens } from "@/lib/authSession";
 import { scheduleObjectUrlRevocation } from "@/lib/reliableExportDownloadBridge";
@@ -450,10 +451,11 @@ export default function DataManager() {
     if (!effectiveWorkspaceId) return; // 工作区 scope 但未选中，按钮已禁用，这里再防御
     setIsExporting(true);
     setExportProgress(null);
-    await exportAllNotes(
+    const result = await exportAllNotes(
       (p) => setExportProgress(p),
       { inlineImages: exportInlineImages, workspaceId: effectiveWorkspaceId },
     );
+    if (result === "canceled") setExportProgress(null);
     setIsExporting(false);
   };
 
@@ -463,10 +465,16 @@ export default function DataManager() {
     setNowenExportProgress({ phase: "preparing", percent: 2 });
     try {
       if (!effectiveWorkspaceId) return;
-      const { blob, filename } = await api.downloadNowenPackage({
+      const result = await api.downloadNowenPackage({
         workspaceId: effectiveWorkspaceId,
         onProgress: (progress) => setNowenExportProgress(progress),
       });
+      if ("saved" in result) {
+        // 手机已经直接存好，保存位置由保存时的提示给出。
+        setNowenExportProgress((prev) => (result.saved ? { ...prev, phase: "done", percent: 100 } : null));
+        return;
+      }
+      const { blob, filename } = result;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -480,7 +488,7 @@ export default function DataManager() {
     } catch (err: any) {
       console.error("[NowenPackageExport] Failed:", err);
       setNowenExportProgress({ phase: "error", percent: 0, message: err?.message || t('note.nowenPackageFailed') });
-      toast.error(t('note.nowenPackageFailed'));
+      toast.error(err instanceof AndroidSaveError ? err.message : t('note.nowenPackageFailed'));
     } finally {
       setIsExportingNowen(false);
     }

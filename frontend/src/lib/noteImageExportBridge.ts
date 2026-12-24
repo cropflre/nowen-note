@@ -32,20 +32,11 @@ export interface NoteImageExportInitialOptions {
 }
 
 export interface NoteImageExportRequestDetail {
-  requestId: string;
   note: ExportableNoteImageSource;
   options: NoteImageExportInitialOptions;
 }
 
 export const NOTE_IMAGE_EXPORT_REQUEST_EVENT = "nowen:note-image-export-request";
-
-const pending = new Map<string, (ok: boolean) => void>();
-let sequence = 0;
-
-function createRequestId(): string {
-  sequence += 1;
-  return `note-image-export-${Date.now()}-${sequence}`;
-}
 
 /**
  * Convert backend timestamps to an unambiguous ISO UTC representation before the note
@@ -105,18 +96,11 @@ export function prepareNoteImageExportSource(
   return prepared;
 }
 
-/**
- * Opens the global image-export center and resolves after the user completes or
- * cancels the flow. Existing menu entry points can await this promise without
- * knowing whether the app is running in Web, Electron or Capacitor.
- */
+/** 打开图片导出面板。进度、结果和取消都由面板自己说明，这里只等到面板打开。 */
 export async function requestNoteImageExport(
   note: ExportableNoteImageSource,
   options: NoteImageExportInitialOptions = {},
-): Promise<boolean> {
-  if (typeof window === "undefined") return false;
-
-  const requestId = createRequestId();
+): Promise<void> {
   const exportNote = prepareNoteImageExportSource(note);
 
   // A fresh signed URL prevents Docker/NAS exports from fetching a protected attachment
@@ -126,23 +110,8 @@ export async function requestNoteImageExport(
     `${exportNote.content || ""}\n${exportNote.contentText || ""}`,
   );
 
-  return new Promise<boolean>((resolve) => {
-    pending.set(requestId, resolve);
-    window.dispatchEvent(new CustomEvent<NoteImageExportRequestDetail>(
-      NOTE_IMAGE_EXPORT_REQUEST_EVENT,
-      { detail: { requestId, note: exportNote, options } },
-    ));
-  });
-}
-
-export function settleNoteImageExportRequest(requestId: string, ok: boolean): void {
-  const resolve = pending.get(requestId);
-  if (!resolve) return;
-  pending.delete(requestId);
-  resolve(ok);
-}
-
-export function cancelAllNoteImageExportRequests(): void {
-  for (const resolve of pending.values()) resolve(false);
-  pending.clear();
+  window.dispatchEvent(new CustomEvent<NoteImageExportRequestDetail>(
+    NOTE_IMAGE_EXPORT_REQUEST_EVENT,
+    { detail: { note: exportNote, options } },
+  ));
 }

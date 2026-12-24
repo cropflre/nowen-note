@@ -8,7 +8,7 @@ import {
   subscribeRoundTripImportReviews,
   type RoundTripImportReviewRequest,
 } from "../roundTripImportReview";
-import { api } from "../api";
+import { api, setCurrentWorkspace } from "../api";
 
 const sameBytes = (a: Uint8Array | undefined, b: Uint8Array) => Boolean(a) && Buffer.from(a!).equals(Buffer.from(b));
 
@@ -198,6 +198,26 @@ describe("Nowen 数据包分片上传", () => {
 
     await expect(submitRoundTripPackage(file, { dryRun: false, strategy: "copy" })).rejects.toThrow("附件写入失败");
     await vi.waitFor(() => expect(server.deleted).toEqual(["upload-1"]));
+  });
+
+  it("DCC-008: 导入预览针对数据管理里选的空间，而不是侧栏当前打开的空间", async () => {
+    const server = fakeServer();
+    installRoundTripImportReviewBridge();
+    setCurrentWorkspace("team-open-in-sidebar");
+    let pending: RoundTripImportReviewRequest | undefined;
+    const unsubscribe = subscribeRoundTripImportReviews((requests) => { pending = requests[0]; });
+    const reviewed: Array<[string | undefined, string | undefined]> = [];
+    for (const chosen of ["personal", "chosen"]) {
+      const { file } = packageFile();
+      const preview = api.dryRunNowenPackage(file, { workspaceId: chosen });
+      await vi.waitFor(() => expect(pending).toBeDefined());
+      reviewed.push([server.jobBodies.at(-1)?.workspaceId, pending!.targetLabel]);
+      resolveRoundTripImportReview(pending!.id, { accepted: false });
+      await preview;
+    }
+    unsubscribe();
+    setCurrentWorkspace("personal");
+    expect(reviewed).toEqual([[undefined, "个人空间"], ["chosen", "所选工作区"]]);
   });
 
   it("用户在导入预览里放弃时，请服务端删掉这份暂存", async () => {

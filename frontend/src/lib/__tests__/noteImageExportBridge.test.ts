@@ -3,17 +3,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   NOTE_IMAGE_EXPORT_REQUEST_EVENT,
-  cancelAllNoteImageExportRequests,
   normalizeNoteImageExportSource,
   normalizeNoteImageExportTimestamp,
   prepareNoteImageExportSource,
   requestNoteImageExport,
-  settleNoteImageExportRequest,
   type NoteImageExportRequestDetail,
 } from "@/lib/noteImageExportBridge";
 
 afterEach(() => {
-  cancelAllNoteImageExportRequests();
   localStorage.clear();
 });
 
@@ -104,7 +101,7 @@ describe("NOTE-EXPORT-TIME-01 image export timestamp regression", () => {
       window.addEventListener(NOTE_IMAGE_EXPORT_REQUEST_EVENT, listener);
     });
 
-    const result = requestNoteImageExport({
+    await requestNoteImageExport({
       id: "note-request",
       title: "导出请求",
       content: "",
@@ -114,7 +111,5 @@ describe("NOTE-EXPORT-TIME-01 image export timestamp regression", () => {
 
     const detail = await detailPromise;
     expect(detail.note.updatedAt).toBe("2026-07-16T02:56:52.000Z");
-    settleNoteImageExportRequest(detail.requestId, true);
-    await expect(result).resolves.toBe(true);
   });
 });

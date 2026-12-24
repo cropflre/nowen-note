@@ -1071,7 +1071,12 @@
         { "file": "backend/tests/excel-workbook-backup-upgrade.test.ts", "case": "DCC-008: 全量备份在全新实例恢复后工作簿快照逐字节一致" },
         { "file": "backend/tests/html-note-format.test.ts", "case": "HTML 笔记往返：再导入的内联图片落成附件，备份包导出再导入后仍是 html 完整文档且附件改指新副本 (DCC-008)" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentUploadTransport.test.ts", "case": "DCC-008: Android import chunks and generated documents reach the server with their original bytes" },
-        { "file": "frontend/src/components/__tests__/WordDocumentImport.test.tsx", "case": "导入 Word 时内嵌图片上传成附件，不会变成占位文字" }
+        { "file": "frontend/src/components/__tests__/WordDocumentImport.test.tsx", "case": "导入 Word 时内嵌图片上传成附件，不会变成占位文字" },
+        { "file": "frontend/src/lib/__tests__/androidServerFile.test.ts", "case": "几百 MB 的包由系统直接写盘，内容不进页面，取回登录信息、进度和文件名" },
+        { "file": "frontend/src/lib/__tests__/nowenPackageExportScope.test.ts", "case": "在数据管理里选了个人空间，就不会导出侧栏当前打开的工作区" },
+        { "file": "frontend/src/lib/__tests__/nowenPackageExportScope.test.ts", "case": "在数据管理里选了工作区，侧栏停在个人空间时导出的仍是所选工作区" },
+        { "file": "frontend/src/lib/__tests__/nowenPackageUpload.test.ts", "case": "导入预览针对数据管理里选的空间，而不是侧栏当前打开的空间" },
+        { "file": "frontend/src/lib/__tests__/exportNotesOnPhone.test.ts", "case": "整库导出等文件写进手机才报完成，中途有取回进度" }
       ]
     },
     {

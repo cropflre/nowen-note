@@ -59,14 +59,12 @@ describe("低频窗口按需下载", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
-  it("下载失败时提示并通知等待方，再次打开会重新下载", async () => {
+  it("下载失败时提示，再次打开会重新下载，不补开上一次没打开的窗口", async () => {
     const load = vi.fn()
       .mockRejectedValueOnce(new TypeError("Failed to fetch dynamically imported module"))
       .mockResolvedValue({ default: Window });
-    const onLoadFailed = vi.fn();
-    await act(async () => root.render(<OnDemandCenter openEvent={EVENT} load={load} onLoadFailed={onLoadFailed} />));
+    await act(async () => root.render(<OnDemandCenter openEvent={EVENT} load={load} />));
     await request("a");
-    expect(onLoadFailed).toHaveBeenCalledWith([{ id: "a" }]);
     expect(toastError).toHaveBeenCalledWith("无法连接服务器，请检查网络后重试。");
     expect(text()).toBeUndefined();
     await request("b");

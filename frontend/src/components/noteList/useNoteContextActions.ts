@@ -384,6 +384,7 @@ export function useNoteContextActions({
             forceZip: actionId === "export_md_zip",
           });
           toast.dismiss(toastId);
+          if (ok === "canceled") break;
           if (ok) {
             toast.success(t('export.exportComplete'));
           } else {
@@ -425,7 +426,7 @@ export function useNoteContextActions({
         const toastId = toast.info(t('note.exportImageExporting') || '导出中...', 0);
         try {
           const fresh = await api.getNote(targetId);
-          const ok = await exportNoteAsImage(
+          await exportNoteAsImage(
             {
               id: fresh.id,
               title: fresh.title,
@@ -437,9 +438,6 @@ export function useNoteContextActions({
             { format }
           );
           toast.dismiss(toastId);
-          ok
-            ? toast.success(t('note.exportImageSuccess') || '导出成功')
-            : toast.error(t('note.exportImageFailed') || '导出失败');
         } catch (err: any) {
           toast.dismiss(toastId);
           toast.error(err?.message || t('note.exportImageFailed') || '导出失败');

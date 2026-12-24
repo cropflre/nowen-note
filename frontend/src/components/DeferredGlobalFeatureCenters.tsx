@@ -13,15 +13,12 @@ import RoundTripPermissionMappingCenter from "./RoundTripPermissionMappingCenter
 import RoundTripPermissionExportCenter from "./RoundTripPermissionExportCenter";
 import SiyuanImportProgressBridge from "./SiyuanImportProgressBridge";
 import { isHarmonyNative } from "@/lib/nativeImageSave";
-import { NOTE_IMAGE_EXPORT_REQUEST_EVENT, settleNoteImageExportRequest, type NoteImageExportRequestDetail } from "@/lib/noteImageExportBridge";
+import { NOTE_IMAGE_EXPORT_REQUEST_EVENT } from "@/lib/noteImageExportBridge";
 import { OPEN_TASK_DATA_TRANSFER_EVENT } from "@/lib/taskDataTransferBridge";
 
 const loadTaskDataTransfer = () => import("./TaskDataTransferBridgeV2");
 const loadNoteTransfer = () => import("./NoteTransferCenter");
 const loadNoteImageExport = () => import("./NoteImageExportCenter");
-const cancelNoteImageExports = (details: unknown[]) => {
-  for (const detail of details as NoteImageExportRequestDetail[]) settleNoteImageExportRequest(detail.requestId, false);
-};
 
 /**
  * Low-frequency authenticated feature centers.
@@ -41,7 +38,7 @@ export default function DeferredGlobalFeatureCenters() {
       <SystemFullDataTransferBridge />
       <BackupWebDavBridge />
       {!isHarmonyNative() && (
-        <OnDemandCenter openEvent={NOTE_IMAGE_EXPORT_REQUEST_EVENT} load={loadNoteImageExport} onLoadFailed={cancelNoteImageExports} />
+        <OnDemandCenter openEvent={NOTE_IMAGE_EXPORT_REQUEST_EVENT} load={loadNoteImageExport} />
       )}
       <DocxImportCenter />
       <PublicSpaceLauncher />

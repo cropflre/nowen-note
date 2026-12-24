@@ -803,6 +803,7 @@ export default function KnowledgeTreeNodeMenu({
         descendantNotebookNames: names,
       });
       toast.dismiss(toastId);
+      if (ok === "canceled") return;
       if (ok) toast.success(t("export.exportComplete"));
       else toast.error(t("knowledgeTreeMenu.exportFailed"));
     } catch (error: any) {
@@ -821,6 +822,10 @@ export default function KnowledgeTreeNodeMenu({
           forceZip: actionId === "export_note_md_zip",
         });
         if (!ok) throw new Error(t("knowledgeTreeMenu.exportFailed"));
+        if (ok === "canceled") {
+          toast.dismiss(toastId);
+          return;
+        }
       } else if (actionId === "export_note_pdf") {
         const result = await exportSingleNoteAsPDF(noteId);
         if (!result.ok) {
@@ -830,7 +835,7 @@ export default function KnowledgeTreeNodeMenu({
         }
       } else if (actionId === "export_note_png" || actionId === "export_note_jpg") {
         const fresh = await api.getNote(noteId);
-        const ok = await exportNoteAsImage({
+        await exportNoteAsImage({
           id: fresh.id,
           title: fresh.title,
           content: fresh.content,
@@ -838,7 +843,8 @@ export default function KnowledgeTreeNodeMenu({
           contentFormat: fresh.contentFormat,
           updatedAt: fresh.updatedAt,
         }, { format: actionId.endsWith("png") ? "png" : "jpg" });
-        if (!ok) throw new Error(t("knowledgeTreeMenu.exportFailed"));
+        toast.dismiss(toastId);
+        return;
       } else if (actionId === "export_note_word") {
         const fresh = await api.getNote(noteId);
         const { exportNoteAsDocx, downloadDocxBlob } = await import("@/lib/wordNoteService");

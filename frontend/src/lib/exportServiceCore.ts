@@ -2,10 +2,9 @@ import { aiMarkdownFrontmatter, markAiMarkdown, readAiProvenance, readNoteAiProv
 import { addAiPdfMetadata, readHtmlAiProvenance } from "@/lib/aiExportMetadata";
 import { AiProvenanceMark, addAiProvenanceMarkdownRule } from "@/components/extensions/AiProvenanceMark";
 import JSZip from "jszip";
-import { saveAs } from "file-saver";
 import { isAndroidNative, saveImageToGallery } from "./nativeImageSave";
-import { downloadGeneratedFile, savesGeneratedFilesOnDevice } from "./generatedFileDownload";
-import { isHarmonyNative, saveBlobToSystemFile } from "./nativeImageSave";
+import { AndroidSaveError } from "./androidFileActions";
+import { downloadGeneratedFile, downloadServerExport, saveGeneratedFile, savesGeneratedFilesOnDevice, type ExportResult } from "./generatedFileDownload";
 import { stripActiveHtmlContent } from "./attachmentHtmlPreview";
 import { wrapNoteHtmlDocument } from "./noteFormatConversion";
 import TurndownService from "turndown";
@@ -1078,7 +1077,7 @@ export async function exportAllNotes(
      */
     workspaceId?: string;
   }
-): Promise<boolean> {
+): Promise<ExportResult> {
   const inlineImages = !!options?.inlineImages;
   try {
     // 1. 获取所有笔记
@@ -1182,7 +1181,12 @@ export async function exportAllNotes(
     }
     if (job.state === "error") throw new Error(job.message || "生成 ZIP 失败");
     if (!job.downloadToken) throw new Error("导出任务完成但没有生成下载链接");
-    api.downloadMarkdownExport(job.downloadToken, job.filename);
+    const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    const delivered = await downloadServerExport(job.downloadToken, job.filename, (loaded, bytes) => onProgress?.({
+      phase: "packing", current: 95 + (bytes ? Math.round((loaded / bytes) * 4) : 0), total: 100,
+      message: i18n.t("dataManager.advancedCopy.exportDownloadSize", { size: [loaded, bytes].filter(Boolean).map(megabytes).join(" / ") }),
+    }));
+    if (delivered === "canceled") return delivered;
 
     if (job.warnings > 0) {
       onProgress?.({ phase: "error", current: job.warnings, total: job.warnings, message: job.message });
@@ -1228,7 +1232,7 @@ export async function exportNotebook(
   },
   onProgress?: (p: ExportProgress) => void,
   options?: { inlineImages?: boolean }
-): Promise<boolean> {
+): Promise<ExportResult> {
   const { notebookId, notebookName, descendantNotebookIds, descendantNotebookNames } = params;
   const inlineImages = !!options?.inlineImages;
   try {
@@ -1417,7 +1421,7 @@ export async function exportNotebook(
 
     const date = new Date().toISOString().slice(0, 10);
     const safeRoot = sanitizeFilename(notebookName);
-    saveAs(blob, `${safeRoot}_${date}.zip`);
+    if (await saveGeneratedFile(blob, `${safeRoot}_${date}.zip`) === "canceled") return "canceled";
     if (imgStats.failed > 0) {
       onProgress?.({
         phase: "error",
@@ -1429,6 +1433,7 @@ export async function exportNotebook(
     onProgress?.({ phase: "done", current: total, total, message: i18n.t('export.exportComplete') });
     return true;
   } catch (error) {
+    if (error instanceof AndroidSaveError) throw error;
     console.error("导出笔记本失败:", error);
     onProgress?.({ phase: "error", current: 0, total: 0, message: i18n.t('export.exportFailed', { error: (error as Error).message }) });
     return false;
@@ -1443,7 +1448,7 @@ export async function exportNotebook(
 export async function exportSingleNote(
   noteId: string,
   options?: { inlineImages?: boolean; forceZip?: boolean }
-): Promise<boolean> {
+): Promise<ExportResult> {
   const inlineImages = !!options?.inlineImages;
   const forceZip = options?.forceZip === true;
   try {
@@ -1513,14 +1518,12 @@ export async function exportSingleNote(
       }
       if (job.state === "error") throw new Error(job.message || "生成 ZIP 失败");
       if (!job.downloadToken) throw new Error("导出任务完成但没有生成下载链接");
-      api.downloadMarkdownExport(job.downloadToken, job.filename);
       if (job.warnings > 0) console.warn(`[exportSingleNote] ${job.message}`);
-    } else {
-      const blob = new Blob([fullContent], { type: "text/markdown;charset=utf-8" });
-      saveAs(blob, `${safeTitle}.md`);
+      return await downloadServerExport(job.downloadToken, job.filename);
     }
-    return true;
+    return await saveGeneratedFile(new Blob([fullContent], { type: "text/markdown;charset=utf-8" }), `${safeTitle}.md`);
   } catch (error) {
+    if (error instanceof AndroidSaveError) throw error;
     console.error("导出失败:", error);
     return false;
   }
@@ -1907,7 +1910,7 @@ export async function buildStandaloneNoteHtml(note: {
 }
 
 /**
- * 单篇导出为 .html：安卓 / 鸿蒙走系统「保存到文件」，其余平台按浏览器下载保存。
+ * 单篇导出为 .html：手机直接存到本机，其余平台按浏览器下载保存。
  * 用户在系统保存面板里取消时返回 false；失败直接抛错，由调用方提示。
  */
 export async function exportSingleNoteAsHtml(noteId: string): Promise<boolean> {
@@ -1915,13 +1918,7 @@ export async function exportSingleNoteAsHtml(noteId: string): Promise<boolean> {
   const { html, failedImages } = await buildStandaloneNoteHtml(note);
   if (failedImages > 0) console.warn(`[exportSingleNoteAsHtml] ${failedImages} image(s) failed to inline.`);
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-  const fileName = `${sanitizeFilename(note.title)}.html`;
-  if (isAndroidNative() || isHarmonyNative()) {
-    const saved = await saveBlobToSystemFile({ blob, fileName, mimeType: "text/html" });
-    return !saved.canceled;
-  }
-  saveAs(blob, fileName);
-  return true;
+  return await saveGeneratedFile(blob, `${sanitizeFilename(note.title)}.html`) === true;
 }
 
 /**
@@ -1930,23 +1927,17 @@ export async function exportSingleNoteAsHtml(noteId: string): Promise<boolean> {
  * - 所有图片需为 data: 或 same-origin（已被 inlineRemoteImages 处理）；
  * - 输出宽度固定为 800px（适合分享/截图），高度按内容自适应。
  */
-export async function exportSingleNoteAsImage(noteId: string): Promise<boolean> {
-  try {
-    const note = await api.getNote(noteId);
-    const { requestNoteImageExport } = await import("./noteImageExportBridge");
-    return await requestNoteImageExport({
-      id: note.id,
-      title: note.title,
-      content: note.content,
-      contentText: note.contentText,
-      contentFormat: note.contentFormat,
-      createdAt: note.createdAt,
-      updatedAt: note.updatedAt,
-    }, { format: "png" });
-  } catch (error) {
-    console.error("导出图片失败:", error);
-    return false;
-  }
+export async function exportSingleNoteAsImage(noteId: string): Promise<void> {
+  const note = await api.getNote(noteId);
+  await exportNoteAsImage({
+    id: note.id,
+    title: note.title,
+    content: note.content,
+    contentText: note.contentText,
+    contentFormat: note.contentFormat,
+    createdAt: note.createdAt,
+    updatedAt: note.updatedAt,
+  }, { format: "png" });
 }
 
 // ========== NOTE-IMAGE-EXPORT-01: faithful cross-platform export ==========
@@ -1962,6 +1953,7 @@ export interface ExportNoteImageOptions {
   destination?: "download" | "gallery" | "files" | "share";
 }
 
+/** 打开图片导出面板就返回，进度、结果和取消都由面板自己说明。 */
 export async function exportNoteAsImage(
   note: {
     id: string;
@@ -1973,12 +1965,7 @@ export async function exportNoteAsImage(
     updatedAt?: string;
   },
   options: ExportNoteImageOptions = {},
-): Promise<boolean> {
-  try {
-    const { requestNoteImageExport } = await import("./noteImageExportBridge");
-    return await requestNoteImageExport(note, options);
-  } catch (error) {
-    console.error("导出图片失败:", error);
-    return false;
-  }
+): Promise<void> {
+  const { requestNoteImageExport } = await import("./noteImageExportBridge");
+  await requestNoteImageExport(note, options);
 }

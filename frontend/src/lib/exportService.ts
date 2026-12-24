@@ -1,7 +1,8 @@
 import { aiMarkdownFrontmatter, markAiMarkdown, readAiProvenance, readNoteAiProvenance } from "@/lib/aiContentProvenance";
 export * from "./exportServiceCore";
 
-import { saveAs } from "file-saver";
+import { AndroidSaveError } from "./androidFileActions";
+import { downloadServerExport, saveGeneratedFile, type ExportResult } from "./generatedFileDownload";
 import { api, getCurrentWorkspace, resolveAttachmentUrl } from "./api";
 import { normalizeToMarkdown } from "./contentFormat";
 import { exportSingleNote as exportSingleNoteCore } from "./exportServiceCore";
@@ -140,7 +141,7 @@ async function saveSelfContainedImageMarkdownFallback(
   markdown: string,
   safeTitle: string,
   cause: unknown,
-): Promise<boolean> {
+): Promise<ExportResult> {
   const fallback = await inlineMarkdownAttachmentImages(markdown);
   if (fallback.inlined === 0 || fallback.failed > 0 || /\/api\/attachments\//i.test(fallback.markdown)) {
     return false;
@@ -151,8 +152,7 @@ async function saveSelfContainedImageMarkdownFallback(
     cause,
   );
   const content = buildSingleNoteFrontmatter(note) + fallback.markdown;
-  saveAs(new Blob([content], { type: "text/markdown;charset=utf-8" }), `${safeTitle}.md`);
-  return true;
+  return saveGeneratedFile(new Blob([content], { type: "text/markdown;charset=utf-8" }), `${safeTitle}.md`);
 }
 
 /**
@@ -168,12 +168,12 @@ async function saveSelfContainedImageMarkdownFallback(
 export async function exportSingleNote(
   noteId: string,
   options?: { inlineImages?: boolean; forceZip?: boolean },
-): Promise<boolean> {
+): Promise<ExportResult> {
   try {
     const note = await api.getNote(noteId);
     if (note.contentFormat !== "markdown") {
       const exported = await exportSingleNoteCore(noteId, options);
-      if (exported) return true;
+      if (exported) return exported;
 
       // 用户明确选择 ZIP 时不能悄悄降级成 .md；让菜单显示真实失败。
       if (options?.forceZip) return false;
@@ -215,21 +215,21 @@ export async function exportSingleNote(
           filenameBase: safeTitle,
         });
         const job = await waitForMarkdownExportJob(created.job);
-        api.downloadMarkdownExport(job.downloadToken!, job.filename);
         if (job.warnings > 0) console.warn(`[exportSingleNote] ${job.message}`);
-        return true;
+        return await downloadServerExport(job.downloadToken!, job.filename);
       } catch (packageError) {
-        if (!forceZip && await saveSelfContainedImageMarkdownFallback(note, markdown, safeTitle, packageError)) {
-          return true;
-        }
+        // 包已经打好，只是没存进手机，换成内嵌图片的 .md 同样存不进去。
+        if (packageError instanceof AndroidSaveError) throw packageError;
+        const saved = !forceZip && await saveSelfContainedImageMarkdownFallback(note, markdown, safeTitle, packageError);
+        if (saved) return saved;
         throw packageError;
       }
     }
 
     const content = buildSingleNoteFrontmatter(note) + markdown;
-    saveAs(new Blob([content], { type: "text/markdown;charset=utf-8" }), `${safeTitle}.md`);
-    return true;
+    return await saveGeneratedFile(new Blob([content], { type: "text/markdown;charset=utf-8" }), `${safeTitle}.md`);
   } catch (error) {
+    if (error instanceof AndroidSaveError) throw error;
     console.error("导出失败:", error);
     return false;
   }

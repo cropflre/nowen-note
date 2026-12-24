@@ -6,22 +6,32 @@ import KnowledgeTreeNodeMenu, { type KnowledgeTreeNodeMenuProps } from "../Knowl
 import { useNoteContextActions } from "../noteList/useNoteContextActions";
 
 const mocks = vi.hoisted(() => ({
-  exportPdf: vi.fn(),
+  exportPdf: vi.fn(), exportMarkdown: vi.fn(), exportImage: vi.fn(),
+  getNote: vi.fn(async () => ({ id: "n1", title: "测试", content: "", contentText: "" })),
   toast: { error: vi.fn(), info: vi.fn(() => "progress"), warning: vi.fn(), success: vi.fn(), dismiss: vi.fn() },
 }));
 vi.mock("@/lib/exportServiceLazy", () => ({
-  exportNotebook: vi.fn(), exportSingleNote: vi.fn(), exportSingleNoteAsHtml: vi.fn(), exportNoteAsImage: vi.fn(),
+  exportNotebook: vi.fn(), exportSingleNote: mocks.exportMarkdown, exportSingleNoteAsHtml: vi.fn(), exportNoteAsImage: mocks.exportImage,
   exportSingleNoteAsPDF: mocks.exportPdf,
 }));
 vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  actual.api.getNote = mocks.getNote as unknown as typeof actual.api.getNote;
+  return actual;
+});
 vi.mock("@/hooks/useCapacitor", () => ({ haptic: { light: vi.fn() } }));
 vi.mock("@/store/AppContext", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/store/AppContext")>(),
   useApp: () => ({ state: { notebooks: [], activeNote: null, selectedNotebookId: null } }),
-  useAppActions: () => ({}),
+  useAppActions: () => ({ refreshNotes: vi.fn(), refreshNotebooks: vi.fn() }),
 }));
 vi.mock("@/components/ContextMenu", () => ({
-  default: ({ onAction }: { onAction: (id: string) => void }) => <button id="tree-pdf" onClick={() => onAction("export_note_pdf")} />,
+  default: ({ onAction }: { onAction: (id: string) => void }) => <>
+    <button id="tree-pdf" onClick={() => onAction("export_note_pdf")} />
+    <button id="tree-md" onClick={() => onAction("export_note_md")} />
+    <button id="tree-png" onClick={() => onAction("export_note_png")} />
+  </>,
 }));
 
 const treeNode = {
@@ -74,6 +84,47 @@ describe("导出 PDF 后的提示", () => {
       mocks.exportPdf.mockResolvedValue({ ok: true, mode: "device" });
       await run();
       expect(mocks.toast.success).toHaveBeenCalledTimes(1);
+      expect(mocks.toast.error).not.toHaveBeenCalled();
+    });
+  }
+});
+
+describe("导出 Markdown 后的提示", () => {
+  const entries = [
+    ["目录菜单", () => act(async () => { host.querySelector<HTMLElement>("#tree-md")!.click(); })],
+    ["笔记列表菜单", () => act(async () => { await listMenu.handleMenuAction("export_md"); })],
+  ] as const;
+  for (const [name, run] of entries) {
+    it(`${name}：取消保存时既不说成功也不说失败`, async () => {
+      mocks.exportMarkdown.mockResolvedValue("canceled");
+      await run();
+      expect(mocks.exportMarkdown).toHaveBeenCalledTimes(1);
+      expect(mocks.toast.dismiss).toHaveBeenCalledWith("progress");
+      expect(mocks.toast.success).not.toHaveBeenCalled();
+      expect(mocks.toast.error).not.toHaveBeenCalled();
+    });
+
+    it(`${name}：没存进手机时显示原因`, async () => {
+      mocks.exportMarkdown.mockRejectedValue(new Error("手机存储空间不足"));
+      await run();
+      expect(mocks.toast.success).not.toHaveBeenCalled();
+      expect(mocks.toast.error).toHaveBeenCalledWith("手机存储空间不足");
+    });
+  }
+});
+
+describe("导出图片时的提示", () => {
+  const entries = [
+    ["目录菜单", () => act(async () => { host.querySelector<HTMLElement>("#tree-png")!.click(); })],
+    ["笔记列表菜单", () => act(async () => { await listMenu.handleMenuAction("export_png"); })],
+  ] as const;
+  for (const [name, run] of entries) {
+    it(`${name}：打开导出面板就收起提示，结果由面板自己说明，直接关掉面板不说导出失败`, async () => {
+      mocks.exportImage.mockResolvedValue(undefined);
+      await run();
+      expect(mocks.exportImage).toHaveBeenCalledWith(expect.objectContaining({ id: "n1" }), { format: "png" });
+      expect(mocks.toast.dismiss).toHaveBeenCalledWith("progress");
+      expect(mocks.toast.success).not.toHaveBeenCalled();
       expect(mocks.toast.error).not.toHaveBeenCalled();
     });
   }

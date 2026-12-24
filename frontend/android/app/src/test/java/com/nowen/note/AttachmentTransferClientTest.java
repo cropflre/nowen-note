@@ -23,7 +23,10 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -195,6 +198,71 @@ public class AttachmentTransferClientTest {
     AttachmentTransferClient.Result result = new AttachmentTransferClient().download(url(), "secret", file("." + ID + ".tmp-1"), 0, 10_000);
     assertEquals(302, result.status);
     assertEquals(1, headers.size());
+  }
+
+  private String exportUrl() { return "http://127.0.0.1:" + server.getLocalPort() + "/api/export/download/token"; }
+
+  private File export(String name) throws IOException { return AttachmentTransferClient.resolveExportFile(temporary.getRoot(), name); }
+
+  @Test
+  public void writesServerFileToCacheWithProgressAndServerFileName() throws Exception {
+    byte[] content = bytes(300_000);
+    respond("200 OK", "Content-Type: application/zip\r\nContent-Disposition: attachment; filename=\"a.zip\"\r\n", content);
+    List<long[]> progress = new ArrayList<>();
+    File target = export("export-1");
+    AttachmentTransferClient.Result result = new AttachmentTransferClient().downloadExport(exportUrl(),
+      Map.of("Authorization", "Bearer secret", "X-Folder-Unlock-Tokens", "folder"), target, 10_000, (loaded, total) -> progress.add(new long[] { loaded, total }));
+    assertEquals(content.length, result.size);
+    assertArrayEquals(content, Files.readAllBytes(target.toPath()));
+    assertEquals("application/zip", result.contentType);
+    assertEquals("attachment; filename=\"a.zip\"", result.contentDisposition);
+    assertTrue(headers.get(0).contains("Authorization: Bearer secret"));
+    assertTrue(headers.get(0).contains("X-Folder-Unlock-Tokens: folder"));
+    assertArrayEquals(new long[] { content.length, content.length }, progress.get(progress.size() - 1));
+  }
+
+  @Test
+  public void exportKeepsServerRefusalAndLeavesNoFile() throws Exception {
+    respond("409 Conflict", "", "{\"code\":\"EXPORT_JOB_NOT_READY\"}".getBytes(StandardCharsets.UTF_8));
+    File target = export("export-1");
+    AttachmentTransferClient.Result refused = new AttachmentTransferClient().downloadExport(exportUrl(), Collections.emptyMap(), target, 10_000, null);
+    assertEquals(409, refused.status);
+    assertEquals("{\"code\":\"EXPORT_JOB_NOT_READY\"}", refused.body);
+    assertFalse(target.exists());
+    // 传到一半断开也不留下半个文件。
+    response = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nshort".getBytes(StandardCharsets.US_ASCII);
+    try { new AttachmentTransferClient().downloadExport(exportUrl(), Collections.emptyMap(), target, 10_000, null); fail(); } catch (IOException expected) { /* 预期 */ }
+    assertFalse(target.exists());
+  }
+
+  @Test
+  public void exportStopsBeforeDownloadingWhenItCannotFit() throws Exception {
+    // 声称有 4 EB：缓存一份、存到下载目录又一份，都放不下。
+    response = "HTTP/1.1 200 OK\r\nContent-Length: 4611686018427387904\r\nConnection: close\r\n\r\nshort".getBytes(StandardCharsets.US_ASCII);
+    try {
+      new AttachmentTransferClient().downloadExport(exportUrl(), Collections.emptyMap(), export("export-1"), 10_000, null);
+      fail();
+    } catch (AttachmentTransferClient.DownloadFailure error) { assertEquals("STORAGE_WRITE_FAILED", error.code); }
+  }
+
+  @Test
+  public void exportOnlyWritesDirectlyInsideDownloadCache() throws Exception {
+    for (String name : new String[] { "", ".", "../secret", "../../databases/notes.db", "folder/file", "/etc/hosts" }) {
+      try { export(name); fail(name); } catch (IOException expected) { /* 预期 */ }
+    }
+    try { new AttachmentTransferClient().downloadExport("file:///etc/hosts", Collections.emptyMap(), export("a"), 10_000, null); fail(); } catch (IOException expected) { /* 预期 */ }
+  }
+
+  @Test
+  public void removesOnlyOldLeftoversFromDownloadCache() throws Exception {
+    File old = export("old"), fresh = export("fresh");
+    assertTrue(old.getParentFile().mkdirs());
+    Files.write(old.toPath(), bytes(10));
+    Files.write(fresh.toPath(), bytes(10));
+    assertTrue(old.setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000));
+    AttachmentTransferClient.deleteExportsBefore(temporary.getRoot(), System.currentTimeMillis() - 60 * 60 * 1000);
+    assertFalse(old.exists());
+    assertTrue(fresh.exists());
   }
 
   @Test

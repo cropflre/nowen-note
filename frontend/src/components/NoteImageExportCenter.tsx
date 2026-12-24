@@ -23,7 +23,6 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import {
   NOTE_IMAGE_EXPORT_REQUEST_EVENT,
-  settleNoteImageExportRequest,
   type NoteImageExportDestination,
   type NoteImageExportFormat,
   type NoteImageExportLayout,
@@ -37,10 +36,6 @@ import {
 } from "@/lib/noteImageExportCore";
 import { isAndroidNative, isHarmonyNative, openNativeExportUri } from "@/lib/nativeImageSave";
 import "@/components/center-playful.css";
-
-interface ActiveRequest extends NoteImageExportRequestDetail {
-  settled: boolean;
-}
 
 function optionClass(active: boolean, disabled = false): string {
   return cn(
@@ -60,7 +55,7 @@ export default function NoteImageExportCenter() {
   const android = isAndroidNative();
   const harmony = isHarmonyNative();
   const defaultDestination = harmony ? "files" : android ? "gallery" : "download";
-  const [request, setRequest] = useState<ActiveRequest | null>(null);
+  const [request, setRequest] = useState<NoteImageExportRequestDetail | null>(null);
   const [format, setFormat] = useState<NoteImageExportFormat>("png");
   const [destination, setDestination] = useState<NoteImageExportDestination>(defaultDestination);
   const [layout, setLayout] = useState<NoteImageExportLayout>("auto");
@@ -73,12 +68,9 @@ export default function NoteImageExportCenter() {
   useEffect(() => {
     const handleRequest = (event: Event) => {
       const detail = (event as CustomEvent<NoteImageExportRequestDetail>).detail;
-      if (!detail?.requestId || !detail.note) return;
+      if (!detail?.note) return;
 
-      setRequest((current) => {
-        if (current && !current.settled) settleNoteImageExportRequest(current.requestId, false);
-        return { ...detail, settled: false };
-      });
+      setRequest(detail);
       setFormat(detail.options.format || "png");
       setDestination(harmony ? "files" : detail.options.destination || defaultDestination);
       setLayout(detail.options.layout || "auto");
@@ -94,9 +86,9 @@ export default function NoteImageExportCenter() {
   }, [defaultDestination, harmony]);
 
   useEffect(() => {
-    if (!request || busy || result?.ok) return;
+    if (!request || busy) return;
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeBeforeCompletion();
+      if (event.key === "Escape") close();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
@@ -106,25 +98,8 @@ export default function NoteImageExportCenter() {
     if (format === "svg" && destination === "gallery") setDestination(android ? "files" : "download");
   }, [format, destination, android]);
 
-  const settle = (ok: boolean) => {
-    setRequest((current) => {
-      if (!current || current.settled) return current;
-      settleNoteImageExportRequest(current.requestId, ok);
-      return { ...current, settled: true };
-    });
-  };
-
-  const closeBeforeCompletion = () => {
+  const close = () => {
     if (busy) return;
-    settle(false);
-    setRequest(null);
-    setResult(null);
-    setProgress(null);
-  };
-
-  const closeAfterCompletion = () => {
-    if (busy) return;
-    if (!request?.settled) settle(!!result?.ok);
     setRequest(null);
     setResult(null);
     setProgress(null);
@@ -150,13 +125,7 @@ export default function NoteImageExportCenter() {
     setBusy(false);
     setProgress(null);
 
-    if (next.ok) {
-      settle(true);
-    } else if (next.canceled) {
-      toast.info(copy.canceled);
-    } else {
-      settle(false);
-    }
+    if (!next.ok && next.canceled) toast.info(copy.canceled);
   };
 
   const handleOpen = async () => {
@@ -185,7 +154,6 @@ export default function NoteImageExportCenter() {
       const { exportSingleNoteAsPDF } = await import("@/lib/exportService");
       const pdf = await exportSingleNoteAsPDF(request.note.id);
       if (pdf.ok) {
-        settle(true);
         setResult({
           ok: true,
           format: "png",
@@ -253,7 +221,7 @@ export default function NoteImageExportCenter() {
           </div>
           <button
             type="button"
-            onClick={result?.ok ? closeAfterCompletion : closeBeforeCompletion}
+            onClick={close}
             disabled={busy}
             className="nowen-center-close rounded-full p-2 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
             aria-label={copy.close}
@@ -452,13 +420,13 @@ export default function NoteImageExportCenter() {
               <button type="button" onClick={() => { setResult(null); setProgress(null); }} className="nowen-center-pill inline-flex items-center gap-1.5 rounded-full border border-app-border px-3.5 py-2 text-xs text-tx-primary hover:bg-app-hover">
                 <FileImage size={14} /> {copy.exportAgain}
               </button>
-              <button type="button" onClick={closeAfterCompletion} className="nowen-center-pill rounded-full bg-accent-primary px-5 py-2 text-xs font-medium text-white shadow-sm hover:opacity-95">
+              <button type="button" onClick={close} className="nowen-center-pill rounded-full bg-accent-primary px-5 py-2 text-xs font-medium text-white shadow-sm hover:opacity-95">
                 {copy.close}
               </button>
             </>
           ) : (
             <>
-              <button type="button" onClick={closeBeforeCompletion} disabled={busy} className="nowen-center-pill rounded-full border border-app-border px-4 py-2 text-sm text-tx-secondary hover:bg-app-hover disabled:opacity-40">
+              <button type="button" onClick={close} disabled={busy} className="nowen-center-pill rounded-full border border-app-border px-4 py-2 text-sm text-tx-secondary hover:bg-app-hover disabled:opacity-40">
                 {copy.cancel}
               </button>
               <button type="button" onClick={handleExport} disabled={busy} className="nowen-center-pill inline-flex min-w-28 items-center justify-center gap-2 rounded-full bg-accent-primary px-5 py-2 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-55">
