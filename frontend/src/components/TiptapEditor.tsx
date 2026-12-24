@@ -601,6 +601,20 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const isGuestRef = useRef(isGuest);
   isGuestRef.current = isGuest;
 
+  const downloadGuestAttachment = useCallback((attachmentId: string, filename: string) => {
+    // 公开分享/发布页没有登录态，不能调用需要 JWT 的 /api/files/:id。
+    // 用附件访问桥把持久路径换成服务端按分享范围签发的地址后直接下载。
+    const signedUrl = resolveAttachmentAccessUrl(`/api/attachments/${attachmentId}`);
+    if (requiresVerifiedAttachmentAccess(signedUrl)) {
+      toast.error("附件访问链接已失效，请刷新页面后重试");
+      return;
+    }
+    void downloadAttachment(signedUrl, filename.trim()).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : "";
+      toast.error(message || "附件下载失败");
+    });
+  }, []);
+
   const editor: Editor | null = useEditor({
     // ReactNodeViewRenderer creates React roots for images, code blocks and other rich nodes.
     // Creating the ProseMirror view during React render can trigger Tiptap's flushSync
@@ -659,20 +673,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             }
             event.preventDefault();
             if (isGuestRef.current) {
-              // 公开分享/发布页没有登录态，不能调用需要 JWT 的 /api/files/:id。
-              // 用附件访问桥把持久路径换成服务端按分享范围签发的地址后直接下载。
-              const signedUrl = resolveAttachmentAccessUrl(`/api/attachments/${attachmentId}`);
-              if (requiresVerifiedAttachmentAccess(signedUrl)) {
-                toast.error("附件访问链接已失效，请刷新页面后重试");
-                return true;
-              }
               const label = anchor.textContent || "";
               const filenameMatch = label.match(/📎\s*(.+?)\s*\([^)]*\)\s*$/);
-              const filename = (anchor.getAttribute("download")
-                || (filenameMatch ? filenameMatch[1] : label.replace(/^📎\s*/, ""))).trim();
-              void downloadAttachment(signedUrl, filename).catch((error: any) => {
-                toast.error(error?.message || "附件下载失败");
-              });
+              const filename = anchor.getAttribute("download")
+                || (filenameMatch ? filenameMatch[1] : label.replace(/^📎\s*/, ""));
+              downloadGuestAttachment(attachmentId, filename);
               return true;
             }
             void openAttachmentPrimaryAction(attachmentId);
@@ -3078,6 +3083,12 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             target="_blank"
             rel="noopener noreferrer"
             title={linkBubble.href}
+            onClick={(e) => {
+              if (isGuest && linkedAttachmentId) {
+                e.preventDefault();
+                downloadGuestAttachment(linkedAttachmentId, linkBubble.filename || "");
+              }
+            }}
             className="text-xs text-app-muted hover:text-app-accent truncate max-w-[160px] underline-offset-2 hover:underline"
           >
             {linkBubble.href}
@@ -3087,15 +3098,23 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
              保留"打开链接"在新标签页打开。 */}
           {linkedAttachmentId ? (
             <>
-              <ToolbarButton
-                onClick={() => void loadAndShowAttachmentDetail(linkedAttachmentId)}
-                title={t("tiptap.viewAttachmentDetails", { defaultValue: "查看附件详情" })}
-              >
-                <Info size={14} />
-              </ToolbarButton>
-              <AttachmentOpenWith id={linkedAttachmentId} />
+              {!isGuest && (
+                <>
+                  <ToolbarButton
+                    onClick={() => void loadAndShowAttachmentDetail(linkedAttachmentId)}
+                    title={t("tiptap.viewAttachmentDetails", { defaultValue: "查看附件详情" })}
+                  >
+                    <Info size={14} />
+                  </ToolbarButton>
+                  <AttachmentOpenWith id={linkedAttachmentId} />
+                </>
+              )}
               <ToolbarButton
                 onClick={() => {
+                  if (isGuest) {
+                    downloadGuestAttachment(linkedAttachmentId, linkBubble.filename || "");
+                    return;
+                  }
                   void downloadAttachment(linkBubble.href, linkBubble.filename || "");
                 }}
                 title={t('tiptap.linkDownload')}

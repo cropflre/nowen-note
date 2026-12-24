@@ -5,7 +5,7 @@ import type { Note } from "@/types";
 
 const mocks = vi.hoisted(() => ({
   filesGet: vi.fn(),
-  downloadAttachment: vi.fn(async (_url: string, _filename: string) => undefined),
+  downloadAttachment: vi.fn<[string, string], Promise<void>>().mockResolvedValue(undefined),
   toastError: vi.fn(),
 }));
 
@@ -151,6 +151,23 @@ describe("公开分享页附件链接不依赖登录态", () => {
     expect(mocks.filesGet).not.toHaveBeenCalled();
     expect(mocks.downloadAttachment).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledWith("附件访问链接已失效，请刷新页面后重试");
+  });
+
+  it("访客下载失败时提示错误信息", async () => {
+    registerAttachmentAccessUrls(
+      { [ATTACHMENT_ID]: PUBLIC_SIGNED_URL },
+      "https://nas.example/api/public/notebooks/demo",
+    );
+    mocks.downloadAttachment.mockRejectedValueOnce(new Error("HTTP 403"));
+    const anchor = await mountEditor(`/api/attachments/${ATTACHMENT_ID}`, true);
+    expect(anchor).not.toBeNull();
+
+    await act(async () => {
+      anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(mocks.toastError).toHaveBeenCalledWith("HTTP 403");
   });
 
   it("登录用户仍走原有附件详情/预览流程", async () => {
