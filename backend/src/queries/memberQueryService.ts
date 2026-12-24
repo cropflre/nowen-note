@@ -14,7 +14,10 @@
  * 因此根目录成员会自动继承到全部子目录，而子目录上的覆盖规则可以收紧或放宽权限。
  */
 
+import type Database from "better-sqlite3";
+
 import { getDb } from "../db/schema";
+import { prepareCached } from "../lib/preparedStatements";
 
 export interface NotebookMemberAccessRow {
   role: string;
@@ -25,8 +28,12 @@ export interface NotebookMemberAccessRow {
   allowReshare?: number;
 }
 
+const initializedDatabases = new WeakSet<Database.Database>();
+
 export function ensureNotebookAclOverridesTable(): void {
-  getDb().exec(`
+  const db = getDb();
+  if (initializedDatabases.has(db)) return;
+  db.exec(`
     CREATE TABLE IF NOT EXISTS notebook_acl_overrides (
       notebookId TEXT NOT NULL,
       userId TEXT NOT NULL,
@@ -45,12 +52,13 @@ export function ensureNotebookAclOverridesTable(): void {
     CREATE INDEX IF NOT EXISTS idx_notebook_acl_user
       ON notebook_acl_overrides(userId, notebookId);
   `);
+  // 事务里建的表可能随事务回滚，不能就此认定已经建好。
+  if (!db.inTransaction) initializedDatabases.add(db);
 }
 
 function getNotebookMemberAccess(notebookId: string, userId: string): NotebookMemberAccessRow | undefined {
   ensureNotebookAclOverridesTable();
-  const db = getDb();
-  return db.prepare(`
+  return prepareCached(getDb(), `
     WITH RECURSIVE ancestors(id, parentId, depth) AS (
       SELECT id, parentId, 0
       FROM notebooks
@@ -114,8 +122,7 @@ export const memberQueryService = {
     noteId: string,
     userId: string,
   ): NotebookMemberAccessRow | undefined {
-    const note = getDb()
-      .prepare("SELECT notebookId FROM notes WHERE id = ? AND isTrashed = 0")
+    const note = prepareCached(getDb(), "SELECT notebookId FROM notes WHERE id = ? AND isTrashed = 0")
       .get(noteId) as { notebookId: string } | undefined;
     if (!note?.notebookId) return undefined;
     return getNotebookMemberAccess(note.notebookId, userId);

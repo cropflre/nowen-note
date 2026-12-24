@@ -19,6 +19,7 @@ export {
 
 export {
   resolveKnowledgeNodeAccess,
+  resolveLoadedKnowledgeNodeAccess,
   resolveResourceKnowledgeAccess,
   resolveResourceKnowledgeAccessForTombstone,
 } from "./knowledgeCapabilitiesResolver.js";
