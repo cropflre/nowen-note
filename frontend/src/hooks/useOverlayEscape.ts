@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { isImeKeyEvent } from "@/lib/ime";
 
 const openOverlays: symbol[] = [];
 
 /**
- * 网页和桌面端的浮层：打开时焦点移进来，按 Esc 只关最上面一层，关闭后焦点回到原处。
+ * 浮层打开时焦点移进来，按 Esc 或手机返回键只关最上面一层，关闭后焦点回到原处。
  * 浮层里的输入框、确认框自己处理了 Esc（阻止默认行为或冒泡）时不会连带关闭浮层。
  * 焦点必须移进来：留在正文编辑器里时，编辑器会先把 Esc 用掉。
  */
@@ -12,6 +13,7 @@ export function useOverlayEscape<T extends HTMLElement>(open: boolean, onClose: 
   const panelRef = useRef<T>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  useMobileBackClose(open, onClose);
   useEffect(() => {
     if (!open) return;
     const overlay = Symbol("overlay");

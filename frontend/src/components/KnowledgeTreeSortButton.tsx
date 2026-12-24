@@ -10,6 +10,7 @@ import {
   type KnowledgeTreeSortMode,
 } from "@/lib/knowledgeTreeSort";
 import { cn } from "@/lib/utils";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export default function KnowledgeTreeSortButton() {
   const { t } = useTranslation();
@@ -75,6 +76,7 @@ export default function KnowledgeTreeSortButton() {
           className="absolute right-0 top-8 z-[240] w-36 overflow-hidden rounded-lg border border-app-border bg-app-elevated py-1 shadow-xl"
           data-knowledge-tree-sort-menu=""
         >
+          <MobileBackClose onBack={() => setOpen(false)} />
           {KNOWLEDGE_TREE_SORT_OPTIONS.map((option) => (
             <button
               key={option.value}

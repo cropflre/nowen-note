@@ -9,6 +9,7 @@ import type { PluginDashboardWidget } from "@/lib/pluginApi";
 import type { StudioApp } from "@/lib/personalApps";
 import { cn } from "@/lib/utils";
 import { BuiltinCardIcon, builtinCardText } from "./dashboardUi";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export interface PickerEntry { id: string; title: string; description: string; group: "builtin" | "studio" | "plugin"; defaultSize: WidgetSize }
 
@@ -48,6 +49,7 @@ export function WidgetPicker({ entries, items, onAdd, onClose }: {
   return createPortal(<>
     <motion.div {...overlayMotion} className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
     <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+      <MobileBackClose onBack={onClose} />
       <motion.div {...dialogMotion} role="dialog" aria-modal="true" aria-labelledby={titleId}
         onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}
         className="pointer-events-auto flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border border-app-border bg-app-surface shadow-2xl sm:max-w-lg sm:rounded-2xl">

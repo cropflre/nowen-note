@@ -14,6 +14,7 @@ import { imageHostFormatLabel, type ImageHostFormat } from "@/lib/imageHostForma
 import { FILE_SELECT_ALL_MATCHES_LIMIT, humanFileSize } from "@/lib/fileExplorerModel";
 import { IMAGE_HOST_PAGE_SIZE as PAGE_SIZE, imageHostListParams, publicLinkStatus, type ImageHostScope, type PublicLinkStatus } from "@/lib/filePageViews";
 import type { FileItem, FileSortKey, FileStats } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const SCOPES: ImageHostScope[] = ["all", "image", "file", "myUploads", "unreferenced"];
 const SORTS: FileSortKey[] = ["created_desc", "created_asc", "name_asc", "name_desc", "size_asc", "size_desc"];
@@ -258,6 +259,7 @@ export default function ImageHostView({ active, refreshKey, isCurrent, onUpload,
       </div>
     </footer>
     {menu && <>
+      <MobileBackClose onBack={() => setMenu(null)} />
       <button className="fixed inset-0 z-[110] cursor-default" aria-label={t("common.close")} onClick={() => setMenu(null)} />
       <div role="menu" aria-label={t("fileExplorer.imageHost.copyFormats")} className="fixed z-[111] w-44 rounded-lg border border-app-border bg-app-elevated p-1 text-sm shadow-xl"
         style={{ left: Math.max(4, menu.x), top: Math.max(4, menu.y) }}>

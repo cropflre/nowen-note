@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import { Table2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../lib/utils";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface TableGridPickerProps {
   iconSize: number;
@@ -222,6 +223,7 @@ export function TableResizeDialog({
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40"
       onClick={onCancel}
     >
+      <MobileBackClose onBack={onCancel} />
       <div
         className="bg-app-elevated border border-app-border rounded-lg shadow-xl p-4 w-72"
         onClick={(e) => e.stopPropagation()}

@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { FileItem } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface AttachmentLibraryPickerProps {
   open: boolean;
@@ -212,6 +213,7 @@ export default function AttachmentLibraryPicker({
         if (event.target === event.currentTarget) onClose();
       }}
     >
+      <MobileBackClose onBack={onClose} />
       <div
         role="dialog"
         aria-modal="true"

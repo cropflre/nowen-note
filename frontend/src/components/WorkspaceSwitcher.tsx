@@ -34,6 +34,7 @@ import { MembersPanel } from "@/components/lazyDialogs";
 import WorkspaceIconField, { DEFAULT_WORKSPACE_ICON } from "@/components/WorkspaceIconField";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface WorkspaceSwitcherProps {
   /** 切换后父组件触发的回调，通常是 reload 数据 */
@@ -834,6 +835,7 @@ export function Modal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
+      <MobileBackClose onBack={onClose} />
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}

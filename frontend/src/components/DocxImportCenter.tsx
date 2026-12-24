@@ -20,6 +20,7 @@ import {
 } from "@/lib/docxImportProgress";
 import { formatImportBytes } from "@/lib/docxImportSafety";
 import "@/components/center-playful.css";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 // Localize known UI progress text at display time; preserve unknown diagnostic messages.
 function localizeDocxMessage(message: string): string {
@@ -70,6 +71,7 @@ export default function DocxImportCenter() {
   const [state, setState] = useState<DocxImportUiState | null>(null);
 
   useEffect(() => subscribeDocxImportProgress(setState), []);
+  const panelRef = useOverlayEscape<HTMLElement>(!!state, () => { if (state?.status !== "running") dismissActiveDocxImport(); });
 
   if (!state || typeof document === "undefined") return null;
 
@@ -81,10 +83,12 @@ export default function DocxImportCenter() {
   return createPortal(
     <div className="fixed inset-0 z-[260] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:p-4">
       <section
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={appI18n.t("importShareUi.docxProgress")}
-        className="nowen-center-surface w-full max-w-xl overflow-hidden rounded-t-3xl border border-app-border shadow-2xl sm:rounded-3xl"
+        className="nowen-center-surface outline-none w-full max-w-xl overflow-hidden rounded-t-3xl border border-app-border shadow-2xl sm:rounded-3xl"
         style={{ paddingBottom: "var(--safe-area-bottom)" }}
       >
         <header className="nowen-center-header flex items-start justify-between gap-4 border-b border-app-border/75 px-5 py-4">

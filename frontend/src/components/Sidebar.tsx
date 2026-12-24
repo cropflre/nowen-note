@@ -37,6 +37,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useApp, useAppActions } from "@/store/AppContext";
 import type { Tag } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const KNOWLEDGE_TREE_LOADING_EVENT = "nowen:knowledge-tree-loading";
 const MIN_MANUAL_REFRESH_SPIN_MS = 320;
@@ -583,6 +584,7 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
       <AnimatePresence>
         {deleteTagTarget && (
           <div className="fixed inset-0 z-[260] flex items-center justify-center p-4">
+            <MobileBackClose onBack={() => setDeleteTagTarget(null)} />
             <motion.button
               type="button"
               aria-label={t("common.close")}

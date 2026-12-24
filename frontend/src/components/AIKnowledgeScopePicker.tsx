@@ -5,6 +5,7 @@ import { Check, ChevronDown, Database, Folder, Search, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { Notebook } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface AIKnowledgeScopePickerProps {
   notebooks: Pick<Notebook, "id" | "name">[];
@@ -87,6 +88,7 @@ export default function AIKnowledgeScopePicker({
         className="fixed z-[350] overflow-hidden rounded-2xl border border-app-border bg-app-elevated shadow-2xl shadow-black/15"
         style={{ left, top: Math.max(8, top), width }}
       >
+        <MobileBackClose onBack={() => setOpen(false)} />
         <div className="border-b border-app-border p-2.5">
           <div className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">{t("remainingAiUi.chooseScope")}</div>
           <div className="flex items-center gap-2 rounded-xl border border-app-border bg-app-bg px-2.5 py-2 text-tx-tertiary focus-within:border-accent-primary/50 focus-within:ring-2 focus-within:ring-accent-primary/10">

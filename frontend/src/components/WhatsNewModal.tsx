@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import "@/components/permission-dialog-playful.css";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 /**
  * 更新日志结构（与 scripts/generate-changelog.mjs 的 --emit-json 输出保持一致）
@@ -110,6 +111,7 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
         className="fixed inset-0 z-[120] bg-zinc-900/60 backdrop-blur-sm flex items-center justify-center p-4"
         onClick={onClose}
       >
+        <MobileBackClose onBack={onClose} />
         <motion.div
           key="panel"
           role="dialog"

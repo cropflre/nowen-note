@@ -16,6 +16,7 @@ import {
 import { buildTiptapSplitPreview } from "@/lib/tiptapNoteSplit";
 import { cn } from "@/lib/utils";
 import type { Note, Notebook } from "@/types";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 interface NoteSplitDialogProps {
   open: boolean;
@@ -126,6 +127,7 @@ export default function NoteSplitDialog({
     [notebooks, note.workspaceId],
   );
 
+  const panelRef = useOverlayEscape<HTMLDivElement>(open, () => { if (!submitting && !undoing) onClose(); });
   if (!open) return null;
 
   const toggleSection = (index: number) => {
@@ -200,10 +202,12 @@ export default function NoteSplitDialog({
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-3 backdrop-blur-sm">
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="note-split-title"
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-app-border bg-app-elevated shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-app-border bg-app-elevated shadow-2xl outline-none"
       >
         <div className="flex items-center gap-3 border-b border-app-border px-5 py-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary">

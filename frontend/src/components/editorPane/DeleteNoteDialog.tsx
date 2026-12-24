@@ -2,6 +2,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Trash2 } from "lucide-react";
 import type { TFunction } from "i18next";
 import type { Setter } from "./types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface DeleteNoteDialogProps {
   showDeleteConfirm: boolean;
@@ -21,6 +22,7 @@ export function DeleteNoteDialog({ showDeleteConfirm, setShowDeleteConfirm, t, m
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
           onClick={() => setShowDeleteConfirm(false)}
         >
+          <MobileBackClose onBack={() => setShowDeleteConfirm(false)} />
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}

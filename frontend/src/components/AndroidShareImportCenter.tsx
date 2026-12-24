@@ -41,6 +41,7 @@ import {
   buildAndroidShareNoteTitle,
   type SharedUploadedAttachment,
 } from "@/lib/androidShareImportContent";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 type Destination = "files" | "existing" | "new";
 type ItemRunState = { status: "idle" | "uploading" | "success" | "error"; progress: number; error?: string };
@@ -119,6 +120,8 @@ export default function AndroidShareImportCenter() {
 
   const token = typeof localStorage !== "undefined" ? localStorage.getItem("nowen-token") || "" : "";
   const current = payloads.find((payload) => !dismissedPayloadIds.has(payload.id)) || null;
+  const postpone = () => { if (current && !running) setDismissedPayloadIds((previous) => new Set(previous).add(current.id)); };
+  useMobileBackClose(available && !!current && !!token, postpone);
   const readyItems = current?.items.filter((item) => item.status === "ready") || [];
   const nonReadyItems = current?.items.filter((item) => item.status !== "ready") || [];
 
@@ -447,7 +450,7 @@ export default function AndroidShareImportCenter() {
           <button
             type="button"
             disabled={running}
-            onClick={() => setDismissedPayloadIds((previous) => new Set(previous).add(current.id))}
+            onClick={postpone}
             className="p-2 rounded-lg text-tx-tertiary hover:text-tx-primary hover:bg-app-hover disabled:opacity-40"
             title={appI18n.t("importShareUi.later")}
           >

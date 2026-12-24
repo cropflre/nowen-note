@@ -16,6 +16,7 @@ import {
 } from "@/lib/twoFactorLoginChallenge";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 import "@/components/center-playful.css";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 function finishLoginNavigation(): void {
   try {
@@ -196,6 +197,7 @@ export default function TwoFactorLoginChallengeCenter() {
       aria-labelledby="two-factor-login-title"
       data-swipe-blocker="two-factor-login"
     >
+      <MobileBackClose onBack={returnToPassword} />
       <div className="nowen-center-surface w-full max-w-[420px] rounded-3xl border border-app-border p-6 shadow-dialog sm:p-8">
         <div className="text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">

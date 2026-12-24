@@ -11,6 +11,7 @@ import {
   publishTaskInboxChanged,
   type TaskCaptureSourceType,
 } from "@/lib/taskInboxApi";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface CaptureSnapshot {
   text: string;
@@ -241,6 +242,7 @@ export default function TaskQuickCaptureBridge() {
         if (event.target === event.currentTarget) setOpen(false);
       }}
     >
+      <MobileBackClose onBack={() => setOpen(false)} />
       <div className="w-full max-w-[560px] overflow-hidden rounded-2xl border border-app-border bg-app-elevated shadow-2xl">
         <div className="flex items-start gap-3 border-b border-app-border px-5 py-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-primary/12 text-accent-primary">

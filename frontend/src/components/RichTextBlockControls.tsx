@@ -12,6 +12,7 @@ import { foldedHeadingSection } from "./extensions/HeadingFoldExtension";
 import { addBlockBelow, convertBlock, copyBlock, cutBlock, deleteBlock, pasteBlock, type AddBelowType, type BlockTarget } from "./blockMenuActions";
 import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { toast } from "@/lib/toast";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const dragHandlePosition = { placement: "left-start" as const };
 
@@ -278,6 +279,7 @@ export default function RichTextBlockControls({ editor, editable, isMobile }: { 
       )}
     </>}
     {menu && createPortal(<div ref={popup} role="menu" aria-label={t("slash.blockMenu")} className="nowen-floating-pop fixed z-[80] w-56 overflow-y-auto rounded-lg border border-app-border bg-app-elevated p-1 shadow-xl" style={{ top: menu.top, left: menu.left, maxHeight: `min(360px, calc(100dvh - ${menu.top + 8}px))` }} onMouseDown={(event) => event.preventDefault()}>
+      <MobileBackClose onBack={() => setMenu(null)} />
       {panel === "main" ? <>
         <button type="button" className={buttonClass} onClick={() => setPanel("convert")}>{t("slash.convertTitle")}</button>
         {(["copy", "cut", "paste", "delete"] as const).map((action) => <button type="button" role="menuitem" className={buttonClass} key={action} onClick={() => void run(action)}>{t(`slash.action${action[0].toUpperCase()}${action.slice(1)}`)}</button>)}

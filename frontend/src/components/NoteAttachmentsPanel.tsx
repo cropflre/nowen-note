@@ -42,7 +42,6 @@ import { copyText } from "@/lib/clipboard";
 import { parseServerTime } from "@/lib/dateTime";
 import { AttachmentDetailDrawer } from "@/components/lazyDialogs";
 import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
-import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 interface Props {
@@ -149,7 +148,6 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
   const [activeCategory, setActiveCategory] = useState<CategoryKey>("all");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  useMobileBackClose(true, onClose);
   const panelRef = useOverlayEscape<HTMLDivElement>(true, onClose);
 
   // 拉本笔记附件（一次拉满，UI 端做分类/搜索过滤——单笔记附件量级有限，无需分页）

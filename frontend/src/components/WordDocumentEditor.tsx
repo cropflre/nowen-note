@@ -89,6 +89,7 @@ import { applyTiptapLineEdits, readTiptapLines, revealTiptapLines, watchTiptapCo
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import "./WordDocumentEditor.css";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const PT_TO_PX = 96 / 72;
 const SAVE_DEBOUNCE_MS = 650;
@@ -1189,6 +1190,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                   aria-label={t("wordEditorUi.textColorPicker")}
                   className="absolute left-0 top-8 z-30 w-48 rounded-lg border border-app-border bg-app-elevated p-2 shadow-lg"
                 >
+                  <MobileBackClose onBack={() => setShowColorPicker(false)} />
                   <div className="grid grid-cols-6 gap-1.5">
                     {COLOR_PRESETS.map((color) => (
                       <button
@@ -1239,6 +1241,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                   aria-label={t("wordEditorUi.highlightPicker")}
                   className="absolute left-0 top-8 z-30 w-48 rounded-lg border border-app-border bg-app-elevated p-2 shadow-lg"
                 >
+                  <MobileBackClose onBack={() => setShowHighlightPicker(false)} />
                   <div className="grid grid-cols-6 gap-1.5">
                     {HIGHLIGHT_PRESETS.map((color) => (
                       <button

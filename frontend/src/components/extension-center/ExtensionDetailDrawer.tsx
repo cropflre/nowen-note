@@ -14,6 +14,7 @@ import { WechatCaptureSettings } from "@/components/settings/plugins/WechatCaptu
 import { toast } from "@/lib/toast";
 import { Changelog, Chip, describeExtensionError, ExtensionIcon, PermissionList, runtimeLabel, statusChips, trustBadge, unavailableText } from "./extensionCenterUi";
 import { ExtensionPicture } from "./ExtensionPicture";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export type DrawerAction =
   | "open" | "open-app" | "install" | "review-enable" | "disable" | "update" | "grant"
@@ -150,6 +151,7 @@ export function ExtensionDetailDrawer({ listing, isAdmin, busy, appPagesAvailabl
       onKeyDown={keyDown}
       className="fixed bottom-0 right-0 top-0 z-50 flex w-full flex-col border-l border-app-border/80 bg-app-surface/95 shadow-2xl backdrop-blur-2xl sm:w-[480px]"
     >
+      <MobileBackClose onBack={onClose} />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500/70 via-violet-500/70 to-sky-400/70" />
       <div className="flex items-start gap-3 border-b border-app-border/75 bg-app-surface/80 px-4 py-3.5 backdrop-blur-md" style={{ paddingTop: "calc(var(--safe-area-top, 0px) + 14px)" }}>
         <ExtensionIcon listing={listing} size="lg" />

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { NoteColorMark } from "@/types";
 import { cn } from "@/lib/utils";
 import { NOTE_COLOR_MARK_OPTIONS, getNoteColorMarkHex } from "@/lib/noteColorMark";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export default function NoteColorMarkPicker({
   value,
@@ -56,6 +57,7 @@ export default function NoteColorMarkPicker({
           className="absolute right-0 top-8 z-[120] w-48 rounded-xl border border-app-border bg-app-elevated p-2 shadow-xl"
           data-note-color-mark-picker=""
         >
+          <MobileBackClose onBack={() => setOpen(false)} />
           <div className="mb-1 px-1 text-[11px] font-medium text-tx-tertiary">{t("note.colorMark.action")}</div>
           <div className="grid grid-cols-4 gap-1.5">
             {NOTE_COLOR_MARK_OPTIONS.map((option) => {

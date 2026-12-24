@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import SayMarkdownContent from "@/components/diary/SayMarkdownContent";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 // ---------------------------------------------------------------------------
 // 工具
@@ -152,6 +153,7 @@ export default function DiaryVideoFeed({
     else if (deltaY < -50) goPrev();
   }, [goNext, goPrev]);
 
+  useMobileBackClose(open, onClose);
   if (!open) return null;
 
   // 空状态

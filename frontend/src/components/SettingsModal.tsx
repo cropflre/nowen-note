@@ -69,6 +69,7 @@ import {
   SETTINGS_TAB_META,
   type SettingsTabId,
 } from "./settings/shell/settingsNavMeta";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 type TabId = SettingsTabId;
 
@@ -439,6 +440,7 @@ function ImageLightbox({ src, alt, onClose }: { src: string; alt?: string; onClo
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      <MobileBackClose onBack={onClose} />
       <button
         type="button"
         className="absolute top-3 right-3 p-2 rounded-lg bg-black/60 border border-white/10 text-white/90 hover:bg-white/10 transition-colors"
@@ -1969,6 +1971,7 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
       // 判定。整个 portal 子树（含移动端 tab 栏 / panel 内容）一并受保护。
       data-swipe-blocker="settings-modal"
     >
+      <MobileBackClose onBack={onClose} />
       {/* 背景遮罩：仅桌面端渲染。移动端模态主体已全屏覆盖，遮罩不可见且只会
           带来\"轻触即关闭\"的误触，故直接不挂载。 */}
       <motion.div

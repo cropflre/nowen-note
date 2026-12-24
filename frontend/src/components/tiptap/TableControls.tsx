@@ -44,6 +44,7 @@ import {
   currentMergeAction,
 } from "./TableMenu";
 import "./tableControls.css";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface TableControlsProps {
   editor: Editor;
@@ -352,6 +353,7 @@ function MobileTableBar({ editor, actions, t, sheet, setSheet, onResize }: BarPr
           className="mx-auto mb-1.5 max-w-md overflow-y-auto overscroll-contain rounded-xl border border-app-border bg-app-elevated p-1.5 shadow-xl"
           style={{ width: "calc(100% - 16px)", maxHeight: "45vh" }}
         >
+          <MobileBackClose onBack={() => setSheet(null)} />
           {sheet === "style" ? (
             <>
               <BackgroundSection {...section} />

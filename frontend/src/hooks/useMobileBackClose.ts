@@ -14,3 +14,9 @@ export function useMobileBackClose(open: boolean, onBack: () => void): void {
     return registerMobileBackHandler("modal", () => { onBackRef.current(); });
   }, [open]);
 }
+
+/** 直接写在页面里的条件弹窗用这个：放进弹窗的 JSX，挂载期间返回键归它。 */
+export function MobileBackClose({ onBack }: { onBack: () => void }): null {
+  useMobileBackClose(true, onBack);
+  return null;
+}

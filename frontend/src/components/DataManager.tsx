@@ -58,6 +58,7 @@ import CollapsibleCard from "./dataManagement/CollapsibleCard";
 import MigrationHub from "./MigrationHub";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 // Scope is selected only inside import/export workflows.
 type Scope = "personal" | "workspace";
@@ -1091,6 +1092,7 @@ export default function DataManager() {
           <AnimatePresence>
             {showResetModal && (
               <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+                <MobileBackClose onBack={() => { if (!isResetting) setShowResetModal(false); }} />
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -3756,6 +3758,7 @@ export function DataFileSection() {
       <AnimatePresence>
         {showConfirm && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <MobileBackClose onBack={() => { if (!isImporting) setShowConfirm(false); }} />
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}

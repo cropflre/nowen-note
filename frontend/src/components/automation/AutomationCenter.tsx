@@ -6,6 +6,7 @@ import { automationApi, type AutomationRun, type AutomationStep, type Automation
 import { formatAppDateTime, getEffectiveTimeZone } from "@/lib/dateTime";
 import { pluginApi, type PluginAction } from "@/lib/pluginApi";
 import TaskDigestSettings from "./TaskDigestSettings";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const eventOptions = ["note.created", "note.updated", "task.created", "task.completed", "attachment.created", "diary.created", "mindmap.created"];
 type ActionOption = PluginAction & { pluginId: string; actionId: string };
@@ -215,6 +216,7 @@ export default function AutomationCenter() {
 
       {editing && (
         <div className="fixed inset-0 z-[10002] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+          <MobileBackClose onBack={() => setEditing(false)} />
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-app-border/80 bg-app-elevated/95 p-6 shadow-2xl backdrop-blur-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-tx-primary">{t("automation.createTitle")}</h3>

@@ -1,7 +1,8 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountLoginHistoryList } from "@/components/AccountLoginHistory";
+import { AccountLoginHistoryDialog, AccountLoginHistoryList } from "@/components/AccountLoginHistory";
+import { consumeMobileBack } from "@/lib/mobileBackNavigation";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -161,5 +162,31 @@ describe("账号历史服务器地址编辑", () => {
     expect(save).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("auth.loginHistory.connectFailed");
+  });
+
+  it("Esc 和手机返回键都先关服务器地址，再关账号窗口", async () => {
+    const onClose = vi.fn();
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => {
+      root?.render(<AccountLoginHistoryDialog open onClose={onClose} />);
+      await flush();
+    });
+    const openEditor = () => act(async () => {
+      document.querySelectorAll<HTMLButtonElement>('button[aria-label="auth.serverAddress"]')[0].click();
+    });
+    const press = {
+      escape: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })),
+      back: () => consumeMobileBack(),
+    };
+    for (const close of [press.escape, press.back]) {
+      onClose.mockClear();
+      await openEditor();
+      expect(document.querySelector("[data-account-server-input]")).not.toBeNull();
+      await act(async () => { close(); });
+      expect(document.querySelector("[data-account-server-input]")).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+      await act(async () => { close(); });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    }
   });
 });

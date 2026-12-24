@@ -13,6 +13,7 @@ import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { navigateToAppPath } from "@/lib/appPathNavigation";
 import { isMobileLocalMode, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 const LEGACY_TRANSFER_TRIGGER = 'button[data-note-transfer-trigger]';
 const RAIL_MOUNT_ATTRIBUTE = "data-nowen-space-actions-mount";
@@ -314,6 +315,7 @@ export default function PublicSpaceLauncher() {
     </>
   );
 
+  useMobileBackClose(!!panel, () => setPanel(null));
   const renderPanel = () => {
     if (!panel || typeof document === "undefined") return null;
 

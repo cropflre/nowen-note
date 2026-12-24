@@ -35,6 +35,7 @@ import {
 } from "@/lib/quickLogin";
 import { getServerUrl } from "@/lib/api";
 import { getRefreshToken } from "@/lib/authSession";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface Props {
   /** 当前已登录用户名，仅用于文案 */
@@ -136,6 +137,7 @@ export default function QuickLoginEnrollDialog({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
+          <MobileBackClose onBack={() => { if (!submitting) handleSkip(); }} />
           {/* 背景遮罩 */}
           <div
             className="absolute inset-0 bg-zinc-900/60 backdrop-blur-sm"

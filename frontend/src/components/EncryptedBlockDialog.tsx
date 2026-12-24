@@ -13,6 +13,7 @@ import { readEncryptedBlock } from "@/lib/encryptedNotes/blockDocument";
 import { ENCRYPTED_NOTE_LEAVE_EVENT, validateEncryptedNotePlaintext } from "@/lib/encryptedNotes/noteDocument";
 import { getOfflineQueueStorageKey } from "@/lib/offlineQueue";
 import { useEncryptedAutoLock } from "@/lib/encryptedNotes/useAutoLock";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 /** 只有明确确认解除加密后，才允许把解锁的正文写回普通笔记。 */
 export default function EncryptedBlockDialog({ source, initialContent, onCommit, onRemoveEncryption, onClose }: {
@@ -142,6 +143,7 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
   }
   const fieldClass = "mt-1.5 h-10 w-full rounded-xl border border-app-border bg-app-bg px-3.5 text-sm text-tx-primary outline-none transition-colors focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/15 disabled:opacity-60";
   return createPortal(<div className="fixed inset-0 z-[500] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:p-4">
+    <MobileBackClose onBack={() => { if (confirmRemoval) setConfirmRemoval(false); else close(); }} />
     <section role="dialog" aria-modal="true" aria-label={t("encryptedBlock.ariaDialog")} className="nowen-center-surface flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border shadow-dialog sm:max-w-2xl sm:rounded-3xl">
       <header className="flex shrink-0 items-start gap-3 border-b border-app-border/75 px-5 py-4">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">

@@ -52,6 +52,7 @@ import {
   utcSqlToLocalDateTimeInput,
 } from "@/lib/dateTime";
 import { relativeLocalDateKey } from "@/lib/dailyRecords";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 // 心情选项
 const MOODS = [
@@ -499,6 +500,7 @@ function MoreMediaMenu({
             transition={{ duration: 0.12 }}
             className="absolute bottom-full left-0 z-50 mb-2 w-40 origin-bottom-left rounded-2xl border border-app-border/80 bg-app-elevated/95 p-1.5 shadow-xl backdrop-blur-xl"
           >
+            <MobileBackClose onBack={() => setOpen(false)} />
             {items.map((item) => (
               <button
                 key={item.id}
@@ -1431,6 +1433,7 @@ function Lightbox({
       className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center"
       onClick={onClose}
     >
+      <MobileBackClose onBack={onClose} />
       <button
         onClick={onClose}
         className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"

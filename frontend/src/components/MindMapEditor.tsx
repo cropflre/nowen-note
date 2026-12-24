@@ -86,6 +86,7 @@ import {
 } from "@/lib/mindMapDeepLink";
 import { pushNoteAppPath } from "@/lib/noteDeepLink";
 import { openTaskGantt } from "@/components/tasks/taskGanttFocus";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 // 画布依赖 React Flow，只在真正打开流程图时下载。
 const FlowchartCanvas = React.lazy(() => import("@/components/flowchart/FlowchartCanvas"));
@@ -2736,6 +2737,7 @@ export default function MindMapCenter({
   const handleZoomOut = () => zoomBy(-0.15);
   const handleZoomReset = () => fitCurrentMap({ userSet: true, persist: true });
 
+  useMobileBackClose(isFullscreen, () => { if (!editingNodeId) setIsFullscreen(false); });
   // 全屏时锁定 body 滚动 + Esc 退出
   useEffect(() => {
     if (!isFullscreen) return;

@@ -13,6 +13,7 @@ import {
   requestTaskNotificationPermission,
   type TaskNotificationPermission,
 } from "@/lib/taskNotifications";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 interface ReminderCenterProps {
   open: boolean;
@@ -134,6 +135,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
     finally { setActing(null); setSnoozeMenuId(null); setActionMenuId(null); }
   };
 
+  const panelRef = useOverlayEscape<HTMLDivElement>(open, onClose);
   if (!open) return null;
 
   const totalMissedToday = overview
@@ -154,6 +156,8 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
     >
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
       <motion.div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         initial={{ scale: 0.95, opacity: 0, y: 10 }}

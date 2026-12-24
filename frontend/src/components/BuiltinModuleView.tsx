@@ -5,6 +5,7 @@ import LazyWorkspaceFallback from "@/components/LazyWorkspaceFallback";
 import { BUILTIN_MODULES, type BuiltinModuleId } from "@/lib/builtinModules";
 import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 // Kept across mounts, so returning to a module does not show the placeholder again.
 type Load = () => Promise<{ default: ComponentType<never> }>;
@@ -32,10 +33,11 @@ class ModuleErrorBoundary extends React.Component<{ id: string; fallback: ReactN
 }
 
 /** Holds the placeholder and the failure notice of a module that is a dialog, until the dialog brings its own frame. */
-function DialogFrame({ label, children }: { label: string; children: ReactNode }) {
+function DialogFrame({ label, onClose, children }: { label: string; onClose?: () => void; children: ReactNode }) {
+  const panelRef = useOverlayEscape<HTMLDivElement>(!!onClose, () => onClose?.());
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" data-swipe-blocker="builtin-module">
-      <div role="dialog" aria-modal="true" aria-label={label} className="w-full max-w-md overflow-hidden rounded-2xl border border-app-border bg-app-bg shadow-2xl">{children}</div>
+      <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className="w-full max-w-md overflow-hidden rounded-2xl border border-app-border bg-app-bg shadow-2xl">{children}</div>
     </div>
   );
 }
@@ -57,7 +59,7 @@ export function LoadOnDemand<Props extends object = object>({ id, name, load, di
   // React keeps a failed lazy component failed, so a retry has to start from a new one.
   const retry = () => { loaded.delete(load); setAttempt((value) => value + 1); };
   const onClose = (props as { onClose?: () => void }).onClose;
-  const framed = (content: ReactNode) => dialog === "background" ? null : dialog ? <DialogFrame label={name}>{content}</DialogFrame> : content;
+  const framed = (content: ReactNode) => dialog === "background" ? null : dialog ? <DialogFrame label={name} onClose={onClose}>{content}</DialogFrame> : content;
   return (
     <ModuleErrorBoundary key={`${id}:${attempt}`} id={id} fallback={framed(
       <div role="alert" className="flex h-full min-h-[160px] w-full flex-1 flex-col items-center justify-center gap-3 bg-app-bg p-6 text-center">

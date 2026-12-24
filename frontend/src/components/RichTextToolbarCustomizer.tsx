@@ -10,6 +10,7 @@ import {
   type ToolbarGroupId,
 } from "@/lib/editorExperiencePreferences";
 import { cn } from "@/lib/utils";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface RichTextToolbarCustomizerProps {
   iconSize?: number;
@@ -101,6 +102,7 @@ export default function RichTextToolbarCustomizer({
           style={{ top: pos.top, left: pos.left }}
           onMouseDown={(event) => event.preventDefault()}
         >
+          <MobileBackClose onBack={() => setOpen(false)} />
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-tx-primary">{t("editorExperience.customizeToolbar")}</h3>
             <button

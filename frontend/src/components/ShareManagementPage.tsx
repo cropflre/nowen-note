@@ -65,6 +65,7 @@ import type {
   ShareManagementResponse,
   SharePermission,
 } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const PAGE_SIZE = 20;
 
@@ -387,6 +388,7 @@ function ShareActions({ item, copied, onCopy, onEdit, items }: {
           style={position}
           className="fixed z-[100] w-56 max-w-[calc(100vw-16px)] max-h-[min(360px,calc(100dvh-16px))] overflow-y-auto rounded-2xl border border-app-border/80 bg-app-elevated/95 p-1.5 shadow-xl backdrop-blur-xl"
         >
+          <MobileBackClose onBack={close} />
           <div className="mb-1 rounded-xl bg-app-hover/60 px-3 py-2 text-xs text-tx-tertiary">
             <span>{t("shareManagementUi.token")}</span>
             <code className="mt-0.5 block truncate font-mono text-[11px] text-tx-secondary" title={item.shareToken}>

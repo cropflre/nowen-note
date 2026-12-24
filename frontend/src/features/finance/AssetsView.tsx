@@ -14,6 +14,7 @@ import { Card, EmptyState, Money, Segmented, categoryLabel, financeErrorMessage,
 import AssetDialog from "./AssetDialog";
 import SellAssetDialog from "./SellAssetDialog";
 import { TransactionRow, downloadBlob } from "./TransactionsView";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 const STATUS_TONE: Record<FinanceAssetStatus, { pill: string; dot: string }> = {
   active: {
@@ -139,6 +140,8 @@ function AssetDetailDrawer({ itemId, onClose }: { itemId: string | null; onClose
   const [detail, setDetail] = useState<FinanceAssetDetail | null>(null);
   const [editing, setEditing] = useState(false);
   const [selling, setSelling] = useState(false);
+  // 编辑、卖出的弹窗开着时由它们先关。
+  const panelRef = useOverlayEscape<HTMLElement>(!!itemId && !editing && !selling, onClose);
 
   useEffect(() => {
     if (!itemId) { setDetail(null); return; }
@@ -184,6 +187,8 @@ function AssetDetailDrawer({ itemId, onClose }: { itemId: string | null; onClose
           onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
         >
           <motion.aside
+            ref={panelRef}
+            tabIndex={-1}
             initial={{ x: 36, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 36, opacity: 0 }}
@@ -191,7 +196,7 @@ function AssetDetailDrawer({ itemId, onClose }: { itemId: string | null; onClose
             role="dialog"
             aria-modal="true"
             aria-label={detail?.name ?? t("finance.common.loading")}
-            className="flex h-full w-full max-w-md flex-col border-l border-app-border/80 bg-app-elevated shadow-2xl"
+            className="flex h-full w-full max-w-md flex-col border-l border-app-border/80 bg-app-elevated shadow-2xl outline-none"
             style={{ paddingTop: "var(--safe-area-top, 0px)" }}
           >
             <div className="flex items-center gap-2 border-b border-app-border/70 px-5 py-3.5">

@@ -10,6 +10,7 @@ import { User } from "@/types";
 import { toast } from "@/lib/toast";
 import { formatServerTime } from "@/lib/dateTime";
 import AdminWebUiSetting from "@/components/settings/AdminWebUiSetting";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 type StatusFilter = "all" | "active" | "disabled";
 type RoleFilter = "all" | "admin" | "user";
@@ -1147,6 +1148,7 @@ function Modal({
       exit={{ opacity: 0 }}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4"
     >
+      <MobileBackClose onBack={onClose} />
       <div className="absolute inset-0 bg-zinc-900/45 backdrop-blur-sm dark:bg-black/65" onClick={onClose} />
       <motion.div
         initial={{ scale: 0.95, y: 10 }}

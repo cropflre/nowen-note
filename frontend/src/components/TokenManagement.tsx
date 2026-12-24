@@ -19,6 +19,7 @@ import { formatAppDateTime } from "@/lib/dateTime";
 import { confirm } from "@/components/ui/confirm";
 import { toast } from "@/lib/toast";
 import TokenUsageStats from "@/components/TokenUsageStats";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 type ResourceMode = "unrestricted" | "restricted";
 type ResourcePermission = "read" | "write";
@@ -513,6 +514,7 @@ function CreatedTokenDialog({ value, onClose }: { value: { name: string; token: 
 
 function DialogShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <MobileBackClose onBack={onClose} />
     <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[26px] border border-zinc-200/90 bg-white/95 p-5 shadow-2xl backdrop-blur-2xl dark:border-zinc-700/80 dark:bg-zinc-950/95">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500/70 via-violet-500/70 to-sky-400/70" />
       <div className="mb-5 flex items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-500 ring-1 ring-indigo-500/20"><ShieldCheck className="h-4 w-4" /></span><h3 className="font-semibold text-zinc-900 dark:text-zinc-100">{title}</h3></div><button type="button" onClick={onClose} className="rounded-xl p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"><X className="h-4 w-4" /></button></div>

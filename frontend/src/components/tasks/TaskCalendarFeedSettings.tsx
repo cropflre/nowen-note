@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { api, getBaseUrl } from "@/lib/api";
 import { formatAppDate } from "@/lib/dateTime";
 import { toast } from "@/lib/toast";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface CalendarFeed {
   id: string;
@@ -213,6 +214,7 @@ export function TaskCalendarFeedSettings() {
 
       {expanded && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center px-4 py-6">
+          <MobileBackClose onBack={() => setExpanded(false)} />
           {/* 遮罩 */}
           <button
             type="button"

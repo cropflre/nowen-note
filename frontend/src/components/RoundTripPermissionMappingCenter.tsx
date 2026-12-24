@@ -11,6 +11,7 @@ import {
   suggestedPermissionMappings,
   type RoundTripPermissionReviewRequest,
 } from "@/lib/roundTripPermissionReview";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 function MappingDialog({ request }: { request: RoundTripPermissionReviewRequest }) {
   useTranslation();
@@ -26,8 +27,10 @@ function MappingDialog({ request }: { request: RoundTripPermissionReviewRequest 
     });
   };
 
+  const panelRef = useOverlayEscape<HTMLDivElement>(true, () => finish(false));
+
   return createPortal(
-    <div className="fixed inset-0 z-[13000] flex items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4" role="dialog" aria-modal="true">
+    <div ref={panelRef} tabIndex={-1} className="fixed inset-0 z-[13000] flex items-end justify-center bg-black/50 p-0 outline-none backdrop-blur-[1px] sm:items-center sm:p-4" role="dialog" aria-modal="true">
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 sm:rounded-2xl">
         <header className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <div className="flex min-w-0 items-start gap-2.5">

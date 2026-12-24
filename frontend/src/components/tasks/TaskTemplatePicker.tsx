@@ -9,6 +9,7 @@ import { TaskEmptyState } from "./TaskEmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { TaskTemplate, TaskProject } from "@/types";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 interface TaskTemplatePickerProps {
   projects: TaskProject[];
@@ -68,6 +69,7 @@ export function TaskTemplatePicker({ projects, onClose, onApplied }: TaskTemplat
   };
 
   const selectedTemplate = templates.find((t) => t.id === selectedId);
+  const panelRef = useOverlayEscape<HTMLDivElement>(true, () => { if (!isApplying) onClose(); });
 
   return (
     <motion.div
@@ -80,6 +82,8 @@ export function TaskTemplatePicker({ projects, onClose, onApplied }: TaskTemplat
     >
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" />
       <motion.div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         initial={{ scale: 0.95, opacity: 0, y: 10 }}

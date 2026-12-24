@@ -21,6 +21,7 @@ import { clearAuthTokens } from "@/lib/authSession";
 import { clearDesktopDirectRemote } from "@/lib/desktopLocalSession";
 import { isAndroidNativeRuntime, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 function serverLabel(serverUrl: string): string {
   try {
@@ -141,6 +142,14 @@ export function AccountLoginHistoryList({
     onBusyChange?.(!!loadingId || savingServer);
   }, [loadingId, savingServer, onBusyChange]);
 
+  const closeEditor = () => {
+    if (savingServer) return;
+    setEditing(null);
+    setServerDraft("");
+    setServerError("");
+  };
+  const editorRef = useOverlayEscape<HTMLDivElement>(!!editing, closeEditor);
+
   if (!supported || items.length === 0) return null;
 
   const currentHistoryId = localStorage.getItem(CURRENT_ACCOUNT_HISTORY_ID_KEY) || "";
@@ -201,13 +210,6 @@ export function AccountLoginHistoryList({
     if (loadingId || savingServer) return;
     setEditing({ item, isCurrent });
     setServerDraft(item.serverUrl);
-    setServerError("");
-  };
-
-  const closeEditor = () => {
-    if (savingServer) return;
-    setEditing(null);
-    setServerDraft("");
     setServerError("");
   };
 
@@ -373,7 +375,9 @@ export function AccountLoginHistoryList({
 
       {editing && (
         <div
-          className="fixed inset-0 z-[240] flex items-end justify-center bg-black/35 p-0 sm:items-center sm:p-4"
+          ref={editorRef}
+          tabIndex={-1}
+          className="fixed inset-0 z-[240] flex items-end justify-center bg-black/35 p-0 outline-none sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={t("auth.serverAddress")}
@@ -455,9 +459,10 @@ export function AccountLoginHistoryList({
 export function AccountLoginHistoryDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  const handleClose = () => { if (!busy) onClose(); };
+  const panelRef = useOverlayEscape<HTMLDivElement>(open, handleClose);
   if (!open) return null;
   const dialogTitle = t("auth.loginHistory.title");
-  const handleClose = () => { if (!busy) onClose(); };
 
   const handleAddAccount = () => {
     if (busy) return;
@@ -478,7 +483,7 @@ export function AccountLoginHistoryDialog({ open, onClose }: { open: boolean; on
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[220] flex items-end justify-center bg-black/35 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={dialogTitle} onMouseDown={handleClose}>
+    <div ref={panelRef} tabIndex={-1} className="fixed inset-0 z-[220] flex items-end justify-center bg-black/35 p-0 outline-none sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={dialogTitle} onMouseDown={handleClose}>
       <div className="max-h-[78dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-app-border bg-app-elevated p-4 shadow-2xl sm:rounded-2xl" style={{ paddingBottom: "calc(1rem + var(--safe-area-bottom, 0px))" }} onMouseDown={(event) => event.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">

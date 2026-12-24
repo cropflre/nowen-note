@@ -31,6 +31,7 @@ import {
   loadDocumentMindMap,
   type DocumentMindMapChangedDetail,
 } from "@/lib/documentMindMapRuntime";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const EmbeddedMindMapEditor = lazy(() => import("./MindMapEditor"));
 
@@ -362,6 +363,7 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
           aria-label={t("mindMapCardI18n.editDialog")}
           data-document-mindmap-editor-dialog="true"
         >
+          <MobileBackClose onBack={() => setEditing(false)} />
           <div className="h-full w-full overflow-hidden bg-app-bg shadow-2xl sm:h-[min(88vh,900px)] sm:max-w-[1500px] sm:rounded-2xl sm:border sm:border-app-border">
             <Suspense
               fallback={
@@ -389,6 +391,7 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
       )}
       {fullscreen && snapshot && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[10020] flex flex-col bg-app-bg/95 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={t("mindMapCardI18n.fullscreenPreview")}>
+          <MobileBackClose onBack={() => setFullscreen(false)} />
           <div className="flex items-center justify-between gap-3 border-b border-app-border bg-app-surface px-4 py-3 shadow-sm">
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-tx-primary">{map?.title || t("mindMapCardI18n.map")}</div>

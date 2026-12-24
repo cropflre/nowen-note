@@ -56,6 +56,7 @@ import {
   type EditorCopilotScope,
   type ExternalCopilotRequest,
 } from "@/lib/editorCopilot";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const LONG_DOCUMENT_THRESHOLD = 18_000;
 
@@ -816,6 +817,7 @@ export default function EditorAgentPanel({
       }}
       className="fixed inset-0 z-50 flex flex-col overflow-hidden border-l border-app-border bg-app-surface text-tx-primary shadow-xl md:relative md:inset-auto md:z-auto md:w-[400px] md:shrink-0 md:max-w-[50%] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
     >
+      <MobileBackClose onBack={onClose} />
       {/* 顶栏 */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-app-border bg-app-bg/90 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2 font-semibold">

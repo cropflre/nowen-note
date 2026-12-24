@@ -36,6 +36,7 @@ import {
 } from "@/lib/noteImageExportCore";
 import { isAndroidNative, isHarmonyNative, openNativeExportUri } from "@/lib/nativeImageSave";
 import "@/components/center-playful.css";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 function optionClass(active: boolean, disabled = false): string {
   return cn(
@@ -201,6 +202,7 @@ export default function NoteImageExportCenter() {
 
   return createPortal(
     <div className="fixed inset-0 z-[230] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:p-4">
+      <MobileBackClose onBack={close} />
       <div
         role="dialog"
         aria-modal="true"

@@ -14,6 +14,7 @@ import {
   isTaskComposerContextCurrent, loadTaskComposerProjects, previewTaskComposition, TaskComposerApiError,
   type TaskCandidate, type TaskComposerBatch, type TaskComposerOptions,
 } from "@/lib/taskComposerApi";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const fieldClass = "w-full min-w-0 rounded-md border border-app-border bg-app-bg px-2 py-1.5 text-sm text-tx-primary focus:outline-none focus:ring-1 focus:ring-accent-primary";
 interface ComposerDraft { text: string; options: TaskComposerOptions; candidates: TaskCandidate[]; previewId: string; timezone: string; pending: TaskComposerBatch | null; dirty: boolean }
@@ -163,6 +164,7 @@ export default function TaskComposer({ projects, initialProjectId, onClose, onCr
 
   return createPortal(
     <div className="fixed inset-0 z-[100] bg-black/30" onMouseDown={event => { if (event.target === event.currentTarget && !creationGate.current) { controller.current?.abort(); onClose(); } }}>
+      <MobileBackClose onBack={() => { if (!creationGate.current) { controller.current?.abort(); closeRef.current(); } }} />
       <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="task-composer-title" className="absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-app-bg text-tx-primary shadow-xl outline-none md:border-l md:border-app-border">
         <header className="flex shrink-0 items-start gap-3 border-b border-app-border p-4 pt-[max(1rem,env(safe-area-inset-top))]">
           <Sparkles size={20} className="mt-1 shrink-0 text-accent-primary" />

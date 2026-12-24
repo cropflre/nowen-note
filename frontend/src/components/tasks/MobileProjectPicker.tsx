@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { FolderOpen, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { TaskProject } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export function MobileProjectPicker({
   projects,
@@ -22,6 +23,7 @@ export function MobileProjectPicker({
 
   return (
     <div className="md:hidden fixed inset-0 z-40 bg-black/30" onClick={onClose}>
+      <MobileBackClose onBack={onClose} />
       <div
         className="absolute bottom-0 left-0 right-0 bg-app-surface rounded-t-2xl border-t border-app-border max-h-[60vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}

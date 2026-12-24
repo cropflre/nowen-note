@@ -26,6 +26,7 @@ import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { AlertTriangle, Loader2, Maximize2, Minus, Plus, RotateCcw, Sparkles, X, Copy, Download, Code } from "lucide-react";
 
 import { toast } from "@/lib/toast";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 interface MermaidViewProps {
   /** Mermaid 源码 */
   source: string;
@@ -133,6 +134,7 @@ const MermaidLightbox: React.FC<{ svg: string; onClose: () => void }> = ({ svg, 
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      <MobileBackClose onBack={onClose} />
       {/* 顶部工具条 */}
       <div
         className="absolute top-3 right-3 flex items-center gap-1 rounded-lg bg-black/60 border border-white/10 px-1.5 py-1 text-white/90 text-xs"

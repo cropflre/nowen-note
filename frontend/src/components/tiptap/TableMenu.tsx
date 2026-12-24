@@ -38,6 +38,7 @@ import {
   type TableAxis,
 } from "./tableCommands";
 import { fitMenuInViewport } from "./tableGeometry";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface TableMenuPopupProps {
   anchor: { top: number; left: number };
@@ -116,6 +117,7 @@ export function TableMenuPopup({ anchor, label, onClose, trigger, className, chi
       onMouseDown={(event) => event.preventDefault()}
       onContextMenu={(event) => event.preventDefault()}
     >
+      <MobileBackClose onBack={() => closeRef.current()} />
       {children}
     </div>,
     document.body,

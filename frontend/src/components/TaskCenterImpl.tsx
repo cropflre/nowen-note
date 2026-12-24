@@ -74,6 +74,7 @@ import { useContextMenu } from "@/hooks/useContextMenu";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { SubtaskInput, type SubtaskSchedule } from "./tasks/SubtaskInput";
 import { isTaskCenterModuleVisible } from "@/lib/navigationVisibility";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 const TaskSaveNoteDialog = React.lazy(() => import("./tasks/TaskSaveNoteDialog").then(module => ({ default: module.TaskSaveNoteDialog })));
 const TaskRecurrenceDeleteDialog = React.lazy(() => import("./tasks/TaskRecurrenceDeleteDialog").then(module => ({ default: module.TaskRecurrenceDeleteDialog })));
 const TaskContextMenu = React.lazy(() => import("./tasks/TaskContextMenu"));
@@ -2502,6 +2503,7 @@ export default function TaskCenter() {
         setSelectedTaskId(null); await loadTasks(); refreshCounts();
       }} /></React.Suspense>}
       {contextChildTask && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4" onClick={() => setContextChildTask(null)}>
+        <MobileBackClose onBack={() => setContextChildTask(null)} />
         <div role="dialog" aria-modal="true" aria-labelledby="task-context-child-title" className="w-full max-w-md rounded-xl border border-app-border bg-app-surface p-4 shadow-xl" onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape") setContextChildTask(null); }}>
           <h2 id="task-context-child-title" className="font-semibold text-tx-primary">{t("tasks.addChild")}</h2>
           <p className="mb-3 truncate text-sm text-tx-secondary">{contextChildTask.title}</p>
@@ -2512,6 +2514,7 @@ export default function TaskCenter() {
       {/* Project edit dialog */}
       {editingProject && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setEditingProject(null)}>
+          <MobileBackClose onBack={() => setEditingProject(null)} />
           <div className="bg-app-surface rounded-xl border border-app-border shadow-xl p-5 w-72 space-y-4" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-tx-primary">{t("tasks.projectName")}</h3>
             <input type="text" value={editProjectName} onChange={(e) => setEditProjectName(e.target.value)}

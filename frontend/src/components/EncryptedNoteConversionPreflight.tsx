@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { getOfflineQueueStorageKey } from "@/lib/offlineQueue";
 import { inspectBrowserConversionCopies, type BrowserConversionCopies, type EncryptionConversionPreflight } from "@/lib/encryptedNotes/conversionPreflight";
 import { Button } from "./ui/button";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 
 export default function EncryptedNoteConversionPreflight({ noteId, onClose }: { noteId: string; onClose: () => void }) {
@@ -54,6 +55,7 @@ export default function EncryptedNoteConversionPreflight({ noteId, onClose }: { 
   const visible = result?.noteId === noteId && result.scope === getOfflineQueueStorageKey() ? result : null;
 
   return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3" onClick={(event) => { if (event.target === event.currentTarget) close.current(); }}>
+    <MobileBackClose onBack={() => close.current()} />
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={headingId}
       className="w-full max-w-xl max-h-[85dvh] overflow-y-auto rounded-xl border border-app-border bg-app-elevated p-5 text-sm text-tx-primary shadow-xl"
       onKeyDown={(event) => {

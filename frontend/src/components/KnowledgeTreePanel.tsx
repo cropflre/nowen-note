@@ -156,6 +156,7 @@ import {
   type KnowledgeTreeRevealNoteDetail,
 } from "@/lib/knowledgeTreeCreateVisibility";
 import { useApp, useAppActions } from "@/store/AppContext";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export const FOCUS_KNOWLEDGE_TREE_EVENT = "nowen:focus-knowledge-tree";
 export { KNOWLEDGE_TREE_CHANGED_EVENT };
@@ -300,6 +301,7 @@ function MovePanel({
       }}
       data-knowledge-tree-move-panel="" className="absolute inset-0 z-30 flex flex-col bg-app-sidebar outline-none"
     >
+      <MobileBackClose onBack={onClose} />
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-app-border px-3">
         <Folder size={16} className="shrink-0 text-amber-500" />
         <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{t("knowledgeTreeUi.moveTitle", { title: node.title })}</div>

@@ -53,6 +53,7 @@ import {
   type NotebookPublicationPermission,
 } from "@/lib/notebookPublicationApi";
 import type { Notebook, NotebookMember, NotebookShareLink, User, UserPublicInfo } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface Props {
   notebook: Pick<Notebook, "id" | "name" | "workspaceId"> & Partial<Pick<Notebook, "icon">>;
@@ -610,6 +611,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
       className="nowen-perm-backdrop fixed inset-0 z-[100] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:px-3 sm:py-5"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
+      <MobileBackClose onBack={() => { if (transferOpen) setTransferOpen(false); else onClose(); }} />
       <div
         role="dialog"
         aria-modal="true"

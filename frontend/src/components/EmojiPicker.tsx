@@ -12,6 +12,7 @@ import {
   type EmojiSearchResult,
 } from "@/data/emojiData";
 import { cn } from "@/lib/utils";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export interface EmojiPickerProps {
   currentIcon: string;
@@ -128,6 +129,7 @@ export default function EmojiPicker({ currentIcon, onSelect, onClose, position }
       style={{ top: adjustedPosition.top, left: adjustedPosition.left, maxHeight }}
       onPointerDown={(event) => event.stopPropagation()}
     >
+      <MobileBackClose onBack={onClose} />
       <div className="flex items-center gap-2 border-b border-app-border/70 px-3 py-2.5">
         <div className="relative min-w-0 flex-1">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tx-tertiary" />

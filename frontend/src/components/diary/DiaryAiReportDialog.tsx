@@ -15,6 +15,7 @@ import { relativeLocalDateKey } from "@/lib/dailyRecords";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { Diary } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 type ReportPreset = "week" | "month" | "custom";
 
@@ -186,6 +187,7 @@ export default function DiaryAiReportDialog({ open, onClose }: DiaryAiReportDial
         if (event.target === event.currentTarget && !loading) onClose();
       }}
     >
+      <MobileBackClose onBack={() => { if (!loading) onClose(); }} />
       <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-app-border bg-app-elevated shadow-2xl">
         <div className="flex items-center justify-between border-b border-app-border px-5 py-4">
           <div className="flex items-center gap-2">

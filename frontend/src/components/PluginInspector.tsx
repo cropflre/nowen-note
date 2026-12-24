@@ -4,6 +4,7 @@ import { ScanSearch, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { pluginApi, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT, type PluginInspector as Inspector, type PluginInspectorResource } from "@/lib/pluginApi";
 import { currentUiPlatform } from "@/lib/pluginUiRegistry";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 const PluginAppFrame = lazy(() => import("./PluginApps").then(module => ({ default: module.PluginAppFrame })));
 
 function InspectorDialog({ inspectors, resource, workspaceId, onClose }: { inspectors: Inspector[]; resource: PluginInspectorResource; workspaceId: string; onClose: () => void }) {
@@ -14,6 +15,7 @@ function InspectorDialog({ inspectors, resource, workspaceId, onClose }: { inspe
     const element = dialog.current; element?.showModal();
     return () => element?.close();
   }, []);
+  useMobileBackClose(true, onClose);
   const page = inspectors[selected];
   return createPortal(<dialog ref={dialog} aria-label={t("pluginApps.inspectorTitle")} onCancel={onClose} onClose={onClose}
     className="fixed inset-0 m-auto h-[min(640px,90dvh)] w-[min(480px,95vw)] max-w-none rounded-xl border border-app-border bg-app-surface p-0 text-tx-primary shadow-xl backdrop:bg-black/40">

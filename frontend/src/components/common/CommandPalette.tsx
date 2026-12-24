@@ -36,6 +36,7 @@ import MobileDrawerUxBridge from "@/components/MobileDrawerUxBridge";
 import { pluginApi } from "@/lib/pluginApi";
 import { runPluginCallback, usePluginSlots } from "@/lib/unrestrictedPluginHost";
 import { dialogMotion, overlayMotion, staggerDelay } from "@/lib/motion";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -371,6 +372,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
           if (event.target === event.currentTarget) onClose();
         }}
       >
+        <MobileBackClose onBack={onClose} />
         {/* 面板由懒加载壳在关闭时直接卸载（见 LazyCommandPaletteRuntime），因此只有进入动画：
             关闭保持即时，不拖慢“呼出 → 执行 → 消失”的节奏。 */}
         <motion.div

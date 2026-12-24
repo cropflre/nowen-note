@@ -5,6 +5,7 @@ import { BrainCircuit, Loader2, Plus, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import type { MindMapListItem } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface Props {
   open: boolean;
@@ -68,6 +69,7 @@ export default function MindMapEmbedInsertDialog({ open, workspaceId, onClose, o
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <MobileBackClose onBack={onClose} />
       <section role="dialog" aria-modal="true" aria-label={t("editorTaskAudit.mindMapEmbedInsertDialog6")} className="flex max-h-[min(80dvh,600px)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-app-border bg-app-surface shadow-2xl">
         <header className="flex items-center justify-between border-b border-app-border px-4 py-3">
           <div className="min-w-0">

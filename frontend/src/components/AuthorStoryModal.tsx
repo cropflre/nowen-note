@@ -5,6 +5,7 @@ import { X, BookOpen, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 /**
  * 「作者感言」Modal —— 渲染 public/author-story.{zh,en}.md
@@ -97,6 +98,7 @@ export default function AuthorStoryModal({ open, onClose }: AuthorStoryModalProp
                    bg-black/40 backdrop-blur-sm p-4"
         onClick={onClose}
       >
+        <MobileBackClose onBack={onClose} />
         <motion.div
           initial={{ opacity: 0, scale: 0.96, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}

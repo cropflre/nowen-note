@@ -145,3 +145,75 @@ describe("Android 移动端返回层级", () => {
     unregisterSheet();
   });
 });
+
+describe("没有登记返回键的对话框", () => {
+  const showDialog = (closesOnEscape = true) => {
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    const onEscape = vi.fn();
+    const listen = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      onEscape();
+      if (closesOnEscape) { dialog.remove(); window.removeEventListener("keydown", listen); }
+    };
+    window.addEventListener("keydown", listen);
+    cleanups.push(() => window.removeEventListener("keydown", listen));
+    return { dialog, onEscape };
+  };
+  const cleanups: Array<() => void> = [];
+  const place = (left: number) => vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(left, 0, 300, 400));
+  beforeEach(() => { place(0); });
+  afterEach(() => { cleanups.splice(0).forEach((clean) => clean()); vi.restoreAllMocks(); document.body.innerHTML = ""; });
+
+  it("返回键先按 Esc 关掉它，再按一次才轮到下面的页面", () => {
+    const { dialog, onEscape } = showDialog();
+    expect(consumeMobileBack()).toBe(true);
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(dialog.isConnected).toBe(false);
+    expect(consumeMobileBack()).toBe(false);
+  });
+
+  it("登记过的浮层先处理，都关完了才轮到它", () => {
+    const { onEscape } = showDialog();
+    const unregister = registerMobileBackHandler("modal", () => { unregister(); });
+    cleanups.push(unregister);
+    expect(consumeMobileBack()).toBe(true);
+    expect(onEscape).not.toHaveBeenCalled();
+    expect(consumeMobileBack()).toBe(true);
+    expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
+  it("它正忙着、关不掉时，返回键也不越过它去操作下面的页面", () => {
+    showDialog(false);
+    expect(consumeMobileBack()).toBe(true);
+    expect(consumeMobileBack()).toBe(true);
+  });
+
+  it("焦点在它的输入框里时，由输入框先处理 Esc", () => {
+    const { dialog, onEscape } = showDialog();
+    const input = dialog.appendChild(document.createElement("input"));
+    const clear = vi.fn((event: Event) => event.stopPropagation());
+    input.addEventListener("keydown", clear);
+    input.focus();
+    expect(consumeMobileBack()).toBe(true);
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(onEscape).not.toHaveBeenCalled();
+  });
+
+  it("已经移出屏幕、隐藏或正在淡出的对话框不占用返回键", () => {
+    const { dialog, onEscape } = showDialog();
+    place(window.innerWidth);
+    expect(consumeMobileBack()).toBe(false);
+    place(0);
+    dialog.style.opacity = "0.2";
+    expect(consumeMobileBack()).toBe(false);
+    dialog.style.opacity = "";
+    dialog.style.visibility = "hidden";
+    expect(consumeMobileBack()).toBe(false);
+    dialog.style.visibility = "";
+    dialog.setAttribute("aria-hidden", "true");
+    expect(consumeMobileBack()).toBe(false);
+    expect(onEscape).not.toHaveBeenCalled();
+  });
+});

@@ -30,6 +30,7 @@ import {
   type RoundTripImportStrategy,
   type RoundTripPackagePreview,
 } from "@/lib/roundTripImportReview";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 function formatDate(value?: string): string {
   if (!value) return "—";
@@ -198,6 +199,7 @@ function RoundTripImportReviewDialog({ request }: { request: RoundTripImportRevi
 
   return createPortal(
     <div className="fixed inset-0 z-[12000] flex items-end justify-center bg-black/45 backdrop-blur-[1px] sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="round-trip-import-review-title">
+      <MobileBackClose onBack={() => { if (!submitting && !loadingStrategy) resolveRoundTripImportReview(request.id, { accepted: false }); }} />
       <div className="flex max-h-[calc(100dvh-0.75rem)] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 sm:max-h-[min(92dvh,880px)] sm:rounded-2xl">
         <header className="flex items-start gap-3 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800 sm:px-5">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"><PackageCheck size={21} /></span>

@@ -59,6 +59,7 @@ import {
 } from "@/lib/titleIme";
 import { toast } from "@/lib/toast";
 import "./PptDocumentEditor.css";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const SAVE_DEBOUNCE_MS = 500;
 const HIGH_CONTRAST_LS_KEY = "nowen.ppt_editor.high_contrast";
@@ -1356,6 +1357,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             aria-modal="true"
             aria-label={t("pptEditor.fullscreen")}
           >
+            <MobileBackClose onBack={() => setPresenting(false)} />
             <div className="sr-only" role="status" aria-live="polite">
               {t("pptEditor.slideAnnouncement", { index: safeActiveIndex + 1, total: deck.slides.length, title: currentSlide.title })}
             </div>

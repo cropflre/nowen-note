@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { toast } from "@/lib/toast";
 import { confirm } from "@/components/ui/confirm";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 // ====== 类型 ======
 
@@ -309,6 +310,7 @@ export function CalendarExportTargetSettings() {
       {/* 弹窗 */}
       {expanded && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center px-4 py-6">
+          <MobileBackClose onBack={() => setExpanded(false)} />
           {/* 遮罩 */}
           <button
             type="button"
@@ -592,6 +594,7 @@ function TargetForm({
 
   return (
     <div className="fixed inset-0 z-[130] flex items-center justify-center px-4 py-6">
+      <MobileBackClose onBack={onClose} />
       {/* 遮罩 */}
       <button
         type="button"

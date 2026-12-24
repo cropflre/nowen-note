@@ -14,6 +14,7 @@ import { readPendingConversion } from "@/lib/encryptedNotes/conversionPending";
 import { hasStrongNewPassphrase } from "@/lib/encryptedNotes/passphrasePolicy";
 import { useEncryptedAutoLock } from "@/lib/encryptedNotes/useAutoLock";
 import { ENCRYPTED_NOTE_LEAVE_EVENT } from "@/lib/encryptedNotes/noteDocument";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export default function EncryptedNoteConversionDialog({ noteId, note, onClose }: { noteId: string; note?: Note; onClose: () => void }) {
   const { t } = useTranslation(); const actions = useAppActions();
@@ -87,6 +88,7 @@ export default function EncryptedNoteConversionDialog({ noteId, note, onClose }:
   }
   const fieldClass = "mt-1.5 h-10 w-full rounded-xl border border-app-border bg-app-bg px-3.5 text-sm text-tx-primary outline-none transition-colors focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/15 disabled:opacity-60";
   return createPortal(<div className="fixed inset-0 z-[500] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:p-4">
+    <MobileBackClose onBack={() => { if (!busy && !pending) close.current(); }} />
     <form ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="encrypt-existing-note-title" className="nowen-center-surface flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border shadow-dialog outline-none sm:max-w-md sm:rounded-3xl"
       onSubmit={(event) => { event.preventDefault(); void encrypt(); }} onKeyDown={(event) => {
         if (event.key === "Escape") { event.stopPropagation(); if (!busy && !pending) close.current(); }

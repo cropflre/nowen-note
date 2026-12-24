@@ -12,6 +12,7 @@ import "@/components/center-playful.css";
 import { COMMENTS_CHANGED_EVENT, OPEN_COMMENT_CENTER_EVENT } from "@/lib/noteCommentNavigation";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/workspaceIssueNavigation";
 import type { ManagedNoteComment, NoteCommentListResponse } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const buttonClass = "nowen-center-pill rounded-full border border-app-border/85 bg-app-surface/90 px-3 py-1.5 text-xs font-medium text-tx-primary shadow-xs hover:border-accent-primary/40 hover:bg-app-hover disabled:opacity-50";
 const PAGE_SIZE = 30;
@@ -111,6 +112,7 @@ export default function CommentManagementCenter({ onOpenComment }: { onOpenComme
 
   if (!open) return null;
   return createPortal(<div className="fixed inset-0 z-[100] bg-black/45 backdrop-blur-xs" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
+    <MobileBackClose onBack={() => setOpen(false)} />
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={t("commentCenter.title")} className="nowen-center-surface absolute right-0 flex w-full max-w-2xl flex-col overflow-hidden border-l border-app-border/80 text-tx-primary shadow-2xl" style={{ top: viewport.top, height: viewport.height }}>
       <header className="nowen-center-header flex shrink-0 items-center gap-3 border-b border-app-border/75 bg-app-surface/85 p-4 pt-[max(16px,env(safe-area-inset-top))] backdrop-blur-md">
         <span className="nowen-center-emblem flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">

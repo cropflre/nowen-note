@@ -11,6 +11,7 @@ import MermaidView from "@/components/MermaidView";
 import MindMapEmbedInsertDialog from "@/components/MindMapEmbedInsertDialog";
 import type { TFunction } from "i18next";
 import type { useNoteAI } from "./useNoteAI";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface NoteAIDialogsProps {
   noteAI: ReturnType<typeof useNoteAI>;
@@ -69,6 +70,7 @@ export function NoteAIDialogs({
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
             onClick={() => { if (!aiSummaryLoading) setShowSummaryDialog(false); }}
           >
+            <MobileBackClose onBack={() => { if (!aiSummaryLoading) setShowSummaryDialog(false); }} />
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -150,6 +152,7 @@ export function NoteAIDialogs({
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
             onClick={() => { if (!aiMermaidLoading) setShowMermaidDialog(false); }}
           >
+            <MobileBackClose onBack={() => { if (!aiMermaidLoading) setShowMermaidDialog(false); }} />
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

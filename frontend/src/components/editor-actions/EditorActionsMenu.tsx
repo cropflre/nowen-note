@@ -5,6 +5,7 @@ import { Puzzle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { EditorActionEntry, RegisteredEditorAction } from "@/lib/editorActions/registry";
 import { EditorActionIcon } from "./EditorActionIcon";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface OpenMenu { entries: EditorActionEntry[]; left: number; top?: number; bottom?: number; maxHeight: number; keyboard: boolean }
 
@@ -87,6 +88,7 @@ export function EditorActionsMenu({ placement, getEntries, onRun, iconSize = 15,
       <div ref={list} id={menuId} role="menu" aria-label={t("editorActions.menuLabel")} onKeyDown={moveFocus} onMouseDown={(event) => event.preventDefault()}
         style={{ left: open.left, top: open.top, bottom: open.bottom, maxHeight: open.maxHeight, width: "min(18rem, calc(100vw - 32px))" }}
         className="fixed z-[60] overflow-y-auto rounded-xl border border-app-border bg-app-elevated p-1 shadow-xl">
+        <MobileBackClose onBack={() => close(false)} />
         {open.entries.length === 0 && <p className="px-3 py-2 text-xs text-tx-tertiary">{t("editorActions.menuEmpty")}</p>}
         {open.entries.map(({ action, disabledReason }) => (
           <button key={action.runtimeId} type="button" role="menuitem" disabled={Boolean(disabledReason)}

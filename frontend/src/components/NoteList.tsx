@@ -750,6 +750,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
       <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-app-border md:hidden relative z-40" style={{ paddingTop: 'calc(var(--safe-area-top) + 4px)' }}>
         <button
           onClick={() => actions.setMobileSidebar(true)}
+          aria-label={t("common.expand")}
           className="shrink-0 p-2 -ml-2 rounded-lg text-tx-secondary hover:bg-app-hover active:bg-app-active"
         >
           <Menu size={24} />

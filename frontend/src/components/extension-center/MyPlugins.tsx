@@ -30,6 +30,7 @@ import { CardSkeletons, Notice } from "./ExtensionDiscover";
 import { Chip } from "./extensionCenterUi";
 import { useExtensionActionRunner } from "./useExtensionActionRunner";
 import { useExtensionCatalog } from "./useExtensionCatalog";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const STATE_ORDER: Record<ExtensionInstallState, number> = {
   pending: 0,
@@ -109,6 +110,7 @@ function CardMenu({
             placement === "above" ? "bottom-full mb-1" : "top-full mt-1",
           )}
         >
+          <MobileBackClose onBack={() => setOpen(false)} />
           {items.map((item) => (
             <button
               key={item.key}

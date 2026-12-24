@@ -39,6 +39,7 @@ import { exportTaskReport } from "@/lib/taskReportExport";
 import { cn } from "@/lib/utils";
 import { translateTaskTransferMessage } from "@/lib/taskTransferMessages";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 type ExportFormat = "zip" | "json" | "csv" | "xlsx" | "md";
 type ImportResult = TaskImportResult | TaskArchiveImportResult;
@@ -237,6 +238,7 @@ export default function TaskDataTransferBridgeV2() {
         if (event.target === event.currentTarget && !busy) setOpen(false);
       }}
     >
+      <MobileBackClose onBack={() => { if (!busy) setOpen(false); }} />
       <section
         role="dialog"
         aria-modal="true"

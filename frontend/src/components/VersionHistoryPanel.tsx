@@ -11,6 +11,7 @@ import { toast } from "@/lib/toast";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
 import { normalizeToMarkdown } from "@/lib/contentFormat";
 import { formatAppDate } from "@/lib/dateTime";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface VersionHistoryPanelProps {
   noteId: string;
@@ -189,6 +190,7 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/60 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <MobileBackClose onBack={onClose} />
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}

@@ -59,6 +59,7 @@ import {
   formatPlatformKeyToken,
 } from "@/components/shortcuts/shortcutVisualMeta";
 import { cn } from "@/lib/utils";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface PendingBinding {
   commandId: string;
@@ -750,6 +751,7 @@ export default function ShortcutSettingsPanel() {
             exit={overlayMotion.exit}
             className="fixed inset-0 z-[300] flex items-center justify-center p-4"
           >
+            <MobileBackClose onBack={() => setPending(null)} />
             <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setPending(null)} />
             <motion.div
               role="dialog"
@@ -828,6 +830,7 @@ export default function ShortcutSettingsPanel() {
             exit={overlayMotion.exit}
             className="fixed inset-0 z-[300] flex items-center justify-center p-4"
           >
+            <MobileBackClose onBack={() => setConfirmResetAll(false)} />
             <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setConfirmResetAll(false)} />
             <motion.div
               role="dialog"

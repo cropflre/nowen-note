@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { usePluginSlots, type EditorPanelContext } from "@/lib/unrestrictedPluginHost";
 import { cn } from "@/lib/utils";
 import { PluginIcon, PluginView } from "./PluginSlotRenderer";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 type PanelNote = EditorPanelContext["note"];
 
@@ -52,6 +53,7 @@ export function PluginEditorSidebarHost({ children }: { children: React.ReactNod
           ? "fixed inset-x-0 bottom-0 z-40 flex h-[40vh] flex-col overflow-hidden border-t border-app-border bg-app-surface text-tx-primary shadow-xl md:left-auto md:w-[min(900px,70vw)] md:border-l"
           : "fixed inset-0 z-50 flex flex-col overflow-hidden bg-app-surface text-tx-primary md:relative md:inset-auto md:z-auto md:w-[380px] md:max-w-[50%] md:shrink-0 md:border-l md:border-app-border"}
       >
+        <MobileBackClose onBack={close} />
         <header className="flex shrink-0 items-center gap-2 px-4 pb-1 pt-3">
           <PluginIcon icon={panel.icon} />
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{panel.title}</h2>

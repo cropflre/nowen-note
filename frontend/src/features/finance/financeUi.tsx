@@ -8,6 +8,7 @@ import { dialogMotion, overlayMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { formatMoney, groupCategories } from "./financeFormat";
 import type { FinanceAccount, FinanceCategory, FinanceCategoryKind } from "./financeTypes";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export interface FinanceContextValue {
   masked: boolean;
@@ -111,6 +112,7 @@ export function Modal({
           className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
           onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
         >
+          <MobileBackClose onBack={onClose} />
           <motion.div
             {...dialogMotion}
             role="dialog"

@@ -38,6 +38,7 @@ import {
   type ManagedSharedAIProfile,
   type AIProfileMember,
 } from "@/lib/aiProfiles";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface ProviderPreset {
   id: string;
@@ -910,6 +911,7 @@ export default function AISettingsPanel() {
               )}
               {modelOpen && models.length > 0 && (
                 <>
+                  <MobileBackClose onBack={() => setModelOpen(false)} />
                   <button type="button" aria-label="close" className="fixed inset-0 z-40 cursor-default" onClick={() => setModelOpen(false)} />
                   <div className="absolute z-50 mt-1.5 max-h-60 w-full overflow-auto rounded-xl border border-app-border bg-app-elevated py-1.5 shadow-xl">
                     {models.map((model) => (

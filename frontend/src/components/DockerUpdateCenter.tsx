@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { getBaseUrl } from "@/lib/api.impl";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface SystemUpdateStatus {
   current: {
@@ -170,6 +171,7 @@ function PasswordDialog({
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+      <MobileBackClose onBack={() => { if (!busy) onClose(); }} />
       <section className="relative w-full max-w-sm overflow-hidden rounded-[26px] border border-zinc-200/90 bg-white/95 p-5 shadow-2xl backdrop-blur-2xl dark:border-zinc-800/90 dark:bg-zinc-900/95">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-amber-500/80 via-orange-400/80 to-indigo-500/70" />
         <button type="button" onClick={onClose} disabled={busy} className="absolute right-3 top-3 rounded-xl p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" aria-label={t("common.close")}>

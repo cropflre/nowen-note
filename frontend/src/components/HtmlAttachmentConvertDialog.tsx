@@ -18,6 +18,7 @@ import { canWriteNote } from "@/lib/notePermissions";
 import { cn } from "@/lib/utils";
 import { useApp, useAppActions } from "@/store/AppContext";
 import type { Note } from "@/types";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export interface HtmlAttachmentConvertDialogProps {
   noteId: string;
@@ -255,6 +256,7 @@ export default function HtmlAttachmentConvertDialog({
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-3 backdrop-blur-sm">
+      <MobileBackClose onBack={() => { if (!busy) onClose(); }} />
       <div
         role="dialog"
         aria-modal="true"

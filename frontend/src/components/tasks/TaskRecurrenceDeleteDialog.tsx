@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import type { Task } from "@/types";
 import { taskRemovalIds, type TaskRemovalMode } from "@/lib/taskRecurrenceRemoval";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export function TaskRecurrenceDeleteDialog({ task, onConfirm, onClose }: {
   task: Task; onConfirm: (mode: TaskRemovalMode) => Promise<void>; onClose: () => void;
@@ -36,6 +37,7 @@ export function TaskRecurrenceDeleteDialog({ task, onConfirm, onClose }: {
   };
   const count = taskRemovalIds(tasks,task.id,mode,task.repeatGroupId || task.id).size;
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <MobileBackClose onBack={() => { if (!busy) onClose(); }} />
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="task-removal-title" className="max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-xl border border-app-border bg-app-surface p-5 shadow-xl"
       onKeyDown={event => {
         if (event.key === "Escape" && !busy) { event.stopPropagation(); onClose(); }

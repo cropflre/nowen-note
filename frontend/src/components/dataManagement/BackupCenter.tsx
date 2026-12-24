@@ -14,6 +14,7 @@ import DataProtectionOverview from "./DataProtectionOverview";
 import RestoreCenter from "./RestoreCenter";
 import AdvancedDataManagement from "./AdvancedDataManagement";
 import CollapsibleCard from "./CollapsibleCard";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 function fmtBytes(n: number | undefined | null): string {
   if (!n) return "0 B";
@@ -824,6 +825,7 @@ export default function BackupCenter({ migration, advanced, danger }: { migratio
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[70] flex items-center justify-center p-4"
           >
+            <MobileBackClose onBack={() => closeSudoAsk(null)} />
             {/* 半透明遮罩 */}
             <div
               className="absolute inset-0 bg-zinc-900/40 dark:bg-black/60 backdrop-blur-sm"
@@ -1024,6 +1026,7 @@ function BackupRestoreDialog(props: {
 
   return (
     <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+      <MobileBackClose onBack={() => { if (stage !== "restoring") onClose(); }} />
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -1580,6 +1583,7 @@ function BackupSendEmailDialog(props: {
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-[65] flex items-center justify-center p-4"
       >
+        <MobileBackClose onBack={onClose} />
         <div
           className="absolute inset-0 bg-zinc-900/40 dark:bg-black/60 backdrop-blur-sm"
           onClick={onClose}

@@ -35,6 +35,7 @@ import {
   formatPlatformKeyToken,
 } from "@/components/shortcuts/shortcutVisualMeta";
 import { cn } from "@/lib/utils";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export const OPEN_SHORTCUT_HELP_EVENT = "nowen:open-shortcut-help";
 
@@ -221,6 +222,7 @@ export default function ShortcutHelpCenter() {
             if (event.target === event.currentTarget) setOpen(false);
           }}
         >
+          <MobileBackClose onBack={() => setOpen(false)} />
           <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" aria-hidden />
           <motion.section
             role="dialog"

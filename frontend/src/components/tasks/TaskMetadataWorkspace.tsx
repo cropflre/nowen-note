@@ -46,6 +46,7 @@ import {
   filterTasksBySavedView,
   hasTaskSavedViewFilters,
 } from "./taskSavedViewFilter";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const COLORS = [
   "#6366f1",
@@ -91,6 +92,7 @@ function Dialog({ children, onClose }: { children: React.ReactNode; onClose: () 
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 p-4"
       onMouseDown={onClose}
     >
+      <MobileBackClose onBack={onClose} />
       <div
         className="max-h-[86vh] w-full max-w-2xl overflow-hidden rounded-xl border border-app-border bg-app-surface shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}

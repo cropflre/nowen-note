@@ -32,6 +32,35 @@ export function registerMobileBackHandler(
   };
 }
 
+const MODAL_DIALOGS = '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
+
+/** 对话框是否真的挡在屏幕上。已经关闭、移到屏幕外或正在淡出的不算，否则返回键会一直被它占住。 */
+function isOnScreen(dialog: Element): boolean {
+  const box = dialog.getBoundingClientRect();
+  if (box.width <= 0 || box.height <= 0 || box.right <= 0 || box.bottom <= 0
+    || box.left >= window.innerWidth || box.top >= window.innerHeight) return false;
+  if (dialog.closest('[aria-hidden="true"], [inert]')) return false;
+  if (window.getComputedStyle(dialog).visibility === "hidden") return false;
+  for (let node: Element | null = dialog; node; node = node.parentElement) {
+    if (Number(window.getComputedStyle(node).opacity || 1) < 0.5) return false;
+  }
+  return true;
+}
+
+/**
+ * 没有登记的对话框（例如插件弹出的）：把返回当成 Esc 交给最上面那个，由它自己决定怎么关。
+ * 关不掉（例如正在保存）也消费这次返回，不能越过它去操作下面的页面。
+ */
+function pressEscapeOnDialog(): boolean {
+  const dialog = Array.from(document.querySelectorAll(MODAL_DIALOGS)).filter(isOnScreen).pop();
+  if (!dialog) return false;
+  const focused = document.activeElement;
+  (focused && dialog.contains(focused) ? focused : dialog).dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }),
+  );
+  return true;
+}
+
 /** 每次原生返回最多执行一个关闭动作。 */
 export function consumeMobileBack(): boolean {
   const entries = Array.from(handlers.values()).sort((left, right) => {
@@ -48,5 +77,5 @@ export function consumeMobileBack(): boolean {
       return true;
     }
   }
-  return false;
+  return pressEscapeOnDialog();
 }

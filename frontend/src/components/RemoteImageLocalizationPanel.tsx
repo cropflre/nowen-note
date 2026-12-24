@@ -20,6 +20,7 @@ import {
   remoteImageLocalizationApi,
   type RemoteImageLocalizationJob,
 } from "@/lib/remoteImageLocalizationApi";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 function terminalStatus(status: RemoteImageLocalizationJob["status"]): boolean {
   return !["queued", "running"].includes(status);
@@ -127,6 +128,7 @@ export default function RemoteImageLocalizationPanel() {
     }
   }, [job, tr]);
 
+  const panelRef = useOverlayEscape<HTMLDivElement>(open, () => setOpen(false));
   const progress = job?.summary.totalNotes
     ? Math.min(100, Math.round(job.summary.processedNotes / job.summary.totalNotes * 100))
     : terminalStatus(job?.status ?? "queued") ? 100 : 0;
@@ -135,7 +137,7 @@ export default function RemoteImageLocalizationPanel() {
   )));
 
   const panel = open ? (
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/45 p-3 md:p-6" role="dialog" aria-modal="true">
+    <div ref={panelRef} tabIndex={-1} className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/45 p-3 outline-none md:p-6" role="dialog" aria-modal="true">
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-app-border bg-app-elevated shadow-2xl">
         <div className="flex items-center justify-between border-b border-app-border px-4 py-3 md:px-5">
           <div className="flex items-center gap-2">

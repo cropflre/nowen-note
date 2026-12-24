@@ -44,6 +44,7 @@ import {
   type CustomRepeatFrequency,
   type CustomRepeatRuleDraft,
 } from "./customRepeatRule";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 /** Shows a warning badge if notifications are not available */
 function NotificationStatusBadge({ t }: { t: (key: string) => string }) {
@@ -530,6 +531,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
         "md:static md:z-auto md:w-[392px] md:min-w-[392px] md:border-l"
       )}
     >
+      <MobileBackClose onBack={onClose} />
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-app-border/75 bg-app-surface/80 backdrop-blur-xl" style={{ paddingTop: "calc(var(--safe-area-top) + 6px)" }}>
         <span className="text-sm font-bold tracking-tight text-tx-primary">{t("tasks.taskDetail")}</span>

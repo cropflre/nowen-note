@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 export interface KnowledgeTreeDropdownItem {
   value: string;
@@ -81,6 +82,7 @@ export default function KnowledgeTreeDropdownMenu({
       className="fixed z-[320] max-h-[min(320px,calc(100vh-16px))] overflow-y-auto rounded-lg border border-app-border bg-app-elevated p-1 shadow-xl"
       style={{ left, top, width }}
     >
+      <MobileBackClose onBack={onClose} />
       {items.map((item) => (
         <div key={item.value}>
           {item.separatorBefore && <div className="my-1 border-t border-app-border" />}

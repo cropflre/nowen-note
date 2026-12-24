@@ -8,6 +8,7 @@ import { dialogMotion, overlayMotion } from "@/lib/motion";
 import type { EditorActionUiState } from "@/lib/editorActions/runner";
 import { toast } from "@/lib/toast";
 import { EditorActionIcon } from "./EditorActionIcon";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 function Dialog({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode }) {
   const { t } = useTranslation();
@@ -17,6 +18,7 @@ function Dialog({ title, onClose, children, footer }: { title: string; onClose: 
   return createPortal(<>
     <motion.div {...overlayMotion} className="fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
     <div className="pointer-events-none fixed inset-0 z-[71] flex items-end justify-center sm:items-center sm:p-4">
+      <MobileBackClose onBack={onClose} />
       <motion.div {...dialogMotion} ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId}
         onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}
         className="pointer-events-auto flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border border-app-border bg-app-surface shadow-2xl sm:max-w-xl sm:rounded-2xl">

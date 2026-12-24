@@ -15,6 +15,7 @@ import {
   type PluginContextMenuTarget, type PluginIconValue, type PluginViewRenderer,
 } from "@/lib/unrestrictedPluginHost";
 import { cn } from "@/lib/utils";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 function PluginErrorNotice({ pluginId, error, retry }: { pluginId: string; error: Error; retry: () => void }) {
   const { t } = useTranslation();
@@ -149,6 +150,7 @@ function PluginModalView({ modal }: { modal: ReturnType<typeof usePluginSlots>["
   const { t } = useTranslation();
   const props = useMemo(() => ({ close: modal.close }), [modal.close]);
   return <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) modal.close(); }}>
+    <MobileBackClose onBack={modal.close} />
     <div role="dialog" aria-modal="true" aria-label={modal.title} className="flex max-h-[90vh] max-w-full flex-col overflow-hidden rounded-2xl border border-app-border bg-app-elevated shadow-xl" style={{ width: modal.width ?? 520 }}>
       <header className="flex items-center gap-2 border-b border-app-border px-4 py-3">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{modal.title}</h2>

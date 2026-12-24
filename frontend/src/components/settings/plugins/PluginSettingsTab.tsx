@@ -10,6 +10,7 @@ import { getPluginRuntimePresentation, type PluginRuntimeLike, type PluginRuntim
 import { WechatCaptureSettings } from "./WechatCaptureSettings";
 import { PluginInboundSettings } from "./PluginInboundSettings";
 import { PluginRuntimePolicySettings } from "./PluginRuntimePolicySettings";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 function permissionLabel(t: TFunction, permission: string): string {
   return t(`extensionCenter.permission.${permission.replace(/[:-]/g, "_")}`, { defaultValue: permission });
@@ -528,6 +529,7 @@ export default function PluginSettingsTab({ isAdmin }: { isAdmin: boolean }) {
 
       {pending && pendingRuntimePresentation && (
         <div className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <MobileBackClose onBack={() => { if (!installing) { setPending(null); if (inputRef.current) inputRef.current.value = ""; } }} />
           <div className="w-full max-w-lg space-y-4 rounded-2xl border border-app-border/80 bg-app-elevated p-5 shadow-2xl">
             <div>
               <h3 className="text-base font-bold text-tx-primary">{t("extensionSettings.installTitle", { name: pending.manifest.name || t("extensionSettings.communityPlugin") })}</h3>

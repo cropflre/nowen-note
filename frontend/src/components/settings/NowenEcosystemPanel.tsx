@@ -24,6 +24,7 @@ import {
   PlayfulSettingsEmblem,
   SettingsBentoCard,
 } from "./shell/SettingsVisualKit";
+import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
 const MINI_PROGRAM_NAME = "NOWEN弄文";
 
@@ -98,6 +99,7 @@ function MiniProgramQrLightbox({ src, alt, onClose }: { src: string; alt: string
         if (event.target === event.currentTarget) onClose();
       }}
     >
+      <MobileBackClose onBack={onClose} />
       <button
         type="button"
         onClick={onClose}

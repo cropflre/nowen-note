@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import type { Notebook, Note, Task } from "@/types";
 import { newLocalId } from "@/lib/localRepository";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 export function TaskSaveNoteDialog({ task, draft, onClose }: {
   task: Task; draft: { title: string; description: string }; onClose: () => void;
@@ -42,8 +43,9 @@ export function TaskSaveNoteDialog({ task, draft, onClose }: {
     } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     finally { busy.current = false; setSaving(false); }
   };
+  const panelRef = useOverlayEscape<HTMLDivElement>(true, () => { if (!saving) onClose(); });
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-    <div role="dialog" aria-modal="true" aria-labelledby="task-save-note-title" className="w-full max-w-md space-y-4 rounded-xl border border-app-border bg-app-surface p-5 shadow-xl">
+    <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="task-save-note-title" className="outline-none w-full max-w-md space-y-4 rounded-xl border border-app-border bg-app-surface p-5 shadow-xl">
       <h2 id="task-save-note-title" className="font-semibold text-tx-primary">{t("tasks.lifecycle.saveNote")}</h2>
       <p className="text-sm text-tx-secondary">{t(note ? "tasks.lifecycle.noteSaved" : "tasks.lifecycle.snapshotHint")}</p>
       {!note && <label className="block space-y-2 text-sm text-tx-primary">{t("tasks.lifecycle.destination")}
