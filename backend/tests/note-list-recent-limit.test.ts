@@ -53,8 +53,14 @@ test("personal page can read ordered candidates without sorting the complete col
   const plan = getDb().prepare(`EXPLAIN QUERY PLAN SELECT notes.id FROM notes
     WHERE userId = ? AND workspaceId IS NULL AND isTrashed = 0
     ORDER BY isPinned DESC, updatedAt DESC, id ASC LIMIT 151`).all(OWNER) as Array<{ detail: string }>;
-  assert.match(plan.map(row => row.detail).join("\n"), /COVERING INDEX idx_notes_personal_page/);
+  assert.match(plan.map(row => row.detail).join("\n"), /COVERING INDEX idx_notes_personal_list/);
   assert.ok(plan.every(row => !row.detail.includes("TEMP B-TREE")));
+});
+
+test("per-folder note counts are answered from the list index without reading note rows", () => {
+  const plan = getDb().prepare(`EXPLAIN QUERY PLAN SELECT notebookId, COUNT(*) FROM notes
+    WHERE userId = ? AND workspaceId IS NULL AND isTrashed = 0 GROUP BY notebookId`).all(OWNER) as Array<{ detail: string }>;
+  assert.match(plan.map(row => row.detail).join("\n"), /COVERING INDEX idx_notes_personal_list/);
 });
 
 test("recent ordering ignores pin priority and limit trims the result", async () => {

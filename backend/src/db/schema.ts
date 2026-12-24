@@ -893,8 +893,12 @@ function initSchema(db: Database.Database) {
     db.exec("CREATE INDEX IF NOT EXISTS idx_notes_workspace ON notes(workspaceId);");
   }
   // 默认列表先筛选可见 ID，再读取本页摘要。让 SQLite 从索引按置顶、更新时间和 ID 直接取候选行。
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_notes_personal_page
-    ON notes(userId, workspaceId, isTrashed, isPinned DESC, updatedAt DESC, id ASC)`);
+  // 末尾带上 notebookId，统计每个目录的笔记数时也不必读正文所在的行；旧的那个不带，换名重建。
+  db.exec(`
+    DROP INDEX IF EXISTS idx_notes_personal_page;
+    CREATE INDEX IF NOT EXISTS idx_notes_personal_list
+      ON notes(userId, workspaceId, isTrashed, isPinned DESC, updatedAt DESC, id ASC, notebookId)
+  `);
 
   // tags 表增加 workspaceId 字段（NULL 表示归属于用户的个人空间）
   // -----------------------------------------------------------------

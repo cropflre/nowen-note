@@ -28,6 +28,20 @@ function parseNotebookMemberRole(role: unknown): "editor" | "viewer" | null {
   return role === "editor" || role === "viewer" ? role : null;
 }
 
+/** 徽标数 = 自身直属笔记 + 全部下级目录的笔记。每个目录只数一次，再沿上级逐层累加。 */
+function withRecursiveNoteCounts(rows: any[], direct: Array<{ notebookId: string; noteCount: number }>): any[] {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const totals = new Map<string, number>();
+  for (const { notebookId, noteCount } of direct) {
+    const path = new Set<string>();
+    for (let row = byId.get(notebookId); row && !path.has(row.id); row = byId.get(row.parentId)) {
+      path.add(row.id);
+      totals.set(row.id, (totals.get(row.id) ?? 0) + noteCount);
+    }
+  }
+  return rows.map((row) => ({ ...row, noteCount: totals.get(row.id) ?? 0 }));
+}
+
 function notebookMemberId(notebookId: string, userId: string) {
   return `${notebookId}:${userId}`;
 }
@@ -48,105 +62,20 @@ app.get("/", (c) => {
   const userId = c.req.header("X-User-Id") || "";
   const workspaceId = c.req.query("workspaceId");
 
-  let rows: any[];
-
-  // noteCount 采用「递归口径」：每个笔记本的徽标数 = 自身直属笔记 + 所有子孙笔记本下的笔记
-  // 通过递归 CTE 建立 ancestor → descendant 映射，再 JOIN notes 计数
-  //
-  // 软删除过滤（v14 起）：
-  //   - 主 WHERE 加 nb.isDeleted = 0：软删的笔记本不再出现在侧边栏；
-  //   - 递归 CTE 内的 notebooks 也加 isDeleted = 0：避免子孙笔记本被父级软删
-  //     后从 nb_tree 里漏掉父子链；
-  //   - notes 计数已经过滤了 isTrashed=0，配合上面的笔记本过滤后，软删笔记本
-  //     里被一并 isTrashed=1 的笔记不会再贡献徽标计数。
-  if (workspaceId === "personal") {
-    rows = db
-      .prepare(
-        `
-        WITH RECURSIVE nb_tree(ancestorId, descendantId) AS (
-          SELECT id, id FROM notebooks
-          WHERE userId = ? AND workspaceId IS NULL AND isDeleted = 0
-          UNION ALL
-          SELECT t.ancestorId, n.id
-          FROM nb_tree t
-          INNER JOIN notebooks n ON n.parentId = t.descendantId
-          WHERE n.userId = ? AND n.workspaceId IS NULL AND n.isDeleted = 0
-        )
-        SELECT nb.*, COALESCE(nc.noteCount, 0) AS noteCount
-        FROM notebooks nb
-        LEFT JOIN (
-          SELECT t.ancestorId AS notebookId, COUNT(notes.id) AS noteCount
-          FROM nb_tree t
-          INNER JOIN notes ON notes.notebookId = t.descendantId
-          WHERE notes.userId = ? AND notes.isTrashed = 0 AND notes.workspaceId IS NULL
-          GROUP BY t.ancestorId
-        ) nc ON nb.id = nc.notebookId
-        WHERE nb.userId = ? AND nb.workspaceId IS NULL AND nb.isDeleted = 0
-        ORDER BY nb.sortOrder ASC
-      `,
-      )
-      .all(userId, userId, userId, userId);
-  } else if (workspaceId) {
-    // 指定工作区：校验成员身份
-    const role = getUserWorkspaceRole(workspaceId, userId);
-    if (!role) return c.json({ error: "无权访问该工作区" }, 403);
-
-    rows = db
-      .prepare(
-        `
-        WITH RECURSIVE nb_tree(ancestorId, descendantId) AS (
-          SELECT id, id FROM notebooks WHERE workspaceId = ? AND isDeleted = 0
-          UNION ALL
-          SELECT t.ancestorId, n.id
-          FROM nb_tree t
-          INNER JOIN notebooks n ON n.parentId = t.descendantId
-          WHERE n.workspaceId = ? AND n.isDeleted = 0
-        )
-        SELECT nb.*, COALESCE(nc.noteCount, 0) AS noteCount
-        FROM notebooks nb
-        LEFT JOIN (
-          SELECT t.ancestorId AS notebookId, COUNT(notes.id) AS noteCount
-          FROM nb_tree t
-          INNER JOIN notes ON notes.notebookId = t.descendantId
-          WHERE notes.isTrashed = 0 AND notes.workspaceId = ?
-          GROUP BY t.ancestorId
-        ) nc ON nb.id = nc.notebookId
-        WHERE nb.workspaceId = ? AND nb.isDeleted = 0
-        ORDER BY nb.sortOrder ASC
-      `,
-      )
-      .all(workspaceId, workspaceId, workspaceId, workspaceId);
-  } else {
-    // 兼容模式：个人空间
-    rows = db
-      .prepare(
-        `
-        WITH RECURSIVE nb_tree(ancestorId, descendantId) AS (
-          SELECT id, id FROM notebooks
-          WHERE userId = ? AND workspaceId IS NULL AND isDeleted = 0
-          UNION ALL
-          SELECT t.ancestorId, n.id
-          FROM nb_tree t
-          INNER JOIN notebooks n ON n.parentId = t.descendantId
-          WHERE n.userId = ? AND n.workspaceId IS NULL AND n.isDeleted = 0
-        )
-        SELECT nb.*, COALESCE(nc.noteCount, 0) AS noteCount
-        FROM notebooks nb
-        LEFT JOIN (
-          SELECT t.ancestorId AS notebookId, COUNT(notes.id) AS noteCount
-          FROM nb_tree t
-          INNER JOIN notes ON notes.notebookId = t.descendantId
-          WHERE notes.userId = ? AND notes.isTrashed = 0 AND notes.workspaceId IS NULL
-          GROUP BY t.ancestorId
-        ) nc ON nb.id = nc.notebookId
-        WHERE nb.userId = ? AND nb.workspaceId IS NULL AND nb.isDeleted = 0
-        ORDER BY nb.sortOrder ASC
-      `,
-      )
-      .all(userId, userId, userId, userId);
+  const inWorkspace = Boolean(workspaceId) && workspaceId !== "personal";
+  // 指定工作区：校验成员身份
+  if (inWorkspace && !getUserWorkspaceRole(workspaceId!, userId)) {
+    return c.json({ error: "无权访问该工作区" }, 403);
   }
+  const scope = inWorkspace ? "workspaceId = ?" : "userId = ? AND workspaceId IS NULL";
+  const owner = inWorkspace ? workspaceId : userId;
+  // 软删除的笔记本不出现在侧边栏，它的笔记也不计入上级。
+  const rows = db.prepare(`SELECT * FROM notebooks WHERE ${scope} AND isDeleted = 0 ORDER BY sortOrder ASC`)
+    .all(owner) as any[];
+  const direct = db.prepare(`SELECT notebookId, COUNT(*) AS noteCount FROM notes
+    WHERE ${scope} AND isTrashed = 0 GROUP BY notebookId`).all(owner) as Array<{ notebookId: string; noteCount: number }>;
 
-  return c.json(rows);
+  return c.json(withRecursiveNoteCounts(rows, direct));
 });
 
 // User-facing collaboration entry: notebooks shared with the current user.
