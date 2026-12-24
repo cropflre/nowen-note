@@ -153,7 +153,8 @@
     "untitled": "제목 없음",
     "operationFailed": "작업 실패",
     "saved": "저장됨",
-    "share": "공유"
+    "share": "공유",
+    "required": "값을 입력하세요"
   },
   "auth": {
     "verifying": "본인 확인 중…",

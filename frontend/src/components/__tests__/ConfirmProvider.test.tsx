@@ -3,13 +3,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfirmProvider, prompt } from "@/components/ui/confirm";
+import i18n from "@/i18n";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("ConfirmProvider", () => {
   let root: Root | null = null;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     vi.useFakeTimers();
   });
 
@@ -47,5 +49,45 @@ describe("ConfirmProvider", () => {
       cancelButton?.click();
     });
     await expect(result).resolves.toBeNull();
+  });
+
+  it("输入不合格时仍停在原来的输入框里，可以直接接着改", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    await act(async () => root?.render(<ConfirmProvider><div /></ConfirmProvider>));
+    const result = prompt({ title: "重命名", validate: (value) => (value === "占用" ? "名称已存在" : null), defaultValue: "占用" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); }); // 弹窗画出来之后才开始计自动聚焦的时间
+    const input = document.body.querySelector<HTMLInputElement>("input")!;
+    expect(document.activeElement).toBe(input);
+
+    for (let round = 0; round < 2; round += 1) {
+      await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+      expect(document.body.textContent).toContain("名称已存在");
+      expect(document.body.querySelector("input")).toBe(input);
+      expect(document.activeElement).toBe(input);
+    }
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "新名字");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    await expect(result).resolves.toBe("新名字");
+  });
+
+  it("没有指定按钮文字时跟随界面语言", async () => {
+    await act(async () => { await i18n.changeLanguage("en"); });
+    const host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    await act(async () => root?.render(<ConfirmProvider><div /></ConfirmProvider>));
+    void prompt({ title: "Rename" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    await act(async () => {
+      document.body.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const dialog = document.body.querySelector('[role="dialog"], .nowen-confirm-panel')!;
+    expect(Array.from(dialog.querySelectorAll("button"), (button) => button.textContent || button.getAttribute("aria-label"))).toEqual(["Close", "Cancel", "Confirm"]);
+    expect(dialog.textContent).not.toMatch(/[\u4e00-\u9fff]/);
   });
 });

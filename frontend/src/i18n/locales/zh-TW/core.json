@@ -153,7 +153,8 @@
     "untitled": "無標題",
     "operationFailed": "操作失敗",
     "saved": "已儲存",
-    "share": "分享"
+    "share": "分享",
+    "required": "不能為空"
   },
   "auth": {
     "verifying": "正在驗證身份...",

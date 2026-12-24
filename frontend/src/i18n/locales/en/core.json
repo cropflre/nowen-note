@@ -153,7 +153,8 @@
     "untitled": "Untitled",
     "operationFailed": "Operation failed",
     "saved": "Saved",
-    "share": "Share"
+    "share": "Share",
+    "required": "This field is required"
   },
   "auth": {
     "verifying": "Verifying identity...",

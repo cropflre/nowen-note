@@ -21,6 +21,7 @@
  *    / tx-* 等）。危险操作（danger: true）按钮用红色，并默认聚焦在"取消"。
  */
 import * as React from "react";
+import i18n from "i18next";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useIsPresent } from "framer-motion";
 import { AlertTriangle, ChevronRight, Sparkles, Trash2, X } from "lucide-react";
@@ -30,6 +31,9 @@ import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { dialogMotion, overlayMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import "./confirm-dialog-playful.css";
+
+/** 调用方没有指定文字时按界面语言显示；语言包还没就绪时先用中文。 */
+const defaultText = (key: string, fallback: string) => i18n.t(key, { defaultValue: fallback }) || fallback;
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -287,7 +291,7 @@ function DialogShell({
   const choiceOpts = isChoice ? (item.options as ChoiceOptions) : null;
   const [value, setValue] = React.useState(promptOpts?.defaultValue ?? "");
   const [error, setError] = React.useState<string | null>(null);
-  const [shakeTick, setShakeTick] = React.useState(0);
+  const [shaking, setShaking] = React.useState(false);
 
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -328,14 +332,14 @@ function DialogShell({
     if (isPrompt) {
       const v = value;
       if (!promptOpts!.allowEmpty && v.trim() === "") {
-        setError("不能为空");
-        setShakeTick((n) => n + 1);
+        setError(defaultText("common.required", "不能为空"));
+        setShaking(true);
         return;
       }
       const err = promptOpts!.validate?.(v);
       if (err) {
         setError(err);
-        setShakeTick((n) => n + 1);
+        setShaking(true);
         return;
       }
       onConfirm(v);
@@ -398,7 +402,7 @@ function DialogShell({
           type="button"
           onClick={onCancel}
           className="nowen-confirm-close absolute right-3.5 top-3.5 rounded-full p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
-          aria-label={cancelText || "关闭"}
+          aria-label={cancelText || defaultText("common.close", "关闭")}
         >
           <X size={16} />
         </button>
@@ -497,7 +501,8 @@ function DialogShell({
           )}
 
           {isPrompt && (
-            <div key={shakeTick} className={cn("mt-4", shakeTick > 0 && error && "nowen-confirm-shake")}>
+            // 动画播完就去掉类名，下次不合格再加上；不能靠换 key 重放，那会换掉输入框、丢掉焦点。
+            <div className={cn("mt-4", shaking && error && "nowen-confirm-shake")} onAnimationEnd={() => setShaking(false)}>
               {promptOpts!.multiline ? (
                 <textarea
                   ref={textareaRef}
@@ -537,7 +542,7 @@ function DialogShell({
             onClick={onCancel}
             className="nowen-confirm-btn rounded-full px-4"
           >
-            {cancelText || "取消"}
+            {cancelText || defaultText("common.cancel", "取消")}
           </Button>
           {!isChoice && (
             <Button
@@ -552,7 +557,7 @@ function DialogShell({
                   "bg-red-500 hover:bg-red-500/90 text-white border-transparent shadow-sm",
               )}
             >
-              {confirmText || "确定"}
+              {confirmText || defaultText("common.confirm", "确定")}
             </Button>
           )}
         </div>

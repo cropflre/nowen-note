@@ -2387,7 +2387,8 @@
     "untitled": "無題",
     "operationFailed": "操作に失敗しました",
     "saved": "保存済み",
-    "share": "共有"
+    "share": "共有",
+    "required": "入力してください"
   },
   "auth": {
     "verifying": "本人確認中…",
