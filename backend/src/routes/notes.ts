@@ -56,7 +56,8 @@ import { noteTagsRepository, noteVersionsRepository, favoritesRepository, noteYs
 import { rebuildYjsSubdocumentsIfEnabled } from "../services/yjs-subdocuments";
 import { reclaimSpace } from "../lib/reclaimSpace";
 import { buildFtsSearchTerm } from "../lib/searchQuery";
-import { changedNoteListJson } from "../lib/noteListBuckets";
+import { databaseStamp } from "../lib/databaseStamp";
+import { changedNoteListJson, isNoteListSettled } from "../lib/noteListBuckets";
 import { resolveNotebookNoteScopeIds } from "../lib/notebookNoteScope";
 import { resolveKnowledgeTreeNoteScopeIds } from "../lib/knowledgeTreeNoteScope";
 import { TOKEN_NOTEBOOK_SCOPE_HEADER, tokenNotebookScopeFromHeader } from "../services/apiTokenNotebookAccess";
@@ -366,16 +367,22 @@ app.get("/", (c) => {
     query += " LIMIT ?";
     params.push(limit);
   }
-  const notes = db.prepare(query).all(userId, ...params) as Array<Record<string, unknown>>;
   // 客户端刷新本地缓存时带上已有的分组标记，只取变化的部分。标记必须按本次可见的结果计算。
-  const listTags = c.req.query("listTags");
-  if (listTags !== undefined && !tokenNotebookScope) {
-    const canView = collectionVisibility(c, "note");
-    const visible = notes.filter((note) => canView(String(note.id), Number(note.isTrashed) === 1));
+  const listTags = tokenNotebookScope ? undefined : c.req.query("listTags");
+  if (listTags !== undefined) {
     c.header("Cache-Control", "private, no-store");
     c.header("Content-Type", "application/json; charset=UTF-8");
-    return c.body(changedNoteListJson(visible, listTags));
+    // 目录解锁会自己过期，和数据库内容无关，带解锁信息时每次都重算。
+    const stamp = c.req.header("X-Folder-Unlock-Tokens")
+      ? null
+      : databaseStamp(db, "note-list", userId, { ...c.req.query(), listTags: null });
+    if (isNoteListSettled(stamp, listTags)) return c.body(`{"tags":"${listTags}","items":[]}`);
+    const canView = collectionVisibility(c, "note");
+    const visible = (db.prepare(query).all(userId, ...params) as Array<Record<string, unknown>>)
+      .filter((note) => canView(String(note.id), Number(note.isTrashed) === 1));
+    return c.body(changedNoteListJson(visible, listTags, stamp));
   }
+  const notes = db.prepare(query).all(userId, ...params) as Array<Record<string, unknown>>;
   if (useKnowledgeTreeScope && !includeDescendants) {
     return c.json(notes.map((note) => ({ ...note, treeParentId })));
   }

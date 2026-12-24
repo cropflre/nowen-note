@@ -18,7 +18,11 @@ export function noteListBucket(id: string): number {
 }
 
 /** 返回 JSON 文本 `{ tags, items }`：tags 是全部分组的标记，items 只含内容与 known 不同的组。 */
-export function changedNoteListJson(notes: ReadonlyArray<Record<string, unknown>>, known: string): string {
+export function changedNoteListJson(
+  notes: ReadonlyArray<Record<string, unknown>>,
+  known: string,
+  stamp: string | null = null,
+): string {
   const buckets: Array<Array<Record<string, unknown>>> = Array.from({ length: NOTE_LIST_BUCKETS }, () => []);
   for (const note of notes) buckets[noteListBucket(String(note.id))].push(note);
   let tags = "";
@@ -29,5 +33,18 @@ export function changedNoteListJson(notes: ReadonlyArray<Record<string, unknown>
     tags += tag;
     if (rows && known.slice(index * TAG_LENGTH, (index + 1) * TAG_LENGTH) !== tag) changed.push(rows);
   });
+  if (stamp) {
+    settledTags.set(stamp, tags);
+    if (settledTags.size > MAX_SETTLED_LISTS) settledTags.delete(settledTags.keys().next().value!);
+  }
   return `{"tags":"${tags}","items":[${changed.join(",")}]}`;
+}
+
+/** 最近算过的整份列表：读取之前的数据库凭据 → 当时的全部标记。 */
+const settledTags = new Map<string, string>();
+const MAX_SETTLED_LISTS = 200;
+
+/** 客户端手里的标记就是上次算出来的那份，期间又没有任何写入，就不用再读一遍全部笔记。 */
+export function isNoteListSettled(stamp: string | null, known: string): boolean {
+  return stamp !== null && settledTags.get(stamp) === known;
 }

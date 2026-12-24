@@ -560,7 +560,11 @@
         { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-005: 合并到一半失败时不记成已完成，下次重新取" },
         { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-005: 合并期间本机又改过的笔记，所在的一组不记成一致" },
         { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-005: the first incremental read returns exactly the complete list, an unchanged one returns nothing" },
-        { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-005: one edited, starred, moved or removed note resends only its own group" }
+        { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-005: one edited, starred, moved or removed note resends only its own group" },
+        { "file": "backend/tests/unchanged-reads.test.ts", "case": "DCC-005: 目录树没有改动时只回没变，有改动时拼出来和完整目录树完全一样" },
+        { "file": "backend/tests/unchanged-reads.test.ts", "case": "DCC-005: 笔记列表没有任何改动时不再逐条读取，有改动时照常返回变化的部分" },
+        { "file": "backend/tests/unchanged-reads.test.ts", "case": "事务没有提交时不给凭据，回滚后的凭据与事务前不同也不会误判" },
+        { "file": "frontend/src/lib/__tests__/knowledgeTreeUnchanged.test.ts", "case": "只有部分变化时，没变的节点仍是原来的对象，顺序和完整目录树一致" }
       ]
     },
     {
@@ -839,7 +843,10 @@
         { "file": "frontend/src/components/__tests__/RecoveredPhotoPrompt.test.tsx", "case": "DCC-006: 换了账号不显示上一个人拍的照片，换回来才显示；网页版不询问原生插件" },
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-006: asking for ids only returns the same entities as the full snapshot and hides what a member may not see" },
         { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-006: 等待期间换了账号，迟到的列表不写进新账号的缓存" },
-        { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-006: tags never reveal notes of another account and are ignored for restricted API tokens" }
+        { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-006: tags never reveal notes of another account and are ignored for restricted API tokens" },
+        { "file": "backend/tests/unchanged-reads.test.ts", "case": "DCC-006: 别人的凭据、别的空间、API Token 和带解锁信息的请求都得到各自的完整目录" },
+        { "file": "backend/tests/unchanged-reads.test.ts", "case": "DCC-006: 共享目录收回权限后，旧凭据立即失效" },
+        { "file": "frontend/src/lib/__tests__/knowledgeTreeUnchanged.test.ts", "case": "DCC-006: 换账号、换空间或解锁目录后不带旧凭据，也读不到上一个人的目录" }
       ]
     },
     {

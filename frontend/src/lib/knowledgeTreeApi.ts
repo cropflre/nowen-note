@@ -1,5 +1,5 @@
 import { getBaseUrl, getCurrentWorkspace } from "@/lib/api";
-import { applyKnowledgeTreeSort } from "@/lib/knowledgeTreeSort";
+import { applyKnowledgeTreeSort, loadKnowledgeTreeSortMode, type KnowledgeTreeSortMode } from "@/lib/knowledgeTreeSort";
 import type { SheetDataModel } from "@/lib/sheetModel";
 import type { NoteColorMark } from "@/types";
 import { folderUnlockRequestHeaders } from "./knowledgeTreePassword";
@@ -139,13 +139,50 @@ function workspaceQuery(includeDeleted = false, workspaceIdOverride?: string): s
   return params.toString();
 }
 
+const displaySorted = new WeakMap<KnowledgeTreeNode[], { mode: KnowledgeTreeSortMode; nodes: KnowledgeTreeNode[] }>();
+
+/** 同一份目录、同一种排序总是返回同一个数组，读它的组件不用重算。 */
 function withDisplaySort(result: KnowledgeTreeResponse): KnowledgeTreeResponse {
-  return { ...result, nodes: applyKnowledgeTreeSort(result.nodes) };
+  const mode = loadKnowledgeTreeSortMode();
+  let sorted = displaySorted.get(result.nodes);
+  if (sorted?.mode !== mode) displaySorted.set(result.nodes, sorted = { mode, nodes: applyKnowledgeTreeSort(result.nodes, mode) });
+  return { ...result, nodes: sorted.nodes };
+}
+
+/** 上次读到的目录树：自己的一份，共享给我的一份。 */
+const treeSnapshots = new Map<string, { key: string; stamp: string; tree: KnowledgeTreeResponse }>();
+
+interface TreeReply extends KnowledgeTreeResponse {
+  stamp?: string;
+  unchanged?: true;
+  /** [from, to, added]：手里的第 from 到 to 个照旧，后面接上 nodes 里接下来的 added 个。 */
+  keep?: Array<[from: number, to: number, added: number]>;
+}
+
+/**
+ * 启动、同步完成、新建和改名都会重读整棵目录树，万篇笔记时一次有十几 MB。带上次的凭据去问，
+ * 服务器只回有变化的部分，其余沿用手里的节点。换账号、空间、服务器或解锁状态时重新完整读取。
+ */
+async function readTree(path: "/" | "/shared-with-me"): Promise<KnowledgeTreeResponse> {
+  const query = workspaceQuery();
+  const key = JSON.stringify([apiBase(), query, token(), folderUnlockRequestHeaders()]);
+  const snapshot = treeSnapshots.get(path);
+  const known = snapshot?.key === key ? snapshot : null;
+  const { stamp, unchanged, keep, ...reply } = await request<TreeReply>(`${path}?${query}${known ? `&known=${known.stamp}` : ""}`);
+  let tree: KnowledgeTreeResponse = reply;
+  if (known && unchanged) tree = known.tree;
+  else if (known && keep) {
+    let next = 0;
+    tree = { ...reply, nodes: keep.flatMap(([from, to, added]) => [...known.tree.nodes.slice(from, to), ...reply.nodes.slice(next, next += added)]) };
+  }
+  if (stamp) treeSnapshots.set(path, { key, stamp, tree });
+  else treeSnapshots.delete(path);
+  return tree;
 }
 
 export const knowledgeTreeApi = {
   list(includeDeleted = false) {
-    return request<KnowledgeTreeResponse>(`/?${workspaceQuery(includeDeleted)}`).then(withDisplaySort);
+    return (includeDeleted ? request<KnowledgeTreeResponse>(`/?${workspaceQuery(true)}`) : readTree("/")).then(withDisplaySort);
   },
 
   listForWorkspace(workspaceId: string, includeDeleted = false) {
@@ -153,7 +190,7 @@ export const knowledgeTreeApi = {
   },
 
   listShared() {
-    return request<{ nodes: KnowledgeTreeNode[] }>(`/shared-with-me?${workspaceQuery()}`).then(withDisplaySort);
+    return readTree("/shared-with-me").then(withDisplaySort);
   },
 
   create(input: { parentId: string | null; nodeType: "folder" | "note" | "markdown" | "word" | "ppt" | "mindmap" | "sheet" | "excel"; title: string; contentFormat?: "plaintext"; sheetData?: SheetDataModel; excelData?: unknown }) {

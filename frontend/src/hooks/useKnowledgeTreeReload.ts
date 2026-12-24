@@ -24,6 +24,8 @@ export function useActiveSidebarSurface(variant: "desktop" | "mobile") {
   return active;
 }
 
+const NO_NODES: KnowledgeTreeNode[] = [];
+
 async function readTree() {
   const [owned, shared] = await Promise.allSettled([knowledgeTreeApi.list(), knowledgeTreeApi.listShared()]);
   if (owned.status === "rejected") throw owned.reason;
@@ -59,6 +61,7 @@ export function useKnowledgeTreeReload(
   const mounted = useRef(false);
   const scopeRef = useRef<string | null>(null);
   const queued = useRef<Promise<void> | null>(null);
+  const lastMerged = useRef<{ owned: KnowledgeTreeNode[]; shared: KnowledgeTreeNode[]; nodes: KnowledgeTreeNode[] } | null>(null);
 
   const reload = useCallback((onEntry = false): Promise<void> => {
     if (!active || !mounted.current) return Promise.resolve();
@@ -88,11 +91,16 @@ export function useKnowledgeTreeReload(
         const result = onEntry ? await loadKnowledgeTreeOnEntry(load) : await load();
         if (!result || !current()) return;
         const { owned, shared } = result;
-        const sharedNodes = shared.status === "fulfilled" ? shared.value.nodes : [];
+        const sharedNodes = shared.status === "fulfilled" ? shared.value.nodes : NO_NODES;
         setSharedLoadError(shared.status === "rejected"
           ? shared.reason?.message || i18next.t("knowledgeTreeUi.loadSharedFailed")
           : null);
-        const merged = Array.from(new Map([...owned.nodes, ...sharedNodes].map((node) => [node.id, node])).values());
+        // 两份都和上次相同时沿用上次的合并结果，目录树不用重新计算。
+        const last = lastMerged.current;
+        const merged = last?.owned === owned.nodes && last.shared === sharedNodes
+          ? last.nodes
+          : Array.from(new Map([...owned.nodes, ...sharedNodes].map((node) => [node.id, node])).values());
+        lastMerged.current = { owned: owned.nodes, shared: sharedNodes, nodes: merged };
         setNodes(merged);
         onLoaded?.(merged, scope, shared.status === "fulfilled");
       } catch (cause) {

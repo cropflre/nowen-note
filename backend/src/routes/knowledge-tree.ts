@@ -10,6 +10,7 @@ import { yFollowVersionOnlyWrite } from "../services/yjs.js";
 import { syncChangeNoticeMiddleware } from "../sync/feedNotifier";
 import { isExcelWorkbookCreationEnabled } from "../services/excelData.js";
 import { ensureKnowledgeTreePasswordTable } from "../db/knowledgeTreePasswordMigration.js";
+import { respondWithTree } from "../lib/treeDelta.js";
 import { resolvePasswordAuthorizedNotes, resolveUnlockedFolderNodeIds, signFolderUnlockToken } from "../lib/knowledgeTreePasswordAccess.js";
 import { requireUnlockedBeforeMove } from "../services/folderUnlockRequirement.js";
 import {
@@ -182,21 +183,22 @@ app.get("/", (c) => {
     const db = getDb();
     const userId = userIdOf(c);
     const workspaceId = workspaceIdOf(c);
-    const nodes = listKnowledgeTree({
-      userId,
-      workspaceId,
-      includeDeleted: c.req.query("includeDeleted") === "1",
+    const includeDeleted = c.req.query("includeDeleted") === "1";
+    return respondWithTree(
+      c,
       db,
-    });
-    const unlocked = resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"));
-    const authorized = resolvePasswordAuthorizedNotes(db,
-      workspaceId ? `workspace:${workspaceId}` : `personal:${userId}`, unlocked);
-    c.header("Cache-Control", "private, no-store");
-    return c.json({
-      nodes,
-      passwordAuthorizedNotes: nodes.filter((node) => node.resourceType === "note" && authorized.has(node.resourceId))
-        .map((node) => ({ noteId: node.resourceId, folderIds: authorized.get(node.resourceId)! })),
-    });
+      ["owned", userId, workspaceId, includeDeleted],
+      () => listKnowledgeTree({ userId, workspaceId, includeDeleted, db }),
+      (nodes) => {
+        const unlocked = resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"));
+        const authorized = resolvePasswordAuthorizedNotes(db,
+          workspaceId ? `workspace:${workspaceId}` : `personal:${userId}`, unlocked);
+        return {
+          passwordAuthorizedNotes: nodes.filter((node) => node.resourceType === "note" && authorized.has(node.resourceId))
+            .map((node) => ({ noteId: node.resourceId, folderIds: authorized.get(node.resourceId)! })),
+        };
+      },
+    );
   } catch (error) {
     return mapError(c, error);
   }
@@ -204,12 +206,10 @@ app.get("/", (c) => {
 
 app.get("/shared-with-me", (c) => {
   try {
-    return c.json({
-      nodes: listSharedKnowledgeTree({
-        userId: userIdOf(c),
-        workspaceId: workspaceIdOf(c),
-      }),
-    });
+    const db = getDb();
+    const userId = userIdOf(c);
+    const workspaceId = workspaceIdOf(c);
+    return respondWithTree(c, db, ["shared", userId, workspaceId], () => listSharedKnowledgeTree({ userId, workspaceId, db }));
   } catch (error) {
     return mapError(c, error);
   }
