@@ -3,7 +3,7 @@ import type { NoteEditorHandle } from "@/components/editors/types";
 import type { Note } from "@/types";
 import { haptic } from "@/hooks/useCapacitor";
 import { toast } from "@/lib/toast";
-import { exportNoteAsImage, printNote } from "@/lib/exportService";
+import { exportNoteAsImage, printNote } from "@/lib/exportServiceLazy";
 import type { TFunction } from "i18next";
 
 interface NoteExportOptions {

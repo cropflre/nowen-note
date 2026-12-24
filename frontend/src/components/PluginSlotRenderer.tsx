@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 /**
  * Renders what API V4 plugins register (see lib/unrestrictedPluginHost). Every plugin view sits in its own error
  * boundary: a plugin that throws shows a small notice in its slot, and the rest of Nowen keeps working.
@@ -14,6 +15,11 @@ import {
   type PluginContextMenuTarget, type PluginIconValue, type PluginViewRenderer,
 } from "@/lib/unrestrictedPluginHost";
 import { cn } from "@/lib/utils";
+
+function PluginErrorNotice({ pluginId, error, retry }: { pluginId: string; error: Error; retry: () => void }) {
+  const { t } = useTranslation();
+  return <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-xs text-tx-secondary"><p>{t("remainingAiUi.pluginError", { id: pluginId, message: error.message })}</p><button type="button" className="mt-2 rounded border border-app-border px-2 py-1 hover:bg-app-hover" onClick={retry}>{t("remainingAiUi.retry")}</button></div>;
+}
 
 class PluginErrorBoundary extends Component<{ pluginId: string; resetKey?: unknown; children: ReactNode }, { error: Error | null; resetKey?: unknown }> {
   state: { error: Error | null; resetKey?: unknown } = { error: null, resetKey: this.props.resetKey };
@@ -32,10 +38,7 @@ class PluginErrorBoundary extends Component<{ pluginId: string; resetKey?: unkno
 
   render() {
     if (!this.state.error) return this.props.children;
-    return <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-xs text-tx-secondary">
-      <p>插件 {this.props.pluginId} 的界面出错：{this.state.error.message}</p>
-      <button type="button" className="mt-2 rounded border border-app-border px-2 py-1 hover:bg-app-hover" onClick={() => this.setState({ error: null })}>重试</button>
-    </div>;
+    return <PluginErrorNotice pluginId={this.props.pluginId} error={this.state.error} retry={() => this.setState({ error: null })} />;
   }
 }
 
@@ -55,10 +58,11 @@ function DomView<P>({ mount, props }: { mount: (container: HTMLElement, props: P
 
 /** One plugin view. `props` should be stable (memoized): a DOM view is mounted again whenever it changes. */
 export function PluginView<P extends Record<string, unknown>>({ pluginId, renderer, props, resetKey }: { pluginId: string; renderer: PluginViewRenderer<P>; props: P; resetKey?: unknown }) {
+  const { t } = useTranslation();
   return <PluginErrorBoundary pluginId={pluginId} resetKey={resetKey}>
     {renderer?.type === "dom" ? <DomView mount={renderer.mount} props={props} />
       : renderer?.type === "react" ? <renderer.Component {...props} />
-        : <p role="alert" className="text-xs text-tx-tertiary">插件 {pluginId} 提供的界面格式无效</p>}
+        : <p role="alert" className="text-xs text-tx-tertiary">{t("remainingAiUi.invalidPluginUI", { id: pluginId })}</p>}
   </PluginErrorBoundary>;
 }
 
@@ -89,14 +93,15 @@ export function PluginNavRailItems({ showLabel, onNavigate }: { showLabel: boole
 
 /** /ext/:pluginId/* — the page of the nav item whose route is the longest prefix of the path. */
 export function PluginExtPage({ pluginId, path }: { pluginId: string; path: string }) {
+  const { t } = useTranslation();
   const { navItems, ready } = usePluginSlots();
   const item = navItems
     .filter((entry) => entry.pluginId === pluginId && (path === entry.route || path.startsWith(`${entry.route}/`) || (!path && entry === navItems.find((other) => other.pluginId === pluginId))))
     .sort((a, b) => b.route.length - a.route.length)[0];
   const props = useMemo(() => ({ path }), [path]);
   if (!item) return <div className="p-6 text-sm text-tx-secondary" role={ready ? "alert" : "status"}>
-    {ready ? "插件页面不存在，或插件没有启用。" : "正在加载插件…"}
-    {ready && <button type="button" className="ml-3 rounded border border-app-border px-2 py-1 hover:bg-app-hover" onClick={() => pushAppPathState("/apps")}>返回扩展中心</button>}
+    {ready ? t("remainingAiUi.missingPlugin") : t("remainingAiUi.loadingPlugin")}
+    {ready && <button type="button" className="ml-3 rounded border border-app-border px-2 py-1 hover:bg-app-hover" onClick={() => pushAppPathState("/apps")}>{t("remainingAiUi.backExtensions")}</button>}
   </div>;
   return <div className="flex min-h-0 flex-1 flex-col">
     <header className="flex items-center gap-2 border-b border-app-border p-3">
@@ -141,12 +146,13 @@ export function PluginDashboardWidgets() {
 // ---------- runtime: loading, context, shortcuts, status bar, modals ----------
 
 function PluginModalView({ modal }: { modal: ReturnType<typeof usePluginSlots>["modals"][number] }) {
+  const { t } = useTranslation();
   const props = useMemo(() => ({ close: modal.close }), [modal.close]);
   return <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) modal.close(); }}>
     <div role="dialog" aria-modal="true" aria-label={modal.title} className="flex max-h-[90vh] max-w-full flex-col overflow-hidden rounded-2xl border border-app-border bg-app-elevated shadow-xl" style={{ width: modal.width ?? 520 }}>
       <header className="flex items-center gap-2 border-b border-app-border px-4 py-3">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{modal.title}</h2>
-        <button type="button" aria-label="关闭" className="rounded p-1 hover:bg-app-hover" onClick={modal.close}><X size={15} /></button>
+        <button type="button" aria-label={t("remainingAiUi.close")} className="rounded p-1 hover:bg-app-hover" onClick={modal.close}><X size={15} /></button>
       </header>
       <div className="min-h-0 flex-1 overflow-auto p-4"><PluginView pluginId={modal.pluginId} renderer={modal.render} props={props} resetKey={modal.key} /></div>
     </div>

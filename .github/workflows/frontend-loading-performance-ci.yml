@@ -188,6 +188,9 @@ jobs:
       - name: Note text-first media regression
         run: npm run test:run -- src/lib/__tests__/noteLoadSource.test.ts src/lib/__tests__/attachmentSignedUrlRecovery.test.ts src/lib/__tests__/noteAttachmentAccessPriming.test.ts src/lib/__tests__/noteAttachmentAccessBridge.test.ts
       - name: Production web build
+        # 发版和 Docker 构建的上限是 4096 MB。这里收紧一些，前端内存占用接近上限时先在这里报错。
+        env:
+          NODE_OPTIONS: --max-old-space-size=3900
         run: npm run build:web
       - name: Enforce initial bundle budgets
         run: npm run verify:bundle

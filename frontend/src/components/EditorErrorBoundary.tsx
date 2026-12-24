@@ -16,6 +16,8 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import fixedChinese from "@/i18n/locales/zh-CN/protocol.json";
+import type { TFunction } from "i18next";
 import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
 
 interface Props {
@@ -41,19 +43,19 @@ const RUNTIME_COMPATIBILITY_ERROR_RE = /(?:\.(?:findLast(?:Index)?|toSorted|toRe
  * 保留这个纯函数的既有中文输出，避免改变诊断测试和非 React 调用方的契约。
  * 真正展示给用户的默认 fallback 使用下方 LocalizedEditorErrorFallback。
  */
-export function getEditorErrorPresentation(error: Error): EditorErrorPresentation {
+export function getEditorErrorPresentation(error: Error, t: TFunction = ((key: string) => fixedChinese.editorError[key.slice("editorError.".length) as keyof typeof fixedChinese.editorError] ?? key) as TFunction): EditorErrorPresentation {
   if (RUNTIME_COMPATIBILITY_ERROR_RE.test(error.message)) {
     return {
-      description: "当前 Android WebView 版本过旧，编辑器缺少必要的运行时能力。请升级 APP；如已是最新版，可临时更新 Android System WebView 或 Chrome。",
-      hint: "这是运行环境兼容问题，不代表笔记正文损坏，应用不会自动修改或修复这篇笔记。",
+      description: t("editorError.runtimeDescription"),
+      hint: t("editorError.runtimeHint"),
     };
   }
 
   return {
-    description: "这篇笔记的内容结构异常，无法正常渲染。",
+    description: t("editorError.invalidDescription"),
     hint: (
       <>
-        提示：可在浏览器控制台输入 <code className="font-mono">window.__lastDirtyDoc</code> 查看原始脏 JSON。
+        {t("editorError.invalidHintPrefix")} {" "}<code className="font-mono">window.__lastDirtyDoc</code>{" "}{t("editorError.invalidHintSuffix")}
       </>
     ),
   };

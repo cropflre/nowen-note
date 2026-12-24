@@ -125,11 +125,11 @@ function loadWithMockElectron(modulePath) {
   }
 }
 
-test("menu and tray templates follow zh-CN and fall back to English for non-Chinese locales", () => {
+test("menu and tray labels support five languages", () => {
   const { buildMenuTemplate } = loadWithMockElectron("../menu");
   const { buildTrayMenuTemplate } = loadWithMockElectron("../tray");
 
-  const enMenu = buildMenuTemplate({ locale: "ja-JP", appName: "Nowen Note", isDev: false });
+  const enMenu = buildMenuTemplate({ locale: "fr-FR", appName: "Nowen Note", isDev: false });
   const zhMenu = buildMenuTemplate({ locale: "zh-CN", appName: "Nowen Note", isDev: false });
 
   assert.ok(enMenu.some((item) => String(item.label).includes("File")));
@@ -147,4 +147,88 @@ test("menu and tray templates follow zh-CN and fall back to English for non-Chin
   assert.equal(zhTray[0].label, "显示主窗口");
   assert.equal(zhTray[1].label, "新建笔记");
   assert.equal(zhTray[zhTray.length - 1].label, "退出");
+});
+
+function stripLabels(items) {
+  return items.map(({ label, click, submenu, ...item }) => ({
+    ...item, hasClick: typeof click === "function",
+    ...(submenu ? { submenu: stripLabels(submenu) } : {}),
+  }));
+}
+
+test("native desktop menu preserves commands, role, IDs, accelerators and lite mode in every locale on macOS and Windows", () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  try {
+    for (const os of ["darwin", "win32", "linux"]) {
+      Object.defineProperty(process, "platform", { configurable: true, value: os });
+      const { buildMenuTemplate } = loadWithMockElectron("../menu");
+      const cases = [
+        ["zh-CN", "文件", "新建笔记", "更换服务器…", "切换到本地模式", "标题 1"],
+        ["zh_HK.UTF-8", "檔案", "新增筆記", "更換伺服器…", "切換至本機模式", "標題 1"],
+        ["en", "File", "New Note", "Change Server…", "Switch to Local Mode", "Heading 1"],
+        ["ja-JP", "ファイル", "新規ノート", "サーバーを変更…", "ローカルモードに切り替え", "見出し 1"],
+        ["ko_KR.UTF-8", "파일", "새 노트", "서버 변경…", "로컬 모드로 전환", "제목 1"],
+      ];
+      for (const mode of ["full", "lite"]) {
+        for (const liteOnly of [false, true]) {
+          const options = { appName: "Nowen Note", isDev: true, mode, liteOnly };
+          const structure = stripLabels(buildMenuTemplate({ ...options, locale: "en" }));
+          for (const [locale, file, note, change, switchLocal, heading] of cases) {
+            const template = buildMenuTemplate({ ...options, locale });
+            assert.deepEqual(stripLabels(template), structure, locale + " " + os);
+            const fileMenu = template[os === "darwin" ? 1 : 0];
+            assert.equal(fileMenu.label.replace(/\(&[A-Z]\)$/, "").replace("&", ""), file);
+            assert.equal(fileMenu.submenu[0].label, note);
+            const menuItems = template.flatMap(item => item.submenu ?? []);
+            assert.equal(menuItems.find(item => item.id === "fmt:h1").label, heading);
+            if (mode === "lite") {
+              const modeItems = menuItems.find(item => Array.isArray(item.submenu) && item.submenu.length > 0).submenu;
+              assert.equal(modeItems[0].label, change);
+              assert.equal(modeItems.length, liteOnly ? 1 : 2);
+              if (!liteOnly) assert.equal(modeItems[1].label, switchLocal);
+            }
+          }
+        }
+      }
+    }
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+    delete require.cache[require.resolve("../menu")];
+  }
+});
+
+test("native tray, popup titles and attachment chooser localize without invoking actual native actions", async () => {
+  const { nativeLabels } = require("../native-labels");
+  const { buildTrayMenuTemplate } = loadWithMockElectron("../tray");
+  const { chooseApplication } = require("../attachment-open");
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  const examples = [
+    ["zh-CN", "显示主窗口", "快速笔记", "打开"],
+    ["zh-HK", "顯示主視窗", "快速筆記", "開啟"],
+    ["en", "Show Window", "Quick Note", "Open"],
+    ["ja", "メインウインドウを表示", "クイックノート", "開く"],
+    ["ko", "기본 창 표시", "빠른 노트", "열기"],
+  ];
+  try {
+    Object.defineProperty(process, "platform", { configurable: true, value: "darwin" });
+    for (const [locale, show, quick, open] of examples) {
+      const copy = nativeLabels(locale);
+      const template = buildTrayMenuTemplate({ locale, showModeInTray: true, mode: "lite", quickNoteEnabled: true });
+      assert.equal(template[0].label, show);
+      assert.equal(template[1].label, copy.newQuickNote);
+      assert.equal(copy.quickNote, quick);
+      assert.deepEqual(Object.keys(copy), Object.keys(nativeLabels("en")));
+      let dialog;
+      const chosen = await chooseApplication("/tmp/原件.pdf", async options => {
+        dialog = options;
+        return { canceled: true, filePaths: [] };
+      }, locale);
+      assert.equal(chosen, false);
+      assert.equal(dialog.buttonLabel, open);
+      assert.equal(dialog.message, "原件.pdf");
+      assert.equal(dialog.title, copy.chooserTitle);
+    }
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+  }
 });

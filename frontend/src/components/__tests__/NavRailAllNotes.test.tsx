@@ -16,7 +16,7 @@ const mock = vi.hoisted(() => ({
     toggleNoteListCollapsed: vi.fn(), setEditorFullscreen: vi.fn(),
   },
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: mock.state }), useAppActions: () => mock.actions }));
 vi.mock("@/hooks/useUserPreferences", () => ({ useUserPreferences: () => ({ prefs: DEFAULT_USER_PREFERENCES }) }));
 vi.mock("@/hooks/useRailMode", () => ({ useRailMode: () => ["label"] }));

@@ -4,9 +4,15 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import BackupCenter from "../dataManagement/BackupCenter";
 import DataTransferCenter from "../dataManagement/DataTransferCenter";
 import zh from "@/i18n/locales/zh-CN.json";
+import en from "@/i18n/locales/en.json";
 
-const mocks = vi.hoisted(() => ({ status: vi.fn(), list: vi.fn(), run: vi.fn(), create: vi.fn(), setAuto: vi.fn(), config: vi.fn(), upload: vi.fn(), remoteList: vi.fn(), remoteImport: vi.fn(), restore: vi.fn(), desktop: false, serverUrl: "" }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => (key.split(".").reduce<unknown>((value, part) => (value as Record<string, unknown> | undefined)?.[part], zh) as string | undefined) || key }) }));
+const mocks = vi.hoisted(() => ({ status: vi.fn(), list: vi.fn(), run: vi.fn(), create: vi.fn(), setAuto: vi.fn(), config: vi.fn(), upload: vi.fn(), remoteList: vi.fn(), remoteImport: vi.fn(), restore: vi.fn(), desktop: false, serverUrl: "", language: "zh-CN" }));
+const translate = (key: string, params?: Record<string, unknown> | string) => {
+  const translations = mocks.language === "en" ? en : zh;
+  const copy = (key.split(".").reduce<unknown>((value, part) => (value as Record<string, unknown> | undefined)?.[part], translations) as string | undefined) || key;
+  return copy.replace(/{{(\w+)}}/g, (whole, name) => typeof params === "object" && params !== null ? String(params[name] ?? whole) : whole);
+};
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: translate }) }));
 vi.mock("@/lib/api", () => ({ getServerUrl: () => mocks.serverUrl, api: { getMe: async () => ({ role: "admin" }), backup: { status: mocks.status, list: mocks.list, create: mocks.create, setAuto: mocks.setAuto, restore: mocks.restore } }, withSudo: async (action: (token: string) => Promise<unknown>) => ({ result: await action("sudo"), sudoToken: "sudo" }) }));
 vi.mock("@/lib/desktopBridge", () => ({ isDesktop: () => mocks.desktop }));
 vi.mock("@/lib/fullBackupJobClient", () => ({ runFullBackupJob: mocks.run }));
@@ -17,7 +23,7 @@ const row = { filename: "backup.zip", type: "full", size: 128, createdAt: "2026-
 const status = { backupDirWritable: true, degraded: false, autoBackupRunning: false, autoBackupIntervalHours: 24, autoBackupMode: "daily", autoBackupDailyAt: "03:00", autoBackupKeepCount: 15 };
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.desktop = false; mocks.serverUrl = "";
+  mocks.desktop = false; mocks.serverUrl = ""; mocks.language = "zh-CN";
   mocks.status.mockResolvedValue(status); mocks.list.mockResolvedValue([row]); mocks.config.mockResolvedValue({ enabled: false, configured: false });
   mocks.run.mockResolvedValue({ filename: row.filename, size: 128 }); mocks.upload.mockResolvedValue({});
   mocks.setAuto.mockImplementation(async (enabled: boolean) => { mocks.status.mockResolvedValue({ ...status, autoBackupRunning: enabled }); return { message: "saved" }; });
@@ -31,6 +37,17 @@ const button = (text: string) => Array.from(host.querySelectorAll("button")).fin
 const click = async (text: string) => { await act(async () => button(text).click()); };
 
 describe("数据管理目标入口", () => {
+  it("localizes backup schedule retention, directory and SMTP summary", async () => {
+    mocks.language = "en";
+    mocks.status.mockResolvedValue({ ...status, autoBackupRunning: true, autoBackupMode: "interval", sameVolume: true, backupDir: "/data/backups" });
+    await mount();
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
+    expect(host.textContent).toContain("Back up every 24 hours · Keep 15 backups");
+    expect(host.textContent).toContain("Backup directory");
+    expect(host.textContent).toContain("Same disk");
+    expect(host.textContent).toContain("Configure outgoing email for scheduled or manual backup delivery");
+    expect(host.textContent).not.toContain("保留 15 份");
+  });
   it.each([
     ["桌面本机", true, "", "本机"],
     ["桌面连接服务器", true, "https://notes.example.test", "Nowen Server"],

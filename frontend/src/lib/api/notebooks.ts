@@ -1,16 +1,19 @@
-import { readNotebooks as _readNotebooks } from "@/lib/offlineRead";
+import { readConfirmed, readNotebooks as _readNotebooks } from "@/lib/offlineRead";
 import type { Notebook, NotebookMember, NotebookShareLink } from "@/types";
 import { request } from "./client";
 import { getCurrentWorkspace } from "./connection";
 
+const notebooksUrl = (workspaceId?: string) => {
+  const ws = workspaceId ?? getCurrentWorkspace();
+  return `/notebooks${ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : ""}`;
+};
+
 export const notebooksApi = {
   // Notebooks
-  getNotebooks: (workspaceId?: string) => {
-    const ws = workspaceId ?? getCurrentWorkspace();
-    const qs = ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : "";
-    // Phase C: 网络失败时回退到 localStore 缓存
-    return _readNotebooks(() => request<Notebook[]>(`/notebooks${qs}`));
-  },
+  // Phase C: 网络失败时回退到 localStore 缓存
+  getNotebooks: (workspaceId?: string) => _readNotebooks(() => request<Notebook[]>(notebooksUrl(workspaceId))),
+  /** 同步补拉用：连不上时抛错，不回退到本地缓存。 */
+  pullNotebooks: (workspaceId: string) => readConfirmed(() => request<Notebook[]>(notebooksUrl(workspaceId))),
   createNotebook: (data: Partial<Notebook>) => {
     // 自动带上当前工作区（除非数据里显式带了 workspaceId 或为个人空间）
     const currentWs = getCurrentWorkspace();

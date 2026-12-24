@@ -1,9 +1,11 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { pluginApi } from "@/lib/pluginApi";
 import { listPluginPrompts, replacePluginPrompts, type RegisteredPluginPrompt } from "@/lib/pluginPromptRegistry";
 
 export default function PluginPromptPackSettingsSection() {
+  const { t } = useTranslation();
   const [items, setItems] = useState<RegisteredPluginPrompt[]>([]);
   useEffect(() => {
     void pluginApi.contributions().then((records) => {
@@ -19,8 +21,8 @@ export default function PluginPromptPackSettingsSection() {
           <Sparkles size={16} />
         </span>
         <div>
-          <div className="text-sm font-bold text-tx-primary">来自插件的 Prompt Pack</div>
-          <div className="text-[11px] text-tx-secondary">只声明 Prompt 和最小上下文，不会获得你的 AI Key。</div>
+          <div className="text-sm font-bold text-tx-primary">{t("remainingAiUi.promptPacks")}</div>
+          <div className="text-[11px] text-tx-secondary">{t("remainingAiUi.promptHint")}</div>
         </div>
       </div>
       <div className="grid gap-2.5 sm:grid-cols-2">
@@ -29,7 +31,7 @@ export default function PluginPromptPackSettingsSection() {
             <div className="text-xs font-semibold text-tx-primary">{item.name}</div>
             <div className="mt-1 text-[11px] text-tx-secondary">{item.description || item.pluginId}</div>
             <div className="mt-2 inline-flex rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300">
-              上下文：{item.context?.join(" · ") || "无"}
+              {t("remainingAiUi.promptContext", { context: item.context?.join(" · ") || t("remainingAiUi.none") })}
             </div>
           </div>
         ))}

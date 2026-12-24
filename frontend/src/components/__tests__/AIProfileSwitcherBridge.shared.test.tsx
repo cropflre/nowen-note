@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,13 +12,27 @@ const available = {personalProfiles:[{id:"mine",name:"My AI",model:"my-chat"}],s
 describe("shared model switcher", () => {
   let host: HTMLDivElement; let header: HTMLDivElement; let root: Root;
   const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks(); mocks.scope = "a"; localStorage.setItem("i18nextLng", "zh-CN"); mocks.available.mockResolvedValue(available);
     header = document.createElement("div"); header.setAttribute("data-ai-chat-header", "1"); header.appendChild(document.createElement("div")); document.body.appendChild(header);
     host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   });
   afterEach(() => {act(()=>root.unmount()); host.remove(); header.remove(); localStorage.clear();});
   async function mount() { await act(async()=>{root.render(<AIProfileSwitcherBridge />); await settle();}); await act(settle); }
+
+  it("updates switcher labels across all five languages without selecting or reloading a profile", async () => {
+    await mount();
+    const requests = mocks.available.mock.calls.length;
+    for (const [locale, label] of [["zh-CN", "个人配置"], ["zh-TW", "個人設定"], ["en", "Personal profiles"], ["ja", "個人プロファイル"], ["ko", "개인 프로필"]]) {
+      await act(async () => { await i18n.changeLanguage(locale); });
+      expect(header.querySelector("optgroup")?.label).toBe(label);
+      expect(header.textContent).toContain("My AI");
+    }
+    expect(mocks.available).toHaveBeenCalledTimes(requests);
+    expect(mocks.activate).not.toHaveBeenCalled();
+    expect(mocks.activateSelection).not.toHaveBeenCalled();
+  });
 
   it("groups personal and administrator provided profiles and selects by source", async()=>{
     await mount();

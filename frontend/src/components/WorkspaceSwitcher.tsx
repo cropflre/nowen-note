@@ -21,6 +21,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import appI18n from "@/i18n";
+import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, getCurrentWorkspace, setCurrentWorkspace } from "@/lib/api";
@@ -28,7 +30,7 @@ import { Workspace } from "@/types";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { realtime } from "@/lib/realtime";
-import MembersPanel from "@/components/MembersPanel";
+import { MembersPanel } from "@/components/lazyDialogs";
 import WorkspaceIconField, { DEFAULT_WORKSPACE_ICON } from "@/components/WorkspaceIconField";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";
@@ -37,6 +39,29 @@ interface WorkspaceSwitcherProps {
   /** 切换后父组件触发的回调，通常是 reload 数据 */
   onWorkspaceChange?: (workspaceId: string) => void;
   collapsed?: boolean;
+}
+
+function workspaceSubtitle(t: TFunction, workspace: Workspace): string {
+  const role = workspace.role ? t(`workspaceMembers.roles.${workspace.role}`) : t("workspaceSwitcher.member");
+  return workspace.memberCount == null
+    ? role
+    : `${role} · ${t("workspaceMembers.membersCount", { count: workspace.memberCount })}`;
+}
+
+// The server currently returns these specific legacy Chinese error messages.
+// Resolve them into UI strings in the selected language; never show an untranslated
+// generic error or discard the invitation's actual failure reason.
+function localizedWorkspaceError(t: TFunction, error: unknown, fallbackKey: string): string {
+  const failure = error as { code?: string; message?: string } | null;
+  if (failure?.code === "INVALID_WORKSPACE_ICON") return t("workspaceSwitcher.invalidIcon");
+  switch (failure?.message) {
+    case "工作区名称不能为空": return t("workspaceSwitcher.nameRequired");
+    case "邀请码不能为空": return t("workspaceSwitcher.inviteRequired");
+    case "邀请码无效": return t("workspaceSwitcher.inviteInvalid");
+    case "邀请码已过期": return t("workspaceSwitcher.inviteExpired");
+    case "邀请码使用次数已用尽": return t("workspaceSwitcher.inviteExhausted");
+  }
+  return t(fallbackKey);
 }
 
 export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: WorkspaceSwitcherProps) {
@@ -97,12 +122,12 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
       setCurrentWorkspace("personal");
       onWorkspaceChange?.("personal");
       window.dispatchEvent(new CustomEvent("nowen:workspace-changed", { detail: { workspaceId: "personal" } }));
-      const label = payload?.workspaceName ? `「${payload.workspaceName}」` : "当前工作区";
-      toast.info(action === "deleted" ? `${label}已被删除，已切回个人空间` : `你已被移出${label}，已切回个人空间`);
+      const name = payload?.workspaceName || appI18n.t("workspaceSwitcher.currentWorkspace");
+      toast.info(appI18n.t(action === "deleted" ? "workspaceSwitcher.workspaceDeleted" : "workspaceSwitcher.workspaceRemoved", { name }));
     } else if (action === "added" && payload?.workspaceName) {
-      toast.success(`你已加入工作区「${payload.workspaceName}」`);
+      toast.success(appI18n.t("workspaceSwitcher.workspaceJoined", { name: payload.workspaceName }));
     } else if (action === "owner_transferred" && payload?.workspaceName) {
-      toast.info(`工作区「${payload.workspaceName}」的所有权已变更`);
+      toast.info(appI18n.t("workspaceSwitcher.ownerTransferred", { name: payload.workspaceName }));
     }
   }), [loadWorkspaces, onWorkspaceChange]);
 
@@ -120,9 +145,9 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
         await loadWorkspaces();
         const targetId = res.workspace?.id || res.workspaceId;
         if (res.alreadyMember) {
-          toast.info("你已是该工作区成员");
+          toast.info(appI18n.t("workspaceSwitcher.alreadyMember"));
         } else {
-          toast.success(`已加入工作区「${res.workspace?.name || ""}」`);
+          toast.success(appI18n.t("workspaceSwitcher.workspaceJoined", { name: res.workspace?.name || appI18n.t("workspaceSwitcher.currentWorkspace") }));
         }
         if (targetId) {
           setCurrent(targetId);
@@ -131,7 +156,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
           window.dispatchEvent(new CustomEvent("nowen:workspace-changed", { detail: { workspaceId: targetId } }));
         }
       } catch (err) {
-        toast.error((err instanceof Error && err.message) || "通过邀请链接加入工作区失败");
+        toast.error(localizedWorkspaceError(appI18n.t, err, "workspaceSwitcher.linkJoinFailed"));
       }
     })();
   }, [loadWorkspaces, onWorkspaceChange]);
@@ -330,7 +355,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
             <div className="font-medium truncate">{displayName}</div>
             {currentWs && (
               <div className="truncate text-xs text-muted-foreground">
-                {currentWs.role} · {currentWs.memberCount} 位成员
+                {workspaceSubtitle(t, currentWs)}
               </div>
             )}
           </div>
@@ -363,7 +388,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
                     key={w.id}
                     icon={w.icon || DEFAULT_WORKSPACE_ICON}
                     name={w.name}
-                    subtitle={`${w.role} · ${w.memberCount} 位成员`}
+                    subtitle={workspaceSubtitle(t, w)}
                     active={current === w.id}
                     onClick={() => switchTo(w.id)}
                     onManage={
@@ -392,7 +417,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
                   }}
                 >
                   <Plus className="w-4 h-4" />
-                  创建团队空间
+                  {t("workspaceSwitcher.createTitle")}
                 </button>
                 <button
                   className="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-accent"
@@ -402,7 +427,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
                   }}
                 >
                   <LogIn className="w-4 h-4" />
-                  使用邀请码加入
+                  {t("workspaceSwitcher.joinAction")}
                 </button>
               </div>
             </motion.div>
@@ -460,6 +485,7 @@ function WorkspaceItem({
   onManage?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div
       className={cn(
@@ -481,7 +507,7 @@ function WorkspaceItem({
             e.stopPropagation();
             onManage();
           }}
-          title="管理成员"
+          title={t("workspaceSwitcher.contextMenu.manageMembers")}
         >
           <Users className="w-3.5 h-3.5" />
         </button>
@@ -498,9 +524,7 @@ function CreateWorkspaceDialog({
   onClose: () => void;
   onCreated: (ws: Workspace) => void;
 }) {
-  const { i18n, t } = useTranslation();
-  const zh = i18n.language.toLowerCase().startsWith("zh");
-  const copy = (cnText: string, enText: string) => zh ? cnText : enText;
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [icon, setIcon] = useState(DEFAULT_WORKSPACE_ICON);
@@ -508,55 +532,55 @@ function CreateWorkspaceDialog({
 
   const handleCreate = async () => {
     if (!name.trim()) {
-      toast.error(copy("请输入团队空间名称", "Enter a team workspace name"));
+      toast.error(t("workspaceSwitcher.nameRequired"));
       return;
     }
     setLoading(true);
     try {
       const ws = await api.createWorkspace({ name: name.trim(), description, icon });
-      toast.success(copy("团队空间创建成功", "Team workspace created"));
+      toast.success(t("workspaceSwitcher.createSuccess"));
       onCreated(ws);
     } catch (e: any) {
-      toast.error(e.message || copy("创建失败", "Create failed"));
+      toast.error(localizedWorkspaceError(t, e, "workspaceSwitcher.createFailed"));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Modal title={copy("创建团队空间", "Create team workspace")} onClose={onClose}>
+    <Modal title={t("workspaceSwitcher.createTitle")} onClose={onClose}>
       <div className="space-y-4">
         <WorkspaceIconField
           icon={icon}
           onChange={setIcon}
           disabled={loading}
-          label={t("workspaceManagement.fieldIcon", copy("图标", "Icon"))}
+          label={t("workspaceManagement.fieldIcon")}
         />
         <div>
           <label className="text-sm mb-1 block">
-            {copy("名称", "Name")} <span className="text-destructive">*</span>
+            {t("workspaceManagement.fieldName")} <span className="text-destructive">*</span>
           </label>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={copy("例如：研发团队", "e.g. Product team")}
+            placeholder={t("workspaceSwitcher.namePlaceholder")}
             autoFocus
           />
         </div>
         <div>
-          <label className="text-sm mb-1 block">{copy("描述（可选）", "Description (optional)")}</label>
+          <label className="text-sm mb-1 block">{t("workspaceSwitcher.descriptionOptional")}</label>
           <Input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder={copy("简短说明", "Short description")}
+            placeholder={t("workspaceSwitcher.descriptionPlaceholder")}
           />
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="outline" onClick={onClose} disabled={loading}>
-            {copy("取消", "Cancel")}
+            {t("common.cancel")}
           </Button>
           <Button onClick={handleCreate} disabled={loading || !name.trim()}>
-            {loading ? copy("创建中...", "Creating...") : copy("创建", "Create")}
+            {loading ? t("workspaceSwitcher.creating") : t("workspaceSwitcher.create")}
           </Button>
         </div>
       </div>
@@ -572,36 +596,37 @@ function JoinWorkspaceDialog({
   onClose: () => void;
   onJoined: (workspaceId: string) => void;
 }) {
+  const { t } = useTranslation();
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleJoin = async () => {
     if (!code.trim()) {
-      toast.error("请输入邀请码");
+      toast.error(t("workspaceSwitcher.inviteRequired"));
       return;
     }
     setLoading(true);
     try {
       const res = await api.joinWorkspace(code.trim());
       if (res.alreadyMember) {
-        toast.info("您已是该团队空间成员");
+        toast.info(t("workspaceSwitcher.alreadyMember"));
         onJoined(res.workspaceId!);
       } else {
-        toast.success(`已加入团队空间：${res.workspace?.name}`);
+        toast.success(t("workspaceSwitcher.workspaceJoined", { name: res.workspace?.name || t("workspaceSwitcher.currentWorkspace") }));
         onJoined(res.workspace!.id);
       }
     } catch (e: any) {
-      toast.error(e.message || "加入失败");
+      toast.error(localizedWorkspaceError(t, e, "workspaceSwitcher.joinFailed"));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Modal title="使用邀请码加入团队空间" onClose={onClose}>
+    <Modal title={t("workspaceSwitcher.joinTitle")} onClose={onClose}>
       <div className="space-y-3">
         <div>
-          <label className="text-sm mb-1 block">邀请码</label>
+          <label className="text-sm mb-1 block">{t("workspaceSwitcher.inviteCode")}</label>
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
@@ -609,14 +634,14 @@ function JoinWorkspaceDialog({
             autoFocus
             className="font-mono"
           />
-          <p className="text-xs text-muted-foreground mt-1">向团队空间管理员索要邀请码</p>
+          <p className="text-xs text-muted-foreground mt-1">{t("workspaceSwitcher.inviteHint")}</p>
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="outline" onClick={onClose} disabled={loading}>
-            取消
+            {t("common.cancel")}
           </Button>
           <Button onClick={handleJoin} disabled={loading}>
-            {loading ? "加入中..." : "加入"}
+            {loading ? t("workspaceSwitcher.joining") : t("workspaceSwitcher.join")}
           </Button>
         </div>
       </div>
@@ -660,7 +685,7 @@ function EditWorkspaceDialog({
       toast.success(t("workspaceManagement.saveSuccess", "已保存"));
       onSaved(saved);
     } catch (e: any) {
-      toast.error(e?.message || t("workspaceManagement.saveFailed", "保存失败"));
+      toast.error(localizedWorkspaceError(t, e, "workspaceManagement.saveFailed"));
     } finally {
       setLoading(false);
     }
@@ -728,7 +753,7 @@ function DeleteWorkspaceDialog({
       toast.success(t("workspaceManagement.deleteSuccess", "已删除"));
       onDeleted();
     } catch (e: any) {
-      toast.error(e?.message || t("workspaceManagement.deleteFailed", "删除失败"));
+      toast.error(localizedWorkspaceError(t, e, "workspaceManagement.deleteFailed"));
       setLoading(false);
     }
   };
@@ -789,6 +814,7 @@ export function Modal({
    */
   heightClass?: string;
 }) {
+  const { t } = useTranslation();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -825,7 +851,7 @@ export function Modal({
           <button
             onClick={onClose}
             className="p-1 rounded hover:bg-accent"
-            aria-label="关闭"
+            aria-label={t("common.close")}
           >
             <X className="w-4 h-4" />
           </button>

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   Check,
@@ -35,6 +36,7 @@ import {
   type NoteImageExportResult,
 } from "@/lib/noteImageExportCore";
 import { isAndroidNative, isHarmonyNative, openNativeExportUri } from "@/lib/nativeImageSave";
+import "@/components/center-playful.css";
 
 interface ActiveRequest extends NoteImageExportRequestDetail {
   settled: boolean;
@@ -42,114 +44,19 @@ interface ActiveRequest extends NoteImageExportRequestDetail {
 
 function optionClass(active: boolean, disabled = false): string {
   return cn(
-    "relative rounded-xl border p-3 text-left transition-all",
+    "nowen-center-card relative rounded-2xl border p-3.5 text-left",
     active
       ? "border-accent-primary bg-accent-primary/8 ring-1 ring-accent-primary/20"
-      : "border-app-border bg-app-surface hover:border-accent-primary/45 hover:bg-app-hover",
-    disabled && "opacity-45 cursor-not-allowed hover:border-app-border hover:bg-app-surface",
+      : "border-app-border bg-app-hover/25 hover:bg-app-hover/55",
+    disabled && "cursor-not-allowed opacity-45 hover:transform-none hover:border-app-border hover:bg-app-hover/25 hover:shadow-none",
   );
 }
 
-function languageCopy() {
-  const lang = (document.documentElement.lang || navigator.language || "en").toLowerCase();
-  const zh = lang.startsWith("zh");
-  return zh ? {
-    title: "导出笔记图片",
-    subtitle: "基于最终阅读预览生成，保留 Markdown、代码块、表格和图片样式。",
-    format: "图片格式",
-    destination: "保存方式",
-    layout: "超长内容",
-    theme: "导出主题",
-    png: "PNG",
-    pngHint: "默认推荐，清晰无损",
-    jpg: "JPEG",
-    jpgHint: "体积更小，可调质量",
-    svg: "SVG",
-    svgHint: "高级矢量格式",
-    gallery: "保存到相册",
-    galleryHint: "Pictures/Nowen Note",
-    files: "保存到系统文件",
-    filesHint: "打开系统文件选择器",
-    share: "分享到其他 App",
-    shareHint: "微信、QQ、邮件等",
-    download: "下载文件",
-    downloadHint: "保存到浏览器下载目录",
-    auto: "自动",
-    autoHint: "长内容自动分页，避免空白图",
-    long: "长图",
-    longHint: "安全范围内生成一张长图",
-    pages: "分页图片",
-    pagesHint: "按内容块拆成多张图片",
-    current: "跟随当前",
-    light: "浅色",
-    dark: "深色",
-    quality: "JPEG 质量",
-    export: "开始导出",
-    exportAgain: "重新导出",
-    cancel: "取消",
-    close: "关闭",
-    open: "打开结果",
-    copyPath: "复制位置",
-    pdf: "改为导出 PDF",
-    pdfHint: "超长文档也可以使用分页 PDF。",
-    resultTitle: "导出完成",
-    savedAt: "保存位置",
-    pagesCount: "生成文件",
-    warnings: "导出提示",
-    failedAssets: "加载失败的图片/资源",
-    canceled: "已取消保存",
-    failed: "导出失败",
-  } : {
-    title: "Export note as image",
-    subtitle: "Rendered from the final reading preview with Markdown, code, tables and image styling preserved.",
-    format: "Format",
-    destination: "Destination",
-    layout: "Long content",
-    theme: "Theme",
-    png: "PNG",
-    pngHint: "Recommended, lossless",
-    jpg: "JPEG",
-    jpgHint: "Smaller file with quality control",
-    svg: "SVG",
-    svgHint: "Advanced vector format",
-    gallery: "Save to gallery",
-    galleryHint: "Pictures/Nowen Note",
-    files: "Save to Files",
-    filesHint: "Open the system file picker",
-    share: "Share to another app",
-    shareHint: "Messages, mail and more",
-    download: "Download",
-    downloadHint: "Use the browser download folder",
-    auto: "Auto",
-    autoHint: "Paginate when needed to avoid blank canvases",
-    long: "Long image",
-    longHint: "One image when within safe limits",
-    pages: "Paged images",
-    pagesHint: "Split on nearby content blocks",
-    current: "Current",
-    light: "Light",
-    dark: "Dark",
-    quality: "JPEG quality",
-    export: "Export",
-    exportAgain: "Export again",
-    cancel: "Cancel",
-    close: "Close",
-    open: "Open result",
-    copyPath: "Copy location",
-    pdf: "Export PDF instead",
-    pdfHint: "Paged PDF is also available for very long notes.",
-    resultTitle: "Export complete",
-    savedAt: "Saved to",
-    pagesCount: "Files",
-    warnings: "Export notes",
-    failedAssets: "Images/resources that failed to load",
-    canceled: "Save canceled",
-    failed: "Export failed",
-  };
-}
+const COPY_KEYS = ["title","subtitle","format","destination","layout","theme","png","pngHint","jpg","jpgHint","svg","svgHint","gallery","galleryHint","files","filesHint","share","shareHint","download","downloadHint","auto","autoHint","long","longHint","pages","pagesHint","current","light","dark","quality","export","exportAgain","cancel","close","open","copyPath","pdf","pdfHint","resultTitle","savedAt","pagesCount","warnings","failedAssets","canceled","failed"] as const;
+function useLanguageCopy() { const { t } = useTranslation(); return Object.fromEntries(COPY_KEYS.map(key => [key,t(`noteImageExportUi.${key}`)])) as Record<(typeof COPY_KEYS)[number], string>; }
 
 export default function NoteImageExportCenter() {
-  const copy = useMemo(languageCopy, []);
+  const copy = useLanguageCopy();
   const android = isAndroidNative();
   const harmony = isHarmonyNative();
   const defaultDestination = harmony ? "files" : android ? "gallery" : "download";
@@ -324,20 +231,22 @@ export default function NoteImageExportCenter() {
   ];
 
   return createPortal(
-    <div className="fixed inset-0 z-[230] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-sm sm:p-4">
+    <div className="fixed inset-0 z-[230] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:p-4">
       <div
-        className="w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88vh] overflow-hidden rounded-t-2xl sm:rounded-2xl border border-app-border bg-app-elevated shadow-2xl flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        className="nowen-center-surface flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border shadow-2xl sm:max-h-[88vh] sm:max-w-3xl sm:rounded-3xl"
         style={{ paddingBottom: "var(--safe-area-bottom)" }}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="flex items-start justify-between gap-4 px-5 py-4 border-b border-app-border">
-          <div className="flex min-w-0 gap-3">
-            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary">
+        <header className="nowen-center-header flex items-start justify-between gap-4 border-b border-app-border/75 px-5 py-4">
+          <div className="flex min-w-0 gap-3.5">
+            <div className="nowen-center-emblem mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
               <ImageIcon size={20} />
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-tx-primary">{copy.title}</h2>
-              <p className="mt-1 text-xs leading-relaxed text-tx-tertiary">{copy.subtitle}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-tx-tertiary">{copy.subtitle}</p>
               <p className="mt-1 truncate text-xs font-medium text-tx-secondary">{request.note.title || "无标题笔记"}</p>
             </div>
           </div>
@@ -345,7 +254,7 @@ export default function NoteImageExportCenter() {
             type="button"
             onClick={result?.ok ? closeAfterCompletion : closeBeforeCompletion}
             disabled={busy}
-            className="rounded-lg p-2 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
+            className="nowen-center-close rounded-full p-2 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
             aria-label={copy.close}
           >
             <X size={17} />
@@ -355,7 +264,7 @@ export default function NoteImageExportCenter() {
         <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
           {result?.ok ? (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-5">
+              <div className="nowen-center-pop rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-5">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 size={22} className="mt-0.5 shrink-0 text-emerald-500" />
                   <div className="min-w-0 flex-1">
@@ -471,7 +380,7 @@ export default function NoteImageExportCenter() {
 
               <section>
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-tx-tertiary">{copy.theme}</h3>
-                <div className="inline-flex rounded-xl border border-app-border bg-app-surface p-1">
+                <div className="inline-flex rounded-full border border-app-border bg-app-hover/35 p-1">
                   {([
                     ["current", copy.current, FileOutput],
                     ["light", copy.light, Sun],
@@ -483,8 +392,8 @@ export default function NoteImageExportCenter() {
                       onClick={() => setTheme(id)}
                       disabled={busy}
                       className={cn(
-                        "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors",
-                        theme === id ? "bg-app-elevated text-accent-primary shadow-sm" : "text-tx-tertiary hover:text-tx-primary",
+                        "nowen-center-pill flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs",
+                        theme === id ? "bg-app-surface font-medium text-accent-primary shadow-sm" : "text-tx-tertiary hover:text-tx-primary",
                       )}
                     >
                       <Icon size={13} /> {label}
@@ -494,65 +403,65 @@ export default function NoteImageExportCenter() {
               </section>
 
               {busy && progress && (
-                <div className="rounded-xl border border-accent-primary/20 bg-accent-primary/6 p-4">
+                <div className="rounded-2xl border border-accent-primary/25 bg-accent-primary/[0.06] p-4">
                   <div className="flex items-center gap-2 text-sm font-medium text-tx-primary">
                     <Loader2 size={16} className="animate-spin text-accent-primary" />
                     {progress.message}
                   </div>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-app-hover">
-                    <div className="h-full rounded-full bg-accent-primary transition-all" style={{ width: `${progress.total ? Math.max(8, (progress.current / progress.total) * 100) : 12}%` }} />
+                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-app-hover">
+                    <div className="nowen-center-sheen h-full rounded-full bg-accent-primary transition-all" style={{ width: `${progress.total ? Math.max(8, (progress.current / progress.total) * 100) : 12}%` }} />
                   </div>
                 </div>
               )}
 
               {result && !result.ok && !result.canceled && (
-                <div className="rounded-xl border border-red-500/25 bg-red-500/8 p-3 text-sm text-red-600 dark:text-red-400">
+                <div className="rounded-2xl border border-red-500/25 bg-red-500/8 p-3.5 text-sm text-red-600 dark:text-red-400">
                   <div className="font-medium">{copy.failed}</div>
                   <div className="mt-1 break-words text-xs">{result.error || "未知错误"}</div>
                 </div>
               )}
 
-              <button type="button" onClick={handlePdf} disabled={busy} className="flex w-full items-center justify-between rounded-xl border border-app-border bg-app-surface px-3 py-2.5 text-left hover:bg-app-hover disabled:opacity-50">
-                <div className="flex items-center gap-2">
-                  <FileOutput size={16} className="text-tx-tertiary" />
+              <button type="button" onClick={handlePdf} disabled={busy} className="nowen-center-card flex w-full items-center justify-between rounded-2xl border border-dashed border-app-border bg-app-hover/20 px-3.5 py-3 text-left disabled:opacity-50">
+                <div className="flex items-center gap-2.5">
+                  <FileOutput size={16} className="nowen-center-tilt text-tx-tertiary" />
                   <div>
                     <div className="text-xs font-medium text-tx-primary">{copy.pdf}</div>
                     <div className="mt-0.5 text-[11px] text-tx-tertiary">{copy.pdfHint}</div>
                   </div>
                 </div>
-                <ExternalLink size={14} className="text-tx-tertiary" />
+                <ExternalLink size={14} className="nowen-center-nudge text-tx-tertiary" />
               </button>
             </div>
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-app-border px-5 py-3">
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-app-border/75 bg-app-hover/20 px-5 py-3">
           {result?.ok ? (
             <>
               {result.displayPath && (
-                <button type="button" onClick={handleCopyPath} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs text-tx-secondary hover:bg-app-hover">
+                <button type="button" onClick={handleCopyPath} className="nowen-center-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs text-tx-secondary hover:bg-app-hover">
                   <Copy size={14} /> {copy.copyPath}
                 </button>
               )}
               {result.openUri && (
-                <button type="button" onClick={handleOpen} className="inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-2 text-xs text-tx-primary hover:bg-app-hover">
+                <button type="button" onClick={handleOpen} className="nowen-center-pill inline-flex items-center gap-1.5 rounded-full border border-app-border px-3.5 py-2 text-xs text-tx-primary hover:bg-app-hover">
                   <ExternalLink size={14} /> {copy.open}
                 </button>
               )}
-              <button type="button" onClick={() => { setResult(null); setProgress(null); }} className="inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-2 text-xs text-tx-primary hover:bg-app-hover">
+              <button type="button" onClick={() => { setResult(null); setProgress(null); }} className="nowen-center-pill inline-flex items-center gap-1.5 rounded-full border border-app-border px-3.5 py-2 text-xs text-tx-primary hover:bg-app-hover">
                 <FileImage size={14} /> {copy.exportAgain}
               </button>
-              <button type="button" onClick={closeAfterCompletion} className="rounded-lg bg-accent-primary px-4 py-2 text-xs font-medium text-white hover:opacity-90">
+              <button type="button" onClick={closeAfterCompletion} className="nowen-center-pill rounded-full bg-accent-primary px-5 py-2 text-xs font-medium text-white shadow-sm hover:opacity-95">
                 {copy.close}
               </button>
             </>
           ) : (
             <>
-              <button type="button" onClick={closeBeforeCompletion} disabled={busy} className="rounded-lg px-4 py-2 text-sm text-tx-secondary hover:bg-app-hover disabled:opacity-40">
+              <button type="button" onClick={closeBeforeCompletion} disabled={busy} className="nowen-center-pill rounded-full border border-app-border px-4 py-2 text-sm text-tx-secondary hover:bg-app-hover disabled:opacity-40">
                 {copy.cancel}
               </button>
-              <button type="button" onClick={handleExport} disabled={busy} className="inline-flex min-w-28 items-center justify-center gap-2 rounded-lg bg-accent-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-55">
-                {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+              <button type="button" onClick={handleExport} disabled={busy} className="nowen-center-pill inline-flex min-w-28 items-center justify-center gap-2 rounded-full bg-accent-primary px-5 py-2 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-55">
+                {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} className="nowen-center-tilt" />}
                 {copy.export}
               </button>
             </>

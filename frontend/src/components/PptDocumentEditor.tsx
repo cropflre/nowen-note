@@ -8,6 +8,8 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   ArrowDown,
   ArrowLeft,
@@ -73,6 +75,10 @@ function layoutLabel(layout: PptLayoutId): string {
   return PPT_LAYOUTS.find((l) => l.id === layout)?.label || "标题与要点";
 }
 
+function displayLayoutLabel(t: TFunction, layout: PptLayoutId): string {
+  return t(`pptEditor.layouts.${layout}`);
+}
+
 function SlideCanvasView({
   slide,
   slideIndex,
@@ -92,6 +98,7 @@ function SlideCanvasView({
   onPatchSlide?: (patch: Partial<PptSlide>) => void;
   onPickImage?: () => void;
 }) {
+  const { t } = useTranslation();
   const theme = PPT_THEMES[themeId] || PPT_THEMES["classic-light"];
   const styleVars = {
     "--ppt-bg": theme.bg,
@@ -132,7 +139,7 @@ function SlideCanvasView({
     return (
       <div className="flex flex-col gap-2 min-h-0 flex-1 overflow-y-auto pr-1">
         {items.length === 0 && !canEdit && (
-          <p className="text-sm opacity-60">（暂无要点）</p>
+          <p className="text-sm opacity-60">{t("pptEditor.emptyBullets")}</p>
         )}
         {items.map((item, idx) => (
           <div key={`${listKey}-${idx}`} className="flex items-start gap-2">
@@ -146,8 +153,8 @@ function SlideCanvasView({
                 <input
                   type="text"
                   value={item}
-                  aria-label={`${labelPrefix}第 ${idx + 1} 条`}
-                  placeholder="输入要点内容，回车新增下一条…"
+                  aria-label={t("pptEditor.bulletLabel", { prefix: labelPrefix, index: idx + 1 })}
+                  placeholder={t("pptEditor.bulletPlaceholder")}
                   onChange={(e) => updateBullet(listKey, idx, e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -163,7 +170,7 @@ function SlideCanvasView({
                 <button
                   type="button"
                   onClick={() => removeBullet(listKey, idx)}
-                  aria-label={`删除${labelPrefix}第 ${idx + 1} 条`}
+                  aria-label={t("pptEditor.deleteBullet", { prefix: labelPrefix, index: idx + 1 })}
                   className="mt-0.5 rounded p-1 opacity-55 hover:opacity-100 focus-visible:opacity-100"
                   style={{ color: theme.muted }}
                 >
@@ -185,7 +192,7 @@ function SlideCanvasView({
             style={{ background: theme.accentSoft, color: theme.accent }}
           >
             <Plus size={13} />
-            添加要点
+            {t("pptEditor.addBullet")}
           </button>
         )}
       </div>
@@ -207,14 +214,14 @@ function SlideCanvasView({
             <input
               type="text"
               value={slide.title}
-              aria-label="封面主标题"
-              placeholder="输入演示文稿主标题"
+              aria-label={t("pptEditor.coverTitle")}
+              placeholder={t("pptEditor.coverTitlePlaceholder")}
               onChange={(e) => onPatchSlide?.({ title: e.target.value })}
               className="ppt-slide-input text-center text-2xl sm:text-4xl font-bold px-2 py-1"
             />
           ) : (
             <h1 className={presenting ? "text-4xl sm:text-5xl font-bold leading-tight" : "text-2xl sm:text-4xl font-bold leading-tight"}>
-              {slide.title || "演示文稿标题"}
+              {slide.title || t("pptEditor.presentationTitle")}
             </h1>
           )}
           <div className="h-1 w-24 rounded-full" style={{ background: theme.accent }} aria-hidden="true" />
@@ -222,8 +229,8 @@ function SlideCanvasView({
             <input
               type="text"
               value={slide.subtitle || ""}
-              aria-label="封面副标题"
-              placeholder="输入副标题、汇报人或日期"
+              aria-label={t("pptEditor.coverSubtitle")}
+              placeholder={t("pptEditor.coverSubtitlePlaceholder")}
               onChange={(e) => onPatchSlide?.({ subtitle: e.target.value })}
               className="ppt-slide-input text-center text-sm sm:text-lg px-2 py-1"
               style={{ color: theme.muted }}
@@ -243,16 +250,16 @@ function SlideCanvasView({
                 <input
                   type="text"
                   value={slide.title}
-                  aria-label="章节标题"
-                  placeholder="输入章节标题"
+                  aria-label={t("pptEditor.sectionTitle")}
+                  placeholder={t("pptEditor.sectionTitlePlaceholder")}
                   onChange={(e) => onPatchSlide?.({ title: e.target.value })}
                   className="ppt-slide-input text-2xl sm:text-4xl font-bold px-2 py-1"
                 />
                 <input
                   type="text"
                   value={slide.subtitle || ""}
-                  aria-label="章节副标题"
-                  placeholder="输入章节引导说明（可选）"
+                  aria-label={t("pptEditor.sectionSubtitle")}
+                  placeholder={t("pptEditor.sectionSubtitlePlaceholder")}
                   onChange={(e) => onPatchSlide?.({ subtitle: e.target.value })}
                   className="ppt-slide-input text-sm sm:text-lg px-2 py-1"
                   style={{ color: theme.muted }}
@@ -278,8 +285,8 @@ function SlideCanvasView({
             <input
               type="text"
               value={slide.title}
-              aria-label="幻灯片标题"
-              placeholder="标题（如：核心观点）"
+              aria-label={t("pptEditor.slideTitle")}
+              placeholder={t("pptEditor.quoteTitlePlaceholder")}
               onChange={(e) => onPatchSlide?.({ title: e.target.value })}
               className="ppt-slide-input text-lg sm:text-xl font-bold px-1.5 py-0.5"
               style={{ color: theme.accent }}
@@ -297,8 +304,8 @@ function SlideCanvasView({
               <>
                 <textarea
                   value={slide.quote || ""}
-                  aria-label="引用正文"
-                  placeholder="输入要突出的核心观点或引言…"
+                  aria-label={t("pptEditor.quoteBody")}
+                  placeholder={t("pptEditor.quotePlaceholder")}
                   rows={3}
                   onChange={(e) => onPatchSlide?.({ quote: e.target.value })}
                   className="ppt-slide-textarea text-center text-lg sm:text-2xl italic leading-relaxed px-2 py-1 resize-none"
@@ -306,8 +313,8 @@ function SlideCanvasView({
                 <input
                   type="text"
                   value={slide.quoteAuthor || ""}
-                  aria-label="引用出处或署名"
-                  placeholder="—— 出处 / 署名"
+                  aria-label={t("pptEditor.quoteSource")}
+                  placeholder={t("pptEditor.quoteSourcePlaceholder")}
                   onChange={(e) => onPatchSlide?.({ quoteAuthor: e.target.value })}
                   className="ppt-slide-input text-right text-sm sm:text-base px-2 py-0.5"
                   style={{ color: theme.muted }}
@@ -333,8 +340,8 @@ function SlideCanvasView({
             <input
               type="text"
               value={slide.title}
-              aria-label="幻灯片标题"
-              placeholder="输入页面标题"
+              aria-label={t("pptEditor.slideTitle")}
+              placeholder={t("pptEditor.pageTitlePlaceholder")}
               onChange={(e) => onPatchSlide?.({ title: e.target.value })}
               className="ppt-slide-input text-xl sm:text-2xl font-bold px-1.5 py-0.5 shrink-0"
             />
@@ -348,7 +355,7 @@ function SlideCanvasView({
               className="rounded-lg p-3.5 border flex flex-col gap-2 min-h-0"
               style={{ background: theme.surface, borderColor: theme.border }}
             >
-              {renderBulletList("bullets", "左栏要点")}
+              {renderBulletList("bullets", t("pptEditor.leftBullets"))}
             </div>
             <div
               className="rounded-lg p-3.5 border flex flex-col gap-2 min-h-0"
@@ -358,8 +365,8 @@ function SlideCanvasView({
                 <input
                   type="text"
                   value={slide.rightTitle || ""}
-                  aria-label="右栏标题"
-                  placeholder="右栏标题（可选）"
+                  aria-label={t("pptEditor.rightTitle")}
+                  placeholder={t("pptEditor.rightTitlePlaceholder")}
                   onChange={(e) => onPatchSlide?.({ rightTitle: e.target.value })}
                   className="ppt-slide-input text-sm sm:text-base font-semibold px-1.5 py-0.5 shrink-0"
                   style={{ color: theme.accent }}
@@ -369,7 +376,7 @@ function SlideCanvasView({
                   {slide.rightTitle}
                 </h3>
               ) : null}
-              {renderBulletList("rightBullets", "右栏要点")}
+              {renderBulletList("rightBullets", t("pptEditor.rightBullets"))}
             </div>
           </div>
         </div>
@@ -379,8 +386,8 @@ function SlideCanvasView({
             <input
               type="text"
               value={slide.title}
-              aria-label="幻灯片标题"
-              placeholder="输入图文页标题"
+              aria-label={t("pptEditor.slideTitle")}
+              placeholder={t("pptEditor.textImageTitlePlaceholder")}
               onChange={(e) => onPatchSlide?.({ title: e.target.value })}
               className="ppt-slide-input text-xl sm:text-2xl font-bold px-1.5 py-0.5 shrink-0"
             />
@@ -391,7 +398,7 @@ function SlideCanvasView({
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 min-h-0">
             <div className="flex flex-col min-h-0">
-              {renderBulletList("bullets", "要点")}
+              {renderBulletList("bullets", t("pptEditor.bullets"))}
             </div>
             <div
               className="rounded-lg border flex flex-col items-center justify-center p-2 gap-2 overflow-hidden min-h-0"
@@ -401,7 +408,7 @@ function SlideCanvasView({
                 <>
                   <img
                     src={slide.imageUrl}
-                    alt={slide.imageAlt || slide.title || "幻灯片配图"}
+                    alt={slide.imageAlt || slide.title || t("pptEditor.imageAltDefault")}
                     className="max-h-full max-w-full object-contain rounded flex-1 min-h-0"
                   />
                   {canEdit && (
@@ -409,8 +416,8 @@ function SlideCanvasView({
                       <input
                         type="text"
                         value={slide.imageAlt || ""}
-                        aria-label="图片替代文本"
-                        placeholder="图片说明（无障碍替代文本）"
+                        aria-label={t("pptEditor.imageAlt")}
+                        placeholder={t("pptEditor.imageAltPlaceholder")}
                         onChange={(e) => onPatchSlide?.({ imageAlt: e.target.value })}
                         className="ppt-slide-input text-xs px-1.5 py-0.5 flex-1"
                         style={{ color: theme.muted }}
@@ -421,12 +428,12 @@ function SlideCanvasView({
                         className="rounded px-2 py-0.5 text-xs shrink-0"
                         style={{ background: theme.accentSoft, color: theme.accent }}
                       >
-                        更换
+                        {t("pptEditor.replaceImage")}
                       </button>
                       <button
                         type="button"
                         onClick={() => onPatchSlide?.({ imageUrl: "", imageAlt: "" })}
-                        aria-label="移除配图"
+                        aria-label={t("pptEditor.removeImage")}
                         className="rounded p-1 shrink-0"
                         style={{ color: theme.muted }}
                       >
@@ -443,10 +450,10 @@ function SlideCanvasView({
                   style={{ color: theme.accent }}
                 >
                   <ImageIcon size={28} />
-                  <span>点击上传或插入配图</span>
+                  <span>{t("pptEditor.uploadImage")}</span>
                 </button>
               ) : (
-                <span className="text-xs opacity-60">（暂无配图）</span>
+                <span className="text-xs opacity-60">{t("pptEditor.emptyImage")}</span>
               )}
             </div>
           </div>
@@ -459,16 +466,16 @@ function SlideCanvasView({
               <input
                 type="text"
                 value={slide.title}
-                aria-label="幻灯片标题"
-                placeholder="输入页面标题"
+                aria-label={t("pptEditor.slideTitle")}
+                placeholder={t("pptEditor.pageTitlePlaceholder")}
                 onChange={(e) => onPatchSlide?.({ title: e.target.value })}
                 className="ppt-slide-input text-xl sm:text-2xl font-bold px-1.5 py-0.5 shrink-0"
               />
               <input
                 type="text"
                 value={slide.subtitle || ""}
-                aria-label="页面副标题"
-                placeholder="副标题或摘要说明（可选）"
+                aria-label={t("pptEditor.pageSubtitle")}
+                placeholder={t("pptEditor.pageSubtitlePlaceholder")}
                 onChange={(e) => onPatchSlide?.({ subtitle: e.target.value })}
                 className="ppt-slide-input text-xs sm:text-sm px-1.5 py-0.5 shrink-0"
                 style={{ color: theme.muted }}
@@ -498,13 +505,13 @@ function SlideCanvasView({
                 : undefined
             }
           >
-            {renderBulletList("bullets", "要点")}
+            {renderBulletList("bullets", t("pptEditor.bullets"))}
           </div>
         </div>
       )}
 
       <div className="ppt-slide-footer">
-        <span>{layoutLabel(slide.layout)}</span>
+        <span>{displayLayoutLabel(t, slide.layout)}</span>
         <span>
           {slideIndex + 1} / {totalSlides}
         </span>
@@ -524,6 +531,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   },
   ref,
 ) {
+  const { t } = useTranslation();
   const [title, setTitle] = useState(note.title || "");
   const [deck, setDeck] = useState<PptDeckIR>(() => parsePptDeckJson(note.content, note.title));
   const [activeIndex, setActiveIndex] = useState(0);
@@ -723,11 +731,11 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     const headings: NoteEditorHeading[] = deck.slides.map((s, idx) => ({
       id: `ppt-slide-${s.id}`,
       level: s.layout === "cover" || s.layout === "section" ? 1 : 2,
-      text: `${idx + 1}. ${s.title || layoutLabel(s.layout)}`,
+      text: `${idx + 1}. ${s.title || displayLayoutLabel(t, s.layout)}`,
       pos: idx,
     }));
     onHeadingsChange(headings);
-  }, [deck.slides, onHeadingsChange]);
+  }, [deck.slides, onHeadingsChange, t]);
 
   useEffect(() => {
     onEditorReady?.((pos: number) => {
@@ -773,11 +781,11 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           nextSlides.splice(insertAt, 0, created);
           return { ...prev, slides: nextSlides };
         },
-        `已新增第 ${insertAt + 1} 页幻灯片`,
+        t("pptEditor.slideAdded", { index: insertAt + 1 }),
       );
       setActiveIndex(insertAt);
     },
-    [safeActiveIndex, updateDeck],
+    [safeActiveIndex, updateDeck, t],
   );
 
   const duplicateCurrentSlide = useCallback(() => {
@@ -794,10 +802,10 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         nextSlides.splice(insertAt, 0, copy);
         return { ...prev, slides: nextSlides };
       },
-      `已复制当前页到第 ${insertAt + 1} 页`,
+      t("pptEditor.slideCopied", { index: insertAt + 1 }),
     );
     setActiveIndex(insertAt);
-  }, [currentSlide, safeActiveIndex, updateDeck]);
+  }, [currentSlide, safeActiveIndex, updateDeck, t]);
 
   const moveCurrentSlide = useCallback(
     (delta: -1 | 1) => {
@@ -810,16 +818,16 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           nextSlides.splice(target, 0, moved);
           return { ...prev, slides: nextSlides };
         },
-        `已将幻灯片移动至第 ${target + 1} 页`,
+        t("pptEditor.slideMoved", { index: target + 1 }),
       );
       setActiveIndex(target);
     },
-    [deck.slides.length, safeActiveIndex, updateDeck],
+    [deck.slides.length, safeActiveIndex, updateDeck, t],
   );
 
   const deleteCurrentSlide = useCallback(() => {
     if (deck.slides.length <= 1) {
-      toast.info("至少保留一页幻灯片");
+      toast.info(t("pptEditor.minimumSlide"));
       return;
     }
     const nextIdx = Math.max(0, safeActiveIndex - 1);
@@ -828,10 +836,10 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         ...prev,
         slides: prev.slides.filter((_, idx) => idx !== safeActiveIndex),
       }),
-      `已删除第 ${safeActiveIndex + 1} 页幻灯片`,
+      t("pptEditor.slideDeleted", { index: safeActiveIndex + 1 }),
     );
     setActiveIndex(nextIdx);
-  }, [deck.slides.length, safeActiveIndex, updateDeck]);
+  }, [deck.slides.length, safeActiveIndex, updateDeck, t]);
 
   const toggleHighContrast = () => {
     setHighContrast((prev) => {
@@ -842,9 +850,9 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         // ignore
       }
       if (next) {
-        updateDeck((d) => ({ ...d, theme: "high-contrast" }), "已开启无障碍高对比模式");
+        updateDeck((d) => ({ ...d, theme: "high-contrast" }), t("pptEditor.highContrastEnabled"));
       } else {
-        setLiveStatus("已关闭无障碍高对比模式");
+        setLiveStatus(t("pptEditor.highContrastDisabled"));
       }
       return next;
     });
@@ -890,11 +898,11 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     setBusyAction("import");
     try {
       const parsed = await parsePptx(file);
-      updateDeck(() => parsed, `已导入 ${parsed.slides.length} 页幻灯片`);
+      updateDeck(() => parsed, t("pptEditor.slidesImported", { count: parsed.slides.length }));
       setActiveIndex(0);
-      toast.success(`已导入 ${parsed.slides.length} 页幻灯片`);
+      toast.success(t("pptEditor.slidesImported", { count: parsed.slides.length }));
     } catch (err) {
-      toast.error((err instanceof Error && err.message) || "导入 PPTX 失败");
+      toast.error((err instanceof Error && err.message) || t("pptEditor.importFailed"));
     } finally {
       setBusyAction(null);
     }
@@ -905,9 +913,9 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     setBusyAction("export");
     try {
       await exportPptDeckToFile(deckRef.current, titleRef.current || "演示文稿");
-      toast.success("已导出 .pptx 文件");
+      toast.success(t("pptEditor.exported"));
     } catch (err) {
-      toast.error((err instanceof Error && err.message) || "导出 PPTX 失败");
+      toast.error((err instanceof Error && err.message) || t("pptEditor.exportFailed"));
     } finally {
       setBusyAction(null);
     }
@@ -927,7 +935,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         imageUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result || ""));
-          reader.onerror = () => reject(new Error("读取图片失败"));
+          reader.onerror = () => reject(new Error(t("pptEditor.imageReadFailed")));
           reader.readAsDataURL(file);
         });
       }
@@ -936,9 +944,9 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         imageUrl,
         imageAlt: file.name.replace(/\.[^.]+$/, ""),
       });
-      toast.success("已插入配图");
+      toast.success(t("pptEditor.imageInserted"));
     } catch (err) {
-      toast.error((err instanceof Error && err.message) || "插入图片失败");
+      toast.error((err instanceof Error && err.message) || t("pptEditor.imageInsertFailed"));
     } finally {
       setBusyAction(null);
     }
@@ -950,11 +958,11 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       title: titleRef.current || "演示文稿",
       theme: deckRef.current.theme,
     });
-    updateDeck(() => generated, `已从大纲生成 ${generated.slides.length} 页幻灯片`);
+    updateDeck(() => generated, t("pptEditor.generatedFromOutline", { count: generated.slides.length }));
     setActiveIndex(0);
     setShowOutlineModal(false);
     setOutlineDraft("");
-    toast.success(`已生成 ${generated.slides.length} 页幻灯片`);
+    toast.success(t("pptEditor.slidesGenerated", { count: generated.slides.length }));
   };
 
   const totalTextCount = useMemo(() => extractPptPlainText(deck).length, [deck]);
@@ -977,7 +985,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       />
 
       {/* 紧凑双行工具栏 */}
-      <div className="ppt-toolbar" role="toolbar" aria-label="PPT 演示文稿工具栏">
+      <div className="ppt-toolbar" role="toolbar" aria-label={t("pptEditor.toolbar")}>
         <div className="ppt-toolbar-row">
           <div className="ppt-toolbar-group">
             <span className="ppt-badge">
@@ -991,10 +999,10 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
                   className="ppt-btn"
                   disabled={Boolean(busyAction)}
                   onClick={() => void handleImportPptx()}
-                  title="导入 .pptx 文件"
+                  title={t("pptEditor.importTitle")}
                 >
                   {busyAction === "import" ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                  导入
+                  {t("pptEditor.import")}
                 </button>
                 <button
                   type="button"
@@ -1002,10 +1010,10 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
                   disabled={Boolean(busyAction)}
                   onClick={() => setShowOutlineModal((v) => !v)}
                   aria-expanded={showOutlineModal}
-                  title="粘贴 Markdown 或大纲一键生成多页幻灯片"
+                  title={t("pptEditor.outlineGenerateTitle")}
                 >
                   <Sparkles size={14} />
-                  大纲生成
+                  {t("pptEditor.outlineGenerate")}
                 </button>
               </>
             )}
@@ -1014,45 +1022,45 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               className="ppt-btn"
               disabled={Boolean(busyAction)}
               onClick={() => void handleExportPptx()}
-              title="导出标准 .pptx 文件（PowerPoint / WPS 可直接编辑）"
+              title={t("pptEditor.exportTitle")}
             >
               {busyAction === "export" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-              导出 PPTX
+              {t("pptEditor.export")}
             </button>
             <button
               type="button"
               className="ppt-btn"
               onClick={() => window.print()}
-              title="打印或另存为 PDF"
+              title={t("pptEditor.printTitle")}
             >
               <Printer size={14} />
-              打印/PDF
+              {t("pptEditor.print")}
             </button>
             <button
               type="button"
               className="ppt-btn ppt-btn-primary"
               onClick={() => setPresenting(true)}
-              title="全屏放映（快捷键 F5）"
+              title={t("pptEditor.presentTitle")}
             >
               <Play size={14} />
-              放映
+              {t("pptEditor.present")}
             </button>
           </div>
 
           <div className="ppt-toolbar-group">
             <select
-              aria-label="选择演示文稿主题"
+              aria-label={t("pptEditor.chooseTheme")}
               className="ppt-select ppt-select-theme"
               value={deck.theme}
               disabled={!editable}
               onChange={(e) => {
                 const nextTheme = e.target.value as PptThemeId;
-                updateDeck((prev) => ({ ...prev, theme: nextTheme }), `已切换主题：${PPT_THEMES[nextTheme].label}`);
+                updateDeck((prev) => ({ ...prev, theme: nextTheme }), t("pptEditor.themeChanged", { theme: t(`pptEditor.themes.${nextTheme}`) }));
               }}
             >
               {Object.values(PPT_THEMES).map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.label}
+                  {t(`pptEditor.themes.${item.id}`)}
                 </option>
               ))}
             </select>
@@ -1061,10 +1069,10 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               className={`ppt-btn ${highContrast ? "ppt-btn-active" : ""}`}
               aria-pressed={highContrast}
               onClick={toggleHighContrast}
-              title="切换无障碍大按钮与高对比模式"
+              title={t("pptEditor.accessibilityTitle")}
             >
               <Contrast size={14} />
-              无障碍
+              {t("pptEditor.accessibility")}
             </button>
           </div>
         </div>
@@ -1079,21 +1087,21 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
                   onClick={() => addNewSlide("title-body")}
                 >
                   <Plus size={14} />
-                  新建页
+                  {t("pptEditor.newSlide")}
                 </button>
                 <select
-                  aria-label="选择当前页版式"
+                  aria-label={t("pptEditor.chooseLayout")}
                   className="ppt-select ppt-select-layout"
                   value={currentSlide?.layout || "title-body"}
                   onChange={(e) => {
                     const nextLayout = e.target.value as PptLayoutId;
                     patchCurrentSlide({ layout: nextLayout });
-                    setLiveStatus(`已切换版式：${layoutLabel(nextLayout)}`);
+                    setLiveStatus(t("pptEditor.layoutChanged", { layout: displayLayoutLabel(t, nextLayout) }));
                   }}
                 >
                   {PPT_LAYOUTS.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.label}
+                      {displayLayoutLabel(t, l.id)}
                     </option>
                   ))}
                 </select>
@@ -1102,53 +1110,53 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
                   className="ppt-btn"
                   disabled={safeActiveIndex === 0}
                   onClick={() => moveCurrentSlide(-1)}
-                  aria-label="上移当前幻灯片"
-                  title="上移一页"
+                  aria-label={t("pptEditor.moveUpAria")}
+                  title={t("pptEditor.moveUpTitle")}
                 >
                   <ArrowUp size={14} />
-                  上移
+                  {t("pptEditor.moveUp")}
                 </button>
                 <button
                   type="button"
                   className="ppt-btn"
                   disabled={safeActiveIndex >= deck.slides.length - 1}
                   onClick={() => moveCurrentSlide(1)}
-                  aria-label="下移当前幻灯片"
-                  title="下移一页"
+                  aria-label={t("pptEditor.moveDownAria")}
+                  title={t("pptEditor.moveDownTitle")}
                 >
                   <ArrowDown size={14} />
-                  下移
+                  {t("pptEditor.moveDown")}
                 </button>
                 <button
                   type="button"
                   className="ppt-btn"
                   onClick={duplicateCurrentSlide}
-                  aria-label="复制当前幻灯片"
-                  title="复制当前页"
+                  aria-label={t("pptEditor.copyAria")}
+                  title={t("pptEditor.copyTitle")}
                 >
                   <Copy size={14} />
-                  复制
+                  {t("pptEditor.copy")}
                 </button>
                 <button
                   type="button"
                   className="ppt-btn"
                   disabled={deck.slides.length <= 1}
                   onClick={deleteCurrentSlide}
-                  aria-label="删除当前幻灯片"
-                  title="删除当前页"
+                  aria-label={t("pptEditor.deleteAria")}
+                  title={t("pptEditor.deleteTitle")}
                 >
                   <Trash2 size={14} />
-                  删除
+                  {t("pptEditor.delete")}
                 </button>
                 <button
                   type="button"
                   className="ppt-btn"
                   disabled={Boolean(busyAction)}
                   onClick={() => imageInputRef.current?.click()}
-                  title="为当前页插入配图（自动切换为左文右图版式）"
+                  title={t("pptEditor.imageTitle")}
                 >
                   <ImageIcon size={14} />
-                  配图
+                  {t("pptEditor.image")}
                 </button>
               </>
             )}
@@ -1162,7 +1170,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               onClick={() => setShowNotes((v) => !v)}
             >
               <StickyNote size={14} />
-              演讲者备注
+              {t("pptEditor.speakerNotes")}
             </button>
           </div>
         </div>
@@ -1174,13 +1182,13 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-tx-primary">
               <FileText size={14} className="text-accent-primary" />
-              从 Markdown / 大纲一键生成幻灯片（`#` 封面/章节，`##` 新页，`- ` 要点，`&gt;` 引用）
+              {t("pptEditor.outlineHelp")}
             </div>
             <button
               type="button"
               className="ppt-btn"
               onClick={() => setShowOutlineModal(false)}
-              aria-label="关闭大纲生成面板"
+              aria-label={t("pptEditor.closeOutline")}
             >
               <X size={14} />
             </button>
@@ -1188,14 +1196,14 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           <textarea
             value={outlineDraft}
             onChange={(e) => setOutlineDraft(e.target.value)}
-            aria-label="粘贴 Markdown 或大纲文本"
+            aria-label={t("pptEditor.pasteOutline")}
             rows={5}
-            placeholder={"# 项目季度复盘\n产品与研发团队 · 2026 Q4\n\n## 核心成果\n- 完成 Word 与 PPT 原生编辑闭环\n- 团队权限体系升级到 P2\n\n> 聚焦个人与小团队自托管，把体验做到极致"}
+            placeholder={t("pptEditor.outlinePlaceholder")}
             className="w-full rounded-lg border border-app-border bg-app-bg p-2.5 text-xs text-tx-primary outline-none focus:border-accent-primary"
           />
           <div className="flex items-center justify-end gap-2">
             <button type="button" className="ppt-btn" onClick={() => setShowOutlineModal(false)}>
-              取消
+              {t("common.cancel")}
             </button>
             <button
               type="button"
@@ -1203,7 +1211,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               disabled={!outlineDraft.trim()}
               onClick={handleApplyOutline}
             >
-              生成并替换当前幻灯片
+              {t("pptEditor.generateReplace")}
             </button>
           </div>
         </div>
@@ -1212,15 +1220,15 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       {/* 主编辑工作区 */}
       <div className="ppt-workspace">
         {/* 左侧幻灯片大纲列表 */}
-        <aside className="ppt-sidebar" aria-label="幻灯片大纲导航">
+        <aside className="ppt-sidebar" aria-label={t("pptEditor.sidebar")}>
           <div className="ppt-sidebar-header">
-            <span>幻灯片（{deck.slides.length}）</span>
+            <span>{t("pptEditor.slidesCount", { count: deck.slides.length })}</span>
             {editable && (
               <button
                 type="button"
                 className="ppt-btn"
                 onClick={() => addNewSlide("title-body")}
-                aria-label="新增一页幻灯片"
+                aria-label={t("pptEditor.addSlideAria")}
               >
                 <Plus size={14} />
               </button>
@@ -1229,7 +1237,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           <div
             className="ppt-slide-list"
             role="listbox"
-            aria-label="幻灯片列表"
+            aria-label={t("pptEditor.slideList")}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
@@ -1251,9 +1259,9 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               >
                 <div className="ppt-slide-thumb-meta">
                   <span>{String(idx + 1).padStart(2, "0")}</span>
-                  <span>{layoutLabel(slide.layout)}</span>
+                  <span>{displayLayoutLabel(t, slide.layout)}</span>
                 </div>
-                <div className="ppt-slide-thumb-title">{slide.title || "未命名页面"}</div>
+                <div className="ppt-slide-thumb-title">{slide.title || t("pptEditor.untitledSlide")}</div>
               </button>
             ))}
           </div>
@@ -1266,8 +1274,8 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               type="text"
               value={title}
               readOnly={!editable}
-              aria-label="PPT 演示文稿名称"
-              placeholder="请输入 PPT 演示文稿标题"
+              aria-label={t("pptEditor.documentTitle")}
+              placeholder={t("pptEditor.documentTitlePlaceholder")}
               onCompositionStart={() => {
                 composingRef.current = true;
               }}
@@ -1314,14 +1322,14 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           {showNotes && currentSlide && (
             <div className="ppt-notes-bar">
               <label htmlFor="ppt-speaker-notes" className="block text-xs font-medium text-tx-secondary mb-1">
-                第 {safeActiveIndex + 1} 页演讲者备注（导出 .pptx 时同步写入备注页，放映时按 N 键显示）
+                {t("pptEditor.slideNotesLabel", { index: safeActiveIndex + 1 })}
               </label>
               <textarea
                 id="ppt-speaker-notes"
                 value={currentSlide.notes || ""}
                 readOnly={!editable}
                 rows={2}
-                placeholder="输入本页讲解提词或补充说明…"
+                placeholder={t("pptEditor.slideNotesPlaceholder")}
                 onChange={(e) => patchCurrentSlide({ notes: e.target.value })}
                 className="w-full rounded-md border border-app-border bg-app-bg px-2.5 py-1.5 text-xs text-tx-primary outline-none focus:border-accent-primary resize-none"
               />
@@ -1333,9 +1341,9 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       {/* 底部状态栏 */}
       <div className="ppt-statusbar">
         <span>
-          16:9 宽屏 · 第 {safeActiveIndex + 1} / {deck.slides.length} 页 · 字数：{totalTextCount}
+          {t("pptEditor.status", { index: safeActiveIndex + 1, total: deck.slides.length, chars: totalTextCount })}
         </span>
-        <span>快捷键：F5 全屏放映 · 方向键翻页</span>
+        <span>{t("pptEditor.shortcuts")}</span>
       </div>
 
       {/* 全屏放映模式 */}
@@ -1346,10 +1354,10 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             className="ppt-present-overlay"
             role="dialog"
             aria-modal="true"
-            aria-label="PPT 全屏放映模式"
+            aria-label={t("pptEditor.fullscreen")}
           >
             <div className="sr-only" role="status" aria-live="polite">
-              第 {safeActiveIndex + 1} 页，共 {deck.slides.length} 页：{currentSlide.title}
+              {t("pptEditor.slideAnnouncement", { index: safeActiveIndex + 1, total: deck.slides.length, title: currentSlide.title })}
             </div>
 
             <SlideCanvasView
@@ -1363,20 +1371,20 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
             {presentShowNotes && (
               <div className="mt-3 w-full max-w-3xl rounded-lg border border-slate-700 bg-slate-900/95 px-4 py-2.5 text-sm text-slate-200">
-                <div className="text-xs font-semibold text-amber-300 mb-1">演讲者备注</div>
-                <div>{currentSlide.notes?.trim() || "本页暂无备注"}</div>
+                <div className="text-xs font-semibold text-amber-300 mb-1">{t("pptEditor.speakerNotes")}</div>
+                <div>{currentSlide.notes?.trim() || t("pptEditor.emptyNotes")}</div>
               </div>
             )}
 
-            <div className="ppt-present-hud" role="toolbar" aria-label="放映控制栏">
+            <div className="ppt-present-hud" role="toolbar" aria-label={t("pptEditor.presentControls")}>
               <button
                 type="button"
                 disabled={safeActiveIndex === 0}
                 onClick={() => setActiveIndex((idx) => Math.max(0, idx - 1))}
-                aria-label="上一页"
+                aria-label={t("pptEditor.prev")}
               >
                 <ArrowLeft size={15} />
-                上一页
+                {t("pptEditor.prev")}
               </button>
               <span className="px-2 text-xs tabular-nums">
                 {safeActiveIndex + 1} / {deck.slides.length}
@@ -1385,9 +1393,9 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
                 type="button"
                 disabled={safeActiveIndex >= deck.slides.length - 1}
                 onClick={() => setActiveIndex((idx) => Math.min(deck.slides.length - 1, idx + 1))}
-                aria-label="下一页"
+                aria-label={t("pptEditor.next")}
               >
-                下一页
+                {t("pptEditor.next")}
                 <ArrowRight size={15} />
               </button>
               <button
@@ -1396,15 +1404,15 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
                 onClick={() => setPresentShowNotes((v) => !v)}
               >
                 <StickyNote size={14} />
-                备注
+                {t("pptEditor.notes")}
               </button>
               <button
                 type="button"
                 onClick={() => setPresenting(false)}
-                aria-label="退出全屏放映"
+                aria-label={t("pptEditor.exitAria")}
               >
                 <X size={15} />
-                退出 (Esc)
+                {t("pptEditor.exit")}
               </button>
             </div>
           </div>,

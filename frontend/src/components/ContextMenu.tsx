@@ -21,7 +21,7 @@ import { useApp, useAppActions } from "@/store/AppContext";
 import { getLatestContextMenuState } from "@/hooks/useContextMenu";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { api } from "@/lib/api";
-import { exportSingleNote, exportSingleNoteAsImage, exportSingleNoteAsPDF } from "@/lib/exportService";
+import { exportNoteAsImage, exportSingleNote, exportSingleNoteAsHtml, exportSingleNoteAsImage, exportSingleNoteAsPDF } from "@/lib/exportServiceLazy";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Notebook } from "@/types";
@@ -485,7 +485,7 @@ export default function ContextMenu({
   const [moveNoteId, setMoveNoteId] = useState<string | null>(null);
   const [renameNoteId, setRenameNoteId] = useState<string | null>(null);
   const [mobileMenuPath, setMobileMenuPath] = useState<string[]>([]);
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   const latestMenu = getLatestContextMenuState();
   const targetId = latestMenu.targetId;
@@ -504,8 +504,7 @@ export default function ContextMenu({
     !items.some((item) => item.id === "move") &&
     !items.some((item) => item.id === "export_md");
 
-  const isZh = (i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("zh");
-  const renameLabel = isZh ? "重命名" : "Rename";
+  const renameLabel = t("common.rename");
 
   const displayItems = useMemo(() => {
     let nextItems = items;
@@ -729,7 +728,6 @@ export default function ContextMenu({
     if (actionId === "export_html") {
       const toastId = toast.info(t("export.exportingNote", { name: header || t("common.untitledNote") }), 0);
       try {
-        const { exportSingleNoteAsHtml } = await import("@/lib/exportService");
         const saved = await exportSingleNoteAsHtml(currentTargetId);
         toast.dismiss(toastId);
         if (saved) toast.success(t("export.exportComplete"));
@@ -745,7 +743,6 @@ export default function ContextMenu({
       const toastId = toast.info(t("note.exportImageExporting") || "导出中...", 0);
       try {
         const fullNote = await api.getNote(currentTargetId);
-        const { exportNoteAsImage } = await import("@/lib/exportService");
         const ok = await exportNoteAsImage(
           {
             id: fullNote.id,

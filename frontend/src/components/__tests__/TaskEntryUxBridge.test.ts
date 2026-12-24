@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it } from "vitest";
+import i18n from "@/i18n";
 import {
   TASK_ENTRY_HIERARCHY_CSS,
   annotateTaskEntrySurfaces,
 } from "@/components/tasks/TaskEntryUxBridge";
 
 describe("TaskEntryUxBridge", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     document.documentElement.lang = "zh-CN";
     document.body.innerHTML = "";
   });
@@ -25,7 +27,7 @@ describe("TaskEntryUxBridge", () => {
       </main>
     `;
 
-    annotateTaskEntrySurfaces(document);
+    annotateTaskEntrySurfaces(document, i18n.t("taskUiAudit.searchTasks"));
 
     expect(document.querySelector("#search")?.hasAttribute("data-task-search-section")).toBe(true);
     expect(document.querySelector("#create-section")?.hasAttribute("data-task-create-section")).toBe(true);
@@ -45,7 +47,7 @@ describe("TaskEntryUxBridge", () => {
       </main>
     `;
 
-    annotateTaskEntrySurfaces(document);
+    annotateTaskEntrySurfaces(document, i18n.t("taskUiAudit.searchTasks"));
 
     expect(document.querySelector("#create-section")?.hasAttribute("data-task-create-section")).toBe(true);
     expect(document.querySelector("#toolbar")?.hasAttribute("data-task-search-section")).toBe(false);
@@ -65,7 +67,7 @@ describe("TaskEntryUxBridge", () => {
       </main>
     `;
 
-    annotateTaskEntrySurfaces(document);
+    annotateTaskEntrySurfaces(document, i18n.t("taskUiAudit.searchTasks"));
 
     expect(document.querySelector("#create-section")?.hasAttribute("data-task-create-section")).toBe(true);
     expect(document.querySelector("#toolbar")?.hasAttribute("data-task-search-section")).toBe(false);

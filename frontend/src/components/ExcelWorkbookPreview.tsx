@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import type { ExcelCell, ExcelWorkbook } from "@/lib/excelWorkbookFile";
@@ -45,6 +46,7 @@ export default function ExcelWorkbookPreview({
   data: string;
   title?: string;
 }) {
+  const t = useAttachmentTranslator();
   const workbook = useMemo(() => parseWorkbook(data), [data]);
   const sheetList = useMemo(() => {
     const sheets = workbook?.sheets;
@@ -122,7 +124,7 @@ export default function ExcelWorkbookPreview({
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "XLSX 导出失败");
+      toast.error(error instanceof Error ? error.message : t("attachmentUi.xlsxExportFailed"));
     } finally {
       setExporting(false);
     }
@@ -131,7 +133,7 @@ export default function ExcelWorkbookPreview({
   if (!workbook || !current || !grid) {
     return (
       <div className="rounded-xl border border-app-border bg-app-surface p-6 text-sm text-tx-secondary">
-        无法解析该 Excel 工作簿快照。
+        {t("attachmentUi.invalidExcel")}
       </div>
     );
   }
@@ -168,7 +170,7 @@ export default function ExcelWorkbookPreview({
           className="inline-flex items-center gap-1.5 rounded-lg border border-app-border bg-app-surface px-3 py-1 text-xs text-tx-secondary hover:text-tx-primary disabled:opacity-50"
         >
           <Download size={13} />
-          {exporting ? "导出中…" : "导出 XLSX"}
+          {exporting ? t("attachmentUi.exporting") : t("attachmentUi.exportXlsx")}
         </button>
       </div>
 
@@ -217,7 +219,7 @@ export default function ExcelWorkbookPreview({
 
       {grid.truncated ? (
         <p className="text-xs text-tx-tertiary">
-          为保证浏览流畅，仅预览前 {MAX_PREVIEW_ROWS} 行、{MAX_PREVIEW_COLS} 列；点击上方「导出 XLSX」可获取完整工作簿。
+          {t("attachmentUi.workbookLimit", { rows: MAX_PREVIEW_ROWS, cols: MAX_PREVIEW_COLS })}
         </p>
       ) : null}
     </div>

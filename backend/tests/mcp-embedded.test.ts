@@ -136,12 +136,18 @@ test("DCC-006: embedded MCP isolates concurrent credentials, notebook grants and
       });
       const okRes = await probe({ token: tokens.a });
       assert.equal(okRes.status, 200, await okRes.clone().text());
-      assert.deepEqual(await okRes.json(), { ok: true, mode: "server", publicUrl: settings.publicUrl });
+      const details = await okRes.json() as any;
+      assert.equal(details.ok, true);
+      assert.equal(details.mode, "server");
+      assert.equal(details.publicUrl, settings.publicUrl);
+      assert.match(details.protocolVersion, /^\d{4}-\d{2}-\d{2}$/);
+      assert.ok(Number.isInteger(details.toolCount) && details.toolCount > 0);
+      assert.deepEqual(Object.keys(details).sort(), ["mode", "ok", "protocolVersion", "publicUrl", "toolCount"]);
       // 子路径反代配置也能通过内部 /mcp 路由正常完成探测。
       assert.equal((await configure({ ...settings, publicUrl: "https://note.example.com/notes/mcp" })).status, 200);
       const subpathRes = await probe({ token: tokens.a });
       assert.equal(subpathRes.status, 200, await subpathRes.clone().text());
-      assert.deepEqual(await subpathRes.json(), { ok: true, mode: "server", publicUrl: "https://note.example.com/notes/mcp" });
+      assert.deepEqual(await subpathRes.json(), { ...details, publicUrl: "https://note.example.com/notes/mcp" });
       assert.equal((await configure(settings)).status, 200);
       // 权限与安全拒绝用例：PAT 本身不能调用、不能越权探测他人 PAT、格式非法/无权限均被拒。
       assert.equal((await probe({ token: tokens.a }, tokens.a)).status, 403);
@@ -151,7 +157,9 @@ test("DCC-006: embedded MCP isolates concurrent credentials, notebook grants and
       db.prepare("UPDATE api_tokens SET scopes='[]' WHERE id='mcp-token-a'").run();
       const deniedGrant = await probe({ token: tokens.a });
       assert.equal(deniedGrant.status, 422);
-      assert.equal((await deniedGrant.json() as any).code, "grantCheckFailed");
+      const denial = await deniedGrant.json() as any;
+      assert.equal(denial.code, "grantCheckFailed");
+      assert.equal(denial.stage, "grant");
       db.prepare("UPDATE api_tokens SET scopes=? WHERE id='mcp-token-a'").run(JSON.stringify(["notes:read", "notes:write", "notebooks:read", "notebooks:write"]));
     });
     const calls = await Promise.all(Array.from({ length: 12 }, (_, i) => tool(i % 2 ? tokens.a : tokens.b, "nowen_list_notebooks")));

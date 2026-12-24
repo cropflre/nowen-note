@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import appI18n from "@/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -10,6 +12,7 @@ interface NotebookShareJoinViewProps {
 type ShareInfo = Awaited<ReturnType<typeof api.getNotebookShareInfo>>;
 
 export default function NotebookShareJoinView({ token }: NotebookShareJoinViewProps) {
+  useTranslation();
   const [info, setInfo] = useState<ShareInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
@@ -31,7 +34,7 @@ export default function NotebookShareJoinView({ token }: NotebookShareJoinViewPr
       .catch((err: any) => {
         if (cancelled) return;
         if (err?.status === 401) setNeedsLogin(true);
-        else setError(err?.message || "分享链接不可用");
+        else setError(err?.message || appI18n.t("importShareUi.invalidShare"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -45,13 +48,13 @@ export default function NotebookShareJoinView({ token }: NotebookShareJoinViewPr
     setJoining(true);
     try {
       await api.joinNotebookShareLink(token);
-      toast.success("已加入共享笔记本");
+      toast.success(appI18n.t("importShareUi.joinSuccess"));
       window.location.assign("/");
     } catch (err: any) {
       if (err?.status === 401) {
         setNeedsLogin(true);
       } else {
-        toast.error(err?.message || "加入失败");
+        toast.error(err?.message || appI18n.t("importShareUi.joinFailed"));
       }
     } finally {
       setJoining(false);
@@ -71,24 +74,24 @@ export default function NotebookShareJoinView({ token }: NotebookShareJoinViewPr
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-indigo-500/60 to-transparent" />
 
         <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">
-          共享笔记本
+          {appI18n.t("importShareUi.share")}
         </div>
         {loading ? (
-          <div className="py-6 text-center text-sm text-tx-secondary">正在加载...</div>
+          <div className="py-6 text-center text-sm text-tx-secondary">{appI18n.t("importShareUi.loading")}</div>
         ) : needsLogin ? (
           <>
-            <h1 className="text-lg font-bold tracking-tight text-tx-primary mb-2">登录后加入共享笔记本</h1>
-            <p className="text-sm leading-relaxed text-tx-secondary mb-5">这个链接会把笔记本加入到你的账号中。</p>
+            <h1 className="text-lg font-bold tracking-tight text-tx-primary mb-2">{appI18n.t("importShareUi.loginJoin")}</h1>
+            <p className="text-sm leading-relaxed text-tx-secondary mb-5">{appI18n.t("importShareUi.loginHint")}</p>
             <Button
               className="w-full rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500"
               onClick={() => window.location.assign(loginUrl)}
             >
-              去登录
+              {appI18n.t("importShareUi.login")}
             </Button>
           </>
         ) : error ? (
           <>
-            <h1 className="text-lg font-bold tracking-tight text-tx-primary mb-2">链接不可用</h1>
+            <h1 className="text-lg font-bold tracking-tight text-tx-primary mb-2">{appI18n.t("importShareUi.badLink")}</h1>
             <p className="text-sm leading-relaxed text-tx-secondary">{error}</p>
           </>
         ) : info ? (
@@ -102,20 +105,19 @@ export default function NotebookShareJoinView({ token }: NotebookShareJoinViewPr
                   {info.name}
                 </h1>
                 <span className="mt-1 inline-flex rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                  {info.role === "editor" ? "可编辑权限" : "只读权限"}
+                  {info.role === "editor" ? appI18n.t("importShareUi.editor") : appI18n.t("importShareUi.viewer")}
                 </span>
               </div>
             </div>
             <p className="text-sm leading-relaxed text-tx-secondary mb-5">
-              {info.ownerDisplayName || info.ownerUsername} 分享给你，权限为
-              {info.role === "editor" ? "可编辑" : "只读"}。
+              {appI18n.t("importShareUi.sharedBy", { owner: info.ownerDisplayName || info.ownerUsername, role: info.role === "editor" ? appI18n.t("importShareUi.editorShort") : appI18n.t("importShareUi.viewerShort") })}
             </p>
             <Button
               className="w-full rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500"
               onClick={join}
               disabled={joining}
             >
-              {joining ? "正在加入..." : "加入笔记本"}
+              {joining ? appI18n.t("importShareUi.joining") : appI18n.t("importShareUi.join")}
             </Button>
           </>
         ) : null}

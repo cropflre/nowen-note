@@ -1,3 +1,4 @@
+import { changeAppLanguage } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCurrentWorkspace, getServerUrl, SERVER_URL_CHANGED_EVENT } from "@/lib/api.impl";
@@ -13,7 +14,7 @@ import DesktopTaskWidget from "./DesktopTaskWidget";
 type WidgetSession = { workspace: string; pinned: boolean };
 
 export default function DesktopTaskWidgetEntry() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const widgetBridge = getDesktopTaskWidgetBridge();
   const bridge = widgetBridge && "getState" in widgetBridge ? widgetBridge : null;
   const [session, setSession] = useState<WidgetSession | "closed" | null>(null);
@@ -49,7 +50,7 @@ export default function DesktopTaskWidgetEntry() {
           ? { ...previous, workspace: getCurrentWorkspace() }
           : previous);
       } else if (active && event.key === "i18nextLng" && event.newValue) {
-        void i18n.changeLanguage(event.newValue);
+        void changeAppLanguage(event.newValue).catch(error => console.warn("[i18n] window language switch failed", error));
       }
     }
 
@@ -81,7 +82,7 @@ export default function DesktopTaskWidgetEntry() {
       window.removeEventListener("nowen:token-changed", checkSession);
       window.removeEventListener(SERVER_URL_CHANGED_EVENT, endSession);
     };
-  }, [bridge, i18n]);
+  }, [bridge]);
 
   if (!bridge || !session || session === "closed") {
     const closing = !bridge || session === "closed";

@@ -11,9 +11,8 @@ import {
 import { cn } from "@/lib/utils";
 
 export default function SkinSwitcher() {
-  const { i18n } = useTranslation();
+  const { t } = useTranslation();
   const { skin, setSkin } = useSkin();
-  const language = i18n.language.toLowerCase().startsWith("zh") ? "zh" : "en";
   const [mode, setMode] = React.useState<AppAppearanceMode>(() => resolveAppAppearanceMode());
 
   React.useEffect(() => {
@@ -85,10 +84,10 @@ export default function SkinSwitcher() {
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold text-tx-primary">
-                  {item.name[language]}
+                  {t(`skinUi.${item.id}.name`, { defaultValue: item.name.en })}
                 </div>
                 <div className="mt-0.5 line-clamp-2 text-xs leading-5 text-tx-tertiary">
-                  {item.description[language]}
+                  {t(`skinUi.${item.id}.description`, { defaultValue: item.description.en })}
                 </div>
               </div>
               {selected && (

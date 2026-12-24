@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 // AttachmentPdfPreview.tsx —— PDF 附件预览
 //
 // Electron 默认关闭内置 PDF Viewer，且 Chromium 会阻止 sandbox iframe 加载 PDF 插件。
@@ -26,6 +27,7 @@ function toInlineUrl(url: string): string {
 }
 
 export default function AttachmentPdfPreview({ url, filename, heightClass }: Props) {
+  const t = useAttachmentTranslator();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const documentRef = useRef<PDFDocumentProxy | null>(null);
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
@@ -79,7 +81,7 @@ export default function AttachmentPdfPreview({ url, filename, heightClass }: Pro
         }
         if (!cancelled) {
           console.error("[AttachmentPdfPreview] load failed:", reason);
-          setError("PDF 预览加载失败");
+          setError("attachmentUi.pdfLoadFailed");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -130,7 +132,7 @@ export default function AttachmentPdfPreview({ url, filename, heightClass }: Pro
       .catch((reason) => {
         if (!cancelled && reason?.name !== "RenderingCancelledException") {
           console.error("[AttachmentPdfPreview] render failed:", reason);
-          setError("PDF 页面渲染失败");
+          setError("attachmentUi.pdfRenderFailed");
           setDocument(null);
           if (documentRef.current === document) {
             documentRef.current = null;
@@ -154,7 +156,7 @@ export default function AttachmentPdfPreview({ url, filename, heightClass }: Pro
     return (
       <div className={cn("flex items-center justify-center text-tx-tertiary", minHeight)}>
         <Loader2 size={16} className="mr-2 animate-spin" />
-        正在加载 PDF…
+        {t("attachmentUi.pdfLoading")}
       </div>
     );
   }
@@ -163,20 +165,20 @@ export default function AttachmentPdfPreview({ url, filename, heightClass }: Pro
     return (
       <div className={cn("flex flex-col items-center justify-center gap-2 px-6 text-center text-tx-tertiary", minHeight)}>
         <AlertCircle size={20} />
-        <span className="text-xs">{error || "PDF 预览不可用"}</span>
+        <span className="text-xs">{error ? (error.startsWith("attachmentUi.") ? t(error) : error) : t("attachmentUi.pdfUnavailable")}</span>
         <a className="text-xs text-accent-primary hover:underline" href={url} download={filename}>
-          下载原文件
+          {t("attachmentUi.downloadOriginal")}
         </a>
       </div>
     );
   }
 
   return (
-    <div className="flex w-full flex-col bg-zinc-950/5" aria-label={filename || "PDF 预览"}>
+    <div className="flex w-full flex-col bg-zinc-950/5" aria-label={filename || t("attachmentUi.pdfPreview")}>
       <div className="flex h-10 shrink-0 items-center justify-center gap-3 border-b border-app-border bg-app-surface">
         <button
           type="button"
-          aria-label="上一页"
+          aria-label={t("attachmentUi.previousPage")}
           disabled={pageNumber <= 1 || rendering}
           onClick={() => setPageNumber((value) => Math.max(1, value - 1))}
           className="rounded p-1 text-tx-secondary hover:bg-app-hover disabled:cursor-not-allowed disabled:opacity-40"
@@ -188,7 +190,7 @@ export default function AttachmentPdfPreview({ url, filename, heightClass }: Pro
         </span>
         <button
           type="button"
-          aria-label="下一页"
+          aria-label={t("attachmentUi.nextPage")}
           disabled={pageNumber >= document.numPages || rendering}
           onClick={() => setPageNumber((value) => Math.min(document.numPages, value + 1))}
           className="rounded p-1 text-tx-secondary hover:bg-app-hover disabled:cursor-not-allowed disabled:opacity-40"

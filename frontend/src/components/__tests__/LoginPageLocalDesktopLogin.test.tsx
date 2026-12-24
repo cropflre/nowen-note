@@ -21,6 +21,7 @@ const { localHint, completeLocalLoginHint } = vi.hoisted(() => ({
 }));
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => options
     ? `${key} ${options.target || ""} ${options.reason || ""} ${options.date || ""}`
     : key }),
@@ -87,7 +88,8 @@ describe("桌面端本地登录信息提示", () => {
     vi.mocked(resolveWebSocketPathAfterLogin).mockReset().mockResolvedValue(true);
     vi.mocked(setServerUrl).mockClear();
     Object.assign(window, { nowenDesktop: { isDesktop: true } });
-    vi.stubGlobal("scrollTo", vi.fn());
+    // 登录页滚动的是自己的容器；jsdom 没有实现元素滚动，定时器触发时会抛错。
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       token: "token-local",
       refreshToken: "refresh-local",
@@ -486,7 +488,7 @@ describe("桌面完整版登录页：本机入口优先", () => {
     resetLocalAuth = vi.fn(async () => ({ ok: true, token: "recovered", refreshToken: "recovered-refresh", user: localSession.user }));
     onAccountLogin = vi.fn();
     onLogin = vi.fn();
-    vi.stubGlobal("scrollTo", vi.fn());
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       token: "token-password", user: { id: "local", username: "desktop" },
     }), { status: 200, headers: { "Content-Type": "application/json" } })));
@@ -540,6 +542,13 @@ describe("桌面完整版登录页：本机入口优先", () => {
     // 可以再收起，回到只有本机入口的状态
     await click(byText("auth.localEntry.remoteTitle"));
     expect(host.querySelector("form")).toBeNull();
+  });
+
+  it("输入框获得焦点后滚动到登录页的可见区域", async () => {
+    await renderPage();
+    await click(byText("auth.localEntry.remoteTitle"));
+    await act(async () => serverInput()!.focus());
+    await waitFor(() => expect(HTMLElement.prototype.scrollTo).toHaveBeenCalled());
   });
 
   it("记住的是远程服务器时，展开后保留它的地址和账号", async () => {

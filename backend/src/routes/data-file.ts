@@ -22,7 +22,7 @@
  */
 
 import { Hono } from "hono";
-import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
+import { attachmentDeletionRisk, attachmentsKeptFromCleanup } from "../services/attachment-deletion-safety";
 import { autoCleanupAllowedSql } from "../lib/attachmentUploadSource";
 import fs from "fs";
 import path from "path";
@@ -356,7 +356,7 @@ app.post("/cleanup-orphans", (c) => {
 
   // 1) DB 孤儿：attachments 行 noteId 对应的 notes 已不存在。
   //    文件管理手动上传的受保护文件始终跳过，即使历史库里出现悬空 noteId 也不自动删。
-  const dbOrphanRows = (isAdmin
+  const missingNoteRows = (isAdmin
     ? db.prepare(
         `SELECT a.id, a.path, COALESCE(a.size, 0) AS size FROM attachments a
          LEFT JOIN notes n ON n.id = a.noteId
@@ -370,6 +370,8 @@ app.post("/cleanup-orphans", (c) => {
            AND a.userId = ?
            AND ${autoCleanupAllowedSql("a.uploadSource")} AND a.trashedAt IS NULL`,
       ).all(userId)) as { id: string; path: string; size: number }[];
+  const keptMissingNote = attachmentsKeptFromCleanup(db, missingNoteRows.map((r) => r.id));
+  const dbOrphanRows = missingNoteRows.filter((r) => !keptMissingNote.has(r.id));
 
   let dbOrphansRemoved = 0;
   let dbOrphanFilesRemoved = 0;
@@ -452,7 +454,7 @@ app.post("/cleanup-orphans", (c) => {
             AND ${autoCleanupAllowedSql("a.uploadSource")} AND a.trashedAt IS NULL`,
       ).all(userId)) as { id: string; path: string; size: number; createdAt: string }[];
 
-  const contentOrphanRows: { id: string; path: string; size: number }[] = [];
+  const unreferencedRows: { id: string; path: string; size: number }[] = [];
   for (const r of contentCandidates) {
     // 宽限期：刚上传的新附件跳过
     const created = new Date(
@@ -461,8 +463,10 @@ app.post("/cleanup-orphans", (c) => {
     if (Number.isFinite(created) && created > cutoffMs) continue;
     // 引用判定只找附件编号：旧版手机写进正文的是本机路径，不含 `/api/attachments/`。uuid 误判的后果只是少删一个文件。
     if (haystack.includes(r.id)) continue;
-    contentOrphanRows.push({ id: r.id, path: r.path, size: r.size || 0 });
+    unreferencedRows.push({ id: r.id, path: r.path, size: r.size || 0 });
   }
+  const keptUnreferenced = attachmentsKeptFromCleanup(db, unreferencedRows.map((r) => r.id));
+  const contentOrphanRows = unreferencedRows.filter((r) => !keptUnreferenced.has(r.id));
 
   let contentOrphansRemoved = 0;
   let contentOrphanFilesRemoved = 0;

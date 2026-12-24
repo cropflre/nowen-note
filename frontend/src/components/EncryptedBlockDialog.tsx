@@ -3,7 +3,9 @@ import { hasStrongNewPassphrase } from "@/lib/encryptedNotes/passphrasePolicy";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
+import { LockKeyhole, ShieldCheck, X } from "lucide-react";
 import { Button } from "./ui/button";
+import "@/components/center-playful.css";
 import EncryptedNoteRichTextEditor from "./EncryptedNoteRichTextEditor";
 import { runEncryptedContentOperation } from "@/lib/encryptedNotes/workerClient";
 import { EncryptedContentSession } from "@/lib/encryptedNotes/sessionClient";
@@ -138,35 +140,50 @@ export default function EncryptedBlockDialog({ source, initialContent, onCommit,
     }
     onClose();
   }
-  return createPortal(<div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/40 p-4">
-    <section role="dialog" aria-modal="true" aria-label={t("encryptedBlock.ariaDialog")} className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-xl border border-app-border bg-app-bg p-5 shadow-xl">
-      <h2>{initialContent ? t("encryptedBlock.selectedText") : !source ? t("encryptedBlock.insert") : unlocked ? t("encryptedBlock.edit") : t("encryptedBlock.unlockContent")}</h2>
-      {!source && initialContent && <p className="text-xs text-tx-secondary">{t("encryptedBlock.historyHint")}</p>}
-      <p className="text-xs text-tx-secondary">{t(source && !unlocked && onRemoveEncryption ? "encryptedBlock.unlockHint" : "encryptedUi.forgotPassword")}</p>
-      {native && <p role="alert">{t("encryptedUi.nativeUnsupported")}</p>}
-      {source && !envelope && <p role="alert">{t("encryptedBlock.unsupportedContent")}</p>}
-      {error && <p role="alert" className="text-red-500">{error}</p>}
-      {status && <p role="status">{status}</p>}
-      {(!unlocked || isNew) && <form id={passwordFormId} onSubmit={(event) => { event.preventDefault(); if (password) void perform(unlocked); }}>
-        <label>{isNew ? t("encryptedUi.passwordMin") : t("encryptedUi.password")}<input aria-label={t("encryptedUi.password")} type="password" autoComplete={isNew ? "new-password" : "off"} value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} className="w-full rounded border border-app-border bg-app-bg p-2" /></label>
-        {isNew && !lockFailed && <label>{t("encryptedUi.confirmPassword")}<input aria-label={t("encryptedUi.confirmPassword")} type="password" autoComplete="new-password" value={confirmation} disabled={busy} onChange={(event) => setConfirmation(event.target.value)} className="w-full rounded border border-app-border bg-app-bg p-2" /></label>}
-      </form>}
-      {unlocked && initialContent && isNew ? null : unlocked ? format === "markdown"
-        ? <textarea aria-label={t("encryptedBlock.temporaryBody")} value={body} readOnly={!onCommit || busy} onChange={(event) => setBody(event.target.value)} spellCheck={false} className="min-h-48 resize-y rounded border border-app-border bg-app-bg p-3 font-mono" />
-        : <EncryptedNoteRichTextEditor initialContent={initialBody} editable={Boolean(onCommit) && !busy} onChange={setBody} />
-        : <Button type="submit" form={passwordFormId} disabled={native || busy || (!envelope && !lockFailed) || !password}>{busy ? t("encryptedUi.unlocking") : t("encryptedUi.unlock")}</Button>}
-      {canRemove && confirmRemoval ? <>
-        <p role="alert" className="text-sm text-tx-primary">{t("encryptedBlock.removalHint")}</p>
-        <div className="flex flex-wrap gap-2 max-md:[&>button]:min-h-10">
-          <Button autoFocus variant="outline" onClick={() => setConfirmRemoval(false)}>{t("common.cancel")}</Button>
-          <Button onClick={removeEncryption}>{t("encryptedBlock.confirmRemoval")}</Button>
+  const fieldClass = "mt-1.5 h-10 w-full rounded-xl border border-app-border bg-app-bg px-3.5 text-sm text-tx-primary outline-none transition-colors focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/15 disabled:opacity-60";
+  return createPortal(<div className="fixed inset-0 z-[500] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:p-4">
+    <section role="dialog" aria-modal="true" aria-label={t("encryptedBlock.ariaDialog")} className="nowen-center-surface flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border shadow-dialog sm:max-w-2xl sm:rounded-3xl">
+      <header className="flex shrink-0 items-start gap-3 border-b border-app-border/75 px-5 py-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+          {unlocked && source ? <ShieldCheck size={19} /> : <LockKeyhole size={18} />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-semibold text-tx-primary">{initialContent ? t("encryptedBlock.selectedText") : !source ? t("encryptedBlock.insert") : unlocked ? t("encryptedBlock.edit") : t("encryptedBlock.unlockContent")}</h2>
+          <p className="mt-0.5 text-xs leading-5 text-tx-tertiary">{t(source && !unlocked && onRemoveEncryption ? "encryptedBlock.unlockHint" : "encryptedUi.forgotPassword")}</p>
         </div>
-      </> : <div className="flex flex-wrap gap-2 max-md:[&>button]:min-h-10">
-        {unlocked && onCommit && <Button disabled={native || busy || (isNew ? !hasStrongNewPassphrase(password) || password !== confirmation : !cryptoSession.current)} onClick={() => void perform(true)}>{busy ? t("encryptedBlock.encrypting") : initialContent && isNew ? t("encryptedBlock.encrypt") : t("encryptedUi.save")}</Button>}
-        <Button disabled={busy} variant="outline" onClick={close}>{t("encryptedUi.close")}</Button>
-        {canRemove && <Button variant="outline" className="ml-auto" onClick={() => { setError(""); setConfirmRemoval(true); }}>{t("encryptedBlock.removeEncryption")}</Button>}
-      </div>}
-      {!onCommit && <p className="text-xs text-tx-secondary">{t("encryptedUi.readOnly")}</p>}
+        <button type="button" disabled={busy} onClick={close} className="rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-40" aria-label={t("encryptedUi.close")}>
+          <X size={16} />
+        </button>
+      </header>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+        {!source && initialContent && <p className="rounded-xl border border-app-border/80 bg-app-hover/30 px-3.5 py-2 text-xs leading-5 text-tx-secondary">{t("encryptedBlock.historyHint")}</p>}
+        {native && <p role="alert" className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-300">{t("encryptedUi.nativeUnsupported")}</p>}
+        {source && !envelope && <p role="alert" className="rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2 text-xs text-red-500">{t("encryptedBlock.unsupportedContent")}</p>}
+        {error && <p role="alert" className="nowen-center-shake rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2 text-xs text-red-500">{error}</p>}
+        {status && <p role="status" className="rounded-xl border border-app-border/75 bg-app-hover/30 px-3.5 py-2 text-xs text-tx-secondary">{status}</p>}
+        {(!unlocked || isNew) && <form id={passwordFormId} className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (password) void perform(unlocked); }}>
+          <label className="block text-xs font-medium text-tx-secondary">{isNew ? t("encryptedUi.passwordMin") : t("encryptedUi.password")}<input aria-label={t("encryptedUi.password")} type="password" autoComplete={isNew ? "new-password" : "off"} value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} className={fieldClass} /></label>
+          {isNew && !lockFailed && <label className="block text-xs font-medium text-tx-secondary">{t("encryptedUi.confirmPassword")}<input aria-label={t("encryptedUi.confirmPassword")} type="password" autoComplete="new-password" value={confirmation} disabled={busy} onChange={(event) => setConfirmation(event.target.value)} className={fieldClass} /></label>}
+        </form>}
+        {unlocked && initialContent && isNew ? null : unlocked ? format === "markdown"
+          ? <textarea aria-label={t("encryptedBlock.temporaryBody")} value={body} readOnly={!onCommit || busy} onChange={(event) => setBody(event.target.value)} spellCheck={false} className="min-h-48 w-full resize-y rounded-2xl border border-app-border bg-app-bg p-3.5 font-mono text-sm leading-6 outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/15" />
+          : <EncryptedNoteRichTextEditor initialContent={initialBody} editable={Boolean(onCommit) && !busy} onChange={setBody} />
+          : <Button type="submit" form={passwordFormId} className="nowen-press rounded-full px-5" disabled={native || busy || (!envelope && !lockFailed) || !password}>{busy ? t("encryptedUi.unlocking") : t("encryptedUi.unlock")}</Button>}
+        {!onCommit && <p className="text-xs text-tx-secondary">{t("encryptedUi.readOnly")}</p>}
+      </div>
+      <footer className="shrink-0 border-t border-app-border/75 bg-app-hover/20 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3">
+        {canRemove && confirmRemoval ? <div className="space-y-2.5">
+          <p role="alert" className="text-xs leading-5 text-tx-primary">{t("encryptedBlock.removalHint")}</p>
+          <div className="flex flex-wrap gap-2 max-md:[&>button]:min-h-10">
+            <Button autoFocus size="sm" variant="outline" className="nowen-press rounded-full px-4" onClick={() => setConfirmRemoval(false)}>{t("common.cancel")}</Button>
+            <Button size="sm" className="nowen-press rounded-full bg-red-500 px-4 text-white hover:bg-red-500/90" onClick={removeEncryption}>{t("encryptedBlock.confirmRemoval")}</Button>
+          </div>
+        </div> : <div className="flex flex-wrap gap-2 max-md:[&>button]:min-h-10">
+          {unlocked && onCommit && <Button size="sm" className="nowen-press rounded-full px-4" disabled={native || busy || (isNew ? !hasStrongNewPassphrase(password) || password !== confirmation : !cryptoSession.current)} onClick={() => void perform(true)}>{busy ? t("encryptedBlock.encrypting") : initialContent && isNew ? t("encryptedBlock.encrypt") : t("encryptedUi.save")}</Button>}
+          <Button size="sm" disabled={busy} variant="outline" className="nowen-press rounded-full px-4" onClick={close}>{t("encryptedUi.close")}</Button>
+          {canRemove && <Button size="sm" variant="outline" className="nowen-press ml-auto rounded-full px-4 text-red-500 hover:bg-red-500/10" onClick={() => { setError(""); setConfirmRemoval(true); }}>{t("encryptedBlock.removeEncryption")}</Button>}
+        </div>}
+      </footer>
     </section>
   </div>, document.body);
 }

@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 import React, { useMemo, useState } from "react";
 import { Copy, Download, ExternalLink, Film } from "lucide-react";
 import { copyText } from "@/lib/clipboard";
@@ -23,6 +24,7 @@ function getVideoDisplayStyle(orientation: VideoOrientation): React.CSSPropertie
 }
 
 export function MarkdownVideoPreview({ src, title }: MarkdownVideoPreviewProps) {
+  const t = useAttachmentTranslator();
   const [orientation, setOrientation] = useState<VideoOrientation>("unknown");
   const filename = title || "video";
   const media = useAttachmentVideoRenderSource(src);
@@ -31,8 +33,8 @@ export function MarkdownVideoPreview({ src, title }: MarkdownVideoPreviewProps) 
 
   const copyUrl = async () => {
     const ok = await copyText(src);
-    if (ok) toast.success("已复制视频链接");
-    else toast.error("复制失败");
+    if (ok) toast.success(t("attachmentUi.copiedVideoLink"));
+    else toast.error(t("attachmentUi.copyFailed"));
   };
 
   return (
@@ -48,7 +50,7 @@ export function MarkdownVideoPreview({ src, title }: MarkdownVideoPreviewProps) 
             type="button"
             onClick={copyUrl}
             className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
-            title="复制链接"
+            title={t("attachmentUi.copyLink")}
           >
             <Copy size={13} />
           </button>
@@ -57,7 +59,7 @@ export function MarkdownVideoPreview({ src, title }: MarkdownVideoPreviewProps) 
             target="_blank"
             rel="noopener noreferrer"
             className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
-            title="打开"
+            title={t("attachmentUi.open")}
             aria-disabled={!playbackUrl}
             onClick={(event) => { if (!playbackUrl) event.preventDefault(); }}
           >
@@ -67,7 +69,7 @@ export function MarkdownVideoPreview({ src, title }: MarkdownVideoPreviewProps) 
             href={playbackUrl || undefined}
             download={filename}
             className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
-            title="下载"
+            title={t("attachmentUi.download")}
             aria-disabled={!playbackUrl}
             onClick={(event) => { if (!playbackUrl) event.preventDefault(); }}
           >
@@ -92,9 +94,9 @@ export function MarkdownVideoPreview({ src, title }: MarkdownVideoPreviewProps) 
               }
             }}
           >
-            您的浏览器不支持 video 标签。
+            {t("attachmentUi.videoUnsupported")}
           </video>
-          {media.error && <span className="px-3 py-2 text-xs text-amber-300">附件授权失败，请重新打开笔记</span>}
+          {media.error && <span className="px-3 py-2 text-xs text-amber-300">{t("attachmentUi.attachmentAuthFailed")}</span>}
         </div>
       </div>
     </figure>

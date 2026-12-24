@@ -63,7 +63,7 @@ describe("MindMapCenter document mode", () => {
     expect(host.querySelector("h1")?.textContent).toBe("项目脑图");
     expect(host.querySelector("h2")?.textContent).not.toBe("mindMap.title");
     await act(async () => {
-      (host.querySelector('[aria-label="关闭思维导图"]') as HTMLButtonElement).click();
+      (host.querySelector('[aria-label="editorTaskAudit.mindMapEditor4"]') as HTMLButtonElement).click();
     });
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -73,7 +73,7 @@ describe("MindMapCenter document mode", () => {
       root.render(<MindMapCenter routeMindMapId={null} />);
       await Promise.resolve();
     });
-    expect(host.querySelector("h1")?.textContent).toBe("全部脑图");
+    expect(host.querySelector("h1")?.textContent).toBe("mindMapCardI18n.allMaps");
     expect(host.textContent).not.toContain("新建文件夹");
     expect(host.textContent).not.toContain("未分类");
   });
@@ -89,7 +89,7 @@ describe("MindMapCenter document mode", () => {
       root.render(<MindMapCenter routeMindMapId={null} />);
       await Promise.resolve();
     });
-    expect(host.querySelector("h1")?.textContent).toBe("全部脑图");
+    expect(host.querySelector("h1")?.textContent).toBe("mindMapCardI18n.allMaps");
     expect(host.textContent).not.toContain("项目脑图");
   });
 
@@ -108,7 +108,7 @@ describe("MindMapCenter document mode", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await act(async () => {
-      (Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.includes("新建脑图")) as HTMLButtonElement).click();
+      (Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.includes("mindMapCardI18n.newMap")) as HTMLButtonElement).click();
     });
     await act(async () => {
       (Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.includes("mindMap.templateBlank")) as HTMLButtonElement).click();

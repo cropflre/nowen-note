@@ -8,6 +8,7 @@ import type { NoteParentDisplayMeta } from "@/lib/noteParentContext";
 import { NoteCard } from "./NoteCard";
 
 /* ===== 虚拟滚动笔记列表 ===== */
+const MEASURE_GLYPH = "字"; // Hidden CJK sample for measuring row-height, never displayed.
 const OVERSCAN = 8; // 上下额外渲染的条目数
 // 上次量到的文字缩放。系统放大字体时，重新挂载的首帧就按正确行高计算，滚动位置才对得上。
 let measuredTextScale = 1;
@@ -191,7 +192,7 @@ export function VirtualNoteList({
         </div>
       )}
       <div style={{ height: totalHeight, position: "relative" }}>
-        <span ref={textMeasureRef} aria-hidden="true" className="absolute invisible pointer-events-none text-sm leading-normal">字</span>
+        <span ref={textMeasureRef} aria-hidden="true" className="absolute invisible pointer-events-none text-sm leading-normal">{MEASURE_GLYPH}</span>
         <div className="px-2 space-y-1" style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
           {visibleNotes.map((note, visibleIndex) => {
             const resolvedParent = resolveParentLabel

@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import { MarkdownPreview } from "@/components/MarkdownPreview";
 import TiptapEditor from "@/components/TiptapEditor";
@@ -13,6 +14,7 @@ export default function PublicKnowledgeResourceRenderer({
 }: {
   resource: PublicKnowledgeResourceContent;
 }) {
+  const { t } = useTranslation();
   const fakeNote = useMemo<Note | null>(() => {
     if (resource.resourceType !== "note") return null;
     return {
@@ -117,7 +119,7 @@ export default function PublicKnowledgeResourceRenderer({
         </div>
         {truncated && (
           <p className="mt-2 text-xs text-tx-tertiary">
-            为保证公开页性能，当前只展示前 300 行 × 80 列；完整数据仍保存在原表格中。
+            {t("publicNotebook.sheetTruncated")}
           </p>
         )}
       </div>

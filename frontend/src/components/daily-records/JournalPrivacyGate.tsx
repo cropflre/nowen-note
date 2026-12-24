@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { BookOpen, KeyRound, Loader2, RefreshCw } from "lucide-react";
 
 import FolderPasswordDialog from "@/components/FolderPasswordDialog";
@@ -31,6 +32,7 @@ export default function JournalPrivacyGate({
   onUseWorkspace: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   const { prefs } = useUserPreferences();
   const [status, setStatus] = useState<PrivacyStatus | null>(null);
   const [loading, setLoading] = useState(scope.kind === "personal");
@@ -63,9 +65,8 @@ export default function JournalPrivacyGate({
       // Trust the server verdict on initial load: a locally cached token may have
       // become stale after a password change. The API validates passwordVersion.
       setStatus(next);
-    } catch (caughtError: unknown) {
-      const requestError = caughtError as Error & { code?: string };
-      setError(requestError?.message || "读取日记隐私状态失败");
+    } catch {
+      setError("dailyRecords.privacyStatusFailed");
     } finally {
       setLoading(false);
     }
@@ -97,10 +98,10 @@ export default function JournalPrivacyGate({
       <div className="flex min-h-0 flex-1 items-center justify-center bg-gradient-to-br from-app-bg via-app-bg to-rose-500/[0.04] p-6">
         <div className="relative max-w-sm overflow-hidden rounded-[26px] border border-app-border/75 bg-app-surface/90 p-7 text-center shadow-xl backdrop-blur-xl">
           <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-rose-500/55 to-transparent" />
-          <p className="text-sm font-bold text-tx-primary">无法读取日记隐私状态</p>
-          <p className="mt-2 text-xs text-tx-tertiary">{error}</p>
+          <p className="text-sm font-bold text-tx-primary">{t("dailyRecords.privacyCannotRead")}</p>
+          <p className="mt-2 text-xs text-tx-tertiary">{t(error)}</p>
           <button type="button" onClick={() => void load()} className="mt-5 inline-flex items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-bg/85 px-4 py-2 text-xs font-semibold text-tx-secondary shadow-sm transition-all hover:-translate-y-[1px] hover:border-accent-primary/40 hover:text-accent-primary active:translate-y-[0.5px]">
-            <RefreshCw size={13} /> 重试
+            <RefreshCw size={13} /> {t("dailyRecords.privacyRetry")}
           </button>
         </div>
       </div>
@@ -111,7 +112,7 @@ export default function JournalPrivacyGate({
   if (!locked) return <>{children}</>;
 
   const node = status?.rootNodeId
-    ? { id: status.rootNodeId, title: status.title || "个人日记", isPasswordProtected: 1 }
+    ? { id: status.rootNodeId, title: status.title || t("dailyRecords.personalJournal"), isPasswordProtected: 1 }
     : null;
 
   return (
@@ -122,13 +123,13 @@ export default function JournalPrivacyGate({
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/18 via-sky-500/14 to-violet-500/18 text-accent-primary ring-1 ring-inset ring-accent-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_3px_0_rgba(15,23,42,0.08)]">
           <KeyRound size={24} />
         </div>
-        <h2 className="mt-4 text-lg font-bold tracking-tight text-tx-primary">个人日记已锁定</h2>
-        <p className="mt-2 text-sm leading-6 text-tx-tertiary">日记正文、档案与日期列表受“个人日记”目录密码保护。解锁只在当前会话有效。</p>
+        <h2 className="mt-4 text-lg font-bold tracking-tight text-tx-primary">{t("dailyRecords.journalLocked")}</h2>
+        <p className="mt-2 text-sm leading-6 text-tx-tertiary">{t("dailyRecords.journalLockedDescription")}</p>
         <button type="button" onClick={() => setUnlocking(true)} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition-all hover:-translate-y-[1px] hover:from-indigo-500 hover:to-violet-500 active:translate-y-[0.5px]">
-          <BookOpen size={15} /> 解锁日记
+          <BookOpen size={15} /> {t("dailyRecords.unlockJournal")}
         </button>
         {activeWorkspaceId && (
-          <button type="button" onClick={onUseWorkspace} className="mt-3.5 block w-full text-xs font-medium text-tx-tertiary transition-colors hover:text-accent-primary">切换到工作区日志</button>
+          <button type="button" onClick={onUseWorkspace} className="mt-3.5 block w-full text-xs font-medium text-tx-tertiary transition-colors hover:text-accent-primary">{t("dailyRecords.switchWorkspaceJournal")}</button>
         )}
       </div>
 

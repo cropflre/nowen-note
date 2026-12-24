@@ -2,6 +2,8 @@
 import { useSyncExternalStore } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { toast } from "@/lib/toast";
+import i18next from "i18next";
+import { translatePlatformMessage } from "@/lib/platformUiMessages";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 import {
   createHotUpdateController,
@@ -118,7 +120,7 @@ export function createBrowserHotUpdateEnvironment(): HotUpdateEnvironment {
       };
     },
     notify: (kind, message) => {
-      toast[kind](message, 6000);
+      toast[kind](translatePlatformMessage(i18next.t, message), 6000);
     },
     storage: safeStorage(),
     now: () => Date.now(),

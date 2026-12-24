@@ -52,13 +52,24 @@ run() {
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }
-# fetch <URL> <SHA-256> <目录名>：下载、校验并解压到 $work/<目录名>
+# fetch <URL> <SHA-256> <目录名> [备用 URL]：下载、校验并解压到 $work/<目录名>
+# 下载站偶尔会以 200 返回错误内容，curl 的重试识别不出来，所以内容不符时重新下载。
+# 备用地址同样必须与固定的 SHA-256 一致；三次都不符才失败，从不放行未通过校验的文件。
 fetch() {
   file=$work/$(basename "$1")
-  curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 15 --max-time 300 "$1" -o "$file"
-  [ "$(sha256 "$file")" = "$2" ] || { echo "SHA-256 不匹配：$1" >&2; exit 1; }
-  mkdir -p "$work/$3"
-  tar -xf "$file" -C "$work/$3" --strip-components=1
+  for url in "$1" "${4:-$1}" "$1"; do
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 15 --max-time 300 "$url" -o "$file" || continue
+    actual=$(sha256 "$file")
+    if [ "$actual" = "$2" ]; then
+      mkdir -p "$work/$3"
+      tar -xf "$file" -C "$work/$3" --strip-components=1
+      return
+    fi
+    echo "SHA-256 不匹配：$url（$(wc -c < "$file" | tr -d ' ') 字节，实际 $actual）" >&2
+    sleep 5
+  done
+  echo "没有取得通过校验的源码：$1" >&2
+  exit 1
 }
 build_tool() { # 编译期工具（宿主架构，不进安装包）
   fetch "$1" "$2" "$3"
@@ -110,7 +121,8 @@ case "$target" in
   win32-x64)
     run apk apk add --no-cache bash build-base curl mingw-w64-gcc nasm pkgconf tar xz
     cross=x86_64-w64-mingw32
-    fetch "https://zlib.net/fossils/zlib-$ZLIB_VERSION.tar.gz" "$ZLIB_SHA256" zlib
+    fetch "https://zlib.net/fossils/zlib-$ZLIB_VERSION.tar.gz" "$ZLIB_SHA256" zlib \
+      "https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz"
     (cd "$work/zlib" && run zlib-make make -f win32/Makefile.gcc PREFIX="$cross-" libz.a \
       && cp zlib.h zconf.h "$prefix/include/" && cp libz.a "$prefix/lib/")
     build_x264 --host="$cross" --cross-prefix="$cross-" --enable-win32thread

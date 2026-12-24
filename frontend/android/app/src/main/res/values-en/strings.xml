@@ -2,4 +2,35 @@
 <resources>
     <string name="app_name">NowenNote</string>
     <string name="title_activity_main">NowenNote</string>
+    <string name="share_source_other">Other app</string>
+    <string name="share_capture_failed">Failed to read system share</string>
+    <string name="share_pending_failed">Failed to read pending imports</string>
+    <string name="share_upload_failed">Upload failed</string>
+    <string name="share_remaining_files">Remaining files</string>
+    <string name="share_item_limit">You can receive up to %1$d files at a time</string>
+    <string name="share_unsafe_type">Executable files and scripts are not supported for security reasons</string>
+    <string name="share_file_size_limit">File exceeds the 1 GB upload limit</string>
+    <string name="share_temp_directory_failed">Unable to create temporary directory</string>
+    <string name="share_no_readable_stream">The source app did not provide a readable stream</string>
+    <string name="share_executable_blocked">Executable content detected; import blocked</string>
+    <string name="share_dangerous_type">Unsafe file type detected; import blocked</string>
+    <string name="share_permission_denied">The source app did not grant file read permission</string>
+    <string name="share_file_read_failed">Failed to read file</string>
+    <string name="share_upload_cancelled">Upload cancelled</string>
+    <string name="share_invalid_response">Server returned an unreadable response (HTTP %1$d)</string>
+    <string name="share_upload_http_failed">Upload failed (HTTP %1$d)</string>
+    <string name="share_file_missing">Pending file not found</string>
+    <string name="share_file_unimportable">File cannot be imported</string>
+    <string name="share_temp_file_missing">Temporary file is missing</string>
+    <string name="widget_update_failed">Unable to update the home screen tasks widget</string>
+    <string name="media_share_export_title">Share Nowen Note export</string>
+    <string name="media_share_export_label">Nowen Note export</string>
+    <string name="media_save_image_failed">Failed to save image: %1$s</string>
+    <string name="media_picker_failed">Unable to open system file picker: %1$s</string>
+    <string name="media_write_failed">Failed to write selected file: %1$s</string>
+    <string name="media_share_failed">Failed to share exported files: %1$s</string>
+    <string name="media_open_failed">Unable to open exported file: %1$s</string>
+    <string name="media_no_app">No application can open this file</string>
+    <string name="media_no_space">Not enough storage space</string>
+    <string name="media_file_failed">File operation failed: %1$s</string>
 </resources>

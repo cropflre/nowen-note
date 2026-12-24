@@ -10,6 +10,7 @@ import {
 import { applyKnowledgeTreeSort } from "./knowledgeTreeSort";
 import { newLocalId } from "./localRepository";
 import { isMobileLocalMode } from "./mobileLocalMode";
+import { KNOWLEDGE_TREE_SNAPSHOT_REFRESHED } from "./mobileSyncStatus";
 import { ensureMobileLocalMindMapTree } from "./mobileLocalMindMapTree";
 import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeLocalRepository } from "./nativeLocalRepository";
@@ -18,7 +19,6 @@ import { getAccessToken, isSameAuthSession } from "./authSession";
 import { createServerFirstReads, isServerUnavailable } from "./nativeServerFirst";
 import type { TrashItem } from "@/features/trash/trashTypes";
 
-export const KNOWLEDGE_TREE_SNAPSHOT_REFRESHED = "snapshot-refreshed";
 const snapshotTrees = new WeakSet<KnowledgeTreeResponse>();
 
 /** 这份目录来自手机里的快照，不是服务器刚给的；受密码保护的笔记要另行确认。 */

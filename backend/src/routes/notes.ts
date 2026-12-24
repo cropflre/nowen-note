@@ -56,6 +56,7 @@ import { noteTagsRepository, noteVersionsRepository, favoritesRepository, noteYs
 import { rebuildYjsSubdocumentsIfEnabled } from "../services/yjs-subdocuments";
 import { reclaimSpace } from "../lib/reclaimSpace";
 import { buildFtsSearchTerm } from "../lib/searchQuery";
+import { changedNoteListJson } from "../lib/noteListBuckets";
 import { resolveNotebookNoteScopeIds } from "../lib/notebookNoteScope";
 import { resolveKnowledgeTreeNoteScopeIds } from "../lib/knowledgeTreeNoteScope";
 import { TOKEN_NOTEBOOK_SCOPE_HEADER, tokenNotebookScopeFromHeader } from "../services/apiTokenNotebookAccess";
@@ -366,6 +367,15 @@ app.get("/", (c) => {
     params.push(limit);
   }
   const notes = db.prepare(query).all(userId, ...params) as Array<Record<string, unknown>>;
+  // 客户端刷新本地缓存时带上已有的分组标记，只取变化的部分。标记必须按本次可见的结果计算。
+  const listTags = c.req.query("listTags");
+  if (listTags !== undefined && !tokenNotebookScope) {
+    const canView = collectionVisibility(c, "note");
+    const visible = notes.filter((note) => canView(String(note.id), Number(note.isTrashed) === 1));
+    c.header("Cache-Control", "private, no-store");
+    c.header("Content-Type", "application/json; charset=UTF-8");
+    return c.body(changedNoteListJson(visible, listTags));
+  }
   if (useKnowledgeTreeScope && !includeDescendants) {
     return c.json(notes.map((note) => ({ ...note, treeParentId })));
   }

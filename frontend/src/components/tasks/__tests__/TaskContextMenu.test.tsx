@@ -9,7 +9,7 @@ vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: { notebooks: [] }
 vi.mock("@/lib/api", () => ({ api: {} }));
 vi.mock("@/lib/exportService", () => ({ exportSingleNote: vi.fn(), exportSingleNoteAsImage: vi.fn(), exportSingleNoteAsPDF: vi.fn() }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 
 const action = vi.fn();
 const baseTask = { id: "task", title: "Target task", isCompleted: 0, priority: 2, parentId: null, projectId: "project" } as Task;

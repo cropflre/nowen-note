@@ -43,7 +43,7 @@ import { retainAttachmentInTrash } from "../services/attachment-trash";
  *     记录了 noteId + userId，后续需要审计哪位用户上传的附件也可追溯。
  */
 import { Hono } from "hono";
-import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
+import { attachmentDeletionRisk, attachmentsKeptFromCleanup } from "../services/attachment-deletion-safety";
 import { mindmapsByAttachment } from "../services/mindmapAttachments";
 import {
   resolveFileAttachmentAccess,
@@ -1378,15 +1378,10 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
     if (n.content) sources.push(n.content);
   }
   const haystack = sources.join("\n");
-  const companionReferences = db.prepare(`SELECT sourceAttachmentId, variantAttachmentId FROM attachment_media_variants
-    WHERE kind = 'original-motion' AND variantAttachmentId IS NOT NULL`).all() as Array<{ sourceAttachmentId: string; variantAttachmentId: string }>;
   const usedByMaps = mindmapsByAttachment(db);
-  const protectedCompanions = new Set(companionReferences
-    .filter((relation) => haystack.includes(relation.sourceAttachmentId) || usedByMaps.has(relation.sourceAttachmentId))
-    .map((relation) => relation.variantAttachmentId));
 
   const cutoff = Date.now() - graceHours * 3600 * 1000;
-  const contentOrphans: OrphanScanResult["contentOrphans"] = [];
+  const unreferenced: OrphanScanResult["contentOrphans"] = [];
   for (const r of dbRows) {
     if (r.trashedAt) continue;
     // 与「清理未引用文件」同一口径：手动上传和来源未知的文件只能由用户显式删除
@@ -1396,8 +1391,7 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
     if (Number.isFinite(created) && created > cutoff) continue;
     // 引用判定只找附件编号：旧版手机写进正文的是本机路径，不含 `/api/attachments/`。uuid 误判的后果只是少删一个文件。
     if (haystack.includes(r.id) || usedByMaps.has(r.id)) continue;
-    if (protectedCompanions.has(r.id)) continue;
-    contentOrphans.push({
+    unreferenced.push({
       id: r.id,
       filename: r.path,
       bytes: r.size ?? fileSizes.get(r.path) ?? 0,
@@ -1405,6 +1399,8 @@ export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
       createdAt: r.createdAt,
     });
   }
+  const kept = attachmentsKeptFromCleanup(db, unreferenced.map((item) => item.id));
+  const contentOrphans = unreferenced.filter((item) => !kept.has(item.id));
 
   const reclaimableBytes =
     dbOrphans.reduce((s, x) => s + x.bytes, 0) + contentOrphans.reduce((s, x) => s + x.bytes, 0);

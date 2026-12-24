@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 
 import { api } from "@/lib/api";
 import { COMMENTS_CHANGED_EVENT } from "@/lib/noteCommentNavigation";
@@ -560,13 +561,13 @@ function focusCommentAnchor(comment: ShareComment): boolean {
   return false;
 }
 
-function formatCommentTime(value: string): string {
+function formatCommentTime(value: string, t: TFunction, language: string): string {
   const date = new Date(value);
   const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  if (seconds < 60) return "刚刚";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)} 小时前`;
-  return formatAppDateTime(date, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }, undefined, "zh-CN");
+  if (seconds < 60) return t("editorExtra.justNow");
+  if (seconds < 3600) return t("editorExtra.minutesAgo", { count: Math.floor(seconds / 60) });
+  if (seconds < 86_400) return t("editorExtra.hoursAgo", { count: Math.floor(seconds / 3600) });
+  return formatAppDateTime(date, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }, undefined, language);
 }
 
 function CommentThread({
@@ -591,6 +592,7 @@ function CommentThread({
   onResolve: (comment: ShareComment) => void;
 }) {
   const anchor = parseTextCommentAnchor(comment.anchorData);
+  const { t, i18n } = useTranslation();
   const canDelete = canManage || (!!currentUser && comment.userId === currentUser.id);
   return (
     <article
@@ -624,9 +626,9 @@ function CommentThread({
         </div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs font-medium text-tx-primary">
-            {comment.displayName || comment.username || "匿名"}
+            {comment.displayName || comment.username || t("editorExtra.anonymous")}
           </div>
-          <div className="text-[10px] text-tx-tertiary">{formatCommentTime(comment.createdAt)}</div>
+          <div className="text-[10px] text-tx-tertiary">{formatCommentTime(comment.createdAt, t, i18n.resolvedLanguage || i18n.language)}</div>
         </div>
         <div className="flex items-center gap-0.5">
           {canManage && (
@@ -634,7 +636,7 @@ function CommentThread({
               type="button"
               onClick={() => onResolve(comment)}
               className="rounded-md p-1.5 text-tx-tertiary hover:bg-green-500/10 hover:text-green-500"
-              title={comment.isResolved ? "重新打开" : "标记为已解决"}
+              title={comment.isResolved ? t("editorExtra.reopen") : t("editorExtra.resolve")}
             >
               {comment.isResolved ? <CheckCircle2 size={14} /> : <Circle size={14} />}
             </button>
@@ -643,7 +645,7 @@ function CommentThread({
             type="button"
             onClick={() => onReply(comment)}
             className="rounded-md p-1.5 text-tx-tertiary hover:bg-accent-primary/10 hover:text-accent-primary"
-            title="回复"
+            title={t("editorExtra.reply")}
           >
             <Reply size={14} />
           </button>
@@ -652,7 +654,7 @@ function CommentThread({
               type="button"
               onClick={() => onDelete(comment)}
               className="rounded-md p-1.5 text-tx-tertiary hover:bg-red-500/10 hover:text-red-500"
-              title="删除"
+              title={t("editorExtra.delete")}
             >
               <Trash2 size={14} />
             </button>
@@ -668,14 +670,14 @@ function CommentThread({
             return (
               <div key={reply.id} className="rounded-lg bg-app-hover/60 px-2.5 py-2">
                 <div className="flex items-center gap-1.5 text-[11px]">
-                  <span className="font-medium text-tx-primary">{reply.displayName || reply.username || "匿名"}</span>
-                  <span className="text-tx-tertiary">{formatCommentTime(reply.createdAt)}</span>
+                  <span className="font-medium text-tx-primary">{reply.displayName || reply.username || t("editorExtra.anonymous")}</span>
+                  <span className="text-tx-tertiary">{formatCommentTime(reply.createdAt, t, i18n.resolvedLanguage || i18n.language)}</span>
                   {canDeleteReply && (
                     <button
                       type="button"
                       onClick={() => onDelete(reply)}
                       className="ml-auto rounded p-1 text-tx-tertiary hover:text-red-500"
-                      title="删除回复"
+                      title={t("editorExtra.deleteReply")}
                     >
                       <Trash2 size={11} />
                     </button>
@@ -757,7 +759,7 @@ export default function InlineCommentBridge() {
       const data = await api.getNoteComments(noteId);
       if (requestId === loadRequestRef.current) setComments(data);
     } catch (error: any) {
-      if (!quiet) toast.error(error?.message || "加载评论失败");
+      if (!quiet) toast.error(error?.message || t("editorExtra.loadCommentsFailed"));
     } finally {
       if (!quiet && requestId === loadRequestRef.current) setCommentsLoading(false);
     }
@@ -815,7 +817,7 @@ export default function InlineCommentBridge() {
           setCurrentNote(note);
           void loadComments(note.id);
         })
-        .catch((error: any) => toast.error(error?.message || "无法打开评论"));
+        .catch((error: unknown) => toast.error((error instanceof Error && error.message) || t("editorExtra.openCommentFailed")));
       window.setTimeout(() => textareaRef.current?.focus(), 120);
     };
     const onClose = () => closePanel();
@@ -977,7 +979,7 @@ export default function InlineCommentBridge() {
     setActiveCommentId(comment.id);
     setPanelOpen(true);
     const located = focusCommentAnchor(comment);
-    if (!located) toast.warning("原文已修改，无法定位该批注");
+    if (!located) toast.warning(t("editorExtra.quoteMissing"));
   }, []);
 
   const submitComment = useCallback(async () => {
@@ -998,9 +1000,9 @@ export default function InlineCommentBridge() {
         setPendingAnchor(null);
         setActiveCommentId(created.id);
       }
-      toast.success(replyTo ? "回复已发送" : pendingAnchor ? "批注已添加" : "评论已添加");
+      toast.success(replyTo ? t("editorExtra.replySent") : pendingAnchor ? t("editorExtra.annotationAdded") : t("editorExtra.commentAdded"));
     } catch (error: any) {
-      toast.error(error?.message || "评论发送失败");
+      toast.error(error?.message || t("editorExtra.sendFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -1012,9 +1014,9 @@ export default function InlineCommentBridge() {
       await api.deleteNoteComment(currentNote.id, comment.id);
       await loadComments(currentNote.id, true);
       if (activeCommentId === comment.id) setActiveCommentId(null);
-      toast.success("评论已删除");
+      toast.success(t("editorExtra.commentDeleted"));
     } catch (error: any) {
-      toast.error(error?.message || "删除失败");
+      toast.error(error?.message || t("editorExtra.deleteFailed"));
     }
   }, [activeCommentId, currentNote, loadComments]);
 
@@ -1024,7 +1026,7 @@ export default function InlineCommentBridge() {
       const updated = await api.toggleCommentResolved(currentNote.id, comment.id);
       setComments((items) => items.map((item) => item.id === updated.id ? updated : item));
     } catch (error: any) {
-      toast.error(error?.message || "更新状态失败");
+      toast.error(error?.message || t("editorExtra.statusFailed"));
     }
   }, [currentNote]);
 
@@ -1060,7 +1062,7 @@ export default function InlineCommentBridge() {
             type="button"
             className="absolute inset-0 pointer-events-auto bg-black/20 md:hidden"
             onClick={closePanel}
-            aria-label="关闭评论面板"
+            aria-label={t("editorExtra.closeComments")}
           />
           <aside className="nowen-inline-comment-panel pointer-events-auto absolute inset-y-0 right-0 flex min-h-0 w-full flex-col overflow-hidden border-l border-app-border bg-app-elevated shadow-2xl sm:w-[390px]">
             <header className="flex shrink-0 items-center gap-3 border-b border-app-border px-4 py-3">
@@ -1068,23 +1070,23 @@ export default function InlineCommentBridge() {
                 <MessageCircle size={18} />
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-semibold text-tx-primary">评论与批注</h2>
+                <h2 className="text-sm font-semibold text-tx-primary">{t("editorExtra.commentsTitle")}</h2>
                 <p className="truncate text-[11px] text-tx-tertiary">
-                  {currentNote?.title || "当前笔记"} · {unresolvedCount} 条未解决
+                  {currentNote?.title || t("editorExtra.currentNote")} · {t("editorExtra.unresolved", { count: unresolvedCount })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={closePanel}
                 className="rounded-lg p-2 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
-                aria-label="关闭"
+                aria-label={t("editorExtra.close")}
               >
                 <X size={17} />
               </button>
             </header>
 
             <div className="flex shrink-0 items-center justify-between border-b border-app-border px-4 py-2">
-              <span className="text-xs text-tx-tertiary">{topComments.length} 个讨论</span>
+              <span className="text-xs text-tx-tertiary">{t("editorExtra.discussions", { count: topComments.length })}</span>
               <label className="flex cursor-pointer items-center gap-2 text-xs text-tx-secondary">
                 <input
                   type="checkbox"
@@ -1092,7 +1094,7 @@ export default function InlineCommentBridge() {
                   onChange={(event) => setShowResolved(event.target.checked)}
                   className="accent-accent-primary"
                 />
-                显示已解决
+                {t("editorExtra.showResolved")}
               </label>
             </div>
 
@@ -1104,9 +1106,9 @@ export default function InlineCommentBridge() {
               ) : visibleComments.length === 0 ? (
                 <div className="flex h-52 flex-col items-center justify-center text-center">
                   <MessageCircle size={30} className="mb-3 text-tx-tertiary/30" />
-                  <p className="text-sm text-tx-secondary">暂无评论</p>
+                  <p className="text-sm text-tx-secondary">{t("editorExtra.noComments")}</p>
                   <p className="mt-1 max-w-56 text-xs leading-5 text-tx-tertiary">
-                    选中正文后点击批注按钮，或在下方添加整篇笔记评论。
+                    {t("editorExtra.commentHint")}
                   </p>
                 </div>
               ) : (
@@ -1138,7 +1140,7 @@ export default function InlineCommentBridge() {
                 {replyTo && (
                   <div className="mb-2 flex items-center gap-2 rounded-lg bg-app-hover px-2.5 py-1.5 text-xs text-tx-secondary">
                     <Reply size={13} />
-                    <span className="min-w-0 flex-1 truncate">回复 {replyTo.displayName || replyTo.username || "评论"}</span>
+                    <span className="min-w-0 flex-1 truncate">{t("editorExtra.replyTo", { name: replyTo.displayName || replyTo.username || t("editorExtra.comment") })}</span>
                     <button type="button" onClick={() => setReplyTo(null)} className="rounded p-1 hover:bg-app-active">
                       <X size={12} />
                     </button>
@@ -1148,11 +1150,11 @@ export default function InlineCommentBridge() {
                   <div className="mb-2 rounded-lg border-l-2 border-amber-400 bg-amber-400/8 px-2.5 py-2 text-xs text-tx-secondary">
                     <div className="mb-1 flex items-center gap-1.5 font-medium text-amber-600 dark:text-amber-400">
                       <Quote size={12} />
-                      批注选中文字
+                      {t("editorExtra.annotateSelection")}
                     </div>
                     <p className="line-clamp-2 leading-5">{compactAnchorQuote(pendingAnchor, 160)}</p>
                     <button type="button" onClick={() => setPendingAnchor(null)} className="mt-1 text-[11px] text-tx-tertiary hover:text-tx-primary">
-                      改为整篇评论
+                      {t("editorExtra.wholeNoteComment")}
                     </button>
                   </div>
                 )}
@@ -1170,7 +1172,7 @@ export default function InlineCommentBridge() {
                     }}
                     rows={3}
                     maxLength={1000}
-                    placeholder={replyTo ? "输入回复…" : pendingAnchor ? "输入批注…" : "输入评论…"}
+                    placeholder={replyTo ? t("editorExtra.replyInput") : pendingAnchor ? t("editorExtra.annotationInput") : t("editorExtra.commentInput")}
                     className="min-h-[72px] flex-1 resize-none rounded-xl border border-app-border bg-app-bg px-3 py-2 text-sm text-tx-primary outline-none placeholder:text-tx-tertiary focus:border-accent-primary/60"
                   />
                   <button
@@ -1178,7 +1180,7 @@ export default function InlineCommentBridge() {
                     disabled={!composer.trim() || submitting}
                     onClick={() => void submitComment()}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-primary text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-                    title="发送（Ctrl+Enter）"
+                    title={t("editorExtra.send")}
                   >
                     {submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                   </button>
@@ -1187,7 +1189,7 @@ export default function InlineCommentBridge() {
             ) : (
               <footer className="flex shrink-0 items-center gap-2 border-t border-app-border px-4 py-3 text-xs text-tx-tertiary">
                 <AlertTriangle size={14} />
-                当前权限仅允许查看评论
+                {t("editorExtra.commentsReadOnly")}
               </footer>
             )}
           </aside>

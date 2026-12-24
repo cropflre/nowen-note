@@ -14,6 +14,7 @@ export default function McpOAuthConsent({ userId, username }: { userId: string; 
   const [selected, setSelected] = useState<string[]>([]);
   const [allowWrite, setAllowWrite] = useState(false);
   const [write, setWrite] = useState(false);
+  const [extendedRead, setExtendedRead] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const spaces = useMemo(() => groupMcpNotebookOptions(books || []), [books]);
@@ -46,7 +47,7 @@ export default function McpOAuthConsent({ userId, username }: { userId: string; 
     operation.current = controller;
     setBusy(true);
     try {
-      const result = await session.consent({ request, approved, userId, notebookIds: approved ? selected : [],
+      const result = await session.consent({ request, approved, userId, notebookIds: approved ? selected : [], extendedRead: approved && extendedRead,
         writableIds: approved && canWrite && write
           ? books.filter(book => book.canWrite && selected.includes(book.id)).map(book => book.id) : [] }, controller.signal);
       if (controller.signal.aborted) return;
@@ -84,6 +85,7 @@ export default function McpOAuthConsent({ userId, username }: { userId: string; 
                 <input type="checkbox" className="accent-teal-600" checked={selected.includes(book.id)} onChange={event => {
                   setSelected(event.target.checked ? [...selected, book.id] : selected.filter(id => id !== book.id));
                   setWrite(false);
+                  setExtendedRead(false);
                 }}/>
                 <span className="min-w-0 flex-1 break-words">{book.name}</span>
                 <span className="text-xs text-tx-secondary">{t(write && book.canWrite && selected.includes(book.id) ? "mcpConnect.permission.write" : "mcpConnect.permission.read")}</span>
@@ -96,6 +98,11 @@ export default function McpOAuthConsent({ userId, username }: { userId: string; 
             <input type="checkbox" disabled={busy} checked={write} onChange={e => setWrite(e.target.checked)} className="mt-1 accent-teal-600"/>
             {t("mcpConnect.oauth.write", { provider })}
           </label>}
+          <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm leading-6">
+            <input type="checkbox" disabled={busy || !selected.length} checked={extendedRead}
+              onChange={e => setExtendedRead(e.target.checked)} className="mt-1 accent-teal-600"/>
+            <span>{t("mcpConnect.oauth.extendedRead")}</span>
+          </label>
           <div className="mt-6 flex flex-wrap justify-end gap-3 text-sm">
             <button disabled={busy} onClick={() => decide(false)} className="rounded-xl border border-app-border px-4 py-2">{t("mcpConnect.oauth.deny")}</button>
             <button disabled={busy || !selected.length} onClick={() => decide(true)} className="rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-40">

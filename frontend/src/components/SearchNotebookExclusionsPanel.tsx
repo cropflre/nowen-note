@@ -1,3 +1,5 @@
+import { Trans } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, FolderArchive, Loader2, RotateCcw, SearchX } from "lucide-react";
 
@@ -22,6 +24,7 @@ export default function SearchNotebookExclusionsPanel({
   onIncludeExcludedChange,
   onScopeChanged,
 }: Props) {
+  const { t } = useTranslation();
   const { state } = useApp();
   const [data, setData] = useState<SearchNotebookExclusionList | null>(null);
   const [loading, setLoading] = useState(false);
@@ -77,10 +80,10 @@ export default function SearchNotebookExclusionsPanel({
       await includeNotebookInSearch(item.notebookId);
       await reload();
       onScopeChanged();
-      toast.success(`“${item.name}”已重新纳入全局搜索`);
+      toast.success(t("remainingAiUi.restoreSuccess", { name: item.name }));
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "恢复搜索范围失败");
+      toast.error(error?.message || t("remainingAiUi.restoreFailed"));
     } finally {
       setRestoringId(null);
     }
@@ -94,10 +97,10 @@ export default function SearchNotebookExclusionsPanel({
         <div className="flex min-w-0 items-center gap-2 text-xs text-tx-secondary">
           <SearchX size={15} className="shrink-0 text-amber-500" />
           {loading && !data ? (
-            <span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />读取搜索范围…</span>
+            <span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{t("remainingAiUi.readingScope")}</span>
           ) : (
             <span>
-              已跳过 <strong className="font-semibold text-tx-primary">{data?.effectiveNotebookCount || data?.directCount || 0}</strong> 个笔记本
+              <Trans i18nKey="remainingAiUi.excludedCount" values={{ count: data?.effectiveNotebookCount || data?.directCount || 0 }} />
             </span>
           )}
         </div>
@@ -109,14 +112,14 @@ export default function SearchNotebookExclusionsPanel({
               onChange={(event) => onIncludeExcludedChange(event.target.checked)}
               className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
             />
-            本次搜索包含已排除笔记本
+            {t("remainingAiUi.includeExcluded")}
           </label>
           <button
             type="button"
             onClick={() => setExpanded((value) => !value)}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-accent-primary hover:bg-accent-primary/10"
           >
-            管理已排除笔记本
+            {t("remainingAiUi.manageExcluded")}
             {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
         </div>
@@ -125,7 +128,7 @@ export default function SearchNotebookExclusionsPanel({
       {expanded && (
         <div className="border-t border-app-border px-3 py-3 md:px-4">
           <div className="mb-2 text-[11px] leading-5 text-tx-tertiary">
-            排除仅影响你自己的全局全文搜索，不会删除、隐藏或修改这些笔记本。父目录规则默认包含所有子目录。
+            {t("remainingAiUi.excludeHint")}
           </div>
           <div className="space-y-2">
             {(data?.direct || []).map((item) => (
@@ -136,7 +139,7 @@ export default function SearchNotebookExclusionsPanel({
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-tx-primary">{item.icon || "📁"} {item.name}</div>
                   <div className="mt-0.5 truncate text-[11px] text-tx-tertiary" title={paths.get(item.notebookId) || item.name}>
-                    {paths.get(item.notebookId) || item.name} · 包含子目录
+                    {paths.get(item.notebookId) || item.name} · {t("remainingAiUi.includesChildren")}
                   </div>
                 </div>
                 <button
@@ -146,7 +149,7 @@ export default function SearchNotebookExclusionsPanel({
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-accent-primary hover:bg-accent-primary/10 disabled:opacity-40"
                 >
                   {restoringId === item.notebookId ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
-                  重新纳入
+                  {t("remainingAiUi.restore")}
                 </button>
               </div>
             ))}

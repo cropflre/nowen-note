@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import {
   ArrowLeftRight,
@@ -13,7 +14,7 @@ import { navigateToAppPath } from "@/lib/appPathNavigation";
 import { isMobileLocalMode, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 
-const LEGACY_TRANSFER_TRIGGER = 'button[aria-label="跨空间转移笔记"]';
+const LEGACY_TRANSFER_TRIGGER = 'button[data-note-transfer-trigger]';
 const RAIL_MOUNT_ATTRIBUTE = "data-nowen-space-actions-mount";
 const RAIL_ICON_SIZE = 18;
 
@@ -41,32 +42,6 @@ type SpaceActionCopy = {
   publicDescription: string;
   close: string;
 };
-
-function resolveCopy(): SpaceActionCopy {
-  const language = document.documentElement.lang || navigator.language || "en";
-  if (!language.toLowerCase().startsWith("zh")) {
-    return {
-      label: "Spaces",
-      title: "Space actions",
-      description: "Move content or browse public knowledge bases",
-      transferTitle: "Transfer across spaces",
-      transferDescription: "Copy or safely move folders and notes between personal and team spaces",
-      publicTitle: "Public space",
-      publicDescription: "Browse publicly published knowledge bases",
-      close: "Close",
-    };
-  }
-  return {
-    label: "空间",
-    title: "空间操作",
-    description: "管理内容流转与公开知识库",
-    transferTitle: "跨空间转移",
-    transferDescription: "在个人空间和团队空间之间复制或安全移动目录和笔记",
-    publicTitle: "公共空间",
-    publicDescription: "浏览公开发布的知识库",
-    close: "关闭",
-  };
-}
 
 function findRailNavigation(rail: HTMLElement): HTMLElement | null {
   return rail.querySelector<HTMLElement>("[data-nav-rail-navigation]");
@@ -96,7 +71,17 @@ export default function PublicSpaceLauncher() {
   const [railMounts, setRailMounts] = useState<RailMount[]>([]);
   const [panel, setPanel] = useState<OpenPanel | null>(null);
   const legacyTransferTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const copy = useMemo(resolveCopy, []);
+  const { t } = useTranslation();
+  const copy: SpaceActionCopy = {
+    label: t("publicNotebook.spaceLabel"),
+    title: t("publicNotebook.spaceActions"),
+    description: t("publicNotebook.spaceDescription"),
+    transferTitle: t("publicNotebook.transferTitle"),
+    transferDescription: t("publicNotebook.transferDescription"),
+    publicTitle: t("publicNotebook.title"),
+    publicDescription: t("publicNotebook.browsePublished"),
+    close: t("common.close"),
+  };
   const { visible: keyboardVisible } = useKeyboardVisible();
 
   useEffect(() => {

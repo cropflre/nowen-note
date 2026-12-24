@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import zhCN from "@/i18n/locales/zh-CN.json";
+
 const source = readFileSync(
   path.resolve(__dirname, "../TiptapEditor.tsx"),
   "utf8",
@@ -22,7 +24,8 @@ describe("editor layout UX guards (#772)", () => {
     expect(source).toContain('firstLineIndent: 2');
     expect(source).toContain("changeIndent(1)");
     expect(source).toContain("changeIndent(-1)");
-    expect(source).toContain("首2");
+    expect(source).toContain('t("editorExtra.indentShort")');
+    expect(zhCN.editorExtra.indentShort).toBe("首2");
   });
 
   it("keeps desktop table resize and whole-table layout controls", () => {

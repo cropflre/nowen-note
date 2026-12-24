@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import jwt from "jsonwebtoken";
 
 import { JWT_SECRET } from "./auth-security.js";
+import { prepareCached } from "./preparedStatements.js";
 
 const FOLDER_UNLOCK_SECRET = crypto
   .createHmac("sha256", JWT_SECRET)
@@ -128,7 +129,7 @@ export function resolvePasswordAuthorizedNotes(
 
 /** 从起点节点往上，由外到内列出各级带密码的目录节点（含起点自己）。 */
 function listProtectedFolderNodeIds(db: Database.Database, startWhere: string, ...params: unknown[]): string[] {
-  const folders = db.prepare(`
+  const folders = prepareCached(db, `
     WITH RECURSIVE ancestors(id, parentId, resourceType, resourceId) AS (
       SELECT id, parentId, resourceType, resourceId
         FROM knowledge_tree_nodes

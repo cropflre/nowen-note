@@ -36,11 +36,22 @@ export type McpConnectionErrorCode =
   | "accountChanged" | "sessionExpired" | "forbidden" | "unavailable" | "invalidAddress" | "probeFailed"
   | "notNowen" | "toolsMissing" | "grantCheckFailed" | "noNotebook" | "invalidExpiry" | "credentialMissing"
   | "crossOriginBlocked";
+export type McpProbeStage = "initialize" | "tools" | "grant";
 export interface McpProbeResult {
   mode: "direct" | "server";
+  protocolVersion?: string;
+  toolCount?: number;
+}
+function validProbeStage(value: unknown): value is McpProbeStage {
+  return value === "initialize" || value === "tools" || value === "grant";
+}
+function probeMetadata(protocolVersion: unknown, toolCount: unknown) {
+  return typeof protocolVersion === "string" && /^\d{4}-\d{2}-\d{2}$/.test(protocolVersion)
+    && typeof toolCount === "number" && Number.isSafeInteger(toolCount) && toolCount >= 1
+    ? { protocolVersion, toolCount } : {};
 }
 export class McpConnectionError extends Error {
-  constructor(readonly code: McpConnectionErrorCode, message: string) {
+  constructor(readonly code: McpConnectionErrorCode, message: string, readonly stage?: McpProbeStage) {
     super(message);
     this.name = "McpConnectionError";
   }
@@ -185,10 +196,19 @@ export function createMcpConnectionSession() {
       body: JSON.stringify({ token: connection.token }),
     }, apiBase);
     check(signal);
-    let body: { code?: unknown; error?: unknown } | null = null;
-    try { body = await response.json() as { code?: unknown; error?: unknown }; } catch { body = null; }
+    let body: { ok?: unknown; mode?: unknown; publicUrl?: unknown; code?: unknown; stage?: unknown; protocolVersion?: unknown; toolCount?: unknown } | null = null;
+    try { body = await response.json(); } catch { body = null; }
     check(signal);
-    if (response.ok) return { mode: "server" };
+    if (response.ok) {
+      // A proxy login page or stale server configuration must not count as a verified connection.
+      if (body?.ok !== true || body.mode !== "server" || typeof body.publicUrl !== "string") {
+        throw new McpConnectionError("probeFailed", "连接检测失败，请检查服务地址或授权后重试");
+      }
+      if (endpoint(body.publicUrl) !== endpoint(connection.url)) {
+        throw new McpConnectionError("invalidAddress", "连接地址有误，请联系管理员检查");
+      }
+      return { mode: "server", ...probeMetadata(body.protocolVersion, body.toolCount) };
+    }
     if (response.status === 401) throw new McpConnectionError("sessionExpired", "登录已失效，请重新登录");
     if (response.status === 404) {
       throw new McpConnectionError("crossOriginBlocked", "当前页面地址与 AI 接入地址不同，浏览器拦截了跨地址检测。请改用 AI 接入地址所在域名打开页面后重试。");
@@ -196,35 +216,40 @@ export function createMcpConnectionSession() {
     if (typeof body?.code === "string" && serverProbeErrorCodes.has(body.code as McpConnectionErrorCode)) {
       throw new McpConnectionError(
         body.code as McpConnectionErrorCode,
-        typeof body.error === "string" && body.error ? body.error : "连接检测失败，请检查服务地址或授权后重试",
+        "连接检测失败，请检查服务地址或授权后重试",
+        validProbeStage(body.stage) ? body.stage : undefined,
       );
     }
     if (response.status === 403) throw new McpConnectionError("forbidden", "当前账号没有连接权限，请联系管理员");
     throw new McpConnectionError("probeFailed", "连接检测失败，请检查服务地址或授权后重试");
   }
   async function probeDirect(targetUrl: string, token: string, signal: AbortSignal): Promise<McpProbeResult> {
-    const call = async (method: string, params: unknown, id: number) => {
+    const call = async (stage: McpProbeStage, method: string, params: unknown, id: number) => {
       check(signal);
-      const response = await fetch(targetUrl, {
-        method: "POST", signal, redirect: "error", credentials: "omit", cache: "no-store",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-03-26" },
-        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
-      });
-      check(signal);
-      let body: { result?: { serverInfo?: { name?: string }; tools?: { name?: string }[]; content?: unknown; isError?: boolean }; error?: unknown } | null;
-      try { body = await response.json(); } catch { body = null; }
-      check(signal);
-      if (!response.ok || !body || body.error) throw new McpConnectionError("probeFailed", "连接检测失败，请检查服务地址或授权后重试");
-      return body.result;
+      try {
+        const response = await fetch(targetUrl, {
+          method: "POST", signal, redirect: "error", credentials: "omit", cache: "no-store",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-03-26" },
+          body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+        });
+        check(signal);
+        const body = await response.json() as { result?: { protocolVersion?: unknown; serverInfo?: { name?: string }; tools?: { name?: string }[]; content?: unknown; isError?: boolean }; error?: unknown } | null;
+        check(signal);
+        if (!response.ok || !body || body.error) throw new Error("invalid MCP response");
+        return body.result;
+      } catch {
+        check(signal);
+        throw new McpConnectionError("probeFailed", "连接检测失败，请检查服务地址或授权后重试", stage);
+      }
     };
-    const initialized = await call("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "nowen-quick-connect", version: "1" } }, 1);
-    if (initialized?.serverInfo?.name !== "nowen-note") throw new McpConnectionError("notNowen", "这个地址不是 Nowen Note MCP 服务");
-    const listing = await call("tools/list", {}, 2);
-    if (!Array.isArray(listing?.tools) || !listing.tools.some(tool => tool?.name === "nowen_list_notebooks")) throw new McpConnectionError("toolsMissing", "服务尚未提供笔记工具");
-    const result = await call("tools/call", { name: "nowen_list_notebooks", arguments: {} }, 3);
-    if (!Array.isArray(result?.content) || result.isError) throw new McpConnectionError("grantCheckFailed", "笔记本授权检测未通过，请检查所选范围");
-    return { mode: "direct" };
+    const initialized = await call("initialize", "initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "nowen-quick-connect", version: "1" } }, 1);
+    if (initialized?.serverInfo?.name !== "nowen-note") throw new McpConnectionError("notNowen", "这个地址不是 Nowen Note MCP 服务", "initialize");
+    const listing = await call("tools", "tools/list", {}, 2);
+    if (!Array.isArray(listing?.tools) || !listing.tools.some(tool => tool?.name === "nowen_list_notebooks")) throw new McpConnectionError("toolsMissing", "服务尚未提供笔记工具", "tools");
+    const result = await call("grant", "tools/call", { name: "nowen_list_notebooks", arguments: {} }, 3);
+    if (!Array.isArray(result?.content) || result.isError) throw new McpConnectionError("grantCheckFailed", "笔记本授权检测未通过，请检查所选范围", "grant");
+    return { mode: "direct", ...probeMetadata(initialized.protocolVersion, listing.tools.length) };
   }
   async function probe(connection: McpConnection, signal: AbortSignal): Promise<McpProbeResult> {
     const targetUrl = endpoint(connection.url);
@@ -252,7 +277,7 @@ export function createMcpConnectionSession() {
   return {
     current,
     status: (signal: AbortSignal) => request<EmbeddedMcpStatus>("/mcp", { signal }),
-    consent: (input: { request: string; userId: string; approved: boolean; writableIds: string[]; notebookIds: string[] }, signal: AbortSignal) =>
+    consent: (input: { request: string; userId: string; approved: boolean; writableIds: string[]; notebookIds: string[]; extendedRead?: boolean }, signal: AbortSignal) =>
       request<{ redirect: string }>("/mcp/oauth/consent", { method: "POST", body: JSON.stringify(input), signal, redirect: "error" }),
     list: async (signal?: AbortSignal) => {
       const result = await request<{ tokens: SavedMcpConnection[] }>("/tokens", { signal });

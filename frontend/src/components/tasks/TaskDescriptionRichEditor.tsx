@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -86,6 +87,7 @@ function editorMarkdown(editor: NonNullable<ReturnType<typeof useEditor>>): stri
 }
 
 export default function TaskDescriptionRichEditor({ taskId, value, placeholder, onSave }: Props) {
+  const { t } = useTranslation();
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -177,11 +179,11 @@ export default function TaskDescriptionRichEditor({ taskId, value, placeholder, 
         }
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "任务附件上传失败");
+      toast.error(error instanceof Error ? error.message : t("taskDescriptionEditor.uploadFailed"));
     } finally {
       setUploading(false);
     }
-  }, [editor, taskId]);
+  }, [editor, taskId, t]);
 
   const handlePasteCapture = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
     const files = Array.from(event.clipboardData?.files || []);
@@ -205,7 +207,7 @@ export default function TaskDescriptionRichEditor({ taskId, value, placeholder, 
 
   const setLink = () => {
     const previous = editor.getAttributes("link")?.href || "";
-    const href = window.prompt("链接地址", previous);
+    const href = window.prompt(t("taskDescriptionEditor.linkAddress"), previous);
     if (href === null) return;
     const normalized = href.trim();
     if (!normalized) {
@@ -213,7 +215,7 @@ export default function TaskDescriptionRichEditor({ taskId, value, placeholder, 
       return;
     }
     if (!/^(https?:\/\/|mailto:|tel:|\/)/i.test(normalized)) {
-      toast.error("请输入 http(s) 链接或站内路径");
+      toast.error(t("taskDescriptionEditor.invalidLink"));
       return;
     }
     editor.chain().focus().extendMarkRange("link").setLink({ href: normalized }).run();
@@ -229,29 +231,29 @@ export default function TaskDescriptionRichEditor({ taskId, value, placeholder, 
       }}
     >
       <div className="flex items-center gap-0.5 overflow-x-auto border-b border-app-border bg-app-elevated/60 px-1.5 py-1">
-        <ToolbarButton title="标题 1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}><Heading1 size={15} /></ToolbarButton>
-        <ToolbarButton title="标题 2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={15} /></ToolbarButton>
-        <ToolbarButton title="标题 3" active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.heading1")} active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}><Heading1 size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.heading2")} active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.heading3")} active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={15} /></ToolbarButton>
         <span className="mx-1 h-5 w-px shrink-0 bg-app-border" />
-        <ToolbarButton title="粗体" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={15} /></ToolbarButton>
-        <ToolbarButton title="斜体" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15} /></ToolbarButton>
-        <ToolbarButton title="删除线" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={15} /></ToolbarButton>
-        <ToolbarButton title="行内代码" active={editor.isActive("code")} onClick={() => editor.chain().focus().toggleCode().run()}><Code2 size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.bold")} active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.italic")} active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.strike")} active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.inlineCode")} active={editor.isActive("code")} onClick={() => editor.chain().focus().toggleCode().run()}><Code2 size={15} /></ToolbarButton>
         <span className="mx-1 h-5 w-px shrink-0 bg-app-border" />
-        <ToolbarButton title="无序列表" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={15} /></ToolbarButton>
-        <ToolbarButton title="有序列表" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={15} /></ToolbarButton>
-        <ToolbarButton title="任务列表" active={editor.isActive("taskList")} onClick={() => editor.chain().focus().toggleTaskList().run()}><ListChecks size={15} /></ToolbarButton>
-        <ToolbarButton title="引用" active={editor.isActive("blockquote")} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote size={15} /></ToolbarButton>
-        <ToolbarButton title="代码块" active={editor.isActive("codeBlock")} onClick={() => editor.chain().focus().toggleCodeBlock().run()}><FileCode2 size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.bulletList")} active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.orderedList")} active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.taskList")} active={editor.isActive("taskList")} onClick={() => editor.chain().focus().toggleTaskList().run()}><ListChecks size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.quote")} active={editor.isActive("blockquote")} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.codeBlock")} active={editor.isActive("codeBlock")} onClick={() => editor.chain().focus().toggleCodeBlock().run()}><FileCode2 size={15} /></ToolbarButton>
         <span className="mx-1 h-5 w-px shrink-0 bg-app-border" />
-        <ToolbarButton title="链接" active={editor.isActive("link")} onClick={setLink}><Link2 size={15} /></ToolbarButton>
-        <ToolbarButton title="表格" active={editor.isActive("table")} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2 size={15} /></ToolbarButton>
-        <ToolbarButton title="插入图片" disabled={uploading} onClick={() => imageInputRef.current?.click()}><ImagePlus size={15} /></ToolbarButton>
-        <ToolbarButton title="上传附件" disabled={uploading} onClick={() => fileInputRef.current?.click()}><Paperclip size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.link")} active={editor.isActive("link")} onClick={setLink}><Link2 size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.table")} active={editor.isActive("table")} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2 size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.image")} disabled={uploading} onClick={() => imageInputRef.current?.click()}><ImagePlus size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.attachment")} disabled={uploading} onClick={() => fileInputRef.current?.click()}><Paperclip size={15} /></ToolbarButton>
         <span className="mx-1 h-5 w-px shrink-0 bg-app-border" />
-        <ToolbarButton title="撤销" disabled={!editor.can().chain().focus().undo().run()} onClick={() => editor.chain().focus().undo().run()}><Undo2 size={15} /></ToolbarButton>
-        <ToolbarButton title="重做" disabled={!editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()}><Redo2 size={15} /></ToolbarButton>
-        {uploading && <span className="ml-1 whitespace-nowrap px-1 text-[10px] text-accent-primary">上传中…</span>}
+        <ToolbarButton title={t("taskDescriptionEditor.undo")} disabled={!editor.can().chain().focus().undo().run()} onClick={() => editor.chain().focus().undo().run()}><Undo2 size={15} /></ToolbarButton>
+        <ToolbarButton title={t("taskDescriptionEditor.redo")} disabled={!editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()}><Redo2 size={15} /></ToolbarButton>
+        {uploading && <span className="ml-1 whitespace-nowrap px-1 text-[10px] text-accent-primary">{t("taskDescriptionEditor.uploading")}</span>}
       </div>
 
       <input
@@ -280,7 +282,7 @@ export default function TaskDescriptionRichEditor({ taskId, value, placeholder, 
 
       <EditorContent editor={editor} />
       <div className="border-t border-app-border px-3 py-1.5 text-[10px] text-tx-tertiary">
-        支持粘贴/拖入图片；其他文件上传后会显示在下方附件区。内容以兼容 Markdown 的格式保存。
+        {t("taskDescriptionEditor.hint")}
       </div>
     </div>
   );

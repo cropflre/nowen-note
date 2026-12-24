@@ -16,6 +16,7 @@ import {
 } from "../services/attachment-storage";
 import { folderSyncFilesRepository } from "../repositories";
 import { syncReferences } from "../lib/attachmentRefs";
+import { unusedReplacedAttachments } from "../services/attachment-deletion-safety";
 import { buildFolderSyncAttachmentBaseContent } from "../lib/folderSyncAttachmentContent";
 
 const app = new Hono();
@@ -289,6 +290,8 @@ function broadcastChanged(noteId: string, userId: string, title: string, content
 
 async function safeRemoveAttachmentObject(relativePath: string): Promise<void> {
   if (!relativePath || path.isAbsolute(relativePath) || relativePath.replace(/\\/g, "/").split("/").includes("..")) return;
+  // 重复上传的附件共用同一个文件，还有记录在用就不能删。
+  if (getDb().prepare("SELECT 1 FROM attachments WHERE path = ?").get(relativePath)) return;
   try { await deleteAttachmentObject(relativePath); } catch { /* best effort */ }
 }
 
@@ -587,9 +590,8 @@ app.post("/import-attachment", async (c) => {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'folder_sync')
       `).run(attachmentId, userId, noteId, filename, mimeType, fileBuffer.length, relativeAttachmentPath, destination.workspaceId, actualSha);
       syncReferences(getDb(), noteId, content);
-      if (oldAttachments.length) {
-        const placeholders = oldAttachments.map(() => "?").join(",");
-        getDb().prepare(`DELETE FROM attachments WHERE id IN (${placeholders})`).run(...oldAttachments.map((item) => item.id));
+      for (const { id } of unusedReplacedAttachments(getDb(), oldAttachments)) {
+        getDb().prepare("DELETE FROM attachments WHERE id = ?").run(id);
       }
       if (syncRow) folderSyncFilesRepository.update(syncRow.id, { sha256: sourceSha, relativePath, filename, noteId });
       else folderSyncFilesRepository.create({ id: uuid(), userId, sourcePathHash, relativePath, filename, sha256: sourceSha, noteId });

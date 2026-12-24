@@ -33,7 +33,7 @@ npm --version
 git --version
 ```
 
-Node.js must be version 20 or newer.
+Use Node.js 24.22.1 or a later 24.x LTS version.
 
 ### 3. Clone and build the MCP server
 
@@ -210,6 +210,12 @@ Most clients that accept local stdio MCP servers use this structure:
 For local stdio, use the MCP developer configuration exposed by your client. A local stdio script cannot be used as a remote connector. Clients supporting Streamable HTTP with a Bearer header can instead connect to the Docker embedded `/mcp` endpoint using a Personal API Token. Standalone HTTP gateways still use a separate gateway secret.
 
 For ChatGPT, select ChatGPT in **Connect an AI assistant** on a server with embedded MCP and the web UI enabled. In [ChatGPT Plugins](https://chatgpt.com/plugins), add a custom MCP server at `https://your-domain/mcp`, select OAuth and dynamic client registration (DCR), then sign in to Nowen Note. Select notebooks individually and opt into editing only if needed. Disconnect anytime in Nowen Note. Access expires after 30 days. Proxy requirements are listed in the [deployment guide](./mcp.md#反向代理与-cloudflare-access).
+
+For Gemini, select Gemini under **Connect an AI assistant**. The administrator must first configure the exact Google callback URI provided by Gemini as the server environment variable `NOWEN_MCP_GEMINI_REDIRECT_URI`, then restart the service without changing its data volume. The UI only reports whether the callback is configured, not the URI itself. Add the HTTPS root `/mcp` endpoint in Gemini and use DCR; do not enter a personal token or site password as the OAuth credentials.
+
+Both OAuth providers default to five read tools (notebook/note listing, note reading, search, knowledge tree). A separate, unchecked **extended read** option adds note backlinks, block reading, block search and block backlinks (nine read tools). Editing adds five existing write tools (ten or fourteen total), only when the relevant notebook ACL and service write switch permit it. Existing grants and refreshed access tokens never silently gain additional privileges. Disconnect and reauthorize to change the level. Extended read does not grant attachment URLs, global tag counts, personal finance/tasks, automation or administration.
+
+Quick connection diagnostics for Personal API Tokens validate the handshake, tool catalog and the read-only notebook tool. They report protocol version and advertised tool count where available; the count is not a guarantee of effective authorization. A server-internal probe does not verify public network reachability. In the actual AI client, start a new session and call `nowen_list_notebooks` to finish acceptance.
 
 Official reference: [Local MCP servers on Claude Desktop](https://support.anthropic.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop)
 

@@ -1,7 +1,14 @@
+import i18n from "i18next";
 import { getOfflineQueueStorageKey } from "./offlineScope";
+import { isCurrentlyOffline } from "./offlineRead";
 import { assertConversionNote } from "./encryptedNotes/conversionBarrier";
+import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
+import { getLocalRepository } from "./localRepository";
+import { emptyNoteListTags } from "./noteListBuckets";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import {
+  beginNoteListPull,
+  endNoteListPull,
   setCurrentUser,
   putNotebooks,
   putNoteListItems,
@@ -9,8 +16,9 @@ import {
   putTags,
   setMeta,
   getMeta,
-  getAllNotes,
+  getNote as getCachedNote,
   isReady as localStoreReady,
+  type CachedNote,
 } from "@/lib/localStore";
 import {
   flushQueue,
@@ -167,86 +175,128 @@ export function subscribeSyncSummary(listener: (summary: SyncSummary) => void): 
   return () => { summaryListeners.delete(listener); };
 }
 
-async function pullServerSnapshot(): Promise<void> {
-  const currentWorkspace = getCurrentWorkspace();
-  const currentWorkspaceId = currentWorkspace === "personal" ? null : currentWorkspace;
-  const isCurrentScope = (value: { workspaceId?: string | null }) =>
-    (value.workspaceId ?? null) === currentWorkspaceId;
-  const [notebooksResult, notesResult, tagsResult] = await Promise.allSettled([
-    api.getNotebooks(),
-    api.getNotes(),
-    api.getTags(),
-  ]);
+interface QueuedPull {
+  account: string;
+  workspace: string;
+  started: boolean;
+  done: Promise<void>;
+}
 
-  const pullErrors: string[] = [];
+let lastQueuedPull: QueuedPull | null = null;
 
-  if (notebooksResult.status === "fulfilled") {
-    // A scoped/filtered snapshot is not a deletion feed. Keep cached notebooks
-    // until the server provides an explicit, verified deletion/tombstone.
-    await putNotebooks(notebooksResult.value);
-  } else {
-    console.warn("[syncEngine] pull notebooks failed:", notebooksResult.reason);
-    pullErrors.push(`笔记本：${notebooksResult.reason instanceof Error ? notebooksResult.reason.message : String(notebooksResult.reason)}`);
-  }
+/**
+ * 同一时刻只补拉一次。补拉期间再有请求时合并成随后的一次：它在所有调用之后才发出请求，
+ * 因此能看到调用之前的全部改动；启动时的首次加载和实时连接恢复不会再各拉一遍完整列表。
+ */
+function pullServerSnapshot(): Promise<void> {
+  // 手机的列表、目录和标签都来自本机 SQLite，由它自己的同步引擎更新；浏览器缓存在那里没人读，不必整份再抄一遍。
+  if (getLocalRepository()) return Promise.resolve();
+  const account = getOfflineQueueStorageKey(), workspace = getCurrentWorkspace();
+  const last = lastQueuedPull;
+  if (last && !last.started && last.account === account && last.workspace === workspace) return last.done;
+  const next: QueuedPull = { account, workspace, started: !last, done: Promise.resolve() };
+  const run = () => {
+    next.started = true;
+    return pullOnce(account, workspace);
+  };
+  next.done = (last ? last.done.then(run, run) : run()).finally(() => {
+    if (lastQueuedPull === next) lastQueuedPull = null;
+  });
+  lastQueuedPull = next;
+  return next.done;
+}
 
-  if (notesResult.status === "fulfilled") {
-    const local = (await getAllNotes()).filter(isCurrentScope);
-    // 兼容修复前遗留状态：本地缓存已经明确记录为回收站的笔记，不应继续保留
-    // 它此前的更新冲突。不能仅根据远端普通列表缺失来判断，避免误删离线新建内容。
-    const locallyDeletedQueueIds = findLocallyDeletedQueuedNoteIds(local, getOfflineQueue());
-    discardNoteQueueItems(locallyDeletedQueueIds);
-    const remoteIds = new Set(notesResult.value.map((note) => note.id));
-    // 历史版本可能在删除成功后仍留下冲突队列。对列表中缺失的冲突做轻量确认：
-    // 只能根据明确的回收站状态清理；404 也可能是权限拒绝。
-    const serverDeletedQueueIds = await findServerDeletedQueuedNoteIds(
-      remoteIds,
-      getOfflineQueue(),
-      (noteId) => api.getNoteSlim(noteId),
-    );
-    discardNoteQueueItems(serverDeletedQueueIds);
-    const queuedIds = await getQueuedNoteIds();
-    // A filtered remote list is not an authoritative deletion feed. Never silently
-    // erase the only surviving local copy just because its ID is missing here.
-    const missingLocalCount = local.filter((note) => !remoteIds.has(note.id) && !queuedIds.has(note.id)).length;
-    if (missingLocalCount > 0) {
-      console.warn("[syncEngine] retaining local notes absent from remote listing", { count: missingLocalCount });
+const isVersionConflict = (item: OfflineQueueItem): boolean => item.type === "updateNote"
+  && (item.conflict || item.errorCode === "VERSION_CONFLICT");
+
+/** 本地或服务端已经明确进了回收站的笔记，不再保留它此前的更新冲突。 */
+async function discardConflictsOfDeletedNotes(remoteIds: ReadonlySet<string>, workspace: string): Promise<void> {
+  // 兼容修复前遗留状态。不能仅根据远端普通列表缺失来判断，避免误删离线新建内容。
+  const conflictIds = new Set(getOfflineQueue().filter(isVersionConflict).map((item) => item.noteId));
+  const cached = (await Promise.all(Array.from(conflictIds, (id) => getCachedNote(id))))
+    .filter((note) => note !== undefined && (note.workspaceId ?? "personal") === workspace);
+  discardNoteQueueItems(findLocallyDeletedQueuedNoteIds(cached as CachedNote[], getOfflineQueue()));
+  // 历史版本可能在删除成功后仍留下冲突队列。对列表中缺失的冲突做轻量确认：
+  // 只能根据明确的回收站状态清理；404 也可能是权限拒绝。
+  discardNoteQueueItems(await findServerDeletedQueuedNoteIds(
+    remoteIds,
+    getOfflineQueue(),
+    (noteId) => api.getNoteSlim(noteId),
+  ));
+}
+
+async function pullOnce(account: string, workspace: string): Promise<void> {
+  const requireSameAccount = () => {
+    if (account !== getOfflineQueueStorageKey()) throw new ConversionCleanupError("scope_changed");
+  };
+  requireSameAccount();
+  const pull = await beginNoteListPull(workspace);
+  try {
+    // 有冲突时要知道哪些笔记已不在列表里，必须取完整列表。
+    if (getOfflineQueue().some(isVersionConflict)) pull.known = emptyNoteListTags();
+    const [notebooksResult, notesResult, tagsResult] = await Promise.allSettled([
+      api.pullNotebooks(workspace),
+      api.pullNotes(workspace, pull.known),
+      api.pullTags(workspace),
+    ]);
+    // 等待期间换了账号或服务器：这些内容属于上一个账号，不能写进当前账号的缓存。
+    requireSameAccount();
+
+    const pullErrors: string[] = [];
+
+    if (notebooksResult.status === "fulfilled") {
+      // A scoped/filtered snapshot is not a deletion feed. Keep cached notebooks
+      // until the server provides an explicit, verified deletion/tombstone.
+      await putNotebooks(notebooksResult.value);
+    } else {
+      console.warn("[syncEngine] pull notebooks failed:", notebooksResult.reason);
+      pullErrors.push(`笔记本：${notebooksResult.reason instanceof Error ? notebooksResult.reason.message : String(notebooksResult.reason)}`);
     }
-    await putNoteListItems(notesResult.value);
-  } else {
-    console.warn("[syncEngine] pull notes list failed:", notesResult.reason);
-    pullErrors.push(`笔记列表：${notesResult.reason instanceof Error ? notesResult.reason.message : String(notesResult.reason)}`);
-  }
 
-  if (tagsResult.status === "fulfilled") {
-    // Missing tags may be filtered or temporarily inaccessible, not deleted.
-    await putTags(tagsResult.value);
-  } else {
-    console.warn("[syncEngine] pull tags failed:", tagsResult.reason);
-    pullErrors.push(`标签：${tagsResult.reason instanceof Error ? tagsResult.reason.message : String(tagsResult.reason)}`);
-  }
+    if (notesResult.status === "fulfilled") {
+      const { items, tags } = notesResult.value;
+      if (!pull.known.some(Boolean)) await discardConflictsOfDeletedNotes(new Set(items.map((note) => note.id)), workspace);
+      requireSameAccount();
+      // A filtered remote list is not an authoritative deletion feed. Never silently
+      // erase the only surviving local copy just because its ID is missing here.
+      await putNoteListItems(items, pull, tags);
+    } else {
+      console.warn("[syncEngine] pull notes list failed:", notesResult.reason);
+      pullErrors.push(`笔记列表：${notesResult.reason instanceof Error ? notesResult.reason.message : String(notesResult.reason)}`);
+    }
 
-  if (pullErrors.length > 0) {
-    throw new Error(`同步补拉未完整完成（${pullErrors.join("；")}）`);
-  }
+    requireSameAccount();
+    if (tagsResult.status === "fulfilled") {
+      // Missing tags may be filtered or temporarily inaccessible, not deleted.
+      await putTags(tagsResult.value);
+    } else {
+      console.warn("[syncEngine] pull tags failed:", tagsResult.reason);
+      pullErrors.push(`标签：${tagsResult.reason instanceof Error ? tagsResult.reason.message : String(tagsResult.reason)}`);
+    }
 
-  lastSyncAtCache = Date.now();
-  await setMeta("lastSyncAt", lastSyncAtCache);
-  notifySummary();
+    if (pullErrors.length === 3 && isCurrentlyOffline()) throw new Error(i18n.t("auth.serverUnreachable"));
+    if (pullErrors.length > 0) {
+      throw new Error(`同步补拉未完整完成（${pullErrors.join("；")}）`);
+    }
 
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(SYNC_SNAPSHOT_APPLIED_EVENT, {
-      detail: {
-        lastSyncAt: lastSyncAtCache,
-        notesPulled: notesResult.status === "fulfilled",
-        notebooksPulled: notebooksResult.status === "fulfilled",
-        tagsPulled: tagsResult.status === "fulfilled",
-      },
-    }));
+    requireSameAccount();
+    lastSyncAtCache = Date.now();
+    await setMeta("lastSyncAt", lastSyncAtCache);
+    notifySummary();
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(SYNC_SNAPSHOT_APPLIED_EVENT, {
+        detail: { lastSyncAt: lastSyncAtCache, notesPulled: true, notebooksPulled: true, tagsPulled: true },
+      }));
+    }
+  } finally {
+    endNoteListPull(pull);
   }
 }
 
 export async function bootstrap(user: User): Promise<void> {
   setCurrentUser(user.id);
+  const account = getOfflineQueueStorageKey();
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     setState("ready");
     return;
@@ -267,7 +317,8 @@ export async function bootstrap(user: User): Promise<void> {
     else setState("ready");
   } catch (error) {
     console.warn("[syncEngine] bootstrap failed:", error);
-    setState("error", error instanceof Error ? error.message : String(error));
+    // 已经换了账号时，状态由新账号的同步负责。
+    if (account === getOfflineQueueStorageKey()) setState("error", error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -290,6 +341,7 @@ export async function syncNow(): Promise<{
     };
   }
 
+  const account = getOfflineQueueStorageKey();
   setState("bootstrapping");
   try {
     if (getQueueLength() > 0) await flushQueue(offlineQueueFetch);
@@ -309,7 +361,7 @@ export async function syncNow(): Promise<{
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn("[syncEngine] syncNow failed:", error);
-    setState("error", message);
+    if (account === getOfflineQueueStorageKey()) setState("error", message);
     return {
       ok: false,
       pending: getQueueLength(),
@@ -317,14 +369,6 @@ export async function syncNow(): Promise<{
       lastSyncAt: lastSyncAtCache ?? undefined,
       error: message,
     };
-  }
-}
-
-async function getQueuedNoteIds(): Promise<Set<string>> {
-  try {
-    return new Set(getOfflineQueue().map((item) => item.noteId));
-  } catch {
-    return new Set();
   }
 }
 

@@ -1,6 +1,7 @@
 import { TASK_SYNC_FIELDS, taskSyncValues } from "./taskFields.js";
 import { removeTaskOccurrences } from "../lib/taskRecurrenceDeletion.js";
 import { withEncryptedBlockWrite } from "../lib/encryptedBlockWrites.js";
+import { prepareCached } from "../lib/preparedStatements.js";
 import type Database from "better-sqlite3";
 import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
@@ -67,7 +68,7 @@ export function validateEncryptedRemoteNotes(db: Database.Database, items: Reado
   for (const item of items) {
     if (item.entityType !== "note" || item.operation !== "upsert") continue;
     const workspaceId = options.workspaceId ?? null;
-    const current = db.prepare(`SELECT content, contentFormat FROM notes WHERE id = ? AND workspaceId IS ?
+    const current = prepareCached(db, `SELECT content, contentFormat FROM notes WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)`).get(item.entityId, workspaceId, workspaceId, options.userId) as
       { content: string; contentFormat: string } | undefined;
     try {
@@ -107,14 +108,14 @@ function getPendingLocalChange(
   profileId?: string | null,
 ): { baseVersion: number | null } | undefined {
   if (profileId) {
-    return db.prepare(`
+    return prepareCached(db, `
       SELECT baseVersion FROM sync_outbox
       WHERE profileId = ? AND entityType = ? AND entityId = ? AND scopeKey = ?
         AND status IN ('pending', 'inflight', 'failed')
       ORDER BY createdAt ASC, rowid ASC LIMIT 1
     `).get(profileId, entityType, entityId, scopeKey) as { baseVersion: number | null } | undefined;
   }
-  const row = db.prepare(`
+  const row = prepareCached(db, `
     SELECT baseVersion FROM sync_outbox
     WHERE entityType = ? AND entityId = ? AND scopeKey = ?
       AND status IN ('pending', 'inflight', 'failed')
@@ -186,7 +187,20 @@ function localTagWithSameName(
   return row.id;
 }
 
+function requireReplicaRowScope(db:Database.Database,table:"tags"|"notes"|"attachments",item:RemoteEntityPayload,options:ApplyLocalOptions):void {
+  if (item.operation!=="upsert") return;
+  const workspaceId=options.workspaceId??null;
+  // Table is a closed union; the scope predicate remains parameterized and is checked for every row.
+  if(prepareCached(db, `SELECT 1 FROM ${table} WHERE id=? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId=?))`)
+    .get(item.entityId,workspaceId,workspaceId,options.userId)) {
+    throw new SyncError("DATA_STRUCTURE","同步记录的已有作用域与远端不一致，原数据及游标已保留",{
+      step:"workspace.owner-transfer",entityType:item.entityType,entityId:redactEntityId(item.entityId),reason:"WORKSPACE_TRANSFER_PARTIAL_PROOF",
+    });
+  }
+}
+
 function applyTagLocal(db: Database.Database, item: RemoteEntityPayload, options: ApplyLocalOptions): void {
+  requireReplicaRowScope(db,"tags",item,options);
   const { userId, workspaceId = null } = options;
   if (item.operation === "delete") {
     db.prepare("DELETE FROM tags WHERE id = ? AND workspaceId IS ? AND (? IS NOT NULL OR userId = ?)")
@@ -220,6 +234,7 @@ function applyTagLocal(db: Database.Database, item: RemoteEntityPayload, options
 }
 
 function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, options: ApplyLocalOptions): void {
+  requireReplicaRowScope(db,"notes",item,options);
   const { userId, workspaceId = null } = options;
   if (item.operation === "delete") {
     // 远端权威永久删除：先清掉该笔记下已回收附件的 trashedAt，避免 ON DELETE CASCADE 撞上本地回收站防误删触发器。
@@ -236,7 +251,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
   const hasNoteType = Object.prototype.hasOwnProperty.call(p, "note_type") || Object.prototype.hasOwnProperty.call(p, "noteType");
   const resolvedNoteType = normalizeNoteType(p.note_type ?? p.noteType, "normal");
   const write = () => withEncryptedBlockWrite(db, item.entityId, str(p.content, "{}"), str(p.contentFormat, "richtext"), () => {
-    db.prepare(`
+    prepareCached(db, `
       INSERT INTO notes (
         id, userId, notebookId, workspaceId, title, content, contentText, contentFormat, note_type,
         isPinned, isFavorite, isLocked, isArchived, isTrashed, trashedAt,
@@ -297,7 +312,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
   }, p.encryptedBlocksVersion);
   // 新笔记或换了目录的笔记，若目标目录已删除（已删子树里的笔记），要让目录临时可用，
   // 笔记的知识树父节点才会与服务端一致；目录没变的更新不会重算树父节点，直接写。
-  const placed = db.prepare("SELECT notebookId FROM notes WHERE id = ? AND workspaceId IS ?")
+  const placed = prepareCached(db, "SELECT notebookId FROM notes WHERE id = ? AND workspaceId IS ?")
     .get(item.entityId, workspaceId) as { notebookId: string } | undefined;
   if (!placed || placed.notebookId !== str(p.notebookId)) withNotebookLive(db, { userId, workspaceId }, str(p.notebookId), write);
   else write();
@@ -319,10 +334,10 @@ function applyNoteTagLocal(db: Database.Database, item: RemoteEntityPayload, opt
   }
   // 父实体可能还没拉下来（分页顺序或部分失败）；此时跳过，
   // 下一轮 Pull 会重新带上这条变更。硬插会违反外键。
-  const ready = db.prepare("SELECT 1 FROM notes WHERE id = ? AND workspaceId IS ?").get(noteId,workspaceId)
-    && db.prepare("SELECT 1 FROM tags WHERE id = ? AND workspaceId IS ?").get(tagId,workspaceId);
+  const ready = prepareCached(db, "SELECT 1 FROM notes WHERE id = ? AND workspaceId IS ?").get(noteId,workspaceId)
+    && prepareCached(db, "SELECT 1 FROM tags WHERE id = ? AND workspaceId IS ?").get(tagId,workspaceId);
   if (!ready) return;
-  db.prepare("INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(noteId, tagId);
+  prepareCached(db, "INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(noteId, tagId);
 }
 
 function applyFavoriteLocal(db: Database.Database, item: RemoteEntityPayload, options: ApplyLocalOptions): void {
@@ -332,8 +347,11 @@ function applyFavoriteLocal(db: Database.Database, item: RemoteEntityPayload, op
   const noteId = item.entityId.slice(separator + 1);
 
   if (item.operation === "delete") {
-    db.prepare("DELETE FROM favorites WHERE userId = ? AND noteId = ?").run(userId, noteId);
+    db.prepare("DELETE FROM favorites WHERE userId = ? AND noteId = ? AND workspaceId IS ?").run(userId, noteId,workspaceId);
     return;
+  }
+  if(prepareCached(db, "SELECT 1 FROM favorites WHERE userId=? AND noteId=? AND workspaceId IS NOT ?").get(userId,noteId,workspaceId)) {
+    throw new SyncError("DATA_STRUCTURE","收藏已存在于另一作用域，未执行迁移",{step:"workspace.owner-transfer",entityType:"favorite",entityId:redactEntityId(item.entityId),reason:"WORKSPACE_TRANSFER_PARTIAL_PROOF"});
   }
   if (!db.prepare("SELECT 1 FROM notes WHERE id = ? AND workspaceId IS ?").get(noteId,workspaceId)) return;
   db.prepare(`
@@ -349,6 +367,7 @@ function applyFavoriteLocal(db: Database.Database, item: RemoteEntityPayload, op
  * 远端不会（也不应该）把服务器文件路径告诉客户端。
  */
 function applyAttachmentLocal(db: Database.Database, item: RemoteEntityPayload, options: ApplyLocalOptions): void {
+  requireReplicaRowScope(db,"attachments",item,options);
   const { userId, workspaceId = null } = options;
   if (item.operation === "delete") {
     // 远端权威永久删除：先清 trashedAt 再删行，避免触发器 ATTACHMENT_TRASH_RETAINED 阻断同步。
@@ -661,7 +680,7 @@ export function applyRemoteChanges(
         if (!nbId) {
           failure.parentState = "missing";
         } else {
-          const nbRow = db.prepare("SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
+          const nbRow = prepareCached(db, "SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
             .get(nbId) as { userId: string; workspaceId: string | null; isDeleted: number } | undefined;
           if (!nbRow) {
             failure.parentState = "missing";

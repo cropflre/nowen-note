@@ -146,7 +146,6 @@ function PlayfulEmptyBin({ isSearchEmpty, onBoop }: { isSearchEmpty: boolean; on
 
 function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refreshToken: number }) {
   const { t, i18n } = useTranslation();
-  const isZh = (i18n.language || "zh").toLowerCase().startsWith("zh");
   const actions = useAppActions();
   const { state } = useApp();
   const trash = useTrash(workspaceId, refreshToken);
@@ -223,10 +222,10 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
   };
 
   const emptySubcopy = trash.items.length
-    ? (isZh ? "换个关键词或切回「全部」分类看看，灵感也许正躲在旁边～" : "Try another keyword or switch back to All to spot it.")
+    ? (t("coreUiI18n.trashTry"))
     : boopHint
-      ? (isZh ? "嘿嘿，纸篓里真的一张废纸也没有，安心去写新笔记吧！" : "Hehe, really spotless in here — go capture a fresh idea!")
-      : (isZh ? "这里一尘不染，每一份删掉的灵感都会先在这里打个盹，随时可以捡回来。" : "Spotless in here. Deleted ideas take a short nap here before leaving for good.");
+      ? (t("coreUiI18n.trashCheer"))
+      : (t("coreUiI18n.trashEmpty"));
 
   return (
     <main
@@ -277,8 +276,8 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
                 </div>
                 <p className="mt-0.5 text-xs text-tx-secondary">
                   {trash.items.length === 0
-                    ? (isZh ? "干干净净，连一粒纸屑都没有" : "Clean and tidy, not a scrap in sight")
-                    : (isZh ? "误删别慌，点一下就能把它们请回原来的位置" : "Deleted something by mistake? Bring it right back home in one click.")}
+                    ? (t("coreUiI18n.trashClean"))
+                    : (t("coreUiI18n.trashRestoreHint"))}
                 </p>
               </div>
             </div>
@@ -370,7 +369,7 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
                   <button
                     type="button"
                     onClick={() => setQuery("")}
-                    aria-label={isZh ? "清空搜索" : "Clear search"}
+                    aria-label={t("coreUiI18n.clearSearch")}
                     className="rounded-full p-0.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
                   >
                     <X size={13} />
@@ -437,7 +436,7 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
                     <button
                       type="button"
                       onClick={() => setSelected([])}
-                      aria-label={isZh ? "取消选择" : "Clear selection"}
+                      aria-label={t("coreUiI18n.clearSelection")}
                       className="rounded-lg p-1 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
                     >
                       <X size={13} />
@@ -513,7 +512,7 @@ function TrashCenter({ workspaceId, refreshToken }: { workspaceId: string; refre
                     className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-app-border bg-app-elevated px-3.5 py-1.5 text-xs font-medium text-tx-primary shadow-xs transition-all hover:border-accent-primary/40 hover:text-accent-primary"
                   >
                     <RotateCcw size={13} />
-                    <span>{isZh ? "重置筛选条件" : "Reset filters"}</span>
+                    <span>{t("coreUiI18n.resetFilters")}</span>
                   </button>
                 )}
               </motion.div>

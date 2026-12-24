@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 // office/word/WordViewer.tsx —— DocxIR → React 视图（W1.5 实验室版）
 //
 // 设计说明：
@@ -126,11 +127,12 @@ function SectionView({ section, zoom }: { section: Section; zoom: number }) {
 
 /** 块级分流：分页符 → 分隔线，表格 → TableView，段落 → ParagraphView。 */
 function BlockView({ block, zoom }: { block: BlockNode; zoom: number }) {
+  const t = useAttachmentTranslator();
   if (block.type === "pageBreak") {
     return (
       <div
         role="separator"
-        aria-label="分页符"
+        aria-label={t("attachmentUi.pageBreak")}
         style={{
           margin: `${16 * zoom}px 0`,
           borderTop: "1px dashed #9ca3af",
@@ -140,7 +142,7 @@ function BlockView({ block, zoom }: { block: BlockNode; zoom: number }) {
           paddingTop: 4 * zoom,
         }}
       >
-        分页符
+        {t("attachmentUi.pageBreak")}
       </div>
     );
   }

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import appI18n from "@/i18n";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -67,10 +69,10 @@ function hasSharedText(payload: AndroidSharePayload): boolean {
 }
 
 function actionLabel(action: string): string {
-  if (action.endsWith("SEND_MULTIPLE")) return "多文件分享";
-  if (action.endsWith("SEND")) return "系统分享";
-  if (action.endsWith("VIEW")) return "用 Nowen 打开";
-  return "外部导入";
+  if (action.endsWith("SEND_MULTIPLE")) return appI18n.t("importShareUi.multiShare");
+  if (action.endsWith("SEND")) return appI18n.t("importShareUi.systemShare");
+  if (action.endsWith("VIEW")) return appI18n.t("importShareUi.openWith");
+  return appI18n.t("importShareUi.externalImport");
 }
 
 function itemIcon(item: AndroidShareItem): React.ReactNode {
@@ -93,6 +95,7 @@ function relativeAttachment(response: {
 }
 
 export default function AndroidShareImportCenter() {
+  useTranslation();
   const available = useMemo(() => isAndroidShareImportAvailable(), []);
   const [payloads, setPayloads] = useState<AndroidSharePayload[]>([]);
   const [dismissedPayloadIds, setDismissedPayloadIds] = useState<Set<string>>(() => new Set());
@@ -206,7 +209,7 @@ export default function AndroidShareImportCenter() {
       if (!cancelled) {
         setNotebooks([]);
         setNotebookId("");
-        toast.error(error?.message || "加载笔记本失败");
+        toast.error(error?.message || appI18n.t("importShareUi.loadNotebooksFailed"));
       }
     }).finally(() => {
       if (!cancelled) setOptionsLoading(false);
@@ -227,7 +230,7 @@ export default function AndroidShareImportCenter() {
       if (!cancelled) {
         setNotes([]);
         setNoteId("");
-        toast.error(error?.message || "加载笔记失败");
+        toast.error(error?.message || appI18n.t("importShareUi.loadNotesFailed"));
       }
     });
     return () => { cancelled = true; };
@@ -251,10 +254,10 @@ export default function AndroidShareImportCenter() {
   ) => {
     const apiBaseUrl = getBaseUrl();
     if (!/^https?:\/\//i.test(apiBaseUrl)) {
-      throw new Error("尚未配置可访问的 Nowen 服务器地址");
+      throw new Error(appI18n.t("importShareUi.noServer"));
     }
     const authToken = localStorage.getItem("nowen-token") || "";
-    if (!authToken) throw new Error("登录状态已失效，请重新登录后重试");
+    if (!authToken) throw new Error(appI18n.t("importShareUi.expiredLogin"));
     setActiveUploadItemId(item.id);
     setRun(item.id, { status: "uploading", progress: 0 });
     try {
@@ -271,7 +274,7 @@ export default function AndroidShareImportCenter() {
       setRun(item.id, { status: "success", progress: 100 });
       return result.response;
     } catch (error: any) {
-      const message = error?.message || "上传失败";
+      const message = error?.message || appI18n.t("importShareUi.uploadFailed");
       setRun(item.id, { status: "error", progress: 0, error: message });
       throw error;
     } finally {
@@ -294,9 +297,9 @@ export default function AndroidShareImportCenter() {
         }
       }
       if (completed.length) await completeAndroidShareItems(current.id, completed, false);
-      if (completed.length) toast.success(`已保存 ${completed.length} 个文件${failed ? `，${failed} 个失败可重试` : ""}`);
-      else toast.error("文件保存失败，可检查服务器后重试");
-      if (hasSharedText(current)) toast.info("分享文字仍保留在待导入队列，可继续插入笔记");
+      if (completed.length) toast.success(appI18n.t("importShareUi.savedFiles", { count: completed.length }) + (failed ? appI18n.t("importShareUi.retryFailed", { count: failed }) : ""));
+      else toast.error(appI18n.t("importShareUi.filesFailed"));
+      if (hasSharedText(current)) toast.info(appI18n.t("importShareUi.textRetained"));
       await refreshQueue(false);
     } finally {
       setRunning(false);
@@ -306,15 +309,15 @@ export default function AndroidShareImportCenter() {
   const handleNoteImport = useCallback(async () => {
     if (!current || running) return;
     if (destination === "existing" && !noteId) {
-      toast.error("请选择要插入的笔记");
+      toast.error(appI18n.t("importShareUi.chooseNote"));
       return;
     }
     if (destination === "new" && !notebookId) {
-      toast.error("请选择目标笔记本");
+      toast.error(appI18n.t("importShareUi.chooseNotebook"));
       return;
     }
     if (readyItems.length === 0 && !hasSharedText(current)) {
-      toast.error("没有可导入的内容");
+      toast.error(appI18n.t("importShareUi.noImportable"));
       return;
     }
 
@@ -371,13 +374,13 @@ export default function AndroidShareImportCenter() {
         openNoteAppPath(note.id);
         window.dispatchEvent(new CustomEvent("nowen:notes-changed", { detail: { noteId: note.id } }));
         if (createdNew) emitKnowledgeTreeRefresh("android-share-note-created");
-        toast.success(`${createdNew ? "已新建笔记并导入" : "已插入笔记"}${failed ? `，${failed} 个文件失败可重试` : ""}`);
+        toast.success((createdNew ? appI18n.t("importShareUi.createdImported") : appI18n.t("importShareUi.inserted")) + (failed ? appI18n.t("importShareUi.retryFailedFiles", { count: failed }) : ""));
       } else {
-        toast.error("没有文件上传成功，未保留空笔记");
+        toast.error(appI18n.t("importShareUi.noFilesUploaded"));
       }
       await refreshQueue(false);
     } catch (error: any) {
-      toast.error(error?.message || "导入笔记失败");
+      toast.error(error?.message || appI18n.t("importShareUi.noteImportFailed"));
     } finally {
       setRunning(false);
     }
@@ -386,9 +389,9 @@ export default function AndroidShareImportCenter() {
   const handleDiscard = useCallback(async () => {
     if (!current || running) return;
     const accepted = await confirm({
-      title: "放弃这次外部导入？",
-      description: "已复制到 Nowen 私有目录的临时文件会被删除，此操作无法恢复。",
-      confirmText: "放弃并清理",
+      title: appI18n.t("importShareUi.discardTitle"),
+      description: appI18n.t("importShareUi.discardHint"),
+      confirmText: appI18n.t("importShareUi.discardClean"),
       danger: true,
     });
     if (!accepted) return;
@@ -421,7 +424,7 @@ export default function AndroidShareImportCenter() {
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="导入 Android 分享内容"
+        aria-label={appI18n.t("importShareUi.androidShare")}
         className="w-full sm:max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-app-border bg-app-elevated shadow-2xl"
       >
         <header className="flex items-start gap-3 px-4 sm:px-5 py-4 border-b border-app-border">
@@ -430,15 +433,15 @@ export default function AndroidShareImportCenter() {
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold text-tx-primary">导入到 Nowen Note</h2>
+              <h2 className="font-semibold text-tx-primary">{appI18n.t("importShareUi.importNowen")}</h2>
               {payloads.length > 1 && (
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-app-hover text-tx-tertiary">
-                  还有 {payloads.length - 1} 项待处理
+                  {appI18n.t("importShareUi.pending", { count: payloads.length - 1 })}
                 </span>
               )}
             </div>
             <p className="mt-0.5 text-xs text-tx-tertiary truncate">
-              {current.sourceLabel || "其他应用"} · {actionLabel(current.action)}
+              {current.sourceLabel || appI18n.t("importShareUi.otherApp")} · {actionLabel(current.action)}
             </p>
           </div>
           <button
@@ -446,7 +449,7 @@ export default function AndroidShareImportCenter() {
             disabled={running}
             onClick={() => setDismissedPayloadIds((previous) => new Set(previous).add(current.id))}
             className="p-2 rounded-lg text-tx-tertiary hover:text-tx-primary hover:bg-app-hover disabled:opacity-40"
-            title="稍后处理"
+            title={appI18n.t("importShareUi.later")}
           >
             <X size={18} />
           </button>
@@ -463,7 +466,7 @@ export default function AndroidShareImportCenter() {
           {hasSharedText(current) && (
             <div className="rounded-xl border border-app-border bg-app-bg/60 p-3">
               <div className="flex items-center gap-2 text-xs font-medium text-tx-secondary mb-2">
-                <Link2 size={14} /> 分享文字
+                <Link2 size={14} /> {appI18n.t("importShareUi.sharedText")}
               </div>
               {current.subject && <p className="text-sm font-medium text-tx-primary break-words">{current.subject}</p>}
               {current.text && (
@@ -478,10 +481,10 @@ export default function AndroidShareImportCenter() {
           {current.items.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-medium text-tx-secondary">文件（{current.items.length}）</h3>
+                <h3 className="text-xs font-medium text-tx-secondary">{appI18n.t("importShareUi.fileCount", { count: current.items.length })}</h3>
                 {nonReadyItems.length > 0 && (
                   <button type="button" onClick={handleIgnoreInvalid} disabled={running} className="text-xs text-tx-tertiary hover:text-red-500 disabled:opacity-40">
-                    忽略不可导入项
+                    {appI18n.t("importShareUi.ignore")}
                   </button>
                 )}
               </div>
@@ -505,7 +508,7 @@ export default function AndroidShareImportCenter() {
                           <p className="text-sm text-tx-primary truncate">{item.name}</p>
                           <p className="text-[11px] text-tx-tertiary truncate">
                             {item.mimeType || "application/octet-stream"} · {humanSize(item.size || item.sourceSize || 0)}
-                            {item.mimeMismatch ? " · 已纠正来源 MIME" : ""}
+                            {item.mimeMismatch ? appI18n.t("importShareUi.mimeCorrected") : ""}
                           </p>
                         </div>
                         {run?.status === "success" && <CheckCircle2 size={18} className="text-emerald-500 shrink-0" />}
@@ -528,12 +531,12 @@ export default function AndroidShareImportCenter() {
           )}
 
           <div>
-            <h3 className="text-xs font-medium text-tx-secondary mb-2">保存方式</h3>
+            <h3 className="text-xs font-medium text-tx-secondary mb-2">{appI18n.t("importShareUi.saveMethod")}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {([
-                ["files", FolderOpen, "保存到文件管理", "稍后再插入笔记"],
-                ["existing", BookOpen, "插入已有笔记", "追加到正文末尾"],
-                ["new", Plus, "新建笔记并插入", "自动生成标题"],
+                ["files", FolderOpen, appI18n.t("importShareUi.saveFiles"), appI18n.t("importShareUi.laterInsert")],
+                ["existing", BookOpen, appI18n.t("importShareUi.insertExisting"), appI18n.t("importShareUi.append")],
+                ["new", Plus, appI18n.t("importShareUi.newAndInsert"), appI18n.t("importShareUi.autoTitle")],
               ] as const).map(([value, Icon, title, detail]) => (
                 <button
                   key={value}
@@ -557,29 +560,29 @@ export default function AndroidShareImportCenter() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
-              <span className="block text-xs text-tx-tertiary mb-1.5">目标空间</span>
+              <span className="block text-xs text-tx-tertiary mb-1.5">{appI18n.t("importShareUi.targetSpace")}</span>
               <select value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)} disabled={running || optionsLoading}
                 className="w-full h-10 rounded-lg border border-app-border bg-app-bg px-3 text-sm text-tx-primary outline-none focus:ring-2 focus:ring-accent-primary/30">
-                <option value="personal">🏠 个人空间</option>
+                <option value="personal">{appI18n.t("importShareUi.personal")}</option>
                 {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.icon || "🏢"} {workspace.name}</option>)}
               </select>
             </label>
 
             {destination === "files" ? (
               <label className="block">
-                <span className="block text-xs text-tx-tertiary mb-1.5">附件目录</span>
+                <span className="block text-xs text-tx-tertiary mb-1.5">{appI18n.t("importShareUi.attachmentFolder")}</span>
                 <select value={folderId} onChange={(event) => setFolderId(event.target.value)} disabled={running || optionsLoading}
                   className="w-full h-10 rounded-lg border border-app-border bg-app-bg px-3 text-sm text-tx-primary outline-none focus:ring-2 focus:ring-accent-primary/30">
-                  <option value="">未归档文件</option>
+                  <option value="">{appI18n.t("importShareUi.unfiled")}</option>
                   {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}（{folder.fileCount}）</option>)}
                 </select>
               </label>
             ) : (
               <label className="block">
-                <span className="block text-xs text-tx-tertiary mb-1.5">目标笔记本</span>
+                <span className="block text-xs text-tx-tertiary mb-1.5">{appI18n.t("importShareUi.targetNotebook")}</span>
                 <select value={notebookId} onChange={(event) => setNotebookId(event.target.value)} disabled={running || optionsLoading}
                   className="w-full h-10 rounded-lg border border-app-border bg-app-bg px-3 text-sm text-tx-primary outline-none focus:ring-2 focus:ring-accent-primary/30">
-                  {notebooks.length === 0 && <option value="">暂无可写笔记本</option>}
+                  {notebooks.length === 0 && <option value="">{appI18n.t("importShareUi.noWritable")}</option>}
                   {notebooks.map((notebook) => <option key={notebook.id} value={notebook.id}>{notebook.icon || "📓"} {notebook.name}</option>)}
                 </select>
               </label>
@@ -588,20 +591,20 @@ export default function AndroidShareImportCenter() {
 
           {destination === "existing" && (
             <div>
-              <label className="block text-xs text-tx-tertiary mb-1.5">选择已有笔记</label>
-              <input value={noteQuery} onChange={(event) => setNoteQuery(event.target.value)} placeholder="搜索笔记标题"
+              <label className="block text-xs text-tx-tertiary mb-1.5">{appI18n.t("importShareUi.chooseExisting")}</label>
+              <input value={noteQuery} onChange={(event) => setNoteQuery(event.target.value)} placeholder={appI18n.t("importShareUi.searchTitle")}
                 className="w-full h-10 rounded-lg border border-app-border bg-app-bg px-3 text-sm text-tx-primary outline-none focus:ring-2 focus:ring-accent-primary/30" />
               <select value={noteId} onChange={(event) => setNoteId(event.target.value)} disabled={running}
                 className="mt-2 w-full h-10 rounded-lg border border-app-border bg-app-bg px-3 text-sm text-tx-primary outline-none focus:ring-2 focus:ring-accent-primary/30">
-                {visibleNotes.length === 0 && <option value="">没有匹配的笔记</option>}
-                {visibleNotes.map((note) => <option key={note.id} value={note.id}>{note.title || "无标题"}</option>)}
+                {visibleNotes.length === 0 && <option value="">{appI18n.t("importShareUi.noMatch")}</option>}
+                {visibleNotes.map((note) => <option key={note.id} value={note.id}>{note.title || appI18n.t("importShareUi.untitled")}</option>)}
               </select>
             </div>
           )}
 
           {destination === "new" && (
             <label className="block">
-              <span className="block text-xs text-tx-tertiary mb-1.5">新笔记标题</span>
+              <span className="block text-xs text-tx-tertiary mb-1.5">{appI18n.t("importShareUi.newTitle")}</span>
               <input value={newTitle} maxLength={255} onChange={(event) => setNewTitle(event.target.value)} disabled={running}
                 className="w-full h-10 rounded-lg border border-app-border bg-app-bg px-3 text-sm text-tx-primary outline-none focus:ring-2 focus:ring-accent-primary/30" />
             </label>
@@ -610,7 +613,7 @@ export default function AndroidShareImportCenter() {
           {destination === "files" && hasSharedText(current) && (
             <p className="text-xs text-amber-500 flex items-start gap-1.5">
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              文件管理只保存二进制文件；分享文字会继续保留，之后仍可选择“新建笔记并插入”。
+              {appI18n.t("importShareUi.filesOnlyHint")}
             </p>
           )}
         </div>
@@ -622,12 +625,12 @@ export default function AndroidShareImportCenter() {
           <div className="flex items-center gap-2">
             <button type="button" onClick={handleDiscard} disabled={running}
               className="px-3 py-2 text-sm rounded-lg text-red-500 hover:bg-red-500/10 disabled:opacity-40">
-              放弃
+              {appI18n.t("importShareUi.discard")}
             </button>
             <div className="flex-1" />
             {activeUploadItemId && (
               <button type="button" onClick={handleCancelUpload} className="px-3 py-2 text-sm rounded-lg border border-app-border text-tx-secondary hover:bg-app-hover">
-                取消上传
+                {appI18n.t("importShareUi.cancelUpload")}
               </button>
             )}
             <button
@@ -637,7 +640,7 @@ export default function AndroidShareImportCenter() {
               className="min-w-32 px-4 py-2.5 rounded-lg bg-accent-primary text-white text-sm font-medium flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-45"
             >
               {running || optionsLoading ? <Loader2 size={16} className="animate-spin" /> : <UploadCloud size={16} />}
-              {running ? "正在导入" : destination === "files" ? "保存文件" : "导入笔记"}
+              {running ? appI18n.t("importShareUi.importing") : destination === "files" ? appI18n.t("importShareUi.saveFile") : appI18n.t("importShareUi.importNote")}
             </button>
           </div>
         </footer>

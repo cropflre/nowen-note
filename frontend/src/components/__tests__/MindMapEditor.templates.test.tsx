@@ -128,7 +128,7 @@ describe("diagram templates in the editor", () => {
   const openGallery = async (category: string) => {
     await act(async () => { root.render(<RoutedMindMapCenter />); });
     await wait(10);
-    const create = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "新建脑图")!;
+    const create = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "mindMapCardI18n.newMap")!;
     await act(async () => create.click());
     await click(`[data-diagram-template-category=${category}]`);
   };

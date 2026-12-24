@@ -1,3 +1,4 @@
+const { nativeLabels } = require("./native-labels");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -110,20 +111,21 @@ function attachmentDownloadUrl(serverUrl, { apiBase, kind, attachmentId, signatu
   return url.href;
 }
 
-async function chooseApplication(filePath, showDialog, zh, signal) {
+async function chooseApplication(filePath, showDialog, locale, signal) {
   if (process.platform === "win32") {
     const chooser = path.join(process.env.SystemRoot, "System32", "OpenWith.exe");
     await promisify(execFile)(chooser, [filePath]);
     return true;
   }
   const mac = process.platform === "darwin";
+  const copy = nativeLabels(locale);
   const { canceled, filePaths } = await showDialog({
-    title: zh ? "选择打开附件副本的应用" : "Choose an application to open a copy",
+    title: copy.chooserTitle,
     message: path.basename(filePath),
-    buttonLabel: zh ? "打开" : "Open",
+    buttonLabel: copy.open,
     properties: ["openFile"],
     defaultPath: mac ? "/Applications" : "/usr/bin",
-    ...(mac && { filters: [{ name: zh ? "应用程序" : "Applications", extensions: ["app"] }] }),
+    ...(mac && { filters: [{ name: copy.applications, extensions: ["app"] }] }),
   });
   if (canceled || !filePaths.length || signal?.aborted) return false;
   const application = filePaths[0];

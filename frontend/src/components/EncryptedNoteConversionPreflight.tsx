@@ -1,25 +1,16 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { getOfflineQueueStorageKey } from "@/lib/offlineQueue";
 import { inspectBrowserConversionCopies, type BrowserConversionCopies, type EncryptionConversionPreflight } from "@/lib/encryptedNotes/conversionPreflight";
 import { Button } from "./ui/button";
 
-const labels: Record<string, string> = {
-  history: "版本历史", blocks: "内容块与块历史", collaboration: "协作数据",
-  search: "搜索索引", embeddings: "向量索引与任务", sync: "同步队列与冲突",
-  attachments: "附件与引用", sharing: "分享、评论与授权", templates: "笔记模板",
-  links: "双向链接与摘录", imports: "导入记录", folderSync: "文件夹同步",
-  embeddedData: "嵌入表格", aiReferences: "AI 对话引用",
-};
-const blockers: Record<string, string> = {
-  conversion_not_enabled: "既有笔记转换尚未开放，当前检查不会修改正文和历史。",
-  unsupported_format: "当前笔记格式暂不支持转换。", shared_workspace: "工作空间笔记暂不支持转换。",
-  note_unavailable: "笔记已锁定或在回收站中。", active_collaboration: "当前存在协作连接。",
-  audit_incomplete: "部分存储未能完整检查，需要进一步审计。",
-};
-const presence = (value: boolean | null) => value === null ? "未能确认" : value ? "存在" : "未发现";
 
 export default function EncryptedNoteConversionPreflight({ noteId, onClose }: { noteId: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const labels: Record<string, string> = { history: t("platformUi.pre_history"), blocks: t("platformUi.pre_blocks"), collaboration: t("platformUi.pre_collaboration"), search: t("platformUi.pre_search"), embeddings: t("platformUi.pre_embeddings"), sync: t("platformUi.pre_sync"), attachments: t("platformUi.pre_attachments"), sharing: t("platformUi.pre_sharing"), templates: t("platformUi.pre_templates"), links: t("platformUi.pre_links"), imports: t("platformUi.pre_imports"), folderSync: t("platformUi.pre_folderSync"), embeddedData: t("platformUi.pre_embeddedData"), aiReferences: t("platformUi.pre_aiReferences") };
+  const blockers: Record<string, string> = { conversion_not_enabled: t("platformUi.pre_conversion_not_enabled"), unsupported_format: t("platformUi.pre_unsupported_format"), shared_workspace: t("platformUi.pre_shared_workspace"), note_unavailable: t("platformUi.pre_note_unavailable"), active_collaboration: t("platformUi.pre_active_collaboration"), audit_incomplete: t("platformUi.pre_audit_incomplete") };
+  const presence = (value: boolean | null) => value === null ? t("platformUi.pre_unknown") : value ? t("platformUi.pre_present") : t("platformUi.pre_absent");
   const headingId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose); close.current = onClose;
@@ -75,34 +66,34 @@ export default function EncryptedNoteConversionPreflight({ noteId, onClose }: { 
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
         }
       }}>
-      <h2 id={headingId} className="text-base font-semibold">加密转换前检查</h2>
-      <p className="mt-2 text-tx-secondary">仅检查，不修改正文和历史。既有笔记转换尚未开放。</p>
-      {loading && <p role="status" className="mt-4">正在检查…</p>}
-      {error && <p role="alert" className="mt-4 text-red-500">检查失败，无法确认副本情况。请检查连接及笔记所有者权限后重试。</p>}
+      <h2 id={headingId} className="text-base font-semibold">{t("platformUi.pre_title")}</h2>
+      <p className="mt-2 text-tx-secondary">{t("platformUi.pre_hint")}</p>
+      {loading && <p role="status" className="mt-4">{t("platformUi.pre_checking")}</p>}
+      {error && <p role="alert" className="mt-4 text-red-500">{t("platformUi.pre_failure")}</p>}
       {visible && <>
-        <p className="mt-4 text-tx-secondary">服务器版本：{visible.server.version}。以下为相关记录数量，可能包含引用或任务，不代表同等数量的明文副本。</p>
+        <p className="mt-4 text-tx-secondary">{t("platformUi.pre_server", { version: visible.server.version })}</p>
         <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-          <dt>正文预览文本</dt><dd>{presence(visible.server.previewPresent)}</dd>
-          {visible.server.copies.map((copy) => <span key={copy.kind} className="contents"><dt>{labels[copy.kind] || "其他存储"}</dt><dd>{copy.records}{!copy.complete && "（检查不完整）"}</dd></span>)}
-          <dt>待审计存储</dt><dd>{visible.server.unreviewed.length} 类</dd>
-          <dt>当前协作连接</dt><dd>{visible.server.activeCollaborators}</dd>
+          <dt>{t("platformUi.pre_preview")}</dt><dd>{presence(visible.server.previewPresent)}</dd>
+          {visible.server.copies.map((copy) => <span key={copy.kind} className="contents"><dt>{labels[copy.kind] || t("platformUi.pre_other")}</dt><dd>{copy.records}{!copy.complete && t("platformUi.pre_incomplete")}</dd></span>)}
+          <dt>{t("platformUi.pre_unreviewed")}</dt><dd>{t("platformUi.pre_kind", { count: visible.server.unreviewed.length })}</dd>
+          <dt>{t("platformUi.pre_connections")}</dt><dd>{visible.server.activeCollaborators}</dd>
         </dl>
-        <p className="mt-4 font-medium">当前浏览器</p>
+        <p className="mt-4 font-medium">{t("platformUi.pre_browser")}</p>
         <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-          <dt>本机草稿（可能来自其他账号）</dt><dd>{presence(visible.browser.draft)}</dd>
-          <dt>当前账号待同步记录</dt><dd>{visible.browser.queue ?? "未能确认"}</dd>
-          <dt>当前账号离线笔记缓存</dt><dd>{presence(visible.browser.cache)}</dd>
-          <dt>当前账号协作缓存数据库</dt><dd>{presence(visible.browser.collaboration)}</dd>
+          <dt>{t("platformUi.pre_draft")}</dt><dd>{presence(visible.browser.draft)}</dd>
+          <dt>{t("platformUi.pre_queue")}</dt><dd>{visible.browser.queue ?? t("platformUi.pre_unknown")}</dd>
+          <dt>{t("platformUi.pre_cache")}</dt><dd>{presence(visible.browser.cache)}</dd>
+          <dt>{t("platformUi.pre_collabCache")}</dt><dd>{presence(visible.browser.collaboration)}</dd>
         </dl>
         <ul className="mt-4 list-disc space-y-1 pl-5 text-amber-600">
-          {visible.server.blockers.map((blocker) => <li key={blocker}>{blockers[blocker] || (labels[blocker] ? `${labels[blocker]}需要另行处理。` : "存在待审计存储。")}</li>)}
+          {visible.server.blockers.map((blocker) => <li key={blocker}>{blockers[blocker] || (labels[blocker] ? t("platformUi.pre_separate", { label: labels[blocker] }) : t("platformUi.pre_audit"))}</li>)}
         </ul>
       </>}
-      <p className="mt-4 text-tx-secondary">检查不证明旧明文已删除。数据库残留、旧备份、导出文件和其他设备中的副本无法在此确认；无引用的摘录也可能遗漏。</p>
+      <p className="mt-4 text-tx-secondary">{t("platformUi.pre_disclaimer")}</p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <Button variant="outline" disabled={loading} onClick={() => setRevision((value) => value + 1)}>重新检查</Button>
-        <Button disabled>转换尚未开放</Button>
-        <Button variant="outline" onClick={() => close.current()}>关闭</Button>
+        <Button variant="outline" disabled={loading} onClick={() => setRevision((value) => value + 1)}>{t("platformUi.pre_recheck")}</Button>
+        <Button disabled>{t("platformUi.pre_unavailable")}</Button>
+        <Button variant="outline" onClick={() => close.current()}>{t("platformUi.pre_close")}</Button>
       </div>
     </div>
   </div>;

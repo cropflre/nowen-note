@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import appI18n from "@/i18n";
 import React, { Suspense } from "react";
 import LazyWorkspaceFallback from "./LazyWorkspaceFallback";
 
@@ -8,8 +10,9 @@ interface LazyNotebookShareJoinViewRuntimeProps {
 }
 
 export default function LazyNotebookShareJoinViewRuntime({ token }: LazyNotebookShareJoinViewRuntimeProps) {
+  useTranslation();
   return (
-    <Suspense fallback={<LazyWorkspaceFallback label="正在加载共享笔记本…" />}>
+    <Suspense fallback={<LazyWorkspaceFallback label={appI18n.t("importShareUi.loadingShare")} />}>
       <LazyNotebookShareJoinView token={token} />
     </Suspense>
   );

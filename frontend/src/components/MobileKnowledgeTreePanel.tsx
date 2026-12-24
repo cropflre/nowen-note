@@ -10,6 +10,7 @@ import {
   ChevronsUp,
   CircleAlert,
   Clock3,
+  CornerLeftUp,
   FileCode,
   FileText,
   Folder,
@@ -23,13 +24,14 @@ import {
   RefreshCw,
   Search,
   Star,
+  Trash2,
   TreePine,
   X,
   Table2,
   FileSpreadsheet,
 } from "lucide-react";
 
-import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { AttachmentDetailDrawer, KnowledgeTreePermissionsDialog } from "@/components/lazyDialogs";
 import FolderPasswordDialog from "@/components/FolderPasswordDialog";
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
 import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
@@ -43,7 +45,6 @@ import KnowledgeSearchScopeMenuButton from "@/components/KnowledgeSearchScopeMen
 import KnowledgeSearchScopeSwitch from "@/components/KnowledgeSearchScopeSwitch";
 import MobileSidebarSearchPortal from "@/components/MobileSidebarSearchPortal";
 import KnowledgeTreeNodeMenu from "@/components/KnowledgeTreeNodeMenu";
-import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog";
 import {
   KnowledgeTreeCreateDropdown,
   type KnowledgeTreeCreateMenuState,
@@ -1011,16 +1012,36 @@ export default function MobileKnowledgeTreePanel({
       const choice = await choose({
         title: t("knowledgeTreeUi.deleteNode"),
         description: t("knowledgeTreeUi.deleteNodeHint", { title: node.title }),
+        hint: t("knowledgeTreeUi.restoreLater"),
+        icon: <Trash2 size={19} />,
         danger: true,
         choices: [
-          { value: "subtree", label: t("knowledgeTreeUi.deleteSubtree"), variant: "destructive" },
-          { value: "promote", label: t("knowledgeTreeUi.deletePromote"), variant: "outline" },
+          {
+            value: "subtree",
+            label: t("knowledgeTreeUi.deleteSubtree"),
+            description: t("knowledgeTreeUi.trashContents"),
+            icon: <Trash2 size={17} />,
+            variant: "destructive",
+          },
+          {
+            value: "promote",
+            label: t("knowledgeTreeUi.deletePromote"),
+            icon: <CornerLeftUp size={17} />,
+            variant: "outline",
+          },
         ],
       });
       if (choice !== "subtree" && choice !== "promote") return;
       mode = choice;
     } else {
-      const ok = await confirm({ title: t("knowledgeTreeUi.trashConfirm"), description: node.title, danger: true, confirmText: t("common.delete") });
+      const ok = await confirm({
+        title: t("knowledgeTreeUi.trashConfirm"),
+        description: node.title,
+        hint: t("knowledgeTreeUi.restoreLater"),
+        icon: <Trash2 size={19} />,
+        danger: true,
+        confirmText: t("common.delete"),
+      });
       if (!ok) return;
     }
     try {

@@ -5,41 +5,38 @@ import { pluginApi } from "@/lib/pluginApi";
 import { formatAppDateTime } from "@/lib/dateTime";
 import type { StudioApp, StudioSpec, StudioVersion } from "@/lib/personalApps";
 
-const copy = {
-  zh: {
-    ai: "AI 创建应用", modify: "AI 修改应用", helper: "描述你想要的应用，AI 会先生成草稿。确认满意后，再点击“保存应用”。",
-    external: "仅将需求、应用名称、说明和字段结构发送给已配置的 AI 服务，不会发送记录内容、笔记或密钥。",
-    placeholder: "例如：做一个用于跟踪开源项目开发进度的看板，包含任务、优先级和完成状态",
-    example: "创建项目进度看板", improve: "增加一个负责人字段，并改成卡片布局",
-    generate: "生成草稿", generating: "正在生成…", accept: "应用此草稿", discard: "放弃草稿",
-    preview: "AI 方案预览", saved: "AI 草稿尚未保存，不会覆盖现有数据",
-    error: "AI 生成失败。请检查模型配置或尝试更具体的描述。",
-    noAI: "请先在 AI 设置中配置模型后重试；也可以继续使用下方零代码模板。",
-    invalid: "模型返回了不兼容的应用结构。请重新描述，已有数据没有变化。",
-    destructive: "为了保护已有记录，AI 不能删除或更改现有字段类型。你可以通过可视化编辑器手动调整。",
-    busy: "请求过于频繁，请稍后重试。", history: "版本历史", historyEmpty: "暂无已保存的历史版本",
-    restore: "恢复此版本", restoreConfirm: "确认恢复这个历史版本吗？它将恢复当时的字段和记录，并保存为一个新版本。未保存的编辑会丢失。",
-    latest: "当前版本", record: "条记录", field: "个字段", restored: "已恢复", restoreFailed: "恢复失败，可能当前版本已被其他设备修改，请刷新后重试。",
-  },
-  en: {
-    ai: "AI App Builder", modify: "Edit with AI", helper: "Describe an app. Review the proposed design, then Save app to persist it.",
-    external: "Only your request, app title, description and field definitions go to the AI provider—not records, notes or API keys.",
-    placeholder: "For example: a project board with tasks, priorities, owners and completion status",
-    example: "Create a project tracker", improve: "Add an owner field and switch to cards",
-    generate: "Generate preview", generating: "Generating…", accept: "Use this draft", discard: "Discard",
-    preview: "AI draft", saved: "This is a preview; it will not overwrite saved data until you save.",
-    error: "Could not generate a draft. Check your AI settings or refine the request.",
-    noAI: "Configure an AI model in AI settings first, or use a no-code template.",
-    invalid: "The provider returned an unsupported app design. Nothing was changed.",
-    destructive: "AI cannot remove or retype existing fields. Edit them manually to protect records.",
-    busy: "Too many requests; retry shortly.", history: "Version history", historyEmpty: "No saved versions yet",
-    restore: "Restore version", restoreConfirm: "Restore this version, including its fields and records? Unsaved edits will be lost. A new revision will be created.",
-    latest: "Current", record: "records", field: "fields", restored: "Restored", restoreFailed: "Restore failed, possibly because another device saved changes. Refresh and retry.",
-  },
-};
+
 const action = "rounded-lg border border-app-border px-3 py-2 text-sm hover:bg-app-hover disabled:opacity-50";
 const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-accent-primary px-3 py-2 text-sm font-medium text-white disabled:opacity-50";
-function useLabels() { const { i18n } = useTranslation(); return i18n.language.startsWith("zh") ? copy.zh : copy.en; }
+function useLabels() { const { t } = useTranslation(); return {
+    ai: t("aiBinaryI18n.studio.ai"),
+    modify: t("aiBinaryI18n.studio.modify"),
+    helper: t("aiBinaryI18n.studio.helper"),
+    external: t("aiBinaryI18n.studio.external"),
+    placeholder: t("aiBinaryI18n.studio.placeholder"),
+    example: t("aiBinaryI18n.studio.example"),
+    improve: t("aiBinaryI18n.studio.improve"),
+    generate: t("aiBinaryI18n.studio.generate"),
+    generating: t("aiBinaryI18n.studio.generating"),
+    accept: t("aiBinaryI18n.studio.accept"),
+    discard: t("aiBinaryI18n.studio.discard"),
+    preview: t("aiBinaryI18n.studio.preview"),
+    saved: t("aiBinaryI18n.studio.saved"),
+    error: t("aiBinaryI18n.studio.error"),
+    noAI: t("aiBinaryI18n.studio.noAI"),
+    invalid: t("aiBinaryI18n.studio.invalid"),
+    destructive: t("aiBinaryI18n.studio.destructive"),
+    busy: t("aiBinaryI18n.studio.busy"),
+    history: t("aiBinaryI18n.studio.history"),
+    historyEmpty: t("aiBinaryI18n.studio.historyEmpty"),
+    restore: t("aiBinaryI18n.studio.restore"),
+    restoreConfirm: t("aiBinaryI18n.studio.restoreConfirm"),
+    latest: t("aiBinaryI18n.studio.latest"),
+    record: t("aiBinaryI18n.studio.record"),
+    field: t("aiBinaryI18n.studio.field"),
+    restored: t("aiBinaryI18n.studio.restored"),
+    restoreFailed: t("aiBinaryI18n.studio.restoreFailed"),
+  }; }
 
 type AIStatus = "checking" | "available" | "unknown" | "STUDIO_AI_UNAVAILABLE" | "STUDIO_AI_NOT_CONFIGURED";
 

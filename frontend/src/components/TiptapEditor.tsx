@@ -23,7 +23,7 @@ import { Keyboard } from "@capacitor/keyboard";
 import { sanitizeForPaste } from "@/lib/sanitizeHtml";
 import { useEditor, Editor, EditorContent } from "@tiptap/react";
 // 复用的附件详情抽屉（与 FileManager 同一份实现）
-import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { AttachmentDetailDrawer, ImageEditDialog } from "@/components/lazyDialogs";
 import { requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
 import { type Content } from "@tiptap/core";
@@ -32,7 +32,6 @@ import { AttachmentNoteContext } from "@/hooks/useAttachmentImageRenderSource";
 import SelectionToolbar from "@/components/SelectionToolbar";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "./CollapsibleEditorToolbar";
 import { EditorImageTransformControls, updateImageAttributesAt } from "./EditorImageTransformBridge";
-import ImageEditDialog from "@/components/image-editor/ImageEditDialog";
 import FullscreenImageViewer from "@/components/FullscreenImageViewer";
 import { TableGridPicker } from "./TableGridPicker";
 import {
@@ -405,7 +404,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     try {
       showAttachmentDetail(await api.files.get(attachmentId));
     } catch (error: any) {
-      toast.error(error?.message || "附件详情加载失败");
+      toast.error(error?.message || t("editorExtra.attachmentDetailFailed"));
     }
   }, [showAttachmentDetail]);
 
@@ -415,7 +414,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     try {
       detail = await api.files.get(attachmentId);
     } catch (error: any) {
-      toast.error(error?.message || "附件信息加载失败");
+      toast.error(error?.message || t("editorExtra.attachmentInfoFailed"));
       return;
     }
 
@@ -429,23 +428,23 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       result = await openDesktopAttachmentWithSystem(attachmentId);
     } catch (error: any) {
       showAttachmentDetail(detail);
-      toast.error(`无法调用系统默认程序，已打开附件详情：${error?.message || "桌面桥接调用失败"}`);
+      toast.error(t("editorExtra.systemOpenFallback", { error: error?.message || t("editorExtra.bridgeFailed") }));
       return;
     }
     if (result.ok) {
-      toast.success("已使用系统默认程序打开附件");
+      toast.success(t("editorExtra.openedDefault"));
       return;
     }
 
     showAttachmentDetail(detail);
     if (["NOT_DESKTOP", "NOT_FULL_MODE", "STORAGE_NOT_LOCAL"].includes(result.error || "")) return;
     const message = result.error === "ATTACHMENT_FILE_NOT_FOUND"
-      ? "本地附件文件不存在，已打开详情，可尝试下载或检查存储配置"
+      ? t("editorExtra.fileMissing")
       : result.error === "PATH_OUTSIDE_ATTACHMENTS_ROOT" || result.error === "INVALID_ATTACHMENT_PATH"
-        ? "附件路径安全校验失败，已阻止打开并显示附件详情"
+        ? t("editorExtra.pathCheckFailed")
         : result.error === "OPEN_FAILED"
-          ? `系统默认程序打开失败：${result.message || "请检查文件关联"}`
-          : `无法使用系统默认程序打开附件：${result.message || result.error || "未知错误"}`;
+          ? t("editorExtra.systemOpenFailed", { error: result.message || t("editorExtra.checkAssociation") })
+          : t("editorExtra.systemOpenUnknown", { error: result.message || result.error || t("editorExtra.unknownError") });
     toast.error(message);
   }, [showAttachmentDetail]);
 
@@ -528,7 +527,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   useEffect(() => listenMediaUploadLifecycle((detail) => {
     if (detail.mediaType !== "video" || detail.noteId !== noteRef.current.id || !detail.result) return;
     if (detail.phase === "success") {
-      if (detail.queued) toast.info("视频已插入，等待离线同步");
+      if (detail.queued) toast.info(t("editorExtra.videoQueued"));
       else toast.success(t("tiptap.videoUploaded") || "Video uploaded");
     } else if (detail.phase === "error") {
       toast.error(detail.error || t("tiptap.videoUploadFailed") || "Video upload failed");
@@ -687,14 +686,14 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             event.preventDefault();
             const plain = href.replace(/^(mailto:|tel:|sms:)/i, "").split("?")[0];
             const label = /^mailto:/i.test(href)
-              ? "邮箱"
+              ? t("editorExtra.email")
               : /^tel:/i.test(href)
-              ? "电话"
-              : "号码";
+              ? t("editorExtra.phone")
+              : t("editorExtra.number");
             try {
               if (navigator.clipboard && window.isSecureContext) {
                 navigator.clipboard.writeText(plain).then(
-                  () => toast.success(`已复制${label}：${plain}`),
+                  () => toast.success(t("editorExtra.copiedValue", { label, value: plain })),
                   () => toast.info(`${label}：${plain}`),
                 );
               } else {
@@ -867,11 +866,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           if (noteRef.current.id !== noteId || noteRef.current.isTrashed) throw new Error("Encrypted selection changed");
           selected.commit(source);
         } });
-      } catch { showPasteToast("error", "请选择普通文本，暂不支持图片、附件、链接或代码块内的选区。"); }
+      } catch { showPasteToast("error", t("editorExtra.encryptSelection")); }
       return;
     }
     if (selection.$from.depth !== 1 || selection.$from.parent.type.name !== "paragraph") {
-      showPasteToast("error", "请在普通段落点击“插入加密内容”输入新内容。"); return;
+      showPasteToast("error", t("editorExtra.encryptParagraph")); return;
     }
     setEncryptedRegion({ commit: (source) => {
       if (noteRef.current.id !== noteId || !editor.isEditable || editor.state.doc !== doc) throw new Error("Encrypted region changed");
@@ -1503,7 +1502,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   }, [editor, note.id]);
   const pluginSlashItems = pluginSlashCommands.map((command) => ({
     id: `plugin:${command.key}`, label: command.label, description: command.description || command.pluginId,
-    icon: <Puzzle size={16} />, category: "插件", keywords: command.keywords || [],
+    icon: <Puzzle size={16} />, category: t("editorExtra.plugin"), keywords: command.keywords || [],
     action: () => {
       const bridge = pluginBridgeRef.current;
       if (bridge) runPluginCallback(command.pluginId, "斜杠命令", () => command.run({ noteId: note.id, editor: bridge }));
@@ -2255,7 +2254,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 disabled={!editor.isActive("paragraph")}
                 title={t("tiptap.firstLineIndent2", { defaultValue: "首行缩进 2 字符" })}
               >
-                <span className="text-[10px] font-semibold leading-none">首2</span>
+                <span className="text-[10px] font-semibold leading-none">{t("editorExtra.indentShort")}</span>
               </ToolbarButton>
             )}
             <ToolbarButton compact onClick={() => toggleBulletListSmart(editor)} isActive={activeListType === "bulletList"} title={t('tiptap.bulletList')}>
@@ -2529,7 +2528,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             disabled={!editor.isActive("paragraph")}
             title={t("tiptap.firstLineIndent2", { defaultValue: "首行缩进 2 字符" })}
           >
-            <span className="text-[10px] font-semibold leading-none">首2</span>
+            <span className="text-[10px] font-semibold leading-none">{t("editorExtra.indentShort")}</span>
           </ToolbarButton>
         )}
 
@@ -2621,7 +2620,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               disabled={!editor.isActive("paragraph")}
               title={t("tiptap.firstLineIndent2", { defaultValue: "首行缩进 2 字符" })}
             >
-              <span className="text-[10px] font-semibold leading-none">首2</span>
+              <span className="text-[10px] font-semibold leading-none">{t("editorExtra.indentShort")}</span>
             </ToolbarButton>
 
             <ToolbarDivider />
@@ -2670,25 +2669,25 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
               onClick={() => editor.chain().focus().addRowAfter().run()}
               title={t('tiptap.addRowAfter')}
             >
-              <span className="text-[10px] font-bold leading-none">+行</span>
+              <span className="text-[10px] font-bold leading-none">{t("editorExtra.addRow")}</span>
             </ToolbarButton>
             <ToolbarButton
               onClick={() => editor.chain().focus().deleteRow().run()}
               title={t('tiptap.deleteRow')}
             >
-              <span className="text-[10px] font-bold leading-none text-red-500">-行</span>
+              <span className="text-[10px] font-bold leading-none text-red-500">{t("editorExtra.deleteRow")}</span>
             </ToolbarButton>
             <ToolbarButton
               onClick={() => editor.chain().focus().addColumnAfter().run()}
               title={t('tiptap.addColumnAfter')}
             >
-              <span className="text-[10px] font-bold leading-none">+列</span>
+              <span className="text-[10px] font-bold leading-none">{t("editorExtra.addColumn")}</span>
             </ToolbarButton>
             <ToolbarButton
               onClick={() => editor.chain().focus().deleteColumn().run()}
               title={t('tiptap.deleteColumn')}
             >
-              <span className="text-[10px] font-bold leading-none text-red-500">-列</span>
+              <span className="text-[10px] font-bold leading-none text-red-500">{t("editorExtra.deleteColumn")}</span>
             </ToolbarButton>
             <ToolbarButton
               onClick={() => editor.chain().focus().deleteTable().run()}
@@ -3514,7 +3513,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           renderPreview={
             attachmentPreview.isDocx
               ? (detail, expanded) => (
-                  <Suspense fallback={<div className="p-6 text-xs text-tx-tertiary">加载预览组件…</div>}>
+                  <Suspense fallback={<div className="p-6 text-xs text-tx-tertiary">{t("editorExtra.previewLoading")}</div>}>
                     <DocxAttachmentPreview
                       url={detail.url}
                       filename={detail.filename}
@@ -3524,13 +3523,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                         const oldId = detail.id;
                         const noteId = noteRef.current?.id || "";
                         if (!noteId) {
-                          toast.error("无法识别当前笔记，刷新后重试");
+                          toast.error(t("editorExtra.noteUnknown"));
                           return;
                         }
                         try {
                           const { replaceWordAttachment } = await import("@/lib/wordNoteService");
                           const res = await replaceWordAttachment({ noteId, oldAttachmentId: oldId, file });
-                          toast.success("已上传新版本");
+                          toast.success(t("editorExtra.versionUploaded"));
                           // 关掉预览：旧 id 已失效，再渲染会报错。
                           setAttachmentPreview(null);
                           // 触发笔记内容刷新：让外层 EditorPane 拉一次最新 note。
@@ -3539,7 +3538,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                           } catch { /* ignore */ }
                         } catch (err: any) {
                           console.error("Replace docx failed:", err);
-                          toast.error(err?.message || "上传新版本失败");
+                          toast.error(err?.message || t("editorExtra.versionUploadFailed"));
                         }
                       }}
                     />

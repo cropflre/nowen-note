@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useEffect, useRef, useState } from "react";
 import QRCodeLib from "qrcode";
 
@@ -16,6 +17,7 @@ export default function QRCode({
   size?: number;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState(false);
 
@@ -43,7 +45,7 @@ export default function QRCode({
         style={{ width: size, height: size }}
       >
         <span className="text-xs text-zinc-500 dark:text-zinc-400 text-center px-4">
-          二维码生成失败，请使用密钥手动绑定
+          {t("coreUiI18n.qrFailed")}
         </span>
       </div>
     );

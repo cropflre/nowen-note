@@ -110,6 +110,26 @@ export interface SyncEngineStatusSummary {
   lastPullAt?: string | null;
 }
 
+export type RecoveryScopeDisposition = "personal" | "active" | "read_only" | "access_revoked" | "unverified";
+
+export interface RecoveryScopeSummary {
+  scopeKey: string;
+  workspaceName: string | null;
+  disposition: RecoveryScopeDisposition;
+  frozen: boolean;
+  pendingMutations: number;
+  inflightMutations: number;
+  conflictCount: number;
+}
+
+export interface RecoverySummary {
+  activePendingMutations: number;
+  frozenPendingMutations: number;
+  activeConflicts: number;
+  frozenConflicts: number;
+  scopes: RecoveryScopeSummary[];
+}
+
 export interface SyncDiagnostics {
   offline?: OfflineReadiness;
   /** 本机数据库占用；旧版后端不返回。 */
@@ -134,6 +154,7 @@ export interface SyncDiagnostics {
   /** 首次下载的进度；取不到总数时 total 为 null。 */
   bootstrap?: { phase: "downloading"; notes: number; total: number | null } | { phase: "interrupted" } | null;
   conflictCount: number;
+  recovery?: RecoverySummary;
   pendingSample: Array<{
     scopeKey?: string;
     entityType: string;
@@ -174,6 +195,8 @@ export interface SyncScopeStatus {
 
 export interface ConflictSummary {
   id: string;
+  scopeKey?: string;
+  scopeDisposition?: RecoveryScopeDisposition;
   entityType: string;
   entityId: string;
   localVersion: number | null;
@@ -437,7 +460,7 @@ export function exportSyncScope(scopeKey: string): Promise<Record<string, unknow
 }
 
 export function copySyncScopeToPersonal(scopeKey: string): Promise<{
-  copied: { notebooks: number; notes: number; attachments: number; tasks: number };
+  copied: { notebooks: number; notes: number; attachments: number; tasks: number; alreadyCopied?: boolean; repairedLinks?: number; recoveredNotes?: number };
   message: string;
 }> {
   return request(`/scopes/${encodeURIComponent(scopeKey)}/copy-to-personal`, {
@@ -445,7 +468,7 @@ export function copySyncScopeToPersonal(scopeKey: string): Promise<{
   });
 }
 
-export function fetchConflicts(): Promise<{ total: number; items: ConflictSummary[] }> {
+export function fetchConflicts(): Promise<{ total: number; items: ConflictSummary[]; recovery?: RecoverySummary }> {
   return request("/conflicts");
 }
 

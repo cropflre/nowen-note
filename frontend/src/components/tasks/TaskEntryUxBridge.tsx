@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 
 /**
  * The legacy TaskCenter renders search and quick-add as adjacent full-width rows. They are
@@ -52,7 +53,7 @@ export const TASK_ENTRY_HIERARCHY_CSS = `
 }
 `;
 
-export function annotateTaskEntrySurfaces(root: ParentNode = document): void {
+export function annotateTaskEntrySurfaces(root: ParentNode = document, label?: string): void {
   root.querySelectorAll<HTMLElement>("[data-task-quick-add]").forEach((quickAdd) => {
     const createSection = quickAdd.parentElement;
     if (!(createSection instanceof HTMLElement)) return;
@@ -70,16 +71,17 @@ export function annotateTaskEntrySurfaces(root: ParentNode = document): void {
     if (!searchInput || !searchIcon) return;
 
     searchSection.setAttribute("data-task-search-section", "");
-    const chinese = document.documentElement.lang.toLowerCase().startsWith("zh");
-    const label = chinese ? "搜索任务" : "Search tasks";
-    searchInput.setAttribute("aria-label", label);
-    searchInput.setAttribute("title", label);
+    if (label) {
+      searchInput.setAttribute("aria-label", label);
+      searchInput.setAttribute("title", label);
+    }
   });
 }
 
 export default function TaskEntryUxBridge() {
+  const { t } = useTranslation();
   useEffect(() => {
-    const apply = () => annotateTaskEntrySurfaces(document);
+    const apply = () => annotateTaskEntrySurfaces(document, t("taskUiAudit.searchTasks"));
     apply();
 
     const observer = new MutationObserver((records) => {
@@ -88,7 +90,7 @@ export default function TaskEntryUxBridge() {
     });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, []);
+  }, [t]);
 
   return <style data-task-entry-ux="">{TASK_ENTRY_HIERARCHY_CSS}</style>;
 }

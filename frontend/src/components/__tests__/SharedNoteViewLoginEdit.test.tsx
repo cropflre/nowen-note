@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +30,8 @@ describe("分享页保存时带的登录令牌", () => {
   let permission: string;
   let resource: Record<string, unknown>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     localStorage.clear();
     localStorage.setItem("nowen-token", "login-token");
     localStorage.setItem("nowen-guest-name", "访客昵称");

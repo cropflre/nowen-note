@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
@@ -273,6 +274,7 @@ export function SettingsTabHero({
   badgeTone,
   heroGlow,
 }: SettingsTabHeroProps) {
+  const { t } = useTranslation();
   const [boopCount, setBoopCount] = useState(0);
 
   return (
@@ -301,7 +303,7 @@ export function SettingsTabHero({
             </span>
             {boopCount >= 3 && (
               <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-                手感不错 ×{boopCount}
+                {t("coreUiI18n.boop", { count: boopCount })}
               </span>
             )}
           </div>

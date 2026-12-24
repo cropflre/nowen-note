@@ -37,22 +37,38 @@ it("starts with no access, resets editing on selection changes and only submits 
   expect(allow.disabled).toBe(true);
   expect(boxes().some(input => input.checked)).toBe(false);
   await click(boxes()[1]);
-  expect(boxes()).toHaveLength(2);
+  expect(boxes()).toHaveLength(3);
   expect(host.textContent).toContain("团队笔记");
   await click(boxes()[0]);
   expect(boxes()[2].checked).toBe(false);
+  expect(boxes()[3].checked).toBe(false);
   await click(boxes()[2]);
+  await click(boxes()[3]);
   await click(boxes()[1]);
   expect(boxes()[2].checked).toBe(false);
+  expect(boxes()[3].checked).toBe(false);
   await click(allow);
   expect(mocks.consent).toHaveBeenCalledWith({ userId: "user-a", request: "state=abc", approved: true,
-    writableIds: [], notebookIds: ["a"] }, expect.any(AbortSignal));
+    writableIds: [], notebookIds: ["a"], extendedRead: false }, expect.any(AbortSignal));
   expect(host.querySelector('[role="alert"]')).toBeTruthy();
 });
 
 it("discards the selection when declining", async () => {
   await click(boxes()[0]);
   await click(boxes()[2]);
+  await click(boxes()[3]);
   await click(host.querySelector("button")!);
-  expect(mocks.consent).toHaveBeenCalledWith(expect.objectContaining({ approved: false, writableIds: [], notebookIds: [] }), expect.any(AbortSignal));
+  expect(mocks.consent).toHaveBeenCalledWith(expect.objectContaining({ approved: false, writableIds: [], notebookIds: [], extendedRead: false }), expect.any(AbortSignal));
+});
+
+it("offers optional expanded reads independently of writing and submits only explicit opt-in", async () => {
+  expect(boxes()[2].disabled).toBe(true);
+  await click(boxes()[1]); // team notebook, read-only
+  expect(boxes()).toHaveLength(3);
+  expect(boxes()[2].checked).toBe(false);
+  await click(boxes()[2]);
+  await click(host.querySelectorAll("button")[1]);
+  expect(mocks.consent).toHaveBeenCalledWith(expect.objectContaining({
+    approved: true, notebookIds: ["b"], writableIds: [], extendedRead: true,
+  }), expect.any(AbortSignal));
 });

@@ -33,10 +33,9 @@ import {
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
-import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog";
+import { KnowledgeTreePermissionsDialog, ShareModal } from "@/components/lazyDialogs";
 import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
-import ShareModal from "@/components/ShareModal";
 import { useContextMenu } from "@/hooks/useContextMenu";
 import MobileLiteWorkspaceSwitcher from "@/components/mobileLite/MobileLiteWorkspaceSwitcher";
 import { useMobileLiteMode } from "@/hooks/useMobileLiteMode";

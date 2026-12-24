@@ -193,14 +193,15 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
   const upload = async (row: TransferRow) => {
     const uploaded = () => write(row, "transferStatus='uploaded',transferError=NULL");
     if (confirmedUploads.has(keyOf("upload", row.id))) return uploaded();
-    // 上次没得到确认的上传可能已经落地，先问服务器。
-    if ((row.transferError || row.transferStatus === "failed") && await existsOnServer("upload", row)) {
+    // 上次没得到确认的上传可能已经落地，先问服务器。状态停在 uploading 说明传到一半应用被关掉了。
+    if ((row.transferError || row.transferStatus !== "pending_upload") && await existsOnServer("upload", row)) {
       if (stopped()) return;
       if (await attachments.exists(row.id)) return uploaded();
       await write(row, "available=0,transferStatus='pending_download',transferError=NULL");
       run("download");
       return;
     }
+    if (row.transferStatus !== "uploading") await write(row, "transferStatus='uploading'");
     if (stopped()) return;
     const native = transferPlugin();
     let response: Response;

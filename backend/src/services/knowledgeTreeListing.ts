@@ -3,7 +3,7 @@ import type Database from "better-sqlite3";
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
 import { ensureKnowledgeTreePasswordTable } from "../db/knowledgeTreePasswordMigration.js";
-import { resolveKnowledgeNodeAccess } from "./knowledgeCapabilities.js";
+import { resolveLoadedKnowledgeNodeAccess } from "./knowledgeCapabilities.js";
 import type { KnowledgeTreeNode } from "./knowledgeTreeCore.js";
 
 const ROOT_DOCUMENT_NOTEBOOK_PREFIX = "__nowen_root_documents__:";
@@ -79,8 +79,8 @@ export function listKnowledgeTree(input: {
       // includeDeleted is an explicit recycle-bin/history view. Evaluate the
       // tombstone with its original ACL instead of making the flag ineffective.
       // Ordinary tree reads keep includeDeleted=false and still hide tombstones.
-      access: resolveKnowledgeNodeAccess(
-        row.id,
+      access: resolveLoadedKnowledgeNodeAccess(
+        row,
         input.userId,
         db,
         { includeDeleted: input.includeDeleted === true },

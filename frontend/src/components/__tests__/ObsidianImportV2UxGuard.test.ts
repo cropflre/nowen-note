@@ -9,16 +9,16 @@ const mobileTree = readFileSync(path.join(componentsDir, "MobileKnowledgeTreePan
 
 describe("Obsidian Import V2 UX guards (#763)", () => {
   it("exposes explicit duplicate import policies", () => {
-    expect(importSource).toContain('["skip", "跳过"]');
-    expect(importSource).toContain('["update", "更新"]');
-    expect(importSource).toContain('["duplicate", "保留副本"]');
+    expect(importSource).toContain('["skip", t("obsidianUi.skip")]');
+    expect(importSource).toContain('["update", t("obsidianUi.update")]');
+    expect(importSource).toContain('["duplicate", t("obsidianUi.duplicate")]');
     expect(importSource).toContain("duplicateStrategy");
   });
 
   it("keeps unreferenced attachment import opt-in", () => {
     expect(importSource).toContain("includeUnusedAttachments");
-    expect(importSource).toContain("导入未被引用的附件");
-    expect(importSource).toContain("默认关闭");
+    expect(importSource).toContain("obsidianUi.unused");
+    expect(importSource).toContain("obsidianUi.unusedHint");
   });
 
   it("opens imported file resources with the existing attachment drawer on desktop and mobile", () => {

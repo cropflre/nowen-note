@@ -10,10 +10,10 @@ describe("journal enhancement contract", () => {
     const archive = source("../../JournalArchive.tsx");
     const api = source("../../../lib/api/journals.ts");
     expect(archive).toContain("api.journals.list({");
-    expect(archive).toContain('placeholder="搜索日记"');
-    expect(archive).toContain("全部心情");
-    expect(archive).toContain("最近编辑");
-    expect(archive).toContain("加载更多");
+    expect(archive).toContain('placeholder={t("dailyRecords.archiveSearch")}');
+    expect(archive).toContain("dailyRecords.allMoods");
+    expect(archive).toContain("dailyRecords.updatedDesc");
+    expect(archive).toContain("diary.loadMore");
     expect(archive).toContain("limit: 50");
     expect(api).toContain("tzOffsetMinutes");
     expect(api).toContain("ensurePrivacyRoot");
@@ -27,8 +27,8 @@ describe("journal enhancement contract", () => {
     expect(view).toContain("version: journal.version");
     expect(view).toContain("<ShareModal");
     expect(view).toContain("<JournalArchive");
-    expect(view).toContain("给这一天写个副标题");
-    expect(view).toContain("工作区日志");
+    expect(view).toContain("dailyRecords.subtitlePlaceholder");
+    expect(view).toContain("dailyRecords.workspaceJournal");
     expect(view).toContain('journalScope.kind === "workspace" ? journalScope.workspaceId : "personal"');
     expect(hub).toContain("setCurrentWorkspace(targetWorkspace)");
   });
@@ -49,6 +49,6 @@ describe("journal enhancement contract", () => {
     expect(gate).toContain("forgetUnlockedFolder");
     expect(gate).toContain("rememberUnlockedFolder");
     expect(gate).toContain("prefs.journalLockOnEntry");
-    expect(gate).toContain("工作区日志");
+    expect(gate).toContain("dailyRecords.switchWorkspaceJournal");
   });
 });

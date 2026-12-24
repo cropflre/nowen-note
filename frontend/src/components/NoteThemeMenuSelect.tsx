@@ -9,12 +9,11 @@ import {
 } from "@/lib/pluginNoteThemeRegistry";
 
 export default function NoteThemeMenuSelect({ noteId, disabled = false }: { noteId: string; disabled?: boolean }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [themeId, setThemeId] = useState<string | null>(null);
   const [registryRevision, setRegistryRevision] = useState(0);
   const [saving, setSaving] = useState(false);
-  const isZh = i18n.language.startsWith("zh");
-  const label = isZh ? "笔记主题" : "Note theme";
+  const label = t("editorExtra.noteTheme");
   const themes = useMemo(
     () => listAvailableNoteThemes(i18n.language),
     [i18n.language, registryRevision],
@@ -54,13 +53,13 @@ export default function NoteThemeMenuSelect({ noteId, disabled = false }: { note
           }
         }}
       >
-        <option value="">{isZh ? "跟随默认" : "Follow default"}</option>
+        <option value="">{t("editorExtra.followDefault")}</option>
         {!selectedAvailable && themeId && (
-          <option value={themeId}>{isZh ? "插件不可用（已保留选择）" : "Plugin unavailable (selection kept)"}</option>
+          <option value={themeId}>{t("editorExtra.pluginUnavailable")}</option>
         )}
         {themes.map((theme) => (
           <option key={theme.id} value={theme.id}>
-            {theme.source === "plugin" ? `${theme.name} · ${isZh ? "插件" : "Plugin"}` : theme.name}
+            {theme.source === "plugin" ? `${theme.name} · ${t("editorExtra.plugin")}` : theme.name}
           </option>
         ))}
       </select>

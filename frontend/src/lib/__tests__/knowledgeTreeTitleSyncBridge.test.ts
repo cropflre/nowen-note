@@ -57,6 +57,17 @@ describe("knowledgeTreeTitleSyncBridge", () => {
     });
   });
 
+  it.each(["getNotesPage", "pullNotes"] as const)("learns titles from %s so a rename from the list reaches the tree", async (method) => {
+    const target = { ...createApi(), [method]: vi.fn(async () => ({ items: [{ id: "note-1", title: "旧标题" }] })) };
+    const listener = listenForTreeChanges();
+    installKnowledgeTreeTitleSyncBridge(target as unknown as KnowledgeTreeTitleSyncApi);
+
+    await (target as unknown as Record<string, () => Promise<unknown>>)[method]();
+    await target.updateNote("note-1", { title: "新标题" });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it("does not reload the tree for content-only autosaves", async () => {
     const target = createApi();
     const listener = listenForTreeChanges();

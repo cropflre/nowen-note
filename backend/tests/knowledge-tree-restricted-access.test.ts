@@ -260,6 +260,14 @@ test("node member permissions become an allowlist and persist in the database", 
   assert.ok(withAccess.nextCursor);
   db.prepare("UPDATE notes SET isPinned = 0 WHERE id = ?").run(child.resourceId);
 
+  // 增量列表按同一套权限过滤：受限笔记既不出现在内容里，也不随别人的标记泄露。
+  const changesUrl = "http://localhost/api/notes?workspaceId=ws&listTags=";
+  const allowedChanges = await (await pages.request(changesUrl, { headers: { "X-User-Id": "allowed" } })).json() as { items: Array<{ id: string }>; tags: string };
+  assert.deepEqual(allowedChanges.items.map((row) => row.id).sort(), [child.resourceId, publicChild.resourceId].sort());
+  const deniedChanges = await (await pages.request(changesUrl + allowedChanges.tags, { headers: deniedHeaders })).json() as typeof allowedChanges;
+  assert.equal(deniedChanges.items.some((row) => row.id === child.resourceId), false);
+  assert.notEqual(deniedChanges.tags, allowedChanges.tags);
+
   const allowedNotesResponse = await api.request("http://localhost/api/notes?workspaceId=ws", {
     headers: { "X-User-Id": "allowed" },
   });

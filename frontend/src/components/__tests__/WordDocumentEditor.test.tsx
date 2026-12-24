@@ -1,11 +1,14 @@
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
+import i18n from "@/i18n";
 import WordDocumentEditor from "@/components/WordDocumentEditor";
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { NoteEditorHandle } from "@/components/editors/types";
 import type { Note } from "@/types";
+
+beforeEach(async () => { await i18n.changeLanguage("zh-CN"); });
 
 function makeWordNote(overrides: Partial<Note> = {}): Note {
   return {
@@ -192,5 +195,40 @@ describe("WordDocumentEditor 渲染与无障碍体验", () => {
       root.unmount();
     });
     container.remove();
+  });
+});
+
+
+describe("WordDocumentEditor localization", () => {
+  it.each(["zh-CN", "zh-TW", "en", "ja", "ko"])("localizes toolbar, page controls and accessibility without rewriting document (%s)", async (language) => {
+    const note = makeWordNote();
+    const word = await mountWord(note);
+    const container = word.body.closest('[data-word-editor="true"]')!;
+    const originalEditor = word.editor;
+    const originalJson = word.editor.getJSON();
+    try {
+      await act(async () => { await i18n.changeLanguage(language); });
+      const t = i18n.getFixedT(language);
+      for (const key of ["toolbar", "pageSetup", "statusbar", "bodyEditor", "undo", "indent", "font", "fontSize", "paragraphLine", "zoomControls"]) {
+        expect(i18n.exists(`wordEditorUi.${key}`, { lng: language, fallbackLng: false })).toBe(true);
+        expect(container.querySelector(`[aria-label="${t(`wordEditorUi.${key}`)}"]`)).not.toBeNull();
+      }
+      const pageSetupButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("wordEditorUi.pageSetup")}"]`)!;
+      await act(async () => pageSetupButton.click());
+      for (const key of ["pageSetupPanel", "paperSize", "marginPresets", "headerLabel", "footerLabel", "pageSetupDone"]) {
+        expect(key === "pageSetupPanel" ? container.querySelector(`[aria-label="${t(`wordEditorUi.${key}`)}"]`) : container.textContent?.includes(t(`wordEditorUi.${key}`))).toBeTruthy();
+      }
+      expect(word.body.textContent).toBe("你好 Word");
+      expect(container.textContent).toContain("顶部页眉");
+      expect(container.textContent).toContain("底部页脚");
+      expect(word.body.editor).toBe(originalEditor);
+      expect(word.editor.getJSON()).toEqual(originalJson);
+      word.flush();
+      expect(word.onUpdate).not.toHaveBeenCalled();
+      expect(word.onLocalUpdate).not.toHaveBeenCalled();
+    } finally {
+      await word.unmount();
+      await i18n.changeLanguage("zh-CN");
+    }
   });
 });

@@ -7,7 +7,7 @@ vi.mock("@/hooks/useAttachmentImageRenderSource", () => ({
   useAttachmentImageRenderSource: (src: string) => ({ renderSrc: src, renderKey: src, onLoad() {}, onError() {} }),
 }));
 vi.mock("../MotionPhotoOverlay", () => ({ MotionPhotoOverlay: () => null }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: "zh-CN" } }) }));
+import i18n from "@/i18n";
 
 let root: Root;
 const image = () => document.querySelector<HTMLImageElement>("[data-nowen-image-viewer-image]")!;
@@ -41,7 +41,8 @@ function swipe(dx: number) {
   touch("pointerup", 1, 200 + dx, 400);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);

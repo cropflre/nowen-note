@@ -7,12 +7,13 @@ vi.mock("@/hooks/useAttachmentImageRenderSource", () => ({
   useAttachmentImageRenderSource: (src: string) => ({ renderSrc: src, resolvedSrc: src, renderKey: src, onLoad() {}, onError() {} }),
 }));
 vi.mock("../MotionPhotoOverlay", () => ({ MotionPhotoOverlay: () => null }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: "zh-CN" } }) }));
+import i18n from "@/i18n";
 
 // DCC-002: editing a preview must emit a document mutation, not only a CSS transform.
 describe("FullscreenImageViewer rotation", () => {
   let root: Root;
-  beforeEach(() => {
+  beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const host = document.createElement("div");
     document.body.append(host);
@@ -71,4 +72,21 @@ describe("FullscreenImageViewer rotation", () => {
     expect(onRotate).toHaveBeenCalledOnce();
     expect(document.querySelector('[data-nowen-mobile-image-viewer] img')?.parentElement?.style.transform).toContain("rotate(0deg)");
   });
+  it("updates viewer controls in every supported language without changing the image or committing rotations", async () => {
+    const onRotate = vi.fn();
+    const gallery = [{ src: "/test.png", alt: "用户原始标题", rotation: 90 }];
+    await act(async () => { root.render(<FullscreenImageViewer open images={gallery} canEdit onEdit={() => {}} onRotate={onRotate} onClose={() => {}} />); });
+    const image = document.querySelector<HTMLImageElement>("[data-nowen-image-viewer-image]")!;
+    const before = image.parentElement!.style.transform;
+    for (const language of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+      await act(async () => { await i18n.changeLanguage(language); });
+      expect(document.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(i18n.t("fullscreenViewerUi.preview"));
+      expect(document.querySelector(`[aria-label="${i18n.t("fullscreenViewerUi.rotate") }"]`)).toBeTruthy();
+      expect(document.querySelector("[data-nowen-image-viewer-image]")).toBe(image);
+      expect(image.alt).toBe("用户原始标题");
+      expect(image.parentElement!.style.transform).toBe(before);
+    }
+    expect(onRotate).not.toHaveBeenCalled();
+  });
+
 });

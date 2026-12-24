@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import TaskDigestSettings from "../automation/TaskDigestSettings";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -58,7 +59,8 @@ async function fill(input: HTMLInputElement, value: string) {
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
   vi.clearAllMocks();
   mocks.get.mockResolvedValue(config);
   mocks.listWebhooks.mockResolvedValue([destination, other]);
@@ -70,10 +72,11 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
 });
-afterEach(() => {
+afterEach(async () => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  await i18n.changeLanguage("zh-CN");
 });
 
 describe("Issue #819 task digest push destination management", () => {
@@ -137,5 +140,71 @@ describe("Issue #819 task digest push destination management", () => {
     expect(host.textContent).toContain("one-time-secret");
     await click(action("我已保存"));
     expect(host.textContent).not.toContain("one-time-secret");
+  });
+});
+
+describe("Task digest five-language UI", () => {
+  const counts = { dueToday: 4, pendingToday: 2, completedDueToday: 2, completedToday: 3, overdue: 1 };
+
+  it("updates title, operation feedback, summary, and form labels on language switch without losing edits", async () => {
+    mocks.preview.mockResolvedValue({
+      kind: "morning", date: "2026-12-23", timezone: "Asia/Shanghai", counts,
+      // The API uses Chinese for outgoing notifications; preview chrome must not show that fallback.
+      summary: "今日到期 4 项，待完成 2 项，逾期 1 项",
+      tasks: [{ taskId: "task-1", title: "我的任务", dueAt: null, dueDate: null }],
+    });
+    await ready();
+    await click(action("预览早间计划"));
+    await fill(host.querySelector<HTMLInputElement>('input[aria-label="Webhook 接收地址"]')!, "http://example.test/hook");
+    await click(action("绑定新地址"));
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("必须为 HTTPS");
+    const labels = [
+      ["en", "Daily task digest", "Morning plan", "Delivery destinations", "Webhook delivery address"],
+      ["zh-TW", "每日任務簡報", "晨間計畫", "推送目的地", "Webhook 接收位址"],
+      ["ja", "毎日のタスクダイジェスト", "朝の計画", "配信先", "Webhook 配信先アドレス"],
+      ["ko", "일일 작업 브리핑", "아침 계획", "전송 대상", "Webhook 수신 주소"],
+    ] as const;
+    for (const [lang, title, morning, destination, inputLabel] of labels) {
+      await act(async () => { await i18n.changeLanguage(lang); });
+      expect(host.querySelector("section")?.getAttribute("aria-label")).toBe(title);
+      expect(host.textContent).toContain(morning);
+      expect(host.textContent).toContain(destination);
+      expect(host.textContent).toContain(i18n.t("taskDigest.morningSummary", counts));
+      expect(host.textContent).toContain("我的任务"); // user content stays unchanged.
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe(i18n.t("taskDigest.urlUnsafe"));
+      const input = [...host.querySelectorAll("input")].find(node => node.getAttribute("aria-label") === inputLabel);
+      expect(input?.value).toBe("http://example.test/hook");
+      expect(host.textContent).not.toContain("今日到期 4 项，待完成 2 项，逾期 1 项");
+      expect(host.textContent).not.toContain("taskDigest.");
+    }
+    expect(mocks.addWebhook).not.toHaveBeenCalled();
+    expect(mocks.test).not.toHaveBeenCalled();
+  });
+
+  it("translates the backend validation error and does not display raw server messages", async () => {
+    await ready();
+    await act(async () => { await i18n.changeLanguage("en"); });
+    mocks.save.mockRejectedValueOnce(new Error("时间或时区格式不正确"));
+    await click(action("Save reminder settings"));
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Invalid time or time zone format");
+    mocks.save.mockRejectedValueOnce(new Error("server error with token SECRET"));
+    await click(action("Save reminder settings"));
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("The operation failed");
+    expect(host.textContent).not.toContain("token SECRET");
+  });
+
+  it("has complete matching resource keys and interpolation placeholders in all five languages", () => {
+    const base = i18n.getResource("zh-CN", "translation", "taskDigest");
+    expect(Object.keys(base).length).toBeGreaterThan(45);
+    const vars = (value: string) => (value.match(/{{[^}]+}}/g) || []).sort();
+    for (const language of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+      const copy = i18n.getResource(language, "translation", "taskDigest");
+      expect(Object.keys(copy).sort()).toEqual(Object.keys(base).sort());
+      for (const key of Object.keys(base)) {
+        expect(typeof copy[key]).toBe("string");
+        expect(copy[key].trim()).not.toBe("");
+        expect(vars(copy[key])).toEqual(vars(base[key]));
+      }
+    }
   });
 });

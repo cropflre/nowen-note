@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import NoteTransferCenter from "../NoteTransferCenter";
 
 vi.mock("@/lib/api.impl", () => ({ getBaseUrl: () => "/api", getCurrentWorkspace: () => "personal" }));
@@ -15,7 +16,9 @@ const tree = [
   { id: "note:doc", resourceType: "note", parentId: "notebook:child", title: "草稿" },
 ];
 let root: Root;
+let host: HTMLDivElement;
 let requests: Record<string, unknown>[];
+let blocked = false;
 const button = (text: string) => Array.from(document.querySelectorAll("button")).find(b => b.textContent?.trim() === text)!;
 const checkbox = (path: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${path}"]`)!;
 const click = async (element: HTMLElement) => { await act(async () => element.click()); };
@@ -25,7 +28,9 @@ const open = async (notebookId?: string) => {
 
 beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  await i18n.changeLanguage("zh-CN");
   requests = [];
+  blocked = false;
   localStorage.setItem("nowen-token", "test");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith("/workspaces")) return Response.json([{ id: "team", name: "团队" }]);
@@ -33,19 +38,25 @@ beforeEach(async () => {
     if (url.includes("/notes?")) return Response.json([{ id: "doc", title: "草稿", notebookId: "child" }]);
     requests.push(JSON.parse(String(init.body)));
     if (url.endsWith("/preview")) return Response.json({
-      canExecute: true, folderRevision: "snapshot", notebookCount: 2, noteCount: 1, sourceVersions: { doc: 3 },
-      warnings: [], blockers: [],
+      canExecute: !blocked, folderRevision: "snapshot", notebookCount: 2, noteCount: 1, sourceVersions: { doc: 3 },
+      attachmentCount: 2, attachmentBytes: 100, tagCount: 1,
+      warnings: ["分享、评论、历史版本、ACL、任务和提醒不会随笔记转移", "有 2 个附件文件缺失或不可读取，复制时将跳过并在结果中报告"],
+      blockers: blocked ? [{ code: "SOURCE_NOTE_LOCKED", message: "锁定笔记不能移动，请先解锁" }] : [],
     });
     return Response.json({ copiedNotebookCount: 2, copiedNoteCount: 1, copiedAttachmentCount: 0, items: [{}], mode: "move" });
   }));
-  root = createRoot(document.createElement("div"));
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
   await act(async () => root.render(<NoteTransferCenter />));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  host.remove();
   localStorage.removeItem("nowen-token");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  await i18n.changeLanguage("zh-CN");
 });
 
 it("opens from the folder menu and confirms the server's recursive counts and revision", async () => {
@@ -112,4 +123,67 @@ it("does not contact the account server in device-only mode with a retained toke
   } finally {
     localStorage.removeItem("nowen-mobile-force-local-mode");
   }
+});
+
+it("translates all space transfer controls and live preview feedback, preserving workspace and folder names", async () => {
+  // Access through the same event as the real workspace rail.
+  await open("root");
+  const toggle = document.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  await click(toggle);
+  await click(button("预检"));
+  expect(requests).toHaveLength(1);
+  const expected = [
+    ["en", "Space transfer", "Source space", "Destination space", "Personal space", "Copy attachments"],
+    ["zh-TW", "空間搬家", "來源空間", "目標空間", "個人空間", "複製附件"],
+    ["ja", "スペース間転送", "元のスペース", "転送先スペース", "個人スペース", "添付ファイルをコピー"],
+    ["ko", "공간 전송", "원본 공간", "대상 공간", "개인 공간", "첨부 파일 복사"],
+  ] as const;
+  for (const [lang, title, sourceLabel, targetLabel, personal, attach] of expected) {
+    await act(async () => { await i18n.changeLanguage(lang); });
+    expect(document.querySelector("h2")?.textContent).toBe(title);
+    const source = document.querySelector<HTMLSelectElement>(`select[aria-label="${sourceLabel}"]`)!;
+    const target = document.querySelector<HTMLSelectElement>(`select[aria-label="${targetLabel}"]`)!;
+    expect(source.value).toBe("personal");
+    expect(source.selectedOptions[0].text).toContain(personal);
+    expect(target.value).toBe("team");
+    expect(target.selectedOptions[0].text).toContain("团队");
+    expect(checkbox("工作").checked).toBe(true);
+    expect(checkbox("工作 / 设计").checked).toBe(true);
+    expect(document.body.textContent).toContain(attach);
+    expect(document.body.textContent).toContain(i18n.t("noteTransfer.omittedFeatures"));
+    expect(document.body.textContent).toContain(i18n.t("noteTransfer.missingCopyAttachments", { count: 2 }));
+    expect(document.body.textContent).not.toContain("noteTransfer.");
+    expect(document.body.textContent).not.toContain("分享、评论、历史版本、ACL、任务和提醒不会随笔记转移");
+  }
+  // Changing language must not clear a valid preflight or selected source IDs.
+  expect(button(i18n.t("noteTransfer.executeCopy")).disabled).toBe(false);
+  expect(requests).toHaveLength(1);
+});
+
+it("localizes blockers and the move confirmation without executing a transfer", async () => {
+  await open("root");
+  await click(button("安全移动"));
+  blocked = true;
+  await click(button("预检"));
+  await act(async () => { await i18n.changeLanguage("en"); });
+  expect(document.body.textContent).toContain("Locked notes cannot be moved. Unlock them first.");
+  expect(button("Start safe move").disabled).toBe(true);
+  blocked = false;
+  await click(button("Preflight"));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  await click(button("Start safe move"));
+  expect(confirm.mock.calls[0][0]).toContain("source folders (2) and notes (1)");
+  expect(confirm.mock.calls[0][0]).toContain("团队");
+  expect(requests).toHaveLength(2); // Only preflight requests, no actual execute.
+});
+
+it("keeps the hidden navigation bridge locale-independent", async () => {
+  const trigger = document.querySelector<HTMLButtonElement>('button[data-note-transfer-trigger]');
+  expect(trigger?.getAttribute("aria-label")).toBe("跨空间转移笔记");
+  await act(async () => { await i18n.changeLanguage("ja"); });
+  expect(trigger?.getAttribute("aria-label")).toBe("スペース間でノートを転送");
+  expect(document.querySelector("button[data-note-transfer-trigger]")).toBe(trigger);
+  await open("root");
+  expect(document.querySelector("h2")?.textContent).toBe("スペース間転送");
+  expect(checkbox("工作").checked).toBe(true);
 });

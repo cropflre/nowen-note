@@ -1,3 +1,4 @@
+import zhCN from "@/i18n/locales/zh-CN.json";
 // @vitest-environment jsdom
 
 import React, { act } from "react";
@@ -34,7 +35,7 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, opts?: Record<string, unknown>) => { const raw = key.startsWith("editorExtra.") ? (zhCN.editorExtra as Record<string,string>)[key.slice(12)] : undefined; return raw?.replace(/{{(\w+)}}/g, (_, field: string) => String(opts?.[field] ?? "")) || key; }, i18n: { language: "zh-CN", resolvedLanguage: "zh-CN" } }),
 }));
 
 import { api } from "@/lib/api";

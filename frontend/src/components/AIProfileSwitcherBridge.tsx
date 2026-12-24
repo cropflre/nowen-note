@@ -1,15 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bot, ChevronDown, Loader2 } from "lucide-react";
 import { aiProfiles, emitAIProfilesChanged, getAIProfilesScope, type AvailableAIProfiles, type AIProfileSelection } from "@/lib/aiProfiles";
 import { getPortalHostKey, removeOwnedPortalHostSafely } from "@/lib/safePortalHost";
 
-function getCopy() {
-  const language = (localStorage.getItem("i18nextLng") || navigator.language || "").toLowerCase();
-  return language.startsWith("zh")
-    ? { label: "AI 配置", empty: "暂无 AI 配置", personal: "个人配置", shared: "共享配置 · 管理员提供", unavailable: "当前共享配置不可用，请重新选择模型" }
-    : { label: "AI profile", empty: "No AI profiles", personal: "Personal profiles", shared: "Shared · administrator provided", unavailable: "Shared profile unavailable. Choose another model." };
-}
 
 function ensureHost(): HTMLElement | null {
   const header = document.querySelector<HTMLElement>("[data-ai-chat-header]");
@@ -27,7 +22,14 @@ function ensureHost(): HTMLElement | null {
 }
 
 export default function AIProfileSwitcherBridge() {
-  const copy = useMemo(getCopy, []);
+  const { t } = useTranslation();
+  const copy = {
+    label: t("aiBinaryI18n.profile.label"),
+    empty: t("aiBinaryI18n.profile.empty"),
+    personal: t("aiBinaryI18n.profile.personal"),
+    shared: t("aiBinaryI18n.profile.shared"),
+    unavailable: t("aiBinaryI18n.profile.unavailable"),
+  };
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [available, setAvailable] = useState<AvailableAIProfiles | null>(null);
   const [error, setError] = useState("");

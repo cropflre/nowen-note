@@ -38,6 +38,7 @@ import type { TaskTreeNode } from "./tasks/taskProgress";
 import { TaskTreeRow } from "./tasks/TaskTreeRow";
 import { TaskQuickAdd } from "./tasks/TaskQuickAdd";
 import { TaskEmptyState } from "./tasks/TaskEmptyState";
+import PlayfulEmptyScene from "@/components/PlayfulEmptyScene";
 import { TaskDetailPanel } from "./tasks/TaskDetailPanel";
 import { FlatTaskRow } from "./tasks/FlatTaskRow";
 import { useTaskProjects } from "./tasks/useTaskProjects";
@@ -1393,7 +1394,7 @@ export default function TaskCenter() {
               )}
             >
               <CheckCircle2 size={15} className="text-sky-500 dark:text-sky-400" />
-              <span className="flex-1 text-left">指派给我</span>
+              <span className="flex-1 text-left">{t("editorTaskAudit.taskCenterImpl1")}</span>
             </button>
           )}
 
@@ -2279,8 +2280,8 @@ export default function TaskCenter() {
         ) : centerMode === "habits" ? (
           <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 md:px-5 py-3">
             {visibleHabits.length === 0 ? (
-              <div className="flex h-40 items-center justify-center text-sm text-tx-tertiary">
-                {t("habits.empty")}
+              <div className="rounded-3xl border border-dashed border-app-border/80 bg-app-elevated/55 px-6 py-12 backdrop-blur-sm">
+                <PlayfulEmptyScene variant="tasks" title={t("habits.empty")} />
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -2336,15 +2337,20 @@ export default function TaskCenter() {
                 {searchQuery ? (
                   <TaskEmptyState type="no-search" compact onAction={() => setSearchQuery("")} />
                 ) : activeQuickFilter !== "all" ? (
-                  <div className="flex flex-col items-center gap-2.5 py-8 text-center">
-                    <p className="text-sm text-tx-secondary">{t("tasks.toolbar.filterEmpty", { defaultValue: "当前筛选条件下暂无任务" })}</p>
-                    <button
-                      type="button"
-                      onClick={() => setQuickFilter("all")}
-                      className="rounded-xl border border-app-border/80 bg-app-elevated px-3 py-1.5 text-xs font-medium text-tx-primary shadow-xs transition-colors hover:border-accent-primary/40 hover:bg-app-surface"
-                    >
-                      {t("tasks.toolbar.clearQuickFilter", { defaultValue: "显示全部" })}
-                    </button>
+                  <div className="w-full rounded-3xl border border-dashed border-app-border/80 bg-app-elevated/55 px-6 py-10 backdrop-blur-sm">
+                    <PlayfulEmptyScene
+                      variant="tasks"
+                      title={t("tasks.toolbar.filterEmpty", { defaultValue: "当前筛选条件下暂无任务" })}
+                      action={
+                        <button
+                          type="button"
+                          onClick={() => setQuickFilter("all")}
+                          className="nowen-center-pill rounded-full border border-app-border/80 bg-app-elevated px-4 py-1.5 text-xs font-medium text-tx-primary shadow-xs hover:border-accent-primary/40 hover:bg-app-surface"
+                        >
+                          {t("tasks.toolbar.clearQuickFilter", { defaultValue: "显示全部" })}
+                        </button>
+                      }
+                    />
                   </div>
                 ) : (
                   filter === "archived" || filter === "completed-today"
@@ -2378,7 +2384,7 @@ export default function TaskCenter() {
                       >
                         {dragOver?.id === item.node.id && dragId !== item.node.id && dragOver.position === "inside" && (
                           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 z-20 rounded-md bg-accent-primary px-2 py-0.5 text-[11px] font-medium text-white shadow-sm">
-                            松手成为子任务
+                            {t("editorTaskAudit.taskCenterImpl2")}
                           </span>
                         )}
                         {selectMode && (
@@ -2428,7 +2434,7 @@ export default function TaskCenter() {
                       >
                         {dragOver?.id === task.id && dragId !== task.id && dragOver.position === "inside" && (
                           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 z-20 rounded-md bg-accent-primary px-2 py-0.5 text-[11px] font-medium text-white shadow-sm">
-                            松手成为子任务
+                            {t("editorTaskAudit.taskCenterImpl2")}
                           </span>
                         )}
                         {selectMode && (

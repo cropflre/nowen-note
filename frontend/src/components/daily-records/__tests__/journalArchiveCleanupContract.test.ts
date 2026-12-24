@@ -21,7 +21,7 @@ describe("journal archive cleanup contract", () => {
     expect(view).toContain("previewArchiveCleanup()");
     expect(view).toContain("preview.previewToken");
     expect(view).toContain("confirmDialog({");
-    expect(view).toContain("只会软删除经过迁移历史验证的空叶子目录");
+    expect(view).toContain("dailyRecords.cleanupSafety");
     expect(view).toContain("restoreArchiveCleanup(lastCleanupId)");
     expect(view).toContain("nowen.journalArchive.lastCleanupId");
     expect(view).toContain('reason: "journal-archive-cleaned"');

@@ -155,7 +155,7 @@ export default function EditorPaneRuntime() {
       <TitleDuplicateAssistBridge rootRef={editorRootRef} />
       <TitleDuplicateCaretBridge />
 
-      <Suspense fallback={<LazyWorkspaceFallback label="正在加载编辑器…" />}>
+      <Suspense fallback={<LazyWorkspaceFallback label={t("coreUiI18n.loadEditor")} />}>
         <LazyFormatAwareEditorPane
           canSplitDocument={canSplit}
           onSplitDocument={() => setDialogOpen(true)}

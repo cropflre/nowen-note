@@ -1,0 +1,19 @@
+{
+  "editorError": {
+    "runtimeDescription": "当前 Android WebView 版本过旧，编辑器缺少必要的运行时能力。请升级 APP；如已是最新版，可临时更新 Android System WebView 或 Chrome。",
+    "runtimeHint": "这是运行环境兼容问题，不代表笔记正文损坏，应用不会自动修改或修复这篇笔记。",
+    "invalidDescription": "这篇笔记的内容结构异常，无法正常渲染。",
+    "invalidHintPrefix": "提示：可在浏览器控制台输入",
+    "invalidHintSuffix": "查看原始脏 JSON。"
+  },
+  "embeddingSettingsI18n": {
+    "example_rate_limit": "服务商限流或配额不足，请稍后重试",
+    "example_auth": "API Key 无效或权限不足，请检查服务商配置",
+    "example_client": "模型名称或请求参数不符合服务要求",
+    "example_provider": "服务商暂时不可用，稍后自动重试",
+    "example_timeout": "网络连接失败或请求超时",
+    "example_config": "Embedding 配置不完整、未保存或引用已失效",
+    "example_storage": "本地数据库或向量索引写入出错，请检查后端日志",
+    "example_other": "索引任务发生未识别错误，请查看后端日志"
+  }
+}

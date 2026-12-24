@@ -529,7 +529,7 @@ export default function EditorAgentPanel({
   ) {
     const handle = editor();
     if (!handle) {
-      toast.error("当前编辑器尚未就绪");
+      toast.error(t("agent.editorUi.editorNotReady"));
       return;
     }
     const clean = unwrapAssistantContentForInsert(msg.content);
@@ -539,23 +539,21 @@ export default function EditorAgentPanel({
     let label = "";
     if (mode === "replace") {
       ok = handle.replaceSelectionWithMarkdown?.(clean) ?? handle.insertMarkdownAtCursor?.(clean) ?? false;
-      label = docKind === "ppt" ? "已替换为新幻灯片" : docKind === "excel" ? "已覆盖当前工作表" : "已替换选中内容";
+      label = docKind === "ppt" ? t("agent.editorUi.actionReplaceSlides") : docKind === "excel" ? t("agent.editorUi.actionReplaceSheet") : t("agent.editorUi.actionReplaceSelection");
     } else if (mode === "after") {
       ok = handle.insertMarkdownAfterSelection?.(clean) ?? handle.appendMarkdown?.(clean) ?? false;
-      label = "已插入到原文下方";
+      label = t("agent.editorUi.actionInsertAfter");
     } else if (mode === "prepend") {
       ok = handle.prependMarkdown?.(clean) ?? handle.insertMarkdownAtCursor?.(clean) ?? false;
-      label = "已插入到文档开头";
+      label = t("agent.editorUi.actionPrepend");
     } else if (mode === "append") {
       ok = handle.appendMarkdown?.(clean) ?? false;
-      label = docKind === "ppt" ? "已追加为新幻灯片" : docKind === "excel" ? "已追加到当前工作表" : docKind === "mindmap" ? "已追加到根节点" : "已追加到文末";
+      label = docKind === "ppt" ? t("agent.editorUi.actionAppendSlides") : docKind === "excel" ? t("agent.editorUi.actionAppendSheet") : docKind === "mindmap" ? t("agent.editorUi.actionAppendRoot") : t("agent.editorUi.actionAppendEnd");
     } else {
       ok = handle.insertMarkdownAtCursor?.(clean) ?? handle.appendMarkdown?.(clean) ?? false;
-      label = docKind === "ppt" ? "已插入到当前页后" : docKind === "excel" ? "已新建工作表写入" : docKind === "mindmap" ? "已扩展为子分支" : "已插入光标处";
+      label = docKind === "ppt" ? t("agent.editorUi.actionInsertSlides") : docKind === "excel" ? t("agent.editorUi.actionNewSheet") : docKind === "mindmap" ? t("agent.editorUi.actionExpandBranch") : t("agent.editorUi.actionCursor");
     }
-    if (opts?.isAuto && label.startsWith("已")) {
-      label = `已自动${label.slice(1)}`;
-    }
+    label = opts?.isAuto ? t("agent.editorUi.autoApplyComplete", { action: label }) : t("agent.editorUi.applyComplete", { action: label });
 
     if (ok) {
       handle.flushSave();
@@ -566,10 +564,10 @@ export default function EditorAgentPanel({
     } else if (!opts?.isAuto) {
       toast.error(
         docKind === "excel"
-          ? "这条回复不包含可写入的 Markdown 表格，请点击复制使用"
+          ? t("agent.editorUi.noTable")
           : docKind === "mindmap"
-            ? "这条回复不包含可解析的列表分支，请点击复制使用"
-            : "当前文档类型暂不支持直接写入，请点击复制后手动粘贴",
+            ? t("agent.editorUi.noBranch")
+            : t("agent.editorUi.directUnsupported"),
       );
     }
   }
@@ -607,10 +605,10 @@ export default function EditorAgentPanel({
           prev.map((item) => (item.id === msg.id ? { ...item, syncedTodoCount: createdCount } : item)),
         );
       }
-      toast.success(`已同步 ${createdCount} 条待办到任务中心`);
+      toast.success(t("agent.editorUi.todosSyncedToast", { n: createdCount }));
     } catch (e) {
       const message = (e as { message?: string } | null)?.message;
-      toast.error(createdCount > 0 ? `已创建 ${createdCount} 条，剩余同步失败：${message || "未知错误"}` : message || "同步任务失败");
+      toast.error(createdCount > 0 ? t("agent.editorUi.todosPartialError", { n: createdCount, error: message || t("agent.editorUi.unknownError") }) : message || t("agent.editorUi.syncFailed"));
     } finally {
       if (alive.current) setSyncingTodosId(null);
     }
@@ -640,11 +638,11 @@ export default function EditorAgentPanel({
     if (handle?.undoLastEdit?.()) {
       handle.flushSave();
       setMessages((prev) =>
-        prev.map((item) => (item.id === msgId ? { ...item, appliedLabel: "已撤回本次写入", canUndo: false } : item)),
+        prev.map((item) => (item.id === msgId ? { ...item, appliedLabel: t("agent.editorUi.undone"), canUndo: false } : item)),
       );
-      toast.success("已撤回 AI 写入");
+      toast.success(t("agent.editorUi.undoToast"));
     } else {
-      toast.error("无法撤回，请在编辑器中按 Ctrl+Z / Cmd+Z");
+      toast.error(t("agent.editorUi.undoFailed"));
     }
   }
 
@@ -654,14 +652,14 @@ export default function EditorAgentPanel({
     const appliedParts: string[] = [];
     if (suggestion.title && onApplyTitle) {
       const ok = await onApplyTitle(suggestion.title);
-      if (ok) appliedParts.push("标题");
+      if (ok) appliedParts.push(t("agent.editorUi.titlePart"));
     }
     if (suggestion.tags.length > 0 && onApplyTags) {
       const ok = await onApplyTags(suggestion.tags);
-      if (ok) appliedParts.push(`${suggestion.tags.length} 个标签`);
+      if (ok) appliedParts.push(t("agent.editorUi.tagsPart", { n: suggestion.tags.length }));
     }
     if (appliedParts.length > 0) {
-      const label = `已应用${appliedParts.join("与")}`;
+      const label = t("agent.editorUi.appliedParts", { parts: appliedParts.join(t("agent.editorUi.and")) });
       setMessages((prev) => prev.map((item) => (item.id === msg.id ? { ...item, appliedLabel: label, canUndo: false } : item)));
       toast.success(label);
     }
@@ -672,9 +670,9 @@ export default function EditorAgentPanel({
     if (ok) {
       setCopiedId(msg.id);
       window.setTimeout(() => { if (alive.current) setCopiedId((cur) => (cur === msg.id ? null : cur)); }, 1500);
-      toast.success("已复制到剪贴板");
+      toast.success(t("agent.editorUi.copiedToast"));
     } else {
-      toast.error("复制失败");
+      toast.error(t("common.copyFailed"));
     }
   }
 
@@ -743,7 +741,7 @@ export default function EditorAgentPanel({
     if (!run?.proposal || lock.current) return;
     const editsToApply = run.proposal.edits.filter((_, idx) => selectedEditIndices.has(idx));
     if (editsToApply.length === 0) {
-      toast.info("请至少勾选一处需要应用的修改");
+      toast.info(t("agent.editorUi.selectEditHint"));
       return;
     }
     lock.current = true;
@@ -834,9 +832,9 @@ export default function EditorAgentPanel({
               const next = !autoApply;
               setAutoApply(next);
               saveAutoApplyPref(next);
-              toast.info(next ? "已开启极速自动写入（支持随时一键撤回）" : "已切回手动确认写入");
+              toast.info(next ? t("agent.editorUi.autoOn") : t("agent.editorUi.autoOff"));
             }}
-            title="开启后，点击一键快捷动作生成完毕将自动写入编辑器，并可随时一键撤回"
+            title={t("agent.editorUi.autoHint")}
             className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
               autoApply
                 ? "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300"
@@ -844,15 +842,15 @@ export default function EditorAgentPanel({
             }`}
           >
             <Zap size={11} />
-            <span>自动写入</span>
+            <span>{t("agent.editorUi.autoWrite")}</span>
           </button>
           {messages.length > 0 && !streaming && (
             <Button
               variant="ghost"
               size="icon"
               className="h-8 w-8 text-tx-tertiary hover:text-tx-primary"
-              aria-label="清空对话"
-              title="清空当前笔记对话记录"
+              aria-label={t("agent.editorUi.clearChat")}
+              title={t("agent.editorUi.clearThisChat")}
               onClick={() => {
                 setMessages([]);
                 clearCopilotHistory(skillScope, note.id);
@@ -887,10 +885,10 @@ export default function EditorAgentPanel({
                   ? "bg-indigo-500/15 text-indigo-600 ring-1 ring-indigo-500/25 dark:text-indigo-300"
                   : "bg-app-hover text-tx-secondary hover:text-tx-primary"
               }`}
-              title="点击切换仅处理选中文本或整篇文档"
+              title={t("agent.editorUi.toggleScope")}
             >
               <Scissors size={11} />
-              <span>{t("agent.scope.selection")} ({context.selection.length} 字)</span>
+              <span>{t("agent.editorUi.selectionCount", { selection: t("agent.scope.selection"), n: context.selection.length })}</span>
             </button>
           )}
           {context.section && context.kind !== "empty" && (
@@ -902,15 +900,15 @@ export default function EditorAgentPanel({
                   ? "bg-violet-500/15 text-violet-600 ring-1 ring-violet-500/25 dark:text-violet-300"
                   : "bg-app-hover text-tx-secondary hover:text-tx-primary"
               }`}
-              title={`当前章节：${context.section.heading}`}
+              title={t("agent.editorUi.currentSection", { heading: context.section.heading })}
             >
               <FileText size={11} className="shrink-0" />
-              <span className="truncate">章节：{context.section.heading}</span>
+              <span className="truncate">{t("agent.editorUi.section", { heading: context.section.heading })}</span>
             </button>
           )}
           {effectiveScope === "note" && context.kind !== "empty" && (
             <span className="rounded-full bg-app-hover px-2 py-0.5 text-[11px] text-tx-secondary">
-              全文上下文
+              {t("agent.editorUi.fullContext")}
             </span>
           )}
         </div>
@@ -924,7 +922,7 @@ export default function EditorAgentPanel({
         )}
         {context.docLength > LONG_DOCUMENT_THRESHOLD && effectiveScope === "section" && (
           <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-300">
-            超长文档（{context.docLength.toLocaleString()} 字）已自动聚焦当前章节，响应更快更准。
+            {t("agent.editorUi.longDocHint", { n: context.docLength.toLocaleString() })}
           </p>
         )}
       </div>
@@ -946,7 +944,7 @@ export default function EditorAgentPanel({
             <div>
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-tx-secondary">
                 <Wand2 size={12} className="text-indigo-500" />
-                <span>一键直出（点击立即生成，可一键写入正文）</span>
+                <span>{t("agent.editorUi.quickActions")}</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {copilotActions.map((act) => (
@@ -958,7 +956,7 @@ export default function EditorAgentPanel({
                     className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-indigo-500/20 bg-indigo-500/8 px-2.5 py-1 text-xs font-medium text-indigo-700 transition-all hover:border-indigo-500/40 hover:bg-indigo-500/15 active:scale-[0.98] disabled:opacity-45 dark:text-indigo-300"
                   >
                     <Sparkles size={11} />
-                    <span>{act.label}</span>
+                    <span>{t(act.labelKey)}</span>
                   </button>
                 ))}
               </div>
@@ -967,7 +965,7 @@ export default function EditorAgentPanel({
             {/* 精准提案快捷模板（点击填入输入框，供审批式修改） */}
             {supportsProposal && (
               <div>
-                <div className="mb-1.5 text-[11px] font-medium text-tx-tertiary">或填入提案指令：</div>
+                <div className="mb-1.5 text-[11px] font-medium text-tx-tertiary">{t("agent.editorUi.proposalActions")}</div>
                 <div className="flex flex-wrap gap-1.5">
                   {shortcuts.map((action) => (
                     <Button
@@ -1020,7 +1018,7 @@ export default function EditorAgentPanel({
                 ) : isLastStreaming ? (
                   <span className="inline-flex items-center gap-1.5 text-xs text-tx-secondary">
                     <Loader2 size={13} className="animate-spin text-indigo-500" />
-                    正在思考并生成...
+                    {t("agent.editorUi.thinking")}
                   </span>
                 ) : null}
 
@@ -1029,7 +1027,7 @@ export default function EditorAgentPanel({
                   <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-500/25 bg-indigo-500/8 p-2.5 text-xs">
                     <div className="min-w-0 flex-1 space-y-1">
                       {titleTags.title && (
-                        <div className="truncate font-semibold text-tx-primary">建议标题：{titleTags.title}</div>
+                        <div className="truncate font-semibold text-tx-primary">{t("agent.editorUi.suggestedTitle", { title: titleTags.title })}</div>
                       )}
                       {titleTags.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1">
@@ -1047,7 +1045,7 @@ export default function EditorAgentPanel({
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1.5 text-[11px] font-medium text-white shadow-xs hover:bg-indigo-600 active:scale-95"
                     >
                       <Tag size={12} />
-                      <span>一键应用</span>
+                      <span>{t("agent.editorUi.apply")}</span>
                     </button>
                   </div>
                 )}
@@ -1058,8 +1056,8 @@ export default function EditorAgentPanel({
                     <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
                       <CheckSquare size={13} />
                       {msg.syncedTodoCount
-                        ? `已同步 ${msg.syncedTodoCount} 条到任务中心`
-                        : `识别到 ${todos.length} 条待办事项`}
+                        ? t("agent.editorUi.todosSynced", { n: msg.syncedTodoCount })
+                        : t("agent.editorUi.todosFound", { n: todos.length })}
                     </span>
                     {!msg.syncedTodoCount && (
                       <button
@@ -1069,7 +1067,7 @@ export default function EditorAgentPanel({
                         className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         {syncingTodosId === msg.id ? <Loader2 size={11} className="animate-spin" /> : <CheckSquare size={11} />}
-                        <span>同步到任务</span>
+                        <span>{t("agent.editorUi.syncTodos")}</span>
                       </button>
                     )}
                   </div>
@@ -1086,7 +1084,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                         >
                           <ArrowDownToLine size={11} />
-                          <span>追加到当前表</span>
+                          <span>{t("agent.editorUi.appendSheet")}</span>
                         </button>
                         <button
                           type="button"
@@ -1094,7 +1092,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
                         >
                           <CornerDownLeft size={11} />
-                          <span>新建工作表</span>
+                          <span>{t("agent.editorUi.newSheet")}</span>
                         </button>
                         <button
                           type="button"
@@ -1102,7 +1100,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
                         >
                           <Replace size={11} />
-                          <span>覆盖当前表</span>
+                          <span>{t("agent.editorUi.replaceSheet")}</span>
                         </button>
                       </>
                     ) : docKind === "mindmap" ? (
@@ -1113,7 +1111,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-600"
                         >
                           <CornerDownLeft size={11} />
-                          <span>扩展为子分支</span>
+                          <span>{t("agent.editorUi.expandBranch")}</span>
                         </button>
                         <button
                           type="button"
@@ -1121,7 +1119,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
                         >
                           <ArrowDownToLine size={11} />
-                          <span>追加到根节点</span>
+                          <span>{t("agent.editorUi.appendRoot")}</span>
                         </button>
                       </>
                     ) : docKind === "ppt" ? (
@@ -1132,7 +1130,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-600"
                         >
                           <ArrowDownToLine size={11} />
-                          <span>追加为幻灯片</span>
+                          <span>{t("agent.editorUi.appendSlides")}</span>
                         </button>
                         <button
                           type="button"
@@ -1140,7 +1138,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
                         >
                           <CornerDownLeft size={11} />
-                          <span>插到当前页后</span>
+                          <span>{t("agent.editorUi.insertSlides")}</span>
                         </button>
                         <button
                           type="button"
@@ -1148,7 +1146,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
                         >
                           <Replace size={11} />
-                          <span>替换全部页</span>
+                          <span>{t("agent.editorUi.replaceSlides")}</span>
                         </button>
                       </>
                     ) : context.selection ? (
@@ -1159,7 +1157,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-600"
                         >
                           <Replace size={11} />
-                          <span>替换选中</span>
+                          <span>{t("agent.editorUi.replaceSelection")}</span>
                         </button>
                         <button
                           type="button"
@@ -1167,7 +1165,7 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
                         >
                           <CornerDownLeft size={11} />
-                          <span>插到下方</span>
+                          <span>{t("agent.editorUi.insertBelow")}</span>
                         </button>
                       </>
                     ) : (
@@ -1178,25 +1176,25 @@ export default function EditorAgentPanel({
                           className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-600"
                         >
                           <CornerDownLeft size={11} />
-                          <span>插入光标处</span>
+                          <span>{t("agent.editorUi.insertCursor")}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => applyMessageToEditor(msg, "prepend")}
                           className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
-                          title="插入到文档最开头（适合摘要）"
+                          title={t("agent.editorUi.prependHint")}
                         >
                           <ArrowUpToLine size={11} />
-                          <span>文首</span>
+                          <span>{t("agent.editorUi.prepend")}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => applyMessageToEditor(msg, "append")}
                           className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
-                          title="追加到文档末尾"
+                          title={t("agent.editorUi.appendHint")}
                         >
                           <ArrowDownToLine size={11} />
-                          <span>文末</span>
+                          <span>{t("agent.editorUi.append")}</span>
                         </button>
                       </>
                     )}
@@ -1216,10 +1214,10 @@ export default function EditorAgentPanel({
                             ? "border-indigo-500/40 bg-indigo-500/12 text-indigo-600 dark:text-indigo-300"
                             : "border-app-border bg-app-bg text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
                         }`}
-                        title="与选区原文进行红绿差异对比"
+                        title={t("agent.editorUi.compareHint")}
                       >
                         <GitCompare size={11} />
-                        <span>{showDiff ? "看预览" : "对比原文"}</span>
+                        <span>{showDiff ? t("agent.editorUi.preview") : t("agent.editorUi.compare")}</span>
                       </button>
                     )}
                     {onSaveAsNote && msg.content.trim().length >= 30 && !msg.savedNoteTitle && (
@@ -1228,10 +1226,10 @@ export default function EditorAgentPanel({
                         disabled={savingNoteId === msg.id}
                         onClick={() => void handleSaveMessageAsNote(msg)}
                         className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-secondary hover:bg-app-hover hover:text-tx-primary disabled:opacity-45"
-                        title="将这条 AI 回复另存为当前笔记本的新笔记"
+                        title={t("agent.editorUi.saveNoteHint")}
                       >
                         {savingNoteId === msg.id ? <Loader2 size={11} className="animate-spin" /> : <FilePlus2 size={11} />}
-                        <span>存为新笔记</span>
+                        <span>{t("agent.editorUi.saveNote")}</span>
                       </button>
                     )}
                     <button
@@ -1239,10 +1237,10 @@ export default function EditorAgentPanel({
                       disabled={streaming || busy || !enabled}
                       onClick={() => handleRegenerate(msgIdx)}
                       className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-secondary hover:bg-app-hover hover:text-tx-primary disabled:opacity-45"
-                      title="重新生成一版回复"
+                      title={t("agent.editorUi.retryHint")}
                     >
                       <RefreshCw size={11} />
-                      <span>重试</span>
+                      <span>{t("agent.editorUi.retry")}</span>
                     </button>
                     <button
                       type="button"
@@ -1250,7 +1248,7 @@ export default function EditorAgentPanel({
                       className="ml-auto inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-bg px-2 py-1 text-[11px] text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
                     >
                       {copiedId === msg.id ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-                      <span>{copiedId === msg.id ? "已复制" : "复制"}</span>
+                      <span>{copiedId === msg.id ? t("common.copied") : t("common.copy")}</span>
                     </button>
                   </div>
                 )}
@@ -1258,7 +1256,7 @@ export default function EditorAgentPanel({
                 {!isUser && msg.savedNoteTitle && (
                   <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-700 dark:text-sky-300">
                     <FilePlus2 size={11} />
-                    <span className="truncate">已另存为新笔记：{msg.savedNoteTitle}</span>
+                    <span className="truncate">{t("agent.editorUi.savedNote", { title: msg.savedNoteTitle })}</span>
                   </div>
                 )}
 
@@ -1276,7 +1274,7 @@ export default function EditorAgentPanel({
                         className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-medium hover:bg-emerald-500/25"
                       >
                         <Undo2 size={11} />
-                        <span>一键撤回</span>
+                        <span>{t("agent.editorUi.undo")}</span>
                       </button>
                     )}
                   </div>
@@ -1288,12 +1286,12 @@ export default function EditorAgentPanel({
                 <div className="mt-1.5 flex flex-wrap gap-1 px-0.5">
                   {FOLLOW_UP_REFINEMENTS.map((chip) => (
                     <button
-                      key={chip.label}
+                      key={chip.labelKey}
                       type="button"
                       onClick={() => void sendCopilot({ displayPrompt: chip.prompt })}
                       className="rounded-full border border-app-border bg-app-bg px-2 py-0.5 text-[11px] text-tx-secondary transition-colors hover:border-indigo-400/50 hover:text-indigo-600 dark:hover:text-indigo-300"
                     >
-                      {chip.label}
+                      {t(chip.labelKey)}
                     </button>
                   ))}
                 </div>
@@ -1334,20 +1332,20 @@ export default function EditorAgentPanel({
                       });
                     }}
                   />
-                  <span>修改 #{index + 1}</span>
+                  <span>{t("agent.editorUi.edit", { n: index + 1 })}</span>
                 </label>
                 {edit.before && editor()?.scrollToText && (
                   <button
                     type="button"
                     onClick={() => {
                       if (!editor()?.scrollToText?.(edit.before)) {
-                        toast.info("未在当前视图中定位到该段原文");
+                        toast.info(t("agent.editorUi.locateFailed"));
                       }
                     }}
                     className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-300"
                   >
                     <LocateFixed size={11} />
-                    <span>定位原文</span>
+                    <span>{t("agent.editorUi.locate")}</span>
                   </button>
                 )}
               </div>
@@ -1383,7 +1381,7 @@ export default function EditorAgentPanel({
             </Button>
             {run.proposal && run.proposal.edits.length > 1 && (
               <span className="ml-auto text-[11px] text-tx-secondary">
-                已选 {selectedEditIndices.size}/{run.proposal.edits.length} 处
+                {t("agent.editorUi.selectedEdits", { selected: selectedEditIndices.size, total: run.proposal.edits.length })}
               </span>
             )}
           </div>
@@ -1401,7 +1399,7 @@ export default function EditorAgentPanel({
                 <span className="truncate">{refNote.title}</span>
                 <button
                   type="button"
-                  aria-label={`移除引用 ${refNote.title}`}
+                  aria-label={t("agent.editorUi.removeReference", { title: refNote.title })}
                   onClick={() => setReferences((prev) => prev.filter((item) => item.id !== refNote.id))}
                   className="ml-0.5 hover:text-rose-500"
                 >
@@ -1420,7 +1418,7 @@ export default function EditorAgentPanel({
                 type="text"
                 value={refQuery}
                 onChange={(e) => setRefQuery(e.target.value)}
-                placeholder="搜索要 @ 引用的笔记（最多 3 篇）..."
+                placeholder={t("agent.editorUi.searchReferences")}
                 className="min-w-0 flex-1 rounded-lg border border-app-border bg-app-bg px-2.5 py-1 text-xs text-tx-primary outline-none focus:border-indigo-400"
                 autoFocus
               />
@@ -1434,9 +1432,9 @@ export default function EditorAgentPanel({
             </div>
             <div className="mt-1.5 max-h-36 space-y-0.5 overflow-y-auto">
               {refLoading ? (
-                <p className="px-2 py-1.5 text-[11px] text-tx-tertiary">搜索中...</p>
+                <p className="px-2 py-1.5 text-[11px] text-tx-tertiary">{t("agent.editorUi.searching")}</p>
               ) : refCandidates.length === 0 ? (
-                <p className="px-2 py-1.5 text-[11px] text-tx-tertiary">未找到可引用的笔记</p>
+                <p className="px-2 py-1.5 text-[11px] text-tx-tertiary">{t("agent.editorUi.noReferences")}</p>
               ) : (
                 refCandidates.map((cand) => {
                   const picked = references.some((r) => r.id === cand.id);
@@ -1473,7 +1471,7 @@ export default function EditorAgentPanel({
                 onClick={() => void sendCopilot({ quickAction: act.id, displayPrompt: act.promptLabel })}
                 className="shrink-0 rounded-lg border border-app-border bg-app-surface px-2 py-0.5 text-[11px] text-tx-secondary hover:border-indigo-400/50 hover:text-tx-primary disabled:opacity-40"
               >
-                {act.label}
+                {t(act.labelKey)}
               </button>
             ))}
           </div>
@@ -1509,7 +1507,7 @@ export default function EditorAgentPanel({
           }}
           placeholder={
             context.selection
-              ? "输入指令处理选中内容（Enter 发送，Shift+Enter 换行）..."
+              ? t("agent.editorUi.selectionPlaceholder")
               : t(`agent.guidance.${context.kind}.placeholder`)
           }
         />
@@ -1524,10 +1522,10 @@ export default function EditorAgentPanel({
                 ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
                 : "border-app-border bg-app-surface text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
             }`}
-            title="引用其他笔记作为参考上下文"
+            title={t("agent.editorUi.referenceHint")}
           >
             <AtSign size={12} />
-            <span>引用{references.length > 0 ? ` (${references.length})` : ""}</span>
+            <span>{t("agent.editorUi.reference")}{references.length > 0 ? ` (${references.length})` : ""}</span>
           </button>
 
           <div className="ml-auto flex items-center gap-1.5">
@@ -1537,7 +1535,7 @@ export default function EditorAgentPanel({
                 variant="outline"
                 disabled={!enabled || busy || streaming || !canStart || !instruction.trim()}
                 onClick={() => void generate()}
-                title="生成带 Diff 对比的精准修改提案（需审批确认）"
+                title={t("agent.editorUi.proposalHint")}
               >
                 {run ? t("agent.regenerate") : t("agent.generate")}
               </Button>
@@ -1555,7 +1553,7 @@ export default function EditorAgentPanel({
                 className="gap-1 bg-gradient-to-r from-indigo-500 to-violet-500 text-white hover:brightness-105"
               >
                 <Send size={12} />
-                <span>发送</span>
+                <span>{t("agent.editorUi.send")}</span>
               </Button>
             )}
           </div>

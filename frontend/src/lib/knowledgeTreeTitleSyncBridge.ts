@@ -10,6 +10,8 @@ export interface KnowledgeTreeTitleSyncApi {
   [INSTALL_FLAG]?: boolean;
   getNote?: AsyncApiMethod;
   getNotes?: AsyncApiMethod;
+  getNotesPage?: AsyncApiMethod;
+  pullNotes?: AsyncApiMethod;
   search?: AsyncApiMethod;
   createNote?: AsyncApiMethod;
   updateNote?: AsyncApiMethod;
@@ -35,8 +37,10 @@ function readConfirmedNoteTitle(value: unknown, fallbackId = ""): ConfirmedNoteT
 }
 
 function rememberConfirmedTitles(value: unknown, titles: Map<string, string>): void {
-  if (Array.isArray(value)) {
-    value.forEach((item) => rememberConfirmedTitles(item, titles));
+  // 分页列表和同步补拉把笔记放在 items 里。
+  const rows = Array.isArray(value) ? value : (value as { items?: unknown } | null | undefined)?.items;
+  if (Array.isArray(rows)) {
+    rows.forEach((item) => rememberConfirmedTitles(item, titles));
     return;
   }
   const note = readConfirmedNoteTitle(value);
@@ -57,7 +61,7 @@ function emitKnowledgeTreeTitleChanged(note: ConfirmedNoteTitle): void {
 
 function wrapTitleRead(
   target: KnowledgeTreeTitleSyncApi,
-  methodName: "getNote" | "getNotes" | "search" | "createNote",
+  methodName: "getNote" | "getNotes" | "getNotesPage" | "pullNotes" | "search" | "createNote",
   titles: Map<string, string>,
 ): void {
   const original = target[methodName];
@@ -87,6 +91,8 @@ export function installKnowledgeTreeTitleSyncBridge(
   const confirmedTitles = new Map<string, string>();
   wrapTitleRead(target, "getNote", confirmedTitles);
   wrapTitleRead(target, "getNotes", confirmedTitles);
+  wrapTitleRead(target, "getNotesPage", confirmedTitles);
+  wrapTitleRead(target, "pullNotes", confirmedTitles);
   wrapTitleRead(target, "search", confirmedTitles);
   wrapTitleRead(target, "createNote", confirmedTitles);
 

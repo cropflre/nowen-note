@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
 import { Clock3, LockKeyhole, Monitor, Smartphone } from "lucide-react";
 
 import {
@@ -18,6 +19,7 @@ import {
 import { toast } from "@/lib/toast";
 
 export default function FolderAutoLockSettings() {
+  const { t } = useTranslation();
   const { prefs, setPref } = useUserPreferences();
   const [unlockedCount, setUnlockedCount] = useState(() => loadUnlockedFolderIds().size);
 
@@ -29,7 +31,7 @@ export default function FolderAutoLockSettings() {
 
   const lockNow = () => {
     clearFolderUnlockTokens({ reason: "manual", broadcast: true });
-    toast.success("已锁定所有密码文件夹");
+    toast.success(t("securitySettings.folderLock.lockedAllToast"));
   };
 
   return (
@@ -47,7 +49,7 @@ export default function FolderAutoLockSettings() {
         </motion.span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold tracking-tight text-tx-primary">密码文件夹自动锁定</h3>
+            <h3 className="text-base font-bold tracking-tight text-tx-primary">{t("securitySettings.folderLock.title")}</h3>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
                 unlockedCount > 0
@@ -55,11 +57,11 @@ export default function FolderAutoLockSettings() {
                   : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
               }`}
             >
-              {unlockedCount > 0 ? `${unlockedCount} 个已解锁` : "全部已上锁"}
+              {unlockedCount > 0 ? t("securitySettings.folderLock.unlockedCount", { count: unlockedCount }) : t("securitySettings.folderLock.allLocked")}
             </span>
           </div>
           <p className="mt-1 text-xs leading-5 text-tx-secondary">
-            该设置跟随账号同步，在 Web、桌面端和手机端使用相同策略。服务端解锁令牌仍保留 12 小时绝对有效期上限。
+            {t("securitySettings.folderLock.description")}
           </p>
         </div>
       </div>
@@ -68,7 +70,7 @@ export default function FolderAutoLockSettings() {
         <label className="block rounded-xl border border-app-border/75 bg-app-surface/90 p-3.5 transition-colors hover:border-amber-400/35">
           <span className="flex items-center gap-2 text-xs font-semibold text-tx-primary">
             <Clock3 size={14} className="text-amber-500 dark:text-amber-400" />
-            闲置多久后自动锁定
+            {t("securitySettings.folderLock.idleLabel")}
           </span>
           <select
             value={prefs.folderAutoLockMinutes}
@@ -79,11 +81,11 @@ export default function FolderAutoLockSettings() {
             className="mt-2 w-full cursor-pointer rounded-xl border border-app-border/80 bg-app-bg px-3 py-2 text-sm text-tx-primary outline-none transition-all focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/15"
           >
             {FOLDER_AUTO_LOCK_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
+              <option key={option.value} value={option.value}>{t(`securitySettings.folderLock.idle${option.value}`)}</option>
             ))}
           </select>
           <span className="mt-2 block text-[11px] leading-5 text-tx-tertiary">
-            鼠标、键盘、触摸和滚动会重新计时；正在编辑时不会因持续操作而突然锁定。
+            {t("securitySettings.folderLock.idleHint")}
           </span>
         </label>
 
@@ -98,10 +100,10 @@ export default function FolderAutoLockSettings() {
             <span className="flex items-center gap-2 text-xs font-semibold text-tx-primary">
               <Monitor size={14} className="text-sky-500 dark:text-sky-400" />
               <Smartphone size={13} className="text-violet-500 dark:text-violet-400" />
-              切到后台后自动锁定
+              {t("securitySettings.folderLock.backgroundLabel")}
             </span>
             <span className="mt-1 block text-[11px] leading-5 text-tx-tertiary">
-              页面隐藏、桌面窗口失焦或手机应用进入后台超过 {FOLDER_BACKGROUND_LOCK_DELAY_MS / 60000} 分钟后锁定。
+              {t("securitySettings.folderLock.backgroundHint", { minutes: FOLDER_BACKGROUND_LOCK_DELAY_MS / 60000 })}
             </span>
           </span>
           <span
@@ -122,10 +124,10 @@ export default function FolderAutoLockSettings() {
         <div className="flex flex-col gap-3 rounded-xl border border-app-border/75 bg-app-surface/90 p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="text-xs font-semibold text-tx-primary">
-              当前会话已解锁 {unlockedCount} 个密码文件夹
+              {t("securitySettings.folderLock.sessionCount", { count: unlockedCount })}
             </div>
             <div className="mt-1 text-[11px] leading-4 text-tx-tertiary">
-              立即锁定会同步通知同一账号已打开的其他 Web 标签页和桌面窗口。
+              {t("securitySettings.folderLock.syncHint")}
             </div>
           </div>
           <button
@@ -134,7 +136,7 @@ export default function FolderAutoLockSettings() {
             disabled={unlockedCount === 0}
             className="shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            立即全部锁定
+            {t("securitySettings.folderLock.lockNow")}
           </button>
         </div>
       </div>

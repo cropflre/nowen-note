@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   NodeViewWrapper,
@@ -32,13 +33,14 @@ function DeferredMathPlaceholder({
   onLoad: () => void;
   onEdit: (event: React.MouseEvent) => void;
 }) {
-  const source = latex.trim() || (displayMode ? "块级公式" : "公式");
+  const { t } = useTranslation();
+  const source = latex.trim() || (displayMode ? t("editorTaskAudit.mathExtensionsRuntime2") : t("editorTaskAudit.mathExtensionsRuntime1"));
   if (!displayMode) {
     return (
       <code
         data-math-placeholder="inline"
         className="inline-block max-w-[24rem] cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap rounded border border-bd-secondary bg-app-bg-secondary px-1 py-0.5 align-middle text-[11px] text-tx-secondary"
-        title={requiresInteraction ? "轻量编辑模式：单击渲染，双击编辑" : "滚动到附近后自动渲染"}
+        title={requiresInteraction ? t("editorTaskAudit.mathExtensionsRuntime6") : t("editorTaskAudit.mathExtensionsRuntime3")}
         onClick={onEdit}
       >
         ${source}$
@@ -56,7 +58,7 @@ function DeferredMathPlaceholder({
         {source}
       </code>
       <span className="text-[11px] text-tx-tertiary">
-        {requiresInteraction ? "轻量编辑模式下暂不渲染公式" : "滚动到附近后自动渲染"}
+        {requiresInteraction ? t("editorTaskAudit.mathExtensionsRuntime5") : t("editorTaskAudit.mathExtensionsRuntime3")}
       </span>
       <button
         type="button"
@@ -71,7 +73,7 @@ function DeferredMathPlaceholder({
           onLoad();
         }}
       >
-        立即渲染
+        {t("editorTaskAudit.mathExtensionsRuntime4")}
       </button>
     </div>
   );
@@ -86,6 +88,7 @@ export const RuntimeMathNodeView: React.FC<RuntimeMathNodeViewProps> = ({
   getPos,
   displayMode,
 }) => {
+  const { t } = useTranslation();
   const latex: string = node.attrs.latex || "";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(latex);
@@ -179,7 +182,7 @@ export const RuntimeMathNodeView: React.FC<RuntimeMathNodeViewProps> = ({
             onKeyDown={handleKeyDown}
             rows={displayMode ? Math.max(2, draft.split("\n").length) : 1}
             className="w-full min-w-[120px] resize-none bg-transparent px-2 py-1 font-mono text-[12px] text-tx-primary outline-none"
-            placeholder={displayMode ? "输入 LaTeX，Cmd/Ctrl+Enter 保存，Esc 取消" : "输入 LaTeX，Enter 保存"}
+            placeholder={displayMode ? t("editorTaskAudit.mathExtensionsRuntime7") : t("editorTaskAudit.mathExtensionsRuntime8")}
             spellCheck={false}
           />
           <div className="border-t border-bd-secondary bg-app-bg-secondary px-2 py-1">

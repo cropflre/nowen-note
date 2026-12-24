@@ -728,6 +728,33 @@ test("新版显式订阅在完整 Snapshot 后开放知识树结构同步", asyn
   );
 });
 
+test("DCC-005: 已绑定目录订阅的设备可以只读目录段快照，不打开也不替换订阅会话；不带设备编号则被拒绝", async () => {
+  const { SYNC_V2_NEGOTIATED_ENTITY_TYPES } = await import("../src/sync/types.js");
+  const entityTypes = encodeURIComponent([...SYNC_V2_NEGOTIATED_ENTITY_TYPES].join(","));
+  const deviceId = `tree-reader-${randomUUID()}`;
+  const query = `entityTypes=${entityTypes}&deviceId=${deviceId}`;
+  let cursor: string | null = null;
+  let snapshotSequence = 0;
+  do {
+    const page: any = await call("GET", `/api/sync/v2/snapshot?${query}&limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}&snapshotSequence=${snapshotSequence}` : ""}`);
+    assert.equal(page.response.status, 200);
+    ({ nextCursor: cursor, snapshotSequence } = page.json);
+  } while (cursor);
+  const ack = await call("POST", `/api/sync/v2/ack?entityTypes=${entityTypes}`, { deviceId, sequence: snapshotSequence });
+  assert.equal(ack.response.status, 200);
+
+  const sessions = () => getDb().prepare("SELECT * FROM sync_v2_snapshot_sessions WHERE deviceId = ?").all(deviceId);
+  const before = sessions();
+  const treeSection = `limit=200&cursor=${encodeURIComponent("knowledge_tree_node:")}`;
+  const tree = await call("GET", `/api/sync/v2/snapshot?${query}&${treeSection}`);
+  assert.equal(tree.response.status, 200);
+  assert.ok(tree.json.items.every((item: any) => item.entityType === "knowledge_tree_node"));
+  assert.deepEqual(sessions(), before);
+  const anonymous = await call("GET", `/api/sync/v2/snapshot?entityTypes=${entityTypes}&${treeSection}`);
+  assert.equal(anonymous.response.status, 400);
+  assert.equal(anonymous.json.code, "INVALID_PAYLOAD");
+});
+
 test("未知或不完整订阅不能读取变更、快照或推进 ACK", async () => {
   const invalidSets = [
     "knowledge_tree_node",

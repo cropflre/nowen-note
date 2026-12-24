@@ -109,11 +109,11 @@ public class ShareImportPlugin extends Plugin {
                     payload.put("action", action == null ? "unknown" : action);
                     payload.put("createdAt", System.currentTimeMillis());
                     payload.put("sourcePackage", "");
-                    payload.put("sourceLabel", "其他应用");
+                    payload.put("sourceLabel", activity.getString(R.string.share_source_other));
                     payload.put("subject", "");
                     payload.put("text", "");
                     payload.put("url", "");
-                    payload.put("captureError", safeMessage(error, "读取系统分享内容失败"));
+                    payload.put("captureError", safeMessage(error, activity.getString(R.string.share_capture_failed)));
                     payload.put("items", new JSONArray());
                     appendPayload(activity, payload);
                     notifyShareReceived(payload.optString("id"));
@@ -137,7 +137,7 @@ public class ShareImportPlugin extends Plugin {
             result.put("maxFileBytes", MAX_FILE_BYTES);
             call.resolve(result);
         } catch (Exception error) {
-            call.reject(safeMessage(error, "读取待导入内容失败"), error);
+            call.reject(safeMessage(error, getContext().getString(R.string.share_pending_failed)), error);
         }
     }
 
@@ -284,22 +284,23 @@ public class ShareImportPlugin extends Plugin {
             lookup = findItemLocked(getContext(), payloadId, itemId);
         }
         if (lookup == null || lookup.item == null) {
-            call.reject("Pending file not found", "ITEM_NOT_FOUND");
+            call.reject(getContext().getString(R.string.share_file_missing), "ITEM_NOT_FOUND");
             return;
         }
         if (!"ready".equals(lookup.item.optString("status"))) {
-            call.reject(lookup.item.optString("error", "File is not importable"), "ITEM_NOT_READY");
+            call.reject(lookup.item.optString("error", getContext().getString(R.string.share_file_unimportable)), "ITEM_NOT_READY");
             return;
         }
         File file = resolveStoredFile(getContext(), lookup.payload, lookup.item);
         if (!file.isFile()) {
-            call.reject("Temporary file is missing", "TEMP_FILE_MISSING");
+            call.reject(getContext().getString(R.string.share_temp_file_missing), "TEMP_FILE_MISSING");
             return;
         }
 
         UPLOAD_EXECUTOR.execute(() -> {
             try {
                 JSONObject response = streamMultipartUpload(
+                    getContext(),
                     endpoint,
                     token,
                     destination,
@@ -317,7 +318,7 @@ public class ShareImportPlugin extends Plugin {
             } catch (UploadException error) {
                 rejectOnMain(call, error.getMessage(), error.code, error);
             } catch (Exception error) {
-                rejectOnMain(call, safeMessage(error, "上传失败"), "UPLOAD_FAILED", error);
+                rejectOnMain(call, safeMessage(error, getContext().getString(R.string.share_upload_failed)), "UPLOAD_FAILED", error);
             }
         });
     }
@@ -350,12 +351,12 @@ public class ShareImportPlugin extends Plugin {
         if (uris.size() > MAX_ITEMS_PER_PAYLOAD) {
             JSONObject overflow = new JSONObject();
             overflow.put("id", UUID.randomUUID().toString());
-            overflow.put("name", "其余文件");
+            overflow.put("name", activity.getString(R.string.share_remaining_files));
             overflow.put("mimeType", "application/octet-stream");
             overflow.put("declaredMimeType", "");
             overflow.put("size", 0);
             overflow.put("status", "error");
-            overflow.put("error", "一次最多接收 " + MAX_ITEMS_PER_PAYLOAD + " 个文件");
+            overflow.put("error", activity.getString(R.string.share_item_limit, MAX_ITEMS_PER_PAYLOAD));
             items.put(overflow);
         }
         payload.put("items", items);
@@ -381,22 +382,22 @@ public class ShareImportPlugin extends Plugin {
                 item.put("mimeType", declaredMime.isEmpty() ? "application/octet-stream" : declaredMime);
                 item.put("size", Math.max(0, meta.size));
                 item.put("status", "blocked");
-                item.put("error", "出于安全考虑，不支持可执行文件或脚本");
+                item.put("error", context.getString(R.string.share_unsafe_type));
                 return item;
             }
             if (meta.size > MAX_FILE_BYTES) {
                 item.put("mimeType", declaredMime.isEmpty() ? "application/octet-stream" : declaredMime);
                 item.put("size", meta.size);
                 item.put("status", "error");
-                item.put("error", "文件超过 1GB 上传限制");
+                item.put("error", context.getString(R.string.share_file_size_limit));
                 return item;
             }
 
             File payloadDir = new File(new File(context.getFilesDir(), PENDING_DIR), payloadId);
-            if (!payloadDir.exists() && !payloadDir.mkdirs()) throw new IOException("无法创建临时目录");
+            if (!payloadDir.exists() && !payloadDir.mkdirs()) throw new IOException(context.getString(R.string.share_temp_directory_failed));
 
             try (InputStream raw = resolver.openInputStream(uri)) {
-                if (raw == null) throw new IOException("来源应用未提供可读取的数据流");
+                if (raw == null) throw new IOException(context.getString(R.string.share_no_readable_stream));
                 BufferedInputStream input = new BufferedInputStream(raw, COPY_BUFFER);
                 byte[] prefix = new byte[SNIFF_BYTES];
                 int prefixLength = readPrefix(input, prefix);
@@ -404,7 +405,7 @@ public class ShareImportPlugin extends Plugin {
                     item.put("mimeType", "application/octet-stream");
                     item.put("size", Math.max(0, meta.size));
                     item.put("status", "blocked");
-                    item.put("error", "检测到可执行文件内容，已阻止导入");
+                    item.put("error", context.getString(R.string.share_executable_blocked));
                     return item;
                 }
 
@@ -413,7 +414,7 @@ public class ShareImportPlugin extends Plugin {
                     item.put("mimeType", verifiedMime);
                     item.put("size", Math.max(0, meta.size));
                     item.put("status", "blocked");
-                    item.put("error", "检测到危险文件类型，已阻止导入");
+                    item.put("error", context.getString(R.string.share_dangerous_type));
                     return item;
                 }
                 String ext = ShareImportSecurity.storageExtension(safeName, verifiedMime);
@@ -452,18 +453,19 @@ public class ShareImportPlugin extends Plugin {
             }
         } catch (FileTooLargeException error) {
             putQuietly(item, "status", "error");
-            putQuietly(item, "error", "文件超过 1GB 上传限制");
+            putQuietly(item, "error", context.getString(R.string.share_file_size_limit));
         } catch (SecurityException error) {
             putQuietly(item, "status", "error");
-            putQuietly(item, "error", "来源应用没有授予文件读取权限");
+            putQuietly(item, "error", context.getString(R.string.share_permission_denied));
         } catch (Exception error) {
             putQuietly(item, "status", "error");
-            putQuietly(item, "error", safeMessage(error, "读取文件失败"));
+            putQuietly(item, "error", safeMessage(error, context.getString(R.string.share_file_read_failed)));
         }
         return item;
     }
 
     private static JSONObject streamMultipartUpload(
+        Context context,
         URL endpoint,
         String token,
         String destination,
@@ -508,7 +510,7 @@ public class ShareImportPlugin extends Plugin {
                 byte[] buffer = new byte[COPY_BUFFER];
                 int read;
                 while ((read = input.read(buffer)) != -1) {
-                    if (!ACTIVE_UPLOADS.containsKey(itemId)) throw new UploadException("UPLOAD_CANCELLED", "上传已取消");
+                    if (!ACTIVE_UPLOADS.containsKey(itemId)) throw new UploadException("UPLOAD_CANCELLED", context.getString(R.string.share_upload_cancelled));
                     output.write(buffer, 0, read);
                     sent += read;
                     long now = System.currentTimeMillis();
@@ -531,10 +533,10 @@ public class ShareImportPlugin extends Plugin {
             try {
                 response = responseText.isEmpty() ? new JSONObject() : new JSONObject(responseText);
             } catch (JSONException parseError) {
-                throw new UploadException("INVALID_RESPONSE", "服务器返回了无法解析的响应（HTTP " + status + "）");
+                throw new UploadException("INVALID_RESPONSE", context.getString(R.string.share_invalid_response, status));
             }
             if (status < 200 || status >= 300) {
-                String message = response.optString("error", "上传失败（HTTP " + status + "）");
+                String message = response.optString("error", context.getString(R.string.share_upload_http_failed, status));
                 String code = response.optString("code", status == 401 ? "UNAUTHENTICATED" : "HTTP_" + status);
                 throw new UploadException(code, message);
             }
@@ -771,7 +773,7 @@ public class ShareImportPlugin extends Plugin {
     }
 
     private static String resolveSourceLabel(Context context, String packageName) {
-        if (packageName == null || packageName.isEmpty()) return "其他应用";
+        if (packageName == null || packageName.isEmpty()) return context.getString(R.string.share_source_other);
         try {
             CharSequence label = context.getPackageManager().getApplicationLabel(context.getPackageManager().getApplicationInfo(packageName, 0));
             return label == null ? packageName : label.toString();

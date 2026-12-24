@@ -1,7 +1,8 @@
 import { assertConversionAttachments, convertedNoteVersion, assertConversionNote, isConversionNoteSafe, withConversionWriteLease } from "./encryptedNotes/conversionBarrier";
 import { sameConversionContent } from "./encryptedNotes/noteDocument";
-import { openDB, type IDBPDatabase, type DBSchema } from "idb";
+import { openDB, type IDBPDatabase, type IDBPObjectStore, type DBSchema, type StoreNames } from "idb";
 import type { Note, NoteListItem, Notebook, Tag } from "@/types";
+import { emptyNoteListTags, noteListBucket, type NoteListTags } from "./noteListBuckets";
 
 /** Extra IndexedDB-only metadata. It is never sent to the server. */
 export type CachedNote = Note & {
@@ -276,53 +277,190 @@ export async function putNote(note: CachedNote): Promise<void> {
     const db = await connection;
     assertScope();
     assertConversionNote(note, scope);
-    await db.put("notes", { ...note, __detailCached: detailCached });
+    await writeNote(db, { ...note, __detailCached: detailCached });
   }), undefined, "putNote");
 }
 
-/** Merge lightweight list metadata without manufacturing a valid empty detail. */
-export async function putNoteListItems(items: NoteListItem[]): Promise<void> {
+/** 一批合并多少条。整份列表放进一个事务时，打开笔记的读取要等几千条全部写完。 */
+const LIST_MERGE_BATCH = 200;
+/** 数字是缓存里列表字段的写法版本：改变合并规则时要加一，让所有分组重新取一次。 */
+const LIST_TAGS_PREFIX = "note-list-tags:1:";
+/** 只存在于正文接口或只在本机使用的字段，不参与“缓存与列表是否一致”的判断。 */
+const DETAIL_ONLY_FIELDS = new Set(["content", "contentText", "__detailCached", "trashedAt", "blockAuthority", "tags", "permission"]);
+/** 正文接口不返回、只有列表才有的字段。 */
+const LIST_ONLY_FIELDS = ["treeParentId", "creatorName"] as const;
+
+type MetaStore = IDBPObjectStore<NowenCacheSchema, ArrayLike<StoreNames<NowenCacheSchema>>, "meta", "readwrite">;
+type NoteFields = Record<string, unknown>;
+
+/** 一次列表刷新，从发出请求算到写完。 */
+export interface NoteListPull {
+  workspace: string;
+  /** 缓存已有的分组标记，随请求发给服务端。 */
+  known: NoteListTags;
+  /** 期间本机写过或删过的笔记，比列表新，不能被盖回去。 */
+  written: Set<string>;
+  /** 合并中的组先记成这个占位；其他写入（包括别的标签页）会把它作废，合并完就不会误记成一致。 */
+  merging: string;
+}
+
+const listPulls = new Set<NoteListPull>();
+
+function noteWrittenDuringPull(id: string): void {
+  for (const pull of listPulls) pull.written.add(id);
+}
+
+const sameValue = (left: unknown, right: unknown): boolean => left === right
+  || (typeof left === "object" && typeof right === "object" && JSON.stringify(left) === JSON.stringify(right));
+
+/** source 里的列表字段在 target 中是否都一样；allowMissing 时 target 没有的字段不算不同。 */
+function sameListFields(source: object, target: object, allowMissing: boolean): boolean {
+  const other = target as NoteFields;
+  return Object.entries(source).every(([key, value]) => DETAIL_ONLY_FIELDS.has(key)
+    || (key in other ? sameValue(value, other[key]) : allowMissing));
+}
+
+/** 缓存与某一组列表不再一致时作废它的标记，下次刷新会重新取这一组。 */
+async function forgetListTags(meta: MetaStore, ids: Iterable<string>): Promise<void> {
+  const buckets = new Set(Array.from(ids, noteListBucket));
+  if (buckets.size === 0) return;
+  const rows = await meta.getAll(IDBKeyRange.bound(LIST_TAGS_PREFIX, `${LIST_TAGS_PREFIX}\uffff`));
+  for (const row of rows) {
+    const tags = [...row.value as NoteListTags];
+    for (const bucket of buckets) tags[bucket] = "";
+    await meta.put({ ...row, value: tags });
+  }
+}
+
+async function writeNote(db: IDBPDatabase<NowenCacheSchema>, note: CachedNote): Promise<void> {
+  const transaction = db.transaction(["notes", "meta"], "readwrite");
+  const notes = transaction.objectStore("notes");
+  const existing = await notes.get(note.id);
+  const next = { ...note };
+  if (existing && existing.notebookId === note.notebookId) {
+    const from = existing as unknown as NoteFields, to = next as unknown as NoteFields;
+    for (const field of LIST_ONLY_FIELDS) if (to[field] === undefined && field in from) to[field] = from[field];
+  }
+  if (!existing || !sameListFields(existing, next, false)) {
+    noteWrittenDuringPull(note.id);
+    if (existing) await forgetListTags(transaction.objectStore("meta"), [note.id]);
+  }
+  await notes.put(next);
+  await transaction.done;
+}
+
+async function removeNotes(db: IDBPDatabase<NowenCacheSchema>, ids: readonly string[]): Promise<void> {
+  const transaction = db.transaction(["notes", "meta"], "readwrite");
+  ids.forEach(noteWrittenDuringPull);
+  await Promise.all(ids.map((id) => transaction.objectStore("notes").delete(id)));
+  await forgetListTags(transaction.objectStore("meta"), ids);
+  await transaction.done;
+}
+
+/** 列表项里没有的字段沿用缓存；内容没变时返回 null，不必重写。 */
+function mergeListItem(existing: CachedNote | undefined, item: NoteListItem): CachedNote | null {
+  const keepDetail = !!existing && existing.version === item.version
+    && isConversionNoteSafe(existing) && isNoteDetailCached(existing);
+  const next = (keepDetail
+    ? { ...existing, ...item, content: existing.content, contentText: existing.contentText, __detailCached: true }
+    : {
+        ...item,
+        content: "",
+        contentText: item.contentText ?? "",
+        trashedAt: existing?.trashedAt ?? null,
+        sortOrder: existing?.sortOrder ?? 0,
+        __detailCached: false,
+      }) as CachedNote;
+  if (!existing) return next;
+  const before = existing as unknown as NoteFields, after = next as unknown as NoteFields, keys = Object.keys(after);
+  return keys.length === Object.keys(before).length && keys.every((key) => key in before && sameValue(after[key], before[key]))
+    ? null
+    : next;
+}
+
+/** 在发出列表请求之前调用；结束后必须调用 endNoteListPull。 */
+export async function beginNoteListPull(workspace: string): Promise<NoteListPull> {
+  const pull: NoteListPull = {
+    workspace, known: emptyNoteListTags(), written: new Set(), merging: `~${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`,
+  };
+  listPulls.add(pull);
+  const known = await getMeta<NoteListTags>(LIST_TAGS_PREFIX + workspace);
+  // 上次合并中断留下的占位不是真正的标记。
+  if (Array.isArray(known) && known.length === pull.known.length) pull.known = known.map((tag) => tag.startsWith("~") ? "" : tag);
+  return pull;
+}
+
+export function endNoteListPull(pull: NoteListPull): void {
+  listPulls.delete(pull);
+}
+
+/**
+ * Merge lightweight list metadata without manufacturing a valid empty detail.
+ *
+ * received 是服务端这次给出的全部分组标记，items 只含标记有变化的组。标记与最后一批数据在同一个事务里落盘，
+ * 因此“没变”永远意味着缓存里的列表字段与服务端一致；中途中断、跳过了某条或又有本机写入时，对应的组下次重新取。
+ */
+export async function putNoteListItems(
+  items: NoteListItem[],
+  pull: NoteListPull | null = null,
+  received: NoteListTags | null = null,
+): Promise<void> {
   const connection = getDb();
   if (!connection) return;
   await safe(() => withConversionWriteLease(async (assertScope) => {
     const db = await connection;
-    assertScope();
-    const transaction = db.transaction("notes", "readwrite");
-    for (const item of items) {
+    const incomplete = new Set<number>();
+    let start = 0;
+    do {
       assertScope();
-      if (!isConversionNoteSafe(item)) continue;
-      const existing = await transaction.store.get(item.id);
-      assertScope();
-      const canKeepDetail = !!(
-        existing &&
-        existing.version === item.version &&
-        isConversionNoteSafe(existing) &&
-        isNoteDetailCached(existing)
-      );
-
-      if (canKeepDetail) {
-        const merged: CachedNote = {
-          ...existing!,
-          ...item,
-          content: existing!.content,
-          contentText: existing!.contentText,
-          __detailCached: true,
-        };
-        await transaction.store.put(merged);
-      } else {
-        const placeholder: CachedNote = {
-          ...item,
-          content: "",
-          contentText: item.contentText ?? "",
-          trashedAt: existing?.trashedAt ?? null,
-          sortOrder: existing?.sortOrder ?? 0,
-          __detailCached: false,
-        } as CachedNote;
-        await transaction.store.put(placeholder);
+      const batch = items.slice(start, start + LIST_MERGE_BATCH);
+      const transaction = db.transaction(["notes", "meta"], "readwrite");
+      const notes = transaction.objectStore("notes"), meta = transaction.objectStore("meta");
+      if (start === 0) {
+        await forgetListTags(meta, items.map((item) => item.id));
+        if (pull) await updateListTags(meta, pull.workspace, received, (tag, index) => tag === pull.known[index] ? undefined : pull.merging);
       }
-    }
-    await transaction.done;
+      const cached = await Promise.all(batch.map((item) => notes.get(item.id)));
+      assertScope();
+      batch.forEach((item, index) => {
+        const existing = cached[index];
+        const newer = pull?.written.has(item.id) && !(existing && sameListFields(item, existing, true));
+        if (newer || !isConversionNoteSafe(item)) {
+          incomplete.add(noteListBucket(item.id));
+          return;
+        }
+        pull?.written.delete(item.id);
+        const next = mergeListItem(existing, item);
+        if (next) void notes.put(next).catch(() => { /* transaction.done 会抛出同一个错误 */ });
+      });
+      start += LIST_MERGE_BATCH;
+      if (pull && start >= items.length) {
+        await updateListTags(meta, pull.workspace, received, (tag, index, stored) => incomplete.has(index) ? ""
+          : stored === pull.merging ? tag : undefined);
+      }
+      await transaction.done;
+    } while (start < items.length);
   }), undefined, "putNoteListItems");
+}
+
+/** 逐组更新标记，choose 返回 undefined 表示保持库里现有的。旧服务端不给标记，清掉以前的记录。 */
+async function updateListTags(
+  meta: MetaStore,
+  workspace: string,
+  received: NoteListTags | null,
+  choose: (tag: string, index: number, stored: string) => string | undefined,
+): Promise<void> {
+  const key = LIST_TAGS_PREFIX + workspace;
+  if (!received) {
+    await meta.delete(key);
+    return;
+  }
+  const stored = (await meta.get(key))?.value as NoteListTags | undefined;
+  await meta.put({
+    key,
+    value: received.map((tag, index) => choose(tag, index, stored?.[index] ?? "") ?? stored?.[index] ?? ""),
+    updatedAt: Date.now(),
+  });
 }
 
 /** Audit only an already initialized cache. Never create a database or mask read errors. */
@@ -360,7 +498,7 @@ export async function clearCachedNoteForEncryptionConversion(id: string, userId:
   const db = await pending!;
   check();
   const stores = ["notes", "offlineAttachments", "offlineAttachmentJobs"] as const;
-  const transaction = db.transaction(stores, "readwrite");
+  const transaction = db.transaction([...stores, "meta"], "readwrite");
   try {
     for (const name of ["offlineAttachments", "offlineAttachmentJobs"] as const) {
       const store = transaction.objectStore(name);
@@ -370,7 +508,9 @@ export async function clearCachedNoteForEncryptionConversion(id: string, userId:
       }
     }
     check();
+    noteWrittenDuringPull(id);
     await transaction.objectStore("notes").delete(id);
+    await forgetListTags(transaction.objectStore("meta"), [id]);
     check();
     await transaction.done;
   } catch (error) {
@@ -473,7 +613,7 @@ export async function deleteNote(id: string): Promise<void> {
   const connection = getDb();
   if (!connection) return;
   await safe(async () => {
-    await (await connection).delete("notes", id);
+    await removeNotes(await connection, [id]);
     console.log("[localStore] deleteNote", id);
   }, undefined, "deleteNote");
 }
@@ -483,12 +623,7 @@ export async function deleteNotes(ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return;
   const connection = getDb();
   if (!connection) return;
-  await safe(async () => {
-    const db = await connection;
-    const transaction = db.transaction("notes", "readwrite");
-    await Promise.all(ids.map((id) => transaction.store.delete(id)));
-    await transaction.done;
-  }, undefined, "deleteNotes");
+  await safe(async () => removeNotes(await connection, ids), undefined, "deleteNotes");
 }
 
 export async function putTags(tags: Tag[]): Promise<void> {
@@ -563,7 +698,7 @@ export async function putCompleteOfflineNote(note: CachedNote): Promise<void> {
     const db = await connection;
     assertScope();
     assertConversionNote(note, scope);
-    await db.put("notes", { ...note, __detailCached: detailCached });
+    await writeNote(db, { ...note, __detailCached: detailCached });
   });
 }
 

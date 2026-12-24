@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -32,6 +33,58 @@ test("Docker and desktop packages build FFmpeg from one component list", () => {
   assert.match(read("Dockerfile"), /COPY scripts\/ffmpeg\/minimal-configure-flags\.txt \/minimal-configure-flags\.txt/);
   assert.match(read("Dockerfile"), /\.\/configure \$\(grep -v -e '\^#' -e '\^\$' \/minimal-configure-flags\.txt\)/);
   assert.match(read("scripts/ffmpeg/build-desktop.sh"), /flags=\$\(grep -v -e '\^#' -e '\^\$' "\$here\/minimal-configure-flags\.txt"\)/);
+});
+
+// 用假的 curl 运行脚本里真实的 fetch；responses 是每次下载依次得到的文件（good 或 bad）。
+function runFetch(t, responses, mirror) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-ffmpeg-fetch-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const sub of ["bin", "work", "source/zlib"]) fs.mkdirSync(path.join(dir, sub), { recursive: true });
+  fs.writeFileSync(path.join(dir, "source/zlib/zlib.h"), "header");
+  execFileSync("tar", ["-czf", path.join(dir, "good"), "-C", path.join(dir, "source"), "zlib"]);
+  fs.writeFileSync(path.join(dir, "bad"), "<html>temporarily unavailable</html>");
+  fs.writeFileSync(path.join(dir, "responses"), responses.join("\n") + "\n");
+  fs.writeFileSync(path.join(dir, "bin/sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "bin/curl"), [
+    "#!/bin/sh",
+    'for arg in "$@"; do case "$arg" in https://*) echo "$arg" >> "$STUB/urls" ;; esac; done',
+    'while [ "$1" != "-o" ]; do shift; done',
+    'cp "$STUB/$(sed -n "$(wc -l < "$STUB/urls" | tr -d " ")p" "$STUB/responses")" "$2"',
+  ].join("\n") + "\n", { mode: 0o755 });
+  const functions = read("scripts/ffmpeg/build-desktop.sh").match(/^sha256\(\) \{[\s\S]*?^fetch\(\) \{[\s\S]*?^\}$/m)?.[0];
+  assert.ok(functions, "sha256/fetch not found in build-desktop.sh");
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(path.join(dir, "good"))).digest("hex");
+  const result = spawnSync("sh", ["-c", `set -eu\nwork=$1; shift\n${functions}\nfetch "$@"`, "sh",
+    path.join(dir, "work"), "https://primary.test/zlib.tar.gz", sha, "zlib", ...(mirror ? [mirror] : [])],
+  { encoding: "utf8", env: { ...process.env, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, STUB: dir } });
+  return {
+    status: result.status,
+    stderr: result.stderr,
+    urls: fs.readFileSync(path.join(dir, "urls"), "utf8").trim().split("\n"),
+    extracted: fs.existsSync(path.join(dir, "work/zlib/zlib.h")),
+  };
+}
+
+test("a wrong download is fetched again, and only the pinned SHA-256 is ever accepted", { skip: process.platform === "win32" }, (t) => {
+  const primary = "https://primary.test/zlib.tar.gz";
+  const mirror = "https://mirror.test/zlib.tar.gz";
+  const recovered = runFetch(t, ["bad", "good"], mirror);
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.deepEqual(recovered.urls, [primary, mirror]);
+  assert.equal(recovered.extracted, true);
+  assert.match(recovered.stderr, /SHA-256 不匹配：https:\/\/primary\.test\/zlib\.tar\.gz/);
+
+  const withoutMirror = runFetch(t, ["bad", "good"]);
+  assert.equal(withoutMirror.status, 0, withoutMirror.stderr);
+  assert.deepEqual(withoutMirror.urls, [primary, primary]);
+
+  const refused = runFetch(t, ["bad", "bad", "bad", "bad"], mirror);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.extracted, false);
+  assert.equal(refused.urls.length, 3);
+
+  assert.match(read("scripts/ffmpeg/build-desktop.sh"),
+    /"https:\/\/github\.com\/madler\/zlib\/releases\/download\/v\$ZLIB_VERSION\/zlib-\$ZLIB_VERSION\.tar\.gz"/);
 });
 
 function fakeBinary(platform, arch) {

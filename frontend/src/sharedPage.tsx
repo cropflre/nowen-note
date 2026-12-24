@@ -1,3 +1,4 @@
+import appI18n from "./i18n";
 import "./lib/runtimeCompatibility";
 import "./lib/androidCompat";
 import React from "react";
@@ -36,14 +37,13 @@ class SharedPageErrorBoundary extends React.Component<
   componentDidCatch() { dismissBootSplash(); }
   render() {
     return this.state.failed
-      ? <div role="alert" className="p-8 text-tx-primary">分享页面加载失败，请刷新重试。</div>
+      ? <div role="alert" className="p-8 text-tx-primary">{appI18n.t("importShareUi.sharePageError")}</div>
       : this.props.children;
   }
 }
 
 export async function renderSharedPage(shareToken: string): Promise<void> {
-  // 分享页界面只有中文，而启动脚本按浏览器语言标记页面；标错后浏览器不会提示翻译。
-  document.documentElement.lang = "zh-CN";
+  document.documentElement.lang = appI18n.resolvedLanguage || appI18n.language || "zh-CN";
   const webUiAllowed = await fetchWebUiEnabled();
   if (webUiAllowed) {
     captureAttachmentAccessUpstreamFetch();

@@ -191,3 +191,19 @@ test("rerun supports skip and update without duplicating the source mapping", as
   assert.equal((getDb().prepare("SELECT title FROM notes LIMIT 1").get() as any).title, "更新后的标题");
   assert.equal((getDb().prepare("SELECT COUNT(*) AS count FROM note_import_origins").get() as any).count, 1);
 });
+
+test("DCC-007: 重新导入更新收藏时，别的笔记正在用的旧附件保留", async () => {
+  const run = async (file: string, title: string) => importPackage(await writeFixture(file, title), { userId: USER_ID, workspaceId: null, rootNotebookName: "微信收藏", duplicateStrategy: "update" });
+  await run("keep-first.zip", "旧标题");
+  const db = getDb(), old = db.prepare("SELECT id, path FROM attachments").get() as { id: string; path: string };
+  const { notebookId } = db.prepare("SELECT notebookId FROM notes").get() as { notebookId: string };
+  db.prepare("INSERT INTO notes (id, userId, notebookId, title, content, contentFormat) VALUES ('quoting', ?, ?, '引用', ?, 'markdown')").run(USER_ID, notebookId, `![](/api/attachments/${old.id})`);
+  await run("keep-second.zip", "新标题");
+  assert.ok(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(old.id), "引用它的笔记会打不开图片");
+  assert.ok(await (await import("../src/services/attachment-storage")).readAttachmentObject(old.path));
+
+  db.prepare("DELETE FROM notes WHERE id = 'quoting'").run();
+  const current = db.prepare("SELECT id FROM attachments WHERE id <> ?").get(old.id) as { id: string };
+  await run("keep-third.zip", "再次更新");
+  assert.equal(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(current.id), undefined, "没有别处使用的旧附件仍会清掉");
+});

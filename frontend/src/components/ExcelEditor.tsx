@@ -4,6 +4,7 @@
  * 本组件由 App 以 React.lazy 按需加载；Univer 与 XLSX/CSV 转换模块也只在打开表格 / 导入导出时加载。
  * 保存可靠性由 ExcelSaveController 负责：只有服务端返回新 revision 才显示“已保存”。
  */
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, Loader2, Maximize2, Minimize2, RefreshCw, Save, Search, Sparkles, Upload, X } from "lucide-react";
 
@@ -26,6 +27,7 @@ import {
   type ExcelSaveState,
   type ExcelSnapshot,
 } from "@/lib/excelSaveController";
+import { localizeSheetMessage } from "@/lib/sheetEditorLocalization";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +47,6 @@ let univerModules: Promise<{
   mergeLocales: typeof import("@univerjs/presets")["mergeLocales"];
   defaultTheme: typeof import("@univerjs/presets")["defaultTheme"];
   UniverSheetsCorePreset: typeof import("@univerjs/preset-sheets-core")["UniverSheetsCorePreset"];
-  zhCN: Record<string, unknown>;
 }> | null = null;
 
 function loadUniverModules() {
@@ -53,15 +54,13 @@ function loadUniverModules() {
     univerModules = Promise.all([
       import("@univerjs/presets"),
       import("@univerjs/preset-sheets-core"),
-      import("@univerjs/preset-sheets-core/locales/zh-CN"),
       import("@univerjs/preset-sheets-core/lib/index.css"),
-    ]).then(([presets, sheets, zhCN]) => ({
+    ]).then(([presets, sheets]) => ({
       createUniver: presets.createUniver,
       LocaleType: presets.LocaleType,
       mergeLocales: presets.mergeLocales,
       defaultTheme: presets.defaultTheme,
       UniverSheetsCorePreset: sheets.UniverSheetsCorePreset,
-      zhCN: zhCN.default as Record<string, unknown>,
     })).catch((error) => {
       univerModules = null;
       throw error;
@@ -70,18 +69,26 @@ function loadUniverModules() {
   return univerModules;
 }
 
+// Keep locale resources lazy, just like the workbook editor itself.
+const univerLocaleLoaders = {
+  "zh-CN": () => import("@univerjs/preset-sheets-core/locales/zh-CN"),
+  "zh-TW": () => import("@univerjs/preset-sheets-core/locales/zh-TW"),
+  en: () => import("@univerjs/preset-sheets-core/locales/en-US"),
+  ja: () => import("@univerjs/preset-sheets-core/locales/ja-JP"),
+  ko: () => import("@univerjs/preset-sheets-core/locales/ko-KR"),
+};
+const univerLocaleCodes = { "zh-CN": "zhCN", "zh-TW": "zhTW", en: "enUS", ja: "jaJP", ko: "koKR" } as const;
+function resolveUniverLocale(language: string): keyof typeof univerLocaleLoaders {
+  if (language === "zh-TW" || language === "zh-HK") return "zh-TW";
+  if (language.startsWith("zh")) return "zh-CN";
+  if (language.startsWith("ja")) return "ja";
+  if (language.startsWith("ko")) return "ko";
+  return "en";
+}
+
 const loadFileModule = () => import("@/lib/excelWorkbookFile");
 
 const MUTATION = 2;
-
-const STATUS_LABEL: Record<ExcelSaveState["status"], string> = {
-  saved: "已保存",
-  dirty: "待保存",
-  saving: "保存中…",
-  retrying: "保存失败，正在重试",
-  conflict: "有冲突",
-  failed: "未保存",
-};
 
 function safeFileName(title: string): string {
   return (title || "Excel 表格").replace(/[\\/:*?"<>|]+/g, "_");
@@ -96,15 +103,20 @@ function download(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(href), 1_000);
 }
 
-function warningList(items: string[]): string {
-  return items.map((item) => `· ${item}`).join("\n");
+function warningList(items: string[], t: Parameters<typeof localizeSheetMessage>[1]): string {
+  return items.map((item) => `· ${localizeSheetMessage(item, t)}`).join("\n");
 }
 
 export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = false, onToggleFullscreen }: ExcelEditorProps) {
+  const { t: translate, i18n } = useTranslation();
+  const translationRef = useRef(translate);
+  translationRef.current = translate;
+  // Stable callback so switching language never reloads a spreadsheet or interrupts saving.
+  const t = useCallback((key: string, options?: Record<string, string | number>) => translationRef.current(key, options), []);
   const [title, setTitle] = useState("Excel 表格");
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ kind: "accessDenied" | "excelLoadFailed"; message?: string } | null>(null);
   const [restoredLocal, setRestoredLocal] = useState(false);
   const [saveState, setSaveState] = useState<ExcelSaveState>({ status: "saved", revision: 0, attempt: 0 });
   const [busy, setBusy] = useState(false);
@@ -217,7 +229,7 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
   const saveNow = useCallback(async () => {
     if (loading || loadError) return;
     if (!canEdit) {
-      toast.info("当前表格为只读模式");
+      toast.info(t("sheetEditorUi.readOnlyMode"));
       return;
     }
     const controller = controllerRef.current;
@@ -233,20 +245,20 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
     }
     const currentStatus = controller.state.status;
     if (currentStatus === "conflict") {
-      toast.warning("表格存在版本冲突，请在上方选择处理方式");
+      toast.warning(t("sheetEditorUi.conflictChoose"));
       return;
     }
     if (currentStatus === "failed" || currentStatus === "retrying") {
       await controller.retryNow();
-      if (controller.state.status === "saved") toast.success("已保存");
+      if (controller.state.status === "saved") toast.success(t("sheetEditorUi.saved"));
       return;
     }
     if (!controller.hasUnsavedChanges) {
-      toast.success("已保存");
+      toast.success(t("sheetEditorUi.saved"));
       return;
     }
     const ok = await controller.flush();
-    if (ok) toast.success("已保存");
+    if (ok) toast.success(t("sheetEditorUi.saved"));
   }, [canEdit, loadError, loading]);
 
   useEffect(() => {
@@ -285,10 +297,20 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
         }
         setTitle(document.title);
         setCanEdit(document.canEdit);
-        const { createUniver, LocaleType, mergeLocales, defaultTheme, UniverSheetsCorePreset, zhCN } = modules;
+        const { createUniver, mergeLocales, defaultTheme, UniverSheetsCorePreset } = modules;
+        const language = resolveUniverLocale(i18n.resolvedLanguage || i18n.language);
+        const { default: messages } = await univerLocaleLoaders[language]().catch((error) => {
+          if (pending) keepPendingExcelSave(pending);
+          throw error;
+        });
+        if (cancelled || !containerRef.current) {
+          if (pending) keepPendingExcelSave(pending);
+          return;
+        }
+        const locale = univerLocaleCodes[language];
         const { univer, univerAPI } = createUniver({
-          locale: LocaleType.ZH_CN,
-          locales: mergeLocales({ [LocaleType.ZH_CN]: zhCN }) as never,
+          locale: locale as never,
+          locales: mergeLocales({ [locale]: messages }) as never,
           theme: defaultTheme,
           darkMode: window.document.documentElement.classList.contains("dark"),
           presets: [UniverSheetsCorePreset({ container: containerRef.current })],
@@ -353,7 +375,7 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
       } catch (caught) {
         if (cancelled) return;
         const error = caught as Error & { status?: number };
-        setLoadError(error.status === 403 ? "没有查看该表格的权限" : error.message || "Excel 表格加载失败");
+        setLoadError(error.status === 403 ? { kind: "accessDenied" } : { kind: "excelLoadFailed", message: error.message });
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -365,6 +387,21 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
       dispose?.();
     };
   }, [noteId, reloadKey, runExcelFind, snapshot]);
+
+  // Switch UI language in place: no disposal, snapshot transfer, save, or region change.
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api || loading || loadError) return;
+    let cancelled = false;
+    const language = resolveUniverLocale(i18n.resolvedLanguage || i18n.language);
+    const locale = univerLocaleCodes[language];
+    void univerLocaleLoaders[language]().then(({ default: messages }) => {
+      if (cancelled || apiRef.current !== api) return;
+      api.loadLocales(locale, messages);
+      api.setLocale(locale);
+    }).catch(() => { /* retain the current workbook language when a chunk cannot load */ });
+    return () => { cancelled = true; };
+  }, [i18n.resolvedLanguage, i18n.language, loading, loadError]);
 
   useEffect(() => {
     return subscribeSearchLocate((request) => {
@@ -407,19 +444,19 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
         ? await files.readXlsxWorkbook(file, title)
         : files.readCsvWorkbook(await file.text(), title);
       const ok = await confirm({
-        title: `导入 ${file.name}`,
+        title: t("sheetEditorUi.fileImportTitle", { name: file.name }),
         description: (result.warnings.length
-          ? `以下内容无法导入，导入后将不会保留：\n${warningList(result.warnings)}\n\n`
+          ? t("sheetEditorUi.importLoss") + "\n" + warningList(result.warnings, t) + "\n\n"
           : "")
-          + "导入会替换当前表格的全部内容。",
-        confirmText: "替换并导入",
+          + t("sheetEditorUi.importReplace"),
+        confirmText: t("sheetEditorUi.replaceImport"),
         danger: result.warnings.length > 0,
       });
       if (!ok) return;
       await replaceWorkbook(result.workbook as unknown as ExcelSnapshot);
-      toast.success(`已导入 ${file.name}`);
+      toast.success(t("sheetEditorUi.fileImported", { name: file.name }));
     } catch (caught) {
-      toast.error((caught as Error)?.message || "导入失败");
+      toast.error(localizeSheetMessage((caught as Error)?.message, t) || t("sheetEditorUi.importFailed"));
     } finally {
       setBusy(false);
       if (xlsxInputRef.current) xlsxInputRef.current.value = "";
@@ -434,11 +471,11 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
       const files = await loadFileModule();
       const workbook = data as unknown as Parameters<typeof files.writeXlsxWorkbook>[0];
       const warnings = files.xlsxExportWarnings(workbook);
-      if (warnings.length && !await confirm({ title: "导出 XLSX", description: `以下内容不会写入文件：\n${warningList(warnings)}`, confirmText: "继续导出" })) return;
+      if (warnings.length && !await confirm({ title: t("sheetEditorUi.exportXlsx"), description: t("sheetEditorUi.exportLoss") + "\n" + warningList(warnings, t), confirmText: t("sheetEditorUi.continueExport") })) return;
       const buffer = await files.writeXlsxWorkbook(workbook);
       download(new Blob([buffer], { type: files.XLSX_MIME }), `${safeFileName(title)}${suffix}.xlsx`);
     } catch (caught) {
-      toast.error((caught as Error)?.message || "XLSX 导出失败");
+      toast.error(localizeSheetMessage((caught as Error)?.message, t) || t("sheetEditorUi.xlsxExportFailed"));
     }
   }, [snapshot, title]);
 
@@ -449,18 +486,18 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
       const files = await loadFileModule();
       const activeSheet = apiRef.current?.getActiveWorkbook()?.getActiveSheet()?.getSheetId();
       const { csv, warnings } = files.writeCsvSheet(data as never, activeSheet);
-      if (warnings.length && !await confirm({ title: "导出 CSV", description: warningList(warnings), confirmText: "继续导出" })) return;
+      if (warnings.length && !await confirm({ title: t("sheetEditorUi.exportCsv"), description: warningList(warnings, t), confirmText: t("sheetEditorUi.continueExport") })) return;
       download(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }), `${safeFileName(title)}.csv`);
     } catch (caught) {
-      toast.error((caught as Error)?.message || "CSV 导出失败");
+      toast.error(localizeSheetMessage((caught as Error)?.message, t) || t("sheetEditorUi.csvExportFailed"));
     }
   }, [snapshot, title]);
 
   const loadServerVersion = useCallback(async () => {
     const ok = await confirm({
-      title: "载入服务器版本",
-      description: "本机尚未保存的修改将被丢弃。建议先点击“导出本机副本”保留一份。",
-      confirmText: "丢弃本机修改并载入",
+      title: t("sheetEditorUi.serverVersion"),
+      description: t("sheetEditorUi.discardLocalWarning"),
+      confirmText: t("sheetEditorUi.discardAndLoad"),
       danger: true,
     });
     if (!ok) return;
@@ -472,9 +509,9 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
 
   const overwriteServer = useCallback(async () => {
     const ok = await confirm({
-      title: "以本机版本覆盖",
-      description: "服务器上由其他窗口或设备保存的修改将被本机内容替换。",
-      confirmText: "覆盖服务器版本",
+      title: t("sheetEditorUi.overwriteLocal"),
+      description: t("sheetEditorUi.overwriteWarning"),
+      confirmText: t("sheetEditorUi.overwriteServer"),
       danger: true,
     });
     if (ok) await controllerRef.current?.overwriteServer();
@@ -543,27 +580,27 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-app-bg" data-excel-editor>
       <header className="flex min-h-12 items-center gap-2 border-b border-app-border px-3">
         <FileSpreadsheet size={18} className="shrink-0 text-emerald-600" />
-        <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{title}</div>
+        <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{loading || loadError ? t("sheetEditorUi.excelTitle") : title}</div>
         {!loading && !loadError && (
           <span
             className={cn("flex items-center gap-1 text-xs", problem ? "text-red-500" : "text-tx-tertiary")}
-            title={status === "saved" ? `服务器已确认版本 ${saveState.revision}` : saveState.message}
+            title={status === "saved" ? t("sheetEditorUi.serverRevision", { revision: saveState.revision }) : localizeSheetMessage(saveState.message, t)}
             data-excel-save-status={status}
           >
             {status === "saving" ? <Loader2 size={13} className="animate-spin" /> : problem ? <AlertTriangle size={13} /> : <Save size={13} />}
-            {canEdit ? STATUS_LABEL[status] : "只读"}
+            {canEdit ? t("sheetEditorUi." + status) : t("sheetEditorUi.readOnly")}
           </span>
         )}
         {(status === "failed" || status === "retrying") && (
-          <button className="excel-tool" onClick={() => void controllerRef.current?.retryNow()}><RefreshCw size={13} />重试</button>
+          <button className="excel-tool" onClick={() => void controllerRef.current?.retryNow()}><RefreshCw size={13} />{t("sheetEditorUi.retry")}</button>
         )}
         {onToggleFullscreen && (
           <button
             type="button"
             data-excel-fullscreen-toggle={isFullscreen ? "exit" : "enter"}
             aria-pressed={isFullscreen}
-            aria-label={isFullscreen ? "退出全屏" : "全屏展示"}
-            title={isFullscreen ? "退出全屏" : "全屏展示"}
+            aria-label={isFullscreen ? t("sheetEditorUi.exitFullscreen") : t("sheetEditorUi.enterFullscreen")}
+            title={isFullscreen ? t("sheetEditorUi.exitFullscreen") : t("sheetEditorUi.enterFullscreen")}
             onClick={onToggleFullscreen}
             className={cn(
               "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors",
@@ -573,11 +610,11 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
             )}
           >
             {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            <span className="hidden sm:inline">{isFullscreen ? "退出全屏" : "全屏"}</span>
+            <span className="hidden sm:inline">{isFullscreen ? t("sheetEditorUi.exitFullscreen") : t("sheetEditorUi.fullscreen")}</span>
           </button>
         )}
         {onRequestClose && (
-          <button className="rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover" onClick={onRequestClose} aria-label="关闭表格">
+          <button className="rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover" onClick={onRequestClose} aria-label={t("sheetEditorUi.closeSheet")}>
             <X size={17} />
           </button>
         )}
@@ -586,17 +623,17 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
       {status === "conflict" && (
         <div className="flex flex-wrap items-center gap-2 border-b border-amber-300/50 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="alert">
           <AlertTriangle size={14} />
-          <span className="mr-auto">表格已在其他窗口或设备更新，本机修改尚未保存，已暂停自动保存。</span>
-          <button className="excel-tool" onClick={() => void exportXlsx("（本机副本）")}><Download size={13} />导出本机副本</button>
-          <button className="excel-tool" onClick={() => void loadServerVersion()}>载入服务器版本</button>
-          <button className="excel-tool" onClick={() => void overwriteServer()}>以本机版本覆盖</button>
+          <span className="mr-auto">{t("sheetEditorUi.conflictBanner")}</span>
+          <button className="excel-tool" onClick={() => void exportXlsx(t("sheetEditorUi.localCopy"))}><Download size={13} />{t("sheetEditorUi.exportLocalCopy")}</button>
+          <button className="excel-tool" onClick={() => void loadServerVersion()}>{t("sheetEditorUi.serverVersion")}</button>
+          <button className="excel-tool" onClick={() => void overwriteServer()}>{t("sheetEditorUi.overwriteLocal")}</button>
         </div>
       )}
       {restoredLocal && status !== "saved" && (
-        <div className="border-b border-app-border bg-app-surface px-3 py-1.5 text-xs text-tx-secondary">已恢复上次离开时尚未保存的修改，正在保存。</div>
+        <div className="border-b border-app-border bg-app-surface px-3 py-1.5 text-xs text-tx-secondary">{t("sheetEditorUi.restored")}</div>
       )}
       {status === "failed" && saveState.message && (
-        <div className="border-b border-app-border bg-red-50 px-3 py-1.5 text-xs text-red-600 dark:bg-red-950/40" role="alert">{saveState.message}。修改仍保留在本页，请处理后重试或导出副本。</div>
+        <div className="border-b border-app-border bg-red-50 px-3 py-1.5 text-xs text-red-600 dark:bg-red-950/40" role="alert">{t("sheetEditorUi.saveErrorRetained", { message: localizeSheetMessage(saveState.message, t) || saveState.message })}</div>
       )}
 
       <div className="flex flex-wrap items-center gap-1 border-b border-app-border bg-app-surface px-2 py-1.5">
@@ -604,11 +641,11 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
           onChange={(event) => void importFile(event.target.files?.[0], "xlsx")} />
         <input ref={csvInputRef} type="file" accept=".csv,text/csv" className="hidden"
           onChange={(event) => void importFile(event.target.files?.[0], "csv")} />
-        <button disabled={!canEdit || busy || loading} className="excel-tool" onClick={() => xlsxInputRef.current?.click()}><Upload size={14} />导入 XLSX</button>
-        <button disabled={!canEdit || busy || loading} className="excel-tool" onClick={() => csvInputRef.current?.click()}><Upload size={14} />导入 CSV</button>
+        <button disabled={!canEdit || busy || loading} className="excel-tool" onClick={() => xlsxInputRef.current?.click()}><Upload size={14} />{t("sheetEditorUi.importXlsx")}</button>
+        <button disabled={!canEdit || busy || loading} className="excel-tool" onClick={() => csvInputRef.current?.click()}><Upload size={14} />{t("sheetEditorUi.importCsv")}</button>
         <span className="mx-1 h-5 w-px bg-app-border" />
-        <button disabled={loading || !!loadError} className="excel-tool" onClick={() => void exportXlsx()}><Download size={14} />导出 XLSX</button>
-        <button disabled={loading || !!loadError} className="excel-tool" onClick={() => void exportCsv()}><Download size={14} />导出 CSV</button>
+        <button disabled={loading || !!loadError} className="excel-tool" onClick={() => void exportXlsx()}><Download size={14} />{t("sheetEditorUi.exportXlsx")}</button>
+        <button disabled={loading || !!loadError} className="excel-tool" onClick={() => void exportCsv()}><Download size={14} />{t("sheetEditorUi.exportCsv")}</button>
         <span className="mx-1 h-5 w-px bg-app-border" />
         <label className="excel-find">
           <Search size={13} />
@@ -633,8 +670,8 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
                 setFindIndex(0);
               }
             }}
-            placeholder="查找单元格 (⌘F / Ctrl+F)"
-            aria-label="查找 Excel 单元格内容"
+            placeholder={t("sheetEditorUi.excelFindPlaceholder")}
+            aria-label={t("sheetEditorUi.excelFind")}
           />
           {findQuery && (
             <span className="shrink-0 text-[11px] tabular-nums text-tx-tertiary">
@@ -643,15 +680,15 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
           )}
           {findQuery && findMatches.length > 0 && (
             <>
-              <button type="button" onClick={() => stepExcelFind(-1)} aria-label="上一个匹配" title="上一个匹配 (Shift+Enter)"><ChevronUp size={12} /></button>
-              <button type="button" onClick={() => stepExcelFind(1)} aria-label="下一个匹配" title="下一个匹配 (Enter)"><ChevronDown size={12} /></button>
+              <button type="button" onClick={() => stepExcelFind(-1)} aria-label={t("sheetEditorUi.previous")} title={t("sheetEditorUi.previousShortcut")}><ChevronUp size={12} /></button>
+              <button type="button" onClick={() => stepExcelFind(1)} aria-label={t("sheetEditorUi.next")} title={t("sheetEditorUi.nextShortcut")}><ChevronDown size={12} /></button>
             </>
           )}
           {findQuery && (
             <button
               type="button"
               onClick={() => { setFindQuery(""); setFindMatches([]); setFindIndex(0); }}
-              aria-label="清除查找"
+              aria-label={t("sheetEditorUi.clearFind")}
             >
               <X size={12} />
             </button>
@@ -668,9 +705,9 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
               )}
               onClick={() => setShowAiAssistant((v) => !v)}
               aria-expanded={showAiAssistant}
-              title="打开 AI 助手分析数据、生成公式或写入表格"
+              title={t("sheetEditorUi.aiTitle")}
             >
-              <Sparkles size={14} />AI 助手
+              <Sparkles size={14} />{t("sheetEditorUi.aiAssistant")}
             </button>
           </>
         )}
@@ -679,14 +716,14 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
       <div className="relative min-h-0 flex-1">
         {loading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-app-bg text-tx-tertiary">
-            <Loader2 className="mr-2 animate-spin" size={18} />加载 Excel 表格…
+            <Loader2 className="mr-2 animate-spin" size={18} />{t("sheetEditorUi.excelLoading")}
           </div>
         )}
         {loadError && !loading && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-tx-secondary">
             <FileSpreadsheet size={28} />
-            <span>{loadError}</span>
-            <button className="rounded-md border border-app-border px-3 py-1.5 text-sm" onClick={() => setReloadKey((value) => value + 1)}>重新加载</button>
+            <span>{localizeSheetMessage(loadError.message, t) || t("sheetEditorUi." + loadError.kind)}</span>
+            <button className="rounded-md border border-app-border px-3 py-1.5 text-sm" onClick={() => setReloadKey((value) => value + 1)}>{t("sheetEditorUi.reload")}</button>
           </div>
         )}
         <div ref={containerRef} className="h-full w-full" />

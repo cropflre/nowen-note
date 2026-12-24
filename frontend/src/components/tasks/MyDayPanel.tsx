@@ -48,8 +48,7 @@ function emptyPlan(date: string): TaskDayPlan {
 }
 
 export function MyDayPanel({ onTaskMutated, initiallyExpanded = false, standalone = false }: MyDayPanelProps) {
-  const { i18n } = useTranslation();
-  const chinese = i18n.language.toLowerCase().startsWith("zh");
+  const { t, i18n } = useTranslation();
   const today = useMemo(() => formatMyDayDate(), []);
   const [expanded, setExpanded] = useState(() => {
     if (initiallyExpanded || standalone) return true;
@@ -66,55 +65,30 @@ export function MyDayPanel({ onTaskMutated, initiallyExpanded = false, standalon
   const [saving, setSaving] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
 
-  const labels = useMemo(() => chinese
-    ? {
-        title: "我的一天",
-        subtitle: "主动选择今天要完成的任务，不修改原截止日期",
-        focus: "今日重点",
-        planned: "今日计划",
-        suggestions: "建议加入",
-        searchResults: "搜索结果",
-        search: "搜索其他任务加入今天…",
-        empty: "今天还没有安排任务",
-        emptyHint: "从下方建议中加入，或搜索任意未完成任务。",
-        completed: "已完成",
-        refresh: "刷新任务",
-        remove: "移出今日计划",
-        add: "加入今天",
-        setFocus: "设为今日重点",
-        unsetFocus: "取消重点",
-        focusLimit: "今日重点最多选择 3 个",
-        loadFailed: "加载今日计划失败",
-        saveFailed: "保存今日计划失败",
-        updateFailed: "更新任务失败",
-        overdue: "已逾期",
-        dueToday: "今天到期",
-        noSuggestions: "没有需要优先处理的建议任务",
-      }
-    : {
-        title: "My Day",
-        subtitle: "Choose what to do today without changing task deadlines",
-        focus: "Focus",
-        planned: "Today's plan",
-        suggestions: "Suggested",
-        searchResults: "Search results",
-        search: "Search unfinished tasks…",
-        empty: "Nothing planned for today",
-        emptyHint: "Add a suggestion below or search for any unfinished task.",
-        completed: "completed",
-        refresh: "Refresh tasks",
-        remove: "Remove from My Day",
-        add: "Add to My Day",
-        setFocus: "Mark as focus",
-        unsetFocus: "Remove focus",
-        focusLimit: "You can choose up to 3 focus tasks",
-        loadFailed: "Failed to load My Day",
-        saveFailed: "Failed to save My Day",
-        updateFailed: "Failed to update task",
-        overdue: "Overdue",
-        dueToday: "Due today",
-        noSuggestions: "No urgent suggestions right now",
-      }, [chinese]);
+  const labels = useMemo(() => ({
+    title: t("tasks.myDay"),
+    subtitle: t("taskUiAudit.myDayPanel_subtitle"),
+    focus: t("taskUiAudit.myDayPanel_focus"),
+    planned: t("taskUiAudit.myDayPanel_planned"),
+    suggestions: t("taskUiAudit.myDayPanel_suggestions"),
+    searchResults: t("emojiPicker.searchResults"),
+    search: t("taskUiAudit.myDayPanel_search"),
+    empty: t("taskUiAudit.myDayPanel_empty"),
+    emptyHint: t("taskUiAudit.myDayPanel_emptyHint"),
+    completed: t("taskTransfer.completed"),
+    refresh: t("taskUiAudit.myDayPanel_refresh"),
+    remove: t("taskUiAudit.myDayPanel_remove"),
+    add: t("taskUiAudit.myDayPanel_add"),
+    setFocus: t("taskUiAudit.myDayPanel_setFocus"),
+    unsetFocus: t("taskUiAudit.myDayPanel_unsetFocus"),
+    focusLimit: t("taskUiAudit.myDayPanel_focusLimit"),
+    loadFailed: t("taskUiAudit.myDayPanel_loadFailed"),
+    saveFailed: t("taskUiAudit.myDayPanel_saveFailed"),
+    updateFailed: t("tasks.toast.updateFailed"),
+    overdue: t("tasks.overdue"),
+    dueToday: t("finance.subscriptions.due.today"),
+    noSuggestions: t("taskUiAudit.myDayPanel_noSuggestions"),
+  }), [t]);
 
   const load = useCallback(async () => {
     setLoading(true);

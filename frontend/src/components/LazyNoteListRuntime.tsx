@@ -105,8 +105,8 @@ export default function LazyNoteListRuntime() {
   const isFavorites = state.viewMode === "favorites";
   const showDirectorySearch = isFavorites || (state.viewMode === "notebook" && !!state.selectedNotebookId);
   const searchActive = showDirectorySearch && deferredDirectoryQuery.trim().length > 0;
-  const searchLabel = isFavorites ? t("noteList.searchFavorites") : "搜索本目录文档";
-  const clearSearchLabel = isFavorites ? t("noteList.clearFavoritesSearch") : "清空本目录搜索";
+  const searchLabel = isFavorites ? t("noteList.searchFavorites") : t("coreUiI18n.searchDirectory");
+  const clearSearchLabel = isFavorites ? t("noteList.clearFavoritesSearch") : t("coreUiI18n.clearDirectory");
 
   // 在子组件 passive effect 执行前抓取旧 scrollTop。这里只接受当前仍挂载的虚拟 viewport；
   // scope 变化时 NoteList 会 setNotes([]) 并卸载它，因此不会错误恢复上一目录的位置。
@@ -291,7 +291,7 @@ export default function LazyNoteListRuntime() {
           data-note-directory-search=""
           className="hidden min-w-0 w-full basis-full shrink-0 md:flex"
           title={directoryQuery.trim() && matchCount !== null
-            ? (isFavorites ? t("noteList.favoritesSearchMatchCount", { count: matchCount }) : `当前目录匹配 ${matchCount} 篇文档`)
+            ? (isFavorites ? t("noteList.favoritesSearchMatchCount", { count: matchCount }) : t("coreUiI18n.directoryMatch", { count: matchCount }))
             : searchLabel}
         >
           <div className="relative w-full min-w-0">
@@ -308,7 +308,7 @@ export default function LazyNoteListRuntime() {
                   setDirectoryQuery("");
                 }
               }}
-              placeholder={isFavorites ? t("noteList.searchFavoritesPlaceholder") : "搜索本目录…"}
+              placeholder={isFavorites ? t("noteList.searchFavoritesPlaceholder") : t("coreUiI18n.directoryPlaceholder")}
               aria-label={searchLabel}
               className="h-7 w-full rounded-md border border-app-border bg-app-elevated/70 pl-7 pr-7 text-xs text-tx-primary outline-none transition-colors placeholder:text-tx-tertiary focus:border-accent-primary/50 focus:ring-1 focus:ring-accent-primary/20"
             />
@@ -334,7 +334,7 @@ export default function LazyNoteListRuntime() {
       ref={shellRef}
       className="h-full w-full min-h-0 max-md:select-none max-md:[-webkit-touch-callout:none]"
     >
-      <Suspense fallback={<LazyWorkspaceFallback label="正在加载笔记列表…" />}>
+      <Suspense fallback={<LazyWorkspaceFallback label={t("coreUiI18n.loadNoteList")} />}>
         <LazyNoteList directorySearchActive={searchActive} />
       </Suspense>
       {directorySearch}

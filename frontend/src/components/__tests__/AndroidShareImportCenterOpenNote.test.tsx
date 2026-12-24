@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React, { act } from "react";
+import i18n from "@/i18n";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -49,7 +50,8 @@ const reloaded = vi.fn();
 const closed = vi.fn();
 let cleanups: Array<() => void> = [];
 
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
   vi.clearAllMocks();
   localStorage.setItem("nowen-token", "test");
   const note = { id: NOTE_A, title: "收集箱", notebookId: "nb", version: 1, content: "", contentText: "", contentFormat: "markdown" };

@@ -64,7 +64,7 @@ function revokedDevice(): void {
     DELETE FROM sync_profile_devices; DELETE FROM sync_device_identity; DELETE FROM sync_devices; DELETE FROM sync_profiles;
     DELETE FROM mindmaps; DELETE FROM attachments; DELETE FROM notes; DELETE FROM notebooks;
   `);
-  profileId = sync.createProfile(db, { name: "NAS", serverUrl: "http://nas.test" }).id;
+  profileId = sync.createProfile(db, { name: "NAS", serverUrl: "http://nas.test", localUserId: USER }).id;
   sync.switchActiveProfile(db, profileId);
   sync.ensureDevice(db, { profileId, platform: "darwin" });
   sync.markBootstrapReady(db, profileId, 0);
@@ -255,4 +255,65 @@ test("DCC-001 / DCC-007: copied diaries own their attachments, and deleting the 
   assert.equal((await app.request(`/api/diary/${personal.id}`, { method: "DELETE", headers: { "X-User-Id": USER } })).status, 200);
   for (const path of Object.values(paths)) assert.equal(await storage.readAttachmentObject(path).catch(() => null), null, path);
   db.prepare("DELETE FROM workspace_members WHERE workspaceId = ? AND userId = ?").run(WORKSPACE, USER);
+});
+
+
+test("legacy revoked recovery separates 2076/29 across scopes, exports only owned retained intents and copies reverse-ordered trees exactly once", async () => {
+  revokedDevice();
+  const { SYNC_PERSONAL_SCOPE_KEY: personal } = await import("../src/sync/constants");
+  const root = notebook(WORKSPACE), child = notebook(WORKSPACE), grandchild = notebook(WORKSPACE);
+  db.prepare("UPDATE notebooks SET parentId=?, name='child', createdAt='2020-02-01' WHERE id=?").run(root, child);
+  db.prepare("UPDATE notebooks SET parentId=?, name='grandchild', createdAt='2020-01-01' WHERE id=?").run(child, grandchild);
+  db.prepare("UPDATE notebooks SET name='root', createdAt='2020-03-01' WHERE id=?").run(root);
+  note(grandchild, WORKSPACE, "independent local content", { title: "historical-note", format: "markdown" });
+  db.prepare("UPDATE notebooks SET isDeleted=1,deletedAt='2020-04-01' WHERE id=?").run(root);
+  db.prepare("DELETE FROM sync_outbox").run();
+  db.prepare("DELETE FROM sync_conflicts").run();
+  const deviceId = sync.getInstallationDeviceId(db);
+  const [personalConflicts, revokedConflicts] = [[], []] as [string[], string[]];
+  db.transaction(() => {
+    for (const [scopeKey, pending, conflicts, conflictIds] of [[personal, 1706, 2, personalConflicts], [SCOPE, 370, 27, revokedConflicts]] as const) {
+      for (let i=0; i<pending; i++) sync.enqueueMutation(db,{profileId, scopeKey, deviceId, entityType:"knowledge_tree_node",entityId:`pending-${scopeKey}-${i}`,operation:"upsert",payload:{ marker:`local-${i}` }});
+      for (let i=0; i<conflicts; i++) conflictIds.push(sync.recordConflict(db,{profileId,scopeKey,entityType:"knowledge_tree_node",entityId:`conflict-${scopeKey}-${i}`,localPayload:{ marker:"local" },remotePayload:{ marker:"remote" }}));
+    }
+  })();
+  const api = new Hono();
+  api.route("/sync", (await import("../src/routes/sync-local")).default);
+  const req = (path: string, method = "GET", body?: unknown, userId = USER) => api.request("/sync"+path,{method,headers:{"X-User-Id":userId,"Content-Type":"application/json"},...(body ? {body:JSON.stringify(body)} : {})});
+  const outboxBefore = rows("SELECT * FROM sync_outbox WHERE profileId=? ORDER BY rowid", profileId);
+  const conflictsBefore = rows("SELECT * FROM sync_conflicts WHERE profileId=? ORDER BY rowid", profileId);
+  const conflictsResponse = await req("/conflicts");
+  assert.equal(conflictsResponse.status,200);
+  const list = await conflictsResponse.json() as any;
+  assert.equal(list.total,29);
+  assert.equal(list.recovery.activePendingMutations,1706);
+  assert.equal(list.recovery.frozenPendingMutations,370);
+  assert.equal(list.recovery.activeConflicts,2);
+  assert.equal(list.recovery.frozenConflicts,27);
+  assert.equal(list.items.filter((item:any)=>item.scopeDisposition==="access_revoked").length,27);
+  assert.equal((await req("/knowledge-tree/repair/preview","POST",{strategy:"keep-remote",conflictIds:[personalConflicts[0],revokedConflicts[0]]})).status,409);
+  assert.equal((await req("/conflicts/"+revokedConflicts[0]+"/resolve","POST",{resolution:"keep-local"})).status,409);
+  const exportPath = "/scopes/"+encodeURIComponent(SCOPE)+"/export";
+  assert.equal((await req(exportPath,"GET",undefined,"other-account")).status,403);
+  const exported = await (await req(exportPath)).json() as any;
+  assert.equal(exported.recovery.pendingMutations.length,370);
+  assert.equal(exported.recovery.conflicts.length,27);
+  assert.equal(JSON.parse(exported.recovery.conflicts[0].remotePayload).marker,"remote");
+  const result = await req("/scopes/"+encodeURIComponent(SCOPE)+"/copy-to-personal","POST");
+  assert.equal(result.status,200,await result.clone().text());
+  const first = await result.json() as any;
+  assert.equal(first.copied.notebooks,3);
+  const copies = rows("SELECT * FROM notebooks WHERE workspaceId IS NULL AND userId=? ORDER BY name",USER);
+  const copiedRoot = copies.find(r=>r.name.startsWith("root"));
+  const copiedChild = copies.find(r=>r.name.startsWith("child"));
+  const copiedGrandchild = copies.find(r=>r.name.startsWith("grandchild"));
+  assert.equal(copiedRoot?.isDeleted,1);
+  assert.equal(copiedChild?.parentId,copiedRoot?.id);
+  assert.equal(copiedGrandchild?.parentId,copiedChild?.id);
+  assert.equal(row("SELECT content FROM notes WHERE notebookId=?",copiedGrandchild?.id)?.content,"independent local content");
+  const retry = await (await req("/scopes/"+encodeURIComponent(SCOPE)+"/copy-to-personal","POST")).json() as any;
+  assert.equal(retry.copied.alreadyCopied,true);
+  assert.equal(rows("SELECT * FROM notebooks WHERE workspaceId IS NULL AND userId=?",USER).length,3);
+  for(const item of outboxBefore) assert.deepEqual(row("SELECT * FROM sync_outbox WHERE id=?",item.id),item);
+  assert.deepEqual(rows("SELECT * FROM sync_conflicts WHERE profileId=? ORDER BY rowid",profileId),conflictsBefore);
 });

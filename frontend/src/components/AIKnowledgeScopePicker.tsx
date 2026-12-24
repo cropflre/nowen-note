@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Database, Folder, Search, X } from "lucide-react";
@@ -18,6 +19,7 @@ export default function AIKnowledgeScopePicker({
   onChange,
   allLabel,
 }: AIKnowledgeScopePickerProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -81,27 +83,27 @@ export default function AIKnowledgeScopePicker({
       <div
         ref={menuRef}
         role="dialog"
-        aria-label="知识库范围"
+        aria-label={t("remainingAiUi.knowledgeScope")}
         className="fixed z-[350] overflow-hidden rounded-2xl border border-app-border bg-app-elevated shadow-2xl shadow-black/15"
         style={{ left, top: Math.max(8, top), width }}
       >
         <div className="border-b border-app-border p-2.5">
-          <div className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">选择知识库范围</div>
+          <div className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">{t("remainingAiUi.chooseScope")}</div>
           <div className="flex items-center gap-2 rounded-xl border border-app-border bg-app-bg px-2.5 py-2 text-tx-tertiary focus-within:border-accent-primary/50 focus-within:ring-2 focus-within:ring-accent-primary/10">
             <Search size={13} className="shrink-0" />
             <input
               ref={searchRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索笔记本"
-              aria-label="搜索笔记本"
+              placeholder={t("remainingAiUi.searchNotebooks")}
+              aria-label={t("remainingAiUi.searchNotebooks")}
               className="min-w-0 flex-1 bg-transparent text-xs text-tx-primary outline-none placeholder:text-tx-tertiary"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                title="清空搜索"
+                title={t("remainingAiUi.clearSearch")}
                 className="rounded-md p-0.5 hover:bg-app-hover hover:text-tx-primary"
               >
                 <X size={11} />
@@ -129,7 +131,7 @@ export default function AIKnowledgeScopePicker({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs font-medium">{allLabel}</span>
-                <span className="mt-0.5 block text-[10px] text-tx-tertiary">检索当前空间内的全部笔记</span>
+                <span className="mt-0.5 block text-[10px] text-tx-tertiary">{t("remainingAiUi.allWorkspace")}</span>
               </span>
               {!value && <Check size={14} className="shrink-0" />}
             </button>
@@ -163,7 +165,7 @@ export default function AIKnowledgeScopePicker({
           {!filteredNotebooks.length && (
             <div className="px-3 py-8 text-center">
               <Search size={18} className="mx-auto mb-2 text-tx-tertiary/60" />
-              <p className="text-[11px] text-tx-tertiary">没有匹配的笔记本</p>
+              <p className="text-[11px] text-tx-tertiary">{t("remainingAiUi.noBooks")}</p>
             </div>
           )}
         </div>

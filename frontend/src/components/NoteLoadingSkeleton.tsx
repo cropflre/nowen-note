@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { AlertTriangle, ChevronLeft, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { NoteLoadingState } from "@/store/AppContext";
@@ -25,6 +26,7 @@ export default function NoteLoadingSkeleton({
   errorDescription,
   retryLabel,
 }: NoteLoadingSkeletonProps) {
+  const { t } = useTranslation();
   const title = state.pendingSummary?.title?.trim() || loadingLabel;
   const isError = !!state.error;
 
@@ -45,7 +47,7 @@ export default function NoteLoadingSkeleton({
               type="button"
               onClick={onBack}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-accent-primary active:bg-app-hover md:hidden"
-              aria-label="返回笔记列表"
+              aria-label={t("coreUiI18n.backToNotes")}
             >
               <ChevronLeft size={22} />
             </button>

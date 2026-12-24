@@ -30,21 +30,21 @@ type Phase = "idle" | "scanning" | "ready" | "importing" | "done" | "error";
 const WECHAT_DATA_ANALYSIS_RELEASE_URL = "https://github.com/LifeArchiveProject/WeChatDataAnalysis/releases/latest";
 const WECHAT_FAVORITES_TUTORIAL_URL = "https://github.com/cropflre/nowen-note/blob/main/docs/tutorials/wechat-favorites-import.md";
 
-const TYPE_LABELS: Record<string, { zh: string; en: string }> = {
-  text: { zh: "文本", en: "Text" },
-  image: { zh: "图片", en: "Images" },
-  voice: { zh: "语音", en: "Voice" },
-  video: { zh: "视频", en: "Video" },
-  link: { zh: "链接", en: "Links" },
-  location: { zh: "位置", en: "Locations" },
-  music: { zh: "音乐", en: "Music" },
-  file: { zh: "文件", en: "Files" },
-  chatHistory: { zh: "聊天记录", en: "Chat history" },
-  product: { zh: "商品", en: "Products" },
-  note: { zh: "笔记", en: "Notes" },
-  channels: { zh: "视频号", en: "Channels" },
-  emoji: { zh: "表情", en: "Emoji" },
-  other: { zh: "其他", en: "Other" },
+const TYPE_LABELS: Record<string, string> = {
+  text: "sheetEditorUi.text",
+  image: "importShareUi.images",
+  voice: "wechatImportUi.voice",
+  video: "attachmentUi.video",
+  link: "taskDescriptionEditor.link",
+  location: "novelStudio.state.location",
+  music: "wechatImportUi.music",
+  file: "mobileLite.more.files",
+  chatHistory: "wechatImportUi.chatHistory",
+  product: "wechatImportUi.products",
+  note: "importBatchUi.notes",
+  channels: "wechatImportUi.channels",
+  emoji: "diagram.markers.groups.emoji",
+  other: "attachmentUi.other",
 };
 
 function formatBytes(bytes: number): string {
@@ -65,8 +65,7 @@ const DEFAULT_CONFIG: WeChatFavoritesImportConfig = {
 };
 
 export default function WeChatFavoritesImport() {
-  const { i18n } = useTranslation();
-  const zh = i18n.language.toLowerCase().startsWith("zh");
+  const { t } = useTranslation();
   const actions = useAppActions();
   const inputRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -90,78 +89,43 @@ export default function WeChatFavoritesImport() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [phase]);
 
-  const strings = zh ? {
-    title: "微信收藏导入",
-    description: "导入 WeChatDataAnalysis 导出的微信收藏 JSON ZIP，保留文本、媒体、来源、时间和标签。",
-    choose: "选择微信收藏 ZIP",
-    scanning: "服务端正在安全扫描 ZIP 并识别收藏数据…",
-    importing: "正在导入收藏、附件和标签，请勿关闭页面…",
-    rescan: "重新预检",
-    import: "开始导入",
-    reset: "重新选择",
-    root: "根笔记本名称",
-    byYear: "按收藏年份创建子笔记本",
-    tags: "保留微信收藏标签",
-    missing: "媒体缺失时继续导入正文",
-    duplicate: "重复数据处理",
-    selectTypes: "导入类型",
-    report: "导入报告",
-    details: "失败与警告明细",
-    noFile: "请先选择 ZIP 文件",
-    success: "微信收藏导入完成",
-    partial: "导入完成，但存在部分失败或警告",
-    currentScope: workspaceId ? "当前工作区" : "个人空间",
-  } : {
-    title: "WeChat Favorites Import",
-    description: "Import a WeChatDataAnalysis favorites JSON ZIP with text, media, source metadata, timestamps and tags.",
-    choose: "Choose favorites ZIP",
-    scanning: "The server is safely scanning the ZIP and detecting favorites…",
-    importing: "Importing favorites, attachments and tags. Do not close this page…",
-    rescan: "Run preflight again",
-    import: "Start import",
-    reset: "Choose another file",
-    root: "Root notebook name",
-    byYear: "Create child notebooks by favorite year",
-    tags: "Preserve WeChat favorite tags",
-    missing: "Continue when local media is missing",
-    duplicate: "Duplicate handling",
-    selectTypes: "Types to import",
-    report: "Import report",
-    details: "Failure and warning details",
-    noFile: "Choose a ZIP file first",
-    success: "WeChat favorites import completed",
-    partial: "Import completed with failures or warnings",
-    currentScope: workspaceId ? "Current workspace" : "Personal space",
+  const strings = {
+    title: t("wechatImportUi.wechatFavoritesImport"),
+    description: t("wechatImportUi.importAWechatdataanalysisFavoritesJson"),
+    choose: t("wechatImportUi.chooseWechatFavoritesZip"),
+    scanning: t("wechatImportUi.theServerIsSafelyScanning"),
+    importing: t("wechatImportUi.importingFavoritesAttachmentsAndTags"),
+    rescan: t("wechatImportUi.runPreflightAgain"),
+    import: t("wechatImportUi.startImport"),
+    reset: t("obsidianUi.pickAgain"),
+    root: t("wechatImportUi.rootNotebookName"),
+    byYear: t("wechatImportUi.createChildNotebooksByFavorite"),
+    tags: t("wechatImportUi.preserveWechatFavoriteTags"),
+    missing: t("wechatImportUi.continueImportingContentWhenMedia"),
+    duplicate: t("taskTransfer.duplicates"),
+    selectTypes: t("wechatImportUi.typesToImport"),
+    report: t("wechatImportUi.importReport"),
+    details: t("wechatImportUi.failureAndWarningDetails"),
+    noFile: t("wechatImportUi.chooseAZipFileFirst"),
+    success: t("wechatImportUi.wechatFavoritesImportCompleted"),
+    partial: t("wechatImportUi.importCompletedWithFailuresOr"),
+    currentScope: workspaceId ? t("workspaceSwitcher.currentWorkspace") : t("importBatchUi.personal"),
   };
 
-  const guide = zh ? {
-    title: "如何获取微信收藏 ZIP",
-    summary: "先用 WeChatDataAnalysis 从本人电脑上的微信本地数据导出，再上传工具生成的原始 ZIP。",
+  const guide = {
+    title: t("wechatImportUi.howToGetAWechat"),
+    summary: t("wechatImportUi.exportYourOwnLocalWechat"),
     steps: [
-      ["1", "下载并安装", "从官方 Release 安装 WeChatDataAnalysis（Windows）。"],
-      ["2", "打开收藏", "选择正确的微信账号，进入「收藏」，确认能看到收藏内容。"],
-      ["3", "导出 JSON", "点击「导出收藏」，把默认 HTML 改为 JSON，选择类型和保存目录。"],
-      ["4", "上传原始 ZIP", "使用工具生成的 ZIP；不要解压、删媒体、改名或重新压缩。"],
+      ["1", t("wechatImportUi.downloadAndInstall"), t("wechatImportUi.installWechatdataanalysisFromTheOfficial")],
+      ["2", t("wechatImportUi.openFavorites"), t("wechatImportUi.selectTheCorrectWechatAccount")],
+      ["3", t("novelStudio.project.export"), t("wechatImportUi.chooseExportFavoritesChangeThe")],
+      ["4", t("wechatImportUi.uploadOriginalZip"), t("wechatImportUi.useTheOriginalZipDo")],
     ],
-    warning: "关键：导出弹窗默认是 HTML，必须手动切换为 JSON。普通聊天记录 ZIP 和账号数据归档 ZIP 不能使用。",
-    official: "下载官方工具",
-    tutorial: "查看完整教程",
-    expand: "展开获取教程",
-    collapse: "收起获取教程",
-  } : {
-    title: "How to get a WeChat Favorites ZIP",
-    summary: "Export your own local WeChat data with WeChatDataAnalysis, then upload the original ZIP produced by the tool.",
-    steps: [
-      ["1", "Install the exporter", "Download WeChatDataAnalysis from its official Windows release."],
-      ["2", "Open Favorites", "Select the correct WeChat account and confirm your favorites are visible."],
-      ["3", "Export as JSON", "Choose Export Favorites, change the default HTML format to JSON, then select types and a destination."],
-      ["4", "Upload the original ZIP", "Do not extract, rename, remove media from, or recompress the generated ZIP."],
-    ],
-    warning: "Important: the export dialog defaults to HTML. Change it to JSON. Chat-history ZIPs and account archive ZIPs are not supported here.",
-    official: "Download official tool",
-    tutorial: "Read full tutorial",
-    expand: "Show export guide",
-    collapse: "Hide export guide",
+    warning: t("wechatImportUi.importantTheExportDialogDefaults"),
+    official: t("wechatImportUi.downloadOfficialTool"),
+    tutorial: t("wechatImportUi.readFullGuide"),
+    expand: t("wechatImportUi.showExportGuide"),
+    collapse: t("wechatImportUi.hideExportGuide"),
   };
 
   const typeEntries = useMemo(
@@ -185,9 +149,7 @@ export default function WeChatFavoritesImport() {
         setConfig((current) => ({ ...current, selectedTypes: allTypes }));
       }
       setPhase("ready");
-      setMessage(zh
-        ? `识别到 ${result.counts.total} 条收藏，${result.stats.mediaAvailable}/${result.stats.mediaReferences} 个媒体引用可用。`
-        : `Detected ${result.counts.total} favorites; ${result.stats.mediaAvailable}/${result.stats.mediaReferences} media references are available.`);
+      setMessage(t("wechatImportUi.detectedTotalFavoritesAvailablereferencesMedia", { total: result.counts.total, available: result.stats.mediaAvailable, references: result.stats.mediaReferences }));
     } catch (error) {
       setPhase("error");
       setMessage((error as Error)?.message || String(error));
@@ -375,10 +337,10 @@ export default function WeChatFavoritesImport() {
           {preflight && phase !== "scanning" && (
             <>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Stat label={zh ? "收藏" : "Favorites"} value={preflight.counts.total} />
-                <Stat label={zh ? "本地媒体" : "Local media"} value={`${preflight.stats.mediaAvailable}/${preflight.stats.mediaReferences}`} />
-                <Stat label={zh ? "重复来源" : "Existing"} value={preflight.counts.duplicateExisting} />
-                <Stat label={zh ? "媒体体积" : "Media size"} value={formatBytes(preflight.stats.mediaBytes)} />
+                <Stat label={t("finance.category.asset.collection")} value={preflight.counts.total} />
+                <Stat label={t("wechatImportUi.localMedia")} value={`${preflight.stats.mediaAvailable}/${preflight.stats.mediaReferences}`} />
+                <Stat label={t("wechatImportUi.existingSourceRecords")} value={preflight.counts.duplicateExisting} />
+                <Stat label={t("wechatImportUi.mediaSize")} value={formatBytes(preflight.stats.mediaBytes)} />
               </div>
 
               <div className="grid gap-3 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900/50 sm:grid-cols-2">
@@ -403,9 +365,7 @@ export default function WeChatFavoritesImport() {
                         onClick={() => setStrategy(strategy)}
                         className={`px-2 py-2 text-[11px] ${config.duplicateStrategy === strategy ? "bg-emerald-600 text-white" : "bg-white text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400"}`}
                       >
-                        {zh
-                          ? strategy === "skip" ? "跳过" : strategy === "update" ? "更新" : "副本"
-                          : strategy === "skip" ? "Skip" : strategy === "update" ? "Update" : "Copy"}
+                        {strategy === "skip" ? t("obsidianUi.skip") : strategy === "update" ? t("obsidianUi.update") : t("wechatImportUi.copy")}
                       </button>
                     ))}
                   </div>
@@ -424,7 +384,7 @@ export default function WeChatFavoritesImport() {
                   <div className="flex flex-wrap gap-2">
                     {typeEntries.map(([type, count]) => {
                       const checked = config.selectedTypes.includes(type);
-                      const label = TYPE_LABELS[type]?.[zh ? "zh" : "en"] || type;
+                      const label = TYPE_LABELS[type] ? t(TYPE_LABELS[type]) : type;
                       return (
                         <button
                           type="button"
@@ -443,7 +403,7 @@ export default function WeChatFavoritesImport() {
 
               {(preflight.warnings.length > 0 || preflight.stats.mediaMissing > 0) && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/50 dark:bg-amber-500/10 dark:text-amber-300">
-                  <p>{zh ? `预检发现 ${preflight.stats.mediaMissing} 个媒体引用缺失。` : `${preflight.stats.mediaMissing} media references are missing.`}</p>
+                  <p>{t("wechatImportUi.preflightFoundCountMissingMedia", { count: preflight.stats.mediaMissing })}</p>
                   {preflight.warnings.slice(0, 3).map((warning) => <p key={warning} className="mt-1 break-all">• {warning}</p>)}
                 </div>
               )}
@@ -478,12 +438,12 @@ export default function WeChatFavoritesImport() {
                   <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">{strings.report}</p>
                   <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{message}</p>
                   <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
-                    <Mini label={zh ? "新增" : "Created"} value={report.counts.imported} />
-                    <Mini label={zh ? "更新" : "Updated"} value={report.counts.updated} />
-                    <Mini label={zh ? "跳过" : "Skipped"} value={report.counts.skipped} />
-                    <Mini label={zh ? "部分" : "Partial"} value={report.counts.partial} />
-                    <Mini label={zh ? "失败" : "Failed"} value={report.counts.failed} />
-                    <Mini label={zh ? "附件" : "Files"} value={report.counts.attachments} />
+                    <Mini label={t("folderSync.statAdded")} value={report.counts.imported} />
+                    <Mini label={t("obsidianUi.update")} value={report.counts.updated} />
+                    <Mini label={t("obsidianUi.skip")} value={report.counts.skipped} />
+                    <Mini label={t("habits.actions.partial")} value={report.counts.partial} />
+                    <Mini label={t("importBatchUi.failed")} value={report.counts.failed} />
+                    <Mini label={t("importBatchUi.attachments")} value={report.counts.attachments} />
                   </div>
                   {(report.items.some((item) => item.status === "failed" || item.warnings?.length) || report.warnings.length > 0) && (
                     <div className="mt-3">

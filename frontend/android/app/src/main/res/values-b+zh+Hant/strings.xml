@@ -1,5 +1,36 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">弄文笔记</string>
-    <string name="title_activity_main">弄文笔记</string>
+    <string name="app_name">弄文筆記</string>
+    <string name="title_activity_main">弄文筆記</string>
+    <string name="share_source_other">其他應用程式</string>
+    <string name="share_capture_failed">讀取系統分享內容失敗</string>
+    <string name="share_pending_failed">讀取待匯入內容失敗</string>
+    <string name="share_upload_failed">上傳失敗</string>
+    <string name="share_remaining_files">其餘檔案</string>
+    <string name="share_item_limit">一次最多接收 %1$d 個檔案</string>
+    <string name="share_unsafe_type">基於安全考量，不支援可執行檔或指令碼</string>
+    <string name="share_file_size_limit">檔案超過 1 GB 上傳限制</string>
+    <string name="share_temp_directory_failed">無法建立暫存目錄</string>
+    <string name="share_no_readable_stream">來源應用程式未提供可讀取的資料串流</string>
+    <string name="share_executable_blocked">偵測到可執行檔內容，已阻止匯入</string>
+    <string name="share_dangerous_type">偵測到危險檔案類型，已阻止匯入</string>
+    <string name="share_permission_denied">來源應用程式未授予檔案讀取權限</string>
+    <string name="share_file_read_failed">讀取檔案失敗</string>
+    <string name="share_upload_cancelled">上傳已取消</string>
+    <string name="share_invalid_response">伺服器傳回無法解析的回應（HTTP %1$d）</string>
+    <string name="share_upload_http_failed">上傳失敗（HTTP %1$d）</string>
+    <string name="share_file_missing">找不到待匯入檔案</string>
+    <string name="share_file_unimportable">無法匯入檔案</string>
+    <string name="share_temp_file_missing">暫存檔案不存在</string>
+    <string name="widget_update_failed">無法更新主畫面待辦小工具</string>
+    <string name="media_share_export_title">分享 Nowen Note 匯出</string>
+    <string name="media_share_export_label">Nowen Note 匯出</string>
+    <string name="media_save_image_failed">儲存圖片失敗：%1$s</string>
+    <string name="media_picker_failed">無法開啟系統檔案選擇器：%1$s</string>
+    <string name="media_write_failed">寫入所選檔案失敗：%1$s</string>
+    <string name="media_share_failed">分享匯出檔案失敗：%1$s</string>
+    <string name="media_open_failed">無法開啟匯出檔案：%1$s</string>
+    <string name="media_no_app">沒有應用程式可以開啟此檔案</string>
+    <string name="media_no_space">儲存空間不足</string>
+    <string name="media_file_failed">檔案操作失敗：%1$s</string>
 </resources>

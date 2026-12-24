@@ -1,0 +1,1697 @@
+{
+  "skinUi": {
+    "default": {
+      "name": "Nowen Default",
+      "description": "Clean, modern and consistent across platforms."
+    },
+    "macos": {
+      "name": "macOS",
+      "description": "Apple-inspired system blue, rounded geometry and vibrancy."
+    },
+    "paper": {
+      "name": "Paper Reading",
+      "description": "Warm paper tones across the whole workspace for long reading sessions."
+    },
+    "minimal": {
+      "name": "Minimal Writing",
+      "description": "Low-distraction monochrome UI that keeps focus on content."
+    },
+    "eye-care": {
+      "name": "Eye Care",
+      "description": "Gentle green-gray contrast in both light and dark modes."
+    },
+    "developer": {
+      "name": "Developer Docs",
+      "description": "Technical blue, code-first workspace for APIs and engineering docs."
+    },
+    "magazine": {
+      "name": "Magazine",
+      "description": "Warm white, ink tones and editorial red for a publication feel."
+    }
+  },
+  "authorStoryUi": {
+    "fallback": "The author story is currently available in Simplified Chinese and English."
+  },
+  "shortcutUi": {
+    "commands": {
+      "new-note": {
+        "label": "New note",
+        "description": "Create a new note"
+      },
+      "open-settings": {
+        "label": "Open settings",
+        "description": "Open app settings"
+      },
+      "global-search": {
+        "label": "Search notes",
+        "description": "Open global search on desktop"
+      },
+      "command-palette": {
+        "label": "Command palette",
+        "description": "Open search and workspace commands; Ctrl/Cmd+K remains reserved for links in the editor"
+      },
+      "shortcut-help": {
+        "label": "Keyboard shortcuts",
+        "description": "Open shortcut help"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "Toggle editor fullscreen",
+        "description": "Temporarily hide or restore navigation"
+      },
+      "split-right": {
+        "label": "Split right",
+        "description": "Open a reference editor on the right"
+      },
+      "split-down": {
+        "label": "Split down",
+        "description": "Open a reference editor below"
+      },
+      "close-split": {
+        "label": "Close split",
+        "description": "Close the secondary editor"
+      },
+      "navigate-back": {
+        "label": "Previous note",
+        "description": "Go back to the previously opened note"
+      },
+      "navigate-forward": {
+        "label": "Next note",
+        "description": "Go forward to the next opened note"
+      },
+      "undo": {
+        "label": "Undo",
+        "description": "Undo the last edit"
+      },
+      "redo": {
+        "label": "Redo",
+        "description": "Redo the last undone edit"
+      },
+      "paragraph": {
+        "label": "Paragraph",
+        "description": "Switch to a plain paragraph"
+      },
+      "bold": {
+        "label": "Bold",
+        "description": "Toggle bold"
+      },
+      "italic": {
+        "label": "Italic",
+        "description": "Toggle italic"
+      },
+      "underline": {
+        "label": "Underline",
+        "description": "Toggle underline"
+      },
+      "strikethrough": {
+        "label": "Strikethrough",
+        "description": "Toggle strikethrough"
+      },
+      "inline-code": {
+        "label": "Inline code",
+        "description": "Toggle inline code formatting"
+      },
+      "text-color": {
+        "label": "Text color",
+        "description": "Toggle the most recently used text color for the selection"
+      },
+      "highlight": {
+        "label": "Highlight",
+        "description": "Toggle the most recently used highlight for the selection"
+      },
+      "link": {
+        "label": "Insert link",
+        "description": "Insert or edit a link for selected text"
+      },
+      "clear-format": {
+        "label": "Clear formatting",
+        "description": "Remove inline styles from selected text"
+      },
+      "align-left": {
+        "label": "Align left",
+        "description": "Align selected paragraphs or headings to the left"
+      },
+      "align-center": {
+        "label": "Align center",
+        "description": "Center selected paragraphs or headings"
+      },
+      "tab-spaces": {
+        "label": "Insert 4 spaces",
+        "description": "Tab inserts 4 spaces, Shift+Tab removes them; indents selected paragraphs"
+      },
+      "editor-search": {
+        "label": "Find and replace in note",
+        "description": "Find or replace text in the current note"
+      },
+      "bullet-list": {
+        "label": "Bullet list",
+        "description": "Toggle bullet list"
+      },
+      "ordered-list": {
+        "label": "Numbered list",
+        "description": "Toggle numbered list"
+      },
+      "task-list": {
+        "label": "Task list",
+        "description": "Toggle task list"
+      },
+      "blockquote": {
+        "label": "Blockquote",
+        "description": "Toggle blockquote"
+      },
+      "code-block": {
+        "label": "Code block",
+        "description": "Toggle code block"
+      },
+      "heading": {
+        "label": "Heading {{level}}",
+        "description": "Switch to heading level {{level}}"
+      }
+    },
+    "categories": {
+      "global": {
+        "label": "Global",
+        "tagline": "Always within reach"
+      },
+      "navigation": {
+        "label": "Navigation & layout",
+        "tagline": "Switch views and split panes freely"
+      },
+      "rich-text": {
+        "label": "Rich-text editing",
+        "tagline": "Format rich text in one keystroke"
+      },
+      "markdown": {
+        "label": "Markdown editing",
+        "tagline": "Write plain text faster"
+      },
+      "desktop": {
+        "label": "Desktop",
+        "tagline": "Desktop-only shortcuts"
+      }
+    },
+    "ui": {
+      "title": "Shortcuts",
+      "desktop": "Desktop",
+      "web": "Web",
+      "mobile": "Mobile",
+      "all": "All",
+      "customized": "Customized",
+      "customizedCount": "{{count}} customized",
+      "subtitle": "Tap a keycap to record a shortcut. Settings stay on this device and are separate for each platform.",
+      "search": "Search commands, categories or keys (e.g. Ctrl+B)…",
+      "clearSearch": "Clear search",
+      "export": "Export",
+      "import": "Import",
+      "resetAll": "Reset all",
+      "filter": "Filter shortcut categories",
+      "dismiss": "Dismiss message",
+      "runtime": "Electron native menus remain clickable. The app registry handles customizable keyboard commands; changes apply immediately without a restart.",
+      "itemCount": "{{count}} items",
+      "noDefault": "No default binding",
+      "reserved": "System reserved",
+      "modified": "Modified",
+      "defaultLabel": "Default: {{binding}}",
+      "listening": "Listening for keys… Press Esc to cancel",
+      "unbound": "Unassigned",
+      "clickRecord": "Click to record a shortcut",
+      "reservedTitle": "System-reserved shortcut",
+      "cancel": "Cancel",
+      "record": "Record",
+      "clearBinding": "Clear binding",
+      "clearAria": "Clear {{command}} shortcut",
+      "restore": "Restore default",
+      "restoreAria": "Restore default shortcut for {{command}}",
+      "noResult": "No results",
+      "noMatch": "No matching shortcuts",
+      "tryAgain": "Try another keyword or switch to all categories",
+      "resetFilter": "Reset filters",
+      "conflictTitle": "That shortcut is already in use",
+      "conflictDesc": "The shortcut for “{{command}}” conflicts with these commands:",
+      "resolve": "Remove old bindings and apply",
+      "resetTitle": "Restore all default shortcuts?",
+      "resetDesc": "This will clear {{count}} custom shortcuts on {{platform}} and restore their defaults.",
+      "keep": "Keep them",
+      "confirmReset": "Confirm reset",
+      "saved": "Click! Set to {{binding}}, active on this device now.",
+      "needModifier": "Add a modifier key. Try pressing {{keys}} with another key.",
+      "lockedConflict": "This conflicts with a system command that cannot be changed. Try another shortcut.",
+      "exported": "Exported this device's shortcut configuration as JSON.",
+      "imported": "Imported {{count}} custom shortcuts!",
+      "importFailed": "Could not import shortcut settings",
+      "alreadyDefault": "All shortcuts are already at their defaults.",
+      "resetDone": "Restored all default shortcuts on {{platform}}.",
+      "cleared": "Cleared the shortcut for “{{command}}”.",
+      "restored": "Restored the default shortcut for “{{command}}”.",
+      "emblem": "Tap to try the keycaps",
+      "helpTitle": "Keyboard shortcuts",
+      "helpSubtitle": "Press keys to highlight matching shortcuts, or search by keyword",
+      "pressed": "Keys pressed",
+      "tryModifier": "Hold {{key}} to light up the keycaps",
+      "closeHelp": "Close shortcut help",
+      "helpSearch": "Search commands, categories or key combinations…",
+      "helpFilter": "Filter help categories",
+      "helpConflicts": "Detected {{count}} shortcut conflicts. Fix the registry before merging.",
+      "helpNoResult": "Not found",
+      "helpEmpty": "That shortcut does not seem to exist",
+      "helpTry": "Try another keyword or show all shortcuts",
+      "helpShowAll": "Show all shortcuts",
+      "helpFooter": "Toolbar tooltips use the same bindings as this device"
+    },
+    "errors": {
+      "invalidJson": "The shortcut configuration is not valid JSON",
+      "invalidFormat": "The shortcut configuration format is invalid",
+      "invalidVersion": "Unsupported shortcut configuration version",
+      "missingPlatforms": "The shortcut configuration is missing platforms",
+      "unknownPlatform": "Unknown platform: {{value}}",
+      "invalidPlatform": "Invalid configuration for platform {{value}}",
+      "unknownCommand": "Unknown command: {{value}}",
+      "notCustomizable": "Command cannot be customized: {{value}}",
+      "singleChord": "{{value}} currently supports only one key combination",
+      "invalidChord": "{{value}} contains an invalid key combination",
+      "missingPrimary": "Shortcut is missing a primary key",
+      "needCtrlAlt": "Shortcuts must include Ctrl/Cmd or Alt to avoid interfering with text input and IME",
+      "reservedKey": "This key is reserved by the browser or developer tools",
+      "altF4": "Alt+F4 is reserved for closing windows",
+      "basicReserved": "Basic copy, paste, cut, select-all and undo shortcuts cannot be overridden",
+      "devTools": "This combination is usually reserved by browser developer tools",
+      "systemReserved": "System shortcuts for reload, close tab or quit cannot be overridden"
+    }
+  },
+  "settings": {
+    "plugins": "Plugins",
+    "pluginsUnavailable": "Plugins are being improved and are temporarily unavailable",
+    "title": "Settings",
+    "appearance": "Appearance",
+    "ai": "AI Assistant",
+    "security": "Security",
+    "tokens": "Connect AI Agents",
+    "users": "Users",
+    "workspaces": "Workspaces",
+    "dataManagement": "Data",
+    "siteIdentity": "Site Identity",
+    "siteIdentityDesc": "Customize your workspace name and browser tab icon",
+    "siteIdentityAdminOnly": "Only administrators can change the site identity",
+    "panelLoadFailed": "Failed to load this panel",
+    "panelLoadFailedHint": "Try switching to another tab or reopening Settings. See console for details.",
+    "siteIcon": "Site Icon",
+    "upload": "Upload",
+    "remove": "Remove",
+    "siteName": "Site Name",
+    "siteNamePlaceholder": "e.g. Admin's Knowledge Base",
+    "siteIdentityLoading": "Loading site settings…",
+    "shareBanner": "Shared page banner",
+    "shareBannerHint": "Configured by administrators for all shared pages. Hidden by default; visitors see saved changes after refreshing.",
+    "shareBannerEnabled": "Show banner",
+    "shareBannerPreview": "Banner preview",
+    "shareBannerChooseImage": "Choose and crop image",
+    "shareBannerLoading": "Loading image…",
+    "shareBannerRemove": "Delete banner image",
+    "shareBannerCrop_horizontal": "Horizontal position",
+    "shareBannerCrop_vertical": "Vertical position",
+    "shareBannerCropHint": "Keep the subject near the center; narrow screens crop the sides. Apply the crop, then select Save Changes.",
+    "shareBannerCancelCrop": "Cancel crop",
+    "shareBannerApplyCrop": "Apply crop",
+    "shareBannerInvalidImage": "Unable to process this image. Choose a valid PNG, JPEG or WebP image.",
+    "shareBannerTooLarge": "The original image must be 10MB or smaller.",
+    "sharePageWidth": "Shared page width",
+    "sharePageWidthHint": "Applies to all shared pages. Adapts to narrow screens; visitors see changes after refreshing.",
+    "sharePageWidth_standard": "Standard",
+    "sharePageWidth_wide": "Wide",
+    "sharePageWidth_full": "Full width",
+    "knowledgeTreeDisplaySize": "Knowledge tree text and icon size",
+    "knowledgeTreeDisplaySizeHint": "Adjusts text, icons and row height in tree and folder navigation. This device only.",
+    "knowledgeTreeDisplaySize_default": "Default",
+    "knowledgeTreeDisplaySize_large": "Large",
+    "knowledgeTreeDisplaySize_extra-large": "Extra large",
+    "shareFooterText": "Share page footer text",
+    "shareFooterTextHint": "Applies to all share pages, up to 100 characters. Leave blank to use the default footer.",
+    "saveChanges": "Save Changes",
+    "saveSuccess": "Saved successfully",
+    "saveFailed": "Save failed, please try again",
+    "iconTooLarge": "Icon file must be less than 1MB",
+    "appearanceTheme": "Appearance & Theme",
+    "appearanceThemeDesc": "Customize visual style, reading typography, and interface density",
+    "readingStudioTitle": "Reading & Typography",
+    "readingStudioDesc": "Tune font, size, and paragraph spacing with a live preview below",
+    "livePreviewLabel": "Live Preview",
+    "interfaceDisplayTitle": "Interface Display & Readability",
+    "siteIdentityScopeBadge": "Site-wide",
+    "unsavedChangesHint": "Unsaved site changes",
+    "journalPrivacyTitle": "Journal privacy",
+    "journalPrivacyDesc": "Reuse the existing password, unlock-token, and auto-lock protection on the Personal Journal root instead of creating a second password system.",
+    "journalPrivacyProtected": "Privacy lock enabled",
+    "journalPrivacyUnprotected": "No journal password",
+    "journalPrivacyManage": "Manage password",
+    "journalPrivacySetPassword": "Set password",
+    "journalPrivacyPreparing": "Organizing and protecting journals…",
+    "journalLockOnEntry": "Unlock again on each journal entry",
+    "journalLockOnEntryDesc": "When enabled, leaving and re-entering Journal requires the password again. Switching dates inside the same journal session does not.",
+    "themeMode": "Theme Mode",
+    "themeModeDesc": "Choose light, dark, or follow system",
+    "sidebarTextStyle": "Navigation and note list text",
+    "sidebarTextStyleDesc": "Readable is the current style; Classic restores the older compact sizing and contrast. This device only; editor text is unchanged.",
+    "sidebarTextReadable": "Readable",
+    "sidebarTextClassic": "Classic",
+    "editorFont": "Editor Font",
+    "editorFontDesc": "Choose built-in font or import custom font",
+    "codeBlockCollapseMode_expanded": "Always expand",
+    "codeBlockCollapseMode_long": "Collapse long",
+    "codeBlockCollapseMode_collapsed": "Always collapse",
+    "remoteImagePasteMode_localize": "Save as attachments",
+    "remoteImagePasteMode_ask": "Ask each time",
+    "remoteImagePasteMode_keep-remote": "Keep original links",
+    "remoteImagePasteAskTitle": "Found {{count}} external images",
+    "remoteImagePasteAskDesc": "Save them as attachments to this note? Failed images will keep their original links.",
+    "remoteImagePasteSave": "Save as attachments",
+    "remoteImagePasteKeep": "Keep original links",
+    "remoteImagePasteProgress": "Saving external images {{done}}/{{total}}…",
+    "remoteImagePasteResult": "{{saved}} saved as attachments, {{failed}} kept as links",
+    "readingDensity": "Reading Density",
+    "readingDensityDesc": "Adjust vertical spacing of paragraphs and list items. Compact saves screen space (per-device).",
+    "densityCozy": "Cozy",
+    "densityCompact": "Compact",
+    "editorFontSize": "Default Editor Font Size",
+    "editorFontSizeDesc": "Changes rich text, Markdown source, and preview display without modifying note content.",
+    "fontSizeDefault": "Default",
+    "builtinFonts": "Built-in Fonts",
+    "importedFonts": "Imported Fonts",
+    "deleteFont": "Delete Font",
+    "importFont": "Import Font",
+    "importFontHint": "Supports OTF / OTC / TTC / TTF / WOFF2 · Batch selection",
+    "fontPreviewEn": "The quick brown fox jumps over the lazy dog.",
+    "fontPreviewZh": "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789",
+    "sidebarWidth": "Sidebar Width",
+    "sidebarWidthDesc": "260px · Standard",
+    "standard": "Standard",
+    "fontUploadSuccess": "Successfully imported {{count}} fonts",
+    "fontUploadFailed": "Upload failed",
+    "interDefault": "Inter (Default)",
+    "download": "Downloads",
+    "versionCompare": {
+      "title": "Version information",
+      "reloadTitle": "Reload version information",
+      "checking": "Checking",
+      "recheck": "Check again",
+      "currentClient": "Current client",
+      "server": "Server",
+      "refreshRequired": "Refresh needed",
+      "matched": "Matched",
+      "latestRelease": "Latest release",
+      "unavailable": "Unavailable",
+      "upgradeAvailable": "Update available",
+      "releaseChannel": "Release channel",
+      "downloadPage": "Open download page",
+      "portableHint": "The portable build does not support automatic updates. Download the new portable.exe and replace the current file.",
+      "checkDesktopUpdate": "Check for desktop updates",
+      "updaterChecking": "Checking for updates…",
+      "updaterLatest": "You're up to date",
+      "updaterAvailable": "Version v{{version}} is available and will be downloaded",
+      "updaterDownloading": "Downloading{{progress}}",
+      "updaterDownloaded": "Version v{{version}} has been downloaded and will install on the next restart",
+      "updaterError": "Update failed: {{message}}",
+      "zoomImage": "Zoom image",
+      "closeEsc": "Close (Esc)",
+      "latest": "Up to date",
+      "unknown": "Unknown"
+    },
+    "hideDesktopMenuBar": "Hide desktop menu bar",
+    "hideDesktopMenuBarDesc": "Windows/Linux only. Press Alt to temporarily show the menu bar; shortcuts remain available.",
+    "disableWebUi": "Disable Web UI",
+    "disableWebUiDesc": "When enabled, the server exposes only the API and browser visits show a disabled notice. Desktop clients use their local UI and are unaffected.",
+    "shortcuts": "Shortcuts",
+    "preferences": "Preferences",
+    "cheer": "Cheer for Nowen",
+    "syncWithAccount": "Saved to your account when sync is on"
+  },
+  "securitySettings": {
+    "folderPassword": {
+      "unlockHint": "Enter the password to view this folder for the current session.",
+      "length": "Password must be 4–64 characters long",
+      "unlockFailed": "Unlock failed",
+      "saveFailed": "Could not save password",
+      "removeConfirm": "Remove password protection from this folder? Members with viewing permissions will be able to access it without a password.",
+      "removeFailed": "Could not remove password",
+      "unlockTitle": "Unlock “{{title}}”",
+      "changeTitle": "Change folder password",
+      "setTitle": "Set folder password",
+      "changeHint": "Change or remove password protection for this folder and all its contents.",
+      "setHint": "The password protects this folder and all its contents.",
+      "password": "Password",
+      "newPassword": "New password",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "warning": "The password cannot be recovered. If you forget it, you cannot access this folder. Keep it somewhere safe.",
+      "placeholder": "4–64 characters",
+      "acknowledge": "I understand the password cannot be recovered if forgotten",
+      "remove": "Remove password",
+      "unlock": "Unlock"
+    },
+    "overview": {
+      "tap": "Tap the little shield",
+      "title": "Security guardian",
+      "subtitle": "Passwords, two-factor authentication, privacy locks and signed-in devices, all guarded here ✨",
+      "tip1": "Your little shield is on duty, keeping your notes and account safe 🛡️",
+      "tip2": "Enable two-factor authentication and check your signed-in devices regularly ✨",
+      "tip3": "After a password change, other tabs automatically refresh their sign-in state 🔑",
+      "profile": "Profile & password",
+      "twoFactor": "Two-factor authentication",
+      "folderLock": "Folder lock",
+      "journalLock": "Journal privacy lock",
+      "devices": "Signed-in devices",
+      "managedDesktop": "The desktop account is managed by local auto-sign-in credentials. Its password and username cannot be changed here. Auto-sign-in is not an app password lock. To recover the account, check Data Management → Local Data Location, then use Restore Local Auto-sign-in.",
+      "managedAccount": "Current account: desktop · ID {{id}}"
+    },
+    "strength": {
+      "weak": "Add a few more characters",
+      "strong": "Very strong 🛡️",
+      "medium": "Looking good ✨"
+    },
+    "status": {
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "deviceCount": "{{count}} devices"
+    },
+    "folderLock": {
+      "lockedAllToast": "All password-protected folders locked",
+      "title": "Auto-lock password-protected folders",
+      "unlockedCount": "{{count}} unlocked",
+      "allLocked": "All locked",
+      "description": "This setting syncs with your account across web, desktop and mobile. Server unlock tokens still expire after an absolute maximum of 12 hours.",
+      "idleLabel": "Auto-lock after inactivity",
+      "idleHint": "Mouse, keyboard, touch and scrolling reset the timer, so active editing will not be interrupted.",
+      "backgroundLabel": "Auto-lock in the background",
+      "backgroundHint": "Lock after {{minutes}} minutes when the page is hidden, the desktop window loses focus or the mobile app is in the background.",
+      "sessionCount": "{{count}} password-protected folders unlocked in this session",
+      "syncHint": "Locking now also notifies other open web tabs and desktop windows using this account.",
+      "lockNow": "Lock all now",
+      "idle0": "Do not lock due to inactivity",
+      "idle5": "After 5 minutes",
+      "idle15": "After 15 minutes (recommended)",
+      "idle30": "After 30 minutes",
+      "idle60": "After 1 hour"
+    },
+    "journalPrivacy": {
+      "rootMissing": "Could not create the Personal Journal root folder",
+      "rootTitle": "Personal Journal",
+      "prepareFailed": "Could not prepare journal privacy settings",
+      "enabledToast": "Journal privacy lock enabled",
+      "disabledToast": "Journal privacy lock disabled",
+      "sessionUnlocked": "Unlocked in this session"
+    },
+    "title": "Account & Security",
+    "description": "Verify current password to change account details or password",
+    "currentPassword": "Current Password",
+    "currentPasswordPlaceholder": "Enter current password to verify",
+    "newUsername": "New Username (optional)",
+    "newUsernamePlaceholder": "Leave blank to keep current",
+    "email": "Email",
+    "emailPlaceholder": "e.g. admin@example.com",
+    "displayName": "Display name",
+    "displayNamePlaceholder": "Shown to other members",
+    "newPassword": "New Password (optional)",
+    "newPasswordPlaceholder": "At least 6 characters, leave blank to keep current",
+    "confirmPassword": "Confirm New Password",
+    "confirmPasswordPlaceholder": "Re-enter new password",
+    "passwordMismatch": "Passwords do not match",
+    "currentPasswordRequired": "Current password is required",
+    "noChanges": "Please enter account details or a new password to change",
+    "emailInvalid": "Invalid email format",
+    "passwordTooShort": "Password must be at least 6 characters",
+    "passwordNotMatch": "Passwords do not match",
+    "updateFailed": "Update failed",
+    "saveButton": "Save Security Settings",
+    "successMessage": "Updated successfully, please re-login...",
+    "profileUpdated": "Profile updated",
+    "twoFactor": {
+      "title": "Two-Factor Authentication (2FA)",
+      "descriptionDisabled": "Once enabled, signing in requires an additional 6-digit code from your Authenticator app",
+      "descriptionEnabled": "Enabled. Sign-in requires a code from your Authenticator app.",
+      "enableButton": "Enable 2FA",
+      "disableButton": "Disable 2FA",
+      "enabledAt": "Enabled on {{date}}",
+      "recoveryRemaining": "Recovery codes left: {{count}}",
+      "setupTitle": "Pair your Authenticator",
+      "setupHint": "Scan the QR code with Google Authenticator, Microsoft Authenticator, 1Password, etc.",
+      "cannotScan": "Can't scan the QR code?",
+      "copySecret": "Copy secret",
+      "showSecret": "Show secret",
+      "hideSecret": "Hide secret",
+      "secretCopied": "Secret copied",
+      "uriCopied": "URI copied",
+      "advancedSettings": "Advanced settings",
+      "manualSecret": "Secret (for manual entry)",
+      "otpauthUri": "otpauth URI",
+      "activateLabel": "Enter the 6-digit code from the app",
+      "activateButton": "Enable",
+      "cancelButton": "Cancel",
+      "recoveryCodesTitle": "Save these recovery codes (shown only once)",
+      "recoveryCodesHint": "If you lose your Authenticator, each code can replace a code one time. Store them offline.",
+      "copyCodes": "Copy all",
+      "downloadCodes": "Download .txt",
+      "copied": "Copied",
+      "regenerateCodes": "Regenerate recovery codes",
+      "regenerateHint": "Regenerating immediately invalidates all old codes",
+      "disableTitle": "Disable 2FA",
+      "disableHint": "Enter your current 6-digit code or a one-time recovery code to confirm",
+      "disablePasswordPrompt": "Enter your account password to confirm disabling 2FA",
+      "codeInvalid": "Invalid code",
+      "enableSuccess": "2FA enabled",
+      "disableSuccess": "2FA disabled"
+    },
+    "sessions": {
+      "title": "Active Sessions",
+      "description": "Devices you're currently signed in from. Revoke any you don't recognize immediately.",
+      "current": "This device",
+      "unknownUa": "Unknown source",
+      "unknownIp": "Unknown source",
+      "lastSeen": "Last active {{time}}",
+      "from": "from {{ip}}",
+      "revokeButton": "Revoke",
+      "revokeOthers": "Sign out all other sessions",
+      "revokeOthersConfirm": "Sign out all {{count}} other sessions?",
+      "empty": "No active sessions",
+      "refresh": "Refresh"
+    },
+    "demoLocked": "Demo accounts cannot change the account password or username, or enable two-factor authentication. Register a personal account to use these features."
+  },
+  "userManagement": {
+    "title": "User Management",
+    "description": "Manage all user accounts in this workspace",
+    "total": "{{count}} users",
+    "createUser": "Create User",
+    "create": "Create",
+    "edit": "Edit",
+    "editUser": "Edit @{{name}}",
+    "resetPassword": "Reset Password",
+    "resetPasswordFor": "Reset password for @{{name}}",
+    "confirmReset": "Confirm Reset",
+    "delete": "Delete User",
+    "disable": "Disable Account",
+    "enable": "Enable Account",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "deleteConfirm": "Delete user \"{{name}}\"? This action cannot be undone.",
+    "deleteSuccess": "User deleted",
+    "deleteFailed": "Delete failed",
+    "deleteTitle": "Delete user {{name}}",
+    "deleteLoadingSummary": "Counting this user's data…",
+    "deleteSummaryHint": "Resources owned by this user:",
+    "summaryNotebooks": "Notebooks",
+    "summaryNotes": "Notes",
+    "summaryTags": "Tags",
+    "summaryTasks": "Tasks",
+    "summaryDiaries": "Moments",
+    "summaryShares": "Share links",
+    "summaryOwnedWorkspaces": "Owned workspaces",
+    "summaryMemberships": "Joined workspaces",
+    "deleteModeCascade": "Delete user and all their data",
+    "deleteModeCascadeDesc": "Irreversible. Notebooks, notes, workspaces, tasks, etc. will be permanently purged.",
+    "deleteModeTransfer": "Transfer data to another user, then delete",
+    "deleteModeTransferDesc": "Recommended for offboarding / account merge. Notebooks, notes, tags, tasks, moments, share links, and owned workspaces will be reassigned to the selected user.",
+    "deleteSelectReceiver": "-- Select a recipient --",
+    "deleteNeedReceiver": "Please select a recipient user",
+    "deleteConfirmCascade": "Confirm delete & purge",
+    "deleteConfirmTransfer": "Transfer & delete",
+    "deleteTransferSuccess": "Data of \"{{name}}\" was transferred; the account has been deleted.",
+    "roleAdmin": "Admin",
+    "createSuccess": "User created",
+    "createFailed": "Create failed",
+    "updateSuccess": "Updated",
+    "updateFailed": "Update failed",
+    "loadFailed": "Failed to load users",
+    "passwordResetSuccess": "Password reset",
+    "passwordTooShort": "Password must be at least 6 characters",
+    "passwordMismatch": "Passwords do not match",
+    "searchPlaceholder": "Search username / display name / email",
+    "filterRoleAll": "All roles",
+    "filterStatusAll": "All status",
+    "roleUser": "User",
+    "statusActive": "Active",
+    "statusDisabled": "Disabled",
+    "noResult": "No users matched",
+    "you": "(you)",
+    "sudoTitle": "Confirm with password",
+    "sudoDesc": "This is a high-risk action. Please re-enter your login password to continue.",
+    "sudoPasswordLabel": "Current password",
+    "sudoConfirm": "Confirm",
+    "sudoCancel": "Cancel",
+    "sudoWrongPassword": "Wrong password, please try again",
+    "sudoRateLimited": "Too many requests, please try again later",
+    "colUser": "User",
+    "colRole": "Role",
+    "colStatus": "Status",
+    "colNotes": "Notes",
+    "colLastLogin": "Last Login",
+    "colActions": "Actions",
+    "openRegistration": "Allow public sign-up",
+    "openRegistrationDesc": "When disabled, new users cannot self-register on the login page",
+    "registrationOpened": "Public sign-up enabled",
+    "registrationClosed": "Public sign-up disabled",
+    "fieldUsername": "Username",
+    "fieldDisplayName": "Display Name",
+    "fieldEmail": "Email",
+    "fieldPassword": "Password",
+    "fieldConfirmPassword": "Confirm Password",
+    "fieldRole": "Role",
+    "fieldPersonalFeatures": "Personal-space features",
+    "fieldPersonalExportEnabled": "Allow exporting notebooks",
+    "fieldPersonalExportEnabledDesc": "When disabled, this user cannot export notebooks or all notes from their personal space (workspace exports are unaffected; admin accounts always bypass this).",
+    "fieldPersonalImportEnabled": "Allow importing into personal space",
+    "fieldPersonalImportEnabledDesc": "When disabled, this user cannot import notes into their personal space (workspace imports are unaffected; admin accounts always bypass this)."
+  },
+  "stats": {
+    "title": "Statistics",
+    "subtitle": "Review task execution and habit check-in performance",
+    "summaryHint": "The stats view contains overview, task analytics, and habit analytics.",
+    "refresh": "Refresh",
+    "loading": "Loading statistics...",
+    "loadFailed": "Failed to load statistics",
+    "tabs": {
+      "overview": "Overview",
+      "tasks": "Task Stats",
+      "habits": "Habit Stats"
+    },
+    "overview": {
+      "totalTasks": "Total Tasks",
+      "taskCompletion": "Completion {{percent}}%",
+      "pendingTasks": "Pending Tasks",
+      "overdueTasks": "{{count}} overdue",
+      "activeHabits": "Active Habits",
+      "archivedHabits": "{{count}} archived",
+      "currentHabitStreak": "Current Streak",
+      "totalCheckins": "{{count}} total check-ins",
+      "recentTaskActivity": "Recent Task Activity",
+      "recentTaskActivityDesc": "Track task creation and completion over time",
+      "recentHabitActivity": "Recent Habit Activity",
+      "recentHabitActivityDesc": "See recent check-ins with dates and notes"
+    },
+    "task": {
+      "total": "All Tasks",
+      "completed": "{{count}} completed",
+      "completionRate": "Completion Rate",
+      "pending": "{{count}} pending",
+      "overdue": "Overdue Tasks",
+      "today": "{{count}} due today",
+      "projectCoverage": "Project Coverage",
+      "projectCoverageHint": "{{count}} task(s) assigned to projects",
+      "statusBreakdown": "Status Breakdown",
+      "projectBreakdown": "Project Breakdown",
+      "projectAssigned": "Assigned Projects",
+      "completedAt": "Completed At",
+      "recordCreated": "Task Created",
+      "recordCompleted": "Task Completed",
+      "trendTitle": "12-Week Task Trend",
+      "trendDesc": "Left bar is created, right bar is completed",
+      "trendLegend": "Created {{created}} · Completed {{completed}}",
+      "heatmapTitle": "Yearly Completion Heatmap",
+      "heatmapDesc": "Review completion density by day",
+      "empty": "No tasks available for analytics",
+      "noRecords": "No task records yet",
+      "tabs": {
+        "overview": "Overview",
+        "details": "Task Details",
+        "records": "Task Records",
+        "trends": "Task Trend",
+        "heatmap": "Year Heatmap"
+      }
+    },
+    "habit": {
+      "habitCount": "Habit Count",
+      "activeArchived": "{{active}} active · {{archived}} archived",
+      "currentStreak": "Current Streak",
+      "checkinDays": "{{count}} check-in days",
+      "successRate": "Effective Check-in Rate",
+      "totalCheckins": "{{count}} total check-ins",
+      "todayCheckins": "Today's Check-ins",
+      "todayCheckinsHint": "{{count}} active habit(s) checked in today",
+      "statusBreakdown": "Status Breakdown",
+      "archivedVisibility": "Archive and History",
+      "archivedHint1": "Switch between active, archived, and all habits at any time.",
+      "archivedHint2": "Archived habits keep their historical check-ins and remain visible in stats.",
+      "archivedHint3": "Delete a habit only when you no longer need it.",
+      "emptyNote": "No note",
+      "noLogs": "No check-in logs yet",
+      "noActiveHabits": "No active habits",
+      "noCheckin": "No check-in",
+      "monthTitle": "Current Month Distribution",
+      "tabs": {
+        "overview": "Overview",
+        "log": "Check-in Log",
+        "week": "Week View",
+        "month": "Month View",
+        "year": "Year View"
+      }
+    }
+  },
+  "about": {
+    "title": "About",
+    "appName": "Nowen Note",
+    "slogan": "Your Self-Hosted AI Knowledge Base & All-in-One Workspace",
+    "heroBadge": "Open Source · Self-Hosted · Zero Lock-In",
+    "trustOwned": "100% Data Ownership",
+    "trustOffline": "Offline-Ready Sync",
+    "trustAiEco": "AI-Native & Extensible",
+    "starOnGithub": "Star on GitHub",
+    "shareApp": "Share with friends",
+    "shareCopied": "Share text copied!",
+    "shareText": "Check out Nowen Note — an open-source self-hosted workspace with Markdown/Rich Text/Word/PPT/Mind Maps, local RAG AI & MCP, and one-click Docker/NAS deploy. Full data ownership! https://nowen.cn/ | https://github.com/cropflre/nowen-note",
+    "version": "Version",
+    "description": "More than a note editor — Nowen Note is your long-term private knowledge infrastructure running on your own NAS or server, unifying writing, tasks, daily journals, AI Q&A, and team collaboration.",
+    "features": "Why builders and teams choose Nowen",
+    "featuresSubtitle": "No vendor lock-in or subscription fatigue — capture, think, and ship in one open workspace",
+    "featureEditorTitle": "All-in-One Creation",
+    "featureEditor": "Markdown, rich text, Word, PPT, and mind maps unified in one knowledge tree",
+    "featureAITitle": "AI That Knows Your Notes",
+    "featureAI": "Local-indexed RAG Q&A plus native MCP for Claude, Cursor, and AI clients",
+    "featureSelfHostTitle": "100% Data Ownership",
+    "featureSelfHost": "One-click Docker & NAS deploy (UGREEN / fnOS) with S3, R2 & encrypted backups",
+    "featureSyncTitle": "Offline-First Multi-Device",
+    "featureSync": "Full offline workspace across Web, Desktop, and Android with seamless sync",
+    "featureClipperTitle": "Capture to Action Loop",
+    "featureClipper": "Browser clipper, daily journals, and tree-based tasks connected in one flow",
+    "featureMindMapTitle": "Plugins & No-Code Apps",
+    "featureMindMap": "Customizable Bento dashboard, plugin ecosystem, and AI-built personal apps",
+    "storySectionTitle": "Story & Transparent Progress",
+    "communitySectionTitle": "Join the Nowen Community",
+    "communitySectionSubtitle": "Get early release news, NAS hosting guides, and chat directly with the author & community",
+    "copyQqNumber": "Copy group ID",
+    "copiedQqNumber": "Copied",
+    "openSource": "Open Source & Transparent",
+    "openSourceDesc": "Fully inspectable code — stars, issues, and pull requests are always welcome",
+    "github": "GitHub Repo",
+    "website": "Nowen Website",
+    "officialX": "Official X",
+    "microsoftStoreDownload": "Microsoft Store Download",
+    "appFilingNumber": "App filing number",
+    "license": "MIT License",
+    "sponsor": "Buy the author a coffee",
+    "sponsorDesc": "No ads, no paywalls, no data monetization. If Nowen Note saves you time, consider fueling its next release ☕",
+    "sponsorAction": "Show QR code",
+    "sponsorCollapse": "Hide QR code",
+    "sponsorMethod": "Choose a sponsor method",
+    "sponsorWechat": "WeChat",
+    "sponsorAlipay": "Alipay",
+    "sponsorWechatTip": "Scan with WeChat · buy the author a keyboard / a bug fix",
+    "sponsorAlipayTip": "Scan with Alipay · thank you for supporting Nowen Note",
+    "madeWith": "Crafted with ❤️ & open-source spirit · Nowen Lab",
+    "changelog": "What's New",
+    "changelogDesc": "Explore every new feature and polish across releases",
+    "viewChangelog": "View updates",
+    "authorStory": "Author's Note",
+    "authorStoryDesc": "The story behind Nowen · A NAS hobbyist's self-rescue",
+    "authorStoryAction": "Read story",
+    "authorStoryLoadFailed": "Failed to load the author's note",
+    "authorStoryViewOnGithub": "Read on GitHub",
+    "businessPartnerships": "Business partnerships",
+    "businessPartnershipsDesc": "Custom deployments, ecosystem & brand collaborations",
+    "feedback": "Feedback & Bug Reports",
+    "feedbackDesc": "Found an issue or have an idea? Reach the developer directly",
+    "feedbackAction": "Send email",
+    "feedbackQqGroup": "Join the QQ feedback group",
+    "feedbackQqGroupDesc": "Scan to join the Nowen dev community for faster replies",
+    "feedbackQqGroupNumber": "QQ group: {{number}}",
+    "communityQrTitle": "Nowen Open Source Lab",
+    "communityQrDesc": "Scan to follow the official account for release news & tips"
+  },
+  "whatsNew": {
+    "title": "What's New",
+    "currentVersion": "Current version",
+    "newBadge": "NEW",
+    "empty": "No release notes yet",
+    "loadFailed": "Failed to load release notes",
+    "viewOnGithub": "View all releases on GitHub",
+    "viewAll": "View full history",
+    "gotIt": "Got it"
+  },
+  "versions": {
+    "title": "Version History",
+    "countLabel": "{{count}} versions",
+    "clear": "Clear History",
+    "clearConfirmTitle": "Confirm Clear",
+    "clearEmpty": "No versions to clear",
+    "clearSuccess": "Cleared {{count}} versions",
+    "clearFailed": "Failed to clear version history",
+    "empty": "No version history",
+    "emptyHint": "Versions are recorded automatically on save",
+    "noTitle": "Untitled",
+    "loadFailed": "Failed to load",
+    "emptyContent": "(Empty content)",
+    "selectHint": "Select a version to preview",
+    "versionLabel": "Version {{version}}",
+    "restore": "Restore this version",
+    "restoreConfirm": "Confirm Restore",
+    "cancel": "Cancel",
+    "typeEdit": "Edit",
+    "typeRestore": "Restore",
+    "typeComment": "Comment",
+    "typeGuestEdit": "Guest Edit",
+    "justNow": "Just now",
+    "minutesAgo": "{{n}}m ago",
+    "hoursAgo": "{{n}}h ago",
+    "daysAgo": "{{n}}d ago"
+  },
+  "tokens": {
+    "developerTitle": "Developer Access Tokens",
+    "resource": {
+      "subtitle": "Create separate tokens for MCP, CLI tools, and automation agents, and limit which notebooks they can access.",
+      "banner": "The server enforces notebook restrictions. Direct API calls cannot access notebooks outside the allowlist.",
+      "emptyHint": "Create a separate token limited to specific notebooks for each agent.",
+      "label": "Resource access",
+      "editAction": "Edit access",
+      "editTitle": "Edit resource access · {{name}}",
+      "updated": "Resource access updated",
+      "restricted": "Selected notebooks only",
+      "unrestricted": "All accessible resources",
+      "recommended": "Recommended for MCP and automation agents",
+      "legacy": "Matches the behavior of older tokens",
+      "allowlist": "Notebook allowlist",
+      "selected": "Selected: {{n}}",
+      "noNotebooks": "No notebooks available to grant access to",
+      "read": "Read only",
+      "write": "Read and write",
+      "includesChildren": "Includes sub-notebooks",
+      "autoIncludeChildren": "Automatically include sub-notebooks",
+      "emptyAllowlist": "An empty allowlist blocks all notebook access.",
+      "notebooksLoadFail": "Failed to load notebooks",
+      "saveFail": "Failed to save",
+      "placeholder": "e.g. Investment assistant MCP",
+      "copyTitle": "Save token · {{name}}",
+      "saved": "I’ve saved it"
+    },
+    "scopeLabels": {
+      "diary_publish": "Publish personal posts and upload media",
+      "diary_read": "Read diary entries",
+      "diary_write": "Manage diary entries",
+      "tasks_read": "Read personal tasks",
+      "tasks_write": "Create, update, and delete personal tasks",
+      "automations_read": "Read personal automation workflows",
+      "automations_write": "Manage personal automation workflows",
+      "finance_read": "Read personal finances and assets",
+      "finance_write": "Record transactions and manage personal finances and assets",
+      "notes_read": "Read notes",
+      "notes_write": "Write notes",
+      "notebooks_read": "Read notebooks",
+      "notebooks_write": "Manage notebooks",
+      "attachments_write": "Write attachments",
+      "tags_read": "Read tags",
+      "tags_write": "Manage tags",
+      "export_import": "Import and export"
+    },
+    "title": "Personal Access Tokens",
+    "subtitle": "Create dedicated tokens for third-party apps (bookmark sync, CLI tools). Each can be revoked independently — no need to change your password.",
+    "banner": "Tokens are equivalent to passwords. The plaintext is shown only once at creation — save it immediately. If you suspect a leak, revoke and create a new one.",
+    "createAction": "Create Token",
+    "loading": "Loading...",
+    "loadFail": "Failed to load",
+    "revoke": "Revoke",
+    "revokeConfirmTitle": "Revoke this token?",
+    "revokeConfirmDesc": "Any application using this token (including “{{name}}”) will lose access immediately. This action cannot be undone.",
+    "revokeSuccess": "Token “{{name}}” has been revoked",
+    "revokeFail": "Failed to revoke",
+    "delete": "Delete",
+    "deleting": "Deleting...",
+    "deleteConfirmTitle": "Delete this revoked token?",
+    "deleteConfirmDesc": "Permanently delete “{{name}}”, its resource grants and usage statistics. Audit logs are retained. This cannot be undone.",
+    "deleteSuccess": "Token “{{name}}” has been deleted",
+    "deleteFail": "Failed to delete token",
+    "neverExpires": "Never expires",
+    "timeJustNow": "just now",
+    "timeMinAgo": "{{n}}m ago",
+    "timeHourAgo": "{{n}}h ago",
+    "timeDayAgo": "{{n}}d ago",
+    "empty": {
+      "title": "No access tokens yet",
+      "desc": "Create a token to let third-party apps (such as the bookmark home sync or CLI tools) access your notes securely — without revealing your password.",
+      "cta": "Create one now"
+    },
+    "status": {
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "row": {
+      "created": "Created",
+      "expires": "Expires",
+      "lastUsed": "Last used",
+      "revokedAt": "Revoked at"
+    },
+    "create": {
+      "title": "Create access token",
+      "subtitle": "The plaintext token will only be shown once. Please copy it before closing the window.",
+      "nameLabel": "Name",
+      "namePlaceholder": "e.g. NOWEN bookmark sync",
+      "nameHint": "For your own future reference. Not exposed to third parties.",
+      "scopesLabel": "Scopes",
+      "selectAll": "Select all",
+      "clearAll": "Clear",
+      "expiresLabel": "Expiration",
+      "daysPreset": "{{n}} days",
+      "neverExpiresHint": "Tokens that never expire need extra care. Setting an expiration is strongly recommended.",
+      "errName": "Please enter a token name",
+      "errScopes": "Please select at least one scope",
+      "submit": "Create token",
+      "fail": "Failed to create"
+    },
+    "created": {
+      "title": "Token created",
+      "warning": "This is the only time you can see the full token.",
+      "warningDesc": "Once you close this window, the plaintext can never be retrieved again. Copy and save it now.",
+      "tokenLabel": "Your access token",
+      "tokenHint": "Click the input to select all, or use the Copy button.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFail": "Copy failed, please select and copy manually",
+      "closeConfirmTitle": "Close anyway?",
+      "closeConfirmDesc": "The plaintext of this token will be permanently unavailable. Please confirm you have saved it.",
+      "closeAnyway": "I have saved it, close",
+      "done": "Done"
+    },
+    "usage": {
+      "title": "Usage Overview",
+      "subtitle": "Aggregated calls across all your tokens",
+      "daysLabel": "{{n}}d",
+      "loading": "Loading stats...",
+      "loadFail": "Failed to load stats",
+      "callsUnit": "calls",
+      "compareHint": "vs. previous {{n}}-day window",
+      "chartAria": "Daily token call volume bar chart",
+      "topTitle": "Most active tokens",
+      "empty": "No token calls in the past {{n}} days. Time to put your apps to work ?"
+    }
+  },
+  "shortcutsSettings": {
+    "title": "Shortcuts",
+    "subtitle": "Click any customizable keycap to record a new shortcut. Saved per platform on this device and applied immediately.",
+    "surfaceDesktop": "Desktop",
+    "surfaceWeb": "Web",
+    "openCheatSheet": "Cheat sheet",
+    "export": "Export",
+    "import": "Import",
+    "resetAll": "Reset all",
+    "statAll": "All commands",
+    "statCustomizable": "Customizable",
+    "statModified": "Modified",
+    "searchPlaceholder": "Search commands, descriptions, or keys (e.g. Ctrl+B)…",
+    "clearSearch": "Clear search",
+    "categoryAll": "All",
+    "recordingBanner": "Recording for “{{label}}” — press a shortcut with Ctrl/Cmd or Alt, or Esc to cancel",
+    "cancelRecording": "Cancel",
+    "pressKeys": "Press keys…",
+    "record": "Record",
+    "cancel": "Cancel",
+    "clearBinding": "Clear binding",
+    "restoreDefault": "Restore default",
+    "unbound": "Unbound",
+    "clickToBind": "Click to bind",
+    "noDefaultKey": "No default",
+    "notAssigned": "Unassigned",
+    "defaultPrefix": "Default",
+    "modifiedBadge": "Modified",
+    "clearedBadge": "Cleared",
+    "markdownSharedBadge": "Markdown",
+    "systemReserved": "System",
+    "itemCount": "{{count}}",
+    "emptyTitle": "No matching shortcut commands",
+    "emptyHint": "Try a different keyword or reset the active category and status filters.",
+    "resetFilters": "Reset filters",
+    "footerNote": "Shortcuts are stored locally per OS platform and take effect immediately without restarting.",
+    "footerNoteDesktop": "Electron native menus remain clickable while customizable keyboard triggers are handled by the app registry without restart.",
+    "savedNotice": "Shortcut saved for this device and platform.",
+    "clearedNotice": "Cleared shortcut binding for “{{label}}”.",
+    "restoredOneNotice": "Restored default shortcut for “{{label}}”.",
+    "restoredAllNotice": "Restored all default shortcuts for {{platform}}.",
+    "importedNotice": "Imported {{count}} shortcut bindings.",
+    "importFailed": "Failed to import shortcut configuration",
+    "incompleteChord": "Press a full combination including Ctrl/Cmd, Alt, or Shift.",
+    "lockedConflictError": "This shortcut conflicts with a system-reserved command. Choose another combination.",
+    "closeNotice": "Dismiss notice",
+    "conflictTitle": "Shortcut conflict",
+    "conflictDesc": "This combination is already used by:",
+    "conflictLockedHint": "Includes a system-reserved command that cannot be reassigned. Please pick another shortcut.",
+    "conflictWillUnbind": "Will be unbound",
+    "conflictApply": "Unbind existing & apply",
+    "resetAllTitle": "Restore all default shortcuts?",
+    "resetAllDesc": "This will clear {{count}} customized shortcut(s) on {{platform}} and restore the defaults.",
+    "resetAllConfirm": "Restore defaults",
+    "categories": {
+      "global": "Global",
+      "navigation": "Navigation & Layout",
+      "rich-text": "Rich Text Editing",
+      "markdown": "Markdown Editing",
+      "desktop": "Desktop"
+    },
+    "cheatSheet": {
+      "title": "Keyboard Shortcuts",
+      "subtitle": "Showing active shortcuts for {{platform}} · {{surface}}",
+      "closeLabel": "Close shortcut cheat sheet",
+      "conflictWarning": "Detected {{count}} shortcut conflict(s). Review bindings in Shortcut Settings.",
+      "empty": "No matching shortcuts",
+      "footerHint": "Toolbar tooltips stay in sync with your active bindings",
+      "escToClose": "Esc to close"
+    },
+    "validation": {
+      "missingPrimary": "Combination is missing a primary key.",
+      "missingModifier": "Shortcut must include Ctrl/Cmd or Alt to avoid interfering with typing and IME.",
+      "browserReservedKey": "This key is reserved by the browser or developer tools.",
+      "altF4Reserved": "Alt+F4 is reserved by the OS to close windows.",
+      "clipboardReserved": "Core OS shortcuts (Copy, Paste, Cut, Select All, Undo) cannot be overridden.",
+      "devToolsReserved": "This combination is reserved by browser developer tools.",
+      "windowSystemReserved": "System shortcuts for refresh, close tab, or quit cannot be overridden."
+    },
+    "commands": {
+      "new-note": {
+        "label": "New note",
+        "description": "Create a new note"
+      },
+      "open-settings": {
+        "label": "Open settings",
+        "description": "Open application settings"
+      },
+      "global-search": {
+        "label": "Search notes",
+        "description": "Open global note search on desktop"
+      },
+      "command-palette": {
+        "label": "Command palette",
+        "description": "Open search & workspace command palette; Ctrl/Cmd+K inside editor is reserved for links"
+      },
+      "shortcut-help": {
+        "label": "Keyboard shortcuts",
+        "description": "Open keyboard shortcuts cheat sheet"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "Toggle editor fullscreen",
+        "description": "Temporarily hide or restore outer navigation"
+      },
+      "split-right": {
+        "label": "Split right",
+        "description": "Open a reference editor pane on the right"
+      },
+      "split-down": {
+        "label": "Split down",
+        "description": "Open a reference editor pane below"
+      },
+      "close-split": {
+        "label": "Close split pane",
+        "description": "Close the secondary editor pane"
+      },
+      "navigate-back": {
+        "label": "Navigate back",
+        "description": "Return to the previously visited note"
+      },
+      "navigate-forward": {
+        "label": "Navigate forward",
+        "description": "Move forward to the next visited note"
+      },
+      "undo": {
+        "label": "Undo",
+        "description": "Undo the last edit"
+      },
+      "redo": {
+        "label": "Redo",
+        "description": "Redo the last undone edit"
+      },
+      "heading-1": {
+        "label": "Heading 1",
+        "description": "Toggle level 1 heading"
+      },
+      "heading-2": {
+        "label": "Heading 2",
+        "description": "Toggle level 2 heading"
+      },
+      "heading-3": {
+        "label": "Heading 3",
+        "description": "Toggle level 3 heading"
+      },
+      "heading-4": {
+        "label": "Heading 4",
+        "description": "Toggle level 4 heading"
+      },
+      "heading-5": {
+        "label": "Heading 5",
+        "description": "Toggle level 5 heading"
+      },
+      "heading-6": {
+        "label": "Heading 6",
+        "description": "Toggle level 6 heading"
+      },
+      "paragraph": {
+        "label": "Paragraph",
+        "description": "Switch to normal paragraph text"
+      },
+      "bold": {
+        "label": "Bold",
+        "description": "Toggle bold formatting"
+      },
+      "italic": {
+        "label": "Italic",
+        "description": "Toggle italic formatting"
+      },
+      "underline": {
+        "label": "Underline",
+        "description": "Toggle underline formatting"
+      },
+      "strikethrough": {
+        "label": "Strikethrough",
+        "description": "Toggle strikethrough formatting"
+      },
+      "inline-code": {
+        "label": "Inline code",
+        "description": "Toggle inline code formatting"
+      },
+      "text-color": {
+        "label": "Text color",
+        "description": "Toggle the most recently used text color on selected text"
+      },
+      "highlight": {
+        "label": "Background highlight",
+        "description": "Toggle the most recently used highlight color on selected text"
+      },
+      "link": {
+        "label": "Insert link",
+        "description": "Insert or edit a link for selected text"
+      },
+      "clear-format": {
+        "label": "Clear formatting",
+        "description": "Remove inline formatting from selected text"
+      },
+      "align-left": {
+        "label": "Align left",
+        "description": "Align selected paragraph or heading to the left"
+      },
+      "align-center": {
+        "label": "Align center",
+        "description": "Center-align selected paragraph or heading"
+      },
+      "tab-spaces": {
+        "label": "Insert 4 spaces",
+        "description": "Press Tab to insert 4 spaces, Shift+Tab to outdent; indents selected text"
+      },
+      "editor-search": {
+        "label": "Find & replace in note",
+        "description": "Find or replace text within the current note"
+      },
+      "bullet-list": {
+        "label": "Bullet list",
+        "description": "Toggle bulleted list"
+      },
+      "ordered-list": {
+        "label": "Numbered list",
+        "description": "Toggle numbered list"
+      },
+      "task-list": {
+        "label": "Task list",
+        "description": "Toggle task checklist"
+      },
+      "blockquote": {
+        "label": "Blockquote",
+        "description": "Toggle blockquote"
+      },
+      "code-block": {
+        "label": "Code block",
+        "description": "Toggle code block"
+      }
+    }
+  },
+  "preferences": {
+    "presets": {
+      "title": "Sidebar presets",
+      "hint": "Presets only change which entries the sidebar shows. Order and data stay the same, and hidden features still open from search, links and notifications.",
+      "current": "Current: {{name}}",
+      "undo": "Undo switch",
+      "custom": {
+        "name": "Custom"
+      },
+      "minimal": {
+        "name": "Minimal notes",
+        "description": "Just notes, favorites and trash"
+      },
+      "knowledge": {
+        "name": "Knowledge",
+        "description": "Adds files, mind maps and AI chat"
+      },
+      "office": {
+        "name": "Office",
+        "description": "Adds tasks, issues, files, shares and notifications"
+      },
+      "personal": {
+        "name": "Personal life",
+        "description": "Adds daily records, tasks and finance"
+      },
+      "full": {
+        "name": "Everything",
+        "description": "Shows all 15 entries"
+      }
+    },
+    "codeAndProtection": "Code blocks and protection",
+    "toolbarAndEditing": "Toolbar and editing behavior",
+    "title": "Preferences",
+    "description": "Common settings come first; the rest are grouped by task. Changes apply right away.",
+    "searchPlaceholder": "Search settings, e.g. tabs, code blocks",
+    "searchLabel": "Search preferences",
+    "clearSearch": "Clear search",
+    "resultsLabel": "Search results",
+    "resultCount": "Settings found: {{count}}",
+    "noResults": "No settings match “{{query}}”",
+    "back": "Preferences",
+    "backLabel": "Back to Preferences",
+    "common": "Common",
+    "more": "More settings",
+    "moreOptions": "More options",
+    "editingMoreSummary": "Code wrapping and folding, lock notes on open",
+    "manage": "Manage",
+    "goTo": "Open",
+    "saveFailed": "Couldn't save. The previous setting was restored.",
+    "saveFailedReason": "Couldn't save, so the previous setting was restored: {{reason}}",
+    "syncOffHint": "Sync is off: settings marked “Synced” are kept on this device and saved to your account once sync is on.",
+    "localModeHint": "Device-only mode: all preferences stay on this device.",
+    "scope": {
+      "account": "Synced",
+      "accountHint": "Saved to your account and synced to devices signed in to it",
+      "device": "This device",
+      "deviceHint": "Stored only on this device and not synced",
+      "admin": "Admin",
+      "adminHint": "Server setting for everyone; only administrators can change it"
+    },
+    "categories": {
+      "navigation": {
+        "title": "Navigation & modules",
+        "summary": "{{visible}} of {{total}} navigation modules shown",
+        "description": "Choose which entries appear in the sidebar and their order. Hiding never deletes data, and links still open."
+      },
+      "editing": {
+        "title": "Editing & reading",
+        "summary": "Markdown, image paste, outline, code blocks",
+        "description": "How notes open and behave while you edit. Display and defaults only; note content never changes."
+      },
+      "layout": {
+        "title": "Interface & layout",
+        "summary": "Sidebar entries, note list, time zone, and this device's layout",
+        "description": "Adjust interface elements. Options under “This device” apply to this device only."
+      },
+      "advanced": {
+        "title": "Advanced",
+        "summary": "Journal privacy and admin settings",
+        "description": "These settings now live in a better place. Select one to go there."
+      }
+    },
+    "sections": {
+      "navigationModules": "Navigation modules",
+      "navigationHint": "Drag or use the arrows to reorder",
+      "taskCenter": "Task Center modules",
+      "taskCenterSummary": "{{visible}} of {{total}} shown",
+      "taskCenterDescription": "The task list always stays. Hide the other modules you don't use.",
+      "general": "General",
+      "thisDeviceMobile": "This device · Phone layout",
+      "thisDeviceDesktop": "This device · Desktop layout",
+      "privacy": "Privacy",
+      "admin": "Administration"
+    },
+    "navigation": {
+      "moveUp": "Move {{name}} up",
+      "moveDown": "Move {{name}} down",
+      "dragHandle": "Drag to reorder {{name}}"
+    },
+    "items": {
+      "enableNoteTabs": {
+        "title": "Note tabs",
+        "description": "Switch between open notes with tabs above the editor.",
+        "keywords": "tab tabs switch multiple"
+      },
+      "markdownDefaultViewMode": {
+        "title": "Default Markdown view",
+        "description": "Open Markdown notes in source, preview or split view.",
+        "keywords": "md source preview split editor"
+      },
+      "remoteImagePasteMode": {
+        "title": "Paste external images",
+        "description": "Saving as attachments avoids broken links; images that fail to save keep their links.",
+        "keywords": "image picture link url attachment paste copy web"
+      },
+      "outlineDefaultOpen": {
+        "title": "Show outline by default",
+        "description": "Expand the outline when a note opens. You can still close it.",
+        "keywords": "outline toc headings contents"
+      },
+      "codeBlockWordWrap": {
+        "title": "Wrap code-block lines",
+        "description": "When off, lines keep their shape and long ones scroll sideways. Display only.",
+        "keywords": "code wrap lines"
+      },
+      "codeBlockCollapseMode": {
+        "title": "Code-block display",
+        "description": "“Collapse long” folds code blocks of 20 or more lines. Display only.",
+        "keywords": "code fold collapse expand"
+      },
+      "lockOnOpen": {
+        "title": "Lock notes on open",
+        "description": "Existing notes open read-only until you unlock them; a new note is editable the first time it opens.",
+        "keywords": "lock readonly read-only unlock"
+      },
+      "showTemplateManagement": {
+        "title": "Template management",
+        "description": "Show template management in the sidebar. Turn it back on at any time.",
+        "keywords": "template templates"
+      },
+      "noteTitleAsAppTitle": {
+        "title": "Note title in window title",
+        "description": "Browser tabs and desktop windows show “Note title - Site name”.",
+        "keywords": "window title browser tab"
+      },
+      "showNoteListDividers": {
+        "title": "Note-list dividers",
+        "description": "Draw a thin line between notes so long lists are easier to scan.",
+        "keywords": "divider separator list lines"
+      },
+      "timeZone": {
+        "title": "Time zone",
+        "description": "Applies globally to timestamps and date boundaries across notes, journals, and tasks. “Follow system” matches your device automatically.",
+        "keywords": "timezone time zone tz utc gmt clock date local",
+        "autoLabel": "Follow system",
+        "currentPreview": "Current time: {{time}} ({{zone}} · {{offset}})",
+        "resetToSystem": "Use system time zone",
+        "appearanceAction": "Change"
+      },
+      "mobileRailHidden": {
+        "title": "Hide shortcut bar",
+        "description": "Hide the left shortcut icons while the tree is open so it fills the screen.",
+        "keywords": "phone mobile shortcut rail icons"
+      },
+      "mobileKnowledgeTreeMode": {
+        "title": "Tree view",
+        "description": "When off, recent documents come first and you browse All one level at a time.",
+        "keywords": "phone mobile tree folders"
+      },
+      "mobileKnowledgeTreeCompact": {
+        "title": "Compact tree",
+        "description": "Keep the small text but add row and button spacing to avoid mis-taps.",
+        "keywords": "phone mobile compact spacing"
+      },
+      "desktopKnowledgeTreeMode": {
+        "title": "Quick browse",
+        "description": "Browse Recent and All in the sidebar. When off, use the tree with drag-and-drop organization.",
+        "keywords": "desktop computer recent all tree folders"
+      },
+      "desktopHideMenuBar": {
+        "keywords": "menu menubar alt windows linux"
+      },
+      "navigation": {
+        "keywords": "sidebar navigation entries modules hide show order reorder drag"
+      },
+      "taskCenter": {
+        "keywords": "tasks todo modules hide"
+      },
+      "journalPrivacy": {
+        "description": "Journal password and unlocking again on entry",
+        "keywords": "journal diary password privacy lock unlock"
+      },
+      "aiMemoryArchive": {
+        "description": "Turn the AI conversation archive on or off for the whole server",
+        "keywords": "ai conversation chat archive memory chatgpt doubao extension"
+      },
+      "webUi": {
+        "title": "Web UI access",
+        "description": "Turn off browser access to the web app and keep only the API",
+        "keywords": "web browser api access disable"
+      },
+      "mobileLiteMode": {
+        "title": "Mobile Lite Mode",
+        "description": "Use a bottom action bar and simplified layout on phones. Saved on this device only.",
+        "keywords": "lite simple minimal mobile bottom bar navigation"
+      }
+    }
+  },
+  "ecosystem": {
+    "tab": "Nowen Ecosystem",
+    "bannerBadge": "Nowen Family · Self-Hosted",
+    "bannerTitle": "More than notes — a private self-hosted suite built to stay with you",
+    "bannerDesc": "From notes and home cinema to comics & novels, personal bookmark dashboards, and a handy WeChat Mini Program — crafted with the same care and full data ownership.",
+    "openSourceTag": "Open Source",
+    "visitSite": "Website",
+    "githubRepo": "GitHub",
+    "copyMiniProgram": "Copy Name",
+    "copiedMiniProgram": "Copied! Search in WeChat",
+    "miniProgramSearchLabel": "WeChat Search",
+    "miniProgramHint": "Scan the Mini Program code in WeChat or copy the name to search",
+    "miniProgramScanAlt": "NOWEN WeChat Mini Program Code",
+    "miniProgramZoomHint": "Zoom",
+    "aboutPromoTitle": "Explore the Nowen Ecosystem (Video · Reader · Bookmarks · Mini Program)",
+    "aboutPromoDesc": "Check out Nowen Video, NowenReader, NOWEN dashboard, and the WeChat Mini Program",
+    "aboutPromoAction": "Explore",
+    "products": {
+      "video": {
+        "name": "Nowen Video",
+        "subName": "Home Cinema",
+        "badge": "Home Media Server",
+        "desc": "Lightweight home media server built with Go + React + SQLite, featuring TMDb/Douban metadata scraping, episode recognition, and hardware-accelerated HLS.",
+        "tags": "Go + React|TMDb / Douban|HLS Transcoding|Docker"
+      },
+      "reader": {
+        "name": "NowenReader",
+        "subName": "Book & Comic Vault",
+        "badge": "Comics & Novels",
+        "desc": "Open-source self-hosted library for comics and novels. Deploy on fnOS or Docker, auto-scan collections, and pick up right where you left off across devices.",
+        "tags": "Comics & Novels|Cross-Device Progress|fnOS / Docker"
+      },
+      "bookmark": {
+        "name": "NOWEN Bookmarks",
+        "subName": "Personal Startpage",
+        "badge": "Dashboard & Monitor",
+        "desc": "Minimalist personal startpage combining bookmark organization and live system hardware monitoring in a deep-space glassmorphic interface.",
+        "tags": "Bookmarks|Live Hardware Stats|Glassmorphism"
+      },
+      "miniprogram": {
+        "name": "NOWEN Mini Program",
+        "subName": "WeChat Companion",
+        "badge": "WeChat Mini Program",
+        "desc": "Lightweight companion inside WeChat — no extra app install required. Copy the Mini Program name and search directly in WeChat.",
+        "tags": "WeChat Mini Program|Instant Access|Lightweight"
+      }
+    }
+  },
+  "diagnostics": {
+    "tab": "Diagnostics",
+    "checking": "Checking…",
+    "loadFailed": "The check did not finish. Please check again",
+    "summaryOk": "No problems found",
+    "summaryProblems": "{{count}} item(s) need attention",
+    "refresh": "Check again",
+    "adminTitle": "Server (administrators only)",
+    "syncRequested": "Sync started. Results update in a few seconds",
+    "actionFailed": "That did not work. Please try again later",
+    "checkRateLimited": "Just checked. Please try again in a minute",
+    "status": {
+      "ok": "OK",
+      "attention": "Attention",
+      "error": "Problem",
+      "unknown": "Unknown"
+    },
+    "items": {
+      "version": "Version",
+      "login": "Sign-in",
+      "server": "Server connection",
+      "localDatabase": "Local data",
+      "pending": "Changes waiting to upload",
+      "attachments": "Attachments",
+      "conflicts": "Unresolved conflicts",
+      "lastSync": "Last sync",
+      "databaseCheck": "Database check",
+      "dataDir": "Free space in data folder",
+      "attachmentStorage": "Attachment storage",
+      "backup": "Latest backup"
+    },
+    "actions": {
+      "syncNow": "Sync now",
+      "retryAttachments": "Retry attachments",
+      "relogin": "Sign in again",
+      "openConflicts": "Open conflicts",
+      "runDatabaseCheck": "Start check"
+    },
+    "report": {
+      "open": "Export report",
+      "title": "Report preview",
+      "privacy": "Contains only versions, states, counts and times. Note text, titles, file names, email addresses, passwords, tokens and server addresses are not included.",
+      "save": "Save file",
+      "copy": "Copy",
+      "saved": "Saved {{name}}",
+      "saveFailed": "Could not save. Use Copy instead"
+    },
+    "messages": {
+      "versionOk": "App {{client}}, server {{server}}",
+      "versionClientOnly": "App {{client}}. The server version is not available right now",
+      "versionMismatch": "App {{client}}, server {{server}}. The versions are far apart; update both to the same version",
+      "loginOk": "Signed in",
+      "loginExpired": "Your sign-in has expired. Sync continues after you sign in again, and local changes are kept",
+      "loginLocal": "Using this device only, not signed in to a server",
+      "loginUnknown": "The server cannot be reached, so this cannot be confirmed",
+      "serverOk": "Connected, responded in {{ms}} ms",
+      "serverSlow": "Connected, but slow to respond ({{ms}} ms)",
+      "serverNotConfigured": "No sync server is set. Notes are kept on this device only",
+      "deviceOffline": "This device is offline. Changes are saved here and sync once you are back online",
+      "serverBadResponse": "Connected, but the reply was not valid (status {{status}}). Check the server address or reverse proxy",
+      "serverTimeout": "The server did not respond in time. It may be restarting or overloaded",
+      "serverUnreachable": "This device is online but cannot reach the server. Check that the server is running and its address has not changed",
+      "localDatabaseOk": "Opens normally, using {{size}}",
+      "localDatabaseOkNoSize": "Opens normally",
+      "localDatabaseError": "The local database cannot be opened. Do not clear app data; export a report first",
+      "browserCacheUnavailable": "The browser offers no offline cache, so notes are unavailable offline. This happens in private windows or when site data is blocked",
+      "notAvailable": "Not available right now",
+      "pendingNone": "Everything is uploaded",
+      "pendingSome": "{{count}} change(s) waiting to upload",
+      "pendingPaused": "Sync is off. {{count}} change(s) are kept on this device and upload when sync is turned on again",
+      "attachmentsNone": "No attachments waiting or failed",
+      "attachmentsWaiting": "{{upload}} waiting to upload, {{download}} waiting to download",
+      "attachmentsFailed": "{{failed}} attachment(s) failed; {{upload}} waiting to upload and {{download}} to download",
+      "conflictsNone": "No conflicts",
+      "conflictsSome": "{{count}} conflict(s) need you to choose a version",
+      "syncOff": "Sync is off",
+      "syncFailed": "The latest sync did not finish: {{reason}}. Last success: {{time}}",
+      "syncFailedNever": "Sync has not succeeded yet: {{reason}}",
+      "lastSyncAt": "Last successful sync: {{time}}",
+      "webLive": "The web app works directly on the server, so no separate sync is needed",
+      "neverSynced": "No sync has finished yet",
+      "databaseCheckIdle": "Start a check to scan the database. Large databases take a while",
+      "databaseCheckOk": "The database is healthy. The check took {{ms}} ms",
+      "databaseCheckCorrupt": "The database may be damaged. Stop writing, make a copy, then restore the latest backup",
+      "databaseCheckIncomplete": "The check did not finish. Please try again later",
+      "dataDirOk": "{{size}} free",
+      "dataDirLow": "Only {{size}} left. Free up space soon; saving fails once it is full",
+      "attachmentStorageOk": "Reading and writing work",
+      "attachmentStorageError": "Attachment storage cannot be read or written, so uploads fail. Check disk permissions or object storage settings",
+      "backupOk": "Last successful backup: {{time}}",
+      "backupStale": "Last success was {{time}}, which is past the scheduled backup time",
+      "backupNever": "No backup yet. Turn on automatic backups in Data Management",
+      "backupFailed": "The latest backup failed: {{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "no network",
+      "SERVER_ERROR": "server error",
+      "AUTH_EXPIRED": "sign-in expired",
+      "VERSION_CONFLICT": "the same content changed on both sides",
+      "ACCESS_REVOKED": "workspace access was removed",
+      "SCOPE_FORBIDDEN": "no write permission",
+      "DATA_STRUCTURE": "the folder structures do not match",
+      "VALIDATION_FAILED": "content verification failed",
+      "PUSH_FAILED": "some changes could not be uploaded",
+      "UNKNOWN": "unknown cause"
+    }
+  },
+  "logs": {
+    "tab": "Logs",
+    "title": "Logs & Diagnostics",
+    "privacyNotice": "Logs are automatically redacted. Note content, passwords, and tokens are never stored.",
+    "userScopeHint": "Showing only your own logs",
+    "tabs": {
+      "errors": "Error Logs",
+      "operations": "Operation Logs",
+      "client": "Client Errors"
+    },
+    "scope": {
+      "mine": "My Logs",
+      "all": "All Users & System",
+      "system": "System Runtime Only"
+    },
+    "stats": {
+      "todayErrors": "Errors Today",
+      "totalErrors": "Total Errors",
+      "todayOperations": "Operations Today",
+      "clientErrors": "Local Client Errors"
+    },
+    "filters": {
+      "searchPlaceholder": "Search error message, Request ID, route, action, or module…",
+      "allLevels": "All Levels",
+      "allSources": "All Sources",
+      "allCategories": "All Categories",
+      "refresh": "Refresh",
+      "exportJson": "Export Bundle",
+      "copySummary": "Copy Summary",
+      "copied": "Copied",
+      "cleanup": "Clean Up",
+      "clearClient": "Clear Local Cache"
+    },
+    "levels": {
+      "fatal": "Fatal",
+      "error": "Error",
+      "warn": "Warn",
+      "info": "Info"
+    },
+    "sources": {
+      "http": "Server API",
+      "server_console": "Server Console",
+      "client": "Client Report",
+      "system": "System",
+      "api_error": "API Request Error",
+      "window_error": "Window Script Error",
+      "unhandled_rejection": "Unhandled Rejection",
+      "react_boundary": "UI Render Error"
+    },
+    "categories": {
+      "auth": "Auth & Security",
+      "note": "Notes",
+      "note_transfer": "Transfer",
+      "notebook": "Notebooks",
+      "notebook_publication": "Publications",
+      "tag": "Tags",
+      "task": "Tasks",
+      "share": "Shares",
+      "ai": "AI",
+      "plugin": "Plugins",
+      "system": "System"
+    },
+    "item": {
+      "requestId": "Request ID",
+      "route": "Route",
+      "status": "Status",
+      "module": "Module",
+      "actor": "User",
+      "systemActor": "System",
+      "target": "Target",
+      "ip": "IP",
+      "userAgent": "User Agent",
+      "details": "Details",
+      "copyEntry": "Copy Entry",
+      "expand": "Show Details",
+      "collapse": "Hide Details",
+      "reportToServer": "Sync to Server",
+      "reported": "Synced"
+    },
+    "empty": {
+      "errors": "No error logs found. Everything looks healthy.",
+      "operations": "No operation logs match the current filters.",
+      "client": "No client errors captured on this device.",
+      "localOnlyHint": "Offline local mode active — showing local client errors only."
+    },
+    "pagination": {
+      "showing": "Showing {{from}}-{{to}} of {{total}}",
+      "prev": "Previous",
+      "next": "Next"
+    },
+    "cleanupDialog": {
+      "title": "Clean Up Historical Logs",
+      "description": "Delete older log records from the server database. This cannot be undone.",
+      "targetLabel": "Target",
+      "targetAll": "All (Error + Operation Logs)",
+      "targetErrors": "Error Logs Only",
+      "targetOperations": "Operation Logs Only",
+      "retentionLabel": "Retention",
+      "keep7": "Keep last 7 days",
+      "keep30": "Keep last 30 days",
+      "keep90": "Keep last 90 days",
+      "clearAll": "Clear all records",
+      "confirm": "Clean Up",
+      "cancel": "Cancel",
+      "done": "Cleaned up {{errors}} error logs and {{operations}} operation logs"
+    },
+    "feedback": {
+      "loadFailed": "Failed to load logs: {{message}}",
+      "exportSuccess": "Redacted diagnostic log bundle exported",
+      "exportFailed": "Failed to export logs: {{message}}",
+      "copySuccess": "Diagnostic summary copied to clipboard",
+      "copyFailed": "Copy failed. Please check clipboard permissions.",
+      "cleanupFailed": "Cleanup failed: {{message}}",
+      "clientCleared": "Cleared local client error cache",
+      "reportSuccess": "Client error synced to your server error logs",
+      "reportFailed": "Failed to report error: {{message}}"
+    }
+  }
+}

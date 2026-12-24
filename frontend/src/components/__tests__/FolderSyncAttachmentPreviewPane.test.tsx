@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 // @vitest-environment jsdom
 
 import React, { act } from "react";
@@ -39,7 +40,8 @@ describe("FolderSyncAttachmentPreviewPane", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     mocks.list.mockReset();
     host = document.createElement("div");
     document.body.appendChild(host);

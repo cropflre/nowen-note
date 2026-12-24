@@ -145,11 +145,11 @@ test("Extension Center installs Registry and local plugin packages for admins an
     await page.getByRole("button", { name: "Administrator actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Advanced settings", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Advanced settings", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "市场", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "来源与开发者", exact: true }).click();
-    await expect(page.getByText("Registry 来源与国内镜像", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "更新与安全", exact: true }).click();
-    await expect(page.getByRole("button", { name: "检查更新", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(市场|Market|Marketplace)$/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Sources & developers", exact: true }).click();
+    await expect(page.getByText("Registry sources and mirrors", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Updates & security", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Check for updates", exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("extension-center-advanced-settings.png") });
     await page.evaluate(() => window.dispatchEvent(new Event("nowen:close-settings")));
     await page.goBack();

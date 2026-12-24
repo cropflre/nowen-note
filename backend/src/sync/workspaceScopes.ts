@@ -4,6 +4,8 @@ import type Database from "better-sqlite3";
 import { syncReferences } from "../lib/attachmentRefs";
 import { relinkAttachmentIds } from "../lib/relinkAttachmentIds";
 import { diaryReferences } from "./diaryReferences";
+import { orderNotebooksParentsFirst } from "./notebookApply";
+import { isRootDocumentNotebookId } from "../services/knowledgeTreeRootDocuments";
 
 import { SYNC_PERSONAL_SCOPE_KEY } from "./constants";
 import type { SyncScopeDescriptor } from "./scope";
@@ -266,24 +268,67 @@ function copyWorkspaceDiaries(db: Database.Database, workspaceId: string, userId
  * 将撤权 Workspace 的本地副本复制到 Personal。原数据不删除；所有引用换新 ID，
  * 新增行由现有 Outbox 触发器作为 Personal mutation 捕获。
  */
+export interface WorkspaceCopyResult {
+  notebooks: number;
+  notes: number;
+  attachments: number;
+  tasks: number;
+  repairedLinks?: number;
+  recoveredNotes?: number;
+  alreadyCopied?: boolean;
+}
+
 export function copyWorkspaceScopeToPersonal(
   db: Database.Database,
   workspaceId: string,
   userId: string,
-): { notebooks: number; notes: number; attachments: number; tasks: number } {
+): WorkspaceCopyResult {
   const notebookMap = new Map<string, string>();
   const noteMap = new Map<string, string>();
   const tagMap = new Map<string, string>();
   const taskMap = new Map<string, string>();
-  const run = db.transaction(() => {
-    const notebooks = db.prepare("SELECT * FROM notebooks WHERE workspaceId = ? ORDER BY parentId IS NOT NULL, createdAt")
+  let repairedLinks = 0;
+  let recoveredNotes = 0;
+  const run = db.transaction((): WorkspaceCopyResult => {
+    // This explicit local recovery is only meaningful for the active profile's revoked scope.
+    // A durable transaction receipt prevents a timeout/retry from creating a second library.
+    const scope = db.prepare(`SELECT s.profileId, s.accessFingerprint, p.localUserId
+      FROM sync_workspace_scopes s JOIN sync_profiles p ON p.id=s.profileId
+      WHERE p.enabled=1 AND s.workspaceId=? AND s.accessStatus='access_revoked'`)
+      .get(workspaceId) as { profileId: string; accessFingerprint: string; localUserId: string | null } | undefined;
+    if (!scope || (scope.localUserId && scope.localUserId !== userId)) {
+      throw new Error("仅当前账号已撤权工作区的本地副本可以复制");
+    }
+    db.exec(`CREATE TABLE IF NOT EXISTS sync_workspace_copy_receipts (
+      profileId TEXT NOT NULL REFERENCES sync_profiles(id) ON DELETE CASCADE,
+      workspaceId TEXT NOT NULL, userId TEXT NOT NULL, accessFingerprint TEXT NOT NULL,
+      resultJson TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (profileId, workspaceId, userId, accessFingerprint)
+    )`);
+    const previous = db.prepare(`SELECT resultJson FROM sync_workspace_copy_receipts
+      WHERE profileId=? AND workspaceId=? AND userId=? AND accessFingerprint=?`)
+      .get(scope.profileId, workspaceId, userId, scope.accessFingerprint) as { resultJson: string } | undefined;
+    if (previous) return { ...JSON.parse(previous.resultJson), alreadyCopied: true };
+
+    const notebooks = db.prepare("SELECT * FROM notebooks WHERE workspaceId = ? ORDER BY createdAt, id")
       .all(workspaceId) as Array<Record<string, unknown>>;
     for (const row of notebooks) notebookMap.set(String(row.id), randomUUID());
-    for (const row of notebooks) {
+    const { ordered, cycleBreakers } = orderNotebooksParentsFirst(notebooks.map((payload) => ({
+      entityId: String(payload.id), payload,
+    })));
+    const copiedDeleted: Array<{ id: string; deletedAt: unknown }> = [];
+    // Parent-first, temporarily live nodes. Restore tombstones after attaching every child and note.
+    // Original rows remain intact, including corrupt/cross-scope links.
+    for (const { entityId, payload: row } of ordered) {
+      const parentId = row.parentId && row.parentId !== row.id && !cycleBreakers.has(entityId)
+        ? notebookMap.get(String(row.parentId)) ?? null : null;
+      if (row.parentId && !parentId) repairedLinks += 1;
+      const id = notebookMap.get(entityId)!;
+      const hiddenRoot = isRootDocumentNotebookId(String(row.id));
+      if (Number(row.isDeleted) === 1 && !hiddenRoot) copiedDeleted.push({ id, deletedAt: row.deletedAt ?? null });
       insertDynamic(db, "notebooks", row, {
-        id: notebookMap.get(String(row.id)), userId, workspaceId: null,
-        parentId: row.parentId ? notebookMap.get(String(row.parentId)) ?? null : null,
-        name: `${String(row.name || "工作区副本")}（本地副本）`,
+        id, userId, workspaceId: null, parentId, isDeleted: 0, deletedAt: null,
+        name: hiddenRoot ? "工作区根文档（本地副本）" : `${String(row.name || "工作区副本")}（本地副本）`,
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       });
     }
@@ -300,11 +345,20 @@ export function copyWorkspaceScopeToPersonal(
       });
     }
 
-    // 所在目录不在本次复制范围里的笔记无处安放，连同它的标签、附件一起略过。
-    const notes = (db.prepare("SELECT * FROM notes WHERE workspaceId = ? ORDER BY createdAt")
-      .all(workspaceId) as Array<Record<string, unknown>>)
-      .filter((row) => notebookMap.has(String(row.notebookId)));
-    for (const row of notes) noteMap.set(String(row.id), randomUUID());
+    const notes = db.prepare("SELECT * FROM notes WHERE workspaceId = ? ORDER BY createdAt, id")
+      .all(workspaceId) as Array<Record<string, unknown>>;
+    let recoveryNotebookId: string | null = null;
+    for (const row of notes) {
+      noteMap.set(String(row.id), randomUUID());
+      if (!notebookMap.has(String(row.notebookId))) {
+        recoveredNotes += 1;
+        if (!recoveryNotebookId) {
+          recoveryNotebookId = randomUUID();
+          db.prepare("INSERT INTO notebooks (id,userId,workspaceId,name) VALUES (?,?,NULL,?)")
+            .run(recoveryNotebookId, userId, "工作区恢复笔记（本地副本）");
+        }
+      }
+    }
 
     // 附件的新 ID 要在写笔记之前定下来：副本正文必须指向副本附件，团队那份复制后就没权限了。
     // 没下载到本机的附件没有内容可传，不复制，链接保持原样。
@@ -322,7 +376,7 @@ export function copyWorkspaceScopeToPersonal(
       const id = noteMap.get(String(row.id))!;
       const content = relink(row.content);
       insertDynamic(db, "notes", row, {
-        id, userId, notebookId: notebookMap.get(String(row.notebookId)), workspaceId: null,
+        id, userId, notebookId: notebookMap.get(String(row.notebookId)) ?? recoveryNotebookId, workspaceId: null,
         content, contentText: relink(row.contentText),
         title: `${String(row.title || "无标题笔记")}（工作区副本）`,
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
@@ -354,11 +408,15 @@ export function copyWorkspaceScopeToPersonal(
       const tasks = db.prepare("SELECT * FROM tasks WHERE workspaceId = ? ORDER BY parentId IS NOT NULL, createdAt")
         .all(workspaceId) as Array<Record<string, unknown>>;
       for (const row of tasks) taskMap.set(String(row.id), randomUUID());
-      for (const row of tasks) {
+      const { ordered: orderedTasks, cycleBreakers: taskCycles } = orderNotebooksParentsFirst(tasks.map((payload) => ({
+        entityId: String(payload.id), payload,
+      })));
+      for (const { entityId, payload: row } of orderedTasks) {
         insertDynamic(db, "tasks", row, {
-          id: taskMap.get(String(row.id)), userId, workspaceId: null,
+          id: taskMap.get(entityId), userId, workspaceId: null,
           noteId: row.noteId ? noteMap.get(String(row.noteId)) ?? null : null,
-          parentId: row.parentId ? taskMap.get(String(row.parentId)) ?? null : null,
+          parentId: row.parentId && row.parentId !== row.id && !taskCycles.has(entityId)
+            ? taskMap.get(String(row.parentId)) ?? null : null,
           createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
         });
       }
@@ -385,18 +443,21 @@ export function copyWorkspaceScopeToPersonal(
         data: relink(row.data),
       });
     }
+    for (const original of [...copiedDeleted].reverse()) {
+      db.prepare("UPDATE notebooks SET isDeleted=1, deletedAt=? WHERE id=?").run(original.deletedAt, original.id);
+    }
+    const result: WorkspaceCopyResult = {
+      notebooks: notebookMap.size + (recoveryNotebookId ? 1 : 0),
+      notes: noteMap.size,
+      attachments: attachments.length,
+      tasks: taskMap.size,
+      ...(repairedLinks ? { repairedLinks } : {}),
+      ...(recoveredNotes ? { recoveredNotes } : {}),
+    };
+    db.prepare(`INSERT INTO sync_workspace_copy_receipts
+      (profileId, workspaceId, userId, accessFingerprint, resultJson) VALUES (?,?,?,?,?)`)
+      .run(scope.profileId, workspaceId, userId, scope.accessFingerprint, JSON.stringify(result));
+    return result;
   });
-  run();
-  const attachmentCount = noteMap.size > 0
-    ? Number((db.prepare(`
-        SELECT COUNT(*) AS count FROM attachments WHERE userId = ?
-          AND noteId IN (${[...noteMap.values()].map(() => "?").join(",")})
-      `).get(userId, ...noteMap.values()) as { count: number } | undefined)?.count || 0)
-    : 0;
-  return {
-    notebooks: notebookMap.size,
-    notes: noteMap.size,
-    attachments: attachmentCount,
-    tasks: taskMap.size,
-  };
+  return run();
 }

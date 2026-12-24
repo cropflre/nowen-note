@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import appI18n from "@/i18n";
 import { createPortal } from "react-dom";
 import { formatAppDateTime } from "@/lib/dateTime";
 import {
@@ -31,6 +33,9 @@ import {
   type RoundTripImportBatchSummary,
 } from "@/lib/roundTripImportBatches";
 
+type ImportNotice = string | { message?: string; type?: string };
+type ImportConflict = { sourceId?: string; originalName?: string; importedName?: string; action?: string };
+
 function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
@@ -39,17 +44,17 @@ function formatDate(value: string | null | undefined): string {
 }
 
 function modeLabel(mode: string): string {
-  if (mode === "sync") return "安全增量同步";
-  if (mode === "merge") return "合并导入";
-  if (mode === "into-target") return "导入到目标目录";
-  return "创建独立副本";
+  if (mode === "sync") return appI18n.t("importBatchUi.sync");
+  if (mode === "merge") return appI18n.t("importBatchUi.merge");
+  if (mode === "into-target") return appI18n.t("importBatchUi.intoTarget");
+  return appI18n.t("importBatchUi.copy");
 }
 
 function statusLabel(status: RoundTripImportBatchSummary["status"]): string {
-  if (status === "completed") return "已完成";
-  if (status === "undone") return "已撤销";
-  if (status === "failed") return "失败";
-  return "执行中";
+  if (status === "completed") return appI18n.t("importBatchUi.completed");
+  if (status === "undone") return appI18n.t("importBatchUi.undone");
+  if (status === "failed") return appI18n.t("importBatchUi.failed");
+  return appI18n.t("importBatchUi.running");
 }
 
 function numeric(value: unknown): number {
@@ -58,6 +63,7 @@ function numeric(value: unknown): number {
 }
 
 function HistoryButtonBridge() {
+  const { t } = useTranslation();
   const [mount, setMount] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -94,10 +100,10 @@ function HistoryButtonBridge() {
       type="button"
       onClick={() => openRoundTripImportHistory()}
       className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-      title="查看最近导入记录和撤销状态"
+      title={t("importBatchUi.historyHint")}
     >
       <History size={15} />
-      <span className="hidden sm:inline">导入记录</span>
+      <span className="hidden sm:inline">{t("importBatchUi.history")}</span>
     </button>,
     mount,
   );
@@ -112,6 +118,7 @@ function BatchCenterModal({
   initialBatchId?: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [items, setItems] = useState<RoundTripImportBatchSummary[]>([]);
   const [selectedId, setSelectedId] = useState(initialBatchId || "");
   const [detail, setDetail] = useState<RoundTripImportBatchDetail | null>(null);
@@ -197,12 +204,11 @@ function BatchCenterModal({
   const handleUndo = async () => {
     if (!detail?.undo.available || undoing) return;
     const confirmed = await confirmDialog({
-      title: "撤销本次导入？",
+      title: t("importBatchUi.undoTitle"),
       description:
-        "将删除本批次创建的目录、笔记和附件，并恢复本批次同步前的内容。\n\n" +
-        "撤销前会再次校验导入后是否有新的本地修改；发现变化时会停止，不会强制覆盖。",
-      confirmText: "安全撤销",
-      cancelText: "取消",
+        t("importBatchUi.undoDescription"),
+      confirmText: t("importBatchUi.safeUndo"),
+      cancelText: t("importBatchUi.cancel"),
       danger: true,
     });
     if (!confirmed) return;
@@ -226,10 +232,10 @@ function BatchCenterModal({
 
   const counts = detail?.counts || {};
   const cards = [
-    { label: "目录", value: numeric(counts.notebooks) + numeric(counts.updatedNotebooks), icon: FolderTree },
-    { label: "笔记", value: numeric(counts.notes) + numeric(counts.updatedNotes), icon: FileArchive },
-    { label: "标签", value: numeric(counts.tags), icon: Tags },
-    { label: "附件", value: numeric(counts.attachments), icon: Paperclip },
+    { label: t("importBatchUi.folders"), value: numeric(counts.notebooks) + numeric(counts.updatedNotebooks), icon: FolderTree },
+    { label: t("importBatchUi.notes"), value: numeric(counts.notes) + numeric(counts.updatedNotes), icon: FileArchive },
+    { label: t("importBatchUi.tags"), value: numeric(counts.tags), icon: Tags },
+    { label: t("importBatchUi.attachments"), value: numeric(counts.attachments), icon: Paperclip },
   ];
 
   return createPortal(
@@ -238,19 +244,19 @@ function BatchCenterModal({
         <header className="flex items-start gap-3 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800 sm:px-5">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300"><History size={21} /></span>
           <div className="min-w-0 flex-1">
-            <h2 id="round-trip-import-history-title" className="text-base font-bold text-zinc-900 dark:text-zinc-100">导入批次记录</h2>
-            <p className="mt-0.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400">查看预检、执行结果、冲突和可撤销状态</p>
+            <h2 id="round-trip-import-history-title" className="text-base font-bold text-zinc-900 dark:text-zinc-100">{t("importBatchUi.title")}</h2>
+            <p className="mt-0.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400">{t("importBatchUi.description")}</p>
           </div>
-          <button type="button" onClick={() => void refreshList(selectedId).then((id) => void loadDetail(id))} disabled={loadingList || undoing} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" title="刷新"><RefreshCw size={17} className={loadingList ? "animate-spin" : ""} /></button>
-          <button type="button" onClick={onClose} disabled={undoing} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" aria-label="关闭导入记录"><X size={18} /></button>
+          <button type="button" onClick={() => void refreshList(selectedId).then((id) => void loadDetail(id))} disabled={loadingList || undoing} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" title={t("importBatchUi.refresh")}><RefreshCw size={17} className={loadingList ? "animate-spin" : ""} /></button>
+          <button type="button" onClick={onClose} disabled={undoing} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" aria-label={t("importBatchUi.closeHistory")}><X size={18} /></button>
         </header>
 
         <div className="grid min-h-0 flex-1 md:grid-cols-[280px_minmax(0,1fr)]">
           <aside className="max-h-56 overflow-y-auto border-b border-zinc-200 bg-zinc-50/65 p-2 dark:border-zinc-800 dark:bg-zinc-950/30 md:max-h-none md:border-b-0 md:border-r">
             {loadingList && !items.length ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-500"><Loader2 size={17} className="animate-spin" />加载记录…</div>
+              <div className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-500"><Loader2 size={17} className="animate-spin" />{t("importBatchUi.loading")}</div>
             ) : items.length === 0 ? (
-              <div className="px-3 py-8 text-center text-sm text-zinc-500">暂无 Nowen 数据包导入记录</div>
+              <div className="px-3 py-8 text-center text-sm text-zinc-500">{t("importBatchUi.empty")}</div>
             ) : items.map((item) => (
               <button
                 key={item.id}
@@ -263,16 +269,16 @@ function BatchCenterModal({
                   <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${item.status === "completed" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : item.status === "undone" ? "bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300" : item.status === "failed" ? "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300" : "bg-amber-100 text-amber-700"}`}>{statusLabel(item.status)}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-[11px] text-zinc-500"><Clock3 size={12} />{formatDate(item.completedAt || item.createdAt)}</div>
-                <div className="mt-1 text-[11px] text-zinc-400">笔记 {numeric(item.counts.notes) + numeric(item.counts.updatedNotes)} · 附件 {numeric(item.counts.attachments)}</div>
+                <div className="mt-1 text-[11px] text-zinc-400">{t("importBatchUi.summary", { notes: numeric(item.counts.notes) + numeric(item.counts.updatedNotes), attachments: numeric(item.counts.attachments) })}</div>
               </button>
             ))}
           </aside>
 
           <main className="min-h-0 overflow-y-auto px-4 py-4 sm:px-5">
             {loadingDetail ? (
-              <div className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-500"><Loader2 size={18} className="animate-spin" />读取批次报告…</div>
+              <div className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-500"><Loader2 size={18} className="animate-spin" />{t("importBatchUi.loadingDetail")}</div>
             ) : !detail ? (
-              <div className="py-16 text-center text-sm text-zinc-500">选择一条导入记录查看详情</div>
+              <div className="py-16 text-center text-sm text-zinc-500">{t("importBatchUi.chooseBatch")}</div>
             ) : (
               <div className="space-y-4">
                 <section className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-3 dark:border-zinc-800 dark:bg-zinc-950/30">
@@ -282,10 +288,10 @@ function BatchCenterModal({
                     <span className="text-xs text-zinc-500">{formatDate(detail.completedAt || detail.createdAt)}</span>
                   </div>
                   <div className="mt-2 grid gap-1 text-xs text-zinc-500 sm:grid-cols-2">
-                    <p>数据包：{detail.packageKind === "markdown" ? "Markdown 往返包" : "Nowen 无损包"}</p>
-                    <p className="truncate" title={detail.sourceInstanceId || ""}>来源实例：{detail.sourceInstanceId || "未记录"}</p>
-                    <p>目标空间：{detail.workspaceId || "个人空间"}</p>
-                    <p>导出批次：{detail.sourceExportBatchId || "未记录"}</p>
+                    <p>{t("importBatchUi.package", { value: detail.packageKind === "markdown" ? t("importBatchUi.markdownPackage") : t("importBatchUi.losslessPackage") })}</p>
+                    <p className="truncate" title={detail.sourceInstanceId || ""}>{t("importBatchUi.source", { value: detail.sourceInstanceId || t("importBatchUi.unknown") })}</p>
+                    <p>{t("importBatchUi.target", { value: detail.workspaceId || t("importBatchUi.personal") })}</p>
+                    <p>{t("importBatchUi.exportBatch", { value: detail.sourceExportBatchId || t("importBatchUi.unknown") })}</p>
                   </div>
                 </section>
 
@@ -297,23 +303,23 @@ function BatchCenterModal({
                   <div className="flex items-start gap-2">
                     {detail.status === "undone" ? <ArchiveRestore size={17} className="mt-0.5 shrink-0 text-emerald-600" /> : detail.undo.available ? <ShieldCheck size={17} className="mt-0.5 shrink-0 text-blue-600" /> : <ShieldAlert size={17} className="mt-0.5 shrink-0 text-zinc-400" />}
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{detail.status === "undone" ? "本批次已安全撤销" : detail.undo.available ? "可安全撤销本次导入" : "当前不可撤销"}</h3>
-                      <p className="mt-1 text-[11px] leading-5 text-zinc-500">{detail.status === "undone" ? `撤销时间：${formatDate(detail.undoneAt)}` : detail.undo.available ? `撤销窗口截止：${formatDate(detail.undo.expiresAt)}。执行前会校验导入后的本地修改。` : detail.undo.reason || detail.undo.error || "没有完整撤销快照。"}</p>
+                      <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{detail.status === "undone" ? t("importBatchUi.undoneTitle") : detail.undo.available ? t("importBatchUi.canUndo") : t("importBatchUi.cannotUndo")}</h3>
+                      <p className="mt-1 text-[11px] leading-5 text-zinc-500">{detail.status === "undone" ? t("importBatchUi.undoneAt", { date: formatDate(detail.undoneAt) }) : detail.undo.available ? t("importBatchUi.undoUntil", { date: formatDate(detail.undo.expiresAt) }) : detail.undo.reason || detail.undo.error || t("importBatchUi.noSnapshot")}</p>
                     </div>
-                    {detail.undo.available && <button type="button" onClick={handleUndo} disabled={undoing} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50">{undoing ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />}撤销本次导入</button>}
+                    {detail.undo.available && <button type="button" onClick={handleUndo} disabled={undoing} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50">{undoing ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />}{t("importBatchUi.undo")}</button>}
                   </div>
                 </section>
 
                 {(error || undoConflicts.length > 0) && <section className="rounded-xl border border-red-200 bg-red-50/55 p-3 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-500/5 dark:text-red-300"><p className="font-semibold">{error}</p>{undoConflicts.length > 0 && <div className="mt-2 max-h-36 space-y-1 overflow-y-auto">{undoConflicts.map((item, index) => <p key={`${item}-${index}`}>• {item}</p>)}</div>}</section>}
 
                 <section className={`rounded-xl border p-3 ${errors.length ? "border-red-200 bg-red-50/40 dark:border-red-900/50 dark:bg-red-500/5" : warnings.length ? "border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-500/5" : "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-500/5"}`}>
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">{errors.length ? <AlertTriangle size={15} className="text-red-600" /> : <CheckCircle2 size={15} className="text-emerald-600" />}执行结果 · 错误 {errors.length} · 警告 {warnings.length}</h3>
-                  {errors.length || warnings.length ? <div className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px] leading-5 text-zinc-600 dark:text-zinc-300">{errors.map((item: any, index) => <p key={`e-${index}`}>• {typeof item === "string" ? item : item?.message || JSON.stringify(item)}</p>)}{warnings.map((item: any, index) => <p key={`w-${index}`}>• {typeof item === "string" ? item : item?.message || item?.type || JSON.stringify(item)}</p>)}</div> : <p className="mt-1 text-[11px] text-zinc-500">导入过程未报告错误或警告。</p>}
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">{errors.length ? <AlertTriangle size={15} className="text-red-600" /> : <CheckCircle2 size={15} className="text-emerald-600" />}{t("importBatchUi.results", { errors: errors.length, warnings: warnings.length })}</h3>
+                  {errors.length || warnings.length ? <div className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px] leading-5 text-zinc-600 dark:text-zinc-300">{errors.map((item: ImportNotice, index) => <p key={`e-${index}`}>• {typeof item === "string" ? item : item?.message || JSON.stringify(item)}</p>)}{warnings.map((item: ImportNotice, index) => <p key={`w-${index}`}>• {typeof item === "string" ? item : item?.message || item?.type || JSON.stringify(item)}</p>)}</div> : <p className="mt-1 text-[11px] text-zinc-500">{t("importBatchUi.noErrors")}</p>}
                 </section>
 
                 <section className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">变更与冲突 · {conflicts.length}</h3>
-                  {conflicts.length ? <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">{conflicts.map((item: any, index) => <div key={`${item?.sourceId || index}-${index}`} className="rounded-lg bg-zinc-50 px-2.5 py-2 text-[11px] text-zinc-600 dark:bg-zinc-950/45 dark:text-zinc-300"><div className="flex flex-wrap items-center gap-1.5"><span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-zinc-700">{item?.action || "change"}</span><span className="font-medium">{item?.originalName || item?.sourceId || "资源"}</span>{item?.importedName && item.importedName !== item.originalName && <span>→ {item.importedName}</span>}</div></div>)}</div> : <p className="mt-1 text-[11px] text-zinc-500">没有需要展示的重命名、同步更新或本地冲突。</p>}
+                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t("importBatchUi.conflicts", { count: conflicts.length })}</h3>
+                  {conflicts.length ? <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">{conflicts.map((item: ImportConflict, index) => <div key={`${item?.sourceId || index}-${index}`} className="rounded-lg bg-zinc-50 px-2.5 py-2 text-[11px] text-zinc-600 dark:bg-zinc-950/45 dark:text-zinc-300"><div className="flex flex-wrap items-center gap-1.5"><span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-zinc-700">{item?.action || t("importBatchUi.change")}</span><span className="font-medium">{item?.originalName || item?.sourceId || t("importBatchUi.resource")}</span>{item?.importedName && item.importedName !== item.originalName && <span>→ {item.importedName}</span>}</div></div>)}</div> : <p className="mt-1 text-[11px] text-zinc-500">{t("importBatchUi.noConflicts")}</p>}
                 </section>
               </div>
             )}
@@ -321,7 +327,7 @@ function BatchCenterModal({
         </div>
 
         <footer className="flex shrink-0 justify-end border-t border-zinc-200 px-4 pt-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] dark:border-zinc-800 sm:px-5 sm:pb-4">
-          <button type="button" onClick={onClose} disabled={undoing} className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">关闭</button>
+          <button type="button" onClick={onClose} disabled={undoing} className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">{t("importBatchUi.close")}</button>
         </footer>
       </div>
     </div>,

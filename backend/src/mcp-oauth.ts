@@ -16,6 +16,10 @@ function configuredGeminiCallback(): string | undefined {
     ? redirect : undefined;
 }
 
+export function isGeminiOAuthConfigured(): boolean {
+  return configuredGeminiCallback() !== undefined;
+}
+
 function clientName(redirect: string): "ChatGPT" | "Gemini" {
   return redirect === chatGptCallback ? "ChatGPT" : "Gemini";
 }
@@ -42,12 +46,12 @@ function initTables() {
     CREATE TABLE IF NOT EXISTS mcp_oauth_codes (
       hash TEXT PRIMARY KEY, clientId TEXT NOT NULL, resource TEXT NOT NULL, challenge TEXT NOT NULL,
       userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, userVersion INTEGER NOT NULL,
-      books TEXT NOT NULL, expires INTEGER NOT NULL
+      books TEXT NOT NULL, expires INTEGER NOT NULL, extendedRead INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS mcp_oauth_code_expiry ON mcp_oauth_codes(expires);
     CREATE TABLE IF NOT EXISTS mcp_oauth_grants (
       tokenId TEXT PRIMARY KEY REFERENCES api_tokens(id) ON DELETE CASCADE,
-      clientId TEXT NOT NULL, resource TEXT NOT NULL, userVersion INTEGER NOT NULL, accessExpires INTEGER NOT NULL
+      clientId TEXT NOT NULL, resource TEXT NOT NULL, userVersion INTEGER NOT NULL, accessExpires INTEGER NOT NULL, extendedRead INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS mcp_oauth_refresh (
       hash TEXT PRIMARY KEY, tokenId TEXT NOT NULL REFERENCES mcp_oauth_grants(tokenId) ON DELETE CASCADE,
@@ -55,6 +59,15 @@ function initTables() {
     );
     CREATE INDEX IF NOT EXISTS mcp_oauth_refresh_grant ON mcp_oauth_refresh(tokenId);
   `);
+  // Upgrade existing installations without broadening any outstanding codes or grants.
+  // Keep the privilege in the OAuth grant, not in mutable or public PAT scopes.
+  for (const table of ["mcp_oauth_codes", "mcp_oauth_grants"] as const) {
+    const db = getDb();
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!columns.some(column => column.name === "extendedRead")) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN extendedRead INTEGER NOT NULL DEFAULT 0`);
+    }
+  }
 }
 
 // Authenticate each public registration against its exact redirect URI; no anonymous registrations are stored.
@@ -103,6 +116,7 @@ const consentSchema = z.object({
   request: z.string().max(8192), userId: z.string(), approved: z.boolean(),
   writableIds: z.array(z.string().min(1).max(256)).max(500),
   notebookIds: z.array(z.string().min(1).max(256)).max(500),
+  extendedRead: z.boolean().default(false),
 });
 
 // Mounted behind the normal session middleware, never behind a public login or password form.
@@ -114,7 +128,7 @@ export function consentHandler(getService: GetService): MiddlewareHandler {
     if (!service || !userId || c.req.header("X-Auth-Mode") === "api-token" ||
         c.req.header("Origin") !== service.origin || !matchesHost(c, service) ||
         !parsed.success || parsed.data.userId !== userId) return c.json({ error: "access_denied" }, 403);
-    const { request, approved, writableIds, notebookIds } = parsed.data;
+    const { request, approved, writableIds, notebookIds, extendedRead } = parsed.data;
     const auth = authorization(request, service);
     if (!auth) return c.json({ error: "invalid_request" }, 400);
     const url = new URL(auth.callback);
@@ -143,9 +157,9 @@ export function consentHandler(getService: GetService): MiddlewareHandler {
     db.prepare(`DELETE FROM mcp_oauth_grants WHERE tokenId IN (
       SELECT id FROM api_tokens WHERE revokedAt IS NOT NULL OR expiresAt<=?
     )`).run(new Date().toISOString());
-    db.prepare(`INSERT INTO mcp_oauth_codes(hash,clientId,resource,challenge,userId,userVersion,books,expires)
-      VALUES (?,?,?,?,?,?,?,?)`).run(hashApiToken(code), auth.id, service.resource, auth.challenge, userId,
-        user.tokenVersion, JSON.stringify(books), Date.now() + 120_000);
+    db.prepare(`INSERT INTO mcp_oauth_codes(hash,clientId,resource,challenge,userId,userVersion,books,expires,extendedRead)
+      VALUES (?,?,?,?,?,?,?,?,?)`).run(hashApiToken(code), auth.id, service.resource, auth.challenge, userId,
+        user.tokenVersion, JSON.stringify(books), Date.now() + 120_000, extendedRead ? 1 : 0);
     url.searchParams.set("code", code);
     return c.json({ redirect: url.href });
   };
@@ -163,10 +177,10 @@ function redeemCode(p: URLSearchParams, service: Service, client: string) {
   if (!callback || !/^[a-zA-Z0-9._~-]{43,128}$/.test(verifier) || p.get("redirect_uri") !== callback || !validResource(p, service, callback)) return;
   const db = getDb();
   const hash = hashApiToken(p.get("code") || "");
-  const code = db.prepare(`SELECT c.userId,c.userVersion,c.books FROM mcp_oauth_codes c JOIN users u ON c.userId=u.id
+  const code = db.prepare(`SELECT c.userId,c.userVersion,c.books,c.extendedRead FROM mcp_oauth_codes c JOIN users u ON c.userId=u.id
     WHERE c.hash=? AND c.expires>? AND c.clientId=? AND c.resource=? AND c.challenge=?
       AND u.isDisabled=0 AND u.tokenVersion=c.userVersion`).get(hash, Date.now(), client, service.resource,
-    createHash("sha256").update(verifier).digest("base64url")) as {userId:string; userVersion:number; books:string} | undefined;
+    createHash("sha256").update(verifier).digest("base64url")) as {userId:string; userVersion:number; books:string; extendedRead:number} | undefined;
   if (!code) return;
   db.prepare("DELETE FROM mcp_oauth_codes WHERE hash=?").run(hash);
   const books = JSON.parse(code.books) as {id:string; write:boolean}[];
@@ -180,9 +194,9 @@ function redeemCode(p: URLSearchParams, service: Service, client: string) {
       JSON.stringify(write ? writeScopes : readScopes), expires);
   const insert = db.prepare("INSERT INTO api_token_resources(id,tokenId,resourceId,permission) VALUES (?,?,?,?)");
   for (const book of books) insert.run(randomUUID(), id, book.id, book.write ? "write" : "read");
-  db.prepare(`INSERT INTO mcp_oauth_grants(tokenId,clientId,resource,userVersion,accessExpires)
-    VALUES (?,?,?,?,0)`).run(id, client, service.resource, code.userVersion);
-  logAudit(code.userId, "system", "mcp_oauth_authorized", { write, notebookCount: books.length },
+  db.prepare(`INSERT INTO mcp_oauth_grants(tokenId,clientId,resource,userVersion,accessExpires,extendedRead)
+    VALUES (?,?,?,?,0,?)`).run(id, client, service.resource, code.userVersion, code.extendedRead === 1 ? 1 : 0);
+  logAudit(code.userId, "system", "mcp_oauth_authorized", { write, extendedRead: code.extendedRead === 1, notebookCount: books.length },
     { targetType: "api_token", targetId: id });
   return id;
 }
@@ -221,17 +235,19 @@ function exchange(p: URLSearchParams, service: Service) {
   }).immediate();
 }
 
-export function resolveOAuthAccess(raw: string, service: Service | null): ResolvedApiToken | null {
+export type ResolvedMcpOAuthAccess = ResolvedApiToken & { extendedRead: boolean };
+
+export function resolveOAuthAccess(raw: string, service: Service | null): ResolvedMcpOAuthAccess | null {
   if (!service || !/^nko_[\w-]{43}$/.test(raw)) return null;
   const db = getDb();
-  const row = db.prepare(`SELECT t.id,t.userId,t.scopes,g.clientId FROM api_tokens t JOIN mcp_oauth_grants g ON g.tokenId=t.id
+  const row = db.prepare(`SELECT t.id,t.userId,t.scopes,g.clientId,g.extendedRead FROM api_tokens t JOIN mcp_oauth_grants g ON g.tokenId=t.id
     JOIN users u ON u.id=t.userId WHERE t.tokenHash=? AND g.resource=? AND g.accessExpires>?
     AND t.revokedAt IS NULL AND t.expiresAt>? AND t.resourceMode='restricted' AND u.isDisabled=0 AND u.tokenVersion=g.userVersion`)
-    .get(hashApiToken(raw), service.resource, Date.now(), new Date().toISOString()) as {id:string;userId:string;scopes:string;clientId:string} | undefined;
+    .get(hashApiToken(raw), service.resource, Date.now(), new Date().toISOString()) as {id:string;userId:string;scopes:string;clientId:string;extendedRead:number} | undefined;
   if (!row || !registeredCallback(service.origin, row.clientId)) return null;
   recordTokenUsage(db, row.id);
   db.prepare("UPDATE api_tokens SET lastUsedAt=datetime('now') WHERE id=? AND (lastUsedAt IS NULL OR lastUsedAt<datetime('now','-1 minute'))").run(row.id);
-  return { tokenId: row.id, userId: row.userId, scopes: JSON.parse(row.scopes), resourceMode: "restricted" };
+  return { tokenId: row.id, userId: row.userId, scopes: JSON.parse(row.scopes), resourceMode: "restricted", extendedRead: row.extendedRead === 1 };
 }
 
 function matchesHost(c: Context, service: Service) {

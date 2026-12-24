@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 /**
  * Editor panels of API V4 plugins (ui.registerEditorSidebar). Like NovelStudioHost, the open panel lives above the editor
  * and only places its DOM into a slot inside it: the editor is rebuilt on every note switch, the panel is not, so its
@@ -24,6 +25,7 @@ interface HostValue {
 const HostContext = createContext<HostValue | null>(null);
 
 export function PluginEditorSidebarHost({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation();
   const [container] = useState(() => {
     const element = document.createElement("div");
     element.style.display = "contents";
@@ -53,7 +55,7 @@ export function PluginEditorSidebarHost({ children }: { children: React.ReactNod
         <header className="flex shrink-0 items-center gap-2 px-4 pb-1 pt-3">
           <PluginIcon icon={panel.icon} />
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{panel.title}</h2>
-          <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="关闭" onClick={close}><X size={14} /></Button>
+          <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={t("remainingAiUi.close")} onClick={close}><X size={14} /></Button>
         </header>
         <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
           <PluginView pluginId={panel.pluginId} renderer={panel.render} props={props} resetKey={panel.key} />

@@ -2,6 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import i18n from "@/i18n";
 import FolderPasswordDialog from "@/components/FolderPasswordDialog";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 
@@ -30,7 +31,8 @@ function setInputValue(input: HTMLInputElement, value: string) {
 describe("FolderPasswordDialog", () => {
   let root: Root | null = null;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     apiMocks.removeFolderPassword.mockReset().mockResolvedValue({ success: true, isPasswordProtected: false });
     apiMocks.setFolderPassword.mockReset();
     apiMocks.unlockFolder.mockReset();

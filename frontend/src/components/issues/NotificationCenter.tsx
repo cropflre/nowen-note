@@ -153,7 +153,7 @@ export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpen
       <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-app-border/75 bg-app-surface/55 p-3 backdrop-blur-sm">
         <button className={buttonClass} disabled={loading} aria-pressed={!unreadOnly && !directOnly} onClick={() => { setUnreadOnly(false); setDirectOnly(false); }}>{t("notificationCenter.all")}</button>
         <button className={buttonClass} disabled={loading} aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>{t("notificationCenter.unread")}</button>
-        <button className={buttonClass} disabled={loading} aria-pressed={directOnly} onClick={() => setDirectOnly((v) => !v)}>@提及与指派</button>
+        <button className={buttonClass} disabled={loading} aria-pressed={directOnly} onClick={() => setDirectOnly((v) => !v)}>{t("editorTaskAudit.notificationCenter1")}</button>
         <button className={buttonClass} disabled={loading} onClick={() => setRevision((value) => value + 1)}>{t("issues.refresh")}</button>
         <button className={buttonClass} onClick={() => { setOpen(false); openCommentCenter(); }}>{t("commentCenter.title")}</button>
         <button className={buttonClass} disabled={loading || data.unreadCount === 0} onClick={() => void run(() => api.notifications.readAll())}>{t("notificationCenter.readAll")}</button>
@@ -165,10 +165,10 @@ export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpen
           <p className="flex items-center gap-1.5 text-xs tabular-nums text-tx-tertiary">
             <span>{notification.workspaceName || t("commentCenter.personal")} · {formatAppDateTime(notification.createdAt)}</span>
             {(notification.type === "issue_mentioned" || notification.type === "note_comment_mentioned") && (
-              <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">@提及你</span>
+              <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">{t("editorTaskAudit.notificationCenter2")}</span>
             )}
             {notification.type === "task_assigned" && (
-              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">任务指派</span>
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">{t("editorTaskAudit.notificationCenter3")}</span>
             )}
             {!notification.readAt && <span className="ml-auto text-indigo-500">●</span>}
           </p>

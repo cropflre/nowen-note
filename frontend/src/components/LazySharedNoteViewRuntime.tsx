@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { useTranslation } from "react-i18next";
 import LazyWorkspaceFallback from "./LazyWorkspaceFallback";
 
 const LazySharedNoteView = React.lazy(() => import("./SharedNoteCommentDisplayRuntime"));
@@ -8,8 +9,9 @@ interface LazySharedNoteViewRuntimeProps {
 }
 
 export default function LazySharedNoteViewRuntime({ shareToken }: LazySharedNoteViewRuntimeProps) {
+  const { t } = useTranslation();
   return (
-    <Suspense fallback={<LazyWorkspaceFallback label="正在加载分享内容…" />}>
+    <Suspense fallback={<LazyWorkspaceFallback label={t("sharedReader.loading")} />}>
       <LazySharedNoteView shareToken={shareToken} />
     </Suspense>
   );

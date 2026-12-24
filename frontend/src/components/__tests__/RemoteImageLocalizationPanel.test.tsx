@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -10,9 +11,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/store/AppContext", () => ({
   useApp: () => ({ state: { activeNote: null, notes: [], notebooks: [] } }),
   useAppActions: () => mocks.actions,
-}));
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ i18n: { language: "zh-CN" }, t: (_key: string, options: { defaultValue: string }) => options.defaultValue }),
 }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn() } }));
 vi.mock("@/lib/api", () => ({ api: { getNote: vi.fn() } }));
@@ -35,7 +33,8 @@ async function click(label: string) {
   expect(button, label).toBeTruthy();
   await act(async () => button!.click());
 }
-beforeEach(() => {
+beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
   mocks.listJobs.mockResolvedValue({ jobs: [] });

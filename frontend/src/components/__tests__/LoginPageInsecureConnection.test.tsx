@@ -5,7 +5,7 @@ import LoginPage from "../LoginPage";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/hooks/useSiteSettings", () => ({
   useSiteSettings: () => ({ siteConfig: { title: "nowen-note", favicon: "", icpBeian: "" } }),
 }));

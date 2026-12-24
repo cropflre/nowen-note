@@ -30,8 +30,7 @@ export default function ReadAloudBar({
   contentText,
   onClose,
 }: ReadAloudBarProps) {
-  const { i18n } = useTranslation();
-  const isZh = (i18n.resolvedLanguage || i18n.language || "zh").toLowerCase().startsWith("zh");
+  const { t } = useTranslation();
 
   const [segments, setSegments] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
@@ -107,13 +106,13 @@ export default function ReadAloudBar({
       return;
     }
     if (!isReadAloudSupported()) {
-      toast.error(isZh ? "当前浏览器或设备不支持系统语音朗读" : "Speech synthesis is not supported on this device");
+      toast.error(t("editorTaskAudit.readAloudBar6"));
       onClose();
       return;
     }
     const nextSegments = extractReadableSegments(title, contentText);
     if (nextSegments.length === 0) {
-      toast.info(isZh ? "当前文档没有可朗读的正文内容" : "No readable text found in this note");
+      toast.info(t("editorTaskAudit.readAloudBar5"));
       onClose();
       return;
     }
@@ -167,7 +166,7 @@ export default function ReadAloudBar({
   return (
     <div
       role="region"
-      aria-label={isZh ? "语音朗读控制条" : "Read aloud controls"}
+      aria-label={t("editorTaskAudit.readAloudBar9")}
       className="fixed bottom-4 left-1/2 z-[75] flex w-[min(92vw,520px)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-app-border bg-app-elevated/95 px-3 py-2 shadow-xl backdrop-blur-md"
     >
       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-accent-primary/12 text-accent-primary">
@@ -186,8 +185,8 @@ export default function ReadAloudBar({
           type="button"
           onClick={() => speakAt(Math.max(0, index - 1))}
           disabled={index <= 0}
-          title={isZh ? "上一句" : "Previous"}
-          aria-label={isZh ? "上一句" : "Previous"}
+          title={t("editorTaskAudit.readAloudBar1")}
+          aria-label={t("editorTaskAudit.readAloudBar1")}
           className="rounded-lg p-1.5 text-tx-secondary hover:bg-app-hover hover:text-tx-primary disabled:opacity-35"
         >
           <SkipBack size={14} />
@@ -195,8 +194,8 @@ export default function ReadAloudBar({
         <button
           type="button"
           onClick={handleTogglePlay}
-          title={playing && !paused ? (isZh ? "暂停" : "Pause") : (isZh ? "继续朗读" : "Play")}
-          aria-label={playing && !paused ? (isZh ? "暂停" : "Pause") : (isZh ? "继续朗读" : "Play")}
+          title={playing && !paused ? (t("taskUiAudit.readPause")) : (t("editorTaskAudit.readAloudBar8"))}
+          aria-label={playing && !paused ? (t("taskUiAudit.readPause")) : (t("editorTaskAudit.readAloudBar8"))}
           className="rounded-lg bg-accent-primary/12 p-1.5 text-accent-primary hover:bg-accent-primary/20"
         >
           {playing && !paused ? <Pause size={14} /> : <Play size={14} />}
@@ -205,8 +204,8 @@ export default function ReadAloudBar({
           type="button"
           onClick={() => speakAt(Math.min(segments.length - 1, index + 1))}
           disabled={index >= segments.length - 1}
-          title={isZh ? "下一句" : "Next"}
-          aria-label={isZh ? "下一句" : "Next"}
+          title={t("editorTaskAudit.readAloudBar2")}
+          aria-label={t("editorTaskAudit.readAloudBar2")}
           className="rounded-lg p-1.5 text-tx-secondary hover:bg-app-hover hover:text-tx-primary disabled:opacity-35"
         >
           <SkipForward size={14} />
@@ -214,7 +213,7 @@ export default function ReadAloudBar({
         <button
           type="button"
           onClick={handleCycleRate}
-          title={isZh ? "切换语速" : "Change speed"}
+          title={t("editorTaskAudit.readAloudBar4")}
           className="rounded-lg px-1.5 py-1 text-[11px] font-mono font-medium text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
         >
           {rate}x
@@ -225,8 +224,8 @@ export default function ReadAloudBar({
             stopSpeech();
             onClose();
           }}
-          title={isZh ? "停止朗读" : "Stop"}
-          aria-label={isZh ? "停止朗读" : "Stop"}
+          title={t("editorTaskAudit.readAloudBar3")}
+          aria-label={t("editorTaskAudit.readAloudBar3")}
           className="rounded-lg p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
         >
           <X size={14} />

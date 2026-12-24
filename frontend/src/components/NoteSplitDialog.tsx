@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AlertTriangle, CheckSquare, FileText, Loader2, RotateCcw, Scissors, Square, X } from "lucide-react";
 
 import { api } from "@/lib/api";
@@ -46,6 +47,7 @@ export default function NoteSplitDialog({
   onClose,
   onApplied,
 }: NoteSplitDialogProps) {
+  const { t, i18n } = useTranslation();
   const [freshNote, setFreshNote] = useState<Note | null>(null);
   const [headingLevel, setHeadingLevel] = useState<NoteSplitHeadingLevel>(preferredLevel);
   const [preservePreamble, setPreservePreamble] = useState(true);
@@ -78,12 +80,12 @@ export default function NoteSplitDialog({
       .then((latest) => {
         if (cancelled) return;
         if (latest.contentFormat !== "markdown" && latest.contentFormat !== "tiptap-json") {
-          throw new Error("当前笔记格式不支持按标题拆分");
+          throw new Error(t("noteSplit.unsupported"));
         }
         setFreshNote(latest);
       })
       .catch((reason) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : "无法读取最新笔记内容");
+        if (!cancelled) setError(reason instanceof Error ? reason.message : t("noteSplit.readFailed"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -173,7 +175,7 @@ export default function NoteSplitDialog({
         setBlockLinkRiskCount(reason.blockLinkCount || 0);
         setError(null);
       } else {
-        setError(reason instanceof Error ? reason.message : "拆分失败，原笔记未被修改");
+        setError(reason instanceof Error ? reason.message : t("noteSplit.splitFailed"));
       }
     } finally {
       setSubmitting(false);
@@ -189,7 +191,7 @@ export default function NoteSplitDialog({
       onApplied(undone.sourceNote);
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "撤销失败");
+      setError(reason instanceof Error ? reason.message : t("noteSplit.undoFailed"));
     } finally {
       setUndoing(false);
     }
@@ -208,12 +210,12 @@ export default function NoteSplitDialog({
             <Scissors size={18} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 id="note-split-title" className="truncate text-base font-semibold text-tx-primary">按标题拆分笔记</h2>
+            <h2 id="note-split-title" className="truncate text-base font-semibold text-tx-primary">{t("noteSplit.title")}</h2>
             <p className="mt-0.5 text-xs text-tx-tertiary">
-              {isRichText ? "富文本按顶层标题切分，嵌套标题不会成为边界。" : "勾选要独立成篇的章节；未选择章节继续保留在原笔记中。"}
+              {isRichText ? t("noteSplit.richDesc") : t("noteSplit.markdownDesc")}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-2 text-tx-tertiary hover:bg-app-hover" aria-label="关闭">
+          <button type="button" onClick={onClose} className="rounded-lg p-2 text-tx-tertiary hover:bg-app-hover" aria-label={t("noteSplit.close")}>
             <X size={17} />
           </button>
         </div>
@@ -222,22 +224,22 @@ export default function NoteSplitDialog({
           {loading ? (
             <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-tx-tertiary">
               <Loader2 size={17} className="animate-spin" />
-              正在保存并读取最新内容…
+              {t("noteSplit.loading")}
             </div>
           ) : result ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-300">
-                <div className="font-semibold">拆分完成</div>
+                <div className="font-semibold">{t("noteSplit.done")}</div>
                 <div className="mt-1 text-sm">
-                  已创建 {result.createdNotes.length} 篇章节笔记。
+                  {t("noteSplit.created", { count: result.createdNotes.length })}
                   {result.retainedSectionCount > 0
-                    ? `另有 ${result.retainedSectionCount} 个章节继续保留在原笔记中。`
-                    : "原笔记已转换为目录页。"}
+                    ? t("noteSplit.retained", { count: result.retainedSectionCount })
+                    : t("noteSplit.directory")}
                 </div>
               </div>
               {Boolean(result.blockLinkWarningCount) && (
                 <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-800 dark:text-amber-200">
-                  本次拆分包含 {result.blockLinkWarningCount} 个已确认的外部 Block 引用。旧链接仍指向原笔记，后续可从新章节重新复制链接。
+                  {t("noteSplit.resultWarning", { count: result.blockLinkWarningCount })}
                 </div>
               )}
               <div className="max-h-72 space-y-2 overflow-y-auto rounded-xl border border-app-border bg-app-bg/40 p-3">
@@ -250,14 +252,14 @@ export default function NoteSplitDialog({
                 ))}
               </div>
               <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-800 dark:text-amber-200">
-                只有原笔记和新章节都未继续编辑、且章节没有新增附件时，才能自动撤销。原始正文始终保存在版本历史和拆分记录中。
+                {t("noteSplit.undoWarning")}
               </div>
             </div>
           ) : (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-tx-secondary">拆分层级</label>
+                  <label className="mb-1.5 block text-xs font-medium text-tx-secondary">{t("noteSplit.level")}</label>
                   <div className="flex rounded-lg border border-app-border bg-app-bg p-1">
                     {([1, 2] as const).map((level) => (
                       <button
@@ -271,13 +273,13 @@ export default function NoteSplitDialog({
                             : "text-tx-tertiary hover:bg-app-hover hover:text-tx-secondary",
                         )}
                       >
-                        H{level} · {previews[level].sections.length} 节
+                        {t("noteSplit.levelCount", { level, count: previews[level].sections.length })}
                       </button>
                     ))}
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-tx-secondary">章节笔记本</label>
+                  <label className="mb-1.5 block text-xs font-medium text-tx-secondary">{t("noteSplit.targetNotebook")}</label>
                   <select
                     value={targetNotebookId || ""}
                     onChange={(event) => setTargetNotebookId(event.target.value)}
@@ -298,22 +300,22 @@ export default function NoteSplitDialog({
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="block text-sm font-medium text-tx-secondary">在原笔记中保留首个标题前的前言</span>
-                  <span className="mt-0.5 block text-xs text-tx-tertiary">前言不会复制到章节笔记，避免内容重复。</span>
+                  <span className="block text-sm font-medium text-tx-secondary">{t("noteSplit.preserve")}</span>
+                  <span className="mt-0.5 block text-xs text-tx-tertiary">{t("noteSplit.preserveDesc")}</span>
                 </span>
               </label>
 
               {preview.sections.length < 2 ? (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
                   <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                  当前 H{headingLevel} 只有 {preview.sections.length} 个可拆分标题，至少需要两个。
+                  {t("noteSplit.minSections", { level: headingLevel, count: preview.sections.length })}
                 </div>
               ) : (
                 <div>
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-tx-tertiary">
                     <span>
-                      已选择 {selectedCount}/{preview.sections.length} 篇
-                      {retainedCount > 0 ? `，保留 ${retainedCount} 篇在原笔记` : "，全部拆分"}
+                      {t("noteSplit.selection", { selected: selectedCount, total: preview.sections.length })}
+                      {retainedCount > 0 ? t("noteSplit.selectionRetained", { count: retainedCount }) : t("noteSplit.selectionAll")}
                     </span>
                     <div className="flex items-center gap-1">
                       <button
@@ -323,7 +325,7 @@ export default function NoteSplitDialog({
                         className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-app-hover disabled:opacity-40"
                       >
                         <CheckSquare size={13} />
-                        全选
+                        {t("noteSplit.selectAll")}
                       </button>
                       <button
                         type="button"
@@ -331,7 +333,7 @@ export default function NoteSplitDialog({
                         className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-app-hover"
                       >
                         <Square size={13} />
-                        反选
+                        {t("noteSplit.invert")}
                       </button>
                     </div>
                   </div>
@@ -356,7 +358,7 @@ export default function NoteSplitDialog({
                           <span className="w-7 shrink-0 text-right text-xs text-tx-tertiary">{section.index + 1}</span>
                           <FileText size={14} className="shrink-0 text-accent-primary" />
                           <span className="min-w-0 flex-1 truncate text-sm text-tx-secondary">{section.title}</span>
-                          <span className="shrink-0 text-[11px] text-tx-tertiary">{section.sourceCharacters.toLocaleString()} 字符</span>
+                          <span className="shrink-0 text-[11px] text-tx-tertiary">{t("noteSplit.characters", { count: section.sourceCharacters, replace: { count: section.sourceCharacters.toLocaleString(i18n.resolvedLanguage || i18n.language) } })}</span>
                         </label>
                       );
                     })}
@@ -364,7 +366,7 @@ export default function NoteSplitDialog({
                   {selectedCount === 0 && (
                     <div className="mt-2 flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
                       <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-                      请至少选择一个要拆分的章节。
+                      {t("noteSplit.selectAtLeastOne")}
                     </div>
                   )}
                 </div>
@@ -374,9 +376,9 @@ export default function NoteSplitDialog({
                 <div className="flex items-start gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
                   <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                   <div>
-                    <div className="font-medium">检测到 {blockLinkRiskCount} 个外部 Block 引用</div>
+                    <div className="font-medium">{t("noteSplit.riskTitle", { count: blockLinkRiskCount })}</div>
                     <div className="mt-1 text-xs leading-5">
-                      所选富文本章节被其他笔记通过块链接引用。拆分后旧链接仍指向原笔记，可能无法定位到已迁移块。再次点击确认表示接受该风险。
+                      {t("noteSplit.riskDesc")}
                     </div>
                   </div>
                 </div>
@@ -395,7 +397,7 @@ export default function NoteSplitDialog({
         <div className="flex items-center justify-end gap-2 border-t border-app-border px-5 py-3">
           {result ? (
             <>
-              <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-tx-secondary hover:bg-app-hover">完成</button>
+              <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-tx-secondary hover:bg-app-hover">{t("noteSplit.finish")}</button>
               <button
                 type="button"
                 onClick={handleUndo}
@@ -403,12 +405,12 @@ export default function NoteSplitDialog({
                 className="inline-flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-500/15 disabled:opacity-50 dark:text-amber-300"
               >
                 {undoing ? <Loader2 size={15} className="animate-spin" /> : <RotateCcw size={15} />}
-                撤销拆分
+                {t("noteSplit.undo")}
               </button>
             </>
           ) : (
             <>
-              <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-tx-secondary hover:bg-app-hover">取消</button>
+              <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-tx-secondary hover:bg-app-hover">{t("noteSplit.cancel")}</button>
               <button
                 type="button"
                 onClick={handleSplit}
@@ -419,7 +421,7 @@ export default function NoteSplitDialog({
                 )}
               >
                 {submitting ? <Loader2 size={15} className="animate-spin" /> : <Scissors size={15} />}
-                {blockLinkRiskCount > 0 ? "确认风险并继续" : `拆分所选 ${selectedCount > 0 ? selectedCount : ""} 篇`}
+                {blockLinkRiskCount > 0 ? t("noteSplit.confirmRisk") : t("noteSplit.submit", { count: selectedCount, replace: { count: selectedCount > 0 ? selectedCount : "" } })}
               </button>
             </>
           )}

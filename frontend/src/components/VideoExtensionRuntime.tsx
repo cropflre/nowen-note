@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 import React, { useCallback, useState } from "react";
 import {
   NodeViewWrapper,
@@ -62,7 +63,8 @@ function DeferredVideoPlaceholder({
   requiresInteraction: boolean;
   onLoad: () => void;
 }) {
-  const label = kind === "file" ? "视频" : `${platform === "unknown" ? "网页" : platform} 嵌入内容`;
+  const t = useAttachmentTranslator();
+  const label = kind === "file" ? t("attachmentUi.video") : t("attachmentUi.embeddedContent", { platform: platform === "unknown" ? t("attachmentUi.webPage") : platform });
   return (
     <div
       contentEditable={false}
@@ -82,11 +84,11 @@ function DeferredVideoPlaceholder({
         textAlign: "center",
       }}
     >
-      <span style={{ fontSize: 13, fontWeight: 600 }}>{label}暂未加载</span>
+      <span style={{ fontSize: 13, fontWeight: 600 }}>{t("attachmentUi.notLoaded", { label })}</span>
       <span style={{ fontSize: 11, opacity: 0.72 }}>
         {requiresInteraction
-          ? "轻量编辑模式下需手动加载，正文编辑与保存不受影响"
-          : "滚动到附近后会自动加载"}
+          ? t("attachmentUi.manualLoad")
+          : t("attachmentUi.loadNearby")}
       </span>
       <button
         type="button"
@@ -110,7 +112,7 @@ function DeferredVideoPlaceholder({
           fontSize: 12,
         }}
       >
-        立即加载
+        {t("attachmentUi.loadNow")}
       </button>
     </div>
   );
@@ -121,6 +123,7 @@ export const LazyVideoNodeView: React.FC<ReactNodeViewProps> = ({
   selected,
   deleteNode,
 }) => {
+  const t = useAttachmentTranslator();
   const src: string = node.attrs.src || "";
   const platform: VideoPlatform = node.attrs.platform || "unknown";
   const kind: VideoKind = node.attrs.kind || "iframe";
@@ -205,17 +208,17 @@ export const LazyVideoNodeView: React.FC<ReactNodeViewProps> = ({
             }}
             style={displayStyle.video}
           >
-            您的浏览器不支持 video 标签。
+            {t("attachmentUi.videoUnsupported")}
           </video>
           {(hovered || selected) && (
             <div data-video-toolbar contentEditable={false} style={toolbarOverlayStyle}>
               <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {filename}
               </span>
-              <button type="button" onClick={copyLink} style={toolbarButtonStyle}>复制</button>
-              <button type="button" onClick={() => window.open(openUrl, "_blank", "noopener,noreferrer")} style={toolbarButtonStyle}>打开</button>
-              <a href={downloadUrl} download={filename} style={toolbarButtonStyle}>下载</a>
-              <button type="button" onClick={deleteNode} style={toolbarDangerButtonStyle}>删除</button>
+              <button type="button" onClick={copyLink} style={toolbarButtonStyle}>{t("attachmentUi.copy")}</button>
+              <button type="button" onClick={() => window.open(openUrl, "_blank", "noopener,noreferrer")} style={toolbarButtonStyle}>{t("attachmentUi.open")}</button>
+              <a href={downloadUrl} download={filename} style={toolbarButtonStyle}>{t("attachmentUi.download")}</a>
+              <button type="button" onClick={deleteNode} style={toolbarDangerButtonStyle}>{t("attachmentUi.delete")}</button>
             </div>
           )}
         </>
@@ -233,7 +236,7 @@ export const LazyVideoNodeView: React.FC<ReactNodeViewProps> = ({
           {!selected && (
             <div
               style={{ position: "absolute", inset: 0, cursor: "pointer", background: "transparent" }}
-              title="单击选中，再次单击播放"
+              title={t("attachmentUi.selectThenPlay")}
             />
           )}
         </div>

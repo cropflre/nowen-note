@@ -6,6 +6,8 @@ export interface EmbeddedMcpStatus {
   enabled: boolean;
   allowWrite: boolean;
   publicUrl: string;
+  /** Whether the instance has an exact Gemini OAuth callback configured; never expose its value. */
+  geminiConfigured?: boolean;
 }
 
 export const agentsApi = {

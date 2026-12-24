@@ -3,10 +3,10 @@ import "./lib/runtimeCompatibility";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { MotionConfig } from "framer-motion";
-import { initializeMobileLocalFirstRuntime } from "./lib/mobileLocalFirstRuntime";
+import { Capacitor } from "@capacitor/core";
 import { isAndroidNativeRuntime } from "./lib/mobileLocalMode";
 import { restoreNativeActiveSession } from "./lib/nativeSessionPersistence";
-import { getNativeDatabaseOpenFailure, NativeDatabaseUpgradeRequiredError } from "./lib/nativeDatabase";
+import { getNativeDatabaseOpenFailure, NativeDatabaseUpgradeRequiredError } from "./lib/nativeRuntimeState";
 import { bootDatabaseGate, shouldConfirmHotUpdateBundle } from "./lib/hotUpdate/bootGate";
 import { initializeDesktopLocalSession } from './lib/desktopLocalSession';
 import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "./lib/desktopBridge";
@@ -300,7 +300,12 @@ function startMainApplication() {
     })
     .then(() => initializeDesktopLocalSession().catch(error => reportBootError('desktop-local-session',error,false)))
     .then(() => restoreNativeActiveSession().catch(error => reportBootError('native-session-restore',error,false)))
-    .then(() => initializeMobileLocalFirstRuntime())
+    .then(async () => {
+      // 本机库和手机同步引擎只有 App 用得到，网页和桌面不下载这部分代码。
+      if (!Capacitor.isNativePlatform()) return;
+      const { initializeMobileLocalFirstRuntime } = await import("./lib/mobileLocalFirstRuntime");
+      await initializeMobileLocalFirstRuntime();
+    })
     .then(
       () => renderEntry(),
       (error) => {

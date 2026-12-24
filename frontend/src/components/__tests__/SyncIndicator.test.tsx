@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "@/i18n/locales/en.json";
 import type { SyncStatus } from "@/store/AppContext";
 import { SyncIndicator } from "../editorPane/SyncIndicator";
 
@@ -8,7 +9,7 @@ const state = vi.hoisted(() => ({ conflict: false, android: false }));
 vi.mock("@/lib/noteSyncSafety", () => ({ hasPendingNoteSyncConflict: () => state.conflict }));
 vi.mock("@/lib/mobileLocalMode", () => ({ isAndroidNativeRuntime: () => state.android }));
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: "en" } }),
+  useTranslation: () => ({ t: (key: string) => key === "coreUiI18n.savedOnDevice" ? en.coreUiI18n.savedOnDevice : key, i18n: { resolvedLanguage: "en" } }),
 }));
 
 let host: HTMLDivElement;
@@ -56,6 +57,6 @@ describe("SyncIndicator", () => {
 
   it("keeps the Android wording: a queued change is already saved on the device", () => {
     state.android = true;
-    expect(show("queued").textContent).toContain("已保存到本机");
+    expect(show("queued").textContent).toContain("Saved on this device");
   });
 });

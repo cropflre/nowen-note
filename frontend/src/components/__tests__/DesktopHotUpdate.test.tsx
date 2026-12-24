@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
+import i18n from "@/i18n";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+await i18n.changeLanguage("zh-CN");
 import type { DesktopHotUpdateStatus } from "@/lib/desktopBridge";
 import { DesktopHotUpdateBanner } from "../DesktopHotUpdate";
 
@@ -73,4 +76,22 @@ describe("桌面热更新：立即重启", () => {
     expect(apply).toHaveBeenCalledTimes(1);
     window.removeEventListener("nowen:before-desktop-update", flushed);
   });
+});
+
+it("updates ready status and restart controls in all five languages without applying updates", async () => {
+  await act(async () => root.render(<DesktopHotUpdateBanner />));
+  const examples = [
+    ["zh-CN", "新版本 v1.6.1 已下载，重启应用后生效", "立即重启"],
+    ["zh-TW", "新版本 v1.6.1 已下載，重新啟動應用程式後生效", "立即重新啟動"],
+    ["en", "New version v1.6.1 downloaded. Restart to apply.", "Restart now"],
+    ["ja", "新バージョン v1.6.1 をダウンロードしました。再起動して適用します。", "今すぐ再起動"],
+    ["ko", "새 버전 v1.6.1 다운로드 완료. 다시 시작하여 적용하세요.", "지금 다시 시작"],
+  ];
+  for (const [locale, status, button] of examples) {
+    await act(async () => { await i18n.changeLanguage(locale); });
+    expect(host.textContent).toContain(status);
+    expect([...host.querySelectorAll("button")].some(item => item.textContent === button)).toBe(true);
+    expect(apply).not.toHaveBeenCalled();
+  }
+  await act(async () => { await i18n.changeLanguage("zh-CN"); });
 });

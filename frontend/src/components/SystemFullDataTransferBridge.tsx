@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import appI18n from "@/i18n";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -89,7 +91,7 @@ async function downloadBackup(
   });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => ({}));
-    throw createHttpRequestError(response, payload, `下载完整备份失败（HTTP ${response.status}）`);
+    throw createHttpRequestError(response, payload, appI18n.t("systemTransferUi.downloadFailed", { status: response.status }));
   }
 
   const blob = await response.blob();
@@ -202,6 +204,7 @@ function useTransferHost(): HTMLElement | null {
 }
 
 function NoticeBox({ notice }: { notice: Notice }) {
+  useTranslation();
   if (!notice) return null;
   const styles = notice.type === "success"
     ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-500/10 dark:text-emerald-300"
@@ -215,23 +218,23 @@ function NoticeBox({ notice }: { notice: Notice }) {
         <p className="break-words">{notice.text}</p>
         {notice.reference && (
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <span className="select-all break-all font-mono text-[11px]">故障编号：{notice.reference}</span>
+            <span className="select-all break-all font-mono text-[11px]">{appI18n.t("systemTransferUi.reference", { id: notice.reference })}</span>
             <button
               type="button"
               className="inline-flex items-center gap-1 rounded border border-current/20 px-2 py-0.5 hover:bg-black/5 dark:hover:bg-white/5"
-              title="复制故障编号，便于反馈问题"
+              title={appI18n.t("systemTransferUi.copyReferenceHint")}
               onClick={() => {
                 if (!navigator.clipboard?.writeText) {
-                  toast.error("浏览器不支持自动复制，请手动选择编号");
+                  toast.error(appI18n.t("systemTransferUi.copyUnsupported"));
                   return;
                 }
                 void navigator.clipboard.writeText(notice.reference || "").then(
-                  () => toast.success("故障编号已复制"),
-                  () => toast.error("复制失败，请手动选择编号"),
+                  () => toast.success(appI18n.t("systemTransferUi.referenceCopied")),
+                  () => toast.error(appI18n.t("systemTransferUi.copyFailed")),
                 );
               }}
             >
-              <Copy size={11} /> 复制编号
+              <Copy size={11} /> {appI18n.t("systemTransferUi.copyReference")}
             </button>
           </div>
         )}
@@ -241,6 +244,7 @@ function NoticeBox({ notice }: { notice: Notice }) {
 }
 
 function FullDataTransferPanel() {
+  useTranslation();
   const [busy, setBusy] = useState<Operation>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -248,18 +252,18 @@ function FullDataTransferPanel() {
   const sudoTokenRef = useRef<string | null>(null);
 
   const askPassword = useCallback(() => promptDialog({
-    title: "验证管理员身份",
-    description: "完整数据导出与恢复包含所有用户数据、账号信息和附件，请输入当前管理员密码。",
+    title: appI18n.t("systemTransferUi.verifyAdmin"),
+    description: appI18n.t("systemTransferUi.adminHint"),
     type: "password",
-    placeholder: "管理员密码",
-    confirmText: "验证",
-    cancelText: "取消",
+    placeholder: appI18n.t("systemTransferUi.adminPassword"),
+    confirmText: appI18n.t("systemTransferUi.verify"),
+    cancelText: appI18n.t("systemTransferUi.cancel"),
     danger: true,
   }), []);
 
   const handleExport = useCallback(async () => {
     setBusy("export");
-    setNotice({ type: "info", text: "正在创建数据库一致性快照并收集全部图片、附件、字体和插件…" });
+    setNotice({ type: "info", text: appI18n.t("systemTransferUi.createSnapshot") });
     try {
       const out = await withSudo(
         (sudoToken) => runFullBackupJob(
@@ -282,15 +286,15 @@ function FullDataTransferPanel() {
         out.result.size,
       );
       const text = downloaded.completed
-        ? `完整备份已下载：${downloaded.filename}（${formatBytes(downloaded.size)}）`
-        : `完整备份已开始下载：${downloaded.filename}（${formatBytes(downloaded.size)}），请在浏览器下载列表中确认完成。`;
+        ? appI18n.t("systemTransferUi.downloaded", { file: downloaded.filename, size: formatBytes(downloaded.size) })
+        : appI18n.t("systemTransferUi.downloadStarted", { file: downloaded.filename, size: formatBytes(downloaded.size) });
       setNotice({ type: downloaded.completed ? "success" : "info", text });
       toast.success(text, 5000);
     } catch (error) {
-      const failure = formatSupportError(error, "完整备份导出失败，请检查网络、磁盘空间或服务端日志");
+      const failure = formatSupportError(error, appI18n.t("systemTransferUi.exportFailureHint"));
       setNotice({
         type: "error",
-        text: `完整数据导出失败：${failure.message}`,
+        text: appI18n.t("systemTransferUi.exportFailed", { message: failure.message }),
         reference: formatSupportReference(failure) || undefined,
       });
     } finally {
@@ -303,12 +307,12 @@ function FullDataTransferPanel() {
     if (!file) return;
     if (file.size <= 0 || file.size > MAX_ARCHIVE_BYTES) {
       setSelectedFile(null);
-      setNotice({ type: "error", text: `完整备份文件必须大于 0 且不超过 ${formatBytes(MAX_ARCHIVE_BYTES)}。` });
+      setNotice({ type: "error", text: appI18n.t("systemTransferUi.invalidSize", { size: formatBytes(MAX_ARCHIVE_BYTES) }) });
       return;
     }
     if (!(await isZipFile(file))) {
       setSelectedFile(null);
-      setNotice({ type: "error", text: "请选择由 nowen-note 导出的完整备份 ZIP，旧 .data 文件不包含图片，不能在此入口恢复。" });
+      setNotice({ type: "error", text: appI18n.t("systemTransferUi.selectZipHint") });
       return;
     }
     setSelectedFile(file);
@@ -317,18 +321,17 @@ function FullDataTransferPanel() {
   const handleImport = useCallback(async () => {
     if (!selectedFile) return;
     const firstConfirm = await confirmDialog({
-      title: "导入完整系统备份？",
+      title: appI18n.t("systemTransferUi.importTitle"),
       description:
-        `文件：${selectedFile.name}\n大小：${formatBytes(selectedFile.size)}\n\n` +
-        "系统会先上传并校验备份包。真正恢复前还会展示数据库和文件数量，并自动创建当前系统的完整安全备份。",
-      confirmText: "上传并预检",
-      cancelText: "取消",
+        appI18n.t("systemTransferUi.importDialog", { file: selectedFile.name, size: formatBytes(selectedFile.size) }),
+      confirmText: appI18n.t("systemTransferUi.uploadPreflight"),
+      cancelText: appI18n.t("systemTransferUi.cancel"),
       danger: true,
     });
     if (!firstConfirm) return;
 
     setBusy("import");
-    setNotice({ type: "info", text: "正在上传并校验完整备份包…" });
+    setNotice({ type: "info", text: appI18n.t("systemTransferUi.uploadValidate") });
     try {
       const uploaded = await withSudo(
         (sudoToken) => api.backup.upload(selectedFile, sudoToken, "数据管理：外部完整数据导入"),
@@ -341,34 +344,32 @@ function FullDataTransferPanel() {
       }
       sudoTokenRef.current = uploaded.sudoToken;
       const imported = uploaded.result as BackupUploadResult;
-      if (imported.type !== "full") throw new Error("所选文件不是完整备份包");
+      if (imported.type !== "full") throw new Error(appI18n.t("systemTransferUi.notFull"));
 
       const previewResult = await api.backup.restore(imported.filename, true);
       if (!previewResult.success || !previewResult.dryRun) {
-        throw new Error(previewResult.error || "完整备份预检失败");
+        throw new Error(previewResult.error || appI18n.t("systemTransferUi.preflightFailed"));
       }
       const preview = previewResult.dryRun as RestorePreview;
       const totalClear = preview.tables.reduce((sum, row) => sum + row.willClear, 0);
       const totalInsert = preview.tables.reduce((sum, row) => sum + row.willInsert, 0);
 
       const restoreConfirmed = await confirmDialog({
-        title: "确认覆盖当前全部数据？",
+        title: appI18n.t("systemTransferUi.overwriteTitle"),
         description:
-          `备份：${imported.filename}\n` +
-          `数据库：将清空 ${totalClear.toLocaleString()} 行，恢复 ${totalInsert.toLocaleString()} 行\n` +
-          `文件：${preview.files.attachments} 个附件/图片、${preview.files.fonts} 个字体、${preview.files.plugins} 个插件\n` +
+          appI18n.t("systemTransferUi.overwriteDetails", { file: imported.filename, clear: totalClear.toLocaleString(appI18n.language), insert: totalInsert.toLocaleString(appI18n.language), attachments: preview.files.attachments, fonts: preview.files.fonts, plugins: preview.files.plugins }) +
           `Schema：v${preview.schemaVersion}\n\n` +
-          "继续后会先生成一份当前系统的完整安全备份，再整体替换数据库和文件目录。恢复完成后必须重启后端或桌面客户端。",
-        confirmText: "自动备份并恢复",
-        cancelText: "暂不恢复",
+          appI18n.t("systemTransferUi.overwriteHint"),
+        confirmText: appI18n.t("systemTransferUi.backupRestore"),
+        cancelText: appI18n.t("systemTransferUi.notNow"),
         danger: true,
       });
       if (!restoreConfirmed) {
-        setNotice({ type: "info", text: `备份包已安全导入备份仓库，但尚未恢复：${imported.filename}` });
+        setNotice({ type: "info", text: appI18n.t("systemTransferUi.importNotRestored", { file: imported.filename }) });
         return;
       }
 
-      setNotice({ type: "info", text: "正在创建恢复前完整安全备份，请不要关闭页面…" });
+      setNotice({ type: "info", text: appI18n.t("systemTransferUi.creatingSafety") });
       const safety = await withSudo(
         (sudoToken) => runFullBackupJob(
           api.backup.fullJobs,
@@ -385,31 +386,31 @@ function FullDataTransferPanel() {
       }
       sudoTokenRef.current = safety.sudoToken;
 
-      setNotice({ type: "info", text: "恢复前安全备份已完成，正在恢复全部数据…" });
+      setNotice({ type: "info", text: appI18n.t("systemTransferUi.restoring") });
       const restored = await withSudo(
         (sudoToken) => api.backup.restore(imported.filename, false, sudoToken),
         askPassword,
         sudoTokenRef.current,
       );
       if (!restored) {
-        setNotice({ type: "info", text: `恢复已取消；安全备份已保留：${safety.result.filename}` });
+        setNotice({ type: "info", text: appI18n.t("systemTransferUi.restoreCancelled", { file: safety.result.filename }) });
         return;
       }
       sudoTokenRef.current = restored.sudoToken;
       if (!restored.result.success) {
-        throw new Error(restored.result.error || "完整数据恢复失败");
+        throw new Error(restored.result.error || appI18n.t("systemTransferUi.restoreFailed"));
       }
 
-      const successText = `完整数据恢复完成；恢复前安全备份为 ${safety.result.filename}。请立即重启后端或桌面客户端。`;
+      const successText = appI18n.t("systemTransferUi.restoreSuccess", { file: safety.result.filename });
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setNotice({ type: "success", text: successText });
       toast.success(successText, 8000);
     } catch (error) {
-      const failure = formatSupportError(error, "完整备份导入或恢复失败；如已开始恢复，请先检查服务端日志，勿重复恢复");
+      const failure = formatSupportError(error, appI18n.t("systemTransferUi.importFailureHint"));
       setNotice({
         type: "error",
-        text: `完整数据导入失败：${failure.message}`,
+        text: appI18n.t("systemTransferUi.importFailed", { message: failure.message }),
         reference: formatSupportReference(failure) || undefined,
       });
     } finally {
@@ -422,17 +423,17 @@ function FullDataTransferPanel() {
       <div className="border-t border-zinc-200 pt-3 dark:border-zinc-700">
         <div className="mb-2 flex items-center gap-2">
           <DatabaseBackup size={14} className="text-violet-500" />
-          <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">导出完整系统数据</span>
-          <span className="ml-auto rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">推荐</span>
+          <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">{appI18n.t("systemTransferUi.export")}</span>
+          <span className="ml-auto rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">{appI18n.t("systemTransferUi.recommended")}</span>
         </div>
         <p className="mb-2 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-          生成一个可完整恢复的 ZIP，包含数据库中全部用户与业务数据，以及全部本地图片、附件、自定义字体、插件和登录密钥。
+          {appI18n.t("systemTransferUi.exportDetails")}
         </p>
         <div className="mb-2 grid grid-cols-2 gap-2 text-[11px] text-zinc-500 sm:grid-cols-4 dark:text-zinc-400">
-          <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1.5 dark:bg-zinc-900"><DatabaseBackup size={12} /> 全部数据库</span>
-          <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1.5 dark:bg-zinc-900"><Image size={12} /> 图片与附件</span>
-          <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1.5 dark:bg-zinc-900"><PackageCheck size={12} /> 字体与插件</span>
-          <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1.5 dark:bg-zinc-900"><ShieldCheck size={12} /> 账号与密钥</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1.5 dark:bg-zinc-900"><DatabaseBackup size={12} /> {appI18n.t("systemTransferUi.allDatabase")}</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1.5 dark:bg-zinc-900"><Image size={12} /> {appI18n.t("systemTransferUi.imagesAttachments")}</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1.5 dark:bg-zinc-900"><PackageCheck size={12} /> {appI18n.t("systemTransferUi.fontsPlugins")}</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1.5 dark:bg-zinc-900"><ShieldCheck size={12} /> {appI18n.t("systemTransferUi.accountsKeys")}</span>
         </div>
         <button
           type="button"
@@ -441,17 +442,17 @@ function FullDataTransferPanel() {
           className="flex w-full items-center justify-center rounded-lg bg-violet-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-violet-700 disabled:cursor-wait disabled:opacity-55"
         >
           {busy === "export" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-          {busy === "export" ? "正在生成完整备份…" : "下载完整备份 ZIP"}
+          {busy === "export" ? appI18n.t("systemTransferUi.generating") : appI18n.t("systemTransferUi.download")}
         </button>
       </div>
 
       <div className="border-t border-zinc-200 pt-3 dark:border-zinc-700">
         <div className="mb-2 flex items-center gap-2">
           <FileArchive size={14} className="text-amber-500" />
-          <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">导入完整系统数据</span>
+          <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">{appI18n.t("systemTransferUi.import")}</span>
         </div>
         <p className="mb-2 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-          恢复完整备份 ZIP 中的数据库、图片和全部文件。写入前会预检内容，并自动创建当前系统的完整安全备份。
+          {appI18n.t("systemTransferUi.restoreDetails")}
         </p>
         <input
           ref={fileInputRef}
@@ -468,7 +469,7 @@ function FullDataTransferPanel() {
             className="flex w-full items-center justify-center rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-600 transition-colors hover:border-amber-400 hover:text-amber-600 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-400"
           >
             <Upload className="mr-2 h-4 w-4" />
-            选择完整备份 ZIP
+            {appI18n.t("systemTransferUi.chooseZip")}
           </button>
         ) : (
           <div className="space-y-2">
@@ -476,7 +477,7 @@ function FullDataTransferPanel() {
               <FileArchive size={14} className="shrink-0" />
               <span className="min-w-0 flex-1 truncate" title={selectedFile.name}>{selectedFile.name}</span>
               <span className="shrink-0 tabular-nums">{formatBytes(selectedFile.size)}</span>
-              <button type="button" className="shrink-0 underline" onClick={() => { setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>重选</button>
+              <button type="button" className="shrink-0 underline" onClick={() => { setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>{appI18n.t("systemTransferUi.reselect")}</button>
             </div>
             <button
               type="button"
@@ -485,7 +486,7 @@ function FullDataTransferPanel() {
               className="flex w-full items-center justify-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-amber-700 disabled:cursor-wait disabled:opacity-55"
             >
               {busy === "import" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <AlertTriangle className="mr-2 h-4 w-4" />}
-              {busy === "import" ? "正在校验或恢复…" : "预检并恢复全部数据"}
+              {busy === "import" ? appI18n.t("systemTransferUi.validating") : appI18n.t("systemTransferUi.preflightRestore")}
             </button>
           </div>
         )}
@@ -493,7 +494,7 @@ function FullDataTransferPanel() {
 
       <NoticeBox notice={notice} />
       <p className="text-[11px] leading-5 text-zinc-400 dark:text-zinc-500">
-        完整备份不包含运行日志、缓存、临时文件和历史备份副本；这些不属于可恢复的业务数据。旧 `.data` 仅包含 SQLite 数据库，无法恢复图片，已不再作为此处默认格式。
+        {appI18n.t("systemTransferUi.excludeHint")}
       </p>
     </div>
   );

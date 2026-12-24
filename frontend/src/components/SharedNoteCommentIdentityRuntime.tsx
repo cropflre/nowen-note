@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { UserCircle2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import SharedNoteView from "./SharedNoteView";
 import { Button } from "@/components/ui/button";
@@ -130,6 +131,7 @@ interface SharedNoteCommentIdentityRuntimeProps {
 export default function SharedNoteCommentIdentityRuntime({
   shareToken,
 }: SharedNoteCommentIdentityRuntimeProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -175,11 +177,11 @@ export default function SharedNoteCommentIdentityRuntime({
   const confirmNickname = useCallback(() => {
     const name = draft.trim();
     if (!name) {
-      setError("请输入昵称");
+      setError("sharedReader.nicknameRequired");
       return;
     }
     if (name.length > 32) {
-      setError("昵称过长，最多 32 个字符");
+      setError("sharedReader.nicknameTooLong");
       return;
     }
     try {
@@ -213,10 +215,10 @@ export default function SharedNoteCommentIdentityRuntime({
                 id="share-comment-nickname-title"
                 className="text-base font-semibold text-zinc-800 dark:text-zinc-200"
               >
-                发表评论前填写昵称
+                {t("sharedReader.commentNicknameTitle")}
               </h2>
               <p className="mt-1 text-center text-xs text-zinc-500">
-                昵称会显示在评论旁边，方便笔记作者知道是谁参与了讨论。
+                {t("sharedReader.commentNicknameHint")}
               </p>
             </div>
 
@@ -234,12 +236,12 @@ export default function SharedNoteCommentIdentityRuntime({
                     confirmNickname();
                   }
                 }}
-                placeholder="例如：小王"
+                placeholder={t("sharedReader.commentNicknameExample")}
                 maxLength={32}
                 autoFocus
                 className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-4 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
               />
-              {error && <p className="text-xs text-red-500">{error}</p>}
+              {error && <p className="text-xs text-red-500">{t(error)}</p>}
 
               <div className="flex gap-2">
                 <Button
@@ -248,7 +250,7 @@ export default function SharedNoteCommentIdentityRuntime({
                   className="h-10 flex-1 text-sm"
                   onClick={() => settleRequest(null)}
                 >
-                  取消
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   type="button"
@@ -256,12 +258,12 @@ export default function SharedNoteCommentIdentityRuntime({
                   disabled={!draft.trim()}
                   onClick={confirmNickname}
                 >
-                  确认并评论
+                  {t("sharedReader.confirmComment")}
                 </Button>
               </div>
 
               <p className="text-center text-[10px] text-zinc-400">
-                昵称仅保存在当前浏览器中，下次评论会自动使用。
+                {t("sharedReader.commentNicknameStored")}
               </p>
             </div>
           </div>

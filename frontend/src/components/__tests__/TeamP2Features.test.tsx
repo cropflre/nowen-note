@@ -2,6 +2,19 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import zhCN from "@/i18n/locales/zh-CN.json";
+import en from "@/i18n/locales/en.json";
+
+let locale = "zh-CN";
+
+function translate(key: string, params?: Record<string, unknown>): string {
+  if (key.startsWith("knowledgeTreePermissions.") || key.startsWith("workspaceMembers.panel.")) {
+    const text = key.split(".").reduce<unknown>((value, part) => (value as Record<string, unknown>)?.[part], locale === "en" ? en : zhCN);
+    if (typeof text === "string") return text.replace(/{{(\w+)}}/g, (_, name: string) => String(params?.[name] ?? ""));
+  }
+  return params?.count !== undefined ? `${key}:${params.count}` : key;
+}
+
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mockApi = vi.hoisted(() => ({
@@ -49,9 +62,8 @@ vi.mock("@/components/ui/confirm", () => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, params?: Record<string, unknown>) =>
-      params?.count !== undefined ? `${key}:${params.count}` : key,
-    i18n: { language: "zh-CN", resolvedLanguage: "zh-CN" },
+    t: translate,
+    i18n: { language: locale, resolvedLanguage: locale },
   }),
 }));
 
@@ -88,6 +100,7 @@ describe("团队 P2 前端集成（用户组、空间动态流、按组批量授
   let root: Root;
 
   beforeEach(() => {
+    locale = "zh-CN";
     vi.clearAllMocks();
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -174,6 +187,20 @@ describe("团队 P2 前端集成（用户组、空间动态流、按组批量授
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
+  });
+
+  it("MembersPanel localizes English controls and preserves user and group names", async () => {
+    locale = "en";
+    await act(async () => root.render(<MembersPanel workspaceId="ws-1" onClose={() => {}} />));
+    await flushUi();
+    const groupsTab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((b) => b.textContent?.includes("Groups"));
+    expect(groupsTab).toBeTruthy();
+    await act(async () => groupsTab!.click());
+    await flushUi();
+    expect(host.textContent).toContain("Create group");
+    expect(host.textContent).toContain("产品组");
+    expect(host.textContent).toContain("鲍勃");
+    expect(mockApi.createWorkspaceGroup).not.toHaveBeenCalled();
   });
 
   it("MembersPanel 支持用户组创建与空间动态权限审计筛选", async () => {
@@ -336,7 +363,7 @@ describe("团队 P2 前端集成（用户组、空间动态流、按组批量授
     expect(dialog).toBeTruthy();
 
     const groupBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
-      b.textContent?.includes("按用户组授权"),
+      b.textContent?.includes(zhCN.knowledgeTreePermissions.byGroup),
     );
     expect(groupBtn).toBeTruthy();
     await act(async () => {
@@ -370,7 +397,7 @@ describe("团队 P2 前端集成（用户组、空间动态流、按组批量授
     expect(onChanged).toHaveBeenCalledWith("permission-group-granted");
 
     const diagBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
-      b.textContent?.includes("检查成员最终权限"),
+      b.textContent?.includes(zhCN.knowledgeTreePermissions.diagnosis),
     );
     expect(diagBtn).toBeTruthy();
     await act(async () => {

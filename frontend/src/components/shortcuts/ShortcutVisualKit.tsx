@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { ShortcutChord, ShortcutPlatform } from "@/lib/shortcutRegistry";
 import { cn } from "@/lib/utils";
 import { chordToKeycapTokens } from "./shortcutVisualMeta";
@@ -77,7 +78,7 @@ export interface ShortcutChordCapsProps {
 export function ShortcutChordCaps({
   chord,
   platform,
-  emptyText = "未绑定",
+  emptyText,
   size = "md",
   state = "idle",
   pressedTokens,
@@ -87,6 +88,7 @@ export function ShortcutChordCaps({
   title,
   className,
 }: ShortcutChordCapsProps) {
+  const { t } = useTranslation();
   if (!chord || chord.length === 0) {
     return (
       <span
@@ -99,7 +101,7 @@ export function ShortcutChordCaps({
         )}
       >
         <Keycap size={size} variant="ghost" interactive={Boolean(onClick)} className="px-2.5">
-          {emptyText}
+          {emptyText ?? t("shortcutUi.ui.unbound")}
         </Keycap>
       </span>
     );
@@ -155,13 +157,14 @@ export function ShortcutChordCaps({
  * Playful animated double-keycap emblem used in headers.
  */
 export function PlayfulKeycapEmblem({ platform }: { platform: ShortcutPlatform }) {
+  const { t } = useTranslation();
   const [pressedKey, setPressedKey] = useState<"mod" | "k" | null>(null);
   const modLabel = platform === "macos" ? "⌘" : "Ctrl";
 
   return (
     <div
       className="group relative flex h-11 w-11 shrink-0 select-none items-center justify-center rounded-2xl border border-app-border bg-app-surface shadow-sm"
-      title="点一下试试机械键帽手感"
+      title={t("shortcutUi.ui.emblem")}
     >
       <div className="flex items-end gap-0.5 pb-[2px]">
         <Keycap

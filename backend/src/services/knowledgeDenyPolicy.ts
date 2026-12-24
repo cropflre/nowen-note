@@ -3,6 +3,7 @@ import { v4 as uuid } from "uuid";
 
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
+import { prepareCached } from "../lib/preparedStatements.js";
 import { restoreKnowledgeNodeInheritanceIfEmpty } from "./knowledgeAccessPolicy.js";
 
 export interface KnowledgeDenyMatch {
@@ -41,7 +42,7 @@ export function findNearestKnowledgeDenial(
   db: Database.Database = getDb(),
 ): KnowledgeDenyMatch | null {
   ensureKnowledgeDenyTable(db);
-  return (db.prepare(`
+  return (prepareCached(db, `
     WITH RECURSIVE ancestors(id, parentId, depth) AS (
       SELECT id, parentId, 0 FROM knowledge_tree_nodes WHERE id = ?
       UNION ALL

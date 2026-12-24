@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,8 @@ import { MotionPhotoOverlay, SharedPhotoMotionBridge } from "../MotionPhotoOverl
 describe("动态照片保持封面，点按后播放并能安全降级", () => {
   let host: HTMLDivElement;
   let root: Root;
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks(); vi.stubGlobal("IntersectionObserver", undefined);
     host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
     mocks.info.mockResolvedValue({ kind: "live-photo", hasMotion: true, hasMotionOriginal: true, motionStatus: "available" });

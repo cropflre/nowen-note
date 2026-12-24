@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Node } from "@tiptap/core";
@@ -33,7 +34,8 @@ async function render(props: { canRebuild?: () => Promise<boolean>; onRebuilt?: 
 const banner = () => container.querySelector("[data-plugin-editor-reload]");
 const reload = () => act(async () => { (banner()!.querySelector("button") as HTMLButtonElement).click(); });
 
-beforeEach(() => {
+beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
   editors = 0;
   container = document.createElement("div");
   document.body.appendChild(container);

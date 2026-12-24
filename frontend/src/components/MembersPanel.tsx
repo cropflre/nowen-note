@@ -39,10 +39,10 @@ const ACTIVITY_CATEGORY_META: Record<
   Exclude<WorkspaceActivityCategory, "all">,
   { label: string; badgeClass: string }
 > = {
-  docs: { label: "文档", badgeClass: "bg-blue-500/15 text-blue-600 dark:text-blue-400" },
-  issues: { label: "议题", badgeClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" },
-  members: { label: "成员", badgeClass: "bg-purple-500/15 text-purple-600 dark:text-purple-400" },
-  permissions: { label: "权限审计", badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
+  docs: { label: "docs", badgeClass: "bg-blue-500/15 text-blue-600 dark:text-blue-400" },
+  issues: { label: "issues", badgeClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" },
+  members: { label: "members", badgeClass: "bg-purple-500/15 text-purple-600 dark:text-purple-400" },
+  permissions: { label: "permissions", badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
 };
 
 interface Props {
@@ -129,7 +129,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
       setActivityItems(res.items || []);
       setCanViewPermissions(Boolean(res.canViewPermissions));
     } catch (e: any) {
-      toast.error(e?.message || "加载空间动态失败");
+      toast.error(e?.message || t("workspaceMembers.panel.activityFailed"));
     } finally {
       setActivityLoading(false);
     }
@@ -174,11 +174,11 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
     setAddingUserId(user.id);
     try {
       await api.addWorkspaceMember(workspaceId, { userId: user.id, role: addRole });
-      toast.success(`已将 ${user.displayName || user.username} 加入工作区`);
+      toast.success(t("workspaceMembers.panel.memberAdded", { username: user.displayName || user.username }));
       setUserQuery("");
       await loadAll();
     } catch (e: any) {
-      toast.error(e.message || "添加成员失败");
+      toast.error(e.message || t("workspaceMembers.panel.memberAddFailed"));
     } finally {
       setAddingUserId(null);
     }
@@ -186,18 +186,18 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
 
   const handleTransferOwner = async (target: WorkspaceMember) => {
     const ok = await confirmDialog({
-      title: `将工作区所有权转让给 ${target.username}？`,
-      description: "转让后对方将成为新的所有者，你的角色会自动降为管理员（仍保留管理权限）。此操作立即生效。",
-      confirmText: "确认转让",
+      title: t("workspaceMembers.panel.transferTitle", { username: target.username }),
+      description: t("workspaceMembers.panel.transferDesc"),
+      confirmText: t("workspaceMembers.panel.transferConfirm"),
       danger: true,
     });
     if (!ok) return;
     try {
       await api.transferWorkspaceOwner(workspaceId, target.userId);
-      toast.success(`已将所有权转让给 ${target.username}`);
+      toast.success(t("workspaceMembers.panel.transferSuccess", { username: target.username }));
       await loadAll();
     } catch (e: any) {
-      toast.error(e.message || "转让所有权失败");
+      toast.error(e.message || t("workspaceMembers.panel.transferFailed"));
     }
   };
 
@@ -255,11 +255,11 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
       });
       setNewGroupName("");
       setNewGroupDesc("");
-      toast.success(`已创建用户组「${name}」`);
+      toast.success(t("workspaceMembers.panel.groupCreated", { name }));
       const next = await api.getWorkspaceGroups(workspaceId);
       setGroups(next);
     } catch (err) {
-      toast.error((err instanceof Error && err.message) || "创建用户组失败");
+      toast.error((err instanceof Error && err.message) || t("workspaceMembers.panel.groupCreateFailed"));
     } finally {
       setCreatingGroup(false);
     }
@@ -267,19 +267,19 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
 
   const handleDeleteGroup = async (group: WorkspaceGroup) => {
     const ok = await confirmDialog({
-      title: `删除用户组「${group.name}」？`,
-      description: "删除后不会移除成员的工作区身份，已单独授予的目录权限也会保留。",
-      confirmText: "删除用户组",
+      title: t("workspaceMembers.panel.deleteGroupTitle", { name: group.name }),
+      description: t("workspaceMembers.panel.deleteGroupDesc"),
+      confirmText: t("workspaceMembers.panel.deleteGroup"),
       danger: true,
     });
     if (!ok) return;
     setBusyGroupId(group.id);
     try {
       await api.deleteWorkspaceGroup(workspaceId, group.id);
-      toast.success(`已删除用户组「${group.name}」`);
+      toast.success(t("workspaceMembers.panel.groupDeleted", { name: group.name }));
       setGroups((prev) => prev.filter((g) => g.id !== group.id));
     } catch (err) {
-      toast.error((err instanceof Error && err.message) || "删除用户组失败");
+      toast.error((err instanceof Error && err.message) || t("workspaceMembers.panel.groupDeleteFailed"));
     } finally {
       setBusyGroupId(null);
     }
@@ -294,9 +294,9 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
       setGroupMemberDraft((prev) => ({ ...prev, [group.id]: "" }));
       const next = await api.getWorkspaceGroups(workspaceId);
       setGroups(next);
-      toast.success(`已加入用户组「${group.name}」`);
+      toast.success(t("workspaceMembers.panel.groupJoined", { name: group.name }));
     } catch (err) {
-      toast.error((err instanceof Error && err.message) || "添加组成员失败");
+      toast.error((err instanceof Error && err.message) || t("workspaceMembers.panel.groupAddFailed"));
     } finally {
       setBusyGroupId(null);
     }
@@ -309,9 +309,9 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
       await api.removeWorkspaceGroupMember(workspaceId, group.id, userId);
       const next = await api.getWorkspaceGroups(workspaceId);
       setGroups(next);
-      toast.success(`已将 ${label} 移出用户组「${group.name}」`);
+      toast.success(t("workspaceMembers.panel.groupRemoved", { label, name: group.name }));
     } catch (err) {
-      toast.error((err instanceof Error && err.message) || "移出组成员失败");
+      toast.error((err instanceof Error && err.message) || t("workspaceMembers.panel.groupRemoveFailed"));
     } finally {
       setBusyGroupId(null);
     }
@@ -351,15 +351,15 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
         <div className="py-8 text-center text-muted-foreground">{t("workspaceMembers.loading")}</div>
       ) : (
         <div className="flex flex-col h-full min-h-0">
-          <div className="flex flex-wrap gap-1 mb-4 border-b border-border shrink-0" role="tablist" aria-label="工作区管理标签页">
+          <div className="flex flex-wrap gap-1 mb-4 border-b border-border shrink-0" role="tablist" aria-label={t("workspaceMembers.panel.tabList")}>
             <TabBtn active={tab === "members"} onClick={() => setTab("members")}>
               {t("workspaceMembers.membersCount", { count: members.length })}
             </TabBtn>
             <TabBtn active={tab === "groups"} onClick={() => setTab("groups")}>
-              用户组 ({groups.length})
+              {t("workspaceMembers.panel.groupCount", { count: groups.length })}
             </TabBtn>
             <TabBtn active={tab === "activity"} onClick={() => setTab("activity")}>
-              空间动态
+              {t("workspaceMembers.panel.activity")}
             </TabBtn>
             {isManager && (
               <TabBtn active={tab === "invites"} onClick={() => setTab("invites")}>
@@ -379,7 +379,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                 <div className="shrink-0 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-muted-foreground">
-                      可直接搜索站内账号添加，或在“邀请码”页生成一键邀请链接
+                      {t("workspaceMembers.panel.addHelp")}
                     </span>
                     <Button
                       size="sm"
@@ -388,7 +388,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                       aria-expanded={showAddMember}
                     >
                       <UserPlus className="w-4 h-4 mr-1" />
-                      {showAddMember ? "收起添加" : "添加成员"}
+                      {showAddMember ? t("workspaceMembers.panel.collapseAdd") : t("workspaceMembers.panel.addMember")}
                     </Button>
                   </div>
 
@@ -400,13 +400,13 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                           <Input
                             value={userQuery}
                             onChange={(e) => setUserQuery(e.target.value)}
-                            placeholder="搜索用户名或昵称…"
-                            aria-label="搜索站内用户"
+                            placeholder={t("workspaceMembers.panel.searchPlaceholder")}
+                            aria-label={t("workspaceMembers.panel.searchUsers")}
                             className="pl-8 h-8 text-xs"
                           />
                         </div>
                         <select
-                          aria-label="新成员角色"
+                          aria-label={t("workspaceMembers.panel.newRole")}
                           value={addRole}
                           onChange={(e) => setAddRole(e.target.value as WorkspaceRole)}
                           className="h-8 rounded-md border border-border bg-background px-2 text-xs"
@@ -421,11 +421,11 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                         {searchingUsers ? (
                           <div className="flex items-center justify-center gap-1.5 py-3 text-xs text-muted-foreground">
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            正在搜索用户…
+                            {t("workspaceMembers.panel.searching")}
                           </div>
                         ) : userCandidates.length === 0 ? (
                           <div className="py-2 text-center text-xs text-muted-foreground">
-                            未找到可添加的站内用户
+                            {t("workspaceMembers.panel.noCandidates")}
                           </div>
                         ) : (
                           userCandidates.map((candidate) => (
@@ -448,7 +448,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                                 onClick={() => void handleAddMember(candidate)}
                                 className="h-7 px-2.5 text-xs shrink-0"
                               >
-                                {addingUserId === candidate.id ? "添加中…" : "添加"}
+                                {addingUserId === candidate.id ? t("workspaceMembers.panel.adding") : t("workspaceMembers.panel.add")}
                               </Button>
                             </div>
                           ))
@@ -479,7 +479,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium truncate">
                           {m.username}
-                          {isSelf && <span className="ml-1.5 text-xs text-muted-foreground">（我）</span>}
+                          {isSelf && <span className="ml-1.5 text-xs text-muted-foreground">{t("workspaceMembers.panel.me")}</span>}
                         </div>
                         <div className="text-xs text-muted-foreground truncate">
                           {m.email || t("workspaceMembers.noEmail")} · {t("workspaceMembers.joinedAt", { date: joinedDate })}
@@ -506,8 +506,8 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                           type="button"
                           onClick={() => void handleTransferOwner(m)}
                           className="p-1.5 rounded hover:bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                          title={`将所有权转让给 ${m.username}`}
-                          aria-label={`将所有权转让给 ${m.username}`}
+                          title={t("workspaceMembers.panel.transferTo", { username: m.username })}
+                          aria-label={t("workspaceMembers.panel.transferTo", { username: m.username })}
                         >
                           <Crown className="w-4 h-4" />
                         </button>
@@ -518,7 +518,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                           onClick={() => handleRemove(m.userId, m.username)}
                           className="p-1.5 rounded hover:bg-destructive/10 text-destructive"
                           title={t("workspaceMembers.removeMember")}
-                          aria-label={`移除成员 ${m.username}`}
+                          aria-label={t("workspaceMembers.panel.removeMember", { username: m.username })}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -533,7 +533,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
           {tab === "groups" && (
             <div className="flex flex-col flex-1 min-h-0 space-y-3">
               <p className="text-xs text-muted-foreground shrink-0">
-                将团队成员按部门或项目分组后，可在任意目录的「成员与权限」中按用户组一键批量授权。
+                {t("workspaceMembers.panel.groupHelp")}
               </p>
               {isManager && (
                 <form
@@ -543,16 +543,16 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                   <Input
                     value={newGroupName}
                     onChange={(e) => setNewGroupName(e.target.value)}
-                    placeholder="新用户组名称（如：产品组、研发部）"
-                    aria-label="新用户组名称"
+                    placeholder={t("workspaceMembers.panel.groupPlaceholder")}
+                    aria-label={t("workspaceMembers.panel.newGroupName")}
                     maxLength={60}
                     className="h-8 text-xs flex-1 min-w-[160px]"
                   />
                   <Input
                     value={newGroupDesc}
                     onChange={(e) => setNewGroupDesc(e.target.value)}
-                    placeholder="说明（可选）"
-                    aria-label="用户组说明"
+                    placeholder={t("workspaceMembers.panel.descriptionPlaceholder")}
+                    aria-label={t("workspaceMembers.panel.groupDescription")}
                     maxLength={200}
                     className="h-8 text-xs flex-1 min-w-[140px]"
                   />
@@ -563,7 +563,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                     className="h-8 px-3 text-xs shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    {creatingGroup ? "创建中…" : "新建用户组"}
+                    {creatingGroup ? t("workspaceMembers.panel.creating") : t("workspaceMembers.panel.newGroup")}
                   </Button>
                 </form>
               )}
@@ -572,7 +572,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                 {groups.length === 0 ? (
                   <div className="py-10 text-center text-sm text-muted-foreground" role="status">
                     <Users className="w-6 h-6 mx-auto mb-2 opacity-50" />
-                    暂无用户组{isManager ? "，可在上方创建一个团队分组" : ""}
+                    {t(isManager ? "workspaceMembers.panel.noGroupsManager" : "workspaceMembers.panel.noGroups")}
                   </div>
                 ) : (
                   groups.map((group) => {
@@ -590,7 +590,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-medium truncate">{group.name}</span>
                               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                                {group.memberCount} 人
+                                {t("workspaceMembers.panel.groupMembers", { count: group.memberCount })}
                               </span>
                             </div>
                             {group.description && (
@@ -603,8 +603,8 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                               disabled={isBusy}
                               onClick={() => void handleDeleteGroup(group)}
                               className="p-1.5 rounded hover:bg-destructive/10 text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive disabled:opacity-40"
-                              title={`删除用户组 ${group.name}`}
-                              aria-label={`删除用户组 ${group.name}`}
+                              title={t("workspaceMembers.panel.deleteGroupNamed", { name: group.name })}
+                              aria-label={t("workspaceMembers.panel.deleteGroupNamed", { name: group.name })}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -613,7 +613,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
 
                         <div className="flex flex-wrap gap-1.5">
                           {group.members.length === 0 ? (
-                            <span className="text-xs text-muted-foreground">暂无成员</span>
+                            <span className="text-xs text-muted-foreground">{t("workspaceMembers.panel.noMembers")}</span>
                           ) : (
                             group.members.map((gm) => {
                               const label = gm.displayName || gm.username;
@@ -629,7 +629,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                                       disabled={isBusy}
                                       onClick={() => void handleRemoveGroupMember(group, gm.userId, label)}
                                       className="rounded-full p-0.5 hover:bg-destructive/15 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                      aria-label={`将 ${label} 移出用户组 ${group.name}`}
+                                      aria-label={t("workspaceMembers.panel.removeMemberFromGroup", { label, name: group.name })}
                                     >
                                       <X className="w-3 h-3" />
                                     </button>
@@ -643,7 +643,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                         {isManager && (
                           <div className="flex items-center gap-2 pt-1 border-t border-border/60">
                             <select
-                              aria-label={`选择要加入 ${group.name} 的成员`}
+                              aria-label={t("workspaceMembers.panel.chooseGroupMember", { name: group.name })}
                               value={selectedDraft}
                               disabled={isBusy || availableMembers.length === 0}
                               onChange={(e) =>
@@ -653,8 +653,8 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                             >
                               <option value="">
                                 {availableMembers.length === 0
-                                  ? "所有工作区成员均已加入该组"
-                                  : "选择工作区成员加入此组…"}
+                                  ? t("workspaceMembers.panel.allJoined")
+                                  : t("workspaceMembers.panel.chooseMember")}
                               </option>
                               {availableMembers.map((m) => (
                                 <option key={m.userId} value={m.userId}>
@@ -670,7 +670,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                               onClick={() => void handleAddGroupMember(group)}
                               className="h-8 px-2.5 text-xs shrink-0"
                             >
-                              加入组
+                              {t("workspaceMembers.panel.joinGroup")}
                             </Button>
                           </div>
                         )}
@@ -685,15 +685,15 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
           {tab === "activity" && (
             <div className="flex flex-col flex-1 min-h-0 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="按类型筛选空间动态">
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("workspaceMembers.panel.filterActivity")}>
                   {(
                     [
-                      { key: "all", label: "全部" },
-                      { key: "docs", label: "文档" },
-                      { key: "issues", label: "议题" },
-                      { key: "members", label: "成员" },
+                      { key: "all", label: t("workspaceMembers.panel.all") },
+                      { key: "docs", label: t("workspaceMembers.panel.docs") },
+                      { key: "issues", label: t("workspaceMembers.panel.issues") },
+                      { key: "members", label: t("workspaceMembers.panel.members") },
                       ...(canViewPermissions || isManager
-                        ? [{ key: "permissions" as const, label: "权限审计" }]
+                        ? [{ key: "permissions" as const, label: t("workspaceMembers.panel.permissions") }]
                         : []),
                     ] as Array<{ key: WorkspaceActivityCategory; label: string }>
                   ).map((item) => (
@@ -720,10 +720,10 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                   disabled={activityLoading}
                   onClick={() => void loadActivity(activityCategory)}
                   className="h-7 px-2.5 text-xs"
-                  aria-label="刷新空间动态"
+                  aria-label={t("workspaceMembers.panel.refreshActivity")}
                 >
                   <RefreshCw className={cn("w-3.5 h-3.5 mr-1", activityLoading && "animate-spin")} />
-                  刷新
+                  {t("workspaceMembers.panel.refresh")}
                 </Button>
               </div>
 
@@ -731,12 +731,12 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                 {activityLoading ? (
                   <div className="py-10 flex items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    正在加载空间动态…
+                    {t("workspaceMembers.panel.activityLoading")}
                   </div>
                 ) : activityItems.length === 0 ? (
                   <div className="py-10 text-center text-sm text-muted-foreground" role="status">
                     <Activity className="w-6 h-6 mx-auto mb-2 opacity-50" />
-                    暂无符合条件的动态记录
+                    {t("workspaceMembers.panel.noActivity")}
                   </div>
                 ) : (
                   activityItems.map((item) => {
@@ -752,7 +752,7 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                             meta.badgeClass,
                           )}
                         >
-                          {meta.label}
+                          {t(`workspaceMembers.panel.${meta.label}`)}
                         </span>
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="leading-5">
@@ -1012,7 +1012,7 @@ function InviteItem({
   const copyInviteLink = () => {
     const link = `${window.location.origin}/?joinWorkspace=${encodeURIComponent(invite.code)}`;
     navigator.clipboard.writeText(link);
-    toast.success("已复制一键邀请链接");
+    toast.success(t("workspaceMembers.panel.inviteLinkCopied"));
   };
 
   return (
@@ -1049,8 +1049,8 @@ function InviteItem({
         type="button"
         onClick={copyInviteLink}
         className="p-1.5 rounded hover:bg-accent"
-        title="复制一键邀请链接"
-        aria-label="复制一键邀请链接"
+        title={t("workspaceMembers.panel.copyInviteLink")}
+        aria-label={t("workspaceMembers.panel.copyInviteLink")}
       >
         <Link2 className="w-4 h-4" />
       </button>

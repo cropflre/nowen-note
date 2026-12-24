@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 /** @vitest-environment jsdom */
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -17,7 +18,8 @@ describe("EmbeddingIndexFailureDetails", () => {
   const fetchMock = vi.fn();
   const onRetried = vi.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     localStorage.clear();
     localStorage.setItem("i18nextLng", "zh-CN");
     localStorage.setItem("nowen-token", "test-token");
@@ -57,7 +59,7 @@ describe("EmbeddingIndexFailureDetails", () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     await click("查看失败原因");
-    expect(host.textContent).toContain("请求频率限制");
+    expect(host.textContent).toContain("请求频率或额度限制 (429)");
     expect(host.textContent).toContain("笔记 1 · 附件 1");
     expect(fetchMock).toHaveBeenNthCalledWith(1, "https://notes.example/api/ai/embeddings/failures", expect.objectContaining({
       method: "GET",

@@ -1,19 +1,19 @@
 import React from "react";
 import { X, ListTree } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import type { NoteEditorHeading } from "@/components/editors/types";
+import { useHeadings, type HeadingsStore } from "./headingsStore";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
 export function OutlinePanel({
-  headings,
+  headingsStore,
   width,
   onSelect,
   onClose,
   onResizeStart,
   onResetWidth,
 }: {
-  headings: NoteEditorHeading[];
+  headingsStore: HeadingsStore;
   width: number;
   onSelect: (pos: number) => void;
   onClose: () => void;
@@ -21,6 +21,7 @@ export function OutlinePanel({
   onResetWidth: () => void;
 }) {
   const { t } = useTranslation();
+  const headings = useHeadings(headingsStore);
   return (
     <div
       className="relative hidden md:flex flex-none flex-col border-l border-app-border bg-app-surface/50 transition-colors"

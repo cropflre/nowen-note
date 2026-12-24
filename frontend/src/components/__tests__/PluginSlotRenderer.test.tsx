@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +38,7 @@ async function loadPlugin(onload: (host: NowenFrontendHostApi) => void) {
 }
 
 beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
   await testing.reset();
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.token.mockReturnValue("token");

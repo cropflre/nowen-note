@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 import BaseMermaidView, { MermaidView as NamedBaseMermaidView } from "./MermaidView";
 import { useLazyNodeView } from "@/hooks/useLazyNodeView";
@@ -13,6 +14,7 @@ type MermaidViewProps = React.ComponentProps<typeof BaseMermaidView>;
  * parse pass and SVG DOM are deferred, so selection and document positions stay continuous.
  */
 export const MermaidView: React.FC<MermaidViewProps> = (props) => {
+  const { t } = useTranslation();
   const source = props.source || "";
   const {
     lazyEnabled,
@@ -42,11 +44,11 @@ export const MermaidView: React.FC<MermaidViewProps> = (props) => {
           contentEditable={false}
           className={`mermaid-view-deferred flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-md border border-app-border bg-app-hover/30 px-4 py-6 text-center text-tx-tertiary ${props.className ?? ""}`}
         >
-          <span className="text-xs font-medium text-tx-secondary">Mermaid 图表暂未渲染</span>
+          <span className="text-xs font-medium text-tx-secondary">{t("editorTaskAudit.mermaidViewRuntime1")}</span>
           <span className="text-[11px] leading-relaxed">
             {requiresInteraction
-              ? "轻量编辑模式下需手动加载，源码仍可正常编辑和保存"
-              : "滚动到图表附近后会自动渲染"}
+              ? t("editorTaskAudit.mermaidViewRuntime4")
+              : t("editorTaskAudit.mermaidViewRuntime2")}
           </span>
           <button
             type="button"
@@ -61,7 +63,7 @@ export const MermaidView: React.FC<MermaidViewProps> = (props) => {
               requestRender();
             }}
           >
-            立即渲染
+            {t("editorTaskAudit.mermaidViewRuntime3")}
           </button>
         </div>
       )}

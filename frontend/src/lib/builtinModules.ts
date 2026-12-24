@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { ensureTranslationModule } from "@/i18n";
 import {
   Archive, Bell, Blocks, BrainCircuit, CircleDot, Files, FolderOpen, Link2, ListTodo, NotebookPen, Sparkles, Star, Trash2, Wallet,
   type LucideIcon,
@@ -37,7 +38,7 @@ export const BUILTIN_MODULES = defineModules({
   mindmaps: { labelKey: "sidebar.mindMaps", icon: BrainCircuit, load: () => import("@/components/MindMapEditor"), feature: "mindmaps", offline: true, presets: ["knowledge"] },
   "ai-chat": { labelKey: "sidebar.aiChat", icon: Sparkles, load: () => import("@/components/AIChatReliabilityShell"), offline: false, presets: ["knowledge"] },
   shares: { labelKey: "sidebar.shareManagement", icon: Link2, load: () => import("@/components/ShareManagementPage"), offline: false, presets: ["office"] },
-  finance: { labelKey: "sidebar.finance", icon: Wallet, load: () => import("@/features/finance/FinancePage"), offline: false, presets: ["personal"] },
+  finance: { labelKey: "sidebar.finance", icon: Wallet, load: async () => { await ensureTranslationModule("finance"); return import("@/features/finance/FinancePage"); }, offline: false, presets: ["personal"] },
   apps: { labelKey: "pluginApps.title", icon: Blocks, load: () => import("@/components/PluginApps"), offline: false, presets: [] },
   trash: { labelKey: "sidebar.trash", icon: Trash2, load: () => import("@/features/trash/TrashPage"), offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
 });

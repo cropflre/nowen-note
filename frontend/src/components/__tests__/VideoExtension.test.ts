@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { Editor } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
@@ -5,7 +6,7 @@ import Text from "@tiptap/extension-text";
 import { EditorContent } from "@tiptap/react";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as VideoExtension from "@/components/VideoExtension";
 import {
@@ -94,6 +95,8 @@ async function renderVideoNodeView(attrs: Record<string, unknown> = {}) {
 afterEach(() => {
   resetAttachmentAccessStateForTests();
 });
+
+beforeEach(async () => { await i18n.changeLanguage("zh-CN"); });
 
 describe("VideoExtension file uploads", () => {
   it("inserts uploaded video attachments as file video nodes", () => {

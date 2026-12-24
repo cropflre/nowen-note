@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Editor } from "@tiptap/core";
@@ -7,6 +8,8 @@ import Text from "@tiptap/extension-text";
 import CodeBlock from "@tiptap/extension-code-block";
 import { EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { expect, it } from "vitest";
+
+await i18n.changeLanguage("zh-CN");
 import { CodeBlockView } from "@/components/CodeBlockView";
 import { ENCRYPTED_BLOCK_LANGUAGE } from "@/lib/encryptedNotes/blockDocument";
 import fixture from "@/lib/encryptedNotes/__tests__/fixtures/envelope-v1.json";

@@ -52,7 +52,11 @@ describe("手机返回键只关最上面一层", () => {
     const onClose = vi.fn();
     await render(<Panel noteId="note" noteTitle="" onClose={onClose} />);
     await act(async () => { document.querySelector("li")!.click(); });
-    expect(document.body.textContent).toContain("attachmentDetail.title");
+    // 详情抽屉第一次打开时才下载。
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(document.body.textContent).toContain("attachmentDetail.title");
+    }, 5_000);
     expect(await back()).toBe(true);
     expect(document.body.textContent).not.toContain("attachmentDetail.title");
     expect(onClose).not.toHaveBeenCalled();
@@ -91,9 +95,9 @@ describe("手机返回键只关最上面一层", () => {
     await render(<Camera />);
     const input = document.createElement("input"); input.type = "file"; document.body.append(input);
     await act(async () => { input.click(); });
-    expect(document.querySelector("[aria-label=拍照]")).not.toBeNull();
+    expect(document.querySelector('[aria-label="attachmentUi.takePhoto"]')).not.toBeNull();
     expect(await back()).toBe(true);
-    expect(document.querySelector("[aria-label=拍照]")).toBeNull();
+    expect(document.querySelector('[aria-label="attachmentUi.takePhoto"]')).toBeNull();
     expect(input.isConnected).toBe(false);
   });
 });

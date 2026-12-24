@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Check, Folder, FolderInput, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { chunkIds, folderPath, type AssetFolder } from "@/lib/fileExplorerModel";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
+import "@/components/permission-dialog-playful.css";
 
 export default function FileMoveDialog({ ids, currentFolderId, folderToMove, expectedFolderIds, onClose, onMoved }: {
   ids: string[];
@@ -74,9 +76,9 @@ export default function FileMoveDialog({ ids, currentFolderId, folderToMove, exp
     .filter((folder) => folder.path.map((ancestor) => ancestor.name).join("/").toLowerCase().includes(search.toLowerCase()))
     .sort((left, right) => left.path.map((folder) => folder.name).join("/").localeCompare(right.path.map((folder) => folder.name).join("/")));
 
-  return <div className="fixed inset-0 z-[130] flex items-center justify-center px-4">
-    <div className="absolute inset-0 bg-black/30" onClick={() => { if (!saving) onClose(); }} />
-    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("fileManager.moveFiles")} className="relative w-full max-w-sm rounded-xl border border-app-border bg-app-elevated p-4 shadow-xl outline-none" onKeyDown={(event) => {
+  return <div className="nowen-perm-backdrop fixed inset-0 z-[130] flex items-end justify-center sm:items-center sm:px-4">
+    <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => { if (!saving) onClose(); }} />
+    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("fileManager.moveFiles")} className="nowen-perm-panel relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border outline-none sm:max-w-md sm:rounded-3xl" onKeyDown={(event) => {
       if (event.key === "Escape" && !saving) { event.stopPropagation(); onClose(); }
       if (event.key !== "Tab") return;
       const controls = dialogRef.current?.querySelectorAll<HTMLElement>("input:not(:disabled), button:not(:disabled)");
@@ -85,17 +87,48 @@ export default function FileMoveDialog({ ids, currentFolderId, folderToMove, exp
       if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialogRef.current)) { event.preventDefault(); first.focus(); }
     }}>
-      <h2 className="text-sm font-semibold text-tx-primary">{t("fileManager.moveFiles")}</h2>
-      <p className="mt-2 text-xs text-tx-secondary">{t(folderToMove ? "fileExplorer.moveFolderHint" : "fileManager.moveHint", { count: ids.length })}</p>
-      {error ? <p role="alert" className="mt-3 text-xs text-red-500">{error}</p> : <>
-        <input aria-label={t("fileExplorer.searchFolders")} placeholder={t("fileExplorer.searchFolders")} value={search} onChange={(event) => setSearch(event.target.value)} disabled={loading || saving} className="mt-4 w-full rounded-lg border border-app-border bg-app-surface p-2 text-sm text-tx-primary" />
-        <div role="group" aria-label={t("fileManager.targetFolder")} className="mt-2 max-h-64 overflow-auto rounded-lg border border-app-border">
-          <button disabled={loading || saving} aria-pressed={!target} className={`block w-full px-3 py-2 text-left text-sm ${!target ? "bg-accent-primary/10 text-accent-primary" : "text-tx-secondary"}`} onClick={() => setTarget("")}>{t(folderToMove ? "fileExplorer.rootFolder" : "fileExplorer.unorganized")}</button>
-          {choices.map((folder) => <button key={folder.id} disabled={loading || saving} aria-pressed={target === folder.id} title={folder.path.map((ancestor) => ancestor.name).join(" / ")} className={`block w-full truncate py-2 pr-3 text-left text-sm ${target === folder.id ? "bg-accent-primary/10 text-accent-primary" : "text-tx-secondary hover:bg-app-hover"}`} style={{ paddingLeft: 12 + (folder.path.length - 1) * 14 }} onClick={() => setTarget(folder.id)}>{folder.path.map((ancestor) => ancestor.name).join(" / ")}</button>)}
-          {!loading && !choices.length && <p className="p-3 text-xs text-tx-tertiary">{t("fileExplorer.noResults")}</p>}
+      <div className="nowen-perm-header flex items-center gap-3 px-5 pb-3 pt-5">
+        <span className="nowen-perm-emblem flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+          <FolderInput size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-semibold text-tx-primary">{t("fileManager.moveFiles")}</h2>
+          <p className="mt-0.5 truncate text-xs text-tx-tertiary">{t(folderToMove ? "fileExplorer.moveFolderHint" : "fileManager.moveHint", { count: ids.length })}</p>
         </div>
-      </>}
-      <div className="mt-4 flex justify-end gap-2"><Button size="sm" variant="outline" disabled={saving} onClick={onClose}>{t("common.cancel")}</Button><Button size="sm" disabled={loading || saving || !!error} onClick={move}>{t(saving ? "fileManager.moving" : "fileManager.moveFiles")}</Button></div>
+        <button type="button" disabled={saving} onClick={onClose} className="nowen-perm-close rounded-full p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40" aria-label={t("common.close")}>
+          <X size={17} />
+        </button>
+      </div>
+      <div className="px-5 pb-4 pt-1">
+        {error ? <p role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-500">{error}</p> : <>
+          <div className="flex items-center gap-2 rounded-full border border-app-border bg-app-bg px-3 py-2 focus-within:border-accent-primary focus-within:ring-2 focus-within:ring-accent-primary/20">
+            <Search size={14} className="shrink-0 text-tx-tertiary" />
+            <input aria-label={t("fileExplorer.searchFolders")} placeholder={t("fileExplorer.searchFolders")} value={search} onChange={(event) => setSearch(event.target.value)} disabled={loading || saving} className="min-w-0 flex-1 bg-transparent text-sm text-tx-primary outline-none placeholder:text-tx-tertiary" />
+          </div>
+          <div role="group" aria-label={t("fileManager.targetFolder")} className="mt-3 max-h-64 overflow-auto rounded-2xl border border-app-border bg-app-bg/50 p-1.5">
+            <button disabled={loading || saving} aria-pressed={!target} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition-colors ${!target ? "bg-accent-primary/12 font-medium text-accent-primary" : "text-tx-secondary hover:bg-app-hover"}`} onClick={() => setTarget("")}>
+              <Folder size={15} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{t(folderToMove ? "fileExplorer.rootFolder" : "fileExplorer.unorganized")}</span>
+              {!target && <Check size={14} className="nowen-perm-badge shrink-0" />}
+            </button>
+            {choices.map((folder) => {
+              const selected = target === folder.id;
+              return (
+                <button key={folder.id} disabled={loading || saving} aria-pressed={selected} title={folder.path.map((ancestor) => ancestor.name).join(" / ")} className={`mt-0.5 flex w-full items-center gap-2 rounded-xl py-2 pr-3 text-left text-sm transition-colors ${selected ? "bg-accent-primary/12 font-medium text-accent-primary" : "text-tx-secondary hover:bg-app-hover"}`} style={{ paddingLeft: 12 + (folder.path.length - 1) * 14 }} onClick={() => setTarget(folder.id)}>
+                  <Folder size={14} className="shrink-0 opacity-75" />
+                  <span className="min-w-0 flex-1 truncate">{folder.path.map((ancestor) => ancestor.name).join(" / ")}</span>
+                  {selected && <Check size={14} className="nowen-perm-badge shrink-0" />}
+                </button>
+              );
+            })}
+            {!loading && !choices.length && <p className="py-6 text-center text-xs text-tx-tertiary">{t("fileExplorer.noResults")}</p>}
+          </div>
+        </>}
+      </div>
+      <div className="flex justify-end gap-2 border-t border-app-border/75 bg-app-hover/20 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3">
+        <Button size="sm" variant="outline" className="nowen-perm-pill rounded-full px-4" disabled={saving} onClick={onClose}>{t("common.cancel")}</Button>
+        <Button size="sm" className="nowen-perm-pill rounded-full bg-accent-primary px-4 text-white hover:bg-accent-primary/90" disabled={loading || saving || !!error} onClick={move}>{t(saving ? "fileManager.moving" : "fileManager.moveFiles")}</Button>
+      </div>
     </div>
   </div>;
 }

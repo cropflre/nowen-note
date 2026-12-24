@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { getOfflineQueueStorageKey } from "@/lib/offlineQueue";
 import { convertedNoteVersion } from "@/lib/encryptedNotes/conversionBarrier";
@@ -12,6 +13,7 @@ export default function EncryptedConversionEditorGuard({ noteId, children }: { n
 }
 
 function EditorLease({ noteId, scope, children }: { noteId: string | null; scope: string; children: ReactNode }) {
+  const { t } = useTranslation();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [converted, setConverted] = useState(false);
@@ -46,6 +48,6 @@ function EditorLease({ noteId, scope, children }: { noteId: string | null; scope
   // Ordinary editing remains available on older browsers; cleanup refuses them.
   if (!noteId || !supported || ready) return children;
   return <div className="flex h-full items-center justify-center text-sm text-tx-secondary" role="status">
-    {converted ? "笔记已加密，请重新打开" : failed ? <button onClick={() => setRetry((value) => value + 1)}>无法确认笔记状态，点击重试</button> : "正在确认笔记状态…"}
+    {converted ? t("platformUi.converted") : failed ? <button onClick={() => setRetry((value) => value + 1)}>{t("platformUi.retryState")}</button> : t("platformUi.confirmingState")}
   </div>;
 }

@@ -71,8 +71,7 @@ function titleFromText(text: string): string {
 }
 
 export default function TaskQuickCaptureBridge() {
-  const { i18n } = useTranslation();
-  const chinese = i18n.language.toLowerCase().startsWith("zh");
+  const { t } = useTranslation();
   const lastSelectionRef = useRef<CaptureSnapshot>({
     text: "",
     sourceType: "global",
@@ -89,43 +88,25 @@ export default function TaskQuickCaptureBridge() {
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
 
-  const labels = useMemo(() => chinese ? {
-    title: "快速捕获到收集箱",
-    subtitle: "先记下来，稍后再整理项目、日期和执行计划",
-    taskTitle: "任务",
-    taskPlaceholder: "输入待办，支持“明天晚上8点”等智能日期语法",
-    description: "补充说明",
-    descriptionPlaceholder: "可选：上下文、下一步或原文摘录",
-    source: "来源",
-    priority: "优先级",
-    low: "低",
-    medium: "中",
-    high: "高",
-    keepOpen: "保存后继续捕获",
-    save: "加入收集箱",
-    saved: "已加入收集箱",
-    failed: "捕获任务失败",
-    selected: "已带入选中文本",
+  const labels = useMemo(() => ({
+    title: t("taskUiAudit.captureTitle"),
+    subtitle: t("taskUiAudit.captureSubtitle"),
+    taskTitle: t("taskUiAudit.captureTask"),
+    taskPlaceholder: t("taskUiAudit.capturePlaceholder"),
+    description: t("taskUiAudit.captureDescription"),
+    descriptionPlaceholder: t("taskUiAudit.captureDescriptionPlaceholder"),
+    keepOpen: t("taskUiAudit.captureKeepOpen"),
+    save: t("taskUiAudit.captureSave"),
+    saved: t("taskUiAudit.captureSaved"),
+    failed: t("taskUiAudit.captureFailed"),
+    selected: t("taskUiAudit.captureSelected"),
+    source: t("taskUiAudit.taskInboxPanel_source"),
+    priority: t("tasks.priority"),
+    low: t("taskUiAudit.captureLow"),
+    medium: t("taskUiAudit.captureMedium"),
+    high: t("taskUiAudit.captureHigh"),
     shortcut: "Ctrl/⌘ + Shift + A",
-  } : {
-    title: "Quick capture to Inbox",
-    subtitle: "Capture now, organize projects and dates later",
-    taskTitle: "Task",
-    taskPlaceholder: "Type a task; smart date phrases such as tomorrow 8pm are supported",
-    description: "Details",
-    descriptionPlaceholder: "Optional context, next action or source excerpt",
-    source: "Source",
-    priority: "Priority",
-    low: "Low",
-    medium: "Medium",
-    high: "High",
-    keepOpen: "Keep capturing after save",
-    save: "Add to Inbox",
-    saved: "Added to Inbox",
-    failed: "Failed to capture task",
-    selected: "Selected text included",
-    shortcut: "Ctrl/⌘ + Shift + A",
-  }, [chinese]);
+  }), [t]);
 
   const openDialog = useCallback((detail?: OpenCaptureDetail) => {
     const fallback = lastSelectionRef.current;
@@ -247,10 +228,10 @@ export default function TaskQuickCaptureBridge() {
   };
 
   const sourceLabel = source.sourceTitle
-    || (source.sourceType === "note" ? (chinese ? "当前笔记" : "Current note")
-      : source.sourceType === "diary" ? (chinese ? "当前说说" : "Current diary")
-        : source.sourceType === "selection" ? (chinese ? "页面选中文本" : "Page selection")
-          : (chinese ? "全局快速捕获" : "Global quick capture"));
+    || (source.sourceType === "note" ? (t("taskUiAudit.captureCurrentNote"))
+      : source.sourceType === "diary" ? (t("taskUiAudit.captureCurrentDiary"))
+        : source.sourceType === "selection" ? (t("taskUiAudit.captureSelection"))
+          : (t("taskUiAudit.captureGlobal")));
 
   const dialog = open ? createPortal(
     <div

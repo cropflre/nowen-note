@@ -1,0 +1,71 @@
+{
+  "kind": "browser",
+  "cpuSlowdown": 1,
+  "network": "none",
+  "environment": {
+    "measuredAt": "2026-12-23T22:14:55.435Z",
+    "commit": "7828372b9",
+    "dirty": false,
+    "version": "1.6.7",
+    "node": "v24.22.1",
+    "os": "Darwin 27.4.0 arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGB": 16,
+    "load": [
+      2.95,
+      3.89,
+      4.37
+    ],
+    "browser": "153.0.8010.12",
+    "viewport": "1440x960"
+  },
+  "library": {
+    "notes": 10028,
+    "notebooks": 1007,
+    "knowledge_tree_nodes": 11035,
+    "tags": 2003,
+    "note_tags": 14993,
+    "favorites": 201,
+    "note_versions": 3000,
+    "attachments": 300
+  },
+  "switch": {
+    "openMs": {
+      "n": 100,
+      "p50": 118.5,
+      "p95": 147.1,
+      "p99": 162,
+      "max": 238
+    },
+    "heapMB": [
+      50.9,
+      46.4,
+      46.9,
+      47.9,
+      48.2
+    ],
+    "apiPerSwitch": 8.3,
+    "commitsPerSwitch": 15.3,
+    "componentsPerSwitch": 14431
+  },
+  "idle": {
+    "seconds": 5,
+    "api": 0,
+    "commits": 0,
+    "rendered": 0
+  },
+  "treeScroll": {
+    "frameMs": {
+      "n": 120,
+      "p50": 16.6,
+      "p95": 17.6,
+      "p99": 17.7,
+      "max": 20.2
+    },
+    "slowFrames": 0,
+    "scrollHeight": 1284,
+    "mountedRows": 39
+  },
+  "pageErrors": []
+}

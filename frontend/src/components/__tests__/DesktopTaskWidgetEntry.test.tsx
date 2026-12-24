@@ -24,7 +24,7 @@ vi.mock("@/lib/desktopBridge", () => ({ getDesktopTaskWidgetBridge: () => mocks.
 vi.mock("@/lib/desktopNativeHttpBridge", () => ({ installDesktopNativeHttpBridge: vi.fn() }));
 vi.mock("@/lib/realtime", () => ({ realtime: mocks.realtime }));
 vi.mock("@/lib/ugreenRemoteAccess", () => ({ installUgreenCredentialedFetch: vi.fn() }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: mocks.i18n }) }));
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({ t: (key: string) => key, i18n: mocks.i18n }) }));
 vi.mock("../tasks/DesktopTaskWidget", () => ({
   default: function WidgetProbe() {
     const [workspace] = useState(getCurrentWorkspace);

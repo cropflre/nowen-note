@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
-import { FileCode, FileText, LayoutTemplate, Loader2, Paperclip, RefreshCw, Trash2, X } from "lucide-react";
+import { ChevronRight, FileCode, FileText, LayoutTemplate, Loader2, Paperclip, RefreshCw, Trash2, X } from "lucide-react";
 
 import { confirm } from "@/components/ui/confirm";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { noteTemplatesApi, type NoteTemplateSummary } from "@/lib/noteTemplatesApi";
 import PluginNoteTemplatePickerSection from "@/components/PluginNoteTemplatePickerSection";
+import "@/components/permission-dialog-playful.css";
 import { cn } from "@/lib/utils";
 
 export interface NoteTemplatePickerDialogProps {
@@ -126,7 +127,7 @@ export default function NoteTemplatePickerDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 px-3 py-4 backdrop-blur-[2px]"
+      className="nowen-perm-backdrop fixed inset-0 z-[10000] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:px-3 sm:py-4"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !creatingId && !deletingId) onClose();
@@ -136,21 +137,26 @@ export default function NoteTemplatePickerDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="note-template-picker-title"
-        className="flex max-h-[min(82vh,40rem)] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-app-border bg-app-surface shadow-2xl"
+        className="nowen-perm-panel flex max-h-[min(86dvh,40rem)] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border sm:max-h-[min(82vh,40rem)] sm:max-w-lg sm:rounded-3xl"
       >
-        <header className="flex shrink-0 items-center gap-3 border-b border-app-border px-4 py-3.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-primary/10 text-accent-primary">
+        <header className="nowen-perm-header flex shrink-0 items-center gap-3 border-b border-app-border/75 px-5 py-4">
+          <span className="nowen-perm-emblem flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
             <LayoutTemplate size={18} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id="note-template-picker-title" className="font-semibold text-tx-primary">{mode === "manage" ? t("noteTemplatePicker.manage") : t("noteTemplatePicker.create")}</h2>
-            <p className="mt-0.5 text-xs text-tx-tertiary">{mode === "manage" ? t("noteTemplatePicker.manageDescription") : t("noteTemplatePicker.createDescription")}</p>
+            <div className="flex items-center gap-2">
+              <h2 id="note-template-picker-title" className="text-base font-semibold text-tx-primary">{mode === "manage" ? t("noteTemplatePicker.manage") : t("noteTemplatePicker.create")}</h2>
+              {templates.length > 0 && (
+                <span key={templates.length} className="nowen-perm-badge rounded-full bg-accent-primary/10 px-1.5 font-mono text-[11px] tabular-nums text-accent-primary">{templates.length}</span>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-xs text-tx-tertiary">{mode === "manage" ? t("noteTemplatePicker.manageDescription") : t("noteTemplatePicker.createDescription")}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={Boolean(creatingId || deletingId)}
-            className="rounded-md p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
+            className="nowen-perm-close rounded-full p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
             aria-label={t("noteTemplatePicker.close")}
           >
             <X size={17} />
@@ -158,15 +164,15 @@ export default function NoteTemplatePickerDialog({
         </header>
 
         {error && (
-          <div className="mx-4 mt-3 flex shrink-0 items-center justify-between gap-3 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+          <div className="mx-4 mt-3 flex shrink-0 items-center justify-between gap-3 rounded-2xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-500">
             <span>{error}</span>
-            <button type="button" onClick={() => void load()} className="shrink-0 rounded p-1 hover:bg-red-500/10" aria-label={t("noteTemplatePicker.reload")}>
+            <button type="button" onClick={() => void load()} className="nowen-perm-pill shrink-0 rounded-full p-1 hover:bg-red-500/10" aria-label={t("noteTemplatePicker.reload")}>
               <RefreshCw size={14} />
             </button>
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-3 overscroll-contain">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] overscroll-contain sm:pb-4">
           {mode === "manage" && (
             <p className="mb-3 px-1 text-xs leading-5 text-tx-tertiary">
               {t("noteTemplatePicker.managementHelp")}
@@ -174,34 +180,43 @@ export default function NoteTemplatePickerDialog({
           )}
           {loading ? (
             <div className="flex min-h-44 items-center justify-center gap-2 text-sm text-tx-tertiary">
-              <Loader2 size={17} className="animate-spin" />{t("noteTemplatePicker.loading")}
+              <Loader2 size={17} className="animate-spin text-accent-primary" />{t("noteTemplatePicker.loading")}
             </div>
           ) : error && templates.length === 0 ? null : templates.length === 0 ? (
-            <div className="flex min-h-44 flex-col items-center justify-center px-6 text-center">
-              <LayoutTemplate size={28} className="mb-3 text-tx-tertiary" />
-              <p className="text-sm font-medium text-tx-secondary">{t("noteTemplatePicker.empty")}</p>
-              <p className="mt-1.5 text-xs leading-5 text-tx-tertiary">{t("noteTemplatePicker.emptyHint")}</p>
+            <div className="flex min-h-44 flex-col items-center justify-center px-6 py-4 text-center">
+              <svg aria-hidden="true" width="110" height="58" viewBox="0 0 110 58" className="text-accent-primary">
+                <ellipse cx="55" cy="52" rx="36" ry="3" fill="currentColor" opacity="0.08" />
+                <g className="nowen-perm-scene-bob">
+                  <rect x="30" y="16" width="38" height="28" rx="6" fill="currentColor" opacity="0.1" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" />
+                  <rect x="42" y="10" width="38" height="28" rx="6" fill="currentColor" opacity="0.16" stroke="currentColor" strokeWidth="1.6" />
+                  <path d="M50 19h22M50 25h15" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+                </g>
+                <path className="nowen-perm-scene-star" d="M90 10l1.4 3 3 1.4-3 1.4-1.4 3-1.4-3-3-1.4 3-1.4z" fill="currentColor" />
+                <path className="nowen-perm-scene-star nowen-perm-scene-star--late" d="M18 18l1 2 2 1-2 1-1 2-1-2-2-1 2-1z" fill="currentColor" />
+              </svg>
+              <p className="mt-2 text-sm font-medium text-tx-primary">{t("noteTemplatePicker.empty")}</p>
+              <p className="mt-1 text-xs leading-5 text-tx-tertiary">{t("noteTemplatePicker.emptyHint")}</p>
             </div>
           ) : (
             <div className="space-y-2">
-              {templates.map((template) => {
+              {templates.map((template, index) => {
                 const isMarkdown = template.contentFormat === "markdown";
                 const busy = creatingId === template.id || deletingId === template.id;
                 const Icon = isMarkdown ? FileCode : FileText;
                 const label = <>
                   <span className={cn(
-                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                    isMarkdown ? "bg-emerald-500/10 text-emerald-500" : "bg-accent-primary/10 text-accent-primary",
+                    "nowen-perm-tilt flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                    isMarkdown ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400" : "bg-accent-primary/10 text-accent-primary",
                   )}>
                     {creatingId === template.id ? <Loader2 size={17} className="animate-spin" /> : <Icon size={17} />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-tx-primary">{template.name}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-tx-tertiary">
-                      <span>{isMarkdown ? "Markdown" : t("noteTemplatePicker.richText")}</span>
-                      <span>{t("noteTemplatePicker.updatedAt", { date: formatUpdatedAt(template.updatedAt, i18n.resolvedLanguage || i18n.language) })}</span>
+                      <span className="rounded-full bg-app-hover px-1.5 py-px text-[10px]">{isMarkdown ? "Markdown" : t("noteTemplatePicker.richText")}</span>
+                      <span className="tabular-nums">{t("noteTemplatePicker.updatedAt", { date: formatUpdatedAt(template.updatedAt, i18n.resolvedLanguage || i18n.language) })}</span>
                       {template.attachmentCount > 0 && (
-                        <span className="inline-flex items-center gap-1"><Paperclip size={11} />{template.attachmentCount}</span>
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums"><Paperclip size={11} />{template.attachmentCount}</span>
                       )}
                     </span>
                   </span>
@@ -209,25 +224,27 @@ export default function NoteTemplatePickerDialog({
                 return (
                   <div
                     key={template.id}
+                    style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}
                     className={cn(
-                      "group flex items-center gap-3 rounded-lg border border-app-border bg-app-bg/35 p-2 transition-colors",
-                      !creatingId && !deletingId && "hover:border-accent-primary/35 hover:bg-app-hover",
+                      "nowen-perm-row nowen-perm-card group flex items-center gap-2 rounded-2xl border border-app-border bg-app-hover/25 p-2",
+                      !creatingId && !deletingId && "hover:bg-app-hover/55",
                     )}
                   >
                     {mode === "manage" ? <div className="flex min-w-0 flex-1 items-center gap-3 p-1">{label}</div> : <button
                       type="button"
                       onClick={() => void create(template.id)}
                       disabled={Boolean(creatingId || deletingId)}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 text-left disabled:cursor-wait"
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-left disabled:cursor-wait"
                     >
                       {label}
+                      <ChevronRight size={15} className="nowen-perm-nudge shrink-0 text-tx-tertiary" />
                     </button>}
                     {template.canDelete && (
                       <button
                         type="button"
                         onClick={() => void remove(template)}
                         disabled={Boolean(creatingId || deletingId)}
-                        className="shrink-0 rounded-md p-2 text-tx-tertiary transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:opacity-40"
+                        className="shrink-0 rounded-full p-2 text-tx-tertiary transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:opacity-40"
                         aria-label={t("noteTemplatePicker.deleteNamed", { name: template.name })}
                       >
                         {deletingId === template.id ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}

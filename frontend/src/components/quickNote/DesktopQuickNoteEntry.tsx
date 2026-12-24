@@ -1,3 +1,4 @@
+import { changeAppLanguage } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getServerUrl, SERVER_URL_CHANGED_EVENT } from "@/lib/api.impl";
@@ -15,7 +16,7 @@ type QuickNoteSession = {
 };
 
 export default function DesktopQuickNoteEntry() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const rawBridge = getDesktopQuickNoteBridge();
   const bridge = rawBridge && "getState" in rawBridge ? rawBridge : null;
   const [session, setSession] = useState<QuickNoteSession | "closed" | "unauthenticated" | null>(null);
@@ -45,7 +46,7 @@ export default function DesktopQuickNoteEntry() {
       if (event.key === null || event.key === "nowen-logout-broadcast" || event.key === "nowen-auth-changed") {
         endSession();
       } else if (active && event.key === "i18nextLng" && event.newValue) {
-        void i18n.changeLanguage(event.newValue);
+        void changeAppLanguage(event.newValue).catch(error => console.warn("[i18n] window language switch failed", error));
       }
     }
 
@@ -79,7 +80,7 @@ export default function DesktopQuickNoteEntry() {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener(SERVER_URL_CHANGED_EVENT, endSession);
     };
-  }, [bridge, i18n]);
+  }, [bridge]);
 
   if (!bridge || !session || session === "closed" || session === "unauthenticated") {
     return (

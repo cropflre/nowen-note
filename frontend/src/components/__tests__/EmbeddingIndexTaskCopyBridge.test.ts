@@ -26,6 +26,14 @@ describe("EmbeddingIndexTaskCopyBridge", () => {
     document.body.innerHTML = "";
   });
 
+  it("never mutates the source-native embedding settings panel", () => {
+    renderChineseStatus();
+    document.querySelector("section")!.setAttribute("data-embedding-settings-native", "");
+    const before = document.body.innerHTML;
+    expect(applyEmbeddingIndexTaskCopy()).toBe(false);
+    expect(document.body.innerHTML).toBe(before);
+  });
+
   it("clarifies Chinese queue copy and explains blocked waiting jobs", () => {
     renderChineseStatus();
 

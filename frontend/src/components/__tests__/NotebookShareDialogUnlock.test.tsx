@@ -2,6 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import i18n from "@/i18n";
 import NotebookShareDialog from "@/components/NotebookShareDialog";
 import { rememberUnlockedFolder } from "@/lib/knowledgeTreePassword";
 
@@ -81,6 +82,7 @@ describe("公开发布带密码的目录", () => {
   };
 
   beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     lockedFolders = [{ id: "notebook:folder-1", title: "内部资料" }];
     hiddenLockedAncestor = false;
     publishRequests = [];
@@ -107,6 +109,23 @@ describe("公开发布带密码的目录", () => {
     localStorage.clear();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+  });
+
+  it("localizes scope, collaborator overview and permission settings while preserving folder names", async () => {
+    await act(async () => { await i18n.changeLanguage("en"); });
+    expect(document.body.textContent).toContain("Sharing scope");
+    expect(document.body.textContent).toContain("Access via public link");
+    expect(document.body.textContent).toContain("Join via link after signing in");
+    expect(document.body.textContent).toContain("内部资料");
+    await click(document.body.querySelector('button[aria-label="Back"]'));
+    expect(document.body.textContent).toContain("Permissions management");
+    expect(document.body.textContent).toContain("All collaborators");
+    expect(document.body.textContent).toContain("Add collaborator");
+    await click(buttons().find((item) => item.textContent?.includes("Permission settings")));
+    expect(document.body.textContent).toContain("Folder-level permission inheritance");
+    expect(document.body.textContent).toContain("Explicit permission rules");
+    expect(document.body.textContent).not.toContain("权限配置");
+    expect(publishRequests).toEqual([]);
   });
 
   it("没解锁时先要求输入目录密码，解锁后自动继续发布", async () => {

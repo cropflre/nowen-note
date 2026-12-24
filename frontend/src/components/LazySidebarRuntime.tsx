@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { Suspense } from "react";
 import LazyWorkspaceFallback from "./LazyWorkspaceFallback";
 
@@ -8,8 +9,9 @@ interface LazySidebarRuntimeProps {
 }
 
 export default function LazySidebarRuntime(props: LazySidebarRuntimeProps = {}) {
+  const { t } = useTranslation();
   return (
-    <Suspense fallback={<LazyWorkspaceFallback label="正在加载目录…" />}>
+    <Suspense fallback={<LazyWorkspaceFallback label={t("coreUiI18n.loadTree")} />}>
       <LazySidebar {...props} />
     </Suspense>
   );

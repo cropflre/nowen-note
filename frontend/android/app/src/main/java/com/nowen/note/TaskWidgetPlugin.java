@@ -23,7 +23,7 @@ public class TaskWidgetPlugin extends Plugin {
             TaskWidgetProvider.publish(getContext(), snapshot);
             call.resolve();
         } catch (Exception ignored) {
-            call.reject("无法更新桌面待办");
+            call.reject(getContext().getString(R.string.widget_update_failed));
         }
     }
 

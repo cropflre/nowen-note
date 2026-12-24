@@ -1,0 +1,1697 @@
+{
+  "skinUi": {
+    "default": {
+      "name": "Nowen 默认",
+      "description": "现代清爽，保持 Nowen 当前跨平台视觉。"
+    },
+    "macos": {
+      "name": "macOS",
+      "description": "Apple 设计语言，系统蓝、圆角与毛玻璃层次。"
+    },
+    "paper": {
+      "name": "纸张阅读",
+      "description": "暖纸色覆盖整个工作台，适合长时间阅读与整理。"
+    },
+    "minimal": {
+      "name": "极简写作",
+      "description": "黑白灰低干扰界面，把注意力留给内容。"
+    },
+    "eye-care": {
+      "name": "夜间护眼",
+      "description": "低对比绿灰色系，Light/Dark 都保持柔和舒适。"
+    },
+    "developer": {
+      "name": "开发文档",
+      "description": "技术蓝与代码优先的工作台，适合 API、方案和工程笔记。"
+    },
+    "magazine": {
+      "name": "杂志排版",
+      "description": "暖白、墨色与出版红，强调内容层次和阅读氛围。"
+    }
+  },
+  "authorStoryUi": {
+    "fallback": "作者感言原文目前提供简体中文和英语。"
+  },
+  "shortcutUi": {
+    "commands": {
+      "new-note": {
+        "label": "新建笔记",
+        "description": "创建一篇新笔记"
+      },
+      "open-settings": {
+        "label": "打开设置",
+        "description": "打开应用设置"
+      },
+      "global-search": {
+        "label": "搜索笔记",
+        "description": "在桌面端打开全局搜索入口"
+      },
+      "command-palette": {
+        "label": "命令面板",
+        "description": "打开搜索与工作台命令面板；编辑器内 Ctrl/Cmd+K 保留给链接"
+      },
+      "shortcut-help": {
+        "label": "键盘快捷键",
+        "description": "打开快捷键帮助中心"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "进入/退出编辑器全屏",
+        "description": "临时隐藏或恢复外侧导航"
+      },
+      "split-right": {
+        "label": "在右侧分屏",
+        "description": "在右侧打开参考编辑区"
+      },
+      "split-down": {
+        "label": "在下方分屏",
+        "description": "在下方打开参考编辑区"
+      },
+      "close-split": {
+        "label": "关闭分屏",
+        "description": "关闭当前副编辑区"
+      },
+      "navigate-back": {
+        "label": "返回上一篇笔记",
+        "description": "在笔记跳转历史中回退到上一篇打开的笔记"
+      },
+      "navigate-forward": {
+        "label": "前进到下一篇笔记",
+        "description": "在笔记跳转历史中前进到下一篇笔记"
+      },
+      "undo": {
+        "label": "撤销",
+        "description": "撤销上一步编辑"
+      },
+      "redo": {
+        "label": "重做",
+        "description": "恢复上一步撤销"
+      },
+      "paragraph": {
+        "label": "正文",
+        "description": "切换为普通正文段落"
+      },
+      "bold": {
+        "label": "加粗",
+        "description": "切换粗体"
+      },
+      "italic": {
+        "label": "斜体",
+        "description": "切换斜体"
+      },
+      "underline": {
+        "label": "下划线",
+        "description": "切换下划线"
+      },
+      "strikethrough": {
+        "label": "删除线",
+        "description": "切换删除线"
+      },
+      "inline-code": {
+        "label": "行内代码",
+        "description": "切换行内代码样式"
+      },
+      "text-color": {
+        "label": "文字颜色",
+        "description": "为选中文本切换最近使用的文字颜色"
+      },
+      "highlight": {
+        "label": "文字背景色（高亮）",
+        "description": "为选中文本切换最近使用的背景高亮色"
+      },
+      "link": {
+        "label": "插入链接",
+        "description": "为选中文本插入或编辑链接"
+      },
+      "clear-format": {
+        "label": "清除格式",
+        "description": "移除选中文本的行内样式"
+      },
+      "align-left": {
+        "label": "左对齐",
+        "description": "所选段落或标题靠左对齐"
+      },
+      "align-center": {
+        "label": "居中对齐",
+        "description": "所选段落或标题居中对齐"
+      },
+      "tab-spaces": {
+        "label": "插入 4 个空格",
+        "description": "正文按 Tab 插入 4 个空格，Shift+Tab 删除；选中文字时缩进段落"
+      },
+      "editor-search": {
+        "label": "当前笔记搜索与替换",
+        "description": "在当前笔记中搜索或替换"
+      },
+      "bullet-list": {
+        "label": "无序列表",
+        "description": "切换无序列表"
+      },
+      "ordered-list": {
+        "label": "有序列表",
+        "description": "切换有序列表"
+      },
+      "task-list": {
+        "label": "任务列表",
+        "description": "切换任务列表"
+      },
+      "blockquote": {
+        "label": "引用",
+        "description": "切换引用块"
+      },
+      "code-block": {
+        "label": "代码块",
+        "description": "切换代码块"
+      },
+      "heading": {
+        "label": "标题 {{level}}",
+        "description": "切换为 {{level}} 级标题"
+      }
+    },
+    "categories": {
+      "global": {
+        "label": "全局",
+        "tagline": "随叫随到的全局招式"
+      },
+      "navigation": {
+        "label": "导航与布局",
+        "tagline": "分屏与视野自由切换"
+      },
+      "rich-text": {
+        "label": "富文本编辑",
+        "tagline": "富文本排版顺手一击"
+      },
+      "markdown": {
+        "label": "Markdown 编辑",
+        "tagline": "纯文本写作极速语法"
+      },
+      "desktop": {
+        "label": "桌面端",
+        "tagline": "桌面端专属快捷通道"
+      }
+    },
+    "ui": {
+      "title": "快捷键",
+      "desktop": "桌面端",
+      "web": "Web 端",
+      "mobile": "移动端",
+      "all": "全部",
+      "customized": "已定制",
+      "customizedCount": "已自定义 {{count}} 项",
+      "subtitle": "点一下键帽就能直接录制新招式。配置仅保存在本机，并按平台独立隔离。",
+      "search": "搜命令、分类，或直接搜键位（如 Ctrl+B）…",
+      "clearSearch": "清空搜索",
+      "export": "导出",
+      "import": "导入",
+      "resetAll": "全部默认",
+      "filter": "快捷键分类筛选",
+      "dismiss": "关闭提示",
+      "runtime": "Electron 原生菜单仍可点击，可自定义命令的键盘触发已统一由应用注册表接管，改完立即生效、无需重启。",
+      "itemCount": "{{count}} 项",
+      "noDefault": "无默认键位",
+      "reserved": "系统保留",
+      "modified": "已修改",
+      "defaultLabel": "原默认：{{binding}}",
+      "listening": "正在聆听按键… 按 Esc 取消",
+      "unbound": "未绑定",
+      "clickRecord": "点击直接录制新快捷键",
+      "reservedTitle": "系统保留快捷键",
+      "cancel": "取消",
+      "record": "录制",
+      "clearBinding": "清空键位",
+      "clearAria": "清空 {{command}} 快捷键",
+      "restore": "恢复默认",
+      "restoreAria": "恢复 {{command}} 默认快捷键",
+      "noResult": "无结果",
+      "noMatch": "没找到匹配的快捷键",
+      "tryAgain": "换个关键词，或者切回全部分类看看吧",
+      "resetFilter": "重置筛选",
+      "conflictTitle": "这个键位正被占用着呢",
+      "conflictDesc": "准备分配给「{{command}}」的组合键与以下命令冲突：",
+      "resolve": "解除旧绑定并应用",
+      "resetTitle": "恢复全部默认键位？",
+      "resetDesc": "这会清空你在 {{platform}} 上自定义的 {{count}} 项快捷键，恢复为原厂默认设置。",
+      "keep": "先留着",
+      "confirmReset": "确认恢复默认",
+      "saved": "啪嗒！已设为 {{binding}}，即刻在本机生效。",
+      "needModifier": "还需要一个修饰键哦，请试试搭配 {{keys}} 一起按。",
+      "lockedConflict": "该组合键与不可修改的系统命令冲突，换一个顺手的键位吧。",
+      "exported": "已打包导出本机快捷键配置 JSON。",
+      "imported": "导入成功，已装入 {{count}} 项自定义快捷键！",
+      "importFailed": "快捷键配置导入失败",
+      "alreadyDefault": "当前已经是原厂默认键位啦，无需重置。",
+      "resetDone": "已将 {{platform}} 的全部快捷键恢复为原厂手感。",
+      "cleared": "已清空「{{command}}」的快捷键。",
+      "restored": "「{{command}}」已恢复默认键位。",
+      "emblem": "点一下试试机械键帽手感",
+      "helpTitle": "键盘快捷键",
+      "helpSubtitle": "轻敲组合键实时点亮对应招式，或输入关键词快速定位",
+      "pressed": "正在按下",
+      "tryModifier": "按住 {{key}} 试试点亮键帽",
+      "closeHelp": "关闭快捷键帮助",
+      "helpSearch": "搜索命令、分类或组合键…",
+      "helpFilter": "帮助中心分类筛选",
+      "helpConflicts": "检测到 {{count}} 组快捷键冲突，请在合并前修复注册表。",
+      "helpNoResult": "没找到",
+      "helpEmpty": "键盘上好像还没有这招",
+      "helpTry": "试试别的关键词，或者切回全部快捷键",
+      "helpShowAll": "显示全部快捷键",
+      "helpFooter": "工具栏悬停提示与当前运行端使用同一套键位"
+    },
+    "errors": {
+      "invalidJson": "快捷键配置不是有效的 JSON",
+      "invalidFormat": "快捷键配置格式无效",
+      "invalidVersion": "不支持的快捷键配置版本",
+      "missingPlatforms": "快捷键配置缺少 platforms",
+      "unknownPlatform": "未知平台：{{value}}",
+      "invalidPlatform": "{{value}} 平台配置格式无效",
+      "unknownCommand": "未知命令：{{value}}",
+      "notCustomizable": "命令不可自定义：{{value}}",
+      "singleChord": "{{value}} 目前只支持一个组合键",
+      "invalidChord": "{{value}} 包含无效组合键",
+      "missingPrimary": "组合键缺少主按键",
+      "needCtrlAlt": "快捷键必须包含 Ctrl/Cmd 或 Alt，避免影响普通输入和 IME",
+      "reservedKey": "该按键由浏览器或开发者工具保留",
+      "altF4": "Alt+F4 为系统关闭窗口快捷键",
+      "basicReserved": "复制、粘贴、剪切、全选和撤销等平台基础快捷键不可覆盖",
+      "devTools": "该组合键通常由浏览器开发者工具保留",
+      "systemReserved": "刷新、关闭标签页或退出应用的系统快捷键不可覆盖"
+    }
+  },
+  "settings": {
+    "plugins": "插件",
+    "pluginsUnavailable": "插件功能完善中，暂不可用",
+    "title": "设置",
+    "appearance": "外观设置",
+    "ai": "AI 助手",
+    "security": "账号安全",
+    "tokens": "连接 AI 助手",
+    "users": "用户管理",
+    "workspaces": "工作区管理",
+    "dataManagement": "数据管理",
+    "siteIdentity": "站点标识",
+    "siteIdentityDesc": "自定义你的工作台名称和浏览器标签页图标",
+    "siteIdentityAdminOnly": "仅管理员可修改站点标识",
+    "panelLoadFailed": "该面板加载失败",
+    "panelLoadFailedHint": "可以尝试切换到其它选项卡，或重新打开设置。详情见控制台。",
+    "siteIcon": "站点图标",
+    "upload": "上传",
+    "remove": "移除",
+    "siteName": "站点名称",
+    "siteNamePlaceholder": "例如: Admin 的知识库",
+    "siteIdentityLoading": "正在加载站点设置…",
+    "shareBanner": "分享页顶部横幅",
+    "shareBannerHint": "管理员统一设置，适用于所有分享页。图片默认不显示，保存更改后访客刷新即可看到。",
+    "shareBannerEnabled": "显示横幅",
+    "shareBannerPreview": "横幅预览",
+    "shareBannerChooseImage": "选择图片并裁切",
+    "shareBannerLoading": "读取图片中…",
+    "shareBannerRemove": "删除横幅图片",
+    "shareBannerCrop_horizontal": "左右位置",
+    "shareBannerCrop_vertical": "上下位置",
+    "shareBannerCropHint": "请将主体放在画面中间，手机上会自动裁切两侧。应用裁切后，再点击「保存更改」。",
+    "shareBannerCancelCrop": "取消裁切",
+    "shareBannerApplyCrop": "应用裁切",
+    "shareBannerInvalidImage": "无法处理这张图片，请选择有效的 PNG、JPEG 或 WebP 图片。",
+    "shareBannerTooLarge": "原始图片不能超过 10MB，请选择较小的图片。",
+    "sharePageWidth": "分享页宽度",
+    "sharePageWidthHint": "适用于所有分享页。窄屏自动适配；保存后访客刷新页面即可生效。",
+    "sharePageWidth_standard": "标准",
+    "sharePageWidth_wide": "宽屏",
+    "sharePageWidth_full": "全宽",
+    "knowledgeTreeDisplaySize": "知识树文字与图标大小",
+    "knowledgeTreeDisplaySizeHint": "调整树形和逐层目录中的文字、图标与行高。仅本设备生效。",
+    "knowledgeTreeDisplaySize_default": "默认",
+    "knowledgeTreeDisplaySize_large": "大",
+    "knowledgeTreeDisplaySize_extra-large": "特大",
+    "shareFooterText": "分享页底部标识",
+    "shareFooterTextHint": "用于所有分享页，最多 100 个字符。留空显示「通过 Nowen Note 分享」。",
+    "saveChanges": "保存更改",
+    "saveSuccess": "保存成功",
+    "saveFailed": "保存失败，请重试",
+    "iconTooLarge": "图标文件不能超过 1MB",
+    "appearanceTheme": "外观与主题",
+    "appearanceThemeDesc": "自定义你的视觉语言、阅读排版与界面密度",
+    "readingStudioTitle": "阅读与排版",
+    "readingStudioDesc": "调节字体、字号与段落密度，下方实时预览排版效果",
+    "livePreviewLabel": "实时排版预览",
+    "interfaceDisplayTitle": "界面显示与可读性",
+    "siteIdentityScopeBadge": "全站配置",
+    "unsavedChangesHint": "有未保存的站点更改",
+    "journalPrivacyTitle": "日记隐私",
+    "journalPrivacyDesc": "复用“个人日记”根目录的现有密码、解锁令牌和自动锁定能力，不创建第二套日记密码。",
+    "journalPrivacyProtected": "已启用隐私锁",
+    "journalPrivacyUnprotected": "未设置日记密码",
+    "journalPrivacyManage": "管理密码",
+    "journalPrivacySetPassword": "设置密码",
+    "journalPrivacyPreparing": "正在整理并保护日记…",
+    "journalLockOnEntry": "每次进入日记重新解锁",
+    "journalLockOnEntryDesc": "开启后离开日记再进入时会重新要求密码；同一次日记会话内切换日期不会重复验证。",
+    "themeMode": "主题模式",
+    "themeModeDesc": "选择浅色、深色或跟随系统",
+    "sidebarTextStyle": "导航与笔记列表文字",
+    "sidebarTextStyleDesc": "清晰版为当前样式；经典版还原旧版的紧凑字号与对比度。仅本设备生效，不影响编辑器正文。",
+    "sidebarTextReadable": "清晰版",
+    "sidebarTextClassic": "经典版",
+    "editorFont": "编辑器字体",
+    "editorFontDesc": "选择内置字体或导入自定义字体包",
+    "codeBlockCollapseMode_expanded": "始终展开",
+    "codeBlockCollapseMode_long": "长代码折叠",
+    "codeBlockCollapseMode_collapsed": "始终折叠",
+    "remoteImagePasteMode_localize": "自动保存为附件",
+    "remoteImagePasteMode_ask": "每次询问",
+    "remoteImagePasteMode_keep-remote": "保留原始链接",
+    "remoteImagePasteAskTitle": "检测到 {{count}} 张外部图片",
+    "remoteImagePasteAskDesc": "是否将图片保存为当前笔记的附件？保存失败的图片会保留原链接。",
+    "remoteImagePasteSave": "保存为附件",
+    "remoteImagePasteKeep": "保留原链接",
+    "remoteImagePasteProgress": "正在保存外部图片 {{done}}/{{total}}…",
+    "remoteImagePasteResult": "{{saved}} 张已保存为附件，{{failed}} 张保留原链接",
+    "readingDensity": "阅读密度",
+    "readingDensityDesc": "调节正文段落和列表项的纵向间距，紧凑模式更省空间（仅本设备生效）。",
+    "densityCozy": "宽松",
+    "densityCompact": "紧凑",
+    "editorFontSize": "编辑器默认字号",
+    "editorFontSizeDesc": "影响富文本正文、Markdown 源码和预览，仅改变显示，不修改笔记内容。",
+    "fontSizeDefault": "默认",
+    "builtinFonts": "内置字体",
+    "importedFonts": "已导入字体",
+    "deleteFont": "删除字体",
+    "importFont": "导入字体包",
+    "importFontHint": "支持 OTF / OTC / TTC / TTF / WOFF2 · 可批量选择",
+    "fontPreviewEn": "The quick brown fox jumps over the lazy dog.",
+    "fontPreviewZh": "我能吞下玻璃而不伤身体。0123456789",
+    "sidebarWidth": "侧边栏宽度",
+    "sidebarWidthDesc": "260px · 标准",
+    "standard": "标准",
+    "fontUploadSuccess": "成功导入 {{count}} 个字体",
+    "fontUploadFailed": "上传失败",
+    "interDefault": "Inter (默认)",
+    "download": "下载客户端",
+    "versionCompare": {
+      "title": "版本信息",
+      "reloadTitle": "重新拉取",
+      "checking": "检查中",
+      "recheck": "重新检查",
+      "currentClient": "当前客户端",
+      "server": "服务端",
+      "refreshRequired": "需刷新",
+      "matched": "匹配",
+      "latestRelease": "最新发布",
+      "unavailable": "不可用",
+      "upgradeAvailable": "可升级",
+      "releaseChannel": "发布渠道",
+      "downloadPage": "前往下载页",
+      "portableHint": "免安装版不支持自动更新，请下载新版本 portable.exe 替换当前文件。",
+      "checkDesktopUpdate": "检查桌面端更新",
+      "updaterChecking": "正在检查更新…",
+      "updaterLatest": "已是最新版本",
+      "updaterAvailable": "发现新版本 v{{version}}，准备下载",
+      "updaterDownloading": "正在下载{{progress}}",
+      "updaterDownloaded": "新版本 v{{version}} 已下载，将在下次重启时安装",
+      "updaterError": "更新失败：{{message}}",
+      "zoomImage": "点击放大",
+      "closeEsc": "关闭 (Esc)",
+      "latest": "最新",
+      "unknown": "未知"
+    },
+    "hideDesktopMenuBar": "隐藏桌面端菜单栏",
+    "hideDesktopMenuBarDesc": "仅 Windows/Linux 生效；隐藏后可按 Alt 临时显示菜单栏，快捷键仍然可用。",
+    "disableWebUi": "关闭网页端页面",
+    "disableWebUiDesc": "开启后服务器只保留 API；浏览器访问网页端会显示禁用提示。桌面客户端使用本地界面连接 API，不受影响。",
+    "shortcuts": "快捷键",
+    "preferences": "使用偏好",
+    "cheer": "点一下给 Nowen 打 call",
+    "syncWithAccount": "开启同步后随账号保存"
+  },
+  "securitySettings": {
+    "folderPassword": {
+      "unlockHint": "输入密码后可在本次会话中查看此文件夹。",
+      "length": "密码长度需为 4–64 个字符",
+      "unlockFailed": "解锁失败",
+      "saveFailed": "保存密码失败",
+      "removeConfirm": "确定取消此文件夹的密码保护吗？取消后，拥有查看权限的成员无需密码即可访问。",
+      "removeFailed": "取消密码失败",
+      "unlockTitle": "解锁“{{title}}”",
+      "changeTitle": "修改文件夹密码",
+      "setTitle": "设置文件夹密码",
+      "changeHint": "可修改或取消此文件夹及其全部子内容的密码保护。",
+      "setHint": "密码将保护此文件夹及其全部子内容。",
+      "password": "密码",
+      "newPassword": "新密码",
+      "showPassword": "显示密码",
+      "hidePassword": "隐藏密码",
+      "warning": "密码无法找回。忘记密码后将无法进入此文件夹，请务必妥善保管。",
+      "placeholder": "4–64 个字符",
+      "acknowledge": "我已知晓：密码遗忘后无法找回",
+      "remove": "取消密码",
+      "unlock": "解锁"
+    },
+    "overview": {
+      "tap": "点一下小盾牌",
+      "title": "安全小管家",
+      "subtitle": "密码、两步验证、私密锁与登录设备都在这里统一守护 ✨",
+      "tip1": "小盾牌正在认真站岗，你的笔记和账号都安安心心 🛡️",
+      "tip2": "开启两步验证 + 定期检查登录设备，安全感直接拉满 ✨",
+      "tip3": "改完密码后，其他标签页会自动同步刷新登录态哦 🔑",
+      "profile": "资料与密码",
+      "twoFactor": "两步验证",
+      "folderLock": "文件夹锁",
+      "journalLock": "日记隐私锁",
+      "devices": "登录设备",
+      "managedDesktop": "此 desktop 账号由本机自动登录凭据托管，不能在这里修改密码或用户名；自动登录不是应用密码锁。如需恢复本地账号，请先核对「数据管理 → 本地数据位置」，再使用「恢复本地自动登录」。",
+      "managedAccount": "当前账号：desktop · ID {{id}}"
+    },
+    "strength": {
+      "weak": "再多加几位更稳妥",
+      "strong": "超稳固 🛡️",
+      "medium": "不错哦 ✨"
+    },
+    "status": {
+      "enabled": "已开启",
+      "disabled": "未开启",
+      "deviceCount": "{{count}} 台设备"
+    },
+    "folderLock": {
+      "lockedAllToast": "已锁定所有密码文件夹",
+      "title": "密码文件夹自动锁定",
+      "unlockedCount": "{{count}} 个已解锁",
+      "allLocked": "全部已上锁",
+      "description": "该设置跟随账号同步，在 Web、桌面端和手机端使用相同策略。服务端解锁令牌仍保留 12 小时绝对有效期上限。",
+      "idleLabel": "闲置多久后自动锁定",
+      "idleHint": "鼠标、键盘、触摸和滚动会重新计时；正在编辑时不会因持续操作而突然锁定。",
+      "backgroundLabel": "切到后台后自动锁定",
+      "backgroundHint": "页面隐藏、桌面窗口失焦或手机应用进入后台超过 {{minutes}} 分钟后锁定。",
+      "sessionCount": "当前会话已解锁 {{count}} 个密码文件夹",
+      "syncHint": "立即锁定会同步通知同一账号已打开的其他 Web 标签页和桌面窗口。",
+      "lockNow": "立即全部锁定",
+      "idle0": "不按闲置时间锁定",
+      "idle5": "闲置 5 分钟",
+      "idle15": "闲置 15 分钟（推荐）",
+      "idle30": "闲置 30 分钟",
+      "idle60": "闲置 1 小时"
+    },
+    "journalPrivacy": {
+      "rootMissing": "无法创建个人日记根目录",
+      "rootTitle": "个人日记",
+      "prepareFailed": "准备日记隐私设置失败",
+      "enabledToast": "日记隐私锁已启用",
+      "disabledToast": "日记隐私锁已关闭",
+      "sessionUnlocked": "当前会话已解锁"
+    },
+    "title": "账号与安全",
+    "description": "修改账号资料或密码需验证当前密码",
+    "currentPassword": "当前密码",
+    "currentPasswordPlaceholder": "输入当前密码以验证身份",
+    "newUsername": "新用户名 (可选)",
+    "newUsernamePlaceholder": "留空则不修改",
+    "email": "邮箱",
+    "emailPlaceholder": "例如：admin@example.com",
+    "displayName": "昵称",
+    "displayNamePlaceholder": "显示给其他成员的昵称",
+    "newPassword": "新密码 (可选)",
+    "newPasswordPlaceholder": "至少6位，留空则不修改",
+    "confirmPassword": "确认新密码",
+    "confirmPasswordPlaceholder": "再次输入新密码",
+    "passwordMismatch": "两次输入的密码不一致",
+    "currentPasswordRequired": "必须提供当前密码",
+    "noChanges": "请填写要修改的账号资料或新密码",
+    "emailInvalid": "邮箱格式不正确",
+    "passwordTooShort": "新密码长度不能少于6位",
+    "passwordNotMatch": "两次输入的新密码不一致",
+    "updateFailed": "更新失败",
+    "saveButton": "保存安全设置",
+    "successMessage": "修改成功，请重新登录...",
+    "profileUpdated": "账号资料已更新",
+    "twoFactor": {
+      "title": "两步验证 (2FA)",
+      "descriptionDisabled": "启用后每次登录需要额外输入 Authenticator 生成的 6 位动态码",
+      "descriptionEnabled": "已启用，登录时需要输入 Authenticator 动态码",
+      "enableButton": "启用两步验证",
+      "disableButton": "关闭两步验证",
+      "enabledAt": "启用于 {{date}}",
+      "recoveryRemaining": "剩余恢复码：{{count}} 个",
+      "setupTitle": "绑定 Authenticator",
+      "setupHint": "使用 Google Authenticator、Microsoft Authenticator、1Password 等 App 扫描下方二维码",
+      "cannotScan": "无法扫码？",
+      "copySecret": "复制密钥",
+      "showSecret": "显示密钥",
+      "hideSecret": "隐藏密钥",
+      "secretCopied": "密钥已复制",
+      "uriCopied": "URI 已复制",
+      "advancedSettings": "高级设置",
+      "manualSecret": "密钥（可手动输入）",
+      "otpauthUri": "otpauth URI",
+      "activateLabel": "输入 App 生成的 6 位数字",
+      "activateButton": "确认启用",
+      "cancelButton": "取消",
+      "recoveryCodesTitle": "请保存这些恢复码（仅显示一次）",
+      "recoveryCodesHint": "若 Authenticator 丢失，每个恢复码可代替动态码登录一次。请离线保存。",
+      "copyCodes": "复制全部",
+      "downloadCodes": "下载为 .txt",
+      "copied": "已复制",
+      "regenerateCodes": "重新生成恢复码",
+      "regenerateHint": "重新生成会立即作废所有旧的恢复码",
+      "disableTitle": "关闭两步验证",
+      "disableHint": "请输入当前的 6 位动态码或一次性恢复码以确认",
+      "disablePasswordPrompt": "请输入登录密码以确认关闭两步验证",
+      "codeInvalid": "验证码错误",
+      "enableSuccess": "两步验证已启用",
+      "disableSuccess": "两步验证已关闭"
+    },
+    "sessions": {
+      "title": "活跃会话",
+      "description": "你在各设备上的登录会话；若看到陌生设备请立即下线",
+      "current": "当前设备",
+      "unknownUa": "来源未知",
+      "unknownIp": "来源未知",
+      "lastSeen": "最近活跃 {{time}}",
+      "from": "来自 {{ip}}",
+      "revokeButton": "下线",
+      "revokeOthers": "一键下线其他端",
+      "revokeOthersConfirm": "确定要把其他 {{count}} 个会话全部下线吗？",
+      "empty": "暂无活跃会话",
+      "refresh": "刷新"
+    },
+    "demoLocked": "体验账号不允许修改账号密码、用户名或启用两步验证。如需完整体验，请注册个人账号。"
+  },
+  "userManagement": {
+    "title": "用户管理",
+    "description": "管理工作台内的所有用户账号",
+    "total": "共 {{count}} 位用户",
+    "createUser": "新建用户",
+    "create": "创建",
+    "edit": "编辑",
+    "editUser": "编辑用户 @{{name}}",
+    "resetPassword": "重置密码",
+    "resetPasswordFor": "重置 @{{name}} 的密码",
+    "confirmReset": "确认重置",
+    "delete": "删除用户",
+    "disable": "禁用账号",
+    "enable": "启用账号",
+    "enabled": "已启用",
+    "disabled": "已禁用",
+    "deleteConfirm": "确定要删除用户「{{name}}」吗？此操作不可撤销。",
+    "deleteSuccess": "已删除用户",
+    "deleteFailed": "删除失败",
+    "deleteTitle": "删除用户 {{name}}",
+    "deleteLoadingSummary": "正在统计该用户的数据量…",
+    "deleteSummaryHint": "该用户名下的资产概览：",
+    "summaryNotebooks": "笔记本",
+    "summaryNotes": "笔记",
+    "summaryTags": "标签",
+    "summaryTasks": "任务",
+    "summaryDiaries": "动态",
+    "summaryShares": "分享链接",
+    "summaryOwnedWorkspaces": "拥有的工作区",
+    "summaryMemberships": "加入的工作区",
+    "deleteModeCascade": "删除用户及其全部数据",
+    "deleteModeCascadeDesc": "不可逆操作，该用户名下的笔记、工作区、任务等都会被永久清除。",
+    "deleteModeTransfer": "先把数据转移给另一位用户，再删除账号",
+    "deleteModeTransferDesc": "推荐：员工离职/账号合并场景。笔记本、笔记、标签、任务、说说、分享链接、以及该用户拥有的工作区都会归入所选用户名下。",
+    "deleteSelectReceiver": "-- 选择接收人 --",
+    "deleteNeedReceiver": "请选择一位数据接收人",
+    "deleteConfirmCascade": "确认删除并清空数据",
+    "deleteConfirmTransfer": "转移并删除",
+    "deleteTransferSuccess": "用户「{{name}}」的数据已转移并完成删除",
+    "roleAdmin": "管理员",
+    "createSuccess": "创建成功",
+    "createFailed": "创建失败",
+    "updateSuccess": "已更新",
+    "updateFailed": "更新失败",
+    "loadFailed": "加载用户列表失败",
+    "passwordResetSuccess": "密码已重置",
+    "passwordTooShort": "密码长度不能少于 6 位",
+    "passwordMismatch": "两次输入的密码不一致",
+    "searchPlaceholder": "搜索用户名 / 昵称 / 邮箱",
+    "filterRoleAll": "全部角色",
+    "filterStatusAll": "全部状态",
+    "roleUser": "普通用户",
+    "statusActive": "正常",
+    "statusDisabled": "已禁用",
+    "noResult": "没有匹配的用户",
+    "you": "(你)",
+    "sudoTitle": "二次密码验证",
+    "sudoDesc": "该操作为高风险操作，请输入您当前的登录密码以继续。",
+    "sudoPasswordLabel": "当前密码",
+    "sudoConfirm": "确认",
+    "sudoCancel": "取消",
+    "sudoWrongPassword": "密码错误，请重试",
+    "sudoRateLimited": "请求过于频繁，请稍后再试",
+    "colUser": "用户",
+    "colRole": "角色",
+    "colStatus": "状态",
+    "colNotes": "笔记数",
+    "colLastLogin": "最近登录",
+    "colActions": "操作",
+    "openRegistration": "允许公开注册",
+    "openRegistrationDesc": "关闭后新用户将无法在登录页自助注册账号",
+    "registrationOpened": "已开启公开注册",
+    "registrationClosed": "已关闭公开注册",
+    "fieldUsername": "用户名",
+    "fieldDisplayName": "昵称",
+    "fieldEmail": "邮箱",
+    "fieldPassword": "密码",
+    "fieldConfirmPassword": "确认密码",
+    "fieldRole": "角色",
+    "fieldPersonalFeatures": "个人空间功能",
+    "fieldPersonalExportEnabled": "允许导出笔记本",
+    "fieldPersonalExportEnabledDesc": "关闭后，该用户将无法从个人空间导出笔记本或全量笔记（不影响工作区导出；管理员账号不受此开关约束）。",
+    "fieldPersonalImportEnabled": "允许导入笔记到个人空间",
+    "fieldPersonalImportEnabledDesc": "关闭后，该用户将无法把笔记导入到个人空间（不影响工作区导入；管理员账号不受此开关约束）。"
+  },
+  "stats": {
+    "title": "统计",
+    "subtitle": "概览任务执行与习惯打卡表现",
+    "summaryHint": "统计页包含总览、任务统计和习惯统计。",
+    "refresh": "刷新",
+    "loading": "正在加载统计...",
+    "loadFailed": "加载统计失败",
+    "tabs": {
+      "overview": "概览",
+      "tasks": "任务统计",
+      "habits": "习惯统计"
+    },
+    "overview": {
+      "totalTasks": "任务总数",
+      "taskCompletion": "完成率 {{percent}}%",
+      "pendingTasks": "待完成任务",
+      "overdueTasks": "逾期 {{count}} 项",
+      "activeHabits": "活跃习惯",
+      "archivedHabits": "归档 {{count}} 个",
+      "currentHabitStreak": "当前连续打卡",
+      "totalCheckins": "累计打卡 {{count}} 次",
+      "recentTaskActivity": "最近任务动态",
+      "recentTaskActivityDesc": "按创建 / 完成时间追踪任务活动",
+      "recentHabitActivity": "最近打卡动态",
+      "recentHabitActivityDesc": "查看最近一次次打卡的日期与备注"
+    },
+    "task": {
+      "total": "全部任务",
+      "completed": "已完成 {{count}} 项",
+      "completionRate": "完成率",
+      "pending": "待完成 {{count}} 项",
+      "overdue": "逾期任务",
+      "today": "今天到期 {{count}} 项",
+      "projectCoverage": "项目归类率",
+      "projectCoverageHint": "{{count}} 项已归类到项目",
+      "statusBreakdown": "状态分布",
+      "projectBreakdown": "项目分布",
+      "projectAssigned": "已归类项目",
+      "completedAt": "完成时间",
+      "recordCreated": "任务创建",
+      "recordCompleted": "任务完成",
+      "trendTitle": "近 12 周任务趋势",
+      "trendDesc": "左侧为创建数，右侧为完成数",
+      "trendLegend": "创建 {{created}} · 完成 {{completed}}",
+      "heatmapTitle": "年度完成热力图",
+      "heatmapDesc": "按天查看任务完成密度",
+      "empty": "暂无可统计的任务",
+      "noRecords": "暂无任务记录",
+      "tabs": {
+        "overview": "概览",
+        "details": "任务详情",
+        "records": "任务记录",
+        "trends": "任务趋势",
+        "heatmap": "年度热力图"
+      }
+    },
+    "habit": {
+      "habitCount": "习惯总数",
+      "activeArchived": "活跃 {{active}} · 归档 {{archived}}",
+      "currentStreak": "连续打卡",
+      "checkinDays": "累计打卡 {{count}} 天",
+      "successRate": "有效打卡率",
+      "totalCheckins": "累计打卡 {{count}} 次",
+      "todayCheckins": "今日打卡",
+      "todayCheckinsHint": "已有 {{count}} 个活跃习惯打卡",
+      "statusBreakdown": "打卡状态分布",
+      "archivedVisibility": "归档与历史",
+      "archivedHint1": "活跃、已归档、全部三种列表可随时切换。",
+      "archivedHint2": "归档后的习惯仍保留打卡记录，可在统计页继续查看。",
+      "archivedHint3": "确认不再需要的习惯可直接删除。",
+      "emptyNote": "无备注",
+      "noLogs": "暂无打卡日志",
+      "noActiveHabits": "暂无活跃习惯",
+      "noCheckin": "未打卡",
+      "monthTitle": "本月打卡分布",
+      "tabs": {
+        "overview": "概览",
+        "log": "打卡日志",
+        "week": "周视图",
+        "month": "月视图",
+        "year": "年视图"
+      }
+    }
+  },
+  "about": {
+    "title": "关于",
+    "appName": "Nowen Note",
+    "slogan": "数据完全属于你的 AI 私有化知识库与全能工作台",
+    "heroBadge": "开源 · 自托管 · 永不被绑定",
+    "trustOwned": "数据 100% 自主掌控",
+    "trustOffline": "全端离线随时可写",
+    "trustAiEco": "AI 原生 & 扩展生态",
+    "starOnGithub": "去 GitHub 点颗 Star",
+    "shareApp": "推荐给朋友",
+    "shareCopied": "安利文案已复制！",
+    "shareText": "推荐一款宝藏开源私有化笔记 Nowen Note：支持 Markdown/富文本/Word/PPT/思维导图、本地知识库 AI 问答与 MCP、Docker/NAS 一键部署，数据完全掌握在自己手里！官网：https://nowen.cn/  GitHub：https://github.com/cropflre/nowen-note",
+    "version": "版本",
+    "description": "Nowen Note 不只是一个笔记软件，而是专为你打造、可长期运行在个人 NAS 或服务器上的私有知识基础设施——把写作、任务、每日记录、AI 知识库与团队协作融于一体。",
+    "features": "为什么越来越多极客与团队选择 Nowen",
+    "featuresSubtitle": "拒绝格式绑架与订阅焦虑，在一套开源工作台里搞定知识沉淀与行动闭环",
+    "featureEditorTitle": "全能多模态创作",
+    "featureEditor": "Markdown、富文本、Word、PPT 与思维导图一棵树统一管理",
+    "featureAITitle": "懂你知识库的 AI",
+    "featureAI": "本地索引 RAG 精准问答，原生 MCP 接入 Claude / Cursor 等助手",
+    "featureSelfHostTitle": "数据 100% 属于你",
+    "featureSelfHost": "Docker / 绿联 / 飞牛 NAS 一键部署，支持 S3、R2 与自动加密备份",
+    "featureSyncTitle": "离线可写 · 全端同步",
+    "featureSync": "Web / 桌面端 / Android 完整离线工作区，断网照常记录，联网自动合并",
+    "featureClipperTitle": "采集、日记与行动闭环",
+    "featureClipper": "浏览器一键剪藏、每日说说与树形任务看板，让灵感直接落地",
+    "featureMindMapTitle": "开放插件与零代码应用",
+    "featureMindMap": "个人灵动工作台、插件扩展中心，甚至一句话让 AI 生成专属应用",
+    "storySectionTitle": "透明演进与背后的故事",
+    "communitySectionTitle": "加入 Nowen 玩家社区",
+    "communitySectionSubtitle": "获取版本抢先体验、NAS 部署实战攻略，与作者和数千位同好直接交流",
+    "copyQqNumber": "复制群号",
+    "copiedQqNumber": "已复制群号",
+    "openSource": "开源透明 · 共同演进",
+    "openSourceDesc": "全部代码公开可审计，欢迎 Star、提 Issue 或提交 PR 一起共建",
+    "github": "GitHub 仓库",
+    "website": "Nowen 官网",
+    "officialX": "官方 X",
+    "microsoftStoreDownload": "微软商店下载",
+    "appFilingNumber": "APP 备案号",
+    "license": "MIT License",
+    "sponsor": "请作者喝杯咖啡，支持持续开源",
+    "sponsorDesc": "无广告、无会员墙、无数据变现。如果 Nowen Note 帮你省下了时间，欢迎给作者一点续航动力 ☕",
+    "sponsorAction": "展开赞赏码",
+    "sponsorCollapse": "收起赞赏码",
+    "sponsorMethod": "选择赞赏方式",
+    "sponsorWechat": "微信",
+    "sponsorAlipay": "支付宝",
+    "sponsorWechatTip": "微信扫一扫 · 支持作者买键盘 / 修 Bug",
+    "sponsorAlipayTip": "支付宝扫一扫 · 感谢支持 Nowen Note",
+    "madeWith": "用 ❤️ 与开源精神持续打磨 · Nowen Lab",
+    "changelog": "更新日志",
+    "changelogDesc": "查看本版新功能与历次打磨记录",
+    "viewChangelog": "查看更新",
+    "authorStory": "作者感言",
+    "authorStoryDesc": "一个 NAS 玩家的自救之路 · 为什么要做 Nowen",
+    "authorStoryAction": "阅读故事",
+    "authorStoryLoadFailed": "作者感言加载失败",
+    "authorStoryViewOnGithub": "在 GitHub 阅读",
+    "businessPartnerships": "商业合作",
+    "businessPartnershipsDesc": "私有化定制、生态合作与品牌联动",
+    "feedback": "意见与 Bug 反馈",
+    "feedbackDesc": "遇到问题或有好点子？发邮件直达开发者",
+    "feedbackAction": "发送邮件",
+    "feedbackQqGroup": "加入 QQ 群反馈",
+    "feedbackQqGroupDesc": "扫码加入 nowen 开发交流群，问题响应更快",
+    "feedbackQqGroupNumber": "QQ群：{{number}}",
+    "communityQrTitle": "Nowen 开源实验室",
+    "communityQrDesc": "扫码关注公众号，第一时间获取版本更新与玩法教程"
+  },
+  "whatsNew": {
+    "title": "更新日志",
+    "currentVersion": "当前版本",
+    "newBadge": "本次更新",
+    "empty": "暂无更新记录",
+    "loadFailed": "更新日志加载失败",
+    "viewOnGithub": "在 GitHub 查看所有版本",
+    "viewAll": "查看完整历史",
+    "gotIt": "我知道了"
+  },
+  "versions": {
+    "title": "版本历史",
+    "countLabel": "{{count}} 个版本",
+    "clear": "清空历史",
+    "clearConfirmTitle": "确认清空",
+    "clearEmpty": "暂无版本可清空",
+    "clearSuccess": "已清空 {{count}} 个版本",
+    "clearFailed": "清空版本历史失败",
+    "empty": "暂无版本历史",
+    "emptyHint": "编辑保存后会自动记录",
+    "noTitle": "无标题",
+    "loadFailed": "加载失败",
+    "emptyContent": "（空内容）",
+    "selectHint": "选择一个版本查看内容",
+    "versionLabel": "版本 {{version}}",
+    "restore": "恢复此版本",
+    "restoreConfirm": "确认恢复",
+    "cancel": "取消",
+    "typeEdit": "编辑",
+    "typeRestore": "恢复",
+    "typeComment": "评论",
+    "typeGuestEdit": "访客编辑",
+    "justNow": "刚刚",
+    "minutesAgo": "{{n}}分钟前",
+    "hoursAgo": "{{n}}小时前",
+    "daysAgo": "{{n}}天前"
+  },
+  "tokens": {
+    "developerTitle": "开发者访问令牌",
+    "resource": {
+      "subtitle": "为 MCP、CLI 和自动化助手创建独立令牌，并限制其可访问的笔记本。",
+      "banner": "限定笔记本由服务端强制校验，直接调用 API 也无法访问未授权笔记本。",
+      "emptyHint": "建议为每个助手单独创建仅限指定笔记本的令牌。",
+      "label": "资源范围",
+      "editAction": "授权",
+      "editTitle": "编辑资源范围 · {{name}}",
+      "updated": "资源授权已更新",
+      "restricted": "限定笔记本",
+      "unrestricted": "全部可访问资源",
+      "recommended": "推荐用于 MCP 与自动化助手",
+      "legacy": "兼容旧令牌的行为",
+      "allowlist": "笔记本白名单",
+      "selected": "已选 {{n}}",
+      "noNotebooks": "暂无可授权笔记本",
+      "read": "只读",
+      "write": "读写",
+      "includesChildren": "含子笔记本",
+      "autoIncludeChildren": "自动包含子笔记本",
+      "emptyAllowlist": "白名单为空，所有笔记本访问都将被拒绝。",
+      "notebooksLoadFail": "加载笔记本列表失败",
+      "saveFail": "保存失败",
+      "placeholder": "例如：投资助理 MCP",
+      "copyTitle": "保存令牌 · {{name}}",
+      "saved": "我已保存"
+    },
+    "scopeLabels": {
+      "diary_publish": "发布个人说说及上传媒体",
+      "diary_read": "读取日记",
+      "diary_write": "管理个人日记",
+      "tasks_read": "读取个人任务",
+      "tasks_write": "创建、更新和删除个人任务",
+      "automations_read": "读取个人自动化工作流",
+      "automations_write": "管理个人自动化工作流",
+      "finance_read": "读取个人财务与资产",
+      "finance_write": "记账及管理个人财务与资产",
+      "notes_read": "读取笔记",
+      "notes_write": "写入笔记",
+      "notebooks_read": "读取笔记本",
+      "notebooks_write": "管理笔记本",
+      "attachments_write": "写入附件",
+      "tags_read": "读取标签",
+      "tags_write": "管理标签",
+      "export_import": "导入导出"
+    },
+    "title": "个人访问令牌",
+    "subtitle": "为第三方应用（如书签同步、命令行工具）创建专属访问令牌，可随时单独吊销，无需更换密码。",
+    "banner": "令牌等同于密码：明文仅在创建时显示一次，请立即妥善保存。若怀疑泄漏，立刻吊销并重新创建即可。",
+    "createAction": "创建令牌",
+    "loading": "加载中...",
+    "loadFail": "加载失败",
+    "revoke": "吊销",
+    "revokeConfirmTitle": "确定吊销此令牌？",
+    "revokeConfirmDesc": "使用该令牌的所有应用（含「{{name}}」）将立即失去访问权限。此操作不可撤销。",
+    "revokeSuccess": "令牌「{{name}}」已吊销",
+    "revokeFail": "吊销失败",
+    "delete": "删除",
+    "deleting": "删除中...",
+    "deleteConfirmTitle": "删除已吊销的令牌？",
+    "deleteConfirmDesc": "将永久删除「{{name}}」及其授权配置和使用统计，审计日志仍保留。此操作无法恢复。",
+    "deleteSuccess": "令牌「{{name}}」已删除",
+    "deleteFail": "删除令牌失败",
+    "neverExpires": "永不过期",
+    "timeJustNow": "刚刚",
+    "timeMinAgo": "{{n}} 分钟前",
+    "timeHourAgo": "{{n}} 小时前",
+    "timeDayAgo": "{{n}} 天前",
+    "empty": {
+      "title": "还没有访问令牌",
+      "desc": "创建一个令牌即可让第三方应用（如书签首页同步、CLI 工具）安全访问您的笔记，无需透露密码。",
+      "cta": "立即创建"
+    },
+    "status": {
+      "active": "可用",
+      "expired": "已过期",
+      "revoked": "已吊销"
+    },
+    "row": {
+      "created": "创建",
+      "expires": "过期",
+      "lastUsed": "最近使用",
+      "revokedAt": "吊销于"
+    },
+    "create": {
+      "title": "创建访问令牌",
+      "subtitle": "明文令牌只会显示这一次，请在窗口关闭前完成复制。",
+      "nameLabel": "名称",
+      "namePlaceholder": "例如：NOWEN 书签同步",
+      "nameHint": "用于您日后识别此令牌的用途，不会泄漏给第三方。",
+      "scopesLabel": "权限范围",
+      "selectAll": "全选",
+      "clearAll": "清空",
+      "expiresLabel": "过期时间",
+      "daysPreset": "{{n}} 天",
+      "neverExpiresHint": "永不过期的令牌请妥善保管，建议至少选择一个有限期。",
+      "errName": "请填写令牌名称",
+      "errScopes": "请至少选择一个权限范围",
+      "submit": "创建令牌",
+      "fail": "创建失败"
+    },
+    "created": {
+      "title": "令牌已创建",
+      "warning": "这是您唯一一次能看到完整令牌的机会。",
+      "warningDesc": "关闭此窗口后，明文将永久无法再次查看。请立即复制并妥善保存。",
+      "tokenLabel": "您的访问令牌",
+      "tokenHint": "点击输入框可全选，或直接点「复制」按钮。",
+      "copy": "复制",
+      "copied": "已复制",
+      "copyFail": "复制失败，请手动选中复制",
+      "closeConfirmTitle": "确定要关闭吗？",
+      "closeConfirmDesc": "此令牌的明文将永久无法再次查看。请确认您已妥善保存。",
+      "closeAnyway": "我已保存，关闭",
+      "done": "完成"
+    },
+    "usage": {
+      "title": "使用概览",
+      "subtitle": "汇总你所有令牌的调用情况",
+      "daysLabel": "{{n}} 天",
+      "loading": "加载统计...",
+      "loadFail": "统计加载失败",
+      "callsUnit": "次调用",
+      "compareHint": "对比上一个 {{n}} 天周期",
+      "chartAria": "每日令牌调用量柱状图",
+      "topTitle": "活跃令牌排行",
+      "empty": "过去 {{n}} 天还没有任何令牌调用。让你的应用开始干活吧 ✨"
+    }
+  },
+  "shortcutsSettings": {
+    "title": "快捷键",
+    "subtitle": "点击可编辑键位即可录制新组合键；配置按平台保存在本机，修改后即时生效。",
+    "surfaceDesktop": "桌面端",
+    "surfaceWeb": "Web 端",
+    "openCheatSheet": "速查表",
+    "export": "导出",
+    "import": "导入",
+    "resetAll": "全部默认",
+    "statAll": "全部命令",
+    "statCustomizable": "可自定义",
+    "statModified": "已修改",
+    "searchPlaceholder": "搜索命令、说明或键位（如 ⌘B、对齐、标题）…",
+    "clearSearch": "清空搜索",
+    "categoryAll": "全部",
+    "recordingBanner": "正在为「{{label}}」录制快捷键 — 请按下包含 Ctrl/Cmd 或 Alt 的组合键，按 Esc 取消",
+    "cancelRecording": "取消录制",
+    "pressKeys": "请按组合键…",
+    "record": "录制",
+    "cancel": "取消",
+    "clearBinding": "清空绑定",
+    "restoreDefault": "恢复默认",
+    "unbound": "未绑定",
+    "clickToBind": "点击绑定",
+    "noDefaultKey": "无默认键位",
+    "notAssigned": "未设键位",
+    "defaultPrefix": "默认",
+    "modifiedBadge": "已修改",
+    "clearedBadge": "已清空",
+    "markdownSharedBadge": "Markdown 通用",
+    "systemReserved": "系统保留",
+    "itemCount": "{{count}} 项",
+    "emptyTitle": "没有匹配的快捷键命令",
+    "emptyHint": "试试更换关键词，或重置当前的分类与状态筛选。",
+    "resetFilters": "重置筛选",
+    "footerNote": "快捷键仅保存在本机并按系统平台隔离，修改后即时生效，无需重启。",
+    "footerNoteDesktop": "Electron 原生菜单仍可点击，可自定义命令的键盘触发已统一交给应用注册表，修改后无需重启。",
+    "savedNotice": "快捷键已保存，仅应用于当前设备和平台。",
+    "clearedNotice": "已清空「{{label}}」的快捷键绑定。",
+    "restoredOneNotice": "已恢复「{{label}}」的默认快捷键。",
+    "restoredAllNotice": "已恢复 {{platform}} 平台的全部默认快捷键。",
+    "importedNotice": "已导入 {{count}} 项快捷键配置。",
+    "importFailed": "快捷键配置导入失败",
+    "incompleteChord": "请按下包含 Ctrl/Cmd、Alt 或 Shift 的完整组合键。",
+    "lockedConflictError": "该组合键与不可修改的系统命令冲突，请选择其他键位。",
+    "closeNotice": "关闭提示",
+    "conflictTitle": "快捷键冲突",
+    "conflictDesc": "该组合键已被以下命令占用：",
+    "conflictLockedHint": "包含不可修改的系统保留命令，无法直接覆盖，请改用其他组合键。",
+    "conflictWillUnbind": "将被解除绑定",
+    "conflictApply": "解除旧绑定并应用",
+    "resetAllTitle": "恢复全部默认快捷键？",
+    "resetAllDesc": "将清除 {{platform}} 平台上已自定义的 {{count}} 项快捷键配置，并恢复为系统默认键位。",
+    "resetAllConfirm": "确认恢复",
+    "categories": {
+      "global": "全局",
+      "navigation": "导航与布局",
+      "rich-text": "富文本编辑",
+      "markdown": "Markdown 编辑",
+      "desktop": "桌面端"
+    },
+    "cheatSheet": {
+      "title": "键盘快捷键",
+      "subtitle": "当前显示 {{platform}} · {{surface}} 生效键位",
+      "closeLabel": "关闭快捷键帮助",
+      "conflictWarning": "检测到 {{count}} 组快捷键冲突，请在快捷键设置中检查绑定。",
+      "empty": "没有匹配的快捷键",
+      "footerHint": "工具栏悬停提示与当前运行端使用同一套键位",
+      "escToClose": "Esc 关闭"
+    },
+    "validation": {
+      "missingPrimary": "组合键缺少主按键",
+      "missingModifier": "快捷键必须包含 Ctrl/Cmd 或 Alt，避免影响普通输入和 IME",
+      "browserReservedKey": "该按键由浏览器或开发者工具保留",
+      "altF4Reserved": "Alt+F4 为系统关闭窗口快捷键",
+      "clipboardReserved": "复制、粘贴、剪切、全选和撤销等平台基础快捷键不可覆盖",
+      "devToolsReserved": "该组合键通常由浏览器开发者工具保留",
+      "windowSystemReserved": "刷新、关闭标签页或退出应用的系统快捷键不可覆盖"
+    },
+    "commands": {
+      "new-note": {
+        "label": "新建笔记",
+        "description": "创建一篇新笔记"
+      },
+      "open-settings": {
+        "label": "打开设置",
+        "description": "打开应用设置"
+      },
+      "global-search": {
+        "label": "搜索笔记",
+        "description": "在桌面端打开全局搜索入口"
+      },
+      "command-palette": {
+        "label": "命令面板",
+        "description": "打开搜索与工作台命令面板；编辑器内 Ctrl/Cmd+K 保留给链接"
+      },
+      "shortcut-help": {
+        "label": "键盘快捷键",
+        "description": "打开快捷键帮助中心"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "进入/退出编辑器全屏",
+        "description": "临时隐藏或恢复外侧导航"
+      },
+      "split-right": {
+        "label": "在右侧分屏",
+        "description": "在右侧打开参考编辑区"
+      },
+      "split-down": {
+        "label": "在下方分屏",
+        "description": "在下方打开参考编辑区"
+      },
+      "close-split": {
+        "label": "关闭分屏",
+        "description": "关闭当前副编辑区"
+      },
+      "navigate-back": {
+        "label": "返回上一篇笔记",
+        "description": "在笔记跳转历史中回退到上一篇打开的笔记"
+      },
+      "navigate-forward": {
+        "label": "前进到下一篇笔记",
+        "description": "在笔记跳转历史中前进到下一篇笔记"
+      },
+      "undo": {
+        "label": "撤销",
+        "description": "撤销上一步编辑"
+      },
+      "redo": {
+        "label": "重做",
+        "description": "恢复上一步撤销"
+      },
+      "heading-1": {
+        "label": "标题 1",
+        "description": "切换为 1 级标题"
+      },
+      "heading-2": {
+        "label": "标题 2",
+        "description": "切换为 2 级标题"
+      },
+      "heading-3": {
+        "label": "标题 3",
+        "description": "切换为 3 级标题"
+      },
+      "heading-4": {
+        "label": "标题 4",
+        "description": "切换为 4 级标题"
+      },
+      "heading-5": {
+        "label": "标题 5",
+        "description": "切换为 5 级标题"
+      },
+      "heading-6": {
+        "label": "标题 6",
+        "description": "切换为 6 级标题"
+      },
+      "paragraph": {
+        "label": "正文",
+        "description": "切换为普通正文段落"
+      },
+      "bold": {
+        "label": "加粗",
+        "description": "切换粗体"
+      },
+      "italic": {
+        "label": "斜体",
+        "description": "切换斜体"
+      },
+      "underline": {
+        "label": "下划线",
+        "description": "切换下划线"
+      },
+      "strikethrough": {
+        "label": "删除线",
+        "description": "切换删除线"
+      },
+      "inline-code": {
+        "label": "行内代码",
+        "description": "切换行内代码样式"
+      },
+      "text-color": {
+        "label": "文字颜色",
+        "description": "为选中文本切换最近使用的文字颜色"
+      },
+      "highlight": {
+        "label": "文字背景色（高亮）",
+        "description": "为选中文本切换最近使用的背景高亮色"
+      },
+      "link": {
+        "label": "插入链接",
+        "description": "为选中文本插入或编辑链接"
+      },
+      "clear-format": {
+        "label": "清除格式",
+        "description": "移除选中文本的行内样式"
+      },
+      "align-left": {
+        "label": "左对齐",
+        "description": "所选段落或标题靠左对齐"
+      },
+      "align-center": {
+        "label": "居中对齐",
+        "description": "所选段落或标题居中对齐"
+      },
+      "tab-spaces": {
+        "label": "插入 4 个空格",
+        "description": "正文按 Tab 插入 4 个空格，Shift+Tab 删除；选中文字时缩进段落"
+      },
+      "editor-search": {
+        "label": "当前笔记搜索与替换",
+        "description": "在当前笔记中搜索或替换"
+      },
+      "bullet-list": {
+        "label": "无序列表",
+        "description": "切换无序列表"
+      },
+      "ordered-list": {
+        "label": "有序列表",
+        "description": "切换有序列表"
+      },
+      "task-list": {
+        "label": "任务列表",
+        "description": "切换任务列表"
+      },
+      "blockquote": {
+        "label": "引用",
+        "description": "切换引用块"
+      },
+      "code-block": {
+        "label": "代码块",
+        "description": "切换代码块"
+      }
+    }
+  },
+  "preferences": {
+    "presets": {
+      "title": "侧栏预设",
+      "hint": "只改变侧栏显示哪些入口，不改顺序，也不删除数据；隐藏的功能仍可从搜索、链接和通知打开。",
+      "current": "当前：{{name}}",
+      "undo": "撤销切换",
+      "custom": {
+        "name": "自定义"
+      },
+      "minimal": {
+        "name": "极简笔记",
+        "description": "只留笔记、收藏和回收站"
+      },
+      "knowledge": {
+        "name": "知识管理",
+        "description": "加上文件、思维导图和 AI 问答"
+      },
+      "office": {
+        "name": "办公协作",
+        "description": "加上待办事项、议题、文件、分享和通知"
+      },
+      "personal": {
+        "name": "个人生活",
+        "description": "加上每日记录、待办事项和财务"
+      },
+      "full": {
+        "name": "全部功能",
+        "description": "显示全部 15 个入口"
+      }
+    },
+    "codeAndProtection": "代码块与保护",
+    "toolbarAndEditing": "工具栏与编辑手感",
+    "title": "使用偏好",
+    "description": "常用设置放在首页，其余按场景分类，修改后立即生效。",
+    "searchPlaceholder": "搜索设置，例如：标签页、代码块",
+    "searchLabel": "搜索使用偏好",
+    "clearSearch": "清除搜索",
+    "resultsLabel": "搜索结果",
+    "resultCount": "找到 {{count}} 项设置",
+    "noResults": "没有找到与「{{query}}」相关的设置",
+    "back": "使用偏好",
+    "backLabel": "返回使用偏好",
+    "common": "常用",
+    "more": "更多设置",
+    "moreOptions": "更多选项",
+    "editingMoreSummary": "代码块换行与折叠、打开笔记时锁定",
+    "manage": "管理",
+    "goTo": "前往",
+    "saveFailed": "保存失败，已恢复原设置",
+    "saveFailedReason": "保存失败，已恢复原设置：{{reason}}",
+    "syncOffHint": "当前未开启同步：标有「账号同步」的设置先保存在本机，开启同步后随账号保存。",
+    "localModeHint": "仅此设备模式：所有偏好只保存在这台设备上。",
+    "scope": {
+      "account": "账号同步",
+      "accountHint": "保存到账号，在登录同一账号的设备间同步",
+      "device": "仅本设备",
+      "deviceHint": "只保存在当前设备，不随账号同步",
+      "admin": "管理员",
+      "adminHint": "服务器设置，对所有成员生效，仅管理员可以修改"
+    },
+    "categories": {
+      "navigation": {
+        "title": "导航与模块",
+        "summary": "已显示 {{visible}}/{{total}} 个导航模块",
+        "description": "选择侧栏显示哪些入口并调整顺序。隐藏不会删除数据，通过链接仍可直接打开。"
+      },
+      "editing": {
+        "title": "编辑与阅读",
+        "summary": "Markdown、图片粘贴、大纲和代码块",
+        "description": "笔记的打开方式和编辑习惯。只改变显示与默认行为，不修改笔记内容。"
+      },
+      "layout": {
+        "title": "界面与布局",
+        "summary": "侧栏入口、笔记列表、时区和本设备布局",
+        "description": "调整界面元素。「此设备」中的选项只作用于当前设备。"
+      },
+      "advanced": {
+        "title": "高级选项",
+        "summary": "日记隐私和管理员设置",
+        "description": "这些设置已移到更合适的位置，选择后直接前往。"
+      }
+    },
+    "sections": {
+      "navigationModules": "导航模块",
+      "navigationHint": "拖动或使用上下箭头调整顺序",
+      "taskCenter": "任务中心模块",
+      "taskCenterSummary": "已显示 {{visible}}/{{total}}",
+      "taskCenterDescription": "任务列表始终保留，其余模块可按需隐藏。",
+      "general": "通用",
+      "thisDeviceMobile": "此设备 · 手机布局",
+      "thisDeviceDesktop": "此设备 · 桌面布局",
+      "privacy": "隐私",
+      "admin": "管理员"
+    },
+    "navigation": {
+      "moveUp": "上移「{{name}}」",
+      "moveDown": "下移「{{name}}」",
+      "dragHandle": "拖动以调整「{{name}}」的位置"
+    },
+    "items": {
+      "enableNoteTabs": {
+        "title": "笔记标签页",
+        "description": "在编辑区顶部用标签页切换已打开的笔记。",
+        "keywords": "标签 多标签 切换 tab tabs"
+      },
+      "markdownDefaultViewMode": {
+        "title": "Markdown 默认打开方式",
+        "description": "打开 Markdown 笔记时使用源码、预览或分屏。",
+        "keywords": "md 源码 预览 分屏 视图 编辑器"
+      },
+      "remoteImagePasteMode": {
+        "title": "粘贴外部图片",
+        "description": "保存为附件可避免外链失效；转存失败时保留原链接。",
+        "keywords": "图片 外链 链接 附件 粘贴 复制 网页"
+      },
+      "outlineDefaultOpen": {
+        "title": "默认显示大纲",
+        "description": "打开笔记时自动展开右侧大纲，仍可随时收起。",
+        "keywords": "大纲 目录 标题 toc"
+      },
+      "codeBlockWordWrap": {
+        "title": "代码块自动换行",
+        "description": "关闭后保留原始行，长行可左右滑动查看。只影响显示。",
+        "keywords": "代码 换行 code wrap"
+      },
+      "codeBlockCollapseMode": {
+        "title": "代码块默认展示",
+        "description": "「长代码折叠」会折叠 20 行及以上的代码块。只影响显示。",
+        "keywords": "代码 折叠 展开 code fold"
+      },
+      "lockOnOpen": {
+        "title": "打开笔记时锁定",
+        "description": "已有笔记以只读方式打开，解锁后才能编辑；新建的笔记首次打开可直接编辑。",
+        "keywords": "锁定 只读 解锁 防误改 lock readonly"
+      },
+      "showTemplateManagement": {
+        "title": "模板管理入口",
+        "description": "在侧栏显示模板管理，关闭后可随时重新开启。",
+        "keywords": "模板 template"
+      },
+      "noteTitleAsAppTitle": {
+        "title": "窗口标题显示笔记名",
+        "description": "浏览器标签页和桌面窗口显示「笔记标题 - 站点名」。",
+        "keywords": "窗口 标题 浏览器 标签页 title"
+      },
+      "showNoteListDividers": {
+        "title": "笔记列表分割线",
+        "description": "在相邻笔记之间显示细线，长列表更容易区分。",
+        "keywords": "分割线 分隔线 列表 divider"
+      },
+      "timeZone": {
+        "title": "应用时区",
+        "description": "统一日记、笔记、任务和日程的时间展示与日期范围；「跟随系统」自动同步设备时区。",
+        "keywords": "时区 timezone time zone tz utc gmt 时间 日期 本地",
+        "autoLabel": "跟随系统",
+        "currentPreview": "当前时间：{{time}}（{{zone}} · {{offset}}）",
+        "resetToSystem": "恢复跟随系统",
+        "appearanceAction": "更改时区"
+      },
+      "mobileRailHidden": {
+        "title": "隐藏快捷栏",
+        "description": "打开目录时隐藏左侧快捷图标，让目录铺满屏幕。",
+        "keywords": "手机 移动端 快捷栏 图标 rail"
+      },
+      "mobileKnowledgeTreeMode": {
+        "title": "树形目录",
+        "description": "关闭时优先显示最近文档，并逐层浏览全部内容。",
+        "keywords": "手机 移动端 目录 树 知识树"
+      },
+      "mobileKnowledgeTreeCompact": {
+        "title": "目录紧凑模式",
+        "description": "保持小字号，并加大行距和按钮间距，减少误触。",
+        "keywords": "手机 移动端 紧凑 行距 误触"
+      },
+      "desktopKnowledgeTreeMode": {
+        "title": "快捷浏览",
+        "description": "侧栏提供「最近 / 全部」入口；关闭时使用可拖拽整理的树形目录。",
+        "keywords": "桌面 电脑 目录 最近 全部 树"
+      },
+      "desktopHideMenuBar": {
+        "keywords": "菜单 菜单栏 alt windows linux"
+      },
+      "navigation": {
+        "keywords": "侧栏 导航 入口 模块 隐藏 排序 拖拽"
+      },
+      "taskCenter": {
+        "keywords": "任务 待办 模块 隐藏"
+      },
+      "journalPrivacy": {
+        "description": "日记密码，以及进入日记时是否重新解锁",
+        "keywords": "日记 密码 隐私 锁 解锁"
+      },
+      "aiMemoryArchive": {
+        "description": "为整个服务器开启或关闭 AI 对话归档",
+        "keywords": "AI 对话 归档 记忆 ChatGPT 豆包 浏览器扩展"
+      },
+      "webUi": {
+        "title": "网页端访问",
+        "description": "关闭浏览器访问网页端，服务器只保留 API",
+        "keywords": "网页 网页端 浏览器 API 访问 关闭"
+      },
+      "mobileLiteMode": {
+        "title": "手机端精简模式",
+        "description": "使用底部操作栏与极简界面，减少高频操作层级，仅对当前手机生效。",
+        "keywords": "精简 简洁 极简 底部 导航 菜单 手机 移动 lite simple bottom bar"
+      }
+    }
+  },
+  "ecosystem": {
+    "tab": "弄文生态",
+    "bannerBadge": "弄文开源家族 · All Self-Hosted",
+    "bannerTitle": "不止笔记，一套陪你长期相伴的私有数字生活矩阵",
+    "bannerDesc": "从知识库、私有影库、小说漫画书库到个人导航页与微信端轻体验——同样克制好用的工程质感，数据依然完全握在自己手里。",
+    "openSourceTag": "GitHub 开源",
+    "visitSite": "官网主页",
+    "githubRepo": "GitHub 仓库",
+    "copyMiniProgram": "复制小程序名",
+    "copiedMiniProgram": "已复制，去微信搜一搜粘贴",
+    "miniProgramSearchLabel": "微信搜一搜",
+    "miniProgramHint": "微信扫一扫或长按识别小程序码，也可复制名称到微信搜一搜直达",
+    "miniProgramScanAlt": "NOWEN弄文微信小程序码",
+    "miniProgramZoomHint": "点击放大",
+    "aboutPromoTitle": "探索弄文生态家族（影视 · 阅读 · 书签 · 小程序）",
+    "aboutPromoDesc": "同源作者打造的私有影库、漫画小说书库、极简导航中心与微信小程序，一并收入囊中",
+    "aboutPromoAction": "去逛逛生态",
+    "products": {
+      "video": {
+        "name": "弄文影视",
+        "subName": "Nowen Video",
+        "badge": "家庭媒体中心",
+        "desc": "轻量级家庭媒体服务器（Go + React + SQLite），支持 TMDb / 豆瓣自动刮削、剧集识别与 HLS 硬件转码，Docker 一键拥有顺滑私人影库。",
+        "tags": "Go + React|TMDb / 豆瓣刮削|HLS 硬件转码|Docker 一键部署"
+      },
+      "reader": {
+        "name": "弄文阅读",
+        "subName": "NowenReader",
+        "badge": "漫画与小说书库",
+        "desc": "开源自托管的漫画与小说书库，支持飞牛 fnOS 与 Docker 部署，自动扫描入库、按目录标签找书，电脑读到哪手机接着读。",
+        "tags": "漫画 & 小说|跨端续读进度|fnOS / Docker"
+      },
+      "bookmark": {
+        "name": "弄文书签",
+        "subName": "NOWEN",
+        "badge": "导航中心 & 监控",
+        "desc": "极简风格个人导航中心，集书签管理与实时硬件监控于一体，深空美学与玻璃拟态设计，一眼掌控常用入口与设备状态。",
+        "tags": "书签导航|硬件实时监控|深空玻璃拟态"
+      },
+      "miniprogram": {
+        "name": "NOWEN弄文",
+        "subName": "微信小程序",
+        "badge": "微信轻体验",
+        "desc": "打开微信即可随手使用的轻量入口，与弄文生态理念一脉相承；点一下右侧按钮复制名字，去微信搜一搜即可找到。",
+        "tags": "微信小程序|即开即用|轻量随行"
+      }
+    }
+  },
+  "diagnostics": {
+    "tab": "诊断",
+    "checking": "正在检查…",
+    "loadFailed": "检查没有完成，请重新检查",
+    "summaryOk": "没有发现问题",
+    "summaryProblems": "有 {{count}} 项需要留意",
+    "refresh": "重新检查",
+    "adminTitle": "服务器（仅管理员可见）",
+    "syncRequested": "已开始同步，结果会在几秒后更新",
+    "actionFailed": "操作没有成功，请稍后再试",
+    "checkRateLimited": "刚检查过，请一分钟后再试",
+    "status": {
+      "ok": "正常",
+      "attention": "注意",
+      "error": "异常",
+      "unknown": "未知"
+    },
+    "items": {
+      "version": "版本",
+      "login": "登录状态",
+      "server": "服务器连接",
+      "localDatabase": "本机数据",
+      "pending": "待推送的修改",
+      "attachments": "附件",
+      "conflicts": "未处理的冲突",
+      "lastSync": "上次同步",
+      "databaseCheck": "数据库检查",
+      "dataDir": "数据目录剩余空间",
+      "attachmentStorage": "附件存储",
+      "backup": "最近一次备份"
+    },
+    "actions": {
+      "syncNow": "立即同步",
+      "retryAttachments": "重试附件",
+      "relogin": "重新登录",
+      "openConflicts": "打开冲突中心",
+      "runDatabaseCheck": "开始检查"
+    },
+    "report": {
+      "open": "导出诊断报告",
+      "title": "诊断报告预览",
+      "privacy": "只包含版本、状态、数量和时间，不含笔记正文、标题、文件名、邮箱、密码、令牌和服务器地址。",
+      "save": "保存文件",
+      "copy": "复制内容",
+      "saved": "已保存 {{name}}",
+      "saveFailed": "保存失败，可以改用「复制内容」"
+    },
+    "messages": {
+      "versionOk": "客户端 {{client}}，服务器 {{server}}",
+      "versionClientOnly": "客户端 {{client}}，暂时拿不到服务器版本",
+      "versionMismatch": "客户端 {{client}}，服务器 {{server}}，版本相差较大，建议升级到相同版本",
+      "loginOk": "登录有效",
+      "loginExpired": "登录已过期。重新登录后会继续同步，本机的修改不会丢",
+      "loginLocal": "当前只使用本机，没有登录服务器",
+      "loginUnknown": "连不上服务器，暂时无法确认",
+      "serverOk": "连接正常，响应用时 {{ms}} 毫秒",
+      "serverSlow": "能连上，但响应较慢（{{ms}} 毫秒）",
+      "serverNotConfigured": "没有设置同步服务器，笔记只保存在这台设备",
+      "deviceOffline": "这台设备没有连接网络。修改会先保存在本机，联网后再同步",
+      "serverBadResponse": "能连上，但返回的内容不对（状态码 {{status}}）。请检查服务器地址或反向代理",
+      "serverTimeout": "服务器没有在规定时间内回应。可能正在重启或负载过高",
+      "serverUnreachable": "设备有网络，但连不上服务器。请确认服务器正在运行、地址没有变化",
+      "localDatabaseOk": "可以正常打开，占用 {{size}}",
+      "localDatabaseOkNoSize": "可以正常打开",
+      "localDatabaseError": "本机数据库打不开。请不要清除应用数据，先导出诊断报告",
+      "browserCacheUnavailable": "浏览器没有提供离线缓存，断网时看不到笔记。无痕模式或关闭了网站数据时会这样",
+      "notAvailable": "暂时读取不到",
+      "pendingNone": "全部已推送",
+      "pendingSome": "还有 {{count}} 处修改等待推送",
+      "pendingPaused": "同步已关闭，{{count}} 处修改保存在本机，重新开启后会推送",
+      "attachmentsNone": "没有等待或失败的附件",
+      "attachmentsWaiting": "等待上传 {{upload}} 个，等待下载 {{download}} 个",
+      "attachmentsFailed": "{{failed}} 个附件传输失败，另有 {{upload}} 个等待上传、{{download}} 个等待下载",
+      "conflictsNone": "没有冲突",
+      "conflictsSome": "{{count}} 处冲突需要你选择保留哪个版本",
+      "syncOff": "同步已关闭",
+      "syncFailed": "最近一次同步没有完成：{{reason}}。上次成功是 {{time}}",
+      "syncFailedNever": "同步还没有成功过：{{reason}}",
+      "lastSyncAt": "上次成功同步：{{time}}",
+      "webLive": "网页直接读写服务器，不需要另外同步",
+      "neverSynced": "还没有完成过同步",
+      "databaseCheckIdle": "点「开始检查」扫描一遍数据库，数据较多时需要一些时间",
+      "databaseCheckOk": "数据库完好，检查用时 {{ms}} 毫秒",
+      "databaseCheckCorrupt": "数据库可能已损坏。请先停止写入并备份，再从最近的备份恢复",
+      "databaseCheckIncomplete": "检查没有完成，请稍后再试",
+      "dataDirOk": "剩余 {{size}}",
+      "dataDirLow": "只剩 {{size}}，请尽快清理，空间用尽后将无法保存",
+      "attachmentStorageOk": "读写正常",
+      "attachmentStorageError": "附件存储不能读写，上传会失败。请检查磁盘权限或对象存储设置",
+      "backupOk": "上次备份成功：{{time}}",
+      "backupStale": "上次成功是 {{time}}，已经超过预定的备份时间",
+      "backupNever": "还没有备份过，建议在「数据管理」里开启自动备份",
+      "backupFailed": "最近一次备份失败：{{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "网络不通",
+      "SERVER_ERROR": "服务器出错",
+      "AUTH_EXPIRED": "登录已过期",
+      "VERSION_CONFLICT": "两边都改过同一内容",
+      "ACCESS_REVOKED": "工作区的访问权限已被收回",
+      "SCOPE_FORBIDDEN": "没有写入权限",
+      "DATA_STRUCTURE": "两边的目录结构对不上",
+      "VALIDATION_FAILED": "内容校验没有通过",
+      "PUSH_FAILED": "有修改没有推送成功",
+      "UNKNOWN": "未知原因"
+    }
+  },
+  "logs": {
+    "tab": "运行日志",
+    "title": "运行日志与排查中心",
+    "privacyNotice": "日志已自动脱敏，不记录笔记正文、密码与访问令牌。",
+    "userScopeHint": "当前仅展示你的个人日志记录",
+    "tabs": {
+      "errors": "报错日志",
+      "operations": "操作日志",
+      "client": "客户端报错"
+    },
+    "scope": {
+      "mine": "仅看我的",
+      "all": "全站日志",
+      "system": "仅系统运行日志"
+    },
+    "stats": {
+      "todayErrors": "今日报错",
+      "totalErrors": "累计报错",
+      "todayOperations": "今日操作",
+      "clientErrors": "本机客户端报错"
+    },
+    "filters": {
+      "searchPlaceholder": "搜索错误信息、Request ID、接口路径、动作或模块…",
+      "allLevels": "全部级别",
+      "allSources": "全部来源",
+      "allCategories": "全部分类",
+      "refresh": "刷新",
+      "exportJson": "导出诊断包",
+      "copySummary": "复制摘要",
+      "copied": "已复制",
+      "cleanup": "清理日志",
+      "clearClient": "清空本机缓存"
+    },
+    "levels": {
+      "fatal": "致命",
+      "error": "错误",
+      "warn": "警告",
+      "info": "信息"
+    },
+    "sources": {
+      "http": "服务端接口",
+      "server_console": "服务端控制台",
+      "client": "客户端上报",
+      "system": "系统运行",
+      "api_error": "接口请求失败",
+      "window_error": "页面脚本异常",
+      "unhandled_rejection": "未捕获异步错误",
+      "react_boundary": "界面渲染异常"
+    },
+    "categories": {
+      "auth": "认证安全",
+      "note": "笔记",
+      "note_transfer": "空间迁移",
+      "notebook": "笔记本",
+      "notebook_publication": "知识站发布",
+      "tag": "标签",
+      "task": "任务",
+      "share": "分享",
+      "ai": "AI 助手",
+      "plugin": "扩展插件",
+      "system": "系统设置"
+    },
+    "item": {
+      "requestId": "请求 ID",
+      "route": "接口路径",
+      "status": "状态码",
+      "module": "模块",
+      "actor": "用户",
+      "systemActor": "系统",
+      "target": "目标",
+      "ip": "来源 IP",
+      "userAgent": "设备信息",
+      "details": "详细上下文",
+      "copyEntry": "复制单条",
+      "expand": "展开详情",
+      "collapse": "收起详情",
+      "reportToServer": "同步到服务端",
+      "reported": "已上报"
+    },
+    "empty": {
+      "errors": "暂无报错日志，系统运行状态良好",
+      "operations": "暂无符合条件的操作日志",
+      "client": "当前设备暂无前端异常记录",
+      "localOnlyHint": "当前处于纯本地离线模式，仅展示本机客户端报错日志。"
+    },
+    "pagination": {
+      "showing": "第 {{from}}-{{to}} 条，共 {{total}} 条",
+      "prev": "上一页",
+      "next": "下一页"
+    },
+    "cleanupDialog": {
+      "title": "清理历史日志",
+      "description": "将清理服务端数据库中指定范围的旧日志，此操作不可撤销。",
+      "targetLabel": "清理对象",
+      "targetAll": "全部（报错 + 操作日志）",
+      "targetErrors": "仅报错日志",
+      "targetOperations": "仅操作日志",
+      "retentionLabel": "保留策略",
+      "keep7": "保留最近 7 天",
+      "keep30": "保留最近 30 天",
+      "keep90": "保留最近 90 天",
+      "clearAll": "清空全部记录",
+      "confirm": "确认清理",
+      "cancel": "取消",
+      "done": "已清理 {{errors}} 条报错日志、{{operations}} 条操作日志"
+    },
+    "feedback": {
+      "loadFailed": "加载日志失败：{{message}}",
+      "exportSuccess": "脱敏诊断日志包已导出",
+      "exportFailed": "导出日志失败：{{message}}",
+      "copySuccess": "诊断摘要已复制到剪贴板",
+      "copyFailed": "复制失败，请检查剪贴板权限",
+      "cleanupFailed": "清理日志失败：{{message}}",
+      "clientCleared": "已清空本机客户端报错记录",
+      "reportSuccess": "已将该客户端报错同步到你的服务端报错日志",
+      "reportFailed": "上报失败：{{message}}"
+    }
+  }
+}

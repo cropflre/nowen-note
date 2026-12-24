@@ -28,10 +28,16 @@ export function minutesBetween(startAt: string, endAt: string): number {
   return Math.max(0, Math.round((Date.parse(endAt) - Date.parse(startAt)) / 60_000));
 }
 
-export function formatMinutes(minutes: number, chinese = true): string {
+export function formatMinutes(minutes: number, chinese: boolean | string = true): string {
   const normalized = Math.max(0, Math.round(minutes));
   const hours = Math.floor(normalized / 60);
   const remainder = normalized % 60;
+  if (typeof chinese === "string") {
+    const format = (value: number, unit: "hour" | "minute") => new Intl.NumberFormat(chinese, { style: "unit", unit, unitDisplay: "short" }).format(value);
+    if (hours === 0) return format(remainder, "minute");
+    if (remainder === 0) return format(hours, "hour");
+    return `${format(hours, "hour")} ${format(remainder, "minute")}`;
+  }
   if (hours === 0) return chinese ? `${remainder} 分钟` : `${remainder}m`;
   if (remainder === 0) return chinese ? `${hours} 小时` : `${hours}h`;
   return chinese ? `${hours} 小时 ${remainder} 分钟` : `${hours}h ${remainder}m`;

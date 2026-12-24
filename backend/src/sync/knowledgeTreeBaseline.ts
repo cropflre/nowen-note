@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { recordConflict } from "./conflict.js";
-import { syncSnapshotMaxPages } from "./constants.js";
+import { SYNC_SNAPSHOT_MAX_PAGE_SIZE, syncSnapshotMaxPages } from "./constants.js";
 import { SyncError } from "./errors.js";
 import { applyKnowledgeTreeSnapshotLocal } from "./knowledgeTreeApplyLocal.js";
 import {
@@ -9,7 +9,7 @@ import {
 } from "./knowledgeTreeReadiness.js";
 import { prepareKnowledgeTreeSnapshot, type KnowledgeTreeSnapshotItem } from "./knowledgeTreeSnapshot.js";
 import type {
-  RemoteSnapshotPage,
+  RemoteSnapshotOutline,
   SyncRemoteClient,
   SyncProtocolSubscription,
 } from "./remote.js";
@@ -115,14 +115,17 @@ async function readRemoteTreeSnapshot(
   let cursor: string | null = null;
   let sequence = 0;
   let pages = 0;
+  let pageSize = options.pageSize ?? 200;
   do {
-    const page: RemoteSnapshotPage<SyncNegotiatedEntityType> =
+    // 协议要求从头走完整份快照才能绑定知识树，但这里只用得到树节点，其余实体只要 ID。
+    const page: RemoteSnapshotOutline<SyncNegotiatedEntityType> =
       await options.client.snapshot<SyncNegotiatedEntityType>(
       cursor,
       sequence,
-      options.pageSize ?? 200,
+      pageSize,
       options.scopeKey,
       subscription,
+      ["knowledge_tree_node"],
     );
     if (page.nextCursor && page.nextCursor === cursor) {
       throw new SyncError("SERVER_ERROR", "知识树基线 Snapshot 分页游标没有前进");
@@ -130,7 +133,10 @@ async function readRemoteTreeSnapshot(
     if (sequence === 0) sequence = page.snapshotSequence;
     for (const item of page.items) {
       if (item.entityType === "knowledge_tree_node") {
-        items.push({ entityId: item.entityId, payload: item.payload });
+        items.push({ entityId: item.entityId, payload: item.payload! });
+      } else if (!item.payload) {
+        // 服务端支持只回 ID，每页都很小，改用最大页减少往返。
+        pageSize = SYNC_SNAPSHOT_MAX_PAGE_SIZE;
       }
     }
     cursor = page.nextCursor;

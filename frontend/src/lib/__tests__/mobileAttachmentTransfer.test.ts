@@ -132,6 +132,29 @@ describe.skipIf(!DatabaseSync)("手机附件传输队列", () => {
     expect(requests).toHaveLength(1);
   });
 
+  /** 传到一半应用被系统关掉：内存里的登记都没了，也来不及写错误。重新打开后服务器先回答有没有收到。 */
+  async function reopenDuringUpload(probe: number) {
+    add("big");
+    server = () => new Promise(() => undefined);
+    const killed = await round();
+    expect(puts()).toEqual(["big"]);
+    killed.stop(); resetAttachmentTransferStateForTests();
+    server = (method, id) => method === "HEAD" ? new Response(null, { status: probe }) : stored(id);
+    await round();
+    expect(requests[1].method).toBe("HEAD");
+    expect(row("big")).toEqual({ status: "uploaded", error: null, available: 1 });
+  }
+
+  it("DCC-003: 传到一半应用被关掉，服务器其实已经收到时不再重传", async () => {
+    await reopenDuringUpload(200);
+    expect(puts()).toEqual(["big"]);
+  });
+
+  it("DCC-003: 传到一半应用被关掉，服务器没有收到时重新传完", async () => {
+    await reopenDuringUpload(404);
+    expect(puts()).toEqual(["big", "big"]);
+  });
+
   it("DCC-003: 413 只读一次文件、只传一次并留下错误码，应用重启后再试一次", async () => {
     add("huge");
     server = () => json(413, { code: "PAYLOAD_TOO_LARGE", maxSizeBytes: 1024 });
@@ -174,7 +197,7 @@ describe.skipIf(!DatabaseSync)("手机附件传输队列", () => {
     server = () => new Promise((resolve) => { finish.push(resolve); });
     const queue = await round();
     expect(finish).toHaveLength(2);
-    queue.stop();
+    queue.stop(); vi.mocked(db.run).mockClear();
     finish[0](stored("a")); finish[1](new Response("data")); await flush();
     expect(db.run).not.toHaveBeenCalled();
     expect(attachments.save).not.toHaveBeenCalled();

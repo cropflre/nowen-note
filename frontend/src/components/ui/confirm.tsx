@@ -23,12 +23,13 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useIsPresent } from "framer-motion";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { dialogMotion, overlayMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import "./confirm-dialog-playful.css";
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -39,6 +40,10 @@ export interface ConfirmOptions {
   title: string;
   /** 描述文本，支持多行（\n 自动转换为段落分隔）；也可以传 ReactNode 自由排版 */
   description?: React.ReactNode;
+  /** 温和提示小胶囊（如“可从回收站恢复”） */
+  hint?: string;
+  /** 自定义顶部徽章图标 */
+  icon?: React.ReactNode;
   /** 确认按钮文案，默认 "确定" */
   confirmText?: string;
   /** 取消按钮文案，默认 "取消" */
@@ -64,6 +69,10 @@ export interface PromptOptions extends ConfirmOptions {
 export interface ChoiceOption {
   value: string;
   label: string;
+  /** 可选的一句话大白话说明，展示在选项卡片第二行 */
+  description?: string;
+  /** 可选的选项图标 */
+  icon?: React.ReactNode;
   variant?: "default" | "outline" | "destructive";
 }
 
@@ -269,7 +278,7 @@ function DialogShell({
   onCancel: () => void;
   onConfirm: (value?: string) => void;
 }) {
-  const { title, description, confirmText, cancelText, danger } = item.options;
+  const { title, description, hint, icon, confirmText, cancelText, danger } = item.options;
 
   // prompt 专属
   const isPrompt = item.kind === "prompt";
@@ -278,6 +287,7 @@ function DialogShell({
   const choiceOpts = isChoice ? (item.options as ChoiceOptions) : null;
   const [value, setValue] = React.useState(promptOpts?.defaultValue ?? "");
   const [error, setError] = React.useState<string | null>(null);
+  const [shakeTick, setShakeTick] = React.useState(0);
 
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -319,11 +329,13 @@ function DialogShell({
       const v = value;
       if (!promptOpts!.allowEmpty && v.trim() === "") {
         setError("不能为空");
+        setShakeTick((n) => n + 1);
         return;
       }
       const err = promptOpts!.validate?.(v);
       if (err) {
         setError(err);
+        setShakeTick((n) => n + 1);
         return;
       }
       onConfirm(v);
@@ -368,7 +380,10 @@ function DialogShell({
         initial={dialogMotion.initial}
         animate={dialogMotion.animate}
         exit={dialogMotion.exit}
-        className="relative z-10 w-full max-w-md rounded-xl border border-app-border bg-app-surface shadow-dialog overflow-hidden"
+        className={cn(
+          "nowen-confirm-panel relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-app-border",
+          danger && "nowen-confirm-panel--danger",
+        )}
         onKeyDown={(e) => {
           if (e.target === textareaRef.current) return;
           if (e.key === "Enter" && !isChoice && (isPrompt || !danger)) {
@@ -382,33 +397,107 @@ function DialogShell({
         <button
           type="button"
           onClick={onCancel}
-          className="absolute right-3 top-3 p-1 rounded-md text-tx-tertiary hover:text-tx-primary hover:bg-app-hover transition-colors"
+          className="nowen-confirm-close absolute right-3.5 top-3.5 rounded-full p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
           aria-label={cancelText || "关闭"}
         >
           <X size={16} />
         </button>
 
-        <div className="p-5 pb-4">
-          <div className="flex items-start gap-3">
-            {danger && (
-              <div className="shrink-0 mt-0.5 w-9 h-9 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center">
-                <AlertTriangle size={18} />
+        <div className="p-5 pb-4 sm:p-6 sm:pb-4">
+          <div className="nowen-confirm-header flex items-start gap-3.5">
+            {(danger || icon || isChoice) && (
+              <div
+                className={cn(
+                  "nowen-confirm-emblem mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl",
+                  danger
+                    ? "bg-red-500/12 text-red-500"
+                    : "bg-accent-primary/10 text-accent-primary",
+                )}
+              >
+                {icon ?? (danger ? <AlertTriangle size={19} /> : <Sparkles size={19} />)}
               </div>
             )}
-            <div className="flex-1 min-w-0">
-              <h3 className="text-base font-semibold text-tx-primary leading-tight pr-6">
+            <div className="min-w-0 flex-1 pr-6">
+              <h3 className="text-base font-semibold leading-snug text-tx-primary">
                 {title}
               </h3>
               {description != null && (
-                <div className="mt-2 text-sm text-tx-secondary space-y-2 leading-relaxed">
+                <div className="mt-1.5 space-y-1.5 text-sm leading-relaxed text-tx-secondary">
                   {renderDescription()}
+                </div>
+              )}
+              {hint && (
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-app-hover/80 px-2.5 py-0.5 text-[11px] text-tx-tertiary">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/80" aria-hidden="true" />
+                  <span>{hint}</span>
                 </div>
               )}
             </div>
           </div>
 
+          {isChoice && choiceOpts!.choices.length > 0 && (
+            <div className="mt-4 space-y-2">
+              {choiceOpts!.choices.map((choice) => {
+                const isDestructive = choice.variant === "destructive";
+                const isPrimary = choice.variant === "default";
+                return (
+                  <button
+                    key={choice.value}
+                    type="button"
+                    onClick={() => onConfirm(choice.value)}
+                    className={cn(
+                      "nowen-choice-card group flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/40",
+                      isDestructive
+                        ? "nowen-choice-card--danger border-red-500/25 bg-red-500/[0.06] hover:border-red-500/45 hover:bg-red-500/[0.11]"
+                        : isPrimary
+                          ? "border-accent-primary/30 bg-accent-primary/[0.06] hover:border-accent-primary/55 hover:bg-accent-primary/[0.11]"
+                          : "border-app-border bg-app-hover/30 hover:border-accent-primary/35 hover:bg-app-hover/65",
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "nowen-choice-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                        isDestructive
+                          ? "bg-red-500/12 text-red-500"
+                          : isPrimary
+                            ? "bg-accent-primary/12 text-accent-primary"
+                            : "bg-app-surface text-tx-secondary shadow-sm",
+                      )}
+                    >
+                      {choice.icon ?? (isDestructive ? <Trash2 size={17} /> : <Sparkles size={17} />)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={cn(
+                          "text-sm font-medium leading-snug",
+                          isDestructive
+                            ? "text-red-600 dark:text-red-400"
+                            : "text-tx-primary",
+                        )}
+                      >
+                        {choice.label}
+                      </div>
+                      {choice.description && (
+                        <div className="mt-0.5 text-xs leading-relaxed text-tx-tertiary">
+                          {choice.description}
+                        </div>
+                      )}
+                    </div>
+                    <ChevronRight
+                      size={16}
+                      className={cn(
+                        "nowen-choice-arrow shrink-0",
+                        isDestructive ? "text-red-400" : "text-tx-tertiary",
+                      )}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {isPrompt && (
-            <div className="mt-4">
+            <div key={shakeTick} className={cn("mt-4", shakeTick > 0 && error && "nowen-confirm-shake")}>
               {promptOpts!.multiline ? (
                 <textarea
                   ref={textareaRef}
@@ -418,7 +507,7 @@ function DialogShell({
                   rows={6}
                   onChange={(e) => { setValue(e.target.value); setError(null); }}
                   aria-invalid={!!error}
-                  className="block w-full rounded-lg border border-app-border bg-app-elevated px-3 py-2 text-sm text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/40"
+                  className="block w-full rounded-xl border border-app-border bg-app-elevated px-3 py-2 text-sm text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/40"
                 />
               ) : <Input
                 ref={inputRef}
@@ -430,7 +519,7 @@ function DialogShell({
                   if (error) setError(null);
                 }}
                 aria-invalid={!!error}
-                className={cn(error && "border-red-500 focus-visible:ring-red-500")}
+                className={cn("rounded-xl", error && "border-red-500 focus-visible:ring-red-500")}
               />}
               {error && (
                 <p className="mt-1.5 text-xs text-red-500">{error}</p>
@@ -439,29 +528,18 @@ function DialogShell({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3 bg-app-bg/40 border-t border-app-border">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-app-border/70 bg-app-hover/20 px-5 py-3 sm:px-6">
           <Button
             ref={cancelBtnRef}
             type="button"
             variant="outline"
             size="sm"
             onClick={onCancel}
+            className="nowen-confirm-btn rounded-full px-4"
           >
             {cancelText || "取消"}
           </Button>
-          {isChoice ? (
-            choiceOpts!.choices.map((choice) => (
-              <Button
-                key={choice.value}
-                type="button"
-                size="sm"
-                variant={choice.variant || "default"}
-                onClick={() => onConfirm(choice.value)}
-              >
-                {choice.label}
-              </Button>
-            ))
-          ) : (
+          {!isChoice && (
             <Button
               ref={confirmBtnRef}
               type="button"
@@ -469,8 +547,9 @@ function DialogShell({
               variant={danger ? "destructive" : "default"}
               onClick={submit}
               className={cn(
+                "nowen-confirm-btn rounded-full px-4",
                 danger &&
-                  "bg-red-500 hover:bg-red-500/90 text-white border-transparent",
+                  "bg-red-500 hover:bg-red-500/90 text-white border-transparent shadow-sm",
               )}
             >
               {confirmText || "确定"}

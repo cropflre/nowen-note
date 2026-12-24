@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   actions: { setNotebooks: vi.fn(), setTags: vi.fn(), setMobileSidebar: vi.fn() },
 }));
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/store/AppContext", () => ({
   useApp: () => ({ state: { tags: [], selectedTagIds: [], viewMode: "all" } }),
   useAppActions: () => mocks.actions,

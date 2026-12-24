@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import i18n from "@/i18n";
 import { Globe, Lock, AlertCircle, Loader2, FileText, MessageCircle, Send, RefreshCw, Edit3, Check, UserCircle2, ListTree, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, resolveAttachmentUrl } from "@/lib/api";
@@ -99,7 +101,37 @@ export function prepareSharedMarkdownForDisplay(markdown: string): string {
   return projectMarkdownForUser(markdown);
 }
 
+/** The legacy API supplies these known Chinese messages without stable error codes.
+ * Map only exact messages; preserve all other server diagnostics.
+ */
+const SHARED_ERROR_KEYS: Record<string, string> = {
+  "分享不存在": "shareMissing",
+  "分享不存在或已失效": "shareMissing",
+  "分享链接不存在或已失效": "shareMissing",
+  "分享已被撤销": "shareRevoked",
+  "分享链接已过期": "shareExpired",
+  "验证尝试过于频繁，请稍后再试": "verifyRateLimit",
+  "请输入访问密码": "passwordPlaceholder",
+  "访问凭证错误": "accessInvalid",
+  "思维导图不存在或已被删除": "mindmapMissing",
+  "分享链接已达到最大访问会话数": "shareViewLimit",
+  "需要密码验证": "passwordRequired",
+  "访问令牌无效或已过期，请重新验证密码": "accessTokenExpired",
+  "访问令牌无效或已过期": "accessTokenExpired",
+  "笔记已被所有者锁定，暂不可编辑": "noteLocked",
+};
+
+function localizedSharedError(message: string): string {
+  if (message.startsWith("sharedReader.") && i18n.exists(message)) return i18n.t(message);
+  const known = SHARED_ERROR_KEYS[message];
+  if (known) return i18n.t(`sharedReader.${known}`);
+  const http = /^请求失败[:：]\s*(\d{3})$/.exec(message);
+  if (http) return i18n.t("sharedReader.requestFailed", { status: http[1] });
+  return message;
+}
+
 export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
+  const { t } = useTranslation();
   const { siteConfig } = useSiteSettings();
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const [content, setContent] = useState<SharedNoteContent | null>(null);
@@ -169,6 +201,30 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
   [content?.content, content?.contentFormat],
 );
 
+  const sharedHtmlForDisplay = useMemo(
+    () => content?.content && content.contentFormat !== "plaintext" && detectFormat(content.content) !== "md"
+      ? sanitizeForShare(renderContent(content.content))
+      : "",
+    [content?.content, content?.contentFormat],
+  );
+
+  useEffect(() => {
+    const root = pmRenderRef.current;
+    if (!root || !isReadOnlyContent) return;
+    root.querySelectorAll<HTMLElement>(".shared-code-copy").forEach((button) => {
+      button.setAttribute("aria-label", t("sharedReader.copyCode"));
+      const label = button.querySelector<HTMLElement>(".shared-code-copy-label");
+      if (label) {
+        label.textContent = t("sharedReader.copy");
+        label.setAttribute("data-copied-label", t("sharedReader.copied"));
+      }
+    });
+    root.querySelectorAll<HTMLElement>(".shared-mermaid-loading").forEach(node => { node.textContent = t("sharedReader.mermaidLoading"); });
+    root.querySelectorAll<HTMLElement>(".shared-mermaid-error-title").forEach(node => { node.textContent = t("sharedReader.mermaidError"); });
+    root.querySelectorAll<HTMLElement>(".shared-math-error-title").forEach(node => { node.textContent = t("sharedReader.latexError"); });
+    root.querySelectorAll<HTMLElement>(".shared-footnote-back").forEach(node => node.setAttribute("title", t("sharedReader.footnoteBack")));
+  }, [t, content?.content, isReadOnlyContent, isEditing]);
+
   useEffect(() => {
     const blocks = pmRenderRef.current?.querySelectorAll<HTMLElement>(".shared-code-content");
     if (!blocks?.length || !isReadOnlyContent) return;
@@ -237,11 +293,12 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
 
       anchor.setAttribute("target", "_blank");
       anchor.setAttribute("rel", "noopener noreferrer");
-      if (!anchor.getAttribute("title")) {
-        anchor.setAttribute("title", "在新标签页打开");
+      if (!anchor.getAttribute("title") || anchor.dataset.sharedGeneratedLinkTitle === "1") {
+        anchor.setAttribute("title", t("sharedReader.openNewTab"));
+        anchor.dataset.sharedGeneratedLinkTitle = "1";
       }
     }
-  }, [content?.content, isReadOnlyContent]);
+  }, [content?.content, isReadOnlyContent, t]);
 
   useEffect(() => { guestNameRef.current = guestName; }, [guestName]);
   useEffect(() => { accessTokenRef.current = accessToken; }, [accessToken]);
@@ -314,7 +371,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
         if (res.error) {
           block.innerHTML = `
             <div class="shared-mermaid-error">
-              <div class="shared-mermaid-error-title">Mermaid 语法错误</div>
+              <div class="shared-mermaid-error-title">${escapeHtml(i18n.t("sharedReader.mermaidError"))}</div>
               <div class="shared-mermaid-error-msg">${escapeHtml(res.error)}</div>
             </div>
           `;
@@ -371,7 +428,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           // 错误展示：行内/块级共用同一类名，由 CSS 控制差异
           block.innerHTML = `
             <span class="shared-math-error">
-              <span class="shared-math-error-title">LaTeX 错误</span>
+              <span class="shared-math-error-title">${escapeHtml(i18n.t("sharedReader.latexError"))}</span>
               <code class="shared-math-error-src">${escapeHtml(source)}</code>
               <span class="shared-math-error-msg">${escapeHtml(res.error)}</span>
             </span>
@@ -447,7 +504,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           }
         }
       } catch (e: any) {
-        setError(e.message || "加载失败");
+        setError(e.message || "sharedReader.loadFailed");
         setLoading(false);
       }
     };
@@ -474,7 +531,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
         setComments(cmts);
       }
     } catch (e: any) {
-      setPasswordError(e.message || "验证失败");
+      setPasswordError(e.message || "sharedReader.verifyFailed");
     } finally {
       setVerifying(false);
     }
@@ -553,7 +610,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
     const isEditable = content.permission === "edit" || content.permission === "edit_auth";
     if (!isEditable) return;
     if (content.isLocked) {
-      setSaveError("笔记已被所有者锁定，暂不可编辑");
+      setSaveError("sharedReader.noteLocked");
       setSaveStatus("error");
       return;
     }
@@ -600,11 +657,11 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
   const handleConfirmNickname = useCallback(() => {
     const name = nicknameDraft.trim();
     if (!name) {
-      setNicknameError("请输入昵称");
+      setNicknameError("sharedReader.nicknameRequired");
       return;
     }
     if (name.length > 32) {
-      setNicknameError("昵称过长，最多 32 个字符");
+      setNicknameError("sharedReader.nicknameTooLong");
       return;
     }
     try { localStorage.setItem(GUEST_NAME_KEY, name); } catch { /* 忽略存储失败 */ }
@@ -661,12 +718,12 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       console.error("访客保存失败:", e);
       setSaveStatus("error");
       if (e?.code === "VERSION_CONFLICT") {
-        setSaveError("内容已被其他人更新，请点击顶部『刷新』后再编辑");
+        setSaveError("sharedReader.versionConflict");
       } else if (e?.code === "NOTE_LOCKED") {
-        setSaveError("笔记已被所有者锁定，无法继续编辑");
+        setSaveError("sharedReader.noteLockedDuringEdit");
         setIsEditing(false);
       } else if (e?.code === "GUEST_NAME_REQUIRED") {
-        setSaveError("请先填写访客昵称");
+        setSaveError("sharedReader.guestNameRequired");
         setShowNicknameModal(true);
       } else if (e?.code === "LOGIN_REQUIRED") {
         // edit_auth 权限：未登录用户的写入会被后端拒绝。
@@ -674,7 +731,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
         // 用 window.location.assign 而非 history.pushState：因为登录页是
         // AuthGate 接管的整页路由，需要硬切才能正确触发；返回时也借浏览器
         // 后退或登录成功后的 redirect 跳转回来。
-        setSaveError("此分享需登录后才能编辑，正在跳转登录页…");
+        setSaveError("sharedReader.loginRedirect");
         setIsEditing(false);
         const redirect = encodeURIComponent(`/share/${shareToken}`);
         // 给用户一点时间看到提示再跳
@@ -682,7 +739,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           window.location.assign(`/login?redirect=${redirect}`);
         }, 800);
       } else {
-        setSaveError(e?.message || "保存失败");
+        setSaveError(e?.message || "sharedReader.saveFailed");
       }
     }
   }, [content, shareToken]);
@@ -721,17 +778,17 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       const e = cause as { code?: string; message?: string } | null;
       setSaveStatus("error");
       if (e?.code === "VERSION_CONFLICT") {
-        setSaveError("思维导图已被其他人更新，请点击顶部『刷新』后再编辑");
+        setSaveError("sharedReader.mapConflict");
       } else if (e?.code === "GUEST_NAME_REQUIRED") {
-        setSaveError("请先填写访客昵称");
+        setSaveError("sharedReader.guestNameRequired");
         setShowNicknameModal(true);
       } else if (e?.code === "LOGIN_REQUIRED") {
-        setSaveError("此分享需登录后才能编辑，正在跳转登录页…");
+        setSaveError("sharedReader.loginRedirect");
         setIsEditing(false);
         const redirect = encodeURIComponent(`/share/${shareToken}`);
         setTimeout(() => { window.location.assign(`/login?redirect=${redirect}`); }, 800);
       } else {
-        setSaveError(e?.message || "保存失败");
+        setSaveError(e?.message || "sharedReader.saveFailed");
       }
     }
   }, [content, shareToken]);
@@ -961,18 +1018,18 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
         e.preventDefault();
         // 去掉协议头展示更友好的明文
         const plain = href.replace(/^(mailto:|tel:|sms:)/i, "").split("?")[0];
-        const label = lower.startsWith("mailto:") ? "邮箱" : lower.startsWith("tel:") ? "电话" : "号码";
+        const label = lower.startsWith("mailto:") ? i18n.t("sharedReader.email") : lower.startsWith("tel:") ? i18n.t("sharedReader.phone") : i18n.t("sharedReader.number");
         try {
           if (navigator.clipboard && window.isSecureContext) {
             navigator.clipboard.writeText(plain).then(
-              () => toast.success(`已复制${label}：${plain}`),
-              () => toast.info(`${label}：${plain}`),
+              () => toast.success(i18n.t("sharedReader.copiedContact", { label, value: plain })),
+              () => toast.info(i18n.t("sharedReader.contactInfo", { label, value: plain })),
             );
           } else {
-            toast.info(`${label}：${plain}`);
+            toast.info(i18n.t("sharedReader.contactInfo", { label, value: plain }));
           }
         } catch {
-          toast.info(`${label}：${plain}`);
+          toast.info(i18n.t("sharedReader.contactInfo", { label, value: plain }));
         }
         return;
       }
@@ -1018,7 +1075,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       <div className="relative min-h-screen flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-50 via-indigo-50/40 to-sky-50/50 dark:from-[#070a12] dark:via-[#0b1020] dark:to-[#0a1322]">
         <div className="relative flex flex-col items-center gap-3 rounded-3xl border border-white/75 bg-white/82 px-8 py-6 shadow-xl backdrop-blur-2xl dark:border-white/[0.09] dark:bg-zinc-900/75">
           <Loader2 size={24} className="animate-spin text-indigo-500" />
-          <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">加载分享内容...</p>
+          <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">{t("sharedReader.loading")}</p>
         </div>
       </div>
     );
@@ -1034,14 +1091,14 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
             <AlertCircle size={28} className="text-rose-500" />
           </div>
           <div>
-            <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100 mb-1">无法访问</h2>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">{error}</p>
+            <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100 mb-1">{t("sharedReader.cannotAccess")}</h2>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">{localizedSharedError(error)}</p>
           </div>
           <a
             href="/"
             className="inline-flex items-center justify-center rounded-xl border border-zinc-200/80 bg-white/90 px-4 py-2 text-sm font-medium text-indigo-600 shadow-sm transition-all hover:-translate-y-[1px] hover:border-indigo-300 hover:text-indigo-700 dark:border-white/10 dark:bg-zinc-800/80 dark:text-indigo-300"
           >
-            返回首页
+            {t("sharedReader.backHome")}
           </a>
         </div>
       </div>
@@ -1063,10 +1120,10 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500/18 to-orange-500/15 ring-1 ring-inset ring-amber-500/25 shadow-sm flex items-center justify-center mb-3.5">
                 <Lock size={26} className="text-amber-500 dark:text-amber-400" />
               </div>
-              <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100">需要密码访问</h2>
+              <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100">{t("sharedReader.passwordRequired")}</h2>
               {shareInfo && (
                 <p className="text-xs text-zinc-500 mt-1.5">
-                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">{shareInfo.ownerName}</span> 分享的笔记
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">{t("sharedReader.noteSharedBy", { name: shareInfo.ownerName })}</span>
                 </p>
               )}
               {shareInfo?.noteTitle && (
@@ -1080,12 +1137,12 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="输入访问密码"
+                placeholder={t("sharedReader.passwordPlaceholder")}
                 autoFocus
                 className="w-full h-10 px-4 text-sm rounded-xl border border-zinc-200/85 bg-white/80 text-zinc-800 placeholder:text-zinc-400 shadow-inner shadow-black/[0.02] transition-all focus:outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500 dark:border-white/10 dark:bg-zinc-950/55 dark:text-zinc-200"
               />
               {passwordError && (
-                <p className="text-xs text-rose-500 text-center">{passwordError}</p>
+                <p className="text-xs text-rose-500 text-center">{localizedSharedError(passwordError)}</p>
               )}
               <Button
                 onClick={handleVerify}
@@ -1093,7 +1150,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                 className="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold shadow-md shadow-indigo-500/25"
               >
                 {verifying ? <Loader2 size={16} className="animate-spin mr-1.5" /> : null}
-                {verifying ? "验证中..." : "确认访问"}
+                {verifying ? t("sharedReader.verifying") : t("sharedReader.confirmAccess")}
               </Button>
             </div>
           </div>
@@ -1152,13 +1209,13 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
-                {content.title || "无标题笔记"}
+                {content.title || t("sharedReader.untitledNote")}
               </h1>
               {shareInfo && (
                 <p className="text-[11px] text-zinc-400">
-                  由 <span className="font-medium text-zinc-600 dark:text-zinc-300">{shareInfo.ownerName}</span> 分享
+                  <span className="font-medium text-zinc-600 dark:text-zinc-300">{t("sharedReader.sharedBy", { name: shareInfo.ownerName })}</span>
                   {content.updatedAt && (
-                    <> · 更新于 {formatAppDate(content.updatedAt, undefined, undefined, "zh-CN")}</>
+                    <> · {t("sharedReader.updatedAt", { date: formatAppDate(content.updatedAt) })}</>
                   )}
                 </p>
               )}
@@ -1174,7 +1231,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                 aria-expanded={isMobileOutlineOpen}
               >
                 <ListTree size={12} />
-                大纲
+                {t("sharedReader.outline")}
               </button>
             )}
             {/* 更新提示 */}
@@ -1184,13 +1241,14 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                 className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] rounded-full bg-sky-500/12 text-sky-600 ring-1 ring-inset ring-sky-500/20 hover:bg-sky-500/20 dark:text-sky-300 transition-colors font-semibold"
               >
                 <RefreshCw size={11} />
-                有新版本，点击刷新
+                {t("sharedReader.newVersion")}
               </button>
             )}
             {/* 评论按钮 */}
             {shareInfo && shareInfo.permission !== "view" && (
               <button
                 onClick={() => setShowComments(!showComments)}
+                aria-label={t("sharedReader.toggleComments")}
                 className={cn(
                   "flex items-center gap-1 px-2.5 py-1 text-[10px] font-medium rounded-xl transition-all",
                   showComments ? "bg-indigo-500/12 text-indigo-600 ring-1 ring-inset ring-indigo-500/20 dark:text-indigo-300" : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
@@ -1213,13 +1271,13 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                         - 作者本人：显示"作者"徽章，不可改（点也没意义）
                         - 访客：可点击修改 */}
                     {isOwnerViewing ? (
-                      <span className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-[10px] font-medium rounded-xl bg-indigo-500/12 text-indigo-600 ring-1 ring-inset ring-indigo-500/20 dark:text-indigo-300" title="你是这条笔记的作者">
+                      <span className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-[10px] font-medium rounded-xl bg-indigo-500/12 text-indigo-600 ring-1 ring-inset ring-indigo-500/20 dark:text-indigo-300" title={t("sharedReader.ownerTitle")}>
                         <UserCircle2 size={11} />
-                        <span>{viewerDisplayName || "作者"}（作者）</span>
+                        <span>{t("sharedReader.authorBadge", { name: viewerDisplayName || t("sharedReader.author") })}</span>
                       </span>
                     ) : (
                       guestName && (
-                        <span className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-[10px] rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500" title="点击可修改昵称">
+                        <span className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-[10px] rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500" title={t("sharedReader.changeNickname")}>
                           <UserCircle2 size={11} />
                           <button
                             onClick={() => { setNicknameDraft(guestName); setNicknameError(""); setShowNicknameModal(true); }}
@@ -1238,10 +1296,10 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                       saveStatus === "error" && "bg-rose-500/12 text-rose-600 dark:text-rose-300",
                       saveStatus === "idle" && "bg-zinc-100 dark:bg-zinc-800 text-zinc-400",
                     )}>
-                      {saveStatus === "saving" && <><Loader2 size={11} className="animate-spin" />保存中</>}
-                      {saveStatus === "saved" && <><Check size={11} />已保存</>}
-                      {saveStatus === "error" && <><AlertCircle size={11} />保存失败</>}
-                      {saveStatus === "idle" && <>已就绪</>}
+                      {saveStatus === "saving" && <><Loader2 size={11} className="animate-spin" />{t("sharedReader.saving")}</>}
+                      {saveStatus === "saved" && <><Check size={11} />{t("sharedReader.saved")}</>}
+                      {saveStatus === "error" && <><AlertCircle size={11} />{t("sharedReader.saveFailed")}</>}
+                      {saveStatus === "idle" && <>{t("sharedReader.ready")}</>}
                     </span>
                   </>
                 ) : (
@@ -1250,7 +1308,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                     className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold shadow-sm shadow-indigo-500/25 transition-all hover:-translate-y-[1px] active:translate-y-[0.5px]"
                   >
                     <Edit3 size={11} />
-                    开始编辑
+                    {t("sharedReader.startEditing")}
                   </button>
                 )}
               </>
@@ -1258,12 +1316,12 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
 
             <span className="px-2.5 py-1 text-[10px] rounded-full bg-indigo-500/12 text-indigo-600 ring-1 ring-inset ring-indigo-500/20 dark:text-indigo-300 font-semibold">
               {content.permission === "view"
-                ? "仅查看"
+                ? t("sharedReader.readOnly")
                 : content.permission === "edit"
-                ? "可编辑"
+                ? t("sharedReader.editable")
                 : content.permission === "edit_auth"
-                ? "可编辑（需登录）"
-                : "可评论"}
+                ? t("sharedReader.editableAuth")
+                : t("sharedReader.canComment")}
             </span>
           </div>
         </div>
@@ -1272,7 +1330,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           <div className={cn(sharePageWidthClass(siteConfig.sharePageWidth), "mx-auto px-4 pb-2 -mt-1")}>
             <p className="text-[11px] text-rose-500 flex items-center gap-1">
               <AlertCircle size={11} />
-              {saveError}
+              {localizedSharedError(saveError)}
             </p>
           </div>
         )}
@@ -1306,7 +1364,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
             <ExcelWorkbookPreview data={content.excelData} title={content.title} />
           ) : isEditing && (content.permission === "edit" || content.permission === "edit_auth") && fakeNoteForEditing ? (
             <div className="shared-note-editor">
-              <React.Suspense fallback={<div role="status">正在加载编辑器…</div>}>
+              <React.Suspense fallback={<div role="status">{t("sharedReader.editorLoading")}</div>}>
                 {content.contentFormat === "plaintext" ? <PlainTextEditor key={fakeNoteForEditing.id} note={fakeNoteForEditing} onUpdate={handleGuestSave} editable={!content.isLocked} isGuest /> : <TiptapEditor
                   note={fakeNoteForEditing}
                   onUpdate={handleGuestSave}
@@ -1422,7 +1480,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                         : null;
                     if (/\/(?:api|publicapi)\/attachments\//.test(String(src || ""))) {
                       return <span className="inline-block max-w-full" style={{ width: w ? `${w}px` : undefined }}>
-                        <AttachmentPhotoPreview url={String(src)} filename={String(alt || "照片")} imgMaxHeightClass="max-h-none" />
+                        <AttachmentPhotoPreview url={String(src)} filename={String(alt || t("sharedReader.photo"))} imgMaxHeightClass="max-h-none" />
                       </span>;
                     }
                     return (
@@ -1469,7 +1527,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                 prose-blockquote:border-indigo-300 dark:prose-blockquote:border-indigo-700"
               onClick={handleSharedContentClick}
               // SEC-XSS-01-C: sanitizeForShare 防止 stored XSS（H1 修复）
-              dangerouslySetInnerHTML={{ __html: sanitizeForShare(renderContent(content.content)) }}
+              dangerouslySetInnerHTML={{ __html: sharedHtmlForDisplay }}
             />
             <SharedPhotoMotionBridge rootRef={pmRenderRef} revision={content.content} />
             </>
@@ -1481,15 +1539,15 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
             <div className="shared-note-outline-header">
               <div className="flex items-center gap-2 min-w-0">
                 <ListTree size={14} className="text-indigo-500" />
-                <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">大纲</span>
+                <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">{t("sharedReader.outline")}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsDesktopOutlineOpen(false)}
                 className="shared-note-outline-collapse"
-                aria-label="收起大纲"
+                aria-label={t("sharedReader.collapseOutline")}
               >
-                收起
+                {t("sharedReader.collapse")}
               </button>
             </div>
             <div ref={desktopOutlineScrollRef} className="shared-note-outline-scroll py-2">
@@ -1504,10 +1562,10 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           type="button"
           onClick={() => setIsDesktopOutlineOpen(true)}
           className="shared-note-outline-floating hidden lg:flex"
-          aria-label="展开大纲"
+          aria-label={t("sharedReader.expandOutline")}
         >
           <ListTree size={14} />
-          大纲
+          {t("sharedReader.outline")}
         </button>
       )}
 
@@ -1516,20 +1574,20 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           className="shared-note-outline-mobile lg:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="大纲"
+          aria-label={t("sharedReader.outline")}
           onClick={() => setIsMobileOutlineOpen(false)}
         >
           <div className="shared-note-outline-mobile-panel" onClick={(event) => event.stopPropagation()}>
             <div className="shared-note-outline-header">
               <div className="flex items-center gap-2 min-w-0">
                 <ListTree size={15} className="text-indigo-500" />
-                <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">大纲</span>
+                <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">{t("sharedReader.outline")}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsMobileOutlineOpen(false)}
                 className="shared-note-outline-close"
-                aria-label="关闭大纲"
+                aria-label={t("sharedReader.closeOutline")}
               >
                 <X size={15} />
               </button>
@@ -1547,12 +1605,12 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           <div className="rounded-[24px] border border-zinc-200/75 bg-white/85 p-5 shadow-sm backdrop-blur-md sm:p-6 dark:border-white/[0.08] dark:bg-zinc-900/72">
             <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-100 mb-4 flex items-center gap-2">
               <MessageCircle size={16} className="text-indigo-500" />
-              评论 ({comments.length})
+              {t("sharedReader.comments", { count: comments.length })}
             </h3>
 
             {/* 评论列表 */}
             {comments.length === 0 ? (
-              <p className="text-xs text-zinc-400 mb-4">暂无评论，来说点什么吧</p>
+              <p className="text-xs text-zinc-400 mb-4">{t("sharedReader.noComments")}</p>
             ) : (
               <div className="space-y-3 mb-4">
                 {comments.map((comment) => (
@@ -1561,9 +1619,9 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                       <div className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500/20 to-violet-500/20 ring-1 ring-indigo-500/20 flex items-center justify-center text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
                         {(comment.username || "?")[0]?.toUpperCase()}
                       </div>
-                      <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">{comment.username || "匿名"}</span>
+                      <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">{comment.username || t("sharedReader.anonymous")}</span>
                       <span className="font-mono text-[10px] text-zinc-400">
-                        {formatAppDate(comment.createdAt, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }, undefined, "zh-CN")}
+                        {formatAppDate(comment.createdAt, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                       </span>
                     </div>
                     <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">{comment.content}</p>
@@ -1579,11 +1637,12 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSubmitComment(); } }}
-                placeholder="输入评论..."
+                placeholder={t("sharedReader.commentPrompt")}
                 className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-zinc-200/85 dark:border-white/10 bg-white/80 dark:bg-zinc-950/55 text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500"
               />
               <Button
                 onClick={handleSubmitComment}
+                aria-label={t("sharedReader.sendComment")}
                 disabled={!newComment.trim() || submittingComment}
                 size="icon"
                 className="h-10 w-10 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-xl shadow-sm shrink-0"
@@ -1599,7 +1658,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       <footer className="border-t border-zinc-200/75 dark:border-white/[0.08] py-6 text-center">
         <p className="text-xs text-zinc-400 px-4 break-words">
           <Globe size={12} className="inline mr-1" />
-          {siteConfig.shareFooterText?.trim() || "通过 Nowen Note 分享"}
+          {siteConfig.shareFooterText?.trim() || t("sharedReader.footer")}
         </p>
       </footer>
 
@@ -1615,9 +1674,9 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
               <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-indigo-500/18 to-sky-500/14 ring-1 ring-inset ring-indigo-500/20 flex items-center justify-center mb-3 p-3">
                 <UserCircle2 size={24} className="text-indigo-500 dark:text-indigo-300" />
               </div>
-              <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100">请填写昵称</h2>
+              <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100">{t("sharedReader.nicknameTitle")}</h2>
               <p className="text-xs text-zinc-500 mt-1 text-center">
-                在开始编辑之前，请留下一个昵称方便笔记作者知道是谁做的改动。
+                {t("sharedReader.nicknameHint")}
               </p>
             </div>
             <div className="space-y-3">
@@ -1626,13 +1685,13 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                 value={nicknameDraft}
                 onChange={(e) => { setNicknameDraft(e.target.value); if (nicknameError) setNicknameError(""); }}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleConfirmNickname(); } }}
-                placeholder="例如：张三"
+                placeholder={t("sharedReader.nicknameExample")}
                 maxLength={32}
                 autoFocus
                 className="w-full h-10 px-4 text-sm rounded-xl border border-zinc-200/85 dark:border-white/10 bg-white/80 dark:bg-zinc-950/55 text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500"
               />
               {nicknameError && (
-                <p className="text-xs text-rose-500">{nicknameError}</p>
+                <p className="text-xs text-rose-500">{localizedSharedError(nicknameError)}</p>
               )}
               <div className="flex gap-2">
                 <Button
@@ -1640,18 +1699,18 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                   variant="ghost"
                   className="flex-1 h-10 rounded-xl text-sm"
                 >
-                  取消
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   onClick={handleConfirmNickname}
                   disabled={!nicknameDraft.trim()}
                   className="flex-1 h-10 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold rounded-xl shadow-md shadow-indigo-500/25"
                 >
-                  开始编辑
+                  {t("sharedReader.startEditing")}
                 </Button>
               </div>
               <p className="text-[10px] text-zinc-400 text-center">
-                昵称会保存在本机浏览器中，下次访问自动填入。
+                {t("sharedReader.nicknameStored")}
               </p>
             </div>
           </div>
@@ -1869,7 +1928,7 @@ function preprocessMarkdownFootnotes(
       const encContent = escapeHtml(content);
       // 用 raw HTML 块表示一个脚注定义。前后空行确保 ReactMarkdown 当独立块。
       outLines.push(
-        `\n<div class="shared-footnote-def" data-footnote-def="${encId}" data-footnote-order="${order}"><span class="shared-footnote-def-marker"><a href="#fnref-${encId}" class="shared-footnote-back" data-footnote-back="${encId}" title="跳回">↩</a><span class="shared-footnote-def-index">${order || "?"}.</span></span><span class="shared-footnote-def-content">${encContent}</span></div>\n`
+        `\n<div class="shared-footnote-def" data-footnote-def="${encId}" data-footnote-order="${order}"><span class="shared-footnote-def-marker"><a href="#fnref-${encId}" class="shared-footnote-back" data-footnote-back="${encId}" title="${escapeHtml(i18n.t("sharedReader.footnoteBack"))}">↩</a><span class="shared-footnote-def-index">${order || "?"}.</span></span><span class="shared-footnote-def-content">${encContent}</span></div>\n`
       );
       i = j - 1;
     } else {
@@ -2014,7 +2073,7 @@ function renderNode(node: any): string {
       const content = node.attrs?.content || "";
       const order = _footnoteOrderMap[id] || 0;
       const encId = escapeHtml(id);
-      return `<div class="shared-footnote-def" id="fn-${encId}" data-footnote-def="${encId}" data-footnote-order="${order}"><span class="shared-footnote-def-marker"><a href="#fnref-${encId}" class="shared-footnote-back" data-footnote-back="${encId}" title="跳回">↩</a><span class="shared-footnote-def-index">${order || "?"}.</span></span><span class="shared-footnote-def-content">${escapeHtml(content)}</span></div>`;
+      return `<div class="shared-footnote-def" id="fn-${encId}" data-footnote-def="${encId}" data-footnote-order="${order}"><span class="shared-footnote-def-marker"><a href="#fnref-${encId}" class="shared-footnote-back" data-footnote-back="${encId}" title="${escapeHtml(i18n.t("sharedReader.footnoteBack"))}">↩</a><span class="shared-footnote-def-index">${order || "?"}.</span></span><span class="shared-footnote-def-content">${escapeHtml(content)}</span></div>`;
     }
     case "blockEmbed": {
       const placeholder = renderSharedMindMapPlaceholder(String(node.attrs?.href || ""));
@@ -2160,7 +2219,7 @@ function renderCodeBlock(node: any): string {
     }
     return `
 <div class="shared-mermaid-block" data-mermaid-source="${encoded}">
-  <div class="shared-mermaid-loading">渲染流程图...</div>
+  <div class="shared-mermaid-loading">${escapeHtml(i18n.t("sharedReader.mermaidLoading"))}</div>
 </div>
 `.trim();
   }
@@ -2181,9 +2240,9 @@ function renderCodeBlock(node: any): string {
       </span>
       <span class="shared-code-lang">${escapeHtml(langLabel)}</span>
     </div>
-    <button type="button" class="shared-code-copy" data-copy-code aria-label="复制代码">
+    <button type="button" class="shared-code-copy" data-copy-code aria-label="${escapeHtml(i18n.t("sharedReader.copyCode"))}">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-      <span class="shared-code-copy-label">复制</span>
+      <span class="shared-code-copy-label" data-copied-label="${escapeHtml(i18n.t("sharedReader.copied"))}">${escapeHtml(i18n.t("sharedReader.copy"))}</span>
     </button>
   </div>
   <pre class="shared-code-pre"><code class="shared-code-content hljs${languageClass}">${highlighted}</code></pre>

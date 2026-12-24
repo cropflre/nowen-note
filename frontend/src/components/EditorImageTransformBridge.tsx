@@ -254,28 +254,28 @@ function TransformButton({
 }
 
 export function EditorImageRotationButtons({
-  english,
   mobile = false,
   temporary = false,
   onRotate,
 }: {
-  english: boolean;
+  english?: boolean;
   mobile?: boolean;
   temporary?: boolean;
   onRotate: (delta: -90 | 90) => void;
 }) {
+  const { t } = useTranslation();
   const left = temporary
-    ? (english ? "Rotate left 90° temporarily" : "向左临时旋转 90°")
-    : (english ? "Rotate left 90°" : "向左旋转 90°");
+    ? t("editorExtra.rotateLeftTemporary")
+    : t("editorExtra.rotateLeft");
   const right = temporary
-    ? (english ? "Rotate right 90° temporarily" : "向右临时旋转 90°")
-    : (english ? "Rotate right 90°" : "向右旋转 90°");
+    ? t("editorExtra.rotateRightTemporary")
+    : t("editorExtra.rotateRight");
   return <>
     <TransformButton mobile={mobile} label={left} onClick={() => onRotate(-90)}>
-      <RotateCcw size={14} />{mobile && (english ? "Left" : "左转")}
+      <RotateCcw size={14} />{mobile && t("editorExtra.left")}
     </TransformButton>
     <TransformButton mobile={mobile} label={right} onClick={() => onRotate(90)}>
-      <RotateCw size={14} />{mobile && (english ? "Right" : "右转")}
+      <RotateCw size={14} />{mobile && t("editorExtra.right")}
     </TransformButton>
   </>;
 }
@@ -388,9 +388,8 @@ export default function EditorImageTransformBridge() {
 
 /** Render beside the image actions, using the owning editor rather than global DOM discovery. */
 export function EditorImageTransformControls({ editor, mobile = false }: { editor: Editor; mobile?: boolean }) {
-  const { i18n } = useTranslation();
+  const { t } = useTranslation();
   const { prefs: editorExperience } = useEditorExperiencePrefs();
-  const english = !(i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("zh");
   const [, refresh] = useState(0);
   useEffect(() => {
     const update = () => refresh((value) => value + 1);
@@ -401,19 +400,12 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
   const selection = editor.state.selection;
   if (!editor.isEditable || !(selection instanceof NodeSelection) || selection.node.type.name !== "image") return null;
   const borderVisible = resolveImageBorderVisible(selection.node.attrs.border, editorExperience.showImageBorder);
-  const labels = english
-    ? {
-      flip: "Flip horizontally",
-      border: borderVisible ? "Hide image border" : "Show image border",
-      reset: "Reset transform",
-      group: "Rotate and flip",
-    }
-    : {
-      flip: "水平翻转",
-      border: borderVisible ? "隐藏图片边框" : "显示图片边框",
-      reset: "复原变换",
-      group: "旋转与翻转",
-    };
+  const labels = {
+    flip: t("editorExtra.flipHorizontal"),
+    border: t(borderVisible ? "editorExtra.hideBorder" : "editorExtra.showBorder"),
+    reset: t("editorExtra.resetTransform"),
+    group: t("editorExtra.rotationGroup"),
+  };
   const flipX = normalizeImageFlipX(selection.node.attrs.flipX);
   const update = (transform: (attrs: Record<string, unknown>) => Record<string, unknown>) => {
     const current = editor.state.selection;
@@ -422,12 +414,11 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
   };
   const buttons = <>
     <EditorImageRotationButtons
-      english={english}
       mobile={mobile}
       onRotate={(delta) => update((attrs) => ({ rotation: normalizeImageRotation(normalizeImageRotation(attrs.rotation) + delta) }))}
     />
     <TransformButton mobile={mobile} label={labels.flip} active={flipX} onClick={() => update((attrs) => ({ flipX: !normalizeImageFlipX(attrs.flipX) }))}>
-      <FlipHorizontal size={14} />{mobile && (english ? "Flip" : "翻转")}
+      <FlipHorizontal size={14} />{mobile && t("editorExtra.flip")}
     </TransformButton>
     <TransformButton
       mobile={mobile}
@@ -437,10 +428,10 @@ export function EditorImageTransformControls({ editor, mobile = false }: { edito
         border: resolveImageBorderVisible(attrs.border, editorExperience.showImageBorder) ? "none" : "show",
       }))}
     >
-      <Frame size={14} />{mobile && (english ? "Border" : "边框")}
+      <Frame size={14} />{mobile && t("editorExtra.border")}
     </TransformButton>
     <TransformButton mobile={mobile} label={labels.reset} onClick={() => update(() => ({ rotation: 0, flipX: false }))}>
-      <Scan size={14} />{mobile && (english ? "Reset" : "复原")}
+      <Scan size={14} />{mobile && t("editorExtra.reset")}
     </TransformButton>
   </>;
   return mobile ? (

@@ -2,4 +2,35 @@
 <resources>
     <string name="app_name">弄文笔记</string>
     <string name="title_activity_main">弄文笔记</string>
+    <string name="share_source_other">其他应用</string>
+    <string name="share_capture_failed">读取系统分享内容失败</string>
+    <string name="share_pending_failed">读取待导入内容失败</string>
+    <string name="share_upload_failed">上传失败</string>
+    <string name="share_remaining_files">其余文件</string>
+    <string name="share_item_limit">一次最多接收 %1$d 个文件</string>
+    <string name="share_unsafe_type">出于安全考虑，不支持可执行文件或脚本</string>
+    <string name="share_file_size_limit">文件超过 1GB 上传限制</string>
+    <string name="share_temp_directory_failed">无法创建临时目录</string>
+    <string name="share_no_readable_stream">来源应用未提供可读取的数据流</string>
+    <string name="share_executable_blocked">检测到可执行文件内容，已阻止导入</string>
+    <string name="share_dangerous_type">检测到危险文件类型，已阻止导入</string>
+    <string name="share_permission_denied">来源应用没有授予文件读取权限</string>
+    <string name="share_file_read_failed">读取文件失败</string>
+    <string name="share_upload_cancelled">上传已取消</string>
+    <string name="share_invalid_response">服务器返回了无法解析的响应（HTTP %1$d）</string>
+    <string name="share_upload_http_failed">上传失败（HTTP %1$d）</string>
+    <string name="share_file_missing">找不到待导入文件</string>
+    <string name="share_file_unimportable">无法导入文件</string>
+    <string name="share_temp_file_missing">临时文件不存在</string>
+    <string name="widget_update_failed">无法更新桌面待办</string>
+    <string name="media_share_export_title">分享 Nowen Note 导出</string>
+    <string name="media_share_export_label">Nowen Note 导出</string>
+    <string name="media_save_image_failed">保存图片失败：%1$s</string>
+    <string name="media_picker_failed">无法打开系统文件选择器：%1$s</string>
+    <string name="media_write_failed">写入所选文件失败：%1$s</string>
+    <string name="media_share_failed">分享导出文件失败：%1$s</string>
+    <string name="media_open_failed">无法打开导出文件：%1$s</string>
+    <string name="media_no_app">没有应用可以打开此文件</string>
+    <string name="media_no_space">存储空间不足</string>
+    <string name="media_file_failed">文件操作失败：%1$s</string>
 </resources>

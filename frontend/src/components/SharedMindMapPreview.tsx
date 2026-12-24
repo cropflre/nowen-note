@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Download, FileImage, Loader2, Maximize2, Plus, RotateCcw, Save, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { buildMindMapSnapshot, parseMindMapSnapshotData, renderMindMapSnapshotBody } from "@/lib/mindMapSnapshot";
 import { getMindMapNodeStyle } from "@/lib/mindMapAppearance";
@@ -72,6 +73,7 @@ export default function SharedMindMapPreview({
   saving = false,
   onSave,
 }: SharedMindMapPreviewProps) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -134,7 +136,7 @@ export default function SharedMindMapPreview({
         `${draftTitle || title || "mindmap"}.svg`,
       );
     } catch (error) {
-      toast.error((error as { message?: string } | null)?.message || "导出 SVG 失败");
+      toast.error((error as { message?: string } | null)?.message || t("sharedReader.mapExportSvgFailed"));
     }
   };
 
@@ -145,7 +147,7 @@ export default function SharedMindMapPreview({
       const blob = await svgToPngBlob(exported, "mindmap-png", parseAiProvenance(parsed.mapData.aiProvenance));
       await saveExportFile(blob, `${draftTitle || title || "mindmap"}.png`);
     } catch (error) {
-      toast.error((error as { message?: string } | null)?.message || "导出 PNG 失败");
+      toast.error((error as { message?: string } | null)?.message || t("sharedReader.mapExportPngFailed"));
     }
   };
 
@@ -161,7 +163,7 @@ export default function SharedMindMapPreview({
   if (!parsed) {
     return (
       <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-6 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
-        思维导图数据无法解析或已损坏。
+        {t("sharedReader.mapInvalid")}
       </div>
     );
   }
@@ -174,10 +176,10 @@ export default function SharedMindMapPreview({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900/50">
         <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-300">
           <span className="rounded-md bg-indigo-500/10 px-2 py-0.5 font-medium text-indigo-600 dark:text-indigo-300">
-            {flow ? "流程图" : "思维导图"}
+            {flow ? t("sharedReader.flowchart") : t("sharedReader.mindmap")}
           </span>
           <span className="opacity-75">
-            {editable ? "编辑模式 · 可在线修改节点并保存" : "拖拽平移 · 滚轮缩放 · 只读共享视图"}
+            {editable ? t("sharedReader.mapEditing") : t("sharedReader.mapReadOnly")}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -190,7 +192,7 @@ export default function SharedMindMapPreview({
                 className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                <span>{saving ? "保存中…" : dirty ? "保存修改" : "已保存"}</span>
+                <span>{saving ? t("sharedReader.mapSaving") : dirty ? t("sharedReader.mapSaveChanges") : t("sharedReader.saved")}</span>
               </button>
               <div className="mx-1 h-4 w-px bg-zinc-200 dark:bg-zinc-700" />
             </>
@@ -199,8 +201,8 @@ export default function SharedMindMapPreview({
             type="button"
             onClick={() => setScale((s) => Math.max(MIN_SCALE, Number((s - 0.15).toFixed(2))))}
             className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            title="缩小"
-            aria-label="缩小"
+            title={t("sharedReader.zoomOut")}
+            aria-label={t("sharedReader.zoomOut")}
           >
             <ZoomOut size={15} />
           </button>
@@ -211,8 +213,8 @@ export default function SharedMindMapPreview({
             type="button"
             onClick={() => setScale((s) => Math.min(MAX_SCALE, Number((s + 0.15).toFixed(2))))}
             className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            title="放大"
-            aria-label="放大"
+            title={t("sharedReader.zoomIn")}
+            aria-label={t("sharedReader.zoomIn")}
           >
             <ZoomIn size={15} />
           </button>
@@ -220,8 +222,8 @@ export default function SharedMindMapPreview({
             type="button"
             onClick={fitToView}
             className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            title="适应画布"
-            aria-label="适应画布"
+            title={t("sharedReader.fitCanvas")}
+            aria-label={t("sharedReader.fitCanvas")}
           >
             <Maximize2 size={15} />
           </button>
@@ -229,8 +231,8 @@ export default function SharedMindMapPreview({
             type="button"
             onClick={() => { setScale(1); setPan({ x: 16, y: 16 }); }}
             className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            title="100% 视图"
-            aria-label="重置缩放"
+            title={t("sharedReader.actualSize")}
+            aria-label={t("sharedReader.resetZoom")}
           >
             <RotateCcw size={15} />
           </button>
@@ -239,7 +241,7 @@ export default function SharedMindMapPreview({
             type="button"
             onClick={() => void handleExportPng()}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            title="导出 PNG"
+            title={t("sharedReader.exportPng")}
           >
             <FileImage size={14} />
             <span className="hidden sm:inline">PNG</span>
@@ -248,7 +250,7 @@ export default function SharedMindMapPreview({
             type="button"
             onClick={() => void handleExportSvg()}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            title="导出 SVG"
+            title={t("sharedReader.exportSvg")}
           >
             <Download size={14} />
             <span className="hidden sm:inline">SVG</span>
@@ -311,7 +313,7 @@ export default function SharedMindMapPreview({
         {editable && (
           <aside className="flex h-[66vh] min-h-[420px] flex-col rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/50">
             <div className="mb-3 space-y-1">
-              <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">导图标题</label>
+              <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">{t("sharedReader.mapTitle")}</label>
               <input
                 type="text"
                 value={draftTitle}
@@ -324,8 +326,8 @@ export default function SharedMindMapPreview({
             </div>
 
             <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              <span>{flow ? "流程图节点" : "导图节点大纲"}</span>
-              <span>{flow ? (parsed.mapData.flow?.nodes.length || 0) : flatNodes.length} 个节点</span>
+              <span>{flow ? t("sharedReader.flowNodes") : t("sharedReader.mapOutline")}</span>
+              <span>{t("sharedReader.nodeCount", { count: flow ? (parsed.mapData.flow?.nodes.length || 0) : flatNodes.length })}</span>
             </div>
 
             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
@@ -375,8 +377,8 @@ export default function SharedMindMapPreview({
                     />
                     <button
                       type="button"
-                      title="添加子节点"
-                      aria-label="添加子节点"
+                      title={t("sharedReader.addChild")}
+                      aria-label={t("sharedReader.addChild")}
                       onClick={() => {
                         setDraftData((prev) => {
                           if (!prev?.root) return prev;
@@ -398,8 +400,8 @@ export default function SharedMindMapPreview({
                     {depth > 0 && (
                       <button
                         type="button"
-                        title="删除节点"
-                        aria-label="删除节点"
+                        title={t("sharedReader.deleteNode")}
+                        aria-label={t("sharedReader.deleteNode")}
                         onClick={() => {
                           setDraftData((prev) => {
                             if (!prev?.root) return prev;

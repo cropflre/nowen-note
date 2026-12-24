@@ -1,6 +1,9 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+await i18n.changeLanguage("zh-CN");
 import QuickLoginGate from "../QuickLoginGate";
 import { requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 

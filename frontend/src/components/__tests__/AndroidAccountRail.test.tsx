@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   disableSync: vi.fn(), connectSyncServer: vi.fn(), toastSuccess: vi.fn(), toastError: vi.fn(),
 }));
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({
   t: (key: string, options?: { count?: number }) => options?.count === undefined ? key : `${key}(${options.count})`,
 }) }));
 vi.mock("@/components/ui/confirm", () => ({ choose: mocks.choose, confirm: mocks.confirm }));

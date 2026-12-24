@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NowenNote</string>
+    <string name="title_activity_main">NowenNote</string>
+    <string name="share_source_other">다른 앱</string>
+    <string name="share_capture_failed">시스템 공유 내용을 읽지 못했습니다</string>
+    <string name="share_pending_failed">가져오기 대기 내용을 읽지 못했습니다</string>
+    <string name="share_upload_failed">업로드 실패</string>
+    <string name="share_remaining_files">나머지 파일</string>
+    <string name="share_item_limit">한 번에 최대 %1$d개의 파일을 받을 수 있습니다</string>
+    <string name="share_unsafe_type">보안상 실행 파일이나 스크립트는 지원하지 않습니다</string>
+    <string name="share_file_size_limit">파일이 1GB 업로드 제한을 초과했습니다</string>
+    <string name="share_temp_directory_failed">임시 디렉터리를 만들 수 없습니다</string>
+    <string name="share_no_readable_stream">원본 앱이 읽을 수 있는 데이터 스트림을 제공하지 않았습니다</string>
+    <string name="share_executable_blocked">실행 가능한 내용이 감지되어 가져오기를 차단했습니다</string>
+    <string name="share_dangerous_type">위험한 파일 형식이 감지되어 가져오기를 차단했습니다</string>
+    <string name="share_permission_denied">원본 앱이 파일 읽기 권한을 부여하지 않았습니다</string>
+    <string name="share_file_read_failed">파일 읽기 실패</string>
+    <string name="share_upload_cancelled">업로드가 취소되었습니다</string>
+    <string name="share_invalid_response">서버가 분석할 수 없는 응답을 반환했습니다(HTTP %1$d)</string>
+    <string name="share_upload_http_failed">업로드 실패(HTTP %1$d)</string>
+    <string name="share_file_missing">대기 중인 파일을 찾을 수 없습니다</string>
+    <string name="share_file_unimportable">파일을 가져올 수 없습니다</string>
+    <string name="share_temp_file_missing">임시 파일이 없습니다</string>
+    <string name="widget_update_failed">홈 화면 할 일 위젯을 업데이트할 수 없습니다</string>
+    <string name="media_share_export_title">Nowen Note 내보내기 공유</string>
+    <string name="media_share_export_label">Nowen Note 내보내기</string>
+    <string name="media_save_image_failed">이미지 저장 실패: %1$s</string>
+    <string name="media_picker_failed">시스템 파일 선택기를 열 수 없습니다: %1$s</string>
+    <string name="media_write_failed">선택한 파일 쓰기 실패: %1$s</string>
+    <string name="media_share_failed">내보낸 파일 공유 실패: %1$s</string>
+    <string name="media_open_failed">내보낸 파일을 열 수 없습니다: %1$s</string>
+    <string name="media_no_app">이 파일을 열 수 있는 앱이 없습니다</string>
+    <string name="media_no_space">저장 공간 부족</string>
+    <string name="media_file_failed">파일 작업 실패: %1$s</string>
+</resources>

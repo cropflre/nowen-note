@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useMemo, useState, useSyncExternalStore } from "react";
 import { Check, Copy, Maximize2, Minimize2 } from "lucide-react";
 import { createCodeBlockLowlight } from "@/lib/codeBlockLowlight";
@@ -54,6 +55,7 @@ export function MarkdownCodeBlock({ className, children, onFormat, onEditEncrypt
   return <OrdinaryMarkdownCodeBlock className={className} onFormat={onFormat}>{children}</OrdinaryMarkdownCodeBlock>;
 }
 function OrdinaryMarkdownCodeBlock({ className, children, onFormat }: MarkdownCodeBlockProps) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [collapseOverride, setCollapseOverride] = useState<boolean | null>(null);
   const collapseMode = useSyncExternalStore(
@@ -98,11 +100,11 @@ function OrdinaryMarkdownCodeBlock({ className, children, onFormat }: MarkdownCo
             type="button"
             onClick={() => setCollapseOverride(!collapsed)}
             className={CODE_BLOCK_TOOL_BUTTON_CLASS}
-            title={collapsed ? "展开代码" : "折叠代码"}
-            aria-label={collapsed ? "展开代码" : "折叠代码"}
+            title={collapsed ? t("editorExtra.expandCode") : t("editorExtra.collapseCode")}
+            aria-label={collapsed ? t("editorExtra.expandCode") : t("editorExtra.collapseCode")}
           >
             {collapsed ? <Maximize2 size={13} /> : <Minimize2 size={13} />}
-            <span className="hidden sm:inline">{collapsed ? "展开" : "折叠"}</span>
+            <span className="hidden sm:inline">{collapsed ? t("editorExtra.expand") : t("editorExtra.collapse")}</span>
           </button>
           {onFormat && <CodeBlockFormatButton language={language} onFormat={onFormat} />}
           <HtmlCodeBlockRunButton language={language} source={code} />

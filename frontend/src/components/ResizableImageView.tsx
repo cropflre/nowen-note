@@ -43,8 +43,7 @@ export function createResizableImageNodeView() {
 }
 
 export function ResizableImageView(props: NodeViewProps) {
-  const { i18n } = useTranslation();
-  const english = i18n.language?.toLowerCase().startsWith("en");
+  const { t, i18n } = useTranslation();
   const chinese = (i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("zh");
   const { node, updateAttributes, selected, editor, getPos } = props;
   const { src, alt, title } = node.attrs as { src?: string; alt?: string; title?: string };
@@ -429,7 +428,7 @@ export function ResizableImageView(props: NodeViewProps) {
               verticalAlign: "middle",
             }}
           >
-            <span style={{ fontWeight: 500 }}>图片加载失败</span>
+            <span style={{ fontWeight: 500 }}>{t("attachmentUi.imageLoadFailed")}</span>
             {alt ? (
               <span
                 title={alt}
@@ -458,7 +457,7 @@ export function ResizableImageView(props: NodeViewProps) {
                 cursor: "pointer",
               }}
             >
-              下载原件
+              {t("attachmentUi.downloadOriginalMedia")}
             </button>
           </span>
         ) : (
@@ -489,7 +488,7 @@ export function ResizableImageView(props: NodeViewProps) {
       ) : (
         <span
           contentEditable={false}
-          aria-label="图片将在滚动到附近时加载"
+          aria-label={t("attachmentUi.imageLazy")}
           style={{
             display: "inline-flex",
             width: placeholderWidth,
@@ -505,7 +504,7 @@ export function ResizableImageView(props: NodeViewProps) {
             lineHeight: 1.4,
           }}
         >
-          图片将在滚动到附近时加载
+          {t("attachmentUi.imageLazy")}
         </span>
       )}
 
@@ -513,7 +512,7 @@ export function ResizableImageView(props: NodeViewProps) {
         <span
           contentEditable={false}
           role="group"
-          aria-label={chinese ? "临时旋转图片" : "Temporarily rotate image"}
+          aria-label={t("attachmentUi.temporaryRotate")}
           data-nowen-readonly-image-rotation=""
           className="absolute right-1 top-1 z-20 inline-flex gap-0.5 rounded-md border border-app-border bg-app-elevated p-0.5 shadow-md [&_button]:min-h-8 [&_button]:min-w-8 [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover/image:pointer-events-auto group-hover/image:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
           onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
@@ -536,7 +535,7 @@ export function ResizableImageView(props: NodeViewProps) {
         <span contentEditable={false} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
           {resolutionHint && (
             <span title={resolutionHint} className="absolute bottom-1 left-1 max-w-full rounded bg-black/65 px-1.5 py-1 text-[11px] leading-normal text-white">
-              {english ? "Image resolution is too low; may look blurry" : "当前图片分辨率不足，可能模糊"}
+              {t("attachmentUi.lowResolution")}
             </span>
           )}
           <span

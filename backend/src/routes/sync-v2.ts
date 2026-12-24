@@ -92,6 +92,15 @@ function resolveEntitySubscription(c: any): EntitySubscription {
   throw new SyncError("INVALID_PAYLOAD", "当前同步协议不支持请求的实体集合");
 }
 
+/**
+ * `payloads`：客户端只需要这几类实体的内容，其余类型只回 ID。
+ * 核对完整性、只取目录结构时不必把整库正文再下载一遍。不带这个参数时每一类都带内容。
+ */
+function resolvePayloadTypes(c: any, subscription: EntitySubscription): ReadonlySet<string> {
+  const requested = c.req.query("payloads");
+  return new Set(requested === undefined ? subscription.types : requested.split(","));
+}
+
 interface ChangeRowV2 {
   sequence: number;
   entityType: SyncNegotiatedEntityType;
@@ -467,6 +476,11 @@ function parseNotebookCursor(afterId: string): { depth: number; id: string } {
   return match ? { depth: Number(match[1]), id: match[2] } : { depth: -1, id: "" };
 }
 
+/** 正文、脑图数据等大字段所在的表：只回 ID 时不读这些字段。 */
+const HEAVY_TABLES: Partial<Record<SyncNegotiatedEntityType, string>> = {
+  note: "notes", task: "tasks", diary: "diaries", mindmap: "mindmaps",
+};
+
 function snapshotPage(
   db: Database.Database,
   userId: string,
@@ -474,7 +488,17 @@ function snapshotPage(
   type: SyncNegotiatedEntityType,
   afterId: string,
   limit: number,
+  withPayload: boolean,
 ): Array<{ id: string; payload: Record<string, unknown>; cursor?: string }> {
+  const heavyTable = withPayload ? undefined : HEAVY_TABLES[type];
+  if (heavyTable) {
+    return (db.prepare(`
+      SELECT id FROM ${heavyTable}
+      WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?) AND id > ?
+      ORDER BY id ASC LIMIT ?
+    `).all(workspaceId, workspaceId, userId, afterId, limit) as Array<{ id: string }>)
+      .map(({ id }) => ({ id, payload: {} }));
+  }
   const map = (rows: Array<Record<string, unknown>>) =>
     rows.map((row) => ({
       id: String(row.id),
@@ -613,24 +637,25 @@ function authorizedSnapshotPage(
   limit: number,
   remainingBytes: number,
   hasExistingItems: boolean,
+  withPayload: boolean,
 ): { rows:Array<{id:string;payload:Record<string,unknown>}>;scannedThrough:string;exhausted:boolean;bytesUsed:number;byteLimitHit:boolean } {
   const rows:Array<{id:string;payload:Record<string,unknown>}> = [];
   let scannedThrough = afterId;
   let bytesUsed = 0;
   // note 实体可能包含大正文/内嵌表格，按小批次扫描，避免大库在客户端缩页后服务端仍一次性读 50 篇大文造成内存峰值或连接重置。
-  const scanSize = type === "note"
+  const scanSize = type === "note" && withPayload
     ? Math.max(1, Math.min(limit, 10))
     : workspaceId === null
       ? Math.max(1, Math.min(200, limit))
       : Math.max(limit, Math.min(200, limit * 2));
   while (rows.length < limit) {
-    const batch = snapshotPage(db,userId,workspaceId,type,scannedThrough,scanSize);
+    const batch = snapshotPage(db,userId,workspaceId,type,scannedThrough,scanSize,withPayload);
     if (batch.length === 0) return {rows,scannedThrough,exhausted:true,bytesUsed,byteLimitHit:false};
     for (const row of batch) {
       const noteId = typeof row.payload.noteId === "string" ? row.payload.noteId : null;
       const visible = canViewWorkspaceEntity(db,userId,workspaceId,type,row.id,noteId);
       if (visible) {
-        const rowBytes = estimateSnapshotRowBytes(row.payload);
+        const rowBytes = withPayload ? estimateSnapshotRowBytes(row.payload) : 128;
         // 至少返回 1 条实体，避免单篇超大笔记导致空页死循环；超出字节预算时停在前一条的游标，留给下一页下发。
         if ((hasExistingItems || rows.length > 0) && bytesUsed + rowBytes > remainingBytes) {
           return { rows, scannedThrough, exhausted: false, bytesUsed, byteLimitHit: true };
@@ -658,6 +683,7 @@ app.get("/snapshot", (c) => {
   try { scope = requestScope(c, db); deviceId = explicitSubscriptionDevice(c); }
   catch (error) { return scopeError(c, error); }
   const subscription = resolveEntitySubscription(c);
+  const payloadTypes = resolvePayloadTypes(c, subscription);
   const limit = clampInt(
     c.req.query("limit"), SYNC_SNAPSHOT_PAGE_SIZE, 1, SYNC_SNAPSHOT_MAX_PAGE_SIZE,
   );
@@ -693,12 +719,13 @@ app.get("/snapshot", (c) => {
   let typeIndex = Math.max(0, order.indexOf(cursor.type));
   let afterId = cursor.id;
 
-  const items: Array<{ entityType: SyncNegotiatedEntityType; entityId: string; payload: Record<string, unknown> }> = [];
+  const items: Array<{ entityType: SyncNegotiatedEntityType; entityId: string; payload?: Record<string, unknown> }> = [];
   let nextCursor: string | null = null;
   let accumulatedBytes = 0;
 
   while (typeIndex < order.length && items.length < limit) {
     const type = order[typeIndex];
+    const withPayload = payloadTypes.has(type);
     if (type === "knowledge_tree_node") {
       const page = knowledgeTreeSnapshotPage(
         db,
@@ -708,7 +735,7 @@ app.get("/snapshot", (c) => {
         limit - items.length,
       );
       for (const row of page.items) {
-        items.push({ entityType: type, entityId: row.entityId, payload: row.payload });
+        items.push({ entityType: type, entityId: row.entityId, payload: withPayload ? row.payload : undefined });
       }
       if (page.nextCursor) {
         nextCursor = `${type}:${page.nextCursor}`;
@@ -728,9 +755,10 @@ app.get("/snapshot", (c) => {
       limit - items.length,
       remainingBytes,
       items.length > 0,
+      withPayload,
     );
     for (const row of page.rows) {
-      items.push({ entityType: type, entityId: row.id, payload: row.payload });
+      items.push({ entityType: type, entityId: row.id, payload: withPayload ? row.payload : undefined });
     }
     accumulatedBytes += page.bytesUsed;
     if (items.length >= limit || page.byteLimitHit || !page.exhausted) {

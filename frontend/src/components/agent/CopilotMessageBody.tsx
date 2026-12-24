@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useMemo, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { copyText } from "@/lib/clipboard";
@@ -175,6 +176,7 @@ function parseMarkdownBlocks(raw: string): MdBlock[] {
 }
 
 function CodeBlockView({ lang, code }: { lang: string; code: string }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (
     <div className="my-1.5 overflow-hidden rounded-lg border border-app-border bg-app-bg">
@@ -192,7 +194,7 @@ function CodeBlockView({ lang, code }: { lang: string; code: string }) {
           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
         >
           {copied ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
-          <span>{copied ? "已复制" : "复制代码"}</span>
+          <span>{copied ? t("remainingAiUi.copied") : t("remainingAiUi.copyCode")}</span>
         </button>
       </div>
       <pre className="overflow-x-auto p-2.5 font-mono text-[12px] leading-relaxed text-tx-primary">
@@ -213,6 +215,7 @@ export default function CopilotMessageBody({
   showDiff = false,
   sourceSelection,
 }: CopilotMessageBodyProps) {
+  const { t } = useTranslation();
   const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
   const diffSegments = useMemo(() => {
     if (!showDiff || !sourceSelection) return null;
@@ -226,11 +229,11 @@ export default function CopilotMessageBody({
         <div className="flex items-center gap-2 text-[10px] text-tx-tertiary">
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-rose-500/70" />
-            原文删除
+            {t("remainingAiUi.removed")}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-emerald-500/70" />
-            AI 新增/改写
+            {t("remainingAiUi.added")}
           </span>
         </div>
         <div className="rounded-lg border border-app-border bg-app-bg/70 p-2 whitespace-pre-wrap break-words">

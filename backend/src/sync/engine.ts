@@ -6,6 +6,7 @@ import {
   SYNC_PERSONAL_SCOPE_KEY,
   SYNC_PUSH_MAX_MUTATIONS,
   SYNC_PUSH_MAX_PAYLOAD_BYTES,
+  SYNC_SNAPSHOT_MAX_PAGE_SIZE,
   SYNC_SNAPSHOT_REBUILD_PAGE_SIZE,
   syncRetryDelayMs,
   syncSnapshotMaxPages,
@@ -51,6 +52,7 @@ import {
   resetKnowledgeTreeSyncReadiness,
 } from "./knowledgeTreeReadiness";
 import type {
+  RemoteSnapshotOutline,
   RemoteSnapshotPage,
   SyncProtocolSubscription,
   SyncRemoteClient,
@@ -74,6 +76,7 @@ import { announceAppliedLocalNotes, flushLocalNote, recordNoteVersionRebase } fr
 import { notifyLocalTasksChanged } from "./notify";
 import { fetchSnapshotEntities } from "./snapshotSeek";
 import { resolveMissingNoteNotebooks } from "./missingNotebooks";
+import { recoverVerifiedOwnerWorkspaceTransfers } from "./workspaceOwnerTransfer";
 
 /**
  * Desktop Sync Engine。
@@ -194,6 +197,8 @@ export class SyncEngine {
   private rerunRequested = false;
   /** 老服务器不支持 negotiated entityTypes 时，本次进程不重复探测。 */
   private readonly unsupportedTreeScopes = new Set<string>();
+  private readonly checkedRevokedOwnerScopes = new Set<string>();
+  private readonly blockedRevokedOwnerTransfers = new Set<string>();
   /** Outbox 清空后，针对“本机笔记尚在上传时记下的单侧知识树幽灵冲突”各 scope 最多补跑一次基线收敛。 */
   private readonly reconciledOneSidedTreeScopes = new Set<string>();
   /** 弱网超时或断流后逐次减半快照页大小，最低降到 1 条，完整重建后恢复默认值。 */
@@ -431,6 +436,13 @@ export class SyncEngine {
       if (this.stopped) return this.getStatus();
       try { touchDevice(this.db, this.deviceId); } catch { /* 诊断时间戳更新失败不影响同步 */ }
       const states = refreshWorkspaceScopeStates(this.db,this.profileId,descriptors,this.userId);
+      // Reconcile verified owner transfers before personal knowledge-tree baseline
+      // or push: otherwise same IDs stranded in a revoked workspace can prevent
+      // the entire personal scope from ever advancing.
+      await recoverVerifiedOwnerWorkspaceTransfers({db:this.db,profileId:this.profileId,userId:this.userId,
+        deviceId:this.deviceId,descriptors,checked:this.checkedRevokedOwnerScopes,blocked:this.blockedRevokedOwnerTransfers,isStopped:()=>this.stopped,
+        fetchPage:(cursor,limit)=>this.client.snapshot(cursor,0,limit,"personal")});
+
       for (const descriptor of descriptors) {
         if (this.stopped) return this.getStatus();
         const local = states.find((item) => item.scopeKey === descriptor.scopeKey);
@@ -452,10 +464,11 @@ export class SyncEngine {
               descriptor.accessFingerprint,
             );
           }
+          let assetFoldersMissing = false;
           try {
             await this.ensureKnowledgeTreeBaseline(descriptor);
             if (this.stopped) return this.getStatus();
-            await this.ensureAssetSubscription(descriptor);
+            assetFoldersMissing = await this.ensureAssetSubscription(descriptor);
           } catch (error) {
             if (!this.stopped && error instanceof SyncError && error.code === "NETWORK_UNAVAILABLE") {
               await this.pushWhileSnapshotBlocked(descriptor);
@@ -463,10 +476,22 @@ export class SyncEngine {
             throw error;
           }
           if (this.stopped) return this.getStatus();
+          if (assetFoldersMissing) {
+            // 与整份重建时的先后一致：先跟上服务器，再推送本机修改。两边都改过的内容由推送结果判断，本机正文保持不变。
+            await this.runPull(descriptor, { keepPending: true });
+            if (this.stopped) return this.getStatus();
+          }
           await this.runPush(descriptor);
           if (this.stopped) return this.getStatus();
           if (!descriptor.workspaceId) closeAgreedAssetConflicts(this.db,this.profileId,this.userId);
           await this.runPull(descriptor);
+          if (this.stopped) return this.getStatus();
+          if (assetFoldersMissing && await this.bindAssetFolders(descriptor)) {
+            // 绑定前排队的附件目录修改不能推送，绑定后在同一轮补上。
+            await this.runPush(descriptor);
+            if (this.stopped) return this.getStatus();
+            await this.runPull(descriptor);
+          }
           if (this.stopped) return this.getStatus();
           // 拉取远端待办项目（task_projects），避免 PC 端任务带着 projectId 却看不到所属项目。
           await this.syncTaskProjects(descriptor);
@@ -478,6 +503,9 @@ export class SyncEngine {
           if (error?.code === "ACCESS_REVOKED" || error?.code === "SCOPE_FORBIDDEN") {
             markWorkspaceScopeRevoked(this.db,this.profileId,descriptor.scopeKey,this.userId);
             continue;
+          }
+          if (descriptor.scopeKey === "personal" && this.blockedRevokedOwnerTransfers.size && error?.code === "DATA_STRUCTURE") {
+            throw new SyncError("DATA_STRUCTURE", "已撤权工作区与个人空间存在迁移冲突：远端归属证明不完整，原始数据和同步队列已保留。请在工作区恢复入口先核对或复制数据。", {step:"workspace.owner-transfer",reason:"WORKSPACE_TRANSFER_PARTIAL_PROOF"});
           }
           throw error;
         }
@@ -519,19 +547,20 @@ export class SyncEngine {
   private assetSubscribed = false;
   private assetNegotiated = false;
 
-  private async ensureAssetSubscription(scope: SyncScopeDescriptor): Promise<void> {
-    if (scope.workspaceId || !isKnowledgeTreeSyncReady(this.db,this.profileId,scope.scopeKey) || this.assetNegotiated) return;
+  /** 返回 true：只差附件目录这一段，等本轮收发完再由 bindAssetFolders 补上。 */
+  private async ensureAssetSubscription(scope: SyncScopeDescriptor): Promise<boolean> {
+    if (scope.workspaceId || !isKnowledgeTreeSyncReady(this.db,this.profileId,scope.scopeKey) || this.assetNegotiated) return false;
     const binding = this.db.prepare("SELECT ready FROM asset_sync_bindings WHERE profileId=? AND userId=?").get(this.profileId,this.userId) as {ready:number}|undefined;
     if (scope.assetOrganization !== "personal-v1") {
       if (binding) throw new SyncError("SERVER_ERROR","服务器不支持已绑定的附件目录同步，已保留本地数据和队列");
-      this.assetNegotiated = true; return;
+      this.assetNegotiated = true; return false;
     }
     const subscription = {entityTypes:SYNC_V2_ASSET_ENTITY_TYPES,deviceId:this.deviceId};
     const cursor = getSyncState(this.db, this.profileId, scope.scopeKey);
     let planResetRequired = true;
     try {
       const plan = await this.client.plan(cursor?.lastSequence ?? 0,scope.scopeKey,subscription);
-      if (this.stopped) return;
+      if (this.stopped) return false;
       this.assetSubscribed = plan.assetOrganization === "personal-v1" && Array.isArray(plan.entityTypes) && plan.entityTypes.length === 12 && SYNC_V2_ASSET_ENTITY_TYPES.every(type=>plan.entityTypes!.includes(type));
       planResetRequired = plan.resetRequired !== false;
     } catch (error) {
@@ -543,10 +572,93 @@ export class SyncEngine {
       // 不在每次重启或重新登录后重复拉取全量 Snapshot（大库跨 Tailscale 极易超时卡死）。
       const alreadyBound = binding?.ready === 1 && !planResetRequired && !!cursor;
       if (!alreadyBound) {
+        // 其余实体已经完整下载并跟得上增量时，不为附件目录把整个知识库再下载一遍。
+        if (cursor && cursor.lastSequence > 0) {
+          const plan = await this.client.plan(cursor.lastSequence, scope.scopeKey, {
+            entityTypes: SYNC_V2_NEGOTIATED_ENTITY_TYPES, deviceId: this.deviceId,
+          });
+          if (plan.resetRequired === false || this.stopped) {
+            this.assetSubscribed = false;
+            return !this.stopped;
+          }
+        }
         await this.runSnapshotRebuild(scope);
       }
     }
     if (!this.stopped) this.assetNegotiated = true;
+    return false;
+  }
+
+  /**
+   * 单独补上附件目录并完成 12 类实体的绑定。协议要求从头走完整份快照，这里只要附件目录的内容，其余只回 ID。
+   *
+   * 服务端把第一页的序号当作绑定起点，并要求 ACK 同一个序号：只有本机游标正好落在这个序号时才能绑定。
+   * 刚拉取完又出现新变更就留到下一轮，不确认尚未落库的变更（DCC-005）。
+   */
+  private async bindAssetFolders(scope: SyncScopeDescriptor): Promise<boolean> {
+    this.phase = "applying";
+    const subscription = {entityTypes:SYNC_V2_ASSET_ENTITY_TYPES,deviceId:this.deviceId};
+    const sequence = getSyncState(this.db, this.profileId, scope.scopeKey)?.lastSequence ?? 0;
+    const remoteUserId = getProfile(this.db, this.profileId)?.remoteUserId ?? null;
+    const entries: Record<string,unknown>[] = [];
+    let cursor: string | null = null;
+    let pageSize = this.snapshotPageLimit;
+    do {
+      let page: RemoteSnapshotOutline<SyncNegotiatedEntityType>;
+      try {
+        page = await this.client.snapshot<SyncNegotiatedEntityType>(
+          cursor, cursor ? sequence : 0, pageSize, scope.scopeKey, subscription, ["attachment_organization"],
+        );
+      } catch (error) {
+        if (!this.stopped && error instanceof SyncError && error.code === "NETWORK_UNAVAILABLE") {
+          this.snapshotPageLimit = Math.max(1, Math.floor(this.snapshotPageLimit / 2));
+        }
+        throw error;
+      }
+      if (this.stopped) return false;
+      if (page.snapshotSequence > sequence) {
+        this.rerunRequested = true;
+        return false;
+      }
+      if (page.snapshotSequence < sequence) {
+        // 本机游标比服务端还新（服务端恢复过旧备份）：增量不可信，仍按原方式整份重建。
+        this.assetSubscribed = true;
+        await this.runSnapshotRebuild(scope);
+        this.assetNegotiated = !this.stopped;
+        return !this.stopped;
+      }
+      if (page.nextCursor && page.nextCursor === cursor) throw new SyncError("SERVER_ERROR","Snapshot 分页游标没有前进");
+      for (const entry of page.items) {
+        if (entry.entityType === "attachment_organization") {
+          entries.push(normalizeIncomingAssetMetadata(entry.entityId,entry.payload!,this.userId,remoteUserId));
+        } else if (!entry.payload) {
+          // 服务端支持只回 ID，每页都很小，改用最大页减少往返。
+          pageSize = SYNC_SNAPSHOT_MAX_PAGE_SIZE;
+        }
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+
+    this.receiveAssetBaseline(entries);
+    await this.client.ack(this.deviceId, sequence, scope.scopeKey, subscription);
+    this.markAssetBindingReady();
+    this.assetSubscribed = true;
+    this.assetNegotiated = true;
+    logSyncInfo("engine.asset-folders-bound", { profileId: this.profileId, pullSequence: sequence, applyCount: entries.length });
+    return true;
+  }
+
+  private receiveAssetBaseline(entries: Record<string,unknown>[]): void {
+    this.db.transaction(()=> {
+      prepareAssetBaseline(this.db,entries,this.profileId,this.deviceId,this.userId);
+      receiveAssetMetadata(this.db,entries,this.profileId,this.userId);
+      this.db.prepare("INSERT INTO asset_sync_bindings(profileId,userId,ready) VALUES (?,?,0) ON CONFLICT(profileId) DO NOTHING").run(this.profileId,this.userId);
+    })();
+  }
+
+  private markAssetBindingReady(): void {
+    this.db.prepare(`INSERT INTO asset_sync_bindings(profileId,userId,ready) VALUES (?,?,1)
+      ON CONFLICT(profileId) DO UPDATE SET ready=1`).run(this.profileId,this.userId);
   }
 
   private treeSubscription(scopeKey: string): SyncProtocolSubscription | undefined {
@@ -1034,7 +1146,8 @@ export class SyncEngine {
   // Pull + Apply + ACK
   // -------------------------------------------------------------------------
 
-  private async runPull(scope: SyncScopeDescriptor): Promise<void> {
+  /** keepPending：有未推送修改的内容只跳过、不登记冲突，留给紧接着的推送判断。 */
+  private async runPull(scope: SyncScopeDescriptor, options: { keepPending?: boolean } = {}): Promise<void> {
     this.phase = "pulling";
 
     const cursor = getSyncState(this.db, this.profileId, scope.scopeKey);
@@ -1110,7 +1223,7 @@ export class SyncEngine {
       return normalizeIncomingAssetMetadata(item.entityId,item.payload,this.userId,remoteUserId);
     }),this.profileId,this.userId);
 
-    for (const conflict of result.pendingConflicts) {
+    for (const conflict of options.keepPending ? [] : result.pendingConflicts) {
       // 本地有未推送修改，远端也变了：登记冲突，两侧都保留。
       recordConflict(this.db, {
         profileId: this.profileId,
@@ -1275,6 +1388,7 @@ export class SyncEngine {
       throw new SyncError(
         "SERVER_ERROR",
         `Snapshot 未返回 ${wanted.size} 个 Change Feed upsert payload，禁止推进同步游标`,
+        { step: "snapshot.hydrate-change-feed", reason: "SNAPSHOT_PAYLOAD_MISSING" },
       );
     }
 
@@ -1538,11 +1652,7 @@ export class SyncEngine {
       const treeResult = this.applyKnowledgeTreePayloads(allTreeEntries, scope);
       applied += treeResult.applied;
     }
-    if (this.assetSubscribed && scope.workspaceId === null) this.db.transaction(()=> {
-      prepareAssetBaseline(this.db,assetEntries,this.profileId,this.deviceId,this.userId);
-      receiveAssetMetadata(this.db,assetEntries,this.profileId,this.userId);
-      this.db.prepare("INSERT INTO asset_sync_bindings(profileId,userId,ready) VALUES (?,?,0) ON CONFLICT(profileId) DO NOTHING").run(this.profileId,this.userId);
-    })();
+    if (this.assetSubscribed && scope.workspaceId === null) this.receiveAssetBaseline(assetEntries);
     const tasksRemoved = scope.workspaceId ? this.pruneWorkspaceSnapshot(scope, seen) : false;
     if (tasksApplied || tasksRemoved) notifyLocalTasksChanged(this.userId, scope.workspaceId);
 
@@ -1552,8 +1662,7 @@ export class SyncEngine {
       this.deviceId, snapshotSequence, scope.scopeKey, subscription,
     );
 
-    if (this.assetSubscribed && scope.workspaceId === null) this.db.prepare(`INSERT INTO asset_sync_bindings(profileId,userId,ready) VALUES (?,?,1)
-      ON CONFLICT(profileId) DO UPDATE SET ready=1`).run(this.profileId,this.userId);
+    if (this.assetSubscribed && scope.workspaceId === null) this.markAssetBindingReady();
 
     logSyncInfo("engine.snapshot-rebuilt", {
       profileId: this.profileId,

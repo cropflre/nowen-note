@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
+import { prepareCached } from "../lib/preparedStatements.js";
 
 export type KnowledgeAccessMode = "inherit" | "restricted";
 
@@ -134,7 +135,7 @@ export function findNearestRestrictedKnowledgePolicy(
   db: Database.Database = getDb(),
 ): KnowledgeAccessPolicyMatch | null {
   ensureKnowledgeAccessPolicyTable(db);
-  return (db.prepare(`
+  return (prepareCached(db, `
     WITH RECURSIVE ancestors(id, parentId, depth) AS (
       SELECT id, parentId, 0
       FROM knowledge_tree_nodes

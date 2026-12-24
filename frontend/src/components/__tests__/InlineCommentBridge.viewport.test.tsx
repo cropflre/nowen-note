@@ -1,3 +1,4 @@
+import zhCN from "@/i18n/locales/zh-CN.json";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({ getNote: vi.fn(), getNoteComments: vi.fn() }))
 vi.mock("@/lib/api", () => ({ api: { getNote: mocks.getNote, getNoteComments: mocks.getNoteComments } }));
 vi.mock("@/lib/mobileLocalMode", () => ({ isMobileLocalMode: () => false }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, opts?: Record<string, unknown>) => { const raw = key.startsWith("editorExtra.") ? (zhCN.editorExtra as Record<string,string>)[key.slice(12)] : undefined; return raw?.replace(/{{(\w+)}}/g, (_, field: string) => String(opts?.[field] ?? "")) || key; }, i18n: { language: "zh-CN", resolvedLanguage: "zh-CN" } }) }));
 import InlineCommentBridge from "../InlineCommentBridge";
 
 const note = {

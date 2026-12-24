@@ -1,7 +1,12 @@
-import { readTags as _readTags } from "@/lib/offlineRead";
+import { readConfirmed, readTags as _readTags } from "@/lib/offlineRead";
 import type { Tag, NoteListItem, SearchResult } from "@/types";
 import { request } from "./client";
 import { getCurrentWorkspace } from "./connection";
+
+const tagsUrl = (workspaceId?: string) => {
+  const ws = workspaceId ?? getCurrentWorkspace();
+  return `/tags${ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : ""}`;
+};
 
 export const tagsAndSearchApi = {
   // Tags
@@ -10,12 +15,10 @@ export const tagsAndSearchApi = {
   //   - getTags 仅在工作区模式带 workspaceId；个人空间沿用服务端默认 scope
   //   - createTag 自动落到当前空间（除非调用方显式覆盖）
   //   - update / delete / attach 由后端按 tag.id 反查空间做 ACL，前端无需传
-  getTags: (workspaceId?: string) => {
-    const ws = workspaceId ?? getCurrentWorkspace();
-    const qs = ws && ws !== "personal" ? `?workspaceId=${encodeURIComponent(ws)}` : "";
-    // Phase C: 网络失败时回退到 localStore 缓存
-    return _readTags(() => request<Tag[]>(`/tags${qs}`));
-  },
+  // Phase C: 网络失败时回退到 localStore 缓存
+  getTags: (workspaceId?: string) => _readTags(() => request<Tag[]>(tagsUrl(workspaceId))),
+  /** 同步补拉用：连不上时抛错，不回退到本地缓存。 */
+  pullTags: (workspaceId: string) => readConfirmed(() => request<Tag[]>(tagsUrl(workspaceId))),
   createTag: (data: Partial<Tag> & { workspaceId?: string | null }) => {
     const payload: any = { ...data };
     if (payload.workspaceId === undefined) {

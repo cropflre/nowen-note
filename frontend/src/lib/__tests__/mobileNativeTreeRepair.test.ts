@@ -87,8 +87,10 @@ function fixture(count = 1) {
     };
     else if (url.pathname.endsWith("/snapshot")) {
       const cursor = url.searchParams.get("cursor");
-      // 修复预览只读知识树段且不带 deviceId；普通拉取带 deviceId，按实体类型段定位。
-      if (cursor !== null && !url.searchParams.has("deviceId")) expect(cursor).toBe("knowledge_tree_node:");
+      // 与服务器一致：声明了 entityTypes 就必须带 deviceId。
+      if (url.searchParams.has("entityTypes") && !url.searchParams.get("deviceId")) {
+        return { ok: false, status: 400, json: async () => ({ error: "显式实体订阅需要有效的 deviceId", code: "INVALID_PAYLOAD" }), text: async () => "" };
+      }
       const treeSection = cursor === null || cursor.startsWith("knowledge_tree_node:");
       payload = { accessFingerprint: "owner", snapshotSequence: server.sequence, nextCursor: null,
         items: treeSection ? remote.map((node) => ({ entityType: "knowledge_tree_node", entityId: node.id, payload: node })) : [] };
@@ -125,9 +127,13 @@ it("repairs 18 Android directory conflicts atomically, retaining business data, 
   expect(raw.prepare("SELECT lastSequence FROM sync_state").get()).toEqual({ lastSequence: 100 });
   expect(raw.prepare("SELECT key FROM native_runtime_meta WHERE key LIKE 'knowledgeTreeRepairBackup:%'").all()).toHaveLength(1);
   expect(request.mock.calls.every(([url]) => !/\/(ack|push)$/.test(url))).toBe(true);
-  // 修复读取树段不能打开或替换订阅会话：带游标的快照请求都不携带 deviceId。
-  expect(request.mock.calls.filter(([url]) => url.includes("/snapshot?") && new NodeURL(url).searchParams.has("cursor")
-    && new NodeURL(url).searchParams.has("deviceId"))).toHaveLength(0);
+  // 只读目录段，不从头打开新的快照会话（设备已绑定时服务器不会改动它的订阅）。
+  const snapshots = request.mock.calls.map(([url]) => new NodeURL(url)).filter((url) => url.pathname.endsWith("/snapshot"));
+  expect(snapshots.length).toBeGreaterThan(0);
+  for (const { searchParams } of snapshots) {
+    expect(searchParams.get("cursor")).toBe("knowledge_tree_node:");
+    expect(searchParams.get("deviceId")).toBe("d");
+  }
 
   raw.exec("INSERT INTO native_runtime_meta(key,value,updatedAt) VALUES ('offlineBaseline:p:personal','100','created')");
   // Replay a later accepted move from a device that has just returned online.

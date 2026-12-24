@@ -81,9 +81,12 @@ export function collectionVisibility(c: Context, resourceType: GuardedResourceTy
   const unlockedFolderNodeIds = resourceType === "note"
     ? resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"))
     : new Set<string>();
+  // 一个密码目录都没有时，不必逐条往上找。
+  const hasFolderPasswords = resourceType === "note"
+    && Boolean(db.prepare("SELECT 1 FROM notebook_passwords LIMIT 1").get());
   return (id: string, includeDeleted = false) => {
     if (!resourceAccess(resourceType, id, userId, "canView", { includeDeleted }).allowed) return false;
-    return resourceType !== "note" || canViewNoteThroughFolderPasswords(
+    return !hasFolderPasswords || canViewNoteThroughFolderPasswords(
       db,
       id,
       unlockedFolderNodeIds,

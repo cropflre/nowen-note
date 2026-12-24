@@ -2,11 +2,12 @@
 
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown } from "@codemirror/lang-markdown";
 import MarkdownExperienceBridge from "../MarkdownExperienceBridge";
+import i18n from "@/i18n";
 import { toast } from "@/lib/toast";
 
 vi.mock("@/lib/toast", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
@@ -38,6 +39,8 @@ beforeAll(() => {
       dispatchEvent: () => false })) as typeof globalThis.matchMedia;
   }
 });
+
+beforeEach(async () => { await i18n.changeLanguage("zh-CN"); });
 
 afterEach(async () => {
   if (bridgeRoot) await act(async () => { bridgeRoot?.unmount(); });
@@ -124,6 +127,19 @@ function standalonePreviews(shell: HTMLElement): HTMLElement[] {
 }
 
 describe("MarkdownExperienceBridge real mode interactions (#773)", () => {
+  it("updates the existing live preview control across languages without changing content", async () => {
+    const { group, view } = buildEditor();
+    await settle();
+    const button = liveButton(group);
+    expect(button.title).toBe("实时预览");
+    await act(async () => { await i18n.changeLanguage("ja"); });
+    await settle();
+    expect(liveButton(group)).toBe(button);
+    expect(button.title).toBe("ライブプレビュー");
+    expect(button.getAttribute("aria-label")).toBe("ライブプレビュー");
+    expect(view.state.doc.toString()).toBe(SAMPLE);
+  });
+
   it("clicks Live and actually renders a CodeMirror preview; native modes turn it off", async () => {
     const { group, view, native } = buildEditor();
     await settle();

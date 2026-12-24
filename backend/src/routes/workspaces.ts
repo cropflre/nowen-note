@@ -42,7 +42,7 @@ import {
   workspaceIconForRead,
 } from "../lib/workspace-icon";
 import { broadcastToUser } from "../services/realtime";
-import { transferWorkspaceNotesToOwner } from "../services/workspace-deletion";
+import { transferWorkspaceNotesToOwner, WorkspaceHierarchyTransferError } from "../services/workspace-deletion";
 import { transferWorkspaceNovelProjectsToOwner } from "../novel-studio/repository";
 
 const app = new Hono();
@@ -247,6 +247,14 @@ app.delete("/:id", requireWorkspaceRole("owner"), (c) => {
   const db = getDb();
   const actorUserId = c.req.header("X-User-Id") || "";
   const id = c.req.param("id");
+  // A local Sync V2 workspace is only a replica. Its synthetic owner is not
+  // the authoritative owner; deleting it locally emits false personal writes
+  // and remote workspace deletes. Use the server/Web UI for this operation.
+  if (db.prepare(`SELECT 1 FROM sync_workspace_scopes s
+    JOIN sync_profiles p ON p.id=s.profileId
+    WHERE s.workspaceId=? LIMIT 1`).get(id)) {
+    return c.json({ error: "该工作区由同步服务器管理，请在线登录服务端删除工作区。本机数据及待同步修改已保留。", code: "WORKSPACE_DELETE_REQUIRES_SERVER" }, 409);
+  }
   // CASCADE 会连带删除 workspace_members / workspace_invites
   // 但 notebooks 和 notes 的 workspaceId 会悬空 → 需要清理：回退到所有者的个人空间
   const ws = db.prepare("SELECT ownerId, name FROM workspaces WHERE id = ?").get(id) as
@@ -264,7 +272,11 @@ app.delete("/:id", requireWorkspaceRole("owner"), (c) => {
     transferWorkspaceNovelProjectsToOwner(db, id, ws.ownerId);
     db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
   });
-  tx();
+  try { tx(); }
+  catch (error) {
+    if (error instanceof WorkspaceHierarchyTransferError) return c.json({ error: error.message, code: error.code }, 409);
+    throw error;
+  }
 
   broadcastWorkspaceMembershipChanged(memberIds, {
     workspaceId: id,

@@ -6,6 +6,7 @@ import { useApp, useAppActions } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { useTranslation } from "react-i18next";
+import "@/components/permission-dialog-playful.css";
 import type { Note } from "@/types";
 
 interface RenameContextNoteModalProps {
@@ -28,34 +29,24 @@ export default function RenameContextNoteModal({
 }: RenameContextNoteModalProps) {
   const { state } = useApp();
   const actions = useAppActions();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [title, setTitle] = useState(initialTitle);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [shakeTick, setShakeTick] = useState(0);
 
-  const isZh = (i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("zh");
-  const copy = isZh
-    ? {
-        title: "重命名笔记",
-        placeholder: "输入新的笔记标题",
-        empty: "笔记标题不能为空",
-        locked: "笔记已锁定，无法重命名",
-        success: "笔记已重命名",
-        failed: "重命名失败",
-        save: "保存",
-      }
-    : {
-        title: "Rename note",
-        placeholder: "Enter a new note title",
-        empty: "Note title cannot be empty",
-        locked: "This note is locked and cannot be renamed",
-        success: "Note renamed",
-        failed: "Failed to rename note",
-        save: "Save",
-      };
+  const copy = {
+    title: t("editorExtra.renameTitle"),
+    placeholder: t("editorExtra.renamePlaceholder"),
+    empty: t("editorExtra.renameEmpty"),
+    locked: t("editorExtra.renameLocked"),
+    success: t("editorExtra.renameSuccess"),
+    failed: t("editorExtra.renameError"),
+    save: t("editorExtra.save"),
+  };
 
   useEffect(() => {
     if (!noteId) {
@@ -122,6 +113,7 @@ export default function RenameContextNoteModal({
 
     if (!normalizedTitle) {
       setError(copy.empty);
+      setShakeTick((n) => n + 1);
       inputRef.current?.focus();
       return;
     }
@@ -180,33 +172,36 @@ export default function RenameContextNoteModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+    <div className="nowen-perm-backdrop fixed inset-0 z-[110] flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/45 backdrop-blur-sm"
         onClick={saving ? undefined : onClose}
       />
       <form
+        role="dialog"
+        aria-modal="true"
         onSubmit={handleSubmit}
-        className="relative w-full max-w-[420px] overflow-hidden rounded-xl border border-app-border bg-app-elevated shadow-2xl"
-        style={{ animation: "contextMenuIn 0.15s ease-out" }}
+        className="nowen-perm-panel relative w-full max-w-[430px] overflow-hidden rounded-3xl border border-app-border"
       >
-        <div className="flex items-center justify-between border-b border-app-border px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <Pencil size={16} className="shrink-0 text-accent-primary" />
-            <span className="truncate text-sm font-medium text-tx-primary">{copy.title}</span>
+        <div className="nowen-perm-header flex items-center justify-between px-5 pb-3 pt-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="nowen-perm-emblem flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+              <Pencil size={16} />
+            </span>
+            <span className="truncate text-base font-semibold text-tx-primary">{copy.title}</span>
           </div>
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="rounded-md p-1 text-tx-tertiary hover:bg-app-hover disabled:opacity-40"
+            className="nowen-perm-close rounded-full p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
             aria-label={t("common.close")}
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="space-y-2 px-4 py-4">
+        <div key={shakeTick} className={`space-y-2 px-5 pb-5 pt-1 ${shakeTick > 0 && error ? "nowen-perm-shake" : ""}`}>
           <input
             ref={inputRef}
             type="text"
@@ -217,21 +212,21 @@ export default function RenameContextNoteModal({
               if (error) setError("");
             }}
             placeholder={copy.placeholder}
-            className="w-full rounded-lg border border-app-border bg-app-bg px-3 py-2 text-sm text-tx-primary outline-none transition-colors placeholder:text-tx-tertiary focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl border border-app-border bg-app-bg px-3.5 py-2.5 text-sm text-tx-primary outline-none transition-colors placeholder:text-tx-tertiary focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
           />
           {error && <p className="text-xs text-red-500">{error}</p>}
           {note?.isLocked === 1 && <p className="text-xs text-amber-500">{copy.locked}</p>}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-app-border px-4 py-3">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={saving}>
+        <div className="flex items-center justify-end gap-2 border-t border-app-border/75 bg-app-hover/20 px-5 py-3">
+          <Button type="button" variant="outline" size="sm" className="nowen-perm-pill rounded-full px-4" onClick={onClose} disabled={saving}>
             {t("common.cancel")}
           </Button>
           <Button
             type="submit"
             size="sm"
             disabled={!canSave || note?.isLocked === 1}
-            className="bg-accent-primary text-white hover:bg-accent-primary/90 disabled:opacity-40"
+            className="nowen-perm-pill rounded-full bg-accent-primary px-4 text-white hover:bg-accent-primary/90 disabled:opacity-40"
           >
             {saving ? t("common.loading") : copy.save}
           </Button>

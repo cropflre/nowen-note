@@ -1,0 +1,121 @@
+{
+  "kind": "sync",
+  "environment": {
+    "measuredAt": "2026-12-23T22:59:50.408Z",
+    "commit": "worktree",
+    "dirty": false,
+    "version": "1.6.7",
+    "node": "v24.22.1",
+    "os": "Darwin 27.4.0 arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGB": 16,
+    "load": [
+      6.24,
+      4.8,
+      5.21
+    ]
+  },
+  "library": {
+    "notes": 10028,
+    "notebooks": 1007,
+    "knowledge_tree_nodes": 11035,
+    "tags": 2003,
+    "note_tags": 14993,
+    "favorites": 201,
+    "note_versions": 3000,
+    "attachments": 300
+  },
+  "firstDownload": {
+    "ms": 27281,
+    "requests": 712,
+    "sentKB": 0,
+    "receivedKB": 115087,
+    "client": {
+      "cpuMs": 21642,
+      "longestBlockMs": 2317,
+      "peakRssMB": 1156
+    },
+    "server": {
+      "cpuMs": 5784,
+      "longestBlockMs": 83.2,
+      "peakRssMB": 359
+    }
+  },
+  "settle": {
+    "ms": 1955,
+    "requests": 94,
+    "sentKB": 0,
+    "receivedKB": 3738,
+    "client": {
+      "cpuMs": 551,
+      "longestBlockMs": 419,
+      "peakRssMB": 1497
+    },
+    "server": {
+      "cpuMs": 1560,
+      "longestBlockMs": 49.1,
+      "peakRssMB": 381
+    }
+  },
+  "idle": {
+    "ms": 44,
+    "requests": 80,
+    "sentKB": 2,
+    "receivedKB": 14,
+    "client": {
+      "cpuMs": 34,
+      "longestBlockMs": 5,
+      "peakRssMB": 1054
+    },
+    "server": {
+      "cpuMs": 25,
+      "longestBlockMs": 2.4,
+      "peakRssMB": 382
+    },
+    "each": {
+      "n": 20,
+      "p50": 2.2,
+      "p95": 2.7,
+      "p99": 2.8,
+      "max": 2.8
+    }
+  },
+  "push": {
+    "ms": 606,
+    "requests": 6,
+    "sentKB": 900,
+    "receivedKB": 1997,
+    "client": {
+      "cpuMs": 136,
+      "longestBlockMs": 106,
+      "peakRssMB": 1018
+    },
+    "server": {
+      "cpuMs": 313,
+      "longestBlockMs": 423.9,
+      "peakRssMB": 426
+    }
+  },
+  "pull": {
+    "ms": 320,
+    "requests": 7,
+    "sentKB": 0,
+    "receivedKB": 6131,
+    "client": {
+      "cpuMs": 225,
+      "longestBlockMs": 186,
+      "peakRssMB": 787
+    },
+    "server": {
+      "cpuMs": 113,
+      "longestBlockMs": 24,
+      "peakRssMB": 517
+    }
+  },
+  "verified": {
+    "notesCompared": 10023,
+    "localNotes": 10023,
+    "conflicts": 0
+  }
+}

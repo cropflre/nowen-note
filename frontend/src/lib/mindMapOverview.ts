@@ -1,9 +1,18 @@
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { hideLockedFolderDescendants, isFolderUnlocked } from "@/lib/knowledgeTreePassword";
-import { buildMobileKnowledgeTreePath, type MobileKnowledgeTreeRecentEntry } from "@/lib/mobileKnowledgeTree";
+import { getMobileKnowledgeTreeAncestors, type MobileKnowledgeTreeRecentEntry } from "@/lib/mobileKnowledgeTree";
 import type { MindMapListItem } from "@/types";
 
 export type MindMapOverviewFilter = "all" | "recent" | "starred";
+type PathLabels = { space: string; shared: string };
+const DEFAULT_PATH_LABELS: PathLabels = { space: "当前空间", shared: "共享给我" };
+
+function overviewPath(node: KnowledgeTreeNode | undefined, nodes: KnowledgeTreeNode[], labels: PathLabels): string {
+  const ancestors = getMobileKnowledgeTreeAncestors(node, nodes);
+  return ancestors.length
+    ? ancestors.map((ancestor) => ancestor.title).join(" / ")
+    : node?.sharedRootId ? labels.shared : labels.space;
+}
 
 export function buildMindMapOverviewItems(
   maps: MindMapListItem[],
@@ -12,6 +21,7 @@ export function buildMindMapOverviewItems(
   query: string,
   filter: MindMapOverviewFilter,
   unlockedFolderIds?: Set<string>,
+  labels: PathLabels = DEFAULT_PATH_LABELS,
 ): Array<{ map: MindMapListItem; path: string; openedAt: number }> {
   const visibleNodes = unlockedFolderIds ? hideLockedFolderDescendants(nodes, unlockedFolderIds) : nodes;
   const visibleNodeIdSet = unlockedFolderIds ? new Set(visibleNodes.map((node) => node.id)) : null;
@@ -23,7 +33,7 @@ export function buildMindMapOverviewItems(
   return maps.flatMap((map) => {
     const node = nodeByResourceId.get(map.id);
     if (node && visibleNodeIdSet && !visibleNodeIdSet.has(node.id)) return [];
-    const path = node ? buildMobileKnowledgeTreePath(node, visibleNodes) : "当前空间";
+    const path = overviewPath(node, visibleNodes, labels);
     const openedAt = openedAtByNodeId.get(node?.id || `mindmap:${map.id}`) || 0;
     if (keyword && !`${map.title} ${path}`.toLocaleLowerCase().includes(keyword)) return [];
     if (filter === "recent" && !openedAt) return [];
@@ -38,13 +48,15 @@ export function buildMindMapOverviewItems(
 export function getMindMapCreationLocations(
   nodes: KnowledgeTreeNode[],
   unlockedFolderIds: Set<string> = new Set(),
+  labels: PathLabels = DEFAULT_PATH_LABELS,
 ): Array<{ id: string; path: string }> {
   const visibleNodes = hideLockedFolderDescendants(nodes, unlockedFolderIds);
   return visibleNodes
     .filter((node) => node.nodeType === "folder" && node.access.capabilities.canCreate && isFolderUnlocked(node, unlockedFolderIds))
     .map((node) => {
-      const parentPath = buildMobileKnowledgeTreePath(node, visibleNodes);
-      return { id: node.id, path: `当前空间 / ${parentPath === "当前空间" ? "" : `${parentPath} / `}${node.title}` };
+      const ancestors = getMobileKnowledgeTreeAncestors(node, visibleNodes);
+      const path = [labels.space, ...(ancestors.length ? ancestors.map((ancestor) => ancestor.title) : node.sharedRootId ? [labels.shared] : []), node.title].join(" / ");
+      return { id: node.id, path };
     })
     .sort((a, b) => a.path.localeCompare(b.path));
 }

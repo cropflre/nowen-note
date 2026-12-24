@@ -19,7 +19,7 @@
 
 1. 管理员在 Nowen Note 的「连接 AI 助手」中选择 ChatGPT，确认地址为 `https://你的域名/mcp`，启用服务。当前仅支持域名根路径。建议先用只读连接，服务写入开关会影响所有具备写权限的 MCP 连接。
 2. 在 [ChatGPT 插件页](https://chatgpt.com/plugins) 点击「＋」，选择「添加自定义 MCP 服务器」，填入名称 Nowen Note 和上面的地址。选择 OAuth，如有注册方式选项，选动态客户端注册（DCR）。无需填写 Client ID、Secret 或个人 Token。入口受 [账号及工作区权限](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) 限制。
-3. 在 Nowen Note 页面登录，核对账号并勾选笔记本。子笔记本需要单独选择。默认只读，按需允许编辑，团队权限仍受当前成员角色限制。授权返回 ChatGPT 后，检查工具清单并完成创建。
+3. 在 Nowen Note 页面登录，核对账号并勾选笔记本。子笔记本需要单独选择。默认基础只读；按需单独勾选「扩展只读」与编辑权限。团队权限仍受当前成员角色和笔记本 ACL 限制。授权返回 ChatGPT 后，检查工具清单并完成创建。
 4. 先试「请列出 Nowen Note 中我授权的笔记本」。确认范围后，再让 ChatGPT 将当前对话摘要保存到指定笔记本。连接本身不会自动归档聊天。
 5. 要撤销时，在「连接 AI 助手」的「你的助手」中断开 ChatGPT (OAuth)。若要变更授权范围，断开后重新连接。
 
@@ -40,7 +40,7 @@
 
 ## 在 Gemini 网页版连接 Nowen Note
 
-需要支持 Gemini OAuth 的构建。保持内置 MCP 已启用，公网地址为 `https://你的域名/mcp`。
+需要支持 Gemini OAuth 的构建。在「连接 AI 助手」选择 Gemini，可查看回调配置是否就绪（不会显示真实回调 URI）。保持内置 MCP 已启用，公网地址为 `https://你的域名/mcp`。
 
 1. 在 Gemini 网页版的「关联应用」添加自定义 MCP，输入 MCP 地址，点「复制重定向 URI」。
 2. 管理员将复制到的正式 Google 回调完整设为服务器环境变量 `NOWEN_MCP_GEMINI_REDIRECT_URI`，并重新创建应用容器，保留原有数据挂载。只接受主机 `oauth-redirect.googleusercontent.com` 下单条 `/r/…` 或 `/a/…` 回调，不支持通配符。
@@ -48,6 +48,20 @@
 4. 需要撤销时，在弄文笔记吊销该连接；移除环境变量也会阻止现有 Gemini 授权继续使用。ChatGPT 和个人令牌连接不受该开关影响。
 
 参考 [Gemini 关联应用](https://support.google.com/gemini/answer/17209137) 和 [Google OAuth 接入规范](https://developers.google.com/connected-apps/mcp/oauth)。
+
+### OAuth 的授权档位（v1.6.7）
+
+| 档位 | 暴露工具 |
+| --- | --- |
+| 基础只读（默认） | 5：列笔记本、列笔记、读笔记、搜索、知识树 |
+| 扩展只读（显式勾选） | 9：基础 5 项 + 笔记反链、读取块、搜索块、块反链 |
+| 允许编辑 | 在对应只读档位再增加 5 个目录或笔记写入工具，分别为 10 或 14 个；受服务写入开关及当前笔记本 ACL 约束 |
+
+已有授权和刷新令牌保持原档位，不会自动扩权。要开启扩展只读，请断开原连接并完成一次新的授权。扩展只读不允许附件/临时签名地址、全局标签计数、个人财务/任务、工作流或管理工具；也不新增删除或写入权限。目录变更仍要求预览、修订前置条件与确认。
+
+### 怎么判断是否真正连接
+
+个人 Token 快速连接会检查 MCP 握手、工具目录及 `nowen_list_notebooks`，显示协议版本与目录数量（目录数量不等于实际获授权的所有工具）。跨源检测由服务器内部完成，不证明公网反向代理或实际 AI 客户端可达。最终请在实际客户端新会话调用 `nowen_list_notebooks`；授权变更后重新连接并检查工具列表。错误阶段显示「协议握手 / 工具目录 / 笔记本授权」；诊断不会展示 Token、笔记内容或原始工具响应。
 
 ## 5 分钟快速接入
 
@@ -83,7 +97,7 @@ npm --version
 git --version
 ```
 
-`node --version` 应为 `v20` 或更高版本。
+`node --version` 应为 `v24.22.1` 或更高的 24.x LTS 版本。
 
 ### 3. 下载并构建 MCP Server
 

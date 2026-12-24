@@ -9,8 +9,9 @@ const quickSource = readFileSync(path.resolve(__dirname, "../MobileKnowledgeTree
 
 describe("KnowledgeTreePermissionsDialog", () => {
   it("replaces the embedded permission panels with one shared modal", () => {
-    expect(treeSource).toContain('import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog"');
-    expect(quickSource).toContain('import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog"');
+    const sharedDialog = /import \{[^}]*\bKnowledgeTreePermissionsDialog\b[^}]*\} from "@\/components\/lazyDialogs"/;
+    expect(treeSource).toMatch(sharedDialog);
+    expect(quickSource).toMatch(sharedDialog);
     expect(treeSource).not.toContain("function PermissionsPanel(");
     expect(quickSource).not.toContain("function PermissionsPanel(");
     expect(treeSource).toContain("<KnowledgeTreePermissionsDialog");
@@ -29,10 +30,10 @@ describe("KnowledgeTreePermissionsDialog", () => {
   it("supports member search, direct role changes and inheritance restoration", () => {
     expect(dialogSource).toContain("filteredRows");
     expect(dialogSource).toContain("updateMemberRole");
-    expect(dialogSource).toContain("添加成员");
-    expect(dialogSource).toContain("恢复继承");
-    expect(dialogSource).toContain("移除成员");
-    expect(dialogSource).toContain("ROLE_DESCRIPTIONS");
+    expect(dialogSource).toContain("knowledgeTreePermissions.addMember");
+    expect(dialogSource).toContain("knowledgeTreePermissions.restoreConfirm");
+    expect(dialogSource).toContain("knowledgeTreePermissions.removeRuleTitle");
+    expect(dialogSource).toContain("knowledgeTreePermissions.roleDescriptions");
   });
 
   it("uses a searchable user picker instead of a free-form permission subject", () => {
@@ -42,7 +43,7 @@ describe("KnowledgeTreePermissionsDialog", () => {
     expect(dialogSource).toContain("selectedUser");
     expect(dialogSource).toContain('role="listbox"');
     expect(dialogSource).toContain('role="option"');
-    expect(dialogSource).toContain("已在成员列表中");
+    expect(dialogSource).toContain("knowledgeTreePermissions.noCandidates");
   });
 
   it("clears stale results and supports standard combobox keyboard navigation", () => {
@@ -68,8 +69,8 @@ describe("KnowledgeTreePermissionsDialog", () => {
   it("prevents self-demotion and accurately describes direct permission removal", () => {
     expect(dialogSource).toContain("api.getMe()");
     expect(dialogSource).toContain("if (!currentUser || !ensureCanManageMembers())");
-    expect(dialogSource).toContain("不能修改自己的权限");
-    expect(dialogSource).toContain("下级节点已有的独立权限不会被删除");
+    expect(dialogSource).toContain("knowledgeTreePermissions.selfDenied");
+    expect(dialogSource).toContain("knowledgeTreePermissions.removeRuleDesc");
   });
 
   it("uses currentUserAccess to disable member-management actions instead of waiting for a 403", () => {
@@ -78,7 +79,7 @@ describe("KnowledgeTreePermissionsDialog", () => {
     expect(dialogSource).toContain("currentUserAccess?.capabilities.canManageMembers === true");
     expect(dialogSource).toContain("managementDisabled");
     expect(dialogSource).toContain("ensureCanManageMembers");
-    expect(dialogSource).toContain("你当前可以查看此内容，但没有成员管理权限");
+    expect(dialogSource).toContain("knowledgeTreePermissions.readOnlyHint");
     expect(dialogSource).toContain("owner access invariant violated");
   });
 });

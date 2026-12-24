@@ -47,67 +47,68 @@ export interface ExternalCopilotRequest {
   focusInput?: boolean;
 }
 
-export const FOLLOW_UP_REFINEMENTS: Array<{ label: string; prompt: string }> = [
-  { label: "更简洁", prompt: "把上面这版压缩得更精炼，保留关键信息" },
-  { label: "更正式", prompt: "把上面这版改写得更正式、专业" },
-  { label: "更口语", prompt: "把上面这版改写得更自然、易读、口语化" },
-  { label: "补例子", prompt: "为上面这版补充 1～2 个具体示例或支撑细节" },
+export const FOLLOW_UP_REFINEMENTS: Array<{ label: string; labelKey: string; prompt: string }> = [
+  { label: "更简洁", labelKey: "agent.editorUi.refineConcise", prompt: "把上面这版压缩得更精炼，保留关键信息" },
+  { label: "更正式", labelKey: "agent.editorUi.refineFormal", prompt: "把上面这版改写得更正式、专业" },
+  { label: "更口语", labelKey: "agent.editorUi.refineCasual", prompt: "把上面这版改写得更自然、易读、口语化" },
+  { label: "补例子", labelKey: "agent.editorUi.refineExamples", prompt: "为上面这版补充 1～2 个具体示例或支撑细节" },
 ];
 
 export interface CopilotQuickActionDef {
   id: EditorCopilotAction;
   label: string;
+  labelKey: string;
   promptLabel: string;
 }
 
 export const QUICK_ACTIONS_BY_CONTEXT: Record<EditorCopilotScope | "ppt" | "excel" | "mindmap", CopilotQuickActionDef[]> = {
   empty: [
-    { id: "draft", label: "起草初稿", promptLabel: "帮我起草一篇完整初稿" },
-    { id: "outline", label: "生成大纲", promptLabel: "帮我生成清晰的写作大纲" },
-    { id: "todos", label: "拆解清单", promptLabel: "帮我列出一份可执行待办清单" },
+    { id: "draft", label: "起草初稿", labelKey: "agent.editorUi.quickDraft", promptLabel: "帮我起草一篇完整初稿" },
+    { id: "outline", label: "生成大纲", labelKey: "agent.editorUi.quickOutline", promptLabel: "帮我生成清晰的写作大纲" },
+    { id: "todos", label: "拆解清单", labelKey: "agent.editorUi.quickTodoList", promptLabel: "帮我列出一份可执行待办清单" },
   ],
   selection: [
-    { id: "polish", label: "润色改写", promptLabel: "润色选中内容，让表达更自然专业" },
-    { id: "shorten", label: "精简压缩", promptLabel: "精简压缩选中内容，保留核心要点" },
-    { id: "expand", label: "扩写细节", promptLabel: "扩写选中内容，补充细节和论据" },
-    { id: "fix", label: "纠错排版", promptLabel: "修正错别字、语法与标点排版" },
-    { id: "translate_en", label: "译为英文", promptLabel: "把选中内容翻译成地道英文" },
-    { id: "translate_zh", label: "译为中文", promptLabel: "把选中内容翻译成流畅中文" },
-    { id: "explain", label: "解释这段", promptLabel: "用通俗易懂的方式解释这段内容" },
+    { id: "polish", label: "润色改写", labelKey: "agent.editorUi.quickPolishSelection", promptLabel: "润色选中内容，让表达更自然专业" },
+    { id: "shorten", label: "精简压缩", labelKey: "agent.editorUi.quickShorten", promptLabel: "精简压缩选中内容，保留核心要点" },
+    { id: "expand", label: "扩写细节", labelKey: "agent.editorUi.quickExpand", promptLabel: "扩写选中内容，补充细节和论据" },
+    { id: "fix", label: "纠错排版", labelKey: "agent.editorUi.quickFix", promptLabel: "修正错别字、语法与标点排版" },
+    { id: "translate_en", label: "译为英文", labelKey: "agent.editorUi.quickTranslateEN", promptLabel: "把选中内容翻译成地道英文" },
+    { id: "translate_zh", label: "译为中文", labelKey: "agent.editorUi.quickTranslateZH", promptLabel: "把选中内容翻译成流畅中文" },
+    { id: "explain", label: "解释这段", labelKey: "agent.editorUi.quickExplain", promptLabel: "用通俗易懂的方式解释这段内容" },
   ],
   section: [
-    { id: "polish", label: "润色本节", promptLabel: "润色当前章节表达" },
-    { id: "summarize", label: "提炼摘要", promptLabel: "提炼当前章节核心摘要" },
-    { id: "structure", label: "整理结构", promptLabel: "重新梳理当前章节结构" },
-    { id: "todos", label: "提取待办", promptLabel: "从当前章节提取待办清单" },
-    { id: "continue", label: "续写下段", promptLabel: "承接当前章节继续往后写" },
-    { id: "table", label: "转为表格", promptLabel: "把当前章节信息整理成表格" },
+    { id: "polish", label: "润色本节", labelKey: "agent.editorUi.quickPolishSection", promptLabel: "润色当前章节表达" },
+    { id: "summarize", label: "提炼摘要", labelKey: "agent.editorUi.quickSectionSummary", promptLabel: "提炼当前章节核心摘要" },
+    { id: "structure", label: "整理结构", labelKey: "agent.editorUi.quickStructure", promptLabel: "重新梳理当前章节结构" },
+    { id: "todos", label: "提取待办", labelKey: "agent.editorUi.quickExtractTodos", promptLabel: "从当前章节提取待办清单" },
+    { id: "continue", label: "续写下段", labelKey: "agent.editorUi.quickContinueSection", promptLabel: "承接当前章节继续往后写" },
+    { id: "table", label: "转为表格", labelKey: "agent.editorUi.quickTable", promptLabel: "把当前章节信息整理成表格" },
   ],
   note: [
-    { id: "summarize", label: "生成摘要", promptLabel: "提炼全文摘要（适合插入文首）" },
-    { id: "structure", label: "整理结构", promptLabel: "梳理全文逻辑与标题层级" },
-    { id: "todos", label: "提取待办", promptLabel: "提取全文所有可执行待办清单" },
-    { id: "title_tags", label: "标题与标签", promptLabel: "为这篇笔记生成精炼标题与标签" },
-    { id: "continue", label: "智能续写", promptLabel: "承接当前文档续写下一部分" },
-    { id: "table", label: "转为表格", promptLabel: "把关键内容提炼为 Markdown 表格" },
+    { id: "summarize", label: "生成摘要", labelKey: "agent.editorUi.quickSummary", promptLabel: "提炼全文摘要（适合插入文首）" },
+    { id: "structure", label: "整理结构", labelKey: "agent.editorUi.quickStructure", promptLabel: "梳理全文逻辑与标题层级" },
+    { id: "todos", label: "提取待办", labelKey: "agent.editorUi.quickExtractTodos", promptLabel: "提取全文所有可执行待办清单" },
+    { id: "title_tags", label: "标题与标签", labelKey: "agent.editorUi.quickTitleTags", promptLabel: "为这篇笔记生成精炼标题与标签" },
+    { id: "continue", label: "智能续写", labelKey: "agent.editorUi.quickContinue", promptLabel: "承接当前文档续写下一部分" },
+    { id: "table", label: "转为表格", labelKey: "agent.editorUi.quickTable", promptLabel: "把关键内容提炼为 Markdown 表格" },
   ],
   ppt: [
-    { id: "ppt_slides", label: "生成分页大纲", promptLabel: "帮我生成清晰的 PPT 分页大纲与要点" },
-    { id: "polish", label: "润色文案", promptLabel: "精炼并润色幻灯片表达" },
-    { id: "summarize", label: "提炼要点", promptLabel: "提炼适合演示的核心要点" },
-    { id: "title_tags", label: "标题与标签", promptLabel: "生成精炼演示标题与标签" },
+    { id: "ppt_slides", label: "生成分页大纲", labelKey: "agent.editorUi.quickSlidesOutline", promptLabel: "帮我生成清晰的 PPT 分页大纲与要点" },
+    { id: "polish", label: "润色文案", labelKey: "agent.editorUi.quickPolishSlides", promptLabel: "精炼并润色幻灯片表达" },
+    { id: "summarize", label: "提炼要点", labelKey: "agent.editorUi.quickSlidePoints", promptLabel: "提炼适合演示的核心要点" },
+    { id: "title_tags", label: "标题与标签", labelKey: "agent.editorUi.quickTitleTags", promptLabel: "生成精炼演示标题与标签" },
   ],
   excel: [
-    { id: "excel_analyze", label: "分析数据洞察", promptLabel: "分析当前表格的数据趋势、异常与核心结论" },
-    { id: "excel_formula", label: "生成公式", promptLabel: "针对当前表格推荐实用的汇总与计算公式" },
-    { id: "excel_table", label: "生成表格数据", promptLabel: "帮我生成一份可直接写入表格的规范数据表（含汇总公式）" },
-    { id: "summarize", label: "提炼汇报摘要", promptLabel: "根据表格数据写一段可直接汇报的结论摘要" },
+    { id: "excel_analyze", label: "分析数据洞察", labelKey: "agent.editorUi.quickAnalyze", promptLabel: "分析当前表格的数据趋势、异常与核心结论" },
+    { id: "excel_formula", label: "生成公式", labelKey: "agent.editorUi.quickFormula", promptLabel: "针对当前表格推荐实用的汇总与计算公式" },
+    { id: "excel_table", label: "生成表格数据", labelKey: "agent.editorUi.quickExcelData", promptLabel: "帮我生成一份可直接写入表格的规范数据表（含汇总公式）" },
+    { id: "summarize", label: "提炼汇报摘要", labelKey: "agent.editorUi.quickExcelSummary", promptLabel: "根据表格数据写一段可直接汇报的结论摘要" },
   ],
   mindmap: [
-    { id: "mindmap_expand", label: "扩展子分支", promptLabel: "围绕当前选中节点扩展 4~6 个逻辑清晰的子分支" },
-    { id: "mindmap_brainstorm", label: "头脑风暴", promptLabel: "围绕主题进行多维度头脑风暴并输出分支树" },
-    { id: "mindmap_plan", label: "生成行动计划", promptLabel: "把当前导图内容整理为分阶段行动计划分支" },
-    { id: "summarize", label: "总结导图", promptLabel: "总结整张思维导图的核心结构与结论" },
+    { id: "mindmap_expand", label: "扩展子分支", labelKey: "agent.editorUi.quickMindmapExpand", promptLabel: "围绕当前选中节点扩展 4~6 个逻辑清晰的子分支" },
+    { id: "mindmap_brainstorm", label: "头脑风暴", labelKey: "agent.editorUi.quickBrainstorm", promptLabel: "围绕主题进行多维度头脑风暴并输出分支树" },
+    { id: "mindmap_plan", label: "生成行动计划", labelKey: "agent.editorUi.quickMindmapPlan", promptLabel: "把当前导图内容整理为分阶段行动计划分支" },
+    { id: "summarize", label: "总结导图", labelKey: "agent.editorUi.quickMindmapSummary", promptLabel: "总结整张思维导图的核心结构与结论" },
   ],
 };
 

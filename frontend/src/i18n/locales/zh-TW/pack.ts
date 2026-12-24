@@ -1,0 +1,13 @@
+import core from "./core.json";
+import editor from "./editor.json";
+import tasks from "./tasks.json";
+import ai from "./ai.json";
+import settings from "./settings.json";
+import sync from "./sync.json";
+import imports from "./imports.json";
+import sharing from "./sharing.json";
+import platform from "./platform.json";
+import extensions from "./extensions.json";
+import library from "./library.json";
+import shared from "./feature-shared.json";
+export default { ...core, ...editor, ...tasks, ...ai, ...settings, ...sync, ...imports, ...sharing, ...platform, ...extensions, ...library, ...shared };

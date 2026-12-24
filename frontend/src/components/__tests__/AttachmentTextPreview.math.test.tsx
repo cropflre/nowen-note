@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 // @vitest-environment jsdom
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -6,10 +7,6 @@ import AttachmentPreview from "@/components/attachmentPreview/AttachmentPreview"
 
 const katexMocks = vi.hoisted(() => ({ renderKatex: vi.fn() }));
 vi.mock("@/lib/katexRenderer", () => ({ renderKatex: katexMocks.renderKatex }));
-vi.mock("react-i18next", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react-i18next")>(),
-  useTranslation: () => ({ t: (value: string) => value, i18n: { language: "zh-CN" } }),
-}));
 vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,7 +27,8 @@ describe("Markdown attachment formula preview (#788)", () => {
   let root: Root;
   let fetchMock: ReturnType<typeof vi.fn>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);

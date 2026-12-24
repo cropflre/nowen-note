@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
+import { prepareCached } from "../lib/preparedStatements.js";
 import { memberQueryService } from "../queries/memberQueryService.js";
 import { findNearestRestrictedKnowledgePolicy } from "./knowledgeAccessPolicy.js";
 import { findNearestKnowledgeDenial } from "./knowledgeDenyPolicy.js";
@@ -12,7 +13,8 @@ import {
   type KnowledgeRolePreset,
 } from "./knowledgeCapabilitiesCore.js";
 
-type TreeNodeRow = {
+/** 判断权限要用到的节点字段。 */
+export type KnowledgeAccessNode = {
   id: string;
   userId: string;
   workspaceId: string | null;
@@ -80,11 +82,11 @@ function noAccess(nodeId: string, sourceNodeId: string | null = null): Effective
   };
 }
 
-function readNode(db: Database.Database, nodeId: string): TreeNodeRow | null {
-  return (db.prepare(`
+function readNode(db: Database.Database, nodeId: string): KnowledgeAccessNode | null {
+  return (prepareCached(db, `
     SELECT id, userId, workspaceId, parentId, resourceType, resourceId, isDeleted
     FROM knowledge_tree_nodes WHERE id = ?
-  `).get(nodeId) as TreeNodeRow | undefined) || null;
+  `).get(nodeId) as KnowledgeAccessNode | undefined) || null;
 }
 
 /**
@@ -99,23 +101,23 @@ function readNode(db: Database.Database, nodeId: string): TreeNodeRow | null {
  */
 function readCanonicalResourceIdentity(
   db: Database.Database,
-  node: TreeNodeRow,
+  node: KnowledgeAccessNode,
 ): ResourceIdentity | null {
   try {
     if (node.resourceType === "notebook") {
-      return (db.prepare("SELECT userId, workspaceId FROM notebooks WHERE id = ?")
+      return (prepareCached(db, "SELECT userId, workspaceId FROM notebooks WHERE id = ?")
         .get(node.resourceId) as ResourceIdentity | undefined) || null;
     }
     if (node.resourceType === "note") {
-      return (db.prepare("SELECT userId, workspaceId FROM notes WHERE id = ?")
+      return (prepareCached(db, "SELECT userId, workspaceId FROM notes WHERE id = ?")
         .get(node.resourceId) as ResourceIdentity | undefined) || null;
     }
     if (node.resourceType === "mindmap") {
-      return (db.prepare("SELECT userId, workspaceId FROM mindmaps WHERE id = ?")
+      return (prepareCached(db, "SELECT userId, workspaceId FROM mindmaps WHERE id = ?")
         .get(node.resourceId) as ResourceIdentity | undefined) || null;
     }
     if (node.resourceType === "file") {
-      return (db.prepare("SELECT userId, workspaceId FROM attachments WHERE id = ?")
+      return (prepareCached(db, "SELECT userId, workspaceId FROM attachments WHERE id = ?")
         .get(node.resourceId) as ResourceIdentity | undefined) || null;
     }
   } catch (error) {
@@ -126,7 +128,7 @@ function readCanonicalResourceIdentity(
   return null;
 }
 
-function effectiveResourceIdentity(db: Database.Database, node: TreeNodeRow): ResourceIdentity {
+function effectiveResourceIdentity(db: Database.Database, node: KnowledgeAccessNode): ResourceIdentity {
   const canonical = readCanonicalResourceIdentity(db, node);
   if (!canonical) return { userId: node.userId, workspaceId: node.workspaceId };
 
@@ -150,7 +152,7 @@ function effectiveResourceIdentity(db: Database.Database, node: TreeNodeRow): Re
 }
 
 function nearestExplicitAcl(db: Database.Database, nodeId: string, userId: string): AclRow | null {
-  return (db.prepare(`
+  return (prepareCached(db, `
     WITH RECURSIVE ancestors(id, parentId, depth) AS (
       SELECT id, parentId, 0 FROM knowledge_tree_nodes WHERE id = ?
       UNION ALL
@@ -205,14 +207,14 @@ function legacyPermission(
 }
 
 function workspaceOwnerId(db: Database.Database, workspaceId: string): string | null {
-  return ((db.prepare("SELECT ownerId FROM workspaces WHERE id = ?").get(workspaceId) as
+  return ((prepareCached(db, "SELECT ownerId FROM workspaces WHERE id = ?").get(workspaceId) as
     | { ownerId: string }
     | undefined)?.ownerId) || null;
 }
 
 function legacyAccess(
   db: Database.Database,
-  node: TreeNodeRow,
+  node: KnowledgeAccessNode,
   userId: string,
   effectiveWorkspaceId: string | null = node.workspaceId,
 ) {
@@ -222,15 +224,14 @@ function legacyAccess(
   } else if (node.resourceType === "note") {
     const member = memberQueryService.getNoteNotebookMemberAccess(node.resourceId, userId);
     if (member) return legacyPermission(member.role);
-    const noteAcl = db.prepare("SELECT permission FROM note_acl WHERE noteId = ? AND userId = ?")
+    const noteAcl = prepareCached(db, "SELECT permission FROM note_acl WHERE noteId = ? AND userId = ?")
       .get(node.resourceId, userId) as { permission: string } | undefined;
     if (noteAcl) return legacyPermission(noteAcl.permission);
   }
 
   if (!effectiveWorkspaceId) return legacyPermission(null);
-  const workspaceRole = db.prepare(
-    "SELECT role FROM workspace_members WHERE workspaceId = ? AND userId = ?",
-  ).get(effectiveWorkspaceId, userId) as { role: string } | undefined;
+  const workspaceRole = prepareCached(db, "SELECT role FROM workspace_members WHERE workspaceId = ? AND userId = ?")
+    .get(effectiveWorkspaceId, userId) as { role: string } | undefined;
   return legacyPermission(workspaceRole?.role);
 }
 
@@ -257,13 +258,24 @@ export function resolveKnowledgeNodeAccess(
 ): EffectiveKnowledgeAccess {
   ensureKnowledgeTreeTables(db);
   const node = readNode(db, nodeId);
-  if (!node || (node.isDeleted && !options.includeDeleted)) return noAccess(nodeId);
+  return node ? resolveLoadedKnowledgeNodeAccess(node, userId, db, options) : noAccess(nodeId);
+}
+
+/** 规则同上。调用方刚读出节点行时直接传进来，几万个节点的列表不必再逐个重读。 */
+export function resolveLoadedKnowledgeNodeAccess(
+  node: KnowledgeAccessNode,
+  userId: string,
+  db: Database.Database = getDb(),
+  options: KnowledgeAccessResolveOptions = {},
+): EffectiveKnowledgeAccess {
+  const nodeId = node.id;
+  if (node.isDeleted && !options.includeDeleted) return noAccess(nodeId);
 
   const identity = effectiveResourceIdentity(db, node);
   const ownsPersonalNode = !identity.workspaceId && identity.userId === userId;
   const ownsWorkspace = !!identity.workspaceId && workspaceOwnerId(db, identity.workspaceId) === userId;
   const workspaceRole = identity.workspaceId
-    ? db.prepare("SELECT role FROM workspace_members WHERE workspaceId = ? AND userId = ?")
+    ? prepareCached(db, "SELECT role FROM workspace_members WHERE workspaceId = ? AND userId = ?")
         .get(identity.workspaceId, userId) as { role: string } | undefined
     : undefined;
   const administersWorkspace = workspaceRole?.role === "owner" || workspaceRole?.role === "admin";
@@ -311,27 +323,27 @@ export function resolveKnowledgeNodeAccess(
 
 function resourceNode(
   db: Database.Database,
-  resourceType: TreeNodeRow["resourceType"],
+  resourceType: KnowledgeAccessNode["resourceType"],
   resourceId: string,
-): TreeNodeRow | null {
-  return (db.prepare(`
+): KnowledgeAccessNode | null {
+  return (prepareCached(db, `
     SELECT id, userId, workspaceId, parentId, resourceType, resourceId, isDeleted
     FROM knowledge_tree_nodes
     WHERE resourceType = ? AND resourceId = ?
     ORDER BY isDeleted ASC, updatedAt DESC
     LIMIT 1
-  `).get(resourceType, resourceId) as TreeNodeRow | undefined) || null;
+  `).get(resourceType, resourceId) as KnowledgeAccessNode | undefined) || null;
 }
 
 export function resolveResourceKnowledgeAccess(
-  resourceType: TreeNodeRow["resourceType"],
+  resourceType: KnowledgeAccessNode["resourceType"],
   resourceId: string,
   userId: string,
   db: Database.Database = getDb(),
 ): EffectiveKnowledgeAccess {
   ensureKnowledgeTreeTables(db);
   const node = resourceNode(db, resourceType, resourceId);
-  return node ? resolveKnowledgeNodeAccess(node.id, userId, db) : noAccess("");
+  return node ? resolveLoadedKnowledgeNodeAccess(node, userId, db) : noAccess("");
 }
 
 /**
@@ -342,7 +354,7 @@ export function resolveResourceKnowledgeAccess(
  * operations where the user still has to pass the original ACL checks.
  */
 export function resolveResourceKnowledgeAccessForTombstone(
-  resourceType: TreeNodeRow["resourceType"],
+  resourceType: KnowledgeAccessNode["resourceType"],
   resourceId: string,
   userId: string,
   db: Database.Database = getDb(),
@@ -350,6 +362,6 @@ export function resolveResourceKnowledgeAccessForTombstone(
   ensureKnowledgeTreeTables(db);
   const node = resourceNode(db, resourceType, resourceId);
   return node
-    ? resolveKnowledgeNodeAccess(node.id, userId, db, { includeDeleted: true })
+    ? resolveLoadedKnowledgeNodeAccess(node, userId, db, { includeDeleted: true })
     : noAccess("");
 }

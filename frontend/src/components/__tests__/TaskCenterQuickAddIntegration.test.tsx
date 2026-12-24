@@ -59,6 +59,7 @@ vi.mock("@/lib/realtime", () => ({
 }));
 
 vi.mock("react-i18next", () => ({
+    initReactI18next: { type: "3rdParty", init: () => undefined },
     useTranslation: () => ({ t: i18nMocks.t, i18n: { language: "zh-CN" } }),
 }));
 

@@ -26,7 +26,7 @@ describe("workspace shared journal contract", () => {
     expect(view).toContain('data-journal-scope-switch=""');
     expect(view).toContain('resolveJournalScope("personal")');
     expect(view).toContain("resolveJournalScope(activeWorkspaceId)");
-    expect(view).toContain('journalScope.kind === "workspace" ? "工作区日志" : "个人日记"');
+    expect(view).toContain('journalScope.kind === "workspace" ? "dailyRecords.workspaceJournal" : "dailyRecords.personalJournal"');
   });
 
   it("loads and creates notes within the selected scope", () => {
@@ -42,8 +42,8 @@ describe("workspace shared journal contract", () => {
     expect(view).toContain('journalScope.kind === "personal"');
     expect(view).toContain("disabled={creating || !journalCanWrite}");
     expect(view).toContain("disabled={!journalCanWrite}");
-    expect(view).toContain("当前角色只能查看");
-    expect(view).toContain("工作区协作");
+    expect(view).toContain("dailyRecords.readOnly");
+    expect(view).toContain("dailyRecords.scopeHint");
   });
 
   it("routes both editor slash implementations through the shared scope resolver", () => {

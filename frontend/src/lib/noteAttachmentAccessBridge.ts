@@ -227,7 +227,7 @@ export function registerAttachmentAccessUrls(
   for (const [id, url] of Object.entries(urls)) {
     if (!ATTACHMENT_ID_RE.test(id) || typeof url !== "string" || !url.includes("sig=")) continue;
     const normalized = normalizeRegisteredAccessUrl(id, url, sourceUrl);
-    if (!normalized) continue;
+    if (!normalized || isJustRefusedSignature(id, normalized)) continue;
     if (accessUrls.get(id) !== normalized) changed = true;
     accessUrls.set(id, normalized);
     count += 1;
@@ -237,6 +237,25 @@ export function registerAttachmentAccessUrls(
   return count;
 }
 
+
+/**
+ * 服务端在一段时间内对同一附件签出同一个地址。地址刚被拒绝时再收下它，
+ * 界面会立刻重新加载、再次被拒、再次换签，永不停止。
+ */
+const REFUSED_SIGNATURE_HOLD_MS = 10_000;
+const refusedSignatures = new Map<string, { sig: string; until: number }>();
+
+function signatureOf(value: string): string {
+  return asAbsoluteUrl(value)?.searchParams.get("sig") || "";
+}
+
+function isJustRefusedSignature(id: string, url: string): boolean {
+  const refused = refusedSignatures.get(id);
+  if (!refused) return false;
+  if (Date.now() < refused.until && signatureOf(url) === refused.sig) return true;
+  refusedSignatures.delete(id);
+  return false;
+}
 
 function revokeOfflineObjectUrlEntry(entry: {
   id: string;
@@ -277,6 +296,7 @@ function resetAttachmentAccessForSessionChange(): void {
   awaitedNativeAttachments.clear();
   const changed = accessUrls.size > 0 || offlineObjectUrls.size > 0 || !!attachmentApiOrigin;
   accessUrls.clear();
+  refusedSignatures.clear();
   attachmentApiOrigin = "";
   for (const id of [...offlineObjectUrls.keys()]) retireOfflineObjectUrl(id);
   // 服务器或账号边界变化后，旧会话的 blob → attachmentId 不能映射到新作用域。
@@ -460,10 +480,10 @@ export function invalidateStaleAttachmentAccessUrl(value: string): boolean {
   if (!id) return false;
   const current = accessUrls.get(id);
   if (!current) return false;
-  const targetSig = asAbsoluteUrl(value)?.searchParams.get("sig") || "";
-  const currentSig = asAbsoluteUrl(current)?.searchParams.get("sig") || "";
-  if (targetSig && currentSig && targetSig !== currentSig) return false;
+  const refusedSig = signatureOf(value);
+  if (!refusedSig || refusedSig !== signatureOf(current)) return false;
   accessUrls.delete(id);
+  refusedSignatures.set(id, { sig: refusedSig, until: Date.now() + REFUSED_SIGNATURE_HOLD_MS });
   notifyAttachmentAccessChanged();
   return true;
 }
@@ -485,6 +505,7 @@ export function resetAttachmentAccessStateForTests(): void {
   prepareNativeAttachment = null;
   const hadEntries = accessUrls.size > 0 || offlineObjectUrls.size > 0 || !!attachmentApiOrigin;
   accessUrls.clear();
+  refusedSignatures.clear();
   forceRevokeAllOfflineObjectUrls();
   attachmentApiOrigin = "";
   scanQueued = false;
@@ -703,9 +724,9 @@ async function handleAttachmentDeniedResponse(response: Response, requestTargetU
   }
 
   // 403 ATTACHMENT_DOWNLOAD_FORBIDDEN 表示禁止下载但仍允许预览，不应清除有效预览签名。
-  const shouldEvictSignature = response.status === 404
-    || response.status === 410
-    || (response.status === 403 && EVICTABLE_ATTACHMENT_DENIAL_CODES.has(payload?.code || ""));
+  // 不带错误码的 404 只说明服务器上的文件缺失，签名仍然有效，换一个新的也没有用。
+  const shouldEvictSignature = response.status === 410
+    || EVICTABLE_ATTACHMENT_DENIAL_CODES.has(payload?.code || "");
   if (shouldEvictSignature) {
     invalidateStaleAttachmentAccessUrl(requestTargetUrl);
   }

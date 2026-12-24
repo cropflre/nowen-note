@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { api } from "@/lib/api";
@@ -69,6 +70,7 @@ function TaskDetailRichSurface({
   titleTextarea: HTMLTextAreaElement;
   descriptionTextarea: HTMLTextAreaElement;
 }) {
+  const { t } = useTranslation();
   const [task, setTask] = useState<Task>({
     ...initialTask,
     title: titleTextarea.value,
@@ -95,15 +97,15 @@ function TaskDetailRichSurface({
       <div>
         <div className="mb-1.5 flex items-end justify-between gap-2">
           <div>
-            <div className="text-xs uppercase tracking-wider text-tx-tertiary">详情</div>
-            <div className="mt-0.5 text-[10px] text-tx-tertiary">富文本编辑 · Markdown 兼容存储</div>
+            <div className="text-xs uppercase tracking-wider text-tx-tertiary">{t("tasks.fields.description")}</div>
+            <div className="mt-0.5 text-[10px] text-tx-tertiary">{t("editorTaskAudit.taskDetailRichExperienceBridge2")}</div>
           </div>
-          <div className="rounded-full bg-accent-primary/10 px-2 py-0.5 text-[10px] text-accent-primary">富文本</div>
+          <div className="rounded-full bg-accent-primary/10 px-2 py-0.5 text-[10px] text-accent-primary">{t("knowledgeTreeMenu.richText")}</div>
         </div>
         <TaskDescriptionRichEditor
           taskId={task.id}
           value={task.description || ""}
-          placeholder="补充步骤、备注、验收标准…"
+          placeholder={t("editorTaskAudit.taskDetailRichExperienceBridge3")}
           onSave={(description) => {
             setTask((current) => ({ ...current, description }));
             setNativeTextareaValue(descriptionTextarea, description);

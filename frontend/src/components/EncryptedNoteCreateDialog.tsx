@@ -3,7 +3,9 @@ import { hasStrongNewPassphrase } from "@/lib/encryptedNotes/passphrasePolicy";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
+import { LockKeyhole, X } from "lucide-react";
 import { Button } from "./ui/button";
+import "@/components/center-playful.css";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { getOfflineQueueStorageKey } from "@/lib/offlineQueue";
 import { useAppActions } from "@/store/AppContext";
@@ -65,17 +67,33 @@ export default function EncryptedNoteCreateDialog({ parentId, onClose }: { paren
       if (mounted.current && !controller.signal.aborted) setError(t("encryptedCreate.failure"));
     } finally { operation.current = null; if (mounted.current) setBusy(false); }
   }
-  return createPortal(<div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/40 p-4">
-    <form role="dialog" aria-modal="true" aria-labelledby="encrypted-note-create-title" className="flex w-full max-w-md flex-col gap-3 rounded-xl border border-app-border bg-app-bg p-5 shadow-xl" onSubmit={(event) => { event.preventDefault(); void create(); }}>
-      <h2 id="encrypted-note-create-title">{t("encryptedCreate.title")}</h2>
-      <p className="text-xs text-tx-secondary">{t("encryptedCreate.subtitle")}</p>
-      {native && <p role="alert">{t("encryptedUi.nativeUnsupported")}</p>}
-      {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-      <label>{t("encryptedCreate.titleLabel")}<input aria-label={t("encryptedCreate.ariaTitle")} value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} className="w-full rounded border border-app-border bg-app-bg p-2" /></label>
-      <label>{t("encryptedCreate.format")}<select aria-label={t("encryptedCreate.ariaFormat")} value={format} disabled={busy} onChange={(event) => setFormat(event.target.value as typeof format)} className="w-full rounded border border-app-border bg-app-bg p-2"><option value="markdown">Markdown</option><option value="tiptap-json">{t("encryptedCreate.richText")}</option></select></label>
-      <label>{t("encryptedUi.passwordMin")}<input aria-label={t("encryptedUi.password")} type="password" autoComplete="new-password" value={passphrase} disabled={busy} onChange={(event) => setPassphrase(event.target.value)} className="w-full rounded border border-app-border bg-app-bg p-2" /></label>
-      <label>{t("encryptedUi.confirmPassword")}<input aria-label={t("encryptedUi.confirmPassword")} type="password" autoComplete="new-password" value={confirmation} disabled={busy} onChange={(event) => setConfirmation(event.target.value)} className="w-full rounded border border-app-border bg-app-bg p-2" /></label>
-      <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={onClose}>{t("encryptedCreate.cancel")}</Button><Button type="submit" disabled={native || busy || !title.trim() || !hasStrongNewPassphrase(passphrase) || passphrase !== confirmation}>{busy ? t("encryptedCreate.creating") : t("encryptedCreate.create")}</Button></div>
+  const fieldClass = "mt-1.5 h-10 w-full rounded-xl border border-app-border bg-app-bg px-3.5 text-sm text-tx-primary outline-none transition-colors focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/15 disabled:opacity-60";
+  return createPortal(<div className="fixed inset-0 z-[500] flex items-end justify-center bg-black/45 backdrop-blur-sm sm:items-center sm:p-4">
+    <form role="dialog" aria-modal="true" aria-labelledby="encrypted-note-create-title" className="nowen-center-surface flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border shadow-dialog sm:max-w-md sm:rounded-3xl" onSubmit={(event) => { event.preventDefault(); void create(); }}>
+      <header className="flex items-start gap-3 border-b border-app-border/75 px-5 py-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+          <LockKeyhole size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="encrypted-note-create-title" className="text-base font-semibold text-tx-primary">{t("encryptedCreate.title")}</h2>
+          <p className="mt-0.5 text-xs leading-5 text-tx-tertiary">{t("encryptedCreate.subtitle")}</p>
+        </div>
+        <button type="button" disabled={busy} onClick={onClose} className="rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-40" aria-label={t("encryptedCreate.cancel")}>
+          <X size={16} />
+        </button>
+      </header>
+      <div className="space-y-3 overflow-y-auto px-5 py-4">
+        {native && <p role="alert" className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{t("encryptedUi.nativeUnsupported")}</p>}
+        {error && <p role="alert" className="nowen-center-shake rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-500">{error}</p>}
+        <label className="block text-xs font-medium text-tx-secondary">{t("encryptedCreate.titleLabel")}<input aria-label={t("encryptedCreate.ariaTitle")} value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} className={fieldClass} /></label>
+        <label className="block text-xs font-medium text-tx-secondary">{t("encryptedCreate.format")}<select aria-label={t("encryptedCreate.ariaFormat")} value={format} disabled={busy} onChange={(event) => setFormat(event.target.value as typeof format)} className={fieldClass}><option value="markdown">Markdown</option><option value="tiptap-json">{t("encryptedCreate.richText")}</option></select></label>
+        <label className="block text-xs font-medium text-tx-secondary">{t("encryptedUi.passwordMin")}<input aria-label={t("encryptedUi.password")} type="password" autoComplete="new-password" value={passphrase} disabled={busy} onChange={(event) => setPassphrase(event.target.value)} className={fieldClass} /></label>
+        <label className="block text-xs font-medium text-tx-secondary">{t("encryptedUi.confirmPassword")}<input aria-label={t("encryptedUi.confirmPassword")} type="password" autoComplete="new-password" value={confirmation} disabled={busy} onChange={(event) => setConfirmation(event.target.value)} className={fieldClass} /></label>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-app-border/75 bg-app-hover/20 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3">
+        <Button type="button" variant="outline" size="sm" className="nowen-press rounded-full px-4" disabled={busy} onClick={onClose}>{t("encryptedCreate.cancel")}</Button>
+        <Button type="submit" size="sm" className="nowen-press rounded-full px-4" disabled={native || busy || !title.trim() || !hasStrongNewPassphrase(passphrase) || passphrase !== confirmation}>{busy ? t("encryptedCreate.creating") : t("encryptedCreate.create")}</Button>
+      </div>
     </form>
   </div>, document.body);
 }

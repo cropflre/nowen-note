@@ -46,7 +46,7 @@ function resolveEmbeddingSection(root: ParentNode): { section: HTMLElement; loca
     const locale: LocaleKey | null = text === HEADING_COPY.zh ? "zh" : text === HEADING_COPY.en ? "en" : null;
     if (!locale) continue;
     const section = heading.closest<HTMLElement>("section");
-    if (section) return { section, locale };
+    if (section && !section.hasAttribute("data-embedding-settings-native")) return { section, locale };
   }
   return null;
 }
@@ -106,6 +106,7 @@ export function applyEmbeddingIndexTaskCopy(root: ParentNode = document): boolea
   return true;
 }
 
+/** Legacy snapshot support; modern EmbeddingSettingsPanel renders these controls directly. */
 export default function EmbeddingIndexTaskCopyBridge() {
   useEffect(() => {
     let frame = 0;

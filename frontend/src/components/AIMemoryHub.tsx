@@ -9,12 +9,14 @@ import { pushNoteAppPath } from "@/lib/noteDeepLink";
 import { scheduleObjectUrlRevocation } from "@/lib/reliableExportDownloadBridge";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { confirm } from "./ui/confirm";
+import PlayfulEmptyScene from "@/components/PlayfulEmptyScene";
+import "@/components/center-playful.css";
 import type { Notebook } from "@/types";
 
 type Tab = "archive" | "connections";
-const surface = "rounded-2xl border border-app-border bg-app-surface p-4 shadow-sm";
-const button = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-app-border bg-app-elevated px-3.5 py-2 text-xs font-medium text-tx-primary shadow-xs transition-all hover:border-indigo-400/50 hover:bg-app-hover active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50";
-const input = "min-h-10 w-full rounded-xl border border-app-border bg-app-elevated px-3 py-2 text-sm text-tx-primary placeholder:text-tx-tertiary outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 focus-visible:outline-none";
+const surface = "nowen-center-card rounded-2xl border border-app-border/85 bg-app-surface/90 p-4 shadow-sm";
+const button = "nowen-center-pill inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-app-border bg-app-elevated px-3.5 py-1.5 text-xs font-medium text-tx-primary shadow-xs hover:border-accent-primary/45 hover:bg-app-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50";
+const input = "min-h-10 w-full rounded-xl border border-app-border bg-app-elevated px-3 py-2 text-sm text-tx-primary placeholder:text-tx-tertiary outline-none transition-all focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 focus-visible:outline-none";
 const importable = (source: AIMemorySource | undefined) => !!source && source.permissionState === "granted" && !source.accountScope.startsWith("mcp:");
 function downloadJson(filename: string, data: unknown): void {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -124,18 +126,18 @@ export default function AIMemoryHub({ scope, onClose, initialTab = "archive", im
     if (!current()) return;
     downloadJson(`nowen-ai-conversation-${conversation.id}.json`, exported);
   };
-  return <section className="flex min-h-0 flex-1 flex-col bg-app-bg text-tx-primary" aria-label={t("aiMemory.title")}>
-    <header className="flex shrink-0 items-start justify-between gap-3 border-b border-app-border bg-app-surface p-4 sm:p-5">
+  return <section className="nowen-center-surface flex min-h-0 flex-1 flex-col text-tx-primary" aria-label={t("aiMemory.title")}>
+    <header className="nowen-center-header flex shrink-0 items-start justify-between gap-3 border-b border-app-border/75 bg-app-surface/85 p-4 sm:p-5">
       <div className="flex min-w-0 items-start gap-3">
-        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/15 via-violet-500/15 to-sky-500/15 text-indigo-500 ring-1 ring-indigo-500/20">
+        <span className="nowen-center-emblem mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
           <Archive size={18}/>
         </span>
-        <div className="min-w-0"><h2 className="text-lg font-semibold tracking-tight text-tx-primary">{t("aiMemory.title")}</h2><p className="mt-0.5 text-xs leading-5 text-tx-secondary">{t("aiMemory.description")}</p></div>
+        <div className="min-w-0"><h2 className="text-lg font-semibold tracking-tight text-tx-primary">{t("aiMemory.title")}</h2><p className="mt-0.5 text-xs leading-5 text-tx-tertiary">{t("aiMemory.description")}</p></div>
       </div>
-      {onClose && <button type="button" onClick={onClose} aria-label={t("aiMemory.close")} className={`${button} shrink-0`}><X size={17}/></button>}
+      {onClose && <button type="button" onClick={onClose} aria-label={t("aiMemory.close")} className="nowen-center-close shrink-0 rounded-full p-2 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"><X size={17}/></button>}
     </header>
-    <nav className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-app-border bg-app-bg px-4 py-2.5 sm:px-5" aria-label={t("aiMemory.title")}>
-      {(["archive", "connections"] as const).map(value => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)} className={`${button} whitespace-nowrap ${tab === value ? "border-indigo-500/45 bg-indigo-500/10 text-indigo-600 ring-1 ring-indigo-500/20 dark:text-indigo-300" : ""}`}>{t(`aiMemory.${value}`)}</button>)}
+    <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-app-border/75 bg-app-hover/20 px-4 py-2.5 sm:px-5" aria-label={t("aiMemory.title")}>
+      {(["archive", "connections"] as const).map(value => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)} className={`${button} whitespace-nowrap ${tab === value ? "border-accent-primary/45 bg-accent-primary/12 text-accent-primary" : ""}`}>{t(`aiMemory.${value}`)}</button>)}
     </nav>
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-app-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
       <p className="text-xs leading-5 text-tx-secondary">{t("aiMemory.scope")}</p>
@@ -147,8 +149,8 @@ export default function AIMemoryHub({ scope, onClose, initialTab = "archive", im
           <button className={button} type="submit">{t("aiMemory.search")}</button><button className={button} type="button" disabled={busy} onClick={() => void perform(refreshArchive)} aria-label={t("aiMemory.refresh")}><RefreshCw size={15}/></button>
         </form>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={deleted} onChange={event => { setOffset(0); setDeleted(event.target.checked); }}/>{t("aiMemory.showDeleted")}</label>
-        {!conversations.length && <p className={`${surface} text-sm leading-6`}>{t("aiMemory.empty")}</p>}
-        {conversations.map(conversation => <article key={conversation.id} className={`${surface} min-w-0 space-y-3`}>
+        {!conversations.length && <div className="rounded-3xl border border-dashed border-app-border/80 bg-app-hover/20 px-4 py-10"><PlayfulEmptyScene variant="ai" title={t("aiMemory.empty")} /></div>}
+        {conversations.map((conversation, index) => <article key={conversation.id} style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }} className={`nowen-center-row ${surface} min-w-0 space-y-3`}>
           <div><h3 className="break-words text-sm font-semibold">{conversation.title}</h3><p className="mt-1 text-xs leading-5 text-[var(--color-text-secondary)]">{sources.find(source => source.id === conversation.sourceId)?.displayName} · {t("aiMemory.messageCount", { count: conversation.messageCount })} · {completeness(conversation.completeness)}<br/>{t("aiMemory.savedAt")}: {conversation.lastSyncedAt}</p></div>
           {conversation.projectionStatus === "conflict" && <p className="text-xs text-amber-700 dark:text-amber-300">{t("aiMemory.projectionConflict")}</p>}
           <div className="flex flex-wrap gap-2">
@@ -162,13 +164,13 @@ export default function AIMemoryHub({ scope, onClose, initialTab = "archive", im
         </article>)}
         <div className="flex items-center justify-between gap-3"><button type="button" className={button} disabled={!offset || busy} onClick={() => setOffset(Math.max(0, offset - 30))}>{t("aiMemory.previous")}</button><span className="text-xs tabular-nums">{Math.min(offset + 1, total)}–{Math.min(offset + 30, total)} / {total}</span><button type="button" className={button} disabled={offset + 30 >= total || busy} onClick={() => setOffset(offset + 30)}>{t("aiMemory.next")}</button></div>
       </> : <>
-        {!sources.length && <p className={`${surface} text-sm leading-6`}>{t("aiMemory.sourceEmpty")}</p>}
-        {sources.map(source => <article key={source.id} className={`${surface} space-y-2`}><h3 className="break-words text-sm font-semibold">{[source.displayName, source.accountScope.startsWith("mcp:") ? t("aiMemory.assistantSource") : source.provider].filter((part, index, parts) => parts.indexOf(part) === index).join(" · ")}</h3><p className="text-xs text-[var(--color-text-secondary)]">{t(source.permissionState === "revoked" ? "aiMemory.revoked" : source.captureEnabled ? "aiMemory.autoOn" : "aiMemory.autoOff")}{source.lastSyncedAt ? ` · ${t("aiMemory.savedAt")}: ${source.lastSyncedAt}` : ""}</p><div className="flex flex-wrap gap-2">
+        {!sources.length && <div className="rounded-3xl border border-dashed border-app-border/80 bg-app-hover/20 px-4 py-8"><PlayfulEmptyScene variant="ai" title={t("aiMemory.sourceEmpty")} /></div>}
+        {sources.map((source, index) => <article key={source.id} style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }} className={`nowen-center-row ${surface} space-y-2`}><h3 className="break-words text-sm font-semibold">{[source.displayName, source.accountScope.startsWith("mcp:") ? t("aiMemory.assistantSource") : source.provider].filter((part, index, parts) => parts.indexOf(part) === index).join(" · ")}</h3><p className="text-xs text-[var(--color-text-secondary)]">{t(source.permissionState === "revoked" ? "aiMemory.revoked" : source.captureEnabled ? "aiMemory.autoOn" : "aiMemory.autoOff")}{source.lastSyncedAt ? ` · ${t("aiMemory.savedAt")}: ${source.lastSyncedAt}` : ""}</p><div className="flex flex-wrap gap-2">
           <button type="button" className={button} disabled={busy} onClick={() => void perform(async () => { await aiMemoryApi.updateSource(source.id, source.permissionState === "revoked" ? { permissionState: "granted", captureEnabled: false } : { captureEnabled: !source.captureEnabled }); await refreshSources(); })}>{t(source.permissionState === "revoked" ? "aiMemory.reconnect" : source.captureEnabled ? "aiMemory.pause" : "aiMemory.enable")}</button>
           {source.permissionState === "granted" && <button type="button" className={button} disabled={busy} onClick={() => void perform(async () => { if (!await confirm({ title: t("aiMemory.revokeTitle"), description: t("aiMemory.revokeHint") }) || !current()) return; await aiMemoryApi.revokeSource(source.id); await refreshSources(); })}>{t("aiMemory.revoke")}</button>}
         </div></article>)}
         <details className={surface}><summary className="cursor-pointer text-sm font-semibold">{t("aiMemory.createSource")}</summary><form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); void perform(async () => { if (!consent) return; const assistant = provider === "assistant"; const target = notebookId || await defaultNotebook(); if (!current()) return; const next = await aiMemoryApi.createSource({ provider: assistant ? "standard" : provider, notebookId: target, displayName: name.trim() || sourceLabel(provider), accountScope: `${assistant ? "mcp" : "import"}:${crypto.randomUUID()}`, permissionState: "granted", captureEnabled: false }); if (!current()) return; setSourceId(next.id); setConsent(false); await refreshSources(); }); }}>
-          <label className="block text-xs">{t("aiMemory.provider")}<select className={`${input} mt-1`} value={provider} onChange={event => { setProvider(event.target.value); setConsent(false); }}><option value="chatgpt">ChatGPT</option><option value="doubao">豆包 / Doubao</option><option value="standard">JSON / Markdown / TXT</option><option value="assistant">{t("aiMemory.assistantSource")}</option></select></label>
+          <label className="block text-xs">{t("aiMemory.provider")}<select className={`${input} mt-1`} value={provider} onChange={event => { setProvider(event.target.value); setConsent(false); }}><option value="chatgpt">ChatGPT</option><option value="doubao">{t("aiBinaryI18n.memory.doubao")}</option><option value="standard">JSON / Markdown / TXT</option><option value="assistant">{t("aiMemory.assistantSource")}</option></select></label>
           <label className="block text-xs">{t("aiMemory.displayName")}<input className={`${input} mt-1`} maxLength={200} value={name} onChange={event => setName(event.target.value)}/></label>
           <label className="block text-xs">{t("aiMemory.notebook")}<select className={`${input} mt-1`} value={notebookId} onChange={event => setNotebookId(event.target.value)}><option value="">{t("aiMemory.defaultNotebookOption", { name: t("aiMemory.defaultNotebook") })}</option>{notebooks.map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}</select></label>
           <p className="text-xs leading-5 text-[var(--color-text-secondary)]">{t(provider === "assistant" ? "aiMemory.assistantHint" : "aiMemory.accountHint")}</p><label className="flex items-start gap-2 text-xs leading-5"><input type="checkbox" className="mt-1" checked={consent} onChange={event => setConsent(event.target.checked)}/>{t(provider === "assistant" ? "aiMemory.assistantConsent" : "aiMemory.sourceConsent")}</label><button type="submit" className={button} disabled={busy || !consent}>{t("aiMemory.create")}</button>

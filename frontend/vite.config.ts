@@ -26,6 +26,40 @@ function reactFlowWithoutBigInt(): Plugin {
   }
 }
 
+/** Mermaid 引用的 elkjs 改用按需加载的独立脚本，原因见 elkLayoutEngine.ts。 */
+function elkAsStandaloneScript(): Plugin {
+  return {
+    name: "nowen:elk-as-standalone-script",
+    apply: "build",
+    enforce: "pre",
+    resolveId(id) {
+      return id === "elkjs/lib/elk.bundled.js" ? path.resolve(__dirname, "./src/lib/elkLayoutEngine.ts") : null
+    },
+  }
+}
+
+/**
+ * The aggregate locale JSON files are compatibility/test fixtures only.
+ * Detect accidental imports before rendering chunks as tree shaking happens
+ * too late to avoid their parse/AST memory costs.
+ */
+function productionLocaleGraphGuard(): Plugin {
+  return {
+    name: "nowen:production-locale-graph-guard",
+    apply: "build",
+    buildEnd(error) {
+      if (error) return
+      for (const id of this.getModuleIds()) {
+        const normalized = id.replace(/\\/g, "/").split("?")[0]
+        if (/\/src\/i18n\/testResources\.fixture\.ts$/.test(normalized) ||
+            /\/src\/i18n\/locales\/(zh-CN|zh-TW|en|ja|ko)\.json$/.test(normalized)) {
+          this.error("Test-only aggregate locale entered production module graph: " + normalized)
+        }
+      }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => ({
   // Electron 远端/API-only 模式会直接加载打包后的 frontend/dist/index.html。
   // 使用相对 base，确保 file:// 下 /assets 不会解析到磁盘根目录。
@@ -34,6 +68,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     reactFlowWithoutBigInt(),
+    elkAsStandaloneScript(),
+    productionLocaleGraphGuard(),
     { name: "nowen:boot-locales", transformIndexHtml: inlineBootLocales },
   ],
   define: {
@@ -141,6 +177,8 @@ export default defineConfig(({ mode }) => ({
       { find: "@", replacement: path.resolve(__dirname, "./src") },
     ],
   },
+  // 五种语言的文案接近 4 MB。整串交给 JSON.parse，浏览器加载语言包更快，构建时也不用为它们生成语法树。
+  json: { stringify: true },
   optimizeDeps: {
     esbuildOptions: {
       keepNames: true,
@@ -164,6 +202,9 @@ export default defineConfig(({ mode }) => ({
     reportCompressedSize: false,
     rollupOptions: {
       output: {
+        // 按需加载拆得越细，首屏零碎文件越多，外网访问 NAS 时每个文件都要多等一次往返。
+        // 小于 2.5KB 的块并进相邻的块；再调大会把首屏用不到的代码也并进来，总下载量反而增加。
+        experimentalMinChunkSize: 2500,
         // 把首屏必需依赖与低频导出/Markdown 依赖分开。此前 vendor-lib 同时包含
         // framer-motion 和 JSZip/Turndown，登录页只要使用动画就会把低频工具一起下载。
         manualChunks: {
@@ -171,7 +212,6 @@ export default defineConfig(({ mode }) => ({
           'vendor-ui': [
             'framer-motion',
             'lucide-react',
-            'react-icons',
           ],
           'vendor-i18n': [
             'i18next',

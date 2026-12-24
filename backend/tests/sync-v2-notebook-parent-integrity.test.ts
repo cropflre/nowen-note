@@ -359,9 +359,13 @@ test("DCC-007: server push mode refuses an unresolved parent and never touches a
   db().prepare("INSERT OR IGNORE INTO users (id, username, passwordHash, createdAt, updatedAt) VALUES ('other-local', 'other-local', 'x', datetime('now'), datetime('now'))").run();
   db().prepare("INSERT INTO notebooks (id, userId, name, createdAt, updatedAt) VALUES (?, 'other-local', '别人的目录', datetime('now'), datetime('now'))").run(nid(80));
 
-  // 别人的 id 被推送过来：服务端沿用"不更新不属于本作用域的行"，且删除标记也不能被改。
-  applyNotebookUpserts(db(), [
+  // 别人的 id 被推送过来：明确拒绝，不允许静默返回 applied。
+  assert.throws(() => applyNotebookUpserts(db(), [
     remoteNotebook({ id: nid(80), name: "被改写", deleted: true }),
+  ], { userId: LOCAL_USER }, {}, SERVER_PUSH_MODE),
+  (error: unknown) => error instanceof SyncError && error.code === "SCOPE_FORBIDDEN");
+  // Push 路由对每条 mutation 单独执行事务，其他合法条目仍可继续。
+  applyNotebookUpserts(db(), [
     remoteNotebook({ id: nid(81) }),
   ], { userId: LOCAL_USER }, {}, SERVER_PUSH_MODE);
   assert.deepEqual(db().prepare("SELECT name, isDeleted, userId FROM notebooks WHERE id = ?").get(nid(80)),

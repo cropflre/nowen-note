@@ -187,7 +187,7 @@ export default function SayCalendarView({
                       <div className="mt-1 flex w-full flex-col gap-0.5 overflow-hidden max-h-[42px] sm:max-h-[56px]">
                         {previewItems.map((item) => (
                           <div key={item.id} className="flex items-center gap-1 text-[10px] text-tx-secondary truncate">
-                            <span className="truncate">{item.contentText?.slice(0, 10) || t("diary.media")}</span>
+                            <span className="truncate">{item.contentText?.slice(0, 10) || t("diary.media.label")}</span>
                             {(item.images?.length > 0 || (item.media || []).some((m) => m.type === "image")) && <Image size={10} className="shrink-0 text-tx-tertiary/70" />}
                             {(item.media || []).some((m) => m.type === "video") && <Video size={10} className="shrink-0 text-tx-tertiary/70" />}
                           </div>

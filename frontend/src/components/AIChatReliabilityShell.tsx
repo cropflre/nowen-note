@@ -47,19 +47,20 @@ const MODE_OPTIONS: Array<{
   description: string;
   icon: LucideIcon;
 }> = [
-  { id: "knowledge", label: "知识库检索", description: "沿用面板内的全部知识库或笔记本范围", icon: Database },
-  { id: "current-note", label: "当前整篇笔记", description: "直接读取当前笔记正文，不依赖向量召回", icon: FileText },
-  { id: "selection", label: "选中文本", description: "仅使用选择或粘贴的片段作为证据", icon: Scissors },
+  { id: "knowledge", label: "remainingAiUi.knowledgeMode", description: "remainingAiUi.knowledgeModeDesc", icon: Database },
+  { id: "current-note", label: "remainingAiUi.currentMode", description: "remainingAiUi.currentModeDesc", icon: FileText },
+  { id: "selection", label: "remainingAiUi.selectionMode", description: "remainingAiUi.selectionModeDesc", icon: Scissors },
 ];
 
-function formatTime(value: string | null | undefined): string {
-  if (!value) return "尚未建立";
+function formatTime(value: string | null | undefined, fallback: string): string {
+  if (!value) return fallback;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return formatAppDateTime(date, undefined, value);
 }
 
 function StatusPill({ status }: { status: ReliableStatus | null }) {
+  const { t } = useTranslation();
   if (!status) return null;
   const stale = status.index.stale;
   return (
@@ -81,7 +82,7 @@ function StatusPill({ status }: { status: ReliableStatus | null }) {
         )}
       />
       <ShieldCheck size={11} />
-      {!status.enabled ? "AI 已关闭" : stale ? "索引更新中" : "索引已同步"}
+      {!status.enabled ? t("remainingAiUi.aiOff") : stale ? t("remainingAiUi.indexUpdating") : t("remainingAiUi.indexSynced")}
     </span>
   );
 }
@@ -140,7 +141,7 @@ export default function AIChatReliabilityShell(props: Props) {
     try {
       setStatus(await getReliableAIStatus());
     } catch (error) {
-      setStatusError((error as Error)?.message || "诊断状态加载失败");
+      setStatusError((error as Error)?.message || "diagnosticFailed");
     } finally {
       setLoadingStatus(false);
     }
@@ -219,15 +220,15 @@ export default function AIChatReliabilityShell(props: Props) {
   const currentNoteUnavailable = mode === "current-note" && !activeNote?.id;
   const selectionUnavailable = mode === "selection" && !selectedText.trim();
   const contextWarning = currentNoteUnavailable
-    ? "当前没有打开的笔记，请先打开一篇笔记或切换范围。"
+    ? t("remainingAiUi.noNote")
     : selectionUnavailable
-      ? "请在下方粘贴需要提问的文本；若编辑器中仍有浏览器选区，切换到本模式时会自动读取。"
+      ? t("remainingAiUi.selectionWarning")
       : "";
 
   const statusSummary = useMemo(() => {
-    if (!status) return "正在读取模型与索引状态";
-    return `${status.provider || "未配置"} · ${status.model || "未选择模型"}`;
-  }, [status]);
+    if (!status) return t("remainingAiUi.loadingStatus");
+    return `${status.provider || t("remainingAiUi.unconfigured")} · ${status.model || t("remainingAiUi.noModel")}`;
+  }, [status, t]);
 
   const settingsControls = (
           <div className={agentMode ? "hidden" : isMobile ? "flex flex-col gap-3" : "contents"}>
@@ -236,7 +237,7 @@ export default function AIChatReliabilityShell(props: Props) {
               <Activity size={13} />
             </div>
             <div className="hidden min-w-0 lg:block">
-              <div className="truncate text-xs font-semibold text-tx-primary">上下文来源</div>
+              <div className="truncate text-xs font-semibold text-tx-primary">{t("remainingAiUi.contextSource")}</div>
               <div className="max-w-48 truncate text-[10px] text-tx-tertiary">{statusSummary}</div>
             </div>
           </div>
@@ -251,7 +252,7 @@ export default function AIChatReliabilityShell(props: Props) {
                   type="button"
                   disabled={disabled}
                   onClick={() => { setMode(item.id); if (item.id === "selection") setContextCollapsed(false); }}
-                  title={item.description}
+                  title={t(item.description)}
                   className={cn(
                     "flex min-w-0 flex-1 md:flex-none items-center justify-center gap-1.5 rounded-lg px-2 md:px-2.5 py-1.5 text-[11px] font-semibold transition-all duration-150",
                     mode === item.id
@@ -261,7 +262,7 @@ export default function AIChatReliabilityShell(props: Props) {
                   )}
                 >
                   <Icon size={12} className="hidden md:block" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate">{t(item.label)}</span>
                 </button>
               );
             })}
@@ -280,17 +281,17 @@ export default function AIChatReliabilityShell(props: Props) {
               type="button"
               onClick={() => setContextCollapsed((value) => !value)}
               className="inline-flex items-center gap-1 rounded-xl border border-transparent px-2.5 py-1.5 text-[11px] font-medium text-tx-tertiary transition-all hover:border-app-border/70 hover:bg-app-hover hover:text-tx-primary active:scale-[0.98]"
-              title={contextCollapsed ? "展开上下文详情" : "收起上下文详情"}
+              title={contextCollapsed ? t("remainingAiUi.expandContext") : t("remainingAiUi.collapseContext")}
               aria-expanded={!contextCollapsed}
             >
               {contextCollapsed ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
-              <span className="hidden xl:inline">{contextCollapsed ? "上下文详情" : "收起详情"}</span>
+              <span className="hidden xl:inline">{contextCollapsed ? t("remainingAiUi.contextDetails") : t("remainingAiUi.collapseDetails")}</span>
             </button>
             <button
               type="button"
               onClick={() => void refreshStatus()}
               className="rounded-xl border border-transparent p-1.5 text-tx-tertiary transition-all hover:border-app-border/70 hover:bg-app-hover hover:text-tx-primary active:scale-[0.96]"
-              title="刷新模型与索引状态"
+              title={t("remainingAiUi.refreshStatus")}
             >
               <RefreshCw size={14} className={loadingStatus ? "animate-spin" : ""} />
             </button>
@@ -304,7 +305,7 @@ export default function AIChatReliabilityShell(props: Props) {
               <textarea
                 value={selectedText}
                 onChange={(event) => setSelectedText(event.target.value)}
-                placeholder="粘贴选中文本，支持 Markdown、HTML 和富文本 JSON…"
+                placeholder={t("remainingAiUi.pasteSelection")}
                 rows={3}
                 className="mt-2.5 max-h-[35vh] min-h-20 w-full resize-y rounded-2xl border border-app-border/80 bg-app-bg/85 px-3.5 py-2.5 text-xs leading-5 text-tx-primary outline-none placeholder:text-tx-tertiary transition-all focus:border-accent-primary/60 focus:ring-4 focus:ring-accent-primary/12"
               />
@@ -315,13 +316,13 @@ export default function AIChatReliabilityShell(props: Props) {
                 {contextWarning}
               </p>
             )}
-            {statusError && <p className="mt-1.5 text-[11px] text-rose-500">{statusError}</p>}
+            {statusError && <p className="mt-1.5 text-[11px] text-rose-500">{statusError === "diagnosticFailed" ? t("remainingAiUi.diagnosticFailed") : statusError}</p>}
 
             <div className="mt-2.5 max-h-[45vh] overflow-auto rounded-2xl border border-app-border/75 bg-app-bg/85 p-3.5 text-[11px] text-tx-secondary shadow-sm backdrop-blur-md">
                 <div className="mb-3 flex items-center justify-between gap-3 border-b border-app-border/65 pb-2.5">
                   <div>
-                    <div className="font-semibold text-tx-primary">上下文详情</div>
-                    <div className="mt-0.5 text-[10px] text-tx-tertiary">本次问答使用的模型、范围与索引状态</div>
+                    <div className="font-semibold text-tx-primary">{t("remainingAiUi.contextDetails")}</div>
+                    <div className="mt-0.5 text-[10px] text-tx-tertiary">{t("remainingAiUi.detailsHint")}</div>
                   </div>
                   {diagnostics ? (
                     <button
@@ -335,32 +336,32 @@ export default function AIChatReliabilityShell(props: Props) {
                       )}
                     >
                       <Layers3 size={11} />
-                      {expanded ? "收起检索诊断" : "查看检索诊断"}
+                      {expanded ? t("remainingAiUi.hideDiagnostic") : t("remainingAiUi.showDiagnostic")}
                       {expanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
                     </button>
                   ) : (
-                    <span className="shrink-0 text-[10px] text-tx-tertiary">完成一次问答后可查看检索诊断</span>
+                    <span className="shrink-0 text-[10px] text-tx-tertiary">{t("remainingAiUi.diagnosticHint")}</span>
                   )}
                 </div>
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] [overflow-wrap:anywhere] gap-x-3 gap-y-1.5">
-                  <span className="text-tx-tertiary">本次范围</span>
-                  <span>{currentMode.label}{activeNote?.title && mode === "current-note" ? ` · ${activeNote.title}` : ""}</span>
-                  <span className="text-tx-tertiary">对话模型</span>
+                  <span className="text-tx-tertiary">{t("remainingAiUi.scope")}</span>
+                  <span>{t(currentMode.label)}{activeNote?.title && mode === "current-note" ? ` · ${activeNote.title}` : ""}</span>
+                  <span className="text-tx-tertiary">{t("remainingAiUi.chatModel")}</span>
                   <span className="font-mono text-[10.5px]">{status?.provider || "—"} / {status?.model || "—"}</span>
                   <span className="text-tx-tertiary">Embedding</span>
-                  <span>{status?.embeddingModel || "未配置（关键词降级可用）"}</span>
-                  <span className="text-tx-tertiary">索引更新时间</span>
-                  <span>{formatTime(status?.index.lastIndexedAt)}</span>
-                  <span className="text-tx-tertiary">索引覆盖</span>
-                  <span>{status ? `${status.index.indexedNotes}/${status.index.totalNotes} 篇笔记，${status.index.indexedAttachments}/${status.index.totalAttachments} 个附件` : "—"}</span>
+                  <span>{status?.embeddingModel || t("remainingAiUi.embeddingFallback")}</span>
+                  <span className="text-tx-tertiary">{t("remainingAiUi.indexUpdated")}</span>
+                  <span>{formatTime(status?.index.lastIndexedAt, t("remainingAiUi.notBuilt"))}</span>
+                  <span className="text-tx-tertiary">{t("remainingAiUi.indexCoverage")}</span>
+                  <span>{status ? t("remainingAiUi.coverageCount", { notes: status.index.indexedNotes, totalNotes: status.index.totalNotes, attachments: status.index.indexedAttachments, totalAttachments: status.index.totalAttachments }) : "—"}</span>
                   {diagnostics && (
                     <>
-                      <span className="text-tx-tertiary">召回路径</span>
-                      <span>{diagnostics.retrieval.join(" + ") || "无命中"}</span>
-                      <span className="text-tx-tertiary">上下文预算</span>
+                      <span className="text-tx-tertiary">{t("remainingAiUi.retrievalPath")}</span>
+                      <span>{diagnostics.retrieval.join(" + ") || t("remainingAiUi.noHits")}</span>
+                      <span className="text-tx-tertiary">{t("remainingAiUi.contextBudget")}</span>
                       <span>
-                        {diagnostics.context.includedChars.toLocaleString()} / {diagnostics.context.originalChars.toLocaleString()} 字
-                        {diagnostics.context.truncated ? `，已分段并省略 ${diagnostics.context.omittedChars.toLocaleString()} 字` : "，完整读取"}
+                        {t("remainingAiUi.charCount", { included: diagnostics.context.includedChars.toLocaleString(), original: diagnostics.context.originalChars.toLocaleString() })}
+                        {diagnostics.context.truncated ? t("remainingAiUi.truncated", { omitted: diagnostics.context.omittedChars.toLocaleString() }) : t("remainingAiUi.fullRead")}
                       </span>
                     </>
                   )}
@@ -368,7 +369,7 @@ export default function AIChatReliabilityShell(props: Props) {
 
                 {expanded && diagnostics?.hits.length ? (
                   <div className="mt-3 space-y-1.5 border-t border-app-border/65 pt-2.5">
-                    <div className="font-semibold text-tx-primary">命中的笔记或分块</div>
+                    <div className="font-semibold text-tx-primary">{t("remainingAiUi.hits")}</div>
                     {diagnostics.hits.map((hit, index) => (
                       <div key={`${hit.kind}-${hit.id}-${index}`} className="rounded-xl border border-app-border/50 bg-app-surface/75 px-2.5 py-2">
                         <div className="flex items-center gap-2">
@@ -390,7 +391,7 @@ export default function AIChatReliabilityShell(props: Props) {
                     className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-surface px-3 py-1.5 font-medium text-tx-secondary transition-all hover:border-accent-primary/40 hover:text-accent-primary"
                   >
                     <Download size={12} />
-                    导出脱敏诊断 JSON
+                    {t("remainingAiUi.exportDiagnostic")}
                   </button>
                 )}
               </div>
@@ -412,7 +413,7 @@ export default function AIChatReliabilityShell(props: Props) {
           {isMobile && !agentMode && <button ref={settingsTrigger} type="button" onClick={() => setMobileSettingsOpen(true)}
             aria-haspopup="dialog" aria-expanded={mobileSettingsOpen} aria-label={t("aiCollaboration.chatSettings")}
             className="ml-auto inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs text-tx-secondary hover:bg-app-hover">
-            <span className="truncate">{currentMode.label}</span><SlidersHorizontal size={15} className="shrink-0" />
+            <span className="truncate">{t(currentMode.label)}</span><SlidersHorizontal size={15} className="shrink-0" />
           </button>}
           {!isMobile && settingsControls}
         </div>

@@ -73,6 +73,7 @@ COPY backend/src/lib/aiContentProvenance.ts /app/backend/src/lib/aiContentProven
 COPY backend/src/novel-studio/engine /app/backend/src/novel-studio/engine
 COPY scripts/precompress-frontend.mjs /app/scripts/precompress-frontend.mjs
 COPY scripts/verify-sync-notification-ui.cjs /app/scripts/verify-sync-notification-ui.cjs
+COPY scripts/i18n-modules.mjs scripts/verify-i18n-bundle.mjs /app/scripts/
 # In-app What's New is generated from curated release notes during frontend build.
 # The Docker builder must contain the same build-time inputs as desktop packaging.
 COPY scripts/generate-changelog.mjs scripts/verify-in-app-changelog.mjs /app/scripts/

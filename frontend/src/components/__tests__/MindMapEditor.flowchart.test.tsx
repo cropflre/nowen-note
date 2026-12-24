@@ -108,11 +108,11 @@ describe("flowcharts in the mind map editor", () => {
     await render({ documentMode: true, routeMindMapId: TREE_ID });
     const treeOnly = ["mindMap.outline", "mindMap.layoutRight", "mindMap.miniMap", "mindMap.exportMarkdown", "mindMap.importMarkdown"];
     expect(buttonTitles()).toEqual(expect.arrayContaining(treeOnly));
-    expect(host.querySelector('[aria-label="AI 助手"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="tiptap.aiAssistant"]')).not.toBeNull();
 
     await render({ documentMode: true, routeMindMapId: FLOW_ID });
     for (const title of treeOnly) expect(buttonTitles()).not.toContain(title);
-    expect(host.querySelector('[aria-label="AI 助手"]')).toBeNull();
+    expect(host.querySelector('[aria-label="tiptap.aiAssistant"]')).toBeNull();
     expect(host.textContent).not.toContain("mindMap.shortcutSibling");
   });
 
@@ -260,7 +260,7 @@ describe("editing a flowchart", () => {
     expect(updateMindMap).toHaveBeenCalledTimes(calls);
     expect(host.textContent).toContain("继续改");
 
-    await clickText("保留我的版本");
+    await clickText("editorTaskAudit.mindMapEditor2");
     await wait(10);
     expect(textsOf(stored.data)).toEqual(["投料", "是否合格", "我的步骤", "继续改"]);
     expect(banner()).toBeNull();
@@ -274,7 +274,7 @@ describe("editing a flowchart", () => {
     stored = { ...stored, data: JSON.stringify(createFlowchartData("工艺流程", { ...flow(), nodes: [{ ...flow().nodes[0], text: "最新内容" }], edges: [] })), updatedAt: tick() };
     await addStep("我的步骤");
     await autosave();
-    await clickText("载入最新版");
+    await clickText("editorTaskAudit.mindMapEditor10");
     await wait(10);
     expect(banner()).toBeNull();
     expect(host.textContent).toContain("最新内容");
@@ -383,7 +383,7 @@ describe("editing a flowchart", () => {
     createNode.mockResolvedValue({ resourceId: FLOW_ID });
     await act(async () => { root.render(<RoutedMindMapCenter />); });
     await wait(10);
-    await clickText("新建脑图");
+    await clickText("mindMapCardI18n.newMap");
     await clickText("diagram.templates.categories.flowchart");
     await act(async () => host.querySelector<HTMLElement>(`[data-diagram-template=${template}]`)!.click());
     await wait(10);

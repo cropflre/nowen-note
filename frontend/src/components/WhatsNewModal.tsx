@@ -5,6 +5,7 @@ import { X, Sparkles, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import "@/components/permission-dialog-playful.css";
 
 /**
  * 更新日志结构（与 scripts/generate-changelog.mjs 的 --emit-json 输出保持一致）
@@ -111,39 +112,35 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
       >
         <motion.div
           key="panel"
+          role="dialog"
+          aria-modal="true"
           initial={{ opacity: 0, scale: 0.95, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 10 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
           onClick={(e) => e.stopPropagation()}
-          className="relative w-full max-w-2xl max-h-[85vh] flex flex-col
-                     bg-white/95 dark:bg-zinc-900/95 backdrop-blur-2xl rounded-[26px] shadow-2xl
-                     border border-zinc-200/85 dark:border-zinc-800/85 overflow-hidden"
+          className="nowen-perm-panel relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-app-border"
         >
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500/75 via-violet-500/75 to-sky-400/75" />
           {/* 头部 */}
-          <div className="flex items-center justify-between px-6 py-4
-                          border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/60 backdrop-blur-md shrink-0">
+          <div className="nowen-perm-header flex shrink-0 items-center justify-between border-b border-app-border/75 px-6 py-4">
             <div className="flex items-center gap-3">
-              <span className="flex items-center justify-center w-9 h-9 rounded-xl
-                               bg-gradient-to-br from-indigo-500/15 via-violet-500/15 to-sky-500/15 text-indigo-500 ring-1 ring-indigo-500/20 shadow-inner">
-                <Sparkles size={18} />
+              <span className="nowen-perm-emblem flex h-10 w-10 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+                <Sparkles size={19} />
               </span>
               <div>
-                <h2 className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                <h2 className="text-base font-semibold tracking-tight text-tx-primary">
                   {t("whatsNew.title", "更新日志")}
                 </h2>
-                <p className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  {t("whatsNew.currentVersion", "当前版本")}: v{__APP_VERSION__}
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-tx-tertiary">
+                  <span>{t("whatsNew.currentVersion", "当前版本")}</span>
+                  <span className="rounded-full bg-accent-primary/10 px-2 py-px font-mono text-[11px] tabular-nums text-accent-primary">v{__APP_VERSION__}</span>
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-xl text-zinc-500 hover:text-zinc-900
-                         dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800
-                         transition-colors"
+              className="nowen-perm-close rounded-full p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
               aria-label={t("common.close", "关闭")}
             >
               <X size={18} />
@@ -154,26 +151,23 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
           <div className="flex-1 overflow-y-auto px-6 py-5">
             {loading && (
               <div className="flex items-center justify-center py-12">
-                <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent
-                                rounded-full animate-spin" />
-                <span className="ml-3 text-sm text-zinc-500">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-accent-primary border-t-transparent" />
+                <span className="ml-3 text-sm text-tx-tertiary">
                   {t("common.loading", "加载中...")}
                 </span>
               </div>
             )}
 
             {error && !loading && (
-              <div className="rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 text-center py-10 space-y-3">
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              <div className="space-y-3 rounded-2xl border border-dashed border-app-border bg-app-hover/25 py-10 text-center">
+                <p className="text-sm text-tx-secondary">
                   {t("whatsNew.loadFailed", "更新日志加载失败")}
                 </p>
                 <a
                   href="https://github.com/cropflre/nowen-note/releases"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl
-                             bg-gradient-to-r from-indigo-500 to-violet-500 text-white text-xs font-medium shadow-sm shadow-indigo-500/25 hover:brightness-105
-                             transition-all"
+                  className="nowen-perm-pill inline-flex items-center gap-1.5 rounded-full bg-accent-primary px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-accent-primary/90"
                 >
                   <ExternalLink size={12} />
                   {t("whatsNew.viewOnGithub", "在 GitHub 查看所有版本")}
@@ -182,44 +176,43 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
             )}
 
             {!loading && !error && entries.length === 0 && (
-              <p className="text-center py-8 text-sm text-zinc-500">
+              <p className="py-8 text-center text-sm text-tx-tertiary">
                 {t("whatsNew.empty", "暂无更新记录")}
               </p>
             )}
 
             {!loading && !error && entries.length > 0 && (
-              <div className="space-y-4">
-                {entries.map((entry) => {
+              <div className="space-y-3.5">
+                {entries.map((entry, index) => {
                   const isHighlight = highlightVersion && entry.version === highlightVersion;
                   return (
                     <section
                       key={entry.version}
+                      style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
                       className={
                         isHighlight
-                          ? "rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-indigo-500/[0.08] via-violet-500/[0.04] to-transparent p-4 ring-1 ring-indigo-500/15 shadow-sm"
-                          : "rounded-2xl border border-zinc-200/85 bg-zinc-50/55 dark:border-zinc-800/85 dark:bg-zinc-900/50 p-4 shadow-xs"
+                          ? "nowen-perm-row rounded-2xl border border-accent-primary/35 bg-accent-primary/[0.06] p-4 shadow-sm"
+                          : "nowen-perm-row rounded-2xl border border-app-border/85 bg-app-hover/25 p-4"
                       }
                     >
-                      <header className="flex items-center gap-2 mb-3">
+                      <header className="mb-3 flex items-center gap-2">
                         <span
                           className={
-                            "text-sm font-semibold tabular-nums " +
+                            "font-mono text-sm font-semibold tabular-nums " +
                             (isHighlight
-                              ? "text-indigo-600 dark:text-indigo-300"
-                              : "text-zinc-900 dark:text-zinc-100")
+                              ? "text-accent-primary"
+                              : "text-tx-primary")
                           }
                         >
                           v{entry.version}
                         </span>
                         {entry.date && (
-                          <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                          <span className="font-mono text-xs tabular-nums text-tx-tertiary">
                             {entry.date}
                           </span>
                         )}
                         {isHighlight && (
-                          <span className="ml-auto text-[10px] font-medium uppercase
-                                           px-2.5 py-0.5 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500
-                                           text-white tracking-wider shadow-xs">
+                          <span className="nowen-perm-badge ml-auto rounded-full bg-accent-primary px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-white shadow-xs">
                             {t("whatsNew.newBadge", "本次更新")}
                           </span>
                         )}
@@ -232,15 +225,14 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
                       */}
                       <div
                         className="prose prose-sm dark:prose-invert max-w-none
-                                   prose-headings:text-zinc-900 dark:prose-headings:text-zinc-100
-                                   prose-h3:text-xs prose-h3:font-semibold prose-h3:mt-3 prose-h3:mb-1.5
-                                   prose-h3:text-zinc-600 dark:prose-h3:text-zinc-300
-                                   prose-h3:uppercase prose-h3:tracking-wider
+                                   prose-headings:text-tx-primary
+                                   prose-h3:mt-3 prose-h3:mb-1.5 prose-h3:text-xs prose-h3:font-semibold
+                                   prose-h3:uppercase prose-h3:tracking-wider prose-h3:text-tx-secondary
                                    prose-ul:my-1 prose-ul:pl-5
-                                   prose-li:my-0.5 prose-li:text-zinc-700 dark:prose-li:text-zinc-300
-                                   prose-strong:text-indigo-600 dark:prose-strong:text-indigo-300 prose-strong:font-semibold
-                                   prose-code:text-xs prose-code:bg-zinc-100 dark:prose-code:bg-zinc-800
-                                   prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md"
+                                   prose-li:my-0.5 prose-li:text-tx-secondary
+                                   prose-strong:font-semibold prose-strong:text-accent-primary
+                                   prose-code:rounded-md prose-code:bg-app-hover
+                                   prose-code:px-1.5 prose-code:py-0.5 prose-code:text-xs"
                       >
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>
                           {entry.body}
@@ -254,15 +246,12 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
           </div>
 
           {/* 底部 */}
-          <div className="px-6 py-3.5 border-t border-zinc-200/80 dark:border-zinc-800/80
-                          flex items-center justify-between shrink-0
-                          bg-zinc-50/75 dark:bg-zinc-900/75 backdrop-blur-md">
+          <div className="flex shrink-0 items-center justify-between border-t border-app-border/75 bg-app-hover/20 px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:pb-3.5">
             <a
               href="https://github.com/cropflre/nowen-note/releases"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs text-zinc-500 dark:text-zinc-400 hover:text-indigo-500
-                         inline-flex items-center gap-1 transition-colors"
+              className="inline-flex items-center gap-1 text-xs text-tx-tertiary transition-colors hover:text-accent-primary"
             >
               <ExternalLink size={11} />
               {t("whatsNew.viewAll", "查看完整历史")}
@@ -270,8 +259,7 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 text-white
-                         text-xs font-medium shadow-sm shadow-indigo-500/25 hover:brightness-105 active:scale-[0.98] transition-all"
+              className="nowen-perm-pill rounded-full bg-accent-primary px-5 py-2 text-xs font-medium text-white shadow-sm hover:bg-accent-primary/90"
             >
               {t("whatsNew.gotIt", "我知道了")}
             </button>

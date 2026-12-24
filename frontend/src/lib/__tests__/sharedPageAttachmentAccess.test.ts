@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import i18n from "../../i18n";
+
 const mocks = vi.hoisted(() => ({
   order: [] as string[],
   webUiAllowed: true,
@@ -69,11 +71,14 @@ describe("shared page attachment access bootstrap", () => {
     expect(mocks.renderRoot).toHaveBeenCalledOnce();
   });
 
-  it("marks the untranslated page as Chinese even when the startup script chose the browser language", async () => {
-    document.documentElement.lang = "en";
+  it("marks the page with the language it is shown in even when the startup script chose another one", async () => {
     const { renderSharedPage } = await import("../../sharedPage");
-    await renderSharedPage("share-token-123");
+    for (const language of ["zh-CN", "ja"]) {
+      await i18n.changeLanguage(language);
+      document.documentElement.lang = "en";
+      await renderSharedPage("share-token-123");
 
-    expect(document.documentElement.lang).toBe("zh-CN");
+      expect(document.documentElement.lang).toBe(language);
+    }
   });
 });

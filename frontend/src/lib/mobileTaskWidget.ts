@@ -4,7 +4,6 @@ import i18n from "@/i18n";
 import { SERVER_URL_CHANGED_EVENT } from "./api.impl";
 import { formatDateKeyInTimeZone } from "./dateTime";
 import { isAndroidNativeRuntime, MOBILE_LOCAL_MODE_CHANGED_EVENT } from "./mobileLocalMode";
-import { readMobileTaskWidgetRows } from "./mobileLocalFirstRuntime";
 import { MOBILE_SYNC_APPLIED_EVENT, type MobileSyncAppliedDetail } from "./mobileSyncStatus";
 import { MOBILE_TASK_WIDGET_CHANGED_EVENT, registerMobileTaskWidgetClear } from "./mobileTaskWidgetEvents";
 
@@ -52,6 +51,8 @@ export function installMobileTaskWidget(): void {
   started = true;
   const projection = createTaskWidgetProjection(async () => {
     if (!(await plugin.getState()).placed) return "";
+    // 首页只需要下面的打开监听，不能因此把整个手机本机库带进网页启动。
+    const { readMobileTaskWidgetRows } = await import("./mobileLocalFirstRuntime");
     const today = formatDateKeyInTimeZone(new Date());
     const rows = await readMobileTaskWidgetRows(today);
     if (!rows) return "";

@@ -35,16 +35,6 @@ import {
   type SyncSettingsResponse,
 } from "@/lib/syncLocalApi";
 
-const BOOTSTRAP_STAGE_LABELS: Record<SyncBootstrapProgress["status"], string> = {
-  pending: "准备开始首次同步…",
-  preparing: "正在连接服务器并准备同步基线…",
-  pulling: "正在从云端拉取笔记与目录数据（大库可能需要 1~2 分钟，请勿关闭）…",
-  reconciling: "正在比对本机与云端内容…",
-  pushing: "正在上传本机独有的笔记…",
-  verifying: "正在核对数据完整性与知识树结构…",
-  ready: "首次同步初始化已完成",
-  failed: "首次同步初始化未完成",
-};
 
 function normalizeSyncServerInput(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
@@ -63,7 +53,7 @@ function notifyWorkspaceSyncRefresh(reason = "sync-v2"): void {
  * 将设备 ID、游标等工程师字段默认收入「高级诊断」折叠区。
  */
 export function SyncSettingsPanel() {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const [settings, setSettings] = useState<SyncSettingsResponse | null>(null);
   const [diagnostics, setDiagnostics] = useState<SyncDiagnostics | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -165,12 +155,12 @@ export function SyncSettingsPanel() {
       const progress = await startSyncBootstrap();
       setBootstrapStage(progress.status);
       if (progress.status === "failed") {
-        throw new Error(progress.error || "首次同步初始化失败，请重试。");
+        throw new Error(progress.error || t("desktopSyncPanel.bootstrapFailed"));
       }
       notifyWorkspaceSyncRefresh();
       setNotice(progress.status === "ready" && progress.engineRunning
-        ? "同步初始化已完成，笔记已同步到本机，后续修改将在后台自动同步。"
-        : "后台同步尚未启动，请继续首次同步。未同步修改仍保留在本机。");
+        ? t("desktopSyncPanel.bootstrapDone")
+        : t("desktopSyncPanel.bootstrapIncomplete"));
     } finally {
       if (pollTimer !== null) window.clearInterval(pollTimer);
     }
@@ -192,20 +182,20 @@ export function SyncSettingsPanel() {
     if (busy) return;
     const trimmed = normalizeSyncServerInput(serverUrl);
     if (!/^https?:\/\//i.test(trimmed)) {
-      setError("服务器地址需要以 http:// 或 https:// 开头");
+      setError(t("desktopSyncPanel.invalidUrl"));
       return;
     }
     if (trimmed !== serverUrl) setServerUrl(trimmed);
     if (switchedFromProfile && !confirmServerSwitch && !twoFactorTicket) {
-      setError("切换同步服务器会将本机已有笔记合并并上传到新服务器，请先勾选下方确认后再继续。");
+      setError(t("desktopSyncPanel.switchConfirmRequired"));
       return;
     }
     if (!twoFactorTicket && (!username.trim() || !password)) {
-      setError("请输入同步服务器的账号和密码");
+      setError(t("desktopSyncPanel.credentialsRequired"));
       return;
     }
     if (twoFactorTicket && !twoFactorCode.trim()) {
-      setError("请输入双重验证代码");
+      setError(t("desktopSyncPanel.twoFactorRequired"));
       return;
     }
     setAction("login");
@@ -218,7 +208,7 @@ export function SyncSettingsPanel() {
       if (result.requiresTwoFactor) {
         setTwoFactorTicket(result.ticket);
         setTwoFactorCode("");
-        setNotice(`账号 ${result.username} 需要双重验证。`);
+        setNotice(t("desktopSyncPanel.twoFactorNotice", { username: result.username }));
         return;
       }
       setPassword("");
@@ -228,7 +218,7 @@ export function SyncSettingsPanel() {
         await bootstrap();
       } else {
         notifyWorkspaceSyncRefresh();
-        setNotice("登录成功。笔记仍优先保存在本机。");
+        setNotice(t("desktopSyncPanel.loginSuccess"));
       }
       await reload();
     } catch (err) {
@@ -265,7 +255,7 @@ export function SyncSettingsPanel() {
     try {
       const result = await connectSyncServer({ serverUrl: target });
       notifyWorkspaceSyncRefresh();
-      setNotice(result.message);
+      setNotice(result.engineRunning ? t("desktopSyncPanel.resumedNotice") : t("desktopSyncPanel.serverSavedNotice"));
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -284,20 +274,20 @@ export function SyncSettingsPanel() {
       const result = await triggerSyncNow();
       notifyWorkspaceSyncRefresh("sync-now");
       if (!result.engineRunning && result.message) {
-        setNotice(result.message);
+        setNotice(t("desktopSyncPanel.notEnabledNotice"));
       } else if (result.inProgress) {
-        setNotice(result.message || "同步已在后台持续进行（大库或附件同步耗时较长），页面会自动更新最新状态。");
+        setNotice(t("desktopSyncPanel.syncRunningNotice"));
       } else if (result.status?.state === "error") {
         const code = result.status.lastError || "SERVER_ERROR";
-        setError(SYNC_ERROR_LABELS[code] || `同步遇到错误（${code}）`);
+        setError(t(`desktopSyncPanel.errors.${code}`, { defaultValue: t("desktopSyncPanel.syncErrorCode", { code }) }));
       } else if (result.status?.state === "offline") {
-        setNotice("当前处于离线状态，修改已安全保存在本机，联网后将自动同步。");
+        setNotice(t("desktopSyncPanel.offlineNotice"));
       } else if ((result.status?.conflictCount ?? 0) > 0) {
-        setNotice(`已触发一轮同步检查，发现 ${result.status?.conflictCount} 项冲突待处理，可在下方一键解决。`);
+        setNotice(t("desktopSyncPanel.conflictNotice", { count: result.status?.conflictCount ?? 0 }));
       } else if ((result.status?.pendingCount ?? 0) > 0) {
-        setNotice(`已触发一轮同步检查，仍有 ${result.status?.pendingCount} 条修改等待上传。`);
+        setNotice(t("desktopSyncPanel.pendingNotice", { count: result.status?.pendingCount ?? 0 }));
       } else {
-        setNotice("已触发一轮同步检查。");
+        setNotice(t("desktopSyncPanel.syncChecked"));
       }
       await reload();
     } catch (err) {
@@ -314,9 +304,9 @@ export function SyncSettingsPanel() {
     setError(null);
     setNotice(null);
     try {
-      const result = await disableSync();
+      await disableSync();
       notifyDesktopSyncChanged({ reason: "sync-disabled" });
-      setNotice(result.message);
+      setNotice(t("desktopSyncPanel.disableNotice"));
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -359,7 +349,7 @@ export function SyncSettingsPanel() {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
-        正在读取同步设置…
+        {t("desktopSyncPanel.loading")}
       </div>
     );
   }
@@ -367,7 +357,7 @@ export function SyncSettingsPanel() {
   if (unavailable) {
     return (
       <div className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-        当前版本尚未开启多设备同步。你的笔记完整保存在此设备中，可正常使用全部功能。
+        {t("desktopSyncPanel.disabledHint")}
       </div>
     );
   }
@@ -377,11 +367,11 @@ export function SyncSettingsPanel() {
       <div className="space-y-3 rounded-xl border p-4 text-sm" role="alert">
         <p className="flex items-center gap-2 font-medium">
           <AlertTriangle className="h-4 w-4 text-destructive" />
-          暂时无法读取同步设置
+          {t("desktopSyncPanel.loadFailed")}
         </p>
         <p className="break-words text-xs text-muted-foreground">{settingsError}</p>
         <button type="button" onClick={() => { setLoading(true); void reload(); }} className="rounded-lg border px-3 py-1.5 text-xs hover:bg-muted">
-          重试
+          {t("desktopSyncPanel.retry")}
         </button>
       </div>
     );
@@ -392,27 +382,28 @@ export function SyncSettingsPanel() {
   const authorizationExpired = settings.authorizationState === "expired";
   const showLogin = !settings.authorized;
   const canResume = mode === "device-only" && settings.authorized;
-  const status = authorizationExpired ? "需要重新登录"
-    : canResume ? "已暂停"
-      : mode === "device-only" ? "未开启"
-        : showLogin ? "等待登录"
-          : settings.engineRunning ? "已开启" : "待完成首次同步";
-  const progressLabel = action === "login" ? "正在登录…"
-    : action === "bootstrap" ? "正在初始化同步…"
-      : action === "resume" ? "正在恢复同步…"
-        : action === "sync" ? "正在同步…" : "正在关闭同步…";
+  const status = authorizationExpired ? t("desktopSyncPanel.needLogin")
+    : canResume ? t("desktopSyncPanel.paused")
+      : mode === "device-only" ? t("desktopSyncPanel.notEnabled")
+        : showLogin ? t("desktopSyncPanel.waitingLogin")
+          : settings.engineRunning ? t("desktopSyncPanel.enabled") : t("desktopSyncPanel.waitingFirstSync");
+  const progressLabel = action === "login" ? t("desktopSyncPanel.loggingIn")
+    : action === "bootstrap" ? t("desktopSyncPanel.initializing")
+      : action === "resume" ? t("desktopSyncPanel.resuming")
+        : action === "sync" ? t("desktopSyncPanel.syncing") : t("desktopSyncPanel.disabling");
 
   const uploads = diagnostics?.attachmentUploads;
   const uploadSummary = [
-    diagnostics?.pendingMutations ? `${diagnostics.pendingMutations} 条修改待上传` : "",
-    uploads?.pending ? `${uploads.pending} 个附件待上传` : "",
-    uploads?.failed ? `${uploads.failed} 个上传失败` : "",
-    uploads?.unconfirmed ? `${uploads.unconfirmed} 个待核对` : "",
+    (diagnostics?.recovery?.activePendingMutations ?? diagnostics?.pendingMutations) ? t("desktopSyncPanel.pendingChanges", { count: diagnostics?.recovery?.activePendingMutations ?? diagnostics?.pendingMutations }) : "",
+    diagnostics?.recovery?.frozenPendingMutations ? t("conflictCenter.frozenPending", { count: diagnostics.recovery.frozenPendingMutations }) : "",
+    uploads?.pending ? t("desktopSyncPanel.pendingAttachments", { count: uploads.pending }) : "",
+    uploads?.failed ? t("desktopSyncPanel.failedUploads", { count: uploads.failed }) : "",
+    uploads?.unconfirmed ? t("desktopSyncPanel.unconfirmed", { count: uploads.unconfirmed }) : "",
   ].filter(Boolean).join(" · ");
   const hasSyncError = Boolean(mode === "server" && diagnostics?.lastError);
   const formattedLastSync = diagnostics?.lastSyncAt
     ? formatAppDateTime(diagnostics.lastSyncAt, undefined, undefined, i18n.language)
-    : "尚未同步";
+    : t("desktopSyncPanel.neverSynced");
   const diagnosticDetail = diagnostics?.lastErrorDiagnostic;
   const diagnosticSummary = diagnosticDetail
     ? Object.entries(diagnosticDetail)
@@ -429,7 +420,7 @@ export function SyncSettingsPanel() {
 
   return (
     <div className="space-y-4">
-      <section className="space-y-4" aria-label="多设备同步" aria-busy={busy}>
+      <section className="space-y-4" aria-label={t("desktopSyncPanel.title")} aria-busy={busy}>
         {/* 主状态卡：状态 + 一键操作 + 3 项通俗概览 */}
         <div className="space-y-4 rounded-xl border border-app-border bg-app-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -453,7 +444,7 @@ export function SyncSettingsPanel() {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold">多设备同步</h3>
+                  <h3 className="text-sm font-semibold">{t("desktopSyncPanel.title")}</h3>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusToneClass}`} role="status">
                     {status}
                   </span>
@@ -473,7 +464,7 @@ export function SyncSettingsPanel() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
                 >
                   {action === "sync" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                  {action === "sync" ? progressLabel : "立即同步"}
+                  {action === "sync" ? progressLabel : t("desktopSyncPanel.syncNow")}
                 </button>
               ) : null}
               {mode === "server" ? (
@@ -483,24 +474,24 @@ export function SyncSettingsPanel() {
                   disabled={busy}
                   className="rounded-lg border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
                 >
-                  {action === "disable" ? progressLabel : "关闭同步"}
+                  {action === "disable" ? progressLabel : t("desktopSyncPanel.disableSync")}
                 </button>
               ) : null}
             </div>
           </div>
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {authorizationExpired ? "同步授权已失效，请重新登录。未同步修改仍保留在本机。"
-              : mode === "device-only" ? "笔记保存在此设备上，没有服务器或网络也能继续使用。开启同步后，可在其他设备访问笔记。"
-                : showLogin ? "服务器已配置，登录后才能开启同步。未同步修改仍保留在本机。"
-                  : settings.engineRunning ? "已连接并自动在后台同步。所有修改先保存在本机，断网也能正常写，联网后自动汇总。"
-                    : "账号已登录，请点击下方按钮完成首次同步。未同步修改仍保留在本机。"}
+            {authorizationExpired ? t("desktopSyncPanel.expiredHint")
+              : mode === "device-only" ? t("desktopSyncPanel.deviceOnlyHint")
+                : showLogin ? t("desktopSyncPanel.loginHint")
+                  : settings.engineRunning ? t("desktopSyncPanel.connectedHint")
+                    : t("desktopSyncPanel.firstSyncHint")}
           </p>
 
           {action === "bootstrap" && bootstrapStage ? (
             <div role="status" className="flex items-center gap-2 rounded-lg border border-indigo-500/25 bg-indigo-500/8 px-3 py-2 text-xs text-indigo-700 dark:text-indigo-300">
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-              <span>{BOOTSTRAP_STAGE_LABELS[bootstrapStage] || "正在初始化同步…"}</span>
+              <span>{t(`desktopSyncPanel.stages.${bootstrapStage}`, { defaultValue: t("desktopSyncPanel.initializing") })}</span>
             </div>
           ) : null}
 
@@ -512,14 +503,14 @@ export function SyncSettingsPanel() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
             >
               {action === "bootstrap" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-              {action === "bootstrap" ? progressLabel : "继续首次同步"}
+              {action === "bootstrap" ? progressLabel : t("desktopSyncPanel.continueFirstSync")}
             </button>
           ) : null}
 
           {canResume ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-xs">
               <span className="break-all text-muted-foreground">
-                上次连接：{settings.profiles[0]?.serverUrl || serverUrl}
+                {t("desktopSyncPanel.lastConnection", { url: settings.profiles[0]?.serverUrl || serverUrl })}
               </span>
               <button
                 type="button"
@@ -528,7 +519,7 @@ export function SyncSettingsPanel() {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
               >
                 {action === "resume" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                {action === "resume" ? progressLabel : "恢复同步"}
+                {action === "resume" ? progressLabel : t("desktopSyncPanel.resumeSync")}
               </button>
             </div>
           ) : null}
@@ -537,13 +528,13 @@ export function SyncSettingsPanel() {
           {mode === "server" && diagnostics ? (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div className="rounded-lg bg-muted/40 px-3 py-2">
-                <p className="text-[11px] text-muted-foreground">上次同步</p>
+                <p className="text-[11px] text-muted-foreground">{t("desktopSyncPanel.lastSync")}</p>
                 <p className="mt-0.5 text-xs font-medium">{formattedLastSync}</p>
               </div>
               <div className="rounded-lg bg-muted/40 px-3 py-2">
-                <p className="text-[11px] text-muted-foreground">待上传修改</p>
+                <p className="text-[11px] text-muted-foreground">{t("desktopSyncPanel.waitingUploads")}</p>
                 <p className="mt-0.5 text-xs font-medium">
-                  {uploadSummary || "暂无待上传修改"}
+                  {uploadSummary || t("desktopSyncPanel.noneWaitingUploads")}
                 </p>
               </div>
               {diagnostics.conflictCount > 0 ? (
@@ -552,15 +543,16 @@ export function SyncSettingsPanel() {
                   onClick={scrollToConflicts}
                   className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-left transition-colors hover:bg-amber-500/15"
                 >
-                  <p className="text-[11px] text-amber-700 dark:text-amber-300">冲突检查 · 点击去处理 ↓</p>
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300">{t("desktopSyncPanel.conflictCheckAction")}</p>
                   <p className="mt-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    {diagnostics.conflictCount} 项待处理
+                    {t("desktopSyncPanel.pendingConflicts", { count: diagnostics.recovery?.activeConflicts ?? diagnostics.conflictCount })}
+                    {diagnostics.recovery?.frozenConflicts ? ` · ${t("conflictCenter.frozenHeading", { count: diagnostics.recovery.frozenConflicts })}` : ""}
                   </p>
                 </button>
               ) : (
                 <div className="rounded-lg bg-muted/40 px-3 py-2">
-                  <p className="text-[11px] text-muted-foreground">冲突检查</p>
-                  <p className="mt-0.5 text-xs font-medium">无冲突</p>
+                  <p className="text-[11px] text-muted-foreground">{t("desktopSyncPanel.conflictCheck")}</p>
+                  <p className="mt-0.5 text-xs font-medium">{t("desktopSyncPanel.noConflicts")}</p>
                 </div>
               )}
             </div>
@@ -568,7 +560,7 @@ export function SyncSettingsPanel() {
 
           {mode === "server" && !diagnostics ? (
             <button type="button" onClick={() => { void reload(); }} disabled={busy} className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">
-              刷新状态
+              {t("desktopSyncPanel.refreshStatus")}
             </button>
           ) : null}
 
@@ -578,7 +570,7 @@ export function SyncSettingsPanel() {
               <div className="flex items-start justify-between gap-2">
                 <p className="flex items-start gap-2 text-destructive">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{SYNC_ERROR_LABELS[diagnostics.lastError] || `同步遇到错误（${diagnostics.lastError}）`}</span>
+                  <span>{t(`desktopSyncPanel.errors.${diagnostics.lastError}`, { defaultValue: t("desktopSyncPanel.syncErrorCode", { code: diagnostics.lastError }) })}</span>
                 </p>
                 <button
                   type="button"
@@ -586,12 +578,12 @@ export function SyncSettingsPanel() {
                   className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   {copiedDiagnostic ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                  {copiedDiagnostic ? "已复制" : "复制诊断"}
+                  {copiedDiagnostic ? t("desktopSyncPanel.copied") : t("desktopSyncPanel.copyDiagnostics")}
                 </button>
               </div>
               {diagnosticSummary ? (
                 <p className="break-all font-mono text-[11px] text-muted-foreground">
-                  脱敏明细：{diagnosticSummary}
+                  {t("desktopSyncPanel.redactedDetail", { detail: diagnosticSummary })}
                 </p>
               ) : null}
             </div>
@@ -604,14 +596,14 @@ export function SyncSettingsPanel() {
             <div className="space-y-1">
               <h4 className="flex items-center gap-2 text-sm font-medium">
                 <Server className="h-4 w-4" />
-                连接我的 Nowen Server
+                {t("desktopSyncPanel.connectTitle")}
               </h4>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                输入服务器地址和账号，一步完成登录并开启自动同步。连接后，本机已有笔记也将同步到该账号。
+                {t("desktopSyncPanel.connectHint")}
               </p>
             </div>
             <label className="block space-y-1.5 text-xs">
-              <span>服务器地址</span>
+              <span>{t("desktopSyncPanel.serverAddress")}</span>
               <input
                 type="url"
                 value={serverUrl}
@@ -623,7 +615,7 @@ export function SyncSettingsPanel() {
                   const normalized = normalizeSyncServerInput(serverUrl);
                   if (normalized && normalized !== serverUrl) setServerUrl(normalized);
                 }}
-                placeholder="http://note.nowen.cn 或 192.168.1.10:3000"
+                placeholder={t("desktopSyncPanel.serverPlaceholder")}
                 className="w-full rounded-lg border bg-transparent px-3 py-2 text-sm"
                 disabled={busy || !!twoFactorTicket}
                 required
@@ -637,11 +629,11 @@ export function SyncSettingsPanel() {
                 <p className="flex items-start gap-1.5 font-medium">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>
-                    注意：本机已有 {settings?.localNoteCount} 篇笔记，且曾同步过旧服务器（{switchedFromProfile.serverUrl}）。
+                    {t("desktopSyncPanel.switchWarning", { count: settings?.localNoteCount ?? 0, url: switchedFromProfile.serverUrl })}
                   </span>
                 </p>
                 <p className="leading-relaxed opacity-90">
-                  连接到新服务器不会清空本地笔记，而是会把两边数据合并并上传到新服务器；若两边目录不同，可能产生大量目录冲突。如果你只是测试新服务器、不想把旧库混传上去，请先停止切换或使用独立测试账号。
+                  {t("desktopSyncPanel.switchWarningDesc")}
                 </p>
                 <label className="flex cursor-pointer items-center gap-2 pt-0.5 font-medium">
                   <input
@@ -651,13 +643,13 @@ export function SyncSettingsPanel() {
                     disabled={busy}
                     className="h-3.5 w-3.5 rounded border-amber-500/60"
                   />
-                  <span>我已了解，确认将本机已有笔记合并同步到新服务器</span>
+                  <span>{t("desktopSyncPanel.switchConfirm")}</span>
                 </label>
               </div>
             ) : null}
             {twoFactorTicket ? (
               <label className="block space-y-1.5 text-xs">
-                <span>双重验证代码或恢复码</span>
+                <span>{t("desktopSyncPanel.twoFactorCode")}</span>
                 <input
                   type="text"
                   autoComplete="one-time-code"
@@ -671,7 +663,7 @@ export function SyncSettingsPanel() {
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block space-y-1.5 text-xs">
-                  <span>账号</span>
+                  <span>{t("desktopSyncPanel.account")}</span>
                   <input
                     type="text"
                     autoComplete="username"
@@ -683,7 +675,7 @@ export function SyncSettingsPanel() {
                   />
                 </label>
                 <label className="block space-y-1.5 text-xs">
-                  <span>密码</span>
+                  <span>{t("desktopSyncPanel.password")}</span>
                   <input
                     type="password"
                     autoComplete="current-password"
@@ -699,7 +691,7 @@ export function SyncSettingsPanel() {
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50">
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                {busy ? progressLabel : twoFactorTicket ? "验证并开启同步" : "登录并开启同步"}
+                {busy ? progressLabel : twoFactorTicket ? t("desktopSyncPanel.verifySync") : t("desktopSyncPanel.loginSync")}
               </button>
               {twoFactorTicket ? (
                 <button
@@ -708,7 +700,7 @@ export function SyncSettingsPanel() {
                   disabled={busy}
                   className="rounded-lg border px-3 py-2 text-xs disabled:opacity-50"
                 >
-                  返回账号密码
+                  {t("desktopSyncPanel.backCredentials")}
                 </button>
               ) : null}
             </div>
@@ -733,7 +725,7 @@ export function SyncSettingsPanel() {
           </p>
         ) : null}
         {diagnosticsError ? (
-          <p role="alert" className="break-words text-xs text-destructive">诊断信息暂时不可用：{diagnosticsError}</p>
+          <p role="alert" className="break-words text-xs text-destructive">{t("desktopSyncPanel.diagnosticsUnavailable", { detail: diagnosticsError })}</p>
         ) : null}
       </section>
 
@@ -755,15 +747,6 @@ export function SyncSettingsPanel() {
  * 同步诊断（默认折叠，供排查问题时展开查看与一键复制）。
  * 只展示标识符与计数，不含任何笔记正文或凭据。
  */
-const SYNC_ERROR_LABELS: Record<string, string> = {
-  DATA_STRUCTURE: "目录或引用结构与本机约束不一致（已停止自动重试，本机与服务器数据均未改动）",
-  AUTH_EXPIRED: "登录授权已失效，请重新登录同步服务器",
-  NETWORK_UNAVAILABLE: "暂时无法连接同步服务器，联网后会自动重试",
-  INVALID_PAYLOAD: "同步数据格式不兼容，建议将客户端与服务端升级至一致版本",
-  ACCESS_REVOKED: "工作区访问权限已变更或撤销，本机副本已保留",
-  SCOPE_FORBIDDEN: "当前账号缺少目标工作区的同步权限",
-  SERVER_ERROR: "同步服务器暂时异常，稍后会自动重试",
-};
 
 function SyncDiagnosticsPanel({
   diagnostics,
@@ -780,15 +763,22 @@ function SyncDiagnosticsPanel({
   copied: boolean;
   disabled: boolean;
 }) {
+  const { t } = useTranslation();
   const rows: Array<[string, string]> = [
-    ["设备 ID", diagnostics.deviceId || "—"],
-    ["同步服务器", diagnostics.serverUrl || "—"],
-    ["本地游标", String(diagnostics.localCursor)],
-    ["待同步条目", String(diagnostics.pendingMutations)],
-    ["未解决冲突", String(diagnostics.conflictCount)],
-    ["最近同步", diagnostics.lastSyncAt ? formatAppDateTime(diagnostics.lastSyncAt, undefined, undefined, locale) : "—"],
-    ["最近通信", diagnostics.lastSeenAt ? formatAppDateTime(diagnostics.lastSeenAt, undefined, undefined, locale) : "—"],
-    ["最近错误", diagnostics.lastError || "无"],
+    [t("desktopSyncPanel.deviceId"), diagnostics.deviceId || "—"],
+    [t("desktopSyncPanel.syncServer"), diagnostics.serverUrl || "—"],
+    [t("desktopSyncPanel.localCursor"), String(diagnostics.localCursor)],
+    [t("desktopSyncPanel.pendingEntries"), String(diagnostics.pendingMutations)],
+    [t("desktopSyncPanel.unresolvedConflicts"), String(diagnostics.conflictCount)],
+    ...(diagnostics.recovery ? [
+      [t("conflictCenter.activePending"), String(diagnostics.recovery.activePendingMutations)] as [string, string],
+      [t("conflictCenter.frozenPendingLabel"), String(diagnostics.recovery.frozenPendingMutations)] as [string, string],
+      [t("conflictCenter.activeConflicts"), String(diagnostics.recovery.activeConflicts)] as [string, string],
+      [t("conflictCenter.frozenConflictLabel"), String(diagnostics.recovery.frozenConflicts)] as [string, string],
+    ] : []),
+    [t("desktopSyncPanel.recentSync"), diagnostics.lastSyncAt ? formatAppDateTime(diagnostics.lastSyncAt, undefined, undefined, locale) : "—"],
+    [t("desktopSyncPanel.recentContact"), diagnostics.lastSeenAt ? formatAppDateTime(diagnostics.lastSeenAt, undefined, undefined, locale) : "—"],
+    [t("desktopSyncPanel.recentError"), diagnostics.lastError || t("desktopSyncPanel.none")],
   ];
 
   return (
@@ -796,9 +786,9 @@ function SyncDiagnosticsPanel({
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-muted-foreground hover:text-foreground">
         <span className="flex items-center gap-1.5 font-medium">
           <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
-          高级诊断信息
+          {t("desktopSyncPanel.advancedDiagnostics")}
         </span>
-        <span className="text-[11px]">排查同步问题时展开</span>
+        <span className="text-[11px]">{t("desktopSyncPanel.advancedHint")}</span>
       </summary>
 
       <div className="space-y-3 border-t border-app-border px-4 py-3">
@@ -810,7 +800,7 @@ function SyncDiagnosticsPanel({
             className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
           >
             {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            {copied ? "已复制" : "复制诊断"}
+            {copied ? t("desktopSyncPanel.copied") : t("desktopSyncPanel.copyDiagnostics")}
           </button>
           <button
             type="button"
@@ -819,7 +809,7 @@ function SyncDiagnosticsPanel({
             className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
           >
             <RefreshCw className="h-3 w-3" />
-            刷新
+            {t("desktopSyncPanel.refresh")}
           </button>
         </div>
 
@@ -836,19 +826,19 @@ function SyncDiagnosticsPanel({
           <details className="rounded-lg border p-2.5 text-xs">
             <summary className="cursor-pointer text-muted-foreground">
               {diagnostics.pendingMutations > diagnostics.pendingSample.length
-                ? `待同步明细（展示前 ${diagnostics.pendingSample.length} / 共 ${diagnostics.pendingMutations} 条）`
-                : `待同步明细（${diagnostics.pendingSample.length}）`}
+                ? t("desktopSyncPanel.pendingSampleMany", { shown: diagnostics.pendingSample.length, total: diagnostics.pendingMutations })
+                : t("desktopSyncPanel.pendingSample", { count: diagnostics.pendingSample.length })}
             </summary>
             <ul className="mt-2 space-y-1">
               {diagnostics.pendingSample.map((item) => (
                 <li key={`${item.entityType}-${item.entityId}`} className="font-mono">
-                  {item.entityType} · {item.operation} · 重试 {item.retryCount}
+                  {item.entityType} · {item.operation} · {t("desktopSyncPanel.retryCount", { count: item.retryCount })}
                   {item.lastError ? ` · ${item.lastError}` : ""}
                 </li>
               ))}
             </ul>
             <p className="mt-2 text-muted-foreground">
-              这些修改已保存在本机，等待上传。即使长时间未同步也不会丢失。
+              {t("desktopSyncPanel.pendingSavedHint")}
             </p>
           </details>
         ) : null}
