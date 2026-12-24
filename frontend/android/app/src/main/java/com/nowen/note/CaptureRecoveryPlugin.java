@@ -32,16 +32,26 @@ public class CaptureRecoveryPlugin extends Plugin {
     private static final Pattern PHOTO_NAME = Pattern.compile("JPEG_\\d{8}_\\d{6}_.*\\.jpg");
     /** 部分外部存储的文件时间只精确到秒。 */
     private static final long CLOCK_TOLERANCE_MS = 1_000;
+    private static final long KEEP_DELIVERED_MS = 7L * 24 * 60 * 60 * 1000;
 
     /** 在 MainActivity.onCreate 里调用，要早于 onResume 更新时间。 */
     static void collect(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long activeAt = prefs.getLong(ACTIVE_AT, Long.MAX_VALUE);
-        List<File> photos = undelivered(directory(context), activeAt);
-        if (photos.isEmpty()) return;
         Set<String> names = new HashSet<>(prefs.getStringSet(PENDING, new HashSet<>()));
-        for (File photo : photos) names.add(photo.getName());
+        for (File photo : undelivered(directory(context), activeAt)) names.add(photo.getName());
         prefs.edit().putStringSet(PENDING, names).apply();
+        deleteDelivered(directory(context), names, System.currentTimeMillis());
+    }
+
+    /** 交回来的照片插入时已另存进附件目录，拍照留下的这份过一周删掉，不然每拍一张就多占一份空间。 */
+    static void deleteDelivered(File directory, Set<String> pending, long now) {
+        File[] files = directory == null ? null : directory.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            if (PHOTO_NAME.matcher(file.getName()).matches() && !pending.contains(file.getName())
+                && now - file.lastModified() > KEEP_DELIVERED_MS) file.delete();
+        }
     }
 
     /** 离开和回到应用时各记一次；正常交回来的照片都早于回到应用的时间。 */
