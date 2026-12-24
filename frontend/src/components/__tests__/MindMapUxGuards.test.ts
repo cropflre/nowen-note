@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import zhCN from "@/i18n/locales/zh-CN.json";
+
 const source = readFileSync(resolve(process.cwd(), "src/components/MindMapEditor.tsx"), "utf8");
 const typesSource = readFileSync(resolve(process.cwd(), "src/types/index.ts"), "utf8");
 
@@ -61,7 +63,8 @@ describe("MindMapEditor UX guardrails", () => {
   });
 
   it("surfaces normal mind map autosave failures instead of silently logging them", () => {
-    expect(source).toContain('toast.error(error.message || "思维导图保存失败")');
+    expect(source).toContain('toast.error(error.message || latestT.current("taskUiAudit.mindMapSaveFailed"))');
+    expect(zhCN.taskUiAudit.mindMapSaveFailed).toBe("思维导图保存失败");
   });
 
   it("hides the single-node toolbar for multi-selection", () => {

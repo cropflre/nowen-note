@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import NoteAttachmentsPanel from "../NoteAttachmentsPanel";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,6 +29,7 @@ describe("NoteAttachmentsPanel", () => {
   let root: Root;
 
   beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     mocks.copyText.mockReset().mockResolvedValue(true);
     mocks.resolveAttachmentUrl.mockClear();
     mocks.list.mockReset().mockResolvedValue({

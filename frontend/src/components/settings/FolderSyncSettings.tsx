@@ -532,7 +532,7 @@ export default function FolderSyncSettings() {
   const loadNotebookOptions = useCallback(async () => {
     const options: NotebookOption[] = [];
     const seen = new Set<string>();
-    const add = (items: any[], scope: string, scopeKey?: string) => {
+    const add = (items: Array<{ id: string; name: string }>, scope: string, scopeKey?: string) => {
       for (const notebook of items || []) {
         if (!notebook?.id || seen.has(notebook.id)) continue;
         seen.add(notebook.id);
@@ -587,7 +587,7 @@ export default function FolderSyncSettings() {
         enabled: false,
         intervalMinutes: null,
       });
-      if (!result.ok) throw new Error((result as any).error || t("folderSyncUi.createFailed"));
+      if (!result.ok) throw new Error(result.error || t("folderSyncUi.createFailed"));
       const preferences = getFolderSyncPreferences(result.config.folderId, result.config as any);
       await pushFolderSyncPreferences(bridge, result.config.folderId, preferences);
       await loadConfigs();
@@ -622,7 +622,7 @@ export default function FolderSyncSettings() {
     setBusyKey(`save:${folderId}`);
     try {
       const result = await bridge.saveConfig({ folderId, ...basic });
-      if (!result.ok) throw new Error((result as any).error || t("folderSyncUi.saveFailed"));
+      if (!result.ok) throw new Error(result.error || t("folderSyncUi.saveFailed"));
       await pushFolderSyncPreferences(bridge, folderId, preferences);
       await loadConfigs();
       toast.success(t("folderSyncUi.configSaved"));

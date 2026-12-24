@@ -804,7 +804,8 @@ export default function KnowledgeTreeNodeMenu({
         descendantNotebookNames: names,
       });
       toast.dismiss(toastId);
-      ok ? toast.success(t("export.exportComplete")) : toast.error(t("knowledgeTreeMenu.exportFailed"));
+      if (ok) toast.success(t("export.exportComplete"));
+      else toast.error(t("knowledgeTreeMenu.exportFailed"));
     } catch (error: any) {
       toast.dismiss(toastId);
       throw error;

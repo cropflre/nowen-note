@@ -100,6 +100,12 @@ function formatMomentTime(value: string): string {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+/** 服务端返回的原因是中文：中文界面照常显示，其他语言只说明哪一步失败。 */
+function failureText(error: unknown, fallbackKey: string): string {
+  const reason = appI18n.language.startsWith("zh") && error instanceof Error ? error.message : "";
+  return reason || appI18n.t(fallbackKey);
+}
+
 function moodEmoji(value: string): string {
   return ({
     happy: "😊",
@@ -234,7 +240,7 @@ export default function DailyJournalView({
       }
     } catch (error: any) {
       console.error("[DailyJournalView] load failed:", error);
-      toast.error(appI18n.t("dailyRecords.loadFailed"));
+      toast.error(failureText(error, "dailyRecords.loadFailed"));
     } finally {
       setLoading(false);
     }
@@ -273,7 +279,7 @@ export default function DailyJournalView({
       }));
       toast.success(appI18n.t(nextSubtitle ? "dailyRecords.subtitleSaved" : "dailyRecords.subtitleCleared"));
     } catch (error: any) {
-      toast.error(appI18n.t("dailyRecords.subtitleFailed"));
+      toast.error(failureText(error, "dailyRecords.subtitleFailed"));
       setSubtitleDraft(journal.title !== selectedDate ? journal.title : "");
     } finally {
       setSubtitleSaving(false);
@@ -307,7 +313,7 @@ export default function DailyJournalView({
         ? journalScope.kind === "workspace" ? "dailyRecords.openedWorkspace" : "dailyRecords.openedJournal"
         : journalScope.kind === "workspace" ? "dailyRecords.createdWorkspace" : "dailyRecords.createdJournal"));
     } catch (error: any) {
-      toast.error(appI18n.t("dailyRecords.createFailed"));
+      toast.error(failureText(error, "dailyRecords.createFailed"));
     } finally {
       setCreating(false);
     }
@@ -329,7 +335,7 @@ export default function DailyJournalView({
           : appI18n.t("dailyRecords.nothingToOrganize");
       toast.success(skipped > 0 ? appI18n.t("dailyRecords.organizeSkipped", { message, count: skipped }) : message);
     } catch (error: any) {
-      toast.error(appI18n.t("dailyRecords.organizeFailed"));
+      toast.error(failureText(error, "dailyRecords.organizeFailed"));
     } finally {
       setOrganizingArchive(false);
     }
@@ -379,7 +385,7 @@ export default function DailyJournalView({
       if (error?.status === 409 || /状态已经变化|STALE_PREVIEW/i.test(String(error?.message || ""))) {
         toast.info(appI18n.t("dailyRecords.cleanupChanged"));
       } else {
-        toast.error(appI18n.t("dailyRecords.cleanupFailed"));
+        toast.error(failureText(error, "dailyRecords.cleanupFailed"));
       }
     } finally {
       setCleaningArchive(false);
@@ -403,7 +409,7 @@ export default function DailyJournalView({
         ? appI18n.t("dailyRecords.restoredCount", { count: result.restored })
         : appI18n.t("dailyRecords.alreadyRestored"));
     } catch (error: any) {
-      toast.error(appI18n.t("dailyRecords.restoreFailed"));
+      toast.error(failureText(error, "dailyRecords.restoreFailed"));
     } finally {
       setRestoringCleanup(false);
     }
@@ -435,7 +441,7 @@ export default function DailyJournalView({
       openNote(note);
       toast.success(appI18n.t("dailyRecords.subpageCreated"));
     } catch (error: any) {
-      toast.error(appI18n.t("dailyRecords.subpageFailed"));
+      toast.error(failureText(error, "dailyRecords.subpageFailed"));
     } finally {
       setCreatingChild(false);
     }
@@ -445,9 +451,8 @@ export default function DailyJournalView({
     try {
       const note = await api.getNote(noteId);
       openNote(note);
-    } catch (caughtError: unknown) {
-      const error = caughtError as Error & { code?: string };
-      toast.error(appI18n.t("dailyRecords.openLinkedFailed"));
+    } catch (error: unknown) {
+      toast.error(failureText(error, "dailyRecords.openLinkedFailed"));
     }
   }, [openNote]);
 

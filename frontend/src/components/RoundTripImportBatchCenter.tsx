@@ -33,6 +33,9 @@ import {
   type RoundTripImportBatchSummary,
 } from "@/lib/roundTripImportBatches";
 
+type ImportNotice = string | { message?: string; type?: string };
+type ImportConflict = { sourceId?: string; originalName?: string; importedName?: string; action?: string };
+
 function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
@@ -311,12 +314,12 @@ function BatchCenterModal({
 
                 <section className={`rounded-xl border p-3 ${errors.length ? "border-red-200 bg-red-50/40 dark:border-red-900/50 dark:bg-red-500/5" : warnings.length ? "border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-500/5" : "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-500/5"}`}>
                   <h3 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">{errors.length ? <AlertTriangle size={15} className="text-red-600" /> : <CheckCircle2 size={15} className="text-emerald-600" />}{t("importBatchUi.results", { errors: errors.length, warnings: warnings.length })}</h3>
-                  {errors.length || warnings.length ? <div className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px] leading-5 text-zinc-600 dark:text-zinc-300">{errors.map((item: any, index) => <p key={`e-${index}`}>• {typeof item === "string" ? item : item?.message || JSON.stringify(item)}</p>)}{warnings.map((item: any, index) => <p key={`w-${index}`}>• {typeof item === "string" ? item : item?.message || item?.type || JSON.stringify(item)}</p>)}</div> : <p className="mt-1 text-[11px] text-zinc-500">{t("importBatchUi.noErrors")}</p>}
+                  {errors.length || warnings.length ? <div className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px] leading-5 text-zinc-600 dark:text-zinc-300">{errors.map((item: ImportNotice, index) => <p key={`e-${index}`}>• {typeof item === "string" ? item : item?.message || JSON.stringify(item)}</p>)}{warnings.map((item: ImportNotice, index) => <p key={`w-${index}`}>• {typeof item === "string" ? item : item?.message || item?.type || JSON.stringify(item)}</p>)}</div> : <p className="mt-1 text-[11px] text-zinc-500">{t("importBatchUi.noErrors")}</p>}
                 </section>
 
                 <section className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
                   <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t("importBatchUi.conflicts", { count: conflicts.length })}</h3>
-                  {conflicts.length ? <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">{conflicts.map((item: any, index) => <div key={`${item?.sourceId || index}-${index}`} className="rounded-lg bg-zinc-50 px-2.5 py-2 text-[11px] text-zinc-600 dark:bg-zinc-950/45 dark:text-zinc-300"><div className="flex flex-wrap items-center gap-1.5"><span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-zinc-700">{item?.action || t("importBatchUi.change")}</span><span className="font-medium">{item?.originalName || item?.sourceId || t("importBatchUi.resource")}</span>{item?.importedName && item.importedName !== item.originalName && <span>→ {item.importedName}</span>}</div></div>)}</div> : <p className="mt-1 text-[11px] text-zinc-500">{t("importBatchUi.noConflicts")}</p>}
+                  {conflicts.length ? <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">{conflicts.map((item: ImportConflict, index) => <div key={`${item?.sourceId || index}-${index}`} className="rounded-lg bg-zinc-50 px-2.5 py-2 text-[11px] text-zinc-600 dark:bg-zinc-950/45 dark:text-zinc-300"><div className="flex flex-wrap items-center gap-1.5"><span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-zinc-700">{item?.action || t("importBatchUi.change")}</span><span className="font-medium">{item?.originalName || item?.sourceId || t("importBatchUi.resource")}</span>{item?.importedName && item.importedName !== item.originalName && <span>→ {item.importedName}</span>}</div></div>)}</div> : <p className="mt-1 text-[11px] text-zinc-500">{t("importBatchUi.noConflicts")}</p>}
                 </section>
               </div>
             )}

@@ -283,7 +283,7 @@ export interface FolderSyncUploadFileResult {
 export interface FolderSyncAPI {
   selectFolder(): Promise<{ cancelled: boolean; path?: string }>;
   getConfigs(): Promise<FolderSyncConfig[]>;
-  saveConfig(config: Partial<FolderSyncConfig>): Promise<{ ok: boolean; config: FolderSyncConfig }>;
+  saveConfig(config: Partial<FolderSyncConfig>): Promise<{ ok: boolean; config: FolderSyncConfig; error?: string }>;
   removeConfig(folderId: string): Promise<{ ok: boolean }>;
   getLogs(folderId: string): Promise<FolderSyncLogItem[]>;
   runNow(folderId: string): Promise<FolderSyncScanResult>;

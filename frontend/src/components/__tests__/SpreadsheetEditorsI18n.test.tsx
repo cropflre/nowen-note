@@ -15,7 +15,7 @@ const fixture = vi.hoisted(() => {
     loadLocales: vi.fn(), setLocale: vi.fn(),
   };
   return {
-    data, workbook, api, createUniver: vi.fn((_config: unknown) => ({ univer: { dispose: vi.fn() }, univerAPI: api })),
+    data, workbook, api, createUniver: vi.fn<[config: unknown], unknown>(() => ({ univer: { dispose: vi.fn() }, univerAPI: api })),
     sheetData: { rows: [{ id: "r", height: 32 }], columns: [{ id: "c", title: "原始标题", type: "text", align: "left", width: 100 }], cells: { "r:c": "中文数据" } },
     getSheet: vi.fn(), saveSheet: vi.fn(), getExcel: vi.fn(), saveExcel: vi.fn(),
   };

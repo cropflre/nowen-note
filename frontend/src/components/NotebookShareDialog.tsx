@@ -276,7 +276,7 @@ export default function NotebookShareDialog({ notebook, onClose }: Props) {
     let cancelled = false;
     setLoading(true);
     reload()
-      .catch((error: any) => !cancelled && toast.error(error?.message || t("notebookPermissions.loadFailed")))
+      .catch((error: unknown) => !cancelled && toast.error((error instanceof Error && error.message) || t("notebookPermissions.loadFailed")))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
   }, [notebook.id]);

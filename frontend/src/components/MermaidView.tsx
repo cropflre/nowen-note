@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-﻿/**
+/**
  * Mermaid 预览 React 组件
  *
  * 用途：

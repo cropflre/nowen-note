@@ -35,7 +35,7 @@ vi.mock("@/store/AppContext", () => ({
   ) }),
   useAppActions: () => actions,
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mock.t }) }));
+vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({ t: mock.t }) }));
 vi.mock("@/lib/api", () => ({
   api: { getNotes: mock.getNotes, getNotesPage: mock.getNotesPage, search: mock.search, getSharedNoteIds: mock.sharedIds },
   getCurrentWorkspace: () => "personal", getServerUrl: () => "", getBaseUrl: () => "",

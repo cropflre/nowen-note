@@ -12,9 +12,10 @@ import { getOfflineQueueStorageKey, flushQueue, enqueue } from "../src/lib/offli
 import { getYjsPersistenceName } from "../src/lib/yjsProvider";
 import * as cache from "../src/lib/localStore";
 import vector from "../src/lib/encryptedNotes/__tests__/fixtures/envelope-v1.json";
-import i18n from "../src/i18n";
+import { changeAppLanguage } from "../src/i18n";
 
-void i18n.changeLanguage("zh-CN");
+// Language packs load on demand; UI rendered earlier would show raw translation keys.
+const languageReady = changeAppLanguage("zh-CN");
 const root = createRoot(document.getElementById("editor")!);
 let blockedConnection: Awaited<ReturnType<typeof openDB>> | undefined;
 let releaseExclusive: (() => void) | undefined;
@@ -95,7 +96,7 @@ const harness = {
     return errors;
   },
   cacheEncrypted: () => cache.putCompleteOfflineNote(committed as import("../src/types").Note),
-  showApp: () => root.render(<AppProvider><AppStateProbe /></AppProvider>),
+  showApp: async () => { await languageReady; root.render(<AppProvider><AppStateProbe /></AppProvider>); },
   seedAppState() {
     if (!app) throw new Error("State probe missing");
     const original = { id: "note", version: 1, title: "title", content: "private-note", contentText: "private-note", contentFormat: "markdown" } as import("../src/types").Note;
@@ -105,7 +106,7 @@ const harness = {
     app.dispatch({ type: "SPLIT_EDITOR", payload: { noteId: "note", direction: "right" } });
   },
   appState: () => app?.state,
-  showEditor: (id: string | null) => root.render(<EncryptedConversionEditorGuard noteId={id}><textarea aria-label="ordinary editor" /></EncryptedConversionEditorGuard>),
+  showEditor: async (id: string | null) => { await languageReady; root.render(<EncryptedConversionEditorGuard noteId={id}><textarea aria-label="ordinary editor" /></EncryptedConversionEditorGuard>); },
   async holdExclusive() {
     await new Promise<void>((ready) => {
       void withConversionCleanupLease("note", async () => {

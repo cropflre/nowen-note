@@ -100,7 +100,7 @@ test("plugin blocks render on first open, and the editor rebuilds for plugin cha
     await page.goto(`${url}/notes/${counterNote.id}`);
     await expect(counter).toHaveText("0");
     await setEnabled(false);
-    await banner.getByRole("button", { name: "重新加载编辑器" }).click();
+    await banner.getByRole("button", { name: "Reload editor" }).click();
     await expect(banner).toHaveCount(0);
     await expect(placeholder).toBeVisible();
     await editor.getByText("Counter below", { exact: true }).click();
@@ -110,7 +110,7 @@ test("plugin blocks render on first open, and the editor rebuilds for plugin cha
     expect(await saved(counterNote.id)).toContain("e2e-counter");
     // Turned on again seconds after that save: the local draft left behind does not hold the rebuild back.
     await setEnabled(true);
-    await banner.getByRole("button", { name: "重新加载编辑器" }).click();
+    await banner.getByRole("button", { name: "Reload editor" }).click();
     await expect(banner).toHaveCount(0, { timeout: 3000 });
     await expect(counter).toHaveText("0");
     await expect(editor).toContainText("Counter below edited");
@@ -124,7 +124,7 @@ test("plugin blocks render on first open, and the editor rebuilds for plugin cha
     await page.waitForTimeout(1500);
     expect(await saved(counterNote.id)).not.toContain("edited offline");
     await setEnabled(false);
-    await banner.getByRole("button", { name: "重新加载编辑器" }).click();
+    await banner.getByRole("button", { name: "Reload editor" }).click();
     await expect(banner).toHaveCount(0);
     await expect(placeholder).toBeVisible();
     await expect(editor).toContainText("Counter below edited offline");

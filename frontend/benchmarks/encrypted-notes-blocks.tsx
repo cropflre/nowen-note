@@ -13,8 +13,7 @@ import { convertNoteContent } from "../src/lib/noteFormatConversion";
 import { publishEditorEditable } from "../src/lib/editorEditableStore";
 import { api } from "../src/lib/api";
 import type { Note } from "../src/types";
-import i18n from "../src/i18n";
-void i18n.changeLanguage("zh-CN");
+import { changeAppLanguage } from "../src/i18n";
 localStorage.setItem("nowen-server-url", "http://127.0.0.1:5177");
 localStorage.setItem("nowen-token", `test.${btoa(JSON.stringify({ userId: "fixture-owner" }))}.test`);
 declare global { interface Window { blockFixtureDocument: () => string } }
@@ -66,4 +65,5 @@ function Fixture() {
     <pre aria-label="文档密文">{markdown ? source : JSON.stringify(editor?.getJSON())}</pre>
   </>;
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+// Language packs load on demand, so render only after the fixture language is ready.
+void changeAppLanguage("zh-CN").then(() => createRoot(document.getElementById("root")!).render(<Fixture />));

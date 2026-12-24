@@ -5,10 +5,8 @@ import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { NodeSelection } from "@tiptap/pm/state";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { EditorImageTransformControls } from "../EditorImageTransformBridge";
-
-const language = vi.hoisted(() => ({ value: "zh-CN" }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: language.value } }) }));
 
 describe("image transform controls in the owning editor toolbar", () => {
   let root: Root;
@@ -28,9 +26,9 @@ describe("image transform controls in the owning editor toolbar", () => {
   const click = (label: string) => act(() => {
     document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
   });
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    language.value = "zh-CN";
+    await i18n.changeLanguage("zh-CN");
     const host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -61,8 +59,8 @@ describe("image transform controls in the owning editor toolbar", () => {
     expect((second.state.selection as NodeSelection).node.attrs.rotation).toBe(90);
   });
 
-  it("shows mobile rotation controls immediately in English without opening More", () => {
-    language.value = "en";
+  it("shows mobile rotation controls immediately in English without opening More", async () => {
+    await i18n.changeLanguage("en");
     const editor = createEditor();
     act(() => root.render(<EditorImageTransformControls editor={editor} mobile />));
     // 左转、右转、翻转、边框开关、复原

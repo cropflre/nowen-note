@@ -8,9 +8,8 @@ import { getQueue } from "../src/lib/offlineQueue";
 import { pendingEncryptedNote } from "../src/lib/encryptedNotes/pendingNote";
 import { api } from "../src/lib/api";
 import "../src/index.css";
-import i18n from "../src/i18n";
+import { changeAppLanguage } from "../src/i18n";
 
-void i18n.changeLanguage("zh-CN");
 localStorage.setItem("nowen-server-url", "http://127.0.0.1:5177");
 localStorage.setItem("nowen-token", `test.${btoa(JSON.stringify({ userId: "fixture-owner" }))}.test`);
 function Fixture() {
@@ -24,4 +23,5 @@ function Fixture() {
     {creating && <EncryptedNoteCreateDialog parentId={null} onClose={() => setCreating(false)} />}
   </div>;
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+// Language packs load on demand, so render only after the fixture language is ready.
+void changeAppLanguage("zh-CN").then(() => createRoot(document.getElementById("root")!).render(<Fixture />));

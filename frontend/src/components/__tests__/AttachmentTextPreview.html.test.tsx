@@ -3,12 +3,9 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AttachmentPreview from "@/components/attachmentPreview/AttachmentPreview";
+import i18n from "@/i18n";
 import { sanitizeAttachmentHtmlForPreview } from "@/lib/attachmentHtmlPreview";
 
-vi.mock("react-i18next", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react-i18next")>(),
-  useTranslation: () => ({ t: (value: string) => value, i18n: { language: "zh-CN" } }),
-}));
 vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,7 +45,8 @@ describe("HTML attachment preview", () => {
   let root: Root;
   let fetchMock: ReturnType<typeof vi.fn>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -229,7 +227,7 @@ describe("HTML attachment preview", () => {
     await renderAttachment("app.html", "text/html", spa.length);
 
     const notice = host.querySelector("[role='status']");
-    expect(notice?.textContent).toContain("htmlAttachmentPreview.noStaticContent");
+    expect(notice?.textContent).toContain("页面没有可直接显示的静态内容");
     await act(async () => notice?.querySelector("button")?.click());
     expect(host.querySelector("iframe")).toBeNull();
     expect(host.querySelector("pre")?.textContent).toBe(spa);

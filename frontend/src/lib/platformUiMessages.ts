@@ -43,10 +43,10 @@ const exact: Record<string, string> = {
   "目标版本": "missingTarget"
 };
 const patterns: Array<[RegExp, string, string]> = [
-  [/^正在下载\ v(.+)…$/, "downloading", "version"],
-  [/^新版本\ v(.+)\ 已下载，重启应用后生效$/, "downloaded", "version"],
+  [/^正在下载 v(.+)…$/, "downloading", "version"],
+  [/^新版本 v(.+) 已下载，重启应用后生效$/, "downloaded", "version"],
   [/^检查更新失败：(.+)$/, "updateError", "detail"],
-  [/^连续\ (.+)\ 次启动都没有完成$/, "trialFailures", "count"],
+  [/^连续 (.+) 次启动都没有完成$/, "trialFailures", "count"],
 ];
 export function translatePlatformMessage(t: TFunction, message: string | null | undefined, depth = 0): string {
   if (!message || depth > 4) return message || "";

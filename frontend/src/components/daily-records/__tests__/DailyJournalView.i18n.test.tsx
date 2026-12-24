@@ -135,6 +135,17 @@ describe("Daily journal uses the app's chosen locale", () => {
     expect(host.textContent).not.toContain("Journal archive");
   });
 
+  it("tells Chinese readers why the server refused and keeps other languages free of Chinese", async () => {
+    mocks.getOrCreate.mockRejectedValue(Object.assign(new Error("日记所在目录已锁定，请先解锁"), { status: 403, code: "FOLDER_UNLOCK_REQUIRED" }));
+    for (const [language, message] of [["zh-CN", "日记所在目录已锁定，请先解锁"], ["en", i18n.getFixedT("en")("dailyRecords.createFailed")]]) {
+      await i18n.changeLanguage(language);
+      await render();
+      const create = [...host.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === i18n.t("dailyRecords.createJournal"))!;
+      await act(async () => create.click());
+      expect(mocks.toast.error).toHaveBeenLastCalledWith(message);
+    }
+  });
+
   it("localizes the cleanup safety confirmation and does not clean without approval", async () => {
     await i18n.changeLanguage("en");
     mocks.previewCleanup.mockResolvedValue({

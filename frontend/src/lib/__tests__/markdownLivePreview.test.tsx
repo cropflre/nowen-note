@@ -5,6 +5,7 @@ import { act } from "react";
 import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown } from "@codemirror/lang-markdown";
+import i18n from "@/i18n";
 import {
   collectMarkdownLivePreviewBlocks,
   markdownLivePreviewEditAnchor,
@@ -53,6 +54,7 @@ async function flushPreview() {
 
 describe("markdownLivePreviewExtension", () => {
   it("opens an image without replacing its preview with Markdown source", async () => {
+    await i18n.changeLanguage("zh-CN");
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const parent = document.createElement("div");
     document.body.appendChild(parent);

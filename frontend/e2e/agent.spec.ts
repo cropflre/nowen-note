@@ -253,7 +253,7 @@ for (const format of ["markdown", "tiptap-json"] as const) test(`AI assistant en
   await page.keyboard.press("Escape"); await expect(panel).not.toBeVisible();
   await editable.click(); await page.keyboard.press("ControlOrMeta+a");
   await entry.click();
-  await expect(panel.getByRole("button", { name: /^Selected text \([1-9]\d* 字\)$/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^Selected text \([1-9]\d* chars\)$/ })).toBeVisible();
   await expect(panel.getByRole("paragraph").filter({ hasText: "A new draft for review" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Polish selection", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath(`${format}-selection-dark.png`) });

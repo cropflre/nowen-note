@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 
 import { api } from "@/lib/api";
 import { COMMENTS_CHANGED_EVENT } from "@/lib/noteCommentNavigation";
@@ -560,7 +561,7 @@ function focusCommentAnchor(comment: ShareComment): boolean {
   return false;
 }
 
-function formatCommentTime(value: string, t: (key: string, options?: any) => string, language: string): string {
+function formatCommentTime(value: string, t: TFunction, language: string): string {
   const date = new Date(value);
   const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
   if (seconds < 60) return t("editorExtra.justNow");
@@ -816,7 +817,7 @@ export default function InlineCommentBridge() {
           setCurrentNote(note);
           void loadComments(note.id);
         })
-        .catch((error: any) => toast.error(error?.message || t("editorExtra.openCommentFailed")));
+        .catch((error: unknown) => toast.error((error instanceof Error && error.message) || t("editorExtra.openCommentFailed")));
       window.setTimeout(() => textareaRef.current?.focus(), 120);
     };
     const onClose = () => closePanel();

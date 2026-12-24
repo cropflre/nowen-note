@@ -91,9 +91,9 @@ describe("手机返回键只关最上面一层", () => {
     await render(<Camera />);
     const input = document.createElement("input"); input.type = "file"; document.body.append(input);
     await act(async () => { input.click(); });
-    expect(document.querySelector("[aria-label=拍照]")).not.toBeNull();
+    expect(document.querySelector('[aria-label="attachmentUi.takePhoto"]')).not.toBeNull();
     expect(await back()).toBe(true);
-    expect(document.querySelector("[aria-label=拍照]")).toBeNull();
+    expect(document.querySelector('[aria-label="attachmentUi.takePhoto"]')).toBeNull();
     expect(input.isConnected).toBe(false);
   });
 });
