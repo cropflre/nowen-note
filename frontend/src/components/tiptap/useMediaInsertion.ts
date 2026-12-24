@@ -19,6 +19,7 @@ import {
   type AsyncInsertAnchor,
 } from "@/lib/asyncEditorInsert";
 import { MEDIA_PICKER_ANCHOR_EVENT, type MediaPickerAnchorEventDetail } from "@/lib/mediaExperience";
+import { uploadFailureText } from "@/lib/deviceStorage";
 import type { TFunction } from "i18next";
 import { buildAttachmentLinkHtml } from "./attachmentLink";
 import type { Setter } from "./bubbleTypes";
@@ -428,7 +429,7 @@ export function useMediaInsertion({
           if (/最大|max\s+\d+\s*MB/i.test(msg)) {
             toast.error(t("tiptap.attachmentTooLarge") || "File too large");
           } else {
-            toast.error(t("tiptap.attachmentUploadFailed") || "Attachment upload failed");
+            toast.error(uploadFailureText(err, t("tiptap.attachmentUploadFailed") || "Attachment upload failed"));
           }
         })
         .finally(releaseAnchor);

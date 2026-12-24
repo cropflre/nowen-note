@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { uploadAndInsertImage } from "@/lib/imageUploadService";
 import { resolvePhotoUploadMime } from "@/lib/photoUploadMime";
 import { isVideoFile, uploadMediaAttachment, type MediaUploadResult } from "@/lib/mediaUploadService";
+import { uploadFailureText } from "@/lib/deviceStorage";
 import { Note } from "@/types";
 import { createVideoFileAttrs } from "@/components/VideoExtension";
 import {
@@ -125,6 +126,7 @@ export function createDropHandler({
     void enqueueMediaInsert(async () => {
       try {
         let failed = false;
+        let failure: unknown;
         for (const file of files) {
           if (view.isDestroyed || noteRef.current?.id !== targetNoteId) break;
           try {
@@ -148,10 +150,11 @@ export function createDropHandler({
             }
           } catch (err) {
             failed = true;
+            failure = err;
             console.error("Drop attachment upload failed:", err);
           }
         }
-        if (failed) showPasteToast("error", t("tiptap.attachmentUploadFailed"));
+        if (failed) showPasteToast("error", uploadFailureText(failure, t("tiptap.attachmentUploadFailed")));
         else if (files.every((file) => !isVideoFile(file))) showPasteToast("success", t("tiptap.attachmentUploaded"));
       } finally {
         releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, dropInsertAnchor);

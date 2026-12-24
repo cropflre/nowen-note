@@ -7,6 +7,7 @@ import { markdownToSimpleHtml } from "@/lib/importService";
 import { api } from "@/lib/api";
 import { uploadAndInsertImage } from "@/lib/imageUploadService";
 import { isVideoFile, uploadMediaAttachment, type MediaUploadResult } from "@/lib/mediaUploadService";
+import { uploadFailureText } from "@/lib/deviceStorage";
 import { extractRtfImagesAsync } from "@/lib/rtfImageWorkerClient";
 import { mergeRtfImagesIntoHtml } from "@/lib/rtfPastedImages";
 import { replaceDataUrlImagesWithAttachments } from "@/lib/rtfImageUploader";
@@ -230,6 +231,7 @@ export function createPasteHandler({
           void enqueueMediaInsert(async () => {
             try {
               let failed = false;
+              let failure: unknown;
               for (const file of pastedFiles) {
                 if (view.isDestroyed || noteRef.current?.id !== targetNoteId) break;
                 try {
@@ -246,10 +248,11 @@ export function createPasteHandler({
                   }
                 } catch (err) {
                   failed = true;
+                  failure = err;
                   console.error("Paste attachment upload failed:", err);
                 }
               }
-              if (failed) showPasteToast("error", t("tiptap.attachmentUploadFailed"));
+              if (failed) showPasteToast("error", uploadFailureText(failure, t("tiptap.attachmentUploadFailed")));
               else if (pastedFiles.every((file) => !isVideoFile(file))) showPasteToast("success", t("tiptap.attachmentUploaded"));
             } finally {
               releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, pasteFilesAnchor);

@@ -199,7 +199,11 @@
         { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-002: local attachment changes carry the upload source to the server" },
         { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward lets the open editor save pending input before leaving its note" },
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-002: favourites downloaded from another account id are not queued for upload again" },
-        { "file": "frontend/src/lib/__tests__/nativeBatchWrites.test.ts", "case": "一批里任何一条失败，或回调自己失败，整个事务都回滚，后面的写入不会漏进库里" }
+        { "file": "frontend/src/lib/__tests__/nativeBatchWrites.test.ts", "case": "一批里任何一条失败，或回调自己失败，整个事务都回滚，后面的写入不会漏进库里" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-002: 手机存储空间不足存不进本机库时说明原因、保留文字，并自动再存，不另外排队发给服务器" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-002: 手机上存不进本机库后换了笔记，不再自动重存，也不写到新打开的笔记里" },
+        { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-002: 本机库就绪前断网写下的笔记，下次就绪时转成待同步记录，不会被清掉；本机已经更新过的旧内容不再提交" },
+        { "file": "frontend/src/lib/__tests__/nativeAttachmentStore.test.ts", "case": "DCC-002: 手机存储空间不足时用看得懂的话说明，不留下写了一半的文件" }
       ]
     },
     {
@@ -1155,7 +1159,8 @@
           "case": "deleting while an offline create is in flight hides its delayed response and queues its server deletion"
         },
         { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-010: 打开过的笔记保留正文和目录位置，也不会让列表重新下载" },
-        { "file": "frontend/src/lib/__tests__/searchPage.test.ts", "case": "DCC-010: 服务器一直报错或断网时补试一次就如实报错，不会不停地重发" }
+        { "file": "frontend/src/lib/__tests__/searchPage.test.ts", "case": "DCC-010: 服务器一直报错或断网时补试一次就如实报错，不会不停地重发" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-010: 网页版保存失败仍进离线队列，不走手机的自动重存" }
       ]
     },
     {

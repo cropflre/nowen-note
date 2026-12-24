@@ -11,6 +11,9 @@ describe("EditorPane lifecycle offline queue", () => {
     const flushToLocal = source.slice(start, end);
 
     expect(flushToLocal).toContain("if (navigator.onLine) return;");
+    // 手机的修改由本机库和它的待同步记录负责，再排进网页版队列会留下一份永远发不出去的旧内容。
+    expect(flushToLocal.indexOf("if (getLocalRepository()) return;")).toBeGreaterThan(-1);
+    expect(flushToLocal.indexOf("if (getLocalRepository()) return;")).toBeLessThan(flushToLocal.indexOf("enqueueOfflineMutation({"));
     expect(flushToLocal).toContain("enqueueOfflineMutation({");
   });
 });

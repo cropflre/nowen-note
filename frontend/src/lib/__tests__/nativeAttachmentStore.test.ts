@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Blob as ForeignBlob, File as ForeignFile } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { createNativeAttachmentStoreForAccountHash } from "../nativeAttachmentStore";
 
 const filesystem = vi.hoisted(() => {
@@ -102,6 +103,15 @@ describe("native attachment file input", () => {
     expect([...filesystem.files.entries()]).toEqual([[stablePath, previous]]);
     await store.save({ attachmentId: "selected-file", data: file });
     expect(filesystem.files.get(stablePath)).toEqual(Buffer.from(bytes));
+  });
+
+  it("DCC-002: 手机存储空间不足时用看得懂的话说明，不留下写了一半的文件", async () => {
+    await i18n.changeLanguage("zh-CN");
+    const store = createNativeAttachmentStoreForAccountHash(accountHash);
+    filesystem.appendFile.mockRejectedValueOnce(new Error("'appendFile' failed with: write failed: ENOSPC (No space left on device)"));
+    const failure = await store.save({ attachmentId: "too-big", data: new Uint8Array(400 * 1024) }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "NO_SPACE", message: "手机存储空间不足，文件没有保存" });
+    expect([...filesystem.files.keys()]).toEqual([]);
   });
 
   it("still rejects wrong sizes and hashes without replacing existing bytes", async () => {

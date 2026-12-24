@@ -22,6 +22,8 @@ import {
   preserveNoteSyncConflictSnapshot,
 } from "@/lib/noteSyncSafety";
 import { saveDraft, clearDraft } from "@/lib/draftStorage";
+import { isDeviceStorageFull } from "@/lib/deviceStorage";
+import { getLocalRepository } from "@/lib/localRepository";
 import { reportTransientNoteImageSource, stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import { resolveConfirmedTiptapContent, shouldSkipUnchangedTitleOnlyUpdate } from "@/lib/editorSyncGuards";
 import type { TFunction } from "i18next";
@@ -32,6 +34,9 @@ function isUnconfirmedSave(note: Note): boolean {
   const { __offlineQueued, __syncPending } = note as Note & { __offlineQueued?: boolean; __syncPending?: boolean };
   return __offlineQueued === true || __syncPending === true;
 }
+
+/** 手机本机库写不进去时，隔这么久再存一次。 */
+const LOCAL_RETRY_MS = 10_000;
 
 interface EditorSaveOptions {
   activeNoteId: string | null;
@@ -67,6 +72,24 @@ export function useEditorSave({
   reconcileActiveNoteFromStore,
   collabYDocRef,
 }: EditorSaveOptions) {
+  // 手机的保存先进本机库。写不进去时文字还在编辑器和草稿里，隔一会儿带上最新内容再存，不用等用户再打字。
+  const localRetryRef = useRef<{ noteId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const stopLocalRetry = useCallback(() => {
+    if (localRetryRef.current) clearTimeout(localRetryRef.current.timer);
+    localRetryRef.current = null;
+  }, []);
+  useEffect(() => stopLocalRetry, [activeNoteId, stopLocalRetry]);
+  const retryLocalSave = useCallback((noteId: string, error: unknown) => {
+    if (isDeviceStorageFull(error) && localRetryRef.current?.noteId !== noteId) toast.error(t("editor.saveStorageFull"), 8000);
+    if (localRetryRef.current) clearTimeout(localRetryRef.current.timer);
+    localRetryRef.current = { noteId, timer: setTimeout(() => {
+      const note = activeNoteRef.current;
+      const snapshot = getCurrentEditorSnapshot(editorHandleRef);
+      if (note?.id !== noteId || !snapshot) return;
+      void handleUpdateRef.current?.({ title: snapshot.title ?? note.title, content: snapshot.content, contentText: snapshot.contentText, _noteId: noteId });
+    }, LOCAL_RETRY_MS) };
+  }, [activeNoteRef, editorHandleRef, handleUpdateRef, t]);
+
   const handleUpdate = useCallback(async (data: NoteEditorUpdatePayload) => {
     const currentNote = activeNoteRef.current;
     if (!currentNote || currentNote.isLocked || viewLockedIdsRef.current.has(currentNote.id)) return;
@@ -214,6 +237,7 @@ export function useEditorSave({
           });
         }
 
+        stopLocalRetry();
         if (updated && typeof lastSentData.content === "string") {
           const committedContent = typeof updated.content === "string" ? updated.content : lastSentData.content;
           confirmMediaNotePersistence(
@@ -288,6 +312,15 @@ export function useEditorSave({
         if (isAborted(err)) return;
         console.warn("[EditorPane] save failed:", err);
 
+        // 手机不排进网页版队列：那里的内容不经过本机库，会一直留着，还会让别处以为有修改没同步。
+        if (getLocalRepository()) {
+          if (activeNoteRef.current?.id !== currentNote.id) return;
+          actions.setSyncStatus("error");
+          // 服务器明确拒绝的，重复提交也没用。
+          if (typeof (err as { status?: unknown } | null)?.status !== "number") retryLocalSave(currentNote.id, err);
+          return;
+        }
+
         try {
           const snap = editorHandleRef.current?.getSnapshot?.();
           if (snap && typeof snap.content === "string") {
@@ -332,6 +365,8 @@ export function useEditorSave({
     savedTimerRef,
     viewLockedIdsRef,
     collabYDocRef,
+    retryLocalSave,
+    stopLocalRetry,
   ]);
 
   useEffect(() => {

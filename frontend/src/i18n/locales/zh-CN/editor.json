@@ -173,6 +173,7 @@
     "savingStatus": "保存中...",
     "savedStatus": "已保存",
     "saveFailedStatus": "保存失败",
+    "saveStorageFull": "手机存储空间不足，刚才的修改还没有保存。文字仍在屏幕上，腾出空间后会自动保存，请先不要关闭应用。",
     "queuedStatus": "已存本机，待上传",
     "queuedHint": "修改已存在这台设备上，还没有上传到服务器。点击立即重试。",
     "conflictHint": "这篇笔记在其他设备上也被修改了。点击处理：保留服务器版本，你的内容另存为冲突副本。",

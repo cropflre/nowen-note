@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   credentials: new Map<string, string>(),
   listeners: new Map<string, (...args: any[]) => void>(),
   fetch: vi.fn(),
+  queue: [] as Array<Record<string, unknown>>,
 }));
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } }));
 vi.mock("@capacitor-community/sqlite", () => ({
@@ -93,7 +94,7 @@ vi.mock("../localStore", () => ({
   getAllNotebooks: async () => [], getAllNotes: async () => [], getAllOfflineAttachmentJobs: async () => [],
   getAllTags: async () => [], getOfflineAttachmentsByNote: async () => [], setCurrentUser: vi.fn(),
 }));
-vi.mock("../offlineQueue", () => ({ getQueue: () => [], clearQueue: vi.fn() }));
+vi.mock("../offlineQueue", () => ({ getQueue: () => mocks.queue, clearQueue: () => { mocks.queue = []; } }));
 vi.mock("../nativeAttachmentStore", () => ({ createNativeAttachmentStore: async () => ({
   resolveUrl: async () => null,
   save: async ({ attachmentId }: { attachmentId: string }) => ({ path: attachmentId, size: 5, sha256: "hash" }),
@@ -106,7 +107,7 @@ let userId: string;
 const serverUrl = "https://notes.example.com";
 const token = (suffix: string) => `header.${btoa(JSON.stringify({ userId }))}.${suffix}`;
 beforeEach(async () => {
-  vi.useFakeTimers(); localStorage.clear(); mocks.fetch.mockReset(); mocks.listeners.clear();
+  vi.useFakeTimers(); localStorage.clear(); mocks.fetch.mockReset(); mocks.listeners.clear(); mocks.queue = [];
   vi.stubGlobal("crypto", webcrypto);
   Object.assign(window, { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } });
   mocks.createDatabase = () => new DatabaseSync!(":memory:");
@@ -191,6 +192,35 @@ describe.skipIf(!DatabaseSync)("Android sync switch with real SQLite, repository
     expect(JSON.parse(push![1].body).mutations.map((item: any) => item.payload.content)).toContain("edited while disabled");
     expect(await (await openNativeDatabase(accountId)).query("SELECT * FROM sync_outbox")).toHaveLength(0);
   });
+  it("DCC-002: 本机库就绪前断网写下的笔记，下次就绪时转成待同步记录，不会被清掉；本机已经更新过的旧内容不再提交", async () => {
+    await disableSync();
+    const repo = getLocalRepository()!;
+    const book = await repo.notebooks.create({ id: randomUUID(), name: "Book" });
+    const [newer, waiting, untouched] = await Promise.all(["newer", "waiting", "untouched"].map((title) => repo.notes.create({ id: randomUUID(), notebookId: book.id, title, content: title })));
+    const db = await openNativeDatabase(accountId);
+    await db.run("DELETE FROM sync_outbox WHERE entityId<>?", [waiting.id]);
+    await db.run("UPDATE notes SET version=5 WHERE id IN (?,?)", [newer.id, untouched.id]);
+    localStorage.removeItem("nowen-token");
+    await initializeMobileLocalFirstRuntime();
+    const item = (type: string, noteId: string, body: Record<string, unknown>) => ({ id: randomUUID(), type, noteId, url: "/notes", method: "PUT", body, enqueuedAt: Date.now(), retryCount: 0 });
+    const made = randomUUID();
+    mocks.queue = [
+      item("createNote", made, { id: made, notebookId: book.id, title: "刚登录时写的", content: "x" }),
+      item("updateNote", untouched.id, { title: "untouched", content: "刚登录时改的", version: 5 }),
+      item("updateNote", newer.id, { title: "newer", content: "旧内容", version: 4 }),
+      item("updateNote", waiting.id, { title: "waiting", content: "旧内容", version: 1 }),
+    ];
+    localStorage.setItem("nowen-token", token("again"));
+    await initializeMobileLocalFirstRuntime();
+    const outbox = await (await openNativeDatabase(accountId)).query<{ entityId: string; baseVersion: number | null; payload: string }>("SELECT entityId,baseVersion,payload FROM sync_outbox");
+    expect(outbox.filter((row) => row.entityId === made)).toHaveLength(1);
+    const edited = outbox.filter((row) => row.entityId === untouched.id);
+    expect(edited.map((row) => [row.baseVersion, JSON.parse(row.payload).content])).toEqual([[5, "刚登录时改的"]]);
+    expect(outbox.filter((row) => row.entityId === newer.id)).toHaveLength(0);
+    expect(outbox.filter((row) => row.entityId === waiting.id).map((row) => JSON.parse(row.payload).content)).toEqual(["waiting"]);
+    expect(mocks.queue).toEqual([]);
+  });
+
   it("DCC-009: device-only space sends nothing to the server; returning to the saved account keeps its notes and queued edits", async () => {
     localStorage.setItem("nowen-server-url", serverUrl);
     const accountOutbox = async () => (await openNativeDatabase(accountId))

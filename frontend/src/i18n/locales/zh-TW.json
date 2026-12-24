@@ -2838,6 +2838,7 @@
     "savingStatus": "儲存中...",
     "savedStatus": "已儲存",
     "saveFailedStatus": "儲存失敗",
+    "saveStorageFull": "手機儲存空間不足，剛才的修改還沒有儲存。文字仍在畫面上，騰出空間後會自動儲存，請先不要關閉應用程式。",
     "queuedStatus": "已存本機，待上傳",
     "queuedHint": "修改已存在這台裝置上，還沒有上傳到伺服器。點選立即重試。",
     "conflictHint": "這篇筆記在其他裝置上也被修改了。點選處理：保留伺服器版本，你的內容另存為衝突副本。",

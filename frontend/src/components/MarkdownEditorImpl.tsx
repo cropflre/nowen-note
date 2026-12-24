@@ -197,6 +197,7 @@ import { api } from "@/lib/api";
 import { uploadAndInsertImage, uploadPhotoSelection } from "@/lib/imageUploadService";
 import { buildExistingAttachmentMarkdownSnippet } from "@/lib/existingAttachmentInsert";
 import { isVideoFile, uploadMediaAttachment, type MediaUploadResult } from "@/lib/mediaUploadService";
+import { uploadFailureText } from "@/lib/deviceStorage";
 import { listenMediaUploadLifecycle } from "@/lib/mediaUploadLifecycle";
 import {
   isPreserveSelectionMediaDrop,
@@ -1100,7 +1101,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         if (err?.code === "ATTACHMENT_TOO_LARGE") {
           toast.error(tr("tiptap.attachmentTooLarge") || "File too large");
         } else {
-          toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
+          toast.error(uploadFailureText(err, tr("tiptap.attachmentUploadFailed") || "Attachment upload failed"));
         }
       });
   }, [tr]);
@@ -1180,7 +1181,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         if (err?.code === "ATTACHMENT_TOO_LARGE") {
           toast.error(tr("tiptap.attachmentTooLarge") || "File too large");
         } else {
-          toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
+          toast.error(uploadFailureText(err, tr("tiptap.attachmentUploadFailed") || "Attachment upload failed"));
         }
       });
   }, [tr]);

@@ -173,6 +173,7 @@
     "savingStatus": "Saving...",
     "savedStatus": "Saved",
     "saveFailedStatus": "Save failed",
+    "saveStorageFull": "Your phone is out of storage, so the latest changes are not saved yet. The text is still on screen and will be saved once you free up space. Keep the app open.",
     "queuedStatus": "Saved here, not uploaded",
     "queuedHint": "Your changes are saved on this device but not uploaded to the server yet. Click to retry now.",
     "conflictHint": "This note was also changed on another device. Click to resolve: the server version is kept and yours is saved as a conflict copy.",

@@ -11,6 +11,7 @@ import { useDraftRecovery } from "../editorPane/useDraftRecovery";
 import { useNoteAI } from "../editorPane/useNoteAI";
 import { useNoteFormatConversion } from "../editorPane/useNoteFormatConversion";
 import { useRenamedNoteRefresh } from "../editorPane/useRenamedNoteRefresh";
+import { toast } from "@/lib/toast";
 
 const api = vi.hoisted(() => ({
   updateNote: vi.fn(), updateNoteConfirmed: vi.fn(), getNote: vi.fn(), aiChat: vi.fn(),
@@ -26,11 +27,13 @@ const safety = vi.hoisted(() => ({
   getQueuedNoteUpdates: vi.fn(() => []), discardSupersededNoteUpdates: vi.fn(),
 }));
 const syncNow = vi.hoisted(() => vi.fn());
-const queue = vi.hoisted(() => ({ items: [] as Array<{ noteId: string }>, listeners: new Set<() => void>() }));
+const queue = vi.hoisted(() => ({ items: [] as Array<{ noteId: string }>, listeners: new Set<() => void>(), enqueue: vi.fn() }));
+const phone = vi.hoisted(() => ({ repository: null as object | null }));
+vi.mock("@/lib/localRepository", () => ({ getLocalRepository: () => phone.repository }));
 vi.mock("@/lib/noteSyncSafety", () => safety);
 vi.mock("@/lib/syncEngine", () => ({ syncNow }));
 vi.mock("@/lib/offlineQueue", () => ({
-  enqueue: vi.fn(), getQueue: () => queue.items,
+  enqueue: queue.enqueue, getQueue: () => queue.items,
   subscribe: (listener: () => void) => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); },
 }));
 vi.mock("@/lib/conflictResolution", () => ({
@@ -121,10 +124,12 @@ beforeEach(() => {
   vi.resetAllMocks();
   queue.items = [];
   queue.listeners.clear();
+  phone.repository = null;
 });
 afterEach(() => {
   dispose?.();
   dispose = undefined;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -236,6 +241,57 @@ describe("EditorPane persistence", () => {
     expect(pane.actions.setSyncStatus).not.toHaveBeenCalledWith("saved");
     expect(pane.actions.setLastSynced).not.toHaveBeenCalled();
     expect(drafts.clearDraft).not.toHaveBeenCalled();
+  });
+
+  it("DCC-002: 手机存储空间不足存不进本机库时说明原因、保留文字，并自动再存，不另外排队发给服务器", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    phone.repository = {};
+    const pane = mountPane();
+    const full = new Error("Run: database or disk is full (code 13)");
+    api.updateNote.mockRejectedValueOnce(full).mockRejectedValueOnce(full);
+    await pane.save(edit);
+    expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("error");
+    expect(queue.enqueue).not.toHaveBeenCalled();
+    expect(drafts.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ noteId: initial.id, content: "edited" }));
+    expect(drafts.clearDraft).not.toHaveBeenCalled();
+
+    // 期间又写了字：再存时带上编辑器里最新的内容。
+    pane.editor.getSnapshot.mockReturnValue({ ...edit, content: "edited more", contentText: "edited more" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.updateNote).toHaveBeenCalledTimes(2);
+    api.updateNote.mockResolvedValueOnce({ ...initial, content: "edited more", contentText: "edited more", version: 8 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.updateNote).toHaveBeenLastCalledWith(initial.id, expect.objectContaining({ content: "edited more" }));
+    expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("saved");
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(toast.error).toHaveBeenCalledWith("editor.saveStorageFull", expect.anything());
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.updateNote).toHaveBeenCalledTimes(3);
+  });
+
+  it("DCC-002: 手机上存不进本机库后换了笔记，不再自动重存，也不写到新打开的笔记里", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    phone.repository = {};
+    const pane = mountPane();
+    api.updateNote.mockRejectedValueOnce(new Error("Run: database is locked (code 5)"));
+    await pane.save(edit);
+    expect(toast.error).not.toHaveBeenCalled();
+    pane.activeNoteRef.current = next;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.updateNote).toHaveBeenCalledOnce();
+  });
+
+  it("DCC-010: 网页版保存失败仍进离线队列，不走手机的自动重存", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const pane = mountPane();
+    api.updateNote.mockRejectedValueOnce(new Error("HTTP 500"));
+    await pane.save(edit);
+    expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ noteId: initial.id, type: "updateNote" }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.updateNote).toHaveBeenCalledOnce();
   });
 
   it("shows the waiting state while this note is queued and leaves it once the upload is confirmed", () => {

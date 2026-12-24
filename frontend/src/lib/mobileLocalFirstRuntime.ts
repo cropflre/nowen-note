@@ -286,8 +286,8 @@ async function migrateLegacyOfflineQueue(
   deviceId:string,
 ):Promise<void> {
   const marker=(await db.query<{value:string}>("SELECT value FROM native_runtime_meta WHERE key=?",[QUEUE_MIGRATION_KEY]))[0]?.value;
-  if(marker === "complete") { clearQueue(); return; }
   const queue=getQueue();
+  if(marker === "complete" && !queue.length)return;
   await db.transaction(async(tx)=>{
     for(const item of queue){
       const payload=item.localPayload || item.body || undefined;
@@ -297,6 +297,11 @@ async function migrateLegacyOfflineQueue(
       const rawVersion=payload?.version;
       const baseVersion=item.type === "updateNote" && Number.isSafeInteger(Number(rawVersion))
         ? Number(rawVersion) : null;
+      // 之后队列里只会有本机库就绪前（刚登录那几秒）断网写下的内容。
+      // 本机的这篇笔记已经更新过，或还有修改等着同步时，队列里的是旧内容，不再提交。
+      if(marker === "complete" && baseVersion !== null && (await tx.query(`SELECT 1 FROM notes n WHERE n.id=? AND (n.version>?
+        OR EXISTS (SELECT 1 FROM sync_outbox o WHERE o.profileId=? AND o.entityType='note' AND o.entityId=n.id)) LIMIT 1`,
+      [item.noteId,baseVersion,profileId])).length)continue;
       await tx.run(`INSERT OR IGNORE INTO sync_outbox (
         id,mutationId,profileId,deviceId,scopeKey,entityType,entityId,operation,baseVersion,payload,status,retryCount,createdAt
       ) VALUES (?,?,?,?,?,'note',?,?,?,?,'pending',0,?)`,[
@@ -305,6 +310,7 @@ async function migrateLegacyOfflineQueue(
         new Date(item.enqueuedAt).toISOString(),
       ]);
     }
+    if(marker === "complete")return;
     const pending=await tx.query<{
       id:string;scopeKey:string;workspaceId:string|null;noteId:string;userId:string;
       filename:string;mimeType:string;size:number;hash:string|null;createdAt:string;

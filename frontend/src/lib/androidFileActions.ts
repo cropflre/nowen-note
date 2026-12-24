@@ -3,6 +3,7 @@ import { Directory, Filesystem } from "@capacitor/filesystem";
 import i18n from "i18next";
 import { attachmentMediaPlugin } from "./attachmentMediaPlugin";
 import { getAccessToken } from "./authSession";
+import { isDeviceStorageFull } from "./deviceStorage";
 import { getLocalRepository, newLocalId } from "./localRepository";
 import { isAndroidNative, isHarmonyNative, MediaStoreSave as plugin, saveBlobToSystemFile } from "./nativeImageSave";
 import { extractAttachmentId, resolveAttachmentAccessUrl } from "./noteAttachmentAccessBridge";
@@ -118,9 +119,8 @@ async function prepare(request: AndroidFileRequest, content?: Promise<Blob>): Pr
 function errorCode(error: unknown): FileActionError["code"] {
   if (error instanceof FileActionError) return error.code;
   const code = (error as { code?: string } | null)?.code;
-  if (code === "NO_SPACE" || code === "NO_APP") return code;
-  // Filesystem 插件写不下时只给文字。
-  return /ENOSPC|No space left/i.test(String((error as Error | null)?.message)) ? "NO_SPACE" : "FAILED";
+  if (code === "NO_APP") return code;
+  return isDeviceStorageFull(error) ? "NO_SPACE" : "FAILED";
 }
 
 const notImplemented = (error: unknown) => {

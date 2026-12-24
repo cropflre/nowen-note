@@ -109,6 +109,7 @@ import {
 import { getLargeDocumentOriginalFormat, isLargeRichTextSafeNote } from "@/lib/largeRichTextSafeMode";
 import { is409Error, isAborted } from "@/lib/optimisticLockApi";
 import { enqueue as enqueueOfflineMutation } from "@/lib/offlineQueue";
+import { getLocalRepository } from "@/lib/localRepository";
 import { saveDraft, clearDraft, type NoteDraft } from "@/lib/draftStorage";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
@@ -863,6 +864,7 @@ function OrdinaryEditorPane({
       // 在线重载、热更新和切后台会触发此路径；常规保存失败会自行入队，
       // 因此在线时只保留草稿，避免将旧版本快照留待下次自动重放。
       if (navigator.onLine) return;
+      if (getLocalRepository()) return;
 
       try {
         enqueueOfflineMutation({

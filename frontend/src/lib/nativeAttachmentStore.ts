@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { attachmentMediaPlugin as AttachmentMedia } from "./attachmentMediaPlugin";
 import { registerNativeAttachmentUrl } from "./noteAttachmentAccessBridge";
+import { explainStorageError } from "./deviceStorage";
 import {
   Directory,
   Filesystem,
@@ -755,7 +756,7 @@ class NativeAttachmentStoreImpl implements NativeAttachmentStore {
   ) {}
 
   save(input: NativeAttachmentSaveInput): Promise<NativeAttachmentFileInfo> {
-    return this.enqueue(() => this.saveDirect(input));
+    return this.enqueue(() => this.saveDirect(input)).catch((error) => { throw explainStorageError(error); });
   }
 
   pathFor(attachmentId: string): string {
