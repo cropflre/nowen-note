@@ -197,9 +197,8 @@ export function dispatchMediaFilesToEditor(
   rememberMediaUploadDispatchFiles(files);
 
   const preserveSelection = Boolean(options?.preserveSelection && !options?.near);
-  const coords = preserveSelection
-    ? { clientX: 0, clientY: 0 }
-    : getEditorDropCoordinates(target, options?.near || null);
+  // 保留光标时编辑器不用坐标定位，但坐标仍须落在编辑器里：ProseMirror 查不到位置会直接忽略这次投放。
+  const coords = getEditorDropCoordinates(target, options?.near || null);
   const transfer = makeDataTransfer(files);
 
   let event: Event;

@@ -746,17 +746,17 @@ export default function MediaExperienceBridge() {
             <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">
               {queuePhase === "choose" ? (
                 <div className="grid grid-cols-3 gap-3">
-                  <button type="button" onClick={() => chooseFiles("gallery")} className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
+                  <button type="button" onClick={() => chooseFiles("gallery")} className="flex min-h-28 flex-col items-center justify-center gap-2 px-1 py-4 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
                     <ImageIcon size={26} className="text-accent-primary" />
                     <span className="font-medium text-tx-primary">{t("mediaSheet.gallery")}</span>
                     <span className="text-[11px] text-tx-tertiary">{t("mediaSheet.galleryHint")}</span>
                   </button>
-                  <button type="button" onClick={() => chooseFiles("camera")} className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
+                  <button type="button" onClick={() => chooseFiles("camera")} className="flex min-h-28 flex-col items-center justify-center gap-2 px-1 py-4 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
                     <Camera size={26} className="text-accent-primary" />
                     <span className="font-medium text-tx-primary">{requestedKind === "video" ? t("mediaSheet.recordVideo") : t("mediaSheet.takePhoto")}</span>
                     <span className="text-[11px] text-tx-tertiary">{t("mediaSheet.cameraHint")}</span>
                   </button>
-                  <button type="button" onClick={() => chooseFiles("files")} className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
+                  <button type="button" onClick={() => chooseFiles("files")} className="flex min-h-28 flex-col items-center justify-center gap-2 px-1 py-4 rounded-2xl border border-app-border bg-app-surface text-sm text-tx-secondary active:bg-app-hover">
                     <FolderOpen size={26} className="text-accent-primary" />
                     <span className="font-medium text-tx-primary">{t("mediaSheet.files")}</span>
                     <span className="text-[11px] text-tx-tertiary">{t("mediaSheet.filesHint")}</span>
@@ -850,14 +850,14 @@ export default function MediaExperienceBridge() {
               <button type="button" onClick={() => setActiveVideo(null)} className="rounded-lg p-2 text-tx-tertiary active:bg-app-hover"><X size={18} /></button>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <button type="button" onClick={() => { activeVideo.video.paused ? void activeVideo.video.play() : activeVideo.video.pause(); setVideoVersion((value) => value + 1); }} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover">
+              <button type="button" onClick={() => { if (activeVideo.video.paused) void activeVideo.video.play(); else activeVideo.video.pause(); setVideoVersion((value) => value + 1); }} className="flex min-h-16 flex-col items-center justify-center gap-1 py-2.5 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover">
                 {activeVideo.video.paused ? <Play size={19} /> : <Pause size={19} />} {activeVideo.video.paused ? t("mediaSheet.play") : t("mediaSheet.pause")}
               </button>
-              <button type="button" onClick={() => void requestVideoFullscreen(activeVideo.video)} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Maximize2 size={19} /> {t("mediaSheet.fullscreen")}</button>
-              <button type="button" onClick={replaceActiveVideo} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><RotateCcw size={19} /> {t("mediaSheet.replace")}</button>
-              <button type="button" onClick={() => triggerVideoDownload(activeVideo.video, activeVideo.wrapper)} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Download size={19} /> {t("mediaSheet.download")}</button>
-              <button type="button" onClick={() => { void copyText(sourceForVideo(activeVideo.video, activeVideo.wrapper)).then((ok) => toast[ok ? "success" : "error"](t(ok ? "mediaSheet.linkCopied" : "mediaSheet.copyFailed"))); }} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Clipboard size={19} /> {t("mediaSheet.copyLink")}</button>
-              <button type="button" onClick={() => void deleteActiveVideo()} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-red-500/25 bg-red-500/5 text-xs text-red-500 active:bg-red-500/10"><Trash2 size={19} /> {t("mediaSheet.delete")}</button>
+              <button type="button" onClick={() => void requestVideoFullscreen(activeVideo.video)} className="flex min-h-16 flex-col items-center justify-center gap-1 py-2.5 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Maximize2 size={19} /> {t("mediaSheet.fullscreen")}</button>
+              <button type="button" onClick={replaceActiveVideo} className="flex min-h-16 flex-col items-center justify-center gap-1 py-2.5 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><RotateCcw size={19} /> {t("mediaSheet.replace")}</button>
+              <button type="button" onClick={() => triggerVideoDownload(activeVideo.video, activeVideo.wrapper)} className="flex min-h-16 flex-col items-center justify-center gap-1 py-2.5 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Download size={19} /> {t("mediaSheet.download")}</button>
+              <button type="button" onClick={() => { void copyText(sourceForVideo(activeVideo.video, activeVideo.wrapper)).then((ok) => toast[ok ? "success" : "error"](t(ok ? "mediaSheet.linkCopied" : "mediaSheet.copyFailed"))); }} className="flex min-h-16 flex-col items-center justify-center gap-1 py-2.5 rounded-xl border border-app-border bg-app-surface text-xs text-tx-secondary active:bg-app-hover"><Clipboard size={19} /> {t("mediaSheet.copyLink")}</button>
+              <button type="button" onClick={() => void deleteActiveVideo()} className="flex min-h-16 flex-col items-center justify-center gap-1 py-2.5 rounded-xl border border-red-500/25 bg-red-500/5 text-xs text-red-500 active:bg-red-500/10"><Trash2 size={19} /> {t("mediaSheet.delete")}</button>
             </div>
           </section>
         </div>

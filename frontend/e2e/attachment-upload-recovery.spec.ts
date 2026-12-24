@@ -64,3 +64,40 @@ for (const format of ["tiptap-json", "markdown"] as const) {
     });
   }
 }
+
+test.describe("手机", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  for (const format of ["tiptap-json", "markdown"] as const) {
+    test(`${format}: 从“插入图片与视频”面板选的图片插进光标所在处`, async ({ page, request }) => {
+      const login = await request.post("/api/auth/login", { data: { username: "assets_qa", password: "assets-qa-only-password" } });
+      const account = await login.json();
+      const headers = { Authorization: `Bearer ${account.token}` };
+      const noteResponse = await request.post("/api/notes", { headers, data: {
+        notebookId: "assets-qa-notebook", title: `手机插图 ${format}`, contentFormat: format,
+        content: format === "markdown" ? "第一段\n\n第二段\n" : JSON.stringify({ type: "doc", content: ["第一段", "第二段"].map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })) }),
+      } });
+      const note = await noteResponse.json();
+      await page.addInitScript((tokens) => {
+        localStorage.setItem("nowen-token", tokens.token);
+        localStorage.setItem("nowen-refresh-token", tokens.refreshToken);
+        localStorage.setItem("i18nextLng", "zh-CN");
+        localStorage.setItem("nowen-seen-version", tokens.version);
+      }, { ...account, version: JSON.parse(fs.readFileSync("../package.json", "utf8")).version });
+      await page.goto(`/notes/${note.id}`);
+      const editor = page.locator(format === "markdown" ? '.cm-content[contenteditable="true"]' : '.tiptap[contenteditable="true"]').filter({ visible: true });
+      await editor.getByText("第一段").click();
+      await page.getByRole("button", { name: "插入图片", exact: true }).filter({ visible: true }).click();
+      const chooser = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: /^选择文件/ }).click();
+      await (await chooser).setFiles("public/apple-touch-icon.png");
+      await page.getByRole("button", { name: "插入 1 项" }).click();
+      await expect(page.getByText("插入图片与视频")).toBeHidden();
+      const saved = async () => String((await (await request.get(`/api/notes/${note.id}`, { headers })).json()).content);
+      await expect.poll(saved).toMatch(/\/api\/attachments\//);
+      const content = await saved();
+      expect(content.indexOf("/api/attachments/")).toBeLessThan(content.indexOf("第二段"));
+      expect(content.indexOf("/api/attachments/")).toBeGreaterThan(content.indexOf("第一段"));
+    });
+  }
+});

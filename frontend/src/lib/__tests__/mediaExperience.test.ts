@@ -37,6 +37,25 @@ describe("mobile media experience helpers", () => {
     expect(url).toContain("exp=1");
   });
 
+  it("从面板插入时投放坐标也落在编辑器里，否则富文本编辑器会忽略整次投放", () => {
+    const editorDom = document.createElement("div");
+    editorDom.className = "ProseMirror";
+    editorDom.setAttribute("contenteditable", "true");
+    editorDom.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: 212, width: 380, height: 229 });
+    document.body.appendChild(editorDom);
+    let point = { x: 0, y: 0 };
+    editorDom.addEventListener("drop", (event) => { point = { x: (event as DragEvent).clientX, y: (event as DragEvent).clientY }; });
+    try {
+      dispatchMediaFilesToEditor([new File(["img"], "photo.png", { type: "image/png" })], { target: editorDom, preserveSelection: true });
+      expect(point.x).toBeGreaterThan(16);
+      expect(point.x).toBeLessThan(396);
+      expect(point.y).toBeGreaterThan(212);
+      expect(point.y).toBeLessThan(441);
+    } finally {
+      editorDom.remove();
+    }
+  });
+
   it("marks toolbar media dispatches with preserveSelection and notifies anchor capture/release", () => {
     const editorDom = document.createElement("div");
     editorDom.className = "ProseMirror";
