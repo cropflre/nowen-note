@@ -30,8 +30,9 @@ vi.mock("../api", () => ({ getBaseUrl: () => "https://nas.example.test/api", api
 
 const originalClick = HTMLAnchorElement.prototype.click;
 const originalFetch = window.fetch;
-const contents = new Map<string, Blob>();
+const originalUrls = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
 const localReads = vi.fn();
+let addresses = 0;
 const flush = () => vi.waitFor(() => expect(mocks.toast.success.mock.calls.length + mocks.toast.error.mock.calls.length).toBeGreaterThan(0));
 const link = (href: string, download?: string, attached = true) => {
   const anchor = document.createElement("a");
@@ -41,25 +42,31 @@ const link = (href: string, download?: string, attached = true) => {
   return anchor;
 };
 
+// jsdom 没有这两个方法。每次安装都在上一次的基础上再包一层，所以只在这里设一次。
+URL.createObjectURL = () => `blob:https://localhost/${++addresses}`;
+URL.revokeObjectURL = () => undefined;
+
 beforeEach(async () => {
   vi.resetModules();
   HTMLAnchorElement.prototype.click = originalClick;
+  delete (HTMLAnchorElement.prototype as Partial<HTMLAnchorElement>).dispatchEvent;
   document.body.innerHTML = "";
-  mocks.android = true; mocks.writes.length = 0; mocks.deleted.length = 0; contents.clear();
+  mocks.android = true; mocks.writes.length = 0; mocks.deleted.length = 0;
   for (const mock of [mocks.save, mocks.open, mocks.share, mocks.openUri, mocks.legacySave, mocks.prepare, mocks.staged, mocks.getFile, localReads, ...Object.values(mocks.toast)]) mock.mockReset();
   mocks.save.mockResolvedValue({ success: true, canceled: false, uri: "content://downloads/1", mimeType: "application/zip" });
   mocks.openUri.mockResolvedValue({ success: true });
-  window.fetch = (async (input: RequestInfo | URL) => {
-    const blob = contents.get(String(input));
-    if (!blob) { localReads(String(input)); throw new Error("unexpected fetch"); }
-    return { ok: true, blob: async () => blob } as Response;
-  }) as typeof fetch;
+  // 应用页面的安全策略里 connect-src 不含 blob: 和 data:，真实环境里读取它们一定失败。
+  window.fetch = (async (input: RequestInfo | URL) => { localReads(String(input)); throw new TypeError("Failed to fetch"); }) as typeof fetch;
   const access = await import("../noteAttachmentAccessBridge");
   access.registerNativeAttachmentUrl(ID, LOCAL);
 });
-afterAll(() => { HTMLAnchorElement.prototype.click = originalClick; window.fetch = originalFetch; });
+afterAll(() => {
+  HTMLAnchorElement.prototype.click = originalClick; window.fetch = originalFetch;
+  URL.createObjectURL = originalUrls.create; URL.revokeObjectURL = originalUrls.revoke;
+});
 
 const install = async () => (await import("../androidDownloadBridge")).installAndroidDownloadBridge();
+const savedText = () => new TextDecoder().decode(Uint8Array.from(mocks.writes.map((part) => atob(part.data)).join(""), (char) => char.charCodeAt(0)));
 
 // 每次安装都会往 document 加监听；旧实例的监听会先接管，所以下面的断言只看原生调用，不看实例。
 describe("安卓下载接管", () => {
@@ -85,12 +92,50 @@ describe("安卓下载接管", () => {
 
   it("没挂到页面上的 blob 链接也接管，每次写 1MB，用完删除临时文件", async () => {
     await install();
-    contents.set("blob:https://localhost/export", new Blob([new Uint8Array(2.5 * 1024 * 1024)]));
-    link("blob:https://localhost/export", "笔记.pdf", false).click();
+    link(URL.createObjectURL(new Blob([new Uint8Array(2.5 * 1024 * 1024)])), "笔记.pdf", false).click();
     await flush();
     expect(mocks.writes.map((part) => atob(part.data).length)).toEqual([1024 * 1024, 1024 * 1024, 0.5 * 1024 * 1024]);
     expect(mocks.save.mock.calls[0][0]).toMatchObject({ displayName: "笔记.pdf", path: expect.stringContaining("/cache/downloads/") });
     expect(mocks.deleted).toEqual([mocks.writes[0].path]);
+  });
+
+  it("页面里生成的文件不靠读取地址取内容，点击后马上释放地址也能存下来", async () => {
+    await install();
+    const url = URL.createObjectURL(new Blob(["姓名,金额\n小明,3"], { type: "text/csv" }));
+    link(url, "流水.csv").click();
+    URL.revokeObjectURL(url);
+    await flush();
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ displayName: "流水.csv", mimeType: "text/csv" });
+    expect(savedText()).toBe("姓名,金额\n小明,3");
+    expect(localReads).not.toHaveBeenCalled();
+  });
+
+  it("file-saver 直接给没挂到页面的链接派发点击，也能存下来", async () => {
+    await install();
+    const { saveAs } = await import("file-saver");
+    saveAs(new Blob(["# 标题"], { type: "text/markdown;charset=utf-8" }), "笔记.md");
+    await flush();
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ displayName: "笔记.md" });
+    expect(savedText()).toBe("# 标题");
+  });
+
+  it("data: 地址直接解码保存", async () => {
+    await install();
+    link(`data:text/plain;charset=utf-8,${encodeURIComponent("恢复码 100%")}`, "恢复码.txt").click();
+    await flush();
+    expect(savedText()).toBe("恢复码 100%");
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ displayName: "恢复码.txt" });
+  });
+
+  it("地址对应的内容已经释放时说明失败，不当成保存成功", async () => {
+    await install();
+    const url = URL.createObjectURL(new Blob(["x"]));
+    URL.revokeObjectURL(url);
+    link(url, "a.txt").click();
+    await flush();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.toast.error.mock.calls[0][0]).toBe("androidFiles.FAILED");
   });
 
   it("同一个文件正在保存时，重复点击只存一次", async () => {
@@ -108,8 +153,7 @@ describe("安卓下载接管", () => {
   it("接管后不会再触发导出文件的服务器中转", async () => {
     await install();
     (await import("../reliableExportDownloadBridge")).installReliableExportDownloadBridge();
-    contents.set("blob:https://localhost/md", new Blob(["# 标题"]));
-    link("blob:https://localhost/md", "笔记.md").click();
+    link(URL.createObjectURL(new Blob(["# 标题"])), "笔记.md").click();
     await flush();
     expect(mocks.save).toHaveBeenCalledTimes(1);
     expect(mocks.staged).not.toHaveBeenCalled();
