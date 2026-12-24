@@ -62,6 +62,20 @@ describe("simple AI connection flow", () => {
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.copy).not.toHaveBeenCalled();
   });
+  it("guides Gemini OAuth without minting a PAT or claiming a connection", async () => {
+    await render({ ...status, geminiConfigured: false }); await selectClient("Gemini");
+    expect(host.textContent).toContain("NOWEN_MCP_GEMINI_REDIRECT_URI");
+    expect(host.querySelector<HTMLInputElement>('input[type="url"]')!.value).toBe(status.publicUrl);
+    expect(host.querySelector("a")!.href).toBe("https://gemini.google.com/");
+    expect(button("连接")).toBeUndefined();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.copy).not.toHaveBeenCalled();
+  });
+  it("shows Gemini callback readiness without exposing the callback value", async () => {
+    await render({ ...status, geminiConfigured: true }); await selectClient("Gemini");
+    expect(host.textContent).toContain("Gemini 回调已配置");
+    expect(host.textContent).not.toContain("NOWEN_MCP_GEMINI_REDIRECT_URI");
+  });
   it.each([
     ["zh-CN", "MCP 服务器地址"],
     ["zh-TW", "MCP 伺服器網址"],
@@ -295,13 +309,17 @@ describe("simple AI connection flow", () => {
     const { McpConnectionError } = await import("@/lib/mcpConnections");
     mocks.probe
       .mockRejectedValueOnce(new McpConnectionError("crossOriginBlocked", "跨源拦截"))
-      .mockResolvedValueOnce({ mode: "server" });
+      .mockResolvedValueOnce({ mode: "server", protocolVersion: "2025-03-26", toolCount: 162 });
     await render(); await click("连接");
     expect(host.querySelector('[role="alert"]')!.textContent).toContain("当前页面地址与 AI 接入地址不同");
     expect(button("复制给 Claude Code").disabled).toBe(true);
     await click("重试");
     expect(host.textContent).toContain("准备好了");
     expect(host.textContent).toContain(status.publicUrl);
+    expect(host.textContent).toContain("2025-03-26");
+    expect(host.textContent).toContain("162");
+    expect(host.textContent).toContain("仍需在 AI 客户端实际调用确认");
+    expect(button("重新检查")).toBeDefined();
     expect(button("复制给 Claude Code").disabled).toBe(false);
   });
   it("retains a connection on revocation failure and removes its handoff only after revocation succeeds", async () => {

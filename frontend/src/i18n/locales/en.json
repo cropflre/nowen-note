@@ -10396,7 +10396,13 @@
       "enable": "Enable MCP server",
       "enableWrite": "Enable MCP writes for all connections with write permission",
       "manage": "ChatGPT connection settings",
-      "save": "Save MCP server settings"
+      "save": "Save MCP server settings",
+      "extendedRead": "Extended read-only access (optional): search and read structured blocks and backlinks in selected notebooks. No additional editing, tag library, attachment library or other business data access.",
+      "geminiManage": "Gemini connection settings",
+      "geminiSetup": "Add a custom MCP in Gemini connected apps, enter the HTTPS URL below, and choose OAuth dynamic client registration.",
+      "geminiNotConfigured": "Gemini callback is not configured. An administrator must set NOWEN_MCP_GEMINI_REDIRECT_URI to the complete callback URI from Gemini and restart the service. Do not supply a token or password.",
+      "geminiConfigured": "Gemini callback is configured; finish authorization in the client.",
+      "geminiHttps": "Gemini requires /mcp at the root of an HTTPS domain."
     },
     "description": "Let AI find, organize and edit your notes.",
     "checking": "Checking the connection service…",
@@ -10484,6 +10490,13 @@
       "invalidExpiry": "Enter a valid whole number of days, or leave it empty to never expire.",
       "credentialMissing": "No connection credential was returned. Check it in token management and retry.",
       "crossOriginBlocked": "The browser blocked the check because this page's address differs from the AI connection address. Open Nowen Note from that domain and retry."
+    },
+    "probeSummary": "Protocol {{version}} · {{count}} advertised tools (not all necessarily authorized)",
+    "probeClientPending": "This checks only the Nowen service and notebook grants. Confirm by calling a tool from your AI client.",
+    "probeStage": {
+      "initialize": "Protocol handshake",
+      "tools": "Tool catalog",
+      "grant": "Notebook authorization"
     }
   },
   "preferences": {

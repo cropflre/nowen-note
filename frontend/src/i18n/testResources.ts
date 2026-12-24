@@ -1,10 +1,6 @@
-// Used only by Vitest's synchronous fixtures. The production build eliminates this module.
-import zhCN from "./locales/zh-CN.json";
-import zhTW from "./locales/zh-TW.json";
-import en from "./locales/en.json";
-import ja from "./locales/ja.json";
-import ko from "./locales/ko.json";
-export const testResources = {
-  "zh-CN": { translation: zhCN }, "zh-TW": { translation: zhTW },
-  en: { translation: en }, ja: { translation: ja }, ko: { translation: ko },
-};
+import type { Resource } from "i18next";
+
+// The normal app graph imports this empty shim, so Rollup never parses the five
+// aggregate dictionaries. Vitest's exact resolver alias supplies synchronous
+// fixtures instead; MODE=test remains a test-only runtime contract.
+export const testResources: Resource = {};

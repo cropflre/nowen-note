@@ -26,6 +26,28 @@ function reactFlowWithoutBigInt(): Plugin {
   }
 }
 
+/**
+ * The aggregate locale JSON files are compatibility/test fixtures only.
+ * Detect accidental imports before rendering chunks as tree shaking happens
+ * too late to avoid their parse/AST memory costs.
+ */
+function productionLocaleGraphGuard(): Plugin {
+  return {
+    name: "nowen:production-locale-graph-guard",
+    apply: "build",
+    buildEnd(error) {
+      if (error) return
+      for (const id of this.getModuleIds()) {
+        const normalized = id.replace(/\\/g, "/").split("?")[0]
+        if (/\/src\/i18n\/testResources\.fixture\.ts$/.test(normalized) ||
+            /\/src\/i18n\/locales\/(zh-CN|zh-TW|en|ja|ko)\.json$/.test(normalized)) {
+          this.error("Test-only aggregate locale entered production module graph: " + normalized)
+        }
+      }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => ({
   // Electron 远端/API-only 模式会直接加载打包后的 frontend/dist/index.html。
   // 使用相对 base，确保 file:// 下 /assets 不会解析到磁盘根目录。
@@ -34,6 +56,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     reactFlowWithoutBigInt(),
+    productionLocaleGraphGuard(),
     { name: "nowen:boot-locales", transformIndexHtml: inlineBootLocales },
   ],
   define: {

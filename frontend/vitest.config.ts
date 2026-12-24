@@ -13,6 +13,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^\.\/testResources$/,
+        replacement: path.resolve(__dirname, "./src/i18n/testResources.fixture.ts"),
+      },
+      {
         find: /^@\/components\/VideoExtension$/,
         replacement: path.resolve(__dirname, "./src/components/VideoExtensionRuntime.tsx"),
       },

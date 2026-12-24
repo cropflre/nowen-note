@@ -16,7 +16,13 @@
       "enable": "啟用 MCP 服務",
       "enableWrite": "允許 MCP 寫入（影響所有已獲寫入授權的連線）",
       "manage": "ChatGPT 連線設定",
-      "save": "儲存 MCP 服務設定"
+      "save": "儲存 MCP 服務設定",
+      "extendedRead": "擴充唯讀功能（選用）：搜尋、讀取所選筆記本中的結構化區塊及其反向連結。不額外授權修改、標籤庫、附件庫或其他業務資料。",
+      "geminiManage": "Gemini 連線設定",
+      "geminiSetup": "在 Gemini 關聯應用程式中新增自訂 MCP，填寫下方 HTTPS 位址，選擇 OAuth 動態用戶端註冊。",
+      "geminiNotConfigured": "Gemini 回呼尚未設定。管理員須將 Gemini 提供的完整回呼 URI 設為 NOWEN_MCP_GEMINI_REDIRECT_URI 並重新啟動服務；不要提供權杖或密碼。",
+      "geminiConfigured": "Gemini 回呼已設定；仍須在用戶端完成授權。",
+      "geminiHttps": "Gemini 需要 HTTPS 網域根路徑下的 /mcp 服務。"
     },
     "description": "讓 AI 幫你查詢、整理和編輯筆記。",
     "checking": "正在檢查連線服務…",
@@ -104,6 +110,13 @@
       "invalidExpiry": "有效期請填寫有效的正整數天數，留空為永久",
       "credentialMissing": "未能獲取連線授權，請在授權管理中檢查後重試",
       "crossOriginBlocked": "目前頁面位址與 AI 接入位址不同，瀏覽器攔截了跨位址檢測。請改用 AI 接入位址所在網域開啟頁面後重試。"
+    },
+    "probeSummary": "協定 {{version}} · 工具目錄 {{count}} 項（不代表全部已授權）",
+    "probeClientPending": "此處只驗證 Nowen 服務及筆記本授權，仍須在 AI 用戶端實際呼叫確認。",
+    "probeStage": {
+      "initialize": "協定交握",
+      "tools": "工具目錄",
+      "grant": "筆記本授權"
     }
   }
 }

@@ -10396,7 +10396,13 @@
       "enable": "启用 MCP 服务",
       "enableWrite": "允许 MCP 写入（影响所有已获写入授权的连接）",
       "manage": "ChatGPT 连接设置",
-      "save": "保存 MCP 服务设置"
+      "save": "保存 MCP 服务设置",
+      "extendedRead": "扩展只读能力（可选）：搜索、读取所选笔记本中的结构化块及其反向链接。不额外授权修改、标签库、附件库或其他业务数据。",
+      "geminiManage": "Gemini 连接设置",
+      "geminiSetup": "在 Gemini 关联应用中添加自定义 MCP，填写下方 HTTPS 地址，选择 OAuth 动态客户端注册。",
+      "geminiNotConfigured": "Gemini 回调尚未配置。管理员需要将 Gemini 提供的完整回调 URI 设置为 NOWEN_MCP_GEMINI_REDIRECT_URI 并重启服务；不要提供 Token 或密码。",
+      "geminiConfigured": "Gemini 回调已配置；仍需在客户端完成授权。",
+      "geminiHttps": "Gemini 需要使用 HTTPS 域名根路径下的 /mcp 服务。"
     },
     "description": "让 AI 帮你查找、整理和编辑笔记。",
     "checking": "正在检查连接服务…",
@@ -10484,6 +10490,13 @@
       "invalidExpiry": "有效期请填写有效的正整数天数，留空为永久",
       "credentialMissing": "未能获取连接授权，请在授权管理中检查后重试",
       "crossOriginBlocked": "当前页面地址与 AI 接入地址不同，浏览器拦截了跨地址检测。请改用 AI 接入地址所在域名打开页面后重试。"
+    },
+    "probeSummary": "协议 {{version}} · 工具目录 {{count}} 项（不代表全部已授权）",
+    "probeClientPending": "这里只验证 Nowen 服务和笔记本授权，仍需在 AI 客户端实际调用确认。",
+    "probeStage": {
+      "initialize": "协议握手",
+      "tools": "工具目录",
+      "grant": "笔记本授权"
     }
   },
   "preferences": {

@@ -10396,7 +10396,13 @@
       "enable": "MCPサーバーを有効にする",
       "enableWrite": "すべての書き込み許可を持つ接続に対してMCP書き込みを有効にする",
       "manage": "ChatGPTの接続設定",
-      "save": "MCPサーバーの保存設定"
+      "save": "MCPサーバーの保存設定",
+      "extendedRead": "拡張読み取り専用アクセス（任意）：選択したノートブック内の構造化ブロックとバックリンクを検索・閲覧できます。編集、タグ一覧、添付ファイル一覧、その他のデータへの権限は追加されません。",
+      "geminiManage": "Gemini 接続設定",
+      "geminiSetup": "Gemini の接続済みアプリでカスタム MCP を追加し、下の HTTPS URL を入力して OAuth 動的クライアント登録を選択します。",
+      "geminiNotConfigured": "Gemini のコールバックは未設定です。管理者は Gemini が提示した完全なコールバック URI を NOWEN_MCP_GEMINI_REDIRECT_URI に設定し、サービスを再起動してください。トークンやパスワードは不要です。",
+      "geminiConfigured": "Gemini のコールバックは設定済みです。クライアント側で認可を完了してください。",
+      "geminiHttps": "Gemini には HTTPS ドメインのルートにある /mcp が必要です。"
     },
     "description": "AIがあなたのノートを検索・整理・編集します。",
     "checking": "接続サービスの確認中…",
@@ -10484,6 +10490,13 @@
       "invalidExpiry": "有効な日数の整数を入力してください。空欄のままにする場合、期限が切れません。",
       "credentialMissing": "接続資格が返却されませんでした。トークン管理で確認し、再試行してください。",
       "crossOriginBlocked": "このページのアドレスと AI 接続先が異なるため、ブラウザーがクロスオリジン確認をブロックしました。AI 接続先のドメインからページを開いて再試行してください。"
+    },
+    "probeSummary": "プロトコル {{version}} · カタログ {{count}} 件（すべてが許可済みとは限りません）",
+    "probeClientPending": "ここでは Nowen サービスとノートブックの権限のみを確認します。AI クライアントからツールを実行して確認してください。",
+    "probeStage": {
+      "initialize": "プロトコルのハンドシェイク",
+      "tools": "ツールカタログ",
+      "grant": "ノートブックの権限"
     }
   },
   "preferences": {

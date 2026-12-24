@@ -16,7 +16,13 @@
       "enable": "MCP 서버 활성화",
       "enableWrite": "작성 권한이 있는 모든 연결에 MCP 작성 기능 활성화",
       "manage": "ChatGPT 연결 설정",
-      "save": "MCP 서버 설정 저장"
+      "save": "MCP 서버 설정 저장",
+      "extendedRead": "확장 읽기 전용 액세스(선택): 선택한 노트북의 구조화된 블록과 역방향 링크를 검색하고 읽습니다. 편집, 태그 라이브러리, 첨부 파일 라이브러리 등의 권한은 추가되지 않습니다.",
+      "geminiManage": "Gemini 연결 설정",
+      "geminiSetup": "Gemini의 연결된 앱에서 맞춤 MCP를 추가하고 아래 HTTPS 주소를 입력한 후 OAuth 동적 클라이언트 등록을 선택합니다.",
+      "geminiNotConfigured": "Gemini 콜백이 설정되지 않았습니다. 관리자가 Gemini의 전체 콜백 URI를 NOWEN_MCP_GEMINI_REDIRECT_URI로 설정하고 서비스를 다시 시작해야 합니다. 토큰이나 비밀번호는 제공하지 마세요.",
+      "geminiConfigured": "Gemini 콜백이 설정되었습니다. 클라이언트에서 승인을 완료하세요.",
+      "geminiHttps": "Gemini에는 HTTPS 도메인 루트의 /mcp 서비스가 필요합니다."
     },
     "description": "AI가 노트를 찾아, 정리하고 편집해 드립니다.",
     "checking": "연결 서비스 확인 중…",
@@ -104,6 +110,13 @@
       "invalidExpiry": "유효한 일수를 입력하거나 만료되지 않도록 빈 값으로 남기세요.",
       "credentialMissing": "연결 인증 정보가 반환되지 않았습니다. 토큰 관리에서 확인 후 다시 시도하세요.",
       "crossOriginBlocked": "현재 페이지 주소와 AI 연결 주소가 달라 브라우저가 교차 출처 확인을 차단했습니다. AI 연결 주소의 도메인으로 페이지를 열어 다시 시도하세요."
+    },
+    "probeSummary": "프로토콜 {{version}} · 도구 목록 {{count}}개(모두 승인된 것은 아님)",
+    "probeClientPending": "여기서는 Nowen 서비스 및 노트북 권한만 확인합니다. AI 클라이언트에서 실제 도구를 호출하여 확인하세요.",
+    "probeStage": {
+      "initialize": "프로토콜 핸드셰이크",
+      "tools": "도구 목록",
+      "grant": "노트북 권한"
     }
   }
 }

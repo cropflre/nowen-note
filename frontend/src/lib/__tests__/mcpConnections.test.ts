@@ -149,12 +149,13 @@ describe("AI connection handoff", () => {
     expect(mocks.request).toHaveBeenCalledTimes(1);
   });
   it("checks the actual authorized notebook tool before reporting a connection ready", async () => {
-    const http = vi.fn().mockResolvedValueOnce(Response.json({ result: { serverInfo: { name: "nowen-note" } } }))
+    const http = vi.fn().mockResolvedValueOnce(Response.json({ result: { protocolVersion: "2025-03-26", serverInfo: { name: "nowen-note" } } }))
       .mockResolvedValueOnce(Response.json({ result: { tools: [{ name: "nowen_list_notebooks" }] } }))
       .mockResolvedValueOnce(Response.json({ result: { content: [{ type: "text", text: "[]" }] } }));
     vi.stubGlobal("fetch", http);
     try {
-      await createMcpConnectionSession().probe(connection, new AbortController().signal);
+      const result = await createMcpConnectionSession().probe(connection, new AbortController().signal);
+      expect(result).toEqual({ mode: "direct", protocolVersion: "2025-03-26", toolCount: 1 });
       expect(http.mock.calls.map(call => JSON.parse(call[1].body).method)).toEqual(["initialize", "tools/list", "tools/call"]);
       expect(JSON.parse(http.mock.calls[2][1].body).params.name).toBe("nowen_list_notebooks");
       expect(http.mock.calls[0][1].redirect).toBe("error");
@@ -180,12 +181,12 @@ describe("AI connection handoff", () => {
   });
   it("uses the same-origin server probe when the active API origin differs from the MCP publicUrl origin", async () => {
     mocks.apiBase = "http://192.168.1.1:3001/api";
-    mocks.request.mockResolvedValueOnce(Response.json({ ok: true, mode: "server", publicUrl: "https://nas.nowen.cn/mcp" }));
+    mocks.request.mockResolvedValueOnce(Response.json({ ok: true, mode: "server", publicUrl: "https://nas.nowen.cn/mcp", protocolVersion: "2025-03-26", toolCount: 162 }));
     const http = vi.fn();
     vi.stubGlobal("fetch", http);
     try {
       const result = await createMcpConnectionSession().probe({ ...connection, url: "https://nas.nowen.cn/mcp" }, new AbortController().signal);
-      expect(result).toEqual({ mode: "server" });
+      expect(result).toEqual({ mode: "server", protocolVersion: "2025-03-26", toolCount: 162 });
       expect(http).not.toHaveBeenCalled();
       expect(mocks.request).toHaveBeenCalledWith(
         "http://192.168.1.1:3001/api/mcp/probe",
@@ -198,10 +199,19 @@ describe("AI connection handoff", () => {
       );
     } finally { vi.unstubAllGlobals(); }
   });
+  it("rejects a 200 proxy page or a stale server probe target rather than reporting ready", async () => {
+    mocks.apiBase = "http://192.168.1.1:3001/api";
+    mocks.request.mockResolvedValueOnce(new Response("<html>login</html>", { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ ok: true, mode: "server", publicUrl: "https://different.test/mcp" }));
+    const session = createMcpConnectionSession();
+    const target = { ...connection, url: "https://nas.nowen.cn/mcp" };
+    await expect(session.probe(target, new AbortController().signal)).rejects.toMatchObject({ code: "probeFailed" });
+    await expect(session.probe(target, new AbortController().signal)).rejects.toMatchObject({ code: "invalidAddress" });
+  });
   it("maps legacy 404 and structured server probe errors into actionable error codes", async () => {
     mocks.apiBase = "http://192.168.1.1:3001/api";
     mocks.request.mockResolvedValueOnce(Response.json({ error: "Not Found" }, { status: 404 }))
-      .mockResolvedValueOnce(Response.json({ error: "授权未通过", code: "grantCheckFailed" }, { status: 422 }));
+      .mockResolvedValueOnce(Response.json({ error: "raw private details", code: "grantCheckFailed", stage: "grant" }, { status: 422 }));
     const session = createMcpConnectionSession();
     const target = { ...connection, url: "https://nas.nowen.cn/mcp" };
     const blocked = await session.probe(target, new AbortController().signal).catch(err => err);
@@ -210,6 +220,8 @@ describe("AI connection handoff", () => {
     const denied = await session.probe(target, new AbortController().signal).catch(err => err);
     expect(denied).toBeInstanceOf(McpConnectionError);
     expect((denied as McpConnectionError).code).toBe("grantCheckFailed");
+    expect((denied as McpConnectionError).stage).toBe("grant");
+    expect((denied as McpConnectionError).message).not.toContain("raw private details");
   });
 });
 
