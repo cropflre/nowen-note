@@ -165,6 +165,39 @@ describe("async editor insertion anchors", () => {
     expect(items).toEqual(["/a.png", "/b.png", "/c.png", " world"]);
   });
 
+  it.each([
+    ["earlier text changed", ["甲甲甲", "乙", "丙"], "甲甲甲|乙"],
+    ["later text changed", ["甲", "乙", "丙丙", "丁"], "甲|乙"],
+    ["text was added in front of it", ["甲", "新乙", "丙"], "甲|新乙"],
+    ["text was added right behind it", ["甲", "乙新", "丙"], "甲|乙"],
+    ["a paragraph was removed before it", ["乙", "丙"], "乙"],
+    ["only its own paragraph is left", ["乙"], "乙"],
+    ["nothing changed", ["甲", "乙", "丙"], "甲|乙"],
+  ])("finds the place again when another device's version replaces the whole note: %s", (_name, texts, expected) => {
+    const make = (paragraphs: string[]) => schema.node("doc", null, paragraphs.map((text) => schema.node("paragraph", null, schema.text(text))));
+    const doc = make(["甲", "乙", "丙"]);
+    const end = doc.child(0).nodeSize + doc.child(1).nodeSize - 1; // “乙”后面
+    const state = EditorState.create({ doc, selection: TextSelection.create(doc, end) });
+    const waiting = captureAsyncInsertAnchor({ state });
+    const held: AsyncInsertAnchor = { ...waiting, held: true };
+    const replacement = state.tr.replaceWith(0, doc.content.size, make(texts).content);
+    mapAsyncInsertAnchors([waiting, held], replacement);
+    for (const anchor of [waiting, held]) {
+      expect(anchor.from).toBe(anchor.to);
+      expect(replacement.doc.textBetween(0, anchor.from, "|")).toBe(expected);
+      expect(replacement.doc.resolve(anchor.from).parent.type.name).toBe("paragraph");
+    }
+  });
+
+  it("keeps a held place in front of text typed at the same spot", () => {
+    const doc = schema.node("doc", null, [schema.node("paragraph", null, schema.text("前后"))]);
+    const state = EditorState.create({ doc, selection: TextSelection.create(doc, 2) });
+    const waiting = captureAsyncInsertAnchor({ state });
+    const held: AsyncInsertAnchor = { ...waiting, held: true };
+    mapAsyncInsertAnchors([waiting, held], state.tr.insertText("中间", 2));
+    expect([waiting.from, held.from, held.to]).toEqual([4, 2, 2]);
+  });
+
   it("keeps consecutive multi-image batches strictly ordered at the cursor", () => {
     const doc = schema.node("doc", null, [
       schema.node("paragraph", null, schema.text("prefix")),

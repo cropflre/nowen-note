@@ -26,7 +26,7 @@ export function installAttachmentUploadPolicyBridge(): void {
   flagged[INSTALL_FLAG] = true;
 
   const nativeUpload = api.attachments.upload.bind(api.attachments);
-  api.attachments.upload = (async (noteId: string, file: File) => {
+  api.attachments.upload = (async (noteId: string, file: File, options?: { signal?: AbortSignal }) => {
     const policy = await loadAttachmentUploadPolicy();
     const validation = validateAttachmentSize(file.size, policy);
     if (!validation.ok) {
@@ -40,7 +40,7 @@ export function installAttachmentUploadPolicyBridge(): void {
     }
 
     try {
-      return await nativeUpload(noteId, file);
+      return await nativeUpload(noteId, file, options);
     } catch (error) {
       if (error instanceof UploadRequestError && error.code === "ATTACHMENT_TOO_LARGE") {
         // New servers return maxSizeBytes. When talking to an older server whose policy endpoint

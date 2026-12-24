@@ -1,14 +1,16 @@
 import { getBaseUrl, getServerUrl } from "./api";
 import { fetchWithAuthRefresh, getAccessToken } from "./authSession";
 import { isDesktop } from "./desktopBridge";
+import { getFailedUploads } from "./failedUploads";
 import { createHttpRequestError } from "./httpError";
 import { getOfflineStorageStats, isReady as isLocalStoreReady } from "./localStore";
 import { isAndroidNativeRuntime, isMobileLocalMode } from "./mobileLocalMode";
-import { getFailedQueueItems, getQueueLength } from "./offlineQueue";
+import { getFailedQueueItems, getQueue, getQueueLength } from "./offlineQueue";
 import { getResolvedApiBaseUrl, isLoopbackServerHostname } from "./serverUrl";
 import { getLastSyncAt, getSyncSummary } from "./syncEngine";
 import { fetchSyncDiagnostics, fetchSyncSettings, type PersonalAttachmentDiagnostics } from "./syncLocalApi";
 import { sanitizeAttachmentDiagnostics } from "./syncDiagnosticReport";
+import { unsentEditReasonCode } from "./unsentEdits";
 
 /** 设置 → 诊断：只读采集。这里的任何函数都不写业务数据，也不触发同步。 */
 
@@ -37,6 +39,12 @@ export interface DatabaseCheckResponse {
   checkedAt: string;
 }
 
+/** 一种失败原因有几处。`code` 只取程序里写死的代号，不含标题、文件名和地址。 */
+export interface FailureCount {
+  code: string;
+  count: number;
+}
+
 export interface DiagnosticSnapshot {
   collectedAt: string;
   runtime: DiagnosticRuntime;
@@ -53,11 +61,13 @@ export interface DiagnosticSnapshot {
     conflicts: number | null;
     lastSyncAt: string | null;
     lastErrorCode: string | null;
+    failures?: FailureCount[];
   };
   attachments: {
     pendingUpload: number | null;
     pendingDownload: number | null;
     failed: number | null;
+    failures?: FailureCount[];
     diagnostics?: PersonalAttachmentDiagnostics;
   } | null;
 }
@@ -91,6 +101,29 @@ function safeTime(value: unknown): string | null {
 
 function safeCount(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function countFailures(codes: Array<string | null>): FailureCount[] {
+  const counts = new Map<string, number>();
+  for (const code of codes) if (code) counts.set(code, (counts.get(code) ?? 0) + 1);
+  return [...counts].map(([code, count]) => ({ code, count }));
+}
+
+const safeFailures = (failures: FailureCount[] | undefined) => failures?.map(({ code, count }) => ({
+  code: /^[A-Za-z_]{1,40}$/.test(code) ? code : "UNKNOWN",
+  count: safeCount(count),
+}));
+
+/** 网页和直连服务器的桌面端没有附件同步，只有这个页面里还没传上去的文件。 */
+function webAttachments(): DiagnosticSnapshot["attachments"] {
+  const uploads = getFailedUploads();
+  const waiting = uploads.filter((upload) => upload.uploading || upload.automatic);
+  return {
+    pendingUpload: waiting.length,
+    pendingDownload: 0,
+    failed: uploads.length - waiting.length,
+    failures: countFailures(uploads.map((upload) => upload.reason)),
+  };
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -183,7 +216,9 @@ export async function collectDiagnostics(): Promise<DiagnosticSnapshot> {
         conflicts: summary.versionConflicts,
         lastSyncAt: safeTime(lastSyncAt),
         lastErrorCode: getFailedQueueItems().length > 0 ? "PUSH_FAILED" : null,
+        failures: countFailures(getQueue().map(unsentEditReasonCode)),
       },
+      attachments: webAttachments(),
     };
   }
 
@@ -400,11 +435,13 @@ export function buildDiagnosticReport(
       conflicts: safeCount(snapshot.sync.conflicts),
       lastSyncAt: safeTime(snapshot.sync.lastSyncAt),
       lastErrorCode: safeErrorCode(snapshot.sync.lastErrorCode),
+      failures: safeFailures(snapshot.sync.failures),
     },
     attachments: snapshot.attachments && {
       pendingUpload: safeCount(snapshot.attachments.pendingUpload),
       pendingDownload: safeCount(snapshot.attachments.pendingDownload),
       failed: safeCount(snapshot.attachments.failed),
+      failures: safeFailures(snapshot.attachments.failures),
       ...(snapshot.attachments.diagnostics
         ? { breakdown: sanitizeAttachmentDiagnostics(snapshot.attachments.diagnostics) }
         : {}),

@@ -1,3 +1,8 @@
+/** 标明是图片的直接算；没有类型的看文件头。 */
+export async function isImageFile(file: File): Promise<boolean> {
+  return file.type.startsWith("image/") || (await resolvePhotoUploadMime(file)).startsWith("image/");
+}
+
 /** 原生照片提供者可能不给 MIME；只以实际文件头修正类型，扩展名不代替解码校验。 */
 export async function resolvePhotoUploadMime(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.slice(0, 128).arrayBuffer());

@@ -10,8 +10,3 @@ export function isDeviceStorageFull(error: unknown): boolean {
 export function explainStorageError(error: unknown): unknown {
   return isDeviceStorageFull(error) ? Object.assign(new Error(i18n.t("androidFiles.NO_SPACE")), { code: "NO_SPACE" }) : error;
 }
-
-/** 上传失败的提示：空间不足时说明原因，其余沿用调用处的说法。 */
-export function uploadFailureText(error: unknown, fallback: string): string {
-  return isDeviceStorageFull(error) ? i18n.t("androidFiles.NO_SPACE") : fallback;
-}

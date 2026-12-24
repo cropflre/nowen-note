@@ -1,5 +1,8 @@
+import i18n from "i18next";
+
 import { api, getServerUrl } from "./api";
 import { getAccessToken } from "./authSession";
+import { uploadFailureMessage } from "./failedUploads";
 import { getLocalRepository } from "./localRepository";
 import { isMobileLocalMode } from "./mobileLocalMode";
 import {
@@ -18,6 +21,7 @@ import {
   isElectronFullLocalRuntime,
   shouldRejectRemoteOffline,
   uploadErrorMetadata,
+  UploadRequestError,
   type UploadErrorCode,
 } from "./uploadRequest";
 
@@ -30,6 +34,7 @@ export interface ImageUploadOptions {
   noteId?: string;
   /** 上传来源 */
   source?: "editor" | "markdown" | "paste" | "drag-drop";
+  signal?: AbortSignal;
 }
 
 export interface ImageUploadResult {
@@ -47,6 +52,8 @@ export interface ImageUploadResult {
   error?: string;
   errorCode?: UploadErrorCode;
   retryable?: boolean;
+  /** 失败时的原始错误，用来判断能不能自动重传。 */
+  failure?: unknown;
 }
 
 const ACTIVE_HANDLER_CACHE_TTL_MS = 30_000;
@@ -112,6 +119,17 @@ function failedResult(prefix: string, error: unknown): ImageUploadResult {
     error: `${prefix}: ${metadata.message}`,
     errorCode: metadata.code,
     retryable: metadata.retryable,
+    failure: error,
+  };
+}
+
+function offlineResult(message: string): ImageUploadResult {
+  return {
+    success: false,
+    error: message,
+    errorCode: "OFFLINE",
+    retryable: true,
+    failure: new UploadRequestError(message, { code: "OFFLINE" }),
   };
 }
 
@@ -123,7 +141,7 @@ function failedResult(prefix: string, error: unknown): ImageUploadResult {
  * 插件失败时不会静默回落到本地附件，避免图片去向不符合用户预期。
  */
 export async function uploadImage(options: ImageUploadOptions): Promise<ImageUploadResult> {
-  const { file, filename, noteId, source } = options;
+  const { file, filename, noteId, source, signal } = options;
   const online = browserOnlineState();
   const fullLocalRuntime = isDesktopFullLocalRuntime();
 
@@ -133,12 +151,7 @@ export async function uploadImage(options: ImageUploadOptions): Promise<ImageUpl
 
   if (activeHandler) {
     if (online === false) {
-      return {
-        success: false,
-        error: "当前处于离线状态，无法调用外部图床插件；请恢复网络后重试，或在插件设置中切回内置附件存储",
-        errorCode: "OFFLINE",
-        retryable: true,
-      };
+      return offlineResult("当前处于离线状态，无法调用外部图床插件；请恢复网络后重试，或在插件设置中切回内置附件存储");
     }
     try {
       const uploaded = await pluginApi.runImageUploadHandler(activeHandler.pluginId, activeHandler.handlerId, {
@@ -154,18 +167,15 @@ export async function uploadImage(options: ImageUploadOptions): Promise<ImageUpl
         target: "plugin",
       };
     } catch (error) {
-      return failedResult("图床插件上传失败", error);
+      const result = failedResult("图床插件上传失败", error);
+      // 图床有没有收到无从查起，自动重传可能多出一份，只让用户自己重试。
+      return { ...result, failure: new UploadRequestError(result.error!, { code: "HTTP_ERROR", retryable: false, cause: error }) };
     }
   }
 
   // 手机的本机库就绪时，图片先存本机，联网后由附件队列上传。
   if (shouldRejectRemoteOffline(online, fullLocalRuntime || getLocalRepository() !== null)) {
-    return {
-      success: false,
-      error: "当前处于离线状态，图片尚未上传；请恢复网络后重试",
-      errorCode: "OFFLINE",
-      retryable: true,
-    };
+    return offlineResult("当前处于离线状态，图片尚未上传；请恢复网络后重试");
   }
 
   if (!noteId) {
@@ -178,7 +188,7 @@ export async function uploadImage(options: ImageUploadOptions): Promise<ImageUpl
   }
 
   try {
-    const result = await api.attachments.upload(noteId, asFile(file, filename));
+    const result = await api.attachments.upload(noteId, asFile(file, filename), ...(signal ? [{ signal }] : []));
     return {
       success: true,
       url: source === "markdown" ? result.imageUrl || result.url : result.url,
@@ -193,21 +203,27 @@ export async function uploadImage(options: ImageUploadOptions): Promise<ImageUpl
 }
 
 /** 照片选择器可以同时接收 Live Photo 原视频；视频先保存，正文只插入照片。 */
-export async function uploadPhotoSelection(noteId: string, files: File[], source: "editor" | "markdown" = "editor"): Promise<Array<{ url: string; filename: string }>> {
+export async function uploadPhotoSelection(
+  noteId: string,
+  files: File[],
+  source: "editor" | "markdown" = "editor",
+  signal?: AbortSignal,
+): Promise<Array<{ url: string; filename: string }>> {
+  const upload = (file: File) => api.attachments.upload(noteId, file, ...(signal ? [{ signal }] : []));
   const photos = files.filter((file) => file.type.startsWith("image/") || /\.(?:jpe?g|png|webp|gif|bmp|hei[cf])$/i.test(file.name));
   const companions = files.filter((file) => /\.mov$/i.test(file.name));
   if (!photos.length || photos.length + companions.length !== files.length) throw new Error("请选择照片，可同时选择 Live Photo 的 MOV 原件");
-  for (const file of companions) await api.attachments.upload(noteId, file);
+  for (const file of companions) await upload(file);
   const activeHandler = await resolveActiveImageUploadHandler();
   const result: Array<{ url: string; filename: string }> = [];
   for (const file of photos) {
     if (activeHandler) {
-      const uploaded = await uploadImage({ file, filename: file.name, noteId, source });
-      if (!uploaded.success || !uploaded.url) throw new Error(uploaded.error || "图床插件上传失败");
+      const uploaded = await uploadImage({ file, filename: file.name, noteId, source, signal });
+      if (!uploaded.success || !uploaded.url) throw uploaded.failure ?? new Error(uploaded.error || "图床插件上传失败");
       result.push({ url: uploaded.url, filename: uploaded.filename || file.name });
       continue;
     }
-    const uploaded = await api.attachments.upload(noteId, file);
+    const uploaded = await upload(file);
     if (uploaded.category !== "image") throw new Error("该文件无法识别为照片，原件已保留在附件中");
     result.push({ url: source === "markdown" ? uploaded.imageUrl || uploaded.url : uploaded.url, filename: uploaded.filename || file.name });
   }
@@ -217,15 +233,16 @@ export async function uploadPhotoSelection(noteId: string, files: File[], source
 /**
  * 上传图片并插入到编辑器。
  *
- * 用于 TiptapEditor / MarkdownEditor 的工具栏、粘贴和拖拽场景。
+ * 用于 TiptapEditor / MarkdownEditor 的工具栏、粘贴和拖拽场景。失败时已经提示过，
+ * 调用方按返回结果决定要不要留下文件重传。`insertFn` 返回 false 表示笔记已换掉、没有放进正文。
  */
 export async function uploadAndInsertImage(
   file: File | Blob,
   filename: string,
   noteId: string | undefined,
-  insertFn: (url: string, filename: string) => void,
+  insertFn: (url: string, filename: string) => void | boolean,
   source: "editor" | "markdown" | "paste" | "drag-drop" = "editor",
-): Promise<void> {
+): Promise<ImageUploadResult & { inserted?: boolean }> {
   const lifecycleFile = resolveMediaUploadLifecycleFile(file);
 
   emitMediaUploadLifecycle({
@@ -239,19 +256,25 @@ export async function uploadAndInsertImage(
     const result = await uploadImage({ file, filename, noteId, source });
 
     if (result.success && result.url) {
-      insertFn(result.url, result.filename || filename);
-      emitMediaUploadLifecycle({
+      const inserted = insertFn(result.url, result.filename || filename) !== false;
+      emitMediaUploadLifecycle(inserted ? {
         phase: "success",
         file: lifecycleFile,
         filename,
         mediaType: "image",
         result,
         ...(result.pendingUpload ? { queued: true } : {}),
+      } : {
+        phase: "error",
+        file: lifecycleFile,
+        filename,
+        mediaType: "image",
+        error: i18n.t("failedUploads.reasons.notInserted"),
       });
-      return;
+      return { ...result, inserted };
     }
 
-    const message = result.error || "图片上传失败";
+    const message = result.failure ? uploadFailureMessage(result.failure, noteId ?? "") : result.error || "图片上传失败";
     emitMediaUploadLifecycle({
       phase: "error",
       file: lifecycleFile,
@@ -261,6 +284,7 @@ export async function uploadAndInsertImage(
       result,
     });
     toast.error(message);
+    return result;
   } catch (error: any) {
     const message = error?.message || "图片上传失败";
     emitMediaUploadLifecycle({
@@ -271,5 +295,6 @@ export async function uploadAndInsertImage(
       error: message,
     });
     toast.error(message);
+    return { success: false, error: message, failure: error };
   }
 }

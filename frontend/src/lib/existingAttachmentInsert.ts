@@ -45,7 +45,8 @@ function formatAttachmentSize(bytes: number): string {
 function escapeMarkdownLabel(value: string): string {
   return value
     .replace(/\\/g, "\\\\")
-    .replace(/\]/g, "\\]");
+    // 表格里没有转义的竖线会拆开单元格。
+    .replace(/[\]|]/g, "\\$&");
 }
 
 function escapeMarkdownTitle(value: string): string {
@@ -59,6 +60,17 @@ function encodeMarkdownUrl(url: string): string {
   return url.replace(/\s/g, "%20").replace(/\)/g, "%29");
 }
 
+export function markdownVideoSnippet(url: string, filename: string): string {
+  const title = escapeMarkdownTitle(filename || "video");
+  return `\n\n@[video](${encodeMarkdownUrl(toInlineAttachmentUrl(url))} "${title}")\n\n`;
+}
+
+/** 带大小的附件链接。 */
+export function markdownFileSnippet({ filename, url, size }: Pick<ExistingAttachmentInsertItem, "filename" | "url" | "size">): string {
+  const sizeLabel = formatAttachmentSize(size);
+  return `[📎 ${escapeMarkdownLabel(filename || "attachment")}${sizeLabel ? ` (${sizeLabel})` : ""}](${encodeMarkdownUrl(url)})`;
+}
+
 /**
  * Markdown 编辑器从文件管理插入时：
  * - 图片生成 `![alt](url)`，预览区直接渲染图片；
@@ -68,19 +80,12 @@ function encodeMarkdownUrl(url: string): string {
 export function buildExistingAttachmentMarkdownSnippet(
   item: ExistingAttachmentInsertItem,
 ): string {
-  const label = escapeMarkdownLabel(item.filename || "attachment");
-  const url = encodeMarkdownUrl(item.url);
   if (isInlineImageAttachment(item)) {
-    return `![${label}](${url})`;
+    return `![${escapeMarkdownLabel(item.filename || "attachment")}](${encodeMarkdownUrl(item.url)})`;
   }
   if (isInlineAudioAttachment(item)) {
     return `\n\n${voiceMemoHtml({ src: item.url, filename: item.filename, mimeType: item.mimeType, size: item.size, attachmentId: item.id || item.url.match(/\/api\/attachments\/([^/?#]+)/)?.[1], durationMs: 0 })}\n\n`;
   }
-  if (isInlineVideoAttachment(item)) {
-    const previewUrl = encodeMarkdownUrl(toInlineAttachmentUrl(item.url));
-    const title = escapeMarkdownTitle(item.filename || "video");
-    return `\n\n@[video](${previewUrl} "${title}")\n\n`;
-  }
-  const sizeLabel = formatAttachmentSize(item.size);
-  return `[📎 ${label}${sizeLabel ? ` (${sizeLabel})` : ""}](${url})`;
+  if (isInlineVideoAttachment(item)) return markdownVideoSnippet(item.url, item.filename);
+  return markdownFileSnippet(item);
 }

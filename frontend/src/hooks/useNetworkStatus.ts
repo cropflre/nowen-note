@@ -21,6 +21,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { getBaseUrl } from "@/lib/api";
+import { resumeFailedUploads } from "@/lib/failedUploads";
 import { getQueueLength, hasDueQueueItems, subscribe } from "@/lib/offlineQueue";
 import { syncNow } from "@/lib/syncEngine";
 
@@ -189,7 +190,7 @@ export function useNetworkStatus({ signalRecovery = true }: UseNetworkStatusOpti
     if (queueLength === 0) {
       // 即使没有本地待提交修改，真实断线重连后也要通过现有同步引擎刷新服务端变化。
       // 稳态探活不触发，避免每 30 秒重复拉取。
-      if (wasActuallyOffline) void doFlush(true);
+      if (wasActuallyOffline) void doFlush(true).then(resumeFailedUploads);
       if (wasActuallyOffline) recoveryPendingCountRef.current = 0;
       setPendingCount(0);
       return true;
@@ -200,6 +201,8 @@ export function useNetworkStatus({ signalRecovery = true }: UseNetworkStatusOpti
       return true;
     }
     const flushSucceeded = await doFlush(wasActuallyOffline);
+    // 断网时新建的笔记先送到，里面的附件才传得上去。
+    if (wasActuallyOffline) resumeFailedUploads();
     if (!mountedRef.current) return flushSucceeded;
 
     const pendingAfter = getQueueLength();

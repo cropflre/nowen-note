@@ -350,10 +350,17 @@
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 传到一半应用被关掉，服务器其实已经收到时不再重传" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 传到一半应用被关掉，服务器没有收到时重新传完" },
         { "file": "frontend/src/components/__tests__/RecoveredPhotoPrompt.test.tsx", "case": "DCC-003: 插入成功之前照片一直保留，成功后才清理" },
+        { "file": "frontend/src/lib/__tests__/attachmentUploadRecovery.test.ts", "case": "DCC-003: asks for the earlier result before sending the same file again" },
+        { "file": "frontend/src/lib/__tests__/attachmentUploadRecovery.test.ts", "case": "DCC-003: sends the file again under the same id when the server never got it" },
+        { "file": "frontend/src/lib/__tests__/attachmentUploadRecovery.test.ts", "case": "DCC-003: takes the finished upload when the server says the id is already used" },
+        { "file": "frontend/src/lib/__tests__/attachmentUploadRecovery.test.ts", "case": "DCC-003: never uses an earlier upload that was stored incompletely" },
         { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-003: 冲突之后接着写，前面排着的移动和置顶都还在，不会被顶掉" },
         { "file": "frontend/src/lib/__tests__/offlineQueue.test.ts", "case": "DCC-003: 冲突还在等处理时，后来的置顶送到了，也不能把冲突里的正文一起清掉" },
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.uploadRetry.test.tsx", "case": "DCC-003: 拖进来的文件没传上去时说明原因，连上后自动放回原来的位置" },
+        { "file": "frontend/src/components/__tests__/TiptapEditor.uploadRetry.test.tsx", "case": "DCC-003: 拖进来的文件没传上去时说明原因，连上后自动放回原来的位置" },
         { "file": "frontend/src/components/__tests__/UnsentEdits.test.tsx", "case": "DCC-003: 逐条说明原因，还在自动重试的不要求处理，被拒绝的可以重试、另存或放弃" },
         { "file": "frontend/src/lib/__tests__/editFromTwoTabs.test.ts", "case": "DCC-003: 一个标签页在线存好了，另一个标签页还没送到的内容不能丢" },
+        { "file": "frontend/src/lib/__tests__/failedUploads.test.ts", "case": "DCC-003: keeps a failed upload and puts it into the note once the server answers" },
         { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-003: 旧版本因为登录过期、限流或连续出错停住的修改，升级后自动继续" },
         { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-003: 新建其实已经送到、只是没收到回音时，后来写进去的内容仍会送到" },
         { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-003: 正在新建时又写了字，建好之后接着用更新送到" },
@@ -923,7 +930,12 @@
         { "file": "frontend/src/lib/__tests__/knowledgeTreeUnchanged.test.ts", "case": "DCC-006: 换账号、换空间或解锁目录后不带旧凭据，也读不到上一个人的目录" },
         { "file": "backend/tests/search-complete-matches.test.ts", "case": "DCC-006: 翻页时看不见的笔记不出现，也看不出它们存在" },
         { "file": "frontend/src/components/__tests__/GlobalListsRenderCost.test.tsx", "case": "DCC-006: 换账号后页面从空状态开始，旧账号留下的回调改不到新账号" },
-        { "file": "frontend/src/lib/__tests__/nativeBatchWrites.test.ts", "case": "团队空间首次同步后清理本机多余记录，关联超过三万多条也不会失败" }
+        { "file": "frontend/src/lib/__tests__/nativeBatchWrites.test.ts", "case": "团队空间首次同步后清理本机多余记录，关联超过三万多条也不会失败" },
+        { "file": "frontend/src/lib/__tests__/attachmentUploadRecovery.test.ts", "case": "DCC-006: another account or another note never reuses an earlier upload of the same file" },
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.uploadRetry.test.tsx", "case": "DCC-006: 上传途中换了笔记，文件留给原来的笔记，回来后放到光标处" },
+        { "file": "frontend/src/components/__tests__/TiptapEditor.uploadRetry.test.tsx", "case": "DCC-006: 上传途中换了笔记，文件留给原来的笔记，回来后放到光标处" },
+        { "file": "frontend/src/lib/__tests__/failedUploads.test.ts", "case": "DCC-006: never sends or shows another account's file" },
+        { "file": "frontend/src/lib/__tests__/failedUploads.test.ts", "case": "DCC-006: an upload that finishes after the account changed is not put into the note" }
       ]
     },
     {

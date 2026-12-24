@@ -180,6 +180,8 @@ export async function fetchJsonWithUploadDeadline<T>(
     timeoutMs: number;
     timeoutMessage: string;
     httpErrorMessage: string;
+    /** 换一种方式发请求，例如登录过期时先续期再发一次。每次发送都重新计时。 */
+    send?: (url: string, init: RequestInit, transport: typeof globalThis.fetch) => Promise<Response>;
   },
 ): Promise<T> {
   const controller = new AbortController();
@@ -198,14 +200,20 @@ export async function fetchJsonWithUploadDeadline<T>(
     : options.timeoutMs;
   const requestUrl = appendUploadSizeHint(url, multipartFileSize);
 
-  const timer = globalThis.setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
+  let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+  const requestFetch = resolveUploadFetch(init.body);
+  const timedFetch: typeof globalThis.fetch = (input, requestInit) => {
+    globalThis.clearTimeout(timer);
+    timer = globalThis.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    return requestFetch(input, requestInit);
+  };
 
   try {
-    const requestFetch = resolveUploadFetch(init.body);
-    const response = await requestFetch(requestUrl, { ...init, signal: controller.signal });
+    const requestInit = { ...init, signal: controller.signal };
+    const response = await (options.send?.(requestUrl, requestInit, timedFetch) ?? timedFetch(requestUrl, requestInit));
     const text = await response.text();
     const payload = readResponsePayload(text);
 

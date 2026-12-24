@@ -6,6 +6,8 @@ export interface AsyncInsertAnchor {
   to: number;
   bias: -1 | 1;
   active: boolean;
+  /** 给没传上去的文件留的位置：之后在同一处输入的内容排在它后面。 */
+  held?: boolean;
 }
 
 function clampPosition(position: number, max: number): number {
@@ -32,6 +34,24 @@ export function captureAsyncInsertAnchor(view: Pick<EditorView, "state">): Async
   };
 }
 
+/**
+ * 整篇被换成别的设备改过的正文时，位置没法按步骤推算（会落到全文开头或末尾），
+ * 改按前后没变的部分找回来。不是整篇替换时返回 null。
+ */
+function mapThroughReplacement({ before, doc, steps, mapping }: Transaction): ((position: number) => number) | null {
+  let whole = false;
+  if (steps.length === 1) mapping.maps[0].forEach((from, to) => { whole = from === 0 && to === before.content.size; });
+  if (!whole) return null;
+  const start = before.content.findDiffStart(doc.content);
+  const end = before.content.findDiffEnd(doc.content);
+  if (start === null || !end) return (position) => position;
+  // 改动两侧的内容相同时，从前往后和从后往前找到的边界会交叉。
+  const overlap = Math.max(0, start - Math.min(end.a, end.b));
+  const oldEnd = end.a + overlap;
+  const newEnd = end.b + overlap;
+  return (position) => position <= start ? position : Math.max(position - oldEnd, 0) + newEnd;
+}
+
 /** Keep pending insertion points aligned with edits that happen while an upload is running. */
 export function mapAsyncInsertAnchors(
   anchors: Iterable<AsyncInsertAnchor>,
@@ -39,11 +59,12 @@ export function mapAsyncInsertAnchors(
 ): void {
   if (!transaction.docChanged) return;
 
-  for (const anchor of anchors) {
-    if (!anchor.active) continue;
+  const waiting = Array.from(anchors).filter((anchor) => anchor.active);
+  const replaced = waiting.length ? mapThroughReplacement(transaction) : null;
+  for (const anchor of waiting) {
     const collapsed = anchor.from === anchor.to;
-    const mappedFrom = transaction.mapping.map(anchor.from, collapsed ? 1 : -1);
-    const mappedTo = transaction.mapping.map(anchor.to, 1);
+    const mappedFrom = replaced?.(anchor.from) ?? transaction.mapping.map(anchor.from, collapsed && !anchor.held ? 1 : -1);
+    const mappedTo = replaced?.(anchor.to) ?? transaction.mapping.map(anchor.to, anchor.held ? -1 : 1);
     anchor.from = Math.min(mappedFrom, mappedTo);
     anchor.to = Math.max(mappedFrom, mappedTo);
   }

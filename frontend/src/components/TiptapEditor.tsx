@@ -24,6 +24,7 @@ import { sanitizeForPaste } from "@/lib/sanitizeHtml";
 import { useEditor, Editor, EditorContent } from "@tiptap/react";
 // 复用的附件详情抽屉（与 FileManager 同一份实现）
 import { AttachmentDetailDrawer, ImageEditDialog } from "@/components/lazyDialogs";
+import FailedUploads from "@/components/common/FailedUploads";
 import { requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
 import { type Content } from "@tiptap/core";
@@ -599,6 +600,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   // 用 ref 跟踪访客态，保证公开页/访客编辑态始终走无登录态的附件访问分支。
   const isGuestRef = useRef(isGuest);
   isGuestRef.current = isGuest;
+  // 没传上去的文件留在正文下方重传；访客和按章节加载的长文没有这个列表，只提示原因。
+  const keepsFailedUploads = !isGuest && scrollLayout.ownsViewportOverlay;
+  const keepsFailedUploadsRef = useRef(keepsFailedUploads);
+  keepsFailedUploadsRef.current = keepsFailedUploads;
 
   const downloadGuestAttachment = useCallback((attachmentId: string, filename: string) => {
     // 公开分享/发布页没有登录态，不能调用需要 JWT 的 /api/files/:id。
@@ -737,6 +742,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         t,
         remoteImagePasteModeRef,
         pasteNoteScopeRef,
+        keepsFailedUploadsRef,
         setNoteLinkMenu,
         dismissPasteToast,
         getEditor: () => editor,
@@ -746,7 +752,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         noteRef,
         mediaPickerAnchorRef,
         asyncInsertAnchorsRef,
+        pasteNoteScopeRef,
+        keepsFailedUploadsRef,
         showPasteToast,
+        dismissPasteToast,
         t,
         enqueueMediaInsert,
       }),
@@ -1682,6 +1691,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   }, []);
 
   const {
+    uploadSpotAtCursor,
     handleImageUpload,
     handleVideoUpload,
     handleImageUrlInsert,
@@ -1695,9 +1705,11 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   } = useMediaInsertion({
     editor,
     asyncInsertAnchorsRef,
+    pasteNoteScopeRef,
     setAttachmentLibraryOpen,
     attachmentLibraryAnchorRef,
     isGuest,
+    keepsFailedUploads,
     noteRef,
     mediaPickerAnchorRef,
     note,
@@ -3492,6 +3504,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           <NoteLinkHoverPreview root={editor.view.dom} />
         </div>
       </div>
+
+      {editable && keepsFailedUploads && <FailedUploads noteId={note.id} spotAtCursor={uploadSpotAtCursor} />}
 
       {/* 附件内嵌预览：复用 AttachmentDetailDrawer
           - 触发：点正文里的 📎 附件链接（任意类型，data-attachment="1"）

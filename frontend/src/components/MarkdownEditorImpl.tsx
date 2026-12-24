@@ -194,11 +194,11 @@ import {
 } from "@/lib/markdownTasks";
 import { clampMarkdownSplitPercent } from "@/lib/markdownSplitPane";
 import { api } from "@/lib/api";
-import { uploadAndInsertImage, uploadPhotoSelection } from "@/lib/imageUploadService";
+import { clipboardFiles } from "@/lib/editorUpload";
 import { buildExistingAttachmentMarkdownSnippet } from "@/lib/existingAttachmentInsert";
-import { isVideoFile, uploadMediaAttachment, type MediaUploadResult } from "@/lib/mediaUploadService";
-import { uploadFailureText } from "@/lib/deviceStorage";
 import { listenMediaUploadLifecycle } from "@/lib/mediaUploadLifecycle";
+import { mapMarkdownAnchors, useMarkdownUploads, type MarkdownInsertAnchor } from "@/components/editors/useMarkdownUploads";
+import FailedUploads from "@/components/common/FailedUploads";
 import {
   isPreserveSelectionMediaDrop,
   MEDIA_PICKER_ANCHOR_EVENT,
@@ -228,8 +228,6 @@ import {
   insertHorizontalRule,
   insertTable,
   insertLink,
-  insertImage,
-  replaceSelection,
   replaceRange,
   applyMarkdownCjkTypography,
 } from "@/lib/markdownCommands";
@@ -483,18 +481,6 @@ function computeStats(text: string) {
   return { chars, charsNoSpace, words };
 }
 
-function escapeMarkdownTitle(title: string): string {
-  return title.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
-}
-
-function encodeMarkdownUrl(url: string): string {
-  return url.replace(/\s/g, "%20").replace(/\)/g, "%29");
-}
-
-function buildMarkdownVideoSnippet(result: MediaUploadResult): string {
-  return `\n\n@[video](${encodeMarkdownUrl(result.previewUrl)} "${escapeMarkdownTitle(result.filename)}")\n\n`;
-}
-
 // ---------------------------------------------------------------------------
 // ���
 // ---------------------------------------------------------------------------
@@ -626,7 +612,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   if (pasteNoteScopeRef.current.id !== note.id) {
     pasteNoteScopeRef.current = { id: note.id, revision: pasteNoteScopeRef.current.revision + 1 };
   }
-  const asyncPasteAnchorsRef = useRef(new Set<{ from: number; to: number }>());
+  const asyncPasteAnchorsRef = useRef(new Set<MarkdownInsertAnchor>());
   const mediaPickerAnchorRef = useRef<{ from: number; to: number } | null>(null);
   const mediaInsertQueueRef = useRef<Promise<void>>(Promise.resolve());
   const enqueueMediaInsert = useCallback((task: () => Promise<void>) => {
@@ -959,246 +945,16 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
   // ---------- ͼƬ�ϴ����㹤����/б��/��ק/ճ���� ----------
 
-  /** 上传图片附件，插入带真实图片扩展名的完整 URL。 */
-  const insertImageFromFile = useCallback((
-    file: File,
-    options?: {
-      anchor?: { from: number; to: number };
-      scope?: { id: string; revision: number };
-    },
-  ): Promise<void> => {
-    const view = viewRef.current;
-    if (!view) return Promise.resolve();
-    const currentNote = noteRef.current;
-    const alt = file.name.replace(/\.[^.]+$/, "");
-    const applyInsert = (src: string) => {
-      const v = viewRef.current;
-      if (!v) return;
-      if (options?.scope && pasteNoteScopeRef.current !== options.scope) return;
-      if (options?.anchor) {
-        const len = v.state.doc.length;
-        const from = Math.max(0, Math.min(len, options.anchor.from));
-        const to = Math.max(from, Math.min(len, options.anchor.to));
-        v.dispatch({ selection: { anchor: from, head: to } });
-      }
-      insertImage(v, src, alt);
-      if (options?.anchor) {
-        const end = v.state.selection.main.to;
-        options.anchor.from = end;
-        options.anchor.to = end;
-      }
-    };
-    const fallbackToBase64 = () => new Promise<void>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const src = reader.result;
-        if (typeof src === "string") applyInsert(src);
-        resolve();
-      };
-      reader.onerror = () => resolve();
-      reader.readAsDataURL(file);
-    });
-    if (currentNote?.id) {
-      return uploadAndInsertImage(
-        file,
-        file.name,
-        currentNote.id,
-        (url) => {
-          applyInsert(url);
-        },
-        "markdown",
-      ).catch((err) => {
-        console.error("Image upload failed, falling back to base64:", err);
-        return fallbackToBase64();
-      });
-    } else {
-      // û�� note �����ģ������ϲ�Ӧ���������˻� base64
-      return fallbackToBase64();
-    }
-  }, []);
-
-  const triggerImagePicker = useCallback(() => {
-    const view = viewRef.current;
-    if (!view || !editable) return;
-    const noteId = noteRef.current.id;
-    const scope = pasteNoteScopeRef.current;
-    const anchor = { from: view.state.selection.main.from, to: view.state.selection.main.to };
-    asyncPasteAnchorsRef.current.add(anchor);
-    const releaseAnchor = () => { asyncPasteAnchorsRef.current.delete(anchor); };
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*,.heic,.heif,.mov";
-    input.multiple = true;
-    input.addEventListener("cancel", releaseAnchor, { once: true });
-    input.onchange = () => {
-      const files = Array.from(input.files || []);
-      if (!files.length || viewRef.current !== view || pasteNoteScopeRef.current !== scope) { releaseAnchor(); return; }
-      if (!noteId) { toast.error(tr("editorExtra.createBeforePhoto")); releaseAnchor(); return; }
-      toast.info(tr("tiptap.imageUploading"));
-      void enqueueMediaInsert(async () => {
-        try {
-          const photos = await uploadPhotoSelection(noteId, files, "markdown");
-          // 复用异步粘贴锚点映射，上传完成后恢复原选区；切换笔记则不插入。
-          if (viewRef.current !== view || pasteNoteScopeRef.current !== scope) return;
-          const len = view.state.doc.length;
-          const from = Math.max(0, Math.min(len, anchor.from));
-          const to = Math.max(from, Math.min(len, anchor.to));
-          view.dispatch({ selection: { anchor: from, head: to } });
-          for (const photo of photos) insertImage(view, photo.url, photo.filename.replace(/\.[^.]+$/, ""));
-          const end = view.state.selection.main.to;
-          anchor.from = end;
-          anchor.to = end;
-          toast.success(tr("tiptap.imageUploadSuccess"));
-        } catch (error: unknown) {
-          toast.error(error instanceof Error ? error.message : tr("editorExtra.photoUploadFailed"));
-        } finally {
-          releaseAnchor();
-        }
-      });
-    };
-    input.click();
-  }, [editable, enqueueMediaInsert, tr]);
-
-  const insertVideoFromFile = useCallback((
-    file: File,
-    source: "editor" | "paste" | "drag-drop" = "editor",
-    options?: {
-      anchor?: { from: number; to: number };
-      scope?: { id: string; revision: number };
-    },
-  ): Promise<void> => {
-    const currentNote = noteRef.current;
-    if (!currentNote?.id) {
-      toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
-      return Promise.resolve();
-    }
-
-    toast.info(tr("tiptap.attachmentUploading") || "Uploading attachment...");
-    return uploadMediaAttachment({
-      noteId: currentNote.id,
-      file,
-      source,
-    })
-      .then((result) => {
-        const v = viewRef.current;
-        if (!v) return;
-        if (options?.scope && pasteNoteScopeRef.current !== options.scope) return;
-        if (options?.anchor) {
-          const len = v.state.doc.length;
-          const from = Math.max(0, Math.min(len, options.anchor.from));
-          const to = Math.max(from, Math.min(len, options.anchor.to));
-          v.dispatch({ selection: { anchor: from, head: to } });
-        }
-        replaceSelection(v, buildMarkdownVideoSnippet(result));
-        if (options?.anchor) {
-          const end = v.state.selection.main.to;
-          options.anchor.from = end;
-          options.anchor.to = end;
-        }
-      })
-      .catch((err: any) => {
-        console.error("Video upload failed:", err);
-        if (err?.code === "ATTACHMENT_TOO_LARGE") {
-          toast.error(tr("tiptap.attachmentTooLarge") || "File too large");
-        } else {
-          toast.error(uploadFailureText(err, tr("tiptap.attachmentUploadFailed") || "Attachment upload failed"));
-        }
-      });
-  }, [tr]);
-
-  const triggerVideoPicker = useCallback(() => {
-    const view = viewRef.current;
-    if (!view || !editable) return;
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "video/*";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (!isVideoFile(file)) {
-        toast.error(tr("tiptap.videoUrlInvalid") || "Cannot recognize this video");
-        return;
-      }
-      insertVideoFromFile(file, "editor");
-    };
-    input.click();
-  }, [editable, insertVideoFromFile, tr]);
-
-  /**
-   * �����ʽ�����ϴ� �� �� Markdown ��ǰ��괦���룺
-   *   - ͼƬ���� insertImageFromFile һ�������� `![alt](url)`
-   *   - ��ͼƬ������ `[?? �ļ��� (��С)](url)` ���� �� markdown ���ӣ��﷨��������
-   *     ��Ⱦ������������������� Content-Disposition �������ء�
-   *
-   * �ϴ���·�� TiptapEditor ��ȫһ�£�api.attachments.upload���������ͬһ������
-   */
-  const insertAttachmentFromFile = useCallback((
-    file: File,
-    options?: {
-      anchor?: { from: number; to: number };
-      scope?: { id: string; revision: number };
-    },
-  ): Promise<void> => {
-    const view = viewRef.current;
-    if (!view) return Promise.resolve();
-    const currentNote = noteRef.current;
-    if (!currentNote?.id) {
-      toast.error(tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
-      return Promise.resolve();
-    }
-    toast.info(tr("tiptap.attachmentUploading") || "Uploading attachment...");
-    return api.attachments
-      .upload(currentNote.id, file)
-      .then((res) => {
-        const v = viewRef.current;
-        if (!v) return;
-        if (options?.scope && pasteNoteScopeRef.current !== options.scope) return;
-        if (options?.anchor) {
-          const len = v.state.doc.length;
-          const from = Math.max(0, Math.min(len, options.anchor.from));
-          const to = Math.max(from, Math.min(len, options.anchor.to));
-          v.dispatch({ selection: { anchor: from, head: to } });
-        }
-        if (res.category === "image") {
-          insertImage(v, res.url, file.name.replace(/\.[^.]+$/, ""));
-        } else {
-          // �����ļ������ ] �ƻ� markdown ���ӣ�����Сת��
-          const label = (res.filename || "attachment")
-            .replace(/\]/g, "\\]")
-            .replace(/\|/g, "\\|");
-          const sizeLabel = formatBytesMd(res.size);
-          replaceSelection(v, `[📎 ${label}${sizeLabel ? ` (${sizeLabel})` : ""}](${res.url})`);
-        }
-        if (options?.anchor) {
-          const end = v.state.selection.main.to;
-          options.anchor.from = end;
-          options.anchor.to = end;
-        }
-        toast.success(tr("tiptap.attachmentUploaded") || "Attachment uploaded");
-      })
-      .catch((err: any) => {
-        console.error("Attachment upload failed:", err);
-        if (err?.code === "ATTACHMENT_TOO_LARGE") {
-          toast.error(tr("tiptap.attachmentTooLarge") || "File too large");
-        } else {
-          toast.error(uploadFailureText(err, tr("tiptap.attachmentUploadFailed") || "Attachment upload failed"));
-        }
-      });
-  }, [tr]);
-
-  const triggerAttachmentPicker = useCallback(() => {
-    const view = viewRef.current;
-    if (!view || !editable) return;
-    const input = document.createElement("input");
-    input.type = "file";
-    // ���� accept�������ʽ
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (file) insertAttachmentFromFile(file);
-    };
-    input.click();
-  }, [editable, insertAttachmentFromFile]);
-
+  const { insertFiles, spotAtCursor, triggerImagePicker, triggerVideoPicker, triggerAttachmentPicker } = useMarkdownUploads({
+    viewRef,
+    scopeRef: pasteNoteScopeRef,
+    anchorsRef: asyncPasteAnchorsRef,
+    enqueue: enqueueMediaInsert,
+    isGuest,
+    t: tr,
+  });
+  const insertFilesRef = useRef(insertFiles);
+  insertFilesRef.current = insertFiles;
 
   // ---------- �����߼� ----------
 
@@ -1529,11 +1285,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     const updateListener = EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
       notifyEditorContentChanged(noteRef.current.id);
-      for (const anchor of asyncPasteAnchorsRef.current) {
-        const collapsed = anchor.from === anchor.to;
-        anchor.from = update.changes.mapPos(anchor.from, collapsed ? 1 : -1);
-        anchor.to = update.changes.mapPos(anchor.to, 1);
-      }
+      mapMarkdownAnchors(asyncPasteAnchorsRef.current, update.changes);
       if (isSettingContent.current) return;
 
       const text = update.state.doc.toString();
@@ -1757,7 +1509,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             return pluginContextMenuRef.current?.open(event, view) ?? false;
           },
           click(event, view) {
-            if (!editable) return false;
+            if (!view.state.facet(EditorView.editable)) return false;
             const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
             if (typeof pos !== "number") return false;
 
@@ -1775,7 +1527,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             return true;
           },
           paste(event, view) {
-            if (!editable || !view.state.facet(EditorView.editable)) return false;
+            if (!view.state.facet(EditorView.editable)) return false;
             const cd = event.clipboardData;
             if (!cd) return false;
 
@@ -1788,50 +1540,16 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
               rtf: rawRtf,
             });
 
-            // 1) 视频文件优先走 Markdown 视频语法
-            const items = cd.items;
-            if (items) {
-              for (const item of items) {
-                if (item.type.startsWith("video/")) {
-                  const file = item.getAsFile();
-                  if (file) {
-                    event.preventDefault();
-                    insertVideoFromFile(file, "paste");
-                    return true;
-                  }
-                }
-              }
-            }
-            // 2) 纯图片粘贴（截图、右键“复制图片”等）；若剪贴板同时含图文 HTML/RTF 则交由富文本转 Markdown 分支
-            if (items && !preferRichHtml) {
-              for (const item of items) {
-                if (item.type.startsWith("image/")) {
-                  const file = item.getAsFile();
-                  if (file) {
-                    event.preventDefault();
-                    insertImageFromFile(file);
-                    return true;
-                  }
-                }
-              }
-            }
-            // 3) 文件粘贴（资源管理器复制文件等）；伴随图文 HTML/RTF 的预览图文件不拦截正文
-            const files = Array.from(cd.files || []);
-            if (files.length > 0 && !(preferRichHtml && files.every((f) => f.type.startsWith("image/")))) {
+            // 1) 文件：截图、复制的图片和视频、从文件管理器复制的文件，多个时按顺序全部放进正文；
+            //    图文 HTML / RTF 附带的预览图不算，交给后面的富文本转换。
+            const files = clipboardFiles(cd);
+            if (files.length > 0 && !(preferRichHtml && files.every((file) => file.type.startsWith("image/")))) {
               event.preventDefault();
-              for (const f of files) {
-                if (isVideoFile(f)) {
-                  insertVideoFromFile(f, "paste");
-                } else if (f.type.startsWith("image/")) {
-                  insertImageFromFile(f);
-                } else {
-                  insertAttachmentFromFile(f);
-                }
-              }
+              insertFilesRef.current(view, files);
               return true;
             }
 
-            // 4) 网页 / 富文本 / Word(RTF) 剪贴板：转为 Markdown，保留图片并按用户设置本地化远程图片
+            // 2) 网页 / 富文本 / Word(RTF) 剪贴板：转为 Markdown，保留图片并按用户设置本地化远程图片
             const isInsideCode = (() => {
               const sel = view.state.selection.main;
               const tree = syntaxTree(view.state);
@@ -1994,7 +1712,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
               return true;
             }
 
-            // 5) 纯 Markdown 文本中包含远端图片链接时的本地化处理
+            // 3) 纯 Markdown 文本中包含远端图片链接时的本地化处理
             const remoteImages = extractRemoteImageUrlsFromMarkdown(pastedText);
             if (remoteImages.length === 0 || remoteImagePasteModeRef.current === "keep-remote") return false;
             event.preventDefault();
@@ -2046,46 +1764,21 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
             })();
             return true;
           },
-          drop(event) {
-            if (!editable) return false;
-            const files = event.dataTransfer?.files;
-            if (!files || files.length === 0) return false;
+          drop(event, view) {
+            if (!view.state.facet(EditorView.editable)) return false;
+            const files = Array.from(event.dataTransfer?.files || []);
+            if (files.length === 0) return false;
             event.preventDefault();
-            const v = viewRef.current;
-            if (!v) return true;
-            const preserveSelection = isPreserveSelectionMediaDrop(event);
-            if (!preserveSelection) {
-              const pos = v.posAtCoords({ x: event.clientX, y: event.clientY });
-              if (typeof pos === "number") {
-                v.dispatch({ selection: { anchor: pos } });
-              }
-            }
-            const scope = pasteNoteScopeRef.current;
-            let dropAnchor: { from: number; to: number };
-            if (preserveSelection && mediaPickerAnchorRef.current && asyncPasteAnchorsRef.current.has(mediaPickerAnchorRef.current)) {
-              dropAnchor = mediaPickerAnchorRef.current;
+            if (isPreserveSelectionMediaDrop(event)) {
+              // 手机的媒体面板自己有失败重试。
+              const anchor = mediaPickerAnchorRef.current ?? undefined;
               mediaPickerAnchorRef.current = null;
-            } else {
-              dropAnchor = { from: v.state.selection.main.from, to: v.state.selection.main.to };
-              asyncPasteAnchorsRef.current.add(dropAnchor);
+              insertFilesRef.current(view, files, { anchor, keepFailures: false });
+              return true;
             }
-            const fileList = Array.from(files);
-            void enqueueMediaInsert(async () => {
-              try {
-                for (const f of fileList) {
-                  if (viewRef.current !== v || pasteNoteScopeRef.current !== scope) break;
-                  if (isVideoFile(f)) {
-                    await insertVideoFromFile(f, "drag-drop", { anchor: dropAnchor, scope });
-                  } else if (f.type.startsWith("image/")) {
-                    await insertImageFromFile(f, { anchor: dropAnchor, scope });
-                  } else {
-                    await insertAttachmentFromFile(f, { anchor: dropAnchor, scope });
-                  }
-                }
-              } finally {
-                asyncPasteAnchorsRef.current.delete(dropAnchor);
-              }
-            });
+            const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+            if (pos !== null) view.dispatch({ selection: { anchor: pos } });
+            insertFilesRef.current(view, files);
             return true;
           },
         }),
@@ -3209,6 +2902,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         )}
       </div>
 
+      {editable && !isGuest && <FailedUploads noteId={note.id} spotAtCursor={spotAtCursor} />}
+
       <div
         data-markdown-mobile-status=""
         className={cn(
@@ -3357,20 +3052,6 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 // ������������ֹ Vite HMR ʱ���� view
 // ---------------------------------------------------------------------------
 // ��ռλ��δ������Ҫ���� import.meta.hot �ص������� viewRef��
-
-// ---------------------------------------------------------------------------
-// ���ߣ�����ɶ����ֽڴ�С���� TiptapEditor һ�£��������һ�ݱ������� import��
-// ---------------------------------------------------------------------------
-function formatBytesMd(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(kb < 10 ? 1 : 0)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
-  const gb = mb / 1024;
-  return `${gb.toFixed(gb < 10 ? 2 : 1)} GB`;
-}
 
 function buildMarkdownAttachmentSnippet(item: FileItem): string {
   return buildExistingAttachmentMarkdownSnippet(item);

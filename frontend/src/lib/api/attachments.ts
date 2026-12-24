@@ -32,6 +32,7 @@ export const attachmentsApi = {
     upload: async (
       noteId: string,
       file: File,
+      { signal }: { signal?: AbortSignal } = {},
     ): Promise<{
       id: string;
       url: string;
@@ -50,6 +51,7 @@ export const attachmentsApi = {
         method: "POST",
         headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: form,
+        signal,
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));

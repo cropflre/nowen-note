@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { markdownVideoSnippet } from "@/lib/existingAttachmentInsert";
 import {
   parseMarkdownVideoLine,
   preprocessMarkdownVideos,
@@ -84,9 +85,12 @@ describe("markdown video source guards", () => {
   });
 
   it("adds a video picker without inserting raw video HTML", () => {
-    expect(editorSource).toContain('input.accept = "video/*"');
-    expect(editorSource).toContain("@[video](");
-    expect(editorSource).not.toContain("<video");
-    expect(editorSource).not.toContain("dangerouslySetInnerHTML");
+    const uploads = readFileSync(path.join(componentsDir, "editors/useMarkdownUploads.ts"), "utf8");
+    expect(uploads).toContain('accept: "video/*"');
+    expect(markdownVideoSnippet("/api/attachments/v1", "演示.mp4")).toContain("@[video](");
+    for (const source of [editorSource, uploads, markdownVideoSnippet("/api/attachments/v1", "演示.mp4")]) {
+      expect(source).not.toContain("<video");
+      expect(source).not.toContain("dangerouslySetInnerHTML");
+    }
   });
 });

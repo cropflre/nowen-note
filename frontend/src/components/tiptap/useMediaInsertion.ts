@@ -4,6 +4,8 @@ import React, { useCallback, useEffect } from "react";
 import { Editor } from "@tiptap/react";
 import { requestVoiceMemo } from "@/lib/voiceMemo";
 import { api } from "@/lib/api";
+import { attachmentContent, chooseFiles, photoContents, uploadInto, type NoteScope, type UploadPlace } from "@/lib/editorUpload";
+import { uploadFailureMessage, type UploadedContent } from "@/lib/failedUploads";
 import { uploadPhotoSelection } from "@/lib/imageUploadService";
 import { isInlineImageAttachment, isInlineVideoAttachment, isInlineAudioAttachment } from "@/lib/existingAttachmentInsert";
 import { isVideoFile, toInlineAttachmentUrl, uploadMediaAttachment } from "@/lib/mediaUploadService";
@@ -12,24 +14,40 @@ import { prompt as promptDialog } from "@/components/ui/confirm";
 import { Note, type FileItem } from "@/types";
 import { isAllowedRemoteImageUrl } from "@/lib/tiptapEditorCommands";
 import {
-  advanceAsyncInsertAnchor,
   captureAsyncInsertAnchor,
   releaseAsyncInsertAnchor,
   restoreAsyncInsertAnchor,
   type AsyncInsertAnchor,
 } from "@/lib/asyncEditorInsert";
 import { MEDIA_PICKER_ANCHOR_EVENT, type MediaPickerAnchorEventDetail } from "@/lib/mediaExperience";
-import { uploadFailureText } from "@/lib/deviceStorage";
+import { uploadErrorMetadata } from "@/lib/uploadRequest";
 import type { TFunction } from "i18next";
 import { buildAttachmentLinkHtml } from "./attachmentLink";
 import type { Setter } from "./bubbleTypes";
+import { holdUploadSpot, uploadPlaceAt } from "./uploadSpot";
+
+/**
+ * 连不上服务器时，小图直接写进正文，随笔记一起保存，关掉页面也不会丢。
+ * 大图会撑满本机的待同步队列，留在正文下方等重传。
+ */
+const INLINE_IMAGE_BYTES = 256 * 1024;
+
+const readAsDataUrl = (file: File) => new Promise<string>((resolve) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+  reader.onerror = () => resolve("");
+  reader.readAsDataURL(file);
+});
 
 interface MediaInsertionOptions {
   editor: Editor | null;
   asyncInsertAnchorsRef: React.MutableRefObject<Set<AsyncInsertAnchor>>;
+  pasteNoteScopeRef: React.MutableRefObject<NoteScope>;
   setAttachmentLibraryOpen: Setter<boolean>;
   attachmentLibraryAnchorRef: React.MutableRefObject<AsyncInsertAnchor | null>;
   isGuest: boolean;
+  /** 没传上去的文件留在正文下方重传。 */
+  keepsFailedUploads: boolean;
   noteRef: React.MutableRefObject<Note>;
   mediaPickerAnchorRef: React.MutableRefObject<AsyncInsertAnchor | null>;
   note: Note;
@@ -40,9 +58,11 @@ interface MediaInsertionOptions {
 export function useMediaInsertion({
   editor,
   asyncInsertAnchorsRef,
+  pasteNoteScopeRef,
   setAttachmentLibraryOpen,
   attachmentLibraryAnchorRef,
   isGuest,
+  keepsFailedUploads,
   noteRef,
   mediaPickerAnchorRef,
   note,
@@ -164,86 +184,70 @@ export function useMediaInsertion({
         : t("tiptap.attachmentLinkInserted", { defaultValue: "附件链接已插入" }));
   }, [attachmentLibraryAnchorRef, closeAttachmentLibrary, editor, noteRef, restoreEditorInsertAnchor, t]);
 
+  /** 打开文件选择器，选中的文件放回打开时的光标位置。 */
+  const pickFiles = useCallback((
+    options: Parameters<typeof chooseFiles>[0],
+    onFiles: (files: File[], place: UploadPlace) => Promise<unknown>,
+  ) => {
+    const anchor = captureEditorInsertAnchor();
+    if (!editor || !anchor) return;
+    const place = uploadPlaceAt(editor.view, anchor, {
+      anchors: asyncInsertAnchorsRef.current,
+      scopeRef: pasteNoteScopeRef,
+      keepFailures: keepsFailedUploads,
+      focus: true,
+    });
+    chooseFiles(options, (files) => onFiles(files, place), () => releaseEditorInsertAnchor(anchor));
+  }, [asyncInsertAnchorsRef, captureEditorInsertAnchor, editor, keepsFailedUploads, pasteNoteScopeRef, releaseEditorInsertAnchor]);
+
+  /** 当前光标处，给原来位置已经不在的文件用。 */
+  const uploadSpotAtCursor = useCallback(() => (editor && !editor.isDestroyed ? holdUploadSpot({
+    view: editor.view,
+    anchors: asyncInsertAnchorsRef.current,
+    position: captureAsyncInsertAnchor(editor.view).to,
+    scope: pasteNoteScopeRef.current,
+    scopeRef: pasteNoteScopeRef,
+  }) : null), [asyncInsertAnchorsRef, editor, pasteNoteScopeRef]);
+
   const handleImageUpload = useCallback(() => {
-    if (!editor) return;
-    const targetNoteId = noteRef.current?.id;
-    const insertAnchor = captureEditorInsertAnchor();
-    const releaseAnchor = () => releaseEditorInsertAnchor(insertAnchor);
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*,.heic,.heif,.mov";
-    input.multiple = true;
-    input.addEventListener("cancel", releaseAnchor, { once: true });
-    input.onchange = () => {
-      const files = Array.from(input.files || []);
-      if (files.length > 1 || files.some((item) => /\.mov$/i.test(item.name))) {
-        const noteId = targetNoteId;
-        if (!noteId) { toast.error("请先创建笔记，再上传动态照片"); releaseAnchor(); return; }
-        toast.info(t("tiptap.imageUploading"));
-        void enqueueMediaInsert(async () => {
-          try {
-            const photos = await uploadPhotoSelection(noteId, files);
-            if (editor.isDestroyed || noteRef.current?.id !== noteId) return;
-            if (restoreEditorInsertAnchor(insertAnchor)) {
-              editor.chain().insertContent(photos.map((photo) => ({ type: "image", attrs: { src: photo.url, alt: photo.filename } }))).run();
-              if (insertAnchor) advanceAsyncInsertAnchor(editor.view, insertAnchor);
-              editor.commands.focus();
-            }
-            toast.success(t("tiptap.imageUploadSuccess"));
-          } catch (error: unknown) {
-            toast.error(error instanceof Error ? error.message : "照片上传失败");
-          } finally {
-            releaseAnchor();
-          }
-        });
-        return;
+    const uploadPhotos = async (files: File[], place: UploadPlace) => {
+      toast.info(t("tiptap.imageUploading"));
+      try {
+        const inserted = await uploadInto(place, files, async (signal) => (
+          photoContents(await uploadPhotoSelection(place.noteId, files, "editor", signal))
+        ));
+        if (inserted) toast.success(t("tiptap.imageUploadSuccess"));
+      } catch (error: unknown) {
+        toast.error(uploadFailureMessage(error, place.noteId));
       }
-      const file = input.files?.[0];
-      if (!file) {
-        releaseAnchor();
-        return;
-      }
-      const insertAtSrc = (src: string) => {
-        if (editor.isDestroyed || (targetNoteId && noteRef.current?.id !== targetNoteId)) return;
-        if (restoreEditorInsertAnchor(insertAnchor)) {
-          editor.chain().setImage({ src }).run();
-          if (insertAnchor) advanceAsyncInsertAnchor(editor.view, insertAnchor);
-          editor.commands.focus();
-        }
-      };
-      const insertBase64Fallback = () => new Promise<void>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const src = event.target?.result as string;
-          if (src) insertAtSrc(src);
-          resolve();
-        };
-        reader.onerror = () => resolve();
-        reader.readAsDataURL(file);
-      });
-      void enqueueMediaInsert(async () => {
-        try {
-          if (targetNoteId) {
-            toast.info(t("tiptap.imageUploading") || "Uploading image...");
-            try {
-              const { url } = await api.attachments.upload(targetNoteId, file);
-              insertAtSrc(url);
-              toast.success(t("tiptap.imageUploadSuccess") || "Image uploaded");
-            } catch (err) {
-              console.error("Attachment upload failed, falling back to base64:", err);
-              toast.error(t("tiptap.imageUploadFailed") || "Image upload failed");
-              await insertBase64Fallback();
-            }
-          } else {
-            await insertBase64Fallback();
-          }
-        } finally {
-          releaseAnchor();
-        }
-      });
     };
-    input.click();
-  }, [captureEditorInsertAnchor, editor, enqueueMediaInsert, noteRef, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
+    const uploadImage = async (file: File, place: UploadPlace) => {
+      const upload = async (signal?: AbortSignal): Promise<UploadedContent[]> => {
+        const { url, filename } = await api.attachments.upload(place.noteId, file, ...(signal ? [{ signal }] : []));
+        return [{ kind: "image", url, filename }];
+      };
+      let inline = false;
+      const uploadOrInline = () => upload().catch(async (error): Promise<UploadedContent[]> => {
+        const allowed = isGuest || (file.size <= INLINE_IMAGE_BYTES && uploadErrorMetadata(error).retryable);
+        const url = allowed && place.current() ? await readAsDataUrl(file) : "";
+        if (!url) throw error;
+        inline = true;
+        return [{ kind: "image", url, filename: file.name }];
+      });
+      toast.info(t("tiptap.imageUploading"));
+      try {
+        const inserted = await uploadInto(place, [file], upload, uploadOrInline);
+        if (inserted && inline) toast.info(t("failedUploads.inlined"));
+        else if (inserted) toast.success(t("tiptap.imageUploadSuccess"));
+      } catch (error) {
+        console.error("Attachment upload failed:", error);
+        toast.error(uploadFailureMessage(error, place.noteId));
+      }
+    };
+    pickFiles({ accept: "image/*,.heic,.heif,.mov", multiple: true }, (files, place) => enqueueMediaInsert(() => (
+      files.length > 1 || /\.mov$/i.test(files[0].name) ? uploadPhotos(files, place) : uploadImage(files[0], place)
+    )));
+  }, [enqueueMediaInsert, isGuest, pickFiles, t]);
 
   const insertTextBox = useCallback(() => {
     if (!editor || !editor.isEditable) return;
@@ -314,129 +318,45 @@ export function useMediaInsertion({
     }
   }, [captureEditorInsertAnchor, editor, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
 
-  const handleVideoUpload = useCallback(() => {
-    if (!editor) return;
-    const currentNote = noteRef.current;
-    if (!currentNote?.id) {
-      toast.error(t("tiptap.videoUploadFailed") || "Video upload failed");
+  const handleVideoUpload = useCallback(() => pickFiles({ accept: "video/*" }, async ([file], place) => {
+    if (!isVideoFile(file)) {
+      toast.error(t("tiptap.videoFileInvalid") || "请选择视频文件");
       return;
     }
-    const insertAnchor = captureEditorInsertAnchor();
-    const releaseAnchor = () => releaseEditorInsertAnchor(insertAnchor);
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "video/*";
-    input.addEventListener("cancel", releaseAnchor, { once: true });
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) {
-        releaseAnchor();
-        return;
-      }
-      if (!isVideoFile(file)) {
-        releaseAnchor();
-        toast.error(t("tiptap.videoFileInvalid") || "请选择视频文件");
-        return;
-      }
-      toast.info(t("tiptap.videoUploading") || "Uploading video...");
-      uploadMediaAttachment({ noteId: currentNote.id, file, source: "editor" })
-        .then((res) => {
-          if (!restoreEditorInsertAnchor(insertAnchor)) return;
-          const ok = (editor.commands as any).setVideoFile({
-            previewUrl: res.previewUrl,
-            url: res.url,
-            attachmentId: res.attachmentId,
-            filename: res.filename,
-            mimeType: res.mimeType,
-            size: res.size,
-          });
-          if (!ok) {
-            toast.error(t("tiptap.videoUploadFailed") || "Video upload failed");
-          }
-        })
-        .catch((err: any) => {
-          console.error("Video upload failed:", err);
-          const msg = String(err?.message || "");
-          if (/最大|max\s+\d+\s*MB/i.test(msg)) {
-            toast.error(t("tiptap.attachmentTooLarge") || "File too large");
-          } else {
-            toast.error(t("tiptap.videoUploadFailed") || "Video upload failed");
-          }
-        })
-        .finally(releaseAnchor);
-    };
-    input.click();
-  }, [captureEditorInsertAnchor, editor, noteRef, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
+    toast.info(t("tiptap.videoUploading") || "Uploading video...");
+    try {
+      await uploadInto(place, [file], async (signal) => (
+        [{ kind: "video", video: await uploadMediaAttachment({ noteId: place.noteId, file, source: "editor", signal }) }]
+      ));
+    } catch (error) {
+      console.error("Video upload failed:", error);
+      toast.error(uploadFailureMessage(error, place.noteId));
+    }
+  }), [pickFiles, t]);
 
   /**
    * 任意格式附件上传 → 在编辑器当前位置插入。
    * Native picker 打开前先保存插入锚点，上传完成后显式恢复，避免 selection
    * 在 horizontalRule 等原子块节点附近 blur 后回退到前面的段落。
    */
-  const handleAttachmentUpload = useCallback(() => {
-    if (!editor) return;
-    const insertAnchor = captureEditorInsertAnchor();
-    const releaseAnchor = () => releaseEditorInsertAnchor(insertAnchor);
-    const input = document.createElement("input");
-    input.type = "file";
-    input.addEventListener("cancel", releaseAnchor, { once: true });
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) {
-        releaseAnchor();
-        return;
-      }
-      uploadAndInsertAttachment(file);
-    };
-    input.click();
-
-    function uploadAndInsertAttachment(file: File) {
-      const currentNote = noteRef.current;
-      if (!currentNote?.id) {
-        releaseAnchor();
-        toast.error(t("tiptap.attachmentUploadFailed") || "Attachment upload failed");
-        return;
-      }
-      toast.info(t("tiptap.attachmentUploading") || "Uploading attachment...");
-      api.attachments
-        .upload(currentNote.id, file)
-        .then((res) => {
-          if (!restoreEditorInsertAnchor(insertAnchor)) return;
-          if (res.category === "image") {
-            editor!.chain().focus().setImage({ src: res.url }).run();
-          } else if (isVideoFile(file)) {
-            const ok = (editor!.commands as any).setVideoFile({
-              previewUrl: toInlineAttachmentUrl(res.url),
-              url: res.url,
-              attachmentId: res.id,
-              filename: res.filename,
-              mimeType: res.mimeType,
-              size: res.size,
-            });
-            if (!ok) {
-              const html = buildAttachmentLinkHtml(res.filename, res.url, res.size);
-              editor!.chain().focus().insertContent(html).run();
-            }
-          } else {
-            const html = buildAttachmentLinkHtml(res.filename, res.url, res.size);
-            editor!.chain().focus().insertContent(html).run();
-          }
-          toast.success(t("tiptap.attachmentUploaded") || "Attachment uploaded");
-        })
-        .catch((err: any) => {
-          console.error("Attachment upload failed:", err);
-          const msg = String(err?.message || "");
-          if (/最大|max\s+\d+\s*MB/i.test(msg)) {
-            toast.error(t("tiptap.attachmentTooLarge") || "File too large");
-          } else {
-            toast.error(uploadFailureText(err, t("tiptap.attachmentUploadFailed") || "Attachment upload failed"));
-          }
-        })
-        .finally(releaseAnchor);
+  const handleAttachmentUpload = useCallback(() => pickFiles({}, async ([file], place) => {
+    toast.info(t("tiptap.attachmentUploading") || "Uploading attachment...");
+    try {
+      const inserted = await uploadInto(place, [file], async (signal) => {
+        const saved = await api.attachments.upload(place.noteId, file, ...(signal ? [{ signal }] : []));
+        if (saved.category === "image" || !isVideoFile(file)) return [attachmentContent(saved)];
+        const { id: attachmentId, url, filename, mimeType, size } = saved;
+        return [{ kind: "video", video: { attachmentId, url, previewUrl: toInlineAttachmentUrl(url), filename, mimeType, size } }];
+      });
+      if (inserted) toast.success(t("tiptap.attachmentUploaded") || "Attachment uploaded");
+    } catch (error) {
+      console.error("Attachment upload failed:", error);
+      toast.error(uploadFailureMessage(error, place.noteId));
     }
-  }, [captureEditorInsertAnchor, editor, noteRef, releaseEditorInsertAnchor, restoreEditorInsertAnchor, t]);
+  }), [pickFiles, t]);
 
   return {
+    uploadSpotAtCursor,
     handleImageUpload,
     handleVideoUpload,
     handleImageUrlInsert,

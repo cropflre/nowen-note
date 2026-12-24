@@ -9,7 +9,7 @@
  * 本文件不包含 UI，纯编辑逻辑。
  */
 import { EditorView } from "@codemirror/view";
-import { EditorSelection, Line } from "@codemirror/state";
+import { EditorSelection, Line, Text } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
 import { transformCjkTypography, markdownProtectedRanges, type CjkTypographyAction } from "./cjkTypography";
 
@@ -301,16 +301,19 @@ export function insertLink(view: EditorView, url = "https://", text?: string): b
   return true;
 }
 
-/** 在光标处插入图片语法（src 为 data URL 或网络 URL） */
-export function insertImage(view: EditorView, src: string, alt = ""): boolean {
-  const doc = view.state.doc;
-  const range = view.state.selection.main;
-  const line = doc.lineAt(range.from);
-  const atLineStart = range.from === line.from;
-  const needsTrailingNewline = range.to === doc.length || doc.lineAt(range.to).text !== "";
+/** 放到 [from, to) 处的图片语法：图片独占一行，前后有内容时补上换行。 */
+export function imageSnippet(doc: Text, { from, to }: { from: number; to: number }, src: string, alt = ""): string {
+  const atLineStart = from === doc.lineAt(from).from;
+  const needsTrailingNewline = to === doc.length || doc.lineAt(to).text !== "";
   const prefix = atLineStart ? "" : "\n";
   const suffix = needsTrailingNewline ? "\n" : "";
-  const insert = `${prefix}![${alt}](${src})${suffix}`;
+  return `${prefix}![${alt}](${src})${suffix}`;
+}
+
+/** 在光标处插入图片语法（src 为 data URL 或网络 URL） */
+export function insertImage(view: EditorView, src: string, alt = ""): boolean {
+  const range = view.state.selection.main;
+  const insert = imageSnippet(view.state.doc, range, src, alt);
   view.dispatch({
     changes: { from: range.from, to: range.to, insert },
     selection: EditorSelection.cursor(range.from + insert.length),

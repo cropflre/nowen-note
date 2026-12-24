@@ -31,6 +31,10 @@ import {
   collectDiagnostics,
   type AdminServerDiagnostics,
 } from "@/lib/systemDiagnostics";
+import "@/i18n";
+import { dropFailedUpload, getFailedUploads, keepFailedUpload } from "@/lib/failedUploads";
+import { enqueue, getQueue, updateItem } from "@/lib/offlineQueue";
+import { UploadRequestError } from "@/lib/uploadRequest";
 
 const MARK = "MARKER-9c1e";
 const settings = (extra = {}) => ({
@@ -174,5 +178,31 @@ describe("诊断报告", () => {
     expect(text).not.toContain(MARK);
     expect(text).not.toMatch(/https?:|example\.com|@/);
     expect(JSON.parse(text)).toMatchObject({ format: "nowen-diagnostics", sync: { lastErrorCode: "UNKNOWN" }, admin: { attachmentStorage: { driver: "other", code: "UNKNOWN" } } });
+  });
+
+  it("网页版写明没送到的修改和附件各是什么原因、有几处，不带标题和文件名", async () => {
+    env.android = false;
+    localStorage.clear();
+    const edit = (noteId: string, patch: object) => {
+      enqueue({ type: "updateNote", noteId, url: `/notes/${noteId}`, method: "PUT", body: { title: MARK, content: MARK, version: 1 } });
+      updateItem(getQueue().find((item) => item.noteId === noteId)!.id, patch);
+    };
+    edit("waiting", {});
+    edit("refused-1", { blocked: true, retryable: false, errorCode: "FORBIDDEN", lastHttpStatus: 403, message: MARK });
+    edit("refused-2", { blocked: true, retryable: false, errorCode: `HTTP_403_${MARK}`, lastHttpStatus: 403, message: MARK });
+    keepFailedUpload({
+      noteId: "waiting", files: [new File(["x"], `${MARK}.pdf`)], error: new UploadRequestError(MARK, { code: "HTTP_ERROR", status: 413 }),
+      upload: async () => [], spot: { available: () => true, insert: async () => true, release: () => undefined },
+    });
+    const { snapshot, items, item } = await inspect();
+    expect(item("attachments")).toMatchObject({ status: "error", message: "attachmentsFailed", values: { failed: 1, upload: 0, download: 0 } });
+    const text = JSON.stringify(buildDiagnosticReport(snapshot, items, null, null));
+    expect(text).not.toContain(MARK);
+    expect(JSON.parse(text)).toMatchObject({
+      sync: { pendingChanges: 3, failures: [{ code: "FORBIDDEN", count: 2 }] },
+      attachments: { pendingUpload: 0, failed: 1, failures: [{ code: "tooLarge", count: 1 }] },
+    });
+    getFailedUploads().forEach((upload) => dropFailedUpload(upload.id));
+    localStorage.clear();
   });
 });

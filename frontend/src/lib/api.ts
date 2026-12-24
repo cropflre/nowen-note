@@ -25,7 +25,7 @@ import {
 } from "./uploadRequest";
 import { getEffectiveTimezoneOffsetMinutes } from "./dateTime";
 import type { Note, SearchResult, Task } from "@/types";
-import { fetchWithAuthRefresh, getAccessToken } from "./authSession";
+import { fetchWithAuthRefresh, getAccessToken, isSameAuthSession } from "./authSession";
 import { newLocalId } from "./localRepository";
 
 export interface SpeechSettings { apiUrl: string; model: string; language: string | null; apiKeySet: boolean; configured: boolean }
@@ -305,53 +305,94 @@ api.searchPage = async (q, options = {}) => {
   return Array.isArray(page) ? { items: page, nextCursor: null, filtered: false } : { ...page, filtered: true };
 };
 
-api.attachments.upload = (async (noteId: string, file: File) => {
+/**
+ * 传过的文件用的编号。同一个文件再传时先按编号问服务器收到没有，没收到才用原编号重传，不会多出一份附件。
+ * 上传成功后也留着：内容没来得及放进正文时，重试直接拿到已经传好的那份。
+ */
+const sentUploads = new WeakMap<File, { target: string; uploadId: string }>();
+
+api.attachments.upload = (async (noteId: string, file: File, options: { signal?: AbortSignal } = {}) => {
   if (isExplicitlyOffline() && !isDesktopFullLocalUploadRuntime()) {
     throw offlineUploadError("当前处于离线状态，图片尚未上传；请恢复网络后重试");
   }
+  const { signal } = options;
   const token = localStorage.getItem("nowen-token");
-  const form = new FormData();
-  const uploadId = newLocalId();
-  form.append("file", file);
-  form.append("noteId", noteId);
-  form.append("uploadId", uploadId);
-  const fullUrl = `${getBaseUrl()}/attachments`;
+  const apiBaseUrl = getBaseUrl();
+  const fullUrl = `${apiBaseUrl}/attachments`;
+  const target = `${getOfflineQueueStorageKey()}\n${fullUrl}\n${noteId}`;
   type UploadResult = Awaited<ReturnType<typeof baseApi.attachments.upload>>;
   const validResult = (value: UploadResult | null | undefined): value is UploadResult =>
     !!value && typeof value.id === "string" && !!value.id && typeof value.url === "string" && !!value.url;
-  let payload: UploadResult;
-  try {
-    payload = await fetchJsonWithUploadDeadline<UploadResult>(
-      fullUrl,
-      {
-        method: "POST",
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: form,
-      },
-      {
-        timeoutMs: ATTACHMENT_UPLOAD_MIN_TIMEOUT_MS,
-        timeoutMessage: "附件上传超时，请检查本地服务或网络后重试",
-        httpErrorMessage: "附件上传失败",
-      },
-    );
-    if (!validResult(payload)) throw new UploadRequestError("附件上传响应无效", { code: "NETWORK_ERROR" });
-  } catch (error) {
-    const uncertainResult = error instanceof UploadRequestError
-      && (error.code === "NETWORK_ERROR" || error.code === "UPLOAD_TIMEOUT" || (error.status !== undefined && error.status >= 500));
-    if (!uncertainResult || localStorage.getItem("nowen-token") !== token || `${getBaseUrl()}/attachments` !== fullUrl) throw error;
-    // The server may already have saved the file. Recover that operation by ID,
-    // never blindly POST it again and create a second unreferenced attachment.
+  // 上传途中换了账号或服务器，后面的请求就不能再发了；令牌续期不算换账号。
+  const sameSession = () => {
+    const current = localStorage.getItem("nowen-token");
+    return getBaseUrl() === apiBaseUrl && (current === token || (!!token && !!current && isSameAuthSession(token, current)));
+  };
+  const headers = () => {
+    const current = localStorage.getItem("nowen-token");
+    return current ? { Authorization: `Bearer ${current}` } : undefined;
+  };
+  const send = (url: string, init: RequestInit, transport: typeof globalThis.fetch) =>
+    fetchWithAuthRefresh(url, init, apiBaseUrl, transport);
+  // 服务器回的是实际收到的字节数，对不上说明存坏了，不能再用。
+  const complete = (saved: UploadResult) => !(saved.size > 0) || !file.size || saved.size === file.size;
+  /** 按编号取回已经存好的上传；没有、不完整、问不到或中途换了账号都返回 null。 */
+  const findSaved = async (uploadId: string): Promise<UploadResult | null> => {
+    if (!sameSession()) return null;
     try {
-      const recovered = await fetchJsonWithUploadDeadline<UploadResult>(
+      const saved = await fetchJsonWithUploadDeadline<UploadResult>(
         `${fullUrl}/upload-result/${uploadId}?noteId=${encodeURIComponent(noteId)}`,
-        { method: "GET", headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } },
-        { timeoutMs: 5_000, timeoutMessage: "查询附件上传结果超时", httpErrorMessage: "查询附件上传结果失败" },
+        { method: "GET", headers: headers(), signal },
+        { timeoutMs: 5_000, timeoutMessage: "查询附件上传结果超时", httpErrorMessage: "查询附件上传结果失败", send },
       );
-      if (!validResult(recovered) || recovered.id !== uploadId || localStorage.getItem("nowen-token") !== token || `${getBaseUrl()}/attachments` !== fullUrl) throw error;
-      payload = recovered;
+      return validResult(saved) && saved.id === uploadId && complete(saved) && sameSession() ? saved : null;
     } catch {
-      // Old servers do not expose recovery. Keep the original actionable error.
-      throw error;
+      // Old servers do not expose recovery. The caller keeps the original actionable error.
+      return null;
+    }
+  };
+  const post = async (uploadId: string): Promise<UploadResult> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("noteId", noteId);
+    form.append("uploadId", uploadId);
+    sentUploads.set(file, { target, uploadId });
+    try {
+      const uploaded = await fetchJsonWithUploadDeadline<UploadResult>(
+        fullUrl,
+        { method: "POST", headers: headers(), body: form, signal },
+        {
+          timeoutMs: ATTACHMENT_UPLOAD_MIN_TIMEOUT_MS,
+          timeoutMessage: "附件上传超时，请检查本地服务或网络后重试",
+          httpErrorMessage: "附件上传失败",
+          send,
+        },
+      );
+      if (!validResult(uploaded)) throw new UploadRequestError("附件上传响应无效", { code: "NETWORK_ERROR" });
+      return uploaded;
+    } catch (error) {
+      const uncertainResult = error instanceof UploadRequestError
+        && (error.code === "NETWORK_ERROR" || error.code === "UPLOAD_TIMEOUT" || (error.status !== undefined && error.status >= 500));
+      if (!uncertainResult) throw error;
+      // The server may already have saved the file. Recover that operation by ID,
+      // never blindly POST it again and create a second unreferenced attachment.
+      const saved = await findSaved(uploadId);
+      if (!saved) throw error;
+      return saved;
+    }
+  };
+
+  const sent = sentUploads.get(file);
+  const earlier = sent?.target === target ? sent.uploadId : null;
+  let payload = earlier ? await findSaved(earlier) : null;
+  if (!payload) {
+    const uploadId = earlier ?? newLocalId();
+    try {
+      payload = await post(uploadId);
+    } catch (error) {
+      if (!earlier || !(error instanceof UploadRequestError) || error.serverCode !== "UPLOAD_ID_CONFLICT") throw error;
+      // 编号已经用掉：上一次刚好存完就取回来；那份附件已经不能用了（例如被移到回收站）就换个编号重传。
+      payload = await findSaved(earlier) ?? await post(newLocalId());
     }
   }
   registerAttachmentAccessUrls(payload.accessUrls, fullUrl);

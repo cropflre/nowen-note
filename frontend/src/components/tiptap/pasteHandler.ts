@@ -4,10 +4,6 @@ import { preparePastedImages } from "@/lib/pastedImages";
 import { Editor } from "@tiptap/react";
 import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model";
 import { markdownToSimpleHtml } from "@/lib/importService";
-import { api } from "@/lib/api";
-import { uploadAndInsertImage } from "@/lib/imageUploadService";
-import { isVideoFile, uploadMediaAttachment, type MediaUploadResult } from "@/lib/mediaUploadService";
-import { uploadFailureText } from "@/lib/deviceStorage";
 import { extractRtfImagesAsync } from "@/lib/rtfImageWorkerClient";
 import { mergeRtfImagesIntoHtml } from "@/lib/rtfPastedImages";
 import { replaceDataUrlImagesWithAttachments } from "@/lib/rtfImageUploader";
@@ -19,19 +15,15 @@ import {
   replaceRemoteUrlsInMarkdown,
 } from "@/lib/remoteImageLocalizer";
 import { normalizeLegacyFontColors } from "@/lib/pasteForegroundColor";
-import { shouldHandleAsMarkdownPaste } from "@/lib/pasteRouting";
+import { hasRichRtfContent, shouldHandleAsMarkdownPaste } from "@/lib/pasteRouting";
+import { shouldPreferRichHtmlOverClipboardImages } from "@/lib/markdownClipboardPaste";
 import { choose } from "@/components/ui/confirm";
-import { Note } from "@/types";
-import { createVideoFileAttrs } from "@/components/VideoExtension";
 import { insertPlainTextPreservingParagraphs } from "@/lib/tiptapEditorCommands";
 import {
-  advanceAsyncInsertAnchor,
   captureAsyncInsertAnchor,
   releaseAsyncInsertAnchor,
   restoreAsyncInsertAnchor,
-  type AsyncInsertAnchor,
 } from "@/lib/asyncEditorInsert";
-import type { TFunction } from "i18next";
 import type { EditorProps } from "@tiptap/pm/view";
 import type { RemoteImagePasteMode } from "@/lib/userPreferenceAccountCache";
 import {
@@ -42,7 +34,8 @@ import {
   looksLikeCode,
   looksLikeMarkdown,
 } from "./pasteHtml";
-import { buildAttachmentLinkHtml } from "./attachmentLink";
+import { clipboardFiles } from "@/lib/editorUpload";
+import { insertFiles, type FileInsertionContext } from "./fileInsertion";
 import { closeTables, pasteIntoCells } from "./pasteTable";
 import type { Setter } from "./bubbleTypes";
 
@@ -54,33 +47,21 @@ export type NoteLinkMenuState = {
   embed: boolean;
 };
 
-interface PasteOptions {
-  noteRef: React.MutableRefObject<Note>;
-  asyncInsertAnchorsRef: React.MutableRefObject<Set<AsyncInsertAnchor>>;
-  enqueueMediaInsert: (task: () => Promise<void>) => Promise<void>;
-  showPasteToast: (type: "converting" | "success" | "error", message: string, duration?: number) => void;
-  t: TFunction;
+interface PasteOptions extends FileInsertionContext {
   remoteImagePasteModeRef: React.MutableRefObject<RemoteImagePasteMode>;
-  pasteNoteScopeRef: React.MutableRefObject<{ id: string; revision: number }>;
   setNoteLinkMenu: Setter<NoteLinkMenuState>;
-  dismissPasteToast: () => void;
   getEditor: () => Editor | null;
   showPasteConfirmToast: (message: string, actionLabel: string, onAction: () => void, duration?: number) => void;
 }
 
 export function createPasteHandler({
-  noteRef,
-  asyncInsertAnchorsRef,
-  enqueueMediaInsert,
-  showPasteToast,
-  t,
   remoteImagePasteModeRef,
-  pasteNoteScopeRef,
   setNoteLinkMenu,
-  dismissPasteToast,
   getEditor,
   showPasteConfirmToast,
+  ...context
 }: PasteOptions): NonNullable<EditorProps["handlePaste"]> {
+  const { noteRef, asyncInsertAnchorsRef, pasteNoteScopeRef, showPasteToast, dismissPasteToast, t } = context;
   return (view, event) => {
     // 始终阻止浏览器默认粘贴行为，防止页面跳转到空白页
     event.preventDefault();
@@ -101,7 +82,7 @@ export function createPasteHandler({
         " files=", fileList);
     } catch {}
     try {
-      // 1) 处理剪贴板中的图片文件（如截图粘贴）
+      // 1) 处理剪贴板中的文件（截图、从文件管理器复制的图片和其他文件）
       //    走 /api/attachments 上传接口：写磁盘 + 落 attachments 行，
       //    编辑器插入的 <img> 引用服务端 URL，避免内联 base64 把文档体积撑大。
       //
@@ -109,157 +90,19 @@ export function createPasteHandler({
       //    同时存在 text/html（内联 base64 的多张 <img>）和 image/png（通常
       //    只是首张图或缩略合成图）。若直接遍历 items 看到 image/* 就 return，
       //    会"只上传一张图 + 丢掉 HTML 里其余所有图 + 丢掉正文文字"。
-      //    因此：当剪贴板同时带有含 <img> 的 HTML 时，让 HTML 分支接管；
-      //    只有纯截图场景（HTML 为空 / HTML 不含图）才走上传。
-      const items = event.clipboardData?.items;
+      //    因此图文混排时附带的预览图不算文件，让后面的 HTML / RTF 分支接管；
+      //    截图、单独复制的一张图和从文件管理器复制的文件才走上传。
       const htmlForProbe = event.clipboardData?.getData("text/html") || "";
-      const htmlHasImg = htmlForProbe.length > 0 && /<img\b/i.test(htmlForProbe);
-      if (items && !htmlHasImg) {
-        for (let i = 0; i < items.length; i++) {
-          if (items[i].type.startsWith("image/")) {
-            console.log("[paste-diag] PATH=items image/* (will upload as screenshot)");
-            const file = items[i].getAsFile();
-            if (file) {
-              const currentNote = noteRef.current;
-              const targetNoteId = currentNote?.id;
-              const pasteImageAnchor = captureAsyncInsertAnchor(view);
-              asyncInsertAnchorsRef.current.add(pasteImageAnchor);
-              const insertAtSrc = (src: string) => {
-                if (view.isDestroyed || (targetNoteId && noteRef.current?.id !== targetNoteId)) return;
-                if (!restoreAsyncInsertAnchor(view, pasteImageAnchor)) return;
-                const { state: editorState, dispatch } = view;
-                const node = editorState.schema.nodes.image?.create({ src });
-                if (node) {
-                  const tr = editorState.tr.replaceSelectionWith(node);
-                  dispatch(tr);
-                  advanceAsyncInsertAnchor(view, pasteImageAnchor);
-                }
-              };
-              const insertFallbackBase64 = () => new Promise<void>((resolve) => {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                  const src = e.target?.result as string;
-                  if (src) insertAtSrc(src);
-                  resolve();
-                };
-                reader.onerror = () => resolve();
-                reader.readAsDataURL(file);
-              });
-              void enqueueMediaInsert(async () => {
-                try {
-                  if (targetNoteId) {
-                    showPasteToast("converting", t("tiptap.imageUploading"));
-                    try {
-                      await uploadAndInsertImage(
-                        file,
-                        file.name || "image.png",
-                        targetNoteId,
-                        (url) => {
-                          insertAtSrc(url);
-                          showPasteToast("success", t("tiptap.imageUploadSuccess"));
-                        },
-                        "paste",
-                      );
-                    } catch (err) {
-                      console.error("Image upload failed, falling back to base64:", err);
-                      showPasteToast("error", t("tiptap.imageUploadFailed"));
-                      await insertFallbackBase64();
-                    }
-                  } else {
-                    await insertFallbackBase64();
-                  }
-                } finally {
-                  releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, pasteImageAnchor);
-                }
-              });
-            }
-            return true;
-          }
-        }
-      }
-
-      // 1b) 非图片文件粘贴（剪贴板里来自资源管理器的复制）：当作附件上传
-      //     用 clipboardData.files 比 items 更直观；它已剔除 string 类型项。
-      const pastedFiles = Array.from(event.clipboardData?.files || []);
-      if (pastedFiles.length > 0) {
+      const textForProbe = event.clipboardData?.getData("text/plain") || "";
+      const richDocument = shouldPreferRichHtmlOverClipboardImages({ html: htmlForProbe, text: textForProbe })
+        || (textForProbe.trim() !== "" && hasRichRtfContent(event.clipboardData?.getData("text/rtf")));
+      const files = event.clipboardData ? clipboardFiles(event.clipboardData) : [];
+      if (files.length > 0 && !(richDocument && files.every((file) => file.type.startsWith("image/")))) {
         console.log("[paste-diag] PATH=files (attachments upload)");
-        const currentNote = noteRef.current;
-        if (currentNote?.id) {
-          const targetNoteId = currentNote.id;
-          const pasteFilesAnchor = captureAsyncInsertAnchor(view);
-          asyncInsertAnchorsRef.current.add(pasteFilesAnchor);
-          showPasteToast("converting", t("tiptap.attachmentUploading"));
-          const insertAttachmentToView = (filename: string, url: string, size: number) => {
-            if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
-            if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
-            const html = buildAttachmentLinkHtml(filename, url, size);
-            const dom = document.createElement("div");
-            dom.innerHTML = html;
-            const slice = ProseMirrorDOMParser
-              .fromSchema(view.state.schema)
-              .parseSlice(dom);
-            view.dispatch(view.state.tr.replaceSelection(slice));
-            advanceAsyncInsertAnchor(view, pasteFilesAnchor);
-          };
-          const insertImageToView = (src: string) => {
-            if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
-            if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
-            const node = view.state.schema.nodes.image?.create({ src });
-            if (node) {
-              view.dispatch(view.state.tr.replaceSelectionWith(node));
-              advanceAsyncInsertAnchor(view, pasteFilesAnchor);
-            }
-          };
-          const insertVideoToView = (result: MediaUploadResult) => {
-            if (view.isDestroyed || noteRef.current?.id !== targetNoteId) return;
-            if (!restoreAsyncInsertAnchor(view, pasteFilesAnchor)) return;
-            const node = view.state.schema.nodes.video?.create(
-              createVideoFileAttrs({
-                previewUrl: result.previewUrl,
-                url: result.url,
-                attachmentId: result.attachmentId,
-                filename: result.filename,
-                mimeType: result.mimeType,
-                size: result.size,
-              }),
-            );
-            if (node) {
-              view.dispatch(view.state.tr.replaceSelectionWith(node));
-              advanceAsyncInsertAnchor(view, pasteFilesAnchor);
-            }
-          };
-          void enqueueMediaInsert(async () => {
-            try {
-              let failed = false;
-              let failure: unknown;
-              for (const file of pastedFiles) {
-                if (view.isDestroyed || noteRef.current?.id !== targetNoteId) break;
-                try {
-                  if (isVideoFile(file)) {
-                    const res = await uploadMediaAttachment({ noteId: targetNoteId, file, source: "paste" });
-                    insertVideoToView(res);
-                  } else {
-                    const res = await api.attachments.upload(targetNoteId, file);
-                    if (res.category === "image") {
-                      insertImageToView(res.url);
-                    } else {
-                      insertAttachmentToView(res.filename, res.url, res.size);
-                    }
-                  }
-                } catch (err) {
-                  failed = true;
-                  failure = err;
-                  console.error("Paste attachment upload failed:", err);
-                }
-              }
-              if (failed) showPasteToast("error", uploadFailureText(failure, t("tiptap.attachmentUploadFailed")));
-              else if (pastedFiles.every((file) => !isVideoFile(file))) showPasteToast("success", t("tiptap.attachmentUploaded"));
-            } finally {
-              releaseAsyncInsertAnchor(asyncInsertAnchorsRef.current, pasteFilesAnchor);
-            }
-          });
-          return true;
-        }
+        const pasteAnchor = captureAsyncInsertAnchor(view);
+        asyncInsertAnchorsRef.current.add(pasteAnchor);
+        insertFiles(view, files, { anchor: pasteAnchor, source: "paste", context });
+        return true;
       }
 
       const text = event.clipboardData?.getData("text/plain") || "";

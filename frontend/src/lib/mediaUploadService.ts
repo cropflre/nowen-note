@@ -17,6 +17,7 @@ export interface MediaUploadOptions {
   noteId: string;
   file: File;
   source?: "editor" | "markdown" | "paste" | "drag-drop";
+  signal?: AbortSignal;
 }
 
 export interface MediaUploadResult {
@@ -65,6 +66,7 @@ export async function uploadMediaAttachment({
   noteId,
   file,
   source = "editor",
+  signal,
 }: MediaUploadOptions): Promise<MediaUploadResult> {
   const lifecycleFile = resolveMediaUploadLifecycleFile(file);
 
@@ -88,7 +90,7 @@ export async function uploadMediaAttachment({
   if (pending && pending.noteId !== noteId) uploadedButNotCommitted.delete(lifecycleFile);
 
   try {
-    const uploaded = await api.attachments.upload(noteId, file);
+    const uploaded = await api.attachments.upload(noteId, file, ...(signal ? [{ signal }] : []));
 
     // 移动端 multipart 一旦被 WebView / native HTTP bridge 错误序列化，后端仍有
     // 可能收到一个“合法但字节不完整”的 File。此时绝不能继续把坏附件写进正文。
