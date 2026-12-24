@@ -6,6 +6,7 @@ import mobileBootstrapRoutes from "./mobile-bootstrap";
 import taskDayPlansRoutes from "./task-day-plans";
 import taskMetadataRoutes from "./task-metadata";
 import taskTimeBlocksRoutes from "./task-time-blocks";
+import taskSchedulePlansRoutes from "./task-schedule-plans";
 import taskInboxRoutes from "./task-inbox";
 
 /**
@@ -27,6 +28,9 @@ app.route("/task-metadata", taskMetadataRoutes);
 // Time blocks are personal calendar allocations. Even inside a shared workspace,
 // every member owns an independent schedule for the same shared task.
 app.route("/task-time-blocks", taskTimeBlocksRoutes);
+
+// Recurring daily/weekly/monthly/custom-date time-slot schedule plans are user-scoped.
+app.route("/task-schedule-plans", taskSchedulePlansRoutes);
 
 // Inbox membership is personal processing state. A shared task can therefore be
 // captured by multiple members without changing the shared task record itself.

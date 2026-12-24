@@ -326,6 +326,8 @@ function requiredScope(pathname: string, method: string, restricted: boolean, sc
     pathname.startsWith("/api/user-preferences/task-day-plans/") ||
     pathname === "/api/user-preferences/task-time-blocks" ||
     pathname.startsWith("/api/user-preferences/task-time-blocks/") ||
+    pathname === "/api/user-preferences/task-schedule-plans" ||
+    pathname.startsWith("/api/user-preferences/task-schedule-plans/") ||
     pathname === "/api/user-preferences/task-metadata" ||
     pathname.startsWith("/api/user-preferences/task-metadata/")
   ) {
@@ -1674,6 +1676,8 @@ async function dispatchTokenRequest(c: Context, next: Next, ctx: TokenAccessCont
     c.req.path.startsWith("/api/user-preferences/task-day-plans/") ||
     c.req.path === "/api/user-preferences/task-time-blocks" ||
     c.req.path.startsWith("/api/user-preferences/task-time-blocks/") ||
+    c.req.path === "/api/user-preferences/task-schedule-plans" ||
+    c.req.path.startsWith("/api/user-preferences/task-schedule-plans/") ||
     c.req.path === "/api/user-preferences/task-metadata" ||
     c.req.path.startsWith("/api/user-preferences/task-metadata/")
   ) {
