@@ -17,9 +17,12 @@ export function useOverlayEscape<T extends HTMLElement>(open: boolean, onClose: 
     const overlay = Symbol("overlay");
     openOverlays.push(overlay);
     const previous = document.activeElement;
-    // 触屏上不动焦点，免得关闭时又弹出键盘；那里用返回键关闭。
+    // 触屏上只收起正文的键盘，不然浮层只剩半屏，返回键也要按两次；关闭时不还原焦点，免得键盘又弹出来。
     const moveFocus = !window.matchMedia?.("(pointer: coarse)").matches;
-    if (moveFocus && !panelRef.current?.contains(previous)) panelRef.current?.focus({ preventScroll: true });
+    if (!panelRef.current?.contains(previous)) {
+      if (moveFocus) panelRef.current?.focus({ preventScroll: true });
+      else if (previous instanceof HTMLElement) previous.blur();
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || isImeKeyEvent(event)
         || openOverlays[openOverlays.length - 1] !== overlay) return;
