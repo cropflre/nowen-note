@@ -29,7 +29,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 
-import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { AttachmentDetailDrawer, KnowledgeTreePermissionsDialog } from "@/components/lazyDialogs";
 import FolderPasswordDialog from "@/components/FolderPasswordDialog";
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
 import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
@@ -43,7 +43,6 @@ import KnowledgeSearchScopeMenuButton from "@/components/KnowledgeSearchScopeMen
 import KnowledgeSearchScopeSwitch from "@/components/KnowledgeSearchScopeSwitch";
 import MobileSidebarSearchPortal from "@/components/MobileSidebarSearchPortal";
 import KnowledgeTreeNodeMenu from "@/components/KnowledgeTreeNodeMenu";
-import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog";
 import {
   KnowledgeTreeCreateDropdown,
   type KnowledgeTreeCreateMenuState,

@@ -1,5 +1,5 @@
 // 启动时根据本地库的打开结果分流（DCC-013）。抽成纯函数，main.tsx 和测试用同一套判断。
-import { NativeDatabaseUpgradeRequiredError } from "../nativeDatabase";
+import { NativeDatabaseUpgradeRequiredError } from "../nativeRuntimeState";
 
 /** 本地库版本比代码新：只显示保护页，不渲染应用、不读写数据。 */
 export function bootDatabaseGate(failure: unknown): "database-guard" | "application" {

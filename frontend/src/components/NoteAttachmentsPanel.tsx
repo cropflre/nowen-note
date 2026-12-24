@@ -39,7 +39,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { copyText } from "@/lib/clipboard";
-import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { AttachmentDetailDrawer } from "@/components/lazyDialogs";
 import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 

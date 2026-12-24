@@ -1,4 +1,4 @@
-import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
+import { EditorAgentPanel, ShareModal } from "@/components/lazyDialogs";
 import ReadAloudBar from "@/components/ReadAloudBar";
 import { isReadAloudSupported } from "@/lib/readAloud";
 import React, { useCallback, useRef, useState, useEffect, useMemo } from "react";
@@ -80,7 +80,6 @@ import { haptic } from "@/hooks/useCapacitor";
 import { toast } from "@/lib/toast";
 import { formatShortcutForCommand } from "@/lib/shortcutRegistry";
 import { mightContainHtmlAttachmentLinks, requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
-import ShareModal from "@/components/ShareModal";
 import VersionHistoryPanel from "@/components/VersionHistoryPanel";
 import CommentPanel from "@/components/CommentPanel";
 import NoteAttachmentsPanel from "@/components/NoteAttachmentsPanel";

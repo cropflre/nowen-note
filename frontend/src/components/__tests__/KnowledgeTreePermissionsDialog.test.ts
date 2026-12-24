@@ -9,8 +9,9 @@ const quickSource = readFileSync(path.resolve(__dirname, "../MobileKnowledgeTree
 
 describe("KnowledgeTreePermissionsDialog", () => {
   it("replaces the embedded permission panels with one shared modal", () => {
-    expect(treeSource).toContain('import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog"');
-    expect(quickSource).toContain('import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog"');
+    const sharedDialog = /import \{[^}]*\bKnowledgeTreePermissionsDialog\b[^}]*\} from "@\/components\/lazyDialogs"/;
+    expect(treeSource).toMatch(sharedDialog);
+    expect(quickSource).toMatch(sharedDialog);
     expect(treeSource).not.toContain("function PermissionsPanel(");
     expect(quickSource).not.toContain("function PermissionsPanel(");
     expect(treeSource).toContain("<KnowledgeTreePermissionsDialog");

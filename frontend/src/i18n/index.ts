@@ -5,7 +5,7 @@ import {
   type SupportedAppLanguage,
 } from "./locale";
 import { installLegacySettingsI18nBridge } from "./legacySettingsI18nBridge";
-import { loadLocalePart, type DeferredTranslationModule, type TranslationPart } from "./localeResources";
+import { loadLocalePart, type DeferredTranslationModule, type Dictionary, type TranslationPart } from "./localeResources";
 import { testResources } from "./testResources";
 
 const testing = import.meta.env.MODE === "test";
@@ -38,30 +38,27 @@ i18n.use(initReactI18next);
 i18n.on("languageChanged", applyLanguage);
 
 async function initialResources(): Promise<void> {
-  const desired = detectRuntimeLanguage();
-  const requested = desired === "en" ? undefined : loadLocalePart(desired).then(resource => ({resource}), error => ({error}));
-  const en = await loadLocalePart("en");
-  loaded.add("en/base");
-  const resources: Resource = { en: { translation: en } };
-  let locale = desired;
-  if (desired !== "en") {
-    try {
-      const result = await requested!;
-      if ("error" in result) throw result.error;
-      resources[desired] = { translation: result.resource };
-      loaded.add(desired + "/base");
-    } catch (error) {
-      // An unavailable new web chunk must never strand the user or overwrite their choice.
-      console.warn("[i18n] initial language unavailable; using English", error);
-      locale = "en";
-    }
+  // Every dictionary has the same keys (i18n:check enforces it), so the active one is enough to
+  // start. English joins later as the safety net; see warmOfflineLanguagePacks.
+  let locale = detectRuntimeLanguage();
+  let translation: Dictionary;
+  try {
+    translation = await loadLocalePart(locale);
+  } catch (error) {
+    if (locale === "en") throw error;
+    // An unavailable new web chunk must never strand the user or overwrite their choice.
+    console.warn("[i18n] initial language unavailable; using English", error);
+    locale = "en";
+    translation = await loadLocalePart(locale);
   }
+  loaded.add(locale + "/base");
+  const resources: Resource = { [locale]: { translation } };
   await i18n.init({ ...options, lng: locale, resources });
   installLegacySettingsI18nBridge(i18n);
 }
 
 // Testing retains the synchronous five-language fixture contract; production waits for
-// only the active locale and English before evaluating application UI modules.
+// only the active locale before evaluating application UI modules.
 export const appI18nReady = testing
   ? i18n.init({ ...options, lng: detectRuntimeLanguage(), resources: testResources }).then(() => { installLegacySettingsI18nBridge(i18n); })
   : initialResources();
@@ -101,13 +98,12 @@ export async function changeAppLanguage(language: string, persist = false): Prom
   return true;
 }
 
-/** Open only after both the active and fallback feature translations are ready. */
+/** Open only after the active feature translations are ready. */
 export async function ensureTranslationModule(part: DeferredTranslationModule): Promise<void> {
   await appI18nReady;
   const previouslyActive = activeFeatures.has(part);
   activeFeatures.add(part);
   try {
-    await installPart("en", part);
     let target: SupportedAppLanguage;
     do {
       target = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
@@ -120,20 +116,26 @@ export async function ensureTranslationModule(part: DeferredTranslationModule): 
 }
 
 /**
- * Normal web use: warm other packs well after interactive startup, so a later offline
- * switch in this session works. Native installations already bundle all files locally.
- * Never add inactive locales to i18next's store. Respect data-saving connections.
+ * Well after interactive startup, add English to the store as the fallback for a key the active
+ * language lacks. Normal web use then also warms the other packs, so a later offline switch in
+ * this session works; native installations already bundle all files locally. No other inactive
+ * locale enters i18next's store. Respect data-saving connections.
  */
 export function warmOfflineLanguagePacks(): void {
   if (testing || typeof window === "undefined") return;
   const host = window as Window & { nowenDesktop?: unknown; Capacitor?: { isNativePlatform?: () => boolean }; requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number };
-  if (host.nowenDesktop || host.Capacitor?.isNativePlatform?.()) return;
+  const bundled = Boolean(host.nowenDesktop || host.Capacitor?.isNativePlatform?.());
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  if (connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType || "")) return;
+  if (!bundled && (connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType || ""))) return;
   const schedule = (callback: () => void) => {
     if (host.requestIdleCallback) host.requestIdleCallback(callback, { timeout: 5000 });
     else window.setTimeout(callback, 1000);
   };
+  const installFallback = () => installPart("en", "base").catch(() => undefined);
+  if (bundled) {
+    window.setTimeout(() => schedule(() => { void installFallback(); }), 15000);
+    return;
+  }
   const queue: Array<[SupportedAppLanguage, TranslationPart]> = [];
   for (const locale of Object.keys(appLanguages) as SupportedAppLanguage[]) {
     for (const part of ["base", "finance", "novel", "settings-details", "mcp"] as const) {
@@ -145,7 +147,7 @@ export function warmOfflineLanguagePacks(): void {
     const [locale, part] = queue.shift()!;
     void loadLocalePart(locale, part).catch(() => undefined).then(() => schedule(next));
   }
-  window.setTimeout(() => schedule(next), 15000);
+  window.setTimeout(() => schedule(() => { void installFallback().then(() => schedule(next)); }), 15000);
 }
 
 export default i18n;

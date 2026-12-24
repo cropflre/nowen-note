@@ -40,14 +40,15 @@ describe("modular resource packs", () => {
 });
 describe("production locale bootstrap contract", () => {
   afterAll(() => { vi.unstubAllEnvs(); localStorage.removeItem("i18nextLng"); });
-  it("starts with only preferred + fallback dictionaries, defers features, and preserves active features after language changes", async () => {
+  it("starts with only the active dictionary, defers features, and preserves active features after language changes", async () => {
     vi.stubEnv("MODE", "production");
     localStorage.setItem("i18nextLng", "ja");
-    const { default: i18n, appI18nReady, ensureTranslationModule, changeAppLanguage } = await import("../index");
+    const { default: i18n, appI18nReady, ensureTranslationModule, changeAppLanguage, warmOfflineLanguagePacks } = await import("../index");
     await appI18nReady;
     expect(i18n.language).toBe("ja");
     expect(i18n.getResourceBundle("ja", "translation")).toBeDefined();
-    expect(i18n.getResourceBundle("en", "translation")).toBeDefined();
+    // English is the safety net; it joins well after startup instead of delaying it.
+    expect(i18n.getResourceBundle("en", "translation")).toBeUndefined();
     expect(i18n.getResourceBundle("ko", "translation")).toBeUndefined();
     expect(i18n.getResource("ja", "translation", "finance.transactions")).toBeUndefined();
     expect(i18n.t("common.loading")).not.toEqual("common.loading");
@@ -70,10 +71,38 @@ describe("production locale bootstrap contract", () => {
     await ensureTranslationModule("novel");
     expect(i18n.getResource("ko", "translation", "novelStudio.lint")).toBeDefined();
     expect(i18n.t("novelStudio.title")).not.toBe("novelStudio.title");
+    vi.useFakeTimers();
+    try {
+      warmOfflineLanguagePacks();
+      expect(i18n.getResourceBundle("en", "translation")).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(20_000);
+    } finally { vi.useRealTimers(); }
+    await vi.waitFor(() => expect(i18n.getResourceBundle("en", "translation")).toBeDefined());
+    expect(i18n.getResource("en", "translation", "common.loading")).toBeTruthy();
     const [earlier, later] = await Promise.all([changeAppLanguage("zh-CN", true),changeAppLanguage("zh-TW", true)]);
     expect(earlier).toBe(false);
     expect(later).toBe(true);
     expect(i18n.language).toBe("zh-TW");
     expect(localStorage.getItem("i18nextLng")).toBe("zh-TW");
+  });
+  it("falls back to English without changing the saved choice when the active dictionary cannot load", async () => {
+    vi.resetModules();
+    vi.stubEnv("MODE", "production");
+    localStorage.setItem("i18nextLng", "ja");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.doMock("../localeResources", async () => {
+      const actual = await vi.importActual<typeof import("../localeResources")>("../localeResources");
+      return { ...actual, loadLocalePart: (language: SupportedAppLanguage, part?: "base") => language === "ja" ? Promise.reject(new TypeError("offline")) : actual.loadLocalePart(language, part) };
+    });
+    try {
+      const { default: i18n, appI18nReady } = await import("../index");
+      await appI18nReady;
+      expect(i18n.language).toBe("en");
+      expect(i18n.t("common.loading")).not.toBe("common.loading");
+      expect(localStorage.getItem("i18nextLng")).toBe("ja");
+    } finally {
+      vi.doUnmock("../localeResources");
+      vi.restoreAllMocks();
+    }
   });
 });

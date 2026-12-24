@@ -30,7 +30,7 @@ import { Workspace } from "@/types";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { realtime } from "@/lib/realtime";
-import MembersPanel from "@/components/MembersPanel";
+import { MembersPanel } from "@/components/lazyDialogs";
 import WorkspaceIconField, { DEFAULT_WORKSPACE_ICON } from "@/components/WorkspaceIconField";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";

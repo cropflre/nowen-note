@@ -202,6 +202,9 @@ export default defineConfig(({ mode }) => ({
     reportCompressedSize: false,
     rollupOptions: {
       output: {
+        // 按需加载拆得越细，首屏零碎文件越多，外网访问 NAS 时每个文件都要多等一次往返。
+        // 小于 2.5KB 的块并进相邻的块；再调大会把首屏用不到的代码也并进来，总下载量反而增加。
+        experimentalMinChunkSize: 2500,
         // 把首屏必需依赖与低频导出/Markdown 依赖分开。此前 vendor-lib 同时包含
         // framer-motion 和 JSZip/Turndown，登录页只要使用动画就会把低频工具一起下载。
         manualChunks: {

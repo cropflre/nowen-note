@@ -31,7 +31,7 @@ import {
   X,
 } from "lucide-react";
 
-import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { AttachmentDetailDrawer, KnowledgeTreePermissionsDialog } from "@/components/lazyDialogs";
 import FolderPasswordDialog from "@/components/FolderPasswordDialog";
 import {
   KnowledgeTreeBatchMovePanel,
@@ -43,7 +43,6 @@ import KnowledgeSearchScopeSwitch from "@/components/KnowledgeSearchScopeSwitch"
 import MobileSidebarSearchPortal from "@/components/MobileSidebarSearchPortal";
 import KnowledgeTreeNodeMenu from "@/components/KnowledgeTreeNodeMenu";
 import KnowledgeTreeInlineRename from "@/components/KnowledgeTreeInlineRename";
-import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog";
 import {
   importHtmlIntoKnowledgeTree,
   importMarkdownIntoKnowledgeTree,

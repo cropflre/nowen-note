@@ -41,8 +41,8 @@ test.afterAll(async () => {
   fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-async function signedIn(browser: Browser) {
-  const context = await browser.newContext({ locale: "en-US" });
+async function signedIn(browser: Browser, locale = "en-US") {
+  const context = await browser.newContext({ locale });
   await context.addInitScript(([account, seenVersion]) => {
     localStorage.setItem("nowen-token", account.token);
     if (account.refreshToken) localStorage.setItem("nowen-refresh-token", account.refreshToken);
@@ -53,8 +53,8 @@ async function signedIn(browser: Browser) {
 
 // `verify:bundle` only follows the static imports of the entry file, which is a few KiB. This opens the
 // production build in a real browser and counts every script it downloads until the note list can be used.
-test("scripts downloaded before the note list is usable stay within the budget", async ({ browser }) => {
-  const context = await signedIn(browser);
+for (const locale of ["en-US", "zh-CN"]) test(`scripts downloaded before the note list is usable stay within the budget (${locale})`, async ({ browser }) => {
+  const context = await signedIn(browser, locale);
   const page = await context.newPage();
   const scripts = new Map<string, Promise<Buffer>>();
   page.on("response", response => {
@@ -72,9 +72,11 @@ test("scripts downloaded before the note list is usable stay within the budget",
   }))).sort((a, b) => b.gzipBytes - a.gzipBytes);
   const total = { files: files.length, rawBytes: files.reduce((sum, item) => sum + item.rawBytes, 0), gzipBytes: files.reduce((sum, item) => sum + item.gzipBytes, 0) };
   const { baseline, max } = JSON.parse(fs.readFileSync(path.resolve("e2e/startup-scripts-budget.json"), "utf8"));
-  fs.writeFileSync(path.resolve("dist/startup-scripts-report.json"), `${JSON.stringify({ total, baseline, max, files }, null, 2)}\n`);
-  console.log(`[startup scripts] ${total.files} files / ${(total.rawBytes / 1024).toFixed(0)} KiB raw / ${(total.gzipBytes / 1024).toFixed(0)} KiB gzip (${((total.gzipBytes / baseline.gzipBytes - 1) * 100).toFixed(1)}% vs baseline)`);
+  fs.writeFileSync(path.resolve(locale === "en-US" ? "dist/startup-scripts-report.json" : `dist/startup-scripts-report.${locale}.json`), `${JSON.stringify({ total, baseline, max, files }, null, 2)}\n`);
+  console.log(`[startup scripts ${locale}] ${total.files} files / ${(total.rawBytes / 1024).toFixed(0)} KiB raw / ${(total.gzipBytes / 1024).toFixed(0)} KiB gzip (${((total.gzipBytes / baseline.gzipBytes - 1) * 100).toFixed(1)}% vs baseline)`);
   for (const item of files.slice(0, 15)) console.log(`  ${(item.gzipBytes / 1024).toFixed(1).padStart(7)} KiB  ${item.file}`);
+  // Other languages wait until the app is idle; only the dictionary on screen is part of startup.
+  expect(files.filter(item => /^pack-/.test(item.file)), "language packs loaded at startup").toHaveLength(1);
   expect(total.gzipBytes, "gzip size of startup scripts").toBeLessThanOrEqual(max.gzipBytes);
   expect(total.rawBytes, "raw size of startup scripts").toBeLessThanOrEqual(max.rawBytes);
   expect(total.files, "number of startup scripts").toBeLessThanOrEqual(max.files);
@@ -136,6 +138,44 @@ test("each built-in module opens on demand, and hidden ones neither download nor
     if (process.env.NOWEN_QA_SHOTS) await page.screenshot({ path: path.join(process.env.NOWEN_QA_SHOTS, `module-${name.replace(/\W+/g, "-")}.png`) });
     if (await page.getByRole("dialog").count()) { await page.keyboard.press("Escape"); await expect(page.getByRole("dialog"), name).toHaveCount(0); }
   }
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("windows left out of startup open on the first click, and a failed download leaves the app usable", async ({ browser }) => {
+  const context = await signedIn(browser);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(url);
+  const row = (name: string) => page.getByText(name, { exact: true }).filter({ visible: true }).first();
+  await expect(row("Startup budget note")).toBeVisible({ timeout: 30000 });
+  const choose = async (name: string, ...path: string[]) => {
+    await row(name).click({ button: "right" });
+    for (const [index, label] of path.entries()) {
+      const item = page.locator("[data-context-menu-id], [data-context-menu-submenu]").getByText(label, { exact: true }).last();
+      if (index < path.length - 1) await item.hover(); else await item.click();
+    }
+  };
+
+  await page.route("**/assets/ShareModal-*.js", route => route.abort());
+  await choose("Startup budget note", "Share");
+  await expect(page.getByText("Cannot reach the server. Check your connection and retry.")).toBeVisible();
+  await expect(page.getByText("Share note", { exact: true })).toHaveCount(0);
+  await expect(row("Startup budget note")).toBeVisible();
+  await page.unroute("**/assets/ShareModal-*.js");
+  // Older Chromium remembers a failed download until the page is reloaded.
+  await page.reload();
+  await expect(row("Startup budget note")).toBeVisible({ timeout: 30000 });
+
+  await choose("Startup budget note", "Share");
+  await expect(page.getByText("Share note", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Share note", { exact: true })).toHaveCount(0);
+  // The folder that was clicked reaches the window although the window was still downloading.
+  await choose("Startup", "Copy and move across spaces");
+  await expect(page.getByText("Space transfer", { exact: true })).toBeVisible();
+  await expect(page.getByText("Folders selected: 1", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
   await context.close();
 });

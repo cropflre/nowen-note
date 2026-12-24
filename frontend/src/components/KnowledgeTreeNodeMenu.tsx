@@ -48,8 +48,7 @@ import { buildNoteContextMenuLayout } from "@/components/noteContextMenuLayout";
 import EmojiIconPicker from "@/components/EmojiPicker";
 import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
-import NotebookShareDialog from "@/components/NotebookShareDialog";
-import ShareModal from "@/components/ShareModal";
+import { NotebookShareDialog, ShareModal } from "@/components/lazyDialogs";
 import { confirm, prompt } from "@/components/ui/confirm";
 import {
   importHtmlIntoKnowledgeTree,
@@ -70,7 +69,7 @@ import {
   exportSingleNoteAsPDF,
   exportSingleNoteAsHtml,
   exportNoteAsImage,
-} from "@/lib/exportService";
+} from "@/lib/exportServiceLazy";
 import type { KnowledgeTreeInlineCreateKind } from "@/lib/knowledgeTreeInlineCreate";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { mightContainHtmlAttachmentLinks, requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";

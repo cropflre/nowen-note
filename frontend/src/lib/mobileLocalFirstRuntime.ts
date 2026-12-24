@@ -23,6 +23,7 @@ import { createNativeAttachmentStore, type NativeAttachmentStore } from "./nativ
 import { openNativeDatabase, type NativeDatabase } from "./nativeDatabase";
 import { createNativeLocalRepository } from "./nativeLocalRepository";
 import { setBeforeReload } from "./nativeRuntimeReload";
+import { registerMobileBoundLocalAccount } from "./nativeRuntimeState";
 import { newLocalId, setLocalRepository } from "./localRepository";
 import { clearQueue, getQueue } from "./offlineQueue";
 import { setSyncLocalAdminAdapter, SYNC_CONFLICT_ENTITY_TYPES } from "./syncLocalApi";
@@ -66,9 +67,7 @@ let receivedToken: string | null = null;
 /** 只按手机时钟判断启动时留下的旧令牌；刚拿到的令牌是否有效由服务器决定。 */
 const sessionExpired = (token: string | null) => token !== receivedToken && isExpiredNativeSession(token);
 
-export function hasMobileBoundLocalAccount(): boolean {
-  return !!active?.engine;
-}
+registerMobileBoundLocalAccount(() => !!active?.engine);
 
 function currentRuntimeIdentity(): string | null {
   if (isMobileLocalMode()) return `local\n${MOBILE_LOCAL_ACCOUNT_ID}`;

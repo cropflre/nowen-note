@@ -23,7 +23,7 @@ import { Keyboard } from "@capacitor/keyboard";
 import { sanitizeForPaste } from "@/lib/sanitizeHtml";
 import { useEditor, Editor, EditorContent } from "@tiptap/react";
 // 复用的附件详情抽屉（与 FileManager 同一份实现）
-import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
+import { AttachmentDetailDrawer, ImageEditDialog } from "@/components/lazyDialogs";
 import { requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
 import { type Content } from "@tiptap/core";
@@ -32,7 +32,6 @@ import { AttachmentNoteContext } from "@/hooks/useAttachmentImageRenderSource";
 import SelectionToolbar from "@/components/SelectionToolbar";
 import CollapsibleEditorToolbar, { MobileEditorToolbarSlot } from "./CollapsibleEditorToolbar";
 import { EditorImageTransformControls, updateImageAttributesAt } from "./EditorImageTransformBridge";
-import ImageEditDialog from "@/components/image-editor/ImageEditDialog";
 import FullscreenImageViewer from "@/components/FullscreenImageViewer";
 import { TableGridPicker } from "./TableGridPicker";
 import {

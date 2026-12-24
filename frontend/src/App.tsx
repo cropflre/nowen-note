@@ -159,7 +159,7 @@ import {
 import { getDesktopStartupSession } from "@/lib/desktopLocalSession";
 import DesktopOfflineSyncGate from '@/components/DesktopOfflineSyncGate';
 import { shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from '@/lib/nativeOfflineSession';
-import { hasMobileBoundLocalAccount } from '@/lib/mobileLocalFirstRuntime';
+import { hasMobileBoundLocalAccount } from '@/lib/nativeRuntimeState';
 import { getOfflineQueueStorageKey } from '@/lib/offlineScope';
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 import { tokenRenewalDelay } from "@/lib/tokenRenewalSchedule";

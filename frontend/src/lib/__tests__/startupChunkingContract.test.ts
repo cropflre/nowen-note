@@ -116,10 +116,37 @@ describe("startup chunking contract", () => {
       'import AIProfileSwitcherBridge from "./AIProfileSwitcherBridge"',
       'import MarkdownExperienceBridge from "./MarkdownExperienceBridge"',
       'import MindMapAppearanceBridge from "./MindMapAppearanceBridge"',
-      'import NoteImageExportCenter from "./NoteImageExportCenter"',
       'import DocxImportCenter from "./DocxImportCenter"',
     ]) {
       expect(deferredCenters).toContain(deferredImport);
+    }
+    // 这几个窗口带着打包、图片渲染等大依赖，等用户第一次打开时再下载。
+    for (const onDemand of ["./NoteImageExportCenter", "./TaskDataTransferBridgeV2", "./NoteTransferCenter"]) {
+      expect(deferredCenters).toContain(`import("${onDemand}")`);
+      expect(deferredCenters).not.toMatch(new RegExp(`^import (?!type )[^;]*"${onDemand}"`, "m"));
+    }
+  });
+
+  it("downloads the phone database and sync engine only inside the native app", () => {
+    const main = source("../../main.tsx");
+    expect(main).toContain('await import("./lib/mobileLocalFirstRuntime")');
+    for (const entry of [main, source("../../App.tsx"), source("../hotUpdate/bootGate.ts"), source("../mobileTaskWidget.ts")]) {
+      expect(entry).not.toMatch(/^import (?!type )[^;]*["'][^"']*\/(?:mobileLocalFirstRuntime|nativeDatabase|mobileSyncEngine|nativeLocalRepository)["']/m);
+    }
+  });
+
+  it("downloads rarely opened dialogs when they are first opened", () => {
+    const dialogs = [...source("../../components/lazyDialogs.ts").matchAll(/export const (\w+) = lazyDialog\(\(\) => import\(/g)].map((match) => match[1]);
+    expect(dialogs.length).toBeGreaterThan(5);
+    for (const file of ["KnowledgeTreePanel", "MobileKnowledgeTreePanel", "KnowledgeTreeNodeMenu", "WorkspaceSwitcher", "TiptapEditor", "NoteAttachmentsPanel", "EditorPane", "NoteList"]) {
+      for (const dialog of dialogs) expect(source(`../../components/${file}.tsx`), `${file} → ${dialog}`).not.toContain(`import ${dialog} from`);
+    }
+  });
+
+  it("downloads note export only after the user asks for it", () => {
+    for (const menu of ["../../components/ContextMenu.tsx", "../../components/KnowledgeTreeNodeMenu.tsx", "../../components/editorPane/useNoteExport.ts", "../../components/noteList/useNoteContextActions.ts"]) {
+      expect(source(menu)).toContain('"@/lib/exportServiceLazy"');
+      expect(source(menu)).not.toMatch(/"@\/lib\/exportService(?:Core)?"/);
     }
   });
 
