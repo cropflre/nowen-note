@@ -550,7 +550,8 @@
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: notes added or deleted on the server during the first download do not fail its completeness check" },
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: a note that never arrived still fails the completeness check" },
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: attachment folders are bound only at a position whose changes are already saved locally" },
-        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: a larger page of notes compiles no extra statements, and one failing note undoes the whole page" }
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: a larger page of notes compiles no extra statements, and one failing note undoes the whole page" },
+        { "file": "backend/tests/sync-v2-protocol.test.ts", "case": "DCC-005: 已绑定目录订阅的设备可以只读目录段快照，不打开也不替换订阅会话；不带设备编号则被拒绝" }
       ]
     },
     {

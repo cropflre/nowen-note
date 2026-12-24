@@ -418,9 +418,9 @@ export class MobileSyncEngine {
     while (cursor) {
       if (cursors.has(cursor) || cursors.size >= 2000) rejectNativeTreeRepair("云端目录快照分页重复，请重试同步。");
       cursors.add(cursor);
+      // 上面的 /plan 已确认本设备绑定了目录订阅：带着同一个 deviceId 读目录段不会打开或替换快照会话，
+      // 而声明 entityTypes 却不带 deviceId 会被服务器直接拒绝。
       const query = this.subscriptionParams(scope, {limit: "200", cursor});
-      // Read the tree phase without opening or replacing a subscription session.
-      query.delete("deviceId");
       const page: {snapshotSequence: number; accessFingerprint: string; nextCursor: string | null; items: SnapshotEntry[]} =
         await this.request(`/snapshot?${query}`);
       if (page.snapshotSequence !== before.serverSequence || page.accessFingerprint !== scope.accessFingerprint ||
