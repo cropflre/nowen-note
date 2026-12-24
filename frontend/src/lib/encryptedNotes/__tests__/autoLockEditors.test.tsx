@@ -10,7 +10,7 @@ import EncryptedNoteCreateDialog from "../../../components/EncryptedNoteCreateDi
 import type { Note } from "@/types";
 import i18n from "@/i18n";
 
-const mocks = vi.hoisted(() => ({ crypto: vi.fn(), save: vi.fn(), setNote: vi.fn(), close: vi.fn(), decrypt: vi.fn(), scope: "account-a" }));
+const mocks = vi.hoisted(() => ({ crypto: vi.fn(), save: vi.fn(), setNote: vi.fn(), close: vi.fn(), decrypt: vi.fn(), scope: "account-a", queue: [] as unknown[], notify: () => undefined as void }));
 vi.mock("../decryptNote", async () => ({ ...await vi.importActual<typeof import("../decryptNote")>("../decryptNote"), decryptNotePermanently: mocks.decrypt }));
 vi.mock("../workerClient", () => ({ runEncryptedContentOperation: mocks.crypto }));
 vi.mock("../sessionClient", () => ({ EncryptedContentSession: class {
@@ -21,7 +21,10 @@ vi.mock("../sessionClient", () => ({ EncryptedContentSession: class {
 } }));
 vi.mock("../saveNote", () => ({ saveEncryptedNoteCiphertext: mocks.save }));
 vi.mock("@/lib/api", () => ({ api: { updateNoteConfirmed: mocks.save }, getCurrentWorkspace: () => "personal" }));
-vi.mock("@/lib/offlineQueue", () => ({ getOfflineQueueStorageKey: () => mocks.scope, getQueue: () => [] }));
+vi.mock("@/lib/offlineQueue", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/offlineQueue")>(), getOfflineQueueStorageKey: () => mocks.scope, getQueue: () => mocks.queue,
+  subscribe: (listener: () => void) => { mocks.notify = listener; return () => undefined; },
+}));
 vi.mock("@/store/AppContext", () => ({ useAppActions: () => ({ setActiveNote: mocks.setNote, updateNoteInList: vi.fn() }) }));
 const envelope = validateEnvelope(fixture.envelope);
 const block = validateEnvelope({ ...fixture.envelope, kind: "block" });
@@ -49,7 +52,7 @@ function mayLeave() {
 beforeEach(async () => {
   await i18n.changeLanguage("zh-CN");
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  vi.useFakeTimers(); mocks.scope = "account-a"; mocks.crypto.mockReset(); mocks.save.mockReset(); mocks.setNote.mockReset(); mocks.close.mockReset(); mocks.decrypt.mockReset();
+  vi.useFakeTimers(); mocks.scope = "account-a"; mocks.queue = []; mocks.crypto.mockReset(); mocks.save.mockReset(); mocks.setNote.mockReset(); mocks.close.mockReset(); mocks.decrypt.mockReset();
   mocks.crypto.mockImplementation(async (request) => request.operation === "decrypt" ? "Private initial" : request.input.envelope || block);
   mocks.save.mockImplementation(async (base: Note, content: string) => ({ ...base, content, version: base.version + 1 }));
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -100,13 +103,40 @@ it("a locked note shows only its title and a simple password prompt", () => {
   expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["", "解锁"]);
 });
 it("offline ciphertext persistence distinguishes local pending sync and needs no save or discard button", async () => {
-  mocks.save.mockImplementation(async (base, content) => ({ ...base, content, __offlineQueued: true }));
+  mocks.save.mockImplementation(async (base, content) => {
+    mocks.queue = [{ id: "waiting", type: "updateNote", noteId: base.id, body: { content } }]; mocks.notify();
+    return { ...base, content, __offlineQueued: true };
+  });
   act(() => root.render(<EncryptedNotePane note={note} />)); await unlockNote();
   await fill("加密 Markdown 正文", "Offline private draft"); await autosave();
   expect(document.querySelector('[role="status"]')?.textContent).toBe("已保存在本机，等待同步");
   expect([...container.querySelectorAll("button")].some((button) => /^(保存|重试保存|放弃修改并锁定)$/.test(button.textContent || ""))).toBe(false);
   expect(mocks.save).toHaveBeenCalledTimes(1);
   expect(mocks.save.mock.calls[0][1]).not.toContain("Offline private draft");
+  await act(async () => { mocks.queue = []; mocks.notify(); });
+  expect(document.querySelector('[role="status"]')?.textContent).toBe("已保存");
+});
+it("DCC-004: 冲突处理完换成服务器的版本并重新锁上，还有没存的字时先留着", async () => {
+  mocks.save.mockImplementation(async (base, content) => ({ ...base, content, version: base.version + 1 }));
+  const settle = (id: string, content = JSON.stringify({ ...envelope, ciphertext: "changed elsewhere" })) => act(async () => {
+    window.dispatchEvent(new CustomEvent("nowen:note-conflict-auto-resolved", {
+      detail: { note: { ...note, id, content, version: 9 }, resolvedLocal: { title: "", content: "", contentText: "" } },
+    }));
+  });
+  act(() => root.render(<EncryptedNotePane note={note} />)); await unlockNote();
+  await settle("another-note");
+  expect(input("加密 Markdown 正文").value).toBe("Private initial");
+  await fill("加密 Markdown 正文", "Not saved yet");
+  await settle(note.id);
+  expect(input("加密 Markdown 正文").value).toBe("Not saved yet"); expect(mocks.setNote).not.toHaveBeenCalled();
+  await autosave(); mocks.setNote.mockClear();
+  await settle(note.id, mocks.save.mock.calls[0][1]);
+  // 送到的就是这里的内容，只换版本号，不用重新输密码。
+  expect(mocks.setNote).toHaveBeenCalledWith(expect.objectContaining({ id: note.id, version: 9 }));
+  expect(input("加密 Markdown 正文").value).toBe("Not saved yet");
+  await settle(note.id);
+  expect(mocks.setNote).toHaveBeenLastCalledWith(expect.objectContaining({ id: note.id, content: expect.stringContaining("changed elsewhere") }));
+  expect(input("加密 Markdown 正文")).toBeNull();
 });
 it("unlocking an existing v1 note continues to accept a short legacy password", async () => {
   act(() => root.render(<EncryptedNotePane note={note} />));

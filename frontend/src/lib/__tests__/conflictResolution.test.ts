@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "@/types";
 import type { OfflineQueueItem } from "@/lib/offlineQueue";
+import { fingerprintNoteContent, markNoteBody } from "@/lib/noteBody";
 import encryptedFixture from "../encryptedNotes/__tests__/fixtures/envelope-v1.json";
 
 const apiMock = vi.hoisted(() => ({
@@ -10,6 +11,7 @@ const apiMock = vi.hoisted(() => ({
   createNoteConfirmed: vi.fn(),
 }));
 const discardResolvedQueueItems = vi.hoisted(() => vi.fn());
+const continueOnServerVersion = vi.hoisted(() => vi.fn());
 const getQueue = vi.hoisted(() => vi.fn());
 const clearDraft = vi.hoisted(() => vi.fn());
 const loadDraft = vi.hoisted(() => vi.fn());
@@ -17,7 +19,9 @@ const clearOfflineNoteSnapshot = vi.hoisted(() => vi.fn());
 const clearNoteSyncConflict = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api", () => ({ api: apiMock }));
-vi.mock("@/lib/offlineQueue", () => ({ discardResolvedQueueItems, getQueue }));
+vi.mock("@/lib/offlineQueue", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/offlineQueue")>(), continueOnServerVersion, discardResolvedQueueItems, getQueue,
+}));
 vi.mock("@/lib/draftStorage", () => ({ clearDraft, loadDraft }));
 vi.mock("@/lib/offlineRead", () => ({ clearOfflineNoteSnapshot }));
 vi.mock("@/lib/noteSyncSafety", () => ({ clearNoteSyncConflict }));
@@ -117,6 +121,21 @@ describe("resolveNoteConflict", () => {
     await resolveNoteConflict(conflictItem({ body: { content, contentText: "", contentFormat: "encrypted-note-v1" }, localPayload: null }), "keep-local");
     expect(loadDraft).not.toHaveBeenCalled();
     expect(apiMock.updateNoteConfirmed).toHaveBeenCalledWith(remote.id, expect.objectContaining({ content, contentText: "", contentFormat: "encrypted-note-v1" }));
+  });
+
+  it("DCC-004: 密文只在别处没有改过时自动接着送，两边都改过仍留给用户决定", async () => {
+    const content = JSON.stringify(encryptedFixture.envelope);
+    const base = remoteNote({ content: JSON.stringify(encryptedFixture.envelope, null, 1), contentText: "", contentFormat: "encrypted-note-v1" });
+    const item = conflictItem({ body: { title: base.title, content, contentFormat: base.contentFormat, contentText: "", version: 3 }, localPayload: null, knownBodies: [markNoteBody(base)] });
+    apiMock.getNote.mockResolvedValue(base);
+    expect(await resolveQueuedNoteConflicts([item])).toMatchObject({ resolved: 0, resend: 1, failed: 0 });
+    expect(continueOnServerVersion).toHaveBeenCalledWith(item.id, base);
+
+    continueOnServerVersion.mockClear();
+    apiMock.getNote.mockResolvedValue({ ...base, content: JSON.stringify(encryptedFixture.envelope, null, 2) });
+    expect(await resolveQueuedNoteConflicts([item])).toMatchObject({ resolved: 0, resend: 0, failed: 0 });
+    expect(continueOnServerVersion).not.toHaveBeenCalled();
+    expect(discardResolvedQueueItems).not.toHaveBeenCalled();
   });
 
   it("局部密文队列不能自动解决，服务器新增区域也不能被自动覆盖", async () => {
@@ -235,6 +254,7 @@ describe("resolveNoteConflict", () => {
     await expect(resolveQueuedNoteConflicts([older, newer])).resolves.toEqual({
       attempted: 1,
       resolved: 1,
+      resend: 0,
       failed: 0,
       failures: [],
     });
@@ -389,6 +409,53 @@ describe("resolveNoteConflict", () => {
     expect(clearNoteSyncConflict).not.toHaveBeenCalled();
   });
 
+  it("DCC-004: 副本里是这一条自己的内容，不是另一个标签页后来写进草稿的", async () => {
+    loadDraft.mockReturnValue({ title: "那边的标题", content: "那边写的", contentText: "那边写的", writer: "another tab" });
+    apiMock.createNoteConfirmed.mockResolvedValue(remoteNote({ id: "copy", version: 1 }));
+    await resolveQueuedNoteConflicts([conflictItem({ writer: "this tab" })]);
+    expect(apiMock.createNoteConfirmed).toHaveBeenCalledWith(expect.objectContaining({ content: "本地正文" }));
+    expect(clearNoteSyncConflict).toHaveBeenCalledWith("note-1");
+    expect(clearDraft).not.toHaveBeenCalled();
+  });
+
+  describe("处理冲突的时候还在接着写", () => {
+    const copy = { id: "copy-1", content: fingerprintNoteContent("先写的") };
+    const saved = (overrides: Partial<Note> = {}) => remoteNote({ id: "copy-1", title: "副本", content: "先写的", version: 1, ...overrides });
+    const resolve = async (existing: Note) => {
+      apiMock.getNote.mockImplementation(async (id: string) => (id === "copy-1" ? existing : remoteNote()));
+      apiMock.createNoteConfirmed.mockResolvedValue(saved({ id: "copy-2", content: "本地正文" }));
+      apiMock.updateNoteConfirmed.mockResolvedValue(saved({ content: "本地正文", version: 2 }));
+      const events = vi.fn();
+      window.addEventListener("nowen:note-conflict-auto-resolved", events, { once: true });
+      expect(await resolveQueuedNoteConflicts([conflictItem({ copy })])).toMatchObject({ resolved: 1, failed: 0 });
+      return events.mock.calls[0][0].detail.copy;
+    };
+
+    it("DCC-004: 接着更新刚才那篇副本，不会写一会儿就多出一篇", async () => {
+      expect(await resolve(saved())).toEqual({ id: "copy-1", content: fingerprintNoteContent("本地正文") });
+      expect(apiMock.updateNoteConfirmed).toHaveBeenCalledWith("copy-1", expect.objectContaining({ content: "本地正文", version: 1 }));
+      expect(apiMock.createNoteConfirmed).not.toHaveBeenCalled();
+    });
+
+    it("DCC-004: 那篇副本后来又被改过或删掉时另存一篇，不盖掉它", async () => {
+      expect(await resolve(saved({ content: "在副本里改过" }))).toMatchObject({ id: "copy-2" });
+      expect(await resolve(saved({ isTrashed: 1 }))).toMatchObject({ id: "copy-2" });
+      expect(apiMock.updateNoteConfirmed).not.toHaveBeenCalled();
+      expect(apiMock.createNoteConfirmed).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("DCC-004: 几个标签页各写了一份时，每一份都另存", async () => {
+    apiMock.createNoteConfirmed.mockImplementation(async (copy) => remoteNote({ ...copy, version: 1 }));
+    const theirs = { ...conflictItem().localPayload, content: "那边写的" };
+    const result = await resolveQueuedNoteConflicts([
+      conflictItem({ writer: "this tab" }),
+      conflictItem({ id: "queue-2", writer: "another tab", body: theirs, localPayload: theirs }),
+    ]);
+    expect(result).toMatchObject({ attempted: 2, resolved: 2 });
+    expect(apiMock.createNoteConfirmed.mock.calls.map(([copy]) => copy.content)).toEqual(["本地正文", "那边写的"]);
+  });
+
   it("does not clear a newer local payload after an older conflict copy is acknowledged", async () => {
     const item = conflictItem();
     let confirmCopy!: (note: Note) => void;
@@ -407,7 +474,7 @@ describe("resolveNoteConflict", () => {
   });
 
   it("does not accept the server version while a later local edit is still queued", async () => {
-    discardResolvedQueueItems.mockReturnValue({ discarded: true, remainingForNote: true });
+    discardResolvedQueueItems.mockReturnValue({ discarded: true, remainingForNote: true, editedAgain: true });
 
     await expect(resolveNoteConflict(conflictItem(), "use-server")).rejects.toThrow("本地内容已更新");
     expect(clearDraft).not.toHaveBeenCalled();
@@ -463,7 +530,7 @@ describe("resolveNoteConflict", () => {
 
     const result = await resolveQueuedNoteConflicts([conflictItem()]);
 
-    expect(result).toEqual({ attempted: 1, resolved: 1, failed: 0, failures: [] });
+    expect(result).toEqual({ attempted: 1, resolved: 1, resend: 0, failed: 0, failures: [] });
     expect(apiMock.createNoteConfirmed).toHaveBeenCalledTimes(2);
     expect(apiMock.createNoteConfirmed).toHaveBeenLastCalledWith(expect.objectContaining({
       notebookId: "personal-book",
@@ -485,7 +552,7 @@ describe("resolveNoteConflict", () => {
     expect(discardResolvedQueueItems).not.toHaveBeenCalled();
 
     const second = await resolveQueuedNoteConflicts([item]);
-    expect(second).toEqual({ attempted: 0, resolved: 0, failed: 0, failures: [] });
+    expect(second).toEqual({ attempted: 0, resolved: 0, resend: 0, failed: 0, failures: [] });
     expect(apiMock.createNoteConfirmed).toHaveBeenCalledTimes(1);
   });
 });

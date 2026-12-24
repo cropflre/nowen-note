@@ -14,14 +14,14 @@
  *   3) 页面恢复可见时只做静默探活，不把“仍然在线”误判成“离线恢复”
  *
  * 与离线队列联动：
- *   - 只有队列非空时才执行同步，普通标签页切换不会强制 syncNow()
+ *   - 队列里有到了重试时间的修改才执行同步，普通标签页切换不会强制 syncNow()
  *   - 只有真实离线期间产生/保留过待同步修改，且恢复后队列成功清空，
  *     才短暂发出 wasOffline=true，供 UI 显示一次恢复成功提示
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { getBaseUrl } from "@/lib/api";
-import { getQueueLength, subscribe } from "@/lib/offlineQueue";
+import { getQueueLength, hasDueQueueItems, subscribe } from "@/lib/offlineQueue";
 import { syncNow } from "@/lib/syncEngine";
 
 const PROBE_INTERVAL = 30_000;
@@ -121,7 +121,7 @@ export function useNetworkStatus({ signalRecovery = true }: UseNetworkStatusOpti
     return request;
   }, []);
 
-  // 同步同样采用 single-flight。force 仅供用户主动“重试”使用；自动流程永不强制空队列同步。
+  // 同步同样采用 single-flight。force 供用户主动“重试”和断线恢复使用：空队列也刷新，等待自动重试的现在就送。
   const doFlush = useCallback((force = false): Promise<boolean> => {
     if (flushPromiseRef.current) return flushPromiseRef.current;
     if (!force && getQueueLength() === 0) {
@@ -131,7 +131,7 @@ export function useNetworkStatus({ signalRecovery = true }: UseNetworkStatusOpti
 
     const request = (async () => {
       try {
-        const result = await syncNow();
+        const result = await syncNow({ retryNow: force });
         return result.ok;
       } catch (error) {
         console.warn("[useNetworkStatus] sync failed:", error);
@@ -195,7 +195,11 @@ export function useNetworkStatus({ signalRecovery = true }: UseNetworkStatusOpti
       return true;
     }
 
-    const flushSucceeded = await doFlush(false);
+    if (!wasActuallyOffline && !hasDueQueueItems()) {
+      setPendingCount(queueLength);
+      return true;
+    }
+    const flushSucceeded = await doFlush(wasActuallyOffline);
     if (!mountedRef.current) return flushSucceeded;
 
     const pendingAfter = getQueueLength();

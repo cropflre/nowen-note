@@ -62,8 +62,12 @@ function getServerScope(): string {
   return "same-origin";
 }
 
-export function getOfflineQueueStorageKey(): string {
+export function getOfflineUserId(): string {
   let token: string | null = null;
   try { token = localStorage.getItem("nowen-token"); } catch { /* ignore */ }
-  return `${STORAGE_KEY_PREFIX}:${normalizeScopePart(getServerScope())}:${normalizeScopePart(decodeUserIdFromToken(token))}`;
+  return decodeUserIdFromToken(token);
+}
+
+export function getOfflineQueueStorageKey(): string {
+  return `${STORAGE_KEY_PREFIX}:${normalizeScopePart(getServerScope())}:${normalizeScopePart(getOfflineUserId())}`;
 }

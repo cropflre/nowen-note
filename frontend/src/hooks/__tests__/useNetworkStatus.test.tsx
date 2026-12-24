@@ -6,6 +6,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mocks = vi.hoisted(() => ({
   queueLength: 0,
+  queueDue: true,
   queueSubscribers: new Set<(count: number) => void>(),
   syncNow: vi.fn(),
 }));
@@ -16,6 +17,7 @@ vi.mock("@/lib/api", () => ({
 
 vi.mock("@/lib/offlineQueue", () => ({
   getQueueLength: () => mocks.queueLength,
+  hasDueQueueItems: () => mocks.queueLength > 0 && mocks.queueDue,
   subscribe: (listener: (count: number) => void) => {
     mocks.queueSubscribers.add(listener);
     return () => mocks.queueSubscribers.delete(listener);
@@ -23,7 +25,7 @@ vi.mock("@/lib/offlineQueue", () => ({
 }));
 
 vi.mock("@/lib/syncEngine", () => ({
-  syncNow: () => mocks.syncNow(),
+  syncNow: (options?: { retryNow?: boolean }) => mocks.syncNow(options),
 }));
 
 import {
@@ -77,6 +79,7 @@ describe("useNetworkStatus recovery semantics", () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     mocks.queueLength = 0;
+    mocks.queueDue = true;
     mocks.queueSubscribers.clear();
     mocks.syncNow.mockReset();
     mocks.syncNow.mockResolvedValue({ ok: true, pending: 0, versionConflicts: 0 });
@@ -154,6 +157,30 @@ describe("useNetworkStatus recovery semantics", () => {
       vi.advanceTimersByTime(5_000);
     });
     expect(snapshot?.wasOffline).toBe(false);
+  });
+
+  it("还没到重试时间或在等用户处理的修改，不会让每次探活都整份同步", async () => {
+    mocks.queueDue = false;
+    await act(async () => emitQueue(1));
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+    expect(mocks.syncNow).not.toHaveBeenCalled();
+    expect(snapshot?.pendingCount).toBe(1);
+
+    mocks.queueDue = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(mocks.syncNow).toHaveBeenCalledTimes(1);
+    expect(mocks.syncNow).toHaveBeenCalledWith({ retryNow: false });
+  });
+
+  it("断线恢复后马上送出离线修改，不等自动重试的间隔", async () => {
+    setOnline(false);
+    await act(async () => { window.dispatchEvent(new Event("offline")); });
+    mocks.queueDue = false;
+    await act(async () => emitQueue(1));
+    setOnline(true);
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await settle();
+    expect(mocks.syncNow).toHaveBeenCalledWith({ retryNow: true });
   });
 
   it("refreshes once without showing a recovery signal when reconnecting without offline edits", async () => {

@@ -48,7 +48,9 @@
         { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-001: missing diary files are downloaded; ones the server lacks are retried later" },
         { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" },
         { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and returns ATTACHMENT_BLOB_NOT_READY instead of 404 when unavailable" },
-        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-001: 连不上服务器时如实报告失败，不更新同步时间" }
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-001: 连不上服务器时如实报告失败，不更新同步时间" },
+        { "file": "frontend/src/lib/__tests__/noteLoadSource.test.ts", "case": "DCC-001: 合上了没送到的修改的内容不写回缓存" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-001: 上网认证页或代理返回的页面不算服务器的答复，修改留着等会儿再送" }
       ]
     },
     {
@@ -203,7 +205,18 @@
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-002: 手机存储空间不足存不进本机库时说明原因、保留文字，并自动再存，不另外排队发给服务器" },
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-002: 手机上存不进本机库后换了笔记，不再自动重存，也不写到新打开的笔记里" },
         { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-002: 本机库就绪前断网写下的笔记，下次就绪时转成待同步记录，不会被清掉；本机已经更新过的旧内容不再提交" },
-        { "file": "frontend/src/lib/__tests__/nativeAttachmentStore.test.ts", "case": "DCC-002: 手机存储空间不足时用看得懂的话说明，不留下写了一半的文件" }
+        { "file": "frontend/src/lib/__tests__/nativeAttachmentStore.test.ts", "case": "DCC-002: 手机存储空间不足时用看得懂的话说明，不留下写了一半的文件" },
+        { "file": "frontend/src/lib/__tests__/noteLoadSource.test.ts", "case": "DCC-002: 换一篇再回来，看到的是自己写的，不是缓存里的旧内容" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-002: pinning while the text still waits answers with that text, so typing on cannot drop it" },
+        { "file": "frontend/src/lib/__tests__/editFromTwoTabs.test.ts", "case": "DCC-002: 重新打开页面后接着写，还是同一份修改，不会多出一篇副本" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-002: 断网超过登录有效期，恢复后先续期再把离线修改送到服务器" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-002: 登录确实失效时保留离线修改，重新登录后自动送出，其余修改不逐条去试" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-002: 本机存不下时明确报错，不能让界面说“已存本机”" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-002: 重新登录或重新打开后，正在等待重试的修改马上送出" },
+        { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 断网改过的内容合到打开和列出的笔记上，缓存里仍是服务器的版本" },
+        { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 断网新建的笔记离开后还能打开，也在列表和所在的文件夹里" },
+        { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 新建还没送到时，联网后接着写的内容并进同一条新建，不会先发一次注定 404 的保存" },
+        { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 超时、限流和服务器出错的保存先留在本机，明确拒绝的不排队" }
       ]
     },
     {
@@ -336,7 +349,23 @@
         { "file": "backend/tests/attachment-interrupted-write.test.ts", "case": "DCC-003: 旧记录的大小不准但内容正确时，探测仍回答已收到，不引起重传" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 传到一半应用被关掉，服务器其实已经收到时不再重传" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 传到一半应用被关掉，服务器没有收到时重新传完" },
-        { "file": "frontend/src/components/__tests__/RecoveredPhotoPrompt.test.tsx", "case": "DCC-003: 插入成功之前照片一直保留，成功后才清理" }
+        { "file": "frontend/src/components/__tests__/RecoveredPhotoPrompt.test.tsx", "case": "DCC-003: 插入成功之前照片一直保留，成功后才清理" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-003: 冲突之后接着写，前面排着的移动和置顶都还在，不会被顶掉" },
+        { "file": "frontend/src/lib/__tests__/offlineQueue.test.ts", "case": "DCC-003: 冲突还在等处理时，后来的置顶送到了，也不能把冲突里的正文一起清掉" },
+        { "file": "frontend/src/components/__tests__/UnsentEdits.test.tsx", "case": "DCC-003: 逐条说明原因，还在自动重试的不要求处理，被拒绝的可以重试、另存或放弃" },
+        { "file": "frontend/src/lib/__tests__/editFromTwoTabs.test.ts", "case": "DCC-003: 一个标签页在线存好了，另一个标签页还没送到的内容不能丢" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-003: 旧版本因为登录过期、限流或连续出错停住的修改，升级后自动继续" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-003: 新建其实已经送到、只是没收到回音时，后来写进去的内容仍会送到" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-003: 正在新建时又写了字，建好之后接着用更新送到" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-003: 正文冲突留了两份，同一条里的置顶和移动照样生效" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-003: 停下来的修改说明有几处要处理，可以只重试一处，也可以全部重试" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-003: 服务器拒绝的修改可以另存成新笔记，确认存好才从队列去掉，原笔记不动" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-003: 新建时笔记本已经删除，另存时放进自己的笔记本" },
+        { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-003: 断网时先置顶、移动、改标题，再写字，前面的修改都还在" },
+        { "file": "frontend/src/lib/__tests__/offlineQueue.test.ts", "case": "DCC-003: 断网先改了标题，接着写的加密正文不带标题，合到一起两处都还在" },
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/saveNote.test.ts", "case": "DCC-003: 断网时改过的标题跟着下一次保存送到，不随排队的那条一起清掉" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-003: 旧版本断网保存的加密笔记因为带着目录和锁定状态被拒绝，升级后只送改过的内容" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-003: 断网写过之后恢复网络马上接着写，别处置顶过也直接存好，断网时改的标题一起送到" }
       ]
     },
     {
@@ -483,7 +512,46 @@
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: removing an image on a desktop and then trashing it is not refused by the server reference index" },
         { "file": "backend/tests/sync-conflict-ux-reliability.test.ts", "case": "DCC-004: repeating keep-both on an already resolved conflict does not save a second copy" },
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-004: a note edited on both sides before the folders are bound keeps the local text and one conflict" },
-        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-004: 补拉期间本机写入或删除的笔记不会被更早的列表盖回去" }
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-004: 补拉期间本机写入或删除的笔记不会被更早的列表盖回去" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-004: 副栏的冲突处理完换上服务器的版本，接着写不会每存一次多一篇副本" },
+        { "file": "frontend/src/lib/__tests__/conflictResolution.test.ts", "case": "DCC-004: 密文只在别处没有改过时自动接着送，两边都改过仍留给用户决定" },
+        { "file": "frontend/src/lib/__tests__/conflictResolution.test.ts", "case": "DCC-004: 副本里是这一条自己的内容，不是另一个标签页后来写进草稿的" },
+        { "file": "frontend/src/lib/__tests__/conflictResolution.test.ts", "case": "DCC-004: 接着更新刚才那篇副本，不会写一会儿就多出一篇" },
+        { "file": "frontend/src/lib/__tests__/conflictResolution.test.ts", "case": "DCC-004: 那篇副本后来又被改过或删掉时另存一篇，不盖掉它" },
+        { "file": "frontend/src/lib/__tests__/conflictResolution.test.ts", "case": "DCC-004: 几个标签页各写了一份时，每一份都另存" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: another device's edit this page has merely read is never overwritten by a save based on the older version" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: typing on after a lost reply continues on the version that save produced" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: recognises its own save although the server derives the plain text differently" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: pinning a note does not throw away an edit that still waits as a conflict" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: a property saved directly is not changed back by the older queued edit" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: a title saved directly does not turn the text that still waits into a conflict" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: converting a note takes over the text that still waited instead of leaving it to conflict later" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: a confirmed save keeps a queued pin change" },
+        { "file": "frontend/src/lib/__tests__/offlineQueue.test.ts", "case": "DCC-004: 冲突还在等处理时接着写，并进同一条，不会多出一篇副本" },
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/autoLockEditors.test.tsx", "case": "DCC-004: 冲突处理完换成服务器的版本并重新锁上，还有没存的字时先留着" },
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/saveNote.test.ts", "case": "DCC-004: 排队的那次保存已经送到、只是版本号变了，接着写直接往下存，不会一直报保存失败" },
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/saveNote.test.ts", "case": "DCC-004: 服务器上已经是别人写的密文，不会换个版本号去盖掉" },
+        { "file": "frontend/src/lib/encryptedNotes/__tests__/saveNote.test.ts", "case": "DCC-004: 另一个标签页的密文冲突不挡住本页保存，也不会被本页清掉" },
+        { "file": "frontend/src/components/__tests__/DraftRecoveryDelivered.test.tsx", "case": "DCC-004: 服务器上就是自己送去的那份，接着写的字留在编辑器里往下存，不再算冲突" },
+        { "file": "frontend/src/components/__tests__/DraftRecoveryDelivered.test.tsx", "case": "DCC-004: 服务器上是别人写的，接着写的字另外保留" },
+        { "file": "frontend/src/components/__tests__/DraftRecoveryDelivered.test.tsx", "case": "DCC-004: 送到的就是这里写的，换上新版本号，接着写不会被当成冲突" },
+        { "file": "frontend/src/components/__tests__/DraftRecoveryDelivered.test.tsx", "case": "DCC-004: 那边把这里写的另存成了副本，这里换成服务器的内容" },
+        { "file": "frontend/src/lib/__tests__/editFromTwoTabs.test.ts", "case": "DCC-004: 断网时各写了一份，恢复后两份都在，不会只剩后写的那份" },
+        { "file": "frontend/src/lib/__tests__/editFromTwoTabs.test.ts", "case": "DCC-004: 冲突还没处理完，另一个标签页接着写，也不会盖掉别的设备刚存的内容" },
+        { "file": "frontend/src/lib/__tests__/editFromTwoTabs.test.ts", "case": "DCC-004: 本页写的由另一个标签页送到了，接着写直接往下存，不算冲突" },
+        { "file": "frontend/src/lib/__tests__/editFromTwoTabs.test.ts", "case": "DCC-004: 离线新建的笔记在两个标签页里各写了一份，两份都送到" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-004: 重放途中又写了字，接着用服务器刚确认的版本送出，不把自己的修改当成冲突" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-004: 途中写的字基于别的版本时不改版本号，由服务器判断冲突" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-004: 送去的时候又写了字而服务器判定冲突，留下的是最新写的内容" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 送的途中又写了字，同一次同步接着送到，不会给自己多出一篇冲突副本" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 服务器其实已经存下、只是回音丢了，之后再写的内容接着送到，不产生冲突副本" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 离线期间别处只是置顶或移动过，正文照常送到；正文也改过才保留两份" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 冲突没处理成时按间隔再试，不随每次同步反复提交；用户要求时马上再试" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 加密笔记的冲突不自动处理，另存出来的仍是同一份密文" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 断网只改了标题、别处只改了正文，两处都生效，不多出副本；标题两边都改了才保留两份" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 断网写的加密正文送到时，别处改好的标题、置顶和移动都不动" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 加密正文其实已经存下、只是回音丢了，断网又接着写，不会停在冲突上等用户处理" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 断网改的标题和别处改的不一样时，由用户决定，不盖掉别处的" }
       ]
     },
     {
@@ -1015,7 +1083,10 @@
         { "file": "backend/tests/roundtrip-import-batches.test.ts", "case": "DCC-007: 撤销导入时，与别的附件共用的文件保留" },
         { "file": "backend/tests/roundtrip-import-batches.test.ts", "case": "DCC-007: 备份包再次同步时，来源已去掉、但别的笔记正在用的附件保留" },
         { "file": "backend/tests/wechat-favorites-import.test.ts", "case": "DCC-007: 重新导入更新收藏时，别的笔记正在用的旧附件保留" },
-        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-007: a note deleted on the server during the first download is not uploaded again as a new note" }
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-007: a note deleted on the server during the first download is not uploaded again as a new note" },
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-007: 新建没送到时不抢先发后面的删除，免得已删除的笔记又冒出来" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-007: 放弃之后不再提交，也不会另外多出笔记" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-007: 加密笔记存好之后，排队的旧密文整条去掉，不会再把它原来的目录和置顶送一遍" }
       ]
     },
     {
@@ -1167,7 +1238,10 @@
         },
         { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-010: 打开过的笔记保留正文和目录位置，也不会让列表重新下载" },
         { "file": "frontend/src/lib/__tests__/searchPage.test.ts", "case": "DCC-010: 服务器一直报错或断网时补试一次就如实报错，不会不停地重发" },
-        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-010: 网页版保存失败仍进离线队列，不走手机的自动重存" }
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-010: 网页版保存失败仍进离线队列，不走手机的自动重存" },
+        { "file": "frontend/src/lib/__tests__/noteLoadSource.test.ts", "case": "DCC-010: 网络通但服务器连不上时，和断网一样能打开缓存过的笔记" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-010: a pin made offline shows at once and says it still waits" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-010: an unreachable server queues the edit instead of calling it a conflict" }
       ]
     },
     {

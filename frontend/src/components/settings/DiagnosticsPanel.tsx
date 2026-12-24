@@ -22,6 +22,7 @@ import {
 } from "@/lib/systemDiagnostics";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import UnsentEdits from "./UnsentEdits";
 import { SettingsBentoCard } from "./shell/SettingsVisualKit";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 
@@ -220,6 +221,9 @@ export default function DiagnosticsPanel({ isAdmin, onOpenSync }: { isAdmin: boo
           </div>
         </SettingsBentoCard>
       )}
+
+      {/* 手机的修改先进本机库，由同步中心处理；其余平台没送到的都在这里。 */}
+      {!isAndroidNativeRuntime() && <UnsentEdits onChanged={refresh} />}
 
       {items.length > 0 && renderItems(items)}
       {adminItems.length > 0 && (

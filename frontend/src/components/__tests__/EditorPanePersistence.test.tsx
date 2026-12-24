@@ -23,21 +23,23 @@ vi.mock("@/lib/api", () => ({ api }));
 vi.mock("@/lib/draftStorage", () => drafts);
 const safety = vi.hoisted(() => ({
   preserveNoteSyncConflictSnapshot: vi.fn(), hasPendingNoteSyncConflict: vi.fn(),
-  getConfirmedServerNote: vi.fn(), noteBodiesEqual: vi.fn(),
+  isServerBodyUntouched: vi.fn(),
   getQueuedNoteUpdates: vi.fn(() => []), discardSupersededNoteUpdates: vi.fn(),
 }));
 const syncNow = vi.hoisted(() => vi.fn());
-const queue = vi.hoisted(() => ({ items: [] as Array<{ noteId: string }>, listeners: new Set<() => void>(), enqueue: vi.fn() }));
+const queue = vi.hoisted(() => ({
+  items: [] as Array<{ noteId: string }>, listeners: new Set<() => void>(), enqueue: vi.fn(), waitingForCreate: vi.fn(() => false),
+}));
 const phone = vi.hoisted(() => ({ repository: null as object | null }));
 vi.mock("@/lib/localRepository", () => ({ getLocalRepository: () => phone.repository }));
 vi.mock("@/lib/noteSyncSafety", () => safety);
 vi.mock("@/lib/syncEngine", () => ({ syncNow }));
 vi.mock("@/lib/offlineQueue", () => ({
-  enqueue: queue.enqueue, getQueue: () => queue.items,
+  enqueue: queue.enqueue, getQueue: () => queue.items, isWaitingForCreate: queue.waitingForCreate, isVersionConflict: () => false,
   subscribe: (listener: () => void) => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); },
 }));
 vi.mock("@/lib/conflictResolution", () => ({
-  NOTE_CONFLICT_AUTO_RESOLVED_EVENT: "test:conflict", shouldPersistPendingConflictSnapshot: vi.fn(),
+  NOTE_CONFLICT_AUTO_RESOLVED_EVENT: "test:conflict", shouldPersistPendingConflictSnapshot: vi.fn(), watchOtherTabs: () => () => undefined,
 }));
 vi.mock("@/lib/noteFormatConversion", () => ({
   REQUEST_NOTE_FORMAT_CONVERSION_EVENT: "test:convert", convertNoteContent: vi.fn(),
@@ -289,7 +291,8 @@ describe("EditorPane persistence", () => {
     const pane = mountPane();
     api.updateNote.mockRejectedValueOnce(new Error("HTTP 500"));
     await pane.save(edit);
-    expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ noteId: initial.id, type: "updateNote" }));
+    // 请求可能已经送到，只是没有收到回应，所以要记下送出过的正文。
+    expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ noteId: initial.id, type: "updateNote" }), { sent: true });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(api.updateNote).toHaveBeenCalledOnce();
   });
@@ -330,9 +333,9 @@ describe("EditorPane persistence", () => {
     const pane = mountPane();
     pane.editorModeRef.current = "tiptap";
     api.getNote.mockResolvedValueOnce({ ...initial, version: 8, content: "remote", contentText: "remote" });
-    safety.getConfirmedServerNote.mockReturnValue(initial);
-    safety.noteBodiesEqual.mockReturnValue(false);
+    safety.isServerBodyUntouched.mockReturnValue(false);
     await pane.manualSync();
+    expect(safety.isServerBodyUntouched).toHaveBeenCalledWith(initial.id, 7, expect.objectContaining({ version: 8, content: "remote" }));
     expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
     expect(safety.preserveNoteSyncConflictSnapshot).toHaveBeenCalledTimes(1);
   });
@@ -341,8 +344,7 @@ describe("EditorPane persistence", () => {
     const pane = mountPane();
     pane.editorModeRef.current = "tiptap";
     api.getNote.mockResolvedValueOnce({ ...initial, version: 8 });
-    safety.getConfirmedServerNote.mockReturnValue(initial);
-    safety.noteBodiesEqual.mockReturnValue(true);
+    safety.isServerBodyUntouched.mockReturnValue(true);
     api.updateNoteConfirmed.mockResolvedValueOnce({ ...initial, ...edit, version: 9 });
     await pane.manualSync();
     expect(api.updateNoteConfirmed).toHaveBeenCalledWith(initial.id, expect.objectContaining({ version: 8, content: "edited" }));

@@ -3,6 +3,7 @@ import {
   reportTransientNoteImageSource,
   stabilizeNoteContentForPersistence,
 } from "@/lib/noteContentPersistence";
+import { PAGE_ID } from "@/lib/noteBody";
 
 const DRAFT_KEY_PREFIX = "nowen-draft-";
 const DRAFT_INDEX_KEY = "nowen-draft-index";
@@ -28,6 +29,8 @@ export interface NoteDraft {
   serverVersion?: number;
   /** The server confirmed exactly this body as this version, so nothing is left to recover from the draft. */
   confirmedVersion?: number;
+  /** Page that wrote it. All tabs share one draft per note, so another tab's text may be in here. */
+  writer?: string;
 }
 
 export interface DraftAcknowledgement {
@@ -168,7 +171,7 @@ export function saveDraft(draft: NoteDraft): void {
   }
   // A new editor snapshot invalidates any delayed cleanup created by an older ACK.
   cancelPendingClear(stableDraft.noteId);
-  const merged = mergeDraft(readRawDraft(stableDraft.noteId), stableDraft);
+  const merged = { ...mergeDraft(readRawDraft(stableDraft.noteId), stableDraft), writer: PAGE_ID };
   try {
     localStorage.setItem(keyOf(stableDraft.noteId), JSON.stringify(merged));
     addToIndex(stableDraft.noteId);

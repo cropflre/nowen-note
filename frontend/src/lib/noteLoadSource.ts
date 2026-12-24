@@ -3,8 +3,12 @@ import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination"
 import { assertConversionNote } from "./encryptedNotes/conversionBarrier";
 import type { Note } from "@/types";
 import { pendingEncryptedNote } from "./encryptedNotes/pendingNote";
+import { hasUnsentEdit, isWaitingForCreate, withUnsentEdit } from "./offlineQueue";
 import { getBaseUrl } from "@/lib/api";
+import { rememberServerBody } from "./noteBody";
+import { KNOWLEDGE_TREE_PASSWORD_NOTES_LOCKED_EVENT } from "./knowledgeTreePassword";
 import { isAndroidNativeRuntime } from "./mobileLocalMode";
+import { isUnreachable } from "./offlineRead";
 import {
   getNote as getCachedNote,
   isNoteDetailCached,
@@ -78,6 +82,54 @@ function prepareNoteRuntime(note: CachedNote): void {
   });
 }
 
+/** 等服务器核对权限的时限。要早于打开笔记的总时限，否则连不上时只会看到“加载超时”。 */
+const ACCESS_CHECK_WAIT_MS = 6_000;
+/** 刚刚就没等到回答时，不必每篇都再等那么久。 */
+const ACCESS_CHECK_SHORT_WAIT_MS = 1_500;
+let serverNotAnswering = false;
+
+/** 服务器明确说这篇看不了：没有权限、目录上了锁或已删除。登录失效不算，重新登录后缓存照样能用。 */
+const isRefused = (error: unknown) => [403, 404].includes(Number((error as { status?: unknown } | null)?.status));
+
+/** 断网后也不能再打开这份缓存，直到服务器重新给出这篇笔记。 */
+const withdrawCached = (cached: CachedNote) => putNote({ ...cached, __detailCached: false }).catch(() => undefined);
+
+/** 先显示了缓存才收到拒绝：从界面上收起来。 */
+async function hideRefusedNote(cached: CachedNote): Promise<void> {
+  await withdrawCached(cached);
+  window.dispatchEvent(new CustomEvent(KNOWLEDGE_TREE_PASSWORD_NOTES_LOCKED_EVENT, { detail: { noteIds: [cached.id] } }));
+}
+
+/**
+ * 显示缓存前先向服务器核对权限。连不上或迟迟没有回答时和断网一样先看缓存，返回空；
+ * 晚到的拒绝再把它收起来。
+ */
+async function checkCachedAccess(cached: CachedNote, verify: () => Promise<Partial<Note> | void>): Promise<Partial<Note> | null> {
+  let shown = false;
+  const answer = verify().then((verified) => {
+    serverNotAnswering = false;
+    return verified || null;
+  }, async (error) => {
+    serverNotAnswering = isUnreachable(error);
+    if (serverNotAnswering) return null;
+    if (isRefused(error)) await (shown ? hideRefusedNote(cached) : withdrawCached(cached));
+    throw error;
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      shown = true;
+      serverNotAnswering = true;
+      resolve(null);
+    }, serverNotAnswering ? ACCESS_CHECK_SHORT_WAIT_MS : ACCESS_CHECK_WAIT_MS);
+  });
+  try {
+    return await Promise.race([answer, waited]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function loadNoteCacheFirst({
   noteId,
   fetchRemote,
@@ -93,18 +145,25 @@ export async function loadNoteCacheFirst({
   // Native 的 fetchRemote 已接入本机 SQLite，登录态还会校验目录密码。
   // 仅此设备模式断网时也不能先挂载旧的 WebView 缓存，否则编辑器可能把它回写到本机。
   const nativeRead = isAndroidNativeRuntime();
+  // 合上了没送到的修改的内容不是服务器的版本，不能写回缓存；服务器的原文在读取时已经存过。
+  const hadUnsentEdit = hasUnsentEdit(noteId);
+  const persistRemote = async (note: Note) => {
+    if (!hadUnsentEdit && !hasUnsentEdit(noteId)) await persistDetail(note);
+  };
   const pending = nativeRead ? null : pendingEncryptedNote(noteId);
   if (pending) return pending;
   const cached = nativeRead ? null : await getCachedNote(noteId);
   if (cached && isNoteDetailCached(cached)) {
     // A folder may have been locked or its password changed since IDB cached
     // this plaintext. Validate the server ACL first, not asynchronously after
-    // rendering it. A 404/403 must never fall back to stale protected content.
+    // rendering it. A 404/403 must never fall back to stale protected content;
+    // a server that cannot be reached is treated like being offline.
     let cacheStale = false;
-    if (verifyCachedAccess && (typeof navigator === "undefined" || navigator.onLine)) {
-      const verified = await verifyCachedAccess();
+    // 新建还没送到的笔记，服务器上没有可以核对的权限。
+    if (verifyCachedAccess && !isWaitingForCreate(noteId) && (typeof navigator === "undefined" || navigator.onLine)) {
+      const verified = await checkCachedAccess(cached, verifyCachedAccess);
       assertCurrent(cached);
-      if (verified && typeof verified === "object") {
+      if (verified) {
         const remoteVersionNewer = typeof verified.version === "number" && verified.version > cached.version;
         const remoteColorChanged = verified.colorMark !== undefined
           && (verified.colorMark ?? null) !== (cached.colorMark ?? null);
@@ -119,7 +178,7 @@ export async function loadNoteCacheFirst({
       void fetchRemote()
         .then(async (remote) => {
           assertCurrent(remote);
-          await persistDetail(remote);
+          await persistRemote(remote);
           try {
             await beforeUseCached(remote);
           } catch (error) {
@@ -128,8 +187,9 @@ export async function loadNoteCacheFirst({
           assertCurrent(remote);
           await onRevalidated?.(remote, cached);
         })
-        .catch((error) => {
+        .catch(async (error) => {
           console.warn("[noteLoadSource] background revalidation failed:", error);
+          if (isRefused(error)) await hideRefusedNote(cached);
         });
 
       try {
@@ -140,13 +200,15 @@ export async function loadNoteCacheFirst({
         console.warn("[noteLoadSource] cached-note preparation failed:", error);
       }
       assertCurrent(cached);
-      return cached;
+      // 缓存里只存服务器的版本；编辑器从这一份改起，保存时才判断得出别处有没有改过正文。
+      if (!isWaitingForCreate(noteId)) rememberServerBody(cached);
+      return withUnsentEdit(cached);
     }
   }
 
   const remote = await fetchRemote();
   assertCurrent(remote);
-  await persistDetail(remote);
+  await persistRemote(remote);
   try {
     // The default preparation starts signed-URL priming but resolves synchronously. This keeps
     // first-load text responsive while image/video NodeViews subscribe to the access bridge and

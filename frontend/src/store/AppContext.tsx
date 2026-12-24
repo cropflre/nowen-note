@@ -11,6 +11,7 @@ import {
   KNOWLEDGE_TREE_PASSWORD_NOTES_LOCKED_EVENT,
 } from "@/lib/knowledgeTreePassword";
 import { NoteActivationGuard } from "@/lib/noteActivationGuard";
+import { rememberPageBody } from "@/lib/noteBody";
 import {
   mergeAuthoritativeNotebooks,
   replaceOptimisticNotebook,
@@ -635,6 +636,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     noteActivationGuard.commit(state.activeNote?.id ?? null);
   }, [noteActivationGuard, state.activeNote?.id]);
+
+  // 编辑器里接着写的内容都是从这里显示过的改来的；别的标签页写的不在其中，不能当成旧内容盖掉。
+  useEffect(() => {
+    if (state.activeNote) rememberPageBody(state.activeNote.id, state.activeNote);
+  }, [state.activeNote]);
 
   useEffect(() => {
     let refreshTimer: number | null = null;

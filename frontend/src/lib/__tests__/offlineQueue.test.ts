@@ -10,6 +10,7 @@ import {
   getQueueLength,
   replaceItem,
   retryQueueItem,
+  subscribe,
   updateItem,
 } from "@/lib/offlineQueue";
 
@@ -35,6 +36,17 @@ function enqueueUpdate(noteId = "note-1", version = 1) {
 }
 
 describe("offlineQueue reliability", () => {
+  it("DCC-003: 断网先改了标题，接着写的加密正文不带标题，合到一起两处都还在", () => {
+    const update = (body: Record<string, unknown>) =>
+      enqueue({ type: "updateNote", noteId: "secret", url: "/notes/secret", method: "PUT", body });
+    update({ title: "断网改的标题", baseTitle: "原标题", version: 3 });
+    update({ content: "密文", contentText: "", contentFormat: "encrypted-note-v1", version: 3 });
+    expect(getQueue()).toHaveLength(1);
+    expect(getQueue()[0].body).toEqual({
+      title: "断网改的标题", baseTitle: "原标题", content: "密文", contentText: "", contentFormat: "encrypted-note-v1", version: 3,
+    });
+  });
+
   beforeEach(() => {
     localStorage.clear();
     seedIdentity();
@@ -124,6 +136,7 @@ describe("offlineQueue reliability", () => {
     expect(discardResolvedQueueItems(original)).toEqual({
       discarded: false,
       remainingForNote: true,
+      editedAgain: true,
     });
     expect(getQueue()).toEqual([
       expect.objectContaining({
@@ -132,6 +145,38 @@ describe("offlineQueue reliability", () => {
         localPayload: expect.objectContaining({ content: "newer body" }),
       }),
     ]);
+  });
+
+  it("DCC-003: 冲突还在等处理时，后来的置顶送到了，也不能把冲突里的正文一起清掉", async () => {
+    enqueueUpdate("note-1", 1);
+    await flushQueue(vi.fn().mockResolvedValue({ ok: false, status: 409, data: { code: "VERSION_CONFLICT", currentVersion: 5 } }));
+    enqueue({ type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT", body: { isPinned: 1 } });
+    await flushQueue(vi.fn().mockResolvedValue({ ok: true, status: 200, data: { version: 6 } }));
+    expect(getQueue()).toEqual([expect.objectContaining({ conflict: true, localPayload: expect.objectContaining({ title: "offline title", content: "{}" }) })]);
+  });
+
+  it("DCC-004: 冲突还在等处理时接着写，并进同一条，不会多出一篇副本", async () => {
+    enqueue({ type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT", body: { content: "先写的", version: 1, isPinned: 1 } });
+    await flushQueue(vi.fn().mockResolvedValue({ ok: false, status: 409, data: { code: "VERSION_CONFLICT", currentVersion: 5 } }));
+    const conflictId = getQueue()[0].id;
+    enqueue({ type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT", body: { content: "先写的，又接着写", version: 1 } });
+    expect(getQueue()).toEqual([expect.objectContaining({
+      id: conflictId, conflict: true, localPayload: { content: "先写的，又接着写", version: 1, isPinned: 1 },
+    })]);
+  });
+
+  it("其他标签页送到或新增了修改时，本页的状态也跟着更新", () => {
+    const listener = vi.fn();
+    const stop = subscribe(listener);
+    enqueueUpdate("note-1", 1);
+    listener.mockClear();
+    const key = Object.keys(localStorage).find((name) => name.startsWith("nowen-offline-queue:"))!;
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent("storage", { key: "something-else" }));
+    expect(listener).not.toHaveBeenCalled();
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+    expect(listener).toHaveBeenLastCalledWith(0);
+    stop();
   });
 
   it("DCC-002: an offline change without a body keeps the body still waiting to be sent", async () => {

@@ -124,7 +124,7 @@ export async function refreshWorkspaceCollections(
   const showBusy = reason === "manual";
   if (showBusy) setButtonsBusy(true);
   activeRefreshReason = reason;
-  refreshPromise = syncNow()
+  refreshPromise = syncNow({ retryNow: !automatic })
     .then(async (result) => {
       // syncNow normally dispatches SYNC_SNAPSHOT_APPLIED_EVENT. Keep this direct
       // fallback for older builds and partial hot-reload sessions where the event

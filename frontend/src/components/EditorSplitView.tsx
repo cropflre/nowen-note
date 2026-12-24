@@ -21,6 +21,8 @@ import { useNoteLoader } from "@/hooks/useNoteLoader";
 import { NoteLoadCoordinator, type NoteLoadSink } from "@/lib/noteLoadCoordinator";
 import { canApplyRevalidatedNote, loadNoteCacheFirst } from "@/lib/noteLoadSource";
 import { loadDraft } from "@/lib/draftStorage";
+import { rememberPageBody } from "@/lib/noteBody";
+import { useSettledNote } from "@/components/editorPane/useDraftRecovery";
 import {
   clampEditorSplitRatio,
   loadEditorSplitRatio,
@@ -274,6 +276,10 @@ function SplitEditorPaneRuntime({
   const editorHandleRef = useRef<NoteEditorHandle | null>(null);
   const noteRef = useRef<Note | null>(note);
   noteRef.current = note;
+  useSettledNote({ noteRef, editorHandleRef, show: setNote, enabled: !duplicateDocument });
+  useEffect(() => {
+    if (note) rememberPageBody(note.id, note);
+  }, [note]);
 
   const tabMeta = useMemo(
     () => state.openNoteTabs.find((tab) => tab.id === noteId) || null,
@@ -321,6 +327,7 @@ function SplitEditorPaneRuntime({
       request: () => loadNoteCacheFirst({
         noteId,
         fetchRemote: () => api.getNote(noteId),
+        verifyCachedAccess: () => api.getNoteSlim(noteId),
         onRevalidated: (remote, cached) => {
           if (!canApplyRevalidatedNote({
             current: noteRef.current,

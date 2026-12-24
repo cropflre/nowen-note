@@ -5,16 +5,22 @@ import v2 from "./fixtures/envelope-v2.json";
 import { ENCRYPTED_NOTE_FORMAT } from "../noteDocument";
 import { saveEncryptedNoteCiphertext } from "../saveNote";
 import { pendingEncryptedNote } from "../pendingNote";
-const mocks = vi.hoisted(() => ({ save: vi.fn(), queue: [] as unknown[], scope: "account-a", persist: true }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), read: vi.fn(), queue: [] as unknown[], scope: "account-a", persist: true }));
 vi.mock("../../api", () => ({ api: { updateNoteConfirmed: mocks.save } }));
+vi.mock("../../serverNote", () => ({ getServerNote: mocks.read }));
 vi.mock("../../offlineQueue", () => ({
   getOfflineQueueStorageKey: () => mocks.scope,
   getQueue: () => mocks.queue,
+  isBuiltOn: () => false,
+  isOwnEdit: (item: { writer?: string }) => item.writer !== "another tab",
   enqueue: (item: unknown) => { if (mocks.persist) mocks.queue.push(item); },
   discardResolvedQueueItems: (item: unknown) => { mocks.queue = mocks.queue.filter((entry) => entry !== item); },
 }));
 const note = { id: "note-id", notebookId: "book", userId: "owner", title: "Visible title", content: JSON.stringify(fixture.envelope), contentFormat: ENCRYPTED_NOTE_FORMAT, contentText: "", version: 1 } as Note;
-beforeEach(() => { mocks.save.mockReset(); mocks.queue = []; mocks.scope = "account-a"; mocks.persist = true; });
+beforeEach(() => {
+  mocks.save.mockReset(); mocks.queue = []; mocks.scope = "account-a"; mocks.persist = true;
+  mocks.read.mockReset().mockRejectedValue(new Error("offline"));
+});
 describe("encrypted offline and conflict saves", () => {
   it("reloads the latest pending encrypted entry rather than an earlier conflict snapshot", () => {
     mocks.queue.push(
@@ -56,7 +62,11 @@ describe("encrypted offline and conflict saves", () => {
     mocks.save.mockRejectedValue(new TypeError("Failed to fetch"));
     const result = await saveEncryptedNoteCiphertext(note, note.content, new AbortController().signal);
     expect(result.__offlineQueued).toBe(true);
-    expect(pendingEncryptedNote(note.id)?.content).toBe(note.content);
+    // 送去的只有改过的内容：带上目录或锁定状态，服务器会当成移动、改锁定而拒绝，也会改回别处后来的标题和置顶。
+    expect(mocks.queue).toEqual([expect.objectContaining({
+      body: { content: note.content, contentText: "", contentFormat: ENCRYPTED_NOTE_FORMAT, version: 1 },
+    })]);
+    expect(pendingEncryptedNote(note.id)).toMatchObject({ content: note.content, contentText: "", notebookId: "book", userId: "owner", version: 1 });
     expect(JSON.stringify(mocks.queue)).not.toContain(fixture.passphrase);
     expect(JSON.stringify(mocks.queue)).not.toContain(fixture.plaintext);
   });
@@ -86,6 +96,35 @@ describe("encrypted offline and conflict saves", () => {
     mocks.save.mockRejectedValue(Object.assign(new Error("Rejected"), { status }));
     await expect(saveEncryptedNoteCiphertext(note, note.content, new AbortController().signal)).rejects.toThrow();
     expect(mocks.queue).toHaveLength(0);
+  });
+  it("DCC-004: 排队的那次保存已经送到、只是版本号变了，接着写直接往下存，不会一直报保存失败", async () => {
+    const edited = JSON.stringify(fixture.envelope, null, 1);
+    mocks.save.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 })).mockResolvedValueOnce({ ...note, content: edited, version: 6 });
+    mocks.read.mockResolvedValue({ ...note, version: 5 });
+    expect((await saveEncryptedNoteCiphertext(note, edited, new AbortController().signal)).version).toBe(6);
+    expect(mocks.save).toHaveBeenLastCalledWith(note.id, expect.objectContaining({ content: edited, version: 5 }));
+  });
+  it("DCC-003: 断网时改过的标题跟着下一次保存送到，不随排队的那条一起清掉", async () => {
+    mocks.queue.push({ id: "old", type: "updateNote", noteId: note.id, body: { title: "断网时改的标题", content: note.content, contentText: "", contentFormat: ENCRYPTED_NOTE_FORMAT, version: 1 } });
+    mocks.save.mockResolvedValue({ ...note, title: "断网时改的标题", version: 2 });
+    await saveEncryptedNoteCiphertext(note, note.content, new AbortController().signal);
+    expect(mocks.save).toHaveBeenCalledWith(note.id, expect.objectContaining({ title: "断网时改的标题", version: 1 }));
+    expect(mocks.queue).toEqual([]);
+  });
+  it("DCC-004: 服务器上已经是别人写的密文，不会换个版本号去盖掉", async () => {
+    mocks.save.mockRejectedValue(Object.assign(new Error("Conflict"), { status: 409 }));
+    mocks.read.mockResolvedValue({ ...note, content: JSON.stringify(fixture.envelope, null, 1), version: 5 });
+    await expect(saveEncryptedNoteCiphertext(note, note.content, new AbortController().signal)).rejects.toThrow("Conflict");
+    expect(mocks.save).toHaveBeenCalledTimes(1); expect(mocks.queue).toHaveLength(0);
+  });
+  it("DCC-004: 另一个标签页的密文冲突不挡住本页保存，也不会被本页清掉", async () => {
+    mocks.queue.push({ id: "theirs", type: "updateNote", noteId: note.id, conflict: true, writer: "another tab", body: { ...note, title: "Theirs" } });
+    mocks.queue.push({ id: "mine", type: "updateNote", noteId: note.id, body: { ...note, title: "Mine" } });
+    mocks.queue.push({ id: "later", type: "updateNote", noteId: note.id, writer: "another tab", body: { ...note, title: "Theirs again" } });
+    expect(pendingEncryptedNote(note.id)?.title).toBe("Mine");
+    mocks.save.mockResolvedValue({ ...note, version: 2 });
+    await saveEncryptedNoteCiphertext(note, note.content, new AbortController().signal);
+    expect(mocks.queue).toEqual([expect.objectContaining({ id: "theirs" }), expect.objectContaining({ id: "later" })]);
   });
   it.each(["account-change", "abort"])("refuses offline persistence after %s", async (kind) => {
     const controller = new AbortController();

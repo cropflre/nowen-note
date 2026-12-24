@@ -56,6 +56,7 @@ import NowenEcosystemPanel from "./settings/NowenEcosystemPanel";
 import LogsSettingsPanel from "./settings/LogsSettingsPanel";
 import DiagnosticsPanel from "./settings/DiagnosticsPanel";
 import { buildReactBoundaryErrorDetails, recordClientError } from "@/lib/clientErrorLog";
+import { requestedSettingsTab } from "@/lib/settingsTarget";
 import {
   PlayfulSegmentedControl,
   SettingsBentoCard,
@@ -1904,6 +1905,16 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
     setPreferencesJumpRequest(null);
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, []);
+
+  // 窗口已经开着时，别处要打开的那一页直接切过去。
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const tab = requestedSettingsTab(event);
+      if (tab) handleSelectTab(tab);
+    };
+    window.addEventListener("nowen:open-settings", onOpen);
+    return () => window.removeEventListener("nowen:open-settings", onOpen);
+  }, [handleSelectTab]);
 
   const SETTING_TABS = [
     { id: "appearance" as const, label: t('settings.appearance'), icon: Palette },

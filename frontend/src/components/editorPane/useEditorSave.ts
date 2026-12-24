@@ -12,18 +12,21 @@ import { emitEditorEvent } from "@/lib/editorPluginRegistry";
 import type { EditorMode } from "@/lib/editorMode";
 import { getLargeDocumentOriginalFormat } from "@/lib/largeRichTextSafeMode";
 import { putWithReconcile, makeFetchLatestNoteVersion, is409Error, isAborted } from "@/lib/optimisticLockApi";
-import { enqueue as enqueueOfflineMutation, getQueue, subscribe as subscribeOfflineQueue } from "@/lib/offlineQueue";
+import { enqueue as enqueueOfflineMutation, getQueue, isWaitingForCreate, subscribe as subscribeOfflineQueue } from "@/lib/offlineQueue";
 import {
   discardSupersededNoteUpdates,
-  getConfirmedServerNote,
   getQueuedNoteUpdates,
   hasPendingNoteSyncConflict,
-  noteBodiesEqual,
+  isServerBodyUntouched,
   preserveNoteSyncConflictSnapshot,
 } from "@/lib/noteSyncSafety";
+import { sameNoteBody } from "@/lib/noteBody";
 import { saveDraft, clearDraft } from "@/lib/draftStorage";
 import { isDeviceStorageFull } from "@/lib/deviceStorage";
 import { getLocalRepository } from "@/lib/localRepository";
+import { isCurrentlyOffline } from "@/lib/offlineRead";
+import { getServerNote } from "@/lib/serverNote";
+import { describeUnsentEdit } from "@/lib/unsentEdits";
 import { reportTransientNoteImageSource, stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import { resolveConfirmedTiptapContent, shouldSkipUnchangedTitleOnlyUpdate } from "@/lib/editorSyncGuards";
 import type { TFunction } from "i18next";
@@ -37,6 +40,24 @@ function isUnconfirmedSave(note: Note): boolean {
 
 /** 手机本机库写不进去时，隔这么久再存一次。 */
 const LOCAL_RETRY_MS = 10_000;
+
+/** 没能送到服务器的正文留在待发队列里，恢复后自动送出。 */
+function keepForRetry(note: Note, version: number, body: { title: string; content: string; contentText: string }): void {
+  try {
+    enqueueOfflineMutation({
+      type: "updateNote",
+      noteId: note.id,
+      url: `/notes/${note.id}`,
+      method: "PUT",
+      body: { ...body, contentFormat: note.contentFormat, version },
+    }, { sent: true });
+    confirmMediaNotePersistence(note.id, body.content, "queued");
+  } catch (error) {
+    console.warn("[EditorPane] enqueue offline fallback failed:", error);
+  }
+}
+
+const unsentItem = (noteId: string) => getQueue().find((item) => item.noteId === noteId);
 
 interface EditorSaveOptions {
   activeNoteId: string | null;
@@ -198,7 +219,7 @@ export function useEditorSave({
             if (activeNoteRef.current?.id !== currentNote.id) return;
             let latestVersion = typeof err?.currentVersion === "number" ? err.currentVersion : undefined;
             try {
-              const fresh = await api.getNote(currentNote.id);
+              const fresh = await getServerNote(currentNote.id);
               latestVersion = fresh.version;
               actions.updateNoteInList({
                 id: fresh.id,
@@ -321,26 +342,9 @@ export function useEditorSave({
           return;
         }
 
-        try {
-          const snap = editorHandleRef.current?.getSnapshot?.();
-          if (snap && typeof snap.content === "string") {
-            enqueueOfflineMutation({
-              type: "updateNote",
-              noteId: currentNote.id,
-              url: `/notes/${currentNote.id}`,
-              method: "PUT",
-              body: {
-                title: data.title,
-                content: snap.content,
-                contentText: snap.contentText,
-                contentFormat: currentNote.contentFormat,
-                version: currentNote.version,
-              },
-            });
-            confirmMediaNotePersistence(currentNote.id, snap.content, "queued");
-          }
-        } catch (queueErr) {
-          console.warn("[EditorPane] enqueue offline fallback failed:", queueErr);
+        const snap = getCurrentEditorSnapshot(editorHandleRef);
+        if (snap) {
+          keepForRetry(currentNote, currentNote.version, { title: data.title, content: snap.content, contentText: snap.contentText });
         }
 
         actions.setSyncStatus("error");
@@ -436,22 +440,30 @@ export function useEditorSave({
     const contentText = snapshot?.contentText ?? currentNote.contentText;
 
     actions.setSyncStatus("saving");
+    let baseVersion = currentNote.version;
     try {
-      const confirmedBefore = getConfirmedServerNote(currentNote.id);
       const queuedBeforeSave = getQueuedNoteUpdates(currentNote.id);
       // GET flushes an active server-side Y.Doc first and gives this explicit save the
       // current optimistic-lock version. If the Y update already arrived, avoid a
       // redundant PUT/version bump; otherwise persist the editor snapshot and align Y.Doc.
-      const persisted = await api.getNote(currentNote.id);
-      const alreadyPersisted = persisted.title === title
-        && persisted.content === content
-        && persisted.contentText === contentText
-        && persisted.contentFormat === currentNote.contentFormat;
+      const persisted = await getServerNote(currentNote.id);
+      const alreadyPersisted = sameNoteBody(persisted, { title, content, contentFormat: currentNote.contentFormat });
+      if (isCurrentlyOffline() || isWaitingForCreate(currentNote.id)) {
+        // 读到的只是本机缓存，说明不了服务器收到了什么，不能当成已经存好。
+        if (!alreadyPersisted || unsentItem(currentNote.id)) keepForRetry(currentNote, currentNote.version, { title, content, contentText });
+        const queued = unsentItem(currentNote.id);
+        if (queued) await (await import("@/lib/syncEngine")).retryUnsentEdits(queued.id);
+        const waiting = unsentItem(currentNote.id);
+        if (activeNoteRef.current?.id === currentNote.id) actions.setSyncStatus(waiting ? "queued" : "idle");
+        if (waiting) toast.info(describeUnsentEdit(waiting));
+        else if (isCurrentlyOffline()) toast.info(t("editor.offline"));
+        return;
+      }
       // Taking over the server's version number below is only right when nobody else changed the body.
       // In Markdown collaboration the server version legitimately runs ahead of this page.
       const collaborative = editorModeRef.current === "md" && currentNote.contentFormat !== "plaintext";
       const changedElsewhere = !collaborative && persisted.version > currentNote.version
-        && !(confirmedBefore && noteBodiesEqual(persisted, confirmedBefore));
+        && !isServerBodyUntouched(currentNote.id, currentNote.version, persisted);
       if (!alreadyPersisted && (hasPendingNoteSyncConflict(currentNote.id) || changedElsewhere)) {
         preserveNoteSyncConflictSnapshot(currentNote.id, {
           title,
@@ -461,7 +473,7 @@ export function useEditorSave({
           version: currentNote.version,
         }, currentNote.version, persisted);
         const { syncNow } = await import("@/lib/syncEngine");
-        await syncNow();
+        await syncNow({ retryNow: true });
         if (hasPendingNoteSyncConflict(currentNote.id)) {
           if (activeNoteRef.current?.id === currentNote.id) actions.setSyncStatus("queued");
           toast.warning(t("editor.conflictUnresolved"));
@@ -471,6 +483,7 @@ export function useEditorSave({
         }
         return;
       }
+      baseVersion = persisted.version;
       const updated = alreadyPersisted
         ? persisted
         : await api.updateNoteConfirmed(currentNote.id, {
@@ -514,6 +527,8 @@ export function useEditorSave({
       savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
     } catch (error) {
       console.warn("[EditorPane] manual sync failed:", error);
+      // 编辑器自己的那次保存上面已经取消，内容要留在待发队列里。
+      if (!hasPendingNoteSyncConflict(currentNote.id)) keepForRetry(currentNote, baseVersion, { title, content, contentText });
       actions.setSyncStatus("error");
     }
   }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, editorModeRef, saveInflightRef, savedTimerRef]);

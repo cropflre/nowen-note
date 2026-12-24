@@ -2,13 +2,19 @@ import type { Note } from "@/types";
 import { api } from "@/lib/api";
 import {
   clearOfflineNoteSnapshot,
-  fingerprintNoteContent,
   getOfflineNoteSnapshot,
   isCurrentlyOffline,
-  isOfflineNoteSnapshot,
   markOfflineNoteSnapshot,
 } from "@/lib/offlineRead";
-import { dequeue, discardResolvedQueueItems, enqueue, getQueue, updateItem, type OfflineQueueItem } from "@/lib/offlineQueue";
+import {
+  addRetitledBody, fingerprintNoteContent, forgetSeenBodies, getPageBodies, getServerBodyAt, hasWrittenBody, isKnownNoteBody, PAGE_ID,
+  rememberServerBody,
+} from "@/lib/noteBody";
+import {
+  dequeue, discardResolvedQueueItems, enqueue, getQueue, isOwnEdit, isWaitingForCreate, keepOnlyProperties, notePropertiesOf, updateItem,
+  withUnsentEdit, type ConflictCopyRef, type OfflineQueueItem,
+} from "@/lib/offlineQueue";
+import { setServerNoteReader } from "@/lib/serverNote";
 import { saveDraft } from "@/lib/draftStorage";
 import { isUntouchedTitleWrite, keepEarliestTitleBase } from "@/lib/noteTitleBase";
 import { beginNoteReceiptWrite, acknowledgeRestNoteReceipt, markNoteReceiptPending, markNoteReceiptError } from "@/lib/noteSyncReceipt";
@@ -67,63 +73,87 @@ function isCompleteNote(value: unknown, noteId?: string): value is Note {
 function rememberConfirmedNote(note: unknown, noteId?: string): note is Note {
   if (!isCompleteNote(note, noteId)) return false;
   confirmedNotes.set(note.id, note);
+  rememberServerBody(note);
   return true;
-}
-
-export function noteBodiesEqual(left: Partial<Note>, right: Partial<Note>): boolean {
-  return left.title === right.title
-    && left.content === right.content
-    && left.contentText === right.contentText
-    && left.contentFormat === right.contentFormat;
-}
-
-/** The last version this page knows the server had. */
-export function getConfirmedServerNote(noteId: string): Note | null {
-  return confirmedNotes.get(noteId) || null;
 }
 
 export function getQueuedNoteUpdates(noteId: string): OfflineQueueItem[] {
   return getQueue().filter((item) => item.noteId === noteId && item.type === "updateNote");
 }
 
+/**
+ * 服务器的版本号比编辑器的新，但正文仍是编辑器动手改时的那一版，或是本页写过的（没收到回音，或由别的标签页送到）：
+ * 换上新版本号保存不会盖掉别处的修改。
+ */
+export function isServerBodyUntouched(noteId: string, baseVersion: number, server: Note): boolean {
+  const base = getServerBodyAt(noteId, baseVersion);
+  const sent = getQueuedNoteUpdates(noteId).filter((item) => isOwnEdit(item)).flatMap((item) => item.knownBodies ?? []);
+  return isKnownNoteBody(server, [...(base ? [base] : []), ...sent, ...getPageBodies(noteId, baseVersion)]);
+}
+
 // Added to every request on its way out; they are not part of what the user changed.
-const TRANSPORT_FIELDS = new Set(["version", "writeSource", "encryptedBlocksVersion"]);
+const TRANSPORT_FIELDS = new Set(["version", "baseTitle", "writeSource", "encryptedBlocksVersion"]);
+/** 有正文时才有意义，不单独算一项修改。 */
+const DERIVED_FIELDS = new Set(["contentText", "contentFormat"]);
+
+/** 队列里这一条带着、但刚刚那次保存没有带的修改。 */
+const changesNotIn = (data: NoteMutation, body: Record<string, unknown>) => Object.fromEntries(Object.entries(body)
+  .filter(([field]) => !TRANSPORT_FIELDS.has(field) && !DERIVED_FIELDS.has(field) && data[field] === undefined));
 
 /**
- * A confirmed whole-body save contains the older failed uploads of the same note. Replaying them later
- * would only hit a version conflict and leave a conflict copy the user never made. An item that changed
- * while the save was in flight, or that carries a field the save did not send, stays queued.
+ * A confirmed whole-body save contains the older failed uploads this page wrote for the same note. Replaying
+ * them later would only hit a version conflict and leave a conflict copy the user never made. An item that
+ * changed while the save was in flight, whose title the save did not send, or that another tab wrote, stays
+ * queued; of an item that also pins or moves the note only that part is left to send.
  */
 export function discardSupersededNoteUpdates(
   queuedBeforeSave: readonly OfflineQueueItem[],
   data: NoteMutation,
   baseVersion: number,
 ): void {
-  if (typeof data.content !== "string" || queuedBeforeSave.length === 0) return;
+  if (typeof data.content !== "string") return;
   const current = new Map(getQueue().map((item) => [item.id, item]));
   for (const item of queuedBeforeSave) {
     const now = current.get(item.id);
-    if (!now || !item.body || JSON.stringify(now.body) !== JSON.stringify(item.body)) continue;
+    if (!now || !isOwnEdit(now) || !item.body || JSON.stringify(now.body) !== JSON.stringify(item.body)) continue;
     if (!(Number(item.body.version) <= baseVersion)) continue;
-    const contained = Object.keys(item.body).every((field) =>
-      TRANSPORT_FIELDS.has(field) || data[field] !== undefined);
-    if (contained) dequeue(item.id);
+    const rest = changesNotIn(data, item.body);
+    if (rest.title === undefined) keepOnlyProperties(item.id, rest);
   }
 }
 
-function mutationMatchesNote(note: Partial<Note>, data: NoteMutation): boolean {
-  const fields = ["title", "content", "contentText", "contentFormat"] as const;
-  return fields.every((field) => data[field] === undefined || note[field] === data[field]);
+/**
+ * 标题、置顶这类不带正文的修改刚刚直接存好了。排在前面还没送达的修改里若带着同一项的旧值，
+ * 送到时会把它改回去，所以要去掉；正文留在队列里，并记住标题已经换过，免得送到时误判为冲突。
+ */
+function dropSavedFields(queuedBeforeSave: readonly OfflineQueueItem[], data: NoteMutation, saved: Note): void {
+  const without = (body: Record<string, unknown> | null | undefined, before: Record<string, unknown> | null) => {
+    if (!body) return body;
+    return Object.fromEntries(Object.entries(body).filter(([field, value]) =>
+      TRANSPORT_FIELDS.has(field) || data[field] === undefined || value !== before?.[field]));
+  };
+  for (const before of queuedBeforeSave) {
+    const item = getQueue().find((queued) => queued.id === before.id);
+    if (!item) continue;
+    const body = without(item.body, before.body) ?? null;
+    if (body?.title === undefined && body?.content === undefined) keepOnlyProperties(item.id, changesNotIn({}, body ?? {}));
+    else updateItem(item.id, {
+      body,
+      localPayload: without(item.localPayload, before.body) as OfflineQueueItem["localPayload"],
+      ...(item.knownBodies ? { knownBodies: addRetitledBody(item.knownBodies, saved) } : {}),
+    });
+  }
 }
 
-function makePendingNote(server: Note, data: NoteMutation): PendingNote {
+/** 版本号仍是动手改的那一版：换成服务器的新版本号，接着写就会被当成改过了那一版而盖掉别处的内容。 */
+function makePendingNote(server: Note, data: NoteMutation, baseVersion: number): PendingNote {
   return {
     ...server,
     ...(typeof data.title === "string" ? { title: data.title } : {}),
     ...(typeof data.content === "string" ? { content: data.content } : {}),
     ...(typeof data.contentText === "string" ? { contentText: data.contentText } : {}),
     ...(data.contentFormat !== undefined ? { contentFormat: data.contentFormat } : {}),
-    version: server.version,
+    version: baseVersion,
     __syncPending: true,
   } as PendingNote;
 }
@@ -248,10 +278,11 @@ function isConflictQueueItem(item: { conflict?: boolean; errorCode?: string }): 
   return item.conflict === true || item.errorCode === "VERSION_CONFLICT";
 }
 
-function upsertConflictQueueItem(noteId: string, data: NoteMutation, serverVersion?: number): void {
-  const body = { ...data } as Record<string, unknown>;
-  const candidates = getQueue().filter((item) => item.noteId === noteId && item.type === "updateNote");
+function upsertConflictQueueItem(noteId: string, data: NoteMutation, serverVersion?: number, copy?: ConflictCopyRef): void {
+  // 只取代本页写的标题和正文；一起排着的置顶、移动要留下来接着送。
+  const candidates = getQueuedNoteUpdates(noteId).filter((item) => isOwnEdit(item) && isVersionedNoteMutation(item.body ?? {}));
   const existing = candidates.find(isConflictQueueItem) || candidates[0];
+  const body: Record<string, unknown> = Object.assign({}, ...candidates.map((item) => notePropertiesOf(item.body)), data);
   const patch = {
     body,
     localPayload: body,
@@ -264,6 +295,9 @@ function upsertConflictQueueItem(noteId: string, data: NoteMutation, serverVersi
     lastAttemptAt: Date.now(),
     lastHttpStatus: 409,
     message: "版本冲突：本地内容已保留，等待用户选择最终版本。",
+    nextAttemptAt: undefined,
+    ...(typeof data.content === "string" ? { writer: PAGE_ID } : {}),
+    ...(copy ? { copy } : {}),
   } as const;
 
   if (existing) {
@@ -284,19 +318,18 @@ function upsertConflictQueueItem(noteId: string, data: NoteMutation, serverVersi
   });
 }
 
-function clearResolvedConflictArtifacts(noteId: string): void {
+/** 去掉这篇笔记已经处理完的冲突。别的标签页写的内容要留着，除非整篇笔记都进了回收站。 */
+function clearResolvedConflictArtifacts(noteId: string, { trashed = false } = {}): void {
   clearNoteSyncConflict(noteId);
-  for (const item of getQueue()) {
-    if (item.noteId === noteId && item.type === "updateNote" && isConflictQueueItem(item)) {
-      dequeue(item.id);
-    }
+  for (const item of getQueuedNoteUpdates(noteId).filter(isConflictQueueItem)) {
+    if (trashed || isOwnEdit(item)) dequeue(item.id);
   }
 }
 
+/** 本页写的内容还在等冲突处理。别的标签页的冲突由它自己的那一份负责，不影响本页保存。 */
 export function hasPendingNoteSyncConflict(noteId: string): boolean {
-  return !!getNoteSyncConflict(noteId) || getQueue().some(
-    (item) => item.noteId === noteId && item.type === "updateNote" && isConflictQueueItem(item),
-  );
+  const conflicts = getQueuedNoteUpdates(noteId).filter(isConflictQueueItem);
+  return conflicts.length > 0 ? conflicts.some((item) => isOwnEdit(item)) : !!getNoteSyncConflict(noteId);
 }
 
 export async function runWithNoteConflictResolution<T>(noteId: string, task: () => Promise<T>): Promise<T> {
@@ -314,10 +347,11 @@ function preserveConflict(
   baseVersion: number,
   server: Partial<Note> | null,
   reason: NoteSyncConflictRecord["reason"],
+  copy?: ConflictCopyRef,
 ): NoteSyncConflictRecord {
   const record = buildConflictRecord(noteId, data, baseVersion, server, reason);
   persistLocalDraft(noteId, data, baseVersion, { serverVersion: record.serverVersion });
-  upsertConflictQueueItem(noteId, data, record.serverVersion);
+  upsertConflictQueueItem(noteId, data, record.serverVersion, copy);
   recordNoteSyncConflict(record);
   markNoteReceiptPending(noteId, null, true);
   return record;
@@ -328,8 +362,9 @@ export function preserveNoteSyncConflictSnapshot(
   data: NoteMutation,
   baseVersion: number,
   server: Partial<Note>,
+  copy?: ConflictCopyRef,
 ): void {
-  preserveConflict(noteId, data, baseVersion, server, "VERSION_CONFLICT");
+  preserveConflict(noteId, data, baseVersion, server, "VERSION_CONFLICT", copy);
 }
 
 function dispatchPending(noteId: string, baseVersion: number, detail?: Record<string, unknown>): void {
@@ -362,12 +397,15 @@ export function installNoteSyncSafety(): void {
 
   const originalGetNote = api.getNote.bind(api);
   const originalUpdateNote = api.updateNote.bind(api);
+  const originalUpdateNoteConfirmed = api.updateNoteConfirmed;
 
+  /** 服务器此刻的版本。连不上时读到的是本机副本，不能拿来比较，按没有读到处理。 */
   async function fetchCurrentServerNote(noteId: string): Promise<Note | null> {
     try {
       const note = await originalGetNote(noteId);
-      if (!isCurrentlyOffline()) clearOfflineNoteSnapshot(noteId);
-      return isCompleteNote(note, noteId) ? note : null;
+      if (isCurrentlyOffline() || !isCompleteNote(note, noteId)) return null;
+      clearOfflineNoteSnapshot(noteId);
+      return note;
     } catch {
       return null;
     }
@@ -385,37 +423,67 @@ export function installNoteSyncSafety(): void {
     persistLocalDraft(noteId, data, baseVersion, conflict ? { serverVersion: server.version } : undefined);
     restorePendingDraft(noteId, data, baseVersion, conflict, server.version);
     dispatchPending(noteId, baseVersion, { conflict, serverVersion: server.version });
-    return makePendingNote(server, data);
+    return makePendingNote(server, data, baseVersion);
   }
 
-  async function retryOnFreshVersion(noteId: string, data: NoteMutation, fresh: Note, receiptRevision?: number | null): Promise<Note | null> {
+  /** 服务器已经有这次保存的内容：排在前面还没送达的旧内容也包含在内，不必再送。 */
+  function settleSave(
+    noteId: string, data: NoteMutation, saved: Note, queuedBeforeSave: readonly OfflineQueueItem[], receiptRevision: number,
+  ): Note {
+    clearOfflineNoteSnapshot(noteId);
+    clearResolvedConflictArtifacts(noteId);
+    if (typeof data.content === "string") discardSupersededNoteUpdates(queuedBeforeSave, data, saved.version);
+    else dropSavedFields(queuedBeforeSave, data, saved);
+    rememberConfirmedNote(saved, noteId);
+    acknowledgeRestNoteReceipt(noteId, receiptRevision, saved.version, typeof data.content === "string");
+    return saved;
+  }
+
+  async function retryOnFreshVersion(
+    noteId: string, data: NoteMutation, fresh: Note, queuedBeforeSave: readonly OfflineQueueItem[], receiptRevision: number,
+  ): Promise<Note | null> {
     try {
       const updated = await originalUpdateNote(noteId, { ...data, version: fresh.version } as Partial<Note>);
       if (!isCompleteNote(updated, noteId) || !isServerConfirmedNoteWrite(fresh.version, updated.version)) {
         return null;
       }
-      clearOfflineNoteSnapshot(noteId);
-      clearResolvedConflictArtifacts(noteId);
-      rememberConfirmedNote(updated, noteId);
-      if (receiptRevision != null) acknowledgeRestNoteReceipt(noteId, receiptRevision, updated.version, typeof data.content === "string");
-      return updated;
+      return settleSave(noteId, data, updated, queuedBeforeSave, receiptRevision);
     } catch {
       return null;
     }
   }
 
-  (api as any).getNote = async (noteId: string): Promise<Note> => {
+  async function readServerNote(noteId: string): Promise<Note> {
     const note = await originalGetNote(noteId);
-    if (!isCurrentlyOffline()) clearOfflineNoteSnapshot(noteId);
+    if (!isCurrentlyOffline() && !isWaitingForCreate(noteId)) clearOfflineNoteSnapshot(noteId);
     rememberConfirmedNote(note, noteId);
     return note;
-  };
+  }
+  setServerNoteReader(readServerNote);
+  api.getNote = async (noteId) => withUnsentEdit(await readServerNote(noteId));
+
+  /** 置顶、收藏、移动这类修改不带正文，也没有版本号要核对。 */
+  async function updateNoteProperties(noteId: string, data: NoteMutation): Promise<Note> {
+    const queuedBeforeSave = getQueuedNoteUpdates(noteId);
+    const updated = await originalUpdateNote(noteId, data as Partial<Note>) as Note & { __offlineQueued?: boolean };
+    // 移入回收站以删除为准；其他修改不能动还没处理完的冲突内容。
+    if (data.isTrashed === 1) clearResolvedConflictArtifacts(noteId, { trashed: true });
+    if (updated?.__offlineQueued) {
+      // 只排进了队列：在读过的那一版上合上没送到的修改，界面才能立刻反映出来。
+      const known = confirmedNotes.get(noteId) ?? await readServerNote(noteId).catch(() => null);
+      return known ? { ...withUnsentEdit(known, { openNote: true }), __offlineQueued: true } as Note : updated;
+    }
+    if (!rememberConfirmedNote(updated, noteId)) return updated;
+    dropSavedFields(queuedBeforeSave, data, updated);
+    // 调用方会拿这份回答替换打开的笔记，没送到的正文要合上去。
+    return withUnsentEdit(updated, { openNote: true });
+  }
 
   async function updateNoteSafely(noteId: string, data: NoteMutation): Promise<Note> {
-    const versioned = isVersionedNoteMutation(data);
+    if (!isVersionedNoteMutation(data)) return updateNoteProperties(noteId, data);
     const baseVersion = Number(data.version);
 
-    if (versioned && !Number.isFinite(baseVersion)) {
+    if (!Number.isFinite(baseVersion)) {
       throw syncError(
         "VERSION_REQUIRED_CLIENT",
         "缺少服务端版本，已阻止不安全保存。请重新加载笔记后重试。",
@@ -423,12 +491,12 @@ export function installNoteSyncSafety(): void {
       );
     }
 
-    const receiptRevision = versioned ? beginNoteReceiptWrite(noteId) : null;
+    const receiptRevision = beginNoteReceiptWrite(noteId);
 
-    if (versioned && !resolvingNoteIds.has(noteId) && hasPendingNoteSyncConflict(noteId)) {
+    if (!resolvingNoteIds.has(noteId) && hasPendingNoteSyncConflict(noteId)) {
       let server = confirmedNotes.get(noteId) || null;
       if (!server) {
-        server = await fetchCurrentServerNote(noteId);
+        server = await originalGetNote(noteId).then((note) => (isCompleteNote(note, noteId) ? note : null), () => null);
         if (server) confirmedNotes.set(noteId, server);
       }
       preserveConflict(
@@ -444,37 +512,20 @@ export function installNoteSyncSafety(): void {
       return completePendingResponse(noteId, data, baseVersion, server, true, receiptRevision);
     }
 
-    if (versioned) persistLocalDraft(noteId, data, baseVersion);
+    persistLocalDraft(noteId, data, baseVersion);
+    const queuedBeforeSave = getQueuedNoteUpdates(noteId).filter((item) => isOwnEdit(item));
 
-    if (versioned && isOfflineNoteSnapshot(noteId) && !isCurrentlyOffline()) {
-      const offlineBase = getOfflineNoteSnapshot(noteId);
-      const previousConfirmed = confirmedNotes.get(noteId) || null;
+    // 打开时显示的是本机副本：能连上服务器时，先核对两边是不是同一份再保存。
+    // 连不上就和断网一样存进队列，送到时由服务器按版本号判断，“没法核对”不等于有冲突。
+    // 新建还没送到时，服务器上没有可比较的版本，修改会并进同一条新建。
+    const offlineContent = getOfflineNoteSnapshot(noteId)?.contentFingerprint;
+    if (offlineContent && !isCurrentlyOffline() && !isWaitingForCreate(noteId)) {
       const fresh = await fetchCurrentServerNote(noteId);
-      if (!fresh) {
-        preserveConflict(noteId, data, baseVersion, previousConfirmed, "REMOTE_BASE_UNVERIFIED");
-        if (previousConfirmed) return completePendingResponse(noteId, data, baseVersion, previousConfirmed, true, receiptRevision);
-        throw syncError("REMOTE_BASE_UNVERIFIED", "无法确认服务端最新版本，已保留本地草稿并阻止覆盖。");
-      }
-
-      if (isCurrentlyOffline()) {
-        preserveConflict(noteId, data, baseVersion, fresh, "REMOTE_BASE_UNVERIFIED");
-        return completePendingResponse(noteId, data, baseVersion, fresh, true, receiptRevision);
-      }
-
-      clearOfflineNoteSnapshot(noteId);
-      const baseContentMismatch = !!(
-        offlineBase?.contentFingerprint
-        && fingerprintNoteContent(fresh.content) !== offlineBase.contentFingerprint
-      );
-      if ((fresh.version !== baseVersion || baseContentMismatch) && !isUntouchedTitleWrite(fresh, data)) {
-        if (mutationMatchesNote(fresh, data)) {
-          clearResolvedConflictArtifacts(noteId);
-          rememberConfirmedNote(fresh, noteId);
-          if (receiptRevision != null) acknowledgeRestNoteReceipt(noteId, receiptRevision, fresh.version, typeof data.content === "string");
-          return fresh;
-        }
-        if (previousConfirmed && noteBodiesEqual(fresh, previousConfirmed)) {
-          const retried = await retryOnFreshVersion(noteId, data, fresh, receiptRevision);
+      if (fresh && (fresh.version !== baseVersion || fingerprintNoteContent(fresh.content) !== offlineContent)
+        && !isUntouchedTitleWrite(fresh, data)) {
+        if (hasWrittenBody(fresh, data)) return settleSave(noteId, data, fresh, queuedBeforeSave, receiptRevision);
+        if (isServerBodyUntouched(noteId, baseVersion, fresh)) {
+          const retried = await retryOnFreshVersion(noteId, data, fresh, queuedBeforeSave, receiptRevision);
           if (retried) return retried;
         }
         preserveConflict(noteId, data, baseVersion, fresh, "STALE_OFFLINE_BASE");
@@ -484,10 +535,9 @@ export function installNoteSyncSafety(): void {
     }
 
     const previousConfirmed = confirmedNotes.get(noteId) || null;
-    const queuedBeforeSave = getQueuedNoteUpdates(noteId);
     try {
       const updated = await originalUpdateNote(noteId, data as Partial<Note>);
-      if (versioned && !isServerConfirmedNoteWrite(baseVersion, updated?.version)) {
+      if (!isServerConfirmedNoteWrite(baseVersion, updated?.version)) {
         persistLocalDraft(noteId, data, baseVersion);
         markOfflineNoteSnapshot({ id: noteId, version: baseVersion, updatedAt: updated?.updatedAt });
         const server = previousConfirmed || (isCompleteNote(updated, noteId) ? updated : null);
@@ -499,29 +549,17 @@ export function installNoteSyncSafety(): void {
         throw error;
       }
 
-      clearOfflineNoteSnapshot(noteId);
-      clearResolvedConflictArtifacts(noteId);
-      discardSupersededNoteUpdates(queuedBeforeSave, data, baseVersion);
-      rememberConfirmedNote(updated, noteId);
-      if (receiptRevision != null) acknowledgeRestNoteReceipt(noteId, receiptRevision, updated.version, typeof data.content === "string");
-      return updated;
+      return settleSave(noteId, data, updated, queuedBeforeSave, receiptRevision);
     } catch (error: any) {
       if (error?.status !== 409 && error?.code !== "VERSION_CONFLICT") {
-        if (receiptRevision != null) markNoteReceiptError(noteId, receiptRevision);
+        markNoteReceiptError(noteId, receiptRevision);
         throw error;
       }
 
       const fresh = await fetchCurrentServerNote(noteId);
-      if (fresh && mutationMatchesNote(fresh, data)) {
-        clearOfflineNoteSnapshot(noteId);
-        clearResolvedConflictArtifacts(noteId);
-        rememberConfirmedNote(fresh, noteId);
-        if (receiptRevision != null) acknowledgeRestNoteReceipt(noteId, receiptRevision, fresh.version, typeof data.content === "string");
-        return fresh;
-      }
-      if (fresh && (isUntouchedTitleWrite(fresh, data)
-        || (previousConfirmed && noteBodiesEqual(fresh, previousConfirmed)))) {
-        const retried = await retryOnFreshVersion(noteId, data, fresh, receiptRevision);
+      if (fresh && hasWrittenBody(fresh, data)) return settleSave(noteId, data, fresh, queuedBeforeSave, receiptRevision);
+      if (fresh && (isUntouchedTitleWrite(fresh, data) || isServerBodyUntouched(noteId, baseVersion, fresh))) {
+        const retried = await retryOnFreshVersion(noteId, data, fresh, queuedBeforeSave, receiptRevision);
         if (retried) return retried;
       }
 
@@ -555,11 +593,23 @@ export function installNoteSyncSafety(): void {
     return saved;
   };
 
+  /** 转换格式等操作直接存到服务器。之前没送到的正文已经包含在里面，再送一次只会多出一篇冲突副本。 */
+  api.updateNoteConfirmed = async (noteId, data) => {
+    const queued = getQueuedNoteUpdates(noteId).filter((item) => !isConflictQueueItem(item));
+    const saved = await originalUpdateNoteConfirmed.call(api, noteId, data);
+    const included = queued.filter((item) => item.body?.title === undefined || data.title !== undefined || item.body.title === saved.title);
+    discardSupersededNoteUpdates(included, { title: saved.title, ...data }, saved.version);
+    return saved;
+  };
+
   guardedWindow[INSTALL_KEY] = () => {
+    setServerNoteReader(null);
     (api as any).getNote = originalGetNote;
     (api as any).updateNote = originalUpdateNote;
+    api.updateNoteConfirmed = originalUpdateNoteConfirmed;
     resolvingNoteIds.clear();
     confirmedNotes.clear();
+    forgetSeenBodies();
     delete guardedWindow[INSTALL_KEY];
   };
 }

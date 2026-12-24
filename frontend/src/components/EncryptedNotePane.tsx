@@ -17,6 +17,9 @@ import { ENCRYPTED_NOTE_LEAVE_EVENT, readEncryptedNoteEnvelope, validateEncrypte
 import { useEncryptedAutoLock } from "@/lib/encryptedNotes/useAutoLock";
 import { decryptNotePermanently, NoteDecryptionError } from "@/lib/encryptedNotes/decryptNote";
 import { ConversionCleanupError } from "@/lib/encryptedNotes/conversionCoordination";
+import { useOfflineQueue } from "@/hooks/useOfflineQueue";
+import { NOTE_CONFLICT_AUTO_RESOLVED_EVENT, watchOtherTabs, type NoteConflictAutoResolvedDetail } from "@/lib/conflictResolution";
+import { describeUnsentEdit, needsAttention, openUnsentEdits } from "@/lib/unsentEdits";
 
 type Session = { envelope: NoteEnvelope; baseEnvelope: NoteEnvelope; initialContent: string };
 const AUTOSAVE_DELAY_MS = 800;
@@ -56,6 +59,8 @@ export default function EncryptedNotePane({ note }: { note: Note }) {
   const lastNoteProp = useRef(note);
   if (lastNoteProp.current !== note) { currentNote.current = note; lastNoteProp.current = note; }
   const dirty = body !== savedBody;
+  const unsent = useOfflineQueue().filter((item) => item.noteId === note.id);
+  const refused = unsent.find(needsAttention);
   const editable = canWriteNote(note) && !note.isLocked && !note.isTrashed;
   const native = Capacitor.isNativePlatform();
   useEncryptedAutoLock(!securing && Boolean((!lockFailed && session) || passphrase || currentPassphrase || newPassphrase || confirmation || decryptionPassword || busy), () => {
@@ -90,12 +95,24 @@ export default function EncryptedNotePane({ note }: { note: Note }) {
       locking.current = false; autosaveFailed.current = false;
       clearSession(); setBusy(false); setSaving(false); setSecuring(false); setLockFailed(false); setError(""); setStatus("");
     };
+    // 冲突处理完，换成服务器的版本并重新锁上；还有没存的字就先留着。
+    const takeServerVersion = (event: Event) => {
+      const { note: server } = (event as CustomEvent<NoteConflictAutoResolvedDetail>).detail;
+      if (server.id !== currentNote.current.id || hasPendingChanges()) return;
+      // 送到的就是这里的内容，只有版本号变了，不用重新输密码。
+      if (server.content !== currentNote.current.content) { clearSession(); setLockFailed(false); setError(""); setStatus(""); }
+      actions.setActiveNote(server);
+    };
+    const stopWatching = watchOtherTabs(() => currentNote.current.id);
+    window.addEventListener(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, takeServerVersion);
     window.addEventListener(ENCRYPTED_NOTE_LEAVE_EVENT, beforeLeave);
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("nowen:token-changed", clear);
     window.addEventListener("nowen:server-url-changed", clear);
     return () => {
       mounted.current = false; operation.current?.abort(); cryptoSession.current?.close(); cryptoSession.current = null;
+      stopWatching();
+      window.removeEventListener(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, takeServerVersion);
       window.removeEventListener(ENCRYPTED_NOTE_LEAVE_EVENT, beforeLeave);
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("nowen:token-changed", clear);
@@ -281,8 +298,12 @@ export default function EncryptedNotePane({ note }: { note: Note }) {
       {session && !lockFailed && <Button disabled={securing} onClick={() => void lock()}>{t("encryptedUi.lock")}</Button>}
     </header>
     {native && <p role="alert" className="px-4 py-2">{t("encryptedUi.nativeUnsupported")}</p>}
+    {refused && <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-2 text-red-500">
+      <p className="min-w-0 flex-1 basis-56">{describeUnsentEdit(refused)}</p>
+      <Button type="button" variant="ghost" onClick={openUnsentEdits}>{t("unsentEdits.view")}</Button>
+    </div>}
     {error && <p role="alert" className="px-4 py-2 text-red-500">{error}</p>}
-    {!securing && status && <p role="status" className="px-4 py-2 text-tx-secondary">{status}</p>}
+    {!securing && status && <p role="status" className="px-4 py-2 text-tx-secondary">{unsent.length === 0 && status === t("encryptedNote.savedLocally") ? t("encryptedNote.saved") : status}</p>}
     {securing ? <p role="status" className="m-auto p-6">{t("encryptedUi.locking")}</p> : !session || lockFailed ? <form className="m-auto flex w-full max-w-sm flex-col gap-3 p-6" onSubmit={(event) => { event.preventDefault(); void unlock(); }}>
       <Lock size={28} className="mx-auto text-tx-secondary" aria-hidden="true" />
       <h2 className="text-center text-lg font-medium">{t("encryptedNote.lockedTitle")}</h2>

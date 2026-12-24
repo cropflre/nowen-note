@@ -4,6 +4,7 @@ import { ConversionCleanupError } from "../encryptedNotes/conversionCoordination
 import { safeDiagnosticRequestTarget, createHttpRequestError } from "../httpError";
 import { clearMobileTaskWidgetOnLogout } from "../mobileTaskWidgetEvents";
 import { shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from "../nativeOfflineSession";
+import { newOfflineNote } from "../offlineCreatedNote";
 import { getOfflineQueueStorageKey } from "../offlineScope";
 import { sameTurnRead } from "../sameTurnRead";
 import { getAccessToken, getRefreshToken, clearAuthTokens, isSameAuthSession, fetchWithAuthRefresh } from "@/lib/authSession";
@@ -20,9 +21,9 @@ import {
   shouldEnqueue as _shouldEnqueue,
   inferMutationType as _inferMutationType,
   generateLocalNoteId,
+  isWaitingForCreate as _isWaitingForCreate,
   enqueue as _enqueue,
 } from "@/lib/offlineQueue";
-import type { Note } from "@/types";
 import {
   fetch,
   getBaseUrl,
@@ -259,10 +260,10 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
     && /^(?:POST|PUT|PATCH|DELETE)$/.test(method);
   if (
     !_skipOfflineQueue &&
-    !navigator.onLine &&
+    (!navigator.onLine || (method === "PUT" && _isWaitingForCreate(_extractNoteId(url)))) &&
     _shouldEnqueue(url, method, new TypeError("offline"))
   ) {
-    return handleOfflineEnqueue<T>(url, method, restOptions?.body as string | undefined, requestScope);
+    return handleOfflineEnqueue<T>(url, method, restOptions?.body as string | undefined, requestScope, { sent: false });
   }
 
   let res: Response;
@@ -511,10 +512,12 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
  *
  * 返回值策略：
  *   - updateNote → 返回 body 本身（上层用 updated.version / updatedAt）
- *   - createNote → 返回带临时 id 的假 Note
+ *   - createNote → 返回一篇字段齐全的笔记
  *   - deleteNote → 返回 {}
  */
-function handleOfflineEnqueue<T>(url: string, method: string, bodyStr: string | undefined, cacheScope: string): T {
+function handleOfflineEnqueue<T>(
+  url: string, method: string, bodyStr: string | undefined, cacheScope: string, { sent }: { sent: boolean } = { sent: true },
+): T {
   if (cacheScope !== getOfflineQueueStorageKey()) throw new ConversionCleanupError("scope_changed");
   const body = bodyStr ? JSON.parse(bodyStr) : null;
   const mutationType = _inferMutationType(url, method);
@@ -528,43 +531,21 @@ function handleOfflineEnqueue<T>(url: string, method: string, bodyStr: string | 
     url,
     method: method as "POST" | "PUT" | "DELETE",
     body,
-  });
+  }, { sent });
 
   // 派发自定义事件通知 UI（syncStatus = offline）
   window.dispatchEvent(new CustomEvent("nowen:offline-queued", { detail: { noteId } }));
 
-  // Phase D: 离线写也要立刻反映到 localStore，否则用户离线创建的笔记
-  //   在重启后会消失（offlineQueue 在 localStorage、笔记本身却没在 IDB 中）。
+  // 离线新建的笔记要写进本机缓存，离开后才打得开，重启后也还在列表里。修改不写：
+  //   缓存里留着服务器的那一版，读取时再合上队列里的修改（withUnsentEdit）。
   //   动态 import 避免 syncEngine ↔ api 顶层循环。
-  if (mutationType === "createNote" || mutationType === "updateNote") {
-    const optimisticNote = {
-      id: noteId,
-      title: body?.title || "",
-      content: body?.content || "",
-      contentText: body?.contentText || "",
-      version: body?.version || 1,
-      updatedAt: new Date().toISOString(),
-      ...body,
-    };
-    void import("@/lib/syncEngine").then((m) => m.cacheNoteContent(optimisticNote as unknown as Note, cacheScope)).catch(() => { });
-  } else if (mutationType === "deleteNote") {
-    void import("@/lib/localStore").then((m) => m.deleteNote(noteId)).catch(() => { });
-  }
-
-  // 构造乐观返回值
   if (mutationType === "createNote") {
-    return {
-      id: noteId,
-      title: body?.title || "",
-      content: body?.content || "",
-      contentText: body?.contentText || "",
-      version: 1,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      ...body,
-    } as unknown as T;
+    const created = newOfflineNote(noteId, body);
+    void import("@/lib/syncEngine").then((m) => m.cacheNoteContent(created, cacheScope)).catch(() => { });
+    return created as T;
   }
   if (mutationType === "deleteNote") {
+    void import("@/lib/localStore").then((m) => m.deleteNote(noteId)).catch(() => { });
     return {} as T;
   }
   // updateNote: 返回 body + noteId，让 EditorPane 的 reconcile 能拿到 version/updatedAt

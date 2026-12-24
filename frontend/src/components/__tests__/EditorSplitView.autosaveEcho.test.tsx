@@ -41,6 +41,7 @@ vi.mock("@/lib/markdownAnalysisClient", () => ({
 }));
 
 import EditorSplitView from "../EditorSplitView";
+import { isPageBody } from "@/lib/noteBody";
 
 const makeNote = (id: string): Note => ({
   id, userId: "owner", notebookId: "book", workspaceId: null,
@@ -102,6 +103,23 @@ describe("分屏副栏自动保存的回声不覆盖新输入", () => {
 
     await autosave();
     expect(stubs.update).toHaveBeenLastCalledWith("secondary", expect.objectContaining({ content: "甲乙", version: 2 }));
+  });
+
+  it("DCC-004: 副栏的冲突处理完换上服务器的版本，接着写不会每存一次多一篇副本", async () => {
+    await type("甲");
+    await autosave();
+    await act(async () => { finishSave({ ...secondaryNote, content: "甲", contentText: "甲", __syncPending: true } as Note); });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("nowen:note-conflict-auto-resolved", { detail: {
+        note: { ...secondaryNote, content: "别处写的", contentText: "别处写的", version: 5 },
+        resolvedLocal: { title: "secondary", content: "甲", contentText: "甲" },
+      } }));
+    });
+    expect(view().state.doc.toString()).toBe("别处写的");
+    expect(isPageBody("secondary", "别处写的")).toBe(true);
+    await type("乙");
+    await autosave();
+    expect(stubs.update).toHaveBeenLastCalledWith("secondary", expect.objectContaining({ content: "别处写的乙", version: 5 }));
   });
 
   it("正文带上块 ID 后仍由副栏自己保存，不写进主栏的 activeNote", async () => {

@@ -291,7 +291,7 @@ async function migrateLegacyOfflineQueue(
   await db.transaction(async(tx)=>{
     for(const item of queue){
       const payload=item.localPayload || item.body || undefined;
-      const rawWorkspaceId=payload?.workspaceId;
+      const rawWorkspaceId=item.note?.workspaceId ?? payload?.workspaceId;
       const scope=scopeFor(rawWorkspaceId);
       const operation=item.type === "deleteNote" ? "delete" : "upsert";
       const rawVersion=payload?.version;

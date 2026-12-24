@@ -163,6 +163,7 @@ import { hasMobileBoundLocalAccount } from '@/lib/nativeRuntimeState';
 import { getOfflineQueueStorageKey } from '@/lib/offlineScope';
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 import { tokenRenewalDelay } from "@/lib/tokenRenewalSchedule";
+import { requestedSettingsTab, type OpenableSettingsTab } from "@/lib/settingsTarget";
 
 const AUTH_USER_CACHE_PREFIX = "nowen-auth-user:";
 
@@ -742,7 +743,7 @@ function AppLayout() {
    */
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | "preferences" | "ai" | undefined>(undefined);
+  const [settingsTab, setSettingsTab] = useState<OpenableSettingsTab | undefined>(undefined);
   const [settingsPreferencesPage, setSettingsPreferencesPage] = useState<"navigation" | undefined>(undefined);
   useEffect(() => {
     const onOpen = () => setCommandPaletteOpen(true);
@@ -752,13 +753,8 @@ function AppLayout() {
 
   useEffect(() => {
     const onOpen = (event: Event) => {
-      const detail = (event as CustomEvent<{ tab?: string; preferencesPage?: string } | null>).detail;
-      const requestedTab = detail?.tab;
-      setSettingsTab(
-        requestedTab === "extensions" || requestedTab === "sync" || requestedTab === "preferences" || requestedTab === "ai"
-          ? requestedTab
-          : undefined,
-      );
+      const detail = (event as CustomEvent<{ preferencesPage?: string } | null>).detail;
+      setSettingsTab(requestedSettingsTab(event));
       setSettingsPreferencesPage(detail?.preferencesPage === "navigation" ? "navigation" : undefined);
       setSettingsOpen(true);
     };

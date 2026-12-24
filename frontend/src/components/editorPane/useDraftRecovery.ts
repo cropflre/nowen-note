@@ -12,10 +12,12 @@ import { toast } from "@/lib/toast";
 import { discardDraft, newestKeptDraft, removeKeptDraft, reviewDraftsOnOpen, type NoteDraft } from "@/lib/draftStorage";
 import { getQueue } from "@/lib/offlineQueue";
 import { copyText } from "@/lib/clipboard";
+import { sameNoteBody } from "@/lib/noteBody";
 import { preserveNoteSyncConflictSnapshot } from "@/lib/noteSyncSafety";
 import {
   NOTE_CONFLICT_AUTO_RESOLVED_EVENT,
   shouldPersistPendingConflictSnapshot,
+  watchOtherTabs,
   type NoteConflictAutoResolvedDetail,
 } from "@/lib/conflictResolution";
 import type { TFunction } from "i18next";
@@ -34,6 +36,81 @@ interface DraftRecoveryOptions {
   t: TFunction;
 }
 
+interface SettledNoteOptions {
+  noteRef: React.MutableRefObject<Note | null>;
+  editorHandleRef: React.MutableRefObject<NoteEditorHandle | null>;
+  show: (note: Note) => void;
+  enabled?: boolean;
+}
+
+/** 冲突处理完，或者这里写的内容由另一个标签页送到之后，编辑器换上服务器的版本；还没存的字接着保留。 */
+export function useSettledNote({ noteRef, editorHandleRef, show, enabled = true }: SettledNoteOptions): void {
+  const showRef = useRef(show);
+  showRef.current = show;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const showNote = (note: Note) => {
+      noteRef.current = note;
+      showRef.current(note);
+    };
+    const persistPendingConflictSnapshot = (detail: NoteConflictAutoResolvedDetail) => {
+      const current = noteRef.current;
+      if (!current || current.id !== detail.note.id) return;
+
+      const editorHandle = editorHandleRef.current;
+      if (editorHandle) {
+        let snapshot: ReturnType<NonNullable<NoteEditorHandle["getSnapshot"]>> = null;
+        try {
+          snapshot = editorHandle.getSnapshot?.() ?? null;
+        } catch {
+          return;
+        }
+        if (!snapshot) return;
+
+        const snapshotTitle = snapshot.title ?? current.title;
+        const hasNewerText = shouldPersistPendingConflictSnapshot(snapshot, current.title, detail);
+        if (hasNewerText && sameNoteBody(detail.note, { ...detail.resolvedLocal, contentFormat: detail.note.contentFormat })) {
+          // 服务器上就是这台设备送去的内容，之后又写的字接着往下保存，不算冲突。
+          showNote({ ...current, version: detail.note.version, updatedAt: detail.note.updatedAt });
+          return;
+        }
+        if (hasNewerText) {
+          preserveNoteSyncConflictSnapshot(current.id, {
+            version: current.version,
+            title: snapshotTitle,
+            content: snapshot.content,
+            contentText: snapshot.contentText,
+            contentFormat: current.contentFormat,
+          }, current.version, detail.note, detail.copy);
+          editorHandle.discardPending?.();
+          showNote({
+            ...current,
+            title: snapshotTitle,
+            content: snapshot.content,
+            contentText: snapshot.contentText,
+          });
+          return;
+        }
+        editorHandle.discardPending?.();
+      }
+
+      showNote(detail.note);
+    };
+    const handleAutoResolvedConflict = (event: Event) => {
+      const detail = (event as CustomEvent<NoteConflictAutoResolvedDetail>).detail;
+      if (!detail?.note || !detail.resolvedLocal) return;
+      persistPendingConflictSnapshot(detail);
+    };
+    window.addEventListener(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, handleAutoResolvedConflict);
+    const stopWatching = watchOtherTabs(() => noteRef.current?.id);
+    return () => {
+      window.removeEventListener(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, handleAutoResolvedConflict);
+      stopWatching();
+    };
+  }, [editorHandleRef, enabled, noteRef]);
+}
+
 export function useDraftRecovery({
   activeNoteRef,
   editorHandleRef,
@@ -46,57 +123,7 @@ export function useDraftRecovery({
   handleUpdateRef,
   t,
 }: DraftRecoveryOptions) {
-  const persistPendingConflictSnapshot = useCallback((detail: NoteConflictAutoResolvedDetail): boolean => {
-    const current = activeNoteRef.current;
-    if (!current || current.id !== detail.note.id) return false;
-
-    const editorHandle = editorHandleRef.current;
-    if (editorHandle) {
-      let snapshot: ReturnType<NonNullable<NoteEditorHandle["getSnapshot"]>> = null;
-      try {
-        snapshot = editorHandle.getSnapshot?.() ?? null;
-      } catch {
-        return false;
-      }
-      if (!snapshot) return false;
-
-      const snapshotTitle = snapshot.title ?? current.title;
-      if (shouldPersistPendingConflictSnapshot(snapshot, current.title, detail)) {
-        preserveNoteSyncConflictSnapshot(current.id, {
-          version: current.version,
-          title: snapshotTitle,
-          content: snapshot.content,
-          contentText: snapshot.contentText,
-          contentFormat: current.contentFormat,
-        }, current.version, detail.note);
-        editorHandle.discardPending?.();
-        const localNote = {
-          ...current,
-          title: snapshotTitle,
-          content: snapshot.content,
-          contentText: snapshot.contentText,
-        };
-        activeNoteRef.current = localNote;
-        actions.setActiveNote(localNote);
-        return false;
-      }
-      editorHandle.discardPending?.();
-    }
-
-    activeNoteRef.current = detail.note;
-    actions.setActiveNote(detail.note);
-    return true;
-  }, [actions, activeNoteRef, editorHandleRef]);
-
-  useEffect(() => {
-    const handleAutoResolvedConflict = (event: Event) => {
-      const detail = (event as CustomEvent<NoteConflictAutoResolvedDetail>).detail;
-      if (!detail?.note || !detail.resolvedLocal) return;
-      persistPendingConflictSnapshot(detail);
-    };
-    window.addEventListener(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, handleAutoResolvedConflict);
-    return () => window.removeEventListener(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, handleAutoResolvedConflict);
-  }, [persistPendingConflictSnapshot]);
+  useSettledNote({ noteRef: activeNoteRef, editorHandleRef, show: actions.setActiveNote });
 
   useEffect(() => {
     const prepareSplitClose = (event: Event) => {

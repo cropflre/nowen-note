@@ -1,8 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "@/lib/api";
 import { WORKSPACE_REFRESH_APPLIED_EVENT } from "@/lib/workspaceRefreshBridge";
 import { installOfflineAttachmentRecoveryCapture } from "@/lib/offlineAttachmentRecovery";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { useOfflineQueue } from "@/hooks/useOfflineQueue";
+import { toast } from "@/lib/toast";
+import { needsAttention, openUnsentEdits, unsentEditReasonCode } from "@/lib/unsentEdits";
 import { useAppActions, useAppStateRef } from "@/store/AppContext";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { KNOWLEDGE_TREE_SNAPSHOT_REFRESHED, MOBILE_SYNC_APPLIED_EVENT } from "@/lib/mobileSyncStatus";
@@ -18,6 +22,7 @@ import { KNOWLEDGE_TREE_SNAPSHOT_REFRESHED, MOBILE_SYNC_APPLIED_EVENT } from "@/
 function ServerOfflineSyncRuntime() {
   const actions = useAppActions();
   useNetworkStatus({ signalRecovery: false });
+  useRefusedEditsNotice();
 
   useEffect(() => installOfflineAttachmentRecoveryCapture(), []);
 
@@ -35,6 +40,20 @@ function ServerOfflineSyncRuntime() {
   }, [actions]);
 
   return null;
+}
+
+/** 有修改被服务器拒绝时说一次并给出处理入口；同一条因同样的原因不重复说，上次没处理的重新打开时再说一次。 */
+function useRefusedEditsNotice() {
+  const { t } = useTranslation();
+  const queue = useOfflineQueue();
+  const told = useRef(new Map<string, string | null>());
+  useEffect(() => {
+    const refused = queue.filter(needsAttention);
+    const news = refused.some((item) => told.current.get(item.id) !== unsentEditReasonCode(item));
+    for (const id of told.current.keys()) if (!queue.some((item) => item.id === id)) told.current.delete(id);
+    for (const item of refused) told.current.set(item.id, unsentEditReasonCode(item));
+    if (news) toast.error(t("unsentEdits.someStopped", { count: refused.length }), 10_000, { label: t("unsentEdits.view"), onClick: openUnsentEdits });
+  }, [queue, t]);
 }
 
 export default function OfflineSyncRuntime() {

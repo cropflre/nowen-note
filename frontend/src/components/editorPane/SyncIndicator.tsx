@@ -5,6 +5,8 @@ import { SyncStatus } from "@/store/AppContext";
 import { cn } from "@/lib/utils";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { hasPendingNoteSyncConflict } from "@/lib/noteSyncSafety";
+import { useOfflineQueue } from "@/hooks/useOfflineQueue";
+import { describeUnsentReason, needsAttention } from "@/lib/unsentEdits";
 import { useTranslation } from "react-i18next";
 
 export function SyncIndicator({
@@ -24,12 +26,17 @@ export function SyncIndicator({
   // 其它端没有这一层，服务器还没收到的修改不能显示成“已同步”。
   const waiting = syncStatus === "queued" || syncStatus === "offline";
   const displayStatus: SyncStatus = waiting ? (android ? "idle" : "queued") : syncStatus;
-  const conflict = displayStatus === "queued" && hasPendingNoteSyncConflict(noteId);
+  const queue = useOfflineQueue();
+  const refused = displayStatus === "queued" || displayStatus === "error"
+    ? queue.find((item) => item.noteId === noteId && needsAttention(item))
+    : undefined;
+  const conflict = displayStatus === "queued" && !refused && hasPendingNoteSyncConflict(noteId);
   const formatFullTime = (ts: string) => {
     return formatAppDateTime(ts, undefined, ts, i18n.resolvedLanguage);
   };
 
   const getTooltip = () => {
+    if (refused) return t("unsentEdits.indicatorHint", { reason: describeUnsentReason(refused) });
     switch (displayStatus) {
       case "saving": return t('editor.saving');
       case "error": return t('editor.saveFailed');
@@ -88,8 +95,8 @@ export function SyncIndicator({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
           >
-            {displayStatus === "error" || conflict
-              ? <AlertTriangle size={13} className={displayStatus === "error" ? "text-accent-danger" : "text-amber-700 dark:text-amber-400"} />
+            {displayStatus === "error" || refused || conflict
+              ? <AlertTriangle size={13} className={displayStatus === "error" || refused ? "text-accent-danger" : "text-amber-700 dark:text-amber-400"} />
               : <CloudOff size={13} className="text-amber-700 dark:text-amber-400" />}
           </motion.div>
         )}
@@ -111,13 +118,14 @@ export function SyncIndicator({
         !android && "hidden sm:inline",
         displayStatus === "saving" && "text-accent-primary",
         displayStatus === "saved" && "text-green-500",
-        displayStatus === "error" && "text-accent-danger",
-        displayStatus === "queued" && "text-amber-700 dark:text-amber-400",
+        (displayStatus === "error" || refused) && "text-accent-danger",
+        displayStatus === "queued" && !refused && "text-amber-700 dark:text-amber-400",
         displayStatus === "idle" && "text-tx-tertiary group-hover:text-tx-secondary",
       )}>
         {displayStatus === "saving" && t('editor.savingStatus')}
-        {displayStatus === "error" && t('editor.saveFailedStatus')}
-        {displayStatus === "queued" && (conflict ? t('syncBadge.receipt.conflict') : t('editor.queuedStatus'))}
+        {refused && t("unsentEdits.indicator")}
+        {displayStatus === "error" && !refused && t('editor.saveFailedStatus')}
+        {displayStatus === "queued" && !refused && (conflict ? t('syncBadge.receipt.conflict') : t('editor.queuedStatus'))}
         {displayStatus === "saved" && (
           <>
             {android ? t("coreUiI18n.savedOnDevice") : t('editor.savedStatus')}

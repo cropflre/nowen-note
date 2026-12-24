@@ -75,14 +75,17 @@ describe("EditorPane save safety", () => {
       "const flushToLocal = () => {",
       "const onPageHide = () => flushToLocal();",
     );
+    // 自动保存和手动同步失败时都经过这一处放进待发队列。
     const saveFailureFallback = sourceBetween(
       saveSource,
-      "const snap = editorHandleRef.current?.getSnapshot?.();",
+      "function keepForRetry(",
       "console.warn(\"[EditorPane] enqueue offline fallback failed:\"",
     );
 
     expect(pageHideFallback).toContain("contentFormat: note.contentFormat");
-    expect(saveFailureFallback).toContain("contentFormat: currentNote.contentFormat");
+    expect(saveFailureFallback).toContain("contentFormat: note.contentFormat");
+    expect(saveSource.match(/enqueueOfflineMutation\(/g)).toHaveLength(1);
+    expect(saveSource.match(/\bkeepForRetry\(currentNote, currentNote\.version, /g)).toHaveLength(2);
   });
 
   it("DCC-004: opening a synced native note requests a refresh without saving the rendering", () => {
@@ -158,7 +161,7 @@ describe("EditorPane save safety", () => {
 
     expect(manualSync).toContain("editorHandleRef.current?.getSnapshot?.()");
     expect(manualSync).toContain("editorHandleRef.current?.discardPending?.()");
-    expect(manualSync).toContain("const persisted = await api.getNote(currentNote.id)");
+    expect(manualSync).toContain("const persisted = await getServerNote(currentNote.id)");
     expect(manualSync).toContain("api.updateNoteConfirmed(currentNote.id");
     expect(manualSync).toContain("contentFormat: currentNote.contentFormat");
     expect(manualSync).toContain("version: persisted.version");

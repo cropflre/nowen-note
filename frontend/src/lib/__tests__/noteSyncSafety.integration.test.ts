@@ -7,11 +7,13 @@ import {
   installNoteSyncSafety,
   NOTE_SYNC_PENDING_EVENT,
 } from "@/lib/noteSyncSafety";
-import { enqueue, getQueue } from "@/lib/offlineQueue";
+import { enqueue, getQueue, isBuiltOn } from "@/lib/offlineQueue";
+import type { Note } from "@/types";
 
 const INSTALL_KEY = "__NOWEN_NOTE_SYNC_SAFETY_V1__";
 const realGetNote = api.getNote;
 const realUpdateNote = api.updateNote;
+const realUpdateNoteConfirmed = api.updateNoteConfirmed;
 
 function note(version: number, content = "server body") {
   return {
@@ -43,6 +45,7 @@ beforeEach(() => {
   uninstall?.();
   (api as any).getNote = realGetNote;
   (api as any).updateNote = realUpdateNote;
+  api.updateNoteConfirmed = realUpdateNoteConfirmed;
 });
 
 afterEach(() => {
@@ -50,11 +53,12 @@ afterEach(() => {
   uninstall?.();
   (api as any).getNote = realGetNote;
   (api as any).updateNote = realUpdateNote;
+  api.updateNoteConfirmed = realUpdateNoteConfirmed;
   clearOfflineNoteSnapshot("note-1");
 });
 
 describe("installed note sync safety", () => {
-  const transport = api as unknown as Record<"getNote" | "updateNote", unknown>;
+  const transport = api as unknown as Record<"getNote" | "updateNote" | "updateNoteConfirmed", unknown>;
   const queued = (body: Record<string, unknown>) => enqueue({
     type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT", body,
   });
@@ -84,13 +88,146 @@ describe("installed note sync safety", () => {
     expect(getQueue()[0].body).toMatchObject({ content: "ABC" });
   });
 
+  const versionConflict = (currentVersion: number) => Object.assign(new Error("conflict"), {
+    status: 409, code: "VERSION_CONFLICT", currentVersion,
+  });
+
+  it("DCC-004: another device's edit this page has merely read is never overwritten by a save based on the older version", async () => {
+    const put = vi.fn().mockRejectedValue(versionConflict(5));
+    transport.getNote = vi.fn().mockResolvedValueOnce(note(4, "A")).mockResolvedValue(note(5, "their edit"));
+    transport.updateNote = put;
+    installNoteSyncSafety();
+    await api.getNote("note-1");
+    await api.getNote("note-1");
+    await expect(save()).resolves.toMatchObject({ content: "AB", __syncPending: true });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(getQueue()).toEqual([expect.objectContaining({ conflict: true, localPayload: expect.objectContaining({ content: "AB" }) })]);
+  });
+
+  it("DCC-004: typing on after a lost reply continues on the version that save produced", async () => {
+    const put = vi.fn().mockRejectedValueOnce(versionConflict(5)).mockResolvedValueOnce(note(6, "AB"));
+    transport.getNote = vi.fn().mockResolvedValueOnce(note(4, "")).mockResolvedValue({ ...note(5, "A"), contentText: "derived by the server" });
+    transport.updateNote = put;
+    installNoteSyncSafety();
+    await api.getNote("note-1");
+    enqueue({
+      type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT",
+      body: { version: 4, title: "Title", content: "A", contentText: "A", contentFormat: "markdown" },
+    }, { sent: true });
+    await expect(save()).resolves.toMatchObject({ version: 6, content: "AB" });
+    expect(put).toHaveBeenLastCalledWith("note-1", expect.objectContaining({ version: 5, content: "AB" }));
+    expect(getQueue()).toEqual([]);
+  });
+
+  it("DCC-004: recognises its own save although the server derives the plain text differently", async () => {
+    const put = vi.fn().mockRejectedValue(versionConflict(5));
+    transport.getNote = vi.fn().mockResolvedValue({ ...note(5, "AB"), contentText: "derived by the server" });
+    transport.updateNote = put;
+    installNoteSyncSafety();
+    queued({ version: 4, title: "Title", content: "A" });
+    await expect(save()).resolves.toMatchObject({ version: 5, content: "AB" });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(getQueue()).toEqual([]);
+  });
+
+  it("DCC-004: pinning a note does not throw away an edit that still waits as a conflict", async () => {
+    transport.getNote = vi.fn();
+    transport.updateNote = vi.fn().mockResolvedValue({ ...note(6), isPinned: 1 });
+    installNoteSyncSafety();
+    enqueue({
+      type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT", conflict: true, blocked: true,
+      errorCode: "VERSION_CONFLICT", body: { version: 4, title: "Title", content: "mine" },
+    });
+    await api.updateNote("note-1", { isPinned: 1 });
+    expect(getQueue()).toHaveLength(1);
+    await api.updateNote("note-1", { isTrashed: 1 });
+    expect(getQueue()).toEqual([]);
+  });
+
+  it("DCC-002: pinning while the text still waits answers with that text, so typing on cannot drop it", async () => {
+    transport.getNote = vi.fn();
+    transport.updateNote = vi.fn().mockResolvedValue({ ...note(5, "old"), isPinned: 1 });
+    installNoteSyncSafety();
+    queued({ version: 4, title: "Title", content: "not uploaded yet", contentText: "not uploaded yet" });
+    await expect(api.updateNote("note-1", { isPinned: 1 })).resolves.toMatchObject({
+      isPinned: 1, content: "not uploaded yet", version: 4,
+    });
+    expect(getQueue()).toHaveLength(1);
+  });
+
+  it("DCC-010: a pin made offline shows at once and says it still waits", async () => {
+    transport.getNote = vi.fn().mockResolvedValue(note(4, "body"));
+    transport.updateNote = vi.fn().mockImplementation(async (_id: string, data: Record<string, unknown>) => {
+      queued(data);
+      return { id: "note-1", version: 1, ...data, __offlineQueued: true };
+    });
+    installNoteSyncSafety();
+    await expect(api.updateNote("note-1", { isPinned: 1 })).resolves.toMatchObject({
+      isPinned: 1, content: "body", version: 4, userId: "user-1", __offlineQueued: true,
+    });
+  });
+
+  it("DCC-004: a property saved directly is not changed back by the older queued edit", async () => {
+    transport.getNote = vi.fn();
+    transport.updateNote = vi.fn().mockResolvedValue({ ...note(5), isPinned: 0 });
+    installNoteSyncSafety();
+    queued({ version: 4, content: "waiting", isPinned: 1 });
+    queued({ notebookId: "other" });
+    await expect(api.updateNote("note-1", { isPinned: 0 })).resolves.toMatchObject({ isPinned: 0, content: "waiting" });
+    expect(getQueue().map((item) => item.body)).toEqual([{ version: 4, content: "waiting", notebookId: "other" }]);
+
+    await api.updateNote("note-1", { notebookId: "third" });
+    expect(getQueue().map((item) => item.body)).toEqual([{ version: 4, content: "waiting" }]);
+  });
+
+  it("DCC-004: a title saved directly does not turn the text that still waits into a conflict", async () => {
+    transport.getNote = vi.fn().mockResolvedValue(note(4, "before"));
+    transport.updateNote = vi.fn().mockResolvedValue({ ...note(5, "before"), title: "New title" });
+    installNoteSyncSafety();
+    await api.getNote("note-1");
+    queued({ version: 4, title: "Title", content: "waiting", contentText: "waiting", contentFormat: "markdown" });
+    await api.updateNote("note-1", { version: 4, title: "New title" });
+
+    const [item] = getQueue();
+    expect(item.body).toEqual({ version: 4, content: "waiting", contentText: "waiting", contentFormat: "markdown" });
+    expect(isBuiltOn(item, { ...note(5, "before"), title: "New title" })).toBe(true);
+    expect(isBuiltOn(item, { ...note(6, "their edit"), title: "New title" })).toBe(false);
+  });
+
+  it("DCC-004: converting a note takes over the text that still waited instead of leaving it to conflict later", async () => {
+    transport.getNote = vi.fn();
+    transport.updateNote = vi.fn();
+    transport.updateNoteConfirmed = vi.fn(async (_id: string, data: Partial<Note>) => ({ ...note(6), ...data, version: 6 }));
+    installNoteSyncSafety();
+    queued({ version: 4, title: "Title", content: "waiting", contentText: "waiting", isPinned: 1 });
+    await api.updateNoteConfirmed("note-1", { content: "{}", contentText: "waiting", contentFormat: "tiptap-json", version: 5 });
+    expect(getQueue().map((item) => item.body)).toEqual([{ isPinned: 1 }]);
+
+    queued({ version: 6, title: "Renamed offline", content: "waiting" });
+    await api.updateNoteConfirmed("note-1", { content: "{}", version: 6 });
+    expect(getQueue()[0].body).toMatchObject({ title: "Renamed offline" });
+  });
+
+  it("DCC-010: an unreachable server queues the edit instead of calling it a conflict", async () => {
+    const put = vi.fn().mockResolvedValue({ id: "note-1", version: 4, __offlineQueued: true });
+    transport.getNote = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    transport.updateNote = put;
+    markOfflineNoteSnapshot(note(4, "A"));
+    installNoteSyncSafety();
+    await expect(save()).rejects.toMatchObject({ code: "OFFLINE_WRITE_QUEUED" });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(getQueue().some((item) => item.conflict)).toBe(false);
+    expect(localStorage.getItem("nowen-note-sync-conflicts:v1")).toBeNull();
+  });
+
   it("DCC-004: a confirmed save keeps a queued pin change", async () => {
     transport.getNote = vi.fn();
     transport.updateNote = vi.fn().mockResolvedValue(note(5, "AB"));
     installNoteSyncSafety();
     queued({ version: 4, title: "Title", content: "A", isPinned: 1 });
     await save();
-    expect(getQueue()).toHaveLength(1);
+    // 旧正文已经包含在刚存好的这一份里，留着只会变成一篇冲突副本。
+    expect(getQueue().map((item) => item.body)).toEqual([{ isPinned: 1 }]);
   });
 
   it("returns a complete local-pending note instead of reporting an optimistic response as saved", async () => {
@@ -138,7 +275,8 @@ describe("installed note sync safety", () => {
       contentFormat: "markdown",
     } as any)).resolves.toMatchObject({
       id: "note-1",
-      version: 9,
+      // 给编辑器的仍是动手改的那一版；换成 9，接着写的那次保存就会盖掉 "new server body"。
+      version: 4,
       content: "old cached body",
       __syncPending: true,
     });
@@ -147,6 +285,33 @@ describe("installed note sync safety", () => {
     expect(transportUpdate).not.toHaveBeenCalled();
     expect(localStorage.getItem("nowen-note-sync-conflicts:v1")).toContain("new server body");
     expect(getQueue()).toHaveLength(1);
+  });
+
+  it("DCC-007: 加密笔记存好之后，排队的旧密文整条去掉，不会再把它原来的目录和置顶送一遍", async () => {
+    const secret = { contentText: "", contentFormat: "encrypted-note-v1", version: 4 };
+    transport.getNote = vi.fn();
+    transport.updateNoteConfirmed = vi.fn().mockResolvedValue({ ...note(5), ...secret, content: "新密文", version: 5 });
+    installNoteSyncSafety();
+    enqueue({
+      type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT",
+      body: { title: "Title", content: "旧密文", ...secret }, note: { notebookId: "notebook-1", isPinned: 0, isTrashed: 0 },
+    });
+    await api.updateNoteConfirmed("note-1", { title: "Title", content: "新密文", ...secret } as Partial<Note>);
+    expect(getQueue()).toEqual([]);
+  });
+
+  it("DCC-003: 冲突之后接着写，前面排着的移动和置顶都还在，不会被顶掉", async () => {
+    transport.getNote = vi.fn().mockResolvedValue(note(9, "new server body"));
+    transport.updateNote = vi.fn().mockRejectedValue(Object.assign(new Error("Conflict"), { status: 409, code: "VERSION_CONFLICT" }));
+    installNoteSyncSafety();
+    queued({ version: 4, title: "Title", content: "A", notebookId: "another-book" });
+    await save();
+    queued({ isPinned: 1 });
+    await save();
+    expect(getQueue().map((item) => [!!item.conflict, item.body])).toEqual([
+      [true, expect.objectContaining({ content: "AB", version: 4, notebookId: "another-book" })],
+      [false, { isPinned: 1 }],
+    ]);
   });
 
   it("pauses later writes after one conflict and refreshes the same queue generation", async () => {
@@ -167,14 +332,14 @@ describe("installed note sync safety", () => {
     const firstQueueId = getQueue()[0]?.id;
 
     await expect(api.updateNote("note-1", {
-      version: 9,
+      version: 4,
       title: "Title",
       content: "latest local body",
       contentText: "latest local body",
       contentFormat: "markdown",
     } as any)).resolves.toMatchObject({
       id: "note-1",
-      version: 9,
+      version: 4,
       content: "latest local body",
       __syncPending: true,
     });

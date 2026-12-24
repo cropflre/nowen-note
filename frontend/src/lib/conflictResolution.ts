@@ -1,15 +1,27 @@
 import { encryptedBlocksInContent, isProtectedNotePayload } from "./encryptedNotes/blockDocument";
 import type { Note } from "@/types";
 import { api } from "@/lib/api";
+import i18n from "i18next";
 import {
+  continueOnServerVersion,
   discardResolvedQueueItems,
+  enqueue,
   getQueue,
+  isBuiltOn,
+  isOwnEdit,
+  notePropertiesOf,
+  removedByOtherTab,
+  withUnsentEdit,
+  type ConflictCopyRef,
   type OfflineQueueItem,
 } from "@/lib/offlineQueue";
+import { fingerprintNoteContent, isPageBody, PAGE_ID, sameNoteBody } from "@/lib/noteBody";
+import { deleteNote as deleteCachedNote, getNote as getCachedNote } from "@/lib/localStore";
 import * as draftStorage from "@/lib/draftStorage";
-import { clearOfflineNoteSnapshot } from "@/lib/offlineRead";
+import { clearOfflineNoteSnapshot, isCurrentlyOffline } from "@/lib/offlineRead";
 import { clearNoteSyncConflict } from "@/lib/noteSyncSafety";
-import { isEncryptedNoteFormat, readEncryptedNoteDocument } from "@/lib/encryptedNotes/noteDocument";
+import { getServerNote } from "@/lib/serverNote";
+import { isEncryptedNoteFormat, readEncryptedNoteEnvelope } from "@/lib/encryptedNotes/noteDocument";
 
 export type ConflictResolutionChoice = "keep-local" | "use-server";
 export const NOTE_CONFLICT_AUTO_RESOLVED_EVENT = "nowen:note-conflict-auto-resolved";
@@ -25,6 +37,8 @@ export interface NoteConflictAutoResolvedDetail {
     content: string;
     contentText: string;
   };
+  /** 本机内容另存成的副本；处理期间又写了字时，接着更新它。 */
+  copy?: ConflictCopyRef;
 }
 
 export function shouldPersistPendingConflictSnapshot(
@@ -44,11 +58,15 @@ export interface ConflictResolutionResult {
   note: Note;
   conflictCopy?: Note;
   resolvedLocal: NoteConflictAutoResolvedDetail["resolvedLocal"];
+  /** 正文处理完，还有置顶、移动等修改排着要送。 */
+  resend?: boolean;
 }
 
 export interface AutoConflictResolutionResult {
   attempted: number;
   resolved: number;
+  /** 还要再送一次的：别处没有改过正文、换上了新版本号，或者还剩置顶、移动等修改。 */
+  resend: number;
   failed: number;
   failures: Array<{ noteId: string; message: string }>;
 }
@@ -82,6 +100,12 @@ function payloadFromQueue(item: OfflineQueueItem): Partial<ConflictPayload> {
   };
 }
 
+/** 几个标签页共用一格草稿：别的页面写的不是这一条的内容，不能拿来用，也不能跟着它一起清掉。 */
+function isOtherPagesDraft(item: OfflineQueueItem, draft: draftStorage.NoteDraft | null): boolean {
+  if (!draft?.writer || !item.writer || draft.writer === item.writer) return false;
+  return draft.writer !== PAGE_ID || !isOwnEdit(item);
+}
+
 export function getConflictLocalPayload(
   item: OfflineQueueItem,
   remote: Note,
@@ -91,11 +115,12 @@ export function getConflictLocalPayload(
     const content = queued.content ?? remote.content;
     const contentFormat = queued.contentFormat ?? remote.contentFormat;
     const whole = isEncryptedNoteFormat(contentFormat);
-    if (whole) readEncryptedNoteDocument({ content, contentFormat });
+    if (whole) readEncryptedNoteEnvelope({ content, contentFormat });
     else encryptedBlocksInContent(content, contentFormat);
     return { title: queued.title ?? remote.title, content, contentText: whole ? "" : queued.contentText ?? remote.contentText, contentFormat };
   }
-  const draft = draftStorage.loadDraft(item.noteId);
+  const stored = draftStorage.loadDraft(item.noteId);
+  const draft = isOtherPagesDraft(item, stored) ? null : stored;
   return {
     title: draft?.title ?? queued.title ?? remote.title,
     content: draft?.content ?? queued.content ?? remote.content,
@@ -104,16 +129,14 @@ export function getConflictLocalPayload(
   };
 }
 
-function sameContent(local: ConflictPayload, remote: Note): boolean {
-  return local.title === remote.title
-    && local.content === remote.content
-    && local.contentText === remote.contentText
-    && (local.contentFormat || remote.contentFormat) === remote.contentFormat;
-}
+const sameContent = (local: ConflictPayload, remote: Pick<Note, "title" | "content" | "contentFormat">) =>
+  sameNoteBody({ ...local, contentFormat: local.contentFormat || remote.contentFormat }, remote);
 
-function sameConflictCopyContent(copy: Note, local: ConflictPayload, remote: Note): boolean {
+/** 副本放在哪里、用什么格式；服务器上没有原笔记时也能给出。 */
+type CopyTarget = Pick<Note, "notebookId" | "workspaceId" | "contentFormat">;
+
+function sameConflictCopyContent(copy: Note, local: ConflictPayload, remote: CopyTarget): boolean {
   return copy.content === local.content
-    && copy.contentText === local.contentText
     && copy.contentFormat === (local.contentFormat || remote.contentFormat);
 }
 
@@ -148,8 +171,9 @@ export function getConflictCopyId(itemId: string): string {
 }
 
 function clearResolvedConflict(item: OfflineQueueItem): boolean {
+  const keepDraft = !!item.writer && isOtherPagesDraft(item, draftStorage.loadDraft(item.noteId));
   const cleanup = discardResolvedQueueItems(item);
-  if (!cleanup.discarded || cleanup.remainingForNote) return false;
+  if (!cleanup.discarded || cleanup.editedAgain) return false;
   // This is an explicit conflict resolution, not an asynchronous autosave ACK.
   // Production always exposes forceClearDraft. The compatibility view models older
   // Vitest mocks where only clearDraft exists, without weakening production behavior.
@@ -158,9 +182,18 @@ function clearResolvedConflict(item: OfflineQueueItem): boolean {
     && typeof storage.forceClearDraft === "function"
     ? storage.forceClearDraft
     : storage.clearDraft;
-  clearResolvedDraft(item.noteId);
+  if (!keepDraft) clearResolvedDraft(item.noteId);
   clearNoteSyncConflict(item.noteId);
   clearOfflineNoteSnapshot(item.noteId);
+  return true;
+}
+
+/** 正文的冲突处理完了，同一条里还带着的置顶、移动等修改接着单独送。 */
+function resendProperties(item: OfflineQueueItem, server: Note): boolean {
+  const body = Object.fromEntries(Object.entries(notePropertiesOf(item.localPayload ?? item.body))
+    .filter(([field, value]) => (server as unknown as Record<string, unknown>)[field] !== value));
+  if (Object.keys(body).length === 0) return false;
+  enqueue({ type: "updateNote", noteId: item.noteId, url: `/notes/${item.noteId}`, method: "PUT", body });
   return true;
 }
 
@@ -253,12 +286,13 @@ async function keepLocalVersion(
   if (!clearResolvedConflict(item)) {
     throw new Error("处理期间本地内容已更新，等待下一次后台同步。");
   }
+  resendProperties(item, updated);
   return { note: updated, resolvedLocal: local };
 }
 
 async function updateExistingConflictCopy(
   existing: Note,
-  remote: Note,
+  remote: CopyTarget,
   local: ConflictPayload,
 ): Promise<Note> {
   if (sameConflictCopyContent(existing, local, remote)) return existing;
@@ -314,17 +348,33 @@ async function resolveFallbackWritableNotebookId(excludedNotebookId?: string | n
   }
 }
 
+/** 处理冲突的时候还在写：接着更新刚才那篇副本。它已经删掉、放不进去或者又被改过时返回 null，另存一篇。 */
+async function continueConflictCopy(copy: ConflictCopyRef, remote: CopyTarget, local: ConflictPayload): Promise<Note | null> {
+  try {
+    const existing = await getServerNote(copy.id);
+    if (existing.isTrashed) return null;
+    if (fingerprintNoteContent(existing.content) !== copy.content && !sameConflictCopyContent(existing, local, remote)) return null;
+    return await updateExistingConflictCopy(existing, remote, local);
+  } catch (error) {
+    if ([403, 404, 409].includes((error as { status?: number } | null)?.status ?? 0)) return null;
+    throw error;
+  }
+}
+
 async function createOrLoadConflictCopy(
   item: OfflineQueueItem,
-  remote: Note,
+  remote: CopyTarget,
   local: ConflictPayload,
+  title = formatConflictCopyTitle(local.title),
 ): Promise<Note> {
+  const continued = item.copy ? await continueConflictCopy(item.copy, remote, local) : null;
+  if (continued) return continued;
   const copyId = getConflictCopyId(item.id);
   const createWithTarget = (notebookId: string, workspaceId: string | null) => api.createNoteConfirmed({
     id: copyId,
     notebookId,
     workspaceId,
-    title: formatConflictCopyTitle(local.title),
+    title,
     content: local.content,
     contentText: local.contentText,
     contentFormat: local.contentFormat || remote.contentFormat,
@@ -338,7 +388,7 @@ async function createOrLoadConflictCopy(
       // The previous request may have committed successfully while its response was lost. Because
       // the id is deterministic for this conflict, load and refresh that same copy with the latest
       // local snapshot instead of creating a second timestamped document.
-      const existing = await api.getNote(copyId);
+      const existing = await getServerNote(copyId);
       return updateExistingConflictCopy(existing, remote, local);
     }
 
@@ -351,7 +401,7 @@ async function createOrLoadConflictCopy(
         } catch (fallbackError) {
           const fbDetails = fallbackError as { status?: number; code?: string };
           if (fbDetails.status === 409 && fbDetails.code === "NOTE_ID_CONFLICT") {
-            const existing = await api.getNote(copyId);
+            const existing = await getServerNote(copyId);
             return updateExistingConflictCopy(existing, remote, local);
           }
           throw fallbackError;
@@ -375,7 +425,88 @@ async function applyServerVersion(
   if (!clearResolvedConflict(item)) {
     throw new Error("处理期间本地内容已更新，等待下一次后台同步。");
   }
-  return { note: remote, conflictCopy, resolvedLocal: local };
+  return { note: remote, conflictCopy, resolvedLocal: local, resend: resendProperties(item, remote) };
+}
+
+/** 页面上还开着这篇笔记时，换成服务器的版本；编辑器里又有新改动时由它自己保留。 */
+function showServerVersion(note: Note, resolvedLocal: NoteConflictAutoResolvedDetail["resolvedLocal"], copy?: ConflictCopyRef): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<NoteConflictAutoResolvedDetail>(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, {
+    detail: { note: withUnsentEdit(note, { openNote: true }), resolvedLocal, copy },
+  }));
+}
+
+/**
+ * 本页写的内容由另一个标签页送到、另存或放弃了：换上服务器的版本号或正文。
+ * 不换的话，接着写的每一次保存都会再判成冲突，再多出一篇副本。
+ */
+async function followOtherTab(item: OfflineQueueItem): Promise<void> {
+  const local = payloadFromQueue(item);
+  if (!isPageBody(item.noteId, local.content) || isCurrentlyOffline()) return;
+  const server = await getServerNote(item.noteId).catch(() => null);
+  if (!server || server.isTrashed) return;
+  showServerVersion(
+    server,
+    { title: local.title ?? server.title, content: local.content ?? "", contentText: local.contentText ?? "" },
+    { id: item.copy?.id ?? getConflictCopyId(item.id), content: fingerprintNoteContent(local.content) },
+  );
+}
+
+/** 盯着页面上打开的这篇笔记，返回停止的方法。 */
+export function watchOtherTabs(openNoteId: () => string | undefined): () => void {
+  const onStorage = (event: StorageEvent) => {
+    const settled = removedByOtherTab(event).filter((item) => item.noteId === openNoteId()).pop();
+    if (settled) void followOtherTab(settled);
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+async function forgetUnsentEdit(item: OfflineQueueItem, local: ConflictPayload | null): Promise<void> {
+  const own = isOwnEdit(item);
+  if (!clearResolvedConflict(item)) throw new Error(i18n.t("unsentEdits.changedMeanwhile"));
+  if (item.type === "createNote") {
+    await deleteCachedNote(item.noteId);
+    return;
+  }
+  if (!local || !own || isCurrentlyOffline()) return;
+  // 读一次顺带把本机缓存也换成服务器的版本；服务器上已经没有这篇时保持原样。
+  const remote = await getServerNote(item.noteId).catch(() => null);
+  if (remote) showServerVersion(remote, local);
+}
+
+async function localPayloadForCopy(item: OfflineQueueItem): Promise<{ local: ConflictPayload; target: CopyTarget }> {
+  const cached = await getCachedNote(item.noteId);
+  const body = item.localPayload ?? item.body ?? {};
+  const base = {
+    title: "", content: "", contentText: "", contentFormat: "tiptap-json", workspaceId: null, notebookId: "", ...cached, ...item.note, ...body,
+  } as unknown as Note;
+  return { local: getConflictLocalPayload(item, base), target: base };
+}
+
+/**
+ * 服务器没有接受的修改另存成一篇新笔记：先放原来的笔记本，那里放不了就放到自己的笔记本。
+ * 新笔记得到服务器确认之后，才清掉原来那条记录。
+ */
+export async function saveUnsentEditAsNote(item: OfflineQueueItem): Promise<Note> {
+  const { local, target } = await localPayloadForCopy(item);
+  const notebookId = target.notebookId || await resolveFallbackWritableNotebookId();
+  if (!notebookId) throw new Error(i18n.t("unsentEdits.saveAsFailed"));
+  const copy = await createOrLoadConflictCopy(
+    item,
+    { ...target, notebookId, workspaceId: target.notebookId ? target.workspaceId : null },
+    local,
+    i18n.t("unsentEdits.copyTitle", { title: local.title || i18n.t("unsentEdits.untitled") }),
+  );
+  await forgetUnsentEdit(item, local);
+  return copy;
+}
+
+/** 用户明确放弃：清掉这处修改和它的本机草稿，页面换回服务器的版本。 */
+export async function discardUnsentEdit(item: OfflineQueueItem): Promise<void> {
+  const payload = item.localPayload ?? item.body;
+  const local = typeof payload?.content === "string" ? (await localPayloadForCopy(item)).local : null;
+  await forgetUnsentEdit(item, local);
 }
 
 export async function resolveNoteConflict(
@@ -386,7 +517,7 @@ export async function resolveNoteConflict(
     throw new Error("该项目不是版本冲突，不能使用冲突处理流程。");
   }
 
-  const remote = await api.getNote(item.noteId);
+  const remote = await getServerNote(item.noteId);
   const local = getConflictLocalPayload(item, remote);
 
   if (choice === "keep-local") {
@@ -398,36 +529,44 @@ export async function resolveNoteConflict(
 export async function resolveQueuedNoteConflicts(
   items: ReadonlyArray<OfflineQueueItem>,
 ): Promise<AutoConflictResolutionResult> {
-  const latestByNote = new Map<string, OfflineQueueItem>();
+  const latest = new Map<string, OfflineQueueItem>();
   for (const item of items) {
     if (item.type !== "updateNote" || !(item.conflict || item.errorCode === "VERSION_CONFLICT")) continue;
     if (pausedAutoConflictKeys.has(`${item.id}:${item.enqueuedAt}`)) continue;
-    // Never auto-select or rebase opaque encrypted versions; keep the durable ciphertext
-    // until the user explicitly resolves the conflict.
-    if (isProtectedNotePayload(item.body) || isProtectedNotePayload(item.localPayload)) continue;
-    const previous = latestByNote.get(item.noteId);
-    if (!previous || item.enqueuedAt >= previous.enqueuedAt) latestByNote.set(item.noteId, item);
+    // Never auto-select between opaque encrypted versions; keep the durable ciphertext until the user explicitly
+    // resolves the conflict. Only an edit whose base is known can turn out not to be a conflict at all.
+    if ((isProtectedNotePayload(item.body) || isProtectedNotePayload(item.localPayload)) && !item.knownBodies?.length) continue;
+    // 几个标签页各写了一份时，每一份都要保留。
+    const key = `${item.noteId}:${item.writer ?? ""}`;
+    const previous = latest.get(key);
+    if (!previous || item.enqueuedAt >= previous.enqueuedAt) latest.set(key, item);
   }
 
-  const conflicts = [...latestByNote.values()].sort((left, right) => left.enqueuedAt - right.enqueuedAt);
+  const conflicts = [...latest.values()].sort((left, right) => left.enqueuedAt - right.enqueuedAt);
   const failures: AutoConflictResolutionResult["failures"] = [];
   let resolved = 0;
+  let resend = 0;
 
   for (const item of conflicts) {
     try {
       // 服务器当前 revision 作为正式版本；清理冲突前先确认本地副本已经落库。
-      const remote = await api.getNote(item.noteId);
-      if (isProtectedNotePayload(remote)) continue;
-      const result = await applyServerVersion(item, remote, getConflictLocalPayload(item, remote));
-      if (typeof window !== "undefined") {
-        const detail: NoteConflictAutoResolvedDetail = {
-          note: result.note,
-          resolvedLocal: result.resolvedLocal,
-        };
-        window.dispatchEvent(new CustomEvent(NOTE_CONFLICT_AUTO_RESOLVED_EVENT, {
-          detail,
-        }));
+      const remote = await getServerNote(item.noteId);
+      const local = getConflictLocalPayload(item, remote);
+      const own = isOwnEdit(item, items);
+      if (!sameContent(local, remote)) {
+        if (isBuiltOn(item, remote)) {
+          continueOnServerVersion(item.id, remote);
+          clearNoteSyncConflict(item.noteId);
+          resend += 1;
+          continue;
+        }
+        if (isProtectedNotePayload(remote) || isProtectedNotePayload(local)) continue;
       }
+      const result = await applyServerVersion(item, remote, local);
+      // 别的标签页写的由它自己换：本页编辑器里的不是这一份。
+      const copy = result.conflictCopy;
+      if (own) showServerVersion(result.note, result.resolvedLocal, copy && { id: copy.id, content: fingerprintNoteContent(copy.content) });
+      if (result.resend) resend += 1;
       resolved += 1;
     } catch (error) {
       if (isNonRetryableConflictError(error)) {
@@ -443,6 +582,7 @@ export async function resolveQueuedNoteConflicts(
   return {
     attempted: conflicts.length,
     resolved,
+    resend,
     failed: failures.length,
     failures,
   };

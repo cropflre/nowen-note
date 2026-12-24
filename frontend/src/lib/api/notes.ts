@@ -97,11 +97,12 @@ export const notesApi = {
       if (finalParams.treeParentId) {
         const requestedParentId = finalParams.treeParentId === "root" ? null : finalParams.treeParentId;
         const recursiveRoot = requestedParentId === null && finalParams.includeDescendants !== "0";
+        // 断网时新建或移动过的笔记还没有服务器给的位置，就在所属笔记本下面。
         const cachedParentId = n.treeParentId !== undefined
           ? n.treeParentId
           : isRootDocumentNotebookId(n.notebookId)
             ? null
-            : undefined;
+            : `notebook:${n.notebookId}`;
         if (!recursiveRoot && cachedParentId !== requestedParentId) return false;
       } else if (finalParams.notebookId && n.notebookId !== finalParams.notebookId) {
         return false;

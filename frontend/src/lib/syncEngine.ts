@@ -26,11 +26,17 @@ import {
   getFailedQueueItems,
   getQueue as getOfflineQueue,
   getQueueLength,
+  getStoppedQueueItems,
+  isVersionConflict,
+  postponeConflict,
+  retryFailedQueueItems,
+  retryQueueItem,
   subscribe as subscribeOfflineQueue,
+  updateItem,
   type OfflineQueueItem,
 } from "@/lib/offlineQueue";
 import { offlineQueueFetch } from "@/lib/offlineQueueFetch";
-import { resolveQueuedNoteConflicts } from "@/lib/conflictResolution";
+import { resetPausedAutoConflicts, resolveQueuedNoteConflicts } from "@/lib/conflictResolution";
 import type { Note, User } from "@/types";
 import {
   reportTransientNoteImageSource,
@@ -84,14 +90,10 @@ function setState(next: SyncState, error?: string): void {
 }
 
 function describePendingQueue(pending: number): string {
-  const failed = getFailedQueueItems();
-  const conflicts = countVersionConflicts(failed);
-  const blocked = failed.filter((item) => item.blocked && !item.conflict).length;
-  const visiblePending = Math.max(0, pending - conflicts);
-  if (blocked > 0) {
-    return `仍有 ${visiblePending} 条待同步操作，其中 ${blocked} 条已暂停自动重试；请查看失败原因后重试或导出诊断。`;
-  }
-  return `仍有 ${visiblePending} 条待同步操作，服务器尚未确认完成，请稍后重试。`;
+  const stopped = getStoppedQueueItems().length;
+  return stopped > 0
+    ? i18n.t("unsentEdits.someStopped", { count: stopped })
+    : i18n.t("unsentEdits.stillWaiting", { count: pending });
 }
 
 export function countVersionConflicts(
@@ -100,8 +102,14 @@ export function countVersionConflicts(
   return items.filter((item) => item.conflict || item.errorCode === "VERSION_CONFLICT").length;
 }
 
-async function resolveConfiguredVersionConflicts(): Promise<void> {
-  const result = await resolveQueuedNoteConflicts(getOfflineQueue());
+/** 返回还要不要再送一轮。 */
+async function resolveConfiguredVersionConflicts(retryNow: boolean): Promise<boolean> {
+  const now = Date.now();
+  const due = getOfflineQueue().filter((item) => isVersionConflict(item) && (retryNow || (item.nextAttemptAt ?? 0) <= now));
+  if (due.length === 0) return false;
+  const result = await resolveQueuedNoteConflicts(due);
+  const left = new Set(getOfflineQueue().filter(isVersionConflict).map((item) => item.id));
+  for (const item of due) if (left.has(item.id)) postponeConflict(item.id);
   if (result.failed > 0) {
     console.warn("[syncEngine] automatic server-version conflict resolution incomplete", {
       attempted: result.attempted,
@@ -109,6 +117,16 @@ async function resolveConfiguredVersionConflicts(): Promise<void> {
       failures: result.failures,
     });
   }
+  return result.resend > 0;
+}
+
+/** 送出还没到服务器的修改，再处理其中的版本冲突。 */
+async function sendUnsentEdits(retryNow: boolean): Promise<void> {
+  if (getQueueLength() === 0) return;
+  const { continued } = await flushQueue(offlineQueueFetch, { retryNow });
+  // 送的时候又写了字，接着送一轮；还在写就留给下一次。
+  if (continued) await flushQueue(offlineQueueFetch);
+  if (getQueueLength() > 0 && await resolveConfiguredVersionConflicts(retryNow)) await flushQueue(offlineQueueFetch);
 }
 
 export function findLocallyDeletedQueuedNoteIds(
@@ -208,9 +226,6 @@ function pullServerSnapshot(): Promise<void> {
   return next.done;
 }
 
-const isVersionConflict = (item: OfflineQueueItem): boolean => item.type === "updateNote"
-  && (item.conflict || item.errorCode === "VERSION_CONFLICT");
-
 /** 本地或服务端已经明确进了回收站的笔记，不再保留它此前的更新冲突。 */
 async function discardConflictsOfDeletedNotes(remoteIds: ReadonlySet<string>, workspace: string): Promise<void> {
   // 兼容修复前遗留状态。不能仅根据远端普通列表缺失来判断，避免误删离线新建内容。
@@ -306,12 +321,10 @@ export async function bootstrap(user: User): Promise<void> {
 
   setState("bootstrapping");
   try {
-    if (getOfflineQueue().length > 0) {
-      await flushQueue(offlineQueueFetch).catch((error) => {
-        console.warn("[syncEngine] flush offline queue before pull failed:", error);
-      });
-    }
-    if (getOfflineQueue().length > 0) await resolveConfiguredVersionConflicts();
+    // 刚登录或刚打开：之前因为登录过期、断网而等着的修改现在就送。
+    await sendUnsentEdits(true).catch((error) => {
+      console.warn("[syncEngine] flush offline queue before pull failed:", error);
+    });
     await pullServerSnapshot();
     const pending = getQueueLength();
     const versionConflicts = countVersionConflicts(getFailedQueueItems());
@@ -324,13 +337,16 @@ export async function bootstrap(user: User): Promise<void> {
   }
 }
 
-export async function syncNow(): Promise<{
+export interface SyncResult {
   ok: boolean;
   pending: number;
   versionConflicts: number;
   lastSyncAt?: number;
   error?: string;
-}> {
+}
+
+/** `retryNow`：用户要求同步或网络刚恢复，正在等待自动重试的修改现在就送。 */
+export async function syncNow({ retryNow = false }: { retryNow?: boolean } = {}): Promise<SyncResult> {
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     const error = "offline";
     setState("error", error);
@@ -346,8 +362,7 @@ export async function syncNow(): Promise<{
   const account = getOfflineQueueStorageKey();
   setState("bootstrapping");
   try {
-    if (getQueueLength() > 0) await flushQueue(offlineQueueFetch);
-    if (getQueueLength() > 0) await resolveConfiguredVersionConflicts();
+    await sendUnsentEdits(retryNow);
     await pullServerSnapshot();
 
     const pending = getQueueLength();
@@ -372,6 +387,14 @@ export async function syncNow(): Promise<{
       error: message,
     };
   }
+}
+
+/** 用户要求把停下来的修改再送一次；不指定时全部重试。 */
+export function retryUnsentEdits(itemId?: string): Promise<SyncResult> {
+  resetPausedAutoConflicts();
+  if (!itemId) retryFailedQueueItems();
+  else if (!retryQueueItem(itemId)) updateItem(itemId, { nextAttemptAt: undefined });
+  return syncNow({ retryNow: !itemId });
 }
 
 export function teardown(): void {
