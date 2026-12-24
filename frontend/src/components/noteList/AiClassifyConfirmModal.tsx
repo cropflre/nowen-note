@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { ChevronRight, X, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 /* ===== AI 批量归类确认面板 =====
  * 用途：批量 "AI 归类" 按钮扫描出建议后，弹此面板让用户人工确认是否执行移动。
@@ -34,15 +35,20 @@ export function AiClassifyConfirmModal({
   onConfirm: () => void;
 }) {
   const { t } = useTranslation();
-  if (!plan) return null;
-  const checkedCount = plan.filter((p) => p.checked).length;
-  const allChecked = checkedCount === plan.length;
+  const open = !!plan;
+  useMobileBackClose(open, onCancel);
   // ESC 关闭
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
+  }, [open, onCancel]);
+
+  // 面板没弹出时组件也挂着，提前返回必须放在所有钩子之后，否则一弹出就报错。
+  if (!plan) return null;
+  const checkedCount = plan.filter((p) => p.checked).length;
+  const allChecked = checkedCount === plan.length;
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={onCancel}>
