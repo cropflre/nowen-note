@@ -38,7 +38,7 @@ describe("Web 登录自动连接当前站点", () => {
     vi.mocked(fetchRegisterConfig).mockResolvedValue({ allowRegistration: true, hasUsers: true } as unknown as { allowRegistration: boolean; });
     vi.mocked(registerAccount).mockResolvedValue({ token: "registered", refreshToken: "refresh", user: { username: "alice" } } as unknown as { token: string; refreshToken: string; user: import("@/types/index").User; });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ token: "token", user: { username: "alice" } }))));
-    HTMLElement.prototype.scrollTo = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);

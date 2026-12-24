@@ -89,7 +89,7 @@ describe("桌面端本地登录信息提示", () => {
     vi.mocked(setServerUrl).mockClear();
     Object.assign(window, { nowenDesktop: { isDesktop: true } });
     // 登录页滚动的是自己的容器；jsdom 没有实现元素滚动，定时器触发时会抛错。
-    HTMLElement.prototype.scrollTo = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       token: "token-local",
       refreshToken: "refresh-local",
@@ -488,7 +488,7 @@ describe("桌面完整版登录页：本机入口优先", () => {
     resetLocalAuth = vi.fn(async () => ({ ok: true, token: "recovered", refreshToken: "recovered-refresh", user: localSession.user }));
     onAccountLogin = vi.fn();
     onLogin = vi.fn();
-    HTMLElement.prototype.scrollTo = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       token: "token-password", user: { id: "local", username: "desktop" },
     }), { status: 200, headers: { "Content-Type": "application/json" } })));
