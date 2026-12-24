@@ -157,6 +157,17 @@ test("拒绝损坏和越界偏移、伪装视频与明确关闭的动态照片",
   assert.equal(analyzeModernMedia(corrupt).motion, undefined);
 });
 
+test("只有声音的 MP4 是录音不是视频，有画面轨道的才算视频", async () => {
+  const track = (handler: string) => box("trak", box("mdia", box("hdlr", Buffer.concat([Buffer.alloc(8), Buffer.from(handler), Buffer.alloc(13)]))));
+  const file = (...handlers: string[]) => Buffer.concat([box("ftyp", Buffer.from("mp42\0\0\0\0mp41isom")), box("moov", Buffer.concat(handlers.map(track))), box("mdat", Buffer.alloc(16))]);
+  assert.deepEqual(analyzeModernMedia(file("soun"), "audio/mp4"), { version: 1, mimeType: "audio/mp4", kind: "file" });
+  assert.equal(analyzeModernMedia(file("soun"), "video/mp4").mimeType, "audio/mp4");
+  assert.equal(analyzeModernMedia(file("soun")).mimeType, "audio/mp4");
+  assert.equal(analyzeModernMedia(file("vide", "soun"), "audio/mp4").mimeType, "video/mp4");
+  assert.equal(analyzeModernMedia(file("soun", "vide"), "audio/mp4").kind, "video");
+  const stored = await upload(file("soun"), "voice-1.m4a", "photo-note");
+  assert.equal(stored.mimeType, "audio/mp4");
+});
 test("存量 JPEG 与 MOV 命中去重时按真实字节修正分类", async () => {
   for (const [bytes, name, mimeType, category] of [[jpeg, "旧照片.jpg", "image/jpeg", "image"], [mov, "旧动态.mov", "video/quicktime", "file"]] as const) {
     const created: string[] = [];

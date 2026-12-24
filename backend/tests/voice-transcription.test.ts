@@ -62,6 +62,23 @@ test("multipart transcription uses server credentials and returns preview text",
   }) as typeof fetch;
   const response = await request(AUDIO_ID); assert.equal(response.status, 200); assert.equal((await response.json()).text, "今天讨论发布计划");
 });
+test("手机和新版 Chrome 的 m4a 录音曾被登记成视频，仍能转写并改回音频类型，真视频照旧拒绝", async () => {
+  const box = (type: string, data: Buffer) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length + 8); head.write(type, 4); return Buffer.concat([head, data]); };
+  const recording = (handler: string) => Buffer.concat([box("ftyp", Buffer.from("mp42\0\0\0\0mp41isom")),
+    box("moov", box("trak", box("mdia", box("hdlr", Buffer.concat([Buffer.alloc(8), Buffer.from(handler), Buffer.alloc(13)]))))), box("mdat", Buffer.alloc(16))]);
+  const sent: string[] = [];
+  globalThis.fetch = (async (_url, options) => { sent.push(((options!.body as FormData).get("file") as File).type); return new Response(JSON.stringify({ text: "录音内容" }), { headers: { "Content-Type": "application/json" } }); }) as typeof fetch;
+  const dir = (await import("../src/routes/attachments")).getAttachmentsDir();
+  const insert = db.prepare("INSERT INTO attachments (id,noteId,userId,filename,mimeType,size,path) VALUES (?,'voice-note','voice-a',?,'video/mp4',?,?)");
+  for (const [id, name, handler] of [["44fe46d6-1a50-4a3b-b251-8486a1e7e9ea", "voice-1.m4a", "soun"], ["55fe46d6-1a50-4a3b-b251-8486a1e7e9ea", "clip.mp4", "vide"]]) {
+    const bytes = recording(handler); fs.writeFileSync(path.join(dir, name), bytes); insert.run(id, name, bytes.length, name);
+  }
+  const type = (id: string) => (db.prepare("SELECT mimeType FROM attachments WHERE id=?").get(id) as { mimeType: string }).mimeType;
+  assert.equal((await request("44fe46d6-1a50-4a3b-b251-8486a1e7e9ea")).status, 200);
+  assert.deepEqual(sent, ["audio/mp4"]); assert.equal(type("44fe46d6-1a50-4a3b-b251-8486a1e7e9ea"), "audio/mp4");
+  assert.equal((await request("55fe46d6-1a50-4a3b-b251-8486a1e7e9ea")).status, 400);
+  assert.equal(sent.length, 1); assert.equal(type("55fe46d6-1a50-4a3b-b251-8486a1e7e9ea"), "video/mp4");
+});
 test("provider failure does not change the stored recording or leak secrets", async () => {
   globalThis.fetch = (async () => new Response("secret-a provider diagnostic", { status: 401 })) as typeof fetch;
   const response = await request(AUDIO_ID); assert.equal(response.status, 502); assert.equal((await response.text()).includes("secret-a"), false);

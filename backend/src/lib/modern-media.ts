@@ -28,13 +28,29 @@ function boxes(bytes: Buffer, start = 0, end = bytes.length): Box[] {
   return start === end ? result : [];
 }
 
-function videoMime(bytes: Buffer): string | null {
+/** 录音也用 MP4 容器：有声音轨道、没有画面轨道的是音频。读不出轨道时按视频处理。 */
+function isAudioOnly(bytes: Buffer, moov: Box): boolean {
+  const child = (parent: Box, type: string) => boxes(bytes, parent.data, parent.end).find((box) => box.type === type);
+  const handlers = boxes(bytes, moov.data, moov.end).filter((box) => box.type === "trak").map((track) => {
+    const media = child(track, "mdia"), handler = media && child(media, "hdlr");
+    return handler && handler.data + 12 <= handler.end ? bytes.toString("ascii", handler.data + 8, handler.data + 12) : "";
+  });
+  return handlers.includes("soun") && !handlers.includes("vide");
+}
+
+function mp4Mime(bytes: Buffer): string | null {
   if (bytes.length < 16 || bytes.toString("ascii", 4, 8) !== "ftyp") return null;
   const brand = bytes.toString("ascii", 8, 12);
   if (!/^(qt  |isom|iso[2-9]|mp4[12]|M4V |MSNV|avc1|3gp\w)$/.test(brand)) return null;
-  const entries = boxes(bytes);
-  if (!entries.some((box) => box.type === "moov") || !entries.some((box) => box.type === "mdat")) return null;
+  const entries = boxes(bytes), moov = entries.find((box) => box.type === "moov");
+  if (!moov || !entries.some((box) => box.type === "mdat")) return null;
+  if (isAudioOnly(bytes, moov)) return "audio/mp4";
   return brand === "qt  " ? "video/quicktime" : "video/mp4";
+}
+
+function videoMime(bytes: Buffer): string | null {
+  const mime = mp4Mime(bytes);
+  return mime?.startsWith("video/") ? mime : null;
 }
 
 function validIdentifier(value: string): string | undefined {
@@ -156,9 +172,11 @@ function samsungMotion(bytes: Buffer): MediaAnalysis["motion"] {
 export function analyzeModernMedia(bytes: Buffer, declaredMime = ""): MediaAnalysis {
   const heif = sniffHeifMime(bytes);
   const jpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  const video = !heif && videoMime(bytes);
+  const container = heif ? null : mp4Mime(bytes);
+  const video = container?.startsWith("video/") && container;
   const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  const mimeType = heif || (jpeg ? "image/jpeg" : png ? "image/png" : video) || declaredMime || "application/octet-stream";
+  const mimeType = heif || (jpeg ? "image/jpeg" : png ? "image/png" : video)
+    || (declaredMime.startsWith("audio/") ? "" : container) || declaredMime || "application/octet-stream";
   const analysis: MediaAnalysis = { version: 1, mimeType, kind: heif ? "heif" : mimeType.startsWith("image/") ? "image" : video ? "video" : "file" };
   if (video) {
     analysis.assetIdentifier = appleVideoIdentifier(bytes);

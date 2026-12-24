@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb } from "../db/schema";
 import { hasPermission, resolveNotePermission } from "../middleware/acl";
 import { readAttachmentObject } from "../services/attachment-storage";
+import { recordMediaAnalysis } from "../services/modern-media";
 import { getUserSpeechSettings, publicSpeechSettings, setUserSpeechSettings } from "../services/userSpeechSettings";
 import { MAX_TRANSCRIPTION_BYTES, SpeechTranscriptionError, speechConnectionProbe, speechEndpoint, transcribeSpeech } from "../services/speechTranscription";
 
@@ -41,14 +42,21 @@ voice.post("/test", async (c) => {
 voice.post("/transcriptions", async (c) => {
   const input = z.object({ attachmentId: z.string().uuid(), language }).safeParse(await c.req.json().catch(() => null));
   if (!input.success) return c.json({ error: "转写请求无效" }, 400);
-  const row = getDb().prepare("SELECT id, noteId, mimeType, size, path, filename FROM attachments WHERE id = ?").get(input.data.attachmentId) as { noteId: string; mimeType: string; size: number; path: string; filename: string } | undefined;
+  const row = getDb().prepare("SELECT id, noteId, mimeType, size, path, filename FROM attachments WHERE id = ?").get(input.data.attachmentId) as { id: string; noteId: string; mimeType: string; size: number; path: string; filename: string } | undefined;
   if (!row) return c.json({ error: "附件不存在" }, 404);
   if (!hasPermission(resolveNotePermission(row.noteId, c.req.header("X-User-Id")!).permission, "read")) return c.json({ error: "无权读取此附件" }, 403);
-  if (!row.mimeType.toLowerCase().startsWith("audio/")) return c.json({ error: "仅支持音频附件转写" }, 400);
+  // 旧版把 MP4 容器的录音登记成了视频，要看内容才知道。
+  const unsure = row.mimeType === "video/mp4" && row.size <= MAX_TRANSCRIPTION_BYTES;
+  if (!unsure && !row.mimeType.toLowerCase().startsWith("audio/")) return c.json({ error: "仅支持音频附件转写" }, 400);
   if (row.size > MAX_TRANSCRIPTION_BYTES) return c.json({ error: "音频超过转写限制（25 MB）" }, 413);
   try {
     const bytes = await readAttachmentObject(row.path);
     if (!bytes) return c.json({ error: "附件文件不存在" }, 404);
+    if (unsure) {
+      row.mimeType = recordMediaAnalysis(row.id, bytes, row.mimeType).mimeType;
+      if (!row.mimeType.startsWith("audio/")) return c.json({ error: "仅支持音频附件转写" }, 400);
+      getDb().prepare("UPDATE attachments SET mimeType = ? WHERE id = ?").run(row.mimeType, row.id);
+    }
     return c.json(await transcribeSpeech(getUserSpeechSettings(c.req.header("X-User-Id")!), bytes, row.filename, row.mimeType, input.data.language, c.req.raw.signal));
   } catch (error) {
     if (error instanceof SpeechTranscriptionError) return c.json({ error: error.message }, error.status);
