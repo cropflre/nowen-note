@@ -18,6 +18,8 @@ describe("noteTypeIcon", () => {
     expect(resolveNoteVisualKind({ noteType: "sheet", contentFormat: "tiptap-json" })).toBe("sheet");
     expect(resolveNoteVisualKind({ noteType: "word", contentFormat: "tiptap-json" })).toBe("word");
     expect(resolveNoteVisualKind({ noteType: "ppt", contentFormat: "html" })).toBe("ppt");
+    // 1.6.6 及更早的服务器同步后会把演示文稿记成普通笔记。
+    expect(resolveNoteVisualKind({ noteType: "normal", contentFormat: "ppt-json" })).toBe("ppt");
     expect(resolveNoteVisualKind({ nodeType: "markdown" })).toBe("markdown");
     expect(resolveNoteVisualKind({ contentFormat: "markdown" })).toBe("markdown");
     expect(resolveNoteVisualKind({ nodeType: "note", contentFormat: "tiptap-json" })).toBe("richtext");

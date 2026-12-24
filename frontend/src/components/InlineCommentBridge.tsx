@@ -700,6 +700,7 @@ export default function InlineCommentBridge() {
   const [comments, setComments] = useState<ShareComment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  const panelOpenRef = useRef(panelOpen);
   const panelViewport = useVisibleViewport(panelOpen);
   const [selectionDraft, setSelectionDraft] = useState<SelectionDraft | null>(null);
   const [pendingAnchor, setPendingAnchor] = useState<TextCommentAnchor | null>(null);
@@ -717,6 +718,7 @@ export default function InlineCommentBridge() {
     // 小高度横屏下只滚动输入区，保留面板顶栏和评论列表的位置。
     if (footer) footer.scrollTop = footer.scrollHeight;
   }, []);
+  useEffect(() => { panelOpenRef.current = panelOpen; }, [panelOpen]);
   useEffect(() => {
     if (panelOpen && document.activeElement === textareaRef.current) revealComposer();
   }, [panelOpen, panelViewport, revealComposer]);
@@ -759,17 +761,16 @@ export default function InlineCommentBridge() {
       const data = await api.getNoteComments(noteId);
       if (requestId === loadRequestRef.current) setComments(data);
     } catch (error: any) {
-      if (!quiet) toast.error(error?.message || t("editorExtra.loadCommentsFailed"));
+      // 打开笔记时顺带读一次批注，没打开面板的人不需要知道没读到。
+      if (!quiet && panelOpenRef.current) toast.error(error?.message || t("editorExtra.loadCommentsFailed"));
     } finally {
       if (!quiet && requestId === loadRequestRef.current) setCommentsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!currentNote?.id) {
-      setComments([]);
-      return;
-    }
+    setComments([]);
+    if (!currentNote?.id) return;
     setActiveCommentId(null);
     setReplyTo(null);
     setPendingAnchor(null);

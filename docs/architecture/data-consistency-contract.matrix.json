@@ -219,7 +219,9 @@
         { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 断网改过的内容合到打开和列出的笔记上，缓存里仍是服务器的版本" },
         { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 断网新建的笔记离开后还能打开，也在列表和所在的文件夹里" },
         { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 新建还没送到时，联网后接着写的内容并进同一条新建，不会先发一次注定 404 的保存" },
-        { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 超时、限流和服务器出错的保存先留在本机，明确拒绝的不排队" }
+        { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 超时、限流和服务器出错的保存先留在本机，明确拒绝的不排队" },
+        { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-002: Word 导入刚在服务器建好的笔记，附件直接交给服务器；本机已有的笔记仍先存本机" },
+        { "file": "frontend/src/lib/__tests__/mobileSignedInTreeCreate.test.ts", "case": "DCC-002: Word 和演示文稿能连上时在服务器建，连不上先建在本机等同步，服务器拒绝时不在本机另建" }
       ]
     },
     {
@@ -940,7 +942,8 @@
         { "file": "frontend/src/components/__tests__/MarkdownEditor.uploadRetry.test.tsx", "case": "DCC-006: 上传途中换了笔记，文件留给原来的笔记，回来后放到光标处" },
         { "file": "frontend/src/components/__tests__/TiptapEditor.uploadRetry.test.tsx", "case": "DCC-006: 上传途中换了笔记，文件留给原来的笔记，回来后放到光标处" },
         { "file": "frontend/src/lib/__tests__/failedUploads.test.ts", "case": "DCC-006: never sends or shows another account's file" },
-        { "file": "frontend/src/lib/__tests__/failedUploads.test.ts", "case": "DCC-006: an upload that finishes after the account changed is not put into the note" }
+        { "file": "frontend/src/lib/__tests__/failedUploads.test.ts", "case": "DCC-006: an upload that finishes after the account changed is not put into the note" },
+        { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-006: 仅此设备模式从不把附件发给服务器" }
       ]
     },
     {

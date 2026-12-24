@@ -1,5 +1,5 @@
 import i18n from "i18next";
-import type { MindMapListItem, NoteListItem, Notebook } from "@/types";
+import type { MindMapListItem, Note, NoteListItem, Notebook } from "@/types";
 import { api, getCurrentWorkspace } from "./api";
 import {
   knowledgeTreeApi,
@@ -21,6 +21,14 @@ import { createServerFirstReads, isServerUnavailable } from "./nativeServerFirst
 import type { TrashItem } from "@/features/trash/trashTypes";
 
 const snapshotTrees = new WeakSet<KnowledgeTreeResponse>();
+
+/** 本机新建文档的类型和正文格式，与服务器建的一致。 */
+function documentKind(input: { nodeType: string; contentFormat?: string }): Required<Pick<Note, "noteType" | "contentFormat">> {
+  if (input.nodeType === "ppt") return { noteType: "ppt", contentFormat: "ppt-json" };
+  if (input.nodeType === "word") return { noteType: "word", contentFormat: "tiptap-json" };
+  if (input.nodeType === "markdown") return { noteType: "normal", contentFormat: "markdown" };
+  return { noteType: "normal", contentFormat: input.nodeType === "note" && input.contentFormat === "plaintext" ? "plaintext" : "tiptap-json" };
+}
 
 /** 这份目录来自手机里的快照，不是服务器刚给的；受密码保护的笔记要另行确认。 */
 export function isKnowledgeTreeSnapshot(tree: KnowledgeTreeResponse): boolean {
@@ -468,7 +476,11 @@ export function installMobileLocalKnowledgeTreeBridge(
           throw error;
         }
       }
-      if (input.nodeType !== "note" && input.nodeType !== "markdown") return originals.createForWorkspace(workspaceId,input);
+      if (input.nodeType === "word" || input.nodeType === "ppt") {
+        // 旧服务器收同步来的新笔记时不认识演示文稿，能连上就直接在服务器建；连不上先建在本机，和普通文档一样等同步。
+        try { return await originals.createForWorkspace(workspaceId, input); }
+        catch (error) { if (!isServerUnavailable(error)) throw error; }
+      } else if (input.nodeType !== "note" && input.nodeType !== "markdown") return originals.createForWorkspace(workspaceId,input);
       let notebookId: string | null = null;
       if (input.parentId) {
         const { nodes } = await target.listForWorkspace("personal");
@@ -479,9 +491,9 @@ export function installMobileLocalKnowledgeTreeBridge(
         }
         notebookId = parent.resourceId;
       }
-      const id = newLocalId(), title = input.title.trim() || "无标题笔记";
-      await repository.createPersonalTreeNote({ id, title, contentFormat: input.nodeType === "note" && input.contentFormat === "plaintext" ? "plaintext" : input.nodeType === "markdown" ? "markdown" : "tiptap-json",
-        content: input.nodeType === "note" && input.contentFormat === "plaintext" ? "" : input.nodeType === "markdown" ? `# ${title}\n\n` : JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] }) }, notebookId);
+      const id = newLocalId(), title = input.title.trim() || "无标题笔记", kind = documentKind(input);
+      await repository.createPersonalTreeNote({ id, title, ...kind,
+        content: kind.contentFormat === "plaintext" ? "" : kind.contentFormat === "ppt-json" ? "{}" : kind.contentFormat === "markdown" ? `# ${title}\n\n` : JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] }) }, notebookId);
       const note = (await repository.notes.get(id))!;
       return { ...noteNode(note, false), parentId: input.parentId, access: ownerAccess(`note:${id}`, { canCreate: false }) };
     };
@@ -602,8 +614,9 @@ export function installMobileLocalKnowledgeTreeBridge(
 
   const create = async (
     workspaceId: string | undefined,
-    input: { parentId: string | null; nodeType: "folder" | "note" | "markdown" | "word" | "mindmap"; title: string; contentFormat?: "plaintext" },
+    input: Parameters<typeof target.create>[0],
   ): Promise<KnowledgeTreeNode> => {
+    if (input.nodeType === "sheet" || input.nodeType === "excel") throw localOnlyUnsupported("表格需要连接服务器，请先切换到账号空间");
     const parent = await requireFolderParent(input.parentId, workspaceId);
     const effectiveWorkspaceId = parent?.workspaceId
       ?? (workspaceId && workspaceId !== "personal" ? workspaceId : null);
@@ -631,14 +644,14 @@ export function installMobileLocalKnowledgeTreeBridge(
     }
 
     if (!parent) throw localOnlyUnsupported("根级文档需要先创建文件夹");
-    const contentFormat = input.nodeType === "note" && input.contentFormat === "plaintext" ? "plaintext" : input.nodeType === "markdown" ? "markdown" : "tiptap-json";
+    const kind = documentKind(input);
     await repository.notes.create({
       id,
       workspaceId: effectiveWorkspaceId,
       notebookId: parent.resourceId,
       title,
-      contentFormat,
-      content: contentFormat === "plaintext" ? "" : contentFormat === "markdown" ? `# ${title}\n\n` : "{}",
+      ...kind,
+      content: kind.contentFormat === "plaintext" ? "" : kind.contentFormat === "markdown" ? `# ${title}\n\n` : "{}",
       contentText: "",
     });
     return findNode(`note:${id}`, workspaceId);

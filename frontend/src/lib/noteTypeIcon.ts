@@ -35,10 +35,16 @@ export function resolveNoteVisualKind(item: NoteVisualSource): NoteVisualKind {
   if (item.nodeType === "excel" || item.noteType === "excel") return "excel";
   if (item.nodeType === "sheet" || item.noteType === "sheet") return "sheet";
   if (item.nodeType === "word" || item.noteType === "word") return "word";
-  if (item.nodeType === "ppt" || item.noteType === "ppt") return "ppt";
+  // 1.6.6 及更早的服务器会把同步过来的演示文稿记成普通笔记，正文格式仍然可靠。
+  if (item.nodeType === "ppt" || item.noteType === "ppt" || item.contentFormat === "ppt-json") return "ppt";
   if (item.nodeType === "markdown" || item.contentFormat === "markdown") return "markdown";
   if (item.contentFormat === "html") return "html";
   return "richtext";
+}
+
+/** Word、演示文稿和表格有自己的编辑器和正文格式，不能当富文本或 Markdown 转换。 */
+export function isOfficeNote(...items: Array<NoteVisualSource | null | undefined>): boolean {
+  return items.some((item) => item && ["word", "ppt", "sheet", "excel"].includes(resolveNoteVisualKind(item)));
 }
 
 export const NOTE_VISUAL_META: Record<NoteVisualKind, NoteVisualMeta> = {

@@ -35,7 +35,7 @@ export async function importNoteListDropFile(params: {
   }
   if (kind === "pptx") {
     const { importPptxAsNote } = await import("@/lib/pptNoteService");
-    const { note } = await importPptxAsNote({ notebookId: params.notebookId, file: params.file });
+    const { note } = await importPptxAsNote({ parentId: params.targetParentId, file: params.file });
     return { kind, note };
   }
   if (kind === "sheet") {

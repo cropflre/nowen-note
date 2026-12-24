@@ -32,6 +32,7 @@ function install(deviceOnly: boolean) {
   const save = vi.fn(async (input: { id: string; filename: string; mimeType: string; blob: Blob }) =>
     ({ id: input.id, noteId: "note", filename: input.filename, mimeType: input.mimeType, size: input.blob.size, available: true }));
   const repository = {
+    notes: { get: vi.fn(async (id: string) => ({ id })) },
     attachments: { save, resolveUrl: vi.fn(async (id: string) => { registerNativeAttachmentUrl(id, local(id)); return local(id); }) },
     getCachedAttachmentUrl: () => null,
   } as unknown as NativeLocalRepository;

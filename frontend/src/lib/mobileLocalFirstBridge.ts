@@ -386,7 +386,9 @@ export function installMobileLocalFirstBridge(
   target.searchNotes = async (query: string, limit = 10) => (await searchNotes(query, limit))
     .map(({ id, title, notebookId, updatedAt }) => ({ id, title, notebookId, updatedAt }));
 
-  target.attachments.upload = async (noteId: string, file: File) => {
+  target.attachments.upload = async (noteId: string, file: File, options?: { signal?: AbortSignal }) => {
+    // Word 导入、团队空间新建等流程先在服务器建笔记，手机还没拉到它；附件跟着笔记直接交给服务器。
+    if (!deviceOnlyMode && !(await repository.notes.get(noteId))) return originals.attachmentUpload(noteId, file, options);
     if (!deviceOnlyMode) await assertNativeAttachmentSize(file.size);
     const id = newLocalId();
     const record = await repository.attachments.save({

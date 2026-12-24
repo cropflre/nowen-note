@@ -366,6 +366,18 @@ describe("mobile local knowledge tree bridge", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("仅此设备模式新建 Word 和演示文稿时记下类型，表格说明需要连接服务器", async () => {
+    const { repository, notes } = createRepository();
+    restoreBridge = installMobileLocalKnowledgeTreeBridge(repository, { deviceOnly: true });
+    const create = (nodeType: "word" | "ppt" | "excel" | "sheet") => knowledgeTreeApi.create({ parentId: "notebook:folder-1", nodeType, title: nodeType });
+
+    await create("word");
+    await create("ppt");
+    expect(notes.slice(1).map((item) => [item.noteType, item.contentFormat])).toEqual([["word", "tiptap-json"], ["ppt", "ppt-json"]]);
+    for (const nodeType of ["excel", "sheet"] as const) await expect(create(nodeType)).rejects.toThrow("表格需要连接服务器");
+    expect(notes).toHaveLength(3);
+  });
+
   it("blocks unsupported note-parent and server ACL operations before any remote request", async () => {
     const { repository } = createRepository();
     const fetchSpy = vi.spyOn(globalThis, "fetch");

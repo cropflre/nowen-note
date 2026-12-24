@@ -32,6 +32,7 @@ import { ContextMenuItem } from "@/components/ContextMenu";
 import { buildNoteContextMenuLayout } from "@/components/noteContextMenuLayout";
 import type { useContextMenu } from "@/hooks/useContextMenu";
 import { NOTE_COLOR_MARK_OPTIONS } from "@/lib/noteColorMark";
+import { isOfficeNote, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import type { TFunction } from "i18next";
 import type { ListState } from "./types";
 
@@ -153,18 +154,14 @@ export function createNoteMenuItems({ state, menu, selectedIds, t, contextExcelE
           icon: <ArrowLeftRight size={14} />,
           disabled: targetNote.isLocked === 1
             || targetNote.contentFormat === "plaintext"
-            || targetNote.noteType === "sheet"
-            || targetNote.noteType === "excel"
-            || targetNote.noteType === "word",
+            || isOfficeNote(targetNote),
         },
         {
           id: "save_as_template",
           label: t("note.contextMenu.saveAsTemplate"),
           icon: <LayoutTemplate size={14} />,
           disabled: targetNote.isLocked === 1
-            || targetNote.noteType === "sheet"
-            || targetNote.noteType === "excel"
-            || targetNote.noteType === "word"
+            || isOfficeNote(targetNote)
             || (targetNote.contentFormat !== "markdown" && targetNote.contentFormat !== "tiptap-json"),
         },
         { id: "permissions", label: t("note.contextMenu.permissions"), icon: <ShieldCheck size={14} /> },
@@ -172,7 +169,9 @@ export function createNoteMenuItems({ state, menu, selectedIds, t, contextExcelE
           id: "export_submenu",
           label: t("noteList.export") || "导出",
           icon: <Download size={14} />,
-          children: [
+          children: resolveNoteVisualKind(targetNote) === "ppt" ? [
+            { id: "export_ppt", label: "PPTX", icon: <Presentation size={14} className="text-orange-500" /> },
+          ] : [
             { id: "export_md", label: t("noteList.exportAsMarkdown") || "Markdown", icon: <Download size={14} /> },
             { id: "export_md_zip", label: t("noteList.exportAsMarkdownZip") || "Markdown + 附件（ZIP）", icon: <Download size={14} /> },
             { id: "export_pdf", label: t("noteList.exportAsPDF") || "PDF", icon: <Printer size={14} /> },

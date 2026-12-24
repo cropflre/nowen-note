@@ -27,20 +27,25 @@ beforeEach(() => {
   mocks.importPptx.mockResolvedValue({ note: { id: "imported" } });
 });
 
-const importers = [
-  ["Word", importWordIntoKnowledgeTree, mocks.importDocx],
-  ["PPT", importPptIntoKnowledgeTree, mocks.importPptx],
-] as const;
-
 // 根目录导入先借一个目录落脚，再移到根目录。借到没解锁的密码目录就移不出来，笔记会留在看不见的地方。
-it.each(importers)("在根目录导入 %s 时避开没解锁的密码目录", async (_name, importFile, create) => {
+it("在根目录导入 Word 时避开没解锁的密码目录", async () => {
   const nodes = [folder("locked", { locked: true }), folder("inside", { parentId: "locked" }), folder("open")];
   mocks.getNotebooks.mockResolvedValue([{ id: "locked" }, { id: "inside" }, { id: "open" }]);
   for (const fallbackNotebookId of ["locked", "inside", null]) {
-    await importFile({ parent: null, nodes, fallbackNotebookId });
-    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ notebookId: "open" }));
+    await importWordIntoKnowledgeTree({ parent: null, nodes, fallbackNotebookId });
+    expect(mocks.importDocx).toHaveBeenLastCalledWith(expect.objectContaining({ notebookId: "open" }));
   }
   expect(mocks.move).toHaveBeenLastCalledWith("note:imported", { parentId: null });
+});
+
+it("演示文稿直接建在选定的位置，不借目录也不用移动", async () => {
+  const nodes = [folder("locked", { locked: true }), folder("open")];
+  await importPptIntoKnowledgeTree({ parent: null, nodes, fallbackNotebookId: "locked" });
+  expect(mocks.importPptx).toHaveBeenLastCalledWith(expect.objectContaining({ parentId: null }));
+  await importPptIntoKnowledgeTree({ parent: nodes[1], nodes, fallbackNotebookId: null });
+  expect(mocks.importPptx).toHaveBeenLastCalledWith(expect.objectContaining({ parentId: "notebook:open" }));
+  expect(mocks.getNotebooks).not.toHaveBeenCalled();
+  expect(mocks.move).not.toHaveBeenCalled();
 });
 
 it("已经解锁或没有密码时，仍用当前所在的目录落脚", async () => {

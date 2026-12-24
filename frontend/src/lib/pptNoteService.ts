@@ -1,9 +1,13 @@
 // lib/pptNoteService.ts —— PPT 演示文稿导入与 .pptx 导出服务
 
-import { api, getBaseUrl } from "./api";
+import i18n from "i18next";
+import { api, getBaseUrl, resolveAttachmentUrl } from "./api";
+import { saveGeneratedFile, type ExportResult } from "./generatedFileDownload";
+import { knowledgeTreeApi } from "./knowledgeTreeApi";
 import {
   createPptx,
   extractPptPlainText,
+  parsePptDeckJson,
   parsePptx,
   serializePptDeckJson,
   type PptDeckIR,
@@ -30,8 +34,9 @@ export function pickPptxFile(): Promise<File | null> {
   });
 }
 
+/** 直接建在选定的位置：手机上新建的笔记服务器还没有，先建到别的目录就移不过来。 */
 export async function importPptxAsNote(params: {
-  notebookId: string;
+  parentId: string | null;
   file: File;
 }): Promise<{ note: Note; deck: PptDeckIR }> {
   const deck = await parsePptx(params.file);
@@ -39,25 +44,23 @@ export async function importPptxAsNote(params: {
   const title = rawName || deck.slides[0]?.title?.trim() || "导入的 PPT 演示文稿";
   const content = serializePptDeckJson(deck);
   const contentText = extractPptPlainText(deck);
-  const note = (await api.createNote({
-    notebookId: params.notebookId,
-    title,
-    content,
-    contentText,
-    contentFormat: "ppt-json",
-    noteType: "ppt",
-  })) as Note;
-  return { note, deck };
+  const node = await knowledgeTreeApi.create({ parentId: params.parentId, nodeType: "ppt", title });
+  try {
+    const { version } = await api.getNote(node.resourceId);
+    const note = await api.updateNoteConfirmed(node.resourceId, { title, content, contentText, contentFormat: "ppt-json", version });
+    return { note, deck };
+  } catch (error) {
+    await knowledgeTreeApi.remove(node.id, "subtree").catch(() => undefined);
+    throw error;
+  }
 }
 
 async function resolveAttachmentImage(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
   try {
     const token = typeof localStorage !== "undefined" ? localStorage.getItem("nowen-token") || "" : "";
-    const resolvedUrl = url.startsWith("/api/")
-      ? `${getBaseUrl()}${url.slice("/api".length)}`
-      : url;
+    const resolvedUrl = resolveAttachmentUrl(url);
     const headers: Record<string, string> = {};
-    if (token && (url.startsWith("/api/") || resolvedUrl.startsWith(getBaseUrl()))) {
+    if (token && resolvedUrl.startsWith(getBaseUrl())) {
       headers.Authorization = `Bearer ${token}`;
     }
     const resp = await fetch(resolvedUrl, { headers });
@@ -70,7 +73,14 @@ async function resolveAttachmentImage(url: string): Promise<{ bytes: Uint8Array;
   }
 }
 
-export async function exportPptDeckToFile(deck: PptDeckIR, title: string): Promise<void> {
+/** 菜单里导出整篇演示文稿。 */
+export async function exportPptNote(noteId: string): Promise<ExportResult> {
+  const note = await api.getNote(noteId);
+  const title = note.title || i18n.t("knowledgeTreeMenu.untitledPresentation");
+  return exportPptDeckToFile(parsePptDeckJson(note.content, title), title);
+}
+
+export async function exportPptDeckToFile(deck: PptDeckIR, title: string): Promise<ExportResult> {
   const bytes = await createPptx(deck, { resolveImage: resolveAttachmentImage });
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
@@ -81,13 +91,5 @@ export async function exportPptDeckToFile(deck: PptDeckIR, title: string): Promi
     .replace(/[\\/:*?"<>|]+/g, "_")
     .trim() || "演示文稿";
   const filename = safeName.toLowerCase().endsWith(".pptx") ? safeName : `${safeName}.pptx`;
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return saveGeneratedFile(blob, filename);
 }

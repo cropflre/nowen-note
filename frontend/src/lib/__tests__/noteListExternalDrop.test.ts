@@ -52,7 +52,7 @@ describe("noteListExternalDrop", () => {
 
     expect(await importNoteListDropFile({ file: pptxFile, notebookId: "nb-1", targetParentId: "folder:1" }))
       .toEqual({ kind: "pptx", note: pptNote });
-    expect(mocks.importPptxAsNote).toHaveBeenCalledWith({ notebookId: "nb-1", file: pptxFile });
+    expect(mocks.importPptxAsNote).toHaveBeenCalledWith({ parentId: "folder:1", file: pptxFile });
 
     expect(await importNoteListDropFile({ file: xlsxFile, notebookId: "nb-1", targetParentId: "folder:1" }))
       .toEqual({ kind: "sheet", node: sheetNode });

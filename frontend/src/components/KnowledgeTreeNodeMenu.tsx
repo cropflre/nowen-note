@@ -83,6 +83,7 @@ import {
 } from "@/lib/noteFormatConversion";
 import { isProtectedNotePayload } from "@/lib/encryptedNotes/blockDocument";
 import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
+import { isOfficeNote, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import {
   excludeNotebookFromSearch,
@@ -226,19 +227,12 @@ export function buildKnowledgeTreeNodeMenuItems(
           disabled: !note
             || note.isLocked === 1
             || note.contentFormat === "plaintext"
-            || node.noteType === "sheet"
-            || node.noteType === "excel"
-            || node.noteType === "word"
-            || node.noteType === "ppt"
-            || note.noteType === "sheet"
-            || note.noteType === "excel"
-            || note.noteType === "word"
-            || note.noteType === "ppt",
+            || isOfficeNote(node, note),
         },
       );
       // 纯展示 HTML 只从富文本 / Markdown 转出；加密、Office 类与纯文本笔记不提供。
       if (note && (note.contentFormat === "tiptap-json" || note.contentFormat === "markdown")
-        && ![node.noteType, note.noteType].some((type) => type === "word" || type === "ppt" || type === "sheet" || type === "excel")) {
+        && !isOfficeNote(node, note)) {
         more.push({
           id: "convert_to_html",
           label: t("htmlNoteFormat.convertToHtml"),
@@ -272,14 +266,7 @@ export function buildKnowledgeTreeNodeMenuItems(
         icon: <LayoutTemplate size={14} />,
         disabled: !note
           || note.isLocked === 1
-          || node.noteType === "sheet"
-          || node.noteType === "excel"
-          || node.noteType === "word"
-          || node.noteType === "ppt"
-          || note.noteType === "sheet"
-          || note.noteType === "excel"
-          || note.noteType === "word"
-          || note.noteType === "ppt"
+          || isOfficeNote(node, note)
           || (note.contentFormat !== "markdown" && note.contentFormat !== "tiptap-json"),
       });
     }
@@ -287,7 +274,7 @@ export function buildKnowledgeTreeNodeMenuItems(
       more.push({ id: "permissions", label: t("note.contextMenu.permissions"), icon: <ShieldCheck size={14} /> });
     }
     if (capabilities.canDownload) {
-      const isPpt = node.noteType === "ppt" || note?.noteType === "ppt";
+      const isPpt = resolveNoteVisualKind(node) === "ppt" || (!!note && resolveNoteVisualKind(note) === "ppt");
       more.push({ id: "export_note", label: t("noteList.export"), icon: <Download size={14} />, children: exportChildren(t, isPpt) });
     }
 
@@ -856,13 +843,11 @@ export default function KnowledgeTreeNodeMenu({
           return;
         }
       } else if (actionId === "export_note_ppt") {
-        const fresh = await api.getNote(noteId);
-        const [{ parsePptDeckJson }, { exportPptDeckToFile }] = await Promise.all([
-          import("@/office"),
-          import("@/lib/pptNoteService"),
-        ]);
-        const deck = parsePptDeckJson(fresh.content, fresh.title);
-        await exportPptDeckToFile(deck, fresh.title || t("knowledgeTreeMenu.untitledPresentation"));
+        const { exportPptNote } = await import("@/lib/pptNoteService");
+        if (await exportPptNote(noteId) === "canceled") {
+          toast.dismiss(toastId);
+          return;
+        }
       }
       toast.dismiss(toastId);
       toast.success(t("export.exportComplete"));

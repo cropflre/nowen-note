@@ -95,6 +95,7 @@ export function useNoteListLabels({
     visibleTreeNodes: visibleFolderTreeNodes,
     notebookPaths,
     unknownNotebookLabel: t("noteList.unknownNotebook"),
+    rootLabel: t("knowledgeTreeUi.root"),
   }), [sortedNotes, notebookPaths, t, visibleFolderTreeNodes]);
 
   const resolveNoteParentLabel = useCallback((note: NoteListItem): {

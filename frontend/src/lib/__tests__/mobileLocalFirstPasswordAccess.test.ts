@@ -11,6 +11,8 @@ import type { NativeLocalRepository } from "@/lib/nativeLocalRepository";
 import type { Note } from "@/types";
 import { unsentLocalNoteKey } from "@/lib/nativeLocalNoteOrigin";
 
+// jsdom 的 Blob 没有 arrayBuffer，读不了文件头。
+vi.mock("@/lib/photoUploadMime", () => ({ resolvePhotoUploadMime: async (file: File) => file.type }));
 vi.mock("@/lib/mobileLocalModuleBridge", () => ({ installMobileLocalModuleBridge: () => () => {} }));
 vi.mock("@/lib/mobileLocalAdvancedTaskBridge", () => ({ installMobileLocalAdvancedTaskBridge: () => () => {} }));
 vi.mock("@/lib/mobileLocalAttachmentFolderBridge", () => ({ installMobileLocalAttachmentFolderBridge: () => () => {} }));
@@ -69,6 +71,34 @@ beforeEach(() => {
   Object.assign(window, { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } });
 });
 afterEach(() => { restore?.(); restore = undefined; vi.restoreAllMocks(); Reflect.deleteProperty(window, "Capacitor"); });
+
+describe("attachments of a note that only the server has so far", () => {
+  const file = new File(["%PDF"], "report.pdf", { type: "application/pdf" });
+  const save = vi.fn<[{ noteId: string }], Promise<{ id: string; mimeType: string }>>(async () => ({ id: "local", mimeType: "application/pdf" }));
+
+  beforeEach(() => { save.mockClear(); });
+
+  it("DCC-002: Word 导入刚在服务器建好的笔记，附件直接交给服务器；本机已有的笔记仍先存本机", async () => {
+    const server = vi.spyOn(api.attachments, "upload").mockResolvedValue({ id: "remote", url: "/api/attachments/remote" } as never);
+    const { repository } = setup();
+    Object.assign(repository, { attachments: { save, resolveUrl: vi.fn(async () => null) } });
+    expect((await api.attachments.upload("just-created", file)).id).toBe("remote");
+    expect(server).toHaveBeenCalledWith("just-created", file, undefined);
+    expect(save).not.toHaveBeenCalled();
+    await api.attachments.upload("ordinary", file);
+    expect(save.mock.calls[0][0]).toMatchObject({ noteId: "ordinary" });
+    expect(server).toHaveBeenCalledTimes(1);
+  });
+
+  it("DCC-006: 仅此设备模式从不把附件发给服务器", async () => {
+    const server = vi.spyOn(api.attachments, "upload").mockResolvedValue({ id: "remote" } as never);
+    const { repository } = setup(true);
+    save.mockRejectedValueOnce(new Error("附件所属笔记不存在"));
+    Object.assign(repository, { attachments: { save, resolveUrl: vi.fn(async () => null) } });
+    await expect(api.attachments.upload("just-created", file)).rejects.toThrow("附件所属笔记不存在");
+    expect(server).not.toHaveBeenCalled();
+  });
+});
 
 describe("signed-in Android folder password access", () => {
   it("opens an explicitly restored ordinary personal body before the server acknowledges its folder restore", async () => {

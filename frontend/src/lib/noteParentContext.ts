@@ -1,4 +1,5 @@
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
+import { isRootDocumentNotebookId } from "@/lib/rootDocumentCreatePolicy";
 import type { NoteListItem, Notebook } from "@/types";
 
 export interface NoteParentDisplayMeta {
@@ -46,11 +47,13 @@ export function buildNoteParentMetaMap({
   visibleTreeNodes,
   notebookPaths,
   unknownNotebookLabel,
+  rootLabel,
 }: {
   notes: Pick<NoteListItem, "id" | "notebookId">[];
   visibleTreeNodes: KnowledgeTreeNode[];
   notebookPaths: ReturnType<typeof buildNotebookPathMap>;
   unknownNotebookLabel: string;
+  rootLabel: string;
 }): Map<string, NoteParentDisplayMeta> {
   const result = new Map<string, NoteParentDisplayMeta>();
 
@@ -90,9 +93,10 @@ export function buildNoteParentMetaMap({
     }
 
     const nb = notebookPaths.get(note.notebookId);
+    const fallback = isRootDocumentNotebookId(note.notebookId) ? rootLabel : unknownNotebookLabel;
     result.set(note.id, {
-      label: nb?.name || unknownNotebookLabel,
-      path: nb?.path || unknownNotebookLabel,
+      label: nb?.name || fallback,
+      path: nb?.path || fallback,
       parentIsDocument: false,
       parentNodeId: null,
     });

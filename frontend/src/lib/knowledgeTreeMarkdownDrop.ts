@@ -1175,14 +1175,9 @@ async function importWordFileIntoKnowledgeTree(
 async function importPptFileIntoKnowledgeTree(
   file: File,
   target: KnowledgeTreeNode,
-  nodes: KnowledgeTreeNode[],
 ): Promise<void> {
-  const notebookId = await resolveDropNotebookId(target, nodes, "PPTX 演示文稿");
   const { importPptxAsNote } = await import("@/lib/pptNoteService");
-  const { note } = await importPptxAsNote({ notebookId, file });
-  if (target.id !== `notebook:${notebookId}`) {
-    await knowledgeTreeApi.move(`note:${note.id}`, { parentId: target.id });
-  }
+  await importPptxAsNote({ parentId: target.id, file });
 }
 
 async function importSheetFileIntoKnowledgeTree(
@@ -1280,7 +1275,7 @@ async function handleKnowledgeTreeFileDrop(row: HTMLElement, dataTransfer: DataT
 
     for (const file of pptFiles) {
       try {
-        await importPptFileIntoKnowledgeTree(file, target, resolvedTarget.nodes);
+        await importPptFileIntoKnowledgeTree(file, target);
         successCount += 1;
       } catch (error) {
         failures.push({ name: file.name, reason: errorMessage(error) });

@@ -465,6 +465,20 @@ export function useNoteContextActions({
         }
         break;
       }
+      case "export_ppt": {
+        haptic.light();
+        const toastId = toast.info(t('export.exportingNote', { name: targetNote.title }), 0);
+        try {
+          const { exportPptNote } = await import("@/lib/pptNoteService");
+          const saved = await exportPptNote(targetId);
+          toast.dismiss(toastId);
+          if (saved !== "canceled") toast.success(t('export.exportComplete'));
+        } catch (err) {
+          toast.dismiss(toastId);
+          toast.error(err instanceof Error && err.message ? err.message : t('export.exportFailed', { error: String(err) }));
+        }
+        break;
+      }
       case "export_html": {
         // 单笔记导出独立 .html：图片内联、脚本剥除；用户在系统保存面板取消时不提示。
         haptic.light();

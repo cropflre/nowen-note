@@ -325,6 +325,15 @@ describe("knowledge tree node menu", () => {
     expect(menuSource).toContain('case "convert_to_html": await convertFormat("html"); break;');
   });
 
+  it("被旧版本记成普通笔记的演示文稿不能转换格式，只能导出 PPTX", () => {
+    const deck = { id: "n1", isLocked: 0, noteType: "normal", contentFormat: "ppt-json" } as import("@/types").Note;
+    const items = buildKnowledgeTreeNodeMenuItems(node({ id: "note:n1", nodeType: "note", resourceType: "note", resourceId: "n1" }), deck);
+    const more = items.find((item) => item.id === "note_more_menu")!.children!;
+    expect(more.find((item) => item.id === "convert_format")?.disabled).toBe(true);
+    expect(more.find((item) => item.id === "save_as_template")?.disabled).toBe(true);
+    expect(more.find((item) => item.id === "export_note")?.children?.map((item) => item.id)).toEqual(["export_note_ppt"]);
+  });
+
   it("offers HTML export for documents and HTML file import for folders", () => {
     const flatten = (entries: ReturnType<typeof buildKnowledgeTreeNodeMenuItems>): ReturnType<typeof buildKnowledgeTreeNodeMenuItems> => (
       entries.flatMap((item) => [item, ...flatten(item.children || [])])

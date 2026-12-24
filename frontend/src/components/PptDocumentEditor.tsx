@@ -913,7 +913,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     if (busyAction) return;
     setBusyAction("export");
     try {
-      await exportPptDeckToFile(deckRef.current, titleRef.current || "演示文稿");
+      if (await exportPptDeckToFile(deckRef.current, titleRef.current || "演示文稿") === "canceled") return;
       toast.success(t("pptEditor.exported"));
     } catch (err) {
       toast.error((err instanceof Error && err.message) || t("pptEditor.exportFailed"));

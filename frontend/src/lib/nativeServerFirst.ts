@@ -8,9 +8,10 @@ const ABANDONED_MS = 60_000;
 
 /** 断网、超时和网关错误都说明服务器没有给出答复；403、500 等是答复，不能当作离线。 */
 export function isServerUnavailable(error: unknown): boolean {
-  const { name, message, status } = (error || {}) as { name?: string; message?: string; status?: number };
+  const { name, message, status, code } = (error || {}) as { name?: string; message?: string; status?: number; code?: string };
   if (status !== undefined) return status === 502 || status === 503 || status === 504;
-  return name === "TimeoutError" || name === "AbortError"
+  // 安卓的写请求不经过浏览器，连不上时错误码是系统的异常名，如 ConnectException。
+  return name === "TimeoutError" || name === "AbortError" || /^(?:Connect|UnknownHost|NoRouteToHost|SocketTimeout|Socket)Exception$/.test(code || "")
     || (error instanceof TypeError && /failed to fetch|network request failed|load failed/i.test(message || ""));
 }
 

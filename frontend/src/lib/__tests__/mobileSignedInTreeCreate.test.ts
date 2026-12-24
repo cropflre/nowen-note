@@ -77,6 +77,24 @@ describe("signed-in native personal tree creation", () => {
     expect(state.repository.createPersonalTreeNote).not.toHaveBeenCalled();
   });
 
+  it("DCC-002: Word 和演示文稿能连上时在服务器建，连不上先建在本机等同步，服务器拒绝时不在本机另建", async () => {
+    const state = setup(folder(false));
+    const create = (nodeType: "word" | "ppt" | "excel") => knowledgeTreeApi.createForWorkspace("personal", { parentId: "notebook:folder", nodeType, title: "周会" });
+    state.remoteCreate.mockResolvedValueOnce({ id: "note:remote" } as KnowledgeTreeNode);
+    expect((await create("ppt")).id).toBe("note:remote");
+    expect(state.drafts).toHaveLength(0);
+
+    state.remoteCreate.mockRejectedValueOnce(Object.assign(new Error("Failed to connect to /10.0.2.2:3001"), { code: "ConnectException" }));
+    await create("ppt");
+    await create("word");
+    expect(state.drafts.map((note) => [note.noteType, note.contentFormat, note.notebookId])).toEqual([["ppt", "ppt-json", "folder"], ["word", "tiptap-json", "folder"]]);
+
+    state.remoteCreate.mockRejectedValueOnce(Object.assign(new Error("没有权限"), { status: 403 }));
+    await expect(create("ppt")).rejects.toThrow("没有权限");
+    await expect(create("excel")).rejects.toThrow("Failed to fetch");
+    expect(state.drafts).toHaveLength(2);
+  });
+
   it("does not project an ACKed note omitted by the live authorization tree", async () => {
     const state = setup();
     await knowledgeTreeApi.createForWorkspace("personal", { parentId: null, nodeType: "note", title: "Root" });

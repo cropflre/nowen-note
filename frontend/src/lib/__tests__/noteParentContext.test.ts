@@ -90,10 +90,13 @@ describe("buildNoteParentMetaMap", () => {
         { id: "note-order-1", notebookId: "nb-a02" },
         { id: "note-order-2", notebookId: "nb-spec-2510" },
         { id: "note-offline-only", notebookId: "nb-a02" },
+        { id: "note-root", notebookId: "__nowen_root_documents__:personal:alice" },
+        { id: "note-lost", notebookId: "nb-gone" },
       ],
       visibleTreeNodes: treeNodes,
       notebookPaths: buildNotebookPathMap(notebooks),
       unknownNotebookLabel: "未知笔记本",
+      rootLabel: "根目录",
     });
 
     // 文档套子文档：准确带出父文档名，而不是只显示顶层 A02
@@ -111,6 +114,10 @@ describe("buildNoteParentMetaMap", () => {
       parentIsDocument: false,
       parentNodeId: "t-folder-2510",
     });
+
+    // 直接放在根目录的文档没有上级文件夹，不是找不到笔记本
+    expect(map.get("note-root")).toMatchObject({ label: "根目录", path: "根目录" });
+    expect(map.get("note-lost")).toMatchObject({ label: "未知笔记本", path: "未知笔记本" });
 
     // 不在树中时平滑回退到 notebook 名称
     expect(map.get("note-offline-only")).toEqual({

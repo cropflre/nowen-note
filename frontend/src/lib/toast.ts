@@ -1,3 +1,5 @@
+import i18n from "i18next";
+
 // 轻量级 Toast 系统：事件总线 + 单例 Toaster 组件消费
 // 不依赖第三方库，支持 success / error / info / warning 四种类型
 
@@ -25,6 +27,9 @@ type RecentToast = {
 
 const DUPLICATE_TOAST_WINDOW_MS = 900;
 
+/** 连不上服务器时浏览器、安卓和桌面端给的英文原话，安卓的还带着服务器地址。 */
+const UNREACHABLE = /^(?:failed to fetch$|load failed$|network request failed|networkerror when attempting|failed to connect to|unable to resolve host|(?:connect )?time(?:out|d out)$|software caused connection abort|connection reset|unexpected end of stream|(?:native|desktop) http request (?:timed out|failed))/i;
+
 let items: ToastItem[] = [];
 let seq = 1;
 const listeners = new Set<Listener>();
@@ -48,7 +53,8 @@ function remove(id: number) {
   emit();
 }
 
-function push(type: ToastType, message: string, duration = 2800, action?: ToastAction): number {
+function push(type: ToastType, text: string, duration = 2800, action?: ToastAction): number {
+  const message = UNREACHABLE.test(text) ? i18n.t("auth.serverUnreachable") || text : text;
   const now = Date.now();
   const key = toastKey(type, message);
   const recent = recentByKey.get(key);

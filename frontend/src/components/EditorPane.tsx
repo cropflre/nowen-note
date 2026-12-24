@@ -128,6 +128,7 @@ import {
   type EditorCleanBaseline,
 } from "@/lib/editorSyncGuards";
 import { canWriteNote } from "@/lib/notePermissions";
+import { resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import { DEFAULT_OUTLINE_WIDTH, clampOutlineWidth, getSavedOutlineWidth, persistOutlineWidth } from "@/lib/outlinePanelWidth";
 import NoteThemeMenuSelect from "@/components/NoteThemeMenuSelect";
 import CjkTypographyMenuActions from "@/components/CjkTypographyMenuActions";
@@ -3248,7 +3249,7 @@ const moveToTrash = useCallback(async () => {
               <Loader2 size={16} className="animate-spin" />
               <span>{activeNote.noteType === "excel" ? t("coreUiI18n.openingExcel") : t("coreUiI18n.openingSheet")}</span>
             </div>
-          ) : activeNote.noteType === "ppt" ? (
+          ) : resolveNoteVisualKind(activeNote) === "ppt" ? (
             <React.Suspense
               fallback={
                 <div
