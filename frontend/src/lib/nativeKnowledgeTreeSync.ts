@@ -1,4 +1,5 @@
 import type { NativeDatabase } from "./nativeDatabase";
+import { deferRun } from "./nativeDeferredWrites";
 
 // Matches the existing server's complete negotiated set. Partial subscriptions
 // are rejected by Sync V2; workspace clients retain their legacy subscription.
@@ -21,6 +22,7 @@ function invalid(message: string): never {
 const nodeTypes: Record<string, readonly string[]> = {
   notebook: ["folder"], note: ["note", "markdown", "word"], mindmap: ["mindmap"], file: ["file"],
 };
+const resourceTables: Record<string, string> = { notebook: "notebooks", note: "notes", mindmap: "mindmaps", file: "attachments" };
 
 export function assertNativePersonalTreeEntry(entityId: string, p: Record<string,unknown>, userId: string): void {
   // Root-document placement can allocate negative sort positions. Keep signed safe integers.
@@ -49,22 +51,28 @@ export async function applyNativePersonalTree(
   tx: NativeDatabase, entries: NativeTreeEntry[], userId: string, snapshot: boolean,
 ): Promise<void> {
   const seen = new Set<string>();
-  if (snapshot) await tx.run("DELETE FROM native_knowledge_tree_nodes WHERE scopeKey='personal'");
+  // 每类业务资源整批核对一次，不逐个节点去问原生层。
+  const missing = new Set<string>();
+  for (const [type, table] of Object.entries(resourceTables)) {
+    const ids = entries.filter(({ payload: p }) => p.__delete !== true && p.resourceType === type).map(({ payload: p }) => p.resourceId);
+    if (!ids.length) continue;
+    const absent = await tx.query<{ id: string }>(`SELECT j.value AS id FROM json_each(?) j
+      LEFT JOIN ${table} r ON r.scopeKey='personal' AND r.id=j.value WHERE r.id IS NULL`, [JSON.stringify(ids)]);
+    for (const { id } of absent) missing.add(`${type}:${id}`);
+  }
+  if (snapshot) await deferRun(tx, "DELETE FROM native_knowledge_tree_nodes WHERE scopeKey='personal'");
   for (const { entityId, payload: p } of entries) {
     if (seen.has(entityId)) invalid("知识树批次包含重复节点");
     seen.add(entityId);
     if (p.__delete) {
       if (snapshot || p.__delete !== true) invalid("知识树 Snapshot 不接受删除标记");
-      await tx.run("DELETE FROM native_knowledge_tree_nodes WHERE scopeKey='personal' AND id=?", [entityId]);
+      await deferRun(tx, "DELETE FROM native_knowledge_tree_nodes WHERE scopeKey='personal' AND id=?", [entityId]);
       continue;
     }
     assertNativePersonalTreeEntry(entityId,p,userId);
     const type = p.resourceType as string;
-    const tables: Record<string,string> = { notebook: "notebooks", note: "notes", mindmap: "mindmaps", file: "attachments" };
-    const table = tables[type];
-    const resource = await tx.query(`SELECT id FROM ${table} WHERE scopeKey='personal' AND id=?`, [p.resourceId]);
-    if (!resource.length) invalid("知识树业务资源尚未同步");
-    await tx.run(`INSERT INTO native_knowledge_tree_nodes
+    if (missing.has(entityId)) invalid("知识树业务资源尚未同步");
+    await deferRun(tx, `INSERT INTO native_knowledge_tree_nodes
       (scopeKey,workspaceId,id,userId,parentId,nodeType,resourceType,resourceId,sortOrder,isDeleted,deletedAt,createdAt,updatedAt)
       VALUES ('personal',NULL,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scopeKey,id) DO UPDATE SET
       parentId=excluded.parentId,nodeType=excluded.nodeType,sortOrder=excluded.sortOrder,

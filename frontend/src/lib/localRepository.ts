@@ -161,6 +161,20 @@ export function setLocalRepository(repository: LocalRepository | null): void {
   current = repository;
 }
 
+let starting: Promise<unknown> | null = null;
+
+/** 手机登录后在后台打开本机数据库，这段时间还没有本机实现；打不开时继续走服务器接口。 */
+export function setLocalRepositoryStarting(task: Promise<unknown>): void {
+  starting = task;
+  const settled = () => { if (starting === task) starting = null; };
+  task.then(settled, settled);
+}
+
+/** 正在打开本机数据库时返回可等待的任务，否则为 null。 */
+export function getLocalRepositoryStarting(): Promise<unknown> | null {
+  return starting;
+}
+
 /**
  * 取得当前实现。
  *

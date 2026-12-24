@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   beginNoteListPull, deleteNote, endNoteListPull, getAllNotes, getMeta, getNote, putNote, putNoteListItems, setCurrentUser,
 } from "@/lib/localStore";
-import { setLocalRepository, type LocalRepository } from "@/lib/localRepository";
+import { setLocalRepository, setLocalRepositoryStarting, type LocalRepository } from "@/lib/localRepository";
 import { NOTE_LIST_BUCKETS, noteListBucket } from "@/lib/noteListBuckets";
 import { getSyncSummary, syncNow } from "@/lib/syncEngine";
 import type { Note, NoteListItem } from "@/types";
@@ -221,6 +221,26 @@ describe("笔记列表增量补拉", () => {
     } finally {
       setLocalRepository(null);
     }
+  });
+
+  it("手机刚登录、本机数据库还在打开时先等它，打不开才改用浏览器缓存", async () => {
+    let opened!: () => void, failed!: (error: Error) => void;
+    setLocalRepositoryStarting(new Promise<void>((resolve) => { opened = resolve; }));
+    const waiting = syncNow();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(server.requests).toHaveLength(0);
+    setLocalRepository({} as LocalRepository);
+    opened();
+    try {
+      expect((await waiting).ok).toBe(true);
+      expect(server.requests).toHaveLength(0);
+    } finally { setLocalRepository(null); }
+
+    setLocalRepositoryStarting(new Promise<void>((_resolve, reject) => { failed = reject; }));
+    const fallback = syncNow();
+    failed(new Error("数据库打不开"));
+    expect((await fallback).ok).toBe(true);
+    expect(server.sentRows).toBe(450);
   });
 
   it("合并几千条列表时，打开笔记不用等全部写完", async () => {

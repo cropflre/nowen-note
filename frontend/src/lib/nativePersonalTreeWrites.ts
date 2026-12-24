@@ -3,6 +3,7 @@ import type { NativeDatabase } from "./nativeDatabase";
 import { applyNativePersonalTree, NATIVE_TREE_ENTITY_SET, nativeTreeSubscriptionKey } from "./nativeKnowledgeTreeSync";
 import { newLocalId } from "./localRepository";
 import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "./rootDocumentCreatePolicy";
+import { unpackTreeSnapshot } from "./nativeTreeSnapshot";
 
 export interface NativeTreeMove { id: string; parentId?: string | null; sortOrder?: number }
 export interface NativeTreeWriteContext { profileId: string; deviceId: string; userId: string }
@@ -54,7 +55,7 @@ export async function personalWriteProofs(tx: NativeDatabase, context: NativeTre
     || (includeDeleted?(await tx.query<{value:string}>("SELECT value FROM native_runtime_meta WHERE key='knowledgeTreeSnapshot:v1:personal:0'"))[0]:undefined);
   let nodes: KnowledgeTreeNode[];
   try {
-    const parsed: unknown = JSON.parse(cached?.value || "null");
+    const parsed = unpackTreeSnapshot(cached?.value || "null");
     if (!Array.isArray(parsed)) unavailable();
     nodes = parsed;
   } catch { unavailable(); }

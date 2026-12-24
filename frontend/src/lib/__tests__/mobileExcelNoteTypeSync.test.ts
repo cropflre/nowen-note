@@ -36,6 +36,7 @@ vi.mock("@capacitor-community/sqlite", () => ({
         execute: async (sql: string) => { fixture.raw.exec(sql); return {}; },
         run: async (sql: string, values: never[] = []) => ({ changes: fixture.raw.prepare(sql).run(...values) }),
         query: async (sql: string, values: never[] = []) => ({ values: fixture.raw.prepare(sql).all(...values) }),
+        executeSet: async (set: Array<{ statement: string; values: never[] }>) => { for (const { statement, values } of set) fixture.raw.prepare(statement).run(...values); return {}; },
       };
     }
   },
@@ -236,6 +237,54 @@ describe("Android Excel/Sheet noteType persistence and native HTTP routing", () 
       expect((await repo.notes.get("sheet-legacy"))?.version).toBe(2);
       expect(await db.query("SELECT * FROM sync_outbox")).toHaveLength(0);
     } finally {
+      await db.close();
+    }
+  });
+
+  it("读目录时只改类型真正不同的笔记，类型都对就不写本机库", async () => {
+    const db = await openNativeDatabase("excel-backfill-writes");
+    try {
+      await db.run("INSERT INTO notebooks (id,scopeKey,workspaceId,userId,name,createdAt,updatedAt) VALUES ('nb-1','personal',NULL,'u1','Default','now','now')");
+      for (let i = 0; i < 40; i++) {
+        await db.run(`INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,noteType,createdAt,updatedAt)
+          VALUES (?,'personal',NULL,'u1','nb-1','标题','{}','','tiptap-json',?,'2026-12-01','2026-12-01')`, [`n${i}`, i === 0 ? "excel" : i === 1 ? "sheet" : "normal"]);
+      }
+      const repo = new NativeLocalRepository({ db, attachments: {} as never, accountId: "excel-backfill-writes", userId: "u1", getScopeKey: () => "personal" });
+      const remote = Array.from({ length: 40 }, (_, i) => ({ noteId: `n${i}`, noteType: i === 0 ? "excel" : i === 1 ? "sheet" : "normal" }));
+      const prepare = vi.spyOn(fixture.raw, "prepare"), exec = vi.spyOn(fixture.raw, "exec");
+      expect(await repo.backfillRemoteNoteTypes("personal", remote)).toBe(0);
+      expect(exec).not.toHaveBeenCalled();
+      expect(prepare.mock.calls.filter(([sql]) => !/^\s*SELECT/i.test(sql))).toEqual([]);
+      expect(prepare).toHaveBeenCalledTimes(1);
+
+      // 服务器把 n1 改回普通笔记、n2 是手机漏记的表格；手机上没有的笔记不影响。
+      remote[1].noteType = "normal"; remote[2].noteType = "excel"; remote.push({ noteId: "missing", noteType: "sheet" });
+      prepare.mockClear();
+      expect(await repo.backfillRemoteNoteTypes("personal", remote)).toBe(2);
+      expect(prepare.mock.calls.filter(([sql]) => sql.startsWith("UPDATE"))).toHaveLength(1);
+      expect((await repo.notes.get("n1"))?.noteType).toBe("normal");
+      expect((await repo.notes.get("n2"))?.noteType).toBe("excel");
+    } finally {
+      vi.restoreAllMocks();
+      await db.close();
+    }
+  });
+
+  it("启动时用旧快照修补类型只做一次，之后不再整份读快照", async () => {
+    const db = await openNativeDatabase("excel-backfill-once");
+    try {
+      await db.run("INSERT INTO notebooks (id,scopeKey,workspaceId,userId,name,createdAt,updatedAt) VALUES ('nb-1','personal',NULL,'u1','Default','now','now')");
+      await db.run(`INSERT INTO notes (id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,createdAt,updatedAt)
+        VALUES ('old','personal',NULL,'u1','nb-1','旧表','{}','','tiptap-json','2026-12-01','2026-12-01')`);
+      await db.run("INSERT INTO native_runtime_meta (key,value,updatedAt) VALUES ('knowledgeTreeSnapshot:v1:personal:0',?,'now')",
+        [JSON.stringify([{ id: "note:old", resourceType: "note", resourceId: "old", noteType: "sheet", workspaceId: null }])]);
+      const repo = new NativeLocalRepository({ db, attachments: {} as never, accountId: "excel-backfill-once", userId: "u1", getScopeKey: () => "personal" });
+      expect(await repo.backfillNoteTypesFromCachedTreeSnapshots()).toBe(1);
+      const prepare = vi.spyOn(fixture.raw, "prepare");
+      expect(await repo.backfillNoteTypesFromCachedTreeSnapshots()).toBe(0);
+      expect(prepare.mock.calls.filter(([sql]) => sql.includes("knowledgeTreeSnapshot"))).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
       await db.close();
     }
   });

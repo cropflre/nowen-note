@@ -46,6 +46,7 @@ vi.mock("@capacitor-community/sqlite", () => ({
           const result = sqlite.prepare(sql).run(...values);
           return { changes: { changes: Number(result.changes), lastId: Number(result.lastInsertRowid) } };
         },
+        executeSet: async (set: Array<{ statement: string; values: SQLInputValue[] }>) => { for (const { statement, values } of set) sqlite.prepare(statement).run(...values); },
         close: async () => undefined,
       };
       this.connections.set(name, raw); return raw;

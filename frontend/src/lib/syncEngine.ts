@@ -3,7 +3,7 @@ import { getOfflineQueueStorageKey } from "./offlineScope";
 import { isCurrentlyOffline } from "./offlineRead";
 import { assertConversionNote } from "./encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "./encryptedNotes/conversionCoordination";
-import { getLocalRepository } from "./localRepository";
+import { getLocalRepository, getLocalRepositoryStarting } from "./localRepository";
 import { emptyNoteListTags } from "./noteListBuckets";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import {
@@ -191,6 +191,8 @@ let lastQueuedPull: QueuedPull | null = null;
 function pullServerSnapshot(): Promise<void> {
   // 手机的列表、目录和标签都来自本机 SQLite，由它自己的同步引擎更新；浏览器缓存在那里没人读，不必整份再抄一遍。
   if (getLocalRepository()) return Promise.resolve();
+  const starting = getLocalRepositoryStarting();
+  if (starting) return starting.then(pullServerSnapshot, pullServerSnapshot);
   const account = getOfflineQueueStorageKey(), workspace = getCurrentWorkspace();
   const last = lastQueuedPull;
   if (last && !last.started && last.account === account && last.workspace === workspace) return last.done;

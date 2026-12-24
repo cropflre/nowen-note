@@ -1,6 +1,8 @@
 import { retainedNativeDeletionAttachments } from "./nativeNoteDeletionRecovery";
 import { prepareNativeAssetBaseline, sameNativeAssetOrganization, applyNativeAssetMetadata, assertNativeAssetMetadata, nativeAssetBindingKey, NATIVE_ASSET_ENTITY_SET, readNativeAssetMetadata } from "./nativeAssetOrganization";
 import type { NativeDatabase } from "./nativeDatabase";
+import { deferRun } from "./nativeDeferredWrites";
+import { packTreeSnapshot, unpackTreeSnapshot } from "./nativeTreeSnapshot";
 import type { NativeAttachmentStore } from "./nativeAttachmentStore";
 import { newLocalId } from "./localRepository";
 import { getResolvedApiBaseUrl } from "./serverUrl";
@@ -13,7 +15,7 @@ import { notifyMobileSyncStatusChanged, type MobileSyncAppliedDetail } from "./m
 import { nativeReceiptKey } from "./mobileNoteSyncReceipt";
 import { offlineBaselineKey } from "./mobileOfflineReadiness";
 import { NATIVE_TASK_REPEAT_FIELDS, nativeTaskRepeatValues } from "./nativeTaskFields";
-import { validateEncryptedNoteWrite } from "./encryptedNotes/noteDocument";
+import { isEncryptedNoteFormat, validateEncryptedNoteWrite } from "./encryptedNotes/noteDocument";
 import { applyNativePersonalTree, assertNativePersonalTreeEntry, NATIVE_TREE_ENTITY_SET, NATIVE_TREE_PENDING_SUBSCRIPTION, nativeTreeSubscriptionKey, type NativeTreeEntry } from "./nativeKnowledgeTreeSync";
 import { nativeTreeMutationPayload, readNativePersonalTreeNode, sameNativeTreePosition, syncNativeNotebookMoveParents, writeNativePersonalTreeMoves } from "./nativePersonalTreeWrites";
 import {
@@ -71,6 +73,16 @@ interface SnapshotEntry {
   entityType: RemoteEntityType;
   entityId: string;
   payload: Record<string, unknown>;
+}
+
+/** 写入一页远端记录之前，这些记录在本机的现状。整页一次读出；逐条去问，200 条就是上千次原生调用。 */
+interface LocalPageState {
+  /** 有未解决冲突或待上传修改的记录，要逐条判断。 */
+  held: Set<string>;
+  /** 本机笔记的格式，用来判断是否涉及加密正文。 */
+  formats: Map<string, unknown>;
+  /** 已登记文件夹或回收站状态的附件。 */
+  organized: Set<string>;
 }
 
 function now(): string { return new Date().toISOString(); }
@@ -520,11 +532,11 @@ export class MobileSyncEngine {
             for(const key of ["knowledgeTreeSnapshot:v1:personal:0","knowledgeTreeSnapshot:v1:personal:1"]) {
               const cached=(await tx.query<{value:string}>("SELECT value FROM native_runtime_meta WHERE key=?",[key]))[0];
               if(!cached) continue;
-              const proofs=JSON.parse(cached.value) as Record<string,unknown>[];
-              await tx.run("UPDATE native_runtime_meta SET value=? WHERE key=?",[JSON.stringify(proofs.map((proof)=>{
+              const proofs=unpackTreeSnapshot(cached.value) as Record<string,unknown>[];
+              await tx.run("UPDATE native_runtime_meta SET value=?,updatedAt=? WHERE key=?",[packTreeSnapshot(proofs.map((proof)=>{
                 const position=nodes.find((node)=>node.id===proof.id);
                 return position?{...proof,parentId:position.parentId,sortOrder:position.sortOrder,isDeleted:position.isDeleted}:proof;
-              })),key]);
+              })),now(),key]);
             }
           }
           if(resolution==="keep-local" && remote.isDeleted!==(intent.lifecycle==="restore"?0:1)) {
@@ -1068,53 +1080,39 @@ export class MobileSyncEngine {
 
   private async restoreNotebookParents(scope:ScopeDescriptor,links:Map<string,string>):Promise<void>{
     if(!links.size)return;
-    await this.options.db.transaction(async(tx)=>{
-      for(const [id,parentId] of links){
-        const parent=(await tx.query<{id:string}>("SELECT id FROM notebooks WHERE scopeKey=? AND id=?",[scope.scopeKey,parentId]))[0];
-        if(parent)await tx.run("UPDATE notebooks SET parentId=? WHERE scopeKey=? AND id=?",[parentId,scope.scopeKey,id]);
-      }
-    });
+    await this.options.db.transaction((tx)=>this.linkNotebookParents(tx,scope,links));
+  }
+
+  /** 父目录可能排在子目录后面才到，等它落库后再接上；父目录不在本机时保持原样。 */
+  private async linkNotebookParents(tx:NativeDatabase,scope:ScopeDescriptor,links:Iterable<readonly [string,string]>):Promise<void>{
+    for(const [id,parentId] of links) await deferRun(tx,`UPDATE notebooks SET parentId=? WHERE scopeKey=? AND id=?
+      AND EXISTS (SELECT 1 FROM notebooks parent WHERE parent.scopeKey=? AND parent.id=?)`,[parentId,scope.scopeKey,id,scope.scopeKey,parentId]);
   }
 
   private async pruneWorkspaceSnapshot(scope:ScopeDescriptor,seen:Map<RemoteEntityType,Set<string>>):Promise<void>{
-    const attachmentIds=[...(seen.get("attachment")||[])];
-    const stale=await this.options.db.query<{id:string}>(`SELECT id FROM attachments WHERE scopeKey=?
-      ${attachmentIds.length?`AND id NOT IN (${attachmentIds.map(()=>"?").join(",")})`:""}`,[scope.scopeKey,...attachmentIds]);
+    // 整批编号作为一个参数传：逐个传时，超过三万多条 SQLite 就拒绝执行，首次同步永远完不成。
+    const ids=(type:RemoteEntityType)=>JSON.stringify([...(seen.get(type)||[])]);
+    const stale=await this.options.db.query<{id:string}>("SELECT id FROM attachments WHERE scopeKey=? AND id NOT IN (SELECT value FROM json_each(?))",[scope.scopeKey,ids("attachment")]);
     await this.options.db.transaction(async(tx)=>{
-      const remove=async(table:string,type:EntityType,extra="")=>{
-        const ids=[...(seen.get(type)||[])];
-        await tx.run(`DELETE FROM ${table} WHERE scopeKey=?
-          ${ids.length?`AND id NOT IN (${ids.map(()=>"?").join(",")})`:""}
-          AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.profileId=? AND o.scopeKey=?
-            AND o.entityType=? AND o.entityId=${table}.id AND o.status IN ('pending','inflight','failed'))
-          AND NOT EXISTS (SELECT 1 FROM sync_conflicts c WHERE c.profileId=? AND c.scopeKey=?
-            AND c.entityType=? AND c.entityId=${table}.id AND c.status='unresolved') ${extra}`,
-        [scope.scopeKey,...ids,this.options.profileId,scope.scopeKey,type,this.options.profileId,scope.scopeKey,type]);
-      };
-      const removeComposite=async(table:string,type:EntityType,idSql:string)=>{
-        const ids=[...(seen.get(type)||[])];
-        await tx.run(`DELETE FROM ${table} WHERE scopeKey=?
-          ${ids.length?`AND (${idSql}) NOT IN (${ids.map(()=>"?").join(",")})`:""}
-          AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.profileId=? AND o.scopeKey=?
-            AND o.entityType=? AND o.entityId=(${idSql}) AND o.status IN ('pending','inflight','failed'))
-          AND NOT EXISTS (SELECT 1 FROM sync_conflicts c WHERE c.profileId=? AND c.scopeKey=?
-            AND c.entityType=? AND c.entityId=(${idSql}) AND c.status='unresolved')`,
-        [scope.scopeKey,...ids,this.options.profileId,scope.scopeKey,type,this.options.profileId,scope.scopeKey,type]);
+      const untouched=(type:EntityType,idSql:string)=>[`NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.profileId=? AND o.scopeKey=?
+          AND o.entityType='${type}' AND o.entityId=(${idSql}) AND o.status IN ('pending','inflight','failed'))
+        AND NOT EXISTS (SELECT 1 FROM sync_conflicts c WHERE c.profileId=? AND c.scopeKey=?
+          AND c.entityType='${type}' AND c.entityId=(${idSql}) AND c.status='unresolved')`,
+        this.options.profileId,scope.scopeKey,this.options.profileId,scope.scopeKey] as const;
+      const remove=async(table:string,type:EntityType,extra="",idSql=`${table}.id`)=>{
+        const [condition,...values]=untouched(type,idSql);
+        await deferRun(tx,`DELETE FROM ${table} WHERE scopeKey=? AND (${idSql}) NOT IN (SELECT value FROM json_each(?)) AND ${condition} ${extra}`,
+          [scope.scopeKey,ids(type),...values]);
       };
       await remove("attachments","attachment","AND NOT (available=1 AND transferStatus IN ('local','pending_upload','uploading','failed'))");
       await remove("diaries","diary");
       await remove("mindmaps","mindmap");
-      const reminderIds=[...(seen.get("task_reminder")||[])];
-      await tx.run(`DELETE FROM task_reminders WHERE taskId IN (SELECT id FROM tasks WHERE scopeKey=?)
-        ${reminderIds.length?`AND id NOT IN (${reminderIds.map(()=>"?").join(",")})`:""}
-        AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.profileId=? AND o.scopeKey=?
-          AND o.entityType='task_reminder' AND o.entityId=task_reminders.id AND o.status IN ('pending','inflight','failed'))
-        AND NOT EXISTS (SELECT 1 FROM sync_conflicts c WHERE c.profileId=? AND c.scopeKey=?
-          AND c.entityType='task_reminder' AND c.entityId=task_reminders.id AND c.status='unresolved')`,
-      [scope.scopeKey,...reminderIds,this.options.profileId,scope.scopeKey,this.options.profileId,scope.scopeKey]);
+      const [reminderUntouched,...reminderValues]=untouched("task_reminder","task_reminders.id");
+      await deferRun(tx,`DELETE FROM task_reminders WHERE taskId IN (SELECT id FROM tasks WHERE scopeKey=?)
+        AND id NOT IN (SELECT value FROM json_each(?)) AND ${reminderUntouched}`,[scope.scopeKey,ids("task_reminder"),...reminderValues]);
       await remove("tasks","task","AND NOT EXISTS (SELECT 1 FROM task_reminders r WHERE r.taskId=tasks.id)");
-      await removeComposite("favorites","favorite","favorites.userId || ':' || favorites.noteId");
-      await removeComposite("note_tags","note_tag","note_tags.noteId || ':' || note_tags.tagId");
+      await remove("favorites","favorite","","favorites.userId || ':' || favorites.noteId");
+      await remove("note_tags","note_tag","","note_tags.noteId || ':' || note_tags.tagId");
       await remove("notes","note",`AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.scopeKey=notes.scopeKey AND a.noteId=notes.id)
         AND NOT EXISTS (SELECT 1 FROM note_tags nt WHERE nt.scopeKey=notes.scopeKey AND nt.noteId=notes.id)
         AND NOT EXISTS (SELECT 1 FROM favorites f WHERE f.scopeKey=notes.scopeKey AND f.noteId=notes.id)`);
@@ -1416,17 +1414,20 @@ export class MobileSyncEngine {
       // A conflict choice can cancel the cycle while this Apply waits for SQLite.
       this.syncAbort?.signal.throwIfAborted();
       // 即使远端内容进入冲突中心而未覆盖本地，它的存在也已得到确认。
-      if (bootstrap) await tx.run("DELETE FROM native_runtime_meta WHERE key=?", [offlineBaselineKey(this.options.profileId, scope.scopeKey)]);
+      if (bootstrap) await deferRun(tx, "DELETE FROM native_runtime_meta WHERE key=?", [offlineBaselineKey(this.options.profileId, scope.scopeKey)]);
       await forgetUnsentLocalNotes(tx, scope.scopeKey, entries.filter((entry) => entry.entityType === "note").map((entry) => entry.entityId));
       const assetEntries: Record<string,unknown>[] = [];
+      const local=await this.readLocalPage(tx,scope.scopeKey,entries.filter((entry)=>entry.entityType!=="knowledge_tree_node"));
       for(const entry of entries){
         if (entry.entityType === "knowledge_tree_node") continue;
         if(entry.entityType==="attachment_organization") assertNativeAssetMetadata(entry.entityId,entry.payload,this.options.userId);
-        if (entry.entityType === "note" && !entry.payload.__delete) {
+        if (entry.entityType === "note" && !entry.payload.__delete
+          && (isEncryptedNoteFormat(entry.payload.contentFormat) || isEncryptedNoteFormat(local.formats.get(entry.entityId)))) {
           const current = await this.readEntity(tx, scope.scopeKey, "note", entry.entityId);
           if (current) validateEncryptedNoteWrite(entry.payload, current);
         }
-        const conflict=(await tx.query<{id:string}>(`SELECT id FROM sync_conflicts WHERE
+        const held=local.held.has(`${entry.entityType}\n${entry.entityId}`);
+        const conflict=held && (await tx.query<{id:string}>(`SELECT id FROM sync_conflicts WHERE
           profileId=? AND scopeKey=? AND entityType=? AND entityId=? AND status='unresolved' LIMIT 1`,
         [this.options.profileId,scope.scopeKey,entry.entityType,entry.entityId]))[0];
         if(conflict){
@@ -1434,7 +1435,7 @@ export class MobileSyncEngine {
             WHERE id=?`,[JSON.stringify(entry.payload),Number(entry.payload.version)||null,conflict.id]);
           continue;
         }
-        const pending=(await tx.query<{payload:string|null;baseVersion:number|null}>(`SELECT payload,baseVersion FROM sync_outbox WHERE
+        const pending=held && (await tx.query<{payload:string|null;baseVersion:number|null}>(`SELECT payload,baseVersion FROM sync_outbox WHERE
           profileId=? AND scopeKey=? AND entityType=? AND entityId=? AND status IN ('pending','failed','inflight') ORDER BY createdAt DESC,rowid DESC LIMIT 1`,
         [this.options.profileId,scope.scopeKey,entry.entityType,entry.entityId]))[0];
         if(pending){
@@ -1465,7 +1466,7 @@ export class MobileSyncEngine {
           }
         }
         if(entry.entityType==="attachment_organization") assetEntries.push(entry.payload);
-        else await this.applyEntity(tx,scope,entry);
+        else await this.applyEntity(tx,scope,entry,local);
         applied.push(entry);
       }
       if(assetEntries.length) await applyNativeAssetMetadata(tx,assetEntries,this.options.userId);
@@ -1475,10 +1476,7 @@ export class MobileSyncEngine {
         applied.push(...tree);
       }
       if(scope.scopeKey==="personal") await applyNativeTreeLifecycleProjection(tx,await nativeTreeLifecycleOverrides(tx,this.options.profileId),this.options.userId);
-      for(const [id,parentId] of notebookParents){
-        const parent=(await tx.query<{id:string}>("SELECT id FROM notebooks WHERE scopeKey=? AND id=?",[scope.scopeKey,parentId]))[0];
-        if(parent)await tx.run("UPDATE notebooks SET parentId=? WHERE scopeKey=? AND id=?",[parentId,scope.scopeKey,id]);
-      }
+      await this.linkNotebookParents(tx,scope,notebookParents);
     });
     if (applied.length && !this.stopped) this.options.onApplied?.({
       scopeKey: scope.scopeKey,
@@ -1491,8 +1489,26 @@ export class MobileSyncEngine {
     });
   }
 
+  private async readLocalPage(tx: NativeDatabase, scopeKey: string, entries: SnapshotEntry[]): Promise<LocalPageState> {
+    const state: LocalPageState = { held: new Set(), formats: new Map(), organized: new Set() };
+    if (!entries.length) return state;
+    const ids = (type?: RemoteEntityType) => JSON.stringify([...new Set(entries.filter((entry) => !type || entry.entityType === type).map((entry) => entry.entityId))]);
+    const { profileId, userId } = this.options, all = ids();
+    for (const row of await tx.query<{entityType:string;entityId:string}>(`SELECT entityType,entityId FROM sync_conflicts
+      WHERE profileId=? AND scopeKey=? AND status='unresolved' AND entityId IN (SELECT value FROM json_each(?))
+      UNION SELECT entityType,entityId FROM sync_outbox
+      WHERE profileId=? AND scopeKey=? AND status IN ('pending','failed','inflight') AND entityId IN (SELECT value FROM json_each(?))`,
+    [profileId,scopeKey,all,profileId,scopeKey,all])) state.held.add(`${row.entityType}\n${row.entityId}`);
+    if (entries.some((entry) => entry.entityType === "note")) for (const row of await tx.query<{id:string;contentFormat:string}>(
+      "SELECT id,contentFormat FROM notes WHERE scopeKey=? AND id IN (SELECT value FROM json_each(?))", [scopeKey,ids("note")])) state.formats.set(row.id,row.contentFormat);
+    if (scopeKey === "personal" && entries.some((entry) => entry.entityType === "attachment")) for (const row of await tx.query<{id:string}>(
+      "SELECT id FROM native_asset_metadata WHERE userId=? AND id IN (SELECT 'file:' || value FROM json_each(?))", [userId,ids("attachment")])) state.organized.add(row.id);
+    return state;
+  }
+
   private async applyTreeEntries(tx: NativeDatabase, entries: NativeTreeEntry[]): Promise<void> {
     const applicable: NativeTreeEntry[] = [];
+    const { held } = await this.readLocalPage(tx,"personal",entries.map((entry) => ({...entry,entityType:"knowledge_tree_node" as const})));
     const lifecycleNodes=new Set((await nativeTreeLifecycleOverrides(tx,this.options.profileId)).map((node)=>node.id));
     for(let changed=true;changed;) {
       changed=false;
@@ -1505,6 +1521,7 @@ export class MobileSyncEngine {
       // The root mutation compares the complete subtree on Push. Until it is
       // acknowledged, intermediate echoes cannot undo its local descendants.
       if(lifecycleNodes.has(entry.entityId) || lifecycleNodes.has(entry.payload.parentId)) continue;
+      if (!held.has(`knowledge_tree_node\n${entry.entityId}`)) { applicable.push(entry); continue; }
       const conflict = (await tx.query<{id:string}>(`SELECT id FROM sync_conflicts WHERE profileId=? AND scopeKey='personal'
         AND entityType='knowledge_tree_node' AND entityId=? AND status='unresolved' LIMIT 1`, [this.options.profileId,entry.entityId]))[0];
       if (conflict) {
@@ -1539,30 +1556,32 @@ export class MobileSyncEngine {
     return (await db.query<Record<string,unknown>>(`SELECT * FROM ${table} WHERE scopeKey=? AND id=?`,[scopeKey,id]))[0]||null;
   }
 
-  private async applyEntity(db:NativeDatabase,scope:ScopeDescriptor,entry:SnapshotEntry):Promise<void>{
+  /** local：整页写入时预先读好的本机现状，不再逐条去查；单条写入时不传。 */
+  private async applyEntity(db:NativeDatabase,scope:ScopeDescriptor,entry:SnapshotEntry,local?:LocalPageState):Promise<void>{
     if(entry.entityType==="attachment_organization") return applyNativeAssetMetadata(db,[entry.payload],this.options.userId);
     if (entry.entityType === "knowledge_tree_node") throw syncFailure("SERVER_ERROR","知识树必须通过完整结构 Apply 事务接收");
     const p=entry.payload;const deleting=Boolean(p.__delete);const key=scope.scopeKey;const ws=scope.workspaceId;
-    if (entry.entityType === "note" && !deleting) {
-      const current = await this.readEntity(db, key, "note", entry.entityId);
-      validateEncryptedNoteWrite(p, current || undefined);
+    if (entry.entityType === "note") {
+      if (local) { if (deleting) local.formats.delete(entry.entityId); else local.formats.set(entry.entityId, p.contentFormat || "tiptap-json"); }
+      else if (!deleting) validateEncryptedNoteWrite(p, await this.readEntity(db, key, "note", entry.entityId) || undefined);
     }
     if(entry.entityType==="note_tag"){
       const [noteId,tagId]=entry.entityId.split(":");
-      if(deleting)await db.run("DELETE FROM note_tags WHERE scopeKey=? AND noteId=? AND tagId=?",[key,noteId,tagId]);
-      else await db.run("INSERT OR IGNORE INTO note_tags (scopeKey,workspaceId,noteId,tagId,createdAt) VALUES (?,?,?,?,?)",[key,ws,p.noteId||noteId,p.tagId||tagId,now()]);
+      if(deleting)await deferRun(db,"DELETE FROM note_tags WHERE scopeKey=? AND noteId=? AND tagId=?",[key,noteId,tagId]);
+      else await deferRun(db,"INSERT OR IGNORE INTO note_tags (scopeKey,workspaceId,noteId,tagId,createdAt) VALUES (?,?,?,?,?)",[key,ws,p.noteId||noteId,p.tagId||tagId,now()]);
       return;
     }
     if(entry.entityType==="favorite"){
       const noteId=String(p.noteId||entry.entityId.split(":").at(-1));
-      if(deleting)await db.run("DELETE FROM favorites WHERE scopeKey=? AND userId=? AND noteId=?",[key,this.options.userId,noteId]);
+      if(deleting)await deferRun(db,"DELETE FROM favorites WHERE scopeKey=? AND userId=? AND noteId=?",[key,this.options.userId,noteId]);
       // 笔记可能刚在本机删除、还没推上去。外键失败会让整轮同步停住。
-      else if((await db.query("SELECT 1 FROM notes WHERE scopeKey=? AND id=?",[key,noteId])).length) await db.run("INSERT OR IGNORE INTO favorites (scopeKey,workspaceId,userId,noteId,createdAt) VALUES (?,?,?,?,?)",[key,ws,this.options.userId,noteId,p.createdAt||now()]);
+      else await deferRun(db,`INSERT OR IGNORE INTO favorites (scopeKey,workspaceId,userId,noteId,createdAt)
+        SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM notes WHERE scopeKey=? AND id=?)`,[key,ws,this.options.userId,noteId,p.createdAt||now(),key,noteId]);
       return;
     }
     if(entry.entityType==="task_reminder"){
-      if(deleting){await db.run("DELETE FROM task_reminders WHERE id=?",[entry.entityId]);return;}
-      await db.run(`INSERT INTO task_reminders (id,taskId,userId,offsetMinutes,enabled,lastNotifiedAt,snoozedUntil,createdAt,updatedAt)
+      if(deleting){await deferRun(db,"DELETE FROM task_reminders WHERE id=?",[entry.entityId]);return;}
+      await deferRun(db,`INSERT INTO task_reminders (id,taskId,userId,offsetMinutes,enabled,lastNotifiedAt,snoozedUntil,createdAt,updatedAt)
         VALUES (?,?,?,?,?,NULL,NULL,?,?) ON CONFLICT(id) DO UPDATE SET
         taskId=excluded.taskId,offsetMinutes=excluded.offsetMinutes,enabled=excluded.enabled,updatedAt=excluded.updatedAt`,[
         entry.entityId,p.taskId,this.options.userId,p.offsetMinutes||30,p.enabled===false?0:(p.enabled??1),p.createdAt||now(),now(),
@@ -1571,8 +1590,8 @@ export class MobileSyncEngine {
     if(entry.entityType==="task"){
       if(deleting){
         const task = (await db.query<{repeatGroupId:string|null}>("SELECT repeatGroupId FROM tasks WHERE scopeKey=? AND id=?",[key,entry.entityId]))[0];
-        await db.run("INSERT OR IGNORE INTO task_deletion_tombstones(id,userId,workspaceId,repeatGroupId,deletedAt) VALUES(?,?,?,?,?)",[entry.entityId,this.options.userId,ws,task?.repeatGroupId || null,now()]);
-        await db.run("DELETE FROM tasks WHERE scopeKey=? AND id=?",[key,entry.entityId]);return;
+        await deferRun(db,"INSERT OR IGNORE INTO task_deletion_tombstones(id,userId,workspaceId,repeatGroupId,deletedAt) VALUES(?,?,?,?,?)",[entry.entityId,this.options.userId,ws,task?.repeatGroupId || null,now()]);
+        await deferRun(db,"DELETE FROM tasks WHERE scopeKey=? AND id=?",[key,entry.entityId]);return;
       }
       if ((await db.query("SELECT id FROM task_deletion_tombstones WHERE id=?",[entry.entityId])).length) return;
       const recurrenceScope = ws ? `workspace:${ws}` : `personal:${this.options.userId}`;
@@ -1584,7 +1603,7 @@ export class MobileSyncEngine {
       if (lifecycle?.action === "stop") p.repeatRule = "none";
       const current = (await db.query<Record<string, unknown>>("SELECT * FROM tasks WHERE scopeKey=? AND id=?", [key,entry.entityId]))[0] || {};
       const repeat = nativeTaskRepeatValues({ ...current, ...p } as Partial<import("@/types").Task>);
-      await db.run(`INSERT INTO tasks (
+      await deferRun(db,`INSERT INTO tasks (
         id,scopeKey,workspaceId,userId,title,description,isCompleted,completedAt,archivedAt,priority,dueDate,dueAt,startDate,noteId,parentId,sortOrder,projectId,status,createdAt,updatedAt,${NATIVE_TASK_REPEAT_FIELDS.join(",")}
       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,${NATIVE_TASK_REPEAT_FIELDS.map(() => "?").join(",")}) ON CONFLICT(id) DO UPDATE SET
         title=excluded.title,description=excluded.description,isCompleted=excluded.isCompleted,completedAt=excluded.completedAt,archivedAt=CASE WHEN ? THEN excluded.archivedAt ELSE tasks.archivedAt END,
@@ -1596,11 +1615,11 @@ export class MobileSyncEngine {
       ]);return;
     }
     if(entry.entityType==="diary"){
-      if(deleting){await db.run("DELETE FROM diaries WHERE scopeKey=? AND id=?",[key,entry.entityId]);return;}
+      if(deleting){await deferRun(db,"DELETE FROM diaries WHERE scopeKey=? AND id=?",[key,entry.entityId]);return;}
       const jsonArray=(value:unknown)=>typeof value==="string"?value:JSON.stringify(Array.isArray(value)?value:[]);
       // 旧服务端快照没有 attachments 字段：保留本机已有的说说附件。
       const hasAttachments=Object.prototype.hasOwnProperty.call(p,"attachments");
-      await db.run(`INSERT INTO diaries (id,scopeKey,workspaceId,userId,contentText,mood,images,media,attachments,createdAt)
+      await deferRun(db,`INSERT INTO diaries (id,scopeKey,workspaceId,userId,contentText,mood,images,media,attachments,createdAt)
         VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
         contentText=excluded.contentText,mood=excluded.mood,images=excluded.images,media=excluded.media,
         attachments=CASE WHEN ?=1 THEN excluded.attachments ELSE diaries.attachments END`,[
@@ -1609,8 +1628,8 @@ export class MobileSyncEngine {
       ]);return;
     }
     if(entry.entityType==="mindmap"){
-      if(deleting){await db.run("DELETE FROM mindmaps WHERE scopeKey=? AND id=?",[key,entry.entityId]);return;}
-      await db.run(`INSERT INTO mindmaps (id,scopeKey,workspaceId,userId,title,data,starred,folderId,createdAt,updatedAt)
+      if(deleting){await deferRun(db,"DELETE FROM mindmaps WHERE scopeKey=? AND id=?",[key,entry.entityId]);return;}
+      await deferRun(db,`INSERT INTO mindmaps (id,scopeKey,workspaceId,userId,title,data,starred,folderId,createdAt,updatedAt)
         VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
         title=excluded.title,data=excluded.data,starred=excluded.starred,folderId=excluded.folderId,updatedAt=excluded.updatedAt`,[
         entry.entityId,key,ws,p.userId||this.options.userId,p.title||"无标题导图",
@@ -1618,22 +1637,19 @@ export class MobileSyncEngine {
       ]);return;
     }
     const table=entry.entityType==="notebook"?"notebooks":entry.entityType==="note"?"notes":entry.entityType==="tag"?"tags":"attachments";
-    if(deleting){await db.run(`DELETE FROM ${table} WHERE scopeKey=? AND id=?`,[key,entry.entityId]);return;}
+    if(deleting){await deferRun(db,`DELETE FROM ${table} WHERE scopeKey=? AND id=?`,[key,entry.entityId]);return;}
     if(entry.entityType==="notebook"){
-      const parentId=typeof p.parentId==="string"&&(await db.query<{id:string}>(
-        "SELECT id FROM notebooks WHERE scopeKey=? AND id=?",[key,p.parentId],
-      ))[0]?p.parentId:null;
-      await db.run(`INSERT INTO notebooks (
+      await deferRun(db,`INSERT INTO notebooks (
       id,scopeKey,workspaceId,userId,parentId,name,description,icon,color,sortOrder,isExpanded,isDeleted,deletedAt,createdAt,updatedAt
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scopeKey,id) DO UPDATE SET
+    ) VALUES (?,?,?,?,(SELECT id FROM notebooks WHERE scopeKey=? AND id=?),?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scopeKey,id) DO UPDATE SET
       parentId=excluded.parentId,name=excluded.name,description=excluded.description,icon=excluded.icon,color=excluded.color,
       sortOrder=excluded.sortOrder,isExpanded=excluded.isExpanded,isDeleted=excluded.isDeleted,deletedAt=excluded.deletedAt,updatedAt=excluded.updatedAt`,[
-      entry.entityId,key,ws,p.userId||this.options.userId,parentId,p.name||"未命名笔记本",p.description||null,p.icon||"📒",p.color||null,p.sortOrder||0,p.isExpanded??1,p.isDeleted||0,p.deletedAt||null,p.createdAt||now(),p.updatedAt||now()]);
+      entry.entityId,key,ws,p.userId||this.options.userId,key,typeof p.parentId==="string"?p.parentId:null,p.name||"未命名笔记本",p.description||null,p.icon||"📒",p.color||null,p.sortOrder||0,p.isExpanded??1,p.isDeleted||0,p.deletedAt||null,p.createdAt||now(),p.updatedAt||now()]);
     }
     else if(entry.entityType==="note"){
       const hasNoteType = Object.prototype.hasOwnProperty.call(p, "note_type") || Object.prototype.hasOwnProperty.call(p, "noteType");
       const noteType = normalizeSyncedNoteType(p.note_type ?? p.noteType);
-      await db.run(`INSERT INTO notes (
+      await deferRun(db,`INSERT INTO notes (
         id,scopeKey,workspaceId,userId,notebookId,title,content,contentText,contentFormat,noteType,colorMark,isPinned,isFavorite,isLocked,isArchived,isTrashed,trashedAt,version,sortOrder,createdAt,updatedAt
       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scopeKey,id) DO UPDATE SET
         notebookId=excluded.notebookId,title=excluded.title,content=excluded.content,contentText=excluded.contentText,contentFormat=excluded.contentFormat,
@@ -1642,16 +1658,16 @@ export class MobileSyncEngine {
         trashedAt=excluded.trashedAt,version=excluded.version,sortOrder=excluded.sortOrder,updatedAt=excluded.updatedAt`,[
         entry.entityId,key,ws,p.userId||this.options.userId,p.notebookId,p.title||"无标题笔记",p.content??"{}",p.contentText??"",p.contentFormat||"tiptap-json",noteType,p.colorMark??null,p.isPinned||0,p.isFavorite||0,p.isLocked||0,p.isArchived||0,p.isTrashed||0,p.trashedAt||null,p.version||1,p.sortOrder||0,p.createdAt||now(),p.updatedAt||now(),hasNoteType?1:0]);
     }
-    else if(entry.entityType==="tag")await db.run(`INSERT INTO tags (id,scopeKey,workspaceId,userId,name,color,createdAt,updatedAt)
+    else if(entry.entityType==="tag")await deferRun(db,`INSERT INTO tags (id,scopeKey,workspaceId,userId,name,color,createdAt,updatedAt)
       VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(scopeKey,id) DO UPDATE SET name=excluded.name,color=excluded.color,updatedAt=excluded.updatedAt`,[
       entry.entityId,key,ws,p.userId||this.options.userId,p.name||"未命名标签",p.color||"#58a6ff",p.createdAt||now(),p.updatedAt||now()]);
-    else await db.run(`INSERT INTO attachments (
+    else await deferRun(db,`INSERT INTO attachments (
       id,scopeKey,workspaceId,noteId,userId,filename,mimeType,size,localPath,hash,available,transferStatus,createdAt,updatedAt
     ) VALUES (?,?,?,?,?,?,?,?,NULL,?,0,'pending_download',?,?) ON CONFLICT(scopeKey,id) DO UPDATE SET
       filename=excluded.filename,mimeType=excluded.mimeType,size=excluded.size,hash=COALESCE(excluded.hash,attachments.hash),
       transferStatus=CASE WHEN attachments.available=1 THEN attachments.transferStatus ELSE 'pending_download' END,updatedAt=excluded.updatedAt`,[
       entry.entityId,key,ws,p.noteId,p.userId||this.options.userId,p.filename||"attachment",p.mimeType||"application/octet-stream",p.size||0,p.hash||null,p.createdAt||now(),now()]);
-    if(entry.entityType==="attachment" && key==="personal") {
+    if(entry.entityType==="attachment" && key==="personal" && (!local || local.organized.has(`file:${entry.entityId}`))) {
       const metadata=await readNativeAssetMetadata(db,`file:${entry.entityId}`,this.options.userId);
       if(metadata) await applyNativeAssetMetadata(db,[metadata],this.options.userId);
     }

@@ -1,4 +1,5 @@
 import type { NativeDatabase } from "./nativeDatabase";
+import { deferRun } from "./nativeDeferredWrites";
 import { newLocalId } from "./localRepository";
 import { NATIVE_TREE_ENTITY_SET } from "./nativeKnowledgeTreeSync";
 
@@ -80,20 +81,20 @@ export async function prepareNativeAssetBaseline(tx:NativeDatabase,remoteEntries
 
 /** Apply a complete graph in one transaction; organization never removes attachment bytes. */
 export async function applyNativeAssetMetadata(tx:NativeDatabase,entries:Record<string,unknown>[],userId:string):Promise<void> {
+  if((await tx.query("SELECT 1 FROM native_asset_metadata WHERE userId<>? AND id IN (SELECT value FROM json_each(?)) LIMIT 1",
+    [userId,JSON.stringify(entries.map(p=>p.id))])).length) fail("附件目录账号不匹配");
   for(const p of entries) {
     assertNativeAssetMetadata(String(p.id),p,userId);
-    const previous=(await tx.query<{userId:string}>("SELECT userId FROM native_asset_metadata WHERE id=?",[p.id]))[0];
-    if(previous && previous.userId!==userId) fail("附件目录账号不匹配");
-    await tx.run(`INSERT INTO native_asset_metadata(id,userId,version,payload) VALUES (?,?,?,?)
+    await deferRun(tx,`INSERT INTO native_asset_metadata(id,userId,version,payload) VALUES (?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET version=excluded.version,payload=excluded.payload`,[p.id,userId,p.version,JSON.stringify(p)]);
     if(p.kind==="folder") {
-      if(p.deleted) await tx.run(`DELETE FROM mobile_local_attachment_folders WHERE id=? AND userId=?
+      if(p.deleted) await deferRun(tx,`DELETE FROM mobile_local_attachment_folders WHERE id=? AND userId=?
         AND NOT EXISTS (SELECT 1 FROM attachments WHERE folderId=mobile_local_attachment_folders.id)
         AND NOT EXISTS (SELECT 1 FROM mobile_local_attachment_folders child WHERE child.parentId=mobile_local_attachment_folders.id)`,[p.resourceId,userId]);
-      else await tx.run(`INSERT INTO mobile_local_attachment_folders(id,userId,name,parentId,createdAt,updatedAt) VALUES (?,?,?,?,?,?)
+      else await deferRun(tx,`INSERT INTO mobile_local_attachment_folders(id,userId,name,parentId,createdAt,updatedAt) VALUES (?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET name=excluded.name,parentId=excluded.parentId,updatedAt=excluded.updatedAt`,
       [p.resourceId,userId,p.name,p.parentId,p.createdAt||new Date().toISOString(),p.updatedAt||new Date().toISOString()]);
-    } else await tx.run("UPDATE attachments SET folderId=?,assetTrashedAt=? WHERE scopeKey='personal' AND id=? AND userId=?",
+    } else await deferRun(tx,"UPDATE attachments SET folderId=?,assetTrashedAt=? WHERE scopeKey='personal' AND id=? AND userId=?",
       [p.deleted||p.trashedAt?null:p.folderId,p.deleted?"deleted":p.trashedAt??null,p.resourceId,userId]);
   }
   while((await tx.run(`DELETE FROM mobile_local_attachment_folders WHERE userId=? AND id IN

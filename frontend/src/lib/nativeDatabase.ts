@@ -21,7 +21,13 @@ export interface NativeDatabase {
   query<T>(sql: string, values?: unknown[]): Promise<T[]>;
   transaction<T>(work: (tx: NativeDatabase) => Promise<T>): Promise<T>;
   close(): Promise<void>;
+  /** 只有事务里的 tx 提供；请用 nativeDeferredWrites 的 deferRun。 */
+  defer?(sql: string, values?: unknown[]): Promise<void>;
 }
+
+/** 一批最多这么多条、这么多字，避免一条消息里塞进整库正文。 */
+const BATCH_STATEMENTS = 500;
+const BATCH_CHARS = 1_000_000;
 
 interface CachedDatabase {
   openPromise: Promise<NativeDatabaseImpl>;
@@ -882,7 +888,9 @@ class NativeDatabaseImpl implements NativeDatabase {
       try {
         return await this.withImmediateTransaction(async () => {
           try {
-            return await work(transactionView.database);
+            const result = await work(transactionView.database);
+            await transactionView.flush();
+            return result;
           } finally {
             transactionView.deactivate();
           }
@@ -957,9 +965,24 @@ class NativeDatabaseImpl implements NativeDatabase {
 
   private createTransactionView(): {
     database: NativeDatabase;
+    flush: () => Promise<void>;
     deactivate: () => void;
   } {
     let active = true;
+    let queued: Array<{ statement: string; values: unknown[] }> = [];
+    let queuedChars = 0;
+    let sent: Promise<unknown> | undefined;
+    /** 攒着的写入先发出去，再执行 work；一批失败后，这个事务里后面的调用都不再执行。 */
+    const inOrder = <T>(work: () => Promise<T>): Promise<T> => {
+      if (queued.length) {
+        const batch = queued;
+        queued = [];
+        queuedChars = 0;
+        sent = (sent ?? Promise.resolve()).then(() => this.raw.executeSet(batch, false));
+      }
+      return sent ? sent.then(work) : work();
+    };
+    const flush = () => inOrder(async () => undefined);
     const assertActive = () => {
       if (!active) {
         throw new Error(
@@ -972,11 +995,17 @@ class NativeDatabaseImpl implements NativeDatabase {
       database: {
         run: (sql, values = []) => {
           assertActive();
-          return this.runDirect(sql, values);
+          return inOrder(() => this.runDirect(sql, values));
         },
         query: <T>(sql: string, values: unknown[] = []) => {
           assertActive();
-          return this.queryDirect<T>(sql, values);
+          return inOrder(() => this.queryDirect<T>(sql, values));
+        },
+        defer: async (sql, values = []) => {
+          assertActive();
+          queued.push({ statement: sql, values });
+          for (const value of values) if (typeof value === "string") queuedChars += value.length;
+          if (queued.length >= BATCH_STATEMENTS || queuedChars >= BATCH_CHARS) await flush();
         },
         transaction: async () => {
           assertActive();
@@ -987,6 +1016,7 @@ class NativeDatabaseImpl implements NativeDatabase {
           throw new Error("不能从事务视图关闭原生数据库");
         },
       },
+      flush,
       deactivate: () => {
         active = false;
       },

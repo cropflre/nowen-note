@@ -15,6 +15,7 @@ import { ensureMobileLocalMindMapTree } from "./mobileLocalMindMapTree";
 import type { NativeDatabase } from "./nativeDatabase";
 import type { NativeLocalRepository } from "./nativeLocalRepository";
 import { createNoteFolderPasswordResolver } from "./knowledgeTreePassword";
+import { packTreeSnapshot, unpackTreeSnapshot } from "./nativeTreeSnapshot";
 import { getAccessToken, isSameAuthSession } from "./authSession";
 import { createServerFirstReads, isServerUnavailable } from "./nativeServerFirst";
 import type { TrashItem } from "@/features/trash/trashTypes";
@@ -249,7 +250,7 @@ export function installMobileLocalKnowledgeTreeBridge(
         const cached=(await db.query<{value:string}>("SELECT value FROM native_runtime_meta WHERE key=?",[snapshotKey("personal",true)]))[0];
         if(cached) {
           try {
-            const proofs=JSON.parse(cached.value) as KnowledgeTreeNode[];
+            const proofs=unpackTreeSnapshot(cached.value) as KnowledgeTreeNode[];
             result={...result,nodes:[...result.nodes,...proofs.filter((node)=>!result.nodes.some((current)=>current.id===node.id)
               && overrides.some((override)=>override.id===node.id) && safeChain(node,proofs,true))]};
           } catch { /* A broken ACL snapshot cannot authorize a local restore. */ }
@@ -321,6 +322,8 @@ export function installMobileLocalKnowledgeTreeBridge(
       return () => !disposed && isSameAuthSession(token, getAccessToken() || "");
     };
     const latestSaved = new Map<string, number>();
+    /** 本次打开后已经和离线快照核对过的目录；updatedAt 用来发现快照被别处改过或删掉。 */
+    const confirmed = new Map<string, { nodes: KnowledgeTreeNode[]; updatedAt?: string }>();
     let requestOrder = 0;
     const serverFirstList = async (
       workspaceId: string | undefined,
@@ -338,10 +341,15 @@ export function installMobileLocalKnowledgeTreeBridge(
       const validNodes = (nodes: unknown): nodes is KnowledgeTreeNode[] => Array.isArray(nodes)
         && nodes.every((node) => node && typeof node.id === "string"
           && (scope === "personal" ? node.workspaceId == null : syncScopeKey(node.workspaceId || undefined) === scope));
-      const backfillNoteTypes = (nodes: KnowledgeTreeNode[]) => {
-        if (typeof repository.backfillRemoteNoteTypes !== "function") return;
+      /**
+       * 只核对和上一份目录不同的类型；本次打开后第一次读目录时核对所有特殊类型。没记过类型的旧记录在本机默认就是
+       * 普通笔记，不用查：每查一篇都要翻过它的整篇正文，万篇笔记时要八秒多，期间本机库什么都做不了。
+       */
+      const backfillNoteTypes = (nodes: KnowledgeTreeNode[], before = confirmed.get(key)?.nodes) => {
+        if (typeof repository.backfillRemoteNoteTypes !== "function" || nodes === before) return;
+        const known = new Map(before?.map((node) => [node.id, node.noteType]));
         const noteTypes = nodes
-          .filter((node) => node.resourceType === "note" && node.resourceId && node.noteType)
+          .filter((node) => node.resourceType === "note" && node.resourceId && node.noteType && (known.get(node.id) ?? "normal") !== node.noteType)
           .map((node) => ({ noteId: node.resourceId, noteType: node.noteType }));
         if (noteTypes.length) void repository.backfillRemoteNoteTypes(workspaceId, noteTypes).catch(() => undefined);
       };
@@ -363,12 +371,21 @@ export function installMobileLocalKnowledgeTreeBridge(
             backfillNoteTypes(result.nodes);
             if (db) {
               try {
-                // 在线解锁确认不能进入离线快照；离线仍需逐篇服务端授权。
-                const value = JSON.stringify(result.nodes);
-                changed = await readValue(key) !== value;
-                if (changed) await db.run(`INSERT INTO native_runtime_meta (key,value,updatedAt) VALUES (?,?,?)
-                  ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt`,
-                [key, value, new Date().toISOString()]);
+                const savedAt = async () => (await db.query<{ updatedAt: string }>(
+                  "SELECT updatedAt FROM native_runtime_meta WHERE key=?", [key],
+                ))[0]?.updatedAt;
+                // 目录没变化时接口给的是同一个数组，快照也没被别处动过，就不用再写。
+                const held = confirmed.get(key);
+                if (held?.nodes !== result.nodes || held.updatedAt !== await savedAt()) {
+                  confirmed.delete(key);
+                  // 在线解锁确认不能进入离线快照；离线仍需逐篇服务端授权。
+                  // 和旧快照的比较交给 SQLite，一样就不写，也不用把旧快照整份读回来。
+                  changed = (await db.run(`INSERT INTO native_runtime_meta (key,value,updatedAt) VALUES (?,?,?)
+                    ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt
+                    WHERE native_runtime_meta.value<>excluded.value`,
+                  [key, packTreeSnapshot(result.nodes), new Date().toISOString()])).changes > 0;
+                  confirmed.set(key, { nodes: result.nodes, updatedAt: await savedAt() });
+                }
               } catch (error) {
                 console.warn("[mobile knowledge tree] snapshot cache write failed", error);
               }
@@ -392,7 +409,7 @@ export function installMobileLocalKnowledgeTreeBridge(
         const value = await readValue(key) ?? (includeDeleted ? await readValue(snapshotKey(workspaceId, false)) : undefined);
         if (value === undefined) return null;
         try {
-          const nodes = JSON.parse(value) as unknown;
+          const nodes = unpackTreeSnapshot(value);
           if (!validNodes(nodes)) return null;
           backfillNoteTypes(nodes);
           return { nodes };

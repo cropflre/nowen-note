@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import { WORKSPACE_REFRESH_APPLIED_EVENT } from "@/lib/workspaceRefreshBridge";
 import { installOfflineAttachmentRecoveryCapture } from "@/lib/offlineAttachmentRecovery";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import { useAppActions } from "@/store/AppContext";
+import { useAppActions, useAppStateRef } from "@/store/AppContext";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { KNOWLEDGE_TREE_SNAPSHOT_REFRESHED, MOBILE_SYNC_APPLIED_EVENT } from "@/lib/mobileSyncStatus";
 
@@ -42,16 +42,36 @@ export default function OfflineSyncRuntime() {
   return <ServerOfflineSyncRuntime />;
 }
 
+/** 数据接连到来时两次刷新的最短间隔，以及最多等列表读多久（离开列表时加载状态可能一直停在那里）。 */
+const REFRESH_GAP_MS = 2_000;
+const LIST_READ_LIMIT_MS = 15_000;
+
 function NativeSyncRefresh() {
   const actions = useAppActions();
+  const stateRef = useAppStateRef();
   useEffect(() => {
-    const refresh = () => {
+    const refreshNow = () => {
       actions.refreshNotes({ treeNotified: true });
       actions.refreshNotebooks();
       window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", { detail: { reason: "native-sync" } }));
       void api.getTags().then(actions.setTags).catch((error) => {
         console.warn("[OfflineSyncRuntime] refresh tags after native sync failed:", error);
       });
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined, refreshedAt = 0, readAt = 0;
+    /**
+     * 首次同步每落一页就通知一次。大库读一次列表要几秒，没读完又刷新会让前一次作废，列表就一直空着；
+     * 所以等上一次读完再过一会儿才刷新，期间到来的合并成一次。
+     */
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      const now = Date.now(), reading = stateRef.current.isLoading && now - refreshedAt < LIST_READ_LIMIT_MS;
+      if (reading) readAt = now;
+      if (!reading && now - Math.max(refreshedAt, readAt) >= REFRESH_GAP_MS) {
+        refreshedAt = now;
+        refreshNow();
+      } else timer = setTimeout(refresh, reading ? 250 : REFRESH_GAP_MS);
     };
     // 目录晚到时权限或密码可能变了，列表要按新目录重新过滤。
     const onTreeChanged = (event: Event) => {
@@ -62,9 +82,10 @@ function NativeSyncRefresh() {
     window.addEventListener(MOBILE_SYNC_APPLIED_EVENT, refresh);
     window.addEventListener("nowen:knowledge-tree-changed", onTreeChanged);
     return () => {
+      clearTimeout(timer);
       window.removeEventListener(MOBILE_SYNC_APPLIED_EVENT, refresh);
       window.removeEventListener("nowen:knowledge-tree-changed", onTreeChanged);
     };
-  }, [actions]);
+  }, [actions, stateRef]);
   return null;
 }

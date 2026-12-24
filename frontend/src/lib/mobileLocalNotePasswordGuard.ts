@@ -33,14 +33,14 @@ export function createMobileLocalNotePasswordGuard(authorizeRemote: (id: string)
   };
   window.addEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, onSessionChanged);
   const readTree = (workspaceId: string) => knowledgeTreeApi.listForWorkspace(workspaceId, true);
-  const resolveNoteFolders = async (note: LocalNote, resolve: ReturnType<typeof createNoteFolderPasswordResolver>) => {
-    const folderIds = resolve(note);
-    if (folderIds !== null) return folderIds;
-    const scopeKey = note.workspaceId ? `workspace:${note.workspaceId}` : "personal";
-    const marker = (await db.query<{ value: string }>("SELECT value FROM native_runtime_meta WHERE key=?", [unsentLocalNoteKey(scopeKey, note.id)]))[0];
-    return marker?.value === "1" ? resolve(note, true) : null;
-  };
-  const treeAccess = (tree: KnowledgeTreeResponse) => {
+  const unsentKey = (note: LocalNote) => unsentLocalNoteKey(note.workspaceId ? `workspace:${note.workspaceId}` : "personal", note.id);
+  const draftKey = (note: LocalNote) => `localTreeDraft:personal:${note.id}`;
+  const treeAccess = async (tree: KnowledgeTreeResponse, notes: LocalNote[]) => {
+    // 本机标记一次读完：手机上每次原生调用都要等界面线程，几百篇逐篇读，列表要等二十多秒。
+    const markers = new Map((await db.query<{ key: string; value: string }>(
+      "SELECT key,value FROM native_runtime_meta WHERE key IN (SELECT value FROM json_each(?))",
+      [JSON.stringify(notes.flatMap((note) => [unsentKey(note), draftKey(note)]))],
+    )).map((row) => [row.key, row.value]));
     const resolveFolders = createNoteFolderPasswordResolver(tree.nodes);
     const liveNotes = new Map(tree.nodes.filter((node) => node.resourceType === "note")
       .map((node) => [node.resourceId, node]));
@@ -56,19 +56,17 @@ export function createMobileLocalNotePasswordGuard(authorizeRemote: (id: string)
       : null;
     return {
       verified,
-      folders: async (note: LocalNote) => {
+      folders: (note: LocalNote): string[] | null => {
         const node = liveNotes.get(note.id);
         // A locally created personal draft is our own body, not a cached cloud
         // authorization. Never apply this exception to inherited passwords.
         if (!note.workspaceId && node && node.isDeleted === 0 && node.access?.capabilities.canView
-          && resolveFolders(note)?.length === 0) {
-          const draft = (await db.query<{ value: string }>("SELECT value FROM native_runtime_meta WHERE key=?",
-            [`localTreeDraft:personal:${note.id}`]))[0];
-          if (draft && draft.value === JSON.stringify(node.parentId)) return [];
-        }
+          && resolveFolders(note)?.length === 0
+          && markers.get(draftKey(note)) === JSON.stringify(node.parentId)) return [];
         // 在线授权携带真实保护链，不能依赖导航树提升共享节点后的父链。
-        if (verified && node) return Promise.resolve(resolveFolders(note) === null ? null : verified.get(note.id) ?? null);
-        return resolveNoteFolders(note, resolveFolders);
+        const folderIds = resolveFolders(note);
+        if (verified && node) return folderIds === null ? null : verified.get(note.id) ?? null;
+        return folderIds ?? (markers.get(unsentKey(note)) === "1" ? resolveFolders(note, true) : null);
       },
     };
   };
@@ -80,7 +78,7 @@ export function createMobileLocalNotePasswordGuard(authorizeRemote: (id: string)
   const assertReadable = async (note: LocalNote): Promise<void> => {
     const revision = sessionRevision;
     const tree = await readTree(note.workspaceId || "personal");
-    const folderIds = await treeAccess(tree).folders(note);
+    const folderIds = (await treeAccess(tree, [note])).folders(note);
     if (!folderIds) throw new Error("目录密码状态无法确认，请联网刷新目录后重试");
     if (!folderIds.length) { protectedReads.delete(note.id); return; }
     protectedReads.set(note.id, folderIds);
@@ -108,10 +106,11 @@ export function createMobileLocalNotePasswordGuard(authorizeRemote: (id: string)
     const remaining = () => isKnowledgeTreeSnapshot(tree) ? startedAt + LIST_CONFIRM_MS - Date.now() : Infinity;
     // 目录范围与密码校验必须使用同一次读取的树，避免两次请求之间节点移动或重新上锁。
     const notes = typeof source === "function" ? await source(tree.nodes) : source;
-    const access = treeAccess(tree);
+    if (!notes.length) return notes;
+    const access = await treeAccess(tree, notes);
     const requiredFolders = new Map<string, string[]>();
     const check = async (note: T) => {
-      const folderIds = await access.folders(note);
+      const folderIds = access.folders(note);
       if (!folderIds) return false;
       if (!folderIds.length) { protectedReads.delete(note.id); return true; }
       protectedReads.set(note.id, folderIds);

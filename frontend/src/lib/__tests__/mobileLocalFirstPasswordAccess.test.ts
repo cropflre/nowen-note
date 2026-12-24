@@ -28,6 +28,9 @@ const note = (id: string, notebookId: string) => ({
 const notes = [note("private", "inner"), note("ordinary", "public")];
 const confirmed = [{ noteId: "private", folderIds: ["outer", "inner"] }, { noteId: "ordinary", folderIds: [] }];
 let restore: (() => void) | undefined;
+/** native_runtime_meta 的替身：按一个键读，或按一组键读。 */
+const readMeta = (rows: Map<string, string>) => async (sql: string, values: unknown[] = []) => (sql.includes("json_each")
+  ? JSON.parse(String(values[0])) as string[] : [String(values[0])]).filter((key) => rows.has(key)).map((key) => ({ key, value: rows.get(key) }));
 
 function setup(deviceOnly = false) {
   const nodes = [folder("outer", null, true), folder("inner", "outer", true), folder("public", null),
@@ -53,8 +56,7 @@ function setup(deviceOnly = false) {
       snapshots.set(String(values[0]), String(values[1]));
       return { changes: 1 };
     }),
-    query: vi.fn(async (_sql: string, values: unknown[]) => snapshots.has(String(values[0]))
-      ? [{ value: snapshots.get(String(values[0])) }] : []),
+    query: vi.fn(readMeta(snapshots)),
   } as unknown as NativeDatabase;
   if (deviceOnly) localStorage.setItem("nowen-mobile-force-local-mode", "1");
   restore = installMobileLocalFirstBridge(repository, db, "user");
@@ -112,7 +114,7 @@ describe("signed-in Android folder password access", () => {
     vi.mocked(repository.listLocalTreeDrafts).mockResolvedValue([root]);
     snapshots.set("localTreeDraft:personal:local-root", "null");
     vi.mocked(db.query).mockImplementation(async (sql, values = []) => sql.includes("sync_outbox") ? [{ id: "queued" }] as never
-      : snapshots.has(String(values[0])) ? [{ value: snapshots.get(String(values[0])) }] as never : []);
+      : readMeta(snapshots)(sql, values) as never);
     remoteTree.mockResolvedValue({ nodes: [], passwordAuthorizedNotes: [] });
     await expect(api.getNote(root.id)).resolves.toMatchObject({ id: root.id });
     remoteTree.mockRejectedValue(new TypeError("Failed to fetch"));
@@ -275,6 +277,24 @@ describe("signed-in Android folder password access", () => {
     expect(authorize).toHaveBeenCalledWith("private");
   });
 
+  it("列表再长也只读一次本机标记，不逐篇查，结果和逐篇判断一样", async () => {
+    const { repository, remoteTree, nodes, snapshots, db } = setup();
+    const many = Array.from({ length: 500 }, (_, index) => note(`plain-${index}`, "public"));
+    // 三种需要本机标记才放行的笔记：目录树里还没有的新笔记、服务端证明里没有的新草稿，以及标记对不上的草稿。
+    const unsent = note("unsent", "public"), draft = note("draft", "public"), moved = note("moved-draft", "public"), unknown = note("unknown", "public");
+    vi.mocked(repository.listNotesForWorkspace).mockResolvedValue([...many, unsent, draft, moved, unknown]);
+    const live = [...many, draft, moved].map((item) => ({ id: `note:${item.id}`, resourceId: item.id, resourceType: "note",
+      parentId: "public", workspaceId: null, isDeleted: 0, access: { capabilities: { canView: true } } }) as KnowledgeTreeNode);
+    remoteTree.mockResolvedValue({ nodes: [...nodes, ...live], passwordAuthorizedNotes: many.map((item) => ({ noteId: item.id, folderIds: [] })) });
+    snapshots.set(unsentLocalNoteKey("personal", "unsent"), "1");
+    snapshots.set("localTreeDraft:personal:draft", JSON.stringify("public"));
+    snapshots.set("localTreeDraft:personal:moved-draft", JSON.stringify("elsewhere"));
+    vi.mocked(db.query).mockClear();
+    const listed = await api.getNotes({});
+    expect(listed.map((item) => item.id)).toEqual([...many.map((item) => item.id), "unsent", "draft"]);
+    expect(vi.mocked(db.query).mock.calls.filter(([, values]) => /localTreeDraft|unsentLocalNote/.test(String(values?.[0])))).toHaveLength(1);
+  });
+
   it("requires every ancestor to be confirmed by the server on each listing", async () => {
     const { remoteTree, authorize, nodes } = setup();
     for (const id of ["outer", "inner"]) rememberUnlockedFolder(id, token({ userId: "user" }));
@@ -368,8 +388,7 @@ describe("signed-in Android folder password access", () => {
     await expect(api.getNote("ordinary")).resolves.toEqual(notes[1]);
     remoteTree.mockRejectedValue(new TypeError("Failed to fetch"));
     restore?.();
-    const db = { query: vi.fn(async (_sql: string, values: unknown[]) => snapshots.has(String(values[0]))
-      ? [{ value: snapshots.get(String(values[0])) }] : []) } as unknown as NativeDatabase;
+    const db = { query: vi.fn(readMeta(snapshots)) } as unknown as NativeDatabase;
     restore = installMobileLocalFirstBridge(repository, db, "user");
     await expect(api.getNote("ordinary")).resolves.toEqual(notes[1]);
     snapshots.delete(unsentLocalNoteKey("personal", "ordinary"));

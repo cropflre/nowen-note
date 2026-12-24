@@ -24,7 +24,7 @@ import { openNativeDatabase, type NativeDatabase } from "./nativeDatabase";
 import { createNativeLocalRepository } from "./nativeLocalRepository";
 import { setBeforeReload } from "./nativeRuntimeReload";
 import { registerMobileBoundLocalAccount } from "./nativeRuntimeState";
-import { newLocalId, setLocalRepository } from "./localRepository";
+import { newLocalId, setLocalRepository, setLocalRepositoryStarting } from "./localRepository";
 import { clearQueue, getQueue } from "./offlineQueue";
 import { setSyncLocalAdminAdapter, SYNC_CONFLICT_ENTITY_TYPES } from "./syncLocalApi";
 import { readNativeNoteSyncReceipt } from "./mobileNoteSyncReceipt";
@@ -694,10 +694,14 @@ async function configureRuntime(): Promise<void> {
     setSyncLocalAdminAdapter(createNativeAdminAdapter(db,engine,repository,ids.profileId,ids.deviceId,serverUrl,attachmentStore,userId));
     const restoreBridge = installMobileLocalFirstBridge(repository,db,userId);
     active = {identity,profileId:ids.profileId,db,engine,restoreBridge,removeListeners};
-    const profile = (await db.query<{ enabled: number }>("SELECT enabled FROM sync_profiles WHERE id=?",[ids.profileId]))[0];
+    const profile = (await db.query<{ enabled: number; synced: number }>(`SELECT enabled,
+      EXISTS(SELECT 1 FROM sync_state WHERE profileId=sync_profiles.id AND lastSequence>0) AS synced
+      FROM sync_profiles WHERE id=?`,[ids.profileId]))[0];
     setMobileSyncEnabled(profile?.enabled === 1);
     removeListeners.push(installMobileSyncRealtime(engine));
     if (profile?.enabled === 1 && !sessionExpired(token)) engine.start();
+    // 登录时界面先出来，列表读的是服务器；本机已经有这个账号的数据就换成读本机，首次同步则等第一页落库。
+    if (profile?.synced) window.dispatchEvent(new CustomEvent(MOBILE_SYNC_APPLIED_EVENT, { detail: { scopeKey: "personal", noteIds: [], deletedNoteIds: [] } }));
     warmAttachments(repository, db);
   } catch (error) {
     for (const remove of removeListeners) await Promise.resolve(remove()).catch(() => undefined);
@@ -710,6 +714,7 @@ function scheduleConfigure(): void {
   lifecycle = lifecycle.then(configureRuntime,configureRuntime).catch((error) => {
     console.error("[mobile-local-first] 初始化失败，已保留原有访问路径",error);
   });
+  setLocalRepositoryStarting(lifecycle);
 }
 
 /** 原生端启动入口。失败时保留既有远端路径，避免阻断登录或首屏。 */

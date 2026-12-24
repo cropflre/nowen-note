@@ -24,6 +24,7 @@ describe("PR #821 Android receipt ACK and in-flight pull regressions", () => {
     const query = vi.fn(async (sql: string) => {
       if (sql.includes("SELECT mutationId,entityType,entityId,operation")) return config.rows ?? [];
       if (sql.includes("SELECT * FROM notes")) return [local];
+      if (sql.includes("SELECT entityType,entityId FROM sync_conflicts")) return config.pending ? [{ entityType: "note", entityId: "note-a" }] : [];
       if (sql.includes("SELECT id FROM sync_conflicts")) return [];
       if (sql.includes("SELECT payload,baseVersion FROM sync_outbox")) return config.pending ? [config.pending] : [];
       if (sql.includes("SELECT value FROM native_runtime_meta")) return config.lastAck ? [{ value: config.lastAck }] : [];

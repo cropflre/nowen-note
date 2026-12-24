@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => {
   const run = vi.fn(async () => undefined);
   const db = {
     close: vi.fn(async () => undefined),
-    query: vi.fn(async () => [{ value: "complete", enabled: 1 }]),
+    query: vi.fn(async (): Promise<unknown[]> => [{ value: "complete", enabled: 1 }]),
     run,
     transaction: vi.fn(async (callback: (tx: { run: typeof run; query: () => Promise<unknown[]> }) => Promise<void>) => callback({ run, query: async () => [{ value: "[]" }] })),
   };
@@ -46,6 +46,7 @@ const mocks = vi.hoisted(() => {
     createMobileSyncEngine: vi.fn(() => engine),
     installMobileLocalFirstBridge: vi.fn(() => vi.fn()),
     setLocalRepository: vi.fn(),
+    setLocalRepositoryStarting: vi.fn(),
     setSyncLocalAdminAdapter: vi.fn(),
     setCurrentUser: vi.fn(),
     setCurrentWorkspace: vi.fn(),
@@ -80,7 +81,9 @@ vi.mock("@/lib/mobileSyncEngine", () => ({ createMobileSyncEngine: mocks.createM
 vi.mock("@/lib/nativeAttachmentStore", () => ({ createNativeAttachmentStore: mocks.createNativeAttachmentStore }));
 vi.mock("@/lib/nativeDatabase", () => ({ openNativeDatabase: mocks.openNativeDatabase }));
 vi.mock("@/lib/nativeLocalRepository", () => ({ createNativeLocalRepository: mocks.createNativeLocalRepository }));
-vi.mock("@/lib/localRepository", () => ({ newLocalId: () => "local-id", setLocalRepository: mocks.setLocalRepository }));
+vi.mock("@/lib/localRepository", () => ({
+  newLocalId: () => "local-id", setLocalRepository: mocks.setLocalRepository, setLocalRepositoryStarting: mocks.setLocalRepositoryStarting,
+}));
 vi.mock("@/lib/offlineQueue", () => ({ clearQueue: vi.fn(), getQueue: vi.fn(() => []) }));
 vi.mock("@/lib/syncLocalApi", () => ({
   setSyncLocalAdminAdapter: mocks.setSyncLocalAdminAdapter,
@@ -89,6 +92,7 @@ vi.mock("@/lib/syncLocalApi", () => ({
 
 import { initializeMobileLocalFirstRuntime } from "@/lib/mobileLocalFirstRuntime";
 import { enterMobileLocalMode } from "@/lib/mobileLocalMode";
+import { MOBILE_SYNC_APPLIED_EVENT } from "@/lib/mobileSyncStatus";
 
 describe("Android 本地优先运行时与离线切换", () => {
   beforeEach(() => {
@@ -218,4 +222,24 @@ describe("Android 本地优先运行时与离线切换", () => {
     expect(localStorage.getItem('nowen-token')).toBe(token);
   });
 
+  it("登录完成后本机已有数据就让列表改读本机，首次同步则等第一页落库再通知", async () => {
+    const applied = vi.fn();
+    window.addEventListener(MOBILE_SYNC_APPLIED_EVENT, applied);
+    const login = async (userId: string, synced: number) => {
+      mocks.db.query.mockImplementation(async () => [{ value: "complete", enabled: 1, synced }]);
+      localStorage.setItem("nowen-token", `header.${btoa(JSON.stringify({ userId }))}.signature`);
+      await initializeMobileLocalFirstRuntime();
+      expect(mocks.openNativeDatabase).toHaveBeenLastCalledWith("android-device-local");
+      expect(mocks.setLocalRepositoryStarting).toHaveBeenLastCalledWith(expect.any(Promise));
+    };
+    try {
+      await login("first-login", 0);
+      expect(applied).not.toHaveBeenCalled();
+      await login("back-again", 1);
+      expect(applied).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(MOBILE_SYNC_APPLIED_EVENT, applied);
+      mocks.db.query.mockImplementation(async () => [{ value: "complete", enabled: 1 }]);
+    }
+  });
 });

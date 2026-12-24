@@ -35,6 +35,7 @@ vi.mock("@capacitor-community/sqlite", () => ({
       },
       run: async (sql:string, values: never[] = []) => ({changes:fixture.raw.prepare(sql).run(...values)}),
       query: async (sql:string, values: never[] = []) => ({values:fixture.raw.prepare(sql).all(...values)}),
+      executeSet: async (set: Array<{statement:string;values:never[]}>) => { for (const {statement,values} of set) fixture.raw.prepare(statement).run(...values); return {}; },
     }; }
   },
 }));

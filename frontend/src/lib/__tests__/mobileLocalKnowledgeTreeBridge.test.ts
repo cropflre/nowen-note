@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { knowledgeTreeApi } from "@/lib/knowledgeTreeApi";
@@ -5,8 +6,10 @@ import { api } from "@/lib/api";
 import { installMobileLocalKnowledgeTreeBridge } from "@/lib/mobileLocalKnowledgeTreeBridge";
 import type { NativeDatabase } from "@/lib/nativeDatabase";
 import type { NativeLocalRepository } from "@/lib/nativeLocalRepository";
+import { unpackTreeSnapshot } from "@/lib/nativeTreeSnapshot";
 import type { NoteListItem, Notebook } from "@/types";
 
+const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const now = "2026-08-27T00:00:00.000Z";
 
 function notebook(input: Partial<Notebook> & Pick<Notebook, "id" | "name">): Notebook {
@@ -155,6 +158,70 @@ describe("mobile local knowledge tree bridge", () => {
     expect(await knowledgeTreeApi.listForWorkspace("personal")).toEqual({ nodes: [remoteNode] });
     expect(remoteList).toHaveBeenCalledTimes(2);
     expect(repository.listNotebooksForWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("目录没变化时不再整份读写离线快照，快照被别处改过或删掉时重新存", async () => {
+    const { repository } = createRepository();
+    const raw = new DatabaseSync(":memory:"), key = "knowledgeTreeSnapshot:v1:personal:0";
+    raw.exec("CREATE TABLE native_runtime_meta (key TEXT PRIMARY KEY,value TEXT NOT NULL,updatedAt TEXT NOT NULL)");
+    const db = {
+      run: vi.fn(async (sql: string, values: string[]) => ({ changes: Number(raw.prepare(sql).run(...values).changes) })),
+      query: vi.fn(async (sql: string, values: string[]) => sql.includes("native_runtime_meta") ? raw.prepare(sql).all(...values) : []),
+    };
+    const wholeReads = () => db.query.mock.calls.filter(([sql, values]) => /SELECT value/.test(sql) && values?.[0] === key).length;
+    const stored = () => raw.prepare("SELECT value,updatedAt FROM native_runtime_meta WHERE key=?").get(key) as { value: string; updatedAt: string };
+    // 超过三百个节点，走按列去重的存法。
+    const nodes = Array.from({ length: 400 }, (_, i) => ({ id: `note:note-${i}`, workspaceId: null, parentId: null, resourceType: "note", resourceId: `note-${i}` })) as never[];
+    let answer = nodes;
+    const remote = vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockImplementation(async () => ({ nodes: answer }));
+    const install = () => { restoreBridge = installMobileLocalKnowledgeTreeBridge(repository, { deviceOnly: false }, db as unknown as NativeDatabase); };
+    install();
+
+    await knowledgeTreeApi.listForWorkspace("personal");
+    expect(unpackTreeSnapshot(stored().value)).toEqual(nodes);
+    expect(db.run).toHaveBeenCalledTimes(1);
+    await knowledgeTreeApi.listForWorkspace("personal");
+    await knowledgeTreeApi.listForWorkspace("personal");
+    expect(db.run).toHaveBeenCalledTimes(1);
+
+    // 重新打开应用后服务器给的是内容相同的新数组：交给 SQLite 比较，不改写，也不把旧快照读回来。
+    raw.prepare("UPDATE native_runtime_meta SET updatedAt='2026-12-01T00:00:00.000Z'").run();
+    answer = structuredClone(nodes);
+    await knowledgeTreeApi.listForWorkspace("personal");
+    await knowledgeTreeApi.listForWorkspace("personal");
+    expect(stored().updatedAt).toBe("2026-12-01T00:00:00.000Z");
+    expect(db.run).toHaveBeenCalledTimes(2);
+    expect(wholeReads()).toBe(0);
+
+    raw.exec("DELETE FROM native_runtime_meta");
+    await knowledgeTreeApi.listForWorkspace("personal");
+    expect(unpackTreeSnapshot(stored().value)).toEqual(nodes);
+    raw.exec("UPDATE native_runtime_meta SET value='[]',updatedAt='2026-12-24T00:00:00.000Z'");
+    await knowledgeTreeApi.listForWorkspace("personal");
+    expect(unpackTreeSnapshot(stored().value)).toEqual(nodes);
+
+    // 断网时从这份快照给出完整目录。
+    remote.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect((await knowledgeTreeApi.listForWorkspace("personal")).nodes).toHaveLength(400);
+  });
+
+  it("核对笔记类型时只看表格这类特殊笔记，之后只看类型变过的，普通笔记不逐篇去查", async () => {
+    const { repository } = createRepository();
+    const backfill = vi.fn<unknown[], Promise<number>>(async () => 0);
+    Object.assign(repository, { backfillRemoteNoteTypes: backfill });
+    const node = (id: string, noteType: string) => ({ id: `note:${id}`, workspaceId: null, parentId: null, resourceType: "note", resourceId: id, noteType });
+    let answer = [node("a", "normal"), node("b", "excel"), node("c", "normal")];
+    vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockImplementation(async () => ({ nodes: answer as never[] }));
+    restoreBridge = installMobileLocalKnowledgeTreeBridge(repository, { deviceOnly: false }, { run: vi.fn(async () => ({ changes: 1 })), query: vi.fn(async () => []) } as unknown as NativeDatabase);
+
+    await knowledgeTreeApi.listForWorkspace("personal");
+    expect(backfill.mock.calls).toEqual([["personal", [{ noteId: "b", noteType: "excel" }]]]);
+    answer = [node("a", "word"), node("b", "normal"), node("c", "normal"), node("d", "normal")];
+    await knowledgeTreeApi.listForWorkspace("personal");
+    expect(backfill.mock.calls[1]).toEqual(["personal", [{ noteId: "a", noteType: "word" }, { noteId: "b", noteType: "normal" }]]);
+    answer = structuredClone(answer);
+    await knowledgeTreeApi.listForWorkspace("personal");
+    expect(backfill).toHaveBeenCalledTimes(2);
   });
 
   it("keeps offline snapshots isolated by workspace and refuses locally revoked access", async () => {
@@ -391,7 +458,11 @@ describe("服务器没有回应时先用手机里的目录", () => {
     const db = {
       run: vi.fn(async (sql: string, values: unknown[]) => {
         if (sql.includes("UPDATE sync_workspace_scopes")) access.status = "access_revoked";
-        else { writes.push(String(values[0])); metadata.set(String(values[0]), String(values[1])); }
+        else {
+          const [id, value] = values.map(String);
+          if (metadata.get(id) === value) return { changes: 0 };
+          writes.push(id); metadata.set(id, value);
+        }
         return { changes: 1 };
       }),
       query: vi.fn(async (sql: string, values: unknown[] = []) => {

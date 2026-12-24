@@ -18,6 +18,7 @@ import { isEncryptedNoteFormat, validateEncryptedNoteWrite } from "./encryptedNo
 import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "./rootDocumentCreatePolicy";
 import { listNativePersonalTreeFolderDrafts, listNativePersonalTreeOverrides, writeNativePersonalTreeFolder, writeNativePersonalTreeMoves, type NativeTreeMove } from "./nativePersonalTreeWrites";
 import { forgetLegacyFavorites } from "./nativeLegacyFavorites";
+import { unpackTreeSnapshot } from "./nativeTreeSnapshot";
 import { nativeTreeLifecycleOverrides, writeNativePersonalTreeLifecycle } from "./nativePersonalTreeTrash";
 
 type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment" | "task";
@@ -189,21 +190,29 @@ export class NativeLocalRepository implements LocalRepository {
       .map((item) => ({ noteId: item.noteId, noteType: item.noteType as NonNullable<Note["noteType"]> }));
     if (!valid.length) return 0;
     const { scopeKey } = this.scopeFromWorkspace(workspaceId);
-    return this.db.transaction(async (tx) => {
-      let updated = 0;
-      for (const item of valid) {
-        const res = await tx.run(
-          "UPDATE notes SET noteType=? WHERE scopeKey=? AND id=? AND noteType<>?",
-          [item.noteType, scopeKey, item.noteId, item.noteType],
-        );
-        updated += res.changes;
-      }
-      return updated;
-    });
+    // 每次读目录都会走到这里。先比对，只改真正不同的：逐篇去更新时，一千多篇笔记就能把本机库占住一分钟以上。
+    const wrong = await this.db.query<{ id: string; noteType: string }>(
+      "SELECT n.id,j.value AS noteType FROM json_each(?) j JOIN notes n ON n.scopeKey=? AND n.id=j.key WHERE n.noteType<>j.value",
+      [JSON.stringify(Object.fromEntries(valid.map((item) => [item.noteId, item.noteType]))), scopeKey]);
+    if (!wrong.length) return 0;
+    return (await this.db.run(
+      "UPDATE notes SET noteType=j.value FROM json_each(?) j WHERE notes.scopeKey=? AND notes.id=j.key AND notes.noteType<>j.value",
+      [JSON.stringify(Object.fromEntries(wrong.map((row) => [row.id, row.noteType]))), scopeKey])).changes;
   }
 
-  /** 启动时用已缓存的服务端目录快照回补升级前落库的 noteType，离线也能直接识别 Excel/表格。 */
+  /**
+   * 升级后第一次启动时，用已缓存的服务端目录快照回补升级前落库的 noteType，离线也能直接识别 Excel/表格。
+   * 快照很大（万篇笔记时十几 MB），只做这一次；之后同步和读目录都会带上类型。
+   */
   async backfillNoteTypesFromCachedTreeSnapshots(): Promise<number> {
+    const done = "noteTypeSnapshotBackfill:v1";
+    if ((await this.db.query("SELECT 1 FROM native_runtime_meta WHERE key=?", [done])).length) return 0;
+    const total = await this.readNoteTypesFromCachedTreeSnapshots();
+    await this.db.run("INSERT INTO native_runtime_meta (key,value,updatedAt) VALUES (?,'1',?) ON CONFLICT(key) DO NOTHING", [done, new Date().toISOString()]);
+    return total;
+  }
+
+  private async readNoteTypesFromCachedTreeSnapshots(): Promise<number> {
     const rows = await this.db.query<{ key: string; value: string }>(
       "SELECT key, value FROM native_runtime_meta WHERE key LIKE 'knowledgeTreeSnapshot:v1:%'",
     );
@@ -215,7 +224,7 @@ export class NativeLocalRepository implements LocalRepository {
       const scopePart = match[1];
       const workspaceId = scopePart.startsWith("workspace:") ? scopePart.slice("workspace:".length) : "personal";
       try {
-        const nodes = JSON.parse(row.value) as Array<{ resourceType?: unknown; resourceId?: unknown; noteType?: unknown }>;
+        const nodes = unpackTreeSnapshot(row.value) as Array<{ resourceType?: unknown; resourceId?: unknown; noteType?: unknown }>;
         if (!Array.isArray(nodes)) continue;
         const special = nodes
           .filter((node) => node?.resourceType === "note" && typeof node.resourceId === "string" && typeof node.noteType === "string" && node.noteType !== "normal")
