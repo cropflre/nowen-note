@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import "@/components/center-playful.css";
 import { AnimatePresence, motion } from "framer-motion";
 import { Eye, EyeOff, Info, Loader2, Lock, Mail, User } from "lucide-react";
 import { ChevronDown, ChevronRight, HardDrive } from "lucide-react";
 import LanguageSelect from "@/components/LanguageSelect";
+import defaultAppIcon from "@/assets/nowen-note-icon.svg";
 import { useTranslation } from "react-i18next";
 import {
   clearServerUrl,
@@ -135,6 +137,10 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   const [isAuthorizingUgreen, setIsAuthorizingUgreen] = useState(false);
   const [failure, setFailure] = useState<{ message: string; action?: FailureAction } | null>(null);
   const error = failure?.message ?? "";
+  const [shakeTick, setShakeTick] = useState(0);
+  useEffect(() => {
+    if (error) setShakeTick((n) => n + 1);
+  }, [error]);
   const setError = useCallback((message: string, action?: FailureAction) => {
     setFailure(message ? { message, action } : null);
   }, []);
@@ -829,10 +835,10 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
         paddingBottom: `calc(var(--safe-area-bottom) + ${keyboardHeight}px)`,
       }}
     >
-      {/* NOWEN Deep Space / Solar Clarity 极光氛围层（移动端静态轻量） */}
+      {/* NOWEN Deep Space / Solar Clarity 极光氛围层（移动端静态轻量，桌面慢呼吸漂浮） */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-        <div className="absolute -top-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-indigo-400/18 blur-3xl dark:bg-indigo-500/22 md:h-[36rem] md:w-[36rem]" />
-        <div className="absolute -bottom-44 -right-28 h-[26rem] w-[26rem] rounded-full bg-sky-400/16 blur-3xl dark:bg-cyan-500/18 md:h-[34rem] md:w-[34rem]" />
+        <div className="nowen-center-aurora-orb absolute -top-40 -left-32 h-[28rem] w-[28rem] rounded-full blur-3xl md:h-[36rem] md:w-[36rem]" />
+        <div className="nowen-center-aurora-orb absolute -bottom-44 -right-28 h-[26rem] w-[26rem] rounded-full blur-3xl md:h-[34rem] md:w-[34rem]" style={{ animationDelay: "5s" }} />
         <div className="hidden md:block absolute top-1/3 right-1/4 h-72 w-72 rounded-full bg-fuchsia-400/10 blur-3xl dark:bg-violet-500/14" />
       </div>
 
@@ -867,14 +873,14 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
                     className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-inset ring-white/40 shadow-[0_3px_0_rgba(15,23,42,0.12),0_12px_24px_-8px_rgba(32,103,230,0.42)] dark:ring-white/15 dark:shadow-[0_3px_0_rgba(0,0,0,0.5),0_12px_26px_-8px_rgba(32,103,230,0.48)]"
                   >
                     <img
-                      src={siteConfig.favicon || "./nowen-note-icon.svg"}
+                      src={siteConfig.favicon || defaultAppIcon}
                       alt={brandTitle}
                       className="h-full w-full object-cover"
                       onError={(event) => {
                         const img = event.currentTarget;
                         if (!img.dataset.fallbackApplied) {
                           img.dataset.fallbackApplied = "1";
-                          img.src = "./nowen-note-icon.svg";
+                          img.src = defaultAppIcon;
                         }
                       }}
                     />
@@ -1043,7 +1049,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
           </AnimatePresence>
 
           {(isTwoFactorStep || showServerLogin || isLocalPasswordLogin) && (
-          <form ref={formRef} onSubmit={isTwoFactorStep ? handleTwoFactorSubmit : handleSubmit} className="space-y-4">
+          <form ref={formRef} onSubmit={isTwoFactorStep ? handleTwoFactorSubmit : handleSubmit} className={`space-y-4 ${shakeTick > 0 && error ? "nowen-center-shake" : ""}`}>
             {isTwoFactorStep ? (
               <>
                 <div className="space-y-1.5">

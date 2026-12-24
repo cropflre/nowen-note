@@ -199,6 +199,38 @@
 .nowen-perm-details .nowen-perm-caret { transition: transform 200ms var(--motion-ease-enter); }
 .nowen-perm-details[open] .nowen-perm-caret { transform: rotate(90deg); }
 
+/* 表单校验失败克制摇头 */
+@keyframes nowen-perm-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+  88% { transform: translateX(3px); }
+}
+
+.nowen-perm-shake {
+  animation: nowen-perm-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* 图标选择器格子：悬停果冻轻放大微倾 */
+.nowen-emoji-cell {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-emoji-cell:hover:not(:disabled) {
+    transform: translateY(-2px) scale(1.12) rotate(-6deg);
+  }
+}
+
+.nowen-emoji-cell:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nowen-perm-backdrop,
   .nowen-perm-panel,
@@ -207,6 +239,7 @@
   .nowen-perm-row,
   .nowen-perm-scene-bob,
   .nowen-perm-scene-star,
+  .nowen-perm-shake,
   .nowen-perm-header:hover .nowen-perm-emblem {
     animation: none !important;
   }
@@ -217,6 +250,8 @@
   .nowen-perm-pill:active,
   .nowen-perm-close:hover,
   .nowen-perm-close:active,
+  .nowen-emoji-cell:hover,
+  .nowen-emoji-cell:active,
   .nowen-perm-card:hover .nowen-perm-nudge,
   .nowen-perm-card:hover .nowen-perm-tilt,
   .nowen-perm-pill:hover .nowen-perm-tilt {

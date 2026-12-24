@@ -7,6 +7,7 @@ import { toast } from "@/lib/toast";
 import { isImageIcon } from "@/lib/iconValue";
 import { getCachedNoteIcon, refreshNoteIcons, setNoteIcon } from "@/lib/noteIcons";
 import { ALL_NOTE_ICONS, getVirtualIconRows, searchNoteIcons } from "@/lib/noteIconRegistry";
+import "@/components/permission-dialog-playful.css";
 
 const PRESET_ICONS = [
   "📝", "📌", "📚", "💡", "✅", "⭐", "🔥", "🎯",
@@ -132,40 +133,53 @@ export default function NoteIconPickerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={saving ? undefined : onClose} />
+    <div className="nowen-perm-backdrop fixed inset-0 z-[110] flex items-end justify-center sm:items-center sm:p-4">
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={saving ? undefined : onClose} />
       <form
+        role="dialog"
+        aria-modal="true"
         onSubmit={(event) => {
           event.preventDefault();
           if (!loading && !saving && !locked && !invalid && !unchanged) {
             void persist(normalizedIcon);
           }
         }}
-        className="relative w-full max-w-[460px] overflow-hidden rounded-xl border border-app-border bg-app-elevated shadow-2xl"
+        className="nowen-perm-panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-app-border sm:max-h-[90vh] sm:max-w-[480px] sm:rounded-3xl"
       >
-        <div className="flex items-center justify-between border-b border-app-border px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <SmilePlus size={16} className="shrink-0 text-accent-primary" />
+        <div className="nowen-perm-header flex shrink-0 items-center justify-between px-5 pb-3 pt-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              key={normalizedIcon || "empty"}
+              className="nowen-perm-emblem nowen-perm-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-xl text-accent-primary"
+            >
+              {imageIcon ? (
+                <img src={normalizedIcon} alt="" className="h-6 w-6 object-contain" draggable={false} />
+              ) : normalizedIcon ? (
+                normalizedIcon
+              ) : (
+                <SmilePlus size={19} />
+              )}
+            </span>
             <div className="min-w-0">
-              <div className="truncate text-sm font-medium text-tx-primary">{copy.title}</div>
-              <div className="mt-0.5 truncate text-[11px] text-tx-tertiary">{copy.subtitle}</div>
+              <div className="truncate text-base font-semibold text-tx-primary">{copy.title}</div>
+              <div className="mt-0.5 truncate text-xs text-tx-tertiary">{copy.subtitle}</div>
             </div>
           </div>
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="rounded-md p-1 text-tx-tertiary hover:bg-app-hover disabled:opacity-40"
+            className="nowen-perm-close rounded-full p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
             aria-label={copy.cancel}
           >
-            <X size={16} />
+            <X size={17} />
           </button>
         </div>
 
-        <div className="space-y-4 px-4 py-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 pt-1">
           {imageIcon && (
-            <div className="flex items-center gap-3 rounded-xl border border-accent-primary/20 bg-accent-primary/[0.06] p-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-app-border bg-app-bg">
+            <div className="flex items-center gap-3 rounded-2xl border border-accent-primary/20 bg-accent-primary/[0.06] p-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-app-border bg-app-bg">
                 <img src={normalizedIcon} alt="" className="h-8 w-8 object-contain" draggable={false} />
               </div>
               <div className="min-w-0 flex-1">
@@ -178,8 +192,8 @@ export default function NoteIconPickerModal({
             </div>
           )}
 
-          <div className="text-xs font-medium text-tx-secondary">{copy.common}</div>
-          <div className="grid grid-cols-8 gap-2 sm:grid-cols-10">
+          <div className="text-xs font-medium text-tx-tertiary">{copy.common}</div>
+          <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-10">
             {PRESET_ICONS.map((preset) => {
               const selected = normalizedIcon === preset;
               return (
@@ -191,9 +205,9 @@ export default function NoteIconPickerModal({
                     setIcon(preset);
                     setError("");
                   }}
-                  className={`flex aspect-square items-center justify-center rounded-lg border text-xl transition-colors ${selected
-                    ? "border-accent-primary bg-accent-primary/10"
-                    : "border-app-border bg-app-bg hover:border-accent-primary/40 hover:bg-app-hover"}`}
+                  className={`nowen-emoji-cell flex aspect-square items-center justify-center rounded-xl border text-xl ${selected
+                    ? "border-accent-primary bg-accent-primary/12 shadow-sm"
+                    : "border-app-border/70 bg-app-bg/70 hover:border-accent-primary/40 hover:bg-app-hover"}`}
                   aria-pressed={selected}
                 >
                   {preset}
@@ -204,10 +218,10 @@ export default function NoteIconPickerModal({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-tx-secondary">
-                {copy.allIcons} · {filteredIcons.length}/{ALL_NOTE_ICONS.length}
+              <span className="text-xs font-medium text-tx-tertiary">
+                {copy.allIcons} · <span className="font-mono tabular-nums">{filteredIcons.length}/{ALL_NOTE_ICONS.length}</span>
               </span>
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-app-border bg-app-bg px-2.5 py-1.5 sm:max-w-[270px]">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-app-border bg-app-bg px-3 py-1.5 sm:max-w-[260px]">
                 <Search size={13} className="shrink-0 text-tx-tertiary" />
                 <input
                   type="search"
@@ -225,7 +239,7 @@ export default function NoteIconPickerModal({
             </div>
             <div
               ref={iconScrollRef}
-              className="h-56 overflow-y-auto overscroll-contain rounded-lg border border-app-border bg-app-bg"
+              className="h-52 overflow-y-auto overscroll-contain rounded-2xl border border-app-border bg-app-bg/70"
               onScroll={(event) => setIconScrollTop(event.currentTarget.scrollTop)}
               data-note-icon-browser=""
             >
@@ -253,8 +267,8 @@ export default function NoteIconPickerModal({
                                 setIcon(preset);
                                 setError("");
                               }}
-                              className={`m-0.5 flex items-center justify-center rounded-md border text-xl transition-colors ${selected
-                                ? "border-accent-primary bg-accent-primary/10"
+                              className={`nowen-emoji-cell m-0.5 flex items-center justify-center rounded-xl border text-xl ${selected
+                                ? "border-accent-primary bg-accent-primary/12"
                                 : "border-transparent hover:border-app-border hover:bg-app-hover"}`}
                               aria-label={preset}
                               aria-pressed={selected}
@@ -271,9 +285,8 @@ export default function NoteIconPickerModal({
             </div>
           </div>
 
-
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-tx-secondary">{copy.custom}</span>
+            <span className="text-xs font-medium text-tx-tertiary">{copy.custom}</span>
             <input
               ref={inputRef}
               type="text"
@@ -284,7 +297,7 @@ export default function NoteIconPickerModal({
                 if (error) setError("");
               }}
               placeholder={copy.placeholder}
-              className="w-full rounded-lg border border-app-border bg-app-bg px-3 py-2 text-lg text-tx-primary outline-none transition-colors placeholder:text-sm placeholder:text-tx-tertiary focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-xl border border-app-border bg-app-bg px-3.5 py-2 text-lg text-tx-primary outline-none transition-colors placeholder:text-sm placeholder:text-tx-tertiary focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
             />
           </label>
 
@@ -293,27 +306,27 @@ export default function NoteIconPickerModal({
           {error && <p className="text-xs text-red-500">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-between border-t border-app-border px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-t border-app-border/75 bg-app-hover/20 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             disabled={loading || saving || locked || !originalIcon}
             onClick={() => void persist("")}
-            className="text-red-500 hover:text-red-600"
+            className="nowen-perm-pill rounded-full text-red-500 hover:bg-red-500/10 hover:text-red-600"
           >
             <Trash2 size={14} className="mr-1.5" />
             {copy.remove}
           </Button>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={saving}>
+            <Button type="button" variant="outline" size="sm" className="nowen-perm-pill rounded-full px-4" onClick={onClose} disabled={saving}>
               {copy.cancel}
             </Button>
             <Button
               type="submit"
               size="sm"
               disabled={loading || saving || locked || invalid || unchanged}
-              className="bg-accent-primary text-white hover:bg-accent-primary/90 disabled:opacity-40"
+              className="nowen-perm-pill rounded-full bg-accent-primary px-4 text-white hover:bg-accent-primary/90 disabled:opacity-40"
             >
               {saving ? copy.saving : copy.save}
             </Button>

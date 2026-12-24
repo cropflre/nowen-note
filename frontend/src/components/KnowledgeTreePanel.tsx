@@ -7,6 +7,7 @@ import {
   ChevronsDown,
   ChevronsUp,
   CircleAlert,
+  CornerLeftUp,
   FileCode,
   FileText,
   FileType2,
@@ -1270,16 +1271,36 @@ export function KnowledgeTreePanel({
       const choice = await choose({
         title: t("knowledgeTreeUi.deleteNode"),
         description: t("knowledgeTreeUi.deleteNodeHint", { title: node.title }),
+        hint: t("knowledgeTreeUi.restoreLater"),
+        icon: <Trash2 size={19} />,
         danger: true,
         choices: [
-          { value: "subtree", label: t("knowledgeTreeUi.deleteSubtree"), variant: "destructive" },
-          { value: "promote", label: t("knowledgeTreeUi.deletePromote"), variant: "outline" },
+          {
+            value: "subtree",
+            label: t("knowledgeTreeUi.deleteSubtree"),
+            description: t("knowledgeTreeUi.trashContents"),
+            icon: <Trash2 size={17} />,
+            variant: "destructive",
+          },
+          {
+            value: "promote",
+            label: t("knowledgeTreeUi.deletePromote"),
+            icon: <CornerLeftUp size={17} />,
+            variant: "outline",
+          },
         ],
       });
       if (choice !== "subtree" && choice !== "promote") return;
       mode = choice;
     } else {
-      const ok = await confirm({ title: t("knowledgeTreeUi.trashConfirm"), description: node.title, danger: true, confirmText: t("common.delete") });
+      const ok = await confirm({
+        title: t("knowledgeTreeUi.trashConfirm"),
+        description: node.title,
+        hint: t("knowledgeTreeUi.restoreLater"),
+        icon: <Trash2 size={19} />,
+        danger: true,
+        confirmText: t("common.delete"),
+      });
       if (!ok) return;
     }
     try {

@@ -1,0 +1,144 @@
+/*
+ * 全局确认 / 输入 / 选择弹窗灵动层（nowen-ui）
+ * - 只动画 transform / opacity / color / box-shadow
+ * - 危险确认保持诚实清晰，灵动感集中在触感反馈、图标微动作与选择卡片
+ * - prefers-reduced-motion 下关闭全部位移与摇晃动画
+ */
+
+@keyframes nowen-confirm-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  28% { transform: rotate(-10deg) scale(1.06); }
+  65% { transform: rotate(7deg) scale(1.04); }
+}
+
+@keyframes nowen-confirm-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+  88% { transform: translateX(3px); }
+}
+
+@keyframes nowen-confirm-pop {
+  0% { opacity: 0; transform: scale(0.75); }
+  70% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.nowen-confirm-panel {
+  box-shadow: var(--shadow-dialog);
+  background:
+    radial-gradient(420px circle at 0% 0%, color-mix(in srgb, var(--color-accent-primary) 7%, transparent), transparent 62%),
+    var(--color-surface);
+}
+
+.nowen-confirm-panel--danger {
+  background:
+    radial-gradient(420px circle at 0% 0%, color-mix(in srgb, #ef4444 9%, transparent), transparent 62%),
+    var(--color-surface);
+}
+
+.nowen-confirm-emblem {
+  animation: nowen-confirm-pop 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 2px 0 0 rgba(15, 23, 42, 0.08),
+    0 6px 14px -6px rgba(15, 23, 42, 0.22);
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dark .nowen-confirm-emblem {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 0 0 rgba(0, 0, 0, 0.45),
+    0 8px 18px -8px rgba(0, 0, 0, 0.55);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-confirm-header:hover .nowen-confirm-emblem {
+    animation: nowen-confirm-wiggle 480ms ease-in-out;
+  }
+}
+
+.nowen-confirm-close {
+  transition:
+    transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color var(--motion-duration-fast) ease,
+    color var(--motion-duration-fast) ease;
+}
+
+.nowen-confirm-close:hover { transform: rotate(90deg); }
+.nowen-confirm-close:active { transform: rotate(90deg) scale(0.9); }
+
+/* 灵动选择卡片 */
+.nowen-choice-card {
+  transition:
+    transform 200ms cubic-bezier(0.22, 1.35, 0.36, 1),
+    box-shadow 200ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.nowen-choice-card .nowen-choice-icon,
+.nowen-choice-card .nowen-choice-arrow {
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-choice-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--color-accent-primary) 50%, transparent);
+  }
+
+  .nowen-choice-card--danger:hover {
+    box-shadow: 0 10px 24px -14px rgba(239, 68, 68, 0.42);
+  }
+
+  .nowen-choice-card:hover .nowen-choice-icon {
+    transform: translateY(-1px) rotate(-8deg) scale(1.08);
+  }
+
+  .nowen-choice-card:hover .nowen-choice-arrow {
+    transform: translateX(3px);
+  }
+}
+
+.nowen-choice-card:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* 按钮按压微弹 */
+.nowen-confirm-btn {
+  transition:
+    transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    border-color 150ms ease;
+}
+
+.nowen-confirm-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.nowen-confirm-btn:active:not(:disabled) { transform: scale(0.96); }
+
+/* 输入校验失败克制摇头 */
+.nowen-confirm-shake {
+  animation: nowen-confirm-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nowen-confirm-emblem,
+  .nowen-confirm-shake,
+  .nowen-confirm-header:hover .nowen-confirm-emblem {
+    animation: none !important;
+  }
+
+  .nowen-confirm-close:hover,
+  .nowen-confirm-close:active,
+  .nowen-choice-card:hover,
+  .nowen-choice-card:active,
+  .nowen-choice-card:hover .nowen-choice-icon,
+  .nowen-choice-card:hover .nowen-choice-arrow,
+  .nowen-confirm-btn:hover,
+  .nowen-confirm-btn:active {
+    transform: none !important;
+  }
+}

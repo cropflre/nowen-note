@@ -7,6 +7,7 @@ import { Activity, Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, 
 import PluginManagementPanel from "@/components/PluginManagementPanel";
 import LanguageSelect from "@/components/LanguageSelect";
 import { useTranslation } from "react-i18next";
+import defaultAppIcon from "@/assets/nowen-note-icon.svg";
 import { Browser } from "@capacitor/browser";
 import wechatSponsorQr from "@/assets/sponsor/weixin.jpg";
 import alipaySponsorQr from "@/assets/sponsor/zhifubao.png";
@@ -580,7 +581,7 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
               )}
             >
               <img
-                src="/nowen-note-icon.svg"
+                src={defaultAppIcon}
                 alt={t('about.appName')}
                 className="h-16 w-16 rounded-2xl"
                 draggable={false}
