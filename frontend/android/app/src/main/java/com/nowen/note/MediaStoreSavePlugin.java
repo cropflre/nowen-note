@@ -3,9 +3,12 @@ package com.nowen.note;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -35,6 +38,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -294,14 +298,33 @@ public class MediaStoreSavePlugin extends Plugin {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(Uri.parse(rawUri), mimeType);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getActivity().startActivity(openWithOtherApp(intent));
             JSObject result = new JSObject();
             result.put("success", true);
             call.resolve(result);
+        } catch (ActivityNotFoundException error) {
+            rejectFileError(call, error);
         } catch (Exception error) {
             call.reject(getContext().getString(R.string.media_open_failed, error.getMessage()), error);
         }
+    }
+
+    /** 本应用为了导入也登记了“打开文件”。不排除自己的话，点“用其他应用打开”会又回到自己的导入界面。 */
+    private Intent openWithOtherApp(Intent intent) {
+        String own = getContext().getPackageName();
+        List<String> packages = new ArrayList<>();
+        for (ResolveInfo app : getContext().getPackageManager().queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
+            packages.add(app.activityInfo.packageName);
+        }
+        if (!hasOtherApp(own, packages)) throw new ActivityNotFoundException();
+        return Intent.createChooser(intent, null)
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(getContext(), MainActivity.class) });
+    }
+
+    static boolean hasOtherApp(String own, List<String> packages) {
+        for (String name : packages) if (!own.equals(name)) return true;
+        return false;
     }
 
     private static final ExecutorService FILE_EXECUTOR = Executors.newCachedThreadPool();
@@ -463,7 +486,7 @@ public class MediaStoreSavePlugin extends Plugin {
                 File copy = folder;
                 getActivity().runOnUiThread(() -> {
                     try {
-                        getActivity().startActivity(Intent.ACTION_SEND.equals(action) ? Intent.createChooser(intent, fileName) : intent);
+                        getActivity().startActivity(Intent.ACTION_SEND.equals(action) ? Intent.createChooser(intent, fileName) : openWithOtherApp(intent));
                         JSObject result = new JSObject();
                         result.put("success", true);
                         call.resolve(result);
