@@ -374,6 +374,27 @@ test("DCC-005: a larger page of notes compiles no extra statements, and one fail
   assert.equal(cost("大批量", 40), cost("小批量", 2));
   assert.equal(found("大批量正文"), 40);
 
+  // A cached guard must still bind the current row and owner, and reject a foreign ID
+  // after successful rows were applied in the same page. No content or FTS changes may survive.
+  const foreignOwner = "foreign-local-owner";
+  local.prepare("INSERT INTO users (id, username, passwordHash) VALUES (?, ?, ?)").run(foreignOwner, foreignOwner, "x");
+  local.prepare("INSERT INTO notebooks (id, userId, name) VALUES (?, ?, ?)").run("foreign-local-book", foreignOwner, "foreign");
+  const { runChangeFeedSuppressed } = await import("../src/sync/suppression");
+  // This represents an already synced foreign row, not a competing pending local edit.
+  local.transaction(() => runChangeFeedSuppressed(local, () => {
+    local.prepare("INSERT INTO notes (id, userId, notebookId, title, content, contentText, contentFormat) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run("foreign-local-note", foreignOwner, "foreign-local-book", "foreign", "foreign content", "foreign content", "markdown");
+  }))();
+  assert.equal(count(local, "SELECT COUNT(*) AS c FROM sync_outbox WHERE entityId = ?", "foreign-local-note"), 0);
+  const foreignBefore = local.prepare("SELECT * FROM notes WHERE id = ?").get("foreign-local-note");
+  const collision = { ...page("scope-collision", 1)[0], entityId: "foreign-local-note" };
+  assert.throws(() => applyRemoteChanges(local, [...page("scope-collision", 2), collision], options),
+    (error: unknown) => (error as { code?: string; diagnostic?: { reason?: string } }).code === "DATA_STRUCTURE"
+      && (error as { diagnostic?: { reason?: string } }).diagnostic?.reason === "WORKSPACE_TRANSFER_PARTIAL_PROOF");
+  assert.deepEqual(local.prepare("SELECT * FROM notes WHERE id = ?").get("foreign-local-note"), foreignBefore);
+  assert.equal(count(local, "SELECT COUNT(*) AS c FROM notes WHERE id LIKE ?", "scope-collision-%"), 0);
+  assert.equal(found("scope-collision正文"), 0);
+
   assert.throws(() => applyRemoteChanges(local, [...page("半途失败", 3), ...page("缺目录", 1, "no-such-folder")], options));
   assert.equal(count(local, "SELECT COUNT(*) AS c FROM notes WHERE id LIKE '半途失败%'"), 0);
   assert.equal(found("半途失败正文"), 0);

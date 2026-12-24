@@ -190,7 +190,8 @@ function localTagWithSameName(
 function requireReplicaRowScope(db:Database.Database,table:"tags"|"notes"|"attachments",item:RemoteEntityPayload,options:ApplyLocalOptions):void {
   if (item.operation!=="upsert") return;
   const workspaceId=options.workspaceId??null;
-  if(db.prepare(`SELECT 1 FROM ${table} WHERE id=? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId=?))`)
+  // Table is a closed union; the scope predicate remains parameterized and is checked for every row.
+  if(prepareCached(db, `SELECT 1 FROM ${table} WHERE id=? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId=?))`)
     .get(item.entityId,workspaceId,workspaceId,options.userId)) {
     throw new SyncError("DATA_STRUCTURE","同步记录的已有作用域与远端不一致，原数据及游标已保留",{
       step:"workspace.owner-transfer",entityType:item.entityType,entityId:redactEntityId(item.entityId),reason:"WORKSPACE_TRANSFER_PARTIAL_PROOF",
@@ -349,7 +350,7 @@ function applyFavoriteLocal(db: Database.Database, item: RemoteEntityPayload, op
     db.prepare("DELETE FROM favorites WHERE userId = ? AND noteId = ? AND workspaceId IS ?").run(userId, noteId,workspaceId);
     return;
   }
-  if(db.prepare("SELECT 1 FROM favorites WHERE userId=? AND noteId=? AND workspaceId IS NOT ?").get(userId,noteId,workspaceId)) {
+  if(prepareCached(db, "SELECT 1 FROM favorites WHERE userId=? AND noteId=? AND workspaceId IS NOT ?").get(userId,noteId,workspaceId)) {
     throw new SyncError("DATA_STRUCTURE","收藏已存在于另一作用域，未执行迁移",{step:"workspace.owner-transfer",entityType:"favorite",entityId:redactEntityId(item.entityId),reason:"WORKSPACE_TRANSFER_PARTIAL_PROOF"});
   }
   if (!db.prepare("SELECT 1 FROM notes WHERE id = ? AND workspaceId IS ?").get(noteId,workspaceId)) return;
