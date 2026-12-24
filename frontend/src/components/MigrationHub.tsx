@@ -13,6 +13,7 @@ import { openAIMemory } from "@/lib/aiMemory";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import {
+  containsNowenPackage,
   IMPORT_ACCEPT, MIGRATION_UPLOAD_LIMIT_MB, filesFromInput, formatUploadLimit, importErrorKind, importPhase, importRisks, packageImport, planImport, warningText,
   type ImportErrorKind, type ImportFile,
 } from "@/lib/smartImport";
@@ -162,6 +163,7 @@ export default function MigrationHub({ workspaceId, disabled, localOnly = false,
     if (!resumeId && !asNotes) {
       const chat = await detectAIChatExport(files);
       if (chat) { if (current()) { setProblem(null); setChatExport({ ...chat, files }); } return; }
+      if (await containsNowenPackage(files)) { if (current()) setProblem("nowen-package"); return; }
     }
     const plan = planImport(files, t("migration.defaultName"), { maxUploadBytes });
     if (!plan.ok) {
@@ -481,7 +483,7 @@ export default function MigrationHub({ workspaceId, disabled, localOnly = false,
     </>}
     {job && (phase === "failed" || phase === "cancelled" || phase === "undone") && <>
       <h5 className="text-base font-semibold text-tx-primary">{t(`migration.smart.${phase}Title`)}</h5>
-      {phase === "failed" && job.error && <p role="alert" className="text-sm text-tx-secondary">{t(`migration.smart.errors.${importErrorKind(job.error)}`)}</p>}
+      {phase === "failed" && job.error && <p role="alert" className="text-sm text-tx-secondary">{t(`migration.smart.errors.${importErrorKind(job.error)}`, { limit: maxUploadLabel })}</p>}
       <div className="flex flex-wrap gap-2">
         {phase === "failed" && job.counts.failed > 0 && <Button type="button" disabled={busy || !available} onClick={() => void run(() => migrationApi.retry(job.id))}>{t("migration.smart.retryFailed")}</Button>}
         {job.rootNotebookId && job.counts.imported > 0 && phase !== "undone" && <Button type="button" variant="outline" onClick={() => openNotes(job)}>{t("migration.smart.viewNotes")}</Button>}

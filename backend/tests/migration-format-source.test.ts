@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import JSZip from "jszip";
 import { MIGRATION_LIMITS, nmfNoteSchema, nmfManifestSchema } from "../src/services/migrationFormat";
-import { stageMigrationFile } from "../src/services/migrationSourceAdapter";
+import { extractArchive, stageMigrationFile } from "../src/services/migrationSourceAdapter";
 
 const source = { platform: "files", exportId: "export-1" };
 const logical = { schemaVersion: 1, source: { ...source, sourceId: "note-1" }, title: "Title", contentFormat: "markdown", content: "# Test" };
@@ -57,6 +57,44 @@ test("Markdown + local images ZIP produces stable NMF paths, hashes, directories
     notes.length = 0;
     await stageMigrationFile(input);
     assert.equal(JSON.stringify(notes), first, "restarting scan must not change item identities");
+  });
+});
+
+test("an attachment above the size limit is left out and named, everything else is still imported", async () => {
+  const large = Buffer.alloc(MIGRATION_LIMITS.assetBytes + 1);
+  const zip = new JSZip();
+  zip.file("Trip/a.md", "# Trip\n![Photo](photo.png)\n[Film](film.mp4)");
+  zip.file("Trip/photo.png", png);
+  zip.file("Trip/film.mp4", large, { compression: "STORE" });
+  zip.file(".obsidian/cache.bin", large, { compression: "STORE" });
+  await withArchive(zip, async (input, notes) => {
+    const { warnings } = await stageMigrationFile(input);
+    assert.equal(notes.length, 1);
+    assert.deepEqual(notes[0].attachments.map((asset: { originalPath: string }) => asset.originalPath), ["photo.png"]);
+    assert.match(notes[0].content, /\(film\.mp4\)/, "the original link stays in the note");
+    const reported = warnings.filter((warning) => warning.startsWith("OVERSIZED_ASSETS_SKIPPED"));
+    assert.equal(reported.length, 1);
+    assert.match(reported[0], /64 MB.*Trip\/film\.mp4/);
+    assert.equal(warnings.some((warning) => warning.startsWith("UNRESOLVED")), false, "the film is not reported a second time as missing");
+    assert.doesNotMatch(reported[0], /cache\.bin/, "files that are never imported are not reported");
+    assert.equal(fs.existsSync(path.join(path.dirname(input.filePath), "extracted", "Trip", "film.mp4")), false, "it must not take up disk space");
+  });
+});
+
+test("archives that promise complete contents are refused as a whole when a file is too large", async () => {
+  const large = Buffer.alloc(MIGRATION_LIMITS.assetBytes + 1);
+  const zip = new JSZip();
+  zip.file("manifest.json", JSON.stringify({ format: "nowen-migration", schemaVersion: 1, source, notes: [] }));
+  zip.file("assets/film.mp4", large, { compression: "STORE" });
+  await withArchive(zip, async (input) => {
+    await assert.rejects(stageMigrationFile(input), { code: "MIGRATION_ARCHIVE_LIMIT" });
+    // Other callers (AI conversation imports) keep the strict limit.
+    await assert.rejects(extractArchive(input.filePath, path.join(input.jobDir, "other"), Number.MAX_SAFE_INTEGER), { code: "MIGRATION_ARCHIVE_LIMIT" });
+  });
+  // Nowen's own exports have an import of their own without this limit, so they are still sent there.
+  zip.file("manifest.json", JSON.stringify({ format: "nowen-package", formatVersion: 2, packageKind: "markdown" }));
+  await withArchive(zip, async (input) => {
+    await assert.rejects(stageMigrationFile(input), { code: "MIGRATION_NOWEN_PACKAGE_USE_DIRECT_IMPORT" });
   });
 });
 

@@ -111,6 +111,7 @@ describe("reading results", () => {
       "EXTERNAL_RESOURCES_PRESERVED; remote images are not downloaded", "SOURCE_CHANGED_EXISTING_KEPT; 来源内容已变化",
     ])).toEqual(["missing", "simplified", "external"]);
     expect(importRisks(["NOTION_CSV_UNMAPPED_ROWS; …", "UNSUPPORTED_FILES_SKIPPED; …"])).toEqual(["unsupported"]);
+    expect(importRisks(["OVERSIZED_ASSETS_SKIPPED; …", "UNRESOLVED_RELATIVE_REFERENCES; …"])).toEqual(["missing", "oversized"]);
     // Page bodies still arrive when only database properties stay unconverted.
     expect(importRisks(["NOTION_CSV_PROPERTIES_STAGED_ONLY; …", "NOTION_CSV_UNREADABLE; …"])).toEqual(["simplified"]);
     expect(warningText("UNRESOLVED_RELATIVE_REFERENCES; original links are preserved")).toBe("original links are preserved");

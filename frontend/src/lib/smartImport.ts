@@ -1,4 +1,5 @@
 import type { MigrationJob } from "@/lib/migrations";
+import { zipEntryNames } from "@/lib/aiChatExport";
 
 /**
  * Pure helpers behind the "Import notes" page: which files to send, how to package a folder, and how server
@@ -33,6 +34,15 @@ export const isNowenPackageFile = (name: string) => /\.nowen\.zip$/i.test(name);
 export const isZipFile = (name: string) => extension(name) === ".zip";
 export const isNoteFile = (name: string) => NOTE_EXTENSIONS.includes(extension(name));
 export const isAssetFile = (name: string) => ASSET_EXTENSIONS.includes(extension(name));
+
+/** Nowen's own exports have an import of their own. Recognizing a renamed one here saves uploading it for nothing. */
+export async function containsNowenPackage(files: ReadonlyArray<ImportFile>): Promise<boolean> {
+  for (const { file } of files) {
+    const names = isZipFile(file.name) ? await zipEntryNames(file).catch(() => null) : null;
+    if (names && ["manifest.json", "notebooks.json", "notes.json"].every((name) => names.includes(name))) return true;
+  }
+  return false;
+}
 
 /** App settings, trash and OS metadata never hold notes (mirrors the server's ignored paths). */
 export function isIgnoredImportPath(path: string): boolean {
@@ -172,10 +182,11 @@ export function importErrorKind(cause: unknown): ImportErrorKind {
   return "unknown";
 }
 
-export type ImportRisk = "missing" | "unsupported" | "simplified" | "external" | "storage";
+export type ImportRisk = "missing" | "oversized" | "unsupported" | "simplified" | "external" | "storage";
 
 const RISKS: Array<[ImportRisk, RegExp]> = [
   ["missing", /^(?:UNRESOLVED_RELATIVE_REFERENCES|UNSUPPORTED_ASSET_REFERENCE|SIYUAN_UNRESOLVED_ASSET|SIYUAN_UNSUPPORTED_ASSET|SIYUAN_UNRESOLVED_BLOCK_REFERENCE|NOTION_UNEXPORTED_LINKS|NOTION_LINK_LIMIT)\b/],
+  ["oversized", /^OVERSIZED_ASSETS_SKIPPED\b/],
   // Only content that is left out. Notion database properties that stay as source data count as "simplified".
   ["unsupported", /^(?:UNSUPPORTED_FILES_SKIPPED|CSV_DATABASE_NOT_CONVERTED|NOTION_CSV_UNMAPPED_ROWS|SIYUAN_NONCURRENT_DOCUMENTS_SKIPPED)\b/],
   ["external", /^(?:EXTERNAL_RESOURCES_PRESERVED|SIYUAN_EXTERNAL_RESOURCES_PRESERVED)\b/],
@@ -191,7 +202,7 @@ export function importRisks(warnings: readonly string[]): ImportRisk[] {
     const match = RISKS.find(([, pattern]) => pattern.test(warning));
     if (match) found.add(match[0]);
   }
-  return (["missing", "unsupported", "simplified", "external", "storage"] as const).filter((risk) => found.has(risk));
+  return (["missing", "oversized", "unsupported", "simplified", "external", "storage"] as const).filter((risk) => found.has(risk));
 }
 
 /** The readable half of a warning ("CODE; explanation"), for the details view. */

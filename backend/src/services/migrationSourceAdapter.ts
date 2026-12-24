@@ -119,14 +119,20 @@ async function preflightZip(filePath: string): Promise<void> {
   } finally { await handle.close(); }
 }
 
-export async function extractArchive(filePath: string, destination: string, budget: number, assertActive?: () => void): Promise<Map<string, StagedFile>> {
+/**
+ * 默认只要有一个文件超过单文件上限就整包拒绝。传入 onOversizedAsset 时，超限的附件不解压、只上报名称，
+ * 其余内容照常整理；笔记正文和 manifest 超限仍然整包拒绝。
+ */
+export async function extractArchive(
+  filePath: string, destination: string, budget: number, assertActive?: () => void, onOversizedAsset?: (name: string) => void,
+): Promise<Map<string, StagedFile>> {
   const limits = getRuntimeMigrationLimits();
   await preflightZip(filePath);
   const directory = await unzipper.Open.file(filePath) as { files: ZipEntry[] };
   if (directory.files.length > limits.files) return fail("MIGRATION_ARCHIVE_LIMIT");
   const seen = new Set<string>();
   let declaredTotal = 0;
-  const entries = directory.files.map((entry) => {
+  const entries = directory.files.flatMap((entry) => {
     const folder = entry.type === "Directory" || entry.path.endsWith("/");
     const name = safePath(folder ? entry.path.slice(0, -1) : entry.path);
     const key = name.toLowerCase();
@@ -135,11 +141,16 @@ export async function extractArchive(filePath: string, destination: string, budg
       || (entry.flags & 1) || ![0, 8].includes(entry.compressionMethod)) return fail("MIGRATION_UNSAFE_ARCHIVE_ENTRY");
     seen.add(key);
     if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0
-      || entry.uncompressedSize > (name === "manifest.json" ? limits.manifestBytes : noteExtension(name) || /\.sy$/i.test(name) ? limits.contentBytes : limits.assetBytes)
       || entry.uncompressedSize / Math.max(1, entry.compressedSize) > 1000) return fail("MIGRATION_ARCHIVE_LIMIT");
+    const asset = name !== "manifest.json" && !noteExtension(name) && !/\.sy$/i.test(name);
+    if (entry.uncompressedSize > (asset ? limits.assetBytes : name === "manifest.json" ? limits.manifestBytes : limits.contentBytes)) {
+      if (!asset || !onOversizedAsset) return fail("MIGRATION_ARCHIVE_LIMIT");
+      onOversizedAsset(name);
+      return [];
+    }
     declaredTotal += entry.uncompressedSize;
     if (declaredTotal > limits.extractedBytes || declaredTotal > budget) return fail("MIGRATION_ARCHIVE_LIMIT");
-    return { entry, name, folder };
+    return [{ entry, name, folder }];
   });
   // Never extract into a directory that an earlier upload could have populated with symlinks.
   await fs.promises.rm(destination, { recursive: true, force: true });
@@ -264,9 +275,16 @@ async function normalizeStagedFiles(input: {
   maxNotes?: number;
   maxAssetBytes?: number;
   initialWarnings?: string[];
+  /** 因超过单文件上限而没有解压的附件。 */
+  oversized?: string[];
 }): Promise<{ warnings: string[] }> {
-  const { files, managed } = input;
+  const { files, managed, oversized = [] } = input;
   const warnings = new Set<string>(input.initialWarnings || []);
+  const skippedAssets = oversized.filter((name) => !isIgnoredMigrationPath(name, files));
+  if (skippedAssets.length) {
+    const more = skippedAssets.length > 5 ? ` (+${skippedAssets.length - 5})` : "";
+    warnings.add(`OVERSIZED_ASSETS_SKIPPED; attachments over ${MIGRATION_LIMITS.assetBytes / 1024 / 1024} MB are not imported: ${skippedAssets.slice(0, 5).join(", ")}${more}`);
+  }
   const noteLimit = input.maxNotes ?? MIGRATION_LIMITS.notes;
   const assetLimit = input.maxAssetBytes ?? MIGRATION_LIMITS.assetBytes;
   const manifestFile = files.get("manifest.json");
@@ -290,6 +308,8 @@ async function normalizeStagedFiles(input: {
     if (raw && typeof raw === "object" && (raw as { format?: unknown }).format === "nowen-package") {
       return fail("MIGRATION_NOWEN_PACKAGE_USE_DIRECT_IMPORT");
     }
+    // 清单声明了包内的完整内容，缺一个附件就不能算导入成功。
+    if (oversized.length) return fail("MIGRATION_ARCHIVE_LIMIT");
     const result = nmfManifestSchema.safeParse(raw);
     if (!result.success) return fail("MIGRATION_INVALID_MANIFEST");
     const manifest = result.data;
@@ -380,7 +400,7 @@ async function normalizeStagedFiles(input: {
         const resolved = resolveReference(name, href, visible, lowerIndex);
         if (!resolved) continue;
         const target = visible.get(resolved);
-        if (!target) { warnings.add("UNRESOLVED_RELATIVE_REFERENCES; original links are preserved"); continue; }
+        if (!target) { if (!skippedAssets.includes(resolved)) warnings.add("UNRESOLVED_RELATIVE_REFERENCES; original links are preserved"); continue; }
         if (noteNames.has(resolved)) { links.push({ href, targetSourceId: resolved }); continue; }
         if (!supportedAssets[path.extname(resolved).toLowerCase()] || target.size > assetLimit) {
           warnings.add("UNSUPPORTED_ASSET_REFERENCE; original links are preserved"); continue;
@@ -424,10 +444,11 @@ export async function stageMigrationFile(input: {
   if (!isZip && !noteExtension(input.filename)) return fail("MIGRATION_UNSUPPORTED_FORMAT");
   const extraction = path.join(path.dirname(input.filePath), "extracted");
   const budget = getRuntimeMigrationLimits().temporaryBytes - migrationDirectoryBytes(input.jobDir) + migrationDirectoryBytes(extraction);
-  const files = isZip ? await extractArchive(input.filePath, extraction, budget, input.assertActive)
+  const oversized: string[] = [];
+  const files = isZip ? await extractArchive(input.filePath, extraction, budget, input.assertActive, (name) => { oversized.push(name); })
     : new Map([[safePath(input.filename), { diskPath: input.filePath, size: stat.size, sha256: await hashMigrationFile(input.filePath) }]]);
   const managed = (file: StagedFile) => safePath(path.relative(input.jobDir, file.diskPath).split(path.sep).join("/"));
-  return normalizeStagedFiles({ files, source: input.source, managed, onNote: input.onNote, assertActive: input.assertActive });
+  return normalizeStagedFiles({ files, source: input.source, managed, onNote: input.onNote, assertActive: input.assertActive, oversized });
 }
 
 /**

@@ -1679,6 +1679,7 @@
       "attention_one": "{{count}} note differs from what was imported before. Choose what to do in the details.",
       "risks": {
         "missing": "Some images, attachments or links are not in the files. Their original links are kept.",
+        "oversized": "Some attachments are larger than the limit for a single file and will not be imported. The original links stay in the notes. Their names are listed under “View details”.",
         "unsupported": "Some files or database tables are not supported and will not be imported.",
         "simplified": "Some formatting, properties or embedded content may not be fully preserved.",
         "external": "Web images and links keep their original addresses and are not downloaded into Nowen.",

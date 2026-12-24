@@ -29,7 +29,7 @@ vi.mock("@/hooks/useSiteSettings", () => ({
   }),
 }));
 vi.mock("@/lib/aiConnection", () => ({ useAIConnectionAvailable: () => mocks.aiAvailable }));
-vi.mock("react-i18next", () => { const t = (key: string) => key; return { useTranslation: () => ({ t }) }; });
+vi.mock("react-i18next", () => { const t = (key: string, values?: { limit?: string }) => key === "migration.smart.errors.size" && values?.limit ? `${key} ${values.limit}` : key; return { useTranslation: () => ({ t }) }; });
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const baseJob: MigrationJob = {
@@ -230,6 +230,22 @@ describe("Import notes: one drop area, one summary, one import button", () => {
     await click(button("smart.useAssistant"));
     expect(host.textContent).toContain("migration.smart.assistant.copy");
     expect(host.textContent).not.toContain("migration.smart.failedTitle");
+  });
+
+  it("sends Nowen's own exports to their import without uploading them first", async () => {
+    const archive = new JSZip();
+    for (const name of ["manifest.json", "notebooks.json", "notes.json"]) archive.file(name, "{}");
+    await render({ onNowenPackageImport: mocks.view });
+    await choose([new File([await archive.generateAsync({ type: "blob" })], "nowen-note_backup_2026-12-24.zip")]);
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent ?? "").toContain("migration.smart.errors.nowen-package"));
+    expect(mocks.create).not.toHaveBeenCalled();
+    await click(button("smart.useNowenPackageImport")); expect(mocks.view).toHaveBeenCalled();
+  });
+
+  it("names the current limit when an uploaded archive turns out to be too large", async () => {
+    mocks.upload.mockResolvedValueOnce({ ...baseJob, status: "FAILED", previewDigest: null, error: "MIGRATION_ARCHIVE_LIMIT" });
+    await render(); await choose([zip("huge.zip")]);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("migration.smart.errors.size 2 GB");
   });
 
   it("continues an interrupted upload in the same job", async () => {
