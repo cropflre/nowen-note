@@ -10,6 +10,8 @@ on:
       - scripts/generate-changelog.mjs
       - scripts/verify-in-app-changelog.mjs
       - scripts/tests/in-app-changelog.test.mjs
+      - scripts/tests/docker-frontend-build-inputs.test.mjs
+      - Dockerfile
       - .github/workflows/in-app-changelog-ci.yml
   pull_request:
     paths:
@@ -20,6 +22,8 @@ on:
       - scripts/generate-changelog.mjs
       - scripts/verify-in-app-changelog.mjs
       - scripts/tests/in-app-changelog.test.mjs
+      - scripts/tests/docker-frontend-build-inputs.test.mjs
+      - Dockerfile
 permissions:
   contents: read
 jobs:
@@ -34,6 +38,7 @@ jobs:
       - name: Curated release notes and version contract
         run: |
           node --test scripts/tests/in-app-changelog.test.mjs
+          node --test scripts/tests/docker-frontend-build-inputs.test.mjs
           node scripts/verify-in-app-changelog.mjs
       - name: Generator does not modify the committed frontend asset
         run: |
