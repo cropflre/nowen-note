@@ -1196,6 +1196,9 @@ describe("TaskCenter quick-add integration", () => {
             await act(async () => { menuButton.click(); await flush(); });
             expect(menu.classList.contains("hidden")).toBe(false);
             expect(menuButton.getAttribute("aria-expanded")).toBe("true");
+            const quickAddContainer = host.querySelector<HTMLElement>("[data-task-quick-add]")!.parentElement!;
+            expect(toolbar.className).toContain("z-50");
+            expect(quickAddContainer.className).toContain("z-30");
 
             await act(async () => {
                 window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));

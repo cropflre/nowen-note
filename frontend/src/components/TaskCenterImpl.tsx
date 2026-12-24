@@ -1716,7 +1716,10 @@ export default function TaskCenter() {
             ref={taskToolbarRef}
             data-task-toolbar=""
             data-task-calendar-toolbar={isCalendarMode ? "" : undefined}
-            className="relative z-30 flex shrink-0 items-center gap-3 border-b border-app-border/75 bg-app-bg/95 px-3 py-2.5 md:px-5"
+            className={cn(
+              "relative flex shrink-0 items-center gap-3 border-b border-app-border/75 bg-app-bg/95 px-3 py-2.5 md:px-5",
+              toolbarMenuOpen ? "z-50" : "z-40",
+            )}
           >
             <div className="flex min-w-0 shrink items-center gap-2.5">
               <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/20 via-indigo-400/18 to-violet-500/20 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-300 [&_svg]:h-3.5 [&_svg]:w-3.5">

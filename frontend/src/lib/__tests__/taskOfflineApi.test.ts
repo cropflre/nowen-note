@@ -384,4 +384,30 @@ describe("taskOfflineApi", () => {
       today: 1,
     });
   });
+
+  it("treats same-day tasks whose dueAt time has already passed as overdue in both list and stats", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 23, 23, 5, 0));
+      const tasks = [
+        task({ id: "today-past-time", dueDate: "2026-12-23", dueAt: "2026-12-23T09:00" }),
+        task({ id: "today-future-time", dueDate: "2026-12-23", dueAt: "2026-12-23T23:30" }),
+        task({ id: "today-date-only", dueDate: "2026-12-23", dueAt: null }),
+        task({ id: "yesterday-date-only", dueDate: "2026-12-22", dueAt: null }),
+        task({ id: "today-past-done", dueDate: "2026-12-23", dueAt: "2026-12-23T08:00", isCompleted: 1, status: "done" }),
+      ];
+
+      expect(filterOfflineTasks(tasks, "overdue").map((item) => item.id)).toEqual([
+        "today-past-time",
+        "yesterday-date-only",
+      ]);
+      expect(deriveOfflineTaskStats(tasks)).toMatchObject({
+        total: 5,
+        overdue: 2,
+        today: 3,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

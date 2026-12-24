@@ -129,9 +129,22 @@ function plusDays(key: string, days: number): string {
 }
 const completed = (task: Task) => Boolean(task.isCompleted) || task.status === "done";
 const due = (task: Task) => dateKey(task.dueAt || task.dueDate);
+function isOverdueTask(task: Task, todayKey: string, nowMs: number): boolean {
+  if (completed(task)) return false;
+  if (task.dueAt) {
+    const normalized = task.dueAt.trim().replace(" ", "T");
+    if (normalized.includes("T")) {
+      const dueMs = new Date(normalized).getTime();
+      if (Number.isFinite(dueMs)) return dueMs < nowMs;
+    }
+  }
+  const key = due(task);
+  return !!key && key < todayKey;
+}
 
 export function filterOfflineTasks(tasks: Task[], filter: TaskFilter = "all", noteId?: string, projectId?: string): Task[] {
-  const start = today();
+  const nowMs = Date.now();
+  const start = localDate(new Date(nowMs));
   const end = plusDays(start, 6);
   const parentTitles = new Map(tasks.map((task) => [task.id,task.title]));
   return tasks.map((task) => ({...task,parentTitle:(task.parentId ? parentTitles.get(task.parentId) : null) || task.parentTitle || null})).filter((task) => {
@@ -144,14 +157,15 @@ export function filterOfflineTasks(tasks: Task[], filter: TaskFilter = "all", no
     if (filter === "completed") return completed(task);
     if (filter === "today") return !completed(task) && key === start;
     if (filter === "week") return !completed(task) && !!key && key >= start && key <= end;
-    if (filter === "overdue") return !completed(task) && !!key && key < start;
+    if (filter === "overdue") return isOverdueTask(task, start, nowMs);
     return true;
   });
 }
 
 export function deriveOfflineTaskStats(history: Task[]): TaskStats {
   const tasks = history.filter((task) => !task.archivedAt);
-  const start = today();
+  const nowMs = Date.now();
+  const start = localDate(new Date(nowMs));
   const end = plusDays(start, 6);
   let done = 0, todayCount = 0, overdue = 0, week = 0;
   for (const task of tasks) {
@@ -159,7 +173,7 @@ export function deriveOfflineTaskStats(history: Task[]): TaskStats {
     const key = due(task);
     if (isDone) done += 1;
     if (!isDone && key === start) todayCount += 1;
-    if (!isDone && key && key < start) overdue += 1;
+    if (isOverdueTask(task, start, nowMs)) overdue += 1;
     if (!isDone && key && key >= start && key <= end) week += 1;
   }
   return { total: tasks.length, completed: done, pending: tasks.length - done, today: todayCount, overdue, week, completedToday: history.filter((task) => isTaskCompletedToday(task)).length, archived: history.filter((task) => task.archivedAt).length };
