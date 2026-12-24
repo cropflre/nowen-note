@@ -1,6 +1,6 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { getServerUrl, resolveAttachmentUrl } from "./api";
-import { extractAttachmentId, getAttachmentRenderSource, registerAttachmentAccessUrls } from "./noteAttachmentAccessBridge";
+import { getAttachmentRenderSource, isServerAttachmentUrl, registerAttachmentAccessUrls } from "./noteAttachmentAccessBridge";
 import { getAccessToken } from "./authSession";
 
 export interface PhotoMediaInfo {
@@ -16,7 +16,7 @@ export interface PhotoMediaInfo {
 export function photoMediaUrl(source: string, kind: "info" | "motion" | "motion-original"): string {
   const persistent = getAttachmentRenderSource(source);
   if (!persistent.attachmentId) return "";
-  const url = new URL(extractAttachmentId(source) ? source : persistent.persistentSrc, window.location.href);
+  const url = new URL(isServerAttachmentUrl(source) ? source : persistent.persistentSrc, window.location.href);
   for (const key of ["w", "download", "inline", "media", "variant"]) url.searchParams.delete(key);
   if (kind === "info") url.searchParams.set("media", "info");
   else {

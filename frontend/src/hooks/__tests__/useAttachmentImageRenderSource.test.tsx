@@ -15,9 +15,10 @@ const apiMock = vi.hoisted(() => {
   };
 });
 
+const device = vi.hoisted(() => ({ platform: "web" }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
-    getPlatform: () => "web",
+    getPlatform: () => device.platform,
   },
 }));
 
@@ -38,6 +39,7 @@ vi.mock("@/lib/localStore", () => ({
 import { AttachmentNoteContext, useAttachmentImageRenderSource } from "@/hooks/useAttachmentImageRenderSource";
 import {
   registerAttachmentAccessUrls,
+  registerNativeAttachmentUrl,
   resetAttachmentAccessStateForTests,
   resolveAttachmentAccessUrl,
 } from "@/lib/noteAttachmentAccessBridge";
@@ -69,6 +71,7 @@ describe("useAttachmentImageRenderSource", () => {
 
   beforeEach(() => {
     resetAttachmentAccessStateForTests();
+    device.platform = "web";
     localStorage.clear();
     apiMock.resolveAttachmentUrl.mockClear();
     apiMock.state.resolve = (src) => resolveAttachmentAccessUrl(src || "");
@@ -120,6 +123,23 @@ describe("useAttachmentImageRenderSource", () => {
     expect(upgraded.searchParams.get("w")).toBe("320");
     expect(upgraded.searchParams.get("sig")).toBe("late-signature");
     expect(probe().dataset.persistentSrc).toBe(`/api/attachments/${ATTACHMENT_ID}`);
+  });
+
+  it("手机上已经存在本机的图片直接显示，联网断网都不去等服务器签名，也不整份读进内存", async () => {
+    device.platform = "android";
+    const request = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    vi.stubGlobal("fetch", request);
+    localStorage.setItem("nowen-token", "token");
+    const local = `https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/2d0f97ea2fe2242c/${ATTACHMENT_ID}`;
+    registerNativeAttachmentUrl(ATTACHMENT_ID, local);
+    await act(async () => {
+      root.render(<AttachmentNoteContext.Provider value="note-1"><Probe src={`/api/attachments/${ATTACHMENT_ID}`} /></AttachmentNoteContext.Provider>);
+    });
+    const probe = host.querySelector<HTMLElement>('[data-testid="probe"]')!;
+    expect(probe.dataset.renderSrc).toBe(local);
+    expect(probe.dataset.error).toBe("0");
+    expect(probe.dataset.persistentSrc).toBe(`/api/attachments/${ATTACHMENT_ID}`);
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("clears an initial raw-url error when signed access arrives later", async () => {

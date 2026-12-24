@@ -131,6 +131,15 @@ describe("useAttachmentVideoRenderSource", () => {
       .toBe("local:file:///data/user/0/com.nowen.note/cache/attachment-video/video.mp4");
   });
 
+  it("手机上已经存在本机的视频和录音直接播放，不等服务器签名", async () => {
+    fixture.platform = "android";
+    fixture.signedUrl = `https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/2d0f97ea2fe2242c/123e4567-e89b-42d3-a456-426614174216`;
+    await act(async () => { root.render(<Probe />); });
+    expect(host.querySelector("video")?.getAttribute("src")).toBe(fixture.signedUrl);
+    expect(host.querySelector("video")?.dataset.error).toBe("");
+    expect(fixture.prepareNative).not.toHaveBeenCalled();
+  });
+
   it("retries an Android HTTP video through Nowen when native HTTP cannot follow the S3 redirect", async () => {
     fixture.platform = "android";
     fixture.signedUrl = `http://192.168.1.171:3001${PERSISTED_SRC}?exp=123&sig=signed&scope=user`;

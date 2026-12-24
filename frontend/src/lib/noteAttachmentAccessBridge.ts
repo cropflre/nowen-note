@@ -165,6 +165,11 @@ export function extractAttachmentId(value: string | null | undefined): string | 
   return ATTACHMENT_ID_RE.test(id) ? id : null;
 }
 
+/** 服务器上的附件地址。手机本机文件的地址里也有附件编号，但读它不经过服务器，没有签名可等。 */
+export function isServerAttachmentUrl(value: string | null | undefined): value is string {
+  return !extractNativeAttachmentId(value) && !!extractAttachmentId(value);
+}
+
 function normalizeRegisteredAccessUrl(
   id: string,
   value: string,
@@ -442,7 +447,7 @@ export function resolveAttachmentAccessUrl(raw: string): string {
 
 /** Avoid browser media fetching an attachment ID without verifiable access. */
 export function requiresVerifiedAttachmentAccess(value: string | null | undefined): boolean {
-  if (!value || !extractAttachmentId(value)) return false;
+  if (!isServerAttachmentUrl(value)) return false;
   const parsed = asAbsoluteUrl(value);
   if (!parsed) return true;
   if (parsed.searchParams.has("share")) return false;
@@ -579,7 +584,7 @@ function queueDomScan(): void {
 // Retry the original Nowen URL only. Never persist or send a bucket URL back to Nowen.
 export function previewProxyUrl(source: string): string | null {
   const url = asAbsoluteUrl(source);
-  if (!isHttpUrl(url) || !extractAttachmentId(source) || requiresVerifiedAttachmentAccess(source)) return null;
+  if (!isHttpUrl(url) || !isServerAttachmentUrl(source) || requiresVerifiedAttachmentAccess(source)) return null;
   if (["proxy", "download", "media", "variant"].some(key => url.searchParams.has(key))) return null;
   url.searchParams.set("proxy", "1");
   return url.href;

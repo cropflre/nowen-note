@@ -13,6 +13,7 @@ import {
   requiresVerifiedAttachmentAccess,
   getPersistentAttachmentUrl,
   mergeSignedAttachmentUrl,
+  previewProxyUrl,
   registerAttachmentAccessUrls,
   registerNativeAttachmentUrl,
   registerOfflineAttachmentBlob,
@@ -195,6 +196,16 @@ describe("noteAttachmentAccessBridge", () => {
       offlineObjectUrlHit: true,
       signedUrlPresent: false,
     });
+  });
+
+  it("手机本机文件的地址不需要服务器签名，读不出来时也不会改走服务器代理", () => {
+    const local = `https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/2d0f97ea2fe2242c/${ATTACHMENT_ID}`;
+    expect(extractAttachmentId(local)).toBe(ATTACHMENT_ID);
+    expect(requiresVerifiedAttachmentAccess(local)).toBe(false);
+    expect(previewProxyUrl(local)).toBeNull();
+    // 别的设备写进正文的旧本机路径，在这里仍换成稳定地址并要求签名。
+    expect(resolveAttachmentAccessUrl(local)).toBe(`/api/attachments/${ATTACHMENT_ID}`);
+    expect(requiresVerifiedAttachmentAccess(resolveAttachmentAccessUrl(local))).toBe(true);
   });
 
   it("DCC-003: 手机续期不清空本机附件地址，退出登录才清空", () => {

@@ -34,8 +34,9 @@ describe("照片派生地址保留鉴权，隔离原件离线缓存", () => {
   });
   it("原生封面用于图片渲染，下载取 HEIF 原件，动态请求仍发往服务器", () => {
     const preview = "https://localhost/_capacitor_file_/cache/photo.jpg";
-    const original = "https://localhost/_capacitor_file_/files/photo.heic";
+    const original = `https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/2d0f97ea2fe2242c/${id}`;
     registerNativeAttachmentUrl(id, preview, original);
+    expect(photoMediaUrl(original, "info")).toContain(`/api/attachments/${id}`);
     expect(resolveAttachmentAccessUrl(`/api/attachments/${id}`)).toBe(preview);
     expect(resolveAttachmentDownloadUrl(preview)).toContain(original);
     expect(photoMediaUrl(preview, "motion")).toContain("variant=motion");

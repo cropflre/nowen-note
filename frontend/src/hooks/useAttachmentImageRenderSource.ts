@@ -10,6 +10,7 @@ import {
   getAttachmentAccessSnapshot,
   getAttachmentRenderSource,
   invalidateOfflineAttachmentRenderUrl,
+  isServerAttachmentUrl,
   requiresVerifiedAttachmentAccess,
   subscribeAttachmentAccess,
 } from "@/lib/noteAttachmentAccessBridge";
@@ -84,6 +85,7 @@ export function useAttachmentImageRenderSource(
   const needsAndroidBlob = enabled
     && Capacitor.getPlatform() === "android"
     && !!source.attachmentId
+    && isServerAttachmentUrl(resolvedSrc)
     && /^https?:/i.test(resolvedSrc);
   const requestKey = [
     enabled ? "enabled" : "disabled",
