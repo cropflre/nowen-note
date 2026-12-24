@@ -80,7 +80,7 @@ export function resolveUiNavigation(target: PluginNavigationTarget): { kind: "se
 
 export default function FloatingLayerHost() {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("viewMode");
   const actions = useAppActions();
   const aiAvailable = useAIConnectionAvailable();
   const [enabled, setEnabled] = useState(false);

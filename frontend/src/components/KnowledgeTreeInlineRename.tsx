@@ -14,7 +14,7 @@ export interface KnowledgeTreeInlineRenameProps {
 /** 模板已经创建成功，取消命名只退出编辑，不删除该文档。 */
 export default function KnowledgeTreeInlineRename({ node, onSaved, onCancel }: KnowledgeTreeInlineRenameProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const actions = useAppActions();
   const activeNoteRef = useRef(state.activeNote);
   activeNoteRef.current = state.activeNote;

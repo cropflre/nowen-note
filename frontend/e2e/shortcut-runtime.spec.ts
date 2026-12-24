@@ -69,9 +69,9 @@ test("shortcut customization, help and Markdown shortcuts work in the built app"
     // Help opens from the keyboard without ever opening the command palette.
     await rich.getByText("Make this bold", { exact: true }).click();
     await page.keyboard.press("ControlOrMeta+Shift+Slash");
-    const help = page.getByRole("dialog", { name: "键盘快捷键" });
+    const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
     await expect(help).toBeVisible();
-    await expect(help).toContainText("居中对齐");
+    await expect(help).toContainText("Align center");
     await page.keyboard.press("Escape");
     await expect(help).toHaveCount(0);
 

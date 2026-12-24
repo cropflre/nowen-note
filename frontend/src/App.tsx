@@ -61,7 +61,7 @@ import LoginPage from "@/components/LoginPage";
 import QuickLoginGate from "@/components/QuickLoginGate";
 import QuickLoginEnrollDialog from "@/components/QuickLoginEnrollDialog";
 import WhatsNewModal, { useWhatsNew } from "@/components/WhatsNewModal";
-import { AppProvider, useApp, useAppActions, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, MIN_NOTELIST_WIDTH, MAX_NOTELIST_WIDTH, DEFAULT_NOTELIST_WIDTH } from "@/store/AppContext";
+import { AppProvider, useApp, useAppActions, useAppStateRef, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, MIN_NOTELIST_WIDTH, MAX_NOTELIST_WIDTH, DEFAULT_NOTELIST_WIDTH } from "@/store/AppContext";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import { UserPreferencesProvider, useUserPreferences } from "@/hooks/useUserPreferences";
@@ -255,7 +255,7 @@ function isVerifyNetworkFailure(err: any): boolean {
 
 function SidebarResizeHandle() {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("sidebarWidth", "sidebarCollapsed");
   const actions = useAppActions();
   const isDragging = useRef(false);
   const startX = useRef(0);
@@ -302,7 +302,7 @@ function SidebarResizeHandle() {
 }
 
 function NoteListResizeHandle() {
-  const { state } = useApp();
+  const { state } = useApp("noteListWidth", "noteListCollapsed");
   const actions = useAppActions();
   const isDragging = useRef(false);
   const startX = useRef(0);
@@ -434,8 +434,46 @@ function useSwipeGesture({
   }, [disabled, mobileSidebarOpen, onSwipeRight, onSwipeLeft]);
 }
 
+/**
+ * 跟随当前笔记的全局副作用。单独成一个空组件，切换笔记和自动保存时只有它重跑，
+ * 不会带着整个主界面一起重画。
+ */
+function ActiveNoteEffects({ isTableDocument }: { isTableDocument: boolean }) {
+  const { state } = useApp("activeNote", "editorFullscreen");
+  const actions = useAppActions();
+  const { t } = useTranslation();
+  const { prefs: userPrefs } = useUserPreferences();
+  const { siteConfig } = useSiteSettings();
+  const hasActiveNote = Boolean(state.activeNote);
+  const activeNoteTitle = (state.activeNote?.title || "").trim();
+
+  useEffect(() => {
+    if (state.editorFullscreen && !hasActiveNote && !isTableDocument) {
+      actions.setEditorFullscreen(false);
+    }
+  }, [actions, hasActiveNote, isTableDocument, state.editorFullscreen]);
+
+  // 标签页/Electron 窗口标题同步：
+  //   关闭"标题跟随笔记标题"开关 → 沿用 useSiteSettings 设置的站点名（默认行为）；
+  //   开启时 → 标题改为 "笔记标题 - 站点名"，没选中笔记则回退站点名。
+  // 之所以放在主界面而不是 useSiteSettings：noteTitleAsAppTitle 依赖
+  // AppContext.activeNote，而 AppContext 是在 AuthGate → AppProvider 之后才挂的，
+  // useSiteSettings 是分享页/登录页等更外层场景也会用到的更基础 Provider。
+  useEffect(() => {
+    const baseTitle = siteConfig.title && siteConfig.title !== "nowen-note" ? siteConfig.title : t("auth.appTitle");
+    document.title = userPrefs.noteTitleAsAppTitle && activeNoteTitle ? `${activeNoteTitle} - ${baseTitle}` : baseTitle;
+  }, [activeNoteTitle, siteConfig.title, t, userPrefs.noteTitleAsAppTitle]);
+
+  return null;
+}
+
 function AppLayout() {
-  const { state } = useApp();
+  const { state } = useApp(
+    "viewMode", "mobileView", "mobileSidebarOpen", "sidebarCollapsed", "sidebarWidth",
+    "noteListCollapsed", "noteListWidth", "editorFullscreen", "editorSplit",
+  );
+  // 其余字段只在事件里用到，读引用即可，不订阅。
+  const stateRef = useAppStateRef();
   const actions = useAppActions();
   const { t } = useTranslation();
   const aiAvailable = useAIConnectionAvailable();
@@ -727,17 +765,16 @@ function AppLayout() {
     return () => window.removeEventListener("nowen:open-settings", onOpen);
   }, []);
 
-  const activeNoteId = state.activeNote?.id;
   // 离线队列入队事件 → 把 syncStatus 切到 "queued"（让 UI 展示"已暂存"而非"已同步"）
   useEffect(() => {
     const onQueued = (event: Event) => {
       const noteId = (event as CustomEvent<{ noteId?: string } | undefined>).detail?.noteId;
-      if (noteId && noteId !== activeNoteId) return;
+      if (noteId && noteId !== stateRef.current.activeNote?.id) return;
       actions.setSyncStatus("queued");
     };
     window.addEventListener("nowen:offline-queued", onQueued);
     return () => window.removeEventListener("nowen:offline-queued", onQueued);
-  }, [actions, activeNoteId]);
+  }, [actions, stateRef]);
 
   useEffect(() => {
     const off = realtime.on("open", () => {
@@ -757,7 +794,7 @@ function AppLayout() {
     const off = realtime.on("note:deleted", (msg: any) => {
       const noteId = msg?.noteId || msg?.id;
       if (!noteId) return;
-      if (state.activeNote?.id === noteId) {
+      if (stateRef.current.activeNote?.id === noteId) {
         console.log("[App] note:deleted for active note, closing editor", { noteId, trashed: msg.trashed });
         actions.setActiveNote(null);
         actions.removeNoteTab(noteId);
@@ -771,7 +808,7 @@ function AppLayout() {
       }
     });
     return off;
-  }, [actions, state.activeNote, t]);
+  }, [actions, stateRef, t]);
 
   // 清空回收站使用单条批量事件，避免其它标签页收到数万条 note:deleted 后
   // 逐条 dispatch / IndexedDB delete。列表、标签页和本地缓存都一次性收敛。
@@ -782,12 +819,13 @@ function AppLayout() {
         : [];
       if (noteIds.length === 0) return;
       const deletedIds = new Set(noteIds);
-      actions.setNotes(state.notes.filter((note) => !deletedIds.has(note.id)));
-      actions.setNoteTabs(state.openNoteTabs.filter((tab) => !deletedIds.has(tab.id)));
+      const { activeNote, notes, openNoteTabs } = stateRef.current;
+      actions.setNotes(notes.filter((note) => !deletedIds.has(note.id)));
+      actions.setNoteTabs(openNoteTabs.filter((tab) => !deletedIds.has(tab.id)));
       void deleteLocalNotes(noteIds).catch(() => {});
       void syncNow().catch(() => {});
 
-      if (state.activeNote && deletedIds.has(state.activeNote.id)) {
+      if (activeNote && deletedIds.has(activeNote.id)) {
         actions.setActiveNote(null);
         import("@/lib/toast").then(({ toast }) => {
           toast.info(t('noteList.noteDeleted') || "笔记已被删除");
@@ -795,14 +833,7 @@ function AppLayout() {
       }
     });
     return off;
-  }, [actions, state.activeNote, state.notes, state.openNoteTabs, t]);
-
-  useEffect(() => {
-    if (state.editorFullscreen && !state.activeNote && !isSheetView && !isExcelView) {
-      actions.setEditorFullscreen(false);
-    }
-  }, [actions, isExcelView, isSheetView, state.activeNote, state.editorFullscreen]);
-
+  }, [actions, stateRef, t]);
 
   // P0: Android 返回键处理
   const closeRoutedDocument = () => {
@@ -839,23 +870,7 @@ function AppLayout() {
   // P2: 状态栏与主题同步
   useStatusBarSync();
 
-  // 标签页/Electron 窗口标题同步：
-  //   关闭"标题跟随笔记标题"开关 → 沿用 useSiteSettings 设置的站点名（默认行为）；
-  //   开启时 → 标题改为 "笔记标题 - 站点名"，没选中笔记则回退站点名。
-  // 之所以放在 AppLayout 而不是 useSiteSettings：noteTitleAsAppTitle 依赖
-  // AppContext.activeNote，而 AppContext 是在 AuthGate → AppProvider 之后才挂的，
-  // useSiteSettings 是分享页/登录页等更外层场景也会用到的更基础 Provider。
   const { siteConfig } = useSiteSettings();
-  useEffect(() => {
-    const baseTitle = siteConfig.title && siteConfig.title !== "nowen-note" ? siteConfig.title : t("auth.appTitle");
-    if (userPrefs.noteTitleAsAppTitle) {
-      const noteTitle = (state.activeNote?.title || "").trim();
-      document.title = noteTitle ? `${noteTitle} - ${baseTitle}` : baseTitle;
-    } else {
-      document.title = baseTitle;
-    }
-  }, [siteConfig.title, userPrefs.noteTitleAsAppTitle, state.activeNote?.id, state.activeNote?.title, t]);
-
 
   // P5: 键盘弹出布局适配
   useKeyboardLayout();
@@ -897,13 +912,14 @@ function AppLayout() {
   // Alt+N 全局快捷键 / 桌面端菜单"新建笔记"共用同一入口
   const quickCreateNote = useCallback(async () => {
     const { toast } = await import("@/lib/toast");
+    const { notebooks, selectedNotebookId } = stateRef.current;
     // 无笔记本时给出提示
-    if (state.notebooks.length === 0) {
+    if (notebooks.length === 0) {
       toast.warning(t('common.needNotebookFirst'));
       return;
     }
     // 优先使用当前选中的笔记本，否则取第一个笔记本
-    const notebookId = state.selectedNotebookId || state.notebooks[0]?.id;
+    const notebookId = selectedNotebookId || notebooks[0]?.id;
     if (!notebookId) {
       toast.warning(t('common.needNotebookFirst'));
       return;
@@ -922,7 +938,7 @@ function AppLayout() {
       console.error("Quick create note failed:", err);
       toast.error(err?.message || t('noteList.createFailed'));
     }
-  }, [state.selectedNotebookId, state.notebooks, actions, t]);
+  }, [stateRef, actions, t]);
 
   // 快速新建笔记：键位由统一注册表按 Web / Electron 运行端解析。
   useEffect(() => {
@@ -1029,14 +1045,15 @@ function AppLayout() {
         // 从文件名提取标题（去掉扩展名）
         const title = file.name.replace(/\.(md|markdown|txt)$/i, "") || file.name;
 
+        const { notebooks, selectedNotebookId } = stateRef.current;
         // 无笔记本时给出提示
-        if (state.notebooks.length === 0) {
+        if (notebooks.length === 0) {
           toast.warning(t('common.needNotebookFirst'));
           return;
         }
 
         // 优先使用当前选中的笔记本，否则取第一个笔记本
-        const notebookId = state.selectedNotebookId || state.notebooks[0]?.id;
+        const notebookId = selectedNotebookId || notebooks[0]?.id;
         if (!notebookId) {
           toast.warning(t('common.needNotebookFirst'));
           return;
@@ -1098,11 +1115,12 @@ function AppLayout() {
     if (!isNoteWorkspaceSurface) {
       if (resolveCurrentAppPathname() !== "/") replaceAppPathState("/");
     }
+    const { selectedNotebookId, selectedTagIds, searchQuery } = stateRef.current;
     const alreadyAllRoot = isNoteWorkspaceSurface
       && state.viewMode === "all"
-      && !state.selectedNotebookId
-      && state.selectedTagIds.length === 0
-      && !state.searchQuery.trim()
+      && !selectedNotebookId
+      && selectedTagIds.length === 0
+      && !searchQuery.trim()
       && state.mobileView === "list";
     if (alreadyAllRoot) {
       window.dispatchEvent(new Event(MOBILE_LITE_SCROLL_LIST_TOP_EVENT));
@@ -1113,7 +1131,7 @@ function AppLayout() {
     actions.setSearchQuery("");
     actions.setViewMode("all");
     actions.setMobileView("list");
-  }, [actions, isNoteWorkspaceSurface, state.mobileView, state.searchQuery, state.selectedNotebookId, state.selectedTagIds.length, state.viewMode]);
+  }, [actions, isNoteWorkspaceSurface, state.mobileView, state.viewMode, stateRef]);
 
   const handleLiteLongPressNotes = useCallback(() => {
     setLiteDirectoryOpen(false);
@@ -1157,6 +1175,7 @@ function AppLayout() {
       className={`flex h-[100dvh] w-screen bg-app-bg overflow-hidden transition-colors duration-200 ${mobileLiteActive ? "max-md:flex-col" : ""}`}
     >
       <NoteDeepLinkBridge />
+      <ActiveNoteEffects isTableDocument={isSheetView || isExcelView} />
       {/* 移动端目录使用全屏抽屉；精简模式下禁用旧抽屉避免与底部操作栏冲突。 */}
       <AnimatePresence>
         {!mobileLiteActive && state.mobileSidebarOpen && (
@@ -1477,7 +1496,7 @@ function AppLayout() {
 
 function MobileTopBar() {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("viewMode");
   const actions = useAppActions();
   const { siteConfig } = useSiteSettings();
   const aiAvailable = useAIConnectionAvailable();

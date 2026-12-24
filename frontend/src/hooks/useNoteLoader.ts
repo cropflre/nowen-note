@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef } from "react";
-import { useApp, useAppActions } from "@/store/AppContext";
+import { useCallback, useMemo } from "react";
+import { useAppActions, useAppStateRef } from "@/store/AppContext";
 import type { Note } from "@/types";
 import {
   primaryNoteLoadCoordinator,
@@ -61,10 +61,8 @@ function logRuntimeDecision(note: Note): void {
 }
 
 export function useNoteLoader() {
-  const { state } = useApp();
   const actions = useAppActions();
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  const stateRef = useAppStateRef();
 
   const sink = useMemo<NoteLoadSink>(() => ({
     begin: (payload) => actions.beginNoteLoad(payload),
@@ -156,7 +154,7 @@ export function useNoteLoader() {
         return prepared;
       },
     });
-  }, [actions, sink]);
+  }, [actions, sink, stateRef]);
 
   const retryNoteLoad = useCallback(() => primaryNoteLoadCoordinator.retry(), []);
   const cancelNoteLoad = useCallback(() => {

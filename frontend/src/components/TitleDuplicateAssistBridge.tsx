@@ -136,7 +136,7 @@ export default function TitleDuplicateAssistBridge({
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const { state } = useApp();
+  const { state } = useApp("activeNote", "notesRefreshToken");
   const activeNoteRef = useRef<Note | null>(state.activeNote);
   const cacheRef = useRef<Map<string, TitleDuplicateCandidate[]>>(new Map());
   const inflightRef = useRef<Map<string, Promise<TitleDuplicateCandidate[]>>>(new Map());

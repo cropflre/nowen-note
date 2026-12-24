@@ -183,7 +183,7 @@ function NoteTabVisual({
 }
 
 export default function NoteTabsBar() {
-  const { state } = useApp();
+  const { state } = useApp("openNoteTabs", "activeNote", "noteLoading", "noteLoadingState", "notebooks", "selectedNotebookId", "notes");
   const actions = useAppActions();
   const { loadNote, cancelNoteLoad } = useNoteLoader();
   const { t } = useTranslation();

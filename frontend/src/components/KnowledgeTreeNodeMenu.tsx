@@ -474,7 +474,7 @@ export default function KnowledgeTreeNodeMenu({
   onNotePatched,
 }: KnowledgeTreeNodeMenuProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("notebooks", "activeNote", "selectedNotebookId");
   const actions = useAppActions();
   const [note, setNote] = useState<LoadedNote | null>(null);
   const [shareNotebook, setShareNotebook] = useState<Notebook | null>(null);

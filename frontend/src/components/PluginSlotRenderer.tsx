@@ -164,7 +164,7 @@ function PluginModalView({ modal }: { modal: ReturnType<typeof usePluginSlots>["
  * status bar items and dialogs.
  */
 export function UnrestrictedPluginRuntime() {
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const { commands, statusBarItems, modals } = usePluginSlots();
   const commandsRef = useRef(commands);
   commandsRef.current = commands;

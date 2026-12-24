@@ -72,7 +72,7 @@ function findDesktopNoteListHeader(shell: HTMLElement): HTMLElement | null {
 }
 
 export default function LazyNoteListRuntime() {
-  const { state } = useApp();
+  const { state } = useApp("notes", "viewMode", "selectedNotebookId", "selectedKnowledgeTreeParentId", "isLoading");
   const actions = useAppActions();
   const { t } = useTranslation();
   const shellRef = useRef<HTMLDivElement>(null);

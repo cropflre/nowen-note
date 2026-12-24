@@ -155,7 +155,7 @@ async function chooseMobileOfflineMode(t: TFunction): Promise<void> {
 
 export default function NavRail({ variant = "desktop", notificationCount = 0 }: { variant?: "desktop" | "mobile"; notificationCount?: number } = {}) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("viewMode", "selectedNotebookId", "selectedTagIds", "searchQuery", "sidebarCollapsed");
   const actions = useAppActions();
   const { prefs: userPrefs } = useUserPreferences();
   // 服务端开启 AI 对话归档时才显示入口（默认开启，管理员可在「设置 → AI 助手」中关闭）。

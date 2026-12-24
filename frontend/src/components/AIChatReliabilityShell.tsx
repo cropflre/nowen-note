@@ -119,7 +119,7 @@ export default function AIChatReliabilityShell(props: Props) {
     window.addEventListener("nowen:workspace-changed", changed);
     return () => window.removeEventListener("nowen:workspace-changed", changed);
   }, []);
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const activeNote = state.activeNote;
   const [mode, setMode] = useState<ReliableAskMode>("knowledge");
   const [selectedText, setSelectedText] = useState("");

@@ -1,5 +1,5 @@
 import { isConversionMetadataSafe, isConversionNoteSafe, subscribeConversionInvalidation } from "@/lib/encryptedNotes/conversionBarrier";
-import React, { createContext, useCallback, useContext, useEffect, useReducer, useMemo, useRef } from "react";
+import React, { createContext, use, useCallback, useContext, useEffect, useReducer, useMemo, useRef } from "react";
 import { Notebook, NoteListItem, Note, Tag, ViewMode } from "@/types";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { NOTEBOOKS_INVALIDATED_EVENT } from "@/lib/notebookInvalidation";
@@ -50,7 +50,7 @@ export interface EditorSplitState {
   direction: EditorSplitDirection;
 }
 
-interface AppState {
+export interface AppState {
   notebooks: Notebook[];
   notes: NoteListItem[];
   activeNote: Note | null;
@@ -148,17 +148,15 @@ const MIN_NOTELIST_WIDTH = 220;
 const MAX_NOTELIST_WIDTH = 500;
 const MAX_OPEN_NOTE_TABS = 12;
 
-function createIdleNoteLoadingState(): NoteLoadingState {
-  return {
-    requestId: 0,
-    pendingNoteId: null,
-    pendingSummary: null,
-    startedAt: null,
-    visible: false,
-    slow: false,
-    error: null,
-  };
-}
+const IDLE_NOTE_LOADING_STATE: NoteLoadingState = {
+  requestId: 0,
+  pendingNoteId: null,
+  pendingSummary: null,
+  startedAt: null,
+  visible: false,
+  slow: false,
+  error: null,
+};
 
 function sortOpenNoteTabs(tabs: OpenNoteTab[]): OpenNoteTab[] {
   return [...tabs].sort((a, b) => {
@@ -224,7 +222,7 @@ const initialState: AppState = {
   editorFullscreen: false,
   isLoading: false,
   noteLoading: false,
-  noteLoadingState: createIdleNoteLoadingState(),
+  noteLoadingState: IDLE_NOTE_LOADING_STATE,
   syncStatus: "idle",
   lastSyncedAt: null,
   mobileView: "list",
@@ -235,15 +233,37 @@ const initialState: AppState = {
   editorSplit: null,
 };
 
+const STATE_FIELDS = Object.keys(initialState) as (keyof AppState)[];
+
 export { MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, MIN_NOTELIST_WIDTH, MAX_NOTELIST_WIDTH, DEFAULT_NOTELIST_WIDTH };
 
 /** 实时消息往往只带一部分字段。没带的（undefined）保持原值，不能把标题、星标盖成空；要清空须明确传空值。 */
 function mergeKnownFields<T extends object>(current: T, patch: Partial<T>): T {
-  const known = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-  return { ...current, ...known };
+  const known = Object.entries(patch).filter(([, value]) => value !== undefined);
+  if (known.every(([key, value]) => Object.is(current[key as keyof T], value))) return current;
+  return { ...current, ...Object.fromEntries(known) };
 }
 
+function isSameValue(current: unknown, next: unknown): boolean {
+  if (Array.isArray(current) && Array.isArray(next)) {
+    return current === next || (current.length === next.length && current.every((item, index) => Object.is(item, next[index])));
+  }
+  return Object.is(current, next);
+}
+
+/**
+ * 没变的字段沿用原来的引用：重复设置同样的值、内容相同的新数组都不该让界面重画。
+ * 所有字段都没变时返回原状态，React 会跳过这次更新。
+ */
 function reducer(state: AppState, action: Action): AppState {
+  const next = reduce(state, action);
+  if (next === state) return state;
+  const kept = STATE_FIELDS.filter((field) => isSameValue(state[field], next[field]));
+  if (kept.length === STATE_FIELDS.length) return state;
+  return { ...next, ...Object.fromEntries(kept.map((field) => [field, state[field]])) };
+}
+
+function reduce(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "LOCK_FOLDER_NOTES": {
       const locked = new Set(action.payload);
@@ -255,7 +275,7 @@ function reducer(state: AppState, action: Action): AppState {
         openNoteTabs: state.openNoteTabs.filter((tab) => !locked.has(tab.id)),
         editorSplit: state.editorSplit && locked.has(state.editorSplit.noteId) ? null : state.editorSplit,
         noteLoading: pendingLocked ? false : state.noteLoading,
-        noteLoadingState: pendingLocked ? createIdleNoteLoadingState() : state.noteLoadingState,
+        noteLoadingState: pendingLocked ? IDLE_NOTE_LOADING_STATE : state.noteLoadingState,
         notesRefreshToken: state.notesRefreshToken + 1,
         folderTreeRefreshToken: state.folderTreeRefreshToken + 1,
       };
@@ -268,7 +288,7 @@ function reducer(state: AppState, action: Action): AppState {
         openNoteTabs: state.openNoteTabs.filter((tab) => tab.id !== action.payload),
         editorSplit: state.editorSplit?.noteId === action.payload ? null : state.editorSplit,
         noteLoading: state.noteLoadingState.pendingNoteId === action.payload ? false : state.noteLoading,
-        noteLoadingState: state.noteLoadingState.pendingNoteId === action.payload ? createIdleNoteLoadingState() : state.noteLoadingState,
+        noteLoadingState: state.noteLoadingState.pendingNoteId === action.payload ? IDLE_NOTE_LOADING_STATE : state.noteLoadingState,
         notesRefreshToken: state.notesRefreshToken + 1,
         folderTreeRefreshToken: state.folderTreeRefreshToken + 1,
       };
@@ -380,7 +400,7 @@ function reducer(state: AppState, action: Action): AppState {
           noteLoading: true,
           noteLoadingState: { ...state.noteLoadingState, visible: true, error: null },
         }
-        : { ...state, noteLoading: false, noteLoadingState: createIdleNoteLoadingState() };
+        : { ...state, noteLoading: false, noteLoadingState: IDLE_NOTE_LOADING_STATE };
     case "BEGIN_NOTE_LOAD":
       if (!isConversionMetadataSafe({ id: action.payload.noteId, ...action.payload.summary })) return state;
       return {
@@ -423,7 +443,7 @@ function reducer(state: AppState, action: Action): AppState {
       };
     case "FINISH_NOTE_LOAD":
       if (state.noteLoadingState.requestId !== action.payload) return state;
-      return { ...state, noteLoading: false, noteLoadingState: createIdleNoteLoadingState() };
+      return { ...state, noteLoading: false, noteLoadingState: IDLE_NOTE_LOADING_STATE };
     case "UPDATE_NOTE_IN_LIST":
       return {
         ...state,
@@ -509,10 +529,19 @@ function reducer(state: AppState, action: Action): AppState {
   }
 }
 
-const AppContext = createContext<{
-  state: AppState;
+/**
+ * 状态只有 reducer 里这一份。除了整份状态，每个顶层字段各有一个 context：组件用
+ * useApp("tags", "viewMode") 只订阅自己读的字段，别的字段变化时不会跟着重画。
+ * 派发函数和“当前状态”的引用永远不变，单独放一个 context。
+ */
+const AppStoreContext = createContext<{
   dispatch: React.Dispatch<Action>;
+  stateRef: React.RefObject<AppState>;
 } | null>(null);
+const AppStateContext = createContext<AppState>(initialState);
+const FIELD_CONTEXTS = Object.fromEntries(
+  STATE_FIELDS.map((field) => [field, createContext<unknown>(undefined)]),
+) as Record<keyof AppState, React.Context<unknown>>;
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -641,21 +670,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const store = useMemo(() => ({ dispatch: profiledDispatch, stateRef }), [profiledDispatch]);
+  const content = STATE_FIELDS.reduce<React.ReactNode>((tree, field) => {
+    const Field = FIELD_CONTEXTS[field];
+    return <Field.Provider value={state[field]}>{tree}</Field.Provider>;
+  }, <PhaseAPerfProfiler id="AppProvider">{children}</PhaseAPerfProfiler>);
   return (
-    <AppContext.Provider value={{ state, dispatch: profiledDispatch }}>
-      <PhaseAPerfProfiler id="AppProvider">{children}</PhaseAPerfProfiler>
-    </AppContext.Provider>
+    <AppStoreContext.Provider value={store}>
+      <AppStateContext.Provider value={state}>{content}</AppStateContext.Provider>
+    </AppStoreContext.Provider>
   );
 }
 
-export function useApp() {
-  const context = useContext(AppContext);
-  if (!context) throw new Error("useApp must be used within AppProvider");
-  return context;
+function useAppStore() {
+  const store = useContext(AppStoreContext);
+  if (!store) throw new Error("useApp must be used within AppProvider");
+  return store;
+}
+
+/** 只订阅列出的字段；state 上只有这些字段，漏写的字段编译时就会报错。 */
+export function useApp<K extends keyof AppState>(field: K, ...more: K[]): { state: Pick<AppState, K>; dispatch: React.Dispatch<Action> };
+/** 订阅整份状态：任何字段变化都会重画，只留给确实要读很多字段的组件。 */
+export function useApp(): { state: AppState; dispatch: React.Dispatch<Action> };
+export function useApp(...fields: (keyof AppState)[]) {
+  const { dispatch } = useAppStore();
+  const values: unknown[] = [];
+  if (fields.length === 0) values.push(use(AppStateContext));
+  for (const field of fields) values.push(use(FIELD_CONTEXTS[field]));
+  return useMemo(() => ({
+    state: fields.length === 0 ? values[0] : Object.fromEntries(fields.map((field, index) => [field, values[index]])),
+    dispatch,
+  // 每个调用处的字段是固定的，值不变就沿用同一个对象，依赖整个 state 的地方不会白跑。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [dispatch, ...values]);
+}
+
+/** 在事件和异步回调里读当前状态，不订阅，状态变化不会让组件重画。 */
+export function useAppStateRef(): React.RefObject<AppState> {
+  return useAppStore().stateRef;
 }
 
 export function useAppActions() {
-  const { dispatch } = useApp();
+  const { dispatch } = useAppStore();
 
   // 用 useMemo 让返回对象保持稳定引用 —— 只要 dispatch 不变，整个 actions 对象也稳定。
   // 这样依赖 `[actions]` 的 useCallback / useEffect 不会在每次 render 都失效，

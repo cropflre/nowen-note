@@ -184,7 +184,7 @@ export default function EditorPane(props: EditorPaneProps) {
 }
 
 function ConversionAwareEditorPane(props: EditorPaneProps) {
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const { t } = useTranslation();
   const [conversion, setConversion] = useState<{ id: string; note?: Note; storageFailed?: boolean } | null>(() => {
     try { const pending = firstPendingConversion(); return pending ? { id: pending.noteId } : null; }
@@ -210,7 +210,10 @@ function OrdinaryEditorPane({
   onSplitDocument,
   onEncryptNote,
 }: EditorPaneProps & { onEncryptNote: (note: Note) => void }) {
-  const { state } = useApp();
+  const { state } = useApp(
+    "activeNote", "editorFullscreen", "editorSplit", "lastSyncedAt", "notebooks", "noteLoading",
+    "noteLoadingState", "openNoteTabs", "searchQuery", "syncStatus", "tags",
+  );
   const actions = useAppActions();
   useEffect(() => {
     const handler = (event: Event) => {

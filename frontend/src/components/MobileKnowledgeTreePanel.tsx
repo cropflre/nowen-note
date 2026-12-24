@@ -334,7 +334,7 @@ export default function MobileKnowledgeTreePanel({
 } = {}) {
   const { t, i18n } = useTranslation();
   const sortLabel = (mode: MobileKnowledgeTreeSortMode) => t(`knowledgeTreeUi.${SORT_LABELS[mode]}`);
-  const { state } = useApp();
+  const { state } = useApp("viewMode", "searchQuery", "selectedNotebookId", "activeNote", "notebooks");
   const actions = useAppActions();
   const { loadNote, cancelNoteLoad } = useNoteLoader();
   const activeMindMapId = useSyncExternalStore(subscribeMindMapAppPath, getCurrentMindMapAppId, () => null);

@@ -53,7 +53,7 @@ function findLayoutAnchor(): HTMLElement | null {
 }
 
 export default function NoteWorkspaceLayoutController() {
-  const { state } = useApp();
+  const { state } = useApp("viewMode", "noteListCollapsed", "editorFullscreen", "editorSplit", "sidebarCollapsed", "activeNote");
   const actions = useAppActions();
   const { t } = useTranslation();
   const [surface] = useState(() => detectNoteWorkspaceSurface());

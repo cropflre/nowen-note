@@ -1,5 +1,5 @@
 import { useCallback, useState, useEffect, useMemo } from "react";
-import type { useApp, useAppActions } from "@/store/AppContext";
+import type { AppState, useAppActions } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import type { Note } from "@/types";
 import { toast } from "@/lib/toast";
@@ -15,7 +15,7 @@ interface NoteOrganizationOptions {
   aiAvailable: boolean;
   setShowSummaryDialog: Setter<boolean>;
   setShowMermaidDialog: Setter<boolean>;
-  state: ReturnType<typeof useApp>["state"];
+  state: Pick<AppState, "notebooks">;
 }
 
 export function useNoteOrganization({

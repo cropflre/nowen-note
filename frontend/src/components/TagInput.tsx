@@ -22,7 +22,7 @@ interface TagInputProps {
 
 export default function TagInput({ noteId, noteTags, onTagsChange, mobileCompact = false }: TagInputProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("tags");
   const actions = useAppActions();
   const [inputValue, setInputValue] = useState("");
   const [suggestions, setSuggestions] = useState<Tag[]>([]);

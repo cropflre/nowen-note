@@ -46,7 +46,7 @@ export default function MobileLiteCreateSheet({
   onCreateExcel,
 }: MobileLiteCreateSheetProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("selectedKnowledgeTreeParentId");
   const actions = useAppActions();
   const currentParentId = state.selectedKnowledgeTreeParentId ?? null;
   const localMode = isMobileLocalMode();

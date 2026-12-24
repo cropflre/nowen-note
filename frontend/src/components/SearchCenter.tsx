@@ -89,7 +89,7 @@ function formatResultDate(value: string, language: string): string {
 }
 
 export default function SearchCenter() {
-  const { state } = useApp();
+  const { state } = useApp("searchQuery", "viewMode", "sidebarCollapsed", "editorFullscreen", "sidebarWidth", "notebooks", "selectedNotebookId");
   const actions = useAppActions();
   const { loadNote } = useNoteLoader();
   const { t, i18n } = useTranslation();

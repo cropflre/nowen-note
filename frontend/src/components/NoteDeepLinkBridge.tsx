@@ -51,7 +51,7 @@ function tabFromNote(note: Note) {
  * Browser reload/back/forward does the inverse and resolves the resource back into activeNote.
  */
 export default function NoteDeepLinkBridge() {
-  const { state } = useApp();
+  const { state } = useApp("activeNote", "viewMode");
   const actions = useAppActions();
   const { prefs } = useUserPreferences();
   const { loadNote, cancelNoteLoad } = useNoteLoader();

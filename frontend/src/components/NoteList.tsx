@@ -105,7 +105,11 @@ export { NoteCard, PullToRefresh, SortMenu, VirtualNoteList };
 
 export default function NoteList({ directorySearchActive = false }: { directorySearchActive?: boolean } = {}) {
   useAppTimeZone();
-  const { state } = useApp();
+  const { state } = useApp(
+    "activeNote", "folderTreeRefreshToken", "isLoading", "noteListCollapsed", "noteLoadingState",
+    "notebooks", "notes", "notesRefreshToken", "searchQuery", "selectedKnowledgeTreeParentId",
+    "selectedNotebookId", "selectedTagIds", "tags", "viewMode",
+  );
   const actions = useAppActions();
   const aiAvailable = useAIConnectionAvailable();
   const [sidebarTextStyle] = useSidebarTextStyle();

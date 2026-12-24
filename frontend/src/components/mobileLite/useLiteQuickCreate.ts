@@ -12,7 +12,7 @@ import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
 import { pushExcelAppPath } from "@/lib/excelDeepLink";
 import { toast } from "@/lib/toast";
 import { haptic } from "@/hooks/useCapacitor";
-import { useApp, useAppActions } from "@/store/AppContext";
+import { useAppActions, useAppStateRef } from "@/store/AppContext";
 
 export type LiteQuickCreateKind = "normal" | "markdown" | "plaintext" | "folder" | "mindmap";
 
@@ -21,7 +21,7 @@ function currentWorkspace() {
 }
 
 export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () => void } = {}) {
-  const { state } = useApp();
+  const stateRef = useAppStateRef();
   const actions = useAppActions();
   const { t } = useTranslation();
   const creatingRef = useRef(false);
@@ -44,13 +44,13 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
 
     // 切换工作区后，目录刷新和用户点击新建可能同时发生。
     const inWorkspace = (item: { workspaceId: string | null }) => (item.workspaceId || "personal") === workspaceId;
-    let notebooks = state.notebooks.filter(inWorkspace);
+    let notebooks = stateRef.current.notebooks.filter(inWorkspace);
     if (!notebooks.length && !isMobileLocalMode()) {
       notebooks = (await api.getNotebooks(workspaceId)).filter(inWorkspace);
     }
     if (workspaceId !== currentWorkspace()) return null;
     const target = resolveLiteQuickCreateTarget({
-      selectedNotebookId: state.selectedNotebookId,
+      selectedNotebookId: stateRef.current.selectedNotebookId,
       notebooks,
       lockedNotebookIds,
       isLocalMode: isMobileLocalMode(),
@@ -79,7 +79,7 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
     toast.warning(t("mobileLite.create.needNotebook"));
     onOpenDirectory?.();
     return null;
-  }, [actions, onOpenDirectory, state.notebooks, state.selectedNotebookId, t]);
+  }, [actions, onOpenDirectory, stateRef, t]);
 
   const createNote = useCallback(async (kind: "normal" | "markdown" | "plaintext" = "normal") => {
     if (creatingRef.current) return;
@@ -105,7 +105,8 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
         contentText: "",
       });
 
-      if (!changed() && state.viewMode === "favorites" && !note.isFavorite) {
+      const { viewMode } = stateRef.current;
+      if (!changed() && viewMode === "favorites" && !note.isFavorite) {
         try {
           note = await api.updateNote(note.id, { isFavorite: 1 });
         } catch {
@@ -120,7 +121,7 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
       markNewNoteForImmediateEdit(note.id);
       actions.setActiveNote(note);
       actions.addNoteToList(note);
-      if (state.viewMode !== "all" && state.viewMode !== "favorites" && state.viewMode !== "notebook") {
+      if (viewMode !== "all" && viewMode !== "favorites" && viewMode !== "notebook") {
         actions.setViewMode("all");
       }
       actions.setMobileView("editor");
@@ -134,11 +135,11 @@ export function useLiteQuickCreate({ onOpenDirectory }: { onOpenDirectory?: () =
     } finally {
       creatingRef.current = false;
     }
-  }, [actions, resolveNotebookId, state.viewMode, t]);
+  }, [actions, resolveNotebookId, stateRef, t]);
 
   const resolveCurrentParentId = useCallback((): string | null => {
-    return state.selectedKnowledgeTreeParentId ?? null;
-  }, [state.selectedKnowledgeTreeParentId]);
+    return stateRef.current.selectedKnowledgeTreeParentId ?? null;
+  }, [stateRef]);
 
   const createFolder = useCallback(async (title: string) => {
     const trimmed = title.trim();

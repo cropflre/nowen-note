@@ -27,7 +27,7 @@ export default function RenameContextNoteModal({
   initialTitle = "",
   onClose,
 }: RenameContextNoteModalProps) {
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const actions = useAppActions();
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);

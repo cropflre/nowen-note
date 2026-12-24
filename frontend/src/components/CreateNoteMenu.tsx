@@ -45,7 +45,7 @@ export interface CreateNoteMenuProps {
 /** 列表入口复用目录树菜单；侧栏收起时也能创建和导入。 */
 export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchorRef }: CreateNoteMenuProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("selectedNotebookId", "notebooks", "viewMode");
   const actions = useAppActions();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [templateParent, setTemplateParent] = useState<{ parentId: string | null } | null>(null);

@@ -62,7 +62,7 @@ interface WorkspaceCommand {
  */
 export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("activeNote", "editorFullscreen", "editorSplit", "notebooks");
   const actions = useAppActions();
   const shortcutPlatform = detectShortcutPlatform();
   const shortcutSurface = detectShortcutSurface();

@@ -68,6 +68,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/store/AppContext", () => ({
   useApp: () => ({ state: mocks.state }),
   useAppActions: () => mocks.actions,
+  useAppStateRef: () => ({ get current() { return mocks.state; } }),
 }));
 
 vi.mock("@/lib/api", () => ({ api: mocks.api }));

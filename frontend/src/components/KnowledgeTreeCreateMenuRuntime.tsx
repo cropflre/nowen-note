@@ -52,7 +52,7 @@ function markCreateButtons(root: HTMLElement, t: TFunction): void {
 
 export function KnowledgeTreePanel(props: KnowledgeTreePanelProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("noteListCollapsed");
   const actions = useAppActions();
   const rootRef = useRef<HTMLDivElement>(null);
   const requestCounterRef = useRef(0);

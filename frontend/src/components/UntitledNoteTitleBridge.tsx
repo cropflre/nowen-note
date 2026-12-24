@@ -86,7 +86,7 @@ export default function UntitledNoteTitleBridge({
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const { t } = useTranslation();
   const activeNoteRef = useRef<Note | null>(state.activeNote);
   const localizedUntitledTitle = t("common.untitledNote", { defaultValue: "无标题笔记" });

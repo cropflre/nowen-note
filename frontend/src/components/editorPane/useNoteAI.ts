@@ -1,7 +1,7 @@
 import { aiClipboardText, createAiProvenance, markAiMarkdown } from "@/lib/aiContentProvenance";
 import React, { useCallback, useState, useEffect } from "react";
 import type { NoteEditorHandle } from "@/components/editors/types";
-import type { useApp, useAppActions } from "@/store/AppContext";
+import type { AppState, useAppActions } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { parseMermaidMindmap, normalizeMindMapData } from "@/lib/mindmapTransform";
 import { MindMapData, type Note } from "@/types";
@@ -18,7 +18,7 @@ interface NoteAIOptions {
   editorHandleRef: React.MutableRefObject<NoteEditorHandle | null>;
   t: TFunction;
   actions: ReturnType<typeof useAppActions>;
-  state: ReturnType<typeof useApp>["state"];
+  state: Pick<AppState, "tags">;
   /** 编辑器绑定的协同文档；为空时正文走 REST 保存。 */
   collabYDocRef: React.MutableRefObject<object | null>;
 }

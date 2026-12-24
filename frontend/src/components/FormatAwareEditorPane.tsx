@@ -21,7 +21,7 @@ export default function FormatAwareEditorPane({
   canSplitDocument = false,
   onSplitDocument,
 }: FormatAwareEditorPaneProps) {
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const note = state.activeNote;
   const kind = resolveNoteEditorKind(note?.contentFormat);
   const mode = editorModeForNoteEditorKind(kind);

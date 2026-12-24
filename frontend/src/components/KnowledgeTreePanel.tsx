@@ -426,7 +426,7 @@ export function KnowledgeTreePanel({
   layoutMode = "standard",
 }: KnowledgeTreePanelProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("noteListCollapsed", "viewMode", "searchQuery", "selectedNotebookId", "activeNote", "notebooks");
   const actions = useAppActions();
   const { loadNote, cancelNoteLoad } = useNoteLoader();
   const activeMindMapId = useSyncExternalStore(subscribeMindMapAppPath, getCurrentMindMapAppId, () => null);

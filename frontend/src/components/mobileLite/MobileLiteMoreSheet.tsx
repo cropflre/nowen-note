@@ -53,7 +53,7 @@ export default function MobileLiteMoreSheet({
   onSwitchToFullMode,
 }: MobileLiteMoreSheetProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("viewMode");
   const actions = useAppActions();
   const { prefs: userPrefs } = useUserPreferences();
   const aiAvailable = useAIConnectionAvailable();

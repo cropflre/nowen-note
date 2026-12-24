@@ -11,10 +11,10 @@ const mock = vi.hoisted(() => ({
   actions: { refreshNotebooks: vi.fn(), refreshNotes: vi.fn() },
   onMove: null as ((node: KnowledgeTreeNode) => void) | null,
 }));
-vi.mock("@/store/AppContext", () => ({
-  useApp: () => ({ state: { viewMode: "all", searchQuery: "", selectedNotebookId: null, activeNote: null, notebooks: [] } }),
-  useAppActions: () => mock.actions,
-}));
+vi.mock("@/store/AppContext", () => {
+  const state = { viewMode: "all", searchQuery: "", selectedNotebookId: null, activeNote: null, notebooks: [] };
+  return { useApp: () => ({ state }), useAppActions: () => mock.actions, useAppStateRef: () => ({ current: state }) };
+});
 vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: {
   list: mock.list, listShared: async () => ({ nodes: [] }), move: mock.move, batchMove: mock.batchMove, reorder: mock.reorder,
 } }));

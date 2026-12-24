@@ -7,7 +7,7 @@ import { useApp } from "@/store/AppContext";
 function currentPlatform(): "web" | "desktop" { return typeof window !== "undefined" && "electronAPI" in window ? "desktop" : "web"; }
 export default function PluginPromptPicker({ onSelect, disabled }: { onSelect: (value: string) => void; disabled?: boolean }) {
   const { t } = useTranslation();
-  const { state } = useApp(); const [items, setItems] = useState<RegisteredPluginPrompt[]>([]); const [open, setOpen] = useState(false);
+  const { state } = useApp("activeNote"); const [items, setItems] = useState<RegisteredPluginPrompt[]>([]); const [open, setOpen] = useState(false);
   const load = useCallback(async () => { try { replacePluginPrompts(await pluginApi.contributions()); setItems(listPluginPrompts(currentPlatform()).filter((item) => !item.context?.includes("selection"))); } catch { setItems([]); } }, []);
   useEffect(() => { void load(); }, [load]); const note = state.activeNote;
   const select = async (item: RegisteredPluginPrompt) => { const values: Record<string, unknown> = {};

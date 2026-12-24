@@ -22,7 +22,7 @@ export default function KnowledgeTreeTitleRevealBridge({
 }: {
   rootRef: React.RefObject<HTMLElement | null>;
 }) {
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const { t } = useTranslation();
   const noteId = state.activeNote?.id;
   const trashed = state.activeNote?.isTrashed;

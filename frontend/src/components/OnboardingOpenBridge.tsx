@@ -6,7 +6,7 @@ import { useApp, useAppActions } from "@/store/AppContext";
 
 /** The server grants the welcome opening once per account. */
 export default function OnboardingOpenBridge() {
-  const { state } = useApp();
+  const { state } = useApp("activeNote");
   const actions = useAppActions();
   const activeNoteRef = useRef(state.activeNote);
 

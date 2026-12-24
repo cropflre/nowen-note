@@ -323,7 +323,7 @@ function MoveContextNoteModal({
   noteId: string | null;
   onClose: () => void;
 }) {
-  const { state } = useApp();
+  const { state } = useApp("notebooks", "activeNote");
   const actions = useAppActions();
   const { t } = useTranslation();
   const [note, setNote] = useState<any | null>(null);

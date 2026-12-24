@@ -26,7 +26,9 @@ const mock = vi.hoisted(() => ({
     finishNoteLoad: vi.fn(), failNoteLoad: vi.fn(), setNoteLoading: vi.fn() },
   state: { viewMode: "all", searchQuery: "", selectedNotebookId: null, activeNote: null, notebooks: [], noteListCollapsed: false },
 }));
-vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: mock.state }), useAppActions: () => mock.actions }));
+vi.mock("@/store/AppContext", () => ({
+  useApp: () => ({ state: mock.state }), useAppActions: () => mock.actions, useAppStateRef: () => ({ get current() { return mock.state; } }),
+}));
 vi.mock("@/lib/noteLoadSource", () => ({ loadNoteCacheFirst: ({ fetchRemote }: { fetchRemote: () => Promise<unknown> }) => fetchRemote() }));
 vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { list: mock.list, listShared: async () => ({ nodes: [] }), update: mock.update } }));
 vi.mock("@/lib/noteTemplatesApi", () => ({ noteTemplatesApi: { createNote: mock.createTemplate } }));

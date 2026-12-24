@@ -18,7 +18,7 @@ export default function MobileLiteDirectorySheet({
   onClose,
 }: MobileLiteDirectorySheetProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("viewMode", "selectedNotebookId");
   const actions = useAppActions();
 
   useEffect(() => {

@@ -10,6 +10,7 @@ import KnowledgeTreePanel, {
 import MobileKnowledgeTreePanel from "@/components/MobileKnowledgeTreePanel";
 import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
 import { OPEN_KNOWLEDGE_TREE_EVENT } from "@/components/KnowledgeTreeDrawer";
+import { SidebarTagList } from "@/components/SidebarTagList";
 import TagColorPopover from "@/components/TagColorPopover";
 import WorkspaceSwitcher from "@/components/WorkspaceSwitcher";
 import { useRailMode } from "@/hooks/useRailMode";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/mobileKnowledgeTreeViewMode";
 import { cn } from "@/lib/utils";
 import { useApp, useAppActions } from "@/store/AppContext";
+import type { Tag } from "@/types";
 
 const KNOWLEDGE_TREE_LOADING_EVENT = "nowen:knowledge-tree-loading";
 const MIN_MANUAL_REFRESH_SPIN_MS = 320;
@@ -96,7 +98,7 @@ export const KNOWLEDGE_TREE_SCROLLBAR_CSS = `
  * 桌面端默认保留递归目录树，并可按本地偏好切换为快捷浏览；移动端默认使用快捷浏览。
  */
 export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | "mobile" } = {}) {
-  const { state } = useApp();
+  const { state } = useApp("viewMode", "tags", "selectedTagIds");
   const actions = useAppActions();
   const { t } = useTranslation();
   const { siteConfig } = useSiteSettings();
@@ -110,8 +112,6 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
   const showNotifications = variant === "mobile" && mobileRailHidden
     && isNavigationModuleVisible("notifications", userPrefs.hiddenNavigationModules);
   const rootRef = useRef<HTMLDivElement>(null);
-  const tagLongPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const tagLongPressFired = useRef(false);
   const noteWorkspaceActive = !["tasks", "mindmaps", "ai-chat", "diary", "files", "shares", "issues"].includes(state.viewMode);
 
   const [tagsExpanded, setTagsExpanded] = useState(() => {
@@ -297,10 +297,6 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
     };
   }, []);
 
-  useEffect(() => () => {
-    if (tagLongPressTimer.current) clearTimeout(tagLongPressTimer.current);
-  }, []);
-
   const toggleTagsExpanded = () => {
     setTagsExpanded((current) => {
       const next = !current;
@@ -309,23 +305,18 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
     });
   };
 
-  const openTagColor = (target: TagColorTarget) => {
-    setTagColorPopover(target);
-  };
+  const openTagColor = useCallback((tag: Tag, x: number, y: number) => {
+    setTagColorPopover({ tagId: tag.id, tagName: tag.name, color: tag.color, x, y });
+  }, []);
 
-  const handleTagClick = (tagId: string) => {
-    if (tagLongPressFired.current) {
-      tagLongPressFired.current = false;
-      return;
-    }
-
+  const toggleTag = useCallback((tagId: string) => {
     const isCurrentlyActive = state.selectedTagIds.includes(tagId);
     actions.toggleSelectedTag(tagId);
     actions.setSelectedNotebook(null);
     const willHaveTags = isCurrentlyActive ? state.selectedTagIds.length > 1 : true;
     actions.setViewMode(willHaveTags ? "tag" : "all");
     if (variant === "mobile") actions.setMobileSidebar(false);
-  };
+  }, [actions, state.selectedTagIds, variant]);
 
   const deleteTag = async (target: DeleteTagTarget) => {
     setDeleteTagTarget(null);
@@ -569,84 +560,21 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
                   </div>
                 </div>
               )}
-              <div className="max-h-[min(35vh,260px)] space-y-0.5 overflow-y-auto px-2 pb-2">
-                {state.tags.length === 0 ? (
-                  <p className="px-2 py-1 text-[10px] text-tx-tertiary">{t("sidebar.noTags")}</p>
-                ) : filteredTags.length === 0 ? (
-                  <p role="status" className="px-2 py-1 text-xs text-tx-tertiary">{t("sidebar.noTagMatches")}</p>
-                ) : filteredTags.map((tag) => {
-                  const active = state.selectedTagIds.includes(tag.id);
-                  return (
-                    <div
-                      key={tag.id}
-                      onClick={() => handleTagClick(tag.id)}
-                      onContextMenu={(event) => {
-                        event.preventDefault();
-                        openTagColor({
-                          tagId: tag.id,
-                          tagName: tag.name,
-                          color: tag.color,
-                          x: event.clientX,
-                          y: event.clientY,
-                        });
-                      }}
-                      onTouchStart={(event) => {
-                        const touch = event.touches[0];
-                        if (!touch) return;
-                        tagLongPressFired.current = false;
-                        if (tagLongPressTimer.current) clearTimeout(tagLongPressTimer.current);
-                        tagLongPressTimer.current = setTimeout(() => {
-                          tagLongPressFired.current = true;
-                          openTagColor({
-                            tagId: tag.id,
-                            tagName: tag.name,
-                            color: tag.color,
-                            x: touch.clientX,
-                            y: touch.clientY,
-                          });
-                        }, 500);
-                      }}
-                      onTouchMove={() => {
-                        if (!tagLongPressTimer.current) return;
-                        clearTimeout(tagLongPressTimer.current);
-                        tagLongPressTimer.current = null;
-                      }}
-                      onTouchEnd={() => {
-                        if (!tagLongPressTimer.current) return;
-                        clearTimeout(tagLongPressTimer.current);
-                        tagLongPressTimer.current = null;
-                      }}
-                      className={cn(
-                        "group/tag flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors",
-                        active
-                          ? "bg-app-active text-tx-primary"
-                          : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary",
-                      )}
-                    >
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
-                      <span className="min-w-0 flex-1 truncate" title={tag.name}>{tag.name}</span>
-                      <span className="relative flex h-4 w-5 shrink-0 items-center justify-center">
-                        {tag.noteCount !== undefined && tag.noteCount > 0 && (
-                          <span className="absolute inset-0 flex items-center justify-center text-[10px] tabular-nums text-tx-tertiary transition-opacity [@media(hover:hover)]:group-hover/tag:opacity-0">
-                            {tag.noteCount}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setDeleteTagTarget({ id: tag.id, name: tag.name, color: tag.color });
-                          }}
-                          title={t("common.delete")}
-                          className="absolute inset-0 hidden items-center justify-center text-tx-tertiary transition-colors hover:text-accent-danger [@media(hover:hover)]:group-hover/tag:flex"
-                        >
-                          <X size={12} />
-                        </button>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+              {filteredTags.length > 0 ? (
+                <SidebarTagList
+                  tags={filteredTags}
+                  selectedTagIds={state.selectedTagIds}
+                  onToggle={toggleTag}
+                  onPickColor={openTagColor}
+                  onDelete={setDeleteTagTarget}
+                />
+              ) : (
+                <div className="px-2 pb-2">
+                  {state.tags.length === 0
+                    ? <p className="px-2 py-1 text-[10px] text-tx-tertiary">{t("sidebar.noTags")}</p>
+                    : <p role="status" className="px-2 py-1 text-xs text-tx-tertiary">{t("sidebar.noTagMatches")}</p>}
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

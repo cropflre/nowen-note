@@ -148,7 +148,7 @@ button[aria-label="Collapse note list"] {
 `;
 
 export default function MobileDrawerUxBridge() {
-  const { state } = useApp();
+  const { state } = useApp("mobileSidebarOpen", "viewMode", "activeNote", "mobileView");
   const actions = useAppActions();
   const mobileSidebarOpenRef = useRef(state.mobileSidebarOpen);
   const blurTimerRef = useRef<number | null>(null);

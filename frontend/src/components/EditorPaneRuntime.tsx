@@ -30,7 +30,7 @@ const LazyNoteSplitDialog = React.lazy(() => import("./NoteSplitDialog"));
  * 但不会下载 Tiptap、CodeMirror、导出和附件预览等高成本依赖。
  */
 export default function EditorPaneRuntime() {
-  const { state } = useApp();
+  const { state } = useApp("activeNote", "notebooks");
   const actions = useAppActions();
   const { t } = useTranslation();
   const activeNote = state.activeNote;

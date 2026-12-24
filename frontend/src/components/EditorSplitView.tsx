@@ -35,7 +35,7 @@ import {
 
 export default function EditorSplitView() {
   const { t } = useTranslation();
-  const { state } = useApp();
+  const { state } = useApp("editorSplit", "activeNote", "noteListCollapsed");
   const actions = useAppActions();
   const { prefs } = useUserPreferences();
   const split = state.editorSplit;
@@ -262,7 +262,7 @@ function SplitEditorPaneRuntime({
   showHideNoteList,
   onHideNoteList,
 }: SplitEditorPaneProps) {
-  const { state } = useApp();
+  const { state } = useApp("activeNote", "openNoteTabs", "searchQuery");
   const actions = useAppActions();
   const { loadNote: loadPrimaryNote } = useNoteLoader();
   const { t } = useTranslation();
