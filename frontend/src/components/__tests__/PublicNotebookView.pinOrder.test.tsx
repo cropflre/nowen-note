@@ -288,4 +288,140 @@ describe("PublicNotebookView pinned and manual order", () => {
       expect(noteTitles()).toEqual(["Docker 安装"]);
     });
   });
+
+  it("keeps notes returned by the publication notes list when resources only contains folders", async () => {
+    getPublicTree.mockResolvedValue({
+      notebooks: [
+        { id: "nb-root", parentId: null, name: "根目录", icon: "📚", color: null, sortOrder: 0, depth: 0 },
+      ],
+      notes: [
+        {
+          id: "existing-note",
+          notebookId: "nb-root",
+          title: "已有笔记",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-05 08:00:00",
+          isPinned: 0,
+          sortOrder: 0,
+        },
+        {
+          id: "new-note",
+          notebookId: "nb-root",
+          title: "新增笔记",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-06 08:00:00",
+          isPinned: 0,
+          sortOrder: 1,
+        },
+      ],
+      resources: [
+        {
+          nodeId: "notebook:nb-root",
+          parentNodeId: null,
+          resourceType: "notebook",
+          resourceId: "nb-root",
+          notebookId: "nb-root",
+          title: "根目录",
+          contentText: "",
+          contentFormat: null,
+          updatedAt: "2026-12-06 08:00:00",
+          isPinned: 0,
+          sortOrder: 0,
+          depth: 0,
+        },
+      ],
+    });
+
+    await act(async () => {
+      root.render(createElement(PublicNotebookView, { token: "pub-token" }));
+    });
+    await flush();
+
+    const sidebarButtons = Array.from(host.querySelectorAll("aside button[title]"));
+    expect(sidebarButtons.map((button) => button.textContent?.trim())).toEqual([
+      "已有笔记",
+      "新增笔记",
+    ]);
+  });
+
+  it("refreshes the publication tree when the page becomes visible again", async () => {
+    getPublicTree.mockResolvedValue({
+      notebooks: [
+        { id: "nb-root", parentId: null, name: "根目录", icon: "📚", color: null, sortOrder: 0, depth: 0 },
+      ],
+      notes: [],
+      resources: [
+        {
+          nodeId: "note:old-note",
+          parentNodeId: "notebook:nb-root",
+          resourceType: "note",
+          resourceId: "old-note",
+          notebookId: "nb-root",
+          title: "旧笔记",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-05 08:00:00",
+          isPinned: 0,
+          sortOrder: 0,
+          depth: 1,
+        },
+      ],
+    });
+
+    await act(async () => {
+      root.render(createElement(PublicNotebookView, { token: "pub-token" }));
+    });
+    await flush();
+    expect(getPublicTree).toHaveBeenCalledTimes(1);
+
+    getPublicTree.mockResolvedValue({
+      notebooks: [
+        { id: "nb-root", parentId: null, name: "根目录", icon: "📚", color: null, sortOrder: 0, depth: 0 },
+      ],
+      notes: [],
+      resources: [
+        {
+          nodeId: "note:old-note",
+          parentNodeId: "notebook:nb-root",
+          resourceType: "note",
+          resourceId: "old-note",
+          notebookId: "nb-root",
+          title: "旧笔记",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-05 08:00:00",
+          isPinned: 0,
+          sortOrder: 0,
+          depth: 1,
+        },
+        {
+          nodeId: "note:new-note",
+          parentNodeId: "notebook:nb-root",
+          resourceType: "note",
+          resourceId: "new-note",
+          notebookId: "nb-root",
+          title: "新增笔记",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-06 08:00:00",
+          isPinned: 0,
+          sortOrder: 1,
+          depth: 1,
+        },
+      ],
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await flush();
+
+    expect(getPublicTree).toHaveBeenCalledTimes(2);
+    const sidebarButtons = Array.from(host.querySelectorAll("aside button[title]"));
+    expect(sidebarButtons.map((button) => button.textContent?.trim())).toEqual([
+      "旧笔记",
+      "新增笔记",
+    ]);
+  });
 });

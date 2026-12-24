@@ -246,26 +246,40 @@ function PublicNotebookReader({ token }: { token: string }) {
   const [commenting, setCommenting] = useState(false);
   const [joining, setJoining] = useState(false);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const treeRefreshInFlightRef = useRef(false);
 
-  const loadTree = useCallback(async (nextInfo: PublicNotebookInfo, nextAccessToken: string) => {
+  const loadTree = useCallback(async (
+    nextInfo: PublicNotebookInfo,
+    nextAccessToken: string,
+    options?: { preserveExpansion?: boolean },
+  ) => {
     try {
       const tree = await notebookPublicationApi.getPublicTree(token, nextAccessToken || undefined);
-      const unified = tree.resources && tree.resources.length > 0
+      const resourceItems = tree.resources && tree.resources.length > 0
         ? tree.resources.filter((resource) => resource.resourceType !== "notebook")
-        : tree.notes.map((note) => ({
-            nodeId: `note:${note.id}`,
-            parentNodeId: `notebook:${note.notebookId}`,
-            resourceType: "note" as const,
-            resourceId: note.id,
-            notebookId: note.notebookId,
-            title: note.title,
-            contentText: note.contentText || "",
-            contentFormat: note.contentFormat || null,
-            updatedAt: note.updatedAt,
-            isPinned: note.isPinned || 0,
-            sortOrder: note.sortOrder || 0,
-            depth: 1,
-          }));
+        : [];
+      const resourceNoteIds = new Set(
+        resourceItems
+          .filter((resource) => resource.resourceType !== "mindmap")
+          .map((resource) => resource.resourceId),
+      );
+      const fallbackNotes = tree.notes
+        .filter((note) => !resourceNoteIds.has(note.id))
+        .map((note) => ({
+          nodeId: `note:${note.id}`,
+          parentNodeId: `notebook:${note.notebookId}`,
+          resourceType: "note" as const,
+          resourceId: note.id,
+          notebookId: note.notebookId,
+          title: note.title,
+          contentText: note.contentText || "",
+          contentFormat: note.contentFormat || null,
+          updatedAt: note.updatedAt,
+          isPinned: note.isPinned || 0,
+          sortOrder: note.sortOrder || 0,
+          depth: 1,
+        }));
+      const unified = [...resourceItems, ...fallbackNotes];
       const notebookOrder = new Map(tree.notebooks.map((notebook, index) => [notebook.id, index]));
       const orderedUnified = [...unified].sort((a, b) => {
         const notebookRankA = a.notebookId ? (notebookOrder.get(a.notebookId) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
@@ -285,7 +299,7 @@ function PublicNotebookReader({ token }: { token: string }) {
         defaultExpanded.add(parentNotebookId);
         parentNotebookId = parentById.get(parentNotebookId) || null;
       }
-      setExpandedNotebookIds(defaultExpanded);
+      if (!options?.preserveExpansion) setExpandedNotebookIds(defaultExpanded);
       setActiveNodeId((current) => current && orderedUnified.some((resource) => resource.nodeId === current)
         ? current
         : orderedUnified[0]?.nodeId || "");
@@ -315,6 +329,23 @@ function PublicNotebookReader({ token }: { token: string }) {
       });
     return () => { cancelled = true; };
   }, [token, accessToken, loadTree]);
+
+  useEffect(() => {
+    if (!info || needsSecret) return;
+    const refreshTree = () => {
+      if (document.visibilityState === "hidden" || treeRefreshInFlightRef.current) return;
+      treeRefreshInFlightRef.current = true;
+      void loadTree(info, accessToken, { preserveExpansion: true })
+        .catch(() => {})
+        .finally(() => { treeRefreshInFlightRef.current = false; });
+    };
+    window.addEventListener("focus", refreshTree);
+    document.addEventListener("visibilitychange", refreshTree);
+    return () => {
+      window.removeEventListener("focus", refreshTree);
+      document.removeEventListener("visibilitychange", refreshTree);
+    };
+  }, [info, needsSecret, accessToken, loadTree]);
 
   useEffect(() => {
     if (!activeNodeId || needsSecret) {

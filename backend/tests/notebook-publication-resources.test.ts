@@ -154,6 +154,46 @@ test("published knowledge resources keep pinned notes first and preserve manual 
   );
 });
 
+test("published knowledge resources still include notes whose knowledge tree node is missing", async () => {
+  const [{ getDb }, { ensureKnowledgeTreeTables }, resourceModule] = await Promise.all([
+    import("../src/db/schema"),
+    import("../src/db/knowledgeTreeMigration"),
+    import("../src/services/notebookPublicationResources"),
+  ]);
+  const db = getDb();
+  ensureKnowledgeTreeTables(db);
+  db.prepare("INSERT OR IGNORE INTO users (id, username, passwordHash) VALUES (?, ?, ?)").run("owner", "owner", "hash");
+  db.prepare("INSERT INTO notebooks (id, userId, name, icon) VALUES (?, ?, ?, ?)").run("missing-root", "owner", "分享目录", "📚");
+  db.prepare("INSERT INTO notebooks (id, userId, parentId, name, icon) VALUES (?, ?, ?, ?, ?)").run("missing-child", "owner", "missing-root", "子目录", "📁");
+  const insertNote = db.prepare(`
+    INSERT INTO notes (id, userId, notebookId, title, content, contentText, contentFormat, note_type)
+    VALUES (?, 'owner', ?, ?, '', ?, 'markdown', 'normal')
+  `);
+  insertNote.run("missing-old-note", "missing-root", "旧笔记", "旧笔记正文");
+  insertNote.run("missing-child-note", "missing-child", "子目录笔记", "子目录正文");
+  // 模拟历史数据/异常写入造成知识树投影缺行：目录节点或笔记节点缺失、脱离目录树。
+  db.prepare("DELETE FROM knowledge_tree_nodes WHERE resourceType = 'note' AND resourceId IN (?, ?)")
+    .run("missing-old-note", "missing-child-note");
+  insertNote.run("missing-new-note", "missing-root", "新增笔记", "新增正文");
+  db.prepare(`
+    DELETE FROM knowledge_tree_nodes
+    WHERE (resourceType = 'note' AND resourceId = 'missing-new-note')
+       OR (resourceType = 'notebook' AND resourceId = 'missing-child')
+  `).run();
+
+  const resources = resourceModule.listPublishedKnowledgeResources(db, "missing-root");
+  const notes = resources.filter((resource) => resource.resourceType === "note");
+  assert.deepEqual(
+    notes.map((resource) => ({ id: resource.resourceId, notebookId: resource.notebookId })).sort((a, b) => a.id.localeCompare(b.id)),
+    [
+      { id: "missing-child-note", notebookId: "missing-child" },
+      { id: "missing-new-note", notebookId: "missing-root" },
+      { id: "missing-old-note", notebookId: "missing-root" },
+    ],
+  );
+  assert.equal(resourceModule.getPublishedKnowledgeResource(db, "missing-root", "note:missing-old-note")?.contentText, "旧笔记正文");
+});
+
 test.after(() => {
   closeDb?.();
   fs.rmSync(tmpDir, { recursive: true, force: true });
