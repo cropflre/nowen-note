@@ -76,6 +76,7 @@ import { announceAppliedLocalNotes, flushLocalNote, recordNoteVersionRebase } fr
 import { notifyLocalTasksChanged } from "./notify";
 import { fetchSnapshotEntities } from "./snapshotSeek";
 import { resolveMissingNoteNotebooks } from "./missingNotebooks";
+import { recoverVerifiedOwnerWorkspaceTransfers } from "./workspaceOwnerTransfer";
 
 /**
  * Desktop Sync Engine。
@@ -196,6 +197,8 @@ export class SyncEngine {
   private rerunRequested = false;
   /** 老服务器不支持 negotiated entityTypes 时，本次进程不重复探测。 */
   private readonly unsupportedTreeScopes = new Set<string>();
+  private readonly checkedRevokedOwnerScopes = new Set<string>();
+  private readonly blockedRevokedOwnerTransfers = new Set<string>();
   /** Outbox 清空后，针对“本机笔记尚在上传时记下的单侧知识树幽灵冲突”各 scope 最多补跑一次基线收敛。 */
   private readonly reconciledOneSidedTreeScopes = new Set<string>();
   /** 弱网超时或断流后逐次减半快照页大小，最低降到 1 条，完整重建后恢复默认值。 */
@@ -433,6 +436,13 @@ export class SyncEngine {
       if (this.stopped) return this.getStatus();
       try { touchDevice(this.db, this.deviceId); } catch { /* 诊断时间戳更新失败不影响同步 */ }
       const states = refreshWorkspaceScopeStates(this.db,this.profileId,descriptors,this.userId);
+      // Reconcile verified owner transfers before personal knowledge-tree baseline
+      // or push: otherwise same IDs stranded in a revoked workspace can prevent
+      // the entire personal scope from ever advancing.
+      await recoverVerifiedOwnerWorkspaceTransfers({db:this.db,profileId:this.profileId,userId:this.userId,
+        deviceId:this.deviceId,descriptors,checked:this.checkedRevokedOwnerScopes,blocked:this.blockedRevokedOwnerTransfers,isStopped:()=>this.stopped,
+        fetchPage:(cursor,limit)=>this.client.snapshot(cursor,0,limit,"personal")});
+
       for (const descriptor of descriptors) {
         if (this.stopped) return this.getStatus();
         const local = states.find((item) => item.scopeKey === descriptor.scopeKey);
@@ -493,6 +503,9 @@ export class SyncEngine {
           if (error?.code === "ACCESS_REVOKED" || error?.code === "SCOPE_FORBIDDEN") {
             markWorkspaceScopeRevoked(this.db,this.profileId,descriptor.scopeKey,this.userId);
             continue;
+          }
+          if (descriptor.scopeKey === "personal" && this.blockedRevokedOwnerTransfers.size && error?.code === "DATA_STRUCTURE") {
+            throw new SyncError("DATA_STRUCTURE", "已撤权工作区与个人空间存在迁移冲突：远端归属证明不完整，原始数据和同步队列已保留。请在工作区恢复入口先核对或复制数据。", {step:"workspace.owner-transfer",reason:"WORKSPACE_TRANSFER_PARTIAL_PROOF"});
           }
           throw error;
         }
@@ -1375,6 +1388,7 @@ export class SyncEngine {
       throw new SyncError(
         "SERVER_ERROR",
         `Snapshot 未返回 ${wanted.size} 个 Change Feed upsert payload，禁止推进同步游标`,
+        { step: "snapshot.hydrate-change-feed", reason: "SNAPSHOT_PAYLOAD_MISSING" },
       );
     }
 

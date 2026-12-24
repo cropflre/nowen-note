@@ -2006,7 +2006,22 @@
       "sortOrder": "정렬 위치",
       "isDeleted": "삭제 상태",
       "deletedAt": "삭제 시간"
-    }
+    },
+    "scopePersonal": "개인 공간",
+    "frozenHeading": "동결된 충돌 ({{count}}개)",
+    "frozenHint": "이 작업 공간은 쓰기가 불가능하거나 권한이 확인되지 않았습니다. 원래 동기화 대기 기록과 충돌은 그대로 보존되며 현재 일괄 복구에서 제외됩니다. 복구 기록을 내보낸 뒤 전체 백업 또는 로컬 복사가 필요한지 판단하세요.",
+    "recoveryScopeCounts": "동기화 대기 {{pending}}개 · 충돌 {{conflicts}}개",
+    "exportRecovery": "복구 기록 내보내기",
+    "recoveryExported": "복구 기록을 내보냈습니다. 원래 데이터는 변경되지 않았습니다. 이 파일에는 모든 첨부 파일의 바이너리가 포함되지 않으므로 별도로 전체 백업을 만드세요.",
+    "scopeLabel": "처리할 공간",
+    "teamTreeUnavailable": "이 작업 공간에는 폴더 구조 충돌이 {{count}}개 있습니다. 현재 일괄 폴더 복구는 개인 공간만 지원합니다. 먼저 보존된 기록을 내보내세요.",
+    "personalRecoveryHint": "안전 검사가 통과하지 못하면 동기화 대기 큐를 비우지 마세요. 먼저 개인 공간 복구 기록을 내보내고 데이터 관리에서 전체 백업을 만드세요.",
+    "frozenPending": "{{count}}개 동결 및 보존",
+    "activePending": "동기화 가능 큐",
+    "frozenPendingLabel": "동결된 큐",
+    "activeConflicts": "처리 가능한 충돌",
+    "frozenConflictLabel": "동결된 충돌",
+    "confirmCopyRecovery": "권한이 철회된 작업 공간의 현재 로컬 내용을 개인 공간으로 명시적으로 복사하시겠습니까? 서버에서 이전된 내용과 중복될 수 있으며 기존 큐와 충돌은 삭제하지 않습니다. 먼저 내보내고 복사본이 필요한지 확인하세요."
   },
   "treeConflict": {
     "exportSavedStructure": "복구 전 저장 구조 내보내기",

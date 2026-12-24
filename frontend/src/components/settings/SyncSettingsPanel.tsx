@@ -394,7 +394,8 @@ export function SyncSettingsPanel() {
 
   const uploads = diagnostics?.attachmentUploads;
   const uploadSummary = [
-    diagnostics?.pendingMutations ? t("desktopSyncPanel.pendingChanges", { count: diagnostics.pendingMutations }) : "",
+    (diagnostics?.recovery?.activePendingMutations ?? diagnostics?.pendingMutations) ? t("desktopSyncPanel.pendingChanges", { count: diagnostics?.recovery?.activePendingMutations ?? diagnostics?.pendingMutations }) : "",
+    diagnostics?.recovery?.frozenPendingMutations ? t("conflictCenter.frozenPending", { count: diagnostics.recovery.frozenPendingMutations }) : "",
     uploads?.pending ? t("desktopSyncPanel.pendingAttachments", { count: uploads.pending }) : "",
     uploads?.failed ? t("desktopSyncPanel.failedUploads", { count: uploads.failed }) : "",
     uploads?.unconfirmed ? t("desktopSyncPanel.unconfirmed", { count: uploads.unconfirmed }) : "",
@@ -544,7 +545,8 @@ export function SyncSettingsPanel() {
                 >
                   <p className="text-[11px] text-amber-700 dark:text-amber-300">{t("desktopSyncPanel.conflictCheckAction")}</p>
                   <p className="mt-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    {t("desktopSyncPanel.pendingConflicts", { count: diagnostics.conflictCount })}
+                    {t("desktopSyncPanel.pendingConflicts", { count: diagnostics.recovery?.activeConflicts ?? diagnostics.conflictCount })}
+                    {diagnostics.recovery?.frozenConflicts ? ` · ${t("conflictCenter.frozenHeading", { count: diagnostics.recovery.frozenConflicts })}` : ""}
                   </p>
                 </button>
               ) : (
@@ -768,6 +770,12 @@ function SyncDiagnosticsPanel({
     [t("desktopSyncPanel.localCursor"), String(diagnostics.localCursor)],
     [t("desktopSyncPanel.pendingEntries"), String(diagnostics.pendingMutations)],
     [t("desktopSyncPanel.unresolvedConflicts"), String(diagnostics.conflictCount)],
+    ...(diagnostics.recovery ? [
+      [t("conflictCenter.activePending"), String(diagnostics.recovery.activePendingMutations)] as [string, string],
+      [t("conflictCenter.frozenPendingLabel"), String(diagnostics.recovery.frozenPendingMutations)] as [string, string],
+      [t("conflictCenter.activeConflicts"), String(diagnostics.recovery.activeConflicts)] as [string, string],
+      [t("conflictCenter.frozenConflictLabel"), String(diagnostics.recovery.frozenConflicts)] as [string, string],
+    ] : []),
     [t("desktopSyncPanel.recentSync"), diagnostics.lastSyncAt ? formatAppDateTime(diagnostics.lastSyncAt, undefined, undefined, locale) : "—"],
     [t("desktopSyncPanel.recentContact"), diagnostics.lastSeenAt ? formatAppDateTime(diagnostics.lastSeenAt, undefined, undefined, locale) : "—"],
     [t("desktopSyncPanel.recentError"), diagnostics.lastError || t("desktopSyncPanel.none")],

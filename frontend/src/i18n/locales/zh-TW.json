@@ -2006,7 +2006,22 @@
       "sortOrder": "排序位置",
       "isDeleted": "是否刪除",
       "deletedAt": "刪除時間"
-    }
+    },
+    "scopePersonal": "個人空間",
+    "frozenHeading": "凍結衝突（{{count}}）",
+    "frozenHint": "這些工作區不可寫入或權限狀態未確認，原始待同步記錄與衝突均保留，不會參與目前的批次修復。先匯出保留的復原記錄，再判斷是否需要完整資料備份或複製本機副本。",
+    "recoveryScopeCounts": "{{pending}} 項待同步 · {{conflicts}} 項衝突",
+    "exportRecovery": "匯出復原記錄",
+    "recoveryExported": "復原記錄已匯出；原始資料未更動。此檔案不包含所有附件二進位資料，請另做完整備份。",
+    "scopeLabel": "目前處理的空間",
+    "teamTreeUnavailable": "此工作區有 {{count}} 項目錄結構衝突。此版本僅支援個人空間的批次目錄修復；請先匯出保留的記錄。",
+    "personalRecoveryHint": "安全檢查未通過時，請勿清空待同步佇列。可先匯出個人空間復原記錄，並透過資料管理製作完整備份。",
+    "frozenPending": "{{count}} 筆凍結，仍保留",
+    "activePending": "可同步佇列",
+    "frozenPendingLabel": "凍結佇列",
+    "activeConflicts": "可處理衝突",
+    "frozenConflictLabel": "凍結衝突",
+    "confirmCopyRecovery": "此操作會明確複製已撤權工作區目前的本機內容至個人空間，可能與雲端移轉內容重複，不會清理歷史佇列或衝突。請先匯出並確認確實需要副本。繼續嗎？"
   },
   "treeConflict": {
     "exportSavedStructure": "匯出修復前儲存的結構快照",

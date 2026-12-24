@@ -14,6 +14,7 @@ const {
   previewKnowledgeTreeRepairMock,
   triggerSyncNowMock,
   fetchConflictDetailMock,
+  exportSyncScopeMock,
   fetchConflictsMock,
   fetchResolvedConflictsMock,
   forkConflictMock,
@@ -27,6 +28,7 @@ const {
   previewKnowledgeTreeRepairMock: vi.fn(),
   triggerSyncNowMock: vi.fn(),
   fetchConflictDetailMock: vi.fn(),
+  exportSyncScopeMock: vi.fn(),
   fetchConflictsMock: vi.fn(),
   fetchResolvedConflictsMock: vi.fn(),
   forkConflictMock: vi.fn(),
@@ -73,6 +75,7 @@ vi.mock("@/lib/syncLocalApi", () => ({
   triggerSyncNow: triggerSyncNowMock,
   hasNativeSyncLocalAdminAdapter: hasNativeSyncLocalAdminAdapterMock,
   fetchConflictDetail: fetchConflictDetailMock,
+  exportSyncScope: exportSyncScopeMock,
   fetchConflicts: fetchConflictsMock,
   fetchResolvedConflicts: fetchResolvedConflictsMock,
   forkConflict: forkConflictMock,
@@ -129,6 +132,7 @@ describe("冲突中心批量处理", () => {
     await (await import("@/i18n")).default.changeLanguage("zh-CN");
     document.body.innerHTML = "";
     fetchConflictsMock.mockReset();
+    exportSyncScopeMock.mockReset().mockResolvedValue({ recovery: { pendingMutations: [{ marker: "preserved" }] } });
     fetchResolvedConflictsMock.mockReset();
     fetchResolvedConflictsMock.mockResolvedValue({ total: 0, items: [] });
     hasNativeSyncLocalAdminAdapterMock.mockReset().mockReturnValue(false);
@@ -523,6 +527,38 @@ describe("冲突中心批量处理", () => {
     const smart = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("智能合并选中项"));
     await act(async () => { smart?.click(); });
     expect(resolveConflictMock).not.toHaveBeenCalled();
+  });
+
+  it("历史 29 条冲突仅预检个人 2 条，27 条撤权冲突独立导出", async () => {
+    const item = (i: number) => ({
+      id: `historic-${i}`, entityType: "knowledge_tree_node", entityId: `note:${i}`,
+      localVersion: null, remoteVersion: null, diffFields: ["parentId"],
+      localTitle: null, remoteTitle: null, createdAt: "2026-10-10T03:00:00.000Z",
+      scopeKey: i < 2 ? "personal" : "workspace:revoked",
+      scopeDisposition: i < 2 ? "personal" : "access_revoked",
+    });
+    fetchConflictsMock.mockResolvedValue({total:29,items:Array.from({length:29},(_,i)=>item(i)), recovery:{
+      activePendingMutations:1706,frozenPendingMutations:370,activeConflicts:2,frozenConflicts:27,
+      scopes:[{scopeKey:"personal",workspaceName:null,disposition:"personal",frozen:false,pendingMutations:1706,inflightMutations:0,conflictCount:2},
+      {scopeKey:"workspace:revoked",workspaceName:"已删工作区",disposition:"access_revoked",frozen:true,pendingMutations:370,inflightMutations:0,conflictCount:27}],
+    }});
+    previewKnowledgeTreeRepairMock.mockRejectedValueOnce(new Error("其他个人空间修改需要先处理"));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root?.render(<ConflictCenter deviceId="historical-device" />));
+    await waitFor(() => expect(host.textContent).toContain("冲突（29）"));
+    const frozen = host.querySelector("[data-frozen-conflicts]")!;
+    expect(frozen.textContent).toContain("已删工作区");
+    expect(frozen.textContent).toContain("370");
+    expect(frozen.textContent).toContain("27");
+    expect([...host.querySelectorAll("li")].filter(el=>el.textContent?.includes("知识树结构差异"))).toHaveLength(2);
+    await act(async ()=> {[...host.querySelectorAll("button")].find(b=>b.textContent==="预览以云端为准修复")?.click();});
+    expect(previewKnowledgeTreeRepairMock).toHaveBeenCalledWith("keep-remote",["historic-0","historic-1"]);
+    expect(resolveConflictMock).not.toHaveBeenCalled();
+    await act(async()=>{frozen.querySelector("button")?.click();});
+    expect(exportSyncScopeMock).toHaveBeenCalledWith("workspace:revoked");
+    expect(downloadBlobMock).toHaveBeenCalledTimes(1);
   });
 
   it("知识树双方完整时显示结构字段，查看加载失败时在原卡片展示错误", async () => {

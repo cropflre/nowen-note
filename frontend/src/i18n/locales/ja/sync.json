@@ -124,7 +124,22 @@
       "sortOrder": "並び順",
       "isDeleted": "削除状態",
       "deletedAt": "削除日時"
-    }
+    },
+    "scopePersonal": "個人スペース",
+    "frozenHeading": "凍結された競合（{{count}}）",
+    "frozenHint": "これらのワークスペースは書き込み不可、またはアクセス権が未確認です。同期待ちの記録と競合は保持され、現在の一括修復には含まれません。復旧記録をエクスポートしてから、完全なバックアップやローカルコピーが必要か判断してください。",
+    "recoveryScopeCounts": "同期待ち {{pending}} 件 · 競合 {{conflicts}} 件",
+    "exportRecovery": "復旧記録をエクスポート",
+    "recoveryExported": "復旧記録をエクスポートしました。元のデータは変更されていません。このファイルにはすべての添付ファイルの実体が含まれないため、別途完全なバックアップを作成してください。",
+    "scopeLabel": "処理するスペース",
+    "teamTreeUnavailable": "このワークスペースには {{count}} 件の構造競合があります。現在、一括フォルダ修復は個人スペースのみ対応しています。まず復旧記録をエクスポートしてください。",
+    "personalRecoveryHint": "安全確認が通らない場合、同期待ちキューを消去しないでください。まず個人スペースの復旧記録をエクスポートし、データ管理から完全なバックアップを作成してください。",
+    "frozenPending": "凍結・保持中 {{count}} 件",
+    "activePending": "同期可能なキュー",
+    "frozenPendingLabel": "凍結されたキュー",
+    "activeConflicts": "処理可能な競合",
+    "frozenConflictLabel": "凍結された競合",
+    "confirmCopyRecovery": "権限が取り消されたワークスペースのローカル内容を個人スペースに明示的にコピーしますか？ サーバーで移行済みの内容と重複する可能性があり、過去のキューや競合は削除されません。まずエクスポートし、コピーが必要か確認してください。"
   },
   "treeConflict": {
     "exportSavedStructure": "修理前保存構造のエクスポート",

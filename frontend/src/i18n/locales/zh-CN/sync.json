@@ -124,7 +124,22 @@
       "sortOrder": "排序位置",
       "isDeleted": "是否删除",
       "deletedAt": "删除时间"
-    }
+    },
+    "scopePersonal": "个人空间",
+    "frozenHeading": "冻结冲突（{{count}}）",
+    "frozenHint": "这些工作区不可写或权限状态未确认，原始待同步记录与冲突均保留，不会参与当前批量修复。导出保留的恢复记录，再判断是否需要完整数据备份或复制本地副本。",
+    "recoveryScopeCounts": "{{pending}} 项待同步 · {{conflicts}} 项冲突",
+    "exportRecovery": "导出恢复记录",
+    "recoveryExported": "恢复记录已导出；原始数据未更改。该文件不包含全部附件二进制，请另做完整备份。",
+    "scopeLabel": "当前处理的空间",
+    "teamTreeUnavailable": "该工作区有 {{count}} 项目录结构冲突。此版本仅支持个人空间的批量目录修复；请先导出保留的记录。",
+    "personalRecoveryHint": "安全检查未通过时，不要清空待同步队列。可先导出个人空间恢复记录，并通过数据管理制作完整备份。",
+    "frozenPending": "{{count}} 条冻结，仍保留",
+    "activePending": "可同步队列",
+    "frozenPendingLabel": "冻结队列",
+    "activeConflicts": "可处理冲突",
+    "frozenConflictLabel": "冻结冲突",
+    "confirmCopyRecovery": "此操作会显式复制撤权工作区当前本地内容到个人空间，可能与云端已迁移的内容重复，不会清理历史队列或冲突；请先导出并确认确实需要副本。继续吗？"
   },
   "treeConflict": {
     "exportSavedStructure": "导出修复前保存的结构快照",

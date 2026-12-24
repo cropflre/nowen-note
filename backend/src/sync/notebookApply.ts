@@ -68,12 +68,12 @@ export interface NotebookApplyReport {
  */
 export interface NotebookApplyMode {
   unresolvedParent: "repair" | "reject";
-  /** 目录 id 已被别的用户/工作区占用：reject 抛错；skip 沿用服务端一贯的"不更新不属于本作用域的行"。 */
-  foreignScope: "reject" | "skip";
+  /** 目录 id 已被别的用户/工作区占用：reject 为副本结构错误；forbid 为服务端拒绝跨作用域写入。 */
+  foreignScope: "reject" | "forbid";
 }
 
 const REPLICA_MODE: NotebookApplyMode = { unresolvedParent: "repair", foreignScope: "reject" };
-export const SERVER_PUSH_MODE: NotebookApplyMode = { unresolvedParent: "reject", foreignScope: "skip" };
+export const SERVER_PUSH_MODE: NotebookApplyMode = { unresolvedParent: "reject", foreignScope: "forbid" };
 
 interface NotebookRow {
   id: string;
@@ -447,7 +447,7 @@ export function applyNotebookUpserts(
     failure.parentState = resolution.state;
     if (existing && !linker.inScope(existing)) {
       // 同一个 id 已经属于别的用户或工作区：写下去会覆盖不属于这个作用域的目录。
-      if (mode.foreignScope === "skip") continue;
+      if (mode.foreignScope === "forbid") throw new SyncError("SCOPE_FORBIDDEN", "目录不属于当前同步空间");
       failure.reason = "NOTEBOOK_ID_COLLISION";
       throw new SyncError("DATA_STRUCTURE", structureFailureMessage("NOTEBOOK_ID_COLLISION"), { ...failure });
     }
@@ -503,7 +503,7 @@ export function applyNotebookUpserts(
   failure.parentId = undefined;
   failure.parentState = undefined;
   for (const item of ordered) {
-    // 被跳过的行（服务端遇到别的作用域占用的 id）不属于这次写入，不能碰它的删除标记。
+    // 仅更新本次实际写入的行，不触碰其他实体的删除标记。
     if (!written.has(item.entityId)) continue;
     const payload = item.payload ?? {};
     const deleted = bit(payload.isDeleted);

@@ -124,7 +124,22 @@
       "sortOrder": "Sort position",
       "isDeleted": "Deleted status",
       "deletedAt": "Deletion time"
-    }
+    },
+    "scopePersonal": "Personal space",
+    "frozenHeading": "Frozen conflicts ({{count}})",
+    "frozenHint": "These workspaces are not writable or their access has not been verified. Pending records and conflicts remain intact and are excluded from the current bulk repair. Export the retained recovery records before deciding whether to make a full backup or copy local content.",
+    "recoveryScopeCounts": "{{pending}} pending · {{conflicts}} conflicts",
+    "exportRecovery": "Export recovery records",
+    "recoveryExported": "Recovery records exported; original data was not changed. This file does not contain all attachment binaries. Make a separate full backup.",
+    "scopeLabel": "Space to resolve",
+    "teamTreeUnavailable": "This workspace has {{count}} folder structure conflicts. Bulk folder repair currently supports personal space only. Export the retained records first.",
+    "personalRecoveryHint": "When the safety check is blocked, do not clear the pending queue. Export personal recovery records and create a full backup from Data Management first.",
+    "frozenPending": "{{count}} frozen and retained",
+    "activePending": "Eligible sync queue",
+    "frozenPendingLabel": "Frozen queue",
+    "activeConflicts": "Eligible conflicts",
+    "frozenConflictLabel": "Frozen conflicts",
+    "confirmCopyRecovery": "Explicitly copy the current local contents of this revoked workspace to personal space? This may duplicate content already transferred on the server. Historical queues and conflicts will not be removed. Export first and confirm that you need a copy."
   },
   "treeConflict": {
     "exportSavedStructure": "Export saved pre-repair structure",

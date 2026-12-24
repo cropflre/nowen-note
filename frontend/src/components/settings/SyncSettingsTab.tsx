@@ -266,6 +266,7 @@ function WorkspaceScopePanel() {
   };
 
   const copy = async (scope: SyncScopeStatus) => {
+    if (!window.confirm(t("conflictCenter.confirmCopyRecovery"))) return;
     setBusy(scope.scopeKey);
     setError(null);
     try {

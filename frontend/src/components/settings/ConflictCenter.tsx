@@ -16,6 +16,7 @@ import {
 import {
   applyKnowledgeTreeRepair,
   fetchConflictDetail,
+  exportSyncScope,
   fetchKnowledgeTreeRepairBackup,
   fetchConflicts,
   fetchResolvedConflicts,
@@ -28,6 +29,7 @@ import {
   triggerSyncNow,
   type ConflictDetail,
   type ConflictSummary,
+  type RecoverySummary,
   type ResolvedConflictSummary,
 } from "@/lib/syncLocalApi";
 import { buildAutomaticConflictMerge } from "@/lib/syncConflictAutoMerge";
@@ -66,6 +68,10 @@ const INITIAL_VISIBLE_CONFLICTS = 30;
 const CONFLICT_LOAD_MORE_STEP = 50;
 const TREE_PREVIEW_INITIAL_ROWS = 30;
 
+const conflictScope = (item: ConflictSummary) => item.scopeKey || "personal";
+const isFrozenConflict = (item: ConflictSummary) => item.scopeDisposition !== undefined
+  && item.scopeDisposition !== "personal" && item.scopeDisposition !== "active";
+
 export function ConflictCenter({
   deviceId,
   onResolved,
@@ -74,7 +80,19 @@ export function ConflictCenter({
   onResolved?: () => void;
 }) {
   const {t}=useTranslation();
-  const [items, setItems] = useState<ConflictSummary[]>([]);
+  const [allItems, setItems] = useState<ConflictSummary[]>([]);
+  const [recovery, setRecovery] = useState<RecoverySummary | undefined>();
+  const [selectedScope, setSelectedScope] = useState("personal");
+  const scopeKeys = ["personal", ...new Set(allItems.filter((item) =>
+    conflictScope(item) !== "personal" && !isFrozenConflict(item)).map(conflictScope))];
+  const currentScope = scopeKeys.includes(selectedScope) ? selectedScope : "personal";
+  const scopedItems = allItems.filter((item) => conflictScope(item) === currentScope && !isFrozenConflict(item));
+  // Folder batch repair is intentionally personal-only. Team tree records remain exportable.
+  const otherScopeTreeItems = currentScope === "personal" ? [] : scopedItems.filter((item) => isTreeConflict(item.entityType));
+  const items = currentScope === "personal" ? scopedItems : scopedItems.filter((item) => !isTreeConflict(item.entityType));
+  const frozenScopes = recovery?.scopes.filter((scope) => scope.frozen) ?? [];
+  const scopeLabel = (scopeKey: string) => scopeKey === "personal" ? t("conflictCenter.scopePersonal")
+    : recovery?.scopes.find((scope) => scope.scopeKey === scopeKey)?.workspaceName || scopeKey;
   const [visibleCounts, setVisibleCounts] = useState<{ other: number; tree: number }>({
     other: INITIAL_VISIBLE_CONFLICTS,
     tree: INITIAL_VISIBLE_CONFLICTS,
@@ -119,7 +137,7 @@ export function ConflictCenter({
   const attachmentCount = selectedIds.size - ordinaryResolvableItems.filter((item) => selectedIds.has(item.id)).length - selectedTreeIds.length;
 
   useEffect(() => {
-    if (![...items, ...historyItems].some((item) => isTreeConflict(item.entityType))) return;
+    if (![...allItems, ...historyItems].some((item) => isTreeConflict(item.entityType))) return;
     let active = true;
     const scope = treeNameScope;
     void knowledgeTreeApi.list(true).then(({ nodes }) => {
@@ -130,7 +148,7 @@ export function ConflictCenter({
       if (active) setTreeNameSnapshot(null);
     });
     return () => { active = false; };
-  }, [items, historyItems, treeNameScope]);
+  }, [allItems, historyItems, treeNameScope]);
 
   const conflictTitle = (item: ConflictSummary) => (
     item.localTitle || item.remoteTitle || (isTreeConflict(item.entityType)
@@ -155,9 +173,10 @@ export function ConflictCenter({
       ]);
       if (!isCurrent()) return;
       setItems(result.items);
+      setRecovery(result.recovery);
       setHistoryItems(history.items);
       setHistoryTotal(history.total);
-      const availableIds = new Set(result.items.map((item) => item.id));
+      const availableIds = new Set(result.items.filter((item) => !isFrozenConflict(item)).map((item) => item.id));
       setSelectedIds((current) => new Set(
         [...current].filter((id) => availableIds.has(id)),
       ));
@@ -192,6 +211,35 @@ export function ConflictCenter({
     };
   }, [reload]);
 
+  const changeScope = (scope: string) => {
+    setSelectedScope(scope);
+    setSelectedIds(new Set());
+    ++detailRequestRef.current;
+    setSelected(null);
+    setDetailLoadingId(null);
+    setDetailError(null);
+    setTreePreview(null);
+    setError(null);
+  };
+
+  const exportRecoveryScope = async (scopeKey: string) => {
+    const requestScope = getOfflineQueueStorageKey();
+    setBusy(true);
+    setError(null);
+    try {
+      const payload = await exportSyncScope(scopeKey);
+      if (requestScope !== getOfflineQueueStorageKey()) return;
+      const fileName = `nowen-sync-recovery-${scopeKey.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`;
+      const mimeType = "application/json";
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: mimeType });
+      if (isAndroidNative()) await saveBlobToSystemFile({ blob, fileName, mimeType });
+      else downloadBlob(blob, fileName);
+      setNotice(t("conflictCenter.recoveryExported"));
+    } catch (err) {
+      setError(t("treeConflict.exportFailed", { reason: err instanceof Error ? err.message : String(err) }));
+    } finally { setBusy(false); }
+  };
+
   const openDetail = async (id: string) => {
     const requestId = ++detailRequestRef.current;
     setError(null);
@@ -212,6 +260,7 @@ export function ConflictCenter({
   };
 
   const handleTreePreview = async (strategy: TreeRepairStrategy, ids: string[]) => {
+    if (currentScope !== "personal" || ids.some((id) => !treeItems.some((item) => item.id === id))) return;
     const scope = getOfflineQueueStorageKey();
     setBusy(true);
     setTreePreviewLoading(true);
@@ -339,6 +388,7 @@ export function ConflictCenter({
   };
 
   const handleResolve = async (id: string, resolution: TreeRepairStrategy) => {
+    if (!items.some((item) => item.id === id)) return;
     const isTree = items.some((item) => item.id === id && isTreeConflict(item.entityType));
     if (isTree) {
       const treeDetail = selected?.id === id ? selected : null;
@@ -393,6 +443,7 @@ export function ConflictCenter({
   };
 
   const handleManualResolve = async (id: string, mergedPayload: Record<string, unknown>) => {
+    if (!items.some((item) => item.id === id)) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -410,6 +461,7 @@ export function ConflictCenter({
   };
 
   const handleFork = async (id: string, side: "local" | "remote") => {
+    if (!items.some((item) => item.id === id)) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -570,6 +622,7 @@ export function ConflictCenter({
   };
 
   const handleReopen = async (item: ResolvedConflictSummary) => {
+    if (isFrozenConflict(item)) return;
     const title = conflictTitle(item);
     const confirmed = window.confirm(
       t("conflictCenter.reopenConfirm", { title }),
@@ -635,8 +688,35 @@ export function ConflictCenter({
         <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-500 ring-1 ring-indigo-500/20">
           <GitCompare className="h-3.5 w-3.5" />
         </span>
-        {t("conflictCenter.titleCount", { count: items.length })}
+        {t("conflictCenter.titleCount", { count: allItems.length })}
       </h3>
+      {frozenScopes.length > 0 ? (
+        <section className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/5 p-3 text-xs" data-frozen-conflicts>
+          <h4 className="font-semibold">{t("conflictCenter.frozenHeading", { count: recovery?.frozenConflicts ?? 0 })}</h4>
+          <p className="text-muted-foreground">{t("conflictCenter.frozenHint")}</p>
+          {frozenScopes.map((scope) => <div key={scope.scopeKey} className="flex flex-wrap items-center justify-between gap-2">
+            <span>{scopeLabel(scope.scopeKey)} · {t("conflictCenter.recoveryScopeCounts", { pending: scope.pendingMutations + scope.inflightMutations, conflicts: scope.conflictCount })}</span>
+            <button type="button" disabled={busy} onClick={() => { void exportRecoveryScope(scope.scopeKey); }}
+              className="rounded-lg border px-2.5 py-1 disabled:opacity-50">{t("conflictCenter.exportRecovery")}</button>
+          </div>)}
+        </section>
+      ) : null}
+      {scopeKeys.length > 1 || frozenScopes.length > 0 ? (
+        <label className="flex items-center gap-2 text-xs">
+          <span>{t("conflictCenter.scopeLabel")}</span>
+          <select value={currentScope} disabled={busy} onChange={(event) => changeScope(event.target.value)}
+            className="rounded-xl border border-app-border bg-background px-2.5 py-1.5">
+            {scopeKeys.map((scopeKey) => <option key={scopeKey} value={scopeKey}>{scopeLabel(scopeKey)}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {otherScopeTreeItems.length > 0 ? (
+        <p className="rounded-xl border border-amber-400/40 p-3 text-xs">
+          {t("conflictCenter.teamTreeUnavailable", { count: otherScopeTreeItems.length })}
+          <button type="button" disabled={busy} onClick={() => { void exportRecoveryScope(currentScope); }}
+            className="ml-2 rounded-lg border px-2.5 py-1 disabled:opacity-50">{t("conflictCenter.exportRecovery")}</button>
+        </p>
+      ) : null}
       {items.length === 0 ? (
         <p className="rounded-2xl border border-app-border/70 bg-app-surface/70 px-4 py-3 text-xs text-muted-foreground backdrop-blur-sm">{t("conflictCenter.empty")}</p>
       ) : (
@@ -764,6 +844,13 @@ export function ConflictCenter({
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                   {t("conflictCenter.treePrecheck")}
                 </p>
+              ) : null}
+              {treePreview?.preview.blocked && recovery ? (
+                <div className="rounded-xl border border-amber-400/40 p-3 text-xs">
+                  <p>{t("conflictCenter.personalRecoveryHint")}</p>
+                  <button type="button" disabled={busy} onClick={() => { void exportRecoveryScope("personal"); }}
+                    className="mt-2 rounded-lg border px-2.5 py-1 disabled:opacity-50">{t("conflictCenter.exportRecovery")}</button>
+                </div>
               ) : null}
               {treePreview ? (
                 <TreeRepairReview
@@ -1182,7 +1269,7 @@ function ResolvedConflictHistory({
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || isFrozenConflict(item)}
                       onClick={() => onReopen(item)}
                       className="inline-flex items-center gap-1 rounded-xl border border-app-border/90 bg-app-surface/80 px-2.5 py-1 font-medium transition-all hover:bg-accent active:scale-[0.98] disabled:opacity-50"
                     >

@@ -62,6 +62,7 @@ import {
 import { SyncError, isRetryableSyncError, isSyncErrorCode, classifyHttpStatus } from "../sync/errors";
 import { describeSyncFailure } from "../sync/diagnostics";
 import { SYNC_PERSONAL_SCOPE_KEY } from "../sync/constants";
+import { exportRecoveryIntent, readRecoveryScopes, recoveryScopeDisposition, recoveryScopeIsFrozen } from "../sync/recoveryScopes";
 import { logSyncInfo } from "../sync/log";
 import { personalAttachmentDiagnostics, personalUploadSummary } from "../sync/attachments";
 import { readOfflineReadiness } from "../sync/offlineReadiness";
@@ -893,7 +894,7 @@ app.get("/diagnostics", async (c) => {
     : undefined;
 
   // 待同步条目只回传统计与实体标识，不含 payload。
-  const pending = listPendingMutations(db, 20, active?.id ?? null).map((row) => ({
+  const pending = (active ? listPendingMutations(db, 20, active.id) : []).map((row) => ({
     scopeKey: row.scopeKey,
     entityType: row.entityType,
     entityId: row.entityId,
@@ -954,6 +955,7 @@ app.get("/diagnostics", async (c) => {
     lastErrorDiagnostic,
     pendingMutations: active ? countPendingMutations(db,active.id) : 0,
     conflictCount: active ? countUnresolvedConflicts(db,active.id) : 0,
+    recovery: active ? readRecoveryScopes(db, active.id) : undefined,
     pendingSample: pending,
     // 引擎运行时状态：用户报"改了半天没同步"时，
     // 首先要能区分是引擎没跑、没授权，还是推送失败。
@@ -997,13 +999,18 @@ app.get("/scopes/:scopeKey/export", (c) => {
   const db = getDb();
   const active = getActiveProfile(db);
   const scopeKey = decodeURIComponent(c.req.param("scopeKey"));
-  const scope = active
-    ? listWorkspaceScopeStates(db, active.id).find((item) => item.scopeKey === scopeKey)
-    : null;
-  if (!scope?.workspaceId) {
+  // Exports include private snapshots, never infer a legacy profile's owner from an arbitrary caller.
+  if (!active?.localUserId || active.localUserId !== c.req.header("X-User-Id")) {
+    return c.json({ error: "仅当前同步账号可导出恢复记录", code: "SCOPE_FORBIDDEN" }, 403);
+  }
+  const scope = listWorkspaceScopeStates(db, active.id).find((item) => item.scopeKey === scopeKey);
+  if (!scope?.workspaceId && scopeKey !== SYNC_PERSONAL_SCOPE_KEY
+    && !readRecoveryScopes(db, active.id).scopes.some((item) => item.scopeKey === scopeKey)) {
     return c.json({ error: "工作区 Scope 不存在", code: "INVALID_PAYLOAD" }, 404);
   }
-  return c.json(buildWorkspaceScopeExport(db, scope.workspaceId));
+  const recovery = exportRecoveryIntent(db, active.id, scopeKey);
+  if (!scope?.workspaceId) return c.json(recovery);
+  return c.json({ ...buildWorkspaceScopeExport(db, scope.workspaceId), recovery });
 });
 
 app.post("/scopes/:scopeKey/copy-to-personal", (c) => {
@@ -1022,11 +1029,16 @@ app.post("/scopes/:scopeKey/copy-to-personal", (c) => {
     return c.json({ error: "仅撤权后的本地副本需要恢复", code: "INVALID_PAYLOAD" }, 409);
   }
   const userId = c.req.header("X-User-Id") as string;
-  return c.json({
-    scopeKey,
-    copied: copyWorkspaceScopeToPersonal(db, scope.workspaceId, userId),
-    message: "已复制到个人空间，原工作区本地副本仍保留。",
-  });
+  if (!active?.localUserId || active.localUserId !== userId) {
+    return c.json({ error: "仅当前同步账号可复制工作区", code: "SCOPE_FORBIDDEN" }, 403);
+  }
+  try {
+    const copied = copyWorkspaceScopeToPersonal(db, scope.workspaceId, userId);
+    return c.json({
+      scopeKey, copied,
+      message: copied.alreadyCopied ? "已存在之前的恢复副本，原工作区与恢复记录仍保留。" : "已复制到个人空间，原工作区本地副本仍保留。",
+    });
+  } catch (error) { return errorResponse(c, error); }
 });
 
 // ---------------------------------------------------------------------------
@@ -1053,6 +1065,10 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
     || (action === "apply" && (typeof body.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token)))) {
     return c.json({ error: "目录修复请求无效", code: "INVALID_PAYLOAD" }, 400);
   }
+  if (profile && body.conflictIds.some((id: string) => {
+    const row = getConflict(db, id, profile.id);
+    return !row || row.scopeKey !== SYNC_PERSONAL_SCOPE_KEY || row.status !== "unresolved" || row.entityType !== "knowledge_tree_node";
+  })) return c.json({ error: "目录修复仅支持当前账号个人空间的待处理结构冲突，其他空间的记录保持原样", code: "VERSION_CONFLICT" }, 409);
   const client = profile && createRemoteClientForProfile(profile.id, profile.serverUrl);
   const deviceId = getInstallationDeviceId(db);
   if (!profile || !client || !deviceId) {
@@ -1103,8 +1119,10 @@ app.get("/conflicts", (c) => {
   const db = getDb();
   const active = getActiveProfile(db);
   const rows = active ? listUnresolvedConflicts(db,active.id) : [];
+  const states = active ? listWorkspaceScopeStates(db, active.id) : [];
   return c.json({
     total: rows.length,
+    recovery: active ? readRecoveryScopes(db, active.id) : undefined,
     items: rows.map((row) => {
       const detail = toConflictDetail(row);
       const treeTitle = row.entityType === "knowledge_tree_node" && row.scopeKey === SYNC_PERSONAL_SCOPE_KEY
@@ -1113,6 +1131,8 @@ app.get("/conflicts", (c) => {
       // 列表只给摘要：正文可能很大，逐条返回会让页面卡住。
       return {
         id: detail.id,
+        scopeKey: row.scopeKey,
+        scopeDisposition: recoveryScopeDisposition(row.scopeKey, states.find((scope) => scope.scopeKey === row.scopeKey)),
         entityType: detail.entityType,
         entityId: detail.entityId,
         localVersion: detail.localVersion,
@@ -1156,6 +1176,7 @@ app.get("/conflicts/history", (c) => {
       entityType,
     )
     : [];
+  const states = active ? listWorkspaceScopeStates(db, active.id) : [];
   return c.json({
     total,
     limit,
@@ -1165,6 +1186,8 @@ app.get("/conflicts/history", (c) => {
       const detail = toConflictDetail(row);
       return {
         id: detail.id,
+        scopeKey: row.scopeKey,
+        scopeDisposition: recoveryScopeDisposition(row.scopeKey, states.find((scope) => scope.scopeKey === row.scopeKey)),
         entityType: detail.entityType,
         entityId: detail.entityId,
         localVersion: detail.localVersion,
@@ -1204,10 +1227,15 @@ app.post("/conflicts/:id/resolve", async (c) => {
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
   const active = getActiveProfile(db);
-  if (!active || !getConflict(db,c.req.param("id"),active.id)) {
+  const row = active ? getConflict(db, c.req.param("id"), active.id) : null;
+  if (!active || !row) {
     return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
   }
 
+  const scope = active && listWorkspaceScopeStates(db, active.id).find((item) => item.scopeKey === row.scopeKey);
+  if (recoveryScopeIsFrozen(recoveryScopeDisposition(row.scopeKey, scope || undefined))) {
+    return c.json({ error: "该工作区同步已冻结，原冲突与待同步记录仍保留；请先导出恢复记录", code: "SCOPE_FORBIDDEN" }, 409);
+  }
   let body: { resolution?: unknown; mergedPayload?: unknown; deviceId?: unknown };
   try {
     body = await c.req.json();
@@ -1261,6 +1289,10 @@ app.post("/conflicts/:id/reopen", (c) => {
   const row = active ? getConflict(db, c.req.param("id"), active.id) : null;
   if (!row) return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
 
+  const scope = active && listWorkspaceScopeStates(db, active.id).find((item) => item.scopeKey === row.scopeKey);
+  if (recoveryScopeIsFrozen(recoveryScopeDisposition(row.scopeKey, scope || undefined))) {
+    return c.json({ error: "该工作区同步已冻结，原冲突与待同步记录仍保留；请先导出恢复记录", code: "SCOPE_FORBIDDEN" }, 409);
+  }
   const reopened = row.status === "unresolved"
     ? false
     : reopenConflict(db, row.id, active?.id);
@@ -1288,10 +1320,15 @@ app.post("/conflicts/:id/fork", async (c) => {
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
   const active = getActiveProfile(db);
-  if (!active || !getConflict(db,c.req.param("id"),active.id)) {
+  const row = active ? getConflict(db, c.req.param("id"), active.id) : null;
+  if (!active || !row) {
     return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
   }
 
+  const scope = active && listWorkspaceScopeStates(db, active.id).find((item) => item.scopeKey === row.scopeKey);
+  if (recoveryScopeIsFrozen(recoveryScopeDisposition(row.scopeKey, scope || undefined))) {
+    return c.json({ error: "该工作区同步已冻结，原冲突与待同步记录仍保留；请先导出恢复记录", code: "SCOPE_FORBIDDEN" }, 409);
+  }
   let body: { side?: unknown; deviceId?: unknown; resolveOriginal?: unknown };
   try {
     body = await c.req.json();

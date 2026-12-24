@@ -129,6 +129,7 @@ const foreignRowOf = (table: "diaries" | "mindmaps") =>
 // ---------------------------------------------------------------------------
 
 function applyNotebook(db: Database.Database, input: ApplyMutationInput): number | null {
+  assertNotForeignRow(db, input, `SELECT 1 FROM notebooks WHERE id=? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId=?))`);
   if (input.operation === "delete") {
     // 软删除：notebooks 有 isDeleted 列，硬删会连带级联清掉笔记，
     // 而删除笔记本不应意味着销毁其中的内容。
@@ -157,6 +158,7 @@ function applyNotebook(db: Database.Database, input: ApplyMutationInput): number
 }
 
 function applyTag(db: Database.Database, input: ApplyMutationInput): number | null {
+  assertNotForeignRow(db,input,`SELECT 1 FROM tags WHERE id=? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId=?))`);
   if (input.operation === "delete") {
     db.prepare(`DELETE FROM tags WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)`)
@@ -191,6 +193,7 @@ function applyTag(db: Database.Database, input: ApplyMutationInput): number | nu
  * 若服务端已存在该笔记，一律判冲突，绝不盲目覆盖正文。
  */
 function applyNote(db: Database.Database, input: ApplyMutationInput): number | null {
+  assertNotForeignRow(db, input, `SELECT 1 FROM notes WHERE id=? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId=?))`);
   const existing = db.prepare(`
     SELECT version, notebookId, themeId, colorMark, content, contentFormat, note_type FROM notes WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)
