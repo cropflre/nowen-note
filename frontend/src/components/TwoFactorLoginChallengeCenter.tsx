@@ -15,6 +15,7 @@ import {
   type TwoFactorLoginChallenge,
 } from "@/lib/twoFactorLoginChallenge";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
+import "@/components/center-playful.css";
 
 function finishLoginNavigation(): void {
   try {
@@ -38,6 +39,10 @@ export default function TwoFactorLoginChallengeCenter() {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [shakeTick, setShakeTick] = useState(0);
+  useEffect(() => {
+    if (error) setShakeTick((n) => n + 1);
+  }, [error]);
 
   const copy = {
     title: t("platformUi.twoTitle"),
@@ -181,7 +186,7 @@ export default function TwoFactorLoginChallengeCenter() {
 
   return (
     <div
-      className="fixed inset-0 z-[500] flex items-center justify-center overflow-y-auto bg-zinc-950/55 px-4 py-8 backdrop-blur-sm"
+      className="fixed inset-0 z-[500] flex items-center justify-center overflow-y-auto bg-black/50 px-4 py-8 backdrop-blur-sm"
       style={{
         paddingTop: "calc(var(--safe-area-top) + 24px)",
         paddingBottom: "calc(var(--safe-area-bottom) + 24px)",
@@ -191,31 +196,31 @@ export default function TwoFactorLoginChallengeCenter() {
       aria-labelledby="two-factor-login-title"
       data-swipe-blocker="two-factor-login"
     >
-      <div className="w-full max-w-[420px] rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 sm:p-8">
+      <div className="nowen-center-surface w-full max-w-[420px] rounded-3xl border border-app-border p-6 shadow-dialog sm:p-8">
         <div className="text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
-            <ShieldCheck size={25} />
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+            <ShieldCheck size={24} />
           </div>
-          <h1 id="two-factor-login-title" className="mt-4 text-xl font-bold text-zinc-900 dark:text-zinc-100">
+          <h1 id="two-factor-login-title" className="mt-4 text-xl font-semibold tracking-tight text-tx-primary">
             {copy.title}
           </h1>
-          <p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
+          <p className="mt-2 text-sm leading-6 text-tx-secondary">
             {copy.prompt}
           </p>
           {challenge.username && (
-            <p className="mt-2 truncate text-xs text-zinc-400 dark:text-zinc-500">
-              {copy.account} <span className="font-medium text-zinc-600 dark:text-zinc-300">{challenge.username}</span>
+            <p className="mt-2 truncate text-xs text-tx-tertiary">
+              {copy.account} <span className="font-medium text-tx-primary">{challenge.username}</span>
             </p>
           )}
         </div>
 
-        <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+        <form className={`mt-6 space-y-4 ${shakeTick > 0 && error ? "nowen-center-shake" : ""}`} onSubmit={handleSubmit}>
           <div className="space-y-1.5">
-            <label htmlFor="two-factor-login-code" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            <label htmlFor="two-factor-login-code" className="text-xs font-medium text-tx-secondary">
               {copy.codeLabel}
             </label>
             <div className="relative">
-              <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+              <KeyRound className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-tx-tertiary" />
               <input
                 ref={inputRef}
                 id="two-factor-login-code"
@@ -227,14 +232,14 @@ export default function TwoFactorLoginChallengeCenter() {
                 inputMode="text"
                 spellCheck={false}
                 autoCapitalize="none"
-                className="block w-full rounded-xl border border-zinc-200 bg-zinc-50/70 py-2.5 pl-10 pr-3 text-sm text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-100"
+                className="block w-full rounded-xl border border-app-border bg-app-bg py-2.5 pl-10 pr-3.5 font-mono text-sm tracking-wider text-tx-primary outline-none transition-colors focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
               />
             </div>
-            <p className="text-xs text-zinc-400 dark:text-zinc-500">{copy.secure}</p>
+            <p className="text-xs text-tx-tertiary">{copy.secure}</p>
           </div>
 
           {error && (
-            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400">
+            <div className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{translatePlatformMessage(t, error)}</span>
             </div>
@@ -243,7 +248,7 @@ export default function TwoFactorLoginChallengeCenter() {
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-indigo-500 dark:focus:ring-offset-zinc-900"
+            className="nowen-press flex w-full items-center justify-center rounded-full bg-accent-primary px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-accent-primary/90 focus:outline-none focus:ring-2 focus:ring-accent-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : copy.verify}
           </button>
@@ -252,7 +257,7 @@ export default function TwoFactorLoginChallengeCenter() {
             type="button"
             disabled={loading}
             onClick={returnToPassword}
-            className="w-full py-1 text-xs text-zinc-500 transition hover:text-indigo-600 disabled:opacity-50 dark:text-zinc-400 dark:hover:text-indigo-400"
+            className="nowen-press w-full rounded-full py-1.5 text-xs text-tx-tertiary transition-colors hover:text-accent-primary disabled:opacity-50"
           >
             {copy.back}
           </button>
