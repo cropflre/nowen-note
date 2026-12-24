@@ -13,6 +13,7 @@ export interface KnowledgeTreeTitleSyncApi {
   getNotesPage?: AsyncApiMethod;
   pullNotes?: AsyncApiMethod;
   search?: AsyncApiMethod;
+  searchPage?: AsyncApiMethod;
   createNote?: AsyncApiMethod;
   updateNote?: AsyncApiMethod;
 }
@@ -61,7 +62,7 @@ function emitKnowledgeTreeTitleChanged(note: ConfirmedNoteTitle): void {
 
 function wrapTitleRead(
   target: KnowledgeTreeTitleSyncApi,
-  methodName: "getNote" | "getNotes" | "getNotesPage" | "pullNotes" | "search" | "createNote",
+  methodName: "getNote" | "getNotes" | "getNotesPage" | "pullNotes" | "search" | "searchPage" | "createNote",
   titles: Map<string, string>,
 ): void {
   const original = target[methodName];
@@ -94,6 +95,7 @@ export function installKnowledgeTreeTitleSyncBridge(
   wrapTitleRead(target, "getNotesPage", confirmedTitles);
   wrapTitleRead(target, "pullNotes", confirmedTitles);
   wrapTitleRead(target, "search", confirmedTitles);
+  wrapTitleRead(target, "searchPage", confirmedTitles);
   wrapTitleRead(target, "createNote", confirmedTitles);
 
   const originalUpdateNote = target.updateNote;

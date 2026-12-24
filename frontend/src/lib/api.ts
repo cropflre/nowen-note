@@ -68,14 +68,30 @@ export type SearchRequestOptions = {
   signal?: AbortSignal;
   /** Internal escape hatch for explicit callers that already debounce short terms. */
   skipProgressiveDelay?: boolean;
-  /** 只对手机本机库有效：最多返回多少条。服务器有自己的上限。 */
-  localLimit?: number;
-  /** 列表接口的目录、收藏和标签参数，在条数上限之前生效。旧服务器会忽略它，调用方仍要核对结果。 */
-  filter?: Record<string, string>;
 };
 
-type EnhancedApi = typeof baseApi & {
+export type SearchPageOptions = SearchRequestOptions & {
+  /** 列表接口的目录、收藏和标签参数，由服务器或本机库在分页之前筛选。 */
+  filter?: Record<string, string>;
+  /** 置顶的笔记排在最前，免得翻到后面几页时才跳上来。手机本机库不支持。 */
+  pinnedFirst?: boolean;
+  /** 上一页返回的 nextCursor。 */
+  cursor?: string;
+};
+
+export type SearchPage = {
+  items: SearchResult[];
+  /** 为空表示没有更多。 */
+  nextCursor: string | null;
+  /** 旧服务器不认识这些条件，只会一次返回前 100 条没筛过的结果，要由调用方自己核对。 */
+  filtered: boolean;
+};
+
+const SEARCH_PAGE_SIZE = "150";
+
+type EnhancedApi = Omit<typeof baseApi, "search"> & {
   search: (q: string, options?: SearchRequestOptions) => Promise<SearchResult[]>;
+  searchPage: (q: string, options?: SearchPageOptions) => Promise<SearchPage>;
   getTaskActivityEvents: (params?: TaskActivityQuery) => Promise<TaskActivityEvent[]>;
   restoreTaskCompletedAt: (taskId: string, completedAt: string) => Promise<Task>;
   /**
@@ -161,10 +177,15 @@ function offlineUploadError(message: string): UploadRequestError {
 }
 
 const api = baseApi as EnhancedApi;
-let activeSearchController: AbortController | null = null;
-let activeSearchDelayTimer: ReturnType<typeof setTimeout> | null = null;
-let rejectActiveDelayedSearch: ((reason: unknown) => void) | null = null;
-let activeSearchSequence = 0;
+// 下面会换掉 api.search，它和 baseApi 是同一个对象，先留住原来的方法，否则失败后会一直调用自己。
+const requestSearch = baseApi.search;
+/** 命令面板和笔记列表各用一个：新的搜索只取消同一处还没返回的上一次。 */
+class SearchChannel {
+  sequence = 0;
+  controller: AbortController | null = null;
+  delayTimer: ReturnType<typeof setTimeout> | null = null;
+  rejectDelayed: ((reason: unknown) => void) | null = null;
+}
 let lastReminderFailureToastAt = 0;
 
 function createSearchAbortError(): Error {
@@ -176,70 +197,69 @@ function createSearchAbortError(): Error {
   return error;
 }
 
-function cancelActiveSearch(): void {
-  activeSearchController?.abort();
-  activeSearchController = null;
-  if (activeSearchDelayTimer !== null) {
-    clearTimeout(activeSearchDelayTimer);
-    activeSearchDelayTimer = null;
+function cancelActiveSearch(channel: SearchChannel): void {
+  channel.controller?.abort();
+  channel.controller = null;
+  if (channel.delayTimer !== null) {
+    clearTimeout(channel.delayTimer);
+    channel.delayTimer = null;
   }
-  const reject = rejectActiveDelayedSearch;
-  rejectActiveDelayedSearch = null;
+  const reject = channel.rejectDelayed;
+  channel.rejectDelayed = null;
   reject?.(createSearchAbortError());
 }
 
-function executeSearch(
+function executeSearch<T>(
+  channel: SearchChannel,
   normalized: string,
   sequence: number,
-  options: SearchRequestOptions,
-): Promise<SearchResult[]> {
+  options: SearchPageOptions,
+): Promise<T> {
   const controller = new AbortController();
-  activeSearchController = controller;
+  channel.controller = controller;
   const abortFromCaller = () => controller.abort();
   if (options.signal) {
     if (options.signal.aborted) controller.abort();
     else options.signal.addEventListener("abort", abortFromCaller, { once: true });
   }
 
-  const params = new URLSearchParams();
-  params.set("q", normalized);
+  const filter = options.filter ?? {};
+  const params = new URLSearchParams({ q: normalized });
   const workspace = getCurrentWorkspace();
   if (workspace && workspace !== "personal") params.set("workspaceId", workspace);
-  for (const [name, value] of Object.entries(options.filter ?? {})) params.set(name, value);
+  for (const [name, value] of Object.entries(filter)) params.set(name, value);
 
-  const path = `/search?${params.toString()}`;
-  return authenticatedJson<SearchResult[]>(path, {
+  return authenticatedJson<T>(`/search?${params.toString()}`, {
     signal: controller.signal,
   }).catch((error) => {
     if ((error as { name?: string })?.name === "AbortError") throw error;
-    return baseApi.search(normalized);
+    return requestSearch<T>(normalized, filter);
   }).finally(() => {
     options.signal?.removeEventListener("abort", abortFromCaller);
-    if (sequence === activeSearchSequence && activeSearchController === controller) {
-      activeSearchController = null;
+    if (sequence === channel.sequence && channel.controller === controller) {
+      channel.controller = null;
     }
   });
 }
 
-api.search = ((q: string, options: SearchRequestOptions = {}) => {
-  const normalized = q.trim();
-  const sequence = ++activeSearchSequence;
-  cancelActiveSearch();
-  if (!normalized) return Promise.resolve([]);
+function latestSearch<T>(channel: SearchChannel, normalized: string, options: SearchPageOptions, empty: T): Promise<T> {
+  const sequence = ++channel.sequence;
+  cancelActiveSearch(channel);
+  if (!normalized) return Promise.resolve(empty);
 
   const extraDelay = options.skipProgressiveDelay
     ? 0
     : getProgressiveSearchExtraDelayMs(normalized);
-  if (extraDelay === 0) return executeSearch(normalized, sequence, options);
+  if (extraDelay === 0) return executeSearch<T>(channel, normalized, sequence, options);
 
-  return new Promise<SearchResult[]>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     const abortDelayed = () => {
-      if (sequence !== activeSearchSequence) return;
-      if (activeSearchDelayTimer !== null) {
-        clearTimeout(activeSearchDelayTimer);
-        activeSearchDelayTimer = null;
+      if (sequence !== channel.sequence) return;
+      if (channel.delayTimer !== null) {
+        clearTimeout(channel.delayTimer);
+        channel.delayTimer = null;
       }
-      rejectActiveDelayedSearch = null;
+      channel.rejectDelayed = null;
       reject(createSearchAbortError());
     };
 
@@ -249,22 +269,41 @@ api.search = ((q: string, options: SearchRequestOptions = {}) => {
     }
     options.signal?.addEventListener("abort", abortDelayed, { once: true });
 
-    rejectActiveDelayedSearch = (reason) => {
+    channel.rejectDelayed = (reason) => {
       options.signal?.removeEventListener("abort", abortDelayed);
       reject(reason);
     };
-    activeSearchDelayTimer = setTimeout(() => {
-      activeSearchDelayTimer = null;
-      rejectActiveDelayedSearch = null;
+    channel.delayTimer = setTimeout(() => {
+      channel.delayTimer = null;
+      channel.rejectDelayed = null;
       options.signal?.removeEventListener("abort", abortDelayed);
-      if (sequence !== activeSearchSequence) {
+      if (sequence !== channel.sequence) {
         reject(createSearchAbortError());
         return;
       }
-      void executeSearch(normalized, sequence, options).then(resolve, reject);
+      void executeSearch<T>(channel, normalized, sequence, options).then(resolve, reject);
     }, extraDelay);
   });
-}) as EnhancedApi["search"];
+}
+
+const topSearch = new SearchChannel();
+const listSearch = new SearchChannel();
+
+/** 最靠前的 100 条，给命令面板这类只看开头的地方用。 */
+api.search = (q, options = {}) => latestSearch<SearchResult[]>(topSearch, q.trim(), options, []);
+
+api.searchPage = async (q, options = {}) => {
+  const page = await latestSearch<SearchResult[] | Omit<SearchPage, "filtered">>(listSearch, q.trim(), {
+    ...options,
+    // 翻页不是在打字，不用等。
+    skipProgressiveDelay: options.skipProgressiveDelay || Boolean(options.cursor),
+    filter: {
+      ...options.filter, listPageSize: SEARCH_PAGE_SIZE,
+      ...(options.pinnedFirst ? { pinnedFirst: "1" } : {}), ...(options.cursor ? { pageAfter: options.cursor } : {}),
+    },
+  }, { items: [], nextCursor: null });
+  return Array.isArray(page) ? { items: page, nextCursor: null, filtered: false } : { ...page, filtered: true };
+};
 
 api.attachments.upload = (async (noteId: string, file: File) => {
   if (isExplicitlyOffline() && !isDesktopFullLocalUploadRuntime()) {

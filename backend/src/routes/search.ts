@@ -80,6 +80,8 @@ type RankedResult = {
   id: string;
   score: number;
   updatedAt: string;
+  isPinned: number;
+  matchedField: SearchResult["matchedField"];
   render: () => SearchResult;
 };
 
@@ -469,6 +471,8 @@ function rankSearchRow(
     id: row.id,
     score: ftsScore ?? manualScore,
     updatedAt: row.updatedAt,
+    isPinned: row.isPinned,
+    matchedField,
     render: () => {
       const snippetHtml = buildPlainSnippet(
         primary.text,
@@ -647,6 +651,8 @@ function fetchMindMapResults(
           - (exact ? 5 : 0)
           - Math.min(matchCount, 20) / 100,
         updatedAt: row.updatedAt,
+        isPinned: result.isPinned,
+        matchedField,
         render: () => result,
       };
     })
@@ -822,6 +828,8 @@ function fetchSheetResults(
           - (exact ? 5 : 0)
           - Math.min(matchCount, 20) / 100,
         updatedAt: row.updatedAt,
+        isPinned: result.isPinned,
+        matchedField,
         render: () => result,
       };
     })
@@ -881,6 +889,14 @@ app.post("/rebuild", (c) => {
   }
 });
 
+/** 只看标题命中时先在库里收窄，不必把正文命中的几千篇都读出来。 */
+function titleScope(terms: string[]): SearchScope {
+  return {
+    sql: `(${terms.map(() => "instr(nowen_search_normalize(COALESCE(n.title, '')), ?) > 0").join(" OR ")})`,
+    params: terms.map(normalizeSearchText),
+  };
+}
+
 type SearchPage = { paged: boolean; size: number; window: number; offset: number };
 
 /**
@@ -924,13 +940,17 @@ app.get("/", (c) => {
   const terms = splitSearchTerms(q);
   if (terms.length === 0) return empty();
   const filter = buildListFilterScope(c, db, userId);
-  const scope = filter
-    ? { sql: `${baseScope.sql} AND ${filter.sql}`, params: [...baseScope.params, ...filter.params] }
-    : baseScope;
+  const matchField = c.req.query("matchField");
+  const order = { recent: c.req.query("sortBy") === "updatedAt", pinnedFirst: c.req.query("pinnedFirst") === "1" };
+  const conditions = [baseScope, ...(filter ? [filter] : []), ...(matchField === "title" ? [titleScope(terms)] : [])];
+  const scope = {
+    sql: conditions.map((condition) => condition.sql).join(" AND "),
+    params: conditions.flatMap((condition) => condition.params),
+  };
   const normalizedQuery = normalizeSearchText(q);
 
   const started = performance.now();
-  const candidates = findSearchCandidates(db, normalizedQuery, terms, scope);
+  const candidates = findSearchCandidates(db, normalizedQuery, terms, scope, order);
   const candidateDurationMs = performance.now() - started;
   let fetchDurationMs = 0;
   let rankDurationMs = 0;
@@ -975,7 +995,12 @@ app.get("/", (c) => {
         .map((row) => rankSearchRow(row, terms, normalizedQuery, ftsScores.get(row.id)))
         .filter((row): row is RankedResult => Boolean(row)),
       ...(window === 0 ? others : []),
-    ].sort((a, b) => a.score - b.score || b.updatedAt.localeCompare(a.updatedAt));
+    ]
+      .filter((row) => matchField === "title" ? row.matchedField !== "content"
+        : matchField === "content" ? row.matchedField !== "title" : true)
+      .sort((a, b) => (order.pinnedFirst ? b.isPinned - a.isPinned : 0)
+        || (order.recent ? 0 : a.score - b.score)
+        || b.updatedAt.localeCompare(a.updatedAt));
     rankDurationMs += performance.now() - rankStarted;
 
     const end = offset + page.size - results.length;

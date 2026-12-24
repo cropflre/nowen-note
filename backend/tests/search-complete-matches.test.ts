@@ -129,6 +129,29 @@ test("任意长短的词都和逐篇核对的结果一致，翻页不重不漏",
   }
 });
 
+test("只看标题、只看正文、按时间排和置顶在前都对全部命中生效，不是只处理前面一批", async () => {
+  const { db, folder, note, request, all } = await setup();
+  const parent = folder("排序目录").id;
+  const day = (index: number) => new Date(Date.UTC(2026, 0, 1) + index * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
+  const inBody = db.transaction(() => Array.from({ length: 700 }, (_, index) => note(parent, `正文 ${index}`, `这里有共同词 ${index}`, day(index + 10))))();
+  const both = note(parent, "共同词在两处", "这里也有共同词", day(2));
+  const inTitle = note(parent, "共同词只在标题", "没有别的", day(1));
+  const newestFirst = [...inBody].reverse();
+
+  assert.deepEqual((await all({ q: "共同词", matchField: "title" }, undefined, 50)).sort(), [both, inTitle].sort());
+  assert.deepEqual((await all({ q: "共同词", matchField: "content" }, undefined, 50)).sort(), [...inBody, both].sort());
+  assert.deepEqual(await all({ q: "共同词", sortBy: "updatedAt" }, undefined, 90), [...newestFirst, both, inTitle]);
+  assert.deepEqual(await all({ q: "共同词", sortBy: "updatedAt", matchField: "title" }), [both, inTitle]);
+
+  db.prepare("UPDATE notes SET isPinned = 1 WHERE id IN (?, ?)").run(inBody[0], inBody[5]);
+  const pinned = (await all({ q: "共同词", pinnedFirst: "1", matchField: "content" }, undefined, 60));
+  assert.deepEqual(pinned.slice(0, 2), [inBody[5], inBody[0]]);
+  assert.equal(pinned.length, 701);
+  assert.deepEqual((await all({ q: "共同词", pinnedFirst: "1", sortBy: "updatedAt" }, undefined, 90)).slice(0, 3), [inBody[5], inBody[0], inBody[699]]);
+  // 不翻页的老用法同样先筛再取前 100 条。
+  assert.deepEqual((await request({ q: "共同词", matchField: "title" })).body.map((item: any) => item.id).sort(), [both, inTitle].sort());
+});
+
 test("改动、删除和移入回收站之后，短词立刻按新内容搜", async () => {
   const { db, folder, note, all } = await setup();
   const parent = folder("短词变更");

@@ -57,7 +57,7 @@ describe("knowledgeTreeTitleSyncBridge", () => {
     });
   });
 
-  it.each(["getNotesPage", "pullNotes"] as const)("learns titles from %s so a rename from the list reaches the tree", async (method) => {
+  it.each(["getNotesPage", "searchPage", "pullNotes"] as const)("learns titles from %s so a rename from the list reaches the tree", async (method) => {
     const target = { ...createApi(), [method]: vi.fn(async () => ({ items: [{ id: "note-1", title: "旧标题" }] })) };
     const listener = listenForTreeChanges();
     installKnowledgeTreeTitleSyncBridge(target as unknown as KnowledgeTreeTitleSyncApi);

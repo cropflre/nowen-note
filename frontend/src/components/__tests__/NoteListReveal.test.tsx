@@ -16,7 +16,7 @@ const mock = vi.hoisted(() => ({
   sharedIds: vi.fn(async () => []),
   tree: vi.fn(async () => ({ nodes: [] })),
   shared: vi.fn(async () => ({ nodes: [] })),
-  search: vi.fn(),
+  searchPage: vi.fn(),
   t: (key: string) => key,
 }));
 function update(patch: Partial<typeof mock.state>) {
@@ -37,7 +37,7 @@ vi.mock("@/store/AppContext", () => ({
 }));
 vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: () => undefined }, useTranslation: () => ({ t: mock.t }) }));
 vi.mock("@/lib/api", () => ({
-  api: { getNotes: mock.getNotes, getNotesPage: mock.getNotesPage, search: mock.search, getSharedNoteIds: mock.sharedIds },
+  api: { getNotes: mock.getNotes, getNotesPage: mock.getNotesPage, searchPage: mock.searchPage, getSharedNoteIds: mock.sharedIds },
   getCurrentWorkspace: () => "personal", getServerUrl: () => "", getBaseUrl: () => "",
   isNativeCapacitor: () => false, isAndroidInvalidServerUrl: () => false, broadcastLogout: vi.fn(),
 }));
@@ -228,14 +228,81 @@ describe("three-column note list reveal", () => {
 
   it("keeps mind map search hits out of the note list, where they could not be opened", async () => {
     const hit = { notebookId: "folder", updatedAt: "2026-01-01", isFavorite: 0, isPinned: 0, snippet: "" };
-    mock.search.mockResolvedValue([
+    mock.searchPage.mockResolvedValue({ filtered: true, nextCursor: null, items: [
       { ...hit, id: "note-1", title: "笔记结果", resourceType: "note" },
       { ...hit, id: "map-1", title: "流程图结果", resourceType: "mindmap", notebookId: "" },
       { ...hit, id: "note-2", title: "旧服务端结果" },
-    ]);
+    ] });
     update({ viewMode: "search", searchQuery: "结果" });
     await act(async () => root.render(<NoteList />));
     expect(mock.state.notes.map((item) => item.id)).toEqual(["note-1", "note-2"]);
+  });
+
+  const hit = (index: number) => ({
+    id: `note-${index}`, title: `结果 ${index}`, notebookId: "folder", updatedAt: "2026-01-01", isFavorite: 0, isPinned: 0, snippet: "",
+  });
+  const hits = (from: number, count: number) => Array.from({ length: count }, (_, index) => hit(from + index));
+
+  it("搜索结果滚到底继续加载，读完后才附上按目录名找到的笔记，换关键字从头开始", async () => {
+    mock.tree.mockResolvedValue({ nodes: [
+      { id: "root", parentId: null, resourceType: "notebook", nodeType: "folder", title: "结果归档", resourceId: "archive" },
+      { id: "child", parentId: "root", resourceType: "note", nodeType: "note", title: "只有目录名对得上", resourceId: "in-folder", access: { capabilities: { canView: true } } },
+    ] } as never);
+    mock.searchPage.mockResolvedValueOnce({ items: hits(0, 150), nextCursor: "0.150", filtered: true })
+      .mockResolvedValueOnce({ items: hits(149, 151), nextCursor: "0.300", filtered: true })
+      .mockResolvedValueOnce({ items: [], nextCursor: "1.0", filtered: true })
+      .mockResolvedValueOnce({ items: hits(300, 5), nextCursor: null, filtered: true });
+    update({ viewMode: "search", searchQuery: "结果" });
+    await act(async () => root.render(<NoteList />));
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("noteList.matchCount+");
+    expect(mock.state.notes).toHaveLength(150);
+
+    const scroll = async (top: number) => act(async () => {
+      const viewport = host.querySelector<HTMLElement>('[data-note-list-scroll-viewport="virtual"]')!;
+      viewport.scrollTop = top;
+      viewport.dispatchEvent(new Event("scroll"));
+    });
+    await scroll(18_500);
+    expect(mock.searchPage).toHaveBeenLastCalledWith("结果", expect.objectContaining({ cursor: "0.150" }));
+    // 第 149 篇跨页重复，只留一份。
+    expect(mock.state.notes.map((item) => item.id)).toEqual(hits(0, 300).map((item) => item.id));
+
+    // 中间一页是空的也要接着读，不能当成没有了。
+    await scroll(40_000);
+    expect(mock.searchPage).toHaveBeenCalledTimes(4);
+    expect(mock.state.notes.map((item) => item.id)).toEqual([...hits(0, 305).map((item) => item.id), "in-folder"]);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("noteList.matchCount");
+
+    mock.searchPage.mockResolvedValueOnce({ items: hits(900, 1), nextCursor: null, filtered: true });
+    await act(async () => update({ searchQuery: "别的" }));
+    expect(mock.searchPage).toHaveBeenLastCalledWith("别的", expect.not.objectContaining({ cursor: expect.anything() }));
+    expect(mock.state.notes.map((item) => item.id)).toEqual(["note-900"]);
+  });
+
+  it("从结果打开笔记再返回时，一次补齐到原来的深度，不回到第一页", async () => {
+    const pages = (...args: unknown[]) => {
+      const cursor = Number((args[1] as { cursor?: string }).cursor?.split(".")[1] ?? 0);
+      return Promise.resolve({ items: hits(cursor, 150), nextCursor: cursor < 450 ? `0.${cursor + 150}` : null, filtered: true });
+    };
+    mock.searchPage.mockImplementation(pages);
+    update({ viewMode: "search", searchQuery: "结果" });
+    await act(async () => root.render(<NoteList />));
+    await act(async () => {
+      const viewport = host.querySelector<HTMLElement>('[data-note-list-scroll-viewport="virtual"]')!;
+      viewport.scrollTop = 18_500;
+      viewport.dispatchEvent(new Event("scroll"));
+    });
+    expect(mock.state.notes).toHaveLength(300);
+    await act(async () => update({ activeNote: note(151) as Note }));
+    await act(async () => root.render(null));
+
+    const lengths: number[] = [];
+    const setNotes = actions.setNotes;
+    actions.setNotes = (notes) => { lengths.push(notes.length); setNotes(notes); };
+    await act(async () => root.render(<NoteList />));
+    actions.setNotes = setNotes;
+    expect(lengths).toEqual([300]);
+    expect(host.querySelector<HTMLElement>('[data-note-list-scroll-viewport="virtual"]')!.scrollTop).toBe(18_500);
   });
 
   it("clears an incompatible date filter when explicitly locating a document", async () => {

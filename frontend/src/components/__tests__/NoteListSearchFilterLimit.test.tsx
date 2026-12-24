@@ -155,6 +155,26 @@ describe("手机本机库的搜索筛选", () => {
     expect(await shown("", { favorite: true, currentFolder: true })).not.toContain("secret");
   });
 
+  it("手机本机搜索也能一页页读完，修改时间相同的不重复也不漏", async () => {
+    for (let index = 0; index < 400; index++) {
+      await add(`n${String(index).padStart(3, "0")}`, "合同正文", `2026-01-0${1 + (index % 2)}`, { parent: index % 5 === 0 ? "locked" : "folder" });
+    }
+    nodes.push(node("locked", "folder", "locked-book", "notebook", { title: "保密", isPasswordProtected: 1 }));
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const page = await api.searchPage("合同", { cursor });
+      seen.push(...page.items.map((item) => item.id));
+      cursor = page.nextCursor ?? undefined;
+      pages += 1;
+    } while (cursor && pages < 10);
+    expect(pages).toBe(3);
+    expect(new Set(seen).size).toBe(seen.length);
+    // 锁着的目录里的 80 篇不出现，也不会让后面的页提前结束。
+    expect([...seen].sort()).toEqual(Array.from({ length: 400 }, (_, index) => index).filter((index) => index % 5 !== 0).map((index) => `n${String(index).padStart(3, "0")}`));
+  });
+
   it("只选“笔记”类型、没有别的条件时，归档的笔记和不筛选时一样能搜到", async () => {
     await add("archived", "合同正文", "2026-01-01");
     await db.run("UPDATE notes SET isArchived=1");
@@ -178,8 +198,33 @@ it("浏览器和桌面端把条件交给服务器，旧服务器不认条件时�
   expect(await shown("合同", { currentFolder: true, favorite: true, tagIds: ["t2", "t1"] })).toEqual(["old"]);
   const search = requests.filter((url) => url.pathname.endsWith("/search"));
   expect(search.map((url) => Object.fromEntries(url.searchParams))).toEqual([
-    { q: "合同", treeParentId: "folder", isFavorite: "1", tagIds: "t1,t2" },
+    { q: "合同", treeParentId: "folder", isFavorite: "1", tagIds: "t1,t2", listPageSize: "150", pinnedFirst: "1" },
   ]);
+});
+
+it("新服务器已经筛过，不再逐个条件读整个列表核对", async () => {
+  setLocalRepository(null);
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    requests.push(new URL(String(input), "http://localhost").pathname);
+    return Response.json({ items: [{ id: "old", title: "old", notebookId: "book", updatedAt: "2026-01-01" }], nextCursor: null });
+  }));
+  expect(await shown("合同", { currentFolder: true, favorite: true, tagIds: ["t2", "t1"] })).toEqual(["old"]);
+  expect(requests).toEqual(["/api/search"]);
+});
+
+it("只选条件不输关键字时，只读这几个条件的列表，不读全部笔记", async () => {
+  setLocalRepository(null);
+  const requests: URL[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost");
+    requests.push(url);
+    const ids = url.searchParams.has("isFavorite") ? ["old", "unstarred-elsewhere"] : ["newer", "old"];
+    return Response.json(ids.map((id) => ({ id, title: id, notebookId: "book", updatedAt: "2026-01-01" })));
+  }));
+  expect(await shown("", { currentFolder: true, favorite: true })).toEqual(["old"]);
+  expect(requests.map((url) => [url.searchParams.get("treeParentId"), url.searchParams.get("isFavorite"), url.searchParams.get("sortBy")]))
+    .toEqual([["folder", null, "updatedAt"], [null, "1", "updatedAt"]]);
 });
 
 it("仅此设备模式按本机目录筛选，同样不受条数上限影响", async () => {

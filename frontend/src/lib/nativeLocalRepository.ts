@@ -252,8 +252,8 @@ export class NativeLocalRepository implements LocalRepository {
       ORDER BY n.isPinned DESC,n.updatedAt DESC LIMIT ?`,[scopeKey,...uniqueTagIds,uniqueTagIds.length,Math.max(1,limit)]);
   }
 
-  /** filter 与列表的筛选条件相同，在条数上限之前生效；不筛选时归档的笔记也能搜到。 */
-  async searchNotes(query:string,limit=100,filter:NoteQuery={includeArchived:true}):Promise<Array<{
+  /** filter 与列表的筛选条件相同，在条数上限之前生效；不筛选时归档的笔记也能搜到。after 是上一页最后一篇。 */
+  async searchNotes(query:string,limit=100,filter:NoteQuery={includeArchived:true},after?:{id:string;updatedAt:string}):Promise<Array<{
     id:string;title:string;notebookId:string;updatedAt:string;isFavorite:number;isPinned:number;
     snippet:string;userId:string;workspaceId:string|null;matchedField:string;
   }>> {
@@ -268,14 +268,15 @@ export class NativeLocalRepository implements LocalRepository {
           instr(lower(n.contentText),lower(?)) AS matchIndex
         FROM notes n WHERE ${where}
           AND (n.title LIKE ? OR n.contentText LIKE ?)
-        ORDER BY n.updatedAt DESC LIMIT ?
+          ${after?"AND (n.updatedAt<? OR (n.updatedAt=? AND n.id<?))":""}
+        ORDER BY n.updatedAt DESC,n.id DESC LIMIT ?
       )
       SELECT n.id,n.title,n.notebookId,n.updatedAt,n.isFavorite,n.isPinned,n.userId,n.workspaceId,n.matchIndex,
         CASE WHEN n.matchIndex=0 THEN substr(n.contentText,1,160)
           ELSE substr(n.contentText,MAX(1,n.matchIndex-60),MIN(2000,MIN(60,n.matchIndex-1)+?+100))
         END AS snippet
-      FROM matching_notes n ORDER BY n.updatedAt DESC
-    `,[query.trim(),...values,needle,needle,Math.max(1,limit),normalized.length]);
+      FROM matching_notes n ORDER BY n.updatedAt DESC,n.id DESC
+    `,[query.trim(),...values,needle,needle,...(after?[after.updatedAt,after.updatedAt,after.id]:[]),Math.max(1,limit),normalized.length]);
     return rows.map((row)=>{
       const titleMatch=row.title.toLocaleLowerCase().includes(normalized);
       return {id:row.id,title:row.title,notebookId:row.notebookId,updatedAt:row.updatedAt,snippet:row.snippet,

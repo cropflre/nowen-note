@@ -1,21 +1,43 @@
 import React, { useEffect, useCallback, useState, useRef, useMemo } from "react";
 import { api, broadcastLogout, getBaseUrl, getCurrentWorkspace, getServerUrl, isNativeCapacitor } from "@/lib/api";
 import { noteLocalDayKey } from "@/lib/noteListTime";
-import type { NoteListItem } from "@/types";
+import type { NoteListItem, SearchResult } from "@/types";
 import { stripSearchMarks } from "@/lib/searchHighlight";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { hideLockedFolderDescendants, loadUnlockedFolderIds } from "@/lib/knowledgeTreePassword";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { isMobileWebStartupBridgeInstalled } from "@/lib/mobileWebStartupBridge";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
-import { getLocalRepository } from "@/lib/localRepository";
 import { findNotesMatchingParentPath } from "@/lib/noteParentContext";
 import type { TFunction } from "i18next";
 import { recallNoteListPosition } from "./listPosition";
-import { countSearchFilters, narrowSearchResults, searchFilterParams, type MobileSearchFilters } from "./mobileSearchFilters";
+import { countSearchFilters, listFilteredNotes, narrowSearchResults, searchFilterParams, type MobileSearchFilters } from "./mobileSearchFilters";
 import type { ListState, ListActions, ShareTarget } from "./types";
 import type { SortPreference } from "./preferences";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
+
+function searchResultNote(result: SearchResult): NoteListItem {
+  const snippetHtml = result.snippetHtml || result.snippet;
+  return {
+    id: result.id,
+    userId: result.userId || "",
+    notebookId: result.notebookId,
+    workspaceId: result.workspaceId ?? null,
+    title: result.title,
+    contentText: stripSearchMarks(snippetHtml),
+    titleHtml: result.titleHtml,
+    snippetHtml,
+    isPinned: result.isPinned,
+    isFavorite: result.isFavorite,
+    isArchived: 0,
+    isTrashed: 0,
+    isLocked: 0,
+    version: 0,
+    createdAt: result.updatedAt,
+    updatedAt: result.updatedAt,
+    matchedField: result.matchedField,
+  };
+}
 
 interface NoteListQueryOptions {
   contextShareNote: ShareTarget | null;
@@ -76,6 +98,7 @@ export function useNoteListQuery({
   const compactBootstrap = isMobileWebStartupBridgeInstalled();
   const paged = !isNativeCapacitor() && !compactBootstrap && state.viewMode === "all" && !dateFilter
     && (effectiveSortPref.by === "updatedAt" || effectiveSortPref.by === "createdAt");
+  const searching = state.viewMode === "search" && Boolean(state.searchQuery);
   const [pageCursor, setPageCursor] = useState<string | null>(null);
   const [pageStatus, setPageStatus] = useState<"idle" | "loading" | "failed">("idle");
   const loadingPage = useRef(false);
@@ -116,6 +139,35 @@ export function useNoteListQuery({
   const [loadedNotesQueryKey, setLoadedNotesQueryKey] = useState(restoredScrollTop === null ? null : notesQueryKey);
   const notesQueryKeyRef = useRef(restoredScrollTop === null ? "" : notesQueryKey);
 
+  /** 从 cursor 起接着读搜索结果，至少读到 count 篇；读完后再附上按目录名找到的笔记。 */
+  const readSearch = useCallback(async (isCurrent: () => boolean, seen: ReadonlySet<string>, count: number, cursor?: string | null) => {
+    const folder = { treeParentId: selectedKnowledgeTreeParentId, notebookId: state.selectedNotebookId };
+    const filter = searchFilterParams(searchFilters, folder);
+    const rows = new Map<string, NoteListItem>();
+    do {
+      const page = await api.searchPage(state.searchQuery, { filter, pinnedFirst: true, ...(cursor ? { cursor } : {}) });
+      // 这里是笔记列表，脑图另有自己的列表。
+      const found = page.items.filter((item) => item.resourceType !== "mindmap" && !seen.has(item.id)).map(searchResultNote);
+      for (const note of page.filtered ? found : await narrowSearchResults(found, searchFilters, folder)) rows.set(note.id, note);
+      cursor = page.nextCursor;
+    } while (cursor && rows.size < count && isCurrent());
+    if (cursor || isMobileLocalMode()) return { notes: [...rows.values()], nextCursor: cursor ?? null };
+
+    let nodes = visibleFolderTreeNodesRef.current;
+    if (nodes.length === 0) {
+      const [owned, shared] = await Promise.allSettled([knowledgeTreeApi.list(), knowledgeTreeApi.listShared()]);
+      // 知识树不可用时不影响全文搜索的结果。
+      if (owned.status === "fulfilled") {
+        const merged = [...owned.value.nodes, ...(shared.status === "fulfilled" ? shared.value.nodes : [])];
+        nodes = hideLockedFolderDescendants(Array.from(new Map(merged.map((node) => [node.id, node])).values()), loadUnlockedFolderIds());
+      }
+    }
+    const inNamedFolder = findNotesMatchingParentPath({
+      visibleTreeNodes: nodes, query: state.searchQuery, existingNoteIds: new Set([...seen, ...rows.keys()]),
+    });
+    return { notes: [...rows.values(), ...await narrowSearchResults(inNamedFolder, searchFilters, folder)], nextCursor: null };
+  }, [searchFilters, selectedKnowledgeTreeParentId, state.searchQuery, state.selectedNotebookId, visibleFolderTreeNodesRef]);
+
   const fetchNotes = useCallback(async () => {
     const requestSeq = ++notesFetchSeqRef.current;
     const queryChanged = notesQueryKeyRef.current !== notesQueryKey;
@@ -131,10 +183,11 @@ export function useNoteListQuery({
     loadingPage.current = false;
     let nextPage: string | null = null;
     let notes: NoteListItem[] = [];
-    const searchFolder = { treeParentId: selectedKnowledgeTreeParentId, notebookId: state.selectedNotebookId };
-    const filtering = state.viewMode === "search" && countSearchFilters(searchFilters) > 0;
-    // 条件要在条数上限之前生效，否则较旧的匹配会被截掉。
-    const searchFilter = filtering ? searchFilterParams(searchFilters, searchFolder) : undefined;
+    // 同一视图刷新时，保留用户已经滚动到的深度，一次性替换，避免滚动位置跳回首页。
+    const target = queryChanged ? 0 : notesRef.current.length;
+    const folder = { treeParentId: selectedKnowledgeTreeParentId, notebookId: state.selectedNotebookId };
+    const isCurrent = () => requestSeq === notesFetchSeqRef.current && workspaceId === getCurrentWorkspace()
+      && accountScope === getOfflineQueueStorageKey();
     try {
       // 通用排序参数：除"搜索"外的视图都附加。
       // - 搜索：后端走 FTS rowid IN(...)，排序由命中相关性决定，强行覆盖会破坏体验。
@@ -144,14 +197,11 @@ export function useNoteListQuery({
       };
       if (paged) {
         const params = { sortBy: effectiveSortPref.by, sortOrder: effectiveSortPref.dir, pinnedFirst };
-        // 同一视图刷新时，保留用户已经滚动到的深度，一次性替换，避免滚动位置跳回首页。
-        const target = queryChanged ? 0 : notesRef.current.length;
         const rows = new Map<string, NoteListItem>();
         let cursor: string | undefined;
         do {
           const result = await api.getNotesPage(params, cursor);
-          if (requestSeq !== notesFetchSeqRef.current || workspaceId !== getCurrentWorkspace()
-            || accountScope !== getOfflineQueueStorageKey()) return;
+          if (!isCurrent()) return;
           for (const note of result.items) rows.set(note.id, note);
           cursor = result.nextCursor || undefined;
         } while (cursor && rows.size < target);
@@ -169,58 +219,15 @@ export function useNoteListQuery({
       } else if (state.viewMode === "favorites") {
         const params: Record<string, string> = { isFavorite: "1", ...sortParams };
         notes = await api.getNotes(params);
-      } else if (state.viewMode === "search" && state.searchQuery) {
-        // 这里是笔记列表，脑图结果只在搜索中心展示。
-        const results = (await api.search(state.searchQuery, filtering ? { localLimit: 1000, filter: searchFilter } : undefined)).filter((r) => r.resourceType !== "mindmap");
-        notes = results.map((r) => ({
-          id: r.id,
-          userId: r.userId || "",
-          notebookId: r.notebookId,
-          workspaceId: r.workspaceId ?? null,
-          title: r.title,
-          contentText: stripSearchMarks(r.snippetHtml || r.snippet),
-          titleHtml: r.titleHtml,
-          snippetHtml: r.snippetHtml || r.snippet,
-          isPinned: r.isPinned,
-          isFavorite: r.isFavorite,
-          isArchived: 0,
-          isTrashed: 0,
-          isLocked: 0,
-          version: 0,
-          createdAt: r.updatedAt,
-          updatedAt: r.updatedAt,
-          matchedField: r.matchedField,
-        }));
-        if (!isMobileLocalMode()) {
-          let treeNodesForSearch = visibleFolderTreeNodesRef.current;
-          if (treeNodesForSearch.length === 0) {
-            try {
-              const [ownedResult, sharedResult] = await Promise.allSettled([
-                knowledgeTreeApi.list(),
-                knowledgeTreeApi.listShared(),
-              ]);
-              if (ownedResult.status === "fulfilled") {
-                const sharedNodes = sharedResult.status === "fulfilled" ? sharedResult.value.nodes : [];
-                const merged = Array.from(new Map(
-                  [...ownedResult.value.nodes, ...sharedNodes].map((node) => [node.id, node]),
-                ).values());
-                treeNodesForSearch = hideLockedFolderDescendants(merged, loadUnlockedFolderIds());
-              }
-            } catch {
-              // 知识树不可用时不影响原有全文搜索结果
-            }
-          }
-          if (treeNodesForSearch.length > 0) {
-            const parentMatchedNotes = findNotesMatchingParentPath({
-              visibleTreeNodes: treeNodesForSearch,
-              query: state.searchQuery,
-              existingNoteIds: new Set(notes.map((item) => item.id)),
-            });
-            if (parentMatchedNotes.length > 0) {
-              notes = [...notes, ...parentMatchedNotes];
-            }
-          }
-        }
+      } else if (state.viewMode === "search" && searchFilters.resource === "diagram") {
+        notes = [];
+      } else if (searching) {
+        const found = await readSearch(isCurrent, new Set(), Math.max(1, target));
+        if (!isCurrent()) return;
+        notes = found.notes;
+        nextPage = found.nextCursor;
+      } else if (state.viewMode === "search" && searchFilterParams(searchFilters, folder)) {
+        notes = await listFilteredNotes(searchFilters, folder, sortParams);
       } else if (state.viewMode === "tag" && state.selectedTagIds.length > 0) {
         // TAG-FILTER-MULTI-01: 多标签联合筛选
         const params: Record<string, string> = { ...sortParams, projection: "preview" };
@@ -230,11 +237,8 @@ export function useNoteListQuery({
           notes = await api.getNotesWithTags(state.selectedTagIds, params);
         }
       } else {
-        // 服务器的列表一次只认一个条件，但没有条数上限，留到下面再求交集。
-        const params = searchFilter && getLocalRepository() ? { ...sortParams, ...searchFilter } : sortParams;
-        notes = await api.getNotes(compactBootstrap ? params : { ...params, projection: "preview" });
+        notes = await api.getNotes(compactBootstrap ? sortParams : { ...sortParams, projection: "preview" });
       }
-      if (filtering) notes = await narrowSearchResults(notes, searchFilters, searchFolder);
       // Use the badge's local-day rule; older servers filter dateFrom/dateTo as UTC days.
       if (dateFilter && state.viewMode !== "search") {
         notes = notes.filter(note => noteLocalDayKey(note.updatedAt) === dateFilter);
@@ -261,7 +265,7 @@ export function useNoteListQuery({
         actions.setLoading(false);
       }
     }
-  }, [actions, accountScope, compactBootstrap, paged, pinnedFirst, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.searchQuery, state.selectedTagIds, searchFilters, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t, notesRef, visibleFolderTreeNodesRef]);
+  }, [actions, accountScope, compactBootstrap, paged, pinnedFirst, readSearch, searching, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.selectedTagIds, searchFilters, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t, notesRef]);
 
   useEffect(() => {
     void fetchNotes();
@@ -270,7 +274,7 @@ export function useNoteListQuery({
   }, [fetchNotes, state.notesRefreshToken]);
 
   const loadMore = useCallback(async () => {
-    if (!pageCursor || !paged || loadingPage.current || state.isLoading || notesQueryKey !== loadedNotesQueryKey) return;
+    if (!pageCursor || loadingPage.current || state.isLoading || notesQueryKey !== loadedNotesQueryKey) return;
     const seq = notesFetchSeqRef.current;
     const current = () => seq === notesFetchSeqRef.current && workspaceId === getCurrentWorkspace()
       && accountScope === getOfflineQueueStorageKey();
@@ -278,22 +282,22 @@ export function useNoteListQuery({
     loadingPage.current = true;
     setPageStatus("loading");
     try {
-      const result = await api.getNotesPage({
-        sortBy: effectiveSortPref.by, sortOrder: effectiveSortPref.dir, pinnedFirst,
-      }, pageCursor);
+      const { items, nextCursor } = searching
+        ? await readSearch(current, new Set(notesRef.current.map(note => note.id)), 1, pageCursor).then(({ notes, ...rest }) => ({ items: notes, ...rest }))
+        : await api.getNotesPage({ sortBy: effectiveSortPref.by, sortOrder: effectiveSortPref.dir, pinnedFirst }, pageCursor);
       if (!current()) return;
       // 保留请求期间本地编辑的版本；一篇笔记跨过排序边界后也只显示一次。
       const existing = new Set(notesRef.current.map(note => note.id));
-      const added = result.items.filter(note => !existing.has(note.id));
+      const added = items.filter(note => !existing.has(note.id));
       actions.setNotes([...notesRef.current, ...added]);
-      setPageCursor(result.nextCursor);
+      setPageCursor(nextCursor);
       setPageStatus("idle");
     } catch {
       if (current()) setPageStatus("failed");
     } finally {
       if (current()) loadingPage.current = false;
     }
-  }, [accountScope, actions, effectiveSortPref, loadedNotesQueryKey, notesQueryKey, pageCursor, paged, pinnedFirst, state.isLoading, workspaceId, notesRef]);
+  }, [accountScope, actions, effectiveSortPref, loadedNotesQueryKey, notesQueryKey, pageCursor, pinnedFirst, readSearch, searching, state.isLoading, workspaceId, notesRef]);
 
   const handlePullRefresh = useCallback(async () => {
     try {

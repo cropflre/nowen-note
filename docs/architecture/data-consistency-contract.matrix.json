@@ -1122,7 +1122,8 @@
         { "file": "frontend/src/components/__tests__/AndroidAccountRail.test.tsx", "case": "DCC-009: pausing sync stays in the current account database and points to Data & Sync to resume" },
         { "file": "frontend/src/lib/__tests__/mobileLocalFlowcharts.test.ts", "case": "saves, uses and deletes a template without a network" },
         { "file": "frontend/src/lib/__tests__/mindMapFiles.test.ts", "case": "stay in the device's own library while offline" },
-        { "file": "frontend/src/lib/__tests__/mindMapTasks.test.ts", "case": "are saved on the device once, however often the request is repeated" }
+        { "file": "frontend/src/lib/__tests__/mindMapTasks.test.ts", "case": "are saved on the device once, however often the request is repeated" },
+        { "file": "frontend/src/components/__tests__/NoteListSearchFilterLimit.test.tsx", "case": "手机本机搜索也能一页页读完，修改时间相同的不重复也不漏" }
       ]
     },
     {
@@ -1147,7 +1148,8 @@
           "file": "frontend/src/lib/__tests__/taskOfflineApi.test.ts",
           "case": "deleting while an offline create is in flight hides its delayed response and queues its server deletion"
         },
-        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-010: 打开过的笔记保留正文和目录位置，也不会让列表重新下载" }
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-010: 打开过的笔记保留正文和目录位置，也不会让列表重新下载" },
+        { "file": "frontend/src/lib/__tests__/searchPage.test.ts", "case": "DCC-010: 服务器一直报错或断网时补试一次就如实报错，不会不停地重发" }
       ]
     },
     {

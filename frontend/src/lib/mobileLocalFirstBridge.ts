@@ -1,5 +1,5 @@
 import { getCurrentWorkspace } from "./api.impl";
-import { api, getBaseUrl, type SearchRequestOptions } from "./api";
+import { api, getBaseUrl, type SearchPage, type SearchPageOptions } from "./api";
 import { newLocalId, type NoteQuery } from "./localRepository";
 import { knowledgeTreeDescendantIds } from "./knowledgeTreeMultiSelect";
 import type { KnowledgeTreeNode } from "./knowledgeTreeApi";
@@ -120,6 +120,7 @@ export function installMobileLocalFirstBridge(
     getNotesWithTag: target.getNotesWithTag,
     getNotesWithTags: target.getNotesWithTags,
     search: target.search,
+    searchPage: target.searchPage,
     searchNotes: target.searchNotes,
     attachmentUpload: target.attachments.upload,
     attachmentUrlFor: target.attachments.urlFor,
@@ -368,10 +369,20 @@ export function installMobileLocalFirstBridge(
     const notes = await repository.listNotesWithTags(tagIds, workspaceId, params.limit ? Number(params.limit) : undefined);
     return deviceOnlyMode ? notes : passwordGuard.filterReadable(notes, workspaceId);
   };
-  const searchNotes = (text: string, limit?: number, filter?: Record<string, string>) =>
-    readNotes(filter ?? {}, currentWorkspace(), (query) => repository.searchNotes(text, limit, filter && query));
-  target.search = (query: string, options?: Pick<SearchRequestOptions, "localLimit" | "filter">) =>
-    searchNotes(query, options?.localLimit, options?.filter);
+  const searchNotes = (text: string, limit?: number, filter?: Record<string, string>, after?: { id: string; updatedAt: string }) =>
+    readNotes(filter ?? {}, currentWorkspace(), (query) => repository.searchNotes(text, limit, filter && query, after));
+  target.search = (query: string) => searchNotes(query);
+  target.searchPage = async (text: string, { filter, cursor }: SearchPageOptions = {}): Promise<SearchPage> => {
+    const size = 150;
+    let nextCursor: string | null = null;
+    const items = await readNotes(filter ?? {}, currentWorkspace(), async (query) => {
+      const rows = await repository.searchNotes(text, size, filter && query, cursor ? JSON.parse(cursor) : undefined);
+      // 锁着的目录里的笔记随后会被去掉，所以位置按去掉之前的最后一篇算。
+      if (rows.length === size) nextCursor = JSON.stringify({ id: rows[size - 1].id, updatedAt: rows[size - 1].updatedAt });
+      return rows;
+    });
+    return { items: items as SearchPage["items"], nextCursor, filtered: true };
+  };
   target.searchNotes = async (query: string, limit = 10) => (await searchNotes(query, limit))
     .map(({ id, title, notebookId, updatedAt }) => ({ id, title, notebookId, updatedAt }));
 
@@ -455,6 +466,7 @@ export function installMobileLocalFirstBridge(
       getNotesWithTag: originals.getNotesWithTag,
       getNotesWithTags: originals.getNotesWithTags,
       search: originals.search,
+      searchPage: originals.searchPage,
       searchNotes: originals.searchNotes,
     });
     target.attachments.upload = originals.attachmentUpload;

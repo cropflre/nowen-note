@@ -18,6 +18,12 @@ export const LIVE_NOTEBOOK_SQL = `(nb.isDeleted = 0 OR nb.id LIKE '${ROOT_DOCUME
 
 export type SearchScope = { sql: string; params: unknown[] };
 
+export interface SearchOrder {
+  /** 按修改时间从新到旧，不看相关度。 */
+  recent?: boolean;
+  pinnedFirst?: boolean;
+}
+
 export interface SearchCandidate {
   id: string;
   /** 每个词都能按三字片段查到时的相关度，越小越靠前。 */
@@ -165,6 +171,7 @@ export function findSearchCandidates(
   query: string,
   terms: string[],
   scope: SearchScope,
+  order: SearchOrder = {},
 ): SearchCandidates {
   const result: SearchCandidates = {
     items: [], degraded: false, scanned: false, ftsDurationMs: 0, metadataDurationMs: 0, fallbackDurationMs: 0,
@@ -208,14 +215,21 @@ export function findSearchCandidates(
 
   const lookup = ids && ids.size <= ROWID_LOOKUP_LIMIT;
   const rows = (db.prepare(`
-    SELECT n.rowid AS docid, n.id
+    SELECT n.rowid AS docid, n.id${order.pinnedFirst ? ", n.isPinned" : ""}
     FROM notes n JOIN notebooks nb ON nb.id = n.notebookId
     WHERE ${lookup ? "n.rowid IN (SELECT value FROM json_each(?)) AND" : ""} ${scope.sql}
       AND n.isTrashed = 0 AND ${LIVE_NOTEBOOK_SQL}
     ORDER BY n.updatedAt DESC, n.id ASC
-  `).all(...(lookup ? [JSON.stringify([...ids!])] : []), ...scope.params) as Array<{ docid: number; id: string }>)
+  `).all(...(lookup ? [JSON.stringify([...ids!])] : []), ...scope.params) as Array<{ docid: number; id: string; isPinned?: number }>)
     .filter((row) => !ids || ids.has(row.docid));
   if (rows.length === 0) return result;
+  const pinned = new Set(order.pinnedFirst ? rows.filter((row) => row.isPinned).map((row) => row.id) : []);
+  const pinnedFirst = (items: SearchCandidate[]) => pinned.size === 0 ? items
+    : [...items.filter((item) => pinned.has(item.id)), ...items.filter((item) => !pinned.has(item.id))];
+  if (order.recent) {
+    result.items = pinnedFirst(rows.map(({ id }) => ({ id })));
+    return result;
+  }
 
   let relevance = new Map<number, number>();
   if (!result.degraded) {
@@ -240,6 +254,6 @@ export function findSearchCandidates(
     else classes[phrase ? matchClass(docid, matches, phrase) : 0].push({ id });
   }
   scored.sort((a, b) => a.ftsScore - b.ftsScore);
-  result.items = [...scored, ...classes.flat()];
+  result.items = pinnedFirst([...scored, ...classes.flat()]);
   return result;
 }

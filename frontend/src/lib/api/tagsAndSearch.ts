@@ -61,11 +61,10 @@ export const tagsAndSearchApi = {
   },
 
   // Search
-  search: (q: string) => {
-    const params = new URLSearchParams();
-    params.set("q", q);
+  search: <T = SearchResult[]>(q: string, extra: Record<string, string> = {}) => {
+    const params = new URLSearchParams({ q, ...extra });
     const workspaceId = getCurrentWorkspace();
     if (workspaceId !== "personal") params.set("workspaceId", workspaceId);
-    return request<SearchResult[]>(`/search?${params.toString()}`);
+    return request<T>(`/search?${params.toString()}`);
   },
 };
