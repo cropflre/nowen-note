@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   exportCanvasToBlob,
   fitCanvasToViewport,
+  loadImageAsBitmap,
   renderImageToCanvas,
   type ImageEditTransform,
 } from "../imageCanvas";
@@ -86,5 +87,17 @@ describe("imageCanvas", () => {
     });
 
     await expect(exportCanvasToBlob(canvas)).resolves.toMatchObject({ type: "image/png" });
+  });
+
+  it("内嵌在正文里的图片直接解码，页面安全策略不允许请求 data: 地址", async () => {
+    const fetchMock = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    const decode = vi.fn(async (source: Blob) => ({ width: source.size, height: 1 }) as ImageBitmap);
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("createImageBitmap", decode);
+    try {
+      await expect(loadImageAsBitmap(`data:image/png;base64,${btoa("image-bytes")}`)).resolves.toMatchObject({ width: "image-bytes".length });
+      expect(decode.mock.calls[0][0].type).toBe("image/png");
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

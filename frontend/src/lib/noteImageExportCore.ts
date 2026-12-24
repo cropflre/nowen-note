@@ -32,6 +32,7 @@ import { sanitizeSvg } from "@/lib/sanitizeHtml";
 import { rasterizeMermaidSvgForExport } from "@/lib/mermaidExportRaster";
 import { hydrateMindMapEmbedsForExport } from "@/lib/documentMindMapExport";
 import { currentNoteThemeId, resolveNoteThemeTokens, type NoteThemeTokens } from "@/lib/noteTheme";
+import { dataUrlToBlob } from "@/lib/dataUrl";
 import { assertExportCanvasHasContent, assertExportHtmlHasContent, EXPORT_CANVAS_CONTENT_ERROR } from "@/lib/exportCanvasGuard";
 
 const EXPORT_WIDTH = 794;
@@ -630,8 +631,7 @@ export function chooseRasterPlan(args: {
 async function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality: number): Promise<Blob> {
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mimeType, quality));
   if (blob?.size) return blob;
-  const response = await fetch(canvas.toDataURL(mimeType, quality));
-  const recovered = await response.blob();
+  const recovered = dataUrlToBlob(canvas.toDataURL(mimeType, quality));
   if (!recovered.size) throw new Error(EXPORT_CANVAS_CONTENT_ERROR);
   return recovered;
 }

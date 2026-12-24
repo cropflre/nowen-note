@@ -1070,7 +1070,8 @@
         { "file": "backend/tests/user-delete-transfer.test.ts", "case": "a failed transfer rolls back every change and keeps the guards (DCC-008)" },
         { "file": "backend/tests/excel-workbook-backup-upgrade.test.ts", "case": "DCC-008: 全量备份在全新实例恢复后工作簿快照逐字节一致" },
         { "file": "backend/tests/html-note-format.test.ts", "case": "HTML 笔记往返：再导入的内联图片落成附件，备份包导出再导入后仍是 html 完整文档且附件改指新副本 (DCC-008)" },
-        { "file": "frontend/src/lib/__tests__/mobileAttachmentUploadTransport.test.ts", "case": "DCC-008: Android import chunks and generated documents reach the server with their original bytes" }
+        { "file": "frontend/src/lib/__tests__/mobileAttachmentUploadTransport.test.ts", "case": "DCC-008: Android import chunks and generated documents reach the server with their original bytes" },
+        { "file": "frontend/src/components/__tests__/WordDocumentImport.test.tsx", "case": "导入 Word 时内嵌图片上传成附件，不会变成占位文字" }
       ]
     },
     {

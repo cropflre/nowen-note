@@ -686,9 +686,9 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       const { doc, warnings } = await irToTiptap(ir, {
         resolveImageSrc: async (blobUrl, alt) => {
           if (!blobUrl.startsWith("blob:")) return blobUrl;
+          const blob = ir.resources?.images?.get(blobUrl);
+          if (!blob) return null;
           try {
-            const resp = await fetch(blobUrl);
-            const blob = await resp.blob();
             const ext = blob.type.includes("jpeg") ? "jpg" : blob.type.includes("gif") ? "gif" : "png";
             const imgFile = new File([blob], `${(alt || "word-image").replace(/[^\w.-]+/g, "_")}.${ext}`, {
               type: blob.type || "image/png",

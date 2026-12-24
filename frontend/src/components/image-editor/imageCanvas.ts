@@ -1,3 +1,4 @@
+import { dataUrlToBlob } from "@/lib/dataUrl";
 import type {
   ImageCropRect,
   ImageEditorOperation,
@@ -386,10 +387,15 @@ export function exportCanvasToBlob(canvas: HTMLCanvasElement, mimeType = "image/
   });
 }
 
-export async function loadImageAsBitmap(src: string): Promise<HTMLImageElement | ImageBitmap> {
+async function readImage(src: string): Promise<Blob> {
+  if (src.startsWith("data:")) return dataUrlToBlob(src);
   const resp = await fetch(src, { credentials: "include" });
   if (!resp.ok) throw new Error("IMAGE_LOAD_FAILED");
-  const blob = await resp.blob();
+  return resp.blob();
+}
+
+export async function loadImageAsBitmap(src: string): Promise<HTMLImageElement | ImageBitmap> {
+  const blob = await readImage(src);
   if (blob.type.toLowerCase().includes("svg")) {
     throw new Error("SVG_UNSUPPORTED");
   }

@@ -17,6 +17,7 @@ import {
   type ImageNodeAttrs,
 } from "@/lib/imageToolbar";
 import { shouldLocalizeUrl } from "@/lib/remoteImageLocalizer";
+import { dataUrlToBlob } from "@/lib/dataUrl";
 import { downloadAttachment } from "@/lib/downloadFile";
 import { saveImageToGallery, isAndroidNative } from "@/lib/nativeImageSave";
 import { toast } from "@/lib/toast";
@@ -80,10 +81,15 @@ function appendImageExtension(filename: string, mimeType: string): string {
   return `${filename}.${ext}`;
 }
 
-async function saveImageBlobSource(src: string, filename: string): Promise<void> {
+async function readImage(src: string): Promise<Blob> {
+  if (src.startsWith("data:")) return dataUrlToBlob(src);
   const resp = await fetch(src);
   if (!resp.ok) throw new Error(`fetch failed: ${resp.status}`);
-  const blob = await resp.blob();
+  return resp.blob();
+}
+
+async function saveImageBlobSource(src: string, filename: string): Promise<void> {
+  const blob = await readImage(src);
   const mimeType = blob.type || "image/png";
   const fileName = appendImageExtension(filename, mimeType);
   if (isAndroidNative()) {

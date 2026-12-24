@@ -44,6 +44,8 @@ interface ParseCtx {
   imageCache: Map<string, string>;
   /** 收集到的所有 blob URL，用于 IR.resources。 */
   blobUrls: string[];
+  /** blob URL 对应的图片内容，用于 IR.resources。 */
+  images: Map<string, Blob>;
   /** 解析过程中发现的降级/不支持特性提示（去重）。 */
   warnings: Set<string>;
 }
@@ -70,6 +72,7 @@ export async function parseDocx(
     rels,
     imageCache: new Map(),
     blobUrls: [],
+    images: new Map(),
     warnings: new Set(),
   };
 
@@ -87,7 +90,7 @@ export async function parseDocx(
   return {
     meta,
     sections: [section],
-    resources: ctx.blobUrls.length ? { blobUrls: ctx.blobUrls } : undefined,
+    resources: ctx.blobUrls.length ? { blobUrls: ctx.blobUrls, images: ctx.images } : undefined,
     warnings: ctx.warnings.size ? Array.from(ctx.warnings) : undefined,
   };
 }
@@ -825,6 +828,7 @@ async function parseDrawing(drawingEl: Element, ctx: ParseCtx): Promise<ImageNod
     src = URL.createObjectURL(blob);
     ctx.imageCache.set(partPath, src);
     ctx.blobUrls.push(src);
+    ctx.images.set(src, blob);
   }
 
   return { type: "image", src, widthPt, heightPt, alt };

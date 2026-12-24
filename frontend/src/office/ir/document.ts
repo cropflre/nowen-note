@@ -29,6 +29,8 @@ export interface DocxIR {
    */
   resources?: {
     blobUrls?: string[];
+    /** 图片地址对应的原始内容。页面安全策略不允许 fetch(blob:)，转存图片时从这里取。 */
+    images?: Map<string, Blob>;
   };
   /** 解析阶段检测到的降级或不支持特性提示（如修订、批注、SmartArt 等）。 */
   warnings?: string[];
