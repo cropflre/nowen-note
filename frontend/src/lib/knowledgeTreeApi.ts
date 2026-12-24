@@ -149,7 +149,7 @@ function withDisplaySort(result: KnowledgeTreeResponse): KnowledgeTreeResponse {
   return { ...result, nodes: sorted.nodes };
 }
 
-/** 上次读到的目录树：自己的一份，共享给我的一份。 */
+/** 上次读到的目录树：自己的一份，含回收站的一份，共享给我的一份。 */
 const treeSnapshots = new Map<string, { key: string; stamp: string; tree: KnowledgeTreeResponse }>();
 
 interface TreeReply extends KnowledgeTreeResponse {
@@ -163,10 +163,11 @@ interface TreeReply extends KnowledgeTreeResponse {
  * 启动、同步完成、新建和改名都会重读整棵目录树，万篇笔记时一次有十几 MB。带上次的凭据去问，
  * 服务器只回有变化的部分，其余沿用手里的节点。换账号、空间、服务器或解锁状态时重新完整读取。
  */
-async function readTree(path: "/" | "/shared-with-me"): Promise<KnowledgeTreeResponse> {
-  const query = workspaceQuery();
+async function readTree(path: "/" | "/shared-with-me", includeDeleted = false, workspaceId?: string): Promise<KnowledgeTreeResponse> {
+  const query = workspaceQuery(includeDeleted, workspaceId);
   const key = JSON.stringify([apiBase(), query, token(), folderUnlockRequestHeaders()]);
-  const snapshot = treeSnapshots.get(path);
+  const slot = `${path}${includeDeleted}`;
+  const snapshot = treeSnapshots.get(slot);
   const known = snapshot?.key === key ? snapshot : null;
   const { stamp, unchanged, keep, ...reply } = await request<TreeReply>(`${path}?${query}${known ? `&known=${known.stamp}` : ""}`);
   let tree: KnowledgeTreeResponse = reply;
@@ -175,18 +176,18 @@ async function readTree(path: "/" | "/shared-with-me"): Promise<KnowledgeTreeRes
     let next = 0;
     tree = { ...reply, nodes: keep.flatMap(([from, to, added]) => [...known.tree.nodes.slice(from, to), ...reply.nodes.slice(next, next += added)]) };
   }
-  if (stamp) treeSnapshots.set(path, { key, stamp, tree });
-  else treeSnapshots.delete(path);
+  if (stamp) treeSnapshots.set(slot, { key, stamp, tree });
+  else treeSnapshots.delete(slot);
   return tree;
 }
 
 export const knowledgeTreeApi = {
   list(includeDeleted = false) {
-    return (includeDeleted ? request<KnowledgeTreeResponse>(`/?${workspaceQuery(true)}`) : readTree("/")).then(withDisplaySort);
+    return readTree("/", includeDeleted).then(withDisplaySort);
   },
 
   listForWorkspace(workspaceId: string, includeDeleted = false) {
-    return request<KnowledgeTreeResponse>(`/?${workspaceQuery(includeDeleted, workspaceId)}`).then(withDisplaySort);
+    return readTree("/", includeDeleted, workspaceId).then(withDisplaySort);
   },
 
   listShared() {

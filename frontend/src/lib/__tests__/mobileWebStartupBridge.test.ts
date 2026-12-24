@@ -12,20 +12,6 @@ const payload: MobileBootstrapPayload = {
   schemaVersion: 1,
   workspaceId: "personal",
   generatedAt: 1,
-  notes: [
-    {
-      id: "note-1",
-      notebookId: "notebook-1",
-      title: "First",
-      contentText: "preview",
-      contentLength: 4096,
-      isPinned: 0,
-      isFavorite: 0,
-      sortOrder: 0,
-      createdAt: "2026-07-12 00:00:00",
-      updatedAt: "2026-07-12 00:00:00",
-    },
-  ],
   notebooks: [{ id: "notebook-1", parentId: null }],
   tags: [{ id: "tag-1", name: "Tag" }],
   sharedNoteIds: ["note-1"],
@@ -85,10 +71,7 @@ describe("mobile web startup fetch coalescing", () => {
     const cleanup = installMobileWebStartupBridge({ force: true });
     expect(cleanup).toBeTypeOf("function");
 
-    const [notesResponse, notebooksResponse, tagsResponse, sharesResponse, preferencesResponse] = await Promise.all([
-      window.fetch("https://nas.test/api/notes?sortBy=updatedAt&sortOrder=desc&workspaceId=personal", {
-        headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
-      }),
+    const [notebooksResponse, tagsResponse, sharesResponse, preferencesResponse] = await Promise.all([
       window.fetch("https://nas.test/api/notebooks?workspaceId=personal", {
         headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
       }),
@@ -104,18 +87,29 @@ describe("mobile web startup fetch coalescing", () => {
     ]);
 
     expect(transport).toHaveBeenCalledTimes(1);
-    expect(String(transport.mock.calls[0][0])).toContain("/api/user-preferences/mobile-bootstrap?workspaceId=personal");
-    expect(await notesResponse.json()).toEqual(payload.notes);
+    // 笔记列表走自己的增量接口，合并响应里不再要一遍全部笔记。
+    expect(String(transport.mock.calls[0][0])).toContain("/api/user-preferences/mobile-bootstrap?workspaceId=personal&notes=0");
     expect(await notebooksResponse.json()).toEqual(payload.notebooks);
     expect(await tagsResponse.json()).toEqual(payload.tags);
     expect(await sharesResponse.json()).toEqual(payload.sharedNoteIds);
     expect(await preferencesResponse.json()).toEqual(payload.preferences);
-    expect(notesResponse.headers.get("X-Nowen-Mobile-Bootstrap")).toBe("web-hit");
+    expect(notebooksResponse.headers.get("X-Nowen-Mobile-Bootstrap")).toBe("web-hit");
 
     cleanup?.();
   });
 
-  it("invalidates protected note snapshots when folder lock state changes", async () => {
+  it("使用偏好和笔记列表不会触发合并下载，各自只读自己的接口", async () => {
+    const transport = vi.fn<[RequestInfo | URL], Promise<Response>>(async () => new Response("[]", { status: 200 }));
+    window.fetch = transport as typeof fetch;
+    const cleanup = installMobileWebStartupBridge({ force: true });
+    await window.fetch("https://nas.test/api/user-preferences");
+    await window.fetch("https://nas.test/api/notes?listTags=&workspaceId=personal");
+    await window.fetch("https://nas.test/api/notes?workspaceId=personal");
+    expect(transport.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(["/api/user-preferences", "/api/notes", "/api/notes"]);
+    cleanup?.();
+  });
+
+  it("invalidates protected folder snapshots when folder lock state changes", async () => {
     let locked = false;
     let bootstrapReads = 0;
     const transport = vi.fn(async (input: RequestInfo | URL) => {
@@ -126,16 +120,16 @@ describe("mobile web startup fetch coalescing", () => {
       bootstrapReads++;
       return new Response(JSON.stringify({
         ...payload,
-        notes: locked ? [] : [{ ...payload.notes[0], title: "Previously unlocked secret" }],
+        notebooks: locked ? [] : [{ ...payload.notebooks[0], name: "Previously unlocked secret" }],
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     });
     window.fetch = transport as typeof fetch;
     const cleanup = installMobileWebStartupBridge({ force: true });
 
-    const url = "https://nas.test/api/notes?workspaceId=personal";
+    const url = "https://nas.test/api/notebooks?workspaceId=personal";
     const headers = { Authorization: "Bearer active-account" };
     const first = await window.fetch(url, { headers });
-    expect((await first.json())[0].title).toBe("Previously unlocked secret");
+    expect((await first.json())[0].name).toBe("Previously unlocked secret");
     locked = true;
     window.dispatchEvent(new Event("nowen:knowledge-tree-password-session-changed"));
     const second = await window.fetch(url, { headers });
@@ -150,7 +144,7 @@ describe("mobile web startup fetch coalescing", () => {
     const transport = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), "https://nas.test/");
       if (url.pathname === "/api/user-preferences/mobile-bootstrap") return pendingBootstrap;
-      if (url.pathname === "/api/notes") {
+      if (url.pathname === "/api/notebooks") {
         return new Response(JSON.stringify([]), {
           status: 200, headers: { "Content-Type": "application/json" },
         });
@@ -159,13 +153,13 @@ describe("mobile web startup fetch coalescing", () => {
     });
     window.fetch = transport as typeof fetch;
     const cleanup = installMobileWebStartupBridge({ force: true });
-    const request = window.fetch("https://nas.test/api/notes?workspaceId=personal", {
+    const request = window.fetch("https://nas.test/api/notebooks?workspaceId=personal", {
       headers: { Authorization: "Bearer account" },
     });
     await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
     window.dispatchEvent(new Event("nowen:knowledge-tree-password-locked"));
     release(new Response(JSON.stringify({
-      ...payload, notes: [{ ...payload.notes[0], title: "SECRET FROM OLD SNAPSHOT" }],
+      ...payload, notebooks: [{ ...payload.notebooks[0], name: "SECRET FROM OLD SNAPSHOT" }],
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     const response = await request;
     expect(await response.json()).toEqual([]);
@@ -179,7 +173,7 @@ describe("mobile web startup fetch coalescing", () => {
       if (url.pathname === "/api/user-preferences/mobile-bootstrap") {
         return new Response("not found", { status: 404 });
       }
-      if (url.pathname === "/api/notes") {
+      if (url.pathname === "/api/notebooks") {
         return new Response(JSON.stringify([{ id: "legacy" }]), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -190,7 +184,7 @@ describe("mobile web startup fetch coalescing", () => {
     window.fetch = transport as typeof fetch;
 
     const cleanup = installMobileWebStartupBridge({ force: true });
-    const response = await window.fetch("https://nas.test/api/notes?workspaceId=personal", {
+    const response = await window.fetch("https://nas.test/api/notebooks?workspaceId=personal", {
       headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
     });
 
@@ -227,9 +221,9 @@ describe("mobile web startup fetch coalescing", () => {
     window.fetch = transport as typeof fetch;
 
     const cleanup = installMobileWebStartupBridge({ force: true });
-    const response = await window.fetch("https://nas.test/api/user-preferences", {
-      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
-    });
+    const headers = { Authorization: "Bearer token", "Content-Type": "application/json" };
+    expect(await (await window.fetch("https://nas.test/api/notebooks", { headers })).json()).toEqual(payload.notebooks);
+    const response = await window.fetch("https://nas.test/api/user-preferences", { headers });
 
     expect(await response.json()).toEqual(fullPreferences);
     expect(transport).toHaveBeenCalledTimes(2);

@@ -6,6 +6,8 @@ import { useKnowledgeTreeReload } from "@/hooks/useKnowledgeTreeReload";
 import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { MOBILE_LITE_SCROLL_LIST_TOP_EVENT } from "@/lib/mobileLiteMode";
 import type { Note, NoteListItem } from "@/types";
+import { installMobileWebStartupBridge } from "@/lib/mobileWebStartupBridge";
+import { setLocalRepository, type LocalRepository } from "@/lib/localRepository";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const mock = vi.hoisted(() => ({
@@ -18,6 +20,7 @@ const mock = vi.hoisted(() => ({
   shared: vi.fn(async () => ({ nodes: [] })),
   searchPage: vi.fn(),
   t: (key: string) => key,
+  native: false,
 }));
 function update(patch: Partial<typeof mock.state>) {
   mock.state = { ...mock.state, ...patch };
@@ -39,7 +42,7 @@ vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init: ()
 vi.mock("@/lib/api", () => ({
   api: { getNotes: mock.getNotes, getNotesPage: mock.getNotesPage, searchPage: mock.searchPage, getSharedNoteIds: mock.sharedIds },
   getCurrentWorkspace: () => "personal", getServerUrl: () => "", getBaseUrl: () => "",
-  isNativeCapacitor: () => false, isAndroidInvalidServerUrl: () => false, broadcastLogout: vi.fn(),
+  isNativeCapacitor: () => mock.native, isAndroidInvalidServerUrl: () => false, broadcastLogout: vi.fn(),
 }));
 vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: {
   list: mock.tree, listShared: mock.shared,
@@ -80,6 +83,7 @@ describe("three-column note list reveal", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    mock.native = false;
     mock.listeners.clear();
     mock.state = {
       viewMode: "notebook", selectedNotebookId: "folder", selectedKnowledgeTreeParentId: "parent",
@@ -125,6 +129,34 @@ describe("three-column note list reveal", () => {
     expect(mock.state.notes).toHaveLength(151);
     expect(mock.state.notes[149].title).toBe("edited");
     expect(mock.sharedIds).toHaveBeenCalledTimes(1);
+  });
+
+  it("手机浏览器也按页读取笔记列表，不会一次要回全部笔记", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15) Mobile", onLine: true, maxTouchPoints: 5 });
+    const uninstall = installMobileWebStartupBridge({ force: true });
+    try {
+      update({ viewMode: "all", selectedNotebookId: null, selectedKnowledgeTreeParentId: undefined });
+      mock.getNotesPage.mockResolvedValueOnce({ items: [note(0)], nextCursor: null });
+      await act(async () => root.render(<NoteList />));
+      expect(mock.getNotesPage).toHaveBeenCalledTimes(1);
+      expect(mock.getNotes).not.toHaveBeenCalled();
+    } finally { uninstall?.(); }
+  });
+
+  it("手机登录后本机数据还没准备好时先向服务器要一页，准备好以后只读本机", async () => {
+    mock.native = true;
+    update({ viewMode: "all", selectedNotebookId: null, selectedKnowledgeTreeParentId: undefined });
+    mock.getNotesPage.mockResolvedValue({ items: [note(0)], nextCursor: "more" });
+    mock.getNotes.mockResolvedValue([note(1), note(2)]);
+    await act(async () => root.render(<NoteList />));
+    expect(mock.getNotesPage).toHaveBeenCalledTimes(1);
+    expect(mock.getNotes).not.toHaveBeenCalled();
+    setLocalRepository({} as LocalRepository);
+    try {
+      await act(async () => update({ notesRefreshToken: 1 }));
+      expect(mock.getNotesPage).toHaveBeenCalledTimes(1);
+      expect(mock.state.notes.map((item) => item.id)).toEqual(["note-1", "note-2"]);
+    } finally { setLocalRepository(null); }
   });
 
   it("keeps the loaded page on failure and discards a late retry after changing views", async () => {

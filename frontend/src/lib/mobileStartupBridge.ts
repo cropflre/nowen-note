@@ -10,28 +10,11 @@ type FetchInit = Parameters<typeof fetch>[1];
 type FetchFn = typeof fetch;
 
 type BootstrapTarget =
-  | "notes"
   | "notebooks"
   | "tags"
   | "shared-note-ids"
   | "shared-notebooks"
   | "preferences";
-
-export interface MobileBootstrapNote {
-  id: string;
-  notebookId: string;
-  workspaceId?: string | null;
-  title?: string;
-  contentText?: string;
-  contentLength?: number;
-  isPinned?: number;
-  isFavorite?: number;
-  isTrashed?: number;
-  sortOrder?: number;
-  createdAt?: string;
-  updatedAt?: string;
-  [key: string]: unknown;
-}
 
 export interface MobileBootstrapNotebook {
   id: string;
@@ -43,7 +26,6 @@ export interface MobileBootstrapPayload {
   schemaVersion: number;
   workspaceId: string;
   generatedAt: number;
-  notes: MobileBootstrapNote[];
   notebooks: MobileBootstrapNotebook[];
   tags: unknown[];
   sharedNoteIds: string[];
@@ -112,6 +94,11 @@ function hasOnlySearchParams(url: URL, allowed: Set<string>): boolean {
   return true;
 }
 
+/** 只有目录和标签这类整份列表才值得去取合并响应；偏好等几百字节的小请求顺便用现成的，没有就单独读。 */
+export function startsMobileBootstrap(target: BootstrapTarget): boolean {
+  return target === "notebooks" || target === "tags";
+}
+
 export function classifyMobileBootstrapTarget(
   url: URL,
   method = "GET",
@@ -120,21 +107,6 @@ export function classifyMobileBootstrapTarget(
   const path = apiRelativePath(url);
   if (!path) return null;
 
-  if (path === "/notes") {
-    const allowed = new Set([
-      "workspaceId",
-      "sortBy",
-      "sortOrder",
-      "notebookId",
-      "isFavorite",
-      "isTrashed",
-      "dateFrom",
-      "dateTo",
-    ]);
-    if (!hasOnlySearchParams(url, allowed)) return null;
-    if (url.searchParams.get("isTrashed") === "1") return null;
-    return "notes";
-  }
   if (path === "/notebooks") {
     return hasOnlySearchParams(url, new Set(["workspaceId"])) ? "notebooks" : null;
   }
@@ -145,76 +117,6 @@ export function classifyMobileBootstrapTarget(
   if (path === "/notebooks/shared-with-me" && url.search === "") return "shared-notebooks";
   if (path === "/user-preferences" && url.search === "") return "preferences";
   return null;
-}
-
-function collectNotebookIds(notebooks: MobileBootstrapNotebook[], rootId: string): Set<string> {
-  const children = new Map<string, string[]>();
-  for (const notebook of notebooks) {
-    const parent = notebook.parentId || "";
-    const list = children.get(parent) || [];
-    list.push(notebook.id);
-    children.set(parent, list);
-  }
-
-  const result = new Set<string>();
-  const stack = [rootId];
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    if (result.has(current)) continue;
-    result.add(current);
-    for (const child of children.get(current) || []) stack.push(child);
-  }
-  return result;
-}
-
-function compareText(a: unknown, b: unknown): number {
-  return String(a || "").localeCompare(String(b || ""), undefined, { sensitivity: "base" });
-}
-
-export function selectNotesFromBootstrap(
-  payload: MobileBootstrapPayload,
-  url: URL,
-): MobileBootstrapNote[] | null {
-  if (requestedWorkspace(url) !== payload.workspaceId) return null;
-  if (url.searchParams.get("isTrashed") === "1") return null;
-
-  let notes = payload.notes.slice();
-  const notebookId = url.searchParams.get("notebookId");
-  if (notebookId) {
-    const allowedNotebookIds = collectNotebookIds(payload.notebooks, notebookId);
-    notes = notes.filter((note) => allowedNotebookIds.has(note.notebookId));
-  }
-  if (url.searchParams.get("isFavorite") === "1") {
-    notes = notes.filter((note) => Number(note.isFavorite) === 1);
-  }
-
-  const dateFrom = url.searchParams.get("dateFrom");
-  const dateTo = url.searchParams.get("dateTo");
-  if (dateFrom) notes = notes.filter((note) => String(note.updatedAt || "").slice(0, 10) >= dateFrom);
-  if (dateTo) notes = notes.filter((note) => String(note.updatedAt || "").slice(0, 10) <= dateTo);
-
-  const sortBy = url.searchParams.get("sortBy") || "manual";
-  const direction = url.searchParams.get("sortOrder") === "asc" ? 1 : -1;
-  notes.sort((a, b) => {
-    const pinned = Number(b.isPinned || 0) - Number(a.isPinned || 0);
-    if (pinned !== 0) return pinned;
-
-    if (sortBy === "title") {
-      return compareText(a.title, b.title) * direction || String(a.id).localeCompare(String(b.id));
-    }
-    if (sortBy === "updatedAt" || sortBy === "createdAt") {
-      const left = String(a[sortBy] || "");
-      const right = String(b[sortBy] || "");
-      return (left < right ? -1 : left > right ? 1 : 0) * direction
-        || String(a.id).localeCompare(String(b.id));
-    }
-
-    const manual = Number(a.sortOrder || 0) - Number(b.sortOrder || 0);
-    if (manual !== 0) return manual;
-    const updated = String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
-    return updated || String(a.id).localeCompare(String(b.id));
-  });
-  return notes;
 }
 
 function responseFromJson(data: unknown): Response {
@@ -235,6 +137,8 @@ function bootstrapUrlFor(targetUrl: URL, workspaceId: string): URL | null {
   url.pathname = `${prefix}/user-preferences/mobile-bootstrap`;
   url.search = "";
   url.searchParams.set("workspaceId", workspaceId);
+  // 笔记列表走自己的增量接口；万篇笔记时这里多带一份摘要就有 8 MB，在手机上会把内存用尽。
+  url.searchParams.set("notes", "0");
   return url;
 }
 
@@ -258,7 +162,6 @@ async function loadBootstrap(
   const payload = await response.json() as MobileBootstrapPayload;
   if (
     payload?.schemaVersion !== 1 ||
-    !Array.isArray(payload.notes) ||
     !Array.isArray(payload.notebooks) ||
     !Array.isArray(payload.tags)
   ) {
@@ -291,6 +194,7 @@ async function getBootstrap(
   }
   if (entry?.failedUntil && now < entry.failedUntil) return null;
   if (entry?.promise) return entry.promise.catch(() => null);
+  if (!startsMobileBootstrap(target)) return null;
 
   entry = {
     startupExpiresAt: 0,
@@ -336,7 +240,6 @@ function dataForTarget(
   target: BootstrapTarget,
   url: URL,
 ): unknown | null {
-  if (target === "notes") return selectNotesFromBootstrap(payload, url);
   if (target === "notebooks") {
     return requestedWorkspace(url) === payload.workspaceId ? payload.notebooks : null;
   }

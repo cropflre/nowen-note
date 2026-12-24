@@ -49,6 +49,16 @@ test("mobile-bootstrap returns noteType for excel and sheet notes", async () => 
     const body = await res.json() as { notes: Array<{ id: string; noteType?: string }> };
     assert.equal(body.notes.find((n) => n.id === excelNoteId)?.noteType, "excel");
     assert.equal(body.notes.find((n) => n.id === sheetNoteId)?.noteType, "sheet");
+
+    // 新客户端的笔记列表走增量接口：带 notes=0 时不读笔记，其余内容照旧。
+    const compact = await app.fetch(new Request("http://localhost/api/user-preferences/mobile-bootstrap?workspaceId=personal&notes=0", {
+      headers: { "X-User-Id": userId },
+    }));
+    const { generatedAt: _full, notes: _notes, ...rest } = body as Record<string, unknown>;
+    const { generatedAt: _compact, notes, ...same } = await compact.json() as Record<string, unknown>;
+    assert.deepEqual(notes, []);
+    assert.deepEqual(same, rest);
+    assert.equal((same.notebooks as unknown[]).length, 1);
   } finally {
     closeDb();
     fs.rmSync(tmpDir, { recursive: true, force: true });

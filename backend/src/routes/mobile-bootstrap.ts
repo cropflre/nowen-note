@@ -178,7 +178,8 @@ app.get("/", (c) => {
   }
 
   const db = getDb();
-  const notes = listNotes(userId, workspaceId, c.req.header("X-Folder-Unlock-Tokens"));
+  // 新客户端的笔记列表走增量接口，会带 notes=0；旧客户端仍从这里拿全部笔记的摘要。
+  const notes = c.req.query("notes") === "0" ? [] : listNotes(userId, workspaceId, c.req.header("X-Folder-Unlock-Tokens"));
   const notebooks = listNotebooks(userId, workspaceId);
   const tags = tagsRepository.listByUser(userId, workspaceId, false);
   const sharedNoteIds = (db.prepare(

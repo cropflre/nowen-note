@@ -6,8 +6,8 @@ import { stripSearchMarks } from "@/lib/searchHighlight";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { hideLockedFolderDescendants, loadUnlockedFolderIds } from "@/lib/knowledgeTreePassword";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
-import { isMobileWebStartupBridgeInstalled } from "@/lib/mobileWebStartupBridge";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { getLocalRepository } from "@/lib/localRepository";
 import { findNotesMatchingParentPath } from "@/lib/noteParentContext";
 import type { TFunction } from "i18next";
 import { recallNoteListPosition } from "./listPosition";
@@ -94,9 +94,8 @@ export function useNoteListQuery({
     return () => { active = false; };
   }, [accountScope, workspaceId, state.notesRefreshToken, contextShareNote]);
 
-  // 原生端走本机仓库，移动 Web 已有包含列表摘要的合并启动请求。
-  const compactBootstrap = isMobileWebStartupBridgeInstalled();
-  const paged = !isNativeCapacitor() && !compactBootstrap && state.viewMode === "all" && !dateFilter
+  // 原生端读本机仓库；浏览器（包括手机上的）和本机仓库还没打开的原生端只按页读取。
+  const paged = !(isNativeCapacitor() && getLocalRepository()) && state.viewMode === "all" && !dateFilter
     && (effectiveSortPref.by === "updatedAt" || effectiveSortPref.by === "createdAt");
   const searching = state.viewMode === "search" && Boolean(state.searchQuery);
   const [pageCursor, setPageCursor] = useState<string | null>(null);
@@ -237,7 +236,7 @@ export function useNoteListQuery({
           notes = await api.getNotesWithTags(state.selectedTagIds, params);
         }
       } else {
-        notes = await api.getNotes(compactBootstrap ? sortParams : { ...sortParams, projection: "preview" });
+        notes = await api.getNotes({ ...sortParams, projection: "preview" });
       }
       // Use the badge's local-day rule; older servers filter dateFrom/dateTo as UTC days.
       if (dateFilter && state.viewMode !== "search") {
@@ -265,7 +264,7 @@ export function useNoteListQuery({
         actions.setLoading(false);
       }
     }
-  }, [actions, accountScope, compactBootstrap, paged, pinnedFirst, readSearch, searching, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.selectedTagIds, searchFilters, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t, notesRef]);
+  }, [actions, accountScope, paged, pinnedFirst, readSearch, searching, workspaceId, notesQueryKey, state.viewMode, state.selectedNotebookId, selectedKnowledgeTreeParentId, state.selectedTagIds, searchFilters, dateFilter, effectiveSortPref.by, effectiveSortPref.dir, currentFolderOnly, t, notesRef]);
 
   useEffect(() => {
     void fetchNotes();

@@ -21,7 +21,6 @@ import {
   classifyMobileBootstrapTarget,
   clearMobileStartupCache,
   installMobileStartupBridge,
-  selectNotesFromBootstrap,
   type MobileBootstrapPayload,
 } from "@/lib/mobileStartupBridge";
 import { SERVER_ENDPOINT_CHANGED_EVENT } from "@/lib/serverEndpointState";
@@ -35,44 +34,6 @@ const payload: MobileBootstrapPayload = {
     { id: "child", parentId: "root" },
     { id: "other", parentId: null },
   ],
-  notes: [
-    {
-      id: "a",
-      notebookId: "root",
-      title: "Beta",
-      contentText: "beta preview",
-      contentLength: 9000,
-      isPinned: 0,
-      isFavorite: 1,
-      sortOrder: 2,
-      createdAt: "2026-07-01 00:00:00",
-      updatedAt: "2026-07-10 00:00:00",
-    },
-    {
-      id: "b",
-      notebookId: "child",
-      title: "Alpha",
-      contentText: "alpha preview",
-      contentLength: 12000,
-      isPinned: 1,
-      isFavorite: 0,
-      sortOrder: 9,
-      createdAt: "2026-07-02 00:00:00",
-      updatedAt: "2026-07-11 00:00:00",
-    },
-    {
-      id: "c",
-      notebookId: "other",
-      title: "Gamma",
-      contentText: "gamma preview",
-      contentLength: 200,
-      isPinned: 0,
-      isFavorite: 1,
-      sortOrder: 1,
-      createdAt: "2026-07-03 00:00:00",
-      updatedAt: "2026-07-12 00:00:00",
-    },
-  ],
   tags: [],
   sharedNoteIds: ["a"],
   sharedNotebooks: [],
@@ -81,45 +42,27 @@ const payload: MobileBootstrapPayload = {
 
 describe("mobile startup bootstrap routing", () => {
   it("only intercepts safe collection reads", () => {
-    expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/notes?workspaceId=personal"))).toBe("notes");
     expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/notebooks?workspaceId=personal"))).toBe("notebooks");
+    expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/tags"))).toBe("tags");
     expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/shares/status/batch"))).toBe("shared-note-ids");
-    expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/notes?workspaceId=personal&isTrashed=1"))).toBeNull();
-    expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/notes?workspaceId=personal&tagIds=x"))).toBeNull();
+    // 笔记列表有自己的增量接口，不从合并响应里拿。
+    expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/notes?workspaceId=personal"))).toBeNull();
     expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/notes/abc"))).toBeNull();
-    expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/notes"), "POST")).toBeNull();
+    expect(classifyMobileBootstrapTarget(new URL("https://nas.test/api/notebooks"), "POST")).toBeNull();
   });
 
-  it("keeps pinned notes first and sorts updatedAt descending", () => {
-    const selected = selectNotesFromBootstrap(
-      payload,
-      new URL("https://nas.test/api/notes?workspaceId=personal&sortBy=updatedAt&sortOrder=desc"),
-    );
-    expect(selected?.map((note) => note.id)).toEqual(["b", "c", "a"]);
-  });
-
-  it("includes descendant notebooks without returning sibling notes", () => {
-    const selected = selectNotesFromBootstrap(
-      payload,
-      new URL("https://nas.test/api/notes?workspaceId=personal&notebookId=root"),
-    );
-    expect(selected?.map((note) => note.id)).toEqual(["b", "a"]);
-  });
-
-  it("supports favorite and date filters while preserving compact metadata", () => {
-    const selected = selectNotesFromBootstrap(
-      payload,
-      new URL("https://nas.test/api/notes?workspaceId=personal&isFavorite=1&dateFrom=2026-07-11"),
-    );
-    expect(selected?.map((note) => note.id)).toEqual(["c"]);
-    expect(selected?.[0].contentLength).toBe(200);
-  });
-
-  it("does not serve a snapshot from another workspace", () => {
-    expect(selectNotesFromBootstrap(
-      payload,
-      new URL("https://nas.test/api/notes?workspaceId=workspace-1"),
-    )).toBeNull();
+  it("启动时只读使用偏好，不会顺带下载整份目录、标签和笔记", async () => {
+    const transport = vi.fn<[RequestInfo | URL], Promise<Response>>(async () => new Response(JSON.stringify({ revision: 1, userId: "user-1" }), { status: 200 }));
+    const originalFetch = window.fetch;
+    window.fetch = transport as typeof fetch;
+    const cleanup = installMobileStartupBridge();
+    try {
+      for (const path of ["/api/user-preferences", "/api/shares/status/batch", "/api/notebooks/shared-with-me", "/api/notes?workspaceId=personal"]) await window.fetch(`https://nas.test${path}`);
+      expect(transport.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(["/api/user-preferences", "/api/shares/status/batch", "/api/notebooks/shared-with-me", "/api/notes"]);
+    } finally {
+      cleanup?.();
+      window.fetch = originalFetch;
+    }
   });
 });
 
@@ -163,9 +106,9 @@ describe("mobile startup preference fallback and endpoint invalidation", () => {
     window.fetch = transport as typeof fetch;
 
     const cleanup = installMobileStartupBridge();
-    const res = await window.fetch("https://nas.test/api/user-preferences", {
-      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
-    });
+    const headers = { Authorization: "Bearer token", "Content-Type": "application/json" };
+    expect(await (await window.fetch("https://nas.test/api/notebooks", { headers })).json()).toEqual(payload.notebooks);
+    const res = await window.fetch("https://nas.test/api/user-preferences", { headers });
     expect(await res.json()).toEqual(fullPreferences);
     expect(transport).toHaveBeenCalledTimes(2);
     cleanup?.();
@@ -179,12 +122,7 @@ describe("mobile startup preference fallback and endpoint invalidation", () => {
         calls++;
         return new Response(JSON.stringify({
           ...payload,
-          preferences: {
-            readingDensity: calls === 1 ? "cozy" : "compact",
-            hasPreferences: true,
-            userId: "user-1",
-            revision: calls,
-          },
+          notebooks: [{ id: calls === 1 ? "old-server" : "new-server" }],
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       throw new Error(`unexpected request: ${url.pathname}`);
@@ -192,17 +130,17 @@ describe("mobile startup preference fallback and endpoint invalidation", () => {
     window.fetch = transport as typeof fetch;
 
     const cleanup = installMobileStartupBridge();
-    const first = await window.fetch("https://nas.test/api/user-preferences", {
+    const first = await window.fetch("https://nas.test/api/notebooks", {
       headers: { Authorization: "Bearer token" },
     });
-    expect((await first.json()).readingDensity).toBe("cozy");
+    expect(await first.json()).toEqual([{ id: "old-server" }]);
 
     window.dispatchEvent(new CustomEvent(SERVER_ENDPOINT_CHANGED_EVENT, { detail: { serverUrl: "https://nas.test" } }));
 
-    const second = await window.fetch("https://nas.test/api/user-preferences", {
+    const second = await window.fetch("https://nas.test/api/notebooks", {
       headers: { Authorization: "Bearer token" },
     });
-    expect((await second.json()).readingDensity).toBe("compact");
+    expect(await second.json()).toEqual([{ id: "new-server" }]);
     expect(calls).toBe(2);
     cleanup?.();
   });

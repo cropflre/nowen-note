@@ -85,6 +85,22 @@ it("DCC-006: 换账号、换空间或解锁目录后不带旧凭据，也读不�
   expect(known()).toBeNull();
 });
 
+it("手机每次刷新列表都按空间读含回收站的目录：没变化时只问一句，和不含回收站的目录互不影响", async () => {
+  replies = [full("d1", "在用", "回收站里"), full("s1", "在用"), { unchanged: true, stamp: "d1" }, { unchanged: true, stamp: "s1" }, full("t1", "团队"), full("d2", "在用")];
+  const deleted = await knowledgeTreeApi.listForWorkspace("personal", true), live = await knowledgeTreeApi.listForWorkspace("personal");
+  expect(known()).toBeNull();
+  expect((await knowledgeTreeApi.listForWorkspace("personal", true)).nodes).toBe(deleted.nodes);
+  expect(known()).toBe("d1");
+  // 侧栏读当前空间，和按编号读同一个空间是同一份。
+  expect((await knowledgeTreeApi.list()).nodes).toBe(live.nodes);
+  expect(known()).toBe("s1");
+  // 换到别的空间后再回来，不会把那个空间的凭据带过去。
+  expect((await knowledgeTreeApi.listForWorkspace("team", true)).nodes[0].title).toBe("团队");
+  expect(known()).toBeNull();
+  await knowledgeTreeApi.listForWorkspace("personal", true);
+  expect(known()).toBeNull();
+});
+
 it("共享给我的目录和自己的目录各用各的凭据，旧服务器没有凭据时每次都完整读取", async () => {
   replies = [full("own", "自己的"), full("shared", "共享的"), { unchanged: true, stamp: "own" }, { unchanged: true, stamp: "shared" }];
   const own = await knowledgeTreeApi.list(), shared = await knowledgeTreeApi.listShared();

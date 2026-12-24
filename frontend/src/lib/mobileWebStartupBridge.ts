@@ -2,7 +2,7 @@ import { isAndroidNativeRuntime } from "./androidNativeHttpBridge";
 import {
   classifyMobileBootstrapTarget,
   isCompleteBootstrapPreferences,
-  selectNotesFromBootstrap,
+  startsMobileBootstrap,
   type MobileBootstrapPayload,
 } from "./mobileStartupBridge";
 
@@ -103,6 +103,7 @@ function bootstrapUrlFor(targetUrl: URL, workspaceId: string): URL | null {
   url.pathname = `${prefix}/user-preferences/mobile-bootstrap`;
   url.search = "";
   url.searchParams.set("workspaceId", workspaceId);
+  url.searchParams.set("notes", "0");
   return url;
 }
 
@@ -111,7 +112,6 @@ function dataForTarget(
   target: BootstrapTarget,
   url: URL,
 ): unknown | null {
-  if (target === "notes") return selectNotesFromBootstrap(payload, url);
   if (target === "notebooks") {
     return requestedWorkspace(url) === payload.workspaceId ? payload.notebooks : null;
   }
@@ -157,7 +157,6 @@ async function loadBootstrap(
   const payload = await response.json() as MobileBootstrapPayload;
   if (
     payload?.schemaVersion !== 1 ||
-    !Array.isArray(payload.notes) ||
     !Array.isArray(payload.notebooks) ||
     !Array.isArray(payload.tags) ||
     !Array.isArray(payload.sharedNoteIds) ||
@@ -194,6 +193,7 @@ async function getBootstrap(
   }
   if (entry?.failedUntil && now < entry.failedUntil) return null;
   if (entry?.promise) return entry.promise.catch(() => null);
+  if (!startsMobileBootstrap(target)) return null;
 
   entry = {
     startupExpiresAt: 0,
@@ -249,10 +249,6 @@ export function isMobileWebStartupRuntime(): boolean {
     narrowViewport: match("(max-width: 900px)") || window.innerWidth <= 900,
     standalone: nav.standalone === true || match("(display-mode: standalone)"),
   });
-}
-
-export function isMobileWebStartupBridgeInstalled(): boolean {
-  return typeof window !== "undefined" && Boolean((window as typeof window & Record<string, unknown>)[INSTALL_FLAG]);
 }
 
 export function clearMobileWebStartupCache(): void {
