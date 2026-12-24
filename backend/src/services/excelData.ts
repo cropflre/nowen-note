@@ -9,7 +9,7 @@ import type Database from "better-sqlite3";
 export const EXCEL_MAX_DATA_BYTES = 10 * 1024 * 1024;
 const MAX_INDEX_TEXT_CHARS = 100_000;
 const MAX_SHEETS = 50;
-const VALID_NOTE_TYPES = new Set(["normal", "markdown", "plaintext", "word", "sheet", "excel"]);
+const VALID_NOTE_TYPES = new Set(["normal", "markdown", "plaintext", "word", "sheet", "excel", "ppt"]);
 
 /**
  * Excel 工作簿默认开放新建；运维仍可通过 NOWEN_EXCEL_WORKBOOK=0 显式关闭新建入口，
@@ -19,7 +19,12 @@ export function isExcelWorkbookCreationEnabled(): boolean {
   return process.env.NOWEN_EXCEL_WORKBOOK !== "0";
 }
 
-export function normalizeNoteType(value: unknown, fallback = "normal"): string {
+/**
+ * 同步载荷里的笔记类型。正文是 ppt-json 的一定是演示文稿：
+ * 1.6.2–1.6.6 的客户端不认识这个类型，会把它当普通笔记发回来。
+ */
+export function normalizeNoteType(value: unknown, fallback = "normal", contentFormat?: unknown): string {
+  if (contentFormat === "ppt-json") return "ppt";
   return typeof value === "string" && VALID_NOTE_TYPES.has(value) ? value : fallback;
 }
 

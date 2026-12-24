@@ -281,19 +281,23 @@ function createQueuedSearchFts(db: Database.Database): void {
   `);
 }
 
+/** 搜索触发器要用的函数。每次连接都得先注册：没有它，任何改 notes 的语句（包括迁移）都会报错。 */
+export function registerSearchNormalize(db: Database.Database): void {
+  if (usesQueuedSearchProjection(db) || normalizedSearchFunctionDatabases.has(db as object)) return;
+  db.function(
+    "nowen_search_normalize",
+    { deterministic: true },
+    (value: unknown) => normalizeSearchText(value === null || value === undefined ? "" : String(value)),
+  );
+  normalizedSearchFunctionDatabases.add(db as object);
+}
+
 function createNormalizedSearchFts(db: Database.Database): void {
   if (usesQueuedSearchProjection(db)) {
     createQueuedSearchFts(db);
     return;
   }
-  if (!normalizedSearchFunctionDatabases.has(db as object)) {
-    db.function(
-      "nowen_search_normalize",
-      { deterministic: true },
-      (value: unknown) => normalizeSearchText(value === null || value === undefined ? "" : String(value)),
-    );
-    normalizedSearchFunctionDatabases.add(db as object);
-  }
+  registerSearchNormalize(db);
   createSearchTextEnds(db);
   db.exec(`
     CREATE VIRTUAL TABLE IF NOT EXISTS notes_search_fts USING fts5(

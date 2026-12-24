@@ -248,9 +248,11 @@ function applyNote(db: Database.Database, input: ApplyMutationInput): number | n
       throw new SyncError("VERSION_CONFLICT","所在目录仍在回收站，请先恢复目录后处理正文修改");
     }
     const nextVersion = existing.version + 1;
-    const resolvedNoteType = Object.prototype.hasOwnProperty.call(p, "note_type") || Object.prototype.hasOwnProperty.call(p, "noteType")
-      ? normalizeNoteType(p.note_type ?? p.noteType, existing.note_type || "normal")
-      : (existing.note_type || "normal");
+    // 日记只在各自的库里登记类型和日期，对方发回来的是普通笔记，不能因此移出日记列表。
+    const resolvedNoteType = existing.note_type === "journal" ? "journal"
+      : Object.prototype.hasOwnProperty.call(p, "note_type") || Object.prototype.hasOwnProperty.call(p, "noteType")
+        ? normalizeNoteType(p.note_type ?? p.noteType, existing.note_type || "normal", effective.contentFormat)
+        : (existing.note_type || "normal");
     withEncryptedBlockWrite(db, input.entityId, effective.content, effective.contentFormat, () => db.prepare(`
       UPDATE notes SET
         notebookId = ?, title = ?, content = ?, contentText = ?, contentFormat = ?, note_type = ?,
@@ -308,7 +310,7 @@ function applyNote(db: Database.Database, input: ApplyMutationInput): number | n
 
   // 新建：客户端生成 UUID，离线也能创建，不依赖服务端分配 ID。
   const version = Math.max(1, num(p.version, 1));
-  const resolvedNoteType = normalizeNoteType(p.note_type ?? p.noteType, "normal");
+  const resolvedNoteType = normalizeNoteType(p.note_type ?? p.noteType, "normal", p.contentFormat);
   // 笔记属于一个已删除的目录（例如首次同步上传本机已删除的目录子树）时，目录临时可用：
   // 知识树镜像只有目录未删除才把笔记的树父节点指向它，否则落到根，
   // 而客户端那一侧的树父节点仍指向目录，两边的知识树基线会因此判成结构冲突。

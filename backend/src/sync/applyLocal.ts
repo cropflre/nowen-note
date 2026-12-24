@@ -249,7 +249,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
   const p = item.payload || {};
   const hasThemeId = Object.prototype.hasOwnProperty.call(p, "themeId");
   const hasNoteType = Object.prototype.hasOwnProperty.call(p, "note_type") || Object.prototype.hasOwnProperty.call(p, "noteType");
-  const resolvedNoteType = normalizeNoteType(p.note_type ?? p.noteType, "normal");
+  const resolvedNoteType = normalizeNoteType(p.note_type ?? p.noteType, "normal", p.contentFormat);
   const write = () => withEncryptedBlockWrite(db, item.entityId, str(p.content, "{}"), str(p.contentFormat, "richtext"), () => {
     prepareCached(db, `
       INSERT INTO notes (
@@ -264,7 +264,7 @@ function applyNoteLocal(db: Database.Database, item: RemoteEntityPayload, option
         content = excluded.content,
         contentText = excluded.contentText,
         contentFormat = excluded.contentFormat,
-        note_type = CASE WHEN ? THEN excluded.note_type ELSE notes.note_type END,
+        note_type = CASE WHEN ? AND notes.note_type <> 'journal' THEN excluded.note_type ELSE notes.note_type END,
         isPinned = excluded.isPinned,
         isFavorite = excluded.isFavorite,
         isLocked = excluded.isLocked,

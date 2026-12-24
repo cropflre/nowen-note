@@ -4,7 +4,7 @@ import fs from "fs";
 import { runMigrations, getCurrentSchemaVersion, CURRENT_SCHEMA_VERSION } from "./migrations.js";
 import { enableIncrementalAutoVacuum } from "../lib/reclaimSpace.js";
 import { assertSafeTestDatabasePath } from "./test-db-guard.js";
-import { ensureNormalizedSearchFts } from "../lib/searchIndex.js";
+import { ensureNormalizedSearchFts, registerSearchNormalize } from "../lib/searchIndex.js";
 import { requireSqliteVecForStoredTables } from "./sqlite-vec-extension.js";
 import { assertSchemaCompatibility } from "./schema-compatibility.js";
 
@@ -242,6 +242,7 @@ export function getDb(): Database.Database {
         `数据库文件可能已损坏：${DB_PATH}`
       );
     }
+    registerSearchNormalize(db);
     initSchema(db);
     // ---- D3：版本化迁移 ----
     // initSchema 内部用 IF NOT EXISTS / ALTER 兜底负责"基线 + 历史增量"，

@@ -1,5 +1,5 @@
 import { withEncryptedBlocksSupport } from "../lib/encryptedNotes.js";
-import { withExcelDocumentSupport } from "../services/excelData.js";
+import { normalizeNoteType, withExcelDocumentSupport } from "../services/excelData.js";
 import { createHash } from 'node:crypto';
 /**
  * Bootstrap / Reconcile：首次开启同步时的基线建立（阶段 D）。
@@ -476,6 +476,8 @@ function payloadEquals(
     const vb = b[key];
     // null 与 undefined 视为等价：不同来源对"空"的表示可能不同。
     if (va == null && vb == null) continue;
+    // 演示文稿和日记的类型在旧版本或对方库里可能写成普通笔记，不是内容差异。
+    if (key === "note_type" && normalizeNoteType(va, "normal", a.contentFormat) === normalizeNoteType(vb, "normal", b.contentFormat)) continue;
     const na = normalizeComparableField(key, va);
     const nb = normalizeComparableField(key, vb);
     if (na === nb) continue;

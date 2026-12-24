@@ -50,7 +50,10 @@
         { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and returns ATTACHMENT_BLOB_NOT_READY instead of 404 when unavailable" },
         { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-001: 连不上服务器时如实报告失败，不更新同步时间" },
         { "file": "frontend/src/lib/__tests__/noteLoadSource.test.ts", "case": "DCC-001: 合上了没送到的修改的内容不写回缓存" },
-        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-001: 上网认证页或代理返回的页面不算服务器的答复，修改留着等会儿再送" }
+        { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-001: 上网认证页或代理返回的页面不算服务器的答复，修改留着等会儿再送" },
+        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 推送演示文稿后服务器仍记为演示文稿，旧客户端当普通笔记发回来也不改" },
+        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 本机拉取演示文稿时保留类型，旧服务器发来普通笔记也按正文格式认出" },
+        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 升级时改回被旧版同步记成普通笔记的演示文稿和日记，不涨版本也不当成修改发出去" }
       ]
     },
     {
@@ -558,7 +561,9 @@
         { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 断网只改了标题、别处只改了正文，两处都生效，不多出副本；标题两边都改了才保留两份" },
         { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 断网写的加密正文送到时，别处改好的标题、置顶和移动都不动" },
         { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 加密正文其实已经存下、只是回音丢了，断网又接着写，不会停在冲突上等用户处理" },
-        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 断网改的标题和别处改的不一样时，由用户决定，不盖掉别处的" }
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 断网改的标题和别处改的不一样时，由用户决定，不盖掉别处的" },
+        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-004: 只有演示文稿或日记的类型写法不同，首次对账不算内容冲突" },
+        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-004: 日记在另一台设备上改过正文后仍是日记，日期不丢" }
       ]
     },
     {
