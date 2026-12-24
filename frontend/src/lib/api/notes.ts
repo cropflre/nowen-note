@@ -3,7 +3,8 @@ import type { EncryptionConversionPreflight } from "../encryptedNotes/conversion
 import type { HtmlAttachmentConvertRequest, HtmlAttachmentConvertResponse } from "../htmlAttachmentNotesApi";
 import { getOfflineQueueStorageKey } from "../offlineScope";
 import { stabilizeNoteMutationPayload, reportTransientNoteImageSource } from "@/lib/noteContentPersistence";
-import { readNotesPage, readNotesList as _readNotesList, readNote as _readNote } from "@/lib/offlineRead";
+import { readConfirmed, readNotesPage, readNotesList as _readNotesList, readNote as _readNote } from "@/lib/offlineRead";
+import { formatNoteListTags, parseNoteListTags, type NoteListTags } from "@/lib/noteListBuckets";
 import { isRootDocumentNotebookId } from "@/lib/rootDocumentCreatePolicy";
 import type { Note, NoteListItem, Tag } from "@/types";
 import { withAttachmentAccess } from "./attachmentAccess";
@@ -62,6 +63,18 @@ export const notesApi = {
       }>(`/notes?${query}`);
       return Array.isArray(page) ? { items: page, nextCursor: null } : page;
     }, { ...params, workspace, size }, cursor);
+  },
+  /**
+   * 同步补拉用的完整列表：带上已有的分组标记，服务端只回有变化的组。
+   * 旧服务端不认识 listTags，会返回完整数组，此时 tags 为 null。
+   */
+  pullNotes: async (workspace: string, known: NoteListTags): Promise<{ items: NoteListItem[]; tags: NoteListTags | null }> => {
+    const query = new URLSearchParams({ listTags: formatNoteListTags(known) });
+    if (workspace !== "personal") query.set("workspaceId", workspace);
+    const result = await readConfirmed(() => request<NoteListItem[] | { items: NoteListItem[]; tags: string }>(`/notes?${query}`));
+    return Array.isArray(result)
+      ? { items: result, tags: null }
+      : { items: result.items, tags: parseNoteListTags(result.tags) };
   },
   getNotes: (params?: Record<string, string>) => {
     // 个人空间不传 workspaceId，兼容未支持 "personal" 标识的旧服务端。

@@ -2,7 +2,7 @@
  * 前端性能基线：生产构建、真实后端、Playwright 自带的 Chromium。
  *
  *   node scripts/performance/browser-baseline.mjs --root <代码目录> --library <seed-library 的输出> --out result.json
- *     --parts startup,editor,switch,list   只测其中几项
+ *     --parts startup,first-open,editor,switch,list   只测其中几项
  *     --cpu 4                              CPU 降速倍数，近似低端手机
  *     --network slow                       400 ms 延迟、1.6 Mbps 下行
  *
@@ -14,7 +14,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { cloneLibrary, environment, options, signIn, startServer, stats } from "./lib.mjs";
 
-const args = options({ root: process.cwd(), library: "", out: "", parts: "startup,editor,switch,list", cpu: "1", network: "none", runs: "7", shots: "" });
+const args = options({ root: process.cwd(), library: "", out: "", parts: "startup,first-open,editor,switch,list", cpu: "1", network: "none", runs: "7", shots: "" });
 const root = path.resolve(args.root), parts = new Set(args.parts.split(",")), cpu = Number(args.cpu), runs = Number(args.runs);
 // 降速后同样的内容要等更久：慢网络下万篇库的首次加载就要几分钟。
 const patience = cpu * (args.network === "slow" ? 10 : 1);
@@ -77,8 +77,17 @@ async function open(context) {
     if (waiting()) console.log(`等了 ${limit / 1000} 秒仍有请求没结束：${pending().slice(0, 5).join("、")}`);
     return performance.now() - gap;
   };
+  /** 请求停了以后页面还可能在写本机缓存。等主线程真正空下来再测编辑器，否则量到的是启动。 */
+  const rest = async (limit = 60_000 * patience) => {
+    const until = performance.now() + limit;
+    for (let before = (await metrics()).TaskDuration, now; performance.now() < until; before = now) {
+      await page.waitForTimeout(1000); now = (await metrics()).TaskDuration;
+      if (now - before < 0.1) return;
+    }
+    console.log(`等了 ${limit / 1000} 秒主线程仍没空下来`);
+  };
   const heap = async () => { await session.send("HeapProfiler.collectGarbage"); await session.send("HeapProfiler.collectGarbage"); return Number(((await session.send("Runtime.getHeapUsage")).usedSize / 2 ** 20).toFixed(1)); };
-  return { page, session, traffic, metrics, quiet, heap };
+  return { page, session, traffic, metrics, quiet, rest, heap };
 }
 const show = (name, value) => console.log(`${name.padEnd(22)} ${JSON.stringify(value)}`);
 
@@ -90,7 +99,25 @@ try {
     await context.addInitScript(install);
     return context;
   };
+  let main; // 编辑器、切换和列表共用的页面
   const openNote = (page, noteId) => page.evaluate(([id]) => window.dispatchEvent(new CustomEvent("nowen:open-note-link", { detail: { noteId: id, blockId: null, href: `note:${id}` } })), [noteId]);
+
+  const text = async (id) => { const note = await (await fetch(`${server.url}/api/notes/${id}`, { headers: { authorization: `Bearer ${login.token}` } })).json(); return note.contentText.split("\n").at(-1).slice(-12); };
+  /** 打开笔记，直到编辑器显示目标内容并完成一次绘制。 */
+  const show_note = async (id, marker, target = main, limit = 60_000 * patience) => {
+    const started = await target.evaluate(() => performance.now());
+    await openNote(target, id);
+    return await target.evaluate(([marker, started, timeout]) => new Promise((resolve, reject) => {
+      const limit = performance.now() + timeout;
+      const check = () => {
+        const editor = [...document.querySelectorAll(".tiptap,.cm-content")].find((element) => element.offsetParent && element.textContent.includes(marker));
+        if (editor) return requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - started)));
+        if (performance.now() > limit) return reject(new Error(`没有打开：${marker}`));
+        requestAnimationFrame(check);
+      };
+      check();
+    }), [marker, started, limit]);
+  };
 
   if (parts.has("startup")) {
     const collect = { cold: [], warm: [] };
@@ -115,25 +142,24 @@ try {
     for (const kind of ["cold", "warm"]) show(`startup ${kind}`, Object.fromEntries(Object.entries(result.startup[kind]).map(([key, value]) => [key, value.p50])));
   }
 
-  const context = await newContext(), tab = await open(context), { page, metrics, quiet, heap } = tab;
+  // 目录树一出现就接连打开没看过的笔记：这几秒后台正在把整份列表写进本机缓存。产品自己在 10 秒后报“加载超时”，算失败。
+  if (parts.has("first-open")) {
+    const picked = []; for (const id of library.sampleNotes.slice(0, 40)) { const marker = await text(id); if (marker.length >= 10 && !picked.some((item) => item.marker === marker)) picked.push({ id, marker }); if (picked.length === 10) break; }
+    const times = [], worst = []; let timedOut = 0;
+    for (let index = 0; index < runs; index += 1) {
+      const fresh = await newContext(), { page: target } = await open(fresh), mine = [];
+      await target.goto(server.url, { waitUntil: "commit" });
+      await target.waitForFunction(() => window.__perf?.marks.treeReady, null, { timeout: 30_000 * patience });
+      for (const { id, marker } of picked) { try { mine.push(await show_note(id, marker, target, 12_000)); } catch { timedOut += 1; mine.push(12_000); } await target.waitForTimeout(300); }
+      times.push(...mine); worst.push(Math.max(...mine)); await fresh.close();
+    }
+    result.firstOpen = { ms: stats(times), worstPerStart: stats(worst), timedOut }; show("first open", result.firstOpen);
+  }
+
+  const context = await newContext(), tab = await open(context), { page, metrics, quiet, rest, heap } = tab;
+  main = page;
   const pageErrors = []; page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.goto(server.url); await page.waitForFunction(() => window.__perf?.marks.treeReady, null, { timeout: 30_000 * patience }); await quiet();
-  const text = async (id) => { const note = await (await fetch(`${server.url}/api/notes/${id}`, { headers: { authorization: `Bearer ${login.token}` } })).json(); return note.contentText.split("\n").at(-1).slice(-12); };
-  /** 打开笔记，直到编辑器显示目标内容并完成一次绘制。 */
-  const show_note = async (id, marker) => {
-    const started = await page.evaluate(() => performance.now());
-    await openNote(page, id);
-    return await page.evaluate(([marker, started]) => new Promise((resolve, reject) => {
-      const limit = performance.now() + 60_000;
-      const check = () => {
-        const editor = [...document.querySelectorAll(".tiptap,.cm-content")].find((element) => element.offsetParent && element.textContent.includes(marker));
-        if (editor) return requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - started)));
-        if (performance.now() > limit) return reject(new Error(`没有打开：${marker}`));
-        requestAnimationFrame(check);
-      };
-      check();
-    }), [marker, started]);
-  };
+  await page.goto(server.url); await page.waitForFunction(() => window.__perf?.marks.treeReady, null, { timeout: 30_000 * patience }); await quiet(); await rest();
   const plain = {}; for (const key of ["plainA", "plainB", "plainC"]) plain[key] = await text(library[key]);
 
   if (parts.has("editor")) {
@@ -143,7 +169,7 @@ try {
       // 富文本和 Markdown 都用正文第一段认出笔记；富文本的标题行太短，几篇之间会重名。
       const marker = key === "complexRich" ? "混排 1" : (key === "markdown100k" ? note.content : note.contentText).split("\n").find((line) => line.length >= 12 && !line.startsWith("#")).slice(0, 12);
       const opened = [];
-      for (let index = 0; index < 5; index += 1) { await show_note(library.plainA, plain.plainA); await quiet(300); opened.push(await show_note(id, marker)); await quiet(300); }
+      for (let index = 0; index < 5; index += 1) { await show_note(library.plainA, plain.plainA); await quiet(300, 5_000); opened.push(await show_note(id, marker)); await quiet(300, 5_000); }
       const editor = page.locator(".tiptap[contenteditable=true],.cm-content[contenteditable=true]").filter({ visible: true }).first();
       await editor.focus(); await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End"); await page.waitForTimeout(400);
       const type = async (count) => {

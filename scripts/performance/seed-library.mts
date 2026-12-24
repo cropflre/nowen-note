@@ -91,7 +91,9 @@ const insertFile = db.prepare("INSERT INTO attachments(id,noteId,userId,filename
 const insertReference = db.prepare("INSERT OR IGNORE INTO attachment_references(attachmentId,noteId) VALUES (?,?)");
 const attach = (noteId: string, minutes: number) => {
   const fileId = id(), relative = `2026/11/${fileId}.png`, bytes = png(160 + Math.floor(pick() * 120));
-  fs.mkdirSync(path.join(out, "attachments/2026/11"), { recursive: true }); fs.writeFileSync(path.join(out, "attachments", relative), bytes);
+  // 后端以数据目录为工作目录启动，附件固定放在其中的 data/attachments。
+  const file = path.join(out, "data/attachments", relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, bytes);
   insertFile.run(fileId, noteId, userId, `图片 ${imageIds.length}.png`, bytes.length, relative, time(minutes)); insertReference.run(fileId, noteId); imageIds.push(fileId);
   return fileId;
 };

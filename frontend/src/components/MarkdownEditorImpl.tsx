@@ -246,6 +246,9 @@ import { useAIAssistantAnchor, type AIApplyOutcome } from "@/hooks/useAIAssistan
 import { createMarkdownEditorActionAdapter } from "@/lib/editorActions/markdownAdapter";
 import { applyCodeMirrorLineEdits, revealCodeMirrorLines, revealPreviewLines } from "@/lib/codeMirrorLineEdits";
 import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
+import { MarkdownWordStats } from "@/components/MarkdownWordStats";
+import type { WordStatsHandle } from "@/components/tiptap/WordStatsDisplay";
+import { useIdleDocumentScan } from "@/hooks/useIdleDocumentScan";
 import { parseMarkdownLines } from "@/lib/novelEngine";
 
 export function normalizeFormatHeadingLevel(level: number): 1 | 2 | 3 | 4 | 5 | 6 {
@@ -710,7 +713,11 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     };
   }, []);
 
-  const [wordStats, setWordStats] = useState({ chars: 0, charsNoSpace: 0, words: 0 });
+  const wordStatsRef = useRef<WordStatsHandle>(null);
+  const { scanNow, scanWhenIdle } = useIdleDocumentScan((view) => {
+    wordStatsRef.current?.update(computeStats(view.state.doc.toString()));
+    onHeadingsChangeRef.current?.(extractHeadings(view));
+  });
   const [slashState, setSlashState] = useState<SlashState>(emptySlashState);
   const [noteLinkMenu, setNoteLinkMenu] = useState({
     open: false,
@@ -1534,8 +1541,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         content: text,
         _noteId: noteRef.current.id,
       });
-      setWordStats(computeStats(text));
-      onHeadingsChangeRef.current?.(extractHeadings(update.view));
+      scanWhenIdle(update.view);
       // Encrypted regions use the normal ciphertext save path; Yjs rejects them.
       if (!collabEnabledRef.current || /nowen-encrypted/i.test(text)) {
         scheduleSave();
@@ -2111,9 +2117,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     view.contentDOM.addEventListener(MEDIA_PICKER_ANCHOR_EVENT, handlePickerAnchor);
 
     // ��ʼͳ�� + ���
-    setWordStats(computeStats(initialDoc));
     setPreviewMarkdown(initialDoc);
-    onHeadingsChangeRef.current?.(extractHeadings(view));
+    scanNow(view);
     notifyEditorContentChanged(noteRef.current.id);
 
     return () => {
@@ -2190,8 +2195,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       }
       const currentDoc = view.state.doc.toString();
       setPreviewMarkdown(currentDoc);
-      setWordStats(computeStats(currentDoc));
-      onHeadingsChangeRef.current?.(extractHeadings(view));
+      scanNow(view);
       if (titleRef.current && shouldSyncTitleValue({
         inputValue: titleRef.current.value,
         noteTitle: note.title,
@@ -2223,8 +2227,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     ) {
       const currentDoc = view.state.doc.toString();
       setPreviewMarkdown(currentDoc);
-      setWordStats(computeStats(currentDoc));
-      onHeadingsChangeRef.current?.(extractHeadings(view));
+      scanNow(view);
       if (titleRef.current && shouldSyncTitleValue({
         inputValue: titleRef.current.value,
         noteTitle: note.title,
@@ -2290,9 +2293,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     }
 
     ownContentRef.current.adopt(note, view);
-    setWordStats(computeStats(nextDoc));
     setPreviewMarkdown(nextDoc);
-    onHeadingsChangeRef.current?.(extractHeadings(view));
+    scanNow(view);
 
     // 标题等于自己发出的值时是回声，输入框里可能已经有更新的文字。
     if (titleRef.current && !isTitleComposingRef.current && (isSwitchingNote || note.title !== lastEmittedTitleRef.current)) {
@@ -3213,9 +3215,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           compactMobileEditing || (!editable && isMobile) ? "hidden" : "flex",
         )}
       >
-        <span>{wordStats.chars}{tr('tiptap.chars')}</span>
-        <span className="opacity-60">·</span>
-        <span>{wordStats.words}{tr('tiptap.words')}</span>
+        <MarkdownWordStats ref={wordStatsRef} />
         <span className="ml-auto opacity-60">Markdown</span>
       </div>
 

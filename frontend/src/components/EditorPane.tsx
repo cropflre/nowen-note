@@ -57,7 +57,7 @@ import { confirm } from "@/components/ui/confirm";
 import TiptapEditor from "@/components/TiptapEditor";
 import NoteReadingPositionBridge from "@/components/NoteReadingPositionBridge";
 import { PhaseAPerfProfiler } from "@/components/PhaseAPerfProfiler";
-import type { NoteEditorHeading, NoteEditorUpdatePayload } from "@/components/editors/types";
+import type { NoteEditorUpdatePayload } from "@/components/editors/types";
 import PlainTextEditor from "@/components/PlainTextEditor";
 import MarkdownEditor from "@/components/MarkdownEditor";
 import HtmlPreviewPane, { opensInHtmlPreview } from "@/components/HtmlPreviewPane";
@@ -150,6 +150,7 @@ import { NoteAIDialogs } from "./editorPane/NoteAIDialogs";
 import { DeleteNoteDialog } from "./editorPane/DeleteNoteDialog";
 import { MobileOutlinePanel } from "./editorPane/MobileOutlinePanel";
 import { OutlinePanel } from "./editorPane/OutlinePanel";
+import { createHeadingsStore } from "./editorPane/headingsStore";
 import { getNotebookIcon } from "./editorPane/notebookTree";
 import { MoveTreeItem } from "./editorPane/MoveTreeItem";
 import { SyncIndicator } from "./editorPane/SyncIndicator";
@@ -244,7 +245,8 @@ function OrdinaryEditorPane({
   // 否则可能读到旧值，导致偏好刚关之后还会往"已锁定的笔记"写 / 写 yDoc。
   const viewLockedIdsRef = useRef(viewLockedIds);
   viewLockedIdsRef.current = viewLockedIds;
-  const [headings, setHeadings] = useState<NoteEditorHeading[]>([]);
+  const [headingsStore] = useState(createHeadingsStore);
+  const setHeadings = headingsStore.set;
   const scrollToRef = useRef<((pos: number) => void) | null>(null);
   const handleEditorReady = useCallback((scrollTo: (pos: number) => void) => {
     scrollToRef.current = scrollTo;
@@ -2536,7 +2538,7 @@ const moveToTrash = useCallback(async () => {
         showMobileOutline={showMobileOutline}
         t={t}
         setShowMobileOutline={setShowMobileOutline}
-        headings={headings}
+        headingsStore={headingsStore}
         scrollToRef={scrollToRef}
       />
 
@@ -3631,7 +3633,7 @@ const moveToTrash = useCallback(async () => {
 
       {showDesktopOutline && (
           <OutlinePanel
-            headings={headings}
+            headingsStore={headingsStore}
             width={outlineWidth}
             onSelect={(pos) => scrollToRef.current?.(pos)}
             onClose={() => setShowOutline(false)}

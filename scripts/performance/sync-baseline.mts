@@ -3,9 +3,11 @@
  *
  *   cd <代码目录>/backend && node --import tsx <仓库>/scripts/performance/sync-baseline.mts --root <代码目录> --library <seed-library 的输出> --out result.json
  *
- * 依次测：首次下载整库、没有变化时的一轮同步、上传本机修改、拉取另一端的修改。最后逐条核对两端内容一致。
+ * 依次测：首次下载整库（含附件原件）、没有变化时的一轮同步、上传本机修改、拉取另一端的修改。
+ * 最后逐篇核对两端正文，逐个核对附件的哈希。
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -26,6 +28,7 @@ const load = (file: string) => import(pathToFileURL(path.join(root, "backend/src
 for (const name of ["knowledge-tree", "task-metadata", "task-time-planning", "task-inbox"]) await load(`runtime/${name}-migration-bootstrap.ts`);
 const { getDb, closeDb } = await load("db/schema.ts"), Database = createRequire(path.join(root, "backend/package.json"))("better-sqlite3");
 const { SyncRemoteClient } = await load("sync/remote.ts"), { runLiteMigration } = await load("sync/liteMigration.ts");
+const { SyncBlobClient } = await load("sync/blob.ts");
 const { SyncEngine } = await load("sync/engine.ts"), { ensureDevice } = await load("sync/device.ts"), { countPendingMutations } = await load("sync/outbox.ts"), { listUnresolvedConflicts } = await load("sync/conflict.ts");
 
 const USER = "performance-local-user";
@@ -57,12 +60,13 @@ try {
   const db = getDb();
   db.prepare("INSERT INTO users(id,username,passwordHash,createdAt,updatedAt) VALUES (?,?,'x',datetime('now'),datetime('now'))").run(USER, USER);
   const client = new SyncRemoteClient({ serverUrl: server.url, token: session.token }, { fetchImpl: counted });
+  const blobClient = new SyncBlobClient({ serverUrl: server.url, credential: { serverUrl: server.url, token: session.token }, getToken: () => session.token, fetchImpl: counted });
 
   let progress: { stage: string; error: string | null; profileId: string | null };
-  await measure("firstDownload", async () => { progress = await runLiteMigration({ db, remoteUrl: server.url, userId: USER, remoteUserId: remoteUser, client }); });
+  await measure("firstDownload", async () => { progress = await runLiteMigration({ db, remoteUrl: server.url, userId: USER, remoteUserId: remoteUser, client, blobClient }); });
   assert.equal(progress!.stage, "complete", `首次下载没有完成：${progress!.error}`);
   const profileId = progress!.profileId!, device = ensureDevice(db, { profileId, platform: process.platform });
-  const engine = new SyncEngine({ db, profileId, deviceId: device.id, userId: USER, client, intervalMs: 0, scheduler: { setTimeout: () => 0, clearTimeout: () => undefined } });
+  const engine = new SyncEngine({ db, profileId, deviceId: device.id, userId: USER, client, blobClient, intervalMs: 0, scheduler: { setTimeout: () => 0, clearTimeout: () => undefined } });
   const round = async () => { const status = await engine.syncOnce(); assert.equal(status.lastError ?? null, null, `同步失败：${status.lastError}`); };
   await measure("settle", async () => { await round(); await round(); });
 
@@ -93,10 +97,18 @@ try {
     const here = localNote.get(note.id, USER) as typeof note | undefined;
     if (!here || here.title !== note.title || here.content !== note.content || here.isTrashed !== note.isTrashed) mismatched.push(note.id);
   }
+  const remoteFiles = remoteDb.prepare("SELECT id, path FROM attachments WHERE userId = ?").all(remoteUser) as Array<{ id: string; path: string }>;
   remoteDb.close();
   assert.deepEqual(mismatched.slice(0, 5), [], `两端有 ${mismatched.length} 篇内容不一致`);
+  const digest = (file: string) => fs.existsSync(file) ? createHash("sha256").update(fs.readFileSync(file)).digest("hex") : "missing";
+  const localFile = db.prepare("SELECT path FROM attachments WHERE id = ?");
+  const broken = remoteFiles.filter((file) => {
+    const original = digest(path.join(data, "data/attachments", file.path)), here = localFile.get(file.id) as { path: string } | undefined;
+    return original === "missing" || !here || digest(path.join(local, "attachments", here.path)) !== original;
+  });
+  assert.equal(broken.length, 0, `${broken.length} 个附件的原件没有完整下载`);
   const count = db.prepare("SELECT COUNT(*) n FROM notes WHERE userId=?").get(USER) as { n: number };
-  result.verified = { notesCompared: remoteNotes.length, localNotes: count.n, conflicts: listUnresolvedConflicts(db, profileId).length };
+  result.verified = { notesCompared: remoteNotes.length, localNotes: count.n, attachmentsCompared: remoteFiles.length, conflicts: listUnresolvedConflicts(db, profileId).length };
   console.log("verified".padEnd(16), JSON.stringify(result.verified));
 } finally {
   clearInterval(sampler); closeDb(); await server.stop();

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
   getAttachmentRenderSource,
   installNoteAttachmentAccessBridge,
@@ -24,6 +24,7 @@ beforeEach(() => {
   resetAttachmentAccessStateForTests();
   registerAttachmentAccessUrls({ [id]: signed });
 });
+afterEach(() => { vi.useRealTimers(); });
 
 it("retries a blocked preview once through the signed proxy and preserves Range and inline", async () => {
   transport.mockRejectedValueOnce(new TypeError("CORS")).mockResolvedValueOnce(new Response("data"));
@@ -101,4 +102,25 @@ it("does not evict a newer signature when an older failed request finishes late"
   expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(true);
   expect(invalidateStaleAttachmentAccessUrl(newer)).toBe(true);
   expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(false);
+});
+
+it("keeps the signature when only the stored file is missing", async () => {
+  transport.mockResolvedValue(Response.json({ error: "attachment file missing" }, { status: 404 }));
+  expect((await window.fetch(path + "?media=info")).status).toBe(404);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(true);
+});
+
+it("takes a new signature at once but does not accept the refused one again right away", () => {
+  vi.useFakeTimers();
+  expect(invalidateStaleAttachmentAccessUrl(signed)).toBe(true);
+  registerAttachmentAccessUrls({ [id]: signed });
+  expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(false);
+  registerAttachmentAccessUrls({ [id]: signed.replace("verified", "renewed") });
+  expect(getAttachmentRenderSource(path).resolvedSrc).toContain("sig=renewed");
+
+  expect(invalidateStaleAttachmentAccessUrl(signed.replace("verified", "renewed"))).toBe(true);
+  vi.advanceTimersByTime(10_001);
+  registerAttachmentAccessUrls({ [id]: signed.replace("verified", "renewed") });
+  expect(getAttachmentRenderSource(path).signedUrlPresent).toBe(true);
 });

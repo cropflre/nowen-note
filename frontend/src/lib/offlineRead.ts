@@ -115,6 +115,28 @@ interface FallbackHooks<T> {
   onFallback?: (value: T) => void;
 }
 
+/** 服务器明确拒绝（4xx）不算连不上；超时、限流和 5xx 按暂时连不上处理。 */
+function isUnreachable(error: unknown): boolean {
+  if (error instanceof ConversionCleanupError) return false;
+  const status = (error as { status?: number } | null)?.status;
+  return !(status && status >= 400 && status < 500 && status !== 408 && status !== 429);
+}
+
+/**
+ * 同步补拉只认服务器的回答：连不上时抛错，不拿本地缓存顶替。
+ * 否则会把“没连上”记成“刚刚同步过”。
+ */
+export async function readConfirmed<T>(online: () => Promise<T>): Promise<T> {
+  try {
+    const value = await online();
+    setOffline(false);
+    return value;
+  } catch (error) {
+    if (isUnreachable(error) && localStoreReady()) setOffline(true);
+    throw error;
+  }
+}
+
 async function withFallback<T>(
   online: () => Promise<T>,
   fallback: () => Promise<T>,
@@ -133,11 +155,7 @@ async function withFallback<T>(
     hooks.onOnline?.(value);
     return value;
   } catch (error: any) {
-    if (error instanceof ConversionCleanupError) throw error;
-    const status = error?.status as number | undefined;
-    if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) {
-      throw error;
-    }
+    if (!isUnreachable(error)) throw error;
     if (!localStoreReady()) throw error;
     setOffline(true);
     const value = await fallback();

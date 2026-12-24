@@ -47,7 +47,8 @@
         { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-001: a desktop uploads its diary files after the diary change has been pushed, once" },
         { "file": "backend/tests/sync-v2-diary-attachment-device.test.ts", "case": "DCC-001: missing diary files are downloaded; ones the server lacks are retried later" },
         { "file": "backend/tests/sync-v2-workspace-copy.test.ts", "case": "DCC-001 / DCC-007: copied diaries own their attachments, and deleting the original keeps their files" },
-        { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and returns ATTACHMENT_BLOB_NOT_READY instead of 404 when unavailable" }
+        { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and returns ATTACHMENT_BLOB_NOT_READY instead of 404 when unavailable" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-001: 连不上服务器时如实报告失败，不更新同步时间" }
       ]
     },
     {
@@ -476,7 +477,8 @@
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: a desktop permanent delete does not destroy a file another device restored" },
         { "file": "backend/tests/asset-organization-sync.test.ts", "case": "DCC-004: removing an image on a desktop and then trashing it is not refused by the server reference index" },
         { "file": "backend/tests/sync-conflict-ux-reliability.test.ts", "case": "DCC-004: repeating keep-both on an already resolved conflict does not save a second copy" },
-        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-004: a note edited on both sides before the folders are bound keeps the local text and one conflict" }
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-004: a note edited on both sides before the folders are bound keeps the local text and one conflict" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-004: 补拉期间本机写入或删除的笔记不会被更早的列表盖回去" }
       ]
     },
     {
@@ -551,7 +553,14 @@
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: a note that never arrived still fails the completeness check" },
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: attachment folders are bound only at a position whose changes are already saved locally" },
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-005: a larger page of notes compiles no extra statements, and one failing note undoes the whole page" },
-        { "file": "backend/tests/sync-v2-protocol.test.ts", "case": "DCC-005: 已绑定目录订阅的设备可以只读目录段快照，不打开也不替换订阅会话；不带设备编号则被拒绝" }
+        { "file": "backend/tests/sync-v2-protocol.test.ts", "case": "DCC-005: 已绑定目录订阅的设备可以只读目录段快照，不打开也不替换订阅会话；不带设备编号则被拒绝" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-005: 首次写入全部笔记，没有变化时不再下载也不改写缓存" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-005: 一条笔记变化时只取它所在的一组，只改写这一条" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-005: 本机改过或删过的笔记，下次补拉重新取所在的一组并恢复一致" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-005: 合并到一半失败时不记成已完成，下次重新取" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-005: 合并期间本机又改过的笔记，所在的一组不记成一致" },
+        { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-005: the first incremental read returns exactly the complete list, an unchanged one returns nothing" },
+        { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-005: one edited, starred, moved or removed note resends only its own group" }
       ]
     },
     {
@@ -828,7 +837,9 @@
         { "file": "frontend/src/lib/__tests__/diaryMediaAccess.test.ts", "case": "时间线下发的地址用于展示，退出登录后丢弃" },
         { "file": "backend/tests/sync-v2-profile-outbox-isolation.test.ts", "case": "DCC-006: disabled profile outbox mutations do not block active profile tree apply, note pull, tag merge, or engine sync" },
         { "file": "frontend/src/components/__tests__/RecoveredPhotoPrompt.test.tsx", "case": "DCC-006: 换了账号不显示上一个人拍的照片，换回来才显示；网页版不询问原生插件" },
-        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-006: asking for ids only returns the same entities as the full snapshot and hides what a member may not see" }
+        { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-006: asking for ids only returns the same entities as the full snapshot and hides what a member may not see" },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-006: 等待期间换了账号，迟到的列表不写进新账号的缓存" },
+        { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-006: tags never reveal notes of another account and are ignored for restricted API tokens" }
       ]
     },
     {
@@ -1126,7 +1137,8 @@
         {
           "file": "frontend/src/lib/__tests__/taskOfflineApi.test.ts",
           "case": "deleting while an offline create is in flight hides its delayed response and queues its server deletion"
-        }
+        },
+        { "file": "frontend/src/lib/__tests__/syncEngine.incrementalPull.test.ts", "case": "DCC-010: 打开过的笔记保留正文和目录位置，也不会让列表重新下载" }
       ]
     },
     {

@@ -1,74 +1,36 @@
 // @vitest-environment jsdom
-
-import { describe, expect, it, vi } from "vitest";
-
-// Exercise syncNow's real snapshot orchestration, not a source-text assertion.
-// The cached entities are deliberately absent from a successful remote listing.
-const mocks = vi.hoisted(() => ({
-  getNotebooks: vi.fn(async () => []),
-  getNotes: vi.fn(async () => []),
-  getTags: vi.fn(async () => []),
-  getAllNotebooks: vi.fn(async () => [{ id: "cached-notebook", workspaceId: null }]),
-  getAllNotes: vi.fn(async () => []),
-  getAllTags: vi.fn(async () => [{ id: "cached-tag", workspaceId: null }]),
-  deleteNotebook: vi.fn(async () => {}),
-  deleteTag: vi.fn(async () => {}),
-  putNotebooks: vi.fn(async () => {}),
-  putNoteListItems: vi.fn(async () => {}),
-  putTags: vi.fn(async () => {}),
-  setMeta: vi.fn(async () => {}),
-}));
-
-vi.mock("@/lib/api", () => ({
-  api: {
-    getNotebooks: mocks.getNotebooks,
-    getNotes: mocks.getNotes,
-    getTags: mocks.getTags,
-  },
-  getCurrentWorkspace: () => "personal",
-}));
-
-vi.mock("@/lib/localStore", () => ({
-  setCurrentUser: vi.fn(),
-  getAllNotebooks: mocks.getAllNotebooks,
-  getAllNotes: mocks.getAllNotes,
-  getAllTags: mocks.getAllTags,
-  deleteNotebook: mocks.deleteNotebook,
-  deleteTag: mocks.deleteTag,
-  putNotebooks: mocks.putNotebooks,
-  putNoteListItems: mocks.putNoteListItems,
-  putTags: mocks.putTags,
-  setMeta: mocks.setMeta,
-  getMeta: vi.fn(async () => undefined),
-  isReady: vi.fn(() => true),
-  putNote: vi.fn(async () => {}),
-}));
-
-vi.mock("@/lib/offlineQueue", () => ({
-  flushQueue: vi.fn(async () => {}),
-  discardNoteQueueItems: vi.fn(),
-  getFailedQueueItems: vi.fn(() => []),
-  getQueue: vi.fn(() => []),
-  getQueueLength: vi.fn(() => 0),
-  subscribe: vi.fn(() => () => {}),
-}));
-vi.mock("@/lib/offlineQueueFetch", () => ({ offlineQueueFetch: vi.fn() }));
-vi.mock("@/lib/conflictResolution", () => ({
-  resolveQueuedNoteConflicts: vi.fn(async () => ({ attempted: 0, resolved: 0, failed: 0 })),
-}));
-
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAllNotebooks, getAllNotes, getAllTags, putNote, putNotebooks, putTags, setCurrentUser } from "@/lib/localStore";
 import { syncNow } from "@/lib/syncEngine";
+import type { Note, Notebook, Tag } from "@/types";
 
+// Exercise syncNow with the real cache, not a source-text assertion.
+// The cached entities are deliberately absent from a successful remote listing.
 describe("syncEngine snapshot deletion safety", () => {
+  beforeEach(() => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    localStorage.setItem("nowen-server-url", "https://sync.test");
+    setCurrentUser("alice");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
+  });
+  afterEach(() => {
+    setCurrentUser(null);
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
   it("does not delete local notebooks or tags missing from a remote listing", async () => {
+    await putNotebooks([{ id: "cached-notebook", workspaceId: null } as unknown as Notebook]);
+    await putTags([{ id: "cached-tag", workspaceId: null } as unknown as Tag]);
+    await putNote({ id: "cached-note", workspaceId: null, content: "仅存的正文", version: 1, __detailCached: true } as unknown as Note);
+
     const outcome = await syncNow();
 
     expect(outcome.ok).toBe(true);
-    expect(mocks.getNotebooks).toHaveBeenCalledOnce();
-    expect(mocks.getTags).toHaveBeenCalledOnce();
-    expect(mocks.putNotebooks).toHaveBeenCalledWith([]);
-    expect(mocks.putTags).toHaveBeenCalledWith([]);
-    expect(mocks.deleteNotebook).not.toHaveBeenCalled();
-    expect(mocks.deleteTag).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect((await getAllNotebooks()).map((row) => row.id)).toEqual(["cached-notebook"]);
+    expect((await getAllTags()).map((row) => row.id)).toEqual(["cached-tag"]);
+    expect(await getAllNotes()).toMatchObject([{ id: "cached-note", content: "仅存的正文" }]);
   });
 });

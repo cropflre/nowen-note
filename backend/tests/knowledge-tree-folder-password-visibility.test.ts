@@ -109,6 +109,19 @@ test("locked folder notes stay hidden from note lists, direct reads and search u
   assert.deepEqual(await visiblePage(lockedHeaders), { items: [], nextCursor: null });
   assert.equal((await visiblePage(unlockedHeaders)).items[0]?.id, note.resourceId);
 
+  // 增量列表同样不能带出锁定目录里的笔记；解锁状态变化后，旧标记不能让客户端误以为没变。
+  const changes = async (headers: Record<string, string>, tags = "") => {
+    const response = await paged.request(`/api/notes?listTags=${tags}`, { headers });
+    assert.equal(response.status, 200);
+    return await response.json() as { items: Array<{ id: string }>; tags: string };
+  };
+  const locked = await changes(lockedHeaders);
+  assert.deepEqual(locked.items, []);
+  const unlocked = await changes(unlockedHeaders, locked.tags);
+  assert.deepEqual(unlocked.items.map((row) => row.id), [note.resourceId]);
+  assert.notEqual(unlocked.tags, locked.tags);
+  assert.equal((await changes(lockedHeaders, unlocked.tags)).tags, locked.tags);
+
   const unlockedList = await app.request("http://localhost/api/notes", { headers: unlockedHeaders });
   assert.deepEqual(await unlockedList.json(), [{ id: note.resourceId, title: "加密笔记" }]);
 
